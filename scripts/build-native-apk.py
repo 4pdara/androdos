@@ -79,6 +79,9 @@ def main():
                      '-Wl,-soname,libandrodos_sample.so', '-Wl,--no-undefined',
                      '-DSAMPLE_VARIANT=' + str(number), root / 'samples/native-activity/native_activity.c',
                      '-landroid', '-llog', '-o', file], 'native-' + variant + '-' + abi)
+                metadata = run([ndk / 'bin/llvm-readelf', '--dyn-syms', '--version-info', '--dynamic', file],
+                               'elf-metadata-' + variant + '-' + abi)
+                print(metadata)
                 data = file.read_bytes()
                 name = 'lib/' + abi + '/libandrodos_sample.so'
                 archive.writestr(name, data)

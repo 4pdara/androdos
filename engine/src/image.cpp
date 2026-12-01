@@ -112,7 +112,7 @@ Image::Image(const std::filesystem::path& path, bool native_activity) : modules_
                 if (native_activity && s.section == 0 && (s.type == 0 || s.type == 2)) {
                     if (r.addend != 0) throw ElfError("NativeActivity host import relocation addend must be zero");
                     value = native_activity_import(s);
-                    if (value == 0) throw ElfError("Unsupported NativeActivity import: " + s.name);
+                    if (value == 0) throw ElfError("Unsupported NativeActivity import: " + s.name + " version=" + s.version + " provider=" + s.version_library);
                 } else if (!native_activity && s.section == 0 && (s.type == 0 || s.type == 2) && resource_import(s.name) != 0) {
                     value = resource_import(s.name);
                 } else if (s.name == "__tls_get_addr" && s.section == 0 && (s.type == 0 || s.type == 2)) {
