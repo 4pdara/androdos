@@ -144,6 +144,18 @@ static std::wstring option(int argc, wchar_t** argv, const wchar_t* key) {
     for (int i = 2; i + 1 < argc; ++i) if (std::wcscmp(argv[i], key) == 0) return argv[i + 1];
     throw std::runtime_error("Missing internal engine argument");
 }
+static bool unlisted_canary_handle(HANDLE handle) noexcept {
+    // Strict handle checking may raise STATUS_INVALID_HANDLE instead of
+    // returning an error for the deliberately omitted handle. Treat exactly
+    // that exception as the expected negative result, not as a guest crash.
+    wchar_t name[32768]{};
+    DWORD n = 0;
+    __try { n = GetFinalPathNameByHandleW(handle, name, 32768, FILE_NAME_NORMALIZED); }
+    __except (GetExceptionCode() == 0xc0000008u ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH) { return false; }
+    constexpr wchar_t suffix[] = L"host-canary.txt";
+    constexpr size_t length = sizeof(suffix) / sizeof(wchar_t) - 1;
+    return n >= length && n < 32768 && std::wcscmp(name + n - length, suffix) == 0;
+}
 int internal_child(int argc, wchar_t** argv, bool guest) {
     const auto sid = process_sid(GetCurrentProcess());
     const auto expected = option(argc, argv, L"--sid");
@@ -158,9 +170,7 @@ int internal_child(int argc, wchar_t** argv, bool guest) {
     wchar_t secret[8];
     report.secret_environment_exposed = GetEnvironmentVariableW(L"ANDRODOS_TEST_SECRET", secret, 8) > 0 ? 1 : 0;
     const auto leaked = reinterpret_cast<HANDLE>(static_cast<uintptr_t>(std::stoull(option(argc, argv, L"--unlisted-handle"))));
-    wchar_t handle_name[32768];
-    const auto n = GetFinalPathNameByHandleW(leaked, handle_name, 32768, FILE_NAME_NORMALIZED);
-    report.unlisted_handle_exposed = n > 0 && n < 32768 && std::wstring(handle_name).ends_with(L"host-canary.txt") ? 1 : 0;
+    report.unlisted_handle_exposed = unlisted_canary_handle(leaked) ? 1 : 0;
     if (guest) {
         const auto file = read_elf(option(argc, argv, L"--guest"));
         Image image(file);
@@ -257,7 +267,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         DWORD exit_code = 0; require(GetExitCodeProcess(process.get(), &exit_code) != FALSE, "Read child exit");
         std::array<char, 4096> bytes{}; DWORD received = 0;
         const auto read_ok = ReadFile(read.get(), bytes.data(), static_cast<DWORD>(bytes.size()), &received, nullptr);
-        if (exit_code != 0) throw std::runtime_error("Native engine child exit " + std::to_string(exit_code) + ": " + std::string(bytes.data(), received));
+        if (exit_code != 0) throw std::runtime_error(std::string(profile ? "AppContainer" : "Positive control") + " child exit " + std::to_string(exit_code) + ": " + std::string(bytes.data(), received));
         require(read_ok != FALSE && received == sizeof(ChildReport), "Read child report");
         ChildReport result{}; std::memcpy(&result, bytes.data(), sizeof(result));
         if (result.protocol != ANDRODOS_PROBE_MAGIC) throw std::runtime_error("Invalid child report protocol");
