@@ -2,7 +2,7 @@ name: Independent NativeActivity APK execution
 on:
   push:
     branches: [main, codex/native-apk-bootstrap]
-    paths: ['engine/**', 'src/AndroDos.NativeApkDemo/**', 'samples/native-activity/**', 'scripts/*native-apk*', '.github/workflows/native-apk.yml']
+    paths: ['engine/**', 'src/AndroDos.NativeApkDemo/**', 'samples/native-activity/**', 'scripts/*native-apk*', 'tests/AndroDos.NativeApkDemo.Tests/**', '.github/workflows/native-apk.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,6 +18,12 @@ jobs:
           persist-credentials: false
       - name: Build and sign genuine Android NativeActivity APKs
         run: python3 scripts/build-native-apk.py --output artifacts/native-apk
+      - name: Test real versioned NDK libraries and malformed metadata
+        run: |
+          cmake -S engine -B build-native-format -DCMAKE_BUILD_TYPE=Release -DANDRODOS_SANITIZE=ON
+          cmake --build build-native-format --target androdos-native-format-tests --parallel 2
+          build-native-format/androdos-native-format-tests artifacts/native-apk/a-x86_64.so
+          build-native-format/androdos-native-format-tests artifacts/native-apk/a-arm64-v8a.so
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -99,6 +105,14 @@ jobs:
         run: dotnet run --project tests/AndroDos.NativeApkDemo.Tests -c Release -- artifacts/native-apk ${{ matrix.abi }}
       - name: Execute signed APK variants through our isolated native engine
         run: python scripts/native-apk-package-tests.py --launcher artifacts/native-launcher/AndroDos.NativeApkDemo.exe --engine artifacts/native-engine/AndroDos.Engine.exe --fixtures artifacts/native-apk --abi ${{ matrix.abi }} --output artifacts/native-apk-results
+      - name: Package the verified independent APK demo
+        run: python scripts/package-native-apk-demo.py --abi ${{ matrix.abi }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: AndroDos-NativeApkDemo-${{ matrix.arch }}
+          path: artifacts/native-apk-demo
+          if-no-files-found: error
+          retention-days: 30
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
