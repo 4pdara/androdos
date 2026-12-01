@@ -6,7 +6,7 @@
     <SolidColorBrush x:Key="TextBrush" Color="#F0F5FA"/>
     <SolidColorBrush x:Key="MutedBrush" Color="#B1BFD1"/>
     <SolidColorBrush x:Key="AccentBrush" Color="#76E3BF"/>
-    <Style TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+    <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style>
     <Style TargetType="Button">
       <Setter Property="Background" Value="{DynamicResource CardBrush}"/><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
       <Setter Property="Padding" Value="18,10"/><Setter Property="Margin" Value="0,0,8,0"/><Setter Property="FontSize" Value="14"/>
