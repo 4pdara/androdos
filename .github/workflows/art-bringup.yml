@@ -60,12 +60,16 @@ jobs:
           path: artifacts/art-source-snapshot
       - name: Compile real ART units and record actual blockers
         run: python scripts/art-build-probe.py --snapshot artifacts/art-source-snapshot --output artifacts/art-probe-results --arch ${{ matrix.arch }} ${{ matrix.extra }}
+      - name: Publish compact ART compilation diagnostics
+        if: always()
+        run: python scripts/art-publish-results.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: art-probe-${{ matrix.os }}-${{ matrix.arch }}-${{ matrix.mode }}
           path: |
             artifacts/art-probe-results/report.json
+            artifacts/art-probe-results/compact-report.json
             artifacts/art-probe-results/*.log
             artifacts/art-probe-results/project/CMakeLists.txt
             artifacts/art-probe-results/project/patched/*.cc
