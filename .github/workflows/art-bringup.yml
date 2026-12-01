@@ -66,6 +66,7 @@ jobs:
             artifacts/art-probe-results/report.json
             artifacts/art-probe-results/*.log
             artifacts/art-probe-results/project/CMakeLists.txt
+            artifacts/art-probe-results/project/patched/*.cc
             artifacts/art-probe-results/build/compile_commands.json
             artifacts/art-probe-results/build/**/*.obj
             artifacts/art-probe-results/build-msvc/**/*.obj

@@ -1,0 +1,8 @@
+[
+  {
+    "source": "runtime/thread_linux.cc",
+    "old": "static constexpr int kHostAltSigStackSize =",
+    "new": "static const int kHostAltSigStackSize =",
+    "reason": "Modern glibc MINSIGSTKSZ can call sysconf; it is not a C++ constant expression. Keep the original expression and use runtime const initialization."
+  }
+]

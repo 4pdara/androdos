@@ -200,6 +200,39 @@
       "bytes": 13733,
       "sha256": "a44593fe5053f2285746859db72de33f482f0ce02f26c9cc0746f7e0f02b637a",
       "tree_sha256": "6fd5595c02984412c1ed322d48109b8e6ef2465720ebcd86b7e408ad54e4e1b9"
+    },
+    {
+      "project": "platform/external/tinyxml2",
+      "commit": "7485b22521f577cf944e5687361548d8993d8d2c",
+      "subdirectory": "",
+      "destination": "external/tinyxml2",
+      "archive": "external_tinyxml2.tar.gz",
+      "url": "https://android.googlesource.com/platform/external/tinyxml2/+archive/7485b22521f577cf944e5687361548d8993d8d2c.tar.gz",
+      "bytes": 657406,
+      "sha256": "46c8d6a0342fb765c164cd01ee7394051eba80312ff472b46a468cf4bda83098",
+      "tree_sha256": "81d363c28c24e1b1c738200675fcaca6775f4f5413cdd611805ff35ac083351c"
+    },
+    {
+      "project": "platform/system/unwinding",
+      "commit": "525f941b6ccdba2f9df02de8ab7a83aea883d952",
+      "subdirectory": "libunwindstack/include",
+      "destination": "system/unwinding/libunwindstack/include",
+      "archive": "system_unwinding_libunwindstack_include.tar.gz",
+      "url": "https://android.googlesource.com/platform/system/unwinding/+archive/525f941b6ccdba2f9df02de8ab7a83aea883d952/libunwindstack/include.tar.gz",
+      "bytes": 20416,
+      "sha256": "826f28f1a0a3e94221ddead1c331a88e5b5ea25c03dbfe7c44a277c9737a5a31",
+      "tree_sha256": "fe65a95159d297b001f86f158d59d8606a072e1d2885a45cfebb80ab42cc0f80"
+    },
+    {
+      "project": "platform/bionic",
+      "commit": "09a271af557444c9a6b3f3146d6d474156fd6cdb",
+      "subdirectory": "libc/platform",
+      "destination": "bionic/libc/platform",
+      "archive": "bionic_libc_platform.tar.gz",
+      "url": "https://android.googlesource.com/platform/bionic/+archive/09a271af557444c9a6b3f3146d6d474156fd6cdb/libc/platform.tar.gz",
+      "bytes": 11952,
+      "sha256": "2df203c518bd66d640e17d3d2f011835d12bc8960159fa599a63fc4a85c6af0d",
+      "tree_sha256": "315b25efd75df8e3b65bc9b3e540bad1f16a5ba9ac41114a13f226d65984781e"
     }
   ],
   "transport_hash_policy": "Original archive SHA/size are observations; reproducible trust check is canonical member/path/mode/content tree_sha256. Gzip/tar metadata may differ across servers."
