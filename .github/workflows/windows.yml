@@ -2,7 +2,7 @@ name: Build and test AndroDos
 on:
   push:
     branches: [main]
-    paths-ignore: ['docs/**', '*.md']
+    paths: ['src/**', 'tests/**', 'Directory.Build.props', 'packaging/**', 'scripts/windows-smoke.py', '.github/workflows/windows.yml']
   pull_request:
   workflow_dispatch:
 permissions:

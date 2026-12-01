@@ -12,14 +12,14 @@ for arch, target in [("x64", "x86_64-linux-android23"), ("arm64", "aarch64-linux
     path = output / f"probe-{arch}.so"
     command = ["clang-18", f"--target={target}", "-O2", "-ffreestanding", "-fno-builtin",
                "-fno-stack-protector", "-fPIC", "-nostdlib", "-shared", "-fuse-ld=lld",
-               "-Wl,--no-undefined", "-Wl,--hash-style=sysv", "-Wl,-z,max-page-size=4096",
+               "-Wl,--no-undefined", "-Wl,--hash-style=sysv", "-Wl,--pack-dyn-relocs=none", "-Wl,-z,max-page-size=4096",
                "-I", str(root / "engine/include"), str(root / "engine/fixtures/guest.c"), "-o", str(path)]
     if arch == "arm64":
         command += ["-ffixed-x18", "-mno-outline-atomics"]
     else:
         command += ["-mno-red-zone"]
     subprocess.run(command, check=True)
-    headers = subprocess.check_output(["readelf", "-h", "-l", "-d", "-r", str(path)], text=True)
+    headers = subprocess.check_output(["readelf", "-W", "-h", "-l", "-d", "-r", str(path)], text=True)
     (output / f"probe-{arch}.readelf.txt").write_text(headers)
     assert "RELATIVE" in headers, "Fixture must exercise real ELF relocation"
     manifest.append({"architecture": arch, "file": path.name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),

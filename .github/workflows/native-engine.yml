@@ -29,6 +29,7 @@ jobs:
           cmake --build build-engine --parallel 2
           ctest --test-dir build-engine --output-on-failure
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
         with:
           name: engine-elf-fixtures
           path: artifacts/engine-fixtures
