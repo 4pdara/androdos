@@ -1,6 +1,6 @@
 """Compile genuine ART translation units; never claim these probes build a runtime."""
 from pathlib import Path
-import argparse, hashlib, json, os, platform, re, shutil, subprocess, time
+import argparse, hashlib, json, os, platform, re, shutil, subprocess, time, sys
 p=argparse.ArgumentParser();p.add_argument('--snapshot',required=True);p.add_argument('--output',required=True);p.add_argument('--arch',choices=['x64','arm64'],default='x64');p.add_argument('--android',action='store_true');a=p.parse_args()
 snapshot=Path(a.snapshot).resolve();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=True);source=snapshot/'source'
 for spec in json.loads((snapshot/'source-manifest.json').read_text()):
@@ -8,10 +8,19 @@ for spec in json.loads((snapshot/'source-manifest.json').read_text()):
 units=['dalvikvm/dalvikvm.cc','runtime/runtime.cc','runtime/thread.cc','runtime/thread_linux.cc','runtime/runtime_linux.cc','runtime/monitor_linux.cc','runtime/jni/java_vm_ext.cc','libartbase/base/mem_map.cc','runtime/base/mutex.cc','sigchainlib/sigchain.cc','libnativebridge/native_bridge.cc','libartpalette/apex/palette.cc']
 if a.android:
     units=[u.replace('thread_linux.cc','thread_android.cc').replace('runtime_linux.cc','runtime_android.cc').replace('monitor_linux.cc','monitor_android.cc') for u in units]
-includes=['art','art/runtime','art/libartbase','art/libdexfile','art/libprofile','art/libartpalette/include','art/libnativebridge/include','art/libnativeloader/include','system/libbase/include','system/logging/liblog/include','system/core/libcutils/include','system/core/libutils/include','system/core/libsystem/include','system/libziparchive/include','external/fmtlib/include','libnativehelper/include','libnativehelper/include_jni','libnativehelper/header_only_include','libnativehelper/include_platform','libnativehelper/include_platform_header_only','external/tinyxml2','system/unwinding/libunwindstack/include','bionic/libc/platform']
+includes=['art','art/runtime','art/libartbase','art/libdexfile','art/libprofile','art/libartpalette/include','art/libnativebridge/include','art/libnativeloader/include','system/libbase/include','system/logging/liblog/include','system/core/libcutils/include','system/core/libutils/include','system/core/libsystem/include','system/libziparchive/include','external/fmtlib/include','libnativehelper/include','libnativehelper/include_jni','libnativehelper/header_only_include','libnativehelper/include_platform','libnativehelper/include_platform_header_only','external/tinyxml2','system/unwinding/libunwindstack/include','bionic/libc/platform','bionic/libc/async_safe/include','external/dlmalloc','external/dlmalloc/include','art/tools/cpp-define-generator']
 def path(p):return str(p).replace('\\','/')
 project=out/'project';project.mkdir(exist_ok=True)
 cmake=['cmake_minimum_required(VERSION 3.20)','project(AndroDosArtSourceProbes LANGUAGES CXX)','set(CMAKE_CXX_STANDARD 20)','set(CMAKE_CXX_STANDARD_REQUIRED ON)','set(CMAKE_CXX_EXTENSIONS OFF)','set(CMAKE_EXPORT_COMPILE_COMMANDS ON)']
+generated=out/'generated';generated.mkdir(exist_ok=True)
+definitions=['NDEBUG','ART_BASE_ADDRESS=0x70000000','ART_DEFAULT_GC_TYPE_IS_CMC','ART_USE_TLAB=1','ART_USE_GENERATIONAL_GC=1','ART_PAGE_SIZE_AGNOSTIC=1','ART_FRAME_SIZE_LIMIT=1744']
+definitions += ['ART_STACK_OVERFLOW_GAP_'+arch+'=8192' for arch in ['arm','arm64','riscv64','x86','x86_64']]
+if a.android:definitions += ['ART_TARGET','ART_TARGET_ANDROID']
+include_paths=[generated]+[source/d for d in includes]
+if os.name!='nt':
+    args=['-std=c++20','-S']+['-D'+d for d in definitions]+['-I'+path(d) for d in include_paths]
+    cmake += ['set(ART_LAYOUT_FLAGS '+' '.join('"'+v+'"' for v in args)+')','if(CMAKE_CXX_COMPILER_TARGET)','list(APPEND ART_LAYOUT_FLAGS "--target=${CMAKE_CXX_COMPILER_TARGET}")','endif()','if(CMAKE_SYSROOT)','list(APPEND ART_LAYOUT_FLAGS "--sysroot=${CMAKE_SYSROOT}")','endif()',
+              'add_custom_target(art_layout_assembly COMMAND "${CMAKE_CXX_COMPILER}" ${ART_LAYOUT_FLAGS} "'+path(source/'art/tools/cpp-define-generator/asm_defines.cc')+'" -o "'+path(generated/'asm_defines.s')+'" VERBATIM)']
 patches=[];compiled_sources={}
 policy=json.loads((Path(__file__).resolve().parents[1]/'art/probe-patches.json').read_text())
 for u in units:
@@ -24,7 +33,7 @@ for u in units:
             compiled_sources[u]=dest
 for i,u in enumerate(units):
     assert (source/'art'/u).is_file(),u
-    cmake += [f'add_library(art_probe_{i} OBJECT "{path(compiled_sources[u])}")','target_include_directories(art_probe_'+str(i)+' PRIVATE '+' '.join('"'+path(source/d)+'"' for d in includes)+')',f'target_compile_definitions(art_probe_{i} PRIVATE NDEBUG ART_BASE_ADDRESS=0x70000000'+(' ART_TARGET ART_TARGET_ANDROID' if a.android else '')+')']
+    cmake += [f'add_library(art_probe_{i} OBJECT "{path(compiled_sources[u])}")','target_include_directories(art_probe_'+str(i)+' PRIVATE '+' '.join('"'+path(source/d)+'"' for d in includes)+' "'+path(generated)+'")',f'target_compile_definitions(art_probe_{i} PRIVATE '+ ' '.join(definitions)+')']
 (project/'CMakeLists.txt').write_text('\n'.join(cmake)+'\n')
 commands=[]
 def run(command,label,timeout=120):
@@ -47,19 +56,27 @@ r,text=run(config,'configure');setup.append(r)
 if r['exit']!=0 and os.name=='nt' and not a.android:
     # Record toolchain setup failure separately from source compilation.
     build=out/'build-msvc';config=['cmake','-S',str(project),'-B',str(build),'-A','ARM64' if a.arch=='arm64' else 'x64'];r,text=run(config,'configure-msvc');setup.append(r)
-results=[]
+results=[];generator_steps=[];generated_headers=[]
 if r['exit']==0:
+    if os.name!='nt':
+        g,assembly_log=run(['cmake','--build',str(build),'--target','art_layout_assembly','--verbose'],'layout-assembly',120);generator_steps.append(g)
+        if g['exit']==0:
+            g,header=run([sys.executable,str(source/'art/tools/cpp-define-generator/make_header.py'),str(generated/'asm_defines.s')],'layout-header');generator_steps.append(g)
+            if g['exit']==0:
+                assert header.strip() and all(line.startswith('#define ') for line in header.splitlines())
+                output=generated/'asm_defines.h';output.write_text(header)
+                generated_headers.append({'file':str(output.relative_to(out)),'sha256':hashlib.sha256(output.read_bytes()).hexdigest(),'constants':len(header.splitlines()),'generator':'Original pinned ART asm_defines.cc -> target assembly -> original make_header.py'})
     for i,u in enumerate(units):
         r,text=run(['cmake','--build',str(build),'--config','Release','--target','art_probe_'+str(i),'--verbose'],f'unit-{i}',90)
         normalized=re.sub(r'fatal\s+error\s*:\s*', 'fatal error: ', text)
         missing=re.findall(r"(?:fatal error: ['\"]([^'\"]+)['\"] file not found|Cannot open include file: '([^']+)')",normalized)
         missing=[x or y for x,y in missing]
-        results.append({'source':'art/'+u,'source_sha256':hashlib.sha256((source/'art'/u).read_bytes()).hexdigest(),**r,'missing_headers':sorted(set(missing)),'diagnostics':text[-16000:]})
+        results.append({'source':'art/'+u,'source_sha256':hashlib.sha256((source/'art'/u).read_bytes()).hexdigest(),**r,'missing_headers':sorted(set(missing)),'compiler_errors':[line[:1000] for line in normalized.splitlines() if re.search(r'error:|error C[0-9]+:',line)][:30],'diagnostics':text[:10000]+'\n[... full diagnostics in packaged log ...]\n'+text[-6000:]})
 objects=[]
 for pattern in ['*.o','*.obj']:
     for f in build.rglob(pattern):
         if 'art_probe_' in str(f):objects.append({'file':str(f.relative_to(out)).replace('\\','/'),'bytes':f.stat().st_size,'sha256':hashlib.sha256(f.read_bytes()).hexdigest()})
-report={'kind':'ART source compilation diagnostics, not a full runtime build','art_commit':json.loads((snapshot/'source-inputs.lock.json').read_text())['art_commit'],'platform':platform.platform(),'target':('android-elf' if a.android else 'native-host')+'-'+a.arch,'setup':setup,'translation_units':results,'objects':objects,'compiled_units':sum(x['exit']==0 for x in results),'attempted_units':len(results),'source_verification':True,'source_modified':bool(patches),'applied_patches':patches,'probe_configuration':{'art_base_address':'0x70000000','source':'platform/build/soong android/config.go, Android 16 r1; LibartImgHostBaseAddress/LibartImgDeviceBaseAddress','full_soong_flags_reproduced':False},'androdos_bionic_port_headers_used':False,'complete_soong_checkout':False,'full_art_build_attempted':False,'libart_linked':False,'java_executed':False,'apk_executed':False,'status':'blocked' if not results or any(x['exit']!=0 for x in results) else 'objects-only-not-runtime'}
+report={'kind':'ART source compilation diagnostics, not a full runtime build','art_commit':json.loads((snapshot/'source-inputs.lock.json').read_text())['art_commit'],'platform':platform.platform(),'target':('android-elf' if a.android else 'native-host')+'-'+a.arch,'setup':setup,'translation_units':results,'objects':objects,'compiled_units':sum(x['exit']==0 for x in results),'attempted_units':len(results),'source_verification':True,'source_modified':bool(patches),'applied_patches':patches,'generated_headers':generated_headers,'generator_steps':generator_steps,'probe_configuration':{'defines':definitions,'art_base_address':'0x70000000','source':'platform/build/soong android/config.go, Android 16 r1; LibartImgHostBaseAddress/LibartImgDeviceBaseAddress','full_soong_flags_reproduced':False},'androdos_bionic_port_headers_used':False,'complete_soong_checkout':False,'full_art_build_attempted':False,'libart_linked':False,'java_executed':False,'apk_executed':False,'status':'blocked' if not results or any(x['exit']!=0 for x in results) else 'objects-only-not-runtime'}
 (out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
 summary=f"ART runtime: **NOT BUILT**. Compiled {report['compiled_units']}/{report['attempted_units']} genuine source translation units for {report['target']}. Java/APK: not executed. Status: {report['status']}.\n"
 print(summary)

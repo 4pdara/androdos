@@ -233,6 +233,39 @@
       "bytes": 11952,
       "sha256": "2df203c518bd66d640e17d3d2f011835d12bc8960159fa599a63fc4a85c6af0d",
       "tree_sha256": "315b25efd75df8e3b65bc9b3e540bad1f16a5ba9ac41114a13f226d65984781e"
+    },
+    {
+      "project": "platform/art",
+      "commit": "ed6c006bd06ae060bd9698fd2cb25c4865512ec3",
+      "subdirectory": "tools/cpp-define-generator",
+      "destination": "art/tools/cpp-define-generator",
+      "archive": "art_tools_cpp-define-generator.tar.gz",
+      "url": "https://android.googlesource.com/platform/art/+archive/ed6c006bd06ae060bd9698fd2cb25c4865512ec3/tools/cpp-define-generator.tar.gz",
+      "bytes": 8387,
+      "sha256": "159d69b39f89010aeb2ee62f2dbd6f46021b2d9a59269d06deaeb7d6259e151d",
+      "tree_sha256": "707c659c5d8caf03327cd6834354f0cdc3e89c66efd7cea17d1ef504abfb2ebe"
+    },
+    {
+      "project": "platform/bionic",
+      "commit": "09a271af557444c9a6b3f3146d6d474156fd6cdb",
+      "subdirectory": "libc/async_safe",
+      "destination": "bionic/libc/async_safe",
+      "archive": "bionic_libc_async_safe.tar.gz",
+      "url": "https://android.googlesource.com/platform/bionic/+archive/09a271af557444c9a6b3f3146d6d474156fd6cdb/libc/async_safe.tar.gz",
+      "bytes": 7385,
+      "sha256": "9c8172a4a2beeb2ac72339b1350a9c2bcbfb00d7bd6f84887664ccffa4415aab",
+      "tree_sha256": "5e52106bd58d22853efdc1dd95ca9e33ee345c71afd0c2d6997ea49ca50a859b"
+    },
+    {
+      "project": "platform/external/dlmalloc",
+      "commit": "2b0d5c4ab4e2c677384c02f3eb04cce63b6f10f0",
+      "subdirectory": "",
+      "destination": "external/dlmalloc",
+      "archive": "external_dlmalloc.tar.gz",
+      "url": "https://android.googlesource.com/platform/external/dlmalloc/+archive/2b0d5c4ab4e2c677384c02f3eb04cce63b6f10f0.tar.gz",
+      "bytes": 70242,
+      "sha256": "17eb376073e06320f5a29f244555eaf84e5dd06df77c2cf44d4297e87bf437c1",
+      "tree_sha256": "6eea22f5b3b735ad1fb7707e3b8544b82b86e89a3dcef25488571706f4710e2b"
     }
   ],
   "transport_hash_policy": "Original archive SHA/size are observations; reproducible trust check is canonical member/path/mode/content tree_sha256. Gzip/tar metadata may differ across servers."
