@@ -4,5 +4,11 @@
     "old": "static constexpr int kHostAltSigStackSize =",
     "new": "static const int kHostAltSigStackSize =",
     "reason": "Modern glibc MINSIGSTKSZ can call sysconf; it is not a C++ constant expression. Keep the original expression and use runtime const initialization."
+  },
+  {
+    "source": "runtime/thread.cc",
+    "old": "stack_size = PTHREAD_STACK_MIN;",
+    "new": "stack_size = static_cast<size_t>(PTHREAD_STACK_MIN);",
+    "reason": "Modern glibc PTHREAD_STACK_MIN expands to a signed sysconf value; explicit conversion preserves the existing assignment under ART thread.cc Wconversion error policy."
   }
 ]

@@ -33,6 +33,7 @@ with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
             for member in members:
                 path=PurePosixPath(member.name)
                 assert not path.is_absolute() and '..' not in path.parts and '\\' not in member.name
+                if path.parts and path.parts[0] in spec.get('exclude_prefixes',[]):continue
                 if member.isdir():continue
                 source=member
                 if member.issym() or member.islnk():
