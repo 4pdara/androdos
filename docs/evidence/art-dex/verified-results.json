@@ -1,0 +1,602 @@
+{
+  "workflow_commit": "ff8c76820728e4b05adc193d702253d4c40d5f6c",
+  "workflow_run": 46752060454,
+  "workflow_job": 143017588453,
+  "art_commit": "ed6c006bd06ae060bd9698fd2cb25c4865512ec3",
+  "status": "host-dex-and-profile-linked-and-tested",
+  "profile": "host-dex",
+  "source_verification": true,
+  "original_snapshot_modified": false,
+  "source_modified": true,
+  "applied_patches": [
+    {
+      "file": "art/libartbase/base/memory_region.h",
+      "old": "return IsAligned<kRuntimePointerSize>(address);",
+      "new": "return IsAligned<static_cast<size_t>(kRuntimePointerSize)>(address);",
+      "reason": "kRuntimePointerSize is a scoped PointerSize enum; the IsAligned template takes a size_t non-type parameter. Convert the unchanged pointer-size value explicitly when the aligned access templates are instantiated.",
+      "original_sha256": "98a2f5c77fbc58c2339c8a357d5383dc73fae0e734276e666f2ffc7dc17310a2",
+      "compiled_sha256": "c47bbbb8d3d68934896971ee62da8cb744e542e849a14ebac58cad8e479705fd",
+      "preserved_original": "original-source/art/libartbase/base/memory_region.h"
+    }
+  ],
+  "configuration": {
+    "production_configuration": false,
+    "aconfig_mode": "test",
+    "libart_linked": false,
+    "java_executed": false,
+    "apk_executed": false,
+    "windows_execution": false,
+    "palette_system_backend_supplied": false,
+    "palette_host_backend_supplied": true
+  },
+  "libraries": [
+    {
+      "file": "build/libartbase.so",
+      "bytes": 502664,
+      "sha256": "d2a41a09f7cefe68b500d09751c8faedc333db67bd3d775ba5608dcf94d2c0ec",
+      "soname": [
+        "libartbase.so"
+      ],
+      "elf_machine": 62,
+      "needed_libraries": [
+        "libziparchive.so",
+        "libartpalette.so",
+        "libz.so.1",
+        "libcap.so.2",
+        "libbase.so",
+        "liblog.so",
+        "libc++.so.1",
+        "libc++abi.so.1",
+        "libunwind.so.1",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ],
+      "strict_no_undefined_link": true,
+      "imported_symbol_count": 168,
+      "exported_symbol_count": 1080,
+      "relocation_types": [
+        "R_X86_64_64",
+        "R_X86_64_GLOB_DAT",
+        "R_X86_64_JUMP_SLOT",
+        "R_X86_64_RELATIVE"
+      ]
+    },
+    {
+      "file": "build/libartpalette-system.so",
+      "bytes": 16056,
+      "sha256": "57625649cbb025fddc00b0fc6b35bc67e5a68d443e0c253c18b36e060c1805f1",
+      "soname": [
+        "libartpalette-system.so"
+      ],
+      "elf_machine": 62,
+      "needed_libraries": [
+        "libc++.so.1",
+        "libc++abi.so.1",
+        "libunwind.so.1",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6",
+        "ld-linux-x86-64.so.2"
+      ],
+      "strict_no_undefined_link": true,
+      "imported_symbol_count": 7,
+      "exported_symbol_count": 7,
+      "relocation_types": [
+        "R_X86_64_DTPMOD64",
+        "R_X86_64_GLOB_DAT",
+        "R_X86_64_JUMP_SLOT",
+        "R_X86_64_RELATIVE"
+      ]
+    },
+    {
+      "file": "build/libartpalette.so",
+      "bytes": 17256,
+      "sha256": "bad143f537361ad0c14db183dff704eb9e4a88b09e5009f1acced01b1d40eccf",
+      "soname": [
+        "libartpalette.so"
+      ],
+      "elf_machine": 62,
+      "needed_libraries": [
+        "liblog.so",
+        "libc++.so.1",
+        "libc++abi.so.1",
+        "libunwind.so.1",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ],
+      "strict_no_undefined_link": true,
+      "imported_symbol_count": 10,
+      "exported_symbol_count": 25,
+      "relocation_types": [
+        "R_X86_64_GLOB_DAT",
+        "R_X86_64_JUMP_SLOT",
+        "R_X86_64_RELATIVE"
+      ]
+    },
+    {
+      "file": "build/libbase.so",
+      "bytes": 307552,
+      "sha256": "847a1bf39a5858550879aa6750aa5d44363fee04c0166031ca113baef072d14c",
+      "soname": [
+        "libbase.so"
+      ],
+      "elf_machine": 62,
+      "needed_libraries": [
+        "liblog.so",
+        "libc++.so.1",
+        "libc++abi.so.1",
+        "libunwind.so.1",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ],
+      "strict_no_undefined_link": true,
+      "imported_symbol_count": 165,
+      "exported_symbol_count": 358,
+      "relocation_types": [
+        "R_X86_64_64",
+        "R_X86_64_GLOB_DAT",
+        "R_X86_64_JUMP_SLOT",
+        "R_X86_64_RELATIVE"
+      ]
+    },
+    {
+      "file": "build/libdexfile.so",
+      "bytes": 346296,
+      "sha256": "62278e09ca9a77659d2639025fd9ca4eace47ce48600a95694e8145ac0b6193b",
+      "soname": [
+        "libdexfile.so"
+      ],
+      "elf_machine": 62,
+      "needed_libraries": [
+        "libartbase.so",
+        "libziparchive.so",
+        "libartpalette.so",
+        "libz.so.1",
+        "libbase.so",
+        "liblog.so",
+        "libc++.so.1",
+        "libc++abi.so.1",
+        "libunwind.so.1",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ],
+      "strict_no_undefined_link": true,
+      "imported_symbol_count": 87,
+      "exported_symbol_count": 342,
+      "relocation_types": [
+        "R_X86_64_64",
+        "R_X86_64_GLOB_DAT",
+        "R_X86_64_JUMP_SLOT",
+        "R_X86_64_RELATIVE"
+      ]
+    },
+    {
+      "file": "build/liblog.so",
+      "bytes": 72808,
+      "sha256": "36a63d1e1518885b8b196a3bbeefbbca6022f14ee3c0aff2e7c5aa3398d6e707",
+      "soname": [
+        "liblog.so"
+      ],
+      "elf_machine": 62,
+      "needed_libraries": [
+        "libc++.so.1",
+        "libc++abi.so.1",
+        "libunwind.so.1",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ],
+      "strict_no_undefined_link": true,
+      "imported_symbol_count": 83,
+      "exported_symbol_count": 88,
+      "relocation_types": [
+        "R_X86_64_64",
+        "R_X86_64_GLOB_DAT",
+        "R_X86_64_JUMP_SLOT",
+        "R_X86_64_RELATIVE"
+      ]
+    },
+    {
+      "file": "build/libprofile.so",
+      "bytes": 236624,
+      "sha256": "e31f04c5a8d7d179d48dc282960e76dfbbdfb5d6ee82a62e66babfaad0572195",
+      "soname": [
+        "libprofile.so"
+      ],
+      "elf_machine": 62,
+      "needed_libraries": [
+        "libdexfile.so",
+        "libartbase.so",
+        "libziparchive.so",
+        "libartpalette.so",
+        "libz.so.1",
+        "libbase.so",
+        "libc++.so.1",
+        "libc++abi.so.1",
+        "libunwind.so.1",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ],
+      "strict_no_undefined_link": true,
+      "imported_symbol_count": 106,
+      "exported_symbol_count": 164,
+      "relocation_types": [
+        "R_X86_64_64",
+        "R_X86_64_GLOB_DAT",
+        "R_X86_64_JUMP_SLOT",
+        "R_X86_64_RELATIVE"
+      ]
+    },
+    {
+      "file": "build/libziparchive.so",
+      "bytes": 120704,
+      "sha256": "7c5b27d7d35ce5f68e2893f7321b5da5ecfede281a4d9b29bdd93f0a5662a9d7",
+      "soname": [
+        "libziparchive.so"
+      ],
+      "elf_machine": 62,
+      "needed_libraries": [
+        "libbase.so",
+        "liblog.so",
+        "libz.so.1",
+        "libc++.so.1",
+        "libc++abi.so.1",
+        "libunwind.so.1",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ],
+      "strict_no_undefined_link": true,
+      "imported_symbol_count": 80,
+      "exported_symbol_count": 174,
+      "relocation_types": [
+        "R_X86_64_64",
+        "R_X86_64_GLOB_DAT",
+        "R_X86_64_JUMP_SLOT",
+        "R_X86_64_RELATIVE"
+      ]
+    }
+  ],
+  "palette_host_backend": {
+    "kind": "AndroDos Linux-host timed-trace implementation; not Android system palette",
+    "implemented": [
+      "PaletteTraceEnabled",
+      "PaletteTraceBegin",
+      "PaletteTraceEnd"
+    ],
+    "other_apis": "Original client returns PALETTE_STATUS_NOT_SUPPORTED",
+    "source_sha256": "364c9824eaeba6e5f05611f51916104c13e28bba73d1ed8098158ff626bf095b",
+    "production_android_backend": false,
+    "windows_backend": false
+  },
+  "palette_tests": {
+    "passed": true,
+    "original_palette_client": true,
+    "traces": 64,
+    "invalid_calls_rejected": 4,
+    "unsupported_api_rejected": true,
+    "java_executed": false,
+    "windows_execution": false,
+    "missing_backend_rejected": true
+  },
+  "dex_tests": {
+    "kind": "Original ART libdexfile/libprofile host behavior acceptance",
+    "passed": true,
+    "positive_cases": 3,
+    "negative_cases": 9,
+    "profile_round_trip_and_truncation_controls": 3,
+    "positives": {
+      "raw-dex": {
+        "accepted": true,
+        "dex_files": 1,
+        "classes": 2,
+        "methods": 5,
+        "answer_bytecode_verified": true,
+        "profile_round_trip": true,
+        "palette_tracing_verified": true,
+        "palette_trace_spans": 5,
+        "palette_trace_nanoseconds": 275997,
+        "verify": true,
+        "verify_checksum": true,
+        "java_executed": false,
+        "art_vm_created": false
+      },
+      "signed-java-apk": {
+        "accepted": true,
+        "dex_files": 1,
+        "classes": 2,
+        "methods": 5,
+        "answer_bytecode_verified": true,
+        "profile_round_trip": true,
+        "palette_tracing_verified": true,
+        "palette_trace_spans": 6,
+        "palette_trace_nanoseconds": 337282,
+        "verify": true,
+        "verify_checksum": true,
+        "java_executed": false,
+        "art_vm_created": false
+      },
+      "multidex": {
+        "accepted": true,
+        "dex_files": 2,
+        "classes": 3,
+        "methods": 7,
+        "answer_bytecode_verified": true,
+        "profile_round_trip": true,
+        "palette_tracing_verified": true,
+        "palette_trace_spans": 8,
+        "palette_trace_nanoseconds": 366597,
+        "verify": true,
+        "verify_checksum": true,
+        "java_executed": false,
+        "art_vm_created": false
+      }
+    },
+    "java_executed": false,
+    "art_vm_created": false,
+    "windows_execution": false,
+    "source": "Pinned AOSP production libraries",
+    "scope": "DEX verification, class/method/code inspection, APK/JAR decompression and profile serialization. No interpreter, VM or Activity execution."
+  },
+  "fixtures": {
+    "kind": "Official-tool Java/DEX fixtures, not Java execution",
+    "java_executed": false,
+    "art_vm_created": false,
+    "official_apk_v2_verified": true,
+    "certificate_sha256": "dce1a16165ee61680f1a555e5ef81d579574479d868766326c9c13690d15177d",
+    "files": [
+      {
+        "file": "classes.dex",
+        "bytes": 1640,
+        "sha256": "16d0fc4941db8b6c4e41b615ae826c438d9f935af18ef2b5569cabe340c47870"
+      },
+      {
+        "file": "secondary.dex",
+        "bytes": 700,
+        "sha256": "3ad43adf9ea7a63b8fbbd83d4b2b7db5383ee4fa8fa810541d1e39b2cb3f4411"
+      },
+      {
+        "file": "multidex.jar",
+        "bytes": 1609,
+        "sha256": "31429f08327a96502104cb57219b1ee479227134b5d6c5754c5515b2ed401413"
+      },
+      {
+        "file": "java-fixture.apk",
+        "bytes": 8396,
+        "sha256": "8ce765d46f1ec4d7e1b0c63731e8b493374f541c64a55ff2e080ba3941ee7020"
+      }
+    ],
+    "sources": [
+      {
+        "file": "AndroidManifest.xml",
+        "sha256": "a044615a1c3c761f48f66a5b044d886d2ed714ffe1065aa828fc01c9336122ca"
+      },
+      {
+        "file": "Bootstrap.java",
+        "sha256": "9bdff9e73dc9d8d8a1cc376add5ce4c5be9a163fbaa0ec7389ad2171bff50995"
+      },
+      {
+        "file": "ProbeActivity.java",
+        "sha256": "f96daf9799d4931937cc427062b59b25406ff40dc0a8fdfb2068b8c651378d5f"
+      },
+      {
+        "file": "Secondary.java",
+        "sha256": "eb5882b838b3b68e4ce021c3aa72748ad6bfd8729147d1b2fc7d6fda3f8df565"
+      }
+    ],
+    "versions": {
+      "javac": "javac 17.0.21.1\n",
+      "d8": "D8 9.2.4-dev (build 084a89126ae0596c599143df57a654646af28313 from go/r8bot (luci-r8-custom-ci-archive-0-4u1w))\n",
+      "aapt2": "Android Asset Packaging Tool (aapt) 2.20-15087165\n",
+      "apksigner": "0.9\n"
+    },
+    "steps": [
+      {
+        "command": [
+          "javac",
+          "-version"
+        ],
+        "exit": 0,
+        "log": "version-javac.log"
+      },
+      {
+        "command": [
+          "/usr/local/lib/android/sdk/build-tools/37.0.0/d8",
+          "--version"
+        ],
+        "exit": 0,
+        "log": "version-d8.log"
+      },
+      {
+        "command": [
+          "/usr/local/lib/android/sdk/build-tools/37.0.0/aapt2",
+          "version"
+        ],
+        "exit": 0,
+        "log": "version-aapt2.log"
+      },
+      {
+        "command": [
+          "/usr/local/lib/android/sdk/build-tools/37.0.0/apksigner",
+          "version"
+        ],
+        "exit": 0,
+        "log": "version-apksigner.log"
+      },
+      {
+        "command": [
+          "javac",
+          "-source",
+          "8",
+          "-target",
+          "8",
+          "-classpath",
+          "/usr/local/lib/android/sdk/platforms/android-35/android.jar",
+          "-d",
+          "/home/runner/work/androdos/androdos/artifacts/art-dex-fixtures/classes",
+          "/home/runner/work/androdos/androdos/samples/art-java/Bootstrap.java",
+          "/home/runner/work/androdos/androdos/samples/art-java/ProbeActivity.java"
+        ],
+        "exit": 0,
+        "log": "javac-main.log"
+      },
+      {
+        "command": [
+          "javac",
+          "-source",
+          "8",
+          "-target",
+          "8",
+          "-d",
+          "/home/runner/work/androdos/androdos/artifacts/art-dex-fixtures/secondary-classes",
+          "/home/runner/work/androdos/androdos/samples/art-java/Secondary.java"
+        ],
+        "exit": 0,
+        "log": "javac-secondary.log"
+      },
+      {
+        "command": [
+          "/usr/local/lib/android/sdk/build-tools/37.0.0/d8",
+          "--min-api",
+          "26",
+          "--lib",
+          "/usr/local/lib/android/sdk/platforms/android-35/android.jar",
+          "--output",
+          "/home/runner/work/androdos/androdos/artifacts/art-dex-fixtures/d8-main",
+          "/home/runner/work/androdos/androdos/artifacts/art-dex-fixtures/classes/com/androdos/artfixture/Bootstrap.class",
+          "/home/runner/work/androdos/androdos/artifacts/art-dex-fixtures/classes/com/androdos/artfixture/ProbeActivity.class"
+        ],
+        "exit": 0,
+        "log": "d8-main.log"
+      },
+      {
+        "command": [
+          "/usr/local/lib/android/sdk/build-tools/37.0.0/d8",
+          "--min-api",
+          "26",
+          "--lib",
+          "/usr/local/lib/android/sdk/platforms/android-35/android.jar",
+          "--output",
+          "/home/runner/work/androdos/androdos/artifacts/art-dex-fixtures/d8-secondary",
+          "/home/runner/work/androdos/androdos/artifacts/art-dex-fixtures/secondary-classes/com/androdos/artfixture/Secondary.class"
+        ],
+        "exit": 0,
+        "log": "d8-secondary.log"
+      },
+      {
+        "command": [
+          "/usr/local/lib/android/sdk/build-tools/37.0.0/aapt2",
+          "link",
+          "-I",
+          "/usr/local/lib/android/sdk/platforms/android-35/android.jar",
+          "--manifest",
+          "/home/runner/work/androdos/androdos/samples/art-java/AndroidManifest.xml",
+          "--min-sdk-version",
+          "26",
+          "--target-sdk-version",
+          "35",
+          "-o",
+          "/home/runner/work/androdos/androdos/artifacts/art-dex-fixtures/unsigned.apk"
+        ],
+        "exit": 0,
+        "log": "aapt2.log"
+      },
+      {
+        "command": [
+          "/usr/local/lib/android/sdk/build-tools/37.0.0/zipalign",
+          "-f",
+          "4",
+          "/home/runner/work/androdos/androdos/artifacts/art-dex-fixtures/unsigned.apk",
+          "/home/runner/work/androdos/androdos/artifacts/art-dex-fixtures/aligned.apk"
+        ],
+        "exit": 0,
+        "log": "zipalign.log"
+      },
+      {
+        "command": [
+          "keytool",
+          "-genkeypair",
+          "-keystore",
+          "/home/runner/work/androdos/androdos/artifacts/art-dex-fixtures/temporary-fixture-key.p12",
+          "-storetype",
+          "PKCS12",
+          "-alias",
+          "fixture",
+          "-storepass",
+          "androdos-fixture-only",
+          "-keypass",
+          "androdos-fixture-only",
+          "-keyalg",
+          "RSA",
+          "-keysize",
+          "2048",
+          "-validity",
+          "3650",
+          "-dname",
+          "CN=AndroDos ART Development Fixture"
+        ],
+        "exit": 0,
+        "log": "keytool.log"
+      },
+      {
+        "command": [
+          "/usr/local/lib/android/sdk/build-tools/37.0.0/apksigner",
+          "sign",
+          "--ks",
+          "/home/runner/work/androdos/androdos/artifacts/art-dex-fixtures/temporary-fixture-key.p12",
+          "--ks-key-alias",
+          "fixture",
+          "--ks-pass",
+          "pass:androdos-fixture-only",
+          "--key-pass",
+          "pass:androdos-fixture-only",
+          "--v1-signing-enabled",
+          "false",
+          "--v2-signing-enabled",
+          "true",
+          "--v3-signing-enabled",
+          "false",
+          "--v4-signing-enabled",
+          "false",
+          "--out",
+          "/home/runner/work/androdos/androdos/artifacts/art-dex-fixtures/java-fixture.apk",
+          "/home/runner/work/androdos/androdos/artifacts/art-dex-fixtures/aligned.apk"
+        ],
+        "exit": 0,
+        "log": "sign.log"
+      },
+      {
+        "command": [
+          "/usr/local/lib/android/sdk/build-tools/37.0.0/apksigner",
+          "verify",
+          "--verbose",
+          "--print-certs",
+          "/home/runner/work/androdos/androdos/artifacts/art-dex-fixtures/java-fixture.apk"
+        ],
+        "exit": 0,
+        "log": "verify.log"
+      }
+    ]
+  },
+  "failure_propagation_controls": {
+    "invalid_initial_green_run_excluded": 46749782057,
+    "missing_backend_correctly_failed_run": 46749995421,
+    "dex_acceptance_correctly_failed_run": 46750760885
+  },
+  "limits": "Linux build-host DEX/profile reference stage. No libart VM, Java execution, Windows ART integration or general APK installation.",
+  "artifacts": [
+    {
+      "id": 15543063415,
+      "name": "art-dex-profile-host",
+      "digest": "sha256:a8ccc59aa4d7246c0030b936d2a856379e693bbb8c597b67d0c4a574e597fe31",
+      "size_in_bytes": 867779,
+      "expires_at": "2026-12-31T21:46:14Z"
+    }
+  ],
+  "security_review": "ART-DEX-SECURITY-REVIEW.md"
+}

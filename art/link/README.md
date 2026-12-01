@@ -71,3 +71,28 @@ host libraries come from the runner images and are not all hash-pinned.
 
 The next production gate remains the complete libart graph and its real
 dependencies, followed by VM bootstrap and integration with AndroDos on Windows.
+
+## Production DEX and profile stage
+
+The optional `host-dex` profile additionally links all 17 common libdexfile
+sources plus external/dex_file_ext.cc, both libprofile sources and the original
+five-header DEX enum generator output. The verified upstream source remains
+unchanged apart from the already documented Linux MemoryRegion header cast.
+
+It uses javac, d8, aapt2, zipalign and apksigner to produce real DEX and a signed
+Java APK. The actual loader verifies raw DEX, APK and multidex; tests inspect
+class/method/bytecode metadata and round-trip profile method identity and flags.
+This is not interpretation or Java execution.
+
+The unchanged APEX palette client loads an explicitly separate AndroDos Linux
+host backend implementing timed, bounded TraceEnabled/Begin/End only. Other APIs
+retain the client's NOT_SUPPORTED behavior. The contract test covers balanced
+spans, invalid arguments, nesting limits, unsupported APIs and a missing backend.
+This port is not Android system palette or a Windows implementation. No upstream
+palette_fake.cc is used. host-foundation and android-palette retain their former
+backend-free profiles.
+
+All failures set the overall status to blocked and exit nonzero, including a
+DEX acceptance failure after a successful foundation smoke test.
+
+[Verified DEX results and reproduction](../../docs/ART-DEX-STATUS.md).

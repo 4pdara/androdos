@@ -3,6 +3,11 @@
 This directory is a separate ART bring-up experiment. It does not change the
 native engine or provide a Java/APK runtime.
 
+A subsequent [production DEX/profile stage](../docs/ART-DEX-STATUS.md) strictly
+links libdexfile and libprofile and exercises their original APIs against real
+SDK-built DEX/APK files. It remains a Linux reference stage, without a Java VM
+or Windows ART execution.
+
 The lock verifies the full ART archive at Android 16 r1 before selecting its
 production tree (test and benchmark directories omitted), plus real dependency
 subtrees. Fourteen canonical archive hashes cover 3,741 materialized source

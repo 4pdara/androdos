@@ -4,6 +4,8 @@
 
 **כיוון הפיתוח הנוכחי: מנוע עצמאי של AndroDos.** בתיקיית [`engine`](engine) יש טוען ELF, תהליך AppContainer, אחסון TLS וממשק משאבים ל־Windows. נוספו בנייה והרצה של חמישה רכיבי סנכרון ותהליכונים מקוריים מתוך AOSP, עם שכבת התאמה שלנו, ב־Windows x64 וב־ARM64. **המנוע העצמאי מריץ כעת שני APKs חתומים מסוג NativeActivity עם קוד NDK בלבד, ב־Windows x64 וב־ARM64, עם אימות התמונה שצוירה ובידוד AppContainer. זו הדגמת פיתוח מוגבלת; APK כללי, Java/Kotlin, ART ו־JNI עדיין אינם נתמכים.** [הדגמה, הורדה והוכחות הרצה](docs/NATIVE-APK-VALIDATION.md) · [בדיקת אבטחת השרשרת](docs/NATIVE-APK-SECURITY-REVIEW.md). [תוצאות בניית ART והחסמים](docs/ART-BRINGUP-STATUS.md) · [התצורה ואבני הדרך](docs/ENGINE-DESIGN.md) · [תוצאות AOSP האחרונות](docs/ENGINE-THREADS-VALIDATION.md) · [מיפוי הדרישות](docs/AOSP-BRINGUP.md) · [הרצות אוטומטיות](https://github.com/4pdara/androdos/actions/workflows/native-engine.yml).
 
+שלב ART נוסף: `libdexfile` ו־`libprofile` המקוריות נבנו ונבדקו מול DEX ו־APK Java חתום, כולל דחיית קלט פגום ופרופילים. זהו שלב ייחוס על Linux; עדיין אין Java VM במנוע Windows. [תוצאות והיקף האימות](docs/ART-DEX-STATUS.md).
+
 ההורדה של גרסה 0.1 להלן היא מנהל האפליקציות הקיים, המשתמש במנועים חיצוניים. בדיקות הבידוד של המנוע החדש אינן משנות את הרשאות ההרצה בגרסה הזו.
 
 **אפליקציות אנדרואיד על Windows, מתוך ספרייה אחת.**

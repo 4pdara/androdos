@@ -1,5 +1,7 @@
 # ART: ספריות בסיס מקושרות וחיבור ראשון לבדיקת המנוע
 
+**שלב המשך:** [libdexfile/libprofile מקוריות, טעינת DEX ובדיקות התנהגות](ART-DEX-STATUS.md). הדוח להלן נשמר כתיעוד השלב הקודם.
+
 1 בדצמבר 2026. קוד שנבדק: [`3c5e19761fce92856c802b299bb41784fbc57b26`](https://github.com/4pdara/androdos/tree/3c5e19761fce92856c802b299bb41784fbc57b26).
 [הרצת הבנייה והבדיקות](https://github.com/4pdara/androdos/actions/runs/46708863782).
 
