@@ -1,0 +1,87 @@
+[
+  {
+    "project": "platform/system/unwinding",
+    "commit": "525f941b6ccdba2f9df02de8ab7a83aea883d952",
+    "subdirectory": "libunwindstack",
+    "destination": "system/unwinding/libunwindstack",
+    "archive": "unwinding.tar.gz",
+    "url": "https://android.googlesource.com/platform/system/unwinding/+archive/525f941b6ccdba2f9df02de8ab7a83aea883d952/libunwindstack.tar.gz",
+    "tree_sha256": "bcb8efcafc3557508a9af55ae6a4b555baac7316ce39f88f3e4c534f1c5a536c",
+    "bytes": 52659208,
+    "sha256": "134c773f1fbff9f8cd8a1833875b62a8a84c1dc44918535965e63f3d6acf9ac1"
+  },
+  {
+    "project": "platform/external/cpu_features",
+    "commit": "3aed778c722edb68321d66a5e1cd7b35ae2c891c",
+    "subdirectory": "",
+    "destination": "external/cpu_features",
+    "archive": "cpu_features.tar.gz",
+    "url": "https://android.googlesource.com/platform/external/cpu_features/+archive/3aed778c722edb68321d66a5e1cd7b35ae2c891c.tar.gz",
+    "tree_sha256": "ca558616939622d466d402a6a9df46ae649429dd493dbfa61cfe00cf5c62a826",
+    "bytes": 115426,
+    "sha256": "286d06f865accc213416097062481c490edcd582953cbfde489d901c73b7ffa9"
+  },
+  {
+    "project": "platform/external/rust/android-crates-io",
+    "commit": "c991cad10330f37e93d82926bd6dae7f4f6647f6",
+    "subdirectory": "crates/rustc-demangle-capi",
+    "destination": "external/rustc-demangle-capi",
+    "archive": "rustc-demangle-capi.tar.gz",
+    "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+archive/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/rustc-demangle-capi.tar.gz",
+    "tree_sha256": "6533b12f57bc572f062a70a1606660d963d3644c422ce90bf4028fd03c3bde8e",
+    "bytes": 16487,
+    "sha256": "47c5967fb4f661bb641cbafc41850913c6ad14f01d2cb19ad4c3cd68ca422612",
+    "exclude_prefixes": [
+      "tests",
+      "benchmarks",
+      "fuzz",
+      "tools"
+    ]
+  },
+  {
+    "project": "platform/external/rust/android-crates-io",
+    "commit": "c991cad10330f37e93d82926bd6dae7f4f6647f6",
+    "subdirectory": "crates/rustc-demangle",
+    "destination": "external/rustc-demangle",
+    "archive": "rustc-demangle.tar.gz",
+    "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+archive/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/rustc-demangle.tar.gz",
+    "tree_sha256": "de9336b07bde153cf92254874a49d757c466bef1b6035f9cb067d59a81fed091",
+    "bytes": 31125,
+    "sha256": "3761b939771a43eda54da60fa341528f698959eb298ede9588f100a3e2bf97e4",
+    "exclude_prefixes": [
+      "tests",
+      "benchmarks",
+      "fuzz",
+      "tools"
+    ]
+  },
+  {
+    "project": "platform/system/libprocinfo",
+    "commit": "c505848d69aae712eda6cb89cd50e2dfffa592e0",
+    "destination": "system/libprocinfo",
+    "subdirectory": "",
+    "archive": "libprocinfo.tar.gz",
+    "url": "https://android.googlesource.com/platform/system/libprocinfo/+archive/c505848d69aae712eda6cb89cd50e2dfffa592e0.tar.gz",
+    "tree_sha256": "8a099303950743117bedd563f288f206ebe046dd5adbbfe52f7537a9e4aac6fa",
+    "bytes": 39121,
+    "sha256": "1a7ce0d61d75592f2088bfce83d25f20f6d7b586e98dccdf5d1a0d11d66fe9db"
+  },
+  {
+    "project": "platform/external/lzma",
+    "commit": "c1bc713526e9740aec88f0f18e0bca0b0c54f1f9",
+    "subdirectory": "",
+    "destination": "external/lzma",
+    "archive": "external_lzma.tar.gz",
+    "url": "https://android.googlesource.com/platform/external/lzma/+archive/c1bc713526e9740aec88f0f18e0bca0b0c54f1f9.tar.gz",
+    "tree_sha256": "1864f2221be91434deafc445983bd8cbe633719a5b33aa75136b4403e7242a4c",
+    "bytes": 2252703,
+    "sha256": "30c3d8a9b4ea43952deac543354a850fccfccf36834a8a8b789bc46f3f3e3569",
+    "exclude_prefixes": [
+      "tests",
+      "benchmarks",
+      "fuzz",
+      "tools"
+    ],
+    "max_archive_bytes": 268435456
+  }
+]
