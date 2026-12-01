@@ -22,6 +22,7 @@ jobs:
         with:
           name: art-source-snapshot
           path: artifacts/art-source-snapshot
+          include-hidden-files: true
           retention-days: 30
   compile:
     needs: sources
