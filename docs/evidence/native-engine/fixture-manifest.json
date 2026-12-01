@@ -1,0 +1,83 @@
+[
+  {
+    "architecture": "x64",
+    "file": "probe-x64.so",
+    "sha256": "4680e37c809496c392f949b53a008c4557c29bd15bb6acba328185cb7145d7c2",
+    "compiler_command": [
+      "clang-18",
+      "--target=x86_64-linux-android23",
+      "-O2",
+      "-ffreestanding",
+      "-fno-builtin",
+      "-fno-stack-protector",
+      "-fPIC",
+      "-nostdlib",
+      "-shared",
+      "-fuse-ld=lld",
+      "-Wl,--no-undefined",
+      "-Wl,--hash-style=sysv",
+      "-Wl,--pack-dyn-relocs=none",
+      "-Wl,-z,max-page-size=4096",
+      "-I",
+      "/home/runner/work/androdos/androdos/engine/include",
+      "/home/runner/work/androdos/androdos/engine/fixtures/guest.c",
+      "-o",
+      "/home/runner/work/androdos/androdos/artifacts/engine-fixtures/probe-x64.so",
+      "-mno-red-zone"
+    ],
+    "purpose": "freestanding probe ABI; not an APK or ART"
+  },
+  {
+    "architecture": "x64",
+    "file": "probe-x64-fault.so",
+    "sha256": "f37d6387c8a30800bc9a9736b5934e6f4fadda623133cf920706726bcf41f1a5",
+    "purpose": "fault negative control"
+  },
+  {
+    "architecture": "x64",
+    "file": "probe-x64-hang.so",
+    "sha256": "bd81e2d1ead5592f138aa5818d060ffd99bdc4b11ebeae8fb8a87a2ba2093266",
+    "purpose": "hang negative control"
+  },
+  {
+    "architecture": "arm64",
+    "file": "probe-arm64.so",
+    "sha256": "69ec56906b8183d4d6b6f79bced87863543d97c917198fdb16aeff898538f709",
+    "compiler_command": [
+      "clang-18",
+      "--target=aarch64-linux-android23",
+      "-O2",
+      "-ffreestanding",
+      "-fno-builtin",
+      "-fno-stack-protector",
+      "-fPIC",
+      "-nostdlib",
+      "-shared",
+      "-fuse-ld=lld",
+      "-Wl,--no-undefined",
+      "-Wl,--hash-style=sysv",
+      "-Wl,--pack-dyn-relocs=none",
+      "-Wl,-z,max-page-size=4096",
+      "-I",
+      "/home/runner/work/androdos/androdos/engine/include",
+      "/home/runner/work/androdos/androdos/engine/fixtures/guest.c",
+      "-o",
+      "/home/runner/work/androdos/androdos/artifacts/engine-fixtures/probe-arm64.so",
+      "-ffixed-x18",
+      "-mno-outline-atomics"
+    ],
+    "purpose": "freestanding probe ABI; not an APK or ART"
+  },
+  {
+    "architecture": "arm64",
+    "file": "probe-arm64-fault.so",
+    "sha256": "fd95a911c6273b64ebc151a529e2b066d7e75b0b8e785465552764afe6847e68",
+    "purpose": "fault negative control"
+  },
+  {
+    "architecture": "arm64",
+    "file": "probe-arm64-hang.so",
+    "sha256": "d609360b952f2531fccc07eb7392ca66d55af4182c1fdbe974e2760d9f54b166",
+    "purpose": "hang negative control"
+  }
+]

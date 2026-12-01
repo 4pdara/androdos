@@ -1,0 +1,32 @@
+{
+  "milestone": "native-elf-foundation",
+  "architecture": "x64",
+  "passed": true,
+  "cases": 15,
+  "proof": {
+    "protocol": 1,
+    "milestone": "native-elf-foundation",
+    "android_apk_supported": false,
+    "machine": 62,
+    "positive_control_host_read": 58,
+    "positive_control_peer_read": 58,
+    "appcontainer": 1,
+    "positive_control_handle_visible": 1,
+    "positive_control_environment_visible": 1,
+    "sid_verified_by_parent": true,
+    "relative_relocations": 1,
+    "own_written": 22,
+    "own_read": 22,
+    "own_checksum": 2131,
+    "host_read": -5,
+    "peer_read": -5,
+    "unlisted_handle_exposed": 0,
+    "secret_environment_exposed": 0,
+    "profiles_removed": true,
+    "workspace_removed": true,
+    "passed": true
+  },
+  "android_apk_supported": false,
+  "art_connected": false,
+  "limits": "Freestanding, same-architecture ELF64 test ABI. No bionic, Linux syscalls, JNI, ART or Android Activities yet."
+}

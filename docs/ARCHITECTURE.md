@@ -1,4 +1,14 @@
-# AndroDos 0.1 architecture
+# AndroDos architecture
+
+## Independent engine direction
+
+The user has selected an independent engine based on AOSP ART/framework and
+our own Windows compatibility implementation. The initial C++20 native
+foundation is in [engine](../engine), with its selected design and milestone
+boundaries in [ENGINE-DESIGN.md](ENGINE-DESIGN.md). It implements a bounded
+ELF probe loader and AppContainer process boundary. ART and APK execution
+are not connected yet. The existing 0.1 manager described below remains a
+separate external-engine path and does not gain isolation from these tests.
 
 ## Components
 
@@ -29,9 +39,9 @@ Do not show an "isolated" badge or promise bank/WhatsApp safety before the full 
 ## Delivery stages
 
 1. Current: installable manager, verified APK intake, explicit external engines, real Windows smoke evidence.
-2. Engine integration: the initial Gesher RPN intake/window smoke test has passed in private CI. Extend this to real browsers, functional network scenarios and child processes without moving private binaries into public storage.
-3. Isolation prototype: integrate the complete engine, repeat canary tests and define capability brokers from measured failures.
+2. Independent native foundation: our ELF loader, per-process AppContainer, file-access controls, identity verification, bounded jobs and negative guest tests.
+3. Android core: extend the loader/ABI against pinned bionic and ART builds, then run Java and the APK framework lifecycle inside the same boundary.
 4. Usability: app display labels/icons from bounded resource parsing, full managed uninstall with explicit data retention choices, recovery, signed distribution and accessibility tests.
 5. Product evaluation: compatibility measurements on physical Windows 11 hardware and diverse GPU/CPU configurations, broader app workflows and reproducible regression thresholds.
 
-There is no new universal Android runtime in this first milestone. A new runtime or engine fork is a later engineering decision driven by the measured adapter, isolation and compatibility results.
+The 0.1 release remains an external-engine manager. The new native foundation is an independently implemented development milestone; it is not yet an Android APK runtime. Its test ABI is not an Android syscall/JNI implementation.

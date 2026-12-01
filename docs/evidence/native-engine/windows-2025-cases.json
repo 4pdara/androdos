@@ -1,0 +1,107 @@
+[
+  {
+    "case": "doctor",
+    "exit": 0,
+    "seconds": 0.0,
+    "stdout": "{\"product\":\"AndroDos.Engine\",\"version\":\"0.2.0-dev\",\"milestone\":\"native-elf-foundation\",\"elf64_parser\":true,\"experimental_probe_loader\":true,\"art\":false,\"android_apk\":false,\"uses_external_compatibility_engine\":false,\"sandbox_self_test_required\":true}\n",
+    "stderr": ""
+  },
+  {
+    "case": "inspect-android-target-elf",
+    "exit": 0,
+    "seconds": 0.015999999999991132,
+    "stdout": "{\"elf64\":true,\"machine\":62,\"image_bytes\":13520,\"segments\":9,\"executed\":false}\n",
+    "stderr": ""
+  },
+  {
+    "case": "execute-elf-in-appcontainer",
+    "exit": 0,
+    "seconds": 0.07800000000000296,
+    "stdout": "{\"protocol\":1,\"milestone\":\"native-elf-foundation\",\"android_apk_supported\":false,\"machine\":62,\"positive_control_host_read\":58,\"positive_control_peer_read\":58,\"appcontainer\":1,\"positive_control_handle_visible\":1,\"positive_control_environment_visible\":1,\"sid_verified_by_parent\":true,\"relative_relocations\":1,\"own_written\":22,\"own_read\":22,\"own_checksum\":2131,\"host_read\":-5,\"peer_read\":-5,\"unlisted_handle_exposed\":0,\"secret_environment_exposed\":0,\"profiles_removed\":true,\"workspace_removed\":true,\"passed\":true}\n",
+    "stderr": ""
+  },
+  {
+    "case": "no-unrestricted-guest-fallback",
+    "exit": 1,
+    "seconds": 0.0,
+    "stdout": "",
+    "stderr": "Guest execution requires the expected AppContainer token\n"
+  },
+  {
+    "case": "truncated",
+    "exit": 1,
+    "seconds": 0.014999999999986358,
+    "stdout": "",
+    "stderr": "Invalid ELF file size\n"
+  },
+  {
+    "case": "overflowing-program-table",
+    "exit": 1,
+    "seconds": 0.0,
+    "stdout": "",
+    "stderr": "ELF range is out of bounds\n"
+  },
+  {
+    "case": "writable-executable-segment",
+    "exit": 1,
+    "seconds": 0.016000000000019554,
+    "stdout": "",
+    "stderr": "Writable executable ELF segments are rejected\n"
+  },
+  {
+    "case": "out-of-bounds-relocation",
+    "exit": 1,
+    "seconds": 0.07799999999997453,
+    "stdout": "",
+    "stderr": "AppContainer child exit 1: ELF relocation is outside a permitted segment\n\n\n"
+  },
+  {
+    "case": "unsupported-relocation-type",
+    "exit": 1,
+    "seconds": 0.07800000000000296,
+    "stdout": "",
+    "stderr": "AppContainer child exit 1: Only symbol-free RELATIVE relocations are supported yet\n\n\n"
+  },
+  {
+    "case": "unsupported-dependency",
+    "exit": 1,
+    "seconds": 0.07800000000000296,
+    "stdout": "",
+    "stderr": "AppContainer child exit 1: ELF dependencies require a future linker milestone\n\n\n"
+  },
+  {
+    "case": "missing-probe-entry",
+    "exit": 1,
+    "seconds": 0.07900000000000773,
+    "stdout": "",
+    "stderr": "AppContainer child exit 1: ELF does not export the experimental probe entry\n\n\n"
+  },
+  {
+    "case": "wrong-cpu",
+    "exit": 1,
+    "seconds": 0.0,
+    "stdout": "",
+    "stderr": "Select a guest fixture for this engine architecture\n"
+  },
+  {
+    "case": "guest-fault-contained",
+    "exit": 1,
+    "seconds": 0.07800000000000296,
+    "stdout": "",
+    "stderr": "AppContainer child exit 3221225501: \n"
+  },
+  {
+    "case": "guest-timeout-contained",
+    "exit": 1,
+    "seconds": 15.078000000000003,
+    "stdout": "",
+    "stderr": "Native engine child timed out\n"
+  },
+  {
+    "case": "controller-still-alive",
+    "exit": 0,
+    "seconds": 0.0,
+    "stdout": "{\"product\":\"AndroDos.Engine\",\"version\":\"0.2.0-dev\",\"milestone\":\"native-elf-foundation\",\"elf64_parser\":true,\"experimental_probe_loader\":true,\"art\":false,\"android_apk\":false,\"uses_external_compatibility_engine\":false,\"sandbox_self_test_required\":true}\n",
+    "stderr": ""
+  }
+]
