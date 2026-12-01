@@ -1,0 +1,74 @@
+name: ART bring-up compilation diagnostics
+on:
+  push:
+    branches: [main]
+    paths: ['art/**', 'scripts/art-*.py', '.github/workflows/art-bringup.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: '1'
+jobs:
+  sources:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Materialize verified original ART and dependency source inputs
+        run: python3 scripts/art-source-snapshot.py --output artifacts/art-source-snapshot
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: art-source-snapshot
+          path: artifacts/art-source-snapshot
+          retention-days: 30
+  compile:
+    needs: sources
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            arch: x64
+            mode: host
+            extra: ''
+          - os: ubuntu-24.04
+            arch: x64
+            mode: android
+            extra: '--android'
+          - os: windows-2025
+            arch: x64
+            mode: host
+            extra: ''
+          - os: windows-11-arm
+            arch: arm64
+            mode: host
+            extra: ''
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: art-source-snapshot
+          path: artifacts/art-source-snapshot
+      - name: Compile real ART units and record actual blockers
+        run: python scripts/art-build-probe.py --snapshot artifacts/art-source-snapshot --output artifacts/art-probe-results --arch ${{ matrix.arch }} ${{ matrix.extra }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: art-probe-${{ matrix.os }}-${{ matrix.arch }}-${{ matrix.mode }}
+          path: |
+            artifacts/art-probe-results/report.json
+            artifacts/art-probe-results/*.log
+            artifacts/art-probe-results/project/CMakeLists.txt
+            artifacts/art-probe-results/build/compile_commands.json
+            artifacts/art-probe-results/build/**/*.obj
+            artifacts/art-probe-results/build-msvc/**/*.obj
+            artifacts/art-probe-results/build/**/*.o
+            artifacts/art-probe-results/build/CMakeCache.txt
+            artifacts/art-probe-results/build-msvc/CMakeCache.txt
+          if-no-files-found: error
