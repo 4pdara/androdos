@@ -1,0 +1,186 @@
+{
+  "source": "bb2ad05b90fa3535d489c7fce597642542ec3df3",
+  "native_run": 46740454915,
+  "prior_runtime_source": "45b05cdd337bf55557ba8d79a0acef5b5042da2c",
+  "prior_native_run": 46739985501,
+  "legacy_run": 46739985612,
+  "art": false,
+  "jni": false,
+  "general_apk": false,
+  "scope": "Two compiled-in approved native-only signed NativeActivity fixtures",
+  "artifacts": [
+    {
+      "id": 15539061427,
+      "name": "AndroDos-NativeApkDemo-x64",
+      "digest": "sha256:55b14aa49692a5764eb12402b2c8dcf72ea8a3d264c578124105d6f1f2c8f8b2",
+      "size_in_bytes": 37144917,
+      "expires_at": "2026-12-31T20:43:47Z"
+    },
+    {
+      "id": 15537172782,
+      "name": "AndroDos-NativeApkDemo-arm64",
+      "digest": "sha256:31d082af3e7fe192dc8a4cb46b1558e3504ad3e49481dbbc1683441dc005d826",
+      "size_in_bytes": 35540818,
+      "expires_at": "2026-12-31T20:43:46Z"
+    }
+  ],
+  "pixel_sha256": [
+    "e85e09fff0225355c3fb003bb38d977823c594187973bef91f12859c33e1715b",
+    "b516ab796c1ce3b48c2cfe23edc0499c499212f70807371c5c4014d736f49525"
+  ],
+  "samples": [
+    {
+      "variant": "a",
+      "apk": "sample-a.apk",
+      "apk_sha256": "772fc2fa1a93764d1b9236f71651b8524d0e526d2a696a96578a6d0536d63de0",
+      "certificate_sha256": "d6b38c9c6a4d13749f980d2d3bbb08b6459133d1cfb55aad5eb2d233f5d3d3a7",
+      "manifest_sha256": "563e2283338d5760715d4c7b3fbad92ccd6ae8a14e5c4b82189f606b5605fa6a",
+      "libraries": {
+        "x86_64": {
+          "entry": "lib/x86_64/libandrodos_sample.so",
+          "sha256": "c796adea8245e626285b9b998c0f26d166d69b45e2f721487932e72e0e51de2a",
+          "bytes": 3800,
+          "file": "a-x86_64.so"
+        },
+        "arm64-v8a": {
+          "entry": "lib/arm64-v8a/libandrodos_sample.so",
+          "sha256": "91971d08cb86f681bde7ab1764bdb4b48f70822e4fdf82d6fe92a6050fc8c51e",
+          "bytes": 3816,
+          "file": "a-arm64-v8a.so"
+        }
+      },
+      "official_v2_signature_verified": true,
+      "expected_pixels": [
+        {
+          "x": 0,
+          "y": 0,
+          "rgba": [
+            32,
+            0,
+            208,
+            255
+          ]
+        },
+        {
+          "x": 128,
+          "y": 96,
+          "rgba": [
+            32,
+            224,
+            208,
+            255
+          ]
+        },
+        {
+          "x": 255,
+          "y": 191,
+          "rgba": [
+            32,
+            190,
+            208,
+            255
+          ]
+        }
+      ],
+      "native_activity": true,
+      "has_code": false,
+      "java_art_execution": false
+    },
+    {
+      "variant": "b",
+      "apk": "sample-b.apk",
+      "apk_sha256": "03adc329ef8ff73a4561b278e6bd8dc4cf62615691fbf10fece514a102103d97",
+      "certificate_sha256": "d6b38c9c6a4d13749f980d2d3bbb08b6459133d1cfb55aad5eb2d233f5d3d3a7",
+      "manifest_sha256": "698f617997d5ca55bdb775c0e52fd85345fc1faddfc358546389851686fd6d4b",
+      "libraries": {
+        "x86_64": {
+          "entry": "lib/x86_64/libandrodos_sample.so",
+          "sha256": "7ad7079f0f0d1a34170a749f534bf0b6d7838c6704efc38cee6368a6e1240077",
+          "bytes": 3800,
+          "file": "b-x86_64.so"
+        },
+        "arm64-v8a": {
+          "entry": "lib/arm64-v8a/libandrodos_sample.so",
+          "sha256": "3f1ec6255e822790da9d6dc79376be5a9762a1d81ec2d36ac692f8da06b80948",
+          "bytes": 3816,
+          "file": "b-arm64-v8a.so"
+        }
+      },
+      "official_v2_signature_verified": true,
+      "expected_pixels": [
+        {
+          "x": 0,
+          "y": 0,
+          "rgba": [
+            208,
+            0,
+            32,
+            255
+          ]
+        },
+        {
+          "x": 128,
+          "y": 96,
+          "rgba": [
+            208,
+            224,
+            32,
+            255
+          ]
+        },
+        {
+          "x": 255,
+          "y": 191,
+          "rgba": [
+            208,
+            190,
+            32,
+            255
+          ]
+        }
+      ],
+      "native_activity": true,
+      "has_code": false,
+      "java_art_execution": false
+    }
+  ],
+  "package_tests_per_cpu": 22,
+  "portable_format_checks_per_abi": 44,
+  "apks_per_cpu": 2,
+  "authentication_negatives_per_cpu": 5,
+  "native_negatives_per_cpu": 6,
+  "native_acceptance": {
+    "arm64-v8a": {
+      "kind": "Actual signed native-only APK execution acceptance",
+      "abi": "arm64-v8a",
+      "positive_apks": 2,
+      "authentication_negative_cases": 5,
+      "native_negative_cases": 6,
+      "pixel_sha256": [
+        "e85e09fff0225355c3fb003bb38d977823c594187973bef91f12859c33e1715b",
+        "b516ab796c1ce3b48c2cfe23edc0499c499212f70807371c5c4014d736f49525"
+      ],
+      "signed_apk_to_library_hash_to_appcontainer_to_guest_frame": true,
+      "arbitrary_apk_acceptance": false,
+      "java_art_supported": false,
+      "passed": true,
+      "negative_scope": "These CLI negatives exercise immutable allowlist rejection before engine invocation. Separate parser unit tests exercise ZIP/AXML guards with test-only trust registries."
+    },
+    "x86_64": {
+      "kind": "Actual signed native-only APK execution acceptance",
+      "abi": "x86_64",
+      "positive_apks": 2,
+      "authentication_negative_cases": 5,
+      "native_negative_cases": 6,
+      "pixel_sha256": [
+        "e85e09fff0225355c3fb003bb38d977823c594187973bef91f12859c33e1715b",
+        "b516ab796c1ce3b48c2cfe23edc0499c499212f70807371c5c4014d736f49525"
+      ],
+      "signed_apk_to_library_hash_to_appcontainer_to_guest_frame": true,
+      "arbitrary_apk_acceptance": false,
+      "java_art_supported": false,
+      "passed": true,
+      "negative_scope": "These CLI negatives exercise immutable allowlist rejection before engine invocation. Separate parser unit tests exercise ZIP/AXML guards with test-only trust registries."
+    }
+  }
+}

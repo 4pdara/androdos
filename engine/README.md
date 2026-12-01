@@ -2,13 +2,33 @@
 
 This directory is our own implementation. It does not launch, download or
 link against Gesher, Win.apk or Andruna. It is a bounded native execution
-foundation, not an APK runtime yet.
+foundation with a verified native-only NativeActivity APK fixture path.
 
 The selected architecture is to connect AOSP's ART and Android framework to
 Windows through our native compatibility layer. The manager remains C#;
 the first native modules are C++20 and a small x86-64 ABI bridge. No Android
 system image, Linux VM or WSL instance is booted. ART itself is not connected
 in this milestone.
+
+## Native-only APK execution
+
+Two APKs built and v2-signed with official Android SDK/NDK tools now run through
+our own NativeActivity entry, finite native-window/log adapters and AppContainer
+child on Windows x64 and ARM64. The actual window is read back and every RGB
+pixel is checked against the selected APK program. No external compatibility
+engine is used.
+
+The APK launcher accepts only compiled-in hashes for these two development
+fixtures. ART, JNI, Java/Kotlin/DEX, assets, general Android services and arbitrary
+APKs are unsupported. The finite demo window lives for about 1.5 seconds; it is
+not the existing desktop library manager or a public beta.
+
+[Execution evidence and runnable bundles](../docs/NATIVE-APK-VALIDATION.md) ·
+[Independent security review](../docs/NATIVE-APK-SECURITY-REVIEW.md)
+
+The original probe ABI below remains distinct from this standard NDK path.
+Native mode accepts only the finite providers/API names and validated optional
+GNU versions; probe mode retains its earlier fail-closed version policy.
 
 ## Implemented boundary
 
@@ -38,7 +58,7 @@ runtime; the selected-component experiment below adds five upstream bionic
 source files. The probes use our small **test ABI**, not JNI or Android syscalls. Its callback performs real Windows file I/O inside the restricted
 child. The loader does not yet support static TLS, symbol versions, finalizers, cyclic
 dependencies, packed relocations, Linux syscalls, JNI, ART, Android services,
-Activities, graphics or APK launch. Unsupported dynamic features and relocation types fail explicitly.
+Activities, graphics or APK launch in probe mode. The NativeActivity fixture path is described above. Unsupported dynamic features and relocation types fail explicitly.
 
 ## Native ELF TLS milestone
 
@@ -139,7 +159,7 @@ thread is cleaned after workers and before managed memory/TLS teardown.
 capacity, deletion/reuse across threads, destructor rearming, default joinable
 workers, limits and crashing/hanging cleanup. This is not the Linux pthread
 create/exit implementation, a full bionic TCB, pthread_exit/cancel or C++ TLS
-destructors. ART and APK are still absent.
+destructors. ART is still absent; the separate native-only APK path is described above.
 
 ## Running
 
@@ -197,8 +217,8 @@ These are test-runtime limits, not a production Android compatibility contract.
    against the pinned build rather than claiming a complete ELF implementation.
 2. Extend the pinned selected-component builds toward ART bring-up. Run ART Java code inside
    this boundary, including file and peer-denial controls.
-3. Start a real APK through the framework lifecycle and prove onCreate and
-   onResume, then a visible Android frame and input.
+3. Extend the now-verified native-only APK path to Java/framework lifecycle,
+   full onCreate/onResume behavior, visible Android views and real input.
 4. Add brokered files, network, WebView, devices and broader compatibility
    scenarios while preserving the same OS boundary.
 
