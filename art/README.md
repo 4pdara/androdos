@@ -6,7 +6,9 @@ native engine or provide a Java/APK runtime.
 The lock verifies the full ART archive at Android 16 r1 before selecting its
 production tree (test and benchmark directories omitted), plus real dependency
 subtrees. Fourteen canonical archive hashes cover 3,741 materialized source
-files. Gitiles transport compression metadata is not assumed reproducible.
+files. A separate lock adds 66 xsdc/APEX/Commons CLI files, each verified against
+both a Git blob ID and SHA-256. Gitiles transport compression metadata is not
+assumed reproducible.
 
 Three original generators are used:
 - `asm_defines.cc` -> target assembly -> original `make_header.py`, producing
@@ -19,7 +21,11 @@ Three original generators are used:
   and root options follow `apex-info-list-tinyxml` in the pinned APEX Android.bp.
   The input lock pins every source file's size and Git blob object ID before use.
   Both generated C++ implementations are compiled separately for each target and
-  their results participate in the diagnostic gate. No APEX service is supplied.
+  their results participate in the diagnostic gate. Native host builds also link
+  them with the pinned tinyxml2 implementation and run metadata, optional-field,
+  writer round-trip, malformed XML and wrong-root checks. Android cross builds
+  compile the implementations without attempting host execution. This tests the
+  non-validating upstream parser, not full XSD validation. No APEX service is supplied.
 
 The compiler profiles are Linux host x64, Android ELF x64/API 35 with a genuine
 NDK, and Windows Native x64/ARM64 with ClangCL. Windows Native is an exploratory

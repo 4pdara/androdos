@@ -13,6 +13,7 @@ for setup in r['setup']:
 result['aconfig']={key:r['aconfig_generation'][key] for key in ['mode','production_configuration','release_values_supplied','tool','files']}
 result['apex_generation']={key:r['apex_generation'][key] for key in ['status','inputs_verified','files','steps']}
 result['apex_generated_compilation']=r['apex_generated_compilation']
+result['apex_parser_roundtrip']=r['apex_parser_roundtrip']
 snapshot=Path('artifacts/art-source-snapshot')
 result['source_snapshot']=json.loads((snapshot/'snapshot-report.json').read_text())
 result['source_manifest_sha256']=hashlib.sha256((snapshot/'source-manifest.json').read_bytes()).hexdigest()

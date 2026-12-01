@@ -15,6 +15,7 @@ class InputIntegrityTests(unittest.TestCase):
     def setUp(self):
         self.content = b'original source\n'
         self.lock = {'path': 'src/Main.java', 'bytes': len(self.content),
+                     'sha256': hashlib.sha256(self.content).hexdigest(),
                      'git_blob_sha1': hashlib.sha1(b'blob ' + str(len(self.content)).encode() + b'\0' + self.content).hexdigest()}
 
     def test_original_git_object_is_accepted(self):
@@ -27,6 +28,10 @@ class InputIntegrityTests(unittest.TestCase):
     def test_truncated_content_is_rejected(self):
         with self.assertRaises(ValueError):
             apex.verify(self.content[:-1], self.lock)
+
+    def test_independent_sha256_mismatch_is_rejected(self):
+        with self.assertRaises(ValueError):
+            apex.verify(self.content, {**self.lock, 'sha256': '0' * 64})
 
     def test_raw_content_hash_without_git_header_is_rejected(self):
         with self.assertRaises(ValueError):

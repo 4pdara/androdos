@@ -15,6 +15,8 @@ def verify(data, spec):
     blob = b'blob ' + str(len(data)).encode('ascii') + b'\0' + data
     if len(data) != spec['bytes'] or hashlib.sha1(blob).hexdigest() != spec['git_blob_sha1']:
         raise ValueError('Upstream content mismatch: ' + spec['path'])
+    if 'sha256' in spec and hashlib.sha256(data).hexdigest() != spec['sha256']:
+        raise ValueError('Upstream SHA-256 mismatch: ' + spec['path'])
 
 
 def fetch(item):

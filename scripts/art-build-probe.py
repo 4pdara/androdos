@@ -47,6 +47,9 @@ for i,u in enumerate(units):
 apex_sources=[snapshot/'generated-apex/cpp'/name for name in ['com_android_apex.cpp','com_android_apex_enums.cpp']]
 cmake += ['add_library(art_apex_generated OBJECT '+' '.join('"'+path(f)+'"' for f in apex_sources)+')',
           'target_include_directories(art_apex_generated PRIVATE '+' '.join('"'+path(d)+'"' for d in include_paths)+')']
+if not a.android:
+    cmake += ['add_executable(art_apex_roundtrip "'+path(Path(__file__).resolve().parents[1]/'art/apex-roundtrip.cc')+'" "'+path(source/'external/tinyxml2/tinyxml2.cpp')+'" $<TARGET_OBJECTS:art_apex_generated>)',
+              'target_include_directories(art_apex_roundtrip PRIVATE '+' '.join('"'+path(d)+'"' for d in include_paths)+')']
 (project/'CMakeLists.txt').write_text('\n'.join(cmake)+'\n')
 commands=[]
 def run(command,label,timeout=120):
@@ -69,10 +72,18 @@ r,text=run(config,'configure');setup.append(r)
 if r['exit']!=0 and os.name=='nt' and not a.android:
     # Record toolchain setup failure separately from source compilation.
     build=out/'build-msvc';config=['cmake','-S',str(project),'-B',str(build),'-A','ARM64' if a.arch=='arm64' else 'x64'];r,text=run(config,'configure-msvc');setup.append(r)
-results=[];generator_steps=[];generated_headers=[];extra_includes=[];include_adjustments=[];apex_compilation=None
+results=[];generator_steps=[];generated_headers=[];extra_includes=[];include_adjustments=[];apex_compilation=None;apex_roundtrip={'status':'not-run'}
 if r['exit']==0:
     apex_step,apex_log=run(['cmake','--build',str(build),'--config','Release','--target','art_apex_generated','--verbose'],'apex-generated-compile',120)
     apex_compilation={**apex_step,'compiler_errors':[line[:1400] for line in apex_log.splitlines() if re.search(r'error:|error C[0-9]+:',line)][:30]}
+    if not a.android:
+        link_step,link_log=run(['cmake','--build',str(build),'--config','Release','--target','art_apex_roundtrip','--verbose'],'apex-roundtrip-link',120)
+        apex_roundtrip={'status':'blocked','link':link_step,'compiler_errors':[line[:1400] for line in link_log.splitlines() if re.search(r'error:|error C[0-9]+:',line)][:30]}
+        if link_step['exit']==0:
+            executable=build/('Release/art_apex_roundtrip.exe' if os.name=='nt' else 'art_apex_roundtrip')
+            execution,execution_log=run([str(executable)],'apex-roundtrip-run',30)
+            apex_roundtrip.update({'status':'passed' if execution['exit']==0 else 'blocked','execution':execution,'output':execution_log})
+    else:apex_roundtrip={'status':'not-run-cross-compiled','reason':'Android ELF is not executable on the build host'}
     if os.name!='nt':
         g,assembly_log=run(['cmake','--build',str(build),'--target','art_layout_assembly','--verbose'],'layout-assembly',120);generator_steps.append(g)
         if g['exit']==0:
@@ -113,7 +124,10 @@ for pattern in ['*.o','*.obj']:
 report={'kind':'ART source compilation diagnostics, not a full runtime build','art_commit':json.loads((snapshot/'source-inputs.lock.json').read_text())['art_commit'],'platform':platform.platform(),'target':('android-elf' if a.android else 'native-host')+'-'+a.arch,'setup':setup,'translation_units':results,'objects':objects,'compiled_units':sum(x['exit']==0 for x in results),'attempted_units':len(results),'source_verification':True,'source_modified':bool(patches),'applied_patches':patches,'include_adjustments':include_adjustments,'aconfig_generation':flags,'generated_headers':generated_headers,'generator_steps':generator_steps,'probe_configuration':{'defines':definitions,'art_base_address':'0x70000000','source':'platform/build/soong android/config.go, Android 16 r1; LibartImgHostBaseAddress/LibartImgDeviceBaseAddress','full_soong_flags_reproduced':False},'androdos_bionic_port_headers_used':False,'complete_soong_checkout':False,'full_art_build_attempted':False,'libart_linked':False,'java_executed':False,'apk_executed':False,'status':'blocked' if not results or any(x['exit']!=0 for x in results) else 'objects-only-not-runtime'}
 report['apex_generation']=apex
 report['apex_generated_compilation']=apex_compilation
+report['apex_parser_roundtrip']=apex_roundtrip
 if not apex_compilation or apex_compilation['exit']!=0:
+    report['status']='blocked'
+if not a.android and apex_roundtrip['status']!='passed':
     report['status']='blocked'
 (out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
 summary=f"ART runtime: **NOT BUILT**. Compiled {report['compiled_units']}/{report['attempted_units']} genuine source translation units for {report['target']}. Java/APK: not executed. Status: {report['status']}.\n"
