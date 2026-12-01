@@ -48,10 +48,13 @@ public partial class MainWindow : Window
     {
         UpdateLayout();
         var surface = (FrameworkElement)Content;
-        var bitmap = new RenderTargetBitmap((int)surface.ActualWidth, (int)surface.ActualHeight, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(surface);
+        // Render at the Window root so WPF applies the inherited RTL transform
+        // once. Rendering its content directly mirrors all text in the bitmap.
+        var bitmap = new RenderTargetBitmap((int)ActualWidth, (int)ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(this);
         var png = new PngBitmapEncoder();
-        png.Frames.Add(BitmapFrame.Create(bitmap));
+        png.Frames.Add(BitmapFrame.Create(new CroppedBitmap(bitmap,
+            new Int32Rect(0, 0, (int)surface.ActualWidth, (int)surface.ActualHeight))));
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         using var output = File.Create(path);
         png.Save(output);
