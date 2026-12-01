@@ -36,7 +36,7 @@ system/core/libutils/include system/core/libsystem/include system/libziparchive/
 system/libziparchive/incfs_support/include external/fmtlib/include libnativehelper/include
 libnativehelper/include_jni libnativehelper/header_only_include libnativehelper/include_platform
 libnativehelper/include_platform_header_only external/tinyxml2 system/unwinding/libunwindstack/include
-bionic/libc/platform bionic/libc/async_safe/include external/dlmalloc external/dlmalloc/include
+bionic/libc/platform bionic/libc/async_safe/include external/dlmalloc
 art/tools/cpp-define-generator art/cmdline art/libelffile art/sigchainlib art/odrefresh/include
 art/compiler/jit'''.split()
 
@@ -384,7 +384,12 @@ def build_worker(java_root, java_report, output, commands, report):
     require([x.name for x in dex.iterdir()] == ['classes.dex'], 'Unexpected managed worker D8 output')
     spec = importlib.util.spec_from_file_location('androdos_java_verifier', REPO / 'scripts/art-vm-java.py')
     verifier = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(verifier)
+    previous_bytecode_setting = sys.dont_write_bytecode
+    try:
+        sys.dont_write_bytecode = True
+        spec.loader.exec_module(verifier)
+    finally:
+        sys.dont_write_bytecode = previous_bytecode_setting
     definitions = verifier.dex_classes((dex / 'classes.dex').read_bytes())
     require(definitions == ['Lcom/androdos/artvm/ManagedWorker;'], 'Managed worker DEX class proof failed')
     jar = worker / 'managed-worker.jar'
@@ -476,7 +481,8 @@ def main():
     report = {'status': 'failed', 'vm_created': False, 'java_executed': False, 'apk_executed': False,
               'android_activity_started': False, 'windows_runtime': False, 'appcontainer': False,
               'scope': 'Linux x64 original ART JNI interpreter; locally built trusted Java fixture only',
-              'arbitrary_apk_supported': False, 'compiler_linked': False, 'commands': [],
+              'arbitrary_apk_supported': False, 'compiler_linked': False, 'zero_init_verified': False,
+              'automatic_stack_initialization': None, 'commands': [],
               'builder_sha256': file_hash(Path(__file__))}
     try:
         require(platform.system() == 'Linux' and platform.machine().lower() in ('x86_64', 'amd64'), 'Linux x64 required')
@@ -608,6 +614,8 @@ def main():
             'file': str(backend.relative_to(output)), 'sha256': file_hash(backend),
             'source': str(backend_source.relative_to(output)), 'source_sha256': file_hash(backend_source),
             'priority_smoke_passed': False}
+        report['automatic_stack_initialization'] = 'zero'
+        report['zero_init_verified'] = True
         report['compiler_linked'] = True
         report['libraries'] = [{'file': str(x.relative_to(output)), 'bytes': x.stat().st_size,
                                 'sha256': file_hash(x)} for x in sorted(build.glob('*.so'))]
