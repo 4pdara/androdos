@@ -143,3 +143,45 @@ jobs:
             artifacts/art-link-results/build/CMakeCache.txt
           if-no-files-found: error
           retention-days: 30
+
+  inspect-windows:
+    needs: [sources, link]
+    if: ${{ always() && needs.sources.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            arch: x64
+            cmake_arch: x64
+          - os: windows-11-arm
+            arch: arm64
+            cmake_arch: ARM64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: art-link-android-palette-${{ matrix.arch }}
+          path: artifacts/art-linked
+      - name: Build the existing AndroDos engine for this Windows architecture
+        shell: pwsh
+        run: |
+          cmake -S engine -B build-linked-engine -A ${{ matrix.cmake_arch }}
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build-linked-engine --config Release --target AndroDos.Engine --parallel 2
+          exit $LASTEXITCODE
+      - name: Inspect the actual linked Android ELF with our engine without execution
+        run: python scripts/art-inspect-linked.py --engine build-linked-engine/Release/AndroDos.Engine.exe --linked artifacts/art-linked --arch ${{ matrix.arch }} --output artifacts/art-linked-inspection
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: art-windows-linked-inspection-${{ matrix.arch }}
+          path: |
+            artifacts/art-linked-inspection/*.json
+            build-linked-engine/Release/AndroDos.Engine.exe
+          if-no-files-found: error
+          retention-days: 30

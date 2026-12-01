@@ -29,6 +29,8 @@ def main():
     out = Path(args.output).resolve()
     out.mkdir(parents=True, exist_ok=True)
     build = out / 'build'
+    if (build / 'CMakeCache.txt').exists() or (out / 'report.json').exists():
+        raise SystemExit('Use a fresh output directory; stale linked libraries are not accepted')
     build.mkdir(exist_ok=True)
     profile = json.loads((root / 'art/link/source-profile.json').read_text())
     manifest = json.loads((snapshot / 'source-manifest.json').read_text())

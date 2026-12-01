@@ -91,5 +91,8 @@
     "GoogleTest production headers only (FRIEND_TEST), not gtest runtime"
   ],
   "palette_system_backend_supplied": false,
-  "production_configuration": false
+  "production_configuration": false,
+  "host_feature_macros": [
+    "_POSIX_C_SOURCE=200809L for libbase; original posix_strerror_r.cpp intentionally undefines _GNU_SOURCE"
+  ]
 }

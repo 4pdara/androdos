@@ -42,12 +42,20 @@ int main(int argc, char** argv) {
       map.Reset();
       require(!map.IsValid(), "ART mapping reset failed");
     }
-    art::MemMap::Shutdown();
     TemporaryFile file;
     require(file.fd >= 0 && android::base::WriteStringToFd("androdos file io", file.fd), "file write failed");
     require(lseek(file.fd, 0, SEEK_SET) == 0, "file seek failed");
     std::string data;
     require(android::base::ReadFdToString(file.fd, &data) && data == "androdos file io", "file read changed data");
+    {
+      std::string error;
+      auto mapped_file = art::MemMap::MapFile(data.size(), PROT_READ, MAP_PRIVATE, file.fd,
+                                              0, false, "androdos-file", &error);
+      require(mapped_file.IsValid() && mapped_file.Size() == data.size(), "ART file mapping failed: " + error);
+      require(std::string(reinterpret_cast<char*>(mapped_file.Begin()), data.size()) == data,
+              "ART mapped file content changed");
+    }
+    art::MemMap::Shutdown();
     ZipArchiveHandle zip = nullptr;
     require(OpenArchive(argv[1], &zip) == 0, "valid ZIP rejected");
     ZipEntry64 entry;

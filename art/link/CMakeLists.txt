@@ -55,6 +55,8 @@ else()
   strict_library(log_original)
   add_library(base_original SHARED ${BASE_SOURCES})
   set_target_properties(base_original PROPERTIES OUTPUT_NAME base)
+  # posix_strerror_r.cpp undefines _GNU_SOURCE; keep the POSIX declaration visible.
+  target_compile_definitions(base_original PRIVATE _POSIX_C_SOURCE=200809L)
   target_link_libraries(base_original PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,fmt_original>" log_original Threads::Threads)
   strict_library(base_original)
   add_library(ziparchive_original SHARED ${ZIP_SOURCES})
