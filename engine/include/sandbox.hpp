@@ -1,0 +1,37 @@
+#pragma once
+#include "probe.h"
+#include <windows.h>
+#include <string>
+
+namespace androdos {
+class Handle {
+    HANDLE value_ = nullptr;
+public:
+    Handle() = default;
+    explicit Handle(HANDLE value) : value_(value == INVALID_HANDLE_VALUE ? nullptr : value) {}
+    ~Handle() { if (value_) CloseHandle(value_); }
+    Handle(const Handle&) = delete;
+    Handle& operator=(const Handle&) = delete;
+    Handle(Handle&& other) noexcept : value_(other.value_) { other.value_ = nullptr; }
+    HANDLE get() const { return value_; }
+    void reset() { if (value_) CloseHandle(value_); value_ = nullptr; }
+    explicit operator bool() const { return value_ != nullptr; }
+};
+struct ChildReport {
+    uint64_t protocol = ANDRODOS_PROBE_MAGIC;
+    uint64_t appcontainer = 0;
+    uint64_t sid_match = 0;
+    uint64_t guest_magic = 0;
+    uint64_t relocations = 0;
+    ProbeResult result{};
+    uint64_t unlisted_handle_exposed = 0;
+    uint64_t secret_environment_exposed = 0;
+};
+static_assert(sizeof(ChildReport) == 104);
+std::wstring widen(const std::string& text);
+std::string narrow(const std::wstring& text);
+std::wstring executable_path();
+std::wstring process_sid(HANDLE process);
+int internal_child(int argc, wchar_t** argv, bool guest);
+int self_test(const std::wstring& guest_file);
+}

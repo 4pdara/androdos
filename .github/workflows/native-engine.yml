@@ -1,0 +1,81 @@
+name: Independent native engine
+on:
+  push:
+    branches: [main]
+    paths: ['engine/**', 'scripts/*engine*', '.github/workflows/native-engine.yml']
+  pull_request:
+    paths: ['engine/**', 'scripts/*engine*', '.github/workflows/native-engine.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: '1'
+jobs:
+  fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Build our Android-target ELF fixtures
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clang-18 lld-18
+          python3 scripts/build-engine-fixtures.py
+      - name: Portable format tests
+        run: |
+          cmake -S engine -B build-engine -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-engine --parallel 2
+          ctest --test-dir build-engine --output-on-failure
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: engine-elf-fixtures
+          path: artifacts/engine-fixtures
+          if-no-files-found: error
+  windows:
+    needs: fixtures
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            arch: x64
+            cmake_arch: x64
+          - os: windows-2025
+            arch: x64
+            cmake_arch: x64
+          - os: windows-11-arm
+            arch: arm64
+            cmake_arch: ARM64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: engine-elf-fixtures
+          path: artifacts/engine-fixtures
+      - name: Build our native engine
+        shell: pwsh
+        run: |
+          cmake -S engine -B build-engine -A ${{ matrix.cmake_arch }}
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build-engine --config Release --parallel 2
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ctest --test-dir build-engine -C Release --output-on-failure
+          exit $LASTEXITCODE
+      - name: Real ELF execution, OS denial and failure containment
+        run: python scripts/engine-smoke.py --engine build-engine/Release/AndroDos.Engine.exe --fixtures artifacts/engine-fixtures --arch ${{ matrix.arch }} --output artifacts/engine-results
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-engine-${{ matrix.os }}
+          path: |
+            artifacts/engine-results/*.json
+            build-engine/Release/AndroDos.Engine.exe
+            artifacts/engine-fixtures/*${{ matrix.arch }}*.so
+            artifacts/engine-fixtures/manifest.json
+          retention-days: 90

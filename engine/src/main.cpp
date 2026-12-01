@@ -1,0 +1,26 @@
+#include "elf.hpp"
+#include "sandbox.hpp"
+#include <iostream>
+
+int wmain(int argc, wchar_t** argv) {
+    SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+    try {
+        if (argc == 2 && std::wstring(argv[1]) == L"doctor") {
+            std::cout << "{\"product\":\"AndroDos.Engine\",\"milestone\":\"native-elf-foundation\","
+                "\"elf64_parser\":true,\"experimental_probe_loader\":true,\"art\":false,\"android_apk\":false,"
+                "\"uses_external_compatibility_engine\":false,\"sandbox_self_test_required\":true}\n";
+            return 0;
+        }
+        if (argc == 3 && std::wstring(argv[1]) == L"inspect-elf") {
+            const auto bytes = androdos::read_elf(argv[2]); const androdos::ElfFile file(bytes);
+            std::cout << "{\"elf64\":true,\"machine\":" << file.machine << ",\"image_bytes\":" << file.image_size
+                << ",\"segments\":" << file.segments.size() << ",\"executed\":false}\n";
+            return 0;
+        }
+        if (argc == 3 && std::wstring(argv[1]) == L"self-test") return androdos::self_test(argv[2]);
+        if (argc > 2 && std::wstring(argv[1]) == L"--internal-guest") return androdos::internal_child(argc, argv, true);
+        if (argc > 2 && std::wstring(argv[1]) == L"--internal-control") return androdos::internal_child(argc, argv, false);
+        std::cerr << "AndroDos.Engine doctor | inspect-elf FILE | self-test PROBE.so\nAndroid APK and ART execution are not implemented yet.\n";
+        return 2;
+    } catch (const std::exception& error) { std::cerr << error.what() << "\n"; return 1; }
+}

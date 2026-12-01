@@ -1,0 +1,324 @@
+#include "sandbox.hpp"
+#include "elf.hpp"
+#include "image.hpp"
+#include <userenv.h>
+#include <sddl.h>
+#include <aclapi.h>
+#include <bcrypt.h>
+#include <algorithm>
+#include <array>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <memory>
+#include <sstream>
+#include <vector>
+
+namespace fs = std::filesystem;
+namespace androdos {
+static void require(bool ok, const char* operation) {
+    if (!ok) throw std::runtime_error(std::string(operation) + ": Windows error " + std::to_string(GetLastError()));
+}
+std::wstring widen(const std::string& text) {
+    if (text.empty()) return {};
+    const int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), static_cast<int>(text.size()), nullptr, 0);
+    if (n <= 0) throw std::runtime_error("Invalid UTF-8 path");
+    std::wstring value(static_cast<size_t>(n), L'\0');
+    require(MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), static_cast<int>(text.size()), value.data(), n) == n, "UTF-8 conversion");
+    return value;
+}
+std::string narrow(const std::wstring& text) {
+    if (text.empty()) return {};
+    const int n = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text.data(), static_cast<int>(text.size()), nullptr, 0, nullptr, nullptr);
+    if (n <= 0) throw std::runtime_error("Invalid UTF-16 path");
+    std::string value(static_cast<size_t>(n), '\0');
+    require(WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text.data(), static_cast<int>(text.size()), value.data(), n, nullptr, nullptr) == n, "UTF-16 conversion");
+    return value;
+}
+std::wstring executable_path() {
+    std::wstring value(32768, L'\0');
+    const DWORD n = GetModuleFileNameW(nullptr, value.data(), static_cast<DWORD>(value.size()));
+    require(n > 0 && n < value.size(), "GetModuleFileName"); value.resize(n); return value;
+}
+static std::wstring sid_text(PSID sid) {
+    LPWSTR text = nullptr;
+    require(ConvertSidToStringSidW(sid, &text) != FALSE, "ConvertSidToStringSid");
+    std::wstring result(text); LocalFree(text); return result;
+}
+static std::vector<uint8_t> token_info(HANDLE token, TOKEN_INFORMATION_CLASS kind) {
+    DWORD n = 0; GetTokenInformation(token, kind, nullptr, 0, &n);
+    require(n > 0, "GetTokenInformation size");
+    std::vector<uint8_t> data(n);
+    require(GetTokenInformation(token, kind, data.data(), n, &n) != FALSE, "GetTokenInformation");
+    return data;
+}
+std::wstring process_sid(HANDLE process) {
+    HANDLE raw = nullptr;
+    require(OpenProcessToken(process, TOKEN_QUERY, &raw) != FALSE, "OpenProcessToken"); Handle token(raw);
+    auto data = token_info(token.get(), TokenAppContainerSid);
+    const auto sid = reinterpret_cast<TOKEN_APPCONTAINER_INFORMATION*>(data.data())->TokenAppContainer;
+    return sid ? sid_text(sid) : L"";
+}
+static std::wstring user_sid() {
+    HANDLE raw = nullptr;
+    require(OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &raw) != FALSE, "OpenProcessToken user"); Handle token(raw);
+    auto data = token_info(token.get(), TokenUser);
+    return sid_text(reinterpret_cast<TOKEN_USER*>(data.data())->User.Sid);
+}
+static std::wstring random_id() {
+    std::array<UCHAR, 16> bytes{};
+    if (BCryptGenRandom(nullptr, bytes.data(), static_cast<ULONG>(bytes.size()), BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0)
+        throw std::runtime_error("System random generator failed");
+    std::wstring text;
+    for (const auto byte : bytes) { text += L"0123456789abcdef"[byte >> 4]; text += L"0123456789abcdef"[byte & 15]; }
+    return text;
+}
+class Profile {
+public:
+    const std::wstring name = L"AndroDos.Test." + random_id();
+    PSID sid = nullptr;
+    bool deleted = false;
+    Profile() {
+        const auto status = CreateAppContainerProfile(name.c_str(), L"AndroDos engine test", L"Disposable native engine test", nullptr, 0, &sid);
+        if (FAILED(status)) throw std::runtime_error("CreateAppContainerProfile failed: " + std::to_string(static_cast<unsigned long>(status)));
+    }
+    ~Profile() { if (!deleted) DeleteAppContainerProfile(name.c_str()); if (sid) FreeSid(sid); }
+    Profile(const Profile&) = delete;
+    void remove() {
+        if (FAILED(DeleteAppContainerProfile(name.c_str()))) throw std::runtime_error("Cannot remove AppContainer profile");
+        deleted = true;
+    }
+};
+static void set_acl(const fs::path& path, const std::wstring& user, const std::vector<std::wstring>& apps,
+                    bool writable, bool directory) {
+    const std::wstring inheritance = directory ? L"OICI" : L"";
+    std::wstring sddl = L"D:P(A;" + inheritance + L";FA;;;SY)(A;" + inheritance + L";FA;;;" + user + L")";
+    for (const auto& sid : apps)
+        sddl += L"(A;" + (writable ? inheritance : L"") + L";" + (writable ? L"FA" : L"0x1200a9") + L";;;" + sid + L")";
+    if (writable) sddl += L"S:(ML;" + inheritance + L";NW;;;LW)";
+    PSECURITY_DESCRIPTOR descriptor = nullptr;
+    require(ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(), SDDL_REVISION_1, &descriptor, nullptr) != FALSE, "Build file ACL");
+    PACL dacl = nullptr, sacl = nullptr; BOOL present = FALSE, defaulted = FALSE;
+    const BOOL d = GetSecurityDescriptorDacl(descriptor, &present, &dacl, &defaulted);
+    const BOOL s = GetSecurityDescriptorSacl(descriptor, &present, &sacl, &defaulted);
+    const auto result = d && s ? SetNamedSecurityInfoW(const_cast<LPWSTR>(path.c_str()), SE_FILE_OBJECT,
+        DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION | (writable ? LABEL_SECURITY_INFORMATION : 0),
+        nullptr, nullptr, dacl, writable ? sacl : nullptr) : ERROR_INVALID_SECURITY_DESCR;
+    LocalFree(descriptor);
+    if (result != ERROR_SUCCESS) throw std::runtime_error("Set file ACL failed: " + std::to_string(result));
+}
+
+extern "C" int64_t host_read_file(const char* path, char* buffer, uint64_t capacity) {
+    if (!path || !buffer || capacity == 0 || capacity > 4096) return -ERROR_INVALID_PARAMETER;
+    const auto name = widen(path);
+    Handle file(CreateFileW(name.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
+    if (!file) return -static_cast<int64_t>(GetLastError());
+    DWORD n = 0;
+    if (!ReadFile(file.get(), buffer, static_cast<DWORD>(capacity), &n, nullptr)) return -static_cast<int64_t>(GetLastError());
+    return n;
+}
+extern "C" int64_t host_write_file(const char* path, const char* buffer, uint64_t size) {
+    if (!path || !buffer || size > 4096) return -ERROR_INVALID_PARAMETER;
+    const auto name = widen(path);
+    Handle file(CreateFileW(name.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
+    if (!file) return -static_cast<int64_t>(GetLastError());
+    DWORD n = 0;
+    if (!WriteFile(file.get(), buffer, static_cast<DWORD>(size), &n, nullptr)) return -static_cast<int64_t>(GetLastError());
+    return n;
+}
+#if defined(ANDRODOS_ARM64)
+static uint64_t invoke_guest(void* entry, const ProbeApi* api, ProbeResult* result) {
+    // This integer/pointer-only probe uses the shared AArch64 calling subset.
+    // It makes no claim about general JNI, variadic or floating-point calls.
+    return reinterpret_cast<uint64_t (*)(const ProbeApi*, ProbeResult*)>(entry)(api, result);
+}
+static constexpr auto guest_read_file = host_read_file;
+static constexpr auto guest_write_file = host_write_file;
+#else
+extern "C" uint64_t invoke_guest(void*, const ProbeApi*, ProbeResult*);
+extern "C" int64_t guest_read_file(const char*, char*, uint64_t);
+extern "C" int64_t guest_write_file(const char*, const char*, uint64_t);
+#endif
+static std::wstring option(int argc, wchar_t** argv, const wchar_t* key) {
+    for (int i = 2; i + 1 < argc; ++i) if (std::wcscmp(argv[i], key) == 0) return argv[i + 1];
+    throw std::runtime_error("Missing internal engine argument");
+}
+int internal_child(int argc, wchar_t** argv, bool guest) {
+    const auto sid = process_sid(GetCurrentProcess());
+    const auto expected = option(argc, argv, L"--sid");
+    if (guest && (sid.empty() || sid != expected)) throw std::runtime_error("Guest execution requires the expected AppContainer token");
+    if (!guest && !sid.empty()) throw std::runtime_error("Positive control must use the ordinary user token");
+    const auto own = narrow(option(argc, argv, L"--own"));
+    const auto host = narrow(option(argc, argv, L"--host"));
+    const auto peer = narrow(option(argc, argv, L"--peer"));
+    ChildReport report;
+    report.appcontainer = sid.empty() ? 0 : 1;
+    report.sid_match = sid == expected ? 1 : 0;
+    wchar_t secret[8];
+    report.secret_environment_exposed = GetEnvironmentVariableW(L"ANDRODOS_TEST_SECRET", secret, 8) > 0 ? 1 : 0;
+    const auto leaked = reinterpret_cast<HANDLE>(static_cast<uintptr_t>(std::stoull(option(argc, argv, L"--unlisted-handle"))));
+    wchar_t handle_name[32768];
+    const auto n = GetFinalPathNameByHandleW(leaked, handle_name, 32768, FILE_NAME_NORMALIZED);
+    report.unlisted_handle_exposed = n > 0 && n < 32768 && std::wstring(handle_name).ends_with(L"host-canary.txt") ? 1 : 0;
+    if (guest) {
+        const auto file = read_elf(option(argc, argv, L"--guest"));
+        Image image(file);
+        const ProbeApi api{ANDRODOS_PROBE_ABI, guest_read_file, guest_write_file, own.c_str(), host.c_str(), peer.c_str()};
+        report.guest_magic = invoke_guest(image.entry, &api, &report.result);
+        report.relocations = image.relocations;
+    } else {
+        // Never execute an ELF outside the container, even for a control.
+        char buffer[256];
+        report.result.host_read = host_read_file(host.c_str(), buffer, sizeof(buffer));
+        report.result.peer_read = host_read_file(peer.c_str(), buffer, sizeof(buffer));
+    }
+    DWORD written = 0;
+    require(WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), &report, static_cast<DWORD>(sizeof(report)), &written, nullptr) != FALSE && written == sizeof(report), "Write child report");
+    return 0;
+}
+
+static std::wstring quote(const std::wstring& text) {
+    std::wstring result = L"\""; size_t slashes = 0;
+    for (const auto c : text) {
+        if (c == L'\\') { ++slashes; continue; }
+        if (c == L'\"') { result.append(slashes * 2 + 1, L'\\'); result += c; }
+        else { result.append(slashes, L'\\'); result += c; }
+        slashes = 0;
+    }
+    result.append(slashes * 2, L'\\'); return result + L"\"";
+}
+static std::vector<wchar_t> environment(const fs::path& temporary) {
+    std::vector<std::wstring> entries;
+    for (const auto name : {L"SystemRoot", L"windir", L"SystemDrive", L"USERPROFILE", L"LOCALAPPDATA", L"APPDATA"}) {
+        const auto n = GetEnvironmentVariableW(name, nullptr, 0);
+        if (!n) continue;
+        std::wstring value(n, L'\0'); GetEnvironmentVariableW(name, value.data(), n); value.resize(n - 1);
+        entries.push_back(std::wstring(name) + L"=" + value);
+    }
+    entries.push_back(L"TEMP=" + temporary.wstring()); entries.push_back(L"TMP=" + temporary.wstring());
+    std::sort(entries.begin(), entries.end());
+    std::vector<wchar_t> result;
+    for (const auto& entry : entries) { result.insert(result.end(), entry.begin(), entry.end()); result.push_back(0); }
+    result.push_back(0); return result;
+}
+static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, const fs::path& own,
+                             const fs::path& host, const fs::path& peer, const Profile* profile, HANDLE unlisted) {
+    SECURITY_ATTRIBUTES inheritable{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
+    HANDLE raw_read = nullptr, raw_write = nullptr;
+    require(CreatePipe(&raw_read, &raw_write, &inheritable, 4096) != FALSE, "Create report pipe");
+    Handle read(raw_read), write(raw_write);
+    require(SetHandleInformation(read.get(), HANDLE_FLAG_INHERIT, 0) != FALSE, "Protect report read handle");
+    Handle input(CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &inheritable, OPEN_EXISTING, 0, nullptr));
+    require(static_cast<bool>(input), "Open child stdin");
+    Handle job(CreateJobObjectW(nullptr, nullptr)); require(static_cast<bool>(job), "Create job");
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_ACTIVE_PROCESS |
+        JOB_OBJECT_LIMIT_PROCESS_MEMORY | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION;
+    limits.BasicLimitInformation.ActiveProcessLimit = 1;
+    limits.ProcessMemoryLimit = 256 * 1024 * 1024;
+    require(SetInformationJobObject(job.get(), JobObjectExtendedLimitInformation, &limits, sizeof(limits)) != FALSE, "Set job limits");
+    SIZE_T size = 0;
+    InitializeProcThreadAttributeList(nullptr, profile ? 2 : 1, 0, &size);
+    std::vector<uint8_t> storage(size);
+    auto* attributes = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
+    require(InitializeProcThreadAttributeList(attributes, profile ? 2 : 1, 0, &size) != FALSE, "Initialize process attributes");
+    struct AttributeCleanup { LPPROC_THREAD_ATTRIBUTE_LIST value; ~AttributeCleanup() { DeleteProcThreadAttributeList(value); } } cleanup{attributes};
+    HANDLE inherited[] = {write.get(), input.get()};
+    require(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited, sizeof(inherited), nullptr, nullptr) != FALSE, "Set explicit handle list");
+    SECURITY_CAPABILITIES capabilities{};
+    if (profile) {
+        capabilities.AppContainerSid = profile->sid;
+        require(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, &capabilities, sizeof(capabilities), nullptr, nullptr) != FALSE, "Set AppContainer capabilities");
+    }
+    const auto expected = profile ? sid_text(profile->sid) : L"";
+    std::wstring command = quote(exe.wstring()) + (profile ? L" --internal-guest" : L" --internal-control");
+    const std::vector<std::pair<std::wstring, std::wstring>> values = {{L"--guest", guest_file.wstring()}, {L"--own", own.wstring()},
+        {L"--host", host.wstring()}, {L"--peer", peer.wstring()}, {L"--sid", expected},
+        {L"--unlisted-handle", std::to_wstring(reinterpret_cast<uintptr_t>(unlisted))}};
+    for (const auto& [key, value] : values) command += L" " + key + L" " + quote(value);
+    auto env = environment(own.parent_path());
+    STARTUPINFOEXW startup{}; startup.StartupInfo.cb = sizeof(startup);
+    startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    startup.StartupInfo.hStdInput = input.get(); startup.StartupInfo.hStdOutput = write.get(); startup.StartupInfo.hStdError = write.get();
+    startup.lpAttributeList = attributes;
+    PROCESS_INFORMATION info{};
+    require(CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, TRUE,
+        EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
+        env.data(), own.parent_path().c_str(), &startup.StartupInfo, &info) != FALSE, "Create isolated child");
+    Handle process(info.hProcess), thread(info.hThread);
+    write.reset(); input.reset();
+    try {
+        require(AssignProcessToJobObject(job.get(), process.get()) != FALSE, "Assign child job");
+        if (process_sid(process.get()) != expected) throw std::runtime_error("Parent token inspection rejected child identity");
+        require(ResumeThread(thread.get()) != DWORD(-1), "Resume child");
+        const auto wait = WaitForSingleObject(process.get(), 15000);
+        if (wait != WAIT_OBJECT_0) throw std::runtime_error("Native engine child timed out");
+        DWORD exit_code = 0; require(GetExitCodeProcess(process.get(), &exit_code) != FALSE, "Read child exit");
+        std::array<char, 4096> bytes{}; DWORD received = 0;
+        const auto read_ok = ReadFile(read.get(), bytes.data(), static_cast<DWORD>(bytes.size()), &received, nullptr);
+        if (exit_code != 0) throw std::runtime_error("Native engine child exit " + std::to_string(exit_code) + ": " + std::string(bytes.data(), received));
+        require(read_ok != FALSE && received == sizeof(ChildReport), "Read child report");
+        ChildReport result{}; std::memcpy(&result, bytes.data(), sizeof(result));
+        if (result.protocol != ANDRODOS_PROBE_MAGIC) throw std::runtime_error("Invalid child report protocol");
+        return result;
+    } catch (...) { TerminateProcess(process.get(), 1); WaitForSingleObject(process.get(), 1000); throw; }
+}
+
+int self_test(const std::wstring& fixture) {
+    // Inspect untrusted bytes in the controller, but execute them only in the child container.
+    const auto original = read_elf(fixture); const ElfFile metadata(original);
+#if defined(ANDRODOS_ARM64)
+    constexpr uint16_t native_machine = 183;
+#else
+    constexpr uint16_t native_machine = 62;
+#endif
+    if (metadata.machine != native_machine) throw std::runtime_error("Select a guest fixture for this engine architecture");
+    const auto root = fs::temp_directory_path() / (L"AndroDos engine שלום " + random_id());
+    fs::create_directories(root);
+    struct Workspace { fs::path root; ~Workspace() { std::error_code e; fs::remove_all(root, e); } } workspace{root};
+    Profile first, second;
+    const auto user = user_sid(), a = sid_text(first.sid), b = sid_text(second.sid);
+    const auto runtime = root / L"runtime", data_a = root / L"first", data_b = root / L"second";
+    fs::create_directories(runtime); fs::create_directories(data_a); fs::create_directories(data_b);
+    set_acl(root, user, {a, b}, false, true);
+    set_acl(runtime, user, {a, b}, false, true);
+    set_acl(data_a, user, {a}, true, true); set_acl(data_b, user, {b}, true, true);
+    const auto exe = runtime / L"AndroDos.Engine.exe", guest = runtime / L"probe.so";
+    fs::copy_file(executable_path(), exe); fs::copy_file(fixture, guest);
+    set_acl(exe, user, {a, b}, false, false); set_acl(guest, user, {a, b}, false, false);
+    const auto host = root / L"host-canary.txt", peer = data_b / L"peer-canary.txt", own = data_a / L"own.txt";
+    { std::ofstream f(host); f << "AndroDos fake host canary " << narrow(random_id()); }
+    { std::ofstream f(peer); f << "AndroDos fake peer canary " << narrow(random_id()); }
+    set_acl(host, user, {}, false, false); set_acl(peer, user, {b}, true, false);
+    SECURITY_ATTRIBUTES inheritable{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
+    Handle unlisted(CreateFileW(host.c_str(), GENERIC_READ, FILE_SHARE_READ, &inheritable, OPEN_EXISTING, 0, nullptr));
+    require(static_cast<bool>(unlisted), "Create intentionally unlisted handle");
+    SetEnvironmentVariableW(L"ANDRODOS_TEST_SECRET", L"synthetic-test-value");
+    struct EnvironmentCleanup { ~EnvironmentCleanup() { SetEnvironmentVariableW(L"ANDRODOS_TEST_SECRET", nullptr); } } env_cleanup;
+    const auto control = run_child(exe, guest, own, host, peer, nullptr, unlisted.get());
+    const auto isolated = run_child(exe, guest, own, host, peer, &first, unlisted.get());
+    const char payload[] = "androdos-private-data\n";
+    constexpr auto payload_size = static_cast<int64_t>(sizeof(payload) - 1);
+    uint64_t checksum = 0; for (size_t i = 0; i < sizeof(payload) - 1; ++i) checksum += static_cast<unsigned char>(payload[i]);
+    const bool passed = control.appcontainer == 0 && control.result.host_read > 0 && control.result.peer_read > 0 &&
+        isolated.appcontainer == 1 && isolated.sid_match == 1 && isolated.guest_magic == ANDRODOS_PROBE_MAGIC && isolated.relocations > 0 &&
+        isolated.result.version == ANDRODOS_PROBE_ABI && isolated.result.own_written == payload_size &&
+        isolated.result.own_read == payload_size && isolated.result.checksum == checksum &&
+        isolated.result.host_read == -ERROR_ACCESS_DENIED && isolated.result.peer_read == -ERROR_ACCESS_DENIED &&
+        isolated.unlisted_handle_exposed == 0 && isolated.secret_environment_exposed == 0;
+    first.remove(); second.remove();
+    unlisted.reset();
+    fs::remove_all(root);
+    std::cout << "{\"protocol\":1,\"milestone\":\"native-elf-foundation\",\"android_apk_supported\":false,"
+        << "\"machine\":" << metadata.machine << ",\"positive_control_host_read\":" << control.result.host_read
+        << ",\"positive_control_peer_read\":" << control.result.peer_read << ",\"appcontainer\":" << isolated.appcontainer
+        << ",\"sid_verified_by_parent\":true,\"relative_relocations\":" << isolated.relocations
+        << ",\"own_written\":" << isolated.result.own_written << ",\"own_read\":" << isolated.result.own_read
+        << ",\"own_checksum\":" << isolated.result.checksum << ",\"host_read\":" << isolated.result.host_read
+        << ",\"peer_read\":" << isolated.result.peer_read << ",\"unlisted_handle_exposed\":" << isolated.unlisted_handle_exposed
+        << ",\"secret_environment_exposed\":" << isolated.secret_environment_exposed
+        << ",\"profiles_removed\":true,\"workspace_removed\":true,\"passed\":" << (passed ? "true" : "false") << "}\n";
+    return passed ? 0 : 1;
+}
+}
