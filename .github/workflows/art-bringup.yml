@@ -120,8 +120,8 @@ jobs:
         if: matrix.profile == 'host-foundation'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends libcap-dev libgtest-dev zlib1g-dev
-          dpkg-query -W libcap-dev libgtest-dev zlib1g-dev
+          sudo apt-get install -y --no-install-recommends libcap-dev libgtest-dev zlib1g-dev libc++-18-dev libc++abi-18-dev
+          dpkg-query -W libcap-dev libgtest-dev zlib1g-dev libc++-18-dev libc++abi-18-dev
       - name: Check linker driver syntax
         run: python3 -m py_compile scripts/art-link-foundation.py
       - name: Link original ART dependencies with strict symbol resolution

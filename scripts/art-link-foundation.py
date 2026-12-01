@@ -124,7 +124,8 @@ def main():
             compiler = shutil.which('clang++-18') or shutil.which('clang++')
             if not compiler:
                 raise RuntimeError('Clang is required')
-            config += ['-DCMAKE_CXX_COMPILER=' + compiler]
+            config += ['-DCMAKE_CXX_COMPILER=' + compiler, '-DCMAKE_CXX_FLAGS=-stdlib=libc++']
+            report['host_cxx_standard_library'] = 'libc++ (same C++ library family used by AOSP)'
         step, output = run(config, 'configure')
         if step['exit']:
             raise RuntimeError('CMake configuration failed')
