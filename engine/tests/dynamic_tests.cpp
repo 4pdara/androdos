@@ -35,6 +35,25 @@ int main(int argc, char** argv) {
         throw std::runtime_error("Malformed dynamic metadata was accepted");
     };
     try {
+        // A small source string table must not expand into unbounded copied
+        // symbol names when thousands of symbols reuse the same long string.
+        std::vector<uint8_t> bomb(65536);
+        put(bomb, 0, 0x464c457f, 4); bomb[4] = 2; bomb[5] = 1; bomb[6] = 1;
+        put(bomb, 16, 3, 2); put(bomb, 18, 62, 2); put(bomb, 20, 1, 4);
+        put(bomb, 32, 64, 8); put(bomb, 52, 64, 2); put(bomb, 54, 56, 2); put(bomb, 56, 2, 2);
+        put(bomb, 64, 1, 4); put(bomb, 68, 5, 4); put(bomb, 96, bomb.size(), 8);
+        put(bomb, 104, bomb.size(), 8); put(bomb, 112, 4096, 8);
+        put(bomb, 120, 2, 4); put(bomb, 124, 4, 4); put(bomb, 128, 256, 8); put(bomb, 136, 256, 8);
+        put(bomb, 152, 96, 8); put(bomb, 160, 96, 8); put(bomb, 168, 8, 8);
+        const uint64_t keys[] = {4, 5, 10, 6, 11, 0}, values[] = {0x300, 0xf000, 1026, 0x3000, 24, 0};
+        for (unsigned i = 0; i < 6; ++i) { put(bomb, 256 + i * 16, keys[i], 8); put(bomb, 264 + i * 16, values[i], 8); }
+        put(bomb, 0x300, 1, 4); put(bomb, 0x304, 2048, 4);
+        for (size_t i = 1; i <= 1024; ++i) bomb[0xf000 + i] = 'a';
+        for (uint64_t i = 1; i < 2048; ++i) { put(bomb, 0x3000 + i * 24, 1, 4); put(bomb, 0x3006 + i * 24, 1, 2); }
+        bool budget_rejected = false;
+        try { const ElfFile elf(bomb); const DynamicInfo d(bomb, elf); }
+        catch (const ElfError& e) { budget_rejected = std::string(e.what()).find("metadata budget") != std::string::npos; }
+        require(budget_rejected);
         const std::filesystem::path fixtures(argv[1]);
         for (const auto* arch : {"x64", "arm64"}) {
             const auto simple = read_elf((fixtures / (std::string("probe-") + arch + ".so")).wstring());

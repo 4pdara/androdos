@@ -21,6 +21,7 @@ public:
     std::unordered_map<std::string, size_t> exports;
     std::vector<Relocation> relocations;
     uint64_t init = 0, init_array = 0, init_array_size = 0;
+    uint64_t symbol_name_bytes = 0;
     static bool safe_library_name(const std::string& name);
 };
 struct ModuleFile {

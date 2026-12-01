@@ -242,6 +242,30 @@ def bad_array(data):
 
 
 graph_case("initializer-array-in-data", lambda d: change_file(d, "probe-linked.so", bad_array), "Initializer is outside executable")
+def trap_initializer(directory):
+    def mutate(data):
+        tags, offset = layout(data)
+        at = offset(tags[12][0][1])
+        instruction = b"\x0f\x0b" if a.arch == "x64" else b"\x00\x00\x20\xd4"
+        data[at:at + len(instruction)] = instruction
+    change_file(directory, "libandrodos_seed.so", mutate)
+
+
+def unresolved_before_initializer(directory):
+    trap_initializer(directory)
+    change_file(directory, "probe-linked.so",
+        lambda b: b.__setitem__(slice(None), b.replace(b"androdos_chain", b"androdos_wrong")))
+
+
+graph_case("resolve-all-before-any-initializer", unresolved_before_initializer, "Unresolved ELF symbol")
+
+
+def validate_all_initializers(directory):
+    trap_initializer(directory)
+    change_file(directory, "probe-linked.so", bad_array)
+
+
+graph_case("validate-all-before-any-initializer", validate_all_initializers, "Initializer is outside executable")
 relro = run("relro-write-is-denied", ["self-test", linked_dir / "probe-relro-write.so"], False)
 assert "child exit 3221225477" in relro.stderr, relro.stderr  # STATUS_ACCESS_VIOLATION
 ctor = run("initializer-fault-contained", ["self-test", linked_dir / "probe-ctor-fault.so"], False)

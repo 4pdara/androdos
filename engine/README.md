@@ -83,7 +83,9 @@ write into RELRO. These must fail; merely starting a process is not success.
 
 Memory limits are 32 MiB per file, 64 MiB total source files, 64 MiB per image,
 128 MiB total ELF images, 65,536 symbols/relocations per module and 4,096 total
-initializer calls. The child job additionally limits process memory to 256 MiB.
+initializer calls. Copied symbol names are limited to 1 MiB per module and
+4 MiB per graph, with graph-wide caps of 131,072 symbols and 262,144 relocations.
+The child job additionally limits process memory to 256 MiB.
 These are test-runtime limits, not a production Android compatibility contract.
 
 ## Next engine milestones

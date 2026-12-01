@@ -36,7 +36,7 @@ std::vector<uint8_t> read_regular(const std::filesystem::path& path) {
 bool DynamicInfo::safe_library_name(const std::string& name) {
     if (name.empty() || name.size() > 128 || name.front() == '.' || name.back() == '.' ||
         name.find("..") != std::string::npos || !name.ends_with(".so")) return false;
-    for (const unsigned char c : name)
+    for (const char c : name)
         if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
               (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.')) return false;
     // Keep device names and Windows filename aliases out of the namespace.
@@ -117,6 +117,8 @@ DynamicInfo::DynamicInfo(std::span<const uint8_t> bytes, const ElfFile& elf) {
         const auto info = bytes[static_cast<size_t>(o + 4)], other = bytes[static_cast<size_t>(o + 5)];
         Symbol s{string(ElfFile::u32(bytes, o)), static_cast<uint8_t>(info >> 4), static_cast<uint8_t>(info & 15),
             static_cast<uint8_t>(other & 3), ElfFile::u16(bytes, o + 6), ElfFile::u64(bytes, o + 8), ElfFile::u64(bytes, o + 16)};
+        symbol_name_bytes += s.name.size();
+        if (symbol_name_bytes > 1024 * 1024) throw ElfError("ELF symbol names exceed metadata budget");
         if (s.binding > 2 || s.type > 2 || (other & ~3) != 0 || s.section >= 0xff00)
             throw ElfError("Unsupported ELF symbol type, binding or section");
         if (i == 0 && (!s.name.empty() || info != 0 || other != 0 || s.section != 0 || s.value != 0 || s.size != 0))
@@ -185,6 +187,9 @@ ModuleSet ModuleSet::read(const std::filesystem::path& root) {
     std::map<std::string, size_t> indices{{"androdos-root.so", 0}};
     std::vector<std::vector<size_t>> edges(1);
     uint64_t file_bytes = set.files[0]->bytes.size(), image_bytes = set.files[0]->elf.image_size;
+    uint64_t symbol_count = set.files[0]->dynamic.symbols.size();
+    uint64_t relocation_count = set.files[0]->dynamic.relocations.size();
+    uint64_t name_bytes = set.files[0]->dynamic.symbol_name_bytes;
     for (size_t i = 0; i < set.files.size(); ++i) {
         // ModuleFile is heap-owned: growing the vector cannot invalidate it.
         const auto& parent = *set.files[i];
@@ -201,6 +206,10 @@ ModuleSet ModuleSet::read(const std::filesystem::path& root) {
                 if (file->elf.machine != set.files[0]->elf.machine) throw ElfError("Dependency architecture mismatch");
                 if (file->dynamic.soname != name) throw ElfError("Dependency SONAME mismatch");
                 file_bytes += file->bytes.size(); image_bytes += file->elf.image_size;
+                symbol_count += file->dynamic.symbols.size(); relocation_count += file->dynamic.relocations.size();
+                name_bytes += file->dynamic.symbol_name_bytes;
+                if (symbol_count > 131072 || relocation_count > 262144 || name_bytes > 4 * 1024 * 1024)
+                    throw ElfError("ELF dependency graph exceeds metadata budget");
                 if (file_bytes > 64 * 1024 * 1024 || image_bytes > 128 * 1024 * 1024)
                     throw ElfError("ELF dependency graph exceeds memory budget");
                 index = set.files.size(); indices.emplace(key, index);
