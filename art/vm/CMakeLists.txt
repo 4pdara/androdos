@@ -39,4 +39,30 @@ add_custom_command(OUTPUT "${GEN}/mterp_x86_64ng.S"
 add_custom_target(runtime_generators DEPENDS "${GEN}/asm_defines.h" "${GEN}/mterp_x86_64ng.S")
 add_library(art_runtime_objects OBJECT ${RUNTIME_SOURCES} "${GEN}/mterp_x86_64ng.S")
 add_dependencies(art_runtime_objects runtime_generators)
+file(READ "${CMAKE_CURRENT_LIST_DIR}/source-profile.json" VM_PROFILE)
+string(JSON OPERATOR_COUNT LENGTH "${VM_PROFILE}" operator_headers)
+math(EXPR OPERATOR_LAST "${OPERATOR_COUNT} - 1")
+set(OPERATOR_HEADERS)
+foreach(index RANGE ${OPERATOR_LAST})
+  string(JSON header GET "${VM_PROFILE}" operator_headers ${index})
+  list(APPEND OPERATOR_HEADERS "${AOSP_SOURCE}/art/runtime/${header}")
+endforeach()
+add_custom_command(OUTPUT "${GEN}/art_operator_out.cc"
+  COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_LIST_DIR}/generate-output.py"
+    "${GEN}/art_operator_out.cc" "${AOSP_SOURCE}/art/tools/generate_operator_out.py"
+    "${AOSP_SOURCE}/art/runtime" ${OPERATOR_HEADERS}
+  DEPENDS ${OPERATOR_HEADERS} VERBATIM)
+target_sources(art_runtime_objects PRIVATE "${GEN}/art_operator_out.cc")
 include("${CMAKE_CURRENT_LIST_DIR}/Dependencies.cmake")
+
+add_library(art_vm SHARED $<TARGET_OBJECTS:art_runtime_objects>)
+set_target_properties(art_vm PROPERTIES OUTPUT_NAME art)
+target_link_libraries(art_vm PRIVATE elffile_original odrstatslog_original cpu_features_original
+ nativebridge_original nativeloader_original sigchain_original unwindstack_original
+ foundation_profile foundation_dexfile foundation_artbase foundation_base foundation_log
+ foundation_ziparchive foundation_artpalette ${LZ4_LIBRARY} ZLIB::ZLIB Threads::Threads ${CMAKE_DL_LIBS})
+strict(art_vm)
+add_executable(vm-probe vm-probe.cc)
+target_link_libraries(vm-probe PRIVATE art_vm)
+strict(vm-probe)
+include("${CMAKE_CURRENT_LIST_DIR}/JavaNative.cmake")

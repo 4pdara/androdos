@@ -1,0 +1,210 @@
+{
+  "baseline_tag": "android-16.0.0_r1",
+  "art_commit": "ed6c006bd06ae060bd9698fd2cb25c4865512ec3",
+  "archive_trust": "Canonical sorted tar member rows match art-source-snapshot.py. Gzip transport hashes are observations; individual files require exact SHA256 and size.",
+  "archives": [
+    {
+      "id": "libcore",
+      "project": "platform/libcore",
+      "commit": "fff4fcc0cf7f080cf2511cbb57561482b13b218f",
+      "subdirectory": "",
+      "archive": "libcore.tar.gz",
+      "url": "https://android.googlesource.com/platform/libcore/+archive/fff4fcc0cf7f080cf2511cbb57561482b13b218f.tar.gz",
+      "tree_sha256": "34a318c5c4fbdc893fe318f615f23c1fd611d978466e619190256e2581fc2abf",
+      "observed_bytes": 16308387,
+      "observed_sha256": "72cc541394cec045d4da404648441653fd097c53a9a8775e17e70b9049e63dba"
+    },
+    {
+      "id": "okhttp",
+      "project": "platform/external/okhttp",
+      "commit": "d26562d0a3213285901ca701ef1b63267305d720",
+      "subdirectory": "",
+      "archive": "okhttp.tar.gz",
+      "url": "https://android.googlesource.com/platform/external/okhttp/+archive/d26562d0a3213285901ca701ef1b63267305d720.tar.gz",
+      "tree_sha256": "d0c4bc21e41948e2467e0023968b9349b29b0613d71209f3cbb8d8a410ca39f8",
+      "observed_bytes": 874445,
+      "observed_sha256": "01fd6ea0c66810f3c182e37065e1f04e9f5ea57234d3aeb6b2b42a3dde462935"
+    },
+    {
+      "id": "bouncycastle",
+      "project": "platform/external/bouncycastle",
+      "commit": "3fab804d94d6a2a3606074cce4840b09c2cac786",
+      "subdirectory": "",
+      "archive": "bouncycastle.tar.gz",
+      "url": "https://android.googlesource.com/platform/external/bouncycastle/+archive/3fab804d94d6a2a3606074cce4840b09c2cac786.tar.gz",
+      "tree_sha256": "d8085363002b55e9e1c2602453aeb65c0a6a621e7cdd13f68ff170c205c5167a",
+      "observed_bytes": 2672762,
+      "observed_sha256": "d48d7004b20ff5ac5fd8bc3ffbe03a00d7450bde9cd6c135ac281f4ea8bf1ea4"
+    },
+    {
+      "id": "apache-xml",
+      "project": "platform/external/apache-xml",
+      "commit": "14d7f4ed7036ec4ef08973dd4964b44ef19c2d0c",
+      "subdirectory": "",
+      "archive": "apache-xml.tar.gz",
+      "url": "https://android.googlesource.com/platform/external/apache-xml/+archive/14d7f4ed7036ec4ef08973dd4964b44ef19c2d0c.tar.gz",
+      "tree_sha256": "08c0f85c88e9eb49ac893297114564ffa3441842d31e64ec0a1719f3de82f2ce",
+      "observed_bytes": 3239984,
+      "observed_sha256": "3db235ddc8c4a94924288c7f5922adcf49c8addc5b56eb64f77d35729648224b"
+    },
+    {
+      "id": "android-icu4j",
+      "project": "platform/external/icu",
+      "commit": "f17caeafcf20bd38074a9963c31df3629b70b5f5",
+      "subdirectory": "android_icu4j",
+      "archive": "android-icu4j.tar.gz",
+      "url": "https://android.googlesource.com/platform/external/icu/+archive/f17caeafcf20bd38074a9963c31df3629b70b5f5/android_icu4j.tar.gz",
+      "tree_sha256": "d15f3cf6bc279b66329649d878734338383e6bb7e8e54af58ca4abd1f3e419ef",
+      "observed_bytes": 9486553,
+      "observed_sha256": "0fb5a528e5b96d5162e7d09b5ae67009b3927e0145330ed5cba364b8af2e8064"
+    },
+    {
+      "id": "modules-utils",
+      "project": "platform/frameworks/libs/modules-utils",
+      "commit": "7f0ae25f0e410849caf643da36c9a1ba161caca7",
+      "subdirectory": "",
+      "archive": "modules-utils.tar.gz",
+      "url": "https://android.googlesource.com/platform/frameworks/libs/modules-utils/+archive/7f0ae25f0e410849caf643da36c9a1ba161caca7.tar.gz",
+      "tree_sha256": "a8e17121b4650fa9f77a5e476c4388371061a783433ab4af980b136768e5da14",
+      "observed_bytes": 139351,
+      "observed_sha256": "3c5c4ab602ddb1d84511f8d440a1dbb2531e1b87cd5d4ebbe65cb76d9462a55c"
+    },
+    {
+      "id": "compat",
+      "project": "tools/platform-compat",
+      "commit": "db0de6104d8527114a7ae441b0a9c35f885d2876",
+      "subdirectory": "java/android/compat/annotation",
+      "archive": "compat.tar.gz",
+      "url": "https://android.googlesource.com/tools/platform-compat/+archive/db0de6104d8527114a7ae441b0a9c35f885d2876/java/android/compat/annotation.tar.gz",
+      "tree_sha256": "4cf1144701036953da9d982da71e0f5853db8c0ccd5477870f88eea6c1dfc875",
+      "observed_bytes": 4326,
+      "observed_sha256": "d397350cb012404f8e9aaaa80ce54c6afd9365ca4532008931297c1318e93ab5"
+    },
+    {
+      "id": "conscrypt",
+      "project": "platform/external/conscrypt",
+      "commit": "156a72a6cf2c27ff27ca526942258af8ae6b13fd",
+      "subdirectory": "",
+      "archive": "conscrypt.tar.gz",
+      "url": "https://android.googlesource.com/platform/external/conscrypt/+archive/156a72a6cf2c27ff27ca526942258af8ae6b13fd.tar.gz",
+      "tree_sha256": "5313a241e74485c67addb312e5e2c46d3906b1c7d9fa90de8f25a676a6bbd5c8",
+      "observed_bytes": 16109814,
+      "observed_sha256": "dc297842051ade4058786b4ec467a9a9cfdb4bcfe64ab018af60bfd7129ef992"
+    },
+    {
+      "id": "boringssl-include",
+      "project": "platform/external/boringssl",
+      "commit": "ecc1358826150d6a1851c517c325b0e6c0e1b8be",
+      "subdirectory": "src/include",
+      "archive": "boringssl-include.tar.gz",
+      "url": "https://android.googlesource.com/platform/external/boringssl/+archive/ecc1358826150d6a1851c517c325b0e6c0e1b8be/src/include.tar.gz",
+      "tree_sha256": "9c065b3e97be36582f465829ba5da67f4e0140df7d3976ce0e19208c0ee94b74",
+      "observed_bytes": 360527,
+      "observed_sha256": "a1957fae0516c17f608e67dbc372e702ee3785018894ab5a846aba3767eef02f"
+    },
+    {
+      "id": "art-build",
+      "project": "platform/art",
+      "commit": "ed6c006bd06ae060bd9698fd2cb25c4865512ec3",
+      "subdirectory": "build",
+      "archive": "art-build.tar.gz",
+      "url": "https://android.googlesource.com/platform/art/+archive/ed6c006bd06ae060bd9698fd2cb25c4865512ec3/build.tar.gz",
+      "tree_sha256": "17b4177686ae21018ad25e8163d4ea54928329c17f4104954f773a2be8a52782",
+      "observed_bytes": 292344,
+      "observed_sha256": "71d70f23001ec09e5492cba562a7a51ee5c2d2a848d86458d31c7cf9165aad4b"
+    }
+  ],
+  "files": [
+    {
+      "id": "aconfig",
+      "filename": "aconfig",
+      "project": "platform/prebuilts/build-tools",
+      "commit": "8c01d80d728e5bf542e7d754064994d3f1107a7d",
+      "path": "linux-x86/bin/aconfig",
+      "url": "https://android.googlesource.com/platform/prebuilts/build-tools/+/8c01d80d728e5bf542e7d754064994d3f1107a7d/linux-x86/bin/aconfig?format=TEXT",
+      "encoding": "base64",
+      "bytes": 2259064,
+      "sha256": "7fb0fcf13b5bba797bf08b955478a155c70de60c726a0b3d7a0b21606155449a",
+      "compile_only": false,
+      "executable": true
+    },
+    {
+      "id": "d8",
+      "filename": "r8.jar",
+      "project": "platform/prebuilts/r8",
+      "commit": "318c3c8b381636efd5d7b00d085b07eeb5515949",
+      "path": "r8.jar",
+      "url": "https://android.googlesource.com/platform/prebuilts/r8/+/318c3c8b381636efd5d7b00d085b07eeb5515949/r8.jar?format=TEXT",
+      "encoding": "base64",
+      "bytes": 17993413,
+      "sha256": "2eef8356558809c8d15551823e24794514345e6e4d95b172c5957beebf29e6dd",
+      "compile_only": false,
+      "executable": false
+    },
+    {
+      "id": "module-info-generator",
+      "filename": "jars-to-module-info-java.sh",
+      "project": "platform/build/soong",
+      "commit": "533c3c2c9166b49caa556518bb547d8f9acf9594",
+      "path": "scripts/jars-to-module-info-java.sh",
+      "url": "https://android.googlesource.com/platform/build/soong/+/533c3c2c9166b49caa556518bb547d8f9acf9594/scripts/jars-to-module-info-java.sh?format=TEXT",
+      "encoding": "base64",
+      "bytes": 1074,
+      "sha256": "ca611a9d79fd8200bc3f651f5f4d97749ec7932fe60e2096ec1faa8b7db3ea2f",
+      "compile_only": false,
+      "executable": false
+    },
+    {
+      "id": "compile-art",
+      "filename": "art-intra.jar",
+      "project": "platform/prebuilts/module_sdk/art",
+      "commit": "d3ea1fa46c01e68e387ec1f8264892aceeaf4607",
+      "path": "current/sdk/java/art.module.intra.core.api.stubs.jar",
+      "url": "https://android.googlesource.com/platform/prebuilts/module_sdk/art/+/d3ea1fa46c01e68e387ec1f8264892aceeaf4607/current/sdk/java/art.module.intra.core.api.stubs.jar?format=TEXT",
+      "encoding": "base64",
+      "bytes": 1662822,
+      "sha256": "c693b71778d80975f7ca56f0d713ff5a01180888bbecc237496f9cab14dd956d",
+      "compile_only": true,
+      "executable": false
+    },
+    {
+      "id": "compile-icu",
+      "filename": "icu.jar",
+      "project": "platform/prebuilts/runtime",
+      "commit": "224a13857d4487d49ebd0456f990bd18735f3dae",
+      "path": "mainline/i18n/sdk/java/core-icu4j.jar",
+      "url": "https://android.googlesource.com/platform/prebuilts/runtime/+/224a13857d4487d49ebd0456f990bd18735f3dae/mainline/i18n/sdk/java/core-icu4j.jar?format=TEXT",
+      "encoding": "base64",
+      "bytes": 2992455,
+      "sha256": "8874441ed31cdf6df47da83d1e91546c478e3411d054c9ccd5e85fcc8e1184b5",
+      "compile_only": true,
+      "executable": false
+    },
+    {
+      "id": "compile-conscrypt",
+      "filename": "conscrypt.jar",
+      "project": "platform/prebuilts/module_sdk/conscrypt",
+      "commit": "6a0d0003061586e283159db001e824be97b1aa94",
+      "path": "current/java/conscrypt.jar",
+      "url": "https://android.googlesource.com/platform/prebuilts/module_sdk/conscrypt/+/6a0d0003061586e283159db001e824be97b1aa94/current/java/conscrypt.jar?format=TEXT",
+      "encoding": "base64",
+      "bytes": 528709,
+      "sha256": "ff362d908cf40a5e23f3059800e0544f700606279d717e64ca8792e2077c2b5d",
+      "compile_only": true,
+      "executable": false
+    },
+    {
+      "id": "icu-declaration",
+      "filename": "icu.aconfig",
+      "project": "platform/external/icu",
+      "commit": "f17caeafcf20bd38074a9963c31df3629b70b5f5",
+      "path": "icu.aconfig",
+      "url": "https://android.googlesource.com/platform/external/icu/+/f17caeafcf20bd38074a9963c31df3629b70b5f5/icu.aconfig?format=TEXT",
+      "encoding": "base64",
+      "bytes": 1505,
+      "sha256": "12d109f03bb0d3b383e5779f8bc319e0303aae811570f7ffa8f5f9251406d79f",
+      "compile_only": false,
+      "executable": false
+    }
+  ]
+}

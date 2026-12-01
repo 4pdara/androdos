@@ -8,7 +8,8 @@
     "url": "https://android.googlesource.com/platform/system/unwinding/+archive/525f941b6ccdba2f9df02de8ab7a83aea883d952/libunwindstack.tar.gz",
     "tree_sha256": "bcb8efcafc3557508a9af55ae6a4b555baac7316ce39f88f3e4c534f1c5a536c",
     "bytes": 52659208,
-    "sha256": "134c773f1fbff9f8cd8a1833875b62a8a84c1dc44918535965e63f3d6acf9ac1"
+    "sha256": "134c773f1fbff9f8cd8a1833875b62a8a84c1dc44918535965e63f3d6acf9ac1",
+    "max_archive_bytes": 268435456
   },
   {
     "project": "platform/external/cpu_features",
@@ -19,7 +20,8 @@
     "url": "https://android.googlesource.com/platform/external/cpu_features/+archive/3aed778c722edb68321d66a5e1cd7b35ae2c891c.tar.gz",
     "tree_sha256": "ca558616939622d466d402a6a9df46ae649429dd493dbfa61cfe00cf5c62a826",
     "bytes": 115426,
-    "sha256": "286d06f865accc213416097062481c490edcd582953cbfde489d901c73b7ffa9"
+    "sha256": "286d06f865accc213416097062481c490edcd582953cbfde489d901c73b7ffa9",
+    "max_archive_bytes": 268435456
   },
   {
     "project": "platform/external/rust/android-crates-io",
@@ -36,7 +38,8 @@
       "benchmarks",
       "fuzz",
       "tools"
-    ]
+    ],
+    "max_archive_bytes": 268435456
   },
   {
     "project": "platform/external/rust/android-crates-io",
@@ -53,7 +56,8 @@
       "benchmarks",
       "fuzz",
       "tools"
-    ]
+    ],
+    "max_archive_bytes": 268435456
   },
   {
     "project": "platform/system/libprocinfo",
@@ -64,7 +68,8 @@
     "url": "https://android.googlesource.com/platform/system/libprocinfo/+archive/c505848d69aae712eda6cb89cd50e2dfffa592e0.tar.gz",
     "tree_sha256": "8a099303950743117bedd563f288f206ebe046dd5adbbfe52f7537a9e4aac6fa",
     "bytes": 39121,
-    "sha256": "1a7ce0d61d75592f2088bfce83d25f20f6d7b586e98dccdf5d1a0d11d66fe9db"
+    "sha256": "1a7ce0d61d75592f2088bfce83d25f20f6d7b586e98dccdf5d1a0d11d66fe9db",
+    "max_archive_bytes": 268435456
   },
   {
     "project": "platform/external/lzma",
@@ -76,6 +81,168 @@
     "tree_sha256": "1864f2221be91434deafc445983bd8cbe633719a5b33aa75136b4403e7242a4c",
     "bytes": 2252703,
     "sha256": "30c3d8a9b4ea43952deac543354a850fccfccf36834a8a8b789bc46f3f3e3569",
+    "exclude_prefixes": [
+      "tests",
+      "benchmarks",
+      "fuzz",
+      "tools"
+    ],
+    "max_archive_bytes": 268435456
+  },
+  {
+    "project": "platform/external/boringssl",
+    "commit": "ecc1358826150d6a1851c517c325b0e6c0e1b8be",
+    "subdirectory": "",
+    "destination": "external/boringssl",
+    "archive": "external_boringssl.tar.gz",
+    "url": "https://android.googlesource.com/platform/external/boringssl/+archive/ecc1358826150d6a1851c517c325b0e6c0e1b8be.tar.gz",
+    "tree_sha256": "5456b8455c2c797331fd0e0fe11b18fbd964aeac64e4b06499bcd85979228ce7",
+    "bytes": 39368627,
+    "sha256": "eb3b727db3b5c044944e2707da2ec768beda9f5ba3d9104302c240c6286f0376",
+    "exclude_prefixes": [
+      "tests",
+      "benchmarks",
+      "fuzz",
+      "tools"
+    ],
+    "max_archive_bytes": 268435456
+  },
+  {
+    "project": "platform/external/fdlibm",
+    "commit": "2e70335919bce0de03d619c57d4b7a98f848fd52",
+    "subdirectory": "",
+    "destination": "external/fdlibm",
+    "archive": "external_fdlibm.tar.gz",
+    "url": "https://android.googlesource.com/platform/external/fdlibm/+archive/2e70335919bce0de03d619c57d4b7a98f848fd52.tar.gz",
+    "tree_sha256": "3cc7b02b4b45c5450ff57c1d3524516ddfc35eadc480f6c342ad1b169248e366",
+    "bytes": 110925,
+    "sha256": "f70c1644fd6fb763bb321706137f71416ceb7ea7e808caf974d8fe46707751b8",
+    "exclude_prefixes": [
+      "tests",
+      "benchmarks",
+      "fuzz",
+      "tools"
+    ],
+    "max_archive_bytes": 268435456
+  },
+  {
+    "project": "platform/external/expat",
+    "commit": "7b60c4bbc175e795903c47ea9434289eb1d5e605",
+    "subdirectory": "",
+    "destination": "external/expat",
+    "archive": "external_expat.tar.gz",
+    "url": "https://android.googlesource.com/platform/external/expat/+archive/7b60c4bbc175e795903c47ea9434289eb1d5e605.tar.gz",
+    "tree_sha256": "4a058392a430abece2dbe1575a64ddc9960cfff1692c0a50e5d2846bbd629f8a",
+    "bytes": 8412017,
+    "sha256": "44e757b6a61e1f43016621420f82c7b5b80373c7285a80825cbae7bba4ae776a",
+    "exclude_prefixes": [
+      "tests",
+      "benchmarks",
+      "fuzz",
+      "tools"
+    ],
+    "max_archive_bytes": 268435456
+  },
+  {
+    "project": "platform/external/icu",
+    "commit": "f17caeafcf20bd38074a9963c31df3629b70b5f5",
+    "subdirectory": "libandroidicuinit",
+    "destination": "external/icu/libandroidicuinit",
+    "archive": "external_icu_libandroidicuinit.tar.gz",
+    "url": "https://android.googlesource.com/platform/external/icu/+archive/f17caeafcf20bd38074a9963c31df3629b70b5f5/libandroidicuinit.tar.gz",
+    "tree_sha256": "afd6e92ddb43414671a39de01b25d777d032d89f0f799bac40fe985090c30113",
+    "bytes": 6701,
+    "sha256": "5d9c17e0f6c145a9da84512a3878eedb4500556f35edb549f08d056c1e4d1cca",
+    "exclude_prefixes": [
+      "tests",
+      "benchmarks",
+      "fuzz",
+      "tools"
+    ],
+    "max_archive_bytes": 268435456
+  },
+  {
+    "project": "platform/external/icu",
+    "commit": "f17caeafcf20bd38074a9963c31df3629b70b5f5",
+    "subdirectory": "android_icu4c",
+    "destination": "external/icu/android_icu4c",
+    "archive": "external_icu_android_icu4c.tar.gz",
+    "url": "https://android.googlesource.com/platform/external/icu/+archive/f17caeafcf20bd38074a9963c31df3629b70b5f5/android_icu4c.tar.gz",
+    "tree_sha256": "752dd36827b078343726bc1d625036f2f3d747eb9d568f9ea0d675f0d38d586f",
+    "bytes": 1384,
+    "sha256": "e40a80081664484c2b12fd5b4d7f0c3d96d6f76bb629282d8a9c64b703792ec5",
+    "exclude_prefixes": [
+      "tests",
+      "benchmarks",
+      "fuzz",
+      "tools"
+    ],
+    "max_archive_bytes": 268435456
+  },
+  {
+    "project": "platform/libcore",
+    "commit": "fff4fcc0cf7f080cf2511cbb57561482b13b218f",
+    "subdirectory": "",
+    "destination": "libcore",
+    "archive": "libcore.tar.gz",
+    "url": "https://android.googlesource.com/platform/libcore/+archive/fff4fcc0cf7f080cf2511cbb57561482b13b218f.tar.gz",
+    "tree_sha256": "34a318c5c4fbdc893fe318f615f23c1fd611d978466e619190256e2581fc2abf",
+    "bytes": 16305815,
+    "sha256": "8ba7b17118eac4a8df2992bd752ef5a0e9b0f455489346f96eb00f09e9fea62a",
+    "exclude_prefixes": [
+      "tests",
+      "benchmarks",
+      "fuzz",
+      "tools"
+    ],
+    "max_archive_bytes": 268435456
+  },
+  {
+    "project": "platform/external/icu",
+    "commit": "f17caeafcf20bd38074a9963c31df3629b70b5f5",
+    "subdirectory": "icu4c",
+    "destination": "external/icu/icu4c",
+    "archive": "external_icu_icu4c.tar.gz",
+    "url": "https://android.googlesource.com/platform/external/icu/+archive/f17caeafcf20bd38074a9963c31df3629b70b5f5/icu4c.tar.gz",
+    "tree_sha256": "9bfbceb0a59681d60f6411aa5d22623531802cba157debe20c93993331c87bf8",
+    "bytes": 42217976,
+    "sha256": "d4be8ac8a710a507d4a362d6194e4f8d3f80546a1d4eab4c28b581b80e8a760b",
+    "exclude_prefixes": [
+      "tests",
+      "benchmarks",
+      "fuzz",
+      "tools"
+    ],
+    "max_archive_bytes": 268435456
+  },
+  {
+    "project": "platform/external/icu",
+    "commit": "f17caeafcf20bd38074a9963c31df3629b70b5f5",
+    "subdirectory": "libicu",
+    "destination": "external/icu/libicu",
+    "archive": "external_icu_libicu.tar.gz",
+    "url": "https://android.googlesource.com/platform/external/icu/+archive/f17caeafcf20bd38074a9963c31df3629b70b5f5/libicu.tar.gz",
+    "tree_sha256": "0be8007f65a79a56cd657d34b1fa93b431e24f806036e63b4ebb3bd9b1a8d904",
+    "bytes": 1841064,
+    "sha256": "40950b945a55b9f57c2fc043677bda8c021b8dd8ecb9b6db677ed8477515a106",
+    "exclude_prefixes": [
+      "tests",
+      "benchmarks",
+      "fuzz",
+      "tools"
+    ],
+    "max_archive_bytes": 268435456
+  },
+  {
+    "project": "platform/external/icu",
+    "commit": "f17caeafcf20bd38074a9963c31df3629b70b5f5",
+    "subdirectory": "android_icu4j/libcore_bridge/src/native",
+    "destination": "external/icu/jni",
+    "archive": "external_icu_jni.tar.gz",
+    "url": "https://android.googlesource.com/platform/external/icu/+archive/f17caeafcf20bd38074a9963c31df3629b70b5f5/android_icu4j/libcore_bridge/src/native.tar.gz",
+    "tree_sha256": "58d5bff20befaa6f7e2f56450ee487a75f5c4310e333caddcdce1831e8c54c2c",
+    "bytes": 18559,
+    "sha256": "cfd515811855aa5b3fb921747abe628a2e44dbce9d76d1e5a9e0aa6f8af0dcfd",
     "exclude_prefixes": [
       "tests",
       "benchmarks",

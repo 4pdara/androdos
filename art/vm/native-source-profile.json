@@ -1,0 +1,205 @@
+{
+  "source_commit": "fff4fcc0cf7f080cf2511cbb57561482b13b218f",
+  "provenance": "libcore/NativeCode.bp and actual recursively resolved filegroups",
+  "defaults": {
+    "cflags": [
+      "-Wall",
+      "-Wextra",
+      "-Werror"
+    ],
+    "cppflags": [
+      "-DU_USING_ICU_NAMESPACE=0"
+    ],
+    "header_dirs": [
+      "libnativehelper/include_jni",
+      "libnativehelper/header_only_include",
+      "libnativehelper/include",
+      "libnativehelper/include_platform",
+      "libnativehelper/include_platform_header_only"
+    ],
+    "glibc_openjdk_cflags": [
+      "-D__GLIBC__",
+      "-D_LARGEFILE64_SOURCE",
+      "-D_GNU_SOURCE",
+      "-DLINUX"
+    ]
+  },
+  "libraries": {
+    "javacore": {
+      "sources": [
+        "luni/src/main/native/ExecStrings.cpp",
+        "luni/src/main/native/IcuUtilities.cpp",
+        "luni/src/main/native/JniConstants.cpp",
+        "luni/src/main/native/JniException.cpp",
+        "luni/src/main/native/NetworkUtilities.cpp",
+        "luni/src/main/native/Register.cpp",
+        "luni/src/main/native/ZipUtilities.cpp",
+        "luni/src/main/native/android_system_OsConstants.cpp",
+        "luni/src/main/native/cbigint.cpp",
+        "luni/src/main/native/java_lang_StringToReal.cpp",
+        "luni/src/main/native/java_lang_invoke_MethodHandle.cpp",
+        "luni/src/main/native/java_lang_invoke_VarHandle.cpp",
+        "luni/src/main/native/libcore_math_NativeBN.cpp",
+        "luni/src/main/native/libcore_icu_ICU.cpp",
+        "luni/src/main/native/libcore_io_AsynchronousCloseMonitor.cpp",
+        "luni/src/main/native/libcore_io_Linux.cpp",
+        "luni/src/main/native/libcore_io_Memory.cpp",
+        "luni/src/main/native/libcore_util_NativeAllocationRegistry.cpp",
+        "luni/src/main/native/org_apache_harmony_xml_ExpatParser.cpp",
+        "luni/src/main/native/sun_misc_Unsafe.cpp",
+        "luni/src/main/native/valueOf.cpp"
+      ],
+      "shared": [
+        "base",
+        "log",
+        "nativehelper",
+        "androidio",
+        "icu",
+        "expat",
+        "z"
+      ],
+      "static": [
+        "nativehelper_compat_libc++",
+        "crypto_static",
+        "ziparchive"
+      ],
+      "version_script": "libjavacore.map"
+    },
+    "openjdk": {
+      "sources": [
+        "ojluni/src/main/native/Inflater.c",
+        "ojluni/src/main/native/Deflater.c",
+        "ojluni/src/main/native/CRC32.c",
+        "ojluni/src/main/native/Adler32.c",
+        "ojluni/src/main/native/jni_util.c",
+        "ojluni/src/main/native/jni_util_md.c",
+        "ojluni/src/main/native/io_util.c",
+        "ojluni/src/main/native/canonicalize_md.c",
+        "ojluni/src/main/native/FileDescriptor_md.c",
+        "ojluni/src/main/native/DatagramChannelImpl.c",
+        "ojluni/src/main/native/DatagramDispatcher.c",
+        "ojluni/src/main/native/Console_md.c",
+        "ojluni/src/main/native/IOUtil.c",
+        "ojluni/src/main/native/PollArrayWrapper.c",
+        "ojluni/src/main/native/SocketChannelImpl.c",
+        "ojluni/src/main/native/FileChannelImpl.c",
+        "ojluni/src/main/native/FileDispatcherImpl.c",
+        "ojluni/src/main/native/FileInputStream.c",
+        "ojluni/src/main/native/FileSystemPreferences.c",
+        "ojluni/src/main/native/EPoll.c",
+        "ojluni/src/main/native/EPollPort.c",
+        "ojluni/src/main/native/UnixAsynchronousServerSocketChannelImpl.c",
+        "ojluni/src/main/native/UnixAsynchronousSocketChannelImpl.c",
+        "ojluni/src/main/native/io_util_md.c",
+        "ojluni/src/main/native/NativeThread.c",
+        "ojluni/src/main/native/FileKey.c",
+        "ojluni/src/main/native/UnixFileSystem_md.c",
+        "ojluni/src/main/native/ObjectStreamClass.c",
+        "ojluni/src/main/native/ObjectOutputStream.c",
+        "ojluni/src/main/native/ObjectInputStream.c",
+        "ojluni/src/main/native/LinuxNativeDispatcher.c",
+        "ojluni/src/main/native/LinuxWatchService.c",
+        "ojluni/src/main/native/UnixCopyFile.c",
+        "ojluni/src/main/native/UnixNativeDispatcher.c",
+        "ojluni/src/main/native/InetAddress.c",
+        "ojluni/src/main/native/net_util.c",
+        "ojluni/src/main/native/net_util_md.c",
+        "ojluni/src/main/native/Net.c",
+        "ojluni/src/main/native/MappedByteBuffer.c",
+        "ojluni/src/main/native/Inet6Address.c",
+        "ojluni/src/main/native/Inet4Address.c",
+        "ojluni/src/main/native/linux_close.cpp",
+        "ojluni/src/main/native/ServerSocketChannelImpl.c",
+        "ojluni/src/main/native/SocketInputStream.c",
+        "ojluni/src/main/native/SocketOutputStream.c",
+        "ojluni/src/main/native/Float.c",
+        "ojluni/src/main/native/Double.c",
+        "ojluni/src/main/native/StrictMath.c",
+        "ojluni/src/main/native/Math.c",
+        "ojluni/src/main/native/ProcessEnvironment_md.c",
+        "ojluni/src/main/native/System.c",
+        "ojluni/src/main/native/Runtime.c",
+        "ojluni/src/main/native/UNIXProcess_md.c",
+        "ojluni/src/main/native/Character.cpp",
+        "ojluni/src/main/native/socket_tagger_util.cpp",
+        "ojluni/src/main/native/OnLoad.cpp",
+        "ojluni/src/main/native/JniConstants.cpp",
+        "ojluni/src/main/native/UnixDomainSockets.c",
+        "ojluni/src/main/native/jdk_internal_misc_VM.cpp"
+      ],
+      "shared": [
+        "base",
+        "log",
+        "nativehelper",
+        "androidio",
+        "icu",
+        "z",
+        "openjdkjvm"
+      ],
+      "static": [
+        "nativehelper_compat_libc++",
+        "crypto_static",
+        "fdlibm"
+      ],
+      "local_include_dirs": [
+        "luni/src/main/native",
+        "ojluni/src/main/native"
+      ],
+      "cflags": [
+        "-Wno-unused-parameter",
+        "-Wno-unused-variable",
+        "-Wno-parentheses-equality",
+        "-Wno-constant-logical-operand",
+        "-Wno-sometimes-uninitialized"
+      ]
+    },
+    "androidio": {
+      "sources": [
+        "luni/src/main/native/AsynchronousCloseMonitor.cpp"
+      ],
+      "shared": [
+        "log"
+      ]
+    },
+    "nativehelper": {
+      "source_commit": "5c36ece5ac42b20f0e384d9e57400f2f22aad9fb",
+      "sources": [
+        "DlHelp.c",
+        "ExpandableString.c",
+        "JNIHelp.c",
+        "JniInvocation.c",
+        "JNIPlatformHelp.c",
+        "JniConstants.c",
+        "file_descriptor_jni.c"
+      ],
+      "cflags": [
+        "-fvisibility=protected",
+        "-std=c11"
+      ],
+      "shared": [
+        "log"
+      ],
+      "exported_include_dirs": [
+        "libnativehelper/include_jni",
+        "libnativehelper/header_only_include",
+        "libnativehelper/include",
+        "libnativehelper/include_platform",
+        "libnativehelper/include_platform_header_only"
+      ]
+    },
+    "nativehelper_compat_libc++": {
+      "source_commit": "5c36ece5ac42b20f0e384d9e57400f2f22aad9fb",
+      "sources": [
+        "ExpandableString.c",
+        "JNIHelp.c"
+      ],
+      "cflags": [
+        "-fvisibility=protected",
+        "-std=c11"
+      ],
+      "shared": [
+        "log"
+      ]
+    }
+  }
+}

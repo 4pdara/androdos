@@ -1,0 +1,241 @@
+{
+  "description": "Explicit source-built Android16 host bootstrap, not full Soong or an Android release configuration. Original implementation sources and generators; compile-only API dependencies never become runtime inputs.",
+  "selection_paths_hash": "SHA256 of compact JSON of sorted archive-relative Java paths; file contents separately locked by canonical tar trees.",
+  "selections": [
+    {
+      "id": "core-oj",
+      "source": "libcore",
+      "groups": [
+        "core_oj_java_files"
+      ],
+      "globs": [],
+      "count": 1889,
+      "paths_sha256": "48ae93c052941d27d329ad7585094732961790e7a0e6196c5fcf9614de407cb1"
+    },
+    {
+      "id": "core-libart",
+      "source": "libcore",
+      "groups": [
+        "core_libart_java_files"
+      ],
+      "globs": [],
+      "count": 353,
+      "paths_sha256": "2c936ff8e2d3ffeaf4b482bf0424f3c449ca8c1c3dac9414a59f88482c4e1c77"
+    },
+    {
+      "id": "okhttp",
+      "source": "okhttp",
+      "groups": [
+        "okhttp_impl_files"
+      ],
+      "globs": [],
+      "count": 127,
+      "paths_sha256": "5e54673f367d46f36609ad6caa062d2af5c9f7ef7bdad6eaa0953c582772e6e3"
+    },
+    {
+      "id": "bouncycastle",
+      "source": "bouncycastle",
+      "groups": [
+        "bouncycastle_java_files"
+      ],
+      "globs": [],
+      "count": 921,
+      "paths_sha256": "c405fccdb9c1a4019a09fa3acebec5afbe133e3d134a72e73df0e9a3a63211c9"
+    },
+    {
+      "id": "apache-xml",
+      "source": "apache-xml",
+      "groups": [],
+      "globs": [
+        "src/main/java/**/*.java"
+      ],
+      "count": 477,
+      "paths_sha256": "5cb66614bba9712ca26c512098e6af2bc69456cd2459f56d2cf00276219498d1"
+    },
+    {
+      "id": "core-icu4j",
+      "source": "android-icu4j",
+      "groups": [
+        "android_icu4j_repackaged_src_files",
+        "libcore_icu_bridge_src_files"
+      ],
+      "globs": [],
+      "count": 635,
+      "paths_sha256": "38a61b15d9eda1c9979d4071e5e74b3d0979e24671e3e961477b501e4248c8aa"
+    },
+    {
+      "id": "conscrypt",
+      "source": "conscrypt",
+      "groups": [
+        "conscrypt_java_files",
+        "conscrypt_public_api_files"
+      ],
+      "globs": [],
+      "count": 176,
+      "paths_sha256": "cf638838360c5bc44f2f556a4bdf490c5f830ecfab5cfb78fa100f91ae8f06d6"
+    },
+    {
+      "id": "framework-annotations",
+      "source": "modules-utils",
+      "groups": [
+        "framework-api-annotations",
+        "framework-metalava-annotations"
+      ],
+      "globs": [],
+      "count": 88,
+      "paths_sha256": "f9752a4a2d433277d0c81426857232cc8e17a28a0fbe5aa0a3a7bcea5455693c"
+    },
+    {
+      "id": "compat-annotations",
+      "source": "compat",
+      "groups": [
+        "app-compat-annotations-source"
+      ],
+      "globs": [],
+      "count": 7,
+      "paths_sha256": "42c8e77f77328fd6e5b901e1b0869ef5722bee6fd8454532138187bfe1b45e3d"
+    }
+  ],
+  "flags": [
+    {
+      "id": "art",
+      "source": "art-build",
+      "declaration": "flags/art-flags.aconfig",
+      "package": "com.android.art.flags",
+      "container": "com.android.art"
+    },
+    {
+      "id": "libcore",
+      "source": "libcore",
+      "declaration": "libcore.aconfig",
+      "package": "com.android.libcore",
+      "container": "com.android.art"
+    },
+    {
+      "id": "icu",
+      "declaration_input": "icu-declaration",
+      "package": "com.android.icu",
+      "container": "com.android.i18n"
+    },
+    {
+      "id": "conscrypt",
+      "source": "conscrypt",
+      "declaration": "conscrypt.aconfig",
+      "package": "com.android.org.conscrypt.flags",
+      "container": "com.android.conscrypt"
+    }
+  ],
+  "compile_only_inputs": [
+    "compile-art",
+    "compile-icu",
+    "compile-conscrypt"
+  ],
+  "bootstrap_selections": [
+    "core-oj",
+    "core-libart",
+    "okhttp",
+    "framework-annotations",
+    "compat-annotations"
+  ],
+  "bootclasspath_order": [
+    "core-oj",
+    "core-libart",
+    "okhttp",
+    "bouncycastle",
+    "apache-xml",
+    "core-icu4j",
+    "conscrypt"
+  ],
+  "libraries": [
+    {
+      "name": "core-oj",
+      "selections": [
+        "core-oj"
+      ],
+      "resources": [
+        {
+          "source": "libcore",
+          "directory": "luni/src/main/java",
+          "files": [
+            "java/util/logging/logging.properties",
+            "java/security/security.properties"
+          ]
+        },
+        {
+          "source": "libcore",
+          "directory": "ojluni/src/main/resources",
+          "recursive": true
+        }
+      ]
+    },
+    {
+      "name": "core-libart",
+      "selections": [
+        "core-libart"
+      ],
+      "flags": [
+        "art",
+        "libcore"
+      ]
+    },
+    {
+      "name": "okhttp",
+      "selections": [
+        "okhttp"
+      ]
+    },
+    {
+      "name": "bouncycastle",
+      "selections": [
+        "bouncycastle"
+      ]
+    },
+    {
+      "name": "apache-xml",
+      "selections": [
+        "apache-xml"
+      ],
+      "resources": [
+        {
+          "source": "apache-xml",
+          "directory": "src/main/java",
+          "recursive": true
+        }
+      ]
+    },
+    {
+      "name": "core-icu4j",
+      "selections": [
+        "core-icu4j"
+      ],
+      "flags": [
+        "icu"
+      ],
+      "resources": [
+        {
+          "source": "android-icu4j",
+          "directory": "resources",
+          "recursive": true
+        }
+      ]
+    },
+    {
+      "name": "conscrypt",
+      "selections": [
+        "conscrypt"
+      ],
+      "flags": [
+        "conscrypt"
+      ],
+      "native_constants": true
+    }
+  ],
+  "known_differences_from_soong": [
+    "Every source compiles at Java21 against our source-built java.base compilation image; desktop JDK core libraries are unavailable.",
+    "Compatibility annotation processors, ErrorProne, API lint, hiddenapi encoding and release metadata are not generated.",
+    "D8 compiles all implementation classes without Soong R8 shrinking/optimization.",
+    "Original aconfig production generator mode uses deliberately all-disabled read_only defaults, not release flag values.",
+    "Three locked prebuilt jars are compile-only bootstrap dependencies. All seven final runtime jars are built from pinned implementation sources.",
+    "The original core-oj filegroup includes three upstream lambda factory definitions. D8 desugars language lambdas; javac emits inline string concatenation."
+  ]
+}
