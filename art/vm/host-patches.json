@@ -49,8 +49,19 @@
     "patched_sha256": "e279aab523eaaf55b1d66635e90c7e4a9c7171f8d70f7c77f2f3179255b59fdc",
     "edits": [
       {
-        "old": "",
-        "new": "#include <signal.h>\n"
+        "old": "#include <sys/utsname.h>\n",
+        "new": "#include <signal.h>\n#include <sys/utsname.h>\n"
+      }
+    ]
+  },
+  {
+    "file": "art/openjdkjvm/OpenjdkJvm.cc",
+    "original_sha256": "13b925ea37168d1e2c6a8a79aa15ca39ea9667542acf311f1bd9f9dfa7a1eb17",
+    "patched_sha256": "a5e44ef0ee9a45077d3b46172bc5c6d82409a4542ae87a4350bbb7801642f1b5",
+    "edits": [
+      {
+        "old": "\"../../libcore/ojluni/src/main/native/jvm.h\"",
+        "new": "\"jvm.h\""
       }
     ]
   }

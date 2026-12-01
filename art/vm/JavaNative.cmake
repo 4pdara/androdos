@@ -122,6 +122,7 @@ target_link_libraries(openjdkjvm_original PRIVATE art_vm foundation_artbase foun
 strict(openjdkjvm_original)
 set(OPENSSL_NO_ASM ON CACHE BOOL "Use original portable BoringSSL C implementations" FORCE)
 add_subdirectory("${EXTRA_SOURCE}/external/boringssl" "${CMAKE_CURRENT_BINARY_DIR}/boringssl" EXCLUDE_FROM_ALL)
+set_target_properties(crypto PROPERTIES CXX_STANDARD 17)
 set(EXPAT_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
 set(EXPAT_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(EXPAT_BUILD_TESTS OFF CACHE BOOL "" FORCE)
@@ -214,8 +215,8 @@ target_compile_definitions(fdlibm_original PRIVATE _IEEE_LIBM __LITTLE_ENDIAN)
 target_compile_options(fdlibm_original PRIVATE -fno-strict-aliasing)
 target_include_directories(openjdk_original PRIVATE "${LC}/luni/src/main/native" "${LC}/ojluni/src/main/native"
  "${EXTRA_SOURCE}/external/fdlibm")
-target_compile_definitions(openjdk_original PRIVATE _GNU_SOURCE _LARGEFILE64_SOURCE LINUX)
-target_compile_definitions(javacore_original PRIVATE U_USING_ICU_NAMESPACE=0)
+target_compile_definitions(openjdk_original PRIVATE _GNU_SOURCE _LARGEFILE64_SOURCE LINUX ANDROID)
+target_compile_definitions(javacore_original PRIVATE U_USING_ICU_NAMESPACE=0 ANDROID)
 target_include_directories(javacore_original PRIVATE "${LC}/luni/src/main/native")
 target_link_libraries(javacore_original PRIVATE foundation_base foundation_log nativehelper_original
  androidio_original nativehelper_compat_libc++_original crypto expat ZLIB::ZLIB foundation_ziparchive icu_original)
@@ -223,3 +224,7 @@ target_link_libraries(openjdk_original PRIVATE foundation_base foundation_log na
  androidio_original nativehelper_compat_libc++_original crypto fdlibm_original ZLIB::ZLIB openjdkjvm_original icu_original)
 include("${CMAKE_CURRENT_LIST_DIR}/Icu.cmake")
 add_custom_target(java_native_closure DEPENDS javacore_original openjdk_original icu_jni_original)
+
+target_include_directories(openjdkjvm_original PRIVATE "${LC}/ojluni/src/main/native")
+# This DSO imports ART globals; LIBART_PROTECTED must expand to an import declaration.
+target_compile_options(openjdkjvm_original PRIVATE -UBUILDING_LIBART)

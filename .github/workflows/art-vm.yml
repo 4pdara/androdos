@@ -1,0 +1,68 @@
+name: ART VM genuine Java execution
+on:
+  push:
+    branches: [main, codex/art-vm-bootstrap]
+    paths: ['art/vm/**', 'art/link/**', 'art/source-inputs.lock.json', 'art/generator-tool.lock.json', 'samples/art-java/**', 'samples/art-vm/**', 'scripts/art-vm-*.py', 'scripts/art-generate-flags.py', 'scripts/art-link-foundation.py', '.github/workflows/art-vm.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: '1'
+jobs:
+  linux-x64-trusted-fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Install native and Java build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clang-19 libc++-19-dev libc++abi-19-dev llvm-19-tools libcap-dev libgtest-dev zlib1g-dev libzstd-dev liblz4-dev rustc ninja-build cmake openjdk-21-jdk-headless
+          dpkg-query -W clang-19 libc++-19-dev libc++abi-19-dev rustc openjdk-21-jdk-headless
+      - name: Check source integrity rejection controls
+        run: python3 scripts/art-vm-source-tests.py
+      - name: Verify pinned original ART sources and generate matching native flags
+        run: |
+          python3 scripts/art-source-snapshot.py --output artifacts/art-vm-snapshot
+          python3 scripts/art-generate-flags.py --snapshot artifacts/art-vm-snapshot --mode production
+      - name: Verify additional original native sources
+        run: python3 scripts/art-vm-sources.py --output artifacts/art-vm-extra
+      - name: Build signed trusted Java APK with official Android tools
+        run: python3 scripts/art-dex-fixtures.py --output artifacts/art-vm-fixtures
+      - name: Link and test real DEX and profile prerequisites
+        run: python3 scripts/art-link-foundation.py --snapshot artifacts/art-vm-snapshot --output artifacts/art-vm-foundation --profile host-dex --fixtures artifacts/art-vm-fixtures --cxx /usr/bin/clang++-19
+      - name: Build all seven Android boot libraries from verified implementation sources
+        run: python3 scripts/art-vm-java.py --output artifacts/art-vm-java --jdk-bin /usr/lib/jvm/java-21-openjdk-amd64/bin --java /usr/lib/jvm/java-21-openjdk-amd64/bin/java --cxx /usr/bin/g++ --jobs 2
+      - name: Strict-link actual ART and invoke real Java through JNI
+        run: python3 scripts/art-vm-build.py --snapshot artifacts/art-vm-snapshot --extra-snapshot artifacts/art-vm-extra --foundation artifacts/art-vm-foundation --java-build artifacts/art-vm-java --fixtures artifacts/art-vm-fixtures --output artifacts/art-vm-result --cc /usr/bin/clang-19 --cxx /usr/bin/clang++-19 --rustc /usr/bin/rustc --jobs 3
+      - name: Publish execution evidence
+        if: always()
+        run: python3 -c "from pathlib import Path; print(Path('artifacts/art-vm-result/report.json').read_text())"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: art-vm-linux-x64-trusted-fixture
+          path: |
+            artifacts/art-vm-result/*.json
+            artifacts/art-vm-result/*.log
+            artifacts/art-vm-result/build/*.so
+            artifacts/art-vm-result/build/vm-probe
+            artifacts/art-vm-result/build/palette_vm_smoke
+            artifacts/art-vm-result/build/compile_commands.json
+            artifacts/art-vm-result/build/CMakeCache.txt
+            artifacts/art-vm-result/build/source-lists.cmake
+            artifacts/art-vm-result/build/generated/**
+            artifacts/art-vm-result/runtime/**
+            artifacts/art-vm-result/managed-worker/**
+            artifacts/art-vm-result/configuration/**
+            artifacts/art-vm-fixtures/manifest.json
+            artifacts/art-vm-fixtures/java-fixture.apk
+            artifacts/art-vm-java/java-build-report.json
+            artifacts/art-vm-java/bootclasspath/**
+            artifacts/art-vm-foundation/compact-report.json
+            artifacts/art-vm-foundation/build/*.so
+            artifacts/art-vm-extra/snapshot-report.json
+          if-no-files-found: error
+          retention-days: 30

@@ -102,3 +102,12 @@ add_library(odrstatslog_original STATIC "${A}/odrefresh/odr_statslog_host.cc")
 target_link_libraries(odrstatslog_original PUBLIC foundation_artbase)
 add_custom_target(runtime_dependencies DEPENDS nativebridge_original nativeloader_original
   sigchain_original cpu_features_original unwindstack_original elffile_original odrstatslog_original)
+
+# Runtime-specific host backend; real scheduling syscalls, no fake success map.
+add_library(palette_vm_host_backend SHARED "${CMAKE_CURRENT_LIST_DIR}/palette-host-vm.cc")
+set_target_properties(palette_vm_host_backend PROPERTIES OUTPUT_NAME artpalette-system)
+strict(palette_vm_host_backend)
+add_executable(palette_vm_smoke "${CMAKE_CURRENT_LIST_DIR}/palette-vm-smoke.cc")
+target_link_libraries(palette_vm_smoke PRIVATE foundation_artpalette)
+add_dependencies(palette_vm_smoke palette_vm_host_backend)
+strict(palette_vm_smoke)

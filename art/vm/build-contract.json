@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "description": "Original Android host C/C++ build assumptions required by the ART source. This does not change managed class layouts or relax runtime validation.",
+  "source": {
+    "project": "platform/build/soong",
+    "commit": "533c3c2c9166b49caa556518bb547d8f9acf9594",
+    "file": "cc/config/global.go",
+    "url": "https://android.googlesource.com/platform/build/soong/+/533c3c2c9166b49caa556518bb547d8f9acf9594/cc/config/global.go?format=TEXT",
+    "sha256": "e6e3157ec2c03f447926f957e7cf7713c81546b990c470610652bcc6f39b5f8a",
+    "sha256_representation": "Decoded original file bytes, not Gitiles base64 transport",
+    "lines": [417, 433]
+  },
+  "automatic_stack_initialization": "zero",
+  "required_c_and_cxx_flag": "-ftrivial-auto-var-init=zero",
+  "assembly_exempt": true,
+  "rationale": "Original Soong CommonGlobalCflags defaults to zero-initializing stack variables and dynamic alloca buffers. ART ClassLinker::AssignVTableIndexes supplies alloca-backed storage to BitVector without clearing it; omitting the original compiler flag can corrupt virtual method slot allocation."
+}

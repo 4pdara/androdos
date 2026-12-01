@@ -29,7 +29,7 @@ target_include_directories(javacore_original PRIVATE "${ICU}/libicu/ndk_headers"
 target_include_directories(openjdk_original PRIVATE "${ICU}/libicu/ndk_headers")
 file(GLOB ICU_JNI CONFIGURE_DEPENDS "${ICU}/jni/*.cpp")
 add_library(icu_jni_original SHARED ${ICU_JNI} "${AOSP_SOURCE}/system/core/libcutils/trace-host.cpp")
-set_target_properties(icu_jni_original PROPERTIES OUTPUT_NAME icu_jni)
+set_target_properties(icu_jni_original PROPERTIES OUTPUT_NAME icu_jni CXX_STANDARD 23)
 target_compile_definitions(icu_jni_original PRIVATE U_USING_ICU_NAMESPACE=0)
 target_include_directories(icu_jni_original PRIVATE "${IC}/i18n"
  "${AOSP_SOURCE}/system/core/libcutils/include")

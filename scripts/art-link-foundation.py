@@ -19,6 +19,7 @@ def main():
     parser.add_argument('--snapshot', required=True)
     parser.add_argument('--output', required=True)
     parser.add_argument('--profile', choices=['host-foundation', 'host-dex', 'android-palette'], required=True)
+    parser.add_argument('--cxx', help='Explicit host C++ compiler (otherwise prefer clang++-18)')
     parser.add_argument('--arch', choices=['x64', 'arm64'], default='x64')
     parser.add_argument('--fixtures', help='Official-tool DEX/APK fixtures required for host-dex')
     args = parser.parse_args()
@@ -51,6 +52,7 @@ def main():
         'source_audit': [], 'libart_linked': False, 'java_executed': False,
         'apk_executed': False, 'windows_execution': False, 'status': 'blocked',
         'production_configuration': False, 'palette_system_backend_supplied': False,
+        'automatic_stack_initialization': 'zero',
     }
 
     def run(command, label, timeout=180):
@@ -166,7 +168,7 @@ def main():
                        '-DANDROID_ABI=' + ('x86_64' if args.arch == 'x64' else 'arm64-v8a'),
                        '-DANDROID_PLATFORM=android-35', '-DANDROID_STL=c++_shared']
         else:
-            compiler = shutil.which('clang++-18') or shutil.which('clang++')
+            compiler = args.cxx or shutil.which('clang++-18') or shutil.which('clang++')
             if not compiler:
                 raise RuntimeError('Clang is required')
             config += ['-DCMAKE_CXX_COMPILER=' + compiler, '-DCMAKE_CXX_FLAGS=-stdlib=libc++']

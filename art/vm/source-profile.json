@@ -1,6 +1,6 @@
 {
   "art_commit": "ed6c006bd06ae060bd9698fd2cb25c4865512ec3",
-  "module": "libart-runtime: host x86_64; no ART compiler/JIT module",
+  "module": "libart-runtime plus original libart-compiler x86/x86_64 closure; execution probe disables JIT",
   "runtime_sources": [
     "app_info.cc",
     "art_field.cc",
