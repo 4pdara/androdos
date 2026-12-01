@@ -78,7 +78,7 @@ if r['exit']==0:
     apex_compilation={**apex_step,'compiler_errors':[line[:1400] for line in apex_log.splitlines() if re.search(r'error:|error C[0-9]+:',line)][:30]}
     if not a.android:
         link_step,link_log=run(['cmake','--build',str(build),'--config','Release','--target','art_apex_roundtrip','--verbose'],'apex-roundtrip-link',120)
-        apex_roundtrip={'status':'blocked','link':link_step,'compiler_errors':[line[:1400] for line in link_log.splitlines() if re.search(r'error:|error C[0-9]+:',line)][:30]}
+        apex_roundtrip={'status':'blocked','link':link_step,'diagnostics':link_log[-12000:],'compiler_errors':[line[:1400] for line in link_log.splitlines() if re.search(r'error\s*:|error (?:C|LNK)[0-9]+:',line)][:30]}
         if link_step['exit']==0:
             executable=build/('Release/art_apex_roundtrip.exe' if os.name=='nt' else 'art_apex_roundtrip')
             execution,execution_log=run([str(executable)],'apex-roundtrip-run',30)

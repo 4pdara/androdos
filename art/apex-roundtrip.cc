@@ -24,7 +24,7 @@ int main() {
     versionCode="7" versionName="test" isFactory="false" isActive="false"
     provideSharedApexLibs="true" partition="PRODUCT"/>
 </apex-info-list>)xml";
-    auto parsed = apex::parse(xml);
+    auto parsed = apex::parseApexInfoList(xml);
     require(parsed.has_value(), "valid metadata was rejected");
     const auto& entries = parsed->getApexInfo();
     require(entries.size() == 2, "metadata entry count changed");
@@ -40,7 +40,7 @@ int main() {
     std::ostringstream serialized;
     apex::write(serialized, *parsed);
     const std::string output = serialized.str();
-    auto roundtrip = apex::parse(output.c_str());
+    auto roundtrip = apex::parseApexInfoList(output.c_str());
     require(roundtrip.has_value() && roundtrip->getApexInfo().size() == 2,
             "serialized metadata could not be parsed");
     const auto& again = roundtrip->getApexInfo();
@@ -50,9 +50,9 @@ int main() {
             again[0].getLastUpdateMillis() == 42 &&
             again[1].getModuleName() == entries[1].getModuleName() &&
             !again[1].hasLastUpdateMillis(), "writer lost metadata");
-    require(!apex::parse("<apex-info-list><apex-info></apex-info-list>"),
+    require(!apex::parseApexInfoList("<apex-info-list><apex-info></apex-info-list>"),
             "malformed XML was accepted");
-    require(!apex::parse("<different-root/>"), "wrong root was accepted");
+    require(!apex::parseApexInfoList("<different-root/>"), "wrong root was accepted");
     std::cout << "APEX parser: metadata, optional fields, writer round-trip, malformed XML and wrong-root checks passed.\n";
     return 0;
   } catch (const std::exception& error) {
