@@ -29,7 +29,7 @@ Do not show an "isolated" badge or promise bank/WhatsApp safety before the full 
 ## Delivery stages
 
 1. Current: installable manager, verified APK intake, explicit external engines, real Windows smoke evidence.
-2. Engine integration: validate the Gesher adapter using a private workflow without moving private binaries into public storage, and compare selected functional apps through this manager.
+2. Engine integration: the initial Gesher RPN intake/window smoke test has passed in private CI. Extend this to real browsers, functional network scenarios and child processes without moving private binaries into public storage.
 3. Isolation prototype: integrate the complete engine, repeat canary tests and define capability brokers from measured failures.
 4. Usability: app display labels/icons from bounded resource parsing, full managed uninstall with explicit data retention choices, recovery, signed distribution and accessibility tests.
 5. Product evaluation: compatibility measurements on physical Windows 11 hardware and diverse GPU/CPU configurations, broader app workflows and reproducible regression thresholds.

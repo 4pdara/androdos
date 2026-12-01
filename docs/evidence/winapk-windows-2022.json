@@ -1,0 +1,39 @@
+{
+  "empty_ui": {
+    "WindowRendered": true,
+    "LibraryCount": 0,
+    "SettingsRendered": true,
+    "LightThemeRendered": true
+  },
+  "pinned_runtime_download": true,
+  "engine": "WinApk",
+  "verified_import": {
+    "Id": "45dd79359103449d80cef7543be95f71",
+    "Identity": {
+      "Package": "com.ath0.rpn",
+      "VersionCode": 18,
+      "VersionName": "2.0.4",
+      "Signers": "79c38d747ee9775d40a7d6911b31a0ccc7ce61c31b1d9bdef083723ec01e9ebb",
+      "Scheme": 3,
+      "Abis": "",
+      "MinSdk": 15,
+      "TargetSdk": 32
+    },
+    "Engine": 0,
+    "Sha256": "52e1f234710ebdf087e6760d0a0e4ff5d969f142b44ab61d1ce05ff526bd2bda",
+    "DisplayName": "RPN original",
+    "ImportedAt": "2026-12-01T09:22:16.0339526+00:00"
+  },
+  "populated_ui": {
+    "WindowRendered": true,
+    "LibraryCount": 1,
+    "SettingsRendered": true,
+    "LightThemeRendered": true
+  },
+  "modified_signature_blocked": true,
+  "android_window_observed": true,
+  "calculator_functionality": "not asserted; inspect captured window",
+  "stored_apk_tampering_blocked": true,
+  "library_removal_retains_engine_data": true,
+  "success": true
+}
