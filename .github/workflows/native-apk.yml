@@ -1,0 +1,27 @@
+name: Independent NativeActivity APK execution
+on:
+  push:
+    branches: [main, codex/native-apk-bootstrap]
+    paths: ['engine/**', 'src/AndroDos.NativeApkDemo/**', 'samples/native-activity/**', 'scripts/*native-apk*', '.github/workflows/native-apk.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: '1'
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Build and sign genuine Android NativeActivity APKs
+        run: python3 scripts/build-native-apk.py --output artifacts/native-apk
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-apk-fixtures
+          path: artifacts/native-apk
+          if-no-files-found: error
+          retention-days: 30
