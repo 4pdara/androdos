@@ -15,6 +15,7 @@ set(Z "${AOSP_SOURCE}/system/libziparchive")
 set(F "${AOSP_SOURCE}/external/fmtlib")
 include_directories(
   "${A}" "${A}/libartbase" "${A}/runtime" "${A}/libdexfile"
+  "${A}/libdexfile/external/include" "${A}/libprofile"
   "${A}/libartpalette/include" "${AOSP_SOURCE}/libnativehelper/include_jni"
   "${B}/include" "${L}/include" "${F}/include"
   "${AOSP_SOURCE}/system/core/libcutils/include"
@@ -76,6 +77,25 @@ else()
     artpalette_original ZLIB::ZLIB ${CAP_LIBRARY} ${CMAKE_DL_LIBS} Threads::Threads
     "$<LINK_LIBRARY:WHOLE_ARCHIVE,tinyxml2_original>")
   strict_library(artbase_original)
+  if(ANDRODOS_DEX_STAGE)
+    add_library(dexfile_original SHARED ${DEX_SOURCES} "${CMAKE_CURRENT_BINARY_DIR}/dex_operator_out.cc")
+    set_target_properties(dexfile_original PROPERTIES OUTPUT_NAME dexfile)
+    target_compile_definitions(dexfile_original PRIVATE INCFS_SUPPORT_DISABLED=1)
+    target_compile_options(dexfile_original PRIVATE -fno-exceptions -fno-rtti)
+    target_link_libraries(dexfile_original PRIVATE artbase_original base_original log_original
+      ziparchive_original artpalette_original ZLIB::ZLIB)
+    strict_library(dexfile_original)
+    add_library(profile_original SHARED ${PROFILE_SOURCES})
+    set_target_properties(profile_original PROPERTIES OUTPUT_NAME profile)
+    target_compile_options(profile_original PRIVATE -fno-exceptions -fno-rtti)
+    target_compile_definitions(profile_original PRIVATE INCFS_SUPPORT_DISABLED=1)
+    target_link_libraries(profile_original PRIVATE dexfile_original artbase_original base_original
+      ziparchive_original artpalette_original ZLIB::ZLIB)
+    strict_library(profile_original)
+    add_executable(art_dex_smoke "${CMAKE_CURRENT_LIST_DIR}/dex-smoke.cc")
+    target_link_libraries(art_dex_smoke PRIVATE dexfile_original profile_original artbase_original base_original)
+    strict_library(art_dex_smoke)
+  endif()
   add_executable(art_foundation_smoke "${CMAKE_CURRENT_LIST_DIR}/foundation-smoke.cc")
   target_link_libraries(art_foundation_smoke PRIVATE artbase_original base_original ziparchive_original)
   strict_library(art_foundation_smoke)

@@ -18,9 +18,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--snapshot', required=True)
     parser.add_argument('--output', required=True)
-    parser.add_argument('--profile', choices=['host-foundation', 'android-palette'], required=True)
+    parser.add_argument('--profile', choices=['host-foundation', 'host-dex', 'android-palette'], required=True)
     parser.add_argument('--arch', choices=['x64', 'arm64'], default='x64')
+    parser.add_argument('--fixtures', help='Official-tool DEX/APK fixtures required for host-dex')
     args = parser.parse_args()
+    if args.profile == 'host-dex' and not args.fixtures:
+        parser.error('--fixtures is required for host-dex')
     if os.name == 'nt':
         raise SystemExit('This is a Linux build-host stage, not a Windows runtime')
     root = Path(__file__).resolve().parents[1]
@@ -83,7 +86,7 @@ def main():
             verify_source(snapshot / entry['file'])
         report['source_verification'] = True
         report['applied_patches'] = []
-        if args.profile == 'host-foundation':
+        if args.profile in ['host-foundation', 'host-dex']:
             compiled_source = out / 'compiled-source'
             shutil.copytree(source, compiled_source)
             source = compiled_source
@@ -118,7 +121,10 @@ def main():
                    'BASE': ('system/libbase', profile['sources']['base']),
                    'LOG': ('system/logging/liblog', profile['sources']['log']),
                    'ZIP': ('system/libziparchive', profile['sources']['ziparchive'])}
-        if args.profile == 'host-foundation':
+        if args.profile == 'host-dex':
+            mapping.update({'DEX': ('art/libdexfile', profile['sources']['dexfile']),
+                            'PROFILE': ('art/libprofile', profile['sources']['profile'])})
+        if args.profile in ['host-foundation', 'host-dex']:
             lines = []
             for name, (folder, files) in mapping.items():
                 paths = [source / folder / item for item in files]
@@ -136,6 +142,16 @@ def main():
             (build / 'operator_out.cc').write_text(generated)
             report['operator_output'] = {'sha256': hashlib.sha256((build / 'operator_out.cc').read_bytes()).hexdigest(),
                                          'bytes': (build / 'operator_out.cc').stat().st_size}
+        if args.profile == 'host-dex':
+            generator = source / 'art/tools/generate_operator_out.py'
+            headers = [source / 'art/libdexfile' / h for h in profile['dex_operator_headers']]
+            report['dex_operator_inputs'] = [verify_source(f) for f in [generator] + headers]
+            step, generated = run([sys.executable, str(generator), str(source / 'art/libdexfile')] +
+                                  [str(h) for h in headers], 'generate-dex-operators')
+            if step['exit']:
+                raise RuntimeError('Original DEX enum operator generator failed')
+            (build / 'dex_operator_out.cc').write_text(generated)
+            report['dex_operator_sha256'] = hashlib.sha256((build / 'dex_operator_out.cc').read_bytes()).hexdigest()
         report['palette_inputs'] = [verify_source(source / 'art' / p) for p in
                                    ['libartpalette/apex/palette.cc', 'libartpalette/libartpalette.map']]
         config = ['cmake', '-S', str(root / 'art/link'), '-B', str(build), '-G', 'Ninja',
@@ -155,12 +171,16 @@ def main():
                 raise RuntimeError('Clang is required')
             config += ['-DCMAKE_CXX_COMPILER=' + compiler, '-DCMAKE_CXX_FLAGS=-stdlib=libc++']
             report['host_cxx_standard_library'] = 'libc++ (same C++ library family used by AOSP)'
+        if args.profile == 'host-dex':
+            config.append('-DANDRODOS_DEX_STAGE=ON')
         step, output = run(config, 'configure')
         if step['exit']:
             raise RuntimeError('CMake configuration failed')
         targets = (['artpalette_original'] if args.profile == 'android-palette' else
                    ['log_original', 'base_original', 'ziparchive_original',
                     'artpalette_original', 'artbase_original', 'art_foundation_smoke'])
+        if args.profile == 'host-dex':
+            targets += ['dexfile_original', 'profile_original', 'art_dex_smoke']
         failures = []
         for target in targets:
             step, output = run(['cmake', '--build', str(build), '--target', target,
@@ -206,7 +226,7 @@ def main():
         if failures:
             report['blocked_targets'] = failures
             raise RuntimeError('Original source build/link failed: ' + ', '.join(failures))
-        if args.profile == 'host-foundation':
+        if args.profile in ['host-foundation', 'host-dex']:
             with zipfile.ZipFile(out / 'valid.zip', 'w', zipfile.ZIP_DEFLATED) as archive:
                 archive.writestr('metadata.txt', 'androdos foundation archive')
             (out / 'invalid.zip').write_bytes(b'not a zip archive')
@@ -217,6 +237,18 @@ def main():
             if step['exit']:
                 raise RuntimeError('Linked ART foundation smoke checks failed')
             report['status'] = 'host-foundation-linked-and-tested'
+            if args.profile == 'host-dex':
+                step, output = run([sys.executable, str(root / 'scripts/art-dex-tests.py'),
+                                    '--executable', str(build / 'art_dex_smoke'),
+                                    '--fixtures', str(Path(args.fixtures).resolve()),
+                                    '--output', str(out / 'dex-tests')], 'dex-acceptance', 90)
+                if step['exit']:
+                    raise RuntimeError('Original libdexfile/libprofile acceptance failed')
+                checks = json.loads((out / 'dex-tests/summary.json').read_text())
+                if checks.get('passed') is not True or checks.get('java_executed') is not False:
+                    raise ValueError('Invalid DEX acceptance result')
+                report['dex_tests'] = checks
+                report['status'] = 'host-dex-and-profile-linked-and-tested'
         else:
             report['tests'] = {'status': 'not-run-cross-compiled'}
             report['status'] = 'android-palette-linked-not-executed'

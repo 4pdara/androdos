@@ -1,0 +1,58 @@
+name: ART DEX and profile production linking
+on:
+  push:
+    branches: [main, codex/art-dex-bootstrap]
+    paths: ['art/link/**', 'art/source-inputs.lock.json', 'art/generator-tool.lock.json', 'samples/art-java/**', 'scripts/art-*.py', '.github/workflows/art-dex.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: '1'
+jobs:
+  verify-and-link:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Materialize and verify pinned production sources
+        run: python3 scripts/art-source-snapshot.py --output artifacts/art-dex-snapshot
+      - name: Generate real ART flags
+        run: python3 scripts/art-generate-flags.py --snapshot artifacts/art-dex-snapshot
+      - name: Build real Java DEX and signed APK with official Android tools
+        run: python3 scripts/art-dex-fixtures.py --output artifacts/art-dex-fixtures
+      - name: Install actual Linux build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libcap-dev libgtest-dev zlib1g-dev libc++-18-dev libc++abi-18-dev
+          dpkg-query -W libcap-dev libgtest-dev zlib1g-dev libc++-18-dev libc++abi-18-dev
+      - name: Link production libdexfile and libprofile and exercise actual APIs
+        run: python3 scripts/art-link-foundation.py --snapshot artifacts/art-dex-snapshot --output artifacts/art-dex-results --profile host-dex --fixtures artifacts/art-dex-fixtures
+      - name: Publish compact behavior evidence
+        if: always()
+        run: |
+          python3 -c "from pathlib import Path; print(Path('artifacts/art-dex-results/compact-report.json').read_text())"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: art-dex-profile-host
+          path: |
+            artifacts/art-dex-fixtures/*.json
+            artifacts/art-dex-fixtures/*.log
+            artifacts/art-dex-fixtures/*.dex
+            artifacts/art-dex-fixtures/*.apk
+            artifacts/art-dex-fixtures/*.jar
+            artifacts/art-dex-results/*.json
+            artifacts/art-dex-results/*.log
+            artifacts/art-dex-results/dex-tests/**
+            artifacts/art-dex-results/original-source/**
+            artifacts/art-dex-results/build/*.so
+            artifacts/art-dex-results/build/art_dex_smoke
+            artifacts/art-dex-results/build/art_foundation_smoke
+            artifacts/art-dex-results/build/*operator_out.cc
+            artifacts/art-dex-results/build/source-lists.cmake
+            artifacts/art-dex-results/build/compile_commands.json
+            artifacts/art-dex-results/build/CMakeCache.txt
+          if-no-files-found: error
+          retention-days: 30

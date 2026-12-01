@@ -70,6 +70,30 @@
       "zip_cd_entry_map.cc",
       "zip_error.cpp",
       "zip_writer.cc"
+    ],
+    "dexfile": [
+      "dex/art_dex_file_loader.cc",
+      "dex/compact_dex_file.cc",
+      "dex/compact_offset_table.cc",
+      "dex/descriptors_names.cc",
+      "dex/dex_file.cc",
+      "dex/dex_file_exception_helpers.cc",
+      "dex/dex_file_layout.cc",
+      "dex/dex_file_loader.cc",
+      "dex/dex_file_tracking_registrar.cc",
+      "dex/dex_file_verifier.cc",
+      "dex/dex_instruction.cc",
+      "dex/modifiers.cc",
+      "dex/primitive.cc",
+      "dex/signature.cc",
+      "dex/standard_dex_file.cc",
+      "dex/type_lookup_table.cc",
+      "dex/utf.cc",
+      "external/dex_file_ext.cc"
+    ],
+    "profile": [
+      "profile/profile_boot_info.cc",
+      "profile/profile_compilation_info.cc"
     ]
   },
   "operator_headers": [
@@ -83,7 +107,9 @@
     "system/logging/liblog/Android.bp: liblog_sources + not_windows/event_tag_map.cpp",
     "system/libziparchive/Android.bp: libziparchive_defaults + INCFS_SUPPORT_DISABLED",
     "external/fmtlib/Android.bp: fmtlib production src/format.cc",
-    "art/libartpalette/Android.bp: Android APEX client apex/palette.cc; no host palette_fake implementation"
+    "art/libartpalette/Android.bp: Android APEX client apex/palette.cc; no host palette_fake implementation",
+    "art/libdexfile/Android.bp: all17 common production sources + not_windows/external/dex_file_ext.cc + original five-header enum operator generator",
+    "art/libprofile/Android.bp: both production profile sources; Linux dependency graph only"
   ],
   "system_host_dependencies": [
     "libcap",
@@ -100,5 +126,12 @@
   "art_library_compile_options": [
     "-fno-exceptions",
     "-fno-rtti"
+  ],
+  "dex_operator_headers": [
+    "dex/dex_file.h",
+    "dex/dex_file_layout.h",
+    "dex/dex_instruction.h",
+    "dex/dex_instruction_utils.h",
+    "dex/invoke_type.h"
   ]
 }
