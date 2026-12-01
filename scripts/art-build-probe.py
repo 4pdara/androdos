@@ -51,7 +51,8 @@ results=[]
 if r['exit']==0:
     for i,u in enumerate(units):
         r,text=run(['cmake','--build',str(build),'--config','Release','--target','art_probe_'+str(i),'--verbose'],f'unit-{i}',90)
-        missing=re.findall(r"(?:fatal error: ['\"]([^'\"]+)['\"] file not found|Cannot open include file: '([^']+)')",text)
+        normalized=re.sub(r'fatal\s+error\s*:\s*', 'fatal error: ', text)
+        missing=re.findall(r"(?:fatal error: ['\"]([^'\"]+)['\"] file not found|Cannot open include file: '([^']+)')",normalized)
         missing=[x or y for x,y in missing]
         results.append({'source':'art/'+u,'source_sha256':hashlib.sha256((source/'art'/u).read_bytes()).hexdigest(),**r,'missing_headers':sorted(set(missing)),'diagnostics':text[-16000:]})
 objects=[]
