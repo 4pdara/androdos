@@ -22,7 +22,8 @@ Windows Android system layer. Linux is only the build/reference host.
   eventually be provided by the Windows compatibility layer.
 - One explicit host-only MemoryRegion header correction converts the scoped
   PointerSize enum to size_t for the aligned-access template. Its original bytes
-  are preserved with original/compiled SHA-256 values; source_modified is true
+  are preserved with original/compiled SHA-256 values. A separate compiled source
+  copy is patched; the verified snapshot remains untouched, and source_modified is true
   for this profile. No source correction is applied to Android palette.
 - ART library targets disable exceptions and RTTI, following Soong's default
   exception policy and art_defaults' explicit RTTI policy.

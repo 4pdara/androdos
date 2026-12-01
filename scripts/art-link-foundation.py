@@ -27,6 +27,8 @@ def main():
     snapshot = Path(args.snapshot).resolve()
     source = snapshot / 'source'
     out = Path(args.output).resolve()
+    if out.is_relative_to(snapshot):
+        raise SystemExit('The output directory must be outside the verified source snapshot')
     out.mkdir(parents=True, exist_ok=True)
     build = out / 'build'
     if (build / 'CMakeCache.txt').exists() or (out / 'report.json').exists():
@@ -68,7 +70,8 @@ def main():
         return step, output
 
     def verify_source(file):
-        rel = file.relative_to(snapshot).as_posix()
+        rel = (file.relative_to(snapshot) if file.is_relative_to(snapshot)
+               else Path('source') / file.relative_to(source)).as_posix()
         spec = by_path[rel]
         data = file.read_bytes()
         if len(data) != spec['bytes'] or hashlib.sha256(data).hexdigest() != spec['sha256']:
@@ -81,6 +84,11 @@ def main():
         report['source_verification'] = True
         report['applied_patches'] = []
         if args.profile == 'host-foundation':
+            compiled_source = out / 'compiled-source'
+            shutil.copytree(source, compiled_source)
+            source = compiled_source
+            report['compiled_source_root'] = 'compiled-source'
+            report['original_snapshot_modified'] = False
             policy = json.loads((root / 'art/link/host-patches.json').read_text())
             for patch in policy:
                 file = source / patch['file']
