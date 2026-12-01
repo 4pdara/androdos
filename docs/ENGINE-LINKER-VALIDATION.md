@@ -1,5 +1,7 @@
 # קישור ספריות במנוע העצמאי של AndroDos
 
+מסמך זה שומר את תוצאות שלב הקישור. להמשך המימוש ראו [בדיקות אחסון לתהליכונים](ENGINE-TLS-VALIDATION.md) ו־[מיפוי AOSP](AOSP-BRINGUP.md).
+
 1 בדצמבר 2026. קוד שנבדק: [`622f1f227295e64165dbcf2cf5a2be3fc5569b55`](https://github.com/4pdara/androdos/tree/622f1f227295e64165dbcf2cf5a2be3fc5569b55). [הרצת הבדיקות](https://github.com/4pdara/androdos/actions/runs/46634903005) הסתיימה בהצלחה. תוצאות הבסיס הקודמות נשמרות בנפרד ב־[ENGINE-VALIDATION.md](ENGINE-VALIDATION.md).
 
 ## התוצאה

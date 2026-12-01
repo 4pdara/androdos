@@ -1,0 +1,61 @@
+{
+  "source_commit": "190e18eaae33173bea813ee770952822ba5b54bb",
+  "workflow_run": 46638584858,
+  "workflow_url": "https://github.com/4pdara/androdos/actions/runs/46638584858",
+  "artifacts": [
+    {
+      "id": 15484096287,
+      "name": "native-engine-windows-2025",
+      "digest": "sha256:33519b86333358b044176a27a0f2b50f972430e29a743b9f869b3c617469efaf",
+      "size_in_bytes": 242599
+    },
+    {
+      "id": 15482962187,
+      "name": "native-engine-windows-2022",
+      "digest": "sha256:6ac1af3c960b368bc1fa749e3c6842c0d30646b3de7b9e4903a01d212f1dd262",
+      "size_in_bytes": 240267
+    },
+    {
+      "id": 15482892162,
+      "name": "engine-elf-fixtures",
+      "digest": "sha256:27626902f18dcb4cbcce862d377086bf206e38817ef804b3fc363db10cc7b633",
+      "size_in_bytes": 74647
+    },
+    {
+      "id": 15482842302,
+      "name": "native-engine-windows-11-arm",
+      "digest": "sha256:12c2d1fcfe9b3d8d5bbcc1e47d8aee3aaf55a1a5320130a4db303b3f647d2ba8",
+      "size_in_bytes": 228265
+    }
+  ],
+  "binaries": [
+    {
+      "platform": "windows-2022",
+      "file": "AndroDos.Engine.exe",
+      "bytes": 440832,
+      "sha256": "13355a2f805f7e3f2d4e8501b819035ba2327dc0b2141803e8c6b03312a3aa0a",
+      "pe_machine": "0x8664",
+      "cases": 35,
+      "guest_architecture": "x64"
+    },
+    {
+      "platform": "windows-2025",
+      "file": "AndroDos.Engine.exe",
+      "bytes": 448512,
+      "sha256": "ea71729c1b81934a94e8feaabc6246bccecd495ab1cd21d306c30ca4259b05f5",
+      "pe_machine": "0x8664",
+      "cases": 35,
+      "guest_architecture": "x64"
+    },
+    {
+      "platform": "windows-11-arm",
+      "file": "AndroDos.Engine.exe",
+      "bytes": 442880,
+      "sha256": "2b285051751d342e5c650318288f23716176a00c835d1d6ba63e1a2603e16fe3",
+      "pe_machine": "0xaa64",
+      "cases": 35,
+      "guest_architecture": "arm64"
+    }
+  ],
+  "verification": "Archive hashes, fixture hashes, PE architectures, pinned source audit and semantic test JSON independently checked after download."
+}

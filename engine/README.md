@@ -1,4 +1,4 @@
-# AndroDos independent engine: native ELF linker
+# AndroDos independent engine: native ELF linker and dynamic TLS
 
 This directory is our own implementation. It does not launch, download or
 link against Gesher, Win.apk or Andruna. It is an bounded native execution
@@ -35,13 +35,41 @@ in this milestone.
 
 The test fixture is compiled for an Android ELF target, without bionic. It uses our small **test ABI**, not JNI or Android
 syscalls. Its callback performs real Windows file I/O inside the restricted
-child. The loader does not yet support TLS, symbol versions, finalizers, cyclic
+child. The loader does not yet support static TLS, symbol versions, finalizers, cyclic
 dependencies, packed relocations, Linux syscalls, JNI, ART, Android services,
-Activities, graphics or APK launch. Unsupported features fail explicitly.
+Activities, graphics or APK launch. Unsupported dynamic features and relocation types fail explicitly.
+
+## Native ELF TLS milestone
+
+The loader supports bounded PT_TLS templates and STT_TLS symbols. x64 probes
+use General Dynamic DTPMOD64/DTPOFF64 with our __tls_get_addr ABI bridge;
+ARM64 probes use TLSDESC and a register-preserving resolver. Each attached
+Windows thread owns independent aligned initialized and zero-filled blocks.
+Templates are copied after relocations so initialized pointers remain valid.
+The engine does not replace the Windows thread pointer; ARM64 guest code
+reserves x18. No TLS exception is unwound through guest code.
+
+Limits: 256 KiB per TLS module, 1 MiB of templates per graph, eight attached
+contexts, and 16,384 ARM64 descriptors. The current graph is fixed. Initial
+Exec / Local Exec layouts, bionic TCB slots, guest pthread APIs, late dlopen,
+C++ TLS destructors, emulated TLS and undefined weak TLS are unsupported.
+Direct static TLS instruction sequences are outside the supported ABI.
+
+`probe-tls.so` and `libandrodos_tls.so` exercise real compiler-generated TLS
+across the main thread and three concurrent Windows worker threads. The
+ARM64 canary checks x1-x17, v0-v31 and NZCV across a descriptor call. Invalid
+module/offset lookups terminate only the restricted child. Portable storage
+tests also exercise eight-context limits and 1,000 attach/detach cycles.
+
+Source review is pinned in `aosp-sources.lock.json`. CI verifies seven source
+file hashes with `scripts/audit-engine-aosp.py`; it does not build ART or
+bionic. Native TLS fixtures use an Android API 35 target without libc.
+See [AOSP requirements](../docs/AOSP-BRINGUP.md) and
+[verified TLS results](../docs/ENGINE-TLS-VALIDATION.md).
 
 ## Running
 
-Build on a Windows developer machine with CMake and MSVC:
+Build on a Windows developer machine with CMake 3.26+ and MSVC:
 
 ```powershell
 cmake -S engine -B build-engine -A x64
@@ -91,7 +119,7 @@ These are test-runtime limits, not a production Android compatibility contract.
 ## Next engine milestones
 
 1. Extend the loader and Linux ABI only against bounded, versioned bionic
-   and ART requirements. Add TLS and syscalls with real guest tests; extend the bounded linker
+   and ART requirements. Add static TLS, guest thread lifecycle, synchronization and syscalls with real guest tests; extend the bounded linker
    against the pinned build rather than claiming a complete ELF implementation.
 2. Pin AOSP sources and produce our own builds. Run ART Java code inside
    this boundary, including file and peer-denial controls.

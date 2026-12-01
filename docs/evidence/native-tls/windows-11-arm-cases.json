@@ -1,0 +1,247 @@
+[
+  {
+    "case": "doctor",
+    "exit": 0,
+    "seconds": 0.030312799999933304,
+    "stdout": "{\"product\":\"AndroDos.Engine\",\"version\":\"0.4.0-dev\",\"milestone\":\"native-elf-tls\",\"native_elf_dynamic_tls\":true,\"dependency_linker\":true,\"elf64_parser\":true,\"experimental_probe_loader\":true,\"art\":false,\"android_apk\":false,\"uses_external_compatibility_engine\":false,\"sandbox_self_test_required\":true}\n",
+    "stderr": ""
+  },
+  {
+    "case": "inspect-android-target-elf",
+    "exit": 0,
+    "seconds": 0.01537929999994958,
+    "stdout": "{\"elf64\":true,\"machine\":183,\"image_bytes\":14760,\"segments\":9,\"executed\":false}\n",
+    "stderr": ""
+  },
+  {
+    "case": "execute-elf-in-appcontainer",
+    "exit": 0,
+    "seconds": 0.2223173999999517,
+    "stdout": "{\"protocol\":3,\"milestone\":\"native-elf-tls\",\"android_apk_supported\":false,\"machine\":183,\"positive_control_host_read\":58,\"positive_control_peer_read\":58,\"appcontainer\":1,\"positive_control_handle_visible\":1,\"positive_control_environment_visible\":1,\"sid_verified_by_parent\":true,\"relative_relocations\":1,\"loaded_modules\":1,\"symbol_relocations\":0,\"initializers\":0,\"relro_pages\":1,\"link_value\":0,\"tls_modules\":0,\"tls_relocations\":0,\"tls_workers\":0,\"tls_contexts\":0,\"tls_isolation\":0,\"tls_cleaned\":1,\"tls_initial\":0,\"tls_final\":0,\"tls_zero\":0,\"tls_canary\":0,\"tls_worker_initial\":0,\"tls_worker_final\":0,\"own_written\":22,\"own_read\":22,\"own_checksum\":2131,\"host_read\":-5,\"peer_read\":-5,\"unlisted_handle_exposed\":0,\"secret_environment_exposed\":0,\"profiles_removed\":true,\"workspace_removed\":true,\"passed\":true}\n",
+    "stderr": ""
+  },
+  {
+    "case": "no-unrestricted-guest-fallback",
+    "exit": 1,
+    "seconds": 0.013797500000009677,
+    "stdout": "",
+    "stderr": "Guest execution requires the expected AppContainer token\n"
+  },
+  {
+    "case": "truncated",
+    "exit": 1,
+    "seconds": 0.014706199999977798,
+    "stdout": "",
+    "stderr": "Invalid ELF file size\n"
+  },
+  {
+    "case": "overflowing-program-table",
+    "exit": 1,
+    "seconds": 0.014669099999991886,
+    "stdout": "",
+    "stderr": "ELF range is out of bounds\n"
+  },
+  {
+    "case": "writable-executable-segment",
+    "exit": 1,
+    "seconds": 0.014005099999963022,
+    "stdout": "",
+    "stderr": "Writable executable ELF segments are rejected\n"
+  },
+  {
+    "case": "out-of-bounds-relocation",
+    "exit": 1,
+    "seconds": 0.013828300000000127,
+    "stdout": "",
+    "stderr": "ELF relocation is outside a permitted segment\n"
+  },
+  {
+    "case": "unsupported-relocation-type",
+    "exit": 1,
+    "seconds": 0.01404519999994136,
+    "stdout": "",
+    "stderr": "Unsupported ELF relocation type\n"
+  },
+  {
+    "case": "unsafe-dependency-name",
+    "exit": 1,
+    "seconds": 0.01380250000011074,
+    "stdout": "",
+    "stderr": "Unsafe ELF dependency name\n"
+  },
+  {
+    "case": "missing-probe-entry",
+    "exit": 1,
+    "seconds": 0.1530236999999488,
+    "stdout": "",
+    "stderr": "AppContainer child exit 1: ELF does not export the experimental probe entry\n\n\n"
+  },
+  {
+    "case": "wrong-cpu",
+    "exit": 1,
+    "seconds": 0.01481520000004366,
+    "stdout": "",
+    "stderr": "Select a guest fixture for this engine architecture\n"
+  },
+  {
+    "case": "guest-fault-contained",
+    "exit": 1,
+    "seconds": 0.15772549999996954,
+    "stdout": "",
+    "stderr": "AppContainer child exit 3221225501: \n"
+  },
+  {
+    "case": "guest-timeout-contained",
+    "exit": 1,
+    "seconds": 15.16688940000006,
+    "stdout": "",
+    "stderr": "Native engine child timed out\n"
+  },
+  {
+    "case": "linked-libraries-and-constructors",
+    "exit": 0,
+    "seconds": 0.15242899999998372,
+    "stdout": "{\"protocol\":3,\"milestone\":\"native-elf-tls\",\"android_apk_supported\":false,\"machine\":183,\"positive_control_host_read\":58,\"positive_control_peer_read\":58,\"appcontainer\":1,\"positive_control_handle_visible\":1,\"positive_control_environment_visible\":1,\"sid_verified_by_parent\":true,\"relative_relocations\":4,\"loaded_modules\":3,\"symbol_relocations\":6,\"initializers\":4,\"relro_pages\":3,\"link_value\":297,\"tls_modules\":0,\"tls_relocations\":0,\"tls_workers\":0,\"tls_contexts\":0,\"tls_isolation\":0,\"tls_cleaned\":1,\"tls_initial\":0,\"tls_final\":0,\"tls_zero\":0,\"tls_canary\":0,\"tls_worker_initial\":0,\"tls_worker_final\":0,\"own_written\":22,\"own_read\":22,\"own_checksum\":2131,\"host_read\":-5,\"peer_read\":-5,\"unlisted_handle_exposed\":0,\"secret_environment_exposed\":0,\"profiles_removed\":true,\"workspace_removed\":true,\"passed\":true}\n",
+    "stderr": ""
+  },
+  {
+    "case": "missing-dependency",
+    "exit": 1,
+    "seconds": 0.014201500000012857,
+    "stdout": "",
+    "stderr": "Dependency must be a regular file, without symlinks\n"
+  },
+  {
+    "case": "unresolved-strong-symbol",
+    "exit": 1,
+    "seconds": 0.152169200000003,
+    "stdout": "",
+    "stderr": "AppContainer child exit 1: Unresolved ELF symbol: androdos_wrong\n\n\n"
+  },
+  {
+    "case": "weak-symbol-made-strong",
+    "exit": 1,
+    "seconds": 0.15173990000005233,
+    "stdout": "",
+    "stderr": "AppContainer child exit 1: Unresolved ELF symbol: androdos_missing_weak\n\n\n"
+  },
+  {
+    "case": "cyclic-dependencies",
+    "exit": 1,
+    "seconds": 0.015116400000010799,
+    "stdout": "",
+    "stderr": "Cyclic ELF dependencies are not supported yet\n"
+  },
+  {
+    "case": "dependency-path-traversal",
+    "exit": 1,
+    "seconds": 0.013981499999999869,
+    "stdout": "",
+    "stderr": "Unsafe ELF dependency name\n"
+  },
+  {
+    "case": "dependency-wrong-machine",
+    "exit": 1,
+    "seconds": 0.015213100000096347,
+    "stdout": "",
+    "stderr": "Unsupported ELF relocation type\n"
+  },
+  {
+    "case": "initializer-in-data",
+    "exit": 1,
+    "seconds": 0.013997499999959473,
+    "stdout": "",
+    "stderr": "Initializer is outside executable segments\n"
+  },
+  {
+    "case": "initializer-array-in-data",
+    "exit": 1,
+    "seconds": 0.14972480000005817,
+    "stdout": "",
+    "stderr": "AppContainer child exit 1: Initializer is outside executable segments\n\n\n"
+  },
+  {
+    "case": "resolve-all-before-any-initializer",
+    "exit": 1,
+    "seconds": 0.17600369999991017,
+    "stdout": "",
+    "stderr": "AppContainer child exit 1: Unresolved ELF symbol: androdos_wrong\n\n\n"
+  },
+  {
+    "case": "validate-all-before-any-initializer",
+    "exit": 1,
+    "seconds": 0.1534762999999657,
+    "stdout": "",
+    "stderr": "AppContainer child exit 1: Initializer is outside executable segments\n\n\n"
+  },
+  {
+    "case": "relro-write-is-denied",
+    "exit": 1,
+    "seconds": 0.39861819999998716,
+    "stdout": "",
+    "stderr": "AppContainer child exit 3221225477: \n"
+  },
+  {
+    "case": "initializer-fault-contained",
+    "exit": 1,
+    "seconds": 0.1546047000000499,
+    "stdout": "",
+    "stderr": "AppContainer child exit 3221225501: \n"
+  },
+  {
+    "case": "native-tls-across-real-threads",
+    "exit": 0,
+    "seconds": 0.15673199999991994,
+    "stdout": "{\"protocol\":3,\"milestone\":\"native-elf-tls\",\"android_apk_supported\":false,\"machine\":183,\"positive_control_host_read\":58,\"positive_control_peer_read\":58,\"appcontainer\":1,\"positive_control_handle_visible\":1,\"positive_control_environment_visible\":1,\"sid_verified_by_parent\":true,\"relative_relocations\":4,\"loaded_modules\":2,\"symbol_relocations\":4,\"initializers\":2,\"relro_pages\":2,\"link_value\":0,\"tls_modules\":2,\"tls_relocations\":7,\"tls_workers\":3,\"tls_contexts\":4,\"tls_isolation\":1,\"tls_cleaned\":1,\"tls_initial\":14042,\"tls_final\":1001410042,\"tls_zero\":0,\"tls_canary\":1,\"tls_worker_initial\":11037,\"tls_worker_final\":1001110037,\"own_written\":22,\"own_read\":22,\"own_checksum\":2131,\"host_read\":-5,\"peer_read\":-5,\"unlisted_handle_exposed\":0,\"secret_environment_exposed\":0,\"profiles_removed\":true,\"workspace_removed\":true,\"passed\":true}\n",
+    "stderr": ""
+  },
+  {
+    "case": "tls-bad-module-fails-closed",
+    "exit": 1,
+    "seconds": 0.1528310999999576,
+    "stdout": "",
+    "stderr": "AppContainer child exit 3762377804: \n"
+  },
+  {
+    "case": "tls-bad-offset-fails-closed",
+    "exit": 1,
+    "seconds": 0.1489927999999736,
+    "stdout": "",
+    "stderr": "AppContainer child exit 3762377804: \n"
+  },
+  {
+    "case": "tls-invalid-alignment",
+    "exit": 1,
+    "seconds": 0.014101699999969242,
+    "stdout": "",
+    "stderr": "Invalid or excessive ELF TLS segment\n"
+  },
+  {
+    "case": "tls-excessive-block",
+    "exit": 1,
+    "seconds": 0.014022099999920101,
+    "stdout": "",
+    "stderr": "Invalid or excessive ELF TLS segment\n"
+  },
+  {
+    "case": "tls-unresolved-import",
+    "exit": 1,
+    "seconds": 0.17621350000001712,
+    "stdout": "",
+    "stderr": "AppContainer child exit 1: Unresolved ELF symbol: androdos_tls_missing\n\n\n"
+  },
+  {
+    "case": "tls-relocation-outside-block",
+    "exit": 1,
+    "seconds": 0.17125719999989997,
+    "stdout": "",
+    "stderr": "AppContainer child exit 1: TLS relocation offset is outside its block\n\n\n"
+  },
+  {
+    "case": "controller-still-alive",
+    "exit": 0,
+    "seconds": 0.014390100000014172,
+    "stdout": "{\"product\":\"AndroDos.Engine\",\"version\":\"0.4.0-dev\",\"milestone\":\"native-elf-tls\",\"native_elf_dynamic_tls\":true,\"dependency_linker\":true,\"elf64_parser\":true,\"experimental_probe_loader\":true,\"art\":false,\"android_apk\":false,\"uses_external_compatibility_engine\":false,\"sandbox_self_test_required\":true}\n",
+    "stderr": ""
+  }
+]
