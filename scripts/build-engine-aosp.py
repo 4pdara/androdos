@@ -76,6 +76,14 @@ for arch, target in [('x64', 'x86_64-linux-android35'), ('arm64', 'aarch64-linux
     commands = []
     def compile_file(source, name, cpp=True, extra=()):
         destination = objects / name
+        if source in [sources[path] for path in component_paths]:
+            # Quoted includes search the source's own directory before -I.
+            # Keep reviewed full private headers out of the selected port build.
+            staged = objects / 'upstream-compile' / source.name
+            staged.parent.mkdir(exist_ok=True)
+            shutil.copyfile(source, staged)
+            assert staged.read_bytes() == source.read_bytes()
+            source = staged
         command = [*(cxx if cpp else cc), *includes, *extra, '-c', str(source), '-o', str(destination)]
         subprocess.run(command, check=True)
         commands.append(command)
