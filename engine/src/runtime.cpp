@@ -123,6 +123,28 @@ int64_t GuestRuntime::sync_wake(uint64_t address, uint64_t all) {
     { std::lock_guard lock(mutex_); ++stats_.wakes; }
     return 0;
 }
+int64_t GuestRuntime::sync_storage(uint64_t address, uint64_t size) {
+    if ((address & 3) != 0 || size == 0 || size > 4 * 1024 * 1024) return ADR_EINVAL;
+    return memory_.writable(address, size) || image_.writable(address, size) ? 0 : ADR_EACCES;
+}
+int64_t GuestRuntime::clock_ns(uint64_t clock_id) {
+    constexpr uint64_t billion = 1000000000;
+    if (clock_id == 0) {
+        FILETIME time{}; GetSystemTimePreciseAsFileTime(&time);
+        const uint64_t ticks = (uint64_t(time.dwHighDateTime) << 32) | time.dwLowDateTime;
+        constexpr uint64_t epoch = 116444736000000000;
+        if (ticks < epoch || ticks - epoch > uint64_t(INT64_MAX) / 100) return ADR_EIO;
+        return static_cast<int64_t>((ticks - epoch) * 100);
+    }
+    if (clock_id != 1) return ADR_EINVAL;
+    LARGE_INTEGER ticks{}, frequency{};
+    if (!QueryPerformanceCounter(&ticks) || !QueryPerformanceFrequency(&frequency) || ticks.QuadPart < 0 ||
+        frequency.QuadPart <= 0 || frequency.QuadPart > static_cast<int64_t>(billion)) return ADR_EIO;
+    const auto count = static_cast<uint64_t>(ticks.QuadPart), rate = static_cast<uint64_t>(frequency.QuadPart);
+    const auto seconds = count / rate, fraction = (count % rate) * billion / rate;
+    if (seconds > (uint64_t(INT64_MAX) - fraction) / billion) return ADR_EIO;
+    return static_cast<int64_t>(seconds * billion + fraction);
+}
 GuestResourceStats GuestRuntime::stats() const {
     auto result = memory_.stats();
     std::lock_guard lock(mutex_);
@@ -168,6 +190,12 @@ extern "C" int64_t host_resource_sync_wait(uint64_t address, uint64_t expected, 
 extern "C" int64_t host_resource_sync_wake(uint64_t address, uint64_t all) noexcept {
     return call_resource([&](GuestRuntime& r) { return r.sync_wake(address, all); });
 }
+extern "C" int64_t host_resource_storage(uint64_t address, uint64_t size) noexcept {
+    return call_resource([&](GuestRuntime& r) { return r.sync_storage(address, size); });
+}
+extern "C" int64_t host_resource_clock(uint64_t clock) noexcept {
+    return call_resource([&](GuestRuntime& r) { return r.clock_ns(clock); });
+}
 #if !defined(ANDRODOS_ARM64)
 extern "C" int64_t guest_resource_map(uint64_t, uint64_t);
 extern "C" int64_t guest_resource_protect(uint64_t, uint64_t, uint64_t);
@@ -179,6 +207,8 @@ extern "C" int64_t guest_resource_wait(uint64_t, uint64_t, uint64_t);
 extern "C" int64_t guest_resource_wake(uint64_t, uint64_t);
 extern "C" int64_t guest_resource_sync_wait(uint64_t, uint64_t, uint64_t);
 extern "C" int64_t guest_resource_sync_wake(uint64_t, uint64_t);
+extern "C" int64_t guest_resource_storage(uint64_t, uint64_t);
+extern "C" int64_t guest_resource_clock(uint64_t);
 #endif
 uintptr_t resource_import(const std::string& name) {
     struct Export { const char* name; uintptr_t address; };
@@ -192,7 +222,8 @@ uintptr_t resource_import(const std::string& name) {
         {"androdos_memory_unmap", ADR_ADDRESS(unmap)}, {"androdos_thread_create", ADR_ADDRESS(create)},
         {"androdos_thread_join", ADR_ADDRESS(join)}, {"androdos_thread_self", ADR_ADDRESS(self)},
         {"androdos_wait", ADR_ADDRESS(wait)}, {"androdos_wake", ADR_ADDRESS(wake)},
-        {"androdos_sync_wait", ADR_ADDRESS(sync_wait)}, {"androdos_sync_wake", ADR_ADDRESS(sync_wake)}
+        {"androdos_sync_wait", ADR_ADDRESS(sync_wait)}, {"androdos_sync_wake", ADR_ADDRESS(sync_wake)},
+        {"androdos_sync_storage", ADR_ADDRESS(storage)}, {"androdos_clock_ns", ADR_ADDRESS(clock)}
     };
 #undef ADR_ADDRESS
     for (const auto& item : exports) if (name == item.name) return item.address;

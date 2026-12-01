@@ -109,6 +109,16 @@ int64_t MemoryArena::wake(uint64_t address, uint64_t all) {
     if (all) WakeByAddressAll(reinterpret_cast<void*>(address)); else WakeByAddressSingle(reinterpret_cast<void*>(address));
     ++stats_.wakes; return 0; // Windows does not return a count of awakened waiters.
 }
+bool MemoryArena::writable(uint64_t address, uint64_t size) {
+    if (size == 0) return false;
+    std::lock_guard lock(mutex_);
+    auto region = find(address, size); if (region == regions_.end()) return false;
+    const auto first = static_cast<size_t>((address - region->first) / 4096);
+    const auto last = static_cast<size_t>((address - region->first + size - 1) / 4096);
+    for (auto page = first; page <= last; ++page)
+        if ((region->second.pages[page] & (ADR_READ | ADR_WRITE)) != (ADR_READ | ADR_WRITE)) return false;
+    return true;
+}
 uint64_t MemoryArena::pinned_regions() const {
     std::lock_guard lock(mutex_); uint64_t count = 0;
     for (const auto& [address, region] : regions_) { (void)address; if (region.pins != 0) ++count; }

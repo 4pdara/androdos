@@ -24,6 +24,7 @@ public:
     int64_t wake(uint64_t address, uint64_t all);
     int64_t pin_executable(uint64_t address) { return pin(address, ADR_READ | ADR_EXEC); }
     void unpin_executable(uint64_t address) noexcept { unpin(address); }
+    bool writable(uint64_t address, uint64_t size);
     uint64_t pinned_regions() const;
     void close() noexcept;
     GuestResourceStats stats() const;

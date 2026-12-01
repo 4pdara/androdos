@@ -23,6 +23,8 @@ public:
     int64_t join(uint64_t id, uint64_t timeout_ms, uint64_t* result);
     int64_t sync_wait(uint64_t address, uint64_t expected, uint64_t timeout_ms);
     int64_t sync_wake(uint64_t address, uint64_t all);
+    int64_t sync_storage(uint64_t address, uint64_t size);
+    int64_t clock_ns(uint64_t clock_id);
     void close() noexcept;
     GuestResourceStats stats() const;
 };

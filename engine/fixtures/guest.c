@@ -26,6 +26,9 @@ uint64_t androdos_resource_probe(const ProbeApi*, ProbeResult*);
 #ifdef ANDRODOS_AOSP_PROBE
 uint64_t androdos_aosp_probe(const ProbeApi*, ProbeResult*);
 #endif
+#ifdef ANDRODOS_SYNC_PROBE
+uint64_t androdos_sync_probe(const ProbeApi*, ProbeResult*);
+#endif
 /* Force a dynamic RELATIVE relocation, not merely PC-relative constants. */
 static const char* volatile payload = "androdos-private-data\n";
 __attribute__((visibility("default")))
@@ -62,7 +65,9 @@ uint64_t androdos_guest_entry(const ProbeApi* api, ProbeResult* result) {
 #else
     result->link_value = 0;
 #endif
-#ifdef ANDRODOS_AOSP_PROBE
+#ifdef ANDRODOS_SYNC_PROBE
+    return androdos_sync_probe(api, result);
+#elif defined(ANDRODOS_AOSP_PROBE)
     return androdos_aosp_probe(api, result);
 #elif defined(ANDRODOS_RESOURCE_PROBE)
     return androdos_resource_probe(api, result);

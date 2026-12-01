@@ -352,9 +352,24 @@ fault = run("aosp-initializer-fault-contained", ["self-test", linked_dir / "prob
 assert "child exit" in fault.stderr
 hang = run("aosp-initializer-hang-contained", ["self-test", linked_dir / "probe-aosp-hang.so"], False)
 assert "timed out" in hang.stderr
+sync = json.loads(run("aosp-mutex-condition-and-deadlines", ["self-test", linked_dir / "probe-sync.so"]).stdout)
+assert sync["passed"] and sync["sync_failure_line"] == 0
+assert sync["sync_mutex_value"] == 3000 and sync["sync_cond_value"] == 308
+assert sync["sync_timed_out"] == 6 and sync["sync_owner_checks"] == 5 and sync["sync_rejections"] == 16
+assert sync["sync_workers"] == sync["sync_tls"] == 10
+assert sync["threads_created"] == sync["threads_joined"] == 10 and sync["peak_threads"] == 3
+assert 15000000 <= sync["sync_timeout_min_ns"] <= sync["sync_timeout_max_ns"] < 2500000000
+assert sync["maps_created"] == sync["explicit_unmaps"] == 1
+assert sync["live_maps"] == sync["live_bytes"] == sync["live_threads"] == 0
+assert sync["tls_cleaned"] == 1 and sync["host_read"] == sync["peer_read"] == -5
+assert sync["sid_verified_by_parent"] and sync["profiles_removed"] and sync["workspace_removed"]
+failure = run("aosp-destroyed-mutex-is-fatal", ["self-test", linked_dir / "probe-sync-destroyed.so"], False)
+assert "child exit" in failure.stderr
+hang = run("aosp-held-mutex-timeout-contained", ["self-test", linked_dir / "probe-sync-hang.so"], False)
+assert "timed out" in hang.stderr
 run("controller-still-alive", ["doctor"])
-summary = {"milestone": "aosp-once-components", "architecture": a.arch, "passed": True,
-           "cases": len(records), "proof": proof, "linked_proof": linked, "tls_proof": tls, "resource_proof": resources, "aosp_proof": aosp, "android_apk_supported": False, "art_connected": False,
+summary = {"milestone": "aosp-mutex-cond", "architecture": a.arch, "passed": True,
+           "cases": len(records), "proof": proof, "linked_proof": linked, "tls_proof": tls, "resource_proof": resources, "aosp_proof": aosp, "sync_proof": sync, "android_apk_supported": False, "art_connected": False,
            "limits": "Freestanding, same-architecture ELF64 test ABI. No bionic, Linux syscalls, JNI, ART or Android Activities yet."}
 (out / "summary.json").write_text(json.dumps(summary, indent=2))
 print(json.dumps(summary, indent=2))

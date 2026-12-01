@@ -144,6 +144,7 @@ Image::Image(const std::filesystem::path& path) : modules_(ModuleSet::read(path)
     tls_snapshot = optional_probe("androdos_tls_snapshot");
     resource_probe = optional_probe("androdos_resource_probe");
     aosp_probe = optional_probe("androdos_aosp_probe");
+    sync_probe = optional_probe("androdos_sync_probe");
     std::vector<TlsTemplate> templates;
     for (const auto& mapping : mappings_) {
         TlsTemplate t;
