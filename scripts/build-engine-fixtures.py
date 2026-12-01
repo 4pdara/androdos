@@ -46,7 +46,8 @@ for arch, target in [("x64", "x86_64-linux-android23"), ("arm64", "aarch64-linux
                          "sha256": hashlib.sha256(destination.read_bytes()).hexdigest(),
                          "compiler_command": invocation, "purpose": "independent ELF dependency linker test"})
         return report
-    build("seed.c", "libandrodos_seed.so", ["-Wl,-soname,libandrodos_seed.so", "-Wl,-init,androdos_seed_init"])
+    seed_report = build("seed.c", "libandrodos_seed.so", ["-Wl,-soname,libandrodos_seed.so", "-Wl,-init,androdos_seed_init"])
+    assert "INIT_ARRAY" in seed_report and "RELATIVE" in seed_report, "Seed constructor must survive optimization"
     build("math.c", "libandrodos_math.so", ["-Wl,-soname,libandrodos_math.so", "-L" + str(linked), "-landrodos_seed"])
     for name, define in [("probe-linked.so", None), ("probe-relro-write.so", "ANDRODOS_RELRO_WRITE_PROBE"),
                          ("probe-ctor-fault.so", "ANDRODOS_CTOR_FAULT_PROBE")]:

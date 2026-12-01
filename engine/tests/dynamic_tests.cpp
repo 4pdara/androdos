@@ -28,7 +28,7 @@ uint64_t tag(const std::vector<uint8_t>& bytes, uint64_t key) {
 int main(int argc, char** argv) {
     if (argc != 2) return 2;
     unsigned checks = 0;
-    auto require = [&](bool good) { if (!good) throw std::runtime_error("Dynamic parser assertion failed"); ++checks; };
+    auto require = [&](bool good) { if (!good) throw std::runtime_error("Dynamic parser assertion failed at check " + std::to_string(checks + 1)); ++checks; };
     auto reject = [&](std::vector<uint8_t> bytes) {
         try { const ElfFile elf(bytes); const DynamicInfo dynamic(bytes, elf); }
         catch (const ElfError&) { ++checks; return; }
