@@ -79,4 +79,5 @@ jobs:
             build-engine/Release/AndroDos.Engine.exe
             artifacts/engine-fixtures/*${{ matrix.arch }}*.so
             artifacts/engine-fixtures/manifest.json
+            artifacts/engine-fixtures/${{ matrix.arch }}/*.so
           retention-days: 90

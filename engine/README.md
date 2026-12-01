@@ -1,7 +1,7 @@
-# AndroDos independent engine: native foundation
+# AndroDos independent engine: native ELF linker
 
 This directory is our own implementation. It does not launch, download or
-link against Gesher, Win.apk or Andruna. It is an initial native execution
+link against Gesher, Win.apk or Andruna. It is an bounded native execution
 foundation, not an APK runtime yet.
 
 The selected architecture is to connect AOSP's ART and Android framework to
@@ -13,8 +13,15 @@ in this milestone.
 ## Implemented boundary
 
 - Bounded ELF64 little-endian ET_DYN parser, x86-64 and AArch64 headers.
-- Windows image mapping, symbol lookup for an explicit test entry,
-  symbol-free RELATIVE relocations, executable/read/write page protection.
+- Windows image mapping, a bounded 32-module dependency graph, breadth-first
+  symbol lookup and eager RELA/PLT binding. Supports RELATIVE, ABS64,
+  GLOB_DAT and JUMP_SLOT for x86-64/AArch64, undefined weak references,
+  default interposition and local protected/hidden definitions.
+- Dependency-first DT_INIT and no-argument DT_INIT_ARRAY execution, after
+  validating every initializer and every relocation in the complete graph.
+- Executable/read/write page protection and read-only GNU_RELRO after binding.
+  Dependencies come only from the selected file's directory, using strict
+  basenames and matching SONAMEs. No environment or Windows DLL lookup.
 - The x86-64 System V to Windows callback bridge preserves the Windows
   nonvolatile registers. ARM64 tests use an integer/pointer-only ABI subset,
   with the guest built to reserve x18 for Windows.
@@ -26,11 +33,10 @@ in this milestone.
 - Timeouts, guest crashes and invalid guest input are errors. There is no
   unrestricted guest-execution fallback.
 
-The test fixture is compiled for an Android ELF target, without bionic or
-other dependencies. It uses our small **test ABI**, not JNI or Android
+The test fixture is compiled for an Android ELF target, without bionic. It uses our small **test ABI**, not JNI or Android
 syscalls. Its callback performs real Windows file I/O inside the restricted
-child. The loader does not yet support dependencies, TLS, constructors,
-general symbol relocations, Linux syscalls, JNI, ART, Android services,
+child. The loader does not yet support TLS, symbol versions, finalizers, cyclic
+dependencies, packed relocations, Linux syscalls, JNI, ART, Android services,
 Activities, graphics or APK launch. Unsupported features fail explicitly.
 
 ## Running
@@ -40,6 +46,7 @@ Build on a Windows developer machine with CMake and MSVC:
 ```powershell
 cmake -S engine -B build-engine -A x64
 cmake --build build-engine --config Release
+# Download/extract CI's engine-elf-fixtures to artifacts/engine-fixtures first.
 ctest --test-dir build-engine -C Release --output-on-failure
 build-engine/Release/AndroDos.Engine.exe doctor
 build-engine/Release/AndroDos.Engine.exe inspect-elf probe-x64.so
@@ -63,15 +70,27 @@ inputs first, proving that the detectors actually observe them when present.
 Profiles and the successful test workspace are removed.
 
 The Windows integration suite also tests malformed headers, wrong machine,
-writable-executable segments, unsupported dependencies, a missing entry,
+writable-executable segments, unsafe or missing dependencies, a missing entry,
 out-of-bounds and unsupported relocations, a crashing ELF and an infinite-loop ELF. A successful controller `doctor`
 afterwards is distinct from success of those guests.
+
+The linked fixture has three real shared objects, with a transitive dependency,
+imports of functions and data, an ABS64 addend, an unresolved weak symbol,
+default symbol interposition, a protected definition and four initializer calls.
+Its expected result is 297. The smoke suite also changes the weak import to a
+strong import, removes a dependency, corrupts initializer pointers and tries to
+write into RELRO. These must fail; merely starting a process is not success.
+
+Memory limits are 32 MiB per file, 64 MiB total source files, 64 MiB per image,
+128 MiB total ELF images, 65,536 symbols/relocations per module and 4,096 total
+initializer calls. The child job additionally limits process memory to 256 MiB.
+These are test-runtime limits, not a production Android compatibility contract.
 
 ## Next engine milestones
 
 1. Extend the loader and Linux ABI only against bounded, versioned bionic
-   and ART requirements. Add TLS, dependencies, symbol resolution and
-   syscalls with real guest tests.
+   and ART requirements. Add TLS and syscalls with real guest tests; extend the bounded linker
+   against the pinned build rather than claiming a complete ELF implementation.
 2. Pin AOSP sources and produce our own builds. Run ART Java code inside
    this boundary, including file and peer-denial controls.
 3. Start a real APK through the framework lifecycle and prove onCreate and
@@ -87,3 +106,7 @@ Primary platform references:
 - https://learn.microsoft.com/en-us/windows/win32/secauthz/appcontainer-isolation
 - https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute
 - https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects
+
+ELF ABI references:
+- https://gabi.xinuos.com/elf/08-dynamic.html
+- https://github.com/ARM-software/abi-aa/blob/main/aaelf64/aaelf64.rst

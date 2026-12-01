@@ -140,6 +140,13 @@ extern "C" uint64_t invoke_guest(void*, const ProbeApi*, ProbeResult*);
 extern "C" int64_t guest_read_file(const char*, char*, uint64_t);
 extern "C" int64_t guest_write_file(const char*, const char*, uint64_t);
 #endif
+void invoke_initializer(void* entry) {
+#if defined(ANDRODOS_ARM64)
+    reinterpret_cast<void (*)()>(entry)();
+#else
+    (void)invoke_guest(entry, nullptr, nullptr);
+#endif
+}
 static std::wstring option(int argc, wchar_t** argv, const wchar_t* key) {
     for (int i = 2; i + 1 < argc; ++i) if (std::wcscmp(argv[i], key) == 0) return argv[i + 1];
     throw std::runtime_error("Missing internal engine argument");
@@ -172,11 +179,14 @@ int internal_child(int argc, wchar_t** argv, bool guest) {
     const auto leaked = reinterpret_cast<HANDLE>(static_cast<uintptr_t>(std::stoull(option(argc, argv, L"--unlisted-handle"))));
     report.unlisted_handle_exposed = unlisted_canary_handle(leaked) ? 1 : 0;
     if (guest) {
-        const auto file = read_elf(option(argc, argv, L"--guest"));
-        Image image(file);
+        Image image(option(argc, argv, L"--guest"));
         const ProbeApi api{ANDRODOS_PROBE_ABI, guest_read_file, guest_write_file, own.c_str(), host.c_str(), peer.c_str()};
         report.guest_magic = invoke_guest(image.entry, &api, &report.result);
         report.relocations = image.relocations;
+        report.loaded_modules = image.loaded_modules;
+        report.symbol_relocations = image.symbol_relocations;
+        report.initializers = image.initializers;
+        report.relro_pages = image.relro_pages;
     } else {
         // Never execute an ELF outside the container, even for a control.
         char buffer[256];
@@ -281,7 +291,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
 
 int self_test(const std::wstring& fixture) {
     // Inspect untrusted bytes in the controller, but execute them only in the child container.
-    const auto original = read_elf(fixture); const ElfFile metadata(original);
+    const auto modules = ModuleSet::read(fixture); const auto& metadata = modules.files[0]->elf;
 #if defined(ANDRODOS_ARM64)
     constexpr uint16_t native_machine = 183;
 #else
@@ -298,9 +308,16 @@ int self_test(const std::wstring& fixture) {
     set_acl(root, user, {a, b}, false, true);
     set_acl(runtime, user, {a, b}, false, true);
     set_acl(data_a, user, {a}, true, true); set_acl(data_b, user, {b}, true, true);
-    const auto exe = runtime / L"AndroDos.Engine.exe", guest = runtime / L"probe.so";
-    fs::copy_file(executable_path(), exe); fs::copy_file(fixture, guest);
-    set_acl(exe, user, {a, b}, false, false); set_acl(guest, user, {a, b}, false, false);
+    const auto exe = runtime / L"AndroDos.Engine.exe", guest = runtime / L"androdos-root.so";
+    fs::copy_file(executable_path(), exe);
+    set_acl(exe, user, {a, b}, false, false);
+    for (const auto& module : modules.files) {
+        const auto staged = runtime / module->name;
+        { std::ofstream file(staged, std::ios::binary);
+          file.write(reinterpret_cast<const char*>(module->bytes.data()), static_cast<std::streamsize>(module->bytes.size()));
+          if (!file) throw std::runtime_error("Cannot stage ELF module snapshot"); }
+        set_acl(staged, user, {a, b}, false, false);
+    }
     const auto host = root / L"host-canary.txt", peer = data_b / L"peer-canary.txt", own = data_a / L"own.txt";
     { std::ofstream f(host); f << "AndroDos fake host canary " << narrow(random_id()); }
     { std::ofstream f(peer); f << "AndroDos fake peer canary " << narrow(random_id()); }
@@ -325,12 +342,15 @@ int self_test(const std::wstring& fixture) {
     first.remove(); second.remove();
     unlisted.reset();
     fs::remove_all(root);
-    std::cout << "{\"protocol\":1,\"milestone\":\"native-elf-foundation\",\"android_apk_supported\":false,"
+    std::cout << "{\"protocol\":2,\"milestone\":\"native-elf-linker\",\"android_apk_supported\":false,"
         << "\"machine\":" << metadata.machine << ",\"positive_control_host_read\":" << control.result.host_read
         << ",\"positive_control_peer_read\":" << control.result.peer_read << ",\"appcontainer\":" << isolated.appcontainer
         << ",\"positive_control_handle_visible\":" << control.unlisted_handle_exposed
         << ",\"positive_control_environment_visible\":" << control.secret_environment_exposed
         << ",\"sid_verified_by_parent\":true,\"relative_relocations\":" << isolated.relocations
+        << ",\"loaded_modules\":" << isolated.loaded_modules << ",\"symbol_relocations\":" << isolated.symbol_relocations
+        << ",\"initializers\":" << isolated.initializers << ",\"relro_pages\":" << isolated.relro_pages
+        << ",\"link_value\":" << isolated.result.link_value
         << ",\"own_written\":" << isolated.result.own_written << ",\"own_read\":" << isolated.result.own_read
         << ",\"own_checksum\":" << isolated.result.checksum << ",\"host_read\":" << isolated.result.host_read
         << ",\"peer_read\":" << isolated.result.peer_read << ",\"unlisted_handle_exposed\":" << isolated.unlisted_handle_exposed

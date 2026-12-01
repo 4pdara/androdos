@@ -30,4 +30,28 @@ for arch, target in [("x64", "x86_64-linux-android23"), ("arm64", "aarch64-linux
         subprocess.run(altered, check=True)
         manifest.append({"architecture": arch, "file": negative.name,
                          "sha256": hashlib.sha256(negative.read_bytes()).hexdigest(), "purpose": suffix + " negative control"})
+    linked = output / arch
+    linked.mkdir(exist_ok=True)
+    # Build a real root -> math -> seed dependency graph for the Android ABI.
+    common = command[:command.index(str(root / "engine/fixtures/guest.c"))]
+    common += ["-fsemantic-interposition", "-fno-inline", "-Wl,-z,now", "-Wl,-z,relro"]
+    common += ["-ffixed-x18", "-mno-outline-atomics"] if arch == "arm64" else ["-mno-red-zone"]
+    def build(source, name, extra):
+        destination = linked / name
+        invocation = common + [str(root / "engine/fixtures" / source), "-o", str(destination)] + extra
+        subprocess.run(invocation, check=True)
+        report = subprocess.check_output(["readelf", "-W", "-h", "-l", "-d", "-r", "-s", str(destination)], text=True)
+        destination.with_suffix(".readelf.txt").write_text(report)
+        manifest.append({"architecture": arch, "file": str(destination.relative_to(output)),
+                         "sha256": hashlib.sha256(destination.read_bytes()).hexdigest(),
+                         "compiler_command": invocation, "purpose": "independent ELF dependency linker test"})
+        return report
+    build("seed.c", "libandrodos_seed.so", ["-Wl,-soname,libandrodos_seed.so", "-Wl,-init,androdos_seed_init"])
+    build("math.c", "libandrodos_math.so", ["-Wl,-soname,libandrodos_math.so", "-L" + str(linked), "-landrodos_seed"])
+    for name, define in [("probe-linked.so", None), ("probe-relro-write.so", "ANDRODOS_RELRO_WRITE_PROBE"),
+                         ("probe-ctor-fault.so", "ANDRODOS_CTOR_FAULT_PROBE")]:
+        extra = ["-DANDRODOS_LINKED_PROBE", "-L" + str(linked), "-landrodos_math"]
+        if define: extra += ["-D" + define]
+        report = build("guest.c", name, extra)
+        assert "NEEDED" in report and "INIT_ARRAY" in report and "JUMP_SLOT" in report and "GLOB_DAT" in report
 (output / "manifest.json").write_text(json.dumps(manifest, indent=2))

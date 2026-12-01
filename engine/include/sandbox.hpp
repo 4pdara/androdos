@@ -23,11 +23,12 @@ struct ChildReport {
     uint64_t sid_match = 0;
     uint64_t guest_magic = 0;
     uint64_t relocations = 0;
+    uint64_t loaded_modules = 0, symbol_relocations = 0, initializers = 0, relro_pages = 0;
     ProbeResult result{};
     uint64_t unlisted_handle_exposed = 0;
     uint64_t secret_environment_exposed = 0;
 };
-static_assert(sizeof(ChildReport) == 104);
+static_assert(sizeof(ChildReport) == 144);
 std::wstring widen(const std::string& text);
 std::string narrow(const std::wstring& text);
 std::wstring executable_path();

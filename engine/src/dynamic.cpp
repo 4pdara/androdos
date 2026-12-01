@@ -1,0 +1,223 @@
+#include "dynamic.hpp"
+#include <algorithm>
+#include <functional>
+#include <map>
+#include <set>
+#if defined(_WIN32)
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+
+namespace androdos {
+namespace {
+uint64_t file_offset(const ElfFile& elf, uint64_t address, uint64_t length) {
+    if (!elf.covers(address, length, 4)) throw ElfError("Dynamic metadata is outside readable segments");
+    for (const auto& s : elf.segments)
+        if (s.type == 1 && address >= s.address && address - s.address <= s.file_size &&
+            length <= s.file_size - (address - s.address)) return s.offset + address - s.address;
+    throw ElfError("Dynamic metadata must be file-backed");
+}
+std::string lower_ascii(std::string name) {
+    for (auto& c : name) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + ('a' - 'A'));
+    return name;
+}
+std::vector<uint8_t> read_regular(const std::filesystem::path& path) {
+    if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(path)))
+        throw ElfError("Dependency must be a regular file, without symlinks");
+#if defined(_WIN32)
+    const auto attributes = GetFileAttributesW(path.c_str());
+    if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
+        throw ElfError("Dependency reparse points are rejected");
+#endif
+    return read_elf(path.wstring());
+}
+}
+bool DynamicInfo::safe_library_name(const std::string& name) {
+    if (name.empty() || name.size() > 128 || name.front() == '.' || name.back() == '.' ||
+        name.find("..") != std::string::npos || !name.ends_with(".so")) return false;
+    for (const unsigned char c : name)
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+              (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.')) return false;
+    // Keep device names and Windows filename aliases out of the namespace.
+    const auto stem = lower_ascii(name.substr(0, name.find('.')));
+    if (stem == "con" || stem == "prn" || stem == "aux" || stem == "nul" ||
+        (stem.size() == 4 && (stem.starts_with("com") || stem.starts_with("lpt")) &&
+         stem[3] >= '0' && stem[3] <= '9')) return false;
+    return true;
+}
+DynamicInfo::DynamicInfo(std::span<const uint8_t> bytes, const ElfFile& elf) {
+    std::map<uint64_t, uint64_t> tags;
+    std::vector<uint64_t> needed_offsets;
+    bool dynamic_found = false;
+    for (const auto& s : elf.segments) {
+        if (s.type != 2) continue;
+        dynamic_found = true;
+        const auto start = file_offset(elf, s.address, s.file_size);
+        if (start != s.offset || s.file_size / 16 > 4096) throw ElfError("Invalid dynamic table mapping");
+        bool ended = false;
+        for (uint64_t o = 0; o < s.file_size; o += 16) {
+            const auto tag = ElfFile::u64(bytes, start + o), value = ElfFile::u64(bytes, start + o + 8);
+            if (tag == 0) { ended = true; break; }
+            if (tag == 1) { needed_offsets.push_back(value); continue; }
+            // This milestone deliberately implements a small ABI subset. Never
+            // silently skip search paths, TLS, versions, packed relocs or fini.
+            switch (tag) {
+            case 2: case 3: case 4: case 5: case 6: case 7: case 8: case 9:
+            case 10: case 11: case 12: case 14: case 20: case 21: case 23:
+            case 24: case 25: case 27: case 30: case 0x6ffffef5:
+            case 0x6ffffff9: case 0x6ffffffb: break;
+            default: throw ElfError("Unsupported ELF dynamic tag: " + std::to_string(tag));
+            }
+            if (!tags.emplace(tag, value).second) throw ElfError("Duplicate ELF dynamic tag");
+        }
+        if (!ended) throw ElfError("Unterminated ELF dynamic table");
+    }
+    if (!dynamic_found) throw ElfError("ELF needs a dynamic table");
+    auto get = [&](uint64_t tag) { const auto it = tags.find(tag); return it == tags.end() ? uint64_t(0) : it->second; };
+    if ((get(30) & ~uint64_t(8)) != 0 || (get(0x6ffffffb) & ~uint64_t(1)) != 0 || get(21) != 0)
+        throw ElfError("Unsupported ELF dynamic flags");
+    const auto strings_size = get(10);
+    if (!tags.contains(4) || !tags.contains(5) || !tags.contains(6) || get(11) != 24 ||
+        strings_size == 0 || strings_size > 1024 * 1024) throw ElfError("Invalid dynamic symbol metadata");
+    const auto strings = file_offset(elf, get(5), strings_size);
+    if (bytes[static_cast<size_t>(strings)] != 0) throw ElfError("Invalid string table zero entry");
+    auto string = [&](uint64_t index) {
+        if (index >= strings_size) throw ElfError("Invalid dynamic string offset");
+        std::string result;
+        while (index < strings_size && result.size() <= 1024) {
+            const auto c = bytes[static_cast<size_t>(strings + index++)];
+            if (c == 0) return result;
+            result += static_cast<char>(c);
+        }
+        throw ElfError("Unterminated or oversized dynamic string");
+    };
+    if (needed_offsets.size() > 31) throw ElfError("Too many ELF dependencies");
+    std::set<std::string> names;
+    for (const auto index : needed_offsets) {
+        const auto name = string(index);
+        if (!safe_library_name(name)) throw ElfError("Unsafe ELF dependency name");
+        if (!names.insert(lower_ascii(name)).second) throw ElfError("Duplicate ELF dependency name");
+        needed.push_back(name);
+    }
+    if (tags.contains(14)) {
+        soname = string(get(14));
+        if (!safe_library_name(soname)) throw ElfError("Unsafe ELF SONAME");
+    }
+    const auto hash = file_offset(elf, get(4), 8);
+    const auto buckets = ElfFile::u32(bytes, hash), count = ElfFile::u32(bytes, hash + 4);
+    if (buckets == 0 || buckets > 65536 || count == 0 || count > 65536) throw ElfError("Invalid ELF hash counts");
+    const auto hash_size = uint64_t(8) + uint64_t(buckets + count) * 4;
+    file_offset(elf, get(4), hash_size);
+    for (uint64_t o = 8; o < hash_size; o += 4)
+        if (ElfFile::u32(bytes, hash + o) >= count) throw ElfError("Invalid ELF hash symbol index");
+    const auto symbol_table = file_offset(elf, get(6), uint64_t(count) * 24);
+    for (uint64_t i = 0; i < count; ++i) {
+        const auto o = symbol_table + i * 24;
+        const auto info = bytes[static_cast<size_t>(o + 4)], other = bytes[static_cast<size_t>(o + 5)];
+        Symbol s{string(ElfFile::u32(bytes, o)), static_cast<uint8_t>(info >> 4), static_cast<uint8_t>(info & 15),
+            static_cast<uint8_t>(other & 3), ElfFile::u16(bytes, o + 6), ElfFile::u64(bytes, o + 8), ElfFile::u64(bytes, o + 16)};
+        if (s.binding > 2 || s.type > 2 || (other & ~3) != 0 || s.section >= 0xff00)
+            throw ElfError("Unsupported ELF symbol type, binding or section");
+        if (i == 0 && (!s.name.empty() || info != 0 || other != 0 || s.section != 0 || s.value != 0 || s.size != 0))
+            throw ElfError("Invalid ELF symbol zero entry");
+        if (s.section != 0 && !elf.covers(s.value, s.size == 0 ? 1 : s.size, s.type == 2 ? 1u : 4u))
+            throw ElfError("Defined ELF symbol is outside its segment");
+        if (s.section == 0 && (s.value != 0 || (i != 0 && (s.binding == 0 || s.visibility != 0 || s.name.empty()))))
+            throw ElfError("Invalid undefined ELF symbol");
+        if (s.section != 0 && s.binding != 0 && (s.visibility == 0 || s.visibility == 3) && !s.name.empty())
+            if (!exports.emplace(s.name, static_cast<size_t>(i)).second) throw ElfError("Duplicate exported ELF symbol");
+        symbols.push_back(std::move(s));
+    }
+    std::set<uint64_t> targets;
+    auto read_rela = [&](uint64_t address, uint64_t size) {
+        if (size == 0) return;
+        if (size % 24 != 0 || size / 24 > 65536 - relocations.size()) throw ElfError("Invalid ELF RELA size");
+        const auto table = file_offset(elf, address, size);
+        for (uint64_t o = 0; o < size; o += 24) {
+            const auto target = ElfFile::u64(bytes, table + o), info = ElfFile::u64(bytes, table + o + 8);
+            const auto type = static_cast<uint32_t>(info), index = static_cast<uint32_t>(info >> 32);
+            const auto addend = ElfFile::u64(bytes, table + o + 16);
+            if (type == 0) { if (index != 0) throw ElfError("Invalid NONE relocation"); continue; }
+            const bool relative = type == (elf.machine == 62 ? 8u : 1027u);
+            const bool symbolic = elf.machine == 62 ? (type == 1 || type == 6 || type == 7) :
+                (type == 257 || type == 1025 || type == 1026);
+            if (!relative && !symbolic) throw ElfError("Unsupported ELF relocation type");
+            if (!elf.covers(target, 8, 2)) throw ElfError("ELF relocation is outside a permitted segment");
+            // Reject partially overlapping writes as well as exact duplicates.
+            auto next = targets.lower_bound(target);
+            if ((next != targets.end() && *next - target < 8) ||
+                (next != targets.begin() && target - *std::prev(next) < 8)) throw ElfError("Overlapping ELF relocation targets");
+            targets.insert(target);
+            if ((relative && (index != 0 || !elf.covers(addend, 1, 4))) || (symbolic && (index == 0 || index >= count)))
+                throw ElfError("Invalid ELF relocation symbol or addend");
+            relocations.push_back({target, addend, type, index});
+        }
+    };
+    if (tags.contains(7) || tags.contains(8) || tags.contains(9)) {
+        if (!tags.contains(7) || !tags.contains(8) || get(9) != 24) throw ElfError("Invalid ELF RELA tags");
+        read_rela(get(7), get(8));
+    }
+    if (tags.contains(23) || tags.contains(2) || tags.contains(20)) {
+        if (!tags.contains(23) || !tags.contains(2) || get(20) != 7) throw ElfError("Only RELA PLT relocations are supported");
+        read_rela(get(23), get(2));
+    }
+    const auto relative_count = get(0x6ffffff9);
+    if (relative_count > relocations.size()) throw ElfError("Invalid ELF RELACOUNT");
+    for (size_t i = 0; i < static_cast<size_t>(relative_count); ++i)
+        if (relocations[i].symbol != 0) throw ElfError("Invalid ELF RELACOUNT order");
+    init = get(12); init_array = get(25); init_array_size = get(27);
+    if (init != 0 && !elf.covers(init, 1, 1)) throw ElfError("Initializer is outside executable segments");
+    if (tags.contains(25) != tags.contains(27) || init_array_size % 8 != 0 || init_array_size > 8192 ||
+        (init_array_size != 0 && !elf.covers(init_array, init_array_size, 4))) throw ElfError("Invalid ELF initializer array");
+    unsigned relro_count = 0;
+    for (const auto& s : elf.segments) if (s.type == 0x6474e552 && s.memory_size != 0) {
+        if (++relro_count > 1 || !elf.covers(s.address, s.memory_size, 2) ||
+            ((s.address + s.memory_size) & 4095) != 0) throw ElfError("Invalid ELF RELRO range");
+    }
+}
+ModuleFile::ModuleFile(std::string module_name, std::vector<uint8_t> data) :
+    name(std::move(module_name)), bytes(std::move(data)), elf(bytes), dynamic(bytes, elf) {}
+ModuleSet ModuleSet::read(const std::filesystem::path& root) {
+    ModuleSet set;
+    const auto directory = std::filesystem::absolute(root).parent_path();
+    set.files.push_back(std::make_unique<ModuleFile>("androdos-root.so", read_regular(root)));
+    std::map<std::string, size_t> indices{{"androdos-root.so", 0}};
+    std::vector<std::vector<size_t>> edges(1);
+    uint64_t file_bytes = set.files[0]->bytes.size(), image_bytes = set.files[0]->elf.image_size;
+    for (size_t i = 0; i < set.files.size(); ++i) {
+        // ModuleFile is heap-owned: growing the vector cannot invalidate it.
+        const auto& parent = *set.files[i];
+        for (const auto& name : parent.dynamic.needed) {
+            const auto key = lower_ascii(name);
+            auto found = indices.find(key);
+            size_t index = 0;
+            if (found != indices.end()) {
+                index = found->second;
+                if (set.files[index]->name != name) throw ElfError("Case-colliding ELF dependency names");
+            } else {
+                if (set.files.size() >= 32) throw ElfError("ELF dependency graph exceeds 32 modules");
+                auto file = std::make_unique<ModuleFile>(name, read_regular(directory / name));
+                if (file->elf.machine != set.files[0]->elf.machine) throw ElfError("Dependency architecture mismatch");
+                if (file->dynamic.soname != name) throw ElfError("Dependency SONAME mismatch");
+                file_bytes += file->bytes.size(); image_bytes += file->elf.image_size;
+                if (file_bytes > 64 * 1024 * 1024 || image_bytes > 128 * 1024 * 1024)
+                    throw ElfError("ELF dependency graph exceeds memory budget");
+                index = set.files.size(); indices.emplace(key, index);
+                set.files.push_back(std::move(file)); edges.emplace_back();
+            }
+            edges[i].push_back(index);
+        }
+    }
+    std::vector<uint8_t> state(set.files.size());
+    std::function<void(size_t)> visit = [&](size_t i) {
+        if (state[i] == 1) throw ElfError("Cyclic ELF dependencies are not supported yet");
+        if (state[i] == 2) return;
+        state[i] = 1;
+        for (const auto next : edges[i]) visit(next);
+        state[i] = 2; set.initialization_order.push_back(i);
+    };
+    visit(0);
+    return set;
+}
+}

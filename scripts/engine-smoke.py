@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import struct
+import shutil
 import subprocess
 import time
 
@@ -100,11 +101,11 @@ assert "relocation is outside" in relocation.stderr
 bad = bytearray(original)
 struct.pack_into("<Q", bad, rela_offset + 8, 0xFFFFFFFF)
 relocation = malformed("unsupported-relocation-type", bad, True)
-assert "Only symbol-free RELATIVE" in relocation.stderr
+assert "Unsupported ELF relocation type" in relocation.stderr
 bad = bytearray(original)
 struct.pack_into("<Q", bad, dynamic, 1)  # DT_NEEDED; never silently ignored
-dependency = malformed("unsupported-dependency", bad, True)
-assert "dependencies require a future linker" in dependency.stderr
+dependency = malformed("unsafe-dependency-name", bad, True)
+assert "dependency name" in dependency.stderr or "dynamic string" in dependency.stderr
 bad = original.replace(b"androdos_guest_entry", b"androdos_guest_wrong")
 entry = malformed("missing-probe-entry", bad, True)
 assert "does not export" in entry.stderr
@@ -114,9 +115,140 @@ assert "architecture" in wrong_arch.stderr
 run("guest-fault-contained", ["self-test", fixtures / f"probe-{a.arch}-fault.so"], False)
 timeout = run("guest-timeout-contained", ["self-test", fixtures / f"probe-{a.arch}-hang.so"], False)
 assert "timed out" in timeout.stderr
+# Real three-module graph: constructors, PLT, GOT, ABS64+8, interposition,
+# protected symbols and unresolved weak references must all agree on 297.
+linked_dir = fixtures / a.arch
+linked = json.loads(run("linked-libraries-and-constructors", ["self-test", linked_dir / "probe-linked.so"]).stdout)
+assert linked["passed"] and linked["loaded_modules"] == 3
+assert linked["link_value"] == 297 and linked["initializers"] == 4
+assert linked["symbol_relocations"] >= 5 and linked["relro_pages"] >= 3
+assert linked["host_read"] == linked["peer_read"] == -5
+assert linked["unlisted_handle_exposed"] == linked["secret_environment_exposed"] == 0
+assert linked["profiles_removed"] and linked["workspace_removed"]
+
+
+def layout(data):
+    ph = struct.unpack_from("<Q", data, 32)[0]
+    segments = []
+    tags = {}
+    for i in range(struct.unpack_from("<H", data, 56)[0]):
+        at = ph + i * 56
+        kind = struct.unpack_from("<I", data, at)[0]
+        off, addr = struct.unpack_from("<QQ", data, at + 8)
+        size = struct.unpack_from("<Q", data, at + 32)[0]
+        if kind == 1:
+            segments.append((addr, off, size))
+        if kind == 2:
+            for o in range(off, off + size, 16):
+                key, value = struct.unpack_from("<QQ", data, o)
+                if key == 0:
+                    break
+                tags.setdefault(key, []).append((o, value))
+    def file_offset(addr):
+        for address, off, size in segments:
+            if address <= addr < address + size:
+                return off + addr - address
+        raise AssertionError("Test mutation address is not file-backed")
+    return tags, file_offset
+
+
+def graph_case(label, mutate, message):
+    directory = out / label
+    directory.mkdir()
+    for source in linked_dir.glob("*.so"):
+        shutil.copyfile(source, directory / source.name)
+    mutate(directory)
+    result = run(label, ["self-test", directory / "probe-linked.so"], False)
+    assert message in result.stderr, result.stderr
+    return result
+
+
+def change_file(directory, name, mutate):
+    path = directory / name
+    data = bytearray(path.read_bytes())
+    mutate(data)
+    path.write_bytes(data)
+
+
+graph_case("missing-dependency", lambda d: (d / "libandrodos_seed.so").unlink(), "regular file")
+graph_case("unresolved-strong-symbol", lambda d: change_file(d, "probe-linked.so",
+    lambda b: b.__setitem__(slice(None), b.replace(b"androdos_chain", b"androdos_wrong"))), "Unresolved ELF symbol")
+
+
+def require_weak(data):
+    tags, offset = layout(data)
+    strings = offset(tags[5][0][1])
+    symbols = offset(tags[6][0][1])
+    count = struct.unpack_from("<I", data, offset(tags[4][0][1]) + 4)[0]
+    for index in range(count):
+        at = symbols + index * 24
+        name = struct.unpack_from("<I", data, at)[0] + strings
+        if data[name:data.index(0, name)] == b"androdos_missing_weak":
+            assert data[at + 4] >> 4 == 2
+            data[at + 4] = 0x10 | (data[at + 4] & 15)
+            return
+    raise AssertionError("Weak test symbol missing")
+
+
+graph_case("weak-symbol-made-strong", lambda d: change_file(d, "probe-linked.so", require_weak), "Unresolved ELF symbol")
+
+
+def cycle(data):
+    tags, _ = layout(data)
+    struct.pack_into("<Q", data, tags[1][0][0] + 8, tags[14][0][1])
+
+
+graph_case("cyclic-dependencies", lambda d: change_file(d, "libandrodos_math.so", cycle), "Cyclic ELF")
+
+
+def unsafe_name(data):
+    tags, offset = layout(data)
+    string = offset(tags[5][0][1]) + tags[1][0][1]
+    data[string] = ord('/')
+
+
+graph_case("dependency-path-traversal", lambda d: change_file(d, "probe-linked.so", unsafe_name), "Unsafe ELF dependency name")
+
+
+def wrong_machine(data):
+    struct.pack_into("<H", data, 18, 183 if a.arch == "x64" else 62)
+    # A no-relocation metadata mutation would be rejected at the graph's machine
+    # check. This file has architecture-specific relocations, so the parser may
+    # reject their type even earlier. Both paths must fail before execution.
+
+
+graph_case("dependency-wrong-machine", lambda d: change_file(d, "libandrodos_seed.so", wrong_machine), "Unsupported ELF relocation type")
+
+
+def bad_init(data):
+    tags, _ = layout(data)
+    struct.pack_into("<Q", data, tags[12][0][0] + 8, 1)
+
+
+graph_case("initializer-in-data", lambda d: change_file(d, "libandrodos_seed.so", bad_init), "Initializer is outside executable")
+
+
+def bad_array(data):
+    tags, offset = layout(data)
+    array_address = tags[25][0][1]
+    rela = offset(tags[7][0][1])
+    for at in range(rela, rela + tags[8][0][1], 24):
+        target = struct.unpack_from("<Q", data, at)[0]
+        if target == array_address:
+            # RELATIVE pointer into readable, non-executable header bytes.
+            struct.pack_into("<Q", data, at + 16, 1)
+            return
+    raise AssertionError("Initializer relocation missing")
+
+
+graph_case("initializer-array-in-data", lambda d: change_file(d, "probe-linked.so", bad_array), "Initializer is outside executable")
+relro = run("relro-write-is-denied", ["self-test", linked_dir / "probe-relro-write.so"], False)
+assert "child exit 3221225477" in relro.stderr, relro.stderr  # STATUS_ACCESS_VIOLATION
+ctor = run("initializer-fault-contained", ["self-test", linked_dir / "probe-ctor-fault.so"], False)
+assert "child exit" in ctor.stderr
 run("controller-still-alive", ["doctor"])
-summary = {"milestone": "native-elf-foundation", "architecture": a.arch, "passed": True,
-           "cases": len(records), "proof": proof, "android_apk_supported": False, "art_connected": False,
+summary = {"milestone": "native-elf-linker", "architecture": a.arch, "passed": True,
+           "cases": len(records), "proof": proof, "linked_proof": linked, "android_apk_supported": False, "art_connected": False,
            "limits": "Freestanding, same-architecture ELF64 test ABI. No bionic, Linux syscalls, JNI, ART or Android Activities yet."}
 (out / "summary.json").write_text(json.dumps(summary, indent=2))
 print(json.dumps(summary, indent=2))

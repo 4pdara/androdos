@@ -1,16 +1,20 @@
 #pragma once
-#include "elf.hpp"
+#include "dynamic.hpp"
 
 namespace androdos {
 class Image {
-    uint8_t* base_ = nullptr;
-    size_t size_ = 0;
+    struct Mapping;
+    ModuleSet modules_;
+    std::vector<std::unique_ptr<Mapping>> mappings_;
 public:
-    explicit Image(std::span<const uint8_t> file);
+    explicit Image(const std::filesystem::path& file);
     ~Image();
     Image(const Image&) = delete;
     Image& operator=(const Image&) = delete;
     void* entry = nullptr;
-    size_t relocations = 0;
+    size_t relocations = 0, symbol_relocations = 0, loaded_modules = 0;
+    size_t initializers = 0, relro_pages = 0;
 };
+// Platform bridge, implemented beside the probe ABI adapters.
+void invoke_initializer(void* entry);
 }

@@ -1,7 +1,7 @@
 #pragma once
 #include <stdint.h>
-#define ANDRODOS_PROBE_ABI 1
-#define ANDRODOS_PROBE_MAGIC UINT64_C(0x4144524f444f5301)
+#define ANDRODOS_PROBE_ABI 2
+#define ANDRODOS_PROBE_MAGIC UINT64_C(0x4144524f444f5302)
 
 /* Test ABI only. This is not an Android syscall or JNI ABI. */
 typedef int64_t (*ProbeRead)(const char*, char*, uint64_t);
@@ -21,4 +21,5 @@ typedef struct ProbeResult {
     int64_t host_read;
     int64_t peer_read;
     uint64_t checksum;
+    uint64_t link_value;
 } ProbeResult;

@@ -1,5 +1,22 @@
 #include "probe.h"
 
+#ifdef ANDRODOS_LINKED_PROBE
+extern uint64_t androdos_chain(void);
+extern uint64_t androdos_imported_data;
+extern uint64_t androdos_missing_weak(void) __attribute__((weak));
+uint64_t androdos_interposed(void) { return 100; }
+/* A protected definition in math must still bind locally there. */
+uint64_t androdos_protected(void) { return 999; }
+static uint64_t initialized_value;
+static uint64_t* const relro_anchor = &androdos_imported_data + 1;
+__attribute__((constructor)) static void initialize_root(void) {
+#ifdef ANDRODOS_CTOR_FAULT_PROBE
+    __builtin_trap();
+#endif
+    initialized_value = androdos_chain();
+}
+#endif
+
 /* Force a dynamic RELATIVE relocation, not merely PC-relative constants. */
 static const char* volatile payload = "androdos-private-data\n";
 __attribute__((visibility("default")))
@@ -23,5 +40,18 @@ uint64_t androdos_guest_entry(const ProbeApi* api, ProbeResult* result) {
         for (int64_t i = 0; i < result->own_read; ++i) result->checksum += (unsigned char)buffer[i];
     result->host_read = api->read_file(api->host_path, buffer, sizeof(buffer));
     result->peer_read = api->read_file(api->peer_path, buffer, sizeof(buffer));
+    #ifdef ANDRODOS_LINKED_PROBE
+    result->link_value = initialized_value + androdos_chain();
+    if (androdos_missing_weak) result->link_value += androdos_missing_weak();
+    /* Force ABS64 with an addend in a .data.rel.ro pointer. */
+    __asm__ volatile("" : : "r"(&relro_anchor) : "memory");
+    uint64_t* anchor = *(uint64_t* const volatile*)&relro_anchor;
+    result->link_value += anchor[-1];
+#ifdef ANDRODOS_RELRO_WRITE_PROBE
+    *(uint64_t* volatile*)&relro_anchor = (uint64_t*)0;
+#endif
+#else
+    result->link_value = 0;
+#endif
     return ANDRODOS_PROBE_MAGIC;
 }
