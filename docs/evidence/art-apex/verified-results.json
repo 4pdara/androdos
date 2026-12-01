@@ -1,0 +1,63 @@
+{
+  "workflow_run": 46704540473,
+  "workflow_commit": "d8da83d00c1933798a5c64248f2e550c2c09111a",
+  "workflow_url": "https://github.com/4pdara/androdos/actions/runs/46704540473",
+  "verification_scope": "Compiler and native parser results read directly from GitHub Actions logs. Source/tool downloads verified in CI; seven input-integrity tests and Python syntax checks also ran locally. No independent local verification of CI downloads or binaries.",
+  "baseline_evidence": "../art-bringup/",
+  "results": [
+    {
+      "file": "linux-host.json",
+      "target": "native-host-x64",
+      "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+      "art_compiled_units": 12,
+      "art_attempted_units": 12,
+      "apex_generated_compilation_exit": 0,
+      "apex_parser_roundtrip": "passed",
+      "libart_linked": false,
+      "java_executed": false,
+      "apk_executed": false,
+      "status": "objects-only-not-runtime"
+    },
+    {
+      "file": "android-elf.json",
+      "target": "android-elf-x64",
+      "platform": "Linux-7.0.0-1018-aws-x86_64-with-glibc2.39",
+      "art_compiled_units": 12,
+      "art_attempted_units": 12,
+      "apex_generated_compilation_exit": 0,
+      "apex_parser_roundtrip": "not-run-cross-compiled",
+      "libart_linked": false,
+      "java_executed": false,
+      "apk_executed": false,
+      "status": "objects-only-not-runtime"
+    },
+    {
+      "file": "windows-x64.json",
+      "target": "native-host-x64",
+      "platform": "Windows-2025Server-10.0.26100-SP0",
+      "art_compiled_units": 0,
+      "art_attempted_units": 12,
+      "apex_generated_compilation_exit": 0,
+      "apex_parser_roundtrip": "passed",
+      "libart_linked": false,
+      "java_executed": false,
+      "apk_executed": false,
+      "status": "blocked"
+    },
+    {
+      "file": "windows-arm64.json",
+      "target": "native-host-arm64",
+      "platform": "Windows-11-10.0.26200-SP0",
+      "art_compiled_units": 0,
+      "art_attempted_units": 12,
+      "apex_generated_compilation_exit": 0,
+      "apex_parser_roundtrip": "passed",
+      "libart_linked": false,
+      "java_executed": false,
+      "apk_executed": false,
+      "status": "blocked"
+    }
+  ],
+  "runtime_ready": false,
+  "next_gate": "Complete actual libart runtime/compiler dependency and generated-source graph and link; then bootstrap VM with a matching boot classpath. Native APEX parser success is not ART execution."
+}

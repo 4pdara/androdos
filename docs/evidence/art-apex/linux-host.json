@@ -1,0 +1,943 @@
+{
+  "art_commit": "ed6c006bd06ae060bd9698fd2cb25c4865512ec3",
+  "target": "native-host-x64",
+  "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+  "status": "objects-only-not-runtime",
+  "compiled_units": 12,
+  "attempted_units": 12,
+  "source_verification": true,
+  "source_modified": true,
+  "applied_patches": [
+    {
+      "source": "runtime/thread.cc",
+      "old": "stack_size = PTHREAD_STACK_MIN;",
+      "new": "stack_size = static_cast<size_t>(PTHREAD_STACK_MIN);",
+      "reason": "Modern glibc PTHREAD_STACK_MIN expands to a signed sysconf value; explicit conversion preserves the existing assignment under ART thread.cc Wconversion error policy.",
+      "original_sha256": "4bf68f778167fc35309b57f95ab43ba3d769b1c6edbd9446cf638b1821d91822",
+      "compiled_sha256": "7a8e88484f74767132846c37f76ea8108b4915c4c2b8adc162ff38f4658e0d5c",
+      "compiled_file": "project/patched/thread.cc"
+    },
+    {
+      "source": "runtime/thread_linux.cc",
+      "old": "static constexpr int kHostAltSigStackSize =",
+      "new": "static const int kHostAltSigStackSize =",
+      "reason": "Modern glibc MINSIGSTKSZ can call sysconf; it is not a C++ constant expression. Keep the original expression and use runtime const initialization.",
+      "original_sha256": "a80aa91257b408ba5bbbfe3f0cc210bb88974fa78343d8b1c6c149a876748393",
+      "compiled_sha256": "e74d9876606254487963af8e5108b4fb5e8ee292689d1b016a32754fbef65b8f",
+      "compiled_file": "project/patched/thread_linux.cc"
+    }
+  ],
+  "include_adjustments": [
+    {
+      "header": "odr_statslog/odr_statslog.h",
+      "include_directory": "/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/odrefresh/include",
+      "source_file": "source/art/odrefresh/include/odr_statslog/odr_statslog.h",
+      "reason": "Unique genuine ART header; diagnostic include-path completion, no generated-header substitute"
+    }
+  ],
+  "generated_headers": [
+    {
+      "file": "generated/asm_defines.h",
+      "sha256": "9651a1482560746b6cf080b1515c07abb19df88db9bbd345a5eba23b72835d2a",
+      "constants": 176,
+      "generator": "Original pinned ART asm_defines.cc -> target assembly -> original make_header.py"
+    }
+  ],
+  "generator_steps": [
+    {
+      "command": [
+        "cmake",
+        "--build",
+        "/home/runner/work/androdos/androdos/artifacts/art-probe-results/build",
+        "--target",
+        "art_layout_assembly",
+        "--verbose"
+      ],
+      "exit": 0,
+      "seconds": 4.157148969000001,
+      "log": "layout-assembly.log"
+    },
+    {
+      "command": [
+        "/usr/bin/python",
+        "/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/tools/cpp-define-generator/make_header.py",
+        "/home/runner/work/androdos/androdos/artifacts/art-probe-results/generated/asm_defines.s"
+      ],
+      "exit": 0,
+      "seconds": 0.026859625000000165,
+      "log": "layout-header.log"
+    }
+  ],
+  "probe_configuration": {
+    "defines": [
+      "NDEBUG",
+      "ART_BASE_ADDRESS=0x70000000",
+      "ART_DEFAULT_GC_TYPE_IS_CMC",
+      "ART_USE_TLAB=1",
+      "ART_USE_GENERATIONAL_GC=1",
+      "ART_PAGE_SIZE_AGNOSTIC=1",
+      "ART_FRAME_SIZE_LIMIT=1744",
+      "ART_STACK_OVERFLOW_GAP_arm=8192",
+      "ART_STACK_OVERFLOW_GAP_arm64=8192",
+      "ART_STACK_OVERFLOW_GAP_riscv64=8192",
+      "ART_STACK_OVERFLOW_GAP_x86=8192",
+      "ART_STACK_OVERFLOW_GAP_x86_64=8192"
+    ],
+    "art_base_address": "0x70000000",
+    "source": "platform/build/soong android/config.go, Android 16 r1; LibartImgHostBaseAddress/LibartImgDeviceBaseAddress",
+    "full_soong_flags_reproduced": false
+  },
+  "objects": [
+    {
+      "file": "build/CMakeFiles/art_probe_9.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/sigchainlib/sigchain.cc.o",
+      "bytes": 28144,
+      "sha256": "582424b9fa0afe7822cee9e830c658abc84275744b5b5cba91176ffd326ab144"
+    },
+    {
+      "file": "build/CMakeFiles/art_probe_2.dir/patched/thread.cc.o",
+      "bytes": 2229944,
+      "sha256": "f2017fb12f3d31309aa582a68614eeab805634fdb009e21046e1a1b8a22a0e92"
+    },
+    {
+      "file": "build/CMakeFiles/art_probe_0.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/dalvikvm/dalvikvm.cc.o",
+      "bytes": 63656,
+      "sha256": "25c0950a31f50f8363188c82b9901095422eb6f178fff27257ef47f432cb7117"
+    },
+    {
+      "file": "build/CMakeFiles/art_probe_4.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/runtime/runtime_linux.cc.o",
+      "bytes": 10816,
+      "sha256": "0d377957adb54b8b45adddbfd6c68a1843edbc06ccbf9cd34bd8629b9f2a3d7a"
+    },
+    {
+      "file": "build/CMakeFiles/art_apex_generated.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/generated-apex/cpp/com_android_apex.cpp.o",
+      "bytes": 145552,
+      "sha256": "a1916f539288c8b92a0e81623db8a5a81e4bd1ad1a20bb3329b750a78f3f231a"
+    },
+    {
+      "file": "build/CMakeFiles/art_apex_generated.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/generated-apex/cpp/com_android_apex_enums.cpp.o",
+      "bytes": 776,
+      "sha256": "0b608e240c7df40ad38c1cc2ca0084dc38029825aeb770ab10c3406f4252484c"
+    },
+    {
+      "file": "build/CMakeFiles/art_probe_1.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/runtime/runtime.cc.o",
+      "bytes": 2779624,
+      "sha256": "4b6d05c034786e5e3b59daffdedcda2bc274acf8accf42d6e753533b5b5df8b8"
+    },
+    {
+      "file": "build/CMakeFiles/art_probe_10.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/libnativebridge/native_bridge.cc.o",
+      "bytes": 25016,
+      "sha256": "539ba90ba8814666605d2f787949ce254dbcb36374e42595e00f9c7f59fdb56e"
+    },
+    {
+      "file": "build/CMakeFiles/art_probe_6.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/runtime/jni/java_vm_ext.cc.o",
+      "bytes": 980896,
+      "sha256": "2b0dca19139b8020cc266ffb76ae43a4727cad4ea00a0ff3f749e61ef2a5bbf4"
+    },
+    {
+      "file": "build/CMakeFiles/art_probe_5.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/runtime/monitor_linux.cc.o",
+      "bytes": 1136,
+      "sha256": "506198e0dd7d3f6ed9af78ce54d87537328c20966f6f7209be8e2ec39552d5ff"
+    },
+    {
+      "file": "build/CMakeFiles/art_probe_7.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/libartbase/base/mem_map.cc.o",
+      "bytes": 271272,
+      "sha256": "0c4f0ebda657121493dab84e4d56749ad58883977507676b5c025c44d4668722"
+    },
+    {
+      "file": "build/CMakeFiles/art_probe_3.dir/patched/thread_linux.cc.o",
+      "bytes": 14488,
+      "sha256": "857b9e124bf37604e690f5509e63c7d99c9330ca6b9635997be1076db3c2cb95"
+    },
+    {
+      "file": "build/CMakeFiles/art_probe_11.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/libartpalette/apex/palette.cc.o",
+      "bytes": 13648,
+      "sha256": "076a568dfd50ac7c8228480cd80275ed34de92b2d741ef298be373e2b3ae86d2"
+    },
+    {
+      "file": "build/CMakeFiles/art_probe_8.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/runtime/base/mutex.cc.o",
+      "bytes": 265248,
+      "sha256": "ce58254034b6c975220c2b472c3a151f3addc46f72fcd8ce1122a2a645f6912b"
+    }
+  ],
+  "full_art_build_attempted": false,
+  "libart_linked": false,
+  "java_executed": false,
+  "apk_executed": false,
+  "full_report_sha256": "b4c7eab92cea68c0b46e44c2a7a56c3dc9d0e62f9cae5f0effe84d5050fb3960",
+  "workflow_commit": "d8da83d00c1933798a5c64248f2e550c2c09111a",
+  "setup": [
+    {
+      "command": [
+        "cmake",
+        "-S",
+        "/home/runner/work/androdos/androdos/artifacts/art-probe-results/project",
+        "-B",
+        "/home/runner/work/androdos/androdos/artifacts/art-probe-results/build",
+        "-G",
+        "Ninja",
+        "-DCMAKE_CXX_COMPILER=/usr/bin/clang++-18"
+      ],
+      "exit": 0,
+      "seconds": 3.800745216000003,
+      "log": "configure.log"
+    }
+  ],
+  "compiler_identification": [
+    "-- The CXX compiler identification is Clang 18.1.3"
+  ],
+  "aconfig": {
+    "mode": "test",
+    "production_configuration": false,
+    "release_values_supplied": false,
+    "tool": {
+      "project": "platform/prebuilts/build-tools",
+      "commit": "8c01d80d728e5bf542e7d754064994d3f1107a7d",
+      "path": "linux-x86/bin/aconfig",
+      "url": "https://android.googlesource.com/platform/prebuilts/build-tools/+/8c01d80d728e5bf542e7d754064994d3f1107a7d/linux-x86/bin/aconfig?format=TEXT",
+      "bytes": 2259064,
+      "sha256": "7fb0fcf13b5bba797bf08b955478a155c70de60c726a0b3d7a0b21606155449a"
+    },
+    "files": [
+      {
+        "file": "generated-flags/generator-1.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "file": "generated-flags/flags.cache",
+        "bytes": 2295,
+        "sha256": "f1dbe2a83abd019c5749a1288bad23104d81eb42737721ff0d644e5b95001535"
+      },
+      {
+        "file": "generated-flags/com_android_art_flags.cc",
+        "bytes": 5988,
+        "sha256": "583ecadf31879b33c44bfaf39ef95e7651e5dd3d6f7f8ae5b76316ab755ef114"
+      },
+      {
+        "file": "generated-flags/generator-0.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "file": "generated-flags/include/com_android_art_flags.h",
+        "bytes": 3653,
+        "sha256": "961bbde4a84c67132759b899b2c9023cce5df9e369b6925cc0947f77ffb94c2b"
+      }
+    ]
+  },
+  "apex_generation": {
+    "status": "generated-not-runtime",
+    "inputs_verified": true,
+    "files": [
+      {
+        "file": "generated-apex/cpp/com_android_apex.cpp",
+        "bytes": 12446,
+        "sha256": "6b9002e2b63c61684e3357c96cdad6f6a2277b15bb4afcdcf40cfaab30194700"
+      },
+      {
+        "file": "generated-apex/cpp/com_android_apex_enums.cpp",
+        "bytes": 162,
+        "sha256": "ea8338d74e3274e89c3ed8b8ea1d4b02cd569e021e233ba03dab6d5f9ad5bc60"
+      },
+      {
+        "file": "generated-apex/cpp/include/com_android_apex.h",
+        "bytes": 3431,
+        "sha256": "49b71b1c0cc34520a7306bb610128b74e270aa618dda4aefbf61a1d60db4c9fd"
+      },
+      {
+        "file": "generated-apex/cpp/include/com_android_apex_enums.h",
+        "bytes": 247,
+        "sha256": "98b0429fdadd51001d157acd60ce9776a427e8c7c9090fae106aa0c703bf4b77"
+      }
+    ],
+    "steps": [
+      {
+        "command": [
+          "/usr/bin/java",
+          "-version"
+        ],
+        "exit": 0,
+        "log": "java-version.log"
+      },
+      {
+        "command": [
+          "/usr/bin/javac",
+          "-version"
+        ],
+        "exit": 0,
+        "log": "javac-version.log"
+      },
+      {
+        "command": [
+          "/usr/bin/javac",
+          "--release",
+          "8",
+          "-encoding",
+          "UTF-8",
+          "-d",
+          "/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/generated-apex/classes",
+          "@/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/generated-apex/javac-sources.txt"
+        ],
+        "exit": 0,
+        "log": "xsdc-javac.log"
+      },
+      {
+        "command": [
+          "/usr/bin/java",
+          "-cp",
+          "/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/generated-apex/classes",
+          "com.android.xsdc.Main",
+          "/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/system/apex/apexd/ApexInfoList.xsd",
+          "-p",
+          "com.android.apex",
+          "-o",
+          "/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/generated-apex/cpp",
+          "-c",
+          "-w",
+          "-t",
+          "-r",
+          "apex-info-list"
+        ],
+        "exit": 0,
+        "log": "xsdc-generate.log"
+      }
+    ]
+  },
+  "apex_generated_compilation": {
+    "command": [
+      "cmake",
+      "--build",
+      "/home/runner/work/androdos/androdos/artifacts/art-probe-results/build",
+      "--config",
+      "Release",
+      "--target",
+      "art_apex_generated",
+      "--verbose"
+    ],
+    "exit": 0,
+    "seconds": 1.477408743999998,
+    "log": "apex-generated-compile.log",
+    "compiler_errors": []
+  },
+  "apex_parser_roundtrip": {
+    "status": "passed",
+    "link": {
+      "command": [
+        "cmake",
+        "--build",
+        "/home/runner/work/androdos/androdos/artifacts/art-probe-results/build",
+        "--config",
+        "Release",
+        "--target",
+        "art_apex_roundtrip",
+        "--verbose"
+      ],
+      "exit": 0,
+      "seconds": 0.5306239159999997,
+      "log": "apex-roundtrip-link.log"
+    },
+    "diagnostics": "Change Dir: '/home/runner/work/androdos/androdos/artifacts/art-probe-results/build'\n\nRun Build Command(s): /usr/local/bin/ninja -v art_apex_roundtrip\n[1/3] /usr/bin/clang++-18  -I/home/runner/work/androdos/androdos/artifacts/art-probe-results/generated -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/generated-flags/include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/generated-apex/cpp/include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/runtime -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/libartbase -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/libdexfile -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/libprofile -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/libartpalette/include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/libnativebridge/include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/libnativeloader/include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/system/libbase/include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/system/logging/liblog/include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/system/core/libcutils/include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/system/core/libutils/include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/system/core/libsystem/include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/system/libziparchive/include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/external/fmtlib/include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/libnativehelper/include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/libnativehelper/include_jni -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/libnativehelper/header_only_include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/libnativehelper/include_platform -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/libnativehelper/include_platform_header_only -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/external/tinyxml2 -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/system/unwinding/libunwindstack/include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/bionic/libc/platform -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/bionic/libc/async_safe/include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/external/dlmalloc -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/external/dlmalloc/include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/tools/cpp-define-generator -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/cmdline -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/libelffile -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/sigchainlib -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/system/tools/xsdc/utils/include -std=c++20 -MD -MT CMakeFiles/art_apex_roundtrip.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/external/tinyxml2/tinyxml2.cpp.o -MF CMakeFiles/art_apex_roundtrip.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/external/tinyxml2/tinyxml2.cpp.o.d -o CMakeFiles/art_apex_roundtrip.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/external/tinyxml2/tinyxml2.cpp.o -c /home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/external/tinyxml2/tinyxml2.cpp\n[2/3] /usr/bin/clang++-18  -I/home/runner/work/androdos/androdos/artifacts/art-probe-results/generated -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/generated-flags/include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/generated-apex/cpp/include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/runtime -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/libartbase -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/libdexfile -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/libprofile -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/libartpalette/include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/libnativebridge/include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/libnativeloader/include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/system/libbase/include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/system/logging/liblog/include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/system/core/libcutils/include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/system/core/libutils/include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/system/core/libsystem/include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/system/libziparchive/include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/external/fmtlib/include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/libnativehelper/include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/libnativehelper/include_jni -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/libnativehelper/header_only_include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/libnativehelper/include_platform -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/libnativehelper/include_platform_header_only -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/external/tinyxml2 -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/system/unwinding/libunwindstack/include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/bionic/libc/platform -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/bionic/libc/async_safe/include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/external/dlmalloc -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/external/dlmalloc/include -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/tools/cpp-define-generator -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/cmdline -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/libelffile -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/sigchainlib -I/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/system/tools/xsdc/utils/include -std=c++20 -MD -MT CMakeFiles/art_apex_roundtrip.dir/home/runner/work/androdos/androdos/art/apex-roundtrip.cc.o -MF CMakeFiles/art_apex_roundtrip.dir/home/runner/work/androdos/androdos/art/apex-roundtrip.cc.o.d -o CMakeFiles/art_apex_roundtrip.dir/home/runner/work/androdos/androdos/art/apex-roundtrip.cc.o -c /home/runner/work/androdos/androdos/art/apex-roundtrip.cc\n[3/3] : && /usr/bin/clang++-18  -Xlinker --dependency-file=CMakeFiles/art_apex_roundtrip.dir/link.d CMakeFiles/art_apex_generated.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/generated-apex/cpp/com_android_apex.cpp.o CMakeFiles/art_apex_generated.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/generated-apex/cpp/com_android_apex_enums.cpp.o CMakeFiles/art_apex_roundtrip.dir/home/runner/work/androdos/androdos/art/apex-roundtrip.cc.o CMakeFiles/art_apex_roundtrip.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/external/tinyxml2/tinyxml2.cpp.o -o art_apex_roundtrip   && :\n\n",
+    "compiler_errors": [],
+    "execution": {
+      "command": [
+        "/home/runner/work/androdos/androdos/artifacts/art-probe-results/build/art_apex_roundtrip"
+      ],
+      "exit": 0,
+      "seconds": 0.0014049019999973211,
+      "log": "apex-roundtrip-run.log"
+    },
+    "output": "APEX parser: metadata, optional fields, writer round-trip, malformed XML and wrong-root checks passed.\n"
+  },
+  "source_snapshot": {
+    "art_commit": "ed6c006bd06ae060bd9698fd2cb25c4865512ec3",
+    "archives_verified": 14,
+    "files": 3807,
+    "bytes": 79677335,
+    "links": [
+      {
+        "path": "art/tools/ahat/.clang-format",
+        "target": "../../.clang-format-java-2",
+        "materialized": true
+      },
+      {
+        "path": "art/tools/dexfuzz/.clang-format",
+        "target": "../../.clang-format-java-2",
+        "materialized": true
+      },
+      {
+        "path": "system/libbase/.clang-format",
+        "target": "../../build/soong/scripts/system-clang-format-2",
+        "materialized": false
+      },
+      {
+        "path": "system/logging/.clang-format",
+        "target": ".clang-format-4",
+        "materialized": false
+      },
+      {
+        "path": "system/logging/.clang-format-2",
+        "target": "../../build/soong/scripts/system-clang-format-2",
+        "materialized": false
+      },
+      {
+        "path": "system/logging/.clang-format-4",
+        "target": "../../build/soong/scripts/system-clang-format",
+        "materialized": false
+      },
+      {
+        "path": "system/logging/liblog/.clang-format",
+        "target": "../.clang-format-2",
+        "materialized": false
+      },
+      {
+        "path": "system/logging/liblog/include_vndk/android",
+        "target": "../include/android",
+        "materialized": false
+      },
+      {
+        "path": "system/logging/liblog/include_vndk/log/log_id.h",
+        "target": "../../include/log/log_id.h",
+        "materialized": true
+      },
+      {
+        "path": "system/logging/liblog/include_vndk/log/log_main.h",
+        "target": "../../include/log/log_main.h",
+        "materialized": true
+      },
+      {
+        "path": "system/logging/liblog/include_vndk/log/log_properties.h",
+        "target": "../../include/log/log_properties.h",
+        "materialized": true
+      },
+      {
+        "path": "system/logging/liblog/include_vndk/log/log_radio.h",
+        "target": "../../include/log/log_radio.h",
+        "materialized": true
+      },
+      {
+        "path": "system/logging/liblog/include_vndk/log/log_read.h",
+        "target": "../../include/log/log_read.h",
+        "materialized": true
+      },
+      {
+        "path": "system/logging/liblog/include_vndk/log/log_safetynet.h",
+        "target": "../../include/log/log_safetynet.h",
+        "materialized": true
+      },
+      {
+        "path": "system/logging/liblog/include_vndk/log/log_system.h",
+        "target": "../../include/log/log_system.h",
+        "materialized": true
+      },
+      {
+        "path": "system/logging/logd/.clang-format",
+        "target": "../.clang-format-4",
+        "materialized": false
+      },
+      {
+        "path": "system/logging/rust/rustfmt.toml",
+        "target": "../../../build/soong/scripts/rustfmt.toml",
+        "materialized": false
+      },
+      {
+        "path": "system/core/libcutils/include/cutils/android_filesystem_config.h",
+        "target": "../private/android_filesystem_config.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libcutils/include_outside_system/cutils/android_filesystem_config.h",
+        "target": "../../include/private/android_filesystem_config.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libcutils/include_outside_system/cutils/android_get_control_file.h",
+        "target": "../../include/cutils/android_get_control_file.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libcutils/include_outside_system/cutils/android_reboot.h",
+        "target": "../../include/cutils/android_reboot.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libcutils/include_outside_system/cutils/ashmem.h",
+        "target": "../../include/cutils/ashmem.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libcutils/include_outside_system/cutils/atomic.h",
+        "target": "../../include/cutils/atomic.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libcutils/include_outside_system/cutils/bitops.h",
+        "target": "../../include/cutils/bitops.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libcutils/include_outside_system/cutils/compiler.h",
+        "target": "../../include/cutils/compiler.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libcutils/include_outside_system/cutils/config_utils.h",
+        "target": "../../include/cutils/config_utils.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libcutils/include_outside_system/cutils/fs.h",
+        "target": "../../include/cutils/fs.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libcutils/include_outside_system/cutils/hashmap.h",
+        "target": "../../include/cutils/hashmap.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libcutils/include_outside_system/cutils/iosched_policy.h",
+        "target": "../../include/cutils/iosched_policy.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libcutils/include_outside_system/cutils/klog.h",
+        "target": "../../include/cutils/klog.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libcutils/include_outside_system/cutils/list.h",
+        "target": "../../include/cutils/list.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libcutils/include_outside_system/cutils/log.h",
+        "target": "../../include/cutils/log.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libcutils/include_outside_system/cutils/memory.h",
+        "target": "../../include/cutils/memory.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libcutils/include_outside_system/cutils/misc.h",
+        "target": "../../include/cutils/misc.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libcutils/include_outside_system/cutils/multiuser.h",
+        "target": "../../include/cutils/multiuser.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libcutils/include_outside_system/cutils/native_handle.h",
+        "target": "../../include/cutils/native_handle.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libcutils/include_outside_system/cutils/partition_utils.h",
+        "target": "../../include/cutils/partition_utils.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libcutils/include_outside_system/cutils/properties.h",
+        "target": "../../include/cutils/properties.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libcutils/include_outside_system/cutils/qtaguid.h",
+        "target": "../../include/cutils/qtaguid.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libcutils/include_outside_system/cutils/record_stream.h",
+        "target": "../../include/cutils/record_stream.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libcutils/include_outside_system/cutils/sched_policy.h",
+        "target": "../../include/cutils/sched_policy.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libcutils/include_outside_system/cutils/sockets.h",
+        "target": "../../include/cutils/sockets.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libcutils/include_outside_system/cutils/str_parms.h",
+        "target": "../../include/cutils/str_parms.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libcutils/include_outside_system/cutils/trace.h",
+        "target": "../../include/cutils/trace.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libcutils/include_outside_system/cutils/uevent.h",
+        "target": "../../include/cutils/uevent.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libutils/include/utils/Errors.h",
+        "target": "../../binder/include/utils/Errors.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libutils/include/utils/LightRefBase.h",
+        "target": "../../binder/include/utils/LightRefBase.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libutils/include/utils/RefBase.h",
+        "target": "../../binder/include/utils/RefBase.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libutils/include/utils/String16.h",
+        "target": "../../binder/include/utils/String16.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libutils/include/utils/String8.h",
+        "target": "../../binder/include/utils/String8.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libutils/include/utils/StrongPointer.h",
+        "target": "../../binder/include/utils/StrongPointer.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libutils/include/utils/TypeHelpers.h",
+        "target": "../../binder/include/utils/TypeHelpers.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libutils/include/utils/Unicode.h",
+        "target": "../../binder/include/utils/Unicode.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libutils/include/utils/Vector.h",
+        "target": "../../binder/include/utils/Vector.h",
+        "materialized": true
+      },
+      {
+        "path": "system/core/libutils/include/utils/VectorImpl.h",
+        "target": "../../binder/include/utils/VectorImpl.h",
+        "materialized": true
+      }
+    ],
+    "complete_soong_checkout": false,
+    "files_before_apex_inputs": 3741,
+    "apex_supplemental_files_verified": 66
+  },
+  "source_manifest_sha256": "ddfe09db0d9d6d64ea8a8aed5b174d1bf1de2d5e7783753eed803a91667c244d",
+  "units": [
+    {
+      "source": "art/dalvikvm/dalvikvm.cc",
+      "source_sha256": "9e8e1713135307d66298a3bd44c725c505932bcbf5f15e52175ea29dd17ebefc",
+      "exit": 0,
+      "missing_headers": [],
+      "attempts": [
+        {
+          "command": [
+            "cmake",
+            "--build",
+            "/home/runner/work/androdos/androdos/artifacts/art-probe-results/build",
+            "--config",
+            "Release",
+            "--target",
+            "art_probe_0",
+            "--verbose"
+          ],
+          "exit": 0,
+          "seconds": 1.5796420439999963,
+          "log": "unit-0-attempt-0.log"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "source": "art/runtime/runtime.cc",
+      "source_sha256": "cfd9fb7f24e211718c43f32f5d571d821a6757b126c0758d9b0827a4b48dcbd7",
+      "exit": 0,
+      "missing_headers": [],
+      "attempts": [
+        {
+          "command": [
+            "cmake",
+            "--build",
+            "/home/runner/work/androdos/androdos/artifacts/art-probe-results/build",
+            "--config",
+            "Release",
+            "--target",
+            "art_probe_1",
+            "--verbose"
+          ],
+          "exit": 1,
+          "seconds": 5.225048438999998,
+          "log": "unit-1-attempt-0.log"
+        },
+        {
+          "command": [
+            "cmake",
+            "--build",
+            "/home/runner/work/androdos/androdos/artifacts/art-probe-results/build",
+            "--config",
+            "Release",
+            "--target",
+            "art_probe_1",
+            "--verbose"
+          ],
+          "exit": 0,
+          "seconds": 7.90012754,
+          "log": "unit-1-attempt-1.log"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "source": "art/runtime/thread.cc",
+      "source_sha256": "4bf68f778167fc35309b57f95ab43ba3d769b1c6edbd9446cf638b1821d91822",
+      "exit": 0,
+      "missing_headers": [],
+      "attempts": [
+        {
+          "command": [
+            "cmake",
+            "--build",
+            "/home/runner/work/androdos/androdos/artifacts/art-probe-results/build",
+            "--config",
+            "Release",
+            "--target",
+            "art_probe_2",
+            "--verbose"
+          ],
+          "exit": 0,
+          "seconds": 7.472266498000003,
+          "log": "unit-2-attempt-0.log"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "source": "art/runtime/thread_linux.cc",
+      "source_sha256": "a80aa91257b408ba5bbbfe3f0cc210bb88974fa78343d8b1c6c149a876748393",
+      "exit": 0,
+      "missing_headers": [],
+      "attempts": [
+        {
+          "command": [
+            "cmake",
+            "--build",
+            "/home/runner/work/androdos/androdos/artifacts/art-probe-results/build",
+            "--config",
+            "Release",
+            "--target",
+            "art_probe_3",
+            "--verbose"
+          ],
+          "exit": 0,
+          "seconds": 2.147547238999998,
+          "log": "unit-3-attempt-0.log"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "source": "art/runtime/runtime_linux.cc",
+      "source_sha256": "22d64996826e7cc5e632fec6f60da25cf7c1bd437373b7c6ea7867e0c47d12d9",
+      "exit": 0,
+      "missing_headers": [],
+      "attempts": [
+        {
+          "command": [
+            "cmake",
+            "--build",
+            "/home/runner/work/androdos/androdos/artifacts/art-probe-results/build",
+            "--config",
+            "Release",
+            "--target",
+            "art_probe_4",
+            "--verbose"
+          ],
+          "exit": 0,
+          "seconds": 2.3685562380000036,
+          "log": "unit-4-attempt-0.log"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "source": "art/runtime/monitor_linux.cc",
+      "source_sha256": "9de533d96f07b42e7cddc7a2e221b561abedbcf62a5db94f54e4470f6e2eaf72",
+      "exit": 0,
+      "missing_headers": [],
+      "attempts": [
+        {
+          "command": [
+            "cmake",
+            "--build",
+            "/home/runner/work/androdos/androdos/artifacts/art-probe-results/build",
+            "--config",
+            "Release",
+            "--target",
+            "art_probe_5",
+            "--verbose"
+          ],
+          "exit": 0,
+          "seconds": 1.655621011000001,
+          "log": "unit-5-attempt-0.log"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "source": "art/runtime/jni/java_vm_ext.cc",
+      "source_sha256": "9df185cc3b9dca4a41ed7b5a6e8c1efbfd3abb8d5329cd458ee4a660e90acb3f",
+      "exit": 0,
+      "missing_headers": [],
+      "attempts": [
+        {
+          "command": [
+            "cmake",
+            "--build",
+            "/home/runner/work/androdos/androdos/artifacts/art-probe-results/build",
+            "--config",
+            "Release",
+            "--target",
+            "art_probe_6",
+            "--verbose"
+          ],
+          "exit": 0,
+          "seconds": 6.011200086000002,
+          "log": "unit-6-attempt-0.log"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "source": "art/libartbase/base/mem_map.cc",
+      "source_sha256": "1ee9c235ef433c4885dffdd24c01d2006fb58044bb59d55affca25035606a4f4",
+      "exit": 0,
+      "missing_headers": [],
+      "attempts": [
+        {
+          "command": [
+            "cmake",
+            "--build",
+            "/home/runner/work/androdos/androdos/artifacts/art-probe-results/build",
+            "--config",
+            "Release",
+            "--target",
+            "art_probe_7",
+            "--verbose"
+          ],
+          "exit": 0,
+          "seconds": 1.9813431569999977,
+          "log": "unit-7-attempt-0.log"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "source": "art/runtime/base/mutex.cc",
+      "source_sha256": "623b5e6be76482975b609eb507c4eff84dbfed077792475a0b5e1a7c543d1456",
+      "exit": 0,
+      "missing_headers": [],
+      "attempts": [
+        {
+          "command": [
+            "cmake",
+            "--build",
+            "/home/runner/work/androdos/androdos/artifacts/art-probe-results/build",
+            "--config",
+            "Release",
+            "--target",
+            "art_probe_8",
+            "--verbose"
+          ],
+          "exit": 0,
+          "seconds": 4.421721438000006,
+          "log": "unit-8-attempt-0.log"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "source": "art/sigchainlib/sigchain.cc",
+      "source_sha256": "737cebbed58dfc44a840034f0be6912819de17b2cdb44644af5ea54e06b50677",
+      "exit": 0,
+      "missing_headers": [],
+      "attempts": [
+        {
+          "command": [
+            "cmake",
+            "--build",
+            "/home/runner/work/androdos/androdos/artifacts/art-probe-results/build",
+            "--config",
+            "Release",
+            "--target",
+            "art_probe_9",
+            "--verbose"
+          ],
+          "exit": 0,
+          "seconds": 0.2844220409999991,
+          "log": "unit-9-attempt-0.log"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "source": "art/libnativebridge/native_bridge.cc",
+      "source_sha256": "2cf281c38fb09fa24bfa2a58fa38114adb00bf8059d00e03e559c043593efcef",
+      "exit": 0,
+      "missing_headers": [],
+      "attempts": [
+        {
+          "command": [
+            "cmake",
+            "--build",
+            "/home/runner/work/androdos/androdos/artifacts/art-probe-results/build",
+            "--config",
+            "Release",
+            "--target",
+            "art_probe_10",
+            "--verbose"
+          ],
+          "exit": 0,
+          "seconds": 0.10888008799999227,
+          "log": "unit-10-attempt-0.log"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "source": "art/libartpalette/apex/palette.cc",
+      "source_sha256": "1077c02ee9c4c59dd0aacd339ca4a2abe8fa48260055839c08f0d7fb4842f856",
+      "exit": 0,
+      "missing_headers": [],
+      "attempts": [
+        {
+          "command": [
+            "cmake",
+            "--build",
+            "/home/runner/work/androdos/androdos/artifacts/art-probe-results/build",
+            "--config",
+            "Release",
+            "--target",
+            "art_probe_11",
+            "--verbose"
+          ],
+          "exit": 0,
+          "seconds": 0.3272314710000046,
+          "log": "unit-11-attempt-0.log"
+        }
+      ],
+      "errors": []
+    }
+  ]
+}
