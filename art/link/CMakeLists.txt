@@ -65,7 +65,8 @@ else()
   target_compile_definitions(ziparchive_original PRIVATE ZLIB_CONST _FILE_OFFSET_BITS=64 INCFS_SUPPORT_DISABLED=1)
   target_link_libraries(ziparchive_original PRIVATE base_original log_original ZLIB::ZLIB)
   strict_library(ziparchive_original)
-  # Genuine APEX client: no palette_fake source. No smoke test calls its absent backend.
+  # Genuine APEX client. host-dex supplies the explicit Linux tracing port below;
+  # the existing host-foundation profile still has no dynamically loaded backend.
   add_library(artpalette_original SHARED "${A}/libartpalette/apex/palette.cc")
   target_link_libraries(artpalette_original PRIVATE log_original ${CMAKE_DL_LIBS})
   add_library(tinyxml2_original STATIC "${AOSP_SOURCE}/external/tinyxml2/tinyxml2.cpp")

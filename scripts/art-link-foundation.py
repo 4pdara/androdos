@@ -178,7 +178,7 @@ def main():
                 'other_apis': 'Original client returns PALETTE_STATUS_NOT_SUPPORTED',
                 'source_sha256': hashlib.sha256((root / 'art/link/palette-host.cc').read_bytes()).hexdigest(),
                 'production_android_backend': False, 'windows_backend': False}
-            report['palette_system_backend_supplied'] = True
+            report['palette_host_backend_supplied'] = True
             config.append('-DANDRODOS_DEX_STAGE=ON')
         step, output = run(config, 'configure')
         if step['exit']:
