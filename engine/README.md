@@ -1,7 +1,7 @@
 # AndroDos independent engine: native ELF execution and guest resource ABI
 
 This directory is our own implementation. It does not launch, download or
-link against Gesher, Win.apk or Andruna. It is an bounded native execution
+link against Gesher, Win.apk or Andruna. It is a bounded native execution
 foundation, not an APK runtime yet.
 
 The selected architecture is to connect AOSP's ART and Android framework to
@@ -33,8 +33,9 @@ in this milestone.
 - Timeouts, guest crashes and invalid guest input are errors. There is no
   unrestricted guest-execution fallback.
 
-The test fixture is compiled for an Android ELF target, without bionic. It uses our small **test ABI**, not JNI or Android
-syscalls. Its callback performs real Windows file I/O inside the restricted
+Baseline probes are compiled for an Android ELF target without a bionic
+runtime; the selected-component experiment below adds two upstream bionic
+source files. The probes use our small **test ABI**, not JNI or Android syscalls. Its callback performs real Windows file I/O inside the restricted
 child. The loader does not yet support static TLS, symbol versions, finalizers, cyclic
 dependencies, packed relocations, Linux syscalls, JNI, ART, Android services,
 Activities, graphics or APK launch. Unsupported dynamic features and relocation types fail explicitly.
@@ -61,9 +62,9 @@ ARM64 canary checks x1-x17, v0-v31 and NZCV across a descriptor call. Invalid
 module/offset lookups terminate only the restricted child. Portable storage
 tests also exercise eight-context limits and 1,000 attach/detach cycles.
 
-Source review is pinned in `aosp-sources.lock.json`. CI verifies seven source
-file hashes with `scripts/audit-engine-aosp.py`; it does not build ART or
-bionic. Native TLS fixtures use an Android API 35 target without libc.
+Source review is pinned in `aosp-sources.lock.json`. CI verifies twelve source
+file hashes with `scripts/audit-engine-aosp.py`. The selected-component build
+described below compiles two upstream sources; full ART/bionic are not built. Native TLS fixtures use an Android API 35 target without libc.
 See [AOSP requirements](../docs/AOSP-BRINGUP.md) and
 [verified TLS results](../docs/ENGINE-TLS-VALIDATION.md).
 
@@ -99,6 +100,24 @@ AppContainer remains the OS boundary.
 [Verified resource results](../docs/ENGINE-RESOURCES-VALIDATION.md) record
 39 integration cases per Windows platform, including worker-side file denial,
 TLS separation, constructor-created workers and automatic resource cleanup.
+
+## First compiled AOSP components
+
+`pthread_once.cpp` and `__cxa_guard.cpp` from the pinned bionic source are now
+compiled unchanged and linked with our private-futex port into
+`libandrodos_aosp_once.so`. [The component port](aosp/README.md) documents the
+three build interface headers and the supported wait/wake subset. This is not
+an upstream full libc/libstdc++/ART build, nor a Linux syscall implementation.
+
+The host synchronization interface also accepts writable ELF data outside
+GNU_RELRO. Modules stay mapped through worker teardown. The guest tests prove
+actual compiler-generated local-static guards, one-time initialization under
+contention, abort/retry, publication of initialized data and private worker TLS.
+The source, compiler version, object hashes, baseline diagnostics and Windows
+results are preserved in the build artifacts and
+[verified AOSP results](../docs/ENGINE-AOSP-VALIDATION.md). There are now 42
+integration cases per Windows platform; C++ unwinding/fork/cancellation remain
+unsupported.
 
 ## Running
 
@@ -154,7 +173,7 @@ These are test-runtime limits, not a production Android compatibility contract.
 1. Extend the loader and Linux ABI only against bounded, versioned bionic
    and ART requirements. Connect the resource implementation to a verified bionic/POSIX contract, add static TLS and syscalls with real guest tests; extend the bounded linker
    against the pinned build rather than claiming a complete ELF implementation.
-2. Pin AOSP sources and produce our own builds. Run ART Java code inside
+2. Extend the pinned selected-component builds toward ART bring-up. Run ART Java code inside
    this boundary, including file and peer-denial controls.
 3. Start a real APK through the framework lifecycle and prove onCreate and
    onResume, then a visible Android frame and input.

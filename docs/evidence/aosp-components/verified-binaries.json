@@ -1,0 +1,67 @@
+{
+  "source_commit": "8809f7e4c2f39c5e042b0b1dfa87b95884928580",
+  "workflow_run": 46649604890,
+  "workflow_url": "https://github.com/4pdara/androdos/actions/runs/46649604890",
+  "artifacts": [
+    {
+      "id": 15489512625,
+      "name": "native-engine-windows-11-arm",
+      "digest": "sha256:42e8baaccaac3ccde083aa9a71478a461dafa21688a38d8199199e09cbe3f15a",
+      "size_in_bytes": 296928
+    },
+    {
+      "id": 15489272598,
+      "name": "native-engine-windows-2022",
+      "digest": "sha256:a1f2a6f776eebe05a227fd3417d0d26d4368ec4ed94cc5af85667bea646e3983",
+      "size_in_bytes": 303964
+    },
+    {
+      "id": 15489032427,
+      "name": "engine-elf-fixtures",
+      "digest": "sha256:198cfd9606f9a80e34f7c12387dc3336db03679eee40a843bc611ebcf56c1aeb",
+      "size_in_bytes": 190615
+    },
+    {
+      "id": 15488892855,
+      "name": "native-engine-windows-2025",
+      "digest": "sha256:aec4d21eeebce36124d78810adfe8f5ec471b306b1c54454efd86665d3ad600e",
+      "size_in_bytes": 305955
+    }
+  ],
+  "binaries": [
+    {
+      "platform": "windows-2022",
+      "file": "AndroDos.Engine.exe",
+      "bytes": 463360,
+      "sha256": "901658990768aecb4bc93c17b3439d2d4e7a8727c1f6a98ba2014f274421b937",
+      "pe_machine": "0x8664",
+      "cases": 42,
+      "guest_architecture": "x64",
+      "aosp_component_library": "x64/libandrodos_aosp_once.so",
+      "aosp_component_library_sha256": "31151ad8d04065de191e5e895e06dccc5ad221a9ff393a089685a069d92b0b57"
+    },
+    {
+      "platform": "windows-2025",
+      "file": "AndroDos.Engine.exe",
+      "bytes": 470016,
+      "sha256": "6ffa67bf44b0fb94e8aa6eaaccc1df60ff83a77c50939153833f39e863b6975d",
+      "pe_machine": "0x8664",
+      "cases": 42,
+      "guest_architecture": "x64",
+      "aosp_component_library": "x64/libandrodos_aosp_once.so",
+      "aosp_component_library_sha256": "31151ad8d04065de191e5e895e06dccc5ad221a9ff393a089685a069d92b0b57"
+    },
+    {
+      "platform": "windows-11-arm",
+      "file": "AndroDos.Engine.exe",
+      "bytes": 467456,
+      "sha256": "54169158665b0c4cc58262fedc42ae1c9770b6167380dccea59bd8b835d5f978",
+      "pe_machine": "0xaa64",
+      "cases": 42,
+      "guest_architecture": "arm64",
+      "aosp_component_library": "arm64/libandrodos_aosp_once.so",
+      "aosp_component_library_sha256": "9d58fb84acf94666b3515c8b35055fafc6316ab561b9619c236dc0a2dd3ef009"
+    }
+  ],
+  "verification": "Archive/PE/ELF hashes, unmodified upstream source bytes, component objects, packaged port notices and semantic Windows JSON checked after download."
+}

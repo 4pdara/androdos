@@ -1,5 +1,7 @@
 # זיכרון ותהליכונים ביוזמת האורח
 
+מסמך זה שומר את תוצאות שלב המשאבים. [תוצאות בנייה והרצה של רכיבי AOSP נבחרים](ENGINE-AOSP-VALIDATION.md) מתעדות את השלב הבא.
+
 1 בדצמבר 2026. קוד שנבדק: [`dec80c01cfad72b6aa692085c4eaad3c6fc06a5d`](https://github.com/4pdara/androdos/tree/dec80c01cfad72b6aa692085c4eaad3c6fc06a5d). [הרצת הבדיקות](https://github.com/4pdara/androdos/actions/runs/46642748902) הסתיימה בהצלחה.
 
 ## התוצאה
