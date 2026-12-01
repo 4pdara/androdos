@@ -18,7 +18,7 @@ jobs:
           persist-credentials: false
       - name: Build and sign genuine Android NativeActivity APKs
         run: python3 scripts/build-native-apk.py --output artifacts/native-apk
-      - name: Test real versioned NDK libraries and malformed metadata
+      - name: Test actual NDK baseline and parser-only version metadata
         run: |
           cmake -S engine -B build-native-format -DCMAKE_BUILD_TYPE=Release -DANDRODOS_SANITIZE=ON
           cmake --build build-native-format --target androdos-native-format-tests --parallel 2

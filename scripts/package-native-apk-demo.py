@@ -13,7 +13,7 @@ def main():
     root = Path(a.root)
     results = root / 'native-apk-results'
     summary = json.loads((results / 'summary.json').read_text())
-    if summary.get('passed') is not True or summary.get('abi') != a.abi or summary.get('positive_apks') != 2:
+    if summary.get('passed') is not True or summary.get('abi') != a.abi or summary.get('positive_apks') != 2 or summary.get('native_negative_cases') != 6:
         raise RuntimeError('Both signed APK acceptance programs must pass before packaging')
     out = root / 'native-apk-demo'
     out.mkdir()
@@ -23,7 +23,7 @@ def main():
     shutil.copy2(root / 'native-engine/AndroDos.Engine.exe', out / 'AndroDos.Engine.exe')
     for name in ['sample-a.apk', 'sample-b.apk', 'native-apk-manifest.json']:
         shutil.copy2(root / 'native-apk' / name, out / name)
-    shutil.copytree(results, out / 'validation')
+    shutil.copytree(results, out / 'validation', ignore=shutil.ignore_patterns('*.apk', '*.so'))
     for variant in ['a', 'b']:
         lines = ['@echo off', 'setlocal',
                  'set "demo_output=%TEMP%\\AndroDos-NativeApk-' + variant + '-%RANDOM%-%RANDOM%"',

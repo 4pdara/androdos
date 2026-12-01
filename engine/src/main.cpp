@@ -7,8 +7,8 @@ int wmain(int argc, wchar_t** argv) {
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
     try {
         if (argc == 2 && std::wstring(argv[1]) == L"doctor") {
-            std::cout << "{\"product\":\"AndroDos.Engine\",\"version\":\"0.8.0-dev\",\"milestone\":\"aosp-thread-keys\","
-                "\"aosp_thread_keys\":true,\"pthread_default_joinable_port\":true,\"aosp_mutex_cond_components\":true,\"aosp_once_components\":true,\"guest_resource_abi\":true,\"linux_syscalls\":false,\"bionic\":false,\"native_elf_dynamic_tls\":true,\"dependency_linker\":true,\"elf64_parser\":true,\"experimental_probe_loader\":true,\"art\":false,\"android_apk\":false,"
+            std::cout << "{\"product\":\"AndroDos.Engine\",\"version\":\"0.8.0-dev\",\"milestone\":\"native-activity-apk\","
+                "\"aosp_thread_keys\":true,\"pthread_default_joinable_port\":true,\"aosp_mutex_cond_components\":true,\"aosp_once_components\":true,\"guest_resource_abi\":true,\"linux_syscalls\":false,\"bionic\":false,\"native_activity_entry\":true,\"native_only_apk_development_fixtures\":true,\"jni\":false,\"native_elf_dynamic_tls\":true,\"dependency_linker\":true,\"elf64_parser\":true,\"experimental_probe_loader\":true,\"art\":false,\"android_apk\":false,"
                 "\"uses_external_compatibility_engine\":false,\"sandbox_self_test_required\":true}\n";
             return 0;
         }
@@ -23,7 +23,7 @@ int wmain(int argc, wchar_t** argv) {
         if (argc > 2 && std::wstring(argv[1]) == L"--internal-native") return androdos::internal_child(argc, argv, true, true);
         if (argc > 2 && std::wstring(argv[1]) == L"--internal-guest") return androdos::internal_child(argc, argv, true);
         if (argc > 2 && std::wstring(argv[1]) == L"--internal-control") return androdos::internal_child(argc, argv, false);
-        std::cerr << "AndroDos.Engine doctor | inspect-elf FILE | self-test PROBE.so\nAndroid APK and ART execution are not implemented yet.\n";
+        std::cerr << "AndroDos.Engine doctor | inspect-elf FILE | self-test PROBE.so | native-activity ELF FRESH_OUTPUT\nNativeActivity supports a finite native-only subset. Use the separate signed-fixture APK launcher. General APK, ART and JNI execution are not implemented.\n";
         return 2;
     } catch (const std::exception& error) { std::cerr << error.what() << "\n"; return 1; }
 }
