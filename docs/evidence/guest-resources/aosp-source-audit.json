@@ -1,0 +1,73 @@
+{
+  "baseline_tag": "android-16.0.0_r1",
+  "passed": true,
+  "files": [
+    {
+      "project": "bionic",
+      "commit": "09a271af557444c9a6b3f3146d6d474156fd6cdb",
+      "path": "docs/elf-tls.md",
+      "url": "https://android.googlesource.com/platform/bionic/+/09a271af557444c9a6b3f3146d6d474156fd6cdb/docs/elf-tls.md?format=TEXT",
+      "bytes": 42805,
+      "sha256": "c67db7d39ede3de6dcd490f06cb938ac9d26b2a153248d1faccbbff99eaed309",
+      "matched": true
+    },
+    {
+      "project": "bionic",
+      "commit": "09a271af557444c9a6b3f3146d6d474156fd6cdb",
+      "path": "libc/private/bionic_tls.h",
+      "url": "https://android.googlesource.com/platform/bionic/+/09a271af557444c9a6b3f3146d6d474156fd6cdb/libc/private/bionic_tls.h?format=TEXT",
+      "bytes": 5117,
+      "sha256": "59eba40a16df322e63b18a431f4014de29b005185af069652fc429e537fbced8",
+      "matched": true
+    },
+    {
+      "project": "bionic",
+      "commit": "09a271af557444c9a6b3f3146d6d474156fd6cdb",
+      "path": "libc/bionic/pthread_create.cpp",
+      "url": "https://android.googlesource.com/platform/bionic/+/09a271af557444c9a6b3f3146d6d474156fd6cdb/libc/bionic/pthread_create.cpp?format=TEXT",
+      "bytes": 19997,
+      "sha256": "2f96c237ab82c5ff7d086fd8aca842d286f0333392e01b468eda6ad8ea8afa85",
+      "matched": true
+    },
+    {
+      "project": "art",
+      "commit": "ed6c006bd06ae060bd9698fd2cb25c4865512ec3",
+      "path": "runtime/thread-current-inl.h",
+      "url": "https://android.googlesource.com/platform/art/+/ed6c006bd06ae060bd9698fd2cb25c4865512ec3/runtime/thread-current-inl.h?format=TEXT",
+      "bytes": 1344,
+      "sha256": "3489ddfb022950489eb02ed9347f4cf423da84cef51b17a217232d90d45b29ac",
+      "matched": true
+    },
+    {
+      "project": "art",
+      "commit": "ed6c006bd06ae060bd9698fd2cb25c4865512ec3",
+      "path": "runtime/thread-inl.h",
+      "url": "https://android.googlesource.com/platform/art/+/ed6c006bd06ae060bd9698fd2cb25c4865512ec3/runtime/thread-inl.h?format=TEXT",
+      "bytes": 31321,
+      "sha256": "ef8ccca6761abec94c5ab756a97b3c7a43d65dcb3a1d1c53f4446fbbdfa05812",
+      "matched": true
+    },
+    {
+      "project": "art",
+      "commit": "ed6c006bd06ae060bd9698fd2cb25c4865512ec3",
+      "path": "runtime/thread.h",
+      "url": "https://android.googlesource.com/platform/art/+/ed6c006bd06ae060bd9698fd2cb25c4865512ec3/runtime/thread.h?format=TEXT",
+      "bytes": 110049,
+      "sha256": "82c16e0c1175c706833331540db99464c24901169d33cf9a43c4f8962037252e",
+      "matched": true
+    },
+    {
+      "project": "art",
+      "commit": "ed6c006bd06ae060bd9698fd2cb25c4865512ec3",
+      "path": "runtime/Android.bp",
+      "url": "https://android.googlesource.com/platform/art/+/ed6c006bd06ae060bd9698fd2cb25c4865512ec3/runtime/Android.bp?format=TEXT",
+      "bytes": 41752,
+      "sha256": "00e2876a52af5e0e4e9000c1fb78f1e3a7c96465000968a546a85618cefc14d7",
+      "matched": true
+    }
+  ],
+  "verification": "fresh download from pinned Gitiles commits",
+  "built_art": false,
+  "built_bionic": false,
+  "android_apk_supported": false
+}

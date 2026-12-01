@@ -1,4 +1,4 @@
-# AndroDos independent engine: native ELF linker and dynamic TLS
+# AndroDos independent engine: native ELF execution and guest resource ABI
 
 This directory is our own implementation. It does not launch, download or
 link against Gesher, Win.apk or Andruna. It is an bounded native execution
@@ -67,6 +67,39 @@ bionic. Native TLS fixtures use an Android API 35 target without libc.
 See [AOSP requirements](../docs/AOSP-BRINGUP.md) and
 [verified TLS results](../docs/ENGINE-TLS-VALIDATION.md).
 
+## Guest-initiated resources
+
+The experimental `resource.h` ABI now lets ELF code allocate/protect/free
+anonymous Windows memory, create and join workers, and wait/wake on a managed
+32-bit word. The host attaches each worker to its resource and TLS contexts
+before reporting create success. Worker IDs are opaque counters, not HANDLEs.
+The explicit export registry is not a Windows DLL symbol search.
+
+ELF preparation validates all relocations and initializer targets first.
+`Image::initialize()` runs only after the host binds the resource runtime, so
+constructors can call the resource ABI. Teardown joins workers before freeing
+managed memory and before unloading ELF images. A blocked teardown is bounded
+by the controller's job/15-second child deadline; no TerminateThread is used.
+
+Memory is tracked by allocation and page protections. W+X is rejected. Wait
+leases and live managed-code entry leases block protect/unmap of their region.
+RW -> RX changes flush the instruction cache. The guest tests actually execute
+a tiny same-architecture function returning 19, including in a spawned worker.
+Other fixtures attempt RO/freed writes and leave a worker hanging; they must
+fail, while the test controller continues to its next invocation.
+
+Limits: 4 KiB pages, 4 MiB per allocation, 16 MiB and 16 allocations per arena,
+seven live workers and sixteen unreaped IDs, public waits/joins up to 5 seconds.
+These probe limits are not production Android budgets. Partial unmap, mapped
+files, guest pthread ABI/attributes/cancellation and Linux syscall dispatch
+remain unimplemented. `androdos_wait` permits spurious wakeups, and wake returns
+status rather than a waiter count. Native code shares a process address space;
+AppContainer remains the OS boundary.
+
+[Verified resource results](../docs/ENGINE-RESOURCES-VALIDATION.md) record
+39 integration cases per Windows platform, including worker-side file denial,
+TLS separation, constructor-created workers and automatic resource cleanup.
+
 ## Running
 
 Build on a Windows developer machine with CMake 3.26+ and MSVC:
@@ -77,8 +110,8 @@ cmake --build build-engine --config Release
 # Download/extract CI's engine-elf-fixtures to artifacts/engine-fixtures first.
 ctest --test-dir build-engine -C Release --output-on-failure
 build-engine/Release/AndroDos.Engine.exe doctor
-build-engine/Release/AndroDos.Engine.exe inspect-elf probe-x64.so
-build-engine/Release/AndroDos.Engine.exe self-test probe-x64.so
+build-engine/Release/AndroDos.Engine.exe inspect-elf artifacts/engine-fixtures/probe-x64.so
+build-engine/Release/AndroDos.Engine.exe self-test artifacts/engine-fixtures/probe-x64.so
 ```
 
 Use `-A ARM64` and the ARM64 fixture on Windows ARM64. CI builds the
@@ -119,7 +152,7 @@ These are test-runtime limits, not a production Android compatibility contract.
 ## Next engine milestones
 
 1. Extend the loader and Linux ABI only against bounded, versioned bionic
-   and ART requirements. Add static TLS, guest thread lifecycle, synchronization and syscalls with real guest tests; extend the bounded linker
+   and ART requirements. Connect the resource implementation to a verified bionic/POSIX contract, add static TLS and syscalls with real guest tests; extend the bounded linker
    against the pinned build rather than claiming a complete ELF implementation.
 2. Pin AOSP sources and produce our own builds. Run ART Java code inside
    this boundary, including file and peer-denial controls.

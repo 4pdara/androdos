@@ -17,7 +17,7 @@
 | --- | --- | --- |
 | [bionic: docs/elf-tls.md](https://android.googlesource.com/platform/bionic/+/09a271af557444c9a6b3f3146d6d474156fd6cdb/docs/elf-tls.md) | TLS כולל תמונת נתונים התחלתית לכל ספרייה, נתונים מאופסים ואחסון פרטי לכל תהליכון; קיימים כמה מודלי גישה | נבנתה תשתית לאחסון ולגישה דינמית, עם קוד מהודר אמיתי; המודלים הסטטיים עדיין אינם נתמכים |
 | [bionic: libc/private/bionic_tls.h](https://android.googlesource.com/platform/bionic/+/09a271af557444c9a6b3f3146d6d474156fd6cdb/libc/private/bionic_tls.h) | יש מבנה bionic_tcb, slots ומידע פרטי של pthread נוסף על משתני ELF TLS | יש למפות גם את מבני bionic ואת הגישה אליהם; אחסון ELF TLS לבדו אינו מימוש של bionic |
-| [bionic: libc/bionic/pthread_create.cpp](https://android.googlesource.com/platform/bionic/+/09a271af557444c9a6b3f3146d6d474156fd6cdb/libc/bionic/pthread_create.cpp) | יצירת תהליכון תלויה ב־mmap/mprotect, מחסנית, clone עם CLONE_SETTLS, מסכות אותות ותיאום התחלה | נדרש מימוש מחזור חיים לתהליכון מול Windows, חיבור האחסון לפני קוד אורח, המתנה, שגיאות וניקוי. הבדיקה הנוכחית יוצרת תהליכוני Windows מתוך המארח ואינה מממשת pthread_create |
+| [bionic: libc/bionic/pthread_create.cpp](https://android.googlesource.com/platform/bionic/+/09a271af557444c9a6b3f3146d6d474156fd6cdb/libc/bionic/pthread_create.cpp) | יצירת תהליכון תלויה ב־mmap/mprotect, מחסנית, clone עם CLONE_SETTLS, מסכות אותות ותיאום התחלה | נדרש מימוש מחזור חיים לתהליכון מול Windows, חיבור האחסון לפני קוד אורח, המתנה, שגיאות וניקוי. האורח כבר יכול ליצור תהליכוני Windows דרך ABI המשאבים שלנו; pthread_create של bionic עדיין אינו מחובר |
 | [ART: runtime/thread-current-inl.h](https://android.googlesource.com/platform/art/+/ed6c006bd06ae060bd9698fd2cb25c4865512ec3/runtime/thread-current-inl.h) | המסלול של bionic קורא ל־__get_tls ומשתמש ב־TLS_SLOT_ART_THREAD_SELF; המסלול האחר משתמש ב־self_tls_ | יש לבחור ולבדוק מסלול בנייה והתאמה מפורש. עצם היכולת לקרוא משתנה TLS אינה מחברת את Thread::Current של ART |
 | [ART: runtime/thread.h](https://android.googlesource.com/platform/art/+/ed6c006bd06ae060bd9698fd2cb25c4865512ec3/runtime/thread.h) | Thread כולל שדות שמשמשים קוד מהודר, מצב תהליכון, GC ומצביע thread_local | נדרשות בדיקות של שיוך תהליכון, offsets, attach/detach ושל קוד ART מהודר, לצד חיבור האחסון |
 | [ART: runtime/thread-inl.h](https://android.googlesource.com/platform/art/+/ed6c006bd06ae060bd9698fd2cb25c4865512ec3/runtime/thread-inl.h) | גישה למצב תהליכון ונתוני הקצאה קשורה לסנכרון ול־GC | יש להשלים פרימיטיבים של המתנה, נעילה, זיכרון והקצאה; אין כאן עדיין מימוש שלהם עבור ART |
@@ -33,11 +33,15 @@
 
 [בדיקות המימוש ותוצאות Windows](ENGINE-TLS-VALIDATION.md) מתעדות מה רץ בפועל. המימוש אינו כולל Initial Exec או Local Exec, pthread API, מפתחות pthread, destructors של C++ TLS, טעינה דינמית מאוחרת או פריסת ה־TCB של bionic.
 
+## מצב שכבת המשאבים
+
+נוסף [מימוש משאבים שמופעל מתוך האורח](ENGINE-RESOURCES-VALIDATION.md): הקצאה, שינוי הגנות ושחרור זיכרון, יצירת עובדים עם TLS, join והמתנה/השכמה על כתובת. נבדקו הפעולות האמיתיות של Windows. זוהי תשתית שלנו, עם חוזה מפורש ומוגבל; היא עדיין אינה החוזה של mmap, clone, pthread או futex של Android.
+
 ## סדר העבודה הבא
 
-1. להוסיף שכבת זיכרון נבדקת: הקצאה, שינוי הגנות ושחרור, עם טיפול אמיתי בשגיאות ובזיכרון שלא שייך לאורח.
-2. לחבר יצירת תהליכון ושיוך TLS דרך ממשק האורח, עם המתנה לסיום וניקוי, ולהוסיף פרימיטיב המתנה/השכמה שמתאים לצורכי futex.
-3. להשלים מפת דרישות מתוך בנייה מוצמדת של bionic/ART: סמלים חסרים, גרסאות סמלים, TLS סטטי, ABI של מחסנית, אותות וסנכרון. כל פריט יתקדם עם בדיקה שמפעילה אותו.
+1. להכין ניסוי בנייה של רכיב AOSP מה־commits המוצמדים ולשמור את פקודות הבנייה, תלויות חסרות ונתיבי מערכת ההפעלה שנבחרו.
+2. לחבר את חוזי הזיכרון והתהליכונים הנדרשים בפועל אל שכבת המשאבים שנבדקה, כולל errno, מחסנית, TLS/TCB, מסכות אותות וסמנטיקת המתנה. שם דומה של פונקציה אינו התאמה מספקת.
+3. להשלים מתוך הבנייה את מפת הסמלים, גרסאות הסמלים, TLS סטטי, סנכרון ומיפוי קבצים; לכל דרישה להוסיף בדיקת אורח שמפעילה את המסלול.
 4. להריץ Java על ART בתוך AppContainer ורק לאחר מכן לחבר Android Framework ומחזור חיים של APK.
 
 הסדר הוא תוכנית עבודה, לא דיווח שהשלבים כבר הושלמו. הצלחת קובצי הבדיקה הנוכחיים אינה הוכחה ש־ART נטען או ש־APK פועל.

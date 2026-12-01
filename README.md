@@ -2,7 +2,7 @@
 
 אפליקציות אנדרואיד על Windows.
 
-**כיוון הפיתוח הנוכחי: מנוע עצמאי של AndroDos.** בתיקיית [`engine`](engine) יש טוען קוד Native ותהליך הרצה מבודד ל־Windows, כבסיס לחיבור AOSP/ART משלנו. קוד ELF שלנו עבר הרצה ובדיקות גישה לקבצים ב־Windows x64 וב־ARM64. נוספו קישור בין ספריות, אתחול תלויות, הגנת זיכרון RELRO ואחסון נפרד לתהליכונים (ELF TLS). המנוע החדש עדיין אינו מריץ APK. [התצורה ואבני הדרך](docs/ENGINE-DESIGN.md) · [בדיקות הבסיס](docs/ENGINE-VALIDATION.md) · [בדיקות קישור הספריות](docs/ENGINE-LINKER-VALIDATION.md) · [בדיקות התהליכונים האחרונות](docs/ENGINE-TLS-VALIDATION.md) · [הדרישות ממקור AOSP](docs/AOSP-BRINGUP.md) · [הרצות אוטומטיות](https://github.com/4pdara/androdos/actions/workflows/native-engine.yml).
+**כיוון הפיתוח הנוכחי: מנוע עצמאי של AndroDos.** בתיקיית [`engine`](engine) יש טוען קוד Native ותהליך הרצה מבודד ל־Windows, כבסיס לחיבור AOSP/ART משלנו. קוד ELF שלנו עבר הרצה ובדיקות גישה לקבצים ב־Windows x64 וב־ARM64. נוספו קישור בין ספריות, ELF TLS וממשק שבו האורח מקצה זיכרון, יוצר תהליכונים וממתין לתוצאות. המנוע החדש עדיין אינו מריץ APK. [התצורה ואבני הדרך](docs/ENGINE-DESIGN.md) · [בדיקות הבסיס](docs/ENGINE-VALIDATION.md) · [בדיקות קישור הספריות](docs/ENGINE-LINKER-VALIDATION.md) · [בדיקות TLS](docs/ENGINE-TLS-VALIDATION.md) · [בדיקות המשאבים האחרונות](docs/ENGINE-RESOURCES-VALIDATION.md) · [הדרישות ממקור AOSP](docs/AOSP-BRINGUP.md) · [הרצות אוטומטיות](https://github.com/4pdara/androdos/actions/workflows/native-engine.yml).
 
 ההורדה של גרסה 0.1 להלן היא מנהל האפליקציות הקיים, המשתמש במנועים חיצוניים. בדיקות הבידוד של המנוע החדש אינן משנות את הרשאות ההרצה בגרסה הזו.
 

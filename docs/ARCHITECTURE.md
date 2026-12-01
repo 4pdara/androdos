@@ -9,9 +9,11 @@ boundaries in [ENGINE-DESIGN.md](ENGINE-DESIGN.md). It implements a bounded
 ELF probe loader and AppContainer process boundary, now extended with a
 32-module dependency graph, bounded symbol resolution, eager RELA/PLT
 binding, validated dependency-first initializers, GNU_RELRO and dynamic ELF
-TLS across explicitly attached Windows threads. See
+TLS across explicitly attached Windows threads. The resource ABI now supports
+guest-created workers, managed memory/protection and address wait/wake, with
+teardown before ELF unload. It is not a Linux or pthread ABI. See
 [the linker evidence](ENGINE-LINKER-VALIDATION.md),
-[TLS evidence](ENGINE-TLS-VALIDATION.md) and [pinned AOSP review](AOSP-BRINGUP.md). ART and APK execution
+[TLS evidence](ENGINE-TLS-VALIDATION.md), [resource evidence](ENGINE-RESOURCES-VALIDATION.md) and [pinned AOSP review](AOSP-BRINGUP.md). ART and APK execution
 are not connected yet. The existing 0.1 manager described below remains a
 separate external-engine path and does not gain isolation from these tests.
 

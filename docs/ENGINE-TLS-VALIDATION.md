@@ -1,5 +1,7 @@
 # אחסון נפרד לתהליכונים במנוע AndroDos
 
+מסמך זה שומר את תוצאות שלב TLS. ההמשך, כולל יצירת תהליכונים מתוך האורח וניהול זיכרון, מתועד ב־[בדיקות המשאבים](ENGINE-RESOURCES-VALIDATION.md).
+
 1 בדצמבר 2026. הקוד שנבדק: [`190e18eaae33173bea813ee770952822ba5b54bb`](https://github.com/4pdara/androdos/tree/190e18eaae33173bea813ee770952822ba5b54bb). [הרצת הבדיקות](https://github.com/4pdara/androdos/actions/runs/46638584858) הסתיימה בהצלחה.
 
 ## מה כבר פועל
