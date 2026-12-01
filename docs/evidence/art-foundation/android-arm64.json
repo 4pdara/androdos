@@ -1,0 +1,145 @@
+{
+  "kind": "Strict ART foundation linking, not libart or VM execution",
+  "workflow_commit": "3c5e19761fce92856c802b299bb41784fbc57b26",
+  "art_commit": "ed6c006bd06ae060bd9698fd2cb25c4865512ec3",
+  "profile": "android-palette",
+  "arch": "arm64",
+  "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+  "source_verification": true,
+  "source_modified": false,
+  "steps": [
+    {
+      "command": [
+        "cmake",
+        "-S",
+        "/home/runner/work/androdos/androdos/art/link",
+        "-B",
+        "/home/runner/work/androdos/androdos/artifacts/art-link-results/build",
+        "-G",
+        "Ninja",
+        "-DCMAKE_BUILD_TYPE=Release",
+        "-DAOSP_SOURCE=/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source",
+        "-DGENERATED_FLAGS=/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/generated-flags",
+        "-DCMAKE_TOOLCHAIN_FILE=/usr/local/lib/android/sdk/ndk/30.0.16248370/build/cmake/android.toolchain.cmake",
+        "-DANDROID_ABI=arm64-v8a",
+        "-DANDROID_PLATFORM=android-35",
+        "-DANDROID_STL=c++_shared"
+      ],
+      "exit": 0,
+      "seconds": 21.503799109,
+      "log": "configure.log",
+      "errors": []
+    },
+    {
+      "command": [
+        "cmake",
+        "--build",
+        "/home/runner/work/androdos/androdos/artifacts/art-link-results/build",
+        "--target",
+        "artpalette_original",
+        "--parallel",
+        "4",
+        "--verbose"
+      ],
+      "exit": 0,
+      "seconds": 8.105951917999988,
+      "log": "build-artpalette_original.log",
+      "errors": []
+    },
+    {
+      "command": [
+        "/usr/bin/readelf",
+        "--wide",
+        "--dynamic",
+        "--dyn-syms",
+        "--version-info",
+        "--relocs",
+        "/home/runner/work/androdos/androdos/artifacts/art-link-results/build/libartpalette.so"
+      ],
+      "exit": 0,
+      "seconds": 0.16561051499999735,
+      "log": "elf-libartpalette.so.log",
+      "errors": []
+    }
+  ],
+  "libraries": [
+    {
+      "file": "build/libartpalette.so",
+      "bytes": 61176,
+      "sha256": "66201bd40b8384019436e6e5819245c319c658af88fbc55838b6a81ecab5e0e7",
+      "elf_machine": 183,
+      "needed_libraries": [
+        "liblog.so",
+        "libdl.so",
+        "libm.so",
+        "libc++_shared.so",
+        "libc.so"
+      ],
+      "soname": [
+        "libartpalette.so"
+      ],
+      "exported_symbols": [
+        "PaletteAshmemCreateRegion@@LIBARTPALETTE_1",
+        "PaletteAshmemSetProtRegion@@LIBARTPALETTE_1",
+        "PaletteCreateOdrefreshStagingDirectory@@LIBARTPALETTE_1",
+        "PaletteDebugStoreGetString@@LIBARTPALETTE_4",
+        "PaletteNotifyBeginJniInvocation@@LIBARTPALETTE_1",
+        "PaletteNotifyDexFileLoaded@@LIBARTPALETTE_1",
+        "PaletteNotifyEndDex2oatCompilation@@LIBARTPALETTE_1",
+        "PaletteNotifyEndJniInvocation@@LIBARTPALETTE_1",
+        "PaletteNotifyOatFileLoaded@@LIBARTPALETTE_1",
+        "PaletteNotifyStartDex2oatCompilation@@LIBARTPALETTE_1",
+        "PaletteReportLockContention@@LIBARTPALETTE_2",
+        "PaletteSchedGetPriority@@LIBARTPALETTE_1",
+        "PaletteSchedSetPriority@@LIBARTPALETTE_1",
+        "PaletteSetTaskProfiles@@LIBARTPALETTE_3",
+        "PaletteShouldReportDex2oatCompilation@@LIBARTPALETTE_1",
+        "PaletteShouldReportJniInvocations@@LIBARTPALETTE_1",
+        "PaletteTraceBegin@@LIBARTPALETTE_1",
+        "PaletteTraceEnabled@@LIBARTPALETTE_1",
+        "PaletteTraceEnd@@LIBARTPALETTE_1",
+        "PaletteTraceIntegerValue@@LIBARTPALETTE_1",
+        "PaletteWriteCrashThreadStacks@@LIBARTPALETTE_1"
+      ],
+      "imported_symbols": [
+        "__android_log_assert",
+        "__cxa_finalize@LIBC",
+        "__cxa_guard_acquire",
+        "__cxa_guard_release",
+        "dlerror@LIBC",
+        "dlopen@LIBC",
+        "dlsym@LIBC"
+      ],
+      "relocation_types": [
+        "R_AARCH64_JUMP_SLOT"
+      ],
+      "inspection_log": "elf-libartpalette.so.log",
+      "strict_no_undefined_link": true,
+      "import_note": "ELF imports are references to linked runtime dependencies, not unresolved-link successes."
+    }
+  ],
+  "tests": {
+    "status": "not-run-cross-compiled"
+  },
+  "libart_linked": false,
+  "java_executed": false,
+  "apk_executed": false,
+  "windows_execution": false,
+  "status": "android-palette-linked-not-executed",
+  "production_configuration": false,
+  "palette_system_backend_supplied": false,
+  "applied_patches": [],
+  "aconfig_mode": "test",
+  "palette_inputs": [
+    {
+      "file": "source/art/libartpalette/apex/palette.cc",
+      "bytes": 9618,
+      "sha256": "1077c02ee9c4c59dd0aacd339ca4a2abe8fa48260055839c08f0d7fb4842f856"
+    },
+    {
+      "file": "source/art/libartpalette/libartpalette.map",
+      "bytes": 1815,
+      "sha256": "226f8c6fc533ade0f12adf1830fee39e7db53d2adf4a6e44337d3430982e60b1"
+    }
+  ]
+}

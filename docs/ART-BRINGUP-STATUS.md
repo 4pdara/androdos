@@ -1,5 +1,8 @@
 # ART: ניסיון בנייה ישיר ותוצאות בפועל
 
+**שלב נוסף הושלם:** [קישור ספריות הבסיס ובדיקת ספריות Android במנוע Windows](ART-FOUNDATION-STATUS.md).
+הדוח להלן מתעד את שלב קומפילציית המדגם הקודם.
+
 1 בדצמבר 2026. קוד שנבדק: [`d8da83d00c1933798a5c64248f2e550c2c09111a`](https://github.com/4pdara/androdos/tree/d8da83d00c1933798a5c64248f2e550c2c09111a). [הרצת הבנייה](https://github.com/4pdara/androdos/actions/runs/46704540473).
 
 ## מה השתנה

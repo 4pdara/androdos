@@ -1,0 +1,25 @@
+{
+  "kind": "AndroDos Windows parser integration with original linked ART dependency",
+  "workflow_commit": "3c5e19761fce92856c802b299bb41784fbc57b26",
+  "arch": "arm64",
+  "library_workflow_commit": "3c5e19761fce92856c802b299bb41784fbc57b26",
+  "loaded": false,
+  "executed": false,
+  "java_executed": false,
+  "apk_executed": false,
+  "status": "format-inspection-passed",
+  "scope": "Existing inspect-elf command: ELF structure validation only",
+  "command_exit": 0,
+  "stdout": "{\"elf64\":true,\"machine\":183,\"image_bytes\":58896,\"segments\":10,\"executed\":false}\n",
+  "stderr": "",
+  "inspection": {
+    "elf64": true,
+    "machine": 183,
+    "image_bytes": 58896,
+    "segments": 10,
+    "executed": false
+  },
+  "library_sha256": "66201bd40b8384019436e6e5819245c319c658af88fbc55838b6a81ecab5e0e7",
+  "library": "build/libartpalette.so",
+  "engine_sha256": "e6c14da7908fe7fcd4f888bc08dae04eded8247fba14672df85dbf3fc54a43bc"
+}

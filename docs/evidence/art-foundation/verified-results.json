@@ -1,0 +1,69 @@
+{
+  "workflow_commit": "3c5e19761fce92856c802b299bb41784fbc57b26",
+  "workflow_run": 46708863782,
+  "workflow_url": "https://github.com/4pdara/androdos/actions/runs/46708863782",
+  "scope": "Strictly linked Linux ART foundation with behavioral checks; original Android APEX palette client linked for two architectures and structurally inspected by our Windows engine. No guest library loading or execution on Windows.",
+  "verification": "Original source snapshot verification, compilation, strict linking, binary hashing and execution/inspection performed in GitHub Actions. Local executor was unavailable; no independent local execution is claimed.",
+  "host": {
+    "status": "host-foundation-linked-and-tested",
+    "library_count": 5,
+    "tests": "passed",
+    "compiled_source_modified": true,
+    "original_snapshot_modified": false
+  },
+  "android": [
+    {
+      "file": "android-x64.json",
+      "arch": "x64",
+      "status": "android-palette-linked-not-executed",
+      "sha256": "d3023736e9b5588df4b4fed617d8655a74b866b4b2bd46093c1f4ad2fc9b03f6",
+      "imported_symbols": [
+        "__android_log_assert",
+        "__cxa_finalize@LIBC",
+        "__cxa_guard_acquire",
+        "__cxa_guard_release",
+        "dlerror@LIBC",
+        "dlopen@LIBC",
+        "dlsym@LIBC"
+      ]
+    },
+    {
+      "file": "android-arm64.json",
+      "arch": "arm64",
+      "status": "android-palette-linked-not-executed",
+      "sha256": "66201bd40b8384019436e6e5819245c319c658af88fbc55838b6a81ecab5e0e7",
+      "imported_symbols": [
+        "__android_log_assert",
+        "__cxa_finalize@LIBC",
+        "__cxa_guard_acquire",
+        "__cxa_guard_release",
+        "dlerror@LIBC",
+        "dlopen@LIBC",
+        "dlsym@LIBC"
+      ]
+    }
+  ],
+  "windows": [
+    {
+      "file": "windows-x64-inspection.json",
+      "arch": "x64",
+      "status": "format-inspection-passed",
+      "loaded": false,
+      "executed": false,
+      "library_sha256": "d3023736e9b5588df4b4fed617d8655a74b866b4b2bd46093c1f4ad2fc9b03f6"
+    },
+    {
+      "file": "windows-arm64-inspection.json",
+      "arch": "arm64",
+      "status": "format-inspection-passed",
+      "loaded": false,
+      "executed": false,
+      "library_sha256": "66201bd40b8384019436e6e5819245c319c658af88fbc55838b6a81ecab5e0e7"
+    }
+  ],
+  "libart_linked": false,
+  "java_executed": false,
+  "apk_executed": false,
+  "palette_system_backend_supplied": false,
+  "next_gate": "Bind the seven actual palette imports and provide a real Windows palette-system backend to execute an original library method in the isolated engine; continue Android libartbase/libdexfile/libprofile and the full ART graph."
+}
