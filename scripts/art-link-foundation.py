@@ -79,6 +79,27 @@ def main():
         for entry in manifest:
             verify_source(snapshot / entry['file'])
         report['source_verification'] = True
+        report['applied_patches'] = []
+        if args.profile == 'host-foundation':
+            policy = json.loads((root / 'art/link/host-patches.json').read_text())
+            for patch in policy:
+                file = source / patch['file']
+                original_spec = verify_source(file)
+                original_bytes = file.read_bytes()
+                original = original_bytes.decode('utf-8')
+                if original.count(patch['old']) != 1:
+                    raise ValueError('Ambiguous host patch: ' + patch['file'])
+                preserved = out / 'original-source' / patch['file']
+                preserved.parent.mkdir(parents=True, exist_ok=True)
+                preserved.write_bytes(original_bytes)
+                changed = original.replace(patch['old'], patch['new']).encode('utf-8')
+                file.write_bytes(changed)
+                report['applied_patches'].append({
+                    **patch, 'original_sha256': original_spec['sha256'],
+                    'compiled_sha256': hashlib.sha256(changed).hexdigest(),
+                    'preserved_original': str(preserved.relative_to(out)),
+                })
+            report['source_modified'] = bool(report['applied_patches'])
         flags = json.loads((snapshot / 'generated-flags/report.json').read_text())
         for spec in flags['files']:
             file = snapshot / spec['file']

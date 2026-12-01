@@ -1,0 +1,8 @@
+[
+  {
+    "file": "art/libartbase/base/memory_region.h",
+    "old": "return IsAligned<kRuntimePointerSize>(address);",
+    "new": "return IsAligned<static_cast<size_t>(kRuntimePointerSize)>(address);",
+    "reason": "kRuntimePointerSize is a scoped PointerSize enum; the IsAligned template takes a size_t non-type parameter. Convert the unchanged pointer-size value explicitly when the aligned access templates are instantiated."
+  }
+]

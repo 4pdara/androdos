@@ -24,7 +24,7 @@ int main(int argc, char** argv) {
     require(filter == art::CompilerFilter::kSpeed && art::CompilerFilter::NameOfFilter(filter) == "speed",
             "compiler filter round-trip changed");
     require(!art::CompilerFilter::ParseCompilerFilter("androdos-invalid", &filter), "invalid filter accepted");
-    std::array<uint8_t, 64> storage{};
+    alignas(uintptr_t) std::array<uint8_t, 64> storage{};
     art::MemoryRegion region(storage.data(), storage.size());
     region.Store<uint32_t>(8, 0x12345678);
     require(region.Load<uint32_t>(8) == 0x12345678, "memory region load/store failed");

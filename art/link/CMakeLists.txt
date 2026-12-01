@@ -71,6 +71,7 @@ else()
   add_library(artbase_original SHARED ${ARTBASE_SOURCES}
     "${CMAKE_CURRENT_BINARY_DIR}/operator_out.cc" "${GENERATED_FLAGS}/com_android_art_flags.cc")
   set_target_properties(artbase_original PROPERTIES OUTPUT_NAME artbase)
+  target_compile_options(artbase_original PRIVATE -fno-exceptions -fno-rtti)
   target_link_libraries(artbase_original PRIVATE base_original log_original ziparchive_original
     artpalette_original ZLIB::ZLIB ${CAP_LIBRARY} ${CMAKE_DL_LIBS} Threads::Threads
     "$<LINK_LIBRARY:WHOLE_ARCHIVE,tinyxml2_original>")
@@ -80,5 +81,6 @@ else()
   strict_library(art_foundation_smoke)
 endif()
 set_target_properties(artpalette_original PROPERTIES OUTPUT_NAME artpalette)
+target_compile_options(artpalette_original PRIVATE -fno-exceptions -fno-rtti)
 target_link_options(artpalette_original PRIVATE "-Wl,--version-script=${A}/libartpalette/libartpalette.map")
 strict_library(artpalette_original)

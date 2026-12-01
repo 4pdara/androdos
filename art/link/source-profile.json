@@ -95,5 +95,10 @@
   "host_feature_macros": [
     "_POSIX_C_SOURCE=200809L for libbase; original posix_strerror_r.cpp intentionally undefines _GNU_SOURCE"
   ],
-  "host_cxx_standard_library": "libc++18; do not mix the pinned AOSP libbase host implementation with libstdc++"
+  "host_cxx_standard_library": "libc++18; do not mix the pinned AOSP libbase host implementation with libstdc++",
+  "host_header_correction": "host-patches.json: explicit PointerSize-to-size_t conversion for MemoryRegion aligned access; original and compiled hashes reported",
+  "art_library_compile_options": [
+    "-fno-exceptions",
+    "-fno-rtti"
+  ]
 }

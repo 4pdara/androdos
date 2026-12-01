@@ -16,10 +16,16 @@ Windows Android system layer. Linux is only the build/reference host.
 - libbase, liblog and libziparchive use explicit source lists from their pinned
   Android.bp files. fmt's production format.cc and tinyxml2 are built too.
 - libbase's POSIX feature macro exposes strerror_r after its original source
-  intentionally undefines _GNU_SOURCE; no upstream source is patched.
+  intentionally undefines _GNU_SOURCE; the original libbase source remains unchanged.
 - Every shared-library and smoke-test target uses --no-undefined. Dynamic ELF
   imports still refer to actual linked runtime dependencies; these imports must
   eventually be provided by the Windows compatibility layer.
+- One explicit host-only MemoryRegion header correction converts the scoped
+  PointerSize enum to size_t for the aligned-access template. Its original bytes
+  are preserved with original/compiled SHA-256 values; source_modified is true
+  for this profile. No source correction is applied to Android palette.
+- ART library targets disable exceptions and RTTI, following Soong's default
+  exception policy and art_defaults' explicit RTTI policy.
 - ELF reports preserve SHA-256, machine, SONAME, needed libraries, symbols,
   symbol versions and relocation types. An existing build cache is rejected.
 - The genuine Android APEX palette client is used on the host as well. No

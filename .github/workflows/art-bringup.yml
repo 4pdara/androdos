@@ -137,6 +137,7 @@ jobs:
             artifacts/art-link-results/build/*.so
             artifacts/art-link-results/build/*.a
             artifacts/art-link-results/build/art_foundation_smoke
+            artifacts/art-link-results/original-source/**
             artifacts/art-link-results/build/operator_out.cc
             artifacts/art-link-results/build/source-lists.cmake
             artifacts/art-link-results/build/compile_commands.json
