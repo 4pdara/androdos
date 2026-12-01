@@ -6,13 +6,15 @@ snapshot=Path(a.snapshot).resolve();out=Path(a.output).resolve();out.mkdir(paren
 for spec in json.loads((snapshot/'source-manifest.json').read_text()):
     b=(snapshot/spec['file']).read_bytes();assert len(b)==spec['bytes'] and hashlib.sha256(b).hexdigest()==spec['sha256']
 units=['dalvikvm/dalvikvm.cc','runtime/runtime.cc','runtime/thread.cc','runtime/thread_linux.cc','runtime/runtime_linux.cc','runtime/monitor_linux.cc','runtime/jni/java_vm_ext.cc','libartbase/base/mem_map.cc','runtime/base/mutex.cc','sigchainlib/sigchain.cc','libnativebridge/native_bridge.cc','libartpalette/apex/palette.cc']
+if a.android:
+    units=[u.replace('thread_linux.cc','thread_android.cc').replace('runtime_linux.cc','runtime_android.cc').replace('monitor_linux.cc','monitor_android.cc') for u in units]
 includes=['art','art/runtime','art/libartbase','art/libdexfile','art/libprofile','art/libartpalette/include','art/libnativebridge/include','art/libnativeloader/include','system/libbase/include','system/logging/liblog/include','system/core/libcutils/include','system/core/libutils/include','system/core/libsystem/include','system/libziparchive/include','external/fmtlib/include','libnativehelper/include','libnativehelper/include_jni','libnativehelper/header_only_include']
 def path(p):return str(p).replace('\\','/')
 project=out/'project';project.mkdir(exist_ok=True)
 cmake=['cmake_minimum_required(VERSION 3.20)','project(AndroDosArtSourceProbes LANGUAGES CXX)','set(CMAKE_CXX_STANDARD 20)','set(CMAKE_CXX_STANDARD_REQUIRED ON)','set(CMAKE_CXX_EXTENSIONS OFF)','set(CMAKE_EXPORT_COMPILE_COMMANDS ON)']
 for i,u in enumerate(units):
     assert (source/'art'/u).is_file(),u
-    cmake += [f'add_library(art_probe_{i} OBJECT "{path(source/"art"/u)}")','target_include_directories(art_probe_'+str(i)+' PRIVATE '+' '.join('"'+path(source/d)+'"' for d in includes)+')',f'target_compile_definitions(art_probe_{i} PRIVATE NDEBUG)']
+    cmake += [f'add_library(art_probe_{i} OBJECT "{path(source/"art"/u)}")','target_include_directories(art_probe_'+str(i)+' PRIVATE '+' '.join('"'+path(source/d)+'"' for d in includes)+')',f'target_compile_definitions(art_probe_{i} PRIVATE NDEBUG'+(' ART_TARGET ART_TARGET_ANDROID' if a.android else '')+')']
 (project/'CMakeLists.txt').write_text('\n'.join(cmake)+'\n')
 commands=[]
 def run(command,label,timeout=120):
