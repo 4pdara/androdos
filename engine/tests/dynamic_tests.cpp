@@ -99,6 +99,31 @@ int main(int argc, char** argv) {
                 } catch (const ElfError&) { ++checks; }
             }
         }
+        for (const auto* arch : {"x64", "arm64"}) {
+            const auto bytes = read_elf((fixtures / arch / "probe-tls.so").wstring());
+            const ElfFile elf(bytes); const DynamicInfo d(bytes, elf);
+            require(elf.tls && elf.tls->alignment == 64 && elf.tls->memory_size > elf.tls->file_size);
+            const auto graph = ModuleSet::read(fixtures / arch / "probe-tls.so");
+            require(graph.files.size() == 2 && graph.files[1]->elf.tls.has_value());
+            bool native_tls = false;
+            for (const auto& r : d.relocations) native_tls |= r.type == (elf.machine == 62 ? 16u : 1031u);
+            require(native_tls);
+            const auto ph = ElfFile::u64(bytes, 32);
+            uint64_t tls_header = 0;
+            for (unsigned i = 0; i < ElfFile::u16(bytes, 56); ++i)
+                if (ElfFile::u32(bytes, ph + i * 56) == 7) tls_header = ph + i * 56;
+            require(tls_header != 0);
+            auto bad = bytes; put(bad, tls_header + 48, 3, 8); reject(bad);
+            bad = bytes; put(bad, tls_header + 40, 262145, 8); reject(bad);
+            bad = bytes; put(bad, tls_header + 32, ElfFile::u64(bytes, tls_header + 40) + 1, 8); reject(bad);
+            uint32_t seed = elf.machine + 35;
+            for (unsigned trial = 0; trial < 2000; ++trial) {
+                bad = bytes; seed = seed * 1664525u + 1013904223u;
+                bad[seed % bad.size()] ^= static_cast<uint8_t>((seed >> 24) | 1);
+                try { const ElfFile altered(bad); const DynamicInfo parsed(bad, altered); ++checks; }
+                catch (const ElfError&) { ++checks; }
+            }
+        }
         for (const auto* name : {"../escape.so", "C:escape.so", "a/b.so", "a\\b.so", "NUL.so", "COM1.so", ".hidden.so", "a..b.so", "a.so.", "a.dll", ""})
             require(!DynamicInfo::safe_library_name(name));
         require(DynamicInfo::safe_library_name("libandrodos_math.so"));

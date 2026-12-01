@@ -46,7 +46,14 @@ ElfFile::ElfFile(std::span<const uint8_t> d) {
         range(s.offset, s.file_size, d.size());
         if (s.file_size > s.memory_size || s.address > max_image || s.memory_size > max_image - s.address)
             throw ElfError("ELF segment size is invalid");
-        if (s.type == 3 || s.type == 7) throw ElfError("Interpreter and TLS are not supported yet");
+        if (s.type == 3) throw ElfError("ELF interpreter is not supported yet");
+        if (s.type == 7) {
+            if (tls || s.memory_size == 0 || s.memory_size > 256 * 1024 || s.flags != 4 ||
+                s.alignment == 0 || (s.alignment & (s.alignment - 1)) != 0 || s.alignment > 65536 ||
+                s.address % s.alignment != 0 || s.offset % s.alignment != 0)
+                throw ElfError("Invalid or excessive ELF TLS segment");
+            tls = s;
+        }
         if (s.type == 2 && ++dynamics > 1) throw ElfError("Multiple dynamic tables");
         if (s.type == 1 && s.memory_size != 0) {
             load = true;
@@ -68,6 +75,14 @@ ElfFile::ElfFile(std::span<const uint8_t> d) {
             executable |= (s.flags & 1) != 0;
         }
         segments.push_back(s);
+    }
+    if (tls && tls->file_size != 0) {
+        bool backed = false;
+        for (const auto& s : segments)
+            if (s.type == 1 && tls->address >= s.address && tls->address - s.address <= s.file_size &&
+                tls->file_size <= s.file_size - (tls->address - s.address) &&
+                tls->offset == s.offset + tls->address - s.address) backed = true;
+        if (!backed) throw ElfError("ELF TLS template must be file-backed");
     }
     if (!load || !executable) throw ElfError("ELF needs readable and executable load segments");
     for (const auto& s : segments)

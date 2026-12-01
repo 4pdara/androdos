@@ -1,11 +1,15 @@
 #pragma once
 #include "dynamic.hpp"
+#include "tls.hpp"
 
 namespace androdos {
 class Image {
     struct Mapping;
     ModuleSet modules_;
     std::vector<std::unique_ptr<Mapping>> mappings_;
+    std::vector<TlsIndex> tls_arguments_;
+    std::unique_ptr<TlsDomain> tls_domain_;
+    std::unique_ptr<TlsBinding> main_binding_;
 public:
     explicit Image(const std::filesystem::path& file);
     ~Image();
@@ -13,7 +17,10 @@ public:
     Image& operator=(const Image&) = delete;
     void* entry = nullptr;
     size_t relocations = 0, symbol_relocations = 0, loaded_modules = 0;
-    size_t initializers = 0, relro_pages = 0;
+    size_t initializers = 0, relro_pages = 0, tls_relocations = 0;
+    void* tls_probe = nullptr;
+    void* tls_snapshot = nullptr;
+    TlsDomain* tls_domain() const { return tls_domain_.get(); }
 };
 // Platform bridge, implemented beside the probe ABI adapters.
 void invoke_initializer(void* entry);

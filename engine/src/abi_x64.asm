@@ -3,9 +3,11 @@
 option casemap:none
 EXTERN host_read_file:PROC
 EXTERN host_write_file:PROC
+EXTERN host_tls_get_addr:PROC
 PUBLIC invoke_guest
 PUBLIC guest_read_file
 PUBLIC guest_write_file
+PUBLIC guest_tls_get_addr
 .code
 invoke_guest PROC FRAME
     push rdi
@@ -78,4 +80,13 @@ guest_write_file PROC FRAME
     add rsp, 28h
     ret
 guest_write_file ENDP
+guest_tls_get_addr PROC FRAME
+    sub rsp, 28h
+    .allocstack 28h
+    .endprolog
+    mov rcx, rdi
+    call host_tls_get_addr
+    add rsp, 28h
+    ret
+guest_tls_get_addr ENDP
 END

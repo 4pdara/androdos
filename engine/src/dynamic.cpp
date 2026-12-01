@@ -119,11 +119,13 @@ DynamicInfo::DynamicInfo(std::span<const uint8_t> bytes, const ElfFile& elf) {
             static_cast<uint8_t>(other & 3), ElfFile::u16(bytes, o + 6), ElfFile::u64(bytes, o + 8), ElfFile::u64(bytes, o + 16)};
         symbol_name_bytes += s.name.size();
         if (symbol_name_bytes > 1024 * 1024) throw ElfError("ELF symbol names exceed metadata budget");
-        if (s.binding > 2 || s.type > 2 || (other & ~3) != 0 || s.section >= 0xff00)
+        if (s.binding > 2 || (s.type > 2 && s.type != 6) || (other & ~3) != 0 || s.section >= 0xff00)
             throw ElfError("Unsupported ELF symbol type, binding or section");
         if (i == 0 && (!s.name.empty() || info != 0 || other != 0 || s.section != 0 || s.value != 0 || s.size != 0))
             throw ElfError("Invalid ELF symbol zero entry");
-        if (s.section != 0 && !elf.covers(s.value, s.size == 0 ? 1 : s.size, s.type == 2 ? 1u : 4u))
+        if (s.type == 6 && s.section != 0 && (!elf.tls || s.value >= elf.tls->memory_size ||
+            s.size > elf.tls->memory_size - s.value)) throw ElfError("ELF TLS symbol is outside its block");
+        if (s.section != 0 && s.type != 6 && !elf.covers(s.value, s.size == 0 ? 1 : s.size, s.type == 2 ? 1u : 4u))
             throw ElfError("Defined ELF symbol is outside its segment");
         if (s.section == 0 && (s.value != 0 || (i != 0 && (s.binding == 0 || s.visibility != 0 || s.name.empty()))))
             throw ElfError("Invalid undefined ELF symbol");
@@ -131,7 +133,7 @@ DynamicInfo::DynamicInfo(std::span<const uint8_t> bytes, const ElfFile& elf) {
             if (!exports.emplace(s.name, static_cast<size_t>(i)).second) throw ElfError("Duplicate exported ELF symbol");
         symbols.push_back(std::move(s));
     }
-    std::set<uint64_t> targets;
+    std::map<uint64_t, uint64_t> targets;
     auto read_rela = [&](uint64_t address, uint64_t size) {
         if (size == 0) return;
         if (size % 24 != 0 || size / 24 > 65536 - relocations.size()) throw ElfError("Invalid ELF RELA size");
@@ -144,15 +146,21 @@ DynamicInfo::DynamicInfo(std::span<const uint8_t> bytes, const ElfFile& elf) {
             const bool relative = type == (elf.machine == 62 ? 8u : 1027u);
             const bool symbolic = elf.machine == 62 ? (type == 1 || type == 6 || type == 7) :
                 (type == 257 || type == 1025 || type == 1026);
-            if (!relative && !symbolic) throw ElfError("Unsupported ELF relocation type");
-            if (!elf.covers(target, 8, 2)) throw ElfError("ELF relocation is outside a permitted segment");
+            const bool tls = elf.machine == 62 ? (type == 16 || type == 17) :
+                (type == 1028 || type == 1029 || type == 1031);
+            if (!relative && !symbolic && !tls) throw ElfError("Unsupported ELF relocation type");
+            const uint64_t width = type == 1031 ? 16 : 8;
+            if (!elf.covers(target, width, 2)) throw ElfError("ELF relocation is outside a permitted segment");
             // Reject partially overlapping writes as well as exact duplicates.
             auto next = targets.lower_bound(target);
-            if ((next != targets.end() && *next - target < 8) ||
-                (next != targets.begin() && target - *std::prev(next) < 8)) throw ElfError("Overlapping ELF relocation targets");
-            targets.insert(target);
-            if ((relative && (index != 0 || !elf.covers(addend, 1, 4))) || (symbolic && (index == 0 || index >= count)))
+            if ((next != targets.end() && next->first - target < width) ||
+                (next != targets.begin() && target < std::prev(next)->second)) throw ElfError("Overlapping ELF relocation targets");
+            targets.emplace(target, target + width);
+            if ((relative && (index != 0 || !elf.covers(addend, 1, 4))) || (symbolic && (index == 0 || index >= count)) || (tls && index >= count))
                 throw ElfError("Invalid ELF relocation symbol or addend");
+            if (tls && ((index == 0 && !elf.tls) || (index != 0 && symbols[index].type != 6)))
+                throw ElfError("TLS relocation requires a TLS symbol or local TLS block");
+            if (symbolic && symbols[index].type == 6) throw ElfError("Ordinary relocation cannot bind a TLS symbol");
             relocations.push_back({target, addend, type, index});
         }
     };
@@ -190,6 +198,7 @@ ModuleSet ModuleSet::read(const std::filesystem::path& root) {
     uint64_t symbol_count = set.files[0]->dynamic.symbols.size();
     uint64_t relocation_count = set.files[0]->dynamic.relocations.size();
     uint64_t name_bytes = set.files[0]->dynamic.symbol_name_bytes;
+    uint64_t tls_bytes = set.files[0]->elf.tls ? set.files[0]->elf.tls->memory_size : 0;
     for (size_t i = 0; i < set.files.size(); ++i) {
         // ModuleFile is heap-owned: growing the vector cannot invalidate it.
         const auto& parent = *set.files[i];
@@ -206,6 +215,8 @@ ModuleSet ModuleSet::read(const std::filesystem::path& root) {
                 if (file->elf.machine != set.files[0]->elf.machine) throw ElfError("Dependency architecture mismatch");
                 if (file->dynamic.soname != name) throw ElfError("Dependency SONAME mismatch");
                 file_bytes += file->bytes.size(); image_bytes += file->elf.image_size;
+                tls_bytes += file->elf.tls ? file->elf.tls->memory_size : 0;
+                if (tls_bytes > 1024 * 1024) throw ElfError("ELF graph exceeds TLS memory budget");
                 symbol_count += file->dynamic.symbols.size(); relocation_count += file->dynamic.relocations.size();
                 name_bytes += file->dynamic.symbol_name_bytes;
                 if (symbol_count > 131072 || relocation_count > 262144 || name_bytes > 4 * 1024 * 1024)

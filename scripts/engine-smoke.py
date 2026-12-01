@@ -270,9 +270,58 @@ relro = run("relro-write-is-denied", ["self-test", linked_dir / "probe-relro-wri
 assert "child exit 3221225477" in relro.stderr, relro.stderr  # STATUS_ACCESS_VIOLATION
 ctor = run("initializer-fault-contained", ["self-test", linked_dir / "probe-ctor-fault.so"], False)
 assert "child exit" in ctor.stderr
+tls = json.loads(run("native-tls-across-real-threads", ["self-test", linked_dir / "probe-tls.so"]).stdout)
+assert tls["passed"] and tls["tls_modules"] == 2 and tls["tls_relocations"] > 0
+assert tls["tls_workers"] == 3 and tls["tls_contexts"] == 4
+assert tls["tls_isolation"] == tls["tls_cleaned"] == tls["tls_canary"] == 1
+assert tls["tls_initial"] == 14042 and tls["tls_worker_initial"] == 11037
+assert tls["tls_final"] == 1001410042 and tls["tls_worker_final"] == 1001110037
+assert tls["tls_zero"] == 0 and tls["host_read"] == tls["peer_read"] == -5
+assert tls["unlisted_handle_exposed"] == tls["secret_environment_exposed"] == 0
+assert tls["profiles_removed"] and tls["workspace_removed"]
+for suffix in ["bad-module", "bad-offset"]:
+    failure = run("tls-" + suffix + "-fails-closed", ["self-test", linked_dir / f"probe-tls-{suffix}.so"], False)
+    assert "child exit 3762377804" in failure.stderr, failure.stderr
+
+
+def tls_case(label, mutate, message):
+    directory = out / label; directory.mkdir()
+    for name in ["probe-tls.so", "libandrodos_tls.so"]:
+        shutil.copyfile(linked_dir / name, directory / name)
+    change_file(directory, "probe-tls.so", mutate)
+    result = run(label, ["self-test", directory / "probe-tls.so"], False)
+    assert message in result.stderr, result.stderr
+
+
+def tls_header(data):
+    table = struct.unpack_from("<Q", data, 32)[0]
+    for i in range(struct.unpack_from("<H", data, 56)[0]):
+        at = table + i * 56
+        if struct.unpack_from("<I", data, at)[0] == 7:
+            return at
+    raise AssertionError("TLS program header missing")
+
+
+tls_case("tls-invalid-alignment", lambda b: struct.pack_into("<Q", b, tls_header(b) + 48, 3), "ELF TLS segment")
+tls_case("tls-excessive-block", lambda b: struct.pack_into("<Q", b, tls_header(b) + 40, 262145), "ELF TLS segment")
+tls_case("tls-unresolved-import", lambda b: b.__setitem__(slice(None), b.replace(b"androdos_tls_counter", b"androdos_tls_missing")), "Unresolved ELF symbol")
+
+
+def tls_offset_outside(data):
+    tags, offset = layout(data)
+    at = offset(tags[7][0][1])
+    for o in range(at, at + tags[8][0][1], 24):
+        kind = struct.unpack_from("<Q", data, o + 8)[0] & 0xffffffff
+        if kind in (17, 1031):
+            struct.pack_into("<Q", data, o + 16, 262144)
+            return
+    raise AssertionError("TLS offset relocation missing")
+
+
+tls_case("tls-relocation-outside-block", tls_offset_outside, "TLS relocation offset is outside")
 run("controller-still-alive", ["doctor"])
-summary = {"milestone": "native-elf-linker", "architecture": a.arch, "passed": True,
-           "cases": len(records), "proof": proof, "linked_proof": linked, "android_apk_supported": False, "art_connected": False,
+summary = {"milestone": "native-elf-tls", "architecture": a.arch, "passed": True,
+           "cases": len(records), "proof": proof, "linked_proof": linked, "tls_proof": tls, "android_apk_supported": False, "art_connected": False,
            "limits": "Freestanding, same-architecture ELF64 test ABI. No bionic, Linux syscalls, JNI, ART or Android Activities yet."}
 (out / "summary.json").write_text(json.dumps(summary, indent=2))
 print(json.dumps(summary, indent=2))

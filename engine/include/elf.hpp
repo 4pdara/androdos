@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <span>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -20,6 +21,7 @@ public:
     uint64_t image_size = 0;
     uint64_t entry = 0;
     std::vector<Segment> segments;
+    std::optional<Segment> tls;
     bool covers(uint64_t address, uint64_t size, uint32_t required_flags = 0) const;
     static uint16_t u16(std::span<const uint8_t> data, uint64_t offset);
     static uint32_t u32(std::span<const uint8_t> data, uint64_t offset);

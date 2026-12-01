@@ -55,4 +55,27 @@ for arch, target in [("x64", "x86_64-linux-android23"), ("arm64", "aarch64-linux
         if define: extra += ["-D" + define]
         report = build("guest.c", name, extra)
         assert "NEEDED" in report and "INIT_ARRAY" in report and "JUMP_SLOT" in report and "GLOB_DAT" in report
+    # Native ELF TLS (API 35): x64 General Dynamic and ARM64 TLSDESC.
+    tls_common = [x for x in common if x != "-Wl,--no-undefined"]
+    tls_common[tls_common.index(f"--target={target}")] = f"--target={'x86_64' if arch == 'x64' else 'aarch64'}-linux-android35"
+    tls_common += ["-fno-emulated-tls", "-ftls-model=global-dynamic"]
+    def build_tls(name, sources, extra):
+        destination = linked / name
+        invocation = tls_common + [str(root / "engine/fixtures" / s) for s in sources] + ["-o", str(destination)] + extra
+        subprocess.run(invocation, check=True)
+        report = subprocess.check_output(["readelf", "-W", "-h", "-l", "-d", "-r", "-s", str(destination)], text=True)
+        destination.with_suffix(".readelf.txt").write_text(report)
+        assert "TLS" in report and "__emutls" not in report
+        manifest.append({"architecture": arch, "file": str(destination.relative_to(output)),
+                         "sha256": hashlib.sha256(destination.read_bytes()).hexdigest(), "compiler_command": invocation,
+                         "purpose": "native ELF TLS, real compiler-generated access; no bionic runtime yet"})
+        return report
+    build_tls("libandrodos_tls.so", ["tls_library.c"], ["-Wl,-soname,libandrodos_tls.so"])
+    sources = ["guest.c", "tls_guest.c"] + (["tls_canary_arm64.S"] if arch == "arm64" else [])
+    for name, define in [("probe-tls.so", None), ("probe-tls-bad-module.so", "ANDRODOS_TLS_BAD_MODULE"),
+                         ("probe-tls-bad-offset.so", "ANDRODOS_TLS_BAD_OFFSET")]:
+        extra = ["-DANDRODOS_TLS_PROBE", "-L" + str(linked), "-landrodos_tls"]
+        if define: extra += ["-D" + define]
+        report = build_tls(name, sources, extra)
+        assert ("DTPMOD64" in report and "DTPOFF64" in report) if arch == "x64" else "TLSDESC" in report
 (output / "manifest.json").write_text(json.dumps(manifest, indent=2))

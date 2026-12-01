@@ -3,6 +3,25 @@
 #include <cstring>
 
 namespace androdos {
+extern "C" void* host_tls_get_addr(const TlsIndex* index) noexcept {
+    auto* binding = TlsBinding::current();
+    void* result = binding && index ? binding->address(*index) : nullptr;
+    if (!result) {
+        // Never unwind Windows C++ exceptions across an ELF ABI boundary.
+        TerminateProcess(GetCurrentProcess(), 0xe041544c);
+        std::terminate();
+    }
+    return result;
+}
+#if defined(ANDRODOS_ARM64)
+extern "C" void androdos_tlsdesc_resolver();
+extern "C" void* host_tlsdesc_address(const uint64_t* descriptor) noexcept {
+    return host_tls_get_addr(reinterpret_cast<const TlsIndex*>(descriptor[1]));
+}
+#else
+extern "C" void* guest_tls_get_addr(const TlsIndex* index);
+#endif
+
 struct Image::Mapping {
     const ModuleFile& file;
     uint8_t* base = nullptr;
@@ -30,25 +49,74 @@ Image::Image(const std::filesystem::path& path) : modules_(ModuleSet::read(path)
     if (modules.files[0]->elf.machine != machine) throw ElfError("ELF machine does not match this engine build");
     for (const auto& file : modules.files) mappings_.push_back(std::make_unique<Mapping>(*file));
     loaded_modules = mappings_.size();
-    auto resolve = [&](const Mapping& owner, const Symbol& symbol) -> uint64_t {
-        if (symbol.section != 0 && (symbol.binding == 0 || symbol.visibility != 0)) return owner.address(symbol);
+    struct Definition { const Mapping* mapping; const Symbol* symbol; };
+    auto resolve = [&](const Mapping& owner, const Symbol& symbol) -> Definition {
+        if (symbol.section != 0 && (symbol.binding == 0 || symbol.visibility != 0)) return {&owner, &symbol};
         for (const auto& mapping : mappings_) {
             const auto& exports = mapping->file.dynamic.exports;
             const auto found = exports.find(symbol.name);
-            if (found != exports.end()) return mapping->address(mapping->file.dynamic.symbols[found->second]);
+            if (found != exports.end()) return {mapping.get(), &mapping->file.dynamic.symbols[found->second]};
         }
-        if (symbol.binding == 2) return 0; // Undefined weak symbol.
+        if (symbol.binding == 2 && symbol.type != 6) return {nullptr, nullptr};
         throw ElfError("Unresolved ELF symbol: " + symbol.name);
+    };
+    size_t descriptors = 0;
+    for (const auto& mapping : mappings_) {
+        for (const auto& s : mapping->file.dynamic.symbols)
+            if (s.section != 0 && s.name == "__tls_get_addr") throw ElfError("Guest cannot replace the reserved TLS resolver");
+        for (const auto& r : mapping->file.dynamic.relocations) if (r.type == 1031) ++descriptors;
+    }
+    if (descriptors > 16384) throw ElfError("Too many TLS descriptors");
+    tls_arguments_.reserve(descriptors); // Relocated descriptors keep stable pointers.
+    auto tls_index = [&](const Mapping& owner, const Relocation& r) -> TlsIndex {
+        const auto def = r.symbol == 0 ? Definition{&owner, nullptr} : resolve(owner, owner.file.dynamic.symbols[r.symbol]);
+        if (!def.mapping || !def.mapping->file.elf.tls || (def.symbol && def.symbol->type != 6))
+            throw ElfError("TLS relocation does not resolve to a TLS definition");
+        const auto offset = (def.symbol ? def.symbol->value : 0) + r.addend;
+        if (offset >= def.mapping->file.elf.tls->memory_size) throw ElfError("TLS relocation offset is outside its block");
+        uint64_t module = 1;
+        for (const auto& m : mappings_) { if (m.get() == def.mapping) return {module, offset}; ++module; }
+        throw ElfError("TLS module is not loaded");
     };
     // Eagerly bind every library and every PLT slot before invoking guest code.
     for (const auto& mapping : mappings_) {
         for (const auto& r : mapping->file.dynamic.relocations) {
             uint64_t value = 0;
+            const bool tls_module = r.type == 16 || r.type == 1028;
+            const bool tls_offset = r.type == 17 || r.type == 1029;
             if (r.type == relative) {
                 value = reinterpret_cast<uint64_t>(mapping->base) + r.addend;
                 ++relocations;
+            } else if (tls_module || tls_offset || r.type == 1031) {
+                if (tls_module && r.addend != 0) throw ElfError("Nonzero TLS module addend is unsupported");
+                const auto index = tls_index(*mapping, r);
+                if (r.type == 1031) {
+#if defined(ANDRODOS_ARM64)
+                    tls_arguments_.push_back(index);
+                    const uint64_t words[] = {reinterpret_cast<uint64_t>(&androdos_tlsdesc_resolver),
+                        reinterpret_cast<uint64_t>(&tls_arguments_.back())};
+                    std::memcpy(mapping->base + r.target, words, sizeof(words));
+                    ++tls_relocations;
+                    continue;
+#else
+                    throw ElfError("ARM64 TLS descriptor in an x64 image");
+#endif
+                }
+                value = tls_module ? index.module : index.offset;
+                ++tls_relocations;
             } else {
-                value = resolve(*mapping, mapping->file.dynamic.symbols[r.symbol]);
+                const auto& s = mapping->file.dynamic.symbols[r.symbol];
+                if (s.name == "__tls_get_addr" && s.section == 0 && (s.type == 0 || s.type == 2)) {
+#if defined(ANDRODOS_ARM64)
+                    value = reinterpret_cast<uint64_t>(&host_tls_get_addr);
+#else
+                    value = reinterpret_cast<uint64_t>(&guest_tls_get_addr);
+#endif
+                } else {
+                    const auto def = resolve(*mapping, s);
+                    if (def.symbol && def.symbol->type == 6) throw ElfError("Ordinary relocation resolved to TLS storage");
+                    value = def.mapping ? def.mapping->address(*def.symbol) : 0;
+                }
                 // x86-64 GLOB_DAT / JUMP_SLOT use S; ABS64 and AArch64 use S+A.
                 if (machine == 183 || r.type == 1) value += r.addend;
                 ++symbol_relocations;
@@ -62,6 +130,28 @@ Image::Image(const std::filesystem::path& path) : modules_(ModuleSet::read(path)
     const auto& symbol = root.file.dynamic.symbols[found->second];
     if (symbol.type != 2) throw ElfError("Invalid probe entry symbol");
     entry = root.base + symbol.value;
+    auto optional_probe = [&](const char* name) -> void* {
+        const auto item = root.file.dynamic.exports.find(name);
+        if (item == root.file.dynamic.exports.end()) return nullptr;
+        const auto& s = root.file.dynamic.symbols[item->second];
+        if (s.type != 2) throw ElfError("Invalid TLS probe entry");
+        return root.base + s.value;
+    };
+    tls_probe = optional_probe("androdos_tls_probe");
+    tls_snapshot = optional_probe("androdos_tls_snapshot");
+    std::vector<TlsTemplate> templates;
+    for (const auto& mapping : mappings_) {
+        TlsTemplate t;
+        if (mapping->file.elf.tls) {
+            const auto& segment = *mapping->file.elf.tls;
+            t.size = segment.memory_size; t.alignment = segment.alignment;
+            // Copy after relocations: initialized TLS pointers may be relocated.
+            if (segment.file_size != 0)
+                t.initial.assign(mapping->base + segment.address, mapping->base + segment.address + segment.file_size);
+        }
+        templates.push_back(std::move(t));
+    }
+    tls_domain_ = std::make_unique<TlsDomain>(std::move(templates));
     // Validate the ENTIRE initializer schedule before allowing any initializer
     // to execute. An invalid later module cannot trigger an earlier callback.
     std::vector<void*> schedule;
@@ -105,6 +195,7 @@ Image::Image(const std::filesystem::path& path) : modules_(ModuleSet::read(path)
         }
         if (!FlushInstructionCache(GetCurrentProcess(), mapping->base, mapping->size)) throw ElfError("Cannot flush instruction cache");
     }
+    if (tls_domain_->modules() != 0) main_binding_ = std::make_unique<TlsBinding>(*tls_domain_);
     for (auto* initializer : schedule) { invoke_initializer(initializer); ++initializers; }
 }
 Image::~Image() = default;

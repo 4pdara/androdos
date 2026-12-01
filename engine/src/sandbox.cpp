@@ -7,6 +7,10 @@
 #include <bcrypt.h>
 #include <algorithm>
 #include <array>
+#include <barrier>
+#include <thread>
+#include <set>
+#include <exception>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -147,6 +151,57 @@ void invoke_initializer(void* entry) {
     (void)invoke_guest(entry, nullptr, nullptr);
 #endif
 }
+static void tls_thread_probe(Image& image, ChildReport& report) {
+    auto* domain = image.tls_domain();
+    report.tls_modules = domain ? domain->modules() : 0;
+    report.tls_relocations = image.tls_relocations;
+    if (report.tls_modules == 0) return;
+    if (!image.tls_probe || !image.tls_snapshot) throw ElfError("TLS self-test requires TLS probe exports");
+    const auto before = invoke_guest(image.tls_snapshot, nullptr, nullptr);
+    std::barrier gate(4);
+    std::array<ProbeResult, 3> results{};
+    std::array<uint64_t, 3> magic{};
+    std::array<std::exception_ptr, 3> errors{};
+    std::array<std::thread, 3> workers;
+    size_t started = 0;
+    std::exception_ptr creation_error;
+    try {
+        for (; started < workers.size(); ++started) {
+            const size_t index = started;
+            workers[index] = std::thread([&, index] {
+                try {
+                    TlsBinding binding(*domain);
+                    gate.arrive_and_wait();
+                    magic[index] = invoke_guest(image.tls_probe, nullptr, &results[index]);
+                    // Hold all contexts alive together: pointer uniqueness must
+                    // not pass merely because tests ran serially and freed TLS.
+                    gate.arrive_and_wait();
+                } catch (...) { errors[index] = std::current_exception(); gate.arrive_and_drop(); }
+            });
+        }
+    } catch (...) {
+        creation_error = std::current_exception();
+        for (size_t i = started; i < workers.size(); ++i) gate.arrive_and_drop();
+    }
+    gate.arrive_and_wait();
+    report.tls_contexts = domain->live_bindings();
+    gate.arrive_and_wait();
+    for (size_t i = 0; i < started; ++i) workers[i].join();
+    if (creation_error) std::rethrow_exception(creation_error);
+    for (const auto& error : errors) if (error) std::rethrow_exception(error);
+    std::set<uint64_t> addresses{report.result.tls_address, report.result.tls_import_address};
+    bool passed = report.tls_contexts == 4 && domain->live_bindings() == 1 &&
+        before == report.result.tls_final && invoke_guest(image.tls_snapshot, nullptr, nullptr) == before;
+    for (size_t i = 0; i < workers.size(); ++i) {
+        const auto& result = results[i];
+        passed &= magic[i] == ANDRODOS_PROBE_MAGIC && result.tls_canary == 1 && result.tls_zero == 0 &&
+            result.tls_initial == results[0].tls_initial && result.tls_initial != report.result.tls_initial &&
+            result.tls_final == results[0].tls_final && result.tls_address != 0 && result.tls_import_address != 0 &&
+            addresses.insert(result.tls_address).second && addresses.insert(result.tls_import_address).second;
+    }
+    report.tls_workers = workers.size(); report.tls_isolation = passed ? 1 : 0;
+    report.tls_worker_initial = results[0].tls_initial; report.tls_worker_final = results[0].tls_final;
+}
 static std::wstring option(int argc, wchar_t** argv, const wchar_t* key) {
     for (int i = 2; i + 1 < argc; ++i) if (std::wcscmp(argv[i], key) == 0) return argv[i + 1];
     throw std::runtime_error("Missing internal engine argument");
@@ -179,7 +234,7 @@ int internal_child(int argc, wchar_t** argv, bool guest) {
     const auto leaked = reinterpret_cast<HANDLE>(static_cast<uintptr_t>(std::stoull(option(argc, argv, L"--unlisted-handle"))));
     report.unlisted_handle_exposed = unlisted_canary_handle(leaked) ? 1 : 0;
     if (guest) {
-        Image image(option(argc, argv, L"--guest"));
+        { Image image(option(argc, argv, L"--guest"));
         const ProbeApi api{ANDRODOS_PROBE_ABI, guest_read_file, guest_write_file, own.c_str(), host.c_str(), peer.c_str()};
         report.guest_magic = invoke_guest(image.entry, &api, &report.result);
         report.relocations = image.relocations;
@@ -187,6 +242,9 @@ int internal_child(int argc, wchar_t** argv, bool guest) {
         report.symbol_relocations = image.symbol_relocations;
         report.initializers = image.initializers;
         report.relro_pages = image.relro_pages;
+        tls_thread_probe(image, report);
+        }
+        report.tls_cleaned = TlsBinding::current() == nullptr ? 1 : 0;
     } else {
         // Never execute an ELF outside the container, even for a control.
         char buffer[256];
@@ -338,11 +396,12 @@ int self_test(const std::wstring& fixture) {
         isolated.result.version == ANDRODOS_PROBE_ABI && isolated.result.own_written == payload_size &&
         isolated.result.own_read == payload_size && isolated.result.checksum == checksum &&
         isolated.result.host_read == -ERROR_ACCESS_DENIED && isolated.result.peer_read == -ERROR_ACCESS_DENIED &&
-        isolated.unlisted_handle_exposed == 0 && isolated.secret_environment_exposed == 0;
+        isolated.unlisted_handle_exposed == 0 && isolated.secret_environment_exposed == 0 && isolated.tls_cleaned == 1 &&
+        (isolated.tls_modules == 0 || (isolated.tls_workers == 3 && isolated.tls_isolation == 1));
     first.remove(); second.remove();
     unlisted.reset();
     fs::remove_all(root);
-    std::cout << "{\"protocol\":2,\"milestone\":\"native-elf-linker\",\"android_apk_supported\":false,"
+    std::cout << "{\"protocol\":3,\"milestone\":\"native-elf-tls\",\"android_apk_supported\":false,"
         << "\"machine\":" << metadata.machine << ",\"positive_control_host_read\":" << control.result.host_read
         << ",\"positive_control_peer_read\":" << control.result.peer_read << ",\"appcontainer\":" << isolated.appcontainer
         << ",\"positive_control_handle_visible\":" << control.unlisted_handle_exposed
@@ -351,6 +410,12 @@ int self_test(const std::wstring& fixture) {
         << ",\"loaded_modules\":" << isolated.loaded_modules << ",\"symbol_relocations\":" << isolated.symbol_relocations
         << ",\"initializers\":" << isolated.initializers << ",\"relro_pages\":" << isolated.relro_pages
         << ",\"link_value\":" << isolated.result.link_value
+        << ",\"tls_modules\":" << isolated.tls_modules << ",\"tls_relocations\":" << isolated.tls_relocations
+        << ",\"tls_workers\":" << isolated.tls_workers << ",\"tls_contexts\":" << isolated.tls_contexts
+        << ",\"tls_isolation\":" << isolated.tls_isolation << ",\"tls_cleaned\":" << isolated.tls_cleaned
+        << ",\"tls_initial\":" << isolated.result.tls_initial << ",\"tls_final\":" << isolated.result.tls_final
+        << ",\"tls_zero\":" << isolated.result.tls_zero << ",\"tls_canary\":" << isolated.result.tls_canary
+        << ",\"tls_worker_initial\":" << isolated.tls_worker_initial << ",\"tls_worker_final\":" << isolated.tls_worker_final
         << ",\"own_written\":" << isolated.result.own_written << ",\"own_read\":" << isolated.result.own_read
         << ",\"own_checksum\":" << isolated.result.checksum << ",\"host_read\":" << isolated.result.host_read
         << ",\"peer_read\":" << isolated.result.peer_read << ",\"unlisted_handle_exposed\":" << isolated.unlisted_handle_exposed

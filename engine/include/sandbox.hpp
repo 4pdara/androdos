@@ -24,11 +24,13 @@ struct ChildReport {
     uint64_t guest_magic = 0;
     uint64_t relocations = 0;
     uint64_t loaded_modules = 0, symbol_relocations = 0, initializers = 0, relro_pages = 0;
+    uint64_t tls_modules = 0, tls_relocations = 0, tls_workers = 0, tls_contexts = 0;
+    uint64_t tls_isolation = 0, tls_cleaned = 0, tls_worker_initial = 0, tls_worker_final = 0;
     ProbeResult result{};
     uint64_t unlisted_handle_exposed = 0;
     uint64_t secret_environment_exposed = 0;
 };
-static_assert(sizeof(ChildReport) == 144);
+static_assert(sizeof(ChildReport) == 256);
 std::wstring widen(const std::string& text);
 std::string narrow(const std::wstring& text);
 std::wstring executable_path();
