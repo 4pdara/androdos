@@ -266,6 +266,17 @@
       "bytes": 70242,
       "sha256": "17eb376073e06320f5a29f244555eaf84e5dd06df77c2cf44d4297e87bf437c1",
       "tree_sha256": "6eea22f5b3b735ad1fb7707e3b8544b82b86e89a3dcef25488571706f4710e2b"
+    },
+    {
+      "project": "platform/art",
+      "commit": "ed6c006bd06ae060bd9698fd2cb25c4865512ec3",
+      "subdirectory": "cmdline",
+      "destination": "art/cmdline",
+      "archive": "art_cmdline.tar.gz",
+      "url": "https://android.googlesource.com/platform/art/+archive/ed6c006bd06ae060bd9698fd2cb25c4865512ec3/cmdline.tar.gz",
+      "bytes": 40245,
+      "sha256": "23c19605a481f09e6fc09283e45528206a71d732a715f5bec1c0006787acf79a",
+      "tree_sha256": "cdbe7a64386fde4ecfe5daeacc888e5e246357c658d956f9130a6804d02d3ac1"
     }
   ],
   "transport_hash_policy": "Original archive SHA/size are observations; reproducible trust check is canonical member/path/mode/content tree_sha256. Gzip/tar metadata may differ across servers."

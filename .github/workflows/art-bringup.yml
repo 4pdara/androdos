@@ -18,6 +18,8 @@ jobs:
           persist-credentials: false
       - name: Materialize verified original ART and dependency source inputs
         run: python3 scripts/art-source-snapshot.py --output artifacts/art-source-snapshot
+      - name: Generate ART C++ flags with the verified upstream tool
+        run: python3 scripts/art-generate-flags.py --snapshot artifacts/art-source-snapshot
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: art-source-snapshot

@@ -1,0 +1,8 @@
+{
+  "project": "platform/prebuilts/build-tools",
+  "commit": "8c01d80d728e5bf542e7d754064994d3f1107a7d",
+  "path": "linux-x86/bin/aconfig",
+  "url": "https://android.googlesource.com/platform/prebuilts/build-tools/+/8c01d80d728e5bf542e7d754064994d3f1107a7d/linux-x86/bin/aconfig?format=TEXT",
+  "bytes": 2259064,
+  "sha256": "7fb0fcf13b5bba797bf08b955478a155c70de60c726a0b3d7a0b21606155449a"
+}
