@@ -11,7 +11,8 @@
       "archive": "art_runtime.tar.gz",
       "url": "https://android.googlesource.com/platform/art/+archive/ed6c006bd06ae060bd9698fd2cb25c4865512ec3/runtime.tar.gz",
       "bytes": 2604335,
-      "sha256": "c569dbfe3b5104dc9af9a9484d5ff43c4af884becd8cff8d623b673554a5cd17"
+      "sha256": "c569dbfe3b5104dc9af9a9484d5ff43c4af884becd8cff8d623b673554a5cd17",
+      "tree_sha256": "b3670309ab4e7c7fb852f42e31cd515959eae612cb0de829d5bc6044f7f01fbb"
     },
     {
       "project": "platform/art",
@@ -21,7 +22,8 @@
       "archive": "art_libartbase.tar.gz",
       "url": "https://android.googlesource.com/platform/art/+archive/ed6c006bd06ae060bd9698fd2cb25c4865512ec3/libartbase.tar.gz",
       "bytes": 258262,
-      "sha256": "8b2b3ba1e9e89e120a5047717605e28575104ef5f81a951e8e7b63bb75780ffe"
+      "sha256": "8b2b3ba1e9e89e120a5047717605e28575104ef5f81a951e8e7b63bb75780ffe",
+      "tree_sha256": "d1db85770360d747b6390b27403c41817494fec73cab846f459439811b22fb9b"
     },
     {
       "project": "platform/art",
@@ -31,7 +33,8 @@
       "archive": "art_libdexfile.tar.gz",
       "url": "https://android.googlesource.com/platform/art/+archive/ed6c006bd06ae060bd9698fd2cb25c4865512ec3/libdexfile.tar.gz",
       "bytes": 178262,
-      "sha256": "52e1903b3febbfe33739d3b3eb540df2cb08c95a3fed55e92deb7c2da0c7e139"
+      "sha256": "52e1903b3febbfe33739d3b3eb540df2cb08c95a3fed55e92deb7c2da0c7e139",
+      "tree_sha256": "d7c39c9a2e1bca5fbb052e400f44bb602514374ed41e989deee62feb93456105"
     },
     {
       "project": "platform/art",
@@ -41,7 +44,8 @@
       "archive": "art_libartpalette.tar.gz",
       "url": "https://android.googlesource.com/platform/art/+archive/ed6c006bd06ae060bd9698fd2cb25c4865512ec3/libartpalette.tar.gz",
       "bytes": 9035,
-      "sha256": "f285c9eabde91824efb3787adbf5e1a191a20ca6973df389fb962dd49172e756"
+      "sha256": "f285c9eabde91824efb3787adbf5e1a191a20ca6973df389fb962dd49172e756",
+      "tree_sha256": "5484381e51d4c05f051ef55f438fd7bcd53b31acc90e3d5595686bb53fb719ad"
     },
     {
       "project": "platform/art",
@@ -51,7 +55,8 @@
       "archive": "art_libnativebridge.tar.gz",
       "url": "https://android.googlesource.com/platform/art/+archive/ed6c006bd06ae060bd9698fd2cb25c4865512ec3/libnativebridge.tar.gz",
       "bytes": 445023,
-      "sha256": "b591f1c7733a87ba1001aae0a71d19fb947893b1a4b477bf532df196c7927351"
+      "sha256": "b591f1c7733a87ba1001aae0a71d19fb947893b1a4b477bf532df196c7927351",
+      "tree_sha256": "06355d0c594b2a4e6cf45c087ccdeb00c849dfd357235ade62c6bed18ccbf89d"
     },
     {
       "project": "platform/art",
@@ -61,7 +66,8 @@
       "archive": "art_libnativeloader.tar.gz",
       "url": "https://android.googlesource.com/platform/art/+archive/ed6c006bd06ae060bd9698fd2cb25c4865512ec3/libnativeloader.tar.gz",
       "bytes": 45612,
-      "sha256": "4cf98b6136558a219d2e2e36ea6f85bab0e0eeb63ed6c1d787da424c813d3409"
+      "sha256": "4cf98b6136558a219d2e2e36ea6f85bab0e0eeb63ed6c1d787da424c813d3409",
+      "tree_sha256": "d210ae79e85a9ef92883a80e4525573dd20fdc790d48d5b68a17b9c06e27fbed"
     },
     {
       "project": "platform/art",
@@ -71,7 +77,8 @@
       "archive": "art_libprofile.tar.gz",
       "url": "https://android.googlesource.com/platform/art/+archive/ed6c006bd06ae060bd9698fd2cb25c4865512ec3/libprofile.tar.gz",
       "bytes": 57079,
-      "sha256": "2714013e4dfebb393ba69798099cb7fa9336e83421f05f4677cfb0e6dba9a054"
+      "sha256": "2714013e4dfebb393ba69798099cb7fa9336e83421f05f4677cfb0e6dba9a054",
+      "tree_sha256": "f82cf9812dc017ad81e9cb2ca7ef550895478ddef0b534d1fd1aca0aabc87a0b"
     },
     {
       "project": "platform/art",
@@ -81,7 +88,8 @@
       "archive": "art_sigchainlib.tar.gz",
       "url": "https://android.googlesource.com/platform/art/+archive/ed6c006bd06ae060bd9698fd2cb25c4865512ec3/sigchainlib.tar.gz",
       "bytes": 12503,
-      "sha256": "4128cd86d737ae599e323722c3e24541ac25c6bb394a60549716021a18acdb14"
+      "sha256": "4128cd86d737ae599e323722c3e24541ac25c6bb394a60549716021a18acdb14",
+      "tree_sha256": "067a1b65538774005a4567a0bfc4131d98d96247a79a7d66186f56eda772c7b6"
     },
     {
       "project": "platform/art",
@@ -91,7 +99,8 @@
       "archive": "art_dalvikvm.tar.gz",
       "url": "https://android.googlesource.com/platform/art/+archive/ed6c006bd06ae060bd9698fd2cb25c4865512ec3/dalvikvm.tar.gz",
       "bytes": 4170,
-      "sha256": "e0d2244517868e1cab977590f727478a866d8fa22a0cdc5d6f3b5e5251bab1d1"
+      "sha256": "e0d2244517868e1cab977590f727478a866d8fa22a0cdc5d6f3b5e5251bab1d1",
+      "tree_sha256": "466b79be96959e188b5b3d403dfe4fdf0485478222eaa29b62a6869fdd3251cf"
     },
     {
       "project": "platform/art",
@@ -101,7 +110,8 @@
       "archive": "art_build.tar.gz",
       "url": "https://android.googlesource.com/platform/art/+archive/ed6c006bd06ae060bd9698fd2cb25c4865512ec3/build.tar.gz",
       "bytes": 292346,
-      "sha256": "6fea48994112f845813e63db3f3bcff8a01793597dabbbfbe6944d5492a2b609"
+      "sha256": "6fea48994112f845813e63db3f3bcff8a01793597dabbbfbe6944d5492a2b609",
+      "tree_sha256": "17b4177686ae21018ad25e8163d4ea54928329c17f4104954f773a2be8a52782"
     },
     {
       "project": "platform/system/libbase",
@@ -111,7 +121,8 @@
       "archive": "system_libbase.tar.gz",
       "url": "https://android.googlesource.com/platform/system/libbase/+archive/0ac7ea4a65d981166d6e5617e1e4ef0572f774e5.tar.gz",
       "bytes": 109916,
-      "sha256": "8a631b3faa671643ac471fc151da8421652f3f7e467c57116219c339319cdada"
+      "sha256": "8a631b3faa671643ac471fc151da8421652f3f7e467c57116219c339319cdada",
+      "tree_sha256": "d74049495ac25f3e1c219a0546da748242caaab877aebf1ed1638a8f32f738f2"
     },
     {
       "project": "platform/libnativehelper",
@@ -121,7 +132,8 @@
       "archive": "libnativehelper.tar.gz",
       "url": "https://android.googlesource.com/platform/libnativehelper/+archive/5c36ece5ac42b20f0e384d9e57400f2f22aad9fb.tar.gz",
       "bytes": 78207,
-      "sha256": "7cf6726c9904e74179eff8e3d1f709328137cc72fbae7f7c6bc503efee508438"
+      "sha256": "7cf6726c9904e74179eff8e3d1f709328137cc72fbae7f7c6bc503efee508438",
+      "tree_sha256": "b83cccf056af02de6e852e26099c1e0318a2aecd03728bca85ebe172bdcbfd57"
     },
     {
       "project": "platform/external/fmtlib",
@@ -131,7 +143,8 @@
       "archive": "external_fmtlib.tar.gz",
       "url": "https://android.googlesource.com/platform/external/fmtlib/+archive/b94c6ae0bc963c4f38bce355fe74bec30eaf0be2.tar.gz",
       "bytes": 708399,
-      "sha256": "6646c6a4ac45d0094cf00c9ec0a51ba3448245c23fa24329fb19b3b42c01a6d6"
+      "sha256": "6646c6a4ac45d0094cf00c9ec0a51ba3448245c23fa24329fb19b3b42c01a6d6",
+      "tree_sha256": "6d71f520f1e8eb1760ec1a66938cc85e95bb6972308a7f1c6fe10863e0c82e16"
     },
     {
       "project": "platform/system/logging",
@@ -141,7 +154,8 @@
       "archive": "system_logging.tar.gz",
       "url": "https://android.googlesource.com/platform/system/logging/+archive/d78b713380007d3c0dde14712cbcbec27f491ad9.tar.gz",
       "bytes": 844362,
-      "sha256": "88234bffbc5d46d93d9d0e7500b239f3afdbe52226832512140415532939b6c2"
+      "sha256": "88234bffbc5d46d93d9d0e7500b239f3afdbe52226832512140415532939b6c2",
+      "tree_sha256": "24c8a5b4a92445ee4cb8bbb0eea912bc6eee27926fe683ea0d4d033c7d0ddc8f"
     },
     {
       "project": "platform/system/libziparchive",
@@ -151,7 +165,8 @@
       "archive": "system_libziparchive.tar.gz",
       "url": "https://android.googlesource.com/platform/system/libziparchive/+archive/8c51527debf9394dfa515f7e6c7941d2720c6d01.tar.gz",
       "bytes": 1187573,
-      "sha256": "89d005ba0f546dc486bcca3ed46ff968f784f0ca87487ef3e8bfc2dc09b0babe"
+      "sha256": "89d005ba0f546dc486bcca3ed46ff968f784f0ca87487ef3e8bfc2dc09b0babe",
+      "tree_sha256": "1792bd2eb6b78bf93f4dad69c9f0d4258df2553b194d1fe479e842f0e5ed0246"
     },
     {
       "project": "platform/system/core",
@@ -161,7 +176,8 @@
       "archive": "system_core_libcutils.tar.gz",
       "url": "https://android.googlesource.com/platform/system/core/+archive/68be0c2c0006a0740d0b1809abe4717308f90d15/libcutils.tar.gz",
       "bytes": 88991,
-      "sha256": "d41f42092edfa3f4adefe24e225106368b0d1e38bf25ac1c307b396de76fb1b6"
+      "sha256": "d41f42092edfa3f4adefe24e225106368b0d1e38bf25ac1c307b396de76fb1b6",
+      "tree_sha256": "4e1276603c518ff1ee0f6d7744d1a5d08951613e1700d60fcb75c5ec6e65c5e5"
     },
     {
       "project": "platform/system/core",
@@ -171,7 +187,8 @@
       "archive": "system_core_libutils.tar.gz",
       "url": "https://android.googlesource.com/platform/system/core/+archive/68be0c2c0006a0740d0b1809abe4717308f90d15/libutils.tar.gz",
       "bytes": 197565,
-      "sha256": "be4a0ca3d788173dc4ce64ddeb8372a9aa201fe5c52cad38347dd28bc425bf3e"
+      "sha256": "be4a0ca3d788173dc4ce64ddeb8372a9aa201fe5c52cad38347dd28bc425bf3e",
+      "tree_sha256": "74fd6f49d5871632280ec59e299d4776ac7b7ce4097dee2a4f071084ea6195d5"
     },
     {
       "project": "platform/system/core",
@@ -181,7 +198,9 @@
       "archive": "system_core_libsystem.tar.gz",
       "url": "https://android.googlesource.com/platform/system/core/+archive/68be0c2c0006a0740d0b1809abe4717308f90d15/libsystem.tar.gz",
       "bytes": 13733,
-      "sha256": "a44593fe5053f2285746859db72de33f482f0ce02f26c9cc0746f7e0f02b637a"
+      "sha256": "a44593fe5053f2285746859db72de33f482f0ce02f26c9cc0746f7e0f02b637a",
+      "tree_sha256": "6fd5595c02984412c1ed322d48109b8e6ef2465720ebcd86b7e408ad54e4e1b9"
     }
-  ]
+  ],
+  "transport_hash_policy": "Original archive SHA/size are observations; reproducible trust check is canonical member/path/mode/content tree_sha256. Gzip/tar metadata may differ across servers."
 }

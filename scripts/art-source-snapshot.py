@@ -10,12 +10,20 @@ def fetch(spec):
     else:
         for attempt in range(3):
             try:
-                with urllib.request.urlopen(spec['url'],timeout=50) as r:data=r.read(spec['bytes']+1)
+                with urllib.request.urlopen(spec['url'],timeout=50) as r:data=r.read(64*1024*1024+1)
                 break
             except OSError:
                 if attempt==2:raise
                 time.sleep(attempt+1)
-    assert len(data)==spec['bytes'] and hashlib.sha256(data).hexdigest()==spec['sha256'],spec['destination']
+    assert len(data)<=64*1024*1024
+    rows=[]
+    with tarfile.open(fileobj=io.BytesIO(data),mode='r:gz') as archive:
+        for member in archive.getmembers():
+            if member.isfile(): rows.append([member.name,'file',member.mode&0o777,member.size,hashlib.sha256(archive.extractfile(member).read()).hexdigest()])
+            elif member.issym() or member.islnk(): rows.append([member.name,'symlink' if member.issym() else 'hardlink',member.linkname])
+            elif not member.isdir(): raise ValueError(member.name)
+    tree=hashlib.sha256(json.dumps(sorted(rows),separators=(',',':')).encode()).hexdigest()
+    assert tree==spec['tree_sha256'],spec['destination']
     return spec,data
 with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
     for spec,data in pool.map(fetch,lock['archives']):
