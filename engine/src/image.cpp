@@ -150,10 +150,10 @@ Image::Image(const std::filesystem::path& path) : modules_(ModuleSet::read(path)
     for (const auto& mapping : mappings_) {
         const auto item = mapping->file.dynamic.exports.find("androdos_thread_fini");
         if (item == mapping->file.dynamic.exports.end()) continue;
-        const auto& symbol = mapping->file.dynamic.symbols[item->second];
-        if (thread_fini_ || symbol.type != 2 || !mapping->file.elf.covers(symbol.value, 1, 1))
+        const auto& hook_symbol = mapping->file.dynamic.symbols[item->second];
+        if (thread_fini_ || hook_symbol.type != 2 || !mapping->file.elf.covers(hook_symbol.value, 1, 1))
             throw ElfError("Invalid or duplicate thread finalizer");
-        thread_fini_ = mapping->base + symbol.value;
+        thread_fini_ = mapping->base + hook_symbol.value;
     }
     std::vector<TlsTemplate> templates;
     for (const auto& mapping : mappings_) {
