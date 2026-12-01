@@ -66,7 +66,7 @@ def main():
     mutate('bad-checksum', lambda b: b.__setitem__(8, b[8] ^ 1), 'checksum', False)
     mutate('bad-endian', lambda b: struct.pack_into('<I', b, 40, 0), 'endian_tag')
     mutate('bad-header-size', lambda b: struct.pack_into('<I', b, 36, 1), 'header size')
-    mutate('bad-file-size', lambda b: struct.pack_into('<I', b, 32, len(b) + 64), 'truncated')
+    mutate('bad-file-size', lambda b: struct.pack_into('<I', b, 32, len(b) + 64), 'File size is')
     mutate('bad-map-offset', lambda b: struct.pack_into('<I', b, 52, len(b) + 4), 'map')
     # A changed method can remain a structurally valid DEX. The separate
     # program-content check must distinguish it from the intended answer.
