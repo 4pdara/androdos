@@ -153,7 +153,7 @@ public partial class MainWindow : Window
     private void ChooseGesher(object sender, RoutedEventArgs e) => ChooseEngine(true);
     private void ChooseEngine(bool gesher)
     {
-        var picker = new OpenFileDialog { Filter = gesher ? "Gesher entry point (gesher.ps1)|gesher.ps1" : "Win.apk runtime (winapk-runtime.exe)|winapk-runtime.exe" };
+        var picker = new OpenFileDialog { Filter = gesher ? "Gesher entry point (gesher-app.ps1)|gesher-app.ps1" : "Win.apk runtime (winapk-runtime.exe)|winapk-runtime.exe" };
         if (picker.ShowDialog(this) != true) return;
         var settings = library.Settings;
         library.SaveSettings(gesher ? settings with { GesherPath = picker.FileName } : settings with { WinApkPath = picker.FileName });

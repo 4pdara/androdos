@@ -79,7 +79,7 @@ public static class EngineCommands
     {
         if (engine == EngineKind.WinApk)
             return Win(settings, install ? ["--apk", apk, "--data", data, "--install-only"] : ["--apk", apk, "--data", data]);
-        var script = CheckPath(settings.GesherPath, "gesher.ps1");
+        var script = CheckPath(settings.GesherPath, "gesher-app.ps1");
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Gesher requires Windows.");
         // Absolute system PowerShell path avoids PATH-based executable substitution.
         var powershell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),

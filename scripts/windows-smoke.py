@@ -20,6 +20,8 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--cli", required=True)
 parser.add_argument("--desktop", required=True)
 parser.add_argument("--output", required=True)
+parser.add_argument("--engine", choices=["WinApk", "Gesher"], default="WinApk")
+parser.add_argument("--gesher")
 args = parser.parse_args()
 out = Path(args.output).resolve()
 out.mkdir(parents=True, exist_ok=True)
@@ -99,6 +101,10 @@ try:
     summary["empty_ui"] = screenshot_ui("androdos-empty")
     command("setup-winapk")
     summary["pinned_runtime_download"] = True
+    if args.engine == "Gesher":
+        assert args.gesher, "--gesher must name the installed gesher-app.ps1"
+        command("configure-gesher", str(Path(args.gesher).resolve()))
+    summary["engine"] = args.engine
     apk = out / "RPN original.apk"
     expected = "52e1f234710ebdf087e6760d0a0e4ff5d969f142b44ab61d1ce05ff526bd2bda"
     last_error = None
@@ -112,7 +118,7 @@ try:
             last_error = error
     if last_error:
         raise last_error
-    app = json.loads(command("import", str(apk)).stdout)
+    app = json.loads(command("import", str(apk), args.engine).stdout)
     assert app["Identity"]["Package"] == "com.ath0.rpn"
     assert app["Sha256"] == expected
     assert len(app["Identity"]["Signers"]) == 64
@@ -125,7 +131,7 @@ try:
     changed.write_bytes(apk.read_bytes())
     with zipfile.ZipFile(changed, "a") as archive:
         archive.writestr("assets/androdos-negative-control.txt", "deliberately altered")
-    negative = command("import", str(changed), success=False)
+    negative = command("import", str(changed), args.engine, success=False)
     assert "signature verification failed" in negative.stderr
     assert len(json.loads(command("list").stdout)) == 1
     summary["modified_signature_blocked"] = True

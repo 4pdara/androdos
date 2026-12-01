@@ -6,7 +6,7 @@
 
 `AndroDos.Core` owns the catalog, content-addressed APK snapshots, signature admission and update rules, command construction and runtime download. `AndroDos.Cli` exposes those same operations to the Windows test harness. No third-party NuGet packages are required by the current source.
 
-The compatibility engines remain separate, explicitly named dependencies. The first downloadable adapter is pinned Win.apk v1.1.0-beta.1 from israel2176/win.apk, ZIP SHA-256 `d38e22c8bcef934112f12a31c5335e788cf2f13067dad0b01afbe31be38d6c5f`. The optional Gesher adapter launches a user-selected installed `gesher.ps1`. Neither engine's source or binaries are committed here. Win.apk's package verifier is shared by both adapters. Adapter boundaries are not security boundaries.
+The compatibility engines remain separate, explicitly named dependencies. The first downloadable adapter is pinned Win.apk v1.1.0-beta.1 from israel2176/win.apk, ZIP SHA-256 `d38e22c8bcef934112f12a31c5335e788cf2f13067dad0b01afbe31be38d6c5f`. The optional Gesher adapter launches a user-selected installed `gesher-app.ps1`. Neither engine's source or binaries are committed here. Win.apk's package verifier is shared by both adapters. Adapter boundaries are not security boundaries.
 
 ## Import transaction
 

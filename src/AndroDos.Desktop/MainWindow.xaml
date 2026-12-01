@@ -61,7 +61,7 @@
           </StackPanel></Border>
           <Border Background="{DynamicResource PanelBrush}" CornerRadius="12" Padding="24" Margin="0,0,0,20"><StackPanel>
             <TextBlock Text="Gesher" FontSize="22" FontWeight="SemiBold"/>
-            <TextBlock Text="חיבור להתקנה מקומית קיימת. בחר את gesher.ps1 מתוך תיקיית המנוע. המנוע משתמש בתיקיות ובשירותים שלו." Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,18"/>
+            <TextBlock Text="חיבור להתקנה מקומית קיימת. בחר את gesher-app.ps1 מתוך תיקיית המנוע. המנוע משתמש בתיקיות ובשירותים שלו." Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,18"/>
             <Button Content="בחר התקנה קיימת" Click="ChooseGesher" HorizontalAlignment="Right"/>
             <TextBlock x:Name="GesherPathText" FlowDirection="LeftToRight" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,18,0,0"/>
           </StackPanel></Border>

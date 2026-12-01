@@ -31,7 +31,7 @@ try
             Print(new { Configured = true });
             break;
         case "configure-gesher":
-            library.SaveSettings(library.Settings with { GesherPath = EngineCommands.CheckPath(Arg(1), "gesher.ps1") });
+            library.SaveSettings(library.Settings with { GesherPath = EngineCommands.CheckPath(Arg(1), "gesher-app.ps1") });
             Print(new { Configured = true });
             break;
         case "import":
