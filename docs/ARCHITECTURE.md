@@ -11,11 +11,12 @@ ELF probe loader and AppContainer process boundary, now extended with a
 binding, validated dependency-first initializers, GNU_RELRO and dynamic ELF
 TLS across explicitly attached Windows threads. The resource ABI now supports
 guest-created workers, managed memory/protection and address wait/wake, with
-teardown before ELF unload. It is not a Linux or pthread ABI. Two pinned bionic source files now compile
-unchanged into a selected once/guard component library with an explicit private
-wait/wake port. Full bionic and ART are not built. See
+teardown before ELF unload. It is not a Linux or pthread ABI. Four pinned bionic implementation files now compile
+unchanged into a selected once/guard/mutex/condition library. Checked wrappers
+expose private non-PI synchronization and absolute realtime/monotonic deadlines.
+Owner/errno TLS and clock translation are explicit limited port interfaces. Full bionic and ART are not built. See
 [the linker evidence](ENGINE-LINKER-VALIDATION.md),
-[TLS evidence](ENGINE-TLS-VALIDATION.md), [resource evidence](ENGINE-RESOURCES-VALIDATION.md), [compiled AOSP evidence](ENGINE-AOSP-VALIDATION.md) and [pinned AOSP review](AOSP-BRINGUP.md). ART and APK execution
+[TLS evidence](ENGINE-TLS-VALIDATION.md), [resource evidence](ENGINE-RESOURCES-VALIDATION.md), [synchronization evidence](ENGINE-SYNC-VALIDATION.md) and [pinned AOSP review](AOSP-BRINGUP.md). ART and APK execution
 are not connected yet. The existing 0.1 manager described below remains a
 separate external-engine path and does not gain isolation from these tests.
 

@@ -2,7 +2,7 @@
 
 אפליקציות אנדרואיד על Windows.
 
-**כיוון הפיתוח הנוכחי: מנוע עצמאי של AndroDos.** בתיקיית [`engine`](engine) יש טוען ELF, תהליך AppContainer, אחסון TLS וממשק משאבים ל־Windows. נוספו בנייה והרצה של שני רכיבי אתחול מקוריים מתוך AOSP, עם שכבת התאמה שלנו, ב־Windows x64 וב־ARM64. **המנוע החדש עדיין אינו מריץ APK.** [התצורה ואבני הדרך](docs/ENGINE-DESIGN.md) · [תוצאות AOSP האחרונות](docs/ENGINE-AOSP-VALIDATION.md) · [מיפוי הדרישות](docs/AOSP-BRINGUP.md) · [הרצות אוטומטיות](https://github.com/4pdara/androdos/actions/workflows/native-engine.yml).
+**כיוון הפיתוח הנוכחי: מנוע עצמאי של AndroDos.** בתיקיית [`engine`](engine) יש טוען ELF, תהליך AppContainer, אחסון TLS וממשק משאבים ל־Windows. נוספו בנייה והרצה של ארבעה רכיבי סנכרון מקוריים מתוך AOSP, עם שכבת התאמה שלנו, ב־Windows x64 וב־ARM64. **המנוע החדש עדיין אינו מריץ APK.** [התצורה ואבני הדרך](docs/ENGINE-DESIGN.md) · [תוצאות AOSP האחרונות](docs/ENGINE-SYNC-VALIDATION.md) · [מיפוי הדרישות](docs/AOSP-BRINGUP.md) · [הרצות אוטומטיות](https://github.com/4pdara/androdos/actions/workflows/native-engine.yml).
 
 ההורדה של גרסה 0.1 להלן היא מנהל האפליקציות הקיים, המשתמש במנועים חיצוניים. בדיקות הבידוד של המנוע החדש אינן משנות את הרשאות ההרצה בגרסה הזו.
 

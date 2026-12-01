@@ -2,6 +2,8 @@
 
 1 בדצמבר 2026. קוד שנבדק: [`8809f7e4c2f39c5e042b0b1dfa87b95884928580`](https://github.com/4pdara/androdos/tree/8809f7e4c2f39c5e042b0b1dfa87b95884928580). [הרצת הבדיקות](https://github.com/4pdara/androdos/actions/runs/46649604890) הסתיימה בהצלחה.
 
+> זהו דוח שלב האתחול הקודם. [השלב העדכני: mutex/condition ושעונים](ENGINE-SYNC-VALIDATION.md) כולל ארבעה רכיבים וספרייה בשם libandrodos_aosp_sync.so. המגבלות והתוצאות להלן מתייחסות לקוד המצוין בראש דוח זה.
+
 ## התוצאה
 
 שני קובצי מקור אמיתיים של bionic מתוך AOSP נבנו ל־x64 ול־ARM64 והורצו במנוע שלנו על Windows בתוך AppContainer:

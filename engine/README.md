@@ -34,7 +34,7 @@ in this milestone.
   unrestricted guest-execution fallback.
 
 Baseline probes are compiled for an Android ELF target without a bionic
-runtime; the selected-component experiment below adds two upstream bionic
+runtime; the selected-component experiment below adds four upstream bionic
 source files. The probes use our small **test ABI**, not JNI or Android syscalls. Its callback performs real Windows file I/O inside the restricted
 child. The loader does not yet support static TLS, symbol versions, finalizers, cyclic
 dependencies, packed relocations, Linux syscalls, JNI, ART, Android services,
@@ -52,7 +52,7 @@ reserves x18. No TLS exception is unwound through guest code.
 
 Limits: 256 KiB per TLS module, 1 MiB of templates per graph, eight attached
 contexts, and 16,384 ARM64 descriptors. The current graph is fixed. Initial
-Exec / Local Exec layouts, bionic TCB slots, guest pthread APIs, late dlopen,
+Exec / Local Exec layouts, bionic TCB slots, full guest pthread runtime, late dlopen,
 C++ TLS destructors, emulated TLS and undefined weak TLS are unsupported.
 Direct static TLS instruction sequences are outside the supported ABI.
 
@@ -62,9 +62,9 @@ ARM64 canary checks x1-x17, v0-v31 and NZCV across a descriptor call. Invalid
 module/offset lookups terminate only the restricted child. Portable storage
 tests also exercise eight-context limits and 1,000 attach/detach cycles.
 
-Source review is pinned in `aosp-sources.lock.json`. CI verifies twelve source
+Source review is pinned in `aosp-sources.lock.json`. CI verifies eighteen source
 file hashes with `scripts/audit-engine-aosp.py`. The selected-component build
-described below compiles two upstream sources; full ART/bionic are not built. Native TLS fixtures use an Android API 35 target without libc.
+described below compiles four upstream sources; full ART/bionic are not built. Native TLS fixtures use an Android API 35 target without libc.
 See [AOSP requirements](../docs/AOSP-BRINGUP.md) and
 [verified TLS results](../docs/ENGINE-TLS-VALIDATION.md).
 
@@ -92,7 +92,7 @@ fail, while the test controller continues to its next invocation.
 Limits: 4 KiB pages, 4 MiB per allocation, 16 MiB and 16 allocations per arena,
 seven live workers and sixteen unreaped IDs, public waits/joins up to 5 seconds.
 These probe limits are not production Android budgets. Partial unmap, mapped
-files, guest pthread ABI/attributes/cancellation and Linux syscall dispatch
+files, full guest pthread runtime/cancellation and Linux syscall dispatch
 remain unimplemented. `androdos_wait` permits spurious wakeups, and wake returns
 status rather than a waiter count. Native code shares a process address space;
 AppContainer remains the OS boundary.
@@ -101,23 +101,30 @@ AppContainer remains the OS boundary.
 39 integration cases per Windows platform, including worker-side file denial,
 TLS separation, constructor-created workers and automatic resource cleanup.
 
-## First compiled AOSP components
+## Compiled AOSP synchronization components
 
-`pthread_once.cpp` and `__cxa_guard.cpp` from the pinned bionic source are now
-compiled unchanged and linked with our private-futex port into
-`libandrodos_aosp_once.so`. [The component port](aosp/README.md) documents the
-three build interface headers and the supported wait/wake subset. This is not
-an upstream full libc/libstdc++/ART build, nor a Linux syscall implementation.
+Four unchanged pinned bionic sources (`pthread_once.cpp`, `__cxa_guard.cpp`,
+`pthread_mutex.cpp` and `pthread_cond.cpp`) are compiled with our explicit port
+into `libandrodos_aosp_sync.so`. Original LP64 types are copied from pinned
+headers. Checked wrappers expose private, non-PI mutex/condition operations;
+renamed implementation entries are hidden. The minimal owner/errno TLS record
+is not a full bionic TCB. [The port contract](aosp/README.md) describes supported
+storage, realtime/monotonic deadlines, target-SDK fatal policy and exclusions.
 
-The host synchronization interface also accepts writable ELF data outside
-GNU_RELRO. Modules stay mapped through worker teardown. The guest tests prove
-actual compiler-generated local-static guards, one-time initialization under
-contention, abort/retry, publication of initialized data and private worker TLS.
-The source, compiler version, object hashes, baseline diagnostics and Windows
-results are preserved in the build artifacts and
-[verified AOSP results](../docs/ENGINE-AOSP-VALIDATION.md). There are now 42
-integration cases per Windows platform; C++ unwinding/fork/cancellation remain
-unsupported.
+Guard/once probes exercise compiler-generated local static initialization,
+contention, abort/retry and TLS. Mutex/condition probes exercise counters,
+ownership errors, recursive locks, timed waits, signal/broadcast and relocking.
+Separate children must fail on destroyed-mutex use and held-mutex teardown.
+The library imports only the explicit resource/clock/storage callbacks plus
+x64's TLS resolver. There is no standard library or Linux syscall dispatch.
+
+Source bytes, compiler version, commands, baseline diagnostics and seven
+component/port object hashes per architecture are packaged in the artifacts.
+All 45 integration cases passed on each of the three Windows platforms.
+[Verified synchronization results](../docs/ENGINE-SYNC-VALIDATION.md) extend
+[the earlier once/guard evidence](../docs/ENGINE-AOSP-VALIDATION.md). Full
+bionic, ART, APK lifecycle, robust/PI/shared mutexes, cancellation, fork and
+C++ exception unwinding remain unsupported.
 
 ## Running
 
