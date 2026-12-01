@@ -59,7 +59,7 @@ r,text=run(config,'configure');setup.append(r)
 if r['exit']!=0 and os.name=='nt' and not a.android:
     # Record toolchain setup failure separately from source compilation.
     build=out/'build-msvc';config=['cmake','-S',str(project),'-B',str(build),'-A','ARM64' if a.arch=='arm64' else 'x64'];r,text=run(config,'configure-msvc');setup.append(r)
-results=[];generator_steps=[];generated_headers=[]
+results=[];generator_steps=[];generated_headers=[];extra_includes=[];include_adjustments=[]
 if r['exit']==0:
     if os.name!='nt':
         g,assembly_log=run(['cmake','--build',str(build),'--target','art_layout_assembly','--verbose'],'layout-assembly',120);generator_steps.append(g)
@@ -70,16 +70,35 @@ if r['exit']==0:
                 output=generated/'asm_defines.h';output.write_text(header)
                 generated_headers.append({'file':str(output.relative_to(out)),'sha256':hashlib.sha256(output.read_bytes()).hexdigest(),'constants':len(header.splitlines()),'generator':'Original pinned ART asm_defines.cc -> target assembly -> original make_header.py'})
     for i,u in enumerate(units):
-        r,text=run(['cmake','--build',str(build),'--config','Release','--target','art_probe_'+str(i),'--verbose'],f'unit-{i}',90)
+        attempts=[]
+        for retry in range(5):
+            r,text=run(['cmake','--build',str(build),'--config','Release','--target','art_probe_'+str(i),'--verbose'],f'unit-{i}-attempt-{retry}',90)
+            attempts.append(r)
+            if r['exit']==0:break
+            matches=re.findall(r"fatal\s+error\s*:\s*['\"]([^'\"]+)['\"] file not found",text)
+            additions=[]
+            for header in sorted(set(matches)):
+                candidates=[spec['file'] for spec in json.loads((snapshot/'source-manifest.json').read_text()) if spec['file'].startswith('source/art/') and spec['file'].endswith('/'+header)]
+                if len(candidates)==1:
+                    include=snapshot/candidates[0][:-len(header)].rstrip('/')
+                    assert include.resolve().is_relative_to((snapshot/'source/art').resolve())
+                    if str(include) not in extra_includes:
+                        extra_includes.append(str(include));additions.append(include)
+                        include_adjustments.append({'header':header,'include_directory':str(include),'source_file':candidates[0],'reason':'Unique genuine ART header; diagnostic include-path completion, no generated-header substitute'})
+            if not additions or retry==4:break
+            with (project/'CMakeLists.txt').open('a') as cmakefile:
+                for include in additions:
+                    for target in range(len(units)):
+                        cmakefile.write('target_include_directories(art_probe_'+str(target)+' PRIVATE "'+path(include)+'")\n')
         normalized=re.sub(r'fatal\s+error\s*:\s*', 'fatal error: ', text)
         missing=re.findall(r"(?:fatal error: ['\"]([^'\"]+)['\"] file not found|Cannot open include file: '([^']+)')",normalized)
         missing=[x or y for x,y in missing]
-        results.append({'source':'art/'+u,'source_sha256':hashlib.sha256((source/'art'/u).read_bytes()).hexdigest(),**r,'missing_headers':sorted(set(missing)),'compiler_errors':[line[:1000] for line in normalized.splitlines() if re.search(r'error:|error C[0-9]+:',line)][:30],'diagnostics':text[:10000]+'\n[... full diagnostics in packaged log ...]\n'+text[-6000:]})
+        results.append({'source':'art/'+u,'source_sha256':hashlib.sha256((source/'art'/u).read_bytes()).hexdigest(),'attempts':attempts,**r,'missing_headers':sorted(set(missing)),'compiler_errors':[line[:1000] for line in normalized.splitlines() if re.search(r'error:|error C[0-9]+:',line)][:30],'diagnostics':text[:10000]+'\n[... full diagnostics in packaged log ...]\n'+text[-6000:]})
 objects=[]
 for pattern in ['*.o','*.obj']:
     for f in build.rglob(pattern):
         if 'art_probe_' in str(f):objects.append({'file':str(f.relative_to(out)).replace('\\','/'),'bytes':f.stat().st_size,'sha256':hashlib.sha256(f.read_bytes()).hexdigest()})
-report={'kind':'ART source compilation diagnostics, not a full runtime build','art_commit':json.loads((snapshot/'source-inputs.lock.json').read_text())['art_commit'],'platform':platform.platform(),'target':('android-elf' if a.android else 'native-host')+'-'+a.arch,'setup':setup,'translation_units':results,'objects':objects,'compiled_units':sum(x['exit']==0 for x in results),'attempted_units':len(results),'source_verification':True,'source_modified':bool(patches),'applied_patches':patches,'aconfig_generation':flags,'generated_headers':generated_headers,'generator_steps':generator_steps,'probe_configuration':{'defines':definitions,'art_base_address':'0x70000000','source':'platform/build/soong android/config.go, Android 16 r1; LibartImgHostBaseAddress/LibartImgDeviceBaseAddress','full_soong_flags_reproduced':False},'androdos_bionic_port_headers_used':False,'complete_soong_checkout':False,'full_art_build_attempted':False,'libart_linked':False,'java_executed':False,'apk_executed':False,'status':'blocked' if not results or any(x['exit']!=0 for x in results) else 'objects-only-not-runtime'}
+report={'kind':'ART source compilation diagnostics, not a full runtime build','art_commit':json.loads((snapshot/'source-inputs.lock.json').read_text())['art_commit'],'platform':platform.platform(),'target':('android-elf' if a.android else 'native-host')+'-'+a.arch,'setup':setup,'translation_units':results,'objects':objects,'compiled_units':sum(x['exit']==0 for x in results),'attempted_units':len(results),'source_verification':True,'source_modified':bool(patches),'applied_patches':patches,'include_adjustments':include_adjustments,'aconfig_generation':flags,'generated_headers':generated_headers,'generator_steps':generator_steps,'probe_configuration':{'defines':definitions,'art_base_address':'0x70000000','source':'platform/build/soong android/config.go, Android 16 r1; LibartImgHostBaseAddress/LibartImgDeviceBaseAddress','full_soong_flags_reproduced':False},'androdos_bionic_port_headers_used':False,'complete_soong_checkout':False,'full_art_build_attempted':False,'libart_linked':False,'java_executed':False,'apk_executed':False,'status':'blocked' if not results or any(x['exit']!=0 for x in results) else 'objects-only-not-runtime'}
 (out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
 summary=f"ART runtime: **NOT BUILT**. Compiled {report['compiled_units']}/{report['attempted_units']} genuine source translation units for {report['target']}. Java/APK: not executed. Status: {report['status']}.\n"
 print(summary)
