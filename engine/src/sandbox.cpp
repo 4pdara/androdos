@@ -1,6 +1,7 @@
 #include "sandbox.hpp"
 #include "elf.hpp"
 #include "image.hpp"
+#include "runtime.hpp"
 #include <userenv.h>
 #include <sddl.h>
 #include <aclapi.h>
@@ -151,11 +152,18 @@ void invoke_initializer(void* entry) {
     (void)invoke_guest(entry, nullptr, nullptr);
 #endif
 }
+uint64_t invoke_thread(void* entry, uint64_t argument) {
+#if defined(ANDRODOS_ARM64)
+    return reinterpret_cast<uint64_t (*)(uint64_t)>(entry)(argument);
+#else
+    return invoke_guest(entry, reinterpret_cast<const ProbeApi*>(argument), nullptr);
+#endif
+}
 static void tls_thread_probe(Image& image, ChildReport& report) {
     auto* domain = image.tls_domain();
     report.tls_modules = domain ? domain->modules() : 0;
     report.tls_relocations = image.tls_relocations;
-    if (report.tls_modules == 0) return;
+    if (report.tls_modules == 0 || image.resource_probe) return;
     if (!image.tls_probe || !image.tls_snapshot) throw ElfError("TLS self-test requires TLS probe exports");
     const auto before = invoke_guest(image.tls_snapshot, nullptr, nullptr);
     std::barrier gate(4);
@@ -235,6 +243,9 @@ int internal_child(int argc, wchar_t** argv, bool guest) {
     report.unlisted_handle_exposed = unlisted_canary_handle(leaked) ? 1 : 0;
     if (guest) {
         { Image image(option(argc, argv, L"--guest"));
+        GuestRuntime resources(image);
+        RuntimeBinding resource_binding(resources, 0);
+        image.initialize();
         const ProbeApi api{ANDRODOS_PROBE_ABI, guest_read_file, guest_write_file, own.c_str(), host.c_str(), peer.c_str()};
         report.guest_magic = invoke_guest(image.entry, &api, &report.result);
         report.relocations = image.relocations;
@@ -243,6 +254,8 @@ int internal_child(int argc, wchar_t** argv, bool guest) {
         report.initializers = image.initializers;
         report.relro_pages = image.relro_pages;
         tls_thread_probe(image, report);
+        resources.close();
+        report.resources = resources.stats();
         }
         report.tls_cleaned = TlsBinding::current() == nullptr ? 1 : 0;
     } else {
@@ -397,11 +410,13 @@ int self_test(const std::wstring& fixture) {
         isolated.result.own_read == payload_size && isolated.result.checksum == checksum &&
         isolated.result.host_read == -ERROR_ACCESS_DENIED && isolated.result.peer_read == -ERROR_ACCESS_DENIED &&
         isolated.unlisted_handle_exposed == 0 && isolated.secret_environment_exposed == 0 && isolated.tls_cleaned == 1 &&
-        (isolated.tls_modules == 0 || (isolated.tls_workers == 3 && isolated.tls_isolation == 1));
+        (isolated.tls_modules == 0 || (isolated.tls_workers == 3 && isolated.tls_isolation == 1) ||
+         (isolated.result.resource_workers == 3 && isolated.result.resource_tls == 3)) &&
+        isolated.resources.live_maps == 0 && isolated.resources.live_bytes == 0 && isolated.resources.live_threads == 0;
     first.remove(); second.remove();
     unlisted.reset();
     fs::remove_all(root);
-    std::cout << "{\"protocol\":3,\"milestone\":\"native-elf-tls\",\"android_apk_supported\":false,"
+    std::cout << "{\"protocol\":4,\"milestone\":\"native-guest-resources\",\"android_apk_supported\":false,"
         << "\"machine\":" << metadata.machine << ",\"positive_control_host_read\":" << control.result.host_read
         << ",\"positive_control_peer_read\":" << control.result.peer_read << ",\"appcontainer\":" << isolated.appcontainer
         << ",\"positive_control_handle_visible\":" << control.unlisted_handle_exposed
@@ -416,6 +431,28 @@ int self_test(const std::wstring& fixture) {
         << ",\"tls_initial\":" << isolated.result.tls_initial << ",\"tls_final\":" << isolated.result.tls_final
         << ",\"tls_zero\":" << isolated.result.tls_zero << ",\"tls_canary\":" << isolated.result.tls_canary
         << ",\"tls_worker_initial\":" << isolated.tls_worker_initial << ",\"tls_worker_final\":" << isolated.tls_worker_final
+        << ",\"resource_value\":" << isolated.result.resource_value
+        << ",\"resource_workers\":" << isolated.result.resource_workers
+        << ",\"resource_denied\":" << isolated.result.resource_denied
+        << ",\"resource_tls\":" << isolated.result.resource_tls
+        << ",\"resource_errors\":" << isolated.result.resource_errors
+        << ",\"resource_limits\":" << isolated.result.resource_limits
+        << ",\"resource_ctor\":" << isolated.result.resource_ctor
+        << ",\"resource_failure_line\":" << isolated.result.resource_failure_line
+        << ",\"maps_created\":" << isolated.resources.maps_created
+        << ",\"protect_calls\":" << isolated.resources.protect_calls
+        << ",\"explicit_unmaps\":" << isolated.resources.explicit_unmaps
+        << ",\"automatic_unmaps\":" << isolated.resources.automatic_unmaps
+        << ",\"peak_bytes\":" << isolated.resources.peak_bytes
+        << ",\"live_maps\":" << isolated.resources.live_maps
+        << ",\"live_bytes\":" << isolated.resources.live_bytes
+        << ",\"threads_created\":" << isolated.resources.threads_created
+        << ",\"threads_joined\":" << isolated.resources.threads_joined
+        << ",\"automatic_joins\":" << isolated.resources.automatic_joins
+        << ",\"peak_threads\":" << isolated.resources.peak_threads
+        << ",\"live_threads\":" << isolated.resources.live_threads
+        << ",\"waits\":" << isolated.resources.waits
+        << ",\"wakes\":" << isolated.resources.wakes
         << ",\"own_written\":" << isolated.result.own_written << ",\"own_read\":" << isolated.result.own_read
         << ",\"own_checksum\":" << isolated.result.checksum << ",\"host_read\":" << isolated.result.host_read
         << ",\"peer_read\":" << isolated.result.peer_read << ",\"unlisted_handle_exposed\":" << isolated.unlisted_handle_exposed

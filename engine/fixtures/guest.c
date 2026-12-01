@@ -20,6 +20,9 @@ __attribute__((constructor)) static void initialize_root(void) {
 #ifdef ANDRODOS_TLS_PROBE
 extern uint64_t androdos_tls_probe(const ProbeApi*, ProbeResult*);
 #endif
+#ifdef ANDRODOS_RESOURCE_PROBE
+uint64_t androdos_resource_probe(const ProbeApi*, ProbeResult*);
+#endif
 /* Force a dynamic RELATIVE relocation, not merely PC-relative constants. */
 static const char* volatile payload = "androdos-private-data\n";
 __attribute__((visibility("default")))
@@ -56,7 +59,9 @@ uint64_t androdos_guest_entry(const ProbeApi* api, ProbeResult* result) {
 #else
     result->link_value = 0;
 #endif
-#ifdef ANDRODOS_TLS_PROBE
+#ifdef ANDRODOS_RESOURCE_PROBE
+    return androdos_resource_probe(api, result);
+#elif defined(ANDRODOS_TLS_PROBE)
     return androdos_tls_probe(api, result);
 #else
     return ANDRODOS_PROBE_MAGIC;

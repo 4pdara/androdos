@@ -78,4 +78,10 @@ for arch, target in [("x64", "x86_64-linux-android23"), ("arm64", "aarch64-linux
         if define: extra += ["-D" + define]
         report = build_tls(name, sources, extra)
         assert ("DTPMOD64" in report and "DTPOFF64" in report) if arch == "x64" else "TLSDESC" in report
+    for name, define in [("probe-resources.so", None), ("probe-resource-readonly.so", "ANDRODOS_RESOURCE_READONLY_WRITE"),
+                         ("probe-resource-freed.so", "ANDRODOS_RESOURCE_FREED_WRITE"), ("probe-resource-hang.so", "ANDRODOS_RESOURCE_HANG")]:
+        extra = ["-DANDRODOS_RESOURCE_PROBE", "-L" + str(linked), "-landrodos_tls"]
+        if define: extra += ["-D" + define]
+        report = build_tls(name, ["guest.c", "resource_guest.c"], extra)
+        assert "androdos_thread_create" in report and "androdos_memory_map" in report
 (output / "manifest.json").write_text(json.dumps(manifest, indent=2))

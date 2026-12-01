@@ -1,4 +1,5 @@
 #include "image.hpp"
+#include "runtime.hpp"
 #include <windows.h>
 #include <cstring>
 
@@ -63,7 +64,7 @@ Image::Image(const std::filesystem::path& path) : modules_(ModuleSet::read(path)
     size_t descriptors = 0;
     for (const auto& mapping : mappings_) {
         for (const auto& s : mapping->file.dynamic.symbols)
-            if (s.section != 0 && s.name == "__tls_get_addr") throw ElfError("Guest cannot replace the reserved TLS resolver");
+            if (s.section != 0 && (s.name == "__tls_get_addr" || resource_import(s.name) != 0)) throw ElfError("Guest cannot replace a reserved runtime import");
         for (const auto& r : mapping->file.dynamic.relocations) if (r.type == 1031) ++descriptors;
     }
     if (descriptors > 16384) throw ElfError("Too many TLS descriptors");
@@ -106,7 +107,9 @@ Image::Image(const std::filesystem::path& path) : modules_(ModuleSet::read(path)
                 ++tls_relocations;
             } else {
                 const auto& s = mapping->file.dynamic.symbols[r.symbol];
-                if (s.name == "__tls_get_addr" && s.section == 0 && (s.type == 0 || s.type == 2)) {
+                if (s.section == 0 && (s.type == 0 || s.type == 2) && resource_import(s.name) != 0) {
+                    value = resource_import(s.name);
+                } else if (s.name == "__tls_get_addr" && s.section == 0 && (s.type == 0 || s.type == 2)) {
 #if defined(ANDRODOS_ARM64)
                     value = reinterpret_cast<uint64_t>(&host_tls_get_addr);
 #else
@@ -139,6 +142,7 @@ Image::Image(const std::filesystem::path& path) : modules_(ModuleSet::read(path)
     };
     tls_probe = optional_probe("androdos_tls_probe");
     tls_snapshot = optional_probe("androdos_tls_snapshot");
+    resource_probe = optional_probe("androdos_resource_probe");
     std::vector<TlsTemplate> templates;
     for (const auto& mapping : mappings_) {
         TlsTemplate t;
@@ -154,7 +158,7 @@ Image::Image(const std::filesystem::path& path) : modules_(ModuleSet::read(path)
     tls_domain_ = std::make_unique<TlsDomain>(std::move(templates));
     // Validate the ENTIRE initializer schedule before allowing any initializer
     // to execute. An invalid later module cannot trigger an earlier callback.
-    std::vector<void*> schedule;
+    auto& schedule = initialization_schedule_;
     auto append = [&](uint64_t pointer) {
         if (pointer == 0) return;
         bool executable = false;
@@ -196,7 +200,19 @@ Image::Image(const std::filesystem::path& path) : modules_(ModuleSet::read(path)
         if (!FlushInstructionCache(GetCurrentProcess(), mapping->base, mapping->size)) throw ElfError("Cannot flush instruction cache");
     }
     if (tls_domain_->modules() != 0) main_binding_ = std::make_unique<TlsBinding>(*tls_domain_);
-    for (auto* initializer : schedule) { invoke_initializer(initializer); ++initializers; }
+}
+void Image::initialize() {
+    if (initialized_) throw ElfError("ELF initializers already run");
+    initialized_ = true;
+    for (auto* initializer : initialization_schedule_) { invoke_initializer(initializer); ++initializers; }
+    initialization_schedule_.clear();
+}
+bool Image::executable(uint64_t address) const {
+    for (const auto& mapping : mappings_) {
+        const auto base = reinterpret_cast<uint64_t>(mapping->base);
+        if (address >= base && mapping->file.elf.covers(address - base, 1, 1)) return true;
+    }
+    return false;
 }
 Image::~Image() = default;
 }

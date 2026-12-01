@@ -319,9 +319,27 @@ def tls_offset_outside(data):
 
 
 tls_case("tls-relocation-outside-block", tls_offset_outside, "TLS relocation offset is outside")
+resources = json.loads(run("guest-initiated-memory-threads-and-waits", ["self-test", linked_dir / "probe-resources.so"]).stdout)
+assert resources["passed"] and resources["resource_failure_line"] == 0
+assert resources["resource_value"] == 51114 and resources["resource_ctor"] == 17037
+assert resources["resource_workers"] == resources["resource_tls"] == 3 and resources["resource_denied"] == 6
+assert resources["resource_errors"] >= 20 and resources["resource_limits"] == 7
+assert resources["threads_created"] == resources["threads_joined"] == 13 and resources["automatic_joins"] == 1
+assert resources["peak_threads"] == 7 and resources["live_threads"] == 0
+assert resources["automatic_unmaps"] == 2 and resources["live_maps"] == resources["live_bytes"] == 0
+assert resources["maps_created"] == 20 and resources["explicit_unmaps"] == 18
+assert resources["protect_calls"] == 5 and resources["waits"] > 0 and resources["wakes"] > 0
+assert resources["host_read"] == resources["peer_read"] == -5
+assert resources["sid_verified_by_parent"] and resources["profiles_removed"] and resources["workspace_removed"]
+for label, filename in [("resource-readonly-write-is-denied", "probe-resource-readonly.so"),
+                        ("resource-freed-write-is-denied", "probe-resource-freed.so")]:
+    failure = run(label, ["self-test", linked_dir / filename], False)
+    assert "child exit 3221225477" in failure.stderr, failure.stderr
+hang = run("unjoined-guest-worker-timeout-contained", ["self-test", linked_dir / "probe-resource-hang.so"], False)
+assert "timed out" in hang.stderr
 run("controller-still-alive", ["doctor"])
-summary = {"milestone": "native-elf-tls", "architecture": a.arch, "passed": True,
-           "cases": len(records), "proof": proof, "linked_proof": linked, "tls_proof": tls, "android_apk_supported": False, "art_connected": False,
+summary = {"milestone": "native-guest-resources", "architecture": a.arch, "passed": True,
+           "cases": len(records), "proof": proof, "linked_proof": linked, "tls_proof": tls, "resource_proof": resources, "android_apk_supported": False, "art_connected": False,
            "limits": "Freestanding, same-architecture ELF64 test ABI. No bionic, Linux syscalls, JNI, ART or Android Activities yet."}
 (out / "summary.json").write_text(json.dumps(summary, indent=2))
 print(json.dumps(summary, indent=2))

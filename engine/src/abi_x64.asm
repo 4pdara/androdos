@@ -8,6 +8,22 @@ PUBLIC invoke_guest
 PUBLIC guest_read_file
 PUBLIC guest_write_file
 PUBLIC guest_tls_get_addr
+EXTERN host_resource_map:PROC
+PUBLIC guest_resource_map
+EXTERN host_resource_protect:PROC
+PUBLIC guest_resource_protect
+EXTERN host_resource_unmap:PROC
+PUBLIC guest_resource_unmap
+EXTERN host_resource_create:PROC
+PUBLIC guest_resource_create
+EXTERN host_resource_join:PROC
+PUBLIC guest_resource_join
+EXTERN host_resource_self:PROC
+PUBLIC guest_resource_self
+EXTERN host_resource_wait:PROC
+PUBLIC guest_resource_wait
+EXTERN host_resource_wake:PROC
+PUBLIC guest_resource_wake
 .code
 invoke_guest PROC FRAME
     push rdi
@@ -89,4 +105,92 @@ guest_tls_get_addr PROC FRAME
     add rsp, 28h
     ret
 guest_tls_get_addr ENDP
+guest_resource_map PROC FRAME
+    sub rsp, 28h
+    .allocstack 28h
+    .endprolog
+    mov rdx, rsi
+    mov rcx, rdi
+    call host_resource_map
+    add rsp, 28h
+    ret
+guest_resource_map ENDP
+
+guest_resource_protect PROC FRAME
+    sub rsp, 28h
+    .allocstack 28h
+    .endprolog
+    mov r8, rdx
+    mov rdx, rsi
+    mov rcx, rdi
+    call host_resource_protect
+    add rsp, 28h
+    ret
+guest_resource_protect ENDP
+
+guest_resource_unmap PROC FRAME
+    sub rsp, 28h
+    .allocstack 28h
+    .endprolog
+    mov rdx, rsi
+    mov rcx, rdi
+    call host_resource_unmap
+    add rsp, 28h
+    ret
+guest_resource_unmap ENDP
+
+guest_resource_create PROC FRAME
+    sub rsp, 28h
+    .allocstack 28h
+    .endprolog
+    mov rdx, rsi
+    mov rcx, rdi
+    call host_resource_create
+    add rsp, 28h
+    ret
+guest_resource_create ENDP
+
+guest_resource_join PROC FRAME
+    sub rsp, 28h
+    .allocstack 28h
+    .endprolog
+    mov r8, rdx
+    mov rdx, rsi
+    mov rcx, rdi
+    call host_resource_join
+    add rsp, 28h
+    ret
+guest_resource_join ENDP
+
+guest_resource_self PROC FRAME
+    sub rsp, 28h
+    .allocstack 28h
+    .endprolog
+    call host_resource_self
+    add rsp, 28h
+    ret
+guest_resource_self ENDP
+
+guest_resource_wait PROC FRAME
+    sub rsp, 28h
+    .allocstack 28h
+    .endprolog
+    mov r8, rdx
+    mov rdx, rsi
+    mov rcx, rdi
+    call host_resource_wait
+    add rsp, 28h
+    ret
+guest_resource_wait ENDP
+
+guest_resource_wake PROC FRAME
+    sub rsp, 28h
+    .allocstack 28h
+    .endprolog
+    mov rdx, rsi
+    mov rcx, rdi
+    call host_resource_wake
+    add rsp, 28h
+    ret
+guest_resource_wake ENDP
 END

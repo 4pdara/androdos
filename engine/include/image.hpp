@@ -10,9 +10,13 @@ class Image {
     std::vector<TlsIndex> tls_arguments_;
     std::unique_ptr<TlsDomain> tls_domain_;
     std::unique_ptr<TlsBinding> main_binding_;
+    std::vector<void*> initialization_schedule_;
+    bool initialized_ = false;
 public:
     explicit Image(const std::filesystem::path& file);
     ~Image();
+    void initialize();
+    bool executable(uint64_t address) const;
     Image(const Image&) = delete;
     Image& operator=(const Image&) = delete;
     void* entry = nullptr;
@@ -20,6 +24,7 @@ public:
     size_t initializers = 0, relro_pages = 0, tls_relocations = 0;
     void* tls_probe = nullptr;
     void* tls_snapshot = nullptr;
+    void* resource_probe = nullptr;
     TlsDomain* tls_domain() const { return tls_domain_.get(); }
 };
 // Platform bridge, implemented beside the probe ABI adapters.
