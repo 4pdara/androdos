@@ -18,8 +18,20 @@ jobs:
           persist-credentials: false
       - name: Materialize verified original ART and dependency source inputs
         run: python3 scripts/art-source-snapshot.py --output artifacts/art-source-snapshot
+      - name: Verify APEX input integrity rejection cases
+        run: python3 scripts/art-apex-tests.py
       - name: Generate ART C++ flags with the verified upstream tool
         run: python3 scripts/art-generate-flags.py --snapshot artifacts/art-source-snapshot
+      - name: Build original xsdc and generate the real APEX C++ parser
+        run: python3 scripts/art-generate-apex.py --snapshot artifacts/art-source-snapshot
+      - name: Publish generation diagnostics even when a generator fails
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: art-apex-generation
+          path: artifacts/art-source-snapshot/generated-apex
+          if-no-files-found: warn
+          retention-days: 30
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: art-source-snapshot

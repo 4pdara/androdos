@@ -1,0 +1,364 @@
+{
+  "baseline_tag": "android-16.0.0_r1",
+  "purpose": "Build original xsdc from source and generate real apex-info-list-tinyxml C++ inputs for ART; no replacement header.",
+  "verification": "Each immutable upstream file must match its locked byte count and Git blob object ID before use; generated artifacts also record SHA-256.",
+  "inputs": [
+    {
+      "project": "platform/system/tools/xsdc",
+      "commit": "f82ca22dbac1cdc77ddcb9753db4900047f5d08b",
+      "destination": "system/tools/xsdc",
+      "base_url": "https://android.googlesource.com/platform/system/tools/xsdc/+/f82ca22dbac1cdc77ddcb9753db4900047f5d08b/",
+      "format": "gitiles-base64",
+      "files": [
+        {
+          "path": "Android.bp",
+          "bytes": 480,
+          "git_blob_sha1": "8bd5a222a141b88210d23d958907d5d387e08653"
+        },
+        {
+          "path": "build/xsdc.go",
+          "bytes": 11733,
+          "git_blob_sha1": "b64fe8933ac848c88089c8e00aa513775f5e74c8"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/CodeWriter.java",
+          "bytes": 2357,
+          "git_blob_sha1": "489ccdc793fc8170bc002f34f7e2faade045b804"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/FileSystem.java",
+          "bytes": 1461,
+          "git_blob_sha1": "2d746f30be988f02486e5905458281a8d3798d8c"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/Main.java",
+          "bytes": 9931,
+          "git_blob_sha1": "4f0c5236cc63e67ee507a381390830231f1b526b"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/XmlSchema.java",
+          "bytes": 2450,
+          "git_blob_sha1": "4bfa3fd5ce48943448edaabee80aa08c6b081a54"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/XsdConstants.java",
+          "bytes": 756,
+          "git_blob_sha1": "6c79b9bc732b2bb56c177034a327b281ac440d9a"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/XsdHandler.java",
+          "bytes": 28945,
+          "git_blob_sha1": "2f0a072474526a3f25b317b025ed963d280d2c7c"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/XsdParserException.java",
+          "bytes": 775,
+          "git_blob_sha1": "aa755d5b894c75ac8810d1b1abd7309e0938cadd"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/cpp/CppCodeGenerator.java",
+          "bytes": 63439,
+          "git_blob_sha1": "a74319f9856b4b97a0eb9d4fa176c65e9f055556"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/cpp/CppCodeGeneratorException.java",
+          "bytes": 779,
+          "git_blob_sha1": "a6ccf2a377f88e9299800b023f0de6543ca0b971"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/cpp/CppComplexType.java",
+          "bytes": 1169,
+          "git_blob_sha1": "4a87afa6b23ff61dc3fbf47ecd9b4b6f60fc4dab"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/cpp/CppSimpleType.java",
+          "bytes": 4253,
+          "git_blob_sha1": "516832943ebe0c05876c0b7bec5688fc716d6663"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/cpp/CppType.java",
+          "bytes": 1067,
+          "git_blob_sha1": "1c72d3f427325f90ea5aaca206fb7563a1ba09b2"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/cpp/Utils.java",
+          "bytes": 4584,
+          "git_blob_sha1": "d54a9aa8153b4f13e8bf8518dc2b390d0f853cec"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/java/JavaCodeGenerator.java",
+          "bytes": 47197,
+          "git_blob_sha1": "8be32532a83b629b09fb6624ee52f7e63ba58d0d"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/java/JavaCodeGeneratorException.java",
+          "bytes": 782,
+          "git_blob_sha1": "b37a284c44134f192df3ad19a3b67dc31a148804"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/java/JavaComplexType.java",
+          "bytes": 1335,
+          "git_blob_sha1": "e25acd7901b3c80a73f10cedfb40a887ab2c77ee"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/java/JavaSimpleType.java",
+          "bytes": 4007,
+          "git_blob_sha1": "5ad905f8522b0503b4e58290ed8813b6bb6d5aaf"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/java/JavaType.java",
+          "bytes": 980,
+          "git_blob_sha1": "8605f5d5ebd5c2eddff76b7e5dac4ac9611ace1e"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/java/Utils.java",
+          "bytes": 3628,
+          "git_blob_sha1": "5a7a92a0445968e0c1de220bdee3a0cf1c30abb3"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/tag/Nullability.java",
+          "bytes": 715,
+          "git_blob_sha1": "9e816356c21cb91deaf68c122572e0a66715da8c"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/tag/XsdAll.java",
+          "bytes": 932,
+          "git_blob_sha1": "39c2562e0bff7cb84af972b3f8cc65959ecd32bd"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/tag/XsdAttribute.java",
+          "bytes": 1436,
+          "git_blob_sha1": "0c46eb03c2b83dd52d6b4794ce7b14d1b4dc55cc"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/tag/XsdAttributeGroup.java",
+          "bytes": 1604,
+          "git_blob_sha1": "6c8f85368eee9341d4c80a576fd13d9d7f228f94"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/tag/XsdChoice.java",
+          "bytes": 938,
+          "git_blob_sha1": "223bb447c7464eaa8d8b37115e98c4bc25fdfb2c"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/tag/XsdComplexContent.java",
+          "bytes": 994,
+          "git_blob_sha1": "aa9de8726859de4a238304e2bfbd99a6993a9532"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/tag/XsdComplexType.java",
+          "bytes": 2043,
+          "git_blob_sha1": "a7e0311bd136228f0d3f09cce966fc86d3f23e3d"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/tag/XsdElement.java",
+          "bytes": 1575,
+          "git_blob_sha1": "40a6695b7ed100936ca10ab2e01014884b9d022e"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/tag/XsdEnumRestriction.java",
+          "bytes": 1155,
+          "git_blob_sha1": "3ae7ae0f9cb417f3e1ed2a88814474bfeaeff71c"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/tag/XsdEnumeration.java",
+          "bytes": 891,
+          "git_blob_sha1": "2f9fdc00841128726115dff5e0e2baecc18ef50b"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/tag/XsdGeneralExtension.java",
+          "bytes": 1832,
+          "git_blob_sha1": "24043e4810ce65dcedfeca7a5462ff069fd90c5a"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/tag/XsdGeneralRestriction.java",
+          "bytes": 1836,
+          "git_blob_sha1": "65836222f10fdc71be8ea2cf6e9ecca35e1096c3"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/tag/XsdGroup.java",
+          "bytes": 1281,
+          "git_blob_sha1": "dd8f0088ea73dc5c97857fecdf9bff3c7183683e"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/tag/XsdList.java",
+          "bytes": 1110,
+          "git_blob_sha1": "70023c8f767685d8e986f930b6be9f024d1a0816"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/tag/XsdRestriction.java",
+          "bytes": 1340,
+          "git_blob_sha1": "17dfdd50c5308ec16036820b66d25fe0735b44c9"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/tag/XsdSimpleContent.java",
+          "bytes": 879,
+          "git_blob_sha1": "cefa60e33acbe0063d8350b88375074cc04af564"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/tag/XsdSimpleType.java",
+          "bytes": 769,
+          "git_blob_sha1": "c7d7e37aed3bfeda5785ae95eb543f2c1b7571b5"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/tag/XsdTag.java",
+          "bytes": 1713,
+          "git_blob_sha1": "3397267d0b0f33cad60b95be38099f4a60fd73da"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/tag/XsdType.java",
+          "bytes": 799,
+          "git_blob_sha1": "a7e41a0854b56377f9b9ab7d09174cc421349585"
+        },
+        {
+          "path": "src/main/java/com/android/xsdc/tag/XsdUnion.java",
+          "bytes": 1264,
+          "git_blob_sha1": "f738330f5f26f76a38ac23388a81583294f12c60"
+        },
+        {
+          "path": "utils/include/xsdc/XsdcSupport.h",
+          "bytes": 2014,
+          "git_blob_sha1": "fe0d31c2492fb1cd4c129af3fdebba2a14675b63"
+        }
+      ]
+    },
+    {
+      "project": "apache/commons-cli",
+      "commit": "636fac44643c497373b747097bd46b457bddbc8e",
+      "destination": "external/commons-cli",
+      "base_url": "https://raw.githubusercontent.com/apache/commons-cli/636fac44643c497373b747097bd46b457bddbc8e/",
+      "format": "raw",
+      "files": [
+        {
+          "path": "LICENSE.txt",
+          "bytes": 11358,
+          "git_blob_sha1": "57bc88a15a0ee8266c259b2667e64608d3f7e292"
+        },
+        {
+          "path": "NOTICE.txt",
+          "bytes": 172,
+          "git_blob_sha1": "72eb32a902458e2a8bccd11485e242eb0909dc6c"
+        },
+        {
+          "path": "src/java/org/apache/commons/cli/AlreadySelectedException.java",
+          "bytes": 2505,
+          "git_blob_sha1": "0d50fd444755c2a6b6467cb57f43cff782c0d51f"
+        },
+        {
+          "path": "src/java/org/apache/commons/cli/BasicParser.java",
+          "bytes": 1865,
+          "git_blob_sha1": "05bc66386a27e89fb3db0de172dee4997c71f46b"
+        },
+        {
+          "path": "src/java/org/apache/commons/cli/CommandLine.java",
+          "bytes": 11129,
+          "git_blob_sha1": "0d2d64d13a7ccff2047021027b6e1b25f301b194"
+        },
+        {
+          "path": "src/java/org/apache/commons/cli/CommandLineParser.java",
+          "bytes": 3746,
+          "git_blob_sha1": "3024399659b057a38173b96c014a8b15dd3bf1f8"
+        },
+        {
+          "path": "src/java/org/apache/commons/cli/GnuParser.java",
+          "bytes": 4064,
+          "git_blob_sha1": "312a60966163f7d957b6337458ccd5ed027531d8"
+        },
+        {
+          "path": "src/java/org/apache/commons/cli/HelpFormatter.java",
+          "bytes": 29992,
+          "git_blob_sha1": "c82852403c80a284617dd29315e46ec6fb853139"
+        },
+        {
+          "path": "src/java/org/apache/commons/cli/MissingArgumentException.java",
+          "bytes": 2009,
+          "git_blob_sha1": "e8257bacc121fe14aea8430ce81752ae0eb64687"
+        },
+        {
+          "path": "src/java/org/apache/commons/cli/MissingOptionException.java",
+          "bytes": 2673,
+          "git_blob_sha1": "3c92b5b15f39d57ca640de73aea7b21e2daf71cd"
+        },
+        {
+          "path": "src/java/org/apache/commons/cli/Option.java",
+          "bytes": 17834,
+          "git_blob_sha1": "79caf454eb621ac7efd8b7977ff3f2c0d3510145"
+        },
+        {
+          "path": "src/java/org/apache/commons/cli/OptionBuilder.java",
+          "bytes": 10043,
+          "git_blob_sha1": "60b496786b6d65512337d6554cfa0ebf9a4cccad"
+        },
+        {
+          "path": "src/java/org/apache/commons/cli/OptionGroup.java",
+          "bytes": 4414,
+          "git_blob_sha1": "863612983381f7805d90a65292f33d83ce2c23ff"
+        },
+        {
+          "path": "src/java/org/apache/commons/cli/OptionValidator.java",
+          "bytes": 3100,
+          "git_blob_sha1": "d824a50df7ab7164268ebe687e920b7b986afe90"
+        },
+        {
+          "path": "src/java/org/apache/commons/cli/Options.java",
+          "bytes": 7443,
+          "git_blob_sha1": "9e56f2eb215e60a67091886f47561d8dbdc39aca"
+        },
+        {
+          "path": "src/java/org/apache/commons/cli/ParseException.java",
+          "bytes": 1272,
+          "git_blob_sha1": "5998c96634643cbd54eaffeee80cda51d8f871ce"
+        },
+        {
+          "path": "src/java/org/apache/commons/cli/Parser.java",
+          "bytes": 12445,
+          "git_blob_sha1": "b8306b6d69e9c1c1973e35c53bdd8210e2096248"
+        },
+        {
+          "path": "src/java/org/apache/commons/cli/PatternOptionBuilder.java",
+          "bytes": 6136,
+          "git_blob_sha1": "a3f92e50a524750cbd878b590e232137eb72caf2"
+        },
+        {
+          "path": "src/java/org/apache/commons/cli/PosixParser.java",
+          "bytes": 9609,
+          "git_blob_sha1": "ca8b6c6335325f183ffe1991dc3c9cae50d12ceb"
+        },
+        {
+          "path": "src/java/org/apache/commons/cli/TypeHandler.java",
+          "bytes": 6862,
+          "git_blob_sha1": "86de7b2c510752f41d83f0066231bc615002ee9c"
+        },
+        {
+          "path": "src/java/org/apache/commons/cli/UnrecognizedOptionException.java",
+          "bytes": 1963,
+          "git_blob_sha1": "bf08eb498fb9d7da17e77c61a27c05b6ded102c7"
+        },
+        {
+          "path": "src/java/org/apache/commons/cli/Util.java",
+          "bytes": 2239,
+          "git_blob_sha1": "c147b9555889953d4fe2de2dc6f2bb855f4f6de2"
+        }
+      ]
+    },
+    {
+      "project": "platform/system/apex",
+      "commit": "9921a73777f97def1d8851dd0a1529f1c45bcc72",
+      "destination": "system/apex",
+      "base_url": "https://android.googlesource.com/platform/system/apex/+/9921a73777f97def1d8851dd0a1529f1c45bcc72/",
+      "format": "gitiles-base64",
+      "files": [
+        {
+          "path": "apexd/Android.bp",
+          "bytes": 24010,
+          "git_blob_sha1": "12bbfb325e7525b7a6c976a778a03c4e0754de4f"
+        },
+        {
+          "path": "apexd/ApexInfoList.xsd",
+          "bytes": 2066,
+          "git_blob_sha1": "ba6ffce9bd988e6ddaf65e10340fd22300eeaf67"
+        }
+      ]
+    }
+  ]
+}

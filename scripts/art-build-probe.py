@@ -19,7 +19,14 @@ if a.android:definitions += ['ART_TARGET','ART_TARGET_ANDROID']
 flags=json.loads((snapshot/'generated-flags/report.json').read_text())
 for spec in flags['files']:
     assert hashlib.sha256((snapshot/spec['file']).read_bytes()).hexdigest()==spec['sha256']
-include_paths=[generated,snapshot/'generated-flags/include']+[source/d for d in includes]
+apex=json.loads((snapshot/'generated-apex/report.json').read_text())
+assert apex['status']=='generated-not-runtime' and apex['inputs_verified']
+for spec in apex['files']:
+    data=(snapshot/spec['file']).read_bytes()
+    assert len(data)==spec['bytes'] and hashlib.sha256(data).hexdigest()==spec['sha256']
+includes += ['system/tools/xsdc/utils/include']
+generated_includes=[generated,snapshot/'generated-flags/include',snapshot/'generated-apex/cpp/include']
+include_paths=generated_includes+[source/d for d in includes]
 if os.name!='nt':
     args=['-std=c++20','-S']+['-D'+d for d in definitions]+['-I'+path(d) for d in include_paths]
     cmake += ['set(ART_LAYOUT_FLAGS '+' '.join('"'+v+'"' for v in args)+')','if(CMAKE_CXX_COMPILER_TARGET)','list(APPEND ART_LAYOUT_FLAGS "--target=${CMAKE_CXX_COMPILER_TARGET}")','endif()','if(CMAKE_SYSROOT)','list(APPEND ART_LAYOUT_FLAGS "--sysroot=${CMAKE_SYSROOT}")','endif()',
@@ -36,7 +43,10 @@ for u in units:
             compiled_sources[u]=dest
 for i,u in enumerate(units):
     assert (source/'art'/u).is_file(),u
-    cmake += [f'add_library(art_probe_{i} OBJECT "{path(compiled_sources[u])}")','target_include_directories(art_probe_'+str(i)+' PRIVATE '+' '.join('"'+path(source/d)+'"' for d in includes)+' "'+path(generated)+'" "'+path(snapshot/'generated-flags/include')+'")',f'target_compile_definitions(art_probe_{i} PRIVATE '+ ' '.join(definitions)+')']
+    cmake += [f'add_library(art_probe_{i} OBJECT "{path(compiled_sources[u])}")','target_include_directories(art_probe_'+str(i)+' PRIVATE '+' '.join('"'+path(d)+'"' for d in include_paths)+')',f'target_compile_definitions(art_probe_{i} PRIVATE '+ ' '.join(definitions)+')']
+apex_sources=[snapshot/'generated-apex/cpp'/name for name in ['com_android_apex.cpp','com_android_apex_enums.cpp']]
+cmake += ['add_library(art_apex_generated OBJECT '+' '.join('"'+path(f)+'"' for f in apex_sources)+')',
+          'target_include_directories(art_apex_generated PRIVATE '+' '.join('"'+path(d)+'"' for d in include_paths)+')']
 (project/'CMakeLists.txt').write_text('\n'.join(cmake)+'\n')
 commands=[]
 def run(command,label,timeout=120):
@@ -59,8 +69,10 @@ r,text=run(config,'configure');setup.append(r)
 if r['exit']!=0 and os.name=='nt' and not a.android:
     # Record toolchain setup failure separately from source compilation.
     build=out/'build-msvc';config=['cmake','-S',str(project),'-B',str(build),'-A','ARM64' if a.arch=='arm64' else 'x64'];r,text=run(config,'configure-msvc');setup.append(r)
-results=[];generator_steps=[];generated_headers=[];extra_includes=[];include_adjustments=[]
+results=[];generator_steps=[];generated_headers=[];extra_includes=[];include_adjustments=[];apex_compilation=None
 if r['exit']==0:
+    apex_step,apex_log=run(['cmake','--build',str(build),'--config','Release','--target','art_apex_generated','--verbose'],'apex-generated-compile',120)
+    apex_compilation={**apex_step,'compiler_errors':[line[:1400] for line in apex_log.splitlines() if re.search(r'error:|error C[0-9]+:',line)][:30]}
     if os.name!='nt':
         g,assembly_log=run(['cmake','--build',str(build),'--target','art_layout_assembly','--verbose'],'layout-assembly',120);generator_steps.append(g)
         if g['exit']==0:
@@ -97,8 +109,12 @@ if r['exit']==0:
 objects=[]
 for pattern in ['*.o','*.obj']:
     for f in build.rglob(pattern):
-        if 'art_probe_' in str(f):objects.append({'file':str(f.relative_to(out)).replace('\\','/'),'bytes':f.stat().st_size,'sha256':hashlib.sha256(f.read_bytes()).hexdigest()})
+        if 'art_probe_' in str(f) or 'art_apex_generated' in str(f):objects.append({'file':str(f.relative_to(out)).replace('\\','/'),'bytes':f.stat().st_size,'sha256':hashlib.sha256(f.read_bytes()).hexdigest()})
 report={'kind':'ART source compilation diagnostics, not a full runtime build','art_commit':json.loads((snapshot/'source-inputs.lock.json').read_text())['art_commit'],'platform':platform.platform(),'target':('android-elf' if a.android else 'native-host')+'-'+a.arch,'setup':setup,'translation_units':results,'objects':objects,'compiled_units':sum(x['exit']==0 for x in results),'attempted_units':len(results),'source_verification':True,'source_modified':bool(patches),'applied_patches':patches,'include_adjustments':include_adjustments,'aconfig_generation':flags,'generated_headers':generated_headers,'generator_steps':generator_steps,'probe_configuration':{'defines':definitions,'art_base_address':'0x70000000','source':'platform/build/soong android/config.go, Android 16 r1; LibartImgHostBaseAddress/LibartImgDeviceBaseAddress','full_soong_flags_reproduced':False},'androdos_bionic_port_headers_used':False,'complete_soong_checkout':False,'full_art_build_attempted':False,'libart_linked':False,'java_executed':False,'apk_executed':False,'status':'blocked' if not results or any(x['exit']!=0 for x in results) else 'objects-only-not-runtime'}
+report['apex_generation']=apex
+report['apex_generated_compilation']=apex_compilation
+if not apex_compilation or apex_compilation['exit']!=0:
+    report['status']='blocked'
 (out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
 summary=f"ART runtime: **NOT BUILT**. Compiled {report['compiled_units']}/{report['attempted_units']} genuine source translation units for {report['target']}. Java/APK: not executed. Status: {report['status']}.\n"
 print(summary)

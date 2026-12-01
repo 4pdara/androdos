@@ -8,11 +8,18 @@ production tree (test and benchmark directories omitted), plus real dependency
 subtrees. Fourteen canonical archive hashes cover 3,741 materialized source
 files. Gitiles transport compression metadata is not assumed reproducible.
 
-Two original generators are used:
+Three original generators are used:
 - `asm_defines.cc` -> target assembly -> original `make_header.py`, producing
   target-specific layout definitions from actual C++ structures.
 - The SHA-256-pinned upstream `aconfig` tool and original ART declarations.
   This experiment explicitly uses **test mode**, without release flag values.
+- Original `xsdc` Java sources (Android 16 r1), built with the original Apache
+  Commons CLI 1.2 dependency, generate `com_android_apex.h` and its actual parser
+  and enum implementations from `ApexInfoList.xsd`. The package, writer, tinyxml
+  and root options follow `apex-info-list-tinyxml` in the pinned APEX Android.bp.
+  The input lock pins every source file's size and Git blob object ID before use.
+  Both generated C++ implementations are compiled separately for each target and
+  their results participate in the diagnostic gate. No APEX service is supplied.
 
 The compiler profiles are Linux host x64, Android ELF x64/API 35 with a genuine
 NDK, and Windows Native x64/ARM64 with ClangCL. Windows Native is an exploratory
@@ -38,6 +45,7 @@ On a Linux build host:
 ```sh
 python scripts/art-source-snapshot.py --output artifacts/art-source-snapshot
 python scripts/art-generate-flags.py --snapshot artifacts/art-source-snapshot
+python scripts/art-generate-apex.py --snapshot artifacts/art-source-snapshot
 python scripts/art-build-probe.py --snapshot artifacts/art-source-snapshot --output artifacts/art-host --arch x64
 python scripts/art-build-probe.py --snapshot artifacts/art-source-snapshot --output artifacts/art-android --arch x64 --android
 ```
