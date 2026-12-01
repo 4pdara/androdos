@@ -193,9 +193,11 @@ bool native_activity_import_name(const std::string& name) {
     for (const auto& value : native_exports()) if (name == value.name) return true;
     return false;
 }
-uintptr_t native_activity_import(const Symbol& symbol) {
+uintptr_t native_activity_import(const Symbol& symbol, const std::vector<std::string>& needed) {
     for (const auto& value : native_exports())
-        if (symbol.name == value.name && symbol.version_library == value.library && symbol.version == value.version)
+        if (symbol.name == value.name && std::find(needed.begin(), needed.end(), value.library) != needed.end() &&
+            ((symbol.version.empty() && symbol.version_library.empty()) ||
+             (symbol.version_library == value.library && symbol.version == value.version)))
             return value.address;
     return 0;
 }

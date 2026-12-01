@@ -109,6 +109,51 @@ def main():
                                                               0x20 if number else 0xd0, 255])
                                             for x, y in [(0, 0), (128, 96), (255, 191)]],
                         'native_activity': True, 'has_code': False, 'java_art_execution': False})
+    # Parser-only version metadata controls. These stub providers are never
+    # packaged into an APK or executed, and do not replace official NDK imports.
+    parser_dir = out / 'parser-only'
+    parser_dir.mkdir()
+    provider_names = {
+        'android': ['ANativeWindow_getWidth', 'ANativeWindow_getHeight', 'ANativeWindow_getFormat',
+                    'ANativeWindow_lock', 'ANativeWindow_unlockAndPost', 'ANativeActivity_finish'],
+        'log': ['__android_log_write']}
+    for abi, target in [('x86_64', 'x86_64-linux-android26'), ('arm64-v8a', 'aarch64-linux-android26')]:
+        directory = parser_dir / abi
+        directory.mkdir()
+        providers = []
+        for provider, names in provider_names.items():
+            source = directory / (provider + '.c')
+            source.write_text('\n'.join('void ' + name + '(void) {}' for name in names) + '\n')
+            version_map = directory / (provider + '.map')
+            version_map.write_text('LIB' + provider.upper() + ' { global: ' + '; '.join(names) + '; local: *; };\n')
+            library = directory / ('lib' + provider + '.so')
+            run([compiler, '--target=' + target, '-shared', '-nostdlib', '-fPIC', source,
+                 '-Wl,--hash-style=sysv', '-Wl,-soname,lib' + provider + '.so',
+                 '-Wl,--version-script=' + str(version_map), '-o', library],
+                'parser-provider-' + provider + '-' + abi)
+            providers.append(library)
+        arch_flags = ['-mno-red-zone'] if abi == 'x86_64' else ['-ffixed-x18']
+        run([compiler, '--target=' + target, '--sysroot=' + str(ndk / 'sysroot'), '-shared', '-nostdlib',
+             '-fPIC', '-O2', '-fno-stack-protector', '-fno-unwind-tables', '-fno-asynchronous-unwind-tables',
+             *arch_flags, '-Wl,--hash-style=sysv', '-Wl,--pack-dyn-relocs=none', '-Wl,--no-undefined',
+             '-Wl,-soname,libandrodos_sample.so', root / 'samples/native-activity/native_activity.c',
+             *providers, '-o', out / ('parser-versioned-' + abi + '.so')], 'parser-versioned-' + abi)
+
+        # Standard NativeActivity negative controls, never signed/approved APKs.
+        negative_source = (root / 'samples/native-activity/native_activity.c').read_text()
+        for label, before, after in [
+            ('callback', '= window_created;', '= (void (*)(ANativeActivity*, ANativeWindow*))(uintptr_t)1;'),
+            ('api-error', '__android_log_write(ANDROID_LOG_INFO,', '__android_log_write(999,')]:
+            if negative_source.count(before) != 1:
+                raise RuntimeError('Negative control source marker changed')
+            source = directory / ('negative-' + label + '.c')
+            source.write_text(negative_source.replace(before, after))
+            run([compiler, '--target=' + target, '--sysroot=' + str(ndk / 'sysroot'), '-shared', '-nostdlib',
+                 '-fPIC', '-O2', '-fno-stack-protector', '-fno-unwind-tables', '-fno-asynchronous-unwind-tables',
+                 *arch_flags, '-Wl,--hash-style=sysv', '-Wl,--pack-dyn-relocs=none', '-Wl,--no-undefined',
+                 '-Wl,-soname,libandrodos_sample.so', source, '-landroid', '-llog',
+                 '-o', out / ('negative-' + label + '-' + abi + '.so')], 'negative-' + label + '-' + abi)
+
     generated = ['// Build-generated trust registry: only officially verified development fixtures.',
                  'namespace AndroDos.NativeApkDemo;', 'internal static class NativeApkTrust {',
                  ' internal static readonly System.Collections.Generic.IReadOnlyDictionary<string, TrustedApk> Entries =',

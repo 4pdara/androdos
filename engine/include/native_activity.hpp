@@ -10,7 +10,7 @@ struct NativeActivityStats {
     uint64_t width = 0, height = 0;
 };
 bool native_activity_import_name(const std::string& name);
-uintptr_t native_activity_import(const Symbol& symbol);
+uintptr_t native_activity_import(const Symbol& symbol, const std::vector<std::string>& needed);
 NativeActivityStats run_native_activity(Image& image, const std::filesystem::path& data);
 int native_activity_main(const std::wstring& elf, const std::wstring& output);
 int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity);

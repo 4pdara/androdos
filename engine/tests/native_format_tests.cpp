@@ -42,7 +42,7 @@ struct Temporary {
 };
 }
 int main(int argc, char** argv) {
-    if (argc != 2) { std::cerr << "NativeActivity NDK shared library required\n"; return 2; }
+    if (argc != 3) { std::cerr << "ACTUAL_NDK_LIBRARY TEST_ONLY_VERSIONED_LIBRARY required\n"; return 2; }
     unsigned checks = 0;
     auto require = [&](bool good, const char* name) {
         if (!good) throw std::runtime_error(std::string("Failed: ") + name);
@@ -58,7 +58,31 @@ int main(int argc, char** argv) {
         throw std::runtime_error(std::string("Malformed input accepted: ") + name);
     };
     try {
-        const std::filesystem::path fixture(argv[1]);
+        // Inspect the official NDK library shipped in the actual signed APK.
+        {
+            const std::filesystem::path actual_path(argv[1]);
+            const auto actual = read_elf(actual_path.wstring());
+            const ElfFile actual_elf(actual);
+            const DynamicInfo d(actual, actual_elf, true);
+            require(d.exports.contains("ANativeActivity_onCreate"), "actual NDK entry");
+            require(d.needed.size() == 2 &&
+                std::find(d.needed.begin(), d.needed.end(), "libandroid.so") != d.needed.end() &&
+                std::find(d.needed.begin(), d.needed.end(), "liblog.so") != d.needed.end(), "actual NDK providers");
+            std::vector<std::string> expected = {"ANativeWindow_getWidth", "ANativeWindow_getHeight",
+                "ANativeWindow_getFormat", "ANativeWindow_lock", "ANativeWindow_unlockAndPost", "__android_log_write"};
+            std::vector<std::string> found;
+            for (const auto& symbol : d.symbols) if (symbol.section == 0 && !symbol.name.empty()) {
+                require(symbol.version.empty() && symbol.version_library.empty(), "official NDK baseline unversioned");
+                require(std::find(expected.begin(), expected.end(), symbol.name) != expected.end(), "actual NDK finite API");
+                found.push_back(symbol.name);
+            }
+            std::sort(expected.begin(), expected.end()); std::sort(found.begin(), found.end());
+            require(found == expected, "actual NDK exact six imports");
+            const auto graph = ModuleSet::read(actual_path, true);
+            require(graph.files.size() == 1 && graph.initialization_order == std::vector<size_t>{0}, "actual built-in providers");
+        }
+        // This second input uses parser-only synthetic versioned providers, never runtime execution.
+        const std::filesystem::path fixture(argv[2]);
         const auto bytes = read_elf(fixture.wstring());
         const ElfFile elf(bytes);
         const DynamicInfo parsed(bytes, elf, true);
@@ -116,7 +140,7 @@ int main(int argc, char** argv) {
           output.write(reinterpret_cast<const char*>(unsupported.data()), static_cast<std::streamsize>(unsupported.size()));
           if (!output) throw std::runtime_error("Cannot write dependency mutation"); }
         reject("native-unsupported-needed", "Unsupported NativeActivity system dependency", [&] { (void)ModuleSet::read(bad_path, true); });
-        std::cout << "NativeActivity format checks passed: " << checks << "\n";
+        std::cout << "NativeActivity actual NDK baseline and parser-only versioned checks passed: " << checks << "\n";
         return 0;
     } catch (const std::exception& error) { std::cerr << error.what() << "\n"; return 1; }
 }

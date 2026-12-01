@@ -106,8 +106,76 @@ def main():
         archive.writestr('AndroidManifest.xml', b'one')
         archive.writestr('androidmanifest.xml', b'two')
     launch('reject-case-collision-package', file, False)
+    # Exercise the native loader directly with mutations of the actual NDK ELF.
+    # These are isolated runtime negatives, never approved/signed APK successes.
+    library = bytearray((fixtures / ('a-' + args.abi + '.so')).read_bytes())
+    def layout(data):
+        loads, tags = [], {}
+        table = struct.unpack_from('<Q', data, 32)[0]
+        for i in range(struct.unpack_from('<H', data, 56)[0]):
+            at = table + i * 56
+            kind = struct.unpack_from('<I', data, at)[0]
+            off, addr = struct.unpack_from('<QQ', data, at + 8)
+            size = struct.unpack_from('<Q', data, at + 32)[0]
+            if kind == 1:
+                loads.append((addr, off, size))
+            if kind == 2:
+                for pos in range(off, off + size, 16):
+                    key, value = struct.unpack_from('<QQ', data, pos)
+                    if key == 0:
+                        break
+                    tags.setdefault(key, []).append((pos, value))
+        def offset(address):
+            for addr, off, size in loads:
+                if addr <= address < addr + size:
+                    return off + address - addr
+            raise RuntimeError('Negative control address is not file-backed')
+        return tags, offset
+    tags, offset = layout(library)
+    strings = offset(tags[5][0][1])
+    def name(index):
+        at = strings + index
+        return bytes(library[at:library.index(0, at)])
+    def reject_native(label, file, expected):
+        target = out / ('native-' + label)
+        result = subprocess.run([str(Path(args.engine).resolve()), 'native-activity', str(file), str(target)],
+                                capture_output=True, text=True, encoding='utf-8', timeout=30)
+        item = {'case': 'native-' + label, 'exit': result.returncode,
+                'stdout': result.stdout, 'stderr': result.stderr, 'scope': 'raw ELF negative control'}
+        records.append(item)
+        (out / 'cases.json').write_text(json.dumps(records, indent=2) + '\n')
+        if result.returncode == 0 or expected not in result.stderr or target.exists():
+            raise RuntimeError(item)
+    def mutate_native(label, edit, reason):
+        data = bytearray(library)
+        edit(data)
+        file = out / ('native-' + label + '.so')
+        file.write_bytes(data)
+        reject_native(label, file, reason)
+    log_needed = next(at for at, value in tags[1] if name(value) == b'liblog.so')
+    def remove_provider(data):
+        struct.pack_into('<QQ', data, log_needed, 21, 0)  # DT_DEBUG=0, no provider requirement
+    mutate_native('missing-provider', remove_provider, 'Unsupported NativeActivity import')
+    mutate_native('unknown-import', lambda b: b.__setitem__(slice(None), b.replace(b'__android_log_write', b'__android_log_writx')),
+                  'Unsupported NativeActivity import')
+    mutate_native('unknown-provider', lambda b: b.__setitem__(slice(None), b.replace(b'liblog.so', b'libbad.so')),
+                  'Unsupported NativeActivity system dependency')
+    symbol_table = offset(tags[6][0][1])
+    symbol_count = struct.unpack_from('<I', library, offset(tags[4][0][1]) + 4)[0]
+    log_symbol = next(i for i in range(symbol_count)
+                      if name(struct.unpack_from('<I', library, symbol_table + i * 24)[0]) == b'__android_log_write')
+    rela = offset(tags[23][0][1])
+    reloc = next(at for at in range(rela, rela + tags[2][0][1], 24)
+                 if struct.unpack_from('<Q', library, at + 8)[0] >> 32 == log_symbol)
+    mutate_native('host-import-addend', lambda b: struct.pack_into('<Q', b, reloc + 16, 1),
+                  'host import relocation addend must be zero')
+    reject_native('invalid-callback', fixtures / ('negative-callback-' + args.abi + '.so'),
+                  'callback is not guest executable code')
+    reject_native('api-error', fixtures / ('negative-api-error-' + args.abi + '.so'),
+                  'execution or containment evidence failed')
+
     summary = {'kind': 'Actual signed native-only APK execution acceptance', 'abi': args.abi,
-               'positive_apks': 2, 'authentication_negative_cases': 5, 'pixel_sha256': screenshots,
+               'positive_apks': 2, 'authentication_negative_cases': 5, 'native_negative_cases': 6, 'pixel_sha256': screenshots,
                'signed_apk_to_library_hash_to_appcontainer_to_guest_frame': True,
                'arbitrary_apk_acceptance': False, 'java_art_supported': False, 'passed': True,
                'negative_scope': 'These CLI negatives exercise immutable allowlist rejection before engine invocation. Separate parser unit tests exercise ZIP/AXML guards with test-only trust registries.'}
