@@ -11,7 +11,14 @@ int __futex_wait_ex(volatile void* address, bool shared, int expected, bool real
         deadline->tv_sec > (INT64_MAX - deadline->tv_nsec) / 1000000000)) return -EINVAL;
     __atomic_fetch_add(&androdos_aosp_wait_calls, 1, __ATOMIC_RELEASE);
     (void)androdos_sync_wake((uint64_t)&androdos_aosp_wait_calls, 1);
-    if (!deadline) return (int)androdos_sync_wait((uint64_t)address, (uint32_t)expected, 5000);
+    if (!deadline) {
+        // AOSP propagates ETIMEDOUT even for a null deadline. Chunking is a
+        // host policy, not a guest timeout: retry until wake/change/error.
+        for (;;) {
+            const int status = (int)androdos_sync_wait((uint64_t)address, (uint32_t)expected, 5000);
+            if (status != -ETIMEDOUT) return status;
+        }
+    }
     if (deadline->tv_sec < 0) return -ETIMEDOUT;
     const int64_t end = deadline->tv_sec * INT64_C(1000000000) + deadline->tv_nsec;
     for (;;) {
