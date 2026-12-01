@@ -1,0 +1,49 @@
+# ART source-build experiments
+
+This directory is a separate ART bring-up experiment. It does not change the
+native engine or provide a Java/APK runtime.
+
+The lock verifies the full ART archive at Android 16 r1 before selecting its
+production tree (test and benchmark directories omitted), plus real dependency
+subtrees. Fourteen canonical archive hashes cover 3,741 materialized source
+files. Gitiles transport compression metadata is not assumed reproducible.
+
+Two original generators are used:
+- `asm_defines.cc` -> target assembly -> original `make_header.py`, producing
+  target-specific layout definitions from actual C++ structures.
+- The SHA-256-pinned upstream `aconfig` tool and original ART declarations.
+  This experiment explicitly uses **test mode**, without release flag values.
+
+The compiler profiles are Linux host x64, Android ELF x64/API 35 with a genuine
+NDK, and Windows Native x64/ARM64 with ClangCL. Windows Native is an exploratory
+PE route; it neither changes the selected ELF architecture nor tests ART loading
+in the existing engine.
+
+The driver compiles twelve genuine translation units individually. It completes
+unambiguous missing **ART-owned** header paths using the verified source manifest,
+retaining every attempt and include-path adjustment. It supplies no empty
+headers, fake implementations or replacement success results.
+
+Two explicit host-only adaptations support modern glibc: runtime const
+signal-stack initialization and a size_t cast for PTHREAD_STACK_MIN. Original
+and compiled source hashes are retained. Android source files are not patched.
+
+The CMake experiment selects a documented CMC/TLAB/generational/8 KiB stack-gap
+profile. It does not reproduce all Soong flags or build the complete module.
+A compiled object is distinct from libart linking, VM bootstrap and Java/APK
+execution. Failed source compilation makes the experimental workflow red.
+
+On a Linux build host:
+
+```sh
+python scripts/art-source-snapshot.py --output artifacts/art-source-snapshot
+python scripts/art-generate-flags.py --snapshot artifacts/art-source-snapshot
+python scripts/art-build-probe.py --snapshot artifacts/art-source-snapshot --output artifacts/art-host --arch x64
+python scripts/art-build-probe.py --snapshot artifacts/art-source-snapshot --output artifacts/art-android --arch x64 --android
+```
+
+For Windows, download that source snapshot (including generated flags), then run
+the probe with x64 or arm64. Logs and compact reports remain available through
+GitHub Actions. Toolchain versions are recorded, not all pinned.
+
+[Results, limitations and next gates](../docs/ART-BRINGUP-STATUS.md).

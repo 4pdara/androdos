@@ -1,0 +1,929 @@
+{
+  "source_commit": "397b6481b0e3ea539dde96c0255613f0c8e5fbed",
+  "workflow_run": 46695343906,
+  "workflow_url": "https://github.com/4pdara/androdos/actions/runs/46695343906",
+  "scope": "Selected ART translation-unit compilation and original generators; not complete libart build/link or VM execution",
+  "results": [
+    {
+      "profile": "Linux host x64",
+      "job_id": 142814058401,
+      "compiled": 12,
+      "attempted": 12,
+      "constants": 176,
+      "source_files": 3741,
+      "objects": [
+        {
+          "file": "build/CMakeFiles/art_probe_10.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/libnativebridge/native_bridge.cc.o",
+          "bytes": 25016,
+          "sha256": "539ba90ba8814666605d2f787949ce254dbcb36374e42595e00f9c7f59fdb56e"
+        },
+        {
+          "file": "build/CMakeFiles/art_probe_6.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/runtime/jni/java_vm_ext.cc.o",
+          "bytes": 980896,
+          "sha256": "2b0dca19139b8020cc266ffb76ae43a4727cad4ea00a0ff3f749e61ef2a5bbf4"
+        },
+        {
+          "file": "build/CMakeFiles/art_probe_8.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/runtime/base/mutex.cc.o",
+          "bytes": 265248,
+          "sha256": "ce58254034b6c975220c2b472c3a151f3addc46f72fcd8ce1122a2a645f6912b"
+        },
+        {
+          "file": "build/CMakeFiles/art_probe_5.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/runtime/monitor_linux.cc.o",
+          "bytes": 1136,
+          "sha256": "506198e0dd7d3f6ed9af78ce54d87537328c20966f6f7209be8e2ec39552d5ff"
+        },
+        {
+          "file": "build/CMakeFiles/art_probe_2.dir/patched/thread.cc.o",
+          "bytes": 2229944,
+          "sha256": "f2017fb12f3d31309aa582a68614eeab805634fdb009e21046e1a1b8a22a0e92"
+        },
+        {
+          "file": "build/CMakeFiles/art_probe_11.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/libartpalette/apex/palette.cc.o",
+          "bytes": 13648,
+          "sha256": "076a568dfd50ac7c8228480cd80275ed34de92b2d741ef298be373e2b3ae86d2"
+        },
+        {
+          "file": "build/CMakeFiles/art_probe_9.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/sigchainlib/sigchain.cc.o",
+          "bytes": 28144,
+          "sha256": "582424b9fa0afe7822cee9e830c658abc84275744b5b5cba91176ffd326ab144"
+        },
+        {
+          "file": "build/CMakeFiles/art_probe_7.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/libartbase/base/mem_map.cc.o",
+          "bytes": 271272,
+          "sha256": "0c4f0ebda657121493dab84e4d56749ad58883977507676b5c025c44d4668722"
+        },
+        {
+          "file": "build/CMakeFiles/art_probe_1.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/runtime/runtime.cc.o",
+          "bytes": 2779624,
+          "sha256": "4b6d05c034786e5e3b59daffdedcda2bc274acf8accf42d6e753533b5b5df8b8"
+        },
+        {
+          "file": "build/CMakeFiles/art_probe_3.dir/patched/thread_linux.cc.o",
+          "bytes": 14488,
+          "sha256": "857b9e124bf37604e690f5509e63c7d99c9330ca6b9635997be1076db3c2cb95"
+        },
+        {
+          "file": "build/CMakeFiles/art_probe_0.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/dalvikvm/dalvikvm.cc.o",
+          "bytes": 63656,
+          "sha256": "25c0950a31f50f8363188c82b9901095422eb6f178fff27257ef47f432cb7117"
+        },
+        {
+          "file": "build/CMakeFiles/art_probe_4.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/runtime/runtime_linux.cc.o",
+          "bytes": 10816,
+          "sha256": "0d377957adb54b8b45adddbfd6c68a1843edbc06ccbf9cd34bd8629b9f2a3d7a"
+        }
+      ],
+      "remaining": [],
+      "runtime_unit_compiled": true
+    },
+    {
+      "profile": "Android ELF x64 / API 35",
+      "job_id": 142814058427,
+      "compiled": 11,
+      "attempted": 12,
+      "constants": 176,
+      "source_files": 3741,
+      "objects": [
+        {
+          "file": "build/CMakeFiles/art_probe_10.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/libnativebridge/native_bridge.cc.o",
+          "bytes": 134096,
+          "sha256": "52b5749feb954cc7d9ca2387042553072d551421ab401c687b1801a56290ce07"
+        },
+        {
+          "file": "build/CMakeFiles/art_probe_6.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/runtime/jni/java_vm_ext.cc.o",
+          "bytes": 2650952,
+          "sha256": "775d58f576545b3ac0e310d42d63ad5f0cfba14c059c5cf5ed5cdd4580b0b313"
+        },
+        {
+          "file": "build/CMakeFiles/art_probe_8.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/runtime/base/mutex.cc.o",
+          "bytes": 794440,
+          "sha256": "42dfed3d7a30d2420d033d0823ad611ec15fc500a9b0253a9ce040f92992a8a1"
+        },
+        {
+          "file": "build/CMakeFiles/art_probe_5.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/runtime/monitor_android.cc.o",
+          "bytes": 136568,
+          "sha256": "57dfd2217418c95c139861b515d9e405787c8fa836ba45f0429afc69d09881b4"
+        },
+        {
+          "file": "build/CMakeFiles/art_probe_2.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/runtime/thread.cc.o",
+          "bytes": 5152400,
+          "sha256": "67a39c2cad251e37b8be860e3bb7cb62cf45d35bb345c0f45310b8fa728f76ac"
+        },
+        {
+          "file": "build/CMakeFiles/art_probe_11.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/libartpalette/apex/palette.cc.o",
+          "bytes": 75472,
+          "sha256": "db2d8b0eb8e5da4e4e817d05a649251c1b1f39dde0152c6b0d6e14f9500a4347"
+        },
+        {
+          "file": "build/CMakeFiles/art_probe_9.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/sigchainlib/sigchain.cc.o",
+          "bytes": 430480,
+          "sha256": "e31edc232c984c762888824b4af59ee11c0d5c586de3159724486bc24b28b2ae"
+        },
+        {
+          "file": "build/CMakeFiles/art_probe_7.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/libartbase/base/mem_map.cc.o",
+          "bytes": 890016,
+          "sha256": "b7d6138f65be6e9dece6e20ba3ee2133a2667951d51682ab8f7f5d3ec0052a78"
+        },
+        {
+          "file": "build/CMakeFiles/art_probe_3.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/runtime/thread_android.cc.o",
+          "bytes": 141912,
+          "sha256": "8542fa54693878a9ecf2577161984d2b1bc4209f27d098f9eebe59e3b5fbb9bb"
+        },
+        {
+          "file": "build/CMakeFiles/art_probe_0.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/dalvikvm/dalvikvm.cc.o",
+          "bytes": 228752,
+          "sha256": "848fb5976e145e71e742c957cf6118ca74c71e0f4204ce4dfe4f28cda0370fba"
+        },
+        {
+          "file": "build/CMakeFiles/art_probe_4.dir/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/runtime/runtime_android.cc.o",
+          "bytes": 36984,
+          "sha256": "ecacbbe650f597d2df95727abb0adbf9b79bd91d9b4018c541f5f404e5efc53d"
+        }
+      ],
+      "remaining": [
+        {
+          "source": "art/runtime/runtime.cc",
+          "source_sha256": "cfd9fb7f24e211718c43f32f5d571d821a6757b126c0758d9b0827a4b48dcbd7",
+          "exit": 1,
+          "missing_headers": [
+            "com_android_apex.h"
+          ],
+          "attempts": [
+            {
+              "command": [
+                "cmake",
+                "--build",
+                "/home/runner/work/androdos/androdos/artifacts/art-probe-results/build",
+                "--config",
+                "Release",
+                "--target",
+                "art_probe_1",
+                "--verbose"
+              ],
+              "exit": 1,
+              "seconds": 3.365418857999998,
+              "log": "unit-1-attempt-0.log"
+            },
+            {
+              "command": [
+                "cmake",
+                "--build",
+                "/home/runner/work/androdos/androdos/artifacts/art-probe-results/build",
+                "--config",
+                "Release",
+                "--target",
+                "art_probe_1",
+                "--verbose"
+              ],
+              "exit": 1,
+              "seconds": 3.4521150420000026,
+              "log": "unit-1-attempt-1.log"
+            }
+          ],
+          "errors": [
+            "/home/runner/work/androdos/androdos/artifacts/art-source-snapshot/source/art/runtime/runtime.cc:187:10: fatal error: 'com_android_apex.h' file not found"
+          ]
+        }
+      ],
+      "runtime_unit_compiled": false
+    },
+    {
+      "profile": "Windows 2025 x64 / ClangCL",
+      "job_id": 142814058386,
+      "compiled": 0,
+      "attempted": 12,
+      "constants": 0,
+      "source_files": 3741,
+      "objects": [],
+      "remaining": [
+        {
+          "source": "art/dalvikvm/dalvikvm.cc",
+          "source_sha256": "9e8e1713135307d66298a3bd44c725c505932bcbf5f15e52175ea29dd17ebefc",
+          "exit": 1,
+          "missing_headers": [
+            "dlfcn.h"
+          ],
+          "attempts": [
+            {
+              "command": [
+                "cmake",
+                "--build",
+                "D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build",
+                "--config",
+                "Release",
+                "--target",
+                "art_probe_0",
+                "--verbose"
+              ],
+              "exit": 1,
+              "seconds": 4.187999999999988,
+              "log": "unit-0-attempt-0.log"
+            }
+          ],
+          "errors": [
+            "D:\\a\\androdos\\androdos\\artifacts\\art-source-snapshot\\source\\art\\dalvikvm\\dalvikvm.cc(17,10): fatal  error : 'dlfcn.h' file not found [D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build\\art_probe_0.vcxproj]"
+          ]
+        },
+        {
+          "source": "art/runtime/runtime.cc",
+          "source_sha256": "cfd9fb7f24e211718c43f32f5d571d821a6757b126c0758d9b0827a4b48dcbd7",
+          "exit": 1,
+          "missing_headers": [
+            "unistd.h"
+          ],
+          "attempts": [
+            {
+              "command": [
+                "cmake",
+                "--build",
+                "D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build",
+                "--config",
+                "Release",
+                "--target",
+                "art_probe_1",
+                "--verbose"
+              ],
+              "exit": 1,
+              "seconds": 2.8589999999999804,
+              "log": "unit-1-attempt-0.log"
+            }
+          ],
+          "errors": [
+            "D:\\a\\androdos\\androdos\\artifacts\\art-source-snapshot\\source\\art\\libartbase\\base/macros.h(21,10): fatal  error : 'unistd.h' file not found [D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build\\art_probe_1.vcxproj]"
+          ]
+        },
+        {
+          "source": "art/runtime/thread.cc",
+          "source_sha256": "4bf68f778167fc35309b57f95ab43ba3d769b1c6edbd9446cf638b1821d91822",
+          "exit": 1,
+          "missing_headers": [
+            "unistd.h"
+          ],
+          "attempts": [
+            {
+              "command": [
+                "cmake",
+                "--build",
+                "D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build",
+                "--config",
+                "Release",
+                "--target",
+                "art_probe_2",
+                "--verbose"
+              ],
+              "exit": 1,
+              "seconds": 2.593999999999994,
+              "log": "unit-2-attempt-0.log"
+            }
+          ],
+          "errors": [
+            "D:\\a\\androdos\\androdos\\artifacts\\art-source-snapshot\\source\\system\\libbase\\include\\android-base/macros.h(20,10): fatal  error : 'unistd.h' file not found [D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build\\art_probe_2.vcxproj]"
+          ]
+        },
+        {
+          "source": "art/runtime/thread_linux.cc",
+          "source_sha256": "a80aa91257b408ba5bbbfe3f0cc210bb88974fa78343d8b1c6c149a876748393",
+          "exit": 1,
+          "missing_headers": [
+            "unistd.h"
+          ],
+          "attempts": [
+            {
+              "command": [
+                "cmake",
+                "--build",
+                "D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build",
+                "--config",
+                "Release",
+                "--target",
+                "art_probe_3",
+                "--verbose"
+              ],
+              "exit": 1,
+              "seconds": 1.5780000000000314,
+              "log": "unit-3-attempt-0.log"
+            }
+          ],
+          "errors": [
+            "D:\\a\\androdos\\androdos\\artifacts\\art-source-snapshot\\source\\system\\libbase\\include\\android-base/macros.h(20,10): fatal  error : 'unistd.h' file not found [D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build\\art_probe_3.vcxproj]"
+          ]
+        },
+        {
+          "source": "art/runtime/runtime_linux.cc",
+          "source_sha256": "22d64996826e7cc5e632fec6f60da25cf7c1bd437373b7c6ea7867e0c47d12d9",
+          "exit": 1,
+          "missing_headers": [
+            "unistd.h"
+          ],
+          "attempts": [
+            {
+              "command": [
+                "cmake",
+                "--build",
+                "D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build",
+                "--config",
+                "Release",
+                "--target",
+                "art_probe_4",
+                "--verbose"
+              ],
+              "exit": 1,
+              "seconds": 1.5469999999999686,
+              "log": "unit-4-attempt-0.log"
+            }
+          ],
+          "errors": [
+            "D:\\a\\androdos\\androdos\\artifacts\\art-source-snapshot\\source\\art\\libartbase\\base/macros.h(21,10): fatal  error : 'unistd.h' file not found [D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build\\art_probe_4.vcxproj]"
+          ]
+        },
+        {
+          "source": "art/runtime/monitor_linux.cc",
+          "source_sha256": "9de533d96f07b42e7cddc7a2e221b561abedbcf62a5db94f54e4470f6e2eaf72",
+          "exit": 1,
+          "missing_headers": [
+            "pthread.h"
+          ],
+          "attempts": [
+            {
+              "command": [
+                "cmake",
+                "--build",
+                "D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build",
+                "--config",
+                "Release",
+                "--target",
+                "art_probe_5",
+                "--verbose"
+              ],
+              "exit": 1,
+              "seconds": 1.25,
+              "log": "unit-5-attempt-0.log"
+            }
+          ],
+          "errors": [
+            "D:\\a\\androdos\\androdos\\artifacts\\art-source-snapshot\\source\\art\\runtime\\monitor.h(20,10): fatal  error : 'pthread.h' file not found [D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build\\art_probe_5.vcxproj]"
+          ]
+        },
+        {
+          "source": "art/runtime/jni/java_vm_ext.cc",
+          "source_sha256": "9df185cc3b9dca4a41ed7b5a6e8c1efbfd3abb8d5329cd458ee4a660e90acb3f",
+          "exit": 1,
+          "missing_headers": [
+            "unistd.h"
+          ],
+          "attempts": [
+            {
+              "command": [
+                "cmake",
+                "--build",
+                "D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build",
+                "--config",
+                "Release",
+                "--target",
+                "art_probe_6",
+                "--verbose"
+              ],
+              "exit": 1,
+              "seconds": 2,
+              "log": "unit-6-attempt-0.log"
+            }
+          ],
+          "errors": [
+            "D:\\a\\androdos\\androdos\\artifacts\\art-source-snapshot\\source\\art\\libartbase\\base/macros.h(21,10): fatal  error : 'unistd.h' file not found [D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build\\art_probe_6.vcxproj]"
+          ]
+        },
+        {
+          "source": "art/libartbase/base/mem_map.cc",
+          "source_sha256": "1ee9c235ef433c4885dffdd24c01d2006fb58044bb59d55affca25035606a4f4",
+          "exit": 1,
+          "missing_headers": [
+            "unistd.h"
+          ],
+          "attempts": [
+            {
+              "command": [
+                "cmake",
+                "--build",
+                "D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build",
+                "--config",
+                "Release",
+                "--target",
+                "art_probe_7",
+                "--verbose"
+              ],
+              "exit": 1,
+              "seconds": 1.468999999999994,
+              "log": "unit-7-attempt-0.log"
+            }
+          ],
+          "errors": [
+            "D:\\a\\androdos\\androdos\\artifacts\\art-source-snapshot\\source\\system\\libbase\\include\\android-base/macros.h(20,10): fatal  error : 'unistd.h' file not found [D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build\\art_probe_7.vcxproj]"
+          ]
+        },
+        {
+          "source": "art/runtime/base/mutex.cc",
+          "source_sha256": "623b5e6be76482975b609eb507c4eff84dbfed077792475a0b5e1a7c543d1456",
+          "exit": 1,
+          "missing_headers": [
+            "pthread.h"
+          ],
+          "attempts": [
+            {
+              "command": [
+                "cmake",
+                "--build",
+                "D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build",
+                "--config",
+                "Release",
+                "--target",
+                "art_probe_8",
+                "--verbose"
+              ],
+              "exit": 1,
+              "seconds": 2.0319999999999823,
+              "log": "unit-8-attempt-0.log"
+            }
+          ],
+          "errors": [
+            "D:\\a\\androdos\\androdos\\artifacts\\art-source-snapshot\\source\\art\\runtime\\base\\mutex.h(21,10): fatal  error : 'pthread.h' file not found [D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build\\art_probe_8.vcxproj]"
+          ]
+        },
+        {
+          "source": "art/sigchainlib/sigchain.cc",
+          "source_sha256": "737cebbed58dfc44a840034f0be6912819de17b2cdb44644af5ea54e06b50677",
+          "exit": 1,
+          "missing_headers": [
+            "dlfcn.h"
+          ],
+          "attempts": [
+            {
+              "command": [
+                "cmake",
+                "--build",
+                "D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build",
+                "--config",
+                "Release",
+                "--target",
+                "art_probe_9",
+                "--verbose"
+              ],
+              "exit": 1,
+              "seconds": 0.9530000000000314,
+              "log": "unit-9-attempt-0.log"
+            }
+          ],
+          "errors": [
+            "D:\\a\\androdos\\androdos\\artifacts\\art-source-snapshot\\source\\art\\sigchainlib\\sigchain.cc(17,10): fatal  error : 'dlfcn.h' file not found [D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build\\art_probe_9.vcxproj]"
+          ]
+        },
+        {
+          "source": "art/libnativebridge/native_bridge.cc",
+          "source_sha256": "2cf281c38fb09fa24bfa2a58fa38114adb00bf8059d00e03e559c043593efcef",
+          "exit": 1,
+          "missing_headers": [
+            "dlfcn.h"
+          ],
+          "attempts": [
+            {
+              "command": [
+                "cmake",
+                "--build",
+                "D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build",
+                "--config",
+                "Release",
+                "--target",
+                "art_probe_10",
+                "--verbose"
+              ],
+              "exit": 1,
+              "seconds": 0.5780000000000314,
+              "log": "unit-10-attempt-0.log"
+            }
+          ],
+          "errors": [
+            "D:\\a\\androdos\\androdos\\artifacts\\art-source-snapshot\\source\\art\\libnativebridge\\include\\nativebridge/native_bridge.h(48,50): error : unknown type name 'siginfo_t' [D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build\\art_probe_10.vcxproj]",
+            "D:\\a\\androdos\\androdos\\artifacts\\art-source-snapshot\\source\\art\\libnativebridge\\native_bridge.cc(21,10): fatal  error : 'dlfcn.h' file not found [D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build\\art_probe_10.vcxproj]"
+          ]
+        },
+        {
+          "source": "art/libartpalette/apex/palette.cc",
+          "source_sha256": "1077c02ee9c4c59dd0aacd339ca4a2abe8fa48260055839c08f0d7fb4842f856",
+          "exit": 1,
+          "missing_headers": [
+            "sys/cdefs.h"
+          ],
+          "attempts": [
+            {
+              "command": [
+                "cmake",
+                "--build",
+                "D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build",
+                "--config",
+                "Release",
+                "--target",
+                "art_probe_11",
+                "--verbose"
+              ],
+              "exit": 1,
+              "seconds": 0.8909999999999627,
+              "log": "unit-11-attempt-0.log"
+            }
+          ],
+          "errors": [
+            "D:\\a\\androdos\\androdos\\artifacts\\art-source-snapshot\\source\\art\\libartpalette\\include\\palette/palette.h(20,10): fatal  error : 'sys/cdefs.h' file not found [D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build\\art_probe_11.vcxproj]"
+          ]
+        }
+      ],
+      "runtime_unit_compiled": false
+    },
+    {
+      "profile": "Windows 11 ARM64 / ClangCL",
+      "job_id": 142814058550,
+      "compiled": 0,
+      "attempted": 12,
+      "constants": 0,
+      "source_files": 3741,
+      "objects": [],
+      "remaining": [
+        {
+          "source": "art/dalvikvm/dalvikvm.cc",
+          "source_sha256": "9e8e1713135307d66298a3bd44c725c505932bcbf5f15e52175ea29dd17ebefc",
+          "exit": 1,
+          "missing_headers": [
+            "dlfcn.h"
+          ],
+          "attempts": [
+            {
+              "command": [
+                "cmake",
+                "--build",
+                "D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build",
+                "--config",
+                "Release",
+                "--target",
+                "art_probe_0",
+                "--verbose"
+              ],
+              "exit": 1,
+              "seconds": 5.770192000000009,
+              "log": "unit-0-attempt-0.log"
+            }
+          ],
+          "errors": [
+            "D:\\a\\androdos\\androdos\\artifacts\\art-source-snapshot\\source\\art\\dalvikvm\\dalvikvm.cc(17,10): fatal  error : 'dlfcn.h' file not found [D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build\\art_probe_0.vcxproj]"
+          ]
+        },
+        {
+          "source": "art/runtime/runtime.cc",
+          "source_sha256": "cfd9fb7f24e211718c43f32f5d571d821a6757b126c0758d9b0827a4b48dcbd7",
+          "exit": 1,
+          "missing_headers": [
+            "unistd.h"
+          ],
+          "attempts": [
+            {
+              "command": [
+                "cmake",
+                "--build",
+                "D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build",
+                "--config",
+                "Release",
+                "--target",
+                "art_probe_1",
+                "--verbose"
+              ],
+              "exit": 1,
+              "seconds": 6.169017999999994,
+              "log": "unit-1-attempt-0.log"
+            }
+          ],
+          "errors": [
+            "D:\\a\\androdos\\androdos\\artifacts\\art-source-snapshot\\source\\art\\libartbase\\base/macros.h(21,10): fatal  error : 'unistd.h' file not found [D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build\\art_probe_1.vcxproj]"
+          ]
+        },
+        {
+          "source": "art/runtime/thread.cc",
+          "source_sha256": "4bf68f778167fc35309b57f95ab43ba3d769b1c6edbd9446cf638b1821d91822",
+          "exit": 1,
+          "missing_headers": [
+            "unistd.h"
+          ],
+          "attempts": [
+            {
+              "command": [
+                "cmake",
+                "--build",
+                "D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build",
+                "--config",
+                "Release",
+                "--target",
+                "art_probe_2",
+                "--verbose"
+              ],
+              "exit": 1,
+              "seconds": 4.850799199999983,
+              "log": "unit-2-attempt-0.log"
+            }
+          ],
+          "errors": [
+            "D:\\a\\androdos\\androdos\\artifacts\\art-source-snapshot\\source\\system\\libbase\\include\\android-base/macros.h(20,10): fatal  error : 'unistd.h' file not found [D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build\\art_probe_2.vcxproj]"
+          ]
+        },
+        {
+          "source": "art/runtime/thread_linux.cc",
+          "source_sha256": "a80aa91257b408ba5bbbfe3f0cc210bb88974fa78343d8b1c6c149a876748393",
+          "exit": 1,
+          "missing_headers": [
+            "unistd.h"
+          ],
+          "attempts": [
+            {
+              "command": [
+                "cmake",
+                "--build",
+                "D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build",
+                "--config",
+                "Release",
+                "--target",
+                "art_probe_3",
+                "--verbose"
+              ],
+              "exit": 1,
+              "seconds": 3.521756900000014,
+              "log": "unit-3-attempt-0.log"
+            }
+          ],
+          "errors": [
+            "D:\\a\\androdos\\androdos\\artifacts\\art-source-snapshot\\source\\system\\libbase\\include\\android-base/macros.h(20,10): fatal  error : 'unistd.h' file not found [D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build\\art_probe_3.vcxproj]"
+          ]
+        },
+        {
+          "source": "art/runtime/runtime_linux.cc",
+          "source_sha256": "22d64996826e7cc5e632fec6f60da25cf7c1bd437373b7c6ea7867e0c47d12d9",
+          "exit": 1,
+          "missing_headers": [
+            "unistd.h"
+          ],
+          "attempts": [
+            {
+              "command": [
+                "cmake",
+                "--build",
+                "D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build",
+                "--config",
+                "Release",
+                "--target",
+                "art_probe_4",
+                "--verbose"
+              ],
+              "exit": 1,
+              "seconds": 3.473393700000031,
+              "log": "unit-4-attempt-0.log"
+            }
+          ],
+          "errors": [
+            "D:\\a\\androdos\\androdos\\artifacts\\art-source-snapshot\\source\\art\\libartbase\\base/macros.h(21,10): fatal  error : 'unistd.h' file not found [D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build\\art_probe_4.vcxproj]"
+          ]
+        },
+        {
+          "source": "art/runtime/monitor_linux.cc",
+          "source_sha256": "9de533d96f07b42e7cddc7a2e221b561abedbcf62a5db94f54e4470f6e2eaf72",
+          "exit": 1,
+          "missing_headers": [
+            "pthread.h"
+          ],
+          "attempts": [
+            {
+              "command": [
+                "cmake",
+                "--build",
+                "D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build",
+                "--config",
+                "Release",
+                "--target",
+                "art_probe_5",
+                "--verbose"
+              ],
+              "exit": 1,
+              "seconds": 3.1179091999999855,
+              "log": "unit-5-attempt-0.log"
+            }
+          ],
+          "errors": [
+            "D:\\a\\androdos\\androdos\\artifacts\\art-source-snapshot\\source\\art\\runtime\\monitor.h(20,10): fatal  error : 'pthread.h' file not found [D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build\\art_probe_5.vcxproj]"
+          ]
+        },
+        {
+          "source": "art/runtime/jni/java_vm_ext.cc",
+          "source_sha256": "9df185cc3b9dca4a41ed7b5a6e8c1efbfd3abb8d5329cd458ee4a660e90acb3f",
+          "exit": 1,
+          "missing_headers": [
+            "unistd.h"
+          ],
+          "attempts": [
+            {
+              "command": [
+                "cmake",
+                "--build",
+                "D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build",
+                "--config",
+                "Release",
+                "--target",
+                "art_probe_6",
+                "--verbose"
+              ],
+              "exit": 1,
+              "seconds": 4.099776599999984,
+              "log": "unit-6-attempt-0.log"
+            }
+          ],
+          "errors": [
+            "D:\\a\\androdos\\androdos\\artifacts\\art-source-snapshot\\source\\art\\libartbase\\base/macros.h(21,10): fatal  error : 'unistd.h' file not found [D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build\\art_probe_6.vcxproj]"
+          ]
+        },
+        {
+          "source": "art/libartbase/base/mem_map.cc",
+          "source_sha256": "1ee9c235ef433c4885dffdd24c01d2006fb58044bb59d55affca25035606a4f4",
+          "exit": 1,
+          "missing_headers": [
+            "unistd.h"
+          ],
+          "attempts": [
+            {
+              "command": [
+                "cmake",
+                "--build",
+                "D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build",
+                "--config",
+                "Release",
+                "--target",
+                "art_probe_7",
+                "--verbose"
+              ],
+              "exit": 1,
+              "seconds": 3.2990184999999883,
+              "log": "unit-7-attempt-0.log"
+            }
+          ],
+          "errors": [
+            "D:\\a\\androdos\\androdos\\artifacts\\art-source-snapshot\\source\\system\\libbase\\include\\android-base/macros.h(20,10): fatal  error : 'unistd.h' file not found [D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build\\art_probe_7.vcxproj]"
+          ]
+        },
+        {
+          "source": "art/runtime/base/mutex.cc",
+          "source_sha256": "623b5e6be76482975b609eb507c4eff84dbfed077792475a0b5e1a7c543d1456",
+          "exit": 1,
+          "missing_headers": [
+            "pthread.h"
+          ],
+          "attempts": [
+            {
+              "command": [
+                "cmake",
+                "--build",
+                "D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build",
+                "--config",
+                "Release",
+                "--target",
+                "art_probe_8",
+                "--verbose"
+              ],
+              "exit": 1,
+              "seconds": 3.73811969999997,
+              "log": "unit-8-attempt-0.log"
+            }
+          ],
+          "errors": [
+            "D:\\a\\androdos\\androdos\\artifacts\\art-source-snapshot\\source\\art\\runtime\\base\\mutex.h(21,10): fatal  error : 'pthread.h' file not found [D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build\\art_probe_8.vcxproj]"
+          ]
+        },
+        {
+          "source": "art/sigchainlib/sigchain.cc",
+          "source_sha256": "737cebbed58dfc44a840034f0be6912819de17b2cdb44644af5ea54e06b50677",
+          "exit": 1,
+          "missing_headers": [
+            "dlfcn.h"
+          ],
+          "attempts": [
+            {
+              "command": [
+                "cmake",
+                "--build",
+                "D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build",
+                "--config",
+                "Release",
+                "--target",
+                "art_probe_9",
+                "--verbose"
+              ],
+              "exit": 1,
+              "seconds": 2.691455299999973,
+              "log": "unit-9-attempt-0.log"
+            }
+          ],
+          "errors": [
+            "D:\\a\\androdos\\androdos\\artifacts\\art-source-snapshot\\source\\art\\sigchainlib\\sigchain.cc(17,10): fatal  error : 'dlfcn.h' file not found [D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build\\art_probe_9.vcxproj]"
+          ]
+        },
+        {
+          "source": "art/libnativebridge/native_bridge.cc",
+          "source_sha256": "2cf281c38fb09fa24bfa2a58fa38114adb00bf8059d00e03e559c043593efcef",
+          "exit": 1,
+          "missing_headers": [
+            "dlfcn.h"
+          ],
+          "attempts": [
+            {
+              "command": [
+                "cmake",
+                "--build",
+                "D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build",
+                "--config",
+                "Release",
+                "--target",
+                "art_probe_10",
+                "--verbose"
+              ],
+              "exit": 1,
+              "seconds": 2.3683545000000095,
+              "log": "unit-10-attempt-0.log"
+            }
+          ],
+          "errors": [
+            "D:\\a\\androdos\\androdos\\artifacts\\art-source-snapshot\\source\\art\\libnativebridge\\include\\nativebridge/native_bridge.h(48,50): error : unknown type name 'siginfo_t' [D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build\\art_probe_10.vcxproj]",
+            "D:\\a\\androdos\\androdos\\artifacts\\art-source-snapshot\\source\\art\\libnativebridge\\native_bridge.cc(21,10): fatal  error : 'dlfcn.h' file not found [D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build\\art_probe_10.vcxproj]"
+          ]
+        },
+        {
+          "source": "art/libartpalette/apex/palette.cc",
+          "source_sha256": "1077c02ee9c4c59dd0aacd339ca4a2abe8fa48260055839c08f0d7fb4842f856",
+          "exit": 1,
+          "missing_headers": [
+            "sys/cdefs.h"
+          ],
+          "attempts": [
+            {
+              "command": [
+                "cmake",
+                "--build",
+                "D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build",
+                "--config",
+                "Release",
+                "--target",
+                "art_probe_11",
+                "--verbose"
+              ],
+              "exit": 1,
+              "seconds": 2.5898100999999656,
+              "log": "unit-11-attempt-0.log"
+            }
+          ],
+          "errors": [
+            "D:\\a\\androdos\\androdos\\artifacts\\art-source-snapshot\\source\\art\\libartpalette\\include\\palette/palette.h(20,10): fatal  error : 'sys/cdefs.h' file not found [D:\\a\\androdos\\androdos\\artifacts\\art-probe-results\\build\\art_probe_11.vcxproj]"
+          ]
+        }
+      ],
+      "runtime_unit_compiled": false
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 15514700405,
+      "name": "art-probe-windows-2025-x64-host",
+      "digest_reported_by_github": "sha256:7e97c28971148640a17c94adb7036e5bd53b0b47b41dc22f5036fbeba002d11a",
+      "size_in_bytes": 90152
+    },
+    {
+      "id": 15514320588,
+      "name": "art-probe-ubuntu-24.04-x64-android",
+      "digest_reported_by_github": "sha256:5044a3079e9805d0c32e480248cf57a51f6675c0a24ddae20eb0740f2738ed05",
+      "size_in_bytes": 2321011
+    },
+    {
+      "id": 15514265493,
+      "name": "art-source-snapshot",
+      "digest_reported_by_github": "sha256:e22a375ffb1eaa22481e9fc2b7698443e9fa39aab1a1f23900ef5238dbc610be",
+      "size_in_bytes": 19322266
+    },
+    {
+      "id": 15513607262,
+      "name": "art-probe-ubuntu-24.04-x64-host",
+      "digest_reported_by_github": "sha256:c94373721656a6ff7d653f0e1e8652c49a8f791b441f004079149a863e2281fb",
+      "size_in_bytes": 1496910
+    },
+    {
+      "id": 15512153611,
+      "name": "art-probe-windows-11-arm-arm64-host",
+      "digest_reported_by_github": "sha256:aaa7bf6a796d95351b0deb6540ab79f944d23707b69b8bd16f8b153fd599059e",
+      "size_in_bytes": 90389
+    }
+  ],
+  "verification": {
+    "source_hashes_checked_by_ci": true,
+    "original_generators_executed_by_ci": true,
+    "result_sets_consistent_with_logs_and_tested_commit": true,
+    "source_manifest_same_across_profiles": true,
+    "independent_final_archive_verification": false,
+    "limitation": "Local execution environment disconnected during final artifact downloads. Results are preserved directly from authenticated GitHub Actions logs; final artifact digests are reported metadata, not independently verified here."
+  }
+}

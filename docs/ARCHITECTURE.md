@@ -22,6 +22,16 @@ key destructors run before TLS detach and before join completes. Full bionic and
 are not connected yet. The existing 0.1 manager described below remains a
 separate external-engine path and does not gain isolation from these tests.
 
+## ART build experiments
+
+[Measured ART compilation](ART-BRINGUP-STATUS.md) now uses the pinned production
+source tree, real dependencies and original layout/aconfig generators. Twelve
+selected units compile for Linux host; eleven compile for Android ELF x64,
+with runtime.cc blocked on generated APEX metadata. Unadapted Native Windows
+profiles remain blocked on POSIX/platform interfaces. This is not a complete
+libart link, Java bootstrap or an APK run, and it does not change the ELF engine
+architecture. The earlier native engine sources remain unchanged.
+
 ## Components
 
 `AndroDos.Desktop` is a native WPF .NET 10 Windows application. It presents the Hebrew RTL library, runtime setup, diagnostics and local operation status. No Electron or browser server is required for the manager itself. The compatibility engine can use its own web components.
