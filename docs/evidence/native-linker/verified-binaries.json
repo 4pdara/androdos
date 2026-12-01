@@ -1,0 +1,61 @@
+{
+  "source_commit": "622f1f227295e64165dbcf2cf5a2be3fc5569b55",
+  "workflow_run": 46634903005,
+  "workflow_url": "https://github.com/4pdara/androdos/actions/runs/46634903005",
+  "artifacts": [
+    {
+      "id": 15481297770,
+      "name": "engine-elf-fixtures",
+      "digest": "sha256:fc534604ac02060fef2e95f83e5251ce7a262b75a9159cb8035bbfe5475efcf8",
+      "size_in_bytes": 41188
+    },
+    {
+      "id": 15480452739,
+      "name": "native-engine-windows-11-arm",
+      "digest": "sha256:4bc8dc81d002964102778c297700cc055a963256ab20a171b0b8ca72541b33fc",
+      "size_in_bytes": 199614
+    },
+    {
+      "id": 15480013486,
+      "name": "native-engine-windows-2022",
+      "digest": "sha256:9948474c69a9f1c2ce330de376123fdf21136fb50e4913e6e3bb5bb19d3af0de",
+      "size_in_bytes": 215719
+    },
+    {
+      "id": 15479718840,
+      "name": "native-engine-windows-2025",
+      "digest": "sha256:06e6d9a744d73daa86019dbb36dd36fc5b6f4ca59061290422b1ba2e944a418e",
+      "size_in_bytes": 219096
+    }
+  ],
+  "binaries": [
+    {
+      "platform": "windows-2022",
+      "file": "AndroDos.Engine.exe",
+      "bytes": 405504,
+      "sha256": "37bea5221067f9c4bfa3b5ed03c7efbf1af48e0a2eff20a6c4dd769f644ff82e",
+      "pe_machine": "0x8664",
+      "cases": 28,
+      "guest_architecture": "x64"
+    },
+    {
+      "platform": "windows-2025",
+      "file": "AndroDos.Engine.exe",
+      "bytes": 414720,
+      "sha256": "34d444faf94dcd3b8ed633f9d8bd629566ee30928f10872d28c592e6559c6f65",
+      "pe_machine": "0x8664",
+      "cases": 28,
+      "guest_architecture": "x64"
+    },
+    {
+      "platform": "windows-11-arm",
+      "file": "AndroDos.Engine.exe",
+      "bytes": 406528,
+      "sha256": "481e7c2cd7079ce84990a3ae50b6bfe7ad566015bba4919c5a0384148ae5dba2",
+      "pe_machine": "0xaa64",
+      "cases": 28,
+      "guest_architecture": "arm64"
+    }
+  ],
+  "verification": "Archives matched GitHub SHA-256 digests; embedded PE machines, fixture manifests and semantic JSON results independently checked after download."
+}

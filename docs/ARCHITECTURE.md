@@ -6,7 +6,10 @@ The user has selected an independent engine based on AOSP ART/framework and
 our own Windows compatibility implementation. The initial C++20 native
 foundation is in [engine](../engine), with its selected design and milestone
 boundaries in [ENGINE-DESIGN.md](ENGINE-DESIGN.md). It implements a bounded
-ELF probe loader and AppContainer process boundary. ART and APK execution
+ELF probe loader and AppContainer process boundary, now extended with a
+32-module dependency graph, bounded symbol resolution, eager RELA/PLT
+binding, validated dependency-first initializers and GNU_RELRO. See
+[the linker evidence](ENGINE-LINKER-VALIDATION.md). ART and APK execution
 are not connected yet. The existing 0.1 manager described below remains a
 separate external-engine path and does not gain isolation from these tests.
 

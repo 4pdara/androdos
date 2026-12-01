@@ -1,0 +1,198 @@
+[
+  {
+    "case": "doctor",
+    "exit": 0,
+    "seconds": 0.024936700000012024,
+    "stdout": "{\"product\":\"AndroDos.Engine\",\"version\":\"0.3.0-dev\",\"milestone\":\"native-elf-linker\",\"dependency_linker\":true,\"elf64_parser\":true,\"experimental_probe_loader\":true,\"art\":false,\"android_apk\":false,\"uses_external_compatibility_engine\":false,\"sandbox_self_test_required\":true}\n",
+    "stderr": ""
+  },
+  {
+    "case": "inspect-android-target-elf",
+    "exit": 0,
+    "seconds": 0.012236600000051112,
+    "stdout": "{\"elf64\":true,\"machine\":183,\"image_bytes\":14760,\"segments\":9,\"executed\":false}\n",
+    "stderr": ""
+  },
+  {
+    "case": "execute-elf-in-appcontainer",
+    "exit": 0,
+    "seconds": 0.1453354999999874,
+    "stdout": "{\"protocol\":2,\"milestone\":\"native-elf-linker\",\"android_apk_supported\":false,\"machine\":183,\"positive_control_host_read\":58,\"positive_control_peer_read\":58,\"appcontainer\":1,\"positive_control_handle_visible\":1,\"positive_control_environment_visible\":1,\"sid_verified_by_parent\":true,\"relative_relocations\":1,\"loaded_modules\":1,\"symbol_relocations\":0,\"initializers\":0,\"relro_pages\":1,\"link_value\":0,\"own_written\":22,\"own_read\":22,\"own_checksum\":2131,\"host_read\":-5,\"peer_read\":-5,\"unlisted_handle_exposed\":0,\"secret_environment_exposed\":0,\"profiles_removed\":true,\"workspace_removed\":true,\"passed\":true}\n",
+    "stderr": ""
+  },
+  {
+    "case": "no-unrestricted-guest-fallback",
+    "exit": 1,
+    "seconds": 0.012871300000028896,
+    "stdout": "",
+    "stderr": "Guest execution requires the expected AppContainer token\n"
+  },
+  {
+    "case": "truncated",
+    "exit": 1,
+    "seconds": 0.01285080000002381,
+    "stdout": "",
+    "stderr": "Invalid ELF file size\n"
+  },
+  {
+    "case": "overflowing-program-table",
+    "exit": 1,
+    "seconds": 0.01279639999995652,
+    "stdout": "",
+    "stderr": "ELF range is out of bounds\n"
+  },
+  {
+    "case": "writable-executable-segment",
+    "exit": 1,
+    "seconds": 0.01357359999997243,
+    "stdout": "",
+    "stderr": "Writable executable ELF segments are rejected\n"
+  },
+  {
+    "case": "out-of-bounds-relocation",
+    "exit": 1,
+    "seconds": 0.013197999999988497,
+    "stdout": "",
+    "stderr": "ELF relocation is outside a permitted segment\n"
+  },
+  {
+    "case": "unsupported-relocation-type",
+    "exit": 1,
+    "seconds": 0.01349470000002384,
+    "stdout": "",
+    "stderr": "Unsupported ELF relocation type\n"
+  },
+  {
+    "case": "unsafe-dependency-name",
+    "exit": 1,
+    "seconds": 0.013756000000057611,
+    "stdout": "",
+    "stderr": "Unsafe ELF dependency name\n"
+  },
+  {
+    "case": "missing-probe-entry",
+    "exit": 1,
+    "seconds": 0.1377130999999281,
+    "stdout": "",
+    "stderr": "AppContainer child exit 1: ELF does not export the experimental probe entry\n\n\n"
+  },
+  {
+    "case": "wrong-cpu",
+    "exit": 1,
+    "seconds": 0.013262600000075508,
+    "stdout": "",
+    "stderr": "Select a guest fixture for this engine architecture\n"
+  },
+  {
+    "case": "guest-fault-contained",
+    "exit": 1,
+    "seconds": 0.14059960000008687,
+    "stdout": "",
+    "stderr": "AppContainer child exit 3221225501: \n"
+  },
+  {
+    "case": "guest-timeout-contained",
+    "exit": 1,
+    "seconds": 15.12348970000005,
+    "stdout": "",
+    "stderr": "Native engine child timed out\n"
+  },
+  {
+    "case": "linked-libraries-and-constructors",
+    "exit": 0,
+    "seconds": 0.1425854999999956,
+    "stdout": "{\"protocol\":2,\"milestone\":\"native-elf-linker\",\"android_apk_supported\":false,\"machine\":183,\"positive_control_host_read\":58,\"positive_control_peer_read\":58,\"appcontainer\":1,\"positive_control_handle_visible\":1,\"positive_control_environment_visible\":1,\"sid_verified_by_parent\":true,\"relative_relocations\":4,\"loaded_modules\":3,\"symbol_relocations\":6,\"initializers\":4,\"relro_pages\":3,\"link_value\":297,\"own_written\":22,\"own_read\":22,\"own_checksum\":2131,\"host_read\":-5,\"peer_read\":-5,\"unlisted_handle_exposed\":0,\"secret_environment_exposed\":0,\"profiles_removed\":true,\"workspace_removed\":true,\"passed\":true}\n",
+    "stderr": ""
+  },
+  {
+    "case": "missing-dependency",
+    "exit": 1,
+    "seconds": 0.01382899999998699,
+    "stdout": "",
+    "stderr": "Dependency must be a regular file, without symlinks\n"
+  },
+  {
+    "case": "unresolved-strong-symbol",
+    "exit": 1,
+    "seconds": 0.13908250000008593,
+    "stdout": "",
+    "stderr": "AppContainer child exit 1: Unresolved ELF symbol: androdos_wrong\n\n\n"
+  },
+  {
+    "case": "weak-symbol-made-strong",
+    "exit": 1,
+    "seconds": 0.1403326999999308,
+    "stdout": "",
+    "stderr": "AppContainer child exit 1: Unresolved ELF symbol: androdos_missing_weak\n\n\n"
+  },
+  {
+    "case": "cyclic-dependencies",
+    "exit": 1,
+    "seconds": 0.013936800000010408,
+    "stdout": "",
+    "stderr": "Cyclic ELF dependencies are not supported yet\n"
+  },
+  {
+    "case": "dependency-path-traversal",
+    "exit": 1,
+    "seconds": 0.013256600000090657,
+    "stdout": "",
+    "stderr": "Unsafe ELF dependency name\n"
+  },
+  {
+    "case": "dependency-wrong-machine",
+    "exit": 1,
+    "seconds": 0.01561950000007073,
+    "stdout": "",
+    "stderr": "Unsupported ELF relocation type\n"
+  },
+  {
+    "case": "initializer-in-data",
+    "exit": 1,
+    "seconds": 0.013693200000034267,
+    "stdout": "",
+    "stderr": "Initializer is outside executable segments\n"
+  },
+  {
+    "case": "initializer-array-in-data",
+    "exit": 1,
+    "seconds": 0.14063069999997424,
+    "stdout": "",
+    "stderr": "AppContainer child exit 1: Initializer is outside executable segments\n\n\n"
+  },
+  {
+    "case": "resolve-all-before-any-initializer",
+    "exit": 1,
+    "seconds": 0.1451192000000674,
+    "stdout": "",
+    "stderr": "AppContainer child exit 1: Unresolved ELF symbol: androdos_wrong\n\n\n"
+  },
+  {
+    "case": "validate-all-before-any-initializer",
+    "exit": 1,
+    "seconds": 0.140202600000066,
+    "stdout": "",
+    "stderr": "AppContainer child exit 1: Initializer is outside executable segments\n\n\n"
+  },
+  {
+    "case": "relro-write-is-denied",
+    "exit": 1,
+    "seconds": 0.36207249999995383,
+    "stdout": "",
+    "stderr": "AppContainer child exit 3221225477: \n"
+  },
+  {
+    "case": "initializer-fault-contained",
+    "exit": 1,
+    "seconds": 0.139019200000007,
+    "stdout": "",
+    "stderr": "AppContainer child exit 3221225501: \n"
+  },
+  {
+    "case": "controller-still-alive",
+    "exit": 0,
+    "seconds": 0.00929150000001755,
+    "stdout": "{\"product\":\"AndroDos.Engine\",\"version\":\"0.3.0-dev\",\"milestone\":\"native-elf-linker\",\"dependency_linker\":true,\"elf64_parser\":true,\"experimental_probe_loader\":true,\"art\":false,\"android_apk\":false,\"uses_external_compatibility_engine\":false,\"sandbox_self_test_required\":true}\n",
+    "stderr": ""
+  }
+]
