@@ -253,6 +253,7 @@ def main():
             report['tests'] = {'status': 'not-run-cross-compiled'}
             report['status'] = 'android-palette-linked-not-executed'
     except Exception as error:
+        report['status'] = 'blocked'
         report['error'] = str(error)
     finally:
         (out / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
