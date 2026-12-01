@@ -1,0 +1,95 @@
+{
+  "art_commit": "ed6c006bd06ae060bd9698fd2cb25c4865512ec3",
+  "description": "Explicit reconstruction of libartbase's Linux production sources and dependencies, plus Android APEX palette client. Not a complete Soong configuration or ART runtime.",
+  "sources": {
+    "artbase": [
+      "arch/instruction_set.cc",
+      "base/allocator.cc",
+      "base/arena_allocator.cc",
+      "base/arena_bit_vector.cc",
+      "base/bit_vector.cc",
+      "base/compiler_filter.cc",
+      "base/file_magic.cc",
+      "base/file_utils.cc",
+      "base/flags.cc",
+      "base/hex_dump.cc",
+      "base/logging.cc",
+      "base/malloc_arena_pool.cc",
+      "base/membarrier.cc",
+      "base/memfd.cc",
+      "base/memory_region.cc",
+      "base/mem_map.cc",
+      "base/metrics/metrics_common.cc",
+      "base/os_linux.cc",
+      "base/pointer_size.cc",
+      "base/runtime_debug.cc",
+      "base/scoped_arena_allocator.cc",
+      "base/scoped_flock.cc",
+      "base/socket_peer_is_trusted.cc",
+      "base/time_utils.cc",
+      "base/unix_file/fd_file.cc",
+      "base/unix_file/random_access_file_utils.cc",
+      "base/utils.cc",
+      "base/zip_archive.cc",
+      "base/globals_unix.cc",
+      "base/mem_map_unix.cc"
+    ],
+    "base": [
+      "abi_compatibility.cpp",
+      "chrono_utils.cpp",
+      "cmsg.cpp",
+      "file.cpp",
+      "hex.cpp",
+      "logging.cpp",
+      "mapped_file.cpp",
+      "parsebool.cpp",
+      "parsenetaddress.cpp",
+      "posix_strerror_r.cpp",
+      "process.cpp",
+      "properties.cpp",
+      "result.cpp",
+      "stringprintf.cpp",
+      "strings.cpp",
+      "threads.cpp",
+      "test_utils.cpp",
+      "errors_unix.cpp"
+    ],
+    "log": [
+      "log_event_list.cpp",
+      "log_event_write.cpp",
+      "logger_name.cpp",
+      "logger_read.cpp",
+      "logger_write.cpp",
+      "logprint.cpp",
+      "properties.cpp",
+      "event_tag_map.cpp"
+    ],
+    "ziparchive": [
+      "zip_archive.cc",
+      "zip_archive_stream_entry.cc",
+      "zip_cd_entry_map.cc",
+      "zip_error.cpp",
+      "zip_writer.cc"
+    ]
+  },
+  "operator_headers": [
+    "arch/instruction_set.h",
+    "base/allocator.h",
+    "base/unix_file/fd_file.h"
+  ],
+  "provenance": [
+    "art/libartbase/Android.bp: libartbase_defaults common and not_windows sources + art_libartbase_operator_srcs",
+    "system/libbase/Android.bp: libbase_defaults common and linux sources",
+    "system/logging/liblog/Android.bp: liblog_sources + not_windows/event_tag_map.cpp",
+    "system/libziparchive/Android.bp: libziparchive_defaults + INCFS_SUPPORT_DISABLED",
+    "external/fmtlib/Android.bp: fmtlib production src/format.cc",
+    "art/libartpalette/Android.bp: Android APEX client apex/palette.cc; no host palette_fake implementation"
+  ],
+  "system_host_dependencies": [
+    "libcap",
+    "zlib",
+    "GoogleTest production headers only (FRIEND_TEST), not gtest runtime"
+  ],
+  "palette_system_backend_supplied": false,
+  "production_configuration": false
+}

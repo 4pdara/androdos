@@ -93,3 +93,53 @@ jobs:
             artifacts/art-probe-results/build/CMakeCache.txt
             artifacts/art-probe-results/build-msvc/CMakeCache.txt
           if-no-files-found: error
+
+  link:
+    needs: sources
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: host-foundation
+            arch: x64
+          - profile: android-palette
+            arch: x64
+          - profile: android-palette
+            arch: arm64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: art-source-snapshot
+          path: artifacts/art-source-snapshot
+      - name: Install Linux foundation build headers and link libraries
+        if: matrix.profile == 'host-foundation'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libcap-dev libgtest-dev zlib1g-dev
+          dpkg-query -W libcap-dev libgtest-dev zlib1g-dev
+      - name: Check linker driver syntax
+        run: python3 -m py_compile scripts/art-link-foundation.py
+      - name: Link original ART dependencies with strict symbol resolution
+        run: python3 scripts/art-link-foundation.py --snapshot artifacts/art-source-snapshot --output artifacts/art-link-results --profile ${{ matrix.profile }} --arch ${{ matrix.arch }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: art-link-${{ matrix.profile }}-${{ matrix.arch }}
+          path: |
+            artifacts/art-link-results/*.json
+            artifacts/art-link-results/*.log
+            artifacts/art-link-results/*.zip
+            artifacts/art-link-results/build/*.so
+            artifacts/art-link-results/build/*.a
+            artifacts/art-link-results/build/art_foundation_smoke
+            artifacts/art-link-results/build/operator_out.cc
+            artifacts/art-link-results/build/source-lists.cmake
+            artifacts/art-link-results/build/compile_commands.json
+            artifacts/art-link-results/build/CMakeCache.txt
+          if-no-files-found: error
+          retention-days: 30
