@@ -26,6 +26,9 @@ int64_t androdos_thread_join(uint64_t id, uint64_t timeout_ms, uint64_t* result)
 int64_t androdos_thread_self(void);
 int64_t androdos_wait(uint64_t address, uint64_t expected, uint64_t timeout_ms);
 int64_t androdos_wake(uint64_t address, uint64_t all);
+/* Private-process synchronization also accepts writable, non-RELRO ELF data. */
+int64_t androdos_sync_wait(uint64_t address, uint64_t expected, uint64_t timeout_ms);
+int64_t androdos_sync_wake(uint64_t address, uint64_t all);
 #ifdef __cplusplus
 }
 #endif

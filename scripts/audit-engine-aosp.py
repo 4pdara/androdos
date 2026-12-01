@@ -14,6 +14,7 @@ root = Path(__file__).resolve().parents[1]
 p = argparse.ArgumentParser()
 p.add_argument('--output', required=True)
 p.add_argument('--offline-dir', type=Path)
+p.add_argument('--checkout-dir', type=Path)
 a = p.parse_args()
 lock = json.loads((root / 'engine/aosp-sources.lock.json').read_text())
 
@@ -41,6 +42,10 @@ def verify(item):
     actual = hashlib.sha256(data).hexdigest()
     if actual != spec['sha256'] or len(data) != spec['bytes']:
         raise RuntimeError(f'AOSP source mismatch: {project}/{path}')
+    if a.checkout_dir:
+        destination = a.checkout_dir / project / path
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(data)
     return {'project': project, 'commit': commit, 'path': str(path), 'url': url,
             'bytes': len(data), 'sha256': actual, 'matched': True}
 

@@ -337,9 +337,24 @@ for label, filename in [("resource-readonly-write-is-denied", "probe-resource-re
     assert "child exit 3221225477" in failure.stderr, failure.stderr
 hang = run("unjoined-guest-worker-timeout-contained", ["self-test", linked_dir / "probe-resource-hang.so"], False)
 assert "timed out" in hang.stderr
+aosp = json.loads(run("pinned-aosp-once-guard-and-abort", ["self-test", linked_dir / "probe-aosp.so"]).stdout)
+assert aosp["passed"] and aosp["aosp_failure_line"] == 0
+assert aosp["aosp_guard_runs"] == aosp["aosp_once_runs"] == aosp["aosp_abort_runs"] == 1
+assert aosp["aosp_workers"] == aosp["aosp_tls"] == 8 and aosp["aosp_value"] == 616991
+assert aosp["aosp_bridge_rejections"] == 31
+assert aosp["threads_created"] == aosp["threads_joined"] == 8 and aosp["peak_threads"] == 3
+assert aosp["maps_created"] == aosp["explicit_unmaps"] == 1
+assert aosp["live_maps"] == aosp["live_bytes"] == aosp["live_threads"] == 0
+assert aosp["waits"] > 0 and aosp["wakes"] > 0 and aosp["tls_cleaned"] == 1
+assert aosp["host_read"] == aosp["peer_read"] == -5
+assert aosp["sid_verified_by_parent"] and aosp["profiles_removed"] and aosp["workspace_removed"]
+fault = run("aosp-initializer-fault-contained", ["self-test", linked_dir / "probe-aosp-fault.so"], False)
+assert "child exit" in fault.stderr
+hang = run("aosp-initializer-hang-contained", ["self-test", linked_dir / "probe-aosp-hang.so"], False)
+assert "timed out" in hang.stderr
 run("controller-still-alive", ["doctor"])
-summary = {"milestone": "native-guest-resources", "architecture": a.arch, "passed": True,
-           "cases": len(records), "proof": proof, "linked_proof": linked, "tls_proof": tls, "resource_proof": resources, "android_apk_supported": False, "art_connected": False,
+summary = {"milestone": "aosp-once-components", "architecture": a.arch, "passed": True,
+           "cases": len(records), "proof": proof, "linked_proof": linked, "tls_proof": tls, "resource_proof": resources, "aosp_proof": aosp, "android_apk_supported": False, "art_connected": False,
            "limits": "Freestanding, same-architecture ELF64 test ABI. No bionic, Linux syscalls, JNI, ART or Android Activities yet."}
 (out / "summary.json").write_text(json.dumps(summary, indent=2))
 print(json.dumps(summary, indent=2))

@@ -19,12 +19,13 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify pinned AOSP source baseline
-        run: python3 scripts/audit-engine-aosp.py --output artifacts/engine-fixtures/aosp-source-audit.json
+        run: python3 scripts/audit-engine-aosp.py --output artifacts/engine-fixtures/aosp-source-audit.json --checkout-dir artifacts/aosp-source-cache
       - name: Build our Android-target ELF fixtures
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends clang-18 lld-18
           python3 scripts/build-engine-fixtures.py
+          python3 scripts/build-engine-aosp.py
       - name: Portable format tests
         run: |
           cmake -S engine -B build-engine -DCMAKE_BUILD_TYPE=Release -DANDRODOS_SANITIZE=ON
@@ -82,4 +83,5 @@ jobs:
             artifacts/engine-fixtures/*${{ matrix.arch }}*.so
             artifacts/engine-fixtures/manifest.json
             artifacts/engine-fixtures/${{ matrix.arch }}/*.so
+            artifacts/engine-fixtures/aosp/
           retention-days: 90

@@ -1,8 +1,8 @@
 #pragma once
 #include <stdint.h>
 #include "resource.h"
-#define ANDRODOS_PROBE_ABI 4
-#define ANDRODOS_PROBE_MAGIC UINT64_C(0x4144524f444f5304)
+#define ANDRODOS_PROBE_ABI 5
+#define ANDRODOS_PROBE_MAGIC UINT64_C(0x4144524f444f5305)
 
 /* Test ABI only. This is not an Android syscall or JNI ABI. */
 typedef int64_t (*ProbeRead)(const char*, char*, uint64_t);
@@ -26,4 +26,6 @@ typedef struct ProbeResult {
     uint64_t tls_initial, tls_final, tls_zero, tls_address, tls_import_address, tls_canary;
     uint64_t resource_value, resource_workers, resource_denied, resource_tls;
     uint64_t resource_errors, resource_limits, resource_ctor, resource_failure_line;
+    uint64_t aosp_guard_runs, aosp_once_runs, aosp_abort_runs, aosp_workers;
+    uint64_t aosp_tls, aosp_bridge_rejections, aosp_value, aosp_failure_line;
 } ProbeResult;

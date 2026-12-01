@@ -143,6 +143,7 @@ Image::Image(const std::filesystem::path& path) : modules_(ModuleSet::read(path)
     tls_probe = optional_probe("androdos_tls_probe");
     tls_snapshot = optional_probe("androdos_tls_snapshot");
     resource_probe = optional_probe("androdos_resource_probe");
+    aosp_probe = optional_probe("androdos_aosp_probe");
     std::vector<TlsTemplate> templates;
     for (const auto& mapping : mappings_) {
         TlsTemplate t;
@@ -211,6 +212,20 @@ bool Image::executable(uint64_t address) const {
     for (const auto& mapping : mappings_) {
         const auto base = reinterpret_cast<uint64_t>(mapping->base);
         if (address >= base && mapping->file.elf.covers(address - base, 1, 1)) return true;
+    }
+    return false;
+}
+bool Image::writable(uint64_t address, uint64_t size) const {
+    for (const auto& mapping : mappings_) {
+        const auto base = reinterpret_cast<uint64_t>(mapping->base);
+        if (address < base || !mapping->file.elf.covers(address - base, size, 2)) continue;
+        const auto relative = address - base;
+        for (const auto& s : mapping->file.elf.segments) {
+            if (s.type != 0x6474e552 || s.memory_size == 0) continue;
+            const auto start = s.address & ~uint64_t(4095), end = s.address + s.memory_size;
+            if (relative < end && relative + size > start) return false;
+        }
+        return true;
     }
     return false;
 }

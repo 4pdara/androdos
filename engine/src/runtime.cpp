@@ -1,4 +1,6 @@
 #include "runtime.hpp"
+#include <windows.h>
+#include <atomic>
 #include <algorithm>
 #include <chrono>
 #include <cstring>
@@ -100,12 +102,33 @@ void GuestRuntime::close() noexcept {
     }
     memory_.close();
 }
+int64_t GuestRuntime::sync_wait(uint64_t address, uint64_t expected, uint64_t timeout_ms) {
+    const auto managed = memory_.wait(address, expected, timeout_ms);
+    if (managed != ADR_ENOENT) return managed;
+    if (!image_.writable(address, 4)) return ADR_EACCES;
+    // Image lifetime extends past all worker joins. Its data cannot be unmapped
+    // or reprotected by the resource ABI, so no arena lease is needed here.
+    auto* word = reinterpret_cast<uint32_t*>(address);
+    uint32_t compare = static_cast<uint32_t>(expected);
+    if (std::atomic_ref<uint32_t>(*word).load(std::memory_order_acquire) != compare) return ADR_EAGAIN;
+    { std::lock_guard lock(mutex_); ++stats_.waits; }
+    if (WaitOnAddress(word, &compare, sizeof(compare), static_cast<DWORD>(timeout_ms))) return 0;
+    return GetLastError() == ERROR_TIMEOUT ? ADR_ETIMEDOUT : ADR_EIO;
+}
+int64_t GuestRuntime::sync_wake(uint64_t address, uint64_t all) {
+    const auto managed = memory_.wake(address, all);
+    if (managed != ADR_ENOENT) return managed;
+    if (!image_.writable(address, 4)) return ADR_EACCES;
+    if (all) WakeByAddressAll(reinterpret_cast<void*>(address)); else WakeByAddressSingle(reinterpret_cast<void*>(address));
+    { std::lock_guard lock(mutex_); ++stats_.wakes; }
+    return 0;
+}
 GuestResourceStats GuestRuntime::stats() const {
     auto result = memory_.stats();
     std::lock_guard lock(mutex_);
     result.threads_created = stats_.threads_created; result.threads_joined = stats_.threads_joined;
     result.automatic_joins = stats_.automatic_joins; result.peak_threads = stats_.peak_threads;
-    result.live_threads = live_; return result;
+    result.live_threads = live_; result.waits += stats_.waits; result.wakes += stats_.wakes; return result;
 }
 // Every entry is a small typed ABI adapter, never a Windows DLL symbol lookup.
 // Error translation stays inside the host; no C++ exception crosses guest code.
@@ -139,6 +162,12 @@ extern "C" int64_t host_resource_wait(uint64_t address, uint64_t expected, uint6
 extern "C" int64_t host_resource_wake(uint64_t address, uint64_t all) noexcept {
     return call_resource([&](GuestRuntime& r) { return r.memory().wake(address, all); });
 }
+extern "C" int64_t host_resource_sync_wait(uint64_t address, uint64_t expected, uint64_t timeout) noexcept {
+    return call_resource([&](GuestRuntime& r) { return r.sync_wait(address, expected, timeout); });
+}
+extern "C" int64_t host_resource_sync_wake(uint64_t address, uint64_t all) noexcept {
+    return call_resource([&](GuestRuntime& r) { return r.sync_wake(address, all); });
+}
 #if !defined(ANDRODOS_ARM64)
 extern "C" int64_t guest_resource_map(uint64_t, uint64_t);
 extern "C" int64_t guest_resource_protect(uint64_t, uint64_t, uint64_t);
@@ -148,6 +177,8 @@ extern "C" int64_t guest_resource_join(uint64_t, uint64_t, uint64_t*);
 extern "C" int64_t guest_resource_self();
 extern "C" int64_t guest_resource_wait(uint64_t, uint64_t, uint64_t);
 extern "C" int64_t guest_resource_wake(uint64_t, uint64_t);
+extern "C" int64_t guest_resource_sync_wait(uint64_t, uint64_t, uint64_t);
+extern "C" int64_t guest_resource_sync_wake(uint64_t, uint64_t);
 #endif
 uintptr_t resource_import(const std::string& name) {
     struct Export { const char* name; uintptr_t address; };
@@ -160,7 +191,8 @@ uintptr_t resource_import(const std::string& name) {
         {"androdos_memory_map", ADR_ADDRESS(map)}, {"androdos_memory_protect", ADR_ADDRESS(protect)},
         {"androdos_memory_unmap", ADR_ADDRESS(unmap)}, {"androdos_thread_create", ADR_ADDRESS(create)},
         {"androdos_thread_join", ADR_ADDRESS(join)}, {"androdos_thread_self", ADR_ADDRESS(self)},
-        {"androdos_wait", ADR_ADDRESS(wait)}, {"androdos_wake", ADR_ADDRESS(wake)}
+        {"androdos_wait", ADR_ADDRESS(wait)}, {"androdos_wake", ADR_ADDRESS(wake)},
+        {"androdos_sync_wait", ADR_ADDRESS(sync_wait)}, {"androdos_sync_wake", ADR_ADDRESS(sync_wake)}
     };
 #undef ADR_ADDRESS
     for (const auto& item : exports) if (name == item.name) return item.address;

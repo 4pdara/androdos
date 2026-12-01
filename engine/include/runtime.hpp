@@ -21,6 +21,8 @@ public:
     MemoryArena& memory() { return memory_; }
     int64_t create(uint64_t entry, uint64_t argument);
     int64_t join(uint64_t id, uint64_t timeout_ms, uint64_t* result);
+    int64_t sync_wait(uint64_t address, uint64_t expected, uint64_t timeout_ms);
+    int64_t sync_wake(uint64_t address, uint64_t all);
     void close() noexcept;
     GuestResourceStats stats() const;
 };

@@ -17,6 +17,7 @@ public:
     ~Image();
     void initialize();
     bool executable(uint64_t address) const;
+    bool writable(uint64_t address, uint64_t size) const;
     Image(const Image&) = delete;
     Image& operator=(const Image&) = delete;
     void* entry = nullptr;
@@ -25,6 +26,7 @@ public:
     void* tls_probe = nullptr;
     void* tls_snapshot = nullptr;
     void* resource_probe = nullptr;
+    void* aosp_probe = nullptr;
     TlsDomain* tls_domain() const { return tls_domain_.get(); }
 };
 // Platform bridge, implemented beside the probe ABI adapters.

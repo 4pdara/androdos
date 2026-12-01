@@ -24,6 +24,10 @@ EXTERN host_resource_wait:PROC
 PUBLIC guest_resource_wait
 EXTERN host_resource_wake:PROC
 PUBLIC guest_resource_wake
+EXTERN host_resource_sync_wait:PROC
+PUBLIC guest_resource_sync_wait
+EXTERN host_resource_sync_wake:PROC
+PUBLIC guest_resource_sync_wake
 .code
 invoke_guest PROC FRAME
     push rdi
@@ -193,4 +197,26 @@ guest_resource_wake PROC FRAME
     add rsp, 28h
     ret
 guest_resource_wake ENDP
+guest_resource_sync_wait PROC FRAME
+    sub rsp, 28h
+    .allocstack 28h
+    .endprolog
+    mov r8, rdx
+    mov rdx, rsi
+    mov rcx, rdi
+    call host_resource_sync_wait
+    add rsp, 28h
+    ret
+guest_resource_sync_wait ENDP
+
+guest_resource_sync_wake PROC FRAME
+    sub rsp, 28h
+    .allocstack 28h
+    .endprolog
+    mov rdx, rsi
+    mov rcx, rdi
+    call host_resource_sync_wake
+    add rsp, 28h
+    ret
+guest_resource_sync_wake ENDP
 END
