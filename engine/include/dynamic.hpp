@@ -10,11 +10,12 @@ struct Symbol {
     uint8_t binding, type, visibility;
     uint16_t section;
     uint64_t value, size;
+    std::string version, version_library;
 };
 struct Relocation { uint64_t target, addend; uint32_t type, symbol; };
 class DynamicInfo {
 public:
-    DynamicInfo(std::span<const uint8_t> bytes, const ElfFile& elf);
+    DynamicInfo(std::span<const uint8_t> bytes, const ElfFile& elf, bool native_activity = false);
     std::vector<std::string> needed;
     std::string soname;
     std::vector<Symbol> symbols;
@@ -29,12 +30,12 @@ struct ModuleFile {
     std::vector<uint8_t> bytes;
     ElfFile elf;
     DynamicInfo dynamic;
-    ModuleFile(std::string name, std::vector<uint8_t> data);
+    ModuleFile(std::string name, std::vector<uint8_t> data, bool native_activity = false);
 };
 struct ModuleSet {
     // Root first, then breadth-first DT_NEEDED order: ELF global lookup scope.
     std::vector<std::unique_ptr<ModuleFile>> files;
     std::vector<size_t> initialization_order;
-    static ModuleSet read(const std::filesystem::path& root);
+    static ModuleSet read(const std::filesystem::path& root, bool native_activity = false);
 };
 }

@@ -25,3 +25,35 @@ jobs:
           path: artifacts/native-apk
           if-no-files-found: error
           retention-days: 30
+
+  engine:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            arch: x64
+            cmake_arch: x64
+          - os: windows-11-arm
+            arch: arm64
+            cmake_arch: ARM64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Build independent engine and native window bridges
+        shell: pwsh
+        run: |
+          cmake -S engine -B build-native -A ${{ matrix.cmake_arch }}
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build-native --config Release --target AndroDos.Engine --parallel 2
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-apk-engine-${{ matrix.arch }}
+          path: build-native/Release/AndroDos.Engine.exe
+          if-no-files-found: error
+          retention-days: 30

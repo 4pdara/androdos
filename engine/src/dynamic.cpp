@@ -46,7 +46,7 @@ bool DynamicInfo::safe_library_name(const std::string& name) {
          stem[3] >= '0' && stem[3] <= '9')) return false;
     return true;
 }
-DynamicInfo::DynamicInfo(std::span<const uint8_t> bytes, const ElfFile& elf) {
+DynamicInfo::DynamicInfo(std::span<const uint8_t> bytes, const ElfFile& elf, bool native_activity) {
     std::map<uint64_t, uint64_t> tags;
     std::vector<uint64_t> needed_offsets;
     bool dynamic_found = false;
@@ -67,6 +67,9 @@ DynamicInfo::DynamicInfo(std::span<const uint8_t> bytes, const ElfFile& elf) {
             case 10: case 11: case 12: case 14: case 20: case 21: case 23:
             case 24: case 25: case 27: case 30: case 0x6ffffef5:
             case 0x6ffffff9: case 0x6ffffffb: break;
+            case 0x6ffffff0: case 0x6ffffffe: case 0x6fffffff:
+                if (!native_activity) throw ElfError("Versioned ELF is outside the probe ABI");
+                break;
             default: throw ElfError("Unsupported ELF dynamic tag: " + std::to_string(tag));
             }
             if (!tags.emplace(tag, value).second) throw ElfError("Duplicate ELF dynamic tag");
@@ -112,11 +115,69 @@ DynamicInfo::DynamicInfo(std::span<const uint8_t> bytes, const ElfFile& elf) {
     for (uint64_t o = 8; o < hash_size; o += 4)
         if (ElfFile::u32(bytes, hash + o) >= count) throw ElfError("Invalid ELF hash symbol index");
     const auto symbol_table = file_offset(elf, get(6), uint64_t(count) * 24);
+    struct Version { std::string library, name; };
+    std::map<uint16_t, Version> versions;
+    uint64_t versym = 0;
+    if (tags.contains(0x6ffffff0) || tags.contains(0x6ffffffe) || tags.contains(0x6fffffff)) {
+        if (!native_activity || !tags.contains(0x6ffffff0) || !tags.contains(0x6ffffffe) ||
+            !tags.contains(0x6fffffff) || get(0x6fffffff) == 0 || get(0x6fffffff) > 8)
+            throw ElfError("Incomplete native ELF version requirements");
+        versym = file_offset(elf, get(0x6ffffff0), uint64_t(count) * 2);
+        uint64_t cursor = get(0x6ffffffe);
+        for (uint64_t v = 0; v < get(0x6fffffff); ++v) {
+            const auto offset = file_offset(elf, cursor, 16);
+            const auto n = ElfFile::u16(bytes, offset + 2);
+            const auto library = string(ElfFile::u32(bytes, offset + 4));
+            const auto aux_offset = ElfFile::u32(bytes, offset + 8), next = ElfFile::u32(bytes, offset + 12);
+            if (ElfFile::u16(bytes, offset) != 1 || n == 0 || n > 8 || aux_offset < 16 ||
+                (aux_offset & 3) != 0 || (library != "libandroid.so" && library != "liblog.so") ||
+                std::find(needed.begin(), needed.end(), library) == needed.end())
+                throw ElfError("Unsupported native ELF version provider");
+            uint64_t aux = cursor + aux_offset;
+            if (aux < cursor) throw ElfError("Version auxiliary offset overflow");
+            for (uint16_t k = 0; k < n; ++k) {
+                const auto a = file_offset(elf, aux, 16);
+                const auto id = ElfFile::u16(bytes, a + 6);
+                const auto name = string(ElfFile::u32(bytes, a + 8));
+                const auto next_aux = ElfFile::u32(bytes, a + 12);
+                uint32_t hash_value = 0;
+                for (const unsigned char c : name) {
+                    hash_value = (hash_value << 4) + c;
+                    const auto high = hash_value & 0xf0000000u;
+                    if (high != 0) hash_value ^= high >> 24;
+                    hash_value &= ~high;
+                }
+                const auto expected_version = library == "libandroid.so" ? "LIBANDROID" : "LIBLOG";
+                if (id < 2 || id > 64 || name != expected_version || ElfFile::u16(bytes, a + 4) != 0 ||
+                    ElfFile::u32(bytes, a) != hash_value || !versions.emplace(id, Version{library, name}).second)
+                    throw ElfError("Invalid or unsupported native symbol version");
+                if ((k + 1 == n && next_aux != 0) || (k + 1 < n && (next_aux < 16 || (next_aux & 3) != 0)))
+                    throw ElfError("Invalid version auxiliary chain");
+                if (aux + next_aux < aux) throw ElfError("Version auxiliary chain overflow");
+                aux += next_aux;
+            }
+            if ((v + 1 == get(0x6fffffff) && next != 0) ||
+                (v + 1 < get(0x6fffffff) && (next < 16 || (next & 3) != 0)))
+                throw ElfError("Invalid version requirement chain");
+            if (cursor + next < cursor) throw ElfError("Version chain overflow");
+            cursor += next;
+        }
+    }
     for (uint64_t i = 0; i < count; ++i) {
         const auto o = symbol_table + i * 24;
         const auto info = bytes[static_cast<size_t>(o + 4)], other = bytes[static_cast<size_t>(o + 5)];
         Symbol s{string(ElfFile::u32(bytes, o)), static_cast<uint8_t>(info >> 4), static_cast<uint8_t>(info & 15),
-            static_cast<uint8_t>(other & 3), ElfFile::u16(bytes, o + 6), ElfFile::u64(bytes, o + 8), ElfFile::u64(bytes, o + 16)};
+            static_cast<uint8_t>(other & 3), ElfFile::u16(bytes, o + 6), ElfFile::u64(bytes, o + 8), ElfFile::u64(bytes, o + 16), {}, {}};
+        if (versym != 0) {
+            const auto id = ElfFile::u16(bytes, versym + i * 2);
+            if (id > 1) {
+                const auto version = versions.find(id);
+                if (version == versions.end() || s.section != 0) throw ElfError("Unsupported symbol version index");
+                s.version = version->second.name; s.version_library = version->second.library;
+            } else if ((i == 0 && id != 0) || (i != 0 && s.binding != 0 && id == 0)) {
+                throw ElfError("Invalid local/global symbol version");
+            }
+        }
         symbol_name_bytes += s.name.size();
         if (symbol_name_bytes > 1024 * 1024) throw ElfError("ELF symbol names exceed metadata budget");
         if (s.binding > 2 || (s.type > 2 && s.type != 6) || (other & ~3) != 0 || s.section >= 0xff00)
@@ -186,12 +247,12 @@ DynamicInfo::DynamicInfo(std::span<const uint8_t> bytes, const ElfFile& elf) {
             ((s.address + s.memory_size) & 4095) != 0) throw ElfError("Invalid ELF RELRO range");
     }
 }
-ModuleFile::ModuleFile(std::string module_name, std::vector<uint8_t> data) :
-    name(std::move(module_name)), bytes(std::move(data)), elf(bytes), dynamic(bytes, elf) {}
-ModuleSet ModuleSet::read(const std::filesystem::path& root) {
+ModuleFile::ModuleFile(std::string module_name, std::vector<uint8_t> data, bool native_activity) :
+    name(std::move(module_name)), bytes(std::move(data)), elf(bytes), dynamic(bytes, elf, native_activity) {}
+ModuleSet ModuleSet::read(const std::filesystem::path& root, bool native_activity) {
     ModuleSet set;
     const auto directory = std::filesystem::absolute(root).parent_path();
-    set.files.push_back(std::make_unique<ModuleFile>("androdos-root.so", read_regular(root)));
+    set.files.push_back(std::make_unique<ModuleFile>("androdos-root.so", read_regular(root), native_activity));
     std::map<std::string, size_t> indices{{"androdos-root.so", 0}};
     std::vector<std::vector<size_t>> edges(1);
     uint64_t file_bytes = set.files[0]->bytes.size(), image_bytes = set.files[0]->elf.image_size;
@@ -203,6 +264,10 @@ ModuleSet ModuleSet::read(const std::filesystem::path& root) {
         // ModuleFile is heap-owned: growing the vector cannot invalidate it.
         const auto& parent = *set.files[i];
         for (const auto& name : parent.dynamic.needed) {
+            if (native_activity) {
+                if (name == "libandroid.so" || name == "liblog.so") continue;
+                throw ElfError("Unsupported NativeActivity system dependency: " + name);
+            }
             const auto key = lower_ascii(name);
             auto found = indices.find(key);
             size_t index = 0;

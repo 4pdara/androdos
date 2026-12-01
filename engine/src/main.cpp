@@ -1,5 +1,6 @@
 #include "elf.hpp"
 #include "sandbox.hpp"
+#include "native_activity.hpp"
 #include <iostream>
 
 int wmain(int argc, wchar_t** argv) {
@@ -18,6 +19,8 @@ int wmain(int argc, wchar_t** argv) {
             return 0;
         }
         if (argc == 3 && std::wstring(argv[1]) == L"self-test") return androdos::self_test(argv[2]);
+        if (argc == 4 && std::wstring(argv[1]) == L"native-activity") return androdos::native_activity_main(argv[2], argv[3]);
+        if (argc > 2 && std::wstring(argv[1]) == L"--internal-native") return androdos::internal_child(argc, argv, true, true);
         if (argc > 2 && std::wstring(argv[1]) == L"--internal-guest") return androdos::internal_child(argc, argv, true);
         if (argc > 2 && std::wstring(argv[1]) == L"--internal-control") return androdos::internal_child(argc, argv, false);
         std::cerr << "AndroDos.Engine doctor | inspect-elf FILE | self-test PROBE.so\nAndroid APK and ART execution are not implemented yet.\n";

@@ -14,7 +14,7 @@ class Image {
     bool initialized_ = false;
     void* thread_fini_ = nullptr;
 public:
-    explicit Image(const std::filesystem::path& file);
+    explicit Image(const std::filesystem::path& file, bool native_activity = false);
     ~Image();
     void initialize();
     void finalize_thread();

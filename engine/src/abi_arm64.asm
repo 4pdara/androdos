@@ -67,4 +67,16 @@ androdos_tlsdesc_resolver PROC
         add sp, sp, #704
         ret
         ENDP
+        EXPORT invoke_native
+invoke_native PROC
+        stp x29, x30, [sp, #-16]!
+        mov x29, sp
+        mov x16, x0
+        mov x0, x1
+        mov x1, x2
+        mov x2, x3
+        blr x16
+        ldp x29, x30, [sp], #16
+        ret
+        ENDP
         END

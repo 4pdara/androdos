@@ -2,6 +2,7 @@
 #include "elf.hpp"
 #include "image.hpp"
 #include "runtime.hpp"
+#include "native_activity.hpp"
 #include <userenv.h>
 #include <sddl.h>
 #include <aclapi.h>
@@ -227,6 +228,9 @@ static bool unlisted_canary_handle(HANDLE handle) noexcept {
     return n >= length && n < 32768 && std::wcscmp(name + n - length, suffix) == 0;
 }
 int internal_child(int argc, wchar_t** argv, bool guest) {
+    return internal_child(argc, argv, guest, false);
+}
+int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
     const auto sid = process_sid(GetCurrentProcess());
     const auto expected = option(argc, argv, L"--sid");
     if (guest && (sid.empty() || sid != expected)) throw std::runtime_error("Guest execution requires the expected AppContainer token");
@@ -242,9 +246,24 @@ int internal_child(int argc, wchar_t** argv, bool guest) {
     const auto leaked = reinterpret_cast<HANDLE>(static_cast<uintptr_t>(std::stoull(option(argc, argv, L"--unlisted-handle"))));
     report.unlisted_handle_exposed = unlisted_canary_handle(leaked) ? 1 : 0;
     if (guest) {
-        { Image image(option(argc, argv, L"--guest"));
+        { Image image(option(argc, argv, L"--guest"), native_activity);
         GuestRuntime resources(image);
         RuntimeBinding resource_binding(resources, 0);
+        if (native_activity) {
+            const auto activity = run_native_activity(image, option(argc, argv, L"--own"));
+            report.guest_magic = native_activity_magic;
+            report.result.version = native_activity_magic;
+            report.result.resource_value = activity.frames;
+            report.result.link_value = activity.callbacks;
+            report.result.aosp_value = activity.logs;
+            report.result.checksum = activity.checksum;
+            report.result.resource_errors = activity.api_errors;
+            report.result.own_read = static_cast<int64_t>(activity.width);
+            report.result.own_written = static_cast<int64_t>(activity.height);
+            char canary[32];
+            report.result.host_read = host_read_file(host.c_str(), canary, sizeof(canary));
+            report.result.peer_read = host_read_file(peer.c_str(), canary, sizeof(canary));
+        } else {
         image.initialize();
         const ProbeApi api{ANDRODOS_PROBE_ABI, guest_read_file, guest_write_file, own.c_str(), host.c_str(), peer.c_str()};
         report.guest_magic = invoke_guest(image.entry, &api, &report.result);
@@ -254,6 +273,12 @@ int internal_child(int argc, wchar_t** argv, bool guest) {
         report.initializers = image.initializers;
         report.relro_pages = image.relro_pages;
         tls_thread_probe(image, report);
+        }
+        report.relocations = image.relocations;
+        report.loaded_modules = image.loaded_modules;
+        report.symbol_relocations = image.symbol_relocations;
+        report.initializers = image.initializers;
+        report.relro_pages = image.relro_pages;
         resources.close();
         report.resources = resources.stats();
         }
@@ -296,8 +321,37 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
     for (const auto& entry : entries) { result.insert(result.end(), entry.begin(), entry.end()); result.push_back(0); }
     result.push_back(0); return result;
 }
+class ReportDrain {
+    HANDLE pipe_;
+    std::thread reader_;
+public:
+    std::array<char, 4096> bytes{};
+    DWORD received = 0;
+    bool ok = true, overflow = false;
+    explicit ReportDrain(HANDLE pipe) : pipe_(pipe) {
+        reader_ = std::thread([this] {
+            std::array<char, 512> chunk{};
+            for (;;) {
+                DWORD n = 0;
+                if (!ReadFile(pipe_, chunk.data(), static_cast<DWORD>(chunk.size()), &n, nullptr)) {
+                    if (GetLastError() != ERROR_BROKEN_PIPE) ok = false;
+                    break;
+                }
+                if (n == 0) break;
+                const auto available = static_cast<DWORD>(bytes.size()) - received;
+                const auto copied = std::min(available, n);
+                if (copied) std::memcpy(bytes.data() + received, chunk.data(), copied);
+                received += copied;
+                if (copied != n) overflow = true;
+            }
+        });
+    }
+    void finish() { if (reader_.joinable()) reader_.join(); }
+    ~ReportDrain() { finish(); }
+};
 static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, const fs::path& own,
-                             const fs::path& host, const fs::path& peer, const Profile* profile, HANDLE unlisted) {
+                             const fs::path& host, const fs::path& peer, const Profile* profile, HANDLE unlisted,
+                             bool native_activity = false) {
     SECURITY_ATTRIBUTES inheritable{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
     HANDLE raw_read = nullptr, raw_write = nullptr;
     require(CreatePipe(&raw_read, &raw_write, &inheritable, 4096) != FALSE, "Create report pipe");
@@ -327,7 +381,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         require(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, &capabilities, sizeof(capabilities), nullptr, nullptr) != FALSE, "Set AppContainer capabilities");
     }
     const auto expected = profile ? sid_text(profile->sid) : L"";
-    std::wstring command = quote(exe.wstring()) + (profile ? L" --internal-guest" : L" --internal-control");
+    std::wstring command = quote(exe.wstring()) + (native_activity ? L" --internal-native" : (profile ? L" --internal-guest" : L" --internal-control"));
     const std::vector<std::pair<std::wstring, std::wstring>> values = {{L"--guest", guest_file.wstring()}, {L"--own", own.wstring()},
         {L"--host", host.wstring()}, {L"--peer", peer.wstring()}, {L"--sid", expected},
         {L"--unlisted-handle", std::to_wstring(reinterpret_cast<uintptr_t>(unlisted))}};
@@ -343,21 +397,26 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         env.data(), own.parent_path().c_str(), &startup.StartupInfo, &info) != FALSE, "Create isolated child");
     Handle process(info.hProcess), thread(info.hThread);
     write.reset(); input.reset();
+    std::unique_ptr<ReportDrain> drain;
     try {
         require(AssignProcessToJobObject(job.get(), process.get()) != FALSE, "Assign child job");
         if (process_sid(process.get()) != expected) throw std::runtime_error("Parent token inspection rejected child identity");
+        drain = std::make_unique<ReportDrain>(read.get());
         require(ResumeThread(thread.get()) != DWORD(-1), "Resume child");
         const auto wait = WaitForSingleObject(process.get(), 15000);
         if (wait != WAIT_OBJECT_0) throw std::runtime_error("Native engine child timed out");
         DWORD exit_code = 0; require(GetExitCodeProcess(process.get(), &exit_code) != FALSE, "Read child exit");
-        std::array<char, 4096> bytes{}; DWORD received = 0;
-        const auto read_ok = ReadFile(read.get(), bytes.data(), static_cast<DWORD>(bytes.size()), &received, nullptr);
-        if (exit_code != 0) throw std::runtime_error(std::string(profile ? "AppContainer" : "Positive control") + " child exit " + std::to_string(exit_code) + ": " + std::string(bytes.data(), received));
-        require(read_ok != FALSE && received == sizeof(ChildReport), "Read child report");
-        ChildReport result{}; std::memcpy(&result, bytes.data(), sizeof(result));
+        drain->finish();
+        if (exit_code != 0) throw std::runtime_error(std::string(profile ? "AppContainer" : "Positive control") + " child exit " + std::to_string(exit_code) + ": " + std::string(drain->bytes.data(), drain->received));
+        require(drain->ok && !drain->overflow && drain->received == sizeof(ChildReport), "Read child report");
+        ChildReport result{}; std::memcpy(&result, drain->bytes.data(), sizeof(result));
         if (result.protocol != ANDRODOS_PROBE_MAGIC) throw std::runtime_error("Invalid child report protocol");
         return result;
-    } catch (...) { TerminateProcess(process.get(), 1); WaitForSingleObject(process.get(), 1000); throw; }
+    } catch (...) {
+        TerminateProcess(process.get(), 1); WaitForSingleObject(process.get(), 1000);
+        if (drain) drain->finish();
+        throw;
+    }
 }
 
 int self_test(const std::wstring& fixture) {
@@ -490,5 +549,66 @@ int self_test(const std::wstring& fixture) {
         << ",\"secret_environment_exposed\":" << isolated.secret_environment_exposed
         << ",\"profiles_removed\":true,\"workspace_removed\":true,\"passed\":" << (passed ? "true" : "false") << "}\n";
     return passed ? 0 : 1;
+}
+int native_activity_main(const std::wstring& fixture, const std::wstring& destination) {
+    const auto modules = ModuleSet::read(fixture, true);
+#if defined(ANDRODOS_ARM64)
+    constexpr uint16_t machine = 183;
+#else
+    constexpr uint16_t machine = 62;
+#endif
+    if (modules.files.size() != 1 || modules.files[0]->elf.machine != machine)
+        throw ElfError("NativeActivity ABI does not match this engine");
+    const fs::path output = fs::absolute(destination);
+    if (fs::exists(output)) throw ElfError("NativeActivity output directory must be fresh");
+    const auto root = fs::temp_directory_path() / (L"AndroDos-native-" + random_id());
+    fs::create_directories(root);
+    struct Workspace { fs::path root; ~Workspace() { std::error_code e; fs::remove_all(root, e); } } workspace{root};
+    Profile first, second;
+    const auto user = user_sid(), a = sid_text(first.sid), b = sid_text(second.sid);
+    const auto runtime = root / L"runtime", data = root / L"data", peer_data = root / L"peer";
+    fs::create_directories(runtime); fs::create_directories(data); fs::create_directories(peer_data);
+    set_acl(root, user, {a, b}, false, true); set_acl(runtime, user, {a}, false, true);
+    set_acl(data, user, {a}, true, true); set_acl(peer_data, user, {b}, true, true);
+    const auto exe = runtime / L"AndroDos.Engine.exe", guest = runtime / L"androdos-root.so";
+    fs::copy_file(executable_path(), exe); set_acl(exe, user, {a}, false, false);
+    {
+        std::ofstream file(guest, std::ios::binary);
+        const auto& bytes = modules.files[0]->bytes;
+        file.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        if (!file) throw ElfError("Cannot stage NativeActivity library snapshot");
+    }
+    set_acl(guest, user, {a}, false, false);
+    const auto host = root / L"host-canary.txt", peer = peer_data / L"peer-canary.txt";
+    { std::ofstream file(host); file << "AndroDos native host canary"; }
+    { std::ofstream file(peer); file << "AndroDos native peer canary"; }
+    set_acl(host, user, {}, false, false); set_acl(peer, user, {b}, true, false);
+    const auto report = run_child(exe, guest, data, host, peer, &first, nullptr, true);
+    if (report.appcontainer != 1 || report.sid_match != 1 || report.guest_magic != native_activity_magic ||
+        report.result.version != native_activity_magic || report.result.resource_value == 0 ||
+        report.result.link_value < 2 || report.result.own_read != 256 || report.result.own_written != 192 ||
+        report.result.host_read != -ERROR_ACCESS_DENIED || report.result.peer_read != -ERROR_ACCESS_DENIED ||
+        report.secret_environment_exposed != 0 || report.unlisted_handle_exposed != 0 ||
+        report.resources.live_maps != 0 || report.resources.live_threads != 0)
+        throw ElfError("NativeActivity execution or containment evidence failed");
+    const auto frame = data / L"frame.bmp";
+    const auto attr = GetFileAttributesW(frame.c_str());
+    if (!fs::is_regular_file(fs::symlink_status(frame)) || attr == INVALID_FILE_ATTRIBUTES ||
+        (attr & FILE_ATTRIBUTE_REPARSE_POINT) != 0 || fs::file_size(frame) != 54 + 256 * 192 * 4)
+        throw ElfError("Invalid isolated NativeActivity frame artifact");
+    fs::create_directories(output);
+    fs::copy_file(frame, output / L"frame.bmp");
+    first.remove(); second.remove();
+    fs::remove_all(root);
+    std::cout << "{\"protocol\":1,\"native_activity\":true,\"guest_executed\":true,\"art\":false,\"jni\":false,"
+        << "\"machine\":" << machine << ",\"appcontainer\":" << report.appcontainer
+        << ",\"sid_match\":" << report.sid_match << ",\"frames\":" << report.result.resource_value
+        << ",\"callbacks\":" << report.result.link_value << ",\"log_calls\":" << report.result.aosp_value
+        << ",\"frame_checksum\":" << report.result.checksum << ",\"width\":256,\"height\":192"
+        << ",\"host_read\":" << report.result.host_read << ",\"peer_read\":" << report.result.peer_read
+        << ",\"relocations\":" << report.relocations << ",\"symbol_relocations\":" << report.symbol_relocations
+        << ",\"api_errors\":" << report.result.resource_errors
+        << ",\"profiles_removed\":true,\"workspace_removed\":true,\"passed\":true}\n";
+    return 0;
 }
 }

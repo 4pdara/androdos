@@ -1,5 +1,6 @@
 #include "image.hpp"
 #include "runtime.hpp"
+#include "native_activity.hpp"
 #include <windows.h>
 #include <cstring>
 
@@ -37,7 +38,7 @@ struct Image::Mapping {
     ~Mapping() { if (base) VirtualFree(base, 0, MEM_RELEASE); }
     uint64_t address(const Symbol& symbol) const { return reinterpret_cast<uint64_t>(base) + symbol.value; }
 };
-Image::Image(const std::filesystem::path& path) : modules_(ModuleSet::read(path)) {
+Image::Image(const std::filesystem::path& path, bool native_activity) : modules_(ModuleSet::read(path, native_activity)) {
     // Own the metadata for at least as long as its associated mappings.
     const auto& modules = modules_;
 #if defined(ANDRODOS_ARM64)
@@ -64,7 +65,8 @@ Image::Image(const std::filesystem::path& path) : modules_(ModuleSet::read(path)
     size_t descriptors = 0;
     for (const auto& mapping : mappings_) {
         for (const auto& s : mapping->file.dynamic.symbols)
-            if (s.section != 0 && (s.name == "__tls_get_addr" || resource_import(s.name) != 0)) throw ElfError("Guest cannot replace a reserved runtime import");
+            if (s.section != 0 && (s.name == "__tls_get_addr" || resource_import(s.name) != 0 ||
+                (native_activity && native_activity_import_name(s.name)))) throw ElfError("Guest cannot replace a reserved runtime import");
         for (const auto& r : mapping->file.dynamic.relocations) if (r.type == 1031) ++descriptors;
     }
     if (descriptors > 16384) throw ElfError("Too many TLS descriptors");
@@ -107,7 +109,10 @@ Image::Image(const std::filesystem::path& path) : modules_(ModuleSet::read(path)
                 ++tls_relocations;
             } else {
                 const auto& s = mapping->file.dynamic.symbols[r.symbol];
-                if (s.section == 0 && (s.type == 0 || s.type == 2) && resource_import(s.name) != 0) {
+                if (native_activity && s.section == 0 && (s.type == 0 || s.type == 2)) {
+                    value = native_activity_import(s);
+                    if (value == 0) throw ElfError("Unsupported NativeActivity import: " + s.name);
+                } else if (!native_activity && s.section == 0 && (s.type == 0 || s.type == 2) && resource_import(s.name) != 0) {
                     value = resource_import(s.name);
                 } else if (s.name == "__tls_get_addr" && s.section == 0 && (s.type == 0 || s.type == 2)) {
 #if defined(ANDRODOS_ARM64)
@@ -128,8 +133,8 @@ Image::Image(const std::filesystem::path& path) : modules_(ModuleSet::read(path)
         }
     }
     const auto& root = *mappings_[0];
-    const auto found = root.file.dynamic.exports.find("androdos_guest_entry");
-    if (found == root.file.dynamic.exports.end()) throw ElfError("ELF does not export the experimental probe entry");
+    const auto found = root.file.dynamic.exports.find(native_activity ? "ANativeActivity_onCreate" : "androdos_guest_entry");
+    if (found == root.file.dynamic.exports.end()) throw ElfError("ELF does not export the required entry point");
     const auto& symbol = root.file.dynamic.symbols[found->second];
     if (symbol.type != 2) throw ElfError("Invalid probe entry symbol");
     entry = root.base + symbol.value;
