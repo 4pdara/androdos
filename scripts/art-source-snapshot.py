@@ -1,4 +1,6 @@
 """Download hash-locked real AOSP inputs for ART compilation diagnostics."""
+if not __debug__:
+    raise RuntimeError('Optimized Python disables required validation; run without -O')
 from pathlib import Path, PurePosixPath
 import argparse, concurrent.futures, hashlib, io, json, tarfile, time, urllib.request
 p=argparse.ArgumentParser();p.add_argument('--output',required=True);p.add_argument('--archive-cache');a=p.parse_args()

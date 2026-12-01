@@ -28,6 +28,10 @@ struct Context {
     uint64_t token() const { return reinterpret_cast<uint64_t>(window_token.data()); }
 };
 thread_local Context* current = nullptr;
+int64_t native_error(int64_t code) noexcept {
+    if (current) ++current->stats.api_errors;
+    return code;
+}
 bool accessible(uint64_t address, size_t bytes, bool write) noexcept {
     if (address == 0 || bytes == 0 || address + bytes < address) return false;
     const auto end = address + bytes;
@@ -122,11 +126,11 @@ void capture(Context& ctx, const std::filesystem::path& path) {
     if (!output) throw ElfError("Cannot save NativeActivity frame");
 }
 }
-extern "C" int64_t host_native_width(uint64_t window, uint64_t, uint64_t) noexcept { return valid_window(window) ? width : -22; }
-extern "C" int64_t host_native_height(uint64_t window, uint64_t, uint64_t) noexcept { return valid_window(window) ? height : -22; }
-extern "C" int64_t host_native_format(uint64_t window, uint64_t, uint64_t) noexcept { return valid_window(window) ? 1 : -22; }
+extern "C" int64_t host_native_width(uint64_t window, uint64_t, uint64_t) noexcept { return valid_window(window) ? width : native_error(-22); }
+extern "C" int64_t host_native_height(uint64_t window, uint64_t, uint64_t) noexcept { return valid_window(window) ? height : native_error(-22); }
+extern "C" int64_t host_native_format(uint64_t window, uint64_t, uint64_t) noexcept { return valid_window(window) ? 1 : native_error(-22); }
 extern "C" int64_t host_native_lock(uint64_t window, uint64_t buffer, uint64_t dirty) noexcept {
-    if (!valid_window(window) || current->locked || dirty != 0 || !accessible(buffer, sizeof(ADNativeWindowBuffer), true)) return -22;
+    if (!valid_window(window) || current->locked || dirty != 0 || !accessible(buffer, sizeof(ADNativeWindowBuffer), true)) return native_error(-22);
     ADNativeWindowBuffer value{};
     value.width = width; value.height = height; value.stride = width; value.format = 1; value.bits = current->rgba.data();
     std::memcpy(reinterpret_cast<void*>(buffer), &value, sizeof(value));
@@ -134,25 +138,25 @@ extern "C" int64_t host_native_lock(uint64_t window, uint64_t buffer, uint64_t d
     return 0;
 }
 extern "C" int64_t host_native_post(uint64_t window, uint64_t, uint64_t) noexcept {
-    if (!valid_window(window) || !current->locked) return -22;
+    if (!valid_window(window) || !current->locked) return native_error(-22);
     current->locked = false;
     for (size_t i = 0; i < current->rgba.size(); ++i) {
         const auto color = current->rgba[i];
         current->bgra[i] = (color & 0xff00ff00u) | ((color & 0xffu) << 16) | ((color >> 16) & 0xffu);
     }
     ++current->stats.frames;
-    if (!InvalidateRect(current->hwnd, nullptr, FALSE) || !UpdateWindow(current->hwnd)) return -5;
+    if (!InvalidateRect(current->hwnd, nullptr, FALSE) || !UpdateWindow(current->hwnd)) return native_error(-5);
     return 0;
 }
 extern "C" int64_t host_native_log(uint64_t priority, uint64_t tag, uint64_t text) noexcept {
     size_t tag_size = 0, text_size = 0;
-    if (!current || priority > 8 || !bounded_string(tag, 128, tag_size) || !bounded_string(text, 1024, text_size)) return -22;
-    if (current->stats.logs >= 1024) return -28;
+    if (!current || priority > 8 || !bounded_string(tag, 128, tag_size) || !bounded_string(text, 1024, text_size)) return native_error(-22);
+    if (current->stats.logs >= 1024) return native_error(-28);
     ++current->stats.logs;
     return static_cast<int64_t>(text_size);
 }
 extern "C" int64_t host_native_finish(uint64_t activity, uint64_t, uint64_t) noexcept {
-    if (!current || activity != reinterpret_cast<uint64_t>(&current->activity)) return -22;
+    if (!current || activity != reinterpret_cast<uint64_t>(&current->activity)) return native_error(-22);
     current->finished = true; return 0;
 }
 #if !defined(ANDRODOS_ARM64)

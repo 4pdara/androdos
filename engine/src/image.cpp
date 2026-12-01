@@ -110,6 +110,7 @@ Image::Image(const std::filesystem::path& path, bool native_activity) : modules_
             } else {
                 const auto& s = mapping->file.dynamic.symbols[r.symbol];
                 if (native_activity && s.section == 0 && (s.type == 0 || s.type == 2)) {
+                    if (r.addend != 0) throw ElfError("NativeActivity host import relocation addend must be zero");
                     value = native_activity_import(s);
                     if (value == 0) throw ElfError("Unsupported NativeActivity import: " + s.name);
                 } else if (!native_activity && s.section == 0 && (s.type == 0 || s.type == 2) && resource_import(s.name) != 0) {

@@ -586,11 +586,17 @@ int native_activity_main(const std::wstring& fixture, const std::wstring& destin
     const auto report = run_child(exe, guest, data, host, peer, &first, nullptr, true);
     if (report.appcontainer != 1 || report.sid_match != 1 || report.guest_magic != native_activity_magic ||
         report.result.version != native_activity_magic || report.result.resource_value == 0 ||
-        report.result.link_value < 2 || report.result.own_read != 256 || report.result.own_written != 192 ||
+        report.result.link_value < 2 || report.result.resource_errors != 0 || report.result.own_read != 256 || report.result.own_written != 192 ||
         report.result.host_read != -ERROR_ACCESS_DENIED || report.result.peer_read != -ERROR_ACCESS_DENIED ||
         report.secret_environment_exposed != 0 || report.unlisted_handle_exposed != 0 ||
         report.resources.live_maps != 0 || report.resources.live_threads != 0)
         throw ElfError("NativeActivity execution or containment evidence failed");
+    for (const auto& directory : {root, data}) {
+        const auto attributes = GetFileAttributesW(directory.c_str());
+        if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 ||
+            (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0)
+            throw ElfError("Invalid isolated NativeActivity artifact directory");
+    }
     const auto frame = data / L"frame.bmp";
     const auto attr = GetFileAttributesW(frame.c_str());
     if (!fs::is_regular_file(fs::symlink_status(frame)) || attr == INVALID_FILE_ATTRIBUTES ||

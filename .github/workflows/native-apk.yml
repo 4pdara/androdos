@@ -96,7 +96,7 @@ jobs:
           dotnet publish src/AndroDos.NativeApkDemo -c Release -r ${{ matrix.runtime }} --self-contained true "-p:NativeApkTrustSource=$trust" -o artifacts/native-launcher
           exit $LASTEXITCODE
       - name: Reject malformed ZIP and binary Android manifest inputs
-        run: dotnet run --project tests/AndroDos.NativeApkDemo.Tests -c Release -- artifacts/native-apk
+        run: dotnet run --project tests/AndroDos.NativeApkDemo.Tests -c Release -- artifacts/native-apk ${{ matrix.abi }}
       - name: Execute signed APK variants through our isolated native engine
         run: python scripts/native-apk-package-tests.py --launcher artifacts/native-launcher/AndroDos.NativeApkDemo.exe --engine artifacts/native-engine/AndroDos.Engine.exe --fixtures artifacts/native-apk --abi ${{ matrix.abi }} --output artifacts/native-apk-results
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

@@ -1,4 +1,6 @@
 """Exercise our native loader and the OS boundary, with negative controls."""
+if not __debug__:
+    raise RuntimeError('Optimized Python disables required validation; run without -O')
 import argparse
 import hashlib
 import json

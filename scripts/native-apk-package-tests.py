@@ -1,4 +1,6 @@
 """End-to-end signed NativeActivity fixture checks and authentication negative cases."""
+if not __debug__:
+    raise RuntimeError('Optimized Python disables required validation; run without -O')
 from pathlib import Path
 import argparse
 import hashlib
