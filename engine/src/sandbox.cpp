@@ -198,7 +198,7 @@ static std::wstring quote(const std::wstring& text) {
     }
     result.append(slashes * 2, L'\\'); return result + L"\"";
 }
-static std::vector<wchar_t> environment(const fs::path& temporary) {
+static std::vector<wchar_t> environment(const fs::path& temporary, bool positive_control) {
     std::vector<std::wstring> entries;
     for (const auto name : {L"SystemRoot", L"windir", L"SystemDrive", L"USERPROFILE", L"LOCALAPPDATA", L"APPDATA"}) {
         const auto n = GetEnvironmentVariableW(name, nullptr, 0);
@@ -207,6 +207,9 @@ static std::vector<wchar_t> environment(const fs::path& temporary) {
         entries.push_back(std::wstring(name) + L"=" + value);
     }
     entries.push_back(L"TEMP=" + temporary.wstring()); entries.push_back(L"TMP=" + temporary.wstring());
+    // Only the native positive control receives this synthetic value. Never
+    // copy the controller's full environment into a guest process.
+    if (positive_control) entries.push_back(L"ANDRODOS_TEST_SECRET=synthetic-test-value");
     std::sort(entries.begin(), entries.end());
     std::vector<wchar_t> result;
     for (const auto& entry : entries) { result.insert(result.end(), entry.begin(), entry.end()); result.push_back(0); }
@@ -234,8 +237,9 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     auto* attributes = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
     require(InitializeProcThreadAttributeList(attributes, profile ? 2 : 1, 0, &size) != FALSE, "Initialize process attributes");
     struct AttributeCleanup { LPPROC_THREAD_ATTRIBUTE_LIST value; ~AttributeCleanup() { DeleteProcThreadAttributeList(value); } } cleanup{attributes};
-    HANDLE inherited[] = {write.get(), input.get()};
-    require(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited, sizeof(inherited), nullptr, nullptr) != FALSE, "Set explicit handle list");
+    HANDLE inherited[] = {write.get(), input.get(), unlisted};
+    const SIZE_T inherited_size = profile ? 2 * sizeof(HANDLE) : sizeof(inherited);
+    require(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited, inherited_size, nullptr, nullptr) != FALSE, "Set explicit handle list");
     SECURITY_CAPABILITIES capabilities{};
     if (profile) {
         capabilities.AppContainerSid = profile->sid;
@@ -247,7 +251,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         {L"--host", host.wstring()}, {L"--peer", peer.wstring()}, {L"--sid", expected},
         {L"--unlisted-handle", std::to_wstring(reinterpret_cast<uintptr_t>(unlisted))}};
     for (const auto& [key, value] : values) command += L" " + key + L" " + quote(value);
-    auto env = environment(own.parent_path());
+    auto env = environment(own.parent_path(), profile == nullptr);
     STARTUPINFOEXW startup{}; startup.StartupInfo.cb = sizeof(startup);
     startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
     startup.StartupInfo.hStdInput = input.get(); startup.StartupInfo.hStdOutput = write.get(); startup.StartupInfo.hStdError = write.get();
@@ -312,6 +316,7 @@ int self_test(const std::wstring& fixture) {
     constexpr auto payload_size = static_cast<int64_t>(sizeof(payload) - 1);
     uint64_t checksum = 0; for (size_t i = 0; i < sizeof(payload) - 1; ++i) checksum += static_cast<unsigned char>(payload[i]);
     const bool passed = control.appcontainer == 0 && control.result.host_read > 0 && control.result.peer_read > 0 &&
+        control.unlisted_handle_exposed == 1 && control.secret_environment_exposed == 1 &&
         isolated.appcontainer == 1 && isolated.sid_match == 1 && isolated.guest_magic == ANDRODOS_PROBE_MAGIC && isolated.relocations > 0 &&
         isolated.result.version == ANDRODOS_PROBE_ABI && isolated.result.own_written == payload_size &&
         isolated.result.own_read == payload_size && isolated.result.checksum == checksum &&
@@ -323,6 +328,8 @@ int self_test(const std::wstring& fixture) {
     std::cout << "{\"protocol\":1,\"milestone\":\"native-elf-foundation\",\"android_apk_supported\":false,"
         << "\"machine\":" << metadata.machine << ",\"positive_control_host_read\":" << control.result.host_read
         << ",\"positive_control_peer_read\":" << control.result.peer_read << ",\"appcontainer\":" << isolated.appcontainer
+        << ",\"positive_control_handle_visible\":" << control.unlisted_handle_exposed
+        << ",\"positive_control_environment_visible\":" << control.secret_environment_exposed
         << ",\"sid_verified_by_parent\":true,\"relative_relocations\":" << isolated.relocations
         << ",\"own_written\":" << isolated.result.own_written << ",\"own_read\":" << isolated.result.own_read
         << ",\"own_checksum\":" << isolated.result.checksum << ",\"host_read\":" << isolated.result.host_read

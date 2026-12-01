@@ -42,6 +42,7 @@ assert inspect["executed"] is False and inspect["machine"] == (62 if a.arch == "
 proof = json.loads(run("execute-elf-in-appcontainer", ["self-test", guest]).stdout)
 assert proof["passed"] and proof["appcontainer"] == 1 and proof["sid_verified_by_parent"]
 assert proof["positive_control_host_read"] > 0 and proof["positive_control_peer_read"] > 0
+assert proof["positive_control_handle_visible"] == proof["positive_control_environment_visible"] == 1
 assert proof["host_read"] == -5 and proof["peer_read"] == -5
 assert proof["own_written"] == proof["own_read"] == len(b"androdos-private-data\n")
 assert proof["relative_relocations"] > 0 and proof["profiles_removed"] and proof["workspace_removed"]

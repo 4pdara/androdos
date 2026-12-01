@@ -58,6 +58,8 @@ by the ordinary user. The ELF then writes and reads its own file in an
 AppContainer, attempts both forbidden reads and must receive access denied.
 The test also checks that an intentionally inheritable but unlisted file
 handle and a synthetic secret environment variable do not reach the child.
+The native positive control intentionally receives those two synthetic
+inputs first, proving that the detectors actually observe them when present.
 Profiles and the successful test workspace are removed.
 
 The Windows integration suite also tests malformed headers, wrong machine,
