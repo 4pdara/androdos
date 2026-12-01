@@ -1,13 +1,14 @@
 # Selected AOSP synchronization component port
 
 This is AndroDos port code, not a complete bionic/ART checkout. The builder
-hash-verifies and compiles four unchanged implementation files from the bionic
+hash-verifies and compiles five unchanged implementation files from the bionic
 commit in `../aosp-sources.lock.json`:
 
 - `libc/bionic/pthread_once.cpp`
 - `libc/bionic/__cxa_guard.cpp`
 - `libc/bionic/pthread_mutex.cpp`
 - `libc/bionic/pthread_cond.cpp`
+- `libc/bionic/pthread_key.cpp`
 
 `libandrodos_aosp_sync.so` combines their algorithms with our port. This is not
 an upstream full libc, libstdc++ or ART build. Compilation targets Android
@@ -44,13 +45,13 @@ LP64 API 35, without a linked standard library, exceptions or RTTI.
 
 The exact unresolved library imports are checked: `androdos_clock_ns`,
 `androdos_sync_storage`, `androdos_sync_wait`, `androdos_sync_wake`,
-`androdos_thread_self`, and on x64 `__tls_get_addr`. No hidden renamed upstream
+`androdos_thread_self`, `androdos_thread_create`, `androdos_thread_join`, and on x64 `__tls_get_addr`. No hidden renamed upstream
 entry may appear in the dynamic export table. Imports are resolved by our explicit
 registry, not a Windows DLL search. Clang generates CPU atomics directly.
 
 ## Reproducible evidence
 
-The fixture artifact includes exact upstream source bytes, seven component/port
+The fixture artifact includes exact upstream source bytes, nine component/port
 objects per architecture, compiler version, commands, source/object/library hashes,
 unadapted compilation diagnostics and notices. The baseline compile lacks a
 complete Android sysroot; its failure is setup evidence, not a bionic source bug.
@@ -63,10 +64,25 @@ and realtime deadlines, TLS errno, mode rejection and managed-memory objects.
 Separate children exercise fatal destroyed-mutex use and a held-mutex teardown
 that must be stopped by the controller's deadline.
 
-No full pthread_create/TCB, Linux syscall dispatch, robust/process-shared/PI
+The original key algorithm uses a key-only `bionic_tls` port view with 130
+slots and sequence/data entries; this is not the full static TCB layout.
+Constants are checked against pinned bionic limits and TLS headers.
+`thread_port.cpp` exposes default joinable create/join/self/equal using our
+resource workers; pthread_t is an opaque integer, not Android's internal pointer.
+Non-null attributes and detach return ENOTSUP. Join retries internal timeout
+chunks. The loader validates one executable `androdos_thread_fini` hook before
+initializers. On normal worker return the hook runs before runtime/TLS detach
+and before done is published. Main cleanup runs after worker joins and before
+managed memory/TLS teardown; it is not run twice on repeated close. The original
+Linux create/exit implementations are packaged as requirements evidence only.
+
+No full pthread runtime/TCB, Linux syscall dispatch, robust/process-shared/PI
 mutexes, cancellation, fork, static TLS, C++ exception unwinding, ART or APK
 lifecycle is implemented. Native code still shares a process address space;
 AppContainer is the OS boundary, not the pointer validation wrappers.
 
+The five implementation sources are copied byte-for-byte to an isolated compile
+folder, keeping full reviewed private headers from taking precedence over port
+headers in quoted includes. Original source/header bytes stay in the package.
 Run the source audit and fixture builder before `scripts/build-engine-aosp.py`.
-See [the synchronization validation](../../docs/ENGINE-SYNC-VALIDATION.md).
+See [the thread lifecycle validation](../../docs/ENGINE-THREADS-VALIDATION.md).

@@ -34,7 +34,7 @@ in this milestone.
   unrestricted guest-execution fallback.
 
 Baseline probes are compiled for an Android ELF target without a bionic
-runtime; the selected-component experiment below adds four upstream bionic
+runtime; the selected-component experiment below adds five upstream bionic
 source files. The probes use our small **test ABI**, not JNI or Android syscalls. Its callback performs real Windows file I/O inside the restricted
 child. The loader does not yet support static TLS, symbol versions, finalizers, cyclic
 dependencies, packed relocations, Linux syscalls, JNI, ART, Android services,
@@ -62,9 +62,9 @@ ARM64 canary checks x1-x17, v0-v31 and NZCV across a descriptor call. Invalid
 module/offset lookups terminate only the restricted child. Portable storage
 tests also exercise eight-context limits and 1,000 attach/detach cycles.
 
-Source review is pinned in `aosp-sources.lock.json`. CI verifies eighteen source
+Source review is pinned in `aosp-sources.lock.json`. CI verifies twenty-four source
 file hashes with `scripts/audit-engine-aosp.py`. The selected-component build
-described below compiles four upstream sources; full ART/bionic are not built. Native TLS fixtures use an Android API 35 target without libc.
+described below compiles five upstream sources; full ART/bionic are not built. Native TLS fixtures use an Android API 35 target without libc.
 See [AOSP requirements](../docs/AOSP-BRINGUP.md) and
 [verified TLS results](../docs/ENGINE-TLS-VALIDATION.md).
 
@@ -103,8 +103,8 @@ TLS separation, constructor-created workers and automatic resource cleanup.
 
 ## Compiled AOSP synchronization components
 
-Four unchanged pinned bionic sources (`pthread_once.cpp`, `__cxa_guard.cpp`,
-`pthread_mutex.cpp` and `pthread_cond.cpp`) are compiled with our explicit port
+Five unchanged pinned bionic sources (`pthread_once.cpp`, `__cxa_guard.cpp`,
+`pthread_mutex.cpp`, `pthread_cond.cpp` and `pthread_key.cpp`) are compiled with our explicit port
 into `libandrodos_aosp_sync.so`. Original LP64 types are copied from pinned
 headers. Checked wrappers expose private, non-PI mutex/condition operations;
 renamed implementation entries are hidden. The minimal owner/errno TLS record
@@ -118,13 +118,28 @@ Separate children must fail on destroyed-mutex use and held-mutex teardown.
 The library imports only the explicit resource/clock/storage callbacks plus
 x64's TLS resolver. There is no standard library or Linux syscall dispatch.
 
-Source bytes, compiler version, commands, baseline diagnostics and seven
+Source bytes, compiler version, commands, baseline diagnostics and nine
 component/port object hashes per architecture are packaged in the artifacts.
-All 45 integration cases passed on each of the three Windows platforms.
+All 50 integration cases passed on each of the three Windows platforms.
 [Verified synchronization results](../docs/ENGINE-SYNC-VALIDATION.md) extend
 [the earlier once/guard evidence](../docs/ENGINE-AOSP-VALIDATION.md). Full
 bionic, ART, APK lifecycle, robust/PI/shared mutexes, cancellation, fork and
 C++ exception unwinding remain unsupported.
+
+## Thread keys and normal-exit cleanup
+
+The original AOSP key algorithm now runs with per-thread key storage and its
+four-round destructor policy. Our limited pthread_create/join/self/equal port
+uses resource workers with default joinable behavior. Non-null attributes and
+detach are rejected. Before worker done is published, an executable validated
+port hook runs key destructors while TLS and resources remain bound. The main
+thread is cleaned after workers and before managed memory/TLS teardown.
+
+[Thread lifecycle validation](../docs/ENGINE-THREADS-VALIDATION.md) covers key
+capacity, deletion/reuse across threads, destructor rearming, default joinable
+workers, limits and crashing/hanging cleanup. This is not the Linux pthread
+create/exit implementation, a full bionic TCB, pthread_exit/cancel or C++ TLS
+destructors. ART and APK are still absent.
 
 ## Running
 

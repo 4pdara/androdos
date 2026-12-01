@@ -2,6 +2,8 @@
 
 1 בדצמבר 2026. קוד שנבדק: [`63465e1e0f3f98d91d4f701acdf9a2af6eab95ca`](https://github.com/4pdara/androdos/tree/63465e1e0f3f98d91d4f701acdf9a2af6eab95ca). [הרצת הבדיקות](https://github.com/4pdara/androdos/actions/runs/46676592673) עברה בכל שלוש סביבות Windows.
 
+> [שלב ההמשך: מפתחות pthread וניקוי בסיום תהליכון](ENGINE-THREADS-VALIDATION.md). התוצאות להלן מתייחסות ל־commit הנקוב בראש דוח זה.
+
 ## מה נבנה
 
 נוספו `pthread_mutex.cpp` ו־`pthread_cond.cpp` מתוך bionic commit

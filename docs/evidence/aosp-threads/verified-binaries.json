@@ -1,0 +1,105 @@
+{
+  "source_commit": "60a2087ccbcf775921b72f0c6f6e2fd3a731aff4",
+  "workflow_run": 46682651326,
+  "workflow_url": "https://github.com/4pdara/androdos/actions/runs/46682651326",
+  "artifacts": [
+    {
+      "id": 15507560805,
+      "name": "native-engine-windows-2025",
+      "digest": "sha256:461b76b6aaa7c25a41e61599a2e5d5064d13c49bd88cdadbde2190765b96d9fd",
+      "size_in_bytes": 394663
+    },
+    {
+      "id": 15507406078,
+      "name": "native-engine-windows-11-arm",
+      "digest": "sha256:eb4d91b6b35545faf820f159017c150ecdf2a20f04ed5c495ff5e80ea9ca4af4",
+      "size_in_bytes": 389780
+    },
+    {
+      "id": 15506515899,
+      "name": "native-engine-windows-2022",
+      "digest": "sha256:cfb68f2c7cb07bde63feb867c66e466aff75467e285bf2c98c5a2284df81e75e",
+      "size_in_bytes": 392948
+    },
+    {
+      "id": 15504154366,
+      "name": "engine-elf-fixtures",
+      "digest": "sha256:e607760715f5814330ba47d9505cedce3a27a01a75dcc2849dba65824e6308f2",
+      "size_in_bytes": 335905
+    }
+  ],
+  "binaries": [
+    {
+      "platform": "windows-2022",
+      "file": "AndroDos.Engine.exe",
+      "bytes": 466432,
+      "sha256": "82f3a2d91d94bc13341486178b5dddedca78e1841a29027b7ba728ef7ed46efe",
+      "pe_machine": "0x8664",
+      "cases": 50,
+      "guest_architecture": "x64",
+      "aosp_component_library": "x64/libandrodos_aosp_sync.so",
+      "aosp_component_library_sha256": "2efc195608c329d367cc59791b2e40dcdd185660a92690fdf853f6b4f4588965"
+    },
+    {
+      "platform": "windows-2025",
+      "file": "AndroDos.Engine.exe",
+      "bytes": 472576,
+      "sha256": "b8ba1f073452b454673af454c87409cd514a6d8c0e5610a6448e6095144faa8c",
+      "pe_machine": "0x8664",
+      "cases": 50,
+      "guest_architecture": "x64",
+      "aosp_component_library": "x64/libandrodos_aosp_sync.so",
+      "aosp_component_library_sha256": "2efc195608c329d367cc59791b2e40dcdd185660a92690fdf853f6b4f4588965"
+    },
+    {
+      "platform": "windows-11-arm",
+      "file": "AndroDos.Engine.exe",
+      "bytes": 470016,
+      "sha256": "5929940b25a491d07404712f8b7e5339729e5070ac209122197ec6623eff88b7",
+      "pe_machine": "0xaa64",
+      "cases": 50,
+      "guest_architecture": "arm64",
+      "aosp_component_library": "arm64/libandrodos_aosp_sync.so",
+      "aosp_component_library_sha256": "9e8784a3c61cd15897b6c06f85e3b0ffdfe471d777c7d9ceec19a995c668ab18"
+    }
+  ],
+  "verification": "Downloaded archive SHA-256, PE/ELF machine and library hashes, all fixture hashes, 18 unchanged pinned source/header files, 18 component/port objects, exact dynamic imports/hidden entrypoints and no symbol-version tags, and semantic Windows results checked. Packaged AOSP evidence compared across all Windows bundles.",
+  "measurements": [
+    {
+      "platform": "windows-2022",
+      "cases": 50,
+      "timeout_min_ms": 25.5437,
+      "timeout_max_ms": 31.2335,
+      "fatal_exit": "AppContainer child exit 3221225501:",
+      "key_capacity": 130,
+      "key_destructors": 13,
+      "cleanup_resource_checks": 13,
+      "peak_workers": 7,
+      "destructor_termination_seconds": 15.077999999999975
+    },
+    {
+      "platform": "windows-2025",
+      "cases": 50,
+      "timeout_min_ms": 25.3938,
+      "timeout_max_ms": 31.7709,
+      "fatal_exit": "AppContainer child exit 3221225501:",
+      "key_capacity": 130,
+      "key_destructors": 13,
+      "cleanup_resource_checks": 13,
+      "peak_workers": 7,
+      "destructor_termination_seconds": 15.093999999999994
+    },
+    {
+      "platform": "windows-11-arm",
+      "cases": 50,
+      "timeout_min_ms": 30.6483,
+      "timeout_max_ms": 37.7577,
+      "fatal_exit": "AppContainer child exit 3221225501:",
+      "key_capacity": 130,
+      "key_destructors": 13,
+      "cleanup_resource_checks": 13,
+      "peak_workers": 7,
+      "destructor_termination_seconds": 15.116389799999979
+    }
+  ]
+}
