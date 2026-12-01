@@ -48,6 +48,7 @@ jobs:
             artifacts/art-dex-results/dex-tests/**
             artifacts/art-dex-results/original-source/**
             artifacts/art-dex-results/build/*.so
+            artifacts/art-dex-results/build/art_palette_host_smoke
             artifacts/art-dex-results/build/art_dex_smoke
             artifacts/art-dex-results/build/art_foundation_smoke
             artifacts/art-dex-results/build/*operator_out.cc

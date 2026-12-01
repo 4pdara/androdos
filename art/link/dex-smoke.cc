@@ -7,6 +7,8 @@
 #include "dex/method_reference.h"
 #include "profile/profile_compilation_info.h"
 #include <fcntl.h>
+#include <dlfcn.h>
+#include <array>
 #include <unistd.h>
 #include <iostream>
 #include <stdexcept>
@@ -90,10 +92,20 @@ int main(int argc, char** argv) {
       close(bad);
       profile_checked = true;
     }
+    void* palette = dlopen("libartpalette-system.so", RTLD_NOW | RTLD_NOLOAD);
+    require(palette != nullptr, "Original palette client did not load the host backend");
+    auto snapshot = reinterpret_cast<void (*)(uint64_t*)>(dlsym(palette, "AndroDosPaletteSnapshot"));
+    require(snapshot != nullptr, "Host palette introspection missing");
+    std::array<uint64_t, 6> stats{};
+    snapshot(stats.data()); dlclose(palette);
+    require(stats[0] > 0 && stats[0] == stats[1] && stats[2] == 0 && stats[3] == 0 &&
+            stats[4] > 0 && stats[5] > 0, "Real ART tracing did not produce balanced timed spans");
     std::cout << "{\"accepted\":true,\"dex_files\":" << files.size()
               << ",\"classes\":" << classes << ",\"methods\":" << methods
               << ",\"answer_bytecode_verified\":true,\"profile_round_trip\":"
               << (profile_checked ? "true" : "false")
+              << ",\"palette_tracing_verified\":true,\"palette_trace_spans\":" << stats[0]
+              << ",\"palette_trace_nanoseconds\":" << stats[4]
               << ",\"verify\":true,\"verify_checksum\":true,\"java_executed\":false,\"art_vm_created\":false}\n";
     return 0;
   } catch (const std::exception& error) {

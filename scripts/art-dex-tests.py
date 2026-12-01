@@ -39,7 +39,7 @@ def main():
         if result.get('java_executed') is not False:
             raise ValueError('Unexpected Java execution claim')
         if positive:
-            if not all(result.get(k) is True for k in ['accepted', 'answer_bytecode_verified', 'profile_round_trip', 'verify', 'verify_checksum']):
+            if not all(result.get(k) is True for k in ['accepted', 'answer_bytecode_verified', 'profile_round_trip', 'palette_tracing_verified', 'verify', 'verify_checksum']):
                 raise ValueError(record)
             if result.get('art_vm_created') is not False or result.get('dex_files') != count:
                 raise ValueError(record)

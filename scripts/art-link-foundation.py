@@ -172,6 +172,13 @@ def main():
             config += ['-DCMAKE_CXX_COMPILER=' + compiler, '-DCMAKE_CXX_FLAGS=-stdlib=libc++']
             report['host_cxx_standard_library'] = 'libc++ (same C++ library family used by AOSP)'
         if args.profile == 'host-dex':
+            report['palette_host_backend'] = {
+                'kind': 'AndroDos Linux-host timed-trace implementation; not Android system palette',
+                'implemented': ['PaletteTraceEnabled', 'PaletteTraceBegin', 'PaletteTraceEnd'],
+                'other_apis': 'Original client returns PALETTE_STATUS_NOT_SUPPORTED',
+                'source_sha256': hashlib.sha256((root / 'art/link/palette-host.cc').read_bytes()).hexdigest(),
+                'production_android_backend': False, 'windows_backend': False}
+            report['palette_system_backend_supplied'] = True
             config.append('-DANDRODOS_DEX_STAGE=ON')
         step, output = run(config, 'configure')
         if step['exit']:
@@ -180,7 +187,7 @@ def main():
                    ['log_original', 'base_original', 'ziparchive_original',
                     'artpalette_original', 'artbase_original', 'art_foundation_smoke'])
         if args.profile == 'host-dex':
-            targets += ['dexfile_original', 'profile_original', 'art_dex_smoke']
+            targets += ['palette_host_backend', 'art_palette_host_smoke', 'dexfile_original', 'profile_original', 'art_dex_smoke']
         failures = []
         for target in targets:
             step, output = run(['cmake', '--build', str(build), '--target', target,
@@ -227,6 +234,23 @@ def main():
             report['blocked_targets'] = failures
             raise RuntimeError('Original source build/link failed: ' + ', '.join(failures))
         if args.profile in ['host-foundation', 'host-dex']:
+            if args.profile == 'host-dex':
+                step, output = run([str(build / 'art_palette_host_smoke')], 'palette-host-contract', 30)
+                if step['exit']:
+                    raise RuntimeError('Host palette implementation contract failed')
+                report['palette_host_tests'] = json.loads(output)
+                # A genuinely missing backend must still be fatal in the original client.
+                library = build / 'libartpalette-system.so'
+                parked = build / 'libartpalette-system.parked'
+                library.rename(parked)
+                try:
+                    rejected, missing_output = run([str(build / 'art_palette_host_smoke')],
+                                                   'palette-missing-backend', 30)
+                finally:
+                    parked.rename(library)
+                if rejected['exit'] == 0 or 'libartpalette-system.so' not in missing_output:
+                    raise ValueError('Missing palette backend was not rejected')
+                report['palette_host_tests']['missing_backend_rejected'] = True
             with zipfile.ZipFile(out / 'valid.zip', 'w', zipfile.ZIP_DEFLATED) as archive:
                 archive.writestr('metadata.txt', 'androdos foundation archive')
             (out / 'invalid.zip').write_bytes(b'not a zip archive')
