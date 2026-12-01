@@ -1,0 +1,86 @@
+<Window x:Class="AndroDos.Desktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="AndroDos — אנדרודוס" Width="1180" Height="790" MinWidth="980" MinHeight="650" WindowStartupLocation="CenterScreen" Background="{DynamicResource BackgroundBrush}" FontFamily="Segoe UI" FontSize="15" FlowDirection="RightToLeft" AllowDrop="True" Drop="OnDrop" DragOver="OnDragOver">
+  <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <Border Background="{DynamicResource PanelBrush}" Padding="22,30">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Top">
+          <Border Width="48" Height="48" Background="{DynamicResource AccentBrush}" CornerRadius="14" HorizontalAlignment="Right" Margin="0,0,0,18"><TextBlock Text="A" Foreground="#10251E" FontSize="30" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+          <TextBlock Text="AndroDos" FontSize="28" FontWeight="Bold" FlowDirection="LeftToRight" HorizontalAlignment="Right"/>
+          <TextBlock Text="אנדרואיד. במחשב שלך." Foreground="{DynamicResource MutedBrush}" Margin="0,6,0,36"/>
+          <Button Content="האפליקציות שלי" Click="ShowLibrary" HorizontalContentAlignment="Right" Margin="0,0,0,12" AutomationProperties.AutomationId="LibraryNav"/>
+          <Button Content="מנועי הרצה" Click="ShowSettings" Margin="0,0,0,12" AutomationProperties.AutomationId="SettingsNav"/>
+          <Button Content="אבחון ותמיכה" Click="ShowDiagnostics" AutomationProperties.AutomationId="DiagnosticsNav"/>
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Bottom" VerticalAlignment="Bottom">
+          <Button Content="בהיר / כהה" Click="ToggleTheme" Margin="0,0,0,20"/>
+          <TextBlock Text="גרסת פיתוח 0.1" Foreground="{DynamicResource MutedBrush}"/>
+          <TextBlock Text="Windows x64" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,4,0,0"/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+    <Grid Grid.Column="1" Margin="32,28">
+      <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <Grid x:Name="LibraryPanel">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <DockPanel Margin="0,0,0,25">
+          <StackPanel DockPanel.Dock="Right"><TextBlock Text="האפליקציות שלי" FontSize="30" FontWeight="SemiBold"/><TextBlock Text="מקום אחד להתקין, לפתוח ולנהל." Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0"/></StackPanel>
+          <Button x:Name="ImportButton" DockPanel.Dock="Left" Content="＋  הוסף APK" Click="ImportClick" Background="{DynamicResource AccentBrush}" Foreground="#10251E" VerticalAlignment="Center" HorizontalAlignment="Left" AutomationProperties.AutomationId="ImportApk"/>
+        </DockPanel>
+        <Border Grid.Row="1" Background="{DynamicResource PanelBrush}" CornerRadius="12" Padding="16" Margin="0,0,0,20">
+          <TextBlock Text="זו גרסת ניסוי ללא בידוד אבטחה של האפליקציות. השתמש כרגע באפליקציות ובנתוני בדיקה." Foreground="{DynamicResource MutedBrush}" FontSize="13"/>
+        </Border>
+        <TextBox x:Name="SearchBox" Grid.Row="2" TextChanged="SearchChanged" Margin="0,0,0,16" ToolTip="חפש לפי שם או מזהה חבילה" AutomationProperties.Name="חיפוש אפליקציות"/>
+        <Grid Grid.Row="3">
+          <ListBox x:Name="AppsList" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource TextBrush}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" AutomationProperties.AutomationId="AppsList">
+            <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0,0,0,12"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/></Style></ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate><DataTemplate>
+              <Border Background="{DynamicResource PanelBrush}" Padding="20" CornerRadius="12">
+                <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="54"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <Border Width="42" Height="42" Background="{DynamicResource CardBrush}" CornerRadius="11" VerticalAlignment="Top"><TextBlock Text="APK" FontSize="12" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                  <StackPanel Grid.Column="1" Margin="10,0"><TextBlock Text="{Binding DisplayName}" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="{Binding Identity.Package}" Foreground="{DynamicResource MutedBrush}" FlowDirection="LeftToRight" HorizontalAlignment="Right" FontSize="12" Margin="0,6,0,6"/><StackPanel Orientation="Horizontal"><TextBlock Text="{Binding Identity.VersionName}" FontSize="12" Margin="0,0,12,0"/><TextBlock Text="{Binding Engine}" FontSize="12" Foreground="{DynamicResource MutedBrush}"/></StackPanel></StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center"><Button Content="פתח" Tag="{Binding}" Click="LaunchClick" Background="{DynamicResource AccentBrush}" Foreground="#10251E"/><Button Content="פרטים" Tag="{Binding}" Click="DetailsClick"/><Button Content="הסר" Tag="{Binding}" Click="RemoveClick"/></StackPanel>
+                </Grid>
+              </Border>
+            </DataTemplate></ListBox.ItemTemplate>
+          </ListBox>
+          <StackPanel x:Name="EmptyPanel" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420">
+            <TextBlock Text="מתחילים באפליקציה הראשונה" FontSize="25" FontWeight="SemiBold" TextAlignment="Center"/>
+            <TextBlock Text="גרור לכאן קובץ APK, או לחץ על ״הוסף APK״. אם עדיין אין מנוע הרצה, אפשר להכין אותו במסך ״מנועי הרצה״." Foreground="{DynamicResource MutedBrush}" TextAlignment="Center" Margin="0,15,0,0"/>
+          </StackPanel>
+        </Grid>
+      </Grid>
+      <ScrollViewer x:Name="SettingsPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+          <TextBlock Text="מנועי הרצה" FontSize="30" FontWeight="SemiBold"/>
+          <TextBlock Text="בחר את המנוע שיפעיל את האפליקציות במחשב." Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,25"/>
+          <Border Background="{DynamicResource PanelBrush}" CornerRadius="12" Padding="24" Margin="0,0,0,20"><StackPanel>
+            <TextBlock Text="Win.apk" FontSize="22" FontWeight="SemiBold"/>
+            <TextBlock Text="הורדה של הגרסה שנבדקה במעבדה, עם אימות קובץ ההורדה. משמשת גם לאימות חתימות APK לפני התקנה." Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,18"/>
+            <StackPanel Orientation="Horizontal"><Button x:Name="SetupButton" Content="הכן מנוע הרצה" Click="SetupRuntime" Background="{DynamicResource AccentBrush}" Foreground="#10251E"/><Button Content="בחר מנוע קיים" Click="ChooseWinApk"/></StackPanel>
+            <TextBlock x:Name="WinPathText" FlowDirection="LeftToRight" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,18,0,0"/>
+          </StackPanel></Border>
+          <Border Background="{DynamicResource PanelBrush}" CornerRadius="12" Padding="24" Margin="0,0,0,20"><StackPanel>
+            <TextBlock Text="Gesher" FontSize="22" FontWeight="SemiBold"/>
+            <TextBlock Text="חיבור להתקנה מקומית קיימת. בחר את gesher.ps1 מתוך תיקיית המנוע. המנוע משתמש בתיקיות ובשירותים שלו." Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,18"/>
+            <Button Content="בחר התקנה קיימת" Click="ChooseGesher" HorizontalAlignment="Right"/>
+            <TextBlock x:Name="GesherPathText" FlowDirection="LeftToRight" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,18,0,0"/>
+          </StackPanel></Border>
+          <TextBlock Text="מנוע ברירת מחדל להתקנה הבאה" Margin="0,4,0,10"/>
+          <ComboBox x:Name="EnginePicker" SelectedIndex="0" HorizontalAlignment="Right" Width="230"><ComboBoxItem Content="Win.apk"/><ComboBoxItem Content="Gesher"/></ComboBox>
+          <TextBlock Text="המנוע נשמר לכל אפליקציה בזמן ההתקנה. מנוע חיצוני פועל עם הרשאות חשבון ה־Windows שלך." Foreground="{DynamicResource MutedBrush}" FontSize="13" Margin="0,16,0,0"/>
+        </StackPanel>
+      </ScrollViewer>
+      <StackPanel x:Name="DiagnosticsPanel" Visibility="Collapsed">
+        <TextBlock Text="אבחון ותמיכה" FontSize="30" FontWeight="SemiBold"/>
+        <TextBlock Text="מידע שיעזור להבין מה עובד ומה דורש תיקון." Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,28"/>
+        <Border Background="{DynamicResource PanelBrush}" CornerRadius="12" Padding="24"><StackPanel>
+          <TextBlock Text="דוח מקומי בשליטתך" FontSize="22" FontWeight="SemiBold"/>
+          <TextBlock Text="הדוח כולל גרסת תוכנה, מערכת הפעלה, מספר אפליקציות וזמינות מנועים. הוא אינו כולל רשימת אפליקציות, נתיבי קבצים או יומנים. שום מידע לא נשלח לרשת." Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,20"/>
+          <StackPanel Orientation="Horizontal"><Button Content="שמור דוח אבחון" Click="ExportDiagnostics" Background="{DynamicResource AccentBrush}" Foreground="#10251E"/><Button Content="פתח תיקיית יומנים" Click="OpenLogs"/></StackPanel>
+        </StackPanel></Border>
+        <TextBlock Text="האימות לפני התקנה בודק שלמות וחתימה של APK. חתימה תקינה אינה אישור שהאפליקציה בטוחה. יומני מנוע עשויים להכיל מידע שהאפליקציה כתבה, ולכן הם נשארים במחשב שלך." Foreground="{DynamicResource MutedBrush}" Margin="0,22,0,0"/>
+      </StackPanel>
+      <Border Grid.Row="1" BorderBrush="{DynamicResource CardBrush}" BorderThickness="0,1,0,0" Padding="0,15,0,0" Margin="0,20,0,0"><StackPanel><ProgressBar x:Name="BusyBar" Height="3" IsIndeterminate="True" Visibility="Collapsed" Margin="0,0,0,10" Foreground="{DynamicResource AccentBrush}"/><TextBlock x:Name="StatusText" Text="מוכן" Foreground="{DynamicResource MutedBrush}" FontSize="13" AutomationProperties.AutomationId="StatusText"/></StackPanel></Border>
+    </Grid>
+  </Grid>
+</Window>

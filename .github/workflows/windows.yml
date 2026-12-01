@@ -1,0 +1,87 @@
+name: Build and test AndroDos
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '*.md']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  DOTNET_NOLOGO: '1'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  PYTHONUTF8: '1'
+jobs:
+  windows:
+    name: Windows ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Core security and state tests
+        run: dotnet run --project tests/AndroDos.Tests -c Release
+      - name: Publish Windows app and CLI
+        shell: pwsh
+        run: |
+          dotnet publish src/AndroDos.Desktop -c Release -r win-x64 --self-contained true -o artifacts/desktop
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet publish src/AndroDos.Cli -c Release -r win-x64 --self-contained true -o artifacts/cli
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Real APK intake, launch and rendered UI checks
+        run: python scripts/windows-smoke.py --cli artifacts/cli/AndroDos.Cli.exe --desktop artifacts/desktop/AndroDos.exe --output artifacts/evidence
+      - name: Build installer and portable download
+        if: matrix.os == 'windows-2022'
+        shell: pwsh
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $compiler)) { throw 'Inno Setup compiler is missing' }
+          & $compiler packaging/androdos.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Compress-Archive -Path artifacts/desktop/* -DestinationPath artifacts/AndroDos-0.1.0-alpha.1-win-x64.zip
+          Get-FileHash artifacts/AndroDos-*.zip,artifacts/AndroDos-Setup-*.exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $([IO.Path]::GetFileName($_.Path))" } | Set-Content artifacts/SHA256SUMS.txt
+      - name: Exercise setup and uninstall
+        if: matrix.os == 'windows-2022'
+        shell: pwsh
+        run: |
+          $target = Join-Path $env:RUNNER_TEMP 'AndroDos installed test'
+          $setup = (Resolve-Path artifacts/AndroDos-Setup-*.exe).Path
+          $install = Start-Process $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/DIR="' + $target + '"')) -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw "Setup failed: $($install.ExitCode)" }
+          $app = Join-Path $target 'AndroDos.exe'
+          if (!(Test-Path $app)) { throw 'Installed executable missing' }
+          $shot = Join-Path $env:GITHUB_WORKSPACE 'artifacts/evidence/installed-window.png'
+          $profile = Join-Path $env:RUNNER_TEMP 'androdos-installed-profile'
+          $smoke = Start-Process $app -ArgumentList @('--root',('"' + $profile + '"'),'--smoke-output',('"' + $shot + '"')) -PassThru -Wait
+          if ($smoke.ExitCode -ne 0 -or !(Test-Path $shot)) { throw 'Installed application smoke check failed' }
+          $remove = Start-Process (Join-Path $target 'unins000.exe') -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -PassThru -Wait
+          if ($remove.ExitCode -ne 0 -or (Test-Path $app)) { throw 'Uninstall failed' }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: androdos-evidence-${{ matrix.os }}
+          path: |
+            artifacts/evidence/*.png
+            artifacts/evidence/*.bmp
+            artifacts/evidence/*.json
+            artifacts/evidence/*.txt
+            artifacts/evidence/test-profile*/logs/
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: success() && matrix.os == 'windows-2022'
+        with:
+          name: AndroDos-0.1.0-alpha.1-windows-x64
+          path: |
+            artifacts/AndroDos-*.zip
+            artifacts/AndroDos-Setup-*.exe
+            artifacts/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 90
