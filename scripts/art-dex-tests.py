@@ -43,8 +43,15 @@ def main():
                 raise ValueError(record)
             if result.get('art_vm_created') is not False or result.get('dex_files') != count:
                 raise ValueError(record)
-        elif result.get('accepted') is not False or reason.lower() not in result.get('error', '').lower():
-            raise ValueError('Wrong negative reason: ' + str(record))
+        else:
+            # A filename such as bad-checksum.dex must not satisfy the expected
+            # diagnostic by itself. Match the actual message after removing paths.
+            message = result.get('error', '')
+            if not isinstance(message, str):
+                raise ValueError('Non-string rejection diagnostic')
+            message = message.replace(str(file), '').replace(file.name, '')
+            if result.get('accepted') is not False or reason.lower() not in message.lower():
+                raise ValueError('Wrong negative reason: ' + str(record))
         return result
     positives = {
         'raw-dex': run('raw-dex', fixture / 'classes.dex', True, count=1),
