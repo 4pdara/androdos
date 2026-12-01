@@ -6,8 +6,8 @@ int wmain(int argc, wchar_t** argv) {
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
     try {
         if (argc == 2 && std::wstring(argv[1]) == L"doctor") {
-            std::cout << "{\"product\":\"AndroDos.Engine\",\"version\":\"0.7.0-dev\",\"milestone\":\"aosp-mutex-cond\","
-                "\"aosp_mutex_cond_components\":true,\"aosp_once_components\":true,\"guest_resource_abi\":true,\"linux_syscalls\":false,\"bionic\":false,\"native_elf_dynamic_tls\":true,\"dependency_linker\":true,\"elf64_parser\":true,\"experimental_probe_loader\":true,\"art\":false,\"android_apk\":false,"
+            std::cout << "{\"product\":\"AndroDos.Engine\",\"version\":\"0.8.0-dev\",\"milestone\":\"aosp-thread-keys\","
+                "\"aosp_thread_keys\":true,\"pthread_default_joinable_port\":true,\"aosp_mutex_cond_components\":true,\"aosp_once_components\":true,\"guest_resource_abi\":true,\"linux_syscalls\":false,\"bionic\":false,\"native_elf_dynamic_tls\":true,\"dependency_linker\":true,\"elf64_parser\":true,\"experimental_probe_loader\":true,\"art\":false,\"android_apk\":false,"
                 "\"uses_external_compatibility_engine\":false,\"sandbox_self_test_required\":true}\n";
             return 0;
         }

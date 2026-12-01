@@ -8,5 +8,6 @@
     __errno;
     memset;
     androdos_aosp_*;
+    androdos_thread_fini;
   local: *;
 };

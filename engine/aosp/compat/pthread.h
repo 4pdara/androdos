@@ -5,6 +5,8 @@
 #include <time.h>
 /* Source ABI layouts come from pinned AOSP bits/pthread_types.h. */
 #define PTHREAD_ONCE_INIT 0
+#define PTHREAD_KEYS_MAX 128
+#define PTHREAD_DESTRUCTOR_ITERATIONS 4
 #define PTHREAD_MUTEX_NORMAL 0
 #define PTHREAD_MUTEX_RECURSIVE 1
 #define PTHREAD_MUTEX_ERRORCHECK 2
@@ -17,6 +19,15 @@
 #define PTHREAD_PRIO_NONE 0
 #define PTHREAD_PRIO_INHERIT 1
 extern "C" {
+int pthread_create(pthread_t*, const pthread_attr_t*, void* (*)(void*), void*);
+int pthread_join(pthread_t, void**);
+int pthread_detach(pthread_t);
+pthread_t pthread_self(void);
+int pthread_equal(pthread_t, pthread_t);
+int pthread_key_create(pthread_key_t*, void (*)(void*));
+int pthread_key_delete(pthread_key_t);
+void* pthread_getspecific(pthread_key_t);
+int pthread_setspecific(pthread_key_t, const void*);
 int pthread_once(pthread_once_t*, void (*)(void));
 int pthread_mutexattr_init(pthread_mutexattr_t*);
 int pthread_mutexattr_destroy(pthread_mutexattr_t*);

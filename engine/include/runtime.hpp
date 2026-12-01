@@ -12,7 +12,7 @@ class GuestRuntime {
     mutable std::mutex mutex_;
     std::map<uint64_t, std::shared_ptr<Task>> tasks_;
     uint64_t next_id_ = 1, live_ = 0;
-    bool closing_ = false;
+    bool closing_ = false, main_finalized_ = false;
     GuestResourceStats stats_{};
 public:
     explicit GuestRuntime(Image& image) : image_(image) {}

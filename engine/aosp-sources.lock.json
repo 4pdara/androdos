@@ -75,6 +75,36 @@
           "path": "libc/include/bits/timespec.h",
           "bytes": 1891,
           "sha256": "641555f8ce6fd9c7f809aa090b76af8319209630eeb027ce7bab9b65d3a467ec"
+        },
+        {
+          "path": "libc/bionic/pthread_key.cpp",
+          "bytes": 8225,
+          "sha256": "18adb3106579c24140534295936f739fb09575247e70612284968f12daa18567"
+        },
+        {
+          "path": "libc/private/bionic_defs.h",
+          "bytes": 2108,
+          "sha256": "8ca29917daaaf04458c39a78bbd0db76b3aec3f999e2de08027dcc655f00672c"
+        },
+        {
+          "path": "libc/include/limits.h",
+          "bytes": 4999,
+          "sha256": "8f140ad5aac2844dd425b99e3262e4b099cc8b36f18d8c81553f5ace628b95ac"
+        },
+        {
+          "path": "libc/include/bits/posix_limits.h",
+          "bytes": 9225,
+          "sha256": "e1196635fcf8c3b46a97b9317eb7a22f1e331f90a593dd82016a247e35c535fa"
+        },
+        {
+          "path": "libc/bionic/pthread_internal.h",
+          "bytes": 10935,
+          "sha256": "453a4e9d7584361f16352fdbf840d029c2c96a22a5d4364549b2e40d7a72bee9"
+        },
+        {
+          "path": "libc/bionic/pthread_exit.cpp",
+          "bytes": 5903,
+          "sha256": "ac4ff9daae6a1f3569b5bbfe9c0d81ab7ef73e9ef5a239008dd5d7343884b8e6"
         }
       ]
     },

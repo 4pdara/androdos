@@ -31,7 +31,7 @@ struct ChildReport {
     uint64_t unlisted_handle_exposed = 0;
     uint64_t secret_environment_exposed = 0;
 };
-static_assert(sizeof(ChildReport) == 576);
+static_assert(sizeof(ChildReport) == 656);
 std::wstring widen(const std::string& text);
 std::string narrow(const std::wstring& text);
 std::wstring executable_path();

@@ -145,6 +145,16 @@ Image::Image(const std::filesystem::path& path) : modules_(ModuleSet::read(path)
     resource_probe = optional_probe("androdos_resource_probe");
     aosp_probe = optional_probe("androdos_aosp_probe");
     sync_probe = optional_probe("androdos_sync_probe");
+    thread_probe = optional_probe("androdos_thread_probe");
+    // One explicit port hook, validated before any initializer or guest code.
+    for (const auto& mapping : mappings_) {
+        const auto item = mapping->file.dynamic.exports.find("androdos_thread_fini");
+        if (item == mapping->file.dynamic.exports.end()) continue;
+        const auto& symbol = mapping->file.dynamic.symbols[item->second];
+        if (thread_fini_ || symbol.type != 2 || !mapping->file.elf.covers(symbol.value, 1, 1))
+            throw ElfError("Invalid or duplicate thread finalizer");
+        thread_fini_ = mapping->base + symbol.value;
+    }
     std::vector<TlsTemplate> templates;
     for (const auto& mapping : mappings_) {
         TlsTemplate t;
@@ -208,6 +218,9 @@ void Image::initialize() {
     initialized_ = true;
     for (auto* initializer : initialization_schedule_) { invoke_initializer(initializer); ++initializers; }
     initialization_schedule_.clear();
+}
+void Image::finalize_thread() {
+    if (initialized_ && thread_fini_) invoke_initializer(thread_fini_);
 }
 bool Image::executable(uint64_t address) const {
     for (const auto& mapping : mappings_) {

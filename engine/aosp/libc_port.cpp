@@ -4,6 +4,7 @@
 #include "pthread_internal.h"
 #include "private/bionic_fortify.h"
 #include "resource.h"
+#include "private/bionic_tls.h"
 static thread_local pthread_internal_t port_thread{};
 pthread_internal_t* __get_thread() {
     if (port_thread.tid == 0) {
@@ -27,3 +28,7 @@ extern "C" void* memset(void* destination, int value, size_t count) {
 extern "C" int android_get_application_target_sdk_version() { return 35; }
 extern "C" void __fortify_fatal(const char*, ...) { __builtin_trap(); }
 int androdos_trace_format(char*, size_t, const char*, ...) { __builtin_trap(); }
+
+static thread_local bionic_tls port_keys{};
+bionic_tls& __get_bionic_tls() { return port_keys; }
+extern "C" void androdos_thread_fini() { pthread_key_clean_all(); }

@@ -52,6 +52,8 @@ int64_t GuestRuntime::create(uint64_t entry, uint64_t argument) {
                 { std::lock_guard state(task->mutex); task->started = task->ready = true; }
                 task->changed.notify_all(); started = true;
                 value = invoke_thread(reinterpret_cast<void*>(entry), argument);
+                // Destructors can use TLS/resources; publish done only afterwards.
+                image_.finalize_thread();
             } catch (...) { error = started ? ADR_EFAULT : ADR_EAGAIN; }
             if (pinned) memory_.unpin_executable(entry);
             { std::lock_guard runtime_lock(mutex_); --live_; }
@@ -99,6 +101,10 @@ void GuestRuntime::close() noexcept {
         const auto found = tasks_.find(id);
         if (found == tasks_.end()) continue;
         task->thread.join(); tasks_.erase(found); ++stats_.threads_joined; ++stats_.automatic_joins;
+    }
+    if (!main_finalized_) {
+        main_finalized_ = true;
+        if (current_runtime == this && current_thread == 0) image_.finalize_thread();
     }
     memory_.close();
 }

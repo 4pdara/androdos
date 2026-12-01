@@ -352,7 +352,7 @@ fault = run("aosp-initializer-fault-contained", ["self-test", linked_dir / "prob
 assert "child exit" in fault.stderr
 hang = run("aosp-initializer-hang-contained", ["self-test", linked_dir / "probe-aosp-hang.so"], False)
 assert "timed out" in hang.stderr
-sync = json.loads(run("aosp-mutex-condition-and-deadlines", ["self-test", linked_dir / "probe-sync.so"]).stdout)
+sync = json.loads(run("aosp-thread-keysition-and-deadlines", ["self-test", linked_dir / "probe-sync.so"]).stdout)
 assert sync["passed"] and sync["sync_failure_line"] == 0
 assert sync["sync_mutex_value"] == 3000 and sync["sync_cond_value"] == 308
 assert sync["sync_timed_out"] == 6 and sync["sync_owner_checks"] == 5 and sync["sync_rejections"] == 16
@@ -367,9 +367,49 @@ failure = run("aosp-destroyed-mutex-is-fatal", ["self-test", linked_dir / "probe
 assert "child exit" in failure.stderr
 hang = run("aosp-held-mutex-timeout-contained", ["self-test", linked_dir / "probe-sync-hang.so"], False)
 assert "timed out" in hang.stderr
+thread = json.loads(run("aosp-pthread-keys-and-exit-destructors", ["self-test", linked_dir / "probe-thread.so"]).stdout)
+assert thread["passed"] and thread["thread_failure_line"] == 0
+assert thread["thread_workers"] == thread["thread_tls"] == 10 and thread["thread_value"] == 4376
+assert thread["thread_rejections"] == 9 and thread["key_rejections"] == 7 and thread["key_capacity"] == 130
+assert thread["key_destructors"] == thread["thread_cleanup_verified"] == 13 and thread["key_rounds"] == 4
+assert thread["threads_created"] == thread["threads_joined"] == 10 and thread["peak_threads"] == 7
+assert thread["maps_created"] == thread["explicit_unmaps"] == 13 and thread["automatic_unmaps"] == 0
+assert thread["live_maps"] == thread["live_bytes"] == thread["live_threads"] == 0 and thread["tls_cleaned"] == 1
+assert thread["host_read"] == thread["peer_read"] == -5
+assert thread["sid_verified_by_parent"] and thread["profiles_removed"] and thread["workspace_removed"]
+failure = run("aosp-key-destructor-fault-contained", ["self-test", linked_dir / "probe-thread-dtor-fault.so"], False)
+assert "child exit 3221225501" in failure.stderr, failure.stderr
+hang = run("aosp-key-destructor-timeout-contained", ["self-test", linked_dir / "probe-thread-dtor-hang.so"], False)
+assert "timed out" in hang.stderr, hang.stderr
+def thread_hook_case(label, mutate):
+    directory = out / label
+    directory.mkdir()
+    for source in linked_dir.glob("*.so"):
+        shutil.copyfile(source, directory / source.name)
+    mutate(directory)
+    failure = run(label, ["self-test", directory / "probe-thread.so"], False)
+    assert "Invalid or duplicate thread finalizer" in failure.stderr, failure.stderr
+
+
+def non_function_finalizer(data):
+    tags, offset = layout(data)
+    strings = offset(tags[5][0][1]); symbols = offset(tags[6][0][1])
+    count = struct.unpack_from("<I", data, offset(tags[4][0][1]) + 4)[0]
+    for index in range(count):
+        at = symbols + index * 24
+        name = strings + struct.unpack_from("<I", data, at)[0]
+        if data[name:data.index(0, name)] == b"androdos_thread_fini":
+            data[at + 4] = (data[at + 4] & 0xf0) | 1
+            return
+    raise AssertionError("Finalizer export missing")
+
+
+thread_hook_case("non-function-thread-finalizer", lambda d: change_file(d, "libandrodos_aosp_sync.so", non_function_finalizer))
+thread_hook_case("duplicate-thread-finalizer", lambda d: change_file(d, "probe-thread.so",
+    lambda b: b.__setitem__(slice(None), b.replace(b"androdos_thread_probe", b"androdos_thread_fini\0"))))
 run("controller-still-alive", ["doctor"])
-summary = {"milestone": "aosp-mutex-cond", "architecture": a.arch, "passed": True,
-           "cases": len(records), "proof": proof, "linked_proof": linked, "tls_proof": tls, "resource_proof": resources, "aosp_proof": aosp, "sync_proof": sync, "android_apk_supported": False, "art_connected": False,
-           "limits": "Freestanding, same-architecture ELF64 test ABI. No bionic, Linux syscalls, JNI, ART or Android Activities yet."}
+summary = {"milestone": "aosp-thread-keys", "architecture": a.arch, "passed": True,
+           "cases": len(records), "proof": proof, "linked_proof": linked, "tls_proof": tls, "resource_proof": resources, "aosp_proof": aosp, "sync_proof": sync, "thread_proof": thread, "android_apk_supported": False, "art_connected": False,
+           "limits": "Freestanding, same-architecture ELF64 test ABI. No full bionic runtime, Linux syscalls, JNI, ART or Android Activities yet."}
 (out / "summary.json").write_text(json.dumps(summary, indent=2))
 print(json.dumps(summary, indent=2))

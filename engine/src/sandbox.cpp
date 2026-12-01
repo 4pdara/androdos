@@ -163,7 +163,7 @@ static void tls_thread_probe(Image& image, ChildReport& report) {
     auto* domain = image.tls_domain();
     report.tls_modules = domain ? domain->modules() : 0;
     report.tls_relocations = image.tls_relocations;
-    if (report.tls_modules == 0 || image.resource_probe || image.aosp_probe || image.sync_probe) return;
+    if (report.tls_modules == 0 || image.resource_probe || image.aosp_probe || image.sync_probe || image.thread_probe) return;
     if (!image.tls_probe || !image.tls_snapshot) throw ElfError("TLS self-test requires TLS probe exports");
     const auto before = invoke_guest(image.tls_snapshot, nullptr, nullptr);
     std::barrier gate(4);
@@ -413,12 +413,13 @@ int self_test(const std::wstring& fixture) {
         (isolated.tls_modules == 0 || (isolated.tls_workers == 3 && isolated.tls_isolation == 1) ||
          (isolated.result.resource_workers == 3 && isolated.result.resource_tls == 3) ||
          (isolated.result.aosp_workers == 8 && isolated.result.aosp_tls == 8) ||
-         (isolated.result.sync_workers == 10 && isolated.result.sync_tls == 10)) &&
+         (isolated.result.sync_workers == 10 && isolated.result.sync_tls == 10) ||
+         (isolated.result.thread_workers == 10 && isolated.result.thread_tls == 10)) &&
         isolated.resources.live_maps == 0 && isolated.resources.live_bytes == 0 && isolated.resources.live_threads == 0;
     first.remove(); second.remove();
     unlisted.reset();
     fs::remove_all(root);
-    std::cout << "{\"protocol\":6,\"milestone\":\"aosp-mutex-cond\",\"android_apk_supported\":false,"
+    std::cout << "{\"protocol\":7,\"milestone\":\"aosp-thread-keys\",\"android_apk_supported\":false,"
         << "\"machine\":" << metadata.machine << ",\"positive_control_host_read\":" << control.result.host_read
         << ",\"positive_control_peer_read\":" << control.result.peer_read << ",\"appcontainer\":" << isolated.appcontainer
         << ",\"positive_control_handle_visible\":" << control.unlisted_handle_exposed
@@ -459,6 +460,16 @@ int self_test(const std::wstring& fixture) {
         << ",\"sync_failure_line\":" << isolated.result.sync_failure_line
         << ",\"sync_timeout_min_ns\":" << isolated.result.sync_timeout_min_ns
         << ",\"sync_timeout_max_ns\":" << isolated.result.sync_timeout_max_ns
+        << ",\"thread_workers\":" << isolated.result.thread_workers
+        << ",\"thread_tls\":" << isolated.result.thread_tls
+        << ",\"thread_value\":" << isolated.result.thread_value
+        << ",\"thread_rejections\":" << isolated.result.thread_rejections
+        << ",\"key_destructors\":" << isolated.result.key_destructors
+        << ",\"key_rounds\":" << isolated.result.key_rounds
+        << ",\"key_rejections\":" << isolated.result.key_rejections
+        << ",\"key_capacity\":" << isolated.result.key_capacity
+        << ",\"thread_cleanup_verified\":" << isolated.result.thread_cleanup_verified
+        << ",\"thread_failure_line\":" << isolated.result.thread_failure_line
         << ",\"maps_created\":" << isolated.resources.maps_created
         << ",\"protect_calls\":" << isolated.resources.protect_calls
         << ",\"explicit_unmaps\":" << isolated.resources.explicit_unmaps

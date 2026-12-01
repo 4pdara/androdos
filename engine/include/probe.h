@@ -1,8 +1,8 @@
 #pragma once
 #include <stdint.h>
 #include "resource.h"
-#define ANDRODOS_PROBE_ABI 6
-#define ANDRODOS_PROBE_MAGIC UINT64_C(0x4144524f444f5306)
+#define ANDRODOS_PROBE_ABI 7
+#define ANDRODOS_PROBE_MAGIC UINT64_C(0x4144524f444f5307)
 
 /* Test ABI only. This is not an Android syscall or JNI ABI. */
 typedef int64_t (*ProbeRead)(const char*, char*, uint64_t);
@@ -31,4 +31,5 @@ typedef struct ProbeResult {
     uint64_t sync_mutex_value, sync_cond_value, sync_timed_out, sync_owner_checks;
     uint64_t sync_rejections, sync_workers, sync_tls, sync_failure_line;
     uint64_t sync_timeout_min_ns, sync_timeout_max_ns;
+    uint64_t thread_workers, thread_tls, thread_value, thread_rejections, key_destructors, key_rounds, key_rejections, key_capacity, thread_cleanup_verified, thread_failure_line;
 } ProbeResult;
