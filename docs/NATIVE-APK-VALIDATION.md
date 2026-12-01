@@ -66,3 +66,5 @@ SHA-256 של BMP שנקרא בפועל מהחלון, זהה ב־x64 וב־ARM64:
 |---|---|
 | Windows x64 | [AndroDos-NativeApkDemo-x64](https://github.com/4pdara/androdos/actions/runs/46740454915/artifacts/15539061427) |
 | Windows ARM64 | [AndroDos-NativeApkDemo-arm64](https://github.com/4pdara/androdos/actions/runs/46740454915/artifacts/15537172782) |
+
+בדיקות הרגרסיה על מקור הגרסה הסופית עברו אף הן: [הרצה 46740454902](https://github.com/4pdara/androdos/actions/runs/46740454902), 50 מקרים בכל אחת משלוש סביבות Windows.

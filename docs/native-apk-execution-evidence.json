@@ -3,7 +3,7 @@
   "native_run": 46740454915,
   "prior_runtime_source": "45b05cdd337bf55557ba8d79a0acef5b5042da2c",
   "prior_native_run": 46739985501,
-  "legacy_run": 46739985612,
+  "legacy_run": 46740454902,
   "art": false,
   "jni": false,
   "general_apk": false,
@@ -182,5 +182,6 @@
       "passed": true,
       "negative_scope": "These CLI negatives exercise immutable allowlist rejection before engine invocation. Separate parser unit tests exercise ZIP/AXML guards with test-only trust registries."
     }
-  }
+  },
+  "prior_legacy_run": 46739985612
 }

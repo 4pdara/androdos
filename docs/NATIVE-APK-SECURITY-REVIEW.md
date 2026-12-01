@@ -71,3 +71,5 @@ The reviewer inspected source and independently read CI evidence. No separate lo
 The primary agent also verified [run 46740454915](https://github.com/4pdara/androdos/actions/runs/46740454915) for revision `bb2ad05b90fa3535d489c7fce597642542ec3df3`: all five native APK jobs passed, including both signed APK programs, all pixel checks, 22 package cases and 11 authentication/native rejection cases per architecture. The distributable bundles now exclude raw malformed APK/ELF control files from the validation directory.
 
 The separate reviewer independently re-fetched final execution jobs 142976846851 and 142976847032 and confirmed all five jobs passed. This supersedes any earlier pending status.
+
+The primary agent verified final-revision legacy run [46740454902](https://github.com/4pdara/androdos/actions/runs/46740454902): all three Windows jobs passed, with 50 cases each. The final documentation commit changes no executable source.
