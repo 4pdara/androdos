@@ -12,9 +12,9 @@ AndroDos 0.1 היא גרסת פיתוח ראשונה למחשבי Windows x64. �
 
 ## הורדה והתחלה
 
-1. פתח את [ריצות הבנייה](https://github.com/4pdara/androdos/actions/workflows/windows.yml) ובחר ריצה ירוקה.
-2. הורד את הארטיפקט `AndroDos-0.1.0-alpha.1-windows-x64`. ההורדה דרך Actions דורשת כניסה ל־GitHub.
-3. חלץ אותו והפעל את `AndroDos-Setup-0.1.0-alpha.1-x64.exe`, או חלץ את קובץ ה־ZIP הפנימי והפעל `AndroDos.exe` ללא התקנה.
+1. פתח את [ריליס האלפא הראשון](https://github.com/4pdara/androdos/releases/tag/v0.1.0-alpha.1).
+2. הורד את `AndroDos-Setup-0.1.0-alpha.1-x64.exe` והפעל אותו.
+3. לשימוש ללא התקנה, הורד את `AndroDos-0.1.0-alpha.1-win-x64.zip`, חלץ את כל הקבצים והפעל `AndroDos.exe`.
 4. במסך **מנועי הרצה**, לחץ **הכן מנוע הרצה**. נדרשת רשת להורדה הראשונית, כ־204 MiB דחוסים. ההורדה מאומתת מול SHA-256 קבוע לפני הפריסה. קובץ ההתקנה של AndroDos אינו כולל את מנוע ההרצה.
 5. הוסף APK של אפליקציית בדיקה. לאחר אימות והתקנה היא תופיע בספרייה. לחץ **פתח**.
 
