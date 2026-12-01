@@ -1,6 +1,7 @@
 """Build and sign real NativeActivity APK fixtures with official Android SDK/NDK tools."""
 from pathlib import Path
 import argparse
+import atexit
 import hashlib
 import json
 import os
@@ -50,6 +51,7 @@ def main():
     run([tools / 'aapt2', 'version'], 'aapt2-version')
     run([tools / 'apksigner', 'version'], 'apksigner-version')
     keystore = out / 'fixture-key.p12'
+    atexit.register(keystore.unlink, missing_ok=True)
     # Build-only disposable fixture key, never a production publishing credential.
     run(['keytool', '-genkeypair', '-keystore', keystore, '-storetype', 'PKCS12', '-alias', 'fixture',
          '-storepass', 'androdos-fixture-only', '-keypass', 'androdos-fixture-only', '-keyalg', 'RSA',
@@ -91,11 +93,14 @@ def main():
         verified = run([tools / 'apksigner', 'verify', '--verbose', '--print-certs', apk], 'verify-' + variant)
         if not re.search(r'Verified using v2 scheme.*true', verified):
             raise RuntimeError('Official apksigner did not confirm v2 signing')
-        cert = re.search(r'Signer #1 certificate SHA-256 digest:\s*([0-9a-fA-F]{64})', verified)
-        if not cert:
+        certs = [value.replace(':', '').lower() for value in
+                 re.findall(r'certificate\s+SHA-256\s+digest:\s*([0-9a-fA-F:]{64,95})', verified, re.IGNORECASE)]
+        certs = sorted(set(value for value in certs if len(value) == 64))
+        if len(certs) != 1:
+            print(verified)
             raise RuntimeError('Missing verified signer certificate digest')
         samples.append({'variant': variant, 'apk': apk.name, 'apk_sha256': sha(apk.read_bytes()),
-                        'certificate_sha256': cert.group(1).lower(), 'manifest_sha256': sha(binary_manifest),
+                        'certificate_sha256': certs[0], 'manifest_sha256': sha(binary_manifest),
                         'libraries': libraries, 'official_v2_signature_verified': True,
                         'expected_pixels': [dict(x=x, y=y, rgba=[0xd0 if number else 0x20, (x+y)&255,
                                                               0x20 if number else 0xd0, 255])

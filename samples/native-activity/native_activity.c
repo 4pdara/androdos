@@ -3,6 +3,13 @@
 #include <android/native_window.h>
 #include <android/log.h>
 #include <stdint.h>
+#include <stddef.h>
+
+_Static_assert(sizeof(void*) == 8, "Only verified ELF64 native ABIs are supported");
+_Static_assert(sizeof(ANativeActivity) == 80, "NativeActivity ABI size changed");
+_Static_assert(offsetof(ANativeActivity, sdkVersion) == 48, "NativeActivity SDK field moved");
+_Static_assert(offsetof(ANativeActivity, instance) == 56, "NativeActivity instance field moved");
+_Static_assert(sizeof(ANativeWindow_Buffer) == 48, "Native window buffer ABI changed");
 
 #ifndef SAMPLE_VARIANT
 #define SAMPLE_VARIANT 0
