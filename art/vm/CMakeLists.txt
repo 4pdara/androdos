@@ -5,7 +5,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # Required original Android build contract (e.g. stack-backed BitVector storage).
-add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-ftrivial-auto-var-init=zero>)
+add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-ftrivial-auto-var-init=zero>
+  $<$<COMPILE_LANGUAGE:CXX>:-Wno-invalid-offsetof>)
 include("${CMAKE_CURRENT_BINARY_DIR}/source-lists.cmake")
 include_directories(${RUNTIME_INCLUDES} "${CMAKE_CURRENT_BINARY_DIR}/generated")
 include_directories("${AOSP_SOURCE}/art/compiler/export")
