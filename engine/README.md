@@ -62,7 +62,7 @@ Profiles and the successful test workspace are removed.
 
 The Windows integration suite also tests malformed headers, wrong machine,
 writable-executable segments, unsupported dependencies, a missing entry,
-a crashing ELF and an infinite-loop ELF. A successful controller `doctor`
+out-of-bounds and unsupported relocations, a crashing ELF and an infinite-loop ELF. A successful controller `doctor`
 afterwards is distinct from success of those guests.
 
 ## Next engine milestones

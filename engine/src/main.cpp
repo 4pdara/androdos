@@ -6,7 +6,7 @@ int wmain(int argc, wchar_t** argv) {
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
     try {
         if (argc == 2 && std::wstring(argv[1]) == L"doctor") {
-            std::cout << "{\"product\":\"AndroDos.Engine\",\"milestone\":\"native-elf-foundation\","
+            std::cout << "{\"product\":\"AndroDos.Engine\",\"version\":\"0.2.0-dev\",\"milestone\":\"native-elf-foundation\","
                 "\"elf64_parser\":true,\"experimental_probe_loader\":true,\"art\":false,\"android_apk\":false,"
                 "\"uses_external_compatibility_engine\":false,\"sandbox_self_test_required\":true}\n";
             return 0;

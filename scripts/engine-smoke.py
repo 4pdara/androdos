@@ -72,8 +72,35 @@ for i in range(count):
     if kind == 2:
         dynamic = struct.unpack_from("<Q", bad, position + 8)[0]
 malformed("writable-executable-segment", bad)
-bad = bytearray(original)
+# Resolve the actual RELA file offset from the dynamic and load tables.
 assert dynamic is not None
+rela_address = None
+for at in range(dynamic, len(original) - 15, 16):
+    tag, value = struct.unpack_from("<QQ", original, at)
+    if tag == 0:
+        break
+    if tag == 7:
+        rela_address = value
+assert rela_address is not None
+rela_offset = None
+for i in range(count):
+    position = table + i * 56
+    if struct.unpack_from("<I", original, position)[0] != 1:
+        continue
+    offset, address = struct.unpack_from("<QQ", original, position + 8)
+    file_size = struct.unpack_from("<Q", original, position + 32)[0]
+    if address <= rela_address < address + file_size:
+        rela_offset = offset + rela_address - address
+assert rela_offset is not None
+bad = bytearray(original)
+struct.pack_into("<Q", bad, rela_offset, 64 * 1024 * 1024)
+relocation = malformed("out-of-bounds-relocation", bad, True)
+assert "relocation is outside" in relocation.stderr
+bad = bytearray(original)
+struct.pack_into("<Q", bad, rela_offset + 8, 0xFFFFFFFF)
+relocation = malformed("unsupported-relocation-type", bad, True)
+assert "Only symbol-free RELATIVE" in relocation.stderr
+bad = bytearray(original)
 struct.pack_into("<Q", bad, dynamic, 1)  # DT_NEEDED; never silently ignored
 dependency = malformed("unsupported-dependency", bad, True)
 assert "dependencies require a future linker" in dependency.stderr
