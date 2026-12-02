@@ -27,15 +27,19 @@ static uint64_t worker(uint64_t index) {
 uint64_t androdos_low4g_probe(const ProbeApi* api, ProbeResult* result) {
     (void)api;
 #if defined(ANDRODOS_LOW4G_READONLY) || defined(ANDRODOS_LOW4G_FREED)
-    const int64_t fault_page = androdos_memory_map_low4g(4096, 3);
-    CHECK(fault_page > 0);
+    /* Let the unrestricted positive control finish; fault in the isolated
+       child, after the existing host/peer-file denial has been observed. */
+    if (result->host_read == -5 && result->peer_read == -5) {
+        const int64_t fault_page = androdos_memory_map_low4g(4096, 3);
+        CHECK(fault_page > 0);
 #ifdef ANDRODOS_LOW4G_READONLY
-    CHECK(androdos_memory_protect((uint64_t)fault_page, 4096, ADR_READ) == 0);
+        CHECK(androdos_memory_protect((uint64_t)fault_page, 4096, ADR_READ) == 0);
 #else
-    CHECK(androdos_memory_unmap((uint64_t)fault_page, 4096) == 0);
+        CHECK(androdos_memory_unmap((uint64_t)fault_page, 4096) == 0);
 #endif
-    *(volatile uint64_t*)fault_page = 42; /* Must terminate only the child. */
-    return 0;
+        *(volatile uint64_t*)fault_page = 42;
+        return 0;
+    }
 #endif
     CHECK(androdos_memory_map_low4g(0, 3) == ADR_EINVAL);
     CHECK(androdos_memory_map_low4g(4097, 3) == ADR_EINVAL);
