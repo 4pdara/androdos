@@ -188,11 +188,11 @@ void wait_checks() {
     check(art::windows::WaitUntil(&word, 0, &expired) == -1 && errno == ETIMEDOUT,
           "expired realtime deadline");
     const auto absolute = realtime_after(40);
-    const auto absolute_start = GetTickCount64();
     int result;
     do { result = art::windows::WaitUntil(&word, 0, &absolute); } while (result == 0);
-    check(errno == ETIMEDOUT && GetTickCount64() - absolute_start >= 30,
-          "absolute wait spans multiple native timeout chunks");
+    // A forward realtime adjustment may legitimately expire this wait early
+    // in monotonic time. The contract is the wall-clock deadline below.
+    check(errno == ETIMEDOUT, "absolute realtime deadline expires");
     const auto after = realtime_after(0);
     check(after.tv_sec > absolute.tv_sec ||
           (after.tv_sec == absolute.tv_sec && after.tv_nsec >= absolute.tv_nsec),

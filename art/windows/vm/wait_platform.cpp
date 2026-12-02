@@ -74,8 +74,8 @@ int WaitUntil(volatile int* address, int expected, const timespec* absolute_time
             errno = ETIMEDOUT;
             return -1;
         }
-        // Recheck the realtime clock at least every 20 ms, including after clock
-        // adjustments. A chunk timeout is not a Java parkUntil timeout.
+        // Use 20 ms relative chunks to observe realtime clock adjustments.
+        // A chunk timeout is not a Java parkUntil timeout.
         int64_t remaining = 20000000;
         if (absolute_timeout->tv_sec == seconds || absolute_timeout->tv_sec == seconds + 1) {
             const int64_t delta = (absolute_timeout->tv_sec - seconds) * 1000000000 +
