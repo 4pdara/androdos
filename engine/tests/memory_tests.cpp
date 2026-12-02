@@ -63,6 +63,7 @@ int main() {
         require(arena.map(4096, 3) == ADR_ENOMEM);
         arena.close();
         require(arena.stats().live_maps == 0 && arena.stats().automatic_unmaps == 20);
+        std::cout << "Existing memory checks passed; starting low-address tests" << std::endl;
         MemoryArena low;
         require(low.map_low4g(0, 3) == ADR_EINVAL && low.map_low4g(4097, 3) == ADR_EINVAL);
         require(low.map_low4g(UINT64_MAX, 3) == ADR_EINVAL && low.map_low4g(4096, 8) == ADR_EINVAL);
@@ -81,6 +82,7 @@ int main() {
         require(low.unmap(static_cast<uint64_t>(low_page), 8192) == ADR_EBUSY);
         low.unpin_executable(static_cast<uint64_t>(low_page));
         require(low.unmap(static_cast<uint64_t>(low_page), 8192) == 0);
+        std::cout << "Low-address permissions and leases passed; testing exhaustion" << std::endl;
         // Independent OS reservations occupy every available low-address hole.
         // Exhausting low addresses must not silently return a high allocation.
         {
@@ -112,6 +114,7 @@ int main() {
             const auto unrestricted = low.map(4096, 3);
             require(unrestricted > 0 && low.unmap(static_cast<uint64_t>(unrestricted), 4096) == 0);
         }
+        std::cout << "Low-address exhaustion rejected without fallback; starting concurrent cycles" << std::endl;
         std::future<bool> workers[4];
         for (auto& worker : workers) worker = std::async(std::launch::async, [&] {
             for (unsigned i = 0; i < 250; ++i) {
