@@ -76,8 +76,14 @@ ARM64. Results must be read from the workflow for the tested commit.
 
 ## Current boundary
 
-This is not an ART VM and it does not execute Java. It is not connected to
-`AndroDos.Engine`'s Android ELF graph, native-window bridge or AppContainer yet.
-The original client now has a real Windows service implementation that can be
-used in the native ART platform port; ABI integration and sandbox verification
-are separate gates. No current Engine `doctor` capability is changed.
+This is not an ART VM and it does not execute Java. The native client can now
+be reached from the engine's Android ELF resource ABI through a finite,
+pointer-free integer bridge. The engine stages both trusted Windows DLLs for
+the AppContainer child; only the child loads them. The guest can address only
+its calling thread and fixed numeric span labels. RuntimeBinding unwinds open
+spans and restores actual priority before worker completion. The native-window
+bridge and general Android/JNI palette ABI remain separate.
+
+[`ART-PALETTE-ENGINE.md`](../../../docs/ART-PALETTE-ENGINE.md) describes the
+cross-CRT boundary, staged components and real isolation acceptance fixture.
+Engine `doctor` advertises `art_palette_bridge` while `art` and `jni` stay false.

@@ -15,7 +15,10 @@ RuntimeBinding::RuntimeBinding(GuestRuntime& runtime, uint64_t thread_id) {
     if (current_runtime) throw ElfError("A resource runtime is already bound to this thread");
     current_runtime = &runtime; current_thread = thread_id;
 }
-RuntimeBinding::~RuntimeBinding() { current_runtime = nullptr; current_thread = 0; }
+RuntimeBinding::~RuntimeBinding() {
+    if (current_runtime) current_runtime->palette_thread_exit();
+    current_runtime = nullptr; current_thread = 0;
+}
 struct GuestRuntime::Task {
     std::thread thread;
     std::mutex mutex;
@@ -105,6 +108,7 @@ void GuestRuntime::close() noexcept {
     if (!main_finalized_) {
         main_finalized_ = true;
         if (current_runtime == this && current_thread == 0) image_.finalize_thread();
+        if (current_runtime == this && current_thread == 0) palette_thread_exit();
     }
     memory_.close();
 }
@@ -158,6 +162,12 @@ GuestResourceStats GuestRuntime::stats() const {
     result.automatic_joins = stats_.automatic_joins; result.peak_threads = stats_.peak_threads;
     result.live_threads = live_; result.waits += stats_.waits; result.wakes += stats_.wakes; return result;
 }
+int64_t GuestRuntime::palette_call(uint64_t operation, uint64_t argument) {
+    return palette_ ? palette_->call(operation, argument) : ADR_ENOSYS;
+}
+void GuestRuntime::palette_thread_exit() noexcept {
+    if (palette_ && palette_->thread_exit() != 0) std::terminate();
+}
 // Every entry is a small typed ABI adapter, never a Windows DLL symbol lookup.
 // Error translation stays inside the host; no C++ exception crosses guest code.
 namespace {
@@ -202,6 +212,9 @@ extern "C" int64_t host_resource_storage(uint64_t address, uint64_t size) noexce
 extern "C" int64_t host_resource_clock(uint64_t clock) noexcept {
     return call_resource([&](GuestRuntime& r) { return r.clock_ns(clock); });
 }
+extern "C" int64_t host_resource_palette(uint64_t operation, uint64_t argument) noexcept {
+    return call_resource([&](GuestRuntime& r) { return r.palette_call(operation, argument); });
+}
 #if !defined(ANDRODOS_ARM64)
 extern "C" int64_t guest_resource_map(uint64_t, uint64_t);
 extern "C" int64_t guest_resource_protect(uint64_t, uint64_t, uint64_t);
@@ -215,6 +228,7 @@ extern "C" int64_t guest_resource_sync_wait(uint64_t, uint64_t, uint64_t);
 extern "C" int64_t guest_resource_sync_wake(uint64_t, uint64_t);
 extern "C" int64_t guest_resource_storage(uint64_t, uint64_t);
 extern "C" int64_t guest_resource_clock(uint64_t);
+extern "C" int64_t guest_resource_palette(uint64_t, uint64_t);
 #endif
 uintptr_t resource_import(const std::string& name) {
     struct Export { const char* name; uintptr_t address; };
@@ -229,7 +243,8 @@ uintptr_t resource_import(const std::string& name) {
         {"androdos_thread_join", ADR_ADDRESS(join)}, {"androdos_thread_self", ADR_ADDRESS(self)},
         {"androdos_wait", ADR_ADDRESS(wait)}, {"androdos_wake", ADR_ADDRESS(wake)},
         {"androdos_sync_wait", ADR_ADDRESS(sync_wait)}, {"androdos_sync_wake", ADR_ADDRESS(sync_wake)},
-        {"androdos_sync_storage", ADR_ADDRESS(storage)}, {"androdos_clock_ns", ADR_ADDRESS(clock)}
+        {"androdos_sync_storage", ADR_ADDRESS(storage)}, {"androdos_clock_ns", ADR_ADDRESS(clock)},
+        {"androdos_art_palette", ADR_ADDRESS(palette)}
     };
 #undef ADR_ADDRESS
     for (const auto& item : exports) if (name == item.name) return item.address;

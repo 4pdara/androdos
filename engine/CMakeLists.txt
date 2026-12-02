@@ -46,7 +46,12 @@ if(WIN32)
   target_compile_definitions(androdos-memory-tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
   target_compile_options(androdos-memory-tests PRIVATE /W4 /WX /permissive-)
   add_test(NAME windows-memory COMMAND androdos-memory-tests)
-  add_executable(AndroDos.Engine src/main.cpp src/sandbox.cpp src/image.cpp src/runtime.cpp src/memory.cpp src/native_activity.cpp)
+  add_subdirectory(../art/windows/palette "${CMAKE_CURRENT_BINARY_DIR}/art-palette")
+  add_executable(AndroDos.Engine src/main.cpp src/sandbox.cpp src/image.cpp src/runtime.cpp src/memory.cpp src/native_activity.cpp src/palette.cpp)
+  add_dependencies(AndroDos.Engine androdos_art_palette_bridge)
+  add_custom_command(TARGET AndroDos.Engine POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:androdos_art_palette_bridge> $<TARGET_FILE_DIR:AndroDos.Engine>
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:androdos_art_palette_system> $<TARGET_FILE_DIR:AndroDos.Engine>)
   target_link_libraries(AndroDos.Engine PRIVATE androdos_elf userenv advapi32 bcrypt synchronization user32 gdi32)
   target_compile_definitions(AndroDos.Engine PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
   target_compile_options(AndroDos.Engine PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W4> $<$<COMPILE_LANGUAGE:CXX>:/WX> $<$<COMPILE_LANGUAGE:CXX>:/permissive-> $<$<COMPILE_LANGUAGE:CXX>:/utf-8>)

@@ -32,6 +32,8 @@ EXTERN host_resource_storage:PROC
 PUBLIC guest_resource_storage
 EXTERN host_resource_clock:PROC
 PUBLIC guest_resource_clock
+EXTERN host_resource_palette:PROC
+PUBLIC guest_resource_palette
 EXTERN host_native_width:PROC
 PUBLIC guest_native_width
 EXTERN host_native_height:PROC
@@ -306,6 +308,17 @@ guest_resource_clock PROC FRAME
     add rsp, 28h
     ret
 guest_resource_clock ENDP
+
+guest_resource_palette PROC FRAME
+    sub rsp, 28h
+    .allocstack 28h
+    .endprolog
+    mov rdx, rsi
+    mov rcx, rdi
+    call host_resource_palette
+    add rsp, 28h
+    ret
+guest_resource_palette ENDP
 guest_native_width PROC FRAME
     sub rsp, 28h
     .allocstack 28h

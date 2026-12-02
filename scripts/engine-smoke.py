@@ -23,9 +23,9 @@ out.mkdir(parents=True, exist_ok=True)
 records = []
 
 
-def run(label, arguments, success=True):
+def run(label, arguments, success=True, engine=exe, working_directory=None):
     start = time.monotonic()
-    result = subprocess.run([exe, *map(str, arguments)], capture_output=True, text=True, encoding="utf-8", timeout=30)
+    result = subprocess.run([engine, *map(str, arguments)], cwd=working_directory, capture_output=True, text=True, encoding="utf-8", timeout=30)
     record = {"case": label, "exit": result.returncode, "seconds": time.monotonic() - start,
               "stdout": result.stdout, "stderr": result.stderr}
     records.append(record)
@@ -57,6 +57,29 @@ assert relr["own_written"] == relr["own_read"] == len(b"androdos-private-data\n"
 assert relr["host_read"] == relr["peer_read"] == -5
 assert relr["secret_environment_exposed"] == relr["unlisted_handle_exposed"] == 0
 assert relr["profiles_removed"] and relr["workspace_removed"]
+palette_guest = fixtures / f"probe-palette-{a.arch}.so"
+palette = json.loads(run("original-art-palette-from-isolated-ELF", ["self-test", palette_guest]).stdout)
+assert palette["passed"] and palette["appcontainer"] == 1 and palette["sid_verified_by_parent"]
+assert palette["art_palette_connected"] and palette["palette_calls"] >= 60
+assert palette["palette_priority_verified"] == 15 and palette["palette_thread_cleanups"] == 4
+assert palette["palette_automatic_ends"] == 4 and palette["palette_begins"] == palette["palette_ends"] == 7
+assert palette["palette_nanos"] > 0 and palette["palette_errors"] == 1 and palette["palette_cleanup_errors"] == 0
+assert palette["resource_value"] == 1033 and palette["resource_workers"] == palette["threads_created"] == palette["threads_joined"] == 3
+assert palette["resource_denied"] == 9 and palette["resource_failure_line"] == 0
+assert palette["host_read"] == palette["peer_read"] == -5
+assert palette["unlisted_handle_exposed"] == palette["secret_environment_exposed"] == 0
+assert palette["profiles_removed"] and palette["workspace_removed"]
+for absent in ("Client", "System"):
+    directory = out / ("palette-missing-" + absent.lower())
+    directory.mkdir()
+    copied_engine = directory / "AndroDos.Engine.exe"
+    shutil.copyfile(exe, copied_engine)
+    present = "System" if absent == "Client" else "Client"
+    name = f"AndroDos.ArtPalette.{present}.dll"
+    shutil.copyfile(Path(exe).parent / name, directory / name)
+    missing = run("missing-adjacent-palette-" + absent.lower(), ["self-test", palette_guest], False,
+                  str(copied_engine), str(Path(exe).parent))
+    assert f"Cannot stage palette component: AndroDos.ArtPalette.{absent}.dll" in missing.stderr
 guard = run("no-unrestricted-guest-fallback", ["--internal-guest", "--sid", "S-1-15-2-0"], False)
 assert "requires the expected AppContainer token" in guard.stderr
 original = guest.read_bytes()
@@ -417,8 +440,9 @@ thread_hook_case("non-function-thread-finalizer", lambda d: change_file(d, "liba
 thread_hook_case("duplicate-thread-finalizer", lambda d: change_file(d, "probe-thread.so",
     lambda b: b.__setitem__(slice(None), b.replace(b"androdos_thread_probe", b"androdos_thread_fini\0"))))
 run("controller-still-alive", ["doctor"])
-summary = {"milestone": "aosp-thread-keys", "architecture": a.arch, "passed": True,
+summary = {"milestone": "aosp-thread-keys-and-art-palette", "architecture": a.arch, "passed": True,
            "cases": len(records), "proof": proof, "linked_proof": linked, "tls_proof": tls, "resource_proof": resources, "aosp_proof": aosp, "sync_proof": sync, "thread_proof": thread, "android_apk_supported": False, "art_connected": False,
-           "limits": "Freestanding, same-architecture ELF64 test ABI. No full bionic runtime, Linux syscalls, JNI, ART or Android Activities yet."}
+           "palette_proof": palette,
+           "limits": "Freestanding, same-architecture ELF64 test ABI plus original ART palette services. No full bionic runtime, Linux syscalls, JNI, ART VM or Android Activities yet."}
 (out / "summary.json").write_text(json.dumps(summary, indent=2))
 print(json.dumps(summary, indent=2))

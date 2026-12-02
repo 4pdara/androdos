@@ -8,7 +8,7 @@ int wmain(int argc, wchar_t** argv) {
     try {
         if (argc == 2 && std::wstring(argv[1]) == L"doctor") {
             std::cout << "{\"product\":\"AndroDos.Engine\",\"version\":\"0.8.0-dev\",\"milestone\":\"native-activity-apk\","
-                "\"aosp_thread_keys\":true,\"pthread_default_joinable_port\":true,\"aosp_mutex_cond_components\":true,\"aosp_once_components\":true,\"guest_resource_abi\":true,\"linux_syscalls\":false,\"bionic\":false,\"native_activity_entry\":true,\"native_only_apk_development_fixtures\":true,\"jni\":false,\"native_elf_dynamic_tls\":true,\"dependency_linker\":true,\"elf64_parser\":true,\"experimental_probe_loader\":true,\"art\":false,\"android_apk\":false,"
+                "\"art_palette_bridge\":true,\"aosp_thread_keys\":true,\"pthread_default_joinable_port\":true,\"aosp_mutex_cond_components\":true,\"aosp_once_components\":true,\"guest_resource_abi\":true,\"linux_syscalls\":false,\"bionic\":false,\"native_activity_entry\":true,\"native_only_apk_development_fixtures\":true,\"jni\":false,\"native_elf_dynamic_tls\":true,\"dependency_linker\":true,\"elf64_parser\":true,\"experimental_probe_loader\":true,\"art\":false,\"android_apk\":false,"
                 "\"uses_external_compatibility_engine\":false,\"sandbox_self_test_required\":true}\n";
             return 0;
         }

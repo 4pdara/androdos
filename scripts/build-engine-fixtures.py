@@ -42,6 +42,16 @@ for arch, target in [("x64", "x86_64-linux-android23"), ("arm64", "aarch64-linux
         subprocess.run(altered, check=True)
         manifest.append({"architecture": arch, "file": negative.name,
                          "sha256": hashlib.sha256(negative.read_bytes()).hexdigest(), "purpose": suffix + " negative control"})
+    palette = output / f"probe-palette-{arch}.so"
+    palette_command = [x for x in command if x != "-Wl,--no-undefined"]
+    palette_command[palette_command.index(str(path))] = str(palette)
+    palette_command += ["-DANDRODOS_PALETTE_PROBE", str(root / "engine/fixtures/palette_guest.c")]
+    subprocess.run(palette_command, check=True)
+    palette_headers = subprocess.check_output(["readelf", "-W", "-h", "-l", "-d", "-r", "-s", str(palette)], text=True)
+    palette.with_suffix(".readelf.txt").write_text(palette_headers)
+    assert "androdos_art_palette" in palette_headers and "androdos_thread_create" in palette_headers
+    manifest.append({"architecture": arch, "file": palette.name, "sha256": hashlib.sha256(palette.read_bytes()).hexdigest(),
+                     "compiler_command": palette_command, "purpose": "real ART palette calls from Android ELF inside AppContainer"})
     linked = output / arch
     linked.mkdir(exist_ok=True)
     # Build a real root -> math -> seed dependency graph for the Android ABI.

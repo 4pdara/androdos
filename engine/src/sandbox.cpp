@@ -281,6 +281,7 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
         report.relro_pages = image.relro_pages;
         resources.close();
         report.resources = resources.stats();
+        report.palette = resources.palette_stats();
         }
         report.tls_cleaned = TlsBinding::current() == nullptr ? 1 : 0;
     } else {
@@ -419,9 +420,30 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     }
 }
 
+static void stage_palette_component(const fs::path& source, const fs::path& destination) {
+    // Native components are trusted package inputs, snapshotted without write
+    // sharing and staged read-only. They are never loaded in the controller.
+    Handle input(CreateFileW(source.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+        FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+    if (!input) throw ElfError("Cannot stage palette component: " + narrow(source.filename().wstring()));
+    BY_HANDLE_FILE_INFORMATION info{}; LARGE_INTEGER size{};
+    if (!GetFileInformationByHandle(input.get(), &info) ||
+        (info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) != 0 ||
+        !GetFileSizeEx(input.get(), &size) || size.QuadPart < 64 || size.QuadPart > 4 * 1024 * 1024)
+        throw ElfError("Invalid trusted palette component");
+    std::vector<char> bytes(static_cast<size_t>(size.QuadPart)); DWORD read = 0;
+    if (!ReadFile(input.get(), bytes.data(), static_cast<DWORD>(bytes.size()), &read, nullptr) || read != bytes.size())
+        throw ElfError("Cannot snapshot trusted palette component");
+    std::ofstream output(destination, std::ios::binary);
+    output.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    if (!output) throw ElfError("Cannot write staged palette component");
+}
 int self_test(const std::wstring& fixture) {
     // Inspect untrusted bytes in the controller, but execute them only in the child container.
     const auto modules = ModuleSet::read(fixture); const auto& metadata = modules.files[0]->elf;
+    bool palette_required = false;
+    for (const auto& module : modules.files) for (const auto& symbol : module->dynamic.symbols)
+        palette_required |= symbol.section == 0 && symbol.name == "androdos_art_palette";
 #if defined(ANDRODOS_ARM64)
     constexpr uint16_t native_machine = 183;
 #else
@@ -441,6 +463,14 @@ int self_test(const std::wstring& fixture) {
     const auto exe = runtime / L"AndroDos.Engine.exe", guest = runtime / L"androdos-root.so";
     fs::copy_file(executable_path(), exe);
     set_acl(exe, user, {a, b}, false, false);
+    if (palette_required) {
+        const auto source_directory = fs::path(executable_path()).parent_path();
+        for (const auto* name : {L"AndroDos.ArtPalette.Client.dll", L"AndroDos.ArtPalette.System.dll"}) {
+            const auto staged = runtime / name;
+            stage_palette_component(source_directory / name, staged);
+            set_acl(staged, user, {a, b}, false, false);
+        }
+    }
     for (const auto& module : modules.files) {
         const auto staged = runtime / module->name;
         { std::ofstream file(staged, std::ios::binary);
@@ -474,7 +504,11 @@ int self_test(const std::wstring& fixture) {
          (isolated.result.aosp_workers == 8 && isolated.result.aosp_tls == 8) ||
          (isolated.result.sync_workers == 10 && isolated.result.sync_tls == 10) ||
          (isolated.result.thread_workers == 10 && isolated.result.thread_tls == 10)) &&
-        isolated.resources.live_maps == 0 && isolated.resources.live_bytes == 0 && isolated.resources.live_threads == 0;
+        isolated.resources.live_maps == 0 && isolated.resources.live_bytes == 0 && isolated.resources.live_threads == 0 &&
+        (!palette_required || (isolated.palette.version == ADR_PALETTE_VERSION && isolated.palette.priority_verified == 15 &&
+            isolated.palette.thread_cleanups == 4 && isolated.palette.automatic_ends == 4 && isolated.palette.begins == 7 &&
+            isolated.palette.ends == 7 && isolated.palette.nanos > 0 && isolated.palette.errors == 1 && isolated.palette.cleanup_errors == 0 &&
+            isolated.result.resource_value == 1033 && isolated.result.resource_workers == 3 && isolated.result.resource_failure_line == 0));
     first.remove(); second.remove();
     unlisted.reset();
     fs::remove_all(root);
@@ -487,6 +521,14 @@ int self_test(const std::wstring& fixture) {
         << ",\"loaded_modules\":" << isolated.loaded_modules << ",\"symbol_relocations\":" << isolated.symbol_relocations
         << ",\"initializers\":" << isolated.initializers << ",\"relro_pages\":" << isolated.relro_pages
         << ",\"link_value\":" << isolated.result.link_value
+        << ",\"art_palette_connected\":" << (isolated.palette.version == ADR_PALETTE_VERSION ? "true" : "false")
+        << ",\"palette_calls\":" << isolated.palette.calls
+        << ",\"palette_priority_verified\":" << isolated.palette.priority_verified
+        << ",\"palette_thread_cleanups\":" << isolated.palette.thread_cleanups
+        << ",\"palette_automatic_ends\":" << isolated.palette.automatic_ends
+        << ",\"palette_begins\":" << isolated.palette.begins << ",\"palette_ends\":" << isolated.palette.ends
+        << ",\"palette_nanos\":" << isolated.palette.nanos << ",\"palette_errors\":" << isolated.palette.errors
+        << ",\"palette_cleanup_errors\":" << isolated.palette.cleanup_errors
         << ",\"tls_modules\":" << isolated.tls_modules << ",\"tls_relocations\":" << isolated.tls_relocations
         << ",\"tls_workers\":" << isolated.tls_workers << ",\"tls_contexts\":" << isolated.tls_contexts
         << ",\"tls_isolation\":" << isolated.tls_isolation << ",\"tls_cleaned\":" << isolated.tls_cleaned
