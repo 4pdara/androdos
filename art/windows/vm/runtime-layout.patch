@@ -518,3 +518,16 @@ diff --git a/art/runtime/ti/agent.h b/art/runtime/ti/agent.h
  #include <dlfcn.h>
 +#endif
  #include <jni.h>  // for jint, JavaVM* etc declarations
+diff --git a/art/runtime/interpreter/interpreter_switch_impl-inl.h b/art/runtime/interpreter/interpreter_switch_impl-inl.h
+--- a/art/runtime/interpreter/interpreter_switch_impl-inl.h
++++ b/art/runtime/interpreter/interpreter_switch_impl-inl.h
+@@ -41,4 +41,9 @@
+ #include "thread.h"
+ #include "verifier/method_verifier.h"
++
++// Windows headers define CONST as a type qualifier. DEX uses it as an opcode.
++#ifdef _WIN32
++#undef CONST
++#endif
+
+ namespace art HIDDEN {

@@ -115,7 +115,11 @@ def main():
         def compile_source(item):
             name, path = item
             target = objects / (name.replace('/', '_') + '.o')
-            compile_command = flags + ['-ferror-limit=8', '-c', str(path), '-o', str(target)]
+            compile_flags = flags
+            if path.suffix == '.S':
+                compile_flags = [flag for flag in flags if not flag.startswith('-std=')]
+                compile_flags += ['-x', 'assembler-with-cpp']
+            compile_command = compile_flags + ['-ferror-limit=8', '-c', str(path), '-o', str(target)]
             result = subprocess.run(compile_command, capture_output=True, text=True, timeout=180)
             log = target.with_suffix('.log')
             log.write_text(result.stdout + result.stderr)
@@ -124,7 +128,9 @@ def main():
             if result.returncode == 0:
                 row['object_sha256'] = sha256(target)
             else:
-                row['errors'] = re.findall(r'(?:fatal )?error: (.*)', result.stderr)
+                errors = re.findall(r'(?:fatal )?error: (.*)', result.stderr)
+                row['error_count'] = len(errors)
+                row['errors'] = errors[:8]
             return row
 
         selected = [(name, source / 'art/runtime' / name) for name in sources]

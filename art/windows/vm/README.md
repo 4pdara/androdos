@@ -16,10 +16,11 @@ python3 scripts/art-vm-windows-build.py \
   --fixtures artifacts/windows-dex-fixtures \
   --output artifacts/windows-vm \
   --sources monitor_pool.cc base/mutex.cc monitor.cc \
-    interpreter/interpreter.cc jni/jni_internal.cc gc/heap.cc
+    interpreter/interpreter.cc interpreter/interpreter_switch_impl0.cc \
+    jni/jni_internal.cc gc/heap.cc
 ```
 
-This compiles six original runtime translation units and the Windows thread
+This compiles seven original runtime translation units and the Windows thread
 and wait implementations. `report.json` retains each command, source/object
 hash, failure, security backport and generated layout header. Omit `--sources`
 to attempt all 237 sources in the runtime profile and collect the remaining
