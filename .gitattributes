@@ -1,0 +1,2 @@
+# Preserve the exact pinned AOSP bytes, including LF, on Windows checkouts.
+art/windows/palette/upstream/** -text

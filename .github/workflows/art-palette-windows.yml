@@ -2,9 +2,9 @@ name: Original ART palette on Windows
 on:
   push:
     branches: [main, codex/art-palette-windows]
-    paths: ['art/windows/palette/**', 'scripts/art-palette-windows-tests.ps1', '.github/workflows/art-palette-windows.yml']
+    paths: ['art/windows/palette/**', 'scripts/art-palette-windows-tests.ps1', '.github/workflows/art-palette-windows.yml', '.gitattributes']
   pull_request:
-    paths: ['art/windows/palette/**', 'scripts/art-palette-windows-tests.ps1', '.github/workflows/art-palette-windows.yml']
+    paths: ['art/windows/palette/**', 'scripts/art-palette-windows-tests.ps1', '.github/workflows/art-palette-windows.yml', '.gitattributes']
   workflow_dispatch:
 permissions:
   contents: read
