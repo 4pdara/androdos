@@ -512,11 +512,9 @@ diff --git a/art/runtime/thread.cc b/art/runtime/thread.cc
 diff --git a/art/runtime/ti/agent.h b/art/runtime/ti/agent.h
 --- a/art/runtime/ti/agent.h
 +++ b/art/runtime/ti/agent.h
-@@ -18,5 +18,7 @@
- #define ART_RUNTIME_TI_AGENT_H_
+@@ -19,3 +19,5 @@
 
 +#ifndef _WIN32
  #include <dlfcn.h>
 +#endif
  #include <jni.h>  // for jint, JavaVM* etc declarations
-
