@@ -1,5 +1,29 @@
 # AndroDos — handoff to Codex
 
+## Continuation on 2 December 2026
+
+PR #6 was merged in `94b11c88c93353f05909c5683b99a11583e75cb6` after the Windows
+DEX and AppContainer acceptance passed. PR #8 was then merged in
+`66c7afc9a7ae3f6bb5a8e0b0d3735455029c5046`. Continue from current `main`.
+
+The Windows ART builder now compiles seven original runtime translation units
+(monitor pool, mutex, monitor, interpreter, instruction dispatch, JNI and heap),
+three Windows platform units, and 176 generated assembly-layout constants.
+It applies the three existing frozen security backports. Native stack growth,
+OS guard preservation, thread CPU accounting, address wait/wake and timeout
+checks passed on Windows Server 2022 and 2025. Each host also passed 17 DEX
+cases and 59 engine/AppContainer cases. The tested implementation SHA is
+`2ddf7331e53116367d1d3e49954b89b7da209a97`.
+
+Full Windows VM linking and Java execution remain open. Native fault delivery,
+thread bootstrap, memory APIs, ELF/unwinder/native-library loading dependencies
+and ART assembly calling conventions still need implementation. Read
+`art/windows/vm/README.md` and use `scripts/art-vm-windows-build.py` to reproduce
+the selected build or collect the remaining runtime compilation failures.
+
+Evidence is recorded in the [Windows qualification run](https://github.com/4pdara/androdos/actions/runs/46961834602).
+The checkpoint below records the earlier session.
+
 Checkpoint: 2 December 2026. The user asked to save all work and stop here,
 then continue in a separate Codex session. Do not continue development in the
 old session. This document is committed alongside the saved development code.

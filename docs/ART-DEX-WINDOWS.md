@@ -7,12 +7,13 @@ inspects the official D8 fixture's constant-return instructions. It does not
 create an ART VM or execute Java bytecode. Returning the diagnostic value 42
 from the guest fixture reports successful checks; it is not a Java result.
 
-Qualification status on 2 December 2026: local Clang 19 cross-compilation and PE
-link/inspection pass. The three portable engine suites pass with ASan/UBSan;
-LeakSanitizer is disabled because the current host runs under ptrace. Actual
-Windows standalone and AppContainer acceptance is pending: GitHub has not
-started any check for this development branch. This document describes the
-implemented acceptance, not a claim that those Windows checks have passed.
+Qualification status on 2 December 2026: Windows standalone DEX and actual
+AppContainer acceptance passed on Windows Server 2022 and 2025 x64 after fixing
+the embedded test's case-sensitive header-size diagnostic expectation. Each
+host passed 17 standalone cases and 59 engine cases. PR #6 was merged in
+`94b11c88c93353f05909c5683b99a11583e75cb6`. The later ART core compilation and
+native thread-service checks from PR #8 also passed alongside these suites.
+Full Windows ART VM and Java execution remain open. [Qualification evidence](https://github.com/4pdara/androdos/actions/runs/46961834602).
 
 The original source revision is ART
 `ed6c006bd06ae060bd9698fd2cb25c4865512ec3`. `art/source-inputs.lock.json`
