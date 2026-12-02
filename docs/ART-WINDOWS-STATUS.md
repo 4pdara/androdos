@@ -49,3 +49,18 @@ qualification follows after x64 works. See [the release gates](RELEASE-X64.md).
 The bounded Windows resource port now also supports [low-4GiB allocations](ART-LOW4G.md),
 with full-range validation, shared allocation budgets and AppContainer tests.
 This is not the original ART MemMap implementation or a working Windows VM.
+
+## Original ART memory-map class on Windows x64
+
+The [original MemMap component](ART-MEMMAP-WINDOWS.md) now builds the pinned
+ART class with three explicit Windows adaptations and a real native storage
+provider. It covers anonymous and private file mappings, low addresses,
+ownership/partial release, permissions and original reservation transfer.
+Its acceptance suite includes 64 MiB memory, RW-to-RX code publication,
+private-file writes that preserve the source, 64-bit file offsets and exact
+OS faults. A finite ELF adapter runs those original class operations inside
+the engine's existing AppContainer. Consult its exact-commit CI evidence.
+
+This remains a prerequisite: it does not initialize libart or execute
+DEX/Java/JNI, implement full mmap/atomic replacement or create an Activity.
+The finite native test adapter is not the future public Android memory ABI.
