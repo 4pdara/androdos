@@ -9,6 +9,8 @@
 #include <cstdio>
 #include <cstdlib>
 
+extern "C" unsigned long _tls_index;
+
 namespace {
 constexpr size_t page_size = 4096;
 constexpr uint32_t expected_value = 0x1234abcd;
@@ -222,6 +224,16 @@ int main() {
     check(observer != nullptr, "install downstream observer");
     std::fprintf(stderr, "native context and downstream observer ready\n");
     FaultCase test{allocate_page(), allocate_page()};
+    auto** tls_vector = reinterpret_cast<void**>(__readgsqword(0x58));
+    void* tls_block = tls_vector[_tls_index];
+    MEMORY_BASIC_INFORMATION tls_memory{};
+    const auto queried = VirtualQuery(tls_block, &tls_memory, sizeof(tls_memory));
+    std::fprintf(stderr, "native PE TLS index=%lu vector=%p block=%p query=%llu state=%lx protection=%lx\n",
+                 _tls_index, tls_vector, tls_block, static_cast<unsigned long long>(queried),
+                 tls_memory.State, tls_memory.Protect);
+    check(queried != 0 && tls_memory.State == MEM_COMMIT &&
+          tls_memory.Protect != PAGE_NOACCESS && (tls_memory.Protect & PAGE_GUARD) == 0,
+          "native PE TLS storage is accessible");
     current_case = &test;
     auto* teb = NtCurrentTeb();
     check(art::windows::SetCurrentArtThread(&test) == 0, "bind main native TLS");
