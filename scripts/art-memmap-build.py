@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Compile the pinned ART memory-map implementation for native Windows x64."""
+"""Build the original ART MemMap class with explicit native Windows platform adaptations."""
 import argparse
 import hashlib
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+import shutil
 import subprocess
 
 p = argparse.ArgumentParser()
@@ -15,20 +16,63 @@ snapshot = Path(a.snapshot).resolve()
 source = snapshot / 'source'
 out = Path(a.output).resolve()
 out.mkdir(parents=True, exist_ok=True)
-# The snapshot builder verifies the canonical source trees before materializing.
-# Record the source identities and compiler output, including failed diagnostics.
-report = {'passed': False, 'art_vm': False, 'java_executed': False, 'commands': []}
+report = {'passed': False, 'art_vm': False, 'java_executed': False, 'commands': [], 'patches': []}
 def save():
     (out / 'report.json').write_text(json.dumps(report, indent=2))
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+def run(label, command):
+    result = subprocess.run(command, capture_output=True, text=True, timeout=120)
+    (out / (label + '.log')).write_text(result.stdout + result.stderr)
+    report['commands'].append({'case': label, 'command': command, 'exit': result.returncode})
+    save()
+    print(label + ': ' + str(result.returncode), flush=True)
+    if result.returncode:
+        print(result.stdout + result.stderr, flush=True)
+        raise RuntimeError(label + ' failed')
 save()
-for relative in ['system/libbase/include/android-base/logging.h', 'system/libbase/logging.cpp',
-                 'system/libbase/stringprintf.cpp', 'system/libbase/threads.cpp']:
-    path = source / relative
-    if path.is_file():
-        target = out / 'diagnostic-source' / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(path.read_bytes())
-includes = ['art', 'art/libartbase', 'art/runtime', 'art/libdexfile',
+lock = json.loads((snapshot / 'source-inputs.lock.json').read_text())
+if lock != json.loads((repo / 'art/source-inputs.lock.json').read_text()):
+    raise ValueError('Wrong original-source lock')
+rows = json.loads((snapshot / 'source-manifest.json').read_text())
+seen = set()
+for row in rows:
+    name = row['file']
+    path = PurePosixPath(name)
+    if path.is_absolute() or path.as_posix() != name or '\\' in name or '..' in path.parts or name in seen:
+        raise ValueError('Unsafe/duplicate source member')
+    seen.add(name)
+    member = snapshot.joinpath(*path.parts)
+    if member.is_symlink() or not member.is_file():
+        raise ValueError('Missing regular source: ' + name)
+    data = member.read_bytes()
+    if len(data) != row['bytes'] or sha(data) != row['sha256']:
+        raise ValueError('Modified source: ' + name)
+report['verified_source_files'] = len(rows)
+original = source / 'art/libartbase/base/mem_map.cc'
+data = original.read_bytes()
+expected_blob = 'bdc3c3dc272484e18a4c5b54f9088770e599643a'
+if hashlib.sha1(b'blob ' + str(len(data)).encode() + b'\0' + data).hexdigest() != expected_blob:
+    raise ValueError('Wrong pinned original MemMap bytes')
+report['original_memmap_sha256'] = sha(data)
+compiled = data.decode()
+before = '#ifndef _WIN32\n  if (mprotect(base_begin_, base_size_, prot) == 0) {\n    prot_ = prot;\n    return true;\n  }\n#endif'
+after = '  if (androdos_art_mprotect(base_begin_, base_size_, prot) == 0) {\n    prot_ = prot;\n    return true;\n  }'
+if compiled.count(before) != 1:
+    raise ValueError('Protect host patch drift')
+compiled = compiled.replace(before, after)
+before = '                          bool low_4gb) {\n#ifdef __LP64__'
+after = '                          bool low_4gb) {\n#ifdef _WIN32\n  if (low_4gb) flags |= ANDRODOS_MAP_LOW4G;\n#endif\n#ifdef __LP64__'
+if compiled.count(before) != 1:
+    raise ValueError('Low-address host patch drift')
+compiled = compiled.replace(before, after)
+compiled = compiled.replace('#include "mem_map.h"', '#include "mem_map.h"\n#include "port.h"', 1)
+report['patches'].append({'file': 'art/libartbase/base/mem_map.cc', 'original_sha256': sha(data),
+                         'compiled_sha256': sha(compiled.encode()), 'changes': ['include native provider declaration',
+                         'route original Protect to native Windows provider', 'preserve low_4gb on Windows LLP64']})
+compiled_source = out / 'mem_map_windows_port.cc'
+compiled_source.write_text(compiled)
+includes = ['art', 'art/libartbase', 'art/libartbase/base', 'art/runtime', 'art/libdexfile',
             'system/libbase/include', 'system/logging/liblog/include',
             'external/fmtlib/include', 'libnativehelper/include_jni',
             'system/core/libcutils/include', 'system/core/libutils/include',
@@ -37,28 +81,44 @@ includes = ['art', 'art/libartbase', 'art/runtime', 'art/libdexfile',
             'system/unwinding/libunwindstack/include']
 compiler = 'clang++-18'
 gcc_dir = Path(subprocess.check_output(['x86_64-w64-mingw32-g++', '-print-file-name=libstdc++.a'], text=True).strip()).parent
-mingw_includes = [gcc_dir / 'include/c++', gcc_dir / 'include/c++/x86_64-w64-mingw32', gcc_dir / 'include/c++/backward']
-command = [compiler, '--target=x86_64-w64-windows-gnu', '--sysroot=/usr/x86_64-w64-mingw32', '-std=c++20', '-O2', '-DNDEBUG', '-DART_PAGE_SIZE_AGNOSTIC=1',
-           '-DART_BASE_ADDRESS=0x70000000', '-DART_DEFAULT_GC_TYPE_IS_CMC',
-           '-DART_USE_TLAB=1', '-DART_USE_GENERATIONAL_GC=1', '-DART_FRAME_SIZE_LIMIT=1744',
-           '-ffunction-sections', '-fdata-sections', '-fno-exceptions', '-fno-rtti']
-for path in mingw_includes:
-    command += ['-isystem', str(path)]
+common = [compiler, '--target=x86_64-w64-windows-gnu', '--sysroot=/usr/x86_64-w64-mingw32',
+          '-std=c++20', '-O2', '-DNDEBUG', '-D_FILE_OFFSET_BITS=64', '-DART_PAGE_SIZE_AGNOSTIC=1',
+          '-DART_BASE_ADDRESS=0x70000000', '-DART_DEFAULT_GC_TYPE_IS_CMC',
+          '-DART_USE_TLAB=1', '-DART_USE_GENERATIONAL_GC=1', '-DART_FRAME_SIZE_LIMIT=1744',
+          '-DNOMINMAX', '-DWIN32_LEAN_AND_MEAN', '-D_WIN32_WINNT=0x0a00',
+          '-ffunction-sections', '-fdata-sections', '-ftrivial-auto-var-init=zero',
+          '-Werror=return-type']
+for path in [gcc_dir / 'include/c++', gcc_dir / 'include/c++/x86_64-w64-mingw32', gcc_dir / 'include/c++/backward']:
+    common += ['-isystem', str(path)]
 for isa in ['arm', 'arm64', 'riscv64', 'x86', 'x86_64']:
-    command += ['-DART_STACK_OVERFLOW_GAP_' + isa + '=8192']
+    common += ['-DART_STACK_OVERFLOW_GAP_' + isa + '=8192']
 for relative in includes:
-    command += ['-I', str(source / relative)]
-command += ['-c', str(source / 'art/libartbase/base/mem_map.cc'), '-o', str(out / 'mem_map.o')]
-result = subprocess.run(command, capture_output=True, text=True, timeout=90)
-report['commands'].append({'command': command, 'exit': result.returncode})
-(out / 'compile.log').write_text(result.stdout + result.stderr)
-print(result.stdout + result.stderr)
-if result.returncode:
-    for relative in ['system/libbase/include/android-base/logging.h', 'system/libbase/logging.cpp', 'system/libbase/stringprintf.cpp', 'system/libbase/threads.cpp']:
-        print('SOURCE_DIAGNOSTIC ' + relative, flush=True)
-        print((source / relative).read_text(), flush=True)
-        print('END_SOURCE_DIAGNOSTIC', flush=True)
-report['original_memmap_sha256'] = hashlib.sha256((source / 'art/libartbase/base/mem_map.cc').read_bytes()).hexdigest()
-report['object_compiled'] = result.returncode == 0
+    common += ['-I', str(source / relative)]
+common += ['-I', str(repo / 'art/windows/memmap'), '-I', str(repo / 'engine/include')]
+sources = [('original_memmap', compiled_source),
+           ('original_stringprintf', source / 'system/libbase/stringprintf.cpp'),
+           ('windows_backend', repo / 'art/windows/memmap/backend.cpp'),
+           ('windows_logging', repo / 'art/windows/memmap/logging.cpp')]
+objects = []
+for label, path in sources:
+    target = out / (label + '.o')
+    run(label, common + ['-c', str(path), '-o', str(target)])
+    objects.append(str(target))
+linker = [compiler, '--target=x86_64-w64-windows-gnu', '--sysroot=/usr/x86_64-w64-mingw32',
+          '-L' + str(gcc_dir), '-static', '-static-libgcc', '-static-libstdc++', '-Wl,--gc-sections',
+          '-Wl,--dynamicbase', '-Wl,--nxcompat', '-Wl,--high-entropy-va']
+for label, define, output, extra in [
+        ('provider', [], 'AndroDos.ArtMemMap.dll', ['-shared', '-Wl,--export-all-symbols']),
+        ('probe', ['-DANDRODOS_MEMMAP_EXE'], 'androdos-art-memmap-probe.exe', ['-municode'])]:
+    obj = out / (label + '.o')
+    run(label + '-compile', common + define + ['-c', str(repo / 'art/windows/memmap/probe.cpp'), '-o', str(obj)])
+    run(label + '-link', linker + objects + [str(obj), '-o', str(out / output)] + extra + ['-lwinpthread'])
+    report.setdefault('outputs', []).append({'file': output, 'sha256': sha((out / output).read_bytes())})
+shutil.copyfile(original, out / 'original-mem_map.cc')
+shutil.copyfile(source / 'art/libartbase/base/mem_map_windows.cc', out / 'original-incomplete-windows-backend.cc')
+shutil.copyfile(source / 'art/libartbase/base/mem_map.h', out / 'original-mem_map.h')
+run('native-imports', ['x86_64-w64-mingw32-objdump', '-p', str(out / 'AndroDos.ArtMemMap.dll')])
+report['passed'] = True
+report['scope'] = 'Original MemMap with native Windows platform storage, not an ART VM'
 save()
-raise SystemExit(result.returncode)
+print(json.dumps(report, indent=2))
