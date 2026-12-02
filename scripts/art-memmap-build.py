@@ -130,10 +130,7 @@ if not imports or any(name.lower() not in allowed and not name.lower().startswit
     raise ValueError('Unexpected non-system DLL dependency: ' + repr(imports))
 report['system_imports'] = imports
 exports = native.split('[Ordinal/Name Pointer] Table', 1)[1]
-names = re.findall(r'^\s*\[\s*\d+\]\s+([A-Za-z_][A-Za-z_0-9]*)\s*report['scope'] = 'Original MemMap with native Windows platform storage, not an ART VM'
-save()
-print(json.dumps(report, indent=2))
-, exports, re.M)
+names = re.findall(r'^\s*\[\s*\d+\]\s+([A-Za-z_][A-Za-z_0-9]*)\s*$', exports, re.M)
 if sorted(names) != ['AndroDosMemMapReadStats', 'AndroDosMemMapRunChecks']:
     raise ValueError('Unexpected DLL export set: ' + repr(names))
 report['c_exports'] = names
