@@ -61,21 +61,29 @@ def main():
             raise ValueError('DEX foundation did not pass')
         report['foundation_report_sha256'] = sha256(dex / 'report.json')
         source = dex / 'source'
-        patch = REPO / 'art/windows/vm/runtime-layout.patch'
-        members = re.findall(r'^diff --git a/(\S+) b/\1$', patch.read_text(), re.MULTILINE)
-        if not members or len(members) != len(set(members)):
-            raise ValueError('Invalid runtime patch members')
+        patches = [REPO / 'art/windows/vm' / name
+                   for name in ('runtime-layout.patch', 'runtime-platform.patch')]
+        members = []
+        for patch in patches:
+            entries = re.findall(r'^diff --git a/(\S+) b/\1$', patch.read_text(), re.MULTILINE)
+            if not entries or len(entries) != len(set(entries)):
+                raise ValueError('Invalid runtime patch members')
+            for member in entries:
+                if member not in members:
+                    members.append(member)
         for member in members:
             path = PurePosixPath(member)
-            if path.is_absolute() or '..' in path.parts or not member.startswith('art/runtime/'):
+            if path.is_absolute() or '..' in path.parts or not member.startswith(('art/runtime/', 'art/libartbase/')):
                 raise ValueError('Unsafe runtime patch path')
             report['patches'].append({'file': member, 'original_sha256': sha256(source / member)})
         # patch operates only on the verified private source copy, independent of
         # the enclosing checkout's Git directory and index.
-        for options in (['--dry-run'], []):
-            subprocess.run(['patch', '--batch', '--fuzz=0', '-p1', *options, '-i', str(patch)],
-                           cwd=source, capture_output=True, text=True, check=True)
-        report['patch_sha256'] = sha256(patch)
+        for patch in patches:
+            for options in (['--dry-run'], []):
+                subprocess.run(['patch', '--batch', '--fuzz=0', '-p1', *options, '-i', str(patch)],
+                               cwd=source, capture_output=True, text=True, check=True)
+        report['patch_sha256'] = sha256(patches[0])
+        report['platform_patch_sha256'] = sha256(patches[1])
         for row in report['patches']:
             row['compiled_sha256'] = sha256(source / row['file'])
         command = next(row['command'] for row in foundation['commands'] if row['case'] == 'provider-compile')
@@ -119,6 +127,8 @@ def main():
             if path.suffix == '.S':
                 compile_flags = [flag for flag in flags if not flag.startswith('-std=')]
                 compile_flags += ['-x', 'assembler-with-cpp']
+            if name == 'windows/fault_platform.cpp':
+                compile_flags = flags + ['-fno-emulated-tls']
             compile_command = compile_flags + ['-ferror-limit=8', '-c', str(path), '-o', str(target)]
             result = subprocess.run(compile_command, capture_output=True, text=True, timeout=180)
             log = target.with_suffix('.log')
@@ -135,7 +145,9 @@ def main():
 
         selected = [(name, source / 'art/runtime' / name) for name in sources]
         selected += [('windows/' + name, REPO / 'art/windows/vm' / name)
-                     for name in ('thread_platform.cpp', 'thread_windows.cpp', 'wait_platform.cpp')]
+                     for name in ('thread_platform.cpp', 'thread_windows.cpp', 'wait_platform.cpp',
+                                  'fault_platform.cpp', 'fault_windows.cpp', 'thread_tls.cpp')]
+        selected.append(('foundation/base/membarrier.cc', source / 'art/libartbase/base/membarrier.cc'))
         with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
             for row in pool.map(compile_source, selected):
                 report['sources'].append(row)
@@ -153,6 +165,30 @@ def main():
         if result.returncode:
             raise RuntimeError('Native thread probe build failed: ' + result.stderr)
         report['thread_probe_sha256'] = sha256(out / 'thread-probe.exe')
+        fault_object = objects / 'windows_fault_platform.cpp.o'
+        symbols = subprocess.run(['x86_64-w64-mingw32-objdump', '-t', str(fault_object)],
+                                 capture_output=True, text=True, check=True).stdout
+        if '__emutls' in symbols or '_tls_index' not in symbols:
+            raise ValueError('Windows fault delivery must use native PE TLS')
+        report['native_fault_tls'] = True
+        fault_probe_commands = [
+            flags + ['-c', str(REPO / 'art/windows/vm/fault_probe.cpp'),
+                     '-o', str(objects / 'fault-probe.o')],
+            ['x86_64-w64-mingw32-g++', '-static', '-pthread', str(objects / 'fault-probe.o'),
+             str(fault_object), str(objects / 'windows_fault_windows.cpp.o'),
+             str(objects / 'windows_thread_tls.cpp.o'),
+             str(objects / 'foundation_base_membarrier.cc.o'), '-lsynchronization',
+             '-o', str(out / 'fault-probe.exe')],
+        ]
+        report['fault_probe_commands'] = []
+        with (out / 'fault-probe-build.log').open('w') as log:
+            for command in fault_probe_commands:
+                result = subprocess.run(command, capture_output=True, text=True, timeout=180)
+                log.write(result.stdout + result.stderr)
+                report['fault_probe_commands'].append({'command': command, 'exit': result.returncode})
+                if result.returncode:
+                    raise RuntimeError('Windows fault probe build failed: ' + result.stderr)
+        report['fault_probe_sha256'] = sha256(out / 'fault-probe.exe')
         report['compiled'] = sum(row['exit'] == 0 for row in report['sources'])
         report['failed'] = len(report['sources']) - report['compiled']
         report['passed'] = report['failed'] == 0
