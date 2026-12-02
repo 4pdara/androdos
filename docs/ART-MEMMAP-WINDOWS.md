@@ -72,8 +72,8 @@ ELF probe ABI remains 7; the jointly rebuilt internal child report grows from
 ## Acceptance
 
 The standalone Windows probe exercises original mapping, Protect, SetSize,
-FillWithZero, reservation ownership, move, alignment, quota and foreign-memory
-rejection, four concurrent workers with 256 allocation/protection rounds, and
+FillWithZero, a real 64 MiB heap, RW-to-RX code publication/execution,
+reservation ownership, move, alignment, quota and foreign-memory rejection, four concurrent workers with 256 allocation/protection rounds, and
 complete release. File tests verify a private write leaves the original bytes
 unchanged, 200 repeated file views leak no OS handles, and a sparse file's byte
 above a 4 GiB offset is read correctly.

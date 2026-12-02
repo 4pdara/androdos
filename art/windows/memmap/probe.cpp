@@ -102,6 +102,25 @@ void memory_checks() {
         require(!rejected.IsValid() && source.Begin()[0] == 13, "live replacement rejected without data loss");
     }
     {
+        auto heap = allocate(64 * 1024 * 1024, PROT_READ | PROT_WRITE);
+        require(heap.Begin()[0] == 0 && heap.Begin()[heap.Size() - 1] == 0, "real 64MiB anonymous heap");
+        heap.Begin()[0] = 71; heap.Begin()[heap.Size() - 1] = 73;
+        require(heap.Begin()[0] == 71 && heap.Begin()[heap.Size() - 1] == 73, "large heap endpoints");
+        auto denied = art::MemMap::MapAnonymous("byte budget", 256 * 1024 * 1024 + 4096, PROT_READ, true, &error);
+        require(!denied.IsValid(), "oversize mapping rejected before allocation");
+    }
+    {
+        auto code = allocate(4096, PROT_READ | PROT_WRITE);
+        const uint8_t instructions[] = {0xb8, 42, 0, 0, 0, 0xc3}; // x64: mov eax,42; ret
+        std::memcpy(code.Begin(), instructions, sizeof(instructions));
+        require(code.Protect(PROT_READ | PROT_EXEC), "original Protect executable");
+        verify_os(code.Begin(), PAGE_EXECUTE_READ);
+        const auto function = reinterpret_cast<unsigned (*)()>(code.Begin());
+        require(function() == 42, "execute published native code after cache flush");
+        require(!code.Protect(PROT_READ | PROT_WRITE | PROT_EXEC), "executable mapping never becomes W+X");
+        verify_os(code.Begin(), PAGE_EXECUTE_READ);
+    }
+    {
         void* foreign = VirtualAlloc(nullptr, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
         require(foreign != nullptr, "allocate foreign ownership control");
         {
@@ -187,6 +206,10 @@ void file_checks(const wchar_t* name) {
         uint8_t actual = 0;
         require(_read(file.fd, &actual, 1) == 1 && actual == bytes[65536 + 4099], "COW never modifies original file");
         require(map.Begin()[0] == 255, "COW page retains private value");
+    }
+    {
+        auto denied = art::MemMap::MapFile(4096, PROT_READ | PROT_WRITE, MAP_SHARED, file.fd, 0, true, "unsupported shared view", &error);
+        require(!denied.IsValid(), "shared file mapping explicitly rejected");
     }
     DWORD before = 0, after = 0;
     require(GetProcessHandleCount(GetCurrentProcess(), &before), "initial native handle count");
