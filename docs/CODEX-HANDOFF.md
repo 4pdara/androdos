@@ -2,26 +2,53 @@
 
 ## Continuation on 2 December 2026
 
-PR #6 was merged in `94b11c88c93353f05909c5683b99a11583e75cb6` after the Windows
-DEX and AppContainer acceptance passed. PR #8 was then merged in
-`66c7afc9a7ae3f6bb5a8e0b0d3735455029c5046`. Continue from current `main`.
+PR #6 was merged in `94b11c88c93353f05909c5683b99a11583e75cb6` after Windows
+DEX and AppContainer qualification. PR #8 was merged in
+`66c7afc9a7ae3f6bb5a8e0b0d3735455029c5046`. PR #9 is now merged in
+`730a312aa6be48e2b977605190432cf028230c70`. Continue from current `main`.
 
-The Windows ART builder now compiles seven original runtime translation units
-(monitor pool, mutex, monitor, interpreter, instruction dispatch, JNI and heap),
-three Windows platform units, and 176 generated assembly-layout constants.
-It applies the three existing frozen security backports. Native stack growth,
-OS guard preservation, thread CPU accounting, address wait/wake and timeout
-checks passed on Windows Server 2022 and 2025. Each host also passed 17 DEX
-cases and 59 engine/AppContainer cases. The tested implementation SHA is
-`2ddf7331e53116367d1d3e49954b89b7da209a97`.
+The Windows ART builder compiles nine original runtime translation units
+(monitor pool, mutex, monitor, interpreter, instruction dispatch, JNI, heap,
+fault manager and x86 fault handlers), six Windows platform units and the
+foundation memory-barrier replacement. It generates 176 assembly-layout
+constants and applies the three existing frozen security backports.
 
-Full Windows VM linking and Java execution remain open. Native fault delivery,
-thread bootstrap, memory APIs, ELF/unwinder/native-library loading dependencies
-and ART assembly calling conventions still need implementation. Read
-`art/windows/vm/README.md` and use `scripts/art-vm-windows-build.py` to reproduce
-the selected build or collect the remaining runtime compilation failures.
+On Windows Server 2022 and 2025, the new native probe recovered 74 real access
+violations across 64 registration cycles, checked ART's native PC/SP extraction,
+nested exception chaining, eight concurrent callbacks and callback draining at
+shutdown. Native TLS isolation, unattached lookup, TEB and last-error preservation
+passed. The containing image and one native TLS slot have process lifetime.
+These fault/TLS tests run as an ordinary Windows process. They do not create
+ART Thread objects or prove complete VM attach/detach. The source bindings are
+present; full thread bootstrap remains open.
 
-Evidence is recorded in the [Windows qualification run](https://github.com/4pdara/androdos/actions/runs/46961834602).
+Native stack growth, OS guard preservation, thread CPU accounting, address
+wait/wake and timeout checks also passed. Each host passed 17 standalone DEX
+cases, the engine CTest suite and 59 engine/AppContainer cases. The tested
+implementation SHA is `f92442bc69b9142d16cb952944b050a3de662e4f`.
+[Qualification evidence](https://github.com/4pdara/androdos/actions/runs/46976387068).
+
+Native PE TLS requires the Clang link driver with an explicit LLD path.
+GNU ld 2.41 erroneously rebases Clang's section-relative TLS instruction offsets
+under ASLR. The MinGW GCC 13 driver in CI selected GNU ld despite the LLD option.
+The builder now invokes LLD explicitly and rejects HIGHLOW base relocations,
+while retaining high-entropy ASLR and NX. Do not disable ASLR as a workaround.
+
+Full Windows VM linking and Java execution remain open. The original
+`thread.cc` and `thread_list.cc` are not yet compiled. Next work includes
+native absolute-time parking and suspension waits, thread stack-memory policy,
+scheduling diagnostics, ELF metadata/unwinder/native-library loading closure
+and ART assembly calling conventions. Windows GS belongs to the OS TEB.
+Implicit ART stack protection still fails closed while integration with the
+moving Windows guard remains incomplete. The managed null/stack/suspension
+handlers have compiled, but their recovery paths await an actual VM.
+
+Read `art/windows/vm/README.md` and use `scripts/art-vm-windows-build.py` to
+reproduce the selected build or collect the remaining runtime compilation
+failures. All probes retain `art_vm_created=false` and `java_executed=false`.
+The unchanged legacy alpha workflow still fails its Win.apk download with
+HTTP 404. Preserve the alpha while the independent engine is unfinished.
+
 The checkpoint below records the earlier session.
 
 Checkpoint: 2 December 2026. The user asked to save all work and stop here,
