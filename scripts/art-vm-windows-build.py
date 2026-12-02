@@ -86,6 +86,7 @@ def main():
         host_spec = importlib.util.spec_from_file_location('art_host_vm_build', REPO / 'scripts/art-vm-build.py')
         host_build = importlib.util.module_from_spec(host_spec)
         host_spec.loader.exec_module(host_build)
+        report['security_backports'] = host_build.patch_sources(source, source, security=True)
         # Preserve the include closure already used by the original Linux VM.
         for directory in host_build.INCLUDES:
             flags += ['-I', str(source / directory)]
@@ -109,7 +110,7 @@ def main():
 
         selected = [(name, source / 'art/runtime' / name) for name in sources]
         selected += [('windows/' + name, REPO / 'art/windows/vm' / name)
-                     for name in ('thread_platform.cpp', 'thread_windows.cpp')]
+                     for name in ('thread_platform.cpp', 'thread_windows.cpp', 'wait_platform.cpp')]
         with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
             for row in pool.map(compile_source, selected):
                 report['sources'].append(row)
@@ -118,7 +119,9 @@ def main():
                          '-D_WIN32_WINNT=0x0A00', '-DNOMINMAX', '-Werror', '-Wall', '-Wextra',
                          '-Xlinker', '--stack', '-Xlinker', '1048576,4096',
                          str(REPO / 'art/windows/vm/thread_platform.cpp'),
+                         str(REPO / 'art/windows/vm/wait_platform.cpp'),
                          str(REPO / 'art/windows/vm/thread_probe.cpp'),
+                         '-lsynchronization',
                          '-o', str(out / 'thread-probe.exe')]
         result = subprocess.run(probe_command, capture_output=True, text=True)
         (out / 'thread-probe-build.log').write_text(result.stdout + result.stderr)

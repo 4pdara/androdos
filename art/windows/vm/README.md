@@ -56,3 +56,17 @@ AppContainer checks.
 
 Fault payloads are forward-declared in Windows runtime headers. Implementing
 fault delivery and interpreting those payloads remains part of the VM port.
+
+ART monitor inflation transfers lock ownership to a suspended thread. The
+Windows port keeps the original atomic mutex implementation and supplies its
+private waits through `WaitOnAddress`, `WakeByAddressSingle` and
+`WakeByAddressAll`. Condition signaling increments the original sequence and
+wakes the selected waiters while the guard remains held. They reacquire the
+original ART guard after waking. Relative deadlines are rounded up to Windows
+milliseconds and long waits retain their deadline across timeout chunks.
+
+The selected CI compilation includes `base/mutex.cc`, `monitor.cc`,
+`monitor_pool.cc` and `interpreter/interpreter.cc`, followed by the Windows
+thread and wait implementations. The builder also applies the existing frozen
+JNI and runtime-image security backports with their source and result hashes.
+The native probe covers value mismatch, timeout, and single/all wake operations.

@@ -1,8 +1,12 @@
 #include "thread_platform.h"
+#include "wait_platform.h"
 #include <windows.h>
 #include <malloc.h>
 #include <cstdio>
 #include <cstdlib>
+#include <atomic>
+#include <cerrno>
+#include <initializer_list>
 
 namespace {
 void check(bool condition, const char* name) {
@@ -53,6 +57,49 @@ void* worker(void*) {
     check(stop >= start, "monotonic CPU time");
     return nullptr;
 }
+
+struct WaitGroup {
+    alignas(4) volatile int word = 0;
+    std::atomic<unsigned> ready{0};
+};
+
+void* waiter(void* argument) {
+    auto& group = *static_cast<WaitGroup*>(argument);
+    group.ready.fetch_add(1);
+    const timespec timeout{2, 0};
+    while (InterlockedCompareExchange(reinterpret_cast<volatile LONG*>(&group.word), 0, 0) == 0) {
+        const int status = art::windows::Wait(&group.word, 0, &timeout);
+        check(status == 0 || errno == EAGAIN, "wake reaches waiting worker");
+    }
+    return nullptr;
+}
+
+void wait_checks() {
+    alignas(4) volatile int word = 0;
+    const timespec invalid{0, 1000000000};
+    check(art::windows::Wait(&word, 0, &invalid) == -1 && errno == EINVAL, "invalid wait timeout");
+    check(art::windows::Wait(&word, 1, nullptr) == -1 && errno == EAGAIN, "wait value mismatch");
+    const timespec timeout{0, 20000000};
+    const auto start = GetTickCount64();
+    check(art::windows::Wait(&word, 0, &timeout) == -1 && errno == ETIMEDOUT, "wait timeout");
+    check(GetTickCount64() - start >= 20, "wait preserves relative deadline");
+    for (const unsigned count : {1u, 8u}) {
+        WaitGroup group;
+        pthread_t threads[8]{};
+        for (unsigned i = 0; i < count; ++i) {
+            check(pthread_create(&threads[i], nullptr, waiter, &group) == 0, "create waiter");
+        }
+        const auto deadline = GetTickCount64() + 5000;
+        while (group.ready.load() != count) {
+            check(GetTickCount64() < deadline, "waiters register before timeout");
+            Sleep(1);
+        }
+        Sleep(30);
+        InterlockedExchange(reinterpret_cast<volatile LONG*>(&group.word), 1);
+        art::windows::Wake(&group.word, count > 1);
+        for (unsigned i = 0; i < count; ++i) check(pthread_join(threads[i], nullptr) == 0, "join waiter");
+    }
+}
 }  // namespace
 
 int main() {
@@ -70,7 +117,9 @@ int main() {
     const auto after = inspect_stack();
     check(after.reserved_begin == main_stack.reserved_begin && after.end == main_stack.end,
           "worker stacks separate from main stack");
+    wait_checks();
     std::puts("{\"passed\":true,\"worker_rounds\":8,\"native_stack_growth\":true,"
               "\"guard_preserved\":true,\"thread_cpu_accounting\":true,"
+              "\"address_wait_wake\":true,"
               "\"art_vm_created\":false,\"java_executed\":false}");
 }

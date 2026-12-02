@@ -27,7 +27,38 @@ diff --git a/art/runtime/base/atomic_pair.h b/art/runtime/base/atomic_pair.h
 diff --git a/art/runtime/base/mutex-inl.h b/art/runtime/base/mutex-inl.h
 --- a/art/runtime/base/mutex-inl.h
 +++ b/art/runtime/base/mutex-inl.h
-@@ -42,9 +42,9 @@
+@@ -26,5 +26,7 @@
+ #include "thread.h"
+
+-#if ART_USE_FUTEXES
++#if defined(_WIN32)
++#include "wait_platform.h"
++#elif ART_USE_FUTEXES
+ #include <linux/futex.h>
+ #include <sys/syscall.h>
+@@ -35,5 +37,20 @@
+ namespace art HIDDEN {
+
+-#if ART_USE_FUTEXES
++#if defined(_WIN32)
++// Internal operation tags. Windows waits stay process-local.
++static constexpr int FUTEX_WAIT_PRIVATE = 0;
++static constexpr int FUTEX_WAKE_PRIVATE = 1;
++static inline int futex(volatile int* address, int operation, int value,
++                        const timespec* timeout, volatile int* second_address, int extra) {
++  CHECK(second_address == nullptr && extra == 0);
++  if (operation == FUTEX_WAIT_PRIVATE) {
++    return windows::Wait(address, value, timeout);
++  }
++  CHECK_EQ(operation, FUTEX_WAKE_PRIVATE);
++  CHECK(value == 1 || value == INT_MAX);
++  windows::Wake(address, value == INT_MAX);
++  return 0;  // ART does not consume the wake count.
++}
++#elif ART_USE_FUTEXES
+ static inline int futex(volatile int *uaddr, int op, int val, const struct timespec *timeout,
+                         volatile int *uaddr2, int val3) {
+@@ -42,9 +59,9 @@
  #endif  // ART_USE_FUTEXES
 
 -// The following isn't strictly necessary, but we want updates on Atomic<pid_t> to be lock-free.
@@ -55,9 +86,32 @@ diff --git a/art/runtime/base/mutex.cc b/art/runtime/base/mutex.cc
 +  static std::atomic<unsigned int> num_reports(0);  // For the current level, more or less.
 
    if (self == nullptr) {
+@@ -1077,4 +1077,9 @@
+     // Move waiters from the condition variable's futex to the guard's futex,
+     // so that they will be woken up when the mutex is released.
++#ifdef _WIN32
++    // WaitOnAddress has no requeue operation. Wake the selected waiters while
++    // guard_ is still held. They reacquire it through the original ART mutex.
++    windows::Wake(sequence_.Address(), count != 1);
++#else
+     bool done = futex(sequence_.Address(),
+                       FUTEX_REQUEUE_PRIVATE,
+@@ -1086,4 +1091,5 @@
+       PLOG(FATAL) << "futex requeue failed for " << name_;
+     }
++#endif
+   }
+ }
 diff --git a/art/runtime/base/mutex.h b/art/runtime/base/mutex.h
 --- a/art/runtime/base/mutex.h
 +++ b/art/runtime/base/mutex.h
+@@ -34,5 +34,5 @@
+ #include "locks.h"
+
+-#if defined(__linux__)
++#if defined(__linux__) || defined(_WIN32)
+ #define ART_USE_FUTEXES 1
+ #else
 @@ -54,4 +54,10 @@
  class Thread;
  class LOCKABLE Mutex;
@@ -152,6 +206,39 @@ diff --git a/art/runtime/gc/collector/mark_compact.h b/art/runtime/gc/collector/
 +#endif
 
  namespace art HIDDEN {
+diff --git a/art/runtime/jit/jit_scoped_code_cache_write.h b/art/runtime/jit/jit_scoped_code_cache_write.h
+--- a/art/runtime/jit/jit_scoped_code_cache_write.h
++++ b/art/runtime/jit/jit_scoped_code_cache_write.h
+@@ -18,5 +18,8 @@
+ #define ART_RUNTIME_JIT_JIT_SCOPED_CODE_CACHE_WRITE_H_
+
+-#include <sys/mman.h>
++#include "base/mman.h"
++#ifdef _WIN32
++#include "port.h"
++#endif
+
+ #include "base/systrace.h"
+@@ -44,5 +47,9 @@
+       if (updatable_pages != nullptr) {
+         int prot = region.HasDualCodeMapping() ? kProtRW : kProtRWX;
++#ifdef _WIN32
++        CheckedCall(androdos_art_mprotect, "Cache +W", updatable_pages->Begin(), updatable_pages->Size(), prot);
++#else
+         CheckedCall(mprotect, "Cache +W", updatable_pages->Begin(), updatable_pages->Size(), prot);
++#endif
+       }
+     }
+@@ -55,5 +62,9 @@
+       if (updatable_pages != nullptr) {
+         int prot = region_.HasDualCodeMapping() ? kProtR : kProtRX;
++#ifdef _WIN32
++        CheckedCall(androdos_art_mprotect, "Cache -W", updatable_pages->Begin(), updatable_pages->Size(), prot);
++#else
+         CheckedCall(mprotect, "Cache -W", updatable_pages->Begin(), updatable_pages->Size(), prot);
++#endif
+       }
+     }
 diff --git a/art/runtime/lock_word-inl.h b/art/runtime/lock_word-inl.h
 --- a/art/runtime/lock_word-inl.h
 +++ b/art/runtime/lock_word-inl.h
