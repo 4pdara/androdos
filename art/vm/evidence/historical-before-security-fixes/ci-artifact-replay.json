@@ -1,0 +1,71 @@
+{
+  "status": "downloaded-ci-binaries-replayed",
+  "artifact_id": 15551682915,
+  "artifact_sha256": "59a3ba5df0fa8b0663ff81082c88b0b317b8a9dc5f3146a2dcf113a517f87a38",
+  "recompiled": false,
+  "results": [
+    {
+      "case": "priority",
+      "exit": 0,
+      "expected": 0,
+      "proof": {
+        "status": "linux-host-palette-verified",
+        "checks": 15,
+        "kernel_nice_verified": true,
+        "errno_propagated": true,
+        "unsupported_preserved": true,
+        "priority_raise_denied": true
+      },
+      "stdout_sha256": "0bd732f4ffc8cc7c546a5bc088da1ced925da7b0be8c0f15c3f42d403d163bb0",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_log": "priority.stdout.log",
+      "stderr_log": "priority.stderr.log"
+    },
+    {
+      "case": "positive",
+      "exit": 0,
+      "expected": 0,
+      "proof": {
+        "status": "real-art-java-executed",
+        "vm_created": true,
+        "answer": 42,
+        "dynamic_add_cases": 4,
+        "vm_destroyed": true,
+        "array_hash_checked": true,
+        "java_exception_checked": true,
+        "thread_joined": true,
+        "thread_result_checked": true,
+        "allocated_bytes": 67108864,
+        "gc_requested": true,
+        "android_activity_started": false,
+        "windows_runtime": false
+      },
+      "stdout_sha256": "da7c4cfb162321d009d99af79e8d8fbf11a34981c20fa0d6953231682b198467",
+      "stderr_sha256": "78a553acfc174d98d9673344222f8e2fc2ab3d838477f2f1263a1f0ee11141f8",
+      "stdout_log": "positive.stdout.log",
+      "stderr_log": "positive.stderr.log"
+    },
+    {
+      "case": "missing",
+      "exit": 2,
+      "expected": 2,
+      "proof": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "cf680292a3630a584d115e85bf176c0527607ebf5f6a205e88f1af4a13153968",
+      "stdout_log": "missing.stdout.log",
+      "stderr_log": "missing.stderr.log"
+    },
+    {
+      "case": "corrupted",
+      "exit": 2,
+      "expected": 2,
+      "proof": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "0d2a85f073e87fb7dbc03b86682380e304d93558b2696d14327a95a68fc84d24",
+      "stdout_log": "corrupted.stdout.log",
+      "stderr_log": "corrupted.stderr.log"
+    }
+  ],
+  "actual_libart_sha256": "011d93636ba9c8c243d9c53fabaf895bc98ef184dd6d877bf3de0401b5c32ca6",
+  "actual_libart_origin_verified": true
+}

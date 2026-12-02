@@ -1,0 +1,10 @@
+ANDRODOS_LIBART_ORIGIN=/workspace/scratch/bd2a8db796e9/art-vm-ci-replay/art-vm-result/build/libart.so
+12-02 11:15:22.780     7     7 I vm-probe: parsed_options.cc:689 setting boot class path to /workspace/scratch/bd2a8db796e9/art-vm-ci-replay/art-vm-java/bootclasspath/core-oj.jar:/workspace/scratch/bd2a8db796e9/art-vm-ci-replay/art-vm-java/bootclasspath/core-libart.jar:/workspace/scratch/bd2a8db796e9/art-vm-ci-replay/art-vm-java/bootclasspath/okhttp.jar:/workspace/scratch/bd2a8db796e9/art-vm-ci-replay/art-vm-java/bootclasspath/bouncycastle.jar:/workspace/scratch/bd2a8db796e9/art-vm-ci-replay/art-vm-java/bootclasspath/apache-xml.jar:/workspace/scratch/bd2a8db796e9/art-vm-ci-replay/art-vm-java/bootclasspath/core-icu4j.jar:/workspace/scratch/bd2a8db796e9/art-vm-ci-replay/art-vm-java/bootclasspath/conscrypt.jar
+12-02 11:15:22.780     7     7 I vm-probe: heap.cc:438 Using CollectorTypeCMC GC.
+12-02 11:15:22.781     7     7 W vm-probe: mark_compact.cc:536 Bump pointer space is not aligned to 2048KB. This can lead to longer stop-the-world pauses for compaction
+IcuRegistration: no time zone files were found. /workspace/scratch/bd2a8db796e9/art-vm-ci-replay/art-vm-result/runtime/tzdata/etc/tz/versioned/9/icu does not exist.
+I18n APEX ICU file found: /workspace/scratch/bd2a8db796e9/art-vm-ci-replay/art-vm-result/runtime/i18n/etc/icu/icudt76l.dat
+12-02 11:15:22.889     7     7 W vm-probe: dex_file_loader.cc:525 Can't mmap dex file /workspace/scratch/bd2a8db796e9/art-vm-ci-replay/art-vm-result/managed-worker/managed-worker.jar!classes.dex directly; please zipalign to 4 bytes. Falling back to extracting file.
+12-02 11:15:22.892     7     9 W vm-probe: mark_compact.cc:391 Userfaultfd isn't supported (reason: Function not implemented) and therefore falling back to stop-the-world compaction.
+12-02 11:15:22.893     7     7 I vm-probe: heap.cc:2980 Explicit concurrent mark compact GC freed 0B AllocSpace bytes, 1(260KB) LOS objects, 98% free, 443KB/24MB, paused 6us total 645us
+12-02 11:15:22.893     7     7 W vm-probe: runtime.cc:373 Current thread not detached in Runtime shutdown

@@ -1,0 +1,1063 @@
+{
+  "status": "verified-and-replayed",
+  "vm_created": true,
+  "java_executed": true,
+  "source_commit": "9c6e89bfcbfc99a2aca3944d4235d3c19eb7e2c4",
+  "source_run": 46855893612,
+  "source_artifact": 15593183034,
+  "scope": "Exact trusted Linux x64 artifact metadata verification and JNI fixture replay",
+  "arbitrary_apk_supported": false,
+  "apk_executed": false,
+  "android_activity_started": false,
+  "windows_runtime": false,
+  "appcontainer": false,
+  "public_beta_ready": false,
+  "runtime_app_image_path_exercised": false,
+  "commands": [
+    {
+      "label": "readelf-version",
+      "argv": [
+        "/usr/bin/readelf",
+        "--version"
+      ],
+      "exit_code": 0,
+      "seconds": 0.001,
+      "stdout": {
+        "file": "logs/00-readelf-version.stdout.log",
+        "bytes": 288,
+        "sha256": "6aca4321453ac381865f3d353ea7896b150c05026483cb9db0047eee6916723d"
+      },
+      "stderr": {
+        "file": "logs/00-readelf-version.stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "label": "elf-build-libandroidio.so",
+      "argv": [
+        "/usr/bin/readelf",
+        "--wide",
+        "--program-headers",
+        "--dynamic",
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/build/libandroidio.so"
+      ],
+      "exit_code": 0,
+      "seconds": 0.001,
+      "stdout": {
+        "file": "logs/01-elf-build-libandroidio.so.stdout.log",
+        "bytes": 3513,
+        "sha256": "4ba3509a0a573f68df0a6e3ac45f56e45b95ec72409a9629672fd659bae1eb71"
+      },
+      "stderr": {
+        "file": "logs/01-elf-build-libandroidio.so.stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "label": "elf-build-libart.so",
+      "argv": [
+        "/usr/bin/readelf",
+        "--wide",
+        "--program-headers",
+        "--dynamic",
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/build/libart.so"
+      ],
+      "exit_code": 0,
+      "seconds": 0.001,
+      "stdout": {
+        "file": "logs/02-elf-build-libart.so.stdout.log",
+        "bytes": 4721,
+        "sha256": "6318c3412f66ed7ed3d866a163e7a36fcbe9524b81b422840b71d3b90d641174"
+      },
+      "stderr": {
+        "file": "logs/02-elf-build-libart.so.stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "label": "elf-build-libartpalette-system.so",
+      "argv": [
+        "/usr/bin/readelf",
+        "--wide",
+        "--program-headers",
+        "--dynamic",
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/build/libartpalette-system.so"
+      ],
+      "exit_code": 0,
+      "seconds": 0.001,
+      "stdout": {
+        "file": "logs/03-elf-build-libartpalette-system.so.stdout.log",
+        "bytes": 3502,
+        "sha256": "88df0b356175fca1e443e76490a4c3410610146bfeba419127ebb94643ed348a"
+      },
+      "stderr": {
+        "file": "logs/03-elf-build-libartpalette-system.so.stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "label": "elf-build-libicu.so",
+      "argv": [
+        "/usr/bin/readelf",
+        "--wide",
+        "--program-headers",
+        "--dynamic",
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/build/libicu.so"
+      ],
+      "exit_code": 0,
+      "seconds": 0.001,
+      "stdout": {
+        "file": "logs/04-elf-build-libicu.so.stdout.log",
+        "bytes": 3651,
+        "sha256": "e3c06d949de0a86bb6ed4a94e83fc0f6a6b4d3d81f45595257b29cb2c1f4f5c2"
+      },
+      "stderr": {
+        "file": "logs/04-elf-build-libicu.so.stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "label": "elf-build-libicu_jni.so",
+      "argv": [
+        "/usr/bin/readelf",
+        "--wide",
+        "--program-headers",
+        "--dynamic",
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/build/libicu_jni.so"
+      ],
+      "exit_code": 0,
+      "seconds": 0.001,
+      "stdout": {
+        "file": "logs/05-elf-build-libicu_jni.so.stdout.log",
+        "bytes": 3909,
+        "sha256": "21cfcb1248d8db8266c602f5d80abd840fb2ae4b48e51880927ef03263e2daa8"
+      },
+      "stderr": {
+        "file": "logs/05-elf-build-libicu_jni.so.stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "label": "elf-build-libicui18n.so",
+      "argv": [
+        "/usr/bin/readelf",
+        "--wide",
+        "--program-headers",
+        "--dynamic",
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/build/libicui18n.so"
+      ],
+      "exit_code": 0,
+      "seconds": 0.001,
+      "stdout": {
+        "file": "logs/06-elf-build-libicui18n.so.stdout.log",
+        "bytes": 3637,
+        "sha256": "1cf4c61d7c1705f15bdac5029620a430b260d2448c6945e7371bf647c9cf44d2"
+      },
+      "stderr": {
+        "file": "logs/06-elf-build-libicui18n.so.stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "label": "elf-build-libicuuc.so",
+      "argv": [
+        "/usr/bin/readelf",
+        "--wide",
+        "--program-headers",
+        "--dynamic",
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/build/libicuuc.so"
+      ],
+      "exit_code": 0,
+      "seconds": 0.001,
+      "stdout": {
+        "file": "logs/07-elf-build-libicuuc.so.stdout.log",
+        "bytes": 3638,
+        "sha256": "6d4857b2d31763d12de79013a01acc640c75a677578b8a5facff7739b3f541c3"
+      },
+      "stderr": {
+        "file": "logs/07-elf-build-libicuuc.so.stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "label": "elf-build-libjavacore.so",
+      "argv": [
+        "/usr/bin/readelf",
+        "--wide",
+        "--program-headers",
+        "--dynamic",
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/build/libjavacore.so"
+      ],
+      "exit_code": 0,
+      "seconds": 0.001,
+      "stdout": {
+        "file": "logs/08-elf-build-libjavacore.so.stdout.log",
+        "bytes": 4069,
+        "sha256": "173310e8f50ba96487942d8917c2bb48c95d7981f47bc4d8efbe125fb3c99eac"
+      },
+      "stderr": {
+        "file": "logs/08-elf-build-libjavacore.so.stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "label": "elf-build-libnativebridge.so",
+      "argv": [
+        "/usr/bin/readelf",
+        "--wide",
+        "--program-headers",
+        "--dynamic",
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/build/libnativebridge.so"
+      ],
+      "exit_code": 0,
+      "seconds": 0.001,
+      "stdout": {
+        "file": "logs/09-elf-build-libnativebridge.so.stdout.log",
+        "bytes": 3586,
+        "sha256": "1ca57d2057b757a64aca06a20164e978fb529e873f3f32aa6b8a172193b3789a"
+      },
+      "stderr": {
+        "file": "logs/09-elf-build-libnativebridge.so.stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "label": "elf-build-libnativehelper.so",
+      "argv": [
+        "/usr/bin/readelf",
+        "--wide",
+        "--program-headers",
+        "--dynamic",
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/build/libnativehelper.so"
+      ],
+      "exit_code": 0,
+      "seconds": 0.001,
+      "stdout": {
+        "file": "logs/10-elf-build-libnativehelper.so.stdout.log",
+        "bytes": 3159,
+        "sha256": "ba0c757efcb0b48233e0c0ab11646397523adacc2afe35a2272c09d559e42e38"
+      },
+      "stderr": {
+        "file": "logs/10-elf-build-libnativehelper.so.stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "label": "elf-build-libnativeloader.so",
+      "argv": [
+        "/usr/bin/readelf",
+        "--wide",
+        "--program-headers",
+        "--dynamic",
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/build/libnativeloader.so"
+      ],
+      "exit_code": 0,
+      "seconds": 0.001,
+      "stdout": {
+        "file": "logs/11-elf-build-libnativeloader.so.stdout.log",
+        "bytes": 3730,
+        "sha256": "24cda10775f6f85b1a2f90d848461061fb9c1bb51aad7a4a742f04b89584a31b"
+      },
+      "stderr": {
+        "file": "logs/11-elf-build-libnativeloader.so.stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "label": "elf-build-libopenjdk.so",
+      "argv": [
+        "/usr/bin/readelf",
+        "--wide",
+        "--program-headers",
+        "--dynamic",
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/build/libopenjdk.so"
+      ],
+      "exit_code": 0,
+      "seconds": 0.001,
+      "stdout": {
+        "file": "logs/12-elf-build-libopenjdk.so.stdout.log",
+        "bytes": 4033,
+        "sha256": "8477d339b54650414eefaeb4ce1377038fa22cd0f9911a4503382285b2e7613a"
+      },
+      "stderr": {
+        "file": "logs/12-elf-build-libopenjdk.so.stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "label": "elf-build-libopenjdkjvm.so",
+      "argv": [
+        "/usr/bin/readelf",
+        "--wide",
+        "--program-headers",
+        "--dynamic",
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/build/libopenjdkjvm.so"
+      ],
+      "exit_code": 0,
+      "seconds": 0.001,
+      "stdout": {
+        "file": "logs/13-elf-build-libopenjdkjvm.so.stdout.log",
+        "bytes": 3740,
+        "sha256": "d63e51230c89753f7ebdab9cd93155191d26ac18a449ff146bfd6abf2d703765"
+      },
+      "stderr": {
+        "file": "logs/13-elf-build-libopenjdkjvm.so.stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "label": "elf-build-libsigchain.so",
+      "argv": [
+        "/usr/bin/readelf",
+        "--wide",
+        "--program-headers",
+        "--dynamic",
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/build/libsigchain.so"
+      ],
+      "exit_code": 0,
+      "seconds": 0.001,
+      "stdout": {
+        "file": "logs/14-elf-build-libsigchain.so.stdout.log",
+        "bytes": 3512,
+        "sha256": "11db9feefd7d15965fad1f3918a5e5f2ab5a19a49c8997f758d9c2e57cee7fb1"
+      },
+      "stderr": {
+        "file": "logs/14-elf-build-libsigchain.so.stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "label": "elf-build-libunwindstack.so",
+      "argv": [
+        "/usr/bin/readelf",
+        "--wide",
+        "--program-headers",
+        "--dynamic",
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/build/libunwindstack.so"
+      ],
+      "exit_code": 0,
+      "seconds": 0.001,
+      "stdout": {
+        "file": "logs/15-elf-build-libunwindstack.so.stdout.log",
+        "bytes": 3989,
+        "sha256": "0222bcc4106d7e88061518e44a8ab8e0a76ef17bff0f83dde2d8557355d18270"
+      },
+      "stderr": {
+        "file": "logs/15-elf-build-libunwindstack.so.stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "label": "elf-foundation-build-libartbase.so",
+      "argv": [
+        "/usr/bin/readelf",
+        "--wide",
+        "--program-headers",
+        "--dynamic",
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/foundation/build/libartbase.so"
+      ],
+      "exit_code": 0,
+      "seconds": 0.001,
+      "stdout": {
+        "file": "logs/16-elf-foundation-build-libartbase.so.stdout.log",
+        "bytes": 3932,
+        "sha256": "61a6c7f30a52924c7baa4793063afdefd9aa02b28e3169b26dcf4f21168f5568"
+      },
+      "stderr": {
+        "file": "logs/16-elf-foundation-build-libartbase.so.stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "label": "elf-foundation-build-libartpalette-system.so",
+      "argv": [
+        "/usr/bin/readelf",
+        "--wide",
+        "--program-headers",
+        "--dynamic",
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/foundation/build/libartpalette-system.so"
+      ],
+      "exit_code": 0,
+      "seconds": 0.001,
+      "stdout": {
+        "file": "logs/17-elf-foundation-build-libartpalette-system.so.stdout.log",
+        "bytes": 3493,
+        "sha256": "bf62bb2e76d9fe02fcac3a3accc901db79b30b5473f34b2e5e30fc56b763d693"
+      },
+      "stderr": {
+        "file": "logs/17-elf-foundation-build-libartpalette-system.so.stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "label": "elf-foundation-build-libartpalette.so",
+      "argv": [
+        "/usr/bin/readelf",
+        "--wide",
+        "--program-headers",
+        "--dynamic",
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/foundation/build/libartpalette.so"
+      ],
+      "exit_code": 0,
+      "seconds": 0.001,
+      "stdout": {
+        "file": "logs/18-elf-foundation-build-libartpalette.so.stdout.log",
+        "bytes": 3620,
+        "sha256": "4c988251b154298459f9badc2ffc7343b5964b0fe4d0c625f725cc1cbf9e2fe9"
+      },
+      "stderr": {
+        "file": "logs/18-elf-foundation-build-libartpalette.so.stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "label": "elf-foundation-build-libbase.so",
+      "argv": [
+        "/usr/bin/readelf",
+        "--wide",
+        "--program-headers",
+        "--dynamic",
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/foundation/build/libbase.so"
+      ],
+      "exit_code": 0,
+      "seconds": 0.001,
+      "stdout": {
+        "file": "logs/19-elf-foundation-build-libbase.so.stdout.log",
+        "bytes": 3561,
+        "sha256": "e357e15c9915329f8138c53fa7b3f1261aba2f7a2269840e681a7ae0c69e9cb3"
+      },
+      "stderr": {
+        "file": "logs/19-elf-foundation-build-libbase.so.stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "label": "elf-foundation-build-libdexfile.so",
+      "argv": [
+        "/usr/bin/readelf",
+        "--wide",
+        "--program-headers",
+        "--dynamic",
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/foundation/build/libdexfile.so"
+      ],
+      "exit_code": 0,
+      "seconds": 0.001,
+      "stdout": {
+        "file": "logs/20-elf-foundation-build-libdexfile.so.stdout.log",
+        "bytes": 3910,
+        "sha256": "2a134a6a39464a81e7e5b0c6559616baedab0bf61fa80ca8dbdc429524b7bbb5"
+      },
+      "stderr": {
+        "file": "logs/20-elf-foundation-build-libdexfile.so.stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "label": "elf-foundation-build-liblog.so",
+      "argv": [
+        "/usr/bin/readelf",
+        "--wide",
+        "--program-headers",
+        "--dynamic",
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/foundation/build/liblog.so"
+      ],
+      "exit_code": 0,
+      "seconds": 0.001,
+      "stdout": {
+        "file": "logs/21-elf-foundation-build-liblog.so.stdout.log",
+        "bytes": 3325,
+        "sha256": "6dcf6d6fda904830ffc8cf7f962038fcc59f07fbca07ee1be631d32e1cdc42c5"
+      },
+      "stderr": {
+        "file": "logs/21-elf-foundation-build-liblog.so.stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "label": "elf-foundation-build-libprofile.so",
+      "argv": [
+        "/usr/bin/readelf",
+        "--wide",
+        "--program-headers",
+        "--dynamic",
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/foundation/build/libprofile.so"
+      ],
+      "exit_code": 0,
+      "seconds": 0.001,
+      "stdout": {
+        "file": "logs/22-elf-foundation-build-libprofile.so.stdout.log",
+        "bytes": 3912,
+        "sha256": "4d1bb6ec7180b81e93695f1d295ef4cdf7b2d374cf4e27eb60a1fc7e60981f7e"
+      },
+      "stderr": {
+        "file": "logs/22-elf-foundation-build-libprofile.so.stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "label": "elf-foundation-build-libziparchive.so",
+      "argv": [
+        "/usr/bin/readelf",
+        "--wide",
+        "--program-headers",
+        "--dynamic",
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/foundation/build/libziparchive.so"
+      ],
+      "exit_code": 0,
+      "seconds": 0.001,
+      "stdout": {
+        "file": "logs/23-elf-foundation-build-libziparchive.so.stdout.log",
+        "bytes": 3705,
+        "sha256": "5444880c6edc14a378b3af507485acf38d20f8fc2d851d3a589233da2520bdbc"
+      },
+      "stderr": {
+        "file": "logs/23-elf-foundation-build-libziparchive.so.stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "label": "palette-replay",
+      "argv": [
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/build/palette_vm_smoke"
+      ],
+      "exit_code": 0,
+      "seconds": 0.001,
+      "stdout": {
+        "file": "logs/24-palette-replay.stdout.log",
+        "bytes": 163,
+        "sha256": "0bd732f4ffc8cc7c546a5bc088da1ced925da7b0be8c0f15c3f42d403d163bb0"
+      },
+      "stderr": {
+        "file": "logs/24-palette-replay.stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "label": "vm-positive-replay",
+      "argv": [
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/build/vm-probe",
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/java/bootclasspath/core-oj.jar:/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/java/bootclasspath/core-libart.jar:/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/java/bootclasspath/okhttp.jar:/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/java/bootclasspath/bouncycastle.jar:/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/java/bootclasspath/apache-xml.jar:/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/java/bootclasspath/core-icu4j.jar:/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/java/bootclasspath/conscrypt.jar",
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/java-fixture.apk:/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/managed-worker.jar"
+      ],
+      "exit_code": 0,
+      "seconds": 0.117,
+      "stdout": {
+        "file": "logs/25-vm-positive-replay.stdout.log",
+        "bytes": 349,
+        "sha256": "ad8678517e48351488c27d1ac6661482c29c0a893f4092199ac2a6fb72c5b5d3"
+      },
+      "stderr": {
+        "file": "logs/25-vm-positive-replay.stderr.log",
+        "bytes": 2062,
+        "sha256": "e3e4250f69a5536859b6fbcc6c9dbd0800cb22c8cfaffc855ec94b70f5ddbbf3"
+      }
+    },
+    {
+      "label": "vm-missing-replay",
+      "argv": [
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/build/vm-probe",
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/java/bootclasspath/core-oj.jar:/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/java/bootclasspath/core-libart.jar:/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/java/bootclasspath/okhttp.jar:/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/java/bootclasspath/bouncycastle.jar:/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/java/bootclasspath/apache-xml.jar:/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/java/bootclasspath/core-icu4j.jar:/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/java/bootclasspath/conscrypt.jar",
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/missing-app.apk:/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/managed-worker.jar"
+      ],
+      "exit_code": 2,
+      "seconds": 0.123,
+      "stdout": {
+        "file": "logs/26-vm-missing-replay.stdout.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stderr": {
+        "file": "logs/26-vm-missing-replay.stderr.log",
+        "bytes": 1993,
+        "sha256": "b7550882586d80151f97e6fdaba0e104de6440d98ac34f6e6e87494896a8108d"
+      }
+    },
+    {
+      "label": "vm-corrupt-replay",
+      "argv": [
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/build/vm-probe",
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/java/bootclasspath/core-oj.jar:/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/java/bootclasspath/core-libart.jar:/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/java/bootclasspath/okhttp.jar:/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/java/bootclasspath/bouncycastle.jar:/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/java/bootclasspath/apache-xml.jar:/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/java/bootclasspath/core-icu4j.jar:/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/java/bootclasspath/conscrypt.jar",
+        "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/generated-corrupted-app.jar:/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/managed-worker.jar"
+      ],
+      "exit_code": 2,
+      "seconds": 0.114,
+      "stdout": {
+        "file": "logs/27-vm-corrupt-replay.stdout.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stderr": {
+        "file": "logs/27-vm-corrupt-replay.stderr.log",
+        "bytes": 2420,
+        "sha256": "82cb511411702f27d96c2290b2c4be45abbe87efd90031f6f5632b552dd9e2ca"
+      }
+    }
+  ],
+  "archive": {
+    "bytes": 42875038,
+    "sha256": "e37accc33f1f38790bddab6077876e35696be505c74df452b11c2df727b9fff0"
+  },
+  "zip": {
+    "members": 158,
+    "expanded_bytes": 113887836
+  },
+  "source_report_sha256": "ad5ed239e8edffe12751a4e2568514d0afe320f253cd2e777e03a92a9f557fbf",
+  "original_raw_stream_logs_verified": 80,
+  "elf_hardening": [
+    {
+      "file": "build/libandroidio.so",
+      "elf_type_dyn": true,
+      "gnu_stack_present": true,
+      "stack_read_write": true,
+      "stack_non_executable": true,
+      "gnu_relro": true,
+      "bind_now": true,
+      "no_textrel": true,
+      "no_writable_executable_loads": true,
+      "program_headers_checked": 9,
+      "load_segments_checked": 4,
+      "metadata_only": true,
+      "sha256": "1f147e495cdd7dd85e1fe6e34910a6ff175f9812bbdf0a96cd3d3c50d4cff3e2"
+    },
+    {
+      "file": "build/libart.so",
+      "elf_type_dyn": true,
+      "gnu_stack_present": true,
+      "stack_read_write": true,
+      "stack_non_executable": true,
+      "gnu_relro": true,
+      "bind_now": true,
+      "no_textrel": true,
+      "no_writable_executable_loads": true,
+      "program_headers_checked": 10,
+      "load_segments_checked": 4,
+      "metadata_only": true,
+      "sha256": "357af640e0c91c8888964751918577e26773927895dc9bf62c0e0930a7ca6555"
+    },
+    {
+      "file": "build/libartpalette-system.so",
+      "elf_type_dyn": true,
+      "gnu_stack_present": true,
+      "stack_read_write": true,
+      "stack_non_executable": true,
+      "gnu_relro": true,
+      "bind_now": true,
+      "no_textrel": true,
+      "no_writable_executable_loads": true,
+      "program_headers_checked": 10,
+      "load_segments_checked": 4,
+      "metadata_only": true,
+      "sha256": "fc0109b4b350fc9367f32494dd64853886a68d19a5869782996ac958fad883ad"
+    },
+    {
+      "file": "build/libicu.so",
+      "elf_type_dyn": true,
+      "gnu_stack_present": true,
+      "stack_read_write": true,
+      "stack_non_executable": true,
+      "gnu_relro": true,
+      "bind_now": true,
+      "no_textrel": true,
+      "no_writable_executable_loads": true,
+      "program_headers_checked": 9,
+      "load_segments_checked": 4,
+      "metadata_only": true,
+      "sha256": "b021de72500c413fbaf6ec27ea8c459b4e5affceafc594d9bba9ddf9eca27ea9"
+    },
+    {
+      "file": "build/libicu_jni.so",
+      "elf_type_dyn": true,
+      "gnu_stack_present": true,
+      "stack_read_write": true,
+      "stack_non_executable": true,
+      "gnu_relro": true,
+      "bind_now": true,
+      "no_textrel": true,
+      "no_writable_executable_loads": true,
+      "program_headers_checked": 9,
+      "load_segments_checked": 4,
+      "metadata_only": true,
+      "sha256": "ca5975e4a93f89638756745c1e12135cd56688bbedc23ab382ad1e28ca6f2366"
+    },
+    {
+      "file": "build/libicui18n.so",
+      "elf_type_dyn": true,
+      "gnu_stack_present": true,
+      "stack_read_write": true,
+      "stack_non_executable": true,
+      "gnu_relro": true,
+      "bind_now": true,
+      "no_textrel": true,
+      "no_writable_executable_loads": true,
+      "program_headers_checked": 9,
+      "load_segments_checked": 4,
+      "metadata_only": true,
+      "sha256": "438b4b1dfa1b08c7e58783bc45d73c73efa901baf99698ec25025f3e6079afea"
+    },
+    {
+      "file": "build/libicuuc.so",
+      "elf_type_dyn": true,
+      "gnu_stack_present": true,
+      "stack_read_write": true,
+      "stack_non_executable": true,
+      "gnu_relro": true,
+      "bind_now": true,
+      "no_textrel": true,
+      "no_writable_executable_loads": true,
+      "program_headers_checked": 9,
+      "load_segments_checked": 4,
+      "metadata_only": true,
+      "sha256": "ce6430a44e96aeb091f60b7589d5577e86c9b627336edff7744bd8e00ac414a5"
+    },
+    {
+      "file": "build/libjavacore.so",
+      "elf_type_dyn": true,
+      "gnu_stack_present": true,
+      "stack_read_write": true,
+      "stack_non_executable": true,
+      "gnu_relro": true,
+      "bind_now": true,
+      "no_textrel": true,
+      "no_writable_executable_loads": true,
+      "program_headers_checked": 9,
+      "load_segments_checked": 4,
+      "metadata_only": true,
+      "sha256": "61d6cd4c11f5d7579cf2a6a56dea7ae4cbd091c5429486ba5252726a93d92ed1"
+    },
+    {
+      "file": "build/libnativebridge.so",
+      "elf_type_dyn": true,
+      "gnu_stack_present": true,
+      "stack_read_write": true,
+      "stack_non_executable": true,
+      "gnu_relro": true,
+      "bind_now": true,
+      "no_textrel": true,
+      "no_writable_executable_loads": true,
+      "program_headers_checked": 9,
+      "load_segments_checked": 4,
+      "metadata_only": true,
+      "sha256": "d4b295e8dc95e8419dc8339314837503d18297ddd2b83bf8882c76560f62a55f"
+    },
+    {
+      "file": "build/libnativehelper.so",
+      "elf_type_dyn": true,
+      "gnu_stack_present": true,
+      "stack_read_write": true,
+      "stack_non_executable": true,
+      "gnu_relro": true,
+      "bind_now": true,
+      "no_textrel": true,
+      "no_writable_executable_loads": true,
+      "program_headers_checked": 9,
+      "load_segments_checked": 4,
+      "metadata_only": true,
+      "sha256": "7580b94d0a4525017f915c985fa468c8d8a891b272036f1e9d1a1a6bdbc6acd9"
+    },
+    {
+      "file": "build/libnativeloader.so",
+      "elf_type_dyn": true,
+      "gnu_stack_present": true,
+      "stack_read_write": true,
+      "stack_non_executable": true,
+      "gnu_relro": true,
+      "bind_now": true,
+      "no_textrel": true,
+      "no_writable_executable_loads": true,
+      "program_headers_checked": 9,
+      "load_segments_checked": 4,
+      "metadata_only": true,
+      "sha256": "0db70d666cec078d3925c5ae023bf3da4415ee3f2c777104095ca157d8851971"
+    },
+    {
+      "file": "build/libopenjdk.so",
+      "elf_type_dyn": true,
+      "gnu_stack_present": true,
+      "stack_read_write": true,
+      "stack_non_executable": true,
+      "gnu_relro": true,
+      "bind_now": true,
+      "no_textrel": true,
+      "no_writable_executable_loads": true,
+      "program_headers_checked": 9,
+      "load_segments_checked": 4,
+      "metadata_only": true,
+      "sha256": "0beba55206e11d185f352db7f8aa2897f16db733dea4f56a008ae66ad1906bcd"
+    },
+    {
+      "file": "build/libopenjdkjvm.so",
+      "elf_type_dyn": true,
+      "gnu_stack_present": true,
+      "stack_read_write": true,
+      "stack_non_executable": true,
+      "gnu_relro": true,
+      "bind_now": true,
+      "no_textrel": true,
+      "no_writable_executable_loads": true,
+      "program_headers_checked": 9,
+      "load_segments_checked": 4,
+      "metadata_only": true,
+      "sha256": "1125a446625af59e0efc9c540ece01e287d57c0abaf392aa4a0017742d77370e"
+    },
+    {
+      "file": "build/libsigchain.so",
+      "elf_type_dyn": true,
+      "gnu_stack_present": true,
+      "stack_read_write": true,
+      "stack_non_executable": true,
+      "gnu_relro": true,
+      "bind_now": true,
+      "no_textrel": true,
+      "no_writable_executable_loads": true,
+      "program_headers_checked": 9,
+      "load_segments_checked": 4,
+      "metadata_only": true,
+      "sha256": "152d5e8b2c1b479e27b77bdffb3f93a8a62ebe401cdd4baeb05111e501eab7a7"
+    },
+    {
+      "file": "build/libunwindstack.so",
+      "elf_type_dyn": true,
+      "gnu_stack_present": true,
+      "stack_read_write": true,
+      "stack_non_executable": true,
+      "gnu_relro": true,
+      "bind_now": true,
+      "no_textrel": true,
+      "no_writable_executable_loads": true,
+      "program_headers_checked": 10,
+      "load_segments_checked": 4,
+      "metadata_only": true,
+      "sha256": "b0c8600b275b43a663ca7983af03ecfb1685796980d7148c394af5895673c640"
+    },
+    {
+      "file": "foundation/build/libartbase.so",
+      "elf_type_dyn": true,
+      "gnu_stack_present": true,
+      "stack_read_write": true,
+      "stack_non_executable": true,
+      "gnu_relro": true,
+      "bind_now": true,
+      "no_textrel": true,
+      "no_writable_executable_loads": true,
+      "program_headers_checked": 9,
+      "load_segments_checked": 4,
+      "metadata_only": true,
+      "sha256": "6678521502dd91dcce9a5caa4a294794a2fe5e97b6d1aface4016516d7d3065d"
+    },
+    {
+      "file": "foundation/build/libartpalette-system.so",
+      "elf_type_dyn": true,
+      "gnu_stack_present": true,
+      "stack_read_write": true,
+      "stack_non_executable": true,
+      "gnu_relro": true,
+      "bind_now": true,
+      "no_textrel": true,
+      "no_writable_executable_loads": true,
+      "program_headers_checked": 10,
+      "load_segments_checked": 4,
+      "metadata_only": true,
+      "sha256": "23e32fdc681e77bad4b88f387c22e286f344d868e55438cf556b865e9b36aa01"
+    },
+    {
+      "file": "foundation/build/libartpalette.so",
+      "elf_type_dyn": true,
+      "gnu_stack_present": true,
+      "stack_read_write": true,
+      "stack_non_executable": true,
+      "gnu_relro": true,
+      "bind_now": true,
+      "no_textrel": true,
+      "no_writable_executable_loads": true,
+      "program_headers_checked": 9,
+      "load_segments_checked": 4,
+      "metadata_only": true,
+      "sha256": "6c1788c23846fe0d1736ad7f9d7844596eeeb877a55791786b287ee60783ecd9"
+    },
+    {
+      "file": "foundation/build/libbase.so",
+      "elf_type_dyn": true,
+      "gnu_stack_present": true,
+      "stack_read_write": true,
+      "stack_non_executable": true,
+      "gnu_relro": true,
+      "bind_now": true,
+      "no_textrel": true,
+      "no_writable_executable_loads": true,
+      "program_headers_checked": 9,
+      "load_segments_checked": 4,
+      "metadata_only": true,
+      "sha256": "5828c307b64a179a25117ae5a82e57154d212d4b38d190bec34467af45ef998c"
+    },
+    {
+      "file": "foundation/build/libdexfile.so",
+      "elf_type_dyn": true,
+      "gnu_stack_present": true,
+      "stack_read_write": true,
+      "stack_non_executable": true,
+      "gnu_relro": true,
+      "bind_now": true,
+      "no_textrel": true,
+      "no_writable_executable_loads": true,
+      "program_headers_checked": 9,
+      "load_segments_checked": 4,
+      "metadata_only": true,
+      "sha256": "ecb365bb89498b83ec979675267535364670f9f05f11ba7358517d35e89c98da"
+    },
+    {
+      "file": "foundation/build/liblog.so",
+      "elf_type_dyn": true,
+      "gnu_stack_present": true,
+      "stack_read_write": true,
+      "stack_non_executable": true,
+      "gnu_relro": true,
+      "bind_now": true,
+      "no_textrel": true,
+      "no_writable_executable_loads": true,
+      "program_headers_checked": 9,
+      "load_segments_checked": 4,
+      "metadata_only": true,
+      "sha256": "7cbcf1dbfc04517b17670f0eec29bd072b4713f306609956f3136a76fd618bc4"
+    },
+    {
+      "file": "foundation/build/libprofile.so",
+      "elf_type_dyn": true,
+      "gnu_stack_present": true,
+      "stack_read_write": true,
+      "stack_non_executable": true,
+      "gnu_relro": true,
+      "bind_now": true,
+      "no_textrel": true,
+      "no_writable_executable_loads": true,
+      "program_headers_checked": 9,
+      "load_segments_checked": 4,
+      "metadata_only": true,
+      "sha256": "d2aa96f04102c1a839a1717d94510043ec6f43c6192ae994c7ff9fb6ce80fb87"
+    },
+    {
+      "file": "foundation/build/libziparchive.so",
+      "elf_type_dyn": true,
+      "gnu_stack_present": true,
+      "stack_read_write": true,
+      "stack_non_executable": true,
+      "gnu_relro": true,
+      "bind_now": true,
+      "no_textrel": true,
+      "no_writable_executable_loads": true,
+      "program_headers_checked": 9,
+      "load_segments_checked": 4,
+      "metadata_only": true,
+      "sha256": "7126490ec49747b681efba268bb10b7f56719f967394fbaf4d068d3fd92ccae2"
+    }
+  ],
+  "palette": {
+    "status": "linux-host-palette-verified",
+    "checks": 15,
+    "kernel_nice_verified": true,
+    "errno_propagated": true,
+    "unsupported_preserved": true,
+    "priority_raise_denied": true
+  },
+  "loaded_libart": {
+    "file": "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/build/libart.so",
+    "sha256": "357af640e0c91c8888964751918577e26773927895dc9bf62c0e0930a7ca6555"
+  },
+  "probe": {
+    "status": "real-art-java-executed",
+    "vm_created": true,
+    "answer": 42,
+    "dynamic_add_cases": 4,
+    "vm_destroyed": true,
+    "array_hash_checked": true,
+    "java_exception_checked": true,
+    "jni_non_instantiable_cases": 3,
+    "thread_joined": true,
+    "thread_result_checked": true,
+    "allocated_bytes": 67108864,
+    "gc_requested": true,
+    "android_activity_started": false,
+    "windows_runtime": false
+  },
+  "generated_negative": {
+    "file": "generated-corrupted-app.jar",
+    "sha256": "d2ef0ef49369953586dab195d8d96087330795b56edf8564d650c73d4777c583",
+    "semantics": "Original DEX with first four bytes BAD!, ZIP_STORED; new deterministic ZIP timestamp",
+    "original_zip_bytes_reproduced": false
+  },
+  "before_after_input_hashes": {
+    "build/libandroidio.so": "1f147e495cdd7dd85e1fe6e34910a6ff175f9812bbdf0a96cd3d3c50d4cff3e2",
+    "build/libart.so": "357af640e0c91c8888964751918577e26773927895dc9bf62c0e0930a7ca6555",
+    "build/libartpalette-system.so": "fc0109b4b350fc9367f32494dd64853886a68d19a5869782996ac958fad883ad",
+    "build/libicu.so": "b021de72500c413fbaf6ec27ea8c459b4e5affceafc594d9bba9ddf9eca27ea9",
+    "build/libicu_jni.so": "ca5975e4a93f89638756745c1e12135cd56688bbedc23ab382ad1e28ca6f2366",
+    "build/libicui18n.so": "438b4b1dfa1b08c7e58783bc45d73c73efa901baf99698ec25025f3e6079afea",
+    "build/libicuuc.so": "ce6430a44e96aeb091f60b7589d5577e86c9b627336edff7744bd8e00ac414a5",
+    "build/libjavacore.so": "61d6cd4c11f5d7579cf2a6a56dea7ae4cbd091c5429486ba5252726a93d92ed1",
+    "build/libnativebridge.so": "d4b295e8dc95e8419dc8339314837503d18297ddd2b83bf8882c76560f62a55f",
+    "build/libnativehelper.so": "7580b94d0a4525017f915c985fa468c8d8a891b272036f1e9d1a1a6bdbc6acd9",
+    "build/libnativeloader.so": "0db70d666cec078d3925c5ae023bf3da4415ee3f2c777104095ca157d8851971",
+    "build/libopenjdk.so": "0beba55206e11d185f352db7f8aa2897f16db733dea4f56a008ae66ad1906bcd",
+    "build/libopenjdkjvm.so": "1125a446625af59e0efc9c540ece01e287d57c0abaf392aa4a0017742d77370e",
+    "build/libsigchain.so": "152d5e8b2c1b479e27b77bdffb3f93a8a62ebe401cdd4baeb05111e501eab7a7",
+    "build/libunwindstack.so": "b0c8600b275b43a663ca7983af03ecfb1685796980d7148c394af5895673c640",
+    "foundation/build/libartbase.so": "6678521502dd91dcce9a5caa4a294794a2fe5e97b6d1aface4016516d7d3065d",
+    "foundation/build/libartpalette-system.so": "23e32fdc681e77bad4b88f387c22e286f344d868e55438cf556b865e9b36aa01",
+    "foundation/build/libartpalette.so": "6c1788c23846fe0d1736ad7f9d7844596eeeb877a55791786b287ee60783ecd9",
+    "foundation/build/libbase.so": "5828c307b64a179a25117ae5a82e57154d212d4b38d190bec34467af45ef998c",
+    "foundation/build/libdexfile.so": "ecb365bb89498b83ec979675267535364670f9f05f11ba7358517d35e89c98da",
+    "foundation/build/liblog.so": "7cbcf1dbfc04517b17670f0eec29bd072b4713f306609956f3136a76fd618bc4",
+    "foundation/build/libprofile.so": "d2aa96f04102c1a839a1717d94510043ec6f43c6192ae994c7ff9fb6ce80fb87",
+    "foundation/build/libziparchive.so": "7126490ec49747b681efba268bb10b7f56719f967394fbaf4d068d3fd92ccae2",
+    "java/bootclasspath/core-oj.jar": "d377eb6b064a58ab1f6fb1da895620786ce4f1bccc5f783a46bf2d8f3eccaa85",
+    "java/bootclasspath/core-libart.jar": "ebda06143204c3b29b448146fff5e84314f888e8ac907a44577c07f7145d1a1c",
+    "java/bootclasspath/okhttp.jar": "d136616f66ef76733398d59911f437a8e5879a6e726c00a632007f86fd60342e",
+    "java/bootclasspath/bouncycastle.jar": "94d94763a7eaa566cc211ad84e2dfc39934b83cfe73f0269f92ad762b71baf15",
+    "java/bootclasspath/apache-xml.jar": "2031499e573a188943bcb90d616b866df3fab9bc131d46b4f1efe3da0ee5b923",
+    "java/bootclasspath/core-icu4j.jar": "88aab3ce77eeaea1f7dafad1d5e59a7b92edf02bfdd99ece56b6059c19e5940d",
+    "java/bootclasspath/conscrypt.jar": "e7e5b3709fb1a2ef70250d07ad3c6f1c6afd1004ae8a7bbfe5b71303c5e842ad",
+    "build/vm-probe": "e23b928a0c54505ed162d2a1289c7a47ad62ec7ac5e27cacd96406461fdac967",
+    "build/palette_vm_smoke": "2b49b4330ed823a9a6c5e44846ca8f456ad358bdc1aa92613847eb5425884644",
+    "managed-worker.jar": "d29a251764a45e14d550e94e021f435ae80d6ffec103a3b52482197506d521ea",
+    "java-fixture.apk": "0829d256c44fe4c83ae8fc2d10ba37ff2982d9c5dd289d9f4e178619133671c6",
+    "runtime/i18n/etc/icu/icudt76l.dat": "c5450087565eb20ca37d70af5ef53a99a4c8e2e3da17c9140582b685f06d980f"
+  },
+  "replay_exit_codes": [
+    0,
+    0,
+    2,
+    2
+  ],
+  "verified_counts": {
+    "runtime_libraries": 15,
+    "foundation_libraries": 8,
+    "boot_jars": 7,
+    "source_commands": 40,
+    "source_raw_logs": 80,
+    "repeated_elf_checks": 23
+  }
+}

@@ -1,0 +1,152 @@
+{
+  "schema": 1,
+  "date": "2026-12-02",
+  "repository": "4pdara/androdos",
+  "code_commit": "9c6e89bfcbfc99a2aca3944d4235d3c19eb7e2c4",
+  "status": "clean-security-ci-and-exact-artifact-replay-passed",
+  "scope": "Linux x64 original ART JNI interpreter; locally built trusted Java fixture only",
+  "ci": {
+    "run_id": 46855893612,
+    "job_id": 143372216696,
+    "url": "https://github.com/4pdara/androdos/actions/runs/46855893612",
+    "conclusion": "success",
+    "artifact": {
+      "id": 15593183034,
+      "name": "art-vm-linux-x64-trusted-fixture",
+      "bytes": 42875038,
+      "digest": "sha256:e37accc33f1f38790bddab6077876e35696be505c74df452b11c2df727b9fff0"
+    },
+    "report_sha256": "ad5ed239e8edffe12751a4e2568514d0afe320f253cd2e777e03a92a9f557fbf"
+  },
+  "original_art_commit": "ed6c006bd06ae060bd9698fd2cb25c4865512ec3",
+  "build_evidence": "evidence/security-ci-build-report.json",
+  "probe": {
+    "status": "real-art-java-executed",
+    "vm_created": true,
+    "answer": 42,
+    "dynamic_add_cases": 4,
+    "vm_destroyed": true,
+    "array_hash_checked": true,
+    "java_exception_checked": true,
+    "jni_non_instantiable_cases": 3,
+    "thread_joined": true,
+    "thread_result_checked": true,
+    "allocated_bytes": 67108864,
+    "gc_requested": true,
+    "android_activity_started": false,
+    "windows_runtime": false
+  },
+  "checks": {
+    "recorded_commands": 40,
+    "all_expected_exit_codes": true,
+    "runtime_shared_libraries": 15,
+    "foundation_shared_libraries": 8,
+    "android_boot_libraries": 7,
+    "elf_hardening_verified": true,
+    "elf_libraries_checked": 23,
+    "zero_init_verified": true,
+    "compiler_linked": true,
+    "negative_tests": [
+      {
+        "case": "missing-app-classpath",
+        "expected_exit": 2,
+        "passed": true
+      },
+      {
+        "case": "corrupted-dex-app-classpath",
+        "expected_exit": 2,
+        "passed": true,
+        "sha256": "450967648ff4b40d72cae690655648cbfe1a3c624b28149ad7ad90001d53b1b9"
+      }
+    ],
+    "independently_verified_raw_stream_logs": 136
+  },
+  "source_backports": [
+    {
+      "file": "art/runtime/jni/jni_internal.cc",
+      "cve": "CVE-2025-48543",
+      "upstream_commit": "3eb64751e5a7e69b06a0979edbdfe9c4d503ea57",
+      "original_sha256": "e34497154c1aabcb1162817a2d980d4afaebe6b47b963ce8438d3e09b7d7b312",
+      "patched_sha256": "607e5359344d5ecb54458fbb0d777bfcf8640532a0a1d79406eab6786a719fb3"
+    },
+    {
+      "file": "art/runtime/jni/check_jni.cc",
+      "cve": "CVE-2025-48543",
+      "upstream_commit": "3eb64751e5a7e69b06a0979edbdfe9c4d503ea57",
+      "original_sha256": "7b4285888361212cb6587b26841e276896908de0266783d540b5f8567cbf2150",
+      "patched_sha256": "12006663e4fdbbfc085a86039d373c60ddf966c515478f9408155cedc9cc31c4"
+    },
+    {
+      "file": "art/runtime/runtime_image.cc",
+      "cve": "CVE-2026-28664",
+      "upstream_commit": "70be2043e6dbcd080b82022a3dee030de7caad80",
+      "original_sha256": "b3798b52186a61aefd243c30e536932cf6a5d8c8d16271585c88b6be4fc15969",
+      "patched_sha256": "c80576d04862e1c4996707c41de73197f9d7e80013e9570a416f50055a486056"
+    }
+  ],
+  "native_compilation_contract": {
+    "automatic_stack_initialization": "zero",
+    "zero_init_verified": true,
+    "c_and_cxx_units": 1351,
+    "assembly_units_exempt": 6,
+    "compile_commands_sha256": "f902b1caefa0ba21104b7e265030f07f381a8216d9e43e646ebf96092cf30cd8"
+  },
+  "art_library": {
+    "file": "/home/runner/work/androdos/androdos/artifacts/art-vm-result/build/libart.so",
+    "sha256": "357af640e0c91c8888964751918577e26773927895dc9bf62c0e0930a7ca6555"
+  },
+  "probe_sha256": "e23b928a0c54505ed162d2a1289c7a47ad62ec7ac5e27cacd96406461fdac967",
+  "limits": {
+    "full_android_apk_lifecycle": false,
+    "android_activity_started": false,
+    "windows_java_runtime": false,
+    "appcontainer_for_this_vm": false,
+    "arbitrary_apk_supported": false,
+    "public_beta_ready": false,
+    "runtime_app_image_path_exercised": false,
+    "comprehensive_android_security_patch_level_claimed": false
+  },
+  "next_work": [
+    "Port required ART system contracts into the independent Windows engine.",
+    "Integrate Java execution with APK loading, Android framework services and Activity lifecycle.",
+    "Validate rendering/input and isolation for a Java Activity on Windows before expanding app compatibility."
+  ],
+  "artifact_replay": {
+    "code_commit": "8b10e38a6e8f5f9e20e127dcd3ce0d4dc934381e",
+    "run_id": 46861141955,
+    "job_id": 143390440599,
+    "url": "https://github.com/4pdara/androdos/actions/runs/46861141955",
+    "conclusion": "success",
+    "status": "verified-and-replayed",
+    "verified_counts": {
+      "runtime_libraries": 15,
+      "foundation_libraries": 8,
+      "boot_jars": 7,
+      "source_commands": 40,
+      "source_raw_logs": 80,
+      "repeated_elf_checks": 23
+    },
+    "replay_exit_codes": [
+      0,
+      0,
+      2,
+      2
+    ],
+    "report": "evidence/security-ci-artifact-replay.json",
+    "artifact": {
+      "id": 15594061144,
+      "bytes": 43914644,
+      "digest": "sha256:efd4f0a9d9116d0d5d517f390eb4fa624486f8c6561c64f34b861bf8ced5412b"
+    },
+    "report_sha256": "13a8d9b58ff2a7c53a42855d7897dc25d93d6e98e12dd3bd24c774dd1b0b15fa"
+  },
+  "independent_security_review": "security-review.json",
+  "local_audit_tests": {
+    "python_syntax": true,
+    "root_zip_integrity_cases": 6,
+    "independent_security_agent_zip_cases": 13,
+    "native_agent_zip_cases": 9,
+    "native_agent_credential_stripping_test": true
+  },
+  "independent_security_review_sha256": "903fc1761d3cb4f3196827790bfdec38f65a19fb4e9175bc589ae02cf0154c3e"
+}

@@ -1,0 +1,733 @@
+{
+  "schema": 1,
+  "kind": "Independent ART VM source, build-integrity and host-port security review",
+  "reviewed_at_utc": "2026-12-02T10:29:16.932850+00:00",
+  "review_status": "passed-for-trusted-Linux-host-Java-fixture; selected-security-backports-and-exact-artifact-replay-verified",
+  "scope": {
+    "platform": "Linux x64 build-host reference ART",
+    "inputs": "Repository-trusted, source-built boot jars and locally built signed Java development fixture",
+    "external_reports_are_authenticated": false,
+    "arbitrary_apk_supported": false,
+    "android_activity_or_ui_supported": false,
+    "windows_runtime_verified": false,
+    "windows_appcontainer_or_other_isolation_verified": false,
+    "ordinary_host_process": true,
+    "scope_note": "Earlier Windows native-only fixture evidence does not establish isolation or APK support for this Linux ART path.",
+    "trusted_fixture_java_execution_verified": true,
+    "verification_basis": "Independent source review and earlier development VM execution; independently fetched both completed CI job reports; directly downloaded and hashed both final ZIP artifacts, 30 original DSOs/boot jars and 136 raw stream logs; independently ran actual readelf plus pinned helper over all 23 original DSOs. Separate-runner exact-binary replay was executed by CI, not by the security reviewer.",
+    "public_beta_ready": false
+  },
+  "findings": {
+    "conclusion": "No unresolved acceptance blocker remains in the reviewed trusted Linux host fixture scope. Both selected official ART security fixes are source/hash/build verified; three JNI allocation exception regressions pass with CheckJNI enabled. All 23 DSOs pass actual hardening metadata checks, and the downloaded exact artifact passes a separate CI runner without recompilation. This does not certify hostile arbitrary APKs or comprehensive Android security bulletin coverage.",
+    "resolved_integrity_items": [
+      "Canonical Java archive paths and duplicate rejection",
+      "Actual gzip metadata/payload expansion and member/path limits",
+      "Materialized-link bytes bounded in Java extraction",
+      "Every emitted javac class must survive D8, allowing separately counted synthetic extras",
+      "Canonical input/output overlap checks and cross-component ART revision equality",
+      "Exact original and patched hashes for six anchored host compatibility corrections",
+      "Stateful managed-worker result required after thread join",
+      "Actual JNI_CreateJavaVM library origin and libart DT_NEEDED required",
+      "Missing/corrupted app classpaths must return exact rejection outcomes before final success"
+    ],
+    "test_honesty": [
+      "Compiler is linked from original source; JIT disabled by explicit interpreter options, not omitted.",
+      "Source compilation and input verification are not Java execution.",
+      "GC request flag alone does not prove collection; development log separately showed a collection.",
+      "Build reports are trusted pipeline evidence, not signatures accepting arbitrary external publishers."
+    ],
+    "current_acceptance_blockers": [],
+    "resolved_security_items": [
+      {
+        "id": "CVE-2025-48543",
+        "status": "exact-two-file-backport-and-three-CheckJNI-regressions-verified"
+      },
+      {
+        "id": "CVE-2026-28664",
+        "status": "exact-source-backport-and-compilation-verified",
+        "runtime_app_image_path_exercised": false
+      },
+      {
+        "id": "executable-GNU_STACK",
+        "status": "noexecstack-link-policy-and-all23actualDSOs-verified"
+      }
+    ]
+  },
+  "independent_checks": [
+    {
+      "id": "source-import-adversarial",
+      "status": "passed",
+      "cases": 16,
+      "positive_baselines": 2,
+      "negative_cases": 14,
+      "command": "PYTHONDONTWRITEBYTECODE=1 python scripts/art-vm-source-tests.py",
+      "network_used": false,
+      "coverage": [
+        "Java/native traversal",
+        "Normalized alias or duplicate",
+        "Long PAX path",
+        "Raw PAX metadata expansion budget",
+        "Changed pinned content",
+        "Java materialized-link fan-out budget",
+        "Native failure cleanup",
+        "Existing native output preserved",
+        "Java main keeps blocked status and no usable bootclasspath"
+      ],
+      "budgets_scaled_for_tiny_test_archives": true
+    },
+    {
+      "id": "native-compile-contract",
+      "status": "passed",
+      "cases": 10,
+      "positive_cases": 2,
+      "negative_cases": 8,
+      "method": "Imported verify_compile_contract and exercised temporary compile_commands.json records; no compiler process launched.",
+      "positive_coverage": [
+        "Zero flag with assembly exemption",
+        "Shell-quoted command-string parsing"
+      ],
+      "negative_coverage": [
+        "Missing zero flag",
+        "Conflicting pattern flag",
+        "Conflicting uninitialized flag",
+        "stop-after limit",
+        "max-size limit",
+        "Assembly-only database",
+        "Unknown source language",
+        "Malformed argument list"
+      ]
+    },
+    {
+      "id": "development-palette-kernel-smoke",
+      "status": "passed",
+      "cases": 15,
+      "exit_code": 0,
+      "result": {
+        "status": "linux-host-palette-verified",
+        "kernel_nice_verified": true,
+        "errno_propagated": true,
+        "unsupported_preserved": true,
+        "priority_raise_denied": true
+      },
+      "test_binary_sha256": "e65e95a3e73e3ea2077f576c7c2cb41c619e617536d9d6b197f22e206d2bdb33",
+      "backend_binary_sha256": "ef013addaa125a3b43d0d5772cc1955fb0206ac19d3e0e7708dffd4969bed4de",
+      "runtime_library_search": "Development build, zero-initialized foundation, staged libc++19 runtime",
+      "scope": "Development host backend only; not a fresh end-to-end VM or CI result."
+    },
+    {
+      "id": "original-compiler-closure",
+      "status": "passed",
+      "original_compiler_units": 85,
+      "cmake_and_profile_source_sets_equal": true,
+      "compiled_source_hash_mismatches": 0,
+      "original_blueprint_hash_matches": true,
+      "original_disassembler_units": 2,
+      "original_operator_headers": 5,
+      "jit_create_implementation": "art/compiler/jit/jit_compiler.cc",
+      "intrinsics_ostream_implementation": "art/compiler/optimizing/intrinsics.cc"
+    },
+    {
+      "id": "additional-native-sources",
+      "status": "passed",
+      "archives": 15,
+      "files_checked": 19792,
+      "size_or_sha256_mismatches": 0
+    },
+    {
+      "id": "original-zero-initialization-contract",
+      "status": "passed",
+      "upstream_project": "platform/build/soong",
+      "upstream_commit": "533c3c2c9166b49caa556518bb547d8f9acf9594",
+      "upstream_file": "cc/config/global.go",
+      "original_sha256": "e6e3157ec2c03f447926f957e7cf7713c81546b990c470610652bcc6f39b5f8a",
+      "verified_lines": [
+        417,
+        433
+      ],
+      "required_c_and_cxx_flag": "-ftrivial-auto-var-init=zero",
+      "assembly_exempt": true,
+      "runtime_validation_relaxed": false
+    },
+    {
+      "id": "original-offset-warning-policy",
+      "status": "passed",
+      "upstream_file": "art/build/Android.bp",
+      "upstream_art_commit": "ed6c006bd06ae060bd9698fd2cb25c4865512ec3",
+      "original_sha256": "723c4390b7544741711fb2456c2463c036df3c6deb7607457e8429d41b099f7c",
+      "line": 130,
+      "flag": "-Wno-invalid-offsetof",
+      "reason": "Original ART disables this warning for OFFSETOF_MEMBER on non-standard-layout types; runtime layout checks remain intact.",
+      "log_budget_increased": false
+    },
+    {
+      "id": "fresh2-log-budget-failure-propagation",
+      "status": "passed-negative-control",
+      "observed_report_status": "failed",
+      "observed_error": "Command output budget exceeded: cmake-build",
+      "vm_created": false,
+      "java_executed": false,
+      "log_budget_bytes_per_stream": 16777216
+    },
+    {
+      "id": "uniform-zero-foundation",
+      "status": "passed-report-inspection",
+      "observed_status": "host-dex-and-profile-linked-and-tested",
+      "automatic_stack_initialization": "zero",
+      "shared_libraries": 8
+    }
+  ],
+  "source_sha256": {
+    ".github/workflows/art-vm-artifact-audit.yml": "2bb53b6c33a460b82322364cfda76d4e087868940e547a2316ac528c4e655fa8",
+    ".github/workflows/art-vm.yml": "937be9c18feb770ffc2790513689ea8a946c57c62f00e78d996494c2e0435484",
+    "art/link/CMakeLists.txt": "c0100030ddc243be37fa68d6ab1234881e870e9e377d80a447d719702f5ec827",
+    "art/vm/CMakeLists.txt": "43af274d669145ede69fce6e0d3626d28471156284580d8176dc2e378be0c44a",
+    "art/vm/Compiler.cmake": "0412eb29f9b0a2367c9e45a3d9ba6f1de6160099360af370bd9f63e968df3e0a",
+    "art/vm/Dependencies.cmake": "5d0e169fd154fe75c50214ff9ff09442c78762bc734126902b16a70d09d9e2e4",
+    "art/vm/Icu.cmake": "aa52eaaa65f75e03338ae31c605adf21c498b12b96e9fbb015a160cab5113e88",
+    "art/vm/JavaNative.cmake": "5c50c7916bcae0b63ddeff1c9217fd8a971c69791a9c9fd16c2729756a8cd716",
+    "art/vm/build-contract.json": "4e276e4847a3251681baaeeddbb0f53a9509c4c544da7fb0398e4e5a1dbac58e",
+    "art/vm/compiler-source-profile.json": "1ba6afdb20eae267b651d49daeb48eb26250335621210ffbe1e3201aef05373b",
+    "art/vm/host-patches.json": "e379d733120c6f9b2449b1a395dcc2d4308dae541a9720dd48062b613228fb1d",
+    "art/vm/java-inputs.lock.json": "9196e5c0788386d77755ae0e4d9df5c9506eded730f98e1ba7c136f0cdc108a6",
+    "art/vm/java-source-profile.json": "785eef1aff4f0400dfc3ba6881c0c29d3ace6c58a74d37cba5854e17d752ff55",
+    "art/vm/manifest-lock.json": "d51b86bf8d63277d54c4b632f952959556a7370de3e875058e2c2b3d45d7b21e",
+    "art/vm/native-source-profile.json": "e7467167b21954bf8aa4d5c90ea23775021f8d233429c46462f02637b3c6c06d",
+    "art/vm/palette-host-vm.cc": "a253b23bcbf77e4de262285254dfe2a0d5247bed3acd8c15fd35710d728c68fa",
+    "art/vm/palette-vm-smoke.cc": "d4f167f340be7d867305c96f5fb46535aa1884445e09bd0ea1b0532616f1b8fe",
+    "art/vm/security-backports.json": "8956630dcbeac32f63e31e194602403b116c655f6106e443fb85af0fd58721e0",
+    "art/vm/source-inputs.lock.json": "ec26e6e7b114bf3cfbc2c858ad6ed0bbe99f8c185e073f29be8cc33f5193a11e",
+    "art/vm/source-profile.json": "f660ebc05bba26a41202e09b815fddb9293aced4b7126fa2baae03f17c318c45",
+    "art/vm/vm-probe.cc": "53b579eee6da7ea8dc16812a22e1991006f8b8b6dcf25a4c589bedd6f607ccfd",
+    "samples/art-vm/ManagedWorker.java": "9c9e8807914dabfa86b9e8de80c33bc3dbd50777ade9f6a5766f97b05128ce2e",
+    "scripts/art-artifact-audit.py": "6794d68727617fd14bc7b0711d1d9c06fbba55e4b301f72dc8e8920286502b46",
+    "scripts/art-generate-flags.py": "2c8f470dfc0592ecaad95e39237e87e63843a5501464ca7929886ddf25d86543",
+    "scripts/art-link-foundation.py": "147be811b0d6215536fbc4a027f728cf52f26248374ce065c78989b44a02fad2",
+    "scripts/art-vm-build.py": "dd7d798460b1593085ccaf6f1ef3d78a00bffdaf1d13f36837c9f9caf7b927d0",
+    "scripts/art-vm-elf.py": "e7554a192c9c4af1af84297c4701f465b83bd91043290c5084a20264dcd55dc3",
+    "scripts/art-vm-java.py": "841a35a2a89a434196ce5194a95642dfb4bdec039bbfa9725cab639bd1c74e24",
+    "scripts/art-vm-source-tests.py": "9cf91014ba1d4254aee5cd7970a88ee498c3d2ae3a7a5229dfde9da7649ca2aa",
+    "scripts/art-vm-sources.py": "731b3ae0a4312a75aa1be85cca16766e782bc5180eab58b01a6fcb0f1c3e3970"
+  },
+  "pending_acceptance": {
+    "full_fresh_security_build": "passed",
+    "three_CheckJNI_allocation_regressions": "passed",
+    "all23DSO_hardening": "passed",
+    "original80raw_stream_logs": "passed-direct-hash-verification",
+    "separate_runner_exact_artifact_replay": "passed",
+    "replay56raw_stream_logs": "passed-direct-hash-verification",
+    "nested_ci_log_retention": "passed",
+    "current_trusted_fixture_acceptance_complete": true,
+    "public_beta_ready": false
+  },
+  "limitations": [
+    "Read-only source review and focused local tests, not an exhaustive exploit campaign.",
+    "Host getpriority/setpriority obey Linux permissions; this backend does not establish a sandbox.",
+    "No arbitrary APK installation, Android framework Activity/UI, Windows ART execution or Windows isolation claim.",
+    "The pinned Android source revision is not represented as fully current with all Android security bulletins; this maintenance check selected two directly confirmed ART fixes.",
+    "The security reviewer directly verified final artifact bytes and logs; the separate-runner replay process was executed by CI. Only the earlier patched development VM was independently launched by this reviewer."
+  ],
+  "acceptance_verified_at_utc": "2026-12-02T10:29:16.932850+00:00",
+  "final_acceptance": {
+    "runtime_source_commit": "9c6e89bfcbfc99a2aca3944d4235d3c19eb7e2c4",
+    "audit_source_commit": "8b10e38a6e8f5f9e20e127dcd3ce0d4dc934381e",
+    "unresolved_blockers": [],
+    "build_ci": {
+      "run_id": 46855893612,
+      "job_id": 143372216696,
+      "run_url": "https://github.com/4pdara/androdos/actions/runs/46855893612",
+      "conclusion": "success",
+      "status": "real-art-java-executed-and-negative-tested",
+      "report_sha256": "ad5ed239e8edffe12751a4e2568514d0afe320f253cd2e777e03a92a9f557fbf",
+      "artifact_id": 15593183034,
+      "artifact_bytes": 42875038,
+      "artifact_sha256": "e37accc33f1f38790bddab6077876e35696be505c74df452b11c2df727b9fff0",
+      "zip_members": 158,
+      "commands": 40,
+      "expected_zero_exits": 38,
+      "expected_negative_exit2": 2,
+      "probe": {
+        "status": "real-art-java-executed",
+        "vm_created": true,
+        "answer": 42,
+        "dynamic_add_cases": 4,
+        "vm_destroyed": true,
+        "array_hash_checked": true,
+        "java_exception_checked": true,
+        "jni_non_instantiable_cases": 3,
+        "thread_joined": true,
+        "thread_result_checked": true,
+        "allocated_bytes": 67108864,
+        "gc_requested": true,
+        "android_activity_started": false,
+        "windows_runtime": false
+      },
+      "priority_smoke": {
+        "status": "linux-host-palette-verified",
+        "checks": 15,
+        "kernel_nice_verified": true,
+        "errno_propagated": true,
+        "unsupported_preserved": true,
+        "priority_raise_denied": true
+      },
+      "native_compilation_contract": {
+        "automatic_stack_initialization": "zero",
+        "zero_init_verified": true,
+        "c_and_cxx_units": 1351,
+        "assembly_units_exempt": 6,
+        "compile_commands_sha256": "f902b1caefa0ba21104b7e265030f07f381a8216d9e43e646ebf96092cf30cd8"
+      },
+      "libart_sha256": "357af640e0c91c8888964751918577e26773927895dc9bf62c0e0930a7ca6555",
+      "probe_sha256": "e23b928a0c54505ed162d2a1289c7a47ad62ec7ac5e27cacd96406461fdac967",
+      "security_backports": [
+        {
+          "file": "art/runtime/jni/jni_internal.cc",
+          "original_sha256": "e34497154c1aabcb1162817a2d980d4afaebe6b47b963ce8438d3e09b7d7b312",
+          "patched_sha256": "607e5359344d5ecb54458fbb0d777bfcf8640532a0a1d79406eab6786a719fb3",
+          "security_fix": {
+            "cve": "CVE-2025-48543",
+            "android_bug": "421834866",
+            "upstream_project": "platform/art",
+            "upstream_commit": "3eb64751e5a7e69b06a0979edbdfe9c4d503ea57",
+            "upstream_url": "https://android.googlesource.com/platform/art/+/3eb64751e5a7e69b06a0979edbdfe9c4d503ea57",
+            "bulletin_url": "https://source.android.com/docs/security/bulletin/2025-09-01",
+            "upstream_regression": "test/863-serialization",
+            "baseline_art_commit": "ed6c006bd06ae060bd9698fd2cb25c4865512ec3"
+          }
+        },
+        {
+          "file": "art/runtime/jni/check_jni.cc",
+          "original_sha256": "7b4285888361212cb6587b26841e276896908de0266783d540b5f8567cbf2150",
+          "patched_sha256": "12006663e4fdbbfc085a86039d373c60ddf966c515478f9408155cedc9cc31c4",
+          "security_fix": {
+            "cve": "CVE-2025-48543",
+            "android_bug": "421834866",
+            "upstream_project": "platform/art",
+            "upstream_commit": "3eb64751e5a7e69b06a0979edbdfe9c4d503ea57",
+            "upstream_url": "https://android.googlesource.com/platform/art/+/3eb64751e5a7e69b06a0979edbdfe9c4d503ea57",
+            "bulletin_url": "https://source.android.com/docs/security/bulletin/2025-09-01",
+            "upstream_regression": "test/863-serialization",
+            "baseline_art_commit": "ed6c006bd06ae060bd9698fd2cb25c4865512ec3"
+          }
+        },
+        {
+          "file": "art/runtime/runtime_image.cc",
+          "original_sha256": "b3798b52186a61aefd243c30e536932cf6a5d8c8d16271585c88b6be4fc15969",
+          "patched_sha256": "c80576d04862e1c4996707c41de73197f9d7e80013e9570a416f50055a486056",
+          "security_fix": {
+            "cve": "CVE-2026-28664",
+            "android_bug": "489675413",
+            "upstream_project": "platform/art",
+            "upstream_commit": "70be2043e6dbcd080b82022a3dee030de7caad80",
+            "upstream_url": "https://android.googlesource.com/platform/art/+/70be2043e6dbcd080b82022a3dee030de7caad80",
+            "bulletin_url": "https://source.android.com/docs/security/bulletin/2026/2026-09-01",
+            "baseline_art_commit": "ed6c006bd06ae060bd9698fd2cb25c4865512ec3",
+            "verification_scope": "Unique source-hunk and hash verification; subsequent build verifies compilation. Runtime app-image generation is not exercised by the no-image trusted fixture. This selected backport does not establish comprehensive Android bulletin coverage."
+          }
+        }
+      ],
+      "runtime_app_image_path_exercised": false
+    },
+    "independent_direct_artifact_verification": {
+      "archive_and_report_hashes_verified": true,
+      "actual_runtime_DSO_hashes_verified": 15,
+      "actual_foundation_DSO_hashes_verified": 8,
+      "actual_boot_jar_hashes_verified": 7,
+      "actual_original_raw_stream_log_hashes_verified": 80,
+      "actual_local_readelf_checks": 23,
+      "all23helper_results_equal_report_rows": true,
+      "actual_gc_log": "Explicit concurrent mark compact GC freed 0B AllocSpace bytes, 40(10MB) LOS objects",
+      "security_reviewer_executed_final_CI_artifact": false
+    },
+    "separate_runner_replay": {
+      "run_id": 46861141955,
+      "job_id": 143390440599,
+      "run_url": "https://github.com/4pdara/androdos/actions/runs/46861141955",
+      "conclusion": "success",
+      "status": "verified-and-replayed",
+      "source_report_sha256": "ad5ed239e8edffe12751a4e2568514d0afe320f253cd2e777e03a92a9f557fbf",
+      "report_sha256": "13a8d9b58ff2a7c53a42855d7897dc25d93d6e98e12dd3bd24c774dd1b0b15fa",
+      "recompiled": false,
+      "commands": 28,
+      "exit_codes": [
+        0,
+        0,
+        2,
+        2
+      ],
+      "verified_counts": {
+        "runtime_libraries": 15,
+        "foundation_libraries": 8,
+        "boot_jars": 7,
+        "source_commands": 40,
+        "source_raw_logs": 80,
+        "repeated_elf_checks": 23
+      },
+      "input_hashes_unchanged": 35,
+      "loaded_libart": {
+        "file": "/home/runner/work/androdos/androdos/artifacts/art-artifact-audit/replay/build/libart.so",
+        "sha256": "357af640e0c91c8888964751918577e26773927895dc9bf62c0e0930a7ca6555"
+      },
+      "probe": {
+        "status": "real-art-java-executed",
+        "vm_created": true,
+        "answer": 42,
+        "dynamic_add_cases": 4,
+        "vm_destroyed": true,
+        "array_hash_checked": true,
+        "java_exception_checked": true,
+        "jni_non_instantiable_cases": 3,
+        "thread_joined": true,
+        "thread_result_checked": true,
+        "allocated_bytes": 67108864,
+        "gc_requested": true,
+        "android_activity_started": false,
+        "windows_runtime": false
+      },
+      "generated_negative": {
+        "file": "generated-corrupted-app.jar",
+        "sha256": "d2ef0ef49369953586dab195d8d96087330795b56edf8564d650c73d4777c583",
+        "semantics": "Original DEX with first four bytes BAD!, ZIP_STORED; new deterministic ZIP timestamp",
+        "original_zip_bytes_reproduced": false
+      },
+      "artifact_id": 15594061144,
+      "artifact_bytes": 43914644,
+      "artifact_sha256": "efd4f0a9d9116d0d5d517f390eb4fa624486f8c6561c64f34b861bf8ced5412b",
+      "zip_members": 145,
+      "actual_replay_raw_stream_log_hashes_independently_verified": 56,
+      "replay_processes_launched_by_security_reviewer": false
+    },
+    "compile_contract_interpretation": "1351 C/C++ and 6 assembly entries are configured/planned compile commands, including EXCLUDE_FROM_ALL targets; not 1351 proven built objects. Required runtime 237/compiler 85/disassembler 2/native targets built successfully and all configured C/C++ commands carry verified zero initialization.",
+    "cross_build_bit_identical_binary_claimed": false,
+    "scope": {
+      "trusted_Linux_host_Java_fixture_only": true,
+      "arbitrary_apk_supported": false,
+      "apk_executed": false,
+      "android_activity_or_UI_supported": false,
+      "windows_runtime": false,
+      "appcontainer_or_other_isolation_verified": false,
+      "public_beta_ready": false,
+      "runtime_app_image_path_exercised": false,
+      "comprehensive_Android_bulletin_coverage": false
+    }
+  },
+  "source_sha256_scope": "Current reviewed runtime/security code at 9c6e89bfcbfc99a2aca3944d4235d3c19eb7e2c4, plus exact-artifact audit at 8b10e38a6e8f5f9e20e127dcd3ce0d4dc934381e. Historical 25 hashes retained separately.",
+  "security_hardening_follow_up": {
+    "status": "passed-for-reviewed-trusted-fixture-scope",
+    "reviewed_at_utc": "2026-12-02T10:29:16.932850+00:00",
+    "security_backports_policy_sha256": "8956630dcbeac32f63e31e194602403b116c655f6106e443fb85af0fd58721e0",
+    "official_fixes_selected": [
+      {
+        "cve": "CVE-2025-48543",
+        "file": "art/runtime/jni/jni_internal.cc",
+        "original_sha256": "e34497154c1aabcb1162817a2d980d4afaebe6b47b963ce8438d3e09b7d7b312",
+        "patched_sha256": "607e5359344d5ecb54458fbb0d777bfcf8640532a0a1d79406eab6786a719fb3",
+        "upstream_commit": "3eb64751e5a7e69b06a0979edbdfe9c4d503ea57",
+        "upstream_url": "https://android.googlesource.com/platform/art/+/3eb64751e5a7e69b06a0979edbdfe9c4d503ea57",
+        "bulletin_url": "https://source.android.com/docs/security/bulletin/2025-09-01"
+      },
+      {
+        "cve": "CVE-2025-48543",
+        "file": "art/runtime/jni/check_jni.cc",
+        "original_sha256": "7b4285888361212cb6587b26841e276896908de0266783d540b5f8567cbf2150",
+        "patched_sha256": "12006663e4fdbbfc085a86039d373c60ddf966c515478f9408155cedc9cc31c4",
+        "upstream_commit": "3eb64751e5a7e69b06a0979edbdfe9c4d503ea57",
+        "upstream_url": "https://android.googlesource.com/platform/art/+/3eb64751e5a7e69b06a0979edbdfe9c4d503ea57",
+        "bulletin_url": "https://source.android.com/docs/security/bulletin/2025-09-01"
+      },
+      {
+        "cve": "CVE-2026-28664",
+        "file": "art/runtime/runtime_image.cc",
+        "original_sha256": "b3798b52186a61aefd243c30e536932cf6a5d8c8d16271585c88b6be4fc15969",
+        "patched_sha256": "c80576d04862e1c4996707c41de73197f9d7e80013e9570a416f50055a486056",
+        "upstream_commit": "70be2043e6dbcd080b82022a3dee030de7caad80",
+        "upstream_url": "https://android.googlesource.com/platform/art/+/70be2043e6dbcd080b82022a3dee030de7caad80",
+        "bulletin_url": "https://source.android.com/docs/security/bulletin/2026/2026-09-01"
+      }
+    ],
+    "unique_nonempty_old_hunks_verified": 9,
+    "snapshots_modified_by_security_reviewer": false,
+    "jni_probe_source_review": "Three AbstractList calls require null and actual InstantiationException with CheckJNI enabled; independently executed in development and passed fresh CI and exact-artifact CI replay.",
+    "app_image_runtime_coverage": false,
+    "app_image_verification_scope": "Exact official source backport and subsequent compilation only; no-image fixture does not exercise app-image generation.",
+    "elf_self_test": {
+      "positive_cases": 4,
+      "negative_cases": 19,
+      "status": "passed-independent-execution"
+    },
+    "actual_old_ci_elf_negative_control": {
+      "artifact_sha256": "59a3ba5df0fa8b0663ff81082c88b0b317b8a9dc5f3146a2dcf113a517f87a38",
+      "libraries": [
+        "libart.so",
+        "libunwindstack.so"
+      ],
+      "status": "both-independently-rejected",
+      "reason": "GNU_STACK must be RW without execute permission"
+    },
+    "selected_maintenance_review_is_comprehensive": false,
+    "reviewed_new_or_changed_source_sha256": {
+      ".github/workflows/art-vm.yml": "937be9c18feb770ffc2790513689ea8a946c57c62f00e78d996494c2e0435484",
+      ".github/workflows/art-vm-artifact-audit.yml": "2bb53b6c33a460b82322364cfda76d4e087868940e547a2316ac528c4e655fa8",
+      "art/vm/security-backports.json": "8956630dcbeac32f63e31e194602403b116c655f6106e443fb85af0fd58721e0",
+      "scripts/art-vm-elf.py": "e7554a192c9c4af1af84297c4701f465b83bd91043290c5084a20264dcd55dc3",
+      "scripts/art-vm-build.py": "dd7d798460b1593085ccaf6f1ef3d78a00bffdaf1d13f36837c9f9caf7b927d0",
+      "scripts/art-artifact-audit.py": "6794d68727617fd14bc7b0711d1d9c06fbba55e4b301f72dc8e8920286502b46",
+      "art/vm/vm-probe.cc": "53b579eee6da7ea8dc16812a22e1991006f8b8b6dcf25a4c589bedd6f607ccfd",
+      "art/vm/Dependencies.cmake": "5d0e169fd154fe75c50214ff9ff09442c78762bc734126902b16a70d09d9e2e4",
+      "art/link/CMakeLists.txt": "c0100030ddc243be37fa68d6ab1234881e870e9e377d80a447d719702f5ec827"
+    },
+    "source_commit": "9c6e89bfcbfc99a2aca3944d4235d3c19eb7e2c4",
+    "audit_extractor_independent_tests": {
+      "positive_cases": 1,
+      "negative_cases": 12,
+      "status": "passed",
+      "scope": "Draft blob matched final source except added NUL orig_filename defense, independently reviewed."
+    },
+    "independent_patched_development_VM": {
+      "status": "passed",
+      "reviewer_executed": true,
+      "exit_code": 0,
+      "jni_non_instantiable_cases": 3,
+      "all_prior_probe_checks_passed": true,
+      "probe_sha256": "82c81c3a15cd4f66028f79869beb280b53878a24c871737edcd3b295c9393ca5",
+      "libart_sha256": "95376ca15048e8f96e8c2e9aa540de37489e85eda11cd7fbfcb45a90d6fc8f38",
+      "stdout_sha256": "ad8678517e48351488c27d1ac6661482c29c0a893f4092199ac2a6fb72c5b5d3",
+      "stderr_sha256": "d9951eca34e0849275cc9350ed6c2d47b9a622435920e5ffd7bdc5d6eef688de",
+      "scope": "Earlier development run before final fresh CI; not the final CI artifact."
+    }
+  },
+  "historical_baseline_acceptance": {
+    "runtime_source_commit": "42abf09d2d18908b59d988626ec39ba478eed287",
+    "current_25_reviewed_source_hashes_rechecked": false,
+    "reviewed_source_hash_drift": [],
+    "unresolved_blockers": [
+      "Current selected-security-fix and executable-stack acceptance is pending; see findings.current_acceptance_blockers."
+    ],
+    "local_fresh_build": {
+      "status": "real-art-java-executed-and-negative-tested",
+      "report_sha256": "612be9a4d74f2a53b2b65d91528f64081f3cc32aa7d49315fdc0f5eeb157712a",
+      "verified_binary_counts": {
+        "libraries": 15,
+        "foundation_libraries": 8,
+        "java_libraries": 7
+      },
+      "verified_command_logs": 34,
+      "native_commands": 17,
+      "base_source_files_verified": 3741,
+      "declared_host_patches_verified": 6,
+      "extra_source_files_verified": 19792,
+      "configured_c_cpp_commands": 1351,
+      "configured_assembly_commands_exempt": 6,
+      "compile_commands_sha256": "705b017a267dc31a111b9da9652ab18ecfceb554d513bb0a5917e2b15f2b1433",
+      "foundation_configured_c_cpp_commands": 91,
+      "libart_sha256": "58b95cd5dbd26e67b78f235b3a9e9d01fa1e0aae03afc9f360fcb8661197bdad",
+      "probe_sha256": "5d8c90a98b69f63533a0b16da073af6ee4303de30b656c1efa7efd63d77284d5",
+      "builder_sha256": "9396f4e2f390a09247b51dfd3e8938bc5ba615c6b18e4d4851319cce0aa09c8d",
+      "gc_log": [
+        "12-02 01:14:05.433  3065  3065 I vm-probe: heap.cc:2980 Explicit concurrent mark compact GC freed 0B AllocSpace bytes, 2(520KB) LOS objects, 98% free, 443KB/24MB, paused 10us total 1.070ms"
+      ],
+      "source_hash_drift": [],
+      "verification_method": "Independently rehashed all reported binaries, boot jars, configuration files and 34 stdout/stderr logs; validated actual positive JSON and JNI origins; checked all 3741 copied base-source files against original/declared patched hashes and all 19792 extra files; reran compile-contract verification.",
+      "vm_run_executed_by_security_reviewer": false,
+      "required_native_targets_built_successfully": true,
+      "configured_compile_command_count_is_not_built_object_count": true
+    },
+    "ci": {
+      "status": "real-art-java-executed-and-negative-tested",
+      "report_sha256": "33e7925c43a8f9f186514d3230bfadbbd61e8128c463fbdb59d1421209fdcf3c",
+      "artifact_sha256": "59a3ba5df0fa8b0663ff81082c88b0b317b8a9dc5f3146a2dcf113a517f87a38",
+      "artifact_bytes": 42783297,
+      "members": 75,
+      "verified_binary_counts": {
+        "libraries": 15,
+        "foundation_libraries": 8,
+        "java_libraries": 7
+      },
+      "nested_command_logs_present": false,
+      "libart_sha256": "011d93636ba9c8c243d9c53fabaf895bc98ef184dd6d877bf3de0401b5c32ca6",
+      "probe_sha256": "bd8bfad6f9e91ab8c499f37180b7f9761a0a8cd42859c80719905e8a21569956",
+      "builder_sha256": "9396f4e2f390a09247b51dfd3e8938bc5ba615c6b18e4d4851319cce0aa09c8d",
+      "configured_c_cpp_commands": 1351,
+      "configured_assembly_commands_exempt": 6,
+      "compile_commands_sha256": "f902b1caefa0ba21104b7e265030f07f381a8216d9e43e646ebf96092cf30cd8",
+      "command_outcomes": [
+        {
+          "label": "version-cc",
+          "exit_code": 0
+        },
+        {
+          "label": "version-cxx",
+          "exit_code": 0
+        },
+        {
+          "label": "version-rustc",
+          "exit_code": 0
+        },
+        {
+          "label": "version-cmake",
+          "exit_code": 0
+        },
+        {
+          "label": "version-ninja",
+          "exit_code": 0
+        },
+        {
+          "label": "version-readelf",
+          "exit_code": 0
+        },
+        {
+          "label": "managed-worker-javac",
+          "exit_code": 0
+        },
+        {
+          "label": "managed-worker-d8",
+          "exit_code": 0
+        },
+        {
+          "label": "rust-demangle",
+          "exit_code": 0
+        },
+        {
+          "label": "rust-demangle-capi",
+          "exit_code": 0
+        },
+        {
+          "label": "cmake-configure",
+          "exit_code": 0
+        },
+        {
+          "label": "cmake-build",
+          "exit_code": 0
+        },
+        {
+          "label": "probe-dynamic",
+          "exit_code": 0
+        },
+        {
+          "label": "palette-priority-smoke",
+          "exit_code": 0
+        },
+        {
+          "label": "vm-positive",
+          "exit_code": 0
+        },
+        {
+          "label": "vm-negative-missing",
+          "exit_code": 2
+        },
+        {
+          "label": "vm-negative-corrupted",
+          "exit_code": 2
+        }
+      ],
+      "probe": {
+        "status": "real-art-java-executed",
+        "vm_created": true,
+        "answer": 42,
+        "dynamic_add_cases": 4,
+        "vm_destroyed": true,
+        "array_hash_checked": true,
+        "java_exception_checked": true,
+        "thread_joined": true,
+        "thread_result_checked": true,
+        "allocated_bytes": 67108864,
+        "gc_requested": true,
+        "android_activity_started": false,
+        "windows_runtime": false
+      },
+      "priority_smoke": {
+        "status": "linux-host-palette-verified",
+        "checks": 15,
+        "kernel_nice_verified": true,
+        "errno_propagated": true,
+        "unsupported_preserved": true,
+        "priority_raise_denied": true
+      },
+      "run_id": 46766599254,
+      "job_id": 143068848598,
+      "run_url": "https://github.com/4pdara/androdos/actions/runs/46766599254",
+      "job_url": "https://github.com/4pdara/androdos/actions/runs/46766599254/job/143068848598",
+      "conclusion": "success",
+      "source_commit": "42abf09d2d18908b59d988626ec39ba478eed287",
+      "artifact_id": 15551682915,
+      "verification_method": "Independently fetched and parsed completed CI console report; verified downloaded ZIP SHA256 and every reported runtime DSO, foundation DSO and boot jar against actual ZIP bytes, plus probe and compile database hashes.",
+      "raw_per_command_ci_logs_in_this_artifact": false,
+      "raw_log_retention_limitation": "This accepted run omitted nested result/logs files from upload. Local fresh and downloaded-artifact replay raw logs were verified independently. A workflow-only follow-up preserves the nested CI logs."
+    },
+    "downloaded_ci_artifact_replay": {
+      "status": "downloaded-ci-binaries-replayed",
+      "report_sha256": "28f5ea6a19446b19a2cbd959a786c2cb6033d0d08e3d27ed5ca8e3607e59b8db",
+      "artifact_sha256": "59a3ba5df0fa8b0663ff81082c88b0b317b8a9dc5f3146a2dcf113a517f87a38",
+      "recompiled": false,
+      "results": [
+        {
+          "case": "priority",
+          "exit": 0,
+          "expected": 0
+        },
+        {
+          "case": "positive",
+          "exit": 0,
+          "expected": 0
+        },
+        {
+          "case": "missing",
+          "exit": 2,
+          "expected": 2
+        },
+        {
+          "case": "corrupted",
+          "exit": 2,
+          "expected": 2
+        }
+      ],
+      "verification_method": "Independently rehashed replay stdout/stderr logs, validated positive proof and priority JSON, exact negative outcomes, JNI origins, and the replayed libart binary against the accepted CI artifact.",
+      "replay_processes_launched_by_security_reviewer": false
+    },
+    "compile_contract_interpretation": "1351 C/C++ entries and 6 assembly exemptions describe configured compile_commands.json entries, including EXCLUDE_FROM_ALL targets. They do not prove all 1351 objects were built. The required runtime/compiler/native target build succeeded; all configured C/C++ entries, including that required subset, carry the verified zero-init flag.",
+    "required_source_profiles": {
+      "runtime_sources": 237,
+      "original_compiler_sources": 85,
+      "original_disassembler_sources": 2
+    },
+    "cross_build_bit_identical_binary_claimed": false,
+    "ci_retention_follow_up": {
+      "status": "pending",
+      "source_commit": "9f066ba88dd4d73e134c5b67da22a192766ccbc5",
+      "run_id": 46848998656,
+      "job_id": 143348511360,
+      "run_url": "https://github.com/4pdara/androdos/actions/runs/46848998656",
+      "independently_reviewed_change": "Only .github/workflows/art-vm.yml adds artifacts/art-vm-result/logs/** to artifact upload.",
+      "runtime_code_changed": false
+    },
+    "evidence_scope": "Historical pre-security-fix 42ab local/CI/replay evidence; superseded for current source acceptance by final_acceptance.",
+    "baseline_25_source_hashes_were_rechecked_at_original_acceptance": true,
+    "current_security_fix_acceptance": false
+  },
+  "baseline_source_sha256": {
+    "scripts/art-vm-build.py": "9396f4e2f390a09247b51dfd3e8938bc5ba615c6b18e4d4851319cce0aa09c8d",
+    "scripts/art-vm-java.py": "841a35a2a89a434196ce5194a95642dfb4bdec039bbfa9725cab639bd1c74e24",
+    "scripts/art-vm-sources.py": "731b3ae0a4312a75aa1be85cca16766e782bc5180eab58b01a6fcb0f1c3e3970",
+    "scripts/art-vm-source-tests.py": "9cf91014ba1d4254aee5cd7970a88ee498c3d2ae3a7a5229dfde9da7649ca2aa",
+    "scripts/art-generate-flags.py": "2c8f470dfc0592ecaad95e39237e87e63843a5501464ca7929886ddf25d86543",
+    "scripts/art-link-foundation.py": "147be811b0d6215536fbc4a027f728cf52f26248374ce065c78989b44a02fad2",
+    "art/vm/CMakeLists.txt": "43af274d669145ede69fce6e0d3626d28471156284580d8176dc2e378be0c44a",
+    "art/vm/Dependencies.cmake": "ce33690d2a1f6b4e6b395cc41c3c1345ca43046a57b7a6603d6dd0575c99b3db",
+    "art/vm/JavaNative.cmake": "5c50c7916bcae0b63ddeff1c9217fd8a971c69791a9c9fd16c2729756a8cd716",
+    "art/vm/Icu.cmake": "aa52eaaa65f75e03338ae31c605adf21c498b12b96e9fbb015a160cab5113e88",
+    "art/vm/Compiler.cmake": "0412eb29f9b0a2367c9e45a3d9ba6f1de6160099360af370bd9f63e968df3e0a",
+    "art/vm/palette-host-vm.cc": "a253b23bcbf77e4de262285254dfe2a0d5247bed3acd8c15fd35710d728c68fa",
+    "art/vm/palette-vm-smoke.cc": "d4f167f340be7d867305c96f5fb46535aa1884445e09bd0ea1b0532616f1b8fe",
+    "art/vm/vm-probe.cc": "db8645327c32428d8f446502741c9f70f8b1dab484ccfd3c2e76e3e49a4b6b59",
+    "art/vm/source-profile.json": "f660ebc05bba26a41202e09b815fddb9293aced4b7126fa2baae03f17c318c45",
+    "art/vm/compiler-source-profile.json": "1ba6afdb20eae267b651d49daeb48eb26250335621210ffbe1e3201aef05373b",
+    "art/vm/native-source-profile.json": "e7467167b21954bf8aa4d5c90ea23775021f8d233429c46462f02637b3c6c06d",
+    "art/vm/java-source-profile.json": "785eef1aff4f0400dfc3ba6881c0c29d3ace6c58a74d37cba5854e17d752ff55",
+    "art/vm/java-inputs.lock.json": "9196e5c0788386d77755ae0e4d9df5c9506eded730f98e1ba7c136f0cdc108a6",
+    "art/vm/source-inputs.lock.json": "ec26e6e7b114bf3cfbc2c858ad6ed0bbe99f8c185e073f29be8cc33f5193a11e",
+    "art/vm/manifest-lock.json": "d51b86bf8d63277d54c4b632f952959556a7370de3e875058e2c2b3d45d7b21e",
+    "art/vm/build-contract.json": "4e276e4847a3251681baaeeddbb0f53a9509c4c544da7fb0398e4e5a1dbac58e",
+    "art/vm/host-patches.json": "e379d733120c6f9b2449b1a395dcc2d4308dae541a9720dd48062b613228fb1d",
+    "art/link/CMakeLists.txt": "935a85d9766dc1653215bb43e25d8d8d39632bf7aca9f662b9133d20e8319cc1",
+    "samples/art-vm/ManagedWorker.java": "9c9e8807914dabfa86b9e8de80c33bc3dbd50777ade9f6a5766f97b05128ce2e"
+  }
+}

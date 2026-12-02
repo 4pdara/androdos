@@ -1,0 +1,127 @@
+{
+  "scope": "ELF metadata of exact downloaded CI runtime DSOs; not a memory-safety or CVE audit",
+  "artifact_id": 15551682915,
+  "libraries": [
+    {
+      "file": "libandroidio.so",
+      "sha256": "1f147e495cdd7dd85e1fe6e34910a6ff175f9812bbdf0a96cd3d3c50d4cff3e2",
+      "gnu_relro": true,
+      "bind_now": true,
+      "non_executable_stack": true,
+      "no_text_relocations": true
+    },
+    {
+      "file": "libart.so",
+      "sha256": "011d93636ba9c8c243d9c53fabaf895bc98ef184dd6d877bf3de0401b5c32ca6",
+      "gnu_relro": true,
+      "bind_now": true,
+      "non_executable_stack": false,
+      "no_text_relocations": true
+    },
+    {
+      "file": "libartpalette-system.so",
+      "sha256": "fc0109b4b350fc9367f32494dd64853886a68d19a5869782996ac958fad883ad",
+      "gnu_relro": true,
+      "bind_now": true,
+      "non_executable_stack": true,
+      "no_text_relocations": true
+    },
+    {
+      "file": "libicu.so",
+      "sha256": "b021de72500c413fbaf6ec27ea8c459b4e5affceafc594d9bba9ddf9eca27ea9",
+      "gnu_relro": true,
+      "bind_now": true,
+      "non_executable_stack": true,
+      "no_text_relocations": true
+    },
+    {
+      "file": "libicu_jni.so",
+      "sha256": "ca5975e4a93f89638756745c1e12135cd56688bbedc23ab382ad1e28ca6f2366",
+      "gnu_relro": true,
+      "bind_now": true,
+      "non_executable_stack": true,
+      "no_text_relocations": true
+    },
+    {
+      "file": "libicui18n.so",
+      "sha256": "438b4b1dfa1b08c7e58783bc45d73c73efa901baf99698ec25025f3e6079afea",
+      "gnu_relro": true,
+      "bind_now": true,
+      "non_executable_stack": true,
+      "no_text_relocations": true
+    },
+    {
+      "file": "libicuuc.so",
+      "sha256": "ce6430a44e96aeb091f60b7589d5577e86c9b627336edff7744bd8e00ac414a5",
+      "gnu_relro": true,
+      "bind_now": true,
+      "non_executable_stack": true,
+      "no_text_relocations": true
+    },
+    {
+      "file": "libjavacore.so",
+      "sha256": "61d6cd4c11f5d7579cf2a6a56dea7ae4cbd091c5429486ba5252726a93d92ed1",
+      "gnu_relro": true,
+      "bind_now": true,
+      "non_executable_stack": true,
+      "no_text_relocations": true
+    },
+    {
+      "file": "libnativebridge.so",
+      "sha256": "d4b295e8dc95e8419dc8339314837503d18297ddd2b83bf8882c76560f62a55f",
+      "gnu_relro": true,
+      "bind_now": true,
+      "non_executable_stack": true,
+      "no_text_relocations": true
+    },
+    {
+      "file": "libnativehelper.so",
+      "sha256": "7580b94d0a4525017f915c985fa468c8d8a891b272036f1e9d1a1a6bdbc6acd9",
+      "gnu_relro": true,
+      "bind_now": true,
+      "non_executable_stack": true,
+      "no_text_relocations": true
+    },
+    {
+      "file": "libnativeloader.so",
+      "sha256": "0db70d666cec078d3925c5ae023bf3da4415ee3f2c777104095ca157d8851971",
+      "gnu_relro": true,
+      "bind_now": true,
+      "non_executable_stack": true,
+      "no_text_relocations": true
+    },
+    {
+      "file": "libopenjdk.so",
+      "sha256": "0beba55206e11d185f352db7f8aa2897f16db733dea4f56a008ae66ad1906bcd",
+      "gnu_relro": true,
+      "bind_now": true,
+      "non_executable_stack": true,
+      "no_text_relocations": true
+    },
+    {
+      "file": "libopenjdkjvm.so",
+      "sha256": "1125a446625af59e0efc9c540ece01e287d57c0abaf392aa4a0017742d77370e",
+      "gnu_relro": true,
+      "bind_now": true,
+      "non_executable_stack": true,
+      "no_text_relocations": true
+    },
+    {
+      "file": "libsigchain.so",
+      "sha256": "152d5e8b2c1b479e27b77bdffb3f93a8a62ebe401cdd4baeb05111e501eab7a7",
+      "gnu_relro": true,
+      "bind_now": true,
+      "non_executable_stack": true,
+      "no_text_relocations": true
+    },
+    {
+      "file": "libunwindstack.so",
+      "sha256": "1607b2190d3bb12326ca4fa20cbccf2fb732a2d7381819caa2ddd6624e0e82c6",
+      "gnu_relro": true,
+      "bind_now": true,
+      "non_executable_stack": false,
+      "no_text_relocations": true
+    }
+  ],
+  "all_expected_metadata_present": false
+}

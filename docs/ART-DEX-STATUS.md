@@ -1,5 +1,7 @@
 # ART: טעינת DEX וספריות פרופיל מקוריות
 
+**שלב המשך שהושלם:** [יצירת ART VM והרצת Java אמיתית מתוך APK ב־Linux](ART-VM-STATUS.md). הדוח להלן נשמר כתיעוד שלב קודם.
+
 שלב המשך לאחר הרצת שני APKs מסוג NativeActivity במנוע Windows.
 
 הושלמו קישור ובדיקות התנהגות של **libdexfile ו־libprofile המקוריות של AOSP**, מתוך נקודת הייחוס Android 16 r1. הבדיקות קוראות DEX ואת תוכן ה־DEX מתוך APK Java חתום ומארכיון multidex. זהו שלב בסגירת התלויות של ART; הוא אינו יוצר Java VM ואינו מריץ Java.

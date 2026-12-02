@@ -38,7 +38,11 @@ order recorded by the Java builder.
 Acceptance requires the actual freshly built `libart.so` origin, answer 42,
 four dynamic additions, an interpreted array hash, a real Java exception,
 managed thread execution with its computed result, 64 MiB of garbage
-allocations, a GC request, and successful `DestroyJavaVM`. After that, both a
+allocations, a GC request, and successful `DestroyJavaVM`. Three abstract-class
+allocation calls (AllocObject, NewObjectV and NewObjectA) must return null with
+InstantiationException under CheckJNI. Every runtime and foundation DSO must
+pass the frozen ELF verifier: non-executable RW stack, RELRO, immediate binding,
+no text relocations and no writable-executable LOAD segment. After that, both a
 missing app classpath and a corrupt DEX must reach the probe's exact exit 2
 (`FindClass` fails after creating the real VM). Arbitrary nonzero exits,
 crashes and timeouts fail acceptance.
@@ -50,3 +54,11 @@ patches, library hashes, original ICU data, Java inputs, and probe results.
 `--verify-inputs-only` checks the inputs without compiling or making execution
 claims. The input reports are evidence from trusted local builders, not a
 signature scheme for accepting untrusted third-party directories.
+
+Selected official ART security backports are recorded in `security-backports.json`
+with exact original/patched source hashes. The JNI regression runs in the actual
+VM; the app-image permission backport is source/hash/compile verified only.
+Runtime app-image generation is not exercised and this is not a comprehensive
+Android security patch level claim. A separate downloaded-artifact audit can
+verify the published archive, raw logs and binaries and replay the same trusted
+fixture without rebuilding; see `scripts/art-artifact-audit.py` and its workflow.
