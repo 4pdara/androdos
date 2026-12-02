@@ -2,6 +2,7 @@
 #include "probe.h"
 #include "palette_abi.h"
 #include "memmap_abi.h"
+#include "dex_abi.h"
 #include <windows.h>
 #include <string>
 
@@ -34,8 +35,10 @@ struct ChildReport {
     uint64_t secret_environment_exposed = 0;
     AdrPaletteStats palette{};
     AdrMemMapStats art_memmap{};
+    AdrDexStats art_dex{};
 };
-static_assert(sizeof(ChildReport) == 848);
+static_assert(sizeof(ChildReport) == 960);
+static_assert(sizeof(AdrDexStats) == 112);
 static_assert(sizeof(AdrMemMapStats) == 96);
 std::wstring widen(const std::string& text);
 std::string narrow(const std::wstring& text);

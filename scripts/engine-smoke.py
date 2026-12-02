@@ -16,6 +16,7 @@ p.add_argument("--fixtures", required=True)
 p.add_argument("--arch", choices=["x64", "arm64"], required=True)
 p.add_argument("--output", required=True)
 p.add_argument("--art-memmap", action="store_true", help="Require the native x64 ART memory component package and probes")
+p.add_argument("--art-dex", action="store_true", help="Require original Windows x64 DEX verification in AppContainer; no Java execution")
 a = p.parse_args()
 exe = str(Path(a.engine).resolve())
 fixtures = Path(a.fixtures).resolve()
@@ -71,6 +72,28 @@ assert low4g["profiles_removed"] and low4g["workspace_removed"]
 for kind in ("readonly", "freed"):
     failure = run(f"low4g-{kind}-write-contained", ["self-test", fixtures / f"probe-low4g-{a.arch}-{kind}.so"], False)
     assert "child exit 3221225477" in failure.stderr, failure.stderr
+dex = None
+if a.art_dex:
+    assert a.arch == "x64", "Native original DEX package currently targets Windows x64"
+    dex_guest = fixtures / "probe-art-dex-x64.so"
+    dex = json.loads(run("original-ART-DEX-in-AppContainer", ["self-test", dex_guest]).stdout)
+    assert dex["passed"] and dex["appcontainer"] == 1 and dex["sid_verified_by_parent"]
+    assert dex["art_dex_passed"] == 1 and dex["art_dex_checks"] >= 140
+    assert dex["art_dex_positive_cases"] == 3 and dex["art_dex_negative_cases"] == 9
+    assert dex["art_dex_repeat_rounds"] == 64 and dex["art_dex_answer_bytecode_verified"] == 3
+    assert dex["art_dex_dex_files"] == 4 and dex["art_dex_classes"] >= 5 and dex["art_dex_methods"] >= 5
+    assert dex["art_dex_live_regions"] == dex["art_dex_live_pages"] == dex["art_dex_failure_line"] == 0
+    assert dex["resource_value"] == 42 and dex["resource_denied"] == 2 and dex["resource_failure_line"] == 0
+    assert dex["host_read"] == dex["peer_read"] == -5
+    assert dex["secret_environment_exposed"] == dex["unlisted_handle_exposed"] == 0
+    assert dex["profiles_removed"] and dex["workspace_removed"]
+    directory = out / "dex-missing-provider"
+    directory.mkdir()
+    copied_engine = directory / "AndroDos.Engine.exe"
+    shutil.copyfile(exe, copied_engine)
+    missing = run("no-CWD-PATH-dex-provider-fallback", ["self-test", dex_guest], False,
+                  str(copied_engine), str(Path(exe).parent))
+    assert "Cannot stage dex component: AndroDos.ArtDex.dll" in missing.stderr
 memmap = None
 if a.art_memmap:
     assert a.arch == "x64", "Native ART MemMap package currently targets Windows x64"
@@ -482,7 +505,7 @@ thread_hook_case("duplicate-thread-finalizer", lambda d: change_file(d, "probe-t
 run("controller-still-alive", ["doctor"])
 summary = {"milestone": "aosp-thread-keys-and-art-palette", "architecture": a.arch, "passed": True,
            "cases": len(records), "proof": proof, "linked_proof": linked, "tls_proof": tls, "resource_proof": resources, "aosp_proof": aosp, "sync_proof": sync, "thread_proof": thread, "android_apk_supported": False, "art_connected": False,
-           "palette_proof": palette, "low4g_proof": low4g, "original_art_memmap_proof": memmap,
+           "palette_proof": palette, "low4g_proof": low4g, "original_art_memmap_proof": memmap, "original_art_dex_proof": dex,
            "limits": "Freestanding, same-architecture ELF64 test ABI plus original ART palette services. No full bionic runtime, Linux syscalls, JNI, ART VM or Android Activities yet."}
 (out / "summary.json").write_text(json.dumps(summary, indent=2))
 print(json.dumps(summary, indent=2))

@@ -69,6 +69,13 @@ for arch, target in [("x64", "x86_64-linux-android23"), ("arm64", "aarch64-linux
         manifest.append({"architecture": arch, "file": negative.name, "sha256": hashlib.sha256(negative.read_bytes()).hexdigest(),
                          "compiler_command": invocation, "purpose": f"low4g {suffix} write must produce a contained access violation"})
     if arch == "x64":
+        dex = output / f"probe-art-dex-{arch}.so"
+        invocation = [x for x in command if x != "-Wl,--no-undefined"]
+        invocation[invocation.index(str(path))] = str(dex)
+        invocation += ["-DANDRODOS_ART_DEX_PROBE", str(root / "engine/fixtures/art_dex_guest.c")]
+        subprocess.run(invocation, check=True)
+        manifest.append({"architecture": arch, "file": dex.name, "sha256": hashlib.sha256(dex.read_bytes()).hexdigest(),
+                         "compiler_command": invocation, "purpose": "original native ART DEX verifier from Android ELF in AppContainer; no Java execution"})
         for suffix, define in [("", None), ("-readonly", "ANDRODOS_ART_MEMMAP_READONLY"), ("-freed", "ANDRODOS_ART_MEMMAP_FREED")]:
             memmap = output / f"probe-art-memmap-{arch}{suffix}.so"
             invocation = [x for x in command if x != "-Wl,--no-undefined"]

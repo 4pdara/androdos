@@ -1,0 +1,103 @@
+# Original ART DEX libraries on Windows x64
+
+This stage cross-builds the pinned AOSP `libdexfile`, `libziparchive`, `libartbase`,
+`libbase` and `liblog` production sources as native Windows x64 code. It loads
+and verifies DEX, reads real APK/JAR archives, enumerates classes/methods, and
+inspects the official D8 fixture's constant-return instructions. It does not
+create an ART VM or execute Java bytecode. Returning the diagnostic value 42
+from the guest fixture reports successful checks; it is not a Java result.
+
+Qualification status on 2 December 2026: local Clang 19 cross-compilation and PE
+link/inspection pass. The three portable engine suites pass with ASan/UBSan;
+LeakSanitizer is disabled because the current host runs under ptrace. Actual
+Windows standalone and AppContainer acceptance is pending: GitHub has not
+started any check for this development branch. This document describes the
+implemented acceptance, not a claim that those Windows checks have passed.
+
+The original source revision is ART
+`ed6c006bd06ae060bd9698fd2cb25c4865512ec3`. `art/source-inputs.lock.json`
+pins every source archive. The builder verifies every source-manifest member
+before copying the snapshot into a private build directory. Its report records
+original/compiled hashes and exact edits for every adaptation:
+
+- The same three original MemMap adaptations as the existing Windows provider:
+  native `Protect`, the platform declaration, and preserving low addresses on
+  Windows LLP64. The existing native backend owns real anonymous/file mappings.
+- Explicit `PointerSize` conversion in `MemoryRegion` (also used by the Linux port).
+- Include `<limits>` explicitly in `time_utils.cc`.
+- Make the three libbase property comparison overloads `const` for libstdc++.
+- Route Windows `FdFile::Open` through original libbase UTF-8 file opening and
+  add `O_BINARY`; Windows text translation must not change binary DEX/ZIP bytes.
+
+All seventeen common original DEX translation units and five ZIP units are
+compiled. Windows-excluded sources remain excluded per their Android.bp files.
+The original enum generator and pinned aconfig generator produce generated code.
+Flags use read-only defaults in production generator mode; no Android release
+flag values are supplied, so this is not an Android production configuration.
+`STATIC_LIB` is the original Windows static DEX build option: DEX scoped tracing
+is disabled. There is no fake Palette backend. Original libbase/liblog logging
+uses its public logger hook to send diagnostics to `OutputDebugStringA`, keeping
+the engine's binary child report intact.
+
+The native provider keeps C++/MinGW runtime objects inside its DLL. Three fixed C
+diagnostic functions are exported; `AdrDexStats` is 112 bytes. There are no guest
+pointer, pathname, handle or arbitrary method execution parameters. Its only
+accepted operation is a one-shot test of build-time, hash-verified official-tool
+fixtures. The diagnostic interface is not a general APK launch interface.
+
+The engine snapshots only its trusted adjacent `AndroDos.ArtDex.dll`, stages it
+read-only for the selected AppContainer SID and loads it only in the isolated
+child. There is no CWD/PATH DLL fallback. The Android ELF test reaches this DLL
+through the existing finite SysV-to-Windows bridge. Parent token inspection,
+host/peer denial, environment/handle isolation and cleanup remain mandatory.
+
+The Windows workflow runs on Windows Server 2022 and 2025 x64. Acceptance covers:
+
+- Genuine D8 DEX, official-tool signed APK, compressed/stored multidex JAR.
+- Raw DEX using real native file-backed original MemMap storage.
+- Raw DEX and APK file paths containing Hebrew and spaces (wide CLI → original
+  libbase UTF-8 conversion → original Windows file APIs).
+- Truncation, magic, checksum, endian, header/file size, map offset and corrupt
+  ZIP-contained DEX controls. Repaired hashes ensure structural controls reach
+  the intended verifier layer.
+- A different structurally valid method is distinguished from the expected
+  fixture program. Inspecting its instructions is never reported as execution.
+- Embedded tests in AppContainer: three positive cases, nine negative cases,
+  64 repeated APK loads and zero live native mappings after each repeat.
+- The official APK signature is verified by `apksigner` when creating fixtures.
+  `libdexfile` does not authenticate APK signatures; no runtime signature
+  authentication claim is made.
+
+Build on Linux with Clang and a Windows x64 MinGW sysroot:
+
+```sh
+python3 scripts/art-memmap-fetch.py --output artifacts/windows-art-snapshot
+python3 scripts/art-generate-flags.py --snapshot artifacts/windows-art-snapshot --mode production
+python3 scripts/art-dex-fixtures.py --output artifacts/windows-dex-fixtures
+python3 scripts/art-dex-windows-build.py --snapshot artifacts/windows-art-snapshot --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-dex
+```
+
+The builder accepts `--cxx`, `--sysroot` and `--gtest-header` for an isolated
+toolchain. Run `scripts/art-dex-windows-tests.py` on actual Windows; a successful
+cross-build alone is not Windows runtime proof. Full Windows ART VM, Java/JNI,
+thread/stack/GC support, Android framework services, generic application launch,
+Google services and distribution qualification remain separate release gates.
+
+Manual CI entry point: run the existing **Independent native engine** workflow
+with **Run workflow → codex/art-dex-windows**. Its `workflow_dispatch` path also
+calls this stage's reusable original-DEX workflow, so the new workflow need not
+be merged into main just to obtain its first Windows qualification.
+
+## Next Windows VM boundary
+
+A local Clang 19 Windows syntax preflight of the pinned original `thread.cc`,
+`base/mutex.cc`, `runtime.cc`, `jni/jni_internal.cc`, `gc/heap.cc`,
+`interpreter/interpreter.cc` and `fault_handler.cc` still fails. Initial
+diagnostics include the missing `uint` alias, `posix_memalign`, and POSIX
+`siginfo_t`. A concrete ABI problem is `mirror::Class::clinit_thread_id_`:
+MinGW x64 defines `pid_t` as 64 bits, while the original managed Class layout
+requires exactly 32 bits and its static assertion correctly rejects the build.
+Do not bypass that assertion or redefine Windows as LP64. The Windows thread-ID
+representation must preserve the managed layout, and the allocation/fault
+contracts need real native implementations. This is an initial diagnostic,
+not a complete VM port/dependency audit or a successful Windows runtime build.

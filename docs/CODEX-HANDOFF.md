@@ -1,0 +1,180 @@
+# AndroDos — handoff to Codex
+
+Checkpoint: 2 December 2026. The user asked to save all work and stop here,
+then continue in a separate Codex session. Do not continue development in the
+old session. This document is committed alongside the saved development code.
+
+## Repository and scope
+
+- Repository: https://github.com/4pdara/androdos
+- Continue branch: `codex/art-dex-windows` (not just `main`).
+- Open, unmerged implementation PR: https://github.com/4pdara/androdos/pull/6
+- Last implementation commit before this documentation checkpoint:
+  `4de3b9a9d6f328991a36ba950a5aad18c0e02fbb`.
+- Main baseline: `9eae69a91be674594bda82f866bbc6950a9fc9eb` (merged PR #5).
+- PR #7 was a two-line test-diagnostic fix merged into the development branch,
+  not into main; its changes are already included in PR #6.
+
+The user wants an independent Android-on-Windows engine, without depending on
+Win.apk/Gesher/Andruna engines or an external emulator. The existing approach
+uses our own ELF loader, native resource bridges and Windows AppContainer,
+with original pinned AOSP ART components. First distribution target is Windows
+x64 on Intel/AMD. Windows ARM64 is explicitly deferred until x64 works; existing
+ARM regression support does not establish product readiness. Google services
+are required but not implemented. ARM-only Android native libraries still need
+an explicit compatibility/translation solution on an x64 host.
+
+The user requested distribution readiness within a week, targeting 9 December
+2026. This is a goal, not a verified delivery promise. Read
+`docs/RELEASE-X64.md` for release gates. The user authorized continued work and
+merging verified changes, and dislikes repeated permission requests. Keep
+communication in clear Hebrew. Preserve the existing alpha until the independent
+engine works; remove/replace it afterward. The obsolete external-engine alpha
+is not the focus of the next implementation step.
+
+## What was already working before PR #6
+
+Main contains a real isolated ELF64 loader, relocations including RELR, TLS,
+bounded memory/thread resources, selected original bionic sources, original ART
+Palette calls, low-address memory, and original ART MemMap with native Windows
+anonymous/private-file storage. PR #5 verified original MemMap inside the
+engine's actual AppContainer on Windows 2022/2025 x64, including memory protection,
+cleanup and containment controls. This is a prerequisite, not a complete VM.
+
+Two trusted native-only NativeActivity APK fixtures work in the independent
+engine. Full original ART VM/Java/JNI/thread/GC execution was demonstrated on
+Linux x64 only. Ordinary Java/Kotlin Android apps do not yet run on Windows.
+
+## PR #6: implemented, cross-built, Windows qualification pending
+
+The new native DEX provider compiles original AOSP `libdexfile`, `libziparchive`,
+`libartbase`, `libbase`, `liblog`, fmt and tinyxml2, using the working Windows
+MemMap backend. ART commit is pinned to
+`ed6c006bd06ae060bd9698fd2cb25c4865512ec3`.
+
+The builder verifies all 3,741 snapshot files before copying/patching sources.
+It compiles 81 selected production/generated translation units plus the
+provider/probe. The report records exact before/after patch hashes. Changes
+include the existing MemMap adaptations, an explicit PointerSize conversion,
+missing `<limits>`, const libbase comparison operators, and original UTF-8
+Windows file opening with `O_BINARY`. Do not mutate the verified source cache.
+
+`AndroDos.ArtDex.dll` exports three fixed C diagnostics. The engine snapshots
+its trusted adjacent DLL, stages it read-only and loads it only in the child.
+The Android ELF bridge accepts a finite test operation with embedded,
+hash-verified D8/APK fixtures; it accepts no guest pointer/path/handle. This is
+a diagnostic interface, not a generic application launcher. It verifies DEX,
+decodes APK/JAR, enumerates classes/methods and INSPECTS instructions. The value
+42 in the diagnostic does not mean Java executed. `java_executed` and
+`art_vm_created` remain false. Fixture APK signatures are verified by official
+`apksigner` during fixture generation; libdexfile does not authenticate APK
+signatures at runtime.
+
+Important files:
+
+- `docs/ART-DEX-WINDOWS.md`: design, exact adaptations, acceptance and limitations.
+- `art/windows/dex/probe.cpp`, `source-profile.json`: original-library acceptance.
+- `scripts/art-dex-windows-build.py`, `art-dex-windows-tests.py`.
+- `scripts/art-dex-fixtures.py`: genuine Java/D8 APK with official Android tools.
+- `engine/include/dex_abi.h`, `art_dex.hpp`; `engine/src/art_dex.cpp`.
+- Engine integration in `runtime`, `image`, `sandbox`, x64 ABI assembly,
+  `engine/fixtures/art_dex_guest.c`, and `scripts/engine-smoke.py --art-dex`.
+- `.github/workflows/art-dex-windows.yml`: Linux cross-build + two actual Windows hosts.
+- `.github/workflows/native-engine.yml`: manual dispatch also calls the new
+  reusable Windows DEX qualification workflow.
+
+Planned acceptance includes real raw DEX file mapping, signed APK,
+compressed/stored multidex, Hebrew/space paths, malformed headers/checksums/ZIP,
+a different structurally valid program, and 64 repeated APK loads with zero
+live mappings. AppContainer host/peer denial, token identity, environment/handle
+isolation and cleanup remain required. Original logging uses its public logger
+hook to avoid corrupting the binary child report. `AdrDexStats` is 112 bytes;
+the internal `ChildReport` is now 960 bytes. Guest probe ABI remains version 7.
+
+## What was actually verified in the saved session
+
+- Final Clang 19 + rootless MinGW GCC 14 cross-build passed on Linux.
+- Native Windows x64 DLL/executable linked, with high-entropy ASLR/NX.
+- DLL imports are only `KERNEL32.dll`, `bcrypt.dll`, `msvcrt.dll`.
+- Final DLL: 1,755,136 bytes; SHA-256
+  `894346e8d3aac410afdba091eb140a3e1542edf73c5a1953dc6bfe2dc9e7b1eb`.
+- Final probe EXE: 1,776,640 bytes; SHA-256
+  `5f27cc3f46e9a6c2a4c53d1b4428bbc1a27741faac317a499b45e26f11a6e85e`.
+- All three portable engine suites passed with ASan/UBSan: `elf-format`,
+  `tls-storage`, `elf-relr`. Set `ASAN_OPTIONS=detect_leaks=0` on this host because
+  LeakSanitizer cannot run under its ptrace environment. Leak checks were not
+  proved by that portable run.
+- Python syntax, workflow YAML and `git diff --check` passed.
+- Official Android tools generated and verified an APK v2 signed Java fixture.
+
+**No actual Windows execution of PR #6 has been proved.** GitHub showed zero
+checks/runs for this branch despite branch updates, reopening PR #6, and a merge
+into the feature branch; API and live Checks/Actions pages agreed. The cause
+was not established. Do not invent a quota, permission or billing explanation.
+Do not merge PR #6 into main or call it Windows-qualified before real tests pass.
+
+The connected GitHub tools could edit code and read/retry existing CI, but
+exposed no first-run workflow dispatch. The browser fallback was logged out;
+the user's selected passkey attempt reported partial support and
+`Authentication failed`. Manual sign-in takeover was offered, then the user
+asked to stop and move to Codex. No login or browser action is required merely
+to resume coding in the new environment; use its available GitHub/CLI/Windows
+capabilities. No credentials or browser session are included in this handoff.
+
+## Resume in Codex
+
+1. Fetch and check out `codex/art-dex-windows`; read this file, the release
+   gates and the DEX Windows design. Preserve unrelated user changes.
+2. Obtain actual Windows qualification for this exact code. A prepared manual
+   entry point is GitHub Actions → **Independent native engine** → **Run
+   workflow** → branch `codex/art-dex-windows`. With authenticated CLI, an
+   equivalent dispatch is `gh workflow run native-engine.yml --repo
+   4pdara/androdos --ref codex/art-dex-windows`. Read results; do not assume that
+   submitting a run means it passed. Fix failures and verify engine/ARM
+   regressions as appropriate before merging PR #6.
+3. Continue full original Windows ART VM/Java/JNI integration after that gate;
+   parsing/inspection and additional diagnostics do not satisfy the Java gate.
+
+An initial Windows syntax preflight of original runtime thread/mutex/runtime/
+JNI/heap/interpreter/fault files failed. Real initial blockers include missing
+`uint`, `posix_memalign`, `siginfo_t`, and an ABI mismatch: MinGW x64 `pid_t`
+is 64 bits, but `mirror::Class::clinit_thread_id_` requires 32 bits and its
+original static assertion rejects the build. Preserve the managed layout;
+do not suppress assertions or pretend Windows LLP64 is LP64. Native thread,
+stack/TLS, fault handling, GC and JNI/native-library closure still need work.
+This initial preflight is not a complete runtime dependency audit.
+
+Framework Activity/Binder/services, WebView/media/network workflows, Google
+support, general app matrix, clean-machine installer, signing, updates and
+distribution remain open. Two old external-alpha smoke failures involved its
+obsolete upstream download URL; they are separate from the independent engine.
+
+## Reproduce the DEX cross-build
+
+Linux dependencies used by CI: Clang 18, lld 18, MinGW x64 POSIX C++, Windows
+zlib development files, GoogleTest production header, Android SDK/build tools,
+and Java. The builder also supports Clang 19/custom rootless toolchains via
+`--cxx`, `--sysroot`, `--gtest-header`.
+
+```sh
+python3 scripts/art-memmap-fetch.py --output artifacts/windows-art-snapshot
+python3 scripts/art-generate-flags.py --snapshot artifacts/windows-art-snapshot --mode production
+python3 scripts/art-dex-fixtures.py --output artifacts/windows-dex-fixtures
+python3 scripts/art-dex-windows-build.py --snapshot artifacts/windows-art-snapshot --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-dex
+```
+
+On actual Windows:
+
+```sh
+python scripts/art-dex-windows-tests.py --probe artifacts/windows-dex/androdos-art-dex-probe.exe --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-dex-results
+```
+
+Use fresh output directories where scripts require `exist_ok=False`. The
+workflow also builds/stages the engine and real Android ELF fixtures, runs
+CTest and `engine-smoke.py --art-dex`; standalone DEX tests alone do not prove
+AppContainer integration. Generated archives, SDK/toolchains and binaries are
+gitignored/reproducible, not committed or published as a release. If the old
+workspace remains available, its checkout is
+`/workspace/scratch/4d4b58d58755/androdos`; final local build evidence was in
+`artifacts/windows-dex-final/report.json`. Do not assume those local artifacts
+exist in a new Codex environment.
