@@ -165,6 +165,9 @@ def main():
         names = re.findall(r'^\s*\[\s*\d+\]\s+(?:\+base\[\s*\d+\]\s+[0-9a-f]+\s+)?([A-Za-z_][A-Za-z_0-9]*)\s*$', exports, re.M)
         if sorted(names) != ['AndroDosDexReadStats', 'AndroDosDexRunChecks', 'AndroDosMemMapReadStats']: raise ValueError('Unexpected C exports: '+repr(names))
         report['c_exports'] = names
+        report['port_sources'] = [{'file': str(path.relative_to(repo)), 'sha256': digest(path.read_bytes())}
+                                  for path in [repo / 'art/windows/dex/probe.cpp', repo / 'art/windows/memmap/backend.cpp',
+                                               repo / 'art/windows/memmap/port.h', repo / 'engine/include/dex_abi.h']]
         report['passed'] = True
         report['scope'] = 'Original Windows DEX verifier and APK/JAR decoding; no Java execution, JNI or ART VM'
         shutil.copyfile(repo / 'engine/aosp/Apache-2.0.txt', out / 'Apache-2.0.txt')

@@ -1,7 +1,7 @@
 name: Original ART DEX on Windows x64
 on:
   push:
-    branches: [main]
+    branches: [main, codex/art-dex-windows]
     paths: ['art/windows/dex/**', 'art/windows/memmap/**', 'engine/**', 'scripts/art-dex-*.py', 'scripts/*engine*', 'art/source-inputs.lock.json', 'art/generator-tool.lock.json', 'samples/art-java/**', '.github/workflows/art-dex-windows.yml']
   pull_request:
     paths: ['art/windows/dex/**', 'art/windows/memmap/**', 'engine/**', 'scripts/art-dex-*.py', 'scripts/*engine*', 'art/source-inputs.lock.json', 'art/generator-tool.lock.json', 'samples/art-java/**', '.github/workflows/art-dex-windows.yml']
