@@ -1,0 +1,50 @@
+name: ART exact artifact audit and replay
+on:
+  push:
+    branches: [codex/art-vm-bootstrap]
+    paths:
+      - scripts/art-artifact-audit.py
+      - .github/workflows/art-vm-artifact-audit.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+env:
+  PYTHONUTF8: '1'
+jobs:
+  audit-and-replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Install runtime dependencies only
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends binutils libc++1-19 libc++abi1-19 libunwind-19 libcap2 libzstd1 liblz4-1 zlib1g
+          dpkg-query -W binutils libc++1-19 libc++abi1-19 libunwind-19 libcap2 libzstd1 liblz4-1 zlib1g
+      - name: Audit and replay pinned successful artifact without rebuilding
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/art-artifact-audit.py --output artifacts/art-artifact-audit --wait-seconds 300
+      - name: Print acceptance report
+        if: always()
+        run: python3 -c "from pathlib import Path; p=Path('artifacts/art-artifact-audit/report.json'); print(p.read_text() if p.is_file() else 'Audit did not create an acceptance report')"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: art-exact-artifact-audit-and-replay
+          path: |
+            artifacts/art-artifact-audit/report.json
+            artifacts/art-artifact-audit/source-*.json
+            artifacts/art-artifact-audit/upstream.zip
+            artifacts/art-artifact-audit/extracted/art-vm-result/report.json
+            artifacts/art-artifact-audit/extracted/art-vm-result/logs/**
+            artifacts/art-artifact-audit/extracted/art-vm-foundation/*.json
+            artifacts/art-artifact-audit/extracted/art-vm-java/*.json
+            artifacts/art-artifact-audit/extracted/art-vm-fixtures/*.json
+            artifacts/art-artifact-audit/extracted/art-vm-extra/*.json
+            artifacts/art-artifact-audit/replay/logs/**
+          if-no-files-found: error
+          retention-days: 30
