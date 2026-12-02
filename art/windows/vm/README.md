@@ -39,8 +39,11 @@ wake operations. Absolute waits recheck the wall clock across bounded native
 timeout chunks. It also exercises native thread enumeration, CPU/priority
 snapshots, invalid-ID output preservation, and the existing five-level Windows
 policy for Java priorities 1 through 10. Tests compare the resulting priorities
-with Windows kernel queries and restore them afterward. System clock changes
-are not applied by the probe. The DEX
+with Windows kernel queries and restore them afterward. The exception-stack check requests and queries Windows' native stack guarantee
+and verifies that the moving guard remains intact. The OS owns this monotonic
+reserve across ART detach/reattach and releases it when the OS thread exits.
+System clock changes are not applied by the probe. Native/managed stack-overflow
+recovery is not exercised. The DEX
 Windows workflow runs this probe before its DEX and AppContainer acceptance.
 
 ## Platform changes

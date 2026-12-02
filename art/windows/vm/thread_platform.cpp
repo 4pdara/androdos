@@ -85,6 +85,16 @@ unsigned long EnumerateProcessThreads(std::vector<uint32_t>* tids) {
     return ERROR_SUCCESS;
 }
 
+unsigned long EnsureExceptionStackReserve(size_t bytes, size_t* actual) noexcept {
+    if (actual == nullptr || bytes > MAXDWORD) return ERROR_INVALID_PARAMETER;
+    ULONG requested = static_cast<ULONG>(bytes);
+    if (!SetThreadStackGuarantee(&requested)) return GetLastError();
+    ULONG guaranteed = 0;
+    if (!SetThreadStackGuarantee(&guaranteed)) return GetLastError();
+    *actual = guaranteed;
+    return ERROR_SUCCESS;
+}
+
 unsigned long CurrentStackBounds(StackBounds* bounds) noexcept {
     if (bounds == nullptr) return ERROR_INVALID_PARAMETER;
     ULONG_PTR committed_limit = 0, stack_end = 0;

@@ -83,6 +83,22 @@ void* held_worker(void* argument) {
     return nullptr;
 }
 
+void exception_reserve_checks() {
+    size_t guaranteed = 73;
+    check(art::windows::EnsureExceptionStackReserve(0, nullptr) == ERROR_INVALID_PARAMETER,
+          "null exception reserve output");
+    check(art::windows::EnsureExceptionStackReserve(std::numeric_limits<size_t>::max(), &guaranteed) ==
+          ERROR_INVALID_PARAMETER && guaranteed == 73, "invalid reserve size preserves output");
+    check(art::windows::EnsureExceptionStackReserve(32 * 1024, &guaranteed) == 0 && guaranteed >= 32 * 1024,
+          "native exception stack guarantee");
+    ULONG native = 0;
+    check(SetThreadStackGuarantee(&native) != 0 && native == guaranteed, "kernel reports exception reserve");
+    const auto first = guaranteed;
+    check(art::windows::EnsureExceptionStackReserve(32 * 1024, &guaranteed) == 0 && guaranteed == first,
+          "exception reserve initialization is idempotent");
+    inspect_stack();
+}
+
 void thread_query_checks() {
     art::windows::ThreadSnapshot snapshot{73, 17, 19};
     check(art::windows::QueryThreadSnapshot(0, nullptr) == ERROR_INVALID_PARAMETER,
@@ -214,9 +230,11 @@ int main() {
           "worker stacks separate from main stack");
     wait_checks();
     thread_query_checks();
+    exception_reserve_checks();
     std::puts("{\"passed\":true,\"worker_rounds\":8,\"native_stack_growth\":true,"
               "\"guard_preserved\":true,\"thread_cpu_accounting\":true,"
               "\"address_wait_wake\":true,\"absolute_realtime_waits\":true,"
               "\"native_thread_enumeration\":true,\"java_priority_policy\":true,"
+              "\"exception_stack_reserve\":true,"
               "\"art_vm_created\":false,\"java_executed\":false}");
 }

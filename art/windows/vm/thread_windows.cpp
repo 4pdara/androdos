@@ -4,6 +4,26 @@
 #include "thread_platform.h"
 
 namespace art {
+void Thread::SetUpAlternateSignalStack() {
+    // VEH runs on the OS thread stack. Windows reserves exception headroom
+    // rather than installing a Unix sigaltstack mapping.
+    size_t guaranteed = 0;
+    CHECK_EQ(windows::EnsureExceptionStackReserve(32 * 1024, &guaranteed), 0UL);
+    CHECK_GE(guaranteed, 32u * 1024u);
+}
+
+void Thread::TearDownAlternateSignalStack() {
+    // Windows cannot shrink this guarantee. The OS retains it across ART
+    // detach/reattach and releases it with the OS thread's stack reservation.
+    size_t guaranteed = 0;
+    CHECK_EQ(windows::EnsureExceptionStackReserve(0, &guaranteed), 0UL);
+}
+
+void Thread::MadviseAwayAlternateSignalStack() {
+    // There is no separate signal-stack mapping to discard. Never decommit the
+    // Windows stack or its moving guard/exception reserve from a suspend check.
+}
+
 void Thread::InitCpu() {
     // GS belongs to the Windows TEB. C++ ART accesses the native TLS slot via
     // Thread::Current. Managed assembly entry points still require their port.
