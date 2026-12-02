@@ -68,6 +68,18 @@ for arch, target in [("x64", "x86_64-linux-android23"), ("arm64", "aarch64-linux
         subprocess.run(invocation, check=True)
         manifest.append({"architecture": arch, "file": negative.name, "sha256": hashlib.sha256(negative.read_bytes()).hexdigest(),
                          "compiler_command": invocation, "purpose": f"low4g {suffix} write must produce a contained access violation"})
+    if arch == "x64":
+        for suffix, define in [("", None), ("-readonly", "ANDRODOS_ART_MEMMAP_READONLY"), ("-freed", "ANDRODOS_ART_MEMMAP_FREED")]:
+            memmap = output / f"probe-art-memmap-{arch}{suffix}.so"
+            invocation = [x for x in command if x != "-Wl,--no-undefined"]
+            invocation[invocation.index(str(path))] = str(memmap)
+            invocation += ["-DANDRODOS_ART_MEMMAP_PROBE", str(root / "engine/fixtures/art_memmap_guest.c")]
+            if define:
+                invocation += ["-D" + define]
+            subprocess.run(invocation, check=True)
+            manifest.append({"architecture": arch, "file": memmap.name,
+                             "sha256": hashlib.sha256(memmap.read_bytes()).hexdigest(),
+                             "compiler_command": invocation, "purpose": "original native ART MemMap from Android ELF in AppContainer"})
     linked = output / arch
     linked.mkdir(exist_ok=True)
     # Build a real root -> math -> seed dependency graph for the Android ABI.

@@ -1,0 +1,86 @@
+name: Original ART MemMap on Windows x64
+on:
+  push:
+    branches: [main]
+    paths: ['art/windows/memmap/**', 'engine/**', 'scripts/art-memmap-*.py', 'scripts/*engine*', 'art/source-inputs.lock.json', '.github/workflows/art-memmap-windows.yml']
+  pull_request:
+    paths: ['art/windows/memmap/**', 'engine/**', 'scripts/art-memmap-*.py', 'scripts/*engine*', 'art/source-inputs.lock.json', '.github/workflows/art-memmap-windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Validate build and acceptance script syntax
+        run: python3 -m py_compile scripts/art-memmap-*.py scripts/*engine*.py
+      - name: Install Windows cross compiler
+        run: |
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update -qq
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends g++-mingw-w64-x86-64-posix clang-18 lld-18
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        id: original-snapshot
+        with:
+          path: artifacts/memmap-snapshot
+          key: art-memmap-originals-${{ hashFiles('art/source-inputs.lock.json', 'scripts/art-source-snapshot.py') }}
+      - name: Verify original source snapshot
+        if: steps.original-snapshot.outputs.cache-hit != 'true'
+        run: python3 scripts/art-memmap-fetch.py --output artifacts/memmap-snapshot
+      - name: Compile original ART memory map for Windows
+        run: python3 scripts/art-memmap-build.py --snapshot artifacts/memmap-snapshot --output artifacts/art-memmap
+      - name: Build genuine Android ELF acceptance fixtures
+        run: |
+          python3 scripts/audit-engine-aosp.py --output artifacts/engine-fixtures/aosp-source-audit.json --checkout-dir artifacts/aosp-source-cache
+          python3 scripts/build-engine-fixtures.py
+          python3 scripts/build-engine-aosp.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: art-memmap-windows-build
+          path: |
+            artifacts/art-memmap
+            artifacts/engine-fixtures
+          if-no-files-found: error
+
+  windows:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: art-memmap-windows-build
+          path: artifacts
+      - name: Run original ART MemMap and exact OS fault controls
+        run: python scripts/art-memmap-tests.py --probe artifacts/art-memmap/androdos-art-memmap-probe.exe --output artifacts/art-memmap-results
+      - name: Build the independent Windows x64 engine
+        shell: pwsh
+        run: |
+          cmake -S engine -B build-engine -A x64
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build-engine --config Release --parallel 2
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item -LiteralPath artifacts/art-memmap/AndroDos.ArtMemMap.dll -Destination build-engine/Release
+          ctest --test-dir build-engine -C Release --output-on-failure
+          exit $LASTEXITCODE
+      - name: Run original ART memory from Android ELF inside AppContainer
+        run: python scripts/engine-smoke.py --engine build-engine/Release/AndroDos.Engine.exe --fixtures artifacts/engine-fixtures --arch x64 --art-memmap --output artifacts/memmap-engine-results
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: art-memmap-results-${{ matrix.os }}
+          path: |
+            artifacts/art-memmap-results
+            artifacts/memmap-engine-results
+          if-no-files-found: error

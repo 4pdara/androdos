@@ -15,6 +15,7 @@ p.add_argument("--engine", required=True)
 p.add_argument("--fixtures", required=True)
 p.add_argument("--arch", choices=["x64", "arm64"], required=True)
 p.add_argument("--output", required=True)
+p.add_argument("--art-memmap", action="store_true", help="Require the native x64 ART memory component package and probes")
 a = p.parse_args()
 exe = str(Path(a.engine).resolve())
 fixtures = Path(a.fixtures).resolve()
@@ -70,6 +71,32 @@ assert low4g["profiles_removed"] and low4g["workspace_removed"]
 for kind in ("readonly", "freed"):
     failure = run(f"low4g-{kind}-write-contained", ["self-test", fixtures / f"probe-low4g-{a.arch}-{kind}.so"], False)
     assert "child exit 3221225477" in failure.stderr, failure.stderr
+memmap = None
+if a.art_memmap:
+    assert a.arch == "x64", "Native ART MemMap package currently targets Windows x64"
+    memmap_guest = fixtures / "probe-art-memmap-x64.so"
+    memmap = json.loads(run("original-ART-MemMap-in-AppContainer", ["self-test", memmap_guest]).stdout)
+    assert memmap["passed"] and memmap["appcontainer"] == 1 and memmap["sid_verified_by_parent"]
+    assert memmap["art_memmap_passed"] == 1 and memmap["art_memmap_checks"] > 4000
+    assert memmap["art_memmap_anonymous_maps"] >= 261 and memmap["art_memmap_worker_rounds"] == 256
+    assert memmap["art_memmap_reservation_splits"] == 1
+    assert 65536 < memmap["art_memmap_low_highest_end"] < 0x100000000
+    assert memmap["art_memmap_live_regions"] == memmap["art_memmap_live_pages"] == 0
+    assert memmap["resource_value"] == 42 and memmap["resource_denied"] == 2 and memmap["resource_failure_line"] == 0
+    assert memmap["host_read"] == memmap["peer_read"] == -5
+    assert memmap["secret_environment_exposed"] == memmap["unlisted_handle_exposed"] == 0
+    assert memmap["profiles_removed"] and memmap["workspace_removed"]
+    for kind in ("readonly", "freed"):
+        failure = run(f"original-ART-MemMap-{kind}-write-contained",
+                      ["self-test", fixtures / f"probe-art-memmap-x64-{kind}.so"], False)
+        assert "AppContainer child exit 3221225477" in failure.stderr, failure.stderr
+    directory = out / "memmap-missing-provider"
+    directory.mkdir()
+    copied_engine = directory / "AndroDos.Engine.exe"
+    shutil.copyfile(exe, copied_engine)
+    missing = run("no-CWD-PATH-memmap-provider-fallback", ["self-test", memmap_guest], False,
+                  str(copied_engine), str(Path(exe).parent))
+    assert "Cannot stage memmap component: AndroDos.ArtMemMap.dll" in missing.stderr
 palette_guest = fixtures / f"probe-palette-{a.arch}.so"
 palette = json.loads(run("original-art-palette-from-isolated-ELF", ["self-test", palette_guest]).stdout)
 assert palette["passed"] and palette["appcontainer"] == 1 and palette["sid_verified_by_parent"]
@@ -455,7 +482,7 @@ thread_hook_case("duplicate-thread-finalizer", lambda d: change_file(d, "probe-t
 run("controller-still-alive", ["doctor"])
 summary = {"milestone": "aosp-thread-keys-and-art-palette", "architecture": a.arch, "passed": True,
            "cases": len(records), "proof": proof, "linked_proof": linked, "tls_proof": tls, "resource_proof": resources, "aosp_proof": aosp, "sync_proof": sync, "thread_proof": thread, "android_apk_supported": False, "art_connected": False,
-           "palette_proof": palette, "low4g_proof": low4g,
+           "palette_proof": palette, "low4g_proof": low4g, "original_art_memmap_proof": memmap,
            "limits": "Freestanding, same-architecture ELF64 test ABI plus original ART palette services. No full bionic runtime, Linux syscalls, JNI, ART VM or Android Activities yet."}
 (out / "summary.json").write_text(json.dumps(summary, indent=2))
 print(json.dumps(summary, indent=2))

@@ -35,6 +35,9 @@ uint64_t androdos_thread_probe(const ProbeApi*, ProbeResult*);
 #ifdef ANDRODOS_PALETTE_PROBE
 uint64_t androdos_palette_probe(const ProbeApi*, ProbeResult*);
 #endif
+#ifdef ANDRODOS_ART_MEMMAP_PROBE
+uint64_t androdos_art_memmap_probe(const ProbeApi*, ProbeResult*);
+#endif
 #ifdef ANDRODOS_LOW4G_PROBE
 uint64_t androdos_low4g_probe(const ProbeApi*, ProbeResult*);
 #endif
@@ -74,7 +77,9 @@ uint64_t androdos_guest_entry(const ProbeApi* api, ProbeResult* result) {
 #else
     result->link_value = 0;
 #endif
-#ifdef ANDRODOS_LOW4G_PROBE
+#ifdef ANDRODOS_ART_MEMMAP_PROBE
+    return androdos_art_memmap_probe(api, result);
+#elif defined(ANDRODOS_LOW4G_PROBE)
     return androdos_low4g_probe(api, result);
 #elif defined(ANDRODOS_PALETTE_PROBE)
     return androdos_palette_probe(api, result);

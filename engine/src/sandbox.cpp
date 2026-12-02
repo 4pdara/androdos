@@ -282,6 +282,7 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
         resources.close();
         report.resources = resources.stats();
         report.palette = resources.palette_stats();
+        report.art_memmap = resources.art_memmap_stats();
         }
         report.tls_cleaned = TlsBinding::current() == nullptr ? 1 : 0;
     } else {
@@ -420,12 +421,12 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     }
 }
 
-static void stage_palette_component(const fs::path& source, const fs::path& destination) {
+static void stage_palette_component(const fs::path& source, const fs::path& destination, const std::string& kind = "palette") {
     // Native components are trusted package inputs, snapshotted without write
     // sharing and staged read-only. They are never loaded in the controller.
     Handle input(CreateFileW(source.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
         FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
-    if (!input) throw ElfError("Cannot stage palette component: " + narrow(source.filename().wstring()));
+    if (!input) throw ElfError("Cannot stage " + kind + " component: " + narrow(source.filename().wstring()));
     BY_HANDLE_FILE_INFORMATION info{}; LARGE_INTEGER size{};
     if (!GetFileInformationByHandle(input.get(), &info) ||
         (info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) != 0 ||
@@ -441,10 +442,11 @@ static void stage_palette_component(const fs::path& source, const fs::path& dest
 int self_test(const std::wstring& fixture) {
     // Inspect untrusted bytes in the controller, but execute them only in the child container.
     const auto modules = ModuleSet::read(fixture); const auto& metadata = modules.files[0]->elf;
-    bool palette_required = false, low4g_required = false;
+    bool palette_required = false, low4g_required = false, memmap_required = false;
     for (const auto& module : modules.files) for (const auto& symbol : module->dynamic.symbols) {
         palette_required |= symbol.section == 0 && symbol.name == "androdos_art_palette";
         low4g_required |= symbol.section == 0 && symbol.name == "androdos_memory_map_low4g";
+        memmap_required |= symbol.section == 0 && symbol.name == "androdos_art_memmap_test";
     }
 #if defined(ANDRODOS_ARM64)
     constexpr uint16_t native_machine = 183;
@@ -472,6 +474,12 @@ int self_test(const std::wstring& fixture) {
             stage_palette_component(source_directory / name, staged);
             set_acl(staged, user, {a, b}, false, false);
         }
+    }
+    if (memmap_required) {
+        const auto name = L"AndroDos.ArtMemMap.dll";
+        const auto staged = runtime / name;
+        stage_palette_component(fs::path(executable_path()).parent_path() / name, staged, "memmap");
+        set_acl(staged, user, {a, b}, false, false);
     }
     for (const auto& module : modules.files) {
         const auto staged = runtime / module->name;
@@ -507,6 +515,12 @@ int self_test(const std::wstring& fixture) {
          (isolated.result.sync_workers == 10 && isolated.result.sync_tls == 10) ||
          (isolated.result.thread_workers == 10 && isolated.result.thread_tls == 10)) &&
         isolated.resources.live_maps == 0 && isolated.resources.live_bytes == 0 && isolated.resources.live_threads == 0 &&
+        (!memmap_required || (isolated.art_memmap.version == ADR_MEMMAP_VERSION && isolated.art_memmap.passed == 1 &&
+            isolated.art_memmap.checks > 4000 && isolated.art_memmap.anonymous_maps >= 261 &&
+            isolated.art_memmap.worker_rounds == 256 && isolated.art_memmap.reservation_splits == 1 &&
+            isolated.art_memmap.live_regions == 0 && isolated.art_memmap.live_pages == 0 &&
+            isolated.art_memmap.low_highest_end > 65536 && isolated.art_memmap.low_highest_end < UINT64_C(0x100000000) &&
+            isolated.result.resource_value == 42 && isolated.result.resource_denied == 2 && isolated.result.resource_failure_line == 0)) &&
         (!low4g_required || (isolated.resources.low4g_maps_created == 200 &&
             isolated.resources.low4g_highest_end > 0x10000 && isolated.resources.low4g_highest_end < UINT64_C(0x100000000) &&
             isolated.resources.maps_created == 208 && isolated.resources.explicit_unmaps == 192 && isolated.resources.automatic_unmaps == 16 &&
@@ -536,6 +550,14 @@ int self_test(const std::wstring& fixture) {
         << ",\"palette_begins\":" << isolated.palette.begins << ",\"palette_ends\":" << isolated.palette.ends
         << ",\"palette_nanos\":" << isolated.palette.nanos << ",\"palette_errors\":" << isolated.palette.errors
         << ",\"palette_cleanup_errors\":" << isolated.palette.cleanup_errors
+        << ",\"art_memmap_passed\":" << isolated.art_memmap.passed
+        << ",\"art_memmap_checks\":" << isolated.art_memmap.checks
+        << ",\"art_memmap_anonymous_maps\":" << isolated.art_memmap.anonymous_maps
+        << ",\"art_memmap_worker_rounds\":" << isolated.art_memmap.worker_rounds
+        << ",\"art_memmap_reservation_splits\":" << isolated.art_memmap.reservation_splits
+        << ",\"art_memmap_low_highest_end\":" << isolated.art_memmap.low_highest_end
+        << ",\"art_memmap_live_regions\":" << isolated.art_memmap.live_regions
+        << ",\"art_memmap_live_pages\":" << isolated.art_memmap.live_pages
         << ",\"tls_modules\":" << isolated.tls_modules << ",\"tls_relocations\":" << isolated.tls_relocations
         << ",\"tls_workers\":" << isolated.tls_workers << ",\"tls_contexts\":" << isolated.tls_contexts
         << ",\"tls_isolation\":" << isolated.tls_isolation << ",\"tls_cleaned\":" << isolated.tls_cleaned

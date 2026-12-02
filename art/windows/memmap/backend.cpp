@@ -1,0 +1,237 @@
+// Windows storage for the original ART MemMap class. No upstream Windows no-op backend.
+#include "base/mem_map.h"
+#include "base/mman.h"
+#include "port.h"
+#include "memmap_abi.h"
+#include <windows.h>
+#ifdef ERROR
+#undef ERROR
+#endif
+#ifdef ZeroMemory
+#undef ZeroMemory
+#endif
+#include <io.h>
+#include <algorithm>
+#include <cerrno>
+#include <cstdint>
+#include <map>
+#include <mutex>
+#include <vector>
+
+namespace {
+constexpr size_t page_size = 4096;
+constexpr size_t budget = 256 * 1024 * 1024;
+constexpr uint8_t unmapped = 255;
+struct Region {
+    void* allocation = nullptr;
+    size_t bytes = 0;
+    bool file = false, copy = false;
+    std::vector<uint8_t> protection, fresh;
+};
+std::mutex storage_lock;
+std::map<uintptr_t, Region> regions;
+AdrMemMapStats statistics{ADR_MEMMAP_VERSION};
+size_t live_bytes = 0;
+int reject(int error) { errno = error; return -1; }
+void* failed(int error) { errno = error; return MAP_FAILED; }
+bool protection_valid(int protection) {
+    return protection == 0 || protection == PROT_READ ||
+        protection == (PROT_READ | PROT_WRITE) || protection == (PROT_READ | PROT_EXEC);
+}
+DWORD native_protection(int protection, bool file = false, bool copy = false) {
+    if (protection == 0) return PAGE_NOACCESS;
+    if (protection & PROT_EXEC) return PAGE_EXECUTE_READ;
+    if (protection & PROT_WRITE) return file && copy ? PAGE_WRITECOPY : PAGE_READWRITE;
+    return PAGE_READONLY;
+}
+auto containing(uintptr_t address, size_t bytes) {
+    auto it = regions.upper_bound(address);
+    if (it == regions.begin()) return regions.end();
+    --it;
+    const auto offset = address - it->first;
+    if (offset >= it->second.bytes || bytes > it->second.bytes - offset) return regions.end();
+    return it;
+}
+bool live_range(const Region& region, size_t first, size_t count) {
+    for (size_t i = first; i < first + count; ++i) if (region.protection[i] == unmapped) return false;
+    return true;
+}
+void* low_allocate(size_t bytes, DWORD protection, HANDLE mapping, DWORD view_access, uint64_t offset) {
+    SYSTEM_INFO system{}; GetSystemInfo(&system);
+    const uintptr_t granularity = system.dwAllocationGranularity;
+    constexpr uintptr_t ceiling = UINT64_C(0xffff0000);
+    uintptr_t cursor = granularity;
+    for (unsigned attempt = 0; attempt < 65536 && cursor < ceiling; ++attempt) {
+        MEMORY_BASIC_INFORMATION info{};
+        if (VirtualQuery(reinterpret_cast<void*>(cursor), &info, sizeof(info)) != sizeof(info)) break;
+        const auto base = reinterpret_cast<uintptr_t>(info.BaseAddress);
+        if (info.RegionSize > UINTPTR_MAX - base || base + info.RegionSize <= cursor) break;
+        const auto next = base + info.RegionSize;
+        const auto end = std::min(next, ceiling);
+        const auto first = (cursor + granularity - 1) & ~(granularity - 1);
+        if (info.State == MEM_FREE && first < end && bytes <= end - first) {
+            void* value = mapping
+                ? MapViewOfFileEx(mapping, view_access, static_cast<DWORD>(offset >> 32), static_cast<DWORD>(offset), bytes, reinterpret_cast<void*>(first))
+                : VirtualAlloc(reinterpret_cast<void*>(first), bytes, MEM_RESERVE | MEM_COMMIT, protection);
+            if (value) return value;
+            if (GetLastError() != ERROR_INVALID_ADDRESS) break;
+            cursor = first + granularity;
+        } else cursor = next;
+    }
+    return nullptr;
+}
+int protect_locked(uintptr_t address, size_t bytes, int protection) {
+    auto it = containing(address, bytes);
+    if (it == regions.end()) return reject(EINVAL);
+    auto& region = it->second;
+    const auto first = (address - it->first) / page_size, count = bytes / page_size;
+    if (!live_range(region, first, count)) return reject(EINVAL);
+    if (region.file && (protection & PROT_EXEC)) return reject(ENOTSUP);
+    DWORD old = 0;
+    if (!VirtualProtect(reinterpret_cast<void*>(address), bytes, native_protection(protection, region.file, region.copy), &old)) return reject(EACCES);
+    if ((protection & PROT_EXEC) && !FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(address), bytes)) {
+        if (!VirtualProtect(reinterpret_cast<void*>(address), bytes, PAGE_NOACCESS, &old)) std::terminate();
+        std::fill_n(region.protection.begin() + first, count, 0);
+        return reject(EIO);
+    }
+    std::fill_n(region.protection.begin() + first, count, static_cast<uint8_t>(protection));
+    if (protection != 0) std::fill_n(region.fresh.begin() + first, count, 0);
+    ++statistics.protects;
+    return 0;
+}
+}
+extern "C" int androdos_art_mprotect(void* start, size_t bytes, int protection) {
+    const auto address = reinterpret_cast<uintptr_t>(start);
+    if (!bytes || (address & (page_size - 1)) || (bytes & (page_size - 1))) return reject(EINVAL);
+    if (!protection_valid(protection)) return reject(EACCES);
+    std::lock_guard lock(storage_lock);
+    return protect_locked(address, bytes, protection);
+}
+extern "C" __declspec(dllexport) void AndroDosMemMapReadStats(AdrMemMapStats* out) {
+    std::lock_guard lock(storage_lock);
+    *out = statistics;
+    out->live_regions = regions.size();
+    out->live_pages = 0;
+    for (const auto& [address, region] : regions) {
+        (void)address;
+        for (const auto permission : region.protection) out->live_pages += permission != unmapped;
+    }
+}
+namespace art {
+void MemMap::TargetMMapInit() {
+    SYSTEM_INFO system{}; GetSystemInfo(&system);
+    if (system.dwPageSize != page_size || system.dwAllocationGranularity != 65536) std::abort();
+}
+void* MemMap::TargetMMap(void* start, size_t bytes, int protection, int flags, int fd, off_t offset) {
+    const auto address = reinterpret_cast<uintptr_t>(start);
+    if (!bytes || bytes > budget || (bytes & (page_size - 1)) || (address & (page_size - 1)) || offset < 0) return failed(EINVAL);
+    if (!protection_valid(protection)) return failed(EACCES);
+    constexpr int known = MAP_PRIVATE | MAP_SHARED | MAP_ANONYMOUS | MAP_FIXED | ANDRODOS_MAP_LOW4G;
+    if (flags & ~known) return failed(ENOTSUP);
+    if ((flags & (MAP_PRIVATE | MAP_SHARED)) != MAP_PRIVATE) return failed(ENOTSUP);
+    const bool low = (flags & ANDRODOS_MAP_LOW4G) != 0;
+    if (low && (address >= UINT64_C(0x100000000) || bytes >= UINT64_C(0x100000000) - address)) return failed(EINVAL);
+    std::lock_guard lock(storage_lock);
+    if (flags & MAP_FIXED) {
+        if (!(flags & MAP_ANONYMOUS) || !start || fd != -1 || offset != 0) return failed(ENOTSUP);
+        auto it = containing(address, bytes);
+        if (it == regions.end() || it->second.file) return failed(ENOTSUP);
+        auto& region = it->second;
+        const auto first = (address - it->first) / page_size, count = bytes / page_size;
+        // Only transfer untouched PROT_NONE reservation pages. Replacing live
+        // mappings would promise Linux MAP_FIXED atomicity that Windows lacks.
+        for (size_t i = first; i < first + count; ++i)
+            if (region.protection[i] != 0 || !region.fresh[i]) return failed(ENOTSUP);
+        if (protect_locked(address, bytes, protection) != 0) return MAP_FAILED;
+        ++statistics.reservation_splits;
+        return start;
+    }
+    if (regions.size() >= 128 || bytes > budget - live_bytes) return failed(ENOMEM);
+    Region region;
+    region.bytes = bytes;
+    region.protection.assign(bytes / page_size, static_cast<uint8_t>(protection));
+    region.fresh.assign(bytes / page_size, static_cast<uint8_t>(protection == 0));
+    void* actual = nullptr;
+    if (flags & MAP_ANONYMOUS) {
+        if (fd != -1 || offset != 0) return failed(EINVAL);
+        if (start) {
+            if (address & 65535) return failed(EINVAL);
+            actual = VirtualAlloc(start, bytes, MEM_RESERVE | MEM_COMMIT, native_protection(protection));
+        } else actual = low ? low_allocate(bytes, native_protection(protection), nullptr, 0, 0)
+                           : VirtualAlloc(nullptr, bytes, MEM_RESERVE | MEM_COMMIT, native_protection(protection));
+        if (!actual) return failed(ENOMEM);
+        region.allocation = actual;
+    } else {
+        if (fd < 0 || (static_cast<uint64_t>(offset) & (page_size - 1)) || (protection & PROT_EXEC)) return failed(EINVAL);
+        const auto file = reinterpret_cast<HANDLE>(_get_osfhandle(fd));
+        LARGE_INTEGER size{};
+        if (file == INVALID_HANDLE_VALUE || !GetFileSizeEx(file, &size) || size.QuadPart <= offset) return failed(EINVAL);
+        const auto remaining = static_cast<uint64_t>(size.QuadPart) - static_cast<uint64_t>(offset);
+        if (remaining > UINT64_MAX - page_size || bytes > ((remaining + page_size - 1) & ~(page_size - 1))) return failed(EINVAL);
+        const auto padding = static_cast<size_t>(offset & 65535);
+        const auto map_offset = static_cast<uint64_t>(offset) - padding;
+        const auto map_bytes = padding + static_cast<size_t>(std::min<uint64_t>(bytes, remaining));
+        if (start && (address < padding || ((address - padding) & 65535))) return failed(EINVAL);
+        HANDLE mapping = CreateFileMappingW(file, nullptr, PAGE_WRITECOPY, 0, 0, nullptr);
+        if (!mapping) return failed(EACCES);
+        void* view = start
+            ? MapViewOfFileEx(mapping, FILE_MAP_COPY, static_cast<DWORD>(map_offset >> 32), static_cast<DWORD>(map_offset), map_bytes, reinterpret_cast<void*>(address - padding))
+            : low ? low_allocate(map_bytes, 0, mapping, FILE_MAP_COPY, map_offset)
+                  : MapViewOfFile(mapping, FILE_MAP_COPY, static_cast<DWORD>(map_offset >> 32), static_cast<DWORD>(map_offset), map_bytes);
+        CloseHandle(mapping);
+        if (!view) return failed(ENOMEM);
+        actual = static_cast<uint8_t*>(view) + padding;
+        region.allocation = view; region.file = region.copy = true;
+        DWORD old = 0;
+        if (!VirtualProtect(actual, bytes, native_protection(protection, true, true), &old)) {
+            UnmapViewOfFile(view); return failed(EACCES);
+        }
+    }
+    const auto base = reinterpret_cast<uintptr_t>(actual);
+    if (low && (base < 65536 || bytes >= UINT64_C(0x100000000) - base)) {
+        if (region.file) UnmapViewOfFile(region.allocation); else VirtualFree(region.allocation, 0, MEM_RELEASE);
+        return failed(EIO);
+    }
+    try { regions.emplace(base, std::move(region)); }
+    catch (...) {
+        if (region.file) UnmapViewOfFile(region.allocation); else VirtualFree(region.allocation, 0, MEM_RELEASE);
+        throw;
+    }
+    live_bytes += bytes;
+    if (flags & MAP_ANONYMOUS) ++statistics.anonymous_maps; else ++statistics.file_maps;
+    if (low) statistics.low_highest_end = std::max<uint64_t>(statistics.low_highest_end, base + bytes);
+    return actual;
+}
+int MemMap::TargetMUnmap(void* start, size_t bytes) {
+    const auto address = reinterpret_cast<uintptr_t>(start);
+    if (!bytes || (address & (page_size - 1)) || (bytes & (page_size - 1))) return reject(EINVAL);
+    std::lock_guard lock(storage_lock);
+    auto it = containing(address, bytes);
+    if (it == regions.end()) return reject(EINVAL);
+    auto& region = it->second;
+    const auto first = (address - it->first) / page_size, count = bytes / page_size;
+    if (!live_range(region, first, count)) return reject(EINVAL);
+    size_t remaining = 0;
+    for (const auto permission : region.protection) remaining += permission != unmapped;
+    if (remaining == count) {
+        if (region.file ? !UnmapViewOfFile(region.allocation) : !VirtualFree(region.allocation, 0, MEM_RELEASE)) return reject(EIO);
+        live_bytes -= region.bytes; regions.erase(it);
+    } else {
+        if (region.file) {
+            DWORD old = 0;
+            if (!VirtualProtect(start, bytes, PAGE_NOACCESS, &old)) return reject(EIO);
+        } else if (!VirtualFree(start, bytes, MEM_DECOMMIT)) return reject(EIO);
+        std::fill_n(region.protection.begin() + first, count, unmapped);
+        std::fill_n(region.fresh.begin() + first, count, 0);
+    }
+    ++statistics.releases;
+    return 0;
+}
+}
+
+extern "C" void AndroDosMemMapSetProof(uint64_t checks, uint64_t rounds) {
+    std::lock_guard lock(storage_lock);
+    statistics.checks = checks;
+    statistics.worker_rounds = rounds;
+    statistics.passed = 1;
+}
