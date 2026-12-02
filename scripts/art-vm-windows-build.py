@@ -146,7 +146,7 @@ def main():
             if path.suffix == '.S':
                 compile_flags = [flag for flag in flags if not flag.startswith('-std=')]
                 compile_flags += ['-x', 'assembler-with-cpp']
-            if name == 'windows/fault_platform.cpp':
+            if name in ('windows/fault_platform.cpp', 'windows/thread_tls.cpp', 'windows/loader_platform.cpp'):
                 compile_flags = flags + ['-fno-emulated-tls']
             compile_command = compile_flags + ['-ferror-limit=8', '-c', str(path), '-o', str(target)]
             result = subprocess.run(compile_command, capture_output=True, text=True, timeout=180)
@@ -165,7 +165,7 @@ def main():
         selected = [(name, source / 'art/runtime' / name) for name in sources]
         selected += [('windows/' + name, REPO / 'art/windows/vm' / name)
                      for name in ('thread_platform.cpp', 'thread_windows.cpp', 'wait_platform.cpp',
-                                  'fault_platform.cpp', 'fault_windows.cpp', 'thread_tls.cpp')]
+                                  'fault_platform.cpp', 'fault_windows.cpp', 'thread_tls.cpp', 'loader_platform.cpp')]
         selected.append(('foundation/base/membarrier.cc', source / 'art/libartbase/base/membarrier.cc'))
         with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
             for row in pool.map(compile_source, selected):
@@ -190,6 +190,12 @@ def main():
         if '__emutls' in symbols or '_tls_index' not in symbols:
             raise ValueError('Windows fault delivery must use native PE TLS')
         report['native_fault_tls'] = True
+        thread_symbols = subprocess.run(
+            ['x86_64-w64-mingw32-objdump', '-t', str(objects / 'windows_thread_tls.cpp.o')],
+            capture_output=True, text=True, check=True).stdout
+        if '__emutls' in thread_symbols or '_tls_index' not in thread_symbols:
+            raise ValueError('ART thread access must use native PE TLS')
+        report['native_thread_tls'] = True
         # GNU ld 2.41 incorrectly rebases Clang's section-relative TLS instruction
         # offsets under ASLR. LLD links these offsets without base relocations.
         lld = shutil.which('ld.lld-18') or shutil.which('ld.lld')
@@ -229,12 +235,38 @@ def main():
             raise ValueError('Native TLS image must preserve x64 ASLR without HIGHLOW relocations')
         report['native_tls_aslr_safe'] = True
         report['fault_probe_sha256'] = sha256(out / 'fault-probe.exe')
+        native_link = [args.cxx, '--target=x86_64-w64-windows-gnu', '--sysroot=' + args.sysroot,
+                       '-fuse-ld=' + lld, '-L' + str(gcc_runtime), '-static', '-pthread']
+        support_commands = []
+        for name in ('loader_fixture', 'loader_probe', 'memory_probe'):
+            support_commands.append(flags + ['-fno-emulated-tls', '-c',
+                str(REPO / 'art/windows/vm' / (name + '.cpp')), '-o', str(objects / (name + '.o'))])
+        support_commands += [
+            native_link + [str(objects / 'loader_fixture.o'), '-shared', '-o', str(out / 'loader-fixture.dll')],
+            native_link + [str(objects / 'loader_probe.o'), str(objects / 'windows_loader_platform.cpp.o'),
+                           '-o', str(out / 'loader-probe.exe')],
+            native_link + [str(objects / 'memory_probe.o'), str(dex / 'native-storage.o'),
+                           '-o', str(out / 'memory-probe.exe')],
+        ]
+        report['support_probe_commands'] = []
+        with (out / 'support-probe-build.log').open('w') as log:
+            for command in support_commands:
+                result = subprocess.run(command, capture_output=True, text=True, timeout=180)
+                log.write(result.stdout + result.stderr)
+                report['support_probe_commands'].append({'command': command, 'exit': result.returncode})
+                if result.returncode:
+                    raise RuntimeError('VM platform integration probe build failed: ' + result.stderr)
+        report['support_probes'] = {name: sha256(out / name)
+                                   for name in ('loader-probe.exe', 'loader-fixture.dll', 'memory-probe.exe')}
         if args.probe_native_abi:
             abi_commands = [
                 flags + ['-c', str(REPO / 'art/windows/vm/abi_probe.cpp'), '-o', str(objects / 'abi-probe.o')],
+                [args.cxx, '--target=x86_64-w64-windows-gnu', '-c',
+                 str(REPO / 'art/windows/vm/tls_asm.S'), '-o', str(objects / 'tls-asm.o')],
                 [args.cxx, '--target=x86_64-w64-windows-gnu', '--sysroot=' + args.sysroot,
                  '-fuse-ld=' + lld, '-L' + str(gcc_runtime), '-static', '-pthread',
-                 str(objects / 'abi-probe.o'), '-o', str(out / 'abi-probe.exe')],
+                 str(objects / 'abi-probe.o'), str(objects / 'tls-asm.o'),
+                 str(objects / 'windows_thread_tls.cpp.o'), '-o', str(out / 'abi-probe.exe')],
             ]
             with (out / 'abi-probe-build.log').open('w') as log:
                 for command in abi_commands:
@@ -243,6 +275,13 @@ def main():
                     if result.returncode:
                         raise RuntimeError('Native ABI experiment build failed: ' + result.stderr)
             report['abi_probe_sha256'] = sha256(out / 'abi-probe.exe')
+        for name in ('loader-probe.exe', 'loader-fixture.dll', 'memory-probe.exe', 'abi-probe.exe'):
+            if not (out / name).exists():
+                continue
+            headers = subprocess.run(['x86_64-w64-mingw32-objdump', '-p', str(out / name)],
+                                     capture_output=True, text=True, check=True).stdout
+            if 'HIGHLOW' in headers or any(flag not in headers for flag in ('HIGH_ENTROPY_VA', 'DYNAMIC_BASE', 'NX_COMPAT')):
+                raise ValueError('VM platform probe must preserve x64 ASLR and NX: ' + name)
         report['compiled'] = sum(row['exit'] == 0 for row in report['sources'])
         report['failed'] = len(report['sources']) - report['compiled']
         report['passed'] = report['failed'] == 0

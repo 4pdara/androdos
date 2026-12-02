@@ -58,6 +58,9 @@ jobs:
             artifacts/windows-vm/thread-probe.exe
             artifacts/windows-vm/fault-probe.exe
             artifacts/windows-vm/abi-probe.exe
+            artifacts/windows-vm/loader-probe.exe
+            artifacts/windows-vm/loader-fixture.dll
+            artifacts/windows-vm/memory-probe.exe
             artifacts/windows-vm/objects/*.log
             artifacts/windows-dex/*.json
             artifacts/windows-dex/*.log
@@ -99,7 +102,7 @@ jobs:
           pathlib.Path('artifacts/fault-platform-result.json').write_text(result.stdout, encoding='utf-8')
           pathlib.Path('artifacts/fault-platform-stderr.log').write_text(result.stderr, encoding='utf-8')
           sys.exit(0 if result.returncode == 0 else 1)
-      - name: Exercise native TLS and SysV ABI hardware experiment
+      - name: Exercise assembly PE TLS and SysV to Windows calls
         if: github.event_name == 'workflow_dispatch'
         shell: python
         run: |
@@ -110,6 +113,19 @@ jobs:
           print(f'Native ABI experiment exit code {result.returncode}', file=sys.stderr)
           pathlib.Path('artifacts/native-abi-result.json').write_text(result.stdout, encoding='utf-8')
           sys.exit(0 if result.returncode == 0 else 1)
+      - name: Verify VM memory discard and concurrent PE loading
+        shell: python
+        run: |
+          import pathlib, subprocess, sys
+          failed = False
+          for name in ('memory', 'loader'):
+              result = subprocess.run([f'artifacts/windows-vm/{name}-probe.exe'], capture_output=True, text=True)
+              print(result.stdout, end='')
+              print(result.stderr, file=sys.stderr, end='')
+              pathlib.Path(f'artifacts/{name}-platform-result.json').write_text(result.stdout, encoding='utf-8')
+              pathlib.Path(f'artifacts/{name}-platform-stderr.log').write_text(result.stderr, encoding='utf-8')
+              failed |= result.returncode != 0
+          sys.exit(1 if failed else 0)
       - name: Run native Windows DEX verification, Unicode and malformed-input controls
         run: python scripts/art-dex-windows-tests.py --probe artifacts/windows-dex/androdos-art-dex-probe.exe --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-dex-results
       - name: Build and test the independent Windows x64 engine
@@ -131,6 +147,10 @@ jobs:
           path: |
             artifacts/thread-platform-result.json
             artifacts/native-abi-result.json
+            artifacts/memory-platform-*.json
+            artifacts/memory-platform-stderr.log
+            artifacts/loader-platform-*.json
+            artifacts/loader-platform-stderr.log
             artifacts/fault-platform-result.json
             artifacts/fault-platform-stderr.log
             artifacts/windows-dex-results
