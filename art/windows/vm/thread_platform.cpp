@@ -4,6 +4,12 @@
 #include <limits>
 
 namespace art::windows {
+size_t NativePageSize() noexcept {
+    SYSTEM_INFO info{};
+    GetSystemInfo(&info);
+    return info.dwPageSize;
+}
+
 unsigned long QueryThreadSnapshot(uint64_t tid, ThreadSnapshot* snapshot) noexcept {
     if (snapshot == nullptr || tid > MAXDWORD) return ERROR_INVALID_PARAMETER;
     HANDLE thread = tid == 0 ? GetCurrentThread() :

@@ -3,7 +3,8 @@
 `scripts/art-vm-windows-build.py` builds the verified DEX foundation in a fresh
 directory, applies `runtime-layout.patch`, `runtime-platform.patch` and `runtime-thread.patch` to its private source
 copy, applies
-the existing frozen JNI/runtime-image security backports, and runs the original
+the existing frozen JNI/runtime-image security backports, then applies
+`runtime-link.patch`, and runs the original
 AOSP assembly-layout generator with the Windows target compiler. The source
 revision is `ed6c006bd06ae060bd9698fd2cb25c4865512ec3`.
 
@@ -26,7 +27,7 @@ python3 scripts/art-vm-windows-build.py \
     thread.cc thread_list.cc
 ```
 
-This compiles eleven original runtime translation units, seven Windows platform
+The expanded CI selection compiles 35 original runtime translation units, eight Windows platform
 units and the Windows replacement for the foundation memory-barrier object. `report.json` retains each command, source/object
 hash, failure, security backport and generated layout header. Omit `--sources`
 to attempt all 237 sources in the runtime profile and collect the remaining
@@ -142,5 +143,29 @@ with zero ABI-call errors and eight recovered hardware faults. Evidence:
 https://github.com/4pdara/androdos/actions/runs/46992105413 . FS is not an ART
 thread register in the Windows implementation.
 
-The new platform integration probes have been cross-compiled. Native Windows
-qualification is pending; do not infer Java execution from their build results.
+Native Windows qualification passed on both Windows 2022 and 2025 at
+`6baaf2409f486251d8dc8ce758be4867654f596b`:
+https://github.com/4pdara/androdos/actions/runs/46993599971 . Each host verified
+15,995 successful shared-core switches, eight ABI-probe faults, 24 memory checks
+and 1,065 loader checks including 1,024 concurrent loads. Existing fault/thread,
+DEX and engine/AppContainer checks also passed. This qualification precedes the
+expanded original-source patch and native stack probe; those need their own
+qualification at the final source SHA.
+
+`runtime-link.patch` connects original memory/allocator, class-linker, JavaVM,
+thread-pool and runtime sources to these platform services. It applies only
+after the exact-hash security backports, including the JNI fix, have completed.
+Its input and output hashes are recorded separately. Windows thread pools use
+OS-owned guarded stacks instead of mappings supplied to pthread_attr_setstack.
+The Windows native stack adapter captures real current-thread PE frames; it
+explicitly reports remote-thread, supplied-context and managed-frame unwinding
+as unavailable. The standalone stack probe checks these boundaries.
+
+The current source selection remains a compilation closure, not a Windows VM
+link manifest. The diagnostic compiler flags still select CMC, which is not a
+launchable Windows GC profile: its userfaultfd collector is Linux-specific and
+Windows fault-manager startup rejects it. A first Windows interpreter VM needs
+a consistent SS/MS profile across all objects, explicit rejection of unsupported
+collector/JIT/zygote options, the full original dependency closure, generated
+operators, ported quick/JNI assembly and a Windows launch target. None of these
+platform probes satisfies VM or Java acceptance.

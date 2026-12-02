@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <map>
 #include <mutex>
+#include <new>
 #include <vector>
 
 namespace {
@@ -254,7 +255,11 @@ extern "C" void* androdos_art_runtime_mmap(void* start, size_t bytes, int protec
                                           int flags, int fd, off_t offset) {
     size_t rounded = 0;
     if (bytes == 0 || !rounded_size(bytes, &rounded)) return failed(EINVAL);
-    return art::map_storage(start, rounded, protection, flags, fd, offset);
+    try {
+        return art::map_storage(start, rounded, protection, flags, fd, offset);
+    } catch (const std::bad_alloc&) {
+        return failed(ENOMEM);
+    }
 }
 extern "C" int androdos_art_runtime_munmap(void* start, size_t bytes) {
     size_t rounded = 0;

@@ -40,7 +40,7 @@ jobs:
       - name: Compile original Windows DEX and ZIP implementation
         run: python3 scripts/art-dex-windows-build.py --snapshot artifacts/windows-art-snapshot --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-dex
       - name: Compile original ART core and Windows platform methods
-        run: python3 scripts/art-vm-windows-build.py --snapshot artifacts/windows-art-snapshot --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-vm --sources monitor_pool.cc base/mutex.cc monitor.cc interpreter/interpreter.cc interpreter/interpreter_switch_impl0.cc jni/jni_internal.cc gc/heap.cc fault_handler.cc arch/x86/fault_handler_x86.cc thread.cc thread_list.cc ${{ github.event_name == 'workflow_dispatch' && '--probe-native-abi' || '' }}
+        run: python3 scripts/art-vm-windows-build.py --snapshot artifacts/windows-art-snapshot --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-vm --sources monitor_pool.cc base/mutex.cc monitor.cc interpreter/interpreter.cc interpreter/interpreter_switch_impl0.cc jni/jni_internal.cc gc/heap.cc fault_handler.cc arch/x86/fault_handler_x86.cc thread.cc thread_list.cc class_linker.cc base/gc_visited_arena_pool.cc base/mem_map_arena_pool.cc gc/accounting/bitmap.cc gc/accounting/card_table.cc gc/allocator/rosalloc.cc gc/space/bump_pointer_space.cc gc/space/dlmalloc_space.cc gc/space/large_object_space.cc gc/space/malloc_space.cc gc/space/region_space.cc gc/space/rosalloc_space.cc gc/collector/garbage_collector.cc indirect_reference_table.cc jni/local_reference_table.cc jni/check_jni.cc jni/java_vm_ext.cc thread_pool.cc vdex_file.cc compat_framework.cc runtime.cc hidden_api.cc native_bridge_art_interface.cc native_stack_dump.cc ${{ github.event_name == 'workflow_dispatch' && '--probe-native-abi' || '' }}
       - name: Build genuine Android ELF acceptance fixtures
         run: |
           python3 scripts/audit-engine-aosp.py --output artifacts/engine-fixtures/aosp-source-audit.json --checkout-dir artifacts/aosp-source-cache
@@ -61,6 +61,7 @@ jobs:
             artifacts/windows-vm/loader-probe.exe
             artifacts/windows-vm/loader-fixture.dll
             artifacts/windows-vm/memory-probe.exe
+            artifacts/windows-vm/unwind-probe.exe
             artifacts/windows-vm/objects/*.log
             artifacts/windows-dex/*.json
             artifacts/windows-dex/*.log
@@ -118,7 +119,7 @@ jobs:
         run: |
           import pathlib, subprocess, sys
           failed = False
-          for name in ('memory', 'loader'):
+          for name in ('memory', 'loader', 'unwind'):
               result = subprocess.run([f'artifacts/windows-vm/{name}-probe.exe'], capture_output=True, text=True)
               print(result.stdout, end='')
               print(result.stderr, file=sys.stderr, end='')
@@ -151,6 +152,8 @@ jobs:
             artifacts/memory-platform-stderr.log
             artifacts/loader-platform-*.json
             artifacts/loader-platform-stderr.log
+            artifacts/unwind-platform-result.json
+            artifacts/unwind-platform-stderr.log
             artifacts/fault-platform-result.json
             artifacts/fault-platform-stderr.log
             artifacts/windows-dex-results

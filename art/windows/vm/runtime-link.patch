@@ -1,0 +1,742 @@
+diff --git a/art/libartbase/base/mman.h b/art/libartbase/base/mman.h
+--- a/art/libartbase/base/mman.h
++++ b/art/libartbase/base/mman.h
+@@ -32,6 +32,15 @@
+ #define MAP_FAILED     ((void*) -1)
+ #define MAP_FIXED      0x10
+ #define MAP_ANONYMOUS  0x20
++#define MAP_ANON MAP_ANONYMOUS
++#include "port.h"
++#define MADV_DONTNEED ANDRODOS_MADV_DONTNEED
++#define MADV_WILLNEED ANDRODOS_MADV_WILLNEED
++#define MADV_FREE ANDRODOS_MADV_FREE
++#define mmap androdos_art_runtime_mmap
++#define munmap androdos_art_runtime_munmap
++#define mprotect androdos_art_runtime_mprotect
++#define madvise androdos_art_runtime_madvise
+ 
+ #else
+ 
+diff --git a/art/runtime/base/gc_visited_arena_pool.cc b/art/runtime/base/gc_visited_arena_pool.cc
+--- a/art/runtime/base/gc_visited_arena_pool.cc
++++ b/art/runtime/base/gc_visited_arena_pool.cc
+@@ -16,7 +16,7 @@
+ 
+ #include "base/gc_visited_arena_pool.h"
+ 
+-#include <sys/mman.h>
++#include "base/mman.h"
+ #include <sys/types.h>
+ #include <unistd.h>
+ 
+diff --git a/art/runtime/base/mem_map_arena_pool.cc b/art/runtime/base/mem_map_arena_pool.cc
+--- a/art/runtime/base/mem_map_arena_pool.cc
++++ b/art/runtime/base/mem_map_arena_pool.cc
+@@ -16,7 +16,7 @@
+ 
+ #include "mem_map_arena_pool.h"
+ 
+-#include <sys/mman.h>
++#include "base/mman.h"
+ 
+ #include <algorithm>
+ #include <cstddef>
+diff --git a/art/runtime/class_linker.cc b/art/runtime/class_linker.cc
+--- a/art/runtime/class_linker.cc
++++ b/art/runtime/class_linker.cc
+@@ -3506,7 +3506,7 @@
+     return Finish(h_klass);
+   }
+ 
+-  ObjPtr<mirror::Class> Finish([[maybe_unused]] nullptr_t np)
++  ObjPtr<mirror::Class> Finish([[maybe_unused]] std::nullptr_t np)
+       REQUIRES_SHARED(Locks::mutator_lock_) {
+     ScopedNullHandle<mirror::Class> snh;
+     return Finish(snh);
+diff --git a/art/runtime/compat_framework.cc b/art/runtime/compat_framework.cc
+--- a/art/runtime/compat_framework.cc
++++ b/art/runtime/compat_framework.cc
+@@ -51,8 +51,11 @@
+   if (already_reported) {
+     return;
+   }
+-  LOG(DEBUG) << "Compat change id reported: " << change_id << "; UID " << getuid()
+-            << "; state: " << ChangeStateToString(state);
++  LOG(DEBUG) << "Compat change id reported: " << change_id
++#ifndef _WIN32
++             << "; UID " << getuid()
++#endif
++             << "; state: " << ChangeStateToString(state);
+   // TODO(145743810): add an up call to java to log to statsd
+   reported_compat_changes_.emplace(change_id);
+ }
+diff --git a/art/runtime/gc/accounting/bitmap.cc b/art/runtime/gc/accounting/bitmap.cc
+--- a/art/runtime/gc/accounting/bitmap.cc
++++ b/art/runtime/gc/accounting/bitmap.cc
+@@ -16,7 +16,7 @@
+ 
+ #include "bitmap-inl.h"
+ 
+-#include <sys/mman.h>  // For the PROT_* and MAP_* constants.
++#include "base/mman.h"  // For the PROT_* and MAP_* constants.
+ 
+ #include "base/bit_utils.h"
+ #include "base/mem_map.h"
+diff --git a/art/runtime/gc/accounting/card_table.cc b/art/runtime/gc/accounting/card_table.cc
+--- a/art/runtime/gc/accounting/card_table.cc
++++ b/art/runtime/gc/accounting/card_table.cc
+@@ -16,7 +16,7 @@
+ 
+ #include "card_table.h"
+ 
+-#include <sys/mman.h>
++#include "base/mman.h"
+ 
+ #include "base/mem_map.h"
+ #include "base/systrace.h"
+diff --git a/art/runtime/gc/collector/garbage_collector.cc b/art/runtime/gc/collector/garbage_collector.cc
+--- a/art/runtime/gc/collector/garbage_collector.cc
++++ b/art/runtime/gc/collector/garbage_collector.cc
+@@ -16,7 +16,7 @@
+ 
+ #include <stdio.h>
+ #include <unistd.h>
+-#include <sys/mman.h>
++#include "base/mman.h"
+ 
+ #include "garbage_collector.h"
+ 
+@@ -448,7 +448,12 @@
+   // We have seen old kernels and custom kernel features misbehave in the
+   // presence of too much usage of MADV_FREE. So only release memory eagerly
+   // on platforms we know do not have the bug.
++#ifdef _WIN32
++  // The Windows advice backend decommits/recommits and always releases eagerly.
++  static const bool gEnableLazyRelease = false;
++#else
+   static const bool gEnableLazyRelease = !kIsTargetBuild || IsKernelVersionAtLeast(6, 0);
++#endif
+   if (!gEnableLazyRelease) {
+     return true;
+   }
+diff --git a/art/runtime/gc/space/dlmalloc_space.cc b/art/runtime/gc/space/dlmalloc_space.cc
+--- a/art/runtime/gc/space/dlmalloc_space.cc
++++ b/art/runtime/gc/space/dlmalloc_space.cc
+@@ -16,7 +16,7 @@
+ 
+ #include "dlmalloc_space-inl.h"
+ 
+-#include <sys/mman.h>
++#include "base/mman.h"
+ 
+ #include "base/logging.h"  // For VLOG.
+ #include "base/time_utils.h"
+diff --git a/art/runtime/gc/space/image_space.cc b/art/runtime/gc/space/image_space.cc
+--- a/art/runtime/gc/space/image_space.cc
++++ b/art/runtime/gc/space/image_space.cc
+@@ -16,7 +16,9 @@
+ 
+ #include "image_space.h"
+ 
++#ifndef _WIN32
+ #include <sys/statvfs.h>
++#endif
+ #include <sys/types.h>
+ #include <unistd.h>
+ 
+diff --git a/art/runtime/gc/space/large_object_space.cc b/art/runtime/gc/space/large_object_space.cc
+--- a/art/runtime/gc/space/large_object_space.cc
++++ b/art/runtime/gc/space/large_object_space.cc
+@@ -16,7 +16,7 @@
+ 
+ #include "large_object_space.h"
+ 
+-#include <sys/mman.h>
++#include "base/mman.h"
+ 
+ #include <memory>
+ 
+diff --git a/art/runtime/gc/space/region_space.cc b/art/runtime/gc/space/region_space.cc
+--- a/art/runtime/gc/space/region_space.cc
++++ b/art/runtime/gc/space/region_space.cc
+@@ -30,7 +30,7 @@
+ 
+ // If a region has live objects whose size is less than this percent
+ // value of the region size, evaculate the region.
+-static constexpr uint kEvacuateLivePercentThreshold = 75U;
++static constexpr unsigned int kEvacuateLivePercentThreshold = 75U;
+ 
+ // Whether we protect the unused and cleared regions.
+ static constexpr bool kProtectClearedRegions = kIsDebugBuild;
+@@ -191,7 +191,7 @@
+   if (IsNewlyAllocated()) {
+     // A newly allocated region set as unevac from-space must be
+     // a large or large tail region.
+-    DCHECK(IsLarge() || IsLargeTail()) << static_cast<uint>(state_);
++    DCHECK(IsLarge() || IsLargeTail()) << static_cast<unsigned int>(state_);
+     // Always clear the live bytes of a newly allocated (large or
+     // large tail) region.
+     clear_live_bytes = true;
+diff --git a/art/runtime/hidden_api.cc b/art/runtime/hidden_api.cc
+--- a/art/runtime/hidden_api.cc
++++ b/art/runtime/hidden_api.cc
+@@ -718,6 +718,8 @@
+     }
+ 
+     // If event log sampling is enabled, report this violation.
++#ifndef _WIN32
++    // Android event-log sampling is not part of the hosted Windows runtime.
+     if (kIsTargetBuild && !kIsTargetLinux) {
+       uint32_t eventLogSampleRate = runtime->GetHiddenApiEventLogSampleRate();
+       // Assert that RAND_MAX is big enough, to ensure sampling below works as expected.
+@@ -730,6 +732,7 @@
+       }
+     }
+ 
++#endif
+     // If this access was not denied, flag member as SDK and skip
+     // the warning the next time the member is accessed. Don't update for
+     // non-debuggable apps as this has a memory cost.
+diff --git a/art/runtime/jni/check_jni.cc b/art/runtime/jni/check_jni.cc
+--- a/art/runtime/jni/check_jni.cc
++++ b/art/runtime/jni/check_jni.cc
+@@ -16,7 +16,7 @@
+ 
+ #include "check_jni.h"
+ 
+-#include <sys/mman.h>
++#include "base/mman.h"
+ #include <zlib.h>
+ 
+ #include <iomanip>
+diff --git a/art/runtime/jni/java_vm_ext.cc b/art/runtime/jni/java_vm_ext.cc
+--- a/art/runtime/jni/java_vm_ext.cc
++++ b/art/runtime/jni/java_vm_ext.cc
+@@ -47,7 +47,9 @@
+ #include "runtime-inl.h"
+ #include "runtime_options.h"
+ #include "scoped_thread_state_change-inl.h"
++#ifndef _WIN32
+ #include "sigchain.h"
++#endif
+ #include "thread-inl.h"
+ #include "thread_list.h"
+ #include "ti/agent.h"
+@@ -1135,8 +1137,10 @@
+     int version = (*jni_on_load)(this, nullptr);
+ 
+     if (IsSdkVersionSetAndAtMost(runtime_->GetTargetSdkVersion(), SdkVersion::kL)) {
++#ifndef _WIN32
+       // Make sure that sigchain owns SIGSEGV.
+       EnsureFrontOfChain(SIGSEGV);
++#endif
+     }
+ 
+     self->SetClassLoaderOverride(old_class_loader.get());
+diff --git a/art/runtime/native_bridge_art_interface.cc b/art/runtime/native_bridge_art_interface.cc
+--- a/art/runtime/native_bridge_art_interface.cc
++++ b/art/runtime/native_bridge_art_interface.cc
+@@ -17,6 +17,9 @@
+ #include "native_bridge_art_interface.h"
+ 
+ #include <signal.h>
++#ifdef _WIN32
++#include "fault_types.h"
++#endif
+ 
+ #include "nativebridge/native_bridge.h"
+ 
+@@ -28,7 +31,9 @@
+ #include "jni/jni_internal.h"
+ #include "mirror/class-inl.h"
+ #include "scoped_thread_state_change-inl.h"
++#ifndef _WIN32
+ #include "sigchain.h"
++#endif
+ 
+ namespace art HIDDEN {
+ 
+@@ -100,7 +105,7 @@
+ 
+ void PreInitializeNativeBridge(const std::string& dir) {
+   VLOG(startup) << "Runtime::Pre-initialize native bridge";
+-#ifndef __APPLE__  // Mac OS does not support CLONE_NEWNS.
++#if defined(__linux__)  // Mount namespaces belong to the Linux bridge.
+   if (unshare(CLONE_NEWNS) == -1) {
+     LOG(WARNING) << "Could not create mount namespace.";
+   }
+@@ -122,7 +127,7 @@
+   }
+   if (android::InitializeNativeBridge(env, instruction_set)) {
+     if (android::NativeBridgeGetVersion() >= 2U) {
+-#ifdef _NSIG  // Undefined on Apple, but we don't support running on Mac, anyways.
++#if defined(_NSIG) && !defined(_WIN32)  // Windows does not use POSIX sigchain.
+       // Managed signal handling support added in version 2.
+       for (int signal = 0; signal < _NSIG; ++signal) {
+         android::NativeBridgeSignalHandlerFn fn = android::NativeBridgeGetSignalHandler(signal);
+diff --git a/art/runtime/native_stack_dump.cc b/art/runtime/native_stack_dump.cc
+--- a/art/runtime/native_stack_dump.cc
++++ b/art/runtime/native_stack_dump.cc
+@@ -25,7 +25,9 @@
+ #include "art_method.h"
+ 
+ // For DumpNativeStack.
++#ifndef _WIN32
+ #include <unwindstack/AndroidUnwinder.h>
++#endif
+ 
+ #if defined(__linux__)
+ 
+@@ -61,6 +63,23 @@
+ 
+ namespace art HIDDEN {
+ 
++// Remove method parameters by finding matching top-level parenthesis and removing them.
++// Since functions can be defined inside functions, this can remove multiple substrings.
++std::string StripParameters(std::string name) {
++  size_t end = name.size();
++  int nesting = 0;
++  for (ssize_t i = name.size() - 1; i > 0; i--) {
++    if (name[i] == ')' && nesting++ == 0) {
++      end = i + 1;
++    }
++    if (name[i] == '(' && --nesting == 0) {
++      name = name.erase(i, end - i);
++    }
++  }
++  return name;
++}
++
++
+ #if defined(__linux__)
+ 
+ using android::base::StringPrintf;
+@@ -300,21 +319,6 @@
+   }
+ }
+ 
+-// Remove method parameters by finding matching top-level parenthesis and removing them.
+-// Since functions can be defined inside functions, this can remove multiple substrings.
+-std::string StripParameters(std::string name) {
+-  size_t end = name.size();
+-  int nesting = 0;
+-  for (ssize_t i = name.size() - 1; i > 0; i--) {
+-    if (name[i] == ')' && nesting++ == 0) {
+-      end = i + 1;
+-    }
+-    if (name[i] == '(' && --nesting == 0) {
+-      name = name.erase(i, end - i);
+-    }
+-  }
+-  return name;
+-}
+ 
+ void DumpNativeStack(std::ostream& os,
+                      pid_t tid,
+@@ -322,12 +326,12 @@
+                      ArtMethod* current_method,
+                      void* ucontext_ptr,
+                      bool skip_frames) {
+-  unwindstack::AndroidLocalUnwinder unwinder;
++  NativeStackUnwinder unwinder;
+   DumpNativeStack(os, unwinder, tid, prefix, current_method, ucontext_ptr, skip_frames);
+ }
+ 
+ void DumpNativeStack(std::ostream& os,
+-                     unwindstack::AndroidLocalUnwinder& unwinder,
++                     NativeStackUnwinder& unwinder,
+                      pid_t tid,
+                      const char* prefix,
+                      ArtMethod* current_method,
+@@ -429,6 +433,19 @@
+   }
+ }
+ 
++#elif defined(_WIN32)
++
++void DumpNativeStack(std::ostream& os, pid_t tid, const char* prefix,
++                     ArtMethod* current_method, void* context, bool skip_frames) {
++  NativeStackUnwinder unwinder;
++  DumpNativeStack(os, unwinder, tid, prefix, current_method, context, skip_frames);
++}
++
++void DumpNativeStack(std::ostream& os, NativeStackUnwinder& unwinder, pid_t tid,
++                     const char* prefix, ArtMethod*, void* context, bool skip_frames) {
++  unwinder.Dump(os, static_cast<unsigned long>(tid), prefix, context, skip_frames);
++}
++
+ #elif defined(__APPLE__)
+ 
+ void DumpNativeStack([[maybe_unused]] std::ostream& os,
+@@ -439,7 +456,7 @@
+                      [[maybe_unused]] bool skip_frames) {}
+ 
+ void DumpNativeStack([[maybe_unused]] std::ostream& os,
+-                     [[maybe_unused]] unwindstack::AndroidLocalUnwinder& existing_map,
++                     [[maybe_unused]] NativeStackUnwinder& existing_map,
+                      [[maybe_unused]] pid_t tid,
+                      [[maybe_unused]] const char* prefix,
+                      [[maybe_unused]] ArtMethod* current_method,
+diff --git a/art/runtime/native_stack_dump.h b/art/runtime/native_stack_dump.h
+--- a/art/runtime/native_stack_dump.h
++++ b/art/runtime/native_stack_dump.h
+@@ -27,7 +27,16 @@
+ class AndroidLocalUnwinder;
+ }  // namespace unwindstack
+ 
++#ifdef _WIN32
++#include "unwind_platform.h"
++#endif
++
+ namespace art HIDDEN {
++#ifdef _WIN32
++using NativeStackUnwinder = windows::StackUnwinder;
++#else
++using NativeStackUnwinder = unwindstack::AndroidLocalUnwinder;
++#endif
+ 
+ class ArtMethod;
+ 
+@@ -45,7 +54,7 @@
+     NO_THREAD_SAFETY_ANALYSIS;
+ 
+ void DumpNativeStack(std::ostream& os,
+-                     unwindstack::AndroidLocalUnwinder& unwinder,
++                     NativeStackUnwinder& unwinder,
+                      pid_t tid,
+                      const char* prefix = "",
+                      ArtMethod* current_method = nullptr,
+diff --git a/art/runtime/oat/elf_file.cc b/art/runtime/oat/elf_file.cc
+--- a/art/runtime/oat/elf_file.cc
++++ b/art/runtime/oat/elf_file.cc
+@@ -17,7 +17,7 @@
+ #include "elf_file.h"
+ 
+ #include <inttypes.h>
+-#include <sys/mman.h>  // For the PROT_* and MAP_* constants.
++#include "base/mman.h"  // For the PROT_* and MAP_* constants.
+ #include <sys/types.h>
+ #include <unistd.h>
+ 
+diff --git a/art/runtime/runtime.cc b/art/runtime/runtime.cc
+--- a/art/runtime/runtime.cc
++++ b/art/runtime/runtime.cc
+@@ -17,6 +17,10 @@
+ #include "runtime.h"
+ 
+ #include <optional>
++#ifdef _WIN32
++#include "dlfcn.h"
++#include "thread_platform.h"
++#endif
+ #include <utility>
+ 
+ #ifdef __linux__
+@@ -172,9 +176,15 @@
+ #include "runtime_intrinsics.h"
+ #include "runtime_options.h"
+ #include "scoped_thread_state_change-inl.h"
++#ifndef _WIN32
+ #include "sigchain.h"
++#endif
++#ifndef _WIN32
+ #include "signal_catcher.h"
++#endif
++#ifndef _WIN32
+ #include "signal_set.h"
++#endif
+ #include "thread.h"
+ #include "thread_list.h"
+ #include "ti/agent.h"
+@@ -479,7 +489,9 @@
+   // Make sure our internal threads are dead before we start tearing down things they're using.
+   GetRuntimeCallbacks()->StopDebugger();
+   // Deletion ordering is tricky. Null out everything we've deleted.
++#ifndef _WIN32
+   delete signal_catcher_;
++#endif
+   signal_catcher_ = nullptr;
+ 
+   // Shutdown metrics reporting.
+@@ -1347,9 +1359,11 @@
+ }
+ 
+ void Runtime::StartSignalCatcher() {
++#ifndef _WIN32
+   if (!is_zygote_) {
+     signal_catcher_ = new SignalCatcher();
+   }
++#endif
+ }
+ 
+ bool Runtime::IsShuttingDown(Thread* self) {
+@@ -1567,7 +1581,11 @@
+   using Opt = RuntimeArgumentMap;
+   Opt runtime_options(std::move(runtime_options_in));
+   ScopedTrace trace(__FUNCTION__);
++#ifdef _WIN32
++  CHECK_EQ(windows::NativePageSize(), gPageSize);
++#else
+   CHECK_EQ(static_cast<size_t>(sysconf(_SC_PAGE_SIZE)), gPageSize);
++#endif
+ 
+   // Reload all the flags value (from system properties and device configs).
+   ReloadAllFlags(__FUNCTION__);
+@@ -2461,7 +2479,12 @@
+ }
+ 
+ std::optional<uint64_t> Runtime::SigQuitNanoTime() const {
++#ifdef _WIN32
++  // Windows has no SIGQUIT catcher. Native engine diagnostics are separate.
++  return std::nullopt;
++#else
+   return signal_catcher_ != nullptr ? signal_catcher_->SigQuitNanoTime() : std::nullopt;
++#endif
+ }
+ 
+ void Runtime::DumpForSigQuit(std::ostream& os) {
+@@ -2562,6 +2585,7 @@
+ }
+ 
+ void Runtime::BlockSignals() {
++#ifndef _WIN32
+   SignalSet signals;
+   signals.Add(SIGPIPE);
+   // SIGQUIT is used to dump the runtime's state (including stack traces).
+@@ -2569,6 +2593,7 @@
+   // SIGUSR1 is used to initiate a GC.
+   signals.Add(SIGUSR1);
+   signals.Block();
++#endif
+ }
+ 
+ bool Runtime::AttachCurrentThread(const char* thread_name, bool as_daemon, jobject thread_group,
+@@ -3345,7 +3370,11 @@
+ }
+ 
+ void Runtime::SetSignalHookDebuggable(bool value) {
++#ifdef _WIN32
++  CHECK(!value) << "POSIX sigchain debugging is unsupported on Windows";
++#else
+   SkipAddSignalHandler(value);
++#endif
+ }
+ 
+ void Runtime::SetJniIdType(JniIdType t) {
+diff --git a/art/runtime/runtime_common.h b/art/runtime/runtime_common.h
+--- a/art/runtime/runtime_common.h
++++ b/art/runtime/runtime_common.h
+@@ -25,8 +25,10 @@
+ #define _XOPEN_SOURCE
+ #endif
+ 
++#ifndef _WIN32
+ #include <sys/utsname.h>
+ #include <ucontext.h>
++#endif
+ 
+ #include <iomanip>
+ 
+@@ -58,11 +60,15 @@
+ 
+ struct OsInfo {
+   void Dump(std::ostream& os) const {
++#ifdef _WIN32
++    windows::DumpOsDescription(os);
++#else
+     utsname info;
+     uname(&info);
+     // Linux 2.6.38.8-gg784 (x86_64)
+     // Darwin 11.4.0 (x86_64)
+     os << info.sysname << " " << info.release << " (" << info.machine << ")";
++#endif
+   }
+ };
+ 
+diff --git a/art/runtime/thread.cc b/art/runtime/thread.cc
+--- a/art/runtime/thread.cc
++++ b/art/runtime/thread.cc
+@@ -41,7 +41,9 @@
+ #include "android-base/stringprintf.h"
+ #include "android-base/strings.h"
+ 
++#ifndef _WIN32
+ #include "unwindstack/AndroidUnwinder.h"
++#endif
+ 
+ #include "arch/context-inl.h"
+ #include "arch/context.h"
+@@ -1507,7 +1509,7 @@
+ }
+ 
+ Thread::DumpOrder Thread::Dump(std::ostream& os,
+-                               unwindstack::AndroidLocalUnwinder& unwinder,
++                               NativeStackUnwinder& unwinder,
+                                bool dump_native_stack,
+                                bool force_dump_stack) const {
+   DumpState(os);
+@@ -2479,12 +2481,12 @@
+ Thread::DumpOrder Thread::DumpStack(std::ostream& os,
+                                     bool dump_native_stack,
+                                     bool force_dump_stack) const {
+-  unwindstack::AndroidLocalUnwinder unwinder;
++  NativeStackUnwinder unwinder;
+   return DumpStack(os, unwinder, dump_native_stack, force_dump_stack);
+ }
+ 
+ Thread::DumpOrder Thread::DumpStack(std::ostream& os,
+-                                    unwindstack::AndroidLocalUnwinder& unwinder,
++                                    NativeStackUnwinder& unwinder,
+                                     bool dump_native_stack,
+                                     bool force_dump_stack) const {
+   // TODO: we call this code when dying but may not have suspended the thread ourself. The
+diff --git a/art/runtime/thread.h b/art/runtime/thread.h
+--- a/art/runtime/thread.h
++++ b/art/runtime/thread.h
+@@ -30,6 +30,7 @@
+ #include "base/bit_utils.h"
+ #include "base/locks.h"
+ #include "base/macros.h"
++#include "native_stack_dump.h"
+ #include "base/pointer_size.h"
+ #include "base/safe_map.h"
+ #include "base/value_object.h"
+@@ -373,7 +374,7 @@
+                  bool force_dump_stack = false) const
+       REQUIRES_SHARED(Locks::mutator_lock_);
+   DumpOrder Dump(std::ostream& os,
+-                 unwindstack::AndroidLocalUnwinder& unwinder,
++                 NativeStackUnwinder& unwinder,
+                  bool dump_native_stack = true,
+                  bool force_dump_stack = false) const
+       REQUIRES_SHARED(Locks::mutator_lock_);
+@@ -1787,7 +1788,7 @@
+                       bool force_dump_stack = false) const
+       REQUIRES_SHARED(Locks::mutator_lock_);
+   DumpOrder DumpStack(std::ostream& os,
+-                      unwindstack::AndroidLocalUnwinder& unwinder,
++                      NativeStackUnwinder& unwinder,
+                       bool dump_native_stack = true,
+                       bool force_dump_stack = false) const
+       REQUIRES_SHARED(Locks::mutator_lock_);
+diff --git a/art/runtime/thread_list.cc b/art/runtime/thread_list.cc
+--- a/art/runtime/thread_list.cc
++++ b/art/runtime/thread_list.cc
+@@ -59,7 +59,9 @@
+ #include "scoped_thread_state_change-inl.h"
+ #include "thread.h"
+ #include "trace.h"
++#ifndef _WIN32
+ #include "unwindstack/AndroidUnwinder.h"
++#endif
+ #include "well_known_classes.h"
+ 
+ #if ART_USE_FUTEXES && !defined(_WIN32)
+@@ -137,7 +139,7 @@
+ 
+ void ThreadList::DumpNativeStacks(std::ostream& os) {
+   MutexLock mu(Thread::Current(), *Locks::thread_list_lock_);
+-  unwindstack::AndroidLocalUnwinder unwinder;
++  NativeStackUnwinder unwinder;
+   for (const auto& thread : list_) {
+     os << "DUMPING THREAD " << thread->GetTid() << "\n";
+     DumpNativeStack(os, unwinder, thread->GetTid(), "\t");
+@@ -275,7 +277,7 @@
+   // The barrier to be passed through and for the requestor to wait upon.
+   Barrier barrier_;
+   // A backtrace map, so that all threads use a shared info and don't reacquire/parse separately.
+-  unwindstack::AndroidLocalUnwinder unwinder_;
++  NativeStackUnwinder unwinder_;
+   // Whether we should dump the native stack.
+   const bool dump_native_stack_;
+ };
+diff --git a/art/runtime/thread_pool.cc b/art/runtime/thread_pool.cc
+--- a/art/runtime/thread_pool.cc
++++ b/art/runtime/thread_pool.cc
+@@ -17,8 +17,10 @@
+ 
+ #include "thread_pool.h"
+ 
+-#include <sys/mman.h>
++#include "base/mman.h"
++#ifndef _WIN32
+ #include <sys/resource.h>
++#endif
+ #include <sys/time.h>
+ 
+ #include <pthread.h>
+@@ -32,6 +34,9 @@
+ #include "base/time_utils.h"
+ #include "base/utils.h"
+ #include "runtime.h"
++#ifdef _WIN32
++#include "thread_platform.h"
++#endif
+ #include "thread-current-inl.h"
+ 
+ namespace art HIDDEN {
+@@ -40,7 +45,7 @@
+ 
+ static constexpr bool kMeasureWaitTime = false;
+ 
+-#if defined(__BIONIC__)
++#if defined(__BIONIC__) || defined(_WIN32)
+ static constexpr bool kUseCustomThreadPoolStack = false;
+ #else
+ static constexpr bool kUseCustomThreadPoolStack = true;
+@@ -87,6 +92,7 @@
+ }
+ 
+ // Set the "nice" priority for tid (0 means self).
++#ifndef _WIN32
+ static void SetPriorityForTid(pid_t tid, int priority) {
+   CHECK_GE(priority, PRIO_MIN);
+   CHECK_LE(priority, PRIO_MAX);
+@@ -98,6 +104,8 @@
+     // Setpriority may fail on host due to ulimit issues.
+   }
+ }
++
++#endif
+ 
+ void ThreadPoolWorker::SetPthreadPriority(int priority) {
+ #if defined(ART_TARGET_ANDROID)
+@@ -154,8 +162,14 @@
+   runtime->DetachCurrentThread(/* should_run_callbacks= */ false);
+   // On zygote fork, we wait for this thread to exit completely. Set to highest Java priority
+   // to speed that up.
++#ifndef _WIN32
+   constexpr int kJavaMaxPrioNiceness = -8;
++#endif
++#ifdef _WIN32
++  CHECK_EQ(windows::SetJavaThreadPriority(0, 10), 0UL);
++#else
+   SetPriorityForTid(0 /* this thread */, kJavaMaxPrioNiceness);
++#endif
+   return nullptr;
+ }
+ 
+diff --git a/art/runtime/vdex_file.cc b/art/runtime/vdex_file.cc
+--- a/art/runtime/vdex_file.cc
++++ b/art/runtime/vdex_file.cc
+@@ -16,7 +16,7 @@
+ 
+ #include "vdex_file.h"
+ 
+-#include <sys/mman.h>  // For the PROT_* and MAP_* constants.
++#include "base/mman.h"  // For the PROT_* and MAP_* constants.
+ #include <sys/stat.h>  // for mkdir()
+ #include <sys/types.h>
+ 
+@@ -285,7 +285,11 @@
+   if (OS::DirectoryExists(parent_path.c_str())) {
+     return true;
+   } else if (CreateDirectories(parent_path, error_msg)) {
++#ifdef _WIN32
++    if (mkdir(parent_path.c_str()) == 0) {
++#else
+     if (mkdir(parent_path.c_str(), 0700) == 0) {
++#endif
+       return true;
+     }
+     *error_msg = "Could not create directory " + parent_path;

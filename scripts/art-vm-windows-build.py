@@ -114,6 +114,26 @@ def main():
         host_build = importlib.util.module_from_spec(host_spec)
         host_spec.loader.exec_module(host_build)
         report['security_backports'] = host_build.patch_sources(source, source, security=True)
+        # This layer touches check_jni.cc. Apply it only after the frozen security
+        # patches have verified their exact original/final hashes, and retain both
+        # the security-patched input and final platform-patched source hashes.
+        link_patch = REPO / 'art/windows/vm/runtime-link.patch'
+        link_members = re.findall(r'^diff --git a/(\S+) b/\1$', link_patch.read_text(), re.MULTILINE)
+        if not link_members or len(link_members) != len(set(link_members)):
+            raise ValueError('Invalid VM link patch members')
+        report['link_patches'] = []
+        for member in link_members:
+            path = PurePosixPath(member)
+            if path.is_absolute() or '..' in path.parts or not member.startswith(('art/runtime/', 'art/libartbase/')):
+                raise ValueError('Unsafe VM link patch path')
+            report['link_patches'].append({'file': member, 'original_sha256': sha256(source / member)})
+        for options in (['--dry-run'], []):
+            subprocess.run(['patch', '--batch', '--fuzz=0', '-p1', *options, '-i', str(link_patch)],
+                           cwd=source, capture_output=True, text=True, check=True)
+        report['link_patch_sha256'] = sha256(link_patch)
+        for row in report['link_patches']:
+            row['compiled_sha256'] = sha256(source / row['file'])
+        flags += ['-I', str(REPO / 'art/windows/vm/compat')]
         # Preserve the include closure already used by the original Linux VM.
         for directory in host_build.INCLUDES:
             flags += ['-I', str(source / directory)]
@@ -165,7 +185,8 @@ def main():
         selected = [(name, source / 'art/runtime' / name) for name in sources]
         selected += [('windows/' + name, REPO / 'art/windows/vm' / name)
                      for name in ('thread_platform.cpp', 'thread_windows.cpp', 'wait_platform.cpp',
-                                  'fault_platform.cpp', 'fault_windows.cpp', 'thread_tls.cpp', 'loader_platform.cpp')]
+                                  'fault_platform.cpp', 'fault_windows.cpp', 'thread_tls.cpp', 'loader_platform.cpp',
+                                  'unwind_platform.cpp')]
         selected.append(('foundation/base/membarrier.cc', source / 'art/libartbase/base/membarrier.cc'))
         with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
             for row in pool.map(compile_source, selected):
@@ -238,7 +259,7 @@ def main():
         native_link = [args.cxx, '--target=x86_64-w64-windows-gnu', '--sysroot=' + args.sysroot,
                        '-fuse-ld=' + lld, '-L' + str(gcc_runtime), '-static', '-pthread']
         support_commands = []
-        for name in ('loader_fixture', 'loader_probe', 'memory_probe'):
+        for name in ('loader_fixture', 'loader_probe', 'memory_probe', 'unwind_probe'):
             support_commands.append(flags + ['-fno-emulated-tls', '-c',
                 str(REPO / 'art/windows/vm' / (name + '.cpp')), '-o', str(objects / (name + '.o'))])
         support_commands += [
@@ -247,6 +268,8 @@ def main():
                            '-o', str(out / 'loader-probe.exe')],
             native_link + [str(objects / 'memory_probe.o'), str(dex / 'native-storage.o'),
                            '-o', str(out / 'memory-probe.exe')],
+            native_link + [str(objects / 'unwind_probe.o'), str(objects / 'windows_unwind_platform.cpp.o'),
+                           '-o', str(out / 'unwind-probe.exe')],
         ]
         report['support_probe_commands'] = []
         with (out / 'support-probe-build.log').open('w') as log:
@@ -257,7 +280,7 @@ def main():
                 if result.returncode:
                     raise RuntimeError('VM platform integration probe build failed: ' + result.stderr)
         report['support_probes'] = {name: sha256(out / name)
-                                   for name in ('loader-probe.exe', 'loader-fixture.dll', 'memory-probe.exe')}
+                                   for name in ('loader-probe.exe', 'loader-fixture.dll', 'memory-probe.exe', 'unwind-probe.exe')}
         if args.probe_native_abi:
             abi_commands = [
                 flags + ['-c', str(REPO / 'art/windows/vm/abi_probe.cpp'), '-o', str(objects / 'abi-probe.o')],
@@ -275,7 +298,7 @@ def main():
                     if result.returncode:
                         raise RuntimeError('Native ABI experiment build failed: ' + result.stderr)
             report['abi_probe_sha256'] = sha256(out / 'abi-probe.exe')
-        for name in ('loader-probe.exe', 'loader-fixture.dll', 'memory-probe.exe', 'abi-probe.exe'):
+        for name in ('loader-probe.exe', 'loader-fixture.dll', 'memory-probe.exe', 'unwind-probe.exe', 'abi-probe.exe'):
             if not (out / name).exists():
                 continue
             headers = subprocess.run(['x86_64-w64-mingw32-objdump', '-p', str(out / name)],
