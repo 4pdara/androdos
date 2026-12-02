@@ -3,6 +3,8 @@
 import argparse
 import hashlib
 import json
+import re
+import struct
 from pathlib import Path, PurePosixPath
 import shutil
 import subprocess
@@ -119,6 +121,34 @@ shutil.copyfile(original, out / 'original-mem_map.cc')
 shutil.copyfile(source / 'art/libartbase/base/mem_map_windows.cc', out / 'original-incomplete-windows-backend.cc')
 shutil.copyfile(source / 'art/libartbase/base/mem_map.h', out / 'original-mem_map.h')
 run('native-imports', ['x86_64-w64-mingw32-objdump', '-p', str(out / 'AndroDos.ArtMemMap.dll')])
+native = (out / 'native-imports.log').read_text()
+imports = sorted(set(re.findall(r'DLL Name:\s*(\S+)', native)))
+allowed = {'kernel32.dll', 'msvcrt.dll', 'advapi32.dll', 'ntdll.dll', 'user32.dll'}
+if not imports or any(name.lower() not in allowed and not name.lower().startswith('api-ms-win-') for name in imports):
+    raise ValueError('Unexpected non-system DLL dependency: ' + repr(imports))
+report['system_imports'] = imports
+exports = native.split('[Ordinal/Name Pointer] Table', 1)[1]
+names = re.findall(r'^\s*\[\s*\d+\]\s+([A-Za-z_][A-Za-z_0-9]*)\s*report['scope'] = 'Original MemMap with native Windows platform storage, not an ART VM'
+save()
+print(json.dumps(report, indent=2))
+, exports, re.M)
+if sorted(names) != ['AndroDosMemMapReadStats', 'AndroDosMemMapRunChecks']:
+    raise ValueError('Unexpected DLL export set: ' + repr(names))
+report['c_exports'] = names
+for item in report['outputs']:
+    data = (out / item['file']).read_bytes()
+    pe = struct.unpack_from('<I', data, 0x3c)[0]
+    if data[pe:pe+4] != b'PE\0\0' or struct.unpack_from('<H', data, pe+4)[0] != 0x8664:
+        raise ValueError('Not a native Windows x64 image')
+    optional = pe + 24
+    if struct.unpack_from('<H', data, optional)[0] != 0x20b:
+        raise ValueError('Not PE32+')
+    flags = struct.unpack_from('<H', data, optional+70)[0]
+    if flags & 0x160 != 0x160:
+        raise ValueError('Missing high-entropy ASLR or NX')
+    item['high_entropy_aslr_nx'] = True
+shutil.copyfile(repo / 'art/windows/memmap/NOTICE.txt', out / 'NOTICE.txt')
+shutil.copyfile(repo / 'engine/aosp/Apache-2.0.txt', out / 'Apache-2.0.txt')
 report['passed'] = True
 report['scope'] = 'Original MemMap with native Windows platform storage, not an ART VM'
 save()

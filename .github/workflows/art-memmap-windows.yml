@@ -2,9 +2,9 @@ name: Original ART MemMap on Windows x64
 on:
   push:
     branches: [main, codex/art-memmap-windows]
-    paths: ['art/windows/memmap/**', 'scripts/art-memmap-*.py', '.github/workflows/art-memmap-windows.yml']
+    paths: ['art/windows/memmap/**', 'engine/**', 'scripts/art-memmap-*.py', 'scripts/*engine*', 'art/source-inputs.lock.json', '.github/workflows/art-memmap-windows.yml']
   pull_request:
-    paths: ['art/windows/memmap/**', 'scripts/art-memmap-*.py', '.github/workflows/art-memmap-windows.yml']
+    paths: ['art/windows/memmap/**', 'engine/**', 'scripts/art-memmap-*.py', 'scripts/*engine*', 'art/source-inputs.lock.json', '.github/workflows/art-memmap-windows.yml']
   workflow_dispatch:
 permissions:
   contents: read

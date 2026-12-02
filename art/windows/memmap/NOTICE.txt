@@ -1,0 +1,12 @@
+AndroDos native Windows ART memory component
+
+The MemMap class and StringPrintf implementation are from the Android Open
+Source Project, ART commit ed6c006bd06ae060bd9698fd2cb25c4865512ec3 and
+system/libbase commit 0ac7ea4a65d981166d6e5617e1e4ef0572f774e5.
+Original copyright and Apache-2.0 notices remain in the verified source files.
+See Apache-2.0.txt in the build artifact.
+
+The native storage and diagnostic providers are AndroDos port code.
+Windows C++ support is statically linked from the MinGW-w64 POSIX toolchain:
+libstdc++/libgcc (GCC Runtime Library Exception), winpthreads and MinGW-w64 CRT.
+This is a development build, not a release packaging/licensing inventory.

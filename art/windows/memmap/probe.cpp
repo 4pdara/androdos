@@ -101,6 +101,23 @@ void memory_checks() {
             true, true, nullptr, &error);
         require(!rejected.IsValid() && source.Begin()[0] == 13, "live replacement rejected without data loss");
     }
+    {
+        void* foreign = VirtualAlloc(nullptr, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+        require(foreign != nullptr, "allocate foreign ownership control");
+        {
+            auto placeholder = art::MemMap::MapPlaceholder("foreign allocation", static_cast<uint8_t*>(foreign), 4096);
+            require(!placeholder.Protect(PROT_READ), "provider refuses foreign mapping");
+            verify_os(foreign, PAGE_READWRITE);
+        }
+        verify_os(foreign, PAGE_READWRITE);
+        require(VirtualFree(foreign, 0, MEM_RELEASE), "foreign owner retains release authority");
+    }
+    {
+        std::vector<art::MemMap> limited;
+        for (unsigned i = 0; i < 128; ++i) limited.push_back(allocate(4096, PROT_READ));
+        auto denied = art::MemMap::MapAnonymous("region limit", 4096, PROT_READ, true, &error);
+        require(!denied.IsValid() && !error.empty(), "native region budget enforced");
+    }
     std::atomic<unsigned> errors{0};
     std::vector<std::thread> threads;
     for (unsigned worker = 0; worker < 4; ++worker) threads.emplace_back([&] {
