@@ -7,7 +7,8 @@
 #include <cstdlib>
 
 namespace {
-std::atomic<unsigned> failures{0}, switches{0}, faults{0};
+std::atomic<unsigned> failures{0}, switches{0}, faults{0}, fs_errors{0}, abi_errors{0};
+DWORD_PTR affinity=0;
 DWORD slot = TLS_OUT_OF_INDEXES;
 struct State { uint64_t cookie; void* page; void* teb; };
 uintptr_t fs_base() { uintptr_t v; __asm__ volatile("rdfsbase %0" : "=r"(v) :: "memory"); return v; }
@@ -28,8 +29,8 @@ LONG CALLBACK handle_fault(EXCEPTION_POINTERS* info) {
     if (!state || reinterpret_cast<void*>(info->ExceptionRecord->ExceptionInformation[1]) != state->page)
         return EXCEPTION_CONTINUE_SEARCH;
     if (fs_base()!=reinterpret_cast<uintptr_t>(state) || fs_cookie()!=state->cookie || NtCurrentTeb()!=state->teb)
-        failures.fetch_add(1);
-    if (sysv_call(1,2,3,4,5,6,7.5,8.5)!=232) failures.fetch_add(1);
+        {failures.fetch_add(1);fs_errors.fetch_add(1);}
+    if (sysv_call(1,2,3,4,5,6,7.5,8.5)!=232) {failures.fetch_add(1);abi_errors.fetch_add(1);}
     DWORD old=0;
     if (!VirtualProtect(state->page,4096,PAGE_READWRITE,&old)) return EXCEPTION_CONTINUE_SEARCH;
     faults.fetch_add(1);
@@ -37,6 +38,7 @@ LONG CALLBACK handle_fault(EXCEPTION_POINTERS* info) {
 }
 void* worker(void* argument) {
     const auto id=reinterpret_cast<uintptr_t>(argument);
+    if(!SetThreadAffinityMask(GetCurrentThread(),affinity)){failures.fetch_add(1);return nullptr;}
     const auto before=fs_base();
     State state{0x11770000ULL+id,VirtualAlloc(nullptr,4096,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE),NtCurrentTeb()};
     if (!state.page || !TlsSetValue(slot,&state)) { failures.fetch_add(1); return nullptr; }
@@ -44,8 +46,8 @@ void* worker(void* argument) {
     set_fs(reinterpret_cast<uintptr_t>(&state));
     for (unsigned i=0;i<2000;++i) {
         if (fs_base()!=reinterpret_cast<uintptr_t>(&state) || fs_cookie()!=state.cookie || NtCurrentTeb()!=state.teb)
-            failures.fetch_add(1);
-        if (sysv_call(1,2,3,4,5,6,7.5,8.5)!=232) failures.fetch_add(1);
+            {failures.fetch_add(1);fs_errors.fetch_add(1);}
+        if (sysv_call(1,2,3,4,5,6,7.5,8.5)!=232) {failures.fetch_add(1);abi_errors.fetch_add(1);}
         if (SwitchToThread()) switches.fetch_add(1);
         if (i%64==0) Sleep(1);
     }
@@ -53,7 +55,7 @@ void* worker(void* argument) {
     if (!VirtualProtect(state.page,4096,PAGE_NOACCESS,&old) ||
         read_page(static_cast<volatile uint64_t*>(state.page))!=state.cookie) failures.fetch_add(1);
     if (fs_base()!=reinterpret_cast<uintptr_t>(&state) || fs_cookie()!=state.cookie || NtCurrentTeb()!=state.teb)
-        failures.fetch_add(1);
+        {failures.fetch_add(1);fs_errors.fetch_add(1);}
     set_fs(before);
     if (fs_base()!=before) failures.fetch_add(1);
     TlsSetValue(slot,nullptr);
@@ -67,6 +69,9 @@ int main() {
         return 77;
     }
     const auto original=fs_base();
+    DWORD_PTR process_mask=0,system_mask=0;
+    check(GetProcessAffinityMask(GetCurrentProcess(),&process_mask,&system_mask)!=0 && process_mask!=0,"process affinity");
+    affinity=process_mask & (~process_mask+1);
     slot=TlsAlloc(); check(slot!=TLS_OUT_OF_INDEXES,"allocate probe TLS");
     auto* handler=AddVectoredExceptionHandler(1,handle_fault);check(handler!=nullptr,"native exception handler");
     pthread_t workers[8];
@@ -74,7 +79,10 @@ int main() {
     for (auto thread:workers) check(pthread_join(thread,nullptr)==0,"join ABI worker");
     check(RemoveVectoredExceptionHandler(handler)!=0,"remove ABI handler");
     check(TlsFree(slot)!=0,"release probe TLS");
-    check(fs_base()==original,"main FS unchanged");
+    const auto final_fs=fs_base();set_fs(original);
+    std::fprintf(stderr,"ABI diagnostics failures=%u fs_errors=%u abi_errors=%u faults=%u switches=%u main_fs_changed=%u\n",
+                 failures.load(),fs_errors.load(),abi_errors.load(),faults.load(),switches.load(),final_fs!=original);
+    check(final_fs==original,"main FS unchanged");
     check(failures.load()==0 && faults.load()==8 && switches.load()>0,"FS isolation, ABI calls and hardware fault delivery");
     std::printf("{\"passed\":true,\"fsgsbase_available\":true,\"workers\":8,\"switches\":%u,"
                 "\"hardware_faults\":%u,\"sysv_to_windows_calls\":true,\"gs_teb_preserved\":true,"
