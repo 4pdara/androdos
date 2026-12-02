@@ -5,6 +5,7 @@
 #include <vector>
 
 namespace art::windows {
+size_t NativePageSize() noexcept;
 struct StackBounds {
     uintptr_t reserved_begin;
     uintptr_t end;

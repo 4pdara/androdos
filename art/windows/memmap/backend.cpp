@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <map>
 #include <mutex>
+#include <new>
 #include <vector>
 
 namespace {
@@ -122,7 +123,7 @@ void MemMap::TargetMMapInit() {
     SYSTEM_INFO system{}; GetSystemInfo(&system);
     if (system.dwPageSize != page_size || system.dwAllocationGranularity != 65536) std::abort();
 }
-void* MemMap::TargetMMap(void* start, size_t bytes, int protection, int flags, int fd, off_t offset) {
+static void* map_storage(void* start, size_t bytes, int protection, int flags, int fd, off_t offset) {
     const auto address = reinterpret_cast<uintptr_t>(start);
     if (!bytes || bytes > budget || (bytes & (page_size - 1)) || (address & (page_size - 1)) || offset < 0) return failed(EINVAL);
     if (!protection_valid(protection)) return failed(EACCES);
@@ -202,7 +203,7 @@ void* MemMap::TargetMMap(void* start, size_t bytes, int protection, int flags, i
     if (low) statistics.low_highest_end = std::max<uint64_t>(statistics.low_highest_end, base + bytes);
     return actual;
 }
-int MemMap::TargetMUnmap(void* start, size_t bytes) {
+static int unmap_storage(void* start, size_t bytes) {
     const auto address = reinterpret_cast<uintptr_t>(start);
     if (!bytes || (address & (page_size - 1)) || (bytes & (page_size - 1))) return reject(EINVAL);
     std::lock_guard lock(storage_lock);
@@ -227,6 +228,13 @@ int MemMap::TargetMUnmap(void* start, size_t bytes) {
     ++statistics.releases;
     return 0;
 }
+void* MemMap::TargetMMap(void* start, size_t bytes, int protection, int flags, int fd, off_t offset) {
+    return map_storage(start, bytes, protection, flags, fd, offset);
+}
+int MemMap::TargetMUnmap(void* start, size_t bytes) {
+    return unmap_storage(start, bytes);
+}
+
 }
 
 extern "C" void AndroDosMemMapSetProof(uint64_t checks, uint64_t rounds) {
@@ -234,4 +242,80 @@ extern "C" void AndroDosMemMapSetProof(uint64_t checks, uint64_t rounds) {
     statistics.checks = checks;
     statistics.worker_rounds = rounds;
     statistics.passed = 1;
+}
+
+namespace {
+bool rounded_size(size_t bytes, size_t* rounded) {
+    if (bytes > SIZE_MAX - (page_size - 1)) return false;
+    *rounded = (bytes + page_size - 1) & ~(page_size - 1);
+    return true;
+}
+}
+extern "C" void* androdos_art_runtime_mmap(void* start, size_t bytes, int protection,
+                                          int flags, int fd, off_t offset) {
+    size_t rounded = 0;
+    if (bytes == 0 || !rounded_size(bytes, &rounded)) return failed(EINVAL);
+    try {
+        return art::map_storage(start, rounded, protection, flags, fd, offset);
+    } catch (const std::bad_alloc&) {
+        return failed(ENOMEM);
+    }
+}
+extern "C" int androdos_art_runtime_munmap(void* start, size_t bytes) {
+    size_t rounded = 0;
+    if (bytes == 0 || !rounded_size(bytes, &rounded)) return reject(EINVAL);
+    return art::unmap_storage(start, rounded);
+}
+extern "C" int androdos_art_runtime_mprotect(void* start, size_t bytes, int protection) {
+    if (reinterpret_cast<uintptr_t>(start) & (page_size - 1)) return reject(EINVAL);
+    if (bytes == 0) return 0;
+    size_t rounded = 0;
+    if (!rounded_size(bytes, &rounded)) return reject(EINVAL);
+    return androdos_art_mprotect(start, rounded, protection);
+}
+extern "C" int androdos_art_runtime_madvise(void* start, size_t bytes, int advice) {
+    const auto address = reinterpret_cast<uintptr_t>(start);
+    if (address & (page_size - 1)) return reject(EINVAL);
+    if (advice != ANDRODOS_MADV_DONTNEED && advice != ANDRODOS_MADV_FREE &&
+        advice != ANDRODOS_MADV_WILLNEED) return reject(ENOTSUP);
+    if (bytes == 0) return 0;
+    size_t rounded = 0;
+    if (!rounded_size(bytes, &rounded)) return reject(EINVAL);
+    std::lock_guard lock(storage_lock);
+    auto it = containing(address, rounded);
+    if (it == regions.end()) return reject(EINVAL);
+    auto& region = it->second;
+    const auto first = (address - it->first) / page_size, count = rounded / page_size;
+    if (!live_range(region, first, count)) return reject(EINVAL);
+    if (advice == ANDRODOS_MADV_WILLNEED) {
+        WIN32_MEMORY_RANGE_ENTRY range{start, rounded};
+        return PrefetchVirtualMemory(GetCurrentProcess(), 1, &range, 0) ? 0 : reject(EIO);
+    }
+    if (region.file) return reject(ENOTSUP);
+    for (size_t i = first; i < first + count; ++i) {
+        if (region.protection[i] & PROT_EXEC) return reject(EACCES);
+    }
+    // Decommit/recommit preserves the reservation and returns genuinely zeroed
+    // anonymous pages. Windows MEM_RESET alone would not guarantee zero data.
+    if (!VirtualFree(start, rounded, MEM_DECOMMIT)) return reject(EIO);
+    if (VirtualAlloc(start, rounded, MEM_COMMIT, PAGE_READWRITE) != start) {
+        std::fill_n(region.protection.begin() + first, count, 0);
+        std::fill_n(region.fresh.begin() + first, count, 0);
+        return reject(ENOMEM);
+    }
+    for (size_t at = first; at < first + count;) {
+        const auto protection = region.protection[at];
+        size_t end = at + 1;
+        while (end < first + count && region.protection[end] == protection) ++end;
+        DWORD old = 0;
+        if (!VirtualProtect(reinterpret_cast<void*>(it->first + at * page_size),
+                            (end - at) * page_size, native_protection(protection), &old)) {
+            if (!VirtualProtect(start, rounded, PAGE_NOACCESS, &old)) std::terminate();
+            std::fill_n(region.protection.begin() + first, count, 0);
+            std::fill_n(region.fresh.begin() + first, count, 0);
+            return reject(EIO);
+        }
+        at = end;
+    }
+    return 0;
 }

@@ -3,7 +3,8 @@
 `scripts/art-vm-windows-build.py` builds the verified DEX foundation in a fresh
 directory, applies `runtime-layout.patch`, `runtime-platform.patch` and `runtime-thread.patch` to its private source
 copy, applies
-the existing frozen JNI/runtime-image security backports, and runs the original
+the existing frozen JNI/runtime-image security backports, then applies
+`runtime-link.patch`, and runs the original
 AOSP assembly-layout generator with the Windows target compiler. The source
 revision is `ed6c006bd06ae060bd9698fd2cb25c4865512ec3`.
 
@@ -26,7 +27,7 @@ python3 scripts/art-vm-windows-build.py \
     thread.cc thread_list.cc
 ```
 
-This compiles eleven original runtime translation units, six Windows platform
+The expanded CI selection compiles 35 original runtime translation units, eight Windows platform
 units and the Windows replacement for the foundation memory-barrier object. `report.json` retains each command, source/object
 hash, failure, security backport and generated layout header. Omit `--sources`
 to attempt all 237 sources in the runtime profile and collect the remaining
@@ -84,12 +85,13 @@ with LLD. GNU ld 2.41 adds erroneous `HIGHLOW` base relocations to Clang's
 section-relative TLS instruction offsets; ASLR then corrupts the offset on
 Windows. The builder rejects these relocations and retains high-entropy ASLR
 and NX. Its report records the linker version and image check. `Thread::Current` on Windows
-uses a native `TlsGetValue` slot, initialized during ART startup and assigned or
-cleared at attach/detach. Its lookup is allocation-free on unattached threads.
+uses native PE TLS, initialized during ART startup and assigned or
+cleared at attach/detach. Both C++ and COFF assembly lookups are allocation-free
+on unattached threads.
 Windows startup state is atomic. The Windows CPU initializer preserves GS as
 the OS TEB and initializes ART's self field. The containing image is pinned for
 the process lifetime, following ART's existing `RTLD_NODELETE` lifetime contract,
-and owns one retained native TLS slot. The probe verifies thread isolation,
+and owns the native PE TLS storage. The probe verifies thread isolation,
 unattached lookup, TEB identity and preservation of the caller's last-error value.
 
 Removal disables new callback dispatch, unregisters the vectored handler and
@@ -113,3 +115,57 @@ resolve their remaining unwinder/runtime dependencies. Implicit ART stack
 protection returns an explicit unsupported result on Windows and is rejected
 at stack initialization. Windows scheduler dumps report native priorities and
 100 ns CPU ticks rather than querying Linux procfs.
+
+## VM link integration in progress
+
+The `codex/art-windows-vm-link` branch adds owned runtime mmap/munmap/mprotect/
+madvise operations using the existing MemMap ledger. Anonymous discard uses
+Windows decommit/recommit and restores the original protection runs; it does
+not claim that MEM_RESET guarantees zero. Foreign allocations, holes, executable
+discard and unsupported file discard are rejected. The public DEX DLL ABI is
+unchanged.
+
+The hosted library adapter handles PE modules only, with references shared
+across local/global handles, per-thread diagnostics and real NODELETE retention.
+Bare names resolve beside the VM image, and Windows dependencies search that
+module directory and System32. Relative paths and CWD/PATH fallback are rejected.
+This does not load Android ELF JNI libraries or implement their ABI bridge.
+
+Manual CI also builds `abi-probe.exe`. It compares C++ and COFF-assembly PE TLS
+reads during forced shared-core context switches and native access violations,
+and exercises six integer/two floating-point SysV arguments across a Windows
+API call. It preserves Windows' GS/TEB ownership. This exercises a transition
+mechanism, not ART quick-entrypoint assembly or a VM launch.
+
+An earlier FS-base experiment was rejected after both Windows 2022 and 2025
+reported 16,008 FS isolation errors across 15,995 successful thread switches,
+with zero ABI-call errors and eight recovered hardware faults. Evidence:
+https://github.com/4pdara/androdos/actions/runs/46992105413 . FS is not an ART
+thread register in the Windows implementation.
+
+Native Windows qualification passed on both Windows 2022 and 2025 at
+`6baaf2409f486251d8dc8ce758be4867654f596b`:
+https://github.com/4pdara/androdos/actions/runs/46993599971 . Each host verified
+15,995 successful shared-core switches, eight ABI-probe faults, 24 memory checks
+and 1,065 loader checks including 1,024 concurrent loads. Existing fault/thread,
+DEX and engine/AppContainer checks also passed. This qualification precedes the
+expanded original-source patch and native stack probe; those need their own
+qualification at the final source SHA.
+
+`runtime-link.patch` connects original memory/allocator, class-linker, JavaVM,
+thread-pool and runtime sources to these platform services. It applies only
+after the exact-hash security backports, including the JNI fix, have completed.
+Its input and output hashes are recorded separately. Windows thread pools use
+OS-owned guarded stacks instead of mappings supplied to pthread_attr_setstack.
+The Windows native stack adapter captures real current-thread PE frames; it
+explicitly reports remote-thread, supplied-context and managed-frame unwinding
+as unavailable. The standalone stack probe checks these boundaries.
+
+The current source selection remains a compilation closure, not a Windows VM
+link manifest. The diagnostic compiler flags still select CMC, which is not a
+launchable Windows GC profile: its userfaultfd collector is Linux-specific and
+Windows fault-manager startup rejects it. A first Windows interpreter VM needs
+a consistent SS/MS profile across all objects, explicit rejection of unsupported
+collector/JIT/zygote options, the full original dependency closure, generated
+operators, ported quick/JNI assembly and a Windows launch target. None of these
+platform probes satisfies VM or Java acceptance.
