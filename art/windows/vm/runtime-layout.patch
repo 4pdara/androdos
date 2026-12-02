@@ -1,0 +1,261 @@
+diff --git a/art/runtime/base/atomic_pair.h b/art/runtime/base/atomic_pair.h
+--- a/art/runtime/base/atomic_pair.h
++++ b/art/runtime/base/atomic_pair.h
+@@ -41,6 +41,6 @@
+ static constexpr uint64_t kSeqLock = (0x80000000ull << 32);
+ static constexpr uint64_t kSeqIncr = (0x00000001ull << 32);
+-static constexpr uint kAtomicPairMaxSpins = 10'000u;
+-static constexpr uint kAtomicPairSleepNanos = 5'000u;
++static constexpr unsigned int kAtomicPairMaxSpins = 10'000u;
++static constexpr unsigned int kAtomicPairSleepNanos = 5'000u;
+
+ // std::pair<> is not trivially copyable and as such it is unsuitable for atomic operations.
+@@ -73,5 +73,5 @@
+   auto* key_ptr = reinterpret_cast<std::atomic_uint64_t*>(&pair->key);
+   auto* val_ptr = reinterpret_cast<std::atomic_uint64_t*>(&pair->val);
+-  for (uint i = 0;; ++i) {
++  for (unsigned int i = 0;; ++i) {
+     uint64_t key0 = key_ptr->load(std::memory_order_acquire);
+     uint64_t val = val_ptr->load(std::memory_order_acquire);
+@@ -93,5 +93,5 @@
+   auto* val_ptr = reinterpret_cast<std::atomic_uint64_t*>(&pair->val);
+   uint64_t key = key_ptr->load(std::memory_order_relaxed);
+-  for (uint i = 0;; ++i) {
++  for (unsigned int i = 0;; ++i) {
+     key &= ~kSeqLock;  // Ensure that the CAS below fails if the lock bit is already set.
+     if (LIKELY(key_ptr->compare_exchange_weak(key, key | kSeqLock))) {
+diff --git a/art/runtime/lock_word-inl.h b/art/runtime/lock_word-inl.h
+--- a/art/runtime/lock_word-inl.h
++++ b/art/runtime/lock_word-inl.h
+@@ -53,5 +53,5 @@
+ inline LockWord::LockWord(Monitor* mon, uint32_t gc_state)
+     : value_(mon->GetMonitorId() | (gc_state << kGCStateShift) | (kStateFat << kStateShift)) {
+-#ifndef __LP64__
++#if !defined(__LP64__) && !defined(_WIN64)
+   DCHECK_ALIGNED(mon, kMonitorIdAlignment);
+ #endif
+diff --git a/art/runtime/mirror/class-inl.h b/art/runtime/mirror/class-inl.h
+--- a/art/runtime/mirror/class-inl.h
++++ b/art/runtime/mirror/class-inl.h
+@@ -706,5 +706,6 @@
+
+ inline void Class::SetClinitThreadId(pid_t new_clinit_thread_id) {
+-  SetField32Transaction(OFFSET_OF_OBJECT_MEMBER(Class, clinit_thread_id_), new_clinit_thread_id);
++  SetField32Transaction(OFFSET_OF_OBJECT_MEMBER(Class, clinit_thread_id_),
++                        static_cast<int32_t>(new_clinit_thread_id));
+ }
+
+diff --git a/art/runtime/mirror/class.h b/art/runtime/mirror/class.h
+--- a/art/runtime/mirror/class.h
++++ b/art/runtime/mirror/class.h
+@@ -1162,5 +1162,10 @@
+   pid_t GetClinitThreadId() REQUIRES_SHARED(Locks::mutator_lock_) {
+     DCHECK(IsIdxLoaded() || IsErroneous()) << PrettyClass();
++#ifdef _WIN32
++    // Windows thread IDs are DWORDs. Preserve all 32 bits when widening to pid_t.
++    return static_cast<uint32_t>(GetField32(OFFSET_OF_OBJECT_MEMBER(Class, clinit_thread_id_)));
++#else
+     return GetField32(OFFSET_OF_OBJECT_MEMBER(Class, clinit_thread_id_));
++#endif
+   }
+
+@@ -1549,6 +1554,6 @@
+
+   // Tid used to check for recursive <clinit> invocation.
+-  pid_t clinit_thread_id_;
+-  static_assert(sizeof(pid_t) == sizeof(int32_t), "java.lang.Class.clinitThreadId size check");
++  int32_t clinit_thread_id_;
++  static_assert(sizeof(clinit_thread_id_) == 4, "java.lang.Class.clinitThreadId size check");
+
+   // ClassDef index in dex file, -1 if no class definition such as an array.
+diff --git a/art/runtime/monitor.cc b/art/runtime/monitor.cc
+--- a/art/runtime/monitor.cc
++++ b/art/runtime/monitor.cc
+@@ -110,5 +110,5 @@
+       lock_owner_request_(nullptr),
+       monitor_id_(MonitorPool::ComputeMonitorId(this, self)) {
+-#ifdef __LP64__
++#if defined(__LP64__) || defined(_WIN64)
+   DCHECK(false) << "Should not be reached in 64b";
+   next_free_ = nullptr;
+@@ -144,5 +144,5 @@
+       lock_owner_request_(nullptr),
+       monitor_id_(id) {
+-#ifdef __LP64__
++#if defined(__LP64__) || defined(_WIN64)
+   next_free_ = nullptr;
+ #endif
+diff --git a/art/runtime/monitor.h b/art/runtime/monitor.h
+--- a/art/runtime/monitor.h
++++ b/art/runtime/monitor.h
+@@ -172,5 +172,5 @@
+       REQUIRES(Locks::mutator_lock_);
+
+-#ifndef __LP64__
++#if !defined(__LP64__) && !defined(_WIN64)
+   void* operator new(size_t size) {
+     // Align Monitor* as per the monitor ID field size in the lock word.
+@@ -433,5 +433,5 @@
+   MonitorId monitor_id_;
+
+-#ifdef __LP64__
++#if defined(__LP64__) || defined(_WIN64)
+   // Free list for monitor pool.
+   Monitor* next_free_ GUARDED_BY(Locks::allocated_monitor_ids_lock_);
+diff --git a/art/runtime/monitor_pool.h b/art/runtime/monitor_pool.h
+--- a/art/runtime/monitor_pool.h
++++ b/art/runtime/monitor_pool.h
+@@ -22,5 +22,5 @@
+ #include "base/allocator.h"
+ #include "base/macros.h"
+-#ifdef __LP64__
++#if defined(__LP64__) || defined(_WIN64)
+ #include <stdint.h>
+ #include "base/atomic.h"
+@@ -37,5 +37,5 @@
+  public:
+   static MonitorPool* Create() {
+-#ifndef __LP64__
++#if !defined(__LP64__) && !defined(_WIN64)
+     return nullptr;
+ #else
+@@ -49,5 +49,5 @@
+                                 int32_t hash_code)
+       REQUIRES_SHARED(Locks::mutator_lock_) {
+-#ifndef __LP64__
++#if !defined(__LP64__) && !defined(_WIN64)
+     Monitor* mon = new Monitor(self, owner, obj, hash_code);
+     DCHECK_ALIGNED(mon, LockWord::kMonitorIdAlignment);
+@@ -59,5 +59,5 @@
+
+   static void ReleaseMonitor(Thread* self, Monitor* monitor) {
+-#ifndef __LP64__
++#if !defined(__LP64__) && !defined(_WIN64)
+     UNUSED(self);
+     delete monitor;
+@@ -68,5 +68,5 @@
+
+   static void ReleaseMonitors(Thread* self, MonitorList::Monitors* monitors) {
+-#ifndef __LP64__
++#if !defined(__LP64__) && !defined(_WIN64)
+     UNUSED(self);
+     STLDeleteElements(monitors);
+@@ -77,5 +77,5 @@
+
+   static Monitor* MonitorFromMonitorId(MonitorId mon_id) {
+-#ifndef __LP64__
++#if !defined(__LP64__) && !defined(_WIN64)
+     return reinterpret_cast<Monitor*>(mon_id << LockWord::kMonitorIdAlignmentShift);
+ #else
+@@ -85,5 +85,5 @@
+
+   static MonitorId MonitorIdFromMonitor(Monitor* mon) {
+-#ifndef __LP64__
++#if !defined(__LP64__) && !defined(_WIN64)
+     return reinterpret_cast<MonitorId>(mon) >> LockWord::kMonitorIdAlignmentShift;
+ #else
+@@ -93,5 +93,5 @@
+
+   static MonitorId ComputeMonitorId(Monitor* mon, Thread* self) {
+-#ifndef __LP64__
++#if !defined(__LP64__) && !defined(_WIN64)
+     UNUSED(self);
+     return MonitorIdFromMonitor(mon);
+@@ -102,5 +102,5 @@
+
+   static MonitorPool* GetMonitorPool() {
+-#ifndef __LP64__
++#if !defined(__LP64__) && !defined(_WIN64)
+     return nullptr;
+ #else
+@@ -110,5 +110,5 @@
+
+   ~MonitorPool() {
+-#ifdef __LP64__
++#if defined(__LP64__) || defined(_WIN64)
+     FreeInternal();
+ #endif
+@@ -116,5 +116,5 @@
+
+  private:
+-#ifdef __LP64__
++#if defined(__LP64__) || defined(_WIN64)
+   // When we create a monitor pool, threads have not been initialized, yet, so ignore thread-safety
+   // analysis.
+diff --git a/art/runtime/base/mutex-inl.h b/art/runtime/base/mutex-inl.h
+--- a/art/runtime/base/mutex-inl.h
++++ b/art/runtime/base/mutex-inl.h
+@@ -42,9 +42,9 @@
+ #endif  // ART_USE_FUTEXES
+
+-// The following isn't strictly necessary, but we want updates on Atomic<pid_t> to be lock-free.
+-// TODO: Use std::atomic::is_always_lock_free after switching to C++17 atomics.
+-static_assert(sizeof(pid_t) <= sizeof(int32_t), "pid_t should fit in 32 bits");
+-
+-static inline pid_t SafeGetTid(const Thread* self) {
++// Mutex owner IDs are read asynchronously and must remain lock-free.
++static_assert(sizeof(MutexOwnerTid) <= sizeof(int32_t), "Mutex owner ID should fit in 32 bits");
++static_assert(std::atomic<MutexOwnerTid>::is_always_lock_free);
++
++static inline MutexOwnerTid SafeGetTid(const Thread* self) {
+   if (self != nullptr) {
+     return self->GetTid();
+diff --git a/art/runtime/base/mutex.h b/art/runtime/base/mutex.h
+--- a/art/runtime/base/mutex.h
++++ b/art/runtime/base/mutex.h
+@@ -54,4 +54,10 @@
+ class Thread;
+ class LOCKABLE Mutex;
++
++#ifdef _WIN32
++using MutexOwnerTid = uint32_t;  // GetCurrentThreadId returns a DWORD.
++#else
++using MutexOwnerTid = pid_t;
++#endif
+
+ constexpr bool kDebugLocking = kIsDebugBuild;
+@@ -286,8 +292,8 @@
+
+   // Exclusive owner.
+-  Atomic<pid_t> exclusive_owner_;
++  Atomic<MutexOwnerTid> exclusive_owner_;
+ #else
+   pthread_mutex_t mutex_;
+-  Atomic<pid_t> exclusive_owner_;  // Guarded by mutex_. Asynchronous reads are OK.
++  Atomic<MutexOwnerTid> exclusive_owner_;  // Guarded by mutex_. Asynchronous reads are OK.
+ #endif
+
+@@ -413,5 +419,5 @@
+   AtomicInteger state_;
+   // Exclusive owner. Modification guarded by this mutex.
+-  Atomic<pid_t> exclusive_owner_;
++  Atomic<MutexOwnerTid> exclusive_owner_;
+   // Number of contenders waiting for either a reader share or exclusive access.  We only maintain
+   // the sum, since we would otherwise need to read both in all unlock operations.
+@@ -421,5 +427,5 @@
+ #else
+   pthread_rwlock_t rwlock_;
+-  Atomic<pid_t> exclusive_owner_;  // Writes guarded by rwlock_. Asynchronous reads are OK.
++  Atomic<MutexOwnerTid> exclusive_owner_;  // Writes guarded by rwlock_. Asynchronous reads are OK.
+ #endif
+   DISALLOW_COPY_AND_ASSIGN(ReaderWriterMutex);
+diff --git a/art/runtime/gc/accounting/atomic_stack.h b/art/runtime/gc/accounting/atomic_stack.h
+--- a/art/runtime/gc/accounting/atomic_stack.h
++++ b/art/runtime/gc/accounting/atomic_stack.h
+@@ -18,5 +18,5 @@
+ #define ART_RUNTIME_GC_ACCOUNTING_ATOMIC_STACK_H_
+
+-#include <sys/mman.h>  // For the PROT_* and MAP_* constants.
++#include "base/mman.h"  // For the PROT_* and MAP_* constants.
+
+ #include <algorithm>
+diff --git a/art/runtime/gc/accounting/read_barrier_table.h b/art/runtime/gc/accounting/read_barrier_table.h
+--- a/art/runtime/gc/accounting/read_barrier_table.h
++++ b/art/runtime/gc/accounting/read_barrier_table.h
+@@ -18,5 +18,5 @@
+ #define ART_RUNTIME_GC_ACCOUNTING_READ_BARRIER_TABLE_H_
+
+-#include <sys/mman.h>  // For the PROT_* and MAP_* constants.
++#include "base/mman.h"  // For the PROT_* and MAP_* constants.
+
+ #include "base/bit_utils.h"
