@@ -128,6 +128,16 @@ diff --git a/art/runtime/gc/accounting/read_barrier_table.h b/art/runtime/gc/acc
 +#include "base/mman.h"  // For the PROT_* and MAP_* constants.
 
  #include "base/bit_utils.h"
+diff --git a/art/runtime/gc/allocator/rosalloc.h b/art/runtime/gc/allocator/rosalloc.h
+--- a/art/runtime/gc/allocator/rosalloc.h
++++ b/art/runtime/gc/allocator/rosalloc.h
+@@ -20,5 +20,5 @@
+ #include <stdint.h>
+ #include <stdlib.h>
+-#include <sys/mman.h>
++#include "base/mman.h"
+ #include <memory>
+ #include <set>
 diff --git a/art/runtime/gc/collector/mark_compact.h b/art/runtime/gc/collector/mark_compact.h
 --- a/art/runtime/gc/collector/mark_compact.h
 +++ b/art/runtime/gc/collector/mark_compact.h
@@ -300,6 +310,18 @@ diff --git a/art/runtime/monitor_pool.h b/art/runtime/monitor_pool.h
 +#if defined(__LP64__) || defined(_WIN64)
    // When we create a monitor pool, threads have not been initialized, yet, so ignore thread-safety
    // analysis.
+diff --git a/art/runtime/runtime.cc b/art/runtime/runtime.cc
+--- a/art/runtime/runtime.cc
++++ b/art/runtime/runtime.cc
+@@ -26,6 +26,8 @@
+ #include <fcntl.h>
+ #include <signal.h>
++#if defined(__linux__)
+ #include <sys/mount.h>
+ #include <sys/syscall.h>
++#endif
+
+ #if defined(__APPLE__)
 diff --git a/art/runtime/runtime_common.h b/art/runtime/runtime_common.h
 --- a/art/runtime/runtime_common.h
 +++ b/art/runtime/runtime_common.h

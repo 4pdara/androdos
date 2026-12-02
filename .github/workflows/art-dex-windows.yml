@@ -40,7 +40,7 @@ jobs:
       - name: Compile original Windows DEX and ZIP implementation
         run: python3 scripts/art-dex-windows-build.py --snapshot artifacts/windows-art-snapshot --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-dex
       - name: Compile original ART monitor pool and Windows thread methods
-        run: python3 scripts/art-vm-windows-build.py --snapshot artifacts/windows-art-snapshot --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-vm --sources monitor_pool.cc
+        run: python3 scripts/art-vm-windows-build.py --snapshot artifacts/windows-art-snapshot --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-vm --sources monitor_pool.cc base/mutex.cc
       - name: Build genuine Android ELF acceptance fixtures
         run: |
           python3 scripts/audit-engine-aosp.py --output artifacts/engine-fixtures/aosp-source-audit.json --checkout-dir artifacts/aosp-source-cache
@@ -52,6 +52,7 @@ jobs:
           name: art-dex-windows-build
           path: |
             artifacts/windows-vm/report.json
+            artifacts/windows-vm/thread-probe-build.log
             artifacts/windows-vm/thread-probe.exe
             artifacts/windows-vm/objects/*.log
             artifacts/windows-dex/*.json

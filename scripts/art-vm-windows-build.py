@@ -3,6 +3,7 @@
 import argparse
 import concurrent.futures
 import hashlib
+import importlib.util
 import json
 from pathlib import Path, PurePosixPath
 import re
@@ -49,11 +50,12 @@ def main():
         # This verifies the complete pinned snapshot and generated flags before making
         # a private copy. The compiler options below come from this fresh invocation.
         dex = out / 'dex'
-        subprocess.run([
-            sys.executable, str(REPO / 'scripts/art-dex-windows-build.py'),
-            '--snapshot', args.snapshot, '--fixtures', args.fixtures, '--output', str(dex),
-            '--cxx', args.cxx, '--sysroot', args.sysroot, '--gtest-header', args.gtest_header,
-        ], stdout=(out / 'dex-build.log').open('w'), stderr=subprocess.STDOUT, check=True)
+        with (out / 'dex-build.log').open('w') as log:
+            subprocess.run([
+                sys.executable, str(REPO / 'scripts/art-dex-windows-build.py'),
+                '--snapshot', args.snapshot, '--fixtures', args.fixtures, '--output', str(dex),
+                '--cxx', args.cxx, '--sysroot', args.sysroot, '--gtest-header', args.gtest_header,
+            ], stdout=log, stderr=subprocess.STDOUT, check=True)
         foundation = json.loads((dex / 'report.json').read_text())
         if not foundation['passed']:
             raise ValueError('DEX foundation did not pass')
@@ -78,10 +80,15 @@ def main():
             row['compiled_sha256'] = sha256(source / row['file'])
         command = next(row['command'] for row in foundation['commands'] if row['case'] == 'provider-compile')
         flags = command[:command.index('-c')]
-        flags += ['-Wno-invalid-offsetof', '-DBUILDING_LIBART',
-                  '-I', str(source / 'external/dlmalloc'),
+        flags += ['-Wno-invalid-offsetof', '-DBUILDING_LIBART', '-DNOGDI', '-DNOUSER',
                   '-I', str(source / 'art/compiler/export'),
                   '-I', str(REPO / 'art/windows/vm')]
+        host_spec = importlib.util.spec_from_file_location('art_host_vm_build', REPO / 'scripts/art-vm-build.py')
+        host_build = importlib.util.module_from_spec(host_spec)
+        host_spec.loader.exec_module(host_build)
+        # Preserve the include closure already used by the original Linux VM.
+        for directory in host_build.INCLUDES:
+            flags += ['-I', str(source / directory)]
         objects = out / 'objects'
         objects.mkdir()
 
@@ -109,11 +116,14 @@ def main():
                 save()
         probe_command = ['x86_64-w64-mingw32-g++', '-std=c++20', '-O2', '-static', '-pthread',
                          '-D_WIN32_WINNT=0x0A00', '-DNOMINMAX', '-Werror', '-Wall', '-Wextra',
-                         '-Wl,--stack,1048576,4096',
+                         '-Xlinker', '--stack', '-Xlinker', '1048576,4096',
                          str(REPO / 'art/windows/vm/thread_platform.cpp'),
                          str(REPO / 'art/windows/vm/thread_probe.cpp'),
                          '-o', str(out / 'thread-probe.exe')]
-        subprocess.run(probe_command, check=True, capture_output=True, text=True)
+        result = subprocess.run(probe_command, capture_output=True, text=True)
+        (out / 'thread-probe-build.log').write_text(result.stdout + result.stderr)
+        if result.returncode:
+            raise RuntimeError('Native thread probe build failed: ' + result.stderr)
         report['thread_probe_sha256'] = sha256(out / 'thread-probe.exe')
         report['compiled'] = sum(row['exit'] == 0 for row in report['sources'])
         report['failed'] = len(report['sources']) - report['compiled']
