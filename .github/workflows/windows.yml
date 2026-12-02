@@ -1,9 +1,7 @@
-name: Build and test AndroDos
+name: Legacy external-engine alpha (manual)
+# Historical external-engine alpha. Independent engine qualification lives in
+# native-engine.yml and art-dex-windows.yml.
 on:
-  push:
-    branches: [main]
-    paths: ['src/**', 'tests/**', 'Directory.Build.props', 'packaging/**', 'scripts/windows-smoke.py', '.github/workflows/windows.yml']
-  pull_request:
   workflow_dispatch:
 permissions:
   contents: read

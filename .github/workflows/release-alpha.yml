@@ -1,8 +1,5 @@
-name: Publish tested AndroDos alpha
+name: Legacy alpha publication (manual)
 on:
-  push:
-    branches: [main]
-    paths: [.github/workflows/release-alpha.yml]
   workflow_dispatch:
 permissions:
   contents: read

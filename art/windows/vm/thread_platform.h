@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <pthread.h>
+#include <vector>
 
 namespace art::windows {
 struct StackBounds {
@@ -11,6 +12,19 @@ struct StackBounds {
     uintptr_t guard_begin;
     size_t guard_size;
 };
+
+struct ThreadSnapshot {
+    int priority;
+    uint64_t kernel_ticks_100ns;
+    uint64_t user_ticks_100ns;
+};
+// A zero ID queries the calling thread. Errors retain the caller's output.
+unsigned long QueryThreadSnapshot(uint64_t tid, ThreadSnapshot* snapshot) noexcept;
+unsigned long SetJavaThreadPriority(uint64_t tid, int priority) noexcept;
+unsigned long GetJavaThreadPriority(uint64_t tid, int* priority) noexcept;
+int NativeThreadPriority(uint64_t tid) noexcept;
+bool IsLowPriorityThread(uint64_t tid) noexcept;
+unsigned long EnumerateProcessThreads(std::vector<uint32_t>* tids);
 
 // Query the calling thread without consuming or changing its moving guard page.
 unsigned long CurrentStackBounds(StackBounds* bounds) noexcept;

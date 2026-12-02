@@ -1,0 +1,312 @@
+diff --git a/art/runtime/base/mutex-inl.h b/art/runtime/base/mutex-inl.h
+--- a/art/runtime/base/mutex-inl.h
++++ b/art/runtime/base/mutex-inl.h
+@@ -40,9 +40,17 @@
+ // Internal operation tags. Windows waits stay process-local.
+ static constexpr int FUTEX_WAIT_PRIVATE = 0;
+ static constexpr int FUTEX_WAKE_PRIVATE = 1;
++static constexpr int FUTEX_WAIT_BITSET_PRIVATE = 2;
++static constexpr int FUTEX_CLOCK_REALTIME = 4;
++static constexpr int FUTEX_BITSET_MATCH_ANY = -1;
+ static inline int futex(volatile int* address, int operation, int value,
+                         const timespec* timeout, volatile int* second_address, int extra) {
+-  CHECK(second_address == nullptr && extra == 0);
++  CHECK(second_address == nullptr);
++  if (operation == (FUTEX_WAIT_BITSET_PRIVATE | FUTEX_CLOCK_REALTIME)) {
++    CHECK_EQ(extra, FUTEX_BITSET_MATCH_ANY);
++    return windows::WaitUntil(address, value, timeout);
++  }
++  CHECK_EQ(extra, 0);
+   if (operation == FUTEX_WAIT_PRIVATE) {
+     return windows::Wait(address, value, timeout);
+   }
+diff --git a/art/runtime/thread.cc b/art/runtime/thread.cc
+--- a/art/runtime/thread.cc
++++ b/art/runtime/thread.cc
+@@ -121,11 +121,17 @@
+ #include "verify_object.h"
+ #include "well_known_classes-inl.h"
+
++#ifdef _WIN32
++#include <windows.h>
++#undef CONST
++#undef ZeroMemory
++#endif
++
+ #ifdef ART_TARGET_ANDROID
+ #include <android/set_abort_message.h>
+ #endif
+
+-#if ART_USE_FUTEXES
++#if ART_USE_FUTEXES && !defined(_WIN32)
+ #include <linux/futex.h>
+ #include <sys/syscall.h>
+ #endif  // ART_USE_FUTEXES
+@@ -726,10 +732,17 @@
+     stack_size = std::max(2 * MB, stack_size);
+   }
+
++#ifdef _WIN32
++  SYSTEM_INFO native_info{};
++  GetSystemInfo(&native_info);
++  stack_size = std::max(stack_size, static_cast<size_t>(native_info.dwAllocationGranularity));
++#else
+   // It's not possible to request a stack smaller than the system-defined PTHREAD_STACK_MIN.
+   if (stack_size < PTHREAD_STACK_MIN) {
+     stack_size = PTHREAD_STACK_MIN;
+   }
++
++#endif
+
+   if (Runtime::Current()->GetImplicitStackOverflowChecks()) {
+     // If we are going to use implicit stack checks, allocate space for the protected
+@@ -760,6 +773,9 @@
+ template <StackType stack_type>
+ ATTRIBUTE_NO_SANITIZE_ADDRESS
+ void Thread::InstallImplicitProtection() {
++#ifdef _WIN32
++  LOG(FATAL) << "Implicit ART stack protection is unavailable on Windows";
++#else
+   uint8_t* pregion = GetStackBegin<stack_type>() - GetStackOverflowProtectedSize();
+   // Page containing current top of stack.
+   uint8_t* stack_top = FindStackTop<stack_type>();
+@@ -848,6 +864,7 @@
+   size_t unwanted_size =
+       reinterpret_cast<uintptr_t>(stack_top) - reinterpret_cast<uintptr_t>(pregion) - gPageSize;
+   madvise(pregion, unwanted_size, MADV_DONTNEED);
++#endif
+ }
+
+ template <bool kSupportTransaction>
+@@ -2043,6 +2060,10 @@
+ }
+
+ static std::string GetSchedulerGroupName(pid_t tid) {
++#ifdef _WIN32
++  (void)tid;
++  return "windows";
++#else
+   // /proc/<pid>/cgroup looks like this:
+   // 2:devices:/
+   // 1:cpuacct,cpu:/
+@@ -2066,6 +2087,7 @@
+     }
+   }
+   return "";
++#endif
+ }
+
+ void Thread::DumpState(std::ostream& os, const Thread* thread, pid_t tid) {
+@@ -2094,8 +2116,12 @@
+   } else if (thread != nullptr) {
+     priority = thread->GetNativePriority();
+   } else {
++#ifdef _WIN32
++    priority = windows::NativeThreadPriority(static_cast<uint64_t>(tid));
++#else
+     palette_status_t status = PaletteSchedGetPriority(tid, &priority);
+     CHECK(status == PALETTE_STATUS_OK || status == PALETTE_STATUS_CHECK_ERRNO);
++#endif
+   }
+
+   std::string scheduler_group_name(GetSchedulerGroupName(tid));
+@@ -2153,6 +2179,17 @@
+      << " nice=" << getpriority(PRIO_PROCESS, static_cast<id_t>(tid))
+ #endif
+      << " cgrp=" << scheduler_group_name;
++#ifdef _WIN32
++  windows::ThreadSnapshot native{};
++  const auto error = windows::QueryThreadSnapshot(static_cast<uint64_t>(tid), &native);
++  if (error == 0) {
++    os << " nativePriority=" << native.priority
++       << " kernel100ns=" << native.kernel_ticks_100ns
++       << " user100ns=" << native.user_ticks_100ns << "\n";
++  } else {
++    os << " nativeThreadQueryError=" << error << "\n";
++  }
++#else
+   if (thread != nullptr) {
+     int policy;
+     sched_param sp;
+@@ -2198,6 +2235,7 @@
+      << " stm=" << stime
+      << " core=" << task_cpu
+      << " HZ=" << sysconf(_SC_CLK_TCK) << "\n";
++#endif
+   if (thread != nullptr) {
+     // TODO(Simulator): Also dump the simulated stack if one exists.
+     os << "  | stack=" << reinterpret_cast<void*>(thread->GetStackBegin<kNativeStackType>())
+@@ -4772,6 +4810,11 @@
+
+ template <StackType stack_type>
+ bool Thread::ProtectStack(bool fatal_on_error) {
++#ifdef _WIN32
++  errno = ENOTSUP;
++  if (fatal_on_error) LOG(FATAL) << "Implicit ART stack protection is unavailable on Windows";
++  return false;
++#else
+   void* pregion = GetStackBegin<stack_type>() - GetStackOverflowProtectedSize();
+   VLOG(threads) << "Protecting stack at " << pregion;
+   if (mprotect(pregion, GetStackOverflowProtectedSize(), PROT_NONE) == -1) {
+@@ -4785,13 +4828,19 @@
+     return false;
+   }
+   return true;
++#endif
+ }
+
+ template <StackType stack_type>
+ bool Thread::UnprotectStack() {
++#ifdef _WIN32
++  errno = ENOTSUP;
++  return false;
++#else
+   void* pregion = GetStackBegin<stack_type>() - GetStackOverflowProtectedSize();
+   VLOG(threads) << "Unprotecting stack at " << pregion;
+   return mprotect(pregion, GetStackOverflowProtectedSize(), PROT_READ|PROT_WRITE) == 0;
++#endif
+ }
+
+ size_t Thread::NumberOfHeldMutexes() const {
+@@ -4931,14 +4980,22 @@
+ }
+
+ void Thread::SetNativePriority(int new_priority) {
++#ifdef _WIN32
++  CHECK_EQ(windows::SetJavaThreadPriority(static_cast<uint64_t>(GetTid()), new_priority), 0UL);
++#else
+   palette_status_t status = PaletteSchedSetPriority(GetTid(), new_priority);
+   CHECK(status == PALETTE_STATUS_OK || status == PALETTE_STATUS_CHECK_ERRNO);
++#endif
+ }
+
+ int Thread::GetNativePriority() const {
+   int priority = 0;
++#ifdef _WIN32
++  CHECK_EQ(windows::GetJavaThreadPriority(static_cast<uint64_t>(GetTid()), &priority), 0UL);
++#else
+   palette_status_t status = PaletteSchedGetPriority(GetTid(), &priority);
+   CHECK(status == PALETTE_STATUS_OK || status == PALETTE_STATUS_CHECK_ERRNO);
++#endif
+   return priority;
+ }
+
+diff --git a/art/runtime/thread_list.cc b/art/runtime/thread_list.cc
+--- a/art/runtime/thread_list.cc
++++ b/art/runtime/thread_list.cc
+@@ -22,7 +22,11 @@
+ #include <dirent.h>
+ #include <nativehelper/scoped_local_ref.h>
+ #include <nativehelper/scoped_utf_chars.h>
++#ifndef _WIN32
+ #include <sys/resource.h>  // For getpriority()
++#else
++#include "thread_platform.h"
++#endif
+ #include <sys/types.h>
+ #include <unistd.h>
+
+@@ -58,7 +62,7 @@
+ #include "unwindstack/AndroidUnwinder.h"
+ #include "well_known_classes.h"
+
+-#if ART_USE_FUTEXES
++#if ART_USE_FUTEXES && !defined(_WIN32)
+ #include <linux/futex.h>
+ #include <sys/syscall.h>
+ #endif  // ART_USE_FUTEXES
+@@ -66,6 +70,14 @@
+ namespace art HIDDEN {
+
+ using android::base::StringPrintf;
++
++static int NativePriorityForDump(pid_t tid) {
++#ifdef _WIN32
++  return windows::NativeThreadPriority(static_cast<uint64_t>(tid));
++#else
++  return getpriority(PRIO_PROCESS, tid);
++#endif
++}
+
+ static constexpr uint64_t kLongThreadSuspendThreshold = MsToNs(5);
+
+@@ -160,6 +172,23 @@
+ }
+
+ void ThreadList::DumpUnattachedThreads(std::ostream& os, bool dump_native_stack) {
++#ifdef _WIN32
++  std::vector<uint32_t> tids;
++  const auto error = windows::EnumerateProcessThreads(&tids);
++  if (error != 0) {
++    os << "Windows thread enumeration failed: " << error << "\n";
++    return;
++  }
++  Thread* self = Thread::Current();
++  for (uint32_t tid : tids) {
++    bool attached;
++    {
++      MutexLock mu(self, *Locks::thread_list_lock_);
++      attached = FindThreadByTid(tid) != nullptr;
++    }
++    if (!attached) DumpUnattachedThread(os, tid, dump_native_stack);
++  }
++#else
+   DIR* d = opendir("/proc/self/task");
+   if (!d) {
+     return;
+@@ -182,6 +211,7 @@
+     }
+   }
+   closedir(d);
++#endif
+ }
+
+ // Dump checkpoint timeout in milliseconds. Larger amount on the target, since the device could be
+@@ -789,7 +819,11 @@
+   if (attempt_of_4 != 1) {
+     // TODO: RequestSynchronousCheckpoint routinely passes attempt_of_4 = 0. Can
+     // we avoid the getpriority() call?
++#ifdef _WIN32
++    if (windows::IsLowPriorityThread(0)) {
++#else
+     if (getpriority(PRIO_PROCESS, 0 /* this thread */) > 0) {
++#endif
+       // We're a low priority thread, and thus have a longer ANR timeout. Increase the suspend
+       // timeout.
+       avg_wait_multiplier = 3;
+@@ -1044,7 +1078,7 @@
+             StringPrintf("state&flags: 0x%x, Java/native priority: %d/%d, barrier value: %d, ",
+                          culprit->GetStateAndFlags(std::memory_order_relaxed).GetValue(),
+                          culprit->GetNativePriority(),
+-                         getpriority(PRIO_PROCESS /* really thread */, culprit->GetTid()),
++                         NativePriorityForDump(culprit->GetTid()),
+                          pending_threads.load());
+         oss << thr_descr << result.value();
+         culprit->AbortInThis("SuspendAll timeout; " + oss.str());
+@@ -1212,7 +1246,7 @@
+   if (exited) {
+     // This is OK: There's a race in inflating a lock and the owner giving up ownership and then
+     // dying.
+-    LOG(WARNING) << StringPrintf("Thread with tid %d exited before suspending", tid);
++    LOG(WARNING) << StringPrintf("Thread with tid %lld exited before suspending", static_cast<long long>(tid));
+     return false;
+   }
+   // Now wait for target to decrement suspend barrier.
+@@ -1259,7 +1293,7 @@
+         name.c_str(),
+         thread->GetStateAndFlags(std::memory_order_relaxed).GetValue(),
+         thread->GetNativePriority(),
+-        getpriority(PRIO_PROCESS /* really thread */, thread->GetTid()),
++        NativePriorityForDump(thread->GetTid()),
+         first_barrier,
+         &wrapped_barrier,
+         wrapped_barrier.barrier_.load(),
+@@ -1282,7 +1316,7 @@
+     std::string name;
+     thread->GetThreadName(name);
+     ATraceBegin(
+-        StringPrintf("%s suspended %s for tid=%d", func_name, name.c_str(), thread->GetTid())
++        StringPrintf("%s suspended %s for tid=%lld", func_name, name.c_str(), static_cast<long long>(thread->GetTid()))
+             .c_str());
+   }
+   if (kIsDebugBuild) {

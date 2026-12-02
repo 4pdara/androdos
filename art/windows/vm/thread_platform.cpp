@@ -1,8 +1,90 @@
 #include "thread_platform.h"
 #include <windows.h>
+#include <tlhelp32.h>
 #include <limits>
 
 namespace art::windows {
+unsigned long QueryThreadSnapshot(uint64_t tid, ThreadSnapshot* snapshot) noexcept {
+    if (snapshot == nullptr || tid > MAXDWORD) return ERROR_INVALID_PARAMETER;
+    HANDLE thread = tid == 0 ? GetCurrentThread() :
+        OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(tid));
+    if (thread == nullptr) return GetLastError();
+    const DWORD owner = GetProcessIdOfThread(thread);
+    if (owner != GetCurrentProcessId()) {
+        const DWORD error = owner == 0 ? GetLastError() : ERROR_ACCESS_DENIED;
+        if (tid != 0) CloseHandle(thread);
+        return error;
+    }
+    const int priority = GetThreadPriority(thread);
+    DWORD error = priority == THREAD_PRIORITY_ERROR_RETURN ? GetLastError() : ERROR_SUCCESS;
+    FILETIME created{}, exited{}, kernel{}, user{};
+    if (error == ERROR_SUCCESS && !GetThreadTimes(thread, &created, &exited, &kernel, &user)) error = GetLastError();
+    if (tid != 0) CloseHandle(thread);
+    if (error != ERROR_SUCCESS) return error;
+    *snapshot = {priority, (uint64_t{kernel.dwHighDateTime} << 32) | kernel.dwLowDateTime,
+                          (uint64_t{user.dwHighDateTime} << 32) | user.dwLowDateTime};
+    return ERROR_SUCCESS;
+}
+
+unsigned long SetJavaThreadPriority(uint64_t tid, int priority) noexcept {
+    if (tid > MAXDWORD || priority < 1 || priority > 10) return ERROR_INVALID_PARAMETER;
+    HANDLE thread = tid == 0 ? GetCurrentThread() :
+        OpenThread(THREAD_QUERY_LIMITED_INFORMATION | THREAD_SET_INFORMATION, FALSE, static_cast<DWORD>(tid));
+    if (thread == nullptr) return GetLastError();
+    DWORD error = ERROR_SUCCESS;
+    const DWORD owner = GetProcessIdOfThread(thread);
+    if (owner != GetCurrentProcessId()) error = owner == 0 ? GetLastError() : ERROR_ACCESS_DENIED;
+    // Same five non-realtime Windows levels as the existing Palette backend.
+    constexpr int levels[] = {-2, -2, -1, -1, 0, 1, 1, 2, 2, 2};
+    if (error == ERROR_SUCCESS && !SetThreadPriority(thread, levels[priority - 1])) error = GetLastError();
+    if (tid != 0) CloseHandle(thread);
+    return error;
+}
+
+unsigned long GetJavaThreadPriority(uint64_t tid, int* priority) noexcept {
+    if (priority == nullptr) return ERROR_INVALID_PARAMETER;
+    ThreadSnapshot snapshot{};
+    const auto error = QueryThreadSnapshot(tid, &snapshot);
+    if (error != 0) return error;
+    const int actual = snapshot.priority;
+    *priority = actual <= -2 ? 1 : actual == -1 ? 3 : actual == 0 ? 5 : actual == 1 ? 6 : 8;
+    return ERROR_SUCCESS;
+}
+
+int NativeThreadPriority(uint64_t tid) noexcept {
+    ThreadSnapshot snapshot{};
+    return QueryThreadSnapshot(tid, &snapshot) == 0 ? snapshot.priority : THREAD_PRIORITY_ERROR_RETURN;
+}
+
+bool IsLowPriorityThread(uint64_t tid) noexcept {
+    ThreadSnapshot snapshot{};
+    return QueryThreadSnapshot(tid, &snapshot) == 0 && snapshot.priority < THREAD_PRIORITY_NORMAL;
+}
+
+unsigned long EnumerateProcessThreads(std::vector<uint32_t>* tids) {
+    if (tids == nullptr) return ERROR_INVALID_PARAMETER;
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) return GetLastError();
+    struct CloseSnapshot {
+        HANDLE handle;
+        ~CloseSnapshot() { CloseHandle(handle); }
+    } close_snapshot{snapshot};
+    std::vector<uint32_t> result;
+    THREADENTRY32 entry{};
+    entry.dwSize = sizeof(entry);
+    BOOL available = Thread32First(snapshot, &entry);
+    DWORD error = available ? ERROR_SUCCESS : GetLastError();
+    while (available) {
+        if (entry.th32OwnerProcessID == GetCurrentProcessId()) result.push_back(entry.th32ThreadID);
+        entry.dwSize = sizeof(entry);
+        available = Thread32Next(snapshot, &entry);
+        if (!available) error = GetLastError();
+    }
+    if (error != ERROR_NO_MORE_FILES) return error == 0 ? ERROR_GEN_FAILURE : error;
+    *tids = std::move(result);
+    return ERROR_SUCCESS;
+}
+
 unsigned long CurrentStackBounds(StackBounds* bounds) noexcept {
     if (bounds == nullptr) return ERROR_INVALID_PARAMETER;
     ULONG_PTR committed_limit = 0, stack_end = 0;
