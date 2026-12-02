@@ -47,6 +47,7 @@ jobs:
           path: |
             artifacts/art-vm-result/*.json
             artifacts/art-vm-result/*.log
+            artifacts/art-vm-result/logs/**
             artifacts/art-vm-result/build/*.so
             artifacts/art-vm-result/build/vm-probe
             artifacts/art-vm-result/build/palette_vm_smoke
