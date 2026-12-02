@@ -29,6 +29,8 @@ def main():
     parser.add_argument('--gtest-header', default='/usr/include/gtest/gtest_prod.h')
     parser.add_argument('--elf-header', default='/usr/include/elf.h',
                         help='Installed platform-neutral ELF format definitions; no Unix runtime headers')
+    parser.add_argument('--probe-native-abi', action='store_true',
+                        help='Run the native TLS/ABI hardware experiment in the Windows workflow')
     parser.add_argument('--jobs', type=int, default=2)
     parser.add_argument('--sources', nargs='+', help='Selected runtime sources from the pinned profile')
     args = parser.parse_args()
@@ -227,6 +229,20 @@ def main():
             raise ValueError('Native TLS image must preserve x64 ASLR without HIGHLOW relocations')
         report['native_tls_aslr_safe'] = True
         report['fault_probe_sha256'] = sha256(out / 'fault-probe.exe')
+        if args.probe_native_abi:
+            abi_commands = [
+                flags + ['-c', str(REPO / 'art/windows/vm/abi_probe.cpp'), '-o', str(objects / 'abi-probe.o')],
+                [args.cxx, '--target=x86_64-w64-windows-gnu', '--sysroot=' + args.sysroot,
+                 '-fuse-ld=' + lld, '-L' + str(gcc_runtime), '-static', '-pthread',
+                 str(objects / 'abi-probe.o'), '-o', str(out / 'abi-probe.exe')],
+            ]
+            with (out / 'abi-probe-build.log').open('w') as log:
+                for command in abi_commands:
+                    result = subprocess.run(command, capture_output=True, text=True, timeout=180)
+                    log.write(result.stdout + result.stderr)
+                    if result.returncode:
+                        raise RuntimeError('Native ABI experiment build failed: ' + result.stderr)
+            report['abi_probe_sha256'] = sha256(out / 'abi-probe.exe')
         report['compiled'] = sum(row['exit'] == 0 for row in report['sources'])
         report['failed'] = len(report['sources']) - report['compiled']
         report['passed'] = report['failed'] == 0

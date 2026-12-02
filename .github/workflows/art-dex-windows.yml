@@ -40,7 +40,7 @@ jobs:
       - name: Compile original Windows DEX and ZIP implementation
         run: python3 scripts/art-dex-windows-build.py --snapshot artifacts/windows-art-snapshot --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-dex
       - name: Compile original ART core and Windows platform methods
-        run: python3 scripts/art-vm-windows-build.py --snapshot artifacts/windows-art-snapshot --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-vm --sources monitor_pool.cc base/mutex.cc monitor.cc interpreter/interpreter.cc interpreter/interpreter_switch_impl0.cc jni/jni_internal.cc gc/heap.cc fault_handler.cc arch/x86/fault_handler_x86.cc thread.cc thread_list.cc
+        run: python3 scripts/art-vm-windows-build.py --snapshot artifacts/windows-art-snapshot --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-vm --sources monitor_pool.cc base/mutex.cc monitor.cc interpreter/interpreter.cc interpreter/interpreter_switch_impl0.cc jni/jni_internal.cc gc/heap.cc fault_handler.cc arch/x86/fault_handler_x86.cc thread.cc thread_list.cc ${{ github.event_name == 'workflow_dispatch' && '--probe-native-abi' || '' }}
       - name: Build genuine Android ELF acceptance fixtures
         run: |
           python3 scripts/audit-engine-aosp.py --output artifacts/engine-fixtures/aosp-source-audit.json --checkout-dir artifacts/aosp-source-cache
@@ -57,6 +57,7 @@ jobs:
             artifacts/windows-vm/metadata/elf.h
             artifacts/windows-vm/thread-probe.exe
             artifacts/windows-vm/fault-probe.exe
+            artifacts/windows-vm/abi-probe.exe
             artifacts/windows-vm/objects/*.log
             artifacts/windows-dex/*.json
             artifacts/windows-dex/*.log
@@ -98,6 +99,17 @@ jobs:
           pathlib.Path('artifacts/fault-platform-result.json').write_text(result.stdout, encoding='utf-8')
           pathlib.Path('artifacts/fault-platform-stderr.log').write_text(result.stderr, encoding='utf-8')
           sys.exit(0 if result.returncode == 0 else 1)
+      - name: Exercise native TLS and SysV ABI hardware experiment
+        if: github.event_name == 'workflow_dispatch'
+        shell: python
+        run: |
+          import pathlib, subprocess, sys
+          result = subprocess.run(['artifacts/windows-vm/abi-probe.exe'], capture_output=True, text=True)
+          print(result.stdout, end='')
+          print(result.stderr, file=sys.stderr, end='')
+          print(f'Native ABI experiment exit code {result.returncode}', file=sys.stderr)
+          pathlib.Path('artifacts/native-abi-result.json').write_text(result.stdout, encoding='utf-8')
+          sys.exit(0 if result.returncode == 0 else 1)
       - name: Run native Windows DEX verification, Unicode and malformed-input controls
         run: python scripts/art-dex-windows-tests.py --probe artifacts/windows-dex/androdos-art-dex-probe.exe --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-dex-results
       - name: Build and test the independent Windows x64 engine
@@ -118,6 +130,7 @@ jobs:
           name: art-dex-results-${{ matrix.os }}
           path: |
             artifacts/thread-platform-result.json
+            artifacts/native-abi-result.json
             artifacts/fault-platform-result.json
             artifacts/fault-platform-stderr.log
             artifacts/windows-dex-results
