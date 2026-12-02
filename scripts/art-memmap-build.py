@@ -22,6 +22,7 @@ def save():
 def sha(data):
     return hashlib.sha256(data).hexdigest()
 def run(label, command):
+    print(json.dumps(command), flush=True)
     result = subprocess.run(command, capture_output=True, text=True, timeout=120)
     (out / (label + '.log')).write_text(result.stdout + result.stderr)
     report['commands'].append({'case': label, 'command': command, 'exit': result.returncode})
@@ -104,15 +105,15 @@ for label, path in sources:
     target = out / (label + '.o')
     run(label, common + ['-c', str(path), '-o', str(target)])
     objects.append(str(target))
-linker = [compiler, '--target=x86_64-w64-windows-gnu', '--sysroot=/usr/x86_64-w64-mingw32',
-          '-L' + str(gcc_dir), '-static', '-static-libgcc', '-static-libstdc++', '-Wl,--gc-sections',
+linker = ['x86_64-w64-mingw32-g++', '-static', '-static-libgcc', '-static-libstdc++', '-pthread',
+          '-Wl,--gc-sections',
           '-Wl,--dynamicbase', '-Wl,--nxcompat', '-Wl,--high-entropy-va']
 for label, define, output, extra in [
-        ('provider', [], 'AndroDos.ArtMemMap.dll', ['-shared', '-Wl,--export-all-symbols']),
+        ('provider', [], 'AndroDos.ArtMemMap.dll', ['-shared', '-Wl,--exclude-all-symbols']),
         ('probe', ['-DANDRODOS_MEMMAP_EXE'], 'androdos-art-memmap-probe.exe', ['-municode'])]:
     obj = out / (label + '.o')
     run(label + '-compile', common + define + ['-c', str(repo / 'art/windows/memmap/probe.cpp'), '-o', str(obj)])
-    run(label + '-link', linker + objects + [str(obj), '-o', str(out / output)] + extra + ['-lwinpthread'])
+    run(label + '-link', linker + objects + [str(obj), '-o', str(out / output)] + extra + ['-Wl,--whole-archive', subprocess.check_output(['x86_64-w64-mingw32-g++', '-print-file-name=libwinpthread.a'], text=True).strip(), '-Wl,--no-whole-archive'])
     report.setdefault('outputs', []).append({'file': output, 'sha256': sha((out / output).read_bytes())})
 shutil.copyfile(original, out / 'original-mem_map.cc')
 shutil.copyfile(source / 'art/libartbase/base/mem_map_windows.cc', out / 'original-incomplete-windows-backend.cc')

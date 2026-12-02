@@ -11,6 +11,14 @@
 #include <iostream>
 #include <sstream>
 #include <cstring>
+namespace {
+std::atomic<bool> console_logging{false};
+void emit(const std::string& message) {
+    if (console_logging.load()) std::cerr << message << std::endl;
+    else OutputDebugStringA((message + "\n").c_str());
+}
+}
+extern "C" void AndroDosMemMapEnableStderr() { console_logging = true; }
 namespace android::base {
 class LogMessageData {
 public:
@@ -27,14 +35,17 @@ LogMessage::LogMessage(const char* file, unsigned line, LogSeverity severity, co
 LogMessage::LogMessage(const char* file, unsigned line, LogId, LogSeverity severity, const char* tag, int error)
     : LogMessage(file, line, severity, tag, error) {}
 LogMessage::~LogMessage() {
-    std::cerr << data_->file << ":" << data_->line << ": " << data_->text.str();
-    if (data_->error != -1) std::cerr << ": " << std::strerror(data_->error);
-    std::cerr << std::endl;
+    std::ostringstream message;
+    message << data_->file << ":" << data_->line << ": " << data_->text.str();
+    if (data_->error != -1) message << ": " << std::strerror(data_->error);
+    emit(message.str());
     if (data_->severity == FATAL) std::abort();
 }
 std::ostream& LogMessage::stream() { return data_->text; }
 void LogMessage::LogLine(const char* file, unsigned line, LogSeverity severity, const char*, const char* message) {
-    std::cerr << file << ":" << line << ": " << message << std::endl;
+    std::ostringstream text;
+    text << file << ":" << line << ": " << message;
+    emit(text.str());
     if (severity == FATAL) std::abort();
 }
 LogSeverity GetMinimumLogSeverity() { return minimum.load(); }

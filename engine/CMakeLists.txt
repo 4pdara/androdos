@@ -48,7 +48,7 @@ if(WIN32)
   add_test(NAME windows-memory COMMAND androdos-memory-tests)
   set_tests_properties(windows-memory PROPERTIES TIMEOUT 60)
   add_subdirectory(../art/windows/palette "${CMAKE_CURRENT_BINARY_DIR}/art-palette")
-  add_executable(AndroDos.Engine src/main.cpp src/sandbox.cpp src/image.cpp src/runtime.cpp src/memory.cpp src/native_activity.cpp src/palette.cpp)
+  add_executable(AndroDos.Engine src/main.cpp src/sandbox.cpp src/image.cpp src/runtime.cpp src/memory.cpp src/native_activity.cpp src/palette.cpp src/art_memmap.cpp)
   add_dependencies(AndroDos.Engine androdos_art_palette_bridge)
   add_custom_command(TARGET AndroDos.Engine POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:androdos_art_palette_bridge> $<TARGET_FILE_DIR:AndroDos.Engine>

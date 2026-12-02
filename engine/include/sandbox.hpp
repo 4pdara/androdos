@@ -1,6 +1,7 @@
 #pragma once
 #include "probe.h"
 #include "palette_abi.h"
+#include "memmap_abi.h"
 #include <windows.h>
 #include <string>
 
@@ -32,8 +33,10 @@ struct ChildReport {
     uint64_t unlisted_handle_exposed = 0;
     uint64_t secret_environment_exposed = 0;
     AdrPaletteStats palette{};
+    AdrMemMapStats art_memmap{};
 };
-static_assert(sizeof(ChildReport) == 752);
+static_assert(sizeof(ChildReport) == 848);
+static_assert(sizeof(AdrMemMapStats) == 96);
 std::wstring widen(const std::string& text);
 std::string narrow(const std::wstring& text);
 std::wstring executable_path();

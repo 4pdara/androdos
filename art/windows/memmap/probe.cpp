@@ -196,7 +196,9 @@ void file_checks(const wchar_t* name) {
     AndroDosMemMapSetProof(checks.load(), 256);
 }
 }
+extern "C" void AndroDosMemMapEnableStderr();
 int wmain(int argc, wchar_t** argv) {
+    AndroDosMemMapEnableStderr();
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
     if (argc == 2 && !wcscmp(argv[1], L"--fault-readonly")) return static_cast<int>(AndroDosMemMapRunChecks(1));
     if (argc == 2 && !wcscmp(argv[1], L"--fault-freed")) return static_cast<int>(AndroDosMemMapRunChecks(2));
