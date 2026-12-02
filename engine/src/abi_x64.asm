@@ -10,6 +10,8 @@ PUBLIC guest_write_file
 PUBLIC guest_tls_get_addr
 EXTERN host_resource_map:PROC
 PUBLIC guest_resource_map
+EXTERN host_resource_map_low4g:PROC
+PUBLIC guest_resource_map_low4g
 EXTERN host_resource_protect:PROC
 PUBLIC guest_resource_protect
 EXTERN host_resource_unmap:PROC
@@ -188,6 +190,17 @@ guest_resource_map PROC FRAME
     add rsp, 28h
     ret
 guest_resource_map ENDP
+
+guest_resource_map_low4g PROC FRAME
+    sub rsp, 28h
+    .allocstack 28h
+    .endprolog
+    mov rdx, rsi
+    mov rcx, rdi
+    call host_resource_map_low4g
+    add rsp, 28h
+    ret
+guest_resource_map_low4g ENDP
 
 guest_resource_protect PROC FRAME
     sub rsp, 28h

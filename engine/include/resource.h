@@ -20,6 +20,8 @@
 extern "C" {
 #endif
 int64_t androdos_memory_map(uint64_t size, uint64_t protection);
+/* Entire anonymous allocation below 4 GiB; never falls back to a high address. */
+int64_t androdos_memory_map_low4g(uint64_t size, uint64_t protection);
 int64_t androdos_memory_protect(uint64_t address, uint64_t size, uint64_t protection);
 int64_t androdos_memory_unmap(uint64_t address, uint64_t size);
 int64_t androdos_thread_create(uint64_t entry, uint64_t argument);
@@ -40,4 +42,5 @@ typedef struct GuestResourceStats {
     uint64_t peak_bytes, live_maps, live_bytes;
     uint64_t threads_created, threads_joined, automatic_joins, peak_threads, live_threads;
     uint64_t waits, wakes;
+    uint64_t low4g_maps_created, low4g_highest_end;
 } GuestResourceStats;

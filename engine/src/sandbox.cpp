@@ -441,9 +441,11 @@ static void stage_palette_component(const fs::path& source, const fs::path& dest
 int self_test(const std::wstring& fixture) {
     // Inspect untrusted bytes in the controller, but execute them only in the child container.
     const auto modules = ModuleSet::read(fixture); const auto& metadata = modules.files[0]->elf;
-    bool palette_required = false;
-    for (const auto& module : modules.files) for (const auto& symbol : module->dynamic.symbols)
+    bool palette_required = false, low4g_required = false;
+    for (const auto& module : modules.files) for (const auto& symbol : module->dynamic.symbols) {
         palette_required |= symbol.section == 0 && symbol.name == "androdos_art_palette";
+        low4g_required |= symbol.section == 0 && symbol.name == "androdos_memory_map_low4g";
+    }
 #if defined(ANDRODOS_ARM64)
     constexpr uint16_t native_machine = 183;
 #else
@@ -505,6 +507,11 @@ int self_test(const std::wstring& fixture) {
          (isolated.result.sync_workers == 10 && isolated.result.sync_tls == 10) ||
          (isolated.result.thread_workers == 10 && isolated.result.thread_tls == 10)) &&
         isolated.resources.live_maps == 0 && isolated.resources.live_bytes == 0 && isolated.resources.live_threads == 0 &&
+        (!low4g_required || (isolated.resources.low4g_maps_created == 200 &&
+            isolated.resources.low4g_highest_end > 0x10000 && isolated.resources.low4g_highest_end < UINT64_C(0x100000000) &&
+            isolated.resources.maps_created == 208 && isolated.resources.explicit_unmaps == 192 && isolated.resources.automatic_unmaps == 16 &&
+            isolated.result.resource_value == 6 && isolated.result.resource_workers == 3 && isolated.result.resource_denied == 5 &&
+            isolated.result.resource_limits == 2 && isolated.result.resource_failure_line == 0)) &&
         (!palette_required || (isolated.palette.version == ADR_PALETTE_VERSION && isolated.palette.priority_verified == 15 &&
             isolated.palette.thread_cleanups == 4 && isolated.palette.automatic_ends == 4 && isolated.palette.begins == 7 &&
             isolated.palette.ends == 7 && isolated.palette.nanos > 0 && isolated.palette.errors == 1 && isolated.palette.cleanup_errors == 0 &&
@@ -572,6 +579,8 @@ int self_test(const std::wstring& fixture) {
         << ",\"thread_cleanup_verified\":" << isolated.result.thread_cleanup_verified
         << ",\"thread_failure_line\":" << isolated.result.thread_failure_line
         << ",\"maps_created\":" << isolated.resources.maps_created
+        << ",\"low4g_maps_created\":" << isolated.resources.low4g_maps_created
+        << ",\"low4g_highest_end\":" << isolated.resources.low4g_highest_end
         << ",\"protect_calls\":" << isolated.resources.protect_calls
         << ",\"explicit_unmaps\":" << isolated.resources.explicit_unmaps
         << ",\"automatic_unmaps\":" << isolated.resources.automatic_unmaps

@@ -181,6 +181,9 @@ template<class F> int64_t call_resource(F&& function) noexcept {
 extern "C" int64_t host_resource_map(uint64_t size, uint64_t flags) noexcept {
     return call_resource([&](GuestRuntime& r) { return r.memory().map(size, flags); });
 }
+extern "C" int64_t host_resource_map_low4g(uint64_t size, uint64_t flags) noexcept {
+    return call_resource([&](GuestRuntime& r) { return r.memory().map_low4g(size, flags); });
+}
 extern "C" int64_t host_resource_protect(uint64_t address, uint64_t size, uint64_t flags) noexcept {
     return call_resource([&](GuestRuntime& r) { return r.memory().protect(address, size, flags); });
 }
@@ -217,6 +220,7 @@ extern "C" int64_t host_resource_palette(uint64_t operation, uint64_t argument) 
 }
 #if !defined(ANDRODOS_ARM64)
 extern "C" int64_t guest_resource_map(uint64_t, uint64_t);
+extern "C" int64_t guest_resource_map_low4g(uint64_t, uint64_t);
 extern "C" int64_t guest_resource_protect(uint64_t, uint64_t, uint64_t);
 extern "C" int64_t guest_resource_unmap(uint64_t, uint64_t);
 extern "C" int64_t guest_resource_create(uint64_t, uint64_t);
@@ -239,6 +243,7 @@ uintptr_t resource_import(const std::string& name) {
 #endif
     const Export exports[] = {
         {"androdos_memory_map", ADR_ADDRESS(map)}, {"androdos_memory_protect", ADR_ADDRESS(protect)},
+        {"androdos_memory_map_low4g", ADR_ADDRESS(map_low4g)},
         {"androdos_memory_unmap", ADR_ADDRESS(unmap)}, {"androdos_thread_create", ADR_ADDRESS(create)},
         {"androdos_thread_join", ADR_ADDRESS(join)}, {"androdos_thread_self", ADR_ADDRESS(self)},
         {"androdos_wait", ADR_ADDRESS(wait)}, {"androdos_wake", ADR_ADDRESS(wake)},

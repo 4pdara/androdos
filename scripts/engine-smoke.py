@@ -57,6 +57,19 @@ assert relr["own_written"] == relr["own_read"] == len(b"androdos-private-data\n"
 assert relr["host_read"] == relr["peer_read"] == -5
 assert relr["secret_environment_exposed"] == relr["unlisted_handle_exposed"] == 0
 assert relr["profiles_removed"] and relr["workspace_removed"]
+low4g = json.loads(run("low4g-memory-in-appcontainer", ["self-test", fixtures / f"probe-low4g-{a.arch}.so"]).stdout)
+assert low4g["passed"] and low4g["appcontainer"] == 1 and low4g["sid_verified_by_parent"]
+assert low4g["low4g_maps_created"] == 200 and 0x10000 < low4g["low4g_highest_end"] < 0x100000000
+assert low4g["maps_created"] == 208 and low4g["explicit_unmaps"] == 192 and low4g["automatic_unmaps"] == 16
+assert low4g["resource_value"] == 6 and low4g["resource_workers"] == low4g["threads_created"] == low4g["threads_joined"] == 3
+assert low4g["resource_denied"] == 5 and low4g["resource_limits"] == 2 and low4g["resource_failure_line"] == 0
+assert low4g["live_maps"] == low4g["live_bytes"] == low4g["live_threads"] == 0
+assert low4g["host_read"] == low4g["peer_read"] == -5
+assert low4g["secret_environment_exposed"] == low4g["unlisted_handle_exposed"] == 0
+assert low4g["profiles_removed"] and low4g["workspace_removed"]
+for kind in ("readonly", "freed"):
+    failure = run(f"low4g-{kind}-write-contained", ["self-test", fixtures / f"probe-low4g-{a.arch}-{kind}.so"], False)
+    assert "child exit 3221225477" in failure.stderr, failure.stderr
 palette_guest = fixtures / f"probe-palette-{a.arch}.so"
 palette = json.loads(run("original-art-palette-from-isolated-ELF", ["self-test", palette_guest]).stdout)
 assert palette["passed"] and palette["appcontainer"] == 1 and palette["sid_verified_by_parent"]
@@ -442,7 +455,7 @@ thread_hook_case("duplicate-thread-finalizer", lambda d: change_file(d, "probe-t
 run("controller-still-alive", ["doctor"])
 summary = {"milestone": "aosp-thread-keys-and-art-palette", "architecture": a.arch, "passed": True,
            "cases": len(records), "proof": proof, "linked_proof": linked, "tls_proof": tls, "resource_proof": resources, "aosp_proof": aosp, "sync_proof": sync, "thread_proof": thread, "android_apk_supported": False, "art_connected": False,
-           "palette_proof": palette,
+           "palette_proof": palette, "low4g_proof": low4g,
            "limits": "Freestanding, same-architecture ELF64 test ABI plus original ART palette services. No full bionic runtime, Linux syscalls, JNI, ART VM or Android Activities yet."}
 (out / "summary.json").write_text(json.dumps(summary, indent=2))
 print(json.dumps(summary, indent=2))

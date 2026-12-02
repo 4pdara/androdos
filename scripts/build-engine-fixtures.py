@@ -52,6 +52,22 @@ for arch, target in [("x64", "x86_64-linux-android23"), ("arm64", "aarch64-linux
     assert "androdos_art_palette" in palette_headers and "androdos_thread_create" in palette_headers
     manifest.append({"architecture": arch, "file": palette.name, "sha256": hashlib.sha256(palette.read_bytes()).hexdigest(),
                      "compiler_command": palette_command, "purpose": "real ART palette calls from Android ELF inside AppContainer"})
+    low4g = output / f"probe-low4g-{arch}.so"
+    low4g_command = [x for x in command if x != "-Wl,--no-undefined"]
+    low4g_command[low4g_command.index(str(path))] = str(low4g)
+    low4g_command += ["-DANDRODOS_LOW4G_PROBE", str(root / "engine/fixtures/low4g_guest.c")]
+    subprocess.run(low4g_command, check=True)
+    low4g_headers = subprocess.check_output(["readelf", "-W", "-h", "-l", "-d", "-r", "-s", str(low4g)], text=True)
+    low4g.with_suffix(".readelf.txt").write_text(low4g_headers)
+    assert "androdos_memory_map_low4g" in low4g_headers and "androdos_thread_create" in low4g_headers
+    manifest.append({"architecture": arch, "file": low4g.name, "sha256": hashlib.sha256(low4g.read_bytes()).hexdigest(),
+                     "compiler_command": low4g_command, "purpose": "bounded low-4GiB allocations from concurrent isolated Android ELF workers"})
+    for define, suffix in [("ANDRODOS_LOW4G_READONLY", "readonly"), ("ANDRODOS_LOW4G_FREED", "freed")]:
+        negative = output / f"probe-low4g-{arch}-{suffix}.so"
+        invocation = [str(negative) if x == str(low4g) else x for x in low4g_command] + ["-D" + define]
+        subprocess.run(invocation, check=True)
+        manifest.append({"architecture": arch, "file": negative.name, "sha256": hashlib.sha256(negative.read_bytes()).hexdigest(),
+                         "compiler_command": invocation, "purpose": f"low4g {suffix} write must produce a contained access violation"})
     linked = output / arch
     linked.mkdir(exist_ok=True)
     # Build a real root -> math -> seed dependency graph for the Android ABI.

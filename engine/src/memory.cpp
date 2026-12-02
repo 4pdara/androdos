@@ -31,16 +31,61 @@ std::map<uint64_t, MemoryArena::Region>::iterator MemoryArena::find(uint64_t add
     return next;
 }
 int64_t MemoryArena::map(uint64_t bytes, uint64_t flags) {
+    return allocate(bytes, flags, false);
+}
+int64_t MemoryArena::map_low4g(uint64_t bytes, uint64_t flags) {
+    return allocate(bytes, flags, true);
+}
+int64_t MemoryArena::allocate(uint64_t bytes, uint64_t flags, bool low4g) {
     if (!pages(0, bytes) || bytes > 4 * 1024 * 1024) return ADR_EINVAL;
     const auto error = permission(flags); if (error) return error;
     std::lock_guard lock(mutex_);
     if (regions_.size() >= 16 || bytes > 16 * 1024 * 1024 - stats_.live_bytes) return ADR_ENOMEM;
     Region region{bytes, std::vector<uint8_t>(static_cast<size_t>(bytes / 4096), static_cast<uint8_t>(flags)), 0};
-    void* address = VirtualAlloc(nullptr, static_cast<SIZE_T>(bytes), MEM_RESERVE | MEM_COMMIT, native_protection(flags));
+    void* address = nullptr;
+    if (low4g) {
+        // Query candidates, then reserve an exact free address atomically.
+        // Bound retries under concurrent allocation; never replace a mapping
+        // and never retry above the low-address limit.
+        constexpr uint64_t ceiling = UINT64_C(0xffff0000);
+        SYSTEM_INFO system{}; GetSystemInfo(&system);
+        const uint64_t granularity = system.dwAllocationGranularity;
+        uint64_t cursor = granularity;
+        for (unsigned attempt = 0; attempt < 65536 && cursor < ceiling; ++attempt) {
+            MEMORY_BASIC_INFORMATION candidate{};
+            if (VirtualQuery(reinterpret_cast<void*>(cursor), &candidate, sizeof(candidate)) != sizeof(candidate)) break;
+            const auto candidate_base = reinterpret_cast<uint64_t>(candidate.BaseAddress);
+            if (candidate.RegionSize > UINT64_MAX - candidate_base) break;
+            const auto next = candidate_base + candidate.RegionSize;
+            if (next <= cursor) break;
+            const auto end = std::min(next, ceiling);
+            const auto start = (cursor + granularity - 1) & ~(granularity - 1);
+            if (candidate.State == MEM_FREE && start < end && bytes <= end - start) {
+                address = VirtualAlloc(reinterpret_cast<void*>(start), static_cast<SIZE_T>(bytes),
+                    MEM_RESERVE | MEM_COMMIT, native_protection(flags));
+                if (address) break;
+                // A racing reservation can occupy the selected base. Other
+                // failures (e.g. commit exhaustion) do not justify rescanning.
+                if (GetLastError() != ERROR_INVALID_ADDRESS) break;
+                cursor = start + granularity;
+            } else cursor = next;
+        }
+    } else {
+        address = VirtualAlloc(nullptr, static_cast<SIZE_T>(bytes), MEM_RESERVE | MEM_COMMIT, native_protection(flags));
+    }
     if (!address) return ADR_ENOMEM;
+    const auto base = reinterpret_cast<uint64_t>(address);
+    if (low4g && (base < 0x10000 || base >= UINT64_C(0x100000000) || bytes >= UINT64_C(0x100000000) - base)) {
+        if (!VirtualFree(address, 0, MEM_RELEASE)) std::terminate();
+        return ADR_EIO;
+    }
     try { regions_.emplace(reinterpret_cast<uint64_t>(address), std::move(region)); }
     catch (...) { VirtualFree(address, 0, MEM_RELEASE); throw; }
     ++stats_.maps_created; ++stats_.live_maps; stats_.live_bytes += bytes;
+    if (low4g) {
+        ++stats_.low4g_maps_created;
+        stats_.low4g_highest_end = std::max(stats_.low4g_highest_end, base + bytes);
+    }
     stats_.peak_bytes = std::max(stats_.peak_bytes, stats_.live_bytes);
     return static_cast<int64_t>(reinterpret_cast<uint64_t>(address));
 }
