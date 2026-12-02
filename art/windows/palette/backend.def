@@ -1,0 +1,7 @@
+EXPORTS
+    PaletteSchedSetPriority
+    PaletteSchedGetPriority
+    PaletteTraceEnabled
+    PaletteTraceBegin
+    PaletteTraceEnd
+    AndroDosPaletteSnapshot

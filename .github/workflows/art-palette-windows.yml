@@ -1,0 +1,51 @@
+name: Original ART palette on Windows
+on:
+  push:
+    branches: [main, codex/art-palette-windows]
+    paths: ['art/windows/palette/**', 'scripts/art-palette-windows-tests.ps1', '.github/workflows/art-palette-windows.yml', '.gitattributes']
+  pull_request:
+    paths: ['art/windows/palette/**', 'scripts/art-palette-windows-tests.ps1', '.github/workflows/art-palette-windows.yml', '.gitattributes']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  palette:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            arch: x64
+          - os: windows-2025
+            arch: x64
+          - os: windows-11-arm
+            arch: ARM64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Verify original source hashes and build real Windows adapter
+        shell: pwsh
+        run: |
+          cmake -S art/windows/palette -B artifacts/palette-build -A ${{ matrix.arch }}
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build artifacts/palette-build --config Release --parallel 2
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ctest --test-dir artifacts/palette-build -C Release --output-on-failure
+          exit $LASTEXITCODE
+      - name: Real kernel operations, DLL search refusal and foreign thread denial
+        shell: pwsh
+        run: ./scripts/art-palette-windows-tests.ps1 -Probe artifacts/palette-build/Release/androdos-art-palette-probe.exe -Output artifacts/palette-results
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: art-palette-${{ matrix.os }}
+          path: |
+            artifacts/palette-results/report.json
+            artifacts/palette-build/Release/androdos-art-palette-probe.exe
+            artifacts/palette-build/Release/AndroDos.ArtPalette.System.dll
+            art/windows/palette/upstream.lock.json
+          if-no-files-found: error
+          retention-days: 30
