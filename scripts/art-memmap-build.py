@@ -49,6 +49,11 @@ result = subprocess.run(command, capture_output=True, text=True, timeout=90)
 report['commands'].append({'command': command, 'exit': result.returncode})
 (out / 'compile.log').write_text(result.stdout + result.stderr)
 print(result.stdout + result.stderr)
+if result.returncode:
+    for relative in ['system/libbase/include/android-base/logging.h', 'system/libbase/logging.cpp', 'system/libbase/stringprintf.cpp', 'system/libbase/threads.cpp']:
+        print('SOURCE_DIAGNOSTIC ' + relative, flush=True)
+        print((source / relative).read_text(), flush=True)
+        print('END_SOURCE_DIAGNOSTIC', flush=True)
 report['original_memmap_sha256'] = hashlib.sha256((source / 'art/libartbase/base/mem_map.cc').read_bytes()).hexdigest()
 report['object_compiled'] = result.returncode == 0
 save()
