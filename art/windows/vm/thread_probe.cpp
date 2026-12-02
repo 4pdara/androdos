@@ -96,7 +96,13 @@ void exception_reserve_checks() {
     const auto first = guaranteed;
     check(art::windows::EnsureExceptionStackReserve(32 * 1024, &guaranteed) == 0 && guaranteed == first,
           "exception reserve initialization is idempotent");
-    inspect_stack();
+    const auto bounds = inspect_stack();
+    SYSTEM_INFO info{};
+    GetSystemInfo(&info);
+    check(bounds.exception_reserve == guaranteed &&
+          bounds.art_begin == bounds.reserved_begin + guaranteed + info.dwPageSize &&
+          bounds.art_begin < bounds.guard_begin && bounds.art_begin < bounds.end,
+          "ART stack view excludes native exception reserve and terminal guard");
 }
 
 void thread_query_checks() {
@@ -235,6 +241,6 @@ int main() {
               "\"guard_preserved\":true,\"thread_cpu_accounting\":true,"
               "\"address_wait_wake\":true,\"absolute_realtime_waits\":true,"
               "\"native_thread_enumeration\":true,\"java_priority_policy\":true,"
-              "\"exception_stack_reserve\":true,"
+              "\"exception_stack_reserve\":true,\"art_stack_excludes_native_reserve\":true,"
               "\"art_vm_created\":false,\"java_executed\":false}");
 }

@@ -11,6 +11,8 @@ struct StackBounds {
     uintptr_t committed_begin;
     uintptr_t guard_begin;
     size_t guard_size;
+    size_t exception_reserve;
+    uintptr_t art_begin;
 };
 
 struct ThreadSnapshot {

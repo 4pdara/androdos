@@ -105,7 +105,18 @@ unsigned long CurrentStackBounds(StackBounds* bounds) noexcept {
     const auto allocation = reinterpret_cast<uintptr_t>(region.AllocationBase);
     const auto current = reinterpret_cast<uintptr_t>(&stack_marker);
     if (allocation >= stack_end || current < allocation || current >= stack_end) return ERROR_INVALID_DATA;
-    StackBounds result{allocation, stack_end, stack_end, 0, 0};
+    size_t guaranteed = 0;
+    const auto error = EnsureExceptionStackReserve(0, &guaranteed);
+    if (error != 0) return error;
+    SYSTEM_INFO system_info{};
+    GetSystemInfo(&system_info);
+    const auto page = static_cast<size_t>(system_info.dwPageSize);
+    if (page == 0 || page >= stack_end - allocation ||
+        guaranteed >= stack_end - allocation - page) return ERROR_STACK_OVERFLOW;
+    // Keep the terminal OS guard page and guaranteed exception headroom below
+    // the range advertised to ART. ART adds its own overflow-throw reserve.
+    StackBounds result{allocation, stack_end, stack_end, 0, 0, guaranteed,
+                       allocation + page + guaranteed};
     uintptr_t cursor = allocation;
     while (cursor < stack_end) {
         if (VirtualQuery(reinterpret_cast<void*>(cursor), &region, sizeof(region)) == 0) return GetLastError();

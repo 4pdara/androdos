@@ -78,7 +78,23 @@ diff --git a/art/runtime/thread.cc b/art/runtime/thread.cc
  }
 
  template <bool kSupportTransaction>
-@@ -2043,6 +2060,10 @@
+@@ -976,10 +993,11 @@
+   CHECK(pthread_equal(thread, pthread_self()));
+   windows::StackBounds bounds{};
+   CHECK_EQ(windows::CurrentStackBounds(&bounds), 0UL);
+-  *stack_base = reinterpret_cast<void*>(bounds.reserved_begin);
+-  *stack_size = bounds.end - bounds.reserved_begin;
+-  // The Windows guard moves as the stack grows. Explicit ART stack checks use
+-  // the reservation bounds and preserve the operating system's guard.
++  *stack_base = reinterpret_cast<void*>(bounds.art_begin);
++  *stack_size = bounds.end - bounds.art_begin;
++  // Exclude the OS exception guarantee and terminal guard page. ART adds its
++  // own overflow-throw reserve above this lower limit; the moving Windows
++  // guard remains entirely under OS control.
+   *guard_size = 0;
+ #elif defined(__APPLE__)
+   *stack_size = pthread_get_stacksize_np(thread);
+@@ -2043,6 +2061,10 @@
  }
 
  static std::string GetSchedulerGroupName(pid_t tid) {
@@ -89,7 +105,7 @@ diff --git a/art/runtime/thread.cc b/art/runtime/thread.cc
    // /proc/<pid>/cgroup looks like this:
    // 2:devices:/
    // 1:cpuacct,cpu:/
-@@ -2066,6 +2087,7 @@
+@@ -2066,6 +2088,7 @@
      }
    }
    return "";
@@ -97,7 +113,7 @@ diff --git a/art/runtime/thread.cc b/art/runtime/thread.cc
  }
 
  void Thread::DumpState(std::ostream& os, const Thread* thread, pid_t tid) {
-@@ -2094,8 +2116,12 @@
+@@ -2094,8 +2117,12 @@
    } else if (thread != nullptr) {
      priority = thread->GetNativePriority();
    } else {
@@ -110,7 +126,7 @@ diff --git a/art/runtime/thread.cc b/art/runtime/thread.cc
    }
 
    std::string scheduler_group_name(GetSchedulerGroupName(tid));
-@@ -2153,6 +2179,17 @@
+@@ -2153,6 +2180,17 @@
       << " nice=" << getpriority(PRIO_PROCESS, static_cast<id_t>(tid))
  #endif
       << " cgrp=" << scheduler_group_name;
@@ -128,7 +144,7 @@ diff --git a/art/runtime/thread.cc b/art/runtime/thread.cc
    if (thread != nullptr) {
      int policy;
      sched_param sp;
-@@ -2198,6 +2235,7 @@
+@@ -2198,6 +2236,7 @@
       << " stm=" << stime
       << " core=" << task_cpu
       << " HZ=" << sysconf(_SC_CLK_TCK) << "\n";
@@ -136,7 +152,7 @@ diff --git a/art/runtime/thread.cc b/art/runtime/thread.cc
    if (thread != nullptr) {
      // TODO(Simulator): Also dump the simulated stack if one exists.
      os << "  | stack=" << reinterpret_cast<void*>(thread->GetStackBegin<kNativeStackType>())
-@@ -4772,6 +4810,11 @@
+@@ -4772,6 +4811,11 @@
 
  template <StackType stack_type>
  bool Thread::ProtectStack(bool fatal_on_error) {
@@ -148,7 +164,7 @@ diff --git a/art/runtime/thread.cc b/art/runtime/thread.cc
    void* pregion = GetStackBegin<stack_type>() - GetStackOverflowProtectedSize();
    VLOG(threads) << "Protecting stack at " << pregion;
    if (mprotect(pregion, GetStackOverflowProtectedSize(), PROT_NONE) == -1) {
-@@ -4785,13 +4828,19 @@
+@@ -4785,13 +4829,19 @@
      return false;
    }
    return true;
@@ -168,7 +184,7 @@ diff --git a/art/runtime/thread.cc b/art/runtime/thread.cc
  }
 
  size_t Thread::NumberOfHeldMutexes() const {
-@@ -4931,14 +4980,22 @@
+@@ -4931,14 +4981,22 @@
  }
 
  void Thread::SetNativePriority(int new_priority) {
