@@ -82,6 +82,18 @@ bool ArtCallback(int signal, siginfo_t* info, void* context) {
     return true;
 }
 
+LONG CALLBACK TraceException(EXCEPTION_POINTERS* exception) {
+    static volatile LONG count = 0;
+    if (InterlockedIncrement(&count) <= 4) {
+        std::fprintf(stderr, "native exception %08lx pc_offset=%llx address=%llx\n",
+                     exception->ExceptionRecord->ExceptionCode,
+                     static_cast<unsigned long long>(exception->ContextRecord->Rip -
+                         reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr))),
+                     static_cast<unsigned long long>(exception->ExceptionRecord->ExceptionInformation[1]));
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
 LONG CALLBACK Observer(EXCEPTION_POINTERS* exception) {
     const auto* record = exception->ExceptionRecord;
     if (record->ExceptionCode == nested_exception) {
@@ -197,19 +209,24 @@ void shutdown_check(FaultCase& test) {
 int main() {
     std::setvbuf(stderr, nullptr, _IONBF, 0);
     std::fprintf(stderr, "fault probe starting\n");
+    auto* trace = AddVectoredExceptionHandler(0, TraceException);
+    check(trace != nullptr, "install diagnostic observer");
     check(art::windows::CurrentArtThread() == nullptr, "uninitialized native ART TLS");
     for (unsigned i = 0; i < 64; ++i) check(art::windows::InitializeThreadTls() == 0, "initialize native TLS once");
+    std::fprintf(stderr, "native TLS key initialized\n");
     CONTEXT empty{};
     check(art::FaultManager::GetFaultPc(nullptr, &empty) == 0 && art::FaultManager::GetFaultSp(&empty) == 0,
           "empty native context");
     check(art::windows::InstallFaultHandler(nullptr) == ERROR_INVALID_PARAMETER, "reject null callback");
     auto* observer = AddVectoredExceptionHandler(0, Observer);
     check(observer != nullptr, "install downstream observer");
+    std::fprintf(stderr, "native context and downstream observer ready\n");
     FaultCase test{allocate_page(), allocate_page()};
     current_case = &test;
     auto* teb = NtCurrentTeb();
     check(art::windows::SetCurrentArtThread(&test) == 0, "bind main native TLS");
     check(art::windows::CurrentArtThread() == &test && NtCurrentTeb() == teb, "native ART TLS preserves TEB");
+    std::fprintf(stderr, "native TLS main thread bound\n");
     HANDLE unattached = CreateThread(nullptr, 0, unattached_worker, nullptr, 0, nullptr);
     check(unattached != nullptr && WaitForSingleObject(unattached, 5000) == WAIT_OBJECT_0, "unattached native thread lookup");
     CloseHandle(unattached);
@@ -257,6 +274,7 @@ int main() {
     check(failures.load() == 0, "fault record and native context validation");
     check(VirtualFree(test.page, 0, MEM_RELEASE) != 0 && VirtualFree(test.peer, 0, MEM_RELEASE) != 0, "release pages");
     check(RemoveVectoredExceptionHandler(observer) != 0, "remove downstream observer");
+    check(RemoveVectoredExceptionHandler(trace) != 0, "remove diagnostic observer");
     const int supported = art::membarrier(art::MembarrierCommand::kQuery);
     check((supported & static_cast<int>(art::MembarrierCommand::kPrivateExpedited)) != 0, "native memory barrier available");
     check(art::membarrier(art::MembarrierCommand::kRegisterPrivateExpedited) == 0 &&
