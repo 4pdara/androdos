@@ -22,7 +22,9 @@ jobs:
           sudo apt-get install -y --no-install-recommends clang-19 libc++-19-dev libc++abi-19-dev llvm-19-tools libcap-dev libgtest-dev zlib1g-dev libzstd-dev liblz4-dev rustc ninja-build cmake openjdk-21-jdk-headless
           dpkg-query -W clang-19 libc++-19-dev libc++abi-19-dev rustc openjdk-21-jdk-headless
       - name: Check source integrity rejection controls
-        run: python3 scripts/art-vm-source-tests.py
+        run: |
+          python3 scripts/art-vm-source-tests.py
+          python3 scripts/art-vm-elf.py --self-test
       - name: Verify pinned original ART sources and generate matching native flags
         run: |
           python3 scripts/art-source-snapshot.py --output artifacts/art-vm-snapshot

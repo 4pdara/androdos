@@ -1,0 +1,92 @@
+[
+  {
+    "file": "art/runtime/jni/jni_internal.cc",
+    "original_sha256": "e34497154c1aabcb1162817a2d980d4afaebe6b47b963ce8438d3e09b7d7b312",
+    "patched_sha256": "607e5359344d5ecb54458fbb0d777bfcf8640532a0a1d79406eab6786a719fb3",
+    "reason": "Upstream JNI instantiation validation: reject abstract/interface allocation with InstantiationException in all allocation entry points.",
+    "security_fix": {
+      "cve": "CVE-2025-48543",
+      "android_bug": "421834866",
+      "upstream_project": "platform/art",
+      "upstream_commit": "3eb64751e5a7e69b06a0979edbdfe9c4d503ea57",
+      "upstream_url": "https://android.googlesource.com/platform/art/+/3eb64751e5a7e69b06a0979edbdfe9c4d503ea57",
+      "bulletin_url": "https://source.android.com/docs/security/bulletin/2025-09-01",
+      "upstream_regression": "test/863-serialization",
+      "baseline_art_commit": "ed6c006bd06ae060bd9698fd2cb25c4865512ec3"
+    },
+    "edits": [
+      {
+        "old": "  static jobject AllocObject(JNIEnv* env, jclass java_class) {\n    CHECK_NON_NULL_ARGUMENT(java_class);\n    ScopedObjectAccess soa(env);\n    ObjPtr<mirror::Class> c = EnsureInitialized(soa.Self(), soa.Decode<mirror::Class>(java_class));\n    if (c == nullptr) {\n      return nullptr;\n    }\n",
+        "new": "  static jobject AllocObject(JNIEnv* env, jclass java_class) {\n    CHECK_NON_NULL_ARGUMENT(java_class);\n    ScopedObjectAccess soa(env);\n    ObjPtr<mirror::Class> c = EnsureInitialized(soa.Self(), soa.Decode<mirror::Class>(java_class));\n    if (c == nullptr) {\n      return nullptr;\n    }\n    if (UNLIKELY(!c->IsInstantiable())) {\n      soa.Self()->ThrowNewExceptionF(\n          \"Ljava/lang/InstantiationException;\", \"Can't instantiate %s %s\",\n          c->IsInterface() ? \"interface\" : \"abstract class\",\n          c->PrettyDescriptor().c_str());\n      return nullptr;\n    }\n"
+      },
+      {
+        "old": "  static jobject NewObjectV(JNIEnv* env, jclass java_class, jmethodID mid, va_list args) {\n    CHECK_NON_NULL_ARGUMENT(java_class);\n    CHECK_NON_NULL_ARGUMENT(mid);\n    ScopedObjectAccess soa(env);\n    ObjPtr<mirror::Class> c = EnsureInitialized(soa.Self(),\n                                                soa.Decode<mirror::Class>(java_class));\n    if (c == nullptr) {\n      return nullptr;\n    }\n",
+        "new": "  static jobject NewObjectV(JNIEnv* env, jclass java_class, jmethodID mid, va_list args) {\n    CHECK_NON_NULL_ARGUMENT(java_class);\n    CHECK_NON_NULL_ARGUMENT(mid);\n    ScopedObjectAccess soa(env);\n    ObjPtr<mirror::Class> c = EnsureInitialized(soa.Self(),\n                                                soa.Decode<mirror::Class>(java_class));\n    if (c == nullptr) {\n      return nullptr;\n    }\n    if (UNLIKELY(!c->IsInstantiable())) {\n      soa.Self()->ThrowNewExceptionF(\n          \"Ljava/lang/InstantiationException;\", \"Can't instantiate %s %s\",\n          c->IsInterface() ? \"interface\" : \"abstract class\",\n          c->PrettyDescriptor().c_str());\n      return nullptr;\n    }\n"
+      },
+      {
+        "old": "  static jobject NewObjectA(JNIEnv* env, jclass java_class, jmethodID mid, const jvalue* args) {\n    CHECK_NON_NULL_ARGUMENT(java_class);\n    CHECK_NON_NULL_ARGUMENT(mid);\n    ScopedObjectAccess soa(env);\n    ObjPtr<mirror::Class> c = EnsureInitialized(soa.Self(),\n                                                soa.Decode<mirror::Class>(java_class));\n    if (c == nullptr) {\n      return nullptr;\n    }\n",
+        "new": "  static jobject NewObjectA(JNIEnv* env, jclass java_class, jmethodID mid, const jvalue* args) {\n    CHECK_NON_NULL_ARGUMENT(java_class);\n    CHECK_NON_NULL_ARGUMENT(mid);\n    ScopedObjectAccess soa(env);\n    ObjPtr<mirror::Class> c = EnsureInitialized(soa.Self(),\n                                                soa.Decode<mirror::Class>(java_class));\n    if (c == nullptr) {\n      return nullptr;\n    }\n    if (UNLIKELY(!c->IsInstantiable())) {\n      soa.Self()->ThrowNewExceptionF(\n          \"Ljava/lang/InstantiationException;\", \"Can't instantiate %s %s\",\n          c->IsInterface() ? \"interface\" : \"abstract class\",\n          c->PrettyDescriptor().c_str());\n      return nullptr;\n    }\n"
+      }
+    ]
+  },
+  {
+    "file": "art/runtime/jni/check_jni.cc",
+    "original_sha256": "7b4285888361212cb6587b26841e276896908de0266783d540b5f8567cbf2150",
+    "patched_sha256": "12006663e4fdbbfc085a86039d373c60ddf966c515478f9408155cedc9cc31c4",
+    "reason": "Upstream CheckJNI companion fix: continue rejecting array misuse, but let abstract/interface allocation reach the normal JNI exception path instead of fatal CheckJNI abortion.",
+    "security_fix": {
+      "cve": "CVE-2025-48543",
+      "android_bug": "421834866",
+      "upstream_project": "platform/art",
+      "upstream_commit": "3eb64751e5a7e69b06a0979edbdfe9c4d503ea57",
+      "upstream_url": "https://android.googlesource.com/platform/art/+/3eb64751e5a7e69b06a0979edbdfe9c4d503ea57",
+      "bulletin_url": "https://source.android.com/docs/security/bulletin/2025-09-01",
+      "upstream_regression": "test/863-serialization",
+      "baseline_art_commit": "ed6c006bd06ae060bd9698fd2cb25c4865512ec3"
+    },
+    "edits": [
+      {
+        "old": "  bool CheckInstantiableNonArray(ScopedObjectAccess& soa, jclass jc)\n      REQUIRES_SHARED(Locks::mutator_lock_) {\n    ObjPtr<mirror::Class> c = soa.Decode<mirror::Class>(jc);\n    if (!c->IsInstantiableNonArray()) {",
+        "new": "  bool CheckNonArray(ScopedObjectAccess& soa, jclass jc)\n      REQUIRES_SHARED(Locks::mutator_lock_) {\n    ObjPtr<mirror::Class> c = soa.Decode<mirror::Class>(jc);\n    if (c->IsArrayClass()) {"
+      },
+      {
+        "old": "  static jobject AllocObject(JNIEnv* env, jclass c) {\n    CHECK_ATTACHED_THREAD(__FUNCTION__, nullptr);\n    ScopedObjectAccess soa(env);\n    ScopedCheck sc(kFlag_Default, __FUNCTION__);\n    JniValueType args[2] = {{.E = env}, {.c = c}};\n    if (sc.Check(soa, true, \"Ec\", args) && sc.CheckInstantiableNonArray(soa, c)) {\n",
+        "new": "  static jobject AllocObject(JNIEnv* env, jclass c) {\n    CHECK_ATTACHED_THREAD(__FUNCTION__, nullptr);\n    ScopedObjectAccess soa(env);\n    ScopedCheck sc(kFlag_Default, __FUNCTION__);\n    JniValueType args[2] = {{.E = env}, {.c = c}};\n    if (sc.Check(soa, true, \"Ec\", args) && sc.CheckNonArray(soa, c)) {\n"
+      },
+      {
+        "old": "  static jobject NewObjectV(JNIEnv* env, jclass c, jmethodID mid, va_list vargs) {\n    CHECK_ATTACHED_THREAD(__FUNCTION__, nullptr);\n    ScopedObjectAccess soa(env);\n    ScopedCheck sc(kFlag_Default, __FUNCTION__);\n    VarArgs rest(mid, vargs);\n    JniValueType args[4] = {{.E = env}, {.c = c}, {.m = mid}, {.va = &rest}};\n    if (sc.Check(soa, true, \"Ecm.\", args) && sc.CheckInstantiableNonArray(soa, c) &&\n        sc.CheckConstructor(mid)) {\n",
+        "new": "  static jobject NewObjectV(JNIEnv* env, jclass c, jmethodID mid, va_list vargs) {\n    CHECK_ATTACHED_THREAD(__FUNCTION__, nullptr);\n    ScopedObjectAccess soa(env);\n    ScopedCheck sc(kFlag_Default, __FUNCTION__);\n    VarArgs rest(mid, vargs);\n    JniValueType args[4] = {{.E = env}, {.c = c}, {.m = mid}, {.va = &rest}};\n    if (sc.Check(soa, true, \"Ecm.\", args) && sc.CheckNonArray(soa, c) &&\n        sc.CheckConstructor(mid)) {\n"
+      },
+      {
+        "old": "  static jobject NewObjectA(JNIEnv* env, jclass c, jmethodID mid, const jvalue* vargs) {\n    CHECK_ATTACHED_THREAD(__FUNCTION__, nullptr);\n    ScopedObjectAccess soa(env);\n    ScopedCheck sc(kFlag_Default, __FUNCTION__);\n    VarArgs rest(mid, vargs);\n    JniValueType args[4] = {{.E = env}, {.c = c}, {.m = mid}, {.va = &rest}};\n    if (sc.Check(soa, true, \"Ecm.\", args) && sc.CheckInstantiableNonArray(soa, c) &&\n        sc.CheckConstructor(mid)) {\n",
+        "new": "  static jobject NewObjectA(JNIEnv* env, jclass c, jmethodID mid, const jvalue* vargs) {\n    CHECK_ATTACHED_THREAD(__FUNCTION__, nullptr);\n    ScopedObjectAccess soa(env);\n    ScopedCheck sc(kFlag_Default, __FUNCTION__);\n    VarArgs rest(mid, vargs);\n    JniValueType args[4] = {{.E = env}, {.c = c}, {.m = mid}, {.va = &rest}};\n    if (sc.Check(soa, true, \"Ecm.\", args) && sc.CheckNonArray(soa, c) &&\n        sc.CheckConstructor(mid)) {\n"
+      }
+    ]
+  },
+  {
+    "file": "art/runtime/runtime_image.cc",
+    "original_sha256": "b3798b52186a61aefd243c30e536932cf6a5d8c8d16271585c88b6be4fc15969",
+    "patched_sha256": "c80576d04862e1c4996707c41de73197f9d7e80013e9570a416f50055a486056",
+    "reason": "Upstream runtime app-image hardening: make newly created image read-only before writing, and fail if fchmod fails.",
+    "security_fix": {
+      "cve": "CVE-2026-28664",
+      "android_bug": "489675413",
+      "upstream_project": "platform/art",
+      "upstream_commit": "70be2043e6dbcd080b82022a3dee030de7caad80",
+      "upstream_url": "https://android.googlesource.com/platform/art/+/70be2043e6dbcd080b82022a3dee030de7caad80",
+      "bulletin_url": "https://source.android.com/docs/security/bulletin/2026/2026-09-01",
+      "baseline_art_commit": "ed6c006bd06ae060bd9698fd2cb25c4865512ec3",
+      "verification_scope": "Unique source-hunk and hash verification; subsequent build verifies compilation. Runtime app-image generation is not exercised by the no-image trusted fixture. This selected backport does not establish comprehensive Android bulletin coverage."
+    },
+    "edits": [
+      {
+        "old": "#include <lz4.h>\n#include <unistd.h>\n",
+        "new": "#include <lz4.h>\n#include <sys/stat.h>\n#include <unistd.h>\n"
+      },
+      {
+        "old": "  if (image_file == nullptr) {\n    *error_msg = \"Could not open \" + temp_path + \" for writing\";\n    return false;\n  }\n\n  std::vector<uint8_t> full_data(image->GetHeader()->GetImageSize());\n",
+        "new": "  if (image_file == nullptr) {\n    *error_msg = \"Could not open \" + temp_path + \" for writing\";\n    return false;\n  }\n\n  // Make the file read-only immediately after creation to prevent tampering\n  // during the generation window. Writes to the open file descriptor will\n  // still succeed.\n  if (fchmod(image_file->Fd(), S_IRUSR | S_IRGRP | S_IROTH) != 0) {\n    *error_msg = \"Failed to make runtime image read-only: \" + std::string(strerror(errno));\n    return false;\n  }\n\n  std::vector<uint8_t> full_data(image->GetHeader()->GetImageSize());\n"
+      }
+    ]
+  }
+]

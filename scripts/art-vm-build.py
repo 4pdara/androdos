@@ -201,9 +201,17 @@ def fixtures(root):
     return r, rows
 
 
-def patch_sources(base, extra):
-    patches = read_json(REPO / 'art/vm/host-patches.json')
-    require(len(patches) >= 5, 'Incomplete original host patch profile')
+def patch_sources(base, extra, security=False, write=True):
+    policy = 'art/vm/security-backports.json' if security else 'art/vm/host-patches.json'
+    patches = read_json(REPO / policy)
+    if security:
+        require({x['file'] for x in patches} == {
+            'art/runtime/jni/jni_internal.cc', 'art/runtime/jni/check_jni.cc',
+            'art/runtime/runtime_image.cc'}, 'Incomplete security backport profile')
+        require({x['security_fix']['cve'] for x in patches} == {
+            'CVE-2025-48543', 'CVE-2026-28664'}, 'Unexpected security backport identity')
+    else:
+        require(len(patches) >= 5, 'Incomplete original host patch profile')
     applied = []
     seen = set()
     for patch in patches:
@@ -219,8 +227,12 @@ def patch_sources(base, extra):
             require(old and raw.count(old) == 1, 'Host patch occurrence mismatch: ' + path)
             raw = raw.replace(old, new, 1)
         require(digest(raw) == patch['patched_sha256'], 'Host patch final SHA mismatch: ' + path)
-        p.write_bytes(raw)
-        applied.append({'file': path, 'original_sha256': patch['original_sha256'], 'patched_sha256': digest(raw)})
+        if write:
+            p.write_bytes(raw)
+        row = {'file': path, 'original_sha256': patch['original_sha256'], 'patched_sha256': digest(raw)}
+        if security:
+            row['security_fix'] = patch['security_fix']
+        applied.append(row)
     return applied
 
 
@@ -321,7 +333,8 @@ def validate_probe(result):
     for key in ('vm_created', 'vm_destroyed', 'array_hash_checked', 'java_exception_checked',
                 'thread_joined', 'thread_result_checked', 'gc_requested'):
         require(result.get(key) is True, 'Probe did not confirm: ' + key)
-    for key, expected in (('answer', 42), ('dynamic_add_cases', 4), ('allocated_bytes', 67108864)):
+    for key, expected in (('answer', 42), ('dynamic_add_cases', 4), ('allocated_bytes', 67108864),
+                          ('jni_non_instantiable_cases', 3)):
         require(type(result.get(key)) is int and result[key] == expected, 'Probe result mismatch: ' + key)
     require(result.get('android_activity_started') is False and result.get('windows_runtime') is False,
             'Unexpected probe platform/scope claim')
@@ -483,6 +496,7 @@ def main():
               'scope': 'Linux x64 original ART JNI interpreter; locally built trusted Java fixture only',
               'arbitrary_apk_supported': False, 'compiler_linked': False, 'zero_init_verified': False,
               'automatic_stack_initialization': None, 'commands': [],
+              'elf_hardening_verified': False,
               'builder_sha256': file_hash(Path(__file__))}
     try:
         require(platform.system() == 'Linux' and platform.machine().lower() in ('x86_64', 'amd64'), 'Linux x64 required')
@@ -517,7 +531,8 @@ def main():
             require(native['sha256'] == java_flags['generated/art/cpp/' + suffix]['sha256'],
                     'Native/Java ART flags disagree')
         provenance = {}
-        for rel in ('art/vm/manifest-lock.json', 'art/vm/build-contract.json', 'art/vm/host-patches.json', 'art/vm/source-profile.json',
+        for rel in ('art/vm/manifest-lock.json', 'art/vm/build-contract.json', 'art/vm/host-patches.json',
+                    'art/vm/security-backports.json', 'scripts/art-vm-elf.py', 'art/vm/source-profile.json',
                     'art/vm/compiler-source-profile.json', 'art/vm/java-source-profile.json', 'art/vm/java-inputs.lock.json'):
             provenance[rel] = file_hash(REPO / rel)
         report['foundation_libraries'] = [{k: x[k] for k in ('file', 'bytes', 'sha256', 'elf_machine')} for x in foundation_rows]
@@ -536,6 +551,10 @@ def main():
                     verified_bytes(root, row)
             for row in flag_rows:
                 verified_bytes(roots['snapshot'], row)
+            report['host_patches'] = patch_sources(roots['snapshot'] / 'source',
+                                                   roots['extra_snapshot'] / 'source', write=False)
+            report['security_backports'] = patch_sources(roots['snapshot'] / 'source',
+                roots['extra_snapshot'] / 'source', security=True, write=False)
             report['status'] = 'inputs-verified-only'
             return 0
         materialize(roots['snapshot'], base_rows, output / 'compiled-inputs')
@@ -548,6 +567,8 @@ def main():
         flags = output / 'native-flags/generated-flags'
         require((flags / 'include/com_android_art_flags.h').is_file(), 'Unexpected generated flag layout')
         report['host_patches'] = patch_sources(base, extra)
+        report['security_backports'] = patch_sources(base, extra, security=True)
+        report['runtime_app_image_path_exercised'] = False
         materialize(roots['foundation'], foundation_rows, output / 'foundation')
         materialize(roots['java_build'], java_rows, output / 'java')
         materialize(roots['fixtures'], fixture_rows, output / 'fixtures')
@@ -588,6 +609,12 @@ def main():
                 (config / path.name).write_bytes(data)
                 bundle.append({'file': path.name, 'sha256': digest(data), 'bytes': len(data)})
         report['configuration_bundle'] = bundle
+        elf_source = regular(REPO / 'scripts', 'art-vm-elf.py')
+        frozen_elf = config / 'elf-verifier.py'
+        frozen_elf.write_bytes(elf_source.read_bytes())
+        report['elf_verifier_sha256'] = file_hash(frozen_elf)
+        report['configuration_bundle'].append({'file': frozen_elf.name,
+            'sha256': file_hash(frozen_elf), 'bytes': frozen_elf.stat().st_size})
         commands.run('cmake-configure', [cmake, '-G', 'Ninja', '-S', config, '-B', build,
                      '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_C_COMPILER=' + str(cc),
                      '-DCMAKE_ASM_COMPILER=' + str(cc), '-DCMAKE_CXX_COMPILER=' + str(cxx),
@@ -619,6 +646,23 @@ def main():
         report['compiler_linked'] = True
         report['libraries'] = [{'file': str(x.relative_to(output)), 'bytes': x.stat().st_size,
                                 'sha256': file_hash(x)} for x in sorted(build.glob('*.so'))]
+        elf_spec = importlib.util.spec_from_file_location('androdos_elf_verifier', frozen_elf)
+        elf_verifier = importlib.util.module_from_spec(elf_spec)
+        elf_spec.loader.exec_module(elf_verifier)
+        report['elf_hardening'] = []
+        elf_env = dict(os.environ, LC_ALL='C')
+        for group, directory in (('runtime', build), ('foundation', output / 'foundation/build')):
+            for library in sorted(directory.glob('*.so')):
+                raw_elf, _ = commands.run('elf-' + group + '-' + library.name,
+                    [readelf, '--wide', '--program-headers', '--dynamic', library],
+                    env=elf_env, timeout=30)
+                row = elf_verifier.verify(raw_elf.decode('utf-8', 'strict'),
+                                          str(library.relative_to(output)))
+                row['sha256'] = file_hash(library)
+                report['elf_hardening'].append(row)
+        require(len(report['elf_hardening']) == len(report['libraries']) + len(foundation_rows),
+                'Incomplete ELF hardening evidence')
+        report['elf_hardening_verified'] = True
         require((build / 'libart.so').is_file() and (build / 'vm-probe').is_file(), 'Missing native build outputs')
         report['rust_demangle_sha256'] = file_hash(demangle)
         # Real AOSP ICU data is mandatory, not the zero-data stub or generated substitute.

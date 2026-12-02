@@ -78,7 +78,27 @@ int main(int argc, char** argv) {
   env->DeleteLocalRef(integer);
   env->DeleteLocalRef(array);
   env->DeleteLocalRef(arrays);
-  // A real ART-managed thread must start, execute Thread.run(), and join.
+  // The official JNI allocation fix must reject abstract classes, including with CheckJNI.
+  jclass abstract_list = env->FindClass("java/util/AbstractList");
+  if (check() || abstract_list == nullptr) return 32;
+  jmethodID abstract_ctor = env->GetMethodID(abstract_list, "<init>", "()V");
+  if (check() || abstract_ctor == nullptr) return 33;
+  jclass instantiation = env->FindClass("java/lang/InstantiationException");
+  if (check() || instantiation == nullptr) return 34;
+  auto rejected_abstract = [&](jobject value) {
+    if (value != nullptr || !env->ExceptionCheck()) return false;
+    jthrowable exception = env->ExceptionOccurred();
+    env->ExceptionClear();
+    bool correct_type = env->IsInstanceOf(exception, instantiation);
+    env->DeleteLocalRef(exception);
+    return correct_type && !check();
+  };
+  if (!rejected_abstract(env->AllocObject(abstract_list))) return 35;
+  if (!rejected_abstract(env->NewObject(abstract_list, abstract_ctor))) return 36;
+  if (!rejected_abstract(env->NewObjectA(abstract_list, abstract_ctor, nullptr))) return 37;
+  env->DeleteLocalRef(instantiation);
+  env->DeleteLocalRef(abstract_list);
+  // A real ART-managed thread must start, compute a checked result, and join.
   jclass thread = env->FindClass("com/androdos/artvm/ManagedWorker");
   if (check() || thread == nullptr) return 18;
   jmethodID constructor = env->GetMethodID(thread, "<init>", "(I)V");
@@ -120,6 +140,6 @@ int main(int argc, char** argv) {
   env->DeleteLocalRef(system);
   env->DeleteLocalRef(klass);
   if (vm->DestroyJavaVM() != JNI_OK) return 7;
-  std::puts("{\"status\":\"real-art-java-executed\",\"vm_created\":true,\"answer\":42,\"dynamic_add_cases\":4,\"vm_destroyed\":true,\"array_hash_checked\":true,\"java_exception_checked\":true,\"thread_joined\":true,\"thread_result_checked\":true,\"allocated_bytes\":67108864,\"gc_requested\":true,\"android_activity_started\":false,\"windows_runtime\":false}");
+  std::puts("{\"status\":\"real-art-java-executed\",\"vm_created\":true,\"answer\":42,\"dynamic_add_cases\":4,\"vm_destroyed\":true,\"array_hash_checked\":true,\"java_exception_checked\":true,\"jni_non_instantiable_cases\":3,\"thread_joined\":true,\"thread_result_checked\":true,\"allocated_bytes\":67108864,\"gc_requested\":true,\"android_activity_started\":false,\"windows_runtime\":false}");
   return 0;
 }
