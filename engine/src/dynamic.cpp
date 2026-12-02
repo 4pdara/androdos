@@ -234,16 +234,20 @@ DynamicInfo::DynamicInfo(std::span<const uint8_t> bytes, const ElfFile& elf, boo
         if (!tags.contains(7) || !tags.contains(8) || get(9) != 24) throw ElfError("Invalid ELF RELA tags");
         read_rela(get(7), get(8));
     }
-    const auto main_relocations = relocations.size();
     if (tags.contains(23) || tags.contains(2) || tags.contains(20)) {
         if (!tags.contains(23) || !tags.contains(2) || get(20) != 7) throw ElfError("Only RELA PLT relocations are supported");
         read_rela(get(23), get(2));
     }
     const auto relative_count = get(0x6ffffff9);
-    if (relative_count > main_relocations) throw ElfError("Invalid ELF RELACOUNT");
-    for (size_t i = 0; i < static_cast<size_t>(relative_count); ++i)
-        if (relocations[i].type != (elf.machine == 62 ? 8u : 1027u) || relocations[i].symbol != 0)
-            throw ElfError("Invalid ELF RELACOUNT order");
+    if (relative_count > get(8) / 24) throw ElfError("Invalid ELF RELACOUNT");
+    if (relative_count != 0) {
+        const auto table = file_offset(elf, get(7), get(8));
+        for (uint64_t i = 0; i < relative_count; ++i)
+            // Count the original records, including NONE entries that are not
+            // retained in the expanded write set; PLT/RELR cannot satisfy it.
+            if (ElfFile::u64(bytes, table + i * 24 + 8) != (elf.machine == 62 ? 8u : 1027u))
+                throw ElfError("Invalid ELF RELACOUNT order");
+    }
     if (tags.contains(35) || tags.contains(36) || tags.contains(37)) {
         if (!tags.contains(35) || !tags.contains(36) || !tags.contains(37) || get(37) != 8 ||
             get(35) % 8 != 0 || get(35) / 8 > 65536 || get(36) % 8 != 0)

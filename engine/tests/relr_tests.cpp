@@ -101,6 +101,13 @@ int main(int argc, char** argv) {
             // DT_RELACOUNT refers only to main RELA, never to PLT or RELR.
             bad = bytes; put(bad, 0x2b0, 0x6ffffff9); put(bad, 0x2b8, 1);
             reject(bad, "RELACOUNT");
+            bad = mixed; put(bad, 0x2b0, 0x6ffffff9); put(bad, 0x2b8, 1);
+            const ElfFile counted_elf(bad);
+            require(DynamicInfo(bad, counted_elf).relocations.size() == 7);
+            tag(bad, 8, 48);
+            for (unsigned i = 0; i < 24; ++i) bad[0x800 + i] = 0; // NONE, then RELATIVE
+            put(bad, 0x818, 0x1900); put(bad, 0x820, machine == 62 ? 8 : 1027); put(bad, 0x828, 0x180);
+            reject(bad, "RELACOUNT order");
             uint32_t seed = machine;
             for (unsigned trial = 0; trial < 2000; ++trial) {
                 bad = bytes; seed = seed * 1664525u + 1013904223u;

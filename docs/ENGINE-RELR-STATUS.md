@@ -27,7 +27,7 @@ and the ART platform port remain separate Windows blockers.
 ## Validation
 
 Local Windows x64: MSVC 19.44, C++20, /W4 /WX /O2; the standalone RELR suite
-passed 24,023 checks. Hand-encoded cases cover both guest architectures,
+passed 24,027 checks. Hand-encoded cases cover both guest architectures,
 the high bitmap bit, repeated windows, even unaligned addresses, BSS and
 partially file-backed addends, mixed RELA ordering, invalid/missing tags,
 oversized expansion, overlaps and a deterministic damaged-input sweep.
