@@ -1,13 +1,14 @@
 # Windows x64 ART runtime port
 
 `scripts/art-vm-windows-build.py` builds the verified DEX foundation in a fresh
-directory, applies `runtime-layout.patch` to its private source copy, applies
+directory, applies `runtime-layout.patch` and `runtime-platform.patch` to its private source
+copy, applies
 the existing frozen JNI/runtime-image security backports, and runs the original
 AOSP assembly-layout generator with the Windows target compiler. The source
 revision is `ed6c006bd06ae060bd9698fd2cb25c4865512ec3`.
 
 Build the subset used by CI with the DEX build prerequisites and `patch`
-installed. The compiler, sysroot and GoogleTest header arguments match those
+and LLD 18 installed. The compiler, sysroot and GoogleTest header arguments match those
 of `scripts/art-dex-windows-build.py`.
 
 ```sh
@@ -17,11 +18,11 @@ python3 scripts/art-vm-windows-build.py \
   --output artifacts/windows-vm \
   --sources monitor_pool.cc base/mutex.cc monitor.cc \
     interpreter/interpreter.cc interpreter/interpreter_switch_impl0.cc \
-    jni/jni_internal.cc gc/heap.cc
+    jni/jni_internal.cc gc/heap.cc fault_handler.cc arch/x86/fault_handler_x86.cc
 ```
 
-This compiles seven original runtime translation units and the Windows thread
-and wait implementations. `report.json` retains each command, source/object
+This compiles nine original runtime translation units, six Windows platform
+units and the Windows replacement for the foundation memory-barrier object. `report.json` retains each command, source/object
 hash, failure, security backport and generated layout header. Omit `--sources`
 to attempt all 237 sources in the runtime profile and collect the remaining
 port failures. Failed compilation gives a nonzero exit status.
@@ -51,11 +52,41 @@ the original `MemMap::MadviseDontNeedAndZero` implementation, which clears the
 mapping on Windows. Process scheduling jitter uses the Windows process ID as
 its stable seed.
 
+## Native fault delivery and thread identity
+
+`fault-probe.exe` exercises real access violations from protected pages, native
+Windows PC/SP extraction through ART's `FaultManager` interface, nested fault
+chaining, eight simultaneous callbacks, and handler removal while a callback is
+active. Run it on Windows. The adapter registers `EXCEPTION_ACCESS_VIOLATION`
+with Vectored Exception Handling and supplies a record containing the original
+Windows exception code, access kind and fault address. ART retains its generated
+code range and thread-state filtering. Unclaimed exceptions continue through
+the Windows handler chain.
+
+The per-thread recursion guard uses native PE TLS. The executable is linked
+with LLD. GNU ld 2.41 adds erroneous `HIGHLOW` base relocations to Clang's
+section-relative TLS instruction offsets; ASLR then corrupts the offset on
+Windows. The builder rejects these relocations and retains high-entropy ASLR
+and NX. Its report records the linker version and image check. `Thread::Current` on Windows
+uses a native `TlsGetValue` slot, initialized during ART startup and assigned or
+cleared at attach/detach. Its lookup is allocation-free on unattached threads.
+Windows startup state is atomic. The Windows CPU initializer preserves GS as
+the OS TEB and initializes ART's self field. The containing image is pinned for
+the process lifetime, following ART's existing `RTLD_NODELETE` lifetime contract,
+and owns one retained native TLS slot. The probe verifies thread isolation,
+unattached lookup, TEB identity and preservation of the caller's last-error value.
+
+Removal disables new callback dispatch, unregisters the vectored handler and
+waits for active callbacks before ART deletes handler data. A callback receives
+`ERROR_BUSY` if it attempts to install or remove delivery itself. Process-wide
+code-range publication uses `FlushProcessWriteBuffers`; supported operations
+are recorded by the original `membarrier` interface.
+
 ## Remaining runtime work
 
 Implicit ART stack protection is rejected during Windows stack initialization
-while integration with the moving OS guard remains incomplete. Fault payloads
-are forward-declared in Windows headers. Native fault delivery, the rest of
-thread bootstrap, ELF/unwinder and native-library loading dependencies, remaining
+while integration with the moving OS guard remains incomplete. Full thread
+bootstrap, ELF/unwinder and native-library loading dependencies, remaining
 memory operations and ART assembly calling conventions still require work.
-There is no linked Windows ART VM or Java execution result at this stage.
+Managed null, stack-overflow and suspension recovery await the VM and assembly
+port. There is no linked Windows ART VM or Java execution result at this stage.

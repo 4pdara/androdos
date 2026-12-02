@@ -1,0 +1,340 @@
+diff --git a/art/libartbase/base/membarrier.cc b/art/libartbase/base/membarrier.cc
+--- a/art/libartbase/base/membarrier.cc
++++ b/art/libartbase/base/membarrier.cc
+@@ -19,4 +19,7 @@
+ #include <errno.h>
+ #include <stdio.h>
++#ifdef _WIN32
++#include <windows.h>
++#endif
+
+ #if !defined(_WIN32)
+@@ -66,4 +69,23 @@
+ }
+
++#elif defined(_WIN32)
++
++int membarrier(MembarrierCommand command) {
++  switch (command) {
++    case MembarrierCommand::kQuery:
++      return static_cast<int>(MembarrierCommand::kPrivateExpedited) |
++          static_cast<int>(MembarrierCommand::kRegisterPrivateExpedited);
++    case MembarrierCommand::kRegisterPrivateExpedited:
++      // Windows provides a process-wide barrier without prior registration.
++      return 0;
++    case MembarrierCommand::kPrivateExpedited:
++      FlushProcessWriteBuffers();
++      return 0;
++    default:
++      errno = ENOSYS;
++      return -1;
++  }
++}
++
+ #else  // __linux__
+
+diff --git a/art/runtime/arch/x86/fault_handler_x86.cc b/art/runtime/arch/x86/fault_handler_x86.cc
+--- a/art/runtime/arch/x86/fault_handler_x86.cc
++++ b/art/runtime/arch/x86/fault_handler_x86.cc
+@@ -17,5 +17,10 @@
+ #include "fault_handler.h"
+
++#ifdef _WIN32
++#include <windows.h>
++using ucontext_t = CONTEXT;
++#else
+ #include <sys/ucontext.h>
++#endif
+
+ #include "arch/instruction_set.h"
+@@ -29,5 +34,12 @@
+ #include "thread-current-inl.h"
+
+-#if defined(__APPLE__)
++#if defined(_WIN32)
++#define CTX_ESP Rsp
++#define CTX_EIP Rip
++#define CTX_EAX Rax
++#define CTX_METHOD Rdi
++#define CTX_RDI Rdi
++#define CTX_JMP_BUF Rdi
++#elif defined(__APPLE__)
+ #define ucontext __darwin_ucontext
+
+@@ -259,4 +271,5 @@
+ }
+
++#ifndef _WIN32
+ uintptr_t FaultManager::GetFaultPc([[maybe_unused]] siginfo_t* siginfo, void* context) {
+   ucontext_t* uc = reinterpret_cast<ucontext_t*>(context);
+@@ -272,4 +285,6 @@
+   return uc->CTX_ESP;
+ }
++
++#endif
+
+ bool NullPointerHandler::Action(int, siginfo_t* sig, void* context) {
+diff --git a/art/runtime/arch/x86_64/thread_x86_64.cc b/art/runtime/arch/x86_64/thread_x86_64.cc
+--- a/art/runtime/arch/x86_64/thread_x86_64.cc
++++ b/art/runtime/arch/x86_64/thread_x86_64.cc
+@@ -32,4 +32,5 @@
+ #endif
+
++#ifndef _WIN32
+ namespace art HIDDEN {
+
+@@ -81,2 +82,3 @@
+
+ }  // namespace art
++#endif  // !_WIN32
+diff --git a/art/runtime/fault_handler.cc b/art/runtime/fault_handler.cc
+--- a/art/runtime/fault_handler.cc
++++ b/art/runtime/fault_handler.cc
+@@ -18,6 +18,8 @@
+
+ #include <string.h>
+-#include <sys/mman.h>
++#include "base/mman.h"
++#ifndef _WIN32
+ #include <sys/ucontext.h>
++#endif
+
+ #include <atomic>
+@@ -35,5 +37,9 @@
+ #include "oat/oat_file.h"
+ #include "oat/oat_quick_method_header.h"
++#ifdef _WIN32
++#include "fault_platform.h"
++#else
+ #include "sigchain.h"
++#endif
+ #include "thread-current-inl.h"
+ #include "verify_object-inl.h"
+@@ -72,4 +78,10 @@
+ }
+
++#ifdef _WIN32
++static std::ostream& PrintSignalInfo(std::ostream& os, siginfo_t* info) {
++  return os << "  Windows exception: 0x" << std::hex << info->windows_exception_code
++            << " access=" << info->si_code << " address=" << info->si_addr;
++}
++#else
+ static const char* SignalCodeName(int sig, int code) {
+   if (sig == SIGSEGV) {
+@@ -103,7 +115,13 @@
+ }
+
++#endif
++
+ void FaultManager::Init(bool use_sig_chain) {
+   CHECK(!initialized_);
+   if (use_sig_chain) {
++#ifdef _WIN32
++    CHECK(!gUseUserfaultfd) << "Windows fault delivery requires native GC memory handling";
++    CHECK_EQ(windows::InstallFaultHandler(art_sigsegv_handler), 0UL);
++#else
+     sigset_t mask;
+     sigfillset(&mask);
+@@ -125,4 +143,6 @@
+       AddSpecialSignalHandlerFn(SIGBUS, &sa);
+     }
++
++#endif
+
+     // Notify the kernel that we intend to use a specific `membarrier()` command.
+@@ -147,5 +167,7 @@
+
+     initialized_ = true;
+-  } else if (gUseUserfaultfd) {
++  }
++#ifndef _WIN32
++  else if (gUseUserfaultfd) {
+     struct sigaction act;
+     std::memset(&act, '\0', sizeof(act));
+@@ -164,12 +186,17 @@
+     }
+   }
++#endif
+ }
+
+ void FaultManager::Release() {
+   if (initialized_) {
++#ifdef _WIN32
++    CHECK_EQ(windows::RemoveFaultHandler(), 0UL);
++#else
+     RemoveSpecialSignalHandlerFn(SIGSEGV, art_sigsegv_handler);
+     if (gUseUserfaultfd) {
+       RemoveSpecialSignalHandlerFn(SIGBUS, art_sigbus_handler);
+     }
++#endif
+     initialized_ = false;
+   }
+diff --git a/art/runtime/fault_handler.h b/art/runtime/fault_handler.h
+--- a/art/runtime/fault_handler.h
++++ b/art/runtime/fault_handler.h
+@@ -30,8 +30,6 @@
+ #include "runtime_globals.h"  // For CanDoImplicitNullCheckOn.
+
+-// Windows fault delivery is pending. Keep the POSIX payload opaque in
+-// declarations so unrelated runtime units can compile without a POSIX ABI.
+ #ifdef _WIN32
+-struct siginfo_t;
++#include "fault_types.h"
+ #endif
+
+diff --git a/art/runtime/gc/collector/mark_compact.h b/art/runtime/gc/collector/mark_compact.h
+--- a/art/runtime/gc/collector/mark_compact.h
++++ b/art/runtime/gc/collector/mark_compact.h
+@@ -38,8 +38,6 @@
+ #include "offsets.h"
+
+-// Windows fault delivery is pending. Keep the POSIX payload opaque in
+-// declarations so unrelated runtime units can compile without a POSIX ABI.
+ #ifdef _WIN32
+-struct siginfo_t;
++#include "fault_types.h"
+ #endif
+
+diff --git a/art/runtime/runtime_common.h b/art/runtime/runtime_common.h
+--- a/art/runtime/runtime_common.h
++++ b/art/runtime/runtime_common.h
+@@ -36,8 +36,6 @@
+ #include "native_stack_dump.h"
+
+-// Windows fault delivery is pending. Keep the POSIX payload opaque in
+-// declarations so unrelated runtime units can compile without a POSIX ABI.
+ #ifdef _WIN32
+-struct siginfo_t;
++#include "fault_types.h"
+ #endif
+
+diff --git a/art/runtime/thread-current-inl.h b/art/runtime/thread-current-inl.h
+--- a/art/runtime/thread-current-inl.h
++++ b/art/runtime/thread-current-inl.h
+@@ -19,4 +19,7 @@
+
+ #include "thread.h"
++#ifdef _WIN32
++#include "thread_tls.h"
++#endif
+
+ #ifdef __BIONIC__
+@@ -37,5 +40,9 @@
+     void* thread = __get_tls()[TLS_SLOT_ART_THREAD_SELF];
+ #else
++#ifdef _WIN32
++    void* thread = windows::CurrentArtThread();
++#else
+     Thread* thread = Thread::self_tls_;
++#endif
+ #endif
+     return reinterpret_cast<Thread*>(thread);
+diff --git a/art/runtime/thread.cc b/art/runtime/thread.cc
+--- a/art/runtime/thread.cc
++++ b/art/runtime/thread.cc
+@@ -25,4 +25,5 @@
+ #else
+ #include "thread_platform.h"
++#include "thread_tls.h"
+ #endif
+ #include <sys/time.h>
+@@ -143,5 +144,9 @@
+ using android::base::StringPrintf;
+
++#ifdef _WIN32
++std::atomic<bool> Thread::is_started_{false};
++#else
+ bool Thread::is_started_ = false;
++#endif
+ pthread_key_t Thread::pthread_key_self_;
+ ConditionVariable* Thread::resume_cond_ = nullptr;
+@@ -151,5 +156,5 @@
+ Thread* Thread::jit_sensitive_thread_ = nullptr;
+ std::atomic<Mutex*> Thread::cp_placeholder_mutex_(nullptr);
+-#ifndef __BIONIC__
++#if !defined(__BIONIC__) && !defined(_WIN32)
+ thread_local Thread* Thread::self_tls_ = nullptr;
+ #endif
+@@ -1064,5 +1069,9 @@
+ #else
+   CHECK_PTHREAD_CALL(pthread_setspecific, (Thread::pthread_key_self_, this), "attach self");
++#ifdef _WIN32
++  CHECK_EQ(windows::SetCurrentArtThread(this), 0UL);
++#else
+   Thread::self_tls_ = this;
++#endif
+ #endif
+   DCHECK_EQ(Thread::Current(), this);
+@@ -2485,5 +2494,9 @@
+ #else
+     CHECK_PTHREAD_CALL(pthread_setspecific, (Thread::pthread_key_self_, self), "reattach self");
++#ifdef _WIN32
++    CHECK_EQ(windows::SetCurrentArtThread(self), 0UL);
++#else
+     Thread::self_tls_ = self;
++#endif
+ #endif
+     self->tls32_.thread_exit_check_count = 1;
+@@ -2495,4 +2508,7 @@
+ void Thread::Startup() {
+   CHECK(!is_started_);
++#ifdef _WIN32
++  CHECK_EQ(windows::InitializeThreadTls(), 0UL);
++#endif
+   is_started_ = true;
+   {
+@@ -2517,5 +2533,9 @@
+   }
+ #ifndef __BIONIC__
++#ifdef _WIN32
++  CHECK(windows::CurrentArtThread() == nullptr);
++#else
+   CHECK(Thread::self_tls_ == nullptr);
++#endif
+ #endif
+ }
+diff --git a/art/runtime/thread.h b/art/runtime/thread.h
+--- a/art/runtime/thread.h
++++ b/art/runtime/thread.h
+@@ -2039,5 +2039,9 @@
+
+   // Has Thread::Startup been called?
++#ifdef _WIN32
++  static std::atomic<bool> is_started_;
++#else
+   static bool is_started_;
++#endif
+
+   // TLS key used to retrieve the Thread*.
+@@ -2467,5 +2471,5 @@
+       GUARDED_BY(Locks::custom_tls_lock_);
+
+-#if !defined(__BIONIC__)
++#if !defined(__BIONIC__) && !defined(_WIN32)
+ #if !defined(ANDROID_HOST_MUSL)
+     __attribute__((tls_model("initial-exec")))
+diff --git a/art/runtime/thread_list.cc b/art/runtime/thread_list.cc
+--- a/art/runtime/thread_list.cc
++++ b/art/runtime/thread_list.cc
+@@ -15,6 +15,9 @@
+  */
+
+ #include "thread_list.h"
++#ifdef _WIN32
++#include "thread_tls.h"
++#endif
+
+ #include <dirent.h>
+ #include <nativehelper/scoped_local_ref.h>
+@@ -1614,7 +1617,11 @@
+   __get_tls()[TLS_SLOT_ART_THREAD_SELF] = nullptr;
+ #else
+   CHECK_PTHREAD_CALL(pthread_setspecific, (Thread::pthread_key_self_, nullptr), "detach self");
++#ifdef _WIN32
++  CHECK_EQ(windows::SetCurrentArtThread(nullptr), 0UL);
++#else
+   Thread::self_tls_ = nullptr;
++#endif
+ #endif
+
+   // Signal that a thread just detached.

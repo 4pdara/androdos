@@ -7,6 +7,7 @@ import importlib.util
 import json
 from pathlib import Path, PurePosixPath
 import re
+import shutil
 import subprocess
 import sys
 
@@ -61,21 +62,29 @@ def main():
             raise ValueError('DEX foundation did not pass')
         report['foundation_report_sha256'] = sha256(dex / 'report.json')
         source = dex / 'source'
-        patch = REPO / 'art/windows/vm/runtime-layout.patch'
-        members = re.findall(r'^diff --git a/(\S+) b/\1$', patch.read_text(), re.MULTILINE)
-        if not members or len(members) != len(set(members)):
-            raise ValueError('Invalid runtime patch members')
+        patches = [REPO / 'art/windows/vm' / name
+                   for name in ('runtime-layout.patch', 'runtime-platform.patch')]
+        members = []
+        for patch in patches:
+            entries = re.findall(r'^diff --git a/(\S+) b/\1$', patch.read_text(), re.MULTILINE)
+            if not entries or len(entries) != len(set(entries)):
+                raise ValueError('Invalid runtime patch members')
+            for member in entries:
+                if member not in members:
+                    members.append(member)
         for member in members:
             path = PurePosixPath(member)
-            if path.is_absolute() or '..' in path.parts or not member.startswith('art/runtime/'):
+            if path.is_absolute() or '..' in path.parts or not member.startswith(('art/runtime/', 'art/libartbase/')):
                 raise ValueError('Unsafe runtime patch path')
             report['patches'].append({'file': member, 'original_sha256': sha256(source / member)})
         # patch operates only on the verified private source copy, independent of
         # the enclosing checkout's Git directory and index.
-        for options in (['--dry-run'], []):
-            subprocess.run(['patch', '--batch', '--fuzz=0', '-p1', *options, '-i', str(patch)],
-                           cwd=source, capture_output=True, text=True, check=True)
-        report['patch_sha256'] = sha256(patch)
+        for patch in patches:
+            for options in (['--dry-run'], []):
+                subprocess.run(['patch', '--batch', '--fuzz=0', '-p1', *options, '-i', str(patch)],
+                               cwd=source, capture_output=True, text=True, check=True)
+        report['patch_sha256'] = sha256(patches[0])
+        report['platform_patch_sha256'] = sha256(patches[1])
         for row in report['patches']:
             row['compiled_sha256'] = sha256(source / row['file'])
         command = next(row['command'] for row in foundation['commands'] if row['case'] == 'provider-compile')
@@ -119,6 +128,8 @@ def main():
             if path.suffix == '.S':
                 compile_flags = [flag for flag in flags if not flag.startswith('-std=')]
                 compile_flags += ['-x', 'assembler-with-cpp']
+            if name == 'windows/fault_platform.cpp':
+                compile_flags = flags + ['-fno-emulated-tls']
             compile_command = compile_flags + ['-ferror-limit=8', '-c', str(path), '-o', str(target)]
             result = subprocess.run(compile_command, capture_output=True, text=True, timeout=180)
             log = target.with_suffix('.log')
@@ -135,7 +146,9 @@ def main():
 
         selected = [(name, source / 'art/runtime' / name) for name in sources]
         selected += [('windows/' + name, REPO / 'art/windows/vm' / name)
-                     for name in ('thread_platform.cpp', 'thread_windows.cpp', 'wait_platform.cpp')]
+                     for name in ('thread_platform.cpp', 'thread_windows.cpp', 'wait_platform.cpp',
+                                  'fault_platform.cpp', 'fault_windows.cpp', 'thread_tls.cpp')]
+        selected.append(('foundation/base/membarrier.cc', source / 'art/libartbase/base/membarrier.cc'))
         with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
             for row in pool.map(compile_source, selected):
                 report['sources'].append(row)
@@ -153,6 +166,51 @@ def main():
         if result.returncode:
             raise RuntimeError('Native thread probe build failed: ' + result.stderr)
         report['thread_probe_sha256'] = sha256(out / 'thread-probe.exe')
+        fault_object = objects / 'windows_fault_platform.cpp.o'
+        symbols = subprocess.run(['x86_64-w64-mingw32-objdump', '-t', str(fault_object)],
+                                 capture_output=True, text=True, check=True).stdout
+        if '__emutls' in symbols or '_tls_index' not in symbols:
+            raise ValueError('Windows fault delivery must use native PE TLS')
+        report['native_fault_tls'] = True
+        # GNU ld 2.41 incorrectly rebases Clang's section-relative TLS instruction
+        # offsets under ASLR. LLD links these offsets without base relocations.
+        lld = shutil.which('ld.lld-18') or shutil.which('ld.lld')
+        if lld is None:
+            raise RuntimeError('LLD is required for the native PE TLS image')
+        gcc_runtime = Path(subprocess.check_output(
+            ['x86_64-w64-mingw32-g++', '-print-file-name=libstdc++.a'], text=True).strip()).parent
+        report['native_tls_linker_version'] = subprocess.run(
+            [lld, '--version'], capture_output=True, text=True, check=True).stdout.strip()
+        fault_probe_commands = [
+            flags + ['-c', str(REPO / 'art/windows/vm/fault_probe.cpp'),
+                     '-o', str(objects / 'fault-probe.o')],
+            [args.cxx, '--target=x86_64-w64-windows-gnu', '--sysroot=' + args.sysroot,
+             '-fuse-ld=' + lld, '-L' + str(gcc_runtime), '-static', '-pthread',
+             str(objects / 'fault-probe.o'),
+             str(fault_object), str(objects / 'windows_fault_windows.cpp.o'),
+             str(objects / 'windows_thread_tls.cpp.o'),
+             str(objects / 'foundation_base_membarrier.cc.o'), '-lsynchronization',
+             '-o', str(out / 'fault-probe.exe')],
+        ]
+        report['fault_probe_commands'] = []
+        with (out / 'fault-probe-build.log').open('w') as log:
+            for command in fault_probe_commands:
+                result = subprocess.run(command, capture_output=True, text=True, timeout=180)
+                log.write(result.stdout + result.stderr)
+                report['fault_probe_commands'].append({'command': command, 'exit': result.returncode})
+                if result.returncode:
+                    raise RuntimeError('Windows fault probe build failed: ' + result.stderr)
+        image_headers = subprocess.run(
+            ['x86_64-w64-mingw32-objdump', '-p', str(out / 'fault-probe.exe')],
+            capture_output=True, text=True, check=True).stdout
+        # This x64 image requires full-width ASLR. A HIGHLOW relocation would
+        # apply the image-base delta to a 32-bit field, including the faulty
+        # native TLS offsets emitted by GNU ld. Do not disable ASLR to hide it.
+        if 'HIGHLOW' in image_headers or any(
+                flag not in image_headers for flag in ('HIGH_ENTROPY_VA', 'DYNAMIC_BASE', 'NX_COMPAT')):
+            raise ValueError('Native TLS image must preserve x64 ASLR without HIGHLOW relocations')
+        report['native_tls_aslr_safe'] = True
+        report['fault_probe_sha256'] = sha256(out / 'fault-probe.exe')
         report['compiled'] = sum(row['exit'] == 0 for row in report['sources'])
         report['failed'] = len(report['sources']) - report['compiled']
         report['passed'] = report['failed'] == 0
