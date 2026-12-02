@@ -24,7 +24,7 @@ jobs:
       - name: Install native Windows cross compiler and original dependencies
         run: |
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update -qq
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends g++-mingw-w64-x86-64-posix clang-18 lld-18 libz-mingw-w64-dev libgtest-dev
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends g++-mingw-w64-x86-64-posix clang-18 lld-18 llvm-18 libz-mingw-w64-dev libgtest-dev
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         id: original-snapshot
         with:
@@ -54,6 +54,8 @@ jobs:
             artifacts/windows-vm/report.json
             artifacts/windows-vm/*.log
             artifacts/windows-vm/generated/asm_defines.h
+            artifacts/windows-vm/generated/tls-fields-*.s
+            artifacts/windows-vm/generated/tls-fields-native.json
             artifacts/windows-vm/metadata/elf.h
             artifacts/windows-vm/thread-probe.exe
             artifacts/windows-vm/fault-probe.exe

@@ -1,17 +1,29 @@
 // Native Windows TLS/ABI integration; this does not create an ART VM.
 #include "thread_tls.h"
+#include "runtime_abi.h"
+#include "asm_defines.h"
 #include <windows.h>
 #include <pthread.h>
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 extern "C" void* androdos_windows_asm_current_thread();
+extern "C" ART_RUNTIME_ABI int androdos_windows_tls_fields_probe(void*);
+extern "C" ART_RUNTIME_ABI int androdos_windows_tls_rsp_probe(void*);
 namespace {
 std::atomic<unsigned> failures{0}, switches{0}, faults{0}, tls_errors{0}, abi_errors{0};
 DWORD_PTR affinity=0;
 struct State { uint64_t cookie; void* page; void* teb; };
+struct Pair { uint64_t low,high; };
+__attribute__((noinline)) Pair windows_pair(uint64_t a,uint64_t b,uint64_t c,uint64_t d,
+                                           uint64_t e,uint64_t f,double x,double y) {
+    LARGE_INTEGER counter{};
+    if(!QueryPerformanceCounter(&counter))failures.fetch_add(1);
+    return {a+3*b+5*c+7*d+11*e+13*f+static_cast<uint64_t>(x*2+y*4),a^b^c^d^e^f};
+}
 void check(bool v, const char* msg) { if (!v) { std::fprintf(stderr,"FAIL %s\n",msg); std::exit(1); } }
 __attribute__((sysv_abi,noinline)) uint64_t sysv_call(uint64_t a,uint64_t b,uint64_t c,uint64_t d,
                                                      uint64_t e,uint64_t f,double x,double y) {
@@ -49,9 +61,24 @@ void* worker(void* argument) {
     State state{0x11770000ULL+id,VirtualAlloc(nullptr,4096,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE),NtCurrentTeb()};
     if (!state.page || art::windows::SetCurrentArtThread(&state)!=0) { failures.fetch_add(1); return nullptr; }
     *static_cast<uint64_t*>(state.page)=state.cookie;
+    alignas(16) unsigned char thread_fields[1024]{};
+    static_assert(THREAD_SELF_OFFSET+sizeof(void*)<=sizeof(thread_fields));
+    static_assert(THREAD_TOP_QUICK_FRAME_OFFSET+sizeof(void*)<=sizeof(thread_fields));
+    static_assert(THREAD_ID_OFFSET+sizeof(uint32_t)<=sizeof(thread_fields));
+    void* fixture=thread_fields;
+    const uint32_t fixture_id=0xfedcba98;
+    std::memcpy(thread_fields+THREAD_SELF_OFFSET,&fixture,sizeof(fixture));
+    std::memcpy(thread_fields+THREAD_ID_OFFSET,&fixture_id,sizeof(fixture_id));
     for (unsigned i=0;i<2000;++i) {
         check_tls(&state);
         if (sysv_call(1,2,3,4,5,6,7.5,8.5)!=232) {failures.fetch_add(1);abi_errors.fetch_add(1);}
+        const auto pair=art::windows::SysVBridge<&windows_pair>::pointer(1,2,3,4,5,6,7.5,8.5);
+        if(pair.low!=232 || pair.high!=7){failures.fetch_add(1);abi_errors.fetch_add(1);}
+        const auto bound=art::windows::SetCurrentArtThread(fixture);
+        const auto fields=bound==0 ? androdos_windows_tls_fields_probe(fixture) : 1;
+        const auto rsp=bound==0 ? androdos_windows_tls_rsp_probe(fixture) : 1;
+        const auto restored=art::windows::SetCurrentArtThread(&state);
+        if(bound || fields || rsp || restored){failures.fetch_add(1);tls_errors.fetch_add(1);}
         if (SwitchToThread()) switches.fetch_add(1);
         if (i%64==0) Sleep(1);
     }
@@ -85,6 +112,7 @@ int main() {
                  failures.load(),tls_errors.load(),abi_errors.load(),faults.load(),switches.load());
     check(failures.load()==0 && faults.load()==8 && switches.load()>0,"native TLS isolation, ABI calls and hardware fault delivery");
     std::printf("{\"passed\":true,\"native_pe_tls\":true,\"assembly_tls\":true,\"workers\":8,\"switches\":%u,"
-                "\"hardware_faults\":%u,\"sysv_to_windows_calls\":true,\"gs_teb_preserved\":true,"
+                "\"hardware_faults\":%u,\"sysv_to_windows_calls\":true,\"sysv_struct_returns\":true,"
+                "\"expanded_tls_field_access\":true,\"gs_teb_preserved\":true,"
                 "\"art_vm_created\":false,\"java_executed\":false}\n",switches.load(),faults.load());
 }

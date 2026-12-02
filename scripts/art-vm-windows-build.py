@@ -31,6 +31,9 @@ def main():
                         help='Installed platform-neutral ELF format definitions; no Unix runtime headers')
     parser.add_argument('--probe-native-abi', action='store_true',
                         help='Run the native TLS/ABI hardware experiment in the Windows workflow')
+    parser.add_argument('--collector', choices=('SS', 'CMC'), default='SS',
+                        help='SS is the first Windows VM profile; CMC is diagnostic compilation only')
+    parser.add_argument('--llvm-mc', default='llvm-mc-18')
     parser.add_argument('--jobs', type=int, default=2)
     parser.add_argument('--sources', nargs='+', help='Selected runtime sources from the pinned profile')
     args = parser.parse_args()
@@ -45,6 +48,7 @@ def main():
     report = {
         'passed': False, 'art_commit': profile['art_commit'], 'sources': [],
         'patches': [], 'art_vm_created': False, 'java_executed': False,
+        'collector': args.collector,
     }
 
     def save():
@@ -60,6 +64,7 @@ def main():
                 sys.executable, str(REPO / 'scripts/art-dex-windows-build.py'),
                 '--snapshot', args.snapshot, '--fixtures', args.fixtures, '--output', str(dex),
                 '--cxx', args.cxx, '--sysroot', args.sysroot, '--gtest-header', args.gtest_header,
+                '--collector', args.collector,
             ], stdout=log, stderr=subprocess.STDOUT, check=True)
         foundation = json.loads((dex / 'report.json').read_text())
         if not foundation['passed']:
@@ -282,19 +287,38 @@ def main():
         report['support_probes'] = {name: sha256(out / name)
                                    for name in ('loader-probe.exe', 'loader-fixture.dll', 'memory-probe.exe', 'unwind-probe.exe')}
         if args.probe_native_abi:
+            llvm_mc = shutil.which(args.llvm_mc)
+            if llvm_mc is None:
+                raise RuntimeError('LLVM MC is required to expand the original TLS assembly')
+            report['llvm_mc_version'] = subprocess.run([llvm_mc, '--version'], capture_output=True,
+                                                      text=True, check=True).stdout
+            asm_flags = [flag for flag in flags if not flag.startswith('-std=')]
+            porter = REPO / 'art/windows/vm/port_assembly.py'
+            report['assembly_porter_sha256'] = sha256(porter)
             abi_commands = [
+                asm_flags + ['-x', 'assembler-with-cpp', '-E', '-P',
+                    str(REPO / 'art/windows/vm/tls_fields_probe.S'), '-o', str(generated / 'tls-fields-preprocessed.s')],
+                [llvm_mc, '-triple=x86_64-windows-gnu', '-filetype=asm',
+                    str(generated / 'tls-fields-preprocessed.s'), '-o', str(generated / 'tls-fields-expanded.s')],
+                [sys.executable, str(porter), '--input', str(generated / 'tls-fields-expanded.s'),
+                    '--output', str(generated / 'tls-fields-native.s'), '--report', str(generated / 'tls-fields-native.json')],
+                [args.cxx, '--target=x86_64-w64-windows-gnu', '-c', str(generated / 'tls-fields-native.s'),
+                    '-o', str(objects / 'tls-fields-native.o')],
                 flags + ['-c', str(REPO / 'art/windows/vm/abi_probe.cpp'), '-o', str(objects / 'abi-probe.o')],
                 [args.cxx, '--target=x86_64-w64-windows-gnu', '-c',
                  str(REPO / 'art/windows/vm/tls_asm.S'), '-o', str(objects / 'tls-asm.o')],
                 [args.cxx, '--target=x86_64-w64-windows-gnu', '--sysroot=' + args.sysroot,
                  '-fuse-ld=' + lld, '-L' + str(gcc_runtime), '-static', '-pthread',
                  str(objects / 'abi-probe.o'), str(objects / 'tls-asm.o'),
+                 str(objects / 'tls-fields-native.o'),
                  str(objects / 'windows_thread_tls.cpp.o'), '-o', str(out / 'abi-probe.exe')],
             ]
+            report['abi_probe_commands'] = []
             with (out / 'abi-probe-build.log').open('w') as log:
                 for command in abi_commands:
                     result = subprocess.run(command, capture_output=True, text=True, timeout=180)
                     log.write(result.stdout + result.stderr)
+                    report['abi_probe_commands'].append({'command': command, 'exit': result.returncode})
                     if result.returncode:
                         raise RuntimeError('Native ABI experiment build failed: ' + result.stderr)
             report['abi_probe_sha256'] = sha256(out / 'abi-probe.exe')
