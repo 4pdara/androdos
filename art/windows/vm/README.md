@@ -70,3 +70,9 @@ The selected CI compilation includes `base/mutex.cc`, `monitor.cc`,
 thread and wait implementations. The builder also applies the existing frozen
 JNI and runtime-image security backports with their source and result hashes.
 The native probe covers value mismatch, timeout, and single/all wake operations.
+
+The JNI and heap compilation targets retain the existing security backports.
+Windows heap reset uses the original `MemMap::MadviseDontNeedAndZero` path,
+which clears the mapping through ART's existing Windows implementation.
+The AOSP assembly-definition generator runs with the Windows target compiler
+and emits the native layout constants before compilation.

@@ -206,6 +206,30 @@ diff --git a/art/runtime/gc/collector/mark_compact.h b/art/runtime/gc/collector/
 +#endif
 
  namespace art HIDDEN {
+diff --git a/art/runtime/gc/heap.cc b/art/runtime/gc/heap.cc
+--- a/art/runtime/gc/heap.cc
++++ b/art/runtime/gc/heap.cc
+@@ -2562,5 +2562,9 @@
+     if (reset_main_space) {
+       main_space_->GetMemMap()->Protect(PROT_READ | PROT_WRITE);
++#ifdef _WIN32
++      main_space_->GetMemMap()->MadviseDontNeedAndZero();
++#else
+       madvise(main_space_->Begin(), main_space_->Capacity(), MADV_DONTNEED);
++#endif
+       MemMap mem_map = main_space_->ReleaseMemMap();
+       RemoveSpace(main_space_);
+@@ -4767,5 +4771,10 @@
+ // uids for processes for which this matters are distinct.
+ static uint32_t GetPseudoRandomFromUid() {
++#ifdef _WIN32
++  // Windows has no Unix UID. Keep the scheduling jitter stable per process.
++  std::default_random_engine rng(getpid());
++#else
+   std::default_random_engine rng(getuid());
++#endif
+   std::uniform_int_distribution<int> dist(0, 19999);
+   return dist(rng);
 diff --git a/art/runtime/jit/jit_scoped_code_cache_write.h b/art/runtime/jit/jit_scoped_code_cache_write.h
 --- a/art/runtime/jit/jit_scoped_code_cache_write.h
 +++ b/art/runtime/jit/jit_scoped_code_cache_write.h
@@ -485,3 +509,14 @@ diff --git a/art/runtime/thread.cc b/art/runtime/thread.cc
 +#endif
       << " cgrp=" << scheduler_group_name;
    if (thread != nullptr) {
+diff --git a/art/runtime/ti/agent.h b/art/runtime/ti/agent.h
+--- a/art/runtime/ti/agent.h
++++ b/art/runtime/ti/agent.h
+@@ -18,5 +18,7 @@
+ #define ART_RUNTIME_TI_AGENT_H_
+
++#ifndef _WIN32
+ #include <dlfcn.h>
++#endif
+ #include <jni.h>  // for jint, JavaVM* etc declarations
+

@@ -90,6 +90,25 @@ def main():
         # Preserve the include closure already used by the original Linux VM.
         for directory in host_build.INCLUDES:
             flags += ['-I', str(source / directory)]
+        generated = out / 'generated'
+        generated.mkdir()
+        assembly = generated / 'asm_defines.s'
+        generator = source / 'art/tools/cpp-define-generator'
+        result = subprocess.run(flags + ['-S', str(generator / 'asm_defines.cc'), '-o', str(assembly)],
+                                capture_output=True, text=True, timeout=180)
+        (out / 'asm-defines-build.log').write_text(result.stdout + result.stderr)
+        if result.returncode:
+            raise RuntimeError('ART assembly layout generation failed: ' + result.stderr)
+        result = subprocess.run([sys.executable, str(generator / 'make_header.py'), str(assembly)],
+                                capture_output=True, text=True, check=True)
+        if not result.stdout.strip():
+            raise ValueError('Original ART assembly layout generator returned no constants')
+        header = generated / 'asm_defines.h'
+        header.write_text(result.stdout)
+        report['assembly_layout'] = {'header_sha256': sha256(header),
+                                     'constants': len(result.stdout.splitlines()),
+                                     'generator_sha256': sha256(generator / 'make_header.py')}
+        flags += ['-I', str(generated)]
         objects = out / 'objects'
         objects.mkdir()
 
