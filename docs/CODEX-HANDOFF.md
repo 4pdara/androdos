@@ -2,56 +2,76 @@
 
 ## Continuation on 2 December 2026
 
-PR #6 was merged in `94b11c88c93353f05909c5683b99a11583e75cb6` after Windows
-DEX and AppContainer qualification. PR #8 was merged in
-`66c7afc9a7ae3f6bb5a8e0b0d3735455029c5046`. PR #9 is now merged in
-`730a312aa6be48e2b977605190432cf028230c70`. Continue from current `main`.
+PR #6 was merged in `94b11c88c93353f05909c5683b99a11583e75cb6`, PR #8 in
+`66c7afc9a7ae3f6bb5a8e0b0d3735455029c5046` and PR #9 in
+`730a312aa6be48e2b977605190432cf028230c70`. PR #10 is merged in
+`fcdc8f3ad107e905e0bb7a89bd1f51e845313199`. Continue from current `main`.
 
-The Windows ART builder compiles nine original runtime translation units
-(monitor pool, mutex, monitor, interpreter, instruction dispatch, JNI, heap,
-fault manager and x86 fault handlers), six Windows platform units and the
-foundation memory-barrier replacement. It generates 176 assembly-layout
-constants and applies the three existing frozen security backports.
+The Windows builder now compiles eleven original runtime units, six native
+Windows units and the foundation memory-barrier replacement. In addition to
+monitor/mutex, interpreter, JNI, heap and fault handling, the original
+`thread.cc` and `thread_list.cc` compile, including native TLS attach/detach
+bindings. The original assembly-layout generator emits 176 constants and the
+three frozen security backports remain applied.
 
-On Windows Server 2022 and 2025, the new native probe recovered 74 real access
-violations across 64 registration cycles, checked ART's native PC/SP extraction,
-nested exception chaining, eight concurrent callbacks and callback draining at
-shutdown. Native TLS isolation, unattached lookup, TEB and last-error preservation
-passed. The containing image and one native TLS slot have process lifetime.
-These fault/TLS tests run as an ordinary Windows process. They do not create
-ART Thread objects or prove complete VM attach/detach. The source bindings are
-present; full thread bootstrap remains open.
+The new Windows services implement relative and absolute realtime parking,
+suspension waits, own-process thread enumeration, native priority/CPU queries
+and the existing five-level Windows policy for Java priorities 1 through 10.
+Priority APIs validate IDs before narrowing to DWORD. Scheduler diagnostics use
+native values instead of Linux /proc data. Absolute waits recheck the realtime
+clock across short relative waits. The tests do not change the system clock.
 
-Native stack growth, OS guard preservation, thread CPU accounting, address
-wait/wake and timeout checks also passed. Each host passed 17 standalone DEX
-cases, the engine CTest suite and 59 engine/AppContainer cases. The tested
-implementation SHA is `f92442bc69b9142d16cb952944b050a3de662e4f`.
-[Qualification evidence](https://github.com/4pdara/androdos/actions/runs/46976387068).
+Windows owns the exception-stack guarantee. ART setup requests at least 32 KiB
+through SetThreadStackGuarantee, with no separate Unix signal-stack allocation.
+The guarantee remains across ART detach/reattach and is released when the OS
+thread exits. The stack range advertised to ART excludes this guarantee and the
+terminal OS guard page, before ART adds its own overflow-throw reserve. GS stays
+the OS TEB. Native stack growth/guard preservation and the adjusted stack view
+were tested. Native/managed stack-overflow recovery has not been exercised.
+Implicit ART stack protection remains explicitly unsupported and fails closed.
 
-Native PE TLS requires the Clang link driver with an explicit LLD path.
-GNU ld 2.41 erroneously rebases Clang's section-relative TLS instruction offsets
-under ASLR. The MinGW GCC 13 driver in CI selected GNU ld despite the LLD option.
-The builder now invokes LLD explicitly and rejects HIGHLOW base relocations,
-while retaining high-entropy ASLR and NX. Do not disable ASLR as a workaround.
+Final Windows qualification passed on both Server 2022 and 2025 for source SHA
+`fefb43e8e702061055951d43dcd8715047e6e43c`. New deadline, priority, enumeration,
+exception-reserve and stack-view checks passed, along with native CPU/stack/wake
+checks and 74 recovered hardware access violations across 64 registration
+cycles. The fault checks cover native TLS isolation, eight concurrent callbacks,
+nested chaining, PC/SP extraction and shutdown draining. Each host also passed
+17 standalone DEX cases, the engine CTest suite and 59 engine/AppContainer cases.
+[Qualification evidence](https://github.com/4pdara/androdos/actions/runs/46983004161).
 
-Full Windows VM linking and Java execution remain open. The original
-`thread.cc` and `thread_list.cc` are not yet compiled. Next work includes
-native absolute-time parking and suspension waits, thread stack-memory policy,
-scheduling diagnostics, ELF metadata/unwinder/native-library loading closure
-and ART assembly calling conventions. Windows GS belongs to the OS TEB.
-Implicit ART stack protection still fails closed while integration with the
-moving Windows guard remains incomplete. The managed null/stack/suspension
-handlers have compiled, but their recovery paths await an actual VM.
+The thread/fault probes run as ordinary Windows processes. They do not create
+ART Thread objects, execute the complete attach/detach path or create the VM.
+Engine acceptance runs separately inside AppContainer. All probe reports retain
+`art_vm_created=false` and `java_executed=false`. Full Windows Java/Kotlin, JNI,
+managed exceptions, thread/GC execution and Activity/framework support remain
+unproved.
 
-Read `art/windows/vm/README.md` and use `scripts/art-vm-windows-build.py` to
-reproduce the selected build or collect the remaining runtime compilation
-failures. All probes retain `art_vm_created=false` and `java_executed=false`.
-The user subsequently declared the external-engine alpha obsolete. Its Windows
-qualification and publication workflows are now manual historical tooling.
-They do not gate independent-engine changes or publish automatically. Do not
-spend development time repairing that external engine.
+The native TLS image uses the Clang link driver with an explicit LLD path.
+GNU ld 2.41 incorrectly rebases Clang's section-relative TLS instruction offsets
+under ASLR; the MinGW GCC 13 driver in CI ignored the LLD selection. The builder
+rejects HIGHLOW relocations and retains high-entropy ASLR and NX. The containing
+fault/TLS image and one native TLS slot retain process lifetime. Do not disable
+ASLR or introduce emulated TLS allocation inside the exception callback.
 
-The checkpoint below records the earlier session.
+ELF metadata comes from a private copy of the installed /usr/include/elf.h,
+which must include only stdint.h. Its hash is recorded. Integer definitions
+come from the Windows sysroot; the host Unix include directory is never added.
+See `art/windows/vm/README.md` for the selected build. The full diagnostic audit
+compiled 175 of 237 original reference-profile files and failed on 62 at its
+recorded baseline. That profile contains Linux-only platform files and is not
+a Windows link manifest. Read `docs/ART-WINDOWS-RUNTIME-PORT.md` for exact scope
+and failures. Remaining work includes class-linker portability, native memory
+operations/allocators, library loading/JNI, unwinding/runtime diagnostics,
+original dependency closure and ART assembly/TLS/calling conventions. Successful
+compilation and platform probes do not satisfy the Windows VM/Java release gate.
+
+The latest product decision retires the external-engine alpha from active
+development. Its Windows and publication workflows are manual historical
+tooling. The default README describes the independent engine; the old download
+and CLI instructions are archived in `docs/LEGACY-ALPHA.md`. Do not spend time
+repairing or automatically publishing the obsolete external engine.
+
+## Archived checkpoint from the earlier session
 
 Checkpoint: 2 December 2026. The user asked to save all work and stop here,
 then continue in a separate Codex session. Do not continue development in the
