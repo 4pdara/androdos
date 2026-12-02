@@ -33,7 +33,7 @@ struct ChildReport {
     uint64_t secret_environment_exposed = 0;
     AdrPaletteStats palette{};
 };
-static_assert(sizeof(ChildReport) == 736);
+static_assert(sizeof(ChildReport) == 752);
 std::wstring widen(const std::string& text);
 std::string narrow(const std::wstring& text);
 std::wstring executable_path();

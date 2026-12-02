@@ -31,16 +31,47 @@ std::map<uint64_t, MemoryArena::Region>::iterator MemoryArena::find(uint64_t add
     return next;
 }
 int64_t MemoryArena::map(uint64_t bytes, uint64_t flags) {
+    return allocate(bytes, flags, false);
+}
+int64_t MemoryArena::map_low4g(uint64_t bytes, uint64_t flags) {
+    return allocate(bytes, flags, true);
+}
+int64_t MemoryArena::allocate(uint64_t bytes, uint64_t flags, bool low4g) {
     if (!pages(0, bytes) || bytes > 4 * 1024 * 1024) return ADR_EINVAL;
     const auto error = permission(flags); if (error) return error;
     std::lock_guard lock(mutex_);
     if (regions_.size() >= 16 || bytes > 16 * 1024 * 1024 - stats_.live_bytes) return ADR_ENOMEM;
     Region region{bytes, std::vector<uint8_t>(static_cast<size_t>(bytes / 4096), static_cast<uint8_t>(flags)), 0};
-    void* address = VirtualAlloc(nullptr, static_cast<SIZE_T>(bytes), MEM_RESERVE | MEM_COMMIT, native_protection(flags));
+    void* address = nullptr;
+    if (low4g) {
+        // The kernel chooses an unoccupied range atomically. Never replace
+        // an existing mapping or retry without the address restriction.
+        MEM_ADDRESS_REQUIREMENTS range{};
+        range.LowestStartingAddress = reinterpret_cast<void*>(UINT64_C(0x10000));
+        // Exclude the final allocation-granularity block so ART's exclusive
+        // end, as well as every usable byte, fits in a 32-bit address.
+        range.HighestEndingAddress = reinterpret_cast<void*>(UINT64_C(0xfffeffff));
+        MEM_EXTENDED_PARAMETER parameter{};
+        parameter.Type = MemExtendedParameterAddressRequirements;
+        parameter.Pointer = &range;
+        address = VirtualAlloc2(nullptr, nullptr, static_cast<SIZE_T>(bytes), MEM_RESERVE | MEM_COMMIT,
+            native_protection(flags), &parameter, 1);
+    } else {
+        address = VirtualAlloc(nullptr, static_cast<SIZE_T>(bytes), MEM_RESERVE | MEM_COMMIT, native_protection(flags));
+    }
     if (!address) return ADR_ENOMEM;
+    const auto base = reinterpret_cast<uint64_t>(address);
+    if (low4g && (base < 0x10000 || base >= UINT64_C(0x100000000) || bytes >= UINT64_C(0x100000000) - base)) {
+        if (!VirtualFree(address, 0, MEM_RELEASE)) std::terminate();
+        return ADR_EIO;
+    }
     try { regions_.emplace(reinterpret_cast<uint64_t>(address), std::move(region)); }
     catch (...) { VirtualFree(address, 0, MEM_RELEASE); throw; }
     ++stats_.maps_created; ++stats_.live_maps; stats_.live_bytes += bytes;
+    if (low4g) {
+        ++stats_.low4g_maps_created;
+        stats_.low4g_highest_end = std::max(stats_.low4g_highest_end, base + bytes);
+    }
     stats_.peak_bytes = std::max(stats_.peak_bytes, stats_.live_bytes);
     return static_cast<int64_t>(reinterpret_cast<uint64_t>(address));
 }

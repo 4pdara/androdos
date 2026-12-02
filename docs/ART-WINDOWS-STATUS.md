@@ -41,3 +41,11 @@ closure and ordinary Android Activity lifecycle still require implementation.
 The [Linux ART reference VM](ART-VM-STATUS.md) remains a separate working
 baseline. Two trusted native-only APKs still run through the Windows engine;
 this component does not extend that APK acceptance policy.
+
+## x64 release priority and memory prerequisite
+
+The first independent-engine release targets Windows x64; ARM64 product
+qualification follows after x64 works. See [the release gates](RELEASE-X64.md).
+The bounded Windows resource port now also supports [low-4GiB allocations](ART-LOW4G.md),
+with full-range validation, shared allocation budgets and AppContainer tests.
+This is not the original ART MemMap implementation or a working Windows VM.
