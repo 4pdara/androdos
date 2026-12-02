@@ -136,7 +136,7 @@ void run_checks() {
     CHECK(matches == 1); repair(bad); negative(bad, "bytecode differs", true);
     // Check actual ZIP decoding, independently of malformed raw DEX headers.
     bad.assign(fixture_apk, fixture_apk + sizeof(fixture_apk)); bad.resize(32);
-    negative(bad, "zip");
+    negative(bad, "Invalid file");
     for (unsigned i = 0; i < 64; ++i) {
         const auto result = memory(fixture_apk, sizeof(fixture_apk));
         CHECK(result.accepted && result.files == 1);

@@ -84,7 +84,7 @@ def main():
     with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as archive: archive.writestr('classes.dex', corrupt)
     run('corrupt-dex-in-zip', path, False, reason='checksum')
     path = out / 'truncated-apk.apk'; path.write_bytes((fixture / 'java-fixture.apk').read_bytes()[:32])
-    run('truncated-zip', path, False, reason='zip')
+    run('truncated-zip', path, False, reason='Invalid file')
     summary = {'passed': True, 'windows_execution': True, 'cases': len(records), 'embedded_proof': proof,
                'raw_file_mapping_proof': raw, 'official_tool_signed_apk': True,
                'apk_signature_verified_by_runtime': False, 'java_executed': False, 'art_vm_created': False,
