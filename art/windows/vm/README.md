@@ -1,0 +1,61 @@
+# Windows x64 ART runtime port
+
+`scripts/art-vm-windows-build.py` builds the verified DEX foundation in a fresh
+directory, applies `runtime-layout.patch` to its private source copy, applies
+the existing frozen JNI/runtime-image security backports, and runs the original
+AOSP assembly-layout generator with the Windows target compiler. The source
+revision is `ed6c006bd06ae060bd9698fd2cb25c4865512ec3`.
+
+Build the subset used by CI with the DEX build prerequisites and `patch`
+installed. The compiler, sysroot and GoogleTest header arguments match those
+of `scripts/art-dex-windows-build.py`.
+
+```sh
+python3 scripts/art-vm-windows-build.py \
+  --snapshot artifacts/windows-art-snapshot \
+  --fixtures artifacts/windows-dex-fixtures \
+  --output artifacts/windows-vm \
+  --sources monitor_pool.cc base/mutex.cc monitor.cc \
+    interpreter/interpreter.cc interpreter/interpreter_switch_impl0.cc \
+    jni/jni_internal.cc gc/heap.cc
+```
+
+This compiles seven original runtime translation units and the Windows thread
+and wait implementations. `report.json` retains each command, source/object
+hash, failure, security backport and generated layout header. Omit `--sources`
+to attempt all 237 sources in the runtime profile and collect the remaining
+port failures. Failed compilation gives a nonzero exit status.
+
+Run the resulting `thread-probe.exe` on Windows. It exercises stack growth,
+preservation of the OS guard page, thread CPU accounting across eight workers,
+wait value mismatch, relative timeout, and single/all wake operations. The DEX
+Windows workflow runs this probe before its DEX and AppContainer acceptance.
+
+## Platform changes
+
+The patch selects the 64-bit monitor pool on Windows LLP64 and preserves all
+32 bits of Windows thread IDs in managed class and mutex owner storage. The
+original `Thread` CPU-time methods use `GetThreadTimes`. The `thread.cc` patch
+obtains the current stack reservation through `VirtualQuery` and
+`GetCurrentThreadStackLimits`.
+
+ART monitor inflation transfers lock ownership to a suspended thread. Windows
+keeps ART's atomic mutex algorithm and supplies its private waits through
+`WaitOnAddress`, `WakeByAddressSingle` and `WakeByAddressAll`. Condition signaling
+increments the original sequence and wakes the selected waiters while the guard
+remains held. They reacquire the original guard after waking. Relative deadlines
+are rounded up to milliseconds and preserved across long timeout chunks.
+
+Memory protection uses the existing Windows MemMap backend. Heap reset uses
+the original `MemMap::MadviseDontNeedAndZero` implementation, which clears the
+mapping on Windows. Process scheduling jitter uses the Windows process ID as
+its stable seed.
+
+## Remaining runtime work
+
+Implicit ART stack protection is rejected during Windows stack initialization
+while integration with the moving OS guard remains incomplete. Fault payloads
+are forward-declared in Windows headers. Native fault delivery, the rest of
+thread bootstrap, ELF/unwinder and native-library loading dependencies, remaining
+memory operations and ART assembly calling conventions still require work.
+There is no linked Windows ART VM or Java execution result at this stage.
