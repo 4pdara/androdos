@@ -1,0 +1,32 @@
+name: Original ART MemMap on Windows x64
+on:
+  push:
+    branches: [main, codex/art-memmap-windows]
+    paths: ['art/windows/memmap/**', 'scripts/art-memmap-*.py', '.github/workflows/art-memmap-windows.yml']
+  pull_request:
+    paths: ['art/windows/memmap/**', 'scripts/art-memmap-*.py', '.github/workflows/art-memmap-windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Install Windows cross compiler
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64-posix
+      - name: Verify original source snapshot
+        run: python3 scripts/art-source-snapshot.py --output artifacts/memmap-snapshot
+      - name: Compile original ART memory map for Windows
+        run: python3 scripts/art-memmap-build.py --snapshot artifacts/memmap-snapshot --output artifacts/art-memmap
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: art-memmap-windows-build
+          path: artifacts/art-memmap
+          if-no-files-found: error
