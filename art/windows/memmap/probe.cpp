@@ -151,7 +151,7 @@ void file_checks(const wchar_t* name) {
     struct File {
         int fd;
         const wchar_t* path;
-        ~File() { if (fd >= 0) _close(fd); DeleteFileW(path); }
+        ~File() { if (fd >= 0) { _close(fd); DeleteFileW(path); } }
     } file{_wopen(name, _O_RDWR | _O_CREAT | _O_EXCL | _O_BINARY, _S_IREAD | _S_IWRITE), name};
     require(file.fd >= 0, "create exclusive test file");
     std::vector<uint8_t> bytes(131072);
@@ -201,6 +201,7 @@ int wmain(int argc, wchar_t** argv) {
     if (argc == 2 && !wcscmp(argv[1], L"--fault-readonly")) return static_cast<int>(AndroDosMemMapRunChecks(1));
     if (argc == 2 && !wcscmp(argv[1], L"--fault-freed")) return static_cast<int>(AndroDosMemMapRunChecks(2));
     if (argc == 2 && !wcscmp(argv[1], L"--fatal-check")) { CHECK(false) << "original fatal check"; }
+    if (argc != 1 && !(argc == 3 && !wcscmp(argv[1], L"--files"))) return 2;
     try {
         if (AndroDosMemMapRunChecks(0) != 0) return 1;
         if (argc == 3 && !wcscmp(argv[1], L"--files")) file_checks(argv[2]);
