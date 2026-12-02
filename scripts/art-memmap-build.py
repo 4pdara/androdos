@@ -35,11 +35,15 @@ includes = ['art', 'art/libartbase', 'art/runtime', 'art/libdexfile',
             'system/core/libsystem/include', 'system/libziparchive/include',
             'system/libziparchive/incfs_support/include',
             'system/unwinding/libunwindstack/include']
-compiler = 'x86_64-w64-mingw32-g++'
-command = [compiler, '-std=c++20', '-O2', '-DNDEBUG', '-DART_PAGE_SIZE_AGNOSTIC=1',
+compiler = 'clang++-18'
+gcc_dir = Path(subprocess.check_output(['x86_64-w64-mingw32-g++', '-print-file-name=libstdc++.a'], text=True).strip()).parent
+mingw_includes = [gcc_dir / 'include/c++', gcc_dir / 'include/c++/x86_64-w64-mingw32', gcc_dir / 'include/c++/backward']
+command = [compiler, '--target=x86_64-w64-windows-gnu', '--sysroot=/usr/x86_64-w64-mingw32', '-std=c++20', '-O2', '-DNDEBUG', '-DART_PAGE_SIZE_AGNOSTIC=1',
            '-DART_BASE_ADDRESS=0x70000000', '-DART_DEFAULT_GC_TYPE_IS_CMC',
            '-DART_USE_TLAB=1', '-DART_USE_GENERATIONAL_GC=1', '-DART_FRAME_SIZE_LIMIT=1744',
            '-ffunction-sections', '-fdata-sections', '-fno-exceptions', '-fno-rtti']
+for path in mingw_includes:
+    command += ['-isystem', str(path)]
 for isa in ['arm', 'arm64', 'riscv64', 'x86', 'x86_64']:
     command += ['-DART_STACK_OVERFLOW_GAP_' + isa + '=8192']
 for relative in includes:
