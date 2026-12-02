@@ -8,7 +8,7 @@ AOSP assembly-layout generator with the Windows target compiler. The source
 revision is `ed6c006bd06ae060bd9698fd2cb25c4865512ec3`.
 
 Build the subset used by CI with the DEX build prerequisites and `patch`
-installed. The compiler, sysroot and GoogleTest header arguments match those
+and LLD 18 installed. The compiler, sysroot and GoogleTest header arguments match those
 of `scripts/art-dex-windows-build.py`.
 
 ```sh
@@ -63,7 +63,11 @@ Windows exception code, access kind and fault address. ART retains its generated
 code range and thread-state filtering. Unclaimed exceptions continue through
 the Windows handler chain.
 
-The per-thread recursion guard uses native PE TLS. `Thread::Current` on Windows
+The per-thread recursion guard uses native PE TLS. The executable is linked
+with LLD. GNU ld 2.41 adds erroneous `HIGHLOW` base relocations to Clang's
+section-relative TLS instruction offsets; ASLR then corrupts the offset on
+Windows. The builder rejects these relocations and retains high-entropy ASLR
+and NX. Its report records the linker version and image check. `Thread::Current` on Windows
 uses a native `TlsGetValue` slot, initialized during ART startup and assigned or
 cleared at attach/detach. Its lookup is allocation-free on unattached threads.
 Windows startup state is atomic. The Windows CPU initializer preserves GS as

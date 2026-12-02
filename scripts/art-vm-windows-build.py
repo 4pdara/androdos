@@ -172,8 +172,8 @@ def main():
         if '__emutls' in symbols or '_tls_index' not in symbols:
             raise ValueError('Windows fault delivery must use native PE TLS')
         report['native_fault_tls'] = True
-        # Clang emits native PE TLS here. LLD retains its required TLS alignment
-        # metadata when linking with the MinGW CRT and import libraries.
+        # GNU ld 2.41 incorrectly rebases Clang's section-relative TLS instruction
+        # offsets under ASLR. LLD links these offsets without base relocations.
         lld = shutil.which('ld.lld-18') or shutil.which('ld.lld')
         if lld is None:
             raise RuntimeError('LLD is required for the native PE TLS image')
@@ -198,6 +198,16 @@ def main():
                 report['fault_probe_commands'].append({'command': command, 'exit': result.returncode})
                 if result.returncode:
                     raise RuntimeError('Windows fault probe build failed: ' + result.stderr)
+        image_headers = subprocess.run(
+            ['x86_64-w64-mingw32-objdump', '-p', str(out / 'fault-probe.exe')],
+            capture_output=True, text=True, check=True).stdout
+        # This x64 image requires full-width ASLR. A HIGHLOW relocation would
+        # apply the image-base delta to a 32-bit field, including the faulty
+        # native TLS offsets emitted by GNU ld. Do not disable ASLR to hide it.
+        if 'HIGHLOW' in image_headers or any(
+                flag not in image_headers for flag in ('HIGH_ENTROPY_VA', 'DYNAMIC_BASE', 'NX_COMPAT')):
+            raise ValueError('Native TLS image must preserve x64 ASLR without HIGHLOW relocations')
+        report['native_tls_aslr_safe'] = True
         report['fault_probe_sha256'] = sha256(out / 'fault-probe.exe')
         report['compiled'] = sum(row['exit'] == 0 for row in report['sources'])
         report['failed'] = len(report['sources']) - report['compiled']

@@ -9,8 +9,6 @@
 #include <cstdio>
 #include <cstdlib>
 
-extern "C" unsigned long _tls_index;
-
 namespace {
 constexpr size_t page_size = 4096;
 constexpr uint32_t expected_value = 0x1234abcd;
@@ -82,18 +80,6 @@ bool ArtCallback(int signal, siginfo_t* info, void* context) {
     SetLastError(0xdead);
     handled.fetch_add(1);
     return true;
-}
-
-LONG CALLBACK TraceException(EXCEPTION_POINTERS* exception) {
-    static volatile LONG count = 0;
-    if (InterlockedIncrement(&count) <= 4) {
-        std::fprintf(stderr, "native exception %08lx pc_offset=%llx address=%llx\n",
-                     exception->ExceptionRecord->ExceptionCode,
-                     static_cast<unsigned long long>(exception->ContextRecord->Rip -
-                         reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr))),
-                     static_cast<unsigned long long>(exception->ExceptionRecord->ExceptionInformation[1]));
-    }
-    return EXCEPTION_CONTINUE_SEARCH;
 }
 
 LONG CALLBACK Observer(EXCEPTION_POINTERS* exception) {
@@ -211,8 +197,6 @@ void shutdown_check(FaultCase& test) {
 int main() {
     std::setvbuf(stderr, nullptr, _IONBF, 0);
     std::fprintf(stderr, "fault probe starting\n");
-    auto* trace = AddVectoredExceptionHandler(0, TraceException);
-    check(trace != nullptr, "install diagnostic observer");
     check(art::windows::CurrentArtThread() == nullptr, "uninitialized native ART TLS");
     for (unsigned i = 0; i < 64; ++i) check(art::windows::InitializeThreadTls() == 0, "initialize native TLS once");
     std::fprintf(stderr, "native TLS key initialized\n");
@@ -224,16 +208,6 @@ int main() {
     check(observer != nullptr, "install downstream observer");
     std::fprintf(stderr, "native context and downstream observer ready\n");
     FaultCase test{allocate_page(), allocate_page()};
-    auto** tls_vector = reinterpret_cast<void**>(__readgsqword(0x58));
-    void* tls_block = tls_vector[_tls_index];
-    MEMORY_BASIC_INFORMATION tls_memory{};
-    const auto queried = VirtualQuery(tls_block, &tls_memory, sizeof(tls_memory));
-    std::fprintf(stderr, "native PE TLS index=%lu vector=%p block=%p query=%llu state=%lx protection=%lx\n",
-                 _tls_index, tls_vector, tls_block, static_cast<unsigned long long>(queried),
-                 tls_memory.State, tls_memory.Protect);
-    check(queried != 0 && tls_memory.State == MEM_COMMIT &&
-          tls_memory.Protect != PAGE_NOACCESS && (tls_memory.Protect & PAGE_GUARD) == 0,
-          "native PE TLS storage is accessible");
     current_case = &test;
     auto* teb = NtCurrentTeb();
     check(art::windows::SetCurrentArtThread(&test) == 0, "bind main native TLS");
@@ -286,7 +260,6 @@ int main() {
     check(failures.load() == 0, "fault record and native context validation");
     check(VirtualFree(test.page, 0, MEM_RELEASE) != 0 && VirtualFree(test.peer, 0, MEM_RELEASE) != 0, "release pages");
     check(RemoveVectoredExceptionHandler(observer) != 0, "remove downstream observer");
-    check(RemoveVectoredExceptionHandler(trace) != 0, "remove diagnostic observer");
     const int supported = art::membarrier(art::MembarrierCommand::kQuery);
     check((supported & static_cast<int>(art::MembarrierCommand::kPrivateExpedited)) != 0, "native memory barrier available");
     check(art::membarrier(art::MembarrierCommand::kRegisterPrivateExpedited) == 0 &&
