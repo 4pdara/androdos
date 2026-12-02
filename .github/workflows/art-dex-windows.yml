@@ -87,10 +87,16 @@ jobs:
           & artifacts/windows-vm/thread-probe.exe | Tee-Object -FilePath artifacts/thread-platform-result.json
           exit $LASTEXITCODE
       - name: Recover native access violations and verify handler shutdown
-        shell: pwsh
+        shell: python
         run: |
-          & artifacts/windows-vm/fault-probe.exe | Tee-Object -FilePath artifacts/fault-platform-result.json
-          exit $LASTEXITCODE
+          import pathlib, subprocess, sys
+          result = subprocess.run(['artifacts/windows-vm/fault-probe.exe'], capture_output=True, text=True)
+          print(result.stdout, end='')
+          print(result.stderr, file=sys.stderr, end='')
+          print(f'Native fault probe exit code {result.returncode}', file=sys.stderr)
+          pathlib.Path('artifacts/fault-platform-result.json').write_text(result.stdout, encoding='utf-8')
+          pathlib.Path('artifacts/fault-platform-stderr.log').write_text(result.stderr, encoding='utf-8')
+          sys.exit(0 if result.returncode == 0 else 1)
       - name: Run native Windows DEX verification, Unicode and malformed-input controls
         run: python scripts/art-dex-windows-tests.py --probe artifacts/windows-dex/androdos-art-dex-probe.exe --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-dex-results
       - name: Build and test the independent Windows x64 engine
@@ -112,6 +118,7 @@ jobs:
           path: |
             artifacts/thread-platform-result.json
             artifacts/fault-platform-result.json
+            artifacts/fault-platform-stderr.log
             artifacts/windows-dex-results
             artifacts/dex-engine-results
           if-no-files-found: error

@@ -195,6 +195,8 @@ void shutdown_check(FaultCase& test) {
 }  // namespace
 
 int main() {
+    std::setvbuf(stderr, nullptr, _IONBF, 0);
+    std::fprintf(stderr, "fault probe starting\n");
     check(art::windows::CurrentArtThread() == nullptr, "uninitialized native ART TLS");
     for (unsigned i = 0; i < 64; ++i) check(art::windows::InitializeThreadTls() == 0, "initialize native TLS once");
     CONTEXT empty{};
@@ -211,6 +213,7 @@ int main() {
     HANDLE unattached = CreateThread(nullptr, 0, unattached_worker, nullptr, 0, nullptr);
     check(unattached != nullptr && WaitForSingleObject(unattached, 5000) == WAIT_OBJECT_0, "unattached native thread lookup");
     CloseHandle(unattached);
+    std::fprintf(stderr, "native TLS initialized\n");
     for (unsigned i = 0; i < 64; ++i) {
         check(art::windows::InstallFaultHandler(ArtCallback) == 0, "install ART callback");
         check(art::windows::InstallFaultHandler(ArtCallback) == ERROR_ALREADY_EXISTS, "reject duplicate registration");
@@ -223,6 +226,7 @@ int main() {
         check(art::windows::RemoveFaultHandler() == 0, "remove ART callback");
         check(art::windows::RemoveFaultHandler() == 0, "repeat removal");
     }
+    std::fprintf(stderr, "64 recovery cycles passed\n");
     check(art::windows::InstallFaultHandler(ArtCallback) == 0, "install for chaining checks");
     protect(test.peer);
     auto count = observed.load();
@@ -238,8 +242,11 @@ int main() {
     read_page(test.page);
     check(callback_entries.load() == count + 1, "nested fault bypasses ART callback");
     test.nested = false;
+    std::fprintf(stderr, "exception chaining passed\n");
     parallel_faults();
+    std::fprintf(stderr, "parallel faults passed\n");
     shutdown_check(test);
+    std::fprintf(stderr, "callback shutdown passed\n");
     count = callback_entries.load();
     protect(test.page);
     read_page(test.page);
