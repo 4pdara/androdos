@@ -37,6 +37,11 @@ GNU versions; probe mode retains its earlier fail-closed version policy.
   symbol lookup and eager RELA/PLT binding. Supports RELATIVE, ABS64,
   GLOB_DAT and JUMP_SLOT for x86-64/AArch64, undefined weak references,
   default interposition and local protected/hidden definitions.
+- Standard ELF64 RELR (DT_RELR/DT_RELRSZ/DT_RELRENT): address entries and
+  consecutive 63-word bitmaps, decoded before RELA. Implicit addends are read
+  from the original image, including zero-filled BSS. RELR and RELA share
+  overlap detection and the 65,536-relocation per-module budget. This is a
+  loader prerequisite; ART/Java execution on Windows is still unsupported.
 - Dependency-first DT_INIT and no-argument DT_INIT_ARRAY execution, after
   validating every initializer and every relocation in the complete graph.
 - Executable/read/write page protection and read-only GNU_RELRO after binding.
@@ -57,7 +62,7 @@ Baseline probes are compiled for an Android ELF target without a bionic
 runtime; the selected-component experiment below adds five upstream bionic
 source files. The probes use our small **test ABI**, not JNI or Android syscalls. Its callback performs real Windows file I/O inside the restricted
 child. The loader does not yet support static TLS, symbol versions, finalizers, cyclic
-dependencies, packed relocations, Linux syscalls, JNI, ART, Android services,
+dependencies, APS2/legacy Android RELR, Linux syscalls, JNI, ART, Android services,
 Activities, graphics or APK launch in probe mode. The NativeActivity fixture path is described above. Unsupported dynamic features and relocation types fail explicitly.
 
 ## Native ELF TLS milestone
