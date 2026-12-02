@@ -24,6 +24,124 @@ diff --git a/art/runtime/base/atomic_pair.h b/art/runtime/base/atomic_pair.h
 +  for (unsigned int i = 0;; ++i) {
      key &= ~kSeqLock;  // Ensure that the CAS below fails if the lock bit is already set.
      if (LIKELY(key_ptr->compare_exchange_weak(key, key | kSeqLock))) {
+diff --git a/art/runtime/base/mutex-inl.h b/art/runtime/base/mutex-inl.h
+--- a/art/runtime/base/mutex-inl.h
++++ b/art/runtime/base/mutex-inl.h
+@@ -42,9 +42,9 @@
+ #endif  // ART_USE_FUTEXES
+
+-// The following isn't strictly necessary, but we want updates on Atomic<pid_t> to be lock-free.
+-// TODO: Use std::atomic::is_always_lock_free after switching to C++17 atomics.
+-static_assert(sizeof(pid_t) <= sizeof(int32_t), "pid_t should fit in 32 bits");
+-
+-static inline pid_t SafeGetTid(const Thread* self) {
++// Mutex owner IDs are read asynchronously and must remain lock-free.
++static_assert(sizeof(MutexOwnerTid) <= sizeof(int32_t), "Mutex owner ID should fit in 32 bits");
++static_assert(std::atomic<MutexOwnerTid>::is_always_lock_free);
++
++static inline MutexOwnerTid SafeGetTid(const Thread* self) {
+   if (self != nullptr) {
+     return self->GetTid();
+diff --git a/art/runtime/base/mutex.cc b/art/runtime/base/mutex.cc
+--- a/art/runtime/base/mutex.cc
++++ b/art/runtime/base/mutex.cc
+@@ -253,7 +253,7 @@
+   // We somewhat ignore races in the duplicate elision code. The first kMaxReports and the first
+   // report for a given level_ should always appear.
+-  static std::atomic<uint> last_level_reported(kLockLevelCount);
++  static std::atomic<unsigned int> last_level_reported(kLockLevelCount);
+   static constexpr int kMaxReports = 5;
+-  static std::atomic<uint> num_reports(0);  // For the current level, more or less.
++  static std::atomic<unsigned int> num_reports(0);  // For the current level, more or less.
+
+   if (self == nullptr) {
+diff --git a/art/runtime/base/mutex.h b/art/runtime/base/mutex.h
+--- a/art/runtime/base/mutex.h
++++ b/art/runtime/base/mutex.h
+@@ -54,4 +54,10 @@
+ class Thread;
+ class LOCKABLE Mutex;
++
++#ifdef _WIN32
++using MutexOwnerTid = uint32_t;  // GetCurrentThreadId returns a DWORD.
++#else
++using MutexOwnerTid = pid_t;
++#endif
+
+ constexpr bool kDebugLocking = kIsDebugBuild;
+@@ -286,8 +292,8 @@
+
+   // Exclusive owner.
+-  Atomic<pid_t> exclusive_owner_;
++  Atomic<MutexOwnerTid> exclusive_owner_;
+ #else
+   pthread_mutex_t mutex_;
+-  Atomic<pid_t> exclusive_owner_;  // Guarded by mutex_. Asynchronous reads are OK.
++  Atomic<MutexOwnerTid> exclusive_owner_;  // Guarded by mutex_. Asynchronous reads are OK.
+ #endif
+
+@@ -413,5 +419,5 @@
+   AtomicInteger state_;
+   // Exclusive owner. Modification guarded by this mutex.
+-  Atomic<pid_t> exclusive_owner_;
++  Atomic<MutexOwnerTid> exclusive_owner_;
+   // Number of contenders waiting for either a reader share or exclusive access.  We only maintain
+   // the sum, since we would otherwise need to read both in all unlock operations.
+@@ -421,5 +427,5 @@
+ #else
+   pthread_rwlock_t rwlock_;
+-  Atomic<pid_t> exclusive_owner_;  // Writes guarded by rwlock_. Asynchronous reads are OK.
++  Atomic<MutexOwnerTid> exclusive_owner_;  // Writes guarded by rwlock_. Asynchronous reads are OK.
+ #endif
+   DISALLOW_COPY_AND_ASSIGN(ReaderWriterMutex);
+diff --git a/art/runtime/fault_handler.h b/art/runtime/fault_handler.h
+--- a/art/runtime/fault_handler.h
++++ b/art/runtime/fault_handler.h
+@@ -30,4 +30,10 @@
+ #include "runtime_globals.h"  // For CanDoImplicitNullCheckOn.
+
++// Windows fault delivery is pending. Keep the POSIX payload opaque in
++// declarations so unrelated runtime units can compile without a POSIX ABI.
++#ifdef _WIN32
++struct siginfo_t;
++#endif
++
+ namespace art HIDDEN {
+
+diff --git a/art/runtime/gc/accounting/atomic_stack.h b/art/runtime/gc/accounting/atomic_stack.h
+--- a/art/runtime/gc/accounting/atomic_stack.h
++++ b/art/runtime/gc/accounting/atomic_stack.h
+@@ -18,5 +18,5 @@
+ #define ART_RUNTIME_GC_ACCOUNTING_ATOMIC_STACK_H_
+
+-#include <sys/mman.h>  // For the PROT_* and MAP_* constants.
++#include "base/mman.h"  // For the PROT_* and MAP_* constants.
+
+ #include <algorithm>
+diff --git a/art/runtime/gc/accounting/read_barrier_table.h b/art/runtime/gc/accounting/read_barrier_table.h
+--- a/art/runtime/gc/accounting/read_barrier_table.h
++++ b/art/runtime/gc/accounting/read_barrier_table.h
+@@ -18,5 +18,5 @@
+ #define ART_RUNTIME_GC_ACCOUNTING_READ_BARRIER_TABLE_H_
+
+-#include <sys/mman.h>  // For the PROT_* and MAP_* constants.
++#include "base/mman.h"  // For the PROT_* and MAP_* constants.
+
+ #include "base/bit_utils.h"
+diff --git a/art/runtime/gc/collector/mark_compact.h b/art/runtime/gc/collector/mark_compact.h
+--- a/art/runtime/gc/collector/mark_compact.h
++++ b/art/runtime/gc/collector/mark_compact.h
+@@ -37,4 +37,10 @@
+ #include "immune_spaces.h"
+ #include "offsets.h"
++
++// Windows fault delivery is pending. Keep the POSIX payload opaque in
++// declarations so unrelated runtime units can compile without a POSIX ABI.
++#ifdef _WIN32
++struct siginfo_t;
++#endif
+
+ namespace art HIDDEN {
 diff --git a/art/runtime/lock_word-inl.h b/art/runtime/lock_word-inl.h
 --- a/art/runtime/lock_word-inl.h
 +++ b/art/runtime/lock_word-inl.h
@@ -182,80 +300,79 @@ diff --git a/art/runtime/monitor_pool.h b/art/runtime/monitor_pool.h
 +#if defined(__LP64__) || defined(_WIN64)
    // When we create a monitor pool, threads have not been initialized, yet, so ignore thread-safety
    // analysis.
-diff --git a/art/runtime/base/mutex-inl.h b/art/runtime/base/mutex-inl.h
---- a/art/runtime/base/mutex-inl.h
-+++ b/art/runtime/base/mutex-inl.h
-@@ -42,9 +42,9 @@
- #endif  // ART_USE_FUTEXES
-
--// The following isn't strictly necessary, but we want updates on Atomic<pid_t> to be lock-free.
--// TODO: Use std::atomic::is_always_lock_free after switching to C++17 atomics.
--static_assert(sizeof(pid_t) <= sizeof(int32_t), "pid_t should fit in 32 bits");
--
--static inline pid_t SafeGetTid(const Thread* self) {
-+// Mutex owner IDs are read asynchronously and must remain lock-free.
-+static_assert(sizeof(MutexOwnerTid) <= sizeof(int32_t), "Mutex owner ID should fit in 32 bits");
-+static_assert(std::atomic<MutexOwnerTid>::is_always_lock_free);
+diff --git a/art/runtime/runtime_common.h b/art/runtime/runtime_common.h
+--- a/art/runtime/runtime_common.h
++++ b/art/runtime/runtime_common.h
+@@ -35,4 +35,10 @@
+ #include "base/utils.h"
+ #include "native_stack_dump.h"
 +
-+static inline MutexOwnerTid SafeGetTid(const Thread* self) {
-   if (self != nullptr) {
-     return self->GetTid();
-diff --git a/art/runtime/base/mutex.h b/art/runtime/base/mutex.h
---- a/art/runtime/base/mutex.h
-+++ b/art/runtime/base/mutex.h
-@@ -54,4 +54,10 @@
- class Thread;
- class LOCKABLE Mutex;
-+
++// Windows fault delivery is pending. Keep the POSIX payload opaque in
++// declarations so unrelated runtime units can compile without a POSIX ABI.
 +#ifdef _WIN32
-+using MutexOwnerTid = uint32_t;  // GetCurrentThreadId returns a DWORD.
-+#else
-+using MutexOwnerTid = pid_t;
++struct siginfo_t;
 +#endif
 
- constexpr bool kDebugLocking = kIsDebugBuild;
-@@ -286,8 +292,8 @@
+ namespace art HIDDEN {
+diff --git a/art/runtime/thread.cc b/art/runtime/thread.cc
+--- a/art/runtime/thread.cc
++++ b/art/runtime/thread.cc
+@@ -21,5 +21,9 @@
+ #include <signal.h>
+ #include <stdlib.h>
++#ifndef _WIN32
+ #include <sys/resource.h>
++#else
++#include "thread_platform.h"
++#endif
+ #include <sys/time.h>
 
-   // Exclusive owner.
--  Atomic<pid_t> exclusive_owner_;
-+  Atomic<MutexOwnerTid> exclusive_owner_;
- #else
-   pthread_mutex_t mutex_;
--  Atomic<pid_t> exclusive_owner_;  // Guarded by mutex_. Asynchronous reads are OK.
-+  Atomic<MutexOwnerTid> exclusive_owner_;  // Guarded by mutex_. Asynchronous reads are OK.
+@@ -964,5 +968,14 @@
+                            size_t* stack_size,
+                            size_t* guard_size) {
+-#if defined(__APPLE__)
++#if defined(_WIN32)
++  CHECK(pthread_equal(thread, pthread_self()));
++  windows::StackBounds bounds{};
++  CHECK_EQ(windows::CurrentStackBounds(&bounds), 0UL);
++  *stack_base = reinterpret_cast<void*>(bounds.reserved_begin);
++  *stack_size = bounds.end - bounds.reserved_begin;
++  // The Windows guard moves as the stack grows. Explicit ART stack checks use
++  // the reservation bounds and preserve the operating system's guard.
++  *guard_size = 0;
++#elif defined(__APPLE__)
+   *stack_size = pthread_get_stacksize_np(thread);
+   void* stack_addr = pthread_get_stackaddr_np(thread);
+@@ -1414,4 +1427,11 @@
+   ResetDefaultStackEnd<stack_type>();
+
++#ifdef _WIN32
++  if (implicit_stack_check) {
++    LOG(ERROR) << "Windows ART requires explicit stack overflow checks";
++    return false;
++  }
++#endif
++
+   // Install the protected region if we are doing implicit overflow checks.
+   if (implicit_stack_check) {
+@@ -1484,4 +1504,5 @@
+ }
+
++#ifndef _WIN32
+ uint64_t Thread::GetCpuMicroTime() const {
+ #if defined(__linux__)
+@@ -1506,4 +1527,6 @@
  #endif
+ }
++
++#endif  // !_WIN32
 
-@@ -413,5 +419,5 @@
-   AtomicInteger state_;
-   // Exclusive owner. Modification guarded by this mutex.
--  Atomic<pid_t> exclusive_owner_;
-+  Atomic<MutexOwnerTid> exclusive_owner_;
-   // Number of contenders waiting for either a reader share or exclusive access.  We only maintain
-   // the sum, since we would otherwise need to read both in all unlock operations.
-@@ -421,5 +427,5 @@
- #else
-   pthread_rwlock_t rwlock_;
--  Atomic<pid_t> exclusive_owner_;  // Writes guarded by rwlock_. Asynchronous reads are OK.
-+  Atomic<MutexOwnerTid> exclusive_owner_;  // Writes guarded by rwlock_. Asynchronous reads are OK.
- #endif
-   DISALLOW_COPY_AND_ASSIGN(ReaderWriterMutex);
-diff --git a/art/runtime/gc/accounting/atomic_stack.h b/art/runtime/gc/accounting/atomic_stack.h
---- a/art/runtime/gc/accounting/atomic_stack.h
-+++ b/art/runtime/gc/accounting/atomic_stack.h
-@@ -18,5 +18,5 @@
- #define ART_RUNTIME_GC_ACCOUNTING_ATOMIC_STACK_H_
+ // Attempt to rectify locks so that we dump thread list with required locks before exiting.
+@@ -2118,5 +2141,7 @@
 
--#include <sys/mman.h>  // For the PROT_* and MAP_* constants.
-+#include "base/mman.h"  // For the PROT_* and MAP_* constants.
-
- #include <algorithm>
-diff --git a/art/runtime/gc/accounting/read_barrier_table.h b/art/runtime/gc/accounting/read_barrier_table.h
---- a/art/runtime/gc/accounting/read_barrier_table.h
-+++ b/art/runtime/gc/accounting/read_barrier_table.h
-@@ -18,5 +18,5 @@
- #define ART_RUNTIME_GC_ACCOUNTING_READ_BARRIER_TABLE_H_
-
--#include <sys/mman.h>  // For the PROT_* and MAP_* constants.
-+#include "base/mman.h"  // For the PROT_* and MAP_* constants.
-
- #include "base/bit_utils.h"
+   os << "  | sysTid=" << tid
++#ifndef _WIN32
+      << " nice=" << getpriority(PRIO_PROCESS, static_cast<id_t>(tid))
++#endif
+      << " cgrp=" << scheduler_group_name;
+   if (thread != nullptr) {

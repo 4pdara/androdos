@@ -25,3 +25,34 @@ full runtime still requires Windows fault handling, native thread and stack
 operations, the remaining memory APIs and dependencies, and the Windows
 calling convention for ART assembly entry points. This stage has no linked
 VM or Java execution result.
+
+## Reproduce compilation and native thread checks
+
+The builder verifies and builds the DEX foundation in a fresh directory, applies
+this patch to its private source copy, and records each runtime compilation and
+its diagnostics in `report.json`. It requires the DEX build prerequisites and
+the `patch` command. Select the monitor pool to validate the current subset.
+Omit `--sources` to attempt the 237 original runtime sources, including platform
+and assembly sources, and collect the remaining port failures. Failed source
+compilation gives a nonzero exit status.
+
+```sh
+python3 scripts/art-vm-windows-build.py \
+  --snapshot artifacts/windows-art-snapshot \
+  --fixtures artifacts/windows-dex-fixtures \
+  --output artifacts/windows-vm \
+  --sources monitor_pool.cc
+```
+
+The selected build also compiles the original ART `Thread` CPU-time methods
+against `GetThreadTimes` and links `thread-probe.exe`. The original `thread.cc`
+patch obtains the current stack's reserved bounds through `VirtualQuery` and
+`GetCurrentThreadStackLimits`. Implicit ART stack protection is rejected during
+Windows stack initialization because it requires further integration with the
+moving Windows guard. The native probe exercises stack growth and preserves the
+OS guard, and checks CPU accounting on eight winpthreads workers. Run it on
+Windows. The DEX Windows workflow runs this probe before its existing DEX and
+AppContainer checks.
+
+Fault payloads are forward-declared in Windows runtime headers. Implementing
+fault delivery and interpreting those payloads remains part of the VM port.

@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Compile original ART runtime sources for Windows x64 and retain every failure."""
+import argparse
+import concurrent.futures
+import hashlib
+import json
+from pathlib import Path, PurePosixPath
+import re
+import subprocess
+import sys
+
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def sha256(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--snapshot', required=True)
+    parser.add_argument('--fixtures', required=True)
+    parser.add_argument('--output', required=True)
+    parser.add_argument('--cxx', default='clang++-18')
+    parser.add_argument('--sysroot', default='/usr/x86_64-w64-mingw32')
+    parser.add_argument('--gtest-header', default='/usr/include/gtest/gtest_prod.h')
+    parser.add_argument('--jobs', type=int, default=2)
+    parser.add_argument('--sources', nargs='+', help='Selected runtime sources from the pinned profile')
+    args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error('--jobs must be positive')
+    profile = json.loads((REPO / 'art/vm/source-profile.json').read_text())
+    sources = args.sources or profile['runtime_sources']
+    if len(set(sources)) != len(sources) or any(s not in profile['runtime_sources'] for s in sources):
+        parser.error('--sources must contain unique members of the runtime source profile')
+    out = Path(args.output).resolve()
+    out.mkdir(parents=True, exist_ok=False)
+    report = {
+        'passed': False, 'art_commit': profile['art_commit'], 'sources': [],
+        'patches': [], 'art_vm_created': False, 'java_executed': False,
+    }
+
+    def save():
+        (out / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
+
+    save()
+    try:
+        # This verifies the complete pinned snapshot and generated flags before making
+        # a private copy. The compiler options below come from this fresh invocation.
+        dex = out / 'dex'
+        subprocess.run([
+            sys.executable, str(REPO / 'scripts/art-dex-windows-build.py'),
+            '--snapshot', args.snapshot, '--fixtures', args.fixtures, '--output', str(dex),
+            '--cxx', args.cxx, '--sysroot', args.sysroot, '--gtest-header', args.gtest_header,
+        ], stdout=(out / 'dex-build.log').open('w'), stderr=subprocess.STDOUT, check=True)
+        foundation = json.loads((dex / 'report.json').read_text())
+        if not foundation['passed']:
+            raise ValueError('DEX foundation did not pass')
+        report['foundation_report_sha256'] = sha256(dex / 'report.json')
+        source = dex / 'source'
+        patch = REPO / 'art/windows/vm/runtime-layout.patch'
+        members = re.findall(r'^diff --git a/(\S+) b/\1$', patch.read_text(), re.MULTILINE)
+        if not members or len(members) != len(set(members)):
+            raise ValueError('Invalid runtime patch members')
+        for member in members:
+            path = PurePosixPath(member)
+            if path.is_absolute() or '..' in path.parts or not member.startswith('art/runtime/'):
+                raise ValueError('Unsafe runtime patch path')
+            report['patches'].append({'file': member, 'original_sha256': sha256(source / member)})
+        # patch operates only on the verified private source copy, independent of
+        # the enclosing checkout's Git directory and index.
+        for options in (['--dry-run'], []):
+            subprocess.run(['patch', '--batch', '--fuzz=0', '-p1', *options, '-i', str(patch)],
+                           cwd=source, capture_output=True, text=True, check=True)
+        report['patch_sha256'] = sha256(patch)
+        for row in report['patches']:
+            row['compiled_sha256'] = sha256(source / row['file'])
+        command = next(row['command'] for row in foundation['commands'] if row['case'] == 'provider-compile')
+        flags = command[:command.index('-c')]
+        flags += ['-Wno-invalid-offsetof', '-DBUILDING_LIBART',
+                  '-I', str(source / 'external/dlmalloc'),
+                  '-I', str(source / 'art/compiler/export'),
+                  '-I', str(REPO / 'art/windows/vm')]
+        objects = out / 'objects'
+        objects.mkdir()
+
+        def compile_source(item):
+            name, path = item
+            target = objects / (name.replace('/', '_') + '.o')
+            compile_command = flags + ['-ferror-limit=8', '-c', str(path), '-o', str(target)]
+            result = subprocess.run(compile_command, capture_output=True, text=True, timeout=180)
+            log = target.with_suffix('.log')
+            log.write_text(result.stdout + result.stderr)
+            row = {'file': name, 'source_sha256': sha256(path), 'command': compile_command,
+                   'exit': result.returncode, 'log': str(log.relative_to(out))}
+            if result.returncode == 0:
+                row['object_sha256'] = sha256(target)
+            else:
+                row['errors'] = re.findall(r'(?:fatal )?error: (.*)', result.stderr)
+            return row
+
+        selected = [(name, source / 'art/runtime' / name) for name in sources]
+        selected += [('windows/' + name, REPO / 'art/windows/vm' / name)
+                     for name in ('thread_platform.cpp', 'thread_windows.cpp')]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
+            for row in pool.map(compile_source, selected):
+                report['sources'].append(row)
+                save()
+        probe_command = ['x86_64-w64-mingw32-g++', '-std=c++20', '-O2', '-static', '-pthread',
+                         '-D_WIN32_WINNT=0x0A00', '-DNOMINMAX', '-Werror', '-Wall', '-Wextra',
+                         '-Wl,--stack,1048576,4096',
+                         str(REPO / 'art/windows/vm/thread_platform.cpp'),
+                         str(REPO / 'art/windows/vm/thread_probe.cpp'),
+                         '-o', str(out / 'thread-probe.exe')]
+        subprocess.run(probe_command, check=True, capture_output=True, text=True)
+        report['thread_probe_sha256'] = sha256(out / 'thread-probe.exe')
+        report['compiled'] = sum(row['exit'] == 0 for row in report['sources'])
+        report['failed'] = len(report['sources']) - report['compiled']
+        report['passed'] = report['failed'] == 0
+    except Exception as error:
+        report['error'] = str(error)
+        raise
+    finally:
+        save()
+    print(json.dumps({key: report[key] for key in ('passed', 'compiled', 'failed', 'art_vm_created', 'java_executed')}))
+    return 0 if report['passed'] else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())
