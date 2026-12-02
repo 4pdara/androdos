@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "art_commit": "ed6c006bd06ae060bd9698fd2cb25c4865512ec3",
+  "origin": "https://android.googlesource.com/platform/art/",
+  "mirror": "https://github.com/GrapheneOS/platform_art",
+  "unmodified_upstream_sources": true,
+  "files": [
+    {
+      "local_path": "upstream/palette.cc",
+      "sha256": "1077c02ee9c4c59dd0aacd339ca4a2abe8fa48260055839c08f0d7fb4842f856",
+      "git_blob": "3efee451737adf1bf4a83a3edc4ebe11eee6aa5a"
+    },
+    {
+      "local_path": "upstream/include/palette/palette.h",
+      "sha256": "398c9cd6fd0ff214484e20aeef7b32e6d40ab061d72fb848add658bce3e01efa",
+      "git_blob": "e9e47e951fb6da51c030b32c60c7b721688843f7"
+    },
+    {
+      "local_path": "upstream/include/palette/palette_method_list.h",
+      "sha256": "c63366bd1ae6667d170fb9e4378a9259e2a3dfa7c62acacaf24ead25ee04303f",
+      "git_blob": "b2f0476892ec75de3b26908d1e1797b780b78ae9"
+    },
+    {
+      "local_path": "upstream/include/palette/palette_types.h",
+      "sha256": "2309ceea80b55b0160706e4bbe2207085de661c39d60cf99c9a45ba575a7cb11",
+      "git_blob": "3c0254479f50f1e5bb8ab6bfe0df6237a5d15a1c"
+    }
+  ]
+}
