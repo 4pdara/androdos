@@ -117,6 +117,7 @@ Image::Image(const std::filesystem::path& path, bool native_activity) : modules_
                     value = resource_import(s.name);
                     if (s.name == "androdos_art_palette") uses_palette = true;
                     if (s.name == "androdos_art_memmap_test") uses_art_memmap = true;
+                    if (s.name == "androdos_art_dex_test") uses_art_dex = true;
                 } else if (s.name == "__tls_get_addr" && s.section == 0 && (s.type == 0 || s.type == 2)) {
 #if defined(ANDRODOS_ARM64)
                     value = reinterpret_cast<uint64_t>(&host_tls_get_addr);

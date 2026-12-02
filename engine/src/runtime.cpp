@@ -215,6 +215,9 @@ extern "C" int64_t host_resource_storage(uint64_t address, uint64_t size) noexce
 extern "C" int64_t host_resource_clock(uint64_t clock) noexcept {
     return call_resource([&](GuestRuntime& r) { return r.clock_ns(clock); });
 }
+extern "C" int64_t host_resource_art_dex(uint64_t operation) noexcept {
+    return call_resource([&](GuestRuntime& r) { return r.art_dex_call(operation); });
+}
 extern "C" int64_t host_resource_art_memmap(uint64_t operation) noexcept {
     return call_resource([&](GuestRuntime& r) { return r.art_memmap_call(operation); });
 }
@@ -237,6 +240,7 @@ extern "C" int64_t guest_resource_storage(uint64_t, uint64_t);
 extern "C" int64_t guest_resource_clock(uint64_t);
 extern "C" int64_t guest_resource_palette(uint64_t, uint64_t);
 extern "C" int64_t guest_resource_art_memmap(uint64_t);
+extern "C" int64_t guest_resource_art_dex(uint64_t);
 #endif
 uintptr_t resource_import(const std::string& name) {
     struct Export { const char* name; uintptr_t address; };
@@ -254,7 +258,8 @@ uintptr_t resource_import(const std::string& name) {
         {"androdos_sync_wait", ADR_ADDRESS(sync_wait)}, {"androdos_sync_wake", ADR_ADDRESS(sync_wake)},
         {"androdos_sync_storage", ADR_ADDRESS(storage)}, {"androdos_clock_ns", ADR_ADDRESS(clock)},
         {"androdos_art_palette", ADR_ADDRESS(palette)},
-        {"androdos_art_memmap_test", ADR_ADDRESS(art_memmap)}
+        {"androdos_art_memmap_test", ADR_ADDRESS(art_memmap)},
+        {"androdos_art_dex_test", ADR_ADDRESS(art_dex)}
     };
 #undef ADR_ADDRESS
     for (const auto& item : exports) if (name == item.name) return item.address;

@@ -1,0 +1,119 @@
+{
+  "art_commit": "ed6c006bd06ae060bd9698fd2cb25c4865512ec3",
+  "description": "Original AOSP Windows-enabled libdexfile, libartbase, libbase, liblog and libziparchive sources. Native storage replaces the incomplete upstream MemMap Windows backend. Not a full ART VM.",
+  "sources": {
+    "artbase": [
+      "arch/instruction_set.cc",
+      "base/allocator.cc",
+      "base/arena_allocator.cc",
+      "base/arena_bit_vector.cc",
+      "base/bit_vector.cc",
+      "base/compiler_filter.cc",
+      "base/file_magic.cc",
+      "base/file_utils.cc",
+      "base/flags.cc",
+      "base/hex_dump.cc",
+      "base/logging.cc",
+      "base/malloc_arena_pool.cc",
+      "base/membarrier.cc",
+      "base/memfd.cc",
+      "base/memory_region.cc",
+      "base/mem_map.cc",
+      "base/metrics/metrics_common.cc",
+      "base/os_linux.cc",
+      "base/pointer_size.cc",
+      "base/runtime_debug.cc",
+      "base/scoped_arena_allocator.cc",
+      "base/scoped_flock.cc",
+      "base/socket_peer_is_trusted.cc",
+      "base/time_utils.cc",
+      "base/unix_file/fd_file.cc",
+      "base/unix_file/random_access_file_utils.cc",
+      "base/utils.cc",
+      "base/zip_archive.cc"
+    ],
+    "base": [
+      "abi_compatibility.cpp",
+      "chrono_utils.cpp",
+      "file.cpp",
+      "hex.cpp",
+      "logging.cpp",
+      "mapped_file.cpp",
+      "parsebool.cpp",
+      "parsenetaddress.cpp",
+      "posix_strerror_r.cpp",
+      "process.cpp",
+      "properties.cpp",
+      "result.cpp",
+      "stringprintf.cpp",
+      "strings.cpp",
+      "threads.cpp",
+      "test_utils.cpp",
+      "errors_windows.cpp",
+      "utf8.cpp"
+    ],
+    "log": [
+      "log_event_list.cpp",
+      "log_event_write.cpp",
+      "logger_name.cpp",
+      "logger_read.cpp",
+      "logger_write.cpp",
+      "logprint.cpp",
+      "properties.cpp"
+    ],
+    "ziparchive": [
+      "zip_archive.cc",
+      "zip_archive_stream_entry.cc",
+      "zip_cd_entry_map.cc",
+      "zip_error.cpp",
+      "zip_writer.cc"
+    ],
+    "dexfile": [
+      "dex/art_dex_file_loader.cc",
+      "dex/compact_dex_file.cc",
+      "dex/compact_offset_table.cc",
+      "dex/descriptors_names.cc",
+      "dex/dex_file.cc",
+      "dex/dex_file_exception_helpers.cc",
+      "dex/dex_file_layout.cc",
+      "dex/dex_file_loader.cc",
+      "dex/dex_file_tracking_registrar.cc",
+      "dex/dex_file_verifier.cc",
+      "dex/dex_instruction.cc",
+      "dex/modifiers.cc",
+      "dex/primitive.cc",
+      "dex/signature.cc",
+      "dex/standard_dex_file.cc",
+      "dex/type_lookup_table.cc",
+      "dex/utf.cc"
+    ]
+  },
+  "operator_headers": [
+    "arch/instruction_set.h",
+    "base/allocator.h",
+    "base/unix_file/fd_file.h"
+  ],
+  "provenance": [
+    "art/libartbase/Android.bp: common production sources + Windows MemMap storage port",
+    "system/libbase/Android.bp: common production sources minus cmsg.cpp + errors_windows.cpp/utf8.cpp",
+    "system/logging/liblog/Android.bp: seven liblog_sources, no not_windows/event_tag_map.cpp",
+    "system/libziparchive/Android.bp: five original production sources; Windows -mno-ms-bitfields",
+    "art/libdexfile/Android.bp: seventeen common production sources; no not_windows/external/dex_file_ext.cc",
+    "Original ART enum operator generator and pinned aconfig generator"
+  ],
+  "palette_system_backend_supplied": false,
+  "production_configuration": false,
+  "art_library_compile_options": [
+    "-fno-exceptions",
+    "-fno-rtti"
+  ],
+  "dex_operator_headers": [
+    "dex/dex_file.h",
+    "dex/dex_file_layout.h",
+    "dex/dex_instruction.h",
+    "dex/dex_instruction_utils.h",
+    "dex/invoke_type.h"
+  ],
+  "windows_abi": "Clang GNU Windows x64, LLP64; static MinGW C++/winpthreads/zlib; fixed C diagnostic exports only",
+  "dex_trace_configuration": "STATIC_LIB: original upstream Windows static dexfile build mode disables DEXFILE_SCOPED_TRACE. No fake Palette backend."
+}

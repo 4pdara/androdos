@@ -283,6 +283,7 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
         report.resources = resources.stats();
         report.palette = resources.palette_stats();
         report.art_memmap = resources.art_memmap_stats();
+        report.art_dex = resources.art_dex_stats();
         }
         report.tls_cleaned = TlsBinding::current() == nullptr ? 1 : 0;
     } else {
@@ -442,11 +443,12 @@ static void stage_palette_component(const fs::path& source, const fs::path& dest
 int self_test(const std::wstring& fixture) {
     // Inspect untrusted bytes in the controller, but execute them only in the child container.
     const auto modules = ModuleSet::read(fixture); const auto& metadata = modules.files[0]->elf;
-    bool palette_required = false, low4g_required = false, memmap_required = false;
+    bool palette_required = false, low4g_required = false, memmap_required = false, dex_required = false;
     for (const auto& module : modules.files) for (const auto& symbol : module->dynamic.symbols) {
         palette_required |= symbol.section == 0 && symbol.name == "androdos_art_palette";
         low4g_required |= symbol.section == 0 && symbol.name == "androdos_memory_map_low4g";
         memmap_required |= symbol.section == 0 && symbol.name == "androdos_art_memmap_test";
+        dex_required |= symbol.section == 0 && symbol.name == "androdos_art_dex_test";
     }
 #if defined(ANDRODOS_ARM64)
     constexpr uint16_t native_machine = 183;
@@ -474,6 +476,12 @@ int self_test(const std::wstring& fixture) {
             stage_palette_component(source_directory / name, staged);
             set_acl(staged, user, {a, b}, false, false);
         }
+    }
+    if (dex_required) {
+        const auto name = L"AndroDos.ArtDex.dll";
+        const auto staged = runtime / name;
+        stage_palette_component(fs::path(executable_path()).parent_path() / name, staged, "dex");
+        set_acl(staged, user, {a, b}, false, false);
     }
     if (memmap_required) {
         const auto name = L"AndroDos.ArtMemMap.dll";
@@ -515,6 +523,11 @@ int self_test(const std::wstring& fixture) {
          (isolated.result.sync_workers == 10 && isolated.result.sync_tls == 10) ||
          (isolated.result.thread_workers == 10 && isolated.result.thread_tls == 10)) &&
         isolated.resources.live_maps == 0 && isolated.resources.live_bytes == 0 && isolated.resources.live_threads == 0 &&
+        (!dex_required || (isolated.art_dex.version == ADR_DEX_VERSION && isolated.art_dex.passed == 1 &&
+            isolated.art_dex.checks >= 140 && isolated.art_dex.positive_cases == 3 && isolated.art_dex.negative_cases == 9 &&
+            isolated.art_dex.repeat_rounds == 64 && isolated.art_dex.answer_bytecode_verified == 3 &&
+            isolated.art_dex.live_regions == 0 && isolated.art_dex.live_pages == 0 && isolated.art_dex.failure_line == 0 &&
+            isolated.result.resource_value == 42 && isolated.result.resource_denied == 2 && isolated.result.resource_failure_line == 0)) &&
         (!memmap_required || (isolated.art_memmap.version == ADR_MEMMAP_VERSION && isolated.art_memmap.passed == 1 &&
             isolated.art_memmap.checks > 4000 && isolated.art_memmap.anonymous_maps >= 261 &&
             isolated.art_memmap.worker_rounds == 256 && isolated.art_memmap.reservation_splits == 1 &&
@@ -550,6 +563,18 @@ int self_test(const std::wstring& fixture) {
         << ",\"palette_begins\":" << isolated.palette.begins << ",\"palette_ends\":" << isolated.palette.ends
         << ",\"palette_nanos\":" << isolated.palette.nanos << ",\"palette_errors\":" << isolated.palette.errors
         << ",\"palette_cleanup_errors\":" << isolated.palette.cleanup_errors
+        << ",\"art_dex_passed\":" << isolated.art_dex.passed
+        << ",\"art_dex_checks\":" << isolated.art_dex.checks
+        << ",\"art_dex_positive_cases\":" << isolated.art_dex.positive_cases
+        << ",\"art_dex_negative_cases\":" << isolated.art_dex.negative_cases
+        << ",\"art_dex_dex_files\":" << isolated.art_dex.dex_files
+        << ",\"art_dex_classes\":" << isolated.art_dex.classes
+        << ",\"art_dex_methods\":" << isolated.art_dex.methods
+        << ",\"art_dex_answer_bytecode_verified\":" << isolated.art_dex.answer_bytecode_verified
+        << ",\"art_dex_repeat_rounds\":" << isolated.art_dex.repeat_rounds
+        << ",\"art_dex_live_regions\":" << isolated.art_dex.live_regions
+        << ",\"art_dex_live_pages\":" << isolated.art_dex.live_pages
+        << ",\"art_dex_failure_line\":" << isolated.art_dex.failure_line
         << ",\"art_memmap_passed\":" << isolated.art_memmap.passed
         << ",\"art_memmap_checks\":" << isolated.art_memmap.checks
         << ",\"art_memmap_anonymous_maps\":" << isolated.art_memmap.anonymous_maps
