@@ -31,9 +31,10 @@ and Windows 11 ARM64. Consult the workflow checks for results on a given commit.
 
 ## Remaining boundary
 
-This is a native Windows component for the ART platform port. It is not yet
-called from the independent engine's Android ELF graph or tested inside its
-AppContainer. It does not create ART or execute Java. JNI, full bionic,
+The independent engine now includes a finite bridge from Android-target ELF
+to the original palette client in the AppContainer child. The new three-worker
+fixture and acceptance gates are described in [ART-PALETTE-ENGINE.md](ART-PALETTE-ENGINE.md).
+This does not create ART or execute Java. JNI, full bionic,
 thread/stack/signal integration, memory mapping, the broader runtime dependency
 closure and ordinary Android Activity lifecycle still require implementation.
 

@@ -31,6 +31,7 @@ public:
     void* aosp_probe = nullptr;
     void* sync_probe = nullptr;
     void* thread_probe = nullptr;
+    bool uses_palette = false;
     TlsDomain* tls_domain() const { return tls_domain_.get(); }
 };
 // Platform bridge, implemented beside the probe ABI adapters.

@@ -14,6 +14,7 @@
 #define ADR_EBUSY (-16)
 #define ADR_EINVAL (-22)
 #define ADR_EDEADLK (-35)
+#define ADR_ENOSYS (-38)
 #define ADR_ETIMEDOUT (-110)
 #ifdef __cplusplus
 extern "C" {

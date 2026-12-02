@@ -1,5 +1,6 @@
 #pragma once
 #include "probe.h"
+#include "palette_abi.h"
 #include <windows.h>
 #include <string>
 
@@ -30,8 +31,9 @@ struct ChildReport {
     GuestResourceStats resources{};
     uint64_t unlisted_handle_exposed = 0;
     uint64_t secret_environment_exposed = 0;
+    AdrPaletteStats palette{};
 };
-static_assert(sizeof(ChildReport) == 656);
+static_assert(sizeof(ChildReport) == 736);
 std::wstring widen(const std::string& text);
 std::string narrow(const std::wstring& text);
 std::wstring executable_path();

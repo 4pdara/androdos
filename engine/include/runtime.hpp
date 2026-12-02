@@ -1,6 +1,7 @@
 #pragma once
 #include "image.hpp"
 #include "memory.hpp"
+#include "palette.hpp"
 #include <condition_variable>
 #include <thread>
 
@@ -9,13 +10,14 @@ class GuestRuntime {
     struct Task;
     Image& image_;
     MemoryArena memory_;
+    std::unique_ptr<PaletteBridge> palette_;
     mutable std::mutex mutex_;
     std::map<uint64_t, std::shared_ptr<Task>> tasks_;
     uint64_t next_id_ = 1, live_ = 0;
     bool closing_ = false, main_finalized_ = false;
     GuestResourceStats stats_{};
 public:
-    explicit GuestRuntime(Image& image) : image_(image) {}
+    explicit GuestRuntime(Image& image) : image_(image), palette_(image.uses_palette ? std::make_unique<PaletteBridge>() : nullptr) {}
     ~GuestRuntime();
     GuestRuntime(const GuestRuntime&) = delete;
     MemoryArena& memory() { return memory_; }
@@ -25,6 +27,9 @@ public:
     int64_t sync_wake(uint64_t address, uint64_t all);
     int64_t sync_storage(uint64_t address, uint64_t size);
     int64_t clock_ns(uint64_t clock_id);
+    int64_t palette_call(uint64_t operation, uint64_t argument);
+    void palette_thread_exit() noexcept;
+    AdrPaletteStats palette_stats() const { return palette_ ? palette_->stats() : AdrPaletteStats{}; }
     void close() noexcept;
     GuestResourceStats stats() const;
 };

@@ -2,9 +2,9 @@ name: Independent native engine
 on:
   push:
     branches: [main, codex/native-apk-bootstrap]
-    paths: ['engine/**', 'scripts/*engine*', '.github/workflows/native-engine.yml']
+    paths: ['engine/**', 'scripts/*engine*', 'art/windows/palette/**', '.gitattributes', '.github/workflows/native-engine.yml']
   pull_request:
-    paths: ['engine/**', 'scripts/*engine*', '.github/workflows/native-engine.yml']
+    paths: ['engine/**', 'scripts/*engine*', 'art/windows/palette/**', '.gitattributes', '.github/workflows/native-engine.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -80,6 +80,7 @@ jobs:
           path: |
             artifacts/engine-results/*.json
             build-engine/Release/AndroDos.Engine.exe
+            build-engine/Release/AndroDos.ArtPalette.*.dll
             artifacts/engine-fixtures/*${{ matrix.arch }}*.so
             artifacts/engine-fixtures/manifest.json
             artifacts/engine-fixtures/${{ matrix.arch }}/*.so
