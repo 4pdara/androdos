@@ -177,14 +177,16 @@ def main():
         lld = shutil.which('ld.lld-18') or shutil.which('ld.lld')
         if lld is None:
             raise RuntimeError('LLD is required for the native PE TLS image')
-        lld_directory = str(Path(lld).resolve().parent)
+        gcc_runtime = Path(subprocess.check_output(
+            ['x86_64-w64-mingw32-g++', '-print-file-name=libstdc++.a'], text=True).strip()).parent
         report['native_tls_linker_version'] = subprocess.run(
             [lld, '--version'], capture_output=True, text=True, check=True).stdout.strip()
         fault_probe_commands = [
             flags + ['-c', str(REPO / 'art/windows/vm/fault_probe.cpp'),
                      '-o', str(objects / 'fault-probe.o')],
-            ['x86_64-w64-mingw32-g++', '-B' + lld_directory + '/', '-fuse-ld=lld',
-             '-static', '-pthread', str(objects / 'fault-probe.o'),
+            [args.cxx, '--target=x86_64-w64-windows-gnu', '--sysroot=' + args.sysroot,
+             '-fuse-ld=' + lld, '-L' + str(gcc_runtime), '-static', '-pthread',
+             str(objects / 'fault-probe.o'),
              str(fault_object), str(objects / 'windows_fault_windows.cpp.o'),
              str(objects / 'windows_thread_tls.cpp.o'),
              str(objects / 'foundation_base_membarrier.cc.o'), '-lsynchronization',
