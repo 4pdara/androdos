@@ -46,8 +46,10 @@ handlers have compiled, but their recovery paths await an actual VM.
 Read `art/windows/vm/README.md` and use `scripts/art-vm-windows-build.py` to
 reproduce the selected build or collect the remaining runtime compilation
 failures. All probes retain `art_vm_created=false` and `java_executed=false`.
-The unchanged legacy alpha workflow still fails its Win.apk download with
-HTTP 404. Preserve the alpha while the independent engine is unfinished.
+The user subsequently declared the external-engine alpha obsolete. Its Windows
+qualification and publication workflows are now manual historical tooling.
+They do not gate independent-engine changes or publish automatically. Do not
+spend development time repairing that external engine.
 
 The checkpoint below records the earlier session.
 
@@ -79,9 +81,9 @@ The user requested distribution readiness within a week, targeting 9 December
 2026. This is a goal, not a verified delivery promise. Read
 `docs/RELEASE-X64.md` for release gates. The user authorized continued work and
 merging verified changes, and dislikes repeated permission requests. Keep
-communication in clear Hebrew. Preserve the existing alpha until the independent
-engine works; remove/replace it afterward. The obsolete external-engine alpha
-is not the focus of the next implementation step.
+communication in clear Hebrew. The latest product decision retires the old
+external-engine alpha from automatic qualification and publication. Its archived
+source and manual tooling are outside the independent engine's release gates.
 
 ## What was already working before PR #6
 

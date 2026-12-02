@@ -7,6 +7,8 @@
 #include <atomic>
 #include <cerrno>
 #include <initializer_list>
+#include <algorithm>
+#include <limits>
 
 namespace {
 void check(bool condition, const char* name) {
@@ -58,17 +60,111 @@ void* worker(void*) {
     return nullptr;
 }
 
+timespec realtime_after(DWORD milliseconds) {
+    FILETIME now{};
+    GetSystemTimePreciseAsFileTime(&now);
+    const uint64_t ticks = ((uint64_t{now.dwHighDateTime} << 32) | now.dwLowDateTime) +
+                           uint64_t{milliseconds} * 10000;
+    return {static_cast<time_t>(ticks / 10000000 - 11644473600ULL),
+            static_cast<long>(ticks % 10000000 * 100)};
+}
+
+struct HeldThread {
+    HANDLE ready;
+    HANDLE release;
+    DWORD tid = 0;
+};
+
+void* held_worker(void* argument) {
+    auto& held = *static_cast<HeldThread*>(argument);
+    held.tid = GetCurrentThreadId();
+    check(SetEvent(held.ready) != 0 && WaitForSingleObject(held.release, 5000) == WAIT_OBJECT_0,
+          "held worker lifetime");
+    return nullptr;
+}
+
+void exception_reserve_checks() {
+    size_t guaranteed = 73;
+    check(art::windows::EnsureExceptionStackReserve(0, nullptr) == ERROR_INVALID_PARAMETER,
+          "null exception reserve output");
+    check(art::windows::EnsureExceptionStackReserve(std::numeric_limits<size_t>::max(), &guaranteed) ==
+          ERROR_INVALID_PARAMETER && guaranteed == 73, "invalid reserve size preserves output");
+    check(art::windows::EnsureExceptionStackReserve(32 * 1024, &guaranteed) == 0 && guaranteed >= 32 * 1024,
+          "native exception stack guarantee");
+    ULONG native = 0;
+    check(SetThreadStackGuarantee(&native) != 0 && native == guaranteed, "kernel reports exception reserve");
+    const auto first = guaranteed;
+    check(art::windows::EnsureExceptionStackReserve(32 * 1024, &guaranteed) == 0 && guaranteed == first,
+          "exception reserve initialization is idempotent");
+    const auto bounds = inspect_stack();
+    SYSTEM_INFO info{};
+    GetSystemInfo(&info);
+    check(bounds.exception_reserve == guaranteed &&
+          bounds.art_begin == bounds.reserved_begin + guaranteed + info.dwPageSize &&
+          bounds.art_begin < bounds.guard_begin && bounds.art_begin < bounds.end,
+          "ART stack view excludes native exception reserve and terminal guard");
+}
+
+void thread_query_checks() {
+    art::windows::ThreadSnapshot snapshot{73, 17, 19};
+    check(art::windows::QueryThreadSnapshot(0, nullptr) == ERROR_INVALID_PARAMETER,
+          "null native thread snapshot");
+    check(art::windows::QueryThreadSnapshot(UINT64_MAX, &snapshot) == ERROR_INVALID_PARAMETER &&
+          snapshot.priority == 73 && snapshot.kernel_ticks_100ns == 17 && snapshot.user_ticks_100ns == 19,
+          "invalid thread ID preserves output without narrowing");
+    int java_priority = 73;
+    check(art::windows::GetJavaThreadPriority(UINT64_MAX, &java_priority) == ERROR_INVALID_PARAMETER &&
+          java_priority == 73, "invalid priority query preserves output");
+    check(art::windows::SetJavaThreadPriority(0, 0) == ERROR_INVALID_PARAMETER &&
+          art::windows::SetJavaThreadPriority(0, 11) == ERROR_INVALID_PARAMETER &&
+          art::windows::SetJavaThreadPriority(UINT64_MAX, 5) == ERROR_INVALID_PARAMETER,
+          "reject invalid Java priority and native thread ID");
+    const int saved = GetThreadPriority(GetCurrentThread());
+    check(saved != THREAD_PRIORITY_ERROR_RETURN, "initial Windows priority");
+    constexpr int levels[] = {-2, -2, -1, -1, 0, 1, 1, 2, 2, 2};
+    constexpr int canonical[] = {1, 1, 3, 3, 5, 6, 6, 8, 8, 8};
+    for (int priority = 1; priority <= 10; ++priority) {
+        check(art::windows::SetJavaThreadPriority(0, priority) == 0, "set native Java priority");
+        check(GetThreadPriority(GetCurrentThread()) == levels[priority - 1], "Windows kernel priority changed");
+        check(art::windows::GetJavaThreadPriority(GetCurrentThreadId(), &java_priority) == 0 &&
+              java_priority == canonical[priority - 1], "canonical Java priority from native thread ID");
+        check(art::windows::QueryThreadSnapshot(0, &snapshot) == 0 &&
+              snapshot.priority == levels[priority - 1], "native thread snapshot priority");
+    }
+    check(SetThreadPriority(GetCurrentThread(), saved) != 0, "restore Windows priority");
+    HeldThread held{CreateEventW(nullptr, TRUE, FALSE, nullptr), CreateEventW(nullptr, TRUE, FALSE, nullptr)};
+    check(held.ready != nullptr && held.release != nullptr, "create thread lifetime events");
+    pthread_t worker;
+    check(pthread_create(&worker, nullptr, held_worker, &held) == 0 &&
+          WaitForSingleObject(held.ready, 5000) == WAIT_OBJECT_0, "start enumerated thread");
+    std::vector<uint32_t> tids;
+    check(art::windows::EnumerateProcessThreads(nullptr) == ERROR_INVALID_PARAMETER, "null thread enumeration output");
+    check(art::windows::EnumerateProcessThreads(&tids) == 0 &&
+          std::find(tids.begin(), tids.end(), GetCurrentThreadId()) != tids.end() &&
+          std::find(tids.begin(), tids.end(), held.tid) != tids.end(), "enumerate main and held native thread");
+    check(art::windows::QueryThreadSnapshot(held.tid, &snapshot) == 0, "query live worker by ID");
+    check(art::windows::SetJavaThreadPriority(held.tid, 1) == 0 &&
+          art::windows::IsLowPriorityThread(held.tid), "low-priority suspension timeout policy");
+    check(art::windows::SetJavaThreadPriority(held.tid, 5) == 0 &&
+          !art::windows::IsLowPriorityThread(held.tid), "normal-priority suspension timeout policy");
+    check(SetEvent(held.release) != 0 && pthread_join(worker, nullptr) == 0, "finish enumerated worker");
+    CloseHandle(held.ready);
+    CloseHandle(held.release);
+}
+
 struct WaitGroup {
     alignas(4) volatile int word = 0;
     std::atomic<unsigned> ready{0};
+    bool absolute = false;
 };
 
 void* waiter(void* argument) {
     auto& group = *static_cast<WaitGroup*>(argument);
     group.ready.fetch_add(1);
-    const timespec timeout{2, 0};
+    const timespec timeout = group.absolute ? realtime_after(2000) : timespec{2, 0};
     while (InterlockedCompareExchange(reinterpret_cast<volatile LONG*>(&group.word), 0, 0) == 0) {
-        const int status = art::windows::Wait(&group.word, 0, &timeout);
+        const int status = group.absolute ? art::windows::WaitUntil(&group.word, 0, &timeout) :
+                                            art::windows::Wait(&group.word, 0, &timeout);
         check(status == 0 || errno == EAGAIN, "wake reaches waiting worker");
     }
     return nullptr;
@@ -83,8 +179,28 @@ void wait_checks() {
     const auto start = GetTickCount64();
     check(art::windows::Wait(&word, 0, &timeout) == -1 && errno == ETIMEDOUT, "wait timeout");
     check(GetTickCount64() - start >= 20, "wait preserves relative deadline");
-    for (const unsigned count : {1u, 8u}) {
+    const timespec expired{0, 0};
+    check(art::windows::WaitUntil(&word, 0, nullptr) == -1 && errno == EINVAL &&
+          art::windows::WaitUntil(&word, 0, &invalid) == -1 && errno == EINVAL,
+          "invalid absolute deadline");
+    check(art::windows::WaitUntil(&word, 1, &expired) == -1 && errno == EAGAIN,
+          "absolute mismatch precedes expiry");
+    check(art::windows::WaitUntil(&word, 0, &expired) == -1 && errno == ETIMEDOUT,
+          "expired realtime deadline");
+    const auto absolute = realtime_after(40);
+    int result;
+    do { result = art::windows::WaitUntil(&word, 0, &absolute); } while (result == 0);
+    // A forward realtime adjustment may legitimately expire this wait early
+    // in monotonic time. The contract is the wall-clock deadline below.
+    check(errno == ETIMEDOUT, "absolute realtime deadline expires");
+    const auto after = realtime_after(0);
+    check(after.tv_sec > absolute.tv_sec ||
+          (after.tv_sec == absolute.tv_sec && after.tv_nsec >= absolute.tv_nsec),
+          "absolute wait does not expire before realtime deadline");
+    for (const bool absolute_wait : {false, true}) {
+      for (const unsigned count : {1u, 8u}) {
         WaitGroup group;
+        group.absolute = absolute_wait;
         pthread_t threads[8]{};
         for (unsigned i = 0; i < count; ++i) {
             check(pthread_create(&threads[i], nullptr, waiter, &group) == 0, "create waiter");
@@ -98,6 +214,7 @@ void wait_checks() {
         InterlockedExchange(reinterpret_cast<volatile LONG*>(&group.word), 1);
         art::windows::Wake(&group.word, count > 1);
         for (unsigned i = 0; i < count; ++i) check(pthread_join(threads[i], nullptr) == 0, "join waiter");
+      }
     }
 }
 }  // namespace
@@ -118,8 +235,12 @@ int main() {
     check(after.reserved_begin == main_stack.reserved_begin && after.end == main_stack.end,
           "worker stacks separate from main stack");
     wait_checks();
+    thread_query_checks();
+    exception_reserve_checks();
     std::puts("{\"passed\":true,\"worker_rounds\":8,\"native_stack_growth\":true,"
               "\"guard_preserved\":true,\"thread_cpu_accounting\":true,"
-              "\"address_wait_wake\":true,"
+              "\"address_wait_wake\":true,\"absolute_realtime_waits\":true,"
+              "\"native_thread_enumeration\":true,\"java_priority_policy\":true,"
+              "\"exception_stack_reserve\":true,\"art_stack_excludes_native_reserve\":true,"
               "\"art_vm_created\":false,\"java_executed\":false}");
 }

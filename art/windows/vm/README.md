@@ -1,7 +1,7 @@
 # Windows x64 ART runtime port
 
 `scripts/art-vm-windows-build.py` builds the verified DEX foundation in a fresh
-directory, applies `runtime-layout.patch` and `runtime-platform.patch` to its private source
+directory, applies `runtime-layout.patch`, `runtime-platform.patch` and `runtime-thread.patch` to its private source
 copy, applies
 the existing frozen JNI/runtime-image security backports, and runs the original
 AOSP assembly-layout generator with the Windows target compiler. The source
@@ -9,7 +9,11 @@ revision is `ed6c006bd06ae060bd9698fd2cb25c4865512ec3`.
 
 Build the subset used by CI with the DEX build prerequisites and `patch`
 and LLD 18 installed. The compiler, sysroot and GoogleTest header arguments match those
-of `scripts/art-dex-windows-build.py`.
+of `scripts/art-dex-windows-build.py`. `--elf-header` defaults to the installed
+`/usr/include/elf.h`. The builder copies this file-format metadata header alone
+into a private include directory, checks that its only include is `stdint.h`,
+and records its hash. Integer types come from the Windows sysroot. The host
+Unix include directory is never added to the cross compiler's include paths.
 
 ```sh
 python3 scripts/art-vm-windows-build.py \
@@ -18,10 +22,11 @@ python3 scripts/art-vm-windows-build.py \
   --output artifacts/windows-vm \
   --sources monitor_pool.cc base/mutex.cc monitor.cc \
     interpreter/interpreter.cc interpreter/interpreter_switch_impl0.cc \
-    jni/jni_internal.cc gc/heap.cc fault_handler.cc arch/x86/fault_handler_x86.cc
+    jni/jni_internal.cc gc/heap.cc fault_handler.cc arch/x86/fault_handler_x86.cc \
+    thread.cc thread_list.cc
 ```
 
-This compiles nine original runtime translation units, six Windows platform
+This compiles eleven original runtime translation units, six Windows platform
 units and the Windows replacement for the foundation memory-barrier object. `report.json` retains each command, source/object
 hash, failure, security backport and generated layout header. Omit `--sources`
 to attempt all 237 sources in the runtime profile and collect the remaining
@@ -29,7 +34,18 @@ port failures. Failed compilation gives a nonzero exit status.
 
 Run the resulting `thread-probe.exe` on Windows. It exercises stack growth,
 preservation of the OS guard page, thread CPU accounting across eight workers,
-wait value mismatch, relative timeout, and single/all wake operations. The DEX
+wait value mismatch, relative and absolute realtime deadlines, and single/all
+wake operations. Absolute waits recheck the wall clock across bounded native
+timeout chunks. It also exercises native thread enumeration, CPU/priority
+snapshots, invalid-ID output preservation, and the existing five-level Windows
+policy for Java priorities 1 through 10. Tests compare the resulting priorities
+with Windows kernel queries and restore them afterward. The exception-stack check requests and queries Windows' native stack guarantee
+and verifies that the moving guard remains intact. The lower stack bound
+advertised to ART excludes that guarantee and the terminal OS guard page,
+before ART adds its own overflow-throw reserve. The OS owns this monotonic
+reserve across ART detach/reattach and releases it when the OS thread exits.
+System clock changes are not applied by the probe. Native/managed stack-overflow
+recovery is not exercised. The DEX
 Windows workflow runs this probe before its DEX and AppContainer acceptance.
 
 ## Platform changes
@@ -86,7 +102,14 @@ are recorded by the original `membarrier` interface.
 
 Implicit ART stack protection is rejected during Windows stack initialization
 while integration with the moving OS guard remains incomplete. Full thread
-bootstrap, ELF/unwinder and native-library loading dependencies, remaining
+bootstrap execution, ELF/unwinder and native-library loading dependencies, remaining
 memory operations and ART assembly calling conventions still require work.
 Managed null, stack-overflow and suspension recovery await the VM and assembly
 port. There is no linked Windows ART VM or Java execution result at this stage.
+
+The original thread and thread-list sources now compile, including their native
+TLS attach/detach bindings. Compilation does not execute those bindings or
+resolve their remaining unwinder/runtime dependencies. Implicit ART stack
+protection returns an explicit unsupported result on Windows and is rejected
+at stack initialization. Windows scheduler dumps report native priorities and
+100 ns CPU ticks rather than querying Linux procfs.

@@ -40,7 +40,7 @@ jobs:
       - name: Compile original Windows DEX and ZIP implementation
         run: python3 scripts/art-dex-windows-build.py --snapshot artifacts/windows-art-snapshot --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-dex
       - name: Compile original ART core and Windows platform methods
-        run: python3 scripts/art-vm-windows-build.py --snapshot artifacts/windows-art-snapshot --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-vm --sources monitor_pool.cc base/mutex.cc monitor.cc interpreter/interpreter.cc interpreter/interpreter_switch_impl0.cc jni/jni_internal.cc gc/heap.cc fault_handler.cc arch/x86/fault_handler_x86.cc
+        run: python3 scripts/art-vm-windows-build.py --snapshot artifacts/windows-art-snapshot --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-vm --sources monitor_pool.cc base/mutex.cc monitor.cc interpreter/interpreter.cc interpreter/interpreter_switch_impl0.cc jni/jni_internal.cc gc/heap.cc fault_handler.cc arch/x86/fault_handler_x86.cc thread.cc thread_list.cc
       - name: Build genuine Android ELF acceptance fixtures
         run: |
           python3 scripts/audit-engine-aosp.py --output artifacts/engine-fixtures/aosp-source-audit.json --checkout-dir artifacts/aosp-source-cache
@@ -54,6 +54,7 @@ jobs:
             artifacts/windows-vm/report.json
             artifacts/windows-vm/*.log
             artifacts/windows-vm/generated/asm_defines.h
+            artifacts/windows-vm/metadata/elf.h
             artifacts/windows-vm/thread-probe.exe
             artifacts/windows-vm/fault-probe.exe
             artifacts/windows-vm/objects/*.log
@@ -81,7 +82,7 @@ jobs:
         with:
           name: art-dex-windows-build
           path: artifacts
-      - name: Verify native thread CPU accounting and stack growth
+      - name: Verify native ART thread waits, priorities and stack services
         shell: pwsh
         run: |
           & artifacts/windows-vm/thread-probe.exe | Tee-Object -FilePath artifacts/thread-platform-result.json

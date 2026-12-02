@@ -27,6 +27,8 @@ def main():
     parser.add_argument('--cxx', default='clang++-18')
     parser.add_argument('--sysroot', default='/usr/x86_64-w64-mingw32')
     parser.add_argument('--gtest-header', default='/usr/include/gtest/gtest_prod.h')
+    parser.add_argument('--elf-header', default='/usr/include/elf.h',
+                        help='Installed platform-neutral ELF format definitions; no Unix runtime headers')
     parser.add_argument('--jobs', type=int, default=2)
     parser.add_argument('--sources', nargs='+', help='Selected runtime sources from the pinned profile')
     args = parser.parse_args()
@@ -63,7 +65,7 @@ def main():
         report['foundation_report_sha256'] = sha256(dex / 'report.json')
         source = dex / 'source'
         patches = [REPO / 'art/windows/vm' / name
-                   for name in ('runtime-layout.patch', 'runtime-platform.patch')]
+                   for name in ('runtime-layout.patch', 'runtime-platform.patch', 'runtime-thread.patch')]
         members = []
         for patch in patches:
             entries = re.findall(r'^diff --git a/(\S+) b/\1$', patch.read_text(), re.MULTILINE)
@@ -85,10 +87,24 @@ def main():
                                cwd=source, capture_output=True, text=True, check=True)
         report['patch_sha256'] = sha256(patches[0])
         report['platform_patch_sha256'] = sha256(patches[1])
+        report['thread_patch_sha256'] = sha256(patches[2])
         for row in report['patches']:
             row['compiled_sha256'] = sha256(source / row['file'])
         command = next(row['command'] for row in foundation['commands'] if row['case'] == 'provider-compile')
         flags = command[:command.index('-c')]
+        # Only the ELF file-format header is copied. Its integer types resolve
+        # through the Windows sysroot; never add the host /usr/include directory.
+        elf_header = Path(args.elf_header).resolve()
+        elf_text = elf_header.read_text()
+        elf_includes = re.findall(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]', elf_text, re.MULTILINE)
+        if elf_includes != ['stdint.h']:
+            raise ValueError('ELF metadata header must include only stdint.h')
+        metadata = out / 'metadata'
+        metadata.mkdir()
+        shutil.copyfile(elf_header, metadata / 'elf.h')
+        report['elf_metadata_header'] = {'source': str(elf_header), 'sha256': sha256(metadata / 'elf.h'),
+                                         'runtime_dependency': False}
+        flags += ['-I', str(metadata)]
         flags += ['-Wno-invalid-offsetof', '-DBUILDING_LIBART', '-DNOGDI', '-DNOUSER',
                   '-I', str(source / 'art/compiler/export'),
                   '-I', str(REPO / 'art/windows/vm')]
