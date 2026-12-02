@@ -67,7 +67,7 @@ A missing adjacent package cannot fall back to a provider in CWD/PATH.
 The DLL runs the actual MemMap operations and returns a fixed 96-byte C
 statistics record. The original class is not reconstructed in MSVC. The main
 ELF probe ABI remains 7; the jointly rebuilt internal child report grows from
-848 bytes including the native memory record (previously 752 bytes).
+752 to 848 bytes including the native memory record.
 
 ## Acceptance
 

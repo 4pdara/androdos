@@ -1,7 +1,7 @@
 name: Original ART MemMap on Windows x64
 on:
   push:
-    branches: [main, codex/art-memmap-windows]
+    branches: [main]
     paths: ['art/windows/memmap/**', 'engine/**', 'scripts/art-memmap-*.py', 'scripts/*engine*', 'art/source-inputs.lock.json', '.github/workflows/art-memmap-windows.yml']
   pull_request:
     paths: ['art/windows/memmap/**', 'engine/**', 'scripts/art-memmap-*.py', 'scripts/*engine*', 'art/source-inputs.lock.json', '.github/workflows/art-memmap-windows.yml']
@@ -18,10 +18,16 @@ jobs:
           persist-credentials: false
       - name: Install Windows cross compiler
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64-posix clang-18 lld-18
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update -qq
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends g++-mingw-w64-x86-64-posix clang-18 lld-18
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        id: original-snapshot
+        with:
+          path: artifacts/memmap-snapshot
+          key: art-memmap-originals-${{ hashFiles('art/source-inputs.lock.json', 'scripts/art-source-snapshot.py') }}
       - name: Verify original source snapshot
-        run: python3 scripts/art-source-snapshot.py --output artifacts/memmap-snapshot
+        if: steps.original-snapshot.outputs.cache-hit != 'true'
+        run: python3 scripts/art-memmap-fetch.py --output artifacts/memmap-snapshot
       - name: Compile original ART memory map for Windows
         run: python3 scripts/art-memmap-build.py --snapshot artifacts/memmap-snapshot --output artifacts/art-memmap
       - name: Build genuine Android ELF acceptance fixtures

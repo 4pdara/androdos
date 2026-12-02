@@ -83,6 +83,8 @@ includes = ['art', 'art/libartbase', 'art/libartbase/base', 'art/runtime', 'art/
             'system/libziparchive/incfs_support/include',
             'system/unwinding/libunwindstack/include']
 compiler = 'clang++-18'
+report['compiler_version'] = subprocess.check_output([compiler, '--version'], text=True)
+report['linker_driver_version'] = subprocess.check_output(['x86_64-w64-mingw32-g++', '--version'], text=True)
 gcc_dir = Path(subprocess.check_output(['x86_64-w64-mingw32-g++', '-print-file-name=libstdc++.a'], text=True).strip()).parent
 common = [compiler, '--target=x86_64-w64-windows-gnu', '--sysroot=/usr/x86_64-w64-mingw32',
           '-std=c++20', '-O2', '-DNDEBUG', '-D_FILE_OFFSET_BITS=64', '-DART_PAGE_SIZE_AGNOSTIC=1',
