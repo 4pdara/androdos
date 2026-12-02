@@ -61,11 +61,11 @@ DynamicInfo::DynamicInfo(std::span<const uint8_t> bytes, const ElfFile& elf, boo
             if (tag == 0) { ended = true; break; }
             if (tag == 1) { needed_offsets.push_back(value); continue; }
             // This milestone deliberately implements a small ABI subset. Never
-            // silently skip search paths, TLS, versions, packed relocs or fini.
+            // silently skip search paths, unsupported versions, APS2 or fini.
             switch (tag) {
             case 2: case 3: case 4: case 5: case 6: case 7: case 8: case 9:
             case 10: case 11: case 12: case 14: case 20: case 21: case 23:
-            case 24: case 25: case 27: case 30: case 0x6ffffef5:
+            case 24: case 25: case 27: case 30: case 35: case 36: case 37: case 0x6ffffef5:
             case 0x6ffffff9: case 0x6ffffffb: break;
             case 0x6ffffff0: case 0x6ffffffe: case 0x6fffffff:
                 if (!native_activity) throw ElfError("Versioned ELF is outside the probe ABI");
@@ -195,6 +195,16 @@ DynamicInfo::DynamicInfo(std::span<const uint8_t> bytes, const ElfFile& elf, boo
         symbols.push_back(std::move(s));
     }
     std::map<uint64_t, uint64_t> targets;
+    auto reserve_target = [&](uint64_t target, uint64_t width) {
+        if (!elf.covers(target, width, 2)) throw ElfError("ELF relocation is outside a permitted segment");
+        // RELA, PLT and expanded RELR share one write set. This must also
+        // reject partial overlaps, before any image can execute code.
+        auto next = targets.lower_bound(target);
+        if ((next != targets.end() && next->first - target < width) ||
+            (next != targets.begin() && target < std::prev(next)->second))
+            throw ElfError("Overlapping ELF relocation targets");
+        targets.emplace(target, target + width);
+    };
     auto read_rela = [&](uint64_t address, uint64_t size) {
         if (size == 0) return;
         if (size % 24 != 0 || size / 24 > 65536 - relocations.size()) throw ElfError("Invalid ELF RELA size");
@@ -211,12 +221,7 @@ DynamicInfo::DynamicInfo(std::span<const uint8_t> bytes, const ElfFile& elf, boo
                 (type == 1028 || type == 1029 || type == 1031);
             if (!relative && !symbolic && !tls) throw ElfError("Unsupported ELF relocation type");
             const uint64_t width = type == 1031 ? 16 : 8;
-            if (!elf.covers(target, width, 2)) throw ElfError("ELF relocation is outside a permitted segment");
-            // Reject partially overlapping writes as well as exact duplicates.
-            auto next = targets.lower_bound(target);
-            if ((next != targets.end() && next->first - target < width) ||
-                (next != targets.begin() && target < std::prev(next)->second)) throw ElfError("Overlapping ELF relocation targets");
-            targets.emplace(target, target + width);
+            reserve_target(target, width);
             if ((relative && (index != 0 || !elf.covers(addend, 1, 4))) || (symbolic && (index == 0 || index >= count)) || (tls && index >= count))
                 throw ElfError("Invalid ELF relocation symbol or addend");
             if (tls && ((index == 0 && !elf.tls) || (index != 0 && symbols[index].type != 6)))
@@ -234,9 +239,58 @@ DynamicInfo::DynamicInfo(std::span<const uint8_t> bytes, const ElfFile& elf, boo
         read_rela(get(23), get(2));
     }
     const auto relative_count = get(0x6ffffff9);
-    if (relative_count > relocations.size()) throw ElfError("Invalid ELF RELACOUNT");
-    for (size_t i = 0; i < static_cast<size_t>(relative_count); ++i)
-        if (relocations[i].symbol != 0) throw ElfError("Invalid ELF RELACOUNT order");
+    if (relative_count > get(8) / 24) throw ElfError("Invalid ELF RELACOUNT");
+    if (relative_count != 0) {
+        const auto table = file_offset(elf, get(7), get(8));
+        for (uint64_t i = 0; i < relative_count; ++i)
+            // Count the original records, including NONE entries that are not
+            // retained in the expanded write set; PLT/RELR cannot satisfy it.
+            if (ElfFile::u64(bytes, table + i * 24 + 8) != (elf.machine == 62 ? 8u : 1027u))
+                throw ElfError("Invalid ELF RELACOUNT order");
+    }
+    if (tags.contains(35) || tags.contains(36) || tags.contains(37)) {
+        if (!tags.contains(35) || !tags.contains(36) || !tags.contains(37) || get(37) != 8 ||
+            get(35) % 8 != 0 || get(35) / 8 > 65536 || get(36) % 8 != 0)
+            throw ElfError("Invalid ELF RELR tags or size");
+        const auto rela_count = relocations.size();
+        const auto table = get(35) == 0 ? 0 : file_offset(elf, get(36), get(35));
+        uint64_t cursor = 0;
+        bool anchored = false;
+        auto append_relative = [&](uint64_t target) {
+            if (relocations.size() >= 65536) throw ElfError("Expanded ELF RELR exceeds relocation budget");
+            reserve_target(target, 8);
+            // Implicit addends come from the original loaded image, including
+            // zero-filled bytes when the word straddles .data and .bss.
+            uint64_t addend = 0;
+            for (const auto& segment : elf.segments) {
+                if (segment.type != 1 || target < segment.address || target - segment.address >= segment.memory_size) continue;
+                const auto delta = target - segment.address;
+                const auto available = delta < segment.file_size ? std::min(uint64_t(8), segment.file_size - delta) : 0;
+                for (uint64_t i = 0; i < available; ++i)
+                    addend |= uint64_t(bytes[static_cast<size_t>(segment.offset + delta + i)]) << (8 * i);
+                break;
+            }
+            if (!elf.covers(addend, 1, 4)) throw ElfError("Invalid ELF RELR implicit addend");
+            relocations.push_back({target, addend, elf.machine == 62 ? 8u : 1027u, 0});
+        };
+        for (uint64_t o = 0; o < get(35); o += 8) {
+            const auto word = ElfFile::u64(bytes, table + o);
+            if ((word & 1) == 0) {
+                append_relative(word);
+                cursor = word + 8; // append_relative already bounded this write.
+                anchored = true;
+            } else {
+                if (!anchored || cursor > ElfFile::max_image || 63 * 8 > ElfFile::max_image - cursor)
+                    throw ElfError("Invalid ELF RELR bitmap cursor");
+                for (unsigned bit = 1; bit < 64; ++bit)
+                    if ((word & (uint64_t(1) << bit)) != 0) append_relative(cursor + uint64_t(bit - 1) * 8);
+                cursor += 63 * 8;
+            }
+        }
+        // gABI requires RELR before RELA. Image consumes the same validated
+        // relative-relocation representation and retains its W^X/RELRO gates.
+        std::rotate(relocations.begin(), relocations.begin() + static_cast<std::ptrdiff_t>(rela_count), relocations.end());
+    }
     init = get(12); init_array = get(25); init_array_size = get(27);
     if (init != 0 && !elf.covers(init, 1, 1)) throw ElfError("Initializer is outside executable segments");
     if (tags.contains(25) != tags.contains(27) || init_array_size % 8 != 0 || init_array_size > 8192 ||

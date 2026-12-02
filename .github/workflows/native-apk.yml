@@ -4,6 +4,8 @@ on:
     branches: [main, codex/native-apk-bootstrap]
     paths: ['engine/**', 'src/AndroDos.NativeApkDemo/**', 'samples/native-activity/**', 'scripts/*native-apk*', 'tests/AndroDos.NativeApkDemo.Tests/**', '.github/workflows/native-apk.yml']
   workflow_dispatch:
+  pull_request:
+    paths: ['engine/**', 'src/AndroDos.NativeApkDemo/**', 'samples/native-activity/**', 'scripts/*native-apk*', 'tests/AndroDos.NativeApkDemo.Tests/**', '.github/workflows/native-apk.yml']
 permissions:
   contents: read
 env:

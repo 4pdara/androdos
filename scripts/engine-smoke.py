@@ -50,6 +50,13 @@ assert proof["host_read"] == -5 and proof["peer_read"] == -5
 assert proof["own_written"] == proof["own_read"] == len(b"androdos-private-data\n")
 assert proof["relative_relocations"] > 0 and proof["profiles_removed"] and proof["workspace_removed"]
 assert proof["secret_environment_exposed"] == proof["unlisted_handle_exposed"] == 0
+relr = json.loads(run("packed-relr-pointers-in-appcontainer", ["self-test", fixtures / f"probe-relr-{a.arch}.so"]).stdout)
+assert relr["passed"] and relr["appcontainer"] == 1 and relr["sid_verified_by_parent"]
+assert relr["relative_relocations"] >= 130 and relr["loaded_modules"] == 1
+assert relr["own_written"] == relr["own_read"] == len(b"androdos-private-data\n")
+assert relr["host_read"] == relr["peer_read"] == -5
+assert relr["secret_environment_exposed"] == relr["unlisted_handle_exposed"] == 0
+assert relr["profiles_removed"] and relr["workspace_removed"]
 guard = run("no-unrestricted-guest-fallback", ["--internal-guest", "--sid", "S-1-15-2-0"], False)
 assert "requires the expected AppContainer token" in guard.stderr
 original = guest.read_bytes()

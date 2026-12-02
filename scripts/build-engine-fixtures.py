@@ -24,6 +24,18 @@ for arch, target in [("x64", "x86_64-linux-android23"), ("arm64", "aarch64-linux
     assert "RELATIVE" in headers, "Fixture must exercise real ELF relocation"
     manifest.append({"architecture": arch, "file": path.name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
                      "compiler_command": command, "purpose": "freestanding probe ABI; not an APK or ART"})
+    # Genuine Android-target RELR, including multiple bitmap windows.
+    relr = output / f"probe-relr-{arch}.so"
+    relr_command = [str(root / "engine/fixtures/relr_guest.c") if x == str(root / "engine/fixtures/guest.c")
+                    else str(relr) if x == str(path)
+                    else "-Wl,--pack-dyn-relocs=relr" if x == "-Wl,--pack-dyn-relocs=none"
+                    else x for x in command]
+    subprocess.run(relr_command, check=True)
+    relr_headers = subprocess.check_output(["readelf", "-W", "-h", "-l", "-d", "-r", str(relr)], text=True)
+    relr.with_suffix(".readelf.txt").write_text(relr_headers)
+    assert "(RELR)" in relr_headers and "(RELRSZ)" in relr_headers and "(RELRENT)" in relr_headers
+    manifest.append({"architecture": arch, "file": relr.name, "sha256": hashlib.sha256(relr.read_bytes()).hexdigest(),
+                     "compiler_command": relr_command, "purpose": "130 real relative pointers packed as standard ELF64 RELR"})
     for define, suffix in [("ANDRODOS_FAULT_PROBE", "fault"), ("ANDRODOS_HANG_PROBE", "hang")]:
         negative = output / f"probe-{arch}-{suffix}.so"
         altered = [str(negative) if x == str(path) else x for x in command] + ["-D" + define]
