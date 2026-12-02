@@ -6,12 +6,15 @@ contract, including an exclusive end fitting in 32 bits. AndroDos now adds
 one prerequisite to its existing experimental resource ABI:
 `androdos_memory_map_low4g(size, protection)`.
 
-The Windows provider uses `VirtualAlloc2` with `MEM_ADDRESS_REQUIREMENTS`.
-The kernel chooses a free range between 64 KiB and `0xfffeffff` inclusive,
-excluding the final 64 KiB so the exclusive end remains below 4 GiB. No
-caller-selected address, existing mapping replacement or unrestricted retry is
-allowed. Failure to find low address space returns ENOMEM. The provider checks
-the full resulting range before registering it.
+The Windows provider queries free candidates with VirtualQuery and reserves an
+exact allocation-granularity-aligned base with VirtualAlloc. A reservation
+never replaces existing mappings. Concurrent reservations can invalidate a
+candidate; retries advance monotonically and are bounded to 65,536 queries.
+The accepted interval starts at the system allocation granularity (64 KiB on
+supported hosts) and excludes the final 64 KiB below 4 GiB, keeping the exclusive
+end below 4 GiB. No caller-selected address or unrestricted fallback is allowed.
+Failure to find low address space returns ENOMEM. The provider checks the full
+resulting range before registering it. This does not require VirtualAlloc2.
 
 The existing 4 MiB per-map, 16 MiB live-byte and 16-live-map limits apply jointly
 to normal and low-address allocations. W+X is rejected. Page protection,
@@ -54,5 +57,5 @@ to report `art:false`, `jni:false` and `android_apk:false`.
 
 Sources:
 [pinned original MemMap](https://github.com/GrapheneOS/platform_art/blob/ed6c006bd06ae060bd9698fd2cb25c4865512ec3/libartbase/base/mem_map.cc),
-[VirtualAlloc2](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualalloc2),
-[address requirements](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-mem_address_requirements).
+[VirtualAlloc](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualalloc),
+[VirtualQuery](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualquery).

@@ -44,18 +44,32 @@ int64_t MemoryArena::allocate(uint64_t bytes, uint64_t flags, bool low4g) {
     Region region{bytes, std::vector<uint8_t>(static_cast<size_t>(bytes / 4096), static_cast<uint8_t>(flags)), 0};
     void* address = nullptr;
     if (low4g) {
-        // The kernel chooses an unoccupied range atomically. Never replace
-        // an existing mapping or retry without the address restriction.
-        MEM_ADDRESS_REQUIREMENTS range{};
-        range.LowestStartingAddress = reinterpret_cast<void*>(UINT64_C(0x10000));
-        // Exclude the final allocation-granularity block so ART's exclusive
-        // end, as well as every usable byte, fits in a 32-bit address.
-        range.HighestEndingAddress = reinterpret_cast<void*>(UINT64_C(0xfffeffff));
-        MEM_EXTENDED_PARAMETER parameter{};
-        parameter.Type = MemExtendedParameterAddressRequirements;
-        parameter.Pointer = &range;
-        address = VirtualAlloc2(nullptr, nullptr, static_cast<SIZE_T>(bytes), MEM_RESERVE | MEM_COMMIT,
-            native_protection(flags), &parameter, 1);
+        // Query candidates, then reserve an exact free address atomically.
+        // Bound retries under concurrent allocation; never replace a mapping
+        // and never retry above the low-address limit.
+        constexpr uint64_t ceiling = UINT64_C(0xffff0000);
+        SYSTEM_INFO system{}; GetSystemInfo(&system);
+        const uint64_t granularity = system.dwAllocationGranularity;
+        uint64_t cursor = granularity;
+        for (unsigned attempt = 0; attempt < 65536 && cursor < ceiling; ++attempt) {
+            MEMORY_BASIC_INFORMATION candidate{};
+            if (VirtualQuery(reinterpret_cast<void*>(cursor), &candidate, sizeof(candidate)) != sizeof(candidate)) break;
+            const auto candidate_base = reinterpret_cast<uint64_t>(candidate.BaseAddress);
+            if (candidate.RegionSize > UINT64_MAX - candidate_base) break;
+            const auto next = candidate_base + candidate.RegionSize;
+            if (next <= cursor) break;
+            const auto end = std::min(next, ceiling);
+            const auto start = (cursor + granularity - 1) & ~(granularity - 1);
+            if (candidate.State == MEM_FREE && start < end && bytes <= end - start) {
+                address = VirtualAlloc(reinterpret_cast<void*>(start), static_cast<SIZE_T>(bytes),
+                    MEM_RESERVE | MEM_COMMIT, native_protection(flags));
+                if (address) break;
+                // A racing reservation can occupy the selected base. Other
+                // failures (e.g. commit exhaustion) do not justify rescanning.
+                if (GetLastError() != ERROR_INVALID_ADDRESS) break;
+                cursor = start + granularity;
+            } else cursor = next;
+        }
     } else {
         address = VirtualAlloc(nullptr, static_cast<SIZE_T>(bytes), MEM_RESERVE | MEM_COMMIT, native_protection(flags));
     }
