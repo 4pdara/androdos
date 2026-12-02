@@ -11,6 +11,9 @@ permissions:
 env:
   PYTHONUTF8: '1'
 jobs:
+  original-art-dex:
+    if: github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/art-dex-windows.yml
   fixtures:
     runs-on: ubuntu-24.04
     timeout-minutes: 10

@@ -7,6 +7,13 @@ inspects the official D8 fixture's constant-return instructions. It does not
 create an ART VM or execute Java bytecode. Returning the diagnostic value 42
 from the guest fixture reports successful checks; it is not a Java result.
 
+Qualification status on 2 December 2026: local Clang 19 cross-compilation and PE
+link/inspection pass. The three portable engine suites pass with ASan/UBSan;
+LeakSanitizer is disabled because the current host runs under ptrace. Actual
+Windows standalone and AppContainer acceptance is pending: GitHub has not
+started any check for this development branch. This document describes the
+implemented acceptance, not a claim that those Windows checks have passed.
+
 The original source revision is ART
 `ed6c006bd06ae060bd9698fd2cb25c4865512ec3`. `art/source-inputs.lock.json`
 pins every source archive. The builder verifies every source-manifest member
@@ -75,3 +82,22 @@ toolchain. Run `scripts/art-dex-windows-tests.py` on actual Windows; a successfu
 cross-build alone is not Windows runtime proof. Full Windows ART VM, Java/JNI,
 thread/stack/GC support, Android framework services, generic application launch,
 Google services and distribution qualification remain separate release gates.
+
+Manual CI entry point: run the existing **Independent native engine** workflow
+with **Run workflow → codex/art-dex-windows**. Its `workflow_dispatch` path also
+calls this stage's reusable original-DEX workflow, so the new workflow need not
+be merged into main just to obtain its first Windows qualification.
+
+## Next Windows VM boundary
+
+A local Clang 19 Windows syntax preflight of the pinned original `thread.cc`,
+`base/mutex.cc`, `runtime.cc`, `jni/jni_internal.cc`, `gc/heap.cc`,
+`interpreter/interpreter.cc` and `fault_handler.cc` still fails. Initial
+diagnostics include the missing `uint` alias, `posix_memalign`, and POSIX
+`siginfo_t`. A concrete ABI problem is `mirror::Class::clinit_thread_id_`:
+MinGW x64 defines `pid_t` as 64 bits, while the original managed Class layout
+requires exactly 32 bits and its static assertion correctly rejects the build.
+Do not bypass that assertion or redefine Windows as LP64. The Windows thread-ID
+representation must preserve the managed layout, and the allocation/fault
+contracts need real native implementations. This is an initial diagnostic,
+not a complete VM port/dependency audit or a successful Windows runtime build.
