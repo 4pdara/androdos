@@ -121,7 +121,7 @@ void run_checks() {
     auto truncated = original; truncated.resize(16); negative(truncated, "truncated");
     auto bad = original; bad[0] = 'X'; negative(bad, "Expected valid zip or dex");
     bad = original; bad[8] ^= 1; negative(bad, "checksum");
-    for (const auto& item : {std::pair<size_t, const char*>{40, "endian_tag"}, {36, "header size"},
+    for (const auto& item : {std::pair<size_t, const char*>{40, "endian_tag"}, {36, "Header size is"},
             {32, "File size is"}, {52, "map"}}) {
         bad = original;
         const uint32_t value = item.first == 32 || item.first == 52 ? static_cast<uint32_t>(bad.size() + 64) : 0;
