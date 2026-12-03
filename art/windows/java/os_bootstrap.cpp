@@ -11,18 +11,76 @@
 #include <io.h>
 #include <string>
 #include <vector>
+#include "windows_path.hpp"
 
 namespace {
+#define ADR_OS_CONSTANT(name,value) constexpr jint k##name=value;
+#include "os-constants.inc"
+#undef ADR_OS_CONSTANT
+void OsConstants_initConstants(JNIEnv* env,jclass type) {
+#define ADR_OS_CONSTANT(name,value) {auto field=env->GetStaticFieldID(type,#name,"I"); if(!field)return; env->SetStaticIntField(type,field,value);}
+#include "os-constants.inc"
+#undef ADR_OS_CONSTANT
+}
 void unsupported(JNIEnv* env,const char* operation) {
-    auto type=env->FindClass("android/system/ErrnoException");
-    if(!type)return;
-    auto constructor=env->GetMethodID(type,"<init>","(Ljava/lang/String;I)V");
-    if(!constructor)return;
-    auto name=env->NewStringUTF(operation);
-    if(!name)return;
-    auto error=static_cast<jthrowable>(env->NewObject(type,constructor,name,static_cast<jint>(ENOTSUP)));
-    if(error)env->Throw(error);
-    env->DeleteLocalRef(error);env->DeleteLocalRef(name);env->DeleteLocalRef(type);
+    adr_java::errno_exception(env,operation,kENOTSUP);
+}
+jlong Linux_sysconf(JNIEnv* env,jobject,jint name) {
+    SYSTEM_INFO info{};GetNativeSystemInfo(&info);
+    if(name==k_SC_PAGESIZE || name==k_SC_PAGE_SIZE)return info.dwPageSize;
+    if(name==k_SC_NPROCESSORS_CONF)return GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
+    if(name==k_SC_NPROCESSORS_ONLN) {
+        DWORD_PTR process=0,system=0;
+        if(!GetProcessAffinityMask(GetCurrentProcess(),&process,&system)) {
+            adr_java::errno_exception(env,"sysconf",adr_java::error(GetLastError()));return -1;
+        }
+        return __builtin_popcountll(process);
+    }
+    adr_java::errno_exception(env,"sysconf",kEINVAL);return -1;
+}
+jlong epoch(FILETIME time) {
+    ULARGE_INTEGER ticks{};ticks.LowPart=time.dwLowDateTime;ticks.HighPart=time.dwHighDateTime;
+    return static_cast<jlong>(ticks.QuadPart/10000000ULL)-11644473600LL;
+}
+jobject Linux_stat(JNIEnv* env,jobject,jstring name) {
+    std::wstring path;if(!adr_java::path(env,name,path))return nullptr;
+    adr_java::File file;file.handle=CreateFileW(path.c_str(),FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS,nullptr);
+    if(file.handle==INVALID_HANDLE_VALUE){adr_java::errno_exception(env,"stat",adr_java::error(GetLastError()));return nullptr;}
+    BY_HANDLE_FILE_INFORMATION info{};FILE_BASIC_INFO basic{};FILE_STANDARD_INFO standard{};
+    wchar_t root[MAX_PATH]{};DWORD sectors=0,bytes=0,free=0,total=0;
+    if(!GetFileInformationByHandle(file.handle,&info) ||
+       !GetFileInformationByHandleEx(file.handle,FileBasicInfo,&basic,sizeof(basic)) ||
+       !GetFileInformationByHandleEx(file.handle,FileStandardInfo,&standard,sizeof(standard)) ||
+       !GetVolumePathNameW(path.c_str(),root,MAX_PATH) || !GetDiskFreeSpaceW(root,&sectors,&bytes,&free,&total)) {
+        adr_java::errno_exception(env,"stat",adr_java::error(GetLastError()));return nullptr;
+    }
+    auto type=env->FindClass("android/system/StructStat");if(!type)return nullptr;
+    auto constructor=env->GetMethodID(type,"<init>","(JJIJIIJJJJJJJ)V");if(!constructor)return nullptr;
+    const bool directory=(info.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)!=0;
+    // POSIX mode is a projection; Windows ACL checks remain authoritative.
+    jint mode=(directory?kS_IFDIR:kS_IFREG)|kS_IRUSR|kS_IRGRP|kS_IROTH;
+    if(directory)mode|=kS_IXUSR|kS_IXGRP|kS_IXOTH;
+    if(!(info.dwFileAttributes&FILE_ATTRIBUTE_READONLY))mode|=kS_IWUSR;
+    ULARGE_INTEGER inode{};inode.HighPart=info.nFileIndexHigh;inode.LowPart=info.nFileIndexLow;
+    ULARGE_INTEGER changed{};changed.QuadPart=basic.ChangeTime.QuadPart;
+    FILETIME changed_time{changed.LowPart,changed.HighPart};
+    auto result=env->NewObject(type,constructor,static_cast<jlong>(info.dwVolumeSerialNumber),
+        static_cast<jlong>(inode.QuadPart),mode,static_cast<jlong>(info.nNumberOfLinks),
+        static_cast<jint>(-1),static_cast<jint>(-1),static_cast<jlong>(0),static_cast<jlong>(standard.EndOfFile.QuadPart),
+        epoch(info.ftLastAccessTime),epoch(info.ftLastWriteTime),epoch(changed_time),
+        static_cast<jlong>(sectors)*bytes,static_cast<jlong>((standard.AllocationSize.QuadPart+511)/512));
+    env->DeleteLocalRef(type);return result;
+}
+jboolean Linux_access(JNIEnv* env,jobject,jstring name,jint mode) {
+    if(mode&~(kR_OK|kW_OK|kX_OK)){adr_java::errno_exception(env,"access",kEINVAL);return JNI_FALSE;}
+    std::wstring path;if(!adr_java::path(env,name,path))return JNI_FALSE;
+    DWORD rights=FILE_READ_ATTRIBUTES;
+    if(mode&kR_OK)rights|=GENERIC_READ;if(mode&kW_OK)rights|=GENERIC_WRITE;if(mode&kX_OK)rights|=GENERIC_EXECUTE;
+    adr_java::File file;file.handle=CreateFileW(path.c_str(),rights,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
+        nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS,nullptr);
+    if(file.handle==INVALID_HANDLE_VALUE){adr_java::errno_exception(env,"access",adr_java::error(GetLastError()));return JNI_FALSE;}
+    return JNI_TRUE;
 }
 jint Linux_nativeGetuid() {errno=ENOTSUP;return -1;}
 jint Linux_nativeGettid() {return static_cast<jint>(GetCurrentThreadId());}
@@ -66,6 +124,9 @@ jobject Linux_uname(JNIEnv* env,jobject) {
     for(auto value:values)env->DeleteLocalRef(value);env->DeleteLocalRef(type);return result;
 }
 JNINativeMethod methods[]={
+    NATIVE_METHOD(Linux,sysconf,"(I)J"),
+    NATIVE_METHOD(Linux,stat,"(Ljava/lang/String;)Landroid/system/StructStat;"),
+    NATIVE_METHOD(Linux,access,"(Ljava/lang/String;I)Z"),
     CRITICAL_NATIVE_METHOD(Linux,nativeGetuid,"()I"),
     CRITICAL_NATIVE_METHOD(Linux,nativeGettid,"()I"),
     NATIVE_METHOD(Linux,getpwuid,"(I)Landroid/system/StructPasswd;"),
@@ -75,4 +136,9 @@ JNINativeMethod methods[]={
 }
 void register_libcore_io_Linux(JNIEnv* env) {
     jniRegisterNativeMethods(env,"libcore/io/Linux",methods,NELEM(methods));
+}
+
+void register_android_system_OsConstants(JNIEnv* env) {
+    JNINativeMethod constants[]={NATIVE_METHOD(OsConstants,initConstants,"()V")};
+    jniRegisterNativeMethods(env,"android/system/OsConstants",constants,NELEM(constants));
 }

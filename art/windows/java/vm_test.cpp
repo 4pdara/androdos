@@ -31,6 +31,29 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunTest(
         env->ExceptionDescribe();env->ExceptionClear();return true;};
     JavaVM* listed=nullptr;jsize count=0;
     CHECK_TEST(JNI_GetCreatedJavaVMs(&listed,1,&count)==JNI_OK && count==1 && listed==vm);
+    std::fputs("ANDRODOS_ART_STAGE=Windows-libcore-services\n",stderr);std::fflush(stderr);
+    auto constants=env->FindClass("android/system/OsConstants");CHECK_TEST(!clear_exception() && constants);
+#define ADR_OS_CONSTANT(name,value) {auto field=env->GetStaticFieldID(constants,#name,"I"); CHECK_TEST(!clear_exception() && field); CHECK_TEST(env->GetStaticIntField(constants,field)==value);}
+#include "os-constants.inc"
+#undef ADR_OS_CONSTANT
+    env->DeleteLocalRef(constants);
+    auto runtime_class=env->FindClass("java/lang/Runtime");CHECK_TEST(!clear_exception() && runtime_class);
+    auto get_runtime=env->GetStaticMethodID(runtime_class,"getRuntime","()Ljava/lang/Runtime;");CHECK_TEST(!clear_exception() && get_runtime);
+    auto runtime=env->CallStaticObjectMethodA(runtime_class,get_runtime,nullptr);CHECK_TEST(!clear_exception() && runtime);
+    auto processors=env->GetMethodID(runtime_class,"availableProcessors","()I");CHECK_TEST(!clear_exception() && processors);
+    CHECK_TEST(env->CallIntMethodA(runtime,processors,nullptr)==static_cast<jint>(GetActiveProcessorCount(ALL_PROCESSOR_GROUPS)) && !clear_exception());
+    env->DeleteLocalRef(runtime);env->DeleteLocalRef(runtime_class);
+    auto file_class=env->FindClass("java/io/File");CHECK_TEST(!clear_exception() && file_class);
+    auto file_constructor=env->GetMethodID(file_class,"<init>","(Ljava/lang/String;)V");CHECK_TEST(!clear_exception() && file_constructor);
+    auto file_name=env->NewStringUTF("./boot/core-oj.jar");CHECK_TEST(!clear_exception() && file_name);
+    jvalue file_arg[1]{};file_arg[0].l=file_name;
+    auto file=env->NewObjectA(file_class,file_constructor,file_arg);CHECK_TEST(!clear_exception() && file);
+    auto is_file=env->GetMethodID(file_class,"isFile","()Z");CHECK_TEST(!clear_exception() && is_file);
+    CHECK_TEST(env->CallBooleanMethodA(file,is_file,nullptr) && !clear_exception());
+    auto canonical=env->GetMethodID(file_class,"getCanonicalPath","()Ljava/lang/String;");CHECK_TEST(!clear_exception() && canonical);
+    auto canonical_name=env->CallObjectMethodA(file,canonical,nullptr);CHECK_TEST(!clear_exception() && canonical_name);
+    env->DeleteLocalRef(canonical_name);env->DeleteLocalRef(file);env->DeleteLocalRef(file_name);env->DeleteLocalRef(file_class);
+    std::fputs("ANDRODOS_ART_STAGE=Signed-APK-methods\n",stderr);std::fflush(stderr);
     auto type=env->FindClass("com/androdos/artfixture/Bootstrap");CHECK_TEST(!clear_exception() && type);
     auto answer=env->GetStaticMethodID(type,"answer","()I");CHECK_TEST(!clear_exception() && answer);
     jint result=env->CallStaticIntMethodA(type,answer,nullptr);CHECK_TEST(!clear_exception() && result==42);

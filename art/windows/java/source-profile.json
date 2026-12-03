@@ -154,6 +154,10 @@
       {
         "root": "repository",
         "file": "art/windows/java/file_descriptor.cpp"
+      },
+      {
+        "root": "repository",
+        "file": "art/windows/java/file_system.cpp"
       }
     ],
     "icu_jni": [

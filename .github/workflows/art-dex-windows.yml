@@ -106,6 +106,8 @@ jobs:
             artifacts/windows-vm/report.json
             artifacts/windows-java-native/report.json
             artifacts/windows-java-native/*.log
+            artifacts/windows-java-native/generated/*.cpp
+            artifacts/windows-java-native/generated/*.inc
             artifacts/windows-java-native/*.def
             artifacts/windows-java-native/objects/*.log
             artifacts/windows-java-native/runtime/*.dll

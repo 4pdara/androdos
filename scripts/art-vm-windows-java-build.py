@@ -86,11 +86,35 @@ def main():
                 log.write(completed.stdout+completed.stderr)
         for row in result['patches']:row['compiled_sha256']=digest(private/row['file'])
         result['patch_sha256']=digest(patch)
+        # Retain every constant from the original Linux x64 hosted ART profile.
+        # These are a compatibility vocabulary, not host Win32 syscall numbers.
+        # Supported Windows services translate them explicitly; others stay absent.
+        constants_source=private/'libcore/luni/src/main/native/android_system_OsConstants.cpp'
+        constants=constants_source.read_text().split('static JNINativeMethod gMethods')[0]
+        constants=constants.replace('#include <sys/capability.h>', '#include <linux/capability.h>')
+        constants=re.sub(r'#include <nativehelper/[^>]+>', '', constants)
+        constants=constants.replace('#include "Portability.h"', '#include <sys/statvfs.h>\n#include <linux/vm_sockets.h>\n#include <cstdio>')
+        start=constants.index('static void initConstant('); end=constants.index('static void OsConstants_initConstants(',start)
+        constants=constants[:start]+('using JNIEnv=void; using jclass=void*;\n'
+            'static void initConstant(JNIEnv*,jclass,const char* name,int value) {'
+            'std::printf("ADR_OS_CONSTANT(%s, %d)\\n",name,value); }\n')+constants[end:]
+        constants+='\nint main(){OsConstants_initConstants(nullptr,nullptr); }\n'
+        generated=out/'generated';generated.mkdir()
+        generator=generated/'os-constants.cpp';generator.write_text(constants)
+        with (out/'constants.log').open('w') as log:
+            run(['g++','-std=c++17',generator,'-o',generated/'os-constants'],log)
+            table=run([generated/'os-constants'],log)
+        rows=re.findall(r'^ADR_OS_CONSTANT\((\w+), (-?\d+)\)$',table,re.MULTILINE)
+        require(len(rows)==568 and len(set(n for n,_ in rows))==568,'Original OS constant coverage changed')
+        table_path=generated/'os-constants.inc';table_path.write_text(table)
+        result['os_constants']={'profile':'original Linux x64 hosted libcore compatibility values',
+            'count':len(rows),'original_source_sha256':digest(constants_source),
+            'generator_sha256':digest(generator),'table_sha256':digest(table_path)}
         profile_path=REPO/'art/windows/java/source-profile.json';profile=read(profile_path)
         require(profile['art_commit']==report['art_commit'],'Native profile ART version mismatch')
         result['source_profile_sha256']=digest(profile_path);result['unsupported']=profile['unsupported']
         flags=report['compiler_flags'];icu=extra/'external/icu/icu4c/source'
-        directories=[private/'libnativehelper/include_jni',private/'libnativehelper/include',
+        directories=[generated,private/'libnativehelper/include_jni',private/'libnativehelper/include',
                      private/'libnativehelper/include_platform_header_only',private/'libcore/luni/src/main/native',
                      private/'libcore/ojluni/src/main/native',icu/'common',icu/'i18n',icu/'stubdata',
                      extra/'external/boringssl/src/include',extra/'external/fdlibm',base/'system/core/libcutils/include']
