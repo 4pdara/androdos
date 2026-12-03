@@ -1,5 +1,31 @@
 # AndroDos — handoff to Codex
 
+## Active Framework continuation — 3 December 2026
+
+Continue on `codex/framework-windows` after merged PR #13 (`2283906`). The Java
+milestone below is complete; the broader product goal remains active. The user
+requests broad APK compatibility, real Activity/UI/input, persistence across
+restart, permissions, network and isolation on x64, then representative apps,
+stability and a clean-machine installer. Google scenarios remain required;
+no authorized Google integration route has been established. ARM-only Android
+native libraries cannot currently execute on x64. Full Windows ARM64 follows
+the x64 gates. Preserve the archived alpha and do not publish a release without
+approval. Do not stop after a component build or a constructor-only result.
+
+The first Framework qualification attempt is
+[47170524535](https://github.com/4pdara/androdos/actions/runs/47170524535), source
+`21b5d19`, dispatched with `framework_probe=true`. Its result must be inspected;
+dispatch is not execution evidence. `art/framework/README.md` documents the
+hash-pinned uninstrumented candidate, its unresolved source provenance and the
+constructor component's strict limits. The Framework importer deliberately
+excludes supplied native binaries, test runners and source-built boot class
+duplicates. Distribution requires a qualified source rebuild.
+
+`scripts/apk-abi-audit.py` only inspects CPU requirements; it never proves an
+APK was installed or executed. Its reports explicitly retain execution and
+signature-authentication flags as false. Complete x64 library-name coverage
+does not establish dependency, JNI or application compatibility.
+
 ## Qualified Windows Java continuation — 3 December 2026
 
 The requested gate **passed completely** in

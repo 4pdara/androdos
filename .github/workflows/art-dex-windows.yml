@@ -116,6 +116,11 @@ jobs:
         with:
           path: artifacts/framework-input-cache
           key: android-framework-candidate-${{ hashFiles('art/framework/inputs.lock.json') }}
+      - name: Check Framework importer and APK architecture controls
+        if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
+        run: |
+          python3 scripts/framework-dex-tests.py
+          python3 scripts/apk-abi-tests.py
       - name: Audit and convert the pinned Framework implementation candidate
         if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
         run: python3 scripts/framework-dex-build.py --java-build artifacts/windows-vm-java --cache artifacts/framework-input-cache --output artifacts/windows-framework --java /usr/lib/jvm/java-21-openjdk-amd64/bin/java
