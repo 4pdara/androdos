@@ -1,10 +1,21 @@
 #include <windows.h>
 #include <atomic>
 #include <jni.h>
+#include <nativehelper/jni_macros.h>
+#include <cutils/trace.h>
 #include "android_runtime/AndroidRuntime.h"
 
 namespace {
 std::atomic<JavaVM*> resource_vm{nullptr};
+// This build links AOSP's trace-host.cpp: there is no tracing collector and
+// its enabled-tag set is empty. Query that backend rather than enabling a
+// nonexistent Android tracefs service or replacing managed Trace methods.
+jboolean trace_tag_enabled(jlong tag) {
+    return atrace_is_tag_enabled(static_cast<uint64_t>(tag)) ? JNI_TRUE : JNI_FALSE;
+}
+JNINativeMethod trace_methods[]={
+    MAKE_JNI_CRITICAL_NATIVE_METHOD("nativeIsTagEnabled","(J)Z",trace_tag_enabled)
+};
 bool contained() {
     HANDLE token=nullptr;if(!OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token))return false;
     DWORD value=0,received=0;
@@ -28,6 +39,9 @@ extern "C" __declspec(dllexport) int AndroDosRegisterFrameworkResources(JNIEnv* 
     JavaVM* vm=nullptr;if(env->GetJavaVM(&vm)!=JNI_OK || !vm)return 1;
     JavaVM* expected=nullptr;
     if(!resource_vm.compare_exchange_strong(expected,vm) && expected!=vm)return 1;
+    auto trace=env->FindClass("android/os/Trace");if(!trace)return 1;
+    const bool trace_bound=env->RegisterNatives(trace,trace_methods,1)==JNI_OK;
+    env->DeleteLocalRef(trace);if(!trace_bound || env->ExceptionCheck())return 1;
     if(android::register_android_content_StringBlock(env)!=JNI_OK || env->ExceptionCheck())return 1;
     if(android::register_android_content_res_ApkAssets(env)!=JNI_OK || env->ExceptionCheck())return 1;
     if(android::register_android_content_AssetManager(env)!=JNI_OK || env->ExceptionCheck())return 1;

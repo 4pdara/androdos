@@ -9,6 +9,11 @@ extern "C" __declspec(dllexport) int AndroDosCheckFrameworkResources(
         JNIEnv* env,const char* framework,const char* apk) {
     if(!env || !framework || !apk || !AndroDosResourceIsContained())return 64;
 #define CHECK_RESOURCE(value) do {if(!(value)){std::fprintf(stderr,"ANDRODOS_RESOURCE_FAILURE_LINE=%d\n",__LINE__);if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();}std::fflush(stderr);return 1;}}while(false)
+    auto trace=env->FindClass("android/os/Trace");CHECK_RESOURCE(trace && !env->ExceptionCheck());
+    auto trace_enabled=env->GetStaticMethodID(trace,"isTagEnabled","(J)Z");CHECK_RESOURCE(trace_enabled && !env->ExceptionCheck());
+    jvalue trace_args[1]{};trace_args[0].j=0x7fffffffffffffffLL;
+    CHECK_RESOURCE(env->CallStaticBooleanMethodA(trace,trace_enabled,trace_args)==JNI_FALSE && !env->ExceptionCheck());
+    env->DeleteLocalRef(trace);
     auto assets=env->FindClass("android/content/res/ApkAssets");CHECK_RESOURCE(assets && !env->ExceptionCheck());
     auto load=env->GetStaticMethodID(assets,"loadFromPath","(Ljava/lang/String;I)Landroid/content/res/ApkAssets;");CHECK_RESOURCE(load && !env->ExceptionCheck());
     auto missing=env->NewStringUTF("./androdos-required-missing-resource.apk");CHECK_RESOURCE(missing);
