@@ -44,7 +44,7 @@ def main():
         dirs[dirs.index(build/'dex/source/libnativehelper/include_jni')]=native/'source/libnativehelper/include_jni'
         for directory in dirs:flags+=['-I',str(directory)]
         entries=[('jni/'+name,private/name) for name in ['android_content_res_ApkAssets.cpp','android_util_AssetManager.cpp','android_util_StringBlock.cpp','android_util_XmlBlock.cpp']]
-        entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['resource_runtime.cpp','resource_timers.cpp','resource_check.cpp','manifest_check.cpp','resources_check.cpp']]
+        entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['resource_runtime.cpp','resource_timers.cpp','resource_check.cpp','manifest_check.cpp','resources_check.cpp','resource_diagnostics.cpp']]
         entries.append(('trace-host.cpp',build/'dex/source/system/core/libcutils/trace-host.cpp'))
         def compile(entry):
             name,path=entry;target=objects/(name.replace('/','_')+'.o');cmd=flags+['-ferror-limit=5','-c',str(path),'-o',str(target)];proc=subprocess.run(cmd,capture_output=True,text=True,timeout=180);target.with_suffix('.log').write_text(proc.stdout+proc.stderr)
@@ -73,6 +73,10 @@ def main():
         headers=subprocess.check_output(['x86_64-w64-mingw32-objdump','-p',str(dll)],text=True);(out/'pe-headers.txt').write_text(headers)
         require('HIGHLOW' not in headers and all(flag in headers for flag in ['HIGH_ENTROPY_VA','DYNAMIC_BASE','NX_COMPAT']),'Unsafe resource image')
         imports=re.findall(r'DLL Name: ([^\r\n]+)',headers);require(all(x.lower() in ['kernel32.dll','msvcrt.dll','advapi32.dll','ws2_32.dll','androdosnativehelper.dll'] for x in imports),'Unexpected resource DLL import')
+        image_base=int(re.search(r'\bImageBase\s+([0-9a-fA-F]+)',headers).group(1),16)
+        symbols=subprocess.check_output(['x86_64-w64-mingw32-nm','-n','-C','--defined-only',str(dll)],text=True)
+        symbol_report=out/'native-symbols.json';symbol_report.write_text(json.dumps({'module':dll.name,'sha256':sha(dll),'image_base':image_base,'code':[{'rva':int(address,16)-image_base,'name':name} for address,name in re.findall(r'^([0-9a-fA-F]+) [Tt] (.+)$',symbols,re.M) if int(address,16)>=image_base]},indent=2)+'\n')
+        report['native_symbols_sha256']=sha(symbol_report)
         report.update(linked=True,resources_report_sha256=sha(resources/'report.json'),core_link_report_sha256=sha(core/'report.json'),java_native_report_sha256=sha(native/'report.json'),imports=imports,output={'file':'runtime/'+dll.name,'bytes':dll.stat().st_size,'sha256':sha(dll)})
     except BaseException as e:report['error']=str(e);raise
     finally:save()
