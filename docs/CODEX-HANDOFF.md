@@ -274,15 +274,23 @@ The crash is at RVA 0xdf9b5 in the original Heap::AllocObjectWithAllocator durin
 ClassLinker::InitWithoutImage. A non-moving object was allocated above 4GB,
 then its card-table write faulted. Original dlmalloc's WIN32 defaults overwrite
 ART's HAVE_MMAP=0 / HAVE_MORECORE=1 with 1 / 0, bypassing the ART MoreCore arena.
-The pending correction preserves explicitly supplied allocator settings and
-adds ownership/low-4GB checks and real-growth allocator probes with an original
-configuration negative control. Validate the correction on Windows, then
-continue immediately through the next VM startup barrier.
+The correction preserves explicitly supplied allocator settings and adds
+ownership/low-4GB checks and real-growth probes with an original-configuration
+negative control. Run 47097294770 passed this test on Windows 2022/2025:
+65 owned allocations, 10 MoreCore growths, one shrink, and oversize rejection.
+The original configuration correctly failed with no ART MoreCore calls.
+
+The VM then progressed to a String bootstrap-class size mismatch (816 vs 800
+bytes). Windows was missing USE_D8_DESUGAR, which the Linux reference sets.
+Commit 8cf7583 adds the flag, retaining all class-layout checks. A compiled
+Windows layout contract independently emits 816 for legacy and 800 for D8.
+Full run 47100391907 is testing this correction. Java still has not been
+verified on Windows. Continue through the next actual startup barrier.
 
 Use full builds for native changes:
 `gh workflow run art-dex-windows.yml --ref codex/art-windows-java`.
 For engine/harness-only changes, replay the verified bundle with
-`gh workflow run art-dex-windows.yml --ref codex/art-windows-java -f replay_build=47089401212`.
+`gh workflow run art-dex-windows.yml --ref codex/art-windows-java -f replay_build=<full-build-run-with-identical-native-inputs>`.
 Replay rejects changes to native/boot inputs against the original build commit;
 never bypass that check after a native fix. Complete core objects now have a
 source/toolchain-keyed cache for later full runs. The replay checks Java before
