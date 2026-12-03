@@ -372,7 +372,9 @@ def main():
         require(java.is_file() and args.cxx, 'Java 21 and a native C++ compiler are required')
         jdk_bin = Path(args.jdk_bin).resolve() if args.jdk_bin else java.parent
         commands = {name: jdk_bin / name for name in ['javac', 'jmod', 'jlink']}
-        commands.update(java=java, cxx=Path(args.cxx).resolve())
+        # Preserve the compiler driver's invocation name (for example a
+        # ccache c++ symlink). Resolving it can invoke ccache without a compiler.
+        commands.update(java=java, cxx=Path(args.cxx).absolute())
         require(all(p.is_file() for p in commands.values()), 'Missing selected compiler/tool')
         env = os.environ.copy()
         for name in ['JAVA_TOOL_OPTIONS', 'JDK_JAVA_OPTIONS', '_JAVA_OPTIONS', 'CLASSPATH']:
