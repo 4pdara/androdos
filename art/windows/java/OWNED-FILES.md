@@ -28,6 +28,15 @@ The original standard-output adapter remains separately limited to 1 and 2.
 The required signed-Java AppContainer acceptance exercises RandomAccessFile ZIP
 magic, length, seek, pread without position movement, close/error behavior,
 write-mode rejection, the exact descriptor quota and stale-ID rejection while
-a new descriptor remains readable. These checks are written and compiled
-locally; inspect the ensuing Windows CI before claiming they passed. The
-earlier metadata-only run is 47202984459. The new file code is not in that run.
+a new descriptor remains readable. These checks passed on both Windows hosts in run 47206312351 at 6fcf520.
+That complete run failed later because the original ZIP reader needs mapped
+FileChannel support. The earlier metadata-only run is 47202984459.
+
+The following mapping continuation is written/compiled, still awaiting Windows
+qualification: read-only MapViewOfFile regions, 128 views and 128 MiB of
+page-rounded mapped bytes, actual Windows allocation granularity, exact owned
+address/length validation before unmap, and mappings that retain their section
+handle after file close. The acceptance requires offset reads, managed write
+rejection, quota exhaustion/release, post-close mapping lifetime and rejection
+of wrong addresses/lengths. NativeThread uses the documented Windows/Java -1
+mode without POSIX signals; other channel I/O remains unsupported.

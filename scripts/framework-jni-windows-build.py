@@ -44,7 +44,7 @@ def main():
         dirs[dirs.index(build/'dex/source/libnativehelper/include_jni')]=native/'source/libnativehelper/include_jni'
         for directory in dirs:flags+=['-I',str(directory)]
         entries=[('jni/'+name,private/name) for name in ['android_content_res_ApkAssets.cpp','android_util_AssetManager.cpp','android_util_StringBlock.cpp','android_util_XmlBlock.cpp']]
-        entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['resource_runtime.cpp','resource_timers.cpp','resource_check.cpp','manifest_check.cpp']]
+        entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['resource_runtime.cpp','resource_timers.cpp','resource_check.cpp','manifest_check.cpp','resources_check.cpp']]
         entries.append(('trace-host.cpp',build/'dex/source/system/core/libcutils/trace-host.cpp'))
         def compile(entry):
             name,path=entry;target=objects/(name.replace('/','_')+'.o');cmd=flags+['-ferror-limit=5','-c',str(path),'-o',str(target)];proc=subprocess.run(cmd,capture_output=True,text=True,timeout=180);target.with_suffix('.log').write_text(proc.stdout+proc.stderr)

@@ -30,17 +30,30 @@ std::mutex table_lock;
 std::unordered_map<jint,std::shared_ptr<Entry>> table;
 uint64_t next_descriptor=64;
 constexpr size_t maximum_files=256;
+struct View {
+    HANDLE section=nullptr;void* address=nullptr;uint64_t length=0,charged=0;
+    ~View(){if(address)UnmapViewOfFile(address);if(section)CloseHandle(section);}
+};
+std::mutex view_lock;
+std::unordered_map<void*,std::shared_ptr<View>> views;
+uint64_t mapped_bytes=0;
+constexpr uint64_t maximum_mapped_bytes=128*1024*1024;
+constexpr size_t maximum_views=128;
 jfieldID descriptor_field(JNIEnv* env,jobject fd) {
     if(!fd){jniThrowNullPointerException(env,"file descriptor");return nullptr;}
     auto type=env->FindClass("java/io/FileDescriptor");if(!type)return nullptr;
     if(!env->IsInstanceOf(fd,type)){env->DeleteLocalRef(type);jniThrowException(env,"java/lang/IllegalArgumentException","Invalid descriptor object");return nullptr;}
     auto field=env->GetFieldID(type,"descriptor","I");env->DeleteLocalRef(type);return field;
 }
-std::shared_ptr<Entry> lookup(JNIEnv* env,jobject fd,const char* operation) {
+std::shared_ptr<Entry> lookup(JNIEnv* env,jobject fd,const char* operation,bool channel=false) {
     auto field=descriptor_field(env,fd);if(!field)return {};
     const auto id=env->GetIntField(fd,field);std::shared_ptr<Entry> result;
     {std::lock_guard<std::mutex> guard(table_lock);auto found=table.find(id);if(found!=table.end())result=found->second;}
-    if(!result || result->closing.load(std::memory_order_acquire)){adr_java::errno_exception(env,operation,kEBADF);return {};}
+    if(!result || result->closing.load(std::memory_order_acquire)){
+        if(channel)jniThrowException(env,"java/io/IOException","Invalid or closed owned channel descriptor");
+        else adr_java::errno_exception(env,operation,kEBADF);
+        return {};
+    }
     return result;
 }
 [[noreturn]] void ownership_error() {
@@ -56,6 +69,10 @@ jlong Linux_android_fdsan_get_owner_tag(JNIEnv* env,jobject,jobject fd) {
 void io_error(JNIEnv* env,const char* operation,DWORD code) {
     if(code==ERROR_OPERATION_ABORTED)jniThrowException(env,"java/io/InterruptedIOException","Owned file operation interrupted by close");
     else adr_java::errno_exception(env,operation,adr_java::error(code));
+}
+void channel_error(JNIEnv* env,const char* operation,DWORD code) {
+    char message[160]{};std::snprintf(message,sizeof(message),"Windows channel %s error %lu",operation,code);
+    jniThrowException(env,code==ERROR_OPERATION_ABORTED?"java/io/InterruptedIOException":"java/io/IOException",message);
 }
 jstring Linux_strerror(JNIEnv* env,jobject,jint number) {
     const char* message="Unmapped hosted Windows error number";
@@ -167,6 +184,70 @@ void Linux_close(JNIEnv* env,jobject,jobject fd) {
     // In-flight operations retain a shared reference; CloseHandle runs only
     // after the final operation returns. Descriptor IDs are never recycled.
 }
+jlong channel_init(JNIEnv*,jclass) {SYSTEM_INFO info{};GetSystemInfo(&info);return info.dwAllocationGranularity;}
+jlong channel_size(JNIEnv* env,jclass,jobject fd) {
+    auto entry=lookup(env,fd,"channel size",true);if(!entry)return -1;
+    LARGE_INTEGER size{};if(!GetFileSizeEx(entry->handle,&size)){channel_error(env,"size",GetLastError());return -1;}
+    return size.QuadPart;
+}
+jlong channel_map(JNIEnv* env,jobject channel,jint protection,jlong position,jlong length) {
+    if(protection!=0){jniThrowException(env,"java/lang/UnsupportedOperationException","Only read-only owned file mapping is supported");return -1;}
+    SYSTEM_INFO info{};GetSystemInfo(&info);
+    if(position<0 || length<=0 || position%info.dwAllocationGranularity!=0) {
+        jniThrowException(env,"java/lang/IllegalArgumentException","Invalid file mapping alignment or range");return -1;
+    }
+    auto type=env->GetObjectClass(channel);if(!type)return -1;
+    auto field=env->GetFieldID(type,"fd","Ljava/io/FileDescriptor;");env->DeleteLocalRef(type);if(!field)return -1;
+    auto fd=env->GetObjectField(channel,field);if(!fd)return -1;
+    auto entry=lookup(env,fd,"map",true);env->DeleteLocalRef(fd);if(!entry)return -1;
+    LARGE_INTEGER file_size{};if(!GetFileSizeEx(entry->handle,&file_size)){channel_error(env,"map file size",GetLastError());return -1;}
+    if(file_size.QuadPart<0 || position>file_size.QuadPart || length>file_size.QuadPart-position) {
+        jniThrowException(env,"java/io/IOException","Read-only mapping exceeds the owned file");return -1;
+    }
+    auto view=std::make_shared<View>();view->length=static_cast<uint64_t>(length);
+    view->charged=(view->length+info.dwPageSize-1)/info.dwPageSize*info.dwPageSize;
+    DWORD error=ERROR_SUCCESS;bool quota=false;
+    {
+        std::lock_guard<std::mutex> guard(view_lock);
+        quota=views.size()>=maximum_views || view->charged>maximum_mapped_bytes-mapped_bytes;
+        if(!quota) {
+            view->section=CreateFileMappingW(entry->handle,nullptr,PAGE_READONLY,0,0,nullptr);
+            if(view->section) {
+                const auto offset=static_cast<uint64_t>(position);
+                view->address=MapViewOfFile(view->section,FILE_MAP_READ,static_cast<DWORD>(offset>>32),static_cast<DWORD>(offset),static_cast<SIZE_T>(length));
+                if(view->address){views.emplace(view->address,view);mapped_bytes+=view->charged;}
+                else error=GetLastError();
+            } else error=GetLastError();
+        }
+    }
+    // Allocate Java exceptions only after releasing the view-table lock: a GC
+    // cleaner may itself need that lock to release another mapped view.
+    if(quota){jniThrowException(env,"java/lang/OutOfMemoryError","Owned read-only mapping quota exhausted");return -1;}
+    if(!view->address){channel_error(env,"map view",error);return -1;}
+    return static_cast<jlong>(reinterpret_cast<uintptr_t>(view->address));
+}
+jint channel_unmap(JNIEnv* env,jclass,jlong address,jlong length) {
+    std::shared_ptr<View> view;DWORD error=ERROR_SUCCESS;bool admitted=false;
+    {
+        std::lock_guard<std::mutex> guard(view_lock);
+        auto found=views.find(reinterpret_cast<void*>(static_cast<uintptr_t>(address)));
+        if(found!=views.end() && length>0 && found->second->length==static_cast<uint64_t>(length)) {
+            admitted=true;view=found->second;
+            if(UnmapViewOfFile(view->address)) {view->address=nullptr;mapped_bytes-=view->charged;views.erase(found);}
+            else error=GetLastError();
+        }
+    }
+    if(!admitted){jniThrowException(env,"java/lang/IllegalArgumentException","Unowned file mapping address or length");return -1;}
+    if(error){channel_error(env,"unmap view",error);return -1;}
+    return 0;
+}
+// NativeThread defines -1 as the platform mode without POSIX thread signals.
+// Like the OpenJDK Windows backend, this mapped-only channel profile uses that
+// mode. Owned file close separately cancels its Windows handle's pending I/O.
+jlong channel_thread(JNIEnv*,jclass){return -1;}
+void channel_signal(JNIEnv* env,jclass,jlong token) {
+    if(token!=-1)jniThrowException(env,"java/lang/UnsupportedOperationException","POSIX native-thread signals are unavailable on Windows");
+}
 JNINativeMethod methods[]={
     NATIVE_METHOD(Linux,strerror,"(I)Ljava/lang/String;"),
     NATIVE_METHOD(Linux,android_fdsan_exchange_owner_tag,"(Ljava/io/FileDescriptor;JJ)V"),
@@ -183,4 +264,14 @@ void AndroDosRegisterOwnedFiles(JNIEnv* env) {
     jniRegisterNativeMethods(env,"libcore/io/Linux",methods,NELEM(methods));
     JNINativeMethod monitor[]={MAKE_JNI_NATIVE_METHOD("signalBlockedThreads","(Ljava/io/FileDescriptor;)V",signal_close)};
     jniRegisterNativeMethods(env,"libcore/io/AsynchronousCloseMonitor",monitor,NELEM(monitor));
+    JNINativeMethod channels[]={
+        MAKE_JNI_NATIVE_METHOD("initIDs","()J",channel_init),
+        MAKE_JNI_NATIVE_METHOD("map0","(IJJ)J",channel_map),
+        MAKE_JNI_NATIVE_METHOD("unmap0","(JJ)I",channel_unmap)
+    };
+    jniRegisterNativeMethods(env,"sun/nio/ch/FileChannelImpl",channels,NELEM(channels));
+    JNINativeMethod dispatcher[]={MAKE_JNI_NATIVE_METHOD("size0","(Ljava/io/FileDescriptor;)J",channel_size)};
+    jniRegisterNativeMethods(env,"sun/nio/ch/FileDispatcherImpl",dispatcher,NELEM(dispatcher));
+    JNINativeMethod threads[]={MAKE_JNI_NATIVE_METHOD("current","()J",channel_thread),MAKE_JNI_NATIVE_METHOD("signal","(J)V",channel_signal)};
+    jniRegisterNativeMethods(env,"sun/nio/ch/NativeThread",threads,NELEM(threads));
 }

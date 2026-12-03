@@ -4,7 +4,8 @@
 #include <jni.h>
 #include <cstdio>
 bool AndroDosResourceIsContained();
-bool AndroDosCheckManifest(JNIEnv*,jobject);
+bool AndroDosCheckManifest(JNIEnv*,jobject,jint*);
+bool AndroDosCheckResources(JNIEnv*,jobject,jint,jint,jint,jint);
 
 extern "C" __declspec(dllexport) int AndroDosCheckFrameworkResources(
         JNIEnv* env,const char* framework,const char* apk) {
@@ -29,7 +30,7 @@ extern "C" __declspec(dllexport) int AndroDosCheckFrameworkResources(
     env->CallStaticVoidMethodA(manager_type,initialize_system,initialize);CHECK_RESOURCE(!env->ExceptionCheck());
     auto apk_path=env->NewStringUTF(apk);CHECK_RESOURCE(apk_path);args[0].l=apk_path;args[1].i=0;
     auto apk_assets=env->CallStaticObjectMethodA(assets,load,args);CHECK_RESOURCE(apk_assets && !env->ExceptionCheck());
-    CHECK_RESOURCE(AndroDosCheckManifest(env,apk_assets) && !env->ExceptionCheck());
+    jint application_theme=0;CHECK_RESOURCE(AndroDosCheckManifest(env,apk_assets,&application_theme) && !env->ExceptionCheck());
     auto constructor=env->GetMethodID(manager_type,"<init>","()V");CHECK_RESOURCE(constructor && !env->ExceptionCheck());
     auto manager=env->NewObjectA(manager_type,constructor,nullptr);CHECK_RESOURCE(manager && !env->ExceptionCheck());
     auto array=env->NewObjectArray(1,assets,nullptr);CHECK_RESOURCE(array && !env->ExceptionCheck());
@@ -60,6 +61,16 @@ extern "C" __declspec(dllexport) int AndroDosCheckFrameworkResources(
     for(size_t i=0;i<size;++i)CHECK_RESOURCE(app_result[i]==expected[i]);
     env->DeleteLocalRef(fixture_type);env->DeleteLocalRef(app_name);env->DeleteLocalRef(app_package);env->DeleteLocalRef(app_text);
     std::fputs("ANDRODOS_FRAMEWORK_RESOURCE=APK-generated-ID-and-string-42\n",stderr);std::fflush(stderr);
+    auto lookup=[&](const char* name,const char* kind,const char* package) {
+        jvalue values[3]{};values[0].l=env->NewStringUTF(name);if(!values[0].l)return jint(0);
+        values[1].l=env->NewStringUTF(kind);if(!values[1].l)return jint(0);
+        values[2].l=env->NewStringUTF(package);if(!values[2].l)return jint(0);
+        const auto result=env->CallIntMethodA(manager,identifier,values);
+        for(auto value:values)env->DeleteLocalRef(value.l);return result;
+    };
+    const auto counter=lookup("counter","string","com.androdos.resourcefixture");CHECK_RESOURCE(counter && !env->ExceptionCheck());
+    const auto background=lookup("colorBackground","attr","android");CHECK_RESOURCE(background && !env->ExceptionCheck());
+    CHECK_RESOURCE(AndroDosCheckResources(env,manager,generated_id,counter,application_theme,background) && !env->ExceptionCheck());
     auto close_manager=env->GetMethodID(manager_type,"close","()V");CHECK_RESOURCE(close_manager && !env->ExceptionCheck());
     auto close_assets=env->GetMethodID(assets,"close","()V");CHECK_RESOURCE(close_assets && !env->ExceptionCheck());
     env->CallVoidMethodA(manager,close_manager,nullptr);CHECK_RESOURCE(!env->ExceptionCheck());

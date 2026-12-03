@@ -2,6 +2,44 @@
 
 ## Active Framework continuation — 3 December 2026
 
+Last Windows-qualified file continuation: `6fcf520` on `codex/framework-windows`, draft PR #15.
+Do not stop after a component. Run 47206312351 passed owned read-only file
+acceptance on both Windows hosts, then failed at missing FileChannelImpl.initIDs
+while the original ZIP reader mapped the boot JAR central directory. The next
+commit adds owned read-only mappings (128 views / 128 MiB page-rounded quota),
+actual lifetime/read-only/quota/unowned-unmap tests, plus prepared original
+Resources locale/format/theme checks. Inspect the ensuing complete Windows run.
+The earlier 47202984459 (6a2f1da) passed actual signed Java and Windows NIO basic
+metadata on both Windows hosts; the complete run failed at missing Linux.open
+while original Java tried to load security.properties from a boot JAR. Evidence:
+`docs/validation/windows-nio-metadata-2026-12-03.json`. Run 47205074742 (001f394)
+compiled/linked the owned file implementation, but Windows then stopped at the
+old FileDescriptor standard-stream classification guard. 6fcf520 separates pure
+socket/append classification from the strict actual I/O table. No arbitrary
+CRT handles are admitted. Source-built Java NIO/owned-file ports are documented
+in `art/windows/java/managed/README.md` and `art/windows/java/OWNED-FILES.md`.
+Forty-one lexical path controls passed on Linux; these are not Windows proof.
+
+The resource mode now requires the official v2-signed resource-bearing APK,
+actual APK Java returning its generated R.string ID, exact app resource text,
+and original binary-XML manifest parsing. XmlBlock's 22 original JNI descriptors
+use five normal, one fast and sixteen critical SysV bridges. Source snapshot
+has 928 verified files; dependency/JNI/host compilation units total 73 with the Resources check. These resource
+checks remain unqualified until Windows passes. Never claim launch, lifecycle,
+rendering or input from a constructor/resource-only result.
+
+Framework D8 conversion reuse repeats the complete current source/boot audit,
+checks conversion inputs/command and every cached DEX size/hash, then checks
+all emitted classes and excludes boot duplicates again. Fresh/reused local
+outputs were identical (5c8050c7...082f91). Changed lock, altered DEX bytes and
+extra DEX members were rejected. This cache never skips Windows acceptance.
+The fresh local `artifacts/windows-vm-java-nio-final` matches the new Java
+builder/profile and passed all seven jars; older local Java evidence is stale.
+`artifacts/windows-java-nio-owned` compiled/linked 597 native units at 001f394,
+not the later classification correction; do not claim the latter was linked
+by that older report.
+
+
 PR #14 is now merged as `15eddd81126556f78272e1062813cb134b3d4ee3`.
 Continue resource JNI/UI work in draft PR #15 on `codex/framework-windows`.
 Do not stop: Activity attachment, lifecycle, graphics and input still do not run.

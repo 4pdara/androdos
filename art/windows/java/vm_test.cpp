@@ -6,6 +6,49 @@
 #include <vector>
 
 namespace {
+bool check_owned_mappings(JNIEnv* env,jobject file,jclass raf,jmethodID close) {
+#define MAP_CHECK(value) do {if(!(value)){std::fprintf(stderr,"ANDRODOS_OWNED_MAP_FAILURE_LINE=%d\n",__LINE__);if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();}return false;}}while(false)
+    auto expected_error=[&](const char* name) {
+        if(!env->ExceptionCheck())return false;auto error=env->ExceptionOccurred();env->ExceptionClear();
+        auto type=env->FindClass(name);if(!type)return false;const bool okay=env->IsInstanceOf(error,type);
+        env->DeleteLocalRef(error);env->DeleteLocalRef(type);return okay && !env->ExceptionCheck();
+    };
+    auto get_channel=env->GetMethodID(raf,"getChannel","()Ljava/nio/channels/FileChannel;");MAP_CHECK(get_channel);
+    auto channel=env->CallObjectMethodA(file,get_channel,nullptr);MAP_CHECK(channel && !env->ExceptionCheck());
+    auto channel_type=env->FindClass("java/nio/channels/FileChannel");auto mode_type=env->FindClass("java/nio/channels/FileChannel$MapMode");MAP_CHECK(channel_type && mode_type && !env->ExceptionCheck());
+    auto ro_field=env->GetStaticFieldID(mode_type,"READ_ONLY","Ljava/nio/channels/FileChannel$MapMode;");MAP_CHECK(ro_field);
+    auto mode=env->GetStaticObjectField(mode_type,ro_field);MAP_CHECK(mode && !env->ExceptionCheck());
+    auto map=env->GetMethodID(channel_type,"map","(Ljava/nio/channels/FileChannel$MapMode;JJ)Ljava/nio/MappedByteBuffer;");MAP_CHECK(map);
+    jvalue range[3]{};range[0].l=mode;range[1].j=1;range[2].j=3;
+    std::vector<jobject> mappings;
+    for(unsigned i=0;i<128;++i){auto value=env->CallObjectMethodA(channel,map,range);MAP_CHECK(value && !env->ExceptionCheck());mappings.push_back(value);}
+    auto excess=env->CallObjectMethodA(channel,map,range);MAP_CHECK(!excess && expected_error("java/io/IOException"));
+    auto buffer_type=env->FindClass("java/nio/ByteBuffer");auto direct_type=env->FindClass("sun/nio/ch/DirectBuffer");auto impl=env->FindClass("sun/nio/ch/FileChannelImpl");MAP_CHECK(buffer_type && direct_type && impl && !env->ExceptionCheck());
+    auto get=env->GetMethodID(buffer_type,"get","(I)B");auto put=env->GetMethodID(buffer_type,"put","(IB)Ljava/nio/ByteBuffer;");
+    auto cleaner_method=env->GetMethodID(direct_type,"cleaner","()Lsun/misc/Cleaner;");auto cleaner_type=env->FindClass("sun/misc/Cleaner");MAP_CHECK(get && put && cleaner_method && cleaner_type && !env->ExceptionCheck());
+    auto clean=env->GetMethodID(cleaner_type,"clean","()V");MAP_CHECK(clean);
+    auto release=[&](jobject buffer) {
+        auto cleaner=env->CallObjectMethodA(buffer,cleaner_method,nullptr);if(!cleaner || env->ExceptionCheck())return false;
+        env->CallVoidMethodA(cleaner,clean,nullptr);env->DeleteLocalRef(cleaner);return !env->ExceptionCheck();
+    };
+    jvalue index[1]{};index[0].i=0;MAP_CHECK(env->CallByteMethodA(mappings[0],get,index)=='K' && !env->ExceptionCheck());
+    jvalue write[2]{};write[1].b='X';env->CallObjectMethodA(mappings[0],put,write);MAP_CHECK(expected_error("java/nio/ReadOnlyBufferException"));
+    auto unmap=env->GetStaticMethodID(impl,"unmap0","(JJ)I");MAP_CHECK(unmap);
+    jvalue invalid[2]{};invalid[0].j=1;invalid[1].j=1;env->CallStaticIntMethodA(impl,unmap,invalid);MAP_CHECK(expected_error("java/lang/IllegalArgumentException"));
+    auto buffer_base=env->FindClass("java/nio/Buffer");MAP_CHECK(buffer_base);auto address=env->GetFieldID(buffer_base,"address","J");MAP_CHECK(address);
+    invalid[0].j=env->GetLongField(mappings[0],address)-1;invalid[1].j=5;MAP_CHECK(!env->ExceptionCheck());
+    env->CallStaticIntMethodA(impl,unmap,invalid);MAP_CHECK(expected_error("java/lang/IllegalArgumentException"));
+    MAP_CHECK(env->CallByteMethodA(mappings[0],get,index)=='K' && !env->ExceptionCheck());
+    for(size_t i=1;i<mappings.size();++i){MAP_CHECK(release(mappings[i]));env->DeleteLocalRef(mappings[i]);}
+    auto reused=env->CallObjectMethodA(channel,map,range);MAP_CHECK(reused && !env->ExceptionCheck() && release(reused));env->DeleteLocalRef(reused);
+    env->CallVoidMethodA(file,close,nullptr);MAP_CHECK(!env->ExceptionCheck());
+    MAP_CHECK(env->CallByteMethodA(mappings[0],get,index)=='K' && !env->ExceptionCheck());MAP_CHECK(release(mappings[0]));
+    invalid[1].j=4;env->CallStaticIntMethodA(impl,unmap,invalid);MAP_CHECK(expected_error("java/lang/IllegalArgumentException"));
+    env->DeleteLocalRef(mappings[0]);
+    const jobject refs[]={channel,channel_type,mode_type,mode,buffer_type,direct_type,impl,cleaner_type,buffer_base};for(auto ref:refs)env->DeleteLocalRef(ref);
+    std::fputs("ANDRODOS_JAVA_MAP=read-only-offset-lifetime-quota-and-unowned-unmap-checked\n",stderr);std::fflush(stderr);return true;
+#undef MAP_CHECK
+}
 bool check_owned_files(JNIEnv* env,jstring name,jlong expected_size) {
 #define OWNED_CHECK(value) do {if(!(value)){std::fprintf(stderr,"ANDRODOS_OWNED_FILE_FAILURE_LINE=%d\n",__LINE__);if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();}return false;}}while(false)
     auto expected_error=[&](const char* name,int number=0) {
@@ -39,6 +82,7 @@ bool check_owned_files(JNIEnv* env,jstring name,jlong expected_size) {
     OWNED_CHECK(env->CallLongMethodA(file,position,nullptr)==4 && !env->ExceptionCheck());
     jvalue target[1]{};target[0].j=0;env->CallVoidMethodA(file,seek,target);OWNED_CHECK(!env->ExceptionCheck());
     OWNED_CHECK(env->CallIntMethodA(file,read,nullptr)==0x504b0304 && !env->ExceptionCheck());
+    OWNED_CHECK(check_owned_mappings(env,file,raf,close) && !env->ExceptionCheck());
     env->CallVoidMethodA(file,close,nullptr);OWNED_CHECK(!env->ExceptionCheck());
     env->CallIntMethodA(file,read,nullptr);OWNED_CHECK(expected_error("java/io/IOException"));
     auto invalid_mode=env->NewStringUTF("rw");OWNED_CHECK(invalid_mode);open_args[1].l=invalid_mode;
