@@ -1,56 +1,47 @@
 # AndroDos — handoff to Codex
 
-## Active continuation on 3 December 2026
+## Qualified Windows Java continuation — 3 December 2026
 
-**Latest evidence:** run
-[47114218611](https://github.com/4pdara/androdos/actions/runs/47114218611)
-actually executed the signed APK's Java methods, arrays, Java exception and GC
-checks inside AppContainer on **both Windows hosts**. The full test still failed
-on a null winpthreads destructor argument during VM shutdown. The fix is
-`5bab1d0cd6948b02674540521cb9d34cf54beaf0`; inspect full run
+The requested gate **passed completely** in
 [47115983654](https://github.com/4pdara/androdos/actions/runs/47115983654)
-before proceeding. The older startup barriers described below are resolved.
-No complete acceptance success or PR #13 merge has been claimed yet.
+for source `5bab1d0cd6948b02674540521cb9d34cf54beaf0`: original ART created and
+destroyed its VM inside the independent engine's AppContainer on Windows Server
+2022 and 2025 x64, executed methods from the officially signed APK, and passed
+Java arrays/exception, JNI allocation regressions, 32 MiB allocation/GC, standard
+stderr, and file/handle isolation checks. All 17 standalone DEX cases, 59 existing
+engine/AppContainer cases and native platform/allocator controls also passed.
+See `docs/ART-JAVA-WINDOWS-VALIDATION.md` and its machine-readable evidence record.
 
-Continue **`codex/art-windows-java`**, draft
-[PR #13](https://github.com/4pdara/androdos/pull/13). PR #12 was merged as
-`9c2e8f244a688550a32080fc316f52cedc5500f4`; the Windows complete 244-unit ART
-DLL and late-load native TLS checks passed in
-[47084499906](https://github.com/4pdara/androdos/actions/runs/47084499906).
-That result did not create a VM or execute Java.
+This implementation is PR #13, `codex/art-windows-java`; continue from `main`
+after its merge. PR #12 was merged in
+`9c2e8f244a688550a32080fc316f52cedc5500f4`. The Windows profile builds 244 core
+units, 593 Java/ICU/support units and seven original boot jars. It uses the
+original switch interpreter and non-generational semispace collector, without
+an external Android/Java VM.
 
-The current gate is `scripts/art-vm-windows-tests.py`: actually execute methods
-from the officially signed APK inside the independent engine's AppContainer on
-Windows 2022 and 2025. Keep working across component builds; stop only when this
-gate passes or a genuine blocker requires the user's action/decision. Do not
-substitute DEX verification, compilation, DLL loading or Linux execution.
+The actual Windows runs exposed and resolved managed dlmalloc arena escape,
+D8 String layout selection, Unicode ICU data lookup, missing hosted libcore
+services, container-denied volume/mount queries, and winpthreads invoking an
+ART destructor with a cleared null key. Nonnull missing-detach checks remain;
+the null-key path requires native PE TLS to be cleared. A real pthread-key
+probe reproduces the Windows null callback and checks the retained-value case.
+Do not weaken these invariants or mutate the verified source caches.
 
-Real Windows startup found and corrected the original dlmalloc Win32 default
-macros escaping ART's managed low-4-GiB arena, and the missing `USE_D8_DESUGAR`
-selection for original D8 boot jars. Packaged ICU data now initializes through
-original ICU APIs inside AppContainer using a read-only Unicode file mapping.
-The hosted native Java libraries now compile/link 593 units with all seven
-original boot jars. The additional limited Windows services are described in
-`art/windows/java/README.md`; Android identities, general file streams/networking,
-framework UI and Google services remain absent.
+The next product boundary is ordinary Activity/framework execution, drawing,
+input and persistent data through the independent engine. General Android
+identity, arbitrary file/stream/network APIs, Bignum/Expat bindings, framework UI,
+Google services and Windows ARM64 ART Java are still absent/unqualified. Runtime
+thread-name/CPU telemetry and full app-thread/stability coverage also remain.
+The current `art-java-test` command is a trusted-fixture test, not a general
+APK launcher/signature verifier. The legacy external-engine alpha stays retired.
 
-[47104787392](https://github.com/4pdara/androdos/actions/runs/47104787392)
-passed boot-class initialization and reached system class-loader creation, then
-aborted in AOSP's explicit Windows `GetDalvikCache` unsupported branch. **The
-APK methods have not run successfully, and VM startup has not completed.**
-Commit `448ee32df4373dfc5d3ddb392dbef5bdc318a901` adapts the original cache routine
-using original UTF-8 directory creation in the foundation object before it is
-compiled. Full qualification
-[47106497266](https://github.com/4pdara/androdos/actions/runs/47106497266)
-is in progress; inspect its actual result before choosing the next fix.
+Manual `art-dex-windows.yml` without inputs performs full qualification. For
+engine/harness-only changes, `replay_build=<run ID>` reuses a hashed native bundle
+and rejects changed native/boot inputs. Native changes require a fresh full run.
+Compiler caching checks compiler contents. Windows runtime reports, rather than
+build/loading/DEX-only reports or Linux results, are the Java capability evidence.
 
-For engine/harness-only fixes, manual `art-dex-windows.yml` accepts
-`replay_build=<run ID>` and rejects changes to native or boot-library inputs.
-Use a fresh full manual run after native changes. Full builds retain source,
-object, DLL and signed-fixture hashes; compiler caching also checks compiler
-contents. The legacy external-engine alpha remains retired from active work.
-
-## Continuation on 2 December 2026
+## Archived continuation on 2 December 2026
 
 PR #6 was merged in `94b11c88c93353f05909c5683b99a11583e75cb6`, PR #8 in
 `66c7afc9a7ae3f6bb5a8e0b0d3735455029c5046` and PR #9 in

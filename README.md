@@ -2,15 +2,15 @@
 
 אפליקציות אנדרואיד על Windows. יעד הפיתוח הראשון הוא Windows x64; התאמת ARM64 מלאה תגיע בהמשך.
 
-**כיוון הפיתוח הנוכחי: מנוע עצמאי של AndroDos.** בתיקיית [`engine`](engine) יש טוען ELF, תהליך AppContainer, אחסון TLS וממשק משאבים ל־Windows. נוספו בנייה והרצה של חמישה רכיבי סנכרון ותהליכונים מקוריים מתוך AOSP, עם שכבת התאמה שלנו, ב־Windows x64 וב־ARM64. **המנוע העצמאי מריץ כעת שני APKs חתומים מסוג NativeActivity עם קוד NDK בלבד, ב־Windows x64 וב־ARM64, עם אימות התמונה שצוירה ובידוד AppContainer. זו הדגמת פיתוח מוגבלת; הרצת Java/Kotlin ו־Activity רגילה במנוע Windows עדיין אינה נתמכת.** [הדגמה, הורדה והוכחות הרצה](docs/NATIVE-APK-VALIDATION.md) · [בדיקת אבטחת השרשרת](docs/NATIVE-APK-SECURITY-REVIEW.md). [תוצאות בניית ART והחסמים](docs/ART-BRINGUP-STATUS.md) · [התצורה ואבני הדרך](docs/ENGINE-DESIGN.md) · [תוצאות AOSP האחרונות](docs/ENGINE-THREADS-VALIDATION.md) · [מיפוי הדרישות](docs/AOSP-BRINGUP.md) · [הרצות אוטומטיות](https://github.com/4pdara/androdos/actions/workflows/native-engine.yml).
+**כיוון הפיתוח הנוכחי: מנוע עצמאי של AndroDos.** בתיקיית [`engine`](engine) יש טוען ELF, בידוד AppContainer, זיכרון, תהליכונים ו־TLS. שני APKs חתומים מסוג NativeActivity עם קוד NDK נבדקו ב־Windows x64 וב־ARM64. **ב־3 בדצמבר 2026 אומתה גם הרצת Java מתוך APK בדיקה חתום דרך ART המקורי בתוך ה־AppContainer של המנוע העצמאי, ב־Windows 2022 ו־2025 x64, כולל JNI, חריגה, GC וכיבוי תקין של ה־VM.** [הוכחת הרצת Java והיקף התמיכה](docs/ART-JAVA-WINDOWS-VALIDATION.md) · [בדיקות APK עם קוד native](docs/NATIVE-APK-VALIDATION.md).
 
-**שלב ART חדש:** נבנו `libart` המקורית ושבע ספריות Java של Android מקוד מקור מאומת. ב־Linux x64 נוצרה VM אמיתית והורץ קוד Java מתוך APK בדיקה חתום, כולל JNI, תהליכון Java, הקצאות ואיסוף זיכרון. נוספו תיקוני אבטחה, שלוש בדיקות JNI והקשחת 23 ספריות. זהו בסיס ייחוס ל־Linux; החיבור למנוע Windows ולמחזור חיי Activity עדיין נדרש. [תוצאות, היקף האימות ועדויות](docs/ART-VM-STATUS.md).
+**היקף האימות:** זהו מסלול בדיקה מוגבל לחבילה מהימנה. תמיכה כללית באפליקציות Java/Kotlin, במחזור חיי Activity, בממשק Android ובשירותי Google עדיין חסרה. הצלחת בדיקת Java אינה מוכנות להפצה של אפליקציות רגילות. [יעדי ההפצה והחסרים](docs/RELEASE-X64.md).
 
-**התאמת שירותי ART ל־Windows:** נוסף לקוח Palette מקורי של AOSP עם מתאם Windows לתזמון תהליכונים ולמדידת זמנים, וגשר ניסיוני שמאפשר לקוד ELF במנוע לקרוא לשירותים האלה בתוך AppContainer. עדיין אין VM של ART ב־Windows. [מצב ההתאמה](docs/ART-WINDOWS-STATUS.md) · [הגשר ובדיקת ההרצה המבודדת](docs/ART-PALETTE-ENGINE.md).
+**רכיבי ART ב־Windows:** נבנו המתורגמן המקורי, ספריות JNI/ICU ושבע ספריות Java מקוריות. Palette ושירותי התהליכונים מחוברים למתאמי Windows שלנו. [מצב ופקודות הבנייה](art/windows/vm/README.md) · [פרופיל ספריות Java](art/windows/java/README.md).
 
-**רכיב הזיכרון המקורי של ART ב־Windows x64:** המחלקה המקורית `MemMap` נבנית עם התאמות Windows מפורשות וספק זיכרון אמיתי. היא מחוברת למסלול הבדיקה בתוך AppContainer; עדיין אין מכונת Java ב־Windows. [היקף התמיכה והאימות](docs/ART-MEMMAP-WINDOWS.md).
+**זיכרון ו־DEX:** ספק Windows אמיתי מחובר ל־`MemMap` המקורי, וטוען DEX/ZIP מקורי מאמת חבילות בתוך AppContainer. בדיקות קריאה ואימות אלה נשארות נפרדות מהוכחת הרצת Java. [בדיקות MemMap](docs/ART-MEMMAP-WINDOWS.md) · [בדיקות DEX](docs/ART-DEX-WINDOWS.md).
 
-**מצב החיבור ל־Windows:** נטענים ומאומתים קובצי DEX מתוך APK, ונבנים קובצי התהליכונים, המתורגמן, JNI, הערימה ומנהל החריגות המקוריים של ART. שירותי המערכת נבדקים ב־Windows. מסלול המנוע נבדק גם בתוך AppContainer. מכונת ART מלאה והרצת Java/Kotlin במנוע Windows עדיין חסרות. [מצב ופקודות הבנייה](art/windows/vm/README.md) · [בדיקות DEX](docs/ART-DEX-WINDOWS.md) · [חסמי קישור ה־runtime](docs/ART-WINDOWS-RUNTIME-PORT.md).
+[בסיס הייחוס של ART ב־Linux](docs/ART-VM-STATUS.md) · [תכנון המנוע](docs/ENGINE-DESIGN.md) · [בדיקת אבטחת שרשרת APK](docs/NATIVE-APK-SECURITY-REVIEW.md) · [בדיקות Windows האוטומטיות](https://github.com/4pdara/androdos/actions/workflows/art-dex-windows.yml).
 
 האלפא הקודמת עם מנועים חיצוניים הוצאה ממסלול הפיתוח הפעיל. ההורדות והוראות השימוש שלה עברו ל[תיעוד היסטורי](docs/LEGACY-ALPHA.md). בדיקותיה ופרסומה זמינים להפעלה ידנית בלבד.
 

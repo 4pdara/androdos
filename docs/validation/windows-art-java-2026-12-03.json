@@ -1,0 +1,95 @@
+{
+  "run": "https://github.com/4pdara/androdos/actions/runs/47115983654",
+  "source_commit": "5bab1d0cd6948b02674540521cb9d34cf54beaf0",
+  "date": "2026-12-03",
+  "scope": "Trusted signed APK Java through original ART inside the independent Windows x64 engine AppContainer",
+  "hosts": [
+    {
+      "windows": "Windows-2022Server-10.0.20348-SP0",
+      "engine_sha256": "6c1483791d308c281aabba09cf146090312f40dc96743470b80b64fd6ab31a64",
+      "java_report_sha256": "7fa2713aee341e2b7ce3bf1d41751aa91cfcfb8ee45dabb63393f4bc71d6d9a1",
+      "native_build_report_sha256": "ba0f15ee83c208c9d05d596175f1b97de0c96481adf90668dac1cfc3cddd1a7d",
+      "apk_sha256": "155cdcdbf17de3428ced789096ab81a6fa5743be1b3bb71bfe5cd73c1727a216",
+      "certificate_sha256": "39fd4cc8dc7c9c68885ed94082afe285e8a94f94fb4caa6f39bc25689118fa8d",
+      "standard_error_verified": true,
+      "proof": {
+        "passed": true,
+        "windows_runtime": true,
+        "architecture": "x64",
+        "independent_engine": true,
+        "uses_external_compatibility_engine": false,
+        "trusted_signed_fixture_only": true,
+        "apk_sha256": "155cdcdbf17de3428ced789096ab81a6fa5743be1b3bb71bfe5cd73c1727a216",
+        "appcontainer": 1,
+        "sid_verified_by_parent": true,
+        "host_read": -5,
+        "peer_read": -5,
+        "unlisted_handle_exposed": 0,
+        "vm_created": true,
+        "java_executed": true,
+        "answer": 42,
+        "dynamic_add_cases": 4,
+        "array_hash_checked": true,
+        "java_exception_checked": true,
+        "jni_non_instantiable_cases": 2,
+        "allocated_bytes": 33554432,
+        "gc_requested": true,
+        "vm_destroyed": true,
+        "android_activity_started": false,
+        "google_services_supported": false
+      },
+      "regression_cases": {
+        "engine_appcontainer": 59,
+        "standalone_dex": 17
+      },
+      "pthread_null_destructor_callbacks": 1
+    },
+    {
+      "windows": "Windows-2025Server-10.0.26100-SP0",
+      "engine_sha256": "ce2c18bb22de431d74003cf9944966088f4d5a876df4c4762a44fe9cb0a82f30",
+      "java_report_sha256": "deb4a55c844f881a5f293bde173955457267809c878a44829cc90917d94d4496",
+      "native_build_report_sha256": "ba0f15ee83c208c9d05d596175f1b97de0c96481adf90668dac1cfc3cddd1a7d",
+      "apk_sha256": "155cdcdbf17de3428ced789096ab81a6fa5743be1b3bb71bfe5cd73c1727a216",
+      "certificate_sha256": "39fd4cc8dc7c9c68885ed94082afe285e8a94f94fb4caa6f39bc25689118fa8d",
+      "standard_error_verified": true,
+      "proof": {
+        "passed": true,
+        "windows_runtime": true,
+        "architecture": "x64",
+        "independent_engine": true,
+        "uses_external_compatibility_engine": false,
+        "trusted_signed_fixture_only": true,
+        "apk_sha256": "155cdcdbf17de3428ced789096ab81a6fa5743be1b3bb71bfe5cd73c1727a216",
+        "appcontainer": 1,
+        "sid_verified_by_parent": true,
+        "host_read": -5,
+        "peer_read": -5,
+        "unlisted_handle_exposed": 0,
+        "vm_created": true,
+        "java_executed": true,
+        "answer": 42,
+        "dynamic_add_cases": 4,
+        "array_hash_checked": true,
+        "java_exception_checked": true,
+        "jni_non_instantiable_cases": 2,
+        "allocated_bytes": 33554432,
+        "gc_requested": true,
+        "vm_destroyed": true,
+        "android_activity_started": false,
+        "google_services_supported": false
+      },
+      "regression_cases": {
+        "engine_appcontainer": 59,
+        "standalone_dex": 17
+      },
+      "pthread_null_destructor_callbacks": 1
+    }
+  ],
+  "not_qualified": [
+    "general APK launcher and Android framework Activity/UI",
+    "Google services",
+    "general Android identity, filesystem and networking compatibility",
+    "Windows ARM64 ART Java",
+    "physical Windows 11 reference hardware and release stability"
+  ]
+}

@@ -1,5 +1,12 @@
 # Original ART DEX libraries on Windows x64
 
+**Current result (3 December 2026):** the complete signed-APK Java/AppContainer
+gate passed on Windows 2022 and 2025 in
+[47115983654](https://github.com/4pdara/androdos/actions/runs/47115983654).
+See [actual Java qualification](ART-JAVA-WINDOWS-VALIDATION.md). The startup and
+shutdown failures below are archived checkpoints; DEX-only reports still do not
+prove Java execution.
+
 This stage cross-builds the pinned AOSP `libdexfile`, `libziparchive`, `libartbase`,
 `libbase` and `liblog` production sources as native Windows x64 code. It loads
 and verifies DEX, reads real APK/JAR archives, enumerates classes/methods, and

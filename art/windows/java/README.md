@@ -4,6 +4,8 @@ This source profile links original AOSP ART and the seven original boot jars;
 it does not invoke an external Android engine or a host Java VM. Native libraries
 are PE images, including the libraries named `lib*.so` expected by ART.
 
+[Windows qualification](../../../docs/ART-JAVA-WINDOWS-VALIDATION.md) passed on Windows 2022/2025 x64 on 3 December 2026.
+
 The acceptance gate is actual Java methods from the officially signed fixture
 APK inside the independent engine's AppContainer on Windows x64. Compilation,
 linking, ICU initialization and boot-class initialization are earlier stages.
