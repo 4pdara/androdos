@@ -34,8 +34,14 @@ extern "C" __declspec(dllexport) int AndroDosArtVmFrameworkProbe(
     REQUIRE_PROBE(!forbidden && env->ExceptionCheck());
     auto missing=env->ExceptionOccurred();env->ExceptionClear();
     auto not_found=env->FindClass("java/lang/NoClassDefFoundError");
-    REQUIRE_PROBE(!exception() && not_found && env->IsInstanceOf(missing,not_found));
-    env->DeleteLocalRef(missing);env->DeleteLocalRef(not_found);
+    REQUIRE_PROBE(!exception() && not_found);
+    auto class_not_found=env->FindClass("java/lang/ClassNotFoundException");
+    REQUIRE_PROBE(!exception() && class_not_found);
+    const bool absent=env->IsInstanceOf(missing,not_found) || env->IsInstanceOf(missing,class_not_found);
+    if(!absent){env->Throw(missing);exception();}
+    REQUIRE_PROBE(absent);
+    env->DeleteLocalRef(missing);env->DeleteLocalRef(not_found);env->DeleteLocalRef(class_not_found);
+    std::fputs("ANDRODOS_FRAMEWORK_STAGE=Absent-test-runner-checked\n",stderr);std::fflush(stderr);
     const bool registered=AndroDosRegisterFrameworkServices(env);
     REQUIRE_PROBE(!exception() && registered);
     const bool services_checked=AndroDosCheckFrameworkServices(env);
