@@ -479,6 +479,18 @@ jobs:
           Copy-Item -LiteralPath artifacts/windows-dex/AndroDos.ArtDex.dll -Destination build-engine/Release
           ctest --test-dir build-engine -C Release --output-on-failure
           exit $LASTEXITCODE
+      - name: Preserve qualified engine binaries before Framework experiments
+        if: steps.engine-binaries.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            build-engine/Release/*.exe
+            build-engine/Release/*.dll
+            build-engine/CTestTestfile.cmake
+            build-engine/art-palette/Release/*.exe
+            build-engine/art-palette/Release/*.dll
+            build-engine/art-palette/CTestTestfile.cmake
+          key: windows-engine-x64-${{ matrix.os }}-${{ steps.engine-image.outputs.fingerprint }}-${{ hashFiles('engine/**', 'art/windows/palette/**') }}
       - name: Run actual signed-APK Java through ART inside the engine AppContainer
         if: github.event_name == 'workflow_dispatch'
         run: python scripts/art-vm-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-java-results

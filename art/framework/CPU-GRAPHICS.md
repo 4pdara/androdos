@@ -53,8 +53,9 @@ marker. This native raster check passed on both Windows hosts in
 at d8eba23. That complete run failed later at app resource-name lookup.
 The existing manifest/resource, isolation and Java checks remain mandatory.
 
-The following geometry continuation compiled/linked locally but is not yet
-Windows-qualified: original Graphics.cpp geometry helpers and original
+The geometry continuation passed its actual signed-Java component on both
+Windows hosts in run 47223711498 at cfc7f51 (the full run later failed at
+resource-name lookup): original Graphics.cpp geometry helpers and original
 android_graphics_Matrix.cpp, 42 checked JNI descriptors (6 fast, 34 critical,
 2 normal). The private source patch selects only the geometry registration
 and helper closure; unimplemented Bitmap/Canvas bindings are not advertised.
@@ -65,7 +66,7 @@ matching its declared RectF descriptor; strict JNI checking found that error.
 The signed fixture's GeometryProbe exercises actual managed Matrix construction,
 dynamic scale/translation, point and RectF mapping, inverse/copy/value operations,
 singular inversion and bad array bounds. Its marker is required in graphics
-mode. Local fixture compilation against the pinned class API passed; official
-SDK compilation, APK signing and actual ART execution must pass in Windows CI.
+mode. Official SDK compilation, APK v2 signing/verification and actual ART execution
+passed in that run. See `docs/validation/windows-java-geometry-2026-12-03.json`.
 Font shaping, codecs other than PNG, Bitmap/Canvas JNI, window presentation,
 lifecycle and input remain unqualified.

@@ -28,8 +28,9 @@ in 47220769602. The complete run failed later at app resource-name lookup.
 Evidence: `docs/validation/windows-native-raster-2026-12-03.json`.
 Native-only GetResourceId also returned zero in 47221899990 (3f7a545);
 47223374915 (ae63d0b) adds parsed-name/package/UTF/direct-entry diagnostics.
-Do not bypass failing lookup. Geometry continuation cfc7f51 compiled/linked
-original Matrix helpers and 42 checked JNI methods; 47223711498 is pending.
+Do not bypass failing lookup. Geometry continuation cfc7f51 passed actual signed-APK Java through original
+Matrix helpers and 42 checked JNI methods on both hosts in 47223711498.
+See `docs/validation/windows-java-geometry-2026-12-03.json`.
 Its signed Java geometry check is not Activity lifecycle or a displayed UI. Read
 `art/framework/CPU-GRAPHICS.md`. The mandatory contained native pixel/PNG check
 is not an Android Canvas port, displayed Activity or input qualification.

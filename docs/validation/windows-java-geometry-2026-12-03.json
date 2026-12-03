@@ -1,0 +1,37 @@
+{
+  "run": "https://github.com/4pdara/androdos/actions/runs/47223711498",
+  "source_commit": "cfc7f5193d85bd46ba07c7deb728bb78e04d8de9",
+  "overall_run_conclusion": "failure",
+  "context": "Signed resource APK Java executed by original ART in the independent engine AppContainer; original Matrix/RectF, original Skia implementations, checked SysV JNI bridges.",
+  "java_geometry_component_observed": true,
+  "checked": [
+    "dynamic-scale-and-translation",
+    "point-array-mapping",
+    "inverse-roundtrip",
+    "RectF-mapping",
+    "copy-and-values",
+    "singular-inversion",
+    "bad-array-bounds-rejection"
+  ],
+  "results": [
+    {
+      "host": "windows-2025",
+      "geometry_marker_observed": true,
+      "worker_stderr_sha256": "85f175bdbe3d4da5eeca59136f2cc922e6a19788f904269fba0fd3119bb9d976",
+      "framework_case_exit": 1
+    },
+    {
+      "host": "windows-2022",
+      "geometry_marker_observed": true,
+      "worker_stderr_sha256": "3cfff09170543be4d283849de8a20768de4978cdfe25ab56b2989978428699ce",
+      "framework_case_exit": 1
+    }
+  ],
+  "full_resource_check_passed": false,
+  "failure": "Later original resource-name lookup returned zero",
+  "android_canvas_jni_verified": false,
+  "lifecycle_called": false,
+  "ui_verified": false,
+  "input_verified": false,
+  "google_services_supported": false
+}
