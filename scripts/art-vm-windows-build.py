@@ -169,7 +169,7 @@ def main():
         report['interpreter_patches'] = []
         for member in interpreter_members:
             path = PurePosixPath(member)
-            if path.is_absolute() or '..' in path.parts or not member.startswith(('art/runtime/', 'art/libartbase/', 'libnativehelper/')):
+            if path.is_absolute() or '..' in path.parts or not (member.startswith(('art/runtime/', 'art/libartbase/', 'libnativehelper/')) or member == 'external/dlmalloc/dlmalloc.c'):
                 raise ValueError('Unsafe interpreter patch path')
             report['interpreter_patches'].append({'file': member, 'original_sha256': sha256(source / member)})
         for options in (['--dry-run'], []):
@@ -361,6 +361,56 @@ def main():
                     raise RuntimeError('VM platform integration probe build failed: ' + result.stderr)
         report['support_probes'] = {name: sha256(out / name)
                                    for name in ('loader-probe.exe', 'loader-fixture.dll', 'memory-probe.exe', 'unwind-probe.exe')}
+        if args.probe_native_abi:
+            # Reproduce the Windows allocator escape without constructing a VM.
+            # The negative control compiles only the original locked allocator
+            # with its original defaults; it never enters the runtime DLL.
+            allocator_name = 'gc/allocator/art-dlmalloc.cc'
+            allocator_object = objects / 'gc_allocator_art-dlmalloc.cc.o'
+            allocator_commands = []
+            if not allocator_object.exists():
+                allocator_object = objects / 'allocator-runtime.o'
+                allocator_commands.append(flags + ['-fno-exceptions', '-fno-rtti', '-c',
+                    str(source / 'art/runtime' / allocator_name), '-o', str(allocator_object)])
+            original = Path(args.snapshot).resolve() / 'source'
+            control_flags = flags[:3] + ['-I', str(original / 'external/dlmalloc')] + flags[3:]
+            allocator_commands += [
+                flags + ['-c', str(REPO / 'art/windows/vm/allocator_probe.cpp'), '-o', str(objects / 'allocator-probe.o')],
+                control_flags + ['-fno-exceptions', '-fno-rtti', '-c', str(original / 'art/runtime' / allocator_name),
+                                 '-o', str(objects / 'allocator-control.o')],
+            ]
+            foundation_objects = []
+            for row in foundation['commands']:
+                command = row['command']
+                if '-c' in command and '-o' in command:
+                    path = Path(command[command.index('-o') + 1])
+                    if path.suffix == '.o' and path.name not in ('provider.o', 'probe.o', 'artbase-base_membarrier.cc.o'):
+                        foundation_objects.append(str(path))
+            for name, allocator in [('allocator-probe.exe', allocator_object),
+                                    ('allocator-control.exe', objects / 'allocator-control.o')]:
+                allocator_commands.append(native_link + [str(objects / 'allocator-probe.o'), str(allocator),
+                    *foundation_objects, str(Path(args.sysroot) / 'lib/libz.a'),
+                    '-lsynchronization', '-ladvapi32', '-lws2_32', '-lbcrypt', '-o', str(out / name)])
+            report['allocator_probe_commands'] = []
+            with (out / 'allocator-probe-build.log').open('w') as log:
+                for command in allocator_commands:
+                    completed = subprocess.run(command, capture_output=True, text=True, timeout=180)
+                    log.write(completed.stdout + completed.stderr)
+                    report['allocator_probe_commands'].append({'command': command, 'exit': completed.returncode})
+                    if completed.returncode:
+                        raise RuntimeError('Original allocator ownership probe failed to build: ' + completed.stderr)
+            report['allocator_probes'] = {name: sha256(out / name) for name in ('allocator-probe.exe', 'allocator-control.exe')}
+            fixed_symbols = subprocess.check_output(['x86_64-w64-mingw32-nm', '-u', str(allocator_object)], text=True)
+            control_symbols = subprocess.check_output(['x86_64-w64-mingw32-nm', '-u', str(objects / 'allocator-control.o')], text=True)
+            if 'ArtDlMallocMoreCore' not in fixed_symbols or 'VirtualAlloc' in fixed_symbols or 'VirtualFree' in fixed_symbols:
+                raise ValueError('Managed dlmalloc must grow through ART, without direct native mappings')
+            if 'VirtualAlloc' not in control_symbols:
+                raise ValueError('Allocator negative control does not contain the original Windows mapping path')
+            report['allocator_config'] = {'art_morecore_import': True, 'native_mmap_imports': False,
+                                          'original_control_native_mmap_imports': True}
+            report['allocator_control_sources'] = [{'file': name, 'sha256': sha256(original / name)} for name in
+                ('art/runtime/gc/allocator/art-dlmalloc.cc', 'art/runtime/gc/allocator/art-dlmalloc.h',
+                 'external/dlmalloc/dlmalloc.c', 'external/dlmalloc/dlmalloc.h')]
         if args.probe_native_abi:
             llvm_mc = shutil.which(args.llvm_mc)
             if llvm_mc is None:

@@ -123,6 +123,7 @@ jobs:
             artifacts/windows-vm/generated/tls-fields-*.s
             artifacts/windows-vm/generated/tls-fields-native.json
             artifacts/windows-vm/metadata/elf.h
+            artifacts/windows-vm/allocator-*.exe
             artifacts/windows-vm/thread-probe.exe
             artifacts/windows-vm/fault-probe.exe
             artifacts/windows-vm/abi-probe.exe
@@ -208,6 +209,22 @@ jobs:
               pathlib.Path(f'artifacts/{name}-platform-stderr.log').write_text(result.stderr, encoding='utf-8')
               failed |= result.returncode != 0
           sys.exit(1 if failed else 0)
+      - name: Require original dlmalloc to stay inside its managed low-4GB arena
+        if: github.event_name == 'workflow_dispatch'
+        shell: python
+        run: |
+          import json, pathlib, subprocess
+          fixed = subprocess.run(['artifacts/windows-vm/allocator-probe.exe'], capture_output=True, text=True, timeout=30)
+          control = subprocess.run(['artifacts/windows-vm/allocator-control.exe'], capture_output=True, text=True, timeout=30)
+          result = {'fixed_exit': fixed.returncode, 'fixed_stdout': fixed.stdout, 'fixed_stderr': fixed.stderr,
+                    'original_control_exit': control.returncode, 'original_control_stderr': control.stderr,
+                    'art_vm_created': False, 'java_executed': False}
+          print(json.dumps(result))
+          pathlib.Path('artifacts/allocator-platform-result.json').write_text(json.dumps(result, indent=2), encoding='utf-8')
+          assert fixed.returncode == 0, result
+          assert control.returncode == 1 and 'growth allocation remains in ART arena' in control.stderr and 'grows=0' in control.stderr, result
+          proof = json.loads(fixed.stdout)
+          assert proof['passed'] and proof['low4g_owned'] and proof['oversize_rejected'] and proof['morecore_grows'] > 0, proof
       - name: Run native Windows DEX verification, Unicode and malformed-input controls
         run: python scripts/art-dex-windows-tests.py --probe artifacts/windows-dex/androdos-art-dex-probe.exe --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-dex-results
       - name: Build and test the independent Windows x64 engine
@@ -233,6 +250,7 @@ jobs:
             artifacts/windows-java-results
             artifacts/art-vm-load-*.json
             artifacts/art-vm-load-stderr.log
+            artifacts/allocator-platform-result.json
             artifacts/thread-platform-result.json
             artifacts/native-abi-result.json
             artifacts/memory-platform-*.json
