@@ -358,6 +358,13 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
             << " basic=" << basic_error << " standard=" << standard_error << " storage=" << storage_error
             << " volume=" << volume_error << " disk=" << disk_error << " size=" << metadata_standard.EndOfFile.QuadPart
             << " io_sector=" << metadata_storage.PhysicalBytesPerSectorForPerformance << "\n";
+        std::cerr << "ANDRODOS_FINAL_PATH_APIS";
+        for (DWORD flags : {FILE_NAME_NORMALIZED | VOLUME_NAME_DOS, FILE_NAME_OPENED | VOLUME_NAME_DOS,
+                            FILE_NAME_NORMALIZED | VOLUME_NAME_NT, FILE_NAME_NORMALIZED | VOLUME_NAME_NONE}) {
+            const auto length = GetFinalPathNameByHandleW(metadata.get(), nullptr, 0, flags);
+            std::cerr << " flags_" << flags << "=" << (length ? ERROR_SUCCESS : GetLastError());
+        }
+        std::cerr << "\n";
         const auto module = LoadLibraryExW((runtime / L"AndroDosArtVm.dll").c_str(), nullptr,
             LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
         require(module != nullptr, "Load original ART VM inside AppContainer");
