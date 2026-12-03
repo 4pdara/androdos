@@ -10,9 +10,9 @@ def require(value,message):
 def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',required=True);p.add_argument('--cache',required=True)
-    p.add_argument('--profile',choices=['resources','graphics'],default='resources');a=p.parse_args()
+    p.add_argument('--profile',choices=['resources','graphics','hwui'],default='resources');a=p.parse_args()
     out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False);cache=Path(a.cache).resolve();cache.mkdir(parents=True,exist_ok=True)
-    lock_path=ROOT/'art/framework'/('native-inputs.lock.json' if a.profile=='resources' else 'graphics-inputs.lock.json');lock=json.loads(lock_path.read_text())
+    lock_path=ROOT/'art/framework'/{'resources':'native-inputs.lock.json','graphics':'graphics-inputs.lock.json','hwui':'hwui-inputs.lock.json'}[a.profile];lock=json.loads(lock_path.read_text())
     report={'verified':False,'compiled':False,'linked':False,'art_vm_created':False,'java_executed':False,'ui_verified':False,
             'lock_sha256':sha(lock_path),'archives':[]};manifest=[]
     def save():(out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
