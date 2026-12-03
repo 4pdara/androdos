@@ -21,6 +21,32 @@ constructor component's strict limits. The Framework importer deliberately
 excludes supplied native binaries, test runners and source-built boot class
 duplicates. Distribution requires a qualified source rebuild.
 
+The strict constant-pool audit initially rejected three upstream reflective
+absence checks. The exact class hashes/literals are now reviewed in the lock;
+hard runner dependencies remain rejected. A fresh local conversion passed with
+54,875 input classes, 74,302 DEX classes, zero boot duplicates and the same
+`framework.jar` SHA-256 `5c8050c7ce6d1916542ee36a0dc4d445186c491612036aaf5c00cad757082f91`.
+This is input/build evidence only. Seven importer controls and twelve APK ABI
+inspection controls passed locally.
+
+Draft PR #14 adds native Framework properties, Windows clock domains, owned
+MessageQueue events, real JNI checks and preparation of the original main
+Looper before Activity construction. Java stdout/stderr have distinct inherited
+handles to the bounded diagnostic drain; the binary report uses a separate pipe.
+The signed-Java test now requires both PrintStream markers. These changes still
+require Windows qualification. No Activity lifecycle/UI success is claimed.
+
+Current full attempt:
+[47179829109](https://github.com/4pdara/androdos/actions/runs/47179829109), source
+`2bb193b`. Inspect its result and continue through the first actual runtime
+barrier. Run `47177241714` at `bec3623` failed linking precise clock imports;
+`da87404` resolves those documented APIs from the already loaded KernelBase
+module. A local PE link then passed with ASLR/NX retained. A successful core
+build is now cached before later experiments, including on later failure.
+The obsolete `40090d0` run was cancelled during very slow regional-mirror
+downloads; CI now uses Ubuntu HTTPS endpoints. Do not confuse any of these
+builds or skipped Windows jobs with execution proof.
+
 `scripts/apk-abi-audit.py` only inspects CPU requirements; it never proves an
 APK was installed or executed. Its reports explicitly retain execution and
 signature-authentication flags as false. Complete x64 library-name coverage
