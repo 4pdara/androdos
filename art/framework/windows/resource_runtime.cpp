@@ -25,6 +25,9 @@ bool contained() {
 }
 bool AndroDosResourceIsContained() { return contained(); }
 bool AndroDosInstallResourceDiagnostics();
+#if defined(ANDRODOS_CPU_GRAPHICS)
+bool AndroDosCheckCpuRaster();
+#endif
 namespace android {
 int register_android_content_res_ApkAssets(JNIEnv*);
 int register_android_content_AssetManager(JNIEnv*);
@@ -39,6 +42,9 @@ JNIEnv* AndroidRuntime::getJNIEnv() {
 extern "C" __declspec(dllexport) int AndroDosRegisterFrameworkResources(JNIEnv* env) {
     if(!env || !contained())return 64;
     if(!AndroDosInstallResourceDiagnostics())return 1;
+#if defined(ANDRODOS_CPU_GRAPHICS)
+    if(!AndroDosCheckCpuRaster())return 1;
+#endif
     JavaVM* vm=nullptr;if(env->GetJavaVM(&vm)!=JNI_OK || !vm)return 1;
     JavaVM* expected=nullptr;
     if(!resource_vm.compare_exchange_strong(expected,vm) && expected!=vm)return 1;

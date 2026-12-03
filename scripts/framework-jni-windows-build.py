@@ -12,6 +12,7 @@ def require(v,m):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     for n in ['resources','sources','core-build','core-link','java-native','output']:p.add_argument('--'+n,required=True)
+    for n in ['skia','fonts','codecs']:p.add_argument('--'+n)
     p.add_argument('--jobs',type=int,default=3);a=p.parse_args();require(1<=a.jobs<=8,'Use one to eight compilation workers')
     resources=Path(a.resources).resolve();sources=Path(a.sources).resolve();build=Path(a.core_build).resolve();core=Path(a.core_link).resolve();native=Path(a.java_native).resolve();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False);objects=out/'objects';objects.mkdir();runtime=out/'runtime';runtime.mkdir()
     report={'linked':False,'art_vm_created':False,'java_executed':False,'ui_verified':False,'production_configuration':False,'sources':[],'patches':[],'builder_sha256':sha(Path(__file__))}
@@ -38,14 +39,32 @@ def main():
             proc=subprocess.run(['patch','--batch','--fuzz=0','-p1',*mode,'-i',str(patch)],cwd=private,capture_output=True,text=True,check=True);(out/('patch-check.log' if mode else 'patch.log')).write_text(proc.stdout+proc.stderr)
         for row in changes:row['compiled_sha256']=sha(private/row['file'])
         report['patches']=[{'patch_sha256':sha(patch),'files':changes}]
+        graphics=[]
+        require(all([a.skia,a.fonts,a.codecs]) or not any([a.skia,a.fonts,a.codecs]),'Graphics requires Skia, fonts and codecs together')
+        if a.skia:
+            provenance=None;report['graphics_inputs']=[]
+            for name,value in [('skia',a.skia),('fonts',a.fonts),('codecs',a.codecs)]:
+                directory=Path(value).resolve();g=read(directory/'report.json')
+                require(g['compiled'] and g['builder_sha256']==sha(ROOT/('scripts/framework-'+name+'-windows-build.py')) and g['core_build_report_sha256']==sha(build/'report.json'),'Changed graphics build profile: '+name)
+                if provenance is None:provenance=g['graphics_source_report_sha256']
+                require(provenance==g['graphics_source_report_sha256'],'Mixed original graphics snapshots')
+                archives=g.get('static_archives',[g.get('static_archive')]);require(all(archives),'Missing graphics archive')
+                for row in archives:
+                    file=directory/row['file'];require(file.is_file() and not file.is_symlink() and sha(file)==row['sha256'],'Changed graphics archive');graphics.append(file)
+                report['graphics_inputs'].append({'component':name,'report_sha256':sha(directory/'report.json'),'archives':archives})
         dirs=[ROOT/'art/framework/windows',private,private/'include',resources/'source/androidfw/include',resources/'source/androidfw/include_pathutils',resources/'source/incfs/include',sources/'source/frameworks/native/include',build/'dex/source/libnativehelper/include_jni',native/'source/libnativehelper/include',native/'source/libnativehelper/include_platform_header_only',build/'dex/source/system/core/libutils/binder/include',build/'dex/source/system/core/libutils/include']
         flags=b['compiler_flags']+['-std=gnu++2b','-DSTATIC_ANDROIDFW_FOR_TOOLS','-DANDRODOS_ART_CRITICAL_JNI','-DANDRODOS_ANDROID_LIBCORE']
         # The JNI macros must come from the checked Windows bootstrap patch view.
         dirs[dirs.index(build/'dex/source/libnativehelper/include_jni')]=native/'source/libnativehelper/include_jni'
         for directory in dirs:flags+=['-I',str(directory)]
+        if a.skia:
+            skia_flags=read(Path(a.skia)/'report.json')['compiler_flags'];flags+=['-DANDRODOS_CPU_GRAPHICS']
+            for index,flag in enumerate(skia_flags):
+                if flag=='-I':flags+=['-I',skia_flags[index+1]]
         entries=[('jni/'+name,private/name) for name in ['android_content_res_ApkAssets.cpp','android_util_AssetManager.cpp','android_util_StringBlock.cpp','android_util_XmlBlock.cpp']]
         entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['resource_runtime.cpp','resource_timers.cpp','resource_check.cpp','manifest_check.cpp','resources_check.cpp','resource_diagnostics.cpp']]
         entries.append(('trace-host.cpp',build/'dex/source/system/core/libcutils/trace-host.cpp'))
+        if a.skia:entries.append(('windows/graphics_check.cpp',ROOT/'art/framework/windows/graphics_check.cpp'))
         def compile(entry):
             name,path=entry;target=objects/(name.replace('/','_')+'.o');cmd=flags+['-ferror-limit=5','-c',str(path),'-o',str(target)];proc=subprocess.run(cmd,capture_output=True,text=True,timeout=180);target.with_suffix('.log').write_text(proc.stdout+proc.stderr)
             row={'file':name,'source_sha256':sha(path),'exit':proc.returncode,'command':cmd,'errors':re.findall(r'(?:fatal )?error: (.*)',proc.stderr)[:5]}
@@ -69,10 +88,15 @@ def main():
         lld=shutil.which('ld.lld-18') or shutil.which('ld.lld');require(lld,'LLD required')
         dll=runtime/'AndroDosFrameworkResources.dll'
         cmd=flags[:3]+['-fuse-ld='+lld,'-L'+str(gcc),'-static','-pthread','-shared','-Wl,--exclude-all-symbols','-Wl,--dynamicbase,--high-entropy-va,--nxcompat',*[str(objects/(name.replace('/','_')+'.o')) for name,_ in entries],str(archive),*map(str,support),str(helper),str(Path(flags[2].split('=',1)[1])/'lib/libz.a'),'-latomic','-ladvapi32','-lws2_32','-o',str(dll)]
+        if graphics:
+            index=cmd.index(str(archive));cmd[index:index]=['-Wl,--start-group',*map(str,graphics)]
+            cmd[cmd.index('-latomic'):cmd.index('-latomic')]=['-Wl,--end-group','-lgdi32','-luser32','-lole32','-loleaut32','-lwindowscodecs','-luuid']
         proc=subprocess.run(cmd,capture_output=True,text=True,timeout=180);(out/'link.log').write_text(proc.stdout+proc.stderr);report['link_command']=cmd;require(proc.returncode==0,'Original resource JNI link failed: '+proc.stderr[-3500:])
         headers=subprocess.check_output(['x86_64-w64-mingw32-objdump','-p',str(dll)],text=True);(out/'pe-headers.txt').write_text(headers)
         require('HIGHLOW' not in headers and all(flag in headers for flag in ['HIGH_ENTROPY_VA','DYNAMIC_BASE','NX_COMPAT']),'Unsafe resource image')
-        imports=re.findall(r'DLL Name: ([^\r\n]+)',headers);require(all(x.lower() in ['kernel32.dll','msvcrt.dll','advapi32.dll','ws2_32.dll','androdosnativehelper.dll'] for x in imports),'Unexpected resource DLL import')
+        imports=re.findall(r'DLL Name: ([^\r\n]+)',headers);allowed=['kernel32.dll','msvcrt.dll','advapi32.dll','ws2_32.dll','androdosnativehelper.dll']
+        if graphics:allowed+=['gdi32.dll','user32.dll','ole32.dll','oleaut32.dll','windowscodecs.dll']
+        require(all(x.lower() in allowed for x in imports),'Unexpected resource DLL import')
         image_base=int(re.search(r'\bImageBase\s+([0-9a-fA-F]+)',headers).group(1),16)
         symbols=subprocess.check_output(['x86_64-w64-mingw32-nm','-n','-C','--defined-only',str(dll)],text=True)
         symbol_report=out/'native-symbols.json';symbol_report.write_text(json.dumps({'module':dll.name,'sha256':sha(dll),'image_base':image_base,'code':[{'rva':int(address,16)-image_base,'name':name} for address,name in re.findall(r'^([0-9a-fA-F]+) [Tt] (.+)$',symbols,re.M) if int(address,16)>=image_base]},indent=2)+'\n')

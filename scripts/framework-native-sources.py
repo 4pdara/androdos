@@ -1,4 +1,4 @@
-"""Fetch tree-locked AOSP resource sources without claiming build or execution."""
+"""Fetch tree-locked original Framework sources without claiming build or execution."""
 import argparse,base64,gzip,hashlib,importlib.util,io,json,shutil,tarfile,tempfile,urllib.request
 from pathlib import Path
 
@@ -9,9 +9,10 @@ def require(value,message):
     if not value:raise ValueError(message)
 def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',required=True);p.add_argument('--cache',required=True);a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',required=True);p.add_argument('--cache',required=True)
+    p.add_argument('--profile',choices=['resources','graphics'],default='resources');a=p.parse_args()
     out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False);cache=Path(a.cache).resolve();cache.mkdir(parents=True,exist_ok=True)
-    lock_path=ROOT/'art/framework/native-inputs.lock.json';lock=json.loads(lock_path.read_text())
+    lock_path=ROOT/'art/framework'/('native-inputs.lock.json' if a.profile=='resources' else 'graphics-inputs.lock.json');lock=json.loads(lock_path.read_text())
     report={'verified':False,'compiled':False,'linked':False,'art_vm_created':False,'java_executed':False,'ui_verified':False,
             'lock_sha256':sha(lock_path),'archives':[]};manifest=[]
     def save():(out/'report.json').write_text(json.dumps(report,indent=2)+'\n')

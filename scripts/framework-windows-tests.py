@@ -32,6 +32,7 @@ def main():
             resources=Path(a.resources_build).resolve();resource_report=json.loads((resources/'report.json').read_text());resource_file=resources/resource_report['output']['file']
             require(resource_report['linked'] and sha(resource_file)==resource_report['output']['sha256'] and sha(resource_dll)==resource_report['output']['sha256'],'Changed source-built resource provider')
             result['resource_build_report_sha256']=sha(resources/'report.json')
+            result['native_cpu_raster_requested']=bool(resource_report.get('graphics_inputs'))
             provider=ctypes.WinDLL(str(resource_dll),winmode=0x100|0x800)
             register=provider.AndroDosRegisterFrameworkResources;register.argtypes=[ctypes.c_void_p];register.restype=ctypes.c_int
             check=provider.AndroDosCheckFrameworkResources;check.argtypes=[ctypes.c_void_p,ctypes.c_char_p,ctypes.c_char_p];check.restype=ctypes.c_int
@@ -76,6 +77,9 @@ def main():
                 require(proof['ui_verified'] is False and proof['ordinary_apk_supported'] is False and proof['lifecycle_called'] is False,'Constructor probe claimed an Activity UI')
                 require(proof['resources_checked'] is bool(a.resources_build),'Unexpected resource capability result')
                 if a.resources_build:
+                    if result['native_cpu_raster_requested']:
+                        require('ANDRODOS_FRAMEWORK_GRAPHICS=Skia-CPU-pixels-clip-transform-alpha-PNG-roundtrip' in proc.stderr,'Missing actual contained native CPU raster proof')
+                        result['native_cpu_raster_verified']=True
                     require('ANDRODOS_FRAMEWORK_RESOURCE=original-APK-and-framework-string-OK' in proc.stderr and 'ANDRODOS_FRAMEWORK_STAGE=Original-resource-JNI-checked' in proc.stderr,'Missing actual managed resource JNI proof')
                     require('ANDRODOS_FRAMEWORK_RESOURCE=APK-generated-ID-and-string-42' in proc.stderr,'Missing APK-defined resource and executed Java ID proof')
                     require('ANDRODOS_FRAMEWORK_RESOURCE=original-binary-XML-launcher-manifest' in proc.stderr,'Missing actual binary-XML manifest parsing proof')

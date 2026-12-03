@@ -1,0 +1,51 @@
+# Original CPU graphics preparation
+
+This component prepares the original Skia CPU rasterizer and its original
+FreeType, HarfBuzz, image codecs and XML dependencies for Windows x64. It is
+not an Android Canvas JNI port, Activity lifecycle, displayed UI or input.
+The linked component still reports `java_executed=false` and `ui_verified=false`.
+
+`graphics-inputs.lock.json` pins sixteen bounded source trees and twenty-eight
+individual source/build/license files. `framework-native-sources.py --profile
+graphics` verifies all 5,225 extracted files without materializing archive
+links. Source extraction limits remain unchanged. Original snapshots are
+never edited. Sources include Skia bcb0f77c44783b1800ba37641ba7ecab04f05e07,
+FreeType d968d2541f7158e18ab22680bfa08a538019bf6a, and HarfBuzz
+e489c416b6f8d2a9a2e0e85b781d1e4a0c431401. Exact remaining origins and license
+files are in the lock. These sources are independent of the Framework binary
+candidate's unresolved complete source correspondence.
+
+The builders select original Android.bp source lists and record every source,
+command, object and archive hash. Locally, 559 Skia units, 88 font units and
+180 codec units compiled, and the optional resource provider linked with the
+actual raster check. This is cross-compilation/link evidence only.
+
+Skia uses its original optimize-size CPU mode and explicit upstream skcms
+baseline switches, without uncompiled AVX dispatcher targets. JPEG uses its
+original jsimd_none.c scalar backend. The two-file private JPEG configuration
+patch disables SIMD and avoids a 32-bit unsigned-long ctz assumption on LLP64;
+no codec implementation is replaced. A future optimized profile needs its
+own CPU-feature and codec acceptance.
+
+Build after the existing qualified core and original resource preparation:
+
+```sh
+python3 scripts/framework-native-sources.py --profile graphics --cache artifacts/framework-graphics-cache --output artifacts/windows-framework-graphics-sources
+python3 scripts/framework-skia-windows-build.py --sources artifacts/windows-framework-graphics-sources --resource-sources artifacts/windows-framework-native-sources --resources artifacts/windows-framework-resources --core-build artifacts/windows-vm --output artifacts/windows-framework-skia --jobs 3
+python3 scripts/framework-fonts-windows-build.py --sources artifacts/windows-framework-graphics-sources --resource-sources artifacts/windows-framework-native-sources --resources artifacts/windows-framework-resources --core-build artifacts/windows-vm --output artifacts/windows-framework-fonts --jobs 3
+python3 scripts/framework-codecs-windows-build.py --sources artifacts/windows-framework-graphics-sources --core-build artifacts/windows-vm --output artifacts/windows-framework-codecs --jobs 3
+```
+
+Pass those three output directories as `--skia`, `--fonts`, `--codecs` to the
+resource JNI builder. All three are required together. It verifies the current
+builders, same core/source provenance and archive bytes before linking.
+
+Manual `art-dex-windows.yml` input `graphics_probe=true` also requires
+`framework_probe=true` and `resource_probe=true`. Provider registration rejects
+an ordinary Windows token before accessing JNI or drawing. In the actual
+AppContainer worker, the native check draws to owned pixels, checks exact
+rectangle/clip/translation/alpha results, PNG-encodes and decodes all 1,024
+pixels, and rejects an invalid image. Windows acceptance must require its
+marker. The existing manifest/resource, isolation and Java checks remain
+mandatory. Font shaping, codecs other than PNG, Android graphics JNI, window
+presentation, lifecycle and input remain unqualified.

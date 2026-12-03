@@ -27,6 +27,11 @@ on:
         required: false
         default: false
         type: boolean
+      graphics_probe:
+        description: Qualify original native CPU Skia pixels in AppContainer (requires resource_probe)
+        required: false
+        default: false
+        type: boolean
   workflow_call:
 permissions:
   contents: read
@@ -71,6 +76,9 @@ jobs:
       - name: Require Framework mode for resource JNI qualification
         if: github.event_name == 'workflow_dispatch' && inputs.resource_probe
         run: test '${{ inputs.framework_probe }}' = true
+      - name: Require resource mode for native CPU graphics qualification
+        if: github.event_name == 'workflow_dispatch' && inputs.graphics_probe
+        run: test '${{ inputs.resource_probe }}' = true
       - name: Install native Windows cross compiler and original dependencies
         run: |
           # A regional Azure mirror was observed downloading MinGW at about
@@ -211,7 +219,33 @@ jobs:
           python3 scripts/framework-native-source-tests.py
           python3 scripts/framework-native-sources.py --cache artifacts/framework-native-cache --output artifacts/windows-framework-native-sources
           python3 scripts/framework-resources-windows-build.py --sources artifacts/windows-framework-native-sources --snapshot artifacts/windows-art-snapshot --core-build artifacts/windows-vm --output artifacts/windows-framework-resources --jobs 3
-          python3 scripts/framework-jni-windows-build.py --resources artifacts/windows-framework-resources --sources artifacts/windows-framework-native-sources --core-build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --java-native artifacts/windows-java-native --output artifacts/windows-framework-resource-jni --jobs 3
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: github.event_name == 'workflow_dispatch' && inputs.graphics_probe
+        with:
+          path: artifacts/framework-graphics-cache
+          key: framework-graphics-originals-${{ hashFiles('art/framework/graphics-inputs.lock.json') }}
+      - name: Verify original graphics sources
+        if: github.event_name == 'workflow_dispatch' && inputs.graphics_probe
+        run: python3 scripts/framework-native-sources.py --profile graphics --cache artifacts/framework-graphics-cache --output artifacts/windows-framework-graphics-sources
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: github.event_name == 'workflow_dispatch' && inputs.graphics_probe
+        id: graphics-libraries
+        with:
+          path: |
+            artifacts/windows-framework-skia
+            artifacts/windows-framework-fonts
+            artifacts/windows-framework-codecs
+          key: framework-graphics-libraries-${{ steps.native-toolchain.outputs.fingerprint }}-${{ hashFiles('artifacts/windows-vm/report.json', 'artifacts/windows-framework-resources/report.json', 'artifacts/windows-framework-graphics-sources/report.json', 'scripts/framework-skia-windows-build.py', 'scripts/framework-fonts-windows-build.py', 'scripts/framework-codecs-windows-build.py', 'art/framework/graphics-inputs.lock.json', 'art/framework/windows-jpeg.patch') }}
+      - name: Compile original CPU graphics, fonts and image codecs
+        if: github.event_name == 'workflow_dispatch' && inputs.graphics_probe && steps.graphics-libraries.outputs.cache-hit != 'true'
+        run: |
+          python3 scripts/framework-skia-windows-build.py --sources artifacts/windows-framework-graphics-sources --resource-sources artifacts/windows-framework-native-sources --resources artifacts/windows-framework-resources --core-build artifacts/windows-vm --output artifacts/windows-framework-skia --jobs 3
+          python3 scripts/framework-fonts-windows-build.py --sources artifacts/windows-framework-graphics-sources --resource-sources artifacts/windows-framework-native-sources --resources artifacts/windows-framework-resources --core-build artifacts/windows-vm --output artifacts/windows-framework-fonts --jobs 3
+          python3 scripts/framework-codecs-windows-build.py --sources artifacts/windows-framework-graphics-sources --core-build artifacts/windows-vm --output artifacts/windows-framework-codecs --jobs 3
+      - name: Link the checked original resource provider
+        if: github.event_name == 'workflow_dispatch' && inputs.resource_probe
+        run: |
+          python3 scripts/framework-jni-windows-build.py --resources artifacts/windows-framework-resources --sources artifacts/windows-framework-native-sources --core-build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --java-native artifacts/windows-java-native --output artifacts/windows-framework-resource-jni --jobs 3 ${{ inputs.graphics_probe && '--skia artifacts/windows-framework-skia --fonts artifacts/windows-framework-fonts --codecs artifacts/windows-framework-codecs' || '' }}
           cp artifacts/windows-framework-resource-jni/runtime/AndroDosFrameworkResources.dll artifacts/windows-java-native/runtime/
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
@@ -257,6 +291,15 @@ jobs:
           name: art-dex-windows-build
           path: |
             artifacts/windows-framework-resource-jni
+            artifacts/windows-framework-graphics-sources/report.json
+            artifacts/windows-framework-graphics-sources/source-manifest.json
+            artifacts/windows-framework-skia/report.json
+            artifacts/windows-framework-skia/objects/*.log
+            artifacts/windows-framework-fonts/report.json
+            artifacts/windows-framework-fonts/objects/*.log
+            artifacts/windows-framework-codecs/report.json
+            artifacts/windows-framework-codecs/*.log
+            artifacts/windows-framework-codecs/objects/*.log
             artifacts/windows-framework-resources/report.json
             artifacts/windows-framework-resources/*.log
             artifacts/windows-framework-resources/objects/*.log
