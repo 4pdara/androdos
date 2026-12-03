@@ -12,6 +12,11 @@ on:
         required: false
         default: ''
         type: string
+      framework_probe:
+        description: Build the pinned Framework implementation candidate and probe Activity construction
+        required: false
+        default: false
+        type: boolean
   workflow_call:
 permissions:
   contents: read
@@ -106,6 +111,14 @@ jobs:
         run: |
           python3 scripts/art-vm-java.py --output artifacts/windows-vm-java --archive-cache artifacts/vm-source-archives --jdk-bin /usr/lib/jvm/java-21-openjdk-amd64/bin --java /usr/lib/jvm/java-21-openjdk-amd64/bin/java --jobs 3
           python3 scripts/art-vm-windows-java-build.py --build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --snapshot artifacts/windows-art-snapshot --extra-snapshot artifacts/windows-vm-extra --java-build artifacts/windows-vm-java --output artifacts/windows-java-native --jobs 3
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
+        with:
+          path: artifacts/framework-input-cache
+          key: android-framework-candidate-${{ hashFiles('art/framework/inputs.lock.json') }}
+      - name: Audit and convert the pinned Framework implementation candidate
+        if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
+        run: python3 scripts/framework-dex-build.py --java-build artifacts/windows-vm-java --cache artifacts/framework-input-cache --output artifacts/windows-framework --java /usr/lib/jvm/java-21-openjdk-amd64/bin/java
       - name: Build genuine Android ELF acceptance fixtures
         run: |
           python3 scripts/audit-engine-aosp.py --output artifacts/engine-fixtures/aosp-source-audit.json --checkout-dir artifacts/aosp-source-cache
@@ -116,6 +129,10 @@ jobs:
         with:
           name: art-dex-windows-build
           path: |
+            artifacts/windows-framework/report.json
+            artifacts/windows-framework/class-origins.json
+            artifacts/windows-framework/d8.log
+            artifacts/windows-framework/runtime/framework.jar
             artifacts/windows-vm/report.json
             artifacts/windows-java-native/report.json
             artifacts/windows-java-native/*.log
@@ -257,12 +274,16 @@ jobs:
         run: python scripts/art-vm-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-java-results
       - name: Verify original DEX and signed APK from Android ELF inside AppContainer
         run: python scripts/engine-smoke.py --engine build-engine/Release/AndroDos.Engine.exe --fixtures artifacts/engine-fixtures --arch x64 --art-dex --output artifacts/dex-engine-results
+      - name: Probe actual Framework Activity construction inside AppContainer
+        if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
+        run: python scripts/framework-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-framework-results
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: art-dex-results-${{ matrix.os }}
           path: |
             artifacts/windows-java-results
+            artifacts/windows-framework-results
             artifacts/art-vm-load-*.json
             artifacts/art-vm-load-stderr.log
             artifacts/allocator-platform-result.json

@@ -137,7 +137,8 @@ def main():
         entries.append(('icu/shim.cpp',extra/'external/icu/libicu/src/shim.cpp',
                         icu_flags+['-DU_SHOW_CPLUSPLUS_API=0','-DU_SHOW_CPLUSPLUS_HEADER_API=0']))
         entries += [('vm/OpenjdkJvm.cc',private/'art/openjdkjvm/OpenjdkJvm.cc',native_flags),
-                    ('vm/vm_test.cpp',REPO/'art/windows/java/vm_test.cpp',native_flags)]
+                    ('vm/vm_test.cpp',REPO/'art/windows/java/vm_test.cpp',native_flags),
+                    ('vm/framework_probe.cpp',REPO/'art/windows/java/framework_probe.cpp',native_flags)]
         require(len(entries)==len({name for name,_,_ in entries}),'Duplicate native compilation unit')
         def compile_one(entry):
             name,path,options=entry

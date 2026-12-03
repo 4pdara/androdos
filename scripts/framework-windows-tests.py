@@ -1,0 +1,57 @@
+"""Require real Framework/APK Activity construction inside Windows AppContainer.
+
+A passing component probe still does not establish lifecycle, rendering or UI.
+"""
+import argparse,ctypes,hashlib,json,platform,subprocess
+from pathlib import Path
+
+def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+def require(v,m):
+    if not v:raise RuntimeError(m)
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    for n in ['engine','native-build','framework','fixtures','output']:p.add_argument('--'+n,required=True)
+    a=p.parse_args();require(platform.system()=='Windows' and platform.machine().lower() in ['amd64','x86_64'],'Actual Windows x64 required')
+    engine=Path(a.engine).resolve();native=Path(a.native_build).resolve();framework=Path(a.framework).resolve();fixture=Path(a.fixtures).resolve();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
+    result={'passed':False,'component_probe':True,'ui_verified':False,'ordinary_apk_supported':False,'windows':platform.platform(),'cases':[]}
+    def save():(out/'report.json').write_text(json.dumps(result,indent=2)+'\n')
+    save()
+    try:
+        manifest=json.loads((framework/'report.json').read_text());f=framework/manifest['output']['file']
+        require(manifest['status']=='built' and manifest['framework_dex_built'] and not manifest['runtime_test_runner'],'Audited implementation candidate required')
+        require(f.stat().st_size==manifest['output']['bytes'] and sha(f)==manifest['output']['sha256'],'Changed Framework candidate')
+        result['framework_sha256']=sha(f);result['framework_build_report_sha256']=sha(framework/'report.json');result['provenance_limit']=manifest['provenance_limit']
+        bundle=json.loads((native/'report.json').read_text())
+        require(bundle['linked'],'Linked native ART required')
+        for row in bundle['outputs']:
+            require(sha(native/'runtime'/row['file'])==row['sha256'],'Changed native bundle')
+        apk=fixture/'java-fixture.apk';m=json.loads((fixture/'manifest.json').read_text())
+        require(m['official_apk_v2_verified'] and any(r['file']=='java-fixture.apk' and r['sha256']==sha(apk) for r in m['files']),'Official signed APK required')
+        result['apk_sha256']=sha(apk)
+        class Stats(ctypes.Structure):
+            _fields_=[(n,ctypes.c_uint64) for n in ['version','appcontainer','vm_created','activity_class_resolved','apk_class_resolved','activity_constructed','lifecycle_called','ui_verified','vm_destroyed','failure_line']]
+        library=ctypes.WinDLL(str(native/'runtime/AndroDosArtVm.dll'),winmode=0x100|0x800)
+        entry=library.AndroDosArtVmFrameworkProbe;entry.argtypes=[ctypes.c_char_p,ctypes.c_char_p,ctypes.POINTER(Stats)];entry.restype=ctypes.c_int
+        stats=Stats();stats.version=1;status=entry(b'unused',b'unused',ctypes.byref(stats))
+        require(status!=0 and stats.appcontainer==stats.vm_created==stats.activity_constructed==0,'Ordinary-token Framework entry admitted a VM')
+        result['cases'].append({'case':'ordinary-token-dll-rejected','passed':True});save()
+        args=[str(engine),'art-activity-probe',str(native/'runtime'),str(apk),sha(apk),str(f),sha(f)]
+        bad=args.copy();bad[-1]='0'*64
+        for name,cmd,accept in [('changed-framework-pin-rejected',bad,False),('activity-construction-in-appcontainer',args,True)]:
+            proc=subprocess.run(cmd,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=240)
+            record={'case':name,'exit':proc.returncode,'stdout':proc.stdout,'stderr':proc.stderr};result['cases'].append(record);save()
+            (out/(name+'.stdout.log')).write_text(proc.stdout,encoding='utf-8');(out/(name+'.stderr.log')).write_text(proc.stderr,encoding='utf-8')
+            print(json.dumps(record),flush=True)
+            require((proc.returncode==0)==accept,'Unexpected Framework component result: '+name)
+            if not accept:require('digest mismatch' in proc.stderr,'Framework pin rejected for wrong reason')
+            else:
+                proof=json.loads(proc.stdout)
+                for n in ['passed','component_probe','vm_created','activity_class_resolved','apk_class_resolved','activity_constructed','vm_destroyed','sid_verified_by_parent']:
+                    require(proof.get(n) is True,'Missing actual Framework component proof: '+n)
+                require(proof['appcontainer']==1 and proof['host_read']==proof['peer_read']==-5 and proof['unlisted_handle_exposed']==0,'Framework isolation failed')
+                require(proof['ui_verified'] is False and proof['ordinary_apk_supported'] is False and proof['lifecycle_called'] is False,'Constructor probe claimed an Activity UI')
+                result['proof']=proof
+        result['passed']=True
+    except BaseException as e:result['error']=str(e);raise
+    finally:save()
+if __name__=='__main__':main()
