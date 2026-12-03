@@ -227,6 +227,62 @@ static bool unlisted_canary_handle(HANDLE handle) noexcept {
     constexpr size_t length = sizeof(suffix) / sizeof(wchar_t) - 1;
     return n >= length && n < 32768 && std::wcscmp(name + n - length, suffix) == 0;
 }
+#if !defined(ANDRODOS_ARM64)
+static char* crash_hex(char* output, uint64_t value) noexcept {
+    for (unsigned digit = 16; digit != 0; --digit) *output++ = "0123456789abcdef"[(value >> ((digit - 1) * 4)) & 15];
+    return output;
+}
+static char* crash_text(char* output, const char* text) noexcept {
+    while (*text) *output++ = *text++;
+    return output;
+}
+static void crash_write(const char* begin, const char* end) noexcept {
+    DWORD written = 0;
+    WriteFile(GetStdHandle(STD_ERROR_HANDLE), begin, static_cast<DWORD>(end - begin), &written, nullptr);
+}
+static void crash_location(const char* label, uint64_t pc) noexcept {
+    char line[512]{}; char* cursor = crash_text(line, label);
+    cursor = crash_text(cursor, " pc="); cursor = crash_hex(cursor, pc);
+    MEMORY_BASIC_INFORMATION memory{};
+    if (VirtualQuery(reinterpret_cast<const void*>(pc), &memory, sizeof(memory)) == sizeof(memory) && memory.Type == MEM_IMAGE) {
+        cursor = crash_text(cursor, " base="); cursor = crash_hex(cursor, reinterpret_cast<uint64_t>(memory.AllocationBase));
+        cursor = crash_text(cursor, " rva="); cursor = crash_hex(cursor, pc - reinterpret_cast<uint64_t>(memory.AllocationBase));
+        wchar_t name[32768]{};
+        const auto count = GetModuleFileNameW(static_cast<HMODULE>(memory.AllocationBase), name, 32768);
+        if (count > 0 && count < 32768) {
+            const wchar_t* leaf = name;
+            for (const auto* c = name; *c; ++c) if (*c == L'\\') leaf = c + 1;
+            cursor = crash_text(cursor, " module=");
+            for (unsigned i = 0; leaf[i] && i < 120; ++i) *cursor++ = leaf[i] < 128 ? static_cast<char>(leaf[i]) : '?';
+        }
+    }
+    *cursor++ = '\n'; crash_write(line, cursor);
+}
+static LONG WINAPI art_java_crash(EXCEPTION_POINTERS* error) noexcept {
+    // Terminal diagnostics only. Never claim or resume a managed exception.
+    crash_location("ANDRODOS_ENGINE_CRASH", error->ContextRecord->Rip);
+    const uint64_t values[] = {error->ContextRecord->Rax, error->ContextRecord->Rbx, error->ContextRecord->Rcx,
+        error->ContextRecord->Rdx, error->ContextRecord->Rsi, error->ContextRecord->Rdi, error->ContextRecord->Rbp,
+        error->ContextRecord->Rsp, error->ContextRecord->R8, error->ContextRecord->R9,
+        error->ExceptionRecord->NumberParameters > 1 ? error->ExceptionRecord->ExceptionInformation[1] : 0};
+    const char* names[] = {"rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", "rsp", "r8", "r9", "fault_address"};
+    for (unsigned index = 0; index < sizeof(values) / sizeof(values[0]); ++index) {
+        char line[80]{}; auto* cursor = crash_text(line, names[index]); *cursor++ = '=';
+        cursor = crash_hex(cursor, values[index]); *cursor++ = '\n'; crash_write(line, cursor);
+    }
+    uint64_t stack[64]{}; SIZE_T copied = 0;
+    if (ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(error->ContextRecord->Rsp), stack, sizeof(stack), &copied)) {
+        for (size_t index = 0; index < copied / sizeof(stack[0]); ++index) {
+            MEMORY_BASIC_INFORMATION memory{};
+            if (VirtualQuery(reinterpret_cast<const void*>(stack[index]), &memory, sizeof(memory)) == sizeof(memory) &&
+                memory.Type == MEM_IMAGE && (memory.Protect == PAGE_EXECUTE_READ || memory.Protect == PAGE_EXECUTE))
+                crash_location("ANDRODOS_STACK_CANDIDATE", stack[index]);
+        }
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+#endif
+
 int internal_child(int argc, wchar_t** argv, bool guest) {
     return internal_child(argc, argv, guest, false);
 }
@@ -246,6 +302,9 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
     const auto leaked = reinterpret_cast<HANDLE>(static_cast<uintptr_t>(std::stoull(option(argc, argv, L"--unlisted-handle"))));
     report.unlisted_handle_exposed = unlisted_canary_handle(leaked) ? 1 : 0;
     if (guest && std::wstring(argv[1]) == L"--internal-java") {
+#if !defined(ANDRODOS_ARM64)
+        SetUnhandledExceptionFilter(art_java_crash);
+#endif
         const fs::path apk = option(argc, argv, L"--guest");
         const auto runtime = apk.parent_path();
         require(SetCurrentDirectoryW(runtime.c_str()) != FALSE, "Set ART runtime directory");
