@@ -291,6 +291,18 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
     const auto expected = option(argc, argv, L"--sid");
     if (guest && (sid.empty() || sid != expected)) throw std::runtime_error("Guest execution requires the expected AppContainer token");
     if (!guest && !sid.empty()) throw std::runtime_error("Positive control must use the ordinary user token");
+    const bool java = guest && std::wstring(argv[1]) == L"--internal-java";
+    HANDLE report_pipe = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (java) {
+        const auto text = option(argc, argv, L"--report-handle");
+        if (text.empty() || text.size() > 20 || !std::all_of(text.begin(), text.end(), [](wchar_t c) { return c >= L'0' && c <= L'9'; }))
+            throw std::runtime_error("Invalid private report handle");
+        report_pipe = reinterpret_cast<HANDLE>(static_cast<uintptr_t>(std::stoull(text)));
+        DWORD flags = 0;
+        require(report_pipe && report_pipe != INVALID_HANDLE_VALUE && report_pipe != GetStdHandle(STD_OUTPUT_HANDLE) &&
+            report_pipe != GetStdHandle(STD_ERROR_HANDLE) && GetHandleInformation(report_pipe, &flags) &&
+            GetFileType(report_pipe) == FILE_TYPE_PIPE, "Validate private ART report pipe");
+    }
     const auto own = narrow(option(argc, argv, L"--own"));
     const auto host = narrow(option(argc, argv, L"--host"));
     const auto peer = narrow(option(argc, argv, L"--peer"));
@@ -301,7 +313,7 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
     report.secret_environment_exposed = GetEnvironmentVariableW(L"ANDRODOS_TEST_SECRET", secret, 8) > 0 ? 1 : 0;
     const auto leaked = reinterpret_cast<HANDLE>(static_cast<uintptr_t>(std::stoull(option(argc, argv, L"--unlisted-handle"))));
     report.unlisted_handle_exposed = unlisted_canary_handle(leaked) ? 1 : 0;
-    if (guest && std::wstring(argv[1]) == L"--internal-java") {
+    if (java) {
 #if !defined(ANDRODOS_ARM64)
         SetUnhandledExceptionFilter(art_java_crash);
 #endif
@@ -444,7 +456,7 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
         report.result.peer_read = host_read_file(peer.c_str(), buffer, sizeof(buffer));
     }
     DWORD written = 0;
-    require(WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), &report, static_cast<DWORD>(sizeof(report)), &written, nullptr) != FALSE && written == sizeof(report), "Write child report");
+    require(WriteFile(report_pipe, &report, static_cast<DWORD>(sizeof(report)), &written, nullptr) != FALSE && written == sizeof(report), "Write child report");
     return 0;
 }
 
@@ -516,12 +528,16 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     HANDLE raw_read = nullptr, raw_write = nullptr;
     require(CreatePipe(&raw_read, &raw_write, &inheritable, 4096) != FALSE, "Create report pipe");
     Handle read(raw_read), write(raw_write);
-    Handle error_read, error_write;
+    Handle error_read, error_write, output_write;
     if (java) {
         HANDLE raw_error_read = nullptr, raw_error_write = nullptr;
         require(CreatePipe(&raw_error_read, &raw_error_write, &inheritable, 4096) != FALSE, "Create Java diagnostics pipe");
         error_read = Handle(raw_error_read); error_write = Handle(raw_error_write);
         require(SetHandleInformation(error_read.get(), HANDLE_FLAG_INHERIT, 0) != FALSE, "Protect Java diagnostics read handle");
+        HANDLE raw_output_write = nullptr;
+        require(DuplicateHandle(GetCurrentProcess(), error_write.get(), GetCurrentProcess(), &raw_output_write, 0, TRUE, DUPLICATE_SAME_ACCESS) != FALSE,
+            "Separate Java stdout and stderr handles");
+        output_write = Handle(raw_output_write);
     }
     require(SetHandleInformation(read.get(), HANDLE_FLAG_INHERIT, 0) != FALSE, "Protect report read handle");
     Handle input(CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &inheritable, OPEN_EXISTING, 0, nullptr));
@@ -540,9 +556,10 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     auto* attributes = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
     require(InitializeProcThreadAttributeList(attributes, profile ? 2 : 1, 0, &size) != FALSE, "Initialize process attributes");
     struct AttributeCleanup { LPPROC_THREAD_ATTRIBUTE_LIST value; ~AttributeCleanup() { DeleteProcThreadAttributeList(value); } } cleanup{attributes};
-    HANDLE inherited[] = {write.get(), input.get(), java ? error_write.get() : unlisted};
-    const SIZE_T inherited_size = profile && !java ? 2 * sizeof(HANDLE) : sizeof(inherited);
-    require(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited, inherited_size, nullptr, nullptr) != FALSE, "Set explicit handle list");
+    std::vector<HANDLE> inherited = {write.get(), input.get()};
+    if (java) { inherited.push_back(error_write.get()); inherited.push_back(output_write.get()); }
+    else if (!profile) inherited.push_back(unlisted);
+    require(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited.data(), inherited.size() * sizeof(HANDLE), nullptr, nullptr) != FALSE, "Set explicit handle list");
     SECURITY_CAPABILITIES capabilities{};
     if (profile) {
         capabilities.AppContainerSid = profile->sid;
@@ -554,17 +571,18 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         {L"--host", host.wstring()}, {L"--peer", peer.wstring()}, {L"--sid", expected},
         {L"--unlisted-handle", std::to_wstring(reinterpret_cast<uintptr_t>(unlisted))}};
     for (const auto& [key, value] : values) command += L" " + key + L" " + quote(value);
+    if (java) command += L" --report-handle " + std::to_wstring(reinterpret_cast<uintptr_t>(write.get()));
     auto env = environment(own.parent_path(), profile == nullptr, java);
     STARTUPINFOEXW startup{}; startup.StartupInfo.cb = sizeof(startup);
     startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-    startup.StartupInfo.hStdInput = input.get(); startup.StartupInfo.hStdOutput = write.get(); startup.StartupInfo.hStdError = java ? error_write.get() : write.get();
+    startup.StartupInfo.hStdInput = input.get(); startup.StartupInfo.hStdOutput = java ? output_write.get() : write.get(); startup.StartupInfo.hStdError = java ? error_write.get() : write.get();
     startup.lpAttributeList = attributes;
     PROCESS_INFORMATION info{};
     require(CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, TRUE,
         EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
         env.data(), own.parent_path().c_str(), &startup.StartupInfo, &info) != FALSE, "Create isolated child");
     Handle process(info.hProcess), thread(info.hThread);
-    write.reset(); input.reset(); error_write.reset();
+    write.reset(); input.reset(); error_write.reset(); output_write.reset();
     std::unique_ptr<ReportDrain<>> drain;
     std::unique_ptr<ReportDrain<65536>> diagnostics;
     try {

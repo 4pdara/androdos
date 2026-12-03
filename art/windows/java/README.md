@@ -41,5 +41,8 @@ AppContainer denies volume-wide free-space and DOS mount-name queries in this
 profile. File geometry comes from `FileStorageInfo` on the admitted handle;
 canonicalization compares NT/volume-relative paths against the worker volume.
 Inherited stream writes support byte arrays and direct byte buffers with checked
-ranges and bounded writes. The fixture writes only stderr; separation of arbitrary
-application stdout from the engine's report protocol is outside this bootstrap.
+ranges and bounded writes. Java stdout and stderr use separate inherited handles
+to the bounded diagnostic drain. The binary child report has its own explicit
+pipe handle, so application output cannot be confused with report bytes. The
+Java fixture checks both PrintStreams through real JNI. This change still needs
+fresh Windows qualification; the earlier linked qualification covered stderr.

@@ -1,8 +1,22 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 AndroDos contributors
+// Log JNI adapter derived from AOSP android_util_Log.cpp:
+// Copyright 2006 The Android Open Source Project
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy at https://www.apache.org/licenses/LICENSE-2.0
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
 // Initial hosted Framework services. These back real Framework native methods;
 // no Activity/View replacement, Google identity or Android system server.
 #include <windows.h>
 #include <jni.h>
 #include <nativehelper/jni_macros.h>
+#include <log/log.h>
 #include <charconv>
 #include <cstdint>
 #include <cstring>
@@ -94,6 +108,23 @@ jlong thread_micros() {
 }
 jlong thread_millis(){const auto value=thread_micros();return value<0 ? value : value/1000;}
 jlong wall_micros(){FILETIME time{};GetSystemTimePreciseAsFileTime(&time);ULARGE_INTEGER ticks{};ticks.LowPart=time.dwLowDateTime;ticks.HighPart=time.dwHighDateTime;return static_cast<jlong>(ticks.QuadPart/10)-INT64_C(11644473600000000);}
+jboolean log_loggable(JNIEnv* env,jclass,jstring tag,jint level) {
+    if(!tag)return JNI_FALSE;
+    const char* text=env->GetStringUTFChars(tag,nullptr);if(!text)return JNI_FALSE;
+    const auto result=__android_log_is_loggable(level,text,ANDROID_LOG_INFO);
+    env->ReleaseStringUTFChars(tag,text);return result ? JNI_TRUE : JNI_FALSE;
+}
+jint log_print(JNIEnv* env,jclass,jint buffer,jint priority,jstring tag,jstring message) {
+    if(!message){fail(env,"java/lang/NullPointerException","println needs a message");return -1;}
+    if(buffer<0 || buffer>=LOG_ID_MAX){fail(env,"java/lang/IllegalArgumentException","invalid log buffer");return -1;}
+    const char* label=tag ? env->GetStringUTFChars(tag,nullptr) : nullptr;
+    if(tag && !label)return -1;
+    const char* text=env->GetStringUTFChars(message,nullptr);
+    const auto result=text ? __android_log_buf_write(buffer,priority,label,text) : -1;
+    if(text)env->ReleaseStringUTFChars(message,text);
+    if(label)env->ReleaseStringUTFChars(tag,label);return result;
+}
+jint log_payload(JNIEnv*,jclass){return LOGGER_ENTRY_MAX_PAYLOAD;}
 JNINativeMethod property_methods[]={
     MAKE_JNI_FAST_NATIVE_METHOD("native_get","(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",property_get),
     MAKE_JNI_FAST_NATIVE_METHOD("native_get_int","(Ljava/lang/String;I)I",property_int),
@@ -117,6 +148,11 @@ JNINativeMethod clock_methods[]={
     MAKE_JNI_CRITICAL_NATIVE_METHOD("currentThreadTimeMicro","()J",thread_micros),
     MAKE_JNI_CRITICAL_NATIVE_METHOD("currentTimeMicro","()J",wall_micros)
 };
+JNINativeMethod log_methods[]={
+    MAKE_JNI_FAST_NATIVE_METHOD("isLoggable","(Ljava/lang/String;I)Z",log_loggable),
+    MAKE_JNI_NATIVE_METHOD("println_native","(IILjava/lang/String;Ljava/lang/String;)I",log_print),
+    MAKE_JNI_NATIVE_METHOD("logger_entry_max_payload_native","()I",log_payload)
+};
 template<size_t N>bool bind(JNIEnv* env,const char* name,const JNINativeMethod (&methods)[N]) {
     auto type=env->FindClass(name);if(!type)return false;
     const bool okay=env->RegisterNatives(type,methods,N)==JNI_OK;
@@ -125,7 +161,8 @@ template<size_t N>bool bind(JNIEnv* env,const char* name,const JNINativeMethod (
 }
 bool AndroDosRegisterFrameworkServices(JNIEnv* env) {
     return bind(env,"android/os/SystemProperties",property_methods) &&
-           bind(env,"android/os/SystemClock",clock_methods);
+           bind(env,"android/os/SystemClock",clock_methods) &&
+           bind(env,"android/util/Log",log_methods);
 }
 
 bool AndroDosCheckFrameworkServices(JNIEnv* env) {
