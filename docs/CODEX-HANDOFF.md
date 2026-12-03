@@ -2,29 +2,43 @@
 
 ## Active Framework continuation — 3 December 2026
 
-Last Windows-qualified file continuation: `6fcf520` on `codex/framework-windows`, draft PR #15.
-Do not stop after a component. Run 47206312351 passed owned read-only file
-acceptance on both Windows hosts, then failed at missing FileChannelImpl.initIDs
-while the original ZIP reader mapped the boot JAR central directory. The next
-commit adds owned read-only mappings (128 views / 128 MiB page-rounded quota),
-actual lifetime/read-only/quota/unowned-unmap tests, plus prepared original
-Resources locale/format/theme checks. Inspect the ensuing complete Windows run.
-The earlier 47202984459 (6a2f1da) passed actual signed Java and Windows NIO basic
-metadata on both Windows hosts; the complete run failed at missing Linux.open
-while original Java tried to load security.properties from a boot JAR. Evidence:
-`docs/validation/windows-nio-metadata-2026-12-03.json`. Run 47205074742 (001f394)
-compiled/linked the owned file implementation, but Windows then stopped at the
-old FileDescriptor standard-stream classification guard. 6fcf520 separates pure
-socket/append classification from the strict actual I/O table. No arbitrary
-CRT handles are admitted. Source-built Java NIO/owned-file ports are documented
-in `art/windows/java/managed/README.md` and `art/windows/java/OWNED-FILES.md`.
-Forty-one lexical path controls passed on Linux; these are not Windows proof.
+Current branch: `codex/framework-windows`, draft PR #15. Do not stop after a
+component. Actual signed Java, NIO disk metadata, owned files/mappings and
+high-address zlib/raw-DEFLATE roundtrips passed on Windows 2022 and 2025 in
+[47214472448](https://github.com/4pdara/androdos/actions/runs/47214472448),
+source b745242. The complete resource run then failed at missing native
+Conscrypt. The zlib fix preserves 64-bit native pointers under Windows LLP64;
+the original libcore macro had incorrectly selected a 32-bit cast. See
+`docs/validation/windows-nio-metadata-2026-12-03.json` for stage-level evidence.
+
+Run 47216915006 exposed Android's deliberately omitted BC digest mappings.
+Commit a8df8bc registers unchanged original SHA1/SHA256 implementations under
+AndroDosSource and requires comparison against actual Windows CNG. The fresh
+local `artifacts/windows-vm-java-source-digests` passed all seven source-built
+boot jars. The mandatory signed-Java step passed both Windows hosts in 47219640083,
+including SHA1/SHA256 comparison against Windows CNG. The complete resource
+run failed later at app-name lookup; native Manifest parsing was reached.
+See `docs/validation/windows-source-digests-2026-12-03.json`.
+
+Commit d8eba23 adds pinned original CPU graphics preparation: 559 Skia,
+88 FreeType/HarfBuzz and 180 codec units compiled locally. The raster component
+linked into the optional resource provider; Java/UI execution remains false.
+Native pixel/PNG acceptance passed inside AppContainer on both Windows hosts
+in 47220769602. The complete run failed later at app resource-name lookup.
+Evidence: `docs/validation/windows-native-raster-2026-12-03.json`.
+Native-only GetResourceId also returned zero in 47221899990 (3f7a545);
+47223374915 (ae63d0b) adds parsed-name/package/UTF/direct-entry diagnostics.
+Do not bypass failing lookup. Geometry continuation cfc7f51 compiled/linked
+original Matrix helpers and 42 checked JNI methods; 47223711498 is pending.
+Its signed Java geometry check is not Activity lifecycle or a displayed UI. Read
+`art/framework/CPU-GRAPHICS.md`. The mandatory contained native pixel/PNG check
+is not an Android Canvas port, displayed Activity or input qualification.
 
 The resource mode now requires the official v2-signed resource-bearing APK,
 actual APK Java returning its generated R.string ID, exact app resource text,
 and original binary-XML manifest parsing. XmlBlock's 22 original JNI descriptors
 use five normal, one fast and sixteen critical SysV bridges. Source snapshot
-has 928 verified files; dependency/JNI/host compilation units total 73 with the Resources check. These resource
+has 928 verified files; dependency/JNI/host compilation units total 75 including Resources, native lookup and fault observer. These resource
 checks remain unqualified until Windows passes. Never claim launch, lifecycle,
 rendering or input from a constructor/resource-only result.
 
@@ -56,8 +70,9 @@ at `6920bff`. Read `docs/FRAMEWORK-WINDOWS-VALIDATION.md` and its evidence JSON.
 Activity lifecycle and UI are still false. Continue to real Activity attachment,
 resources, graphics and input without stopping at this component.
 
-The independent resource preparation compiles 63 original units into a static
-archive locally; it is not linked into JNI or Windows-qualified yet. Reproduce
+The original dependency preparation compiles 63 units into a static archive.
+It is now linked into the contained JNI provider; the complete resource
+acceptance still fails as described at the top of this checkpoint. Reproduce
 with `art/framework/NATIVE-RESOURCES.md`. Its tree-locked sources and patches
 never change the original cached snapshots. A boot-library cache now preserves
 provenance/hash validation; the old local `artifacts/windows-vm-java` report is

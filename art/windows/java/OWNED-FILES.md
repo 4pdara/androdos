@@ -32,8 +32,8 @@ a new descriptor remains readable. These checks passed on both Windows hosts in 
 That complete run failed later because the original ZIP reader needs mapped
 FileChannel support. The earlier metadata-only run is 47202984459.
 
-The following mapping continuation is written/compiled, still awaiting Windows
-qualification: read-only MapViewOfFile regions, 128 views and 128 MiB of
+Read-only mappings passed on both Windows hosts in run 47214472448 at
+b745242 (the full resource run later failed at missing Conscrypt): read-only MapViewOfFile regions, 128 views and 128 MiB of
 page-rounded mapped bytes, actual Windows allocation granularity, exact owned
 address/length validation before unmap, and mappings that retain their section
 handle after file close. The acceptance requires offset reads, managed write

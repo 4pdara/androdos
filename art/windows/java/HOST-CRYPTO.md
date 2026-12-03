@@ -25,5 +25,7 @@ The signed-Java Windows acceptance now requires AndroDosSource for SHA-1 and
 SHA-256, backed by those original implementation classes. For each algorithm it compares empty input,
 `abc`, and 513 bytes derived from the actual boot-jar size against Windows CNG
 loaded explicitly from System32. It also requires NoSuchAlgorithmException
-for an absent algorithm. This configuration and acceptance are written/built
-locally; inspect the ensuing Windows run before claiming digest qualification.
+for an absent algorithm. This configuration and acceptance passed the mandatory signed-Java step on
+both Windows 2022 and Windows 2025 in run 47219640083 at a8df8bc. The full
+Framework/resource run failed later at application resource-name lookup;
+crypto-stage success is not complete resource or UI qualification.

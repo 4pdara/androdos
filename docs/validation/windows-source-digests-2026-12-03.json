@@ -1,0 +1,22 @@
+{
+  "run": "https://github.com/4pdara/androdos/actions/runs/47219640083",
+  "source_commit": "a8df8bc3358ac5085621c29dde7672afcb59f8a1",
+  "overall_run_conclusion": "failure",
+  "provider": "AndroDosSource",
+  "implementations": "Original source-built Android BouncyCastle SHA1$Digest and SHA256$Digest",
+  "comparison": "Actual Windows CNG; empty, abc and 513 runtime-derived bytes for each digest",
+  "java_execution_proven": true,
+  "native_conscrypt_implemented": false,
+  "tls_qualified": false,
+  "resource_lookup_passed": false,
+  "lifecycle_called": false,
+  "ui_verified": false,
+  "windows_2022": {
+    "java_stage": "success",
+    "java_report_sha256": "a1b74f9de702680fbe03da878edbf2a0ac284512fd01c9e880fbf8d109296d48"
+  },
+  "windows_2025": {
+    "java_stage": "success",
+    "java_report_sha256": "057bbeb0c42d4a0ba6f32179e77d799220591500c0a86e0e376379880e31a3a7"
+  }
+}

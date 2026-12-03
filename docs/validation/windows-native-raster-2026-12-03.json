@@ -1,0 +1,36 @@
+{
+  "run": "https://github.com/4pdara/androdos/actions/runs/47220769602",
+  "source_commit": "d8eba234ccb0a7b9cfa16d028886da02b7277f89",
+  "overall_run_conclusion": "failure",
+  "native_cpu_raster_component_observed": true,
+  "checked": [
+    "exact-rectangle-pixels",
+    "clip-and-translation",
+    "alpha-blending",
+    "PNG-encode-decode-all-1024-pixels",
+    "invalid-image-rejection"
+  ],
+  "context": "Original Skia in the ART worker; provider checks TokenIsAppContainer before the native component. Ordinary-token provider rejection also required.",
+  "results": [
+    {
+      "host": "windows-2025",
+      "component_marker_observed": true,
+      "framework_case_exit": 1,
+      "worker_stderr_sha256": "e1d5b295d57923d952c756db1b3bd0d5c1899260f9d95504e89d5cfdd874497f"
+    },
+    {
+      "host": "windows-2022",
+      "component_marker_observed": true,
+      "framework_case_exit": 1,
+      "worker_stderr_sha256": "be505acf529007b016954a7f0cc7e464ec965971ddf4992d889f56aaff4fdd4e"
+    }
+  ],
+  "complete_resource_check_passed": false,
+  "failure": "Later application resource-name lookup",
+  "android_canvas_jni_verified": false,
+  "font_shaping_verified": false,
+  "lifecycle_called": false,
+  "ui_verified": false,
+  "input_verified": false,
+  "google_services_supported": false
+}
