@@ -1,5 +1,6 @@
-// This bootstrap profile exposes only inherited standard CRT descriptors.
-// Files/sockets are deliberately not admitted through this registration yet.
+// Classification queries never interpret guest integers as CRT handles. The
+// profile supports inherited standard pipes/NUL and owned read-only disk files;
+// none are sockets or append files. Actual I/O validates the owning backend.
 #include <jni.h>
 #include <nativehelper/JNIHelp.h>
 #include <nativehelper/jni_macros.h>
@@ -8,20 +9,15 @@
 #include <io.h>
 namespace {
 jfieldID descriptor;
-void require_standard(jint fd) {
-    if(fd<0 || fd>2 || _get_osfhandle(fd)==-1) {
-        std::fputs("Windows libcore: descriptor is outside the standard-stream bootstrap profile\n",stderr);
-        std::abort();
-    }
-}
-jboolean FileDescriptor_getAppend(jint fd) {
-    require_standard(fd);
-    // The engine admits NUL and explicitly inherited pipes, never append files.
-    return JNI_FALSE;
-}
-jboolean FileDescriptor_isSocket(jint fd) {require_standard(fd);return JNI_FALSE;}
+jboolean FileDescriptor_getAppend(jint) {return JNI_FALSE;}
+// AOSP's getsockopt-based isSocket also returns false for invalid descriptors.
+// This classification is not a descriptor validity or access authorization.
+jboolean FileDescriptor_isSocket(jint) {return JNI_FALSE;}
 void FileDescriptor_sync(JNIEnv* env,jobject object) {
-    int fd=env->GetIntField(object,descriptor);require_standard(fd);
+    int fd=env->GetIntField(object,descriptor);
+    if(fd<0 || fd>2 || _get_osfhandle(fd)==-1) {
+        jniThrowException(env,"java/io/SyncFailedException","Sync is unavailable for the read-only owned-file profile");return;
+    }
     if(_commit(fd)!=0)jniThrowException(env,"java/io/SyncFailedException","Windows CRT commit failed");
 }
 JNINativeMethod methods[]={
