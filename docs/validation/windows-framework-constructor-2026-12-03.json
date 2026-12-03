@@ -1,0 +1,71 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "6920bff9f0413b5a15d9de26c56bd382dd440582",
+  "run": "https://github.com/4pdara/androdos/actions/runs/47183260893",
+  "scope": "Original Framework Activity construction and native service component checks; no lifecycle or UI.",
+  "activity_ui_verified": false,
+  "ordinary_apk_supported": false,
+  "google_services_supported": false,
+  "windows": [
+    {
+      "windows": "Windows-2022Server-10.0.20348-SP0",
+      "framework_report_sha256": "8c2bd841392c91a9f61947122da3507dc9d343c1442e47143474ae39aa6d2c83",
+      "framework_sha256": "5c8050c7ce6d1916542ee36a0dc4d445186c491612036aaf5c00cad757082f91",
+      "apk_sha256": "7e06e9f4058b5cdd1e1cc901a457d3423f421f193713484519afe308664af014",
+      "proof": {
+        "passed": true,
+        "component_probe": true,
+        "windows_runtime": true,
+        "architecture": "x64",
+        "independent_engine": true,
+        "uses_external_compatibility_engine": false,
+        "appcontainer": 1,
+        "sid_verified_by_parent": true,
+        "host_read": -5,
+        "peer_read": -5,
+        "unlisted_handle_exposed": 0,
+        "vm_created": true,
+        "activity_class_resolved": true,
+        "apk_class_resolved": true,
+        "activity_constructed": true,
+        "vm_destroyed": true,
+        "lifecycle_called": false,
+        "ui_verified": false,
+        "ordinary_apk_supported": false,
+        "google_services_supported": false
+      },
+      "java_execution_proven": true,
+      "standard_output_separated_from_report": true
+    },
+    {
+      "windows": "Windows-2025Server-10.0.26100-SP0",
+      "framework_report_sha256": "ffad249287ced0ff7632c6e8218f024adf53e7f81d881c5fdc665e74921cdc7b",
+      "framework_sha256": "5c8050c7ce6d1916542ee36a0dc4d445186c491612036aaf5c00cad757082f91",
+      "apk_sha256": "7e06e9f4058b5cdd1e1cc901a457d3423f421f193713484519afe308664af014",
+      "proof": {
+        "passed": true,
+        "component_probe": true,
+        "windows_runtime": true,
+        "architecture": "x64",
+        "independent_engine": true,
+        "uses_external_compatibility_engine": false,
+        "appcontainer": 1,
+        "sid_verified_by_parent": true,
+        "host_read": -5,
+        "peer_read": -5,
+        "unlisted_handle_exposed": 0,
+        "vm_created": true,
+        "activity_class_resolved": true,
+        "apk_class_resolved": true,
+        "activity_constructed": true,
+        "vm_destroyed": true,
+        "lifecycle_called": false,
+        "ui_verified": false,
+        "ordinary_apk_supported": false,
+        "google_services_supported": false
+      },
+      "java_execution_proven": true,
+      "standard_output_separated_from_report": true
+    }
+  ]
+}

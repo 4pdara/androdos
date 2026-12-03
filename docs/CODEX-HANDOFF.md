@@ -2,6 +2,20 @@
 
 ## Active Framework continuation — 3 December 2026
 
+The constructor/service component subsequently passed completely on both
+Windows hosts in [47183260893](https://github.com/4pdara/androdos/actions/runs/47183260893)
+at `6920bff`. Read `docs/FRAMEWORK-WINDOWS-VALIDATION.md` and its evidence JSON.
+Activity lifecycle and UI are still false. Continue to real Activity attachment,
+resources, graphics and input without stopping at this component.
+
+The independent resource preparation compiles 63 original units into a static
+archive locally; it is not linked into JNI or Windows-qualified yet. Reproduce
+with `art/framework/NATIVE-RESOURCES.md`. Its tree-locked sources and patches
+never change the original cached snapshots. A boot-library cache now preserves
+provenance/hash validation; the old local `artifacts/windows-vm-java` report is
+stale against the current builder and correctly fails `java_inputs` validation.
+Do not rewrite its evidence to bypass that rejection. Fresh CI builds match.
+
 Continue on `codex/framework-windows` after merged PR #13 (`2283906`). The Java
 milestone below is complete; the broader product goal remains active. The user
 requests broad APK compatibility, real Activity/UI/input, persistence across
