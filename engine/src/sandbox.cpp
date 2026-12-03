@@ -312,6 +312,33 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
                 {L"ANDROID_ART_ROOT", L"."}, {L"ANDROID_ROOT", L"."},
                 {L"ANDROID_DATA", L"../first"}, {L"ICU_DATA", L"icu"}})
             require(SetEnvironmentVariableW(name.c_str(), value.c_str()) != FALSE, "Set isolated ART configuration");
+        // Map packaged ICU data with Unicode Win32 APIs. ICU's Win32 fallback
+        // uses the CRT environment and ANSI CreateFileA, which are unsuitable
+        // for a late-loaded library in a Unicode AppContainer staging path.
+        const auto icu = LoadLibraryExW((runtime / L"AndroDosIcu.dll").c_str(), nullptr,
+            LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+        require(icu != nullptr, "Load source-built ICU inside AppContainer");
+        using SetCommonData = void (*)(const void*, int*);
+        using InitializeIcu = void (*)(int*);
+        using CleanupIcu = void (*)();
+        const auto common = reinterpret_cast<SetCommonData>(GetProcAddress(icu, "udata_setCommonData_76"));
+        const auto initialize_icu = reinterpret_cast<InitializeIcu>(GetProcAddress(icu, "u_init_76"));
+        const auto cleanup_icu = reinterpret_cast<CleanupIcu>(GetProcAddress(icu, "u_cleanup_76"));
+        require(common && initialize_icu && cleanup_icu, "Find original ICU data initialization APIs");
+        Handle icu_file(CreateFileW((runtime / L"icu/icudt76l.dat").c_str(), GENERIC_READ, FILE_SHARE_READ,
+            nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_RANDOM_ACCESS, nullptr));
+        require(static_cast<bool>(icu_file), "Open staged ICU data inside AppContainer");
+        Handle icu_mapping(CreateFileMappingW(icu_file.get(), nullptr, PAGE_READONLY, 0, 0, nullptr));
+        require(static_cast<bool>(icu_mapping), "Map read-only ICU package");
+        const auto icu_data = MapViewOfFile(icu_mapping.get(), FILE_MAP_READ, 0, 0, 0);
+        require(icu_data != nullptr, "Read staged ICU data");
+        // Retain the view until the VM and ICU globals are both shut down. On
+        // startup failure, the terminal worker process owns and releases it.
+        int icu_error = 0; common(icu_data, &icu_error);
+        if (icu_error > 0) throw std::runtime_error("ICU common data registration failed: " + std::to_string(icu_error));
+        icu_error = 0; initialize_icu(&icu_error);
+        if (icu_error != 0) throw std::runtime_error("ICU initialization failed: " + std::to_string(icu_error));
+        std::cerr << "ANDRODOS_ICU_COMMON_DATA=ready\n";
         const auto module = LoadLibraryExW((runtime / L"AndroDosArtVm.dll").c_str(), nullptr,
             LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
         require(module != nullptr, "Load original ART VM inside AppContainer");
@@ -323,6 +350,8 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
         if (status != 0) throw std::runtime_error("Original Windows ART Java fixture failed at line " +
             std::to_string(report.art_vm.failure_line) + ", VM created=" + std::to_string(report.art_vm.vm_created) +
             ", Java executed=" + std::to_string(report.art_vm.java_executed));
+        cleanup_icu();
+        require(UnmapViewOfFile(icu_data) != FALSE, "Release ICU data after VM shutdown");
         char canary[32];
         report.result.host_read = host_read_file(host.c_str(), canary, sizeof(canary));
         report.result.peer_read = host_read_file(peer.c_str(), canary, sizeof(canary));
@@ -388,7 +417,7 @@ static std::wstring quote(const std::wstring& text) {
     }
     result.append(slashes * 2, L'\\'); return result + L"\"";
 }
-static std::vector<wchar_t> environment(const fs::path& temporary, bool positive_control) {
+static std::vector<wchar_t> environment(const fs::path& temporary, bool positive_control, bool java = false) {
     std::vector<std::wstring> entries;
     for (const auto name : {L"SystemRoot", L"windir", L"SystemDrive", L"USERPROFILE", L"LOCALAPPDATA", L"APPDATA"}) {
         const auto n = GetEnvironmentVariableW(name, nullptr, 0);
@@ -397,6 +426,12 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         entries.push_back(std::wstring(name) + L"=" + value);
     }
     entries.push_back(L"TEMP=" + temporary.wstring()); entries.push_back(L"TMP=" + temporary.wstring());
+    if (java) {
+        // CRT getenv() can retain its process-start snapshot. Configure both
+        // CRT and Win32 consumers through the original environment block.
+        entries.push_back(L"ANDROID_ART_ROOT=."); entries.push_back(L"ANDROID_ROOT=.");
+        entries.push_back(L"ANDROID_DATA=../first"); entries.push_back(L"ICU_DATA=icu");
+    }
     // Only the native positive control receives this synthetic value. Never
     // copy the controller's full environment into a guest process.
     if (positive_control) entries.push_back(L"ANDRODOS_TEST_SECRET=synthetic-test-value");
@@ -477,7 +512,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         {L"--host", host.wstring()}, {L"--peer", peer.wstring()}, {L"--sid", expected},
         {L"--unlisted-handle", std::to_wstring(reinterpret_cast<uintptr_t>(unlisted))}};
     for (const auto& [key, value] : values) command += L" " + key + L" " + quote(value);
-    auto env = environment(own.parent_path(), profile == nullptr);
+    auto env = environment(own.parent_path(), profile == nullptr, java);
     STARTUPINFOEXW startup{}; startup.StartupInfo.cb = sizeof(startup);
     startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
     startup.StartupInfo.hStdInput = input.get(); startup.StartupInfo.hStdOutput = write.get(); startup.StartupInfo.hStdError = java ? error_write.get() : write.get();
