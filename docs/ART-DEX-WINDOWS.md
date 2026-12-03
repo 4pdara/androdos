@@ -1,5 +1,12 @@
 # Original ART DEX libraries on Windows x64
 
+**Current result (3 December 2026):** the complete signed-APK Java/AppContainer
+gate passed on Windows 2022 and 2025 in
+[47115983654](https://github.com/4pdara/androdos/actions/runs/47115983654).
+See [actual Java qualification](ART-JAVA-WINDOWS-VALIDATION.md). The startup and
+shutdown failures below are archived checkpoints; DEX-only reports still do not
+prove Java execution.
+
 This stage cross-builds the pinned AOSP `libdexfile`, `libziparchive`, `libartbase`,
 `libbase` and `liblog` production sources as native Windows x64 code. It loads
 and verifies DEX, reads real APK/JAR archives, enumerates classes/methods, and
@@ -128,3 +135,77 @@ ART DLL, no-VM state, and native PE TLS isolation on eight threads created befor
 DLL loading. Its results deliberately retain `art_vm_created=false` and
 `java_executed=false`. These are prerequisites for the pending signed APK / Java
 AppContainer acceptance test, not substitutes for it.
+
+### Windows Java bootstrap acceptance work (not yet qualified)
+
+PR #12's full ART DLL load passed on Windows 2022 and 2025 in run
+[47084499906](https://github.com/4pdara/androdos/actions/runs/47084499906).
+It was merged as `9c2e8f244a688550a32080fc316f52cedc5500f4`. The
+load test still correctly reports no created VM and no Java execution.
+
+The next manual workflow additionally builds the seven original boot jars and
+593 original/native Java support units, then runs `art-java-test` in the
+engine's own AppContainer worker. It checks the exact SHA256 of the APK already
+signed and verified by official Android tools. This is a trusted test fixture
+path, not a general APK signature verifier or an application launcher.
+
+The first hosted libcore profile retains genuine ICU, native memory, reflection,
+method handles, math and runtime implementation sources. Unavailable JNI
+registrations stay absent so calls fail explicitly. It does not implement a
+POSIX/Android UID model, arbitrary file descriptors, networking, Bignum/Expat
+bindings or general application compatibility. UID queries return an unsupported
+sentinel and passwd lookup raises ENOTSUP; System retains its original `unknown`
+user fallback. Standard descriptor bindings admit only the inherited NUL/pipes.
+Paths use the current Windows volume and forward slashes; Windows version and
+environment values come from actual Windows APIs. Boot jars contain implementation
+DEX, not runtime API stubs. Google services and Android framework UI remain absent.
+
+Only a successful `scripts/art-vm-windows-tests.py` result on actual Windows can
+qualify VM creation and Java execution. Cross-compilation, linking, DLL loading,
+and Linux execution remain separate evidence.
+
+### Latest Windows startup evidence (3 December 2026)
+
+The allocator regression was reproduced and corrected with original dlmalloc
+inside its owned low-4-GiB arena. Windows 2022/2025 accepted 65 allocations,
+10 arena growths and one trim; the unmodified allocator control escaped the
+arena and was rejected. The D8 boot jars also require ART's existing
+`USE_D8_DESUGAR` layout selection: the original String class-layout checks now
+pass. Neither change removes a layout or containment check.
+
+[Run 47103495731](https://github.com/4pdara/androdos/actions/runs/47103495731)
+subsequently initialized real ICU data inside AppContainer and reached original
+Java boot-class initialization, then failed on the missing
+`android.system.OsConstants.initConstants` registration. It did **not** execute
+the APK's test methods or complete VM creation. The next implementation provides
+Windows processor/page-size and read-only filesystem services, with all 568
+original hosted-profile OS constants. Its runtime qualification remains pending.
+See `art/windows/java/README.md` for the compatibility scope.
+
+### Actual APK Java execution reached; shutdown qualification pending
+
+[47114218611](https://github.com/4pdara/androdos/actions/runs/47114218611),
+source `34efaaa5257c0523e84465c9be5eb31712dfa88a`, created the original ART VM
+inside the independent engine's AppContainer on **both Windows 2022 and 2025**.
+The APK's `Bootstrap.answer()` and four dynamic `add()` cases passed, followed
+by the Java array hash, NumberFormatException and frozen JNI abstract-allocation
+regressions. It allocated 32 MiB of Java arrays and completed real semispace
+collections. Java's own PrintStream reached the inherited stderr diagnostic pipe.
+
+The complete acceptance test still **failed**: `DestroyJavaVM` reached a
+winpthreads key destructor with a null argument and original ART dereferenced it
+at DLL RVA `0x502643` in `Thread::ThreadExitCallback`. Both hosts reproduced the
+same fault. Commit `5bab1d0cd6948b02674540521cb9d34cf54beaf0` handles that Windows
+null-callback case only after checking that the native PE TLS attachment is
+already cleared. Nonnull missing-detach checks remain in place. It also adds
+real cleared/retained pthread-key exit cases to the Windows thread probe.
+Full qualification is running in
+[47115983654](https://github.com/4pdara/androdos/actions/runs/47115983654).
+Do not declare the complete gate passed or merge until its actual result is known.
+
+Windows metadata queries now use an admitted file handle instead of the
+volume-wide API denied by AppContainer. Canonical paths use NT and volume-relative
+handle queries with a volume identity check; DOS mount-manager queries are also
+denied in this container. The Windows run checked all 568 original hosted OS
+constants, actual processor count, exact file size against Win32, read/write
+access, empty/missing paths, canonicalization and inherited Java stderr.

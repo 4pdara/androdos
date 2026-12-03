@@ -1,0 +1,185 @@
+// Initial Windows-hosted libcore services. Unregistered OS operations remain
+// unavailable; this is not a Linux syscall layer or an Android UID model.
+#include <winsock2.h>
+#include <windows.h>
+#include <winternl.h>
+#include <jni.h>
+#include <nativehelper/JNIHelp.h>
+#include <nativehelper/jni_macros.h>
+#include <cerrno>
+#include <cstdio>
+#include <io.h>
+#include <string>
+#include <vector>
+#include "windows_path.hpp"
+#include <nativehelper/ScopedPrimitiveArray.h>
+#include "ScopedBytes.h"
+#include <algorithm>
+
+namespace {
+#define ADR_OS_CONSTANT(name,value) constexpr jint k##name=value;
+#include "os-constants.inc"
+#undef ADR_OS_CONSTANT
+void OsConstants_initConstants(JNIEnv* env,jclass type) {
+#define ADR_OS_CONSTANT(name,value) {auto field=env->GetStaticFieldID(type,#name,"I"); if(!field)return; env->SetStaticIntField(type,field,value);}
+#include "os-constants.inc"
+#undef ADR_OS_CONSTANT
+}
+void unsupported(JNIEnv* env,const char* operation) {
+    adr_java::errno_exception(env,operation,kENOTSUP);
+}
+jlong Linux_sysconf(JNIEnv* env,jobject,jint name) {
+    SYSTEM_INFO info{};GetNativeSystemInfo(&info);
+    if(name==k_SC_PAGESIZE || name==k_SC_PAGE_SIZE)return info.dwPageSize;
+    if(name==k_SC_NPROCESSORS_CONF)return GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
+    if(name==k_SC_NPROCESSORS_ONLN) {
+        DWORD_PTR process=0,system=0;
+        if(!GetProcessAffinityMask(GetCurrentProcess(),&process,&system)) {
+            adr_java::errno_exception(env,"sysconf",adr_java::error(GetLastError()));return -1;
+        }
+        return __builtin_popcountll(process);
+    }
+    adr_java::errno_exception(env,"sysconf",kEINVAL);return -1;
+}
+jlong epoch(FILETIME time) {
+    ULARGE_INTEGER ticks{};ticks.LowPart=time.dwLowDateTime;ticks.HighPart=time.dwHighDateTime;
+    return static_cast<jlong>(ticks.QuadPart/10000000ULL)-11644473600LL;
+}
+jobject Linux_stat(JNIEnv* env,jobject,jstring name) {
+    std::wstring path;if(!adr_java::path(env,name,path))return nullptr;
+    const auto path_error=adr_java::absolute_path(path);
+    if(path_error){adr_java::errno_exception(env,"stat",adr_java::error(path_error));return nullptr;}
+    adr_java::File file;file.handle=CreateFileW(path.c_str(),FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS,nullptr);
+    if(file.handle==INVALID_HANDLE_VALUE){adr_java::errno_exception(env,"stat",adr_java::error(GetLastError()));return nullptr;}
+    BY_HANDLE_FILE_INFORMATION info{};FILE_BASIC_INFO basic{};FILE_STANDARD_INFO standard{};
+    FILE_STORAGE_INFO storage{};
+    if(!GetFileInformationByHandle(file.handle,&info) ||
+       !GetFileInformationByHandleEx(file.handle,FileBasicInfo,&basic,sizeof(basic)) ||
+       !GetFileInformationByHandleEx(file.handle,FileStandardInfo,&standard,sizeof(standard)) ||
+       !GetFileInformationByHandleEx(file.handle,FileStorageInfo,&storage,sizeof(storage))) {
+        adr_java::errno_exception(env,"stat",adr_java::error(GetLastError()));return nullptr;
+    }
+    // Query the admitted file handle. Volume-wide GetDiskFreeSpaceW requires
+    // rights that the AppContainer deliberately does not have.
+    const auto block_size=storage.PhysicalBytesPerSectorForPerformance;
+    if(!block_size){adr_java::errno_exception(env,"stat storage geometry",kENOTSUP);return nullptr;}
+    auto type=env->FindClass("android/system/StructStat");if(!type)return nullptr;
+    auto constructor=env->GetMethodID(type,"<init>","(JJIJIIJJJJJJJ)V");if(!constructor)return nullptr;
+    const bool directory=(info.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)!=0;
+    // POSIX mode is a projection; Windows ACL checks remain authoritative.
+    jint mode=(directory?kS_IFDIR:kS_IFREG)|kS_IRUSR|kS_IRGRP|kS_IROTH;
+    if(directory)mode|=kS_IXUSR|kS_IXGRP|kS_IXOTH;
+    if(!(info.dwFileAttributes&FILE_ATTRIBUTE_READONLY))mode|=kS_IWUSR;
+    ULARGE_INTEGER inode{};inode.HighPart=info.nFileIndexHigh;inode.LowPart=info.nFileIndexLow;
+    ULARGE_INTEGER changed{};changed.QuadPart=basic.ChangeTime.QuadPart;
+    FILETIME changed_time{changed.LowPart,changed.HighPart};
+    auto result=env->NewObject(type,constructor,static_cast<jlong>(info.dwVolumeSerialNumber),
+        static_cast<jlong>(inode.QuadPart),mode,static_cast<jlong>(info.nNumberOfLinks),
+        static_cast<jint>(-1),static_cast<jint>(-1),static_cast<jlong>(0),static_cast<jlong>(standard.EndOfFile.QuadPart),
+        epoch(info.ftLastAccessTime),epoch(info.ftLastWriteTime),epoch(changed_time),
+        static_cast<jlong>(block_size),static_cast<jlong>((standard.AllocationSize.QuadPart+511)/512));
+    env->DeleteLocalRef(type);return result;
+}
+jboolean Linux_access(JNIEnv* env,jobject,jstring name,jint mode) {
+    if(mode&~(kR_OK|kW_OK|kX_OK)){adr_java::errno_exception(env,"access",kEINVAL);return JNI_FALSE;}
+    std::wstring path;if(!adr_java::path(env,name,path))return JNI_FALSE;
+    DWORD rights=FILE_READ_ATTRIBUTES;
+    if(mode&kR_OK)rights|=GENERIC_READ;if(mode&kW_OK)rights|=GENERIC_WRITE;if(mode&kX_OK)rights|=GENERIC_EXECUTE;
+    adr_java::File file;file.handle=CreateFileW(path.c_str(),rights,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
+        nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS,nullptr);
+    if(file.handle==INVALID_HANDLE_VALUE){adr_java::errno_exception(env,"access",adr_java::error(GetLastError()));return JNI_FALSE;}
+    return JNI_TRUE;
+}
+jint Linux_writeBytes(JNIEnv* env,jobject,jobject java_fd,jobject data,jint offset,jint count) {
+    if(!java_fd || !data){jniThrowNullPointerException(env,"standard stream write");return -1;}
+    auto type=env->FindClass("java/io/FileDescriptor");if(!type)return -1;
+    if(!env->IsInstanceOf(java_fd,type)){env->DeleteLocalRef(type);jniThrowException(env,"java/lang/IllegalArgumentException","Invalid descriptor object");return -1;}
+    auto field=env->GetFieldID(type,"descriptor","I");if(!field)return -1;
+    const auto descriptor=env->GetIntField(java_fd,field);env->DeleteLocalRef(type);
+    if(descriptor!=1 && descriptor!=2){adr_java::errno_exception(env,"write",kEBADF);return -1;}
+    const auto raw=_get_osfhandle(descriptor);
+    if(raw==-1){adr_java::errno_exception(env,"write",kEBADF);return -1;}
+    auto bytes_class=env->FindClass("[B");if(!bytes_class)return -1;
+    jlong capacity=-1;
+    if(env->IsInstanceOf(data,bytes_class))capacity=env->GetArrayLength(static_cast<jarray>(data));
+    else {
+        auto buffer_class=env->FindClass("java/nio/ByteBuffer");if(!buffer_class)return -1;
+        if(env->IsInstanceOf(data,buffer_class))capacity=env->GetDirectBufferCapacity(data);
+        env->DeleteLocalRef(buffer_class);
+    }
+    env->DeleteLocalRef(bytes_class);
+    if(env->ExceptionCheck())return -1;
+    if(capacity<0 || offset<0 || count<0 || static_cast<jlong>(offset)+count>capacity) {
+        jniThrowException(env,"java/lang/ArrayIndexOutOfBoundsException","Invalid standard stream buffer range");return -1;
+    }
+    if(count==0)return 0;
+    ScopedBytesRO bytes(env,data);if(!bytes.get())return -1;
+    DWORD written=0;
+    if(!WriteFile(reinterpret_cast<HANDLE>(raw),bytes.get()+offset,static_cast<DWORD>(std::min(count,65536)),&written,nullptr)) {
+        const auto error=GetLastError();
+        adr_java::errno_exception(env,"write",error==ERROR_BROKEN_PIPE || error==ERROR_NO_DATA ? kEPIPE : adr_java::error(error));return -1;
+    }
+    return static_cast<jint>(written);
+}
+jint Linux_nativeGetuid() {errno=ENOTSUP;return -1;}
+jint Linux_nativeGettid() {return static_cast<jint>(GetCurrentThreadId());}
+jobject Linux_getpwuid(JNIEnv* env,jobject,jint) {
+    unsupported(env,"Windows has no POSIX passwd/UID service in this profile");return nullptr;
+}
+jstring Linux_getenv(JNIEnv* env,jobject,jstring name) {
+    if(!name){jniThrowNullPointerException(env,"environment name");return nullptr;}
+    const auto length=env->GetStringLength(name);
+    const auto* data=env->GetStringChars(name,nullptr);
+    if(!data)return nullptr;
+    std::wstring key(reinterpret_cast<const wchar_t*>(data),length);env->ReleaseStringChars(name,data);
+    if(key.empty() || key.find(L'\0')!=std::wstring::npos || key.find(L'=')!=std::wstring::npos) {
+        jniThrowException(env,"java/lang/IllegalArgumentException","Invalid environment name");return nullptr;
+    }
+    DWORD size=GetEnvironmentVariableW(key.c_str(),nullptr,0);
+    if(size==0)return GetLastError()==ERROR_ENVVAR_NOT_FOUND ? nullptr : env->NewString(nullptr,0);
+    std::vector<wchar_t> value(size);
+    DWORD received=GetEnvironmentVariableW(key.c_str(),value.data(),size);
+    if(received>=size){jniThrowIOException(env,EAGAIN);return nullptr;}
+    return env->NewString(reinterpret_cast<const jchar*>(value.data()),static_cast<jsize>(received));
+}
+jobject Linux_uname(JNIEnv* env,jobject) {
+    using Version=LONG(WINAPI*)(PRTL_OSVERSIONINFOW);
+    auto version=reinterpret_cast<Version>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"),"RtlGetVersion"));
+    RTL_OSVERSIONINFOW info{};info.dwOSVersionInfoSize=sizeof(info);
+    wchar_t computer[256]{};DWORD size=256;
+    if(!version || version(&info)!=0 || !GetComputerNameW(computer,&size)) {
+        jniThrowIOException(env,EIO);return nullptr;
+    }
+    char release[64]{},build[64]{};
+    std::snprintf(release,sizeof(release),"%lu.%lu.%lu",info.dwMajorVersion,info.dwMinorVersion,info.dwBuildNumber);
+    std::snprintf(build,sizeof(build),"Windows build %lu",info.dwBuildNumber);
+    auto type=env->FindClass("android/system/StructUtsname");if(!type)return nullptr;
+    auto constructor=env->GetMethodID(type,"<init>","(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
+    if(!constructor)return nullptr;
+    jstring values[]={env->NewStringUTF("Windows"),env->NewString(reinterpret_cast<const jchar*>(computer),size),
+        env->NewStringUTF(release),env->NewStringUTF(build),env->NewStringUTF("x86_64")};
+    if(env->ExceptionCheck())return nullptr;
+    auto result=env->NewObject(type,constructor,values[0],values[1],values[2],values[3],values[4]);
+    for(auto value:values)env->DeleteLocalRef(value);env->DeleteLocalRef(type);return result;
+}
+JNINativeMethod methods[]={
+    NATIVE_METHOD(Linux,writeBytes,"(Ljava/io/FileDescriptor;Ljava/lang/Object;II)I"),
+    NATIVE_METHOD(Linux,sysconf,"(I)J"),
+    NATIVE_METHOD(Linux,stat,"(Ljava/lang/String;)Landroid/system/StructStat;"),
+    NATIVE_METHOD(Linux,access,"(Ljava/lang/String;I)Z"),
+    CRITICAL_NATIVE_METHOD(Linux,nativeGetuid,"()I"),
+    CRITICAL_NATIVE_METHOD(Linux,nativeGettid,"()I"),
+    NATIVE_METHOD(Linux,getpwuid,"(I)Landroid/system/StructPasswd;"),
+    NATIVE_METHOD(Linux,getenv,"(Ljava/lang/String;)Ljava/lang/String;"),
+    NATIVE_METHOD(Linux,uname,"()Landroid/system/StructUtsname;")
+};
+}
+void register_libcore_io_Linux(JNIEnv* env) {
+    jniRegisterNativeMethods(env,"libcore/io/Linux",methods,NELEM(methods));
+}
+
+void register_android_system_OsConstants(JNIEnv* env) {
+    JNINativeMethod constants[]={NATIVE_METHOD(OsConstants,initConstants,"()V")};
+    jniRegisterNativeMethods(env,"android/system/OsConstants",constants,NELEM(constants));
+}

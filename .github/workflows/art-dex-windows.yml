@@ -6,15 +6,28 @@ on:
   pull_request:
     paths: ['art/windows/vm/**', 'scripts/art-vm-windows-build.py', 'art/windows/dex/**', 'art/windows/memmap/**', 'engine/**', 'scripts/art-dex-*.py', 'scripts/*engine*', 'art/source-inputs.lock.json', 'art/generator-tool.lock.json', 'samples/art-java/**', '.github/workflows/art-dex-windows.yml']
   workflow_dispatch:
+    inputs:
+      replay_build:
+        description: Optional existing native build run; reject changed build inputs
+        required: false
+        default: ''
+        type: string
   workflow_call:
 permissions:
   contents: read
+  actions: read
 env:
   PYTHONUTF8: '1'
 jobs:
+  replay:
+    if: github.event_name == 'workflow_dispatch' && inputs.replay_build != ''
+    uses: ./.github/workflows/art-java-windows-replay.yml
+    with:
+      build_run: ${{ inputs.replay_build }}
   build:
+    if: inputs.replay_build == ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -24,12 +37,44 @@ jobs:
       - name: Install native Windows cross compiler and original dependencies
         run: |
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update -qq
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends g++-mingw-w64-x86-64-posix clang-18 lld-18 llvm-18 libz-mingw-w64-dev libgtest-dev
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends g++-mingw-w64-x86-64-posix clang-18 lld-18 llvm-18 libz-mingw-w64-dev libgtest-dev openjdk-21-jdk-headless ccache
+      - name: Enable content-checked compiler caching
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          echo /usr/lib/ccache >> "$GITHUB_PATH"
+          echo "CCACHE_DIR=$GITHUB_WORKSPACE/artifacts/compiler-cache" >> "$GITHUB_ENV"
+          echo CCACHE_COMPILERCHECK=content >> "$GITHUB_ENV"
+          CCACHE_DIR="$GITHUB_WORKSPACE/artifacts/compiler-cache" ccache --set-config=max_size=1G
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          path: artifacts/compiler-cache
+          key: windows-art-compiler-v1-${{ github.sha }}
+          restore-keys: windows-art-compiler-v1-
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         id: original-snapshot
         with:
           path: artifacts/windows-art-snapshot
           key: art-windows-originals-${{ hashFiles('art/source-inputs.lock.json', 'scripts/art-source-snapshot.py') }}
+      - name: Fingerprint the native compiler and Windows sysroot
+        if: github.event_name == 'workflow_dispatch'
+        id: native-toolchain
+        run: |
+          python3 - <<'PYTHON'
+          import hashlib, os, subprocess
+          packages = ['clang-18', 'lld-18', 'llvm-18', 'g++-mingw-w64-x86-64-posix', 'mingw-w64-x86-64-dev', 'libz-mingw-w64-dev', 'libgtest-dev', 'libc6-dev']
+          versions = subprocess.check_output(['dpkg-query', '-W', '-f=${Package}=${Version}\n', *packages])
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write('fingerprint=' + hashlib.sha256(versions).hexdigest() + '\n')
+          PYTHON
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: github.event_name == 'workflow_dispatch'
+        id: complete-core
+        with:
+          path: |
+            artifacts/windows-vm
+            artifacts/windows-vm-runtime
+          key: windows-art-core-${{ steps.native-toolchain.outputs.fingerprint }}-${{ hashFiles('art/windows/vm/**', 'art/windows/dex/**', 'art/windows/memmap/**', 'art/windows/palette/**', 'engine/include/**', 'samples/art-java/**', 'art/source-inputs.lock.json', 'art/generator-tool.lock.json', 'art/vm/manifest-lock.json', 'art/vm/source-inputs.lock.json', 'art/vm/security*.json', 'art/vm/source-profile.json', 'scripts/art-vm-windows-build.py', 'scripts/art-vm-windows-link.py', 'scripts/art-vm-build.py', 'scripts/art-dex-windows-build.py', 'scripts/art-generate-flags.py', 'scripts/art-source-snapshot.py', 'scripts/art-vm-sources.py') }}
       - name: Fetch original pinned AOSP sources
         if: steps.original-snapshot.outputs.cache-hit != 'true'
         run: python3 scripts/art-memmap-fetch.py --output artifacts/windows-art-snapshot
@@ -51,11 +96,16 @@ jobs:
         if: github.event_name != 'workflow_dispatch'
         run: python3 scripts/art-vm-windows-build.py --snapshot artifacts/windows-art-snapshot --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-vm --sources monitor_pool.cc base/mutex.cc monitor.cc interpreter/interpreter.cc interpreter/interpreter_switch_impl0.cc jni/jni_internal.cc gc/heap.cc fault_handler.cc arch/x86/fault_handler_x86.cc thread.cc thread_list.cc class_linker.cc base/gc_visited_arena_pool.cc base/mem_map_arena_pool.cc gc/accounting/bitmap.cc gc/accounting/card_table.cc gc/allocator/rosalloc.cc gc/space/bump_pointer_space.cc gc/space/dlmalloc_space.cc gc/space/large_object_space.cc gc/space/malloc_space.cc gc/space/region_space.cc gc/space/rosalloc_space.cc gc/collector/garbage_collector.cc indirect_reference_table.cc jni/local_reference_table.cc jni/check_jni.cc jni/java_vm_ext.cc thread_pool.cc vdex_file.cc compat_framework.cc runtime.cc hidden_api.cc native_bridge_art_interface.cc native_stack_dump.cc ${{ github.event_name == 'workflow_dispatch' && '--probe-native-abi' || '' }}
       - name: Build and link the complete original Windows interpreter profile
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && steps.complete-core.outputs.cache-hit != 'true'
         run: |
           python3 scripts/art-vm-source-tests.py
           python3 scripts/art-vm-windows-build.py --snapshot artifacts/windows-art-snapshot --extra-snapshot artifacts/windows-vm-extra --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-vm --probe-native-abi --jobs 3
           python3 scripts/art-vm-windows-link.py --build artifacts/windows-vm --output artifacts/windows-vm-runtime --jobs 3
+      - name: Build original boot jars and Windows-hosted Java native libraries
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          python3 scripts/art-vm-java.py --output artifacts/windows-vm-java --archive-cache artifacts/vm-source-archives --jdk-bin /usr/lib/jvm/java-21-openjdk-amd64/bin --java /usr/lib/jvm/java-21-openjdk-amd64/bin/java --jobs 3
+          python3 scripts/art-vm-windows-java-build.py --build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --snapshot artifacts/windows-art-snapshot --extra-snapshot artifacts/windows-vm-extra --java-build artifacts/windows-vm-java --output artifacts/windows-java-native --jobs 3
       - name: Build genuine Android ELF acceptance fixtures
         run: |
           python3 scripts/audit-engine-aosp.py --output artifacts/engine-fixtures/aosp-source-audit.json --checkout-dir artifacts/aosp-source-cache
@@ -67,6 +117,17 @@ jobs:
           name: art-dex-windows-build
           path: |
             artifacts/windows-vm/report.json
+            artifacts/windows-java-native/report.json
+            artifacts/windows-java-native/*.log
+            artifacts/windows-java-native/generated/*.cpp
+            artifacts/windows-java-native/generated/*.inc
+            artifacts/windows-java-native/*.def
+            artifacts/windows-java-native/objects/*.log
+            artifacts/windows-java-native/runtime/*.dll
+            artifacts/windows-java-native/runtime/*.so
+            artifacts/windows-java-native/runtime/boot/*.jar
+            artifacts/windows-java-native/runtime/icu/*.dat
+            artifacts/windows-vm-java/java-build-report.json
             artifacts/windows-vm-runtime/*.json
             artifacts/windows-vm-runtime/*.log
             artifacts/windows-vm-runtime/*.dll
@@ -77,6 +138,7 @@ jobs:
             artifacts/windows-vm/generated/tls-fields-*.s
             artifacts/windows-vm/generated/tls-fields-native.json
             artifacts/windows-vm/metadata/elf.h
+            artifacts/windows-vm/allocator-*.exe
             artifacts/windows-vm/thread-probe.exe
             artifacts/windows-vm/fault-probe.exe
             artifacts/windows-vm/abi-probe.exe
@@ -162,6 +224,22 @@ jobs:
               pathlib.Path(f'artifacts/{name}-platform-stderr.log').write_text(result.stderr, encoding='utf-8')
               failed |= result.returncode != 0
           sys.exit(1 if failed else 0)
+      - name: Require original dlmalloc to stay inside its managed low-4GB arena
+        if: github.event_name == 'workflow_dispatch'
+        shell: python
+        run: |
+          import json, pathlib, subprocess
+          fixed = subprocess.run(['artifacts/windows-vm/allocator-probe.exe'], capture_output=True, text=True, timeout=30)
+          control = subprocess.run(['artifacts/windows-vm/allocator-control.exe'], capture_output=True, text=True, timeout=30)
+          result = {'fixed_exit': fixed.returncode, 'fixed_stdout': fixed.stdout, 'fixed_stderr': fixed.stderr,
+                    'original_control_exit': control.returncode, 'original_control_stderr': control.stderr,
+                    'art_vm_created': False, 'java_executed': False}
+          print(json.dumps(result))
+          pathlib.Path('artifacts/allocator-platform-result.json').write_text(json.dumps(result, indent=2), encoding='utf-8')
+          assert fixed.returncode == 0, result
+          assert control.returncode == 1 and 'growth allocation remains in ART arena' in control.stderr and 'grows=0' in control.stderr, result
+          proof = json.loads(fixed.stdout)
+          assert proof['passed'] and proof['low4g_owned'] and proof['oversize_rejected'] and proof['morecore_grows'] > 0, proof
       - name: Run native Windows DEX verification, Unicode and malformed-input controls
         run: python scripts/art-dex-windows-tests.py --probe artifacts/windows-dex/androdos-art-dex-probe.exe --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-dex-results
       - name: Build and test the independent Windows x64 engine
@@ -174,6 +252,9 @@ jobs:
           Copy-Item -LiteralPath artifacts/windows-dex/AndroDos.ArtDex.dll -Destination build-engine/Release
           ctest --test-dir build-engine -C Release --output-on-failure
           exit $LASTEXITCODE
+      - name: Run actual signed-APK Java through ART inside the engine AppContainer
+        if: github.event_name == 'workflow_dispatch'
+        run: python scripts/art-vm-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-java-results
       - name: Verify original DEX and signed APK from Android ELF inside AppContainer
         run: python scripts/engine-smoke.py --engine build-engine/Release/AndroDos.Engine.exe --fixtures artifacts/engine-fixtures --arch x64 --art-dex --output artifacts/dex-engine-results
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -181,8 +262,10 @@ jobs:
         with:
           name: art-dex-results-${{ matrix.os }}
           path: |
+            artifacts/windows-java-results
             artifacts/art-vm-load-*.json
             artifacts/art-vm-load-stderr.log
+            artifacts/allocator-platform-result.json
             artifacts/thread-platform-result.json
             artifacts/native-abi-result.json
             artifacts/memory-platform-*.json

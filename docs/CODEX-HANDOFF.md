@@ -1,6 +1,47 @@
 # AndroDos — handoff to Codex
 
-## Continuation on 2 December 2026
+## Qualified Windows Java continuation — 3 December 2026
+
+The requested gate **passed completely** in
+[47115983654](https://github.com/4pdara/androdos/actions/runs/47115983654)
+for source `5bab1d0cd6948b02674540521cb9d34cf54beaf0`: original ART created and
+destroyed its VM inside the independent engine's AppContainer on Windows Server
+2022 and 2025 x64, executed methods from the officially signed APK, and passed
+Java arrays/exception, JNI allocation regressions, 32 MiB allocation/GC, standard
+stderr, and file/handle isolation checks. All 17 standalone DEX cases, 59 existing
+engine/AppContainer cases and native platform/allocator controls also passed.
+See `docs/ART-JAVA-WINDOWS-VALIDATION.md` and its machine-readable evidence record.
+
+This implementation is PR #13, `codex/art-windows-java`; continue from `main`
+after its merge. PR #12 was merged in
+`9c2e8f244a688550a32080fc316f52cedc5500f4`. The Windows profile builds 244 core
+units, 593 Java/ICU/support units and seven original boot jars. It uses the
+original switch interpreter and non-generational semispace collector, without
+an external Android/Java VM.
+
+The actual Windows runs exposed and resolved managed dlmalloc arena escape,
+D8 String layout selection, Unicode ICU data lookup, missing hosted libcore
+services, container-denied volume/mount queries, and winpthreads invoking an
+ART destructor with a cleared null key. Nonnull missing-detach checks remain;
+the null-key path requires native PE TLS to be cleared. A real pthread-key
+probe reproduces the Windows null callback and checks the retained-value case.
+Do not weaken these invariants or mutate the verified source caches.
+
+The next product boundary is ordinary Activity/framework execution, drawing,
+input and persistent data through the independent engine. General Android
+identity, arbitrary file/stream/network APIs, Bignum/Expat bindings, framework UI,
+Google services and Windows ARM64 ART Java are still absent/unqualified. Runtime
+thread-name/CPU telemetry and full app-thread/stability coverage also remain.
+The current `art-java-test` command is a trusted-fixture test, not a general
+APK launcher/signature verifier. The legacy external-engine alpha stays retired.
+
+Manual `art-dex-windows.yml` without inputs performs full qualification. For
+engine/harness-only changes, `replay_build=<run ID>` reuses a hashed native bundle
+and rejects changed native/boot inputs. Native changes require a fresh full run.
+Compiler caching checks compiler contents. Windows runtime reports, rather than
+build/loading/DEX-only reports or Linux results, are the Java capability evidence.
+
+## Archived continuation on 2 December 2026
 
 PR #6 was merged in `94b11c88c93353f05909c5683b99a11583e75cb6`, PR #8 in
 `66c7afc9a7ae3f6bb5a8e0b0d3735455029c5046` and PR #9 in
@@ -251,3 +292,56 @@ workspace remains available, its checkout is
 `/workspace/scratch/4d4b58d58755/androdos`; final local build evidence was in
 `artifacts/windows-dex-final/report.json`. Do not assume those local artifacts
 exist in a new Codex environment.
+
+## Active Windows Java bring-up checkpoint (3 December 2026)
+
+Continue on `codex/art-windows-java`, draft PR #13. The requested stopping point
+is actual Java from the signed APK inside the engine's AppContainer on Windows
+x64, not compilation, DLL loading or Linux execution. Do not stop after a component.
+
+PR #12 merged as `9c2e8f244a688550a32080fc316f52cedc5500f4`. Full original ART DLL
+loading and late-load PE TLS passed Windows 2022/2025 in run 47084499906.
+The Java bootstrap adds 592 original/native helper/ICU units and seven genuine
+source-built Android boot DEX jars. This is a limited hosted libcore profile;
+networking, arbitrary file descriptors, Bignum/Expat, Android UID policy,
+framework UI and Google services remain unavailable.
+
+Full run 47089401212 built the native bundle at `93acd6e43008dcc5d66b0796b40c8fc5afe6194f`.
+Its first Windows tests stopped at a source LF/CRLF hash mismatch. The checkout
+rules were fixed without weakening source hashes. Replay 47092411339 then
+passed the negative controls but crashed in original JNI_CreateJavaVM; Java
+has **not** run. Replay 47093451231 adds terminal module/RVA/register diagnostics.
+The crash is at RVA 0xdf9b5 in the original Heap::AllocObjectWithAllocator during
+ClassLinker::InitWithoutImage. A non-moving object was allocated above 4GB,
+then its card-table write faulted. Original dlmalloc's WIN32 defaults overwrite
+ART's HAVE_MMAP=0 / HAVE_MORECORE=1 with 1 / 0, bypassing the ART MoreCore arena.
+The correction preserves explicitly supplied allocator settings and adds
+ownership/low-4GB checks and real-growth probes with an original-configuration
+negative control. Run 47097294770 passed this test on Windows 2022/2025:
+65 owned allocations, 10 MoreCore growths, one shrink, and oversize rejection.
+The original configuration correctly failed with no ART MoreCore calls.
+
+The VM then progressed to a String bootstrap-class size mismatch (816 vs 800
+bytes). Windows was missing USE_D8_DESUGAR, which the Linux reference sets.
+Commit 8cf7583 adds the flag, retaining all class-layout checks. A compiled
+Windows layout contract independently emits 816 for legacy and 800 for D8.
+Full run 47100391907 is testing this correction. Java still has not been
+verified on Windows. Continue through the next actual startup barrier.
+
+Use full builds for native changes:
+`gh workflow run art-dex-windows.yml --ref codex/art-windows-java`.
+For engine/harness-only changes, replay the verified bundle with
+`gh workflow run art-dex-windows.yml --ref codex/art-windows-java -f replay_build=<full-build-run-with-identical-native-inputs>`.
+Replay rejects changes to native/boot inputs against the original build commit;
+never bypass that check after a native fix. Complete core objects now have a
+source/toolchain-keyed cache for later full runs. The replay checks Java before
+longer existing native regressions, which still run if Java passes.
+
+Useful local products are under `artifacts/`: `windows-java-ci-93acd6e-build`
+contains the actual failing Windows PE libraries, `windows-vm-repro-ss` is the
+244-unit original Windows core build, `windows-vm-hashed-runtime` records all
+link object hashes, `windows-vm-java` contains the seven boot jars, and
+`windows-java-repro` records a 592-unit cross-build/link. The latter is build
+evidence, not Java execution. `windows-vm-allocator-fix` is a fresh in-progress
+build of the allocator correction. Activate tools with
+`source /workspace/.androdos-tools/activate.sh`.

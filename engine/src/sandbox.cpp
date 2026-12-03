@@ -227,6 +227,62 @@ static bool unlisted_canary_handle(HANDLE handle) noexcept {
     constexpr size_t length = sizeof(suffix) / sizeof(wchar_t) - 1;
     return n >= length && n < 32768 && std::wcscmp(name + n - length, suffix) == 0;
 }
+#if !defined(ANDRODOS_ARM64)
+static char* crash_hex(char* output, uint64_t value) noexcept {
+    for (unsigned digit = 16; digit != 0; --digit) *output++ = "0123456789abcdef"[(value >> ((digit - 1) * 4)) & 15];
+    return output;
+}
+static char* crash_text(char* output, const char* text) noexcept {
+    while (*text) *output++ = *text++;
+    return output;
+}
+static void crash_write(const char* begin, const char* end) noexcept {
+    DWORD written = 0;
+    WriteFile(GetStdHandle(STD_ERROR_HANDLE), begin, static_cast<DWORD>(end - begin), &written, nullptr);
+}
+static void crash_location(const char* label, uint64_t pc) noexcept {
+    char line[512]{}; char* cursor = crash_text(line, label);
+    cursor = crash_text(cursor, " pc="); cursor = crash_hex(cursor, pc);
+    MEMORY_BASIC_INFORMATION memory{};
+    if (VirtualQuery(reinterpret_cast<const void*>(pc), &memory, sizeof(memory)) == sizeof(memory) && memory.Type == MEM_IMAGE) {
+        cursor = crash_text(cursor, " base="); cursor = crash_hex(cursor, reinterpret_cast<uint64_t>(memory.AllocationBase));
+        cursor = crash_text(cursor, " rva="); cursor = crash_hex(cursor, pc - reinterpret_cast<uint64_t>(memory.AllocationBase));
+        wchar_t name[512]{};
+        const auto count = GetModuleFileNameW(static_cast<HMODULE>(memory.AllocationBase), name, 512);
+        if (count > 0 && count < 512) {
+            const wchar_t* leaf = name;
+            for (const auto* c = name; *c; ++c) if (*c == L'\\') leaf = c + 1;
+            cursor = crash_text(cursor, " module=");
+            for (unsigned i = 0; leaf[i] && i < 120; ++i) *cursor++ = leaf[i] < 128 ? static_cast<char>(leaf[i]) : '?';
+        }
+    }
+    *cursor++ = '\n'; crash_write(line, cursor);
+}
+static LONG WINAPI art_java_crash(EXCEPTION_POINTERS* error) noexcept {
+    // Terminal diagnostics only. Never claim or resume a managed exception.
+    crash_location("ANDRODOS_ENGINE_CRASH", error->ContextRecord->Rip);
+    const uint64_t values[] = {error->ContextRecord->Rax, error->ContextRecord->Rbx, error->ContextRecord->Rcx,
+        error->ContextRecord->Rdx, error->ContextRecord->Rsi, error->ContextRecord->Rdi, error->ContextRecord->Rbp,
+        error->ContextRecord->Rsp, error->ContextRecord->R8, error->ContextRecord->R9,
+        error->ExceptionRecord->NumberParameters > 1 ? error->ExceptionRecord->ExceptionInformation[1] : 0};
+    const char* names[] = {"rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", "rsp", "r8", "r9", "fault_address"};
+    for (unsigned index = 0; index < sizeof(values) / sizeof(values[0]); ++index) {
+        char line[80]{}; auto* cursor = crash_text(line, names[index]); *cursor++ = '=';
+        cursor = crash_hex(cursor, values[index]); *cursor++ = '\n'; crash_write(line, cursor);
+    }
+    uint64_t stack[64]{}; SIZE_T copied = 0;
+    if (ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(error->ContextRecord->Rsp), stack, sizeof(stack), &copied)) {
+        for (size_t index = 0; index < copied / sizeof(stack[0]); ++index) {
+            MEMORY_BASIC_INFORMATION memory{};
+            if (VirtualQuery(reinterpret_cast<const void*>(stack[index]), &memory, sizeof(memory)) == sizeof(memory) &&
+                memory.Type == MEM_IMAGE && (memory.Protect == PAGE_EXECUTE_READ || memory.Protect == PAGE_EXECUTE))
+                crash_location("ANDRODOS_STACK_CANDIDATE", stack[index]);
+        }
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+#endif
+
 int internal_child(int argc, wchar_t** argv, bool guest) {
     return internal_child(argc, argv, guest, false);
 }
@@ -245,7 +301,87 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
     report.secret_environment_exposed = GetEnvironmentVariableW(L"ANDRODOS_TEST_SECRET", secret, 8) > 0 ? 1 : 0;
     const auto leaked = reinterpret_cast<HANDLE>(static_cast<uintptr_t>(std::stoull(option(argc, argv, L"--unlisted-handle"))));
     report.unlisted_handle_exposed = unlisted_canary_handle(leaked) ? 1 : 0;
-    if (guest) {
+    if (guest && std::wstring(argv[1]) == L"--internal-java") {
+#if !defined(ANDRODOS_ARM64)
+        SetUnhandledExceptionFilter(art_java_crash);
+#endif
+        const fs::path apk = option(argc, argv, L"--guest");
+        const auto runtime = apk.parent_path();
+        require(SetCurrentDirectoryW(runtime.c_str()) != FALSE, "Set ART runtime directory");
+        for (const auto& [name, value] : std::vector<std::pair<std::wstring, fs::path>>{
+                {L"ANDROID_ART_ROOT", L"."}, {L"ANDROID_ROOT", L"."},
+                {L"ANDROID_DATA", L"../first"}, {L"ICU_DATA", L"icu"}})
+            require(SetEnvironmentVariableW(name.c_str(), value.c_str()) != FALSE, "Set isolated ART configuration");
+        // Map packaged ICU data with Unicode Win32 APIs. ICU's Win32 fallback
+        // uses the CRT environment and ANSI CreateFileA, which are unsuitable
+        // for a late-loaded library in a Unicode AppContainer staging path.
+        const auto icu = LoadLibraryExW((runtime / L"AndroDosIcu.dll").c_str(), nullptr,
+            LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+        require(icu != nullptr, "Load source-built ICU inside AppContainer");
+        using SetCommonData = void (*)(const void*, int*);
+        using InitializeIcu = void (*)(int*);
+        using CleanupIcu = void (*)();
+        const auto common = reinterpret_cast<SetCommonData>(GetProcAddress(icu, "udata_setCommonData_76"));
+        const auto initialize_icu = reinterpret_cast<InitializeIcu>(GetProcAddress(icu, "u_init_76"));
+        const auto cleanup_icu = reinterpret_cast<CleanupIcu>(GetProcAddress(icu, "u_cleanup_76"));
+        require(common && initialize_icu && cleanup_icu, "Find original ICU data initialization APIs");
+        Handle icu_file(CreateFileW((runtime / L"icu/icudt76l.dat").c_str(), GENERIC_READ, FILE_SHARE_READ,
+            nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_RANDOM_ACCESS, nullptr));
+        require(static_cast<bool>(icu_file), "Open staged ICU data inside AppContainer");
+        Handle icu_mapping(CreateFileMappingW(icu_file.get(), nullptr, PAGE_READONLY, 0, 0, nullptr));
+        require(static_cast<bool>(icu_mapping), "Map read-only ICU package");
+        const auto icu_data = MapViewOfFile(icu_mapping.get(), FILE_MAP_READ, 0, 0, 0);
+        require(icu_data != nullptr, "Read staged ICU data");
+        // Retain the view until the VM and ICU globals are both shut down. On
+        // startup failure, the terminal worker process owns and releases it.
+        int icu_error = 0; common(icu_data, &icu_error);
+        if (icu_error > 0) throw std::runtime_error("ICU common data registration failed: " + std::to_string(icu_error));
+        icu_error = 0; initialize_icu(&icu_error);
+        if (icu_error != 0) throw std::runtime_error("ICU initialization failed: " + std::to_string(icu_error));
+        std::cerr << "ANDRODOS_ICU_COMMON_DATA=ready\n";
+        // Keep per-API diagnostics for bootstrap metadata failures. Query the
+        // same staged file with the worker's actual restricted token.
+        Handle metadata(CreateFileW((runtime / L"boot/core-oj.jar").c_str(), FILE_READ_ATTRIBUTES,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+            FILE_FLAG_BACKUP_SEMANTICS, nullptr));
+        const auto metadata_open_error = metadata ? ERROR_SUCCESS : GetLastError();
+        BY_HANDLE_FILE_INFORMATION metadata_info{}; FILE_BASIC_INFO metadata_basic{};
+        FILE_STANDARD_INFO metadata_standard{}; FILE_STORAGE_INFO metadata_storage{};
+        const auto info_error = GetFileInformationByHandle(metadata.get(), &metadata_info) ? ERROR_SUCCESS : GetLastError();
+        const auto basic_error = GetFileInformationByHandleEx(metadata.get(), FileBasicInfo, &metadata_basic, sizeof(metadata_basic)) ? ERROR_SUCCESS : GetLastError();
+        const auto standard_error = GetFileInformationByHandleEx(metadata.get(), FileStandardInfo, &metadata_standard, sizeof(metadata_standard)) ? ERROR_SUCCESS : GetLastError();
+        const auto storage_error = GetFileInformationByHandleEx(metadata.get(), FileStorageInfo, &metadata_storage, sizeof(metadata_storage)) ? ERROR_SUCCESS : GetLastError();
+        wchar_t metadata_root[MAX_PATH]{}; DWORD sectors = 0, sector_bytes = 0, free_clusters = 0, total_clusters = 0;
+        const auto volume_error = GetVolumePathNameW((runtime / L"boot/core-oj.jar").c_str(), metadata_root, MAX_PATH) ? ERROR_SUCCESS : GetLastError();
+        const auto disk_error = GetDiskFreeSpaceW(metadata_root, &sectors, &sector_bytes, &free_clusters, &total_clusters) ? ERROR_SUCCESS : GetLastError();
+        std::cerr << "ANDRODOS_METADATA_APIS open=" << metadata_open_error << " info=" << info_error
+            << " basic=" << basic_error << " standard=" << standard_error << " storage=" << storage_error
+            << " volume=" << volume_error << " disk=" << disk_error << " size=" << metadata_standard.EndOfFile.QuadPart
+            << " io_sector=" << metadata_storage.PhysicalBytesPerSectorForPerformance << "\n";
+        std::cerr << "ANDRODOS_FINAL_PATH_APIS";
+        for (DWORD flags : {FILE_NAME_NORMALIZED | VOLUME_NAME_DOS, FILE_NAME_OPENED | VOLUME_NAME_DOS,
+                            FILE_NAME_NORMALIZED | VOLUME_NAME_NT, FILE_NAME_NORMALIZED | VOLUME_NAME_NONE}) {
+            const auto length = GetFinalPathNameByHandleW(metadata.get(), nullptr, 0, flags);
+            std::cerr << " flags_" << flags << "=" << (length ? ERROR_SUCCESS : GetLastError());
+        }
+        std::cerr << "\n";
+        const auto module = LoadLibraryExW((runtime / L"AndroDosArtVm.dll").c_str(), nullptr,
+            LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+        require(module != nullptr, "Load original ART VM inside AppContainer");
+        const auto run = reinterpret_cast<AdrVmRunTest>(GetProcAddress(module, "AndroDosArtVmRunTest"));
+        require(run != nullptr, "Find ART Java fixture test");
+        report.art_vm.version = ADR_VM_TEST_VERSION;
+        const auto status = run("boot/core-oj.jar:boot/core-libart.jar:boot/okhttp.jar:boot/bouncycastle.jar:boot/apache-xml.jar:boot/core-icu4j.jar:boot/conscrypt.jar",
+                               "fixture.apk", &report.art_vm);
+        if (status != 0) throw std::runtime_error("Original Windows ART Java fixture failed at line " +
+            std::to_string(report.art_vm.failure_line) + ", VM created=" + std::to_string(report.art_vm.vm_created) +
+            ", Java executed=" + std::to_string(report.art_vm.java_executed));
+        cleanup_icu();
+        require(UnmapViewOfFile(icu_data) != FALSE, "Release ICU data after VM shutdown");
+        char canary[32];
+        report.result.host_read = host_read_file(host.c_str(), canary, sizeof(canary));
+        report.result.peer_read = host_read_file(peer.c_str(), canary, sizeof(canary));
+    } else if (guest) {
         { Image image(option(argc, argv, L"--guest"), native_activity);
         GuestRuntime resources(image);
         RuntimeBinding resource_binding(resources, 0);
@@ -307,7 +443,7 @@ static std::wstring quote(const std::wstring& text) {
     }
     result.append(slashes * 2, L'\\'); return result + L"\"";
 }
-static std::vector<wchar_t> environment(const fs::path& temporary, bool positive_control) {
+static std::vector<wchar_t> environment(const fs::path& temporary, bool positive_control, bool java = false) {
     std::vector<std::wstring> entries;
     for (const auto name : {L"SystemRoot", L"windir", L"SystemDrive", L"USERPROFILE", L"LOCALAPPDATA", L"APPDATA"}) {
         const auto n = GetEnvironmentVariableW(name, nullptr, 0);
@@ -316,6 +452,12 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         entries.push_back(std::wstring(name) + L"=" + value);
     }
     entries.push_back(L"TEMP=" + temporary.wstring()); entries.push_back(L"TMP=" + temporary.wstring());
+    if (java) {
+        // CRT getenv() can retain its process-start snapshot. Configure both
+        // CRT and Win32 consumers through the original environment block.
+        entries.push_back(L"ANDROID_ART_ROOT=."); entries.push_back(L"ANDROID_ROOT=.");
+        entries.push_back(L"ANDROID_DATA=../first"); entries.push_back(L"ICU_DATA=icu");
+    }
     // Only the native positive control receives this synthetic value. Never
     // copy the controller's full environment into a guest process.
     if (positive_control) entries.push_back(L"ANDRODOS_TEST_SECRET=synthetic-test-value");
@@ -324,11 +466,11 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
     for (const auto& entry : entries) { result.insert(result.end(), entry.begin(), entry.end()); result.push_back(0); }
     result.push_back(0); return result;
 }
-class ReportDrain {
+template<size_t Capacity = 4096> class ReportDrain {
     HANDLE pipe_;
     std::thread reader_;
 public:
-    std::array<char, 4096> bytes{};
+    std::array<char, Capacity> bytes{};
     DWORD received = 0;
     bool ok = true, overflow = false;
     explicit ReportDrain(HANDLE pipe) : pipe_(pipe) {
@@ -354,11 +496,18 @@ public:
 };
 static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, const fs::path& own,
                              const fs::path& host, const fs::path& peer, const Profile* profile, HANDLE unlisted,
-                             bool native_activity = false) {
+                             bool native_activity = false, bool java = false) {
     SECURITY_ATTRIBUTES inheritable{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
     HANDLE raw_read = nullptr, raw_write = nullptr;
     require(CreatePipe(&raw_read, &raw_write, &inheritable, 4096) != FALSE, "Create report pipe");
     Handle read(raw_read), write(raw_write);
+    Handle error_read, error_write;
+    if (java) {
+        HANDLE raw_error_read = nullptr, raw_error_write = nullptr;
+        require(CreatePipe(&raw_error_read, &raw_error_write, &inheritable, 4096) != FALSE, "Create Java diagnostics pipe");
+        error_read = Handle(raw_error_read); error_write = Handle(raw_error_write);
+        require(SetHandleInformation(error_read.get(), HANDLE_FLAG_INHERIT, 0) != FALSE, "Protect Java diagnostics read handle");
+    }
     require(SetHandleInformation(read.get(), HANDLE_FLAG_INHERIT, 0) != FALSE, "Protect report read handle");
     Handle input(CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &inheritable, OPEN_EXISTING, 0, nullptr));
     require(static_cast<bool>(input), "Open child stdin");
@@ -375,8 +524,8 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     auto* attributes = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
     require(InitializeProcThreadAttributeList(attributes, profile ? 2 : 1, 0, &size) != FALSE, "Initialize process attributes");
     struct AttributeCleanup { LPPROC_THREAD_ATTRIBUTE_LIST value; ~AttributeCleanup() { DeleteProcThreadAttributeList(value); } } cleanup{attributes};
-    HANDLE inherited[] = {write.get(), input.get(), unlisted};
-    const SIZE_T inherited_size = profile ? 2 * sizeof(HANDLE) : sizeof(inherited);
+    HANDLE inherited[] = {write.get(), input.get(), java ? error_write.get() : unlisted};
+    const SIZE_T inherited_size = profile && !java ? 2 * sizeof(HANDLE) : sizeof(inherited);
     require(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited, inherited_size, nullptr, nullptr) != FALSE, "Set explicit handle list");
     SECURITY_CAPABILITIES capabilities{};
     if (profile) {
@@ -384,32 +533,39 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         require(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, &capabilities, sizeof(capabilities), nullptr, nullptr) != FALSE, "Set AppContainer capabilities");
     }
     const auto expected = profile ? sid_text(profile->sid) : L"";
-    std::wstring command = quote(exe.wstring()) + (native_activity ? L" --internal-native" : (profile ? L" --internal-guest" : L" --internal-control"));
+    std::wstring command = quote(exe.wstring()) + (java ? L" --internal-java" : (native_activity ? L" --internal-native" : (profile ? L" --internal-guest" : L" --internal-control")));
     const std::vector<std::pair<std::wstring, std::wstring>> values = {{L"--guest", guest_file.wstring()}, {L"--own", own.wstring()},
         {L"--host", host.wstring()}, {L"--peer", peer.wstring()}, {L"--sid", expected},
         {L"--unlisted-handle", std::to_wstring(reinterpret_cast<uintptr_t>(unlisted))}};
     for (const auto& [key, value] : values) command += L" " + key + L" " + quote(value);
-    auto env = environment(own.parent_path(), profile == nullptr);
+    auto env = environment(own.parent_path(), profile == nullptr, java);
     STARTUPINFOEXW startup{}; startup.StartupInfo.cb = sizeof(startup);
     startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-    startup.StartupInfo.hStdInput = input.get(); startup.StartupInfo.hStdOutput = write.get(); startup.StartupInfo.hStdError = write.get();
+    startup.StartupInfo.hStdInput = input.get(); startup.StartupInfo.hStdOutput = write.get(); startup.StartupInfo.hStdError = java ? error_write.get() : write.get();
     startup.lpAttributeList = attributes;
     PROCESS_INFORMATION info{};
     require(CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, TRUE,
         EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
         env.data(), own.parent_path().c_str(), &startup.StartupInfo, &info) != FALSE, "Create isolated child");
     Handle process(info.hProcess), thread(info.hThread);
-    write.reset(); input.reset();
-    std::unique_ptr<ReportDrain> drain;
+    write.reset(); input.reset(); error_write.reset();
+    std::unique_ptr<ReportDrain<>> drain;
+    std::unique_ptr<ReportDrain<65536>> diagnostics;
     try {
         require(AssignProcessToJobObject(job.get(), process.get()) != FALSE, "Assign child job");
         if (process_sid(process.get()) != expected) throw std::runtime_error("Parent token inspection rejected child identity");
-        drain = std::make_unique<ReportDrain>(read.get());
+        drain = std::make_unique<ReportDrain<>>(read.get());
+        if (java) diagnostics = std::make_unique<ReportDrain<65536>>(error_read.get());
         require(ResumeThread(thread.get()) != DWORD(-1), "Resume child");
-        const auto wait = WaitForSingleObject(process.get(), 15000);
+        const auto wait = WaitForSingleObject(process.get(), java ? 120000 : 15000);
         if (wait != WAIT_OBJECT_0) throw std::runtime_error("Native engine child timed out");
         DWORD exit_code = 0; require(GetExitCodeProcess(process.get(), &exit_code) != FALSE, "Read child exit");
         drain->finish();
+        if (diagnostics) {
+            diagnostics->finish();
+            std::cerr.write(diagnostics->bytes.data(), diagnostics->received);
+            require(diagnostics->ok && !diagnostics->overflow, "Read bounded ART diagnostics");
+        }
         if (exit_code != 0) throw std::runtime_error(std::string(profile ? "AppContainer" : "Positive control") + " child exit " + std::to_string(exit_code) + ": " + std::string(drain->bytes.data(), drain->received));
         require(drain->ok && !drain->overflow && drain->received == sizeof(ChildReport), "Read child report");
         ChildReport result{}; std::memcpy(&result, drain->bytes.data(), sizeof(result));
@@ -418,11 +574,13 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     } catch (...) {
         TerminateProcess(process.get(), 1); WaitForSingleObject(process.get(), 1000);
         if (drain) drain->finish();
+        if (diagnostics) diagnostics->finish();
         throw;
     }
 }
 
-static void stage_palette_component(const fs::path& source, const fs::path& destination, const std::string& kind = "palette") {
+static void stage_palette_component(const fs::path& source, const fs::path& destination, const std::string& kind = "palette", size_t maximum = 4 * 1024 * 1024,
+                                    const std::string* expected_sha256 = nullptr) {
     // Native components are trusted package inputs, snapshotted without write
     // sharing and staged read-only. They are never loaded in the controller.
     Handle input(CreateFileW(source.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
@@ -431,15 +589,101 @@ static void stage_palette_component(const fs::path& source, const fs::path& dest
     BY_HANDLE_FILE_INFORMATION info{}; LARGE_INTEGER size{};
     if (!GetFileInformationByHandle(input.get(), &info) ||
         (info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) != 0 ||
-        !GetFileSizeEx(input.get(), &size) || size.QuadPart < 64 || size.QuadPart > 4 * 1024 * 1024)
+        !GetFileSizeEx(input.get(), &size) || size.QuadPart < 64 || static_cast<uint64_t>(size.QuadPart) > maximum)
         throw ElfError("Invalid trusted palette component");
     std::vector<char> bytes(static_cast<size_t>(size.QuadPart)); DWORD read = 0;
     if (!ReadFile(input.get(), bytes.data(), static_cast<DWORD>(bytes.size()), &read, nullptr) || read != bytes.size())
         throw ElfError("Cannot snapshot trusted palette component");
+    if (expected_sha256) {
+        BCRYPT_ALG_HANDLE algorithm = nullptr;
+        if (BCryptOpenAlgorithmProvider(&algorithm, BCRYPT_SHA256_ALGORITHM, nullptr, 0) != 0)
+            throw ElfError("Cannot initialize trusted APK digest");
+        std::array<UCHAR, 32> hash{};
+        const auto status = BCryptHash(algorithm, nullptr, 0, reinterpret_cast<PUCHAR>(bytes.data()),
+            static_cast<ULONG>(bytes.size()), hash.data(), static_cast<ULONG>(hash.size()));
+        BCryptCloseAlgorithmProvider(algorithm, 0);
+        if (status != 0) throw ElfError("Cannot hash trusted APK snapshot");
+        std::string hex;
+        for (auto byte : hash) { hex += "0123456789abcdef"[byte >> 4]; hex += "0123456789abcdef"[byte & 15]; }
+        if (hex != *expected_sha256) throw ElfError("Trusted signed fixture APK digest mismatch");
+    }
     std::ofstream output(destination, std::ios::binary);
     output.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
     if (!output) throw ElfError("Cannot write staged palette component");
 }
+int art_java_test(const std::wstring& runtime_input, const std::wstring& apk_input,
+                  const std::string& expected_sha256) {
+#if defined(ANDRODOS_ARM64)
+    (void)runtime_input; (void)apk_input; (void)expected_sha256;
+    throw ElfError("The ART Java bootstrap profile requires Windows x64");
+#else
+    if (expected_sha256.size() != 64 || !std::all_of(expected_sha256.begin(), expected_sha256.end(),
+            [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); }))
+        throw ElfError("Expected the SHA256 of the officially verified signed test APK");
+    const auto source = fs::absolute(runtime_input);
+    const auto root = fs::temp_directory_path() / (L"AndroDos ART שלום " + random_id());
+    fs::create_directories(root);
+    struct Workspace { fs::path root; ~Workspace() { std::error_code error; fs::remove_all(root, error); } } workspace{root};
+    Profile first, second;
+    const auto user = user_sid(), a = sid_text(first.sid), b = sid_text(second.sid);
+    const auto runtime = root / L"runtime", data = root / L"first", other = root / L"second";
+    fs::create_directories(runtime / L"boot"); fs::create_directories(runtime / L"icu");
+    fs::create_directories(data); fs::create_directories(other);
+    set_acl(root, user, {a, b}, false, true);
+    set_acl(data, user, {a}, true, true); set_acl(other, user, {b}, true, true);
+    for (const auto& directory : {runtime, runtime / L"boot", runtime / L"icu"})
+        set_acl(directory, user, {a}, false, true);
+    const auto exe = runtime / L"AndroDos.Engine.exe";
+    fs::copy_file(executable_path(), exe); set_acl(exe, user, {a}, false, false);
+    std::vector<fs::path> files = {L"AndroDosArtVm.dll", L"AndroDos.ArtPalette.System.dll",
+        L"AndroDosIcu.dll", L"AndroDosNativeHelper.dll", L"libicu_jni.so", L"libjavacore.so", L"libopenjdk.so",
+        L"boot/core-oj.jar", L"boot/core-libart.jar", L"boot/okhttp.jar", L"boot/bouncycastle.jar",
+        L"boot/apache-xml.jar", L"boot/core-icu4j.jar", L"boot/conscrypt.jar", L"icu/icudt76l.dat"};
+    for (const auto& relative : files) {
+        stage_palette_component(source / relative, runtime / relative, "ART bootstrap", 64 * 1024 * 1024);
+        set_acl(runtime / relative, user, {a}, false, false);
+    }
+    const auto apk = runtime / L"fixture.apk";
+    stage_palette_component(apk_input, apk, "signed Java fixture", 16 * 1024 * 1024, &expected_sha256);
+    set_acl(apk, user, {a}, false, false);
+    const auto host = root / L"host-canary.txt", peer = other / L"peer-canary.txt", own = data / L"own.txt";
+    { std::ofstream file(host); file << "AndroDos synthetic ART host canary"; }
+    { std::ofstream file(peer); file << "AndroDos synthetic ART peer canary"; }
+    set_acl(host, user, {}, false, false); set_acl(peer, user, {b}, true, false);
+    SECURITY_ATTRIBUTES inheritable{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
+    Handle unlisted(CreateFileW(host.c_str(), GENERIC_READ, FILE_SHARE_READ, &inheritable, OPEN_EXISTING, 0, nullptr));
+    require(static_cast<bool>(unlisted), "Create ART unlisted handle control");
+    const auto control = run_child(exe, apk, own, host, peer, nullptr, unlisted.get());
+    const auto report = run_child(exe, apk, own, host, peer, &first, unlisted.get(), false, true);
+    const auto& vm = report.art_vm;
+    const bool passed = control.appcontainer == 0 && control.result.host_read > 0 && control.result.peer_read > 0 &&
+        control.unlisted_handle_exposed == 1 && report.appcontainer == 1 && report.sid_match == 1 &&
+        report.unlisted_handle_exposed == 0 && report.secret_environment_exposed == 0 &&
+        report.result.host_read == -ERROR_ACCESS_DENIED && report.result.peer_read == -ERROR_ACCESS_DENIED &&
+        vm.version == ADR_VM_TEST_VERSION && vm.appcontainer == 1 && vm.vm_created == 1 && vm.java_executed == 1 &&
+        vm.answer == 42 && vm.add_cases == 4 && vm.array_hash_checked == 1 && vm.java_exception_checked == 1 &&
+        vm.non_instantiable_cases == 2 && vm.allocated_bytes == 33554432 && vm.gc_requested == 1 &&
+        vm.vm_destroyed == 1 && vm.failure_line == 0;
+    first.remove(); second.remove(); unlisted.reset(); fs::remove_all(root);
+    std::cout << "{\"passed\":" << (passed ? "true" : "false")
+        << ",\"windows_runtime\":true,\"architecture\":\"x64\",\"independent_engine\":true"
+        << ",\"uses_external_compatibility_engine\":false,\"trusted_signed_fixture_only\":true"
+        << ",\"apk_sha256\":\"" << expected_sha256 << "\",\"appcontainer\":" << report.appcontainer
+        << ",\"sid_verified_by_parent\":true,\"host_read\":" << report.result.host_read
+        << ",\"peer_read\":" << report.result.peer_read << ",\"unlisted_handle_exposed\":" << report.unlisted_handle_exposed
+        << ",\"vm_created\":" << (vm.vm_created ? "true" : "false")
+        << ",\"java_executed\":" << (vm.java_executed ? "true" : "false")
+        << ",\"answer\":" << vm.answer << ",\"dynamic_add_cases\":" << vm.add_cases
+        << ",\"array_hash_checked\":" << (vm.array_hash_checked ? "true" : "false")
+        << ",\"java_exception_checked\":" << (vm.java_exception_checked ? "true" : "false")
+        << ",\"jni_non_instantiable_cases\":" << vm.non_instantiable_cases
+        << ",\"allocated_bytes\":" << vm.allocated_bytes << ",\"gc_requested\":" << (vm.gc_requested ? "true" : "false")
+        << ",\"vm_destroyed\":" << (vm.vm_destroyed ? "true" : "false")
+        << ",\"android_activity_started\":false,\"google_services_supported\":false}\n";
+    return passed ? 0 : 1;
+#endif
+}
+
 int self_test(const std::wstring& fixture) {
     // Inspect untrusted bytes in the controller, but execute them only in the child container.
     const auto modules = ModuleSet::read(fixture); const auto& metadata = modules.files[0]->elf;

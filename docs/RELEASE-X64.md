@@ -15,8 +15,8 @@ completed in that time. An unmet mandatory gate means no public release.
 | Gate | Target | Acceptance | Current state |
 | --- | --- | --- | --- |
 | M0: release scope | 2 December | Named apps and versions, exact Google scenarios, physical x64 reference hardware, distribution rights | x64-first decision agreed; app list, hardware and Google path not yet recorded |
-| M1: Windows ART | 3-4 December | Real ART creates a VM inside the engine's AppContainer and executes Java from the trusted APK; JNI, Java exception, thread and GC tests pass | Missing; Linux VM and Windows Palette are working prerequisites |
-| M2: ordinary APK | 4-5 December, after M1 | A Java/Kotlin Activity draws, handles input, and retains its data after closing and restarting through the independent engine | Missing; current Windows APK coverage is two native-only fixtures |
+| M1: Windows ART | 3-4 December | Real ART creates a VM inside the engine's AppContainer and executes Java from the trusted APK; JNI, Java exception, thread and GC tests pass | Trusted signed-APK gate passed on Windows 2022/2025 x64 on 3 December; [evidence](ART-JAVA-WINDOWS-VALIDATION.md). General app-thread/stability qualification remains separate |
+| M2: ordinary APK | 4-5 December, after M1 | A Java/Kotlin Activity draws, handles input, and retains its data after closing and restarting through the independent engine | Missing; two native-only fixtures and the trusted Java bootstrap pass, but ordinary Activity/framework execution does not |
 | M3: required services | 5-6 December | Storage, permissions, network/HTTPS, Hebrew input, WebView/media and lifecycle pass the chosen applications' actual workflows | Not accepted |
 | M4: Google | Investigate immediately; integration target 7 December | Agreed account sign-in/out, persistence, push, Maps and Play install/update scenarios pass as applicable; an eligible distribution/licensing path is documented | Missing; platform compatibility and external approval unresolved |
 | M5: compatibility and stability | 6-8 December | Every named application completes its workflows on reference x64 hardware, including restart/recovery and diagnostics | App matrix not yet selected |
@@ -52,8 +52,9 @@ deferring Windows ARM64 support does not remove that requirement.
 
 ## Next implementation boundary
 
-Low-address memory allocation is a concrete ART prerequisite now being added
-to the bounded Windows resource port. It does not load libart, establish
-bionic static TLS or implement POSIX mmap. See [ART-LOW4G.md](ART-LOW4G.md).
-The Windows VM still requires the runtime/native-library closure, real thread
-and stack/TLS integration, signals, memory-map semantics and JNI bootstrap.
+The trusted signed-APK Windows ART gate is complete; see
+[the Windows execution evidence](ART-JAVA-WINDOWS-VALIDATION.md). The next engine
+boundary is an ordinary Java/Kotlin Activity: framework class/API support,
+lifecycle, drawing/input, persistent storage and the required OS/JNI services.
+General app compatibility, Google services, physical x64 reference hardware,
+installer/signing and stability are still mandatory before distribution.

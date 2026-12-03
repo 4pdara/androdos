@@ -2392,7 +2392,23 @@ diff --git a/art/runtime/runtime_image.cc b/art/runtime/runtime_image.cc
 diff --git a/art/runtime/thread.cc b/art/runtime/thread.cc
 --- a/art/runtime/thread.cc
 +++ b/art/runtime/thread.cc
-@@ -4846,6 +4846,13 @@
+@@ -2525,6 +2525,15 @@
+ }
+ 
+ void Thread::ThreadExitCallback(void* arg) {
++#ifdef _WIN32
++  // winpthreads may invoke a key destructor after setspecific(key, nullptr).
++  // ART has already detached that thread; never dereference the null value.
++  // A live native PE TLS attachment here is still a contract violation.
++  if (arg == nullptr) {
++    CHECK(windows::CurrentArtThread() == nullptr);
++    return;
++  }
++#endif
+   Thread* self = reinterpret_cast<Thread*>(arg);
+   if (self->tls32_.thread_exit_check_count == 0) {
+     LOG(WARNING) << "Native thread exiting without having called DetachCurrentThread (maybe it's "
+@@ -4846,6 +4855,13 @@
  #endif
  }
  
@@ -2510,3 +2526,50 @@ diff --git a/libnativehelper/include_platform_header_only/nativehelper/jni_macro
  
  #else
  // Older versions of C++ or C code get the regular macro that's unchecked.
+diff --git a/external/dlmalloc/dlmalloc.c b/external/dlmalloc/dlmalloc.c
+--- a/external/dlmalloc/dlmalloc.c
++++ b/external/dlmalloc/dlmalloc.c
+@@ -543,8 +543,12 @@
+ #define WIN32_LEAN_AND_MEAN
+ #include <windows.h>
+ #include <tchar.h>
++#ifndef HAVE_MMAP
+ #define HAVE_MMAP 1
++#endif
++#ifndef HAVE_MORECORE
+ #define HAVE_MORECORE 0
++#endif
+ #define LACKS_UNISTD_H
+ #define LACKS_SYS_PARAM_H
+ #define LACKS_SYS_MMAN_H
+diff --git a/art/runtime/gc/allocator/art-dlmalloc.cc b/art/runtime/gc/allocator/art-dlmalloc.cc
+--- a/art/runtime/gc/allocator/art-dlmalloc.cc
++++ b/art/runtime/gc/allocator/art-dlmalloc.cc
+@@ -41,6 +41,11 @@
+ #pragma GCC diagnostic ignored "-Wnull-pointer-arithmetic"
+ #pragma GCC diagnostic ignored "-Wexpansion-to-defined"
+ #include "dlmalloc.c"  // NOLINT
++#ifdef _WIN32
++// Managed allocations must stay in the low-4GB ART space and grow only through
++// its MoreCore callback, including on Windows.
++static_assert(HAVE_MMAP == 0 && HAVE_MORECORE == 1);
++#endif
+ // Note: dlmalloc.c uses a DEBUG define to drive debug code. This interferes with the DEBUG severity
+ //       of libbase, so undefine it now.
+ #undef DEBUG
+diff --git a/art/runtime/gc/space/dlmalloc_space-inl.h b/art/runtime/gc/space/dlmalloc_space-inl.h
+--- a/art/runtime/gc/space/dlmalloc_space-inl.h
++++ b/art/runtime/gc/space/dlmalloc_space-inl.h
+@@ -58,6 +58,12 @@
+     size_t* bytes_tl_bulk_allocated) {
+   mirror::Object* result = reinterpret_cast<mirror::Object*>(mspace_malloc(mspace_, num_bytes));
+   if (LIKELY(result != nullptr)) {
++#ifdef _WIN32
++    // Windows dlmalloc must never escape the registered ART heap. Compressed
++    // managed references and the card table both require low-4GB objects.
++    CHECK(Contains(result)) << "Managed dlmalloc allocation escaped its ART space";
++    CHECK_LE(reinterpret_cast<uintptr_t>(result), UINT32_MAX);
++#endif
+     if (kDebugSpaces) {
+       CHECK(Contains(result)) << "Allocation (" << reinterpret_cast<void*>(result)
+             << ") not in bounds of allocation space " << *this;
