@@ -254,11 +254,11 @@
       "file": "libcore/luni/src/main/java/java/security/security.properties",
       "resource": true,
       "original_sha256": "880f2ffa230610ba13f3b32e640a09726eaddf62d9eecc95d163aea928e90f2f",
-      "patched_sha256": "2d58f12faf49f8a7040c07e6be04efb2001214da16dfe7cea7dab16488ff5f1c",
+      "patched_sha256": "694c6e8a16fc6651dfc6469013362b658ce72d2087711ad8055b7acae4015a58",
       "edits": [
         {
           "old": "# Android's provider of OpenSSL backed implementations\nsecurity.provider.1=com.android.org.conscrypt.OpenSSLProvider\n# Android's version of the CertPathValidator and CertPathBuilder\nsecurity.provider.2=sun.security.provider.CertPathProvider\n# Android's stripped down BouncyCastle provider\nsecurity.provider.3=com.android.org.bouncycastle.jce.provider.BouncyCastleProvider\n# Android's provider of OpenSSL backed implementations\nsecurity.provider.4=com.android.org.conscrypt.JSSEProvider",
-          "new": "# AndroDos hosted profile: source-built Java cryptography implementations.\n# Native Conscrypt/JSSE are not registered until their Windows port is qualified.\nsecurity.provider.1=com.android.org.bouncycastle.jce.provider.BouncyCastleProvider\nsecurity.provider.2=sun.security.provider.CertPathProvider"
+          "new": "# AndroDos hosted profile: source-built Java cryptography implementations.\n# Native Conscrypt/JSSE are not registered until their Windows port is qualified.\nsecurity.provider.1=com.androdos.host.crypto.SourceDigestProvider\nsecurity.provider.2=com.android.org.bouncycastle.jce.provider.BouncyCastleProvider\nsecurity.provider.3=sun.security.provider.CertPathProvider"
         }
       ]
     }
@@ -268,6 +268,11 @@
       "file": "art/windows/java/managed/sun/nio/fs/AndroDosFileSystemProvider.java",
       "selection": "core-oj",
       "sha256": "0d17a44400bd3223a1bb91cf17da06dcf3a53f114e8c0465a0deace1adb9c7cc"
+    },
+    {
+      "file": "art/windows/java/managed/com/androdos/host/crypto/SourceDigestProvider.java",
+      "selection": "bouncycastle",
+      "sha256": "4d92b70647a5c01f3e38143444d05d28de184fbe2ccbf82b724c779a5ca18122"
     }
   ]
 }

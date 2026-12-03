@@ -3,6 +3,7 @@
 #include <bcrypt.h>
 #include <jni.h>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -22,8 +23,9 @@ bool check_host_digests(JNIEnv* env,jlong seed) {
         auto name=env->NewStringUTF(algorithm.java);DIGEST_CHECK(name);jvalue argument[1]{};argument[0].l=name;
         auto implementation=env->CallStaticObjectMethodA(digest_type,instance,argument);DIGEST_CHECK(implementation && !env->ExceptionCheck());
         auto provider=env->CallObjectMethodA(implementation,get_provider,nullptr);DIGEST_CHECK(provider && !env->ExceptionCheck());
-        auto provider_name=static_cast<jstring>(env->CallObjectMethodA(provider,get_name,nullptr));DIGEST_CHECK(provider_name && !env->ExceptionCheck() && env->GetStringLength(provider_name)==2);
-        jchar actual_name[2]{};env->GetStringRegion(provider_name,0,2,actual_name);DIGEST_CHECK(!env->ExceptionCheck() && actual_name[0]=='B' && actual_name[1]=='C');
+        auto provider_name=static_cast<jstring>(env->CallObjectMethodA(provider,get_name,nullptr));DIGEST_CHECK(provider_name && !env->ExceptionCheck());
+        const char* actual_name=env->GetStringUTFChars(provider_name,nullptr);DIGEST_CHECK(actual_name);
+        const bool source_provider=std::strcmp(actual_name,"AndroDosSource")==0;env->ReleaseStringUTFChars(provider_name,actual_name);DIGEST_CHECK(source_provider && !env->ExceptionCheck());
         for(unsigned length:{0U,3U,513U}) {
             UCHAR data[513]{};for(unsigned i=0;i<length;++i)data[i]=length==3?static_cast<UCHAR>('a'+i):static_cast<UCHAR>((i*29)^(static_cast<uint64_t>(seed)>>(i%8)));
             UCHAR expected[32]{};DIGEST_CHECK(hash(native,nullptr,0,data,length,expected,algorithm.bytes)>=0);
