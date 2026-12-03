@@ -31,20 +31,36 @@ def main():
                         help='Installed platform-neutral ELF format definitions; no Unix runtime headers')
     parser.add_argument('--probe-native-abi', action='store_true',
                         help='Run the native TLS/ABI hardware experiment in the Windows workflow')
+    parser.add_argument('--collector', choices=('SS', 'CMC'), default='SS',
+                        help='SS is the first Windows VM profile; CMC is diagnostic compilation only')
+    parser.add_argument('--llvm-mc', default='llvm-mc-18')
+    parser.add_argument('--profile', choices=('windows-interpreter', 'reference'), default='windows-interpreter')
+    parser.add_argument('--extra-snapshot', help='Verified additional original sources for the complete Windows profile')
     parser.add_argument('--jobs', type=int, default=2)
     parser.add_argument('--sources', nargs='+', help='Selected runtime sources from the pinned profile')
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error('--jobs must be positive')
     profile = json.loads((REPO / 'art/vm/source-profile.json').read_text())
-    sources = args.sources or profile['runtime_sources']
-    if len(set(sources)) != len(sources) or any(s not in profile['runtime_sources'] for s in sources):
+    windows_profile_path = REPO / 'art/windows/vm/source-profile.json'
+    windows_profile = json.loads(windows_profile_path.read_text())
+    if windows_profile['art_commit'] != profile['art_commit']:
+        parser.error('Windows and reference profiles must pin the same ART commit')
+    if set(windows_profile['runtime_sources']) != set(profile['runtime_sources']) - set(windows_profile['excluded_reference_sources']):
+        parser.error('Windows source exclusions do not match the pinned reference profile')
+    allowed_sources = windows_profile['runtime_sources'] if args.profile == 'windows-interpreter' else profile['runtime_sources']
+    if args.profile == 'windows-interpreter' and args.collector != 'SS':
+        parser.error('The Windows interpreter profile requires SS; use --profile reference for CMC diagnostics')
+    sources = args.sources or allowed_sources
+    if len(set(sources)) != len(sources) or any(s not in allowed_sources for s in sources):
         parser.error('--sources must contain unique members of the runtime source profile')
     out = Path(args.output).resolve()
     out.mkdir(parents=True, exist_ok=False)
     report = {
         'passed': False, 'art_commit': profile['art_commit'], 'sources': [],
         'patches': [], 'art_vm_created': False, 'java_executed': False,
+        'collector': args.collector,
+        'build_profile': args.profile, 'windows_profile_sha256': sha256(windows_profile_path),
     }
 
     def save():
@@ -60,6 +76,7 @@ def main():
                 sys.executable, str(REPO / 'scripts/art-dex-windows-build.py'),
                 '--snapshot', args.snapshot, '--fixtures', args.fixtures, '--output', str(dex),
                 '--cxx', args.cxx, '--sysroot', args.sysroot, '--gtest-header', args.gtest_header,
+                '--collector', args.collector,
             ], stdout=log, stderr=subprocess.STDOUT, check=True)
         foundation = json.loads((dex / 'report.json').read_text())
         if not foundation['passed']:
@@ -113,6 +130,18 @@ def main():
         host_spec = importlib.util.spec_from_file_location('art_host_vm_build', REPO / 'scripts/art-vm-build.py')
         host_build = importlib.util.module_from_spec(host_spec)
         host_spec.loader.exec_module(host_build)
+        if args.extra_snapshot:
+            extra_root = Path(args.extra_snapshot).resolve()
+            manifest_lock = json.loads((REPO / 'art/vm/manifest-lock.json').read_text())
+            extra_rows, extra_hash = host_build.snapshot(extra_root, manifest_lock['extra'])
+            extra = out / 'extra'
+            host_build.materialize(extra_root, extra_rows, extra)
+            report['extra_manifest_sha256'] = extra_hash
+            report['extra_source_files'] = len(extra_rows)
+            for directory in ('external/cpu_features/include', 'external/lz4/lib'):
+                flags += ['-I', str(extra / 'source' / directory)]
+        elif args.sources is None and args.profile == 'windows-interpreter':
+            raise ValueError('The complete Windows profile requires --extra-snapshot')
         report['security_backports'] = host_build.patch_sources(source, source, security=True)
         # This layer touches check_jni.cc. Apply it only after the frozen security
         # patches have verified their exact original/final hashes, and retain both
@@ -133,7 +162,25 @@ def main():
         report['link_patch_sha256'] = sha256(link_patch)
         for row in report['link_patches']:
             row['compiled_sha256'] = sha256(source / row['file'])
+        interpreter_patch = REPO / 'art/windows/vm/runtime-interpreter.patch'
+        interpreter_members = re.findall(r'^diff --git a/(\S+) b/\1$', interpreter_patch.read_text(), re.MULTILINE)
+        if not interpreter_members or len(interpreter_members) != len(set(interpreter_members)):
+            raise ValueError('Invalid interpreter patch members')
+        report['interpreter_patches'] = []
+        for member in interpreter_members:
+            path = PurePosixPath(member)
+            if path.is_absolute() or '..' in path.parts or not member.startswith(('art/runtime/', 'art/libartbase/', 'libnativehelper/')):
+                raise ValueError('Unsafe interpreter patch path')
+            report['interpreter_patches'].append({'file': member, 'original_sha256': sha256(source / member)})
+        for options in (['--dry-run'], []):
+            subprocess.run(['patch', '--batch', '--fuzz=0', '-p1', *options, '-i', str(interpreter_patch)],
+                           cwd=source, capture_output=True, text=True, check=True)
+        report['interpreter_patch_sha256'] = sha256(interpreter_patch)
+        for row in report['interpreter_patches']:
+            row['compiled_sha256'] = sha256(source / row['file'])
         flags += ['-I', str(REPO / 'art/windows/vm/compat')]
+        flags += ['-include', str(REPO / 'art/windows/vm/runtime_abi.h'), '-fsized-deallocation',
+                  '-mno-red-zone', '-femulated-tls', '-DART_BASE_ADDRESS_MIN_DELTA=-0x1000000', '-DART_BASE_ADDRESS_MAX_DELTA=0x1000000']
         # Preserve the include closure already used by the original Linux VM.
         for directory in host_build.INCLUDES:
             flags += ['-I', str(source / directory)]
@@ -156,16 +203,51 @@ def main():
                                      'constants': len(result.stdout.splitlines()),
                                      'generator_sha256': sha256(generator / 'make_header.py')}
         flags += ['-I', str(generated)]
+        report['compiler_flags'] = flags
         objects = out / 'objects'
         objects.mkdir()
+        llvm_mc = shutil.which(args.llvm_mc)
+        porter = REPO / 'art/windows/vm/port_assembly.py'
+        report['assembly_porter_sha256'] = sha256(porter)
 
         def compile_source(item):
             name, path = item
             target = objects / (name.replace('/', '_') + '.o')
             compile_flags = flags
             if path.suffix == '.S':
+                if llvm_mc is None:
+                    raise RuntimeError('LLVM MC is required for native Windows ART assembly')
+                stem = generated / name.replace('/', '_')
                 compile_flags = [flag for flag in flags if not flag.startswith('-std=')]
-                compile_flags += ['-x', 'assembler-with-cpp']
+                commands = [
+                    compile_flags + ['-x', 'assembler-with-cpp', '-E', '-P', str(path), '-o', str(stem) + '.preprocessed.s'],
+                    [llvm_mc, '-triple=x86_64-windows-gnu', '-filetype=asm', str(stem) + '.preprocessed.s', '-o', str(stem) + '.expanded.s'],
+                    [sys.executable, str(porter), '--input', str(stem) + '.expanded.s', '--output', str(stem) + '.native.s',
+                     '--report', str(stem) + '.port.json'],
+                    [args.cxx, '--target=x86_64-w64-windows-gnu', '-c', str(stem) + '.native.s', '-o', str(target)],
+                ]
+                row = {'file': name, 'source_sha256': sha256(path), 'commands': [],
+                       'log': str(target.with_suffix('.log').relative_to(out))}
+                with target.with_suffix('.log').open('w') as log:
+                    for command in commands:
+                        result = subprocess.run(command, capture_output=True, text=True, timeout=180)
+                        log.write(result.stdout + result.stderr)
+                        row['commands'].append({'command': command, 'exit': result.returncode})
+                        if result.returncode:
+                            row['exit'] = result.returncode
+                            row['errors'] = re.findall(r'(?:fatal )?error: (.*)', result.stderr)[:8]
+                            return row
+                row['exit'] = 0
+                row['assembly_port'] = json.loads(Path(str(stem) + '.port.json').read_text())
+                disassembly = subprocess.run(['x86_64-w64-mingw32-objdump', '-d', str(target)],
+                                             capture_output=True, text=True, check=True).stdout
+                gs_offsets = re.findall(r'%gs:(0x[0-9a-f]+)', disassembly)
+                if any(int(offset, 16) != 0x58 for offset in gs_offsets) or re.search(r'%fs:|\b(?:syscall|sysenter|wrfsbase|wrgsbase)\b', disassembly):
+                    raise ValueError('ART assembly retained an unsupported OS/TLS instruction: ' + name)
+                row['object_sha256'] = sha256(target)
+                return row
+            if path.is_relative_to(source / 'art/runtime'):
+                compile_flags = flags + ['-fno-exceptions', '-fno-rtti']
             if name in ('windows/fault_platform.cpp', 'windows/thread_tls.cpp', 'windows/loader_platform.cpp'):
                 compile_flags = flags + ['-fno-emulated-tls']
             compile_command = compile_flags + ['-ferror-limit=8', '-c', str(path), '-o', str(target)]
@@ -184,9 +266,7 @@ def main():
 
         selected = [(name, source / 'art/runtime' / name) for name in sources]
         selected += [('windows/' + name, REPO / 'art/windows/vm' / name)
-                     for name in ('thread_platform.cpp', 'thread_windows.cpp', 'wait_platform.cpp',
-                                  'fault_platform.cpp', 'fault_windows.cpp', 'thread_tls.cpp', 'loader_platform.cpp',
-                                  'unwind_platform.cpp')]
+                     for name in windows_profile['windows_sources']]
         selected.append(('foundation/base/membarrier.cc', source / 'art/libartbase/base/membarrier.cc'))
         with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
             for row in pool.map(compile_source, selected):
@@ -227,7 +307,7 @@ def main():
         report['native_tls_linker_version'] = subprocess.run(
             [lld, '--version'], capture_output=True, text=True, check=True).stdout.strip()
         fault_probe_commands = [
-            flags + ['-c', str(REPO / 'art/windows/vm/fault_probe.cpp'),
+            flags + ['-fno-emulated-tls', '-c', str(REPO / 'art/windows/vm/fault_probe.cpp'),
                      '-o', str(objects / 'fault-probe.o')],
             [args.cxx, '--target=x86_64-w64-windows-gnu', '--sysroot=' + args.sysroot,
              '-fuse-ld=' + lld, '-L' + str(gcc_runtime), '-static', '-pthread',
@@ -282,19 +362,38 @@ def main():
         report['support_probes'] = {name: sha256(out / name)
                                    for name in ('loader-probe.exe', 'loader-fixture.dll', 'memory-probe.exe', 'unwind-probe.exe')}
         if args.probe_native_abi:
+            llvm_mc = shutil.which(args.llvm_mc)
+            if llvm_mc is None:
+                raise RuntimeError('LLVM MC is required to expand the original TLS assembly')
+            report['llvm_mc_version'] = subprocess.run([llvm_mc, '--version'], capture_output=True,
+                                                      text=True, check=True).stdout
+            asm_flags = [flag for flag in flags if not flag.startswith('-std=')]
+            porter = REPO / 'art/windows/vm/port_assembly.py'
+            report['assembly_porter_sha256'] = sha256(porter)
             abi_commands = [
+                asm_flags + ['-x', 'assembler-with-cpp', '-E', '-P',
+                    str(REPO / 'art/windows/vm/tls_fields_probe.S'), '-o', str(generated / 'tls-fields-preprocessed.s')],
+                [llvm_mc, '-triple=x86_64-windows-gnu', '-filetype=asm',
+                    str(generated / 'tls-fields-preprocessed.s'), '-o', str(generated / 'tls-fields-expanded.s')],
+                [sys.executable, str(porter), '--input', str(generated / 'tls-fields-expanded.s'),
+                    '--output', str(generated / 'tls-fields-native.s'), '--report', str(generated / 'tls-fields-native.json')],
+                [args.cxx, '--target=x86_64-w64-windows-gnu', '-c', str(generated / 'tls-fields-native.s'),
+                    '-o', str(objects / 'tls-fields-native.o')],
                 flags + ['-c', str(REPO / 'art/windows/vm/abi_probe.cpp'), '-o', str(objects / 'abi-probe.o')],
                 [args.cxx, '--target=x86_64-w64-windows-gnu', '-c',
                  str(REPO / 'art/windows/vm/tls_asm.S'), '-o', str(objects / 'tls-asm.o')],
                 [args.cxx, '--target=x86_64-w64-windows-gnu', '--sysroot=' + args.sysroot,
                  '-fuse-ld=' + lld, '-L' + str(gcc_runtime), '-static', '-pthread',
                  str(objects / 'abi-probe.o'), str(objects / 'tls-asm.o'),
+                 str(objects / 'tls-fields-native.o'),
                  str(objects / 'windows_thread_tls.cpp.o'), '-o', str(out / 'abi-probe.exe')],
             ]
+            report['abi_probe_commands'] = []
             with (out / 'abi-probe-build.log').open('w') as log:
                 for command in abi_commands:
                     result = subprocess.run(command, capture_output=True, text=True, timeout=180)
                     log.write(result.stdout + result.stderr)
+                    report['abi_probe_commands'].append({'command': command, 'exit': result.returncode})
                     if result.returncode:
                         raise RuntimeError('Native ABI experiment build failed: ' + result.stderr)
             report['abi_probe_sha256'] = sha256(out / 'abi-probe.exe')

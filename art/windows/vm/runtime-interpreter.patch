@@ -1,0 +1,2512 @@
+diff --git a/art/runtime/arch/arm/instruction_set_features_arm.cc b/art/runtime/arch/arm/instruction_set_features_arm.cc
+--- a/art/runtime/arch/arm/instruction_set_features_arm.cc
++++ b/art/runtime/arch/arm/instruction_set_features_arm.cc
+@@ -243,6 +243,7 @@
+ // A signal handler called by a fault for an illegal instruction.  We record the fact in r0
+ // and then increment the PC in the signal context to return to the next instruction.  We know the
+ // instruction is 4 bytes long.
++#ifndef _WIN32
+ static void bad_instr_handle([[maybe_unused]] int signo,
+                              [[maybe_unused]] siginfo_t* si,
+                              void* data) {
+@@ -256,7 +257,13 @@
+ #endif
+ }
+ 
++#endif
++
+ ArmFeaturesUniquePtr ArmInstructionSetFeatures::FromAssembly() {
++#ifdef _WIN32
++  LOG(ERROR) << "ARM instruction probing is unavailable on the Windows x64 host";
++  return nullptr;
++#else
+   // See if have a sdiv instruction.  Register a signal handler and try to execute an sdiv
+   // instruction.  If we get a SIGILL then it's not supported.
+   struct sigaction sa, osa;
+@@ -289,6 +296,7 @@
+   return ArmFeaturesUniquePtr(new ArmInstructionSetFeatures(has_div,
+                                                             has_atomic_ldrd_strd,
+                                                             has_armv8a));
++#endif
+ }
+ 
+ ArmFeaturesUniquePtr ArmInstructionSetFeatures::FromCpuFeatures() {
+diff --git a/art/runtime/arch/context.cc b/art/runtime/arch/context.cc
+--- a/art/runtime/arch/context.cc
++++ b/art/runtime/arch/context.cc
+@@ -24,7 +24,7 @@
+ 
+ // Copy the GPRs and FPRs from the given thread's context to the given buffers. This function
+ // expects that a long jump (art_quick_do_long_jump) is called afterwards.
+-extern "C" void artContextCopyForLongJump(Context* context, uintptr_t* gprs, uintptr_t* fprs) {
++extern "C" ART_RUNTIME_ABI void artContextCopyForLongJump(Context* context, uintptr_t* gprs, uintptr_t* fprs) {
+   context->CopyContextTo(gprs, fprs);
+   // Once the context has been copied, it is no longer needed.
+   // The context pointer is passed via hand-written assembly stubs, otherwise we'd take the
+diff --git a/art/runtime/arch/memcmp16.h b/art/runtime/arch/memcmp16.h
+--- a/art/runtime/arch/memcmp16.h
++++ b/art/runtime/arch/memcmp16.h
+@@ -34,7 +34,7 @@
+ 
+ #if defined(__aarch64__) || defined(__arm__) || defined(__i386__) || defined(__x86_64__)
+ 
+-extern "C" uint32_t __memcmp16(const uint16_t* s0, const uint16_t* s1, size_t count);
++extern "C" ART_RUNTIME_ABI uint32_t __memcmp16(const uint16_t* s0, const uint16_t* s1, size_t count);
+ #define MemCmp16 __memcmp16
+ 
+ #else
+diff --git a/art/runtime/arch/x86/fault_handler_x86.cc b/art/runtime/arch/x86/fault_handler_x86.cc
+--- a/art/runtime/arch/x86/fault_handler_x86.cc
++++ b/art/runtime/arch/x86/fault_handler_x86.cc
+@@ -83,9 +83,9 @@
+ 
+ namespace art HIDDEN {
+ 
+-extern "C" void art_quick_throw_null_pointer_exception_from_signal();
+-extern "C" void art_quick_throw_stack_overflow();
+-extern "C" void art_quick_test_suspend();
++extern "C" ART_RUNTIME_ABI void art_quick_throw_null_pointer_exception_from_signal();
++extern "C" ART_RUNTIME_ABI void art_quick_throw_stack_overflow();
++extern "C" ART_RUNTIME_ABI void art_quick_test_suspend();
+ 
+ // Get the size of an instruction in bytes.
+ // Return 0 if the instruction is not handled.
+diff --git a/art/runtime/arch/x86_64/asm_support_x86_64.S b/art/runtime/arch/x86_64/asm_support_x86_64.S
+--- a/art/runtime/arch/x86_64/asm_support_x86_64.S
++++ b/art/runtime/arch/x86_64/asm_support_x86_64.S
+@@ -60,7 +60,11 @@
+     #define MACRO_LITERAL(value) $value
+ #endif
+ 
+-#if defined(__APPLE__)
++#if defined(_WIN32)
++    // COFF function symbols; export visibility is controlled by the DLL .def file.
++    #define FUNCTION_TYPE(name) .def name; .scl 2; .type 32; .endef
++    #define SIZE(name)
++#elif defined(__APPLE__)
+     #define FUNCTION_TYPE(name)
+     #define SIZE(name)
+ #else
+@@ -153,7 +157,10 @@
+ END_MACRO
+ 
+     // Symbols.
+-#if !defined(__APPLE__)
++#if defined(_WIN32)
++    #define SYMBOL(name) name
++    #define PLT_SYMBOL(name) name
++#elif !defined(__APPLE__)
+     #define SYMBOL(name) name
+     #define PLT_SYMBOL(name) name ## @PLT
+ #else
+@@ -162,7 +169,9 @@
+ #endif
+ 
+ // Directive to hide a function symbol.
+-#if defined(__APPLE__)
++#if defined(_WIN32)
++    #define ASM_HIDDEN .globl
++#elif defined(__APPLE__)
+     #define ASM_HIDDEN .private_extern
+ #else
+     #define ASM_HIDDEN .hidden
+@@ -261,7 +270,11 @@
+ END_MACRO
+ 
+ MACRO1(LOAD_RUNTIME_INSTANCE, reg)
++#ifdef _WIN32
++    leaq _ZN3art7Runtime9instance_E(%rip), REG_VAR(reg)
++#else
+     movq _ZN3art7Runtime9instance_E@GOTPCREL(%rip), REG_VAR(reg)
++#endif
+     movq (REG_VAR(reg)), REG_VAR(reg)
+ END_MACRO
+ 
+diff --git a/art/runtime/arch/x86_64/entrypoints_init_x86_64.cc b/art/runtime/arch/x86_64/entrypoints_init_x86_64.cc
+--- a/art/runtime/arch/x86_64/entrypoints_init_x86_64.cc
++++ b/art/runtime/arch/x86_64/entrypoints_init_x86_64.cc
+@@ -31,30 +31,30 @@
+ namespace art HIDDEN {
+ 
+ // Cast entrypoints.
+-extern "C" size_t art_quick_instance_of(mirror::Object* obj, mirror::Class* ref_class);
++extern "C" ART_RUNTIME_ABI size_t art_quick_instance_of(mirror::Object* obj, mirror::Class* ref_class);
+ 
+ // Read barrier entrypoints.
+ // art_quick_read_barrier_mark_regX uses an non-standard calling
+ // convention: it expects its input in register X and returns its
+ // result in that same register, and saves and restores all
+ // caller-save registers.
+-extern "C" mirror::Object* art_quick_read_barrier_mark_reg00(mirror::Object*);
+-extern "C" mirror::Object* art_quick_read_barrier_mark_reg01(mirror::Object*);
+-extern "C" mirror::Object* art_quick_read_barrier_mark_reg02(mirror::Object*);
+-extern "C" mirror::Object* art_quick_read_barrier_mark_reg03(mirror::Object*);
+-extern "C" mirror::Object* art_quick_read_barrier_mark_reg05(mirror::Object*);
+-extern "C" mirror::Object* art_quick_read_barrier_mark_reg06(mirror::Object*);
+-extern "C" mirror::Object* art_quick_read_barrier_mark_reg07(mirror::Object*);
+-extern "C" mirror::Object* art_quick_read_barrier_mark_reg08(mirror::Object*);
+-extern "C" mirror::Object* art_quick_read_barrier_mark_reg09(mirror::Object*);
+-extern "C" mirror::Object* art_quick_read_barrier_mark_reg10(mirror::Object*);
+-extern "C" mirror::Object* art_quick_read_barrier_mark_reg11(mirror::Object*);
+-extern "C" mirror::Object* art_quick_read_barrier_mark_reg12(mirror::Object*);
+-extern "C" mirror::Object* art_quick_read_barrier_mark_reg13(mirror::Object*);
+-extern "C" mirror::Object* art_quick_read_barrier_mark_reg14(mirror::Object*);
+-extern "C" mirror::Object* art_quick_read_barrier_mark_reg15(mirror::Object*);
+-extern "C" mirror::Object* art_quick_read_barrier_slow(mirror::Object*, mirror::Object*, uint32_t);
+-extern "C" mirror::Object* art_quick_read_barrier_for_root_slow(GcRoot<mirror::Object>*);
++extern "C" ART_RUNTIME_ABI mirror::Object* art_quick_read_barrier_mark_reg00(mirror::Object*);
++extern "C" ART_RUNTIME_ABI mirror::Object* art_quick_read_barrier_mark_reg01(mirror::Object*);
++extern "C" ART_RUNTIME_ABI mirror::Object* art_quick_read_barrier_mark_reg02(mirror::Object*);
++extern "C" ART_RUNTIME_ABI mirror::Object* art_quick_read_barrier_mark_reg03(mirror::Object*);
++extern "C" ART_RUNTIME_ABI mirror::Object* art_quick_read_barrier_mark_reg05(mirror::Object*);
++extern "C" ART_RUNTIME_ABI mirror::Object* art_quick_read_barrier_mark_reg06(mirror::Object*);
++extern "C" ART_RUNTIME_ABI mirror::Object* art_quick_read_barrier_mark_reg07(mirror::Object*);
++extern "C" ART_RUNTIME_ABI mirror::Object* art_quick_read_barrier_mark_reg08(mirror::Object*);
++extern "C" ART_RUNTIME_ABI mirror::Object* art_quick_read_barrier_mark_reg09(mirror::Object*);
++extern "C" ART_RUNTIME_ABI mirror::Object* art_quick_read_barrier_mark_reg10(mirror::Object*);
++extern "C" ART_RUNTIME_ABI mirror::Object* art_quick_read_barrier_mark_reg11(mirror::Object*);
++extern "C" ART_RUNTIME_ABI mirror::Object* art_quick_read_barrier_mark_reg12(mirror::Object*);
++extern "C" ART_RUNTIME_ABI mirror::Object* art_quick_read_barrier_mark_reg13(mirror::Object*);
++extern "C" ART_RUNTIME_ABI mirror::Object* art_quick_read_barrier_mark_reg14(mirror::Object*);
++extern "C" ART_RUNTIME_ABI mirror::Object* art_quick_read_barrier_mark_reg15(mirror::Object*);
++extern "C" ART_RUNTIME_ABI mirror::Object* art_quick_read_barrier_slow(mirror::Object*, mirror::Object*, uint32_t);
++extern "C" ART_RUNTIME_ABI mirror::Object* art_quick_read_barrier_for_root_slow(GcRoot<mirror::Object>*);
+ 
+ void UpdateReadBarrierEntrypoints(QuickEntryPoints* qpoints, bool is_active) {
+   qpoints->SetReadBarrierMarkReg00(is_active ? art_quick_read_barrier_mark_reg00 : nullptr);
+@@ -88,24 +88,24 @@
+   qpoints->SetCheckInstanceOf(art_quick_check_instance_of);
+ 
+   // More math.
+-  qpoints->SetCos(cos);
+-  qpoints->SetSin(sin);
+-  qpoints->SetAcos(acos);
+-  qpoints->SetAsin(asin);
+-  qpoints->SetAtan(atan);
+-  qpoints->SetAtan2(atan2);
+-  qpoints->SetPow(pow);
+-  qpoints->SetCbrt(cbrt);
+-  qpoints->SetCosh(cosh);
+-  qpoints->SetExp(exp);
+-  qpoints->SetExpm1(expm1);
+-  qpoints->SetHypot(hypot);
+-  qpoints->SetLog(log);
+-  qpoints->SetLog10(log10);
+-  qpoints->SetNextAfter(nextafter);
+-  qpoints->SetSinh(sinh);
+-  qpoints->SetTan(tan);
+-  qpoints->SetTanh(tanh);
++  qpoints->SetCos(windows::SysVBridge<static_cast<double (*)(double)>(&cos)>::pointer);
++  qpoints->SetSin(windows::SysVBridge<static_cast<double (*)(double)>(&sin)>::pointer);
++  qpoints->SetAcos(windows::SysVBridge<static_cast<double (*)(double)>(&acos)>::pointer);
++  qpoints->SetAsin(windows::SysVBridge<static_cast<double (*)(double)>(&asin)>::pointer);
++  qpoints->SetAtan(windows::SysVBridge<static_cast<double (*)(double)>(&atan)>::pointer);
++  qpoints->SetAtan2(windows::SysVBridge<static_cast<double (*)(double, double)>(&atan2)>::pointer);
++  qpoints->SetPow(windows::SysVBridge<static_cast<double (*)(double, double)>(&pow)>::pointer);
++  qpoints->SetCbrt(windows::SysVBridge<static_cast<double (*)(double)>(&cbrt)>::pointer);
++  qpoints->SetCosh(windows::SysVBridge<static_cast<double (*)(double)>(&cosh)>::pointer);
++  qpoints->SetExp(windows::SysVBridge<static_cast<double (*)(double)>(&exp)>::pointer);
++  qpoints->SetExpm1(windows::SysVBridge<static_cast<double (*)(double)>(&expm1)>::pointer);
++  qpoints->SetHypot(windows::SysVBridge<static_cast<double (*)(double, double)>(&hypot)>::pointer);
++  qpoints->SetLog(windows::SysVBridge<static_cast<double (*)(double)>(&log)>::pointer);
++  qpoints->SetLog10(windows::SysVBridge<static_cast<double (*)(double)>(&log10)>::pointer);
++  qpoints->SetNextAfter(windows::SysVBridge<static_cast<double (*)(double, double)>(&nextafter)>::pointer);
++  qpoints->SetSinh(windows::SysVBridge<static_cast<double (*)(double)>(&sinh)>::pointer);
++  qpoints->SetTan(windows::SysVBridge<static_cast<double (*)(double)>(&tan)>::pointer);
++  qpoints->SetTanh(windows::SysVBridge<static_cast<double (*)(double)>(&tanh)>::pointer);
+ 
+   // Math
+   qpoints->SetD2l(art_d2l);
+diff --git a/art/runtime/arch/x86_64/native_entrypoints_x86_64.S b/art/runtime/arch/x86_64/native_entrypoints_x86_64.S
+--- a/art/runtime/arch/x86_64/native_entrypoints_x86_64.S
++++ b/art/runtime/arch/x86_64/native_entrypoints_x86_64.S
+@@ -33,6 +33,25 @@
+ //  Argument 0: RDI: The context pointer for ExecuteSwitchImpl.
+ //  Argument 1: RSI: Pointer to the templated ExecuteSwitchImpl to call.
+ //  Argument 2: RDX: The value of DEX PC (memory address of the methods bytecode).
++#ifdef _WIN32
++// This wrapper uses the native Windows ABI, while ART quick/JNI entrypoints
++// below retain their managed/System V convention.
++.seh_proc ExecuteSwitchImplAsm
++DEFINE_FUNCTION ExecuteSwitchImplAsm
++    PUSH rbx
++.seh_pushreg %rbx
++    INCREASE_FRAME 32
++.seh_stackalloc 32
++.seh_endprologue
++    movq %r8, %rbx           // Windows arg 2: DEX PC.
++    CFI_DEFINE_DEX_PC_WITH_OFFSET(0 /* RAX */, 3 /* RBX */, 0)
++    call *%rdx              // Windows arg 1: callback; RCX is the context.
++    DECREASE_FRAME 32
++    POP rbx
++    ret
++END_FUNCTION ExecuteSwitchImplAsm
++.seh_endproc
++#else
+ DEFINE_FUNCTION ExecuteSwitchImplAsm
+     PUSH rbx                 // Spill RBX
+     movq %rdx, %rbx          // RBX = DEX PC (callee save register)
+@@ -43,6 +62,7 @@
+     POP rbx                  // Restore RBX
+     ret
+ END_FUNCTION ExecuteSwitchImplAsm
++#endif
+ 
+     /*
+      * Jni dlsym lookup stub.
+diff --git a/art/runtime/arch/x86_64/quick_entrypoints_x86_64.S b/art/runtime/arch/x86_64/quick_entrypoints_x86_64.S
+--- a/art/runtime/arch/x86_64/quick_entrypoints_x86_64.S
++++ b/art/runtime/arch/x86_64/quick_entrypoints_x86_64.S
+@@ -1311,7 +1311,11 @@
+ 
+ // TODO: This is quite silly on X86_64 now.
+ DEFINE_FUNCTION art_quick_memcpy
++#ifdef _WIN32
++    call SYMBOL(androdos_art_sysv_memcpy) // SysV managed -> native Windows memcpy.
++#else
+     call PLT_SYMBOL(memcpy)       // (void*, const void*, size_t)
++#endif
+     ret
+ END_FUNCTION art_quick_memcpy
+ 
+diff --git a/art/runtime/art_method.cc b/art/runtime/art_method.cc
+--- a/art/runtime/art_method.cc
++++ b/art/runtime/art_method.cc
+@@ -58,9 +58,9 @@
+ 
+ using android::base::StringPrintf;
+ 
+-extern "C" void art_quick_invoke_stub(ArtMethod*, uint32_t*, uint32_t, Thread*, JValue*,
++extern "C" ART_RUNTIME_ABI void art_quick_invoke_stub(ArtMethod*, uint32_t*, uint32_t, Thread*, JValue*,
+                                       const char*);
+-extern "C" void art_quick_invoke_static_stub(ArtMethod*, uint32_t*, uint32_t, Thread*, JValue*,
++extern "C" ART_RUNTIME_ABI void art_quick_invoke_static_stub(ArtMethod*, uint32_t*, uint32_t, Thread*, JValue*,
+                                              const char*);
+ 
+ // Enforce that we have the right index for runtime methods.
+diff --git a/art/runtime/class_loader_context.cc b/art/runtime/class_loader_context.cc
+--- a/art/runtime/class_loader_context.cc
++++ b/art/runtime/class_loader_context.cc
+@@ -15,6 +15,9 @@
+  */
+ 
+ #include "class_loader_context.h"
++#ifdef _WIN32
++#include "file_platform.h"
++#endif
+ 
+ #include <algorithm>
+ #include <optional>
+@@ -1334,7 +1337,12 @@
+   }
+ 
+   std::string resolved_filename;
+-  if (!android::base::Realpath(filename, &resolved_filename)) {
++#ifdef _WIN32
++  const bool resolved=windows::CanonicalPath(filename, &resolved_filename);
++#else
++  const bool resolved=android::base::Realpath(filename, &resolved_filename);
++#endif
++  if (!resolved) {
+     PLOG(ERROR) << "Unable to resolve path '" << path << "'";
+     return path;
+   }
+diff --git a/art/runtime/debugger.cc b/art/runtime/debugger.cc
+--- a/art/runtime/debugger.cc
++++ b/art/runtime/debugger.cc
+@@ -16,7 +16,9 @@
+ 
+ #include "debugger.h"
+ 
++#ifndef _WIN32
+ #include <sys/uio.h>
++#endif
+ 
+ #include <functional>
+ #include <memory>
+diff --git a/art/runtime/entrypoints/entrypoint_utils-inl.h b/art/runtime/entrypoints/entrypoint_utils-inl.h
+--- a/art/runtime/entrypoints/entrypoint_utils-inl.h
++++ b/art/runtime/entrypoints/entrypoint_utils-inl.h
+@@ -509,7 +509,7 @@
+ }
+ 
+ LIBART_PROTECTED
+-extern "C" size_t NterpGetMethod(Thread* self, ArtMethod* caller, const uint16_t* dex_pc_ptr);
++extern "C" ART_RUNTIME_ABI size_t NterpGetMethod(Thread* self, ArtMethod* caller, const uint16_t* dex_pc_ptr);
+ 
+ template <InvokeType type>
+ ArtMethod* FindMethodToCall(Thread* self,
+diff --git a/art/runtime/entrypoints/jni/jni_entrypoints.cc b/art/runtime/entrypoints/jni/jni_entrypoints.cc
+--- a/art/runtime/entrypoints/jni/jni_entrypoints.cc
++++ b/art/runtime/entrypoints/jni/jni_entrypoints.cc
+@@ -48,7 +48,7 @@
+ }
+ 
+ // Used by the JNI dlsym stub to find the native method to invoke if none is registered.
+-extern "C" const void* artFindNativeMethodRunnable(Thread* self)
++extern "C" ART_RUNTIME_ABI const void* artFindNativeMethodRunnable(Thread* self)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   Locks::mutator_lock_->AssertSharedHeld(self);  // We come here as Runnable.
+   uint32_t dex_pc;
+@@ -125,14 +125,14 @@
+ }
+ 
+ // Used by the JNI dlsym stub to find the native method to invoke if none is registered.
+-extern "C" const void* artFindNativeMethod(Thread* self) {
++extern "C" ART_RUNTIME_ABI const void* artFindNativeMethod(Thread* self) {
+   DCHECK_EQ(self, Thread::Current());
+   Locks::mutator_lock_->AssertNotHeld(self);  // We come here as Native.
+   ScopedObjectAccess soa(self);
+   return artFindNativeMethodRunnable(self);
+ }
+ 
+-extern "C" size_t artCriticalNativeFrameSize(ArtMethod* method, uintptr_t caller_pc)
++extern "C" ART_RUNTIME_ABI size_t artCriticalNativeFrameSize(ArtMethod* method, uintptr_t caller_pc)
+     REQUIRES_SHARED(Locks::mutator_lock_)  {
+   if (method->IsNative()) {
+     // Get the method's shorty.
+diff --git a/art/runtime/entrypoints/math_entrypoints.cc b/art/runtime/entrypoints/math_entrypoints.cc
+--- a/art/runtime/entrypoints/math_entrypoints.cc
++++ b/art/runtime/entrypoints/math_entrypoints.cc
+@@ -18,11 +18,11 @@
+ 
+ namespace art HIDDEN {
+ 
+-extern "C" double art_l2d(int64_t l) {
++extern "C" ART_RUNTIME_ABI double art_l2d(int64_t l) {
+   return static_cast<double>(l);
+ }
+ 
+-extern "C" float art_l2f(int64_t l) {
++extern "C" ART_RUNTIME_ABI float art_l2f(int64_t l) {
+   return static_cast<float>(l);
+ }
+ 
+@@ -30,19 +30,19 @@
+  * Float/double conversion requires clamping to min and max of integer form.  If
+  * target doesn't support this normally, use these.
+  */
+-extern "C" int64_t art_d2l(double d) {
++extern "C" ART_RUNTIME_ABI int64_t art_d2l(double d) {
+   return art_float_to_integral<int64_t, double>(d);
+ }
+ 
+-extern "C" int64_t art_f2l(float f) {
++extern "C" ART_RUNTIME_ABI int64_t art_f2l(float f) {
+   return art_float_to_integral<int64_t, float>(f);
+ }
+ 
+-extern "C" int32_t art_d2i(double d) {
++extern "C" ART_RUNTIME_ABI int32_t art_d2i(double d) {
+   return art_float_to_integral<int32_t, double>(d);
+ }
+ 
+-extern "C" int32_t art_f2i(float f) {
++extern "C" ART_RUNTIME_ABI int32_t art_f2i(float f) {
+   return art_float_to_integral<int32_t, float>(f);
+ }
+ 
+diff --git a/art/runtime/entrypoints/quick/quick_alloc_entrypoints.cc b/art/runtime/entrypoints/quick/quick_alloc_entrypoints.cc
+--- a/art/runtime/entrypoints/quick/quick_alloc_entrypoints.cc
++++ b/art/runtime/entrypoints/quick/quick_alloc_entrypoints.cc
+@@ -71,36 +71,36 @@
+ }
+ 
+ #define GENERATE_ENTRYPOINTS_FOR_ALLOCATOR_INST(suffix, suffix2, instrumented_bool, allocator_type) \
+-extern "C" mirror::Object* artAllocObjectFromCodeWithChecks##suffix##suffix2( \
++extern "C" ART_RUNTIME_ABI mirror::Object* artAllocObjectFromCodeWithChecks##suffix##suffix2( \
+     mirror::Class* klass, Thread* self) \
+     REQUIRES_SHARED(Locks::mutator_lock_) { \
+   return artAllocObjectFromCode<false, true, instrumented_bool, allocator_type>(klass, self); \
+ } \
+-extern "C" mirror::Object* artAllocObjectFromCodeResolved##suffix##suffix2( \
++extern "C" ART_RUNTIME_ABI mirror::Object* artAllocObjectFromCodeResolved##suffix##suffix2( \
+     mirror::Class* klass, Thread* self) \
+     REQUIRES_SHARED(Locks::mutator_lock_) { \
+   return artAllocObjectFromCode<false, false, instrumented_bool, allocator_type>(klass, self); \
+ } \
+-extern "C" mirror::Object* artAllocObjectFromCodeInitialized##suffix##suffix2( \
++extern "C" ART_RUNTIME_ABI mirror::Object* artAllocObjectFromCodeInitialized##suffix##suffix2( \
+     mirror::Class* klass, Thread* self) \
+     REQUIRES_SHARED(Locks::mutator_lock_) { \
+   return artAllocObjectFromCode<true, false, instrumented_bool, allocator_type>(klass, self); \
+ } \
+-extern "C" mirror::String* artAllocStringObject##suffix##suffix2( \
++extern "C" ART_RUNTIME_ABI mirror::String* artAllocStringObject##suffix##suffix2( \
+     mirror::Class* klass, Thread* self) \
+     REQUIRES_SHARED(Locks::mutator_lock_) { \
+   /* The klass arg is so it matches the ABI of the other object alloc callbacks. */ \
+   DCHECK(klass->IsStringClass()) << klass->PrettyClass(); \
+   return mirror::String::AllocEmptyString<instrumented_bool>(self, allocator_type).Ptr(); \
+ } \
+-extern "C" mirror::Array* artAllocArrayFromCodeResolved##suffix##suffix2( \
++extern "C" ART_RUNTIME_ABI mirror::Array* artAllocArrayFromCodeResolved##suffix##suffix2( \
+     mirror::Class* klass, int32_t component_count, Thread* self) \
+     REQUIRES_SHARED(Locks::mutator_lock_) { \
+   ScopedQuickEntrypointChecks sqec(self); \
+   return AllocArrayFromCodeResolved<instrumented_bool>( \
+       klass, component_count, self, allocator_type).Ptr(); \
+ } \
+-extern "C" mirror::String* artAllocStringFromBytesFromCode##suffix##suffix2( \
++extern "C" ART_RUNTIME_ABI mirror::String* artAllocStringFromBytesFromCode##suffix##suffix2( \
+     mirror::ByteArray* byte_array, int32_t high, int32_t offset, int32_t byte_count, \
+     Thread* self) \
+     REQUIRES_SHARED(Locks::mutator_lock_) { \
+@@ -110,7 +110,7 @@
+   return mirror::String::AllocFromByteArray<instrumented_bool>( \
+       self, byte_count, handle_array, offset, high, allocator_type).Ptr(); \
+ } \
+-extern "C" mirror::String* artAllocStringFromCharsFromCode##suffix##suffix2( \
++extern "C" ART_RUNTIME_ABI mirror::String* artAllocStringFromCharsFromCode##suffix##suffix2( \
+     int32_t offset, int32_t char_count, mirror::CharArray* char_array, Thread* self) \
+     REQUIRES_SHARED(Locks::mutator_lock_) { \
+   StackHandleScope<1> hs(self); \
+@@ -118,7 +118,7 @@
+   return mirror::String::AllocFromCharArray<instrumented_bool>( \
+       self, char_count, handle_array, offset, allocator_type).Ptr(); \
+ } \
+-extern "C" mirror::String* artAllocStringFromStringFromCode##suffix##suffix2( /* NOLINT */ \
++extern "C" ART_RUNTIME_ABI mirror::String* artAllocStringFromStringFromCode##suffix##suffix2( /* NOLINT */ \
+     mirror::String* string, Thread* self) \
+     REQUIRES_SHARED(Locks::mutator_lock_) { \
+   StackHandleScope<1> hs(self); \
+@@ -139,30 +139,30 @@
+ GENERATE_ENTRYPOINTS_FOR_ALLOCATOR(RegionTLAB, gc::kAllocatorTypeRegionTLAB)
+ 
+ #define GENERATE_ENTRYPOINTS(suffix) \
+-extern "C" void* art_quick_alloc_array_resolved##suffix(mirror::Class* klass, int32_t); \
+-extern "C" void* art_quick_alloc_array_resolved8##suffix(mirror::Class* klass, int32_t); \
+-extern "C" void* art_quick_alloc_array_resolved16##suffix(mirror::Class* klass, int32_t); \
+-extern "C" void* art_quick_alloc_array_resolved32##suffix(mirror::Class* klass, int32_t); \
+-extern "C" void* art_quick_alloc_array_resolved64##suffix(mirror::Class* klass, int32_t); \
+-extern "C" void* art_quick_alloc_object_resolved##suffix(mirror::Class* klass); \
+-extern "C" void* art_quick_alloc_object_initialized##suffix(mirror::Class* klass); \
+-extern "C" void* art_quick_alloc_object_with_checks##suffix(mirror::Class* klass); \
+-extern "C" void* art_quick_alloc_string_object##suffix(mirror::Class* klass); \
+-extern "C" void* art_quick_alloc_string_from_bytes##suffix(void*, int32_t, int32_t, int32_t); \
+-extern "C" void* art_quick_alloc_string_from_chars##suffix(int32_t, int32_t, void*); \
+-extern "C" void* art_quick_alloc_string_from_string##suffix(void*); \
+-extern "C" void* art_quick_alloc_array_resolved##suffix##_instrumented(mirror::Class* klass, int32_t); \
+-extern "C" void* art_quick_alloc_array_resolved8##suffix##_instrumented(mirror::Class* klass, int32_t); \
+-extern "C" void* art_quick_alloc_array_resolved16##suffix##_instrumented(mirror::Class* klass, int32_t); \
+-extern "C" void* art_quick_alloc_array_resolved32##suffix##_instrumented(mirror::Class* klass, int32_t); \
+-extern "C" void* art_quick_alloc_array_resolved64##suffix##_instrumented(mirror::Class* klass, int32_t); \
+-extern "C" void* art_quick_alloc_object_resolved##suffix##_instrumented(mirror::Class* klass); \
+-extern "C" void* art_quick_alloc_object_initialized##suffix##_instrumented(mirror::Class* klass); \
+-extern "C" void* art_quick_alloc_object_with_checks##suffix##_instrumented(mirror::Class* klass); \
+-extern "C" void* art_quick_alloc_string_object##suffix##_instrumented(mirror::Class* klass); \
+-extern "C" void* art_quick_alloc_string_from_bytes##suffix##_instrumented(void*, int32_t, int32_t, int32_t); \
+-extern "C" void* art_quick_alloc_string_from_chars##suffix##_instrumented(int32_t, int32_t, void*); \
+-extern "C" void* art_quick_alloc_string_from_string##suffix##_instrumented(void*); \
++extern "C" ART_RUNTIME_ABI void* art_quick_alloc_array_resolved##suffix(mirror::Class* klass, int32_t); \
++extern "C" ART_RUNTIME_ABI void* art_quick_alloc_array_resolved8##suffix(mirror::Class* klass, int32_t); \
++extern "C" ART_RUNTIME_ABI void* art_quick_alloc_array_resolved16##suffix(mirror::Class* klass, int32_t); \
++extern "C" ART_RUNTIME_ABI void* art_quick_alloc_array_resolved32##suffix(mirror::Class* klass, int32_t); \
++extern "C" ART_RUNTIME_ABI void* art_quick_alloc_array_resolved64##suffix(mirror::Class* klass, int32_t); \
++extern "C" ART_RUNTIME_ABI void* art_quick_alloc_object_resolved##suffix(mirror::Class* klass); \
++extern "C" ART_RUNTIME_ABI void* art_quick_alloc_object_initialized##suffix(mirror::Class* klass); \
++extern "C" ART_RUNTIME_ABI void* art_quick_alloc_object_with_checks##suffix(mirror::Class* klass); \
++extern "C" ART_RUNTIME_ABI void* art_quick_alloc_string_object##suffix(mirror::Class* klass); \
++extern "C" ART_RUNTIME_ABI void* art_quick_alloc_string_from_bytes##suffix(void*, int32_t, int32_t, int32_t); \
++extern "C" ART_RUNTIME_ABI void* art_quick_alloc_string_from_chars##suffix(int32_t, int32_t, void*); \
++extern "C" ART_RUNTIME_ABI void* art_quick_alloc_string_from_string##suffix(void*); \
++extern "C" ART_RUNTIME_ABI void* art_quick_alloc_array_resolved##suffix##_instrumented(mirror::Class* klass, int32_t); \
++extern "C" ART_RUNTIME_ABI void* art_quick_alloc_array_resolved8##suffix##_instrumented(mirror::Class* klass, int32_t); \
++extern "C" ART_RUNTIME_ABI void* art_quick_alloc_array_resolved16##suffix##_instrumented(mirror::Class* klass, int32_t); \
++extern "C" ART_RUNTIME_ABI void* art_quick_alloc_array_resolved32##suffix##_instrumented(mirror::Class* klass, int32_t); \
++extern "C" ART_RUNTIME_ABI void* art_quick_alloc_array_resolved64##suffix##_instrumented(mirror::Class* klass, int32_t); \
++extern "C" ART_RUNTIME_ABI void* art_quick_alloc_object_resolved##suffix##_instrumented(mirror::Class* klass); \
++extern "C" ART_RUNTIME_ABI void* art_quick_alloc_object_initialized##suffix##_instrumented(mirror::Class* klass); \
++extern "C" ART_RUNTIME_ABI void* art_quick_alloc_object_with_checks##suffix##_instrumented(mirror::Class* klass); \
++extern "C" ART_RUNTIME_ABI void* art_quick_alloc_string_object##suffix##_instrumented(mirror::Class* klass); \
++extern "C" ART_RUNTIME_ABI void* art_quick_alloc_string_from_bytes##suffix##_instrumented(void*, int32_t, int32_t, int32_t); \
++extern "C" ART_RUNTIME_ABI void* art_quick_alloc_string_from_chars##suffix##_instrumented(int32_t, int32_t, void*); \
++extern "C" ART_RUNTIME_ABI void* art_quick_alloc_string_from_string##suffix##_instrumented(void*); \
+ void SetQuickAllocEntryPoints##suffix(QuickEntryPoints* qpoints, bool instrumented) { \
+   if (instrumented) { \
+     qpoints->SetAllocArrayResolved(art_quick_alloc_array_resolved##suffix##_instrumented); \
+diff --git a/art/runtime/entrypoints/quick/quick_cast_entrypoints.cc b/art/runtime/entrypoints/quick/quick_cast_entrypoints.cc
+--- a/art/runtime/entrypoints/quick/quick_cast_entrypoints.cc
++++ b/art/runtime/entrypoints/quick/quick_cast_entrypoints.cc
+@@ -20,7 +20,7 @@
+ namespace art HIDDEN {
+ 
+ // Assignable test for code, won't throw.  Null and equality tests already performed
+-extern "C" size_t artIsAssignableFromCode(mirror::Class* klass, mirror::Class* ref_class)
++extern "C" ART_RUNTIME_ABI size_t artIsAssignableFromCode(mirror::Class* klass, mirror::Class* ref_class)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   DCHECK(klass != nullptr);
+   DCHECK(ref_class != nullptr);
+@@ -28,7 +28,7 @@
+ }
+ 
+ // Is assignable test for code, won't throw.  Null and equality test already performed.
+-extern "C" size_t artInstanceOfFromCode(mirror::Object* obj, mirror::Class* ref_class)
++extern "C" ART_RUNTIME_ABI size_t artInstanceOfFromCode(mirror::Object* obj, mirror::Class* ref_class)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   DCHECK(obj != nullptr);
+   DCHECK(ref_class != nullptr);
+diff --git a/art/runtime/entrypoints/quick/quick_default_externs.h b/art/runtime/entrypoints/quick/quick_default_externs.h
+--- a/art/runtime/entrypoints/quick/quick_default_externs.h
++++ b/art/runtime/entrypoints/quick/quick_default_externs.h
+@@ -31,123 +31,123 @@
+ // These are extern declarations of assembly stubs with common names.
+ 
+ // Cast entrypoints.
+-extern "C" void art_quick_check_instance_of(art::mirror::Object*, art::mirror::Class*);
++extern "C" ART_RUNTIME_ABI void art_quick_check_instance_of(art::mirror::Object*, art::mirror::Class*);
+ 
+ // Resolution and initialization entrypoints.
+-extern "C" void* art_quick_initialize_static_storage(art::mirror::Class*);
+-extern "C" void* art_quick_resolve_type(uint32_t);
+-extern "C" void* art_quick_resolve_type_and_verify_access(uint32_t);
+-extern "C" void* art_quick_resolve_method_handle(uint32_t);
+-extern "C" void* art_quick_resolve_method_type(uint32_t);
+-extern "C" void* art_quick_resolve_string(uint32_t);
++extern "C" ART_RUNTIME_ABI void* art_quick_initialize_static_storage(art::mirror::Class*);
++extern "C" ART_RUNTIME_ABI void* art_quick_resolve_type(uint32_t);
++extern "C" ART_RUNTIME_ABI void* art_quick_resolve_type_and_verify_access(uint32_t);
++extern "C" ART_RUNTIME_ABI void* art_quick_resolve_method_handle(uint32_t);
++extern "C" ART_RUNTIME_ABI void* art_quick_resolve_method_type(uint32_t);
++extern "C" ART_RUNTIME_ABI void* art_quick_resolve_string(uint32_t);
+ 
+ // Field entrypoints.
+-extern "C" int art_quick_set8_instance(uint32_t, void*, int8_t);
+-extern "C" int art_quick_set8_static(uint32_t, int8_t);
+-extern "C" int art_quick_set16_instance(uint32_t, void*, int16_t);
+-extern "C" int art_quick_set16_static(uint32_t, int16_t);
+-extern "C" int art_quick_set32_instance(uint32_t, void*, int32_t);
+-extern "C" int art_quick_set32_static(uint32_t, int32_t);
+-extern "C" int art_quick_set64_instance(uint32_t, void*, int64_t);
+-extern "C" int art_quick_set64_static(uint32_t, int64_t);
+-extern "C" int art_quick_set_obj_instance(uint32_t, void*, void*);
+-extern "C" int art_quick_set_obj_static(uint32_t, void*);
+-extern "C" ssize_t art_quick_get_byte_instance(uint32_t, void*);
+-extern "C" size_t art_quick_get_boolean_instance(uint32_t, void*);
+-extern "C" ssize_t art_quick_get_byte_static(uint32_t);
+-extern "C" size_t art_quick_get_boolean_static(uint32_t);
+-extern "C" ssize_t art_quick_get_short_instance(uint32_t, void*);
+-extern "C" size_t art_quick_get_char_instance(uint32_t, void*);
+-extern "C" ssize_t art_quick_get_short_static(uint32_t);
+-extern "C" size_t art_quick_get_char_static(uint32_t);
+-extern "C" ssize_t art_quick_get32_instance(uint32_t, void*);
+-extern "C" ssize_t art_quick_get32_static(uint32_t);
+-extern "C" int64_t art_quick_get64_instance(uint32_t, void*);
+-extern "C" int64_t art_quick_get64_static(uint32_t);
+-extern "C" void* art_quick_get_obj_instance(uint32_t, void*);
+-extern "C" void* art_quick_get_obj_static(uint32_t);
++extern "C" ART_RUNTIME_ABI int art_quick_set8_instance(uint32_t, void*, int8_t);
++extern "C" ART_RUNTIME_ABI int art_quick_set8_static(uint32_t, int8_t);
++extern "C" ART_RUNTIME_ABI int art_quick_set16_instance(uint32_t, void*, int16_t);
++extern "C" ART_RUNTIME_ABI int art_quick_set16_static(uint32_t, int16_t);
++extern "C" ART_RUNTIME_ABI int art_quick_set32_instance(uint32_t, void*, int32_t);
++extern "C" ART_RUNTIME_ABI int art_quick_set32_static(uint32_t, int32_t);
++extern "C" ART_RUNTIME_ABI int art_quick_set64_instance(uint32_t, void*, int64_t);
++extern "C" ART_RUNTIME_ABI int art_quick_set64_static(uint32_t, int64_t);
++extern "C" ART_RUNTIME_ABI int art_quick_set_obj_instance(uint32_t, void*, void*);
++extern "C" ART_RUNTIME_ABI int art_quick_set_obj_static(uint32_t, void*);
++extern "C" ART_RUNTIME_ABI ssize_t art_quick_get_byte_instance(uint32_t, void*);
++extern "C" ART_RUNTIME_ABI size_t art_quick_get_boolean_instance(uint32_t, void*);
++extern "C" ART_RUNTIME_ABI ssize_t art_quick_get_byte_static(uint32_t);
++extern "C" ART_RUNTIME_ABI size_t art_quick_get_boolean_static(uint32_t);
++extern "C" ART_RUNTIME_ABI ssize_t art_quick_get_short_instance(uint32_t, void*);
++extern "C" ART_RUNTIME_ABI size_t art_quick_get_char_instance(uint32_t, void*);
++extern "C" ART_RUNTIME_ABI ssize_t art_quick_get_short_static(uint32_t);
++extern "C" ART_RUNTIME_ABI size_t art_quick_get_char_static(uint32_t);
++extern "C" ART_RUNTIME_ABI ssize_t art_quick_get32_instance(uint32_t, void*);
++extern "C" ART_RUNTIME_ABI ssize_t art_quick_get32_static(uint32_t);
++extern "C" ART_RUNTIME_ABI int64_t art_quick_get64_instance(uint32_t, void*);
++extern "C" ART_RUNTIME_ABI int64_t art_quick_get64_static(uint32_t);
++extern "C" ART_RUNTIME_ABI void* art_quick_get_obj_instance(uint32_t, void*);
++extern "C" ART_RUNTIME_ABI void* art_quick_get_obj_static(uint32_t);
+ 
+ // Array entrypoints.
+-extern "C" void art_quick_aput_obj_with_null_and_bound_check(art::mirror::Array*, int32_t,
++extern "C" ART_RUNTIME_ABI void art_quick_aput_obj_with_null_and_bound_check(art::mirror::Array*, int32_t,
+                                                              art::mirror::Object*);
+-extern "C" void art_quick_aput_obj_with_bound_check(art::mirror::Array*, int32_t,
++extern "C" ART_RUNTIME_ABI void art_quick_aput_obj_with_bound_check(art::mirror::Array*, int32_t,
+                                                     art::mirror::Object*);
+-extern "C" void art_quick_aput_obj(art::mirror::Array*, int32_t, art::mirror::Object*);
+-extern "C" void art_quick_handle_fill_data(void*, void*);
++extern "C" ART_RUNTIME_ABI void art_quick_aput_obj(art::mirror::Array*, int32_t, art::mirror::Object*);
++extern "C" ART_RUNTIME_ABI void art_quick_handle_fill_data(void*, void*);
+ 
+ // Lock entrypoints.
+-extern "C" void art_quick_lock_object(art::mirror::Object*);
+-extern "C" void art_quick_unlock_object(art::mirror::Object*);
++extern "C" ART_RUNTIME_ABI void art_quick_lock_object(art::mirror::Object*);
++extern "C" ART_RUNTIME_ABI void art_quick_unlock_object(art::mirror::Object*);
+ 
+ // Lock entrypoints that do not inline any behavior (e.g., thin-locks).
+-extern "C" void art_quick_lock_object_no_inline(art::mirror::Object*);
+-extern "C" void art_quick_unlock_object_no_inline(art::mirror::Object*);
++extern "C" ART_RUNTIME_ABI void art_quick_lock_object_no_inline(art::mirror::Object*);
++extern "C" ART_RUNTIME_ABI void art_quick_unlock_object_no_inline(art::mirror::Object*);
+ 
+ // Math entrypoints.
+-extern "C" int64_t art_quick_d2l(double);
+-extern "C" int64_t art_quick_f2l(float);
+-extern "C" float art_quick_l2f(int64_t);
+-extern "C" int64_t art_quick_ldiv(int64_t, int64_t);
+-extern "C" int64_t art_quick_lmod(int64_t, int64_t);
+-extern "C" int64_t art_quick_lmul(int64_t, int64_t);
+-extern "C" uint64_t art_quick_lshl(uint64_t, uint32_t);
+-extern "C" uint64_t art_quick_lshr(uint64_t, uint32_t);
+-extern "C" uint64_t art_quick_lushr(uint64_t, uint32_t);
+-extern "C" int64_t art_quick_mul_long(int64_t, int64_t);
+-extern "C" uint64_t art_quick_shl_long(uint64_t, uint32_t);
+-extern "C" uint64_t art_quick_shr_long(uint64_t, uint32_t);
+-extern "C" uint64_t art_quick_ushr_long(uint64_t, uint32_t);
++extern "C" ART_RUNTIME_ABI int64_t art_quick_d2l(double);
++extern "C" ART_RUNTIME_ABI int64_t art_quick_f2l(float);
++extern "C" ART_RUNTIME_ABI float art_quick_l2f(int64_t);
++extern "C" ART_RUNTIME_ABI int64_t art_quick_ldiv(int64_t, int64_t);
++extern "C" ART_RUNTIME_ABI int64_t art_quick_lmod(int64_t, int64_t);
++extern "C" ART_RUNTIME_ABI int64_t art_quick_lmul(int64_t, int64_t);
++extern "C" ART_RUNTIME_ABI uint64_t art_quick_lshl(uint64_t, uint32_t);
++extern "C" ART_RUNTIME_ABI uint64_t art_quick_lshr(uint64_t, uint32_t);
++extern "C" ART_RUNTIME_ABI uint64_t art_quick_lushr(uint64_t, uint32_t);
++extern "C" ART_RUNTIME_ABI int64_t art_quick_mul_long(int64_t, int64_t);
++extern "C" ART_RUNTIME_ABI uint64_t art_quick_shl_long(uint64_t, uint32_t);
++extern "C" ART_RUNTIME_ABI uint64_t art_quick_shr_long(uint64_t, uint32_t);
++extern "C" ART_RUNTIME_ABI uint64_t art_quick_ushr_long(uint64_t, uint32_t);
+ 
+ // Intrinsic entrypoints.
+-extern "C" int32_t art_quick_indexof(void*, uint32_t, uint32_t);
+-extern "C" int32_t art_quick_string_compareto(void*, void*);
+-extern "C" void* art_quick_memcpy(void*, const void*, size_t);
++extern "C" ART_RUNTIME_ABI int32_t art_quick_indexof(void*, uint32_t, uint32_t);
++extern "C" ART_RUNTIME_ABI int32_t art_quick_string_compareto(void*, void*);
++extern "C" ART_RUNTIME_ABI void* art_quick_memcpy(void*, const void*, size_t);
+ 
+ // Invoke entrypoints.
+-extern "C" void art_quick_imt_conflict_trampoline(art::ArtMethod*);
+-extern "C" void art_quick_resolution_trampoline(art::ArtMethod*);
+-extern "C" void art_quick_to_interpreter_bridge(art::ArtMethod*);
+-extern "C" void art_quick_invoke_direct_trampoline_with_access_check(uint32_t, void*);
+-extern "C" void art_quick_invoke_interface_trampoline_with_access_check(uint32_t, void*);
+-extern "C" void art_quick_invoke_static_trampoline_with_access_check(uint32_t, void*);
+-extern "C" void art_quick_invoke_super_trampoline_with_access_check(uint32_t, void*);
++extern "C" ART_RUNTIME_ABI void art_quick_imt_conflict_trampoline(art::ArtMethod*);
++extern "C" ART_RUNTIME_ABI void art_quick_resolution_trampoline(art::ArtMethod*);
++extern "C" ART_RUNTIME_ABI void art_quick_to_interpreter_bridge(art::ArtMethod*);
++extern "C" ART_RUNTIME_ABI void art_quick_invoke_direct_trampoline_with_access_check(uint32_t, void*);
++extern "C" ART_RUNTIME_ABI void art_quick_invoke_interface_trampoline_with_access_check(uint32_t, void*);
++extern "C" ART_RUNTIME_ABI void art_quick_invoke_static_trampoline_with_access_check(uint32_t, void*);
++extern "C" ART_RUNTIME_ABI void art_quick_invoke_super_trampoline_with_access_check(uint32_t, void*);
+ 
+-extern "C" void art_quick_invoke_virtual_trampoline_with_access_check(uint32_t, void*);
++extern "C" ART_RUNTIME_ABI void art_quick_invoke_virtual_trampoline_with_access_check(uint32_t, void*);
+ 
+ // JNI read barrier entrypoint. Note: Preserves all registers.
+-extern "C" void art_jni_read_barrier(art::ArtMethod* method);
++extern "C" ART_RUNTIME_ABI void art_jni_read_barrier(art::ArtMethod* method);
+ 
+ // JNI method start entrypoint. Note: Custom calling convention.
+-extern "C" void art_jni_method_start();
+-extern "C" void art_jni_monitored_method_start();
+-extern "C" void art_jni_method_end();
+-extern "C" void art_jni_monitored_method_end();
+-extern "C" void art_jni_method_entry_hook();
++extern "C" ART_RUNTIME_ABI void art_jni_method_start();
++extern "C" ART_RUNTIME_ABI void art_jni_monitored_method_start();
++extern "C" ART_RUNTIME_ABI void art_jni_method_end();
++extern "C" ART_RUNTIME_ABI void art_jni_monitored_method_end();
++extern "C" ART_RUNTIME_ABI void art_jni_method_entry_hook();
+ 
+ // JNI lock/unlock entrypoints. Note: Custom calling convention.
+-extern "C" void art_jni_lock_object(art::mirror::Object*);
+-extern "C" void art_jni_lock_object_no_inline(art::mirror::Object*);
+-extern "C" void art_jni_unlock_object(art::mirror::Object*);
+-extern "C" void art_jni_unlock_object_no_inline(art::mirror::Object*);
++extern "C" ART_RUNTIME_ABI void art_jni_lock_object(art::mirror::Object*);
++extern "C" ART_RUNTIME_ABI void art_jni_lock_object_no_inline(art::mirror::Object*);
++extern "C" ART_RUNTIME_ABI void art_jni_unlock_object(art::mirror::Object*);
++extern "C" ART_RUNTIME_ABI void art_jni_unlock_object_no_inline(art::mirror::Object*);
+ 
+ // Polymorphic invoke entrypoints.
+-extern "C" void art_quick_invoke_polymorphic(uint32_t, void*);
+-extern "C" void art_quick_invoke_polymorphic_with_hidden_receiver(uint32_t, void*);
+-extern "C" void art_quick_invoke_custom(uint32_t, void*);
++extern "C" ART_RUNTIME_ABI void art_quick_invoke_polymorphic(uint32_t, void*);
++extern "C" ART_RUNTIME_ABI void art_quick_invoke_polymorphic_with_hidden_receiver(uint32_t, void*);
++extern "C" ART_RUNTIME_ABI void art_quick_invoke_custom(uint32_t, void*);
+ 
+ // Thread entrypoints.
+-extern "C" void art_quick_test_suspend();
++extern "C" ART_RUNTIME_ABI void art_quick_test_suspend();
+ 
+ // Throw entrypoints.
+-extern "C" void art_quick_deliver_exception(art::mirror::Object*);
+-extern "C" void art_quick_throw_array_bounds(int32_t index, int32_t limit);
+-extern "C" void art_quick_throw_div_zero();
+-extern "C" void art_quick_throw_null_pointer_exception();
+-extern "C" void art_quick_throw_null_pointer_exception_from_signal(uintptr_t address);
+-extern "C" void art_quick_throw_stack_overflow(void*);
+-extern "C" void art_quick_throw_string_bounds(int32_t index, int32_t limit);
++extern "C" ART_RUNTIME_ABI void art_quick_deliver_exception(art::mirror::Object*);
++extern "C" ART_RUNTIME_ABI void art_quick_throw_array_bounds(int32_t index, int32_t limit);
++extern "C" ART_RUNTIME_ABI void art_quick_throw_div_zero();
++extern "C" ART_RUNTIME_ABI void art_quick_throw_null_pointer_exception();
++extern "C" ART_RUNTIME_ABI void art_quick_throw_null_pointer_exception_from_signal(uintptr_t address);
++extern "C" ART_RUNTIME_ABI void art_quick_throw_stack_overflow(void*);
++extern "C" ART_RUNTIME_ABI void art_quick_throw_string_bounds(int32_t index, int32_t limit);
+ 
+ // Inline cache.
+-extern "C" void art_quick_update_inline_cache();
++extern "C" ART_RUNTIME_ABI void art_quick_update_inline_cache();
+ 
+ #endif  // ART_RUNTIME_ENTRYPOINTS_QUICK_QUICK_DEFAULT_EXTERNS_H_
+diff --git a/art/runtime/entrypoints/quick/quick_default_init_entrypoints.h b/art/runtime/entrypoints/quick/quick_default_init_entrypoints.h
+--- a/art/runtime/entrypoints/quick/quick_default_init_entrypoints.h
++++ b/art/runtime/entrypoints/quick/quick_default_init_entrypoints.h
+@@ -77,7 +77,7 @@
+   qpoints->SetJniMethodStart(art_jni_method_start);
+   qpoints->SetJniMethodEnd(art_jni_method_end);
+   qpoints->SetQuickGenericJniTrampoline(art_quick_generic_jni_trampoline);
+-  qpoints->SetJniDecodeReferenceResult(JniDecodeReferenceResult);
++  qpoints->SetJniDecodeReferenceResult(windows::SysVBridge<&JniDecodeReferenceResult>::pointer);
+   qpoints->SetJniReadBarrier(art_jni_read_barrier);
+   qpoints->SetJniMethodEntryHook(art_jni_method_entry_hook);
+ 
+diff --git a/art/runtime/entrypoints/quick/quick_deoptimization_entrypoints.cc b/art/runtime/entrypoints/quick/quick_deoptimization_entrypoints.cc
+--- a/art/runtime/entrypoints/quick/quick_deoptimization_entrypoints.cc
++++ b/art/runtime/entrypoints/quick/quick_deoptimization_entrypoints.cc
+@@ -26,7 +26,7 @@
+ 
+ namespace art HIDDEN {
+ 
+-extern "C" Context* artDeoptimize(Thread* self, bool skip_method_exit_callbacks)
++extern "C" ART_RUNTIME_ABI Context* artDeoptimize(Thread* self, bool skip_method_exit_callbacks)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   ScopedQuickEntrypointChecks sqec(self);
+   std::unique_ptr<Context> context = self->Deoptimize(DeoptimizationKind::kFullFrame,
+@@ -37,7 +37,7 @@
+ }
+ 
+ // This is called directly from compiled code by an HDeoptimize.
+-extern "C" Context* artDeoptimizeFromCompiledCode(DeoptimizationKind kind, Thread* self)
++extern "C" ART_RUNTIME_ABI Context* artDeoptimizeFromCompiledCode(DeoptimizationKind kind, Thread* self)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   ScopedQuickEntrypointChecks sqec(self);
+   // Before deoptimizing to interpreter, we must push the deoptimization context.
+diff --git a/art/runtime/entrypoints/quick/quick_dexcache_entrypoints.cc b/art/runtime/entrypoints/quick/quick_dexcache_entrypoints.cc
+--- a/art/runtime/entrypoints/quick/quick_dexcache_entrypoints.cc
++++ b/art/runtime/entrypoints/quick/quick_dexcache_entrypoints.cc
+@@ -207,7 +207,7 @@
+   }
+ }
+ 
+-extern "C" mirror::Class* artInitializeStaticStorageFromCode(mirror::Class* klass, Thread* self)
++extern "C" ART_RUNTIME_ABI mirror::Class* artInitializeStaticStorageFromCode(mirror::Class* klass, Thread* self)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   // Called to ensure static storage base is initialized for direct static field reads and writes.
+   // A class may be accessing another class' fields when it doesn't have access, as access has been
+@@ -225,7 +225,7 @@
+   return h_klass.Get();
+ }
+ 
+-extern "C" mirror::Class* artResolveTypeFromCode(uint32_t type_idx, Thread* self)
++extern "C" ART_RUNTIME_ABI mirror::Class* artResolveTypeFromCode(uint32_t type_idx, Thread* self)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   // Called when the .bss slot was empty or for main-path runtime call.
+   ScopedQuickEntrypointChecks sqec(self);
+@@ -244,7 +244,7 @@
+   return result.Ptr();
+ }
+ 
+-extern "C" mirror::Class* artResolveTypeAndVerifyAccessFromCode(uint32_t type_idx, Thread* self)
++extern "C" ART_RUNTIME_ABI mirror::Class* artResolveTypeAndVerifyAccessFromCode(uint32_t type_idx, Thread* self)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   // Called when caller isn't guaranteed to have access to a type.
+   ScopedQuickEntrypointChecks sqec(self);
+@@ -263,7 +263,7 @@
+   return result.Ptr();
+ }
+ 
+-extern "C" mirror::MethodHandle* artResolveMethodHandleFromCode(uint32_t method_handle_idx,
++extern "C" ART_RUNTIME_ABI mirror::MethodHandle* artResolveMethodHandleFromCode(uint32_t method_handle_idx,
+                                                                 Thread* self)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   ScopedQuickEntrypointChecks sqec(self);
+@@ -274,7 +274,7 @@
+   return result.Ptr();
+ }
+ 
+-extern "C" mirror::MethodType* artResolveMethodTypeFromCode(uint32_t proto_idx, Thread* self)
++extern "C" ART_RUNTIME_ABI mirror::MethodType* artResolveMethodTypeFromCode(uint32_t proto_idx, Thread* self)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   ScopedQuickEntrypointChecks sqec(self);
+   auto caller_and_outer = GetCalleeSaveMethodCallerAndOuterMethod(self,
+@@ -288,7 +288,7 @@
+   return result.Ptr();
+ }
+ 
+-extern "C" mirror::String* artResolveStringFromCode(int32_t string_idx, Thread* self)
++extern "C" ART_RUNTIME_ABI mirror::String* artResolveStringFromCode(int32_t string_idx, Thread* self)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   ScopedQuickEntrypointChecks sqec(self);
+   auto caller_and_outer = GetCalleeSaveMethodCallerAndOuterMethod(self,
+diff --git a/art/runtime/entrypoints/quick/quick_entrypoints.h b/art/runtime/entrypoints/quick/quick_entrypoints.h
+--- a/art/runtime/entrypoints/quick/quick_entrypoints.h
++++ b/art/runtime/entrypoints/quick/quick_entrypoints.h
+@@ -46,7 +46,7 @@
+ struct QuickEntryPoints {
+ #define ENTRYPOINT_ENUM(name, rettype, ...) \
+   void* p##name;                            \
+-  void Set##name(rettype (*fn)(__VA_ARGS__)) { p##name = reinterpret_cast<void*>(fn); }
++  void Set##name(rettype (ART_RUNTIME_ABI *fn)(__VA_ARGS__)) { p##name = reinterpret_cast<void*>(fn); }
+ #include "quick_entrypoints_list.h"
+   QUICK_ENTRYPOINT_LIST(ENTRYPOINT_ENUM)
+ #undef QUICK_ENTRYPOINT_LIST
+diff --git a/art/runtime/entrypoints/quick/quick_field_entrypoints.cc b/art/runtime/entrypoints/quick/quick_field_entrypoints.cc
+--- a/art/runtime/entrypoints/quick/quick_field_entrypoints.cc
++++ b/art/runtime/entrypoints/quick/quick_field_entrypoints.cc
+@@ -108,7 +108,7 @@
+ //
+ #define ART_GET_FIELD_FROM_CODE(Kind, RetType, SetType, PrimitiveOrObject,     \
+                                 IsObject, Ptr)                                 \
+-  extern "C" RetType artGet ## Kind ## StaticFromCode(uint32_t field_idx,      \
++  extern "C" ART_RUNTIME_ABI RetType artGet ## Kind ## StaticFromCode(uint32_t field_idx,      \
+                                                       ArtMethod* referrer,     \
+                                                       Thread* self)            \
+       REQUIRES_SHARED(Locks::mutator_lock_) {                                  \
+@@ -127,7 +127,7 @@
+     return 0;                                                                  \
+   }                                                                            \
+                                                                                \
+-  extern "C" RetType artGet ## Kind ## InstanceFromCode(uint32_t field_idx,    \
++  extern "C" ART_RUNTIME_ABI RetType artGet ## Kind ## InstanceFromCode(uint32_t field_idx,    \
+                                                         mirror::Object* obj,   \
+                                                         ArtMethod* referrer,   \
+                                                         Thread* self)          \
+@@ -147,7 +147,7 @@
+     return 0;                                                                  \
+   }                                                                            \
+                                                                                \
+-  extern "C" int artSet ## Kind ## StaticFromCode(uint32_t field_idx,          \
++  extern "C" ART_RUNTIME_ABI int artSet ## Kind ## StaticFromCode(uint32_t field_idx,          \
+                                                   SetType new_value,           \
+                                                   ArtMethod* referrer,         \
+                                                   Thread* self)                \
+@@ -181,7 +181,7 @@
+     return 0;                                                                  \
+   }                                                                            \
+                                                                                \
+-  extern "C" int artSet ## Kind ## InstanceFromCode(uint32_t field_idx,        \
++  extern "C" ART_RUNTIME_ABI int artSet ## Kind ## InstanceFromCode(uint32_t field_idx,        \
+                                                     mirror::Object* obj,       \
+                                                     SetType new_value,         \
+                                                     ArtMethod* referrer,       \
+@@ -217,7 +217,7 @@
+     return 0;                                                                  \
+   }                                                                            \
+                                                                                \
+-  extern "C" RetType artGet ## Kind ## StaticFromCompiledCode(                 \
++  extern "C" ART_RUNTIME_ABI RetType artGet ## Kind ## StaticFromCompiledCode(                 \
+       uint32_t field_idx,                                                      \
+       Thread* self)                                                            \
+       REQUIRES_SHARED(Locks::mutator_lock_) {                                  \
+@@ -225,7 +225,7 @@
+         field_idx, GetReferrer(self), self);                                   \
+   }                                                                            \
+                                                                                \
+-  extern "C" RetType artGet ## Kind ## InstanceFromCompiledCode(               \
++  extern "C" ART_RUNTIME_ABI RetType artGet ## Kind ## InstanceFromCompiledCode(               \
+       uint32_t field_idx,                                                      \
+       mirror::Object* obj,                                                     \
+       Thread* self)                                                            \
+@@ -234,7 +234,7 @@
+         field_idx, obj, GetReferrer(self), self);                              \
+   }                                                                            \
+                                                                                \
+-  extern "C" int artSet ## Kind ## StaticFromCompiledCode(                     \
++  extern "C" ART_RUNTIME_ABI int artSet ## Kind ## StaticFromCompiledCode(                     \
+       uint32_t field_idx,                                                      \
+       SetType new_value,                                                       \
+       Thread* self)                                                            \
+@@ -243,7 +243,7 @@
+         field_idx, new_value, GetReferrer(self), self);                        \
+   }                                                                            \
+                                                                                \
+-  extern "C" int artSet ## Kind ## InstanceFromCompiledCode(                   \
++  extern "C" ART_RUNTIME_ABI int artSet ## Kind ## InstanceFromCompiledCode(                   \
+       uint32_t field_idx,                                                      \
+       mirror::Object* obj,                                                     \
+       SetType new_value,                                                       \
+@@ -361,21 +361,21 @@
+ // To cut on the number of entrypoints, we have shared entries for
+ // byte/boolean and char/short for setting an instance or static field. We just
+ // forward those to the unsigned variant.
+-extern "C" int artSet8StaticFromCompiledCode(uint32_t field_idx,
++extern "C" ART_RUNTIME_ABI int artSet8StaticFromCompiledCode(uint32_t field_idx,
+                                              uint32_t new_value,
+                                              Thread* self)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   return artSetBooleanStaticFromCode(field_idx, new_value, GetReferrer(self), self);
+ }
+ 
+-extern "C" int artSet16StaticFromCompiledCode(uint32_t field_idx,
++extern "C" ART_RUNTIME_ABI int artSet16StaticFromCompiledCode(uint32_t field_idx,
+                                               uint16_t new_value,
+                                               Thread* self)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   return artSetCharStaticFromCode(field_idx, new_value, GetReferrer(self), self);
+ }
+ 
+-extern "C" int artSet8InstanceFromCompiledCode(uint32_t field_idx,
++extern "C" ART_RUNTIME_ABI int artSet8InstanceFromCompiledCode(uint32_t field_idx,
+                                                mirror::Object* obj,
+                                                uint8_t new_value,
+                                                Thread* self)
+@@ -383,7 +383,7 @@
+   return artSetBooleanInstanceFromCode(field_idx, obj, new_value, GetReferrer(self), self);
+ }
+ 
+-extern "C" int artSet16InstanceFromCompiledCode(uint32_t field_idx,
++extern "C" ART_RUNTIME_ABI int artSet16InstanceFromCompiledCode(uint32_t field_idx,
+                                                 mirror::Object* obj,
+                                                 uint16_t new_value,
+                                                 Thread* self)
+@@ -391,7 +391,7 @@
+   return artSetCharInstanceFromCode(field_idx, obj, new_value, GetReferrer(self), self);
+ }
+ 
+-extern "C" int artSet8StaticFromCode(uint32_t field_idx,
++extern "C" ART_RUNTIME_ABI int artSet8StaticFromCode(uint32_t field_idx,
+                                      uint32_t new_value,
+                                      ArtMethod* referrer,
+                                      Thread* self)
+@@ -399,7 +399,7 @@
+   return artSetBooleanStaticFromCode(field_idx, new_value, referrer, self);
+ }
+ 
+-extern "C" int artSet16StaticFromCode(uint32_t field_idx,
++extern "C" ART_RUNTIME_ABI int artSet16StaticFromCode(uint32_t field_idx,
+                                       uint16_t new_value,
+                                       ArtMethod* referrer,
+                                       Thread* self)
+@@ -407,7 +407,7 @@
+   return artSetCharStaticFromCode(field_idx, new_value, referrer, self);
+ }
+ 
+-extern "C" int artSet8InstanceFromCode(uint32_t field_idx,
++extern "C" ART_RUNTIME_ABI int artSet8InstanceFromCode(uint32_t field_idx,
+                                        mirror::Object* obj,
+                                        uint8_t new_value,
+                                        ArtMethod* referrer,
+@@ -416,7 +416,7 @@
+   return artSetBooleanInstanceFromCode(field_idx, obj, new_value, referrer, self);
+ }
+ 
+-extern "C" int artSet16InstanceFromCode(uint32_t field_idx,
++extern "C" ART_RUNTIME_ABI int artSet16InstanceFromCode(uint32_t field_idx,
+                                         mirror::Object* obj,
+                                         uint16_t new_value,
+                                         ArtMethod* referrer,
+@@ -434,7 +434,7 @@
+ // Mark the heap reference `obj`. This entry point is used by read
+ // barrier fast path implementations generated by the compiler to mark
+ // an object that is referenced by a field of a gray object.
+-extern "C" mirror::Object* artReadBarrierMark(mirror::Object* obj)
++extern "C" ART_RUNTIME_ABI mirror::Object* artReadBarrierMark(mirror::Object* obj)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   DCHECK(gUseReadBarrier);
+   return ReadBarrier::Mark(obj);
+@@ -443,7 +443,7 @@
+ // Read barrier entrypoint for heap references.
+ // This is the read barrier slow path for instance and static fields
+ // and reference type arrays.
+-extern "C" mirror::Object* artReadBarrierSlow([[maybe_unused]] mirror::Object* ref,
++extern "C" ART_RUNTIME_ABI mirror::Object* artReadBarrierSlow([[maybe_unused]] mirror::Object* ref,
+                                               mirror::Object* obj,
+                                               uint32_t offset)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+@@ -461,7 +461,7 @@
+ }
+ 
+ // Read barrier entrypoint for GC roots.
+-extern "C" mirror::Object* artReadBarrierForRootSlow(GcRoot<mirror::Object>* root)
++extern "C" ART_RUNTIME_ABI mirror::Object* artReadBarrierForRootSlow(GcRoot<mirror::Object>* root)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   DCHECK(gUseReadBarrier);
+   return root->Read();
+diff --git a/art/runtime/entrypoints/quick/quick_fillarray_entrypoints.cc b/art/runtime/entrypoints/quick/quick_fillarray_entrypoints.cc
+--- a/art/runtime/entrypoints/quick/quick_fillarray_entrypoints.cc
++++ b/art/runtime/entrypoints/quick/quick_fillarray_entrypoints.cc
+@@ -24,7 +24,7 @@
+ /*
+  * Handle fill array data by copying appropriate part of dex file into array.
+  */
+-extern "C" int artHandleFillArrayDataFromCode(const Instruction::ArrayDataPayload* payload,
++extern "C" ART_RUNTIME_ABI int artHandleFillArrayDataFromCode(const Instruction::ArrayDataPayload* payload,
+                                               mirror::Array* array,
+                                               Thread* self)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+diff --git a/art/runtime/entrypoints/quick/quick_jni_entrypoints.cc b/art/runtime/entrypoints/quick/quick_jni_entrypoints.cc
+--- a/art/runtime/entrypoints/quick/quick_jni_entrypoints.cc
++++ b/art/runtime/entrypoints/quick/quick_jni_entrypoints.cc
+@@ -42,7 +42,7 @@
+ static_assert(sizeof(jni::LRTSegmentState) == sizeof(uint32_t), "LRTSegmentState size unexpected");
+ static_assert(std::is_trivial<jni::LRTSegmentState>::value, "LRTSegmentState not trivial");
+ 
+-extern "C" void artJniReadBarrier(ArtMethod* method)
++extern "C" ART_RUNTIME_ABI void artJniReadBarrier(ArtMethod* method)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   DCHECK(gUseReadBarrier);
+   mirror::CompressedReference<mirror::Object>* declaring_class =
+@@ -61,7 +61,7 @@
+ }
+ 
+ // Called on entry to JNI, transition out of Runnable and release share of mutator_lock_.
+-extern "C" void artJniMethodStart(Thread* self)
++extern "C" ART_RUNTIME_ABI void artJniMethodStart(Thread* self)
+     UNLOCK_FUNCTION(Locks::mutator_lock_) {
+   if (kIsDebugBuild) {
+     ArtMethod* native_method = *self->GetManagedStack()->GetTopQuickFrame();
+@@ -84,7 +84,7 @@
+ 
+ // TODO: annotalysis disabled as monitor semantics are maintained in Java code.
+ __attribute__((no_sanitize("memtag")))  // TODO(b/305919664)
+-extern "C" void
++extern "C" ART_RUNTIME_ABI void
+ artJniUnlockObject(mirror::Object* locked, Thread* self) NO_THREAD_SAFETY_ANALYSIS
+     REQUIRES(!Roles::uninterruptible_) REQUIRES_SHARED(Locks::mutator_lock_) {
+   // Note: No thread suspension is allowed for successful unlocking, otherwise plain
+@@ -118,7 +118,7 @@
+ // TODO: These should probably be templatized or macro-ized.
+ // Otherwise there's just too much repetitive boilerplate.
+ 
+-extern "C" void artJniMethodEnd(Thread* self) SHARED_LOCK_FUNCTION(Locks::mutator_lock_) {
++extern "C" ART_RUNTIME_ABI void artJniMethodEnd(Thread* self) SHARED_LOCK_FUNCTION(Locks::mutator_lock_) {
+   self->TransitionFromSuspendedToRunnable();
+ 
+   if (kIsDebugBuild) {
+@@ -231,12 +231,12 @@
+   return ret;
+ }
+ 
+-extern "C" void artJniMonitoredMethodStart(Thread* self) UNLOCK_FUNCTION(Locks::mutator_lock_) {
++extern "C" ART_RUNTIME_ABI void artJniMonitoredMethodStart(Thread* self) UNLOCK_FUNCTION(Locks::mutator_lock_) {
+   artJniMethodStart(self);
+   MONITOR_JNI(PaletteNotifyBeginJniInvocation);
+ }
+ 
+-extern "C" void artJniMonitoredMethodEnd(Thread* self) SHARED_LOCK_FUNCTION(Locks::mutator_lock_) {
++extern "C" ART_RUNTIME_ABI void artJniMonitoredMethodEnd(Thread* self) SHARED_LOCK_FUNCTION(Locks::mutator_lock_) {
+   MONITOR_JNI(PaletteNotifyEndJniInvocation);
+   artJniMethodEnd(self);
+ }
+diff --git a/art/runtime/entrypoints/quick/quick_lock_entrypoints.cc b/art/runtime/entrypoints/quick/quick_lock_entrypoints.cc
+--- a/art/runtime/entrypoints/quick/quick_lock_entrypoints.cc
++++ b/art/runtime/entrypoints/quick/quick_lock_entrypoints.cc
+@@ -20,7 +20,7 @@
+ 
+ namespace art HIDDEN {
+ 
+-extern "C" int artLockObjectFromCode(mirror::Object* obj, Thread* self)
++extern "C" ART_RUNTIME_ABI int artLockObjectFromCode(mirror::Object* obj, Thread* self)
+     NO_THREAD_SAFETY_ANALYSIS
+     REQUIRES(!Roles::uninterruptible_)
+     REQUIRES_SHARED(Locks::mutator_lock_) /* EXCLUSIVE_LOCK_FUNCTION(Monitor::monitor_lock_) */ {
+@@ -48,7 +48,7 @@
+   }
+ }
+ 
+-extern "C" int artUnlockObjectFromCode(mirror::Object* obj, Thread* self)
++extern "C" ART_RUNTIME_ABI int artUnlockObjectFromCode(mirror::Object* obj, Thread* self)
+     NO_THREAD_SAFETY_ANALYSIS
+     REQUIRES(!Roles::uninterruptible_)
+     REQUIRES_SHARED(Locks::mutator_lock_) /* UNLOCK_FUNCTION(Monitor::monitor_lock_) */ {
+diff --git a/art/runtime/entrypoints/quick/quick_math_entrypoints.cc b/art/runtime/entrypoints/quick/quick_math_entrypoints.cc
+--- a/art/runtime/entrypoints/quick/quick_math_entrypoints.cc
++++ b/art/runtime/entrypoints/quick/quick_math_entrypoints.cc
+@@ -69,15 +69,15 @@
+ 
+ #pragma clang diagnostic pop
+ 
+-extern "C" int64_t artLmul(int64_t a, int64_t b) {
++extern "C" ART_RUNTIME_ABI int64_t artLmul(int64_t a, int64_t b) {
+   return a * b;
+ }
+ 
+-extern "C" int64_t artLdiv(int64_t a, int64_t b) {
++extern "C" ART_RUNTIME_ABI int64_t artLdiv(int64_t a, int64_t b) {
+   return a / b;
+ }
+ 
+-extern "C" int64_t artLmod(int64_t a, int64_t b) {
++extern "C" ART_RUNTIME_ABI int64_t artLmod(int64_t a, int64_t b) {
+   return a % b;
+ }
+ 
+diff --git a/art/runtime/entrypoints/quick/quick_string_builder_append_entrypoints.cc b/art/runtime/entrypoints/quick/quick_string_builder_append_entrypoints.cc
+--- a/art/runtime/entrypoints/quick/quick_string_builder_append_entrypoints.cc
++++ b/art/runtime/entrypoints/quick/quick_string_builder_append_entrypoints.cc
+@@ -21,7 +21,7 @@
+ 
+ namespace art HIDDEN {
+ 
+-extern "C" mirror::String* artStringBuilderAppend(uint32_t format,
++extern "C" ART_RUNTIME_ABI mirror::String* artStringBuilderAppend(uint32_t format,
+                                                   const uint32_t* args,
+                                                   Thread* self)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+diff --git a/art/runtime/entrypoints/quick/quick_thread_entrypoints.cc b/art/runtime/entrypoints/quick/quick_thread_entrypoints.cc
+--- a/art/runtime/entrypoints/quick/quick_thread_entrypoints.cc
++++ b/art/runtime/entrypoints/quick/quick_thread_entrypoints.cc
+@@ -23,7 +23,7 @@
+ 
+ namespace art HIDDEN {
+ 
+-extern "C" Context* artDeoptimizeIfNeeded(Thread* self, uintptr_t result, bool is_ref)
++extern "C" ART_RUNTIME_ABI Context* artDeoptimizeIfNeeded(Thread* self, uintptr_t result, bool is_ref)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   ScopedQuickEntrypointChecks sqec(self);
+   instrumentation::Instrumentation* instr = Runtime::Current()->GetInstrumentation();
+@@ -39,7 +39,7 @@
+   return context.release();
+ }
+ 
+-extern "C" Context* artTestSuspendFromCode(Thread* self) REQUIRES_SHARED(Locks::mutator_lock_) {
++extern "C" ART_RUNTIME_ABI Context* artTestSuspendFromCode(Thread* self) REQUIRES_SHARED(Locks::mutator_lock_) {
+   // Called when there is a pending checkpoint or suspend request.
+   ScopedQuickEntrypointChecks sqec(self);
+   self->CheckSuspend();
+@@ -54,7 +54,7 @@
+   return context.release();
+ }
+ 
+-extern "C" Context* artImplicitSuspendFromCode(Thread* self) REQUIRES_SHARED(Locks::mutator_lock_) {
++extern "C" ART_RUNTIME_ABI Context* artImplicitSuspendFromCode(Thread* self) REQUIRES_SHARED(Locks::mutator_lock_) {
+   // Called when there is a pending checkpoint or suspend request.
+   ScopedQuickEntrypointChecks sqec(self);
+   self->CheckSuspend(/*implicit=*/ true);
+@@ -69,7 +69,7 @@
+   return context.release();
+ }
+ 
+-extern "C" void artCompileOptimized(ArtMethod* method, Thread* self)
++extern "C" ART_RUNTIME_ABI void artCompileOptimized(ArtMethod* method, Thread* self)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   ScopedQuickEntrypointChecks sqec(self);
+   // It is important this method is not suspended due to:
+diff --git a/art/runtime/entrypoints/quick/quick_throw_entrypoints.cc b/art/runtime/entrypoints/quick/quick_throw_entrypoints.cc
+--- a/art/runtime/entrypoints/quick/quick_throw_entrypoints.cc
++++ b/art/runtime/entrypoints/quick/quick_throw_entrypoints.cc
+@@ -28,7 +28,7 @@
+ namespace art HIDDEN {
+ 
+ // Deliver an exception that's pending on thread helping set up a callee save frame on the way.
+-extern "C" Context* artDeliverPendingExceptionFromCode(Thread* self)
++extern "C" ART_RUNTIME_ABI Context* artDeliverPendingExceptionFromCode(Thread* self)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   ScopedQuickEntrypointChecks sqec(self);
+   std::unique_ptr<Context> context = self->QuickDeliverException();
+@@ -36,7 +36,7 @@
+   return context.release();
+ }
+ 
+-extern "C" Context* artInvokeObsoleteMethod(ArtMethod* method, Thread* self)
++extern "C" ART_RUNTIME_ABI Context* artInvokeObsoleteMethod(ArtMethod* method, Thread* self)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   DCHECK(method->IsObsolete());
+   ScopedQuickEntrypointChecks sqec(self);
+@@ -48,7 +48,7 @@
+ }
+ 
+ // Called by generated code to throw an exception.
+-extern "C" Context* artDeliverExceptionFromCode(mirror::Throwable* exception, Thread* self)
++extern "C" ART_RUNTIME_ABI Context* artDeliverExceptionFromCode(mirror::Throwable* exception, Thread* self)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   /*
+    * exception may be null, in which case this routine should
+@@ -69,7 +69,7 @@
+ }
+ 
+ // Called by generated code to throw a NPE exception.
+-extern "C" Context* artThrowNullPointerExceptionFromCode(Thread* self)
++extern "C" ART_RUNTIME_ABI Context* artThrowNullPointerExceptionFromCode(Thread* self)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   ScopedQuickEntrypointChecks sqec(self);
+   // We come from an explicit check in the generated code. This path is triggered
+@@ -81,7 +81,7 @@
+ }
+ 
+ // Installed by a signal handler to throw a NPE exception.
+-extern "C" Context* artThrowNullPointerExceptionFromSignal(uintptr_t addr, Thread* self)
++extern "C" ART_RUNTIME_ABI Context* artThrowNullPointerExceptionFromSignal(uintptr_t addr, Thread* self)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   ScopedQuickEntrypointChecks sqec(self);
+   ThrowNullPointerExceptionFromDexPC(/* check_address= */ true, addr);
+@@ -91,7 +91,7 @@
+ }
+ 
+ // Called by generated code to throw an arithmetic divide by zero exception.
+-extern "C" Context* artThrowDivZeroFromCode(Thread* self)
++extern "C" ART_RUNTIME_ABI Context* artThrowDivZeroFromCode(Thread* self)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   ScopedQuickEntrypointChecks sqec(self);
+   ThrowArithmeticExceptionDivideByZero();
+@@ -101,7 +101,7 @@
+ }
+ 
+ // Called by generated code to throw an array index out of bounds exception.
+-extern "C" Context* artThrowArrayBoundsFromCode(int index, int length, Thread* self)
++extern "C" ART_RUNTIME_ABI Context* artThrowArrayBoundsFromCode(int index, int length, Thread* self)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   ScopedQuickEntrypointChecks sqec(self);
+   ThrowArrayIndexOutOfBoundsException(index, length);
+@@ -111,7 +111,7 @@
+ }
+ 
+ // Called by generated code to throw a string index out of bounds exception.
+-extern "C" Context* artThrowStringBoundsFromCode(int index, int length, Thread* self)
++extern "C" ART_RUNTIME_ABI Context* artThrowStringBoundsFromCode(int index, int length, Thread* self)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   ScopedQuickEntrypointChecks sqec(self);
+   ThrowStringIndexOutOfBoundsException(index, length);
+@@ -120,7 +120,7 @@
+   return context.release();
+ }
+ 
+-extern "C" Context* artThrowStackOverflowFromCode(Thread* self)
++extern "C" ART_RUNTIME_ABI Context* artThrowStackOverflowFromCode(Thread* self)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   ScopedQuickEntrypointChecks sqec(self);
+   // Throw a stack overflow error for the quick stack. This is needed to throw stack overflow
+@@ -132,7 +132,7 @@
+   return context.release();
+ }
+ 
+-extern "C" Context* artThrowClassCastException(mirror::Class* dest_type,
++extern "C" ART_RUNTIME_ABI Context* artThrowClassCastException(mirror::Class* dest_type,
+                                                mirror::Class* src_type,
+                                                Thread* self)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+@@ -164,7 +164,7 @@
+   return context.release();
+ }
+ 
+-extern "C" Context* artThrowClassCastExceptionForObject(mirror::Object* obj,
++extern "C" ART_RUNTIME_ABI Context* artThrowClassCastExceptionForObject(mirror::Object* obj,
+                                                         mirror::Class* dest_type,
+                                                         Thread* self)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+@@ -172,7 +172,7 @@
+   return artThrowClassCastException(dest_type, obj->GetClass(), self);
+ }
+ 
+-extern "C" Context* artThrowArrayStoreException(mirror::Object* array,
++extern "C" ART_RUNTIME_ABI Context* artThrowArrayStoreException(mirror::Object* array,
+                                                 mirror::Object* value,
+                                                 Thread* self)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+diff --git a/art/runtime/entrypoints/quick/quick_trampoline_entrypoints.cc b/art/runtime/entrypoints/quick/quick_trampoline_entrypoints.cc
+--- a/art/runtime/entrypoints/quick/quick_trampoline_entrypoints.cc
++++ b/art/runtime/entrypoints/quick/quick_trampoline_entrypoints.cc
+@@ -620,7 +620,7 @@
+ 
+ // Returns the 'this' object of a proxy method. This function is only used by StackVisitor. It
+ // allows to use the QuickArgumentVisitor constants without moving all the code in its own module.
+-extern "C" mirror::Object* artQuickGetProxyThisObject(ArtMethod** sp)
++extern "C" ART_RUNTIME_ABI mirror::Object* artQuickGetProxyThisObject(ArtMethod** sp)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   DCHECK((*sp)->IsProxyMethod());
+   return QuickArgumentVisitor::GetThisObjectReference(sp)->AsMirrorPtr();
+@@ -758,7 +758,7 @@
+ }
+ 
+ NO_STACK_PROTECTOR
+-extern "C" uint64_t artQuickToInterpreterBridge(ArtMethod* method, Thread* self, ArtMethod** sp)
++extern "C" ART_RUNTIME_ABI uint64_t artQuickToInterpreterBridge(ArtMethod* method, Thread* self, ArtMethod** sp)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   // Ensure we don't get thread suspension until the object arguments are safely in the shadow
+   // frame.
+@@ -896,7 +896,7 @@
+ // which is responsible for recording callee save registers. We explicitly place into jobjects the
+ // incoming reference arguments (so they survive GC). We invoke the invocation handler, which is a
+ // field within the proxy object, which will box the primitive arguments and deal with error cases.
+-extern "C" uint64_t artQuickProxyInvokeHandler(
++extern "C" ART_RUNTIME_ABI uint64_t artQuickProxyInvokeHandler(
+     ArtMethod* proxy_method, mirror::Object* receiver, Thread* self, ArtMethod** sp)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   DCHECK(proxy_method->IsProxyMethod()) << proxy_method->PrettyMethod();
+@@ -1011,7 +1011,7 @@
+ 
+ // Returning reference argument at position `arg_pos` in Quick stack frame at address `sp`.
+ // NOTE: Only used for testing purposes.
+-EXPORT extern "C" StackReference<mirror::Object>* artQuickGetProxyReferenceArgumentAt(
++EXPORT extern "C" ART_RUNTIME_ABI StackReference<mirror::Object>* artQuickGetProxyReferenceArgumentAt(
+     size_t arg_pos, ArtMethod** sp) REQUIRES_SHARED(Locks::mutator_lock_) {
+   ArtMethod* proxy_method = *sp;
+   ArtMethod* non_proxy_method = proxy_method->GetInterfaceMethodIfProxy(kRuntimePointerSize);
+@@ -1200,7 +1200,7 @@
+ }
+ 
+ // Lazily resolve a method for quick. Called by stub code.
+-extern "C" const void* artQuickResolutionTrampoline(
++extern "C" ART_RUNTIME_ABI const void* artQuickResolutionTrampoline(
+     ArtMethod* called, mirror::Object* receiver, Thread* self, ArtMethod** sp)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   // The resolution trampoline stashes the resolved method into the callee-save frame to transport
+@@ -2043,7 +2043,7 @@
+  * NO_THREAD_SAFETY_ANALYSIS: Depending on the use case, the trampoline may
+  * or may not lock a synchronization object and transition out of Runnable.
+  */
+-extern "C" const void* artQuickGenericJniTrampoline(Thread* self,
++extern "C" ART_RUNTIME_ABI const void* artQuickGenericJniTrampoline(Thread* self,
+                                                     ArtMethod** managed_sp,
+                                                     uintptr_t* reserved_area)
+     REQUIRES_SHARED(Locks::mutator_lock_) NO_THREAD_SAFETY_ANALYSIS {
+@@ -2159,7 +2159,7 @@
+  * Is called after the native JNI code. Responsible for cleanup (handle scope, saved state) and
+  * unlocking.
+  */
+-extern "C" uint64_t artQuickGenericJniEndTrampoline(Thread* self,
++extern "C" ART_RUNTIME_ABI uint64_t artQuickGenericJniEndTrampoline(Thread* self,
+                                                     jvalue result,
+                                                     uint64_t result_f) {
+   // We're here just back from a native call. We don't have the shared mutator lock at this point
+@@ -2251,19 +2251,19 @@
+ #undef EXPLICIT_INVOKE_COMMON_TEMPLATE_DECL
+ 
+ // See comments in runtime_support_asm.S
+-extern "C" TwoWordReturn artInvokeInterfaceTrampolineWithAccessCheck(
++extern "C" ART_RUNTIME_ABI TwoWordReturn artInvokeInterfaceTrampolineWithAccessCheck(
+     uint32_t method_idx, mirror::Object* this_object, Thread* self, ArtMethod** sp)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   return artInvokeCommon<kInterface>(method_idx, this_object, self, sp);
+ }
+ 
+-extern "C" TwoWordReturn artInvokeDirectTrampolineWithAccessCheck(
++extern "C" ART_RUNTIME_ABI TwoWordReturn artInvokeDirectTrampolineWithAccessCheck(
+     uint32_t method_idx, mirror::Object* this_object, Thread* self, ArtMethod** sp)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   return artInvokeCommon<kDirect>(method_idx, this_object, self, sp);
+ }
+ 
+-extern "C" TwoWordReturn artInvokeStaticTrampolineWithAccessCheck(
++extern "C" ART_RUNTIME_ABI TwoWordReturn artInvokeStaticTrampolineWithAccessCheck(
+     uint32_t method_idx, [[maybe_unused]] mirror::Object* this_object, Thread* self, ArtMethod** sp)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   // For static, this_object is not required and may be random garbage. Don't pass it down so that
+@@ -2271,13 +2271,13 @@
+   return artInvokeCommon<kStatic>(method_idx, nullptr, self, sp);
+ }
+ 
+-extern "C" TwoWordReturn artInvokeSuperTrampolineWithAccessCheck(
++extern "C" ART_RUNTIME_ABI TwoWordReturn artInvokeSuperTrampolineWithAccessCheck(
+     uint32_t method_idx, mirror::Object* this_object, Thread* self, ArtMethod** sp)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   return artInvokeCommon<kSuper>(method_idx, this_object, self, sp);
+ }
+ 
+-extern "C" TwoWordReturn artInvokeVirtualTrampolineWithAccessCheck(
++extern "C" ART_RUNTIME_ABI TwoWordReturn artInvokeVirtualTrampolineWithAccessCheck(
+     uint32_t method_idx, mirror::Object* this_object, Thread* self, ArtMethod** sp)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   return artInvokeCommon<kVirtual>(method_idx, this_object, self, sp);
+@@ -2285,7 +2285,7 @@
+ 
+ // Determine target of interface dispatch. The interface method and this object are known non-null.
+ // The interface method is the method returned by the dex cache in the conflict trampoline.
+-extern "C" TwoWordReturn artInvokeInterfaceTrampoline(ArtMethod* interface_method,
++extern "C" ART_RUNTIME_ABI TwoWordReturn artInvokeInterfaceTrampoline(ArtMethod* interface_method,
+                                                       mirror::Object* raw_this_object,
+                                                       Thread* self,
+                                                       ArtMethod** sp)
+@@ -2405,7 +2405,7 @@
+ }
+ 
+ // Returns uint64_t representing raw bits from JValue.
+-extern "C" uint64_t artInvokePolymorphic(mirror::Object* raw_receiver, Thread* self, ArtMethod** sp)
++extern "C" ART_RUNTIME_ABI uint64_t artInvokePolymorphic(mirror::Object* raw_receiver, Thread* self, ArtMethod** sp)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   ScopedQuickEntrypointChecks sqec(self);
+   DCHECK(raw_receiver != nullptr);
+@@ -2528,7 +2528,7 @@
+   return NanBoxResultIfNeeded(result.GetJ(), shorty[0]);
+ }
+ 
+-extern "C" uint64_t artInvokePolymorphicWithHiddenReceiver(mirror::Object* raw_receiver,
++extern "C" ART_RUNTIME_ABI uint64_t artInvokePolymorphicWithHiddenReceiver(mirror::Object* raw_receiver,
+                                                            Thread* self,
+                                                            ArtMethod** sp)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+@@ -2629,7 +2629,7 @@
+ }
+ 
+ // Returns uint64_t representing raw bits from JValue.
+-extern "C" uint64_t artInvokeCustom(uint32_t call_site_idx, Thread* self, ArtMethod** sp)
++extern "C" ART_RUNTIME_ABI uint64_t artInvokeCustom(uint32_t call_site_idx, Thread* self, ArtMethod** sp)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   ScopedQuickEntrypointChecks sqec(self);
+   DCHECK_EQ(*sp, Runtime::Current()->GetCalleeSaveMethod(CalleeSaveType::kSaveRefsAndArgs));
+@@ -2687,14 +2687,14 @@
+   return NanBoxResultIfNeeded(result.GetJ(), shorty[0]);
+ }
+ 
+-extern "C" void artJniMethodEntryHook(Thread* self)
++extern "C" ART_RUNTIME_ABI void artJniMethodEntryHook(Thread* self)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   instrumentation::Instrumentation* instr = Runtime::Current()->GetInstrumentation();
+   ArtMethod* method = *self->GetManagedStack()->GetTopQuickFrame();
+   instr->MethodEnterEvent(self, method);
+ }
+ 
+-extern "C" Context* artMethodEntryHook(ArtMethod* method, Thread* self, ArtMethod** sp)
++extern "C" ART_RUNTIME_ABI Context* artMethodEntryHook(ArtMethod* method, Thread* self, ArtMethod** sp)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   ScopedQuickEntrypointChecks sqec(self);
+   instrumentation::Instrumentation* instr = Runtime::Current()->GetInstrumentation();
+@@ -2721,7 +2721,7 @@
+   return nullptr;
+ }
+ 
+-extern "C" Context* artMethodExitHook(Thread* self,
++extern "C" ART_RUNTIME_ABI Context* artMethodExitHook(Thread* self,
+                                       ArtMethod** sp,
+                                       uint64_t* gpr_result,
+                                       uint64_t* fpr_result,
+@@ -2805,7 +2805,7 @@
+   return nullptr;
+ }
+ 
+-extern "C" void artRecordLongRunningMethodTraceEvent(ArtMethod* method, Thread* self, bool is_entry)
++extern "C" ART_RUNTIME_ABI void artRecordLongRunningMethodTraceEvent(ArtMethod* method, Thread* self, bool is_entry)
+     REQUIRES_SHARED(Locks::mutator_lock_) {
+   TraceProfiler::FlushBufferAndRecordTraceEvent(method, self, is_entry);
+ }
+diff --git a/art/runtime/entrypoints/quick/runtime_entrypoints_list.h b/art/runtime/entrypoints/quick/runtime_entrypoints_list.h
+--- a/art/runtime/entrypoints/quick/runtime_entrypoints_list.h
++++ b/art/runtime/entrypoints/quick/runtime_entrypoints_list.h
+@@ -439,7 +439,7 @@
+ // Define a macro that will extract information from RUNTIME_ENTRYPOINT_LIST to create a function
+ // declaration.
+ #define ENTRYPOINT_ENUM(name, attr, rettype, ...) \
+-  extern "C" rettype name(__VA_ARGS__) attr;
++  extern "C" ART_RUNTIME_ABI rettype name(__VA_ARGS__) attr;
+ 
+ // Declare all C++ quick entrypoints.
+ RUNTIME_ENTRYPOINT_LIST(ENTRYPOINT_ENUM)
+diff --git a/art/runtime/entrypoints/runtime_asm_entrypoints.h b/art/runtime/entrypoints/runtime_asm_entrypoints.h
+--- a/art/runtime/entrypoints/runtime_asm_entrypoints.h
++++ b/art/runtime/entrypoints/runtime_asm_entrypoints.h
+@@ -27,65 +27,65 @@
+ class ArtMethod;
+ class Thread;
+ 
+-extern "C" void* art_jni_dlsym_lookup_stub(JNIEnv*, jobject);
++extern "C" ART_RUNTIME_ABI void* art_jni_dlsym_lookup_stub(JNIEnv*, jobject);
+ static inline const void* GetJniDlsymLookupStub() {
+   return reinterpret_cast<const void*>(art_jni_dlsym_lookup_stub);
+ }
+ 
+-extern "C" void* art_jni_dlsym_lookup_critical_stub(JNIEnv*, jobject);
++extern "C" ART_RUNTIME_ABI void* art_jni_dlsym_lookup_critical_stub(JNIEnv*, jobject);
+ static inline const void* GetJniDlsymLookupCriticalStub() {
+   return reinterpret_cast<const void*>(art_jni_dlsym_lookup_critical_stub);
+ }
+ 
+ // Return the address of quick stub code for handling IMT conflicts.
+-extern "C" void art_quick_imt_conflict_trampoline(ArtMethod*);
++extern "C" ART_RUNTIME_ABI void art_quick_imt_conflict_trampoline(ArtMethod*);
+ static inline const void* GetQuickImtConflictStub() {
+   return reinterpret_cast<const void*>(art_quick_imt_conflict_trampoline);
+ }
+ 
+ // Return the address of quick stub code for bridging from quick code to the interpreter.
+-extern "C" void art_quick_to_interpreter_bridge(ArtMethod*);
++extern "C" ART_RUNTIME_ABI void art_quick_to_interpreter_bridge(ArtMethod*);
+ static inline const void* GetQuickToInterpreterBridge() {
+   return reinterpret_cast<const void*>(art_quick_to_interpreter_bridge);
+ }
+ 
+ // Return the address of stub code for attempting to invoke an obsolete method.
+-extern "C" void art_invoke_obsolete_method_stub(ArtMethod*);
++extern "C" ART_RUNTIME_ABI void art_invoke_obsolete_method_stub(ArtMethod*);
+ static inline const void* GetInvokeObsoleteMethodStub() {
+   return reinterpret_cast<const void*>(art_invoke_obsolete_method_stub);
+ }
+ 
+ // Return the address of quick stub code for handling JNI calls.
+-extern "C" void art_quick_generic_jni_trampoline(ArtMethod*);
++extern "C" ART_RUNTIME_ABI void art_quick_generic_jni_trampoline(ArtMethod*);
+ static inline const void* GetQuickGenericJniStub() {
+   return reinterpret_cast<const void*>(art_quick_generic_jni_trampoline);
+ }
+ 
+ // Return the address of quick stub code for handling transitions into the proxy invoke handler.
+-extern "C" void art_quick_proxy_invoke_handler();
++extern "C" ART_RUNTIME_ABI void art_quick_proxy_invoke_handler();
+ static inline const void* GetQuickProxyInvokeHandler() {
+   return reinterpret_cast<const void*>(art_quick_proxy_invoke_handler);
+ }
+ 
+ // Return the address of quick stub code for resolving a method at first call.
+-extern "C" void art_quick_resolution_trampoline(ArtMethod*);
++extern "C" ART_RUNTIME_ABI void art_quick_resolution_trampoline(ArtMethod*);
+ static inline const void* GetQuickResolutionStub() {
+   return reinterpret_cast<const void*>(art_quick_resolution_trampoline);
+ }
+ 
+ // Entry point for quick code that performs deoptimization.
+-extern "C" void art_quick_deoptimize();
++extern "C" ART_RUNTIME_ABI void art_quick_deoptimize();
+ static inline const void* GetQuickDeoptimizationEntryPoint() {
+   return reinterpret_cast<const void*>(art_quick_deoptimize);
+ }
+ 
+ // Stub to deoptimize from compiled code.
+-extern "C" void art_quick_deoptimize_from_compiled_code(DeoptimizationKind);
++extern "C" ART_RUNTIME_ABI void art_quick_deoptimize_from_compiled_code(DeoptimizationKind);
+ 
+-extern "C" void* art_quick_string_builder_append(uint32_t format);
+-extern "C" void art_quick_compile_optimized(ArtMethod*, Thread*);
+-extern "C" void art_quick_method_entry_hook(ArtMethod*, Thread*);
+-extern "C" int32_t art_quick_method_exit_hook(Thread*, ArtMethod*, uint64_t*, uint64_t*);
++extern "C" ART_RUNTIME_ABI void* art_quick_string_builder_append(uint32_t format);
++extern "C" ART_RUNTIME_ABI void art_quick_compile_optimized(ArtMethod*, Thread*);
++extern "C" ART_RUNTIME_ABI void art_quick_method_entry_hook(ArtMethod*, Thread*);
++extern "C" ART_RUNTIME_ABI int32_t art_quick_method_exit_hook(Thread*, ArtMethod*, uint64_t*, uint64_t*);
+ 
+ }  // namespace art
+ 
+diff --git a/art/runtime/fault_handler.cc b/art/runtime/fault_handler.cc
+--- a/art/runtime/fault_handler.cc
++++ b/art/runtime/fault_handler.cc
+@@ -249,6 +249,11 @@
+ }
+ 
+ bool FaultManager::HandleSigbusFault(int sig, siginfo_t* info, [[maybe_unused]] void* context) {
++#ifdef _WIN32
++  // Windows delivery handles native access violations, not Linux userfaultfd SIGBUS.
++  UNUSED(sig, info, context);
++  return false;
++#else
+   DCHECK_EQ(sig, SIGBUS);
+   if (VLOG_IS_ON(signals)) {
+     PrintSignalInfo(VLOG_STREAM(signals) << "Handling SIGBUS fault:\n", info);
+@@ -265,6 +270,7 @@
+   // Set a breakpoint in this function to catch unhandled signals.
+   art_sigbus_fault();
+   return false;
++#endif
+ }
+ 
+ inline void FaultManager::CheckForUnrecognizedImplicitSuspendCheckInBootImage(
+diff --git a/art/runtime/gc/heap.cc b/art/runtime/gc/heap.cc
+--- a/art/runtime/gc/heap.cc
++++ b/art/runtime/gc/heap.cc
+@@ -436,6 +436,18 @@
+   }
+ 
+   LOG(INFO) << "Using " << foreground_collector_type_ << " GC.";
++#ifdef _WIN32
++  CHECK(!gUseUserfaultfd) << "Windows requires the non-userfaultfd collector profile";
++  CHECK(foreground_collector_type_ == kCollectorTypeSS ||
++        foreground_collector_type_ == kCollectorTypeMS ||
++        foreground_collector_type_ == kCollectorTypeCMS)
++      << "Unsupported Windows foreground collector";
++  CHECK(background_collector_type_ == kCollectorTypeSS ||
++        background_collector_type_ == kCollectorTypeMS ||
++        background_collector_type_ == kCollectorTypeCMS ||
++        background_collector_type_ == kCollectorTypeHomogeneousSpaceCompact)
++      << "Unsupported Windows background collector";
++#endif
+   if (gUseUserfaultfd) {
+     CHECK_EQ(foreground_collector_type_, kCollectorTypeCMC);
+     CHECK_EQ(background_collector_type_, kCollectorTypeCMCBackground);
+@@ -443,10 +455,12 @@
+     // This ensures that userfaultfd syscall is done before any seccomp filter is installed.
+     // TODO(b/266731037): Remove this when we no longer need to collect metric on userfaultfd
+     // support.
++#ifndef _WIN32
+     auto [uffd_supported, minor_fault_supported] = collector::MarkCompact::GetUffdAndMinorFault();
+     // The check is just to ensure that compiler doesn't eliminate the function call above.
+     // Userfaultfd support is certain to be there if its minor-fault feature is supported.
+     CHECK_IMPLIES(minor_fault_supported, uffd_supported);
++#endif
+   }
+ 
+   if (gUseReadBarrier) {
+@@ -836,6 +850,7 @@
+       semi_space_collector_ = new collector::SemiSpace(this);
+       garbage_collectors_.push_back(semi_space_collector_);
+     }
++#ifndef _WIN32
+     if (MayUseCollector(kCollectorTypeCMC)) {
+       mark_compact_ = new collector::MarkCompact(this);
+       garbage_collectors_.push_back(mark_compact_);
+@@ -844,6 +859,7 @@
+         garbage_collectors_.push_back(young_mark_compact_);
+       }
+     }
++#endif
+     if (MayUseCollector(kCollectorTypeCC)) {
+       concurrent_copying_collector_ = new collector::ConcurrentCopying(this,
+                                                                        /*young_gen=*/false,
+@@ -3933,7 +3949,11 @@
+     DCHECK(gUseUserfaultfd);
+     DCHECK_NE(mark_compact_, nullptr);
+     DCHECK_NE(bump_pointer_space_, nullptr);
++#ifdef _WIN32
++    LOG(FATAL) << "CMC growth-limit changes are unsupported on Windows";
++#else
+     mark_compact_->ClampGrowthLimit(capacity_);
++#endif
+   }
+   // This space isn't added for performance reasons.
+   if (main_space_backup_.get() != nullptr) {
+@@ -4786,6 +4806,18 @@
+   next_gc_type_ = NonStickyGcType();  // Always start with a full gc.
+ 
+   LOG(INFO) << "Using " << foreground_collector_type_ << " GC.";
++#ifdef _WIN32
++  CHECK(!gUseUserfaultfd) << "Windows requires the non-userfaultfd collector profile";
++  CHECK(foreground_collector_type_ == kCollectorTypeSS ||
++        foreground_collector_type_ == kCollectorTypeMS ||
++        foreground_collector_type_ == kCollectorTypeCMS)
++      << "Unsupported Windows foreground collector";
++  CHECK(background_collector_type_ == kCollectorTypeSS ||
++        background_collector_type_ == kCollectorTypeMS ||
++        background_collector_type_ == kCollectorTypeCMS ||
++        background_collector_type_ == kCollectorTypeHomogeneousSpaceCompact)
++      << "Unsupported Windows background collector";
++#endif
+   if (gUseUserfaultfd) {
+     DCHECK_NE(mark_compact_, nullptr);
+     mark_compact_->CreateUserfaultfd(/*post_fork*/true);
+diff --git a/art/runtime/gc/verification.cc b/art/runtime/gc/verification.cc
+--- a/art/runtime/gc/verification.cc
++++ b/art/runtime/gc/verification.cc
+@@ -15,6 +15,9 @@
+  */
+ 
+ #include "verification-inl.h"
++#ifdef _WIN32
++#include "file_platform.h"
++#endif
+ 
+ #include <iomanip>
+ #include <sstream>
+@@ -36,6 +39,17 @@
+   std::ostringstream oss;
+   oss << " adjacent_ram=";
+ 
++#ifdef _WIN32
++  std::vector<uintptr_t> snapshot((2 * bytes + sizeof(uintptr_t) - 1) / sizeof(uintptr_t));
++  if (!windows::ReadProcessBytes(dump_start, snapshot.data(), 2 * bytes)) {
++    oss << "unaccessible";
++    return oss.str();
++  }
++  const uintptr_t address_marker = addr;
++  const uintptr_t* original_start = dump_start;
++  dump_start = snapshot.data();
++  dump_end = dump_start + snapshot.size();
++#else
+   {
+     // Check if the RAM is accessible.
+     android::base::unique_fd read_fd, write_fd;
+@@ -50,8 +64,14 @@
+     }
+   }
+ 
++#endif
+   for (const uintptr_t* p = dump_start; p < dump_end; ++p) {
+-    if (p == reinterpret_cast<uintptr_t*>(addr)) {
++#ifdef _WIN32
++    const bool at_address = reinterpret_cast<uintptr_t>(original_start) + (p - dump_start) * sizeof(uintptr_t) == address_marker;
++#else
++    const bool at_address = p == reinterpret_cast<uintptr_t*>(addr);
++#endif
++    if (at_address) {
+       // Marker of where the address is.
+       oss << "|";
+     }
+diff --git a/art/runtime/hprof/hprof.cc b/art/runtime/hprof/hprof.cc
+--- a/art/runtime/hprof/hprof.cc
++++ b/art/runtime/hprof/hprof.cc
+@@ -29,7 +29,9 @@
+ #include <stdio.h>
+ #include <string.h>
+ #include <sys/time.h>
++#ifndef _WIN32
+ #include <sys/uio.h>
++#endif
+ #include <time.h>
+ #include <unistd.h>
+ 
+@@ -762,7 +764,11 @@
+         return false;
+       }
+     } else {
++#ifdef _WIN32
++      out_fd = open(filename_.c_str(), O_WRONLY | O_CREAT | O_TRUNC | _O_NOINHERIT | _O_BINARY, 0644);
++#else
+       out_fd = open(filename_.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
++#endif
+       if (out_fd < 0) {
+         ThrowRuntimeException("Couldn't dump heap; open(\"%s\") failed: %s", filename_.c_str(),
+                               strerror(errno));
+diff --git a/art/runtime/interpreter/mterp/nterp.cc b/art/runtime/interpreter/mterp/nterp.cc
+--- a/art/runtime/interpreter/mterp/nterp.cc
++++ b/art/runtime/interpreter/mterp/nterp.cc
+@@ -35,7 +35,7 @@
+ namespace interpreter {
+ 
+ bool IsNterpSupported() {
+-#ifdef ART_USE_RESTRICTED_MODE
++#if defined(ART_USE_RESTRICTED_MODE) || defined(_WIN32)
+   // TODO(Simulator): Support Nterp.
+   // Nterp uses the native stack and quick stack frame layout; this will be a complication
+   // for the simulator mode. We should use switch interpreter only for now.
+@@ -78,14 +78,24 @@
+ extern "C" void EndExecuteNterpImpl() REQUIRES_SHARED(Locks::mutator_lock_);
+ 
+ const void* GetNterpEntryPoint() {
++#ifdef _WIN32
++  return nullptr;  // No nterp code is present in the Windows switch-interpreter profile.
++#else
+   return reinterpret_cast<const void*>(interpreter::ExecuteNterpImpl);
++
++#endif
+ }
+ 
+ ArrayRef<const uint8_t> NterpImpl() {
++#ifdef _WIN32
++  return {};  // Empty code range for an explicitly unsupported interpreter.
++#else
+   const uint8_t* entry_point = reinterpret_cast<const uint8_t*>(ExecuteNterpImpl);
+   size_t size = reinterpret_cast<const uint8_t*>(EndExecuteNterpImpl) - entry_point;
+   const uint8_t* code = reinterpret_cast<const uint8_t*>(EntryPointToCodePointer(entry_point));
+   return ArrayRef<const uint8_t>(code, size);
++
++#endif
+ }
+ 
+ // Another entrypoint, which does a clinit check at entry.
+@@ -93,20 +103,33 @@
+ extern "C" void EndExecuteNterpWithClinitImpl() REQUIRES_SHARED(Locks::mutator_lock_);
+ 
+ const void* GetNterpWithClinitEntryPoint() {
++#ifdef _WIN32
++  return nullptr;  // No nterp code is present in the Windows switch-interpreter profile.
++#else
+   return reinterpret_cast<const void*>(interpreter::ExecuteNterpWithClinitImpl);
++
++#endif
+ }
+ 
+ ArrayRef<const uint8_t> NterpWithClinitImpl() {
++#ifdef _WIN32
++  return {};  // Empty code range for an explicitly unsupported interpreter.
++#else
+   const uint8_t* entry_point = reinterpret_cast<const uint8_t*>(ExecuteNterpWithClinitImpl);
+   size_t size = reinterpret_cast<const uint8_t*>(EndExecuteNterpWithClinitImpl) - entry_point;
+   const uint8_t* code = reinterpret_cast<const uint8_t*>(EntryPointToCodePointer(entry_point));
+   return ArrayRef<const uint8_t>(code, size);
++
++#endif
+ }
+ 
+ /*
+  * Verify some constants used by the nterp interpreter.
+  */
+ void CheckNterpAsmConstants() {
++#ifdef _WIN32
++  CHECK(!IsNterpSupported());
++#else
+   /*
+    * If we're using computed goto instruction transitions, make sure
+    * none of the handlers overflows the byte limit.  This won't tell
+@@ -121,6 +144,8 @@
+     LOG(FATAL) << "ERROR: unexpected asm interp size " << interp_size
+                << "(did an instruction handler exceed " << width << " bytes?)";
+   }
++
++#endif
+ }
+ 
+ inline void UpdateHotness(ArtMethod* method) REQUIRES_SHARED(Locks::mutator_lock_) {
+diff --git a/art/runtime/jit/jit.cc b/art/runtime/jit/jit.cc
+--- a/art/runtime/jit/jit.cc
++++ b/art/runtime/jit/jit.cc
+@@ -17,13 +17,16 @@
+ #include "jit.h"
+ 
+ #include <dlfcn.h>
++#ifndef _WIN32
+ #include <sys/resource.h>
++#endif
+ 
+ #include "app_info.h"
+ #include "art_method-inl.h"
+ #include "base/file_utils.h"
+ #include "base/logging.h"  // For VLOG.
+ #include "base/memfd.h"
++#include "base/mman.h"
+ #include "base/memory_tool.h"
+ #include "base/pointer_size.h"
+ #include "base/runtime_debug.h"
+@@ -97,6 +100,11 @@
+       fd_methods_size_(0) {}
+ 
+ std::unique_ptr<Jit> Jit::Create(JitCodeCache* code_cache, JitOptions* options) {
++#ifdef _WIN32
++  LOG(ERROR) << "JIT compilation is unsupported in the Windows interpreter profile";
++  UNUSED(code_cache, options);
++  return nullptr;
++#else
+   jit_compiler_ = jit_create();
+   std::unique_ptr<Jit> jit(new Jit(code_cache, options));
+ 
+@@ -132,6 +140,7 @@
+   jit->DumpTypeInfoForLoadedTypes(Runtime::Current()->GetClassLinker());
+ 
+   return jit;
++#endif
+ }
+ 
+ 
+@@ -345,7 +354,7 @@
+   }
+ }
+ 
+-extern "C" void art_quick_osr_stub(void** stack,
++extern "C" ART_RUNTIME_ABI void art_quick_osr_stub(void** stack,
+                                    size_t stack_size_in_bytes,
+                                    const uint8_t* native_pc,
+                                    JValue* result,
+@@ -522,6 +531,10 @@
+ }
+ 
+ void Jit::NotifyZygoteCompilationDone() {
++#ifdef _WIN32
++  LOG(FATAL) << "JIT/zygote code sharing is unsupported in the Windows interpreter profile";
++  UNREACHABLE();
++#else
+   if (fd_methods_ == -1) {
+     return;
+   }
+@@ -645,6 +658,8 @@
+   // Mark that compilation of boot classpath is done, and memory can now be
+   // shared. Other processes will pick up this information.
+   code_cache_->GetZygoteMap()->SetCompilationState(ZygoteCompilationState::kNotifiedOk);
++
++#endif
+ }
+ 
+ class JitCompileTask final : public Task {
+@@ -722,6 +737,12 @@
+ // This information can be used to know whether MADV_DONTNEED will make
+ // following accesses repopulate the memory or return zero.
+ static bool IsAddressKnownBackedByFileOrShared(const void* addr) {
++#ifdef _WIN32
++  // The Windows backend owns private mappings and does not promise that file
++  // discard will repopulate their contents. Conservatively skip this optimization.
++  UNUSED(addr);
++  return false;
++#else
+   // We use the Linux pagemap interface for knowing if an address is backed
+   // by a file or is shared. See:
+   // https://www.kernel.org/doc/Documentation/vm/pagemap.txt
+@@ -742,6 +763,8 @@
+   // From https://www.kernel.org/doc/Documentation/vm/pagemap.txt:
+   //  * Bit  61    page is file-page or shared-anon (since 3.5)
+   return (flags & (1LL << 61)) != 0;
++
++#endif
+ }
+ 
+ /**
+@@ -957,6 +980,10 @@
+ }
+ 
+ void Jit::MapBootImageMethods() {
++#ifdef _WIN32
++  LOG(FATAL) << "JIT/zygote code sharing is unsupported in the Windows interpreter profile";
++  UNREACHABLE();
++#else
+   if (Runtime::Current()->IsJavaDebuggable()) {
+     LOG(INFO) << "Not mapping boot image methods due to process being debuggable";
+     return;
+@@ -1076,6 +1103,8 @@
+   }
+ 
+   LOG(INFO) << "Successfully mapped boot image methods";
++
++#endif
+ }
+ 
+ bool Jit::InZygoteUsingJit() {
+@@ -1084,6 +1113,10 @@
+ }
+ 
+ void Jit::CreateThreadPool() {
++#ifdef _WIN32
++  LOG(FATAL) << "JIT/zygote code sharing is unsupported in the Windows interpreter profile";
++  UNREACHABLE();
++#else
+   // There is a DCHECK in the 'AddSamples' method to ensure the tread pool
+   // is not null when we instrument.
+ 
+@@ -1187,6 +1220,8 @@
+       fd_methods_size_ = total_capacity;
+     }
+   }
++
++#endif
+ }
+ 
+ void Jit::RegisterDexFiles(const std::vector<std::unique_ptr<const DexFile>>& dex_files,
+diff --git a/art/runtime/jit/profile_saver.cc b/art/runtime/jit/profile_saver.cc
+--- a/art/runtime/jit/profile_saver.cc
++++ b/art/runtime/jit/profile_saver.cc
+@@ -15,9 +15,14 @@
+  */
+ 
+ #include "profile_saver.h"
++#ifdef _WIN32
++#include "file_platform.h"
++#endif
+ 
+ #include <fcntl.h>
++#ifndef _WIN32
+ #include <sys/resource.h>
++#endif
+ #include <sys/stat.h>
+ #include <sys/types.h>
+ #include <unistd.h>
+@@ -1224,11 +1229,18 @@
+     resolved_locations_it->second.reserve(locations.size());
+ 
+     for (const auto& location : locations) {
++#ifdef _WIN32
++      std::string location_real;
++      if (windows::CanonicalPath(location, &location_real)) {
++        resolved_locations_it->second.emplace_back(std::move(location_real));
++      }
++#else
+       UniqueCPtr<const char[]> location_real(realpath(location.c_str(), nullptr));
+       // Note that it's ok if we cannot get the real path.
+       if (location_real != nullptr) {
+         resolved_locations_it->second.emplace_back(location_real.get());
+       }
++#endif
+     }
+   }
+ 
+diff --git a/art/runtime/jni/java_vm_ext.cc b/art/runtime/jni/java_vm_ext.cc
+--- a/art/runtime/jni/java_vm_ext.cc
++++ b/art/runtime/jni/java_vm_ext.cc
+@@ -397,7 +397,7 @@
+   }
+ 
+   static void UnloadLibraries(JavaVM* vm, const std::vector<SharedLibrary*>& libraries) {
+-    using JNI_OnUnloadFn = void(*)(JavaVM*, void*);
++    using JNI_OnUnloadFn = void(ART_RUNTIME_ABI *)(JavaVM*, void*);
+     for (SharedLibrary* library : libraries) {
+       void* const sym = library->FindSymbol("JNI_OnUnload", nullptr, android::kJNICallTypeRegular);
+       if (sym == nullptr) {
+@@ -1132,7 +1132,7 @@
+     self->SetClassLoaderOverride(class_loader);
+ 
+     VLOG(jni) << "[Calling JNI_OnLoad in \"" << path << "\"]";
+-    using JNI_OnLoadFn = int(*)(JavaVM*, void*);
++    using JNI_OnLoadFn = int(ART_RUNTIME_ABI *)(JavaVM*, void*);
+     JNI_OnLoadFn jni_on_load = reinterpret_cast<JNI_OnLoadFn>(sym);
+     int version = (*jni_on_load)(this, nullptr);
+ 
+diff --git a/art/runtime/native/dalvik_system_DexFile.cc b/art/runtime/native/dalvik_system_DexFile.cc
+--- a/art/runtime/native/dalvik_system_DexFile.cc
++++ b/art/runtime/native/dalvik_system_DexFile.cc
+@@ -354,6 +354,11 @@
+   if (!kIsTargetAndroid) {
+     return false;
+   }
++#ifdef _WIN32
++  // Windows uses the hosted ART path, whose existing check above returns false.
++  // Do not invent a Unix UID or apply Android root/system/shell exemptions.
++  return false;
++#else
+   const int uid = getuid();
+   // The following UIDs are exempted:
+   // * Root (0): root processes always have write access to files.
+@@ -362,6 +367,7 @@
+   // * Shell (2000): directly calling dalvikvm/app_process in ADB shell
+   //   to run JARs with CLI is allowed.
+   return uid != 0 && uid != 1000 && uid != 2000;
++#endif
+ }
+ 
+ // TODO(calin): clean up the unused parameters (here and in libcore).
+diff --git a/art/runtime/native/jdk_internal_misc_Unsafe.cc b/art/runtime/native/jdk_internal_misc_Unsafe.cc
+--- a/art/runtime/native/jdk_internal_misc_Unsafe.cc
++++ b/art/runtime/native/jdk_internal_misc_Unsafe.cc
+@@ -37,6 +37,10 @@
+ #include "scoped_fast_native_object_access-inl.h"
+ #include "well_known_classes-inl.h"
+ 
++#ifdef _WIN32
++#include "thread_platform.h"
++#endif
++
+ namespace art HIDDEN {
+ 
+ namespace {
+@@ -276,7 +280,11 @@
+ }
+ 
+ static jint Unsafe_pageSize([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jobject ob) {
++#ifdef _WIN32
++  return windows::NativePageSize();
++#else
+   return sysconf(_SC_PAGESIZE);
++#endif
+ }
+ 
+ static jlong Unsafe_allocateMemory(JNIEnv* env, jobject, jlong bytes) {
+diff --git a/art/runtime/native/sun_misc_Unsafe.cc b/art/runtime/native/sun_misc_Unsafe.cc
+--- a/art/runtime/native/sun_misc_Unsafe.cc
++++ b/art/runtime/native/sun_misc_Unsafe.cc
+@@ -36,6 +36,10 @@
+ #include "scoped_fast_native_object_access-inl.h"
+ #include "well_known_classes-inl.h"
+ 
++#ifdef _WIN32
++#include "thread_platform.h"
++#endif
++
+ namespace art HIDDEN {
+ 
+ static jboolean Unsafe_compareAndSwapInt(JNIEnv* env, jobject, jobject javaObj, jlong offset,
+@@ -224,7 +228,11 @@
+ }
+ 
+ static jint Unsafe_pageSize([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jobject ob) {
++#ifdef _WIN32
++  return windows::NativePageSize();
++#else
+   return sysconf(_SC_PAGESIZE);
++#endif
+ }
+ 
+ static jlong Unsafe_allocateMemory(JNIEnv* env, jobject, jlong bytes) {
+diff --git a/art/runtime/nterp_helpers.cc b/art/runtime/nterp_helpers.cc
+--- a/art/runtime/nterp_helpers.cc
++++ b/art/runtime/nterp_helpers.cc
+@@ -223,7 +223,12 @@
+ uintptr_t NterpGetCatchHandler() {
+   // Nterp uses the same landing pad for all exceptions. The dex_pc_ptr set before
+   // longjmp will actually be used to jmp to the catch handler.
++#ifdef _WIN32
++  LOG(FATAL) << "Nterp exception landing pads are unavailable in the Windows switch interpreter";
++  UNREACHABLE();
++#else
+   return reinterpret_cast<uintptr_t>(artNterpAsmInstructionEnd);
++#endif
+ }
+ 
+ bool CanMethodUseNterp(ArtMethod* method, InstructionSet isa) {
+diff --git a/art/runtime/oat/oat_file.cc b/art/runtime/oat/oat_file.cc
+--- a/art/runtime/oat/oat_file.cc
++++ b/art/runtime/oat/oat_file.cc
+@@ -75,7 +75,7 @@
+ #include "vdex_file.h"
+ #include "verifier/verifier_deps.h"
+ 
+-#ifndef __APPLE__
++#if !defined(__APPLE__) && !defined(_WIN32)
+ #include <link.h>  // for dl_iterate_phdr.
+ #endif
+ 
+@@ -341,6 +341,11 @@
+                                              const std::string& dex_filename,
+                                              bool executable,
+                                              /*out*/ std::string* error_msg) {
++#ifdef _WIN32
++  UNUSED(sdm_filename, sdc_filename, dm_filename, dex_filename, executable);
++  *error_msg = "SDM/OAT caches are unsupported in the Windows interpreter profile";
++  return nullptr;
++#else
+   std::string elf_filename = sdm_filename + kZipSeparator + "primary.odex";
+   std::unique_ptr<OatFileBase> ret(new kOatFileBaseSubType(elf_filename, executable));
+ 
+@@ -387,6 +392,8 @@
+   }
+ 
+   return ret.release();
++
++#endif
+ }
+ 
+ bool OatFileBase::LoadVdex(const std::string& vdex_filename, bool low_4gb, std::string* error_msg) {
+@@ -1307,7 +1314,11 @@
+ std::unordered_set<void*> DlOpenOatFile::host_dlopen_handles_;
+ 
+ void DlOpenOatFile::PreLoad() {
+-#ifdef __APPLE__
++#ifdef _WIN32
++  // No ELF metadata query: Load below explicitly rejects the hosted PE path.
++  shared_objects_before_ = 0;
++#else
++#if defined(__APPLE__) || defined(_WIN32)
+   UNUSED(shared_objects_before_);
+   LOG(FATAL) << "Should not reach here.";
+   UNREACHABLE();
+@@ -1326,6 +1337,8 @@
+   dl_iterate_phdr(dl_iterate_context::callback, &context);
+   shared_objects_before_ = context.count;
+ #endif
++
++#endif
+ }
+ 
+ bool DlOpenOatFile::Load(const std::string& elf_filename,
+@@ -1333,6 +1346,11 @@
+                          bool low_4gb,
+                          /*inout*/ MemMap* reservation,  // Where to load if not null.
+                          /*out*/ std::string* error_msg) {
++#ifdef _WIN32
++  UNUSED(elf_filename, executable, low_4gb, reservation);
++  *error_msg = "ELF OAT loading through the Windows PE loader is unsupported";
++  return false;
++#else
+   // Use dlopen only when flagged to do so, and when it's OK to load things executable.
+   // TODO: Also try when not executable? The issue here could be re-mapping as writable (as
+   //       !executable is a sign that we may want to patch), which may not be allowed for
+@@ -1370,6 +1388,8 @@
+   DCHECK_IMPLIES(dlopen_handle_ == nullptr, !success);
+ 
+   return success;
++
++#endif
+ }
+ 
+ #ifdef ART_TARGET_ANDROID
+@@ -1395,7 +1415,7 @@
+ bool DlOpenOatFile::Dlopen(const std::string& elf_filename,
+                            /*inout*/MemMap* reservation,
+                            /*out*/std::string* error_msg) {
+-#ifdef __APPLE__
++#if defined(__APPLE__) || defined(_WIN32)
+   // The dl_iterate_phdr syscall is missing.  There is similar API on OSX,
+   // but let's fallback to the custom loading code for the time being.
+   UNUSED(elf_filename, reservation);
+@@ -1528,7 +1548,7 @@
+ }
+ 
+ void DlOpenOatFile::PreSetup(const std::string& elf_filename) {
+-#ifdef __APPLE__
++#if defined(__APPLE__) || defined(_WIN32)
+   UNUSED(elf_filename);
+   LOG(FATAL) << "Should not reach here.";
+   UNREACHABLE();
+diff --git a/art/runtime/oat/oat_file_assistant.cc b/art/runtime/oat/oat_file_assistant.cc
+--- a/art/runtime/oat/oat_file_assistant.cc
++++ b/art/runtime/oat/oat_file_assistant.cc
+@@ -15,6 +15,7 @@
+  */
+ 
+ #include "oat_file_assistant.h"
++#include <fmt/ostream.h>
+ 
+ #include <sys/stat.h>
+ 
+diff --git a/art/runtime/oat/oat_file_manager.cc b/art/runtime/oat/oat_file_manager.cc
+--- a/art/runtime/oat/oat_file_manager.cc
++++ b/art/runtime/oat/oat_file_manager.cc
+@@ -650,9 +650,11 @@
+     return false;
+   }
+   for (struct dirent* de = readdir(c_dir); de != nullptr; de = readdir(c_dir)) {
++#ifndef _WIN32
+     if (de->d_type != DT_REG) {
+       continue;
+     }
++#endif
+     basename = de->d_name;
+     if (!OatFileAssistant::IsAnonymousVdexBasename(basename)) {
+       continue;
+@@ -666,6 +668,11 @@
+       return false;
+     }
+ 
++#ifdef _WIN32
++    if ((s.st_mode & S_IFMT) != S_IFREG) {
++      continue;
++    }
++#endif
+     cache.push_back(std::make_pair(s.st_atime, fullname));
+   }
+   CHECK_EQ(0, closedir(c_dir)) << "Unable to close directory.";
+diff --git a/art/runtime/oat/oat_quick_method_header.cc b/art/runtime/oat/oat_quick_method_header.cc
+--- a/art/runtime/oat/oat_quick_method_header.cc
++++ b/art/runtime/oat/oat_quick_method_header.cc
+@@ -19,7 +19,11 @@
+ #include <optional>
+ 
+ #ifndef __APPLE__
++#ifdef _WIN32
++#include "file_platform.h"
++#else
+ #include <link.h>  // for dl_iterate_phdr.
++#endif
+ #endif
+ 
+ #include "arch/instruction_set.h"
+@@ -147,7 +151,11 @@
+ // Find memory range where all libart code is located in memory.
+ static ArrayRef<const uint8_t> FindLibartCode() {
+   ArrayRef<const uint8_t> result;
+-#ifndef __APPLE__
++#ifdef _WIN32
++  auto range=windows::NativeImageCodeRange(reinterpret_cast<const void*>(&Runtime::Current));
++  CHECK(range.begin != nullptr && range.size != 0) << "Cannot find native ART image code";
++  result=ArrayRef<const uint8_t>(range.begin,range.size);
++#elif !defined(__APPLE__)
+   auto callback = [](dl_phdr_info* info, size_t, void* ctx) {
+     auto res = reinterpret_cast<decltype(result)*>(ctx);
+     for (size_t i = 0; i < info->dlpi_phnum; i++) {
+diff --git a/art/runtime/parsed_options.cc b/art/runtime/parsed_options.cc
+--- a/art/runtime/parsed_options.cc
++++ b/art/runtime/parsed_options.cc
+@@ -15,6 +15,7 @@
+  */
+ 
+ #include "parsed_options.h"
++#include <thread>
+ 
+ #include <memory>
+ #include <sstream>
+@@ -711,7 +712,12 @@
+ 
+   // Default to number of processors minus one since the main GC thread also does work.
+   args.SetIfMissing(M::ParallelGCThreads, gc::Heap::kDefaultEnableParallelGC ?
+-      static_cast<unsigned int>(sysconf(_SC_NPROCESSORS_CONF) - 1u) : 0u);
++#ifdef _WIN32
++      (std::max(std::thread::hardware_concurrency(), 1u) - 1u)
++#else
++      static_cast<unsigned int>(sysconf(_SC_NPROCESSORS_CONF) - 1u)
++#endif
++      : 0u);
+ 
+   // -verbose:
+   {
+diff --git a/art/runtime/runtime.cc b/art/runtime/runtime.cc
+--- a/art/runtime/runtime.cc
++++ b/art/runtime/runtime.cc
+@@ -1685,6 +1685,12 @@
+   must_relocate_ = runtime_options.GetOrDefault(Opt::Relocate);
+   is_zygote_ = runtime_options.Exists(Opt::Zygote);
+   is_primary_zygote_ = runtime_options.Exists(Opt::PrimaryZygote);
++#ifdef _WIN32
++  if (is_zygote_ || is_primary_zygote_ || IsAotCompiler()) {
++    LOG(ERROR) << "Windows interpreter profile does not support zygote or AOT compilation";
++    return false;
++  }
++#endif
+   is_explicit_gc_disabled_ = runtime_options.Exists(Opt::DisableExplicitGC);
+   is_eagerly_release_explicit_gc_disabled_ =
+       runtime_options.Exists(Opt::DisableEagerlyReleaseExplicitGC);
+@@ -1889,6 +1895,12 @@
+   callbacks_->AddThreadLifecycleCallback(Dbg::GetThreadLifecycleCallback());
+ 
+   jit_options_.reset(jit::JitOptions::CreateFromRuntimeArguments(runtime_options));
++#ifdef _WIN32
++  if (jit_options_->UseJitCompilation() || jit_options_->GetSaveProfilingInfo()) {
++    LOG(ERROR) << "Windows interpreter profile requires -Xusejit:false and disabled profiling";
++    return false;
++  }
++#endif
+   if (IsAotCompiler()) {
+     // If we are already the compiler at this point, we must be dex2oat. Don't create the jit in
+     // this case.
+@@ -1951,6 +1963,13 @@
+   implicit_null_checks_ = false;
+ #endif  // ART_USE_RESTRICTED_MODE
+ 
++#ifdef _WIN32
++  // First Windows VM uses the switch interpreter with explicit Java checks.
++  // Windows retains its moving stack guard; no managed implicit recovery yet.
++  implicit_suspend_checks_ = false;
++  implicit_null_checks_ = false;
++  implicit_so_checks_ = false;
++#endif
+   fault_manager.Init(!no_sig_chain_);
+   if (!no_sig_chain_) {
+     if (HandlesSignalsInCompiledCode()) {
+@@ -2431,7 +2450,9 @@
+   register_dalvik_system_VMDebug(env);
+   real_register_dalvik_system_VMRuntime(env);
+   register_dalvik_system_VMStack(env);
++#ifndef _WIN32
+   register_dalvik_system_ZygoteHooks(env);
++#endif
+   register_java_lang_Class(env);
+   register_java_lang_Object(env);
+   register_java_lang_invoke_MethodHandle(env);
+diff --git a/art/runtime/runtime_image.cc b/art/runtime/runtime_image.cc
+--- a/art/runtime/runtime_image.cc
++++ b/art/runtime/runtime_image.cc
+@@ -1858,6 +1858,11 @@
+ }
+ 
+ static bool EnsureDirectoryExists(const std::string& directory, std::string* error_msg) {
++#ifdef _WIN32
++  UNUSED(directory);
++  *error_msg = "Runtime image cache generation is unsupported on Windows";
++  return false;
++#else
+   if (!OS::DirectoryExists(directory.c_str())) {
+     static constexpr mode_t kDirectoryMode = S_IRWXU | S_IRGRP | S_IXGRP| S_IROTH | S_IXOTH;
+     if (mkdir(directory.c_str(), kDirectoryMode) != 0) {
+@@ -1867,9 +1872,15 @@
+     }
+   }
+   return true;
++
++#endif
+ }
+ 
+ bool RuntimeImage::WriteImageToDisk(std::string* error_msg) {
++#ifdef _WIN32
++  *error_msg = "Runtime image cache generation requires a Windows ACL implementation";
++  return false;
++#else
+   gc::Heap* heap = Runtime::Current()->GetHeap();
+   if (!heap->HasBootImageSpace()) {
+     *error_msg = "Cannot generate an app image without a boot image";
+@@ -1946,6 +1957,8 @@
+   }
+ 
+   return true;
++
++#endif
+ }
+ 
+ }  // namespace art
+diff --git a/art/runtime/thread.cc b/art/runtime/thread.cc
+--- a/art/runtime/thread.cc
++++ b/art/runtime/thread.cc
+@@ -4846,6 +4846,13 @@
+ #endif
+ }
+ 
++#ifdef _WIN32
++// Other translation units retain calls behind runtime capability checks.
++// Materialize the existing ENOTSUP implementations without protecting OS guards.
++template bool Thread::ProtectStack<kNativeStackType>(bool);
++template bool Thread::UnprotectStack<kNativeStackType>();
++#endif
++
+ size_t Thread::NumberOfHeldMutexes() const {
+   size_t count = 0;
+   for (BaseMutex* mu : tlsPtr_.held_mutexes) {
+diff --git a/art/runtime/ti/agent.cc b/art/runtime/ti/agent.cc
+--- a/art/runtime/ti/agent.cc
++++ b/art/runtime/ti/agent.cc
+@@ -15,6 +15,9 @@
+  */
+ 
+ #include "agent.h"
++#ifdef _WIN32
++#include <dlfcn.h>
++#endif
+ 
+ #include "android-base/stringprintf.h"
+ #include "nativehelper/scoped_local_ref.h"
+diff --git a/art/runtime/trace.cc b/art/runtime/trace.cc
+--- a/art/runtime/trace.cc
++++ b/art/runtime/trace.cc
+@@ -16,7 +16,9 @@
+ 
+ #include "trace.h"
+ 
++#ifndef _WIN32
+ #include <sys/uio.h>
++#endif
+ #include <unistd.h>
+ 
+ #include "android-base/macros.h"
+diff --git a/art/libartbase/base/endian_utils.h b/art/libartbase/base/endian_utils.h
+--- a/art/libartbase/base/endian_utils.h
++++ b/art/libartbase/base/endian_utils.h
+@@ -18,7 +18,14 @@
+ #define ART_LIBARTBASE_BASE_ENDIAN_UTILS_H_
+ 
+ #include <stdint.h>
++#ifdef _WIN32
++static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__);
++static inline uint16_t htobe16(uint16_t value) { return __builtin_bswap16(value); }
++static inline uint32_t htobe32(uint32_t value) { return __builtin_bswap32(value); }
++static inline uint64_t htobe64(uint64_t value) { return __builtin_bswap64(value); }
++#else
+ #include <endian.h>
++#endif
+ #include <vector>
+ 
+ namespace art {
+diff --git a/libnativehelper/include_jni/jni.h b/libnativehelper/include_jni/jni.h
+--- a/libnativehelper/include_jni/jni.h
++++ b/libnativehelper/include_jni/jni.h
+@@ -25,6 +25,9 @@
+ 
+ #include <stdarg.h>
+ #include <stdint.h>
++#ifdef _WIN32
++#include "runtime_abi.h"
++#endif
+ 
+ /* Primitive types that match up with Java equivalents. */
+ typedef uint8_t  jboolean; /* unsigned 8 bits */
+@@ -1109,14 +1112,18 @@
+ #define JNIIMPORT
+ #define JNIEXPORT  __attribute__ ((visibility ("default")))
+ #endif
++#ifdef _WIN32
++#define JNICALL ART_RUNTIME_ABI
++#else
+ #define JNICALL
++#endif
+ 
+ /*
+  * Prototypes for functions exported by loadable shared libs.  These are
+  * called by JNI, not provided by JNI.
+  */
+-JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void* reserved);
+-JNIEXPORT void JNI_OnUnload(JavaVM* vm, void* reserved);
++JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved);
++JNIEXPORT void JNICALL JNI_OnUnload(JavaVM* vm, void* reserved);
+ 
+ #ifdef __cplusplus
+ }
+diff --git a/libnativehelper/include_platform_header_only/nativehelper/jni_macros.h b/libnativehelper/include_platform_header_only/nativehelper/jni_macros.h
+--- a/libnativehelper/include_platform_header_only/nativehelper/jni_macros.h
++++ b/libnativehelper/include_platform_header_only/nativehelper/jni_macros.h
+@@ -253,12 +253,22 @@
+ // C++14 or better, use compile-time checking.
+ #if defined(__cplusplus) && __cplusplus >= 201402L
+ // Expands to a compound expression whose type is JNINativeMethod.
++#ifdef _WIN32
++#define _NATIVEHELPER_JNI_MAKE_METHOD(kind, name, sig, fn) \
++  ::art::windows::HostedNativeMethod<fn>(MAKE_CHECKED_JNI_NATIVE_METHOD(kind, name, sig, fn))
++#else
+ #define _NATIVEHELPER_JNI_MAKE_METHOD(kind, name, sig, fn) \
+   MAKE_CHECKED_JNI_NATIVE_METHOD(kind, name, sig, fn)
++#endif
+ 
+ // Expands to a compound expression whose type is JNINativeMethod.
++#ifdef _WIN32
++#define _NATIVEHELPER_JNI_MAKE_METHOD_AUTOSIG(kind, name, function) \
++  ::art::windows::HostedNativeMethod<function>(MAKE_INFERRED_JNI_NATIVE_METHOD(kind, name, function))
++#else
+ #define _NATIVEHELPER_JNI_MAKE_METHOD_AUTOSIG(kind, name, function) \
+   MAKE_INFERRED_JNI_NATIVE_METHOD(kind, name, function)
++#endif
+ 
+ #else
+ // Older versions of C++ or C code get the regular macro that's unchecked.

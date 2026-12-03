@@ -110,6 +110,14 @@ def snapshot(output, cache):
                 tree = hashlib.sha256(json.dumps(sorted(rows), separators=(',', ':')).encode()).hexdigest()
                 if tree != spec['tree_sha256']:
                     raise ValueError('Original source tree hash mismatch: ' + str(destination))
+                if cached and not cached.exists():
+                    # Admit only a verified tree, then publish the compressed
+                    # archive atomically for later cloud/CI builds.
+                    cached.parent.mkdir(parents=True, exist_ok=True)
+                    with tempfile.TemporaryDirectory(prefix='verified-cache-', dir=cached.parent) as cache_stage:
+                        admitted = Path(cache_stage) / 'archive'
+                        admitted.write_bytes(data)
+                        admitted.replace(cached)
                 dest = output / 'source' / destination
                 if dest.exists():
                     raise ValueError('Overlapping source destinations')

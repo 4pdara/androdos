@@ -19,12 +19,15 @@ def main():
     parser.add_argument('--cxx', default='clang++-18')
     parser.add_argument('--sysroot', default='/usr/x86_64-w64-mingw32')
     parser.add_argument('--gtest-header', default='/usr/include/gtest/gtest_prod.h')
+    parser.add_argument('--collector', choices=('CMC', 'SS'), default='CMC',
+                        help='Keep the foundation configuration consistent with its ART runtime consumer')
     args = parser.parse_args()
     repo = Path(__file__).resolve().parents[1]
     snapshot, fixtures, out = [Path(v).resolve() for v in [args.snapshot, args.fixtures, args.output]]
     out.mkdir(parents=True, exist_ok=False)
     report = {'passed': False, 'art_vm_created': False, 'java_executed': False,
               'production_configuration': False, 'patches': [], 'commands': []}
+    report['collector'] = args.collector
     def digest(data): return hashlib.sha256(data).hexdigest()
     def save(): (out / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
     def run(label, command):
@@ -121,7 +124,8 @@ def main():
         gcc = Path(run('gcc-runtime', ['x86_64-w64-mingw32-g++', '-print-file-name=libstdc++.a']).strip()).parent
         common = [args.cxx, '--target=x86_64-w64-windows-gnu', '--sysroot='+args.sysroot, '-std=c++20', '-O2', '-DNDEBUG',
                   '-D_FILE_OFFSET_BITS=64', '-DART_PAGE_SIZE_AGNOSTIC=1', '-DART_BASE_ADDRESS=0x70000000',
-                  '-DART_DEFAULT_GC_TYPE_IS_CMC', '-DART_USE_TLAB=1', '-DART_USE_GENERATIONAL_GC=1', '-DART_FRAME_SIZE_LIMIT=1744',
+                  '-DART_DEFAULT_GC_TYPE_IS_' + args.collector, '-DART_USE_TLAB=1',
+                  '-DART_USE_GENERATIONAL_GC=' + ('1' if args.collector == 'CMC' else '0'), '-DART_FRAME_SIZE_LIMIT=1744',
                   '-DNOMINMAX', '-DWIN32_LEAN_AND_MEAN', '-D_WIN32_WINNT=0x0a00', '-D_POSIX_THREAD_SAFE_FUNCTIONS',
                   '-DSTATIC_LIB', '-DINCFS_SUPPORT_DISABLED=1', '-DZLIB_CONST', '-DLIBLOG_LOG_TAG=1006',
                   '-DSNET_EVENT_LOG_TAG=1397638484', '-DANDROID_DEBUGGABLE=0', '-ffunction-sections', '-fdata-sections',

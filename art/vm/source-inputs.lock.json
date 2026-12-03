@@ -250,5 +250,17 @@
       "tools"
     ],
     "max_archive_bytes": 268435456
+  },
+  {
+    "project": "platform/external/lz4",
+    "commit": "f072532f6846b40417438d29daa8183a8e53b63c",
+    "subdirectory": "",
+    "destination": "external/lz4",
+    "archive": "lz4.tar.gz",
+    "url": "https://android.googlesource.com/platform/external/lz4/+archive/f072532f6846b40417438d29daa8183a8e53b63c.tar.gz",
+    "tree_sha256": "4fb733444f18f8de0de85ef4968baf0635a19ca956b1ccfa25992fd5f6a3856a",
+    "bytes": 398642,
+    "sha256": "0f0303665f1cb2687df50d918b55f4dd89c832b1f9fe2eebbf4e1af2ec143fff",
+    "max_archive_bytes": 16777216
   }
 ]

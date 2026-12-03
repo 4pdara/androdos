@@ -169,3 +169,26 @@ a consistent SS/MS profile across all objects, explicit rejection of unsupported
 collector/JIT/zygote options, the full original dependency closure, generated
 operators, ported quick/JNI assembly and a Windows launch target. None of these
 platform probes satisfies VM or Java acceptance.
+
+## Interpreter profile and expanded TLS assembly
+
+The Windows VM builder now defaults to `--collector SS`, forwarding that choice
+to its private DEX foundation and disabling generational GC consistently. The
+standalone DEX builder retains its own CMC default. `--collector CMC` on the VM
+builder remains diagnostic; Windows cannot launch its userfaultfd collector.
+SS compilation is not evidence that a collector has run.
+
+`port_assembly.py` consumes COFF assembly expanded by LLVM MC 18. It replaces
+original ART GS field accesses with native PE TLS accesses through the standard
+Windows TEB TLS vector, preserving FS/GS ownership, scratch registers, source
+RSP and comparison flags. Unsupported operations and CFA expressions are
+rejected. Temporary CFI changes restore the original state. The native field
+fixture covers RSP/RBP CFA modes, 32/64-bit destinations, scratch-register loads
+and stores, source RSP and memory push. Its storage is a layout fixture, not an
+ART Thread object. The ABI fixture also checks a 16-byte structure return via a
+compiler-generated SysV-to-Windows adapter.
+
+These expanded fixtures are cross-built but await Windows qualification at the
+new source SHA. They do not execute ART quick entrypoints, create a VM or run
+Java. Porting the full original entrypoints and core native libraries remains
+in progress.

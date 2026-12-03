@@ -14,7 +14,7 @@ env:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -24,7 +24,7 @@ jobs:
       - name: Install native Windows cross compiler and original dependencies
         run: |
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update -qq
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends g++-mingw-w64-x86-64-posix clang-18 lld-18 libz-mingw-w64-dev libgtest-dev
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends g++-mingw-w64-x86-64-posix clang-18 lld-18 llvm-18 libz-mingw-w64-dev libgtest-dev
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         id: original-snapshot
         with:
@@ -33,6 +33,14 @@ jobs:
       - name: Fetch original pinned AOSP sources
         if: steps.original-snapshot.outputs.cache-hit != 'true'
         run: python3 scripts/art-memmap-fetch.py --output artifacts/windows-art-snapshot
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          path: artifacts/vm-source-archives
+          key: art-vm-original-archives-${{ hashFiles('art/vm/source-inputs.lock.json') }}
+      - name: Verify additional original VM dependencies
+        if: github.event_name == 'workflow_dispatch'
+        run: python3 scripts/art-vm-sources.py --output artifacts/windows-vm-extra --archive-cache artifacts/vm-source-archives
       - name: Generate original read-only ART flags
         run: python3 scripts/art-generate-flags.py --snapshot artifacts/windows-art-snapshot --mode production
       - name: Build and officially verify genuine Java APK fixtures
@@ -40,7 +48,14 @@ jobs:
       - name: Compile original Windows DEX and ZIP implementation
         run: python3 scripts/art-dex-windows-build.py --snapshot artifacts/windows-art-snapshot --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-dex
       - name: Compile original ART core and Windows platform methods
+        if: github.event_name != 'workflow_dispatch'
         run: python3 scripts/art-vm-windows-build.py --snapshot artifacts/windows-art-snapshot --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-vm --sources monitor_pool.cc base/mutex.cc monitor.cc interpreter/interpreter.cc interpreter/interpreter_switch_impl0.cc jni/jni_internal.cc gc/heap.cc fault_handler.cc arch/x86/fault_handler_x86.cc thread.cc thread_list.cc class_linker.cc base/gc_visited_arena_pool.cc base/mem_map_arena_pool.cc gc/accounting/bitmap.cc gc/accounting/card_table.cc gc/allocator/rosalloc.cc gc/space/bump_pointer_space.cc gc/space/dlmalloc_space.cc gc/space/large_object_space.cc gc/space/malloc_space.cc gc/space/region_space.cc gc/space/rosalloc_space.cc gc/collector/garbage_collector.cc indirect_reference_table.cc jni/local_reference_table.cc jni/check_jni.cc jni/java_vm_ext.cc thread_pool.cc vdex_file.cc compat_framework.cc runtime.cc hidden_api.cc native_bridge_art_interface.cc native_stack_dump.cc ${{ github.event_name == 'workflow_dispatch' && '--probe-native-abi' || '' }}
+      - name: Build and link the complete original Windows interpreter profile
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          python3 scripts/art-vm-source-tests.py
+          python3 scripts/art-vm-windows-build.py --snapshot artifacts/windows-art-snapshot --extra-snapshot artifacts/windows-vm-extra --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-vm --probe-native-abi --jobs 3
+          python3 scripts/art-vm-windows-link.py --build artifacts/windows-vm --output artifacts/windows-vm-runtime --jobs 3
       - name: Build genuine Android ELF acceptance fixtures
         run: |
           python3 scripts/audit-engine-aosp.py --output artifacts/engine-fixtures/aosp-source-audit.json --checkout-dir artifacts/aosp-source-cache
@@ -52,8 +67,15 @@ jobs:
           name: art-dex-windows-build
           path: |
             artifacts/windows-vm/report.json
+            artifacts/windows-vm-runtime/*.json
+            artifacts/windows-vm-runtime/*.log
+            artifacts/windows-vm-runtime/*.dll
+            artifacts/windows-vm-runtime/*.exe
+            artifacts/windows-vm-runtime/objects/*.log
             artifacts/windows-vm/*.log
             artifacts/windows-vm/generated/asm_defines.h
+            artifacts/windows-vm/generated/tls-fields-*.s
+            artifacts/windows-vm/generated/tls-fields-native.json
             artifacts/windows-vm/metadata/elf.h
             artifacts/windows-vm/thread-probe.exe
             artifacts/windows-vm/fault-probe.exe
@@ -87,6 +109,19 @@ jobs:
         with:
           name: art-dex-windows-build
           path: artifacts
+      - name: Load the complete original ART DLL and test late-loaded PE TLS
+        if: github.event_name == 'workflow_dispatch'
+        shell: python
+        run: |
+          import pathlib, subprocess, sys
+          runtime = pathlib.Path('artifacts/windows-vm-runtime').resolve()
+          result = subprocess.run([str(runtime / 'art-vm-load-probe.exe'), str(runtime / 'AndroDosArtVm.dll')], capture_output=True, text=True, timeout=90)
+          print(result.stdout, end='')
+          print(result.stderr, file=sys.stderr, end='')
+          print(f'Original ART DLL load probe exit code {result.returncode}', file=sys.stderr)
+          pathlib.Path('artifacts/art-vm-load-result.json').write_text(result.stdout, encoding='utf-8')
+          pathlib.Path('artifacts/art-vm-load-stderr.log').write_text(result.stderr, encoding='utf-8')
+          sys.exit(0 if result.returncode == 0 else 1)
       - name: Verify native ART thread waits, priorities and stack services
         shell: pwsh
         run: |
@@ -146,6 +181,8 @@ jobs:
         with:
           name: art-dex-results-${{ matrix.os }}
           path: |
+            artifacts/art-vm-load-*.json
+            artifacts/art-vm-load-stderr.log
             artifacts/thread-platform-result.json
             artifacts/native-abi-result.json
             artifacts/memory-platform-*.json
