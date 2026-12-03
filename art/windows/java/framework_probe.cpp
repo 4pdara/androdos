@@ -66,7 +66,10 @@ extern "C" __declspec(dllexport) int AndroDosArtVmFrameworkProbe(
     REQUIRE_PROBE(env->IsInstanceOf(instance,activity));stats->activity_constructed=1;
     std::fputs("ANDRODOS_FRAMEWORK_STAGE=APK-Activity-constructed\n",stderr);std::fflush(stderr);
     using ClearResources=void (*)();ClearResources clear_resources=nullptr;
-    if(GetFileAttributesW(L"AndroDosFrameworkResources.dll")!=INVALID_FILE_ATTRIBUTES) {
+    wchar_t resource_mode[2]{};
+    const auto resource_mode_length=GetEnvironmentVariableW(L"ANDRODOS_FRAMEWORK_RESOURCES",resource_mode,2);
+    REQUIRE_PROBE(resource_mode_length==0 || (resource_mode_length==1 && resource_mode[0]==L'1'));
+    if(resource_mode_length==1) {
         wchar_t path[32768]{};const auto length=GetFullPathNameW(L"AndroDosFrameworkResources.dll",32768,path,nullptr);
         REQUIRE_PROBE(length>0 && length<32768);
         auto module=LoadLibraryExW(path,nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);REQUIRE_PROBE(module);

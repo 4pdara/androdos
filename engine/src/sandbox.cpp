@@ -470,7 +470,7 @@ static std::wstring quote(const std::wstring& text) {
     }
     result.append(slashes * 2, L'\\'); return result + L"\"";
 }
-static std::vector<wchar_t> environment(const fs::path& temporary, bool positive_control, bool java = false) {
+static std::vector<wchar_t> environment(const fs::path& temporary, bool positive_control, bool java = false, bool resources = false) {
     std::vector<std::wstring> entries;
     for (const auto name : {L"SystemRoot", L"windir", L"SystemDrive", L"USERPROFILE", L"LOCALAPPDATA", L"APPDATA"}) {
         const auto n = GetEnvironmentVariableW(name, nullptr, 0);
@@ -484,6 +484,7 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         // CRT and Win32 consumers through the original environment block.
         entries.push_back(L"ANDROID_ART_ROOT=."); entries.push_back(L"ANDROID_ROOT=.");
         entries.push_back(L"ANDROID_DATA=../first"); entries.push_back(L"ICU_DATA=icu");
+        if (resources) entries.push_back(L"ANDRODOS_FRAMEWORK_RESOURCES=1");
     }
     // Only the native positive control receives this synthetic value. Never
     // copy the controller's full environment into a guest process.
@@ -548,6 +549,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         JOB_OBJECT_LIMIT_PROCESS_MEMORY | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION;
     limits.BasicLimitInformation.ActiveProcessLimit = 1;
     const bool framework_probe = java && fs::is_regular_file(guest_file.parent_path() / L"boot/framework.jar");
+    const bool resources = framework_probe && fs::is_regular_file(guest_file.parent_path() / L"AndroDosFrameworkResources.dll");
     limits.ProcessMemoryLimit = (framework_probe ? 512 : 256) * 1024 * 1024;
     require(SetInformationJobObject(job.get(), JobObjectExtendedLimitInformation, &limits, sizeof(limits)) != FALSE, "Set job limits");
     SIZE_T size = 0;
@@ -572,7 +574,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         {L"--unlisted-handle", std::to_wstring(reinterpret_cast<uintptr_t>(unlisted))}};
     for (const auto& [key, value] : values) command += L" " + key + L" " + quote(value);
     if (java) command += L" --report-handle " + std::to_wstring(reinterpret_cast<uintptr_t>(write.get()));
-    auto env = environment(own.parent_path(), profile == nullptr, java);
+    auto env = environment(own.parent_path(), profile == nullptr, java, resources);
     STARTUPINFOEXW startup{}; startup.StartupInfo.cb = sizeof(startup);
     startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
     startup.StartupInfo.hStdInput = input.get(); startup.StartupInfo.hStdOutput = java ? output_write.get() : write.get(); startup.StartupInfo.hStdError = java ? error_write.get() : write.get();
