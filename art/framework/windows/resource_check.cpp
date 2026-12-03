@@ -61,7 +61,6 @@ extern "C" __declspec(dllexport) int AndroDosCheckFrameworkResources(
     auto app_name=env->NewStringUTF("greeting");auto app_package=env->NewStringUTF("com.androdos.resourcefixture");CHECK_RESOURCE(app_name && app_package && !env->ExceptionCheck());
     auto original_package=names[2].l;names[0].l=app_name;names[2].l=app_package;
     const auto looked_up=env->CallIntMethodA(manager,identifier,names);
-    std::fprintf(stderr,"ANDRODOS_MANAGED_LOOKUP=actual:%08x expected:%08x\n",static_cast<unsigned>(looked_up),static_cast<unsigned>(generated_id));std::fflush(stderr);
     CHECK_RESOURCE(looked_up==generated_id && !env->ExceptionCheck());
     names[0].l=original_name;names[2].l=original_package;
     text_args[0].i=generated_id;auto app_text=env->CallObjectMethodA(manager,text_method,text_args);CHECK_RESOURCE(app_text && !env->ExceptionCheck() && env->IsInstanceOf(app_text,string_type));

@@ -77,6 +77,7 @@ def main():
                 require(proof['ui_verified'] is False and proof['ordinary_apk_supported'] is False and proof['lifecycle_called'] is False,'Constructor probe claimed an Activity UI')
                 require(proof['resources_checked'] is bool(a.resources_build),'Unexpected resource capability result')
                 if a.resources_build:
+                    require('ANDRODOS_FRAMEWORK_RESOURCE=original-UTF-conversion-exact-length-and-roundtrip' in proc.stderr and 'ANDRODOS_FRAMEWORK_RESOURCE=original-native-resource-name-lookup' in proc.stderr,'Missing exact UTF length and native resource lookup proof')
                     if result['native_cpu_raster_requested']:
                         require('ANDRODOS_FRAMEWORK_GRAPHICS=Skia-CPU-pixels-clip-transform-alpha-PNG-roundtrip' in proc.stderr,'Missing actual contained native CPU raster proof')
                         result['native_cpu_raster_verified']=True
