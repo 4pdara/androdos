@@ -2392,7 +2392,23 @@ diff --git a/art/runtime/runtime_image.cc b/art/runtime/runtime_image.cc
 diff --git a/art/runtime/thread.cc b/art/runtime/thread.cc
 --- a/art/runtime/thread.cc
 +++ b/art/runtime/thread.cc
-@@ -4846,6 +4846,13 @@
+@@ -2525,6 +2525,15 @@
+ }
+ 
+ void Thread::ThreadExitCallback(void* arg) {
++#ifdef _WIN32
++  // winpthreads may invoke a key destructor after setspecific(key, nullptr).
++  // ART has already detached that thread; never dereference the null value.
++  // A live native PE TLS attachment here is still a contract violation.
++  if (arg == nullptr) {
++    CHECK(windows::CurrentArtThread() == nullptr);
++    return;
++  }
++#endif
+   Thread* self = reinterpret_cast<Thread*>(arg);
+   if (self->tls32_.thread_exit_check_count == 0) {
+     LOG(WARNING) << "Native thread exiting without having called DetachCurrentThread (maybe it's "
+@@ -4846,6 +4855,13 @@
  #endif
  }
  

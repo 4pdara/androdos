@@ -18,6 +18,32 @@ void check(bool condition, const char* name) {
     }
 }
 
+pthread_key_t destructor_key;
+std::atomic<unsigned> null_destructors{0}, live_destructors{0};
+void key_destructor(void* value) {
+    if(!value){++null_destructors;return;}
+    check(value==&destructor_key,"pthread destructor retains the exact nonnull value");
+    ++live_destructors;
+}
+void* key_worker(void* clear) {
+    check(pthread_setspecific(destructor_key,&destructor_key)==0,"set pthread destructor value");
+    if(clear)check(pthread_setspecific(destructor_key,nullptr)==0,"clear pthread destructor value");
+    return nullptr;
+}
+unsigned destructor_checks() {
+    check(pthread_key_create(&destructor_key,key_destructor)==0,"create pthread destructor key");
+    pthread_t worker;
+    check(pthread_create(&worker,nullptr,key_worker,&destructor_key)==0 && pthread_join(worker,nullptr)==0,
+          "exit a thread after clearing its key");
+    check(live_destructors.load()==0 && null_destructors.load()<=1,"cleared key never receives a stale attachment");
+    const auto null_count=null_destructors.load();
+    check(pthread_create(&worker,nullptr,key_worker,nullptr)==0 && pthread_join(worker,nullptr)==0,
+          "exit a thread retaining its key");
+    check(live_destructors.load()==1 && null_destructors.load()==null_count,"nonnull destructor still runs exactly once");
+    check(pthread_key_delete(destructor_key)==0,"delete pthread destructor key");
+    return null_count;
+}
+
 art::windows::StackBounds inspect_stack() {
     art::windows::StackBounds bounds{};
     check(art::windows::CurrentStackBounds(&bounds) == ERROR_SUCCESS, "native stack query");
@@ -220,6 +246,7 @@ void wait_checks() {
 }  // namespace
 
 int main() {
+    const auto null_destructor_count=destructor_checks();
     check(art::windows::CurrentStackBounds(nullptr) == ERROR_INVALID_PARAMETER, "null stack output");
     check(art::windows::ThreadCpuNanoseconds(pthread_self(), nullptr) == ERROR_INVALID_PARAMETER,
           "null CPU output");
@@ -237,10 +264,11 @@ int main() {
     wait_checks();
     thread_query_checks();
     exception_reserve_checks();
-    std::puts("{\"passed\":true,\"worker_rounds\":8,\"native_stack_growth\":true,"
+    std::printf("{\"passed\":true,\"worker_rounds\":8,\"native_stack_growth\":true,"
               "\"guard_preserved\":true,\"thread_cpu_accounting\":true,"
               "\"address_wait_wake\":true,\"absolute_realtime_waits\":true,"
               "\"native_thread_enumeration\":true,\"java_priority_policy\":true,"
               "\"exception_stack_reserve\":true,\"art_stack_excludes_native_reserve\":true,"
-              "\"art_vm_created\":false,\"java_executed\":false}");
+              "\"pthread_destructor_checked\":true,\"pthread_null_destructor_callbacks\":%u,"
+              "\"art_vm_created\":false,\"java_executed\":false}\n",null_destructor_count);
 }
