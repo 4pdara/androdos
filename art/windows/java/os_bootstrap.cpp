@@ -50,13 +50,17 @@ jobject Linux_stat(JNIEnv* env,jobject,jstring name) {
         FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS,nullptr);
     if(file.handle==INVALID_HANDLE_VALUE){adr_java::errno_exception(env,"stat",adr_java::error(GetLastError()));return nullptr;}
     BY_HANDLE_FILE_INFORMATION info{};FILE_BASIC_INFO basic{};FILE_STANDARD_INFO standard{};
-    wchar_t root[MAX_PATH]{};DWORD sectors=0,bytes=0,free=0,total=0;
+    FILE_STORAGE_INFO storage{};
     if(!GetFileInformationByHandle(file.handle,&info) ||
        !GetFileInformationByHandleEx(file.handle,FileBasicInfo,&basic,sizeof(basic)) ||
        !GetFileInformationByHandleEx(file.handle,FileStandardInfo,&standard,sizeof(standard)) ||
-       !GetVolumePathNameW(path.c_str(),root,MAX_PATH) || !GetDiskFreeSpaceW(root,&sectors,&bytes,&free,&total)) {
+       !GetFileInformationByHandleEx(file.handle,FileStorageInfo,&storage,sizeof(storage))) {
         adr_java::errno_exception(env,"stat",adr_java::error(GetLastError()));return nullptr;
     }
+    // Query the admitted file handle. Volume-wide GetDiskFreeSpaceW requires
+    // rights that the AppContainer deliberately does not have.
+    const auto block_size=storage.PhysicalBytesPerSectorForPerformance;
+    if(!block_size){adr_java::errno_exception(env,"stat storage geometry",kENOTSUP);return nullptr;}
     auto type=env->FindClass("android/system/StructStat");if(!type)return nullptr;
     auto constructor=env->GetMethodID(type,"<init>","(JJIJIIJJJJJJJ)V");if(!constructor)return nullptr;
     const bool directory=(info.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)!=0;
@@ -71,7 +75,7 @@ jobject Linux_stat(JNIEnv* env,jobject,jstring name) {
         static_cast<jlong>(inode.QuadPart),mode,static_cast<jlong>(info.nNumberOfLinks),
         static_cast<jint>(-1),static_cast<jint>(-1),static_cast<jlong>(0),static_cast<jlong>(standard.EndOfFile.QuadPart),
         epoch(info.ftLastAccessTime),epoch(info.ftLastWriteTime),epoch(changed_time),
-        static_cast<jlong>(sectors)*bytes,static_cast<jlong>((standard.AllocationSize.QuadPart+511)/512));
+        static_cast<jlong>(block_size),static_cast<jlong>((standard.AllocationSize.QuadPart+511)/512));
     env->DeleteLocalRef(type);return result;
 }
 jboolean Linux_access(JNIEnv* env,jobject,jstring name,jint mode) {

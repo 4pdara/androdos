@@ -51,7 +51,11 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunTest(
     auto is_file=env->GetMethodID(file_class,"isFile","()Z");CHECK_TEST(!clear_exception() && is_file);
     CHECK_TEST(env->CallBooleanMethodA(file,is_file,nullptr) && !clear_exception());
     auto length=env->GetMethodID(file_class,"length","()J");CHECK_TEST(!clear_exception() && length);
-    CHECK_TEST(env->CallLongMethodA(file,length,nullptr)>0 && !clear_exception());
+    WIN32_FILE_ATTRIBUTE_DATA expected_file{};
+    CHECK_TEST(GetFileAttributesExW(L"./boot/core-oj.jar",GetFileExInfoStandard,&expected_file));
+    ULARGE_INTEGER expected_length{};expected_length.LowPart=expected_file.nFileSizeLow;expected_length.HighPart=expected_file.nFileSizeHigh;
+    const auto java_length=env->CallLongMethodA(file,length,nullptr);
+    CHECK_TEST(!clear_exception() && java_length==static_cast<jlong>(expected_length.QuadPart) && java_length>0);
     auto readable=env->GetMethodID(file_class,"canRead","()Z");CHECK_TEST(!clear_exception() && readable);
     CHECK_TEST(env->CallBooleanMethodA(file,readable,nullptr) && !clear_exception());
     auto writable=env->GetMethodID(file_class,"canWrite","()Z");CHECK_TEST(!clear_exception() && writable);
@@ -78,6 +82,7 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunTest(
     for(const auto& input:cases){jvalue args[2]{};args[0].i=input[0];args[1].i=input[1];
         result=env->CallStaticIntMethodA(type,add,args);CHECK_TEST(!clear_exception() && result==input[2]);++stats->add_cases;}
     stats->java_executed=1;
+    std::fputs("ANDRODOS_ART_STAGE=Signed-APK-methods-passed\n",stderr);std::fflush(stderr);
     auto arrays=env->FindClass("java/util/Arrays");CHECK_TEST(!clear_exception() && arrays);
     auto hash=env->GetStaticMethodID(arrays,"hashCode","([I)I");CHECK_TEST(!clear_exception() && hash);
     auto array=env->NewIntArray(5);CHECK_TEST(!clear_exception() && array);
@@ -104,12 +109,14 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunTest(
     CHECK_TEST(rejected(env->AllocObject(abstract_type)));++stats->non_instantiable_cases;
     CHECK_TEST(rejected(env->NewObjectA(abstract_type,constructor,nullptr)));++stats->non_instantiable_cases;
     env->DeleteLocalRef(abstract_type);env->DeleteLocalRef(instantiation);
+    std::fputs("ANDRODOS_ART_STAGE=Java-GC-allocations\n",stderr);std::fflush(stderr);
     for(unsigned i=0;i<128;++i){auto allocation=env->NewIntArray(65536);CHECK_TEST(!clear_exception() && allocation);
         env->DeleteLocalRef(allocation);stats->allocated_bytes+=262144;}
     auto system=env->FindClass("java/lang/System");CHECK_TEST(!clear_exception() && system);
     auto gc=env->GetStaticMethodID(system,"gc","()V");CHECK_TEST(!clear_exception() && gc);
     env->CallStaticVoidMethodA(system,gc,nullptr);CHECK_TEST(!clear_exception());stats->gc_requested=1;
     env->DeleteLocalRef(system);env->DeleteLocalRef(type);
+    std::fputs("ANDRODOS_ART_STAGE=DestroyJavaVM\n",stderr);std::fflush(stderr);
     CHECK_TEST(vm->DestroyJavaVM()==JNI_OK);stats->vm_destroyed=1;
     listed=nullptr;count=-1;CHECK_TEST(JNI_GetCreatedJavaVMs(&listed,1,&count)==JNI_OK && count==0);
     std::fputs("ANDRODOS_ART_STAGE=Java-test-complete\n",stderr);std::fflush(stderr);
