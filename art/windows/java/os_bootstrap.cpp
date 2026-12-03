@@ -12,6 +12,9 @@
 #include <string>
 #include <vector>
 #include "windows_path.hpp"
+#include <nativehelper/ScopedPrimitiveArray.h>
+#include "ScopedBytes.h"
+#include <algorithm>
 
 namespace {
 #define ADR_OS_CONSTANT(name,value) constexpr jint k##name=value;
@@ -88,6 +91,37 @@ jboolean Linux_access(JNIEnv* env,jobject,jstring name,jint mode) {
     if(file.handle==INVALID_HANDLE_VALUE){adr_java::errno_exception(env,"access",adr_java::error(GetLastError()));return JNI_FALSE;}
     return JNI_TRUE;
 }
+jint Linux_writeBytes(JNIEnv* env,jobject,jobject java_fd,jobject data,jint offset,jint count) {
+    if(!java_fd || !data){jniThrowNullPointerException(env,"standard stream write");return -1;}
+    auto type=env->FindClass("java/io/FileDescriptor");if(!type)return -1;
+    if(!env->IsInstanceOf(java_fd,type)){env->DeleteLocalRef(type);jniThrowException(env,"java/lang/IllegalArgumentException","Invalid descriptor object");return -1;}
+    auto field=env->GetFieldID(type,"descriptor","I");if(!field)return -1;
+    const auto descriptor=env->GetIntField(java_fd,field);env->DeleteLocalRef(type);
+    if(descriptor!=1 && descriptor!=2){adr_java::errno_exception(env,"write",kEBADF);return -1;}
+    const auto raw=_get_osfhandle(descriptor);
+    if(raw==-1){adr_java::errno_exception(env,"write",kEBADF);return -1;}
+    auto bytes_class=env->FindClass("[B");if(!bytes_class)return -1;
+    jlong capacity=-1;
+    if(env->IsInstanceOf(data,bytes_class))capacity=env->GetArrayLength(static_cast<jarray>(data));
+    else {
+        auto buffer_class=env->FindClass("java/nio/ByteBuffer");if(!buffer_class)return -1;
+        if(env->IsInstanceOf(data,buffer_class))capacity=env->GetDirectBufferCapacity(data);
+        env->DeleteLocalRef(buffer_class);
+    }
+    env->DeleteLocalRef(bytes_class);
+    if(env->ExceptionCheck())return -1;
+    if(capacity<0 || offset<0 || count<0 || static_cast<jlong>(offset)+count>capacity) {
+        jniThrowException(env,"java/lang/ArrayIndexOutOfBoundsException","Invalid standard stream buffer range");return -1;
+    }
+    if(count==0)return 0;
+    ScopedBytesRO bytes(env,data);if(!bytes.get())return -1;
+    DWORD written=0;
+    if(!WriteFile(reinterpret_cast<HANDLE>(raw),bytes.get()+offset,static_cast<DWORD>(std::min(count,65536)),&written,nullptr)) {
+        const auto error=GetLastError();
+        adr_java::errno_exception(env,"write",error==ERROR_BROKEN_PIPE || error==ERROR_NO_DATA ? kEPIPE : adr_java::error(error));return -1;
+    }
+    return static_cast<jint>(written);
+}
 jint Linux_nativeGetuid() {errno=ENOTSUP;return -1;}
 jint Linux_nativeGettid() {return static_cast<jint>(GetCurrentThreadId());}
 jobject Linux_getpwuid(JNIEnv* env,jobject,jint) {
@@ -130,6 +164,7 @@ jobject Linux_uname(JNIEnv* env,jobject) {
     for(auto value:values)env->DeleteLocalRef(value);env->DeleteLocalRef(type);return result;
 }
 JNINativeMethod methods[]={
+    NATIVE_METHOD(Linux,writeBytes,"(Ljava/io/FileDescriptor;Ljava/lang/Object;II)I"),
     NATIVE_METHOD(Linux,sysconf,"(I)J"),
     NATIVE_METHOD(Linux,stat,"(Ljava/lang/String;)Landroid/system/StructStat;"),
     NATIVE_METHOD(Linux,access,"(Ljava/lang/String;I)Z"),

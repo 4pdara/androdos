@@ -72,6 +72,15 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunTest(
     auto canonical=env->GetMethodID(file_class,"getCanonicalPath","()Ljava/lang/String;");CHECK_TEST(!clear_exception() && canonical);
     auto canonical_name=env->CallObjectMethodA(file,canonical,nullptr);CHECK_TEST(!clear_exception() && canonical_name);
     env->DeleteLocalRef(canonical_name);env->DeleteLocalRef(file);env->DeleteLocalRef(file_name);env->DeleteLocalRef(file_class);
+    auto system_streams=env->FindClass("java/lang/System");CHECK_TEST(!clear_exception() && system_streams);
+    auto error_field=env->GetStaticFieldID(system_streams,"err","Ljava/io/PrintStream;");CHECK_TEST(!clear_exception() && error_field);
+    auto error_stream=env->GetStaticObjectField(system_streams,error_field);CHECK_TEST(!clear_exception() && error_stream);
+    auto print_stream=env->FindClass("java/io/PrintStream");CHECK_TEST(!clear_exception() && print_stream);
+    auto println=env->GetMethodID(print_stream,"println","(Ljava/lang/String;)V");CHECK_TEST(!clear_exception() && println);
+    auto marker=env->NewStringUTF("ANDRODOS_JAVA_STDERR=ready");CHECK_TEST(!clear_exception() && marker);
+    jvalue output_args[1]{};output_args[0].l=marker;
+    env->CallVoidMethodA(error_stream,println,output_args);CHECK_TEST(!clear_exception());
+    env->DeleteLocalRef(marker);env->DeleteLocalRef(print_stream);env->DeleteLocalRef(error_stream);env->DeleteLocalRef(system_streams);
     std::fputs("ANDRODOS_ART_STAGE=Signed-APK-methods\n",stderr);std::fflush(stderr);
     auto type=env->FindClass("com/androdos/artfixture/Bootstrap");CHECK_TEST(!clear_exception() && type);
     auto answer=env->GetStaticMethodID(type,"answer","()I");CHECK_TEST(!clear_exception() && answer);
