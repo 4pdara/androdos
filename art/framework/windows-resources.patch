@@ -45,21 +45,9 @@
  /**
 --- a/BigBufferStream.cpp
 +++ b/BigBufferStream.cpp
-@@ -14,6 +14,7 @@
-  * limitations under the License.
-  */
- 
+@@ -16,0 +17 @@
 +#include <limits>
- #include "androidfw/BigBufferStream.h"
- 
- #include <algorithm>
 --- a/PngCrunch.cpp
 +++ b/PngCrunch.cpp
-@@ -14,6 +14,7 @@
-  * limitations under the License.
-  */
- 
+@@ -16,0 +17 @@
 +#include <limits>
- #include <png.h>
- #include <zlib.h>
- 
