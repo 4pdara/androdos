@@ -65,10 +65,27 @@ extern "C" __declspec(dllexport) int AndroDosArtVmFrameworkProbe(
     auto instance=env->NewObjectA(probe,constructor,nullptr);REQUIRE_PROBE(!exception() && instance);
     REQUIRE_PROBE(env->IsInstanceOf(instance,activity));stats->activity_constructed=1;
     std::fputs("ANDRODOS_FRAMEWORK_STAGE=APK-Activity-constructed\n",stderr);std::fflush(stderr);
+    using ClearResources=void (*)();ClearResources clear_resources=nullptr;
+    if(GetFileAttributesW(L"AndroDosFrameworkResources.dll")!=INVALID_FILE_ATTRIBUTES) {
+        wchar_t path[32768]{};const auto length=GetFullPathNameW(L"AndroDosFrameworkResources.dll",32768,path,nullptr);
+        REQUIRE_PROBE(length>0 && length<32768);
+        auto module=LoadLibraryExW(path,nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);REQUIRE_PROBE(module);
+        using RegisterResources=int (*)(JNIEnv*);using CheckResources=int (*)(JNIEnv*,const char*,const char*);
+        auto register_resources=reinterpret_cast<RegisterResources>(GetProcAddress(module,"AndroDosRegisterFrameworkResources"));
+        auto check_resources=reinterpret_cast<CheckResources>(GetProcAddress(module,"AndroDosCheckFrameworkResources"));
+        clear_resources=reinterpret_cast<ClearResources>(GetProcAddress(module,"AndroDosClearFrameworkResourceVm"));
+        REQUIRE_PROBE(register_resources && check_resources && clear_resources);
+        const auto registered=register_resources(env);REQUIRE_PROBE(!exception() && registered==0);
+        const auto checked=check_resources(env,"boot/framework.jar",apk);REQUIRE_PROBE(!exception() && checked==0);
+        std::fputs("ANDRODOS_FRAMEWORK_STAGE=Original-resource-JNI-checked\n",stderr);std::fflush(stderr);
+        // JNI function pointers remain registered until VM shutdown. Retain the
+        // provider image for process lifetime, just like the ART native bundle.
+    }
     // Activity.attach, lifecycle and View/Canvas/window integration must precede
     // any ordinary APK/UI claim. This probe deliberately leaves those flags false.
     env->DeleteLocalRef(instance);env->DeleteLocalRef(parent);env->DeleteLocalRef(probe);env->DeleteLocalRef(activity);
     REQUIRE_PROBE(vm->DestroyJavaVM()==JNI_OK);stats->vm_destroyed=1;
+    if(clear_resources)clear_resources();
     AndroDosShutdownFrameworkQueues();
     JavaVM* found=nullptr;jsize count=-1;REQUIRE_PROBE(JNI_GetCreatedJavaVMs(&found,1,&count)==JNI_OK && count==0);
     return 0;

@@ -686,6 +686,12 @@ int art_java_test(const std::wstring& runtime_input, const std::wstring& apk_inp
         stage_palette_component(framework_input, runtime / L"boot/framework.jar", "Framework candidate", 128 * 1024 * 1024, &framework_sha256);
         set_acl(runtime / L"boot/framework.jar", user, {a}, false, false);
     }
+    const bool resource_probe = framework_probe && fs::is_regular_file(source / L"AndroDosFrameworkResources.dll");
+    if (resource_probe) {
+        const auto destination = runtime / L"AndroDosFrameworkResources.dll";
+        stage_palette_component(source / L"AndroDosFrameworkResources.dll", destination, "Framework resource JNI", 64 * 1024 * 1024);
+        set_acl(destination, user, {a}, false, false);
+    }
     const auto apk = runtime / L"fixture.apk";
     stage_palette_component(apk_input, apk, "signed Java fixture", 16 * 1024 * 1024, &expected_sha256);
     set_acl(apk, user, {a}, false, false);
@@ -714,6 +720,7 @@ int art_java_test(const std::wstring& runtime_input, const std::wstring& apk_inp
             << ",\"vm_created\":" << (f.vm_created ? "true" : "false") << ",\"activity_class_resolved\":" << (f.activity_class_resolved ? "true" : "false")
             << ",\"apk_class_resolved\":" << (f.apk_class_resolved ? "true" : "false") << ",\"activity_constructed\":" << (f.activity_constructed ? "true" : "false")
             << ",\"vm_destroyed\":" << (f.vm_destroyed ? "true" : "false")
+            << ",\"resources_checked\":" << (resource_probe ? "true" : "false")
             << ",\"lifecycle_called\":false,\"ui_verified\":false,\"ordinary_apk_supported\":false,\"google_services_supported\":false}\n";
         return passed ? 0 : 1;
     }

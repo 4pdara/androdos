@@ -1,0 +1,280 @@
+--- a/core_jni_helpers.h
++++ b/core_jni_helpers.h
+@@ -28,7 +28,7 @@
+ // and they need all the JNI methods to have JNIEnv* and jclass/jobject as their first two arguments.
+ // The following macro allows to have those arguments when compiling for host while omitting them when
+ // compiling for Android.
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(ANDRODOS_ART_CRITICAL_JNI)
+ #define CRITICAL_JNI_PARAMS
+ #define CRITICAL_JNI_PARAMS_COMMA
+ #else
+--- a/jni_wrappers.h
++++ b/jni_wrappers.h
+@@ -23,6 +23,7 @@
+ #include <nativehelper/JNIHelp.h>
+ 
+ #include <string>
++#include <cstring>
+ 
+ namespace android {
+ 
+--- a/android_content_res_ApkAssets.cpp
++++ b/android_content_res_ApkAssets.cpp
+@@ -27,6 +27,7 @@
+ #include "androidfw/ApkAssets.h"
+ #include "core_jni_helpers.h"
+ #include "jni.h"
++#include <nativehelper/jni_macros.h>
+ #include "nativehelper/ScopedUtfChars.h"
+ #include "signal.h"
+ #include "utils/Trace.h"
+@@ -553,28 +554,19 @@
+ 
+ // JNI registration.
+ static const JNINativeMethod gApkAssetsMethods[] = {
+-        {"nativeLoad", "(ILjava/lang/String;ILandroid/content/res/loader/AssetsProvider;)J",
+-         (void*)NativeLoad},
+-        {"nativeLoadEmpty", "(ILandroid/content/res/loader/AssetsProvider;)J",
+-         (void*)NativeLoadEmpty},
+-        {"nativeLoadFd",
+-         "(ILjava/io/FileDescriptor;Ljava/lang/String;ILandroid/content/res/loader/"
+-         "AssetsProvider;)J",
+-         (void*)NativeLoadFromFd},
+-        {"nativeLoadFdOffsets",
+-         "(ILjava/io/FileDescriptor;Ljava/lang/String;JJILandroid/content/res/loader/"
+-         "AssetsProvider;)J",
+-         (void*)NativeLoadFromFdOffset},
+-        {"nativeDestroy", "(J)V", (void*)NativeDestroy},
+-        {"nativeGetAssetPath", "(J)Ljava/lang/String;", (void*)NativeGetAssetPath},
+-        {"nativeGetDebugName", "(J)Ljava/lang/String;", (void*)NativeGetDebugName},
+-        {"nativeGetStringBlock", "(J)J", (void*)NativeGetStringBlock},
++        MAKE_JNI_NATIVE_METHOD("nativeLoad", "(ILjava/lang/String;ILandroid/content/res/loader/AssetsProvider;)J", NativeLoad),
++        MAKE_JNI_NATIVE_METHOD("nativeLoadEmpty", "(ILandroid/content/res/loader/AssetsProvider;)J", NativeLoadEmpty),
++        MAKE_JNI_NATIVE_METHOD("nativeLoadFd", "(ILjava/io/FileDescriptor;Ljava/lang/String;ILandroid/content/res/loader/AssetsProvider;)J", NativeLoadFromFd),
++        MAKE_JNI_NATIVE_METHOD("nativeLoadFdOffsets", "(ILjava/io/FileDescriptor;Ljava/lang/String;JJILandroid/content/res/loader/AssetsProvider;)J", NativeLoadFromFdOffset),
++        MAKE_JNI_NATIVE_METHOD("nativeDestroy", "(J)V", NativeDestroy),
++        MAKE_JNI_NATIVE_METHOD("nativeGetAssetPath", "(J)Ljava/lang/String;", NativeGetAssetPath),
++        MAKE_JNI_NATIVE_METHOD("nativeGetDebugName", "(J)Ljava/lang/String;", NativeGetDebugName),
++        MAKE_JNI_NATIVE_METHOD("nativeGetStringBlock", "(J)J", NativeGetStringBlock),
+         // @CriticalNative
+-        {"nativeIsUpToDate", "(J)I", (void*)NativeIsUpToDate},
+-        {"nativeOpenXml", "(JLjava/lang/String;)J", (void*)NativeOpenXml},
+-        {"nativeGetOverlayableInfo", "(JLjava/lang/String;)Landroid/content/om/OverlayableInfo;",
+-         (void*)NativeGetOverlayableInfo},
+-        {"nativeDefinesOverlayable", "(J)Z", (void*)NativeDefinesOverlayable},
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nativeIsUpToDate", "(J)I", NativeIsUpToDate),
++        MAKE_JNI_NATIVE_METHOD("nativeOpenXml", "(JLjava/lang/String;)J", NativeOpenXml),
++        MAKE_JNI_NATIVE_METHOD("nativeGetOverlayableInfo", "(JLjava/lang/String;)Landroid/content/om/OverlayableInfo;", NativeGetOverlayableInfo),
++        MAKE_JNI_NATIVE_METHOD("nativeDefinesOverlayable", "(J)Z", NativeDefinesOverlayable),
+ };
+ 
+ int register_android_content_res_ApkAssets(JNIEnv* env) {
+--- a/android_util_AssetManager.cpp
++++ b/android_util_AssetManager.cpp
+@@ -44,6 +44,7 @@
+ #include "androidfw/ResourceUtils.h"
+ #include "core_jni_helpers.h"
+ #include "jni.h"
++#include <nativehelper/jni_macros.h>
+ #include "nativehelper/JNIPlatformHelp.h"
+ #include "nativehelper/ScopedPrimitiveArray.h"
+ #include "nativehelper/ScopedStringChars.h"
+@@ -295,7 +296,7 @@
+   return Asset::getGlobalCount();
+ }
+ 
+-static jobject NativeGetAssetAllocations(JNIEnv* env, jobject /*clazz*/) {
++static jstring NativeGetAssetAllocations(JNIEnv* env, jobject /*clazz*/) {
+   String8 alloc = Asset::getAssetAllocations();
+   if (alloc.length() <= 0) {
+     return nullptr;
+@@ -1559,98 +1560,80 @@
+ // JNI registration.
+ static const JNINativeMethod gAssetManagerMethods[] = {
+         // AssetManager setup methods.
+-        {"nativeCreate", "()J", (void*)NativeCreate},
+-        {"nativeDestroy", "(J)V", (void*)NativeDestroy},
+-        {"nativeSetApkAssets", "(J[Landroid/content/res/ApkAssets;ZZ)V", (void*)NativeSetApkAssets},
+-        {"nativeSetConfiguration", "(JIILjava/lang/String;[Ljava/lang/String;IIIIIIIIIIIIIIIIZ)V",
+-         (void*)NativeSetConfiguration},
+-        {"nativeSetOverlayConstraints", "(JII)V", (void*)NativeSetOverlayConstraints},
+-        {"nativeGetAssignedPackageIdentifiers", "(JZZ)Landroid/util/SparseArray;",
+-         (void*)NativeGetAssignedPackageIdentifiers},
++        MAKE_JNI_NATIVE_METHOD("nativeCreate", "()J", NativeCreate),
++        MAKE_JNI_NATIVE_METHOD("nativeDestroy", "(J)V", NativeDestroy),
++        MAKE_JNI_NATIVE_METHOD("nativeSetApkAssets", "(J[Landroid/content/res/ApkAssets;ZZ)V", NativeSetApkAssets),
++        MAKE_JNI_NATIVE_METHOD("nativeSetConfiguration", "(JIILjava/lang/String;[Ljava/lang/String;IIIIIIIIIIIIIIIIZ)V", NativeSetConfiguration),
++        MAKE_JNI_NATIVE_METHOD("nativeSetOverlayConstraints", "(JII)V", NativeSetOverlayConstraints),
++        MAKE_JNI_NATIVE_METHOD("nativeGetAssignedPackageIdentifiers", "(JZZ)Landroid/util/SparseArray;", NativeGetAssignedPackageIdentifiers),
+ 
+         // AssetManager file methods.
+-        {"nativeContainsAllocatedTable", "(J)Z", (void*)ContainsAllocatedTable},
+-        {"nativeList", "(JLjava/lang/String;)[Ljava/lang/String;", (void*)NativeList},
+-        {"nativeOpenAsset", "(JLjava/lang/String;I)J", (void*)NativeOpenAsset},
+-        {"nativeOpenAssetFd", "(JLjava/lang/String;[J)Landroid/os/ParcelFileDescriptor;",
+-         (void*)NativeOpenAssetFd},
+-        {"nativeOpenNonAsset", "(JILjava/lang/String;I)J", (void*)NativeOpenNonAsset},
+-        {"nativeOpenNonAssetFd", "(JILjava/lang/String;[J)Landroid/os/ParcelFileDescriptor;",
+-         (void*)NativeOpenNonAssetFd},
+-        {"nativeOpenXmlAsset", "(JILjava/lang/String;)J", (void*)NativeOpenXmlAsset},
+-        {"nativeOpenXmlAssetFd", "(JILjava/io/FileDescriptor;)J", (void*)NativeOpenXmlAssetFd},
++        MAKE_JNI_NATIVE_METHOD("nativeContainsAllocatedTable", "(J)Z", ContainsAllocatedTable),
++        MAKE_JNI_NATIVE_METHOD("nativeList", "(JLjava/lang/String;)[Ljava/lang/String;", NativeList),
++        MAKE_JNI_NATIVE_METHOD("nativeOpenAsset", "(JLjava/lang/String;I)J", NativeOpenAsset),
++        MAKE_JNI_NATIVE_METHOD("nativeOpenAssetFd", "(JLjava/lang/String;[J)Landroid/os/ParcelFileDescriptor;", NativeOpenAssetFd),
++        MAKE_JNI_NATIVE_METHOD("nativeOpenNonAsset", "(JILjava/lang/String;I)J", NativeOpenNonAsset),
++        MAKE_JNI_NATIVE_METHOD("nativeOpenNonAssetFd", "(JILjava/lang/String;[J)Landroid/os/ParcelFileDescriptor;", NativeOpenNonAssetFd),
++        MAKE_JNI_NATIVE_METHOD("nativeOpenXmlAsset", "(JILjava/lang/String;)J", NativeOpenXmlAsset),
++        MAKE_JNI_NATIVE_METHOD("nativeOpenXmlAssetFd", "(JILjava/io/FileDescriptor;)J", NativeOpenXmlAssetFd),
+ 
+         // AssetManager resource methods.
+-        {"nativeGetResourceValue", "(JISLandroid/util/TypedValue;Z)I",
+-         (void*)NativeGetResourceValue},
+-        {"nativeGetResourceBagValue", "(JIILandroid/util/TypedValue;)I",
+-         (void*)NativeGetResourceBagValue},
+-        {"nativeGetStyleAttributes", "(JI)[I", (void*)NativeGetStyleAttributes},
+-        {"nativeGetResourceStringArray", "(JI)[Ljava/lang/String;",
+-         (void*)NativeGetResourceStringArray},
+-        {"nativeGetResourceStringArrayInfo", "(JI)[I", (void*)NativeGetResourceStringArrayInfo},
+-        {"nativeGetResourceIntArray", "(JI)[I", (void*)NativeGetResourceIntArray},
+-        {"nativeGetResourceArraySize", "(JI)I", (void*)NativeGetResourceArraySize},
+-        {"nativeGetResourceArray", "(JI[I)I", (void*)NativeGetResourceArray},
+-        {"nativeGetParentThemeIdentifier", "(JI)I", (void*)NativeGetParentThemeIdentifier},
++        MAKE_JNI_NATIVE_METHOD("nativeGetResourceValue", "(JISLandroid/util/TypedValue;Z)I", NativeGetResourceValue),
++        MAKE_JNI_NATIVE_METHOD("nativeGetResourceBagValue", "(JIILandroid/util/TypedValue;)I", NativeGetResourceBagValue),
++        MAKE_JNI_NATIVE_METHOD("nativeGetStyleAttributes", "(JI)[I", NativeGetStyleAttributes),
++        MAKE_JNI_NATIVE_METHOD("nativeGetResourceStringArray", "(JI)[Ljava/lang/String;", NativeGetResourceStringArray),
++        MAKE_JNI_NATIVE_METHOD("nativeGetResourceStringArrayInfo", "(JI)[I", NativeGetResourceStringArrayInfo),
++        MAKE_JNI_NATIVE_METHOD("nativeGetResourceIntArray", "(JI)[I", NativeGetResourceIntArray),
++        MAKE_JNI_NATIVE_METHOD("nativeGetResourceArraySize", "(JI)I", NativeGetResourceArraySize),
++        MAKE_JNI_NATIVE_METHOD("nativeGetResourceArray", "(JI[I)I", NativeGetResourceArray),
++        MAKE_JNI_NATIVE_METHOD("nativeGetParentThemeIdentifier", "(JI)I", NativeGetParentThemeIdentifier),
+ 
+         // AssetManager resource name/ID methods.
+-        {"nativeGetResourceIdentifier",
+-         "(JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)I",
+-         (void*)NativeGetResourceIdentifier},
+-        {"nativeGetResourceName", "(JI)Ljava/lang/String;", (void*)NativeGetResourceName},
+-        {"nativeGetResourcePackageName", "(JI)Ljava/lang/String;",
+-         (void*)NativeGetResourcePackageName},
+-        {"nativeGetResourceTypeName", "(JI)Ljava/lang/String;", (void*)NativeGetResourceTypeName},
+-        {"nativeGetResourceEntryName", "(JI)Ljava/lang/String;", (void*)NativeGetResourceEntryName},
+-        {"nativeSetResourceResolutionLoggingEnabled", "(JZ)V",
+-         (void*)NativeSetResourceResolutionLoggingEnabled},
+-        {"nativeGetLastResourceResolution", "(J)Ljava/lang/String;",
+-         (void*)NativeGetLastResourceResolution},
+-        {"nativeGetLocales", "(JZ)[Ljava/lang/String;", (void*)NativeGetLocales},
+-        {"nativeGetSizeConfigurations", "(J)[Landroid/content/res/Configuration;",
+-         (void*)NativeGetSizeConfigurations},
+-        {"nativeGetSizeAndUiModeConfigurations", "(J)[Landroid/content/res/Configuration;",
+-         (void*)NativeGetSizeAndUiModeConfigurations},
++        MAKE_JNI_NATIVE_METHOD("nativeGetResourceIdentifier", "(JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)I", NativeGetResourceIdentifier),
++        MAKE_JNI_NATIVE_METHOD("nativeGetResourceName", "(JI)Ljava/lang/String;", NativeGetResourceName),
++        MAKE_JNI_NATIVE_METHOD("nativeGetResourcePackageName", "(JI)Ljava/lang/String;", NativeGetResourcePackageName),
++        MAKE_JNI_NATIVE_METHOD("nativeGetResourceTypeName", "(JI)Ljava/lang/String;", NativeGetResourceTypeName),
++        MAKE_JNI_NATIVE_METHOD("nativeGetResourceEntryName", "(JI)Ljava/lang/String;", NativeGetResourceEntryName),
++        MAKE_JNI_NATIVE_METHOD("nativeSetResourceResolutionLoggingEnabled", "(JZ)V", NativeSetResourceResolutionLoggingEnabled),
++        MAKE_JNI_NATIVE_METHOD("nativeGetLastResourceResolution", "(J)Ljava/lang/String;", NativeGetLastResourceResolution),
++        MAKE_JNI_NATIVE_METHOD("nativeGetLocales", "(JZ)[Ljava/lang/String;", NativeGetLocales),
++        MAKE_JNI_NATIVE_METHOD("nativeGetSizeConfigurations", "(J)[Landroid/content/res/Configuration;", NativeGetSizeConfigurations),
++        MAKE_JNI_NATIVE_METHOD("nativeGetSizeAndUiModeConfigurations", "(J)[Landroid/content/res/Configuration;", NativeGetSizeAndUiModeConfigurations),
+ 
+         // Style attribute related methods.
+-        {"nativeAttributeResolutionStack", "(JJIII)[I", (void*)NativeAttributeResolutionStack},
+-        {"nativeApplyStyle", "(JJIIJ[IJJ)V", (void*)NativeApplyStyle},
+-        {"nativeApplyStyleWithArray", "(JJIIJ[I[I[I)V", (void*)NativeApplyStyleWithArray},
+-        {"nativeResolveAttrs", "(JJII[I[I[I[I)Z", (void*)NativeResolveAttrs},
+-        {"nativeRetrieveAttributes", "(JJ[I[I[I)Z", (void*)NativeRetrieveAttributes},
++        MAKE_JNI_NATIVE_METHOD("nativeAttributeResolutionStack", "(JJIII)[I", NativeAttributeResolutionStack),
++        MAKE_JNI_NATIVE_METHOD("nativeApplyStyle", "(JJIIJ[IJJ)V", NativeApplyStyle),
++        MAKE_JNI_NATIVE_METHOD("nativeApplyStyleWithArray", "(JJIIJ[I[I[I)V", NativeApplyStyleWithArray),
++        MAKE_JNI_NATIVE_METHOD("nativeResolveAttrs", "(JJII[I[I[I[I)Z", NativeResolveAttrs),
++        MAKE_JNI_NATIVE_METHOD("nativeRetrieveAttributes", "(JJ[I[I[I)Z", NativeRetrieveAttributes),
+ 
+         // Theme related methods.
+-        {"nativeThemeCreate", "(J)J", (void*)NativeThemeCreate},
+-        {"nativeGetThemeFreeFunction", "()J", (void*)NativeGetThemeFreeFunction},
+-        {"nativeThemeApplyStyle", "(JJIZ)V", (void*)NativeThemeApplyStyle},
+-        {"nativeThemeRebase", "(JJ[I[ZI)V", (void*)NativeThemeRebase},
+-
+-        {"nativeThemeCopy", "(JJJJ)V", (void*)NativeThemeCopy},
+-        {"nativeThemeGetAttributeValue", "(JJILandroid/util/TypedValue;Z)I",
+-         (void*)NativeThemeGetAttributeValue},
+-        {"nativeThemeDump", "(JJILjava/lang/String;Ljava/lang/String;)V", (void*)NativeThemeDump},
+-        {"nativeThemeGetChangingConfigurations", "(J)I",
+-         (void*)NativeThemeGetChangingConfigurations},
++        MAKE_JNI_NATIVE_METHOD("nativeThemeCreate", "(J)J", NativeThemeCreate),
++        MAKE_JNI_NATIVE_METHOD("nativeGetThemeFreeFunction", "()J", NativeGetThemeFreeFunction),
++        MAKE_JNI_NATIVE_METHOD("nativeThemeApplyStyle", "(JJIZ)V", NativeThemeApplyStyle),
++        MAKE_JNI_NATIVE_METHOD("nativeThemeRebase", "(JJ[I[ZI)V", NativeThemeRebase),
++
++        MAKE_JNI_NATIVE_METHOD("nativeThemeCopy", "(JJJJ)V", NativeThemeCopy),
++        MAKE_JNI_NATIVE_METHOD("nativeThemeGetAttributeValue", "(JJILandroid/util/TypedValue;Z)I", NativeThemeGetAttributeValue),
++        MAKE_JNI_NATIVE_METHOD("nativeThemeDump", "(JJILjava/lang/String;Ljava/lang/String;)V", NativeThemeDump),
++        MAKE_JNI_NATIVE_METHOD("nativeThemeGetChangingConfigurations", "(J)I", NativeThemeGetChangingConfigurations),
+ 
+         // AssetInputStream methods.
+-        {"nativeAssetDestroy", "(J)V", (void*)NativeAssetDestroy},
+-        {"nativeAssetReadChar", "(J)I", (void*)NativeAssetReadChar},
+-        {"nativeAssetRead", "(J[BII)I", (void*)NativeAssetRead},
+-        {"nativeAssetSeek", "(JJI)J", (void*)NativeAssetSeek},
+-        {"nativeAssetGetLength", "(J)J", (void*)NativeAssetGetLength},
+-        {"nativeAssetGetRemainingLength", "(J)J", (void*)NativeAssetGetRemainingLength},
++        MAKE_JNI_NATIVE_METHOD("nativeAssetDestroy", "(J)V", NativeAssetDestroy),
++        MAKE_JNI_NATIVE_METHOD("nativeAssetReadChar", "(J)I", NativeAssetReadChar),
++        MAKE_JNI_NATIVE_METHOD("nativeAssetRead", "(J[BII)I", NativeAssetRead),
++        MAKE_JNI_NATIVE_METHOD("nativeAssetSeek", "(JJI)J", NativeAssetSeek),
++        MAKE_JNI_NATIVE_METHOD("nativeAssetGetLength", "(J)J", NativeAssetGetLength),
++        MAKE_JNI_NATIVE_METHOD("nativeAssetGetRemainingLength", "(J)J", NativeAssetGetRemainingLength),
+ 
+         // System/idmap related methods.
+-        {"nativeGetOverlayableMap", "(JLjava/lang/String;)Ljava/util/Map;",
+-         (void*)NativeGetOverlayableMap},
+-        {"nativeGetOverlayablesToString", "(JLjava/lang/String;)Ljava/lang/String;",
+-         (void*)NativeGetOverlayablesToString},
++        MAKE_JNI_NATIVE_METHOD("nativeGetOverlayableMap", "(JLjava/lang/String;)Ljava/util/Map;", NativeGetOverlayableMap),
++        MAKE_JNI_NATIVE_METHOD("nativeGetOverlayablesToString", "(JLjava/lang/String;)Ljava/lang/String;", NativeGetOverlayablesToString),
+ 
+         // Global management/debug methods.
+-        {"getGlobalAssetCount", "()I", (void*)NativeGetGlobalAssetCount},
+-        {"getAssetAllocations", "()Ljava/lang/String;", (void*)NativeGetAssetAllocations},
+-        {"getGlobalAssetManagerCount", "()I", (void*)NativeGetGlobalAssetManagerCount},
++        MAKE_JNI_NATIVE_METHOD("getGlobalAssetCount", "()I", NativeGetGlobalAssetCount),
++        MAKE_JNI_NATIVE_METHOD("getAssetAllocations", "()Ljava/lang/String;", NativeGetAssetAllocations),
++        MAKE_JNI_NATIVE_METHOD("getGlobalAssetManagerCount", "()I", NativeGetGlobalAssetManagerCount),
+ };
+ 
+ int register_android_content_AssetManager(JNIEnv* env) {
+--- a/android_util_StringBlock.cpp
++++ b/android_util_StringBlock.cpp
+@@ -18,6 +18,7 @@
+ #define LOG_TAG "StringBlock"
+ 
+ #include "jni.h"
++#include <nativehelper/jni_macros.h>
+ #include <nativehelper/JNIHelp.h>
+ #include <utils/misc.h>
+ #include <core_jni_helpers.h>
+@@ -156,16 +157,11 @@
+  */
+ static const JNINativeMethod gStringBlockMethods[] = {
+     /* name, signature, funcPtr */
+-    { "nativeCreate",      "([BII)J",
+-            (void*) android_content_StringBlock_nativeCreate },
+-    { "nativeGetSize",      "(J)I",
+-            (void*) android_content_StringBlock_nativeGetSize },
+-    { "nativeGetString",    "(JI)Ljava/lang/String;",
+-            (void*) android_content_StringBlock_nativeGetString },
+-    { "nativeGetStyle",    "(JI)[I",
+-            (void*) android_content_StringBlock_nativeGetStyle },
+-    { "nativeDestroy",      "(J)V",
+-            (void*) android_content_StringBlock_nativeDestroy },
++    MAKE_JNI_NATIVE_METHOD("nativeCreate", "([BII)J", android_content_StringBlock_nativeCreate),
++    MAKE_JNI_NATIVE_METHOD("nativeGetSize", "(J)I", android_content_StringBlock_nativeGetSize),
++    MAKE_JNI_NATIVE_METHOD("nativeGetString", "(JI)Ljava/lang/String;", android_content_StringBlock_nativeGetString),
++    MAKE_JNI_NATIVE_METHOD("nativeGetStyle", "(JI)[I", android_content_StringBlock_nativeGetStyle),
++    MAKE_JNI_NATIVE_METHOD("nativeDestroy", "(J)V", android_content_StringBlock_nativeDestroy),
+ };
+ 
+ int register_android_content_StringBlock(JNIEnv* env)

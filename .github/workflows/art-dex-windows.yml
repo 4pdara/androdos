@@ -17,6 +17,11 @@ on:
         required: false
         default: false
         type: boolean
+      resource_probe:
+        description: Build original resource JNI and check real managed resource loading (requires framework_probe)
+        required: false
+        default: false
+        type: boolean
   workflow_call:
 permissions:
   contents: read
@@ -39,6 +44,9 @@ jobs:
           persist-credentials: false
       - name: Validate Python syntax
         run: python3 -m py_compile scripts/art-dex-*.py scripts/*engine*.py
+      - name: Require Framework mode for resource JNI qualification
+        if: github.event_name == 'workflow_dispatch' && inputs.resource_probe
+        run: test '${{ inputs.framework_probe }}' = true
       - name: Install native Windows cross compiler and original dependencies
         run: |
           # A regional Azure mirror was observed downloading MinGW at about
@@ -169,6 +177,19 @@ jobs:
           path: artifacts/compiler-cache
           key: windows-art-compiler-v1-${{ github.sha }}
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: github.event_name == 'workflow_dispatch' && inputs.resource_probe
+        with:
+          path: artifacts/framework-native-cache
+          key: framework-native-originals-${{ hashFiles('art/framework/native-inputs.lock.json') }}
+      - name: Build original resource implementations and checked Windows JNI
+        if: github.event_name == 'workflow_dispatch' && inputs.resource_probe
+        run: |
+          python3 scripts/framework-native-source-tests.py
+          python3 scripts/framework-native-sources.py --cache artifacts/framework-native-cache --output artifacts/windows-framework-native-sources
+          python3 scripts/framework-resources-windows-build.py --sources artifacts/windows-framework-native-sources --snapshot artifacts/windows-art-snapshot --core-build artifacts/windows-vm --output artifacts/windows-framework-resources --jobs 3
+          python3 scripts/framework-jni-windows-build.py --resources artifacts/windows-framework-resources --sources artifacts/windows-framework-native-sources --core-build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --java-native artifacts/windows-java-native --output artifacts/windows-framework-resource-jni --jobs 3
+          cp artifacts/windows-framework-resource-jni/runtime/AndroDosFrameworkResources.dll artifacts/windows-java-native/runtime/
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
         with:
           path: artifacts/framework-input-cache
@@ -191,6 +212,12 @@ jobs:
         with:
           name: art-dex-windows-build
           path: |
+            artifacts/windows-framework-resource-jni
+            artifacts/windows-framework-resources/report.json
+            artifacts/windows-framework-resources/*.log
+            artifacts/windows-framework-resources/objects/*.log
+            artifacts/windows-framework-native-sources/report.json
+            artifacts/windows-framework-native-sources/source-manifest.json
             artifacts/windows-framework/report.json
             artifacts/windows-framework/class-origins.json
             artifacts/windows-framework/d8.log
@@ -338,7 +365,7 @@ jobs:
         run: python scripts/engine-smoke.py --engine build-engine/Release/AndroDos.Engine.exe --fixtures artifacts/engine-fixtures --arch x64 --art-dex --output artifacts/dex-engine-results
       - name: Probe actual Framework Activity construction inside AppContainer
         if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
-        run: python scripts/framework-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-framework-results
+        run: python scripts/framework-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-framework-results ${{ inputs.resource_probe && '--resources-build artifacts/windows-framework-resource-jni' || '' }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

@@ -1,5 +1,5 @@
 """Fetch tree-locked AOSP resource sources without claiming build or execution."""
-import argparse,gzip,hashlib,importlib.util,io,json,shutil,tarfile,tempfile,urllib.request
+import argparse,base64,gzip,hashlib,importlib.util,io,json,shutil,tarfile,tempfile,urllib.request
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -59,6 +59,26 @@ def main():
                     with tempfile.NamedTemporaryFile(dir=cache,delete=False) as f:f.write(data);temporary_cache=Path(f.name)
                     temporary_cache.replace(archive)
                 manifest+=files;report['archives'].append({'destination':str(dest),'tree_sha256':tree,'received_archive_sha256':hashlib.sha256(data).hexdigest(),'files':len(files),'links':links})
+        for item in lock.get('files',[]):
+            source=safety.safe_path(item['file']);destination=safety.safe_path(item['destination'])
+            require(item['bytes']<=16*1024*1024,'JNI source file size limit')
+            url='https://android.googlesource.com/'+item['project']+'/+/'+item['commit']+'/'+source.as_posix()+'?format=TEXT'
+            cached=cache/('file-'+item['sha256'])
+            if cached.exists():
+                require(cached.is_file() and not cached.is_symlink() and cached.stat().st_size==item['bytes'],'Invalid cached JNI source');body=cached.read_bytes()
+            else:
+                for attempt in range(3):
+                    try:
+                        with urllib.request.urlopen(url,timeout=30) as response:encoded=response.read(item['bytes']*2+1024)
+                        body=base64.b64decode(encoded);break
+                    except OSError:
+                        if attempt==2:raise
+            require(len(body)==item['bytes'] and hashlib.sha256(body).hexdigest()==item['sha256'],'Changed original JNI source')
+            target=out/'source'/destination;require(not target.exists(),'Overlapping JNI source');target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(body)
+            if not cached.exists():
+                with tempfile.NamedTemporaryFile(dir=cache,delete=False) as f:f.write(body);temp=Path(f.name)
+                temp.replace(cached)
+            manifest.append({'file':('source'/destination).as_posix(),'bytes':len(body),'sha256':item['sha256']})
         (out/'source-manifest.json').write_text(json.dumps(manifest,indent=2)+'\n');report.update(verified=True,files=len(manifest))
     except BaseException as e:report['error']=str(e);raise
     finally:save()
