@@ -14,7 +14,7 @@ env:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -24,7 +24,7 @@ jobs:
       - name: Install native Windows cross compiler and original dependencies
         run: |
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update -qq
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends g++-mingw-w64-x86-64-posix clang-18 lld-18 llvm-18 libz-mingw-w64-dev libgtest-dev
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends g++-mingw-w64-x86-64-posix clang-18 lld-18 llvm-18 libz-mingw-w64-dev libgtest-dev openjdk-21-jdk-headless
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         id: original-snapshot
         with:
@@ -56,6 +56,11 @@ jobs:
           python3 scripts/art-vm-source-tests.py
           python3 scripts/art-vm-windows-build.py --snapshot artifacts/windows-art-snapshot --extra-snapshot artifacts/windows-vm-extra --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-vm --probe-native-abi --jobs 3
           python3 scripts/art-vm-windows-link.py --build artifacts/windows-vm --output artifacts/windows-vm-runtime --jobs 3
+      - name: Build original boot jars and Windows-hosted Java native libraries
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          python3 scripts/art-vm-java.py --output artifacts/windows-vm-java --archive-cache artifacts/vm-source-archives --jdk-bin /usr/lib/jvm/java-21-openjdk-amd64/bin --java /usr/lib/jvm/java-21-openjdk-amd64/bin/java --jobs 3
+          python3 scripts/art-vm-windows-java-build.py --build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --snapshot artifacts/windows-art-snapshot --extra-snapshot artifacts/windows-vm-extra --java-build artifacts/windows-vm-java --output artifacts/windows-java-native --jobs 3
       - name: Build genuine Android ELF acceptance fixtures
         run: |
           python3 scripts/audit-engine-aosp.py --output artifacts/engine-fixtures/aosp-source-audit.json --checkout-dir artifacts/aosp-source-cache
@@ -67,6 +72,15 @@ jobs:
           name: art-dex-windows-build
           path: |
             artifacts/windows-vm/report.json
+            artifacts/windows-java-native/report.json
+            artifacts/windows-java-native/*.log
+            artifacts/windows-java-native/*.def
+            artifacts/windows-java-native/objects/*.log
+            artifacts/windows-java-native/runtime/*.dll
+            artifacts/windows-java-native/runtime/*.so
+            artifacts/windows-java-native/runtime/boot/*.jar
+            artifacts/windows-java-native/runtime/icu/*.dat
+            artifacts/windows-vm-java/java-build-report.json
             artifacts/windows-vm-runtime/*.json
             artifacts/windows-vm-runtime/*.log
             artifacts/windows-vm-runtime/*.dll
@@ -174,6 +188,9 @@ jobs:
           Copy-Item -LiteralPath artifacts/windows-dex/AndroDos.ArtDex.dll -Destination build-engine/Release
           ctest --test-dir build-engine -C Release --output-on-failure
           exit $LASTEXITCODE
+      - name: Run actual signed-APK Java through ART inside the engine AppContainer
+        if: github.event_name == 'workflow_dispatch'
+        run: python scripts/art-vm-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-java-results
       - name: Verify original DEX and signed APK from Android ELF inside AppContainer
         run: python scripts/engine-smoke.py --engine build-engine/Release/AndroDos.Engine.exe --fixtures artifacts/engine-fixtures --arch x64 --art-dex --output artifacts/dex-engine-results
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -181,6 +198,7 @@ jobs:
         with:
           name: art-dex-results-${{ matrix.os }}
           path: |
+            artifacts/windows-java-results
             artifacts/art-vm-load-*.json
             artifacts/art-vm-load-stderr.log
             artifacts/thread-platform-result.json

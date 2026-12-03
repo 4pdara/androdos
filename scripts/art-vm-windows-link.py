@@ -140,6 +140,7 @@ def main():
         with (out/'link.log').open('w') as log:
             run(link+[str(backend),str(palette/'backend.def'),'-o',str(out/'AndroDos.ArtPalette.System.dll')],log)
             dependencies=[objects/(row['file'].replace('/','_')+'.o') for row in result['sources'] if row['file']!='palette/backend.cpp']
+            result['input_objects']=[{'file':str(path),'sha256':digest(path)} for path in foundation_objects+runtime_objects+dependencies]
             vm=out/'AndroDosArtVm.dll'
             run(link+['-Wl,--exclude-symbols,androdos_art_current_thread','-Wl,--out-implib,'+str(out/'AndroDosArtVm.dll.a'),
                 *map(str,foundation_objects+runtime_objects+dependencies),

@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Build the Windows-hosted libcore bootstrap; VM/Java execution requires Windows tests."""
+import argparse
+import concurrent.futures
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+REPO=Path(__file__).resolve().parents[1]
+def digest(path):return hashlib.sha256(path.read_bytes()).hexdigest()
+def require(ok,message):
+    if not ok:raise ValueError(message)
+def read(path):return json.loads(path.read_text())
+def export_def(path,objects,predicate):
+    rows={}
+    for obj in objects:
+        symbols=subprocess.check_output(['x86_64-w64-mingw32-nm','-g','--defined-only',str(obj)],text=True)
+        for kind,name in re.findall(r'^\w+ ([TBDR]) (\S+)$',symbols,re.MULTILINE):
+            if not name.startswith('.') and predicate(name):rows[name]=kind
+    require(rows,'Empty native export profile: '+path.name)
+    path.write_text('EXPORTS\n'+''.join('  '+name+(' DATA' if rows[name]!='T' else '')+'\n' for name in sorted(rows)))
+    return path
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    for option in ['build','core-link','snapshot','extra-snapshot','java-build','output']:parser.add_argument('--'+option,required=True)
+    parser.add_argument('--jobs',type=int,default=3)
+    args=parser.parse_args();require(1<=args.jobs<=8,'Use one to eight compilation workers')
+    build=Path(args.build).resolve();core=Path(args.core_link).resolve();out=Path(args.output).resolve()
+    out.mkdir(parents=True,exist_ok=False);objects=out/'objects';objects.mkdir();runtime=out/'runtime';runtime.mkdir()
+    result={'linked':False,'art_vm_created':False,'java_executed':False,'production_configuration':False,
+            'sources':[],'commands':[],'patches':[],'builder_sha256':digest(Path(__file__)),
+            'vm_abi_header_sha256':digest(REPO/'engine/include/vm_abi.h')}
+    def save():(out/'report.json').write_text(json.dumps(result,indent=2)+'\n')
+    def run(command,log):
+        completed=subprocess.run(list(map(str,command)),capture_output=True,text=True,timeout=240)
+        log.write(completed.stdout+completed.stderr);log.flush()
+        result['commands'].append({'command':list(map(str,command)),'exit':completed.returncode})
+        require(completed.returncode==0,'Native command failed: '+completed.stderr[-5000:])
+        return completed.stdout
+    save()
+    try:
+        report=read(build/'report.json');linked=read(core/'report.json')
+        require(report['passed'] and report['compiled']==244 and report['failed']==0 and
+                report['collector']=='SS' and report['build_profile']=='windows-interpreter','Complete Windows SS profile required')
+        require(linked['linked'] and linked['build_report_sha256']==digest(build/'report.json'),'Core link provenance mismatch')
+        for row in linked['outputs']:
+            require(digest(core/row['file'])==row['sha256'],'Changed original ART DLL output')
+        require(linked.get('input_objects'),'Core linker must record all input object hashes')
+        for row in linked['input_objects']:
+            require(digest(Path(row['file']))==row['sha256'],'Changed original ART link input: '+row['file'])
+        result['core_link_report_sha256']=digest(core/'report.json')
+        spec=importlib.util.spec_from_file_location('windows_bootstrap_host',REPO/'scripts/art-vm-build.py')
+        host=importlib.util.module_from_spec(spec);spec.loader.exec_module(host)
+        manifest_lock=read(REPO/'art/vm/manifest-lock.json')
+        base_rows,_=host.snapshot(Path(args.snapshot).resolve(),manifest_lock['base'])
+        extra_rows,_=host.snapshot(Path(args.extra_snapshot).resolve(),manifest_lock['extra'])
+        base=build/'dex/source';extra=build/'extra/source'
+        expected={row['file'].removeprefix('source/'):row['sha256'] for row in base_rows}
+        foundation=read(build/'dex/report.json')
+        for group in [foundation['patches'],report['patches'],report['security_backports'],report['link_patches'],report['interpreter_patches']]:
+            for row in group:expected[row['file']]=row.get('compiled_sha256',row.get('patched_sha256'))
+        for root,rows in [(base,[{'file':k,'sha256':v} for k,v in expected.items()]),
+                          (extra,[{'file':row['file'].removeprefix('source/'),'sha256':row['sha256']} for row in extra_rows])]:
+            for row in rows:require(digest(host.regular(root,row['file']))==row['sha256'],'Changed private original source: '+row['file'])
+        result['verified_private_source_files']=len(expected)+len(extra_rows)
+        private=out/'source';private.mkdir()
+        for name,root in [('libnativehelper',base),('art/openjdkjvm',base),('libcore',extra),('external/icu/jni',extra)]:
+            shutil.copytree(root/name,private/name)
+        patch=REPO/'art/windows/java/native-bootstrap.patch'
+        members=re.findall(r'^diff --git a/(\S+) b/\1$',patch.read_text(),re.MULTILINE)
+        require(members and len(set(members))==len(members),'Invalid native bootstrap patch members')
+        for name in members:
+            require(name.startswith(('libnativehelper/','libcore/','art/openjdkjvm/','external/icu/jni/')) and
+                    '..' not in Path(name).parts,'Invalid native bootstrap patch path')
+            result['patches'].append({'file':name,'original_sha256':digest(host.regular(private,name))})
+        with (out/'patch.log').open('w') as log:
+            for options in [['--dry-run'],[]]:
+                command=['patch','--batch','--fuzz=0','-p1',*options,'-i',str(patch)]
+                completed=subprocess.run(command,cwd=private,capture_output=True,text=True,check=True)
+                log.write(completed.stdout+completed.stderr)
+        for row in result['patches']:row['compiled_sha256']=digest(private/row['file'])
+        result['patch_sha256']=digest(patch)
+        profile_path=REPO/'art/windows/java/source-profile.json';profile=read(profile_path)
+        require(profile['art_commit']==report['art_commit'],'Native profile ART version mismatch')
+        result['source_profile_sha256']=digest(profile_path);result['unsupported']=profile['unsupported']
+        flags=report['compiler_flags'];icu=extra/'external/icu/icu4c/source'
+        directories=[private/'libnativehelper/include_jni',private/'libnativehelper/include',
+                     private/'libnativehelper/include_platform_header_only',private/'libcore/luni/src/main/native',
+                     private/'libcore/ojluni/src/main/native',icu/'common',icu/'i18n',icu/'stubdata',
+                     extra/'external/boringssl/src/include',extra/'external/fdlibm',base/'system/core/libcutils/include']
+        native_flags=flags[:3]+sum((['-I',str(p)] for p in directories),[])+flags[3:]+['-DU_STATIC_IMPLEMENTATION']
+        roots={'private':private,'extra':extra,'aosp':base,'repository':REPO}
+        entries=[]
+        for module,rows in profile['modules'].items():
+            for row in rows:
+                path=host.regular(roots[row['root']],row['file']);options=native_flags
+                if module=='javacore':options=options[:3]+['-I',str(extra/'external/icu/libicu/ndk_headers')]+options[3:]
+                if module=='fdlibm':options=options+['-D_IEEE_LIBM','-D__LITTLE_ENDIAN']
+                entries.append((module+'/'+path.name,path,options))
+        names=sorted(['common/'+p.name for p in (icu/'common').glob('*.cpp')]+
+                     ['i18n/'+p.name for p in (icu/'i18n').glob('*.cpp')]+['stubdata/stubdata.cpp'])
+        require(len(names)==profile['icu_implementation']['files'] and
+                hashlib.sha256(json.dumps(names,separators=(',',':')).encode()).hexdigest()==profile['icu_implementation']['paths_sha256'],
+                'Original ICU source selection changed')
+        icu_flags=native_flags+['-DU_COMMON_IMPLEMENTATION','-DU_I18N_IMPLEMENTATION','-DUCONFIG_USE_ML_PHRASE_BREAKING=1']
+        entries += [('icu/'+name,icu/name,icu_flags) for name in names]
+        entries.append(('icu/shim.cpp',extra/'external/icu/libicu/src/shim.cpp',
+                        icu_flags+['-DU_SHOW_CPLUSPLUS_API=0','-DU_SHOW_CPLUSPLUS_HEADER_API=0']))
+        entries += [('vm/OpenjdkJvm.cc',private/'art/openjdkjvm/OpenjdkJvm.cc',native_flags),
+                    ('vm/vm_test.cpp',REPO/'art/windows/java/vm_test.cpp',native_flags)]
+        require(len(entries)==len({name for name,_,_ in entries}),'Duplicate native compilation unit')
+        def compile_one(entry):
+            name,path,options=entry
+            if path.suffix=='.c':options=[f for f in options if not f.startswith('-std=') and f!='-fsized-deallocation']+['-x','c','-std=gnu11']
+            target=objects/(name.replace('/','_')+'.o');command=options+['-ferror-limit=5','-c',str(path),'-o',str(target)]
+            completed=subprocess.run(command,capture_output=True,text=True,timeout=240)
+            target.with_suffix('.log').write_text(completed.stdout+completed.stderr)
+            row={'file':name,'source_sha256':digest(path),'command':command,'exit':completed.returncode,
+                 'log':str(target.with_suffix('.log').relative_to(out))}
+            if completed.returncode==0:row['object_sha256']=digest(target)
+            else:row['errors']=re.findall(r'(?:fatal )?error: (.*)',completed.stderr)[:5]
+            return row
+        with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
+            for row in pool.map(compile_one,entries):
+                result['sources'].append(row);save()
+                if row['exit']:print(json.dumps(row),flush=True)
+        require(all(row['exit']==0 for row in result['sources']),'Original Java native source compilation failed')
+        result['compiled']=len(entries)
+        def objects_for(prefix):return [objects/(row['file'].replace('/','_')+'.o') for row in result['sources'] if row['file'].startswith(prefix)]
+        lld=shutil.which('ld.lld-18') or shutil.which('ld.lld');require(lld,'LLD required for safe native PE TLS')
+        gcc=Path(subprocess.check_output(['x86_64-w64-mingw32-g++','-print-file-name=libstdc++.a'],text=True).strip()).parent
+        link=flags[:3]+['-fuse-ld='+lld,'-L'+str(gcc),'-static','-pthread','-shared']
+        with (out/'link.log').open('w') as log:
+            vm_objects=objects_for('vm/')
+            vmdef=export_def(out/'vm-exports.def',vm_objects,lambda n:n.startswith(('JVM_','jio_','AndroDosArtVm')))
+            with vmdef.open('a') as f:
+                for name in ['JNI_CreateJavaVM','JNI_GetCreatedJavaVMs','JNI_GetDefaultJavaVMInitArgs',
+                             '_ZN3art7windows19InitializeThreadTlsEv','_ZN3art7windows16CurrentArtThreadEv','_ZN3art7windows19SetCurrentArtThreadEPv']:
+                    f.write('  '+name+'\n')
+            command=next(row['command'][:] for row in linked['commands'] if row['command'][-1].endswith('/AndroDosArtVm.dll'))
+            command.remove('-Wl,--export-all-symbols')
+            command=[('-Wl,--out-implib,'+str(runtime/'AndroDosArtVm.dll.a')) if x.startswith('-Wl,--out-implib,') else x for x in command]
+            command[-1]=str(runtime/'AndroDosArtVm.dll');command[-2:-2]=list(map(str,vm_objects+[vmdef]));run(command,log)
+            shutil.copyfile(core/'AndroDos.ArtPalette.System.dll',runtime/'AndroDos.ArtPalette.System.dll')
+            icu_objects=objects_for('icu/')
+            icudef=export_def(out/'icu-exports.def',icu_objects,
+                lambda n:(not n.startswith('_Z') and not n.startswith('__')) or
+                         ('icu_76' in n and not re.match(r'_Z(?:NK?|TV|TI|TS)?St',n)))
+            run(link+['-Wl,--out-implib,'+str(runtime/'AndroDosIcu.dll.a'),*map(str,icu_objects),str(icudef),
+                      '-latomic','-ladvapi32','-o',str(runtime/'AndroDosIcu.dll')],log)
+            support=[]
+            for row in foundation['commands']:
+                c=row['command']
+                if '-c' in c and '-o' in c:
+                    path=Path(c[c.index('-o')+1])
+                    if path.name.startswith(('base-','log-')) or path.name=='fmt.o':support.append(path)
+            helper=runtime/'AndroDosNativeHelper.dll';helperlib=runtime/'AndroDosNativeHelper.dll.a'
+            helperdef=export_def(out/'helper-exports.def',objects_for('helper/'),lambda n:not n.startswith('_Z'))
+            run(link+['-Wl,--out-implib,'+str(helperlib),*map(str,objects_for('helper/')+support),str(helperdef),'-lws2_32','-o',str(helper)],log)
+            for filename,prefix in [('libicu_jni.so','icu_jni/'),('libjavacore.so','javacore/'),('libopenjdk.so','openjdk/')]:
+                inputs=objects_for(prefix)+(objects_for('fdlibm/') if prefix=='openjdk/' else [])
+                exports=export_def(out/(filename+'.def'),inputs,lambda n:n.startswith(('JNI_OnLoad','JNI_OnUnload','Java_')))
+                imports=[runtime/'AndroDosArtVm.dll.a'] if prefix=='openjdk/' else []
+                run(link+[*map(str,inputs+support+[helperlib,runtime/'AndroDosIcu.dll.a']+imports+[exports]),
+                          str(Path(flags[2].split('=',1)[1])/'lib/libz.a'),'-lws2_32','-o',str(runtime/filename)],log)
+            result['system_imports']={}
+            for path in list(runtime.glob('*.dll'))+list(runtime.glob('*.so')):
+                headers=run(['x86_64-w64-mingw32-objdump','-p',str(path)],log)
+                require('HIGHLOW' not in headers and all(flag in headers for flag in ['HIGH_ENTROPY_VA','DYNAMIC_BASE','NX_COMPAT']),
+                        'Unsafe relocations or missing ASLR/NX: '+path.name)
+                result['system_imports'][path.name]=re.findall(r'DLL Name: ([^\r\n]+)',headers)
+        java_root=Path(args.java_build).resolve();java_report,jars,_=host.java_inputs(java_root)
+        (runtime/'boot').mkdir();(runtime/'icu').mkdir()
+        for row in jars:shutil.copyfile(java_root/row['file'],runtime/'boot'/(row['name']+'.jar'))
+        shutil.copyfile(extra/'external/icu/icu4c/source/stubdata/icudt76l.dat',runtime/'icu/icudt76l.dat')
+        result['java_build_report_sha256']=digest(java_root/'java-build-report.json')
+        result['outputs']=[{'file':path.relative_to(runtime).as_posix(),'bytes':path.stat().st_size,'sha256':digest(path)}
+                           for path in sorted(runtime.rglob('*')) if path.is_file() and path.suffix!='.a']
+        result['linked']=True
+    except BaseException as error:result['error']=str(error);raise
+    finally:save()
+    print(json.dumps({key:result[key] for key in ['linked','compiled','art_vm_created','java_executed']}))
+
+if __name__=='__main__':main()

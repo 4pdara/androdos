@@ -1,0 +1,562 @@
+{
+  "art_commit": "ed6c006bd06ae060bd9698fd2cb25c4865512ec3",
+  "scope": "Windows-hosted libcore bootstrap; original ART remains the only Java VM",
+  "modules": {
+    "helper": [
+      {
+        "root": "private",
+        "file": "libnativehelper/ExpandableString.c"
+      },
+      {
+        "root": "private",
+        "file": "libnativehelper/JNIHelp.c"
+      },
+      {
+        "root": "private",
+        "file": "libnativehelper/JNIPlatformHelp.c"
+      },
+      {
+        "root": "private",
+        "file": "libnativehelper/JniConstants.c"
+      },
+      {
+        "root": "private",
+        "file": "libnativehelper/file_descriptor_jni.c"
+      }
+    ],
+    "javacore": [
+      {
+        "root": "private",
+        "file": "libcore/luni/src/main/native/IcuUtilities.cpp"
+      },
+      {
+        "root": "private",
+        "file": "libcore/luni/src/main/native/JniConstants.cpp"
+      },
+      {
+        "root": "private",
+        "file": "libcore/luni/src/main/native/JniException.cpp"
+      },
+      {
+        "root": "private",
+        "file": "libcore/luni/src/main/native/Register.cpp"
+      },
+      {
+        "root": "private",
+        "file": "libcore/luni/src/main/native/libcore_icu_ICU.cpp"
+      },
+      {
+        "root": "private",
+        "file": "libcore/luni/src/main/native/libcore_io_Memory.cpp"
+      },
+      {
+        "root": "private",
+        "file": "libcore/luni/src/main/native/libcore_util_NativeAllocationRegistry.cpp"
+      },
+      {
+        "root": "private",
+        "file": "libcore/luni/src/main/native/sun_misc_Unsafe.cpp"
+      },
+      {
+        "root": "private",
+        "file": "libcore/luni/src/main/native/java_lang_invoke_MethodHandle.cpp"
+      },
+      {
+        "root": "private",
+        "file": "libcore/luni/src/main/native/java_lang_invoke_VarHandle.cpp"
+      },
+      {
+        "root": "repository",
+        "file": "art/windows/java/os_bootstrap.cpp"
+      }
+    ],
+    "openjdk": [
+      {
+        "root": "private",
+        "file": "libcore/ojluni/src/main/native/Inflater.c"
+      },
+      {
+        "root": "private",
+        "file": "libcore/ojluni/src/main/native/Deflater.c"
+      },
+      {
+        "root": "private",
+        "file": "libcore/ojluni/src/main/native/CRC32.c"
+      },
+      {
+        "root": "private",
+        "file": "libcore/ojluni/src/main/native/Adler32.c"
+      },
+      {
+        "root": "private",
+        "file": "libcore/ojluni/src/main/native/jni_util.c"
+      },
+      {
+        "root": "private",
+        "file": "libcore/ojluni/src/main/native/jni_util_md.c"
+      },
+      {
+        "root": "private",
+        "file": "libcore/ojluni/src/main/native/Float.c"
+      },
+      {
+        "root": "private",
+        "file": "libcore/ojluni/src/main/native/Double.c"
+      },
+      {
+        "root": "private",
+        "file": "libcore/ojluni/src/main/native/Math.c"
+      },
+      {
+        "root": "private",
+        "file": "libcore/ojluni/src/main/native/StrictMath.c"
+      },
+      {
+        "root": "private",
+        "file": "libcore/ojluni/src/main/native/ProcessEnvironment_md.c"
+      },
+      {
+        "root": "private",
+        "file": "libcore/ojluni/src/main/native/System.c"
+      },
+      {
+        "root": "private",
+        "file": "libcore/ojluni/src/main/native/Runtime.c"
+      },
+      {
+        "root": "private",
+        "file": "libcore/ojluni/src/main/native/Character.cpp"
+      },
+      {
+        "root": "private",
+        "file": "libcore/ojluni/src/main/native/OnLoad.cpp"
+      },
+      {
+        "root": "private",
+        "file": "libcore/ojluni/src/main/native/JniConstants.cpp"
+      },
+      {
+        "root": "private",
+        "file": "libcore/ojluni/src/main/native/jdk_internal_misc_VM.cpp"
+      },
+      {
+        "root": "private",
+        "file": "libcore/ojluni/src/main/native/ObjectStreamClass.c"
+      },
+      {
+        "root": "private",
+        "file": "libcore/ojluni/src/main/native/ObjectInputStream.c"
+      },
+      {
+        "root": "private",
+        "file": "libcore/ojluni/src/main/native/ObjectOutputStream.c"
+      },
+      {
+        "root": "repository",
+        "file": "art/windows/java/file_descriptor.cpp"
+      }
+    ],
+    "icu_jni": [
+      {
+        "root": "private",
+        "file": "external/icu/jni/com_android_icu_charset_NativeConverter.cpp"
+      },
+      {
+        "root": "private",
+        "file": "external/icu/jni/com_android_i18n_timezone_internal_Memory.cpp"
+      },
+      {
+        "root": "private",
+        "file": "external/icu/jni/MatcherState.cpp"
+      },
+      {
+        "root": "private",
+        "file": "external/icu/jni/com_android_icu_util_LocaleNative.cpp"
+      },
+      {
+        "root": "private",
+        "file": "external/icu/jni/com_android_icu_util_CaseMapperNative.cpp"
+      },
+      {
+        "root": "private",
+        "file": "external/icu/jni/com_android_i18n_util_ATrace.cpp"
+      },
+      {
+        "root": "private",
+        "file": "external/icu/jni/com_android_i18n_util_Log.cpp"
+      },
+      {
+        "root": "private",
+        "file": "external/icu/jni/JniConstants.cpp"
+      },
+      {
+        "root": "private",
+        "file": "external/icu/jni/Register.cpp"
+      },
+      {
+        "root": "private",
+        "file": "external/icu/jni/com_android_icu_util_regex_MatcherNative.cpp"
+      },
+      {
+        "root": "private",
+        "file": "external/icu/jni/com_android_icu_util_ICU4CMetadata.cpp"
+      },
+      {
+        "root": "private",
+        "file": "external/icu/jni/com_android_icu_text_TimeZoneNamesNative.cpp"
+      },
+      {
+        "root": "private",
+        "file": "external/icu/jni/IcuUtilities.cpp"
+      },
+      {
+        "root": "private",
+        "file": "external/icu/jni/com_android_icu_util_regex_PatternNative.cpp"
+      },
+      {
+        "root": "private",
+        "file": "external/icu/jni/com_android_icu_util_UResourceBundleNative.cpp"
+      },
+      {
+        "root": "aosp",
+        "file": "system/core/libcutils/trace-host.cpp"
+      }
+    ],
+    "fdlibm": [
+      {
+        "root": "extra",
+        "file": "external/fdlibm/k_standard.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/k_rem_pio2.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/k_cos.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/k_sin.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/k_tan.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/e_acos.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/e_acosh.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/e_asin.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/e_atan2.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/e_atanh.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/e_cosh.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/e_exp.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/e_fmod.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/e_gamma.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/e_gamma_r.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/e_hypot.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/e_j0.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/e_j1.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/e_jn.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/e_lgamma.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/e_lgamma_r.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/e_log.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/e_log10.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/e_pow.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/e_rem_pio2.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/e_remainder.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/e_scalb.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/e_sinh.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/e_sqrt.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/w_acos.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/w_acosh.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/w_asin.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/w_atan2.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/w_atanh.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/w_cosh.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/w_exp.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/w_fmod.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/w_gamma.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/w_gamma_r.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/w_hypot.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/w_j0.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/w_j1.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/w_jn.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/w_lgamma.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/w_lgamma_r.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/w_log.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/w_log10.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/w_pow.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/w_remainder.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/w_scalb.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/w_sinh.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/w_sqrt.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/s_asinh.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/s_atan.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/s_cbrt.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/s_ceil.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/s_copysign.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/s_cos.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/s_erf.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/s_expm1.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/s_fabs.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/s_finite.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/s_floor.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/s_frexp.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/s_ilogb.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/s_isnan.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/s_ldexp.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/s_lib_version.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/s_log1p.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/s_logb.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/s_matherr.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/s_modf.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/s_nextafter.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/s_rint.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/s_scalbn.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/s_signgam.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/s_significand.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/s_sin.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/s_tan.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/fdlibm/s_tanh.c"
+      }
+    ]
+  },
+  "icu_implementation": {
+    "files": 456,
+    "paths_sha256": "d79fd32307a692238b8640dd8dd70ff187f9fd9c4cccfd26c4e3032385ce723d"
+  },
+  "unsupported": [
+    "general Android syscall/UID model",
+    "networking and asynchronous close",
+    "arbitrary Java file descriptors and file I/O",
+    "Bignum JNI registration",
+    "Expat JNI registration",
+    "general APK compatibility",
+    "Android Activity/framework UI",
+    "Google services"
+  ]
+}

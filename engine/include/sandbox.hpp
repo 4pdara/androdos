@@ -3,6 +3,7 @@
 #include "palette_abi.h"
 #include "memmap_abi.h"
 #include "dex_abi.h"
+#include "vm_abi.h"
 #include <windows.h>
 #include <string>
 
@@ -16,6 +17,10 @@ public:
     Handle(const Handle&) = delete;
     Handle& operator=(const Handle&) = delete;
     Handle(Handle&& other) noexcept : value_(other.value_) { other.value_ = nullptr; }
+    Handle& operator=(Handle&& other) noexcept {
+        if (this != &other) { reset(); value_ = other.value_; other.value_ = nullptr; }
+        return *this;
+    }
     HANDLE get() const { return value_; }
     void reset() { if (value_) CloseHandle(value_); value_ = nullptr; }
     explicit operator bool() const { return value_ != nullptr; }
@@ -36,8 +41,10 @@ struct ChildReport {
     AdrPaletteStats palette{};
     AdrMemMapStats art_memmap{};
     AdrDexStats art_dex{};
+    AdrVmTestStats art_vm{};
 };
-static_assert(sizeof(ChildReport) == 960);
+static_assert(sizeof(AdrVmTestStats) == 104);
+static_assert(sizeof(ChildReport) == 1064);
 static_assert(sizeof(AdrDexStats) == 112);
 static_assert(sizeof(AdrMemMapStats) == 96);
 std::wstring widen(const std::string& text);
@@ -46,4 +53,5 @@ std::wstring executable_path();
 std::wstring process_sid(HANDLE process);
 int internal_child(int argc, wchar_t** argv, bool guest);
 int self_test(const std::wstring& guest_file);
+int art_java_test(const std::wstring& runtime, const std::wstring& apk, const std::string& expected_sha256);
 }

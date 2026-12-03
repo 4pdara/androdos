@@ -128,3 +128,31 @@ ART DLL, no-VM state, and native PE TLS isolation on eight threads created befor
 DLL loading. Its results deliberately retain `art_vm_created=false` and
 `java_executed=false`. These are prerequisites for the pending signed APK / Java
 AppContainer acceptance test, not substitutes for it.
+
+### Windows Java bootstrap acceptance work (not yet qualified)
+
+PR #12's full ART DLL load passed on Windows 2022 and 2025 in run
+[47084499906](https://github.com/4pdara/androdos/actions/runs/47084499906).
+It was merged as `9c2e8f244a688550a32080fc316f52cedc5500f4`. The
+load test still correctly reports no created VM and no Java execution.
+
+The next manual workflow additionally builds the seven original boot jars and
+592 original/native Java support units, then runs `art-java-test` in the
+engine's own AppContainer worker. It checks the exact SHA256 of the APK already
+signed and verified by official Android tools. This is a trusted test fixture
+path, not a general APK signature verifier or an application launcher.
+
+The first hosted libcore profile retains genuine ICU, native memory, reflection,
+method handles, math and runtime implementation sources. Unavailable JNI
+registrations stay absent so calls fail explicitly. It does not implement a
+POSIX/Android UID model, arbitrary file descriptors, networking, Bignum/Expat
+bindings or general application compatibility. UID queries return an unsupported
+sentinel and passwd lookup raises ENOTSUP; System retains its original `unknown`
+user fallback. Standard descriptor bindings admit only the inherited NUL/pipes.
+Paths use the current Windows volume and forward slashes; Windows version and
+environment values come from actual Windows APIs. Boot jars contain implementation
+DEX, not runtime API stubs. Google services and Android framework UI remain absent.
+
+Only a successful `scripts/art-vm-windows-tests.py` result on actual Windows can
+qualify VM creation and Java execution. Cross-compilation, linking, DLL loading,
+and Linux execution remain separate evidence.

@@ -1,0 +1,1093 @@
+diff --git a/libnativehelper/include_jni/jni.h b/libnativehelper/include_jni/jni.h
+--- a/libnativehelper/include_jni/jni.h
++++ b/libnativehelper/include_jni/jni.h
+@@ -1107,7 +1107,7 @@
+ 
+ #ifdef _WIN32
+ #define JNIIMPORT  __declspec(dllimport)
+-#define JNIEXPORT  __declspec(dllexport)
++#define JNIEXPORT  __attribute__ ((visibility ("default")))
+ #else
+ #define JNIIMPORT
+ #define JNIEXPORT  __attribute__ ((visibility ("default")))
+diff --git a/libnativehelper/include_platform_header_only/nativehelper/detail/signature_checker.h b/libnativehelper/include_platform_header_only/nativehelper/detail/signature_checker.h
+--- a/libnativehelper/include_platform_header_only/nativehelper/detail/signature_checker.h
++++ b/libnativehelper/include_platform_header_only/nativehelper/detail/signature_checker.h
+@@ -965,6 +965,15 @@
+                                         Args...>::value;
+ };
+ 
++#if defined(_WIN32) && defined(__x86_64__)
++// Calling convention does not change JNI argument validation. Reuse the exact
++// original host-type checks without converting or calling the native pointer.
++template<NativeKind native_kind, typename R, typename ... Args,
++         R (ART_RUNTIME_ABI *fn)(Args...)>
++struct is_valid_jni_function_type_helper<native_kind, R ART_RUNTIME_ABI (Args...), fn>
++    : is_valid_jni_function_type_helper<native_kind, R(Args...), nullptr> {};
++#endif
++
+ // Is this function type 'T' a valid C++ function type given the native_kind?
+ template<NativeKind native_kind, typename T, T* fn>
+ constexpr bool IsValidJniFunctionType() {
+@@ -1084,6 +1093,12 @@
+     return ConstexprArray<ComponentType, /*size*/0u>{};
+   }
+ };
++
++#if defined(_WIN32) && defined(__x86_64__)
++template<typename R, typename ... Args, R (ART_RUNTIME_ABI *fn)(Args...)>
++struct FunctionTypeMetafunction<R ART_RUNTIME_ABI (Args...), fn>
++    : FunctionTypeMetafunction<R(Args...), nullptr> {};
++#endif
+ 
+ // Apply ReifiedJniTypeTrait::Reify<T> for every function component type.
+ template<typename T>
+diff --git a/libcore/luni/src/main/native/Portability.h b/libcore/luni/src/main/native/Portability.h
+--- a/libcore/luni/src/main/native/Portability.h
++++ b/libcore/luni/src/main/native/Portability.h
+@@ -17,6 +17,11 @@
+ #ifndef PORTABILITY_H_included
+ #define PORTABILITY_H_included
+ 
++#ifdef _WIN32
++#define bswap_16 __builtin_bswap16
++#define bswap_32 __builtin_bswap32
++#define bswap_64 __builtin_bswap64
++#else
+ #include <byteswap.h>
+ #include <sys/sendfile.h>
+ #include <sys/statvfs.h>
+@@ -29,6 +34,8 @@
+     const struct addrinfo* hints, unsigned /*netid*/, unsigned /*mark*/, struct addrinfo** res) {
+   return getaddrinfo(hostname, servname, hints, res);
+ }
++#endif
++
+ #endif
+ 
+ #if __has_include(<linux/vm_sockets.h>)
+diff --git a/libcore/luni/src/main/native/Register.cpp b/libcore/luni/src/main/native/Register.cpp
+--- a/libcore/luni/src/main/native/Register.cpp
++++ b/libcore/luni/src/main/native/Register.cpp
+@@ -35,17 +35,25 @@
+     ScopedLocalFrame localFrame(env);
+ 
+ #define REGISTER(FN) extern void FN(JNIEnv*); FN(env)
++#ifndef _WIN32
+     REGISTER(register_android_system_OsConstants);
++#endif
+     //    REGISTER(register_java_lang_StringToReal);
+     REGISTER(register_java_lang_invoke_MethodHandle);
+     REGISTER(register_java_lang_invoke_VarHandle);
+     REGISTER(register_libcore_icu_ICU);
++#ifndef _WIN32
+     REGISTER(register_libcore_io_AsynchronousCloseMonitor);
++#endif
+     REGISTER(register_libcore_io_Linux);
+     REGISTER(register_libcore_io_Memory);
++#ifndef _WIN32
+     REGISTER(register_libcore_math_NativeBN);
++#endif
+     REGISTER(register_libcore_util_NativeAllocationRegistry);
++#ifndef _WIN32
+     REGISTER(register_org_apache_harmony_xml_ExpatParser);
++#endif
+     REGISTER(register_sun_misc_Unsafe);
+ #undef REGISTER
+ 
+diff --git a/libcore/luni/src/main/native/libcore_io_Memory.cpp b/libcore/luni/src/main/native/libcore_io_Memory.cpp
+--- a/libcore/luni/src/main/native/libcore_io_Memory.cpp
++++ b/libcore/luni/src/main/native/libcore_io_Memory.cpp
+@@ -19,7 +19,9 @@
+ #include <errno.h>
+ #include <stdlib.h>
+ #include <string.h>
++#ifndef _WIN32
+ #include <sys/mman.h>
++#endif
+ 
+ #include <nativehelper/JNIHelp.h>
+ 
+diff --git a/libcore/ojluni/src/main/native/OnLoad.cpp b/libcore/ojluni/src/main/native/OnLoad.cpp
+--- a/libcore/ojluni/src/main/native/OnLoad.cpp
++++ b/libcore/ojluni/src/main/native/OnLoad.cpp
+@@ -95,47 +95,96 @@
+   register_java_util_zip_Inflater(env);
+   register_java_util_zip_Deflater(env);
+   register_java_io_FileDescriptor(env);
++#ifndef _WIN32
+   register_sun_nio_ch_DatagramChannelImpl(env);
++#endif
++#ifndef _WIN32
+   register_sun_nio_ch_DatagramDispatcher(env);
++#endif
++#ifndef _WIN32
+   register_java_io_Console(env);
++#endif
++#ifndef _WIN32
+   register_sun_nio_ch_IOUtil(env);
++#endif
++#ifndef _WIN32
+   register_sun_nio_ch_SocketChannelImpl(env);
++#endif
++#ifndef _WIN32
+   register_sun_nio_ch_FileChannelImpl(env);
++#endif
++#ifndef _WIN32
+   register_sun_nio_ch_FileDispatcherImpl(env);
++#endif
++#ifndef _WIN32
+   register_java_io_FileInputStream(env);
++#endif
++#ifndef _WIN32
+   register_java_util_prefs_FileSystemPreferences(env);
++#endif
++#ifndef _WIN32
+   register_sun_nio_ch_NativeThread(env);
++#endif
++#ifndef _WIN32
+   register_sun_nio_ch_FileKey(env);
++#endif
++#ifndef _WIN32
+   register_java_io_UnixFileSystem(env);
++#endif
+   register_java_io_ObjectStreamClass(env);
+   register_java_io_ObjectOutputStream(env);
+   register_java_io_ObjectInputStream(env);
++#ifndef _WIN32
+   register_java_net_InetAddress(env);
++#endif
+ 
++#ifndef _WIN32
+   jint net_jni_version = net_JNI_OnLoad(vm, /* ignored */ nullptr);
+   CHECK(net_jni_version == JNI_VERSION_1_2 ||
+         net_jni_version == JNI_VERSION_1_4 ||
+         net_jni_version == JNI_VERSION_1_6);
+ 
++#ifndef _WIN32
++#endif
++
+   register_sun_nio_ch_Net(env);
++#endif
++#ifndef _WIN32
+   register_java_nio_MappedByteBuffer(env);
++#endif
++#ifndef _WIN32
+   register_java_net_Inet6Address(env);
++#endif
++#ifndef _WIN32
+   register_java_net_Inet4Address(env);
++#endif
++#ifndef _WIN32
+   register_sun_nio_ch_ServerSocketChannelImpl(env);
++#endif
++#ifndef _WIN32
+   register_java_net_SocketInputStream(env);
++#endif
++#ifndef _WIN32
+   register_java_net_SocketOutputStream(env);
++#endif
+   register_java_lang_StrictMath(env);
+   register_java_lang_Math(env);
+   register_java_lang_ProcessEnvironment(env);
+   register_java_lang_Runtime(env);
++#ifndef _WIN32
+   register_java_lang_UNIXProcess(env);
++#endif
+   register_java_lang_Character(env);
+   register_jdk_internal_misc_VM(env);
+ 
+   register_java_util_zip_CRC32(env);
+   register_java_util_zip_Adler32(env);
++#ifndef _WIN32
+   register_java_sun_nio_fs_UnixNativeDispatcher(env);
++#endif
++#ifndef _WIN32
+   register_java_sun_nio_ch_PollArrayWrapper(env);
++#endif
+ 
+   env->PopLocalFrame(/* result */ nullptr);  // Pop the local frame.
+   return version;
+diff --git a/libcore/ojluni/src/main/native/System.c b/libcore/ojluni/src/main/native/System.c
+--- a/libcore/ojluni/src/main/native/System.c
++++ b/libcore/ojluni/src/main/native/System.c
+@@ -32,6 +32,9 @@
+ 
+ #include "io_util.h"
+ #include "jni.h"
++#ifdef _WIN32
++#include <windows.h>
++#endif
+ #include "jni_util.h"
+ #include "jvm.h"
+ 
+@@ -169,12 +172,31 @@
+     return (*env)->NewString(env, chars, len);
+ }
+ 
+-static jobjectArray System_specialProperties(JNIEnv* env, jclass ignored) {
++static jobjectArray ART_RUNTIME_ABI System_specialProperties(JNIEnv* env, jclass ignored) {
+     jclass stringClass = (*env)->FindClass(env, "java/lang/String");
+     jobjectArray result = (*env)->NewObjectArray(env, 4, stringClass, NULL);
+ 
+     char path[PATH_MAX];
++#ifdef _WIN32
++    wchar_t wide[32768];
++    DWORD chars = GetCurrentDirectoryW(32768, wide);
++    if (chars < 3 || chars >= 32768 || wide[1] != L':') {
++        JNU_ThrowIOException(env, "Windows bootstrap requires a current-volume rooted directory");
++        return NULL;
++    }
++    // libcore's UnixFileSystem uses a rooted path on the current Windows
++    // volume. Retain UTF-8 and actual Windows resolution, without a drive
++    // colon inside Android's colon-separated class path representation.
++    int encoded = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide + 2,
++        (int)chars - 2, path, sizeof(path) - 1, NULL, NULL);
++    if (encoded <= 0) { JNU_ThrowIOException(env, "Cannot encode the Windows current directory as UTF-8"); return NULL; }
++    path[encoded] = 0;
++    for (int i = 0; i < encoded; ++i) if (path[i] == '\\') path[i] = '/';
++    char* process_path = path;
++#else
+     char* process_path = getcwd(path, sizeof(path));
++    if (process_path == NULL) { JNU_ThrowIOExceptionWithLastError(env, "Cannot read the current directory"); return NULL; }
++#endif
+     char user_dir[PATH_MAX + 10] = "user.dir=";
+     strncat(user_dir, process_path, PATH_MAX);
+     jstring user_dir_str = (*env)->NewStringUTF(env, user_dir);
+@@ -229,7 +251,7 @@
+     return result;
+ }
+ 
+-static void System_log(JNIEnv* env, jclass ignored, jchar type, jstring javaMessage, jthrowable exception) {
++static void ART_RUNTIME_ABI System_log(JNIEnv* env, jclass ignored, jchar type, jstring javaMessage, jthrowable exception) {
+     int priority;
+     switch (type) {
+     case 'D': case 'd': priority = ANDROID_LOG_DEBUG;   break;
+@@ -251,13 +273,13 @@
+     }
+ }
+ 
+-static jlong System_nanoTime() {
++static jlong ART_RUNTIME_ABI System_nanoTime() {
+   struct timespec now;
+   clock_gettime(CLOCK_MONOTONIC, &now);
+   return now.tv_sec * 1000000000LL + now.tv_nsec;
+ }
+ 
+-static jlong System_currentTimeMillis() {
++static jlong ART_RUNTIME_ABI System_currentTimeMillis() {
+   return JVM_CurrentTimeMillis(NULL, NULL);
+ }
+ 
+diff --git a/libcore/ojluni/src/main/native/jni_util.c b/libcore/ojluni/src/main/native/jni_util.c
+--- a/libcore/ojluni/src/main/native/jni_util.c
++++ b/libcore/ojluni/src/main/native/jni_util.c
+@@ -28,6 +28,11 @@
+ #include <stdio.h>
+ 
+ #include "jvm.h"
++#ifdef _WIN32
++#define JNU_HOST_CALL
++#else
++#define JNU_HOST_CALL JNICALL
++#endif
+ #include "jni.h"
+ #include "jni_util.h"
+ 
+@@ -41,7 +46,7 @@
+ /**
+  * Throw a Java exception by name. Similar to SignalError.
+  */
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowByName(JNIEnv *env, const char *name, const char *msg)
+ {
+     jclass cls = (*env)->FindClass(env, name);
+@@ -52,97 +57,97 @@
+ 
+ /* JNU_Throw common exceptions */
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowNullPointerException(JNIEnv *env, const char *msg)
+ {
+     JNU_ThrowByName(env, "java/lang/NullPointerException", msg);
+ }
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowArrayIndexOutOfBoundsException(JNIEnv *env, const char *msg)
+ {
+     JNU_ThrowByName(env, "java/lang/ArrayIndexOutOfBoundsException", msg);
+ }
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowOutOfMemoryError(JNIEnv *env, const char *msg)
+ {
+     JNU_ThrowByName(env, "java/lang/OutOfMemoryError", msg);
+ }
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowIllegalArgumentException(JNIEnv *env, const char *msg)
+ {
+     JNU_ThrowByName(env, "java/lang/IllegalArgumentException", msg);
+ }
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowIllegalAccessError(JNIEnv *env, const char *msg)
+ {
+     JNU_ThrowByName(env, "java/lang/IllegalAccessError", msg);
+ }
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowIllegalAccessException(JNIEnv *env, const char *msg)
+ {
+     JNU_ThrowByName(env, "java/lang/IllegalAccessException", msg);
+ }
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowInternalError(JNIEnv *env, const char *msg)
+ {
+     JNU_ThrowByName(env, "java/lang/InternalError", msg);
+ }
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowNoSuchFieldException(JNIEnv *env, const char *msg)
+ {
+     JNU_ThrowByName(env, "java/lang/NoSuchFieldException", msg);
+ }
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowNoSuchMethodException(JNIEnv *env, const char *msg)
+ {
+     JNU_ThrowByName(env, "java/lang/NoSuchMethodException", msg);
+ }
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowClassNotFoundException(JNIEnv *env, const char *msg)
+ {
+     JNU_ThrowByName(env, "java/lang/ClassNotFoundException", msg);
+ }
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowNumberFormatException(JNIEnv *env, const char *msg)
+ {
+     JNU_ThrowByName(env, "java/lang/NumberFormatException", msg);
+ }
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowIOException(JNIEnv *env, const char *msg)
+ {
+     JNU_ThrowByName(env, "java/io/IOException", msg);
+ }
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowNoSuchFieldError(JNIEnv *env, const char *msg)
+ {
+     JNU_ThrowByName(env, "java/lang/NoSuchFieldError", msg);
+ }
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowNoSuchMethodError(JNIEnv *env, const char *msg)
+ {
+     JNU_ThrowByName(env, "java/lang/NoSuchMethodError", msg);
+ }
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowStringIndexOutOfBoundsException(JNIEnv *env, const char *msg)
+ {
+     JNU_ThrowByName(env, "java/lang/StringIndexOutOfBoundsException", msg);
+ }
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowInstantiationException(JNIEnv *env, const char *msg)
+ {
+     JNU_ThrowByName(env, "java/lang/InstantiationException", msg);
+@@ -153,7 +158,7 @@
+  * JVM_LastErrorString for the detail string.  If the last-error
+  * string is NULL, use the given default detail string.
+  */
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowByNameWithLastError(JNIEnv *env, const char *name,
+                              const char *defaultDetail)
+ {
+@@ -179,14 +184,14 @@
+  * string.  If the last-error string is NULL, use the given default
+  * detail string.
+  */
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowIOExceptionWithLastError(JNIEnv *env, const char *defaultDetail)
+ {
+     JNU_ThrowByNameWithLastError(env, "java/io/IOException", defaultDetail);
+ }
+ 
+ 
+-JNIEXPORT jvalue JNICALL
++JNIEXPORT jvalue JNU_HOST_CALL
+ JNU_CallStaticMethodByName(JNIEnv *env,
+                            jboolean *hasException,
+                            const char *class_name,
+@@ -263,7 +268,7 @@
+     return result;
+ }
+ 
+-JNIEXPORT jvalue JNICALL
++JNIEXPORT jvalue JNU_HOST_CALL
+ JNU_CallMethodByName(JNIEnv *env,
+                      jboolean *hasException,
+                      jobject obj,
+@@ -283,7 +288,7 @@
+ }
+ 
+ 
+-JNIEXPORT jvalue JNICALL
++JNIEXPORT jvalue JNU_HOST_CALL
+ JNU_CallMethodByNameV(JNIEnv *env,
+                       jboolean *hasException,
+                       jobject obj,
+@@ -355,7 +360,7 @@
+     return result;
+ }
+ 
+-JNIEXPORT jobject JNICALL
++JNIEXPORT jobject JNU_HOST_CALL
+ JNU_NewObjectByName(JNIEnv *env, const char *class_name,
+                     const char *constructor_sig, ...)
+ {
+@@ -724,7 +729,7 @@
+     return nativeGetStringPlatformChars(env, jstr, isCopy);
+ }
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ReleaseStringPlatformChars(JNIEnv *env, jstring jstr, const char *str)
+ {
+     // Android changed : Use the "native" code from the platform a chance
+@@ -736,7 +741,7 @@
+ 
+ // Android removed: Deal solely in UTF-8
+ //
+-// JNIEXPORT jstring JNICALL
++// JNIEXPORT jstring JNU_HOST_CALL
+ // JNU_NewStringPlatform(JNIEnv *env, const char *str)
+ // {
+ //    jstring result;
+@@ -784,7 +789,7 @@
+ //}
+ //
+ //
+-//JNIEXPORT const char * JNICALL
++//JNIEXPORT const char * JNU_HOST_CALL
+ //JNU_GetStringPlatformChars(JNIEnv *env, jstring jstr, jboolean *isCopy)
+ //{
+ //    char *result = nativeGetStringPlatformChars(env, jstr, isCopy);
+@@ -853,7 +858,7 @@
+ }
+ */
+ 
+-JNIEXPORT jclass JNICALL
++JNIEXPORT jclass JNU_HOST_CALL
+ JNU_ClassString(JNIEnv *env)
+ {
+     static jclass cls = 0;
+@@ -868,7 +873,7 @@
+     return cls;
+ }
+ 
+-JNIEXPORT jclass JNICALL
++JNIEXPORT jclass JNU_HOST_CALL
+ JNU_ClassClass(JNIEnv *env)
+ {
+     static jclass cls = 0;
+@@ -883,7 +888,7 @@
+     return cls;
+ }
+ 
+-JNIEXPORT jclass JNICALL
++JNIEXPORT jclass JNU_HOST_CALL
+ JNU_ClassObject(JNIEnv *env)
+ {
+     static jclass cls = 0;
+@@ -898,7 +903,7 @@
+     return cls;
+ }
+ 
+-JNIEXPORT jclass JNICALL
++JNIEXPORT jclass JNU_HOST_CALL
+ JNU_ClassThrowable(JNIEnv *env)
+ {
+     static jclass cls = 0;
+@@ -913,7 +918,7 @@
+     return cls;
+ }
+ 
+-JNIEXPORT jint JNICALL
++JNIEXPORT jint JNU_HOST_CALL
+ JNU_CopyObjectArray(JNIEnv *env, jobjectArray dst, jobjectArray src,
+                          jint count)
+ {
+@@ -928,7 +933,7 @@
+     return 0;
+ }
+ 
+-JNIEXPORT void * JNICALL
++JNIEXPORT void * JNU_HOST_CALL
+ JNU_GetEnv(JavaVM *vm, jint version)
+ {
+     void *env;
+@@ -936,7 +941,7 @@
+     return env;
+ }
+ 
+-JNIEXPORT jint JNICALL
++JNIEXPORT jint JNU_HOST_CALL
+ JNU_IsInstanceOfByName(JNIEnv *env, jobject object, char* classname)
+ {
+     jclass cls;
+@@ -951,7 +956,7 @@
+     return JNI_ERR;
+ }
+ 
+-JNIEXPORT jboolean JNICALL
++JNIEXPORT jboolean JNU_HOST_CALL
+ JNU_Equals(JNIEnv *env, jobject object1, jobject object2)
+ {
+     static jmethodID mid = NULL;
+@@ -971,7 +976,7 @@
+ static jmethodID Object_notifyMID;
+ static jmethodID Object_notifyAllMID;
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_MonitorWait(JNIEnv *env, jobject object, jlong timeout)
+ {
+     if (object == NULL) {
+@@ -991,7 +996,7 @@
+     (*env)->CallVoidMethod(env, object, Object_waitMID, timeout);
+ }
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_Notify(JNIEnv *env, jobject object)
+ {
+     if (object == NULL) {
+@@ -1011,7 +1016,7 @@
+     (*env)->CallVoidMethod(env, object, Object_notifyMID);
+ }
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_NotifyAll(JNIEnv *env, jobject object)
+ {
+     if (object == NULL) {
+@@ -1036,7 +1041,7 @@
+  * Debugging utilities
+  */
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_PrintString(JNIEnv *env, char *hdr, jstring string)
+ {
+     if (string == NULL) {
+@@ -1050,7 +1055,7 @@
+     }
+ }
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_PrintClass(JNIEnv *env, char* hdr, jobject object)
+ {
+     if (object == NULL) {
+@@ -1065,7 +1070,7 @@
+     }
+ }
+ 
+-JNIEXPORT jstring JNICALL
++JNIEXPORT jstring JNU_HOST_CALL
+ JNU_ToString(JNIEnv *env, jobject object)
+ {
+     if (object == NULL) {
+@@ -1079,7 +1084,7 @@
+     }
+ }
+ 
+-JNIEXPORT jvalue JNICALL
++JNIEXPORT jvalue JNU_HOST_CALL
+ JNU_GetFieldByName(JNIEnv *env,
+                    jboolean *hasException,
+                    jobject obj,
+@@ -1143,7 +1148,7 @@
+     return result;
+ }
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_SetFieldByName(JNIEnv *env,
+                    jboolean *hasException,
+                    jobject obj,
+@@ -1207,7 +1212,7 @@
+     }
+ }
+ 
+-JNIEXPORT jvalue JNICALL
++JNIEXPORT jvalue JNU_HOST_CALL
+ JNU_GetStaticFieldByName(JNIEnv *env,
+                          jboolean *hasException,
+                          const char *classname,
+@@ -1274,7 +1279,7 @@
+     return result;
+ }
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_SetStaticFieldByName(JNIEnv *env,
+                          jboolean *hasException,
+                          const char *classname,
+diff --git a/libcore/ojluni/src/main/native/jni_util.h b/libcore/ojluni/src/main/native/jni_util.h
+--- a/libcore/ojluni/src/main/native/jni_util.h
++++ b/libcore/ojluni/src/main/native/jni_util.h
+@@ -26,6 +26,11 @@
+ #ifndef JNI_UTIL_H
+ #define JNI_UTIL_H
+ 
++#ifdef _WIN32
++#define JNU_HOST_CALL
++#else
++#define JNU_HOST_CALL JNICALL
++#endif
+ #include "jni.h"
+ #include "jlong.h"
+ 
+@@ -45,63 +50,63 @@
+  */
+ 
+ /* Throw a Java exception by name. Similar to SignalError. */
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowByName(JNIEnv *env, const char *name, const char *msg);
+ 
+ /* Throw common exceptions */
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowNullPointerException(JNIEnv *env, const char *msg);
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowArrayIndexOutOfBoundsException(JNIEnv *env, const char *msg);
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowOutOfMemoryError(JNIEnv *env, const char *msg);
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowIllegalArgumentException(JNIEnv *env, const char *msg);
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowIllegalAccessError(JNIEnv *env, const char *msg);
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowIllegalAccessException(JNIEnv *env, const char *msg);
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowInternalError(JNIEnv *env, const char *msg);
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowIOException(JNIEnv *env, const char *msg);
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowNoSuchFieldException(JNIEnv *env, const char *msg);
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowNoSuchMethodException(JNIEnv *env, const char *msg);
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowClassNotFoundException(JNIEnv *env, const char *msg);
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowNumberFormatException(JNIEnv *env, const char *msg);
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowNoSuchFieldError(JNIEnv *env, const char *msg);
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowNoSuchMethodError(JNIEnv *env, const char *msg);
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowStringIndexOutOfBoundsException(JNIEnv *env, const char *msg);
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowInstantiationException(JNIEnv *env, const char *msg);
+ 
+ /* Throw an exception by name, using the string returned by
+  * JVM_LastErrorString for the detail string.  If the last-error
+  * string is NULL, use the given default detail string.
+  */
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowByNameWithLastError(JNIEnv *env, const char *name,
+                              const char *defaultMessage);
+ 
+@@ -109,7 +114,7 @@
+  * string.  If the last-error string is NULL, use the given default
+  * detail string.
+  */
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ThrowIOExceptionWithLastError(JNIEnv *env, const char *defaultDetail);
+ 
+ /* Convert between Java strings and i18n C strings */
+@@ -119,32 +124,32 @@
+ JNIEXPORT const char *
+ GetStringPlatformChars(JNIEnv *env, jstring jstr, jboolean *isCopy);
+ 
+-JNIEXPORT jstring JNICALL
++JNIEXPORT jstring JNU_HOST_CALL
+ JNU_NewStringPlatform(JNIEnv *env, const char *str);
+ 
+-JNIEXPORT const char * JNICALL
++JNIEXPORT const char * JNU_HOST_CALL
+ JNU_GetStringPlatformChars(JNIEnv *env, jstring jstr, jboolean *isCopy);
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_ReleaseStringPlatformChars(JNIEnv *env, jstring jstr, const char *str);
+ 
+ /* Class constants */
+-JNIEXPORT jclass JNICALL
++JNIEXPORT jclass JNU_HOST_CALL
+ JNU_ClassString(JNIEnv *env);
+ 
+-JNIEXPORT jclass JNICALL
++JNIEXPORT jclass JNU_HOST_CALL
+ JNU_ClassClass(JNIEnv *env);
+ 
+-JNIEXPORT jclass JNICALL
++JNIEXPORT jclass JNU_HOST_CALL
+ JNU_ClassObject(JNIEnv *env);
+ 
+-JNIEXPORT jclass JNICALL
++JNIEXPORT jclass JNU_HOST_CALL
+ JNU_ClassThrowable(JNIEnv *env);
+ 
+ /* Copy count number of arguments from src to dst. Array bounds
+  * and ArrayStoreException are checked.
+  */
+-JNIEXPORT jint JNICALL
++JNIEXPORT jint JNU_HOST_CALL
+ JNU_CopyObjectArray(JNIEnv *env, jobjectArray dst, jobjectArray src,
+                     jint count);
+ 
+@@ -155,7 +160,7 @@
+  * argument. If the caller is not interested in whether an exception
+  * has occurred, pass in NULL.
+  */
+-JNIEXPORT jvalue JNICALL
++JNIEXPORT jvalue JNU_HOST_CALL
+ JNU_CallStaticMethodByName(JNIEnv *env,
+                            jboolean *hasException,
+                            const char *class_name,
+@@ -165,7 +170,7 @@
+ 
+ /* Invoke an instance method by name.
+  */
+-JNIEXPORT jvalue JNICALL
++JNIEXPORT jvalue JNU_HOST_CALL
+ JNU_CallMethodByName(JNIEnv *env,
+                      jboolean *hasException,
+                      jobject obj,
+@@ -173,7 +178,7 @@
+                      const char *signature,
+                      ...);
+ 
+-JNIEXPORT jvalue JNICALL
++JNIEXPORT jvalue JNU_HOST_CALL
+ JNU_CallMethodByNameV(JNIEnv *env,
+                       jboolean *hasException,
+                       jobject obj,
+@@ -190,7 +195,7 @@
+  * it ran out of memory) and the appropriate Java exception will
+  * have been thrown.
+  */
+-JNIEXPORT jobject JNICALL
++JNIEXPORT jobject JNU_HOST_CALL
+ JNU_NewObjectByName(JNIEnv *env, const char *class_name,
+                     const char *constructor_sig, ...);
+ 
+@@ -200,7 +205,7 @@
+  * -1: the class named by classname cannot be found. An exception
+  * has been thrown.
+  */
+-JNIEXPORT jint JNICALL
++JNIEXPORT jint JNU_HOST_CALL
+ JNU_IsInstanceOfByName(JNIEnv *env, jobject object, char *classname);
+ 
+ 
+@@ -219,13 +224,13 @@
+  * argument. If the caller is not interested in whether an exception
+  * has occurred, pass in NULL.
+  */
+-JNIEXPORT jvalue JNICALL
++JNIEXPORT jvalue JNU_HOST_CALL
+ JNU_GetFieldByName(JNIEnv *env,
+                    jboolean *hasException,
+                    jobject obj,
+                    const char *name,
+                    const char *sig);
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_SetFieldByName(JNIEnv *env,
+                    jboolean *hasException,
+                    jobject obj,
+@@ -233,13 +238,13 @@
+                    const char *sig,
+                    ...);
+ 
+-JNIEXPORT jvalue JNICALL
++JNIEXPORT jvalue JNU_HOST_CALL
+ JNU_GetStaticFieldByName(JNIEnv *env,
+                          jboolean *hasException,
+                          const char *classname,
+                          const char *name,
+                          const char *sig);
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_SetStaticFieldByName(JNIEnv *env,
+                          jboolean *hasException,
+                          const char *classname,
+@@ -251,7 +256,7 @@
+ /*
+  * Calls the .equals method.
+  */
+-JNIEXPORT jboolean JNICALL
++JNIEXPORT jboolean JNU_HOST_CALL
+ JNU_Equals(JNIEnv *env, jobject object1, jobject object2);
+ 
+ 
+@@ -261,13 +266,13 @@
+  * Convenience thread-related calls on the java.lang.Object class.
+  */
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_MonitorWait(JNIEnv *env, jobject object, jlong timeout);
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_Notify(JNIEnv *env, jobject object);
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_NotifyAll(JNIEnv *env, jobject object);
+ 
+ 
+@@ -302,13 +307,13 @@
+  * Debugging utilities
+  */
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_PrintString(JNIEnv *env, char *hdr, jstring string);
+ 
+-JNIEXPORT void JNICALL
++JNIEXPORT void JNU_HOST_CALL
+ JNU_PrintClass(JNIEnv *env, char *hdr, jobject object);
+ 
+-JNIEXPORT jstring JNICALL
++JNIEXPORT jstring JNU_HOST_CALL
+ JNU_ToString(JNIEnv *env, jobject object);
+ 
+ /*
+@@ -328,7 +333,7 @@
+  * JNI environment, or returns (void *)JNI_ERR if the specified
+  * version is not supported.
+  */
+-JNIEXPORT void * JNICALL
++JNIEXPORT void * JNU_HOST_CALL
+ JNU_GetEnv(JavaVM *vm, jint version);
+ 
+ /*
+diff --git a/libcore/ojluni/src/main/native/jni_util_md.c b/libcore/ojluni/src/main/native/jni_util_md.c
+--- a/libcore/ojluni/src/main/native/jni_util_md.c
++++ b/libcore/ojluni/src/main/native/jni_util_md.c
+@@ -27,6 +27,11 @@
+ #include <string.h>
+ 
+ #include "jvm.h"
++#ifdef _WIN32
++#define JNU_HOST_CALL
++#else
++#define JNU_HOST_CALL JNICALL
++#endif
+ #include "jni.h"
+ #include "jni_util.h"
+ 
+@@ -49,7 +54,7 @@
+ #define strerror_r(a, b, c) __xpg_strerror_r((a), (b), (c))
+ #endif
+ 
+-JNIEXPORT size_t JNICALL
++JNIEXPORT size_t JNU_HOST_CALL
+ getLastErrorString(char *buf, size_t len)
+ {
+     if (errno == 0 || len < 1) return 0;
+@@ -57,9 +62,13 @@
+     return strlen(buf);
+ }
+ 
+-JNIEXPORT int JNICALL
++JNIEXPORT int JNU_HOST_CALL
+ getErrorString(int err, char *buf, size_t len)
+ {
+     if (err == 0 || len < 1) return 0;
++    #ifdef _WIN32
++    return strerror_s(buf, len, err);
++#else
+     return strerror_r(err, buf, len);
++#endif
+ }
+diff --git a/art/openjdkjvm/OpenjdkJvm.cc b/art/openjdkjvm/OpenjdkJvm.cc
+--- a/art/openjdkjvm/OpenjdkJvm.cc
++++ b/art/openjdkjvm/OpenjdkJvm.cc
+@@ -37,8 +37,13 @@
+ #include <dlfcn.h>
+ #include <limits.h>
+ #include <stdio.h>
++#ifndef _WIN32
+ #include <sys/ioctl.h>
+ #include <sys/socket.h>
++#else
++#include <io.h>
++#include <fcntl.h>
++#endif
+ #include <sys/time.h>
+ #include <unistd.h>
+ 
+@@ -80,7 +85,11 @@
+                    << fname << "')";
+     }
+ 
++#ifdef _WIN32
++    flags |= _O_NOINHERIT | _O_BINARY;
++#else
+     flags |= O_CLOEXEC;
++#endif
+     int fd = TEMP_FAILURE_RETRY(open(fname, flags & ~JVM_O_DELETE, mode));
+     if (fd < 0) {
+         int err = errno;
+@@ -112,7 +121,9 @@
+ 
+ /* posix lseek() */
+ JNIEXPORT jlong JVM_Lseek(jint fd, jlong offset, jint whence) {
+-#if !defined(__APPLE__)
++#if defined(_WIN32)
++    return _lseeki64(fd, offset, whence);
++#elif !defined(__APPLE__)
+     // NOTE: Using TEMP_FAILURE_RETRY here is busted for LP32 on glibc - the return
+     // value will be coerced into an int32_t.
+     //
+@@ -197,7 +208,11 @@
+ 
+ /* posix fsync() */
+ JNIEXPORT jint JVM_Sync(jint fd) {
++#ifdef _WIN32
++    return _commit(fd);
++#else
+     return TEMP_FAILURE_RETRY(fsync(fd));
++#endif
+ }
+ 
+ JNIEXPORT void* JVM_FindLibraryEntry(void* handle, const char* name) {
+@@ -238,6 +253,7 @@
+     return usec_diff * 1000;
+ }
+ 
++#ifndef _WIN32
+ JNIEXPORT jint JVM_Socket(jint domain, jint type, jint protocol) {
+     return TEMP_FAILURE_RETRY(socket(domain, type, protocol));
+ }
+@@ -245,6 +261,8 @@
+ JNIEXPORT jint JVM_InitializeSocketLibrary() {
+   return 0;
+ }
++
++#endif  // !_WIN32: socket services are not in this bootstrap profile.
+ 
+ int jio_vsnprintf(char *str, size_t count, const char *fmt, va_list args) {
+   if ((intptr_t)count <= 0) return -1;
+@@ -260,6 +278,7 @@
+   return len;
+ }
+ 
++#ifndef _WIN32
+ JNIEXPORT jint JVM_SetSockOpt(jint fd, int level, int optname,
+     const char* optval, int optlen) {
+   return TEMP_FAILURE_RETRY(setsockopt(fd, level, optname, optval, optlen));
+@@ -312,6 +331,8 @@
+ JNIEXPORT int JVM_GetHostName(char* name, int namelen) {
+   return TEMP_FAILURE_RETRY(gethostname(name, namelen));
+ }
++
++#endif  // !_WIN32
+ 
+ JNIEXPORT jstring JVM_InternString(JNIEnv* env, jstring jstr) {
+   art::ScopedFastNativeObjectAccess soa(env);
+@@ -484,5 +505,5 @@
+ }
+ 
+ JNIEXPORT jboolean JVM_IsNaN(jdouble d) {
+-  return isnan(d);
+-}
++  return std::isnan(d);
++}
+diff --git a/external/icu/jni/com_android_i18n_timezone_internal_Memory.cpp b/external/icu/jni/com_android_i18n_timezone_internal_Memory.cpp
+--- a/external/icu/jni/com_android_i18n_timezone_internal_Memory.cpp
++++ b/external/icu/jni/com_android_i18n_timezone_internal_Memory.cpp
+@@ -17,11 +17,19 @@
+ 
+ #define LOG_TAG "Memory"
+ 
++#ifdef _WIN32
++#define bswap_16 __builtin_bswap16
++#define bswap_32 __builtin_bswap32
++#define bswap_64 __builtin_bswap64
++#else
+ #include <byteswap.h>
++#endif
+ #include <errno.h>
+ #include <stdlib.h>
+ #include <string.h>
++#ifndef _WIN32
+ #include <sys/mman.h>
++#endif
+ 
+ #include <nativehelper/JNIHelp.h>
+ #include <nativehelper/ScopedPrimitiveArray.h>
