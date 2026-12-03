@@ -90,6 +90,7 @@ def main():
     p.add_argument('--output',required=True);p.add_argument('--java-build',required=True)
     p.add_argument('--cache',required=True);p.add_argument('--java',required=True)
     p.add_argument('--audit-only',action='store_true')
+    p.add_argument('--reuse-dex',help='Reuse only checked D8 output after repeating the complete input audit')
     a=p.parse_args();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
     report={'status':'blocked','framework_dex_built':False,'art_vm_created':False,'java_executed':False,
             'activity_created':False,'ui_verified':False,'production_configuration':False,
@@ -162,10 +163,31 @@ def main():
              'com.android.tools.r8.D8','--release','--min-api','31','--android-platform-build']
         for jar in library_jars:cmd+=['--lib',str(jar)]
         cmd+=['--output',str(dex),str(class_jar)]
-        result=subprocess.run(cmd,capture_output=True,text=True,timeout=900)
-        (out/'d8.log').write_text(result.stdout+result.stderr)
-        report['commands'].append({'command':cmd,'exit':result.returncode});save()
-        require(result.returncode==0,'Framework D8 conversion failed; see d8.log')
+        if a.reuse_dex:
+            cached=Path(a.reuse_dex).resolve();previous=read(cached/'report.json')
+            require(previous['status']=='built' and previous['framework_dex_built'],'Incomplete cached Framework conversion')
+            for key in ['builder_sha256','lock_sha256','boot_report_sha256','class_jar_sha256','class_origins_sha256']:
+                require(previous[key]==report[key],'Changed Framework conversion input: '+key)
+            require(len(previous['commands'])==1 and previous['commands'][0]['exit']==0,'Incomplete D8 conversion command')
+            def conversion_inputs(command):
+                result=list(command);require(result.count('--output')==1,'Invalid D8 output option')
+                result[result.index('--output')+1]='<dex-output>';result[-1]='<audited-class-jar>'
+                return result
+            require(conversion_inputs(previous['commands'][0]['command'])==conversion_inputs(cmd),'Changed D8 conversion command')
+            expected={row['file'] for row in previous['dex']}
+            require(expected and expected=={file.name for file in (cached/'dex').iterdir()},'Unexpected cached DEX members')
+            for row in previous['dex']:
+                require(re.fullmatch(r'classes(?:[2-9]|[1-9][0-9]+)?\.dex',row['file']),'Unsafe cached DEX name')
+                source=cached/'dex'/row['file']
+                require(source.is_file() and not source.is_symlink() and source.stat().st_size==row['bytes'] and sha(source)==row['sha256'],'Changed cached DEX output')
+                (dex/row['file']).write_bytes(source.read_bytes())
+            report['commands']=previous['commands'];report['conversion_reused_from_report_sha256']=sha(cached/'report.json')
+            (out/'d8.log').write_text('Reused hash-checked D8 output after full current source/boot audit.\n')
+        else:
+            result=subprocess.run(cmd,capture_output=True,text=True,timeout=900)
+            (out/'d8.log').write_text(result.stdout+result.stderr)
+            report['commands'].append({'command':cmd,'exit':result.returncode});save()
+            require(result.returncode==0,'Framework D8 conversion failed; see d8.log')
         dex_rows=[];emitted=set();members=[]
         for file in sorted(dex.glob('*.dex')):
             data=file.read_bytes();descriptors=helpers.dex_classes(data)

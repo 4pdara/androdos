@@ -17,6 +17,12 @@ bool AndroDosCheckManifest(JNIEnv* env,jobject assets) {
 #define CHECK_XML(value) do {if(!(value)){std::fprintf(stderr,"ANDRODOS_MANIFEST_FAILURE_LINE=%d\n",__LINE__);return false;}}while(false)
     auto type=env->GetObjectClass(assets);CHECK_XML(type);
     auto open=env->GetMethodID(type,"openXml","(Ljava/lang/String;)Landroid/content/res/XmlResourceParser;");CHECK_XML(open);
+    auto missing=env->NewStringUTF("androdos-required-missing-manifest.xml");CHECK_XML(missing);
+    jvalue missing_path[1]{};missing_path[0].l=missing;
+    auto absent=env->CallObjectMethodA(assets,open,missing_path);CHECK_XML(!absent && env->ExceptionCheck());
+    auto error=env->ExceptionOccurred();env->ExceptionClear();
+    auto io=env->FindClass("java/io/IOException");CHECK_XML(io && !env->ExceptionCheck() && env->IsInstanceOf(error,io));
+    env->DeleteLocalRef(error);env->DeleteLocalRef(io);env->DeleteLocalRef(missing);
     auto name=env->NewStringUTF("AndroidManifest.xml");CHECK_XML(name);
     jvalue path[1]{};path[0].l=name;
     auto parser=env->CallObjectMethodA(assets,open,path);CHECK_XML(parser && !env->ExceptionCheck());
