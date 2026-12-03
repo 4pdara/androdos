@@ -6,6 +6,44 @@
 #include <vector>
 
 namespace {
+bool check_zip_streams(JNIEnv* env,jlong seed) {
+#define ZIP_CHECK(value) do {if(!(value)){std::fprintf(stderr,"ANDRODOS_ZIP_STREAM_FAILURE_LINE=%d\n",__LINE__);if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();}return false;}}while(false)
+    auto deflater=env->FindClass("java/util/zip/Deflater");auto inflater=env->FindClass("java/util/zip/Inflater");ZIP_CHECK(deflater && inflater && !env->ExceptionCheck());
+    auto dc=env->GetMethodID(deflater,"<init>","(IZ)V");auto ic=env->GetMethodID(inflater,"<init>","(Z)V");ZIP_CHECK(dc && ic);
+    auto ds=env->GetMethodID(deflater,"setInput","([B)V");auto is=env->GetMethodID(inflater,"setInput","([BII)V");
+    auto finish=env->GetMethodID(deflater,"finish","()V");auto deflate=env->GetMethodID(deflater,"deflate","([B)I");auto inflate=env->GetMethodID(inflater,"inflate","([B)I");
+    auto de=env->GetMethodID(deflater,"end","()V");auto ie=env->GetMethodID(inflater,"end","()V");auto reset=env->GetMethodID(inflater,"reset","()V");
+    auto finished=env->GetMethodID(inflater,"finished","()Z");ZIP_CHECK(ds && is && finish && deflate && inflate && de && ie && reset && finished && !env->ExceptionCheck());
+    auto drf=env->GetFieldID(deflater,"zsRef","Ljava/util/zip/Deflater$DeflaterZStreamRef;");auto irf=env->GetFieldID(inflater,"zsRef","Ljava/util/zip/Inflater$InflaterZStreamRef;");ZIP_CHECK(drf && irf);
+    jbyte payload[512]{};for(size_t i=0;i<512;++i)payload[i]=static_cast<jbyte>((i*31)^(static_cast<uint64_t>(seed)>>(i%8)));
+    auto input=env->NewByteArray(512);auto compressed=env->NewByteArray(2048);auto output=env->NewByteArray(600);auto corrupt=env->NewByteArray(32);ZIP_CHECK(input && compressed && output && corrupt);
+    env->SetByteArrayRegion(input,0,512,payload);jbyte invalid[32]{};for(auto& byte:invalid)byte=-1;env->SetByteArrayRegion(corrupt,0,32,invalid);ZIP_CHECK(!env->ExceptionCheck());
+    for(jboolean raw:{JNI_FALSE,JNI_TRUE}) {
+        jvalue da[2]{};da[0].i=6;da[1].z=raw;jvalue ia[1]{};ia[0].z=raw;
+        auto compressor=env->NewObjectA(deflater,dc,da);auto decompressor=env->NewObjectA(inflater,ic,ia);ZIP_CHECK(compressor && decompressor && !env->ExceptionCheck());
+        auto dr=env->GetObjectField(compressor,drf);auto ir=env->GetObjectField(decompressor,irf);ZIP_CHECK(dr && ir && !env->ExceptionCheck());
+        auto dt=env->GetObjectClass(dr);auto it=env->GetObjectClass(ir);ZIP_CHECK(dt && it);
+        auto dp=env->GetFieldID(dt,"address","J");auto ip=env->GetFieldID(it,"address","J");ZIP_CHECK(dp && ip);
+        // Windows LLP64 must retain native heap pointers above the 4 GiB line.
+        ZIP_CHECK(static_cast<uint64_t>(env->GetLongField(dr,dp))>UINT32_MAX && static_cast<uint64_t>(env->GetLongField(ir,ip))>UINT32_MAX && !env->ExceptionCheck());
+        jvalue data[1]{};data[0].l=input;env->CallVoidMethodA(compressor,ds,data);env->CallVoidMethodA(compressor,finish,nullptr);ZIP_CHECK(!env->ExceptionCheck());
+        data[0].l=compressed;const auto size=env->CallIntMethodA(compressor,deflate,data);ZIP_CHECK(!env->ExceptionCheck() && size>0 && size<=2048);
+        jvalue source[3]{};source[0].l=compressed;source[2].i=size;env->CallVoidMethodA(decompressor,is,source);ZIP_CHECK(!env->ExceptionCheck());
+        data[0].l=output;ZIP_CHECK(env->CallIntMethodA(decompressor,inflate,data)==512 && !env->ExceptionCheck());
+        ZIP_CHECK(env->CallBooleanMethodA(decompressor,finished,nullptr) && !env->ExceptionCheck());
+        jbyte decoded[512]{};env->GetByteArrayRegion(output,0,512,decoded);ZIP_CHECK(!env->ExceptionCheck());for(size_t i=0;i<512;++i)ZIP_CHECK(decoded[i]==payload[i]);
+        env->CallVoidMethodA(decompressor,reset,nullptr);ZIP_CHECK(!env->ExceptionCheck());
+        source[0].l=corrupt;source[2].i=32;env->CallVoidMethodA(decompressor,is,source);ZIP_CHECK(!env->ExceptionCheck());
+        env->CallIntMethodA(decompressor,inflate,data);ZIP_CHECK(env->ExceptionCheck());
+        auto error=env->ExceptionOccurred();env->ExceptionClear();auto format=env->FindClass("java/util/zip/DataFormatException");ZIP_CHECK(format && env->IsInstanceOf(error,format) && !env->ExceptionCheck());
+        env->DeleteLocalRef(error);env->DeleteLocalRef(format);
+        env->CallVoidMethodA(compressor,de,nullptr);env->CallVoidMethodA(decompressor,ie,nullptr);ZIP_CHECK(!env->ExceptionCheck());
+        const jobject refs[]={compressor,decompressor,dr,ir,dt,it};for(auto ref:refs)env->DeleteLocalRef(ref);
+    }
+    const jobject refs[]={deflater,inflater,input,compressed,output,corrupt};for(auto ref:refs)env->DeleteLocalRef(ref);
+    std::fputs("ANDRODOS_JAVA_ZIP=high-pointer-zlib-and-raw-roundtrip-corrupt-rejection\n",stderr);std::fflush(stderr);return true;
+#undef ZIP_CHECK
+}
 bool check_owned_mappings(JNIEnv* env,jobject file,jclass raf,jmethodID close) {
 #define MAP_CHECK(value) do {if(!(value)){std::fprintf(stderr,"ANDRODOS_OWNED_MAP_FAILURE_LINE=%d\n",__LINE__);if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();}return false;}}while(false)
     auto expected_error=[&](const char* name) {
@@ -195,6 +233,7 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunTest(
     for(auto ref:nio_refs)env->DeleteLocalRef(ref);
     std::fputs("ANDRODOS_JAVA_NIO=Windows-basic-metadata-checked\n",stderr);std::fflush(stderr);
     CHECK_TEST(check_owned_files(env,file_name,java_length) && !clear_exception());
+    CHECK_TEST(check_zip_streams(env,java_length) && !clear_exception());
     env->DeleteLocalRef(canonical_name);env->DeleteLocalRef(file);env->DeleteLocalRef(file_name);env->DeleteLocalRef(file_class);
     auto system_streams=env->FindClass("java/lang/System");CHECK_TEST(!clear_exception() && system_streams);
     auto error_field=env->GetStaticFieldID(system_streams,"err","Ljava/io/PrintStream;");CHECK_TEST(!clear_exception() && error_field);

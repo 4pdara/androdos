@@ -268,6 +268,7 @@ jobs:
             artifacts/windows-framework/runtime/framework.jar
             artifacts/windows-vm/report.json
             artifacts/windows-java-native/report.json
+            artifacts/windows-java-native/native-symbols.json
             artifacts/windows-java-native/*.log
             artifacts/windows-java-native/generated/*.cpp
             artifacts/windows-java-native/generated/*.inc

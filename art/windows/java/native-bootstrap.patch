@@ -1082,3 +1082,9 @@ diff --git a/external/icu/jni/com_android_i18n_timezone_internal_Memory.cpp b/ex
  
  #include <nativehelper/JNIHelp.h>
  #include <nativehelper/ScopedPrimitiveArray.h>
+diff --git a/libcore/ojluni/src/main/native/jlong_md.h b/libcore/ojluni/src/main/native/jlong_md.h
+--- a/libcore/ojluni/src/main/native/jlong_md.h
++++ b/libcore/ojluni/src/main/native/jlong_md.h
+@@ -67 +67 @@
+-#ifdef _LP64
++#if defined(_LP64) || defined(_WIN64)

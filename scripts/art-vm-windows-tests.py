@@ -72,6 +72,8 @@ def main():
         result['owned_read_only_files_verified']=True
         require('ANDRODOS_JAVA_MAP=read-only-offset-lifetime-quota-and-unowned-unmap-checked' in process.stderr,'Missing actual owned mapping lifetime and rejection proof')
         result['owned_read_only_mappings_verified']=True
+        require('ANDRODOS_JAVA_ZIP=high-pointer-zlib-and-raw-roundtrip-corrupt-rejection' in process.stderr,'Missing actual high-address zlib/raw ZIP pointer regression proof')
+        result['zip_high_pointer_roundtrip_verified']=True
         result['standard_error_verified']=True
         result['standard_output_separated_from_report']=True
         proof=json.loads(process.stdout)
