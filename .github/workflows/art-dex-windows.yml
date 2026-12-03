@@ -218,6 +218,12 @@ jobs:
         with:
           path: artifacts/framework-input-cache
           key: android-framework-candidate-${{ hashFiles('art/framework/inputs.lock.json') }}
+      - name: Check hosted lexical paths without claiming Windows execution
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          mkdir -p artifacts/hosted-path-classes
+          /usr/lib/jvm/java-21-openjdk-amd64/bin/javac --patch-module java.base=art/windows/java/managed:tests/java -d artifacts/hosted-path-classes art/windows/java/managed/sun/nio/fs/AndroDosFileSystemProvider.java tests/java/AndroDosPathTest.java
+          /usr/lib/jvm/java-21-openjdk-amd64/bin/java --patch-module java.base=artifacts/hosted-path-classes -m java.base/sun.nio.fs.AndroDosPathTest
       - name: Check Framework importer and APK architecture controls
         if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
         run: |

@@ -66,6 +66,8 @@ def main():
         require('ANDRODOS_JAVA_STDERR=ready' in process.stderr,'Java standard error did not reach the inherited diagnostic pipe')
         require('ANDRODOS_JAVA_STDOUT=ready' in process.stderr and 'ANDRODOS_JAVA_STDOUT' not in process.stdout,
                 'Java standard output corrupted or bypassed the private binary report channel')
+        require('ANDRODOS_JAVA_NIO=Windows-basic-metadata-checked' in process.stderr,'Missing actual Windows NIO metadata proof')
+        result['nio_basic_metadata_verified']=True
         result['standard_error_verified']=True
         result['standard_output_separated_from_report']=True
         proof=json.loads(process.stdout)

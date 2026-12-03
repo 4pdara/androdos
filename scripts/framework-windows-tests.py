@@ -45,7 +45,7 @@ def main():
             fixture=Path(a.resource_fixture).resolve();m=json.loads((fixture/'report.json').read_text());apk=fixture/'resource-fixture.apk'
             require(m['official_apk_v2_verified'] and m['resources_compiled'] and m['apk']['file']==apk.name and m['apk']['bytes']==apk.stat().st_size and m['apk']['sha256']==sha(apk),'Changed signed resource APK')
             root=Path(__file__).resolve().parents[1];source=root/'samples/art-resource'
-            require(m['sources']==[{'file':str(f.relative_to(source)).replace('\\','/'),'sha256':sha(f)} for f in sorted(source.rglob('*')) if f.is_file()],'Changed resource fixture sources')
+            require(sorted(m['sources'],key=lambda row:row['file'])==sorted([{'file':f.relative_to(source).as_posix(),'sha256':sha(f)} for f in source.rglob('*') if f.is_file()],key=lambda row:row['file']),'Changed resource fixture sources')
             require(m['shared_fixture_sources']==[{'file':'samples/art-java/'+n,'sha256':sha(root/'samples/art-java'/n)} for n in ['Bootstrap.java','ProbeActivity.java']],'Changed shared fixture sources')
             require('Verified using v2 scheme (APK Signature Scheme v2): true' in (fixture/'verify.log').read_text(),'Missing official resource APK signature verification')
             result['resource_fixture_report_sha256']=sha(fixture/'report.json')

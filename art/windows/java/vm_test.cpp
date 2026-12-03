@@ -71,6 +71,24 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunTest(
     }
     auto canonical=env->GetMethodID(file_class,"getCanonicalPath","()Ljava/lang/String;");CHECK_TEST(!clear_exception() && canonical);
     auto canonical_name=env->CallObjectMethodA(file,canonical,nullptr);CHECK_TEST(!clear_exception() && canonical_name);
+    auto to_path=env->GetMethodID(file_class,"toPath","()Ljava/nio/file/Path;");CHECK_TEST(to_path && !clear_exception());
+    auto nio_path=env->CallObjectMethodA(file,to_path,nullptr);CHECK_TEST(nio_path && !clear_exception());
+    auto files=env->FindClass("java/nio/file/Files");CHECK_TEST(files && !clear_exception());
+    auto attributes_type=env->FindClass("java/nio/file/attribute/BasicFileAttributes");CHECK_TEST(attributes_type && !clear_exception());
+    auto link_option=env->FindClass("java/nio/file/LinkOption");CHECK_TEST(link_option && !clear_exception());
+    auto no_options=env->NewObjectArray(0,link_option,nullptr);CHECK_TEST(no_options && !clear_exception());
+    auto read_attributes=env->GetStaticMethodID(files,"readAttributes","(Ljava/nio/file/Path;Ljava/lang/Class;[Ljava/nio/file/LinkOption;)Ljava/nio/file/attribute/BasicFileAttributes;");CHECK_TEST(read_attributes && !clear_exception());
+    jvalue nio_args[3]{};nio_args[0].l=nio_path;nio_args[1].l=attributes_type;nio_args[2].l=no_options;
+    auto metadata=env->CallStaticObjectMethodA(files,read_attributes,nio_args);CHECK_TEST(metadata && !clear_exception());
+    auto size_method=env->GetMethodID(attributes_type,"size","()J");CHECK_TEST(size_method && !clear_exception());
+    CHECK_TEST(env->CallLongMethodA(metadata,size_method,nullptr)==java_length && !clear_exception());
+    auto regular=env->GetMethodID(attributes_type,"isRegularFile","()Z");CHECK_TEST(regular && !clear_exception());
+    CHECK_TEST(env->CallBooleanMethodA(metadata,regular,nullptr) && !clear_exception());
+    auto key_method=env->GetMethodID(attributes_type,"fileKey","()Ljava/lang/Object;");CHECK_TEST(key_method && !clear_exception());
+    auto file_key=env->CallObjectMethodA(metadata,key_method,nullptr);CHECK_TEST(file_key && !clear_exception());
+    const jobject nio_refs[]={nio_path,files,attributes_type,link_option,no_options,metadata,file_key};
+    for(auto ref:nio_refs)env->DeleteLocalRef(ref);
+    std::fputs("ANDRODOS_JAVA_NIO=Windows-basic-metadata-checked\n",stderr);std::fflush(stderr);
     env->DeleteLocalRef(canonical_name);env->DeleteLocalRef(file);env->DeleteLocalRef(file_name);env->DeleteLocalRef(file_class);
     auto system_streams=env->FindClass("java/lang/System");CHECK_TEST(!clear_exception() && system_streams);
     auto error_field=env->GetStaticFieldID(system_streams,"err","Ljava/io/PrintStream;");CHECK_TEST(!clear_exception() && error_field);
