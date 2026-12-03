@@ -18,6 +18,7 @@ def main():
     compiled=out/'compiled-res.zip';generated=out/'generated';generated.mkdir();unsigned=out/'unsigned.apk'
     run([tools/'aapt2','compile','--dir',source/'res','-o',compiled],'compile-resources')
     run([tools/'aapt2','link','-I',android,'--manifest',source/'AndroidManifest.xml','--min-sdk-version','26','--target-sdk-version','35','--java',generated,'-o',unsigned,compiled],'link-resources')
+    run([tools/'aapt2','dump','configurations',unsigned],'resource-configurations')
     classes=out/'classes';classes.mkdir()
     shared=[ROOT/'samples/art-java'/name for name in ['Bootstrap.java','ProbeActivity.java']]
     run(['javac','-source','8','-target','8','-classpath',android,'-d',classes,*sorted(source.glob('*.java')),*shared,*sorted(generated.rglob('*.java'))],'javac')

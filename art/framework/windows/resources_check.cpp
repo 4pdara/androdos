@@ -34,6 +34,8 @@ bool AndroDosCheckResources(JNIEnv* env,jobject assets,jint greeting,jint counte
     auto hebrew_tag=env->NewStringUTF("he-IL");CHECK_RESOURCES(hebrew_tag);arg[0].l=hebrew_tag;
     auto hebrew_locale=env->CallStaticObjectMethodA(classes[3],for_language,arg);CHECK_RESOURCES(hebrew_locale && !env->ExceptionCheck());
     arg[0].l=hebrew_locale;env->CallVoidMethodA(config,set_locale,arg);CHECK_RESOURCES(!env->ExceptionCheck());
+    auto layout_direction=env->GetMethodID(classes[2],"getLayoutDirection","()I");CHECK_RESOURCES(layout_direction);
+    CHECK_RESOURCES(env->CallIntMethodA(config,layout_direction,nullptr)==1 && !env->ExceptionCheck());
     jvalue change[2]{};change[0].l=config;change[1].l=metrics;env->CallVoidMethodA(resources,update,change);CHECK_RESOURCES(!env->ExceptionCheck());
     auto hebrew=env->CallObjectMethodA(resources,get,id);CHECK_RESOURCES(!env->ExceptionCheck() && text_is(env,hebrew,u"משאב AndroDos 42"));
     auto integer=env->GetStaticMethodID(classes[4],"valueOf","(I)Ljava/lang/Integer;");CHECK_RESOURCES(integer);
