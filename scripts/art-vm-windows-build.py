@@ -124,7 +124,7 @@ def main():
         report['elf_metadata_header'] = {'source': str(elf_header), 'sha256': sha256(metadata / 'elf.h'),
                                          'runtime_dependency': False}
         flags += ['-I', str(metadata)]
-        flags += ['-Wno-invalid-offsetof', '-DBUILDING_LIBART', '-DNOGDI', '-DNOUSER',
+        flags += ['-Wno-invalid-offsetof', '-DBUILDING_LIBART', '-DUSE_D8_DESUGAR', '-DNOGDI', '-DNOUSER',
                   '-I', str(source / 'art/compiler/export'),
                   '-I', str(REPO / 'art/windows/vm')]
         host_spec = importlib.util.spec_from_file_location('art_host_vm_build', REPO / 'scripts/art-vm-build.py')
