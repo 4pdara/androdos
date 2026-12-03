@@ -2,6 +2,16 @@
 
 ## Active continuation on 3 December 2026
 
+**Latest evidence:** run
+[47114218611](https://github.com/4pdara/androdos/actions/runs/47114218611)
+actually executed the signed APK's Java methods, arrays, Java exception and GC
+checks inside AppContainer on **both Windows hosts**. The full test still failed
+on a null winpthreads destructor argument during VM shutdown. The fix is
+`5bab1d0cd6948b02674540521cb9d34cf54beaf0`; inspect full run
+[47115983654](https://github.com/4pdara/androdos/actions/runs/47115983654)
+before proceeding. The older startup barriers described below are resolved.
+No complete acceptance success or PR #13 merge has been claimed yet.
+
 Continue **`codex/art-windows-java`**, draft
 [PR #13](https://github.com/4pdara/androdos/pull/13). PR #12 was merged as
 `9c2e8f244a688550a32080fc316f52cedc5500f4`; the Windows complete 244-unit ART

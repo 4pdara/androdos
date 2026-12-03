@@ -34,3 +34,10 @@ Win32 APIs before VM startup, and retains the mapping through VM shutdown.
 It uses the original ICU `udata_setCommonData_76` and `u_init_76` APIs. The ANSI
 filename/CRT-environment fallback cannot reliably locate data in the worker's
 Unicode staging directory.
+
+AppContainer denies volume-wide free-space and DOS mount-name queries in this
+profile. File geometry comes from `FileStorageInfo` on the admitted handle;
+canonicalization compares NT/volume-relative paths against the worker volume.
+Inherited stream writes support byte arrays and direct byte buffers with checked
+ranges and bounded writes. The fixture writes only stderr; separation of arbitrary
+application stdout from the engine's report protocol is outside this bootstrap.

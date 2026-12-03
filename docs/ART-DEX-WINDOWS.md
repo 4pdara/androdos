@@ -174,3 +174,31 @@ the APK's test methods or complete VM creation. The next implementation provides
 Windows processor/page-size and read-only filesystem services, with all 568
 original hosted-profile OS constants. Its runtime qualification remains pending.
 See `art/windows/java/README.md` for the compatibility scope.
+
+### Actual APK Java execution reached; shutdown qualification pending
+
+[47114218611](https://github.com/4pdara/androdos/actions/runs/47114218611),
+source `34efaaa5257c0523e84465c9be5eb31712dfa88a`, created the original ART VM
+inside the independent engine's AppContainer on **both Windows 2022 and 2025**.
+The APK's `Bootstrap.answer()` and four dynamic `add()` cases passed, followed
+by the Java array hash, NumberFormatException and frozen JNI abstract-allocation
+regressions. It allocated 32 MiB of Java arrays and completed real semispace
+collections. Java's own PrintStream reached the inherited stderr diagnostic pipe.
+
+The complete acceptance test still **failed**: `DestroyJavaVM` reached a
+winpthreads key destructor with a null argument and original ART dereferenced it
+at DLL RVA `0x502643` in `Thread::ThreadExitCallback`. Both hosts reproduced the
+same fault. Commit `5bab1d0cd6948b02674540521cb9d34cf54beaf0` handles that Windows
+null-callback case only after checking that the native PE TLS attachment is
+already cleared. Nonnull missing-detach checks remain in place. It also adds
+real cleared/retained pthread-key exit cases to the Windows thread probe.
+Full qualification is running in
+[47115983654](https://github.com/4pdara/androdos/actions/runs/47115983654).
+Do not declare the complete gate passed or merge until its actual result is known.
+
+Windows metadata queries now use an admitted file handle instead of the
+volume-wide API denied by AppContainer. Canonical paths use NT and volume-relative
+handle queries with a volume identity check; DOS mount-manager queries are also
+denied in this container. The Windows run checked all 568 original hosted OS
+constants, actual processor count, exact file size against Win32, read/write
+access, empty/missing paths, canonicalization and inherited Java stderr.
