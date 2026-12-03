@@ -74,6 +74,17 @@ def download(spec,destination):
     if 'sha512' in spec:require(hashlib.sha512(destination.read_bytes()).hexdigest()==spec['sha512'],'Framework SHA512 mismatch')
     return destination
 
+def audit_runner_references(info,data,lock):
+    prefixes=lock['forbidden_runtime_prefixes']
+    require(not any(ref.lstrip('[').lstrip('L').startswith(prefix) for ref in info['references'] for prefix in prefixes),
+            'Framework requires a test runner: '+info['name'])
+    hits={value for value in info['utf8'] for prefix in prefixes if prefix in value or prefix.replace('/', '.') in value}
+    if not hits:return None
+    allowed=next((row for row in lock.get('absent_runner_detection_checks',[]) if row['class']==info['name']),None)
+    require(allowed and hashlib.sha256(data).hexdigest()==allowed['sha256'] and hits==set(allowed['strings']),
+            'Unreviewed Framework test-runner string reference: '+info['name'])
+    return {'class':info['name'],'sha256':allowed['sha256'],'strings':sorted(hits)}
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--output',required=True);p.add_argument('--java-build',required=True)
@@ -104,7 +115,7 @@ def main():
         download(lock['pom'],cache/'android-framework-implementation.pom')
         spec=importlib.util.spec_from_file_location('original_java_build',ROOT/'scripts/art-vm-java.py')
         helpers=importlib.util.module_from_spec(spec);spec.loader.exec_module(helpers)
-        selected=[];excluded=[];resource_rows=[];class_rows=[];expanded=0;seen=set();references=set()
+        selected=[];excluded=[];resource_rows=[];class_rows=[];expanded=0;seen=set();references=set();detection_checks=[]
         with zipfile.ZipFile(artifact) as archive:
             require(len(archive.infolist())<=100000,'Framework archive member count limit')
             for entry in archive.infolist():
@@ -120,10 +131,8 @@ def main():
                     if name in names or name=='module-info.class':excluded.append(name);continue
                     data=archive.read(entry);info=class_info(data)
                     require(info['name']+'.class'==name,'Framework descriptor/path mismatch')
-                    require(not any(ref.startswith(prefix) for ref in info['references'] for prefix in lock['forbidden_runtime_prefixes']),
-                            'Framework requires a test runner: '+name)
-                    require(not any(prefix in value or prefix.replace('/', '.') in value for value in info['utf8'] for prefix in lock['forbidden_runtime_prefixes']),
-                            'Framework constant pool references a test runner: '+name)
+                    detection=audit_runner_references(info,data,lock)
+                    if detection:detection_checks.append(detection)
                     references.update(info['references'])
                     class_rows.append({'name':info['name'],'sha256':hashlib.sha256(data).hexdigest(),
                                        'stub_marker':info['stub_marker'],'class_version':info['class_version']})
@@ -139,6 +148,7 @@ def main():
         class_jar=out/'framework.classes.jar';helpers.deterministic_jar(class_jar,selected)
         (out/'class-origins.json').write_text(json.dumps(class_rows,indent=2)+'\n')
         report.update(classes=len(selected),excluded_boot_duplicates=len(excluded),resources=len(resource_rows),
+            absent_runner_detection_checks=detection_checks,
             runtime_build_properties=False,anchor_classes=lock['required_classes'],
             stub_markers=[row['name'] for row in class_rows if row['stub_marker']],
             class_jar_sha256=sha(class_jar),class_origins_sha256=sha(out/'class-origins.json'))

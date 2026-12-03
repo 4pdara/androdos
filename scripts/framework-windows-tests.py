@@ -45,6 +45,8 @@ def main():
             require((proc.returncode==0)==accept,'Unexpected Framework component result: '+name)
             if not accept:require('digest mismatch' in proc.stderr,'Framework pin rejected for wrong reason')
             else:
+                for marker in ['Properties-and-clocks-checked','Main-Looper-prepared','APK-Activity-constructed']:
+                    require('ANDRODOS_FRAMEWORK_STAGE='+marker in proc.stderr,'Missing actual Framework stage: '+marker)
                 proof=json.loads(proc.stdout)
                 for n in ['passed','component_probe','vm_created','activity_class_resolved','apk_class_resolved','activity_constructed','vm_destroyed','sid_verified_by_parent']:
                     require(proof.get(n) is True,'Missing actual Framework component proof: '+n)

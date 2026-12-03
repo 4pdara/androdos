@@ -1,5 +1,5 @@
 """Adversarial checks for the Framework archive/class importer; no execution proof."""
-import importlib.util,struct,tempfile,unittest
+import hashlib,importlib.util,struct,tempfile,unittest
 from pathlib import Path
 spec=importlib.util.spec_from_file_location('framework_import',Path(__file__).with_name('framework-dex-build.py'))
 m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
@@ -31,4 +31,13 @@ class ImportSafety(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             root=Path(root);(root/'data').write_bytes(b'x');(root/'cache').symlink_to(root/'data')
             with self.assertRaises(ValueError):m.download({'bytes':1,'sha256':'0'*64},root/'cache')
+    def test_reflective_detection_requires_exact_reviewed_class(self):
+        data=b'fixture bytes';name='fixture/Detection';literal='org.robolectric.Robolectric'
+        lock={'forbidden_runtime_prefixes':['org/robolectric/'],'absent_runner_detection_checks':[{'class':name,'sha256':hashlib.sha256(data).hexdigest(),'strings':[literal]}]}
+        info={'name':name,'references':['java/lang/Class'],'utf8':[literal]}
+        self.assertEqual(m.audit_runner_references(info,data,lock)['class'],name)
+        for changed in [b'changed',data+b'x']:
+            with self.assertRaises(ValueError):m.audit_runner_references(info,changed,lock)
+        for bad in [dict(info,name='other/Class'),dict(info,utf8=[literal,'org.robolectric.NewRunner']),dict(info,references=['org/robolectric/Robolectric'])]:
+            with self.assertRaises(ValueError):m.audit_runner_references(bad,data,lock)
 if __name__=='__main__':unittest.main()

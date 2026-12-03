@@ -4,6 +4,10 @@
 #include <cstdio>
 #include <string>
 #include <vector>
+bool AndroDosRegisterFrameworkServices(JNIEnv*);
+bool AndroDosCheckFrameworkServices(JNIEnv*);
+bool AndroDosRegisterFrameworkQueue(JNIEnv*);
+void AndroDosShutdownFrameworkQueues();
 
 // This is a component probe, not an Activity launcher or a UI success claim.
 // It uses the actual Framework implementation class and the signed APK subclass.
@@ -24,6 +28,25 @@ extern "C" __declspec(dllexport) int AndroDosArtVmFrameworkProbe(
     std::fputs("ANDRODOS_FRAMEWORK_STAGE=CreateVM\n",stderr);std::fflush(stderr);
     REQUIRE_PROBE(JNI_CreateJavaVM(&vm,&env,&args)==JNI_OK && vm && env);stats->vm_created=1;
     auto exception=[&](){if(!env->ExceptionCheck())return false;env->ExceptionDescribe();env->ExceptionClear();return true;};
+    // A reflective upstream absence check must not discover a test runner.
+    auto forbidden=env->FindClass("org/robolectric/Robolectric");
+    REQUIRE_PROBE(!forbidden && env->ExceptionCheck());
+    auto missing=env->ExceptionOccurred();env->ExceptionClear();
+    auto not_found=env->FindClass("java/lang/NoClassDefFoundError");
+    REQUIRE_PROBE(!exception() && not_found && env->IsInstanceOf(missing,not_found));
+    env->DeleteLocalRef(missing);env->DeleteLocalRef(not_found);
+    const bool registered=AndroDosRegisterFrameworkServices(env);
+    REQUIRE_PROBE(!exception() && registered);
+    const bool services_checked=AndroDosCheckFrameworkServices(env);
+    REQUIRE_PROBE(!exception() && services_checked);
+    std::fputs("ANDRODOS_FRAMEWORK_STAGE=Properties-and-clocks-checked\n",stderr);std::fflush(stderr);
+    const bool queue_registered=AndroDosRegisterFrameworkQueue(env);
+    REQUIRE_PROBE(!exception() && queue_registered);
+    auto looper=env->FindClass("android/os/Looper");REQUIRE_PROBE(!exception() && looper);
+    auto prepare=env->GetStaticMethodID(looper,"prepareMainLooper","()V");REQUIRE_PROBE(!exception() && prepare);
+    env->CallStaticVoidMethodA(looper,prepare,nullptr);REQUIRE_PROBE(!exception());
+    env->DeleteLocalRef(looper);
+    std::fputs("ANDRODOS_FRAMEWORK_STAGE=Main-Looper-prepared\n",stderr);std::fflush(stderr);
     auto activity=env->FindClass("android/app/Activity");REQUIRE_PROBE(!exception() && activity);stats->activity_class_resolved=1;
     std::fputs("ANDRODOS_FRAMEWORK_STAGE=Activity-class-resolved\n",stderr);std::fflush(stderr);
     auto probe=env->FindClass("com/androdos/artfixture/ProbeActivity");REQUIRE_PROBE(!exception() && probe);stats->apk_class_resolved=1;
@@ -36,6 +59,7 @@ extern "C" __declspec(dllexport) int AndroDosArtVmFrameworkProbe(
     // any ordinary APK/UI claim. This probe deliberately leaves those flags false.
     env->DeleteLocalRef(instance);env->DeleteLocalRef(parent);env->DeleteLocalRef(probe);env->DeleteLocalRef(activity);
     REQUIRE_PROBE(vm->DestroyJavaVM()==JNI_OK);stats->vm_destroyed=1;
+    AndroDosShutdownFrameworkQueues();
     JavaVM* found=nullptr;jsize count=-1;REQUIRE_PROBE(JNI_GetCreatedJavaVMs(&found,1,&count)==JNI_OK && count==0);
     return 0;
 #undef REQUIRE_PROBE

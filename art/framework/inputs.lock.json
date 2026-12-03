@@ -39,6 +39,28 @@
     "org/junit/",
     "junit/"
   ],
+  "absent_runner_detection_checks": [
+    {
+      "class": "android/os/MessageQueue",
+      "sha256": "ce7a90cb695dfab40d655ba724cbcb301702163646133c2704eea783c480a746",
+      "strings": ["org.robolectric.Robolectric"],
+      "review": "initIsProcessAllowedToUseConcurrent catches ClassNotFoundException and selects the non-test path; no runner class dependency. The pinned AOSP source contains the same check.",
+      "source": "https://android.googlesource.com/platform/frameworks/base/+/99b01a65cc4c104933788b3143285ab6bae65827/core/java/android/os/CombinedMessageQueue/MessageQueue.java",
+      "source_sha256": "ea2dd7cd6af6fafcb79ef93d73e3990b065cd3624b878bc7ceec6b65d9243a90"
+    },
+    {
+      "class": "android/net/connectivity/com/google/protobuf/Android",
+      "sha256": "5e9a1fee79101004b238af4448bb72bfd47d679259d7208cbf27449152b06eed",
+      "strings": ["org.robolectric.Robolectric"],
+      "review": "Bytecode getClassForName catches Throwable and returns null; absent class sets IS_ROBOLECTRIC=false. No runner class dependency. Artifact source correspondence remains unqualified."
+    },
+    {
+      "class": "com/android/framework/protobuf/Android",
+      "sha256": "b15ea7bb9611b40cfe9692afbac57c220df58243e6205e28cff6432cb55af018",
+      "strings": ["org.robolectric.Robolectric"],
+      "review": "Bytecode getClassForName catches Throwable and returns null; absent class sets IS_ROBOLECTRIC=false. No runner class dependency. Artifact source correspondence remains unqualified."
+    }
+  ],
   "forbidden_resources": [
     "build.prop",
     "robolectric.properties",

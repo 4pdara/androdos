@@ -1,0 +1,162 @@
+// Initial hosted Framework services. These back real Framework native methods;
+// no Activity/View replacement, Google identity or Android system server.
+#include <windows.h>
+#include <jni.h>
+#include <nativehelper/jni_macros.h>
+#include <charconv>
+#include <cstdint>
+#include <cstring>
+#include <limits>
+#include <string>
+
+namespace {
+void fail(JNIEnv* env,const char* type,const char* message) {
+    auto klass=env->FindClass(type);
+    if(klass){env->ThrowNew(klass,message);env->DeleteLocalRef(klass);}
+}
+struct Property {const char* name;const char* value;};
+// These describe this implementation's API/ABI, not a certified Android device.
+// In particular no build fingerprint, security patch claim or Google property.
+constexpr Property properties[]={
+    {"ro.build.version.sdk","36"},
+    {"ro.build.version.codename","REL"},
+    {"ro.build.version.release","16"},
+    {"ro.product.cpu.abi","x86_64"},
+    {"ro.product.cpu.abilist","x86_64"},
+    {"ro.product.cpu.abilist64","x86_64"},
+    {"ro.product.cpu.abilist32",""},
+    {"ro.hardware","androdos"}
+};
+constexpr size_t property_count=sizeof(properties)/sizeof(properties[0]);
+const Property* by_handle(jlong handle) {
+    // Opaque bounded indices, never a guest-provided native pointer.
+    return handle>0 && static_cast<uint64_t>(handle)<=property_count ? &properties[handle-1] : nullptr;
+}
+const Property* by_name(JNIEnv* env,jstring name) {
+    if(!name){fail(env,"java/lang/NullPointerException","property name");return nullptr;}
+    if(env->GetStringLength(name)>1024){fail(env,"java/lang/IllegalArgumentException","property name too long");return nullptr;}
+    const char* text=env->GetStringUTFChars(name,nullptr);if(!text)return nullptr;
+    const Property* found=nullptr;
+    for(const auto& property:properties)if(std::strcmp(text,property.name)==0){found=&property;break;}
+    env->ReleaseStringUTFChars(name,text);return found;
+}
+template<class T>T integer(const Property* property,T fallback) {
+    if(!property || !*property->value)return fallback;
+    const char* start=property->value;const char* end=start+std::strlen(start);
+    T value{};const auto result=std::from_chars(start,end,value);
+    return result.ec==std::errc{} && result.ptr==end ? value : fallback;
+}
+jboolean boolean(const Property* property,jboolean fallback) {
+    if(!property)return fallback;
+    const char* value=property->value;
+    for(const char* yes:{"1","y","yes","on","true"})if(std::strcmp(value,yes)==0)return JNI_TRUE;
+    for(const char* no:{"0","n","no","off","false"})if(std::strcmp(value,no)==0)return JNI_FALSE;
+    return fallback;
+}
+jstring property_get(JNIEnv* env,jclass,jstring key,jstring fallback) {
+    const auto* property=by_name(env,key);if(env->ExceptionCheck())return nullptr;
+    if(property && *property->value)return env->NewStringUTF(property->value);
+    return fallback ? static_cast<jstring>(env->NewLocalRef(fallback)) : env->NewStringUTF("");
+}
+jint property_int(JNIEnv* env,jclass,jstring key,jint fallback){return integer(by_name(env,key),fallback);}
+jlong property_long(JNIEnv* env,jclass,jstring key,jlong fallback){return integer(by_name(env,key),fallback);}
+jboolean property_boolean(JNIEnv* env,jclass,jstring key,jboolean fallback){return boolean(by_name(env,key),fallback);}
+jlong property_find(JNIEnv* env,jclass,jstring key){const auto* property=by_name(env,key);return property ? property-properties+1 : 0;}
+jstring property_handle_get(JNIEnv* env,jclass,jlong handle) {
+    const auto* property=by_handle(handle);
+    if(!property){fail(env,"java/lang/IllegalArgumentException","invalid property handle");return nullptr;}
+    return env->NewStringUTF(property->value);
+}
+jint property_handle_int(jlong handle,jint fallback){return integer(by_handle(handle),fallback);}
+jlong property_handle_long(jlong handle,jlong fallback){return integer(by_handle(handle),fallback);}
+jboolean property_handle_boolean(jlong handle,jboolean fallback){return boolean(by_handle(handle),fallback);}
+void property_set(JNIEnv* env,jclass,jstring,jstring) {
+    fail(env,"java/lang/SecurityException","AndroDos Framework properties are read-only");
+}
+void property_add_callback(JNIEnv*,jclass) {
+    // The Java class keeps the callback list. This immutable service has no
+    // external mutation source; explicit report calls below dispatch that list.
+}
+void property_report(JNIEnv* env,jclass type) {
+    auto method=env->GetStaticMethodID(type,"callChangeCallbacks","()V");
+    if(method)env->CallStaticVoidMethodA(type,method,nullptr);
+}
+jlong uptime_nanos() {ULONGLONG value=0;QueryUnbiasedInterruptTimePrecise(&value);return static_cast<jlong>(value*100);}
+jlong uptime_millis(){return uptime_nanos()/1000000;}
+jlong elapsed_nanos(){ULONGLONG value=0;QueryInterruptTimePrecise(&value);return static_cast<jlong>(value*100);}
+jlong elapsed_millis(){return elapsed_nanos()/1000000;}
+jlong thread_micros() {
+    FILETIME created{},exited{},kernel{},user{};
+    if(!GetThreadTimes(GetCurrentThread(),&created,&exited,&kernel,&user))return -1;
+    ULARGE_INTEGER k{},u{};k.LowPart=kernel.dwLowDateTime;k.HighPart=kernel.dwHighDateTime;
+    u.LowPart=user.dwLowDateTime;u.HighPart=user.dwHighDateTime;
+    return static_cast<jlong>((k.QuadPart+u.QuadPart)/10);
+}
+jlong thread_millis(){const auto value=thread_micros();return value<0 ? value : value/1000;}
+jlong wall_micros(){FILETIME time{};GetSystemTimePreciseAsFileTime(&time);ULARGE_INTEGER ticks{};ticks.LowPart=time.dwLowDateTime;ticks.HighPart=time.dwHighDateTime;return static_cast<jlong>(ticks.QuadPart/10)-INT64_C(11644473600000000);}
+JNINativeMethod property_methods[]={
+    MAKE_JNI_FAST_NATIVE_METHOD("native_get","(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",property_get),
+    MAKE_JNI_FAST_NATIVE_METHOD("native_get_int","(Ljava/lang/String;I)I",property_int),
+    MAKE_JNI_FAST_NATIVE_METHOD("native_get_long","(Ljava/lang/String;J)J",property_long),
+    MAKE_JNI_FAST_NATIVE_METHOD("native_get_boolean","(Ljava/lang/String;Z)Z",property_boolean),
+    MAKE_JNI_FAST_NATIVE_METHOD("native_find","(Ljava/lang/String;)J",property_find),
+    MAKE_JNI_FAST_NATIVE_METHOD("native_get","(J)Ljava/lang/String;",property_handle_get),
+    MAKE_JNI_CRITICAL_NATIVE_METHOD("native_get_int","(JI)I",property_handle_int),
+    MAKE_JNI_CRITICAL_NATIVE_METHOD("native_get_long","(JJ)J",property_handle_long),
+    MAKE_JNI_CRITICAL_NATIVE_METHOD("native_get_boolean","(JZ)Z",property_handle_boolean),
+    MAKE_JNI_NATIVE_METHOD("native_set","(Ljava/lang/String;Ljava/lang/String;)V",property_set),
+    MAKE_JNI_NATIVE_METHOD("native_add_change_callback","()V",property_add_callback),
+    MAKE_JNI_NATIVE_METHOD("native_report_sysprop_change","()V",property_report)
+};
+JNINativeMethod clock_methods[]={
+    MAKE_JNI_CRITICAL_NATIVE_METHOD("uptimeMillis","()J",uptime_millis),
+    MAKE_JNI_CRITICAL_NATIVE_METHOD("uptimeNanos","()J",uptime_nanos),
+    MAKE_JNI_CRITICAL_NATIVE_METHOD("elapsedRealtime","()J",elapsed_millis),
+    MAKE_JNI_CRITICAL_NATIVE_METHOD("elapsedRealtimeNanos","()J",elapsed_nanos),
+    MAKE_JNI_CRITICAL_NATIVE_METHOD("currentThreadTimeMillis","()J",thread_millis),
+    MAKE_JNI_CRITICAL_NATIVE_METHOD("currentThreadTimeMicro","()J",thread_micros),
+    MAKE_JNI_CRITICAL_NATIVE_METHOD("currentTimeMicro","()J",wall_micros)
+};
+template<size_t N>bool bind(JNIEnv* env,const char* name,const JNINativeMethod (&methods)[N]) {
+    auto type=env->FindClass(name);if(!type)return false;
+    const bool okay=env->RegisterNatives(type,methods,N)==JNI_OK;
+    env->DeleteLocalRef(type);return okay && !env->ExceptionCheck();
+}
+}
+bool AndroDosRegisterFrameworkServices(JNIEnv* env) {
+    return bind(env,"android/os/SystemProperties",property_methods) &&
+           bind(env,"android/os/SystemClock",clock_methods);
+}
+
+bool AndroDosCheckFrameworkServices(JNIEnv* env) {
+    auto type=env->FindClass("android/os/SystemProperties");if(!type)return false;
+    auto get=env->GetStaticMethodID(type,"getInt","(Ljava/lang/String;I)I");if(!get)return false;
+    auto key=env->NewStringUTF("ro.build.version.sdk");if(!key)return false;
+    jvalue args[2]{};args[0].l=key;args[1].i=-7;
+    const auto sdk=env->CallStaticIntMethodA(type,get,args);if(env->ExceptionCheck() || sdk!=36)return false;
+    env->DeleteLocalRef(key);key=env->NewStringUTF("androdos.required.missing.property");if(!key)return false;
+    args[0].l=key;args[1].i=731;
+    if(env->CallStaticIntMethodA(type,get,args)!=731 || env->ExceptionCheck())return false;
+    auto set=env->GetStaticMethodID(type,"set","(Ljava/lang/String;Ljava/lang/String;)V");if(!set)return false;
+    auto value=env->NewStringUTF("forbidden");if(!value)return false;
+    jvalue write[2]{};write[0].l=key;write[1].l=value;env->CallStaticVoidMethodA(type,set,write);
+    if(!env->ExceptionCheck())return false;
+    auto denied=env->ExceptionOccurred();env->ExceptionClear();
+    auto security=env->FindClass("java/lang/SecurityException");if(!security)return false;
+    const bool rejected=env->IsInstanceOf(denied,security);
+    env->DeleteLocalRef(security);env->DeleteLocalRef(denied);env->DeleteLocalRef(value);env->DeleteLocalRef(key);env->DeleteLocalRef(type);
+    if(!rejected || env->ExceptionCheck())return false;
+    type=env->FindClass("android/os/SystemClock");if(!type)return false;
+    auto uptime=env->GetStaticMethodID(type,"uptimeMillis","()J");if(!uptime)return false;
+    auto elapsed=env->GetStaticMethodID(type,"elapsedRealtime","()J");if(!elapsed)return false;
+    const auto before=env->CallStaticLongMethodA(type,uptime,nullptr);if(env->ExceptionCheck())return false;
+    Sleep(20);
+    const auto after=env->CallStaticLongMethodA(type,uptime,nullptr);if(env->ExceptionCheck())return false;
+    const auto elapsed_value=env->CallStaticLongMethodA(type,elapsed,nullptr);if(env->ExceptionCheck())return false;
+    env->DeleteLocalRef(type);
+    // JNI critical natives must actually dispatch through the SysV bridge and
+    // return the Windows monotonic domain, not a fixed bootstrap value.
+    const auto native_uptime=uptime_millis();
+    return before>=0 && after>=before+10 && after<=native_uptime &&
+           native_uptime-after<1000 && elapsed_value>=after;
+}

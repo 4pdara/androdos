@@ -12,6 +12,14 @@ It records each retained class's origin, converts with the pinned D8 and checks
 the complete resulting type set against the boot class path. No Robolectric
 runner, host native library or external Android VM is executed.
 
+Three exact class hashes contain reviewed reflective **absence checks** for
+`org.robolectric.Robolectric`: the original AOSP MessageQueue and two protobuf
+copies. Their bytecode catches the missing class and uses the non-test path.
+The lock records these literals and reviews. No runner classes or hard class
+references are permitted; changed bytes, extra literals and other callers are
+rejected. This distinction preserves real upstream code without adding a test
+runtime or silently permitting arbitrary runner references.
+
 The binary's exact correspondence to the reference AOSP commit has not been
 established. A source rebuild, security review and license qualification are
 required before distribution. The candidate is bootstrap research input.
@@ -31,6 +39,16 @@ component resolves the real Framework Activity, resolves its subclass in the
 signed APK and attempts ordinary construction in AppContainer. It explicitly
 keeps `lifecycle_called`, `ui_verified` and `ordinary_apk_supported` false.
 It must not invoke `onCreate` on an unattached Activity to claim UI support.
+
+The hosted native bootstrap supplies immutable API/ABI properties and Windows
+clock domains through the checked SysV JNI bridges. Unknown properties use the
+caller's default; writes throw SecurityException. No Android fingerprint,
+security-patch date or Google identity is invented. The component checks real
+JNI property reads, write denial and advancing monotonic time before creating
+the main Looper. MessageQueue keeps scheduling in the original Java code and
+uses bounded, owned Windows events for native poll/wake. IDs never expose raw
+handles or pointers. Descriptor event polling explicitly remains unsupported.
+Compilation of these services alone does not qualify their execution.
 
 The next required behavior is a properly attached Activity with real Framework
 resources, lifecycle, event loop, drawing and Windows input integration. File
