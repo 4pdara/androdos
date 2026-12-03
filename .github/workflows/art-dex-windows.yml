@@ -6,13 +6,26 @@ on:
   pull_request:
     paths: ['art/windows/vm/**', 'scripts/art-vm-windows-build.py', 'art/windows/dex/**', 'art/windows/memmap/**', 'engine/**', 'scripts/art-dex-*.py', 'scripts/*engine*', 'art/source-inputs.lock.json', 'art/generator-tool.lock.json', 'samples/art-java/**', '.github/workflows/art-dex-windows.yml']
   workflow_dispatch:
+    inputs:
+      replay_build:
+        description: Optional existing native build run; reject changed build inputs
+        required: false
+        default: ''
+        type: string
   workflow_call:
 permissions:
   contents: read
+  actions: read
 env:
   PYTHONUTF8: '1'
 jobs:
+  replay:
+    if: github.event_name == 'workflow_dispatch' && inputs.replay_build != ''
+    uses: ./.github/workflows/art-java-windows-replay.yml
+    with:
+      build_run: ${{ inputs.replay_build }}
   build:
+    if: inputs.replay_build == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:

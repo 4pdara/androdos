@@ -6,6 +6,11 @@ on:
         description: Run containing the verified art-dex-windows-build artifact
         required: true
         type: string
+  workflow_call:
+    inputs:
+      build_run:
+        required: true
+        type: string
 permissions:
   contents: read
   actions: read
