@@ -1,5 +1,45 @@
 # AndroDos — handoff to Codex
 
+## Active continuation on 3 December 2026
+
+Continue **`codex/art-windows-java`**, draft
+[PR #13](https://github.com/4pdara/androdos/pull/13). PR #12 was merged as
+`9c2e8f244a688550a32080fc316f52cedc5500f4`; the Windows complete 244-unit ART
+DLL and late-load native TLS checks passed in
+[47084499906](https://github.com/4pdara/androdos/actions/runs/47084499906).
+That result did not create a VM or execute Java.
+
+The current gate is `scripts/art-vm-windows-tests.py`: actually execute methods
+from the officially signed APK inside the independent engine's AppContainer on
+Windows 2022 and 2025. Keep working across component builds; stop only when this
+gate passes or a genuine blocker requires the user's action/decision. Do not
+substitute DEX verification, compilation, DLL loading or Linux execution.
+
+Real Windows startup found and corrected the original dlmalloc Win32 default
+macros escaping ART's managed low-4-GiB arena, and the missing `USE_D8_DESUGAR`
+selection for original D8 boot jars. Packaged ICU data now initializes through
+original ICU APIs inside AppContainer using a read-only Unicode file mapping.
+The hosted native Java libraries now compile/link 593 units with all seven
+original boot jars. The additional limited Windows services are described in
+`art/windows/java/README.md`; Android identities, general file streams/networking,
+framework UI and Google services remain absent.
+
+[47104787392](https://github.com/4pdara/androdos/actions/runs/47104787392)
+passed boot-class initialization and reached system class-loader creation, then
+aborted in AOSP's explicit Windows `GetDalvikCache` unsupported branch. **The
+APK methods have not run successfully, and VM startup has not completed.**
+Commit `448ee32df4373dfc5d3ddb392dbef5bdc318a901` adapts the original cache routine
+using original UTF-8 directory creation in the foundation object before it is
+compiled. Full qualification
+[47106497266](https://github.com/4pdara/androdos/actions/runs/47106497266)
+is in progress; inspect its actual result before choosing the next fix.
+
+For engine/harness-only fixes, manual `art-dex-windows.yml` accepts
+`replay_build=<run ID>` and rejects changes to native or boot-library inputs.
+Use a fresh full manual run after native changes. Full builds retain source,
+object, DLL and signed-fixture hashes; compiler caching also checks compiler
+contents. The legacy external-engine alpha remains retired from active work.
+
 ## Continuation on 2 December 2026
 
 PR #6 was merged in `94b11c88c93353f05909c5683b99a11583e75cb6`, PR #8 in
