@@ -404,9 +404,10 @@ def main():
             resolved[spec['id']] = selected_sources(spec, sources / spec['source'], group_maps[spec['source']])
         # Host ports are explicit, hash-pinned private views. Retain the original
         # extracted trees and their archive provenance unchanged.
-        report['host_patches'] = []
+        report['host_patches'] = []; host_overrides = {}
         for patch in profile.get('host_patches', []):
             original = sources / safe_name(patch['file'])
+            require(original not in host_overrides, 'Duplicate hosted source/resource patch')
             raw = original.read_bytes()
             require(sha(raw) == patch['original_sha256'], 'Changed original Java host patch input')
             for edit in patch['edits']:
@@ -420,7 +421,14 @@ def main():
             for group, files in resolved.items():
                 if original in files:
                     resolved[group] = [private if file == original else file for file in files]; found = True
+            if not found and patch.get('resource') is True:
+                for library in profile['libraries']:
+                    for resource in library.get('resources', []):
+                        directory = sources / resource['source'] / resource['directory']
+                        if original.is_relative_to(directory) and (resource.get('recursive') or original in [directory / p for p in resource.get('files', [])]):
+                            found = True
             require(found, 'Host patch did not affect a selected implementation')
+            host_overrides[original] = private
             report['host_patches'].append({k: patch[k] for k in ['file', 'original_sha256', 'patched_sha256']})
         report['host_sources'] = []
         for entry in profile.get('host_sources', []):
@@ -548,7 +556,7 @@ def main():
                     found += sorted(p for p in directory.rglob('*') if p.is_file() and p.suffix not in ['.java', '.src'])
                 for path in found:
                     require(path.is_file() and path.is_relative_to(directory), 'Missing/escaping Java resource')
-                    members.append((path.relative_to(directory).as_posix(), path.read_bytes()))
+                    members.append((path.relative_to(directory).as_posix(), host_overrides.get(path, path).read_bytes()))
             target = runtime / (name + '.jar')
             deterministic_jar(target, members)
             # No class-file/API jar or bootstrap-module archive can be copied into runtime jars.

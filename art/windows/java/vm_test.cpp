@@ -1,11 +1,47 @@
 #include "vm_abi.h"
 #include <windows.h>
+#include <bcrypt.h>
 #include <jni.h>
 #include <cstdio>
 #include <string>
 #include <vector>
 
 namespace {
+bool check_host_digests(JNIEnv* env,jlong seed) {
+#define DIGEST_CHECK(value) do {if(!(value)){std::fprintf(stderr,"ANDRODOS_DIGEST_FAILURE_LINE=%d\n",__LINE__);if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();}return false;}}while(false)
+    auto library=LoadLibraryExW(L"bcrypt.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);DIGEST_CHECK(library);
+    auto open=reinterpret_cast<decltype(&BCryptOpenAlgorithmProvider)>(GetProcAddress(library,"BCryptOpenAlgorithmProvider"));
+    auto hash=reinterpret_cast<decltype(&BCryptHash)>(GetProcAddress(library,"BCryptHash"));
+    auto close=reinterpret_cast<decltype(&BCryptCloseAlgorithmProvider)>(GetProcAddress(library,"BCryptCloseAlgorithmProvider"));DIGEST_CHECK(open && hash && close);
+    auto digest_type=env->FindClass("java/security/MessageDigest");auto provider_type=env->FindClass("java/security/Provider");DIGEST_CHECK(digest_type && provider_type && !env->ExceptionCheck());
+    auto instance=env->GetStaticMethodID(digest_type,"getInstance","(Ljava/lang/String;)Ljava/security/MessageDigest;");auto digest=env->GetMethodID(digest_type,"digest","([B)[B");
+    auto get_provider=env->GetMethodID(digest_type,"getProvider","()Ljava/security/Provider;");auto get_name=env->GetMethodID(provider_type,"getName","()Ljava/lang/String;");DIGEST_CHECK(instance && digest && get_provider && get_name && !env->ExceptionCheck());
+    struct Algorithm {const char* java;LPCWSTR windows;unsigned bytes;};
+    for(const auto& algorithm:{Algorithm{"SHA-1",BCRYPT_SHA1_ALGORITHM,20},Algorithm{"SHA-256",BCRYPT_SHA256_ALGORITHM,32}}) {
+        BCRYPT_ALG_HANDLE native=nullptr;DIGEST_CHECK(open(&native,algorithm.windows,nullptr,0)>=0 && native);
+        auto name=env->NewStringUTF(algorithm.java);DIGEST_CHECK(name);jvalue argument[1]{};argument[0].l=name;
+        auto implementation=env->CallStaticObjectMethodA(digest_type,instance,argument);DIGEST_CHECK(implementation && !env->ExceptionCheck());
+        auto provider=env->CallObjectMethodA(implementation,get_provider,nullptr);DIGEST_CHECK(provider && !env->ExceptionCheck());
+        auto provider_name=static_cast<jstring>(env->CallObjectMethodA(provider,get_name,nullptr));DIGEST_CHECK(provider_name && !env->ExceptionCheck() && env->GetStringLength(provider_name)==2);
+        jchar actual_name[2]{};env->GetStringRegion(provider_name,0,2,actual_name);DIGEST_CHECK(!env->ExceptionCheck() && actual_name[0]=='B' && actual_name[1]=='C');
+        for(unsigned length:{0U,3U,513U}) {
+            UCHAR data[513]{};for(unsigned i=0;i<length;++i)data[i]=length==3?static_cast<UCHAR>('a'+i):static_cast<UCHAR>((i*29)^(static_cast<uint64_t>(seed)>>(i%8)));
+            UCHAR expected[32]{};DIGEST_CHECK(hash(native,nullptr,0,data,length,expected,algorithm.bytes)>=0);
+            auto input=env->NewByteArray(length);DIGEST_CHECK(input);if(length)env->SetByteArrayRegion(input,0,length,reinterpret_cast<const jbyte*>(data));DIGEST_CHECK(!env->ExceptionCheck());
+            argument[0].l=input;auto output=static_cast<jbyteArray>(env->CallObjectMethodA(implementation,digest,argument));DIGEST_CHECK(output && !env->ExceptionCheck() && env->GetArrayLength(output)==algorithm.bytes);
+            jbyte actual[32]{};env->GetByteArrayRegion(output,0,algorithm.bytes,actual);DIGEST_CHECK(!env->ExceptionCheck());
+            for(unsigned i=0;i<algorithm.bytes;++i)DIGEST_CHECK(static_cast<UCHAR>(actual[i])==expected[i]);
+            env->DeleteLocalRef(input);env->DeleteLocalRef(output);
+        }
+        DIGEST_CHECK(close(native,0)>=0);env->DeleteLocalRef(name);env->DeleteLocalRef(implementation);env->DeleteLocalRef(provider);env->DeleteLocalRef(provider_name);
+    }
+    auto missing=env->NewStringUTF("ANDRODOS_REQUIRED_MISSING_DIGEST");DIGEST_CHECK(missing);jvalue argument[1]{};argument[0].l=missing;
+    auto absent=env->CallStaticObjectMethodA(digest_type,instance,argument);DIGEST_CHECK(!absent && env->ExceptionCheck());
+    auto error=env->ExceptionOccurred();env->ExceptionClear();auto unavailable=env->FindClass("java/security/NoSuchAlgorithmException");DIGEST_CHECK(unavailable && env->IsInstanceOf(error,unavailable) && !env->ExceptionCheck());
+    env->DeleteLocalRef(error);env->DeleteLocalRef(unavailable);env->DeleteLocalRef(missing);env->DeleteLocalRef(digest_type);env->DeleteLocalRef(provider_type);FreeLibrary(library);
+    std::fputs("ANDRODOS_JAVA_DIGEST=source-BC-SHA1-SHA256-match-Windows-CNG\n",stderr);std::fflush(stderr);return true;
+#undef DIGEST_CHECK
+}
 bool check_zip_streams(JNIEnv* env,jlong seed) {
 #define ZIP_CHECK(value) do {if(!(value)){std::fprintf(stderr,"ANDRODOS_ZIP_STREAM_FAILURE_LINE=%d\n",__LINE__);if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();}return false;}}while(false)
     auto deflater=env->FindClass("java/util/zip/Deflater");auto inflater=env->FindClass("java/util/zip/Inflater");ZIP_CHECK(deflater && inflater && !env->ExceptionCheck());
@@ -234,6 +270,7 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunTest(
     std::fputs("ANDRODOS_JAVA_NIO=Windows-basic-metadata-checked\n",stderr);std::fflush(stderr);
     CHECK_TEST(check_owned_files(env,file_name,java_length) && !clear_exception());
     CHECK_TEST(check_zip_streams(env,java_length) && !clear_exception());
+    CHECK_TEST(check_host_digests(env,java_length) && !clear_exception());
     env->DeleteLocalRef(canonical_name);env->DeleteLocalRef(file);env->DeleteLocalRef(file_name);env->DeleteLocalRef(file_class);
     auto system_streams=env->FindClass("java/lang/System");CHECK_TEST(!clear_exception() && system_streams);
     auto error_field=env->GetStaticFieldID(system_streams,"err","Ljava/io/PrintStream;");CHECK_TEST(!clear_exception() && error_field);
