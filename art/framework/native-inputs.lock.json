@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "purpose": "Original native Framework resource dependency bring-up; a source snapshot is not build or runtime proof.",
+  "archives": [
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "subdirectory": "libs/androidfw",
+      "url": "https://android.googlesource.com/platform/frameworks/base/+archive/99b01a65cc4c104933788b3143285ab6bae65827/libs/androidfw.tar.gz",
+      "tree_sha256": "042a66895a2bfbfa9e57cea1b2f6a63c63ab10e4db61b881aec14b908769a1a6",
+      "destination": "frameworks/base/libs/androidfw",
+      "archive": "androidfw.tar.gz",
+      "observed_archive_sha256": "fd9d2bca38d7d966e7eab03046e42ddfbbf99846c2911d51717d4cb0a2a20ebe",
+      "max_archive_bytes": 33554432
+    },
+    {
+      "project": "platform/system/incremental_delivery",
+      "commit": "c999e3e207ec7633a172d773dda162746b6eaf18",
+      "subdirectory": "incfs/util",
+      "url": "https://android.googlesource.com/platform/system/incremental_delivery/+archive/c999e3e207ec7633a172d773dda162746b6eaf18/incfs/util.tar.gz",
+      "tree_sha256": "eed3d60ef054334eaec4ac5eb3b3d5e8c000b784c86b3a58acd0362e3ba5df56",
+      "destination": "system/incremental_delivery/incfs/util",
+      "archive": "incfs-util.tar.gz",
+      "observed_archive_sha256": "dce9cf5f660e7b544116222d78d448d052affd29a8c6b9e8cf402077e20064b3",
+      "max_archive_bytes": 33554432
+    },
+    {
+      "project": "platform/external/libpng",
+      "commit": "6dd415783321a0c670387f0a5d51776b2c1f629a",
+      "subdirectory": "",
+      "url": "https://android.googlesource.com/platform/external/libpng/+archive/6dd415783321a0c670387f0a5d51776b2c1f629a.tar.gz",
+      "tree_sha256": "26085fc252c591aa52a38f062f0b729c30a605f646fdddd4152fae9843ea14ec",
+      "destination": "external/libpng",
+      "archive": "libpng.tar.gz",
+      "observed_archive_sha256": "6d60f989a32346916ff45da4b50ad31da820d5927ec3cf8916d242027d1b4fa1",
+      "max_archive_bytes": 33554432
+    },
+    {
+      "project": "platform/frameworks/native",
+      "commit": "2827a4a16b0340ecd07c2d5a6c89991799b362bb",
+      "subdirectory": "include/android",
+      "url": "https://android.googlesource.com/platform/frameworks/native/+archive/2827a4a16b0340ecd07c2d5a6c89991799b362bb/include/android.tar.gz",
+      "tree_sha256": "70f0031bf5961c275aa465d8146da39a25bddb9554b41026b6ae5e2876a950d3",
+      "destination": "frameworks/native/include/android",
+      "archive": "framework-native-headers.tar.gz",
+      "observed_archive_sha256": "833358960302c6f8346ac247cf46a98a806ff4207bcd72686eed83f739000687",
+      "max_archive_bytes": 33554432
+    },
+    {
+      "project": "platform/frameworks/native",
+      "commit": "2827a4a16b0340ecd07c2d5a6c89991799b362bb",
+      "subdirectory": "include/ftl",
+      "url": "https://android.googlesource.com/platform/frameworks/native/+archive/2827a4a16b0340ecd07c2d5a6c89991799b362bb/include/ftl.tar.gz",
+      "tree_sha256": "4637e3c9462f01b7a5c84d8a182aa23d9bdf3c5a2393977756ea9840478fd56c",
+      "destination": "frameworks/native/include/ftl",
+      "archive": "ftl-headers.tar.gz",
+      "observed_archive_sha256": "f1c3fb806b8a847c49c3b75b133b7251b439927cc10e10bd1f0ef7603f7bb8f7",
+      "max_archive_bytes": 33554432
+    }
+  ]
+}

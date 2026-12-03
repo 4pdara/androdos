@@ -1,0 +1,66 @@
+"""Fetch tree-locked AOSP resource sources without claiming build or execution."""
+import argparse,gzip,hashlib,importlib.util,io,json,shutil,tarfile,tempfile,urllib.request
+from pathlib import Path
+
+ROOT=Path(__file__).resolve().parents[1]
+spec=importlib.util.spec_from_file_location('source_safety',ROOT/'scripts/art-vm-sources.py')
+safety=importlib.util.module_from_spec(spec);spec.loader.exec_module(safety)
+def require(value,message):
+    if not value:raise ValueError(message)
+def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
+def main():
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',required=True);p.add_argument('--cache',required=True);a=p.parse_args()
+    out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False);cache=Path(a.cache).resolve();cache.mkdir(parents=True,exist_ok=True)
+    lock_path=ROOT/'art/framework/native-inputs.lock.json';lock=json.loads(lock_path.read_text())
+    report={'verified':False,'compiled':False,'linked':False,'art_vm_created':False,'java_executed':False,'ui_verified':False,
+            'lock_sha256':sha(lock_path),'archives':[]};manifest=[]
+    def save():(out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
+    save()
+    try:
+        for item in lock['archives']:
+            dest=safety.safe_path(item['destination']);name=safety.safe_path(item['archive'])
+            require(len(name.parts)==1,'Cache name must be a basename')
+            expected='https://android.googlesource.com/'+item['project']+'/+archive/'+item['commit']+('/'+item['subdirectory'] if item['subdirectory'] else '')+'.tar.gz'
+            require(item['url']==expected,'Unexpected original source origin')
+            archive=cache/name
+            if archive.exists():
+                require(archive.is_file() and not archive.is_symlink(),'Invalid cached source archive')
+                require(archive.stat().st_size<=item['max_archive_bytes'],'Cached archive too large');data=archive.read_bytes()
+            else:
+                for attempt in range(3):
+                    try:
+                        with urllib.request.urlopen(expected,timeout=30) as response:data=response.read(item['max_archive_bytes']+1)
+                        break
+                    except OSError:
+                        if attempt==2:raise
+            require(len(data)<=item['max_archive_bytes'],'Compressed source limit exceeded')
+            rows=[];files=[];links=[];seen=set();total=0
+            with tempfile.TemporaryDirectory(prefix='source-',dir=out) as temporary:
+                stage=Path(temporary)
+                with gzip.GzipFile(fileobj=io.BytesIO(data)) as stream,tarfile.open(fileobj=safety.BoundedReader(stream,256*1024*1024),mode='r|') as tar:
+                    for index,member in enumerate(tar):
+                        require(index<100000,'Source entry limit exceeded');path=safety.safe_path(member.name)
+                        require(path.as_posix() not in seen,'Duplicate source member');seen.add(path.as_posix())
+                        if member.isfile():
+                            total+=member.size;require(member.size<=32*1024*1024 and total<=256*1024*1024,'Expanded source limit exceeded')
+                            body=tar.extractfile(member).read();require(len(body)==member.size,'Truncated source member')
+                            digest=hashlib.sha256(body).hexdigest();rows.append([member.name,'file',member.mode&0o777,member.size,digest])
+                            target=stage/path;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(body)
+                            files.append({'file':('source'/dest/path).as_posix(),'bytes':len(body),'sha256':digest})
+                        elif member.issym() or member.islnk():
+                            rows.append([member.name,'symlink' if member.issym() else 'hardlink',member.linkname]);links.append({'file':member.name,'target':member.linkname,'materialized':False})
+                        else:require(member.isdir(),'Unsupported source member')
+                tree=hashlib.sha256(json.dumps(sorted(rows),separators=(',',':')).encode()).hexdigest()
+                require(tree==item['tree_sha256'],'Changed original source tree: '+str(dest))
+                destination=out/'source'/dest;require(not destination.exists(),'Overlapping source destinations');destination.parent.mkdir(parents=True,exist_ok=True);shutil.move(str(stage),destination)
+                # Gitiles gzip/tar timestamps can vary. The canonical complete
+                # tree is authoritative; record the actual transport hash too.
+                if not archive.exists():
+                    with tempfile.NamedTemporaryFile(dir=cache,delete=False) as f:f.write(data);temporary_cache=Path(f.name)
+                    temporary_cache.replace(archive)
+                manifest+=files;report['archives'].append({'destination':str(dest),'tree_sha256':tree,'received_archive_sha256':hashlib.sha256(data).hexdigest(),'files':len(files),'links':links})
+        (out/'source-manifest.json').write_text(json.dumps(manifest,indent=2)+'\n');report.update(verified=True,files=len(manifest))
+    except BaseException as e:report['error']=str(e);raise
+    finally:save()
+    print(json.dumps({k:report[k] for k in ['verified','files','compiled','java_executed','ui_verified']}))
+if __name__=='__main__':main()
