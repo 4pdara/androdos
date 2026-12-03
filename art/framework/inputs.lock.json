@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "purpose": "Uninstrumented Android framework implementation candidate for native ART bootstrap; not the Robolectric runner and not SDK API stubs. No Activity execution claim.",
+  "baseline_api": 36,
+  "artifact": {
+    "coordinate": "org.robolectric:android-all:16-robolectric-13785805",
+    "url": "https://repo.maven.apache.org/maven2/org/robolectric/android-all/16-robolectric-13785805/android-all-16-robolectric-13785805.jar",
+    "bytes": 194368906,
+    "sha256": "2d8dd935582f3f22022c268b847c4f507861a082990365437e58183e271148dc",
+    "sha512": "55e355ee721860051ce2ff4981b8e5cad11bb3705a65d0db5cd847e7f3f05b5035d72a8c084b42924e500ed3083747def6358acafc9dccf01b8a49447d457ea5",
+    "entries": 76763
+  },
+  "pom": {
+    "url": "https://repo.maven.apache.org/maven2/org/robolectric/android-all/16-robolectric-13785805/android-all-16-robolectric-13785805.pom",
+    "bytes": 1492,
+    "sha256": "afc1b1185c683ebb489a8c16a721ac01ba277fc7f9e038554d1fc75214b32b6d",
+    "declared_license": "Apache-2.0"
+  },
+  "upstream_reference": {
+    "project": "platform/frameworks/base",
+    "tag": "android-16.0.0_r1",
+    "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+    "git_tree": "667eabe80eb4251d8a67da9bd694fd87afad322a"
+  },
+  "provenance_limit": "The published binary is hash-pinned; correspondence of the whole artifact to this exact source reference has not been established. Source rebuild/security/license qualification remains required before distribution.",
+  "required_classes": [
+    "android/app/Activity",
+    "android/app/ActivityThread",
+    "android/app/ContextImpl",
+    "android/content/res/Resources",
+    "android/os/Looper",
+    "android/os/MessageQueue",
+    "android/view/View",
+    "android/widget/TextView"
+  ],
+  "forbidden_runtime_prefixes": [
+    "org/robolectric/",
+    "org/mockito/",
+    "org/junit/",
+    "junit/"
+  ],
+  "absent_runner_detection_checks": [
+    {
+      "class": "android/os/MessageQueue",
+      "sha256": "ce7a90cb695dfab40d655ba724cbcb301702163646133c2704eea783c480a746",
+      "strings": ["org.robolectric.Robolectric"],
+      "review": "initIsProcessAllowedToUseConcurrent catches ClassNotFoundException and selects the non-test path; no runner class dependency. The pinned AOSP source contains the same check.",
+      "source": "https://android.googlesource.com/platform/frameworks/base/+/99b01a65cc4c104933788b3143285ab6bae65827/core/java/android/os/CombinedMessageQueue/MessageQueue.java",
+      "source_sha256": "ea2dd7cd6af6fafcb79ef93d73e3990b065cd3624b878bc7ceec6b65d9243a90"
+    },
+    {
+      "class": "android/net/connectivity/com/google/protobuf/Android",
+      "sha256": "5e9a1fee79101004b238af4448bb72bfd47d679259d7208cbf27449152b06eed",
+      "strings": ["org.robolectric.Robolectric"],
+      "review": "Bytecode getClassForName catches Throwable and returns null; absent class sets IS_ROBOLECTRIC=false. No runner class dependency. Artifact source correspondence remains unqualified."
+    },
+    {
+      "class": "com/android/framework/protobuf/Android",
+      "sha256": "b15ea7bb9611b40cfe9692afbac57c220df58243e6205e28cff6432cb55af018",
+      "strings": ["org.robolectric.Robolectric"],
+      "review": "Bytecode getClassForName catches Throwable and returns null; absent class sets IS_ROBOLECTRIC=false. No runner class dependency. Artifact source correspondence remains unqualified."
+    }
+  ],
+  "forbidden_resources": [
+    "build.prop",
+    "robolectric.properties",
+    "META-INF/MANIFEST.MF"
+  ],
+  "forbidden_resource_prefixes": [
+    "native/",
+    "icu/"
+  ],
+  "forbidden_binary_suffixes": [
+    ".so",
+    ".dll",
+    ".dylib",
+    ".exe"
+  ]
+}

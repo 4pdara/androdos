@@ -4,6 +4,7 @@
 #include "memmap_abi.h"
 #include "dex_abi.h"
 #include "vm_abi.h"
+#include "framework_abi.h"
 #include <windows.h>
 #include <string>
 
@@ -42,9 +43,11 @@ struct ChildReport {
     AdrMemMapStats art_memmap{};
     AdrDexStats art_dex{};
     AdrVmTestStats art_vm{};
+    AdrFrameworkProbeStats framework{};
 };
 static_assert(sizeof(AdrVmTestStats) == 104);
-static_assert(sizeof(ChildReport) == 1064);
+static_assert(sizeof(AdrFrameworkProbeStats) == 80);
+static_assert(sizeof(ChildReport) == 1144);
 static_assert(sizeof(AdrDexStats) == 112);
 static_assert(sizeof(AdrMemMapStats) == 96);
 std::wstring widen(const std::string& text);
@@ -53,5 +56,6 @@ std::wstring executable_path();
 std::wstring process_sid(HANDLE process);
 int internal_child(int argc, wchar_t** argv, bool guest);
 int self_test(const std::wstring& guest_file);
-int art_java_test(const std::wstring& runtime, const std::wstring& apk, const std::string& expected_sha256);
+int art_java_test(const std::wstring& runtime, const std::wstring& apk, const std::string& expected_sha256,
+                  const std::wstring& framework = L"", const std::string& framework_sha256 = "");
 }

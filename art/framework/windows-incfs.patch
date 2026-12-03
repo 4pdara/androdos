@@ -1,0 +1,37 @@
+--- a/include/util/map_ptr.h
++++ b/include/util/map_ptr.h
+@@ -168,20 +168,31 @@
+             return safe_ptr_ - other.safe_ptr_;
+         }
+ 
+-        const_iterator operator+(int n) const {
++        const_iterator operator+(difference_type n) const {
+             const_iterator other = *this;
+             other += n;
+             return other;
+         }
+ 
++        const_iterator operator-(difference_type n) const { auto other = *this; other -= n; return other; }
++        friend const_iterator operator+(difference_type n, const_iterator it) { return it + n; }
++        const_iterator& operator-=(difference_type n) { safe_ptr_ = safe_ptr_ + (-n); return *this; }
++        const_iterator& operator--() { safe_ptr_ = safe_ptr_ + (-1); return *this; }
++        const_iterator operator--(int) { auto old = *this; --*this; return old; }
++        bool operator<(const const_iterator& other) const { return safe_ptr_ < other.safe_ptr_; }
++        bool operator>(const const_iterator& other) const { return other < *this; }
++        bool operator<=(const const_iterator& other) const { return !(other < *this); }
++        bool operator>=(const const_iterator& other) const { return !(*this < other); }
++        reference operator[](difference_type n) const { return *(*this + n); }
++
+         reference operator*() const { return safe_ptr_; }
+ 
+-        const const_iterator& operator++() {
++        const_iterator& operator++() {
+             safe_ptr_++;
+             return *this;
+         }
+ 
+-        const_iterator& operator+=(int n) {
++        const_iterator& operator+=(difference_type n) {
+             safe_ptr_ = safe_ptr_ + n;
+             return *this;
+         }

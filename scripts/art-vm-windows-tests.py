@@ -64,7 +64,10 @@ def main():
         run('changed-apk-pin-rejected',['art-java-test',runtime,apk,'0'*64],False,'signed fixture APK digest mismatch')
         process=run('signed-apk-java-in-appcontainer',['art-java-test',runtime,apk,apk_hash],True)
         require('ANDRODOS_JAVA_STDERR=ready' in process.stderr,'Java standard error did not reach the inherited diagnostic pipe')
+        require('ANDRODOS_JAVA_STDOUT=ready' in process.stderr and 'ANDRODOS_JAVA_STDOUT' not in process.stdout,
+                'Java standard output corrupted or bypassed the private binary report channel')
         result['standard_error_verified']=True
+        result['standard_output_separated_from_report']=True
         proof=json.loads(process.stdout)
         for name in ['passed','windows_runtime','independent_engine','trusted_signed_fixture_only','sid_verified_by_parent',
                      'vm_created','java_executed','array_hash_checked','java_exception_checked','gc_requested','vm_destroyed']:

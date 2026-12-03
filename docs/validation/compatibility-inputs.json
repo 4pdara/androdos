@@ -1,0 +1,54 @@
+[
+  {
+    "repository": "gsantner/markor",
+    "version": "v2026.10.0",
+    "release": "https://github.com/gsantner/markor/releases/tag/v2026.10.0",
+    "file": "net.gsantner.markor-v164-2026.10.0-flavorDefault-release.apk",
+    "url": "https://github.com/gsantner/markor/releases/download/v2026.10.0/net.gsantner.markor-v164-2026.10.0-flavorDefault-release.apk",
+    "bytes": 11861047,
+    "sha256": "c105bf5cc9530f7486b984323a185c17086b459a56ec936a5990ceb8da3d8440",
+    "assessment": "no-packaged-native-libraries",
+    "packaged_abis": [],
+    "case_alias_pairs": 130,
+    "signature_authenticated": false,
+    "executed": false
+  },
+  {
+    "repository": "TeamNewPipe/NewPipe",
+    "version": "v0.29.3",
+    "release": "https://github.com/TeamNewPipe/NewPipe/releases/tag/v0.29.3",
+    "file": "NewPipe_v0.29.3.apk",
+    "url": "https://github.com/TeamNewPipe/NewPipe/releases/download/v0.29.3/NewPipe_v0.29.3.apk",
+    "bytes": 16980865,
+    "sha256": "0ab2b9b5103bd3173cb4540f9a2fe660d93a44ac17254e7d13b26d1d8f012192",
+    "assessment": "x86_64-variants-present-for-all-packaged-library-names",
+    "packaged_abis": [
+      "arm64-v8a",
+      "armeabi-v7a",
+      "x86",
+      "x86_64"
+    ],
+    "case_alias_pairs": 100,
+    "signature_authenticated": false,
+    "executed": false
+  },
+  {
+    "repository": "nextcloud/android",
+    "version": "35.1.0",
+    "release": "https://github.com/nextcloud/android/releases/tag/35.1.0",
+    "file": "nextcloud-files-generic-350010090.apk",
+    "url": "https://github.com/nextcloud/android/releases/download/35.1.0/nextcloud-files-generic-350010090.apk",
+    "bytes": 108451756,
+    "sha256": "17a458c0ed45240fcee8633f9268af1496b4ffe5e896b9c6a1f9803c3206affe",
+    "assessment": "x86_64-variants-present-for-all-packaged-library-names",
+    "packaged_abis": [
+      "arm64-v8a",
+      "armeabi-v7a",
+      "x86",
+      "x86_64"
+    ],
+    "case_alias_pairs": 263,
+    "signature_authenticated": false,
+    "executed": false
+  }
+]

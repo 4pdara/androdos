@@ -12,6 +12,11 @@ on:
         required: false
         default: ''
         type: string
+      framework_probe:
+        description: Build the pinned Framework implementation candidate and probe Activity construction
+        required: false
+        default: false
+        type: boolean
   workflow_call:
 permissions:
   contents: read
@@ -36,6 +41,15 @@ jobs:
         run: python3 -m py_compile scripts/art-dex-*.py scripts/*engine*.py
       - name: Install native Windows cross compiler and original dependencies
         run: |
+          # A regional Azure mirror was observed downloading MinGW at about
+          # 50 kB/s. Use Ubuntu's HTTPS endpoints; package versions and compiler
+          # contents remain part of the cache/provenance fingerprints below.
+          if [ -f /etc/apt/apt-mirrors.txt ]; then
+            echo 'https://archive.ubuntu.com/ubuntu/' | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
+          fi
+          if [ -f /etc/apt/apt-mirrors-security.txt ]; then
+            echo 'https://security.ubuntu.com/ubuntu/' | sudo tee /etc/apt/apt-mirrors-security.txt >/dev/null
+          fi
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update -qq
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends g++-mingw-w64-x86-64-posix clang-18 lld-18 llvm-18 libz-mingw-w64-dev libgtest-dev openjdk-21-jdk-headless ccache
       - name: Enable content-checked compiler caching
@@ -101,11 +115,72 @@ jobs:
           python3 scripts/art-vm-source-tests.py
           python3 scripts/art-vm-windows-build.py --snapshot artifacts/windows-art-snapshot --extra-snapshot artifacts/windows-vm-extra --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-vm --probe-native-abi --jobs 3
           python3 scripts/art-vm-windows-link.py --build artifacts/windows-vm --output artifacts/windows-vm-runtime --jobs 3
-      - name: Build original boot jars and Windows-hosted Java native libraries
+      - name: Preserve a successful core build before Framework experiments
+        if: github.event_name == 'workflow_dispatch' && steps.complete-core.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            artifacts/windows-vm
+            artifacts/windows-vm-runtime
+          key: windows-art-core-${{ steps.native-toolchain.outputs.fingerprint }}-${{ hashFiles('art/windows/vm/**', 'art/windows/dex/**', 'art/windows/memmap/**', 'art/windows/palette/**', 'engine/include/**', 'samples/art-java/**', 'art/source-inputs.lock.json', 'art/generator-tool.lock.json', 'art/vm/manifest-lock.json', 'art/vm/source-inputs.lock.json', 'art/vm/security*.json', 'art/vm/source-profile.json', 'scripts/art-vm-windows-build.py', 'scripts/art-vm-windows-link.py', 'scripts/art-vm-build.py', 'scripts/art-dex-windows-build.py', 'scripts/art-generate-flags.py', 'scripts/art-source-snapshot.py', 'scripts/art-vm-sources.py') }}
+      - name: Fingerprint source-built boot-library inputs
+        if: github.event_name == 'workflow_dispatch'
+        id: boot-inputs
+        env:
+          BOOT_INPUT_HASH: ${{ hashFiles('art/vm/java-inputs.lock.json', 'art/vm/java-source-profile.json', 'scripts/art-vm-java.py') }}
+        run: |
+          python3 - <<'PYTHON'
+          import hashlib, os, subprocess
+          versions = subprocess.check_output(['dpkg-query', '-W', '-f=${Package}=${Version}\n', 'openjdk-21-jdk-headless', 'openjdk-21-jre-headless'])
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write('key=windows-art-boot-v1-' + hashlib.sha256(versions).hexdigest() + '-' + os.environ['BOOT_INPUT_HASH'] + '\n')
+          PYTHON
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: github.event_name == 'workflow_dispatch'
+        id: boot-jars
+        with:
+          path: artifacts/windows-vm-java
+          key: ${{ steps.boot-inputs.outputs.key }}
+      - name: Build original boot jars from the pinned Java sources
+        if: github.event_name == 'workflow_dispatch' && steps.boot-jars.outputs.cache-hit != 'true'
+        run: python3 scripts/art-vm-java.py --output artifacts/windows-vm-java --archive-cache artifacts/vm-source-archives --jdk-bin /usr/lib/jvm/java-21-openjdk-amd64/bin --java /usr/lib/jvm/java-21-openjdk-amd64/bin/java --jobs 3
+      - name: Verify boot-library build provenance and every runtime jar
         if: github.event_name == 'workflow_dispatch'
         run: |
-          python3 scripts/art-vm-java.py --output artifacts/windows-vm-java --archive-cache artifacts/vm-source-archives --jdk-bin /usr/lib/jvm/java-21-openjdk-amd64/bin --java /usr/lib/jvm/java-21-openjdk-amd64/bin/java --jobs 3
-          python3 scripts/art-vm-windows-java-build.py --build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --snapshot artifacts/windows-art-snapshot --extra-snapshot artifacts/windows-vm-extra --java-build artifacts/windows-vm-java --output artifacts/windows-java-native --jobs 3
+          python3 - <<'PYTHON'
+          import importlib.util, pathlib
+          spec = importlib.util.spec_from_file_location('vm_inputs', 'scripts/art-vm-build.py')
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+          module.java_inputs(pathlib.Path('artifacts/windows-vm-java').resolve())
+          PYTHON
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: github.event_name == 'workflow_dispatch' && steps.boot-jars.outputs.cache-hit != 'true'
+        with:
+          path: artifacts/windows-vm-java
+          key: ${{ steps.boot-inputs.outputs.key }}
+      - name: Build Windows-hosted Java native libraries
+        if: github.event_name == 'workflow_dispatch'
+        run: python3 scripts/art-vm-windows-java-build.py --build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --snapshot artifacts/windows-art-snapshot --extra-snapshot artifacts/windows-vm-extra --java-build artifacts/windows-vm-java --output artifacts/windows-java-native --jobs 3
+      - name: Preserve compiled native units before Framework experiments
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: artifacts/compiler-cache
+          key: windows-art-compiler-v1-${{ github.sha }}
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
+        with:
+          path: artifacts/framework-input-cache
+          key: android-framework-candidate-${{ hashFiles('art/framework/inputs.lock.json') }}
+      - name: Check Framework importer and APK architecture controls
+        if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
+        run: |
+          python3 scripts/framework-dex-tests.py
+          python3 scripts/apk-abi-tests.py
+      - name: Audit and convert the pinned Framework implementation candidate
+        if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
+        run: python3 scripts/framework-dex-build.py --java-build artifacts/windows-vm-java --cache artifacts/framework-input-cache --output artifacts/windows-framework --java /usr/lib/jvm/java-21-openjdk-amd64/bin/java
       - name: Build genuine Android ELF acceptance fixtures
         run: |
           python3 scripts/audit-engine-aosp.py --output artifacts/engine-fixtures/aosp-source-audit.json --checkout-dir artifacts/aosp-source-cache
@@ -116,6 +191,10 @@ jobs:
         with:
           name: art-dex-windows-build
           path: |
+            artifacts/windows-framework/report.json
+            artifacts/windows-framework/class-origins.json
+            artifacts/windows-framework/d8.log
+            artifacts/windows-framework/runtime/framework.jar
             artifacts/windows-vm/report.json
             artifacts/windows-java-native/report.json
             artifacts/windows-java-native/*.log
@@ -257,12 +336,16 @@ jobs:
         run: python scripts/art-vm-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-java-results
       - name: Verify original DEX and signed APK from Android ELF inside AppContainer
         run: python scripts/engine-smoke.py --engine build-engine/Release/AndroDos.Engine.exe --fixtures artifacts/engine-fixtures --arch x64 --art-dex --output artifacts/dex-engine-results
+      - name: Probe actual Framework Activity construction inside AppContainer
+        if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
+        run: python scripts/framework-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-framework-results
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: art-dex-results-${{ matrix.os }}
           path: |
             artifacts/windows-java-results
+            artifacts/windows-framework-results
             artifacts/art-vm-load-*.json
             artifacts/art-vm-load-stderr.log
             artifacts/allocator-platform-result.json

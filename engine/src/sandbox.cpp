@@ -291,6 +291,18 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
     const auto expected = option(argc, argv, L"--sid");
     if (guest && (sid.empty() || sid != expected)) throw std::runtime_error("Guest execution requires the expected AppContainer token");
     if (!guest && !sid.empty()) throw std::runtime_error("Positive control must use the ordinary user token");
+    const bool java = guest && std::wstring(argv[1]) == L"--internal-java";
+    HANDLE report_pipe = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (java) {
+        const auto text = option(argc, argv, L"--report-handle");
+        if (text.empty() || text.size() > 20 || !std::all_of(text.begin(), text.end(), [](wchar_t c) { return c >= L'0' && c <= L'9'; }))
+            throw std::runtime_error("Invalid private report handle");
+        report_pipe = reinterpret_cast<HANDLE>(static_cast<uintptr_t>(std::stoull(text)));
+        DWORD flags = 0;
+        require(report_pipe && report_pipe != INVALID_HANDLE_VALUE && report_pipe != GetStdHandle(STD_OUTPUT_HANDLE) &&
+            report_pipe != GetStdHandle(STD_ERROR_HANDLE) && GetHandleInformation(report_pipe, &flags) &&
+            GetFileType(report_pipe) == FILE_TYPE_PIPE, "Validate private ART report pipe");
+    }
     const auto own = narrow(option(argc, argv, L"--own"));
     const auto host = narrow(option(argc, argv, L"--host"));
     const auto peer = narrow(option(argc, argv, L"--peer"));
@@ -301,7 +313,7 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
     report.secret_environment_exposed = GetEnvironmentVariableW(L"ANDRODOS_TEST_SECRET", secret, 8) > 0 ? 1 : 0;
     const auto leaked = reinterpret_cast<HANDLE>(static_cast<uintptr_t>(std::stoull(option(argc, argv, L"--unlisted-handle"))));
     report.unlisted_handle_exposed = unlisted_canary_handle(leaked) ? 1 : 0;
-    if (guest && std::wstring(argv[1]) == L"--internal-java") {
+    if (java) {
 #if !defined(ANDRODOS_ARM64)
         SetUnhandledExceptionFilter(art_java_crash);
 #endif
@@ -368,6 +380,20 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
         const auto module = LoadLibraryExW((runtime / L"AndroDosArtVm.dll").c_str(), nullptr,
             LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
         require(module != nullptr, "Load original ART VM inside AppContainer");
+        const bool framework_probe = fs::is_regular_file(runtime / L"boot/framework.jar");
+        std::string boot = "boot/core-oj.jar:boot/core-libart.jar:boot/okhttp.jar:boot/bouncycastle.jar:boot/apache-xml.jar:boot/core-icu4j.jar:boot/conscrypt.jar";
+        if (framework_probe) {
+            boot += ":boot/framework.jar";
+            const auto run = reinterpret_cast<AdrFrameworkProbe>(GetProcAddress(module, "AndroDosArtVmFrameworkProbe"));
+            require(run != nullptr, "Find ART Framework component probe");
+            report.framework.version = ADR_FRAMEWORK_PROBE_VERSION;
+            const auto status = run(boot.c_str(), "fixture.apk", &report.framework);
+            if (status != 0) throw std::runtime_error("Windows Framework probe failed at line " +
+                std::to_string(report.framework.failure_line) + ", VM created=" + std::to_string(report.framework.vm_created) +
+                ", Activity class=" + std::to_string(report.framework.activity_class_resolved) +
+                ", APK class=" + std::to_string(report.framework.apk_class_resolved) +
+                ", Activity constructed=" + std::to_string(report.framework.activity_constructed));
+        } else {
         const auto run = reinterpret_cast<AdrVmRunTest>(GetProcAddress(module, "AndroDosArtVmRunTest"));
         require(run != nullptr, "Find ART Java fixture test");
         report.art_vm.version = ADR_VM_TEST_VERSION;
@@ -376,6 +402,7 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
         if (status != 0) throw std::runtime_error("Original Windows ART Java fixture failed at line " +
             std::to_string(report.art_vm.failure_line) + ", VM created=" + std::to_string(report.art_vm.vm_created) +
             ", Java executed=" + std::to_string(report.art_vm.java_executed));
+        }
         cleanup_icu();
         require(UnmapViewOfFile(icu_data) != FALSE, "Release ICU data after VM shutdown");
         char canary[32];
@@ -429,7 +456,7 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
         report.result.peer_read = host_read_file(peer.c_str(), buffer, sizeof(buffer));
     }
     DWORD written = 0;
-    require(WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), &report, static_cast<DWORD>(sizeof(report)), &written, nullptr) != FALSE && written == sizeof(report), "Write child report");
+    require(WriteFile(report_pipe, &report, static_cast<DWORD>(sizeof(report)), &written, nullptr) != FALSE && written == sizeof(report), "Write child report");
     return 0;
 }
 
@@ -501,12 +528,16 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     HANDLE raw_read = nullptr, raw_write = nullptr;
     require(CreatePipe(&raw_read, &raw_write, &inheritable, 4096) != FALSE, "Create report pipe");
     Handle read(raw_read), write(raw_write);
-    Handle error_read, error_write;
+    Handle error_read, error_write, output_write;
     if (java) {
         HANDLE raw_error_read = nullptr, raw_error_write = nullptr;
         require(CreatePipe(&raw_error_read, &raw_error_write, &inheritable, 4096) != FALSE, "Create Java diagnostics pipe");
         error_read = Handle(raw_error_read); error_write = Handle(raw_error_write);
         require(SetHandleInformation(error_read.get(), HANDLE_FLAG_INHERIT, 0) != FALSE, "Protect Java diagnostics read handle");
+        HANDLE raw_output_write = nullptr;
+        require(DuplicateHandle(GetCurrentProcess(), error_write.get(), GetCurrentProcess(), &raw_output_write, 0, TRUE, DUPLICATE_SAME_ACCESS) != FALSE,
+            "Separate Java stdout and stderr handles");
+        output_write = Handle(raw_output_write);
     }
     require(SetHandleInformation(read.get(), HANDLE_FLAG_INHERIT, 0) != FALSE, "Protect report read handle");
     Handle input(CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &inheritable, OPEN_EXISTING, 0, nullptr));
@@ -516,7 +547,8 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_ACTIVE_PROCESS |
         JOB_OBJECT_LIMIT_PROCESS_MEMORY | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION;
     limits.BasicLimitInformation.ActiveProcessLimit = 1;
-    limits.ProcessMemoryLimit = 256 * 1024 * 1024;
+    const bool framework_probe = java && fs::is_regular_file(guest_file.parent_path() / L"boot/framework.jar");
+    limits.ProcessMemoryLimit = (framework_probe ? 512 : 256) * 1024 * 1024;
     require(SetInformationJobObject(job.get(), JobObjectExtendedLimitInformation, &limits, sizeof(limits)) != FALSE, "Set job limits");
     SIZE_T size = 0;
     InitializeProcThreadAttributeList(nullptr, profile ? 2 : 1, 0, &size);
@@ -524,9 +556,10 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     auto* attributes = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
     require(InitializeProcThreadAttributeList(attributes, profile ? 2 : 1, 0, &size) != FALSE, "Initialize process attributes");
     struct AttributeCleanup { LPPROC_THREAD_ATTRIBUTE_LIST value; ~AttributeCleanup() { DeleteProcThreadAttributeList(value); } } cleanup{attributes};
-    HANDLE inherited[] = {write.get(), input.get(), java ? error_write.get() : unlisted};
-    const SIZE_T inherited_size = profile && !java ? 2 * sizeof(HANDLE) : sizeof(inherited);
-    require(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited, inherited_size, nullptr, nullptr) != FALSE, "Set explicit handle list");
+    std::vector<HANDLE> inherited = {write.get(), input.get()};
+    if (java) { inherited.push_back(error_write.get()); inherited.push_back(output_write.get()); }
+    else if (!profile) inherited.push_back(unlisted);
+    require(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited.data(), inherited.size() * sizeof(HANDLE), nullptr, nullptr) != FALSE, "Set explicit handle list");
     SECURITY_CAPABILITIES capabilities{};
     if (profile) {
         capabilities.AppContainerSid = profile->sid;
@@ -538,17 +571,18 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         {L"--host", host.wstring()}, {L"--peer", peer.wstring()}, {L"--sid", expected},
         {L"--unlisted-handle", std::to_wstring(reinterpret_cast<uintptr_t>(unlisted))}};
     for (const auto& [key, value] : values) command += L" " + key + L" " + quote(value);
+    if (java) command += L" --report-handle " + std::to_wstring(reinterpret_cast<uintptr_t>(write.get()));
     auto env = environment(own.parent_path(), profile == nullptr, java);
     STARTUPINFOEXW startup{}; startup.StartupInfo.cb = sizeof(startup);
     startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-    startup.StartupInfo.hStdInput = input.get(); startup.StartupInfo.hStdOutput = write.get(); startup.StartupInfo.hStdError = java ? error_write.get() : write.get();
+    startup.StartupInfo.hStdInput = input.get(); startup.StartupInfo.hStdOutput = java ? output_write.get() : write.get(); startup.StartupInfo.hStdError = java ? error_write.get() : write.get();
     startup.lpAttributeList = attributes;
     PROCESS_INFORMATION info{};
     require(CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, TRUE,
         EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
         env.data(), own.parent_path().c_str(), &startup.StartupInfo, &info) != FALSE, "Create isolated child");
     Handle process(info.hProcess), thread(info.hThread);
-    write.reset(); input.reset(); error_write.reset();
+    write.reset(); input.reset(); error_write.reset(); output_write.reset();
     std::unique_ptr<ReportDrain<>> drain;
     std::unique_ptr<ReportDrain<65536>> diagnostics;
     try {
@@ -612,14 +646,19 @@ static void stage_palette_component(const fs::path& source, const fs::path& dest
     if (!output) throw ElfError("Cannot write staged palette component");
 }
 int art_java_test(const std::wstring& runtime_input, const std::wstring& apk_input,
-                  const std::string& expected_sha256) {
+                  const std::string& expected_sha256, const std::wstring& framework_input,
+                  const std::string& framework_sha256) {
 #if defined(ANDRODOS_ARM64)
-    (void)runtime_input; (void)apk_input; (void)expected_sha256;
+    (void)runtime_input; (void)apk_input; (void)expected_sha256; (void)framework_input; (void)framework_sha256;
     throw ElfError("The ART Java bootstrap profile requires Windows x64");
 #else
     if (expected_sha256.size() != 64 || !std::all_of(expected_sha256.begin(), expected_sha256.end(),
             [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); }))
         throw ElfError("Expected the SHA256 of the officially verified signed test APK");
+    const bool framework_probe = !framework_input.empty();
+    if (framework_probe && (framework_sha256.size() != 64 || !std::all_of(framework_sha256.begin(), framework_sha256.end(),
+            [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); })))
+        throw ElfError("Expected the SHA256 of the audited Framework candidate");
     const auto source = fs::absolute(runtime_input);
     const auto root = fs::temp_directory_path() / (L"AndroDos ART שלום " + random_id());
     fs::create_directories(root);
@@ -643,6 +682,10 @@ int art_java_test(const std::wstring& runtime_input, const std::wstring& apk_inp
         stage_palette_component(source / relative, runtime / relative, "ART bootstrap", 64 * 1024 * 1024);
         set_acl(runtime / relative, user, {a}, false, false);
     }
+    if (framework_probe) {
+        stage_palette_component(framework_input, runtime / L"boot/framework.jar", "Framework candidate", 128 * 1024 * 1024, &framework_sha256);
+        set_acl(runtime / L"boot/framework.jar", user, {a}, false, false);
+    }
     const auto apk = runtime / L"fixture.apk";
     stage_palette_component(apk_input, apk, "signed Java fixture", 16 * 1024 * 1024, &expected_sha256);
     set_acl(apk, user, {a}, false, false);
@@ -655,6 +698,25 @@ int art_java_test(const std::wstring& runtime_input, const std::wstring& apk_inp
     require(static_cast<bool>(unlisted), "Create ART unlisted handle control");
     const auto control = run_child(exe, apk, own, host, peer, nullptr, unlisted.get());
     const auto report = run_child(exe, apk, own, host, peer, &first, unlisted.get(), false, true);
+    if (framework_probe) {
+        const auto& f = report.framework;
+        const bool passed = control.appcontainer == 0 && control.result.host_read > 0 && control.result.peer_read > 0 &&
+            control.unlisted_handle_exposed == 1 && report.appcontainer == 1 && report.sid_match == 1 &&
+            report.unlisted_handle_exposed == 0 && report.secret_environment_exposed == 0 &&
+            report.result.host_read == -ERROR_ACCESS_DENIED && report.result.peer_read == -ERROR_ACCESS_DENIED &&
+            f.version == ADR_FRAMEWORK_PROBE_VERSION && f.appcontainer == 1 && f.vm_created == 1 &&
+            f.activity_class_resolved == 1 && f.apk_class_resolved == 1 && f.activity_constructed == 1 && f.vm_destroyed == 1 && f.failure_line == 0;
+        first.remove(); second.remove(); unlisted.reset(); fs::remove_all(root);
+        std::cout << "{\"passed\":" << (passed ? "true" : "false") << ",\"component_probe\":true,\"windows_runtime\":true,\"architecture\":\"x64\""
+            << ",\"independent_engine\":true,\"uses_external_compatibility_engine\":false,\"appcontainer\":" << report.appcontainer
+            << ",\"sid_verified_by_parent\":true,\"host_read\":" << report.result.host_read << ",\"peer_read\":" << report.result.peer_read
+            << ",\"unlisted_handle_exposed\":" << report.unlisted_handle_exposed
+            << ",\"vm_created\":" << (f.vm_created ? "true" : "false") << ",\"activity_class_resolved\":" << (f.activity_class_resolved ? "true" : "false")
+            << ",\"apk_class_resolved\":" << (f.apk_class_resolved ? "true" : "false") << ",\"activity_constructed\":" << (f.activity_constructed ? "true" : "false")
+            << ",\"vm_destroyed\":" << (f.vm_destroyed ? "true" : "false")
+            << ",\"lifecycle_called\":false,\"ui_verified\":false,\"ordinary_apk_supported\":false,\"google_services_supported\":false}\n";
+        return passed ? 0 : 1;
+    }
     const auto& vm = report.art_vm;
     const bool passed = control.appcontainer == 0 && control.result.host_read > 0 && control.result.peer_read > 0 &&
         control.unlisted_handle_exposed == 1 && report.appcontainer == 1 && report.sid_match == 1 &&

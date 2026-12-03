@@ -1,5 +1,71 @@
 # AndroDos — handoff to Codex
 
+## Active Framework continuation — 3 December 2026
+
+The constructor/service component subsequently passed completely on both
+Windows hosts in [47183260893](https://github.com/4pdara/androdos/actions/runs/47183260893)
+at `6920bff`. Read `docs/FRAMEWORK-WINDOWS-VALIDATION.md` and its evidence JSON.
+Activity lifecycle and UI are still false. Continue to real Activity attachment,
+resources, graphics and input without stopping at this component.
+
+The independent resource preparation compiles 63 original units into a static
+archive locally; it is not linked into JNI or Windows-qualified yet. Reproduce
+with `art/framework/NATIVE-RESOURCES.md`. Its tree-locked sources and patches
+never change the original cached snapshots. A boot-library cache now preserves
+provenance/hash validation; the old local `artifacts/windows-vm-java` report is
+stale against the current builder and correctly fails `java_inputs` validation.
+Do not rewrite its evidence to bypass that rejection. Fresh CI builds match.
+
+Continue on `codex/framework-windows` after merged PR #13 (`2283906`). The Java
+milestone below is complete; the broader product goal remains active. The user
+requests broad APK compatibility, real Activity/UI/input, persistence across
+restart, permissions, network and isolation on x64, then representative apps,
+stability and a clean-machine installer. Google scenarios remain required;
+no authorized Google integration route has been established. ARM-only Android
+native libraries cannot currently execute on x64. Full Windows ARM64 follows
+the x64 gates. Preserve the archived alpha and do not publish a release without
+approval. Do not stop after a component build or a constructor-only result.
+
+The first Framework qualification attempt is
+[47170524535](https://github.com/4pdara/androdos/actions/runs/47170524535), source
+`21b5d19`, dispatched with `framework_probe=true`. Its result must be inspected;
+dispatch is not execution evidence. `art/framework/README.md` documents the
+hash-pinned uninstrumented candidate, its unresolved source provenance and the
+constructor component's strict limits. The Framework importer deliberately
+excludes supplied native binaries, test runners and source-built boot class
+duplicates. Distribution requires a qualified source rebuild.
+
+The strict constant-pool audit initially rejected three upstream reflective
+absence checks. The exact class hashes/literals are now reviewed in the lock;
+hard runner dependencies remain rejected. A fresh local conversion passed with
+54,875 input classes, 74,302 DEX classes, zero boot duplicates and the same
+`framework.jar` SHA-256 `5c8050c7ce6d1916542ee36a0dc4d445186c491612036aaf5c00cad757082f91`.
+This is input/build evidence only. Seven importer controls and twelve APK ABI
+inspection controls passed locally.
+
+Draft PR #14 adds native Framework properties, Windows clock domains, owned
+MessageQueue events, real JNI checks and preparation of the original main
+Looper before Activity construction. Java stdout/stderr have distinct inherited
+handles to the bounded diagnostic drain; the binary report uses a separate pipe.
+The signed-Java test now requires both PrintStream markers. These changes still
+require Windows qualification. No Activity lifecycle/UI success is claimed.
+
+Current full attempt:
+[47179829109](https://github.com/4pdara/androdos/actions/runs/47179829109), source
+`2bb193b`. Inspect its result and continue through the first actual runtime
+barrier. Run `47177241714` at `bec3623` failed linking precise clock imports;
+`da87404` resolves those documented APIs from the already loaded KernelBase
+module. A local PE link then passed with ASLR/NX retained. A successful core
+build is now cached before later experiments, including on later failure.
+The obsolete `40090d0` run was cancelled during very slow regional-mirror
+downloads; CI now uses Ubuntu HTTPS endpoints. Do not confuse any of these
+builds or skipped Windows jobs with execution proof.
+
+`scripts/apk-abi-audit.py` only inspects CPU requirements; it never proves an
+APK was installed or executed. Its reports explicitly retain execution and
+signature-authentication flags as false. Complete x64 library-name coverage
+does not establish dependency, JNI or application compatibility.
+
 ## Qualified Windows Java continuation — 3 December 2026
 
 The requested gate **passed completely** in

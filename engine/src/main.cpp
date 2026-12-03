@@ -20,13 +20,15 @@ int wmain(int argc, wchar_t** argv) {
         }
         if (argc == 3 && std::wstring(argv[1]) == L"self-test") return androdos::self_test(argv[2]);
         if (argc == 4 && std::wstring(argv[1]) == L"native-activity") return androdos::native_activity_main(argv[2], argv[3]);
+        if (argc == 7 && std::wstring(argv[1]) == L"art-activity-probe")
+            return androdos::art_java_test(argv[2], argv[3], androdos::narrow(argv[4]), argv[5], androdos::narrow(argv[6]));
         if (argc == 5 && std::wstring(argv[1]) == L"art-java-test")
             return androdos::art_java_test(argv[2], argv[3], androdos::narrow(argv[4]));
         if (argc > 2 && std::wstring(argv[1]) == L"--internal-java") return androdos::internal_child(argc, argv, true);
         if (argc > 2 && std::wstring(argv[1]) == L"--internal-native") return androdos::internal_child(argc, argv, true, true);
         if (argc > 2 && std::wstring(argv[1]) == L"--internal-guest") return androdos::internal_child(argc, argv, true);
         if (argc > 2 && std::wstring(argv[1]) == L"--internal-control") return androdos::internal_child(argc, argv, false);
-        std::cerr << "AndroDos.Engine doctor | inspect-elf FILE | self-test PROBE.so | native-activity ELF FRESH_OUTPUT\nNativeActivity supports a finite native-only subset. Use the separate signed-fixture APK launcher. General APK, ART and JNI execution are not implemented.\n";
+        std::cerr << "AndroDos.Engine doctor | inspect-elf FILE | self-test PROBE.so | native-activity ELF FRESH_OUTPUT\nNativeActivity supports a finite native-only subset. Use the separate signed-fixture APK launcher. art-java-test and art-activity-probe are trusted-fixture diagnostics. General APK launching and Activity UI are not implemented.\n";
         return 2;
     } catch (const std::exception& error) { std::cerr << error.what() << "\n"; return 1; }
 }

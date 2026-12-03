@@ -80,6 +80,11 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunTest(
     auto marker=env->NewStringUTF("ANDRODOS_JAVA_STDERR=ready");CHECK_TEST(!clear_exception() && marker);
     jvalue output_args[1]{};output_args[0].l=marker;
     env->CallVoidMethodA(error_stream,println,output_args);CHECK_TEST(!clear_exception());
+    auto output_field=env->GetStaticFieldID(system_streams,"out","Ljava/io/PrintStream;");CHECK_TEST(!clear_exception() && output_field);
+    auto output_stream=env->GetStaticObjectField(system_streams,output_field);CHECK_TEST(!clear_exception() && output_stream);
+    auto output_marker=env->NewStringUTF("ANDRODOS_JAVA_STDOUT=ready");CHECK_TEST(!clear_exception() && output_marker);
+    output_args[0].l=output_marker;env->CallVoidMethodA(output_stream,println,output_args);CHECK_TEST(!clear_exception());
+    env->DeleteLocalRef(output_marker);env->DeleteLocalRef(output_stream);
     env->DeleteLocalRef(marker);env->DeleteLocalRef(print_stream);env->DeleteLocalRef(error_stream);env->DeleteLocalRef(system_streams);
     std::fputs("ANDRODOS_ART_STAGE=Signed-APK-methods\n",stderr);std::fflush(stderr);
     auto type=env->FindClass("com/androdos/artfixture/Bootstrap");CHECK_TEST(!clear_exception() && type);
