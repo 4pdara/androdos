@@ -39,7 +39,7 @@ jobs:
           $headers = @{Authorization="Bearer $env:GH_TOKEN"; Accept='application/vnd.github+json'}
           $run = Invoke-RestMethod -Headers $headers -Uri "https://api.github.com/repos/${{ github.repository }}/actions/runs/$env:BUILD_RUN"
           if ($run.repository.full_name -ne '${{ github.repository }}' -or $run.head_sha -notmatch '^[a-f0-9]{40}$') { throw 'Unexpected artifact provenance' }
-          git diff --exit-code $run.head_sha HEAD -- art samples/art-java engine/include/vm_abi.h engine/include/probe.h engine/include/resource.h engine/include/palette_abi.h engine/include/memmap_abi.h engine/include/dex_abi.h scripts/art-vm-build.py scripts/art-vm-windows-build.py scripts/art-vm-windows-link.py scripts/art-vm-windows-java-build.py scripts/art-vm-java.py scripts/art-dex-windows-build.py scripts/art-generate-flags.py
+          git diff --exit-code $run.head_sha HEAD -- art samples/art-java engine/include/vm_abi.h engine/include/probe.h engine/include/resource.h engine/include/palette_abi.h engine/include/memmap_abi.h engine/include/dex_abi.h scripts/art-vm-build.py scripts/art-vm-windows-build.py scripts/art-vm-windows-link.py scripts/art-vm-windows-java-build.py scripts/art-vm-java.py scripts/art-dex-windows-build.py scripts/art-generate-flags.py scripts/art-vm-sources.py scripts/art-source-snapshot.py scripts/art-memmap-fetch.py scripts/art-dex-fixtures.py
           if ($LASTEXITCODE) { throw 'Native or boot-library build inputs changed; run a fresh full build' }
           "ANDRODOS_NATIVE_BUILD_RUN=$env:BUILD_RUN" >> $env:GITHUB_ENV
           "ANDRODOS_NATIVE_BUILD_SHA=$($run.head_sha)" >> $env:GITHUB_ENV
@@ -60,10 +60,10 @@ jobs:
           Copy-Item -LiteralPath artifacts/windows-dex/AndroDos.ArtDex.dll -Destination build-engine/Release
           ctest --test-dir build-engine -C Release --output-on-failure
           exit $LASTEXITCODE
-      - name: Check existing AppContainer and original DEX regression controls
-        run: python scripts/engine-smoke.py --engine build-engine/Release/AndroDos.Engine.exe --fixtures artifacts/engine-fixtures --arch x64 --art-dex --output artifacts/dex-engine-results
       - name: Run actual signed-APK Java in the engine AppContainer
         run: python scripts/art-vm-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-java-results
+      - name: Check existing AppContainer and original DEX regression controls
+        run: python scripts/engine-smoke.py --engine build-engine/Release/AndroDos.Engine.exe --fixtures artifacts/engine-fixtures --arch x64 --art-dex --output artifacts/dex-engine-results
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

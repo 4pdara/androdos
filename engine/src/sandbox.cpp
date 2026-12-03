@@ -247,9 +247,9 @@ static void crash_location(const char* label, uint64_t pc) noexcept {
     if (VirtualQuery(reinterpret_cast<const void*>(pc), &memory, sizeof(memory)) == sizeof(memory) && memory.Type == MEM_IMAGE) {
         cursor = crash_text(cursor, " base="); cursor = crash_hex(cursor, reinterpret_cast<uint64_t>(memory.AllocationBase));
         cursor = crash_text(cursor, " rva="); cursor = crash_hex(cursor, pc - reinterpret_cast<uint64_t>(memory.AllocationBase));
-        wchar_t name[32768]{};
-        const auto count = GetModuleFileNameW(static_cast<HMODULE>(memory.AllocationBase), name, 32768);
-        if (count > 0 && count < 32768) {
+        wchar_t name[512]{};
+        const auto count = GetModuleFileNameW(static_cast<HMODULE>(memory.AllocationBase), name, 512);
+        if (count > 0 && count < 512) {
             const wchar_t* leaf = name;
             for (const auto* c = name; *c; ++c) if (*c == L'\\') leaf = c + 1;
             cursor = crash_text(cursor, " module=");

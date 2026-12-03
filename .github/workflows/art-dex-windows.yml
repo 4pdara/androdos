@@ -43,6 +43,25 @@ jobs:
         with:
           path: artifacts/windows-art-snapshot
           key: art-windows-originals-${{ hashFiles('art/source-inputs.lock.json', 'scripts/art-source-snapshot.py') }}
+      - name: Fingerprint the native compiler and Windows sysroot
+        if: github.event_name == 'workflow_dispatch'
+        id: native-toolchain
+        run: |
+          python3 - <<'PYTHON'
+          import hashlib, os, subprocess
+          packages = ['clang-18', 'lld-18', 'llvm-18', 'g++-mingw-w64-x86-64-posix', 'mingw-w64-x86-64-dev', 'libz-mingw-w64-dev', 'libgtest-dev', 'libc6-dev']
+          versions = subprocess.check_output(['dpkg-query', '-W', '-f=${Package}=${Version}\n', *packages])
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write('fingerprint=' + hashlib.sha256(versions).hexdigest() + '\n')
+          PYTHON
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: github.event_name == 'workflow_dispatch'
+        id: complete-core
+        with:
+          path: |
+            artifacts/windows-vm
+            artifacts/windows-vm-runtime
+          key: windows-art-core-${{ steps.native-toolchain.outputs.fingerprint }}-${{ hashFiles('art/windows/vm/**', 'art/windows/dex/**', 'art/windows/memmap/**', 'art/windows/palette/**', 'engine/include/**', 'samples/art-java/**', 'art/source-inputs.lock.json', 'art/generator-tool.lock.json', 'art/vm/manifest-lock.json', 'art/vm/source-inputs.lock.json', 'art/vm/security*.json', 'art/vm/source-profile.json', 'scripts/art-vm-windows-build.py', 'scripts/art-vm-windows-link.py', 'scripts/art-vm-build.py', 'scripts/art-dex-windows-build.py', 'scripts/art-generate-flags.py', 'scripts/art-source-snapshot.py', 'scripts/art-vm-sources.py') }}
       - name: Fetch original pinned AOSP sources
         if: steps.original-snapshot.outputs.cache-hit != 'true'
         run: python3 scripts/art-memmap-fetch.py --output artifacts/windows-art-snapshot
@@ -64,7 +83,7 @@ jobs:
         if: github.event_name != 'workflow_dispatch'
         run: python3 scripts/art-vm-windows-build.py --snapshot artifacts/windows-art-snapshot --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-vm --sources monitor_pool.cc base/mutex.cc monitor.cc interpreter/interpreter.cc interpreter/interpreter_switch_impl0.cc jni/jni_internal.cc gc/heap.cc fault_handler.cc arch/x86/fault_handler_x86.cc thread.cc thread_list.cc class_linker.cc base/gc_visited_arena_pool.cc base/mem_map_arena_pool.cc gc/accounting/bitmap.cc gc/accounting/card_table.cc gc/allocator/rosalloc.cc gc/space/bump_pointer_space.cc gc/space/dlmalloc_space.cc gc/space/large_object_space.cc gc/space/malloc_space.cc gc/space/region_space.cc gc/space/rosalloc_space.cc gc/collector/garbage_collector.cc indirect_reference_table.cc jni/local_reference_table.cc jni/check_jni.cc jni/java_vm_ext.cc thread_pool.cc vdex_file.cc compat_framework.cc runtime.cc hidden_api.cc native_bridge_art_interface.cc native_stack_dump.cc ${{ github.event_name == 'workflow_dispatch' && '--probe-native-abi' || '' }}
       - name: Build and link the complete original Windows interpreter profile
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && steps.complete-core.outputs.cache-hit != 'true'
         run: |
           python3 scripts/art-vm-source-tests.py
           python3 scripts/art-vm-windows-build.py --snapshot artifacts/windows-art-snapshot --extra-snapshot artifacts/windows-vm-extra --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-vm --probe-native-abi --jobs 3
