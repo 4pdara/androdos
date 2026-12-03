@@ -17,16 +17,16 @@ extern "C" __declspec(dllexport) int AndroDosCheckFrameworkResources(
     auto error=env->ExceptionOccurred();env->ExceptionClear();auto io=env->FindClass("java/io/IOException");CHECK_RESOURCE(io && !env->ExceptionCheck() && env->IsInstanceOf(error,io));
     env->DeleteLocalRef(io);env->DeleteLocalRef(error);env->DeleteLocalRef(missing);
     auto framework_path=env->NewStringUTF(framework);CHECK_RESOURCE(framework_path);
-    args[0].l=framework_path;args[1].i=1; // Original PROPERTY_SYSTEM.
-    auto system_assets=env->CallStaticObjectMethodA(assets,load,args);CHECK_RESOURCE(system_assets && !env->ExceptionCheck());
+    auto manager_type=env->FindClass("android/content/res/AssetManager");CHECK_RESOURCE(manager_type && !env->ExceptionCheck());
+    auto initialize_system=env->GetStaticMethodID(manager_type,"createSystemAssetsInZygoteLocked","(ZLjava/lang/String;)V");CHECK_RESOURCE(initialize_system && !env->ExceptionCheck());
+    jvalue initialize[2]{};initialize[0].z=JNI_FALSE;initialize[1].l=framework_path;
+    env->CallStaticVoidMethodA(manager_type,initialize_system,initialize);CHECK_RESOURCE(!env->ExceptionCheck());
     auto apk_path=env->NewStringUTF(apk);CHECK_RESOURCE(apk_path);args[0].l=apk_path;args[1].i=0;
     auto apk_assets=env->CallStaticObjectMethodA(assets,load,args);CHECK_RESOURCE(apk_assets && !env->ExceptionCheck());
-    auto manager_type=env->FindClass("android/content/res/AssetManager");CHECK_RESOURCE(manager_type && !env->ExceptionCheck());
-    auto constructor=env->GetMethodID(manager_type,"<init>","(Z)V");CHECK_RESOURCE(constructor && !env->ExceptionCheck());
-    jvalue system[1]{};system[0].z=JNI_TRUE;
-    auto manager=env->NewObjectA(manager_type,constructor,system);CHECK_RESOURCE(manager && !env->ExceptionCheck());
-    auto array=env->NewObjectArray(2,assets,nullptr);CHECK_RESOURCE(array && !env->ExceptionCheck());
-    env->SetObjectArrayElement(array,0,system_assets);env->SetObjectArrayElement(array,1,apk_assets);CHECK_RESOURCE(!env->ExceptionCheck());
+    auto constructor=env->GetMethodID(manager_type,"<init>","()V");CHECK_RESOURCE(constructor && !env->ExceptionCheck());
+    auto manager=env->NewObjectA(manager_type,constructor,nullptr);CHECK_RESOURCE(manager && !env->ExceptionCheck());
+    auto array=env->NewObjectArray(1,assets,nullptr);CHECK_RESOURCE(array && !env->ExceptionCheck());
+    env->SetObjectArrayElement(array,0,apk_assets);CHECK_RESOURCE(!env->ExceptionCheck());
     auto set=env->GetMethodID(manager_type,"setApkAssets","([Landroid/content/res/ApkAssets;Z)V");CHECK_RESOURCE(set && !env->ExceptionCheck());
     jvalue values[2]{};values[0].l=array;values[1].z=JNI_TRUE;env->CallVoidMethodA(manager,set,values);CHECK_RESOURCE(!env->ExceptionCheck());
     auto identifier=env->GetMethodID(manager_type,"getResourceIdentifier","(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I");CHECK_RESOURCE(identifier && !env->ExceptionCheck());
@@ -42,10 +42,9 @@ extern "C" __declspec(dllexport) int AndroDosCheckFrameworkResources(
     auto close_manager=env->GetMethodID(manager_type,"close","()V");CHECK_RESOURCE(close_manager && !env->ExceptionCheck());
     auto close_assets=env->GetMethodID(assets,"close","()V");CHECK_RESOURCE(close_assets && !env->ExceptionCheck());
     env->CallVoidMethodA(manager,close_manager,nullptr);CHECK_RESOURCE(!env->ExceptionCheck());
-    env->CallVoidMethodA(system_assets,close_assets,nullptr);CHECK_RESOURCE(!env->ExceptionCheck());
     env->CallVoidMethodA(apk_assets,close_assets,nullptr);CHECK_RESOURCE(!env->ExceptionCheck());
     for(auto value:names)env->DeleteLocalRef(value.l);
-    const jobject refs[]={assets,framework_path,apk_path,system_assets,apk_assets,manager_type,manager,array,text,string_type};
+    const jobject refs[]={assets,framework_path,apk_path,apk_assets,manager_type,manager,array,text,string_type};
     for(auto value:refs)env->DeleteLocalRef(value);
     std::fputs("ANDRODOS_FRAMEWORK_RESOURCE=original-APK-and-framework-string-OK\n",stderr);std::fflush(stderr);
     return 0;
