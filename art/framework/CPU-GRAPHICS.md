@@ -3,7 +3,8 @@
 This component prepares the original Skia CPU rasterizer and its original
 FreeType, HarfBuzz, image codecs and XML dependencies for Windows x64. It is
 not an Android Canvas JNI port, Activity lifecycle, displayed UI or input.
-The linked component still reports `java_executed=false` and `ui_verified=false`.
+Build reports still record `java_executed=false` and `ui_verified=false`;
+execution evidence is recorded separately by the Windows acceptance.
 
 `graphics-inputs.lock.json` pins sixteen bounded source trees and twenty-eight
 individual source/build/license files. `framework-native-sources.py --profile
@@ -36,8 +37,9 @@ python3 scripts/framework-fonts-windows-build.py --sources artifacts/windows-fra
 python3 scripts/framework-codecs-windows-build.py --sources artifacts/windows-framework-graphics-sources --core-build artifacts/windows-vm --output artifacts/windows-framework-codecs --jobs 3
 ```
 
-Pass those three output directories as `--skia`, `--fonts`, `--codecs` to the
-resource JNI builder. All three are required together. It verifies the current
+Pass those three output directories as `--skia`, `--fonts`, `--codecs` and the
+verified snapshot as `--graphics-sources` to the resource JNI builder.
+All four are required together. It verifies the current
 builders, same core/source provenance and archive bytes before linking.
 
 Manual `art-dex-windows.yml` input `graphics_probe=true` also requires
@@ -46,6 +48,24 @@ an ordinary Windows token before accessing JNI or drawing. In the actual
 AppContainer worker, the native check draws to owned pixels, checks exact
 rectangle/clip/translation/alpha results, PNG-encodes and decodes all 1,024
 pixels, and rejects an invalid image. Windows acceptance must require its
-marker. The existing manifest/resource, isolation and Java checks remain
-mandatory. Font shaping, codecs other than PNG, Android graphics JNI, window
-presentation, lifecycle and input remain unqualified.
+marker. This native raster check passed on both Windows hosts in
+[47220769602](https://github.com/4pdara/androdos/actions/runs/47220769602)
+at d8eba23. That complete run failed later at app resource-name lookup.
+The existing manifest/resource, isolation and Java checks remain mandatory.
+
+The following geometry continuation compiled/linked locally but is not yet
+Windows-qualified: original Graphics.cpp geometry helpers and original
+android_graphics_Matrix.cpp, 42 checked JNI descriptors (6 fast, 34 critical,
+2 normal). The private source patch selects only the geometry registration
+and helper closure; unimplemented Bitmap/Canvas bindings are not advertised.
+It preserves the original Matrix/RectF computations and array adapters. It
+also corrects the original mapRect parameter from jobjectArray to jobject,
+matching its declared RectF descriptor; strict JNI checking found that error.
+
+The signed fixture's GeometryProbe exercises actual managed Matrix construction,
+dynamic scale/translation, point and RectF mapping, inverse/copy/value operations,
+singular inversion and bad array bounds. Its marker is required in graphics
+mode. Local fixture compilation against the pinned class API passed; official
+SDK compilation, APK signing and actual ART execution must pass in Windows CI.
+Font shaping, codecs other than PNG, Bitmap/Canvas JNI, window presentation,
+lifecycle and input remain unqualified.

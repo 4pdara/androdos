@@ -245,7 +245,7 @@ jobs:
       - name: Link the checked original resource provider
         if: github.event_name == 'workflow_dispatch' && inputs.resource_probe
         run: |
-          python3 scripts/framework-jni-windows-build.py --resources artifacts/windows-framework-resources --sources artifacts/windows-framework-native-sources --core-build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --java-native artifacts/windows-java-native --output artifacts/windows-framework-resource-jni --jobs 3 ${{ inputs.graphics_probe && '--skia artifacts/windows-framework-skia --fonts artifacts/windows-framework-fonts --codecs artifacts/windows-framework-codecs' || '' }}
+          python3 scripts/framework-jni-windows-build.py --resources artifacts/windows-framework-resources --sources artifacts/windows-framework-native-sources --core-build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --java-native artifacts/windows-java-native --output artifacts/windows-framework-resource-jni --jobs 3 ${{ inputs.graphics_probe && '--graphics-sources artifacts/windows-framework-graphics-sources --skia artifacts/windows-framework-skia --fonts artifacts/windows-framework-fonts --codecs artifacts/windows-framework-codecs' || '' }}
           cp artifacts/windows-framework-resource-jni/runtime/AndroDosFrameworkResources.dll artifacts/windows-java-native/runtime/
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
@@ -442,24 +442,51 @@ jobs:
           assert proof['passed'] and proof['low4g_owned'] and proof['oversize_rejected'] and proof['morecore_grows'] > 0, proof
       - name: Run native Windows DEX verification, Unicode and malformed-input controls
         run: python scripts/art-dex-windows-tests.py --probe artifacts/windows-dex/androdos-art-dex-probe.exe --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-dex-results
-      - name: Build and test the independent Windows x64 engine
+      - name: Fingerprint the Windows engine build environment
+        id: engine-image
+        shell: python
+        run: |
+          import hashlib, os, subprocess
+          image = os.environ.get('ImageVersion')
+          if not image:
+              raise RuntimeError('Hosted Windows image identity required for engine cache')
+          compiler = subprocess.check_output([os.path.join(os.environ['ProgramFiles(x86)'], 'Microsoft Visual Studio', 'Installer', 'vswhere.exe'), '-latest', '-property', 'installationVersion'])
+          versions = image.encode() + compiler + subprocess.check_output(['cmake', '--version']) + os.getcwd().encode()
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write('fingerprint=' + hashlib.sha256(versions).hexdigest() + '\n')
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        id: engine-binaries
+        with:
+          path: |
+            build-engine/Release/*.exe
+            build-engine/Release/*.dll
+            build-engine/CTestTestfile.cmake
+            build-engine/art-palette/Release/*.exe
+            build-engine/art-palette/Release/*.dll
+            build-engine/art-palette/CTestTestfile.cmake
+          key: windows-engine-x64-${{ matrix.os }}-${{ steps.engine-image.outputs.fingerprint }}-${{ hashFiles('engine/**', 'art/windows/palette/**') }}
+      - name: Build the independent Windows x64 engine
+        if: steps.engine-binaries.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           cmake -S engine -B build-engine -A x64
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build build-engine --config Release --parallel 2
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Test the independent Windows x64 engine with current native DEX
+        shell: pwsh
+        run: |
           Copy-Item -LiteralPath artifacts/windows-dex/AndroDos.ArtDex.dll -Destination build-engine/Release
           ctest --test-dir build-engine -C Release --output-on-failure
           exit $LASTEXITCODE
       - name: Run actual signed-APK Java through ART inside the engine AppContainer
         if: github.event_name == 'workflow_dispatch'
         run: python scripts/art-vm-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-java-results
-      - name: Verify original DEX and signed APK from Android ELF inside AppContainer
-        run: python scripts/engine-smoke.py --engine build-engine/Release/AndroDos.Engine.exe --fixtures artifacts/engine-fixtures --arch x64 --art-dex --output artifacts/dex-engine-results
       - name: Probe actual Framework Activity construction inside AppContainer
         if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
         run: python scripts/framework-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-framework-results ${{ inputs.resource_probe && '--resources-build artifacts/windows-framework-resource-jni --resource-fixture artifacts/windows-resource-apk' || '' }}
+      - name: Verify original DEX and signed APK from Android ELF inside AppContainer
+        run: python scripts/engine-smoke.py --engine build-engine/Release/AndroDos.Engine.exe --fixtures artifacts/engine-fixtures --arch x64 --art-dex --output artifacts/dex-engine-results
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

@@ -20,7 +20,7 @@ def main():
     run([tools/'aapt2','link','-I',android,'--manifest',source/'AndroidManifest.xml','--min-sdk-version','26','--target-sdk-version','35','--java',generated,'-o',unsigned,compiled],'link-resources')
     classes=out/'classes';classes.mkdir()
     shared=[ROOT/'samples/art-java'/name for name in ['Bootstrap.java','ProbeActivity.java']]
-    run(['javac','-source','8','-target','8','-classpath',android,'-d',classes,source/'ResourceActivity.java',*shared,*sorted(generated.rglob('*.java'))],'javac')
+    run(['javac','-source','8','-target','8','-classpath',android,'-d',classes,*sorted(source.glob('*.java')),*shared,*sorted(generated.rglob('*.java'))],'javac')
     dex=out/'dex';dex.mkdir();run([tools/'d8','--min-api','26','--lib',android,'--output',dex,*sorted(classes.rglob('*.class'))],'d8')
     with zipfile.ZipFile(unsigned,'a',zipfile.ZIP_DEFLATED) as z:z.writestr('classes.dex',(dex/'classes.dex').read_bytes())
     with zipfile.ZipFile(unsigned) as z:

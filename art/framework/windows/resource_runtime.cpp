@@ -27,6 +27,7 @@ bool AndroDosResourceIsContained() { return contained(); }
 bool AndroDosInstallResourceDiagnostics();
 #if defined(ANDRODOS_CPU_GRAPHICS)
 bool AndroDosCheckCpuRaster();
+bool AndroDosRegisterGeometry(JNIEnv*);
 #endif
 namespace android {
 int register_android_content_res_ApkAssets(JNIEnv*);
@@ -48,6 +49,9 @@ extern "C" __declspec(dllexport) int AndroDosRegisterFrameworkResources(JNIEnv* 
     JavaVM* vm=nullptr;if(env->GetJavaVM(&vm)!=JNI_OK || !vm)return 1;
     JavaVM* expected=nullptr;
     if(!resource_vm.compare_exchange_strong(expected,vm) && expected!=vm)return 1;
+#if defined(ANDRODOS_CPU_GRAPHICS)
+    if(!AndroDosRegisterGeometry(env))return 1;
+#endif
     auto trace=env->FindClass("android/os/Trace");if(!trace)return 1;
     const bool trace_bound=env->RegisterNatives(trace,trace_methods,1)==JNI_OK;
     env->DeleteLocalRef(trace);if(!trace_bound || env->ExceptionCheck())return 1;

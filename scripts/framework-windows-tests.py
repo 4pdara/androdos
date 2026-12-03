@@ -80,6 +80,8 @@ def main():
                     if result['native_cpu_raster_requested']:
                         require('ANDRODOS_FRAMEWORK_GRAPHICS=Skia-CPU-pixels-clip-transform-alpha-PNG-roundtrip' in proc.stderr,'Missing actual contained native CPU raster proof')
                         result['native_cpu_raster_verified']=True
+                        require('ANDRODOS_FRAMEWORK_GRAPHICS=original-Java-Matrix-transform-inverse-RectF-and-rejections' in proc.stderr,'Missing original managed Matrix JNI proof')
+                        result['java_geometry_verified']=True
                     require('ANDRODOS_FRAMEWORK_RESOURCE=original-APK-and-framework-string-OK' in proc.stderr and 'ANDRODOS_FRAMEWORK_STAGE=Original-resource-JNI-checked' in proc.stderr,'Missing actual managed resource JNI proof')
                     require('ANDRODOS_FRAMEWORK_RESOURCE=APK-generated-ID-and-string-42' in proc.stderr,'Missing APK-defined resource and executed Java ID proof')
                     require('ANDRODOS_FRAMEWORK_RESOURCE=original-binary-XML-launcher-manifest' in proc.stderr,'Missing actual binary-XML manifest parsing proof')

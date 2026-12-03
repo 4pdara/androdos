@@ -7,11 +7,17 @@ bool AndroDosResourceIsContained();
 bool AndroDosCheckManifest(JNIEnv*,jobject,jint*);
 bool AndroDosCheckResources(JNIEnv*,jobject,jint,jint,jint,jint);
 bool AndroDosCheckNativeResourceLookup(const char*,unsigned);
+#if defined(ANDRODOS_CPU_GRAPHICS)
+bool AndroDosCheckGeometry(JNIEnv*);
+#endif
 
 extern "C" __declspec(dllexport) int AndroDosCheckFrameworkResources(
         JNIEnv* env,const char* framework,const char* apk) {
     if(!env || !framework || !apk || !AndroDosResourceIsContained())return 64;
 #define CHECK_RESOURCE(value) do {if(!(value)){std::fprintf(stderr,"ANDRODOS_RESOURCE_FAILURE_LINE=%d\n",__LINE__);if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();}std::fflush(stderr);return 1;}}while(false)
+#if defined(ANDRODOS_CPU_GRAPHICS)
+    CHECK_RESOURCE(AndroDosCheckGeometry(env));
+#endif
     auto trace=env->FindClass("android/os/Trace");CHECK_RESOURCE(trace && !env->ExceptionCheck());
     auto trace_enabled=env->GetStaticMethodID(trace,"isTagEnabled","(J)Z");CHECK_RESOURCE(trace_enabled && !env->ExceptionCheck());
     jvalue trace_args[1]{};trace_args[0].j=0x7fffffffffffffffLL;
