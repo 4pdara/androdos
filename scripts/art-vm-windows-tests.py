@@ -76,6 +76,8 @@ def main():
         result['zip_high_pointer_roundtrip_verified']=True
         require('ANDRODOS_JAVA_DIGEST=source-BC-SHA1-SHA256-match-Windows-CNG' in process.stderr,'Missing source-built Java digest comparison with actual Windows CNG')
         result['source_java_digests_match_windows_cng']=True
+        require('ANDRODOS_JAVA_DIRECTORIES=handle-boot-ICU-Unicode-empty-file-missing-and-denied-checked' in process.stderr,'Missing actual handle-based Java directory listing proof')
+        result['handle_directory_lists_verified']=True
         result['standard_error_verified']=True
         result['standard_output_separated_from_report']=True
         proof=json.loads(process.stdout)

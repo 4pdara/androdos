@@ -6,8 +6,37 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include <algorithm>
 
 namespace {
+bool check_directory_lists(JNIEnv* env,jclass file_type,jmethodID constructor,jobject regular_file) {
+#define DIRECTORY_CHECK(value) do {if(!(value)){std::fprintf(stderr,"ANDRODOS_DIRECTORY_FAILURE_LINE=%d\n",__LINE__);return false;}}while(false)
+    auto list=env->GetMethodID(file_type,"list","()[Ljava/lang/String;");DIRECTORY_CHECK(list && !env->ExceptionCheck());
+    for(const char* directory:{"boot","icu","i18n/etc/icu","tzdata","tzdata/androdos-directory-fixture-שלום"}) {
+        auto name=env->NewStringUTF(directory);DIRECTORY_CHECK(name);jvalue argument[1]{};argument[0].l=name;
+        auto file=env->NewObjectA(file_type,constructor,argument);DIRECTORY_CHECK(file && !env->ExceptionCheck());
+        auto entries=static_cast<jobjectArray>(env->CallObjectMethodA(file,list,nullptr));DIRECTORY_CHECK(entries && !env->ExceptionCheck());
+        std::vector<std::string> expected=directory[0]=='b'?std::vector<std::string>{"core-oj.jar","core-libart.jar","okhttp.jar","bouncycastle.jar","apache-xml.jar","core-icu4j.jar","conscrypt.jar"}:std::vector<std::string>{"icudt76l.dat"};
+        if(std::strcmp(directory,"tzdata")==0)expected={"androdos-directory-fixture-שלום","denied-directory-fixture"};
+        else if(directory[0]=='t')expected.clear();
+        DIRECTORY_CHECK(env->GetArrayLength(entries)==static_cast<jsize>(expected.size()));
+        for(jsize i=0;i<env->GetArrayLength(entries);++i) {
+            auto entry=static_cast<jstring>(env->GetObjectArrayElement(entries,i));DIRECTORY_CHECK(entry && !env->ExceptionCheck());
+            auto chars=env->GetStringUTFChars(entry,nullptr);DIRECTORY_CHECK(chars);
+            auto found=std::find(expected.begin(),expected.end(),std::string(chars));const bool matched=found!=expected.end();
+            env->ReleaseStringUTFChars(entry,chars);env->DeleteLocalRef(entry);DIRECTORY_CHECK(matched && !env->ExceptionCheck());expected.erase(found);
+        }
+        DIRECTORY_CHECK(expected.empty());env->DeleteLocalRef(entries);env->DeleteLocalRef(file);env->DeleteLocalRef(name);
+    }
+    DIRECTORY_CHECK(!env->CallObjectMethodA(regular_file,list,nullptr) && !env->ExceptionCheck());
+    for(const char* path:{"./androdos-required-missing-directory","tzdata/denied-directory-fixture"}) {
+        auto name=env->NewStringUTF(path);DIRECTORY_CHECK(name);
+        jvalue argument[1]{};argument[0].l=name;auto missing=env->NewObjectA(file_type,constructor,argument);DIRECTORY_CHECK(missing && !env->ExceptionCheck());
+        DIRECTORY_CHECK(!env->CallObjectMethodA(missing,list,nullptr) && !env->ExceptionCheck());env->DeleteLocalRef(missing);env->DeleteLocalRef(name);
+    }
+    std::fputs("ANDRODOS_JAVA_DIRECTORIES=handle-boot-ICU-Unicode-empty-file-missing-and-denied-checked\n",stderr);std::fflush(stderr);return true;
+#undef DIRECTORY_CHECK
+}
 bool check_host_digests(JNIEnv* env,jlong seed) {
 #define DIGEST_CHECK(value) do {if(!(value)){std::fprintf(stderr,"ANDRODOS_DIGEST_FAILURE_LINE=%d\n",__LINE__);if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();}return false;}}while(false)
     auto library=LoadLibraryExW(L"bcrypt.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);DIGEST_CHECK(library);
@@ -273,6 +302,7 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunTest(
     CHECK_TEST(check_owned_files(env,file_name,java_length) && !clear_exception());
     CHECK_TEST(check_zip_streams(env,java_length) && !clear_exception());
     CHECK_TEST(check_host_digests(env,java_length) && !clear_exception());
+    CHECK_TEST(check_directory_lists(env,file_class,file_constructor,file) && !clear_exception());
     env->DeleteLocalRef(canonical_name);env->DeleteLocalRef(file);env->DeleteLocalRef(file_name);env->DeleteLocalRef(file_class);
     auto system_streams=env->FindClass("java/lang/System");CHECK_TEST(!clear_exception() && system_streams);
     auto error_field=env->GetStaticFieldID(system_streams,"err","Ljava/io/PrintStream;");CHECK_TEST(!clear_exception() && error_field);

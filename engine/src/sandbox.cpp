@@ -322,6 +322,7 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
         require(SetCurrentDirectoryW(runtime.c_str()) != FALSE, "Set ART runtime directory");
         for (const auto& [name, value] : std::vector<std::pair<std::wstring, fs::path>>{
                 {L"ANDROID_ART_ROOT", L"."}, {L"ANDROID_ROOT", L"."},
+                {L"ANDROID_I18N_ROOT", L"i18n"}, {L"ANDROID_TZDATA_ROOT", L"tzdata"},
                 {L"ANDROID_DATA", L"../first"}, {L"ICU_DATA", L"icu"}})
             require(SetEnvironmentVariableW(name.c_str(), value.c_str()) != FALSE, "Set isolated ART configuration");
         // Map packaged ICU data with Unicode Win32 APIs. ICU's Win32 fallback
@@ -483,6 +484,7 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         // CRT getenv() can retain its process-start snapshot. Configure both
         // CRT and Win32 consumers through the original environment block.
         entries.push_back(L"ANDROID_ART_ROOT=."); entries.push_back(L"ANDROID_ROOT=.");
+        entries.push_back(L"ANDROID_I18N_ROOT=i18n"); entries.push_back(L"ANDROID_TZDATA_ROOT=tzdata");
         entries.push_back(L"ANDROID_DATA=../first"); entries.push_back(L"ICU_DATA=icu");
         if (resources) entries.push_back(L"ANDRODOS_FRAMEWORK_RESOURCES=1");
     }
@@ -669,11 +671,19 @@ int art_java_test(const std::wstring& runtime_input, const std::wstring& apk_inp
     const auto user = user_sid(), a = sid_text(first.sid), b = sid_text(second.sid);
     const auto runtime = root / L"runtime", data = root / L"first", other = root / L"second";
     fs::create_directories(runtime / L"boot"); fs::create_directories(runtime / L"icu");
+    fs::create_directories(runtime / L"i18n/etc/icu");
+    // Synthetic directory controls belong only to this trusted-fixture runner.
+    const auto listing_empty = runtime / L"tzdata/androdos-directory-fixture-שלום";
+    const auto listing_denied = runtime / L"tzdata/denied-directory-fixture";
+    fs::create_directories(listing_empty); fs::create_directories(listing_denied);
+    { std::ofstream file(listing_denied / L"canary.txt"); file << "AndroDos synthetic listing canary"; }
     fs::create_directories(data); fs::create_directories(other);
     set_acl(root, user, {a, b}, false, true);
     set_acl(data, user, {a}, true, true); set_acl(other, user, {b}, true, true);
-    for (const auto& directory : {runtime, runtime / L"boot", runtime / L"icu"})
+    for (const auto& directory : {runtime, runtime / L"boot", runtime / L"icu", runtime / L"i18n", runtime / L"i18n/etc", runtime / L"i18n/etc/icu", runtime / L"tzdata", listing_empty})
         set_acl(directory, user, {a}, false, true);
+    set_acl(listing_denied, user, {}, false, true);
+    set_acl(listing_denied / L"canary.txt", user, {}, false, false);
     const auto exe = runtime / L"AndroDos.Engine.exe";
     fs::copy_file(executable_path(), exe); set_acl(exe, user, {a}, false, false);
     std::vector<fs::path> files = {L"AndroDosArtVm.dll", L"AndroDos.ArtPalette.System.dll",
@@ -684,6 +694,11 @@ int art_java_test(const std::wstring& runtime_input, const std::wstring& apk_inp
         stage_palette_component(source / relative, runtime / relative, "ART bootstrap", 64 * 1024 * 1024);
         set_acl(runtime / relative, user, {a}, false, false);
     }
+    // ICU4J's original AndroidDataFiles loader uses the module layout, while
+    // native ICU retains its existing pinned common-data path. Stage identical
+    // verified source data for both consumers with read-only AppContainer ACLs.
+    stage_palette_component(source / L"icu/icudt76l.dat", runtime / L"i18n/etc/icu/icudt76l.dat", "ICU Java module data", 64 * 1024 * 1024);
+    set_acl(runtime / L"i18n/etc/icu/icudt76l.dat", user, {a}, false, false);
     if (framework_probe) {
         stage_palette_component(framework_input, runtime / L"boot/framework.jar", "Framework candidate", 128 * 1024 * 1024, &framework_sha256);
         set_acl(runtime / L"boot/framework.jar", user, {a}, false, false);
