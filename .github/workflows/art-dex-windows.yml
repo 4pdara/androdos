@@ -41,6 +41,15 @@ jobs:
         run: python3 -m py_compile scripts/art-dex-*.py scripts/*engine*.py
       - name: Install native Windows cross compiler and original dependencies
         run: |
+          # A regional Azure mirror was observed downloading MinGW at about
+          # 50 kB/s. Use Ubuntu's HTTPS endpoints; package versions and compiler
+          # contents remain part of the cache/provenance fingerprints below.
+          if [ -f /etc/apt/apt-mirrors.txt ]; then
+            echo 'https://archive.ubuntu.com/ubuntu/' | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
+          fi
+          if [ -f /etc/apt/apt-mirrors-security.txt ]; then
+            echo 'https://security.ubuntu.com/ubuntu/' | sudo tee /etc/apt/apt-mirrors-security.txt >/dev/null
+          fi
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update -qq
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends g++-mingw-w64-x86-64-posix clang-18 lld-18 llvm-18 libz-mingw-w64-dev libgtest-dev openjdk-21-jdk-headless ccache
       - name: Enable content-checked compiler caching
