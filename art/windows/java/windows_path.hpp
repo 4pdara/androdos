@@ -18,13 +18,17 @@ inline bool path(JNIEnv* env,jstring value,std::wstring& result) {
     }
     // Java's hosted Unix path vocabulary uses / on the worker's current volume.
     for(auto& c:result)if(c==L'/')c=L'\\';
+    return true;
+}
+inline DWORD absolute_path(std::wstring& result) {
+    if(result.empty())return ERROR_FILE_NOT_FOUND;
     DWORD count=GetFullPathNameW(result.c_str(),0,nullptr,nullptr);
-    if(!count){jniThrowIOException(env,EIO);return false;}
+    if(!count)return GetLastError();
     std::vector<wchar_t> absolute(count);
     auto written=GetFullPathNameW(result.c_str(),count,absolute.data(),nullptr);
-    if(!written || written>=count){jniThrowIOException(env,EIO);return false;}
+    if(!written || written>=count)return written?ERROR_FILENAME_EXCED_RANGE:GetLastError();
     result.assign(absolute.data(),written);
-    return true;
+    return ERROR_SUCCESS;
 }
 inline int error(DWORD code) {
     switch(code){case ERROR_FILE_NOT_FOUND:case ERROR_PATH_NOT_FOUND:return 2;

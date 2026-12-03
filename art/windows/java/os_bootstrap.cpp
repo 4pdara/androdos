@@ -44,6 +44,8 @@ jlong epoch(FILETIME time) {
 }
 jobject Linux_stat(JNIEnv* env,jobject,jstring name) {
     std::wstring path;if(!adr_java::path(env,name,path))return nullptr;
+    const auto path_error=adr_java::absolute_path(path);
+    if(path_error){adr_java::errno_exception(env,"stat",adr_java::error(path_error));return nullptr;}
     adr_java::File file;file.handle=CreateFileW(path.c_str(),FILE_READ_ATTRIBUTES,
         FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS,nullptr);
     if(file.handle==INVALID_HANDLE_VALUE){adr_java::errno_exception(env,"stat",adr_java::error(GetLastError()));return nullptr;}

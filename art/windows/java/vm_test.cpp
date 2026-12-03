@@ -50,6 +50,21 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunTest(
     auto file=env->NewObjectA(file_class,file_constructor,file_arg);CHECK_TEST(!clear_exception() && file);
     auto is_file=env->GetMethodID(file_class,"isFile","()Z");CHECK_TEST(!clear_exception() && is_file);
     CHECK_TEST(env->CallBooleanMethodA(file,is_file,nullptr) && !clear_exception());
+    auto length=env->GetMethodID(file_class,"length","()J");CHECK_TEST(!clear_exception() && length);
+    CHECK_TEST(env->CallLongMethodA(file,length,nullptr)>0 && !clear_exception());
+    auto readable=env->GetMethodID(file_class,"canRead","()Z");CHECK_TEST(!clear_exception() && readable);
+    CHECK_TEST(env->CallBooleanMethodA(file,readable,nullptr) && !clear_exception());
+    auto writable=env->GetMethodID(file_class,"canWrite","()Z");CHECK_TEST(!clear_exception() && writable);
+    CHECK_TEST(!env->CallBooleanMethodA(file,writable,nullptr) && !clear_exception());
+    for(const char* missing_name:{"", "./androdos-required-missing-file"}) {
+        auto name=env->NewStringUTF(missing_name);CHECK_TEST(!clear_exception() && name);
+        file_arg[0].l=name;
+        auto missing=env->NewObjectA(file_class,file_constructor,file_arg);CHECK_TEST(!clear_exception() && missing);
+        CHECK_TEST(!env->CallBooleanMethodA(missing,is_file,nullptr) && !clear_exception());
+        CHECK_TEST(env->CallLongMethodA(missing,length,nullptr)==0 && !clear_exception());
+        CHECK_TEST(!env->CallBooleanMethodA(missing,readable,nullptr) && !clear_exception());
+        env->DeleteLocalRef(missing);env->DeleteLocalRef(name);
+    }
     auto canonical=env->GetMethodID(file_class,"getCanonicalPath","()Ljava/lang/String;");CHECK_TEST(!clear_exception() && canonical);
     auto canonical_name=env->CallObjectMethodA(file,canonical,nullptr);CHECK_TEST(!clear_exception() && canonical_name);
     env->DeleteLocalRef(canonical_name);env->DeleteLocalRef(file);env->DeleteLocalRef(file_name);env->DeleteLocalRef(file_class);
