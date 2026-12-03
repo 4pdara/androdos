@@ -5,6 +5,67 @@
 #include <string>
 #include <vector>
 
+namespace {
+bool check_owned_files(JNIEnv* env,jstring name,jlong expected_size) {
+#define OWNED_CHECK(value) do {if(!(value)){std::fprintf(stderr,"ANDRODOS_OWNED_FILE_FAILURE_LINE=%d\n",__LINE__);if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();}return false;}}while(false)
+    auto expected_error=[&](const char* name,int number=0) {
+        if(!env->ExceptionCheck())return false;
+        auto error=env->ExceptionOccurred();env->ExceptionClear();auto type=env->FindClass(name);if(!type)return false;
+        bool result=env->IsInstanceOf(error,type);
+        if(result && number){auto field=env->GetFieldID(type,"errno","I");result=field && env->GetIntField(error,field)==number;}
+        env->DeleteLocalRef(error);env->DeleteLocalRef(type);return result && !env->ExceptionCheck();
+    };
+    auto raf=env->FindClass("java/io/RandomAccessFile");OWNED_CHECK(raf && !env->ExceptionCheck());
+    auto constructor=env->GetMethodID(raf,"<init>","(Ljava/lang/String;Ljava/lang/String;)V");OWNED_CHECK(constructor);
+    auto mode=env->NewStringUTF("r");OWNED_CHECK(mode);
+    jvalue open_args[2]{};open_args[0].l=name;open_args[1].l=mode;
+    auto file=env->NewObjectA(raf,constructor,open_args);OWNED_CHECK(file && !env->ExceptionCheck());
+    auto read=env->GetMethodID(raf,"readInt","()I");auto length=env->GetMethodID(raf,"length","()J");
+    auto seek=env->GetMethodID(raf,"seek","(J)V");auto position=env->GetMethodID(raf,"getFilePointer","()J");
+    auto get_fd=env->GetMethodID(raf,"getFD","()Ljava/io/FileDescriptor;");auto close=env->GetMethodID(raf,"close","()V");
+    OWNED_CHECK(read && length && seek && position && get_fd && close && !env->ExceptionCheck());
+    OWNED_CHECK(env->CallIntMethodA(file,read,nullptr)==0x504b0304 && !env->ExceptionCheck());
+    OWNED_CHECK(env->CallLongMethodA(file,length,nullptr)==expected_size && !env->ExceptionCheck());
+    OWNED_CHECK(env->CallLongMethodA(file,position,nullptr)==4 && !env->ExceptionCheck());
+    auto fd=env->CallObjectMethodA(file,get_fd,nullptr);OWNED_CHECK(fd && !env->ExceptionCheck());
+    auto linux_type=env->FindClass("libcore/io/Linux");OWNED_CHECK(linux_type);
+    auto linux_constructor=env->GetMethodID(linux_type,"<init>","()V");OWNED_CHECK(linux_constructor);
+    auto linux=env->NewObjectA(linux_type,linux_constructor,nullptr);OWNED_CHECK(linux && !env->ExceptionCheck());
+    auto pread=env->GetMethodID(linux_type,"pread","(Ljava/io/FileDescriptor;[BIIJ)I");OWNED_CHECK(pread);
+    auto bytes=env->NewByteArray(4);OWNED_CHECK(bytes);
+    jvalue pread_args[5]{};pread_args[0].l=fd;pread_args[1].l=bytes;pread_args[3].i=4;pread_args[4].j=0;
+    OWNED_CHECK(env->CallIntMethodA(linux,pread,pread_args)==4 && !env->ExceptionCheck());
+    jbyte magic[4]{};env->GetByteArrayRegion(bytes,0,4,magic);OWNED_CHECK(!env->ExceptionCheck() && magic[0]=='P' && magic[1]=='K' && magic[2]==3 && magic[3]==4);
+    OWNED_CHECK(env->CallLongMethodA(file,position,nullptr)==4 && !env->ExceptionCheck());
+    jvalue target[1]{};target[0].j=0;env->CallVoidMethodA(file,seek,target);OWNED_CHECK(!env->ExceptionCheck());
+    OWNED_CHECK(env->CallIntMethodA(file,read,nullptr)==0x504b0304 && !env->ExceptionCheck());
+    env->CallVoidMethodA(file,close,nullptr);OWNED_CHECK(!env->ExceptionCheck());
+    env->CallIntMethodA(file,read,nullptr);OWNED_CHECK(expected_error("java/io/IOException"));
+    auto invalid_mode=env->NewStringUTF("rw");OWNED_CHECK(invalid_mode);open_args[1].l=invalid_mode;
+    auto writable=env->NewObjectA(raf,constructor,open_args);OWNED_CHECK(!writable && expected_error("java/io/FileNotFoundException"));
+    auto open_native=env->GetMethodID(linux_type,"open","(Ljava/lang/String;II)Ljava/io/FileDescriptor;");
+    auto close_native=env->GetMethodID(linux_type,"close","(Ljava/io/FileDescriptor;)V");OWNED_CHECK(open_native && close_native);
+    jvalue native_args[3]{};native_args[0].l=name;
+    std::vector<jobject> descriptors;
+    for(unsigned i=0;i<256;++i){auto value=env->CallObjectMethodA(linux,open_native,native_args);OWNED_CHECK(value && !env->ExceptionCheck());descriptors.push_back(value);}
+    auto excess=env->CallObjectMethodA(linux,open_native,native_args);OWNED_CHECK(!excess && expected_error("android/system/ErrnoException",24));
+    auto fd_type=env->FindClass("java/io/FileDescriptor");OWNED_CHECK(fd_type);
+    auto fd_constructor=env->GetMethodID(fd_type,"<init>","()V");auto descriptor=env->GetFieldID(fd_type,"descriptor","I");OWNED_CHECK(fd_constructor && descriptor);
+    auto stale=env->NewObjectA(fd_type,fd_constructor,nullptr);OWNED_CHECK(stale && !env->ExceptionCheck());
+    env->SetIntField(stale,descriptor,env->GetIntField(descriptors[0],descriptor));OWNED_CHECK(!env->ExceptionCheck());
+    for(auto value:descriptors){jvalue one[1]{};one[0].l=value;env->CallVoidMethodA(linux,close_native,one);OWNED_CHECK(!env->ExceptionCheck());env->DeleteLocalRef(value);}
+    auto reopened=env->CallObjectMethodA(linux,open_native,native_args);OWNED_CHECK(reopened && !env->ExceptionCheck());
+    OWNED_CHECK(env->GetIntField(reopened,descriptor)!=env->GetIntField(stale,descriptor) && !env->ExceptionCheck());
+    pread_args[0].l=stale;env->CallIntMethodA(linux,pread,pread_args);OWNED_CHECK(expected_error("android/system/ErrnoException",9));
+    pread_args[0].l=reopened;OWNED_CHECK(env->CallIntMethodA(linux,pread,pread_args)==4 && !env->ExceptionCheck());
+    jvalue one[1]{};one[0].l=reopened;env->CallVoidMethodA(linux,close_native,one);OWNED_CHECK(!env->ExceptionCheck());
+    const jobject refs[]={raf,mode,file,fd,linux_type,linux,bytes,invalid_mode,fd_type,stale,reopened};
+    for(auto ref:refs)env->DeleteLocalRef(ref);
+    std::fputs("ANDRODOS_JAVA_FILES=read-seek-pread-close-quota-and-stale-ID-checked\n",stderr);std::fflush(stderr);return true;
+#undef OWNED_CHECK
+}
+}
+
 // Called only in an engine worker after the parent and worker validate the
 // AppContainer token. The check here also prevents direct unsandboxed invocation.
 extern "C" __declspec(dllexport) int AndroDosArtVmRunTest(
@@ -89,6 +150,7 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunTest(
     const jobject nio_refs[]={nio_path,files,attributes_type,link_option,no_options,metadata,file_key};
     for(auto ref:nio_refs)env->DeleteLocalRef(ref);
     std::fputs("ANDRODOS_JAVA_NIO=Windows-basic-metadata-checked\n",stderr);std::fflush(stderr);
+    CHECK_TEST(check_owned_files(env,file_name,java_length) && !clear_exception());
     env->DeleteLocalRef(canonical_name);env->DeleteLocalRef(file);env->DeleteLocalRef(file_name);env->DeleteLocalRef(file_class);
     auto system_streams=env->FindClass("java/lang/System");CHECK_TEST(!clear_exception() && system_streams);
     auto error_field=env->GetStaticFieldID(system_streams,"err","Ljava/io/PrintStream;");CHECK_TEST(!clear_exception() && error_field);

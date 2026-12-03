@@ -68,6 +68,8 @@ def main():
                 'Java standard output corrupted or bypassed the private binary report channel')
         require('ANDRODOS_JAVA_NIO=Windows-basic-metadata-checked' in process.stderr,'Missing actual Windows NIO metadata proof')
         result['nio_basic_metadata_verified']=True
+        require('ANDRODOS_JAVA_FILES=read-seek-pread-close-quota-and-stale-ID-checked' in process.stderr,'Missing actual owned-file lifetime and I/O proof')
+        result['owned_read_only_files_verified']=True
         result['standard_error_verified']=True
         result['standard_output_separated_from_report']=True
         proof=json.loads(process.stdout)

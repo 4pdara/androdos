@@ -45,19 +45,13 @@ jlong epoch(FILETIME time) {
     ULARGE_INTEGER ticks{};ticks.LowPart=time.dwLowDateTime;ticks.HighPart=time.dwHighDateTime;
     return static_cast<jlong>(ticks.QuadPart/10000000ULL)-11644473600LL;
 }
-jobject Linux_stat(JNIEnv* env,jobject,jstring name) {
-    std::wstring path;if(!adr_java::path(env,name,path))return nullptr;
-    const auto path_error=adr_java::absolute_path(path);
-    if(path_error){adr_java::errno_exception(env,"stat",adr_java::error(path_error));return nullptr;}
-    adr_java::File file;file.handle=CreateFileW(path.c_str(),FILE_READ_ATTRIBUTES,
-        FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS,nullptr);
-    if(file.handle==INVALID_HANDLE_VALUE){adr_java::errno_exception(env,"stat",adr_java::error(GetLastError()));return nullptr;}
+jobject file_metadata(JNIEnv* env,HANDLE handle) {
     BY_HANDLE_FILE_INFORMATION info{};FILE_BASIC_INFO basic{};FILE_STANDARD_INFO standard{};
     FILE_STORAGE_INFO storage{};
-    if(!GetFileInformationByHandle(file.handle,&info) ||
-       !GetFileInformationByHandleEx(file.handle,FileBasicInfo,&basic,sizeof(basic)) ||
-       !GetFileInformationByHandleEx(file.handle,FileStandardInfo,&standard,sizeof(standard)) ||
-       !GetFileInformationByHandleEx(file.handle,FileStorageInfo,&storage,sizeof(storage))) {
+    if(!GetFileInformationByHandle(handle,&info) ||
+       !GetFileInformationByHandleEx(handle,FileBasicInfo,&basic,sizeof(basic)) ||
+       !GetFileInformationByHandleEx(handle,FileStandardInfo,&standard,sizeof(standard)) ||
+       !GetFileInformationByHandleEx(handle,FileStorageInfo,&storage,sizeof(storage))) {
         adr_java::errno_exception(env,"stat",adr_java::error(GetLastError()));return nullptr;
     }
     // Query the admitted file handle. Volume-wide GetDiskFreeSpaceW requires
@@ -81,6 +75,16 @@ jobject Linux_stat(JNIEnv* env,jobject,jstring name) {
         static_cast<jlong>(block_size),static_cast<jlong>((standard.AllocationSize.QuadPart+511)/512));
     env->DeleteLocalRef(type);return result;
 }
+jobject Linux_stat(JNIEnv* env,jobject,jstring name) {
+    std::wstring path;if(!adr_java::path(env,name,path))return nullptr;
+    const auto path_error=adr_java::absolute_path(path);
+    if(path_error){adr_java::errno_exception(env,"stat",adr_java::error(path_error));return nullptr;}
+    adr_java::File file;file.handle=CreateFileW(path.c_str(),FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS,nullptr);
+    if(file.handle==INVALID_HANDLE_VALUE){adr_java::errno_exception(env,"stat",adr_java::error(GetLastError()));return nullptr;}
+    return file_metadata(env,file.handle);
+}
+
 jboolean Linux_access(JNIEnv* env,jobject,jstring name,jint mode) {
     if(mode&~(kR_OK|kW_OK|kX_OK)){adr_java::errno_exception(env,"access",kEINVAL);return JNI_FALSE;}
     std::wstring path;if(!adr_java::path(env,name,path))return JNI_FALSE;
@@ -175,8 +179,11 @@ JNINativeMethod methods[]={
     NATIVE_METHOD(Linux,uname,"()Landroid/system/StructUtsname;")
 };
 }
+jobject AndroDosStatFileHandle(JNIEnv* env,HANDLE handle) {return file_metadata(env,handle);}
+void AndroDosRegisterOwnedFiles(JNIEnv*);
 void register_libcore_io_Linux(JNIEnv* env) {
     jniRegisterNativeMethods(env,"libcore/io/Linux",methods,NELEM(methods));
+    AndroDosRegisterOwnedFiles(env);
 }
 
 void register_android_system_OsConstants(JNIEnv* env) {
