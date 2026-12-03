@@ -62,7 +62,7 @@ def main():
             for index,flag in enumerate(skia_flags):
                 if flag=='-I':flags+=['-I',skia_flags[index+1]]
         entries=[('jni/'+name,private/name) for name in ['android_content_res_ApkAssets.cpp','android_util_AssetManager.cpp','android_util_StringBlock.cpp','android_util_XmlBlock.cpp']]
-        entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['resource_runtime.cpp','resource_timers.cpp','resource_check.cpp','manifest_check.cpp','resources_check.cpp','resource_diagnostics.cpp']]
+        entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['resource_runtime.cpp','resource_timers.cpp','resource_check.cpp','native_resource_check.cpp','manifest_check.cpp','resources_check.cpp','resource_diagnostics.cpp']]
         entries.append(('trace-host.cpp',build/'dex/source/system/core/libcutils/trace-host.cpp'))
         if a.skia:entries.append(('windows/graphics_check.cpp',ROOT/'art/framework/windows/graphics_check.cpp'))
         def compile(entry):

@@ -6,6 +6,7 @@
 bool AndroDosResourceIsContained();
 bool AndroDosCheckManifest(JNIEnv*,jobject,jint*);
 bool AndroDosCheckResources(JNIEnv*,jobject,jint,jint,jint,jint);
+bool AndroDosCheckNativeResourceLookup(const char*,unsigned);
 
 extern "C" __declspec(dllexport) int AndroDosCheckFrameworkResources(
         JNIEnv* env,const char* framework,const char* apk) {
@@ -50,9 +51,12 @@ extern "C" __declspec(dllexport) int AndroDosCheckFrameworkResources(
     auto fixture_type=env->FindClass("com/androdos/resourcefixture/ResourceActivity");CHECK_RESOURCE(fixture_type && !env->ExceptionCheck());
     auto resource_id=env->GetStaticMethodID(fixture_type,"greetingResourceId","()I");CHECK_RESOURCE(resource_id && !env->ExceptionCheck());
     const auto generated_id=env->CallStaticIntMethodA(fixture_type,resource_id,nullptr);CHECK_RESOURCE(!env->ExceptionCheck() && (generated_id>>24)==0x7f);
+    CHECK_RESOURCE(AndroDosCheckNativeResourceLookup(apk,static_cast<unsigned>(generated_id)));
     auto app_name=env->NewStringUTF("greeting");auto app_package=env->NewStringUTF("com.androdos.resourcefixture");CHECK_RESOURCE(app_name && app_package && !env->ExceptionCheck());
     auto original_package=names[2].l;names[0].l=app_name;names[2].l=app_package;
-    CHECK_RESOURCE(env->CallIntMethodA(manager,identifier,names)==generated_id && !env->ExceptionCheck());
+    const auto looked_up=env->CallIntMethodA(manager,identifier,names);
+    std::fprintf(stderr,"ANDRODOS_MANAGED_LOOKUP=actual:%08x expected:%08x\n",static_cast<unsigned>(looked_up),static_cast<unsigned>(generated_id));std::fflush(stderr);
+    CHECK_RESOURCE(looked_up==generated_id && !env->ExceptionCheck());
     names[0].l=original_name;names[2].l=original_package;
     text_args[0].i=generated_id;auto app_text=env->CallObjectMethodA(manager,text_method,text_args);CHECK_RESOURCE(app_text && !env->ExceptionCheck() && env->IsInstanceOf(app_text,string_type));
     constexpr char expected[]="AndroDos resource 42";constexpr auto size=sizeof(expected)-1;
