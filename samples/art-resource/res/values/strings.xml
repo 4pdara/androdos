@@ -1,0 +1,7 @@
+<resources>
+  <string name="greeting">AndroDos resource 42</string>
+  <string name="increment">Increment</string>
+  <string name="counter">Count %1$d</string>
+  <item name="greeting" type="id" />
+  <item name="increment" type="id" />
+</resources>

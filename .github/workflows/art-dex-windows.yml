@@ -22,6 +22,11 @@ on:
         required: false
         default: false
         type: boolean
+      fixture_only:
+        description: Build only the signed resource APK; no engine or Windows execution
+        required: false
+        default: false
+        type: boolean
   workflow_call:
 permissions:
   contents: read
@@ -29,13 +34,32 @@ permissions:
 env:
   PYTHONUTF8: '1'
 jobs:
+  resource-apk:
+    if: github.event_name == 'workflow_dispatch' && (inputs.resource_probe || inputs.fixture_only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Build and officially sign the resource-bearing Activity APK
+        run: python3 scripts/framework-apk-fixture.py --output artifacts/windows-resource-apk
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: framework-resource-apk
+          path: |
+            artifacts/windows-resource-apk/report.json
+            artifacts/windows-resource-apk/*.log
+            artifacts/windows-resource-apk/resource-fixture.apk
+          if-no-files-found: error
   replay:
     if: github.event_name == 'workflow_dispatch' && inputs.replay_build != ''
     uses: ./.github/workflows/art-java-windows-replay.yml
     with:
       build_run: ${{ inputs.replay_build }}
   build:
-    if: inputs.replay_build == ''
+    if: inputs.replay_build == '' && !inputs.fixture_only
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:
