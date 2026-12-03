@@ -79,6 +79,20 @@ def main():
             ('#include <android-base/file.h>', '#include <android-base/file.h>\n#include <android-base/utf8.h>', 1),
             ('  fd_ = TEMP_FAILURE_RETRY(open(path.c_str(), flags, mode));',
              '#ifdef _WIN32\n  fd_ = TEMP_FAILURE_RETRY(android::base::utf8::open(path.c_str(), flags | O_BINARY, mode));\n#else\n  fd_ = TEMP_FAILURE_RETRY(open(path.c_str(), flags, mode));\n#endif', 1)])
+        # The foundation object must be compiled from the cache adaptation;
+        # patching the source later in the VM layer would retain the old object.
+        cache_patch = repo / 'art/windows/dex/file-cache.patch'
+        cache_member = 'art/libartbase/base/file_utils.cc'
+        if re.findall(r'^diff --git a/(\S+) b/\1$', cache_patch.read_text(), re.MULTILINE) != [cache_member]:
+            raise ValueError('Unexpected Windows file-cache patch members')
+        cache_source = source / cache_member
+        cache_before = digest(cache_source.read_bytes())
+        for options in (['--dry-run'], []):
+            subprocess.run(['patch', '--batch', '--fuzz=0', '-p1', *options, '-i', str(cache_patch)],
+                           cwd=source, capture_output=True, text=True, check=True)
+        report['patches'].append({'file': cache_member, 'original_sha256': cache_before,
+                                 'compiled_sha256': digest(cache_source.read_bytes()),
+                                 'patch_sha256': digest(cache_patch.read_bytes())})
         flags = json.loads((snapshot / 'generated-flags/report.json').read_text())
         if flags['mode'] != 'production' or flags['default_permission'] != 'read_only' or flags['tool'] != json.loads((repo / 'art/generator-tool.lock.json').read_text()):
             raise ValueError('Wrong original generated flags configuration')
