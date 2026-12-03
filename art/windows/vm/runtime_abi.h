@@ -29,6 +29,11 @@ template<auto Function, class Result, class... Args>
 struct SysVBridge<Function, Result (ART_RUNTIME_ABI *)(Args...) noexcept> {
     static constexpr auto pointer=Function;
 };
+template<auto Function, class Method>
+constexpr Method HostedNativeMethod(Method checked) {
+    checked.fnPtr=reinterpret_cast<void*>(SysVBridge<Function>::pointer);
+    return checked;
+}
 }
 #endif
 #else

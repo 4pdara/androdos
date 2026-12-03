@@ -106,3 +106,25 @@ Do not bypass that assertion or redefine Windows as LP64. The Windows thread-ID
 representation must preserve the managed layout, and the allocation/fault
 contracts need real native implementations. This is an initial diagnostic,
 not a complete VM port/dependency audit or a successful Windows runtime build.
+
+
+### Complete Windows interpreter link work (in progress)
+
+The Windows profile in `art/windows/vm/source-profile.json` selects 230 original
+ART runtime units plus native Windows services. It excludes Linux userfaultfd GC,
+zygote, POSIX signal control, subprocess execution and nterp. The profile uses the
+original non-generational semispace collector, explicit managed checks and the
+original switch interpreter. Compilation and DLL loading do not establish VM
+startup or Java execution.
+
+`scripts/art-vm-windows-link.py` links the verified runtime objects with original
+native loader, profile, CPU features, LZMA and LZ4 dependencies. It retains the
+three original JNI invocation exports. The GNU CRT Palette provider is isolated
+beside this VM; it must not overwrite the existing MSVC engine provider.
+
+Manual `art-dex-windows.yml` runs build this complete profile and execute
+`art-vm-load-probe.exe` on Windows 2022 and 2025. The load probe checks the real
+ART DLL, no-VM state, and native PE TLS isolation on eight threads created before
+DLL loading. Its results deliberately retain `art_vm_created=false` and
+`java_executed=false`. These are prerequisites for the pending signed APK / Java
+AppContainer acceptance test, not substitutes for it.

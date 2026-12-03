@@ -169,6 +169,27 @@ def main():
                    'output must not exist')
             require((preserved / 'sentinel').read_bytes() == b'keep', 'Existing output was deleted')
 
+            # Exercise publication after a real cache miss, then reuse offline.
+            cache_file = cache / 'test.tar.gz'
+            cache_file.unlink()
+            lock_file = repo / 'art/vm/source-inputs.lock.json'
+            lock_file.write_text(json.dumps([spec]))
+            with replace(native.urllib.request, 'urlopen', lambda *a, **kw: io.BytesIO(good)), \
+                    redirect_stdout(io.StringIO()):
+                native.snapshot(base / 'native-cache-publish', cache)
+            require(cache_file.read_bytes() == good, 'Verified archive was not cached exactly')
+            require(list(cache.iterdir()) == [cache_file], 'Cache publication left temporary files')
+            with redirect_stdout(io.StringIO()):
+                native.snapshot(base / 'native-cache-reuse', cache)
+            cases.append({'case': 'native-verified-cache-publication-and-offline-reuse', 'accepted': True})
+            cache_file.unlink()
+            changed, _ = archive([{'name': 'ok.txt', 'data': b'changed'}])
+            with replace(native.urllib.request, 'urlopen', lambda *a, **kw: io.BytesIO(changed)):
+                reject('native-rejected-tree-not-cached',
+                       lambda: native.snapshot(base / 'native-cache-bad-tree', cache), 'tree hash mismatch')
+            require(not list(cache.iterdir()), 'Rejected download entered the archive cache')
+            require(not (base / 'native-cache-bad-tree').exists(), 'Rejected cache miss retained output')
+
         # Java intentionally retains diagnostics after failure, but must never
         # publish success or a usable bootclasspath. Exercise its actual main().
         bad, _ = archive([{'name': 'ok.txt', 'data': b'changed'}])

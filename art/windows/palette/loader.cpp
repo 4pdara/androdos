@@ -6,6 +6,7 @@
 #include <cstdarg>
 #include <cstring>
 #include <cwchar>
+#include <exception>
 #include <mutex>
 #include <string>
 
