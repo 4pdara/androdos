@@ -78,6 +78,7 @@ def main():
                 if a.resources_build:
                     require('ANDRODOS_FRAMEWORK_RESOURCE=original-APK-and-framework-string-OK' in proc.stderr and 'ANDRODOS_FRAMEWORK_STAGE=Original-resource-JNI-checked' in proc.stderr,'Missing actual managed resource JNI proof')
                     require('ANDRODOS_FRAMEWORK_RESOURCE=APK-generated-ID-and-string-42' in proc.stderr,'Missing APK-defined resource and executed Java ID proof')
+                    require('ANDRODOS_FRAMEWORK_RESOURCE=original-binary-XML-launcher-manifest' in proc.stderr,'Missing actual binary-XML manifest parsing proof')
                 result['proof']=proof
         result['passed']=True
     except BaseException as e:result['error']=str(e);raise

@@ -31,7 +31,7 @@ def main():
         for row in n['outputs']:require(sha(native/'runtime'/row['file'])==row['sha256'],'Changed Java native bundle')
         private=out/'jni';shutil.copytree(sources/'source/frameworks/base/core/jni',private)
         patch=ROOT/'art/framework/windows-resource-jni.patch';members=re.findall(r'^--- a/(.+)$',patch.read_text(),re.M)
-        require(len(members)==5 and len(set(members))==5,'Unexpected JNI patch members')
+        require(len(members)==6 and len(set(members))==6,'Unexpected JNI patch members')
         changes=[]
         for name in members:require(not Path(name).is_absolute() and '..' not in Path(name).parts,'Unsafe JNI patch path');changes.append({'file':name,'original_sha256':sha(private/name)})
         for mode in [['--dry-run'],[]]:
@@ -43,8 +43,8 @@ def main():
         # The JNI macros must come from the checked Windows bootstrap patch view.
         dirs[dirs.index(build/'dex/source/libnativehelper/include_jni')]=native/'source/libnativehelper/include_jni'
         for directory in dirs:flags+=['-I',str(directory)]
-        entries=[('jni/'+name,private/name) for name in ['android_content_res_ApkAssets.cpp','android_util_AssetManager.cpp','android_util_StringBlock.cpp']]
-        entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['resource_runtime.cpp','resource_timers.cpp','resource_check.cpp']]
+        entries=[('jni/'+name,private/name) for name in ['android_content_res_ApkAssets.cpp','android_util_AssetManager.cpp','android_util_StringBlock.cpp','android_util_XmlBlock.cpp']]
+        entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['resource_runtime.cpp','resource_timers.cpp','resource_check.cpp','manifest_check.cpp']]
         entries.append(('trace-host.cpp',build/'dex/source/system/core/libcutils/trace-host.cpp'))
         def compile(entry):
             name,path=entry;target=objects/(name.replace('/','_')+'.o');cmd=flags+['-ferror-limit=5','-c',str(path),'-o',str(target)];proc=subprocess.run(cmd,capture_output=True,text=True,timeout=180);target.with_suffix('.log').write_text(proc.stdout+proc.stderr)

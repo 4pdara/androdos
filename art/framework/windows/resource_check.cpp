@@ -4,6 +4,7 @@
 #include <jni.h>
 #include <cstdio>
 bool AndroDosResourceIsContained();
+bool AndroDosCheckManifest(JNIEnv*,jobject);
 
 extern "C" __declspec(dllexport) int AndroDosCheckFrameworkResources(
         JNIEnv* env,const char* framework,const char* apk) {
@@ -28,6 +29,7 @@ extern "C" __declspec(dllexport) int AndroDosCheckFrameworkResources(
     env->CallStaticVoidMethodA(manager_type,initialize_system,initialize);CHECK_RESOURCE(!env->ExceptionCheck());
     auto apk_path=env->NewStringUTF(apk);CHECK_RESOURCE(apk_path);args[0].l=apk_path;args[1].i=0;
     auto apk_assets=env->CallStaticObjectMethodA(assets,load,args);CHECK_RESOURCE(apk_assets && !env->ExceptionCheck());
+    CHECK_RESOURCE(AndroDosCheckManifest(env,apk_assets) && !env->ExceptionCheck());
     auto constructor=env->GetMethodID(manager_type,"<init>","()V");CHECK_RESOURCE(constructor && !env->ExceptionCheck());
     auto manager=env->NewObjectA(manager_type,constructor,nullptr);CHECK_RESOURCE(manager && !env->ExceptionCheck());
     auto array=env->NewObjectArray(1,assets,nullptr);CHECK_RESOURCE(array && !env->ExceptionCheck());

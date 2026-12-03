@@ -114,6 +114,14 @@
       "destination": "frameworks/base/core/jni/android_util_StringBlock.cpp",
       "bytes": 5520,
       "sha256": "43f90676bae3258fab90745aadd6f508346a0653a00d21b1ad06db5bcbff57fa"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "core/jni/android_util_XmlBlock.cpp",
+      "destination": "frameworks/base/core/jni/android_util_XmlBlock.cpp",
+      "bytes": 13462,
+      "sha256": "e275254aedaf7b1fc8a589ddb4a27e36c3ae493f2fd8f55c877fcd11d7d5e035"
     }
   ]
 }

@@ -28,6 +28,7 @@ namespace android {
 int register_android_content_res_ApkAssets(JNIEnv*);
 int register_android_content_AssetManager(JNIEnv*);
 int register_android_content_StringBlock(JNIEnv*);
+int register_android_content_XmlBlock(JNIEnv*);
 JNIEnv* AndroidRuntime::getJNIEnv() {
     auto vm=resource_vm.load(std::memory_order_acquire);if(!vm)return nullptr;
     JNIEnv* env=nullptr;
@@ -45,6 +46,7 @@ extern "C" __declspec(dllexport) int AndroDosRegisterFrameworkResources(JNIEnv* 
     if(android::register_android_content_StringBlock(env)!=JNI_OK || env->ExceptionCheck())return 1;
     if(android::register_android_content_res_ApkAssets(env)!=JNI_OK || env->ExceptionCheck())return 1;
     if(android::register_android_content_AssetManager(env)!=JNI_OK || env->ExceptionCheck())return 1;
+    if(android::register_android_content_XmlBlock(env)!=JNI_OK || env->ExceptionCheck())return 1;
     return 0;
 }
 extern "C" __declspec(dllexport) void AndroDosClearFrameworkResourceVm() {
