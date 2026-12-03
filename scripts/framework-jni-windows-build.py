@@ -52,7 +52,9 @@ def main():
             if not proc.returncode:row['object_sha256']=sha(target)
             return row
         with concurrent.futures.ThreadPoolExecutor(max_workers=a.jobs) as pool:
-            for row in pool.map(compile,entries):report['sources'].append(row);save()
+            for row in pool.map(compile,entries):
+                report['sources'].append(row);save()
+                if row['exit']:print(json.dumps({k:row[k] for k in ['file','exit','errors']}),flush=True)
         require(all(row['exit']==0 for row in report['sources']),'Checked original resource JNI compilation failed')
         support=[]
         for row in read(build/'dex/report.json')['commands']:
