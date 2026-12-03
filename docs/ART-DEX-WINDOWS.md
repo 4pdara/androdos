@@ -137,7 +137,7 @@ It was merged as `9c2e8f244a688550a32080fc316f52cedc5500f4`. The
 load test still correctly reports no created VM and no Java execution.
 
 The next manual workflow additionally builds the seven original boot jars and
-592 original/native Java support units, then runs `art-java-test` in the
+593 original/native Java support units, then runs `art-java-test` in the
 engine's own AppContainer worker. It checks the exact SHA256 of the APK already
 signed and verified by official Android tools. This is a trusted test fixture
 path, not a general APK signature verifier or an application launcher.
@@ -156,3 +156,21 @@ DEX, not runtime API stubs. Google services and Android framework UI remain abse
 Only a successful `scripts/art-vm-windows-tests.py` result on actual Windows can
 qualify VM creation and Java execution. Cross-compilation, linking, DLL loading,
 and Linux execution remain separate evidence.
+
+### Latest Windows startup evidence (3 December 2026)
+
+The allocator regression was reproduced and corrected with original dlmalloc
+inside its owned low-4-GiB arena. Windows 2022/2025 accepted 65 allocations,
+10 arena growths and one trim; the unmodified allocator control escaped the
+arena and was rejected. The D8 boot jars also require ART's existing
+`USE_D8_DESUGAR` layout selection: the original String class-layout checks now
+pass. Neither change removes a layout or containment check.
+
+[Run 47103495731](https://github.com/4pdara/androdos/actions/runs/47103495731)
+subsequently initialized real ICU data inside AppContainer and reached original
+Java boot-class initialization, then failed on the missing
+`android.system.OsConstants.initConstants` registration. It did **not** execute
+the APK's test methods or complete VM creation. The next implementation provides
+Windows processor/page-size and read-only filesystem services, with all 568
+original hosted-profile OS constants. Its runtime qualification remains pending.
+See `art/windows/java/README.md` for the compatibility scope.
