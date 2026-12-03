@@ -339,6 +339,25 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
         icu_error = 0; initialize_icu(&icu_error);
         if (icu_error != 0) throw std::runtime_error("ICU initialization failed: " + std::to_string(icu_error));
         std::cerr << "ANDRODOS_ICU_COMMON_DATA=ready\n";
+        // Keep per-API diagnostics for bootstrap metadata failures. Query the
+        // same staged file with the worker's actual restricted token.
+        Handle metadata(CreateFileW((runtime / L"boot/core-oj.jar").c_str(), FILE_READ_ATTRIBUTES,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+            FILE_FLAG_BACKUP_SEMANTICS, nullptr));
+        const auto metadata_open_error = metadata ? ERROR_SUCCESS : GetLastError();
+        BY_HANDLE_FILE_INFORMATION metadata_info{}; FILE_BASIC_INFO metadata_basic{};
+        FILE_STANDARD_INFO metadata_standard{}; FILE_STORAGE_INFO metadata_storage{};
+        const auto info_error = GetFileInformationByHandle(metadata.get(), &metadata_info) ? ERROR_SUCCESS : GetLastError();
+        const auto basic_error = GetFileInformationByHandleEx(metadata.get(), FileBasicInfo, &metadata_basic, sizeof(metadata_basic)) ? ERROR_SUCCESS : GetLastError();
+        const auto standard_error = GetFileInformationByHandleEx(metadata.get(), FileStandardInfo, &metadata_standard, sizeof(metadata_standard)) ? ERROR_SUCCESS : GetLastError();
+        const auto storage_error = GetFileInformationByHandleEx(metadata.get(), FileStorageInfo, &metadata_storage, sizeof(metadata_storage)) ? ERROR_SUCCESS : GetLastError();
+        wchar_t metadata_root[MAX_PATH]{}; DWORD sectors = 0, sector_bytes = 0, free_clusters = 0, total_clusters = 0;
+        const auto volume_error = GetVolumePathNameW((runtime / L"boot/core-oj.jar").c_str(), metadata_root, MAX_PATH) ? ERROR_SUCCESS : GetLastError();
+        const auto disk_error = GetDiskFreeSpaceW(metadata_root, &sectors, &sector_bytes, &free_clusters, &total_clusters) ? ERROR_SUCCESS : GetLastError();
+        std::cerr << "ANDRODOS_METADATA_APIS open=" << metadata_open_error << " info=" << info_error
+            << " basic=" << basic_error << " standard=" << standard_error << " storage=" << storage_error
+            << " volume=" << volume_error << " disk=" << disk_error << " size=" << metadata_standard.EndOfFile.QuadPart
+            << " io_sector=" << metadata_storage.PhysicalBytesPerSectorForPerformance << "\n";
         const auto module = LoadLibraryExW((runtime / L"AndroDosArtVm.dll").c_str(), nullptr,
             LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
         require(module != nullptr, "Load original ART VM inside AppContainer");
