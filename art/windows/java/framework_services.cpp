@@ -95,9 +95,20 @@ void property_report(JNIEnv* env,jclass type) {
     auto method=env->GetStaticMethodID(type,"callChangeCallbacks","()V");
     if(method)env->CallStaticVoidMethodA(type,method,nullptr);
 }
-jlong uptime_nanos() {ULONGLONG value=0;QueryUnbiasedInterruptTimePrecise(&value);return static_cast<jlong>(value*100);}
+using PreciseClock=VOID (WINAPI*)(PULONGLONG);
+PreciseClock unbiased_clock=nullptr,elapsed_clock=nullptr;
+bool initialize_clocks() {
+    // These documented Windows 10+ APIs live in KernelBase. Some MinGW
+    // Kernel32 import libraries declare them without supplying import symbols.
+    // Resolve the already loaded system module, never a package-controlled DLL.
+    const auto base=GetModuleHandleW(L"kernelbase.dll");if(!base)return false;
+    unbiased_clock=reinterpret_cast<PreciseClock>(GetProcAddress(base,"QueryUnbiasedInterruptTimePrecise"));
+    elapsed_clock=reinterpret_cast<PreciseClock>(GetProcAddress(base,"QueryInterruptTimePrecise"));
+    return unbiased_clock && elapsed_clock;
+}
+jlong uptime_nanos() {ULONGLONG value=0;unbiased_clock(&value);return static_cast<jlong>(value*100);}
 jlong uptime_millis(){return uptime_nanos()/1000000;}
-jlong elapsed_nanos(){ULONGLONG value=0;QueryInterruptTimePrecise(&value);return static_cast<jlong>(value*100);}
+jlong elapsed_nanos(){ULONGLONG value=0;elapsed_clock(&value);return static_cast<jlong>(value*100);}
 jlong elapsed_millis(){return elapsed_nanos()/1000000;}
 jlong thread_micros() {
     FILETIME created{},exited{},kernel{},user{};
@@ -160,7 +171,7 @@ template<size_t N>bool bind(JNIEnv* env,const char* name,const JNINativeMethod (
 }
 }
 bool AndroDosRegisterFrameworkServices(JNIEnv* env) {
-    return bind(env,"android/os/SystemProperties",property_methods) &&
+    return initialize_clocks() && bind(env,"android/os/SystemProperties",property_methods) &&
            bind(env,"android/os/SystemClock",clock_methods) &&
            bind(env,"android/util/Log",log_methods);
 }
