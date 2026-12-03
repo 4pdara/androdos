@@ -2,6 +2,16 @@
 
 ## Active Framework continuation — 3 December 2026
 
+PR #14 is now merged as `15eddd81126556f78272e1062813cb134b3d4ee3`.
+Continue resource JNI/UI work in draft PR #15 on `codex/framework-windows`.
+Do not stop: Activity attachment, lifecycle, graphics and input still do not run.
+Read `art/framework/NATIVE-RESOURCES.md` for source/build commands and current
+runtime failures. Eight source-archive/pinned-JNI-file controls pass locally.
+Run 47197128520 at `ee29fe3` is testing the genuine system-assets initialization
+correction after Windows 47195232209 proved provider registration and APK/
+Framework loading but failed at uninitialized system assets. Every later result
+must be inspected. No resource string/UI success has been established yet.
+
 The constructor/service component subsequently passed completely on both
 Windows hosts in [47183260893](https://github.com/4pdara/androdos/actions/runs/47183260893)
 at `6920bff`. Read `docs/FRAMEWORK-WINDOWS-VALIDATION.md` and its evidence JSON.

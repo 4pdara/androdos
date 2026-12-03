@@ -19,7 +19,44 @@ units, the original map helper and 15 scalar PNG units into a static archive.
 The Windows compiler/sysroot and compatibility flags come from the complete
 ART build report. All 63 compiled locally; no native DLL, JNI registration or
 Windows resource execution is qualified by that result. Runtime flags stay
-false. These sources are not wired into the Activity probe yet.
+false. The static archive alone is not a managed resource implementation; the
+optional JNI continuation below connects it to the Activity component probe.
+
+## Active JNI bring-up
+
+PR #14 was merged as `15eddd8`; its constructor/service gate passed actual
+Windows qualification. PR #15 continues on `codex/framework-windows` so the
+source-checked compiler/core/boot caches remain usable. Reusing this branch does
+not mean the new resource work is already merged or qualified.
+
+The resource provider now builds three original JNI units (ApkAssets,
+AssetManager, StringBlock), three Windows host/check units and the original
+disabled host tracing adapter, in addition to the 63 dependency units. All 74
+native descriptors were compared with the pinned candidate; nativeIsUpToDate
+is its sole CriticalNative and uses the checked no-JNIEnv calling convention.
+The original Android FileDescriptor retains its integer descriptor layout.
+Desktop-JDK handle fields are not introduced; unported descriptor-return/load
+paths throw UnsupportedOperationException. General owned libcore FD support is
+still missing.
+
+```sh
+python3 scripts/framework-jni-windows-build.py --resources artifacts/framework-resources-windows --sources artifacts/framework-native-sources --core-build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --java-native artifacts/windows-java-native --output artifacts/framework-resource-jni --jobs 3
+gh workflow run art-dex-windows.yml --ref codex/framework-windows -f framework_probe=true -f resource_probe=true
+```
+
+Local and CI builds/linking passed. Windows run 47195232209 verified provider
+registration and actual Framework/APK loading, then failed at the public
+setApkAssets call because the system asset set had not been initialized. It did
+not verify a resource string or UI. The current correction uses the original
+createSystemAssetsInZygoteLocked entry with the packaged Framework path before
+constructing the public AssetManager. Inspect run 47197128520 for its result;
+dispatch/build alone is not evidence. Android lifecycle/UI remain false.
+
+`samples/art-resource` is a separate ordinary widget/click fixture with genuine
+English/Hebrew APK resources. `framework-apk-fixture.py` compiles it with official
+SDK tools and requires official v2 signature verification. Its fixture-only CI
+mode reports build/signature results, with execution/UI/input flags false. It
+is not yet connected to the Windows resource acceptance.
 
 The patches add a missing string header, preserve unsigned-byte locale packing
 with valid constexpr casts, and complete the map iterator's decrement/order/
