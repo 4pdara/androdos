@@ -12,6 +12,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for n in ['engine','native-build','framework','fixtures','output']:p.add_argument('--'+n,required=True)
     p.add_argument('--resources-build')
+    p.add_argument('--resource-fixture')
     a=p.parse_args();require(platform.system()=='Windows' and platform.machine().lower() in ['amd64','x86_64'],'Actual Windows x64 required')
     engine=Path(a.engine).resolve();native=Path(a.native_build).resolve();framework=Path(a.framework).resolve();fixture=Path(a.fixtures).resolve();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
     result={'passed':False,'component_probe':True,'ui_verified':False,'ordinary_apk_supported':False,'windows':platform.platform(),'cases':[]}
@@ -39,6 +40,15 @@ def main():
         else:require(not resource_dll.exists(),'Unverified resource provider in runtime bundle')
         apk=fixture/'java-fixture.apk';m=json.loads((fixture/'manifest.json').read_text())
         require(m['official_apk_v2_verified'] and any(r['file']=='java-fixture.apk' and r['sha256']==sha(apk) for r in m['files']),'Official signed APK required')
+        require(bool(a.resource_fixture)==bool(a.resources_build),'Resource JNI qualification requires the resource-bearing signed APK')
+        if a.resource_fixture:
+            fixture=Path(a.resource_fixture).resolve();m=json.loads((fixture/'report.json').read_text());apk=fixture/'resource-fixture.apk'
+            require(m['official_apk_v2_verified'] and m['resources_compiled'] and m['apk']['file']==apk.name and m['apk']['bytes']==apk.stat().st_size and m['apk']['sha256']==sha(apk),'Changed signed resource APK')
+            root=Path(__file__).resolve().parents[1];source=root/'samples/art-resource'
+            require(m['sources']==[{'file':str(f.relative_to(source)).replace('\\','/'),'sha256':sha(f)} for f in sorted(source.rglob('*')) if f.is_file()],'Changed resource fixture sources')
+            require(m['shared_fixture_sources']==[{'file':'samples/art-java/'+n,'sha256':sha(root/'samples/art-java'/n)} for n in ['Bootstrap.java','ProbeActivity.java']],'Changed shared fixture sources')
+            require('Verified using v2 scheme (APK Signature Scheme v2): true' in (fixture/'verify.log').read_text(),'Missing official resource APK signature verification')
+            result['resource_fixture_report_sha256']=sha(fixture/'report.json')
         result['apk_sha256']=sha(apk)
         class Stats(ctypes.Structure):
             _fields_=[(n,ctypes.c_uint64) for n in ['version','appcontainer','vm_created','activity_class_resolved','apk_class_resolved','activity_constructed','lifecycle_called','ui_verified','vm_destroyed','failure_line']]
@@ -67,6 +77,7 @@ def main():
                 require(proof['resources_checked'] is bool(a.resources_build),'Unexpected resource capability result')
                 if a.resources_build:
                     require('ANDRODOS_FRAMEWORK_RESOURCE=original-APK-and-framework-string-OK' in proc.stderr and 'ANDRODOS_FRAMEWORK_STAGE=Original-resource-JNI-checked' in proc.stderr,'Missing actual managed resource JNI proof')
+                    require('ANDRODOS_FRAMEWORK_RESOURCE=APK-generated-ID-and-string-42' in proc.stderr,'Missing APK-defined resource and executed Java ID proof')
                 result['proof']=proof
         result['passed']=True
     except BaseException as e:result['error']=str(e);raise
