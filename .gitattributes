@@ -1,2 +1,4 @@
 # Preserve the exact pinned AOSP bytes, including LF, on Windows checkouts.
 art/windows/palette/upstream/** -text
+samples/art-java/*.java text eol=lf
+samples/art-java/*.xml text eol=lf

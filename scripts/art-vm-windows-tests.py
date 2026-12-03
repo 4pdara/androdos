@@ -4,6 +4,7 @@ import argparse
 import ctypes
 import hashlib
 import json
+import os
 from pathlib import Path
 import platform
 import subprocess
@@ -20,7 +21,9 @@ def main():
     engine=Path(args.engine).resolve();native=Path(args.native_build).resolve();fixture=Path(args.fixtures).resolve();out=Path(args.output).resolve()
     out.mkdir(parents=True,exist_ok=False);runtime=native/'runtime';bundle=json.loads((native/'report.json').read_text())
     result={'passed':False,'java_execution_proven':False,'windows':platform.platform(),'engine_sha256':digest(engine),
-            'native_build_report_sha256':digest(native/'report.json'),'cases':[]}
+            'native_build_report_sha256':digest(native/'report.json'),
+            'native_build_run':os.environ.get('ANDRODOS_NATIVE_BUILD_RUN'),
+            'native_build_commit':os.environ.get('ANDRODOS_NATIVE_BUILD_SHA'),'cases':[]}
     def save():(out/'report.json').write_text(json.dumps(result,indent=2)+'\n')
     save()
     try:
