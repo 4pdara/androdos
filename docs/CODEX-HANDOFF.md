@@ -1,6 +1,56 @@
 # AndroDos — handoff to Codex
 
-## Active Framework continuation — 3 December 2026
+## Qualified resources and geometry — continue to real Activity/UI
+
+The complete combined Windows run passed on both Windows 2022 and 2025:
+https://github.com/4pdara/androdos/actions/runs/47232016022
+at source `810b76dd1aac0b1957ca0d555744c15e8fbb4190`, PR #15 on
+`codex/framework-windows`. Read `docs/FRAMEWORK-RESOURCES-WINDOWS-VALIDATION.md`
+and `docs/validation/windows-framework-resources-2026-12-04.json`.
+
+Actual acceptance includes signed-APK Java/GC; original resource JNI, binary
+XML launcher Manifest, generated app R ID and text; exact UTF conversion
+lengths; original Resources English/Hebrew, RTL, formatting and theme; original
+Skia CPU pixels/clip/transform/alpha/PNG; APK Java using original Matrix/RectF;
+and Windows NIO/files/mappings/directory lists, zlib and CNG digest comparison.
+AppContainer SID, host/peer denial, unlisted handle and ordinary-token rejection
+checks passed. Lifecycle, displayed UI/input, ordinary APK and Google support
+remain FALSE. Do not stop at this component; continue immediately.
+
+Key fixes: preserve full native zlib pointers under LLP64; retain exact UTF-8
+length when converting long resource package names on the hosted standard
+library; declare complete release API metadata (36/36.0/REL); implement actual
+handle-based File.list with Unicode/empty/denied controls; stage identical ICU
+source data at the original Java module path with read-only ACLs. The signed
+fixture uses Android's `values-iw` resource qualifier while Java requests he-IL.
+The original Framework deliberately adjusts he to iw; do not weaken the test
+or alter the Framework's language behavior to accommodate an invalid fixture.
+
+Optional HWUI preparation is compiled ONLY: 81 complete original CPU host
+units including output of the original source-built sysprop generator. Read
+`art/framework/HWUI-HOST.md`. It is not linked and no Java Bitmap/Canvas/UI
+execution has been established. Source-built Minikin and the remaining real
+host graphics dependency closure, reviewed JNI bridges, Activity context /
+attachment / lifecycle, actual window presentation and input are next.
+
+Preserve source snapshots and old build evidence; do not rewrite hashes to
+admit stale artifacts. Keep the same branch after merge to retain scoped build
+caches. The full Windows acceptance must continue to run after changes. The
+archived alpha remains preserved; no release has been published. Framework
+binary-candidate complete source correspondence remains unestablished and
+requires a qualified source rebuild before distribution.
+
+## Archived bring-up observations before the complete pass
+
+PR #14 is now merged as `15eddd81126556f78272e1062813cb134b3d4ee3`.
+Continue resource JNI/UI work in draft PR #15 on `codex/framework-windows`.
+Do not stop: Activity attachment, lifecycle, graphics and input still do not run.
+Read `art/framework/NATIVE-RESOURCES.md` for source/build commands and current
+runtime failures. Eight source-archive/pinned-JNI-file controls pass locally.
+Run 47197128520 at `ee29fe3` is testing the genuine system-assets initialization
+correction after Windows 47195232209 proved provider registration and APK/
+Framework loading but failed at uninitialized system assets. Every later result
+must be inspected. No resource string/UI success has been established yet.
 
 The constructor/service component subsequently passed completely on both
 Windows hosts in [47183260893](https://github.com/4pdara/androdos/actions/runs/47183260893)
@@ -8,8 +58,9 @@ at `6920bff`. Read `docs/FRAMEWORK-WINDOWS-VALIDATION.md` and its evidence JSON.
 Activity lifecycle and UI are still false. Continue to real Activity attachment,
 resources, graphics and input without stopping at this component.
 
-The independent resource preparation compiles 63 original units into a static
-archive locally; it is not linked into JNI or Windows-qualified yet. Reproduce
+The original dependency preparation compiles 63 units into a static archive.
+It is now linked into the contained JNI provider; the complete resource
+acceptance still fails as described at the top of this checkpoint. Reproduce
 with `art/framework/NATIVE-RESOURCES.md`. Its tree-locked sources and patches
 never change the original cached snapshots. A boot-library cache now preserves
 provenance/hash validation; the old local `artifacts/windows-vm-java` report is

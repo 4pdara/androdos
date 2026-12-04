@@ -1,0 +1,25 @@
+--- a/RecordingCanvas.h
++++ b/RecordingCanvas.h
+@@ -66 +66 @@
+-    const uint8_t type : 8;
++    const uint32_t type : 8;
+--- a/FrameInfo.h
++++ b/FrameInfo.h
+@@ -16,6 +16,7 @@
+ #ifndef FRAMEINFO_H_
+ #define FRAMEINFO_H_
+ 
++#include <limits>
+ #include <cutils/compiler.h>
+ #include <memory.h>
+ #include <utils/Timers.h>
+--- a/AnimatorManager.h
++++ b/AnimatorManager.h
+@@ -16,6 +16,7 @@
+ #ifndef ANIMATORMANAGER_H
+ #define ANIMATORMANAGER_H
+ 
++#include <stdint.h>
+ #include <cutils/compiler.h>
+ #include <utils/StrongPointer.h>
+ 

@@ -1,0 +1,166 @@
+--- a/graphics_jni_helpers.h
++++ b/graphics_jni_helpers.h
+@@ -18,6 +18,7 @@
+ #define GRAPHICS_JNI_HELPERS
+ 
+ #include <log/log.h>
++#include <nativehelper/jni_macros.h>
+ #include <nativehelper/JNIPlatformHelp.h>
+ #include <nativehelper/scoped_local_ref.h>
+ #include <nativehelper/scoped_utf_chars.h>
+@@ -28,7 +29,7 @@
+ // and they need all the JNI methods to have JNIEnv* and jclass/jobject as their first two arguments.
+ // The following macro allows to have those arguments when compiling for host while omitting them when
+ // compiling for Android.
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(ANDRODOS_ART_CRITICAL_JNI)
+ #define CRITICAL_JNI_PARAMS
+ #define CRITICAL_JNI_PARAMS_COMMA
+ #else
+--- a/Graphics.cpp
++++ b/Graphics.cpp
+@@ -357,6 +357,8 @@
+ }
+ 
+ // See enum values in GraphicsJNI.h
++#if !defined(ANDRODOS_GEOMETRY_ONLY)
++// Bitmap/Canvas helpers are not part of the geometry bootstrap closure.
+ jint GraphicsJNI::colorTypeToLegacyBitmapConfig(SkColorType colorType) {
+     switch (colorType) {
+         case kRGBA_F16_SkColorType:
+@@ -781,6 +783,8 @@
+ 
+ ////////////////////////////////////////////////////////////////////////////////
+ 
++#endif  // !ANDRODOS_GEOMETRY_ONLY
++
+ int register_android_graphics_Graphics(JNIEnv* env)
+ {
+     jmethodID m;
+@@ -806,6 +810,10 @@
+     gPointF_xFieldID = GetFieldIDOrDie(env, gPointF_class, "x", "F");
+     gPointF_yFieldID = GetFieldIDOrDie(env, gPointF_class, "y", "F");
+ 
++#if defined(ANDRODOS_GEOMETRY_ONLY)
++    // Only geometry entry points are advertised by this bootstrap profile.
++    return 0;
++#else
+     gBitmapRegionDecoder_class = MakeGlobalRefOrDie(env, FindClassOrDie(env, "android/graphics/BitmapRegionDecoder"));
+     gBitmapRegionDecoder_constructorMethodID = GetMethodIDOrDie(env, gBitmapRegionDecoder_class, "<init>", "(J)V");
+ 
+@@ -880,4 +888,5 @@
+     gRunInfo_clusterCount = GetFieldIDOrDie(env, gRunInfo_class, "mClusterCount", "I");
+ 
+     return 0;
+-}
++#endif
++}
+--- a/android_graphics_Matrix.cpp
++++ b/android_graphics_Matrix.cpp
+@@ -70,7 +70,7 @@
+     }
+ 
+     static jboolean mapRect__RectFRectF(JNIEnv* env, jobject clazz,
+-            jlong matrixHandle, jobjectArray dst, jobject src) {
++            jlong matrixHandle, jobject dst, jobject src) {
+         SkMatrix* matrix = reinterpret_cast<SkMatrix*>(matrixHandle);
+         SkRect dst_, src_;
+         GraphicsJNI::jrectf_to_rect(env, src, &src_);
+@@ -327,55 +327,53 @@
+ 
+ static const JNINativeMethod methods[] = {
+     // ------- @FastNative below here ---------------
+-    {"nMapPoints","(J[FI[FIIZ)V", (void*) SkMatrixGlue::mapPoints},
+-    {"nMapRect","(JLandroid/graphics/RectF;Landroid/graphics/RectF;)Z",
+-            (void*) SkMatrixGlue::mapRect__RectFRectF},
+-    {"nSetRectToRect","(JLandroid/graphics/RectF;Landroid/graphics/RectF;I)Z",
+-            (void*) SkMatrixGlue::setRectToRect},
+-    {"nSetPolyToPoly","(J[FI[FII)Z", (void*) SkMatrixGlue::setPolyToPoly},
+-    {"nGetValues","(J[F)V", (void*) SkMatrixGlue::getValues},
+-    {"nSetValues","(J[F)V", (void*) SkMatrixGlue::setValues},
++    MAKE_JNI_FAST_NATIVE_METHOD("nMapPoints", "(J[FI[FIIZ)V", SkMatrixGlue::mapPoints),
++    MAKE_JNI_FAST_NATIVE_METHOD("nMapRect", "(JLandroid/graphics/RectF;Landroid/graphics/RectF;)Z", SkMatrixGlue::mapRect__RectFRectF),
++    MAKE_JNI_FAST_NATIVE_METHOD("nSetRectToRect", "(JLandroid/graphics/RectF;Landroid/graphics/RectF;I)Z", SkMatrixGlue::setRectToRect),
++    MAKE_JNI_FAST_NATIVE_METHOD("nSetPolyToPoly", "(J[FI[FII)Z", SkMatrixGlue::setPolyToPoly),
++    MAKE_JNI_FAST_NATIVE_METHOD("nGetValues", "(J[F)V", SkMatrixGlue::getValues),
++    MAKE_JNI_FAST_NATIVE_METHOD("nSetValues", "(J[F)V", SkMatrixGlue::setValues),
+ 
+     // ------- @CriticalNative below here ---------------
+-    {"nIsIdentity","(J)Z", (void*) SkMatrixGlue::isIdentity},
+-    {"nIsAffine","(J)Z", (void*) SkMatrixGlue::isAffine},
+-    {"nRectStaysRect","(J)Z", (void*) SkMatrixGlue::rectStaysRect},
+-    {"nReset","(J)V", (void*) SkMatrixGlue::reset},
+-    {"nSet","(JJ)V", (void*) SkMatrixGlue::set},
+-    {"nSetTranslate","(JFF)V", (void*) SkMatrixGlue::setTranslate},
+-    {"nSetScale","(JFFFF)V", (void*) SkMatrixGlue::setScale__FFFF},
+-    {"nSetScale","(JFF)V", (void*) SkMatrixGlue::setScale__FF},
+-    {"nSetRotate","(JFFF)V", (void*) SkMatrixGlue::setRotate__FFF},
+-    {"nSetRotate","(JF)V", (void*) SkMatrixGlue::setRotate__F},
+-    {"nSetSinCos","(JFFFF)V", (void*) SkMatrixGlue::setSinCos__FFFF},
+-    {"nSetSinCos","(JFF)V", (void*) SkMatrixGlue::setSinCos__FF},
+-    {"nSetSkew","(JFFFF)V", (void*) SkMatrixGlue::setSkew__FFFF},
+-    {"nSetSkew","(JFF)V", (void*) SkMatrixGlue::setSkew__FF},
+-    {"nSetConcat","(JJJ)V", (void*) SkMatrixGlue::setConcat},
+-    {"nPreTranslate","(JFF)V", (void*) SkMatrixGlue::preTranslate},
+-    {"nPreScale","(JFFFF)V", (void*) SkMatrixGlue::preScale__FFFF},
+-    {"nPreScale","(JFF)V", (void*) SkMatrixGlue::preScale__FF},
+-    {"nPreRotate","(JFFF)V", (void*) SkMatrixGlue::preRotate__FFF},
+-    {"nPreRotate","(JF)V", (void*) SkMatrixGlue::preRotate__F},
+-    {"nPreSkew","(JFFFF)V", (void*) SkMatrixGlue::preSkew__FFFF},
+-    {"nPreSkew","(JFF)V", (void*) SkMatrixGlue::preSkew__FF},
+-    {"nPreConcat","(JJ)V", (void*) SkMatrixGlue::preConcat},
+-    {"nPostTranslate","(JFF)V", (void*) SkMatrixGlue::postTranslate},
+-    {"nPostScale","(JFFFF)V", (void*) SkMatrixGlue::postScale__FFFF},
+-    {"nPostScale","(JFF)V", (void*) SkMatrixGlue::postScale__FF},
+-    {"nPostRotate","(JFFF)V", (void*) SkMatrixGlue::postRotate__FFF},
+-    {"nPostRotate","(JF)V", (void*) SkMatrixGlue::postRotate__F},
+-    {"nPostSkew","(JFFFF)V", (void*) SkMatrixGlue::postSkew__FFFF},
+-    {"nPostSkew","(JFF)V", (void*) SkMatrixGlue::postSkew__FF},
+-    {"nPostConcat","(JJ)V", (void*) SkMatrixGlue::postConcat},
+-    {"nInvert","(JJ)Z", (void*) SkMatrixGlue::invert},
+-    {"nMapRadius","(JF)F", (void*) SkMatrixGlue::mapRadius},
+-    {"nEquals", "(JJ)Z", (void*) SkMatrixGlue::equals}
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nIsIdentity", "(J)Z", SkMatrixGlue::isIdentity),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nIsAffine", "(J)Z", SkMatrixGlue::isAffine),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nRectStaysRect", "(J)Z", SkMatrixGlue::rectStaysRect),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nReset", "(J)V", SkMatrixGlue::reset),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nSet", "(JJ)V", SkMatrixGlue::set),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nSetTranslate", "(JFF)V", SkMatrixGlue::setTranslate),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nSetScale", "(JFFFF)V", SkMatrixGlue::setScale__FFFF),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nSetScale", "(JFF)V", SkMatrixGlue::setScale__FF),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nSetRotate", "(JFFF)V", SkMatrixGlue::setRotate__FFF),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nSetRotate", "(JF)V", SkMatrixGlue::setRotate__F),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nSetSinCos", "(JFFFF)V", SkMatrixGlue::setSinCos__FFFF),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nSetSinCos", "(JFF)V", SkMatrixGlue::setSinCos__FF),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nSetSkew", "(JFFFF)V", SkMatrixGlue::setSkew__FFFF),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nSetSkew", "(JFF)V", SkMatrixGlue::setSkew__FF),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nSetConcat", "(JJJ)V", SkMatrixGlue::setConcat),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nPreTranslate", "(JFF)V", SkMatrixGlue::preTranslate),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nPreScale", "(JFFFF)V", SkMatrixGlue::preScale__FFFF),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nPreScale", "(JFF)V", SkMatrixGlue::preScale__FF),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nPreRotate", "(JFFF)V", SkMatrixGlue::preRotate__FFF),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nPreRotate", "(JF)V", SkMatrixGlue::preRotate__F),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nPreSkew", "(JFFFF)V", SkMatrixGlue::preSkew__FFFF),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nPreSkew", "(JFF)V", SkMatrixGlue::preSkew__FF),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nPreConcat", "(JJ)V", SkMatrixGlue::preConcat),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nPostTranslate", "(JFF)V", SkMatrixGlue::postTranslate),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nPostScale", "(JFFFF)V", SkMatrixGlue::postScale__FFFF),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nPostScale", "(JFF)V", SkMatrixGlue::postScale__FF),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nPostRotate", "(JFFF)V", SkMatrixGlue::postRotate__FFF),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nPostRotate", "(JF)V", SkMatrixGlue::postRotate__F),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nPostSkew", "(JFFFF)V", SkMatrixGlue::postSkew__FFFF),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nPostSkew", "(JFF)V", SkMatrixGlue::postSkew__FF),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nPostConcat", "(JJ)V", SkMatrixGlue::postConcat),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nInvert", "(JJ)Z", SkMatrixGlue::invert),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nMapRadius", "(JF)F", SkMatrixGlue::mapRadius),
++    MAKE_JNI_CRITICAL_NATIVE_METHOD("nEquals", "(JJ)Z", SkMatrixGlue::equals)
+ };
+ 
+ static const JNINativeMethod extra_methods[] = {
+-        {"nGetNativeFinalizer", "()J", (void*)SkMatrixGlue::getNativeFinalizer},
+-        {"nCreate", "(J)J", (void*)SkMatrixGlue::create},
++        MAKE_JNI_NATIVE_METHOD("nGetNativeFinalizer", "()J", SkMatrixGlue::getNativeFinalizer),
++        MAKE_JNI_NATIVE_METHOD("nCreate", "(J)J", SkMatrixGlue::create),
+ };
+ 
+ static jclass sClazz;

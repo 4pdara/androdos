@@ -197,11 +197,18 @@ def main():
                 run(link+[*map(str,inputs+support+[helperlib,runtime/'AndroDosIcu.dll.a']+imports+[exports]),
                           str(Path(flags[2].split('=',1)[1])/'lib/libz.a'),'-lws2_32','-o',str(runtime/filename)],log)
             result['system_imports']={}
+            native_symbols=[]
             for path in list(runtime.glob('*.dll'))+list(runtime.glob('*.so')):
                 headers=run(['x86_64-w64-mingw32-objdump','-p',str(path)],log)
                 require('HIGHLOW' not in headers and all(flag in headers for flag in ['HIGH_ENTROPY_VA','DYNAMIC_BASE','NX_COMPAT']),
                         'Unsafe relocations or missing ASLR/NX: '+path.name)
                 result['system_imports'][path.name]=re.findall(r'DLL Name: ([^\r\n]+)',headers)
+                if path.name in ['AndroDosArtVm.dll','libjavacore.so','libopenjdk.so']:
+                    image_base=int(re.search(r'\bImageBase\s+([0-9a-fA-F]+)',headers).group(1),16)
+                    symbols=subprocess.check_output(['x86_64-w64-mingw32-nm','-n','-C','--defined-only',str(path)],text=True)
+                    native_symbols.append({'module':path.name,'sha256':digest(path),'image_base':image_base,'code':[{'rva':int(address,16)-image_base,'name':name} for address,name in re.findall(r'^([0-9a-fA-F]+) [Tt] (.+)$',symbols,re.M) if int(address,16)>=image_base]})
+            symbols_path=out/'native-symbols.json';symbols_path.write_text(json.dumps(native_symbols,indent=2)+'\n')
+            result['native_symbols_sha256']=digest(symbols_path)
         java_root=Path(args.java_build).resolve();java_report,jars,_=host.java_inputs(java_root)
         (runtime/'boot').mkdir();(runtime/'icu').mkdir()
         for row in jars:shutil.copyfile(java_root/row['file'],runtime/'boot'/(row['name']+'.jar'))

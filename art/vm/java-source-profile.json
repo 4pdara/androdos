@@ -237,5 +237,42 @@
     "Original aconfig production generator mode uses deliberately all-disabled read_only defaults, not release flag values.",
     "Three locked prebuilt jars are compile-only bootstrap dependencies. All seven final runtime jars are built from pinned implementation sources.",
     "The original core-oj filegroup includes three upstream lambda factory definitions. D8 desugars language lambdas; javac emits inline string concatenation."
+  ],
+  "host_patches": [
+    {
+      "file": "libcore/ojluni/src/main/java/sun/nio/fs/DefaultFileSystemProvider.java",
+      "original_sha256": "86551c785d7c32bc6adda3d0558746578d22c6d0fe9ceb2a06240547c3610b2a",
+      "patched_sha256": "591bce5bf782c1e5c1d35fca6c1c7734cddaae6cc147e9329428f907acb62695",
+      "edits": [
+        {
+          "old": "        throw new AssertionError(\"Platform not recognized\");",
+          "new": "        // AndroDos: Windows ACL-backed current-volume path provider.\n        if (osname.startsWith(\"Windows\"))\n            return createProvider(\"sun.nio.fs.AndroDosFileSystemProvider\");\n        throw new AssertionError(\"Platform not recognized\");"
+        }
+      ]
+    },
+    {
+      "file": "libcore/luni/src/main/java/java/security/security.properties",
+      "resource": true,
+      "original_sha256": "880f2ffa230610ba13f3b32e640a09726eaddf62d9eecc95d163aea928e90f2f",
+      "patched_sha256": "694c6e8a16fc6651dfc6469013362b658ce72d2087711ad8055b7acae4015a58",
+      "edits": [
+        {
+          "old": "# Android's provider of OpenSSL backed implementations\nsecurity.provider.1=com.android.org.conscrypt.OpenSSLProvider\n# Android's version of the CertPathValidator and CertPathBuilder\nsecurity.provider.2=sun.security.provider.CertPathProvider\n# Android's stripped down BouncyCastle provider\nsecurity.provider.3=com.android.org.bouncycastle.jce.provider.BouncyCastleProvider\n# Android's provider of OpenSSL backed implementations\nsecurity.provider.4=com.android.org.conscrypt.JSSEProvider",
+          "new": "# AndroDos hosted profile: source-built Java cryptography implementations.\n# Native Conscrypt/JSSE are not registered until their Windows port is qualified.\nsecurity.provider.1=com.androdos.host.crypto.SourceDigestProvider\nsecurity.provider.2=com.android.org.bouncycastle.jce.provider.BouncyCastleProvider\nsecurity.provider.3=sun.security.provider.CertPathProvider"
+        }
+      ]
+    }
+  ],
+  "host_sources": [
+    {
+      "file": "art/windows/java/managed/sun/nio/fs/AndroDosFileSystemProvider.java",
+      "selection": "core-oj",
+      "sha256": "0d17a44400bd3223a1bb91cf17da06dcf3a53f114e8c0465a0deace1adb9c7cc"
+    },
+    {
+      "file": "art/windows/java/managed/com/androdos/host/crypto/SourceDigestProvider.java",
+      "selection": "bouncycastle",
+      "sha256": "4d92b70647a5c01f3e38143444d05d28de184fbe2ccbf82b724c779a5ca18122"
+    }
   ]
 }

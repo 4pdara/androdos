@@ -33,7 +33,9 @@ struct Property {const char* name;const char* value;};
 // In particular no build fingerprint, security patch claim or Google property.
 constexpr Property properties[]={
     {"ro.build.version.sdk","36"},
+    {"ro.build.version.sdk_full","36.0"},
     {"ro.build.version.codename","REL"},
+    {"ro.build.version.all_codenames","REL"},
     {"ro.build.version.release","16"},
     {"ro.product.cpu.abi","x86_64"},
     {"ro.product.cpu.abilist","x86_64"},
@@ -194,6 +196,16 @@ bool AndroDosCheckFrameworkServices(JNIEnv* env) {
     const bool rejected=env->IsInstanceOf(denied,security);
     env->DeleteLocalRef(security);env->DeleteLocalRef(denied);env->DeleteLocalRef(value);env->DeleteLocalRef(key);env->DeleteLocalRef(type);
     if(!rejected || env->ExceptionCheck())return false;
+    type=env->FindClass("android/os/Build$VERSION");if(!type)return false;
+    auto sdk_field=env->GetStaticFieldID(type,"SDK_INT","I");if(!sdk_field)return false;
+    auto full_field=env->GetStaticFieldID(type,"SDK_INT_FULL","I");if(!full_field)return false;
+    auto resource_field=env->GetStaticFieldID(type,"RESOURCES_SDK_INT","I");if(!resource_field)return false;
+    auto active_field=env->GetStaticFieldID(type,"ACTIVE_CODENAMES","[Ljava/lang/String;");if(!active_field)return false;
+    auto active=static_cast<jobjectArray>(env->GetStaticObjectField(type,active_field));if(!active)return false;
+    const bool version_checked=env->GetStaticIntField(type,sdk_field)==36 && env->GetStaticIntField(type,full_field)==3600000
+        && env->GetStaticIntField(type,resource_field)==36 && env->GetArrayLength(active)==0;
+    env->DeleteLocalRef(active);
+    env->DeleteLocalRef(type);if(!version_checked || env->ExceptionCheck())return false;
     type=env->FindClass("android/os/SystemClock");if(!type)return false;
     auto uptime=env->GetStaticMethodID(type,"uptimeMillis","()J");if(!uptime)return false;
     auto elapsed=env->GetStaticMethodID(type,"elapsedRealtime","()J");if(!elapsed)return false;

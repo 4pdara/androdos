@@ -322,6 +322,7 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
         require(SetCurrentDirectoryW(runtime.c_str()) != FALSE, "Set ART runtime directory");
         for (const auto& [name, value] : std::vector<std::pair<std::wstring, fs::path>>{
                 {L"ANDROID_ART_ROOT", L"."}, {L"ANDROID_ROOT", L"."},
+                {L"ANDROID_I18N_ROOT", L"i18n"}, {L"ANDROID_TZDATA_ROOT", L"tzdata"},
                 {L"ANDROID_DATA", L"../first"}, {L"ICU_DATA", L"icu"}})
             require(SetEnvironmentVariableW(name.c_str(), value.c_str()) != FALSE, "Set isolated ART configuration");
         // Map packaged ICU data with Unicode Win32 APIs. ICU's Win32 fallback
@@ -470,7 +471,7 @@ static std::wstring quote(const std::wstring& text) {
     }
     result.append(slashes * 2, L'\\'); return result + L"\"";
 }
-static std::vector<wchar_t> environment(const fs::path& temporary, bool positive_control, bool java = false) {
+static std::vector<wchar_t> environment(const fs::path& temporary, bool positive_control, bool java = false, bool resources = false) {
     std::vector<std::wstring> entries;
     for (const auto name : {L"SystemRoot", L"windir", L"SystemDrive", L"USERPROFILE", L"LOCALAPPDATA", L"APPDATA"}) {
         const auto n = GetEnvironmentVariableW(name, nullptr, 0);
@@ -483,7 +484,9 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         // CRT getenv() can retain its process-start snapshot. Configure both
         // CRT and Win32 consumers through the original environment block.
         entries.push_back(L"ANDROID_ART_ROOT=."); entries.push_back(L"ANDROID_ROOT=.");
+        entries.push_back(L"ANDROID_I18N_ROOT=i18n"); entries.push_back(L"ANDROID_TZDATA_ROOT=tzdata");
         entries.push_back(L"ANDROID_DATA=../first"); entries.push_back(L"ICU_DATA=icu");
+        if (resources) entries.push_back(L"ANDRODOS_FRAMEWORK_RESOURCES=1");
     }
     // Only the native positive control receives this synthetic value. Never
     // copy the controller's full environment into a guest process.
@@ -548,6 +551,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         JOB_OBJECT_LIMIT_PROCESS_MEMORY | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION;
     limits.BasicLimitInformation.ActiveProcessLimit = 1;
     const bool framework_probe = java && fs::is_regular_file(guest_file.parent_path() / L"boot/framework.jar");
+    const bool resources = framework_probe && fs::is_regular_file(guest_file.parent_path() / L"AndroDosFrameworkResources.dll");
     limits.ProcessMemoryLimit = (framework_probe ? 512 : 256) * 1024 * 1024;
     require(SetInformationJobObject(job.get(), JobObjectExtendedLimitInformation, &limits, sizeof(limits)) != FALSE, "Set job limits");
     SIZE_T size = 0;
@@ -572,7 +576,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         {L"--unlisted-handle", std::to_wstring(reinterpret_cast<uintptr_t>(unlisted))}};
     for (const auto& [key, value] : values) command += L" " + key + L" " + quote(value);
     if (java) command += L" --report-handle " + std::to_wstring(reinterpret_cast<uintptr_t>(write.get()));
-    auto env = environment(own.parent_path(), profile == nullptr, java);
+    auto env = environment(own.parent_path(), profile == nullptr, java, resources);
     STARTUPINFOEXW startup{}; startup.StartupInfo.cb = sizeof(startup);
     startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
     startup.StartupInfo.hStdInput = input.get(); startup.StartupInfo.hStdOutput = java ? output_write.get() : write.get(); startup.StartupInfo.hStdError = java ? error_write.get() : write.get();
@@ -667,11 +671,19 @@ int art_java_test(const std::wstring& runtime_input, const std::wstring& apk_inp
     const auto user = user_sid(), a = sid_text(first.sid), b = sid_text(second.sid);
     const auto runtime = root / L"runtime", data = root / L"first", other = root / L"second";
     fs::create_directories(runtime / L"boot"); fs::create_directories(runtime / L"icu");
+    fs::create_directories(runtime / L"i18n/etc/icu");
+    // Synthetic directory controls belong only to this trusted-fixture runner.
+    const auto listing_empty = runtime / L"tzdata/androdos-directory-fixture-שלום";
+    const auto listing_denied = runtime / L"tzdata/denied-directory-fixture";
+    fs::create_directories(listing_empty); fs::create_directories(listing_denied);
+    { std::ofstream file(listing_denied / L"canary.txt"); file << "AndroDos synthetic listing canary"; }
     fs::create_directories(data); fs::create_directories(other);
     set_acl(root, user, {a, b}, false, true);
     set_acl(data, user, {a}, true, true); set_acl(other, user, {b}, true, true);
-    for (const auto& directory : {runtime, runtime / L"boot", runtime / L"icu"})
+    for (const auto& directory : {runtime, runtime / L"boot", runtime / L"icu", runtime / L"i18n", runtime / L"i18n/etc", runtime / L"i18n/etc/icu", runtime / L"tzdata", listing_empty})
         set_acl(directory, user, {a}, false, true);
+    set_acl(listing_denied, user, {}, false, true);
+    set_acl(listing_denied / L"canary.txt", user, {}, false, false);
     const auto exe = runtime / L"AndroDos.Engine.exe";
     fs::copy_file(executable_path(), exe); set_acl(exe, user, {a}, false, false);
     std::vector<fs::path> files = {L"AndroDosArtVm.dll", L"AndroDos.ArtPalette.System.dll",
@@ -682,9 +694,20 @@ int art_java_test(const std::wstring& runtime_input, const std::wstring& apk_inp
         stage_palette_component(source / relative, runtime / relative, "ART bootstrap", 64 * 1024 * 1024);
         set_acl(runtime / relative, user, {a}, false, false);
     }
+    // ICU4J's original AndroidDataFiles loader uses the module layout, while
+    // native ICU retains its existing pinned common-data path. Stage identical
+    // verified source data for both consumers with read-only AppContainer ACLs.
+    stage_palette_component(source / L"icu/icudt76l.dat", runtime / L"i18n/etc/icu/icudt76l.dat", "ICU Java module data", 64 * 1024 * 1024);
+    set_acl(runtime / L"i18n/etc/icu/icudt76l.dat", user, {a}, false, false);
     if (framework_probe) {
         stage_palette_component(framework_input, runtime / L"boot/framework.jar", "Framework candidate", 128 * 1024 * 1024, &framework_sha256);
         set_acl(runtime / L"boot/framework.jar", user, {a}, false, false);
+    }
+    const bool resource_probe = framework_probe && fs::is_regular_file(source / L"AndroDosFrameworkResources.dll");
+    if (resource_probe) {
+        const auto destination = runtime / L"AndroDosFrameworkResources.dll";
+        stage_palette_component(source / L"AndroDosFrameworkResources.dll", destination, "Framework resource JNI", 64 * 1024 * 1024);
+        set_acl(destination, user, {a}, false, false);
     }
     const auto apk = runtime / L"fixture.apk";
     stage_palette_component(apk_input, apk, "signed Java fixture", 16 * 1024 * 1024, &expected_sha256);
@@ -714,6 +737,7 @@ int art_java_test(const std::wstring& runtime_input, const std::wstring& apk_inp
             << ",\"vm_created\":" << (f.vm_created ? "true" : "false") << ",\"activity_class_resolved\":" << (f.activity_class_resolved ? "true" : "false")
             << ",\"apk_class_resolved\":" << (f.apk_class_resolved ? "true" : "false") << ",\"activity_constructed\":" << (f.activity_constructed ? "true" : "false")
             << ",\"vm_destroyed\":" << (f.vm_destroyed ? "true" : "false")
+            << ",\"resources_checked\":" << (resource_probe ? "true" : "false")
             << ",\"lifecycle_called\":false,\"ui_verified\":false,\"ordinary_apk_supported\":false,\"google_services_supported\":false}\n";
         return passed ? 0 : 1;
     }

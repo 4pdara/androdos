@@ -11,6 +11,8 @@ def require(v,m):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     for n in ['engine','native-build','framework','fixtures','output']:p.add_argument('--'+n,required=True)
+    p.add_argument('--resources-build')
+    p.add_argument('--resource-fixture')
     a=p.parse_args();require(platform.system()=='Windows' and platform.machine().lower() in ['amd64','x86_64'],'Actual Windows x64 required')
     engine=Path(a.engine).resolve();native=Path(a.native_build).resolve();framework=Path(a.framework).resolve();fixture=Path(a.fixtures).resolve();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
     result={'passed':False,'component_probe':True,'ui_verified':False,'ordinary_apk_supported':False,'windows':platform.platform(),'cases':[]}
@@ -25,8 +27,29 @@ def main():
         require(bundle['linked'],'Linked native ART required')
         for row in bundle['outputs']:
             require(sha(native/'runtime'/row['file'])==row['sha256'],'Changed native bundle')
+        resource_dll=native/'runtime/AndroDosFrameworkResources.dll'
+        if a.resources_build:
+            resources=Path(a.resources_build).resolve();resource_report=json.loads((resources/'report.json').read_text());resource_file=resources/resource_report['output']['file']
+            require(resource_report['linked'] and sha(resource_file)==resource_report['output']['sha256'] and sha(resource_dll)==resource_report['output']['sha256'],'Changed source-built resource provider')
+            result['resource_build_report_sha256']=sha(resources/'report.json')
+            result['native_cpu_raster_requested']=bool(resource_report.get('graphics_inputs'))
+            provider=ctypes.WinDLL(str(resource_dll),winmode=0x100|0x800)
+            register=provider.AndroDosRegisterFrameworkResources;register.argtypes=[ctypes.c_void_p];register.restype=ctypes.c_int
+            check=provider.AndroDosCheckFrameworkResources;check.argtypes=[ctypes.c_void_p,ctypes.c_char_p,ctypes.c_char_p];check.restype=ctypes.c_int
+            require(register(1)==64 and check(1,b'unused',b'unused')==64,'Ordinary-token resource entry admitted JNI')
+            result['cases'].append({'case':'ordinary-token-resource-provider-rejected','passed':True});save()
+        else:require(not resource_dll.exists(),'Unverified resource provider in runtime bundle')
         apk=fixture/'java-fixture.apk';m=json.loads((fixture/'manifest.json').read_text())
         require(m['official_apk_v2_verified'] and any(r['file']=='java-fixture.apk' and r['sha256']==sha(apk) for r in m['files']),'Official signed APK required')
+        require(bool(a.resource_fixture)==bool(a.resources_build),'Resource JNI qualification requires the resource-bearing signed APK')
+        if a.resource_fixture:
+            fixture=Path(a.resource_fixture).resolve();m=json.loads((fixture/'report.json').read_text());apk=fixture/'resource-fixture.apk'
+            require(m['official_apk_v2_verified'] and m['resources_compiled'] and m['apk']['file']==apk.name and m['apk']['bytes']==apk.stat().st_size and m['apk']['sha256']==sha(apk),'Changed signed resource APK')
+            root=Path(__file__).resolve().parents[1];source=root/'samples/art-resource'
+            require(sorted(m['sources'],key=lambda row:row['file'])==sorted([{'file':f.relative_to(source).as_posix(),'sha256':sha(f)} for f in source.rglob('*') if f.is_file()],key=lambda row:row['file']),'Changed resource fixture sources')
+            require(m['shared_fixture_sources']==[{'file':'samples/art-java/'+n,'sha256':sha(root/'samples/art-java'/n)} for n in ['Bootstrap.java','ProbeActivity.java']],'Changed shared fixture sources')
+            require('Verified using v2 scheme (APK Signature Scheme v2): true' in (fixture/'verify.log').read_text(),'Missing official resource APK signature verification')
+            result['resource_fixture_report_sha256']=sha(fixture/'report.json')
         result['apk_sha256']=sha(apk)
         class Stats(ctypes.Structure):
             _fields_=[(n,ctypes.c_uint64) for n in ['version','appcontainer','vm_created','activity_class_resolved','apk_class_resolved','activity_constructed','lifecycle_called','ui_verified','vm_destroyed','failure_line']]
@@ -52,6 +75,18 @@ def main():
                     require(proof.get(n) is True,'Missing actual Framework component proof: '+n)
                 require(proof['appcontainer']==1 and proof['host_read']==proof['peer_read']==-5 and proof['unlisted_handle_exposed']==0,'Framework isolation failed')
                 require(proof['ui_verified'] is False and proof['ordinary_apk_supported'] is False and proof['lifecycle_called'] is False,'Constructor probe claimed an Activity UI')
+                require(proof['resources_checked'] is bool(a.resources_build),'Unexpected resource capability result')
+                if a.resources_build:
+                    require('ANDRODOS_FRAMEWORK_RESOURCE=original-UTF-conversion-exact-length-and-roundtrip' in proc.stderr and 'ANDRODOS_FRAMEWORK_RESOURCE=original-native-resource-name-lookup' in proc.stderr,'Missing exact UTF length and native resource lookup proof')
+                    if result['native_cpu_raster_requested']:
+                        require('ANDRODOS_FRAMEWORK_GRAPHICS=Skia-CPU-pixels-clip-transform-alpha-PNG-roundtrip' in proc.stderr,'Missing actual contained native CPU raster proof')
+                        result['native_cpu_raster_verified']=True
+                        require('ANDRODOS_FRAMEWORK_GRAPHICS=original-Java-Matrix-transform-inverse-RectF-and-rejections' in proc.stderr,'Missing original managed Matrix JNI proof')
+                        result['java_geometry_verified']=True
+                    require('ANDRODOS_FRAMEWORK_RESOURCE=original-APK-and-framework-string-OK' in proc.stderr and 'ANDRODOS_FRAMEWORK_STAGE=Original-resource-JNI-checked' in proc.stderr,'Missing actual managed resource JNI proof')
+                    require('ANDRODOS_FRAMEWORK_RESOURCE=APK-generated-ID-and-string-42' in proc.stderr,'Missing APK-defined resource and executed Java ID proof')
+                    require('ANDRODOS_FRAMEWORK_RESOURCE=original-binary-XML-launcher-manifest' in proc.stderr,'Missing actual binary-XML manifest parsing proof')
+                    require('ANDRODOS_FRAMEWORK_RESOURCE=Resources-English-Hebrew-format-and-theme' in proc.stderr,'Missing actual managed Resources locale/format/theme proof')
                 result['proof']=proof
         result['passed']=True
     except BaseException as e:result['error']=str(e);raise

@@ -1,0 +1,51 @@
+{
+  "source_commit": "6a2f1daf77bd6ef1b0ccbe365e071164a708af27",
+  "run": "https://github.com/4pdara/androdos/actions/runs/47202984459",
+  "overall_run_conclusion": "failure",
+  "java_stage_windows_2022": "success",
+  "java_stage_windows_2025": "success",
+  "nio_basic_metadata_verified": true,
+  "windows_2022_java_report_sha256": "1910fc254dff1b6af223f88e8d15608693dedca64d91597f8bf800986f32f69e",
+  "resource_stage": "Failed at the then-unregistered libcore.io.Linux.open while loading Java security resources from a JAR.",
+  "owned_files_qualified": false,
+  "lifecycle_called": false,
+  "ui_verified": false,
+  "ordinary_apk_supported": false,
+  "google_services_supported": false,
+  "continuation": "Read-only file mappings and high-address zlib/raw-DEFLATE acceptance passed the mandatory signed-Java AppContainer step on both Windows hosts in 47214472448. The complete resource run failed later at missing native Conscrypt; the source Java digest provider port is under Windows qualification.",
+  "owned_files_qualification": {
+    "run": "https://github.com/4pdara/androdos/actions/runs/47206312351",
+    "source_commit": "6fcf520d26cbebd19db5580f6bfb9b0ede06a74d",
+    "windows_2022_java_stage": "success",
+    "windows_2025_java_stage": "success",
+    "overall_run_conclusion": "failure",
+    "checks": [
+      "read",
+      "seek",
+      "pread-preserves-position",
+      "closed-read-rejection",
+      "write-mode-rejection",
+      "256-file-quota",
+      "stale-ID-rejection",
+      "new-ID-remains-readable"
+    ]
+  },
+  "mappings_and_zlib_qualification": {
+    "run": "https://github.com/4pdara/androdos/actions/runs/47214472448",
+    "source_commit": "b7452424fe38db2e973c3d2dcadc99c339bcecb3",
+    "overall_run_conclusion": "failure",
+    "windows_2022_java_stage": "success",
+    "windows_2025_java_stage": "success",
+    "checks": [
+      "owned-offset-read-only-mapping",
+      "128-view-quota-and-release",
+      "mapping-remains-readable-after-file-close",
+      "forged-and-wrong-length-unmap-rejected",
+      "Deflater-and-Inflater-pointers-above-4GiB",
+      "wrapped-zlib-and-raw-DEFLATE-roundtrip",
+      "reset-and-corrupt-stream-rejection"
+    ],
+    "windows_2022_java_report_sha256": "60436b5ec751d858443e626c2458fa29e410942b2770b3049189af041f185be8",
+    "windows_2025_java_report_sha256": "40cc853dbf8ff9105a5b924d02bd6e51127937195ef185303728e517ec8afa07"
+  }
+}

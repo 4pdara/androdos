@@ -17,6 +17,21 @@ on:
         required: false
         default: false
         type: boolean
+      resource_probe:
+        description: Build original resource JNI and check real managed resource loading (requires framework_probe)
+        required: false
+        default: false
+        type: boolean
+      fixture_only:
+        description: Build only the signed resource APK; no engine or Windows execution
+        required: false
+        default: false
+        type: boolean
+      graphics_probe:
+        description: Qualify original native CPU Skia pixels in AppContainer (requires resource_probe)
+        required: false
+        default: false
+        type: boolean
   workflow_call:
 permissions:
   contents: read
@@ -24,13 +39,32 @@ permissions:
 env:
   PYTHONUTF8: '1'
 jobs:
+  resource-apk:
+    if: github.event_name == 'workflow_dispatch' && (inputs.resource_probe || inputs.fixture_only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Build and officially sign the resource-bearing Activity APK
+        run: python3 scripts/framework-apk-fixture.py --output artifacts/windows-resource-apk
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: framework-resource-apk
+          path: |
+            artifacts/windows-resource-apk/report.json
+            artifacts/windows-resource-apk/*.log
+            artifacts/windows-resource-apk/resource-fixture.apk
+          if-no-files-found: error
   replay:
     if: github.event_name == 'workflow_dispatch' && inputs.replay_build != ''
     uses: ./.github/workflows/art-java-windows-replay.yml
     with:
       build_run: ${{ inputs.replay_build }}
   build:
-    if: inputs.replay_build == ''
+    if: inputs.replay_build == '' && !inputs.fixture_only
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:
@@ -39,6 +73,12 @@ jobs:
           persist-credentials: false
       - name: Validate Python syntax
         run: python3 -m py_compile scripts/art-dex-*.py scripts/*engine*.py
+      - name: Require Framework mode for resource JNI qualification
+        if: github.event_name == 'workflow_dispatch' && inputs.resource_probe
+        run: test '${{ inputs.framework_probe }}' = true
+      - name: Require resource mode for native CPU graphics qualification
+        if: github.event_name == 'workflow_dispatch' && inputs.graphics_probe
+        run: test '${{ inputs.resource_probe }}' = true
       - name: Install native Windows cross compiler and original dependencies
         run: |
           # A regional Azure mirror was observed downloading MinGW at about
@@ -169,18 +209,77 @@ jobs:
           path: artifacts/compiler-cache
           key: windows-art-compiler-v1-${{ github.sha }}
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: github.event_name == 'workflow_dispatch' && inputs.resource_probe
+        with:
+          path: artifacts/framework-native-cache
+          key: framework-native-originals-${{ hashFiles('art/framework/native-inputs.lock.json') }}
+      - name: Build original resource implementations and checked Windows JNI
+        if: github.event_name == 'workflow_dispatch' && inputs.resource_probe
+        run: |
+          python3 scripts/framework-native-source-tests.py
+          python3 scripts/framework-native-sources.py --cache artifacts/framework-native-cache --output artifacts/windows-framework-native-sources
+          python3 scripts/framework-resources-windows-build.py --sources artifacts/windows-framework-native-sources --snapshot artifacts/windows-art-snapshot --core-build artifacts/windows-vm --output artifacts/windows-framework-resources --jobs 3
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: github.event_name == 'workflow_dispatch' && inputs.graphics_probe
+        with:
+          path: artifacts/framework-graphics-cache
+          key: framework-graphics-originals-${{ hashFiles('art/framework/graphics-inputs.lock.json') }}
+      - name: Verify original graphics sources
+        if: github.event_name == 'workflow_dispatch' && inputs.graphics_probe
+        run: python3 scripts/framework-native-sources.py --profile graphics --cache artifacts/framework-graphics-cache --output artifacts/windows-framework-graphics-sources
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: github.event_name == 'workflow_dispatch' && inputs.graphics_probe
+        id: graphics-libraries
+        with:
+          path: |
+            artifacts/windows-framework-skia
+            artifacts/windows-framework-fonts
+            artifacts/windows-framework-codecs
+          key: framework-graphics-libraries-${{ steps.native-toolchain.outputs.fingerprint }}-${{ hashFiles('artifacts/windows-vm/report.json', 'artifacts/windows-framework-resources/report.json', 'artifacts/windows-framework-graphics-sources/report.json', 'scripts/framework-skia-windows-build.py', 'scripts/framework-fonts-windows-build.py', 'scripts/framework-codecs-windows-build.py', 'art/framework/graphics-inputs.lock.json', 'art/framework/windows-jpeg.patch') }}
+      - name: Compile original CPU graphics, fonts and image codecs
+        if: github.event_name == 'workflow_dispatch' && inputs.graphics_probe && steps.graphics-libraries.outputs.cache-hit != 'true'
+        run: |
+          python3 scripts/framework-skia-windows-build.py --sources artifacts/windows-framework-graphics-sources --resource-sources artifacts/windows-framework-native-sources --resources artifacts/windows-framework-resources --core-build artifacts/windows-vm --output artifacts/windows-framework-skia --jobs 3
+          python3 scripts/framework-fonts-windows-build.py --sources artifacts/windows-framework-graphics-sources --resource-sources artifacts/windows-framework-native-sources --resources artifacts/windows-framework-resources --core-build artifacts/windows-vm --output artifacts/windows-framework-fonts --jobs 3
+          python3 scripts/framework-codecs-windows-build.py --sources artifacts/windows-framework-graphics-sources --core-build artifacts/windows-vm --output artifacts/windows-framework-codecs --jobs 3
+      - name: Link the checked original resource provider
+        if: github.event_name == 'workflow_dispatch' && inputs.resource_probe
+        run: |
+          python3 scripts/framework-jni-windows-build.py --resources artifacts/windows-framework-resources --sources artifacts/windows-framework-native-sources --core-build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --java-native artifacts/windows-java-native --output artifacts/windows-framework-resource-jni --jobs 3 ${{ inputs.graphics_probe && '--graphics-sources artifacts/windows-framework-graphics-sources --skia artifacts/windows-framework-skia --fonts artifacts/windows-framework-fonts --codecs artifacts/windows-framework-codecs' || '' }}
+          cp artifacts/windows-framework-resource-jni/runtime/AndroDosFrameworkResources.dll artifacts/windows-java-native/runtime/
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
         with:
           path: artifacts/framework-input-cache
           key: android-framework-candidate-${{ hashFiles('art/framework/inputs.lock.json') }}
+      - name: Check hosted lexical paths without claiming Windows execution
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          mkdir -p artifacts/hosted-path-classes
+          /usr/lib/jvm/java-21-openjdk-amd64/bin/javac --patch-module java.base=art/windows/java/managed:tests/java -d artifacts/hosted-path-classes art/windows/java/managed/sun/nio/fs/AndroDosFileSystemProvider.java tests/java/AndroDosPathTest.java
+          /usr/lib/jvm/java-21-openjdk-amd64/bin/java --patch-module java.base=artifacts/hosted-path-classes -m java.base/sun.nio.fs.AndroDosPathTest
       - name: Check Framework importer and APK architecture controls
         if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
         run: |
           python3 scripts/framework-dex-tests.py
           python3 scripts/apk-abi-tests.py
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
+        id: framework-conversion
+        with:
+          path: artifacts/framework-conversion-cache
+          key: framework-d8-v1-${{ steps.boot-inputs.outputs.key }}-${{ hashFiles('art/framework/inputs.lock.json', 'scripts/framework-dex-build.py', 'scripts/art-vm-java.py') }}
       - name: Audit and convert the pinned Framework implementation candidate
         if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
-        run: python3 scripts/framework-dex-build.py --java-build artifacts/windows-vm-java --cache artifacts/framework-input-cache --output artifacts/windows-framework --java /usr/lib/jvm/java-21-openjdk-amd64/bin/java
+        run: python3 scripts/framework-dex-build.py --java-build artifacts/windows-vm-java --cache artifacts/framework-input-cache --output artifacts/windows-framework --java /usr/lib/jvm/java-21-openjdk-amd64/bin/java ${{ steps.framework-conversion.outputs.cache-hit == 'true' && '--reuse-dex artifacts/framework-conversion-cache' || '' }}
+      - name: Preserve only successful audited Framework conversions
+        if: github.event_name == 'workflow_dispatch' && inputs.framework_probe && steps.framework-conversion.outputs.cache-hit != 'true'
+        run: cp -a artifacts/windows-framework artifacts/framework-conversion-cache
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: github.event_name == 'workflow_dispatch' && inputs.framework_probe && steps.framework-conversion.outputs.cache-hit != 'true'
+        with:
+          path: artifacts/framework-conversion-cache
+          key: framework-d8-v1-${{ steps.boot-inputs.outputs.key }}-${{ hashFiles('art/framework/inputs.lock.json', 'scripts/framework-dex-build.py', 'scripts/art-vm-java.py') }}
       - name: Build genuine Android ELF acceptance fixtures
         run: |
           python3 scripts/audit-engine-aosp.py --output artifacts/engine-fixtures/aosp-source-audit.json --checkout-dir artifacts/aosp-source-cache
@@ -191,12 +290,28 @@ jobs:
         with:
           name: art-dex-windows-build
           path: |
+            artifacts/windows-framework-resource-jni
+            artifacts/windows-framework-graphics-sources/report.json
+            artifacts/windows-framework-graphics-sources/source-manifest.json
+            artifacts/windows-framework-skia/report.json
+            artifacts/windows-framework-skia/objects/*.log
+            artifacts/windows-framework-fonts/report.json
+            artifacts/windows-framework-fonts/objects/*.log
+            artifacts/windows-framework-codecs/report.json
+            artifacts/windows-framework-codecs/*.log
+            artifacts/windows-framework-codecs/objects/*.log
+            artifacts/windows-framework-resources/report.json
+            artifacts/windows-framework-resources/*.log
+            artifacts/windows-framework-resources/objects/*.log
+            artifacts/windows-framework-native-sources/report.json
+            artifacts/windows-framework-native-sources/source-manifest.json
             artifacts/windows-framework/report.json
             artifacts/windows-framework/class-origins.json
             artifacts/windows-framework/d8.log
             artifacts/windows-framework/runtime/framework.jar
             artifacts/windows-vm/report.json
             artifacts/windows-java-native/report.json
+            artifacts/windows-java-native/native-symbols.json
             artifacts/windows-java-native/*.log
             artifacts/windows-java-native/generated/*.cpp
             artifacts/windows-java-native/generated/*.inc
@@ -235,7 +350,8 @@ jobs:
             artifacts/engine-fixtures
           if-no-files-found: error
   windows:
-    needs: build
+    needs: [build, resource-apk]
+    if: always() && needs.build.result == 'success' && (needs.resource-apk.result == 'success' || needs.resource-apk.result == 'skipped')
     strategy:
       fail-fast: false
       matrix:
@@ -250,6 +366,11 @@ jobs:
         with:
           name: art-dex-windows-build
           path: artifacts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: github.event_name == 'workflow_dispatch' && inputs.resource_probe
+        with:
+          name: framework-resource-apk
+          path: artifacts/windows-resource-apk
       - name: Load the complete original ART DLL and test late-loaded PE TLS
         if: github.event_name == 'workflow_dispatch'
         shell: python
@@ -321,24 +442,63 @@ jobs:
           assert proof['passed'] and proof['low4g_owned'] and proof['oversize_rejected'] and proof['morecore_grows'] > 0, proof
       - name: Run native Windows DEX verification, Unicode and malformed-input controls
         run: python scripts/art-dex-windows-tests.py --probe artifacts/windows-dex/androdos-art-dex-probe.exe --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-dex-results
-      - name: Build and test the independent Windows x64 engine
+      - name: Fingerprint the Windows engine build environment
+        id: engine-image
+        shell: python
+        run: |
+          import hashlib, os, subprocess
+          image = os.environ.get('ImageVersion')
+          if not image:
+              raise RuntimeError('Hosted Windows image identity required for engine cache')
+          compiler = subprocess.check_output([os.path.join(os.environ['ProgramFiles(x86)'], 'Microsoft Visual Studio', 'Installer', 'vswhere.exe'), '-latest', '-property', 'installationVersion'])
+          versions = image.encode() + compiler + subprocess.check_output(['cmake', '--version']) + os.getcwd().encode()
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write('fingerprint=' + hashlib.sha256(versions).hexdigest() + '\n')
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        id: engine-binaries
+        with:
+          path: |
+            build-engine/Release/*.exe
+            build-engine/Release/*.dll
+            build-engine/CTestTestfile.cmake
+            build-engine/art-palette/Release/*.exe
+            build-engine/art-palette/Release/*.dll
+            build-engine/art-palette/CTestTestfile.cmake
+          key: windows-engine-x64-${{ matrix.os }}-${{ steps.engine-image.outputs.fingerprint }}-${{ hashFiles('engine/**', 'art/windows/palette/**') }}
+      - name: Build the independent Windows x64 engine
+        if: steps.engine-binaries.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           cmake -S engine -B build-engine -A x64
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build build-engine --config Release --parallel 2
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Test the independent Windows x64 engine with current native DEX
+        shell: pwsh
+        run: |
           Copy-Item -LiteralPath artifacts/windows-dex/AndroDos.ArtDex.dll -Destination build-engine/Release
           ctest --test-dir build-engine -C Release --output-on-failure
           exit $LASTEXITCODE
+      - name: Preserve qualified engine binaries before Framework experiments
+        if: steps.engine-binaries.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            build-engine/Release/*.exe
+            build-engine/Release/*.dll
+            build-engine/CTestTestfile.cmake
+            build-engine/art-palette/Release/*.exe
+            build-engine/art-palette/Release/*.dll
+            build-engine/art-palette/CTestTestfile.cmake
+          key: windows-engine-x64-${{ matrix.os }}-${{ steps.engine-image.outputs.fingerprint }}-${{ hashFiles('engine/**', 'art/windows/palette/**') }}
       - name: Run actual signed-APK Java through ART inside the engine AppContainer
         if: github.event_name == 'workflow_dispatch'
         run: python scripts/art-vm-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-java-results
-      - name: Verify original DEX and signed APK from Android ELF inside AppContainer
-        run: python scripts/engine-smoke.py --engine build-engine/Release/AndroDos.Engine.exe --fixtures artifacts/engine-fixtures --arch x64 --art-dex --output artifacts/dex-engine-results
       - name: Probe actual Framework Activity construction inside AppContainer
         if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
-        run: python scripts/framework-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-framework-results
+        run: python scripts/framework-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-framework-results ${{ inputs.resource_probe && '--resources-build artifacts/windows-framework-resource-jni --resource-fixture artifacts/windows-resource-apk' || '' }}
+      - name: Verify original DEX and signed APK from Android ELF inside AppContainer
+        run: python scripts/engine-smoke.py --engine build-engine/Release/AndroDos.Engine.exe --fixtures artifacts/engine-fixtures --arch x64 --art-dex --output artifacts/dex-engine-results
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

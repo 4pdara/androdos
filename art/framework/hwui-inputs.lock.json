@@ -1,0 +1,204 @@
+{
+  "schema": 1,
+  "purpose": "Original host HWUI dependency headers/source preparation only; no runtime or UI claim.",
+  "archives": [
+    {
+      "project": "platform/frameworks/native",
+      "commit": "2827a4a16b0340ecd07c2d5a6c89991799b362bb",
+      "subdirectory": "libs/ui",
+      "destination": "frameworks/native/libs/ui",
+      "archive": "frameworks-native-libs-ui.tar.gz",
+      "url": "https://android.googlesource.com/platform/frameworks/native/+archive/2827a4a16b0340ecd07c2d5a6c89991799b362bb/libs/ui.tar.gz",
+      "tree_sha256": "d9b13cf4b88f509c6dedb273ec4b29aafe3b8fa0f5c2d332fcbb566ccd9eef44",
+      "observed_archive_sha256": "d5295033aa9fadcf418d33e6646e671ca4af04f32d55d8376822b8ec8b4b1165",
+      "max_archive_bytes": 33554432
+    },
+    {
+      "project": "platform/frameworks/native",
+      "commit": "2827a4a16b0340ecd07c2d5a6c89991799b362bb",
+      "subdirectory": "libs/math/include",
+      "destination": "frameworks/native/libs/math/include",
+      "archive": "frameworks-native-libs-math-include.tar.gz",
+      "url": "https://android.googlesource.com/platform/frameworks/native/+archive/2827a4a16b0340ecd07c2d5a6c89991799b362bb/libs/math/include.tar.gz",
+      "tree_sha256": "c3ab7ba45bd987ebf08a942cce5a01d5118fc1188d4f4f84079d2cb49d260678",
+      "observed_archive_sha256": "df595534bcd6ff1419f042cec4a29b609487227409d3f222131aa9ea24797122",
+      "max_archive_bytes": 33554432
+    },
+    {
+      "project": "platform/frameworks/native",
+      "commit": "2827a4a16b0340ecd07c2d5a6c89991799b362bb",
+      "subdirectory": "libs/nativewindow",
+      "destination": "frameworks/native/libs/nativewindow",
+      "archive": "frameworks-native-libs-nativewindow.tar.gz",
+      "url": "https://android.googlesource.com/platform/frameworks/native/+archive/2827a4a16b0340ecd07c2d5a6c89991799b362bb/libs/nativewindow.tar.gz",
+      "tree_sha256": "4c70f1d66033f4eec937c345e2372b7d3d84da0287f78d6be6b1780ea239c09b",
+      "observed_archive_sha256": "c7dfdb2d909372ebc2a559baa26ba90c34360baffc0a58a4d27cd3acbb45b650",
+      "max_archive_bytes": 33554432
+    },
+    {
+      "project": "platform/frameworks/native",
+      "commit": "2827a4a16b0340ecd07c2d5a6c89991799b362bb",
+      "subdirectory": "libs/nativebase",
+      "destination": "frameworks/native/libs/nativebase",
+      "archive": "frameworks-native-libs-nativebase.tar.gz",
+      "url": "https://android.googlesource.com/platform/frameworks/native/+archive/2827a4a16b0340ecd07c2d5a6c89991799b362bb/libs/nativebase.tar.gz",
+      "tree_sha256": "e86b76b7fc3b734cc13b80447846d288f9ca29b7de53df5dd2204b2ff624f7d4",
+      "observed_archive_sha256": "754dbbff957e5aa985cec3a9e2235bf595e5430bc9c5aa63e506c57058618d64",
+      "max_archive_bytes": 33554432
+    },
+    {
+      "project": "platform/frameworks/native",
+      "commit": "2827a4a16b0340ecd07c2d5a6c89991799b362bb",
+      "subdirectory": "libs/nativedisplay",
+      "destination": "frameworks/native/libs/nativedisplay",
+      "archive": "frameworks-native-libs-nativedisplay.tar.gz",
+      "url": "https://android.googlesource.com/platform/frameworks/native/+archive/2827a4a16b0340ecd07c2d5a6c89991799b362bb/libs/nativedisplay.tar.gz",
+      "tree_sha256": "ebf0ede1d8114f6f9f46449e14127f3018b2c8d9ae82b87f8c9dc2486c88fff0",
+      "observed_archive_sha256": "890a52a20a34464e6f91457913578546e7c4ad8b349fda882f93d1990f3d2733",
+      "max_archive_bytes": 33554432
+    },
+    {
+      "project": "platform/frameworks/native",
+      "commit": "2827a4a16b0340ecd07c2d5a6c89991799b362bb",
+      "subdirectory": "libs/arect",
+      "destination": "frameworks/native/libs/arect",
+      "archive": "frameworks-native-libs-arect.tar.gz",
+      "url": "https://android.googlesource.com/platform/frameworks/native/+archive/2827a4a16b0340ecd07c2d5a6c89991799b362bb/libs/arect.tar.gz",
+      "tree_sha256": "5bb9ba97f0b0c37f82cad884183bed618ba297abc23f1632e341a33ed9217224",
+      "observed_archive_sha256": "c6d86866cd4c3453680a9b8fd96126b5748f0d4506df887fdd71df3e3646f757",
+      "max_archive_bytes": 33554432
+    },
+    {
+      "project": "platform/external/vulkan-headers",
+      "commit": "7e80b474147eb0c6a9464c2e867ae6ba277a3102",
+      "subdirectory": "include",
+      "destination": "external/vulkan-headers/include",
+      "archive": "external-vulkan-headers-include.tar.gz",
+      "url": "https://android.googlesource.com/platform/external/vulkan-headers/+archive/7e80b474147eb0c6a9464c2e867ae6ba277a3102/include.tar.gz",
+      "tree_sha256": "77c75e347a0ca9e19225b1213451412eb0424813ba525eda68fdad6c9b36ea25",
+      "observed_archive_sha256": "015cb504b79b83c3cd7129de8e4c3d3f3b6651c0776f7e6b35ae72ba32987731",
+      "max_archive_bytes": 33554432
+    },
+    {
+      "project": "platform/frameworks/native",
+      "commit": "2827a4a16b0340ecd07c2d5a6c89991799b362bb",
+      "subdirectory": "opengl/include",
+      "destination": "frameworks/native/opengl/include",
+      "archive": "frameworks-native-opengl-include.tar.gz",
+      "url": "https://android.googlesource.com/platform/frameworks/native/+archive/2827a4a16b0340ecd07c2d5a6c89991799b362bb/opengl/include.tar.gz",
+      "tree_sha256": "8e1d0eccc914122d51c6d287e223c47a79144bd5c1e244bd1635816441331b05",
+      "observed_archive_sha256": "498630a42cf20009e6712abc1f6b8f7e5a926758ecae3f48ff5638c04d6714a9",
+      "max_archive_bytes": 33554432
+    },
+    {
+      "project": "platform/frameworks/native",
+      "commit": "2827a4a16b0340ecd07c2d5a6c89991799b362bb",
+      "subdirectory": "include/private",
+      "destination": "frameworks/native/include/private",
+      "archive": "frameworks-native-include-private.tar.gz",
+      "url": "https://android.googlesource.com/platform/frameworks/native/+archive/2827a4a16b0340ecd07c2d5a6c89991799b362bb/include/private.tar.gz",
+      "tree_sha256": "62116bd131fa1d04adfa029acdef02db50ea55614459e71a3ca33725fed0524a",
+      "observed_archive_sha256": "f9b38a3f4e86ea475fd03b685b3785fbf47884549efa51682dc4c2836cb9190a",
+      "max_archive_bytes": 33554432
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "subdirectory": "native/android/include",
+      "destination": "frameworks/base/native/android/include",
+      "archive": "frameworks-base-native-android-include.tar.gz",
+      "url": "https://android.googlesource.com/platform/frameworks/base/+archive/99b01a65cc4c104933788b3143285ab6bae65827/native/android/include.tar.gz",
+      "tree_sha256": "d9a0c9f3a810159fbdc1c604ecc630895d60bda6f2a64a52922d5f3915a4d715",
+      "observed_archive_sha256": "67d1fd5450c7ab50f2ced159e6d5ed7a8280cf7bc05346e61b74a7e8e46a425b",
+      "max_archive_bytes": 33554432
+    },
+    {
+      "project": "platform/hardware/libhardware",
+      "commit": "cd2b68d71a1dd9a45668ddd9a507000ccd7ff114",
+      "subdirectory": "include_all",
+      "destination": "hardware/libhardware/include_all",
+      "archive": "hardware-libhardware-include_all.tar.gz",
+      "url": "https://android.googlesource.com/platform/hardware/libhardware/+archive/cd2b68d71a1dd9a45668ddd9a507000ccd7ff114/include_all.tar.gz",
+      "tree_sha256": "678adebe4033cd2124d040d5d5496a9d6d0f4588a1165c922361b6557ce607d1",
+      "observed_archive_sha256": "fc2034dcc5797ab554d53f9a90bc7ff6fdcff765f3f38564521aa8bf9448b200",
+      "max_archive_bytes": 33554432
+    },
+    {
+      "project": "platform/system/tools/sysprop",
+      "commit": "5612a6cb5b56b654f6cd4f1c955606b732a62710",
+      "subdirectory": "include",
+      "destination": "system/tools/sysprop/include",
+      "archive": "system-tools-sysprop-include.tar.gz",
+      "url": "https://android.googlesource.com/platform/system/tools/sysprop/+archive/5612a6cb5b56b654f6cd4f1c955606b732a62710/include.tar.gz",
+      "tree_sha256": "290075d86cdb3e1e1704e2170c150465dd6ed71e68206f124543d27f04b64bf8",
+      "observed_archive_sha256": "db8a01cda09224e3deffc723631c5a2792c190705f51847aa7a60d1aaaf9f502",
+      "max_archive_bytes": 33554432
+    }
+  ],
+  "files": [
+    {
+      "project": "platform/frameworks/native",
+      "commit": "2827a4a16b0340ecd07c2d5a6c89991799b362bb",
+      "file": "libs/gui/include/gui/TraceUtils.h",
+      "destination": "frameworks/native/libs/gui/include/gui/TraceUtils.h",
+      "bytes": 2146,
+      "sha256": "a5942a7159120c6d7c583386a37be262c1323aa399677d3ba9090b4f285c8ab4"
+    },
+    {
+      "project": "platform/system/tools/sysprop",
+      "commit": "5612a6cb5b56b654f6cd4f1c955606b732a62710",
+      "file": "Android.bp",
+      "destination": "system/tools/sysprop/Android.bp",
+      "bytes": 2858,
+      "sha256": "f9c6fd71f84c742110f50f70eb470f9d1e04b9667ba3714018342565718729ac"
+    },
+    {
+      "project": "platform/system/tools/sysprop",
+      "commit": "5612a6cb5b56b654f6cd4f1c955606b732a62710",
+      "file": "CodeWriter.cpp",
+      "destination": "system/tools/sysprop/CodeWriter.cpp",
+      "bytes": 1825,
+      "sha256": "74f1a731e677c4e2ea5fad7eeb9e44f3f40de0c8f1eef3a1ad1b19cede055580"
+    },
+    {
+      "project": "platform/system/tools/sysprop",
+      "commit": "5612a6cb5b56b654f6cd4f1c955606b732a62710",
+      "file": "Common.cpp",
+      "destination": "system/tools/sysprop/Common.cpp",
+      "bytes": 11742,
+      "sha256": "f004617dd70e940ab80df8ebc2e5147ff7be0d33824e0350e1265da50c179b3b"
+    },
+    {
+      "project": "platform/system/tools/sysprop",
+      "commit": "5612a6cb5b56b654f6cd4f1c955606b732a62710",
+      "file": "CppGen.cpp",
+      "destination": "system/tools/sysprop/CppGen.cpp",
+      "bytes": 16565,
+      "sha256": "5ebc6598ff52d6de6def68502fd8fc850b85c694b76cfff0531e489b339ef8c9"
+    },
+    {
+      "project": "platform/system/tools/sysprop",
+      "commit": "5612a6cb5b56b654f6cd4f1c955606b732a62710",
+      "file": "CppMain.cpp",
+      "destination": "system/tools/sysprop/CppMain.cpp",
+      "bytes": 3016,
+      "sha256": "0a050facc42c1a9b838b0926766ae4eedd2a4149550dd7143efe54054c2acd2d"
+    },
+    {
+      "project": "platform/system/tools/sysprop",
+      "commit": "5612a6cb5b56b654f6cd4f1c955606b732a62710",
+      "file": "TypeChecker.cpp",
+      "destination": "system/tools/sysprop/TypeChecker.cpp",
+      "bytes": 4008,
+      "sha256": "180091cabc4c6c6733cc7d168540480d61eb9af50de9894a26c19f2636346aaf"
+    },
+    {
+      "project": "platform/system/tools/sysprop",
+      "commit": "5612a6cb5b56b654f6cd4f1c955606b732a62710",
+      "file": "sysprop.proto",
+      "destination": "system/tools/sysprop/sysprop.proto",
+      "bytes": 1523,
+      "sha256": "21b24fdcafe786328f8e067c800a0efc8d3e3379dbfb08dd4cb3cee1e2495be5"
+    }
+  ]
+}

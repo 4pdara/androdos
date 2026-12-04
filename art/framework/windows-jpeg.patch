@@ -1,0 +1,10 @@
+--- a/jconfig.h
++++ b/jconfig.h
+@@ -22 +22 @@
+-#define WITH_SIMD 1
++/* Hosted baseline uses the original jsimd_none.c implementation. */
+--- a/jconfigint.h
++++ b/jconfigint.h
+@@ -39 +39 @@
+-#if defined(__GNUC__)
++#if defined(__GNUC__) && !defined(_WIN64)

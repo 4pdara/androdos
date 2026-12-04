@@ -68,6 +68,10 @@
       {
         "root": "repository",
         "file": "art/windows/java/os_bootstrap.cpp"
+      },
+      {
+        "root": "repository",
+        "file": "art/windows/java/owned_files.cpp"
       }
     ],
     "openjdk": [
@@ -555,8 +559,8 @@
   },
   "unsupported": [
     "general Android syscall/UID model",
-    "networking and asynchronous close",
-    "arbitrary Java file descriptors and file I/O",
+    "networking and non-file asynchronous close",
+    "writable files, sockets and unowned Java descriptors",
     "Bignum JNI registration",
     "Expat JNI registration",
     "general APK compatibility",

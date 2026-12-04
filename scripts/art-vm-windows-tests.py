@@ -66,6 +66,18 @@ def main():
         require('ANDRODOS_JAVA_STDERR=ready' in process.stderr,'Java standard error did not reach the inherited diagnostic pipe')
         require('ANDRODOS_JAVA_STDOUT=ready' in process.stderr and 'ANDRODOS_JAVA_STDOUT' not in process.stdout,
                 'Java standard output corrupted or bypassed the private binary report channel')
+        require('ANDRODOS_JAVA_NIO=Windows-basic-metadata-checked' in process.stderr,'Missing actual Windows NIO metadata proof')
+        result['nio_basic_metadata_verified']=True
+        require('ANDRODOS_JAVA_FILES=read-seek-pread-close-quota-and-stale-ID-checked' in process.stderr,'Missing actual owned-file lifetime and I/O proof')
+        result['owned_read_only_files_verified']=True
+        require('ANDRODOS_JAVA_MAP=read-only-offset-lifetime-quota-and-unowned-unmap-checked' in process.stderr,'Missing actual owned mapping lifetime and rejection proof')
+        result['owned_read_only_mappings_verified']=True
+        require('ANDRODOS_JAVA_ZIP=high-pointer-zlib-and-raw-roundtrip-corrupt-rejection' in process.stderr,'Missing actual high-address zlib/raw ZIP pointer regression proof')
+        result['zip_high_pointer_roundtrip_verified']=True
+        require('ANDRODOS_JAVA_DIGEST=source-BC-SHA1-SHA256-match-Windows-CNG' in process.stderr,'Missing source-built Java digest comparison with actual Windows CNG')
+        result['source_java_digests_match_windows_cng']=True
+        require('ANDRODOS_JAVA_DIRECTORIES=handle-boot-ICU-Unicode-empty-file-missing-and-denied-checked' in process.stderr,'Missing actual handle-based Java directory listing proof')
+        result['handle_directory_lists_verified']=True
         result['standard_error_verified']=True
         result['standard_output_separated_from_report']=True
         proof=json.loads(process.stdout)

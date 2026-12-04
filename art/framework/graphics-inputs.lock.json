@@ -1,0 +1,408 @@
+{
+  "schema": 1,
+  "purpose": "Original CPU graphics source preparation only; no compile/link/runtime/UI evidence.",
+  "archives": [
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "subdirectory": "libs/hwui",
+      "destination": "frameworks/base/libs/hwui",
+      "archive": "frameworks-base-libs-hwui.tar.gz",
+      "url": "https://android.googlesource.com/platform/frameworks/base/+archive/99b01a65cc4c104933788b3143285ab6bae65827/libs/hwui.tar.gz",
+      "tree_sha256": "d46e362c2ca354aefdd5e17013891e0ff411c2b307a6b3d70b745891fbfdab65",
+      "observed_archive_sha256": "e70516f5e49a0d9686541dc8fb13e8dc847134866fba4a400d7983f248c17b9d",
+      "max_archive_bytes": 33554432
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "subdirectory": "libs/hostgraphics",
+      "destination": "frameworks/base/libs/hostgraphics",
+      "archive": "frameworks-base-libs-hostgraphics.tar.gz",
+      "url": "https://android.googlesource.com/platform/frameworks/base/+archive/99b01a65cc4c104933788b3143285ab6bae65827/libs/hostgraphics.tar.gz",
+      "tree_sha256": "785e74864d01e8d812621cb06aa2d96c22fcad22bd5b7be85e266227d5448288",
+      "observed_archive_sha256": "4182c20832c44f6988e2ae1531b367bc67910eec6b6e83206931c0775ec967d8",
+      "max_archive_bytes": 33554432
+    },
+    {
+      "project": "platform/external/skia",
+      "commit": "bcb0f77c44783b1800ba37641ba7ecab04f05e07",
+      "subdirectory": "include",
+      "destination": "external/skia/include",
+      "archive": "external-skia-include.tar.gz",
+      "url": "https://android.googlesource.com/platform/external/skia/+archive/bcb0f77c44783b1800ba37641ba7ecab04f05e07/include.tar.gz",
+      "tree_sha256": "f67e5f3bf451bef49ec0347bf0bee2985c4f91aa9572318ac80c6ae73f862042",
+      "observed_archive_sha256": "14ea6a644a60806140b7d36444ccfeadd9f4ac75bebda4a9b65ba2b3a571ae0b",
+      "max_archive_bytes": 33554432
+    },
+    {
+      "project": "platform/external/skia",
+      "commit": "bcb0f77c44783b1800ba37641ba7ecab04f05e07",
+      "subdirectory": "src",
+      "destination": "external/skia/src",
+      "archive": "external-skia-src.tar.gz",
+      "url": "https://android.googlesource.com/platform/external/skia/+archive/bcb0f77c44783b1800ba37641ba7ecab04f05e07/src.tar.gz",
+      "tree_sha256": "0afa4065dcccffff3b5314b70caf4db116d8cdbe4a97246245ebe1d4630d66a0",
+      "observed_archive_sha256": "a6f897d6f0189c92c48c42457997b77708e8c902036b3311726ff5fe68cebeef",
+      "max_archive_bytes": 33554432
+    },
+    {
+      "project": "platform/external/skia",
+      "commit": "bcb0f77c44783b1800ba37641ba7ecab04f05e07",
+      "subdirectory": "modules/skcms",
+      "destination": "external/skia/modules/skcms",
+      "archive": "external-skia-modules-skcms.tar.gz",
+      "url": "https://android.googlesource.com/platform/external/skia/+archive/bcb0f77c44783b1800ba37641ba7ecab04f05e07/modules/skcms.tar.gz",
+      "tree_sha256": "09889ceca22b8a2709203425b47ca1855c793db0e32ef2bc732d294f017caeaa",
+      "observed_archive_sha256": "7dd0b8f7c65485ca1ae4665fe05d420b7e3777f6fcdffcd1a02678f124dd0d52",
+      "max_archive_bytes": 33554432
+    },
+    {
+      "project": "platform/external/skia",
+      "commit": "bcb0f77c44783b1800ba37641ba7ecab04f05e07",
+      "subdirectory": "win",
+      "destination": "external/skia/win",
+      "archive": "external-skia-win.tar.gz",
+      "url": "https://android.googlesource.com/platform/external/skia/+archive/bcb0f77c44783b1800ba37641ba7ecab04f05e07/win.tar.gz",
+      "tree_sha256": "c1d85a407d4daf0cc8509b9e6888b82a94b84f988644890b89323961eb09ba65",
+      "observed_archive_sha256": "b6970d5f19ba9b467323761c43b3f0f09dfb22de0b91c528e75450b040a30510",
+      "max_archive_bytes": 33554432
+    },
+    {
+      "project": "platform/external/skia",
+      "commit": "bcb0f77c44783b1800ba37641ba7ecab04f05e07",
+      "subdirectory": "client_utils/android",
+      "destination": "external/skia/client_utils/android",
+      "archive": "external-skia-client_utils-android.tar.gz",
+      "url": "https://android.googlesource.com/platform/external/skia/+archive/bcb0f77c44783b1800ba37641ba7ecab04f05e07/client_utils/android.tar.gz",
+      "tree_sha256": "28a4be639f574115b32bfe8df49ac76c1586f34ab7afcacecc249681f1286e3c",
+      "observed_archive_sha256": "1cfe8e0a9263154bc6a2a343dacea8fc9b7d3f445fb824c37df7f86a8319f67e",
+      "max_archive_bytes": 33554432
+    },
+    {
+      "project": "platform/frameworks/minikin",
+      "commit": "1e1d5d137d487df875d7db69b5ff24e7d0291612",
+      "subdirectory": "include",
+      "destination": "frameworks/minikin/include",
+      "archive": "frameworks-minikin-include.tar.gz",
+      "url": "https://android.googlesource.com/platform/frameworks/minikin/+archive/1e1d5d137d487df875d7db69b5ff24e7d0291612/include.tar.gz",
+      "tree_sha256": "18f38b62bee96287ad8027795dfc7eae8e4cc7d04625ffb8b04dd462ac385b1d",
+      "observed_archive_sha256": "9257f9080d37e671fc93cb43ebd40d139350dec1f585013761ac4e3d5c5befb0",
+      "max_archive_bytes": 33554432
+    },
+    {
+      "project": "platform/frameworks/minikin",
+      "commit": "1e1d5d137d487df875d7db69b5ff24e7d0291612",
+      "subdirectory": "libs/minikin",
+      "destination": "frameworks/minikin/libs/minikin",
+      "archive": "frameworks-minikin-libs-minikin.tar.gz",
+      "url": "https://android.googlesource.com/platform/frameworks/minikin/+archive/1e1d5d137d487df875d7db69b5ff24e7d0291612/libs/minikin.tar.gz",
+      "tree_sha256": "3abf50608be4f07bd0f592c25f38ba655c629459fb661e73baeecb85e19d56c1",
+      "observed_archive_sha256": "908f4b03cd4e684e911d923e9bcaa83f28131976be74d3905e987fa68723ddd4",
+      "max_archive_bytes": 33554432
+    },
+    {
+      "project": "platform/external/freetype",
+      "commit": "d968d2541f7158e18ab22680bfa08a538019bf6a",
+      "subdirectory": "",
+      "destination": "external/freetype",
+      "archive": "external-freetype.tar.gz",
+      "url": "https://android.googlesource.com/platform/external/freetype/+archive/d968d2541f7158e18ab22680bfa08a538019bf6a.tar.gz",
+      "tree_sha256": "467a5837f588c07a33863946a3457a37f04a87ff0362ec7b12c767d936061c16",
+      "observed_archive_sha256": "ecd54eb34a7f3d31ed5c58635f481a0255ad3423b3f59d37b1ccce03c3e11d9f",
+      "max_archive_bytes": 33554432
+    },
+    {
+      "project": "platform/external/harfbuzz_ng",
+      "commit": "e489c416b6f8d2a9a2e0e85b781d1e4a0c431401",
+      "subdirectory": "src",
+      "destination": "external/harfbuzz_ng/src",
+      "archive": "external-harfbuzz_ng-src.tar.gz",
+      "url": "https://android.googlesource.com/platform/external/harfbuzz_ng/+archive/e489c416b6f8d2a9a2e0e85b781d1e4a0c431401/src.tar.gz",
+      "tree_sha256": "214dce6239713de633bc63a7f1144480732b8c5a9880a9bf0f8fb9686932a384",
+      "observed_archive_sha256": "2c9b0b51ed87f424e8d80499c49d2897343da3ca919bd76c2a0fdbd0657c6e4b",
+      "max_archive_bytes": 33554432
+    },
+    {
+      "project": "platform/external/libjpeg-turbo",
+      "commit": "6cedbd6ff13946bef76a015693d02723b0d3226e",
+      "subdirectory": "",
+      "destination": "external/libjpeg-turbo",
+      "archive": "external-libjpeg-turbo.tar.gz",
+      "url": "https://android.googlesource.com/platform/external/libjpeg-turbo/+archive/6cedbd6ff13946bef76a015693d02723b0d3226e.tar.gz",
+      "tree_sha256": "05f6b8920c8a1005d72f202fabcf62a2f3a8548b7e33096d318f90936d639df1",
+      "observed_archive_sha256": "99e2da69f8f3a88b31014c666d3bf34d2a0a1fc524a7ff823f2784a2057c16ff",
+      "max_archive_bytes": 33554432
+    },
+    {
+      "project": "platform/external/webp",
+      "commit": "7698c1d3a5cbecdf336510eeb3366d1de752454a",
+      "subdirectory": "src",
+      "destination": "external/webp/src",
+      "archive": "external-webp-src.tar.gz",
+      "url": "https://android.googlesource.com/platform/external/webp/+archive/7698c1d3a5cbecdf336510eeb3366d1de752454a/src.tar.gz",
+      "tree_sha256": "e86b517b5570e18706c1abf4d9640acfd5da4162a008aae81b517233ab705ced",
+      "observed_archive_sha256": "dfd485bb3aaf084cbdbcca5252b93ba8a829b26e8672f9dca255ba8c296922bf",
+      "max_archive_bytes": 33554432
+    },
+    {
+      "project": "platform/external/webp",
+      "commit": "7698c1d3a5cbecdf336510eeb3366d1de752454a",
+      "subdirectory": "sharpyuv",
+      "destination": "external/webp/sharpyuv",
+      "archive": "external-webp-sharpyuv.tar.gz",
+      "url": "https://android.googlesource.com/platform/external/webp/+archive/7698c1d3a5cbecdf336510eeb3366d1de752454a/sharpyuv.tar.gz",
+      "tree_sha256": "5a7ee86efb3f37da2f0de5e555450d4e1660b93214ace2a59837eab18b52c6c0",
+      "observed_archive_sha256": "3dba4e01249e34f84e4554a5f19b8527d69922bf86c634fe440b75c03e33b9e1",
+      "max_archive_bytes": 33554432
+    },
+    {
+      "project": "platform/external/expat",
+      "commit": "7b60c4bbc175e795903c47ea9434289eb1d5e605",
+      "subdirectory": "expat/lib",
+      "destination": "external/expat/expat/lib",
+      "archive": "external-expat-expat-lib.tar.gz",
+      "url": "https://android.googlesource.com/platform/external/expat/+archive/7b60c4bbc175e795903c47ea9434289eb1d5e605/expat/lib.tar.gz",
+      "tree_sha256": "187a6b4c7d7875850864981d3fa90364049e54079736709134cc1db749641ffe",
+      "observed_archive_sha256": "218b50a06917f3776c8a69668678ab9ffc0e2d254ff9a6ff8cac767a6d51340b",
+      "max_archive_bytes": 33554432
+    },
+    {
+      "project": "platform/external/wuffs-mirror-release-c",
+      "commit": "ecaeabeb59e4fb29313f893ead3c9d90dc2fb586",
+      "subdirectory": "release/c",
+      "destination": "external/wuffs-mirror-release-c/release/c",
+      "archive": "external-wuffs-mirror-release-c-release-c.tar.gz",
+      "url": "https://android.googlesource.com/platform/external/wuffs-mirror-release-c/+archive/ecaeabeb59e4fb29313f893ead3c9d90dc2fb586/release/c.tar.gz",
+      "tree_sha256": "ce74069897a0b75d53f9682fc212d9f382033c56199021f1bb759ef3bed01b22",
+      "observed_archive_sha256": "3a5dd37fb5f13a603f06efd149596c5ce84d579c9bdf697089152f2c20ff495a",
+      "max_archive_bytes": 33554432
+    }
+  ],
+  "files": [
+    {
+      "project": "platform/external/skia",
+      "commit": "bcb0f77c44783b1800ba37641ba7ecab04f05e07",
+      "file": "Android.bp",
+      "destination": "external/skia/Android.bp",
+      "bytes": 222721,
+      "sha256": "2f5d8697266d2f7945799dd21774092faed33fdf670a1863d5782810b4db8b06"
+    },
+    {
+      "project": "platform/external/skia",
+      "commit": "bcb0f77c44783b1800ba37641ba7ecab04f05e07",
+      "file": "LICENSE",
+      "destination": "external/skia/LICENSE",
+      "bytes": 1507,
+      "sha256": "5f787c1dee3c56547f09ccc2906ab5f5293c4d8dd6c8654e573216c38e908dbd"
+    },
+    {
+      "project": "platform/external/skia",
+      "commit": "bcb0f77c44783b1800ba37641ba7ecab04f05e07",
+      "file": "NOTICE",
+      "destination": "external/skia/NOTICE",
+      "bytes": 3528,
+      "sha256": "b9810289c5b3026adbff0fd4e033d9af4dd20a45c1e2ed381f28db61a6b6fd29"
+    },
+    {
+      "project": "platform/frameworks/minikin",
+      "commit": "1e1d5d137d487df875d7db69b5ff24e7d0291612",
+      "file": "Android.bp",
+      "destination": "frameworks/minikin/Android.bp",
+      "bytes": 644,
+      "sha256": "93fc02b83bdf1ab57335d88d4be8d30937a422784e16691b2c812917a5982cb2"
+    },
+    {
+      "project": "platform/external/harfbuzz_ng",
+      "commit": "e489c416b6f8d2a9a2e0e85b781d1e4a0c431401",
+      "file": "Android.bp",
+      "destination": "external/harfbuzz_ng/Android.bp",
+      "bytes": 11689,
+      "sha256": "02393c97deee24420fee50100c9beccd5a998bade71b260d170fcdac9ae831f2"
+    },
+    {
+      "project": "platform/external/harfbuzz_ng",
+      "commit": "e489c416b6f8d2a9a2e0e85b781d1e4a0c431401",
+      "file": "COPYING",
+      "destination": "external/harfbuzz_ng/COPYING",
+      "bytes": 1971,
+      "sha256": "ba8f810f2455c2f08e2d56bb49b72f37fcf68f1f4fade38977cfd7372050ad64"
+    },
+    {
+      "project": "platform/external/harfbuzz_ng",
+      "commit": "e489c416b6f8d2a9a2e0e85b781d1e4a0c431401",
+      "file": "LICENSE",
+      "destination": "external/harfbuzz_ng/LICENSE",
+      "bytes": 229513,
+      "sha256": "f33ec0449bebe8c5c34fdd8d4d0d9e7ef262fe362762bea19ff8739c4eb3ad2f"
+    },
+    {
+      "project": "platform/external/harfbuzz_ng",
+      "commit": "e489c416b6f8d2a9a2e0e85b781d1e4a0c431401",
+      "file": "LICENSE_APACHE2.TXT",
+      "destination": "external/harfbuzz_ng/LICENSE_APACHE2.TXT",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "project": "platform/external/harfbuzz_ng",
+      "commit": "e489c416b6f8d2a9a2e0e85b781d1e4a0c431401",
+      "file": "LICENSE_FSFAP.TXT",
+      "destination": "external/harfbuzz_ng/LICENSE_FSFAP.TXT",
+      "bytes": 225,
+      "sha256": "b7bfde9a23ba466998fec71f267e30cb2f83642df9b00bf7f1619b6df49d7158"
+    },
+    {
+      "project": "platform/external/harfbuzz_ng",
+      "commit": "e489c416b6f8d2a9a2e0e85b781d1e4a0c431401",
+      "file": "LICENSE_GPLv2.TXT",
+      "destination": "external/harfbuzz_ng/LICENSE_GPLv2.TXT",
+      "bytes": 17604,
+      "sha256": "cc900de91d2472795a002faa183746934b7b27e733732da51dfa52a6aae9fc1c"
+    },
+    {
+      "project": "platform/external/harfbuzz_ng",
+      "commit": "e489c416b6f8d2a9a2e0e85b781d1e4a0c431401",
+      "file": "LICENSE_GPLv2_WITH_AUTOCONF_EXCEPTION.TXT",
+      "destination": "external/harfbuzz_ng/LICENSE_GPLv2_WITH_AUTOCONF_EXCEPTION.TXT",
+      "bytes": 16772,
+      "sha256": "19e8791520d9436e60deffb870e47769ab17fe9592f4c7e672d72942422169d4"
+    },
+    {
+      "project": "platform/external/harfbuzz_ng",
+      "commit": "e489c416b6f8d2a9a2e0e85b781d1e4a0c431401",
+      "file": "LICENSE_GPLv3_WITH_AUTOCONF_EXCEPTION.TXT",
+      "destination": "external/harfbuzz_ng/LICENSE_GPLv3_WITH_AUTOCONF_EXCEPTION.TXT",
+      "bytes": 34308,
+      "sha256": "68273486dcd1d6d34f4d8a325689d0289ff26834c6008d3cb973309734dd03a0"
+    },
+    {
+      "project": "platform/external/harfbuzz_ng",
+      "commit": "e489c416b6f8d2a9a2e0e85b781d1e4a0c431401",
+      "file": "LICENSE_HPND_SELL_VARIANT.TXT",
+      "destination": "external/harfbuzz_ng/LICENSE_HPND_SELL_VARIANT.TXT",
+      "bytes": 1062,
+      "sha256": "ed09d15023308603b3da6e981a17979baba83e99d6391971b880c759767ba875"
+    },
+    {
+      "project": "platform/external/harfbuzz_ng",
+      "commit": "e489c416b6f8d2a9a2e0e85b781d1e4a0c431401",
+      "file": "LICENSE_ISC.TXT",
+      "destination": "external/harfbuzz_ng/LICENSE_ISC.TXT",
+      "bytes": 683,
+      "sha256": "be8f198f2e1c9b30226e293255bbe6933ee6607a580ee5874185aa023bcc3c39"
+    },
+    {
+      "project": "platform/external/harfbuzz_ng",
+      "commit": "e489c416b6f8d2a9a2e0e85b781d1e4a0c431401",
+      "file": "LICENSE_MIT_MODERN_VARIANT.TXT",
+      "destination": "external/harfbuzz_ng/LICENSE_MIT_MODERN_VARIANT.TXT",
+      "bytes": 914,
+      "sha256": "0fd994a2716d2478d1954c2a41176e1fee14fa6ebd62d49da78f8de0353174ff"
+    },
+    {
+      "project": "platform/external/harfbuzz_ng",
+      "commit": "e489c416b6f8d2a9a2e0e85b781d1e4a0c431401",
+      "file": "LICENSE_OFL.TXT",
+      "destination": "external/harfbuzz_ng/LICENSE_OFL.TXT",
+      "bytes": 4337,
+      "sha256": "30d4f05e8ac9b7dd534995c0d2e45b2a9dc7ab8f003604c69705d41f173ba0e2"
+    },
+    {
+      "project": "platform/external/harfbuzz_ng",
+      "commit": "e489c416b6f8d2a9a2e0e85b781d1e4a0c431401",
+      "file": "NOTICE",
+      "destination": "external/harfbuzz_ng/NOTICE",
+      "bytes": 1690,
+      "sha256": "2a886915de4f296cdae5ed67064f86dba01d0c55286d86e8487f2a5caaf40216"
+    },
+    {
+      "project": "platform/external/webp",
+      "commit": "7698c1d3a5cbecdf336510eeb3366d1de752454a",
+      "file": "Android.bp",
+      "destination": "external/webp/Android.bp",
+      "bytes": 7020,
+      "sha256": "8c4db5ab538a816906cd9ce86394c17d005962db952aba14c48f4ccdf0018ed9"
+    },
+    {
+      "project": "platform/external/webp",
+      "commit": "7698c1d3a5cbecdf336510eeb3366d1de752454a",
+      "file": "COPYING",
+      "destination": "external/webp/COPYING",
+      "bytes": 1496,
+      "sha256": "5aec868f669e384a22372a4e8a1a6cd7d44c64cd451f960ca69cc170d1e13acf"
+    },
+    {
+      "project": "platform/external/webp",
+      "commit": "7698c1d3a5cbecdf336510eeb3366d1de752454a",
+      "file": "LICENSE",
+      "destination": "external/webp/LICENSE",
+      "bytes": 2932,
+      "sha256": "6de6fe48ff7b249a51ec5522d1af618dd50effc6f030fd24e17878566ad2ca5d"
+    },
+    {
+      "project": "platform/external/webp",
+      "commit": "7698c1d3a5cbecdf336510eeb3366d1de752454a",
+      "file": "NOTICE",
+      "destination": "external/webp/NOTICE",
+      "bytes": 1496,
+      "sha256": "5aec868f669e384a22372a4e8a1a6cd7d44c64cd451f960ca69cc170d1e13acf"
+    },
+    {
+      "project": "platform/external/expat",
+      "commit": "7b60c4bbc175e795903c47ea9434289eb1d5e605",
+      "file": "Android.bp",
+      "destination": "external/expat/Android.bp",
+      "bytes": 2951,
+      "sha256": "55d2ed687297cccea0edc66d67bda2b033fc519afbcb558bc1ebb74c2759fd55"
+    },
+    {
+      "project": "platform/external/expat",
+      "commit": "7b60c4bbc175e795903c47ea9434289eb1d5e605",
+      "file": "COPYING",
+      "destination": "external/expat/COPYING",
+      "bytes": 1144,
+      "sha256": "122f2c27000472a201d337b9b31f7eb2b52d091b02857061a8880371612d9534"
+    },
+    {
+      "project": "platform/external/expat",
+      "commit": "7b60c4bbc175e795903c47ea9434289eb1d5e605",
+      "file": "expat_config.h",
+      "destination": "external/expat/expat_config.h",
+      "bytes": 4503,
+      "sha256": "f6690d9dab025088eef3ccd29676e99ab336ad27e28fd1d5a07859aaef31c15e"
+    },
+    {
+      "project": "platform/external/wuffs-mirror-release-c",
+      "commit": "ecaeabeb59e4fb29313f893ead3c9d90dc2fb586",
+      "file": "Android.bp",
+      "destination": "external/wuffs-mirror-release-c/Android.bp",
+      "bytes": 886,
+      "sha256": "91ce5b9fb6b95c0edcce0b7a1457e6897009a8c40093bf7e340c4492d9379860"
+    },
+    {
+      "project": "platform/external/wuffs-mirror-release-c",
+      "commit": "ecaeabeb59e4fb29313f893ead3c9d90dc2fb586",
+      "file": "LICENSE",
+      "destination": "external/wuffs-mirror-release-c/LICENSE",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "project": "platform/external/skia",
+      "commit": "bcb0f77c44783b1800ba37641ba7ecab04f05e07",
+      "file": "tools/SkSharingProc.cpp",
+      "destination": "external/skia/tools/SkSharingProc.cpp",
+      "bytes": 4796,
+      "sha256": "fc92fa175b0ab2b659482af8dae4d2757f7b1067db3a2c240c6d0c56d67afa22"
+    },
+    {
+      "project": "platform/external/skia",
+      "commit": "bcb0f77c44783b1800ba37641ba7ecab04f05e07",
+      "file": "tools/SkSharingProc.h",
+      "destination": "external/skia/tools/SkSharingProc.h",
+      "bytes": 3256,
+      "sha256": "2abd5315e2e4a23a964b7a58d21bdb371136e02a2994c22a58454cc0cce43a94"
+    }
+  ]
+}

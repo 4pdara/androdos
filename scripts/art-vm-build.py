@@ -167,6 +167,11 @@ def java_inputs(root):
     require(r.get('builder_sha256') == file_hash(REPO / 'scripts/art-vm-java.py'), 'Java builder evidence mismatch')
     require(r.get('lock_sha256') == file_hash(REPO / 'art/vm/java-inputs.lock.json'), 'Java source lock mismatch')
     require(r.get('profile_sha256') == file_hash(REPO / 'art/vm/java-source-profile.json'), 'Java profile mismatch')
+    profile = read_json(REPO / 'art/vm/java-source-profile.json')
+    require(r.get('host_sources', []) == profile.get('host_sources', []), 'Hosted Java source provenance mismatch')
+    for source in profile.get('host_sources', []):
+        require(file_hash(regular(REPO, source['file'])) == source['sha256'], 'Hosted Java source changed')
+    require(r.get('host_patches', []) == [{k: p[k] for k in ['file', 'original_sha256', 'patched_sha256']} for p in profile.get('host_patches', [])], 'Java host patch provenance mismatch')
     lock = read_json(REPO / 'art/vm/java-inputs.lock.json')
     require({x['id']: x['tree_sha256'] for x in r['sources']} ==
             {x['id']: x['tree_sha256'] for x in lock['archives']}, 'Java source provenance mismatch')

@@ -402,6 +402,42 @@ def main():
         group_maps = {spec['id']: filegroups(sources / spec['id']) for spec in lock['archives']}
         for spec in profile['selections']:
             resolved[spec['id']] = selected_sources(spec, sources / spec['source'], group_maps[spec['source']])
+        # Host ports are explicit, hash-pinned private views. Retain the original
+        # extracted trees and their archive provenance unchanged.
+        report['host_patches'] = []; host_overrides = {}
+        for patch in profile.get('host_patches', []):
+            original = sources / safe_name(patch['file'])
+            require(original not in host_overrides, 'Duplicate hosted source/resource patch')
+            raw = original.read_bytes()
+            require(sha(raw) == patch['original_sha256'], 'Changed original Java host patch input')
+            for edit in patch['edits']:
+                old, new = edit['old'].encode(), edit['new'].encode()
+                require(old and raw.count(old) == 1, 'Java host patch occurrence mismatch')
+                raw = raw.replace(old, new)
+            require(sha(raw) == patch['patched_sha256'], 'Changed Java host patch output')
+            private = output / 'host-source' / safe_name(patch['file'])
+            private.parent.mkdir(parents=True, exist_ok=True); private.write_bytes(raw)
+            found = False
+            for group, files in resolved.items():
+                if original in files:
+                    resolved[group] = [private if file == original else file for file in files]; found = True
+            if not found and patch.get('resource') is True:
+                for library in profile['libraries']:
+                    for resource in library.get('resources', []):
+                        directory = sources / resource['source'] / resource['directory']
+                        if original.is_relative_to(directory) and (resource.get('recursive') or original in [directory / p for p in resource.get('files', [])]):
+                            found = True
+            require(found, 'Host patch did not affect a selected implementation')
+            host_overrides[original] = private
+            report['host_patches'].append({k: patch[k] for k in ['file', 'original_sha256', 'patched_sha256']})
+        report['host_sources'] = []
+        for entry in profile.get('host_sources', []):
+            relative = safe_name(entry['file']); file = ROOT / relative
+            require(file.is_file() and not file.is_symlink() and sha(file.read_bytes()) == entry['sha256'], 'Changed hosted Java implementation')
+            private = output / 'host-source' / relative
+            private.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(file, private)
+            resolved[entry['selection']].append(private)
+            report['host_sources'].append(entry)
         write_json(output / 'resolved-source-groups.json', {k: [str(p.relative_to(output)) for p in v] for k, v in resolved.items()})
         generated = output / 'generated'
         flag_sources = {}
@@ -520,7 +556,7 @@ def main():
                     found += sorted(p for p in directory.rglob('*') if p.is_file() and p.suffix not in ['.java', '.src'])
                 for path in found:
                     require(path.is_file() and path.is_relative_to(directory), 'Missing/escaping Java resource')
-                    members.append((path.relative_to(directory).as_posix(), path.read_bytes()))
+                    members.append((path.relative_to(directory).as_posix(), host_overrides.get(path, path).read_bytes()))
             target = runtime / (name + '.jar')
             deterministic_jar(target, members)
             # No class-file/API jar or bootstrap-module archive can be copied into runtime jars.

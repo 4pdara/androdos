@@ -64,7 +64,7 @@ def main():
         with concurrent.futures.ThreadPoolExecutor(max_workers=a.jobs) as pool:
             for row in pool.map(compile,entries):
                 report['sources'].append(row);save()
-                if row['exit']:print(json.dumps(row),flush=True)
+                if row['exit']:print(json.dumps({k:row[k] for k in ['file','exit','errors']}),flush=True)
         require(all(row['exit']==0 for row in report['sources']),'Original resource compilation failed')
         library=out/'libAndroDosFrameworkResources.a'
         subprocess.run(['x86_64-w64-mingw32-ar','rcs',str(library),*[str(objects/(name.replace('/','_')+'.o')) for name,_,_ in entries]],check=True)

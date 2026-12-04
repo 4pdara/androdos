@@ -2,3 +2,5 @@
 art/windows/palette/upstream/** -text
 samples/art-java/*.java text eol=lf
 samples/art-java/*.xml text eol=lf
+samples/art-resource/** text eol=lf
+art/windows/java/managed/** text eol=lf
