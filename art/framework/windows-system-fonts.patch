@@ -1,0 +1,21 @@
+--- a/Typeface.cpp
++++ b/Typeface.cpp
+@@ -15,6 +15,7 @@
+  */
+ 
+ #define ATRACE_TAG ATRACE_TAG_VIEW
++#include "guest_system_mount.hpp"
+ #include <gui/TraceUtils.h>
+ #include <hwui/Typeface.h>
+ #include <minikin/FontCollection.h>
+@@ -193,7 +194,9 @@
+     std::lock_guard lock{mutex};
+     sk_sp<SkData>& entry = cache[path];
+     if (entry.get() == nullptr) {
+-        entry = SkData::MakeFromFileName(path.c_str());
++        std::string filename;
++        if (adr_system_mount::font_filename(path, filename) != ERROR_SUCCESS) return nullptr;
++        entry = SkData::MakeFromFileName(filename.c_str());
+     }
+     return entry;
+ }

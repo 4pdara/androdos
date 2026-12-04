@@ -13,6 +13,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for n in ['resources','sources','core-build','core-link','java-native','output']:p.add_argument('--'+n,required=True)
     for n in ['skia','fonts','codecs','graphics-sources','hwui','minikin','hostgraphics']:p.add_argument('--'+n)
+    p.add_argument('--system-fonts',action='store_true')
     p.add_argument('--java-fonts',action='store_true')
     p.add_argument('--java-images',action='store_true')
     p.add_argument('--java-graphics',action='store_true');p.add_argument('--framework');p.add_argument('--javap',default='/usr/lib/jvm/java-21-openjdk-amd64/bin/javap')
@@ -94,6 +95,14 @@ def main():
             for row in changes:row['compiled_sha256']=sha(geometry/row['file'])
             report['patches'].append({'patch_sha256':sha(patch),'files':changes})
             checked=audit.audit(Path(a.framework).resolve(),geometry,Path(a.javap).resolve(),True,True);(out/'canvas-jni-audit.json').write_text(json.dumps(checked,indent=2)+'\n');report['canvas_jni_audit_sha256']=sha(out/'canvas-jni-audit.json');report['java_fonts_requested']=True
+        require(not a.system_fonts or a.java_fonts,'System fonts require the checked Java font profile')
+        if a.system_fonts:
+            patch=ROOT/'art/framework/windows-system-fonts.patch';require(re.findall(r'^--- a/(.+)$',patch.read_text(),re.M)==['Typeface.cpp'],'Unexpected system font patch members')
+            before=sha(geometry/'Typeface.cpp')
+            for mode in [['--dry-run'],[]]:
+                proc=subprocess.run(['patch','--batch','--fuzz=0','-p1',*mode,'-i',str(patch)],cwd=geometry,capture_output=True,text=True,check=True);(out/('system-font-patch-check.log' if mode else 'system-font-patch.log')).write_text(proc.stdout+proc.stderr)
+            report['patches'].append({'patch_sha256':sha(patch),'files':[{'file':'Typeface.cpp','original_sha256':before,'compiled_sha256':sha(geometry/'Typeface.cpp')}]})
+            report['system_fonts_requested']=True
         hwui_flags=[]
         require(all([a.hwui,a.minikin,a.hostgraphics]) or not any([a.hwui,a.minikin,a.hostgraphics]),'HWUI requires Minikin and host graphics together')
         if a.hwui:
@@ -106,7 +115,7 @@ def main():
                 if name=='hostgraphics':require(g['hwui_build_report_sha256']==hwui_hash,'Mixed host graphics profile')
                 row=g['static_archive'];file=directory/row['file'];require(file.is_file() and not file.is_symlink() and sha(file)==row['sha256'],'Changed HWUI dependency archive');graphics.append(file)
                 report['hwui_inputs'].append({'component':name,'report_sha256':sha(directory/'report.json'),'archive':row})
-        dirs=[ROOT/'art/framework/windows',private,private/'include',resources/'source/androidfw/include',resources/'source/androidfw/include_pathutils',resources/'source/incfs/include',sources/'source/frameworks/native/include',build/'dex/source/libnativehelper/include_jni',native/'source/libnativehelper/include',native/'source/libnativehelper/include_platform_header_only',build/'dex/source/system/core/libutils/binder/include',build/'dex/source/system/core/libutils/include']
+        dirs=[ROOT/'art/windows/java',ROOT/'art/framework/windows',private,private/'include',resources/'source/androidfw/include',resources/'source/androidfw/include_pathutils',resources/'source/incfs/include',sources/'source/frameworks/native/include',build/'dex/source/libnativehelper/include_jni',native/'source/libnativehelper/include',native/'source/libnativehelper/include_platform_header_only',build/'dex/source/system/core/libutils/binder/include',build/'dex/source/system/core/libutils/include']
         flags=b['compiler_flags']+['-std=gnu++2b','-DSTATIC_ANDROIDFW_FOR_TOOLS','-DANDRODOS_ART_CRITICAL_JNI','-DANDRODOS_ANDROID_LIBCORE']
         # The JNI macros must come from the checked Windows bootstrap patch view.
         dirs[dirs.index(build/'dex/source/libnativehelper/include_jni')]=native/'source/libnativehelper/include_jni'
@@ -127,6 +136,7 @@ def main():
             flags.remove('-DANDRODOS_GEOMETRY_ONLY');flags+=['-DANDRODOS_JAVA_CANVAS']
         if a.java_images:flags+=['-DANDRODOS_JAVA_IMAGES']
         if a.java_fonts:flags+=['-DANDRODOS_JAVA_FONTS']
+        if a.system_fonts:flags+=['-DANDRODOS_SYSTEM_FONTS']
         entries=[('jni/'+name,private/name) for name in ['android_content_res_ApkAssets.cpp','android_util_AssetManager.cpp','android_util_StringBlock.cpp','android_util_XmlBlock.cpp']]
         entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['resource_runtime.cpp','resource_timers.cpp','resource_check.cpp','native_resource_check.cpp','manifest_check.cpp','resources_check.cpp','resource_diagnostics.cpp']]
         entries.append(('trace-host.cpp',build/'dex/source/system/core/libcutils/trace-host.cpp'))

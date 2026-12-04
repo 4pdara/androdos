@@ -709,6 +709,19 @@ int art_java_test(const std::wstring& runtime_input, const std::wstring& apk_inp
         stage_palette_component(source / L"AndroDosFrameworkResources.dll", destination, "Framework resource JNI", 64 * 1024 * 1024);
         set_acl(destination, user, {a}, false, false);
     }
+    // Explicit fixed-file mount for the trusted system-font diagnostic. No
+    // directory traversal/copy or files chosen by untrusted APK metadata.
+    if (resource_probe && fs::is_regular_file(source / L"system/etc/fonts.xml")) {
+        for (const auto& directory : {runtime / L"system", runtime / L"system/etc", runtime / L"system/fonts"}) {
+            fs::create_directories(directory); set_acl(directory, user, {a}, false, true);
+        }
+        for (const auto& relative : {L"system/etc/fonts.xml", L"system/etc/font_fallback.xml",
+                L"system/fonts/Roboto.ttf", L"system/fonts/Roboto-OFL.txt",
+                L"system/fonts/NotoSansHebrew.ttf", L"system/fonts/NotoSansHebrew-OFL.txt"}) {
+            stage_palette_component(source / relative, runtime / relative, "system font profile", 2 * 1024 * 1024);
+            set_acl(runtime / relative, user, {a}, false, false);
+        }
+    }
     const auto apk = runtime / L"fixture.apk";
     stage_palette_component(apk_input, apk, "signed Java fixture", 16 * 1024 * 1024, &expected_sha256);
     set_acl(apk, user, {a}, false, false);

@@ -38,6 +38,21 @@ public final class FontProbe {
         Map<String,FontFamily[]> result=new HashMap<String,FontFamily[]>();
         result.put("sans-serif",new FontFamily[]{first,fallback});return result;
     }
+    public static void systemFiles() throws IOException {
+        java.io.File config=new java.io.File("/system/etc/./fonts.xml");
+        check(config.isFile() && config.getCanonicalPath().equals("/system/etc/fonts.xml"),"system canonical config");
+        byte[] xml=java.nio.file.Files.readAllBytes(config.toPath());
+        check(new String(xml,"UTF-8").contains("androdos-system-sans"),"system XML bytes");
+        java.io.File font=new java.io.File("/system/fonts/../fonts/Roboto.ttf");
+        check(font.isFile() && font.getCanonicalPath().equals("/system/fonts/Roboto.ttf"),"system canonical font");
+        check(java.nio.file.Files.size(font.toPath())==488584,"system font size");
+        try(InputStream input=new java.io.FileInputStream(font)) {
+            check(input.read()==0 && input.read()==1 && input.read()==0 && input.read()==0,"system font stream");
+        }
+        String[] names=new java.io.File("/system/fonts").list();check(names!=null && names.length==4,"system directory enumeration");
+        check(!new java.io.File("/systematic/fonts/Roboto.ttf").exists(),"mount prefix collision");
+        check(!new java.io.File("/system/../host-canary.txt").exists(),"mount parent traversal");
+    }
     public static byte[] draw(int red,int blue) throws IOException {
         check(android.graphics.Typeface.DEFAULT!=null);
         Paint paint=new Paint(0);paint.setTextSize(28);
