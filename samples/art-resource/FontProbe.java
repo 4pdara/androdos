@@ -18,6 +18,9 @@ public final class FontProbe {
     private static void check(boolean value) {
         if(!value)throw new AssertionError("Original font/text mismatch");
     }
+    private static void check(boolean value,String detail) {
+        if(!value)throw new AssertionError("Original font/text mismatch: "+detail);
+    }
     private static Font load(AssetManager assets,String name) throws IOException {
         ByteArrayOutputStream bytes=new ByteArrayOutputStream();
         try(InputStream input=assets.open(name)) {
@@ -44,12 +47,19 @@ public final class FontProbe {
         float[] advances=new float[latin.length()];check(paint.getTextWidths(latin,advances)==latin.length());
         float sum=0;for(float advance:advances) {check(advance>=0);sum+=advance;}
         // Original Paint.measureText returns ceil(nativeAdvance); widths remain fractional.
-        check((float)Math.ceil(sum)==width);
+        check((float)Math.ceil(sum)==width,"ceil advances="+sum+" measure="+width);
+        // Font hinting is intentionally size dependent. Request original linear
+        // metrics explicitly before checking proportional scaling.
+        paint.setLinearText(true);check(paint.isLinearText());
+        float[] linear=new float[latin.length()];paint.getTextWidths(latin,linear);
+        float linearSum=0;for(float advance:linear)linearSum+=advance;
         paint.setTextSize(56);float[] larger=new float[latin.length()];paint.getTextWidths(latin,larger);
         float largeSum=0;for(float advance:larger)largeSum+=advance;
-        check(Math.abs(largeSum-2*sum)<0.2f && paint.measureText(latin)==(float)Math.ceil(largeSum));paint.setTextSize(28);
+        check(Math.abs(largeSum-2*linearSum)<0.2f && paint.measureText(latin)==(float)Math.ceil(largeSum),
+                "linear scaling small="+linearSum+" large="+largeSum+" measure="+paint.measureText(latin));
+        paint.setTextSize(28);paint.setLinearText(false);check(!paint.isLinearText());
         char[] rtl=hebrew.toCharArray();float rtlWidth=paint.getRunAdvance(rtl,0,rtl.length,0,rtl.length,true,rtl.length);
-        check(rtlWidth>20 && rtlWidth<150 && (float)Math.ceil(rtlWidth)==paint.measureText(hebrew));
+        check(rtlWidth>20 && rtlWidth<150 && (float)Math.ceil(rtlWidth)==paint.measureText(hebrew),"RTL advance="+rtlWidth+" measure="+paint.measureText(hebrew));
         Bitmap bitmap=Bitmap.createBitmap(320,100,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(bitmap);
         canvas.drawColor(0xffffffff);paint.setColor(red);canvas.drawText(latin,8,36,paint);
         paint.setColor(blue);canvas.drawText(hebrew,8,80,paint);
