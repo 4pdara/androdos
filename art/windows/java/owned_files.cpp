@@ -190,6 +190,19 @@ jlong channel_size(JNIEnv* env,jclass,jobject fd) {
     LARGE_INTEGER size{};if(!GetFileSizeEx(entry->handle,&size)){channel_error(env,"size",GetLastError());return -1;}
     return size.QuadPart;
 }
+jlong channel_position(JNIEnv* env,jclass,jobject fd,jlong position,jboolean set) {
+    if(set && position<0){jniThrowException(env,"java/lang/IllegalArgumentException","Negative channel position");return -1;}
+    auto entry=lookup(env,fd,"channel position",true);if(!entry)return -1;
+    std::lock_guard<std::mutex> guard(entry->position);
+    if(entry->closing.load(std::memory_order_acquire)){
+        jniThrowException(env,"java/io/IOException","Closed owned channel descriptor");return -1;
+    }
+    LARGE_INTEGER offset{},actual{};offset.QuadPart=set?position:0;
+    if(!SetFilePointerEx(entry->handle,offset,&actual,set?FILE_BEGIN:FILE_CURRENT)){
+        channel_error(env,"position",GetLastError());return -1;
+    }
+    return actual.QuadPart;
+}
 jlong channel_map(JNIEnv* env,jobject channel,jint protection,jlong position,jlong length) {
     if(protection!=0){jniThrowException(env,"java/lang/UnsupportedOperationException","Only read-only owned file mapping is supported");return -1;}
     SYSTEM_INFO info{};GetSystemInfo(&info);
@@ -272,6 +285,9 @@ void AndroDosRegisterOwnedFiles(JNIEnv* env) {
     jniRegisterNativeMethods(env,"sun/nio/ch/FileChannelImpl",channels,NELEM(channels));
     JNINativeMethod dispatcher[]={MAKE_JNI_NATIVE_METHOD("size0","(Ljava/io/FileDescriptor;)J",channel_size)};
     jniRegisterNativeMethods(env,"sun/nio/ch/FileDispatcherImpl",dispatcher,NELEM(dispatcher));
+    JNINativeMethod provider[]={MAKE_JNI_NATIVE_METHOD("position0","(Ljava/io/FileDescriptor;JZ)J",channel_position),
+        MAKE_JNI_NATIVE_METHOD("size0","(Ljava/io/FileDescriptor;)J",channel_size)};
+    jniRegisterNativeMethods(env,"sun/nio/fs/AndroDosFileSystemProvider",provider,NELEM(provider));
     JNINativeMethod threads[]={MAKE_JNI_NATIVE_METHOD("current","()J",channel_thread),MAKE_JNI_NATIVE_METHOD("signal","(J)V",channel_signal)};
     jniRegisterNativeMethods(env,"sun/nio/ch/NativeThread",threads,NELEM(threads));
 }

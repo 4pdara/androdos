@@ -12,9 +12,6 @@ import java.nio.ByteBuffer;
 import java.nio.channels.ClosedChannelException;
 import java.nio.channels.FileChannel;
 import java.nio.channels.NonWritableChannelException;
-import android.system.ErrnoException;
-import android.system.Os;
-import android.system.OsConstants;
 import java.nio.file.*;
 import java.nio.file.attribute.*;
 import java.nio.file.spi.FileSystemProvider;
@@ -29,6 +26,8 @@ import java.util.regex.Pattern;
  */
 public final class AndroDosFileSystemProvider extends FileSystemProvider {
     private final HostedFileSystem fs = new HostedFileSystem(this);
+    private static native long position0(java.io.FileDescriptor fd,long position,boolean set) throws IOException;
+    private static native long size0(java.io.FileDescriptor fd) throws IOException;
     private static native long[] readAttributes0(String path, boolean follow) throws IOException;
     private static UnsupportedOperationException unavailable() {
         return new UnsupportedOperationException("Windows file operation is not implemented by this profile");
@@ -81,17 +80,14 @@ public final class AndroDosFileSystemProvider extends FileSystemProvider {
             int count=input.read(block);if(count>0)destination.put(block,0,count);return count;
         }
         public synchronized long position() throws IOException {
-            ensureOpen();try{return Os.lseek(input.getFD(),0,OsConstants.SEEK_CUR);}
-            catch(ErrnoException error){throw error.rethrowAsIOException();}
+            ensureOpen();return position0(input.getFD(),0,false);
         }
         public synchronized SeekableByteChannel position(long position) throws IOException {
             ensureOpen();if(position<0)throw new IllegalArgumentException("Negative file position");
-            try{Os.lseek(input.getFD(),position,OsConstants.SEEK_SET);return this;}
-            catch(ErrnoException error){throw error.rethrowAsIOException();}
+            position0(input.getFD(),position,true);return this;
         }
         public synchronized long size() throws IOException {
-            ensureOpen();try{return Os.fstat(input.getFD()).st_size;}
-            catch(ErrnoException error){throw error.rethrowAsIOException();}
+            ensureOpen();return size0(input.getFD());
         }
         public synchronized int write(ByteBuffer source) throws IOException {ensureOpen();throw new NonWritableChannelException();}
         public synchronized SeekableByteChannel truncate(long size) throws IOException {
