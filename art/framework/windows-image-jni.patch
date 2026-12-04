@@ -1,0 +1,93 @@
+--- a/BitmapFactory.cpp
++++ b/BitmapFactory.cpp
+@@ -764,30 +764,15 @@
+ ///////////////////////////////////////////////////////////////////////////////
+ 
+ static const JNINativeMethod gMethods[] = {
+-    {   "nativeDecodeStream",
+-        "(Ljava/io/InputStream;[BLandroid/graphics/Rect;Landroid/graphics/BitmapFactory$Options;JJ)Landroid/graphics/Bitmap;",
+-        (void*)nativeDecodeStream
+-    },
+-
+-    {   "nativeDecodeFileDescriptor",
+-        "(Ljava/io/FileDescriptor;Landroid/graphics/Rect;Landroid/graphics/BitmapFactory$Options;JJ)Landroid/graphics/Bitmap;",
+-        (void*)nativeDecodeFileDescriptor
+-    },
+-
+-    {   "nativeDecodeAsset",
+-        "(JLandroid/graphics/Rect;Landroid/graphics/BitmapFactory$Options;JJ)Landroid/graphics/Bitmap;",
+-        (void*)nativeDecodeAsset
+-    },
+-
+-    {   "nativeDecodeByteArray",
+-        "([BIILandroid/graphics/BitmapFactory$Options;JJ)Landroid/graphics/Bitmap;",
+-        (void*)nativeDecodeByteArray
+-    },
+-
+-    {   "nativeIsSeekable",
+-        "(Ljava/io/FileDescriptor;)Z",
+-        (void*)nativeIsSeekable
+-    },
++    MAKE_JNI_NATIVE_METHOD("nativeDecodeStream", "(Ljava/io/InputStream;[BLandroid/graphics/Rect;Landroid/graphics/BitmapFactory$Options;JJ)Landroid/graphics/Bitmap;", nativeDecodeStream),
++
++    MAKE_JNI_NATIVE_METHOD("nativeDecodeFileDescriptor", "(Ljava/io/FileDescriptor;Landroid/graphics/Rect;Landroid/graphics/BitmapFactory$Options;JJ)Landroid/graphics/Bitmap;", nativeDecodeFileDescriptor),
++
++    MAKE_JNI_NATIVE_METHOD("nativeDecodeAsset", "(JLandroid/graphics/Rect;Landroid/graphics/BitmapFactory$Options;JJ)Landroid/graphics/Bitmap;", nativeDecodeAsset),
++
++    MAKE_JNI_NATIVE_METHOD("nativeDecodeByteArray", "([BIILandroid/graphics/BitmapFactory$Options;JJ)Landroid/graphics/Bitmap;", nativeDecodeByteArray),
++
++    MAKE_JNI_NATIVE_METHOD("nativeIsSeekable", "(Ljava/io/FileDescriptor;)Z", nativeIsSeekable),
+ };
+ 
+ int register_android_graphics_BitmapFactory(JNIEnv* env) {
+--- a/ImageDecoder.cpp
++++ b/ImageDecoder.cpp
+@@ -536,18 +536,17 @@
+ }
+ 
+ static const JNINativeMethod gImageDecoderMethods[] = {
+-    { "nCreate",        "(JZLandroid/graphics/ImageDecoder$Source;)Landroid/graphics/ImageDecoder;",    (void*) ImageDecoder_nCreateAsset },
+-    { "nCreate",        "(Ljava/nio/ByteBuffer;IIZLandroid/graphics/ImageDecoder$Source;)Landroid/graphics/ImageDecoder;", (void*) ImageDecoder_nCreateByteBuffer },
+-    { "nCreate",        "([BIIZLandroid/graphics/ImageDecoder$Source;)Landroid/graphics/ImageDecoder;", (void*) ImageDecoder_nCreateByteArray },
+-    { "nCreate",        "(Ljava/io/InputStream;[BZLandroid/graphics/ImageDecoder$Source;)Landroid/graphics/ImageDecoder;", (void*) ImageDecoder_nCreateInputStream },
+-    { "nCreate",        "(Ljava/io/FileDescriptor;JZLandroid/graphics/ImageDecoder$Source;)Landroid/graphics/ImageDecoder;", (void*) ImageDecoder_nCreateFd },
+-    { "nDecodeBitmap",  "(JLandroid/graphics/ImageDecoder;ZIILandroid/graphics/Rect;ZIZZZJZ)Landroid/graphics/Bitmap;",
+-                                                                 (void*) ImageDecoder_nDecodeBitmap },
+-    { "nGetSampledSize","(JI)Landroid/util/Size;",               (void*) ImageDecoder_nGetSampledSize },
+-    { "nGetPadding",    "(JLandroid/graphics/Rect;)V",           (void*) ImageDecoder_nGetPadding },
+-    { "nClose",         "(J)V",                                  (void*) ImageDecoder_nClose},
+-    { "nGetMimeType",   "(J)Ljava/lang/String;",                 (void*) ImageDecoder_nGetMimeType },
+-    { "nGetColorSpace", "(J)Landroid/graphics/ColorSpace;",      (void*) ImageDecoder_nGetColorSpace },
++    MAKE_JNI_NATIVE_METHOD("nCreate", "(JZLandroid/graphics/ImageDecoder$Source;)Landroid/graphics/ImageDecoder;", ImageDecoder_nCreateAsset),
++    MAKE_JNI_NATIVE_METHOD("nCreate", "(Ljava/nio/ByteBuffer;IIZLandroid/graphics/ImageDecoder$Source;)Landroid/graphics/ImageDecoder;", ImageDecoder_nCreateByteBuffer),
++    MAKE_JNI_NATIVE_METHOD("nCreate", "([BIIZLandroid/graphics/ImageDecoder$Source;)Landroid/graphics/ImageDecoder;", ImageDecoder_nCreateByteArray),
++    MAKE_JNI_NATIVE_METHOD("nCreate", "(Ljava/io/InputStream;[BZLandroid/graphics/ImageDecoder$Source;)Landroid/graphics/ImageDecoder;", ImageDecoder_nCreateInputStream),
++    MAKE_JNI_NATIVE_METHOD("nCreate", "(Ljava/io/FileDescriptor;JZLandroid/graphics/ImageDecoder$Source;)Landroid/graphics/ImageDecoder;", ImageDecoder_nCreateFd),
++    MAKE_JNI_NATIVE_METHOD("nDecodeBitmap", "(JLandroid/graphics/ImageDecoder;ZIILandroid/graphics/Rect;ZIZZZJZ)Landroid/graphics/Bitmap;", ImageDecoder_nDecodeBitmap),
++    MAKE_JNI_NATIVE_METHOD("nGetSampledSize", "(JI)Landroid/util/Size;", ImageDecoder_nGetSampledSize),
++    MAKE_JNI_NATIVE_METHOD("nGetPadding", "(JLandroid/graphics/Rect;)V", ImageDecoder_nGetPadding),
++    MAKE_JNI_NATIVE_METHOD("nClose", "(J)V", ImageDecoder_nClose),
++    MAKE_JNI_NATIVE_METHOD("nGetMimeType", "(J)Ljava/lang/String;", ImageDecoder_nGetMimeType),
++    MAKE_JNI_NATIVE_METHOD("nGetColorSpace", "(J)Landroid/graphics/ColorSpace;", ImageDecoder_nGetColorSpace),
+ };
+ 
+ int register_android_graphics_ImageDecoder(JNIEnv* env) {
+--- a/NinePatch.cpp
++++ b/NinePatch.cpp
+@@ -150,12 +150,10 @@
+ /////////////////////////////////////////////////////////////////////////////////////////
+ 
+ static const JNINativeMethod gNinePatchMethods[] = {
+-    { "isNinePatchChunk", "([B)Z", (void*) SkNinePatchGlue::isNinePatchChunk },
+-    { "validateNinePatchChunk", "([B)J",
+-            (void*) SkNinePatchGlue::validateNinePatchChunk },
+-    { "nativeFinalize", "(J)V", (void*) SkNinePatchGlue::finalize },
+-    { "nativeGetTransparentRegion", "(JJLandroid/graphics/Rect;)J",
+-            (void*) SkNinePatchGlue::getTransparentRegion }
++    MAKE_JNI_NATIVE_METHOD("isNinePatchChunk", "([B)Z", SkNinePatchGlue::isNinePatchChunk),
++    MAKE_JNI_NATIVE_METHOD("validateNinePatchChunk", "([B)J", SkNinePatchGlue::validateNinePatchChunk),
++    MAKE_JNI_NATIVE_METHOD("nativeFinalize", "(J)V", SkNinePatchGlue::finalize),
++    MAKE_JNI_NATIVE_METHOD("nativeGetTransparentRegion", "(JJLandroid/graphics/Rect;)J", SkNinePatchGlue::getTransparentRegion)
+ };
+ 
+ int register_android_graphics_NinePatch(JNIEnv* env) {

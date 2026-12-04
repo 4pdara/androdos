@@ -6,9 +6,10 @@ spec=importlib.util.spec_from_file_location('canvas_audit',ROOT/'scripts/framewo
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     for name in ['framework','jni']:p.add_argument('--'+name,required=True)
+    p.add_argument('--images',action='store_true')
     p.add_argument('--javap',default='/usr/lib/jvm/java-21-openjdk-amd64/bin/javap');a=p.parse_args()
     framework=Path(a.framework).resolve();jni=Path(a.jni).resolve();javap=Path(a.javap).resolve()
-    result=audit.audit(framework,jni,javap);audit.require(result['passed'] and result['native_methods']==259,'Missing positive native coverage')
+    result=audit.audit(framework,jni,javap,a.images);audit.require(result['passed'] and result['native_methods']==(279 if a.images else 259),'Missing positive native coverage')
     controls=[
         ('critical annotation changed','MAKE_JNI_CRITICAL_NATIVE_METHOD("nIsOpaque"','MAKE_JNI_NATIVE_METHOD("nIsOpaque"'),
         ('return descriptor changed','"nGetWidth", "(J)I"','"nGetWidth", "(J)J"'),
@@ -18,10 +19,10 @@ def main():
     for label,old,new in controls:
         with tempfile.TemporaryDirectory(prefix='androdos-canvas-audit-') as temporary:
             directory=Path(temporary)
-            for name in {row[1] for row in audit.TABLES}:shutil.copyfile(jni/name,directory/name)
+            for name in {row[1] for row in audit.TABLES+(audit.IMAGE_TABLES if a.images else [])}:shutil.copyfile(jni/name,directory/name)
             file=directory/'android_graphics_Canvas.cpp';text=file.read_text();audit.require(text.count(old)==1,'Control no longer targets a unique native method');file.write_text(text.replace(old,new,1))
-            try:audit.audit(framework,directory,javap)
+            try:audit.audit(framework,directory,javap,a.images)
             except ValueError as error:print(label+': rejected: '+str(error),flush=True)
             else:raise AssertionError('Admitted corrupt JNI table: '+label)
-    print('Four corrupt native-table controls rejected; 259 original descriptors/annotations passed. No Java execution asserted.')
+    print('Four corrupt native-table controls rejected; '+str(result['native_methods'])+' original descriptors/annotations passed. No Java execution asserted.')
 if __name__=='__main__':main()

@@ -6,11 +6,29 @@ on:
         description: Run containing the verified art-dex-windows-build artifact
         required: true
         type: string
+      framework_probe:
+        description: Run the original Framework/graphics component acceptance
+        required: false
+        default: false
+        type: boolean
+      resource_probe:
+        description: Require the signed resource APK and original resource provider
+        required: false
+        default: false
+        type: boolean
   workflow_call:
     inputs:
       build_run:
         required: true
         type: string
+      framework_probe:
+        required: false
+        default: false
+        type: boolean
+      resource_probe:
+        required: false
+        default: false
+        type: boolean
 permissions:
   contents: read
   actions: read
@@ -29,6 +47,10 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Require Framework mode for resource acceptance
+        if: inputs.resource_probe
+        shell: pwsh
+        run: if ('${{ inputs.framework_probe }}' -ne 'true') { throw 'Resource acceptance requires Framework mode' }
       - name: Require unchanged native and boot-library build inputs
         shell: pwsh
         env:
@@ -39,7 +61,7 @@ jobs:
           $headers = @{Authorization="Bearer $env:GH_TOKEN"; Accept='application/vnd.github+json'}
           $run = Invoke-RestMethod -Headers $headers -Uri "https://api.github.com/repos/${{ github.repository }}/actions/runs/$env:BUILD_RUN"
           if ($run.repository.full_name -ne '${{ github.repository }}' -or $run.head_sha -notmatch '^[a-f0-9]{40}$') { throw 'Unexpected artifact provenance' }
-          git diff --exit-code $run.head_sha HEAD -- art samples/art-java engine/include/vm_abi.h engine/include/probe.h engine/include/resource.h engine/include/palette_abi.h engine/include/memmap_abi.h engine/include/dex_abi.h scripts/art-vm-build.py scripts/art-vm-windows-build.py scripts/art-vm-windows-link.py scripts/art-vm-windows-java-build.py scripts/art-vm-java.py scripts/art-dex-windows-build.py scripts/art-generate-flags.py scripts/art-vm-sources.py scripts/art-source-snapshot.py scripts/art-memmap-fetch.py scripts/art-dex-fixtures.py ":(exclude)art/windows/java/README.md"
+          git diff --exit-code $run.head_sha HEAD -- art samples/art-java samples/art-resource engine/include/framework_abi.h "scripts/framework-*.py" scripts/apk-abi.py engine/include/vm_abi.h engine/include/probe.h engine/include/resource.h engine/include/palette_abi.h engine/include/memmap_abi.h engine/include/dex_abi.h scripts/art-vm-build.py scripts/art-vm-windows-build.py scripts/art-vm-windows-link.py scripts/art-vm-windows-java-build.py scripts/art-vm-java.py scripts/art-dex-windows-build.py scripts/art-generate-flags.py scripts/art-vm-sources.py scripts/art-source-snapshot.py scripts/art-memmap-fetch.py scripts/art-dex-fixtures.py ":(exclude)art/windows/java/README.md"
           if ($LASTEXITCODE) { throw 'Native or boot-library build inputs changed; run a fresh full build' }
           "ANDRODOS_NATIVE_BUILD_RUN=$env:BUILD_RUN" >> $env:GITHUB_ENV
           "ANDRODOS_NATIVE_BUILD_SHA=$($run.head_sha)" >> $env:GITHUB_ENV
@@ -48,6 +70,13 @@ jobs:
         with:
           name: art-dex-windows-build
           path: artifacts
+          run-id: ${{ inputs.build_run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: inputs.resource_probe
+        with:
+          name: framework-resource-apk
+          path: artifacts/windows-resource-apk
           run-id: ${{ inputs.build_run }}
           github-token: ${{ github.token }}
       - name: Build and check the independent Windows engine
@@ -62,6 +91,9 @@ jobs:
           exit $LASTEXITCODE
       - name: Run actual signed-APK Java in the engine AppContainer
         run: python scripts/art-vm-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-java-results
+      - name: Run actual original Framework and signed APK graphics inside AppContainer
+        if: inputs.framework_probe
+        run: python scripts/framework-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-framework-results ${{ inputs.resource_probe && '--resources-build artifacts/windows-framework-resource-jni --resource-fixture artifacts/windows-resource-apk' || '' }}
       - name: Check existing AppContainer and original DEX regression controls
         run: python scripts/engine-smoke.py --engine build-engine/Release/AndroDos.Engine.exe --fixtures artifacts/engine-fixtures --arch x64 --art-dex --output artifacts/dex-engine-results
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -70,5 +102,6 @@ jobs:
           name: art-java-replay-${{ matrix.os }}
           path: |
             artifacts/windows-java-results
+            artifacts/windows-framework-results
             artifacts/dex-engine-results
           if-no-files-found: warn

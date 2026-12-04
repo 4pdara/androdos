@@ -1,0 +1,30 @@
+# Original managed CPU image decoding on Windows
+
+This extension adds original BitmapFactory, ImageDecoder and NinePatch JNI,
+plus the original NinePatchPeeker and ByteBufferStreamAdaptor implementation.
+It reuses the source-built Skia/codecs, HWUI, resource and checked Canvas
+closure. The twenty additional native entries are independently audited against
+the pinned managed descriptors/annotations, for 279 entries in the combined
+profile. No decoder or cache global is replaced with a success stub.
+
+The signed ImageProbe consumes the PNG actually produced by Java Canvas. It
+checks original BitmapFactory bounds/MIME metadata, full decoding and every
+pixel, sample-size decoding, original ImageDecoder from both heap and direct
+ByteBuffers with explicit software allocation, and rejection of malformed
+images, short nine-patch chunks and invalid array bounds. All 1024 decoded
+pixels are checked in each full decode. Existing Canvas/native PNG comparison
+and all prior Windows gates remain required.
+
+The checked provider compiled and linked locally at
+artifacts/framework-images-resource-jni-v1/report.json. Its complete managed
+ABI audit and four corrupt-table controls passed. This is not actual Windows
+image-decoder execution. Windows qualification is pending.
+
+The manual workflow input `image_probe=true` additionally requires
+`canvas_probe`, `hwui_probe`, `graphics_probe`, `resource_probe` and
+`framework_probe`. A passing Windows report must set java_images_verified=true.
+UI/lifecycle/ordinary APK flags remain false. Hardware decoding, file-descriptor
+decoding, arbitrary formats/animations, nine-patch rendering and general
+drawable/resource image integration are not qualified by these PNG tests.
+Original POSIX descriptor consumers still need Windows owned-handle adaptation;
+registering their methods is not evidence that those paths work.
