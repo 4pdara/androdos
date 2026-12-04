@@ -4,6 +4,7 @@
 #include <nativehelper/jni_macros.h>
 #include <cutils/trace.h>
 #include "android_runtime/AndroidRuntime.h"
+#include "guest_system_mount.hpp"
 
 namespace {
 std::atomic<JavaVM*> resource_vm{nullptr};
@@ -45,6 +46,7 @@ JNIEnv* AndroidRuntime::getJNIEnv() {
 }
 extern "C" __declspec(dllexport) int AndroDosRegisterFrameworkResources(JNIEnv* env) {
     if(!env || !contained())return 64;
+    if(adr_system_mount::initialize())return 1;
     if(!AndroDosInstallResourceDiagnostics())return 1;
 #if defined(ANDRODOS_CPU_GRAPHICS)
     if(!AndroDosCheckCpuRaster())return 1;

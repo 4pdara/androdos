@@ -32,6 +32,7 @@ def main():
             resources=Path(a.resources_build).resolve();resource_report=json.loads((resources/'report.json').read_text());resource_file=resources/resource_report['output']['file']
             require(resource_report['linked'] and sha(resource_file)==resource_report['output']['sha256'] and sha(resource_dll)==resource_report['output']['sha256'],'Changed source-built resource provider')
             result['resource_build_report_sha256']=sha(resources/'report.json')
+            result['system_fonts_requested']=bool(resource_report.get('system_fonts_requested'))
             result['java_fonts_requested']=bool(resource_report.get('java_fonts_requested'))
             result['java_images_requested']=bool(resource_report.get('java_images_requested'))
             result['java_canvas_requested']=bool(resource_report.get('java_graphics_requested'))
@@ -62,6 +63,20 @@ def main():
                 with zipfile.ZipFile(apk) as archive:
                     for row in fonts['files']:
                         name='assets/'+row['asset'];require(archive.namelist().count(name)==1,'Duplicate/missing font asset');data=archive.read(name);require(len(data)==row['bytes'] and hashlib.sha256(data).hexdigest()==row['sha256'],'Changed signed font asset')
+            if result['system_fonts_requested']:
+                require(result['java_fonts_requested'],'System font profile requires checked fonts')
+                system=native/'runtime/system';require(not system.exists(),'Unexpected preexisting system mount')
+                (system/'fonts').mkdir(parents=True);(system/'etc').mkdir()
+                staged=[]
+                def stage(relative,data):
+                    (system/relative).write_bytes(data);staged.append({'file':'system/'+relative,'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest()})
+                xml=(root/'art/framework/system/fonts.xml').read_bytes()
+                stage('etc/fonts.xml',xml);stage('etc/font_fallback.xml',xml)
+                with zipfile.ZipFile(apk) as archive:
+                    for name,asset in [('Roboto','roboto'),('NotoSansHebrew','notosanshebrew')]:
+                        stage('fonts/'+name+'.ttf',archive.read('assets/fonts/'+asset+'/font.ttf'))
+                        stage('fonts/'+name+'-OFL.txt',archive.read('assets/fonts/'+asset+'/OFL.txt'))
+                result['system_font_files']=staged
             result['resource_fixture_report_sha256']=sha(fixture/'report.json')
         result['apk_sha256']=sha(apk)
         class Stats(ctypes.Structure):
@@ -108,6 +123,11 @@ def main():
                     if result['java_fonts_requested']:
                         require('ANDRODOS_FRAMEWORK_GRAPHICS=signed-Java-font-builders-default-map-Latin-Hebrew-metrics-pixels-and-rejections' in proc.stderr,'Missing actual signed Java font/text proof')
                         result['java_fonts_verified']=True
+                    if result['system_fonts_requested']:
+                        require('ANDRODOS_FRAMEWORK_GRAPHICS=original-SystemFonts-XML-files-maps-alias-and-Latin-Hebrew-pixels' in proc.stderr,'Missing actual original system font loading')
+                        require('ANDRODOS_FRAMEWORK_SYSTEM=readonly-files-and-font-open-denied' in proc.stderr,'Missing native read-only system ACL proof')
+                        require('Failed to open/read system font configurations' not in proc.stderr,'System font XML initialization recovered from an error')
+                        result['system_fonts_verified']=True
                     require('ANDRODOS_FRAMEWORK_RESOURCE=original-APK-and-framework-string-OK' in proc.stderr and 'ANDRODOS_FRAMEWORK_STAGE=Original-resource-JNI-checked' in proc.stderr,'Missing actual managed resource JNI proof')
                     require('ANDRODOS_FRAMEWORK_RESOURCE=APK-generated-ID-and-string-42' in proc.stderr,'Missing APK-defined resource and executed Java ID proof')
                     require('ANDRODOS_FRAMEWORK_RESOURCE=original-binary-XML-launcher-manifest' in proc.stderr,'Missing actual binary-XML manifest parsing proof')

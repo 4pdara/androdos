@@ -6,7 +6,8 @@ import java.util.*;
 public final class AndroDosPathTest {
     static int checks;
     static void same(Object got,Object expected) {++checks;if(!Objects.equals(got,expected))throw new AssertionError(got+" != "+expected);}
-    static void rejected(Class<? extends Throwable> type,Runnable run) {++checks;try{run.run();}catch(Throwable e){if(type.isInstance(e))return;throw new AssertionError(e);}throw new AssertionError("Expected "+type);}
+    interface CheckedAction {void run() throws Exception;}
+    static void rejected(Class<? extends Throwable> type,CheckedAction run) {++checks;try{run.run();}catch(Throwable e){if(type.isInstance(e))return;throw new AssertionError(e);}throw new AssertionError("Expected "+type);}
     public static void main(String[] args) {
         AndroDosFileSystemProvider provider=new AndroDosFileSystemProvider();
         FileSystem fs=provider.getFileSystem(URI.create("file:///"));
@@ -46,7 +47,8 @@ public final class AndroDosPathTest {
         rejected(IllegalArgumentException.class,()->provider.getPath(URI.create("file://server/path")));
         rejected(IllegalArgumentException.class,()->provider.getPath(URI.create("file:/path?query")));
         rejected(ProviderMismatchException.class,()->fs.getPath("a").resolve(Path.of("b")));
-        rejected(UnsupportedOperationException.class,()->provider.newByteChannel(fs.getPath("a"),Collections.emptySet()));
+        rejected(UnsupportedOperationException.class,()->provider.newByteChannel(fs.getPath("a"),Collections.singleton(StandardOpenOption.WRITE)));
+        rejected(UnsupportedOperationException.class,()->provider.newFileChannel(fs.getPath("a"),Collections.singleton(StandardOpenOption.WRITE)));
         rejected(UnsupportedOperationException.class,()->fs.getUserPrincipalLookupService());
         System.out.println("Hosted lexical path controls passed: "+checks+"; no Windows native execution claimed");
     }

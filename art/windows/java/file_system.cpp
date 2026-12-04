@@ -138,11 +138,12 @@ jstring UnixFileSystem_canonicalize0(JNIEnv* env,jobject,jstring name,jboolean) 
         if(volume.empty() || file_relative.empty() || file_relative.front()!=L'\\' || file_nt!=volume+file_relative) {
             path_error(env,"canonical cross-volume path",ERROR_NOT_SUPPORTED);return nullptr;
         }
-        full=std::move(file_relative);
+        full=std::wstring(current,2)+file_relative;
+        if(!adr_system_mount::restore(full))full=std::move(file_relative);
     } else {
         error=GetLastError();
         if(error!=ERROR_FILE_NOT_FOUND && error!=ERROR_PATH_NOT_FOUND){path_error(env,"canonical file open",error);return nullptr;}
-        full.erase(0,2);
+        if(!adr_system_mount::restore(full))full.erase(0,2);
     }
     for(auto& c:full)if(c==L'\\')c=L'/';
     return env->NewString(reinterpret_cast<const jchar*>(full.data()),static_cast<jsize>(full.size()));
@@ -155,6 +156,7 @@ JNINativeMethod methods[]={
 };
 }
 extern "C" void register_java_io_UnixFileSystem(JNIEnv* env) {
+    if(adr_system_mount::initialize()){jniThrowException(env,"java/io/IOException","Cannot initialize guest system mount");return;}
     jniRegisterNativeMethods(env,"java/io/UnixFileSystem",methods,NELEM(methods));
     JNINativeMethod nio[]={NATIVE_METHOD(AndroDosFileSystemProvider,readAttributes0,"(Ljava/lang/String;Z)[J")};
     jniRegisterNativeMethods(env,"sun/nio/fs/AndroDosFileSystemProvider",nio,NELEM(nio));

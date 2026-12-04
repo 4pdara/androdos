@@ -6,6 +6,7 @@
 #include <vector>
 #include <cerrno>
 #include <cwctype>
+#include "guest_system_mount.hpp"
 namespace adr_java {
 inline bool path(JNIEnv* env,jstring value,std::wstring& result) {
     if(!value){jniThrowNullPointerException(env,"path");return false;}
@@ -18,6 +19,8 @@ inline bool path(JNIEnv* env,jstring value,std::wstring& result) {
     }
     // Java's hosted Unix path vocabulary uses / on the worker's current volume.
     for(auto& c:result)if(c==L'/')c=L'\\';
+    const auto mount_error=adr_system_mount::translate(result);
+    if(mount_error){jniThrowException(env,"java/io/IOException","Cannot resolve the guest system mount");return false;}
     return true;
 }
 inline DWORD absolute_path(std::wstring& result) {

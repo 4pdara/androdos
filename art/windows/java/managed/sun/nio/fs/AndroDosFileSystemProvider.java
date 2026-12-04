@@ -3,10 +3,15 @@
 package sun.nio.fs;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.channels.SeekableByteChannel;
+import java.nio.ByteBuffer;
+import java.nio.channels.ClosedChannelException;
+import java.nio.channels.FileChannel;
+import java.nio.channels.NonWritableChannelException;
 import java.nio.file.*;
 import java.nio.file.attribute.*;
 import java.nio.file.spi.FileSystemProvider;
@@ -16,10 +21,13 @@ import java.util.regex.Pattern;
 
 /** Windows-backed metadata for Android's current-volume, slash path vocabulary.
  * Windows ACLs remain authoritative. No POSIX UID, mode or mount table is claimed.
- * Streams/mutation/watch services are separate ports and explicitly unavailable.
+ * Read-only streams use owned libcore descriptors. Mutation/watch services
+ * remain explicitly unavailable.
  */
 public final class AndroDosFileSystemProvider extends FileSystemProvider {
     private final HostedFileSystem fs = new HostedFileSystem(this);
+    private static native long position0(java.io.FileDescriptor fd,long position,boolean set) throws IOException;
+    private static native long size0(java.io.FileDescriptor fd) throws IOException;
     private static native long[] readAttributes0(String path, boolean follow) throws IOException;
     private static UnsupportedOperationException unavailable() {
         return new UnsupportedOperationException("Windows file operation is not implemented by this profile");
@@ -38,7 +46,54 @@ public final class AndroDosFileSystemProvider extends FileSystemProvider {
     @Override public FileSystem newFileSystem(URI value,Map<String,?> env) { uri(value);throw new FileSystemAlreadyExistsException(); }
     @Override public FileSystem getFileSystem(URI value) { uri(value);if(!"/".equals(value.getPath()))throw new IllegalArgumentException("Root URI required");return fs; }
     @Override public Path getPath(URI value) { uri(value);return fs.getPath(value.getPath()); }
-    @Override public SeekableByteChannel newByteChannel(Path p,Set<? extends OpenOption> o,FileAttribute<?>... a) { path(p);throw unavailable(); }
+    private FileInputStream openReadOnly(Path p,Set<? extends OpenOption> options,FileAttribute<?>... attributes) throws IOException {
+        HostedPath value=path(p);Objects.requireNonNull(options);Objects.requireNonNull(attributes);
+        if(attributes.length!=0)throw unavailable();
+        for(OpenOption option:options)if(Objects.requireNonNull(option)!=StandardOpenOption.READ)throw unavailable();
+        return new FileInputStream(value.toFile());
+    }
+    @Override public SeekableByteChannel newByteChannel(Path p,Set<? extends OpenOption> o,FileAttribute<?>... a) throws IOException {
+        return new ReadChannel(openReadOnly(p,o,a));
+    }
+    @Override public FileChannel newFileChannel(Path p,Set<? extends OpenOption> o,FileAttribute<?>... a) throws IOException {
+        FileInputStream input=openReadOnly(p,o,a);
+        try {return input.getChannel();}
+        catch(RuntimeException|Error failure) {
+            try {input.close();}catch(IOException close){failure.addSuppressed(close);}
+            throw failure;
+        }
+    }
+    /** Heap/direct destination buffers are copied through checked Java ranges;
+     * no caller-supplied native address or raw Windows handle is admitted. */
+    private static final class ReadChannel implements SeekableByteChannel {
+        private final FileInputStream input;
+        private volatile boolean open=true;
+        ReadChannel(FileInputStream input){this.input=input;}
+        private void ensureOpen() throws ClosedChannelException {if(!open)throw new ClosedChannelException();}
+        public boolean isOpen(){return open;}
+        public synchronized void close() throws IOException {if(open){open=false;input.close();}}
+        public synchronized int read(ByteBuffer destination) throws IOException {
+            ensureOpen();Objects.requireNonNull(destination);
+            if(destination.isReadOnly())throw new IllegalArgumentException("Read-only destination buffer");
+            if(!destination.hasRemaining())return 0;
+            byte[] block=new byte[Math.min(destination.remaining(),65536)];
+            int count=input.read(block);if(count>0)destination.put(block,0,count);return count;
+        }
+        public synchronized long position() throws IOException {
+            ensureOpen();return position0(input.getFD(),0,false);
+        }
+        public synchronized SeekableByteChannel position(long position) throws IOException {
+            ensureOpen();if(position<0)throw new IllegalArgumentException("Negative file position");
+            position0(input.getFD(),position,true);return this;
+        }
+        public synchronized long size() throws IOException {
+            ensureOpen();return size0(input.getFD());
+        }
+        public synchronized int write(ByteBuffer source) throws IOException {ensureOpen();throw new NonWritableChannelException();}
+        public synchronized SeekableByteChannel truncate(long size) throws IOException {
+            ensureOpen();if(size<0)throw new IllegalArgumentException("Negative size");throw new NonWritableChannelException();
+        }
+    }
     @Override public DirectoryStream<Path> newDirectoryStream(Path p,DirectoryStream.Filter<? super Path> f) { path(p);Objects.requireNonNull(f);throw unavailable(); }
     @Override public void createDirectory(Path p,FileAttribute<?>... a) { path(p);throw unavailable(); }
     @Override public void delete(Path p) { path(p);throw unavailable(); }
