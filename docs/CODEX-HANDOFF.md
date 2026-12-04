@@ -4,7 +4,7 @@
 
 The complete combined Windows run passed on both Windows 2022 and 2025:
 https://github.com/4pdara/androdos/actions/runs/47232016022
-at source `810b76dd1aac0b1957ca0d555744c15e8fbb4190`, PR #15 on
+at source `810b76dd1aac0b1957ca0d555744c15e8fbb4190`, PR #15, merged as `457df67` on main. Continue on
 `codex/framework-windows`. Read `docs/FRAMEWORK-RESOURCES-WINDOWS-VALIDATION.md`
 and `docs/validation/windows-framework-resources-2026-12-04.json`.
 
@@ -26,11 +26,11 @@ fixture uses Android's `values-iw` resource qualifier while Java requests he-IL.
 The original Framework deliberately adjusts he to iw; do not weaken the test
 or alter the Framework's language behavior to accommodate an invalid fixture.
 
-Optional HWUI preparation is compiled ONLY: 81 complete original CPU host
-units including output of the original source-built sysprop generator. Read
-`art/framework/HWUI-HOST.md`. It is not linked and no Java Bitmap/Canvas/UI
-execution has been established. Source-built Minikin and the remaining real
-host graphics dependency closure, reviewed JNI bridges, Activity context /
+Optional HWUI preparation now compiles 81 complete original CPU host units,
+31 original Minikin units and nine host graphics/UI-types units, and links the
+CPU Bitmap/Canvas closure into the contained resource provider. The optional
+`hwui_probe` native acceptance is pending; no Java Bitmap/Canvas/UI execution
+has been established. Read `art/framework/HWUI-HOST.md`. Reviewed JNI bridges, Activity context /
 attachment / lifecycle, actual window presentation and input are next.
 
 Preserve source snapshots and old build evidence; do not rewrite hashes to

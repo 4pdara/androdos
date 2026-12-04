@@ -29,6 +29,9 @@ bool AndroDosInstallResourceDiagnostics();
 bool AndroDosCheckCpuRaster();
 bool AndroDosRegisterGeometry(JNIEnv*);
 #endif
+#if defined(ANDRODOS_HWUI_CPU)
+bool AndroDosCheckHwuiRaster();
+#endif
 namespace android {
 int register_android_content_res_ApkAssets(JNIEnv*);
 int register_android_content_AssetManager(JNIEnv*);
@@ -45,6 +48,9 @@ extern "C" __declspec(dllexport) int AndroDosRegisterFrameworkResources(JNIEnv* 
     if(!AndroDosInstallResourceDiagnostics())return 1;
 #if defined(ANDRODOS_CPU_GRAPHICS)
     if(!AndroDosCheckCpuRaster())return 1;
+#endif
+#if defined(ANDRODOS_HWUI_CPU)
+    if(!AndroDosCheckHwuiRaster())return 1;
 #endif
     JavaVM* vm=nullptr;if(env->GetJavaVM(&vm)!=JNI_OK || !vm)return 1;
     JavaVM* expected=nullptr;

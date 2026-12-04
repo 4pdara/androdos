@@ -3,7 +3,8 @@
 This optional build profile compiled all 81 original host implementation units
 locally: the 73 original C++ baseline files, seven host files, and C++ generated
 from the original HWUIProperties.sysprop. This is Windows cross-compilation,
-not a linked renderer, actual Java Bitmap/Canvas execution, Activity lifecycle,
+and now links into the optional resource provider with Minikin and host
+graphics. This is not actual Java Bitmap/Canvas execution, Activity lifecycle,
 window presentation or input. Those capabilities remain false in build reports.
 The separate signed-Java Matrix component has Windows evidence documented in
 CPU-GRAPHICS.md; it does not establish Bitmap/Canvas or HWUI execution.
@@ -42,6 +43,21 @@ python3 scripts/framework-hwui-windows-build.py --sources artifacts/windows-fram
 
 The local complete report is artifacts/framework-hwui-host-full-v3/report.json.
 Earlier failed attempts remain separate. `--only` is a compile bring-up aid;
-a partial selection cannot set complete_host_target_compiled=true. Linking
-still needs the real host graphics/minikin dependency closure and reviewed
-JNI bridges before any contained Windows Bitmap/Canvas test can pass.
+a partial selection cannot set complete_host_target_compiled=true. The separate original Minikin Windows C++ profile compiles 31 production
+units, and the original host graphics/UI-types profile compiles nine units.
+The Minikin private patch adds missing standard headers and preserves fatal
+failure for the unsupported Rust test entry point; no Rust success stub is
+provided. The host graphics profile supplies the missing cmath declaration
+without changing source snapshots.
+
+The optional `hwui_probe` workflow mode requires `graphics_probe`,
+`resource_probe` and `framework_probe`. It links the original HWUI Bitmap,
+Canvas and Paint implementation and requires actual CPU pixel, clip, transform
+and alpha checks inside AppContainer on Windows 2022 and 2025. A passing
+native check must not be reported as Java Bitmap/Canvas or a displayed window.
+The upstream host ADisplay intentionally exposes synthetic display geometry;
+physical presentation and input require a Windows backend.
+
+Local provider link: artifacts/framework-hwui-resource-jni-v2/report.json.
+Actual Windows acceptance is pending for this extension. Reviewed JNI bridges
+and signed Java tests follow the native component check.
