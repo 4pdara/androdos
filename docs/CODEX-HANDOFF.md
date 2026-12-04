@@ -1,59 +1,46 @@
 # AndroDos — handoff to Codex
 
-## Active Framework continuation — 3 December 2026
+## Qualified resources and geometry — continue to real Activity/UI
 
-Current branch: `codex/framework-windows`, draft PR #15. Do not stop after a
-component. Actual signed Java, NIO disk metadata, owned files/mappings and
-high-address zlib/raw-DEFLATE roundtrips passed on Windows 2022 and 2025 in
-[47214472448](https://github.com/4pdara/androdos/actions/runs/47214472448),
-source b745242. The complete resource run then failed at missing native
-Conscrypt. The zlib fix preserves 64-bit native pointers under Windows LLP64;
-the original libcore macro had incorrectly selected a 32-bit cast. See
-`docs/validation/windows-nio-metadata-2026-12-03.json` for stage-level evidence.
+The complete combined Windows run passed on both Windows 2022 and 2025:
+https://github.com/4pdara/androdos/actions/runs/47232016022
+at source `810b76dd1aac0b1957ca0d555744c15e8fbb4190`, PR #15 on
+`codex/framework-windows`. Read `docs/FRAMEWORK-RESOURCES-WINDOWS-VALIDATION.md`
+and `docs/validation/windows-framework-resources-2026-12-04.json`.
 
-Run 47216915006 exposed Android's deliberately omitted BC digest mappings.
-Commit a8df8bc registers unchanged original SHA1/SHA256 implementations under
-AndroDosSource and requires comparison against actual Windows CNG. The fresh
-local `artifacts/windows-vm-java-source-digests` passed all seven source-built
-boot jars. The mandatory signed-Java step passed both Windows hosts in 47219640083,
-including SHA1/SHA256 comparison against Windows CNG. The complete resource
-run failed later at app-name lookup; native Manifest parsing was reached.
-See `docs/validation/windows-source-digests-2026-12-03.json`.
+Actual acceptance includes signed-APK Java/GC; original resource JNI, binary
+XML launcher Manifest, generated app R ID and text; exact UTF conversion
+lengths; original Resources English/Hebrew, RTL, formatting and theme; original
+Skia CPU pixels/clip/transform/alpha/PNG; APK Java using original Matrix/RectF;
+and Windows NIO/files/mappings/directory lists, zlib and CNG digest comparison.
+AppContainer SID, host/peer denial, unlisted handle and ordinary-token rejection
+checks passed. Lifecycle, displayed UI/input, ordinary APK and Google support
+remain FALSE. Do not stop at this component; continue immediately.
 
-Commit d8eba23 adds pinned original CPU graphics preparation: 559 Skia,
-88 FreeType/HarfBuzz and 180 codec units compiled locally. The raster component
-linked into the optional resource provider; Java/UI execution remains false.
-Native pixel/PNG acceptance passed inside AppContainer on both Windows hosts
-in 47220769602. The complete run failed later at app resource-name lookup.
-Evidence: `docs/validation/windows-native-raster-2026-12-03.json`.
-Native-only GetResourceId also returned zero in 47221899990 (3f7a545);
-47223374915 (ae63d0b) adds parsed-name/package/UTF/direct-entry diagnostics.
-Do not bypass failing lookup. Geometry continuation cfc7f51 passed actual signed-APK Java through original
-Matrix helpers and 42 checked JNI methods on both hosts in 47223711498.
-See `docs/validation/windows-java-geometry-2026-12-03.json`.
-Its signed Java geometry check is not Activity lifecycle or a displayed UI. Read
-`art/framework/CPU-GRAPHICS.md`. The mandatory contained native pixel/PNG check
-is not an Android Canvas port, displayed Activity or input qualification.
+Key fixes: preserve full native zlib pointers under LLP64; retain exact UTF-8
+length when converting long resource package names on the hosted standard
+library; declare complete release API metadata (36/36.0/REL); implement actual
+handle-based File.list with Unicode/empty/denied controls; stage identical ICU
+source data at the original Java module path with read-only ACLs. The signed
+fixture uses Android's `values-iw` resource qualifier while Java requests he-IL.
+The original Framework deliberately adjusts he to iw; do not weaken the test
+or alter the Framework's language behavior to accommodate an invalid fixture.
 
-The resource mode now requires the official v2-signed resource-bearing APK,
-actual APK Java returning its generated R.string ID, exact app resource text,
-and original binary-XML manifest parsing. XmlBlock's 22 original JNI descriptors
-use five normal, one fast and sixteen critical SysV bridges. Source snapshot
-has 928 verified files; dependency/JNI/host compilation units total 75 including Resources, native lookup and fault observer. These resource
-checks remain unqualified until Windows passes. Never claim launch, lifecycle,
-rendering or input from a constructor/resource-only result.
+Optional HWUI preparation is compiled ONLY: 81 complete original CPU host
+units including output of the original source-built sysprop generator. Read
+`art/framework/HWUI-HOST.md`. It is not linked and no Java Bitmap/Canvas/UI
+execution has been established. Source-built Minikin and the remaining real
+host graphics dependency closure, reviewed JNI bridges, Activity context /
+attachment / lifecycle, actual window presentation and input are next.
 
-Framework D8 conversion reuse repeats the complete current source/boot audit,
-checks conversion inputs/command and every cached DEX size/hash, then checks
-all emitted classes and excludes boot duplicates again. Fresh/reused local
-outputs were identical (5c8050c7...082f91). Changed lock, altered DEX bytes and
-extra DEX members were rejected. This cache never skips Windows acceptance.
-The fresh local `artifacts/windows-vm-java-nio-final` matches the new Java
-builder/profile and passed all seven jars; older local Java evidence is stale.
-`artifacts/windows-java-nio-owned` compiled/linked 597 native units at 001f394,
-not the later classification correction; do not claim the latter was linked
-by that older report.
+Preserve source snapshots and old build evidence; do not rewrite hashes to
+admit stale artifacts. Keep the same branch after merge to retain scoped build
+caches. The full Windows acceptance must continue to run after changes. The
+archived alpha remains preserved; no release has been published. Framework
+binary-candidate complete source correspondence remains unestablished and
+requires a qualified source rebuild before distribution.
 
+## Archived bring-up observations before the complete pass
 
 PR #14 is now merged as `15eddd81126556f78272e1062813cb134b3d4ee3`.
 Continue resource JNI/UI work in draft PR #15 on `codex/framework-windows`.

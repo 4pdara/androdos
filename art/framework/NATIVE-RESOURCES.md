@@ -1,3 +1,14 @@
+# Windows resource qualification
+
+The complete resource/geometry/Java acceptance passed on Windows 2022 and 2025
+in [47232016022](https://github.com/4pdara/androdos/actions/runs/47232016022)
+at 810b76d. Read `docs/FRAMEWORK-RESOURCES-WINDOWS-VALIDATION.md` and its evidence
+JSON. There are 63 dependency units and 12 provider units (75 total), or 16
+provider units / 79 total with the optional CPU raster and original Matrix JNI.
+Lifecycle, Java Bitmap/Canvas, a displayed Activity and input remain unqualified.
+
+The following build notes include historical failures, superseded by that pass.
+
 # Original Framework resource dependencies
 
 This is preparation for real AssetManager/Resources JNI, not an implementation
