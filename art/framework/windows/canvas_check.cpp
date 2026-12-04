@@ -1,0 +1,53 @@
+// Signed Java draws using the original Bitmap/Canvas/Paint JNI. Independently
+// decode its PNG with original Skia and compare every pixel with the model.
+#include <jni.h>
+#include <cstdio>
+#include <vector>
+#include "GraphicsJNI.h"
+#include "include/core/SkBitmap.h"
+#include "include/core/SkData.h"
+#include "include/codec/SkCodec.h"
+int register_android_graphics_Bitmap(JNIEnv*);
+int register_android_graphics_CreateJavaOutputStreamAdaptor(JNIEnv*);
+namespace android {
+int register_android_graphics_Canvas(JNIEnv*);
+int register_android_graphics_Paint(JNIEnv*);
+int register_android_graphics_ColorSpace(JNIEnv*);
+int register_android_graphics_Gainmap(JNIEnv*);
+}
+bool AndroDosRegisterCanvas(JNIEnv* env) {
+    JavaVM* vm=nullptr;if(env->GetJavaVM(&vm)!=JNI_OK || !vm)return false;
+    GraphicsJNI::setJavaVM(vm);
+    // Bind before Graphics.cpp obtains field/method IDs that may initialize
+    // Canvas and ColorSpace. Keep original class initializers and native code.
+    return android::register_android_graphics_ColorSpace(env)==JNI_OK && !env->ExceptionCheck()
+        && register_android_graphics_Bitmap(env)==JNI_OK && !env->ExceptionCheck()
+        && android::register_android_graphics_Canvas(env)==JNI_OK && !env->ExceptionCheck()
+        && android::register_android_graphics_Paint(env)==JNI_OK && !env->ExceptionCheck()
+        && android::register_android_graphics_Gainmap(env)==JNI_OK && !env->ExceptionCheck()
+        && register_android_graphics_CreateJavaOutputStreamAdaptor(env)==JNI_OK && !env->ExceptionCheck();
+}
+bool AndroDosCheckCanvas(JNIEnv* env) {
+#define CHECK_CANVAS(value) do {if(!(value)){std::fprintf(stderr,"ANDRODOS_CANVAS_FAILURE_LINE=%d\n",__LINE__);std::fflush(stderr);return false;}}while(false)
+    auto type=env->FindClass("com/androdos/resourcefixture/CanvasProbe");CHECK_CANVAS(type && !env->ExceptionCheck());
+    auto method=env->GetStaticMethodID(type,"run","(III)[B");CHECK_CANVAS(method && !env->ExceptionCheck());
+    constexpr SkColor red=0xffd92531,blue=0xff175ab7;constexpr int offset=16;
+    jvalue args[3]{};args[0].i=static_cast<jint>(red);args[1].i=static_cast<jint>(blue);args[2].i=offset;
+    auto encoded=static_cast<jbyteArray>(env->CallStaticObjectMethodA(type,method,args));CHECK_CANVAS(encoded && !env->ExceptionCheck());
+    const auto size=env->GetArrayLength(encoded);CHECK_CANVAS(size>32 && size<16384);
+    std::vector<jbyte> bytes(size);env->GetByteArrayRegion(encoded,0,size,bytes.data());CHECK_CANVAS(!env->ExceptionCheck());
+    auto codec=SkCodec::MakeFromData(SkData::MakeWithCopy(bytes.data(),bytes.size()));CHECK_CANVAS(codec && codec->dimensions()==SkISize::Make(32,32));
+    SkBitmap pixels;CHECK_CANVAS(pixels.tryAllocN32Pixels(32,32));
+    CHECK_CANVAS(codec->getPixels(pixels.info(),pixels.getPixels(),pixels.rowBytes())==SkCodec::kSuccess);
+    for(int y=0;y<32;++y)for(int x=0;x<32;++x) {
+        SkColor expected=SK_ColorWHITE;
+        if(x>=4 && x<12 && y>=4 && y<12)expected=red;
+        if(x>=offset && x<offset+4 && y<4)expected=blue;
+        if(x>=24 && x<28 && y>=24 && y<28)expected=0xff7f7f7f;
+        CHECK_CANVAS(pixels.getColor(x,y)==expected);
+    }
+    env->DeleteLocalRef(encoded);env->DeleteLocalRef(type);
+    std::fputs("ANDRODOS_FRAMEWORK_GRAPHICS=signed-Java-Bitmap-Canvas-Paint-and-PNG-all-pixels\n",stderr);std::fflush(stderr);
+    return true;
+#undef CHECK_CANVAS
+}

@@ -2,7 +2,7 @@
 
 Building a DLL does not establish that its native methods execute on Windows.
 """
-import argparse,concurrent.futures,hashlib,json,re,shutil,subprocess
+import argparse,concurrent.futures,hashlib,importlib.util,json,re,shutil,subprocess
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -12,7 +12,8 @@ def require(v,m):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     for n in ['resources','sources','core-build','core-link','java-native','output']:p.add_argument('--'+n,required=True)
-    for n in ['skia','fonts','codecs','graphics-sources']:p.add_argument('--'+n)
+    for n in ['skia','fonts','codecs','graphics-sources','hwui','minikin','hostgraphics']:p.add_argument('--'+n)
+    p.add_argument('--java-graphics',action='store_true');p.add_argument('--framework');p.add_argument('--javap',default='/usr/lib/jvm/java-21-openjdk-amd64/bin/javap')
     p.add_argument('--jobs',type=int,default=3);a=p.parse_args();require(1<=a.jobs<=8,'Use one to eight compilation workers')
     resources=Path(a.resources).resolve();sources=Path(a.sources).resolve();build=Path(a.core_build).resolve();core=Path(a.core_link).resolve();native=Path(a.java_native).resolve();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False);objects=out/'objects';objects.mkdir();runtime=out/'runtime';runtime.mkdir()
     report={'linked':False,'art_vm_created':False,'java_executed':False,'ui_verified':False,'production_configuration':False,'sources':[],'patches':[],'builder_sha256':sha(Path(__file__))}
@@ -63,6 +64,28 @@ def main():
                 proc=subprocess.run(['patch','--batch','--fuzz=0','-p1',*mode,'-i',str(patch)],cwd=geometry,capture_output=True,text=True,check=True);(out/('geometry-patch-check.log' if mode else 'geometry-patch.log')).write_text(proc.stdout+proc.stderr)
             for row in changes:row['compiled_sha256']=sha(geometry/row['file'])
             report['patches'].append({'patch_sha256':sha(patch),'files':changes})
+        require(not a.java_graphics or (a.skia and a.hwui and a.framework),'Managed Canvas requires complete HWUI and audited Framework classes')
+        if a.java_graphics:
+            patch=ROOT/'art/framework/windows-canvas-jni.patch';members=re.findall(r'^--- a/(.+)$',patch.read_text(),re.M);require(members==['Bitmap.cpp','Paint.cpp','android_graphics_Canvas.cpp','android_graphics_ColorSpace.cpp','Gainmap.cpp'],'Unexpected Canvas patch members')
+            changes=[{'file':name,'original_sha256':sha(geometry/name)} for name in members]
+            for mode in [['--dry-run'],[]]:
+                proc=subprocess.run(['patch','--batch','--fuzz=0','-p1',*mode,'-i',str(patch)],cwd=geometry,capture_output=True,text=True,check=True);(out/('canvas-patch-check.log' if mode else 'canvas-patch.log')).write_text(proc.stdout+proc.stderr)
+            for row in changes:row['compiled_sha256']=sha(geometry/row['file'])
+            report['patches'].append({'patch_sha256':sha(patch),'files':changes})
+            spec=importlib.util.spec_from_file_location('canvas_audit',ROOT/'scripts/framework-canvas-jni-audit.py');audit=importlib.util.module_from_spec(spec);spec.loader.exec_module(audit)
+            checked=audit.audit(Path(a.framework).resolve(),geometry,Path(a.javap).resolve());(out/'canvas-jni-audit.json').write_text(json.dumps(checked,indent=2)+'\n');report['canvas_jni_audit_sha256']=sha(out/'canvas-jni-audit.json');report['java_graphics_requested']=True
+        hwui_flags=[]
+        require(all([a.hwui,a.minikin,a.hostgraphics]) or not any([a.hwui,a.minikin,a.hostgraphics]),'HWUI requires Minikin and host graphics together')
+        if a.hwui:
+            require(a.skia,'HWUI requires the checked CPU graphics profile');report['hwui_inputs']=[]
+            for name,value in [('hwui',a.hwui),('minikin',a.minikin),('hostgraphics',a.hostgraphics)]:
+                directory=Path(value).resolve();g=read(directory/'report.json')
+                require(g['compiled'] and g['builder_sha256']==sha(ROOT/('scripts/framework-'+name+'-windows-build.py')) and g['core_build_report_sha256']==sha(build/'report.json') and g['graphics_source_report_sha256']==provenance,'Changed HWUI build profile: '+name)
+                if name=='hwui':
+                    require(g['complete_host_target_compiled'] and g['translation_units']==81,'Incomplete HWUI host profile');hwui_flags=g['compiler_flags'];hwui_hash=sha(directory/'report.json')
+                if name=='hostgraphics':require(g['hwui_build_report_sha256']==hwui_hash,'Mixed host graphics profile')
+                row=g['static_archive'];file=directory/row['file'];require(file.is_file() and not file.is_symlink() and sha(file)==row['sha256'],'Changed HWUI dependency archive');graphics.append(file)
+                report['hwui_inputs'].append({'component':name,'report_sha256':sha(directory/'report.json'),'archive':row})
         dirs=[ROOT/'art/framework/windows',private,private/'include',resources/'source/androidfw/include',resources/'source/androidfw/include_pathutils',resources/'source/incfs/include',sources/'source/frameworks/native/include',build/'dex/source/libnativehelper/include_jni',native/'source/libnativehelper/include',native/'source/libnativehelper/include_platform_header_only',build/'dex/source/system/core/libutils/binder/include',build/'dex/source/system/core/libutils/include']
         flags=b['compiler_flags']+['-std=gnu++2b','-DSTATIC_ANDROIDFW_FOR_TOOLS','-DANDRODOS_ART_CRITICAL_JNI','-DANDRODOS_ANDROID_LIBCORE']
         # The JNI macros must come from the checked Windows bootstrap patch view.
@@ -76,12 +99,22 @@ def main():
             for directory in [geometry,hwui,hwui/'platform/host',graphics_root/'frameworks/base/libs/hostgraphics/include',graphics_root/'frameworks/minikin/include',skia/'client_utils/android',skia/'src/core',skia/'src/image',skia/'src/utils',skia/'src/shaders',*sorted((skia/'include').iterdir())]:
                 if directory.is_dir():flags+=['-I',str(directory)]
             flags+=['-DHWUI_NULL_GPU','-DNULL_GPU_MAX_TEXTURE_SIZE=4096','-DANDRODOS_GEOMETRY_ONLY','-D__INTRODUCED_IN(n)=']
+        if a.hwui:
+            flags+=['-DANDRODOS_HWUI_CPU']
+            for index,flag in enumerate(hwui_flags):
+                if flag=='-I':flags+=['-I',hwui_flags[index+1]]
+        if a.java_graphics:
+            flags.remove('-DANDRODOS_GEOMETRY_ONLY');flags+=['-DANDRODOS_JAVA_CANVAS']
         entries=[('jni/'+name,private/name) for name in ['android_content_res_ApkAssets.cpp','android_util_AssetManager.cpp','android_util_StringBlock.cpp','android_util_XmlBlock.cpp']]
         entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['resource_runtime.cpp','resource_timers.cpp','resource_check.cpp','native_resource_check.cpp','manifest_check.cpp','resources_check.cpp','resource_diagnostics.cpp']]
         entries.append(('trace-host.cpp',build/'dex/source/system/core/libcutils/trace-host.cpp'))
         if a.skia:
             entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['graphics_check.cpp','geometry_check.cpp']]
             entries += [('geometry/'+name,geometry/name) for name in ['Graphics.cpp','android_graphics_Matrix.cpp']]
+        if a.hwui:entries.append(('windows/hwui_check.cpp',ROOT/'art/framework/windows/hwui_check.cpp'))
+        if a.java_graphics:
+            entries += [('canvas/'+name,geometry/name) for name in ['Bitmap.cpp','android_graphics_Canvas.cpp','Paint.cpp','android_graphics_ColorSpace.cpp','Gainmap.cpp','HardwareBufferHelpers.cpp','CreateJavaOutputStreamAdaptor.cpp','android_nio_utils.cpp','Utils.cpp']]
+            entries += [('LightRefBase.cpp',build/'dex/source/system/core/libutils/LightRefBase.cpp'),('windows/canvas_check.cpp',ROOT/'art/framework/windows/canvas_check.cpp')]
         def compile(entry):
             name,path=entry;target=objects/(name.replace('/','_')+'.o');cmd=flags+['-ferror-limit=5','-c',str(path),'-o',str(target)];proc=subprocess.run(cmd,capture_output=True,text=True,timeout=180);target.with_suffix('.log').write_text(proc.stdout+proc.stderr)
             row={'file':name,'source_sha256':sha(path),'exit':proc.returncode,'command':cmd,'errors':re.findall(r'(?:fatal )?error: (.*)',proc.stderr)[:5]}
@@ -105,6 +138,8 @@ def main():
         lld=shutil.which('ld.lld-18') or shutil.which('ld.lld');require(lld,'LLD required')
         dll=runtime/'AndroDosFrameworkResources.dll'
         cmd=flags[:3]+['-fuse-ld='+lld,'-L'+str(gcc),'-static','-pthread','-shared','-Wl,--exclude-all-symbols','-Wl,--dynamicbase,--high-entropy-va,--nxcompat',*[str(objects/(name.replace('/','_')+'.o')) for name,_ in entries],str(archive),*map(str,support),str(helper),str(Path(flags[2].split('=',1)[1])/'lib/libz.a'),'-latomic','-ladvapi32','-lws2_32','-o',str(dll)]
+        if a.hwui:
+            cmd.insert(cmd.index('-latomic'),str(native/'runtime/AndroDosIcu.dll.a'))
         if graphics:
             cmd.insert(3,'-Wl,--gc-sections')
             index=cmd.index(str(archive));cmd[index:index]=['-Wl,--start-group',*map(str,graphics)]
@@ -113,6 +148,7 @@ def main():
         headers=subprocess.check_output(['x86_64-w64-mingw32-objdump','-p',str(dll)],text=True);(out/'pe-headers.txt').write_text(headers)
         require('HIGHLOW' not in headers and all(flag in headers for flag in ['HIGH_ENTROPY_VA','DYNAMIC_BASE','NX_COMPAT']),'Unsafe resource image')
         imports=re.findall(r'DLL Name: ([^\r\n]+)',headers);allowed=['kernel32.dll','msvcrt.dll','advapi32.dll','ws2_32.dll','androdosnativehelper.dll']
+        if a.hwui:allowed+=['androdosicu.dll']
         if graphics:allowed+=['gdi32.dll','user32.dll','ole32.dll','oleaut32.dll','windowscodecs.dll']
         require(all(x.lower() in allowed for x in imports),'Unexpected resource DLL import')
         image_base=int(re.search(r'\bImageBase\s+([0-9a-fA-F]+)',headers).group(1),16)

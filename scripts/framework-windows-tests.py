@@ -32,6 +32,11 @@ def main():
             resources=Path(a.resources_build).resolve();resource_report=json.loads((resources/'report.json').read_text());resource_file=resources/resource_report['output']['file']
             require(resource_report['linked'] and sha(resource_file)==resource_report['output']['sha256'] and sha(resource_dll)==resource_report['output']['sha256'],'Changed source-built resource provider')
             result['resource_build_report_sha256']=sha(resources/'report.json')
+            result['java_canvas_requested']=bool(resource_report.get('java_graphics_requested'))
+            if result['java_canvas_requested']:
+                audit=json.loads((resources/'canvas-jni-audit.json').read_text());require(sha(resources/'canvas-jni-audit.json')==resource_report['canvas_jni_audit_sha256'] and audit['passed'] and audit['native_methods']==259,'Changed or incomplete Canvas native audit')
+                require(audit['framework_build_report_sha256']==sha(framework/'report.json'),'Mixed Framework classes and Canvas bridge audit')
+            result['native_hwui_raster_requested']=bool(resource_report.get('hwui_inputs'))
             result['native_cpu_raster_requested']=bool(resource_report.get('graphics_inputs'))
             provider=ctypes.WinDLL(str(resource_dll),winmode=0x100|0x800)
             register=provider.AndroDosRegisterFrameworkResources;register.argtypes=[ctypes.c_void_p];register.restype=ctypes.c_int
@@ -83,6 +88,12 @@ def main():
                         result['native_cpu_raster_verified']=True
                         require('ANDRODOS_FRAMEWORK_GRAPHICS=original-Java-Matrix-transform-inverse-RectF-and-rejections' in proc.stderr,'Missing original managed Matrix JNI proof')
                         result['java_geometry_verified']=True
+                    if result['native_hwui_raster_requested']:
+                        require('ANDRODOS_FRAMEWORK_GRAPHICS=HWUI-native-Bitmap-Canvas-pixels-clip-transform-alpha' in proc.stderr,'Missing actual contained native HWUI bitmap/canvas proof')
+                        result['native_hwui_raster_verified']=True
+                    if result['java_canvas_requested']:
+                        require('ANDRODOS_FRAMEWORK_GRAPHICS=signed-Java-Bitmap-Canvas-Paint-and-PNG-all-pixels' in proc.stderr,'Missing signed Java Canvas and independent PNG pixel proof')
+                        result['java_canvas_verified']=True
                     require('ANDRODOS_FRAMEWORK_RESOURCE=original-APK-and-framework-string-OK' in proc.stderr and 'ANDRODOS_FRAMEWORK_STAGE=Original-resource-JNI-checked' in proc.stderr,'Missing actual managed resource JNI proof')
                     require('ANDRODOS_FRAMEWORK_RESOURCE=APK-generated-ID-and-string-42' in proc.stderr,'Missing APK-defined resource and executed Java ID proof')
                     require('ANDRODOS_FRAMEWORK_RESOURCE=original-binary-XML-launcher-manifest' in proc.stderr,'Missing actual binary-XML manifest parsing proof')

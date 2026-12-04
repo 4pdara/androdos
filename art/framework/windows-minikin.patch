@@ -1,0 +1,61 @@
+--- a/include/minikin/Buffer.h
++++ b/include/minikin/Buffer.h
+@@ -17,6 +17,7 @@
+ #ifndef MINIKIN_BUFFER_H
+ #define MINIKIN_BUFFER_H
+ 
++#include <stdint.h>
+ #include <cstring>
+ #include <string_view>
+ #include <type_traits>
+--- a/include/minikin/Range.h
++++ b/include/minikin/Range.h
+@@ -17,6 +17,7 @@
+ #ifndef MINIKIN_RANGE_H
+ #define MINIKIN_RANGE_H
+ 
++#include <stdint.h>
+ #include <algorithm>
+ #include <limits>
+ #include <ostream>
+--- a/include/minikin/SystemFonts.h
++++ b/include/minikin/SystemFonts.h
+@@ -17,6 +17,7 @@
+ #ifndef MINIKIN_SYSTEM_FONTS_H
+ #define MINIKIN_SYSTEM_FONTS_H
+ 
++#include <optional>
+ #include <functional>
+ #include <map>
+ #include <memory>
+--- a/libs/minikin/StringPiece.h
++++ b/libs/minikin/StringPiece.h
+@@ -17,6 +17,7 @@
+ #ifndef MINIKIN_STRING_PIECE_H
+ #define MINIKIN_STRING_PIECE_H
+ 
++#include <cstring>
+ #include <cstdint>
+ #include <string>
+ #include <vector>
+--- a/libs/minikin/LayoutCore.cpp
++++ b/libs/minikin/LayoutCore.cpp
+@@ -16,6 +16,7 @@
+ 
+ #define ATRACE_TAG ATRACE_TAG_VIEW
+ 
++#include <bitset>
+ #include "minikin/LayoutCore.h"
+ 
+ #include <hb-icu.h>
+--- a/libs/minikin/Hyphenator.cpp
++++ b/libs/minikin/Hyphenator.cpp
+@@ -143,7 +143,7 @@
+ Hyphenator* Hyphenator::loadBinaryForRust(const uint8_t* /*patternData*/, size_t /*dataSize*/,
+                                           size_t /*minPrefix*/, size_t /*minSuffix*/,
+                                           const std::string& /*locale*/) {
+-    MINIKIN_NOT_REACHED("Rust implementation is only available on linux/Android");
++    LOG_ALWAYS_FATAL("Rust implementation is only available on linux/Android");
+ }
+ #endif  // __linux__
+ 

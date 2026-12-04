@@ -9,6 +9,9 @@ bool AndroDosCheckResources(JNIEnv*,jobject,jint,jint,jint,jint);
 bool AndroDosCheckNativeResourceLookup(const char*,unsigned);
 #if defined(ANDRODOS_CPU_GRAPHICS)
 bool AndroDosCheckGeometry(JNIEnv*);
+#if defined(ANDRODOS_JAVA_CANVAS)
+bool AndroDosCheckCanvas(JNIEnv*);
+#endif
 #endif
 
 extern "C" __declspec(dllexport) int AndroDosCheckFrameworkResources(
@@ -17,6 +20,9 @@ extern "C" __declspec(dllexport) int AndroDosCheckFrameworkResources(
 #define CHECK_RESOURCE(value) do {if(!(value)){std::fprintf(stderr,"ANDRODOS_RESOURCE_FAILURE_LINE=%d\n",__LINE__);if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();}std::fflush(stderr);return 1;}}while(false)
 #if defined(ANDRODOS_CPU_GRAPHICS)
     CHECK_RESOURCE(AndroDosCheckGeometry(env));
+#if defined(ANDRODOS_JAVA_CANVAS)
+    CHECK_RESOURCE(AndroDosCheckCanvas(env));
+#endif
 #endif
     auto trace=env->FindClass("android/os/Trace");CHECK_RESOURCE(trace && !env->ExceptionCheck());
     auto trace_enabled=env->GetStaticMethodID(trace,"isTagEnabled","(J)Z");CHECK_RESOURCE(trace_enabled && !env->ExceptionCheck());
