@@ -25,8 +25,13 @@ colored text pixels in the expected regions and intact white margins.
 The complete provider linked locally in
 artifacts/framework-font-resource-jni-v1/report.json. Its 327-entry managed
 descriptor/annotation audit and four corrupt-table controls pass. FontProbe
-compiles locally; the data/license fetch passes. Actual Windows font execution
-is still pending and must not be inferred from these build results.
+compiles locally; the data/license fetch passes. Actual Windows qualification passed on both Windows 2022 and 2025 in
+https://github.com/4pdara/androdos/actions/runs/47246112478
+with native inputs from a777fc7 and the independently source-matched signed
+fixture at 1b6aa59. See docs/validation/windows-java-fonts-2026-12-04.json.
+Original measurement rounding is checked as ceil(raw advances); proportional
+scaling explicitly requests original linear metrics. Default hinted metrics
+and Hebrew RTL checks remain separate. No Framework algorithm was changed.
 
 Run art-dex-windows.yml with font_probe and all prerequisite Framework,
 resource, graphics, HWUI, Canvas and image flags true. Windows reports must
