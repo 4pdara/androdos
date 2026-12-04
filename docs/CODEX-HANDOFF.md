@@ -1,6 +1,19 @@
 # AndroDos — handoff to Codex
 
-## Qualified signed Java Canvas — continue to real Activity/UI
+## Qualified signed Java raster and image decoding — continue to real Activity/UI
+
+The latest image-decoding extension passed on Windows 2022 and 2025:
+https://github.com/4pdara/androdos/actions/runs/47239701403
+PR #17 is merged as `b58b1ba`. Read `docs/JAVA-IMAGES-WINDOWS-VALIDATION.md`
+and `docs/validation/windows-java-images-2026-12-04.json`. Runtime/fixture code
+was built at `6d4621a`; qualification at `0f4236a` adds only a workflow replay
+path and rejects changed native/Framework/fixture inputs. Both original Java
+BitmapFactory and ImageDecoder verify all PNG pixels, MIME/bounds, sampling,
+heap/direct buffers and malformed-input controls. All 279 JNI entries are
+audited. Java/GC, Canvas, resources, engine CTest and AppContainer smoke gates
+also pass in the replay. The original full build run 47238143236 had produced
+the compiled artifact but was still unclosed; do not cite it as a completed
+full gate. The source-matched replay is the actual Windows evidence.
 
 The latest signed Java Bitmap/Canvas/Paint/PNG gate passed on both Windows
 2022 and 2025 at `7bcf0b1` in PR #16, merged as `60b8483`:
@@ -490,7 +503,7 @@ ImageDecoder, NinePatch, NinePatchPeeker and ByteBufferStreamAdaptor. Its
 279-entry combined ABI audit and four corrupt-table controls pass locally;
 artifacts/framework-images-resource-jni-v1/report.json records the linked
 provider. Signed ImageProbe tests bounds/MIME/sampling, every PNG pixel, heap
-and direct buffers and malformed inputs. Actual Windows qualification is
-pending; read art/framework/IMAGE-DECODING.md. Do not claim file-descriptor,
+and direct buffers and malformed inputs. Actual Windows qualification passed on both hosts in run 47239701403;
+read art/framework/IMAGE-DECODING.md. Do not claim file-descriptor,
 hardware/animated decoding or nine-patch rendering from these PNG tests. Research scripts remain under
 /tmp/androdos-font-jni-*.py and /tmp/androdos-bitmap-factory-preflight.py.
