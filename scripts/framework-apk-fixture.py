@@ -4,12 +4,19 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',required=True);a=p.parse_args();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',required=True);p.add_argument('--font-data');a=p.parse_args();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
     sdk=Path(os.environ.get('ANDROID_HOME','/usr/local/lib/android/sdk'));candidates=sorted((sdk/'build-tools').glob('*/aapt2'))
     if not candidates:raise ValueError('Official Android build tools required')
     tools=candidates[-1].parent;android=sdk/'platforms/android-35/android.jar'
     if not android.is_file():raise ValueError('Official Android 35 compile-time API required')
-    source=ROOT/'samples/art-resource';steps=[]
+    source=ROOT/'samples/art-resource';steps=[];font_data=None;font_directory=None
+    if a.font_data:
+        font_directory=Path(a.font_data).resolve();font_data=json.loads((font_directory/'report.json').read_text());lock=json.loads((ROOT/'art/framework/font-data.lock.json').read_text())
+        if not font_data['verified'] or font_data['lock_sha256']!=sha(ROOT/'art/framework/font-data.lock.json') or font_data['files']!=[{'asset':r['asset'],'bytes':r['bytes'],'sha256':r['sha256']} for r in lock['files']]:raise ValueError('Changed font-data provenance')
+        for row in font_data['files']:
+            file=font_directory/'assets'/row['asset']
+            if file.is_symlink() or file.stat().st_size!=row['bytes'] or sha(file)!=row['sha256']:raise ValueError('Changed font asset')
+
     def run(command,label):
         cmd=list(map(str,command));r=subprocess.run(cmd,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=180);(out/(label+'.log')).write_text(r.stdout+r.stderr);steps.append({'command':cmd,'exit':r.returncode})
         if r.returncode:raise RuntimeError(label+': '+(r.stdout+r.stderr)[-4000:])
@@ -17,7 +24,7 @@ def main():
     versions={name:run(cmd,'version-'+name) for name,cmd in [('aapt2',[tools/'aapt2','version']),('d8',[tools/'d8','--version']),('apksigner',[tools/'apksigner','version']),('javac',['javac','-version'])]}
     compiled=out/'compiled-res.zip';generated=out/'generated';generated.mkdir();unsigned=out/'unsigned.apk'
     run([tools/'aapt2','compile','--dir',source/'res','-o',compiled],'compile-resources')
-    run([tools/'aapt2','link','-I',android,'--manifest',source/'AndroidManifest.xml','--min-sdk-version','26','--target-sdk-version','35','--java',generated,'-o',unsigned,compiled],'link-resources')
+    run([tools/'aapt2','link','-I',android,'--manifest',source/'AndroidManifest.xml','--min-sdk-version','26','--target-sdk-version','35','--java',generated,'-o',unsigned,compiled,*(['-A',font_directory/'assets'] if font_directory else [])],'link-resources')
     run([tools/'aapt2','dump','configurations',unsigned],'resource-configurations')
     classes=out/'classes';classes.mkdir()
     shared=[ROOT/'samples/art-java'/name for name in ['Bootstrap.java','ProbeActivity.java']]
@@ -36,6 +43,7 @@ def main():
     certs={v.replace(':','').lower() for v in re.findall(r'certificate\s+SHA-256\s+digest:\s*([0-9a-fA-F:]{64,95})',verification,re.I)}
     if len(certs)!=1 or len(next(iter(certs)))!=64:raise ValueError('Unambiguous fixture signer required')
     report={'official_apk_v2_verified':True,'certificate_sha256':next(iter(certs)),'apk':{'file':apk.name,'bytes':apk.stat().st_size,'sha256':sha(apk)},'package':'com.androdos.resourcefixture','activity':'com.androdos.resourcefixture.ResourceActivity','resources_compiled':True,'art_vm_created':False,'java_executed':False,'lifecycle_called':False,'ui_verified':False,'input_verified':False,'versions':versions,'steps':steps,'sources':[{'file':str(f.relative_to(source)),'sha256':sha(f)} for f in sorted(source.rglob('*')) if f.is_file()]}
+    if font_data:report['font_data']=font_data
     report['shared_fixture_sources']=[{'file':str(f.relative_to(ROOT)),'sha256':sha(f)} for f in shared]
     (out/'report.json').write_text(json.dumps(report,indent=2)+'\n');key.unlink();print(json.dumps(report['apk']))
 if __name__=='__main__':main()

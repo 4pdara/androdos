@@ -2,6 +2,32 @@
 
 ## Qualified signed Java raster and image decoding — continue to real Activity/UI
 
+Original font/text JNI now passed on Windows 2022 and 2025:
+https://github.com/4pdara/androdos/actions/runs/47246112478
+PR #19 includes 48 font JNI entries (327 combined). Native build a777fc7,
+run 47243082415, is replayed with the independently source-matched signed
+fixture from run 47245826772 at 1b6aa59. Both actual font builders, original
+Typeface platform map installation, Latin/Hebrew glyph coverage, hinted/linear
+metrics, RTL, malformed-font rejection, text PNG pixels and VM shutdown pass.
+Read art/framework/FONTS-WINDOWS.md and the per-host hash record
+in docs/validation/windows-java-fonts-2026-12-04.json. The fixture's own
+Roboto/Noto Sans Hebrew data is pinned with OFL notices. System font XML and
+/system mounts are still missing; do not treat this fixture profile as a full
+system font set or Activity UI. Continue without stopping.
+
+Two test corrections preserve original behavior: measureText returns ceil(raw
+advances), and proportional scaling must request linear metrics explicitly
+rather than assume size-independent hinting. Framework lock JSON is LF-pinned
+on Windows; do not rewrite hashes to admit CRLF changes. The replay workflow
+can use separate native and fixture runs, with separate unchanged-input checks.
+
+Next work has a portable lexical model in art/windows/java/guest_system_path.hpp
+and tests/guest_system_path_test.cpp (15 controls pass locally). These files
+are not yet connected to native I/O and do not establish Windows mount/ACL
+behavior. Integrate real /system metadata/open/canonical paths and original
+native font-file reading, stage read-only system fonts/configuration and test
+actual original SystemFonts initialization before moving to View/Activity.
+
 The latest image-decoding extension passed on Windows 2022 and 2025:
 https://github.com/4pdara/androdos/actions/runs/47239701403
 PR #17 is merged as `b58b1ba`. Read `docs/JAVA-IMAGES-WINDOWS-VALIDATION.md`

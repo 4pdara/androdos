@@ -1,0 +1,161 @@
+--- a/Typeface.cpp
++++ b/Typeface.cpp
+@@ -131,7 +131,7 @@
+     minikin::SystemFonts::registerDefault(toTypeface(faceHandle)->getFontCollection());
+ }
+ 
+-static jobject Typeface_getSupportedAxes(JNIEnv *env, jobject, jlong faceHandle) {
++static jintArray Typeface_getSupportedAxes(JNIEnv *env, jobject, jlong faceHandle) {
+     Typeface* face = toTypeface(faceHandle);
+     const size_t length = face->getFontCollection()->getSupportedAxesCount();
+     if (length == 0) {
+@@ -395,28 +395,24 @@
+ ///////////////////////////////////////////////////////////////////////////////
+ 
+ static const JNINativeMethod gTypefaceMethods[] = {
+-        {"nativeCreateFromTypeface", "(JI)J", (void*)Typeface_createFromTypeface},
+-        {"nativeCreateFromTypefaceWithExactStyle", "(JIZ)J",
+-         (void*)Typeface_createFromTypefaceWithExactStyle},
+-        {"nativeCreateFromTypefaceWithVariation", "(JLjava/util/List;)J",
+-         (void*)Typeface_createFromTypefaceWithVariation},
+-        {"nativeCreateWeightAlias", "(JI)J", (void*)Typeface_createWeightAlias},
+-        {"nativeGetReleaseFunc", "()J", (void*)Typeface_getReleaseFunc},
+-        {"nativeGetStyle", "(J)I", (void*)Typeface_getStyle},
+-        {"nativeGetWeight", "(J)I", (void*)Typeface_getWeight},
+-        {"nativeIsVariationInstance", "(J)Z", (void*)Typeface_isVariationInstance},
+-        {"nativeCreateFromArray", "([JJII)J", (void*)Typeface_createFromArray},
+-        {"nativeSetDefault", "(J)V", (void*)Typeface_setDefault},
+-        {"nativeGetSupportedAxes", "(J)[I", (void*)Typeface_getSupportedAxes},
+-        {"nativeRegisterGenericFamily", "(Ljava/lang/String;J)V",
+-         (void*)Typeface_registerGenericFamily},
+-        {"nativeWriteTypefaces", "(Ljava/nio/ByteBuffer;I[J)I", (void*)Typeface_writeTypefaces},
+-        {"nativeReadTypefaces", "(Ljava/nio/ByteBuffer;I)[J", (void*)Typeface_readTypefaces},
+-        {"nativeForceSetStaticFinalField", "(Ljava/lang/String;Landroid/graphics/Typeface;)V",
+-         (void*)Typeface_forceSetStaticFinalField},
+-        {"nativeWarmUpCache", "(Ljava/lang/String;)V", (void*)Typeface_warmUpCache},
+-        {"nativeAddFontCollections", "(J)V", (void*)Typeface_addFontCollection},
+-        {"nativeRegisterLocaleList", "(Ljava/lang/String;)V", (void*)Typeface_registerLocaleList},
++        MAKE_JNI_NATIVE_METHOD("nativeCreateFromTypeface", "(JI)J", Typeface_createFromTypeface),
++        MAKE_JNI_NATIVE_METHOD("nativeCreateFromTypefaceWithExactStyle", "(JIZ)J", Typeface_createFromTypefaceWithExactStyle),
++        MAKE_JNI_NATIVE_METHOD("nativeCreateFromTypefaceWithVariation", "(JLjava/util/List;)J", Typeface_createFromTypefaceWithVariation),
++        MAKE_JNI_NATIVE_METHOD("nativeCreateWeightAlias", "(JI)J", Typeface_createWeightAlias),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nativeGetReleaseFunc", "()J", Typeface_getReleaseFunc),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nativeGetStyle", "(J)I", Typeface_getStyle),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nativeGetWeight", "(J)I", Typeface_getWeight),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nativeIsVariationInstance", "(J)Z", Typeface_isVariationInstance),
++        MAKE_JNI_NATIVE_METHOD("nativeCreateFromArray", "([JJII)J", Typeface_createFromArray),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nativeSetDefault", "(J)V", Typeface_setDefault),
++        MAKE_JNI_NATIVE_METHOD("nativeGetSupportedAxes", "(J)[I", Typeface_getSupportedAxes),
++        MAKE_JNI_NATIVE_METHOD("nativeRegisterGenericFamily", "(Ljava/lang/String;J)V", Typeface_registerGenericFamily),
++        MAKE_JNI_NATIVE_METHOD("nativeWriteTypefaces", "(Ljava/nio/ByteBuffer;I[J)I", Typeface_writeTypefaces),
++        MAKE_JNI_NATIVE_METHOD("nativeReadTypefaces", "(Ljava/nio/ByteBuffer;I)[J", Typeface_readTypefaces),
++        MAKE_JNI_NATIVE_METHOD("nativeForceSetStaticFinalField", "(Ljava/lang/String;Landroid/graphics/Typeface;)V", Typeface_forceSetStaticFinalField),
++        MAKE_JNI_NATIVE_METHOD("nativeWarmUpCache", "(Ljava/lang/String;)V", Typeface_warmUpCache),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nativeAddFontCollections", "(J)V", Typeface_addFontCollection),
++        MAKE_JNI_FAST_NATIVE_METHOD("nativeRegisterLocaleList", "(Ljava/lang/String;)V", Typeface_registerLocaleList),
+ };
+ 
+ int register_android_graphics_Typeface(JNIEnv* env)
+--- a/fonts/Font.cpp
++++ b/fonts/Font.cpp
+@@ -399,40 +399,36 @@
+ ///////////////////////////////////////////////////////////////////////////////
+ 
+ static const JNINativeMethod gFontBuilderMethods[] = {
+-        {"nInitBuilder", "()J", (void*)Font_Builder_initBuilder},
+-        {"nAddAxis", "(JIF)V", (void*)Font_Builder_addAxis},
+-        {"nBuild", "(JLjava/nio/ByteBuffer;Ljava/lang/String;Ljava/lang/String;IZI)J",
+-         (void*)Font_Builder_build},
+-        {"nClone", "(JJIZI)J", (void*)Font_Builder_clone},
++        MAKE_JNI_NATIVE_METHOD("nInitBuilder", "()J", Font_Builder_initBuilder),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nAddAxis", "(JIF)V", Font_Builder_addAxis),
++        MAKE_JNI_NATIVE_METHOD("nBuild", "(JLjava/nio/ByteBuffer;Ljava/lang/String;Ljava/lang/String;IZI)J", Font_Builder_build),
++        MAKE_JNI_FAST_NATIVE_METHOD("nClone", "(JJIZI)J", Font_Builder_clone),
+ };
+ 
+ static const JNINativeMethod gFontMethods[] = {
+-        {"nGetMinikinFontPtr", "(J)J", (void*)Font_getMinikinFontPtr},
+-        {"nCloneFont", "(J)J", (void*)Font_cloneFont},
+-        {"nNewByteBuffer", "(J)Ljava/nio/ByteBuffer;", (void*)Font_newByteBuffer},
+-        {"nGetBufferAddress", "(J)J", (void*)Font_getBufferAddress},
+-        {"nGetReleaseNativeFont", "()J", (void*)Font_getReleaseNativeFontFunc},
+-        {"nGetGlyphBounds", "(JIJLandroid/graphics/RectF;)F", (void*)Font_getGlyphBounds},
+-        {"nGetFontMetrics", "(JJLandroid/graphics/Paint$FontMetrics;)F",
+-         (void*)Font_getFontMetrics},
+-        {"nGetFontPath", "(J)Ljava/lang/String;", (void*)Font_getFontPath},
+-        {"nGetLocaleList", "(J)Ljava/lang/String;", (void*)Font_getLocaleList},
+-        {"nGetPackedStyle", "(J)I", (void*)Font_getPackedStyle},
+-        {"nGetIndex", "(J)I", (void*)Font_getIndex},
+-        {"nGetAxisCount", "(J)I", (void*)Font_getAxisCount},
+-        {"nGetAxisInfo", "(JI)J", (void*)Font_getAxisInfo},
+-        {"nGetSourceId", "(J)I", (void*)Font_getSourceId},
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetMinikinFontPtr", "(J)J", Font_getMinikinFontPtr),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nCloneFont", "(J)J", Font_cloneFont),
++        MAKE_JNI_FAST_NATIVE_METHOD("nNewByteBuffer", "(J)Ljava/nio/ByteBuffer;", Font_newByteBuffer),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetBufferAddress", "(J)J", Font_getBufferAddress),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetReleaseNativeFont", "()J", Font_getReleaseNativeFontFunc),
++        MAKE_JNI_FAST_NATIVE_METHOD("nGetGlyphBounds", "(JIJLandroid/graphics/RectF;)F", Font_getGlyphBounds),
++        MAKE_JNI_FAST_NATIVE_METHOD("nGetFontMetrics", "(JJLandroid/graphics/Paint$FontMetrics;)F", Font_getFontMetrics),
++        MAKE_JNI_FAST_NATIVE_METHOD("nGetFontPath", "(J)Ljava/lang/String;", Font_getFontPath),
++        MAKE_JNI_FAST_NATIVE_METHOD("nGetLocaleList", "(J)Ljava/lang/String;", Font_getLocaleList),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetPackedStyle", "(J)I", Font_getPackedStyle),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetIndex", "(J)I", Font_getIndex),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetAxisCount", "(J)I", Font_getAxisCount),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetAxisInfo", "(JI)J", Font_getAxisInfo),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetSourceId", "(J)I", Font_getSourceId),
+ 
+         // System font accessors
+-        {"nGetAvailableFontSet", "()[J", (void*)Font_getAvailableFontSet},
++        MAKE_JNI_FAST_NATIVE_METHOD("nGetAvailableFontSet", "()[J", Font_getAvailableFontSet),
+ };
+ 
+ static const JNINativeMethod gFontFileUtilMethods[] = {
+-    { "nGetFontRevision", "(Ljava/nio/ByteBuffer;I)J", (void*) FontFileUtil_getFontRevision },
+-    { "nGetFontPostScriptName", "(Ljava/nio/ByteBuffer;I)Ljava/lang/String;",
+-        (void*) FontFileUtil_getFontPostScriptName },
+-    { "nIsPostScriptType1Font", "(Ljava/nio/ByteBuffer;I)I",
+-        (void*) FontFileUtil_isPostScriptType1Font },
++    MAKE_JNI_FAST_NATIVE_METHOD("nGetFontRevision", "(Ljava/nio/ByteBuffer;I)J", FontFileUtil_getFontRevision),
++    MAKE_JNI_FAST_NATIVE_METHOD("nGetFontPostScriptName", "(Ljava/nio/ByteBuffer;I)Ljava/lang/String;", FontFileUtil_getFontPostScriptName),
++    MAKE_JNI_FAST_NATIVE_METHOD("nIsPostScriptType1Font", "(Ljava/nio/ByteBuffer;I)I", FontFileUtil_isPostScriptType1Font),
+ };
+ 
+ int register_android_graphics_fonts_Font(JNIEnv* env) {
+--- a/fonts/FontFamily.cpp
++++ b/fonts/FontFamily.cpp
+@@ -117,17 +117,17 @@
+ ///////////////////////////////////////////////////////////////////////////////
+ 
+ static const JNINativeMethod gFontFamilyBuilderMethods[] = {
+-        {"nInitBuilder", "()J", (void*)FontFamily_Builder_initBuilder},
+-        {"nAddFont", "(JJ)V", (void*)FontFamily_Builder_addFont},
+-        {"nBuild", "(JLjava/lang/String;IZZI)J", (void*)FontFamily_Builder_build},
+-        {"nGetReleaseNativeFamily", "()J", (void*)FontFamily_Builder_GetReleaseFunc},
++        MAKE_JNI_NATIVE_METHOD("nInitBuilder", "()J", FontFamily_Builder_initBuilder),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nAddFont", "(JJ)V", FontFamily_Builder_addFont),
++        MAKE_JNI_NATIVE_METHOD("nBuild", "(JLjava/lang/String;IZZI)J", FontFamily_Builder_build),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetReleaseNativeFamily", "()J", FontFamily_Builder_GetReleaseFunc),
+ };
+ 
+ static const JNINativeMethod gFontFamilyMethods[] = {
+-        {"nGetFontSize", "(J)I", (void*)FontFamily_getFontSize},
+-        {"nGetFont", "(JI)J", (void*)FontFamily_getFont},
+-        {"nGetLangTags", "(J)Ljava/lang/String;", (void*)FontFamily_getLangTags},
+-        {"nGetVariant", "(J)I", (void*)FontFamily_getVariant},
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetFontSize", "(J)I", FontFamily_getFontSize),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetFont", "(JI)J", FontFamily_getFont),
++        MAKE_JNI_FAST_NATIVE_METHOD("nGetLangTags", "(J)Ljava/lang/String;", FontFamily_getLangTags),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetVariant", "(J)I", FontFamily_getVariant),
+ };
+ 
+ int register_android_graphics_fonts_FontFamily(JNIEnv* env) {
+--- a/graphics_jni_helpers.h
++++ b/graphics_jni_helpers.h
+@@ -17,6 +17,7 @@
+ #ifndef GRAPHICS_JNI_HELPERS
+ #define GRAPHICS_JNI_HELPERS
+ 
++#include <cstring>
+ #include <log/log.h>
+ #include <nativehelper/jni_macros.h>
+ #include <nativehelper/JNIPlatformHelp.h>

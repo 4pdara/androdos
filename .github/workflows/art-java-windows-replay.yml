@@ -6,6 +6,11 @@ on:
         description: Run containing the verified art-dex-windows-build artifact
         required: true
         type: string
+      fixture_run:
+        description: Optional source-matched signed resource APK run; native inputs must remain unchanged
+        required: false
+        default: ''
+        type: string
       framework_probe:
         description: Run the original Framework/graphics component acceptance
         required: false
@@ -20,6 +25,10 @@ on:
     inputs:
       build_run:
         required: true
+        type: string
+      fixture_run:
+        required: false
+        default: ''
         type: string
       framework_probe:
         required: false
@@ -56,14 +65,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_RUN: ${{ inputs.build_run }}
+          FIXTURE_RUN: ${{ inputs.fixture_run }}
+          RESOURCE_PROBE: ${{ inputs.resource_probe }}
         run: |
           if ($env:BUILD_RUN -notmatch '^\d+$') { throw 'Invalid build run ID' }
           $headers = @{Authorization="Bearer $env:GH_TOKEN"; Accept='application/vnd.github+json'}
           $run = Invoke-RestMethod -Headers $headers -Uri "https://api.github.com/repos/${{ github.repository }}/actions/runs/$env:BUILD_RUN"
           if ($run.repository.full_name -ne '${{ github.repository }}' -or $run.head_sha -notmatch '^[a-f0-9]{40}$') { throw 'Unexpected artifact provenance' }
           # Hosted Markdown documentation is not a native or fixture input.
-          git diff --exit-code $run.head_sha HEAD -- art samples/art-java samples/art-resource engine/include/framework_abi.h "scripts/framework-*.py" scripts/apk-abi.py engine/include/vm_abi.h engine/include/probe.h engine/include/resource.h engine/include/palette_abi.h engine/include/memmap_abi.h engine/include/dex_abi.h scripts/art-vm-build.py scripts/art-vm-windows-build.py scripts/art-vm-windows-link.py scripts/art-vm-windows-java-build.py scripts/art-vm-java.py scripts/art-dex-windows-build.py scripts/art-generate-flags.py scripts/art-vm-sources.py scripts/art-source-snapshot.py scripts/art-memmap-fetch.py scripts/art-dex-fixtures.py ":(exclude,glob)art/**/*.md"
+          $nativePaths = @('art', 'samples/art-java', 'engine/include/framework_abi.h', 'scripts/framework-*.py', 'scripts/apk-abi.py', 'engine/include/vm_abi.h', 'engine/include/probe.h', 'engine/include/resource.h', 'engine/include/palette_abi.h', 'engine/include/memmap_abi.h', 'engine/include/dex_abi.h', 'scripts/art-vm-build.py', 'scripts/art-vm-windows-build.py', 'scripts/art-vm-windows-link.py', 'scripts/art-vm-windows-java-build.py', 'scripts/art-vm-java.py', 'scripts/art-dex-windows-build.py', 'scripts/art-generate-flags.py', 'scripts/art-vm-sources.py', 'scripts/art-source-snapshot.py', 'scripts/art-memmap-fetch.py', 'scripts/art-dex-fixtures.py', ':(exclude,glob)art/**/*.md')
+          if (-not $env:FIXTURE_RUN) { $nativePaths += 'samples/art-resource' }
+          git diff --exit-code $run.head_sha HEAD -- @nativePaths
           if ($LASTEXITCODE) { throw 'Native or boot-library build inputs changed; run a fresh full build' }
+          if ($env:FIXTURE_RUN) {
+            if ($env:RESOURCE_PROBE -ne 'true' -or $env:FIXTURE_RUN -notmatch '^\d+$') { throw 'A numeric fixture run requires resource acceptance' }
+            $fixture = Invoke-RestMethod -Headers $headers -Uri "https://api.github.com/repos/${{ github.repository }}/actions/runs/$env:FIXTURE_RUN"
+            if ($fixture.repository.full_name -ne '${{ github.repository }}' -or $fixture.head_sha -notmatch '^[a-f0-9]{40}$') { throw 'Unexpected signed fixture provenance' }
+            git diff --exit-code $fixture.head_sha HEAD -- samples/art-java samples/art-resource scripts/framework-apk-fixture.py scripts/framework-font-data.py art/framework/font-data.lock.json
+            if ($LASTEXITCODE) { throw 'Signed fixture inputs changed; build a fresh officially signed APK' }
+            "ANDRODOS_RESOURCE_FIXTURE_RUN=$env:FIXTURE_RUN" >> $env:GITHUB_ENV
+            "ANDRODOS_RESOURCE_FIXTURE_SHA=$($fixture.head_sha)" >> $env:GITHUB_ENV
+            Write-Host "Using source-matched signed fixture from $($fixture.head_sha)"
+          }
           "ANDRODOS_NATIVE_BUILD_RUN=$env:BUILD_RUN" >> $env:GITHUB_ENV
           "ANDRODOS_NATIVE_BUILD_SHA=$($run.head_sha)" >> $env:GITHUB_ENV
           Write-Host "Replaying verified build inputs from $($run.head_sha)"
@@ -78,7 +101,7 @@ jobs:
         with:
           name: framework-resource-apk
           path: artifacts/windows-resource-apk
-          run-id: ${{ inputs.build_run }}
+          run-id: ${{ inputs.fixture_run || inputs.build_run }}
           github-token: ${{ github.token }}
       - name: Build and check the independent Windows engine
         shell: pwsh
