@@ -18,7 +18,11 @@ and all prior Windows gates remain required.
 The checked provider compiled and linked locally at
 artifacts/framework-images-resource-jni-v1/report.json. Its complete managed
 ABI audit and four corrupt-table controls passed. This is not actual Windows
-image-decoder execution. Windows qualification is pending.
+image-decoder execution. Actual qualification passed on Windows 2022 and 2025 in
+https://github.com/4pdara/androdos/actions/runs/47239701403
+using the source-matched build artifact at 6d4621a. Read
+docs/JAVA-IMAGES-WINDOWS-VALIDATION.md and the per-host hash record.
+PR #17 is merged as b58b1ba.
 
 The manual workflow input `image_probe=true` additionally requires
 `canvas_probe`, `hwui_probe`, `graphics_probe`, `resource_probe` and
