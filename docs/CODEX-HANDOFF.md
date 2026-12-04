@@ -29,8 +29,10 @@ or alter the Framework's language behavior to accommodate an invalid fixture.
 Optional HWUI preparation now compiles 81 complete original CPU host units,
 31 original Minikin units and nine host graphics/UI-types units, and links the
 CPU Bitmap/Canvas closure into the contained resource provider. The optional
-`hwui_probe` native acceptance is pending; no Java Bitmap/Canvas/UI execution
-has been established. Read `art/framework/HWUI-HOST.md`. Reviewed JNI bridges, Activity context /
+`hwui_probe` native acceptance passed on Windows 2022 and 2025 in run
+47234846924 at 246f63e. The signed Java Canvas extension and 259-entry JNI
+audit are prepared; its Windows acceptance is pending. No Java Bitmap/Canvas/UI
+execution has been established. Read `art/framework/HWUI-HOST.md`. Reviewed JNI bridges, Activity context /
 attachment / lifecycle, actual window presentation and input are next.
 
 Preserve source snapshots and old build evidence; do not rewrite hashes to

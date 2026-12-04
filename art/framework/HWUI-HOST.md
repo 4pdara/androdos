@@ -59,5 +59,26 @@ The upstream host ADisplay intentionally exposes synthetic display geometry;
 physical presentation and input require a Windows backend.
 
 Local provider link: artifacts/framework-hwui-resource-jni-v2/report.json.
-Actual Windows acceptance is pending for this extension. Reviewed JNI bridges
-and signed Java tests follow the native component check.
+Actual native HWUI acceptance passed on Windows 2022 and 2025 at source
+246f63e5dc0bf12ad0897ef856bb0b1c93f79ce0:
+https://github.com/4pdara/androdos/actions/runs/47234846924
+Both reports set native_hwui_raster_verified=true and ui_verified=false.
+
+The subsequent optional `canvas_probe` mode binds 259 reviewed typed JNI
+entries across Bitmap, Canvas, BaseCanvas, BaseRecordingCanvas, Paint,
+ColorSpace.Rgb.Native and Gainmap. The JDK disassembler independently compares
+every descriptor and FastNative/CriticalNative annotation with the hash-pinned
+class library before compilation. Critical methods omit JNI environment/class
+arguments; all entries use the checked ART SysV bridges. BaseRecordingCanvas
+gets its own FastNative table. Two unused extra hyphen getter parameters are
+removed to match their actual (J)I declarations. The candidate class library
+retains a legacy text-advance overload; a compatibility wrapper delegates it
+to the original implementation with a null RunInfo argument. No text algorithm
+or result is replaced, and text rendering is not qualified by a raster test.
+
+The signed CanvasProbe uses actual managed Bitmap/Canvas/Paint to draw all
+pixels, exercise clip/translate/alpha, copy pixels through a direct ByteBuffer,
+check bounds/recycled-object rejection and encode PNG through Java OutputStream.
+The contained C++ check independently decodes the returned PNG with original
+Skia and compares all 1024 pixels. Windows execution of this managed extension
+is pending. Displayed Activity, lifecycle, input and ordinary APK remain false.

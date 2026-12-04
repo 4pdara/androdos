@@ -1,0 +1,45 @@
+"""Compare every Canvas-profile native descriptor/annotation with pinned classes.
+
+Uses the JDK class disassembler, not a guessed source annotation or Java stub.
+The C++ build separately checks each function signature and SysV ABI bridge.
+"""
+import argparse,hashlib,json,re,subprocess,zipfile
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
+TABLES=[('Bitmap','Bitmap.cpp','gBitmapMethods',46),('Canvas','android_graphics_Canvas.cpp','gMethods',33),('BaseCanvas','android_graphics_Canvas.cpp','gDrawMethods',32),('BaseRecordingCanvas','android_graphics_Canvas.cpp','gRecordingDrawMethods',32),('Paint','Paint.cpp','methods',90),('ColorSpace$Rgb$Native','android_graphics_ColorSpace.cpp','gColorSpaceRgbMethods',2),('Gainmap','Gainmap.cpp','gGainmapMethods',24)]
+def sha(file):return hashlib.sha256(file.read_bytes()).hexdigest()
+def require(value,message):
+    if not value:raise ValueError(message)
+def audit(framework,jni,javap):
+    f=json.loads((framework/'report.json').read_text());jar=framework/'framework.classes.jar'
+    require(f['status']=='built' and f['framework_dex_built'] and f['lock_sha256']==sha(ROOT/'art/framework/inputs.lock.json') and sha(jar)==f['class_jar_sha256'],'Changed audited Framework classes')
+    report={'passed':False,'java_executed':False,'ui_verified':False,'framework_build_report_sha256':sha(framework/'report.json'),'class_jar_sha256':sha(jar),'classes':[]}
+    with zipfile.ZipFile(jar) as archive:
+        for clazz,file,table,count in TABLES:
+            source=jni/file;text=source.read_text();body=re.search(r'static const JNINativeMethod '+table+r'\[\] = \{(.*?)\n\};',text,re.S)
+            require(body,'Missing checked native table: '+table)
+            rows=re.findall(r'MAKE_JNI_(?:(FAST|CRITICAL)_)?NATIVE_METHOD\("([^"]+)",\s*"([^"]+)",\s*([\w:]+)\)',body[1])
+            require(len(rows)==count and '(void*)' not in body[1],'Unchecked or missing native bridge: '+table)
+            expected={name+descriptor:kind or 'NORMAL' for kind,name,descriptor,_ in rows};require(len(expected)==count,'Duplicate native descriptor')
+            command=[str(javap),'-p','-v','-cp',str(jar),'android.graphics.'+clazz]
+            process=subprocess.run(command,capture_output=True,text=True,timeout=45);require(process.returncode==0,'Class disassembly failed: '+clazz)
+            actual={}
+            for block in re.findall(r'^  (?! )[\s\S]*?(?=^  (?! )|\Z)',process.stdout,re.M):
+                declaration=block.splitlines()[0]
+                if not re.match(r'  .*\bnative\s+\S+\s+\w+\(',declaration):continue
+                name=re.search(r'([\w$]+)\(',declaration)[1];descriptor=re.search(r'    descriptor: (\S+)',block)[1]
+                annotations=re.findall(r'dalvik.annotation.optimization.(FastNative|CriticalNative)',block)
+                require(len(annotations)<=1,'Ambiguous native annotations')
+                actual[name+descriptor]={'FastNative':'FAST','CriticalNative':'CRITICAL'}.get(annotations[0] if annotations else '', 'NORMAL')
+            require(actual==expected,'Native descriptors/annotations differ from candidate: '+clazz)
+            data=archive.read('android/graphics/'+clazz+'.class')
+            report['classes'].append({'class':'android/graphics/'+clazz,'class_sha256':hashlib.sha256(data).hexdigest(),'native_source_sha256':sha(source),'table':table,'methods':[{'name':name,'descriptor':descriptor,'kind':kind or 'NORMAL','implementation':implementation} for kind,name,descriptor,implementation in rows]})
+    report.update(passed=True,native_methods=sum(len(c['methods']) for c in report['classes']))
+    require(report['native_methods']==259,'Incomplete Canvas native audit')
+    return report
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    for name in ['framework','jni','output']:p.add_argument('--'+name,required=True)
+    p.add_argument('--javap',default='/usr/lib/jvm/java-21-openjdk-amd64/bin/javap');a=p.parse_args()
+    result=audit(Path(a.framework).resolve(),Path(a.jni).resolve(),Path(a.javap).resolve());Path(a.output).write_text(json.dumps(result,indent=2)+'\n');print(json.dumps({k:result[k] for k in ['passed','native_methods','java_executed','ui_verified']}))
+if __name__=='__main__':main()

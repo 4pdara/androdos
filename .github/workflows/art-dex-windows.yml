@@ -37,6 +37,11 @@ on:
         required: false
         default: false
         type: boolean
+      canvas_probe:
+        description: Qualify signed Java Bitmap Canvas Paint and PNG pixels (requires hwui_probe)
+        required: false
+        default: false
+        type: boolean
   workflow_call:
 permissions:
   contents: read
@@ -87,6 +92,9 @@ jobs:
       - name: Require graphics mode for HWUI CPU qualification
         if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
         run: test '${{ inputs.graphics_probe }}' = true
+      - name: Require HWUI for signed Java Canvas qualification
+        if: github.event_name == 'workflow_dispatch' && inputs.canvas_probe
+        run: test '${{ inputs.hwui_probe }}' = true
       - name: Install native Windows cross compiler and original dependencies
         run: |
           # A regional Azure mirror was observed downloading MinGW at about
@@ -276,11 +284,6 @@ jobs:
           python3 scripts/framework-hwui-windows-build.py --sources artifacts/windows-framework-graphics-sources --dependencies artifacts/windows-framework-hwui-sources --resource-sources artifacts/windows-framework-native-sources --resources artifacts/windows-framework-resources --core-build artifacts/windows-vm --java-native artifacts/windows-java-native --sysprop artifacts/windows-framework-sysprop --output artifacts/windows-framework-hwui --jobs 3
           python3 scripts/framework-minikin-windows-build.py --sources artifacts/windows-framework-graphics-sources --core-build artifacts/windows-vm --output artifacts/windows-framework-minikin --jobs 3
           python3 scripts/framework-hostgraphics-windows-build.py --sources artifacts/windows-framework-graphics-sources --dependencies artifacts/windows-framework-hwui-sources --hwui artifacts/windows-framework-hwui --output artifacts/windows-framework-hostgraphics --jobs 3
-      - name: Link the checked original resource provider
-        if: github.event_name == 'workflow_dispatch' && inputs.resource_probe
-        run: |
-          python3 scripts/framework-jni-windows-build.py --resources artifacts/windows-framework-resources --sources artifacts/windows-framework-native-sources --core-build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --java-native artifacts/windows-java-native --output artifacts/windows-framework-resource-jni --jobs 3 ${{ inputs.graphics_probe && '--graphics-sources artifacts/windows-framework-graphics-sources --skia artifacts/windows-framework-skia --fonts artifacts/windows-framework-fonts --codecs artifacts/windows-framework-codecs' || '' }} ${{ inputs.hwui_probe && '--hwui artifacts/windows-framework-hwui --minikin artifacts/windows-framework-minikin --hostgraphics artifacts/windows-framework-hostgraphics' || '' }}
-          cp artifacts/windows-framework-resource-jni/runtime/AndroDosFrameworkResources.dll artifacts/windows-java-native/runtime/
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
         with:
@@ -306,6 +309,11 @@ jobs:
       - name: Audit and convert the pinned Framework implementation candidate
         if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
         run: python3 scripts/framework-dex-build.py --java-build artifacts/windows-vm-java --cache artifacts/framework-input-cache --output artifacts/windows-framework --java /usr/lib/jvm/java-21-openjdk-amd64/bin/java ${{ steps.framework-conversion.outputs.cache-hit == 'true' && '--reuse-dex artifacts/framework-conversion-cache' || '' }}
+      - name: Link the checked original resource provider
+        if: github.event_name == 'workflow_dispatch' && inputs.resource_probe
+        run: |
+          python3 scripts/framework-jni-windows-build.py --resources artifacts/windows-framework-resources --sources artifacts/windows-framework-native-sources --core-build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --java-native artifacts/windows-java-native --output artifacts/windows-framework-resource-jni --jobs 3 ${{ inputs.graphics_probe && '--graphics-sources artifacts/windows-framework-graphics-sources --skia artifacts/windows-framework-skia --fonts artifacts/windows-framework-fonts --codecs artifacts/windows-framework-codecs' || '' }} ${{ inputs.hwui_probe && '--hwui artifacts/windows-framework-hwui --minikin artifacts/windows-framework-minikin --hostgraphics artifacts/windows-framework-hostgraphics' || '' }} ${{ inputs.canvas_probe && '--java-graphics --framework artifacts/windows-framework' || '' }}
+          cp artifacts/windows-framework-resource-jni/runtime/AndroDosFrameworkResources.dll artifacts/windows-java-native/runtime/
       - name: Preserve only successful audited Framework conversions
         if: github.event_name == 'workflow_dispatch' && inputs.framework_probe && steps.framework-conversion.outputs.cache-hit != 'true'
         run: cp -a artifacts/windows-framework artifacts/framework-conversion-cache

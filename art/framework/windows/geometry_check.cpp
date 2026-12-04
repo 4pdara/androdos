@@ -5,7 +5,13 @@ int register_android_graphics_Graphics(JNIEnv*);
 namespace android {
 int register_android_graphics_Matrix(JNIEnv*);
 }
+#if defined(ANDRODOS_JAVA_CANVAS)
+bool AndroDosRegisterCanvas(JNIEnv*);
+#endif
 bool AndroDosRegisterGeometry(JNIEnv* env) {
+#if defined(ANDRODOS_JAVA_CANVAS)
+    if(!AndroDosRegisterCanvas(env))return false;
+#endif
     return register_android_graphics_Graphics(env)==JNI_OK && !env->ExceptionCheck()
         && android::register_android_graphics_Matrix(env)==JNI_OK && !env->ExceptionCheck();
 }
