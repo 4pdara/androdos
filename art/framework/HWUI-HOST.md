@@ -80,5 +80,10 @@ The signed CanvasProbe uses actual managed Bitmap/Canvas/Paint to draw all
 pixels, exercise clip/translate/alpha, copy pixels through a direct ByteBuffer,
 check bounds/recycled-object rejection and encode PNG through Java OutputStream.
 The contained C++ check independently decodes the returned PNG with original
-Skia and compares all 1024 pixels. Windows execution of this managed extension
-is pending. Displayed Activity, lifecycle, input and ordinary APK remain false.
+Skia and compares all 1024 pixels. Actual execution of the managed extension passed on Windows 2022 and 2025
+at 7bcf0b1125e56bdc6c440652b5a9f69e5c60964c:
+https://github.com/4pdara/androdos/actions/runs/47236231440
+See docs/JAVA-CANVAS-WINDOWS-VALIDATION.md and its per-host hash record.
+Four corrupt-table controls also reject annotation/descriptor/duplicate/raw
+pointer changes against the actual managed declarations. Displayed Activity,
+lifecycle, input and ordinary APK remain false.

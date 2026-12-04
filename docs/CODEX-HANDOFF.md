@@ -1,8 +1,17 @@
 # AndroDos — handoff to Codex
 
-## Qualified resources and geometry — continue to real Activity/UI
+## Qualified signed Java Canvas — continue to real Activity/UI
 
-The complete combined Windows run passed on both Windows 2022 and 2025:
+The latest signed Java Bitmap/Canvas/Paint/PNG gate passed on both Windows
+2022 and 2025 at `7bcf0b1` in PR #16:
+https://github.com/4pdara/androdos/actions/runs/47236231440
+Read `docs/JAVA-CANVAS-WINDOWS-VALIDATION.md` and
+`docs/validation/windows-java-canvas-2026-12-04.json`. It verifies all 1024
+pixels independently, direct-buffer copies and invalid/recycled object controls
+inside AppContainer through 259 audited original JNI bridges. UI/lifecycle
+remain false.
+
+The preceding combined Windows resources gate passed on both hosts:
 https://github.com/4pdara/androdos/actions/runs/47232016022
 at source `810b76dd1aac0b1957ca0d555744c15e8fbb4190`, PR #15, merged as `457df67` on main. Continue on
 `codex/framework-windows`. Read `docs/FRAMEWORK-RESOURCES-WINDOWS-VALIDATION.md`
@@ -31,8 +40,8 @@ Optional HWUI preparation now compiles 81 complete original CPU host units,
 CPU Bitmap/Canvas closure into the contained resource provider. The optional
 `hwui_probe` native acceptance passed on Windows 2022 and 2025 in run
 47234846924 at 246f63e. The signed Java Canvas extension and 259-entry JNI
-audit are prepared; its Windows acceptance is pending. No Java Bitmap/Canvas/UI
-execution has been established. Read `art/framework/HWUI-HOST.md`. Reviewed JNI bridges, Activity context /
+audit then passed on both Windows hosts in run 47236231440. Java raster is
+qualified; Activity UI/window/input is not. Read `art/framework/HWUI-HOST.md`. Reviewed JNI bridges, Activity context /
 attachment / lifecycle, actual window presentation and input are next.
 
 Preserve source snapshots and old build evidence; do not rewrite hashes to
@@ -464,3 +473,21 @@ link object hashes, `windows-vm-java` contains the seven boot jars, and
 evidence, not Java execution. `windows-vm-allocator-fix` is a fresh in-progress
 build of the allocator correction. Activate tools with
 `source /workspace/.androdos-tools/activate.sh`.
+
+
+## Next source bring-up research after Java Canvas
+
+Research-only, outside production inputs: artifacts/framework-font-jni-preflight-v1
+compiles and links original Typeface, FontUtils, fonts/Font and fonts/FontFamily
+with typed bridges. Required corrections: getSupportedAxes returns jintArray
+rather than jobject; provide the missing cstring declaration. No font execution
+is qualified. SystemFonts uses real hard-coded /system/etc/fonts.xml and
+/system/fonts paths; the engine still needs a consistent guest filesystem mount
+and pinned font data before normal Typeface/TextView initialization.
+
+artifacts/framework-bitmap-factory-preflight-v1 compiles typed BitmapFactory
+and original NinePatchPeeker but does not yet link: real NinePatch helpers and
+ImageDecoder cache definitions are missing. Add the original source units,
+checked JNI tables and actual signed Java decoding controls; do not invent
+successful decoders or null cache globals. Research scripts remain under
+/tmp/androdos-font-jni-*.py and /tmp/androdos-bitmap-factory-preflight.py.
