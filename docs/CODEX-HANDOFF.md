@@ -3,7 +3,7 @@
 ## Qualified signed Java Canvas — continue to real Activity/UI
 
 The latest signed Java Bitmap/Canvas/Paint/PNG gate passed on both Windows
-2022 and 2025 at `7bcf0b1` in PR #16:
+2022 and 2025 at `7bcf0b1` in PR #16, merged as `60b8483`:
 https://github.com/4pdara/androdos/actions/runs/47236231440
 Read `docs/JAVA-CANVAS-WINDOWS-VALIDATION.md` and
 `docs/validation/windows-java-canvas-2026-12-04.json`. It verifies all 1024
@@ -485,9 +485,12 @@ is qualified. SystemFonts uses real hard-coded /system/etc/fonts.xml and
 /system/fonts paths; the engine still needs a consistent guest filesystem mount
 and pinned font data before normal Typeface/TextView initialization.
 
-artifacts/framework-bitmap-factory-preflight-v1 compiles typed BitmapFactory
-and original NinePatchPeeker but does not yet link: real NinePatch helpers and
-ImageDecoder cache definitions are missing. Add the original source units,
-checked JNI tables and actual signed Java decoding controls; do not invent
-successful decoders or null cache globals. Research scripts remain under
+The subsequent image-decoding extension now links original BitmapFactory,
+ImageDecoder, NinePatch, NinePatchPeeker and ByteBufferStreamAdaptor. Its
+279-entry combined ABI audit and four corrupt-table controls pass locally;
+artifacts/framework-images-resource-jni-v1/report.json records the linked
+provider. Signed ImageProbe tests bounds/MIME/sampling, every PNG pixel, heap
+and direct buffers and malformed inputs. Actual Windows qualification is
+pending; read art/framework/IMAGE-DECODING.md. Do not claim file-descriptor,
+hardware/animated decoding or nine-patch rendering from these PNG tests. Research scripts remain under
 /tmp/androdos-font-jni-*.py and /tmp/androdos-bitmap-factory-preflight.py.

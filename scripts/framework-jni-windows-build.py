@@ -13,6 +13,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for n in ['resources','sources','core-build','core-link','java-native','output']:p.add_argument('--'+n,required=True)
     for n in ['skia','fonts','codecs','graphics-sources','hwui','minikin','hostgraphics']:p.add_argument('--'+n)
+    p.add_argument('--java-images',action='store_true')
     p.add_argument('--java-graphics',action='store_true');p.add_argument('--framework');p.add_argument('--javap',default='/usr/lib/jvm/java-21-openjdk-amd64/bin/javap')
     p.add_argument('--jobs',type=int,default=3);a=p.parse_args();require(1<=a.jobs<=8,'Use one to eight compilation workers')
     resources=Path(a.resources).resolve();sources=Path(a.sources).resolve();build=Path(a.core_build).resolve();core=Path(a.core_link).resolve();native=Path(a.java_native).resolve();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False);objects=out/'objects';objects.mkdir();runtime=out/'runtime';runtime.mkdir()
@@ -74,6 +75,15 @@ def main():
             report['patches'].append({'patch_sha256':sha(patch),'files':changes})
             spec=importlib.util.spec_from_file_location('canvas_audit',ROOT/'scripts/framework-canvas-jni-audit.py');audit=importlib.util.module_from_spec(spec);spec.loader.exec_module(audit)
             checked=audit.audit(Path(a.framework).resolve(),geometry,Path(a.javap).resolve());(out/'canvas-jni-audit.json').write_text(json.dumps(checked,indent=2)+'\n');report['canvas_jni_audit_sha256']=sha(out/'canvas-jni-audit.json');report['java_graphics_requested']=True
+        require(not a.java_images or a.java_graphics,'Managed image decoding requires the checked Canvas profile')
+        if a.java_images:
+            patch=ROOT/'art/framework/windows-image-jni.patch';members=re.findall(r'^--- a/(.+)$',patch.read_text(),re.M);require(members==['BitmapFactory.cpp','ImageDecoder.cpp','NinePatch.cpp'],'Unexpected image patch members')
+            changes=[{'file':name,'original_sha256':sha(geometry/name)} for name in members]
+            for mode in [['--dry-run'],[]]:
+                proc=subprocess.run(['patch','--batch','--fuzz=0','-p1',*mode,'-i',str(patch)],cwd=geometry,capture_output=True,text=True,check=True);(out/('image-patch-check.log' if mode else 'image-patch.log')).write_text(proc.stdout+proc.stderr)
+            for row in changes:row['compiled_sha256']=sha(geometry/row['file'])
+            report['patches'].append({'patch_sha256':sha(patch),'files':changes})
+            checked=audit.audit(Path(a.framework).resolve(),geometry,Path(a.javap).resolve(),True);(out/'canvas-jni-audit.json').write_text(json.dumps(checked,indent=2)+'\n');report['canvas_jni_audit_sha256']=sha(out/'canvas-jni-audit.json');report['java_images_requested']=True
         hwui_flags=[]
         require(all([a.hwui,a.minikin,a.hostgraphics]) or not any([a.hwui,a.minikin,a.hostgraphics]),'HWUI requires Minikin and host graphics together')
         if a.hwui:
@@ -105,6 +115,7 @@ def main():
                 if flag=='-I':flags+=['-I',hwui_flags[index+1]]
         if a.java_graphics:
             flags.remove('-DANDRODOS_GEOMETRY_ONLY');flags+=['-DANDRODOS_JAVA_CANVAS']
+        if a.java_images:flags+=['-DANDRODOS_JAVA_IMAGES']
         entries=[('jni/'+name,private/name) for name in ['android_content_res_ApkAssets.cpp','android_util_AssetManager.cpp','android_util_StringBlock.cpp','android_util_XmlBlock.cpp']]
         entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['resource_runtime.cpp','resource_timers.cpp','resource_check.cpp','native_resource_check.cpp','manifest_check.cpp','resources_check.cpp','resource_diagnostics.cpp']]
         entries.append(('trace-host.cpp',build/'dex/source/system/core/libcutils/trace-host.cpp'))
@@ -115,6 +126,9 @@ def main():
         if a.java_graphics:
             entries += [('canvas/'+name,geometry/name) for name in ['Bitmap.cpp','android_graphics_Canvas.cpp','Paint.cpp','android_graphics_ColorSpace.cpp','Gainmap.cpp','HardwareBufferHelpers.cpp','CreateJavaOutputStreamAdaptor.cpp','android_nio_utils.cpp','Utils.cpp']]
             entries += [('LightRefBase.cpp',build/'dex/source/system/core/libutils/LightRefBase.cpp'),('windows/canvas_check.cpp',ROOT/'art/framework/windows/canvas_check.cpp')]
+        if a.java_images:
+            entries += [('images/'+name,geometry/name) for name in ['BitmapFactory.cpp','ImageDecoder.cpp','NinePatch.cpp','NinePatchPeeker.cpp','ByteBufferStreamAdaptor.cpp']]
+            entries.append(('windows/images_check.cpp',ROOT/'art/framework/windows/images_check.cpp'))
         def compile(entry):
             name,path=entry;target=objects/(name.replace('/','_')+'.o');cmd=flags+['-ferror-limit=5','-c',str(path),'-o',str(target)];proc=subprocess.run(cmd,capture_output=True,text=True,timeout=180);target.with_suffix('.log').write_text(proc.stdout+proc.stderr)
             row={'file':name,'source_sha256':sha(path),'exit':proc.returncode,'command':cmd,'errors':re.findall(r'(?:fatal )?error: (.*)',proc.stderr)[:5]}

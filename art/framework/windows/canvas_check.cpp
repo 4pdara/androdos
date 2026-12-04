@@ -15,17 +15,27 @@ int register_android_graphics_Paint(JNIEnv*);
 int register_android_graphics_ColorSpace(JNIEnv*);
 int register_android_graphics_Gainmap(JNIEnv*);
 }
+#if defined(ANDRODOS_JAVA_IMAGES)
+bool AndroDosRegisterImages(JNIEnv*);
+bool AndroDosCheckImages(JNIEnv*,jbyteArray,jint,jint);
+#endif
 bool AndroDosRegisterCanvas(JNIEnv* env) {
     JavaVM* vm=nullptr;if(env->GetJavaVM(&vm)!=JNI_OK || !vm)return false;
     GraphicsJNI::setJavaVM(vm);
     // Bind before Graphics.cpp obtains field/method IDs that may initialize
     // Canvas and ColorSpace. Keep original class initializers and native code.
-    return android::register_android_graphics_ColorSpace(env)==JNI_OK && !env->ExceptionCheck()
+    const bool registered=android::register_android_graphics_ColorSpace(env)==JNI_OK && !env->ExceptionCheck()
         && register_android_graphics_Bitmap(env)==JNI_OK && !env->ExceptionCheck()
         && android::register_android_graphics_Canvas(env)==JNI_OK && !env->ExceptionCheck()
         && android::register_android_graphics_Paint(env)==JNI_OK && !env->ExceptionCheck()
         && android::register_android_graphics_Gainmap(env)==JNI_OK && !env->ExceptionCheck()
         && register_android_graphics_CreateJavaOutputStreamAdaptor(env)==JNI_OK && !env->ExceptionCheck();
+    if(!registered)return false;
+#if defined(ANDRODOS_JAVA_IMAGES)
+    return AndroDosRegisterImages(env);
+#else
+    return true;
+#endif
 }
 bool AndroDosCheckCanvas(JNIEnv* env) {
 #define CHECK_CANVAS(value) do {if(!(value)){std::fprintf(stderr,"ANDRODOS_CANVAS_FAILURE_LINE=%d\n",__LINE__);std::fflush(stderr);return false;}}while(false)
@@ -46,6 +56,9 @@ bool AndroDosCheckCanvas(JNIEnv* env) {
         if(x>=24 && x<28 && y>=24 && y<28)expected=0xff7f7f7f;
         CHECK_CANVAS(pixels.getColor(x,y)==expected);
     }
+#if defined(ANDRODOS_JAVA_IMAGES)
+    CHECK_CANVAS(AndroDosCheckImages(env,encoded,static_cast<jint>(red),static_cast<jint>(blue)));
+#endif
     env->DeleteLocalRef(encoded);env->DeleteLocalRef(type);
     std::fputs("ANDRODOS_FRAMEWORK_GRAPHICS=signed-Java-Bitmap-Canvas-Paint-and-PNG-all-pixels\n",stderr);std::fflush(stderr);
     return true;
