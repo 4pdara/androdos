@@ -1,0 +1,61 @@
+package com.androdos.resourcefixture;
+
+import android.content.res.AssetManager;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.fonts.Font;
+import android.graphics.fonts.FontFamily;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.util.HashMap;
+import java.util.Map;
+
+/** Real font builders and text APIs; platform JNI installs the resulting map. */
+public final class FontProbe {
+    private static void check(boolean value) {
+        if(!value)throw new AssertionError("Original font/text mismatch");
+    }
+    private static Font load(AssetManager assets,String name) throws IOException {
+        ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+        try(InputStream input=assets.open(name)) {
+            byte[] block=new byte[4096];int count;
+            while((count=input.read(block))!=-1) { bytes.write(block,0,count);check(bytes.size()<2*1024*1024); }
+        }
+        byte[] data=bytes.toByteArray();ByteBuffer direct=ByteBuffer.allocateDirect(data.length);
+        direct.put(data);direct.flip();return new Font.Builder(direct).setWeight(400).setSlant(0).build();
+    }
+    public static Map<String,FontFamily[]> systemFamilies(AssetManager assets) throws IOException {
+        Font latin=load(assets,"fonts/roboto/font.ttf");Font hebrew=load(assets,"fonts/notosanshebrew/font.ttf");
+        check(latin.getStyle().getWeight()==400 && hebrew.getStyle().getWeight()==400);
+        FontFamily first=new FontFamily.Builder(latin).build();FontFamily fallback=new FontFamily.Builder(hebrew).build();
+        check(first.getSize()==1 && fallback.getSize()==1);
+        Map<String,FontFamily[]> result=new HashMap<String,FontFamily[]>();
+        result.put("sans-serif",new FontFamily[]{first,fallback});return result;
+    }
+    public static byte[] draw(int red,int blue) throws IOException {
+        check(android.graphics.Typeface.DEFAULT!=null);
+        Paint paint=new Paint(0);paint.setTextSize(28);
+        check(paint.hasGlyph("A") && paint.hasGlyph("ש") && !paint.hasGlyph("\udbff\udfff"));
+        String latin="AndroDos 42";String hebrew="שלום";
+        float width=paint.measureText(latin);check(width>80 && width<250);
+        float[] advances=new float[latin.length()];check(paint.getTextWidths(latin,advances)==latin.length());
+        float sum=0;for(float advance:advances) {check(advance>=0);sum+=advance;}
+        check(Math.abs(sum-width)<0.1f);
+        paint.setTextSize(56);check(Math.abs(paint.measureText(latin)-2*width)<0.2f);paint.setTextSize(28);
+        char[] rtl=hebrew.toCharArray();float rtlWidth=paint.getRunAdvance(rtl,0,rtl.length,0,rtl.length,true,rtl.length);
+        check(rtlWidth>20 && rtlWidth<150 && Math.abs(rtlWidth-paint.measureText(hebrew))<0.1f);
+        Bitmap bitmap=Bitmap.createBitmap(320,100,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(bitmap);
+        canvas.drawColor(0xffffffff);paint.setColor(red);canvas.drawText(latin,8,36,paint);
+        paint.setColor(blue);canvas.drawText(hebrew,8,80,paint);
+        boolean rejected=false;
+        try { new Font.Builder(ByteBuffer.allocateDirect(16)).build(); }
+        catch(IllegalArgumentException expected) {rejected=true;}
+        catch(IOException expected) {rejected=true;}
+        check(rejected);
+        ByteArrayOutputStream png=new ByteArrayOutputStream();check(bitmap.compress(Bitmap.CompressFormat.PNG,100,png));
+        canvas.setBitmap(null);bitmap.recycle();return png.toByteArray();
+    }
+}

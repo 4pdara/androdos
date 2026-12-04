@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/google/fonts",
+  "commit": "ea38d571f5afd617cab890d5e86377c75ced3e99",
+  "license": "SIL Open Font License 1.1; retain each bundled OFL.txt",
+  "profile": "Unmodified Roboto Latin plus Noto Sans Hebrew; not a full Android system font set",
+  "files": [
+    {
+      "source": "ofl/roboto/Roboto[wdth,wght].ttf",
+      "url": "https://raw.githubusercontent.com/google/fonts/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/roboto/Roboto%5Bwdth%2Cwght%5D.ttf",
+      "asset": "fonts/roboto/font.ttf",
+      "bytes": 488584,
+      "sha256": "d7598e12c5dbef095ff8272cfc55da0250bd07fbdecbac8a530b9b277872a134"
+    },
+    {
+      "source": "ofl/roboto/OFL.txt",
+      "url": "https://raw.githubusercontent.com/google/fonts/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/roboto/OFL.txt",
+      "asset": "fonts/roboto/OFL.txt",
+      "bytes": 4394,
+      "sha256": "061402327a96aadb0bfb694a960ed289ecd38d383e396243831ab81feb109c41"
+    },
+    {
+      "source": "ofl/roboto/METADATA.pb",
+      "url": "https://raw.githubusercontent.com/google/fonts/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/roboto/METADATA.pb",
+      "asset": "fonts/roboto/METADATA.pb",
+      "bytes": 1463,
+      "sha256": "6fef19da54fb62d152f0c7b21710e6849950db7ecf852ea29511c593dad462f0"
+    },
+    {
+      "source": "ofl/notosanshebrew/NotoSansHebrew[wdth,wght].ttf",
+      "url": "https://raw.githubusercontent.com/google/fonts/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/notosanshebrew/NotoSansHebrew%5Bwdth%2Cwght%5D.ttf",
+      "asset": "fonts/notosanshebrew/font.ttf",
+      "bytes": 112640,
+      "sha256": "7ef36a2c3593758cdb622e1bdef4f84523e92fbc3ccc667438dd80ff54c2de88"
+    },
+    {
+      "source": "ofl/notosanshebrew/OFL.txt",
+      "url": "https://raw.githubusercontent.com/google/fonts/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/notosanshebrew/OFL.txt",
+      "asset": "fonts/notosanshebrew/OFL.txt",
+      "bytes": 4382,
+      "sha256": "9b9fe028b5ba74d231659a1bbaf0ed09b11e759d1ca6a070999e16d151616b47"
+    },
+    {
+      "source": "ofl/notosanshebrew/METADATA.pb",
+      "url": "https://raw.githubusercontent.com/google/fonts/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/notosanshebrew/METADATA.pb",
+      "asset": "fonts/notosanshebrew/METADATA.pb",
+      "bytes": 1443,
+      "sha256": "14715b15694dcfaa11d8be07fbd6fe08724813f81ca26205e17e172f2031ab34"
+    }
+  ]
+}

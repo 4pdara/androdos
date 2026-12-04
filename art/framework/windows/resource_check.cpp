@@ -14,6 +14,9 @@ bool AndroDosCheckCanvas(JNIEnv*);
 #endif
 #endif
 
+#if defined(ANDRODOS_JAVA_FONTS)
+bool AndroDosCheckFonts(JNIEnv*,jobject);
+#endif
 extern "C" __declspec(dllexport) int AndroDosCheckFrameworkResources(
         JNIEnv* env,const char* framework,const char* apk) {
     if(!env || !framework || !apk || !AndroDosResourceIsContained())return 64;
@@ -86,6 +89,9 @@ extern "C" __declspec(dllexport) int AndroDosCheckFrameworkResources(
     const auto counter=lookup("counter","string","com.androdos.resourcefixture");CHECK_RESOURCE(counter && !env->ExceptionCheck());
     const auto background=lookup("colorBackground","attr","android");CHECK_RESOURCE(background && !env->ExceptionCheck());
     CHECK_RESOURCE(AndroDosCheckResources(env,manager,generated_id,counter,application_theme,background) && !env->ExceptionCheck());
+#if defined(ANDRODOS_JAVA_FONTS)
+    CHECK_RESOURCE(AndroDosCheckFonts(env,manager) && !env->ExceptionCheck());
+#endif
     auto close_manager=env->GetMethodID(manager_type,"close","()V");CHECK_RESOURCE(close_manager && !env->ExceptionCheck());
     auto close_assets=env->GetMethodID(assets,"close","()V");CHECK_RESOURCE(close_assets && !env->ExceptionCheck());
     env->CallVoidMethodA(manager,close_manager,nullptr);CHECK_RESOURCE(!env->ExceptionCheck());

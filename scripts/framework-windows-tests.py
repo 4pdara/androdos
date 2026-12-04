@@ -2,7 +2,7 @@
 
 A passing component probe still does not establish lifecycle, rendering or UI.
 """
-import argparse,ctypes,hashlib,json,platform,subprocess
+import argparse,ctypes,hashlib,json,platform,subprocess,zipfile
 from pathlib import Path
 
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -32,10 +32,11 @@ def main():
             resources=Path(a.resources_build).resolve();resource_report=json.loads((resources/'report.json').read_text());resource_file=resources/resource_report['output']['file']
             require(resource_report['linked'] and sha(resource_file)==resource_report['output']['sha256'] and sha(resource_dll)==resource_report['output']['sha256'],'Changed source-built resource provider')
             result['resource_build_report_sha256']=sha(resources/'report.json')
+            result['java_fonts_requested']=bool(resource_report.get('java_fonts_requested'))
             result['java_images_requested']=bool(resource_report.get('java_images_requested'))
             result['java_canvas_requested']=bool(resource_report.get('java_graphics_requested'))
             if result['java_canvas_requested']:
-                audit=json.loads((resources/'canvas-jni-audit.json').read_text());require(sha(resources/'canvas-jni-audit.json')==resource_report['canvas_jni_audit_sha256'] and audit['passed'] and audit['native_methods']==(279 if result['java_images_requested'] else 259),'Changed or incomplete Canvas native audit')
+                audit=json.loads((resources/'canvas-jni-audit.json').read_text());require(sha(resources/'canvas-jni-audit.json')==resource_report['canvas_jni_audit_sha256'] and audit['passed'] and audit['native_methods']==((279 if result['java_images_requested'] else 259)+(48 if result['java_fonts_requested'] else 0)),'Changed or incomplete Canvas native audit')
                 require(audit['framework_build_report_sha256']==sha(framework/'report.json'),'Mixed Framework classes and Canvas bridge audit')
             result['native_hwui_raster_requested']=bool(resource_report.get('hwui_inputs'))
             result['native_cpu_raster_requested']=bool(resource_report.get('graphics_inputs'))
@@ -55,6 +56,12 @@ def main():
             require(sorted(m['sources'],key=lambda row:row['file'])==sorted([{'file':f.relative_to(source).as_posix(),'sha256':sha(f)} for f in source.rglob('*') if f.is_file()],key=lambda row:row['file']),'Changed resource fixture sources')
             require(m['shared_fixture_sources']==[{'file':'samples/art-java/'+n,'sha256':sha(root/'samples/art-java'/n)} for n in ['Bootstrap.java','ProbeActivity.java']],'Changed shared fixture sources')
             require('Verified using v2 scheme (APK Signature Scheme v2): true' in (fixture/'verify.log').read_text(),'Missing official resource APK signature verification')
+            if result['java_fonts_requested']:
+                lock_file=root/'art/framework/font-data.lock.json';lock=json.loads(lock_file.read_text());fonts=m.get('font_data');require(fonts and fonts['verified'] and fonts['lock_sha256']==sha(lock_file),'Missing checked font fixture')
+                require(fonts['files']==[{'asset':r['asset'],'bytes':r['bytes'],'sha256':r['sha256']} for r in lock['files']],'Changed font-data manifest')
+                with zipfile.ZipFile(apk) as archive:
+                    for row in fonts['files']:
+                        name='assets/'+row['asset'];require(archive.namelist().count(name)==1,'Duplicate/missing font asset');data=archive.read(name);require(len(data)==row['bytes'] and hashlib.sha256(data).hexdigest()==row['sha256'],'Changed signed font asset')
             result['resource_fixture_report_sha256']=sha(fixture/'report.json')
         result['apk_sha256']=sha(apk)
         class Stats(ctypes.Structure):
@@ -98,6 +105,9 @@ def main():
                     if result['java_images_requested']:
                         require('ANDRODOS_FRAMEWORK_GRAPHICS=signed-Java-BitmapFactory-ImageDecoder-all-pixels-bounds-sampling-and-rejections' in proc.stderr,'Missing signed Java image decoding proof')
                         result['java_images_verified']=True
+                    if result['java_fonts_requested']:
+                        require('ANDRODOS_FRAMEWORK_GRAPHICS=signed-Java-font-builders-default-map-Latin-Hebrew-metrics-pixels-and-rejections' in proc.stderr,'Missing actual signed Java font/text proof')
+                        result['java_fonts_verified']=True
                     require('ANDRODOS_FRAMEWORK_RESOURCE=original-APK-and-framework-string-OK' in proc.stderr and 'ANDRODOS_FRAMEWORK_STAGE=Original-resource-JNI-checked' in proc.stderr,'Missing actual managed resource JNI proof')
                     require('ANDRODOS_FRAMEWORK_RESOURCE=APK-generated-ID-and-string-42' in proc.stderr,'Missing APK-defined resource and executed Java ID proof')
                     require('ANDRODOS_FRAMEWORK_RESOURCE=original-binary-XML-launcher-manifest' in proc.stderr,'Missing actual binary-XML manifest parsing proof')

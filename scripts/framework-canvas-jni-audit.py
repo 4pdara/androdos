@@ -11,12 +11,13 @@ def sha(file):return hashlib.sha256(file.read_bytes()).hexdigest()
 def require(value,message):
     if not value:raise ValueError(message)
 IMAGE_TABLES=[('BitmapFactory','BitmapFactory.cpp','gMethods',5),('ImageDecoder','ImageDecoder.cpp','gImageDecoderMethods',11),('NinePatch','NinePatch.cpp','gNinePatchMethods',4)]
-def audit(framework,jni,javap,images=False):
+FONT_TABLES=[('Typeface','Typeface.cpp','gTypefaceMethods',18),('fonts.Font$Builder','fonts/Font.cpp','gFontBuilderMethods',4),('fonts.Font','fonts/Font.cpp','gFontMethods',15),('fonts.FontFileUtil','fonts/Font.cpp','gFontFileUtilMethods',3),('fonts.FontFamily$Builder','fonts/FontFamily.cpp','gFontFamilyBuilderMethods',4),('fonts.FontFamily','fonts/FontFamily.cpp','gFontFamilyMethods',4)]
+def audit(framework,jni,javap,images=False,fonts=False):
     f=json.loads((framework/'report.json').read_text());jar=framework/'framework.classes.jar'
     require(f['status']=='built' and f['framework_dex_built'] and f['lock_sha256']==sha(ROOT/'art/framework/inputs.lock.json') and sha(jar)==f['class_jar_sha256'],'Changed audited Framework classes')
     report={'passed':False,'java_executed':False,'ui_verified':False,'framework_build_report_sha256':sha(framework/'report.json'),'class_jar_sha256':sha(jar),'classes':[]}
     with zipfile.ZipFile(jar) as archive:
-        for clazz,file,table,count in TABLES+(IMAGE_TABLES if images else []):
+        for clazz,file,table,count in TABLES+(IMAGE_TABLES if images else [])+(FONT_TABLES if fonts else []):
             source=jni/file;text=source.read_text();body=re.search(r'static const JNINativeMethod '+table+r'\[\] = \{(.*?)\n\};',text,re.S)
             require(body,'Missing checked native table: '+table)
             rows=re.findall(r'MAKE_JNI_(?:(FAST|CRITICAL)_)?NATIVE_METHOD\("([^"]+)",\s*"([^"]+)",\s*([\w:]+)\)',body[1])
@@ -33,15 +34,16 @@ def audit(framework,jni,javap,images=False):
                 require(len(annotations)<=1,'Ambiguous native annotations')
                 actual[name+descriptor]={'FastNative':'FAST','CriticalNative':'CRITICAL'}.get(annotations[0] if annotations else '', 'NORMAL')
             require(actual==expected,'Native descriptors/annotations differ from candidate: '+clazz)
-            data=archive.read('android/graphics/'+clazz+'.class')
-            report['classes'].append({'class':'android/graphics/'+clazz,'class_sha256':hashlib.sha256(data).hexdigest(),'native_source_sha256':sha(source),'table':table,'methods':[{'name':name,'descriptor':descriptor,'kind':kind or 'NORMAL','implementation':implementation} for kind,name,descriptor,implementation in rows]})
+            data=archive.read('android/graphics/'+clazz.replace('.','/')+'.class')
+            report['classes'].append({'class':'android/graphics/'+clazz.replace('.','/'),'class_sha256':hashlib.sha256(data).hexdigest(),'native_source_sha256':sha(source),'table':table,'methods':[{'name':name,'descriptor':descriptor,'kind':kind or 'NORMAL','implementation':implementation} for kind,name,descriptor,implementation in rows]})
     report.update(passed=True,native_methods=sum(len(c['methods']) for c in report['classes']))
-    require(report['native_methods']==(279 if images else 259),'Incomplete Canvas native audit')
+    require(report['native_methods']==((279 if images else 259)+(48 if fonts else 0)),'Incomplete Canvas native audit')
     return report
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     for name in ['framework','jni','output']:p.add_argument('--'+name,required=True)
+    p.add_argument('--fonts',action='store_true')
     p.add_argument('--images',action='store_true')
     p.add_argument('--javap',default='/usr/lib/jvm/java-21-openjdk-amd64/bin/javap');a=p.parse_args()
-    result=audit(Path(a.framework).resolve(),Path(a.jni).resolve(),Path(a.javap).resolve(),a.images);Path(a.output).write_text(json.dumps(result,indent=2)+'\n');print(json.dumps({k:result[k] for k in ['passed','native_methods','java_executed','ui_verified']}))
+    result=audit(Path(a.framework).resolve(),Path(a.jni).resolve(),Path(a.javap).resolve(),a.images,a.fonts);Path(a.output).write_text(json.dumps(result,indent=2)+'\n');print(json.dumps({k:result[k] for k in ['passed','native_methods','java_executed','ui_verified']}))
 if __name__=='__main__':main()

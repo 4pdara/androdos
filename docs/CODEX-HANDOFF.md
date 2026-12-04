@@ -2,6 +2,15 @@
 
 ## Qualified signed Java raster and image decoding — continue to real Activity/UI
 
+The next original font/text extension is prepared on codex/framework-windows:
+48 additional font JNI entries (327 combined) and a source-built default font
+map through original Typeface platform APIs. Roboto/Noto Sans Hebrew data and
+OFL notices are hash-pinned in the signed fixture. Local provider link, JNI
+audit/corrupt-table controls, font-data fetch and Java compilation pass. Actual
+Windows font execution is pending. Read art/framework/FONTS-WINDOWS.md. Do
+not stop at this component: real /system mounts, fonts XML, View/Activity,
+window/input and the broader product gates remain required.
+
 The latest image-decoding extension passed on Windows 2022 and 2025:
 https://github.com/4pdara/androdos/actions/runs/47239701403
 PR #17 is merged as `b58b1ba`. Read `docs/JAVA-IMAGES-WINDOWS-VALIDATION.md`

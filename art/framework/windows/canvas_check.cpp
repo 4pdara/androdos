@@ -19,6 +19,9 @@ int register_android_graphics_Gainmap(JNIEnv*);
 bool AndroDosRegisterImages(JNIEnv*);
 bool AndroDosCheckImages(JNIEnv*,jbyteArray,jint,jint);
 #endif
+#if defined(ANDRODOS_JAVA_FONTS)
+bool AndroDosRegisterFonts(JNIEnv*);
+#endif
 bool AndroDosRegisterCanvas(JNIEnv* env) {
     JavaVM* vm=nullptr;if(env->GetJavaVM(&vm)!=JNI_OK || !vm)return false;
     GraphicsJNI::setJavaVM(vm);
@@ -32,10 +35,12 @@ bool AndroDosRegisterCanvas(JNIEnv* env) {
         && register_android_graphics_CreateJavaOutputStreamAdaptor(env)==JNI_OK && !env->ExceptionCheck();
     if(!registered)return false;
 #if defined(ANDRODOS_JAVA_IMAGES)
-    return AndroDosRegisterImages(env);
-#else
-    return true;
+    if(!AndroDosRegisterImages(env))return false;
 #endif
+#if defined(ANDRODOS_JAVA_FONTS)
+    if(!AndroDosRegisterFonts(env))return false;
+#endif
+    return true;
 }
 bool AndroDosCheckCanvas(JNIEnv* env) {
 #define CHECK_CANVAS(value) do {if(!(value)){std::fprintf(stderr,"ANDRODOS_CANVAS_FAILURE_LINE=%d\n",__LINE__);std::fflush(stderr);return false;}}while(false)
