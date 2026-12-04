@@ -43,6 +43,31 @@ public final class FontProbe {
         check(config.isFile() && config.getCanonicalPath().equals("/system/etc/fonts.xml"),"system canonical config");
         byte[] xml=java.nio.file.Files.readAllBytes(config.toPath());
         check(new String(xml,"UTF-8").contains("androdos-system-sans"),"system XML bytes");
+        java.nio.channels.SeekableByteChannel channel=java.nio.file.Files.newByteChannel(config.toPath());
+        try {
+            check(channel.size()==xml.length && channel.position()==0,"NIO initial size and offset");
+            ByteBuffer direct=ByteBuffer.allocateDirect(7);check(channel.read(direct)==7 && channel.position()==7,"NIO direct read");
+            direct.flip();for(int i=0;i<7;++i)check(direct.get()==xml[i],"NIO direct bytes");
+            channel.position(3);ByteBuffer heap=ByteBuffer.allocate(5);check(channel.read(heap)==5 && channel.position()==8,"NIO seek read");
+            for(int i=0;i<5;++i)check(heap.get(i)==xml[i+3],"NIO heap bytes");
+            boolean denied=false;
+            try {channel.write(ByteBuffer.allocate(1));}catch(java.nio.channels.NonWritableChannelException expected){denied=true;}
+            check(denied && channel.position()==8,"NIO write rejection");
+            channel.position(xml.length);check(channel.read(ByteBuffer.allocate(1))==-1,"NIO EOF");
+            check(channel.read(ByteBuffer.allocate(0))==0,"NIO empty EOF read");
+        } finally {channel.close();}
+        boolean closed=false;
+        try {channel.position();}catch(java.nio.channels.ClosedChannelException expected){closed=true;}
+        check(closed && !channel.isOpen(),"NIO closed channel");
+        boolean write=false;
+        try {java.nio.file.Files.newByteChannel(config.toPath(),java.nio.file.StandardOpenOption.WRITE).close();}
+        catch(UnsupportedOperationException expected){write=true;}
+        check(write,"NIO write option rejected");
+        // More opens than the native outstanding-descriptor quota: each close
+        // must actually release its owned handle, not only mark Java state.
+        for(int i=0;i<270;++i)try(java.nio.channels.SeekableByteChannel next=java.nio.file.Files.newByteChannel(config.toPath())) {
+            check(next.read(ByteBuffer.allocate(1))==1,"NIO close/reopen ownership");
+        }
         java.io.File font=new java.io.File("/system/fonts/../fonts/Roboto.ttf");
         check(font.isFile() && font.getCanonicalPath().equals("/system/fonts/Roboto.ttf"),"system canonical font");
         check(java.nio.file.Files.size(font.toPath())==488584,"system font size");
