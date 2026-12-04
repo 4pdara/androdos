@@ -43,10 +43,13 @@ public final class FontProbe {
         float width=paint.measureText(latin);check(width>80 && width<250);
         float[] advances=new float[latin.length()];check(paint.getTextWidths(latin,advances)==latin.length());
         float sum=0;for(float advance:advances) {check(advance>=0);sum+=advance;}
-        check(Math.abs(sum-width)<0.1f);
-        paint.setTextSize(56);check(Math.abs(paint.measureText(latin)-2*width)<0.2f);paint.setTextSize(28);
+        // Original Paint.measureText returns ceil(nativeAdvance); widths remain fractional.
+        check((float)Math.ceil(sum)==width);
+        paint.setTextSize(56);float[] larger=new float[latin.length()];paint.getTextWidths(latin,larger);
+        float largeSum=0;for(float advance:larger)largeSum+=advance;
+        check(Math.abs(largeSum-2*sum)<0.2f && paint.measureText(latin)==(float)Math.ceil(largeSum));paint.setTextSize(28);
         char[] rtl=hebrew.toCharArray();float rtlWidth=paint.getRunAdvance(rtl,0,rtl.length,0,rtl.length,true,rtl.length);
-        check(rtlWidth>20 && rtlWidth<150 && Math.abs(rtlWidth-paint.measureText(hebrew))<0.1f);
+        check(rtlWidth>20 && rtlWidth<150 && (float)Math.ceil(rtlWidth)==paint.measureText(hebrew));
         Bitmap bitmap=Bitmap.createBitmap(320,100,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(bitmap);
         canvas.drawColor(0xffffffff);paint.setColor(red);canvas.drawText(latin,8,36,paint);
         paint.setColor(blue);canvas.drawText(hebrew,8,80,paint);
