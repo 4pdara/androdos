@@ -2,7 +2,18 @@
 
 Status: step 1 (local Binder natives, `art/windows/java/framework_binder.cpp`)
 and step 2 (host service manager, `art/framework/host/java`) are implemented
-and pending Windows qualification. Steps 3-5 are design only.
+and pending Windows qualification. Steps 3-4 are implemented as a diagnostic
+(`HostActivityLauncher`, `art/windows/java/framework_activity.cpp`): the
+Windows tests run it with `ANDRODOS_ACTIVITY_HOST=1` and record its stages,
+host-service calls and observed callbacks without requiring them. Step 5 is
+design only.
+
+Note for every native: Framework methods annotated `@CriticalNative` are called
+by ART with no `JNIEnv*` or `jclass` (twelve `android.os.Binder` identity and
+work-source natives are). Register them with `MAKE_JNI_CRITICAL_NATIVE_METHOD`
+so the signature is checked at compile time; they cannot call Java or throw.
+Run 47568887873 crashed (0xC0000005) because `getCallingUid` read an `env`
+argument that does not exist.
 
 Goal (RELEASE-X64.md, A1): a signed APK Activity reaches `onCreate`,
 `onStart`, `onResume`, `onPause`, `onStop` and `onDestroy` through the

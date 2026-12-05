@@ -8,6 +8,7 @@
 // identity or reaches another process.
 #include <windows.h>
 #include <jni.h>
+#include <nativehelper/jni_macros.h>
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
@@ -48,45 +49,46 @@ jlong Binder_getNativeFinalizer(JNIEnv*,jclass) {
 }
 
 // Identity of this single-app process. The uid matches Process.myUid(), which
-// is backed by the same hosted libcore getuid.
+// is backed by the same hosted libcore getuid; it is read once while the
+// natives are registered. The identity and work-source natives are
+// @CriticalNative in the Framework: ART calls them with no JNIEnv* or jclass,
+// so they may not call into Java or throw.
 std::atomic<jint> own_uid{-1};
-jint uid(JNIEnv* env) {
-    auto value=own_uid.load(std::memory_order_acquire);if(value>=0)return value;
+jint load_uid(JNIEnv* env) {
     auto os=env->FindClass("android/system/Os");if(!os)return -1;
     auto getuid=env->GetStaticMethodID(os,"getuid","()I");if(!getuid){env->DeleteLocalRef(os);return -1;}
-    value=env->CallStaticIntMethodA(os,getuid,nullptr);env->DeleteLocalRef(os);
+    const auto value=env->CallStaticIntMethodA(os,getuid,nullptr);env->DeleteLocalRef(os);
     if(env->ExceptionCheck() || value<0)return -1;
     own_uid.store(value,std::memory_order_release);return value;
 }
-jint Binder_getCallingPid(JNIEnv*,jclass){return static_cast<jint>(GetCurrentProcessId());}
-jint Binder_getCallingUid(JNIEnv* env,jclass){return uid(env);}
-jboolean Binder_isDirectlyHandlingTransactionNative(JNIEnv*,jclass){return JNI_FALSE;}
-jboolean Binder_hasExplicitIdentity(JNIEnv*,jclass){return JNI_FALSE;}
+jint uid(){return own_uid.load(std::memory_order_acquire);}
+jint Binder_getCallingPid(){return static_cast<jint>(GetCurrentProcessId());}
+jint Binder_getCallingUid(){return uid();}
+jboolean Binder_isDirectlyHandlingTransactionNative(){return JNI_FALSE;}
+jboolean Binder_hasExplicitIdentity(){return JNI_FALSE;}
 // libbinder encodes uid in the high and pid in the low 32 bits. With no
-// incoming transaction both are always this process, so restore is a no-op
-// for our own tokens; a token naming another identity is refused.
-jlong Binder_clearCallingIdentity(JNIEnv* env,jclass) {
-    const auto value=uid(env);if(value<0)return 0;
-    return (static_cast<jlong>(static_cast<uint32_t>(value))<<32)|static_cast<uint32_t>(GetCurrentProcessId());
+// incoming transaction both are always this process. Restoring any token keeps
+// that identity: a token naming another identity changes nothing (a critical
+// native cannot throw), so no caller can assume another uid or pid.
+jlong Binder_clearCallingIdentity() {
+    return (static_cast<jlong>(static_cast<uint32_t>(uid()))<<32)|static_cast<uint32_t>(GetCurrentProcessId());
 }
-void Binder_restoreCallingIdentity(JNIEnv* env,jclass klass,jlong token) {
-    if(token!=Binder_clearCallingIdentity(env,klass) && !env->ExceptionCheck())
-        fail(env,"java/lang/IllegalArgumentException","Calling identity token does not name this process");
-}
+void Binder_restoreCallingIdentity(jlong){}
 thread_local jint strict_mode_policy=0;
 thread_local jint work_source_uid=-1;  // Binder.UNSET_WORKSOURCE
-void Binder_setThreadStrictModePolicy(JNIEnv*,jclass,jint policy){strict_mode_policy=policy;}
-jint Binder_getThreadStrictModePolicy(JNIEnv*,jclass){return strict_mode_policy;}
+void Binder_setThreadStrictModePolicy(jint policy){strict_mode_policy=policy;}
+jint Binder_getThreadStrictModePolicy(){return strict_mode_policy;}
 // libbinder returns the previous propagation state as the token; here the
 // token is the previous work-source uid (UNSET_WORKSOURCE when none).
-jlong Binder_setCallingWorkSourceUid(JNIEnv*,jclass,jint value) {
+jlong Binder_setCallingWorkSourceUid(jint value) {
     const jlong previous=work_source_uid;work_source_uid=value;return previous;
 }
-jint Binder_getCallingWorkSourceUid(JNIEnv*,jclass){return work_source_uid;}
-jlong Binder_clearCallingWorkSource(JNIEnv*,jclass){const jlong previous=work_source_uid;work_source_uid=-1;return previous;}
-void Binder_restoreCallingWorkSource(JNIEnv* env,jclass,jlong token) {
-    if(token<INT32_MIN || token>INT32_MAX){fail(env,"java/lang/IllegalArgumentException","Invalid work source token");return;}
-    work_source_uid=static_cast<jint>(token);
+jint Binder_getCallingWorkSourceUid(){return work_source_uid;}
+jlong Binder_clearCallingWorkSource(){const jlong previous=work_source_uid;work_source_uid=-1;return previous;}
+// A token outside the uid range resets to UNSET_WORKSOURCE (no exception from
+// a critical native). The work source is advisory attribution only.
+void Binder_restoreCallingWorkSource(jlong token) {
+    work_source_uid=(token<INT32_MIN || token>INT32_MAX)?-1:static_cast<jint>(token);
 }
 // Stability levels only matter when a binder crosses a process boundary.
 void Binder_markVintfStability(JNIEnv*,jobject){}
@@ -95,28 +97,28 @@ void Binder_flushPendingCommands(JNIEnv*,jclass){}
 void Binder_blockUntilThreadAvailable(JNIEnv*,jclass){}
 // The Java field mExtension already holds the extension for local callers.
 void Binder_setExtensionNative(JNIEnv*,jobject,jobject){}
-
 template<size_t N>bool bind(JNIEnv* env,const char* name,const JNINativeMethod (&methods)[N]) {
     auto type=env->FindClass(name);if(!type)return false;
     const bool okay=env->RegisterNatives(type,methods,N)==JNI_OK;
     env->DeleteLocalRef(type);return okay && !env->ExceptionCheck();
 }
 #define BINDER_METHOD(name,signature) {#name,signature,reinterpret_cast<void*>(Binder_##name)}
+#define BINDER_CRITICAL(name,signature) MAKE_JNI_CRITICAL_NATIVE_METHOD(#name,signature,Binder_##name)
 const JNINativeMethod binder_methods[]={
     BINDER_METHOD(getNativeBBinderHolder,"()J"),
     BINDER_METHOD(getNativeFinalizer,"()J"),
-    BINDER_METHOD(getCallingPid,"()I"),
-    BINDER_METHOD(getCallingUid,"()I"),
-    BINDER_METHOD(isDirectlyHandlingTransactionNative,"()Z"),
-    BINDER_METHOD(hasExplicitIdentity,"()Z"),
-    BINDER_METHOD(clearCallingIdentity,"()J"),
-    BINDER_METHOD(restoreCallingIdentity,"(J)V"),
-    BINDER_METHOD(setThreadStrictModePolicy,"(I)V"),
-    BINDER_METHOD(getThreadStrictModePolicy,"()I"),
-    BINDER_METHOD(setCallingWorkSourceUid,"(I)J"),
-    BINDER_METHOD(getCallingWorkSourceUid,"()I"),
-    BINDER_METHOD(clearCallingWorkSource,"()J"),
-    BINDER_METHOD(restoreCallingWorkSource,"(J)V"),
+    BINDER_CRITICAL(getCallingPid,"()I"),
+    BINDER_CRITICAL(getCallingUid,"()I"),
+    BINDER_CRITICAL(isDirectlyHandlingTransactionNative,"()Z"),
+    BINDER_CRITICAL(hasExplicitIdentity,"()Z"),
+    BINDER_CRITICAL(clearCallingIdentity,"()J"),
+    BINDER_CRITICAL(restoreCallingIdentity,"(J)V"),
+    BINDER_CRITICAL(setThreadStrictModePolicy,"(I)V"),
+    BINDER_CRITICAL(getThreadStrictModePolicy,"()I"),
+    BINDER_CRITICAL(setCallingWorkSourceUid,"(I)J"),
+    BINDER_CRITICAL(getCallingWorkSourceUid,"()I"),
+    BINDER_CRITICAL(clearCallingWorkSource,"()J"),
+    BINDER_CRITICAL(restoreCallingWorkSource,"(J)V"),
     BINDER_METHOD(markVintfStability,"()V"),
     BINDER_METHOD(forceDowngradeToSystemStability,"()V"),
     BINDER_METHOD(flushPendingCommands,"()V"),
@@ -124,6 +126,7 @@ const JNINativeMethod binder_methods[]={
     BINDER_METHOD(setExtensionNative,"(Landroid/os/IBinder;)V")
 };
 #undef BINDER_METHOD
+#undef BINDER_CRITICAL
 
 // Device handle 0 (servicemanager) is the in-process AndroDos host service
 // manager. The original ServiceManager/ServiceManagerProxy Java code reaches it
@@ -147,7 +150,7 @@ size_t live_holders(){std::lock_guard<std::mutex> guard(holder_lock);return hold
 }
 
 bool AndroDosRegisterFrameworkBinder(JNIEnv* env) {
-    return bind(env,"android/os/Binder",binder_methods) &&
+    return load_uid(env)>=0 && bind(env,"android/os/Binder",binder_methods) &&
            bind(env,"com/android/internal/os/BinderInternal",binder_internal_methods) &&
            bind(env,"android/os/ServiceManagerProxy",service_manager_proxy_methods);
 }
@@ -205,8 +208,10 @@ bool AndroDosCheckFrameworkBinder(JNIEnv* env) {
     auto clear=env->GetStaticMethodID(binder,"clearCallingIdentity","()J");auto restore=env->GetStaticMethodID(binder,"restoreCallingIdentity","(J)V");BINDER_CHECK(clear && restore);
     const auto identity=env->CallStaticLongMethodA(binder,clear,nullptr);BINDER_CHECK(!env->ExceptionCheck() && (identity>>32)==expected_uid);
     jvalue restore_args[1]{};restore_args[0].j=identity;env->CallStaticVoidMethodA(binder,restore,restore_args);BINDER_CHECK(!env->ExceptionCheck());
+    // A token naming another identity changes nothing: still this process.
     restore_args[0].j=identity^(jlong(1)<<40);env->CallStaticVoidMethodA(binder,restore,restore_args);
-    BINDER_CHECK(env->ExceptionCheck());env->ExceptionClear();
+    BINDER_CHECK(!env->ExceptionCheck() && env->CallStaticIntMethodA(binder,calling_uid,nullptr)==expected_uid);
+    BINDER_CHECK(env->CallStaticLongMethodA(binder,clear,nullptr)==identity && !env->ExceptionCheck());
     progress("BINDER",4);
     auto set_work=env->GetStaticMethodID(binder,"setCallingWorkSourceUid","(I)J");auto get_work=env->GetStaticMethodID(binder,"getCallingWorkSourceUid","()I");
     auto restore_work=env->GetStaticMethodID(binder,"restoreCallingWorkSource","(J)V");BINDER_CHECK(set_work && get_work && restore_work);
