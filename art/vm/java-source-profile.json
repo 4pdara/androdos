@@ -272,7 +272,7 @@
     {
       "file": "art/windows/java/managed/com/androdos/host/crypto/SourceDigestProvider.java",
       "selection": "bouncycastle",
-      "sha256": "4d92b70647a5c01f3e38143444d05d28de184fbe2ccbf82b724c779a5ca18122"
+      "sha256": "586ea5854a08634f60877dfc972c471327668eecb437b798a5f3bc00fd7f3ef7"
     }
   ]
 }

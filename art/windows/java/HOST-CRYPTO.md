@@ -29,3 +29,9 @@ for an absent algorithm. This configuration and acceptance passed the mandatory 
 both Windows 2022 and Windows 2025 in run 47219640083 at a8df8bc. The full
 Framework/resource run failed later at application resource-name lookup;
 crypto-stage success is not complete resource or UI qualification.
+
+X.509: the original NetworkSecurityConfig reads the system CA directory with
+`CertificateFactory.getInstance("X.509")`, which Conscrypt answers on a device.
+AndroDosSource now also maps `CertificateFactory.X.509` to the unchanged
+original BC `jcajce.provider.asymmetric.x509.CertificateFactory` (activity
+diagnostic, run 47582497698). TLS remains unqualified.
