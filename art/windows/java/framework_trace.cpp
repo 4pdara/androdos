@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 AndroDos contributors
+// android.os.PerfettoTrace natives for the Windows engine. AndroDos has no
+// Perfetto tracing service, so no category is ever enabled and no session can
+// be started. Categories and event extras are still real allocations: the
+// original NativeAllocationRegistry frees them through native_delete's
+// function, exactly as on a device. With every category disabled the original
+// Java builders take their no-op path and never emit.
+#include <windows.h>
+#include <jni.h>
+#include <nativehelper/jni_macros.h>
+#include <cstdint>
+#include <cstdlib>
+
+namespace {
+struct TraceObject {uint32_t magic;bool registered;};
+constexpr uint32_t kCategory=0x43415447;  // 'CATG'
+constexpr uint32_t kExtra=0x45585452;     // 'EXTR'
+jlong make(uint32_t magic) {
+    auto* object=static_cast<TraceObject*>(std::calloc(1,sizeof(TraceObject)));
+    if(!object)return 0;
+    object->magic=magic;return static_cast<jlong>(reinterpret_cast<uintptr_t>(object));
+}
+TraceObject* as(jlong value,uint32_t magic) {
+    auto* object=reinterpret_cast<TraceObject*>(static_cast<uintptr_t>(value));
+    return object && object->magic==magic ? object : nullptr;
+}
+void release(void* value) {
+    auto* object=static_cast<TraceObject*>(value);
+    if(object){object->magic=0;std::free(object);}
+}
+void throw_unavailable(JNIEnv* env) {
+    auto type=env->FindClass("java/lang/UnsupportedOperationException");
+    if(type){env->ThrowNew(type,"Perfetto tracing sessions are not available on AndroDos");env->DeleteLocalRef(type);}
+}
+
+// PerfettoTrace
+jlong trace_process_uuid(){return static_cast<jlong>(0x416e64726f446f73ull^GetCurrentProcessId());}
+jlong trace_thread_uuid(jlong tid){return trace_process_uuid()^(static_cast<jlong>(tid)<<20);}
+void trace_activate_trigger(JNIEnv*,jclass,jstring,jint){}
+void trace_register(JNIEnv*,jclass,jboolean){}
+jlong trace_start_session(JNIEnv* env,jclass,jboolean,jbyteArray){throw_unavailable(env);return 0;}
+jbyteArray trace_stop_session(JNIEnv* env,jclass,jlong){throw_unavailable(env);return nullptr;}
+// PerfettoTrace.Category
+jlong category_init(JNIEnv* env,jclass,jstring,jstring,jstring) {
+    const auto value=make(kCategory);
+    if(!value){auto type=env->FindClass("java/lang/OutOfMemoryError");if(type)env->ThrowNew(type,"Perfetto category");}
+    return value;
+}
+jlong category_delete(){return static_cast<jlong>(reinterpret_cast<uintptr_t>(&release));}
+void category_register(jlong value){if(auto* c=as(value,kCategory))c->registered=true;}
+void category_unregister(jlong value){if(auto* c=as(value,kCategory))c->registered=false;}
+jboolean category_enabled(jlong){return JNI_FALSE;}
+jlong category_extra(jlong){return 0;}
+// PerfettoTrackEventExtra
+jlong extra_init(){return make(kExtra);}
+jlong extra_delete(){return static_cast<jlong>(reinterpret_cast<uintptr_t>(&release));}
+void extra_add_arg(jlong,jlong){}
+void extra_clear_args(jlong){}
+void extra_emit(JNIEnv*,jclass,jint,jlong,jstring,jlong){}
+
+JNINativeMethod trace_methods[]={
+    MAKE_JNI_CRITICAL_NATIVE_METHOD("native_get_process_track_uuid","()J",trace_process_uuid),
+    MAKE_JNI_CRITICAL_NATIVE_METHOD("native_get_thread_track_uuid","(J)J",trace_thread_uuid),
+    MAKE_JNI_FAST_NATIVE_METHOD("native_activate_trigger","(Ljava/lang/String;I)V",trace_activate_trigger),
+    MAKE_JNI_FAST_NATIVE_METHOD("native_register","(Z)V",trace_register),
+    MAKE_JNI_NATIVE_METHOD("native_start_session","(Z[B)J",trace_start_session),
+    MAKE_JNI_NATIVE_METHOD("native_stop_session","(J)[B",trace_stop_session)
+};
+JNINativeMethod category_methods[]={
+    MAKE_JNI_FAST_NATIVE_METHOD("native_init","(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)J",category_init),
+    MAKE_JNI_CRITICAL_NATIVE_METHOD("native_delete","()J",category_delete),
+    MAKE_JNI_CRITICAL_NATIVE_METHOD("native_register","(J)V",category_register),
+    MAKE_JNI_CRITICAL_NATIVE_METHOD("native_unregister","(J)V",category_unregister),
+    MAKE_JNI_CRITICAL_NATIVE_METHOD("native_is_enabled","(J)Z",category_enabled),
+    MAKE_JNI_CRITICAL_NATIVE_METHOD("native_get_extra_ptr","(J)J",category_extra)
+};
+JNINativeMethod extra_methods[]={
+    MAKE_JNI_CRITICAL_NATIVE_METHOD("native_init","()J",extra_init),
+    MAKE_JNI_CRITICAL_NATIVE_METHOD("native_delete","()J",extra_delete),
+    MAKE_JNI_CRITICAL_NATIVE_METHOD("native_add_arg","(JJ)V",extra_add_arg),
+    MAKE_JNI_CRITICAL_NATIVE_METHOD("native_clear_args","(J)V",extra_clear_args),
+    MAKE_JNI_FAST_NATIVE_METHOD("native_emit","(IJLjava/lang/String;J)V",extra_emit)
+};
+template<size_t N>bool bind(JNIEnv* env,const char* name,JNINativeMethod (&methods)[N]) {
+    auto type=env->FindClass(name);if(!type)return false;
+    const bool okay=env->RegisterNatives(type,methods,N)==JNI_OK;
+    env->DeleteLocalRef(type);return okay && !env->ExceptionCheck();
+}
+}
+
+// Registered before any class initializer runs: PerfettoTrace's static
+// initializer creates and registers its message-queue category.
+bool AndroDosRegisterFrameworkTrace(JNIEnv* env) {
+    return bind(env,"android/os/PerfettoTrace",trace_methods) &&
+           bind(env,"android/os/PerfettoTrace$Category",category_methods) &&
+           bind(env,"android/os/PerfettoTrackEventExtra",extra_methods);
+}
