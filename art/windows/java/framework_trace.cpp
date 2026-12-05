@@ -136,6 +136,32 @@ void stats_write(JNIEnv*,jclass,jbyteArray,jint,jint){}
 JNINativeMethod stats_methods[]={
     MAKE_JNI_NATIVE_METHOD("writeImpl","([BII)V",stats_write)
 };
+// android.os.GraphicsEnvironment: on a device these configure the GLES/Vulkan
+// loader (debug layers, updatable or ANGLE drivers, GPU statistics). AndroDos
+// has no GPU driver loader yet (A5 plans ANGLE on Direct3D 11); the
+// configuration is accepted and has no effect. The process is not debuggable,
+// so no layer injection is offered.
+jboolean gfx_debuggable(JNIEnv*,jclass){return JNI_FALSE;}
+void gfx_layer_paths(JNIEnv*,jclass,jobject,jstring){}
+void gfx_debug_layers(JNIEnv*,jclass,jstring){}
+void gfx_driver_path(JNIEnv*,jclass,jstring,jstring){}
+void gfx_gpu_stats(JNIEnv*,jclass,jstring,jstring,jlong,jlong,jstring,jint){}
+void gfx_angle_info(JNIEnv*,jclass,jstring,jboolean,jstring,jobjectArray){}
+jboolean gfx_inject_layers(JNIEnv*,jclass){return JNI_FALSE;}
+void gfx_toggle_angle(JNIEnv*,jclass,jboolean){}
+void gfx_hint_launch(JNIEnv*,jclass){}
+JNINativeMethod graphics_environment_methods[]={
+    MAKE_JNI_NATIVE_METHOD("isDebuggable","()Z",gfx_debuggable),
+    MAKE_JNI_NATIVE_METHOD("setLayerPaths","(Ljava/lang/ClassLoader;Ljava/lang/String;)V",gfx_layer_paths),
+    MAKE_JNI_NATIVE_METHOD("setDebugLayers","(Ljava/lang/String;)V",gfx_debug_layers),
+    MAKE_JNI_NATIVE_METHOD("setDebugLayersGLES","(Ljava/lang/String;)V",gfx_debug_layers),
+    MAKE_JNI_NATIVE_METHOD("setDriverPathAndSphalLibraries","(Ljava/lang/String;Ljava/lang/String;)V",gfx_driver_path),
+    MAKE_JNI_NATIVE_METHOD("setGpuStats","(Ljava/lang/String;Ljava/lang/String;JJLjava/lang/String;I)V",gfx_gpu_stats),
+    MAKE_JNI_NATIVE_METHOD("nativeSetAngleInfo","(Ljava/lang/String;ZLjava/lang/String;[Ljava/lang/String;)V",gfx_angle_info),
+    MAKE_JNI_NATIVE_METHOD("setInjectLayersPrSetDumpable","()Z",gfx_inject_layers),
+    MAKE_JNI_NATIVE_METHOD("nativeToggleAngleAsSystemDriver","(Z)V",gfx_toggle_angle),
+    MAKE_JNI_NATIVE_METHOD("hintActivityLaunch","()V",gfx_hint_launch)
+};
 template<size_t N>bool bind(JNIEnv* env,const char* name,JNINativeMethod (&methods)[N]) {
     auto type=env->FindClass(name);if(!type)return false;
     const bool okay=env->RegisterNatives(type,methods,N)==JNI_OK;
@@ -152,5 +178,6 @@ bool AndroDosRegisterFrameworkTrace(JNIEnv* env) {
            bind(env,"android/os/Trace",atrace_methods) &&
            bind(env,"android/graphics/HardwareRenderer",renderer_methods) &&
            bind(env,"com/android/internal/os/DebugStore",debug_methods) &&
-           bind(env,"android/util/StatsLog",stats_methods);
+           bind(env,"android/util/StatsLog",stats_methods) &&
+           bind(env,"android/os/GraphicsEnvironment",graphics_environment_methods);
 }
