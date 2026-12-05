@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 AndroDos contributors
+// Local-only android.os.Binder natives for the in-process Activity host (A1,
+// art/framework/ACTIVITY-HOST.md). There is no Binder driver: a Binder object
+// is a Java object plus an opaque holder ID. AIDL asInterface() returns local
+// objects through queryLocalInterface, so no Parcel crosses a process. The
+// calling identity is always this process; nothing here grants another
+// identity or reaches another process.
+#include <windows.h>
+#include <jni.h>
+#include <atomic>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <mutex>
+#include <unordered_set>
+
+namespace {
+void fail(JNIEnv* env,const char* type,const char* message) {
+    auto klass=env->FindClass(type);
+    if(klass){env->ThrowNew(klass,message);env->DeleteLocalRef(klass);}
+}
+// Holder IDs are opaque, monotonically increasing and never recycled. The
+// original NativeAllocationRegistry passes the ID back to release_holder.
+std::mutex holder_lock;
+std::unordered_set<uint64_t> holders;
+uint64_t next_holder=1;
+constexpr size_t maximum_holders=1u<<20;
+std::atomic<uint64_t> released_holders{0};
+
+void release_holder(void* value) {
+    const auto id=static_cast<uint64_t>(reinterpret_cast<uintptr_t>(value));
+    bool found=false;
+    {std::lock_guard<std::mutex> guard(holder_lock);found=holders.erase(id)==1;}
+    if(!found){std::fputs("AndroDos local Binder holder released twice or never created\n",stderr);std::fflush(stderr);std::abort();}
+    released_holders.fetch_add(1,std::memory_order_relaxed);
+}
+jlong Binder_getNativeBBinderHolder(JNIEnv* env,jclass) {
+    std::lock_guard<std::mutex> guard(holder_lock);
+    if(holders.size()>=maximum_holders || next_holder>static_cast<uint64_t>(INT64_MAX)) {
+        fail(env,"java/lang/OutOfMemoryError","Local Binder holder quota exhausted");return 0;
+    }
+    const auto id=next_holder++;holders.insert(id);return static_cast<jlong>(id);
+}
+jlong Binder_getNativeFinalizer(JNIEnv*,jclass) {
+    return static_cast<jlong>(reinterpret_cast<uintptr_t>(&release_holder));
+}
+
+// Identity of this single-app process. The uid matches Process.myUid(), which
+// is backed by the same hosted libcore getuid.
+std::atomic<jint> own_uid{-1};
+jint uid(JNIEnv* env) {
+    auto value=own_uid.load(std::memory_order_acquire);if(value>=0)return value;
+    auto os=env->FindClass("android/system/Os");if(!os)return -1;
+    auto getuid=env->GetStaticMethodID(os,"getuid","()I");if(!getuid){env->DeleteLocalRef(os);return -1;}
+    value=env->CallStaticIntMethodA(os,getuid,nullptr);env->DeleteLocalRef(os);
+    if(env->ExceptionCheck() || value<0)return -1;
+    own_uid.store(value,std::memory_order_release);return value;
+}
+jint Binder_getCallingPid(JNIEnv*,jclass){return static_cast<jint>(GetCurrentProcessId());}
+jint Binder_getCallingUid(JNIEnv* env,jclass){return uid(env);}
+jboolean Binder_isDirectlyHandlingTransactionNative(JNIEnv*,jclass){return JNI_FALSE;}
+jboolean Binder_hasExplicitIdentity(JNIEnv*,jclass){return JNI_FALSE;}
+// libbinder encodes uid in the high and pid in the low 32 bits. With no
+// incoming transaction both are always this process, so restore is a no-op
+// for our own tokens; a token naming another identity is refused.
+jlong Binder_clearCallingIdentity(JNIEnv* env,jclass) {
+    const auto value=uid(env);if(value<0)return 0;
+    return (static_cast<jlong>(static_cast<uint32_t>(value))<<32)|static_cast<uint32_t>(GetCurrentProcessId());
+}
+void Binder_restoreCallingIdentity(JNIEnv* env,jclass klass,jlong token) {
+    if(token!=Binder_clearCallingIdentity(env,klass) && !env->ExceptionCheck())
+        fail(env,"java/lang/IllegalArgumentException","Calling identity token does not name this process");
+}
+thread_local jint strict_mode_policy=0;
+thread_local jint work_source_uid=-1;  // Binder.UNSET_WORKSOURCE
+void Binder_setThreadStrictModePolicy(JNIEnv*,jclass,jint policy){strict_mode_policy=policy;}
+jint Binder_getThreadStrictModePolicy(JNIEnv*,jclass){return strict_mode_policy;}
+// libbinder returns the previous propagation state as the token; here the
+// token is the previous work-source uid (UNSET_WORKSOURCE when none).
+jlong Binder_setCallingWorkSourceUid(JNIEnv*,jclass,jint value) {
+    const jlong previous=work_source_uid;work_source_uid=value;return previous;
+}
+jint Binder_getCallingWorkSourceUid(JNIEnv*,jclass){return work_source_uid;}
+jlong Binder_clearCallingWorkSource(JNIEnv*,jclass){const jlong previous=work_source_uid;work_source_uid=-1;return previous;}
+void Binder_restoreCallingWorkSource(JNIEnv* env,jclass,jlong token) {
+    if(token<INT32_MIN || token>INT32_MAX){fail(env,"java/lang/IllegalArgumentException","Invalid work source token");return;}
+    work_source_uid=static_cast<jint>(token);
+}
+// Stability levels only matter when a binder crosses a process boundary.
+void Binder_markVintfStability(JNIEnv*,jobject){}
+void Binder_forceDowngradeToSystemStability(JNIEnv*,jobject){}
+void Binder_flushPendingCommands(JNIEnv*,jclass){}
+void Binder_blockUntilThreadAvailable(JNIEnv*,jclass){}
+// The Java field mExtension already holds the extension for local callers.
+void Binder_setExtensionNative(JNIEnv*,jobject,jobject){}
+
+template<size_t N>bool bind(JNIEnv* env,const char* name,const JNINativeMethod (&methods)[N]) {
+    auto type=env->FindClass(name);if(!type)return false;
+    const bool okay=env->RegisterNatives(type,methods,N)==JNI_OK;
+    env->DeleteLocalRef(type);return okay && !env->ExceptionCheck();
+}
+#define BINDER_METHOD(name,signature) {#name,signature,reinterpret_cast<void*>(Binder_##name)}
+const JNINativeMethod binder_methods[]={
+    BINDER_METHOD(getNativeBBinderHolder,"()J"),
+    BINDER_METHOD(getNativeFinalizer,"()J"),
+    BINDER_METHOD(getCallingPid,"()I"),
+    BINDER_METHOD(getCallingUid,"()I"),
+    BINDER_METHOD(isDirectlyHandlingTransactionNative,"()Z"),
+    BINDER_METHOD(hasExplicitIdentity,"()Z"),
+    BINDER_METHOD(clearCallingIdentity,"()J"),
+    BINDER_METHOD(restoreCallingIdentity,"(J)V"),
+    BINDER_METHOD(setThreadStrictModePolicy,"(I)V"),
+    BINDER_METHOD(getThreadStrictModePolicy,"()I"),
+    BINDER_METHOD(setCallingWorkSourceUid,"(I)J"),
+    BINDER_METHOD(getCallingWorkSourceUid,"()I"),
+    BINDER_METHOD(clearCallingWorkSource,"()J"),
+    BINDER_METHOD(restoreCallingWorkSource,"(J)V"),
+    BINDER_METHOD(markVintfStability,"()V"),
+    BINDER_METHOD(forceDowngradeToSystemStability,"()V"),
+    BINDER_METHOD(flushPendingCommands,"()V"),
+    BINDER_METHOD(blockUntilThreadAvailable,"()V"),
+    BINDER_METHOD(setExtensionNative,"(Landroid/os/IBinder;)V")
+};
+#undef BINDER_METHOD
+
+size_t live_holders(){std::lock_guard<std::mutex> guard(holder_lock);return holders.size();}
+}
+
+bool AndroDosRegisterFrameworkBinder(JNIEnv* env) {
+    return bind(env,"android/os/Binder",binder_methods);
+}
+
+// Acceptance for A1 step 1: construction, local interface round trip through
+// the original AIDL asInterface, identity/thread-local state and finalization
+// of holders by the original NativeAllocationRegistry after GC.
+bool AndroDosCheckFrameworkBinder(JNIEnv* env) {
+#define BINDER_CHECK(value) do {if(!(value)){std::fprintf(stderr,"ANDRODOS_BINDER_FAILURE_LINE=%d\n",__LINE__);if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();}return false;}}while(false)
+    auto binder=env->FindClass("android/os/Binder");BINDER_CHECK(binder);
+    auto constructor=env->GetMethodID(binder,"<init>","(Ljava/lang/String;)V");BINDER_CHECK(constructor);
+    auto descriptor_text=env->NewStringUTF("androdos.local.binder");BINDER_CHECK(descriptor_text);
+    jvalue args[2]{};args[0].l=descriptor_text;
+    auto token=env->NewObjectA(binder,constructor,args);BINDER_CHECK(token && !env->ExceptionCheck());
+    auto get_descriptor=env->GetMethodID(binder,"getInterfaceDescriptor","()Ljava/lang/String;");BINDER_CHECK(get_descriptor);
+    auto read=static_cast<jstring>(env->CallObjectMethodA(token,get_descriptor,nullptr));BINDER_CHECK(read && !env->ExceptionCheck());
+    const char* text=env->GetStringUTFChars(read,nullptr);BINDER_CHECK(text);
+    const bool same=std::strcmp(text,"androdos.local.binder")==0;env->ReleaseStringUTFChars(read,text);BINDER_CHECK(same);
+    auto ping=env->GetMethodID(binder,"pingBinder","()Z");auto alive=env->GetMethodID(binder,"isBinderAlive","()Z");BINDER_CHECK(ping && alive);
+    BINDER_CHECK(env->CallBooleanMethodA(token,ping,nullptr) && env->CallBooleanMethodA(token,alive,nullptr) && !env->ExceptionCheck());
+    // Original AIDL: IActivityManager.Stub.asInterface returns the attached
+    // local implementation without any transaction.
+    auto service_type=env->FindClass("android/app/IActivityManager");BINDER_CHECK(service_type);
+    auto default_type=env->FindClass("android/app/IActivityManager$Default");BINDER_CHECK(default_type);
+    auto default_constructor=env->GetMethodID(default_type,"<init>","()V");BINDER_CHECK(default_constructor);
+    auto service=env->NewObjectA(default_type,default_constructor,nullptr);BINDER_CHECK(service && !env->ExceptionCheck());
+    auto stub=env->FindClass("android/app/IActivityManager$Stub");BINDER_CHECK(stub);
+    auto descriptor_field=env->GetStaticFieldID(service_type,"DESCRIPTOR","Ljava/lang/String;");BINDER_CHECK(descriptor_field);
+    auto descriptor=env->GetStaticObjectField(service_type,descriptor_field);BINDER_CHECK(descriptor);
+    auto host=env->NewObjectA(binder,constructor,args);BINDER_CHECK(host && !env->ExceptionCheck());
+    auto attach=env->GetMethodID(binder,"attachInterface","(Landroid/os/IInterface;Ljava/lang/String;)V");BINDER_CHECK(attach);
+    jvalue attach_args[2]{};attach_args[0].l=service;attach_args[1].l=descriptor;
+    env->CallVoidMethodA(host,attach,attach_args);BINDER_CHECK(!env->ExceptionCheck());
+    auto as_interface=env->GetStaticMethodID(stub,"asInterface","(Landroid/os/IBinder;)Landroid/app/IActivityManager;");BINDER_CHECK(as_interface);
+    jvalue host_arg[1]{};host_arg[0].l=host;
+    auto resolved=env->CallStaticObjectMethodA(stub,as_interface,host_arg);BINDER_CHECK(resolved && !env->ExceptionCheck() && env->IsSameObject(resolved,service));
+    auto query=env->GetMethodID(binder,"queryLocalInterface","(Ljava/lang/String;)Landroid/os/IInterface;");BINDER_CHECK(query);
+    jvalue other[1]{};other[0].l=descriptor_text;
+    BINDER_CHECK(!env->CallObjectMethodA(host,query,other) && !env->ExceptionCheck());
+    // Identity and thread-local state.
+    auto calling_uid=env->GetStaticMethodID(binder,"getCallingUid","()I");auto calling_pid=env->GetStaticMethodID(binder,"getCallingPid","()I");
+    auto process=env->FindClass("android/os/Process");BINDER_CHECK(process && calling_uid && calling_pid);
+    auto my_uid=env->GetStaticMethodID(process,"myUid","()I");BINDER_CHECK(my_uid);
+    const auto expected_uid=env->CallStaticIntMethodA(process,my_uid,nullptr);BINDER_CHECK(!env->ExceptionCheck() && expected_uid>=0);
+    BINDER_CHECK(env->CallStaticIntMethodA(binder,calling_uid,nullptr)==expected_uid && !env->ExceptionCheck());
+    BINDER_CHECK(env->CallStaticIntMethodA(binder,calling_pid,nullptr)==static_cast<jint>(GetCurrentProcessId()) && !env->ExceptionCheck());
+    auto clear=env->GetStaticMethodID(binder,"clearCallingIdentity","()J");auto restore=env->GetStaticMethodID(binder,"restoreCallingIdentity","(J)V");BINDER_CHECK(clear && restore);
+    const auto identity=env->CallStaticLongMethodA(binder,clear,nullptr);BINDER_CHECK(!env->ExceptionCheck() && (identity>>32)==expected_uid);
+    jvalue restore_args[1]{};restore_args[0].j=identity;env->CallStaticVoidMethodA(binder,restore,restore_args);BINDER_CHECK(!env->ExceptionCheck());
+    restore_args[0].j=identity^(jlong(1)<<40);env->CallStaticVoidMethodA(binder,restore,restore_args);
+    BINDER_CHECK(env->ExceptionCheck());env->ExceptionClear();
+    auto set_work=env->GetStaticMethodID(binder,"setCallingWorkSourceUid","(I)J");auto get_work=env->GetStaticMethodID(binder,"getCallingWorkSourceUid","()I");
+    auto restore_work=env->GetStaticMethodID(binder,"restoreCallingWorkSource","(J)V");BINDER_CHECK(set_work && get_work && restore_work);
+    jvalue work[1]{};work[0].i=4242;const auto previous=env->CallStaticLongMethodA(binder,set_work,work);
+    BINDER_CHECK(!env->ExceptionCheck() && previous==-1 && env->CallStaticIntMethodA(binder,get_work,nullptr)==4242);
+    jvalue back[1]{};back[0].j=previous;env->CallStaticVoidMethodA(binder,restore_work,back);
+    BINDER_CHECK(!env->ExceptionCheck() && env->CallStaticIntMethodA(binder,get_work,nullptr)==-1);
+    // Holders created by short-lived binders are released by the original
+    // NativeAllocationRegistry cleaner after GC.
+    const auto before=live_holders();const auto released_before=released_holders.load();
+    for(int i=0;i<512;++i){auto value=env->NewObjectA(binder,constructor,args);BINDER_CHECK(value && !env->ExceptionCheck());env->DeleteLocalRef(value);}
+    BINDER_CHECK(live_holders()>=before+512);
+    auto runtime=env->FindClass("java/lang/Runtime");BINDER_CHECK(runtime);
+    auto get_runtime=env->GetStaticMethodID(runtime,"getRuntime","()Ljava/lang/Runtime;");auto gc=env->GetMethodID(runtime,"gc","()V");
+    auto finalization=env->GetMethodID(runtime,"runFinalization","()V");BINDER_CHECK(get_runtime && gc && finalization);
+    auto current=env->CallStaticObjectMethodA(runtime,get_runtime,nullptr);BINDER_CHECK(current && !env->ExceptionCheck());
+    for(int round=0;round<20 && released_holders.load()<released_before+512;++round) {
+        env->CallVoidMethodA(current,gc,nullptr);env->CallVoidMethodA(current,finalization,nullptr);BINDER_CHECK(!env->ExceptionCheck());Sleep(25);
+    }
+    BINDER_CHECK(released_holders.load()>=released_before+512);
+    const jobject refs[]={binder,descriptor_text,token,read,service_type,default_type,service,stub,descriptor,host,resolved,process,runtime,current};
+    for(auto ref:refs)env->DeleteLocalRef(ref);
+    std::fputs("ANDRODOS_FRAMEWORK_STAGE=Local-Binder-AIDL-identity-and-finalizer-checked\n",stderr);std::fflush(stderr);
+    return true;
+#undef BINDER_CHECK
+}

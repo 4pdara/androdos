@@ -140,7 +140,8 @@ def main():
                     ('vm/vm_test.cpp',REPO/'art/windows/java/vm_test.cpp',native_flags),
                     ('vm/framework_probe.cpp',REPO/'art/windows/java/framework_probe.cpp',native_flags),
                     ('vm/framework_services.cpp',REPO/'art/windows/java/framework_services.cpp',native_flags),
-                    ('vm/framework_queue.cpp',REPO/'art/windows/java/framework_queue.cpp',native_flags)]
+                    ('vm/framework_queue.cpp',REPO/'art/windows/java/framework_queue.cpp',native_flags),
+                    ('vm/framework_binder.cpp',REPO/'art/windows/java/framework_binder.cpp',native_flags)]
         require(len(entries)==len({name for name,_,_ in entries}),'Duplicate native compilation unit')
         def compile_one(entry):
             name,path,options=entry

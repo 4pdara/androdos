@@ -1,6 +1,8 @@
 # A1: in-process Activity host on Windows (design)
 
-Status: design only. Nothing here is implemented or qualified yet.
+Status: step 1 (local Binder natives) is implemented in
+`art/windows/java/framework_binder.cpp` and pending Windows qualification.
+Steps 2-5 are design only.
 
 Goal (RELEASE-X64.md, A1): a signed APK Activity reaches `onCreate`,
 `onStart`, `onResume`, `onPause`, `onStop` and `onDestroy` through the
