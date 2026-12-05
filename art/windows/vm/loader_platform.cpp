@@ -52,6 +52,15 @@ std::wstring module_path(HMODULE module) {
     if(count==0 || count>=path.size())return {};
     path.resize(count);return path;
 }
+// Android framework JNI libraries whose natives the Windows engine implements
+// and registers in-process (art/windows/java). System.loadLibrary of one of
+// these exact names binds to the engine module itself; no file is opened. The
+// engine module exports no JNI_OnLoad, so loading runs no initializer.
+constexpr const wchar_t* kEngineLibraries[]={L"libstats_jni.so"};
+bool engine_library(const std::wstring& name) {
+    for(const auto* library:kEngineLibraries)if(name==library)return true;
+    return false;
+}
 bool absolute(const std::wstring& path) {
     return (path.size()>=3 && ((path[0]>=L'A' && path[0]<=L'Z') || (path[0]>=L'a' && path[0]<=L'z')) &&
             path[1]==L':' && (path[2]==L'\\' || path[2]==L'/')) ||
@@ -96,7 +105,10 @@ extern "C" void* androdos_vm_dlopen(const char* name,int flags) noexcept {
         else {
             auto path=widen(name);
             if(path.empty()){fail("invalid UTF-8 module path",ERROR_INVALID_NAME);return nullptr;}
-            if(!absolute(path)) {
+            if(engine_library(path)) {
+                native.value=owner_reference();
+                if(!native.value){fail("find owner module",GetLastError());return nullptr;}
+            } else if(!absolute(path)) {
                 if(path.find_first_of(L"/\\:")!=std::wstring::npos || path==L"." || path==L"..") {
                     fail("relative module paths are unsupported",ERROR_INVALID_NAME);return nullptr;
                 }
@@ -107,11 +119,13 @@ extern "C" void* androdos_vm_dlopen(const char* name,int flags) noexcept {
                 if(slash==std::wstring::npos){fail("find owner directory",ERROR_INVALID_NAME);return nullptr;}
                 path=directory.substr(0,slash+1)+path;
             }
-            const DWORD attributes=GetFileAttributesW(path.c_str());
-            if(attributes==INVALID_FILE_ATTRIBUTES || (attributes&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT))) {
-                fail("module is missing or not a regular file",ERROR_FILE_NOT_FOUND);return nullptr;
+            if(!native.value) {
+                const DWORD attributes=GetFileAttributesW(path.c_str());
+                if(attributes==INVALID_FILE_ATTRIBUTES || (attributes&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT))) {
+                    fail("module is missing or not a regular file",ERROR_FILE_NOT_FOUND);return nullptr;
+                }
+                native.value=LoadLibraryExW(path.c_str(),nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);
             }
-            native.value=LoadLibraryExW(path.c_str(),nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);
         }
         if(!native.value){fail("load PE module",GetLastError());return nullptr;}
         // Never hold the registry lock while Windows loads/unloads a DLL.

@@ -129,6 +129,13 @@ JNINativeMethod debug_methods[]={
     MAKE_JNI_NATIVE_METHOD("endEventNative","(JLjava/util/List;)V",debug_end),
     MAKE_JNI_NATIVE_METHOD("recordEventNative","(Ljava/lang/String;Ljava/util/List;)V",debug_record)
 };
+// android.util.StatsLog: atoms for statsd. There is no statsd on AndroDos;
+// encoded atoms are accepted and dropped. The library it loads
+// (libstats_jni.so) is bound to the engine by the Windows loader.
+void stats_write(JNIEnv*,jclass,jbyteArray,jint,jint){}
+JNINativeMethod stats_methods[]={
+    MAKE_JNI_NATIVE_METHOD("writeImpl","([BII)V",stats_write)
+};
 template<size_t N>bool bind(JNIEnv* env,const char* name,JNINativeMethod (&methods)[N]) {
     auto type=env->FindClass(name);if(!type)return false;
     const bool okay=env->RegisterNatives(type,methods,N)==JNI_OK;
@@ -144,5 +151,6 @@ bool AndroDosRegisterFrameworkTrace(JNIEnv* env) {
            bind(env,"android/os/PerfettoTrackEventExtra",extra_methods) &&
            bind(env,"android/os/Trace",atrace_methods) &&
            bind(env,"android/graphics/HardwareRenderer",renderer_methods) &&
-           bind(env,"com/android/internal/os/DebugStore",debug_methods);
+           bind(env,"com/android/internal/os/DebugStore",debug_methods) &&
+           bind(env,"android/util/StatsLog",stats_methods);
 }
