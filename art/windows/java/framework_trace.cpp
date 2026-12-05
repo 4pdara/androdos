@@ -82,6 +82,40 @@ JNINativeMethod extra_methods[]={
     MAKE_JNI_CRITICAL_NATIVE_METHOD("native_clear_args","(J)V",extra_clear_args),
     MAKE_JNI_FAST_NATIVE_METHOD("native_emit","(IJLjava/lang/String;J)V",extra_emit)
 };
+// android.os.Trace (atrace). nativeIsTagEnabled is registered with the
+// resource JNI and reports every tag disabled, so the Java Trace methods never
+// reach begin/end/counter natives; they are registered as no-ops all the same.
+// Whether an app may be traced is accepted and has no effect.
+void atrace_allowed(JNIEnv*,jclass,jboolean){}
+void atrace_enabled(JNIEnv*,jclass,jboolean){}
+void atrace_counter(JNIEnv*,jclass,jlong,jstring,jlong){}
+void atrace_begin(JNIEnv*,jclass,jlong,jstring){}
+void atrace_end(JNIEnv*,jclass,jlong){}
+void atrace_async(JNIEnv*,jclass,jlong,jstring,jint){}
+void atrace_track(JNIEnv*,jclass,jlong,jstring,jstring,jint){}
+void atrace_track_end(JNIEnv*,jclass,jlong,jstring,jint){}
+void atrace_instant(JNIEnv*,jclass,jlong,jstring){}
+void atrace_instant_track(JNIEnv*,jclass,jlong,jstring,jstring){}
+JNINativeMethod atrace_methods[]={
+    MAKE_JNI_NATIVE_METHOD("nativeSetAppTracingAllowed","(Z)V",atrace_allowed),
+    MAKE_JNI_NATIVE_METHOD("nativeSetTracingEnabled","(Z)V",atrace_enabled),
+    MAKE_JNI_FAST_NATIVE_METHOD("nativeTraceCounter","(JLjava/lang/String;J)V",atrace_counter),
+    MAKE_JNI_FAST_NATIVE_METHOD("nativeTraceBegin","(JLjava/lang/String;)V",atrace_begin),
+    MAKE_JNI_FAST_NATIVE_METHOD("nativeTraceEnd","(J)V",atrace_end),
+    MAKE_JNI_FAST_NATIVE_METHOD("nativeAsyncTraceBegin","(JLjava/lang/String;I)V",atrace_async),
+    MAKE_JNI_FAST_NATIVE_METHOD("nativeAsyncTraceEnd","(JLjava/lang/String;I)V",atrace_async),
+    MAKE_JNI_FAST_NATIVE_METHOD("nativeAsyncTraceForTrackBegin","(JLjava/lang/String;Ljava/lang/String;I)V",atrace_track),
+    MAKE_JNI_FAST_NATIVE_METHOD("nativeAsyncTraceForTrackEnd","(JLjava/lang/String;I)V",atrace_track_end),
+    MAKE_JNI_FAST_NATIVE_METHOD("nativeInstant","(JLjava/lang/String;)V",atrace_instant),
+    MAKE_JNI_FAST_NATIVE_METHOD("nativeInstantForTrack","(JLjava/lang/String;Ljava/lang/String;)V",atrace_instant_track)
+};
+// android.graphics.HardwareRenderer process flag: HWUI debugging (debug
+// properties, overdraw tools) is not available, so the request has no effect.
+// The GPU renderer itself is A5 work.
+void renderer_debugging(JNIEnv*,jclass,jboolean){}
+JNINativeMethod renderer_methods[]={
+    MAKE_JNI_NATIVE_METHOD("nSetDebuggingEnabled","(Z)V",renderer_debugging)
+};
 template<size_t N>bool bind(JNIEnv* env,const char* name,JNINativeMethod (&methods)[N]) {
     auto type=env->FindClass(name);if(!type)return false;
     const bool okay=env->RegisterNatives(type,methods,N)==JNI_OK;
@@ -94,5 +128,7 @@ template<size_t N>bool bind(JNIEnv* env,const char* name,JNINativeMethod (&metho
 bool AndroDosRegisterFrameworkTrace(JNIEnv* env) {
     return bind(env,"android/os/PerfettoTrace",trace_methods) &&
            bind(env,"android/os/PerfettoTrace$Category",category_methods) &&
-           bind(env,"android/os/PerfettoTrackEventExtra",extra_methods);
+           bind(env,"android/os/PerfettoTrackEventExtra",extra_methods) &&
+           bind(env,"android/os/Trace",atrace_methods) &&
+           bind(env,"android/graphics/HardwareRenderer",renderer_methods);
 }
