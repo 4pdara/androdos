@@ -1,5 +1,14 @@
 # AndroDos — handoff to Codex
 
+## Strategic decision pending — 5 December 2026
+
+Read `docs/STRATEGY-REVIEW-2026-12-05.md` first. It recommends moving the
+product path to an AOSP x86_64 image built from source inside a lightweight
+Windows Hypervisor Platform VM, keeping this Windows-native ART/Framework port
+as a research branch. The current direction has no plan for system_server,
+Binder, a Linux syscall layer for NDK code, GPU or JIT/AOT. The owner has not
+decided yet; until then, continue the current SystemFonts/Activity work.
+
 ## Qualified signed Java raster and image decoding — continue to real Activity/UI
 
 Original font/text JNI now passed on Windows 2022 and 2025:

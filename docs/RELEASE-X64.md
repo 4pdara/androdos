@@ -10,6 +10,10 @@ The requested target date is 9 December 2026. It is an aggressive goal, not an
 assertion that the missing runtime and external Google approvals can be
 completed in that time. An unmet mandatory gate means no public release.
 
+**5 December review:** the 9 December date is not reachable for ordinary apps on
+the current path. See [STRATEGY-REVIEW-2026-12-05.md](STRATEGY-REVIEW-2026-12-05.md)
+for the recommended VM-based product path, pending the owner's decision.
+
 ## Milestones and observable acceptance
 
 | Gate | Target | Acceptance | Current state |
