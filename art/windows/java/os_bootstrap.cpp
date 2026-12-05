@@ -134,6 +134,7 @@ jint Linux_writeBytes(JNIEnv* env,jobject,jobject java_fd,jobject data,jint offs
 constexpr jint kApplicationUid=10000;
 jint Linux_nativeGetuid() {return kApplicationUid;}
 jint Linux_nativeGettid() {return static_cast<jint>(GetCurrentThreadId());}
+jint Linux_nativeGetpid() {return static_cast<jint>(GetCurrentProcessId());}
 jobject Linux_getpwuid(JNIEnv* env,jobject,jint) {
     unsupported(env,"Windows has no POSIX passwd/UID service in this profile");return nullptr;
 }
@@ -180,6 +181,7 @@ JNINativeMethod methods[]={
     NATIVE_METHOD(Linux,access,"(Ljava/lang/String;I)Z"),
     CRITICAL_NATIVE_METHOD(Linux,nativeGetuid,"()I"),
     CRITICAL_NATIVE_METHOD(Linux,nativeGettid,"()I"),
+    CRITICAL_NATIVE_METHOD(Linux,nativeGetpid,"()I"),
     NATIVE_METHOD(Linux,getpwuid,"(I)Landroid/system/StructPasswd;"),
     NATIVE_METHOD(Linux,getenv,"(Ljava/lang/String;)Ljava/lang/String;"),
     NATIVE_METHOD(Linux,uname,"()Landroid/system/StructUtsname;")

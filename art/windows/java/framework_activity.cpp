@@ -70,11 +70,16 @@ bool AndroDosRunActivityHost(JNIEnv* env,const char* apk) {
     auto main_looper=env->GetStaticMethodID(looper_class,"getMainLooper","()Landroid/os/Looper;");ACTIVITY_CHECK(main_looper);
     auto looper=env->CallStaticObjectMethodA(looper_class,main_looper,nullptr);ACTIVITY_CHECK(looper && !env->ExceptionCheck());
     auto loop_once=env->GetStaticMethodID(looper_class,"loopOnce","(Landroid/os/Looper;JI)Z");ACTIVITY_CHECK(loop_once);
+    // As the original Looper.loop: the identity token from clearCallingIdentity
+    // (checked after every dispatch) and no slow-log threshold override (-1).
+    auto binder_class=env->FindClass("android/os/Binder");ACTIVITY_CHECK(binder_class);
+    auto clear_identity=env->GetStaticMethodID(binder_class,"clearCallingIdentity","()J");ACTIVITY_CHECK(clear_identity);
+    const jlong identity=env->CallStaticLongMethodA(binder_class,clear_identity,nullptr);ACTIVITY_CHECK(!env->ExceptionCheck());
     // The host posts a timeout message, so the loop always ends.
     for(unsigned messages=0;;++messages) {
         const bool done=env->CallStaticBooleanMethodA(launcher,finished,nullptr);ACTIVITY_CHECK(!env->ExceptionCheck());
         if(done){std::fprintf(stderr,"ANDRODOS_ACTIVITY_MESSAGES=%u\n",messages);break;}
-        jvalue loop_args[3]{};loop_args[0].l=looper;loop_args[1].j=0;loop_args[2].i=0;
+        jvalue loop_args[3]{};loop_args[0].l=looper;loop_args[1].j=identity;loop_args[2].i=-1;
         const bool more=env->CallStaticBooleanMethodA(looper_class,loop_once,loop_args);ACTIVITY_CHECK(!env->ExceptionCheck() && more);
     }
     stage("Main-Looper-finished");

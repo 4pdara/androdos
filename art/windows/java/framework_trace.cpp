@@ -9,6 +9,7 @@
 #include <windows.h>
 #include <jni.h>
 #include <nativehelper/jni_macros.h>
+#include <atomic>
 #include <cstdint>
 #include <cstdlib>
 
@@ -116,6 +117,18 @@ void renderer_debugging(JNIEnv*,jclass,jboolean){}
 JNINativeMethod renderer_methods[]={
     MAKE_JNI_NATIVE_METHOD("nSetDebuggingEnabled","(Z)V",renderer_debugging)
 };
+// com.android.internal.os.DebugStore: an on-device ring of lifecycle events
+// that ANR reports include. AndroDos has no ANR reporter yet; events are not
+// stored, and begin returns a fresh nonzero ID so end calls pair correctly.
+std::atomic<jlong> debug_event_id{0};
+jlong debug_begin(JNIEnv*,jclass,jstring,jobject){return ++debug_event_id;}
+void debug_end(JNIEnv*,jclass,jlong,jobject){}
+void debug_record(JNIEnv*,jclass,jstring,jobject){}
+JNINativeMethod debug_methods[]={
+    MAKE_JNI_NATIVE_METHOD("beginEventNative","(Ljava/lang/String;Ljava/util/List;)J",debug_begin),
+    MAKE_JNI_NATIVE_METHOD("endEventNative","(JLjava/util/List;)V",debug_end),
+    MAKE_JNI_NATIVE_METHOD("recordEventNative","(Ljava/lang/String;Ljava/util/List;)V",debug_record)
+};
 template<size_t N>bool bind(JNIEnv* env,const char* name,JNINativeMethod (&methods)[N]) {
     auto type=env->FindClass(name);if(!type)return false;
     const bool okay=env->RegisterNatives(type,methods,N)==JNI_OK;
@@ -130,5 +143,6 @@ bool AndroDosRegisterFrameworkTrace(JNIEnv* env) {
            bind(env,"android/os/PerfettoTrace$Category",category_methods) &&
            bind(env,"android/os/PerfettoTrackEventExtra",extra_methods) &&
            bind(env,"android/os/Trace",atrace_methods) &&
-           bind(env,"android/graphics/HardwareRenderer",renderer_methods);
+           bind(env,"android/graphics/HardwareRenderer",renderer_methods) &&
+           bind(env,"com/android/internal/os/DebugStore",debug_methods);
 }
