@@ -1,13 +1,20 @@
 # AndroDos — handoff to Codex
 
-## Strategic review and owner decision — 5 December 2026
+## Owner decision — 5 December 2026: two tracks in parallel
 
-`docs/STRATEGY-REVIEW-2026-12-05.md` recommended a VM-based AOSP product path.
-**The owner decided to continue the current Windows-native path** (no VM).
-Keep working component by component. The plan now explicitly lists the
-architecture work that the current path still needs (see `docs/RELEASE-X64.md`,
-"Architecture work required by the Windows-native path"). Do not reopen the VM
-question without the owner.
+After `docs/STRATEGY-REVIEW-2026-12-05.md`, the owner decided to run **both**:
+- **Product track C:** an Android container (Waydroid/Lepton style) on the WSL2
+  kernel shipped with Windows. Plan: `docs/CONTAINER-TRACK.md` (C1-C7).
+- **Research track A:** this Windows-native ART/Framework port, continued with
+  the architecture plan A1-A8 in `docs/RELEASE-X64.md`. A1 design:
+  `art/framework/ACTIVITY-HOST.md`.
+The owner wants a light product with smooth app behavior and no complicated
+setup. Do not reopen the direction without the owner.
+
+Latest qualification: original SystemFonts from the read-only `/system` mount and
+original FileInputStream natives passed on Windows 2022/2025 in run
+47562073049 at 32ec9a7 (`docs/validation/windows-system-fonts-2026-12-05.json`).
+Security-review hardening of the mount (1a3c5e0) is in run 47564966973.
 
 ## Qualified signed Java raster and image decoding — continue to real Activity/UI
 

@@ -1,0 +1,96 @@
+{
+ "run": "https://github.com/4pdara/androdos/actions/runs/47562073049",
+ "qualification_commit": "32ec9a7",
+ "overall_run_conclusion": "success",
+ "scope": "Original SystemFonts/FontListParser/Typeface.loadPreinstalledSystemFontMap from a read-only /system mount, plus original FileInputStream natives; Activity UI not qualified",
+ "hosts": {
+  "windows-2022": {
+   "framework_report_sha256": "53b754c5f9f3041d0f83e177dbbf2eb0d5020126aad41fc9a66402e76fa45a97",
+   "java_report_sha256": "3e64858d463bd014fd851bb905f69d7cfb0d41fb5e4204ac568091ffd884c20c",
+   "framework_passed": true,
+   "system_fonts_verified": true,
+   "system_font_files": [
+    {
+     "file": "system/etc/fonts.xml",
+     "bytes": 509,
+     "sha256": "793e8388d4b3f957da54acb40d32cb1575f78e618c40f440db208227d9170764"
+    },
+    {
+     "file": "system/etc/font_fallback.xml",
+     "bytes": 509,
+     "sha256": "793e8388d4b3f957da54acb40d32cb1575f78e618c40f440db208227d9170764"
+    },
+    {
+     "file": "system/fonts/Roboto.ttf",
+     "bytes": 488584,
+     "sha256": "d7598e12c5dbef095ff8272cfc55da0250bd07fbdecbac8a530b9b277872a134"
+    },
+    {
+     "file": "system/fonts/Roboto-OFL.txt",
+     "bytes": 4394,
+     "sha256": "061402327a96aadb0bfb694a960ed289ecd38d383e396243831ab81feb109c41"
+    },
+    {
+     "file": "system/fonts/NotoSansHebrew.ttf",
+     "bytes": 112640,
+     "sha256": "7ef36a2c3593758cdb622e1bdef4f84523e92fbc3ccc667438dd80ff54c2de88"
+    },
+    {
+     "file": "system/fonts/NotoSansHebrew-OFL.txt",
+     "bytes": 4382,
+     "sha256": "9b9fe028b5ba74d231659a1bbaf0ed09b11e759d1ca6a070999e16d151616b47"
+    }
+   ],
+   "java_fonts_verified": true,
+   "java_passed": true,
+   "file_input_stream_natives_verified": true,
+   "windows": "Windows-2022Server-10.0.20348-SP0",
+   "ui_verified": false,
+   "ordinary_apk_supported": false
+  },
+  "windows-2025": {
+   "framework_report_sha256": "0468197be513f6a93b2fb1fe7018f3fb286a797ba149f733a1ae0504914fe762",
+   "java_report_sha256": "412f640743236009da36865d64b8a9f8be24c780a74b4a5bea66568df581c214",
+   "framework_passed": true,
+   "system_fonts_verified": true,
+   "system_font_files": [
+    {
+     "file": "system/etc/fonts.xml",
+     "bytes": 509,
+     "sha256": "793e8388d4b3f957da54acb40d32cb1575f78e618c40f440db208227d9170764"
+    },
+    {
+     "file": "system/etc/font_fallback.xml",
+     "bytes": 509,
+     "sha256": "793e8388d4b3f957da54acb40d32cb1575f78e618c40f440db208227d9170764"
+    },
+    {
+     "file": "system/fonts/Roboto.ttf",
+     "bytes": 488584,
+     "sha256": "d7598e12c5dbef095ff8272cfc55da0250bd07fbdecbac8a530b9b277872a134"
+    },
+    {
+     "file": "system/fonts/Roboto-OFL.txt",
+     "bytes": 4394,
+     "sha256": "061402327a96aadb0bfb694a960ed289ecd38d383e396243831ab81feb109c41"
+    },
+    {
+     "file": "system/fonts/NotoSansHebrew.ttf",
+     "bytes": 112640,
+     "sha256": "7ef36a2c3593758cdb622e1bdef4f84523e92fbc3ccc667438dd80ff54c2de88"
+    },
+    {
+     "file": "system/fonts/NotoSansHebrew-OFL.txt",
+     "bytes": 4382,
+     "sha256": "9b9fe028b5ba74d231659a1bbaf0ed09b11e759d1ca6a070999e16d151616b47"
+    }
+   ],
+   "java_fonts_verified": true,
+   "java_passed": true,
+   "file_input_stream_natives_verified": true,
+   "windows": "Windows-2025Server-10.0.26100-SP0",
+   "ui_verified": false,
+   "ordinary_apk_supported": false
+  }
+ }
+}

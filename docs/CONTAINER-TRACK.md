@@ -1,0 +1,53 @@
+# מסלול הקונטיינר: Android בקונטיינר מעל WSL2
+
+החלטת בעל הפרויקט מ־5 בדצמבר 2026: **שני מסלולים במקביל.**
+
+- **מסלול המוצר (C):** קונטיינר Android בסגנון Waydroid/Lepton מעל ליבת WSL2
+  שמגיעה עם Windows. המטרה היא שאפליקציות יעבדו כבר עכשיו בתאימות רחבה,
+  בהתקנה פשוטה.
+- **מסלול המחקר (A):** הפורט הישיר של ART/Framework ל־Windows, בלי וירטואליזציה
+  ([RELEASE-X64.md](RELEASE-X64.md), שלבים A1-A8). אם יגיע לתאימות מספקת, הוא
+  יכול להחליף את הקונטיינר בעתיד.
+
+## מה המשתמש צריך לדעת
+
+WSL2 משתמש בשכבת וירטואליזציה קלה שמובנית ב־Windows (Virtual Machine Platform).
+זה לא Hyper-V מלא, והמשתמש לא מתקין או מנהל מכונה וירטואלית. זה עובד גם ב־Windows
+11 Home. המתקין שלנו מפעיל את הרכיב. בפעם הראשונה ייתכן שיידרש אתחול.
+
+## עובדות טכניות (מקורות קהילה, טרם אומתו אצלנו)
+
+- ליבת WSL2 הרגילה לא כוללת Binder. צריך ליבה של Microsoft עם
+  `CONFIG_ANDROID_BINDER_IPC=y`, `CONFIG_ANDROID_BINDERFS=y` ו־
+  `CONFIG_ANDROID_BINDER_DEVICES="binder,hwbinder,vndbinder"`.
+  [wsl2-android-binder-kernel](https://github.com/wdpk/wsl2-android-binder-kernel),
+  [מדריך Waydroid ב־WSL2](https://gist.github.com/onomatopellan/c5220c0efddaff69aaff77cca80b7b8e)
+- ליבה מותאמת נטענת דרך `kernel=` בקובץ `.wslconfig`. ההגדרה הזו **גלובלית** לכל
+  ההפצות של המשתמש ב־WSL. המתקין חייב לגבות ולהחזיר את ההגדרה הקודמת, ולהזהיר אם
+  כבר מוגדרת ליבה אחרת.
+- ב־WSLg דווח על חלון שנתקע בגודל 1×1, ועל בעיית רשת: netd נכשל בהגדרת BPF/xt_quota,
+  ולכן Android לא מקבל default route.
+  [WayDroid-Windows](https://github.com/gfnord/WayDroid-Windows)
+- הרצות GitHub-hosted של Windows לא מריצות WSL2, כי אין שם nested virtualization.
+  בדיקת קבלה אמיתית דורשת runner עם WSL2 או את המחשב של בעל הפרויקט.
+
+## שלבים
+
+| שלב | עבודה | קבלה |
+| --- | --- | --- |
+| C1: ליבה | בניית ליבת WSL2 של Microsoft מתג מוצמד, עם Binder/BinderFS ואפשרויות הרשת ש־Android צריך, ב־CI של Linux, עם hashes | `config` שמכיל את האפשרויות, `bzImage` ו־modules כ־artifact |
+| C2: הפצה | rootfs מינימלי ל־WSL (Debian/Ubuntu) עם LXC ו־Waydroid, מיוצא כ־tar ל־`wsl --import` | ההפצה עולה, `waydroid` מותקן, binderfs מתחבר |
+| C3: תמונת Android | בהתחלה תמונת Waydroid (LineageOS x86_64) עם אימות hash. בהמשך תמונה שנבנית מ־AOSP | `waydroid session start` מגיע ל־`sys.boot_completed=1` |
+| C4: תצוגה וקלט | multi-window של Waydroid, כך שכל אפליקציה מוצגת כחלון Windows דרך WSLg. פתרון לבעיית ה־1×1, או compositor מקונן כ־fallback. קלט עברי | אפליקציה מוצגת כחלון, לחיצה ומקלדת עברית עובדות |
+| C5: רשת ואחסון | תיקון default route, שיתוף תיקיית מסמכים, שמירת נתונים | HTTPS מתוך אפליקציה, נתונים נשמרים אחרי הפעלה מחדש |
+| C6: מנהל Windows | `AndroDos.Desktop` מתקין APK (`waydroid app install`), מציג רשימה, יוצר קיצורים בתפריט התחל ומפעיל | התקנת Markor והפעלה מהתפריט |
+| C7: מתקין | הפעלת WSL, התקנת הליבה וההפצה, גיבוי `.wslconfig`, הסרה נקייה | התקנה והסרה על Windows 11 נקי |
+
+פתוח בשני המסלולים: אפליקציות ARM בלבד (Waydroid משתמש ב־libhoudini או
+libndk_translation, שהם קנייניים ובעלי תנאי רישיון) ושירותי Google
+(רישיון, או microG כהחלטה נפרדת).
+
+## סדר עבודה
+
+C1 ו־C2 נבנים ונבדקים ב־CI של Linux. C3 ואילך דורשים WSL2 אמיתי. עד שיהיה runner
+כזה, כל טענת הצלחה מעבר ל־C2 תישאר "לא אומת".

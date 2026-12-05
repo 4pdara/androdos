@@ -52,4 +52,5 @@ moving the position. Pipe/manual skipping is not part of this profile.
 Windows run 47251037411 at 80680fd exposed the missing `available0` when
 StreamDecoder/KXmlParser read `/system/etc/fonts.xml` during original
 `Typeface.<clinit>`. The signed-Java acceptance now requires
-`ANDRODOS_JAVA_FILE_STREAMS`; this is pending Windows qualification.
+`ANDRODOS_JAVA_FILE_STREAMS`; it passed on both Windows hosts in run
+47562073049 at 32ec9a7.

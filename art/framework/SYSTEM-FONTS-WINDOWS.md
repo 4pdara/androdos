@@ -1,7 +1,8 @@
 # Read-only system files and original SystemFonts on Windows
 
-This extension is pending actual Windows qualification. Cross-compilation and
-portable lexical controls are not execution evidence.
+Qualified on Windows Server 2022 and 2025 in run 47562073049 at 32ec9a7
+(`docs/validation/windows-system-fonts-2026-12-05.json`). Cross-compilation and
+portable lexical controls alone are not execution evidence.
 
 The trusted diagnostic captures the staged runtime directory before Java
 application code. Hosted libcore maps the single guest `/system` namespace to
@@ -37,7 +38,7 @@ passed all earlier Framework, resource, graphics, image and text stages on both
 hosts. The original SystemFonts then reached `/system/etc/fonts.xml` and failed
 because `FileInputStream.available0()` had no Windows native. The owned-file
 service now implements the original FileInputStream natives (see
-`art/windows/java/OWNED-FILES.md`). No SystemFonts success is claimed yet.
+`art/windows/java/OWNED-FILES.md`); with them the full gate passed.
 
 Security review (5 December 2026) hardening, pending Windows qualification:
 - The Typeface SkData file loader now accepts only paths inside the `/system`
