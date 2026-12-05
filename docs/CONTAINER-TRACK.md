@@ -51,3 +51,13 @@ libndk_translation, שהם קנייניים ובעלי תנאי רישיון) ו
 
 C1 ו־C2 נבנים ונבדקים ב־CI של Linux. C3 ואילך דורשים WSL2 אמיתי. עד שיהיה runner
 כזה, כל טענת הצלחה מעבר ל־C2 תישאר "לא אומת".
+
+## C1 status
+
+`scripts/wsl-kernel-build.py` builds Microsoft's `linux-msft-wsl-6.18.64.1`
+(commit locked in `wsl/kernel/kernel.lock.json`) with
+`wsl/kernel/androdos-android.config`. A local config-only run confirmed the
+stock config has `# CONFIG_ANDROID_BINDER_IPC is not set`, and that all
+requested options survive Kconfig after adding the legacy iptables and HID
+dependencies. The workflow `wsl-kernel.yml` builds `bzImage` on Linux CI.
+Booting it in WSL2 and starting a container are not yet verified.
