@@ -166,6 +166,31 @@ JNINativeMethod log_methods[]={
     MAKE_JNI_NATIVE_METHOD("println_native","(IILjava/lang/String;Ljava/lang/String;)I",log_print),
     MAKE_JNI_NATIVE_METHOD("logger_entry_max_payload_native","()I",log_payload)
 };
+// android.util.EventLog: the Framework writes binary system events (for example
+// ServiceManager's slow-call event). AndroDos has no event-log buffer yet, so
+// writes are accepted and dropped (0 bytes written, as liblog reports when
+// nothing is stored), and reads fail with IOException rather than return an
+// empty, seemingly complete history.
+jint event_int(JNIEnv*,jclass,jint,jint){return 0;}
+jint event_long(JNIEnv*,jclass,jint,jlong){return 0;}
+jint event_float(JNIEnv*,jclass,jint,jfloat){return 0;}
+jint event_string(JNIEnv*,jclass,jint,jstring){return 0;}
+jint event_list(JNIEnv*,jclass,jint,jobjectArray){return 0;}
+void event_unavailable(JNIEnv* env) {
+    auto type=env->FindClass("java/io/IOException");
+    if(type){env->ThrowNew(type,"The Android event log is not available on AndroDos");env->DeleteLocalRef(type);}
+}
+void event_read(JNIEnv* env,jclass,jintArray,jobject){event_unavailable(env);}
+void event_read_wrapping(JNIEnv* env,jclass,jintArray,jlong,jobject){event_unavailable(env);}
+JNINativeMethod event_methods[]={
+    MAKE_JNI_NATIVE_METHOD("writeEvent","(II)I",event_int),
+    MAKE_JNI_NATIVE_METHOD("writeEvent","(IJ)I",event_long),
+    MAKE_JNI_NATIVE_METHOD("writeEvent","(IF)I",event_float),
+    MAKE_JNI_NATIVE_METHOD("writeEvent","(ILjava/lang/String;)I",event_string),
+    MAKE_JNI_NATIVE_METHOD("writeEvent","(I[Ljava/lang/Object;)I",event_list),
+    MAKE_JNI_NATIVE_METHOD("readEvents","([ILjava/util/Collection;)V",event_read),
+    MAKE_JNI_NATIVE_METHOD("readEventsOnWrapping","([IJLjava/util/Collection;)V",event_read_wrapping)
+};
 template<size_t N>bool bind(JNIEnv* env,const char* name,const JNINativeMethod (&methods)[N]) {
     auto type=env->FindClass(name);if(!type)return false;
     const bool okay=env->RegisterNatives(type,methods,N)==JNI_OK;
@@ -175,7 +200,8 @@ template<size_t N>bool bind(JNIEnv* env,const char* name,const JNINativeMethod (
 bool AndroDosRegisterFrameworkServices(JNIEnv* env) {
     return initialize_clocks() && bind(env,"android/os/SystemProperties",property_methods) &&
            bind(env,"android/os/SystemClock",clock_methods) &&
-           bind(env,"android/util/Log",log_methods);
+           bind(env,"android/util/Log",log_methods) &&
+           bind(env,"android/util/EventLog",event_methods);
 }
 
 bool AndroDosCheckFrameworkServices(JNIEnv* env) {

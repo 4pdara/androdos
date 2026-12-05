@@ -254,6 +254,27 @@ bool AndroDosCheckFrameworkServiceRegistry(JNIEnv* env) {
     // A second install is refused (host services are installed once per VM).
     env->CallStaticVoidMethodA(services,install,nullptr);REGISTRY_CHECK(env->ExceptionCheck());env->ExceptionClear();
     progress("REGISTRY",1);
+    // The original lookup path, one step at a time (steps 11-14).
+    auto internal=env->FindClass("com/android/internal/os/BinderInternal");REGISTRY_CHECK(internal);
+    auto context_method=env->GetStaticMethodID(internal,"getContextObject","()Landroid/os/IBinder;");REGISTRY_CHECK(context_method);
+    auto context=env->CallStaticObjectMethodA(internal,context_method,nullptr);REGISTRY_CHECK(context && !env->ExceptionCheck());
+    progress("REGISTRY",11);
+    auto native_type=env->FindClass("android/os/ServiceManagerNative");REGISTRY_CHECK(native_type);
+    auto as_interface=env->GetStaticMethodID(native_type,"asInterface","(Landroid/os/IBinder;)Landroid/os/IServiceManager;");REGISTRY_CHECK(as_interface);
+    jvalue context_arg[1]{};context_arg[0].l=context;
+    auto proxy=env->CallStaticObjectMethodA(native_type,as_interface,context_arg);REGISTRY_CHECK(proxy && !env->ExceptionCheck());
+    progress("REGISTRY",12);
+    auto service_manager_type=env->FindClass("android/os/IServiceManager");REGISTRY_CHECK(service_manager_type);
+    auto get_service2=env->GetMethodID(service_manager_type,"getService2","(Ljava/lang/String;)Landroid/os/Service;");REGISTRY_CHECK(get_service2);
+    auto step_name=env->NewStringUTF("activity");REGISTRY_CHECK(step_name);
+    jvalue step_arg[1]{};step_arg[0].l=step_name;
+    auto service=env->CallObjectMethodA(proxy,get_service2,step_arg);REGISTRY_CHECK(service && !env->ExceptionCheck());
+    progress("REGISTRY",13);
+    auto event_log=env->FindClass("android/util/EventLog");REGISTRY_CHECK(event_log);
+    auto write_event=env->GetStaticMethodID(event_log,"writeEvent","(ILjava/lang/String;)I");REGISTRY_CHECK(write_event);
+    jvalue event_args[2]{};event_args[0].i=230000;event_args[1].l=step_name;
+    REGISTRY_CHECK(env->CallStaticIntMethodA(event_log,write_event,event_args)==0 && !env->ExceptionCheck());
+    progress("REGISTRY",14);
     auto manager=env->FindClass("android/os/ServiceManager");REGISTRY_CHECK(manager);
     auto get_service=env->GetStaticMethodID(manager,"getService","(Ljava/lang/String;)Landroid/os/IBinder;");REGISTRY_CHECK(get_service);
     auto activity_name=env->NewStringUTF("activity");auto absent_name=env->NewStringUTF("androdos.absent");
@@ -307,6 +328,19 @@ bool AndroDosCheckFrameworkServiceRegistry(JNIEnv* env) {
     const jobject refs[]={services,manager,activity_name,absent_name,app_name,activity_binder,activity_manager,am,host_am,interface_type,am_binder,
         binder,app_binder,thrown,security,names,first,host_manager,calls,object,calls_text};
     for(auto ref:refs)env->DeleteLocalRef(ref);
+    // An original Framework native that AndroDos does not implement must raise
+    // UnsatisfiedLinkError in Java, not crash the process (step 20).
+    progress("REGISTRY",19);
+    {
+        auto process_type=env->FindClass("android/os/Process");REGISTRY_CHECK(process_type);
+        auto arg_v0=env->GetStaticMethodID(process_type,"setArgV0Native","(Ljava/lang/String;)V");REGISTRY_CHECK(arg_v0);
+        jvalue name_value[1]{};name_value[0].l=step_name;
+        env->CallStaticVoidMethodA(process_type,arg_v0,name_value);
+        REGISTRY_CHECK(env->ExceptionCheck());
+        auto missing=env->ExceptionOccurred();env->ExceptionClear();
+        auto link_error=env->FindClass("java/lang/UnsatisfiedLinkError");REGISTRY_CHECK(link_error && env->IsInstanceOf(missing,link_error));
+        progress("REGISTRY",20);
+    }
     std::fputs("ANDRODOS_FRAMEWORK_STAGE=Host-service-registry-checked\n",stderr);std::fflush(stderr);
     return true;
 #undef REGISTRY_CHECK
