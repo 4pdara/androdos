@@ -139,6 +139,31 @@ public partial class MainWindow : Window
         MessageBox.Show(this,
             $"{app.DisplayName}\n\nPackage: {info.Package}\nVersion: {info.VersionName} ({info.VersionCode})\nEngine: {app.Engine}\nSDK: {info.MinSdk} / {info.TargetSdk}\nNative ABIs: {info.Abis}\nSignature scheme: v{info.Scheme}\n\nSigner SHA-256:\n{info.Signers}\n\nAPK SHA-256:\n{app.Sha256}\n\nחתימה תקינה אינה מבטיחה שהאפליקציה בטוחה.", "פרטי אפליקציה");
     }
+    private void ReportClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is not ManagedApp app) return;
+        var launches = ProblemReport.Launches(library.Paths, app).Take(ProblemReport.MaxLaunches).ToList();
+        var crashes = launches.Count(x => x.ExitCode is not null and not 0);
+        if (MessageBox.Show(this,
+            $"דוח תקלה עבור {app.DisplayName}\n\n" +
+            $"הדוח יכלול: שם החבילה והגרסה, המנוע, גרסת Windows, ויומני {launches.Count} ההרצות האחרונות ({crashes} הסתיימו בשגיאה).\n" +
+            "הדוח לא יכלול: את קובץ ה־APK, את נתוני האפליקציה, את שם המשתמש ושם המחשב. נתיבים אישיים מוחלפים בסימון.\n\n" +
+            "היומנים כוללים את מה שהאפליקציה עצמה כתבה, ולכן כדאי לעבור על הקובץ לפני ששולחים אותו.\n\nליצור את הדוח?",
+            "דוח תקלה", MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes) return;
+        var picker = new SaveFileDialog { Filter = "Problem report (*.zip)|*.zip",
+            FileName = $"androdos-report-{app.Identity.Package}-{DateTime.Now:yyyyMMdd-HHmm}.zip" };
+        if (picker.ShowDialog(this) != true) return;
+        try
+        {
+            var file = library.CreateProblemReport(app.Id, picker.FileName);
+            StatusText.Text = "דוח התקלה נשמר. אפשר לשלוח את הקובץ למפתחים.";
+            Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { "/select,", file }, UseShellExecute = false });
+        }
+        catch (Exception error)
+        {
+            MessageBox.Show(this, error.Message, "AndroDos", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
     private async void RemoveClick(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.Tag is not ManagedApp app) return;

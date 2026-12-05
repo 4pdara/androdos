@@ -47,6 +47,10 @@ try
             await process.WaitForExitAsync();
             return process.ExitCode;
         case "remove": await library.RemoveFromLibraryAsync(Arg(1)); Print(new { RemovedFromLibrary = true, EngineDataRetained = true }); break;
+        case "report":
+            // report <app-id> <target.zip> [note]: explicit problem report for one app, to send to the developers.
+            Print(new { File = library.CreateProblemReport(Arg(1), Arg(2), arguments.Count > 3 ? Arg(3) : null) });
+            break;
         case "diagnostics": Print(new { File = library.ExportDiagnostics(Arg(1)) }); break;
         default: throw new ArgumentException("Unknown command.");
     }

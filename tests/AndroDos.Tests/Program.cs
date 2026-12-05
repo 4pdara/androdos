@@ -102,6 +102,38 @@ Test("shell metacharacters stay in a single argument and credentials are filtere
     Environment.SetEnvironmentVariable("ANDRODOS_TEST_SECRET", null);
     return Task.CompletedTask;
 });
+Test("problem report has app identity, crash exit and redacted logs but no APK", async () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "report"));
+    using var library = new LibraryService(paths, new FakeRunner(Facts()));
+    var exe = Path.Combine(paths.Root, "winapk-runtime.exe"); File.WriteAllText(exe, "test only");
+    library.SaveSettings(new(exe));
+    var app = await library.ImportAsync(Fixture(temporary), EngineKind.WinApk, "Crashy");
+    var log = Path.Combine(paths.Logs, "20261205-101112-123-launch-" + app.Id);
+    File.WriteAllText(log + ".stdout.txt", "started from " + paths.Apk(app.Sha256) + "\n");
+    File.WriteAllText(log + ".stderr.txt", "FATAL EXCEPTION: main\njava.lang.IllegalStateException at " + paths.Data(app).Replace('\\', '/') + "\n");
+    JsonFiles.Save(log + ".exit.json", new ProblemReport.LaunchExit(-1073741819, DateTimeOffset.UtcNow));
+    await Reject(() => { library.CreateProblemReport(app.Id, Path.Combine(temporary, "report.txt")); return Task.CompletedTask; });
+    var zipPath = library.CreateProblemReport(app.Id, Path.Combine(temporary, "report.zip"), "Crashes when I tap Save");
+    using var zip = ZipFile.OpenRead(zipPath);
+    var names = zip.Entries.Select(x => x.FullName).ToList();
+    Assert(names.Contains("report.json") && names.Contains("logs/20261205-101112-123.stderr.txt"), string.Join(",", names));
+    Assert(!names.Any(x => x.EndsWith(".apk")) && names.Any(x => x.StartsWith("logs/") && x.Contains("install-app")));
+    string Read(string name) { using var reader = new StreamReader(zip.GetEntry(name)!.Open()); return reader.ReadToEnd(); }
+    var json = Read("report.json");
+    Assert(json.Contains("lab.androdos.test") && json.Contains("-1073741819") && json.Contains("\"Crashed\": true") && json.Contains("Crashes when I tap Save"), json);
+    var all = string.Concat(zip.Entries.Select(x => Read(x.FullName)));
+    Assert(all.Contains("FATAL EXCEPTION") && all.Contains("<AndroDos>"));
+    Assert(!all.Contains(paths.Root, StringComparison.OrdinalIgnoreCase) && !all.Contains(paths.Root.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase));
+    Assert(!all.Contains(app.DisplayName));
+});
+Test("redactor replaces paths in every spelling and names only as whole words", () =>
+{
+    var redactor = new Redactor().Add(@"C:\Users\dan", "<UserProfile>").Add("dan", "<user>", word: true);
+    var text = redactor.Apply(@"C:\Users\Dan\x C:/Users/dan/y C:\\Users\\dan\\z /mnt/c/Users/dan/w dan: Dangerous danny");
+    Assert(text == "<UserProfile>\\x <UserProfile>/y <UserProfile>\\\\z <UserProfile>/w <user>: Dangerous danny", text);
+    return Task.CompletedTask;
+});
 var failed = 0;
 try
 {

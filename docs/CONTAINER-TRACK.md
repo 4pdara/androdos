@@ -73,7 +73,11 @@ C1 ו־C2 נבנים ונבדקים ב־CI של Linux. C3 ואילך דורשי�
 `wsl/kernel/androdos-android.config`. A local config-only run confirmed the
 stock config has `# CONFIG_ANDROID_BINDER_IPC is not set`, and that all
 requested options survive Kconfig after adding the legacy iptables and HID
-dependencies. The workflow `wsl-kernel.yml` builds `bzImage` on Linux CI.
+dependencies. The workflow `wsl-kernel.yml` built it in CI (run 47565451611 at `1a0516d`,
+success): kernel release `6.18.64.1-microsoft-standard-WSL2+`, `bzImage`
+16,212,992 bytes, SHA-256
+`ab59876beb56b9a971c456a1d6ce5793a37860d88578180ddbae5b360bb9f7eb`, every
+requested option present in the final config.
 Booting it in WSL2 and starting a container are not yet verified.
 
 ## Documented fallback: dedicated light VM

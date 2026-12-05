@@ -42,7 +42,7 @@ public sealed class LibraryService(AppPaths paths, ICommandRunner? runner = null
             Status?.Invoke("מתקין את האפליקציה…");
             var install = await runner.RunAsync(EngineCommands.App(settings, engine, cached, paths.Data(app), true),
                 TimeSpan.FromMinutes(5), token);
-            Log("install", install);
+            Log("install-" + app.Id, install);
             if (install.ExitCode != 0) throw new InvalidOperationException("Installation failed. See the local logs for details.");
             if (existing is not null) catalog.Remove(existing);
             catalog.Add(app);
@@ -96,6 +96,7 @@ public sealed class LibraryService(AppPaths paths, ICommandRunner? runner = null
             var output = Drain(process.StandardOutput, log + ".stdout.txt");
             var error = Drain(process.StandardError, log + ".stderr.txt");
             await process.WaitForExitAsync();
+            JsonFiles.Save(log + ".exit.json", new ProblemReport.LaunchExit(process.ExitCode, DateTimeOffset.UtcNow));
             // Do not await pipes: Gesher may leave detached service/app processes running.
             _ = Task.WhenAll(output, error);
             if (process.ExitCode != 0) Status?.Invoke("מנוע ההרצה נסגר עם שגיאה. פרטים ביומן המקומי.");
@@ -113,6 +114,12 @@ public sealed class LibraryService(AppPaths paths, ICommandRunner? runner = null
             // Keep engine data and cached APKs. This is explicitly a library removal, not an engine uninstall.
         }
         finally { gate.Release(); }
+    }
+    /// <summary>Explicit, user-initiated report for one app (see ProblemReport for what it contains).</summary>
+    public string CreateProblemReport(string id, string target, string? note = null)
+    {
+        var app = Apps.SingleOrDefault(x => x.Id == id) ?? throw new InvalidOperationException("The application is not in the library.");
+        return ProblemReport.Create(paths, app, target, note);
     }
     public string ExportDiagnostics(string target)
     {
