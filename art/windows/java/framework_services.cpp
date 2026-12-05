@@ -21,7 +21,9 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <mutex>
 #include <string>
+#include <unordered_map>
 
 namespace {
 void fail(JNIEnv* env,const char* type,const char* message) {
@@ -195,8 +197,56 @@ JNINativeMethod event_methods[]={
 // ps show the app's process name. A Windows process has no equivalent label;
 // the name is accepted and not applied.
 void process_set_argv0(JNIEnv*,jclass,jstring){}
+// Thread scheduling. Linux tids are Windows thread IDs here (Os.gettid is
+// GetCurrentThreadId). Only threads of this process are accepted, as Android
+// apps may only adjust their own threads. Windows has no cgroup scheduling
+// groups, so every thread reports THREAD_GROUP_DEFAULT (-1, SP_DEFAULT).
+// Nice values map onto Windows thread priorities; the requested nice value is
+// remembered so getThreadPriority returns what the app set.
+std::mutex nice_lock;
+std::unordered_map<DWORD,jint> nice_values;
+void process_exception(JNIEnv* env,const char* type,const char* message) {
+    auto klass=env->FindClass(type);if(klass){env->ThrowNew(klass,message);env->DeleteLocalRef(klass);}
+}
+HANDLE own_thread(JNIEnv* env,jint tid,DWORD access) {
+    HANDLE thread=tid>0?OpenThread(access|THREAD_QUERY_LIMITED_INFORMATION,FALSE,static_cast<DWORD>(tid)):nullptr;
+    if(thread && GetProcessIdOfThread(thread)==GetCurrentProcessId())return thread;
+    if(thread)CloseHandle(thread);
+    process_exception(env,"java/lang/IllegalArgumentException","Given thread does not exist");return nullptr;
+}
+int windows_priority(jint nice) {
+    if(nice<=-10)return THREAD_PRIORITY_HIGHEST;
+    if(nice<=-4)return THREAD_PRIORITY_ABOVE_NORMAL;
+    if(nice<10)return THREAD_PRIORITY_NORMAL;
+    if(nice<19)return THREAD_PRIORITY_BELOW_NORMAL;
+    return THREAD_PRIORITY_LOWEST;
+}
+jint process_get_group(JNIEnv* env,jclass,jint tid) {
+    HANDLE thread=own_thread(env,tid,0);if(!thread)return 0;
+    CloseHandle(thread);return -1;
+}
+void process_set_priority(JNIEnv* env,jclass,jint tid,jint nice) {
+    if(nice<-20 || nice>19){process_exception(env,"java/lang/IllegalArgumentException","Priority out of range");return;}
+    HANDLE thread=own_thread(env,tid,THREAD_SET_LIMITED_INFORMATION);if(!thread)return;
+    const bool okay=SetThreadPriority(thread,windows_priority(nice))!=FALSE;CloseHandle(thread);
+    if(!okay){process_exception(env,"java/lang/SecurityException","Thread priority change refused");return;}
+    std::lock_guard<std::mutex> guard(nice_lock);nice_values[static_cast<DWORD>(tid)]=nice;
+}
+void process_set_own_priority(JNIEnv* env,jclass klass,jint nice) {
+    process_set_priority(env,klass,static_cast<jint>(GetCurrentThreadId()),nice);
+}
+jint process_get_priority(JNIEnv* env,jclass,jint tid) {
+    HANDLE thread=own_thread(env,tid,0);if(!thread)return 0;
+    CloseHandle(thread);
+    std::lock_guard<std::mutex> guard(nice_lock);
+    const auto found=nice_values.find(static_cast<DWORD>(tid));return found==nice_values.end()?0:found->second;
+}
 JNINativeMethod process_methods[]={
-    MAKE_JNI_NATIVE_METHOD("setArgV0Native","(Ljava/lang/String;)V",process_set_argv0)
+    MAKE_JNI_NATIVE_METHOD("setArgV0Native","(Ljava/lang/String;)V",process_set_argv0),
+    MAKE_JNI_NATIVE_METHOD("getProcessGroup","(I)I",process_get_group),
+    MAKE_JNI_NATIVE_METHOD("setThreadPriority","(II)V",process_set_priority),
+    MAKE_JNI_NATIVE_METHOD("setThreadPriority","(I)V",process_set_own_priority),
+    MAKE_JNI_NATIVE_METHOD("getThreadPriority","(I)I",process_get_priority)
 };
 template<size_t N>bool bind(JNIEnv* env,const char* name,const JNINativeMethod (&methods)[N]) {
     auto type=env->FindClass(name);if(!type)return false;
