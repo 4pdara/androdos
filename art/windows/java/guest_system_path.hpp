@@ -18,21 +18,49 @@ inline std::wstring checked_root(std::wstring_view root) {
     while(result.size()>3 && result.back()==L'\\')result.pop_back();
     return result;
 }
-inline std::optional<std::wstring> to_host(std::wstring_view path,std::wstring_view system_directory) {
+// Win32 trims trailing dots/spaces from components and compares names without
+// case, so "/System", "/system./x" or "/system/.. " could otherwise name the
+// mount (or its parent) differently from this lexical model.
+inline bool ascii_iequal(std::wstring_view a,std::wstring_view b) {
+    if(a.size()!=b.size())return false;
+    for(size_t i=0;i<a.size();++i){auto x=a[i],y=b[i];if(x>=L'A' && x<=L'Z')x+=32;if(y>=L'A' && y<=L'Z')y+=32;if(x!=y)return false;}
+    return true;
+}
+inline std::wstring_view win32_trimmed(std::wstring_view part) {
+    while(!part.empty() && (part.back()==L'.' || part.back()==L' '))part.remove_suffix(1);
+    return part;
+}
+inline bool ambiguous_component(std::wstring_view part) {
+    if(part==L"." || part==L"..")return false;
+    for(auto c:part)if(c<0x20)return true;
+    return part.back()==L'.' || part.back()==L' ' || part.find_first_of(L"*?\"<>|")!=part.npos;
+}
+enum class Mapping {unmapped,mapped,rejected};
+struct Translation {Mapping kind=Mapping::unmapped;std::wstring path;};
+inline Translation translate(std::wstring_view path,std::wstring_view system_directory) {
     if(path.empty() || !separator(path.front()) || (path.size()>1 && separator(path[1])))return {};
     if(path.find(L'\0')!=path.npos || path.find(L':')!=path.npos)return {};
-    std::vector<std::wstring_view> pieces;
+    std::vector<std::wstring_view> pieces;bool ambiguous=false;
     for(size_t start=1;start<path.size();) {
         size_t end=start;while(end<path.size() && !separator(path[end]))++end;
         const auto part=path.substr(start,end-start);
+        if(!part.empty() && ambiguous_component(part))ambiguous=true;
         if(part==L"..") {if(!pieces.empty())pieces.pop_back();}
         else if(!part.empty() && part!=L".")pieces.push_back(part);
         start=end+1;
     }
-    if(pieces.empty() || pieces.front()!=L"system")return {};
+    if(pieces.empty() || !ascii_iequal(win32_trimmed(pieces.front()),L"system"))return {};
+    // Only the exact spelling names the mount; Windows aliases of it and
+    // ambiguous components anywhere in a mount path are refused.
+    if(pieces.front()!=L"system" || ambiguous)return {Mapping::rejected,{}};
     auto result=checked_root(system_directory);
     for(size_t i=1;i<pieces.size();++i){if(result.back()!=L'\\')result+=L'\\';result+=pieces[i];}
-    return result;
+    return {Mapping::mapped,std::move(result)};
+}
+inline std::optional<std::wstring> to_host(std::wstring_view path,std::wstring_view system_directory) {
+    auto value=translate(path,system_directory);
+    if(value.kind!=Mapping::mapped)return {};
+    return std::move(value.path);
 }
 inline std::optional<std::wstring> to_guest(std::wstring_view canonical_host,std::wstring_view canonical_system_directory) {
     // Callers supply paths in the same canonical Windows handle namespace.

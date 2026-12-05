@@ -18,6 +18,15 @@ int main() {
     require(!to_host(L"//server/system/font.ttf",root));
     require(!to_host(L"/system/C:/font.ttf",root));
     require(!to_host(std::wstring(L"/system/\0font",13),root));
+    using adr_system_path::translate;using adr_system_path::Mapping;
+    for(auto alias:{L"/System/fonts/font.ttf",L"/SYSTEM",L"/system./fonts",L"/system /fonts",L"/system../fonts",
+            L"/system/.. ",L"/system/...",L"/system/fonts/..\t",L"/system/fonts/font.ttf.",L"/system/fonts/font.ttf ",
+            L"/system/fonts/*.ttf",L"/system/fonts/a?.ttf",L"/x/../System/fonts",L"\\System\\fonts"})
+        require(translate(alias,root).kind==Mapping::rejected);
+    require(translate(L"/system/fonts/..\\etc",root).kind==Mapping::mapped);
+    require(translate(L"/systematic/a.",root).kind==Mapping::unmapped);
+    require(translate(L"/system/../private.",root).kind==Mapping::unmapped);
+    require(translate(L"/data/app.",root).kind==Mapping::unmapped);
     require(to_guest(std::wstring(root)+L"\\fonts\\שלום.ttf",root)==L"/system/fonts/שלום.ttf");
     require(to_guest(root,root)==L"/system");
     require(!to_guest(std::wstring(root)+L"atic\\private-canary",root));

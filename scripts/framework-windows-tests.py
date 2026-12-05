@@ -2,7 +2,7 @@
 
 A passing component probe still does not establish lifecycle, rendering or UI.
 """
-import argparse,ctypes,hashlib,json,platform,subprocess,zipfile
+import shutil,argparse,ctypes,hashlib,json,platform,subprocess,zipfile
 from pathlib import Path
 
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -135,5 +135,7 @@ def main():
                 result['proof']=proof
         result['passed']=True
     except BaseException as e:result['error']=str(e);raise
-    finally:save()
+    finally:
+        # Never leave unverified staged files that a later engine run would mount.
+        shutil.rmtree(native/'runtime/system',ignore_errors=True);save()
 if __name__=='__main__':main()

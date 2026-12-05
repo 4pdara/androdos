@@ -20,6 +20,7 @@ inline bool path(JNIEnv* env,jstring value,std::wstring& result) {
     // Java's hosted Unix path vocabulary uses / on the worker's current volume.
     for(auto& c:result)if(c==L'/')c=L'\\';
     const auto mount_error=adr_system_mount::translate(result);
+    if(mount_error==ERROR_INVALID_NAME){jniThrowException(env,"java/lang/IllegalArgumentException","Ambiguous guest system path");return false;}
     if(mount_error){jniThrowException(env,"java/io/IOException","Cannot resolve the guest system mount");return false;}
     return true;
 }

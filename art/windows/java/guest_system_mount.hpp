@@ -42,7 +42,9 @@ inline const Root& root() {static const Root value;return value;}
 inline DWORD initialize() {return root().error;}
 inline DWORD translate(std::wstring& path) {
     const auto& mount=root();if(mount.error)return mount.error;
-    auto resolved=adr_system_path::to_host(path,mount.disk);if(resolved)path=std::move(*resolved);
+    auto resolved=adr_system_path::translate(path,mount.disk);
+    if(resolved.kind==adr_system_path::Mapping::rejected)return ERROR_INVALID_NAME;
+    if(resolved.kind==adr_system_path::Mapping::mapped)path=std::move(resolved.path);
     return ERROR_SUCCESS;
 }
 inline bool restore(std::wstring& canonical_disk_path) {
@@ -57,7 +59,13 @@ inline DWORD font_filename(std::string_view input,std::string& output) {
     if(!count)return GetLastError();
     std::wstring wide(count,L'\0');
     if(MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,input.data(),static_cast<int>(input.size()),wide.data(),count)!=count)return GetLastError();
-    const auto error=translate(wide);if(error)return error;
+    // The original Typeface file cache receives only font paths from the
+    // system configuration. Accept exactly paths inside the /system mount and
+    // refuse every other namespace (drive, UNC, device, stream, relative).
+    const auto& mount=root();if(mount.error)return mount.error;
+    auto resolved=adr_system_path::translate(wide,mount.disk);
+    if(resolved.kind!=adr_system_path::Mapping::mapped)return ERROR_ACCESS_DENIED;
+    wide=std::move(resolved.path);
     const auto size=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,wide.data(),static_cast<int>(wide.size()),nullptr,0,nullptr,nullptr);
     if(!size)return GetLastError();
     output.resize(size);

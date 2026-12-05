@@ -38,3 +38,17 @@ hosts. The original SystemFonts then reached `/system/etc/fonts.xml` and failed
 because `FileInputStream.available0()` had no Windows native. The owned-file
 service now implements the original FileInputStream natives (see
 `art/windows/java/OWNED-FILES.md`). No SystemFonts success is claimed yet.
+
+Security review (5 December 2026) hardening, pending Windows qualification:
+- The Typeface SkData file loader now accepts only paths inside the `/system`
+  mount. Drive, UNC, device, stream and relative names are refused before any
+  open, instead of being passed to the host file API.
+- Guest paths whose first component is a Windows alias of `system` (any other
+  case, trailing dots/spaces) and mount paths with components ending in a dot
+  or space, wildcard/control characters are rejected with
+  IllegalArgumentException instead of resolving to a different host directory.
+- The Windows test script removes the staged `runtime/system` directory after
+  each run, so later engine runs never mount leftover unverified files.
+Known remaining items: native ART `CanonicalPath` and other native openers do
+not use the mount; canonicalizing a missing `/system` file can return a host
+path when the runtime directory was given as an 8.3 short name.
