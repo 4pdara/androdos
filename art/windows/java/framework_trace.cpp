@@ -162,6 +162,26 @@ JNINativeMethod graphics_environment_methods[]={
     MAKE_JNI_NATIVE_METHOD("nativeToggleAngleAsSystemDriver","(Z)V",gfx_toggle_angle),
     MAKE_JNI_NATIVE_METHOD("hintActivityLaunch","()V",gfx_hint_launch)
 };
+// android.net.TrafficStats socket tags attribute traffic to an app or tag in
+// the kernel's eBPF accounting. Windows has no per-app traffic accounting, so
+// tags are accepted and not recorded; they grant and limit nothing. Sockets
+// themselves are A7 work. The library TrafficStats loads
+// (libframework-connectivity-tiramisu-jni.so) is bound to the engine.
+jint traffic_tag(JNIEnv*,jclass,jobject,jint,jint){return 0;}
+jint traffic_untag(JNIEnv*,jclass,jobject){return 0;}
+JNINativeMethod traffic_methods[]={
+    MAKE_JNI_NATIVE_METHOD("native_tagSocketFd","(Ljava/io/FileDescriptor;II)I",traffic_tag),
+    MAKE_JNI_NATIVE_METHOD("native_untagSocketFd","(Ljava/io/FileDescriptor;)I",traffic_untag)
+};
+// android.app.ActivityThread: heapprofd initialization for profileable apps
+// (no heap profiler on Windows yet) and the purge of pending native graphics
+// resources on low memory (no pending GPU resources before A5).
+void thread_heap_profiling(JNIEnv*,jobject){}
+void thread_purge_resources(JNIEnv*,jobject){}
+JNINativeMethod activity_thread_methods[]={
+    MAKE_JNI_NATIVE_METHOD("nInitZygoteChildHeapProfiling","()V",thread_heap_profiling),
+    MAKE_JNI_NATIVE_METHOD("nPurgePendingResources","()V",thread_purge_resources)
+};
 template<size_t N>bool bind(JNIEnv* env,const char* name,JNINativeMethod (&methods)[N]) {
     auto type=env->FindClass(name);if(!type)return false;
     const bool okay=env->RegisterNatives(type,methods,N)==JNI_OK;
@@ -179,5 +199,7 @@ bool AndroDosRegisterFrameworkTrace(JNIEnv* env) {
            bind(env,"android/graphics/HardwareRenderer",renderer_methods) &&
            bind(env,"com/android/internal/os/DebugStore",debug_methods) &&
            bind(env,"android/util/StatsLog",stats_methods) &&
-           bind(env,"android/os/GraphicsEnvironment",graphics_environment_methods);
+           bind(env,"android/os/GraphicsEnvironment",graphics_environment_methods) &&
+           bind(env,"android/net/TrafficStats",traffic_methods) &&
+           bind(env,"android/app/ActivityThread",activity_thread_methods);
 }
