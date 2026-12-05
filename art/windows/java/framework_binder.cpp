@@ -336,10 +336,9 @@ bool AndroDosCheckFrameworkServiceRegistry(JNIEnv* env) {
     // UnsatisfiedLinkError in Java, not crash the process (step 20).
     progress("REGISTRY",19);
     {
-        auto process_type=env->FindClass("android/os/Process");REGISTRY_CHECK(process_type);
-        auto arg_v0=env->GetStaticMethodID(process_type,"setArgV0Native","(Ljava/lang/String;)V");REGISTRY_CHECK(arg_v0);
-        jvalue name_value[1]{};name_value[0].l=step_name;
-        env->CallStaticVoidMethodA(process_type,arg_v0,name_value);
+        // There is no Binder driver, so a Binder thread pool is never joined.
+        auto join=env->GetStaticMethodID(internal,"joinThreadPool","()V");REGISTRY_CHECK(join);
+        env->CallStaticVoidMethodA(internal,join,nullptr);
         REGISTRY_CHECK(env->ExceptionCheck());
         auto missing=env->ExceptionOccurred();env->ExceptionClear();
         auto link_error=env->FindClass("java/lang/UnsatisfiedLinkError");REGISTRY_CHECK(link_error && env->IsInstanceOf(missing,link_error));

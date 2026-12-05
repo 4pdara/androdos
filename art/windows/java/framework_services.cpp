@@ -191,6 +191,13 @@ JNINativeMethod event_methods[]={
     MAKE_JNI_NATIVE_METHOD("readEvents","([ILjava/util/Collection;)V",event_read),
     MAKE_JNI_NATIVE_METHOD("readEventsOnWrapping","([IJLjava/util/Collection;)V",event_read_wrapping)
 };
+// android.os.Process.setArgV0Native: Linux rewrites argv[0] so tools such as
+// ps show the app's process name. A Windows process has no equivalent label;
+// the name is accepted and not applied.
+void process_set_argv0(JNIEnv*,jclass,jstring){}
+JNINativeMethod process_methods[]={
+    MAKE_JNI_NATIVE_METHOD("setArgV0Native","(Ljava/lang/String;)V",process_set_argv0)
+};
 template<size_t N>bool bind(JNIEnv* env,const char* name,const JNINativeMethod (&methods)[N]) {
     auto type=env->FindClass(name);if(!type)return false;
     const bool okay=env->RegisterNatives(type,methods,N)==JNI_OK;
@@ -201,7 +208,8 @@ bool AndroDosRegisterFrameworkServices(JNIEnv* env) {
     return initialize_clocks() && bind(env,"android/os/SystemProperties",property_methods) &&
            bind(env,"android/os/SystemClock",clock_methods) &&
            bind(env,"android/util/Log",log_methods) &&
-           bind(env,"android/util/EventLog",event_methods);
+           bind(env,"android/util/EventLog",event_methods) &&
+           bind(env,"android/os/Process",process_methods);
 }
 
 bool AndroDosCheckFrameworkServices(JNIEnv* env) {
