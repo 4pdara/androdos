@@ -1,13 +1,13 @@
 # AndroDos — handoff to Codex
 
-## Strategic decision pending — 5 December 2026
+## Strategic review and owner decision — 5 December 2026
 
-Read `docs/STRATEGY-REVIEW-2026-12-05.md` first. It recommends moving the
-product path to an AOSP x86_64 image built from source inside a lightweight
-Windows Hypervisor Platform VM, keeping this Windows-native ART/Framework port
-as a research branch. The current direction has no plan for system_server,
-Binder, a Linux syscall layer for NDK code, GPU or JIT/AOT. The owner has not
-decided yet; until then, continue the current SystemFonts/Activity work.
+`docs/STRATEGY-REVIEW-2026-12-05.md` recommended a VM-based AOSP product path.
+**The owner decided to continue the current Windows-native path** (no VM).
+Keep working component by component. The plan now explicitly lists the
+architecture work that the current path still needs (see `docs/RELEASE-X64.md`,
+"Architecture work required by the Windows-native path"). Do not reopen the VM
+question without the owner.
 
 ## Qualified signed Java raster and image decoding — continue to real Activity/UI
 

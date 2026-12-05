@@ -12,7 +12,7 @@ completed in that time. An unmet mandatory gate means no public release.
 
 **5 December review:** the 9 December date is not reachable for ordinary apps on
 the current path. See [STRATEGY-REVIEW-2026-12-05.md](STRATEGY-REVIEW-2026-12-05.md)
-for the recommended VM-based product path, pending the owner's decision.
+for the analysis. The owner decided to continue the Windows-native path.
 
 ## Milestones and observable acceptance
 
@@ -63,3 +63,22 @@ The next engine boundary is an ordinary Java/Kotlin Activity: framework class/AP
 lifecycle, drawing/input, persistent storage and the required OS/JNI services.
 General app compatibility, Google services, physical x64 reference hardware,
 installer/signing and stability are still mandatory before distribution.
+
+## Architecture work required by the Windows-native path
+
+Added 5 December 2026 after the strategy review. These items had no plan before.
+Each needs a design document and a first Windows acceptance before M2 can pass.
+
+| Area | Required work | First acceptance |
+| --- | --- | --- |
+| A1: Activity host | Drive original `ActivityThread`/`Instrumentation` lifecycle for one APK in-process: an in-process stand-in for the ActivityManager/WindowManager/PackageManager calls the app process makes, built on the original Framework classes. Binder transactions stay in-process; no cross-process Binder yet. | Signed APK reaches `onCreate`/`onStart`/`onResume`/`onPause`/`onDestroy` in AppContainer |
+| A2: Window and input | Present a Framework `Surface`/`ViewRootImpl` frame in a Windows window; translate Win32 mouse/keyboard/IME (including Hebrew) into `MotionEvent`/`KeyEvent`. | A `TextView`/`Button` layout draws in a Windows window and a click/typed Hebrew text reaches the app |
+| A3: Persistence and package identity | Per-app data directory under the AppContainer, `Context.getFilesDir`/`SharedPreferences`/SQLite, package UID mapping. | Data survives app close and Windows restart |
+| A4: NDK syscall layer | Decide and design how app `.so` files reach the OS: bionic built against an AndroDos syscall table (futex, mmap, epoll, signals, `/proc` subset), not raw Linux syscalls. | An NDK library using pthreads, mmap and files runs from a Java APK through `System.loadLibrary` |
+| A5: GPU | GLES through ANGLE/D3D11 for HWUI and apps (CPU raster remains the fallback). | HWUI GPU pipeline draws a frame on Windows |
+| A6: Performance | ART JIT or AOT (dex2oat) on Windows x64 instead of the switch interpreter only. | Measured startup/frame time for the app matrix |
+| A7: Network, WebView, media | Sockets/DNS/TLS through Windows, then WebView and codecs. | HTTPS request from Java; later Nextcloud/NewPipe flows |
+| A8: ARM-only apps, Google services | Separate decisions; unchanged from the sections above. | — |
+
+Order: finish SystemFonts, then A1 → A2 → A3 (this is M2 with Markor), then A7,
+A4, A5, A6. Every step still needs actual Windows evidence.
