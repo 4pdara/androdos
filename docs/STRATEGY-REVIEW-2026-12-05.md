@@ -5,7 +5,7 @@ Android רגילות על Windows x64, כולל ממשק, קלט, אחסון, ר
 זו המלצה הנדסית. ההחלטה על שינוי כיוון היא של בעל הפרויקט.
 
 **החלטת בעל הפרויקט (5 בדצמבר 2026): שני מסלולים במקביל.** קונטיינר Android מעל WSL2
-כמסלול המוצר ([CONTAINER-TRACK.md](CONTAINER-TRACK.md)), והפורט הישיר כמסלול מחקר ([RELEASE-X64.md](RELEASE-X64.md)).
+כמסלול המוצר (הועבר לריפו נפרד: [4pdara/androdos-ver.wsl2](https://github.com/4pdara/androdos-ver.wsl2), תוכנית ב־docs/PLAN.md), והפורט הישיר כמסלול מחקר ([RELEASE-X64.md](RELEASE-X64.md)).
 
 ## הדרך הנוכחית
 

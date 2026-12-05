@@ -4,7 +4,7 @@
 
 After `docs/STRATEGY-REVIEW-2026-12-05.md`, the owner decided to run **both**:
 - **Product track C:** an Android container (Waydroid/Lepton style) on the WSL2
-  kernel shipped with Windows. Plan: `docs/CONTAINER-TRACK.md` (C1-C7).
+  kernel shipped with Windows. Plan and code moved to https://github.com/4pdara/androdos-ver.wsl2 (`docs/PLAN.md`, C1-C7); this repository keeps only the independent engine.
 - **Research track A:** this Windows-native ART/Framework port, continued with
   the architecture plan A1-A8 in `docs/RELEASE-X64.md`. A1 design:
   `art/framework/ACTIVITY-HOST.md`.

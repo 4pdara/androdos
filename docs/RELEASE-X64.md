@@ -13,7 +13,7 @@ completed in that time. An unmet mandatory gate means no public release.
 **5 December review:** the 9 December date is not reachable for ordinary apps on
 the current path. See [STRATEGY-REVIEW-2026-12-05.md](STRATEGY-REVIEW-2026-12-05.md)
 for the analysis. The owner decided to run two tracks: an Android container on
-WSL2 as the product track ([CONTAINER-TRACK.md](CONTAINER-TRACK.md)) and this
+WSL2 as the product track (moved to its own repository, [4pdara/androdos-ver.wsl2](https://github.com/4pdara/androdos-ver.wsl2), plan in docs/PLAN.md) and this
 Windows-native path as the research track.
 
 ## Milestones and observable acceptance
