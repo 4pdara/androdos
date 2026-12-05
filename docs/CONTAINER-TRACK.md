@@ -95,6 +95,24 @@ repository key must match fingerprint `7CE0331F71E0A238BB1002D70E406D181DCEE19C`
 (verified against the signed `InRelease`), and the `.deb` must match its locked
 SHA-256. A local build on 5 December 2026 produced 430 packages and a 313 MB
 tar; a build-only proxy CA was removed from the image and checked absent.
-Workflow `wsl-rootfs.yml` repeats the build in CI. Package versions from the
+Workflow `wsl-rootfs.yml` repeated the build in CI (run 47566370972 at
+`538393f`, success): 430 packages, `rootfs_sha256`
+`936089b9bf1e423de6d1c22ac6975721aea1b557e21852f02fc6cd5becf6beb4`,
+313,582,954 bytes, no build CA. Package versions from the
 Ubuntu archive are recorded (`packages.tsv`) but not yet pinned to a snapshot.
 Import into WSL2 and container start are not yet verified.
+
+## C3 status
+
+`wsl/images/images.lock.json` locks the Waydroid LineageOS 20 (Android 13)
+x86_64 images: system `lineage-20.0-20260927-VANILLA` and vendor
+`lineage-20.0-20261022-MAINLINE` (the vendor variant for mainline kernels such
+as WSL2). Size and SHA-256 are copied from the official OTA index.
+`scripts/wsl-images-fetch.py` downloads both, checks size and hash, re-checks
+the OTA index with `--check-ota-index`, extracts `system.img`/`vendor.img` and
+writes a tar for `/usr/share/waydroid-extra/images`, so the first start can run
+`waydroid init -i` without network. A local vendor-only run on 5 December 2026
+matched the lock (`vendor.img` SHA-256
+`c49c75c0e703bac7f1495e6db0e9232390a6539b3d732999dd601c63cb01bdd3`). Workflow
+`wsl-images.yml` fetches both images in CI. Booting to
+`sys.boot_completed=1` needs real WSL2 and is not verified.
