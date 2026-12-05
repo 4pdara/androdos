@@ -191,6 +191,22 @@ jstring Linux_getenv(JNIEnv* env,jobject,jstring name) {
     if(received>=size){jniThrowIOException(env,EAGAIN);return nullptr;}
     return env->NewString(reinterpret_cast<const jchar*>(value.data()),static_cast<jsize>(received));
 }
+// setenv changes this process's Win32 environment block, the same one getenv
+// reads. As POSIX: EINVAL for an empty name or one containing '=', and an
+// existing value is kept when overwrite is false.
+void Linux_setenv(JNIEnv* env,jobject,jstring name,jstring value,jboolean overwrite) {
+    if(!name || !value){jniThrowNullPointerException(env,"environment");return;}
+    auto text=[&](jstring source,std::wstring& result){
+        const auto* data=env->GetStringChars(source,nullptr);if(!data)return false;
+        result.assign(reinterpret_cast<const wchar_t*>(data),env->GetStringLength(source));
+        env->ReleaseStringChars(source,data);return true;
+    };
+    std::wstring key,content;if(!text(name,key) || !text(value,content))return;
+    if(key.empty() || key.find(L'=')!=std::wstring::npos || key.find(L'\0')!=std::wstring::npos ||
+       content.find(L'\0')!=std::wstring::npos){adr_java::errno_exception(env,"setenv",kEINVAL);return;}
+    if(!overwrite && (GetEnvironmentVariableW(key.c_str(),nullptr,0)!=0 || GetLastError()!=ERROR_ENVVAR_NOT_FOUND))return;
+    if(!SetEnvironmentVariableW(key.c_str(),content.c_str()))adr_java::errno_exception(env,"setenv",kENOMEM);
+}
 jobject Linux_uname(JNIEnv* env,jobject) {
     using Version=LONG(WINAPI*)(PRTL_OSVERSIONINFOW);
     auto version=reinterpret_cast<Version>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"),"RtlGetVersion"));
@@ -226,6 +242,7 @@ JNINativeMethod methods[]={
     CRITICAL_NATIVE_METHOD(Linux,nativeGetpid,"()I"),
     NATIVE_METHOD(Linux,getpwuid,"(I)Landroid/system/StructPasswd;"),
     NATIVE_METHOD(Linux,getenv,"(Ljava/lang/String;)Ljava/lang/String;"),
+    NATIVE_METHOD(Linux,setenv,"(Ljava/lang/String;Ljava/lang/String;Z)V"),
     NATIVE_METHOD(Linux,uname,"()Landroid/system/StructUtsname;")
 };
 }

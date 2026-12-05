@@ -124,6 +124,14 @@ public final class HostActivityLauncher {
             info.versionName = parsed.mVersionName;
             info.setLongVersionCode(parsed.getLongVersionCode());
             info.activities = new ActivityInfo[] {launcher};
+            // installd's part: the app's private data directory exists before the app starts.
+            try {
+                android.system.Os.mkdir(dataDirectory, 0700);
+            } catch (android.system.ErrnoException e) {
+                if (e.errno != android.system.OsConstants.EEXIST) {
+                    throw new IllegalStateException("Cannot create the app data directory", e);
+                }
+            }
             application = app;
             activity = launcher;
             configuration = configuration();
