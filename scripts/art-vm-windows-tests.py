@@ -70,6 +70,8 @@ def main():
         result['nio_basic_metadata_verified']=True
         require('ANDRODOS_JAVA_FILES=read-seek-pread-close-quota-and-stale-ID-checked' in process.stderr,'Missing actual owned-file lifetime and I/O proof')
         result['owned_read_only_files_verified']=True
+        require('ANDRODOS_JAVA_FILE_STREAMS=available-skip-EOF-range-and-closed-checked' in process.stderr,'Missing original FileInputStream available/skip proof')
+        result['file_input_stream_natives_verified']=True
         require('ANDRODOS_JAVA_MAP=read-only-offset-lifetime-quota-and-unowned-unmap-checked' in process.stderr,'Missing actual owned mapping lifetime and rejection proof')
         result['owned_read_only_mappings_verified']=True
         require('ANDRODOS_JAVA_ZIP=high-pointer-zlib-and-raw-roundtrip-corrupt-rejection' in process.stderr,'Missing actual high-address zlib/raw ZIP pointer regression proof')

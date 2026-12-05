@@ -31,3 +31,10 @@ namespace/traversal controls, native Windows write/create denial, and VM shutdow
 on both Windows x64 hosts. It must reject XML initialization recovery errors.
 This still does not establish TextView, Activity lifecycle, windows, input,
 ordinary APK support, Google services, clean-machine compatibility or deployment.
+
+First full attempt: run 47251037411 at 80680fd built the native bundle and
+passed all earlier Framework, resource, graphics, image and text stages on both
+hosts. The original SystemFonts then reached `/system/etc/fonts.xml` and failed
+because `FileInputStream.available0()` had no Windows native. The owned-file
+service now implements the original FileInputStream natives (see
+`art/windows/java/OWNED-FILES.md`). No SystemFonts success is claimed yet.

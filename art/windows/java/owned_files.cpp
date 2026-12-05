@@ -254,6 +254,59 @@ jint channel_unmap(JNIEnv* env,jclass,jlong address,jlong length) {
     if(error){channel_error(env,"unmap view",error);return -1;}
     return 0;
 }
+// Original java.io.FileInputStream natives (libcore FileInputStream.c) for
+// owned regular files. Android opens these streams through IoBridge, so the
+// stream's FileDescriptor already names an owned-table entry. Standard streams
+// and unknown IDs are rejected as closed: this profile has no pipe skipping.
+std::shared_ptr<Entry> stream_entry(JNIEnv* env,jobject stream) {
+    auto type=env->GetObjectClass(stream);if(!type)return {};
+    auto field=env->GetFieldID(type,"fd","Ljava/io/FileDescriptor;");env->DeleteLocalRef(type);if(!field)return {};
+    auto fd=env->GetObjectField(stream,field);
+    if(!fd){jniThrowException(env,"java/io/IOException","Stream Closed");return {};}
+    auto entry=lookup(env,fd,"stream",true);env->DeleteLocalRef(fd);return entry;
+}
+// Reads the current position and, when requested, the file size while the
+// entry's position lock is held so concurrent reads cannot interleave.
+bool stream_position(JNIEnv* env,Entry& entry,LARGE_INTEGER& position,LARGE_INTEGER* size) {
+    if(entry.closing.load(std::memory_order_acquire)){jniThrowException(env,"java/io/IOException","Stream Closed");return false;}
+    LARGE_INTEGER zero{};
+    if(!SetFilePointerEx(entry.handle,zero,&position,FILE_CURRENT)){channel_error(env,"stream position",GetLastError());return false;}
+    if(size && !GetFileSizeEx(entry.handle,size)){channel_error(env,"stream size",GetLastError());return false;}
+    return true;
+}
+jlong FileInputStream_length0(JNIEnv* env,jobject stream) {
+    auto entry=stream_entry(env,stream);if(!entry)return -1;
+    std::lock_guard<std::mutex> guard(entry->position);LARGE_INTEGER position{},size{};
+    return stream_position(env,*entry,position,&size)?size.QuadPart:-1;
+}
+jlong FileInputStream_position0(JNIEnv* env,jobject stream) {
+    auto entry=stream_entry(env,stream);if(!entry)return -1;
+    std::lock_guard<std::mutex> guard(entry->position);LARGE_INTEGER position{};
+    return stream_position(env,*entry,position,nullptr)?position.QuadPart:-1;
+}
+jlong FileInputStream_skip0(JNIEnv* env,jobject stream,jlong count) {
+    auto entry=stream_entry(env,stream);if(!entry)return 0;
+    std::lock_guard<std::mutex> guard(entry->position);LARGE_INTEGER current{};
+    if(!stream_position(env,*entry,current,nullptr))return 0;
+    // Like lseek(SEEK_CUR), reject a target before the start or past the
+    // signed 64-bit range instead of letting the addition wrap.
+    if((count<0 && current.QuadPart<-count) || (count>0 && current.QuadPart>std::numeric_limits<jlong>::max()-count)) {
+        jniThrowException(env,"java/io/IOException","Seek error: target outside the owned file range");return 0;
+    }
+    LARGE_INTEGER move{},result{};move.QuadPart=count;
+    if(!SetFilePointerEx(entry->handle,move,&result,FILE_CURRENT)){channel_error(env,"skip",GetLastError());return 0;}
+    return result.QuadPart-current.QuadPart;
+}
+jint FileInputStream_available0(JNIEnv* env,jobject stream) {
+    auto entry=stream_entry(env,stream);if(!entry)return 0;
+    std::lock_guard<std::mutex> guard(entry->position);LARGE_INTEGER position{},size{};
+    if(!stream_position(env,*entry,position,&size))return 0;
+    // FIONREAD semantics for a regular file: remaining bytes, 0 past EOF,
+    // clamped to INT_MAX.
+    const auto remaining=size.QuadPart-position.QuadPart;
+    if(remaining<=0)return 0;
+    return static_cast<jint>(std::min<jlong>(remaining,std::numeric_limits<jint>::max()));
+}
 // NativeThread defines -1 as the platform mode without POSIX thread signals.
 // Like the OpenJDK Windows backend, this mapped-only channel profile uses that
 // mode. Owned file close separately cancels its Windows handle's pending I/O.
@@ -290,4 +343,11 @@ void AndroDosRegisterOwnedFiles(JNIEnv* env) {
     jniRegisterNativeMethods(env,"sun/nio/fs/AndroDosFileSystemProvider",provider,NELEM(provider));
     JNINativeMethod threads[]={MAKE_JNI_NATIVE_METHOD("current","()J",channel_thread),MAKE_JNI_NATIVE_METHOD("signal","(J)V",channel_signal)};
     jniRegisterNativeMethods(env,"sun/nio/ch/NativeThread",threads,NELEM(threads));
+    JNINativeMethod streams[]={
+        NATIVE_METHOD(FileInputStream,length0,"()J"),
+        NATIVE_METHOD(FileInputStream,position0,"()J"),
+        NATIVE_METHOD(FileInputStream,skip0,"(J)J"),
+        NATIVE_METHOD(FileInputStream,available0,"()I")
+    };
+    jniRegisterNativeMethods(env,"java/io/FileInputStream",streams,NELEM(streams));
 }

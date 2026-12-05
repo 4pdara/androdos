@@ -213,6 +213,45 @@ bool check_owned_files(JNIEnv* env,jstring name,jlong expected_size) {
     std::fputs("ANDRODOS_JAVA_FILES=read-seek-pread-close-quota-and-stale-ID-checked\n",stderr);std::fflush(stderr);return true;
 #undef OWNED_CHECK
 }
+// The original FileInputStream natives used by InputStreamReader/StreamDecoder
+// (available) and by skip(). Expected values follow FIONREAD/lseek semantics.
+bool check_file_input_stream(JNIEnv* env,jstring name,jlong expected_size) {
+#define STREAM_CHECK(value) do {if(!(value)){std::fprintf(stderr,"ANDRODOS_FILE_STREAM_FAILURE_LINE=%d\n",__LINE__);if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();}return false;}}while(false)
+    auto expected_io_error=[&]() {
+        if(!env->ExceptionCheck())return false;
+        auto error=env->ExceptionOccurred();env->ExceptionClear();auto type=env->FindClass("java/io/IOException");if(!type)return false;
+        const bool result=env->IsInstanceOf(error,type);env->DeleteLocalRef(error);env->DeleteLocalRef(type);return result && !env->ExceptionCheck();
+    };
+    STREAM_CHECK(expected_size>16 && expected_size<0x7fffffff);
+    auto type=env->FindClass("java/io/FileInputStream");STREAM_CHECK(type && !env->ExceptionCheck());
+    auto constructor=env->GetMethodID(type,"<init>","(Ljava/lang/String;)V");
+    auto available=env->GetMethodID(type,"available","()I");auto skip=env->GetMethodID(type,"skip","(J)J");
+    auto read=env->GetMethodID(type,"read","()I");auto close=env->GetMethodID(type,"close","()V");
+    STREAM_CHECK(constructor && available && skip && read && close && !env->ExceptionCheck());
+    jvalue open_args[1]{};open_args[0].l=name;
+    auto stream=env->NewObjectA(type,constructor,open_args);STREAM_CHECK(stream && !env->ExceptionCheck());
+    const auto size=static_cast<jint>(expected_size);
+    STREAM_CHECK(env->CallIntMethodA(stream,available,nullptr)==size && !env->ExceptionCheck());
+    STREAM_CHECK(env->CallIntMethodA(stream,read,nullptr)=='P' && !env->ExceptionCheck());
+    STREAM_CHECK(env->CallIntMethodA(stream,available,nullptr)==size-1 && !env->ExceptionCheck());
+    jvalue amount[1]{};amount[0].j=1;
+    STREAM_CHECK(env->CallLongMethodA(stream,skip,amount)==1 && !env->ExceptionCheck());
+    STREAM_CHECK(env->CallIntMethodA(stream,read,nullptr)==3 && !env->ExceptionCheck());
+    amount[0].j=-3;STREAM_CHECK(env->CallLongMethodA(stream,skip,amount)==-3 && !env->ExceptionCheck());
+    STREAM_CHECK(env->CallIntMethodA(stream,read,nullptr)=='P' && !env->ExceptionCheck());
+    amount[0].j=-2;env->CallLongMethodA(stream,skip,amount);STREAM_CHECK(expected_io_error());
+    STREAM_CHECK(env->CallIntMethodA(stream,available,nullptr)==size-1 && !env->ExceptionCheck());
+    amount[0].j=0x7fffffffffffffffLL;env->CallLongMethodA(stream,skip,amount);STREAM_CHECK(expected_io_error());
+    amount[0].j=expected_size+15;STREAM_CHECK(env->CallLongMethodA(stream,skip,amount)==expected_size+15 && !env->ExceptionCheck());
+    STREAM_CHECK(env->CallIntMethodA(stream,available,nullptr)==0 && !env->ExceptionCheck());
+    STREAM_CHECK(env->CallIntMethodA(stream,read,nullptr)==-1 && !env->ExceptionCheck());
+    env->CallVoidMethodA(stream,close,nullptr);STREAM_CHECK(!env->ExceptionCheck());
+    env->CallIntMethodA(stream,available,nullptr);STREAM_CHECK(expected_io_error());
+    amount[0].j=1;env->CallLongMethodA(stream,skip,amount);STREAM_CHECK(expected_io_error());
+    env->DeleteLocalRef(stream);env->DeleteLocalRef(type);
+    std::fputs("ANDRODOS_JAVA_FILE_STREAMS=available-skip-EOF-range-and-closed-checked\n",stderr);std::fflush(stderr);return true;
+#undef STREAM_CHECK
+}
 }
 
 // Called only in an engine worker after the parent and worker validate the
@@ -300,6 +339,7 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunTest(
     for(auto ref:nio_refs)env->DeleteLocalRef(ref);
     std::fputs("ANDRODOS_JAVA_NIO=Windows-basic-metadata-checked\n",stderr);std::fflush(stderr);
     CHECK_TEST(check_owned_files(env,file_name,java_length) && !clear_exception());
+    CHECK_TEST(check_file_input_stream(env,file_name,java_length) && !clear_exception());
     CHECK_TEST(check_zip_streams(env,java_length) && !clear_exception());
     CHECK_TEST(check_host_digests(env,java_length) && !clear_exception());
     CHECK_TEST(check_directory_lists(env,file_class,file_constructor,file) && !clear_exception());

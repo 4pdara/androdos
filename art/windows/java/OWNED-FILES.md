@@ -40,3 +40,16 @@ handle after file close. The acceptance requires offset reads, managed write
 rejection, quota exhaustion/release, post-close mapping lifetime and rejection
 of wrong addresses/lengths. NativeThread uses the documented Windows/Java -1
 mode without POSIX signals; other channel I/O remains unsupported.
+
+Original `java.io.FileInputStream` natives (`available0`, `skip0`, `length0`,
+`position0`) are registered against the same owned table. Android opens these
+streams through IoBridge, so the stream descriptor is always an owned ID; the
+standard streams and unknown IDs throw IOException. `available0` follows the
+original FIONREAD regular-file result (remaining bytes, 0 past EOF, clamped to
+INT_MAX). `skip0` follows `lseek(SEEK_CUR)`: skipping past EOF is allowed, a
+target before the start or beyond the signed 64-bit range is rejected without
+moving the position. Pipe/manual skipping is not part of this profile.
+Windows run 47251037411 at 80680fd exposed the missing `available0` when
+StreamDecoder/KXmlParser read `/system/etc/fonts.xml` during original
+`Typeface.<clinit>`. The signed-Java acceptance now requires
+`ANDRODOS_JAVA_FILE_STREAMS`; this is pending Windows qualification.
