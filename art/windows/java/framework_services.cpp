@@ -248,6 +248,18 @@ JNINativeMethod process_methods[]={
     MAKE_JNI_NATIVE_METHOD("setThreadPriority","(I)V",process_set_own_priority),
     MAKE_JNI_NATIVE_METHOD("getThreadPriority","(I)I",process_get_priority)
 };
+// com.android.internal.os.ClassLoaderFactory: on a device libnativeloader
+// creates a linker namespace that limits which .so files an app class loader
+// may open. Windows has no linker namespaces. The Windows ART loader accepts
+// only absolute paths or the engine's own library names, and the AppContainer
+// limits what the process can read; loading an APK's own native libraries is
+// A4 work. Creating the namespace therefore succeeds (null: no error).
+jstring classloader_namespace(JNIEnv*,jclass,jobject,jint,jstring,jstring,jboolean,jstring,jstring){return nullptr;}
+JNINativeMethod classloader_methods[]={
+    MAKE_JNI_NATIVE_METHOD("createClassloaderNamespace",
+        "(Ljava/lang/ClassLoader;ILjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+        classloader_namespace)
+};
 template<size_t N>bool bind(JNIEnv* env,const char* name,const JNINativeMethod (&methods)[N]) {
     auto type=env->FindClass(name);if(!type)return false;
     const bool okay=env->RegisterNatives(type,methods,N)==JNI_OK;
@@ -262,6 +274,7 @@ bool AndroDosRegisterFrameworkServices(JNIEnv* env) {
            bind(env,"android/util/Log",log_methods) &&
            bind(env,"android/util/EventLog",event_methods) &&
            bind(env,"android/os/Process",process_methods) &&
+           bind(env,"com/android/internal/os/ClassLoaderFactory",classloader_methods) &&
            AndroDosRegisterFrameworkTrace(env) &&
            AndroDosRegisterFrameworkSharedMemory(env);
 }
