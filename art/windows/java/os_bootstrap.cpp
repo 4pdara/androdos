@@ -95,6 +95,43 @@ jboolean Linux_access(JNIEnv* env,jobject,jstring name,jint mode) {
     if(file.handle==INVALID_HANDLE_VALUE){adr_java::errno_exception(env,"access",adr_java::error(GetLastError()));return JNI_FALSE;}
     return JNI_TRUE;
 }
+// App-private directories (A3, first part). Paths resolve exactly as stat and
+// open do, including the read-only /system mount. Windows decides every
+// write: the AppContainer's ACLs allow it only under the app's own data
+// directory, so mkdir elsewhere fails with EACCES. The engine adds no rights.
+// POSIX modes and owners do not exist on Windows; access comes from the
+// directory ACL the AppContainer inherits, so chmod and chown only confirm
+// that the path exists. Extended attributes are not offered (ENOTSUP).
+bool data_path(JNIEnv* env,jstring name,const char* operation,std::wstring& path) {
+    if(!adr_java::path(env,name,path))return false;
+    const auto path_error=adr_java::absolute_path(path);
+    if(path_error){adr_java::errno_exception(env,operation,adr_java::error(path_error));return false;}
+    if(path.size()<3 || !iswalpha(path[0]) || path[1]!=L':' || path[2]!=L'\\') {
+        adr_java::errno_exception(env,operation,kENOTSUP);return false;
+    }
+    path=L"\\\\?\\"+path;return true;
+}
+void Linux_mkdir(JNIEnv* env,jobject,jstring name,jint mode) {
+    if(mode&~07777){adr_java::errno_exception(env,"mkdir",kEINVAL);return;}
+    std::wstring path;if(!data_path(env,name,"mkdir",path))return;
+    if(!CreateDirectoryW(path.c_str(),nullptr)) {
+        const auto code=GetLastError();
+        adr_java::errno_exception(env,"mkdir",code==ERROR_ALREADY_EXISTS || code==ERROR_FILE_EXISTS ? kEEXIST : adr_java::error(code));
+    }
+}
+void existing_path(JNIEnv* env,jstring name,const char* operation) {
+    std::wstring path;if(!data_path(env,name,operation,path))return;
+    adr_java::File file;file.handle=CreateFileW(path.c_str(),FILE_READ_ATTRIBUTES,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
+        nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS,nullptr);
+    if(file.handle==INVALID_HANDLE_VALUE)adr_java::errno_exception(env,operation,adr_java::error(GetLastError()));
+}
+void Linux_chmod(JNIEnv* env,jobject,jstring name,jint mode) {
+    if(mode&~07777){adr_java::errno_exception(env,"chmod",kEINVAL);return;}
+    existing_path(env,name,"chmod");
+}
+void Linux_chown(JNIEnv* env,jobject,jstring name,jint,jint){existing_path(env,name,"chown");}
+void Linux_setxattr(JNIEnv* env,jobject,jstring,jstring,jbyteArray,jint){unsupported(env,"setxattr");}
+jbyteArray Linux_getxattr(JNIEnv* env,jobject,jstring,jstring){unsupported(env,"getxattr");return nullptr;}
 jint Linux_writeBytes(JNIEnv* env,jobject,jobject java_fd,jobject data,jint offset,jint count) {
     if(!java_fd || !data){jniThrowNullPointerException(env,"standard stream write");return -1;}
     auto type=env->FindClass("java/io/FileDescriptor");if(!type)return -1;
@@ -179,6 +216,11 @@ JNINativeMethod methods[]={
     NATIVE_METHOD(Linux,sysconf,"(I)J"),
     NATIVE_METHOD(Linux,stat,"(Ljava/lang/String;)Landroid/system/StructStat;"),
     NATIVE_METHOD(Linux,access,"(Ljava/lang/String;I)Z"),
+    NATIVE_METHOD(Linux,mkdir,"(Ljava/lang/String;I)V"),
+    NATIVE_METHOD(Linux,chmod,"(Ljava/lang/String;I)V"),
+    NATIVE_METHOD(Linux,chown,"(Ljava/lang/String;II)V"),
+    NATIVE_METHOD(Linux,setxattr,"(Ljava/lang/String;Ljava/lang/String;[BI)V"),
+    NATIVE_METHOD(Linux,getxattr,"(Ljava/lang/String;Ljava/lang/String;)[B"),
     CRITICAL_NATIVE_METHOD(Linux,nativeGetuid,"()I"),
     CRITICAL_NATIVE_METHOD(Linux,nativeGettid,"()I"),
     CRITICAL_NATIVE_METHOD(Linux,nativeGetpid,"()I"),
