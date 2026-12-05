@@ -205,13 +205,15 @@ template<size_t N>bool bind(JNIEnv* env,const char* name,const JNINativeMethod (
 }
 }
 bool AndroDosRegisterFrameworkTrace(JNIEnv*);
+bool AndroDosRegisterFrameworkSharedMemory(JNIEnv*);
 bool AndroDosRegisterFrameworkServices(JNIEnv* env) {
     return initialize_clocks() && bind(env,"android/os/SystemProperties",property_methods) &&
            bind(env,"android/os/SystemClock",clock_methods) &&
            bind(env,"android/util/Log",log_methods) &&
            bind(env,"android/util/EventLog",event_methods) &&
            bind(env,"android/os/Process",process_methods) &&
-           AndroDosRegisterFrameworkTrace(env);
+           AndroDosRegisterFrameworkTrace(env) &&
+           AndroDosRegisterFrameworkSharedMemory(env);
 }
 
 bool AndroDosCheckFrameworkServices(JNIEnv* env) {

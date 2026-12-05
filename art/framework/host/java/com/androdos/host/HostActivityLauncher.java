@@ -35,7 +35,11 @@ import android.os.Looper;
 import android.os.RemoteException;
 import android.window.ActivityWindowInfo;
 
+import com.android.internal.os.ApplicationSharedMemory;
+
 import java.io.File;
+import java.io.FileDescriptor;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -62,6 +66,8 @@ public final class HostActivityLauncher {
     private static IApplicationThread thread;
     private static IBinder token;
     private static Handler main;
+    // System side of ApplicationSharedMemory, kept for the life of the process.
+    private static ApplicationSharedMemory sharedMemory;
     private static String state = "new";
     private static String failure;
     private static boolean finished;
@@ -162,17 +168,25 @@ public final class HostActivityLauncher {
     }
 
     static void attached(IApplicationThread client, long startSeq) throws RemoteException {
+        FileDescriptor sharedReadOnly;
         synchronized (LOCK) {
             require("prepared");
             thread = client;
             state = "binding";
+            // As system_server does: create the region, pass the app a read-only descriptor.
+            sharedMemory = ApplicationSharedMemory.create();
+            try {
+                sharedReadOnly = sharedMemory.getReadOnlyFileDescriptor();
+            } catch (IOException e) {
+                throw new IllegalStateException("ApplicationSharedMemory descriptor", e);
+            }
         }
         Bundle coreSettings = new Bundle();
         client.bindApplication(application.processName, new ApplicationInfo(application), null, null, false,
                 ProviderInfoList.fromList(Collections.<ProviderInfo>emptyList()), null, null, null, null, null,
                 0, false, false, false, false, new Configuration(configuration),
                 CompatibilityInfo.DEFAULT_COMPATIBILITY_INFO, null, coreSettings, "unknown", null, null,
-                new long[0], new long[0], null, null, 0L, 0L);
+                new long[0], new long[0], null, sharedReadOnly, 0L, 0L);
     }
 
     static void applicationBound(long startSeq) {
