@@ -1,0 +1,317 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.androdos.host;
+
+import android.app.Activity;
+import android.app.ActivityManager;
+import android.app.ActivityThread;
+import android.app.Application;
+import android.app.IApplicationThread;
+import android.app.WindowConfiguration;
+import android.app.servertransaction.ClientTransaction;
+import android.app.servertransaction.ClientTransactionItem;
+import android.app.servertransaction.DestroyActivityItem;
+import android.app.servertransaction.LaunchActivityItem;
+import android.app.servertransaction.PauseActivityItem;
+import android.app.servertransaction.ResumeActivityItem;
+import android.app.servertransaction.StopActivityItem;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageParser;
+import android.content.pm.ProviderInfo;
+import android.content.pm.ProviderInfoList;
+import android.content.pm.pkg.FrameworkPackageUserState;
+import android.content.res.CompatibilityInfo;
+import android.content.res.Configuration;
+import android.graphics.Rect;
+import android.os.Binder;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.LocaleList;
+import android.os.Looper;
+import android.os.RemoteException;
+import android.window.ActivityWindowInfo;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * The system side of one app launch (A1 step 3, art/framework/ACTIVITY-HOST.md).
+ *
+ * <p>The engine constructs the original {@code ActivityThread} and calls its
+ * original {@code attach(false, seq)}. That calls
+ * {@link HostActivityManager#attachApplication}, which arrives here: the host
+ * then calls the original {@code IApplicationThread.bindApplication} with facts
+ * the original {@code PackageParser} read from the APK, and after
+ * {@code finishAttachApplication} schedules original {@code ClientTransaction}s
+ * (launch+resume, then pause, stop and destroy) as the app reports each state
+ * through {@link HostActivityClientController}. Nothing here calls an Activity
+ * lifecycle method directly.
+ */
+public final class HostActivityLauncher {
+    private static final long TIMEOUT_MS = 60_000;
+    private static final Object LOCK = new Object();
+    private static ApplicationInfo application;
+    private static ActivityInfo activity;
+    private static Configuration configuration;
+    private static IApplicationThread thread;
+    private static IBinder token;
+    private static Handler main;
+    private static String state = "new";
+    private static String failure;
+    private static boolean finished;
+    private static final List<String> callbacks = new ArrayList<>();
+
+    private HostActivityLauncher() {}
+
+    /**
+     * Parses the APK with the original {@code PackageParser}, picks its launcher
+     * Activity and registers {@code package}, {@code activity_task} and
+     * {@code display}. Must run on the main thread with the main Looper prepared.
+     */
+    public static void prepare(String apkPath, String dataDirectory) throws Exception {
+        synchronized (LOCK) {
+            if (!"new".equals(state)) {
+                throw new IllegalStateException("AndroDos activity host already prepared");
+            }
+            PackageParser.Package parsed = new PackageParser().parsePackage(new File(apkPath), 0);
+            ApplicationInfo app = PackageParser.generateApplicationInfo(parsed, 0, FrameworkPackageUserState.DEFAULT, 0);
+            if (app == null) {
+                throw new IllegalStateException("PackageParser produced no ApplicationInfo");
+            }
+            app.uid = android.os.Process.myUid();
+            app.sourceDir = apkPath;
+            app.publicSourceDir = apkPath;
+            app.dataDir = dataDirectory;
+            app.credentialProtectedDataDir = dataDirectory;
+            app.deviceProtectedDataDir = dataDirectory;
+            app.nativeLibraryDir = dataDirectory + "/lib";
+            if (app.processName == null) {
+                app.processName = app.packageName;
+            }
+            ActivityInfo launcher = null;
+            for (PackageParser.Activity candidate : parsed.activities) {
+                for (PackageParser.ActivityIntentInfo filter : candidate.intents) {
+                    if (filter.hasAction(Intent.ACTION_MAIN) && filter.hasCategory(Intent.CATEGORY_LAUNCHER)) {
+                        launcher = PackageParser.generateActivityInfo(candidate, 0, FrameworkPackageUserState.DEFAULT, 0);
+                        break;
+                    }
+                }
+                if (launcher != null) {
+                    break;
+                }
+            }
+            if (launcher == null) {
+                throw new IllegalStateException("APK has no launcher Activity");
+            }
+            launcher.applicationInfo = app;
+            PackageInfo info = new PackageInfo();
+            info.packageName = app.packageName;
+            info.applicationInfo = app;
+            info.versionName = parsed.mVersionName;
+            info.setLongVersionCode(parsed.getLongVersionCode());
+            info.activities = new ActivityInfo[] {launcher};
+            application = app;
+            activity = launcher;
+            configuration = configuration();
+            main = new Handler(Looper.getMainLooper());
+            HostServiceManager.register("package", new HostPackageManager(app, launcher, info).asBinder());
+            HostServiceManager.register("activity_task", new HostActivityTaskManager().asBinder());
+            HostServiceManager.register("display", new HostDisplayManager().asBinder());
+            state = "prepared";
+            main.postDelayed(new Runnable() {
+                @Override public void run() {
+                    fail("timeout in state " + currentState());
+                }
+            }, TIMEOUT_MS);
+        }
+    }
+
+    /** One display, he-IL then en-US, sized like {@link HostDisplayManager}. */
+    private static Configuration configuration() {
+        Configuration config = new Configuration();
+        config.setToDefaults();
+        config.setLocales(LocaleList.forLanguageTags("he-IL,en-US"));
+        config.densityDpi = HostDisplayManager.DENSITY;
+        config.screenWidthDp = HostDisplayManager.WIDTH;
+        config.screenHeightDp = HostDisplayManager.HEIGHT;
+        config.smallestScreenWidthDp = HostDisplayManager.HEIGHT;
+        config.orientation = Configuration.ORIENTATION_LANDSCAPE;
+        config.screenLayout = (config.screenLayout & Configuration.SCREENLAYOUT_LAYOUTDIR_MASK)
+                | Configuration.SCREENLAYOUT_SIZE_XLARGE | Configuration.SCREENLAYOUT_LONG_NO;
+        config.touchscreen = Configuration.TOUCHSCREEN_FINGER;
+        config.keyboard = Configuration.KEYBOARD_QWERTY;
+        config.keyboardHidden = Configuration.KEYBOARDHIDDEN_NO;
+        config.hardKeyboardHidden = Configuration.HARDKEYBOARDHIDDEN_NO;
+        config.navigation = Configuration.NAVIGATION_NONAV;
+        config.uiMode = Configuration.UI_MODE_TYPE_NORMAL | Configuration.UI_MODE_NIGHT_NO;
+        config.fontScale = 1f;
+        Rect bounds = new Rect(0, 0, HostDisplayManager.WIDTH, HostDisplayManager.HEIGHT);
+        config.windowConfiguration.setBounds(bounds);
+        config.windowConfiguration.setAppBounds(bounds);
+        config.windowConfiguration.setMaxBounds(bounds);
+        config.windowConfiguration.setWindowingMode(WindowConfiguration.WINDOWING_MODE_FULLSCREEN);
+        return config;
+    }
+
+    static void attached(IApplicationThread client, long startSeq) throws RemoteException {
+        synchronized (LOCK) {
+            require("prepared");
+            thread = client;
+            state = "binding";
+        }
+        Bundle coreSettings = new Bundle();
+        client.bindApplication(application.processName, new ApplicationInfo(application), null, null, false,
+                ProviderInfoList.fromList(Collections.<ProviderInfo>emptyList()), null, null, null, null, null,
+                0, false, false, false, false, new Configuration(configuration),
+                CompatibilityInfo.DEFAULT_COMPATIBILITY_INFO, null, coreSettings, "unknown", null, null,
+                new long[0], new long[0], null, null, 0L, 0L);
+    }
+
+    static void applicationBound(long startSeq) {
+        synchronized (LOCK) {
+            require("binding");
+            state = "launching";
+            token = new Binder();
+        }
+        Application app = ActivityThread.currentApplication();
+        if (app == null) {
+            fail("no Application after bindApplication");
+            return;
+        }
+        app.registerActivityLifecycleCallbacks(new Recorder());
+        Intent intent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                .setComponent(new ComponentName(activity.packageName, activity.name));
+        Rect bounds = new Rect(0, 0, HostDisplayManager.WIDTH, HostDisplayManager.HEIGHT);
+        ActivityWindowInfo window = new ActivityWindowInfo();
+        window.set(false, bounds, bounds);
+        LaunchActivityItem launch = new LaunchActivityItem(token, intent, 1, activity,
+                configuration, new Configuration(), 0, null, null, ActivityManager.PROCESS_STATE_TOP,
+                null, null, null, null, null, true, null, new Binder(),
+                activityClient(), new Binder(), false, null, new Binder(), window);
+        schedule(launch, new ResumeActivityItem(token, true, false));
+    }
+
+    private static android.app.IActivityClientController activityClient() {
+        try {
+            return android.app.ActivityTaskManager.getService().getActivityClientController();
+        } catch (RemoteException e) {
+            throw e.rethrowFromSystemServer();
+        }
+    }
+
+    /** Lifecycle reports from the app, through the original ActivityClient. */
+    static void reported(String what, IBinder reportedToken) {
+        synchronized (LOCK) {
+            if (finished) {
+                return;
+            }
+            if (reportedToken != token) {
+                fail("report " + what + " for an unknown token");
+                return;
+            }
+        }
+        if ("resumed".equals(what)) {
+            advance("launching", "pausing", new PauseActivityItem(token));
+        } else if ("paused".equals(what)) {
+            advance("pausing", "stopping", new StopActivityItem(token));
+        } else if ("stopped".equals(what)) {
+            advance("stopping", "destroying", new DestroyActivityItem(token, false));
+        } else if ("destroyed".equals(what)) {
+            synchronized (LOCK) {
+                require("destroying");
+                state = "destroyed";
+                finished = true;
+            }
+        }
+    }
+
+    private static void advance(String from, String to, final ClientTransactionItem next) {
+        synchronized (LOCK) {
+            require(from);
+            state = to;
+        }
+        // Post, so the next transaction starts after the current one returns,
+        // as it would after a round trip to system_server.
+        main.post(new Runnable() {
+            @Override public void run() {
+                schedule(next);
+            }
+        });
+    }
+
+    private static void schedule(ClientTransactionItem... items) {
+        ClientTransaction transaction = new ClientTransaction(thread);
+        for (ClientTransactionItem item : items) {
+            transaction.addTransactionItem(item);
+        }
+        try {
+            thread.scheduleTransaction(transaction);
+        } catch (RemoteException e) {
+            fail("scheduleTransaction: " + e);
+        }
+    }
+
+    private static void require(String expected) {
+        if (!expected.equals(state)) {
+            throw new IllegalStateException("AndroDos activity host in state " + state + ", expected " + expected);
+        }
+    }
+
+    static void fail(String reason) {
+        synchronized (LOCK) {
+            if (!finished) {
+                failure = reason;
+                finished = true;
+            }
+        }
+    }
+
+    static String currentState() {
+        synchronized (LOCK) {
+            return state;
+        }
+    }
+
+    /** Polled by the engine between original {@code Looper.loopOnce} calls. */
+    public static boolean finished() {
+        synchronized (LOCK) {
+            return finished;
+        }
+    }
+
+    /** {@code passed}, or the failure; plus the observed callbacks. */
+    public static String result() {
+        synchronized (LOCK) {
+            return (failure == null ? (finished ? "passed" : "running") : "failed: " + failure)
+                    + " state=" + state + " callbacks=" + callbacks;
+        }
+    }
+
+    public static List<String> callbacks() {
+        synchronized (LOCK) {
+            return Collections.unmodifiableList(new ArrayList<>(callbacks));
+        }
+    }
+
+    /** Records the original Activity callbacks as the original Application dispatches them. */
+    private static final class Recorder implements Application.ActivityLifecycleCallbacks {
+        private static void add(String name, Activity a) {
+            synchronized (LOCK) {
+                callbacks.add(name + ":" + a.getClass().getName());
+            }
+        }
+        @Override public void onActivityCreated(Activity a, Bundle state) { add("onCreate", a); }
+        @Override public void onActivityStarted(Activity a) { add("onStart", a); }
+        @Override public void onActivityResumed(Activity a) { add("onResume", a); }
+        @Override public void onActivityPaused(Activity a) { add("onPause", a); }
+        @Override public void onActivityStopped(Activity a) { add("onStop", a); }
+        @Override public void onActivitySaveInstanceState(Activity a, Bundle state) { add("onSaveInstanceState", a); }
+        @Override public void onActivityDestroyed(Activity a) { add("onDestroy", a); }
+    }
+}

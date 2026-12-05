@@ -2,7 +2,7 @@
 
 A passing component probe still does not establish lifecycle, rendering or UI.
 """
-import shutil,argparse,ctypes,hashlib,json,platform,subprocess,zipfile
+import os,shutil,argparse,ctypes,hashlib,json,platform,subprocess,zipfile
 from pathlib import Path
 
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -139,6 +139,20 @@ def main():
                     require('ANDRODOS_FRAMEWORK_RESOURCE=Resources-English-Hebrew-format-and-theme' in proc.stderr,'Missing actual managed Resources locale/format/theme proof')
                 result['proof']=proof
         result['passed']=True
+        if a.resources_build:
+            # A1 steps 3-4 diagnostic (art/framework/ACTIVITY-HOST.md): original
+            # ActivityThread through the host services. Recorded, never required
+            # and never counted as an Activity/UI claim until it is qualified.
+            env=dict(os.environ,ANDRODOS_ACTIVITY_HOST='1')
+            try:
+                proc=subprocess.run(args,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=240,env=env)
+                diagnostic={'exit':proc.returncode,'lines':[l for l in proc.stderr.splitlines() if l.startswith(('ANDRODOS_ACTIVITY_','ANDRODOS_BINDER_','ANDRODOS_REGISTRY_'))]}
+                (out/'activity-host-diagnostic.stderr.log').write_text(proc.stderr,encoding='utf-8')
+                (out/'activity-host-diagnostic.stdout.log').write_text(proc.stdout,encoding='utf-8')
+            except subprocess.TimeoutExpired as e:
+                diagnostic={'exit':None,'timeout':True,'lines':[]}
+            result['activity_host_diagnostic']=diagnostic;save()
+            print(json.dumps({'activity_host_diagnostic':diagnostic}),flush=True)
     except BaseException as e:result['error']=str(e);raise
     finally:
         # Never leave unverified staged files that a later engine run would mount.

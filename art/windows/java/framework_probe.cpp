@@ -12,6 +12,7 @@ void AndroDosShutdownFrameworkQueues();
 bool AndroDosRegisterFrameworkBinder(JNIEnv*);
 bool AndroDosCheckFrameworkBinder(JNIEnv*);
 bool AndroDosCheckFrameworkServiceRegistry(JNIEnv*);
+bool AndroDosRunActivityHost(JNIEnv*,const char*);
 
 // This is a component probe, not an Activity launcher or a UI success claim.
 // It uses the actual Framework implementation class and the signed APK subclass.
@@ -92,6 +93,16 @@ extern "C" __declspec(dllexport) int AndroDosArtVmFrameworkProbe(
         std::fputs("ANDRODOS_FRAMEWORK_STAGE=Original-resource-JNI-checked\n",stderr);std::fflush(stderr);
         // JNI function pointers remain registered until VM shutdown. Retain the
         // provider image for process lifetime, just like the ART native bundle.
+    }
+    // A1 steps 3-4 diagnostic: original ActivityThread, bindApplication and
+    // ClientTransactions through the host services. Requested separately by the
+    // engine; it needs the resource JNI (PackageParser, LoadedApk resources).
+    wchar_t activity_mode[2]{};
+    const auto activity_mode_length=GetEnvironmentVariableW(L"ANDRODOS_ACTIVITY_HOST",activity_mode,2);
+    REQUIRE_PROBE(activity_mode_length==0 || (activity_mode_length==1 && activity_mode[0]==L'1'));
+    if(activity_mode_length==1) {
+        REQUIRE_PROBE(resource_mode_length==1);
+        const bool ran=AndroDosRunActivityHost(env,apk);REQUIRE_PROBE(!exception() && ran);
     }
     // Activity.attach, lifecycle and View/Canvas/window integration must precede
     // any ordinary APK/UI claim. This probe deliberately leaves those flags false.

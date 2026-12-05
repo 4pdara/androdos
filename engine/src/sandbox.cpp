@@ -489,6 +489,11 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         entries.push_back(L"ANDROID_I18N_ROOT=i18n"); entries.push_back(L"ANDROID_TZDATA_ROOT=tzdata");
         entries.push_back(L"ANDROID_DATA=../first"); entries.push_back(L"ICU_DATA=icu");
         if (resources) entries.push_back(L"ANDRODOS_FRAMEWORK_RESOURCES=1");
+        // Activity host diagnostic (A1): only the exact value 1 from the
+        // controller is forwarded, and only together with the resource JNI.
+        wchar_t activity[2]{};
+        if (resources && GetEnvironmentVariableW(L"ANDRODOS_ACTIVITY_HOST", activity, 2) == 1 && activity[0] == L'1')
+            entries.push_back(L"ANDRODOS_ACTIVITY_HOST=1");
     }
     // Only the native positive control receives this synthetic value. Never
     // copy the controller's full environment into a guest process.

@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 AndroDos contributors
+// A1 steps 3-4 driver (art/framework/ACTIVITY-HOST.md): runs the original
+// ActivityThread for the signed APK inside the AppContainer. The engine only
+// constructs ActivityThread, calls its original attach(false, seq) and pumps
+// the original main Looper with Looper.loopOnce. Everything else - bindApplication,
+// LoadedApk, Application, ClientTransaction, Activity lifecycle - is original
+// Framework code reached through the AndroDos host services in
+// boot/androdos-host.jar. JNI is used because ActivityThread() and attach are
+// not public API; it changes no access rule inside the VM.
+//
+// Diagnostic until qualified: it reports every stage and the observed callback
+// list, and the probe stats claim nothing (lifecycle_called stays 0).
+#include <windows.h>
+#include <jni.h>
+#include <cstdio>
+#include <string>
+
+namespace {
+void stage(const char* name){std::fprintf(stderr,"ANDRODOS_ACTIVITY_STAGE=%s\n",name);std::fflush(stderr);}
+void print_string(JNIEnv* env,const char* label,jobject value) {
+    if(!value){std::fprintf(stderr,"%s=null\n",label);return;}
+    auto text=env->GetStringUTFChars(static_cast<jstring>(value),nullptr);
+    if(text){std::fprintf(stderr,"%s=%s\n",label,text);env->ReleaseStringUTFChars(static_cast<jstring>(value),text);}
+    std::fflush(stderr);
+}
+bool failed(JNIEnv* env,int line) {
+    std::fprintf(stderr,"ANDRODOS_ACTIVITY_FAILURE_LINE=%d\n",line);std::fflush(stderr);
+    if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();}
+    return true;
+}
+void report(JNIEnv* env,jclass launcher) {
+    auto result=env->GetStaticMethodID(launcher,"result","()Ljava/lang/String;");
+    if(result){auto value=env->CallStaticObjectMethodA(launcher,result,nullptr);
+        if(!env->ExceptionCheck())print_string(env,"ANDRODOS_ACTIVITY_RESULT",value);else env->ExceptionClear();}
+    auto log=env->FindClass("com/androdos/host/HostLog");if(!log){env->ExceptionClear();return;}
+    auto calls=env->GetStaticMethodID(log,"calls","()Ljava/util/List;");
+    auto object=env->FindClass("java/lang/Object");
+    auto to_string=object?env->GetMethodID(object,"toString","()Ljava/lang/String;"):nullptr;
+    if(calls && to_string){auto list=env->CallStaticObjectMethodA(log,calls,nullptr);
+        if(!env->ExceptionCheck() && list)print_string(env,"ANDRODOS_ACTIVITY_HOST_CALLS",env->CallObjectMethodA(list,to_string,nullptr));}
+    if(env->ExceptionCheck())env->ExceptionClear();
+}
+}
+
+// Returns false only when the driver itself cannot start (missing classes);
+// Framework failures are reported through the markers above.
+bool AndroDosRunActivityHost(JNIEnv* env,const char* apk) {
+#define ACTIVITY_CHECK(value) do {if(!(value)){failed(env,__LINE__);if(launcher)report(env,launcher);return true;}}while(false)
+    jclass launcher=nullptr;
+    stage("Prepare");
+    launcher=env->FindClass("com/androdos/host/HostActivityLauncher");
+    if(!launcher){failed(env,__LINE__);return false;}
+    auto prepare=env->GetStaticMethodID(launcher,"prepare","(Ljava/lang/String;Ljava/lang/String;)V");ACTIVITY_CHECK(prepare);
+    auto finished=env->GetStaticMethodID(launcher,"finished","()Z");ACTIVITY_CHECK(finished);
+    // ANDROID_DATA (../first) is the engine's per-app writable directory.
+    jvalue prepare_args[2]{};prepare_args[0].l=env->NewStringUTF(apk);prepare_args[1].l=env->NewStringUTF("../first/app");
+    ACTIVITY_CHECK(prepare_args[0].l && prepare_args[1].l);
+    env->CallStaticVoidMethodA(launcher,prepare,prepare_args);ACTIVITY_CHECK(!env->ExceptionCheck());
+    stage("Original-PackageParser-and-host-services-ready");
+    auto thread_class=env->FindClass("android/app/ActivityThread");ACTIVITY_CHECK(thread_class);
+    auto constructor=env->GetMethodID(thread_class,"<init>","()V");ACTIVITY_CHECK(constructor);
+    auto thread=env->NewObjectA(thread_class,constructor,nullptr);ACTIVITY_CHECK(thread && !env->ExceptionCheck());
+    stage("Original-ActivityThread-constructed");
+    auto attach=env->GetMethodID(thread_class,"attach","(ZJ)V");ACTIVITY_CHECK(attach);
+    jvalue attach_args[2]{};attach_args[0].z=JNI_FALSE;attach_args[1].j=1;
+    env->CallVoidMethodA(thread,attach,attach_args);ACTIVITY_CHECK(!env->ExceptionCheck());
+    stage("Original-ActivityThread-attached");
+    auto looper_class=env->FindClass("android/os/Looper");ACTIVITY_CHECK(looper_class);
+    auto main_looper=env->GetStaticMethodID(looper_class,"getMainLooper","()Landroid/os/Looper;");ACTIVITY_CHECK(main_looper);
+    auto looper=env->CallStaticObjectMethodA(looper_class,main_looper,nullptr);ACTIVITY_CHECK(looper && !env->ExceptionCheck());
+    auto loop_once=env->GetStaticMethodID(looper_class,"loopOnce","(Landroid/os/Looper;JI)Z");ACTIVITY_CHECK(loop_once);
+    // The host posts a timeout message, so the loop always ends.
+    for(unsigned messages=0;;++messages) {
+        const bool done=env->CallStaticBooleanMethodA(launcher,finished,nullptr);ACTIVITY_CHECK(!env->ExceptionCheck());
+        if(done){std::fprintf(stderr,"ANDRODOS_ACTIVITY_MESSAGES=%u\n",messages);break;}
+        jvalue loop_args[3]{};loop_args[0].l=looper;loop_args[1].j=0;loop_args[2].i=0;
+        const bool more=env->CallStaticBooleanMethodA(looper_class,loop_once,loop_args);ACTIVITY_CHECK(!env->ExceptionCheck() && more);
+    }
+    stage("Main-Looper-finished");
+    report(env,launcher);
+    return true;
+#undef ACTIVITY_CHECK
+}
