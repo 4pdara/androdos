@@ -2,9 +2,12 @@ using System.Diagnostics;
 
 namespace AndroDos.Core;
 
-public sealed class LibraryService(AppPaths paths, ICommandRunner? runner = null) : IDisposable
+public sealed class LibraryService(AppPaths paths, ICommandRunner? runner = null,
+    Func<string, CancellationToken, Task<ApkIdentity>>? verifier = null) : IDisposable
 {
     private readonly ICommandRunner runner = runner ?? new CommandRunner();
+    // AndroDos's own APK Signature Scheme v2/v3 verifier; replaceable in tests.
+    private readonly Func<string, CancellationToken, Task<ApkIdentity>> verify = verifier ?? ApkVerifier.VerifyAsync;
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly List<Process> launches = [];
     public AppPaths Paths => paths;
@@ -22,13 +25,19 @@ public sealed class LibraryService(AppPaths paths, ICommandRunner? runner = null
         {
             await using var stateLock = await StateLock.AcquireAsync(paths, token);
             var settings = Settings;
+            EngineCommands.EnsureConfigured(settings, engine);
             Status?.Invoke("בודק את קובץ האפליקציה…");
             snapshot = await ApkFiles.SnapshotAsync(source, paths, token);
             var digest = await ApkFiles.HashAsync(snapshot, token);
             Status?.Invoke("מאמת חתימה וזהות…");
-            var result = await runner.RunAsync(EngineCommands.Verify(settings, snapshot), TimeSpan.FromMinutes(3), token);
-            Log("verification", result);
-            var identity = VerificationFacts.Parse(result);
+            ApkIdentity identity;
+            try { identity = await verify(snapshot, token); }
+            catch (Exception e) when (e is InvalidDataException or IOException or System.Security.Cryptography.CryptographicException)
+            {
+                Log("verification", new CommandResult(1, "", e.Message));
+                throw new InvalidDataException("APK signature verification failed. " + e.Message, e);
+            }
+            Log("verification", new CommandResult(0, System.Text.Json.JsonSerializer.Serialize(identity), ""));
             var catalog = Apps.ToList();
             var existing = catalog.FirstOrDefault(x => x.Identity.Package == identity.Package && x.Engine == engine);
             if (existing is not null) VerificationFacts.CheckUpdate(existing.Identity, identity);
@@ -127,7 +136,7 @@ public sealed class LibraryService(AppPaths paths, ICommandRunner? runner = null
         {
             Product = "AndroDos", Version = "0.1.0", OS = Environment.OSVersion.ToString(),
             Architecture = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture.ToString(),
-            WinApkConfigured = File.Exists(Settings.WinApkPath), GesherConfigured = File.Exists(Settings.GesherPath),
+            GesherConfigured = File.Exists(Settings.GesherPath),
             ApplicationCount = Apps.Count, Isolation = "Windows user token; no AppContainer boundary in v0.1",
             CreatedUtc = DateTimeOffset.UtcNow
         };

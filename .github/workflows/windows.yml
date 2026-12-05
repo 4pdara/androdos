@@ -1,6 +1,6 @@
-name: Legacy external-engine alpha (manual)
-# Historical external-engine alpha. Independent engine qualification lives in
-# native-engine.yml and art-dex-windows.yml.
+name: Desktop manager on Windows (manual)
+# The AndroDos manager, its own APK verifier and installer. Independent engine
+# qualification lives in native-engine.yml and art-dex-windows.yml.
 on:
   workflow_dispatch:
 permissions:
@@ -34,7 +34,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet publish src/AndroDos.Cli -c Release -r win-x64 --self-contained true -o artifacts/cli
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Real APK intake, launch and rendered UI checks
+      - name: Own APK verifier, engine-less intake refusal and rendered UI checks
         run: python scripts/windows-smoke.py --cli artifacts/cli/AndroDos.Cli.exe --desktop artifacts/desktop/AndroDos.exe --output artifacts/evidence
       - name: Build installer and portable download
         if: matrix.os == 'windows-2022'

@@ -3,8 +3,10 @@ using System.Text.RegularExpressions;
 
 namespace AndroDos.Core;
 
-public enum EngineKind { WinApk, Gesher }
-public sealed record Settings(string WinApkPath = "", string GesherPath = "", bool Dark = true);
+// Stored by number. 0 was the removed external Win.apk engine; such catalog
+// entries stay listed but cannot be launched until reinstalled.
+public enum EngineKind { Gesher = 1 }
+public sealed record Settings(string GesherPath = "", bool Dark = true);
 public sealed record ApkIdentity(string Package, long VersionCode, string VersionName,
     string Signers, int Scheme, string Abis, int MinSdk, int TargetSdk);
 public sealed record ManagedApp(string Id, ApkIdentity Identity, EngineKind Engine,
@@ -59,31 +61,6 @@ public static class JsonFiles
 
 public static class VerificationFacts
 {
-    public static ApkIdentity Parse(CommandResult result)
-    {
-        var facts = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var line in result.Output.Split('\n'))
-        {
-            var pair = line.TrimEnd('\r').Split('\t', 2);
-            if (pair.Length != 2 || !Regex.IsMatch(pair[0], "^[A-Z]+$")) continue;
-            if (!facts.TryAdd(pair[0], pair[1])) throw new InvalidDataException("Duplicate verification fact.");
-        }
-        string Get(string key) => facts.GetValueOrDefault(key, "");
-        if (result.ExitCode is not (0 or 4) || Get("VERIFIED") != "1")
-            throw new InvalidDataException("APK signature verification failed. " + Get("REASON"));
-        var package = Get("PACKAGE");
-        if (package.Length > 240 || !Regex.IsMatch(package, @"^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$"))
-            throw new InvalidDataException("Invalid Android package name.");
-        var signers = Get("SIGNER").ToLowerInvariant().Split(',').Order(StringComparer.Ordinal).ToArray();
-        if (signers.Length == 0 || signers.Any(x => !Regex.IsMatch(x, "^[a-f0-9]{64}$")) || signers.Distinct().Count() != signers.Length)
-            throw new InvalidDataException("Missing or invalid signing certificate digest.");
-        if (!long.TryParse(Get("VERSIONCODE"), out var version) || version < 0 ||
-            !int.TryParse(Get("SCHEME"), out var scheme) || scheme is < 1 or > 3)
-            throw new InvalidDataException("Invalid APK version or signature scheme.");
-        int Number(string key) => int.TryParse(Get(key), out var n) ? n : 0;
-        return new(package, version, Get("VERSIONNAME"), string.Join(',', signers), scheme,
-            Get("ABIS"), Number("MINSDK"), Number("TARGETSDK"));
-    }
     public static void CheckUpdate(ApkIdentity previous, ApkIdentity next)
     {
         if (previous.Package != next.Package || previous.Signers != next.Signers)

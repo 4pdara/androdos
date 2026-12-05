@@ -61,7 +61,6 @@ public partial class MainWindow : Window
     }
     private void Refresh()
     {
-        WinPathText.Text = string.IsNullOrWhiteSpace(library.Settings.WinApkPath) ? "טרם הוגדר מנוע" : library.Settings.WinApkPath;
         GesherPathText.Text = string.IsNullOrWhiteSpace(library.Settings.GesherPath) ? "טרם הוגדרה התקנה" : library.Settings.GesherPath;
         FilterApps();
     }
@@ -109,13 +108,13 @@ public partial class MainWindow : Window
     }
     private async Task Import(string file)
     {
-        if (!File.Exists(library.Settings.WinApkPath))
+        if (!File.Exists(library.Settings.GesherPath))
         {
             SelectPanel(SettingsPanel);
-            StatusText.Text = "הכן מנוע הרצה או בחר מנוע קיים כדי להתחיל.";
+            StatusText.Text = "בחר מנוע הרצה כדי להתחיל.";
             return;
         }
-        var engine = EnginePicker.SelectedIndex == 1 ? EngineKind.Gesher : EngineKind.WinApk;
+        var engine = EngineKind.Gesher;
         await Work(async () => { await library.ImportAsync(file, engine); SelectPanel(LibraryPanel); });
     }
     private void OnDragOver(object sender, DragEventArgs e)
@@ -171,21 +170,11 @@ public partial class MainWindow : Window
             "הסרה מהספרייה", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         await Work(async () => { await library.RemoveFromLibraryAsync(app.Id); StatusText.Text = "האפליקציה הוסרה מהספרייה"; });
     }
-    private async void SetupRuntime(object sender, RoutedEventArgs e) => await Work(async () =>
+    private void ChooseGesher(object sender, RoutedEventArgs e)
     {
-        var progress = new Progress<string>(text => StatusText.Text = text);
-        var path = await new RuntimeInstaller().InstallAsync(library.Paths, progress);
-        library.SaveSettings(library.Settings with { WinApkPath = path });
-        StatusText.Text = "מנוע ההרצה מוכן. אפשר להוסיף APK לספרייה.";
-    });
-    private void ChooseWinApk(object sender, RoutedEventArgs e) => ChooseEngine(false);
-    private void ChooseGesher(object sender, RoutedEventArgs e) => ChooseEngine(true);
-    private void ChooseEngine(bool gesher)
-    {
-        var picker = new OpenFileDialog { Filter = gesher ? "Gesher entry point (gesher-app.ps1)|gesher-app.ps1" : "Win.apk runtime (winapk-runtime.exe)|winapk-runtime.exe" };
+        var picker = new OpenFileDialog { Filter = "Gesher entry point (gesher-app.ps1)|gesher-app.ps1" };
         if (picker.ShowDialog(this) != true) return;
-        var settings = library.Settings;
-        library.SaveSettings(gesher ? settings with { GesherPath = picker.FileName } : settings with { WinApkPath = picker.FileName });
+        library.SaveSettings(library.Settings with { GesherPath = EngineCommands.CheckPath(picker.FileName, "gesher-app.ps1") });
         Refresh();
     }
     private void ExportDiagnostics(object sender, RoutedEventArgs e)

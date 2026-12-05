@@ -1,5 +1,7 @@
 # בדיקות AndroDos 0.1
 
+> **עדכון 5 בדצמבר 2026:** Win.apk הוסר מ-AndroDos. אימות חתימות APK נעשה עכשיו על ידי המאמת של AndroDos עצמו (`src/AndroDos.Core/ApkVerifier.cs`, APK Signature Scheme v2/v3), ו-Gesher הוא המנוע החיצוני היחיד שנשאר במנהל. התיאור שלהלן היסטורי.
+
 הבדיקות מתייחסות לגרסת האלפא הראשונה מ־1 בדצמבר 2026. הנתונים כאן הם על AndroDos עצמה בשילוב המנועים. הבדיקות הרחבות יותר של המנועים נמצאות ב־[Android Windows Lab](https://github.com/4pdara/android-windows-lab).
 
 ## הרצות

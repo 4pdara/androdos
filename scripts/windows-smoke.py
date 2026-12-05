@@ -1,7 +1,10 @@
-"""Exercise the shipped CLI, the real pinned engine, and the rendered WPF UI.
+"""Exercise the shipped CLI, AndroDos's own APK verifier and the rendered WPF UI.
 
-No accounts. No mock engine in this test. Window evidence is distinct from
-full calculator functionality, which this test does not claim.
+A real F-Droid APK (signed by F-Droid with the official tools) must verify
+with the known signer, and a modified copy must be refused. Without an
+installed engine (--gesher), import is refused and the library stays empty;
+with Gesher, the app is imported and its window observed. No accounts, no
+mock engine. Window evidence is distinct from calculator functionality.
 """
 import argparse
 import ctypes
@@ -20,7 +23,6 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--cli", required=True)
 parser.add_argument("--desktop", required=True)
 parser.add_argument("--output", required=True)
-parser.add_argument("--engine", choices=["WinApk", "Gesher"], default="WinApk")
 parser.add_argument("--gesher")
 args = parser.parse_args()
 out = Path(args.output).resolve()
@@ -99,12 +101,6 @@ def capture_bmp(hwnd, target):
 
 try:
     summary["empty_ui"] = screenshot_ui("androdos-empty")
-    command("setup-winapk")
-    summary["pinned_runtime_download"] = True
-    if args.engine == "Gesher":
-        assert args.gesher, "--gesher must name the installed gesher-app.ps1"
-        command("configure-gesher", str(Path(args.gesher).resolve()))
-    summary["engine"] = args.engine
     apk = out / "RPN original.apk"
     expected = "52e1f234710ebdf087e6760d0a0e4ff5d969f142b44ab61d1ce05ff526bd2bda"
     last_error = None
@@ -118,23 +114,41 @@ try:
             last_error = error
     if last_error:
         raise last_error
-    app = json.loads(command("import", str(apk), args.engine).stdout)
-    assert app["Identity"]["Package"] == "com.ath0.rpn"
-    assert app["Sha256"] == expected
-    assert len(app["Identity"]["Signers"]) == 64
-    summary["verified_import"] = app
-    assert len(json.loads(command("list").stdout)) == 1
-    summary["populated_ui"] = screenshot_ui("androdos-library")
-    assert summary["populated_ui"]["LibraryCount"] == 1
+    identity = json.loads(command("verify", str(apk)).stdout)
+    # Same facts the previously pinned external verifier reported for this APK.
+    assert identity == {"Package": "com.ath0.rpn", "VersionCode": 18, "VersionName": "2.0.4",
+                        "Signers": "79c38d747ee9775d40a7d6911b31a0ccc7ce61c31b1d9bdef083723ec01e9ebb",
+                        "Scheme": 3, "Abis": "", "MinSdk": 15, "TargetSdk": 32}, identity
+    summary["own_verifier_identity"] = identity
     # Valid ZIP and same manifest, but an invalidated APK signature.
     changed = out / "modified.apk"
     changed.write_bytes(apk.read_bytes())
     with zipfile.ZipFile(changed, "a") as archive:
         archive.writestr("assets/androdos-negative-control.txt", "deliberately altered")
-    negative = command("import", str(changed), args.engine, success=False)
-    assert "signature verification failed" in negative.stderr
-    assert len(json.loads(command("list").stdout)) == 1
+    command("verify", str(changed), success=False)
+    flipped = bytearray(apk.read_bytes()); flipped[1000] ^= 1
+    (out / "flipped.apk").write_bytes(bytes(flipped))
+    assert "do not match the signed digest" in command("verify", str(out / "flipped.apk"), success=False).stderr
     summary["modified_signature_blocked"] = True
+    if not args.gesher:
+        refused = command("import", str(apk), "Gesher", success=False)
+        assert "Configure the runtime" in refused.stderr, refused.stderr
+        assert json.loads(command("list").stdout) == []
+        summary["import_without_engine_refused"] = True
+        summary["engine_launch"] = "not run: no engine installed on this runner"
+        summary["success"] = True
+        raise SystemExit(0)
+    command("configure-gesher", str(Path(args.gesher).resolve()))
+    summary["engine"] = "Gesher"
+    negative = command("import", str(changed), "Gesher", success=False)
+    assert "signature verification failed" in negative.stderr
+    app = json.loads(command("import", str(apk), "Gesher").stdout)
+    assert app["Identity"]["Package"] == "com.ath0.rpn"
+    assert app["Sha256"] == expected
+    summary["verified_import"] = app
+    assert len(json.loads(command("list").stdout)) == 1
+    summary["populated_ui"] = screenshot_ui("androdos-library")
+    assert summary["populated_ui"]["LibraryCount"] == 1
     launch_stdout = (out / "launch-stdout.txt").open("w", encoding="utf-8")
     launch_stderr = (out / "launch-stderr.txt").open("w", encoding="utf-8")
     launch = subprocess.Popen(cli + ["launch", app["Id"]], stdout=launch_stdout, stderr=launch_stderr)

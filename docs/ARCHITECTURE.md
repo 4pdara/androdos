@@ -36,21 +36,21 @@ architecture. The earlier native engine sources remain unchanged.
 
 `AndroDos.Desktop` is a native WPF .NET 10 Windows application. It presents the Hebrew RTL library, runtime setup, diagnostics and local operation status. No Electron or browser server is required for the manager itself. The compatibility engine can use its own web components.
 
-`AndroDos.Core` owns the catalog, content-addressed APK snapshots, signature admission and update rules, command construction and runtime download. `AndroDos.Cli` exposes those same operations to the Windows test harness. No third-party NuGet packages are required by the current source.
+`AndroDos.Core` owns the catalog, content-addressed APK snapshots, signature admission and update rules, command construction and per-app problem reports. APK admission uses AndroDos's own verifier (`ApkVerifier`: APK Signature Scheme v3/v2 signatures, signed algorithm list, certificate key match and chunked content digests; JAR-only v1 signing is refused) and reads the identity from the binary manifest by resource ID (`BinaryXml`). `AndroDos.Cli` exposes those same operations to the Windows test harness. No third-party NuGet packages are required by the current source.
 
-The compatibility engines remain separate, explicitly named dependencies. The first downloadable adapter is pinned Win.apk v1.1.0-beta.1 from israel2176/win.apk, ZIP SHA-256 `d38e22c8bcef934112f12a31c5335e788cf2f13067dad0b01afbe31be38d6c5f`. The optional Gesher adapter launches a user-selected installed `gesher-app.ps1`. Neither engine's source or binaries are committed here. Win.apk's package verifier is shared by both adapters. Adapter boundaries are not security boundaries.
+The external Win.apk adapter was removed on 5 December 2026. The optional Gesher adapter launches a user-selected installed `gesher-app.ps1`; its source and binaries are not committed here. Adapter boundaries are not security boundaries.
 
 ## Import transaction
 
-The manager takes a bounded snapshot of the selected single APK before asking the engine anything. It rejects malformed ZIP entry paths, duplicate names, oversized archives and missing manifests. It does not extract the APK. It runs the configured verifier and requires both an accepted exit code (0 or 4) and `VERIFIED=1`, a valid package ID and signer digest. Duplicate verification facts fail closed.
+The manager takes a bounded snapshot of the selected single APK before asking the engine anything. It rejects malformed ZIP entry paths, duplicate names, oversized archives and missing manifests. It does not extract the APK. It runs AndroDos's own APK verifier and requires a valid v3 or v2 signature, a valid package ID and signer digest; the engine must be configured before any file work.
 
 An update must retain the same signer set and cannot lower versionCode. Key rotation is intentionally rejected until a lineage-aware policy has its own adversarial tests. Current policy is per package and selected engine. The catalog commits only after the engine returns a successful installation result. Snapshot and catalog writes are atomic. Catalog mutations are serialized across GUI and CLI processes using an exclusive file handle. A runtime may mutate its data before reporting installation failure, so this does not promise transactional rollback of engine state.
 
-Stored APKs are checked against their SHA-256 immediately before requesting launch. This detects accidental edits and straightforward stored-file tampering. It is not protection from a malicious same-user process that can change both files and catalog or race a check. Runtime integrity is verified on initial download by the pinned archive digest; arbitrary configured installations are trusted by the user, and extracted runtime files are not reverified on each launch.
+Stored APKs are checked against their SHA-256 immediately before requesting launch. This detects accidental edits and straightforward stored-file tampering. It is not protection from a malicious same-user process that can change both files and catalog or race a check. Configured engine installations are trusted by the user and are not reverified on each launch.
 
 The launched command uses `ProcessStartInfo.ArgumentList`, shell execution disabled and UTF-8 output. Common token, password and secret environment variables are filtered. This reduces incidental credential inheritance; it is not a complete secret boundary. Engine logs are local, bounded and can contain app-provided content. No app logs are included in the user-triggered diagnostic JSON export.
 
-Win.apk receives a stable data root per managed app ID. Gesher retains the installed engine's own data and service model; passing a made-up data-root flag would incorrectly imply isolation. A launch request and CLI exit are not functional-success verdicts. Gesher can spawn or reuse detached service processes. Manager exit does not promise those processes are stopped.
+Gesher retains the installed engine's own data and service model; passing a made-up data-root flag would incorrectly imply isolation. A launch request and CLI exit are not functional-success verdicts. Gesher can spawn or reuse detached service processes. Manager exit does not promise those processes are stopped.
 
 ## Security milestone before sensitive data
 

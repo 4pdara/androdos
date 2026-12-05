@@ -61,6 +61,13 @@ public sealed class CommandRunner : ICommandRunner
 
 public static class EngineCommands
 {
+    /// <summary>Absolute path of a Windows system tool (System32). Never resolved through PATH.</summary>
+    public static string SystemTool(params string[] parts)
+    {
+        var system = Environment.GetFolderPath(Environment.SpecialFolder.System);
+        if (string.IsNullOrEmpty(system)) system = @"C:\Windows\System32"; // command construction only; running needs Windows
+        return Path.Combine([system, .. parts]);
+    }
     public static string CheckPath(string path, string expectedName)
     {
         if (string.IsNullOrWhiteSpace(path)) throw new InvalidOperationException("Configure the runtime in Settings first.");
@@ -69,21 +76,20 @@ public static class EngineCommands
             throw new FileNotFoundException("Select " + expectedName + ".", path);
         return path;
     }
-    public static CommandSpec Verify(Settings settings, string apk) => Win(settings, ["--verify-apk", apk]);
-    private static CommandSpec Win(Settings settings, string[] arguments)
+    /// <summary>Fails before any file work when the chosen engine is not installed.</summary>
+    public static void EnsureConfigured(Settings settings, EngineKind engine)
     {
-        var path = CheckPath(settings.WinApkPath, "winapk-runtime.exe");
-        return new(path, arguments, Path.GetDirectoryName(path)!);
+        if (engine != EngineKind.Gesher)
+            throw new InvalidOperationException("This application's engine was removed. Add the APK again with an available engine.");
+        CheckPath(settings.GesherPath, "gesher-app.ps1");
     }
     public static CommandSpec App(Settings settings, EngineKind engine, string apk, string data, bool install)
     {
-        if (engine == EngineKind.WinApk)
-            return Win(settings, install ? ["--apk", apk, "--data", data, "--install-only"] : ["--apk", apk, "--data", data]);
+        if (engine != EngineKind.Gesher)
+            throw new InvalidOperationException("This application's engine was removed. Add the APK again with an available engine.");
         var script = CheckPath(settings.GesherPath, "gesher-app.ps1");
-        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Gesher requires Windows.");
         // Absolute system PowerShell path avoids PATH-based executable substitution.
-        var powershell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),
-            "WindowsPowerShell", "v1.0", "powershell.exe");
+        var powershell = SystemTool("WindowsPowerShell", "v1.0", "powershell.exe");
         var args = new List<string> { "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script };
         args.AddRange(install ? ["install", apk] : [apk, "--window"]);
         return new(powershell, args.ToArray(), Path.GetDirectoryName(script)!);

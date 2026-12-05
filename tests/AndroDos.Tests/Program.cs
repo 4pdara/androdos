@@ -10,8 +10,8 @@ async Task Reject(Func<Task> run)
     catch (Exception error) when (error is InvalidDataException or InvalidOperationException) { return; }
     throw new Exception("Expected operation to be rejected.");
 }
-CommandResult Facts(string signer = "", int exit = 4, int verified = 1, long version = 1) => new(exit,
-    $"PACKAGE\tlab.androdos.test\nVERIFIED\t{verified}\nSIGNER\t{(signer == "" ? new string('a', 64) : signer)}\nSCHEME\t2\nVERSIONCODE\t{version}\nVERSIONNAME\t1.0\nABIS\tx86_64\nMINSDK\t23\nTARGETSDK\t35\n", "");
+ApkIdentity Facts(string signer = "", long version = 1) =>
+    new("lab.androdos.test", version, "1.0", signer == "" ? new string('a', 64) : signer, 2, "x86_64", 23, 35);
 string Fixture(string root, params string[] names)
 {
     var path = Path.Combine(root, Guid.NewGuid().ToString("N") + ".apk");
@@ -25,14 +25,42 @@ string Fixture(string root, params string[] names)
 }
 var temporary = Path.Combine(Path.GetTempPath(), "AndroDos-tests-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(temporary);
-Test("valid non-Google signer exit 4 is admitted", () => { Assert(VerificationFacts.Parse(Facts()).Scheme == 2); return Task.CompletedTask; });
-Test("exit 0 without VERIFIED is rejected", () => Reject(() => { VerificationFacts.Parse(Facts(exit: 0, verified: 0)); return Task.CompletedTask; }));
-Test("failed verifier cannot claim VERIFIED", () => Reject(() => { VerificationFacts.Parse(Facts(exit: 3)); return Task.CompletedTask; }));
-Test("missing signer is rejected", () => Reject(() => { VerificationFacts.Parse(Facts("bad")); return Task.CompletedTask; }));
-Test("duplicate verification facts are rejected", () => Reject(() => { var good = Facts(); VerificationFacts.Parse(good with { Output = good.Output + "VERIFIED\t0\n" }); return Task.CompletedTask; }));
-Test("package path traversal is rejected", () => Reject(() => { var good = Facts(); VerificationFacts.Parse(good with { Output = good.Output.Replace("lab.androdos.test", "../outside") }); return Task.CompletedTask; }));
-Test("changed update signer is rejected", () => Reject(() => { VerificationFacts.CheckUpdate(VerificationFacts.Parse(Facts()), VerificationFacts.Parse(Facts(new string('b', 64)))); return Task.CompletedTask; }));
-Test("downgrade is rejected", () => Reject(() => { VerificationFacts.CheckUpdate(VerificationFacts.Parse(Facts(version: 2)), VerificationFacts.Parse(Facts())); return Task.CompletedTask; }));
+Test("changed update signer is rejected", () => Reject(() => { VerificationFacts.CheckUpdate(Facts(), Facts(new string('b', 64))); return Task.CompletedTask; }));
+Test("downgrade is rejected", () => Reject(() => { VerificationFacts.CheckUpdate(Facts(version: 2), Facts()); return Task.CompletedTask; }));
+string Write(byte[] data) { var path = Path.Combine(temporary, Guid.NewGuid().ToString("N") + ".apk"); File.WriteAllBytes(path, data); return path; }
+var rsa = TestApk.Rsa(); var ec = TestApk.Ec();
+byte[] Unsigned(string package = "lab.androdos.signed", int version = 7) => TestApk.Zip(TestApk.Manifest(package, version, "7.0-test", 24, 35), ("lib/x86_64/libprobe.so", "elf-test-only"u8.ToArray()));
+Test("v2+v3 RSA signed APK is verified with manifest identity", () =>
+{
+    var identity = ApkVerifier.Verify(Write(TestApk.Sign(Unsigned(), rsa)));
+    Assert(identity == new ApkIdentity("lab.androdos.signed", 7, "7.0-test", rsa.CertificateSha256, 3, "x86_64", 24, 35), identity.ToString());
+    return Task.CompletedTask;
+});
+Test("v2-only ECDSA signed APK is verified as scheme 2", () =>
+{
+    var identity = ApkVerifier.Verify(Write(TestApk.Sign(Unsigned(), ec, v3: false)));
+    Assert(identity.Scheme == 2 && identity.Signers == ec.CertificateSha256);
+    return Task.CompletedTask;
+});
+Test("unsigned (or JAR-only) APK is rejected", () => Reject(() => { ApkVerifier.Verify(Write(Unsigned())); return Task.CompletedTask; }));
+Test("any changed byte in the signed contents is rejected", async () =>
+{
+    var signed = TestApk.Sign(Unsigned(), rsa);
+    foreach (var at in new[] { 0, 40, signed.Length - 30, signed.Length - 3 })
+    {
+        var changed = (byte[])signed.Clone(); changed[at] ^= 0x01;
+        await Reject(() => { ApkVerifier.Verify(Write(changed)); return Task.CompletedTask; });
+    }
+});
+Test("v2 and v3 blocks with different signers are rejected", () => Reject(() => { ApkVerifier.Verify(Write(TestApk.Sign(Unsigned(), rsa, v3Key: ec))); return Task.CompletedTask; }));
+Test("signature from another key is rejected", () =>
+{
+    var other = TestApk.Rsa("Other");
+    // The certificate of one key with the signature and public key of another.
+    var forged = rsa with { Private = other.Private };
+    return Reject(() => { ApkVerifier.Verify(Write(TestApk.Sign(Unsigned(), forged))); return Task.CompletedTask; });
+});
+Test("invalid package name in the manifest is rejected", () => Reject(() => { ApkVerifier.Verify(Write(TestApk.Sign(Unsigned("../outside"), rsa))); return Task.CompletedTask; }));
 Test("ZIP duplicate names are rejected", () => Reject(() => { ApkFiles.InspectArchive(Fixture(temporary, "AndroidManifest.xml", "AndroidManifest.xml")); return Task.CompletedTask; }));
 Test("ZIP traversal is rejected", () => Reject(() => { ApkFiles.InspectArchive(Fixture(temporary, "AndroidManifest.xml", "../outside")); return Task.CompletedTask; }));
 Test("missing Android manifest is rejected", () => Reject(() => { ApkFiles.InspectArchive(Fixture(temporary, "classes.dex")); return Task.CompletedTask; }));
@@ -50,10 +78,10 @@ Test("failed install never commits catalog", async () =>
 {
     var paths = new AppPaths(Path.Combine(temporary, "failed-install"));
     var fake = new FakeRunner(Facts()) { InstallExit = 1 };
-    using var library = new LibraryService(paths, fake);
-    var exe = Path.Combine(paths.Root, "winapk-runtime.exe"); File.WriteAllText(exe, "test only");
+    using var library = new LibraryService(paths, fake, fake.Verify);
+    var exe = Path.Combine(paths.Root, "gesher-app.ps1"); File.WriteAllText(exe, "test only");
     library.SaveSettings(new(exe));
-    await Reject(async () => { await library.ImportAsync(Fixture(temporary), EngineKind.WinApk); });
+    await Reject(async () => { await library.ImportAsync(Fixture(temporary), EngineKind.Gesher); });
     Assert(library.Apps.Count == 0);
     Assert(!Directory.EnumerateFiles(paths.Staging).Any());
 });
@@ -61,31 +89,33 @@ Test("changed key update blocked before install and original retained", async ()
 {
     var paths = new AppPaths(Path.Combine(temporary, "key-update"));
     var fake = new FakeRunner(Facts());
-    using var library = new LibraryService(paths, fake);
-    var exe = Path.Combine(paths.Root, "winapk-runtime.exe"); File.WriteAllText(exe, "test only");
+    using var library = new LibraryService(paths, fake, fake.Verify);
+    var exe = Path.Combine(paths.Root, "gesher-app.ps1"); File.WriteAllText(exe, "test only");
     library.SaveSettings(new(exe));
-    var app = await library.ImportAsync(Fixture(temporary), EngineKind.WinApk);
+    var app = await library.ImportAsync(Fixture(temporary), EngineKind.Gesher);
     fake.Verification = Facts(new string('b', 64), version: 2);
-    await Reject(async () => { await library.ImportAsync(Fixture(temporary), EngineKind.WinApk); });
+    await Reject(async () => { await library.ImportAsync(Fixture(temporary), EngineKind.Gesher); });
     Assert(fake.Installs == 1 && library.Apps.Single().Sha256 == app.Sha256);
 });
 Test("modified stored APK is blocked before launch", async () =>
 {
     var paths = new AppPaths(Path.Combine(temporary, "tamper"));
-    using var library = new LibraryService(paths, new FakeRunner(Facts()));
-    var exe = Path.Combine(paths.Root, "winapk-runtime.exe"); File.WriteAllText(exe, "test only");
+    var runner = new FakeRunner(Facts());
+    using var library = new LibraryService(paths, runner, runner.Verify);
+    var exe = Path.Combine(paths.Root, "gesher-app.ps1"); File.WriteAllText(exe, "test only");
     library.SaveSettings(new(exe));
-    var app = await library.ImportAsync(Fixture(temporary), EngineKind.WinApk);
+    var app = await library.ImportAsync(Fixture(temporary), EngineKind.Gesher);
     File.WriteAllText(paths.Apk(app.Sha256), "changed");
     await Reject(async () => { await library.LaunchAsync(app); });
 });
 Test("library removal retains engine data and diagnostic export omits app identity", async () =>
 {
     var paths = new AppPaths(Path.Combine(temporary, "removal"));
-    using var library = new LibraryService(paths, new FakeRunner(Facts()));
-    var exe = Path.Combine(paths.Root, "winapk-runtime.exe"); File.WriteAllText(exe, "test only");
+    var runner = new FakeRunner(Facts());
+    using var library = new LibraryService(paths, runner, runner.Verify);
+    var exe = Path.Combine(paths.Root, "gesher-app.ps1"); File.WriteAllText(exe, "test only");
     library.SaveSettings(new(exe));
-    var app = await library.ImportAsync(Fixture(temporary), EngineKind.WinApk, "Private application");
+    var app = await library.ImportAsync(Fixture(temporary), EngineKind.Gesher, "Private application");
     var report = library.ExportDiagnostics(Path.Combine(paths.Root, "diagnostics.json"));
     var text = File.ReadAllText(report);
     Assert(!text.Contains(app.Identity.Package) && !text.Contains(app.DisplayName) && !text.Contains(paths.Root));
@@ -105,10 +135,11 @@ Test("shell metacharacters stay in a single argument and credentials are filtere
 Test("problem report has app identity, crash exit and redacted logs but no APK", async () =>
 {
     var paths = new AppPaths(Path.Combine(temporary, "report"));
-    using var library = new LibraryService(paths, new FakeRunner(Facts()));
-    var exe = Path.Combine(paths.Root, "winapk-runtime.exe"); File.WriteAllText(exe, "test only");
+    var runner = new FakeRunner(Facts());
+    using var library = new LibraryService(paths, runner, runner.Verify);
+    var exe = Path.Combine(paths.Root, "gesher-app.ps1"); File.WriteAllText(exe, "test only");
     library.SaveSettings(new(exe));
-    var app = await library.ImportAsync(Fixture(temporary), EngineKind.WinApk, "Crashy");
+    var app = await library.ImportAsync(Fixture(temporary), EngineKind.Gesher, "Crashy");
     var log = Path.Combine(paths.Logs, "20261205-101112-123-launch-" + app.Id);
     File.WriteAllText(log + ".stdout.txt", "started from " + paths.Apk(app.Sha256) + "\n");
     File.WriteAllText(log + ".stderr.txt", "FATAL EXCEPTION: main\njava.lang.IllegalStateException at " + paths.Data(app).Replace('\\', '/') + "\n");
@@ -147,14 +178,14 @@ finally { Directory.Delete(temporary, true); }
 Console.WriteLine($"{tests.Count - failed}/{tests.Count} passed");
 return failed == 0 ? 0 : 1;
 
-sealed class FakeRunner(CommandResult verification) : ICommandRunner
+sealed class FakeRunner(ApkIdentity verification) : ICommandRunner
 {
-    public CommandResult Verification { get; set; } = verification;
+    public ApkIdentity Verification { get; set; } = verification;
     public int InstallExit { get; set; }
     public int Installs { get; private set; }
+    public Task<ApkIdentity> Verify(string apk, CancellationToken token) => Task.FromResult(Verification);
     public Task<CommandResult> RunAsync(CommandSpec command, TimeSpan timeout, CancellationToken token)
     {
-        if (command.Arguments.Contains("--verify-apk")) return Task.FromResult(Verification);
         Installs++;
         return Task.FromResult(new CommandResult(InstallExit, "", ""));
     }

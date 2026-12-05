@@ -1,0 +1,159 @@
+using System.Buffers.Binary;
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+
+/// <summary>
+/// Builds small, really signed APKs (binary manifest + APK Signature Scheme
+/// v2/v3) for verifier tests. Test data only: not installable Android apps.
+/// </summary>
+static class TestApk
+{
+    public sealed record Key(AsymmetricAlgorithm Private, byte[] Certificate, int Algorithm)
+    {
+        public string CertificateSha256 => Convert.ToHexStringLower(SHA256.HashData(Certificate));
+        public byte[] PublicKey { get; } = X509CertificateLoader.LoadCertificate(Certificate).PublicKey.ExportSubjectPublicKeyInfo();
+    }
+
+    public static Key Rsa(string name = "AndroDos Test RSA")
+    {
+        var rsa = RSA.Create(2048);
+        var request = new CertificateRequest("CN=" + name, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var cert = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
+        return new(rsa, cert.RawData, 0x0103);
+    }
+
+    public static Key Ec(string name = "AndroDos Test EC")
+    {
+        var ec = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest("CN=" + name, ec, HashAlgorithmName.SHA256);
+        using var cert = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
+        return new(ec, cert.RawData, 0x0201);
+    }
+
+    public static byte[] Manifest(string package, int versionCode, string versionName, int minSdk, int targetSdk)
+    {
+        // Resource-ID-mapped attribute names first, then plain strings.
+        string[] strings = ["versionCode", "versionName", "minSdkVersion", "targetSdkVersion", "package", "manifest", "uses-sdk",
+            "http://schemas.android.com/apk/res/android", package, versionName];
+        int[] ids = [0x0101021b, 0x0101021c, 0x0101020c, 0x01010270];
+        const int android = 7;
+        var body = new MemoryStream();
+        void U16(int v) { Span<byte> b = stackalloc byte[2]; BinaryPrimitives.WriteUInt16LittleEndian(b, (ushort)v); body.Write(b); }
+        void U32(int v) { Span<byte> b = stackalloc byte[4]; BinaryPrimitives.WriteInt32LittleEndian(b, v); body.Write(b); }
+        // String pool (UTF-16).
+        var data = new MemoryStream();
+        var offsets = new List<int>();
+        foreach (var s in strings)
+        {
+            offsets.Add((int)data.Length);
+            data.Write(BitConverter.GetBytes((ushort)s.Length));
+            data.Write(Encoding.Unicode.GetBytes(s));
+            data.Write(new byte[2]);
+        }
+        while (data.Length % 4 != 0) data.WriteByte(0);
+        var poolHeader = 28; var poolSize = poolHeader + strings.Length * 4 + (int)data.Length;
+        U16(0x0001); U16(poolHeader); U32(poolSize); U32(strings.Length); U32(0); U32(0); U32(poolHeader + strings.Length * 4); U32(0);
+        foreach (var o in offsets) U32(o);
+        body.Write(data.ToArray());
+        U16(0x0180); U16(8); U32(8 + ids.Length * 4); foreach (var id in ids) U32(id);
+        void Attribute(int ns, int name, int raw, int type, int value) { U32(ns); U32(name); U32(raw); U16(8); body.WriteByte(0); body.WriteByte((byte)type); U32(value); }
+        void Start(int name, int count) { U16(0x0102); U16(16); U32(36 + 20 * count); U32(1); U32(-1); U32(-1); U32(name); U16(20); U16(20); U16(count); U16(0); U16(0); U16(0); }
+        void End(int name) { U16(0x0103); U16(16); U32(24); U32(1); U32(-1); U32(-1); U32(name); }
+        Start(5, 3);
+        Attribute(-1, 4, 8, 0x03, 8);
+        Attribute(android, 0, -1, 0x10, versionCode);
+        Attribute(android, 1, 9, 0x03, 9);
+        Start(6, 2);
+        Attribute(android, 2, -1, 0x10, minSdk);
+        Attribute(android, 3, -1, 0x10, targetSdk);
+        End(6); End(5);
+        var content = body.ToArray();
+        var result = new byte[8 + content.Length];
+        BinaryPrimitives.WriteUInt16LittleEndian(result, 0x0003); BinaryPrimitives.WriteUInt16LittleEndian(result.AsSpan(2), 8);
+        BinaryPrimitives.WriteInt32LittleEndian(result.AsSpan(4), result.Length);
+        content.CopyTo(result, 8);
+        return result;
+    }
+
+    public static byte[] Zip(byte[] manifest, params (string Name, byte[] Data)[] extra)
+    {
+        var stream = new MemoryStream();
+        using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, true))
+        {
+            foreach (var (name, data) in new[] { ("AndroidManifest.xml", manifest), ("classes.dex", "dex\n035\0test-only"u8.ToArray()) }.Concat(extra))
+            {
+                using var entry = zip.CreateEntry(name, CompressionLevel.Optimal).Open();
+                entry.Write(data);
+            }
+        }
+        return stream.ToArray();
+    }
+
+    /// <summary>Signs an unsigned ZIP. v2 and/or v3 blocks, one signer each.</summary>
+    public static byte[] Sign(byte[] zip, Key key, bool v2 = true, bool v3 = true, Key? v3Key = null)
+    {
+        var end = zip.Length - 22; // test ZIPs have no comment
+        while (BinaryPrimitives.ReadUInt32LittleEndian(zip.AsSpan(end)) != 0x06054b50) end--;
+        var cd = (int)BinaryPrimitives.ReadUInt32LittleEndian(zip.AsSpan(end + 16));
+        var digest = ContentDigest(zip, cd, end);
+        var pairs = new MemoryStream();
+        void Pair(int id, byte[] value) { pairs.Write(BitConverter.GetBytes((long)value.Length + 4)); pairs.Write(BitConverter.GetBytes(id)); pairs.Write(value); }
+        if (v2) Pair(0x7109871a, Block(key, digest, false));
+        if (v3) Pair(unchecked((int)0xf05368c0), Block(v3Key ?? key, digest, true));
+        var size = pairs.Length + 8 + 16;
+        var block = new MemoryStream();
+        block.Write(BitConverter.GetBytes(size)); block.Write(pairs.ToArray()); block.Write(BitConverter.GetBytes(size)); block.Write("APK Sig Block 42"u8);
+        var signed = new MemoryStream();
+        signed.Write(zip, 0, cd); signed.Write(block.ToArray()); signed.Write(zip, cd, zip.Length - cd);
+        var result = signed.ToArray();
+        BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(result.Length - 22 + 16), (uint)(cd + block.Length));
+        return result;
+    }
+
+    private static byte[] Prefixed(params byte[][] parts)
+    {
+        var body = parts.SelectMany(x => x).ToArray();
+        return [.. BitConverter.GetBytes(body.Length), .. body];
+    }
+
+    private static byte[] Block(Key key, byte[] digest, bool v3)
+    {
+        const int minSdk = 24, maxSdk = int.MaxValue;
+        var signedData = new List<byte[]>
+        {
+            Prefixed(Prefixed(BitConverter.GetBytes(key.Algorithm), Prefixed(digest))),
+            Prefixed(Prefixed(key.Certificate)),
+        };
+        if (v3) { signedData.Add(BitConverter.GetBytes(minSdk)); signedData.Add(BitConverter.GetBytes(maxSdk)); }
+        signedData.Add(Prefixed());
+        var data = signedData.SelectMany(x => x).ToArray();
+        var signature = key.Private switch
+        {
+            RSA rsa => rsa.SignData(data, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1),
+            ECDsa ec => ec.SignData(data, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence),
+            _ => throw new NotSupportedException()
+        };
+        var signer = new List<byte[]> { Prefixed(data) };
+        if (v3) { signer.Add(BitConverter.GetBytes(minSdk)); signer.Add(BitConverter.GetBytes(maxSdk)); }
+        signer.Add(Prefixed(Prefixed(BitConverter.GetBytes(key.Algorithm), Prefixed(signature))));
+        signer.Add(Prefixed(key.PublicKey));
+        return Prefixed(Prefixed(signer.SelectMany(x => x).ToArray()));
+    }
+
+    private static byte[] ContentDigest(byte[] zip, int cd, int end)
+    {
+        var chunks = new List<byte[]>();
+        void Section(int start, int length)
+        {
+            for (var at = start; at < start + length; at += 1 << 20)
+            {
+                var count = Math.Min(1 << 20, start + length - at);
+                chunks.Add(SHA256.HashData([0xa5, .. BitConverter.GetBytes(count), .. zip.AsSpan(at, count)]));
+            }
+        }
+        Section(0, cd); Section(cd, end - cd); Section(end, zip.Length - end);
+        return SHA256.HashData([0x5a, .. BitConverter.GetBytes(chunks.Count), .. chunks.SelectMany(x => x)]);
+    }
+}
