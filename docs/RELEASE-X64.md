@@ -84,3 +84,9 @@ Each needs a design document and a first Windows acceptance before M2 can pass.
 
 Order: finish SystemFonts, then A1 → A2 → A3 (this is M2 with Markor), then A7,
 A4, A5, A6. Every step still needs actual Windows evidence.
+
+State on 5 December (evening): SystemFonts passed (run 47562073049). A1 steps 1-2
+(local Binder natives and an in-process `servicemanager` serving `activity`)
+are implemented but not yet qualified; see `art/framework/ACTIVITY-HOST.md`.
+The manager no longer depends on any third-party engine: it verifies APK
+signatures itself and can export a redacted problem report per app.

@@ -11,6 +11,26 @@ After `docs/STRATEGY-REVIEW-2026-12-05.md`, the owner decided to run **both**:
 The owner wants a light product with smooth app behavior and no complicated
 setup. Do not reopen the direction without the owner.
 
+## Owner decisions and state — later on 5 December 2026
+
+- **Win.apk removed.** It belonged to a third party (israel2176) and is not part of
+  this project. The manager now has its own APK verifier
+  (`src/AndroDos.Core/ApkVerifier.cs`, APK Signature Scheme v2/v3, binary
+  manifest via `BinaryXml.cs`). The only external engine is the owner's
+  Gesher (4pdara/Gesher-android). Manager run 47568476949 at f17bc64 passed on
+  Windows, including the verifier against F-Droid RPN and tampered copies.
+- **Problem reports.** Per app, "דוח תקלה" (or `AndroDos.Cli report ID FILE.zip`)
+  writes a redacted ZIP with recent launch/install logs and exit codes
+  (`src/AndroDos.Core/ProblemReport.cs`) so users can send crashes to the owner.
+- **Repository split.** The container track lives in
+  https://github.com/4pdara/androdos-ver.wsl2. This repository is the
+  independent engine only.
+- **A1 steps 1-2 (local Binder, host servicemanager)** are implemented
+  (`art/framework/host/java`, `scripts/framework-host-build.py`,
+  `art/windows/java/framework_binder.cpp`). Run 47567900031 at a21842a crashed
+  with 0xC0000005 after the queue stage; progress markers were added at
+  0643530 to locate it. Not qualified yet.
+
 Latest qualification: original SystemFonts from the read-only `/system` mount and
 original FileInputStream natives passed on Windows 2022/2025 in run
 47562073049 at 32ec9a7 (`docs/validation/windows-system-fonts-2026-12-05.json`).
