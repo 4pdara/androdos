@@ -132,11 +132,16 @@ const JNINativeMethod binder_methods[]={
 // manager. The original ServiceManager/ServiceManagerProxy Java code reaches it
 // through these two natives and IServiceManager.Stub.asInterface finds it as a
 // local interface. Without the host jar the call fails closed.
+void context_progress(int step){std::fprintf(stderr,"ANDRODOS_CONTEXT_PROGRESS=%d\n",step);std::fflush(stderr);}
 jobject host_context(JNIEnv* env) {
+    context_progress(0);
     auto type=env->FindClass("com/androdos/host/HostServiceManager");
+    context_progress(1);
     if(!type){env->ExceptionClear();fail(env,"java/lang/IllegalStateException","AndroDos host services are not installed");return nullptr;}
     auto method=env->GetStaticMethodID(type,"contextObject","()Landroid/os/IBinder;");
+    context_progress(2);
     jobject result=method?env->CallStaticObjectMethodA(type,method,nullptr):nullptr;
+    context_progress(3);
     env->DeleteLocalRef(type);return result;
 }
 jobject BinderInternal_getContextObject(JNIEnv* env,jclass){return host_context(env);}
