@@ -1,0 +1,119 @@
+{
+ "run": "https://github.com/4pdara/androdos/actions/runs/47572906171",
+ "qualification_commit": "72147a7",
+ "overall_run_conclusion": "success",
+ "scope": "A1 steps 1-2: local android.os.Binder natives (identity, work source, AIDL local round trip, NativeAllocationRegistry finalizer) and the in-process host servicemanager reached through the original ServiceManager/ServiceManagerProxy path; an unimplemented original native raises UnsatisfiedLinkError. Activity lifecycle and UI not qualified",
+ "hosts": {
+  "windows-2022": {
+   "framework_passed": true,
+   "report_sha256": "b8bb68fc965b4e7d3a2539b80d8d6dc61d3dac7c2c74eba73013d957e768ee42",
+   "host_build_report_sha256": "cdf97317a2bdb205e5245eebfeecd661090a2e1f591c15db2981ea58dea66e9a",
+   "host_jar_sha256": "b4b7081c09a5d27870e9411b650536346c227df05825b75b663e70aa00856abe",
+   "apk_sha256": "7ee456645d9cdf735c2e56cf927a18019cd17c2c4ac4b8a480f8f220563f4f57",
+   "stages": [
+    "CreateVM",
+    "Absent-test-runner-checked",
+    "Properties-and-clocks-checked",
+    "Main-Looper-prepared",
+    "Queue-wait-wake-and-rejections-checked",
+    "Local-Binder-AIDL-identity-and-finalizer-checked",
+    "Host-service-registry-checked",
+    "Activity-class-resolved",
+    "APK-Activity-constructed",
+    "Original-resource-JNI-checked"
+   ],
+   "host_service_calls": "[checkService2 activity, checkService2 activity, checkService2 androdos.absent, checkService2 activity, addService androdos.app, checkService2 androdos.app, listServices]",
+   "unimplemented_native_raises_UnsatisfiedLinkError": true,
+   "ui_verified": false,
+   "lifecycle_called": false,
+   "activity_host_diagnostic": {
+    "exit": 0,
+    "lines": [
+     "ANDRODOS_BINDER_PROGRESS=1",
+     "ANDRODOS_BINDER_PROGRESS=2",
+     "ANDRODOS_BINDER_PROGRESS=3",
+     "ANDRODOS_BINDER_PROGRESS=4",
+     "ANDRODOS_BINDER_PROGRESS=5",
+     "ANDRODOS_BINDER_PROGRESS=6",
+     "ANDRODOS_BINDER_GC_PROGRESS=0",
+     "ANDRODOS_BINDER_PROGRESS=7",
+     "ANDRODOS_REGISTRY_PROGRESS=0",
+     "ANDRODOS_REGISTRY_PROGRESS=1",
+     "ANDRODOS_REGISTRY_PROGRESS=11",
+     "ANDRODOS_REGISTRY_PROGRESS=12",
+     "ANDRODOS_REGISTRY_PROGRESS=13",
+     "ANDRODOS_REGISTRY_PROGRESS=14",
+     "ANDRODOS_REGISTRY_PROGRESS=2",
+     "ANDRODOS_REGISTRY_PROGRESS=3",
+     "ANDRODOS_REGISTRY_PROGRESS=4",
+     "ANDRODOS_REGISTRY_PROGRESS=5",
+     "ANDRODOS_REGISTRY_PROGRESS=6",
+     "ANDRODOS_REGISTRY_PROGRESS=19",
+     "ANDRODOS_REGISTRY_PROGRESS=20",
+     "ANDRODOS_ACTIVITY_STAGE=Prepare",
+     "ANDRODOS_ACTIVITY_FAILURE_LINE=59",
+     "ANDRODOS_ACTIVITY_RESULT=running state=new callbacks=[]",
+     "ANDRODOS_ACTIVITY_HOST_CALLS=[]"
+    ]
+   }
+  },
+  "windows-2025": {
+   "framework_passed": true,
+   "report_sha256": "d67e75039edce7f8f1fdae7633a39cdd2a0c13f0eb54ffc0fac24a48742bd58a",
+   "host_build_report_sha256": "cdf97317a2bdb205e5245eebfeecd661090a2e1f591c15db2981ea58dea66e9a",
+   "host_jar_sha256": "b4b7081c09a5d27870e9411b650536346c227df05825b75b663e70aa00856abe",
+   "apk_sha256": "7ee456645d9cdf735c2e56cf927a18019cd17c2c4ac4b8a480f8f220563f4f57",
+   "stages": [
+    "CreateVM",
+    "Absent-test-runner-checked",
+    "Properties-and-clocks-checked",
+    "Main-Looper-prepared",
+    "Queue-wait-wake-and-rejections-checked",
+    "Local-Binder-AIDL-identity-and-finalizer-checked",
+    "Host-service-registry-checked",
+    "Activity-class-resolved",
+    "APK-Activity-constructed",
+    "Original-resource-JNI-checked"
+   ],
+   "host_service_calls": "[checkService2 activity, checkService2 activity, checkService2 androdos.absent, checkService2 activity, addService androdos.app, checkService2 androdos.app, listServices]",
+   "unimplemented_native_raises_UnsatisfiedLinkError": true,
+   "ui_verified": false,
+   "lifecycle_called": false,
+   "activity_host_diagnostic": {
+    "exit": 0,
+    "lines": [
+     "ANDRODOS_BINDER_PROGRESS=1",
+     "ANDRODOS_BINDER_PROGRESS=2",
+     "ANDRODOS_BINDER_PROGRESS=3",
+     "ANDRODOS_BINDER_PROGRESS=4",
+     "ANDRODOS_BINDER_PROGRESS=5",
+     "ANDRODOS_BINDER_PROGRESS=6",
+     "ANDRODOS_BINDER_GC_PROGRESS=0",
+     "ANDRODOS_BINDER_PROGRESS=7",
+     "ANDRODOS_REGISTRY_PROGRESS=0",
+     "ANDRODOS_REGISTRY_PROGRESS=1",
+     "ANDRODOS_REGISTRY_PROGRESS=11",
+     "ANDRODOS_REGISTRY_PROGRESS=12",
+     "ANDRODOS_REGISTRY_PROGRESS=13",
+     "ANDRODOS_REGISTRY_PROGRESS=14",
+     "ANDRODOS_REGISTRY_PROGRESS=2",
+     "ANDRODOS_REGISTRY_PROGRESS=3",
+     "ANDRODOS_REGISTRY_PROGRESS=4",
+     "ANDRODOS_REGISTRY_PROGRESS=5",
+     "ANDRODOS_REGISTRY_PROGRESS=6",
+     "ANDRODOS_REGISTRY_PROGRESS=19",
+     "ANDRODOS_REGISTRY_PROGRESS=20",
+     "ANDRODOS_ACTIVITY_STAGE=Prepare",
+     "ANDRODOS_ACTIVITY_FAILURE_LINE=59",
+     "ANDRODOS_ACTIVITY_RESULT=running state=new callbacks=[]",
+     "ANDRODOS_ACTIVITY_HOST_CALLS=[]"
+    ]
+   }
+  }
+ },
+ "fixes_found_on_windows": [
+  "@CriticalNative Binder natives are called without JNIEnv/jclass (run 47568887873)",
+  "JNI natives must be registered through HostedNativeMethod (SysV to Win64); raw pointers received env in the wrong register (run 47571357530)",
+  "Faults under ART trampolines bypass the unhandled-exception filter; a last vectored handler now records them"
+ ]
+}

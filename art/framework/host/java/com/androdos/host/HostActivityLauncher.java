@@ -71,14 +71,16 @@ public final class HostActivityLauncher {
 
     /**
      * Parses the APK with the original {@code PackageParser}, picks its launcher
-     * Activity and registers {@code package}, {@code activity_task} and
-     * {@code display}. Must run on the main thread with the main Looper prepared.
+     * Activity and registers {@code permissionmgr}, {@code package},
+     * {@code activity_task} and {@code display}. Must run on the main thread with the main Looper prepared.
      */
     public static void prepare(String apkPath, String dataDirectory) throws Exception {
         synchronized (LOCK) {
             if (!"new".equals(state)) {
                 throw new IllegalStateException("AndroDos activity host already prepared");
             }
+            // The original PackageParser consults permissionmgr while it reads the manifest.
+            HostServiceManager.register("permissionmgr", new HostPermissionManager().asBinder());
             PackageParser.Package parsed = new PackageParser().parsePackage(new File(apkPath), 0);
             ApplicationInfo app = PackageParser.generateApplicationInfo(parsed, 0, FrameworkPackageUserState.DEFAULT, 0);
             if (app == null) {

@@ -25,11 +25,17 @@ setup. Do not reopen the direction without the owner.
 - **Repository split.** The container track lives in
   https://github.com/4pdara/androdos-ver.wsl2. This repository is the
   independent engine only.
-- **A1 steps 1-2 (local Binder, host servicemanager)** are implemented
-  (`art/framework/host/java`, `scripts/framework-host-build.py`,
-  `art/windows/java/framework_binder.cpp`). Run 47567900031 at a21842a crashed
-  with 0xC0000005 after the queue stage; progress markers were added at
-  0643530 to locate it. Not qualified yet.
+- **A1 steps 1-2 (local Binder, host servicemanager)** passed on Windows
+  2022/2025 in run 47572906171 at 72147a7
+  (`docs/validation/windows-activity-host-binder-2026-12-05.json`). Two Windows
+  rules found on the way, recorded in `art/framework/ACTIVITY-HOST.md`:
+  `@CriticalNative` functions take no `JNIEnv*`/`jclass`, and every native must
+  be registered through the `MAKE_JNI_*` macros (SysV-to-Win64 adapter). Faults
+  under ART trampolines are now recorded by a last vectored handler
+  (`ANDRODOS_ENGINE_FAULT`); resolve the RVA with `llvm-nm` on the build
+  artifact's `AndroDosArtVm.dll`.
+- **A1 steps 3-4** run as a diagnostic (`ANDRODOS_ACTIVITY_*` in
+  `activity-host-diagnostic.stderr.log` of the results artifact).
 
 Latest qualification: original SystemFonts from the read-only `/system` mount and
 original FileInputStream natives passed on Windows 2022/2025 in run

@@ -1,8 +1,9 @@
 # A1: in-process Activity host on Windows (design)
 
 Status: step 1 (local Binder natives, `art/windows/java/framework_binder.cpp`)
-and step 2 (host service manager, `art/framework/host/java`) are implemented
-and pending Windows qualification. Steps 3-4 are implemented as a diagnostic
+and step 2 (host service manager, `art/framework/host/java`) passed on Windows
+2022 and 2025 in run 47572906171 at 72147a7
+(`docs/validation/windows-activity-host-binder-2026-12-05.json`). Steps 3-4 are implemented as a diagnostic
 (`HostActivityLauncher`, `art/windows/java/framework_activity.cpp`): the
 Windows tests run it with `ANDRODOS_ACTIVITY_HOST=1` and record its stages,
 host-service calls and observed callbacks without requiring them. Step 5 is

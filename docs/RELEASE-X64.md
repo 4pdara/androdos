@@ -87,6 +87,8 @@ A4, A5, A6. Every step still needs actual Windows evidence.
 
 State on 5 December (evening): SystemFonts passed (run 47562073049). A1 steps 1-2
 (local Binder natives and an in-process `servicemanager` serving `activity`)
-are implemented but not yet qualified; see `art/framework/ACTIVITY-HOST.md`.
+passed on Windows 2022/2025 in run 47572906171; steps 3-4 (original
+ActivityThread through host services) run as a recorded diagnostic. See
+`art/framework/ACTIVITY-HOST.md`.
 The manager no longer depends on any third-party engine: it verifies APK
 signatures itself and can export a redacted problem report per app.
