@@ -12,6 +12,7 @@
 #include <atomic>
 #include <cstdint>
 #include <cstdlib>
+#include <mutex>
 
 namespace {
 struct TraceObject {uint32_t magic;bool registered;};
@@ -114,8 +115,31 @@ JNINativeMethod atrace_methods[]={
 // properties, overdraw tools) is not available, so the request has no effect.
 // The GPU renderer itself is A5 work.
 void renderer_debugging(JNIEnv*,jclass,jboolean){}
+// Process-wide renderer settings. They are kept here until a window renderer
+// exists (A2 software frames, A5 HWUI on the GPU), which reads them; drawing is
+// enabled unless the app disables it, as in HWUI's Properties.
+std::atomic<jint> renderer_density{0};
+std::atomic<bool> renderer_high_contrast{false};
+std::atomic<bool> renderer_drawing{true};
+struct DisplayFacts{jint width=0,height=0,format=0;jfloat refresh=0;jlong dataspace=0,vsync=0;
+    jboolean wide=false,hdr=false,hlg=false;};
+std::mutex renderer_lock;DisplayFacts renderer_display;
+void renderer_density_dpi(JNIEnv*,jclass,jint dpi){renderer_density=dpi;}
+void renderer_contrast(JNIEnv*,jclass,jboolean value){renderer_high_contrast=value!=JNI_FALSE;}
+void renderer_display_info(JNIEnv*,jclass,jint width,jint height,jfloat refresh,jint format,jlong dataspace,
+        jlong vsync,jboolean wide,jboolean hdr,jboolean hlg) {
+    std::lock_guard<std::mutex> guard(renderer_lock);
+    renderer_display={width,height,format,refresh,dataspace,vsync,wide,hdr,hlg};
+}
+void renderer_set_drawing(JNIEnv*,jclass,jboolean value){renderer_drawing=value!=JNI_FALSE;}
+jboolean renderer_is_drawing(JNIEnv*,jclass){return renderer_drawing?JNI_TRUE:JNI_FALSE;}
 JNINativeMethod renderer_methods[]={
-    MAKE_JNI_NATIVE_METHOD("nSetDebuggingEnabled","(Z)V",renderer_debugging)
+    MAKE_JNI_NATIVE_METHOD("nSetDebuggingEnabled","(Z)V",renderer_debugging),
+    MAKE_JNI_NATIVE_METHOD("nSetDisplayDensityDpi","(I)V",renderer_density_dpi),
+    MAKE_JNI_NATIVE_METHOD("nSetHighContrastText","(Z)V",renderer_contrast),
+    MAKE_JNI_NATIVE_METHOD("nInitDisplayInfo","(IIFIJJZZZ)V",renderer_display_info),
+    MAKE_JNI_NATIVE_METHOD("nSetDrawingEnabled","(Z)V",renderer_set_drawing),
+    MAKE_JNI_NATIVE_METHOD("nIsDrawingEnabled","()Z",renderer_is_drawing)
 };
 // com.android.internal.os.DebugStore: an on-device ring of lifecycle events
 // that ANR reports include. AndroDos has no ANR reporter yet; events are not
