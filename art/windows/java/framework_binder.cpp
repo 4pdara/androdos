@@ -102,7 +102,10 @@ template<size_t N>bool bind(JNIEnv* env,const char* name,const JNINativeMethod (
     const bool okay=env->RegisterNatives(type,methods,N)==JNI_OK;
     env->DeleteLocalRef(type);return okay && !env->ExceptionCheck();
 }
-#define BINDER_METHOD(name,signature) {#name,signature,reinterpret_cast<void*>(Binder_##name)}
+// Always through the nativehelper macros: on Windows they wrap each function in
+// HostedNativeMethod, which adapts ART's SysV JNI calls to the Win64 ABI. A raw
+// function pointer would receive env and arguments in the wrong registers.
+#define BINDER_METHOD(name,signature) MAKE_JNI_NATIVE_METHOD(#name,signature,Binder_##name)
 #define BINDER_CRITICAL(name,signature) MAKE_JNI_CRITICAL_NATIVE_METHOD(#name,signature,Binder_##name)
 const JNINativeMethod binder_methods[]={
     BINDER_METHOD(getNativeBBinderHolder,"()J"),
@@ -132,24 +135,19 @@ const JNINativeMethod binder_methods[]={
 // manager. The original ServiceManager/ServiceManagerProxy Java code reaches it
 // through these two natives and IServiceManager.Stub.asInterface finds it as a
 // local interface. Without the host jar the call fails closed.
-void context_progress(int step){std::fprintf(stderr,"ANDRODOS_CONTEXT_PROGRESS=%d\n",step);std::fflush(stderr);}
 jobject host_context(JNIEnv* env) {
-    context_progress(0);
     auto type=env->FindClass("com/androdos/host/HostServiceManager");
-    context_progress(1);
     if(!type){env->ExceptionClear();fail(env,"java/lang/IllegalStateException","AndroDos host services are not installed");return nullptr;}
     auto method=env->GetStaticMethodID(type,"contextObject","()Landroid/os/IBinder;");
-    context_progress(2);
     jobject result=method?env->CallStaticObjectMethodA(type,method,nullptr):nullptr;
-    context_progress(3);
     env->DeleteLocalRef(type);return result;
 }
 jobject BinderInternal_getContextObject(JNIEnv* env,jclass){return host_context(env);}
 jobject ServiceManagerProxy_getNativeServiceManager(JNIEnv* env,jobject){return host_context(env);}
 const JNINativeMethod binder_internal_methods[]={
-    {"getContextObject","()Landroid/os/IBinder;",reinterpret_cast<void*>(BinderInternal_getContextObject)}};
+    MAKE_JNI_NATIVE_METHOD("getContextObject","()Landroid/os/IBinder;",BinderInternal_getContextObject)};
 const JNINativeMethod service_manager_proxy_methods[]={
-    {"getNativeServiceManager","()Landroid/os/IBinder;",reinterpret_cast<void*>(ServiceManagerProxy_getNativeServiceManager)}};
+    MAKE_JNI_NATIVE_METHOD("getNativeServiceManager","()Landroid/os/IBinder;",ServiceManagerProxy_getNativeServiceManager)};
 
 size_t live_holders(){std::lock_guard<std::mutex> guard(holder_lock);return holders.size();}
 }

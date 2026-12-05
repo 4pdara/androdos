@@ -15,6 +15,13 @@ so the signature is checked at compile time; they cannot call Java or throw.
 Run 47568887873 crashed (0xC0000005) because `getCallingUid` read an `env`
 argument that does not exist.
 
+Second rule: register every native through the nativehelper `MAKE_JNI_*`
+macros, never a raw function pointer. On Windows ART calls JNI functions with
+the SysV ABI and the macros wrap each function in `HostedNativeMethod`, the
+SysV-to-Win64 adapter. Run 47571357530 showed `BinderInternal.getContextObject`
+receiving `env` in the wrong register (fault at `host_context+0x40`, resolved
+from the build's symbols).
+
 Goal (RELEASE-X64.md, A1): a signed APK Activity reaches `onCreate`,
 `onStart`, `onResume`, `onPause`, `onStop` and `onDestroy` through the
 **original** app-side Framework code (`ActivityThread`, `Instrumentation`,
