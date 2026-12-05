@@ -325,7 +325,8 @@ bool AndroDosCheckFrameworkServiceRegistry(JNIEnv* env) {
     auto calls_text=static_cast<jstring>(env->CallObjectMethodA(calls,to_string,nullptr));REGISTRY_CHECK(calls_text && !env->ExceptionCheck());
     const char* log=env->GetStringUTFChars(calls_text,nullptr);REGISTRY_CHECK(log);
     std::fprintf(stderr,"ANDRODOS_HOST_SERVICE_CALLS=%s\n",log);
-    const bool traced=std::strstr(log,"getService2 activity") && std::strstr(log,"getService2 androdos.absent") &&
+    // The original ServiceManagerProxy answers getService2 through checkService2.
+    const bool traced=std::strstr(log,"checkService2 activity") && std::strstr(log,"checkService2 androdos.absent") &&
         std::strstr(log,"addService androdos.app") && std::strstr(log,"listServices");
     env->ReleaseStringUTFChars(calls_text,log);REGISTRY_CHECK(traced);
     const jobject refs[]={services,manager,activity_name,absent_name,app_name,activity_binder,activity_manager,am,host_am,interface_type,am_binder,

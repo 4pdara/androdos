@@ -84,7 +84,7 @@ generated default result and is logged as unsupported.
    binder); `activity_task`, `package`, `window`, `display` and
    `input_method` follow in step 3. Acceptance: `ActivityManager.getService()`
    returns the host object through the original singleton, the call log shows
-   `getService2`, absent names and refused `addService`. The jar is built by
+   `checkService2` (the original `ServiceManagerProxy.getService2` delegates to it), absent names and refused `addService`. The jar is built by
    `scripts/framework-host-build.py` (javac against the source-built boot
    class jars and the audited Framework class jar, pinned D8) and its hash is
    checked before staging.
