@@ -150,13 +150,15 @@ bool AndroDosCheckFrameworkBinder(JNIEnv* env) {
     BINDER_CHECK(env->CallBooleanMethodA(token,ping,nullptr) && env->CallBooleanMethodA(token,alive,nullptr) && !env->ExceptionCheck());
     // Original AIDL: IActivityManager.Stub.asInterface returns the attached
     // local implementation without any transaction.
-    auto service_type=env->FindClass("android/app/IActivityManager");BINDER_CHECK(service_type);
     auto default_type=env->FindClass("android/app/IActivityManager$Default");BINDER_CHECK(default_type);
     auto default_constructor=env->GetMethodID(default_type,"<init>","()V");BINDER_CHECK(default_constructor);
     auto service=env->NewObjectA(default_type,default_constructor,nullptr);BINDER_CHECK(service && !env->ExceptionCheck());
     auto stub=env->FindClass("android/app/IActivityManager$Stub");BINDER_CHECK(stub);
-    auto descriptor_field=env->GetStaticFieldID(service_type,"DESCRIPTOR","Ljava/lang/String;");BINDER_CHECK(descriptor_field);
-    auto descriptor=env->GetStaticObjectField(service_type,descriptor_field);BINDER_CHECK(descriptor);
+    // The AIDL descriptor is the interface's canonical name. This framework.jar
+    // keeps DESCRIPTOR inside Stub (compiled constant), so it is not read by
+    // reflection; asInterface compares against its own constant, so a wrong
+    // literal would fail the round trip below.
+    auto descriptor=env->NewStringUTF("android.app.IActivityManager");BINDER_CHECK(descriptor && !env->ExceptionCheck());
     auto host=env->NewObjectA(binder,constructor,args);BINDER_CHECK(host && !env->ExceptionCheck());
     auto attach=env->GetMethodID(binder,"attachInterface","(Landroid/os/IInterface;Ljava/lang/String;)V");BINDER_CHECK(attach);
     jvalue attach_args[2]{};attach_args[0].l=service;attach_args[1].l=descriptor;
@@ -198,7 +200,7 @@ bool AndroDosCheckFrameworkBinder(JNIEnv* env) {
         env->CallVoidMethodA(current,gc,nullptr);env->CallVoidMethodA(current,finalization,nullptr);BINDER_CHECK(!env->ExceptionCheck());Sleep(25);
     }
     BINDER_CHECK(released_holders.load()>=released_before+512);
-    const jobject refs[]={binder,descriptor_text,token,read,service_type,default_type,service,stub,descriptor,host,resolved,process,runtime,current};
+    const jobject refs[]={binder,descriptor_text,token,read,default_type,service,stub,descriptor,host,resolved,process,runtime,current};
     for(auto ref:refs)env->DeleteLocalRef(ref);
     std::fputs("ANDRODOS_FRAMEWORK_STAGE=Local-Binder-AIDL-identity-and-finalizer-checked\n",stderr);std::fflush(stderr);
     return true;
