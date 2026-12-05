@@ -14,7 +14,7 @@ setup. Do not reopen the direction without the owner.
 Latest qualification: original SystemFonts from the read-only `/system` mount and
 original FileInputStream natives passed on Windows 2022/2025 in run
 47562073049 at 32ec9a7 (`docs/validation/windows-system-fonts-2026-12-05.json`).
-Security-review hardening of the mount (1a3c5e0) is in run 47564966973.
+Security-review hardening of the mount (1a3c5e0) passed in run 47564966973.
 
 ## Qualified signed Java raster and image decoding — continue to real Activity/UI
 

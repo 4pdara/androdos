@@ -40,7 +40,8 @@ because `FileInputStream.available0()` had no Windows native. The owned-file
 service now implements the original FileInputStream natives (see
 `art/windows/java/OWNED-FILES.md`); with them the full gate passed.
 
-Security review (5 December 2026) hardening, pending Windows qualification:
+Security review (5 December 2026) hardening, qualified on Windows 2022 and 2025
+in run 47564966973 at 1a3c5e0 (the full SystemFonts gate passed again):
 - The Typeface SkData file loader now accepts only paths inside the `/system`
   mount. Drive, UNC, device, stream and relative names are refused before any
   open, instead of being passed to the host file API.
