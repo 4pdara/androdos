@@ -125,11 +125,31 @@ const JNINativeMethod binder_methods[]={
 };
 #undef BINDER_METHOD
 
+// Device handle 0 (servicemanager) is the in-process AndroDos host service
+// manager. The original ServiceManager/ServiceManagerProxy Java code reaches it
+// through these two natives and IServiceManager.Stub.asInterface finds it as a
+// local interface. Without the host jar the call fails closed.
+jobject host_context(JNIEnv* env) {
+    auto type=env->FindClass("com/androdos/host/HostServiceManager");
+    if(!type){env->ExceptionClear();fail(env,"java/lang/IllegalStateException","AndroDos host services are not installed");return nullptr;}
+    auto method=env->GetStaticMethodID(type,"contextObject","()Landroid/os/IBinder;");
+    jobject result=method?env->CallStaticObjectMethodA(type,method,nullptr):nullptr;
+    env->DeleteLocalRef(type);return result;
+}
+jobject BinderInternal_getContextObject(JNIEnv* env,jclass){return host_context(env);}
+jobject ServiceManagerProxy_getNativeServiceManager(JNIEnv* env,jobject){return host_context(env);}
+const JNINativeMethod binder_internal_methods[]={
+    {"getContextObject","()Landroid/os/IBinder;",reinterpret_cast<void*>(BinderInternal_getContextObject)}};
+const JNINativeMethod service_manager_proxy_methods[]={
+    {"getNativeServiceManager","()Landroid/os/IBinder;",reinterpret_cast<void*>(ServiceManagerProxy_getNativeServiceManager)}};
+
 size_t live_holders(){std::lock_guard<std::mutex> guard(holder_lock);return holders.size();}
 }
 
 bool AndroDosRegisterFrameworkBinder(JNIEnv* env) {
-    return bind(env,"android/os/Binder",binder_methods);
+    return bind(env,"android/os/Binder",binder_methods) &&
+           bind(env,"com/android/internal/os/BinderInternal",binder_internal_methods) &&
+           bind(env,"android/os/ServiceManagerProxy",service_manager_proxy_methods);
 }
 
 // Acceptance for A1 step 1: construction, local interface round trip through
@@ -205,4 +225,66 @@ bool AndroDosCheckFrameworkBinder(JNIEnv* env) {
     std::fputs("ANDRODOS_FRAMEWORK_STAGE=Local-Binder-AIDL-identity-and-finalizer-checked\n",stderr);std::fflush(stderr);
     return true;
 #undef BINDER_CHECK
+}
+
+// Acceptance for A1 step 2: the original ServiceManager and ActivityManager
+// Java code resolves host services through the in-process context object.
+bool AndroDosCheckFrameworkServiceRegistry(JNIEnv* env) {
+#define REGISTRY_CHECK(value) do {if(!(value)){std::fprintf(stderr,"ANDRODOS_REGISTRY_FAILURE_LINE=%d\n",__LINE__);if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();}return false;}}while(false)
+    auto services=env->FindClass("com/androdos/host/HostServices");REGISTRY_CHECK(services);
+    auto install=env->GetStaticMethodID(services,"install","()V");REGISTRY_CHECK(install);
+    env->CallStaticVoidMethodA(services,install,nullptr);REGISTRY_CHECK(!env->ExceptionCheck());
+    // A second install is refused (host services are installed once per VM).
+    env->CallStaticVoidMethodA(services,install,nullptr);REGISTRY_CHECK(env->ExceptionCheck());env->ExceptionClear();
+    auto manager=env->FindClass("android/os/ServiceManager");REGISTRY_CHECK(manager);
+    auto get_service=env->GetStaticMethodID(manager,"getService","(Ljava/lang/String;)Landroid/os/IBinder;");REGISTRY_CHECK(get_service);
+    auto activity_name=env->NewStringUTF("activity");auto absent_name=env->NewStringUTF("androdos.absent");
+    auto app_name=env->NewStringUTF("androdos.app");REGISTRY_CHECK(activity_name && absent_name && app_name);
+    jvalue name_arg[1]{};name_arg[0].l=activity_name;
+    auto activity_binder=env->CallStaticObjectMethodA(manager,get_service,name_arg);REGISTRY_CHECK(activity_binder && !env->ExceptionCheck());
+    name_arg[0].l=absent_name;
+    auto absent=env->CallStaticObjectMethodA(manager,get_service,name_arg);REGISTRY_CHECK(!absent && !env->ExceptionCheck());
+    // Original ActivityManager singleton: ServiceManager + IActivityManager.Stub.asInterface.
+    auto activity_manager=env->FindClass("android/app/ActivityManager");REGISTRY_CHECK(activity_manager);
+    auto am_get=env->GetStaticMethodID(activity_manager,"getService","()Landroid/app/IActivityManager;");REGISTRY_CHECK(am_get);
+    auto am=env->CallStaticObjectMethodA(activity_manager,am_get,nullptr);REGISTRY_CHECK(am && !env->ExceptionCheck());
+    auto host_am=env->FindClass("com/androdos/host/HostActivityManager");REGISTRY_CHECK(host_am && env->IsInstanceOf(am,host_am));
+    auto interface_type=env->FindClass("android/os/IInterface");REGISTRY_CHECK(interface_type);
+    auto as_binder=env->GetMethodID(interface_type,"asBinder","()Landroid/os/IBinder;");REGISTRY_CHECK(as_binder);
+    auto am_binder=env->CallObjectMethodA(am,as_binder,nullptr);REGISTRY_CHECK(!env->ExceptionCheck() && env->IsSameObject(am_binder,activity_binder));
+    // Applications may not publish system services.
+    auto binder=env->FindClass("android/os/Binder");REGISTRY_CHECK(binder);
+    auto constructor=env->GetMethodID(binder,"<init>","()V");REGISTRY_CHECK(constructor);
+    auto app_binder=env->NewObjectA(binder,constructor,nullptr);REGISTRY_CHECK(app_binder && !env->ExceptionCheck());
+    auto add=env->GetStaticMethodID(manager,"addService","(Ljava/lang/String;Landroid/os/IBinder;)V");REGISTRY_CHECK(add);
+    jvalue add_args[2]{};add_args[0].l=app_name;add_args[1].l=app_binder;
+    env->CallStaticVoidMethodA(manager,add,add_args);REGISTRY_CHECK(env->ExceptionCheck());
+    auto thrown=env->ExceptionOccurred();env->ExceptionClear();
+    auto security=env->FindClass("java/lang/SecurityException");REGISTRY_CHECK(security && thrown && env->IsInstanceOf(thrown,security));
+    name_arg[0].l=app_name;
+    auto app_lookup=env->CallStaticObjectMethodA(manager,get_service,name_arg);REGISTRY_CHECK(!app_lookup && !env->ExceptionCheck());
+    auto list=env->GetStaticMethodID(manager,"listServices","()[Ljava/lang/String;");REGISTRY_CHECK(list);
+    auto names=static_cast<jobjectArray>(env->CallStaticObjectMethodA(manager,list,nullptr));REGISTRY_CHECK(names && !env->ExceptionCheck());
+    REGISTRY_CHECK(env->GetArrayLength(names)==1);
+    auto first=static_cast<jstring>(env->GetObjectArrayElement(names,0));REGISTRY_CHECK(first);
+    const char* first_text=env->GetStringUTFChars(first,nullptr);REGISTRY_CHECK(first_text);
+    const bool listed=std::strcmp(first_text,"activity")==0;env->ReleaseStringUTFChars(first,first_text);REGISTRY_CHECK(listed);
+    // The host call log proves the original rawGetService path was used.
+    auto host_manager=env->FindClass("com/androdos/host/HostServiceManager");REGISTRY_CHECK(host_manager);
+    auto calls_method=env->GetStaticMethodID(host_manager,"calls","()Ljava/util/List;");REGISTRY_CHECK(calls_method);
+    auto calls=env->CallStaticObjectMethodA(host_manager,calls_method,nullptr);REGISTRY_CHECK(calls && !env->ExceptionCheck());
+    auto object=env->FindClass("java/lang/Object");REGISTRY_CHECK(object);
+    auto to_string=env->GetMethodID(object,"toString","()Ljava/lang/String;");REGISTRY_CHECK(to_string);
+    auto calls_text=static_cast<jstring>(env->CallObjectMethodA(calls,to_string,nullptr));REGISTRY_CHECK(calls_text && !env->ExceptionCheck());
+    const char* log=env->GetStringUTFChars(calls_text,nullptr);REGISTRY_CHECK(log);
+    std::fprintf(stderr,"ANDRODOS_HOST_SERVICE_CALLS=%s\n",log);
+    const bool traced=std::strstr(log,"getService2 activity") && std::strstr(log,"getService2 androdos.absent") &&
+        std::strstr(log,"addService androdos.app") && std::strstr(log,"listServices");
+    env->ReleaseStringUTFChars(calls_text,log);REGISTRY_CHECK(traced);
+    const jobject refs[]={services,manager,activity_name,absent_name,app_name,activity_binder,activity_manager,am,host_am,interface_type,am_binder,
+        binder,app_binder,thrown,security,names,first,host_manager,calls,object,calls_text};
+    for(auto ref:refs)env->DeleteLocalRef(ref);
+    std::fputs("ANDRODOS_FRAMEWORK_STAGE=Host-service-registry-checked\n",stderr);std::fflush(stderr);
+    return true;
+#undef REGISTRY_CHECK
 }

@@ -336,6 +336,11 @@ jobs:
       - name: Audit and convert the pinned Framework implementation candidate
         if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
         run: python3 scripts/framework-dex-build.py --java-build artifacts/windows-vm-java --cache artifacts/framework-input-cache --output artifacts/windows-framework --java /usr/lib/jvm/java-21-openjdk-amd64/bin/java ${{ steps.framework-conversion.outputs.cache-hit == 'true' && '--reuse-dex artifacts/framework-conversion-cache' || '' }}
+      - name: Build the AndroDos host services jar
+        if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
+        run: |
+          python3 scripts/framework-host-build.py --framework artifacts/windows-framework --java-build artifacts/windows-vm-java --java /usr/lib/jvm/java-21-openjdk-amd64/bin/java --output artifacts/windows-framework-host
+          cp artifacts/windows-framework-host/runtime/androdos-host.jar artifacts/windows-java-native/runtime/boot/
       - name: Link the checked original resource provider
         if: github.event_name == 'workflow_dispatch' && inputs.resource_probe
         run: |
@@ -391,6 +396,9 @@ jobs:
             artifacts/windows-framework-native-sources/report.json
             artifacts/windows-framework-native-sources/source-manifest.json
             artifacts/windows-framework/report.json
+            artifacts/windows-framework-host/report.json
+            artifacts/windows-framework-host/*.log
+            artifacts/windows-framework-host/runtime/androdos-host.jar
             artifacts/windows-framework/class-origins.json
             artifacts/windows-framework/d8.log
             artifacts/windows-framework/runtime/framework.jar
@@ -581,7 +589,7 @@ jobs:
         run: python scripts/art-vm-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-java-results
       - name: Probe actual Framework Activity construction inside AppContainer
         if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
-        run: python scripts/framework-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-framework-results ${{ inputs.resource_probe && '--resources-build artifacts/windows-framework-resource-jni --resource-fixture artifacts/windows-resource-apk' || '' }}
+        run: python scripts/framework-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-framework-results --host-build artifacts/windows-framework-host ${{ inputs.resource_probe && '--resources-build artifacts/windows-framework-resource-jni --resource-fixture artifacts/windows-resource-apk' || '' }}
       - name: Verify original DEX and signed APK from Android ELF inside AppContainer
         run: python scripts/engine-smoke.py --engine build-engine/Release/AndroDos.Engine.exe --fixtures artifacts/engine-fixtures --arch x64 --art-dex --output artifacts/dex-engine-results
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

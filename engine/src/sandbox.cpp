@@ -385,6 +385,8 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
         std::string boot = "boot/core-oj.jar:boot/core-libart.jar:boot/okhttp.jar:boot/bouncycastle.jar:boot/apache-xml.jar:boot/core-icu4j.jar:boot/conscrypt.jar";
         if (framework_probe) {
             boot += ":boot/framework.jar";
+            // AndroDos host services (in-process servicemanager/system_server side).
+            if (fs::is_regular_file(runtime / L"boot/androdos-host.jar")) boot += ":boot/androdos-host.jar";
             const auto run = reinterpret_cast<AdrFrameworkProbe>(GetProcAddress(module, "AndroDosArtVmFrameworkProbe"));
             require(run != nullptr, "Find ART Framework component probe");
             report.framework.version = ADR_FRAMEWORK_PROBE_VERSION;
@@ -702,6 +704,12 @@ int art_java_test(const std::wstring& runtime_input, const std::wstring& apk_inp
     if (framework_probe) {
         stage_palette_component(framework_input, runtime / L"boot/framework.jar", "Framework candidate", 128 * 1024 * 1024, &framework_sha256);
         set_acl(runtime / L"boot/framework.jar", user, {a}, false, false);
+    }
+    // Host services jar: source-built from art/framework/host, its hash checked by
+    // the qualification script against the host build report before staging.
+    if (framework_probe && fs::is_regular_file(source / L"boot/androdos-host.jar")) {
+        stage_palette_component(source / L"boot/androdos-host.jar", runtime / L"boot/androdos-host.jar", "AndroDos host services", 16 * 1024 * 1024);
+        set_acl(runtime / L"boot/androdos-host.jar", user, {a}, false, false);
     }
     const bool resource_probe = framework_probe && fs::is_regular_file(source / L"AndroDosFrameworkResources.dll");
     if (resource_probe) {

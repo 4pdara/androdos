@@ -1,8 +1,8 @@
 # A1: in-process Activity host on Windows (design)
 
-Status: step 1 (local Binder natives) is implemented in
-`art/windows/java/framework_binder.cpp` and pending Windows qualification.
-Steps 2-5 are design only.
+Status: step 1 (local Binder natives, `art/windows/java/framework_binder.cpp`)
+and step 2 (host service manager, `art/framework/host/java`) are implemented
+and pending Windows qualification. Steps 3-5 are design only.
 
 Goal (RELEASE-X64.md, A1): a signed APK Activity reaches `onCreate`,
 `onStart`, `onResume`, `onPause`, `onStop` and `onDestroy` through the
@@ -52,11 +52,24 @@ generated default result and is logged as unsupported.
    (no-op). `transact` to a non-local binder fails closed. No `/dev/binder`.
    Acceptance: `new Binder()`, `attachInterface`, `asInterface` round trip,
    finalizer runs after GC, cross-process transact rejected.
-2. **Service registry.** Populate the original `ServiceManager` cache through
-   its hidden `initServiceCache(Map)` with host binders for `activity`,
-   `activity_task`, `package`, `window`, `display`, `input_method` and the
-   other names the launch path asks for. Unknown names return null, as on a
-   device without that service.
+2. **Service registry.** The device `servicemanager` (handle 0) is the Java
+   `com.androdos.host.HostServiceManager`, an `IServiceManager.Stub` in the
+   host jar `boot/androdos-host.jar`. The engine implements
+   `BinderInternal.getContextObject` and
+   `ServiceManagerProxy.getNativeServiceManager` by returning it, so the
+   original `ServiceManager.getService` -> `rawGetService` ->
+   `ServiceManagerProxy` -> `IServiceManager.Stub.asInterface` path resolves
+   it locally (no `initServiceCache` shortcut). Unknown names return null, an
+   app's `addService` is refused with `SecurityException`, and every call is
+   recorded. `HostServices.install()` registers `activity`
+   (`HostActivityManager`, an `IActivityManager.Default` with its own
+   binder); `activity_task`, `package`, `window`, `display` and
+   `input_method` follow in step 3. Acceptance: `ActivityManager.getService()`
+   returns the host object through the original singleton, the call log shows
+   `getService2`, absent names and refused `addService`. The jar is built by
+   `scripts/framework-host-build.py` (javac against the source-built boot
+   class jars and the audited Framework class jar, pinned D8) and its hash is
+   checked before staging.
 3. **Host services (Java).** `HostActivityManager` / `HostActivityTaskManager`:
    accept `attachApplication`, then call `IApplicationThread.bindApplication`
    with an `ApplicationInfo` built from the APK's original binary manifest

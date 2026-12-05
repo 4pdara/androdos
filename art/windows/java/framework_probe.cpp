@@ -11,6 +11,7 @@ bool AndroDosCheckFrameworkQueue(JNIEnv*);
 void AndroDosShutdownFrameworkQueues();
 bool AndroDosRegisterFrameworkBinder(JNIEnv*);
 bool AndroDosCheckFrameworkBinder(JNIEnv*);
+bool AndroDosCheckFrameworkServiceRegistry(JNIEnv*);
 
 // This is a component probe, not an Activity launcher or a UI success claim.
 // It uses the actual Framework implementation class and the signed APK subclass.
@@ -63,6 +64,8 @@ extern "C" __declspec(dllexport) int AndroDosArtVmFrameworkProbe(
     REQUIRE_PROBE(!exception() && binder_registered);
     const bool binder_checked=AndroDosCheckFrameworkBinder(env);
     REQUIRE_PROBE(!exception() && binder_checked);
+    const bool registry_checked=AndroDosCheckFrameworkServiceRegistry(env);
+    REQUIRE_PROBE(!exception() && registry_checked);
     auto activity=env->FindClass("android/app/Activity");REQUIRE_PROBE(!exception() && activity);stats->activity_class_resolved=1;
     std::fputs("ANDRODOS_FRAMEWORK_STAGE=Activity-class-resolved\n",stderr);std::fflush(stderr);
     auto probe=env->FindClass("com/androdos/artfixture/ProbeActivity");REQUIRE_PROBE(!exception() && probe);stats->apk_class_resolved=1;

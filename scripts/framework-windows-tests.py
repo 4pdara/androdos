@@ -13,6 +13,7 @@ def main():
     for n in ['engine','native-build','framework','fixtures','output']:p.add_argument('--'+n,required=True)
     p.add_argument('--resources-build')
     p.add_argument('--resource-fixture')
+    p.add_argument('--host-build',required=True,help='framework-host-build.py output (AndroDos host services jar)')
     a=p.parse_args();require(platform.system()=='Windows' and platform.machine().lower() in ['amd64','x86_64'],'Actual Windows x64 required')
     engine=Path(a.engine).resolve();native=Path(a.native_build).resolve();framework=Path(a.framework).resolve();fixture=Path(a.fixtures).resolve();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
     result={'passed':False,'component_probe':True,'ui_verified':False,'ordinary_apk_supported':False,'windows':platform.platform(),'cases':[]}
@@ -23,6 +24,10 @@ def main():
         require(manifest['status']=='built' and manifest['framework_dex_built'] and not manifest['runtime_test_runner'],'Audited implementation candidate required')
         require(f.stat().st_size==manifest['output']['bytes'] and sha(f)==manifest['output']['sha256'],'Changed Framework candidate')
         result['framework_sha256']=sha(f);result['framework_build_report_sha256']=sha(framework/'report.json');result['provenance_limit']=manifest['provenance_limit']
+        host=Path(a.host_build).resolve();host_report=json.loads((host/'report.json').read_text());staged_host=native/'runtime/boot/androdos-host.jar'
+        require(host_report['status']=='built' and host_report['host_jar_built'] and host_report['framework_build_report_sha256']==sha(framework/'report.json'),'Host services must be built against this Framework conversion')
+        require(sha(host/host_report['output']['file'])==host_report['output']['sha256']==sha(staged_host),'Changed AndroDos host services jar')
+        result['host_build_report_sha256']=sha(host/'report.json');result['host_jar_sha256']=host_report['output']['sha256']
         bundle=json.loads((native/'report.json').read_text())
         require(bundle['linked'],'Linked native ART required')
         for row in bundle['outputs']:
@@ -96,7 +101,7 @@ def main():
             require((proc.returncode==0)==accept,'Unexpected Framework component result: '+name)
             if not accept:require('digest mismatch' in proc.stderr,'Framework pin rejected for wrong reason')
             else:
-                for marker in ['Absent-test-runner-checked','Properties-and-clocks-checked','Main-Looper-prepared','Queue-wait-wake-and-rejections-checked','Local-Binder-AIDL-identity-and-finalizer-checked','APK-Activity-constructed']:
+                for marker in ['Absent-test-runner-checked','Properties-and-clocks-checked','Main-Looper-prepared','Queue-wait-wake-and-rejections-checked','Local-Binder-AIDL-identity-and-finalizer-checked','Host-service-registry-checked','APK-Activity-constructed']:
                     require('ANDRODOS_FRAMEWORK_STAGE='+marker in proc.stderr,'Missing actual Framework stage: '+marker)
                 proof=json.loads(proc.stdout)
                 for n in ['passed','component_probe','vm_created','activity_class_resolved','apk_class_resolved','activity_constructed','vm_destroyed','sid_verified_by_parent']:
