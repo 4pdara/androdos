@@ -61,3 +61,14 @@ stock config has `# CONFIG_ANDROID_BINDER_IPC is not set`, and that all
 requested options survive Kconfig after adding the legacy iptables and HID
 dependencies. The workflow `wsl-kernel.yml` builds `bzImage` on Linux CI.
 Booting it in WSL2 and starting a container are not yet verified.
+
+## Documented fallback: dedicated light VM
+
+If the WSL2 route hits blockers it cannot solve (the custom kernel in
+`.wslconfig` is global and affects the user's other WSL distros, including
+Docker; WSLg display problems; GPU acceleration), the fallback is a dedicated
+light VM owned by AndroDos: an open-source VMM (crosvm or QEMU) on Windows
+Hypervisor Platform with an AOSP x86_64 image and gfxstream graphics. Google
+Play Games for PC uses this kind of design. It runs on the same Windows
+virtualization layer as WSL2, but does not touch the user's WSL setup. Switching
+needs the owner's decision.
