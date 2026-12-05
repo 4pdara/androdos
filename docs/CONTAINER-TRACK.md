@@ -72,3 +72,15 @@ Hypervisor Platform with an AOSP x86_64 image and gfxstream graphics. Google
 Play Games for PC uses this kind of design. It runs on the same Windows
 virtualization layer as WSL2, but does not touch the user's WSL setup. Switching
 needs the owner's decision.
+
+## C2 status
+
+`scripts/wsl-rootfs-build.py` builds an Ubuntu noble minbase rootfs with
+systemd, LXC, Weston and Waydroid 1.6.3 for `wsl --import`. The Waydroid
+repository key must match fingerprint `7CE0331F71E0A238BB1002D70E406D181DCEE19C`
+(verified against the signed `InRelease`), and the `.deb` must match its locked
+SHA-256. A local build on 5 December 2026 produced 430 packages and a 313 MB
+tar; a build-only proxy CA was removed from the image and checked absent.
+Workflow `wsl-rootfs.yml` repeats the build in CI. Package versions from the
+Ubuntu archive are recorded (`packages.tsv`) but not yet pinned to a snapshot.
+Import into WSL2 and container start are not yet verified.
