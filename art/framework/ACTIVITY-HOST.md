@@ -1,0 +1,96 @@
+# A1: in-process Activity host on Windows (design)
+
+Status: design only. Nothing here is implemented or qualified yet.
+
+Goal (RELEASE-X64.md, A1): a signed APK Activity reaches `onCreate`,
+`onStart`, `onResume`, `onPause`, `onStop` and `onDestroy` through the
+**original** app-side Framework code (`ActivityThread`, `Instrumentation`,
+`LoadedApk`, `ContextImpl`, `Activity.attach`) inside the engine's AppContainer.
+
+## Why not call `Activity.onCreate` directly
+
+Calling lifecycle methods from the probe would skip `Activity.attach`,
+`ContextImpl`, `LoadedApk`, `Application`, the `ClientTransaction` executor and
+the main-thread `H` handler. Real apps depend on all of them. The design keeps
+the app side original and replaces only what runs in `system_server` on a
+phone.
+
+## Shape
+
+On a phone the app process talks to `system_server` over Binder:
+
+```
+app: ActivityThread.attach() ──IActivityManager.attachApplication──▶ system_server
+system_server ──IApplicationThread.bindApplication / scheduleTransaction──▶ app
+```
+
+AndroDos runs the `system_server` side as **AndroDos host services written in
+Java inside the same VM** (managed host sources, like
+`AndroDosFileSystemProvider`). AIDL `asInterface` returns the local object when
+`queryLocalInterface` finds the descriptor, so these calls never marshal a
+Parcel and never need a Binder driver:
+
+```java
+Binder binder = new Binder();
+binder.attachInterface(hostActivityManager, IActivityManager.DESCRIPTOR);
+// IActivityManager.Stub.asInterface(binder) == hostActivityManager
+```
+
+Host implementations extend the AIDL-generated `I*.Default` classes, so only the
+methods the app process actually calls are written; every other call keeps the
+generated default result and is logged as unsupported.
+
+## Steps
+
+1. **Local Binder natives.** Register a Windows JNI implementation of the
+   `android.os.Binder` natives used without a driver: `getNativeBBinderHolder`,
+   `getNativeFinalizer`, calling identity (`getCallingUid/Pid`,
+   `clear/restoreCallingIdentity` returning the app's own identity),
+   StrictMode policy and work-source thread-locals, `flushPendingCommands`
+   (no-op). `transact` to a non-local binder fails closed. No `/dev/binder`.
+   Acceptance: `new Binder()`, `attachInterface`, `asInterface` round trip,
+   finalizer runs after GC, cross-process transact rejected.
+2. **Service registry.** Populate the original `ServiceManager` cache through
+   its hidden `initServiceCache(Map)` with host binders for `activity`,
+   `activity_task`, `package`, `window`, `display`, `input_method` and the
+   other names the launch path asks for. Unknown names return null, as on a
+   device without that service.
+3. **Host services (Java).** `HostActivityManager` / `HostActivityTaskManager`:
+   accept `attachApplication`, then call `IApplicationThread.bindApplication`
+   with an `ApplicationInfo` built from the APK's original binary manifest
+   (already parsed in the resource gate), and schedule a `ClientTransaction`
+   with `LaunchActivityItem` + `ResumeActivityItem`. `HostPackageManager`
+   answers `getApplicationInfo`/`getActivityInfo`/`getPackageInfo` for the one
+   installed APK. Pause/stop/destroy are later transactions from the host.
+4. **Process start.** The probe prepares the main Looper (already done), calls
+   the original `ActivityThread` constructor and `attach(false, seq)` through
+   JNI, then runs `Looper.loop()` until the host posts a quit after
+   `onDestroy`.
+5. **Window boundary.** `Activity.makeVisible` reaches
+   `WindowManagerGlobal.addView` → `IWindowSession`. A1 accepts the session
+   calls and reports the window as not drawn. Real drawing is A2.
+
+## Acceptance (Windows, both hosts)
+
+- The signed `ProbeActivity` (and a second Activity that records callbacks)
+  report the exact callback order `onCreate`, `onStart`, `onResume`,
+  `onPause`, `onStop`, `onDestroy`, plus `Application.onCreate` once.
+- `getPackageName`, `getApplicationInfo().sourceDir`, `getResources()` string
+  lookup and `getFilesDir()` (A3 prepares the real directory) work from the
+  Activity context.
+- Every host-service call is logged; an unexpected call fails the gate unless
+  it is on a reviewed list.
+- No Robolectric/test-runner classes, no skipped initializers, VM shutdown.
+- `lifecycle_called=1` in the probe stats only after the full order is seen.
+  `ui_verified` stays 0 until A2.
+
+## Open questions
+
+- `ContextImpl` needs a `Display`; `DisplayManagerGlobal` asks the `display`
+  service for display info. The host returns one logical display sized from
+  the Windows window (A2) or a fixed size in A1.
+- `ActivityThread` starts `ResourcesManager` and `ConfigurationController`;
+  configuration (locale he-IL/en-US, density) comes from the host.
+- Multi-process apps (`android:process`) and cross-app Binder are out of scope
+  for A1; they need either several engine processes with a real IPC channel or
+  a refusal.
