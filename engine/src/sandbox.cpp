@@ -281,6 +281,22 @@ static LONG WINAPI art_java_crash(EXCEPTION_POINTERS* error) noexcept {
     }
     return EXCEPTION_CONTINUE_SEARCH;
 }
+// Last vectored handler (after ART's fault handler). Windows calls the
+// unhandled-exception filter only if its frame walk reaches the thread's top
+// frame; ART's SysV-ABI trampolines carry no Win64 unwind data, so a fault
+// under them ends the process with no record. A fault still unhandled here is
+// fatal: print the same diagnostics once and let dispatch continue.
+static LONG CALLBACK art_java_fault_record(EXCEPTION_POINTERS* error) noexcept {
+    static volatile LONG printed = 0;
+    const auto code = error->ExceptionRecord->ExceptionCode;
+    if (code != EXCEPTION_ACCESS_VIOLATION && code != EXCEPTION_ILLEGAL_INSTRUCTION &&
+        code != EXCEPTION_PRIV_INSTRUCTION && code != EXCEPTION_INT_DIVIDE_BY_ZERO) return EXCEPTION_CONTINUE_SEARCH;
+    if (InterlockedExchange(&printed, 1) != 0) return EXCEPTION_CONTINUE_SEARCH;
+    char line[64]{}; auto* cursor = crash_text(line, "ANDRODOS_ENGINE_FAULT code=");
+    cursor = crash_hex(cursor, code); *cursor++ = '\n'; crash_write(line, cursor);
+    art_java_crash(error);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
 #endif
 
 int internal_child(int argc, wchar_t** argv, bool guest) {
@@ -316,6 +332,7 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
     if (java) {
 #if !defined(ANDRODOS_ARM64)
         SetUnhandledExceptionFilter(art_java_crash);
+        AddVectoredExceptionHandler(0, art_java_fault_record);
 #endif
         const fs::path apk = option(argc, argv, L"--guest");
         const auto runtime = apk.parent_path();
