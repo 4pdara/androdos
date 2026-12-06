@@ -102,9 +102,10 @@ that runs the original OnClickListener and redraws. Run 47635935983 at
 second run (writable files in the app's data directory only, by the
 AppContainer ACL).
 The manager verifies APK signatures itself and can export a redacted problem
-report per app. Its alpha still carries the owner's Gesher adapter
-(`EngineKind.Gesher`, `configure-gesher`); the independent engine uses no
-external engine, and the manager is not yet connected to `run-app`.
+report per app. The external-engine adapter was removed from the manager on
+the owner's request (7 December 2026); the manager launches the independent
+engine through `run-app` (engine bundle folder chosen in Settings or with
+`configure-engine`).
 
 State on 6 December (night): A7's first part passed on Windows 2022/2025 in run
 47689106264 at 9b6a68f: sockets, DNS and HTTPS through Conscrypt from Java in

@@ -17,7 +17,7 @@ AndroDos מריץ אפליקציות Android ישירות על Windows x64, בל
 - **חלונות וקלט** הם חלונות Win32 רגילים. עכבר, מקלדת ושיטת הקלט של Windows (כולל עברית) מתורגמים לאירועי Android ([`art/windows/java`](art/windows/java), הקבצים `framework_*.cpp`).
 - **ספריות NDK** של אפליקציות (קובצי `.so`) נטענות בטוען ELF של AndroDos ([`art/windows/NDK-HOST.md`](art/windows/NDK-HOST.md)).
 
-המנוע אינו משתמש ב־Win.apk, ב־Gesher, ב־Andruna, ב־BlueStacks או במנוע Android חיצוני אחר. [התכנון המקורי](docs/ENGINE-DESIGN.md).
+המנוע אינו משתמש במנוע Android חיצוני (אמולטור, מכונה וירטואלית או סביבת הרצה של צד שלישי). [התכנון המקורי](docs/ENGINE-DESIGN.md).
 
 ## שני מסלולים
 
@@ -97,7 +97,7 @@ AndroDos מריץ אפליקציות Android ישירות על Windows x64, בל
 | [`scripts`](scripts) | בנייה, בדיקות והרצות Windows |
 | [`samples`](samples) | אפליקציות בדיקה חתומות (‏Java, ‏NDK, ‏NativeActivity) |
 | [`docs`](docs) | תיעוד, החלטות וראיות ([`docs/validation`](docs/validation)) |
-| [`src`](src), ‏[`tests`](tests), ‏[`packaging`](packaging) | מנהל האפליקציות ב־C# מגרסת האלפא 0.1 (‏WPF ו־CLI) ובדיקותיו. המנהל עדיין כולל מתאם אופציונלי ל־Gesher. הוא לא מחובר למנוע העצמאי ([תיעוד היסטורי](docs/LEGACY-ALPHA.md)) |
+| [`src`](src), ‏[`tests`](tests), ‏[`packaging`](packaging) | מנהל האפליקציות ב־C# (‏WPF ו־CLI) ובדיקותיו. המנהל מריץ אפליקציות במנוע העצמאי דרך `run-app` (ראו "בנייה והרצה"). ([תיעוד האלפא 0.1](docs/LEGACY-ALPHA.md)) |
 
 ## בנייה והרצה
 
@@ -117,6 +117,8 @@ AndroDos.Engine.exe run-app RUNTIME APK FRAMEWORK.jar FRAMEWORK_SHA256 DATA_ROOT
 ```
 
 ‏`RUNTIME` ו־`FRAMEWORK.jar` הם תוצרים של בניית ART וה־Framework ב־Linux (cross-build). את התוצרים בונה workflow ‏`art-dex-windows.yml`. הוראות הבנייה נמצאות ב־[`art/windows/vm/README.md`](art/windows/vm/README.md), ‏[`art/windows/java/README.md`](art/windows/java/README.md) ו־[`art/framework/README.md`](art/framework/README.md). ‏`--internet` נותן לאפליקציה הרשאת רשת (`internetClient`).
+
+מנהל האפליקציות (`src/`) מריץ אפליקציות באותה פקודה. בהגדרות (״מנועי הרצה״) בוחרים תיקיית חבילת מנוע שמכילה את `AndroDos.Engine.exe`, את התיקייה `runtime`, את `framework.jar` ואת `framework.jar.sha256` (‏SHA-256 של ה־Framework, ‏64 ספרות הקסדצימליות). ב־CLI: ‏`AndroDos.Cli configure-engine FOLDER`. המנהל מעביר את ה־APK השמור אחרי בדיקת ה־SHA-256 שלו, ‏`DATA_ROOT` הוא התיקייה `data` בפרופיל המנהל ו־`APP_ID` הוא מזהה האפליקציה בספרייה. ‏`--internet` ניתן רק כשה־manifest מבקש `android.permission.INTERNET`. הפלט של המנוע (stdout ו־stderr) נשמר ביומני המנהל ונכלל בדוח התקלה. אריזת החבילה עם המתקין היא חלק מ־M6; עד אז המנהל מודיע שהמנוע לא הוגדר.
 
 ## תיעוד נוסף
 

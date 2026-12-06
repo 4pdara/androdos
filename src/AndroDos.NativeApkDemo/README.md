@@ -2,7 +2,7 @@
 
 This standalone .NET 10 launcher executes only the two official-SDK/NDK-built,
 apksigner-verified NativeActivity fixtures whose hashes were compiled into it.
-It does not invoke Win.apk, Gesher or another Android compatibility engine.
+It does not invoke any external Android engine (emulator, VM or third-party runtime).
 
 The independent C++ engine runs ANativeActivity_onCreate and native window
 callbacks in an AppContainer child. The launcher validates the isolation report

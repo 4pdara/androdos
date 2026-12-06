@@ -1,7 +1,7 @@
 # AndroDos independent engine: native ELF execution and guest resource ABI
 
 This directory is our own implementation. It does not launch, download or
-link against Gesher, Win.apk or Andruna. It is a bounded native execution
+link against any external Android engine (emulator, VM or third-party runtime). It is a bounded native execution
 foundation with a verified native-only NativeActivity APK fixture path.
 
 The selected architecture is to connect AOSP's ART and Android framework to
