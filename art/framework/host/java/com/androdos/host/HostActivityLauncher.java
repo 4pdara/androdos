@@ -145,6 +145,7 @@ public final class HostActivityLauncher {
             HostServiceManager.register("display", new HostDisplayManager().asBinder());
             HostServiceManager.register("user", new HostUserManager().asBinder());
             HostServiceManager.register("window", new HostWindowManager().asBinder());
+            HostServiceManager.register("input_method", new HostInputMethodManager().asBinder());
             state = "prepared";
             main.postDelayed(new Runnable() {
                 @Override public void run() {

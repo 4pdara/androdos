@@ -9,6 +9,15 @@ Windows tests run it with `ANDRODOS_ACTIVITY_HOST=1` and record its stages,
 host-service calls and observed callbacks without requiring them. Step 5 is
 design only.
 
+Diagnostic progress (not yet a required gate): run 47598806935 at 1dc73c9
+reached the original `onCreate`, `onStart` and `onResume` of the signed
+`ResourceActivity` on Windows 2022 and 2025, observed through the original
+`ActivityLifecycleCallbacks`; the app built its views with the original
+RenderNode and View/Drawable graphics JNI. Host services now include
+`permissionmgr`, `package`, `activity_task`, `display`, `user`, `window`,
+`input_method` and the `settings` provider. The window is added through
+`IWindowSession` (step 5) but not drawn: no vsync is delivered until A2.
+
 Note for every native: Framework methods annotated `@CriticalNative` are called
 by ART with no `JNIEnv*` or `jclass` (twelve `android.os.Binder` identity and
 work-source natives are). Register them with `MAKE_JNI_CRITICAL_NATIVE_METHOD`

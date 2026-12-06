@@ -144,7 +144,8 @@ def main():
                     ('vm/framework_binder.cpp',REPO/'art/windows/java/framework_binder.cpp',native_flags),
                     ('vm/framework_activity.cpp',REPO/'art/windows/java/framework_activity.cpp',native_flags),
                     ('vm/framework_trace.cpp',REPO/'art/windows/java/framework_trace.cpp',native_flags),
-                    ('vm/framework_shared_memory.cpp',REPO/'art/windows/java/framework_shared_memory.cpp',native_flags)]
+                    ('vm/framework_shared_memory.cpp',REPO/'art/windows/java/framework_shared_memory.cpp',native_flags),
+                    ('vm/framework_display.cpp',REPO/'art/windows/java/framework_display.cpp',native_flags)]
         require(len(entries)==len({name for name,_,_ in entries}),'Duplicate native compilation unit')
         def compile_one(entry):
             name,path,options=entry
