@@ -139,6 +139,7 @@ extern "C" __declspec(dllexport) int AndroDosArtVmFrameworkProbe(
 // the way the zygote prepares an app process, without fixture checks or test
 // steps: the launcher Activity runs until the user closes its window.
 // stats->lifecycle_called reports that the app started, ran and was closed.
+void AndroDosShutdownFileObservers();
 extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
         const char* boot,const char* apk,AdrFrameworkProbeStats* stats) {
     if(!stats || stats->version!=ADR_FRAMEWORK_PROBE_VERSION || !boot || !apk)return 64;
@@ -188,6 +189,8 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
     // The activity host reports app failures (an uncaught exception, a
     // missing service) itself and returns; the app did not run to its close.
     REQUIRE_APP(ran);
+    // FileObserver's thread is not a daemon: end its loop before the VM goes.
+    AndroDosShutdownFileObservers();
     REQUIRE_APP(vm->DestroyJavaVM()==JNI_OK);stats->vm_destroyed=1;
     clear_resources();
     AndroDosShutdownFrameworkQueues();
