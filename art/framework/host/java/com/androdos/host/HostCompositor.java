@@ -40,6 +40,12 @@ final class HostCompositor {
     /** Posts a wheel turn (1/120 detents, negative towards the user) at a client point. */
     static native boolean wheel(SurfaceControl layer, int x, int y, int delta);
 
+    /** Sizes the layer's window client area from the desktop. */
+    static native boolean resize(SurfaceControl layer, int width, int height);
+
+    /** {width, height} of the layer's current buffer. */
+    static native int[] frameSize(SurfaceControl layer);
+
     /** Posts the desktop's close request (WM_CLOSE) to the layer's window. */
     static native boolean close(SurfaceControl layer);
 

@@ -150,6 +150,7 @@ def main():
                     ('vm/framework_parcel.cpp',REPO/'art/windows/java/framework_parcel.cpp',native_flags),
                     ('vm/framework_motion.cpp',REPO/'art/windows/java/framework_motion.cpp',native_flags),
                     ('vm/framework_keys.cpp',REPO/'art/windows/java/framework_keys.cpp',native_flags),
+                    ('vm/framework_velocity.cpp',REPO/'art/windows/java/framework_velocity.cpp',native_flags),
                     ('vm/framework_input.cpp',REPO/'art/windows/java/framework_input.cpp',native_flags)]
         require(len(entries)==len({name for name,_,_ in entries}),'Duplicate native compilation unit')
         def compile_one(entry):

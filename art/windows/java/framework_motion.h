@@ -48,6 +48,11 @@ int32_t next_event_id();
 // dispatcher sends to a window at the display origin.
 std::unique_ptr<MotionEvent> make_pointer_event(int32_t device_id,uint32_t source,int32_t action,int32_t action_button,
     int32_t button_state,int32_t tool_type,int64_t down_time,int64_t event_time,float x,float y,float pressure);
+// The axis value of a pointer in a sample (history index; history_size() is
+// the current sample), through the event transform as getHistoricalAxisValue.
+float axis_value(const MotionEvent& event,int32_t axis,size_t pointer,size_t history);
+// The native MotionEvent of a Java MotionEvent (null when disposed).
+MotionEvent* native_event(JNIEnv* env,jobject event);
 // android_view_MotionEvent_obtainFromNative: a Java MotionEvent owning event.
 jobject obtain_java_event(JNIEnv* env,std::unique_ptr<MotionEvent> event);
 }

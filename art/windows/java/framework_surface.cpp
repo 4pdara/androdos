@@ -734,11 +734,12 @@ struct CreateRequest{std::shared_ptr<LayerState> layer;std::wstring title;AndroD
 // Window thread state: the layer each window presents (kept alive by the
 // window) and the server end of its input channel.
 struct WindowEntry{HWND window;std::shared_ptr<LayerState> layer;AndroDosInputTarget* input;int64_t down_time=0;bool pressed=false;wchar_t high_surrogate=0;
-    int64_t key_down_time[256]{};int32_t key_repeat[256]{};bool hovering=false;};
+    int64_t key_down_time[256]{};int32_t key_repeat[256]{};bool hovering=false;int client_width=0,client_height=0;};
 // Typed text goes to the host input method (HostInputMethodManager.typed),
 // called from this thread attached to the VM for the call only.
 jclass ime_class=nullptr;jmethodID ime_typed=nullptr;
 jclass launcher_class=nullptr;jmethodID launcher_close=nullptr;
+jclass session_class=nullptr;jmethodID session_resized=nullptr;
 WindowEntry* entry_of(HWND window);
 void send_text(const wchar_t* text,int length) {
     if(!vm || !ime_class || length<=0)return;
@@ -816,6 +817,19 @@ void request_close() {
     JNIEnv* env=nullptr;JavaVMAttachArgs args{JNI_VERSION_1_6,const_cast<char*>("AndroDosWindowInput"),nullptr};
     if(vm->AttachCurrentThreadAsDaemon(&env,&args)!=JNI_OK || !env)return;
     env->CallStaticVoidMethod(launcher_class,launcher_close);
+    if(env->ExceptionCheck())env->ExceptionClear();
+    vm->DetachCurrentThread();
+}
+// The desktop resized the window (WM_SIZE): the window manager gives the
+// window its new size (HostWindowSession.desktopResized).
+void client_resized(HWND window,int width,int height) {
+    auto* entry=entry_of(window);if(!entry || width<=0 || height<=0)return;
+    if(width==entry->client_width && height==entry->client_height)return;
+    entry->client_width=width;entry->client_height=height;
+    if(!vm || !session_class)return;
+    JNIEnv* env=nullptr;JavaVMAttachArgs args{JNI_VERSION_1_6,const_cast<char*>("AndroDosWindowInput"),nullptr};
+    if(vm->AttachCurrentThreadAsDaemon(&env,&args)!=JNI_OK || !env)return;
+    env->CallStaticVoidMethod(session_class,session_resized,entry->layer->id,width,height);
     if(env->ExceptionCheck())env->ExceptionClear();
     vm->DetachCurrentThread();
 }
@@ -898,6 +912,9 @@ void paint_layer(HWND window,HDC dc) {
     BITMAPINFO info{};info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);info.bmiHeader.biWidth=frame->width;
     info.bmiHeader.biHeight=-frame->height;info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;info.bmiHeader.biCompression=BI_RGB;
     SetDIBitsToDevice(dc,0,0,frame->width,frame->height,0,0,0,frame->height,frame->pixels.data(),&info,DIB_RGB_COLORS);
+    // Until the app draws at a new size, the uncovered part is the background.
+    if(client.right>frame->width){RECT r{frame->width,0,client.right,client.bottom};FillRect(dc,&r,static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH)));}
+    if(client.bottom>frame->height){RECT r{0,frame->height,std::min<LONG>(client.right,frame->width),client.bottom};FillRect(dc,&r,static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH)));}
 }
 LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM lparam) {
     switch(message) {
@@ -933,6 +950,7 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
     case WM_ERASEBKGND:return 1;
     case WM_CLOSE:request_close();return 0;  // the window goes when the activity is destroyed
     case WM_MOUSELEAVE:hover_exit(window);return 0;
+    case WM_SIZE:if(wparam!=SIZE_MINIMIZED)client_resized(window,LOWORD(lparam),HIWORD(lparam));return 0;
     case WM_MOUSEWHEEL:wheel(window,wparam,lparam,false);return 0;
     case WM_MOUSEHWHEEL:wheel(window,wparam,lparam,true);return 0;
     case kDestroyMessage:DestroyWindow(window);return 0;
@@ -960,12 +978,13 @@ DWORD WINAPI window_thread_main(void*) {
             auto* request=reinterpret_cast<CreateRequest*>(message.lParam);
             if(registered) {
                 RECT bounds{0,0,request->layer->width,request->layer->height};
-                const DWORD style=WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX;
+                const DWORD style=WS_OVERLAPPEDWINDOW;  // resizable: sizes reach the app as IWindow.resized
                 AdjustWindowRectEx(&bounds,style,FALSE,0);
                 HWND window=CreateWindowExW(0,kWindowClass,request->title.c_str(),style,CW_USEDEFAULT,CW_USEDEFAULT,
                     bounds.right-bounds.left,bounds.bottom-bounds.top,nullptr,nullptr,type.hInstance,nullptr);
                 if(window) {
                     windows_on_thread().push_back(WindowEntry{window,request->layer,request->input});request->input=nullptr;
+                    windows_on_thread().back().client_width=request->layer->width;windows_on_thread().back().client_height=request->layer->height;
                     request->layer->window=window;live_windows.fetch_add(1);request->window=window;
                     // The client area is the display size even on a smaller desktop.
                     SetWindowPos(window,nullptr,0,0,bounds.right-bounds.left,bounds.bottom-bounds.top,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
@@ -1100,6 +1119,21 @@ jboolean compositor_wheel(JNIEnv* env,jclass,jobject surface_control,jint x,jint
     POINT p{x,y};ClientToScreen(window,&p);
     return PostMessageW(window,WM_MOUSEWHEEL,MAKEWPARAM(0,static_cast<short>(delta)),MAKELPARAM(p.x,p.y))?JNI_TRUE:JNI_FALSE;
 }
+// HostCompositor.resize: the desktop sizes the window's client area.
+jboolean compositor_resize(JNIEnv* env,jclass,jobject surface_control,jint width,jint height) {
+    auto* layer=layer_from_java(env,surface_control);if(!layer || width<=0 || height<=0)return JNI_FALSE;
+    HWND window=layer->state->window.load();if(!window)return JNI_FALSE;
+    RECT bounds{0,0,width,height};AdjustWindowRectEx(&bounds,static_cast<DWORD>(GetWindowLongPtrW(window,GWL_STYLE)),FALSE,0);
+    return SetWindowPos(window,nullptr,0,0,bounds.right-bounds.left,bounds.bottom-bounds.top,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE)?JNI_TRUE:JNI_FALSE;
+}
+// HostCompositor.frameSize: {width, height} of the layer's current buffer.
+jintArray compositor_frame_size(JNIEnv* env,jclass,jobject surface_control) {
+    auto* layer=layer_from_java(env,surface_control);if(!layer)return nullptr;
+    jint values[2]{0,0};
+    {std::lock_guard<std::mutex> hold(compositor);if(layer->state->buffer){values[0]=layer->state->buffer->width;values[1]=layer->state->buffer->height;}}
+    auto result=env->NewIntArray(2);if(result)env->SetIntArrayRegion(result,0,2,values);
+    return result;
+}
 // HostCompositor.close: the desktop asks the window to close (WM_CLOSE).
 jboolean compositor_close(JNIEnv* env,jclass,jobject surface_control) {
     auto* layer=layer_from_java(env,surface_control);if(!layer)return JNI_FALSE;
@@ -1137,6 +1171,8 @@ JNINativeMethod compositor_methods[]={
     MAKE_JNI_NATIVE_METHOD("hover","(Landroid/view/SurfaceControl;II)Z",compositor_hover),
     MAKE_JNI_NATIVE_METHOD("wheel","(Landroid/view/SurfaceControl;III)Z",compositor_wheel),
     MAKE_JNI_NATIVE_METHOD("close","(Landroid/view/SurfaceControl;)Z",compositor_close),
+    MAKE_JNI_NATIVE_METHOD("resize","(Landroid/view/SurfaceControl;II)Z",compositor_resize),
+    MAKE_JNI_NATIVE_METHOD("frameSize","(Landroid/view/SurfaceControl;)[I",compositor_frame_size),
     MAKE_JNI_NATIVE_METHOD("frames","(Landroid/view/SurfaceControl;)J",compositor_frames),
     MAKE_JNI_NATIVE_METHOD("inputCounts","(Landroid/view/SurfaceControl;)[J",compositor_input_counts),
     MAKE_JNI_NATIVE_METHOD("dismiss","(Landroid/view/SurfaceControl;)V",compositor_dismiss),
@@ -1197,5 +1233,8 @@ bool AndroDosRegisterHostCompositor(JNIEnv* env) {
     auto launcher=env->FindClass("com/androdos/host/HostActivityLauncher");if(!launcher)return false;
     launcher_class=static_cast<jclass>(env->NewGlobalRef(launcher));env->DeleteLocalRef(launcher);if(!launcher_class)return false;
     launcher_close=env->GetStaticMethodID(launcher_class,"windowCloseRequested","()V");if(!launcher_close)return false;
+    auto session=env->FindClass("com/androdos/host/HostWindowSession");if(!session)return false;
+    session_class=static_cast<jclass>(env->NewGlobalRef(session));env->DeleteLocalRef(session);if(!session_class)return false;
+    session_resized=env->GetStaticMethodID(session_class,"desktopResized","(III)V");if(!session_resized)return false;
     return register_class(env,"com/androdos/host/HostCompositor",compositor_methods,sizeof(compositor_methods)/sizeof(compositor_methods[0]));
 }

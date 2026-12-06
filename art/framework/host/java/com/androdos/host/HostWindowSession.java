@@ -32,9 +32,79 @@ final class HostWindowSession extends IWindowSession.Default {
     private final Binder binder = new Binder(DESCRIPTOR);
     private final Map<IBinder, InputChannel> inputChannels = new HashMap<>();
     private final Map<IBinder, SurfaceControl> layers = new HashMap<>();
+    // Each window's IWindow and size (the Win32 client area), by window token.
+    private final Map<IBinder, IWindow> windows = new HashMap<>();
+    private final Map<IBinder, Rect> sizes = new HashMap<>();
+    private static HostWindowSession current;
 
     HostWindowSession() {
         binder.attachInterface(this, DESCRIPTOR);
+        synchronized (HostWindowSession.class) {
+            current = this;
+        }
+    }
+
+    private Rect bounds(IBinder key) {
+        synchronized (layers) {
+            Rect size = sizes.get(key);
+            return size != null ? new Rect(size) : new Rect(0, 0, HostDisplayManager.WIDTH, HostDisplayManager.HEIGHT);
+        }
+    }
+
+    /**
+     * The desktop resized a window's Win32 client area (the engine's window
+     * thread calls this): as the window manager does, the window gets its new
+     * frames and configuration through IWindow.resized and relayouts at the
+     * new size on its own thread.
+     */
+    static void desktopResized(final int layerId, final int width, final int height) {
+        final HostWindowSession session;
+        synchronized (HostWindowSession.class) {
+            session = current;
+        }
+        if (session == null || width <= 0 || height <= 0) {
+            return;
+        }
+        HostActivityLauncher.post(new Runnable() {
+            @Override public void run() {
+                session.resize(layerId, width, height);
+            }
+        });
+    }
+
+    private void resize(int layerId, int width, int height) {
+        IWindow window = null;
+        synchronized (layers) {
+            for (Map.Entry<IBinder, SurfaceControl> entry : layers.entrySet()) {
+                if (entry.getValue().getLayerId() == layerId) {
+                    window = windows.get(entry.getKey());
+                    Rect size = sizes.get(entry.getKey());
+                    if (size != null && size.width() == width && size.height() == height) {
+                        return;
+                    }
+                    sizes.put(entry.getKey(), new Rect(0, 0, width, height));
+                }
+            }
+        }
+        if (window == null) {
+            return;
+        }
+        HostLog.record("session.resized " + width + "x" + height);
+        Rect bounds = new Rect(0, 0, width, height);
+        android.window.ClientWindowFrames frames = new android.window.ClientWindowFrames();
+        frames.frame.set(bounds);
+        frames.displayFrame.set(bounds);
+        frames.parentFrame.set(bounds);
+        frames.compatScale = 1f;
+        android.util.MergedConfiguration merged = new android.util.MergedConfiguration(
+                HostActivityLauncher.windowConfiguration(width, height), new Configuration());
+        InsetsState insets = new InsetsState();
+        insets.setDisplayFrame(bounds);
+        try {
+            window.resized(frames, false, merged, insets, true, false, android.view.Display.DEFAULT_DISPLAY, 0, false, null);
+        } catch (android.os.RemoteException e) {
+            HostLog.record("session.resized failed " + e);
+        }
     }
 
     @Override
@@ -52,6 +122,9 @@ final class HostWindowSession extends IWindowSession.Default {
             return WindowManagerGlobal.ADD_INVALID_DISPLAY;
         }
         IBinder key = window.asBinder();
+        synchronized (layers) {
+            windows.put(key, window);
+        }
         synchronized (inputChannels) {
             if (inputChannels.containsKey(key)) {
                 return WindowManagerGlobal.ADD_DUPLICATE_ADD;
@@ -88,16 +161,16 @@ final class HostWindowSession extends IWindowSession.Default {
     public int relayout(IWindow window, WindowManager.LayoutParams attrs, int requestedWidth, int requestedHeight,
             int viewVisibility, int flags, int seq, int lastSyncSeqId, WindowRelayoutResult outRelayoutResult) {
         HostLog.record("session.relayout visibility=" + viewVisibility);
-        Rect bounds = new Rect(0, 0, HostDisplayManager.WIDTH, HostDisplayManager.HEIGHT);
+        IBinder key = window.asBinder();
+        Rect bounds = bounds(key);
         outRelayoutResult.frames.frame.set(bounds);
         outRelayoutResult.frames.displayFrame.set(bounds);
         outRelayoutResult.frames.parentFrame.set(bounds);
         outRelayoutResult.frames.compatScale = 1f;
-        Configuration config = HostActivityLauncher.currentConfiguration();
+        Configuration config = HostActivityLauncher.windowConfiguration(bounds.width(), bounds.height());
         outRelayoutResult.mergedConfiguration.setConfiguration(config, new Configuration());
         outRelayoutResult.insetsState.setDisplayFrame(bounds);
         outRelayoutResult.syncSeqId = lastSyncSeqId;
-        IBinder key = window.asBinder();
         int result = 0;
         synchronized (layers) {
             SurfaceControl layer = layers.get(key);
@@ -173,6 +246,8 @@ final class HostWindowSession extends IWindowSession.Default {
         SurfaceControl layer;
         synchronized (layers) {
             layer = layers.remove(clientToken);
+            windows.remove(clientToken);
+            sizes.remove(clientToken);
         }
         if (layer != null) {
             HostCompositor.dismiss(layer);

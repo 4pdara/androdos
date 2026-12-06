@@ -129,6 +129,9 @@ bool AndroDosRunActivityHost(JNIEnv* env,const char* apk,int mode,bool* lifecycl
         if(keyed)stage("Original-window-keys-handled");
         // A2 pointer: hover over the button, the wheel scrolling the view, and
         // the desktop's close finishing the activity.
+        auto resize_method=env->GetStaticMethodID(launcher,"windowResizeVerified","()Z");ACTIVITY_CHECK(resize_method);
+        if(env->CallStaticBooleanMethodA(launcher,resize_method,nullptr))stage("Original-window-resized");
+        ACTIVITY_CHECK(!env->ExceptionCheck());
         auto pointer_method=env->GetStaticMethodID(launcher,"windowPointerVerified","()Z");ACTIVITY_CHECK(pointer_method);
         if(env->CallStaticBooleanMethodA(launcher,pointer_method,nullptr))stage("Original-window-hover-and-wheel");
         ACTIVITY_CHECK(!env->ExceptionCheck());

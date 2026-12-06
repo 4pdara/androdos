@@ -225,6 +225,28 @@ public final class HostActivityLauncher {
     }
 
     /** The display configuration windows are laid out with. */
+    /**
+     * The configuration of a window of {@code width} x {@code height} pixels
+     * on the AndroDos display (the window's bounds, sizes in dp, orientation).
+     */
+    static Configuration windowConfiguration(int width, int height) {
+        Configuration config = currentConfiguration();
+        float scale = HostDisplayManager.DENSITY / 160f;
+        config.screenWidthDp = (int) (width / scale);
+        config.screenHeightDp = (int) (height / scale);
+        config.smallestScreenWidthDp = Math.min(config.screenWidthDp, config.screenHeightDp);
+        config.orientation = width >= height ? Configuration.ORIENTATION_LANDSCAPE : Configuration.ORIENTATION_PORTRAIT;
+        Rect bounds = new Rect(0, 0, width, height);
+        config.windowConfiguration.setBounds(bounds);
+        config.windowConfiguration.setAppBounds(bounds);
+        return config;
+    }
+
+    /** Runs on the activity's main thread. */
+    static void post(Runnable task) {
+        main.post(task);
+    }
+
     static Configuration currentConfiguration() {
         synchronized (LOCK) {
             return new Configuration(configuration);
@@ -767,15 +789,63 @@ public final class HostActivityLauncher {
                 keyedWindow = shown;
             }
             HostLog.record("launcher.keyed text=" + text + " frame=" + (frame != null ? frame[2] : -1));
-            pointer(layer);
+            resize(layer);
             return;
         }
         if (keyPolls > 300) {
             HostLog.record("launcher.keysTimeout text=" + text + " input=" + java.util.Arrays.toString(HostCompositor.inputCounts(layer)));
-            pointer(layer);
+            resize(layer);
             return;
         }
         main.postDelayed(again, 16);
+    }
+
+    // A2 resize: the desktop sizes the window; the app relayouts and draws at the new size.
+    static final int RESIZED_WIDTH = 960, RESIZED_HEIGHT = 600;
+    private static int resizePolls;
+    private static int[] resizedWindow;
+
+    private static void resize(final android.view.SurfaceControl layer) {
+        HostLog.record("launcher.resize " + RESIZED_WIDTH + "x" + RESIZED_HEIGHT);
+        if (!HostCompositor.resize(layer, RESIZED_WIDTH, RESIZED_HEIGHT)) {
+            pointer(layer);
+            return;
+        }
+        main.postDelayed(new Runnable() {
+            @Override public void run() {
+                int[] size = HostCompositor.frameSize(layer);
+                int polls;
+                synchronized (LOCK) {
+                    if (finished) {
+                        return;
+                    }
+                    polls = ++resizePolls;
+                }
+                if (size != null && size[0] == RESIZED_WIDTH && size[1] == RESIZED_HEIGHT) {
+                    int[] shown = HostCompositor.readWindow(layer);
+                    synchronized (LOCK) {
+                        resizedWindow = shown;
+                    }
+                    HostLog.record("launcher.resized window=" + java.util.Arrays.toString(shown));
+                    pointer(layer);
+                    return;
+                }
+                if (polls > 300) {
+                    HostLog.record("launcher.resizeTimeout frame=" + java.util.Arrays.toString(size));
+                    pointer(layer);
+                    return;
+                }
+                main.postDelayed(this, 16);
+            }
+        }, 16);
+    }
+
+    /** A2 resize acceptance: the app drew at the new size and the window shows that frame. */
+    public static boolean windowResizeVerified() {
+        synchronized (LOCK) {
+            return windowFrameVerified() && resizedWindow != null && resizedWindow[0] == RESIZED_WIDTH
+                    && resizedWindow[1] == RESIZED_HEIGHT && resizedWindow[2] == RESIZED_WIDTH * RESIZED_HEIGHT && resizedWindow[3] == 1;
+        }
     }
 
     // A2 pointer: hover, wheel and close through the window.
