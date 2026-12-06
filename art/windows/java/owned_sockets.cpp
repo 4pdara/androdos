@@ -41,6 +41,7 @@ struct Socket {
     std::atomic<SOCKET> handle{INVALID_SOCKET};
     int family=AF_INET;
     std::atomic<bool> nonblocking{false};
+    std::atomic<jlong> owner{0};  // fdsan owner tag, as for owned files
     ~Socket(){SOCKET s=handle.exchange(INVALID_SOCKET);if(s!=INVALID_SOCKET)closesocket(s);}
 };
 std::mutex table_lock;
@@ -598,6 +599,17 @@ bool AndroDosCloseSocket(jint id) {
     {std::lock_guard<std::mutex> guard(table_lock);auto it=table.find(id);if(it==table.end())return false;s=it->second;table.erase(it);}
     SOCKET handle=s->handle.exchange(INVALID_SOCKET);if(handle!=INVALID_SOCKET)closesocket(handle);
     return true;
+}
+
+// fdsan for socket descriptors (owned_files.cpp asks for non-file ids):
+// false when the id is not a socket; *matched tells whether the expected tag held.
+bool AndroDosSocketExchangeOwner(jint id,jlong expected,jlong replacement,bool* matched) {
+    auto s=find(id);if(!s)return false;
+    *matched=s->owner.compare_exchange_strong(expected,replacement);return true;
+}
+bool AndroDosSocketOwner(jint id,jlong* owner) {
+    auto s=find(id);if(!s)return false;
+    *owner=s->owner.load();return true;
 }
 
 void AndroDosRegisterOwnedSockets(JNIEnv* env) {

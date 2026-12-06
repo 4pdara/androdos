@@ -21,6 +21,8 @@
 #include <unordered_map>
 jobject AndroDosStatFileHandle(JNIEnv*,HANDLE);
 bool AndroDosCloseSocket(jint);
+bool AndroDosSocketExchangeOwner(jint,jlong,jlong,bool*);
+bool AndroDosSocketOwner(jint,jlong*);
 namespace {
 #define ADR_OS_CONSTANT(name,value) constexpr jint k##name=value;
 #include "os-constants.inc"
@@ -66,11 +68,23 @@ std::shared_ptr<Entry> lookup(JNIEnv* env,jobject fd,const char* operation,bool 
 [[noreturn]] void ownership_error() {
     std::fputs("Owned Java file descriptor ownership mismatch\n",stderr);std::fflush(stderr);std::abort();
 }
+// A descriptor that is not a file may be a socket (owned_sockets.cpp).
+bool socket_descriptor(JNIEnv* env,jobject fd,jint& id) {
+    auto field=descriptor_field(env,fd);if(!field)return false;
+    id=env->GetIntField(fd,field);
+    std::lock_guard<std::mutex> guard(table_lock);return table.find(id)==table.end();
+}
 void Linux_android_fdsan_exchange_owner_tag(JNIEnv* env,jobject,jobject fd,jlong expected,jlong replacement) {
+    jint id=0;bool matched=false;
+    if(socket_descriptor(env,fd,id) && AndroDosSocketExchangeOwner(id,expected,replacement,&matched)){if(!matched)ownership_error();return;}
+    if(env->ExceptionCheck())return;
     auto entry=lookup(env,fd,"exchange file owner");if(!entry)return;
     if(!entry->owner.compare_exchange_strong(expected,replacement))ownership_error();
 }
 jlong Linux_android_fdsan_get_owner_tag(JNIEnv* env,jobject,jobject fd) {
+    jint id=0;jlong owner=0;
+    if(socket_descriptor(env,fd,id) && AndroDosSocketOwner(id,&owner))return owner;
+    if(env->ExceptionCheck())return 0;
     auto entry=lookup(env,fd,"get file owner");return entry?entry->owner.load():0;
 }
 void io_error(JNIEnv* env,const char* operation,DWORD code) {
