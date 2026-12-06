@@ -196,8 +196,11 @@ reboot leaves (files with their ACLs and the name the SID is derived from).
 
 ## Real apps in the product run (M2, Markor)
 
-Status: implemented, not yet qualified on Windows. Evidence will be recorded
-in `docs/validation` once `app_probe` passes on Windows 2022 and 2025.
+Status: qualified on Windows 2022 and 2025. M2 with Markor passed in run
+47676078972 at 8cc4e0e (`docs/validation/windows-markor-m2-acceptance-2026-12-06.json`)
+and was re-qualified with the whole gate green in run 47697993980 at a09a97a
+(`docs/validation/windows-markor-m2-requalified-2026-12-06.json`). Before
+those runs this section read "implemented, not yet qualified on Windows".
 
 - **Task.** `HostTask` keeps the app's back stack, as ActivityTaskManagerService
   does for one task. `startActivity` resolves only the app's own activities
