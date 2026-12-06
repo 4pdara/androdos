@@ -560,6 +560,9 @@ void SocketOutputStream_socketWrite0(JNIEnv* env,jobject,jobject fd,jbyteArray d
         done+=static_cast<size_t>(sent);
     }
 }
+// UNIX-domain socket pairs are not offered (Winsock has no socketpair):
+// the error callers handle (PlainSocketImpl's close marker falls back).
+void Linux_socketpair(JNIEnv* env,jobject,jint,jint,jint,jobject,jobject){adr_java::errno_exception(env,"socketpair",kEAFNOSUPPORT);}
 jboolean FileDescriptor_isSocket(JNIEnv*,jclass,jint descriptor){return find(descriptor)?JNI_TRUE:JNI_FALSE;}
 
 JNINativeMethod linux_methods[]={
@@ -588,7 +591,8 @@ JNINativeMethod linux_methods[]={
     MAKE_JNI_NATIVE_METHOD("poll","([Landroid/system/StructPollfd;I)I",Linux_poll),
     MAKE_JNI_NATIVE_METHOD("android_getaddrinfo","(Ljava/lang/String;Landroid/system/StructAddrinfo;I)[Ljava/net/InetAddress;",Linux_android_getaddrinfo),
     MAKE_JNI_NATIVE_METHOD("getnameinfo","(Ljava/net/InetAddress;I)Ljava/lang/String;",Linux_getnameinfo),
-    MAKE_JNI_NATIVE_METHOD("inet_pton","(ILjava/lang/String;)Ljava/net/InetAddress;",Linux_inet_pton)
+    MAKE_JNI_NATIVE_METHOD("inet_pton","(ILjava/lang/String;)Ljava/net/InetAddress;",Linux_inet_pton),
+    MAKE_JNI_NATIVE_METHOD("socketpair","(IIILjava/io/FileDescriptor;Ljava/io/FileDescriptor;)V",Linux_socketpair)
 };
 }
 
