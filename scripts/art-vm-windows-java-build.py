@@ -147,6 +147,7 @@ def main():
                     ('vm/framework_shared_memory.cpp',REPO/'art/windows/java/framework_shared_memory.cpp',native_flags),
                     ('vm/framework_display.cpp',REPO/'art/windows/java/framework_display.cpp',native_flags),
                     ('vm/framework_surface.cpp',REPO/'art/windows/java/framework_surface.cpp',native_flags),
+                    ('vm/framework_parcel.cpp',REPO/'art/windows/java/framework_parcel.cpp',native_flags),
                     ('vm/framework_input.cpp',REPO/'art/windows/java/framework_input.cpp',native_flags)]
         require(len(entries)==len({name for name,_,_ in entries}),'Duplicate native compilation unit')
         def compile_one(entry):
@@ -180,7 +181,7 @@ def main():
             command=next(row['command'][:] for row in linked['commands'] if row['command'][-1].endswith('/AndroDosArtVm.dll'))
             command.remove('-Wl,--export-all-symbols')
             command=[('-Wl,--out-implib,'+str(runtime/'AndroDosArtVm.dll.a')) if x.startswith('-Wl,--out-implib,') else x for x in command]
-            command[-1]=str(runtime/'AndroDosArtVm.dll');command[-2:-2]=list(map(str,vm_objects+[vmdef]));run(command,log)
+            command[-1]=str(runtime/'AndroDosArtVm.dll');command[-2:-2]=list(map(str,vm_objects+[vmdef]))+['-luser32','-lgdi32'];run(command,log)  # window presentation (A2)
             shutil.copyfile(core/'AndroDos.ArtPalette.System.dll',runtime/'AndroDos.ArtPalette.System.dll')
             icu_objects=objects_for('icu/')
             icudef=export_def(out/'icu-exports.def',icu_objects,

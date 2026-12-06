@@ -62,7 +62,8 @@ struct LayerState{jint id=0;std::string name;jint width=0,height=0,format=0,flag
     jint state_flags=0;Crop crop;std::shared_ptr<const Frame> buffer;uint64_t frames=0;
     float frame_rate=0;jint frame_rate_compatibility=0,frame_rate_strategy=0,frame_rate_category=0,
         frame_rate_selection_strategy=0,default_frame_rate_compatibility=0;
-    float current_headroom=1,desired_headroom=1;bool color_space_agnostic=false;jint blur_regions=0;};
+    float current_headroom=1,desired_headroom=1;bool color_space_agnostic=false;jint blur_regions=0;
+    std::atomic<HWND> window{nullptr};};  // the Win32 window presenting this layer, if any
 struct Layer{uint32_t magic=kLayer;std::shared_ptr<LayerState> state;};
 // The pending change to one layer in a transaction (layer_state_t's what mask).
 enum : uint32_t {kFlags=1u<<0,kCrop=1u<<1,kParent=1u<<2,kBuffer=1u<<3,kFrameRate=1u<<4,kFrameRateCategory=1u<<5,
@@ -119,7 +120,9 @@ void reset(Transaction& transaction) {
 }
 // Commit every change atomically, then tell the committed listeners (the
 // Java wrappers post to the executor the app chose).
+constexpr UINT kFrameMessage=WM_APP+1;
 void commit(JNIEnv* env,Transaction& transaction) {
+    std::vector<HWND> repaint;
     {
         std::lock_guard<std::mutex> hold(compositor);
         for(auto& change:transaction.changes) {
@@ -127,7 +130,7 @@ void commit(JNIEnv* env,Transaction& transaction) {
             if(change.what&kFlags)layer.state_flags=(layer.state_flags&~change.mask)|(change.flags&change.mask);
             if(change.what&kCrop)layer.crop=change.crop;
             if(change.what&kParent)layer.parent=change.parent;
-            if(change.what&kBuffer){layer.buffer=change.buffer;++layer.frames;}
+            if(change.what&kBuffer){layer.buffer=change.buffer;++layer.frames;if(HWND w=layer.window.load())repaint.push_back(w);}
             if(change.what&kFrameRate){layer.frame_rate=change.frame_rate;layer.frame_rate_compatibility=change.compatibility;layer.frame_rate_strategy=change.strategy;}
             if(change.what&kFrameRateCategory)layer.frame_rate_category=change.category;
             if(change.what&kFrameRateSelection)layer.frame_rate_selection_strategy=change.selection;
@@ -138,6 +141,8 @@ void commit(JNIEnv* env,Transaction& transaction) {
         }
         transaction.changes.clear();
     }
+    // The window thread shows the window on its first frame and repaints.
+    for(HWND window:repaint)PostMessageW(window,kFrameMessage,0,0);
     applied_transactions.fetch_add(1);transaction.merged=0;transaction.frame_vsync_id=-1;
     auto listeners=std::move(transaction.committed);transaction.committed.clear();
     for(auto& listener:listeners) {
@@ -629,8 +634,156 @@ jintArray compositor_capture(JNIEnv* env,jclass,jobject surface_control) {
     auto result=env->NewIntArray(6);if(result)env->SetIntArrayRegion(result,0,6,values);
     return result;
 }
+
+// Presentation: one Win32 top-level window per window layer, owned by one
+// window thread of the engine (inside the app's AppContainer). The window shows
+// the layer's current buffer; it is hidden until the first frame.
+struct WindowThread{HANDLE thread=nullptr;DWORD id=0;HANDLE ready=nullptr;};
+std::mutex window_lock;WindowThread window_thread;std::atomic<int> live_windows{0};
+constexpr UINT kCreateMessage=WM_APP+2,kDestroyMessage=WM_APP+3;
+const wchar_t kWindowClass[]=L"AndroDosWindow";
+struct CreateRequest{std::shared_ptr<LayerState> layer;std::wstring title;HWND window=nullptr;HANDLE done=nullptr;};
+// Window thread state: the layer each window presents (kept alive by the window).
+std::vector<std::pair<HWND,std::shared_ptr<LayerState>>>& windows_on_thread() {
+    static std::vector<std::pair<HWND,std::shared_ptr<LayerState>>> windows;return windows;
+}
+std::shared_ptr<LayerState> layer_of(HWND window) {
+    for(auto& entry:windows_on_thread())if(entry.first==window)return entry.second;
+    return nullptr;
+}
+// Copies the layer's current frame to the device context (top-down 32-bit
+// DIB rows); black before the first frame.
+void paint_layer(HWND window,HDC dc) {
+    auto layer=layer_of(window);std::shared_ptr<const Frame> frame;
+    if(layer){std::lock_guard<std::mutex> hold(compositor);frame=layer->buffer;}
+    RECT client{};GetClientRect(window,&client);
+    if(!frame || frame->pixels.empty()){FillRect(dc,&client,static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));return;}
+    BITMAPINFO info{};info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);info.bmiHeader.biWidth=frame->width;
+    info.bmiHeader.biHeight=-frame->height;info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;info.bmiHeader.biCompression=BI_RGB;
+    SetDIBitsToDevice(dc,0,0,frame->width,frame->height,0,0,0,frame->height,frame->pixels.data(),&info,DIB_RGB_COLORS);
+}
+LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM lparam) {
+    switch(message) {
+    case kFrameMessage:
+        if(!IsWindowVisible(window))ShowWindow(window,SW_SHOWNOACTIVATE);
+        InvalidateRect(window,nullptr,FALSE);return 0;
+    case WM_PAINT:{PAINTSTRUCT paint{};HDC dc=BeginPaint(window,&paint);if(dc)paint_layer(window,dc);EndPaint(window,&paint);return 0;}
+    case WM_PRINTCLIENT:paint_layer(window,reinterpret_cast<HDC>(wparam));return 0;
+    case WM_ERASEBKGND:return 1;
+    // Closing from the desktop is the Back/finish path of a later A2 step;
+    // until then the window manager alone removes windows.
+    case WM_CLOSE:return 0;
+    case kDestroyMessage:DestroyWindow(window);return 0;
+    case WM_NCDESTROY:{
+        auto& windows=windows_on_thread();
+        for(auto it=windows.begin();it!=windows.end();++it)if(it->first==window){
+            HWND expected=window;it->second->window.compare_exchange_strong(expected,nullptr);windows.erase(it);live_windows.fetch_sub(1);break;}
+        break;}
+    }
+    return DefWindowProcW(window,message,wparam,lparam);
+}
+DWORD WINAPI window_thread_main(void*) {
+    MSG message{};PeekMessageW(&message,nullptr,WM_USER,WM_USER,PM_NOREMOVE);  // create the queue
+    WNDCLASSEXW type{};type.cbSize=sizeof(type);type.lpfnWndProc=window_procedure;type.hInstance=GetModuleHandleW(nullptr);
+    type.hCursor=LoadCursorW(nullptr,MAKEINTRESOURCEW(32512));type.lpszClassName=kWindowClass;
+    const bool registered=RegisterClassExW(&type)!=0;
+    SetEvent(window_thread.ready);
+    while(GetMessageW(&message,nullptr,0,0)>0) {
+        if(!message.hwnd && message.message==kCreateMessage) {
+            auto* request=reinterpret_cast<CreateRequest*>(message.lParam);
+            if(registered) {
+                RECT bounds{0,0,request->layer->width,request->layer->height};
+                const DWORD style=WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX;
+                AdjustWindowRectEx(&bounds,style,FALSE,0);
+                HWND window=CreateWindowExW(0,kWindowClass,request->title.c_str(),style,CW_USEDEFAULT,CW_USEDEFAULT,
+                    bounds.right-bounds.left,bounds.bottom-bounds.top,nullptr,nullptr,type.hInstance,nullptr);
+                if(window){windows_on_thread().emplace_back(window,request->layer);request->layer->window=window;live_windows.fetch_add(1);request->window=window;}
+            }
+            SetEvent(request->done);continue;
+        }
+        TranslateMessage(&message);DispatchMessageW(&message);
+    }
+    // Shutdown: destroy whatever is left (each WM_NCDESTROY unregisters it).
+    while(!windows_on_thread().empty())DestroyWindow(windows_on_thread().back().first);
+    if(registered)UnregisterClassW(kWindowClass,type.hInstance);
+    return 0;
+}
+bool start_window_thread() {
+    std::lock_guard<std::mutex> hold(window_lock);
+    if(window_thread.thread)return true;
+    window_thread.ready=CreateEventW(nullptr,TRUE,FALSE,nullptr);if(!window_thread.ready)return false;
+    window_thread.thread=CreateThread(nullptr,0,window_thread_main,nullptr,0,&window_thread.id);
+    if(!window_thread.thread){CloseHandle(window_thread.ready);window_thread.ready=nullptr;return false;}
+    WaitForSingleObject(window_thread.ready,INFINITE);return true;
+}
+Layer* layer_from_java(JNIEnv* env,jobject surface_control) {
+    if(!surface_control){throw_new(env,"java/lang/NullPointerException","layer");return nullptr;}
+    auto* layer=as<Layer>(env->GetLongField(surface_control,surface_control_native),kLayer);
+    if(!layer)throw_new(env,"java/lang/IllegalArgumentException","Unknown SurfaceControl");
+    return layer;
+}
+// HostCompositor.present: give a window layer its desktop window.
+jboolean compositor_present(JNIEnv* env,jclass,jobject surface_control,jstring title) {
+    auto* layer=layer_from_java(env,surface_control);if(!layer)return JNI_FALSE;
+    if(layer->state->window.load())return JNI_TRUE;
+    if(layer->state->width<=0 || layer->state->height<=0 || layer->state->width>16384 || layer->state->height>16384){throw_new(env,"java/lang/IllegalArgumentException","Window size");return JNI_FALSE;}
+    if(!start_window_thread()){throw_new(env,"java/lang/IllegalStateException","No window thread");return JNI_FALSE;}
+    CreateRequest request;request.layer=layer->state;
+    if(title){const jchar* text=env->GetStringChars(title,nullptr);if(text){request.title.assign(reinterpret_cast<const wchar_t*>(text),env->GetStringLength(title));env->ReleaseStringChars(title,text);}}
+    request.done=CreateEventW(nullptr,TRUE,FALSE,nullptr);if(!request.done){throw_new(env,"java/lang/OutOfMemoryError","event");return JNI_FALSE;}
+    const bool posted=PostThreadMessageW(window_thread.id,kCreateMessage,0,reinterpret_cast<LPARAM>(&request))!=FALSE;
+    if(posted)WaitForSingleObject(request.done,INFINITE);
+    CloseHandle(request.done);
+    return posted && request.window ? JNI_TRUE : JNI_FALSE;
+}
+// HostCompositor.dismiss: the window manager removed the window.
+void compositor_dismiss(JNIEnv* env,jclass,jobject surface_control) {
+    auto* layer=layer_from_java(env,surface_control);if(!layer)return;
+    if(HWND window=layer->state->window.load())SendMessageW(window,kDestroyMessage,0,0);
+}
+// HostCompositor.readWindow: {client width, client height, pixels equal to the
+// layer's frame, visible}. The window paints itself into a memory bitmap
+// (PrintWindow, the window's own WM_PRINTCLIENT path), after its pending frame
+// notification has been handled.
+jintArray compositor_read_window(JNIEnv* env,jclass,jobject surface_control) {
+    auto* layer=layer_from_java(env,surface_control);if(!layer)return nullptr;
+    jint values[4]{0,0,0,0};
+    HWND window=layer->state->window.load();
+    std::shared_ptr<const Frame> frame;{std::lock_guard<std::mutex> hold(compositor);frame=layer->state->buffer;}
+    if(window && frame) {
+        SendMessageW(window,kFrameMessage,0,0);
+        RECT client{};GetClientRect(window,&client);values[0]=client.right-client.left;values[1]=client.bottom-client.top;
+        values[3]=IsWindowVisible(window)?1:0;
+        if(values[0]==frame->width && values[1]==frame->height) {
+            BITMAPINFO info{};info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);info.bmiHeader.biWidth=frame->width;
+            info.bmiHeader.biHeight=-frame->height;info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;info.bmiHeader.biCompression=BI_RGB;
+            void* bits=nullptr;HDC screen=GetDC(nullptr);HDC memory=screen?CreateCompatibleDC(screen):nullptr;
+            HBITMAP bitmap=memory?CreateDIBSection(memory,&info,DIB_RGB_COLORS,&bits,nullptr,0):nullptr;
+            if(bitmap && bits) {
+                auto old=SelectObject(memory,bitmap);
+                if(PrintWindow(window,memory,PW_CLIENTONLY)) {
+                    GdiFlush();
+                    const auto* read=static_cast<const uint32_t*>(bits);jint equal=0;
+                    for(size_t i=0;i<frame->pixels.size();++i)if(((read[i]^frame->pixels[i])&0x00ffffff)==0)++equal;
+                    values[2]=equal;
+                }
+                SelectObject(memory,old);
+            }
+            if(bitmap)DeleteObject(bitmap);
+            if(memory)DeleteDC(memory);
+            if(screen)ReleaseDC(nullptr,screen);
+        }
+    }
+    auto result=env->NewIntArray(4);if(result)env->SetIntArrayRegion(result,0,4,values);
+    return result;
+}
+jint compositor_windows(JNIEnv*,jclass){return live_windows.load();}
 JNINativeMethod compositor_methods[]={
-    MAKE_JNI_NATIVE_METHOD("capture","(Landroid/view/SurfaceControl;)[I",compositor_capture)
+    MAKE_JNI_NATIVE_METHOD("capture","(Landroid/view/SurfaceControl;)[I",compositor_capture),
+    MAKE_JNI_NATIVE_METHOD("present","(Landroid/view/SurfaceControl;Ljava/lang/String;)Z",compositor_present),
+    MAKE_JNI_NATIVE_METHOD("dismiss","(Landroid/view/SurfaceControl;)V",compositor_dismiss),
+    MAKE_JNI_NATIVE_METHOD("readWindow","(Landroid/view/SurfaceControl;)[I",compositor_read_window),
+    MAKE_JNI_NATIVE_METHOD("windows","()I",compositor_windows)
 };
 bool register_class(JNIEnv* env,const char* name,const JNINativeMethod* methods,size_t count) {
     auto type=env->FindClass(name);if(!type)return false;
@@ -665,6 +818,15 @@ bool AndroDosRegisterFrameworkSurface(JNIEnv* env) {
 }
 
 // Host window manager natives; registered by the activity host (the host jar).
+// Ends the window thread (destroying any window left) after VM shutdown.
+void AndroDosShutdownFrameworkWindows() {
+    std::lock_guard<std::mutex> hold(window_lock);
+    if(!window_thread.thread)return;
+    PostThreadMessageW(window_thread.id,WM_QUIT,0,0);
+    WaitForSingleObject(window_thread.thread,INFINITE);
+    CloseHandle(window_thread.thread);CloseHandle(window_thread.ready);window_thread=WindowThread{};
+}
+
 bool AndroDosRegisterHostCompositor(JNIEnv* env) {
     return register_class(env,"com/androdos/host/HostCompositor",compositor_methods,sizeof(compositor_methods)/sizeof(compositor_methods[0]));
 }

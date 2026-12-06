@@ -104,6 +104,7 @@ def main():
             else:
                 for marker in ['Absent-test-runner-checked','Properties-and-clocks-checked','Main-Looper-prepared','Queue-wait-wake-and-rejections-checked','Local-Binder-AIDL-identity-and-finalizer-checked','Host-service-registry-checked','APK-Activity-constructed']:
                     require('ANDRODOS_FRAMEWORK_STAGE='+marker in proc.stderr,'Missing actual Framework stage: '+marker)
+                require('ANDRODOS_FRAMEWORK_PARCEL=primitives-strings-arrays-blob-binder-token-marshall-and-rejections' in proc.stderr,'Missing in-process Parcel proof')
                 proof=json.loads(proc.stdout)
                 for n in ['passed','component_probe','vm_created','activity_class_resolved','apk_class_resolved','activity_constructed','vm_destroyed','sid_verified_by_parent']:
                     require(proof.get(n) is True,'Missing actual Framework component proof: '+n)

@@ -17,9 +17,18 @@ Implemented so far (Windows tests run it with `ANDRODOS_ACTIVITY_HOST=2`):
   (`lockCanvas`/`unlockCanvasAndPost` over a BGRA back buffer, bound to the
   original Canvas by `art/framework/windows/window_canvas.cpp` in the HWUI
   resource module).
+- `android.os.Parcel` (`art/windows/java/framework_parcel.cpp`, libbinder's
+  data layout, binders kept in a per-Parcel reference table, no file
+  descriptors yet): `SurfaceControl` passes its layer metadata in one. The
+  Windows tests require its round-trip proof.
+- Presentation: `HostCompositor.present` gives each window layer a Win32
+  top-level window on one engine window thread, hidden until the first frame;
+  every committed buffer repaints it (`SetDIBitsToDevice`). `readWindow`
+  compares what the window paints (`PrintWindow`) with the layer's frame;
+  `dismiss` destroys it when the window is removed.
 - `HostCompositor.capture` reads back the first frame at `finishDrawing`; the
   Windows tests save it as `window-first-frame.bmp` (half size, grayscale).
-  The Win32 window, input and the required gate follow.
+  Input and the required gate follow.
 
 ## Principle
 

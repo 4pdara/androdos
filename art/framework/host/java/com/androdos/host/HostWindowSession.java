@@ -108,6 +108,9 @@ final class HostWindowSession extends IWindowSession.Default {
                             .setFormat(attrs != null ? attrs.format : android.graphics.PixelFormat.OPAQUE)
                             .build();
                     layers.put(key, layer);
+                    if (!HostCompositor.present(layer, title)) {
+                        HostLog.record("compositor.present failed " + title);
+                    }
                     result |= WindowManagerGlobal.RELAYOUT_RES_FIRST_TIME | WindowManagerGlobal.RELAYOUT_RES_SURFACE_CHANGED;
                 }
                 outRelayoutResult.surfaceControl.copyFrom(layer, "HostWindowSession.relayout");
@@ -130,11 +133,15 @@ final class HostWindowSession extends IWindowSession.Default {
             layer = layers.get(window.asBinder());
         }
         int[] frame = layer != null ? HostCompositor.capture(layer) : null;
+        int[] shown = layer != null ? HostCompositor.readWindow(layer) : null;
         if (frame != null) {
             HostLog.record("compositor.frame " + frame[0] + "x" + frame[1] + " #" + frame[2] + " colors=" + frame[3]
                     + " commits=" + frame[4] + " flags=" + frame[5]);
         }
-        HostActivityLauncher.windowDrawn(frame);
+        if (shown != null) {
+            HostLog.record("compositor.window " + shown[0] + "x" + shown[1] + " equal=" + shown[2] + " visible=" + shown[3]);
+        }
+        HostActivityLauncher.windowDrawn(frame, shown);
     }
 
     @Override
@@ -152,6 +159,7 @@ final class HostWindowSession extends IWindowSession.Default {
             layer = layers.remove(clientToken);
         }
         if (layer != null) {
+            HostCompositor.dismiss(layer);
             layer.release();
         }
     }

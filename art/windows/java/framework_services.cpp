@@ -270,6 +270,7 @@ bool AndroDosRegisterFrameworkTrace(JNIEnv*);
 bool AndroDosRegisterFrameworkSharedMemory(JNIEnv*);
 bool AndroDosRegisterFrameworkDisplay(JNIEnv*);
 bool AndroDosRegisterFrameworkSurface(JNIEnv*);
+bool AndroDosRegisterFrameworkParcel(JNIEnv*);
 bool AndroDosRegisterFrameworkInput(JNIEnv*);
 bool AndroDosRegisterFrameworkServices(JNIEnv* env) {
     return initialize_clocks() && bind(env,"android/os/SystemProperties",property_methods) &&
@@ -281,6 +282,7 @@ bool AndroDosRegisterFrameworkServices(JNIEnv* env) {
            AndroDosRegisterFrameworkTrace(env) &&
            AndroDosRegisterFrameworkSharedMemory(env) &&
            AndroDosRegisterFrameworkDisplay(env) &&
+           AndroDosRegisterFrameworkParcel(env) &&
            AndroDosRegisterFrameworkSurface(env) &&
            AndroDosRegisterFrameworkInput(env);
 }

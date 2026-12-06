@@ -12,9 +12,11 @@ void AndroDosShutdownFrameworkQueues();
 bool AndroDosRegisterFrameworkBinder(JNIEnv*);
 bool AndroDosCheckFrameworkBinder(JNIEnv*);
 bool AndroDosCheckFrameworkServiceRegistry(JNIEnv*);
+bool AndroDosCheckFrameworkParcel(JNIEnv*);
 bool AndroDosRunActivityHost(JNIEnv*,const char*,bool,bool*);
 using AndroDosCanvasBind=int (*)(JNIEnv*,jobject,void*,int,int,int,int,int,int,int);
 void AndroDosSetSurfaceCanvasBridge(AndroDosCanvasBind);
+void AndroDosShutdownFrameworkWindows();
 
 // This is a component probe, not an Activity launcher or a UI success claim.
 // It uses the actual Framework implementation class and the signed APK subclass.
@@ -72,6 +74,8 @@ extern "C" __declspec(dllexport) int AndroDosArtVmFrameworkProbe(
     REQUIRE_PROBE(!exception() && binder_checked);
     const bool registry_checked=AndroDosCheckFrameworkServiceRegistry(env);
     REQUIRE_PROBE(!exception() && registry_checked);
+    const bool parcel_checked=AndroDosCheckFrameworkParcel(env);
+    REQUIRE_PROBE(!exception() && parcel_checked);
     auto activity=env->FindClass("android/app/Activity");REQUIRE_PROBE(!exception() && activity);stats->activity_class_resolved=1;
     std::fputs("ANDRODOS_FRAMEWORK_STAGE=Activity-class-resolved\n",stderr);std::fflush(stderr);
     auto probe=env->FindClass("com/androdos/artfixture/ProbeActivity");REQUIRE_PROBE(!exception() && probe);stats->apk_class_resolved=1;
@@ -120,6 +124,7 @@ extern "C" __declspec(dllexport) int AndroDosArtVmFrameworkProbe(
     REQUIRE_PROBE(vm->DestroyJavaVM()==JNI_OK);stats->vm_destroyed=1;
     if(clear_resources)clear_resources();
     AndroDosShutdownFrameworkQueues();
+    AndroDosShutdownFrameworkWindows();
     JavaVM* found=nullptr;jsize count=-1;REQUIRE_PROBE(JNI_GetCreatedJavaVMs(&found,1,&count)==JNI_OK && count==0);
     return 0;
 #undef REQUIRE_PROBE

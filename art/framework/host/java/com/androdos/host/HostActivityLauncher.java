@@ -80,6 +80,7 @@ public final class HostActivityLauncher {
     private static boolean drawn;
     private static boolean pauseAfterDraw;
     private static int[] firstFrame;
+    private static int[] firstWindow;
 
     private HostActivityLauncher() {}
 
@@ -306,9 +307,10 @@ public final class HostActivityLauncher {
 
     /**
      * The window finished drawing its first frame (HostWindowSession.finishDrawing);
-     * {@code frame} is what its layer shows (HostCompositor.capture), or null.
+     * {@code frame} is what its layer shows (HostCompositor.capture) and
+     * {@code shown} what its Win32 window shows (HostCompositor.readWindow), or null.
      */
-    static void windowDrawn(int[] frame) {
+    static void windowDrawn(int[] frame, int[] shown) {
         boolean pauseNow;
         synchronized (LOCK) {
             if (drawn) {
@@ -316,6 +318,7 @@ public final class HostActivityLauncher {
             }
             drawn = true;
             firstFrame = frame;
+            firstWindow = shown;
             pauseNow = pauseAfterDraw && !finished;
             pauseAfterDraw = false;
         }
@@ -414,15 +417,20 @@ public final class HostActivityLauncher {
     }
 
     /**
-     * A2 acceptance (first step): with windows presented, the activity's first
-     * frame reached its layer at the display size, drawn (more than one color),
-     * and the lifecycle then completed.
+     * A2 acceptance (first steps): with windows presented, the activity's first
+     * frame reached its layer at the display size, drawn (more than one color);
+     * its visible Win32 window showed exactly that frame; the lifecycle then
+     * completed and no window was left.
      */
     public static boolean windowFrameVerified() {
         synchronized (LOCK) {
+            int pixels = HostDisplayManager.WIDTH * HostDisplayManager.HEIGHT;
             return windows && finished && failure == null && "destroyed".equals(state) && firstFrame != null
                     && firstFrame[0] == HostDisplayManager.WIDTH && firstFrame[1] == HostDisplayManager.HEIGHT
-                    && firstFrame[2] >= 1 && firstFrame[3] > 1;
+                    && firstFrame[2] >= 1 && firstFrame[3] > 1
+                    && firstWindow != null && firstWindow[0] == HostDisplayManager.WIDTH
+                    && firstWindow[1] == HostDisplayManager.HEIGHT && firstWindow[2] == pixels && firstWindow[3] == 1
+                    && HostCompositor.windows() == 0;
         }
     }
 

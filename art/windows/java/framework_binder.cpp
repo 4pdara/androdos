@@ -152,6 +152,13 @@ const JNINativeMethod service_manager_proxy_methods[]={
 size_t live_holders(){std::lock_guard<std::mutex> guard(holder_lock);return holders.size();}
 }
 
+// The calling thread's Binder state, for Parcel interface tokens
+// (framework_parcel.cpp), as libbinder's IPCThreadState provides it.
+int32_t AndroDosBinderStrictModePolicy(){return Binder_getThreadStrictModePolicy();}
+void AndroDosSetBinderStrictModePolicy(int32_t policy){Binder_setThreadStrictModePolicy(policy);}
+int32_t AndroDosBinderWorkSourceUid(){return Binder_getCallingWorkSourceUid();}
+void AndroDosSetBinderWorkSourceUid(int32_t uid){Binder_setCallingWorkSourceUid(uid);}
+
 bool AndroDosRegisterFrameworkBinder(JNIEnv* env) {
     return load_uid(env)>=0 && bind(env,"android/os/Binder",binder_methods) &&
            bind(env,"com/android/internal/os/BinderInternal",binder_internal_methods) &&
