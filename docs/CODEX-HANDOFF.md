@@ -11,6 +11,24 @@ After `docs/STRATEGY-REVIEW-2026-12-05.md`, the owner decided to run **both**:
 The owner wants a light product with smooth app behavior and no complicated
 setup. Do not reopen the direction without the owner.
 
+## Owner decisions — 6 December 2026 (second answers)
+
+- **Priority order:** banking apps first, then WhatsApp, then Waze, then
+  Chrome, then the rest; games last.
+- **Banks:** every bank should work. Plan: implement what they use faithfully
+  (native libraries, AndroidKeyStore, Google services, WebView) and test
+  each; Play Integrity device attestation is not forged or bypassed.
+- **Google services:** the original Google services (GmsCore, Play Store),
+  not microG. Technically they run on uncertified Android systems (the
+  device is registered by its user, as Waydroid documents); the product does
+  not bundle them without Google's license and lets the user install them.
+- **Store:** the owner has APKMirror's permission; sources also F-Droid,
+  IzzyOnDroid and APKPure (its terms to be checked). Layout, usability and
+  experience like Google Play, with AndroDos's own name and marks.
+- **Reference PC:** Intel, 16 GB RAM, from 7 December. On x64, the x86_64
+  variants of the priority apps (APKMirror ships them) avoid ARM translation
+  for now; ARM translation stays on the list.
+
 ## Owner answers — 6 December 2026 (scope questions)
 
 - **Apps:** WhatsApp; Israeli banking apps (Hapoalim, Mizrahi, Pagi,
