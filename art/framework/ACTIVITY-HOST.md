@@ -226,6 +226,18 @@ in `docs/validation` once `app_probe` passes on Windows 2022 and 2025.
 - **`/data`.** It is a guest mount like `/system`, mapped to `ANDROID_DATA`
   with the same lexical rules. `Os.statvfs` reads the file system of a path
   from its handle. SQLite needs both (`StatFs("/data")`).
+- **Conscrypt.** `libjavacrypto.so` is built from the pinned original
+  BoringSSL and Conscrypt JNI (`conscrypt-inputs.lock.json`,
+  `scripts/conscrypt-windows-build.py`, `windows-conscrypt-jni.patch`). All
+  310 natives go through `MAKE_JNI_NATIVE_METHOD`. The compile-time check found
+  four functions whose C++ type did not match Java; the patch fixes them. The
+  engine stages the DLL beside itself, so `System.loadLibrary("javacrypto")`
+  finds it. `HostSecurity` restores Android's provider order (AndroidOpenSSL
+  first) once Conscrypt's providers construct. AndroidX fragments need
+  SecureRandom (`UUID.randomUUID`).
+- **Markor so far** (runs 47649360650 to 47658555292): the Application and its
+  providers start, and MainActivity is created, started, resumed and paused.
+  The task launches IntroActivity, which fails without SecureRandom.
 - **Test.** `scripts/app-windows-run.py` downloads each app in
   `art/framework/app-probes.lock.json` and checks its pinned size and SHA-256.
   It runs the app with `run-app`, captures the window from outside, and closes
