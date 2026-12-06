@@ -176,7 +176,7 @@ def main():
             # The frames as the compositor read them back (half size, grayscale
             # BMP), kept as evidence next to the log.
             bitmaps=[l.split('=',1)[1] for l in proc.stderr.splitlines() if l.startswith('ANDRODOS_WINDOW_FRAME_BMP=')]
-            for name,encoded in zip(['window-first-frame.bmp','window-after-click.bmp','window-after-typing.bmp'],bitmaps):
+            for name,encoded in zip(['window-first-frame.bmp','window-after-click.bmp','window-after-typing.bmp','window-after-keys.bmp'],bitmaps):
                 frame=base64.b64decode(encoded,validate=True)
                 if frame[:2]==b'BM':(out/name).write_bytes(frame);window[name]=hashlib.sha256(frame).hexdigest()
             (out/'window-host.stderr.log').write_text('\n'.join(l for l in proc.stderr.splitlines() if not l.startswith('ANDRODOS_WINDOW_FRAME_BMP='))+'\n',encoding='utf-8')

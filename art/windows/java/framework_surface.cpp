@@ -41,6 +41,7 @@ void AndroDosInputTargetRelease(AndroDosInputTarget*);
 bool AndroDosInputSendPointer(AndroDosInputTarget*,uint32_t,int32_t,int32_t,int32_t,int32_t,int64_t,int64_t,float,float);
 void AndroDosInputCounts(AndroDosInputTarget*,uint64_t[3]);
 bool AndroDosInputSendFocus(AndroDosInputTarget*,bool);
+bool AndroDosInputSendKey(AndroDosInputTarget*,int32_t,int32_t,int32_t,int32_t,int32_t,int32_t,int64_t,int64_t);
 int64_t AndroDosUptimeNanos();
 namespace {
 constexpr uint32_t kLayer=0x4c415952;        // 'LAYR'
@@ -731,7 +732,8 @@ const wchar_t kWindowClass[]=L"AndroDosWindow";
 struct CreateRequest{std::shared_ptr<LayerState> layer;std::wstring title;AndroDosInputTarget* input=nullptr;HWND window=nullptr;HANDLE done=nullptr;};
 // Window thread state: the layer each window presents (kept alive by the
 // window) and the server end of its input channel.
-struct WindowEntry{HWND window;std::shared_ptr<LayerState> layer;AndroDosInputTarget* input;int64_t down_time=0;bool pressed=false;wchar_t high_surrogate=0;};
+struct WindowEntry{HWND window;std::shared_ptr<LayerState> layer;AndroDosInputTarget* input;int64_t down_time=0;bool pressed=false;wchar_t high_surrogate=0;
+    int64_t key_down_time[256]{};int32_t key_repeat[256]{};};
 // Typed text goes to the host input method (HostInputMethodManager.typed),
 // called from this thread attached to the VM for the call only.
 jclass ime_class=nullptr;jmethodID ime_typed=nullptr;
@@ -745,10 +747,71 @@ void send_text(const wchar_t* text,int length) {
     if(env->ExceptionCheck())env->ExceptionClear();
     vm->DetachCurrentThread();
 }
+// Windows virtual-key codes to Android key codes (KeyEvent.KEYCODE_*).
+int32_t android_key(UINT vk,bool extended) {
+    if(vk>='0' && vk<='9')return 7+static_cast<int32_t>(vk-'0');
+    if(vk>='A' && vk<='Z')return 29+static_cast<int32_t>(vk-'A');
+    if(vk>=VK_NUMPAD0 && vk<=VK_NUMPAD9)return 144+static_cast<int32_t>(vk-VK_NUMPAD0);
+    if(vk>=VK_F1 && vk<=VK_F12)return 131+static_cast<int32_t>(vk-VK_F1);
+    switch(vk) {
+    case VK_BACK:return 67;case VK_TAB:return 61;case VK_RETURN:return extended?160:66;
+    case VK_SHIFT:case VK_LSHIFT:return 59;case VK_RSHIFT:return 60;
+    case VK_CONTROL:return extended?114:113;case VK_LCONTROL:return 113;case VK_RCONTROL:return 114;
+    case VK_MENU:return extended?58:57;case VK_LMENU:return 57;case VK_RMENU:return 58;
+    case VK_PAUSE:return 121;case VK_CAPITAL:return 115;case VK_ESCAPE:return 111;case VK_SPACE:return 62;
+    case VK_PRIOR:return 92;case VK_NEXT:return 93;case VK_END:return 123;case VK_HOME:return 122;
+    case VK_LEFT:return 21;case VK_UP:return 19;case VK_RIGHT:return 22;case VK_DOWN:return 20;
+    case VK_SNAPSHOT:return 120;case VK_INSERT:return 124;case VK_DELETE:return 112;
+    case VK_LWIN:return 117;case VK_RWIN:return 118;case VK_APPS:return 82;
+    case VK_MULTIPLY:return 155;case VK_ADD:return 157;case VK_SUBTRACT:return 156;case VK_DECIMAL:return 158;case VK_DIVIDE:return 154;
+    case VK_NUMLOCK:return 143;case VK_SCROLL:return 116;
+    case VK_OEM_1:return 74;case VK_OEM_PLUS:return 70;case VK_OEM_COMMA:return 55;case VK_OEM_MINUS:return 69;case VK_OEM_PERIOD:return 56;
+    case VK_OEM_2:return 76;case VK_OEM_3:return 68;case VK_OEM_4:return 71;case VK_OEM_5:return 73;case VK_OEM_6:return 72;case VK_OEM_7:return 75;
+    default:return 0;
+    }
+}
+// Keys whose text arrives as WM_CHAR (letters, digits, space, punctuation,
+// numpad digits and operators) go to the input method as text unless Ctrl or
+// Alt alone is held (shortcuts); Ctrl+Alt is AltGr, which types text.
+bool character_key(UINT vk) {
+    return (vk>='0' && vk<='9') || (vk>='A' && vk<='Z') || vk==VK_SPACE || (vk>=VK_NUMPAD0 && vk<=VK_DIVIDE && vk!=VK_SEPARATOR) ||
+        (vk>=VK_OEM_1 && vk<=VK_OEM_3) || (vk>=VK_OEM_4 && vk<=VK_OEM_8) || vk==VK_OEM_102;
+}
+int32_t meta_state() {
+    auto down=[](int vk){return (GetKeyState(vk)&0x8000)!=0;};
+    auto on=[](int vk){return (GetKeyState(vk)&0x1)!=0;};
+    int32_t meta=0;
+    const std::pair<int,int32_t> held[]={{VK_LSHIFT,0x1|0x40},{VK_RSHIFT,0x1|0x80},{VK_LMENU,0x2|0x10},{VK_RMENU,0x2|0x20},
+        {VK_LCONTROL,0x1000|0x2000},{VK_RCONTROL,0x1000|0x4000},{VK_LWIN,0x10000|0x20000},{VK_RWIN,0x10000|0x40000}};
+    for(const auto& [vk,bits]:held)if(down(vk))meta|=bits;
+    const std::pair<int,int32_t> locks[]={{VK_CAPITAL,0x100000},{VK_NUMLOCK,0x200000},{VK_SCROLL,0x400000}};
+    for(const auto& [vk,bits]:locks)if(on(vk))meta|=bits;
+    return meta;
+}
+void send_key(HWND window,bool down,WPARAM wparam,LPARAM lparam) {
+    auto* entry=entry_of(window);if(!entry || !entry->input)return;
+    const UINT vk=static_cast<UINT>(wparam)&0xff;const bool extended=(lparam>>24)&1;
+    const int32_t code=android_key(vk,extended);if(!code)return;
+    const int32_t meta=meta_state();
+    const bool ctrl=(meta&0x1000)!=0,alt=(meta&0x2)!=0;
+    if(character_key(vk) && ctrl==alt)return;  // text: WM_CHAR and the input method
+    const int64_t now=AndroDosUptimeNanos();
+    int32_t repeat=0;
+    if(down) {
+        if((lparam>>30)&1)repeat=++entry->key_repeat[vk];
+        else {entry->key_repeat[vk]=0;entry->key_down_time[vk]=now;}
+    }
+    const int64_t down_time=entry->key_down_time[vk]?entry->key_down_time[vk]:now;
+    const int32_t scan=static_cast<int32_t>((lparam>>16)&0xff);
+    AndroDosInputSendKey(entry->input,down?0:1,code,scan,meta,repeat,0x8 /*FLAG_FROM_SYSTEM*/,down_time,now);
+    if(!down)entry->key_down_time[vk]=0;
+}
 // WM_CHAR carries UTF-16 from the active Windows keyboard layout (Hebrew
-// included); a surrogate pair arrives as two messages.
+// included); a surrogate pair arrives as two messages. Control characters
+// (Backspace, Enter, Tab, Escape, Ctrl+letter) arrive as key events instead.
 void typed_char(HWND window,wchar_t c) {
     auto* entry=entry_of(window);if(!entry)return;
+    if(c<0x20 || c==0x7f)return;
     if(c>=0xd800 && c<0xdc00){entry->high_surrogate=c;return;}
     if(c>=0xdc00 && c<0xe000) {
         if(!entry->high_surrogate)return;
@@ -814,6 +877,8 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
         }
         return 0;}
     case WM_CHAR:typed_char(window,static_cast<wchar_t>(wparam));return 0;
+    case WM_KEYDOWN:case WM_SYSKEYDOWN:send_key(window,true,wparam,lparam);if(message==WM_SYSKEYDOWN)break;return 0;
+    case WM_KEYUP:case WM_SYSKEYUP:send_key(window,false,wparam,lparam);if(message==WM_SYSKEYUP)break;return 0;
     // Desktop focus is the window's input focus (the dispatcher's FocusEvent).
     case WM_SETFOCUS:if(auto* entry=entry_of(window))AndroDosInputSendFocus(entry->input,true);return 0;
     case WM_KILLFOCUS:if(auto* entry=entry_of(window))AndroDosInputSendFocus(entry->input,false);return 0;
@@ -969,6 +1034,15 @@ jboolean compositor_type(JNIEnv* env,jclass,jobject surface_control,jstring text
     for(jsize i=0;i<length && posted;++i)posted=PostMessageW(window,WM_CHAR,chars[i],1)!=FALSE;
     env->ReleaseStringChars(text,chars);return posted?JNI_TRUE:JNI_FALSE;
 }
+// HostCompositor.key: a key press and release posted to the layer's window as
+// the keyboard produces them (WM_KEYDOWN/WM_KEYUP with a virtual-key code).
+jboolean compositor_key(JNIEnv* env,jclass,jobject surface_control,jint vk) {
+    auto* layer=layer_from_java(env,surface_control);if(!layer || vk<1 || vk>254)return JNI_FALSE;
+    HWND window=layer->state->window.load();if(!window)return JNI_FALSE;
+    const UINT scan=MapVirtualKeyW(static_cast<UINT>(vk),MAPVK_VK_TO_VSC);
+    const LPARAM press=1|(static_cast<LPARAM>(scan)<<16),release=press|(1LL<<30)|(1LL<<31);
+    return PostMessageW(window,WM_KEYDOWN,static_cast<WPARAM>(vk),press) && PostMessageW(window,WM_KEYUP,static_cast<WPARAM>(vk),release)?JNI_TRUE:JNI_FALSE;
+}
 // HostCompositor.focus: the window manager gives or takes the window's input
 // focus (the dispatcher's FocusEvent), as when it focuses the top window.
 jboolean compositor_focus(JNIEnv* env,jclass,jobject surface_control,jboolean focused) {
@@ -996,6 +1070,7 @@ JNINativeMethod compositor_methods[]={
     MAKE_JNI_NATIVE_METHOD("click","(Landroid/view/SurfaceControl;II)Z",compositor_click),
     MAKE_JNI_NATIVE_METHOD("type","(Landroid/view/SurfaceControl;Ljava/lang/String;)Z",compositor_type),
     MAKE_JNI_NATIVE_METHOD("focus","(Landroid/view/SurfaceControl;Z)Z",compositor_focus),
+    MAKE_JNI_NATIVE_METHOD("key","(Landroid/view/SurfaceControl;I)Z",compositor_key),
     MAKE_JNI_NATIVE_METHOD("frames","(Landroid/view/SurfaceControl;)J",compositor_frames),
     MAKE_JNI_NATIVE_METHOD("inputCounts","(Landroid/view/SurfaceControl;)[J",compositor_input_counts),
     MAKE_JNI_NATIVE_METHOD("dismiss","(Landroid/view/SurfaceControl;)V",compositor_dismiss),

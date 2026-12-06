@@ -35,9 +35,10 @@ void AndroDosQueueRemoveSource(jlong,uint64_t);
 namespace {
 using androdos::input::MotionEvent;
 JavaVM* vm=nullptr;
-jmethodID dispatch_input_event=nullptr,reference_get=nullptr,on_focus_event=nullptr;jfieldID queue_ptr=nullptr;
-// A motion event, or a window focus change (the dispatcher's FocusEvent).
-struct Message{uint32_t seq=0;std::unique_ptr<MotionEvent> motion;bool focus_event=false,has_focus=false;};
+jmethodID dispatch_input_event=nullptr,reference_get=nullptr,on_focus_event=nullptr,key_obtain=nullptr;jclass key_class=nullptr;jfieldID queue_ptr=nullptr;
+// A motion event, a key event, or a window focus change (the dispatcher's FocusEvent).
+struct KeyMessage{int32_t action=0,key_code=0,scan_code=0,meta=0,repeat=0,flags=0;int64_t down_time=0,event_time=0;};
+struct Message{uint32_t seq=0;std::unique_ptr<MotionEvent> motion;bool focus_event=false,has_focus=false;bool key_event=false;KeyMessage key;};
 struct Connection {
     std::string name;
     jobject token=nullptr;  // global ref, created with the pair
@@ -152,7 +153,12 @@ void receiver_ready(JNIEnv* env,void* context) {
             if(env->ExceptionCheck())return;
             continue;
         }
-        auto event=target?androdos::input::obtain_java_event(env,std::move(message.motion)):nullptr;
+        // KeyEvents from the virtual keyboard device (-1), source KEYBOARD.
+        auto event=!target?nullptr:message.key_event
+            ?env->CallStaticObjectMethod(key_class,key_obtain,androdos::input::next_event_id(),static_cast<jlong>(message.key.down_time),
+                static_cast<jlong>(message.key.event_time),message.key.action,message.key.key_code,message.key.repeat,message.key.meta,
+                -1,message.key.scan_code,message.key.flags,0x101,0,static_cast<jbyteArray>(nullptr),static_cast<jstring>(nullptr))
+            :androdos::input::obtain_java_event(env,std::move(message.motion));
         std::fprintf(stderr,"ANDRODOS_INPUT=dispatch channel=%s seq=%u receiver=%d event=%d\n",connection->name.c_str(),message.seq,target?1:0,event?1:0);std::fflush(stderr);
         if(target && event && !env->ExceptionCheck())env->CallVoidMethod(target,dispatch_input_event,static_cast<jint>(message.seq),event);
         else {std::lock_guard<std::mutex> hold(connection->lock);++connection->finished;}  // dropped: no receiver
@@ -252,8 +258,19 @@ bool AndroDosInputSendPointer(AndroDosInputTarget* target,uint32_t source,int32_
         action==androdos::input::kActionUp || action==androdos::input::kActionHoverMove?0.f:1.f);
     if(!event)return false;
     std::lock_guard<std::mutex> hold(target->connection->lock);
-    target->connection->to_client.push_back(Message{target->connection->next_seq++,std::move(event)});
+    Message message;message.seq=target->connection->next_seq++;message.motion=std::move(event);
+    target->connection->to_client.push_back(std::move(message));
     ++target->connection->sent;
+    return SetEvent(target->connection->client_event)!=FALSE;
+}
+// Queues a key event (KEYBOARD source, virtual keyboard device).
+bool AndroDosInputSendKey(AndroDosInputTarget* target,int32_t action,int32_t key_code,int32_t scan_code,int32_t meta,int32_t repeat,
+        int32_t flags,int64_t down_time,int64_t event_time) {
+    if(!target || !target->connection->connected())return false;
+    std::lock_guard<std::mutex> hold(target->connection->lock);
+    Message message;message.seq=target->connection->next_seq++;message.key_event=true;
+    message.key=KeyMessage{action,key_code,scan_code,meta,repeat,flags,down_time,event_time};
+    target->connection->to_client.push_back(std::move(message));++target->connection->sent;
     return SetEvent(target->connection->client_event)!=FALSE;
 }
 // Queues a window focus change, as the input dispatcher sends a FocusEvent.
@@ -276,6 +293,9 @@ bool AndroDosRegisterFrameworkInput(JNIEnv* env) {
     auto receiver=env->FindClass("android/view/InputEventReceiver");if(!receiver)return false;
     dispatch_input_event=env->GetMethodID(receiver,"dispatchInputEvent","(ILandroid/view/InputEvent;)V");
     on_focus_event=env->GetMethodID(receiver,"onFocusEvent","(Z)V");env->DeleteLocalRef(receiver);
+    auto key=env->FindClass("android/view/KeyEvent");if(!key)return false;
+    key_class=static_cast<jclass>(env->NewGlobalRef(key));env->DeleteLocalRef(key);if(!key_class)return false;
+    key_obtain=env->GetStaticMethodID(key_class,"obtain","(IJJIIIIIIIII[BLjava/lang/String;)Landroid/view/KeyEvent;");if(!key_obtain)return false;
     auto queue=env->FindClass("android/os/MessageQueue");if(!queue)return false;
     queue_ptr=env->GetFieldID(queue,"mPtr","J");env->DeleteLocalRef(queue);
     auto reference=env->FindClass("java/lang/ref/Reference");if(!reference)return false;

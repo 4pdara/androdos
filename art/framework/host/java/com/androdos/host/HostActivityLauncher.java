@@ -181,6 +181,7 @@ public final class HostActivityLauncher {
             HostServiceManager.register("input_method", new HostInputMethodManager().asBinder());
             HostServiceManager.register("audio", new HostAudioService().asBinder());
             HostServiceManager.register("content", new HostContentService().asBinder());
+            HostServiceManager.register("input", new HostInputManager().asBinder());
             state = "prepared";
             main.postDelayed(new Runnable() {
                 @Override public void run() {
@@ -693,7 +694,7 @@ public final class HostActivityLauncher {
                 typedWindow = shown;
             }
             HostLog.record("launcher.typed text=" + text + " frame=" + (frame != null ? frame[2] : -1));
-            pause();
+            keys(layer, entry);
             return;
         }
         if (typePolls > 300) {
@@ -709,6 +710,83 @@ public final class HostActivityLauncher {
                     + " sent=" + typeSent + " text=" + text + " frames=" + frames);
         }
         main.postDelayed(again, 16);
+    }
+
+    // A2 keys: Backspace from the window, as key events.
+    static final String AFTER_KEYS = "\u05e9\u05dc\u05d5\u05dd";  // "שלום"
+    private static final int VK_BACK = 0x08;
+    private static long framesAtKeys = -1;
+    private static int keyPolls;
+    private static String keyedText;
+    private static int[] keyedFrame;
+    private static int[] keyedWindow;
+
+    /**
+     * Presses Backspace in the window once for each character after the
+     * Hebrew word (" AndroDos"), then waits for the editor to hold only the
+     * word and for a frame drawn after that.
+     */
+    private static void keys(final android.view.SurfaceControl layer, final android.widget.EditText entry) {
+        int presses = TYPED.length() - AFTER_KEYS.length();
+        HostLog.record("launcher.keys " + presses);
+        for (int i = 0; i < presses; i++) {
+            if (!HostCompositor.key(layer, VK_BACK)) {
+                fail("keys: the window did not take the key");
+                return;
+            }
+        }
+        main.postDelayed(new Runnable() {
+            @Override public void run() {
+                checkKeys(layer, entry, this);
+            }
+        }, 16);
+    }
+
+    private static void checkKeys(android.view.SurfaceControl layer, android.widget.EditText entry, Runnable again) {
+        synchronized (LOCK) {
+            if (finished) {
+                return;
+            }
+            ++keyPolls;
+        }
+        String text = String.valueOf(entry.getText());
+        long frames = HostCompositor.frames(layer);
+        long changedAt;
+        synchronized (LOCK) {
+            if (AFTER_KEYS.equals(text) && framesAtKeys < 0) {
+                framesAtKeys = frames;
+            }
+            changedAt = framesAtKeys;
+        }
+        if (changedAt >= 0 && frames > changedAt) {
+            int[] frame = HostCompositor.capture(layer);
+            int[] shown = HostCompositor.readWindow(layer);
+            synchronized (LOCK) {
+                keyedText = text;
+                keyedFrame = frame;
+                keyedWindow = shown;
+            }
+            HostLog.record("launcher.keyed text=" + text + " frame=" + (frame != null ? frame[2] : -1));
+            pause();
+            return;
+        }
+        if (keyPolls > 300) {
+            HostLog.record("launcher.keysTimeout text=" + text + " input=" + java.util.Arrays.toString(HostCompositor.inputCounts(layer)));
+            pause();
+            return;
+        }
+        main.postDelayed(again, 16);
+    }
+
+    /** A2 keys acceptance: the Backspace key events edited the text and the window shows it. */
+    public static boolean windowKeysVerified() {
+        synchronized (LOCK) {
+            int pixels = HostDisplayManager.WIDTH * HostDisplayManager.HEIGHT;
+            return windowTextVerified() && AFTER_KEYS.equals(keyedText)
+                    && keyedFrame != null && typedFrame != null && keyedFrame[2] > typedFrame[2]
+                    && keyedFrame[6] != typedFrame[6]
+                    && keyedWindow != null && keyedWindow[2] == pixels && keyedWindow[3] == 1;
+        }
     }
 
     /**

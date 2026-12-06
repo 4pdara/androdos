@@ -24,6 +24,8 @@
 #include <string>
 #include "framework_motion.h"
 
+const char* AndroDosKeyCodeLabel(int32_t);
+int32_t AndroDosKeyCodeFromLabel(const char*);
 namespace androdos::input {
 namespace {
 constexpr uint32_t kSourceClassPosition=0x8,kSourceClassJoystick=0x10,kSourceMouseRelative=0x00020004;
@@ -444,11 +446,17 @@ jint motion_get_surface_rotation(jlong p) {
     if(a==0 && d==0){if(b<0 && c>0)return 3;if(b>0 && c<0)return 1;}
     return -1;
 }
-// KeyEvent: ids come from the same generator; the key-code label table is not
-// carried yet (KeyEvent.keyCodeToString falls back to the number).
+// KeyEvent: ids come from the same generator; key-code labels from the
+// original InputEventLabels table (framework_keys.cpp). An unknown label is
+// KEYCODE_UNKNOWN (0), as the original JNI returns.
 jint key_next_id(JNIEnv*,jclass){return next_event_id();}
-jstring key_code_to_string(JNIEnv*,jclass,jint){return nullptr;}
-jint key_code_from_string(JNIEnv* env,jclass,jstring label){if(!label)throw_new(env,"java/lang/NullPointerException","label");return 0;}
+jstring key_code_to_string(JNIEnv* env,jclass,jint code){const char* label=AndroDosKeyCodeLabel(code);return label?env->NewStringUTF(label):nullptr;}
+jint key_code_from_string(JNIEnv* env,jclass,jstring label) {
+    if(!label){throw_new(env,"java/lang/NullPointerException","label");return 0;}
+    const char* text=env->GetStringUTFChars(label,nullptr);if(!text)return 0;
+    const int32_t code=AndroDosKeyCodeFromLabel(text);env->ReleaseStringUTFChars(label,text);
+    return code<0?0:code;
+}
 
 JNINativeMethod motion_methods[]={
     MAKE_JNI_NATIVE_METHOD("nativeInitialize","(JIIIIIIIIIFFFFJJI[Landroid/view/MotionEvent$PointerProperties;[Landroid/view/MotionEvent$PointerCoords;)J",motion_initialize),

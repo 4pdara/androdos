@@ -31,6 +31,9 @@ final class HostCompositor {
     /** Posts text to the layer's window as keyboard WM_CHAR messages. */
     static native boolean type(SurfaceControl layer, String text);
 
+    /** Posts a key press and release (a Windows virtual-key code) to the layer's window. */
+    static native boolean key(SurfaceControl layer, int virtualKey);
+
     /** Gives ({@code true}) or takes the window's input focus (a FocusEvent). */
     static native boolean focus(SurfaceControl layer, boolean focused);
 
