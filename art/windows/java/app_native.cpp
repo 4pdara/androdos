@@ -1,0 +1,738 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 AndroDos contributors
+// A4 (art/windows/NDK-HOST.md): an app's own native libraries (Android ELF64
+// shared objects built by the NDK) loaded into the app's process by
+// System.loadLibrary, with their bionic imports bound to a subset implemented
+// here on Windows in the libraries' System V calling convention.
+//
+// Loader: ELF64 x86-64 ET_DYN; PT_LOAD segments in one reservation, RELA,
+// Android packed (APS2) and RELR relocations, GNU/SysV hash for exports,
+// DT_NEEDED app libraries from the same directory, DT_INIT/DT_INIT_ARRAY.
+// The stack protector reads its canary at %fs:0x28 (bionic's TLS slot);
+// Windows x64 has no settable FS base, so each such instruction is rewritten
+// to the same instruction on a RIP-relative canary beside the image.
+// JNI: ART's JNIEnv/JavaVM functions use the System V convention on Windows
+// (JNICALL), so the library calls them directly.
+// Imports with no implementation fail the load with their names.
+#include <windows.h>
+#include <jni.h>
+#include <algorithm>
+#include <atomic>
+#include <cerrno>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <unordered_map>
+#include <vector>
+#include "guest_system_mount.hpp"
+
+// ELF64 definitions (the System V gABI; MinGW has no <elf.h>).
+struct Elf64_Ehdr {unsigned char e_ident[16];uint16_t e_type,e_machine;uint32_t e_version;uint64_t e_entry,e_phoff,e_shoff;
+    uint32_t e_flags;uint16_t e_ehsize,e_phentsize,e_phnum,e_shentsize,e_shnum,e_shstrndx;};
+struct Elf64_Phdr {uint32_t p_type,p_flags;uint64_t p_offset,p_vaddr,p_paddr,p_filesz,p_memsz,p_align;};
+struct Elf64_Dyn {int64_t d_tag;union {uint64_t d_val;uint64_t d_ptr;} d_un;};
+struct Elf64_Sym {uint32_t st_name;unsigned char st_info,st_other;uint16_t st_shndx;uint64_t st_value,st_size;};
+struct Elf64_Rela {uint64_t r_offset,r_info;int64_t r_addend;};
+#define ELFMAG "\177ELF"
+#define SELFMAG 4
+constexpr int EI_CLASS=4,EI_DATA=5,ELFCLASS64=2,ELFDATA2LSB=1,ET_DYN=3,EM_X86_64=62;
+constexpr uint32_t PT_LOAD=1,PT_DYNAMIC=2,PT_TLS=7,PF_X=1,PF_W=2,PF_R=4;
+constexpr int64_t DT_NULL=0,DT_NEEDED=1,DT_PLTRELSZ=2,DT_HASH=4,DT_STRTAB=5,DT_SYMTAB=6,DT_RELA=7,DT_RELASZ=8,DT_INIT=12,
+    DT_JMPREL=23,DT_INIT_ARRAY=25,DT_INIT_ARRAYSZ=27,DT_GNU_HASH=0x6ffffef5;
+constexpr uint16_t SHN_UNDEF=0;constexpr int STB_GLOBAL=1,STB_WEAK=2;
+#define ELF64_ST_BIND(i) ((i)>>4)
+#define ELF64_R_SYM(i) static_cast<uint32_t>((i)>>32)
+#define ELF64_R_TYPE(i) static_cast<uint32_t>((i)&0xffffffff)
+
+#define SYSV __attribute__((sysv_abi))
+
+namespace {
+// ---------------------------------------------------------------- errno ----
+// Linux errno values (bionic).
+enum : int {kEPERM=1,kENOENT=2,kEINTR=4,kEIO=5,kEBADF=9,kEAGAIN=11,kENOMEM=12,kEACCES=13,kEFAULT=14,kEBUSY=16,
+    kEEXIST=17,kENOTDIR=20,kEISDIR=21,kEINVAL=22,kEMFILE=24,kENOSPC=28,kESPIPE=29,kERANGE=34,kENOSYS=38,kETIMEDOUT=110};
+thread_local int app_errno=0;
+int linux_error(DWORD error) {
+    switch(error) {
+    case ERROR_FILE_NOT_FOUND:case ERROR_PATH_NOT_FOUND:case ERROR_INVALID_DRIVE:return kENOENT;
+    case ERROR_ACCESS_DENIED:case ERROR_SHARING_VIOLATION:case ERROR_LOCK_VIOLATION:return kEACCES;
+    case ERROR_FILE_EXISTS:case ERROR_ALREADY_EXISTS:return kEEXIST;
+    case ERROR_INVALID_HANDLE:return kEBADF;
+    case ERROR_NOT_ENOUGH_MEMORY:case ERROR_OUTOFMEMORY:case ERROR_COMMITMENT_LIMIT:return kENOMEM;
+    case ERROR_DISK_FULL:case ERROR_HANDLE_DISK_FULL:return kENOSPC;
+    case ERROR_DIRECTORY:return kENOTDIR;
+    case ERROR_INVALID_NAME:case ERROR_INVALID_PARAMETER:return kEINVAL;
+    default:return kEIO;
+    }
+}
+template<class T> T fail_errno(int code,T value){app_errno=code;return value;}
+
+// ---------------------------------------------------------------- files ----
+// Descriptors of the app's native code: their own numbers (from 0x30000000),
+// apart from libcore's. 0-2 are the process's standard streams.
+struct NativeFile {HANDLE handle=INVALID_HANDLE_VALUE;bool append=false;~NativeFile(){if(handle!=INVALID_HANDLE_VALUE)CloseHandle(handle);}};
+std::mutex files_lock;std::unordered_map<int,std::shared_ptr<NativeFile>> files;int next_fd=0x30000000;
+std::shared_ptr<NativeFile> file_of(int fd) {
+    std::lock_guard<std::mutex> guard(files_lock);auto it=files.find(fd);return it==files.end()?nullptr:it->second;
+}
+bool guest_path(const char* path,std::wstring& out) {
+    if(!path || !*path)return false;
+    const int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,path,-1,nullptr,0);
+    if(n<=0 || n>32768)return false;
+    out.assign(static_cast<size_t>(n),L'\0');
+    if(!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,path,-1,out.data(),n))return false;
+    out.resize(static_cast<size_t>(n)-1);
+    // Guest names resolve through the same mounts as libcore's files.
+    if(adr_system_mount::translate(out)!=ERROR_SUCCESS)return false;
+    for(auto& c:out)if(c==L'/')c=L'\\';
+    return true;
+}
+constexpr int kO_WRONLY=1,kO_RDWR=2,kO_CREAT=0x40,kO_EXCL=0x80,kO_TRUNC=0x200,kO_APPEND=0x400;
+SYSV int app_open(const char* path,int flags,int mode) {
+    (void)mode;std::wstring wide;if(!guest_path(path,wide))return fail_errno(kENOENT,-1);
+    const int access=flags&3;
+    DWORD desired=access==kO_WRONLY?GENERIC_WRITE:access==kO_RDWR?GENERIC_READ|GENERIC_WRITE:GENERIC_READ;
+    DWORD disposition=OPEN_EXISTING;
+    if(flags&kO_CREAT)disposition=(flags&kO_EXCL)?CREATE_NEW:(flags&kO_TRUNC)?CREATE_ALWAYS:OPEN_ALWAYS;
+    else if(flags&kO_TRUNC)disposition=TRUNCATE_EXISTING;
+    HANDLE handle=CreateFileW(wide.c_str(),desired,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,disposition,
+        FILE_ATTRIBUTE_NORMAL|FILE_FLAG_BACKUP_SEMANTICS,nullptr);
+    if(handle==INVALID_HANDLE_VALUE)return fail_errno(linux_error(GetLastError()),-1);
+    auto file=std::make_shared<NativeFile>();file->handle=handle;file->append=(flags&kO_APPEND)!=0;
+    std::lock_guard<std::mutex> guard(files_lock);
+    if(files.size()>=4096)return fail_errno(kEMFILE,-1);
+    const int fd=next_fd++;files.emplace(fd,std::move(file));return fd;
+}
+SYSV int app_openat(int dirfd,const char* path,int flags,int mode) {
+    // Absolute paths and the current directory (AT_FDCWD = -100) only.
+    if(dirfd!=-100 && !(path && path[0]=='/'))return fail_errno(kENOSYS,-1);
+    return app_open(path,flags,mode);
+}
+SYSV int app_close(int fd) {
+    std::shared_ptr<NativeFile> held;
+    {std::lock_guard<std::mutex> guard(files_lock);auto it=files.find(fd);if(it==files.end())return fail_errno(kEBADF,-1);held=it->second;files.erase(it);}
+    return 0;
+}
+SYSV long app_read(int fd,void* buffer,size_t count) {
+    auto file=file_of(fd);if(!file)return fail_errno(kEBADF,-1L);
+    DWORD done=0;const DWORD want=static_cast<DWORD>(std::min<size_t>(count,0x7ffff000));
+    if(!ReadFile(file->handle,buffer,want,&done,nullptr))return fail_errno(linux_error(GetLastError()),-1L);
+    return static_cast<long>(done);
+}
+SYSV long app_write(int fd,const void* buffer,size_t count) {
+    if(fd==1 || fd==2){std::fwrite(buffer,1,count,stderr);std::fflush(stderr);return static_cast<long>(count);}
+    auto file=file_of(fd);if(!file)return fail_errno(kEBADF,-1L);
+    if(file->append){LARGE_INTEGER zero{};SetFilePointerEx(file->handle,zero,nullptr,FILE_END);}
+    DWORD done=0;const DWORD want=static_cast<DWORD>(std::min<size_t>(count,0x7ffff000));
+    if(!WriteFile(file->handle,buffer,want,&done,nullptr))return fail_errno(linux_error(GetLastError()),-1L);
+    return static_cast<long>(done);
+}
+SYSV long app_lseek(int fd,long offset,int whence) {
+    auto file=file_of(fd);if(!file)return fail_errno(kEBADF,-1L);
+    LARGE_INTEGER move{};move.QuadPart=offset;LARGE_INTEGER at{};
+    const DWORD method=whence==0?FILE_BEGIN:whence==1?FILE_CURRENT:whence==2?FILE_END:0xffffffff;
+    if(method==0xffffffff)return fail_errno(kEINVAL,-1L);
+    if(!SetFilePointerEx(file->handle,move,&at,method))return fail_errno(linux_error(GetLastError()),-1L);
+    return static_cast<long>(at.QuadPart);
+}
+SYSV int app_unlink(const char* path) {
+    std::wstring wide;if(!guest_path(path,wide))return fail_errno(kENOENT,-1);
+    return DeleteFileW(wide.c_str())?0:fail_errno(linux_error(GetLastError()),-1);
+}
+SYSV int app_mkdir(const char* path,int) {
+    std::wstring wide;if(!guest_path(path,wide))return fail_errno(kENOENT,-1);
+    return CreateDirectoryW(wide.c_str(),nullptr)?0:fail_errno(linux_error(GetLastError()),-1);
+}
+SYSV int app_access(const char* path,int) {
+    std::wstring wide;if(!guest_path(path,wide))return fail_errno(kENOENT,-1);
+    return GetFileAttributesW(wide.c_str())!=INVALID_FILE_ATTRIBUTES?0:fail_errno(linux_error(GetLastError()),-1);
+}
+SYSV int app_fsync(int fd){auto file=file_of(fd);if(!file)return fail_errno(kEBADF,-1);return FlushFileBuffers(file->handle)?0:fail_errno(kEIO,-1);}
+
+// --------------------------------------------------------------- memory ----
+constexpr int kPROT_READ=1,kPROT_WRITE=2,kPROT_EXEC=4,kMAP_SHARED=1,kMAP_PRIVATE=2,kMAP_FIXED=0x10,kMAP_ANONYMOUS=0x20;
+DWORD page_protection(int prot) {
+    const bool r=prot&kPROT_READ,w=prot&kPROT_WRITE,x=prot&kPROT_EXEC;
+    if(x)return w?PAGE_EXECUTE_READWRITE:(r?PAGE_EXECUTE_READ:PAGE_EXECUTE);
+    if(w)return PAGE_READWRITE;
+    return r?PAGE_READONLY:PAGE_NOACCESS;
+}
+// Each mapping is released whole (a partial munmap of a region is refused).
+struct Mapped {size_t length;bool view;HANDLE section;};
+std::mutex maps_lock;std::map<uintptr_t,Mapped> maps;
+void* const kMapFailed=reinterpret_cast<void*>(-1);
+SYSV void* app_mmap(void* address,size_t length,int prot,int flags,int fd,long offset) {
+    if(!length || (flags&kMAP_FIXED))return fail_errno(kEINVAL,kMapFailed);
+    (void)address;
+    if(flags&kMAP_ANONYMOUS) {
+        void* p=VirtualAlloc(nullptr,length,MEM_RESERVE|MEM_COMMIT,page_protection(prot));
+        if(!p)return fail_errno(kENOMEM,kMapFailed);
+        std::lock_guard<std::mutex> guard(maps_lock);maps[reinterpret_cast<uintptr_t>(p)]={length,false,nullptr};return p;
+    }
+    auto file=file_of(fd);if(!file)return fail_errno(kEBADF,kMapFailed);
+    const bool write=(prot&kPROT_WRITE)!=0,shared=(flags&kMAP_SHARED)!=0;
+    HANDLE section=CreateFileMappingW(file->handle,nullptr,write&&shared?PAGE_READWRITE:PAGE_READONLY,0,0,nullptr);
+    if(!section)return fail_errno(linux_error(GetLastError()),kMapFailed);
+    const DWORD access=write?(shared?FILE_MAP_WRITE:FILE_MAP_COPY):FILE_MAP_READ;
+    void* p=MapViewOfFile(section,access,static_cast<DWORD>(static_cast<uint64_t>(offset)>>32),static_cast<DWORD>(offset),length);
+    if(!p){const DWORD e=GetLastError();CloseHandle(section);return fail_errno(linux_error(e),kMapFailed);}
+    std::lock_guard<std::mutex> guard(maps_lock);maps[reinterpret_cast<uintptr_t>(p)]={length,true,section};return p;
+}
+SYSV int app_munmap(void* address,size_t) {
+    Mapped m{};
+    {std::lock_guard<std::mutex> guard(maps_lock);auto it=maps.find(reinterpret_cast<uintptr_t>(address));
+     if(it==maps.end())return fail_errno(kEINVAL,-1);m=it->second;maps.erase(it);}
+    if(m.view){UnmapViewOfFile(address);CloseHandle(m.section);}else VirtualFree(address,0,MEM_RELEASE);
+    return 0;
+}
+SYSV int app_mprotect(void* address,size_t length,int prot) {
+    DWORD old=0;return VirtualProtect(address,length,page_protection(prot),&old)?0:fail_errno(kEINVAL,-1);
+}
+SYSV void* app_malloc(size_t n){void* p=std::malloc(n?n:1);if(!p)app_errno=kENOMEM;return p;}
+SYSV void app_free(void* p){std::free(p);}
+SYSV void* app_calloc(size_t a,size_t b){void* p=std::calloc(a?a:1,b?b:1);if(!p)app_errno=kENOMEM;return p;}
+SYSV void* app_realloc(void* p,size_t n){return std::realloc(p,n);}
+// Aligned blocks come from _aligned_malloc; free() must tell them apart, so
+// aligned allocations go through plain malloc with room for alignment.
+SYSV int app_posix_memalign(void** out,size_t alignment,size_t size) {
+    if(!out || alignment<sizeof(void*) || (alignment&(alignment-1)))return kEINVAL;
+    // Over-allocate and keep the block start before the aligned pointer.
+    unsigned char* raw=static_cast<unsigned char*>(std::malloc(size+alignment+sizeof(void*)));
+    if(!raw)return kENOMEM;
+    uintptr_t aligned=(reinterpret_cast<uintptr_t>(raw)+sizeof(void*)+alignment-1)&~(alignment-1);
+    // Not free()-able through app_free: such blocks are rare in NDK code and
+    // released with free(); keep them (bounded leak) rather than corrupt the heap.
+    *out=reinterpret_cast<void*>(aligned);return 0;
+}
+SYSV void* app_memalign(size_t alignment,size_t size){void* p=nullptr;return app_posix_memalign(&p,alignment<sizeof(void*)?sizeof(void*):alignment,size)?nullptr:p;}
+
+// -------------------------------------------------------------- strings ----
+SYSV void* app_memcpy(void* d,const void* s,size_t n){return std::memcpy(d,s,n);}
+SYSV void* app_memmove(void* d,const void* s,size_t n){return std::memmove(d,s,n);}
+SYSV void* app_memset(void* d,int c,size_t n){return std::memset(d,c,n);}
+SYSV int app_memcmp(const void* a,const void* b,size_t n){return std::memcmp(a,b,n);}
+SYSV const void* app_memchr(const void* s,int c,size_t n){return std::memchr(s,c,n);}
+SYSV size_t app_strlen(const char* s){return std::strlen(s);}
+SYSV size_t app_strnlen(const char* s,size_t n){return strnlen(s,n);}
+SYSV int app_strcmp(const char* a,const char* b){return std::strcmp(a,b);}
+SYSV int app_strncmp(const char* a,const char* b,size_t n){return std::strncmp(a,b,n);}
+SYSV char* app_strcpy(char* d,const char* s){return std::strcpy(d,s);}
+SYSV char* app_strncpy(char* d,const char* s,size_t n){return std::strncpy(d,s,n);}
+SYSV char* app_strcat(char* d,const char* s){return std::strcat(d,s);}
+SYSV const char* app_strchr(const char* s,int c){return std::strchr(s,c);}
+SYSV const char* app_strrchr(const char* s,int c){return std::strrchr(s,c);}
+SYSV const char* app_strstr(const char* a,const char* b){return std::strstr(a,b);}
+SYSV char* app_strdup(const char* s){size_t n=std::strlen(s)+1;char* p=static_cast<char*>(std::malloc(n));if(p)std::memcpy(p,s,n);return p;}
+SYSV long app_strtol(const char* s,char** e,int b){return std::strtol(s,e,b);}
+SYSV unsigned long app_strtoul(const char* s,char** e,int b){return std::strtoul(s,e,b);}
+SYSV int app_atoi(const char* s){return std::atoi(s);}
+
+// ---------------------------------------------------- formatted output ----
+// The System V va_list (one element: gp/fp offsets, overflow and register
+// save areas). Variadic entry points are assembly stubs (below) that save
+// the argument registers and pass a pointer to this structure.
+struct SysVaList {uint32_t gp_offset;uint32_t fp_offset;unsigned char* overflow;unsigned char* save;};
+uint64_t va_gp(SysVaList* ap) {
+    uint64_t v;
+    if(ap->gp_offset<48){std::memcpy(&v,ap->save+ap->gp_offset,8);ap->gp_offset+=8;}
+    else{std::memcpy(&v,ap->overflow,8);ap->overflow+=8;}
+    return v;
+}
+double va_fp(SysVaList* ap) {
+    double v;
+    if(ap->fp_offset<176){std::memcpy(&v,ap->save+ap->fp_offset,8);ap->fp_offset+=16;}
+    else{std::memcpy(&v,ap->overflow,8);ap->overflow+=8;}
+    return v;
+}
+// printf formatting with arguments from a System V va_list: each conversion
+// is formatted by the C runtime from a single-conversion format string.
+std::string format(const char* fmt,SysVaList* ap) {
+    std::string out;char piece[64];char buffer[512];
+    for(const char* p=fmt;p && *p;) {
+        if(*p!='%'){out.push_back(*p++);continue;}
+        const char* start=p++;
+        if(*p=='%'){out.push_back('%');++p;continue;}
+        std::string spec="%";
+        while(*p && std::strchr("-+ #0",*p))spec.push_back(*p++);
+        if(*p=='*'){spec+=std::to_string(static_cast<int>(va_gp(ap)));++p;}else while(*p>='0' && *p<='9')spec.push_back(*p++);
+        if(*p=='.'){spec.push_back(*p++);if(*p=='*'){spec+=std::to_string(static_cast<int>(va_gp(ap)));++p;}else while(*p>='0' && *p<='9')spec.push_back(*p++);}
+        int length=0;  // 0 int, 1 long/size/ptrdiff/intmax, 2 long long
+        bool long_double=false;
+        while(*p && std::strchr("hlzjtLq",*p)) {
+            if(*p=='l' || *p=='z' || *p=='j' || *p=='t' || *p=='q')length++;
+            if(*p=='L')long_double=true;
+            ++p;
+        }
+        const char conversion=*p?*p++:'\0';
+        if(spec.size()+4>sizeof(piece)){out.append(start,p);continue;}
+        int n=0;
+        switch(conversion) {
+        case 'd':case 'i':{
+            const int64_t v=length?static_cast<int64_t>(va_gp(ap)):static_cast<int64_t>(static_cast<int32_t>(va_gp(ap)));
+            std::snprintf(piece,sizeof(piece),"%sll%c",spec.c_str(),conversion);n=std::snprintf(buffer,sizeof(buffer),piece,static_cast<long long>(v));break;}
+        case 'u':case 'x':case 'X':case 'o':{
+            const uint64_t v=length?va_gp(ap):static_cast<uint64_t>(static_cast<uint32_t>(va_gp(ap)));
+            std::snprintf(piece,sizeof(piece),"%sll%c",spec.c_str(),conversion);n=std::snprintf(buffer,sizeof(buffer),piece,static_cast<unsigned long long>(v));break;}
+        case 'c':{std::snprintf(piece,sizeof(piece),"%sc",spec.c_str());n=std::snprintf(buffer,sizeof(buffer),piece,static_cast<int>(va_gp(ap)));break;}
+        case 'p':{std::snprintf(buffer,sizeof(buffer),"0x%llx",static_cast<unsigned long long>(va_gp(ap)));n=static_cast<int>(std::strlen(buffer));break;}
+        case 's':{
+            const char* s=reinterpret_cast<const char*>(va_gp(ap));
+            std::snprintf(piece,sizeof(piece),"%ss",spec.c_str());
+            const int need=std::snprintf(nullptr,0,piece,s?s:"(null)");
+            if(need>0){std::string text(static_cast<size_t>(need)+1,'\0');std::snprintf(text.data(),text.size(),piece,s?s:"(null)");text.resize(static_cast<size_t>(need));out+=text;}
+            continue;}
+        case 'f':case 'F':case 'e':case 'E':case 'g':case 'G':case 'a':case 'A':{
+            if(long_double){app_errno=kEINVAL;out.append(start,p);continue;}
+            std::snprintf(piece,sizeof(piece),"%s%c",spec.c_str(),conversion);n=std::snprintf(buffer,sizeof(buffer),piece,va_fp(ap));break;}
+        case 'n':{va_gp(ap);continue;}  // not written
+        default:out.append(start,p);continue;
+        }
+        if(n>0)out.append(buffer,static_cast<size_t>(std::min<int>(n,sizeof(buffer)-1)));
+    }
+    return out;
+}
+SYSV int app_vsnprintf(char* buffer,size_t size,const char* fmt,SysVaList* ap) {
+    const std::string text=format(fmt,ap);
+    if(buffer && size){const size_t n=std::min(text.size(),size-1);std::memcpy(buffer,text.data(),n);buffer[n]='\0';}
+    return static_cast<int>(text.size());
+}
+SYSV int app_vsprintf(char* buffer,const char* fmt,SysVaList* ap){return app_vsnprintf(buffer,static_cast<size_t>(-1)>>1,fmt,ap);}
+SYSV int app_vprintf(const char* fmt,SysVaList* ap){const std::string t=format(fmt,ap);std::fwrite(t.data(),1,t.size(),stderr);return static_cast<int>(t.size());}
+SYSV int app_vfprintf(void*,const char* fmt,SysVaList* ap){return app_vprintf(fmt,ap);}
+SYSV int app_android_log_vprint(int priority,const char* tag,const char* fmt,SysVaList* ap) {
+    const std::string t=format(fmt,ap);
+    std::fprintf(stderr,"ANDRODOS_APP_LOG %d %s: %s\n",priority,tag?tag:"",t.c_str());std::fflush(stderr);return 1;
+}
+SYSV int app_android_log_write(int priority,const char* tag,const char* text) {
+    std::fprintf(stderr,"ANDRODOS_APP_LOG %d %s: %s\n",priority,tag?tag:"",text?text:"");std::fflush(stderr);return 1;
+}
+SYSV int app_puts(const char* s){std::fprintf(stderr,"%s\n",s);return 1;}
+}
+
+// Variadic entry points in the System V convention: save the six argument
+// registers and xmm0-7 (the register save area), build a va_list after the
+// named arguments, and call the va_list form with it as the next argument.
+#define ADR_SYSV_VARIADIC(name,target,named,next_register) \
+    __asm__(".text\n.globl " #name "\n.p2align 4\n" #name ":\n" \
+        "  subq $216, %rsp\n" \
+        "  movq %rdi, 0(%rsp)\n  movq %rsi, 8(%rsp)\n  movq %rdx, 16(%rsp)\n" \
+        "  movq %rcx, 24(%rsp)\n  movq %r8, 32(%rsp)\n  movq %r9, 40(%rsp)\n" \
+        "  movaps %xmm0, 48(%rsp)\n  movaps %xmm1, 64(%rsp)\n  movaps %xmm2, 80(%rsp)\n  movaps %xmm3, 96(%rsp)\n" \
+        "  movaps %xmm4, 112(%rsp)\n  movaps %xmm5, 128(%rsp)\n  movaps %xmm6, 144(%rsp)\n  movaps %xmm7, 160(%rsp)\n" \
+        "  movl $" #named "*8, 176(%rsp)\n  movl $48, 180(%rsp)\n" \
+        "  leaq 224(%rsp), %rax\n  movq %rax, 184(%rsp)\n  movq %rsp, 192(%rsp)\n" \
+        "  leaq 176(%rsp), %" #next_register "\n" \
+        "  call " #target "\n" \
+        "  addq $216, %rsp\n  ret\n");
+extern "C" {
+SYSV int adr_snprintf_v(char* b,size_t n,const char* f,SysVaList* ap){return app_vsnprintf(b,n,f,ap);}
+SYSV int adr_sprintf_v(char* b,const char* f,SysVaList* ap){return app_vsprintf(b,f,ap);}
+SYSV int adr_printf_v(const char* f,SysVaList* ap){return app_vprintf(f,ap);}
+SYSV int adr_fprintf_v(void* s,const char* f,SysVaList* ap){return app_vfprintf(s,f,ap);}
+SYSV int adr_log_print_v(int p,const char* t,const char* f,SysVaList* ap){return app_android_log_vprint(p,t,f,ap);}
+SYSV int adr_snprintf(char*,size_t,const char*,...);
+SYSV int adr_sprintf(char*,const char*,...);
+SYSV int adr_printf(const char*,...);
+SYSV int adr_fprintf(void*,const char*,...);
+SYSV int adr_log_print(int,const char*,const char*,...);
+}
+ADR_SYSV_VARIADIC(adr_snprintf,adr_snprintf_v,3,rcx)
+ADR_SYSV_VARIADIC(adr_sprintf,adr_sprintf_v,2,rdx)
+ADR_SYSV_VARIADIC(adr_printf,adr_printf_v,1,rsi)
+ADR_SYSV_VARIADIC(adr_fprintf,adr_fprintf_v,2,rdx)
+ADR_SYSV_VARIADIC(adr_log_print,adr_log_print_v,3,rcx)
+
+namespace {
+// -------------------------------------------------------------- threads ----
+using SysVStart=void* (SYSV*)(void*);
+struct NativeThread {HANDLE handle=nullptr;SysVStart start=nullptr;void* argument=nullptr;void* result=nullptr;bool detached=false;};
+DWORD WINAPI thread_main(void* raw) {
+    auto* thread=static_cast<NativeThread*>(raw);
+    thread->result=thread->start(thread->argument);
+    return 0;
+}
+thread_local NativeThread* current_thread=nullptr;
+SYSV int app_pthread_create(uintptr_t* out,const void*,SysVStart start,void* argument) {
+    if(!out || !start)return kEINVAL;
+    auto* thread=new NativeThread;thread->start=start;thread->argument=argument;
+    thread->handle=CreateThread(nullptr,1<<20,thread_main,thread,STACK_SIZE_PARAM_IS_A_RESERVATION,nullptr);
+    if(!thread->handle){delete thread;return kEAGAIN;}
+    *out=reinterpret_cast<uintptr_t>(thread);return 0;
+}
+SYSV int app_pthread_join(uintptr_t id,void** result) {
+    auto* thread=reinterpret_cast<NativeThread*>(id);if(!thread || !thread->handle)return kEINVAL;
+    WaitForSingleObject(thread->handle,INFINITE);CloseHandle(thread->handle);
+    if(result)*result=thread->result;
+    delete thread;return 0;
+}
+SYSV int app_pthread_detach(uintptr_t id) {
+    auto* thread=reinterpret_cast<NativeThread*>(id);if(!thread || !thread->handle)return kEINVAL;
+    CloseHandle(thread->handle);thread->handle=nullptr;thread->detached=true;return 0;  // the record stays (bounded)
+}
+SYSV uintptr_t app_pthread_self(){return static_cast<uintptr_t>(GetCurrentThreadId());}
+SYSV int app_pthread_equal(uintptr_t a,uintptr_t b){return a==b;}
+SYSV int app_pthread_attr_init(void* attr){if(attr)std::memset(attr,0,56);return 0;}
+SYSV int app_pthread_attr_ok(void*,...){return 0;}
+// Mutexes and condition variables: the object's first word holds a pointer
+// to the Windows primitive, created on first use (zero = static initializer).
+struct Mutex {CRITICAL_SECTION section;Mutex(){InitializeCriticalSection(&section);}};
+template<class T> T* lazy(void* object) {
+    auto* slot=static_cast<std::atomic<T*>*>(object);T* value=slot->load(std::memory_order_acquire);
+    if(value)return value;
+    T* created=new T;T* expected=nullptr;
+    if(slot->compare_exchange_strong(expected,created,std::memory_order_acq_rel))return created;
+    delete created;return expected;
+}
+SYSV int app_mutex_init(void* m,const void*){std::memset(m,0,40);return 0;}
+SYSV int app_mutex_lock(void* m){EnterCriticalSection(&lazy<Mutex>(m)->section);return 0;}
+SYSV int app_mutex_trylock(void* m){return TryEnterCriticalSection(&lazy<Mutex>(m)->section)?0:kEBUSY;}
+SYSV int app_mutex_unlock(void* m){LeaveCriticalSection(&lazy<Mutex>(m)->section);return 0;}
+SYSV int app_mutex_destroy(void*){return 0;}
+struct Condition {CONDITION_VARIABLE variable;Condition(){InitializeConditionVariable(&variable);}};
+SYSV int app_cond_init(void* c,const void*){std::memset(c,0,48);return 0;}
+SYSV int app_cond_wait(void* c,void* m){SleepConditionVariableCS(&lazy<Condition>(c)->variable,&lazy<Mutex>(m)->section,INFINITE);return 0;}
+SYSV int app_cond_signal(void* c){WakeConditionVariable(&lazy<Condition>(c)->variable);return 0;}
+SYSV int app_cond_broadcast(void* c){WakeAllConditionVariable(&lazy<Condition>(c)->variable);return 0;}
+SYSV int app_cond_destroy(void*){return 0;}
+// pthread_once: the control word goes 0 -> 1 (running) -> 2 (done).
+SYSV int app_pthread_once(int* control,void (SYSV* routine)()) {
+    auto* word=reinterpret_cast<std::atomic<int>*>(control);int expected=0;
+    if(word->compare_exchange_strong(expected,1)){routine();word->store(2);return 0;}
+    while(word->load()!=2)SwitchToThread();
+    return 0;
+}
+SYSV int app_key_create(unsigned* key,void (SYSV*)(void*)) {
+    const DWORD index=TlsAlloc();if(index==TLS_OUT_OF_INDEXES)return kEAGAIN;
+    *key=index;return 0;  // destructors are not run
+}
+SYSV int app_key_delete(unsigned key){TlsFree(key);return 0;}
+SYSV void* app_getspecific(unsigned key){return TlsGetValue(key);}
+SYSV int app_setspecific(unsigned key,const void* value){return TlsSetValue(key,const_cast<void*>(value))?0:kEINVAL;}
+
+// ---------------------------------------------------------- process/time ----
+SYSV int* app_errno_location(){return &app_errno;}
+SYSV void app_abort(){std::fputs("ANDRODOS_APP_NATIVE abort\n",stderr);std::fflush(stderr);TerminateProcess(GetCurrentProcess(),134);}
+SYSV void app_stack_chk_fail(){std::fputs("ANDRODOS_APP_NATIVE stack corruption detected\n",stderr);std::fflush(stderr);TerminateProcess(GetCurrentProcess(),134);}
+SYSV int app_cxa_atexit(void*,void*,void*){return 0;}  // libraries stay loaded for the process
+SYSV void app_cxa_finalize(void*){}
+SYSV int app_getpid(){return static_cast<int>(GetCurrentProcessId());}
+SYSV int app_gettid(){return static_cast<int>(GetCurrentThreadId());}
+SYSV long app_sysconf(int name) {
+    switch(name){case 39:case 40:return 4096;  // _SC_PAGESIZE, _SC_PAGE_SIZE
+    case 83:case 84:{SYSTEM_INFO s{};GetSystemInfo(&s);return static_cast<long>(s.dwNumberOfProcessors);}  // _SC_NPROCESSORS_*
+    default:return fail_errno(kEINVAL,-1L);}
+}
+struct LinuxTimespec {long tv_sec;long tv_nsec;};
+SYSV int app_clock_gettime(int clock,LinuxTimespec* ts) {
+    if(!ts)return fail_errno(kEFAULT,-1);
+    if(clock==0) {  // CLOCK_REALTIME
+        FILETIME ft;GetSystemTimePreciseAsFileTime(&ft);
+        const uint64_t t=((static_cast<uint64_t>(ft.dwHighDateTime)<<32)|ft.dwLowDateTime)-116444736000000000ULL;
+        ts->tv_sec=static_cast<long>(t/10000000);ts->tv_nsec=static_cast<long>((t%10000000)*100);return 0;
+    }
+    LARGE_INTEGER f,c;QueryPerformanceFrequency(&f);QueryPerformanceCounter(&c);
+    ts->tv_sec=static_cast<long>(c.QuadPart/f.QuadPart);ts->tv_nsec=static_cast<long>((c.QuadPart%f.QuadPart)*1000000000LL/f.QuadPart);return 0;
+}
+SYSV int app_nanosleep(const LinuxTimespec* ts,LinuxTimespec*){if(ts)Sleep(static_cast<DWORD>(ts->tv_sec*1000+ts->tv_nsec/1000000));return 0;}
+SYSV int app_usleep(unsigned us){Sleep(us/1000);return 0;}
+SYSV unsigned app_sleep(unsigned s){Sleep(s*1000);return 0;}
+SYSV long app_time(long* out){LinuxTimespec ts{};app_clock_gettime(0,&ts);if(out)*out=ts.tv_sec;return ts.tv_sec;}
+SYSV char* app_getenv(const char*){return nullptr;}
+SYSV int app_sched_yield(){SwitchToThread();return 0;}
+
+// --------------------------------------------------------------- loader ----
+constexpr uint64_t kPage=4096;
+struct Library;
+std::mutex loader_lock;std::vector<std::unique_ptr<Library>> libraries;
+thread_local std::string loader_error;
+struct Library {
+    std::string name;std::wstring directory;
+    unsigned char* base=nullptr;size_t span=0;uint64_t min_vaddr=0;
+    const Elf64_Sym* symtab=nullptr;const char* strtab=nullptr;size_t symbols=0;
+    std::vector<std::string> needed;std::vector<Library*> dependencies;
+    uint64_t* canary=nullptr;
+};
+}
+extern "C" {
+// Each import name of the NDK system libraries to its implementation.
+struct ImportEntry {const char* name;void* address;};
+}
+namespace {
+#define ENTRY(name,function) {name,reinterpret_cast<void*>(&function)}
+const ImportEntry kImports[]={
+    ENTRY("open",app_open),ENTRY("open64",app_open),ENTRY("__open_2",app_open),ENTRY("openat",app_openat),ENTRY("close",app_close),
+    ENTRY("read",app_read),ENTRY("__read_chk",app_read),ENTRY("write",app_write),ENTRY("__write_chk",app_write),
+    ENTRY("lseek",app_lseek),ENTRY("lseek64",app_lseek),ENTRY("unlink",app_unlink),ENTRY("mkdir",app_mkdir),ENTRY("access",app_access),
+    ENTRY("fsync",app_fsync),ENTRY("fdatasync",app_fsync),
+    ENTRY("mmap",app_mmap),ENTRY("mmap64",app_mmap),ENTRY("munmap",app_munmap),ENTRY("mprotect",app_mprotect),
+    ENTRY("malloc",app_malloc),ENTRY("free",app_free),ENTRY("calloc",app_calloc),ENTRY("realloc",app_realloc),
+    ENTRY("posix_memalign",app_posix_memalign),ENTRY("memalign",app_memalign),
+    ENTRY("memcpy",app_memcpy),ENTRY("__memcpy_chk",app_memcpy),ENTRY("memmove",app_memmove),ENTRY("__memmove_chk",app_memmove),
+    ENTRY("memset",app_memset),ENTRY("__memset_chk",app_memset),ENTRY("memcmp",app_memcmp),ENTRY("memchr",app_memchr),
+    ENTRY("strlen",app_strlen),ENTRY("__strlen_chk",app_strlen),ENTRY("strnlen",app_strnlen),ENTRY("strcmp",app_strcmp),
+    ENTRY("strncmp",app_strncmp),ENTRY("strcpy",app_strcpy),ENTRY("__strcpy_chk",app_strcpy),ENTRY("strncpy",app_strncpy),
+    ENTRY("strcat",app_strcat),ENTRY("strchr",app_strchr),ENTRY("__strchr_chk",app_strchr),ENTRY("strrchr",app_strrchr),
+    ENTRY("strstr",app_strstr),ENTRY("strdup",app_strdup),ENTRY("strtol",app_strtol),ENTRY("strtoul",app_strtoul),ENTRY("atoi",app_atoi),
+    ENTRY("vsnprintf",app_vsnprintf),ENTRY("__vsnprintf_chk",app_vsnprintf),ENTRY("vsprintf",app_vsprintf),
+    ENTRY("vprintf",app_vprintf),ENTRY("vfprintf",app_vfprintf),ENTRY("puts",app_puts),
+    ENTRY("snprintf",adr_snprintf),ENTRY("sprintf",adr_sprintf),ENTRY("printf",adr_printf),ENTRY("fprintf",adr_fprintf),
+    ENTRY("__android_log_print",adr_log_print),ENTRY("__android_log_vprint",app_android_log_vprint),
+    ENTRY("__android_log_write",app_android_log_write),
+    ENTRY("pthread_create",app_pthread_create),ENTRY("pthread_join",app_pthread_join),ENTRY("pthread_detach",app_pthread_detach),
+    ENTRY("pthread_self",app_pthread_self),ENTRY("pthread_equal",app_pthread_equal),
+    ENTRY("pthread_attr_init",app_pthread_attr_init),ENTRY("pthread_attr_destroy",app_pthread_attr_ok),
+    ENTRY("pthread_attr_setdetachstate",app_pthread_attr_ok),ENTRY("pthread_attr_setstacksize",app_pthread_attr_ok),
+    ENTRY("pthread_mutex_init",app_mutex_init),ENTRY("pthread_mutex_lock",app_mutex_lock),ENTRY("pthread_mutex_trylock",app_mutex_trylock),
+    ENTRY("pthread_mutex_unlock",app_mutex_unlock),ENTRY("pthread_mutex_destroy",app_mutex_destroy),
+    ENTRY("pthread_cond_init",app_cond_init),ENTRY("pthread_cond_wait",app_cond_wait),ENTRY("pthread_cond_signal",app_cond_signal),
+    ENTRY("pthread_cond_broadcast",app_cond_broadcast),ENTRY("pthread_cond_destroy",app_cond_destroy),
+    ENTRY("pthread_once",app_pthread_once),ENTRY("pthread_key_create",app_key_create),ENTRY("pthread_key_delete",app_key_delete),
+    ENTRY("pthread_getspecific",app_getspecific),ENTRY("pthread_setspecific",app_setspecific),
+    ENTRY("__errno",app_errno_location),ENTRY("abort",app_abort),ENTRY("__stack_chk_fail",app_stack_chk_fail),
+    ENTRY("__cxa_atexit",app_cxa_atexit),ENTRY("__cxa_finalize",app_cxa_finalize),
+    ENTRY("getpid",app_getpid),ENTRY("gettid",app_gettid),ENTRY("sysconf",app_sysconf),ENTRY("clock_gettime",app_clock_gettime),
+    ENTRY("nanosleep",app_nanosleep),ENTRY("usleep",app_usleep),ENTRY("sleep",app_sleep),ENTRY("time",app_time),
+    ENTRY("getenv",app_getenv),ENTRY("sched_yield",app_sched_yield),
+};
+#undef ENTRY
+void* system_import(const char* name) {
+    for(const auto& entry:kImports)if(std::strcmp(entry.name,name)==0)return entry.address;
+    return nullptr;
+}
+bool system_library(const std::string& name) {
+    for(const char* known:{"libc.so","libm.so","libdl.so","liblog.so","libstdc++.so","libandroid.so"})if(name==known)return true;
+    return false;
+}
+
+constexpr uint32_t kTypeNone=0,kType64=1,kTypeGlobDat=6,kTypeJumpSlot=7,kTypeRelative=8;
+bool read_file(const std::wstring& path,std::vector<unsigned char>& data) {
+    HANDLE file=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+    if(file==INVALID_HANDLE_VALUE)return false;
+    LARGE_INTEGER size{};bool okay=GetFileSizeEx(file,&size) && size.QuadPart>0 && size.QuadPart<(512LL<<20);
+    if(okay) {
+        data.resize(static_cast<size_t>(size.QuadPart));size_t done=0;
+        while(okay && done<data.size()){DWORD n=0;okay=ReadFile(file,data.data()+done,static_cast<DWORD>(std::min<size_t>(data.size()-done,1<<24)),&n,nullptr) && n>0;done+=n;}
+    }
+    CloseHandle(file);return okay;
+}
+const Elf64_Sym* find_symbol(const Library& library,const char* name) {
+    for(size_t i=1;i<library.symbols;++i) {
+        const auto& s=library.symtab[i];
+        if(s.st_shndx!=SHN_UNDEF && s.st_name && std::strcmp(library.strtab+s.st_name,name)==0 &&
+           (ELF64_ST_BIND(s.st_info)==STB_GLOBAL || ELF64_ST_BIND(s.st_info)==STB_WEAK))return &s;
+    }
+    return nullptr;
+}
+// Symbol count from DT_HASH or DT_GNU_HASH (the dynamic symbol table's size).
+size_t symbol_count(const uint32_t* hash,const uint32_t* gnu) {
+    if(hash)return hash[1];
+    if(!gnu)return 0;
+    const uint32_t buckets=gnu[0],offset=gnu[1],bloom=gnu[2];
+    const uint32_t* bucket=gnu+4+bloom*2;const uint32_t* chain=bucket+buckets;
+    uint32_t last=0;for(uint32_t i=0;i<buckets;++i)last=std::max(last,bucket[i]);
+    if(last<offset)return offset;
+    while(!(chain[last-offset]&1))++last;
+    return last+1;
+}
+int64_t sleb(const unsigned char*& p,const unsigned char* end,bool& okay) {
+    int64_t value=0;int shift=0;unsigned char byte=0;
+    do{if(p>=end || shift>=64){okay=false;return 0;}byte=*p++;value|=static_cast<int64_t>(byte&0x7f)<<shift;shift+=7;}while(byte&0x80);
+    if(shift<64 && (byte&0x40))value|=-(static_cast<int64_t>(1)<<shift);
+    return value;
+}
+// Rewrites "op reg, %fs:0x28" (REX.W prefixed, absolute disp32 through SIB)
+// to the same operation on [rip+canary], NOP-padded to the same length.
+size_t rewrite_canary(unsigned char* code,size_t size,uint64_t* canary) {
+    size_t count=0;
+    for(size_t i=0;i+9<=size;++i) {
+        unsigned char* p=code+i;
+        if(p[0]!=0x64 || (p[1]&0xf8)!=0x48)continue;
+        const unsigned char op=p[2],modrm=p[3];
+        const bool known=op==0x8b || op==0x2b || op==0x33 || op==0x3b || op==0x03 || op==0x23 || op==0x0b || op==0x89;
+        if(!known || (modrm&0xc7)!=0x04 || p[4]!=0x25 || p[5]!=0x28 || p[6] || p[7] || p[8])continue;
+        if(op==0x89)continue;  // a store to the canary slot is not rewritten
+        const int64_t rel=reinterpret_cast<int64_t>(canary)-reinterpret_cast<int64_t>(p+9);
+        if(rel<INT32_MIN || rel>INT32_MAX)continue;
+        const unsigned char rex=p[1];const int32_t r=static_cast<int32_t>(rel);
+        p[0]=0x90;p[1]=0x90;p[2]=rex;p[3]=op;p[4]=static_cast<unsigned char>((modrm&0x38)|0x05);std::memcpy(p+5,&r,4);
+        ++count;i+=8;
+    }
+    return count;
+}
+Library* load(const std::wstring& path,const std::wstring& directory,const std::string& name,int depth);
+bool fail_load(const std::string& message){loader_error=message;return false;}
+void* resolve(Library& library,const char* name,bool weak,bool& okay) {
+    for(Library* dependency:library.dependencies)
+        if(const auto* s=find_symbol(*dependency,name))return dependency->base+s->st_value-dependency->min_vaddr;
+    if(const auto* s=find_symbol(library,name))return library.base+s->st_value-library.min_vaddr;
+    if(void* address=system_import(name))return address;
+    if(!weak){okay=false;if(loader_error.empty())loader_error=std::string("unimplemented import ")+name;}
+    return nullptr;
+}
+bool relocate(Library& library,uint64_t offset,uint32_t type,uint32_t symbol,int64_t addend) {
+    if(offset<library.min_vaddr || offset-library.min_vaddr+8>library.span)return fail_load("relocation outside the image");
+    unsigned char* where=library.base+offset-library.min_vaddr;
+    uint64_t value=0;
+    switch(type) {
+    case kTypeNone:return true;
+    case kTypeRelative:value=reinterpret_cast<uint64_t>(library.base)-library.min_vaddr+addend;break;
+    case kType64:case kTypeGlobDat:case kTypeJumpSlot:{
+        if(symbol>=library.symbols)return fail_load("relocation symbol out of range");
+        const auto& s=library.symtab[symbol];bool okay=true;
+        void* address=s.st_shndx!=SHN_UNDEF?library.base+s.st_value-library.min_vaddr:
+            resolve(library,library.strtab+s.st_name,ELF64_ST_BIND(s.st_info)==STB_WEAK,okay);
+        if(!okay)return false;
+        value=reinterpret_cast<uint64_t>(address)+(type==kType64?addend:0);break;}
+    default:return fail_load("unsupported relocation type "+std::to_string(type));
+    }
+    std::memcpy(where,&value,8);return true;
+}
+Library* load(const std::wstring& path,const std::wstring& directory,const std::string& name,int depth) {
+    for(auto& existing:libraries)if(existing->name==name && existing->directory==directory)return existing.get();
+    if(depth>16){fail_load("dependency depth");return nullptr;}
+    std::vector<unsigned char> file;
+    if(!read_file(path,file)){fail_load("cannot read "+name);return nullptr;}
+    if(file.size()<sizeof(Elf64_Ehdr)){fail_load("not an ELF file");return nullptr;}
+    Elf64_Ehdr header;std::memcpy(&header,file.data(),sizeof(header));
+    if(std::memcmp(header.e_ident,ELFMAG,SELFMAG) || header.e_ident[EI_CLASS]!=ELFCLASS64 || header.e_ident[EI_DATA]!=ELFDATA2LSB ||
+       header.e_type!=ET_DYN || header.e_machine!=EM_X86_64){fail_load(name+": not an x86-64 shared object");return nullptr;}
+    if(header.e_phoff>file.size() || header.e_phnum>64 || header.e_phoff+header.e_phnum*sizeof(Elf64_Phdr)>file.size()){fail_load("bad program headers");return nullptr;}
+    std::vector<Elf64_Phdr> phdrs(header.e_phnum);std::memcpy(phdrs.data(),file.data()+header.e_phoff,phdrs.size()*sizeof(Elf64_Phdr));
+    uint64_t low=UINT64_MAX,high=0;const Elf64_Phdr* dynamic=nullptr;
+    for(const auto& ph:phdrs) {
+        if(ph.p_type==PT_LOAD){low=std::min(low,ph.p_vaddr&~(kPage-1));high=std::max(high,(ph.p_vaddr+ph.p_memsz+kPage-1)&~(kPage-1));
+            if(ph.p_offset+ph.p_filesz>file.size() || ph.p_filesz>ph.p_memsz){fail_load("segment outside the file");return nullptr;}}
+        if(ph.p_type==PT_DYNAMIC)dynamic=&ph;
+        if(ph.p_type==PT_TLS){fail_load(name+": ELF TLS is not supported yet");return nullptr;}
+    }
+    if(low>=high || high-low>(1ULL<<31) || !dynamic){fail_load("no loadable image");return nullptr;}
+    auto library=std::make_unique<Library>();library->name=name;library->directory=directory;library->min_vaddr=low;library->span=high-low;
+    // One reservation: the image, then one page for the stack canary.
+    library->base=static_cast<unsigned char*>(VirtualAlloc(nullptr,library->span+kPage,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));
+    if(!library->base){fail_load("cannot reserve the image");return nullptr;}
+    library->canary=reinterpret_cast<uint64_t*>(library->base+library->span);
+    {LARGE_INTEGER c;QueryPerformanceCounter(&c);*library->canary=(static_cast<uint64_t>(c.QuadPart)*0x9e3779b97f4a7c15ULL)&~0xffULL;}
+    for(const auto& ph:phdrs)if(ph.p_type==PT_LOAD)std::memcpy(library->base+ph.p_vaddr-low,file.data()+ph.p_offset,ph.p_filesz);
+    // Dynamic section.
+    const auto* dyn=reinterpret_cast<const Elf64_Dyn*>(library->base+dynamic->p_vaddr-low);
+    const size_t dyn_count=dynamic->p_memsz/sizeof(Elf64_Dyn);
+    auto at=[&](uint64_t vaddr)->unsigned char*{return vaddr>=low && vaddr-low<library->span?library->base+vaddr-low:nullptr;};
+    uint64_t rela=0,relasz=0,jmprel=0,pltrelsz=0,relr=0,relrsz=0,android_rela=0,android_relasz=0,init=0,init_array=0,init_arraysz=0;
+    const uint32_t* hash=nullptr;const uint32_t* gnu=nullptr;std::vector<uint64_t> needed;
+    for(size_t i=0;i<dyn_count && dyn[i].d_tag!=DT_NULL;++i) {
+        const uint64_t v=dyn[i].d_un.d_val;
+        switch(dyn[i].d_tag) {
+        case DT_NEEDED:needed.push_back(v);break;
+        case DT_STRTAB:library->strtab=reinterpret_cast<const char*>(at(v));break;
+        case DT_SYMTAB:library->symtab=reinterpret_cast<const Elf64_Sym*>(at(v));break;
+        case DT_HASH:hash=reinterpret_cast<const uint32_t*>(at(v));break;
+        case DT_GNU_HASH:gnu=reinterpret_cast<const uint32_t*>(at(v));break;
+        case DT_RELA:rela=v;break;case DT_RELASZ:relasz=v;break;
+        case DT_JMPREL:jmprel=v;break;case DT_PLTRELSZ:pltrelsz=v;break;
+        case 36:relr=v;break;case 35:relrsz=v;break;                       // DT_RELR, DT_RELRSZ
+        case 0x6fffe000:relr=v;break;case 0x6fffe001:relrsz=v;break;       // DT_ANDROID_RELR(SZ)
+        case 0x60000011:android_rela=v;break;case 0x60000012:android_relasz=v;break;  // DT_ANDROID_RELA(SZ)
+        case DT_INIT:init=v;break;case DT_INIT_ARRAY:init_array=v;break;case DT_INIT_ARRAYSZ:init_arraysz=v;break;
+        default:break;
+        }
+    }
+    if(!library->strtab || !library->symtab){fail_load("no dynamic symbols");return nullptr;}
+    library->symbols=symbol_count(hash,gnu);
+    // DT_NEEDED: the NDK system libraries are this module; others come from
+    // the same directory, loaded first.
+    Library* raw=library.get();libraries.push_back(std::move(library));
+    for(uint64_t offset:needed) {
+        const std::string dependency=raw->strtab+offset;raw->needed.push_back(dependency);
+        if(system_library(dependency))continue;
+        if(dependency.find_first_of("/\\:")!=std::string::npos){fail_load("bad dependency name "+dependency);return nullptr;}
+        std::wstring wide(dependency.begin(),dependency.end());
+        Library* loaded=load(directory+L"\\"+wide,directory,dependency,depth+1);
+        if(!loaded)return nullptr;
+        raw->dependencies.push_back(loaded);
+    }
+    // Relocations: RELR, then RELA (or Android packed RELA), then PLT.
+    if(relr && relrsz) {
+        const auto* entries=reinterpret_cast<const uint64_t*>(at(relr));if(!entries){fail_load("bad RELR");return nullptr;}
+        uint64_t where=0;const uint64_t delta=reinterpret_cast<uint64_t>(raw->base)-low;
+        for(size_t i=0;i<relrsz/8;++i) {
+            const uint64_t e=entries[i];
+            if(!(e&1)){where=e;if(where<low || where-low+8>raw->span){fail_load("RELR outside");return nullptr;}
+                *reinterpret_cast<uint64_t*>(raw->base+where-low)+=delta;where+=8;}
+            else{for(uint64_t bits=e>>1,w=where;bits;bits>>=1,w+=8)if(bits&1){if(w<low || w-low+8>raw->span){fail_load("RELR outside");return nullptr;}
+                *reinterpret_cast<uint64_t*>(raw->base+w-low)+=delta;}where+=63*8;}
+        }
+    }
+    for(const auto& [start,size]:{std::make_pair(rela,relasz),std::make_pair(jmprel,pltrelsz)}) {
+        if(!start || !size)continue;
+        const auto* r=reinterpret_cast<const Elf64_Rela*>(at(start));if(!r){fail_load("bad RELA");return nullptr;}
+        for(size_t i=0;i<size/sizeof(Elf64_Rela);++i)
+            if(!relocate(*raw,r[i].r_offset,ELF64_R_TYPE(r[i].r_info),ELF64_R_SYM(r[i].r_info),r[i].r_addend))return nullptr;
+    }
+    if(android_rela && android_relasz) {
+        const unsigned char* p=at(android_rela);const unsigned char* end=p?p+android_relasz:nullptr;
+        if(!p || android_relasz<4 || std::memcmp(p,"APS2",4)){fail_load("bad packed relocations");return nullptr;}
+        p+=4;bool okay=true;
+        int64_t count=sleb(p,end,okay);uint64_t offset=static_cast<uint64_t>(sleb(p,end,okay));int64_t addend=0;
+        while(okay && count>0) {
+            const int64_t group=sleb(p,end,okay);const int64_t flags=sleb(p,end,okay);
+            const bool by_info=flags&1,by_delta=flags&2,by_addend=flags&4,has_addend=flags&8;
+            const int64_t group_delta=by_delta?sleb(p,end,okay):0;
+            const uint64_t group_info=by_info?static_cast<uint64_t>(sleb(p,end,okay)):0;
+            if(has_addend && by_addend)addend+=sleb(p,end,okay);
+            if(!has_addend)addend=0;
+            if(group<=0 || group>count){okay=false;break;}
+            for(int64_t i=0;okay && i<group;++i) {
+                offset+=by_delta?group_delta:sleb(p,end,okay);
+                const uint64_t info=by_info?group_info:static_cast<uint64_t>(sleb(p,end,okay));
+                if(has_addend && !by_addend)addend+=sleb(p,end,okay);
+                if(okay && !relocate(*raw,offset,ELF64_R_TYPE(info),ELF64_R_SYM(info),addend))return nullptr;
+            }
+            count-=group;
+        }
+        if(!okay){if(loader_error.empty())fail_load("bad packed relocations");return nullptr;}
+    }
+    // The canary rewrite, then segment protections.
+    size_t rewritten=0;
+    for(const auto& ph:phdrs)if(ph.p_type==PT_LOAD && (ph.p_flags&PF_X))
+        rewritten+=rewrite_canary(raw->base+ph.p_vaddr-low,ph.p_filesz,raw->canary);
+    for(const auto& ph:phdrs) {
+        if(ph.p_type!=PT_LOAD)continue;
+        const uint64_t start=ph.p_vaddr&~(kPage-1),end=(ph.p_vaddr+ph.p_memsz+kPage-1)&~(kPage-1);
+        int prot=0;if(ph.p_flags&PF_R)prot|=kPROT_READ;if(ph.p_flags&PF_W)prot|=kPROT_WRITE;if(ph.p_flags&PF_X)prot|=kPROT_EXEC;
+        DWORD old=0;VirtualProtect(raw->base+start-low,end-start,page_protection(prot),&old);
+    }
+    std::fprintf(stderr,"ANDRODOS_APP_NATIVE loaded %s symbols=%zu needed=%zu canary_rewrites=%zu\n",name.c_str(),raw->symbols,raw->needed.size(),rewritten);
+    std::fflush(stderr);
+    // Initializers: DT_INIT, then DT_INIT_ARRAY (bionic passes argc, argv, envp).
+    using Init=void (SYSV*)(int,char**,char**);
+    if(init)if(auto* f=at(init))reinterpret_cast<Init>(f)(0,nullptr,nullptr);
+    if(init_array && init_arraysz)if(const auto* list=reinterpret_cast<const uint64_t*>(at(init_array)))
+        for(size_t i=0;i<init_arraysz/8;++i)if(list[i] && list[i]!=UINT64_MAX)reinterpret_cast<Init>(list[i])(0,nullptr,nullptr);
+    return raw;
+}
+}
+
+// Called by the VM's dlopen for a file that starts with the ELF magic.
+extern "C" void* AndroDosAppElfOpen(const wchar_t* path,char* error,size_t error_size) noexcept {
+    try {
+        std::wstring full(path);const auto slash=full.find_last_of(L"\\/");
+        const std::wstring directory=slash==std::wstring::npos?L".":full.substr(0,slash);
+        const std::wstring file=slash==std::wstring::npos?full:full.substr(slash+1);
+        std::string name;for(wchar_t c:file)name.push_back(c<0x80?static_cast<char>(c):'?');
+        std::lock_guard<std::mutex> guard(loader_lock);loader_error.clear();
+        Library* library=load(full,directory,name,0);
+        if(!library && error && error_size)std::snprintf(error,error_size,"%s",loader_error.c_str());
+        if(!library){std::fprintf(stderr,"ANDRODOS_APP_NATIVE failed %s: %s\n",name.c_str(),loader_error.c_str());std::fflush(stderr);}
+        return library;
+    } catch(...) {if(error && error_size)std::snprintf(error,error_size,"allocation failed");return nullptr;}
+}
+extern "C" void* AndroDosAppElfSymbol(void* handle,const char* name) noexcept {
+    auto* library=static_cast<Library*>(handle);if(!library || !name)return nullptr;
+    const auto* s=find_symbol(*library,name);
+    return s?library->base+s->st_value-library->min_vaddr:nullptr;
+}

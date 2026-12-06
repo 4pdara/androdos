@@ -24,12 +24,24 @@ struct NativeReference {
     NativeReference& operator=(const NativeReference&)=delete;
     explicit NativeReference(HMODULE v):value(v){}
 };
+// A4 (art/windows/NDK-HOST.md): an app's own ELF libraries, loaded by the
+// app native loader linked into the same module (weak: probes without it).
+extern "C" void* AndroDosAppElfOpen(const wchar_t*,char*,size_t) noexcept __attribute__((weak));
+extern "C" void* AndroDosAppElfSymbol(void*,const char*) noexcept __attribute__((weak));
 struct Image {
     HMODULE module;
+    void* elf=nullptr;  // an app ELF library: stays loaded for the process
     bool global=false,pinned=false;
     explicit Image(HMODULE v):module(v){}
-    ~Image(){FreeLibrary(module);}
+    ~Image(){if(module)FreeLibrary(module);}
 };
+bool elf_file(const std::wstring& path) {
+    HANDLE file=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+    if(file==INVALID_HANDLE_VALUE)return false;
+    unsigned char magic[4]{};DWORD read=0;
+    const bool elf=ReadFile(file,magic,4,&read,nullptr) && read==4 && magic[0]==0x7f && magic[1]=='E' && magic[2]=='L' && magic[3]=='F';
+    CloseHandle(file);return elf;
+}
 struct Handle { std::shared_ptr<Image> image; bool scope; };
 struct Registry {
     std::mutex lock;
@@ -124,6 +136,22 @@ extern "C" void* androdos_vm_dlopen(const char* name,int flags) noexcept {
                 if(attributes==INVALID_FILE_ATTRIBUTES || (attributes&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT))) {
                     fail("module is missing or not a regular file",ERROR_FILE_NOT_FOUND);return nullptr;
                 }
+                if(elf_file(path)) {
+                    if(!AndroDosAppElfOpen){fail("app ELF libraries are not supported here",ERROR_NOT_SUPPORTED);return nullptr;}
+                    char reason[384]{};
+                    void* elf=AndroDosAppElfOpen(path.c_str(),reason,sizeof(reason));
+                    if(!elf) {
+                        std::snprintf(error_text.data(),error_text.size(),"Windows ART loader: app ELF library: %s",reason);
+                        error_pending=true;return nullptr;
+                    }
+                    auto image=std::make_shared<Image>(nullptr);image->elf=elf;image->pinned=true;
+                    auto handle=std::make_shared<Handle>();handle->image=image;handle->scope=false;
+                    auto& state=registry();
+                    std::lock_guard lock(state.lock);
+                    if(state.handles.size()>=512){fail("module handle limit",ERROR_NOT_ENOUGH_MEMORY);return nullptr;}
+                    state.retained.push_back(image);state.handles.emplace(handle.get(),handle);
+                    return handle.get();
+                }
                 native.value=LoadLibraryExW(path.c_str(),nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);
             }
         }
@@ -186,7 +214,8 @@ extern "C" void* androdos_vm_dlsym(void* opaque,const char* name) noexcept {
             {std::lock_guard lock(state.lock);auto it=state.handles.find(opaque);
              if(it==state.handles.end()){fail("invalid symbol handle",ERROR_INVALID_HANDLE);return nullptr;}
              held=it->second;}
-            value=held->scope ? lookup_scope(held->image->module,name) : symbol(held->image->module,name);
+            if(held->image->elf)value=AndroDosAppElfSymbol?AndroDosAppElfSymbol(held->image->elf,name):nullptr;
+            else value=held->scope ? lookup_scope(held->image->module,name) : symbol(held->image->module,name);
         }
         if(!value)fail("symbol not exported",ERROR_PROC_NOT_FOUND);
         return value;
