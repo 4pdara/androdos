@@ -14,6 +14,7 @@
 // JNI: ART's JNIEnv/JavaVM functions use the System V convention on Windows
 // (JNICALL), so the library calls them directly.
 // Imports with no implementation fail the load with their names.
+#define _CRT_RAND_S
 #include <windows.h>
 #include <jni.h>
 #include <algorithm>
@@ -447,10 +448,218 @@ SYSV long app_time(long* out){LinuxTimespec ts{};app_clock_gettime(0,&ts);if(out
 SYSV char* app_getenv(const char*){return nullptr;}
 SYSV int app_sched_yield(){SwitchToThread();return 0;}
 
+// ---------------------------------------------------------------- stdio ----
+// bionic's FILE is opaque (152 bytes on LP64); __sF holds stdin/stdout/stderr.
+// Other streams are this module's objects.
+struct alignas(16) BionicFile {unsigned char bytes[152];};
+struct Stream {int fd=-1;bool std=false;int ungot=-1;bool error=false,eof=false;};
+}
+extern "C" BionicFile adr_sF[3]={};
+namespace {
+Stream std_streams[3]={{0,true},{1,true},{2,true}};
+Stream* stream_of(void* file) {
+    auto* p=static_cast<unsigned char*>(file);auto* base=reinterpret_cast<unsigned char*>(adr_sF);
+    if(p>=base && p<base+sizeof(adr_sF))return &std_streams[(p-base)/sizeof(BionicFile)];
+    return static_cast<Stream*>(file);
+}
+SYSV size_t app_fwrite(const void* data,size_t size,size_t count,void* file) {
+    Stream* s=stream_of(file);if(!s || !size || !count)return 0;
+    const long n=app_write(s->std?(s->fd==1?1:2):s->fd,data,size*count);
+    if(n<0){s->error=true;return 0;}
+    return static_cast<size_t>(n)/size;
+}
+SYSV int app_fputc(int c,void* file){unsigned char b=static_cast<unsigned char>(c);return app_fwrite(&b,1,1,file)==1?c:-1;}
+SYSV int app_fputs(const char* text,void* file){return app_fwrite(text,1,std::strlen(text),file)?1:-1;}
+SYSV int app_fflush(void*){std::fflush(stderr);return 0;}
+SYSV size_t app_fread(void* data,size_t size,size_t count,void* file) {
+    Stream* s=stream_of(file);if(!s || !size || !count || s->std)return 0;
+    unsigned char* out=static_cast<unsigned char*>(data);size_t want=size*count,done=0;
+    if(s->ungot>=0){out[0]=static_cast<unsigned char>(s->ungot);s->ungot=-1;done=1;}
+    while(done<want){const long n=app_read(s->fd,out+done,want-done);if(n<=0){if(n==0)s->eof=true;else s->error=true;break;}done+=static_cast<size_t>(n);}
+    return done/size;
+}
+SYSV int app_getc(void* file){unsigned char b;return app_fread(&b,1,1,file)==1?b:-1;}
+SYSV int app_ungetc(int c,void* file){Stream* s=stream_of(file);if(!s || c<0)return -1;s->ungot=c&0xff;s->eof=false;return c;}
+SYSV void* app_fopen(const char* path,const char* mode) {
+    int flags=0;
+    if(mode && mode[0]=='r')flags=(std::strchr(mode,'+')?kO_RDWR:0);
+    else if(mode && mode[0]=='w')flags=(std::strchr(mode,'+')?kO_RDWR:kO_WRONLY)|kO_CREAT|kO_TRUNC;
+    else if(mode && mode[0]=='a')flags=(std::strchr(mode,'+')?kO_RDWR:kO_WRONLY)|kO_CREAT|kO_APPEND;
+    else return fail_errno(kEINVAL,static_cast<void*>(nullptr));
+    const int fd=app_open(path,flags,0666);if(fd<0)return nullptr;
+    auto* s=new Stream;s->fd=fd;return s;
+}
+SYSV void* app_fdopen(int fd,const char*){if(!file_of(fd))return fail_errno(kEBADF,static_cast<void*>(nullptr));auto* s=new Stream;s->fd=fd;return s;}
+SYSV int app_fclose(void* file){Stream* s=stream_of(file);if(!s)return -1;if(s->std)return 0;const int r=app_close(s->fd);delete s;return r;}
+SYSV int app_fileno(void* file){Stream* s=stream_of(file);return s?s->fd:-1;}
+SYSV int app_fseeko(void* file,long offset,int whence){Stream* s=stream_of(file);if(!s || s->std)return fail_errno(kESPIPE,-1);s->ungot=-1;s->eof=false;return app_lseek(s->fd,offset,whence)<0?-1:0;}
+SYSV long app_ftello(void* file){Stream* s=stream_of(file);if(!s || s->std)return fail_errno(kESPIPE,-1L);return app_lseek(s->fd,0,1)-(s->ungot>=0?1:0);}
+SYSV void app_setbuf(void*,char*){}
+SYSV int app_isatty(int fd){return fd>=0 && fd<=2?1:0;}
+
+// --------------------------------------------------- locale and wide text ----
+// Android's wchar_t is 32 bits (Windows' is 16): wide text here is char32_t.
+// The C locale is UTF-8, as on Android; locale handles are one C locale.
+using wchar32=uint32_t;
+struct Lconv {const char* decimal_point;const char* thousands_sep;const char* grouping;const char* int_curr_symbol;const char* currency_symbol;
+    const char* mon_decimal_point;const char* mon_thousands_sep;const char* mon_grouping;const char* positive_sign;const char* negative_sign;
+    char int_frac_digits,frac_digits,p_cs_precedes,p_sep_by_space,n_cs_precedes,n_sep_by_space,p_sign_posn,n_sign_posn,
+    int_p_cs_precedes,int_p_sep_by_space,int_n_cs_precedes,int_n_sep_by_space,int_p_sign_posn,int_n_sign_posn;};
+Lconv c_lconv={".","","","","","","","","","",127,127,127,127,127,127,127,127,127,127,127,127,127,127};
+int c_locale_object=1;
+SYSV void* app_newlocale(int,const char*,void*){return &c_locale_object;}
+SYSV void app_freelocale(void*){}
+SYSV void* app_uselocale(void*){return &c_locale_object;}
+SYSV const char* app_setlocale(int,const char*){return "C.UTF-8";}
+SYSV Lconv* app_localeconv(){return &c_lconv;}
+SYSV size_t app_mb_cur_max(){return 4;}
+SYSV size_t app_wcslen(const wchar32* s){size_t n=0;while(s[n])++n;return n;}
+SYSV const wchar32* app_wmemchr(const wchar32* s,wchar32 c,size_t n){for(size_t i=0;i<n;++i)if(s[i]==c)return s+i;return nullptr;}
+SYSV int app_wmemcmp(const wchar32* a,const wchar32* b,size_t n){for(size_t i=0;i<n;++i)if(a[i]!=b[i])return a[i]<b[i]?-1:1;return 0;}
+// UTF-8 <-> UTF-32 (mbstate unused: whole sequences only).
+size_t utf8_encode(wchar32 c,char* out) {
+    if(c<0x80){out[0]=static_cast<char>(c);return 1;}
+    if(c<0x800){out[0]=static_cast<char>(0xc0|(c>>6));out[1]=static_cast<char>(0x80|(c&0x3f));return 2;}
+    if(c<0x10000){out[0]=static_cast<char>(0xe0|(c>>12));out[1]=static_cast<char>(0x80|((c>>6)&0x3f));out[2]=static_cast<char>(0x80|(c&0x3f));return 3;}
+    if(c<0x110000){out[0]=static_cast<char>(0xf0|(c>>18));out[1]=static_cast<char>(0x80|((c>>12)&0x3f));out[2]=static_cast<char>(0x80|((c>>6)&0x3f));out[3]=static_cast<char>(0x80|(c&0x3f));return 4;}
+    return static_cast<size_t>(-1);
+}
+size_t utf8_decode(const char* s,size_t n,wchar32* out) {
+    if(!n)return static_cast<size_t>(-2);
+    const auto* u=reinterpret_cast<const unsigned char*>(s);
+    size_t len=u[0]<0x80?1:(u[0]>>5)==6?2:(u[0]>>4)==14?3:(u[0]>>3)==30?4:0;
+    if(!len)return static_cast<size_t>(-1);
+    if(n<len)return static_cast<size_t>(-2);
+    wchar32 c=len==1?u[0]:len==2?(u[0]&0x1f):len==3?(u[0]&0x0f):(u[0]&0x07);
+    for(size_t i=1;i<len;++i){if((u[i]&0xc0)!=0x80)return static_cast<size_t>(-1);c=(c<<6)|(u[i]&0x3f);}
+    if(out)*out=c;
+    return c?len:0;
+}
+SYSV size_t app_wcrtomb(char* out,wchar32 c,void*){char tmp[4];if(!out)return 1;const size_t n=utf8_encode(c,tmp);if(n==static_cast<size_t>(-1)){app_errno=84;return n;}std::memcpy(out,tmp,n);return n;}
+SYSV size_t app_mbrtowc(wchar32* out,const char* s,size_t n,void*){if(!s)return 0;const size_t r=utf8_decode(s,n,out);if(r==static_cast<size_t>(-1))app_errno=84;return r;}
+SYSV size_t app_mbrlen(const char* s,size_t n,void*){return app_mbrtowc(nullptr,s,n,nullptr);}
+SYSV int app_mbtowc(wchar32* out,const char* s,size_t n){if(!s)return 0;const size_t r=utf8_decode(s,n,out);return r>4?-1:static_cast<int>(r);}
+SYSV wchar32 app_btowc(int c){return c>=0 && c<0x80?static_cast<wchar32>(c):0xffffffffu;}
+SYSV int app_wctob(wchar32 c){return c<0x80?static_cast<int>(c):-1;}
+SYSV size_t app_mbsnrtowcs(wchar32* out,const char** src,size_t nms,size_t len,void*) {
+    const char* s=*src;size_t written=0,used=0;
+    while(used<nms && (!out || written<len)) {
+        wchar32 c;const size_t r=utf8_decode(s+used,nms-used,&c);
+        if(r==static_cast<size_t>(-1)){app_errno=84;*src=s+used;return r;}
+        if(r==static_cast<size_t>(-2))break;
+        if(out)out[written]=c;
+        if(r==0){if(out)*src=nullptr;return written;}
+        used+=r;++written;
+    }
+    if(out)*src=s+used;return written;
+}
+SYSV size_t app_mbsrtowcs(wchar32* out,const char** src,size_t len,void* st){return app_mbsnrtowcs(out,src,static_cast<size_t>(-1)>>1,len,st);}
+SYSV size_t app_wcsnrtombs(char* out,const wchar32** src,size_t nwc,size_t len,void*) {
+    const wchar32* s=*src;size_t written=0;
+    for(size_t i=0;i<nwc;++i) {
+        char tmp[4];const size_t n=utf8_encode(s[i],tmp);
+        if(n==static_cast<size_t>(-1)){app_errno=84;*src=s+i;return n;}
+        if(out && written+n>len){*src=s+i;return written;}
+        if(out)std::memcpy(out+written,tmp,n);
+        if(!s[i]){if(out)*src=nullptr;return written;}
+        written+=n;
+    }
+    if(out)*src=s+nwc;return written;
+}
+bool w_alpha(wchar32 c){return c<0x80?((c|32)-'a'<26):(c<=0xffff && IsCharAlphaW(static_cast<wchar_t>(c)));}
+SYSV int app_iswalpha_l(wchar32 c,void*){return w_alpha(c);}
+SYSV int app_iswdigit_l(wchar32 c,void*){return c-'0'<10;}
+SYSV int app_iswxdigit_l(wchar32 c,void*){return c-'0'<10 || (c|32)-'a'<6;}
+SYSV int app_iswspace_l(wchar32 c,void*){return c==' ' || (c>=9 && c<=13) || c==0x85 || c==0xa0 || c==0x2028 || c==0x2029;}
+SYSV int app_iswblank_l(wchar32 c,void*){return c==' ' || c=='\t';}
+SYSV int app_iswcntrl_l(wchar32 c,void*){return c<0x20 || (c>=0x7f && c<0xa0);}
+SYSV int app_iswupper_l(wchar32 c,void*){return c<0x80?c-'A'<26:(c<=0xffff && IsCharUpperW(static_cast<wchar_t>(c)));}
+SYSV int app_iswlower_l(wchar32 c,void*){return c<0x80?c-'a'<26:(c<=0xffff && IsCharLowerW(static_cast<wchar_t>(c)));}
+SYSV int app_iswprint_l(wchar32 c,void*){return c>=0x20 && !(c>=0x7f && c<0xa0);}
+SYSV int app_iswpunct_l(wchar32 c,void*){return app_iswprint_l(c,nullptr) && c!=' ' && !w_alpha(c) && c-'0'>=10;}
+SYSV wchar32 app_towlower_l(wchar32 c,void*){if(c<0x80)return c-'A'<26?c+32:c;if(c<=0xffff){wchar_t w=static_cast<wchar_t>(c);CharLowerBuffW(&w,1);return w;}return c;}
+SYSV wchar32 app_towupper_l(wchar32 c,void*){if(c<0x80)return c-'a'<26?c-32:c;if(c<=0xffff){wchar_t w=static_cast<wchar_t>(c);CharUpperBuffW(&w,1);return w;}return c;}
+SYSV int app_strcoll_l(const char* a,const char* b,void*){return std::strcmp(a,b);}
+SYSV size_t app_strxfrm_l(char* d,const char* s,size_t n,void*){const size_t len=std::strlen(s);if(n){std::strncpy(d,s,n);if(len>=n)d[n-1]='\0';}return len;}
+SYSV int app_wcscoll_l(const wchar32* a,const wchar32* b,void*){while(*a && *a==*b){++a;++b;}return *a<*b?-1:*a>*b?1:0;}
+SYSV size_t app_wcsxfrm_l(wchar32* d,const wchar32* s,size_t n,void*){const size_t len=app_wcslen(s);for(size_t i=0;i<n;++i){d[i]=i<len?s[i]:0;}if(n && len>=n)d[n-1]=0;return len;}
+SYSV double app_strtod(const char* s,char** e){return std::strtod(s,e);}
+SYSV float app_strtof(const char* s,char** e){return std::strtof(s,e);}
+SYSV long long app_strtoll(const char* s,char** e,int b){return std::strtoll(s,e,b);}
+SYSV unsigned long long app_strtoull(const char* s,char** e,int b){return std::strtoull(s,e,b);}
+SYSV long long app_strtoll_l(const char* s,char** e,int b,void*){return std::strtoll(s,e,b);}
+SYSV unsigned long long app_strtoull_l(const char* s,char** e,int b,void*){return std::strtoull(s,e,b);}
+SYSV int app_strerror_r(int code,char* buffer,size_t size){if(buffer && size)std::snprintf(buffer,size,"Error %d",code);return 0;}
+SYSV void app_android_set_abort_message(const char* m){if(m){std::fprintf(stderr,"ANDRODOS_APP_NATIVE abort message: %s\n",m);std::fflush(stderr);}}
+SYSV int app_cxa_thread_atexit_impl(void*,void*,void*){return 0;}  // thread_local destructors are not run
+SYSV void* app_getcwd(char* buffer,size_t size){if(!buffer || size<2)return fail_errno(kERANGE,static_cast<void*>(nullptr));std::strcpy(buffer,"/");return buffer;}
+// struct stat of bionic x86-64 (the kernel's): 144 bytes.
+struct LinuxStat {uint64_t dev,ino,nlink;uint32_t mode,uid,gid,pad0;uint64_t rdev;int64_t size,blksize,blocks;LinuxTimespec atime,mtime,ctime;int64_t unused[3];};
+void fill_stat(const BY_HANDLE_FILE_INFORMATION& info,LinuxStat* out) {
+    std::memset(out,0,sizeof(*out));
+    out->mode=(info.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)?0040700:0100600;out->nlink=info.nNumberOfLinks;
+    out->size=static_cast<int64_t>((static_cast<uint64_t>(info.nFileSizeHigh)<<32)|info.nFileSizeLow);
+    out->blksize=4096;out->blocks=(out->size+511)/512;
+    out->ino=(static_cast<uint64_t>(info.nFileIndexHigh)<<32)|info.nFileIndexLow;out->dev=info.dwVolumeSerialNumber;
+    auto conv=[](FILETIME f){const uint64_t t=((static_cast<uint64_t>(f.dwHighDateTime)<<32)|f.dwLowDateTime)-116444736000000000ULL;
+        return LinuxTimespec{static_cast<long>(t/10000000),static_cast<long>((t%10000000)*100)};};
+    out->atime=conv(info.ftLastAccessTime);out->mtime=conv(info.ftLastWriteTime);out->ctime=conv(info.ftLastWriteTime);
+}
+SYSV int app_fstat(int fd,LinuxStat* out) {
+    auto file=file_of(fd);if(!file)return fail_errno(kEBADF,-1);
+    BY_HANDLE_FILE_INFORMATION info{};if(!GetFileInformationByHandle(file->handle,&info))return fail_errno(kEIO,-1);
+    fill_stat(info,out);return 0;
+}
+SYSV int app_stat(const char* path,LinuxStat* out) {
+    std::wstring wide;if(!guest_path(path,wide))return fail_errno(kENOENT,-1);
+    HANDLE h=CreateFileW(wide.c_str(),FILE_READ_ATTRIBUTES,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS,nullptr);
+    if(h==INVALID_HANDLE_VALUE)return fail_errno(linux_error(GetLastError()),-1);
+    BY_HANDLE_FILE_INFORMATION info{};const bool ok=GetFileInformationByHandle(h,&info);CloseHandle(h);
+    if(!ok)return fail_errno(kEIO,-1);
+    fill_stat(info,out);return 0;
+}
+// syscall(): futex (wait/wake on WaitOnAddress), gettid, getrandom.
+SYSV long app_syscall(long number,long a1,long a2,long a3,long a4,long,long) {
+    switch(number) {
+    case 186:return static_cast<long>(GetCurrentThreadId());  // gettid
+    case 202:{  // futex
+        auto* word=reinterpret_cast<volatile int32_t*>(a1);const int op=static_cast<int>(a2)&0x7f;
+        if(op==0 || op==9) {  // FUTEX_WAIT(_BITSET)
+            int32_t expected=static_cast<int32_t>(a3);DWORD ms=INFINITE;
+            if(a4){const auto* ts=reinterpret_cast<const LinuxTimespec*>(a4);ms=static_cast<DWORD>(ts->tv_sec*1000+ts->tv_nsec/1000000);}
+            if(*word!=expected)return fail_errno(kEAGAIN,-1L);
+            if(!WaitOnAddress(const_cast<int32_t*>(word),&expected,sizeof(expected),ms))return fail_errno(kETIMEDOUT,-1L);
+            return 0;
+        }
+        if(op==1 || op==10){if(a3==1)WakeByAddressSingle(const_cast<int32_t*>(word));else WakeByAddressAll(const_cast<int32_t*>(word));return static_cast<long>(a3);}
+        return fail_errno(kENOSYS,-1L);}
+    case 318:{  // getrandom
+        auto* out=reinterpret_cast<unsigned char*>(a1);for(long i=0;i<a2;++i){unsigned v;rand_s(&v);out[i]=static_cast<unsigned char>(v);}return a2;}
+    default:return fail_errno(kENOSYS,-1L);
+    }
+}
+// More of pthreads: rwlocks over SRW locks, mutex attributes (recursive
+// mutexes are what CRITICAL_SECTION is), timed condition waits.
+struct RwLock {SRWLOCK lock=SRWLOCK_INIT;std::atomic<bool> exclusive{false};};
+SYSV int app_rwlock_rdlock(void* l){AcquireSRWLockShared(&lazy<RwLock>(l)->lock);return 0;}
+SYSV int app_rwlock_wrlock(void* l){auto* r=lazy<RwLock>(l);AcquireSRWLockExclusive(&r->lock);r->exclusive=true;return 0;}
+SYSV int app_rwlock_unlock(void* l){auto* r=lazy<RwLock>(l);if(r->exclusive.exchange(false))ReleaseSRWLockExclusive(&r->lock);else ReleaseSRWLockShared(&r->lock);return 0;}
+SYSV int app_rwlock_init(void* l,const void*){std::memset(l,0,56);return 0;}
+SYSV int app_mutexattr_ok(void*,...){return 0;}
+SYSV int app_cond_timedwait(void* c,void* m,const LinuxTimespec* abstime) {
+    DWORD ms=INFINITE;
+    if(abstime){LinuxTimespec now{};app_clock_gettime(0,&now);const long long d=(abstime->tv_sec-now.tv_sec)*1000LL+(abstime->tv_nsec-now.tv_nsec)/1000000;ms=d<=0?0:static_cast<DWORD>(d);}
+    return SleepConditionVariableCS(&lazy<Condition>(c)->variable,&lazy<Mutex>(m)->section,ms)?0:kETIMEDOUT;
+}
+SYSV int app_vasprintf(char** out,const char* fmt,SysVaList* ap){const std::string t=format(fmt,ap);*out=static_cast<char*>(std::malloc(t.size()+1));if(!*out)return -1;std::memcpy(*out,t.c_str(),t.size()+1);return static_cast<int>(t.size());}
+
+
 // --------------------------------------------------------------- loader ----
 constexpr uint64_t kPage=4096;
 struct Library;
 std::mutex loader_lock;std::vector<std::unique_ptr<Library>> libraries;
+// Libraries are read by dl_iterate_phdr from any thread; loads hold both.
+std::mutex phdr_lock;
 thread_local std::string loader_error;
 struct Library {
     std::string name;std::wstring directory;
@@ -458,6 +667,8 @@ struct Library {
     const Elf64_Sym* symtab=nullptr;const char* strtab=nullptr;size_t symbols=0;
     std::vector<std::string> needed;std::vector<Library*> dependencies;
     uint64_t* canary=nullptr;
+    const Elf64_Phdr* phdr=nullptr;uint16_t phnum=0;  // the program headers in the image (dl_iterate_phdr)
+    std::vector<std::string> stubbed;                  // imports bound to the loud stub
 };
 }
 extern "C" {
@@ -465,6 +676,18 @@ extern "C" {
 struct ImportEntry {const char* name;void* address;};
 }
 namespace {
+// dl_iterate_phdr over the app's loaded libraries (bionic's dl_phdr_info);
+// the C++ unwinder finds each library's PT_GNU_EH_FRAME through it.
+struct DlPhdrInfo {uint64_t addr;const char* name;const Elf64_Phdr* phdr;uint16_t phnum;unsigned long long adds,subs;size_t tls_modid;void* tls_data;};
+using PhdrCallback=int (SYSV*)(DlPhdrInfo*,size_t,void*);
+SYSV int app_dl_iterate_phdr(PhdrCallback callback,void* data) {
+    std::vector<DlPhdrInfo> infos;
+    {std::lock_guard<std::mutex> guard(phdr_lock);
+     for(const auto& library:libraries)if(library->phdr)
+        infos.push_back({reinterpret_cast<uint64_t>(library->base)-library->min_vaddr,library->name.c_str(),library->phdr,library->phnum,1,0,0,nullptr});}
+    for(auto& info:infos)if(const int r=callback(&info,sizeof(info),data))return r;
+    return 0;
+}
 #define ENTRY(name,function) {name,reinterpret_cast<void*>(&function)}
 const ImportEntry kImports[]={
     ENTRY("open",app_open),ENTRY("open64",app_open),ENTRY("__open_2",app_open),ENTRY("openat",app_openat),ENTRY("close",app_close),
@@ -500,6 +723,27 @@ const ImportEntry kImports[]={
     ENTRY("getpid",app_getpid),ENTRY("gettid",app_gettid),ENTRY("sysconf",app_sysconf),ENTRY("clock_gettime",app_clock_gettime),
     ENTRY("nanosleep",app_nanosleep),ENTRY("usleep",app_usleep),ENTRY("sleep",app_sleep),ENTRY("time",app_time),
     ENTRY("getenv",app_getenv),ENTRY("sched_yield",app_sched_yield),
+    ENTRY("__sF",adr_sF),ENTRY("fwrite",app_fwrite),ENTRY("fputc",app_fputc),ENTRY("fputs",app_fputs),ENTRY("fflush",app_fflush),
+    ENTRY("fread",app_fread),ENTRY("getc",app_getc),ENTRY("ungetc",app_ungetc),ENTRY("fopen",app_fopen),ENTRY("fdopen",app_fdopen),
+    ENTRY("fclose",app_fclose),ENTRY("fileno",app_fileno),ENTRY("fseek",app_fseeko),ENTRY("fseeko",app_fseeko),ENTRY("ftello",app_ftello),
+    ENTRY("setbuf",app_setbuf),ENTRY("isatty",app_isatty),ENTRY("vasprintf",app_vasprintf),
+    ENTRY("newlocale",app_newlocale),ENTRY("freelocale",app_freelocale),ENTRY("uselocale",app_uselocale),ENTRY("setlocale",app_setlocale),
+    ENTRY("localeconv",app_localeconv),ENTRY("__ctype_get_mb_cur_max",app_mb_cur_max),
+    ENTRY("wcslen",app_wcslen),ENTRY("wmemchr",app_wmemchr),ENTRY("wmemcmp",app_wmemcmp),ENTRY("wcrtomb",app_wcrtomb),
+    ENTRY("mbrtowc",app_mbrtowc),ENTRY("mbrlen",app_mbrlen),ENTRY("mbtowc",app_mbtowc),ENTRY("btowc",app_btowc),ENTRY("wctob",app_wctob),
+    ENTRY("mbsnrtowcs",app_mbsnrtowcs),ENTRY("mbsrtowcs",app_mbsrtowcs),ENTRY("wcsnrtombs",app_wcsnrtombs),
+    ENTRY("iswalpha_l",app_iswalpha_l),ENTRY("iswdigit_l",app_iswdigit_l),ENTRY("iswxdigit_l",app_iswxdigit_l),ENTRY("iswspace_l",app_iswspace_l),
+    ENTRY("iswblank_l",app_iswblank_l),ENTRY("iswcntrl_l",app_iswcntrl_l),ENTRY("iswupper_l",app_iswupper_l),ENTRY("iswlower_l",app_iswlower_l),
+    ENTRY("iswprint_l",app_iswprint_l),ENTRY("iswpunct_l",app_iswpunct_l),ENTRY("towlower_l",app_towlower_l),ENTRY("towupper_l",app_towupper_l),
+    ENTRY("strcoll_l",app_strcoll_l),ENTRY("strxfrm_l",app_strxfrm_l),ENTRY("wcscoll_l",app_wcscoll_l),ENTRY("wcsxfrm_l",app_wcsxfrm_l),
+    ENTRY("strtod",app_strtod),ENTRY("strtof",app_strtof),ENTRY("strtoll",app_strtoll),ENTRY("strtoull",app_strtoull),
+    ENTRY("strtoll_l",app_strtoll_l),ENTRY("strtoull_l",app_strtoull_l),ENTRY("strerror_r",app_strerror_r),
+    ENTRY("android_set_abort_message",app_android_set_abort_message),ENTRY("__cxa_thread_atexit_impl",app_cxa_thread_atexit_impl),
+    ENTRY("getcwd",app_getcwd),ENTRY("fstat",app_fstat),ENTRY("stat",app_stat),ENTRY("lstat",app_stat),ENTRY("syscall",app_syscall),
+    ENTRY("pthread_rwlock_rdlock",app_rwlock_rdlock),ENTRY("pthread_rwlock_wrlock",app_rwlock_wrlock),ENTRY("pthread_rwlock_unlock",app_rwlock_unlock),
+    ENTRY("pthread_rwlock_init",app_rwlock_init),ENTRY("pthread_rwlock_destroy",app_mutex_destroy),
+    ENTRY("pthread_mutexattr_init",app_mutexattr_ok),ENTRY("pthread_mutexattr_destroy",app_mutexattr_ok),ENTRY("pthread_mutexattr_settype",app_mutexattr_ok),
+    ENTRY("pthread_cond_timedwait",app_cond_timedwait),ENTRY("dl_iterate_phdr",app_dl_iterate_phdr),
 };
 #undef ENTRY
 void* system_import(const char* name) {
@@ -569,15 +813,28 @@ size_t rewrite_canary(unsigned char* code,size_t size,uint64_t* canary) {
 Library* load(const std::wstring& path,const std::wstring& directory,const std::string& name,int depth);
 bool fail_load(const std::string& message){loader_error=message;return false;}
 thread_local bool missing_imports=false;
+void* emit_thunk(const unsigned char* code,size_t size);
+// An import with no implementation: the loud stub. Calling it stops the
+// process with the function's name (never a silent result).
+SYSV void adr_missing_called(const char* name) {
+    std::fprintf(stderr,"ANDRODOS_APP_NATIVE unimplemented function called: %s\n",name);std::fflush(stderr);
+    TerminateProcess(GetCurrentProcess(),134);
+}
+void* missing_stub(const char* name) {
+    const char* kept=_strdup(name);
+    unsigned char code[23]={0x48,0xbf,0,0,0,0,0,0,0,0, 0x48,0xb8,0,0,0,0,0,0,0,0, 0xff,0xe0,0x90};
+    const uint64_t n=reinterpret_cast<uint64_t>(kept),h=reinterpret_cast<uint64_t>(&adr_missing_called);
+    std::memcpy(code+2,&n,8);std::memcpy(code+12,&h,8);return emit_thunk(code,sizeof(code));
+}
 void* resolve(Library& library,const char* name,bool weak,bool& okay) {
     for(Library* dependency:library.dependencies)
         if(const auto* s=find_symbol(*dependency,name))return dependency->base+s->st_value-dependency->min_vaddr;
     if(const auto* s=find_symbol(library,name))return library.base+s->st_value-library.min_vaddr;
     if(void* address=system_import(name))return address;
     if(!weak) {
-        okay=false;
-        if(loader_error.empty())loader_error="unimplemented imports:";
-        if(loader_error.size()<300)loader_error+=std::string(" ")+name;
+        void* stub=missing_stub(name);
+        if(!stub){okay=false;loader_error="cannot create a stub for "+std::string(name);return nullptr;}
+        library.stubbed.push_back(name);return stub;
     }
     return nullptr;
 }
@@ -655,7 +912,7 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
     library->symbols=symbol_count(hash,gnu);
     // DT_NEEDED: the NDK system libraries are this module; others come from
     // the same directory, loaded first.
-    Library* raw=library.get();libraries.push_back(std::move(library));
+    Library* raw=library.get();{std::lock_guard<std::mutex> guard(phdr_lock);libraries.push_back(std::move(library));}
     for(uint64_t offset:needed) {
         const std::string dependency=raw->strtab+offset;raw->needed.push_back(dependency);
         if(system_library(dependency))continue;
@@ -717,7 +974,15 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
         int prot=0;if(ph.p_flags&PF_R)prot|=kPROT_READ;if(ph.p_flags&PF_W)prot|=kPROT_WRITE;if(ph.p_flags&PF_X)prot|=kPROT_EXEC;
         DWORD old=0;VirtualProtect(raw->base+start-low,end-start,page_protection(prot),&old);
     }
-    std::fprintf(stderr,"ANDRODOS_APP_NATIVE loaded %s symbols=%zu needed=%zu canary_rewrites=%zu\n",name.c_str(),raw->symbols,raw->needed.size(),rewritten);
+    for(const auto& ph:phdrs) {
+        if(ph.p_type==6){raw->phdr=reinterpret_cast<const Elf64_Phdr*>(at(ph.p_vaddr));break;}  // PT_PHDR
+        if(ph.p_type==PT_LOAD && header.e_phoff>=ph.p_offset && header.e_phoff<ph.p_offset+ph.p_filesz)
+            raw->phdr=reinterpret_cast<const Elf64_Phdr*>(at(ph.p_vaddr+header.e_phoff-ph.p_offset));
+    }
+    raw->phnum=header.e_phnum;
+    std::string stubs;for(const auto& n:raw->stubbed)if(stubs.size()<1500)stubs+=" "+n;
+    std::fprintf(stderr,"ANDRODOS_APP_NATIVE loaded %s symbols=%zu needed=%zu canary_rewrites=%zu stubbed=%zu%s\n",name.c_str(),raw->symbols,
+        raw->needed.size(),rewritten,raw->stubbed.size(),stubs.c_str());
     std::fflush(stderr);
     // Initializers: DT_INIT, then DT_INIT_ARRAY (bionic passes argc, argv, envp).
     using Init=void (SYSV*)(int,char**,char**);
@@ -739,7 +1004,7 @@ extern "C" void* AndroDosAppElfOpen(const wchar_t* path,char* error,size_t error
         const size_t before=libraries.size();
         Library* library=load(full,directory,name,0);
         // A failed load leaves no half-loaded library behind for a later call.
-        if(!library)libraries.resize(before);
+        if(!library){std::lock_guard<std::mutex> guard(phdr_lock);libraries.resize(before);}
         if(!library && error && error_size)std::snprintf(error,error_size,"%s",loader_error.c_str());
         if(!library){std::fprintf(stderr,"ANDRODOS_APP_NATIVE failed %s: %s\n",name.c_str(),loader_error.c_str());std::fflush(stderr);}
         return library;

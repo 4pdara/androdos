@@ -35,8 +35,11 @@ compiled for the SysV x86-64 ABI (AArch64 on ARM). It exports JNI functions
    `lseek`/`fstat` through the same guest mounts and owned descriptors as
    libcore), threads (`pthread_create`/`join`/`mutex`/`cond`/`key`/`once`),
    time, `errno` (`__errno`), strings, `dlopen`/`dlsym` within the app's
-   libraries, and `__android_log_print`. An import with no implementation
-   fails the load with its name (no silent stub).
+   libraries, `__android_log_print`, stdio over `__sF`, the C.UTF-8 locale
+   and 32-bit `wchar_t` text, `stat`, `syscall` (futex, gettid, getrandom),
+   rwlocks and `dl_iterate_phdr` (for the C++ unwinder). An import with no
+   implementation is bound to a loud stub: the load log names it, and a call
+   stops the process with its name (never a silent result).
 3. **JNI table.** ART calls native methods and `JNI_OnLoad` in the System V
    convention (`JNICALL`), but its `JNIEnv`/`JavaVM` tables hold
    Windows-convention functions (AOSP's `jni.h` declares the table members
