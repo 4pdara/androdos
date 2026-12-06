@@ -621,7 +621,9 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
     // Dynamic section.
     const auto* dyn=reinterpret_cast<const Elf64_Dyn*>(library->base+dynamic->p_vaddr-low);
     const size_t dyn_count=dynamic->p_memsz/sizeof(Elf64_Dyn);
-    auto at=[&](uint64_t vaddr)->unsigned char*{return vaddr>=low && vaddr-low<library->span?library->base+vaddr-low:nullptr;};
+    // (The image pointer, not the owner: the owner moves to the library list.)
+    Library* image=library.get();
+    auto at=[image,low](uint64_t vaddr)->unsigned char*{return vaddr>=low && vaddr-low<image->span?image->base+vaddr-low:nullptr;};
     uint64_t rela=0,relasz=0,jmprel=0,pltrelsz=0,relr=0,relrsz=0,android_rela=0,android_relasz=0,init=0,init_array=0,init_arraysz=0;
     const uint32_t* hash=nullptr;const uint32_t* gnu=nullptr;std::vector<uint64_t> needed;
     for(size_t i=0;i<dyn_count && dyn[i].d_tag!=DT_NULL;++i) {
