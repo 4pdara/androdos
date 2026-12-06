@@ -183,6 +183,22 @@ setup. Do not reopen the direction without the owner.
   env-swapping thunks. The product run now requires the exact result.
   Next for A4: real apps' libraries (libc++_shared, more of bionic: stdio,
   locale, sockets from native code, ELF TLS), then AArch64 translation.
+- **A4: C++ over libc++_shared.so passes** (run 47715847819 at 25004cb,
+  `docs/validation/windows-ndk-cpp-library-2026-12-07.json`): the fixture's
+  C++ library and the NDK's libc++_shared.so (2493 symbols, 1893 stack
+  canary reads rewritten, 40 imports bound to loud stubs and listed in the
+  load log) run std::thread/std::mutex, a thrown and caught C++ exception
+  with a Hebrew message (unwinding through dl_iterate_phdr) and string
+  streams: `sorted=19 total=60 caught=שלום` in all runs on 2022 and 2025.
+  Added on the way: stdio over `__sF`, the C.UTF-8 locale, 32-bit wchar_t
+  text, stat, syscall (futex, gettid, getrandom), rwlocks, one aligned heap
+  for all app allocations (posix_memalign blocks are free()-able). Now
+  required by the product run. Research (owner-approved, separate
+  branches): original bionic as ELF with a syscall layer, and whether
+  Windows lets user mode set the FS base.
+- **Resource measurement** (4c85a26): run-app's proof carries the app
+  process's peak memory, CPU time and run time from its job; the product
+  run and real-app runs record them with the time to the window.
 - **Markor re-qualified, whole gate green** (run 47697993980 at a09a97a,
   `docs/validation/windows-markor-m2-requalified-2026-12-06.json`): framework
   tests, the product run with HTTPS and canonical paths, and Markor (note with

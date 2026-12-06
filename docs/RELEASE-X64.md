@@ -116,3 +116,8 @@ A4's first acceptance passed on Windows 2022/2025 in run 47710512928 at
 062faa3: an NDK library loaded by System.loadLibrary runs pthreads, mmap
 and files inside the AppContainer
 (`docs/validation/windows-ndk-library-2026-12-06.json`).
+Run 47715847819 at 25004cb: a C++ library over the NDK's libc++_shared.so
+(threads, exceptions, streams) runs on 2022/2025
+(`docs/validation/windows-ndk-cpp-library-2026-12-07.json`). Resource
+measurement (peak memory, CPU, run time, time to window) is recorded per
+run from 4c85a26.

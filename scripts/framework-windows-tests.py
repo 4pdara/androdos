@@ -144,8 +144,8 @@ def product_run(engine,runtime,apk,framework,out):
             # by System.loadLibrary, ran two pthreads over mmap regions and
             # files in the app's files directory: the exact result is required.
             native_result=files/'native.txt';record['native']=native_result.read_text(encoding='utf-8',errors='replace') if native_result.exists() else None
-            # The C++ library over libc++_shared (recorded while the bionic
-            # subset grows; required once it runs).
+            # The C++ library over libc++_shared.so (std::thread/mutex, a C++
+            # exception with a Hebrew message, string streams): required.
             cpp_result=files/'native-cpp.txt';record['native_cpp']=cpp_result.read_text(encoding='utf-8',errors='replace') if cpp_result.exists() else None
             progress=files/'network-progress.txt';record['network_progress']=progress.read_text(encoding='utf-8',errors='replace') if progress.exists() else None
             stderr=output.get('stderr','');(out/('product-run-%d.stderr.log'%number)).write_text(stderr,encoding='utf-8')
@@ -167,6 +167,8 @@ def product_run(engine,runtime,apk,framework,out):
             require(proof.get('internet_capability') is internet,'run %d: unexpected network capability'%number)
             paths=files/'paths.txt';record['paths']=paths.read_text(encoding='utf-8',errors='replace') if paths.exists() else None
             record['runtime_directory']=str(root/app_id/'runtime');record['short_name_spelling']='~' in str(root)
+            require(record['native_cpp']=='sorted=19 total=60 caught=\u05e9\u05dc\u05d5\u05dd',
+                'run %d: the app\'s C++ library did not run as built: %r'%(number,record['native_cpp']))
             require(record['native']=='threads=2 files=2 sum0=8355840 sum1=8355840',
                 'run %d: the app\'s NDK library did not run as built: %r'%(number,record['native']))
             require(record['paths']=='existing=/system/etc/fonts.xml missing=/system/etc/androdos-missing/none.txt',

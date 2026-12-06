@@ -1,0 +1,59 @@
+{
+  "run": 47715847819,
+  "commit": "25004cb",
+  "date": "2026-12-07",
+  "step": "A4: a C++ NDK library over the NDK libc++_shared.so (shipped in the APK) runs std::thread/std::mutex, a thrown and caught C++ exception and string streams inside the AppContainer",
+  "expected": "sorted=19 total=60 caught=שלום",
+  "hosts": {
+    "windows-2022": {
+      "framework_passed": true,
+      "product_runs": [
+        {
+          "run": 1,
+          "native": "threads=2 files=2 sum0=8355840 sum1=8355840",
+          "native_cpp": "sorted=19 total=60 caught=שלום"
+        },
+        {
+          "run": 2,
+          "native": "threads=2 files=2 sum0=8355840 sum1=8355840",
+          "native_cpp": "sorted=19 total=60 caught=שלום"
+        },
+        {
+          "run": 3,
+          "native": "threads=2 files=2 sum0=8355840 sum1=8355840",
+          "native_cpp": "sorted=19 total=60 caught=שלום"
+        }
+      ],
+      "loader": [
+        "ANDRODOS_APP_NATIVE loaded libc++_shared.so symbols=2493 needed=3 canary_rewrites=1893 stubbed=40 openlog syslog closelog strtold wcstol wcstoul wcstoll wcstoull wcstof wcstod wcstold swprintf ioctl getwc ungetwc fputwc sscanf vsscanf strftime_l strtold_l readdir closedir opendir realpath link pathconf chdir fchmodat readlink remove rename truncate statvfs fchmod ftruncate sendfile symlink utimens",
+        "ANDRODOS_APP_NATIVE loaded libfixturecpp.so symbols=71 needed=4 canary_rewrites=0 stubbed=0",
+        "ANDRODOS_APP_NATIVE loaded libfixturenative.so symbols=18 needed=3 canary_rewrites=0 stubbed=0"
+      ]
+    },
+    "windows-2025": {
+      "framework_passed": true,
+      "product_runs": [
+        {
+          "run": 1,
+          "native": "threads=2 files=2 sum0=8355840 sum1=8355840",
+          "native_cpp": "sorted=19 total=60 caught=שלום"
+        },
+        {
+          "run": 2,
+          "native": "threads=2 files=2 sum0=8355840 sum1=8355840",
+          "native_cpp": "sorted=19 total=60 caught=שלום"
+        },
+        {
+          "run": 3,
+          "native": "threads=2 files=2 sum0=8355840 sum1=8355840",
+          "native_cpp": "sorted=19 total=60 caught=שלום"
+        }
+      ],
+      "loader": [
+        "ANDRODOS_APP_NATIVE loaded libc++_shared.so symbols=2493 needed=3 canary_rewrites=1893 stubbed=40 openlog syslog closelog strtold wcstol wcstoul wcstoll wcstoull wcstof wcstod wcstold swprintf ioctl getwc ungetwc fputwc sscanf vsscanf strftime_l strtold_l readdir closedir opendir realpath link pathconf chdir fchmodat readlink remove rename truncate statvfs fchmod ftruncate sendfile symlink utimens",
+        "ANDRODOS_APP_NATIVE loaded libfixturecpp.so symbols=71 needed=4 canary_rewrites=0 stubbed=0",
+        "ANDRODOS_APP_NATIVE loaded libfixturenative.so symbols=18 needed=3 canary_rewrites=0 stubbed=0"
+      ]
+    }
+  }
+}
