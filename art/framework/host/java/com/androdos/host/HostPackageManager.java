@@ -37,9 +37,7 @@ import java.util.List;
  * {@code initForUser} would point at {@code /data/user/0}. Results are copies,
  * because in-process Binder hands objects to the caller without parceling.
  *
- * <p>Permission checks answer {@code PERMISSION_DENIED}: the generated default
- * (0) would mean "granted" for everything. Runtime permissions are later work;
- * the Windows AppContainer stays the real boundary either way. Signing
+ * <p>Permission checks follow {@link HostPermissions}. Signing
  * certificates are not reported yet (the package is verified before it runs).
  */
 final class HostPackageManager extends IPackageManager.Default {
@@ -346,13 +344,11 @@ final class HostPackageManager extends IPackageManager.Default {
 
     @Override
     public int checkPermission(String permName, String pkgName, int userId) {
-        HostLog.record("package.checkPermission " + permName);
-        return PackageManager.PERMISSION_DENIED;
+        return HostPermissions.checkPackage(pkgName, permName);
     }
 
     @Override
     public int checkUidPermission(String permName, int uid) {
-        HostLog.record("package.checkUidPermission " + permName);
-        return PackageManager.PERMISSION_DENIED;
+        return HostPermissions.check(permName, uid);
     }
 }

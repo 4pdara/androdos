@@ -34,4 +34,14 @@ final class HostPermissionManager extends IPermissionManager.Default {
         HostLog.record("permissionmgr.getSplitPermissions");
         return Collections.emptyList();
     }
+
+    @Override
+    public int checkPermission(String packageName, String permissionName, String persistentDeviceId, int userId) {
+        return HostPermissions.checkPackage(packageName, permissionName);
+    }
+
+    @Override
+    public int checkUidPermission(int uid, String permissionName, int deviceId) {
+        return HostPermissions.check(permissionName, uid);
+    }
 }

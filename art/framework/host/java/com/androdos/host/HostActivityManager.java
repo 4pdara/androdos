@@ -7,9 +7,12 @@ import android.app.ContentProviderHolder;
 import android.app.IApplicationThread;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.ProviderInfo;
+import android.net.Uri;
 import android.os.Binder;
 import android.os.IBinder;
 import android.os.RemoteException;
+
+import java.util.List;
 
 /**
  * Host side of {@code IActivityManager}. It extends the AIDL-generated
@@ -79,5 +82,36 @@ public final class HostActivityManager extends IActivityManager.Default {
     public void finishAttachApplication(long startSeq, long timestampApplicationOnCreateNs) {
         HostLog.record("activity.finishAttachApplication " + startSeq);
         HostActivityLauncher.applicationBound(startSeq);
+    }
+
+    // The AIDL defaults (0) would grant every permission and URI: the policy
+    // is HostPermissions.
+    @Override
+    public int checkPermission(String permission, int pid, int uid) {
+        return HostPermissions.check(permission, uid);
+    }
+
+    @Override
+    public int checkPermissionForDevice(String permission, int pid, int uid, int deviceId) {
+        return HostPermissions.check(permission, uid);
+    }
+
+    @Override
+    public int checkUriPermission(Uri uri, int pid, int uid, int mode, int userId, IBinder callerToken) {
+        return HostPermissions.checkUri(uri, uid);
+    }
+
+    @Override
+    public int checkContentUriPermissionFull(Uri uri, int pid, int uid, int mode, int userId) {
+        return HostPermissions.checkUri(uri, uid);
+    }
+
+    @Override
+    public int[] checkUriPermissions(List<Uri> uris, int pid, int uid, int mode, int userId, IBinder callerToken) {
+        int[] result = new int[uris.size()];
+        for (int i = 0; i < result.length; i++) {
+            result[i] = HostPermissions.checkUri(uris.get(i), uid);
+        }
+        return result;
     }
 }

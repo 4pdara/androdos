@@ -153,12 +153,17 @@ public final class HostActivityLauncher {
                 throw new IllegalStateException("APK has no launcher Activity");
             }
             launcher.applicationInfo = app;
-            // installd's part: the app's private data directory exists before the app starts.
-            try {
-                android.system.Os.mkdir(dataDirectory, 0700);
-            } catch (android.system.ErrnoException e) {
-                if (e.errno != android.system.OsConstants.EEXIST) {
-                    throw new IllegalStateException("Cannot create the app data directory", e);
+            // installd's part: the app's private data directory exists before
+            // the app starts; vold's: the emulated storage behind
+            // /storage/emulated/0 (ANDROID_DATA/media/0, the app's own).
+            File media = new File(new File(dataDirectory).getParentFile(), "media/0");
+            for (File directory : new File[] {new File(dataDirectory), media.getParentFile(), media}) {
+                try {
+                    android.system.Os.mkdir(directory.getPath(), 0700);
+                } catch (android.system.ErrnoException e) {
+                    if (e.errno != android.system.OsConstants.EEXIST) {
+                        throw new IllegalStateException("Cannot create " + directory, e);
+                    }
                 }
             }
             // Platform policy until A5 (GPU through ANGLE): no hardware renderer.
@@ -169,6 +174,7 @@ public final class HostActivityLauncher {
             activity = launcher;
             configuration = configuration();
             main = new Handler(Looper.getMainLooper());
+            HostPermissions.install(parsed, app.uid);
             packages = new HostPackageManager(parsed, app);
             HostServiceManager.register("package", packages.asBinder());
             HostServiceManager.register("activity_task", new HostActivityTaskManager().asBinder());
@@ -179,6 +185,8 @@ public final class HostActivityLauncher {
             HostServiceManager.register("audio", new HostAudioService().asBinder());
             HostServiceManager.register("content", new HostContentService().asBinder());
             HostServiceManager.register("input", new HostInputManager().asBinder());
+            HostServiceManager.register("appops", new HostAppOpsService(app.packageName).asBinder());
+            HostServiceManager.register("mount", new HostStorageManager(media).asBinder());
             state = "prepared";
             if (!interactive) {
                 main.postDelayed(new Runnable() {

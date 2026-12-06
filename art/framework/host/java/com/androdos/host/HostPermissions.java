@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.androdos.host;
+
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.content.pm.PackageParser;
+import android.net.Uri;
+
+import java.util.HashSet;
+import java.util.Set;
+
+/**
+ * The permission policy of the host (the answers {@code IActivityManager},
+ * {@code IPackageManager} and {@code IAppOpsService} give). The generated AIDL
+ * defaults return 0, which means GRANTED, so every check must come here.
+ *
+ * <p>Granted: only the storage permissions the app requests. Its "external
+ * storage" is a directory inside its own AppContainer data
+ * ({@link HostStorageManager}): no other app's or the user's files are behind
+ * it, so all-files access reaches only what the app owns. Every other
+ * permission is denied until the host implements what it guards; the Windows
+ * AppContainer stays the real boundary either way. URI permissions hold only
+ * for the app's own providers.
+ */
+final class HostPermissions {
+    private static final Set<String> POLICY = new HashSet<>();
+    static {
+        POLICY.add(Manifest.permission.READ_EXTERNAL_STORAGE);
+        POLICY.add(Manifest.permission.WRITE_EXTERNAL_STORAGE);
+        POLICY.add(Manifest.permission.MANAGE_EXTERNAL_STORAGE);
+    }
+    private static final Object LOCK = new Object();
+    private static final Set<String> granted = new HashSet<>();
+    private static final Set<String> authorities = new HashSet<>();
+    private static int uid = -1;
+    private static String packageName;
+
+    private HostPermissions() {}
+
+    static void install(PackageParser.Package parsed, int appUid) {
+        synchronized (LOCK) {
+            uid = appUid;
+            packageName = parsed.packageName;
+            granted.clear();
+            authorities.clear();
+            for (String permission : parsed.requestedPermissions) {
+                if (POLICY.contains(permission)) {
+                    granted.add(permission);
+                }
+            }
+            for (PackageParser.Provider p : parsed.providers) {
+                if (p.info.authority != null) {
+                    for (String a : p.info.authority.split(";")) {
+                        authorities.add(a);
+                    }
+                }
+            }
+        }
+    }
+
+    static boolean holds(String permission, int callerUid) {
+        synchronized (LOCK) {
+            return permission != null && callerUid == uid && granted.contains(permission);
+        }
+    }
+
+    static int check(String permission, int callerUid) {
+        boolean result = holds(permission, callerUid);
+        HostLog.record("permission " + permission + " uid=" + callerUid + " -> " + (result ? "granted" : "denied"));
+        return result ? PackageManager.PERMISSION_GRANTED : PackageManager.PERMISSION_DENIED;
+    }
+
+    static int checkPackage(String pkg, String permission) {
+        int owner;
+        synchronized (LOCK) {
+            owner = pkg != null && pkg.equals(packageName) ? uid : -1;
+        }
+        return check(permission, owner);
+    }
+
+    static int checkUri(Uri uri, int callerUid) {
+        synchronized (LOCK) {
+            return uri != null && callerUid == uid && authorities.contains(uri.getAuthority())
+                    ? PackageManager.PERMISSION_GRANTED : PackageManager.PERMISSION_DENIED;
+        }
+    }
+
+    static boolean ownUid(int callerUid) {
+        synchronized (LOCK) {
+            return callerUid == uid;
+        }
+    }
+}
