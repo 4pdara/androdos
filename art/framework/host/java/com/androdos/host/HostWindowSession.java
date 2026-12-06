@@ -196,7 +196,8 @@ final class HostWindowSession extends IWindowSession.Default {
      * (an activity's) fills its desktop window; a child window (dialog,
      * popup) gets its requested size placed by its gravity and offsets in
      * its parent window (Gravity.apply, centered without gravity), and is
-     * shown as a popup owned by the parent's desktop window at that frame.
+     * composited into the parent's desktop window at that frame, as
+     * SurfaceFlinger composites it (alpha, dim behind, modal touches).
      * While visible the window gets a SurfaceControl for its BLAST layer.
      */
     @Override
@@ -259,7 +260,7 @@ final class HostWindowSession extends IWindowSession.Default {
                         server = inputChannels.get(key);
                     }
                     boolean presented = parentLayer != null
-                            ? HostCompositor.presentChild(layer, title, server, parentLayer, frame.left, frame.top)
+                            ? HostCompositor.presentChild(layer, server, parentLayer, frame.left, frame.top, p.flags, p.dimAmount)
                             : HostCompositor.present(layer, title, server);
                     if (!presented) {
                         HostLog.record("compositor.present failed " + title);
@@ -268,13 +269,9 @@ final class HostWindowSession extends IWindowSession.Default {
                 } else {
                     Rect last = frames.get(key);
                     // ViewRootImpl sizes the BLAST buffers to the frame itself;
-                    // a child's desktop popup follows its new size here.
-                    if (parentLayer != null && last != null
-                            && (last.width() != frame.width() || last.height() != frame.height())) {
-                        HostCompositor.resize(layer, frame.width(), frame.height());
-                    }
+                    // a child composited into its parent follows its position.
                     if (parentLayer != null && last != null && (last.left != frame.left || last.top != frame.top)) {
-                        HostCompositor.place(layer, parentLayer, frame.left, frame.top);
+                        HostCompositor.place(layer, frame.left, frame.top);
                     }
                 }
                 frames.put(key, new Rect(frame));
