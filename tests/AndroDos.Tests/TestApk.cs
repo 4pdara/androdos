@@ -32,13 +32,17 @@ static class TestApk
         return new(ec, cert.RawData, 0x0201);
     }
 
-    public static byte[] Manifest(string package, int versionCode, string versionName, int minSdk, int targetSdk)
+    /// <param name="permissions">uses-permission entries (name, optional android:maxSdkVersion).</param>
+    public static byte[] Manifest(string package, int versionCode, string versionName, int minSdk, int targetSdk,
+        params (string Name, int? MaxSdk)[] permissions)
     {
         // Resource-ID-mapped attribute names first, then plain strings.
-        string[] strings = ["versionCode", "versionName", "minSdkVersion", "targetSdkVersion", "package", "manifest", "uses-sdk",
-            "http://schemas.android.com/apk/res/android", package, versionName];
-        int[] ids = [0x0101021b, 0x0101021c, 0x0101020c, 0x01010270];
-        const int android = 7;
+        var strings = new List<string> { "versionCode", "versionName", "minSdkVersion", "targetSdkVersion", "name", "maxSdkVersion",
+            "package", "manifest", "uses-sdk", "http://schemas.android.com/apk/res/android", package, versionName, "uses-permission" };
+        int[] ids = [0x0101021b, 0x0101021c, 0x0101020c, 0x01010270, 0x01010003, 0x01010271];
+        const int android = 9;
+        var firstPermission = strings.Count;
+        strings.AddRange(permissions.Select(x => x.Name));
         var body = new MemoryStream();
         void U16(int v) { Span<byte> b = stackalloc byte[2]; BinaryPrimitives.WriteUInt16LittleEndian(b, (ushort)v); body.Write(b); }
         void U32(int v) { Span<byte> b = stackalloc byte[4]; BinaryPrimitives.WriteInt32LittleEndian(b, v); body.Write(b); }
@@ -53,22 +57,31 @@ static class TestApk
             data.Write(new byte[2]);
         }
         while (data.Length % 4 != 0) data.WriteByte(0);
-        var poolHeader = 28; var poolSize = poolHeader + strings.Length * 4 + (int)data.Length;
-        U16(0x0001); U16(poolHeader); U32(poolSize); U32(strings.Length); U32(0); U32(0); U32(poolHeader + strings.Length * 4); U32(0);
+        var poolHeader = 28; var poolSize = poolHeader + strings.Count * 4 + (int)data.Length;
+        U16(0x0001); U16(poolHeader); U32(poolSize); U32(strings.Count); U32(0); U32(0); U32(poolHeader + strings.Count * 4); U32(0);
         foreach (var o in offsets) U32(o);
         body.Write(data.ToArray());
         U16(0x0180); U16(8); U32(8 + ids.Length * 4); foreach (var id in ids) U32(id);
         void Attribute(int ns, int name, int raw, int type, int value) { U32(ns); U32(name); U32(raw); U16(8); body.WriteByte(0); body.WriteByte((byte)type); U32(value); }
         void Start(int name, int count) { U16(0x0102); U16(16); U32(36 + 20 * count); U32(1); U32(-1); U32(-1); U32(name); U16(20); U16(20); U16(count); U16(0); U16(0); U16(0); }
         void End(int name) { U16(0x0103); U16(16); U32(24); U32(1); U32(-1); U32(-1); U32(name); }
-        Start(5, 3);
-        Attribute(-1, 4, 8, 0x03, 8);
+        Start(7, 3);
+        Attribute(-1, 6, 10, 0x03, 10);
         Attribute(android, 0, -1, 0x10, versionCode);
-        Attribute(android, 1, 9, 0x03, 9);
-        Start(6, 2);
+        Attribute(android, 1, 11, 0x03, 11);
+        Start(8, 2);
         Attribute(android, 2, -1, 0x10, minSdk);
         Attribute(android, 3, -1, 0x10, targetSdk);
-        End(6); End(5);
+        End(8);
+        for (var i = 0; i < permissions.Length; i++)
+        {
+            var max = permissions[i].MaxSdk;
+            Start(12, max is null ? 1 : 2);
+            Attribute(android, 4, firstPermission + i, 0x03, firstPermission + i);
+            if (max is not null) Attribute(android, 5, -1, 0x10, max.Value);
+            End(12);
+        }
+        End(7);
         var content = body.ToArray();
         var result = new byte[8 + content.Length];
         BinaryPrimitives.WriteUInt16LittleEndian(result, 0x0003); BinaryPrimitives.WriteUInt16LittleEndian(result.AsSpan(2), 8);

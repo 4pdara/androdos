@@ -1,6 +1,7 @@
 name: Desktop manager on Windows (manual)
-# The AndroDos manager, its own APK verifier and installer. Independent engine
-# qualification lives in native-engine.yml and art-dex-windows.yml.
+# The AndroDos manager, its own APK verifier and installer. The manager runs the
+# independent engine through run-app; engine qualification lives in
+# native-engine.yml, art-dex-windows.yml and the framework workflows.
 on:
   workflow_dispatch:
 permissions:
@@ -34,7 +35,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet publish src/AndroDos.Cli -c Release -r win-x64 --self-contained true -o artifacts/cli
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Own APK verifier, engine-less intake refusal and rendered UI checks
+      - name: Own APK verifier, engine bundle intake checks and rendered UI checks
         run: python scripts/windows-smoke.py --cli artifacts/cli/AndroDos.Cli.exe --desktop artifacts/desktop/AndroDos.exe --output artifacts/evidence
       - name: Build installer and portable download
         if: matrix.os == 'windows-2022'

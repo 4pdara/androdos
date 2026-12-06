@@ -3,12 +3,15 @@ using System.Text.RegularExpressions;
 
 namespace AndroDos.Core;
 
-// Stored by number. 0 was the removed external Win.apk engine; such catalog
-// entries stay listed but cannot be launched until reinstalled.
-public enum EngineKind { Gesher = 1 }
-public sealed record Settings(string GesherPath = "", bool Dark = true);
+// Stored by number. 0 and 1 were external engines that have been removed; such
+// catalog entries stay listed but cannot be launched until the APK is added
+// again. AndroDos is the project's own independent engine (run-app).
+public enum EngineKind { AndroDos = 2 }
+/// <param name="EngineBundle">Folder of the AndroDos engine bundle (see <see cref="AndroDos.Core.EngineBundle"/>).</param>
+public sealed record Settings(string EngineBundle = "", bool Dark = true);
+/// <param name="Internet">The manifest requests android.permission.INTERNET; only then is the app run with network access.</param>
 public sealed record ApkIdentity(string Package, long VersionCode, string VersionName,
-    string Signers, int Scheme, string Abis, int MinSdk, int TargetSdk);
+    string Signers, int Scheme, string Abis, int MinSdk, int TargetSdk, bool Internet = false);
 public sealed record ManagedApp(string Id, ApkIdentity Identity, EngineKind Engine,
     string Sha256, string DisplayName, DateTimeOffset ImportedAt);
 public sealed record CommandSpec(string File, string[] Arguments, string WorkingDirectory);
@@ -22,6 +25,8 @@ public sealed class AppPaths
     public string Logs => Path.Combine(Root, "logs");
     public string Store => Path.Combine(Root, "apks");
     public string Staging => Path.Combine(Root, "staging");
+    /// <summary>The engine's DATA_ROOT: each app's profile data is DataRoot\{app id}\first.</summary>
+    public string DataRoot => Path.Combine(Root, "data");
     public AppPaths(string? root = null)
     {
         Root = Path.GetFullPath(root ?? Path.Combine(
@@ -36,7 +41,7 @@ public sealed class AppPaths
     public string Data(ManagedApp app)
     {
         if (!Guid.TryParseExact(app.Id, "N", out _)) throw new InvalidDataException("Invalid application ID.");
-        return Path.Combine(Root, "data", app.Id);
+        return Path.Combine(DataRoot, app.Id);
     }
 }
 

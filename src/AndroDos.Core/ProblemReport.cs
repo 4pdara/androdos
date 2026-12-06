@@ -10,7 +10,8 @@ namespace AndroDos.Core;
 /// AndroDos developers when the app misbehaves or crashes. The user creates it
 /// explicitly. It never contains the APK, the app's data directory, the Windows
 /// user name, the machine name or personal paths (those are replaced by
-/// placeholders). Logs are what the engine and the app printed, so the user is
+/// placeholders). Logs are what the engine printed for each run (its JSON proof
+/// on stdout, its run log on stderr) including what the app printed, so the user is
 /// told to review the file before sending it.
 /// </summary>
 public static class ProblemReport
@@ -44,7 +45,8 @@ public static class ProblemReport
             App = new
             {
                 info.Package, info.VersionCode, info.VersionName, info.Abis, info.MinSdk, info.TargetSdk,
-                SignatureScheme = info.Scheme, Signers = info.Signers, ApkSha256 = app.Sha256, app.ImportedAt
+                SignatureScheme = info.Scheme, Signers = info.Signers, ApkSha256 = app.Sha256, app.ImportedAt,
+                RequestsInternet = info.Internet
             },
             Launches = launches.Select(x => new { x.StartedUtc, x.ExitCode, x.ExitedUtc, Crashed = x.ExitCode is not null and not 0 }),
             UserNote = redactor.Apply(note),
