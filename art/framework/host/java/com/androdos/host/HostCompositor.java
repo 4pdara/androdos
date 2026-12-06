@@ -28,6 +28,12 @@ final class HostCompositor {
     /** Posts a left-button press and release at a client point to the layer's window. */
     static native boolean click(SurfaceControl layer, int x, int y);
 
+    /** Posts text to the layer's window as keyboard WM_CHAR messages. */
+    static native boolean type(SurfaceControl layer, String text);
+
+    /** Gives ({@code true}) or takes the window's input focus (a FocusEvent). */
+    static native boolean focus(SurfaceControl layer, boolean focused);
+
     /** The number of buffers committed to the layer. */
     static native long frames(SurfaceControl layer);
 

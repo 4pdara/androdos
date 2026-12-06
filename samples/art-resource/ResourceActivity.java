@@ -21,8 +21,13 @@ public final class ResourceActivity extends android.app.Activity {
                 greeting.setText(getString(R.string.counter, clicks));
             }
         });
+        // A text field for typed (Hebrew) text from the input method.
+        android.widget.EditText entry = new android.widget.EditText(this);
+        entry.setId(R.id.entry);
+        entry.setSingleLine(true);
         root.addView(greeting);
         root.addView(increment);
+        root.addView(entry);
         setContentView(root);
     }
 }

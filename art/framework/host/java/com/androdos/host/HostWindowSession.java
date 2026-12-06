@@ -153,6 +153,10 @@ final class HostWindowSession extends IWindowSession.Default {
         if (shown != null) {
             HostLog.record("compositor.window " + shown[0] + "x" + shown[1] + " equal=" + shown[2] + " visible=" + shown[3]);
         }
+        // The shown window is the top window: the window manager focuses it.
+        if (layer != null && !HostCompositor.focus(layer, true)) {
+            HostLog.record("compositor.focus failed");
+        }
         HostActivityLauncher.windowDrawn(frame, shown, layer);
     }
 

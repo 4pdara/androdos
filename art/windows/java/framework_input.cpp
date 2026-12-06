@@ -35,8 +35,9 @@ void AndroDosQueueRemoveSource(jlong,uint64_t);
 namespace {
 using androdos::input::MotionEvent;
 JavaVM* vm=nullptr;
-jmethodID dispatch_input_event=nullptr,reference_get=nullptr;jfieldID queue_ptr=nullptr;
-struct Message{uint32_t seq=0;std::unique_ptr<MotionEvent> motion;};
+jmethodID dispatch_input_event=nullptr,reference_get=nullptr,on_focus_event=nullptr;jfieldID queue_ptr=nullptr;
+// A motion event, or a window focus change (the dispatcher's FocusEvent).
+struct Message{uint32_t seq=0;std::unique_ptr<MotionEvent> motion;bool focus_event=false,has_focus=false;};
 struct Connection {
     std::string name;
     jobject token=nullptr;  // global ref, created with the pair
@@ -145,6 +146,12 @@ void receiver_ready(JNIEnv* env,void* context) {
          message=std::move(connection->to_client.front());connection->to_client.pop_front();}
         auto target=env->CallObjectMethod(weak,reference_get);
         if(env->ExceptionCheck())return;
+        if(message.focus_event) {
+            // As NativeInputEventReceiver: onFocusEvent, then finished (not counted).
+            if(target){env->CallVoidMethod(target,on_focus_event,message.has_focus?JNI_TRUE:JNI_FALSE);env->DeleteLocalRef(target);}
+            if(env->ExceptionCheck())return;
+            continue;
+        }
         auto event=target?androdos::input::obtain_java_event(env,std::move(message.motion)):nullptr;
         std::fprintf(stderr,"ANDRODOS_INPUT=dispatch channel=%s seq=%u receiver=%d event=%d\n",connection->name.c_str(),message.seq,target?1:0,event?1:0);std::fflush(stderr);
         if(target && event && !env->ExceptionCheck())env->CallVoidMethod(target,dispatch_input_event,static_cast<jint>(message.seq),event);
@@ -249,6 +256,14 @@ bool AndroDosInputSendPointer(AndroDosInputTarget* target,uint32_t source,int32_
     ++target->connection->sent;
     return SetEvent(target->connection->client_event)!=FALSE;
 }
+// Queues a window focus change, as the input dispatcher sends a FocusEvent.
+bool AndroDosInputSendFocus(AndroDosInputTarget* target,bool has_focus) {
+    if(!target || !target->connection->connected())return false;
+    std::lock_guard<std::mutex> hold(target->connection->lock);
+    Message message;message.seq=target->connection->next_seq++;message.focus_event=true;message.has_focus=has_focus;
+    target->connection->to_client.push_back(std::move(message));
+    return SetEvent(target->connection->client_event)!=FALSE;
+}
 // {sent, finished, handled} for the connection.
 void AndroDosInputCounts(AndroDosInputTarget* target,uint64_t counts[3]) {
     counts[0]=counts[1]=counts[2]=0;if(!target)return;
@@ -259,11 +274,12 @@ void AndroDosInputCounts(AndroDosInputTarget* target,uint64_t counts[3]) {
 bool AndroDosRegisterFrameworkInput(JNIEnv* env) {
     if(env->GetJavaVM(&vm)!=JNI_OK || !vm)return false;
     auto receiver=env->FindClass("android/view/InputEventReceiver");if(!receiver)return false;
-    dispatch_input_event=env->GetMethodID(receiver,"dispatchInputEvent","(ILandroid/view/InputEvent;)V");env->DeleteLocalRef(receiver);
+    dispatch_input_event=env->GetMethodID(receiver,"dispatchInputEvent","(ILandroid/view/InputEvent;)V");
+    on_focus_event=env->GetMethodID(receiver,"onFocusEvent","(Z)V");env->DeleteLocalRef(receiver);
     auto queue=env->FindClass("android/os/MessageQueue");if(!queue)return false;
     queue_ptr=env->GetFieldID(queue,"mPtr","J");env->DeleteLocalRef(queue);
     auto reference=env->FindClass("java/lang/ref/Reference");if(!reference)return false;
     reference_get=env->GetMethodID(reference,"get","()Ljava/lang/Object;");env->DeleteLocalRef(reference);
-    if(!dispatch_input_event || !queue_ptr || !reference_get)return false;
+    if(!dispatch_input_event || !on_focus_event || !queue_ptr || !reference_get)return false;
     return bind(env,"android/view/InputChannel",channel_methods) && bind(env,"android/view/InputEventReceiver",receiver_methods);
 }

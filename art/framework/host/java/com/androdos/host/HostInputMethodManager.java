@@ -3,20 +3,37 @@ package com.androdos.host;
 
 import android.os.Binder;
 import android.os.IBinder;
+import android.os.RemoteException;
+import android.view.inputmethod.EditorInfo;
+import android.window.ImeOnBackInvokedDispatcher;
 
 import com.android.internal.inputmethod.IInputMethodClient;
+import com.android.internal.inputmethod.IRemoteAccessibilityInputConnection;
 import com.android.internal.inputmethod.IRemoteInputConnection;
+import com.android.internal.inputmethod.InputBindResult;
+import com.android.internal.inputmethod.InputConnectionCommandHeader;
 import com.android.internal.view.IInputMethodManager;
 
 /**
- * Host side of {@code IInputMethodManager} ({@code input_method}). The app's
- * InputMethodManager registers itself as a client when its first window is
- * created. AndroDos has no input method yet: Windows keyboard and IME text
- * (including Hebrew) reach the app in A2. Clients are recorded; every other
- * call keeps the AIDL default result (no IME, nothing shown).
+ * Host side of {@code IInputMethodManager} ({@code input_method}) and the
+ * AndroDos input method (A2; art/framework/WINDOW-HOST.md).
+ *
+ * <p>The app's original InputMethodManager starts input for its focused
+ * editor and passes that editor's {@code IRemoteInputConnection}; the host
+ * binds it (no separate IME process or session: the input method is the
+ * Windows keyboard). Text the user types in the Win32 window arrives as
+ * Unicode from the Windows keyboard layout (Hebrew included) and is committed
+ * through that connection with {@code commitText}, backspace as
+ * {@code deleteSurroundingText}, exactly as an IME sends them. Other calls keep
+ * the AIDL default results.
  */
 final class HostInputMethodManager extends IInputMethodManager.Default {
     static final String DESCRIPTOR = "com.android.internal.view.IInputMethodManager";
+    static final String IME_ID = "com.androdos.host/.WindowsKeyboard";
+    private static final Object LOCK = new Object();
+    private static IRemoteInputConnection connection;
+    private static EditorInfo editor;
+    private static int sequence;
     private final Binder binder = new Binder(DESCRIPTOR);
 
     HostInputMethodManager() {
@@ -31,5 +48,90 @@ final class HostInputMethodManager extends IInputMethodManager.Default {
     @Override
     public void addClient(IInputMethodClient client, IRemoteInputConnection inputConnection, int displayId) {
         HostLog.record("input_method.addClient " + displayId);
+    }
+
+    /** Binds the focused editor's connection (or clears it for a non-editor). */
+    private static InputBindResult start(int reason, EditorInfo info, IRemoteInputConnection inputConnection) {
+        int seq;
+        synchronized (LOCK) {
+            connection = inputConnection;
+            editor = inputConnection != null ? info : null;
+            seq = ++sequence;
+        }
+        HostLog.record("input_method.startInput reason=" + reason + " editor="
+                + (inputConnection != null && info != null ? info.packageName + " type=" + info.inputType : "none"));
+        return new InputBindResult(InputBindResult.ResultCode.SUCCESS_WAITING_IME_BINDING, null, null, null,
+                IME_ID, seq, false);
+    }
+
+    @Override
+    public InputBindResult startInputOrWindowGainedFocus(int startInputReason, IInputMethodClient client,
+            IBinder windowToken, int startInputFlags, int softInputMode, int windowFlags, EditorInfo editorInfo,
+            IRemoteInputConnection inputConnection, IRemoteAccessibilityInputConnection remoteAccessibilityInputConnection,
+            int unverifiedTargetSdkVersion, int userId, ImeOnBackInvokedDispatcher imeDispatcher,
+            boolean imeRequestedVisible) {
+        return start(startInputReason, editorInfo, inputConnection);
+    }
+
+    @Override
+    public void startInputOrWindowGainedFocusAsync(int startInputReason, IInputMethodClient client,
+            IBinder windowToken, int startInputFlags, int softInputMode, int windowFlags, EditorInfo editorInfo,
+            IRemoteInputConnection inputConnection, IRemoteAccessibilityInputConnection remoteAccessibilityInputConnection,
+            int unverifiedTargetSdkVersion, int userId, ImeOnBackInvokedDispatcher imeDispatcher,
+            boolean imeRequestedVisible, int startInputSeq, boolean useAsyncShowHideMethod) {
+        InputBindResult result = start(startInputReason, editorInfo, inputConnection);
+        try {
+            client.onStartInputResult(result, startInputSeq);
+        } catch (RemoteException e) {
+            HostLog.record("input_method.onStartInputResult failed " + e);
+        }
+    }
+
+    /** True while an editor's input connection is bound. */
+    static boolean hasEditor() {
+        synchronized (LOCK) {
+            return connection != null;
+        }
+    }
+
+    /**
+     * Text typed in a Win32 window (called by the engine's window thread):
+     * committed to the bound editor; U+0008 deletes the character before the
+     * cursor. Returns false when no editor is bound.
+     */
+    static boolean typed(String text) {
+        IRemoteInputConnection target;
+        synchronized (LOCK) {
+            target = connection;
+        }
+        if (target == null || text == null || text.isEmpty()) {
+            return false;
+        }
+        InputConnectionCommandHeader header = new InputConnectionCommandHeader(0);
+        try {
+            StringBuilder pending = new StringBuilder();
+            for (int i = 0; i < text.length(); i++) {
+                char c = text.charAt(i);
+                if (c == '\b') {
+                    if (pending.length() > 0) {
+                        target.commitText(header, pending.toString(), 1);
+                        pending.setLength(0);
+                    }
+                    target.deleteSurroundingText(header, 1, 0);
+                } else if (c == '\r') {
+                    pending.append('\n');
+                } else if (c >= ' ' || c == '\t') {
+                    pending.append(c);
+                }
+            }
+            if (pending.length() > 0) {
+                target.commitText(header, pending.toString(), 1);
+            }
+        } catch (RemoteException e) {
+            HostLog.record("input_method.typed failed " + e);
+            return false;
+        }
+        HostLog.record("input_method.typed " + text.length());
+        return true;
     }
 }

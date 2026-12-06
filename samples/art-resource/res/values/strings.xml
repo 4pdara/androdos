@@ -4,4 +4,5 @@
   <string name="counter">Count %1$d</string>
   <item name="greeting" type="id" />
   <item name="increment" type="id" />
+  <item name="entry" type="id" />
 </resources>

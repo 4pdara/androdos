@@ -108,6 +108,11 @@ bool AndroDosRunActivityHost(JNIEnv* env,const char* apk,bool present_windows,bo
         auto click_method=env->GetStaticMethodID(launcher,"windowClickVerified","()Z");ACTIVITY_CHECK(click_method);
         const bool clicked=env->CallStaticBooleanMethodA(launcher,click_method,nullptr);ACTIVITY_CHECK(!env->ExceptionCheck());
         if(clicked)stage("Original-window-click-handled");
+        // A2 text: Hebrew typed in the window reached the EditText through the
+        // input method, and the redrawn frame shows it.
+        auto text_method=env->GetStaticMethodID(launcher,"windowTextVerified","()Z");ACTIVITY_CHECK(text_method);
+        const bool typed=env->CallStaticBooleanMethodA(launcher,text_method,nullptr);ACTIVITY_CHECK(!env->ExceptionCheck());
+        if(typed)stage("Original-window-Hebrew-text-typed");
     }
     // Quit the Framework's other Looper threads so DestroyJavaVM does not wait
     // for them; any non-daemon thread left is reported.

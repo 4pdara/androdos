@@ -91,6 +91,14 @@ public final class HostActivityLauncher {
     private static int[] clickWindow;
     private static long[] clickInput;
     private static String clickText;
+    // A2 text: Hebrew typed into the activity's EditText through the window.
+    static final String TYPED = "\u05e9\u05dc\u05d5\u05dd AndroDos";  // "שלום AndroDos"
+    private static long framesAtTyped = -1;
+    private static int typePolls;
+    private static boolean typeSent;
+    private static String typedText;
+    private static int[] typedFrame;
+    private static int[] typedWindow;
 
     private HostActivityLauncher() {}
 
@@ -437,7 +445,7 @@ public final class HostActivityLauncher {
             }
             HostLog.record("launcher.clicked text=" + text + " frame=" + (frame != null ? frame[2] : -1)
                     + " input=" + java.util.Arrays.toString(input));
-            pause();
+            type(layer);
             return;
         }
         if (clickPolls % 60 == 0) {
@@ -550,6 +558,110 @@ public final class HostActivityLauncher {
                     && firstWindow != null && firstWindow[0] == HostDisplayManager.WIDTH
                     && firstWindow[1] == HostDisplayManager.HEIGHT && firstWindow[2] == pixels && firstWindow[3] == 1
                     && HostCompositor.windows() == 0;
+        }
+    }
+
+    /**
+     * A2 text: click the activity's EditText (focus and input start through
+     * the original InputMethodManager), type Hebrew into the Win32 window as
+     * keyboard characters, and wait until the editor holds the text and a
+     * frame drawn after that shows it. The activity is paused afterwards.
+     */
+    private static void type(final android.view.SurfaceControl layer) {
+        Activity a;
+        synchronized (LOCK) {
+            a = resumedActivity;
+        }
+        int entryId = a.getResources().getIdentifier("entry", "id", a.getPackageName());
+        android.view.View entry = entryId != 0 ? a.findViewById(entryId) : null;
+        if (!(entry instanceof android.widget.EditText)) {
+            fail("type: no EditText");
+            return;
+        }
+        int[] at = new int[2];
+        entry.getLocationInWindow(at);
+        int x = at[0] + entry.getWidth() / 2;
+        int y = at[1] + entry.getHeight() / 2;
+        HostLog.record("launcher.focusEntry " + x + "," + y);
+        if (!HostCompositor.click(layer, x, y)) {
+            fail("type: the window did not take the input");
+            return;
+        }
+        main.postDelayed(new Runnable() {
+            @Override public void run() {
+                checkTyped(layer, (android.widget.EditText) entry, this);
+            }
+        }, 16);
+    }
+
+    private static void checkTyped(android.view.SurfaceControl layer, android.widget.EditText entry, Runnable again) {
+        boolean send;
+        synchronized (LOCK) {
+            if (finished) {
+                return;
+            }
+            ++typePolls;
+            send = !typeSent && entry.isFocused() && HostInputMethodManager.hasEditor();
+            if (send) {
+                typeSent = true;
+            }
+        }
+        if (send) {
+            HostLog.record("launcher.type");
+            if (!HostCompositor.type(layer, TYPED)) {
+                fail("type: the window did not take the text");
+                return;
+            }
+        }
+        String text = String.valueOf(entry.getText());
+        long frames = HostCompositor.frames(layer);
+        long changedAt;
+        synchronized (LOCK) {
+            if (TYPED.equals(text) && framesAtTyped < 0) {
+                framesAtTyped = frames;
+            }
+            changedAt = framesAtTyped;
+        }
+        if (changedAt >= 0 && frames > changedAt) {
+            int[] frame = HostCompositor.capture(layer);
+            int[] shown = HostCompositor.readWindow(layer);
+            synchronized (LOCK) {
+                typedText = text;
+                typedFrame = frame;
+                typedWindow = shown;
+            }
+            HostLog.record("launcher.typed text=" + text + " frame=" + (frame != null ? frame[2] : -1));
+            pause();
+            return;
+        }
+        if (typePolls > 300) {
+            // Not verified within about five seconds: record it and let the
+            // lifecycle complete (windowTextVerified stays false).
+            HostLog.record("launcher.typeTimeout focused=" + entry.isFocused() + " editor=" + HostInputMethodManager.hasEditor()
+                    + " sent=" + typeSent + " text=" + text);
+            pause();
+            return;
+        }
+        if (typePolls % 60 == 0) {
+            HostLog.record("launcher.typeWait focused=" + entry.isFocused() + " editor=" + HostInputMethodManager.hasEditor()
+                    + " sent=" + typeSent + " text=" + text + " frames=" + frames);
+        }
+        main.postDelayed(again, 16);
+    }
+
+    /**
+     * A2 text acceptance: Hebrew typed into the Win32 window reached the
+     * focused EditText through the input method (commitText on the editor's
+     * original input connection), and a later frame, identical in the window,
+     * shows it.
+     */
+    public static boolean windowTextVerified() {
+        synchronized (LOCK) {
+            int pixels = HostDisplayManager.WIDTH * HostDisplayManager.HEIGHT;
+            return windowClickVerified() && TYPED.equals(typedText)
+                    && typedFrame != null && clickFrame != null && typedFrame[2] > clickFrame[2]
+                    && typedFrame[6] != clickFrame[6]
+                    && typedWindow != null && typedWindow[2] == pixels && typedWindow[3] == 1;
         }
     }
 

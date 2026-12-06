@@ -40,6 +40,7 @@ AndroDosInputTarget* AndroDosInputTargetFromChannel(JNIEnv*,jobject);
 void AndroDosInputTargetRelease(AndroDosInputTarget*);
 bool AndroDosInputSendPointer(AndroDosInputTarget*,uint32_t,int32_t,int32_t,int32_t,int32_t,int64_t,int64_t,float,float);
 void AndroDosInputCounts(AndroDosInputTarget*,uint64_t[3]);
+bool AndroDosInputSendFocus(AndroDosInputTarget*,bool);
 int64_t AndroDosUptimeNanos();
 namespace {
 constexpr uint32_t kLayer=0x4c415952;        // 'LAYR'
@@ -725,12 +726,36 @@ jintArray compositor_capture(JNIEnv* env,jclass,jobject surface_control) {
 // the layer's current buffer; it is hidden until the first frame.
 struct WindowThread{HANDLE thread=nullptr;DWORD id=0;HANDLE ready=nullptr;};
 std::mutex window_lock;WindowThread window_thread;std::atomic<int> live_windows{0};
-constexpr UINT kCreateMessage=WM_APP+2,kDestroyMessage=WM_APP+3,kCountsMessage=WM_APP+4;
+constexpr UINT kCreateMessage=WM_APP+2,kDestroyMessage=WM_APP+3,kCountsMessage=WM_APP+4,kFocusMessage=WM_APP+5;
 const wchar_t kWindowClass[]=L"AndroDosWindow";
 struct CreateRequest{std::shared_ptr<LayerState> layer;std::wstring title;AndroDosInputTarget* input=nullptr;HWND window=nullptr;HANDLE done=nullptr;};
 // Window thread state: the layer each window presents (kept alive by the
 // window) and the server end of its input channel.
-struct WindowEntry{HWND window;std::shared_ptr<LayerState> layer;AndroDosInputTarget* input;int64_t down_time=0;bool pressed=false;};
+struct WindowEntry{HWND window;std::shared_ptr<LayerState> layer;AndroDosInputTarget* input;int64_t down_time=0;bool pressed=false;wchar_t high_surrogate=0;};
+// Typed text goes to the host input method (HostInputMethodManager.typed),
+// called from this thread attached to the VM for the call only.
+jclass ime_class=nullptr;jmethodID ime_typed=nullptr;
+WindowEntry* entry_of(HWND window);
+void send_text(const wchar_t* text,int length) {
+    if(!vm || !ime_class || length<=0)return;
+    JNIEnv* env=nullptr;JavaVMAttachArgs args{JNI_VERSION_1_6,const_cast<char*>("AndroDosWindowInput"),nullptr};
+    if(vm->AttachCurrentThreadAsDaemon(&env,&args)!=JNI_OK || !env)return;
+    auto string=env->NewString(reinterpret_cast<const jchar*>(text),length);
+    if(string){env->CallStaticBooleanMethod(ime_class,ime_typed,string);env->DeleteLocalRef(string);}
+    if(env->ExceptionCheck())env->ExceptionClear();
+    vm->DetachCurrentThread();
+}
+// WM_CHAR carries UTF-16 from the active Windows keyboard layout (Hebrew
+// included); a surrogate pair arrives as two messages.
+void typed_char(HWND window,wchar_t c) {
+    auto* entry=entry_of(window);if(!entry)return;
+    if(c>=0xd800 && c<0xdc00){entry->high_surrogate=c;return;}
+    if(c>=0xdc00 && c<0xe000) {
+        if(!entry->high_surrogate)return;
+        const wchar_t pair[2]={entry->high_surrogate,c};entry->high_surrogate=0;send_text(pair,2);return;
+    }
+    entry->high_surrogate=0;send_text(&c,1);
+}
 std::vector<WindowEntry>& windows_on_thread() {
     static std::vector<WindowEntry> windows;return windows;
 }
@@ -781,6 +806,10 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
             info->ptMaxTrackSize.y=std::max<LONG>(info->ptMaxTrackSize.y,bounds.bottom-bounds.top);
         }
         return 0;}
+    case WM_CHAR:typed_char(window,static_cast<wchar_t>(wparam));return 0;
+    // Desktop focus is the window's input focus (the dispatcher's FocusEvent).
+    case WM_SETFOCUS:if(auto* entry=entry_of(window))AndroDosInputSendFocus(entry->input,true);return 0;
+    case WM_KILLFOCUS:if(auto* entry=entry_of(window))AndroDosInputSendFocus(entry->input,false);return 0;
     case WM_LBUTTONDOWN:SetCapture(window);send_touch(window,0,lparam);return 0;
     case WM_MOUSEMOVE:if(wparam&MK_LBUTTON)send_touch(window,2,lparam);return 0;
     case WM_LBUTTONUP:send_touch(window,1,lparam);if(GetCapture()==window)ReleaseCapture();return 0;
@@ -792,6 +821,7 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
     // until then the window manager alone removes windows.
     case WM_CLOSE:return 0;
     case kDestroyMessage:DestroyWindow(window);return 0;
+    case kFocusMessage:{auto* entry=entry_of(window);return entry && AndroDosInputSendFocus(entry->input,wparam!=0)?1:0;}
     case kCountsMessage:if(auto* entry=entry_of(window))AndroDosInputCounts(entry->input,reinterpret_cast<uint64_t*>(lparam));return 0;
     case WM_NCDESTROY:{
         auto& windows=windows_on_thread();
@@ -914,6 +944,23 @@ jboolean compositor_click(JNIEnv* env,jclass,jobject surface_control,jint x,jint
     const LPARAM position=MAKELPARAM(x,y);
     return PostMessageW(window,WM_LBUTTONDOWN,MK_LBUTTON,position) && PostMessageW(window,WM_LBUTTONUP,0,position)?JNI_TRUE:JNI_FALSE;
 }
+// HostCompositor.type: text typed into the layer's window, posted as the
+// WM_CHAR messages a keyboard produces (one per UTF-16 unit).
+jboolean compositor_type(JNIEnv* env,jclass,jobject surface_control,jstring text) {
+    auto* layer=layer_from_java(env,surface_control);if(!layer || !text)return JNI_FALSE;
+    HWND window=layer->state->window.load();if(!window)return JNI_FALSE;
+    const jsize length=env->GetStringLength(text);const jchar* chars=env->GetStringChars(text,nullptr);if(!chars)return JNI_FALSE;
+    bool posted=true;
+    for(jsize i=0;i<length && posted;++i)posted=PostMessageW(window,WM_CHAR,chars[i],1)!=FALSE;
+    env->ReleaseStringChars(text,chars);return posted?JNI_TRUE:JNI_FALSE;
+}
+// HostCompositor.focus: the window manager gives or takes the window's input
+// focus (the dispatcher's FocusEvent), as when it focuses the top window.
+jboolean compositor_focus(JNIEnv* env,jclass,jobject surface_control,jboolean focused) {
+    auto* layer=layer_from_java(env,surface_control);if(!layer)return JNI_FALSE;
+    HWND window=layer->state->window.load();if(!window)return JNI_FALSE;
+    return SendMessageW(window,kFocusMessage,focused,0)?JNI_TRUE:JNI_FALSE;
+}
 // HostCompositor.frames: buffers committed to the layer.
 jlong compositor_frames(JNIEnv* env,jclass,jobject surface_control) {
     auto* layer=layer_from_java(env,surface_control);if(!layer)return 0;
@@ -932,6 +979,8 @@ JNINativeMethod compositor_methods[]={
     MAKE_JNI_NATIVE_METHOD("capture","(Landroid/view/SurfaceControl;)[I",compositor_capture),
     MAKE_JNI_NATIVE_METHOD("present","(Landroid/view/SurfaceControl;Ljava/lang/String;Landroid/view/InputChannel;)Z",compositor_present),
     MAKE_JNI_NATIVE_METHOD("click","(Landroid/view/SurfaceControl;II)Z",compositor_click),
+    MAKE_JNI_NATIVE_METHOD("type","(Landroid/view/SurfaceControl;Ljava/lang/String;)Z",compositor_type),
+    MAKE_JNI_NATIVE_METHOD("focus","(Landroid/view/SurfaceControl;Z)Z",compositor_focus),
     MAKE_JNI_NATIVE_METHOD("frames","(Landroid/view/SurfaceControl;)J",compositor_frames),
     MAKE_JNI_NATIVE_METHOD("inputCounts","(Landroid/view/SurfaceControl;)[J",compositor_input_counts),
     MAKE_JNI_NATIVE_METHOD("dismiss","(Landroid/view/SurfaceControl;)V",compositor_dismiss),
@@ -986,5 +1035,8 @@ void AndroDosShutdownFrameworkWindows() {
 }
 
 bool AndroDosRegisterHostCompositor(JNIEnv* env) {
+    auto ime=env->FindClass("com/androdos/host/HostInputMethodManager");if(!ime)return false;
+    ime_class=static_cast<jclass>(env->NewGlobalRef(ime));env->DeleteLocalRef(ime);if(!ime_class)return false;
+    ime_typed=env->GetStaticMethodID(ime_class,"typed","(Ljava/lang/String;)Z");if(!ime_typed)return false;
     return register_class(env,"com/androdos/host/HostCompositor",compositor_methods,sizeof(compositor_methods)/sizeof(compositor_methods[0]));
 }
