@@ -92,8 +92,8 @@ setup. Do not reopen the direction without the owner.
   child-window composition (dialogs dimmed and blended over their activity,
   modal touch routing), the window manager's child layout, surface insets,
   FileObserver, trust/notification services, the AnimatedVectorDrawable and
-  PathParser JNI, and `/storage/emulated/0` as a guest mount. Open: a real
-  Windows reboot, a CJK font, Hebrew weight (fixed in 9d3de21, to verify).
+  PathParser JNI, and `/storage/emulated/0` as a guest mount. Hebrew weight fixed
+  (9d3de21, verified in run 47678011667). Open: a real Windows reboot, a CJK font.
 - **Markor runs on Windows** (run 47660520600 at 193b43b, the whole run
   green on 2022/2025, `docs/validation/windows-markor-first-run-2026-12-06.json`
   with the screenshot): the published F-Droid Markor 164 reaches its

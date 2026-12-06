@@ -10,7 +10,6 @@
  "screenshot": "docs/validation/markor-reopened-after-restart-windows-2022-2026-12-06.png",
  "limits": [
   "A real Windows reboot is not shown (hosted runners); the simulation deletes the profile registration.",
-  "Hebrew glyphs in this run use the variable font default instance (Thin); fixed in 9d3de21 (weight axes in fonts.xml).",
   "No CJK font yet (the shrug in the empty list misses one glyph)."
  ],
  "hosts": {
@@ -328,5 +327,11 @@
     }
    ]
   }
+ },
+ "font_weight_fix": {
+  "run": "https://github.com/4pdara/androdos/actions/runs/47678011667",
+  "commit": "9d3de21",
+  "overall_run_conclusion": "success",
+  "scope": "Same M2 acceptance on Windows 2022 and 2025 with weight axes in fonts.xml: Hebrew text (variable Noto Sans Hebrew) draws at wght 400 like Latin, no longer the Thin default instance."
  }
 }
