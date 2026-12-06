@@ -118,6 +118,14 @@ def main():
                 proc=subprocess.run(['patch','--batch','--fuzz=0','-p1',*mode,'-i',str(patch)],cwd=geometry,capture_output=True,text=True,check=True);(out/('view-graphics-patch-check.log' if mode else 'view-graphics-patch.log')).write_text(proc.stdout+proc.stderr)
             for row in changes:row['compiled_sha256']=sha(geometry/row['file'])
             report['patches'].append({'patch_sha256':sha(patch),'files':changes});report['view_graphics_requested']=True
+            # Original text layout JNI (StaticLayout line breaking, measured and shaped text).
+            patch=ROOT/'art/framework/windows-text-jni.patch';members=re.findall(r'^--- a/(.+)$',patch.read_text(),re.M)
+            require(members==['text/GraphemeBreak.cpp','text/LineBreaker.cpp','text/MeasuredText.cpp','text/TextShaper.cpp'],'Unexpected text patch members')
+            changes=[{'file':name,'original_sha256':sha(geometry/name)} for name in members]
+            for mode in [['--dry-run'],[]]:
+                proc=subprocess.run(['patch','--batch','--fuzz=0','-p1',*mode,'-i',str(patch)],cwd=geometry,capture_output=True,text=True,check=True);(out/('text-patch-check.log' if mode else 'text-patch.log')).write_text(proc.stdout+proc.stderr)
+            for row in changes:row['compiled_sha256']=sha(geometry/row['file'])
+            report['patches'].append({'patch_sha256':sha(patch),'files':changes})
             # Original core/jni animation setter bridge (ObjectAnimator properties).
             patch=ROOT/'art/framework/windows-animation-jni.patch';require(re.findall(r'^--- a/(.+)$',patch.read_text(),re.M)==['android_animation_PropertyValuesHolder.cpp'],'Unexpected animation patch members')
             before=sha(private/'android_animation_PropertyValuesHolder.cpp')
@@ -184,6 +192,7 @@ def main():
             entries += [('view-graphics/'+name,geometry/name) for name in ['CanvasProperty.cpp', 'ColorFilter.cpp', 'Interpolator.cpp', 'MaskFilter.cpp', 'Path.cpp', 'PathEffect.cpp', 'PathMeasure.cpp', 'Region.cpp', 'RenderEffect.cpp', 'Shader.cpp', 'android_graphics_animation_NativeInterpolatorFactory.cpp', 'android_graphics_animation_RenderNodeAnimator.cpp', 'android_graphics_drawable_VectorDrawable.cpp']]
             # Support unit for Shader and ColorFilter runtime effects (no JNI table).
             entries.append(('view-graphics/RuntimeEffectUtils.cpp',geometry/'RuntimeEffectUtils.cpp'))
+            entries += [('text-jni/'+name.split('/')[-1],geometry/name) for name in ['text/GraphemeBreak.cpp','text/LineBreaker.cpp','text/MeasuredText.cpp','text/TextShaper.cpp']]
             entries.append(('jni/android_animation_PropertyValuesHolder.cpp',private/'android_animation_PropertyValuesHolder.cpp'))
         if a.java_fonts:
             entries += [('fonts/'+name,geometry/name) for name in ['Typeface.cpp','FontUtils.cpp','fonts/Font.cpp','fonts/FontFamily.cpp']]

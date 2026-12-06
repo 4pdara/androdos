@@ -25,6 +25,10 @@ int register_android_graphics_animation_NativeInterpolatorFactory(JNIEnv*);
 int register_android_graphics_animation_RenderNodeAnimator(JNIEnv*);
 int register_android_graphics_drawable_VectorDrawable(JNIEnv*);
 int register_android_animation_PropertyValuesHolder(JNIEnv*);
+int register_android_graphics_text_GraphemeBreak(JNIEnv*);
+int register_android_graphics_text_LineBreaker(JNIEnv*);
+int register_android_graphics_text_MeasuredText(JNIEnv*);
+int register_android_graphics_text_TextShaper(JNIEnv*);
 #endif
 }
 #if defined(ANDRODOS_HWUI_CPU)
@@ -72,6 +76,10 @@ bool AndroDosRegisterCanvas(JNIEnv* env) {
     if(android::register_android_graphics_animation_RenderNodeAnimator(env)!=JNI_OK || env->ExceptionCheck())return false;
     if(android::register_android_graphics_drawable_VectorDrawable(env)!=JNI_OK || env->ExceptionCheck())return false;
     if(android::register_android_animation_PropertyValuesHolder(env)!=JNI_OK || env->ExceptionCheck())return false;
+    if(android::register_android_graphics_text_GraphemeBreak(env)<0 || env->ExceptionCheck())return false;
+    if(android::register_android_graphics_text_LineBreaker(env)<0 || env->ExceptionCheck())return false;
+    if(android::register_android_graphics_text_MeasuredText(env)<0 || env->ExceptionCheck())return false;
+    if(android::register_android_graphics_text_TextShaper(env)<0 || env->ExceptionCheck())return false;
 #endif
 #if defined(ANDRODOS_JAVA_IMAGES)
     if(!AndroDosRegisterImages(env))return false;

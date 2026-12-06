@@ -1,0 +1,190 @@
+--- a/text/GraphemeBreak.cpp
++++ b/text/GraphemeBreak.cpp
+@@ -45,15 +45,7 @@
+ }
+ 
+ static const JNINativeMethod gMethods[] = {
+-        {"nIsGraphemeBreak",
+-         "("
+-         "[F"  // advances
+-         "[C"  // text
+-         "I"   // start
+-         "I"   // end
+-         "[Z"  // isGraphemeBreak
+-         ")V",
+-         (void*)nIsGraphemeBreak},
++        MAKE_JNI_NATIVE_METHOD("nIsGraphemeBreak", "([F[CII[Z)V", nIsGraphemeBreak),
+ };
+ 
+ int register_android_graphics_text_GraphemeBreak(JNIEnv* env) {
+--- a/text/LineBreaker.cpp
++++ b/text/LineBreaker.cpp
+@@ -127,44 +127,16 @@
+ }
+ 
+ static const JNINativeMethod gMethods[] = {
+-        // Fast Natives
+-        {"nInit",
+-         "("
+-         "I"   // breakStrategy
+-         "I"   // hyphenationFrequency
+-         "Z"   // isJustified
+-         "[I"  // indents
+-         "Z"   // useBoundsForWidth
+-         ")J",
+-         (void*)nInit},
+-
+-        // Critical Natives
+-        {"nGetReleaseFunc", "()J", (void*)nGetReleaseFunc},
+-
+-        // Regular JNI
+-        {"nComputeLineBreaks",
+-         "("
+-         "J"   // nativePtr
+-         "[C"  // text
+-         "J"   // MeasuredParagraph ptr.
+-         "I"   // length
+-         "F"   // firstWidth
+-         "I"   // firstWidthLineCount
+-         "F"   // restWidth
+-         "[F"  // variableTabStops
+-         "F"   // defaultTabStop
+-         "I"   // indentsOffset
+-         ")J",
+-         (void*)nComputeLineBreaks},
+-
+-        // Result accessors, CriticalNatives
+-        {"nGetLineCount", "(J)I", (void*)nGetLineCount},
+-        {"nGetLineBreakOffset", "(JI)I", (void*)nGetLineBreakOffset},
+-        {"nGetLineWidth", "(JI)F", (void*)nGetLineWidth},
+-        {"nGetLineAscent", "(JI)F", (void*)nGetLineAscent},
+-        {"nGetLineDescent", "(JI)F", (void*)nGetLineDescent},
+-        {"nGetLineFlag", "(JI)I", (void*)nGetLineFlag},
+-        {"nGetReleaseResultFunc", "()J", (void*)nGetReleaseResultFunc},
++        MAKE_JNI_FAST_NATIVE_METHOD("nInit", "(IIZ[IZ)J", nInit),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetReleaseFunc", "()J", nGetReleaseFunc),
++        MAKE_JNI_NATIVE_METHOD("nComputeLineBreaks", "(J[CJIFIF[FFI)J", nComputeLineBreaks),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetLineCount", "(J)I", nGetLineCount),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetLineBreakOffset", "(JI)I", nGetLineBreakOffset),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetLineWidth", "(JI)F", nGetLineWidth),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetLineAscent", "(JI)F", nGetLineAscent),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetLineDescent", "(JI)F", nGetLineDescent),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetLineFlag", "(JI)I", nGetLineFlag),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetReleaseResultFunc", "()J", nGetReleaseResultFunc),
+ };
+ 
+ int register_android_graphics_text_LineBreaker(JNIEnv* env) {
+--- a/text/MeasuredText.cpp
++++ b/text/MeasuredText.cpp
+@@ -56,7 +56,7 @@
+ }
+ 
+ // Regular JNI
+-static jlong nInitBuilder(CRITICAL_JNI_PARAMS) {
++static jlong nInitBuilder(JNIEnv*, jclass) {
+     return toJLong(new minikin::MeasuredTextBuilder());
+ }
+ 
+@@ -158,22 +158,20 @@
+ }
+ 
+ static const JNINativeMethod gMTBuilderMethods[] = {
+-        // MeasuredParagraphBuilder native functions.
+-        {"nInitBuilder", "()J", (void*)nInitBuilder},
+-        {"nAddStyleRun", "(JJIIZIIZ)V", (void*)nAddStyleRun},
+-        {"nAddReplacementRun", "(JJIIF)V", (void*)nAddReplacementRun},
+-        {"nBuildMeasuredText", "(JJ[CZZZZ)J", (void*)nBuildMeasuredText},
+-        {"nFreeBuilder", "(J)V", (void*)nFreeBuilder},
++        MAKE_JNI_NATIVE_METHOD("nInitBuilder", "()J", nInitBuilder),
++        MAKE_JNI_NATIVE_METHOD("nAddStyleRun", "(JJIIZIIZ)V", nAddStyleRun),
++        MAKE_JNI_NATIVE_METHOD("nAddReplacementRun", "(JJIIF)V", nAddReplacementRun),
++        MAKE_JNI_NATIVE_METHOD("nBuildMeasuredText", "(JJ[CZZZZ)J", nBuildMeasuredText),
++        MAKE_JNI_NATIVE_METHOD("nFreeBuilder", "(J)V", nFreeBuilder),
+ };
+ 
+ static const JNINativeMethod gMTMethods[] = {
+-        // MeasuredParagraph native functions.
+-        {"nGetWidth", "(JII)F", (void*)nGetWidth},                             // Critical Natives
+-        {"nGetBounds", "(J[CIILandroid/graphics/Rect;)V", (void*)nGetBounds},  // Regular JNI
+-        {"nGetExtent", "(J[CII)J", (void*)nGetExtent},                         // Regular JNI
+-        {"nGetReleaseFunc", "()J", (void*)nGetReleaseFunc},                    // Critical Natives
+-        {"nGetMemoryUsage", "(J)I", (void*)nGetMemoryUsage},                   // Critical Native
+-        {"nGetCharWidthAt", "(JI)F", (void*)nGetCharWidthAt},                  // Critical Native
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetWidth", "(JII)F", nGetWidth),
++        MAKE_JNI_NATIVE_METHOD("nGetBounds", "(J[CIILandroid/graphics/Rect;)V", nGetBounds),
++        MAKE_JNI_NATIVE_METHOD("nGetExtent", "(J[CII)J", nGetExtent),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetReleaseFunc", "()J", nGetReleaseFunc),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetMemoryUsage", "(J)I", nGetMemoryUsage),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetCharWidthAt", "(JI)F", nGetCharWidthAt),
+ };
+ 
+ int register_android_graphics_text_MeasuredText(JNIEnv* env) {
+--- a/text/TextShaper.cpp
++++ b/text/TextShaper.cpp
+@@ -289,48 +289,27 @@
+ }
+ 
+ static const JNINativeMethod gMethods[] = {
+-    {"nativeShapeTextRun", "("
+-        "[C"  // text
+-        "I"  // start
+-        "I"  // count
+-        "I"  // contextStart
+-        "I"  // contextCount
+-        "Z"  // isRtl
+-        "J)"  // paint
+-        "J",  // LayoutPtr
+-        (void*) TextShaper_shapeTextRunChars},
+-
+-    {"nativeShapeTextRun", "("
+-        "Ljava/lang/String;"  // text
+-        "I"  // start
+-        "I"  // count
+-        "I"  // contextStart
+-        "I"  // contextCount
+-        "Z"  // isRtl
+-        "J)"  // paint
+-        "J",  // LayoutPtr
+-        (void*) TextShaper_shapeTextRunString},
+-
++        MAKE_JNI_NATIVE_METHOD("nativeShapeTextRun", "([CIIIIZJ)J", TextShaper_shapeTextRunChars),
++        MAKE_JNI_NATIVE_METHOD("nativeShapeTextRun", "(Ljava/lang/String;IIIIZJ)J", TextShaper_shapeTextRunString),
+ };
+ 
+ static const JNINativeMethod gResultMethods[] = {
+-        {"nGetGlyphCount", "(J)I", (void*)TextShaper_Result_getGlyphCount},
+-        {"nGetTotalAdvance", "(J)F", (void*)TextShaper_Result_getTotalAdvance},
+-        {"nGetAscent", "(J)F", (void*)TextShaper_Result_getAscent},
+-        {"nGetDescent", "(J)F", (void*)TextShaper_Result_getDescent},
+-        {"nGetGlyphId", "(JI)I", (void*)TextShaper_Result_getGlyphId},
+-        {"nGetX", "(JI)F", (void*)TextShaper_Result_getX},
+-        {"nGetY", "(JI)F", (void*)TextShaper_Result_getY},
+-        {"nGetFont", "(JI)J", (void*)TextShaper_Result_getFont},
+-        {"nGetFakeBold", "(JI)Z", (void*)TextShaper_Result_getFakeBold},
+-        {"nGetFakeItalic", "(JI)Z", (void*)TextShaper_Result_getFakeItalic},
+-        {"nGetWeightOverride", "(JI)F", (void*)TextShaper_Result_getWeightOverride},
+-        {"nGetItalicOverride", "(JI)F", (void*)TextShaper_Result_getItalicOverride},
+-        {"nReleaseFunc", "()J", (void*)TextShaper_Result_nReleaseFunc},
+-
+-        {"nGetFontCount", "(J)I", (void*)TextShaper_Result_getFontCount},
+-        {"nGetFontRef", "(JI)J", (void*)TextShaper_Result_getFontRef},
+-        {"nGetFontId", "(JI)I", (void*)TextShaper_Result_getFontId},
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetGlyphCount", "(J)I", TextShaper_Result_getGlyphCount),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetTotalAdvance", "(J)F", TextShaper_Result_getTotalAdvance),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetAscent", "(J)F", TextShaper_Result_getAscent),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetDescent", "(J)F", TextShaper_Result_getDescent),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetGlyphId", "(JI)I", TextShaper_Result_getGlyphId),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetX", "(JI)F", TextShaper_Result_getX),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetY", "(JI)F", TextShaper_Result_getY),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetFont", "(JI)J", TextShaper_Result_getFont),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetFakeBold", "(JI)Z", TextShaper_Result_getFakeBold),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetFakeItalic", "(JI)Z", TextShaper_Result_getFakeItalic),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetWeightOverride", "(JI)F", TextShaper_Result_getWeightOverride),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetItalicOverride", "(JI)F", TextShaper_Result_getItalicOverride),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nReleaseFunc", "()J", TextShaper_Result_nReleaseFunc),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetFontCount", "(J)I", TextShaper_Result_getFontCount),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetFontRef", "(JI)J", TextShaper_Result_getFontRef),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetFontId", "(JI)I", TextShaper_Result_getFontId),
+ };
+ 
+ int register_android_graphics_text_TextShaper(JNIEnv* env) {
