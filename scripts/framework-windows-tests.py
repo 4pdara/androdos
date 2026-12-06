@@ -124,7 +124,10 @@ def product_run(engine,runtime,apk,framework,out):
                 end=time.time()+60
                 while time.time()<end and not ((files/'clicks.txt').exists() and (files/'clicks.txt').read_text(errors='replace')=='clicks=%d'%number):time.sleep(0.25)
                 record['saved']=(files/'clicks.txt').read_text(errors='replace') if (files/'clicks.txt').exists() else None
-                time.sleep(1);after=ui.capture(h);(out/('product-run-%d-after-click.bmp'%number)).write_bytes(after);record['after_click_bmp']=hashlib.sha256(after).hexdigest()
+                # The redraw after the click: up to 10 s for the window to show it.
+                time.sleep(1);after=ui.capture(h);deadline=time.time()+10
+                while after==first and time.time()<deadline:time.sleep(0.5);after=ui.capture(h)
+                (out/('product-run-%d-after-click.bmp'%number)).write_bytes(after);record['after_click_bmp']=hashlib.sha256(after).hexdigest()
                 end=time.time()+90
                 while time.time()<end and not network.exists():time.sleep(0.5)
                 time.sleep(0.5);record['network']=network.read_text(encoding='utf-8',errors='replace') if network.exists() else None

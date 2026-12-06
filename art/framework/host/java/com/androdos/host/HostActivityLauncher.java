@@ -161,6 +161,26 @@ public final class HostActivityLauncher {
         }
     }
 
+    /**
+     * The guest name of a directory under ANDROID_DATA (the /data mount):
+     * "/data/..." for it, the directory itself otherwise.
+     */
+    private static String guestDataPath(String directory) {
+        String root = System.getenv("ANDROID_DATA");
+        if (root == null || root.isEmpty()) {
+            return directory;
+        }
+        String d = directory.replace('\\', '/');
+        String r = root.replace('\\', '/');
+        while (r.endsWith("/")) {
+            r = r.substring(0, r.length() - 1);
+        }
+        if (d.equals(r)) {
+            return "/data";
+        }
+        return d.startsWith(r + "/") ? "/data" + d.substring(r.length()) : directory;
+    }
+
     public static void prepare(String apkPath, String dataDirectory, boolean presentWindows) throws Exception {
         synchronized (LOCK) {
             windows = presentWindows;
@@ -181,7 +201,9 @@ public final class HostActivityLauncher {
             app.dataDir = dataDirectory;
             app.credentialProtectedDataDir = dataDirectory;
             app.deviceProtectedDataDir = dataDirectory;
-            app.nativeLibraryDir = dataDirectory + "/lib";
+            // An absolute guest path (/data/...), as on a device: the class
+            // loader's library search joins relative directories to itself.
+            app.nativeLibraryDir = guestDataPath(dataDirectory) + "/lib";
             if (app.processName == null) {
                 app.processName = app.packageName;
             }
