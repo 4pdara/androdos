@@ -12,6 +12,7 @@ public final class HostServices {
             throw new IllegalStateException("AndroDos host services are already installed");
         }
         HostServiceManager.register("activity", new HostActivityManager().asBinder());
+        HostSecurity.install();
         installed = true;
     }
 }

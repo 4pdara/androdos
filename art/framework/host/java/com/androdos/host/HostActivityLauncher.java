@@ -317,24 +317,15 @@ public final class HostActivityLauncher {
     }
 
     /**
-     * The platform security providers as the app sees them, and Conscrypt's
-     * native library state (NativeCrypto.checkAvailability rethrows the error
-     * of loading libjavacrypto, which the provider list otherwise hides).
+     * The platform security providers as the app sees them, how they were
+     * installed (HostSecurity), and the SecureRandom an app gets.
      */
     private static void recordSecurity() {
         StringBuilder providers = new StringBuilder();
         for (java.security.Provider p : java.security.Security.getProviders()) {
             providers.append(p.getName()).append(' ');
         }
-        String conscrypt;
-        try {
-            Class.forName("com.android.org.conscrypt.NativeCrypto").getMethod("checkAvailability").invoke(null);
-            conscrypt = "available";
-        } catch (java.lang.reflect.InvocationTargetException e) {
-            conscrypt = String.valueOf(e.getCause());
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
-            conscrypt = String.valueOf(e);
-        }
+        String conscrypt = HostSecurity.state();
         String random;
         try {
             java.security.SecureRandom r = new java.security.SecureRandom();
