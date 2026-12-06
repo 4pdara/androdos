@@ -1,6 +1,14 @@
 --- a/android_animation_PropertyValuesHolder.cpp
 +++ b/android_animation_PropertyValuesHolder.cpp
-@@ -140,30 +140,18 @@
+@@ -19,6 +19,7 @@
+ 
+ #include "jni.h"
+ #include "core_jni_helpers.h"
++#include <nativehelper/jni_macros.h>
+ #include <utils/misc.h>
+ 
+ // ----------------------------------------------------------------------------
+@@ -140,30 +141,18 @@
  }
  
  static const JNINativeMethod gMethods[] = {
