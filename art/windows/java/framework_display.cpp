@@ -17,22 +17,45 @@
 namespace {
 constexpr uint32_t kReceiver=0x56535943;  // 'VSYC'
 constexpr jlong kFrameIntervalNanos=16666667;
-struct Receiver{uint32_t magic;std::atomic<uint64_t> requested{0};};
+JavaVM* vm=nullptr;
+struct Receiver{uint32_t magic;std::atomic<uint64_t> requested{0};jobject receiver=nullptr,data=nullptr;};
+jclass vsync_class=nullptr;jmethodID vsync_schedule=nullptr;bool vsync_missing=false;
 Receiver* as(jlong value) {
     auto* receiver=reinterpret_cast<Receiver*>(static_cast<uintptr_t>(value));
     return receiver && receiver->magic==kReceiver ? receiver : nullptr;
 }
 void release(void* value) {
-    auto* receiver=static_cast<Receiver*>(value);
-    if(receiver){receiver->magic=0;delete receiver;}
+    auto* receiver=static_cast<Receiver*>(value);if(!receiver)return;
+    JNIEnv* env=nullptr;
+    if(vm && vm->GetEnv(reinterpret_cast<void**>(&env),JNI_VERSION_1_6)==JNI_OK && env) {
+        if(receiver->receiver)env->DeleteGlobalRef(receiver->receiver);
+        if(receiver->data)env->DeleteGlobalRef(receiver->data);
+    }
+    receiver->magic=0;delete receiver;
 }
-jlong receiver_init(JNIEnv* env,jclass,jobject,jobject,jobject,jint,jint,jlong) {
+jlong receiver_init(JNIEnv* env,jclass,jobject weak_receiver,jobject weak_data,jobject,jint,jint,jlong) {
     auto* receiver=new(std::nothrow) Receiver{kReceiver};
     if(!receiver){auto type=env->FindClass("java/lang/OutOfMemoryError");if(type)env->ThrowNew(type,"DisplayEventReceiver");return 0;}
+    // Strong references to the WeakReference objects only; the receiver and its
+    // event data themselves stay weakly reachable, as in the original JNI.
+    receiver->receiver=weak_receiver?env->NewGlobalRef(weak_receiver):nullptr;
+    receiver->data=weak_data?env->NewGlobalRef(weak_data):nullptr;
     return static_cast<jlong>(reinterpret_cast<uintptr_t>(receiver));
 }
 jlong receiver_finalizer(JNIEnv*,jclass){return static_cast<jlong>(reinterpret_cast<uintptr_t>(&release));}
-void receiver_schedule(JNIEnv*,jclass,jlong value){if(auto* receiver=as(value))receiver->requested.fetch_add(1);}
+void receiver_schedule(JNIEnv* env,jclass,jlong value) {
+    auto* receiver=as(value);if(!receiver)return;
+    receiver->requested.fetch_add(1);
+    if(vsync_missing || !receiver->receiver || !receiver->data)return;
+    if(!vsync_class) {
+        auto type=env->FindClass("com/androdos/host/HostVsync");
+        if(!type){env->ExceptionClear();vsync_missing=true;return;}
+        vsync_schedule=env->GetStaticMethodID(type,"schedule","(Ljava/lang/ref/WeakReference;Ljava/lang/ref/WeakReference;)V");
+        if(!vsync_schedule){env->ExceptionClear();env->DeleteLocalRef(type);vsync_missing=true;return;}
+        vsync_class=static_cast<jclass>(env->NewGlobalRef(type));env->DeleteLocalRef(type);
+    }
+    env->CallStaticVoidMethod(vsync_class,vsync_schedule,receiver->receiver,receiver->data);
+}
 jobject receiver_latest(JNIEnv* env,jclass,jlong value) {
     if(!as(value))return nullptr;
     auto type=env->FindClass("android/view/DisplayEventReceiver$VsyncEventData");if(!type)return nullptr;
@@ -51,6 +74,7 @@ JNINativeMethod receiver_methods[]={
 }
 
 bool AndroDosRegisterFrameworkDisplay(JNIEnv* env) {
+    if(env->GetJavaVM(&vm)!=JNI_OK || !vm)return false;
     auto type=env->FindClass("android/view/DisplayEventReceiver");if(!type)return false;
     const bool okay=env->RegisterNatives(type,receiver_methods,sizeof(receiver_methods)/sizeof(receiver_methods[0]))==JNI_OK;
     env->DeleteLocalRef(type);return okay && !env->ExceptionCheck();

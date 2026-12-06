@@ -20,6 +20,9 @@ extern "C" __declspec(dllexport) int AndroDosArtVmFrameworkProbe(
         const char* boot,const char* apk,AdrFrameworkProbeStats* stats) {
     if(!stats || stats->version!=ADR_FRAMEWORK_PROBE_VERSION || !boot || !apk)return 64;
     *stats={ADR_FRAMEWORK_PROBE_VERSION};
+    // Framework logs share stderr with the stage markers; unbuffered, a killed
+    // or timed-out child keeps every line written before it stopped.
+    std::setvbuf(stderr,nullptr,_IONBF,0);
 #define REQUIRE_PROBE(value) do {if(!(value)){stats->failure_line=__LINE__;return 1;}}while(false)
     HANDLE token=nullptr;REQUIRE_PROBE(OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token));
     DWORD contained=0,received=0;
