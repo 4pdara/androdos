@@ -248,11 +248,15 @@ public final class HostActivityLauncher {
             }
         }
         if ("resumed".equals(what)) {
-            advance("launching", "pausing", new PauseActivityItem(token));
+            // As ActivityTaskManager pauses an activity the user leaves: the app
+            // reports activityPaused (the one-argument constructor does not report).
+            advance("launching", "pausing", new PauseActivityItem(token, false, true, false, false));
         } else if ("paused".equals(what)) {
             advance("pausing", "stopping", new StopActivityItem(token));
         } else if ("stopped".equals(what)) {
-            advance("stopping", "destroying", new DestroyActivityItem(token, false));
+            // The host finishes the activity: handleDestroyActivity reports
+            // activityDestroyed only for a finishing activity.
+            advance("stopping", "destroying", new DestroyActivityItem(token, true));
         } else if ("destroyed".equals(what)) {
             synchronized (LOCK) {
                 require("destroying");
