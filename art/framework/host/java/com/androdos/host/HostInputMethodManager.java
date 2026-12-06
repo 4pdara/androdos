@@ -87,6 +87,47 @@ final class HostInputMethodManager extends IInputMethodManager.Default {
         }
     }
 
+    /**
+     * The app's InputMethodManager state (current root view, served and next
+     * served views) and each root's window focus and focused view. Read
+     * without the manager's lock: for the record only.
+     */
+    private static String clientState() {
+        StringBuilder out = new StringBuilder();
+        try {
+            android.app.Application app = android.app.ActivityThread.currentApplication();
+            Object imm = app != null ? app.getSystemService(android.view.inputmethod.InputMethodManager.class) : null;
+            if (imm == null) {
+                return "no-manager";
+            }
+            for (String name : new String[] {"mCurRootView", "mCurRootViewWindowFocused", "mServedView", "mNextServedView"}) {
+                java.lang.reflect.Field field = android.view.inputmethod.InputMethodManager.class.getDeclaredField(name);
+                field.setAccessible(true);
+                out.append(name).append('=').append(describe(field.get(imm))).append(' ');
+            }
+            for (android.view.View root : android.view.WindowManagerGlobal.getInstance().getWindowViews()) {
+                android.view.View focus = root.findFocus();
+                out.append("[root ").append(describe(root.getViewRootImpl())).append(" windowFocus=")
+                        .append(root.hasWindowFocus()).append(" focus=").append(describe(focus))
+                        .append(focus != null ? " editor=" + focus.onCheckIsTextEditor() : "").append("] ");
+            }
+        } catch (Throwable t) {
+            out.append("error=").append(t);
+        }
+        return out.toString().trim();
+    }
+
+    private static String describe(Object value) {
+        if (value instanceof android.view.ViewRootImpl) {
+            return "ViewRootImpl(" + ((android.view.ViewRootImpl) value).getTitle() + ")";
+        }
+        if (value instanceof android.view.View) {
+            android.view.View view = (android.view.View) value;
+            return view.getClass().getSimpleName() + "#" + Integer.toHexString(view.getId());
+        }
+        return String.valueOf(value);
+    }
+
     /** True while an editor's input connection is bound. */
     static boolean hasEditor() {
         synchronized (LOCK) {
@@ -103,6 +144,11 @@ final class HostInputMethodManager extends IInputMethodManager.Default {
         IRemoteInputConnection target;
         synchronized (LOCK) {
             target = connection;
+        }
+        if (target == null && text != null && !text.isEmpty()) {
+            // Typed with no editor bound: record what the app's
+            // InputMethodManager tracks, to see why nothing is served.
+            HostLog.record("input_method.typed unbound " + clientState());
         }
         if (target == null || text == null || text.isEmpty()) {
             return false;
