@@ -1,0 +1,45 @@
+--- a/android_animation_PropertyValuesHolder.cpp
++++ b/android_animation_PropertyValuesHolder.cpp
+@@ -140,30 +140,18 @@
+ }
+ 
+ static const JNINativeMethod gMethods[] = {
+-    {   "nGetIntMethod", "(Ljava/lang/Class;Ljava/lang/String;)J",
+-            (void*)android_animation_PropertyValuesHolder_getIntMethod },
+-    {   "nGetFloatMethod", "(Ljava/lang/Class;Ljava/lang/String;)J",
+-            (void*)android_animation_PropertyValuesHolder_getFloatMethod },
+-    {   "nGetMultipleFloatMethod", "(Ljava/lang/Class;Ljava/lang/String;I)J",
+-            (void*)android_animation_PropertyValuesHolder_getMultipleFloatMethod },
+-    {   "nGetMultipleIntMethod", "(Ljava/lang/Class;Ljava/lang/String;I)J",
+-            (void*)android_animation_PropertyValuesHolder_getMultipleIntMethod },
+-    {   "nCallIntMethod", "(Ljava/lang/Object;JI)V",
+-            (void*)android_animation_PropertyValuesHolder_callIntMethod },
+-    {   "nCallFloatMethod", "(Ljava/lang/Object;JF)V",
+-            (void*)android_animation_PropertyValuesHolder_callFloatMethod },
+-    {   "nCallTwoFloatMethod", "(Ljava/lang/Object;JFF)V",
+-            (void*)android_animation_PropertyValuesHolder_callTwoFloatMethod },
+-    {   "nCallFourFloatMethod", "(Ljava/lang/Object;JFFFF)V",
+-            (void*)android_animation_PropertyValuesHolder_callFourFloatMethod },
+-    {   "nCallMultipleFloatMethod", "(Ljava/lang/Object;J[F)V",
+-            (void*)android_animation_PropertyValuesHolder_callMultipleFloatMethod },
+-    {   "nCallTwoIntMethod", "(Ljava/lang/Object;JII)V",
+-            (void*)android_animation_PropertyValuesHolder_callTwoIntMethod },
+-    {   "nCallFourIntMethod", "(Ljava/lang/Object;JIIII)V",
+-            (void*)android_animation_PropertyValuesHolder_callFourIntMethod },
+-    {   "nCallMultipleIntMethod", "(Ljava/lang/Object;J[I)V",
+-            (void*)android_animation_PropertyValuesHolder_callMultipleIntMethod },
++        MAKE_JNI_NATIVE_METHOD("nGetIntMethod", "(Ljava/lang/Class;Ljava/lang/String;)J", android_animation_PropertyValuesHolder_getIntMethod),
++        MAKE_JNI_NATIVE_METHOD("nGetFloatMethod", "(Ljava/lang/Class;Ljava/lang/String;)J", android_animation_PropertyValuesHolder_getFloatMethod),
++        MAKE_JNI_NATIVE_METHOD("nGetMultipleFloatMethod", "(Ljava/lang/Class;Ljava/lang/String;I)J", android_animation_PropertyValuesHolder_getMultipleFloatMethod),
++        MAKE_JNI_NATIVE_METHOD("nGetMultipleIntMethod", "(Ljava/lang/Class;Ljava/lang/String;I)J", android_animation_PropertyValuesHolder_getMultipleIntMethod),
++        MAKE_JNI_NATIVE_METHOD("nCallIntMethod", "(Ljava/lang/Object;JI)V", android_animation_PropertyValuesHolder_callIntMethod),
++        MAKE_JNI_NATIVE_METHOD("nCallFloatMethod", "(Ljava/lang/Object;JF)V", android_animation_PropertyValuesHolder_callFloatMethod),
++        MAKE_JNI_NATIVE_METHOD("nCallTwoFloatMethod", "(Ljava/lang/Object;JFF)V", android_animation_PropertyValuesHolder_callTwoFloatMethod),
++        MAKE_JNI_NATIVE_METHOD("nCallFourFloatMethod", "(Ljava/lang/Object;JFFFF)V", android_animation_PropertyValuesHolder_callFourFloatMethod),
++        MAKE_JNI_NATIVE_METHOD("nCallMultipleFloatMethod", "(Ljava/lang/Object;J[F)V", android_animation_PropertyValuesHolder_callMultipleFloatMethod),
++        MAKE_JNI_NATIVE_METHOD("nCallTwoIntMethod", "(Ljava/lang/Object;JII)V", android_animation_PropertyValuesHolder_callTwoIntMethod),
++        MAKE_JNI_NATIVE_METHOD("nCallFourIntMethod", "(Ljava/lang/Object;JIIII)V", android_animation_PropertyValuesHolder_callFourIntMethod),
++        MAKE_JNI_NATIVE_METHOD("nCallMultipleIntMethod", "(Ljava/lang/Object;J[I)V", android_animation_PropertyValuesHolder_callMultipleIntMethod),
+ };
+ 
+ int register_android_animation_PropertyValuesHolder(JNIEnv* env)
