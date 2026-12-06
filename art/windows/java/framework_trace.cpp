@@ -147,6 +147,10 @@ void renderer_trim(JNIEnv*,jclass,jint){}
 // HWUI debug property overrides (developer options) have no renderer to apply to.
 void renderer_override_property(JNIEnv*,jclass,jstring,jstring){}
 jboolean renderer_webview_overlays(JNIEnv*,jclass){return JNI_FALSE;}
+// ViewRootImpl warms the device's graphics-buffer allocator (gralloc) early.
+// Software windows (A2) allocate their buffers on demand; there is no
+// allocator service to warm.
+void renderer_pre_init_allocator(JNIEnv*,jclass){}
 jboolean renderer_is_drawing(JNIEnv*,jclass){return renderer_drawing?JNI_TRUE:JNI_FALSE;}
 JNINativeMethod renderer_methods[]={
     MAKE_JNI_NATIVE_METHOD("nSetDebuggingEnabled","(Z)V",renderer_debugging),
@@ -164,7 +168,8 @@ JNINativeMethod renderer_methods[]={
     MAKE_JNI_NATIVE_METHOD("nTrimMemory","(I)V",renderer_trim),
     MAKE_JNI_NATIVE_METHOD("nTrimCaches","(I)V",renderer_trim),
     MAKE_JNI_NATIVE_METHOD("nOverrideProperty","(Ljava/lang/String;Ljava/lang/String;)V",renderer_override_property),
-    MAKE_JNI_NATIVE_METHOD("isWebViewOverlaysEnabled","()Z",renderer_webview_overlays)
+    MAKE_JNI_NATIVE_METHOD("isWebViewOverlaysEnabled","()Z",renderer_webview_overlays),
+    MAKE_JNI_NATIVE_METHOD("preInitBufferAllocator","()V",renderer_pre_init_allocator)
 };
 // com.android.internal.os.DebugStore: an on-device ring of lifecycle events
 // that ANR reports include. AndroDos has no ANR reporter yet; events are not
