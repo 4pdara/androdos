@@ -22,7 +22,7 @@ Windows-native path as the research track.
 | --- | --- | --- | --- |
 | M0: release scope | 2 December | Named apps and versions, exact Google scenarios, physical x64 reference hardware, distribution rights | x64-first decision agreed; app list, hardware and Google path not yet recorded |
 | M1: Windows ART | 3-4 December | Real ART creates a VM inside the engine's AppContainer and executes Java from the trusted APK; JNI, Java exception, thread and GC tests pass | Trusted signed-APK gate passed on Windows 2022/2025 x64 on 3 December; [evidence](ART-JAVA-WINDOWS-VALIDATION.md). General app-thread/stability qualification remains separate |
-| M2: ordinary APK | 4-5 December, after M1 | A Java/Kotlin Activity draws, handles input, and retains its data after closing and restarting through the independent engine | In progress. A1 done: the original Activity lifecycle (onCreate..onDestroy) runs on Windows 2022/2025 through host services (run 47616003163). Window presentation and input (A2) and persistent app state (A3) remain |
+| M2: ordinary APK | 4-5 December, after M1 | A Java/Kotlin Activity draws, handles input, and retains its data after closing and restarting through the independent engine | In progress. A1 done: the original Activity lifecycle (onCreate..onDestroy) runs on Windows 2022/2025 through host services (run 47616003163). A2 first part done: the activity draws in a Win32 window and a click reaches its original button and redraws (run 47628893294). Keys, Hebrew IME text (A2) and persistent app state (A3) remain |
 | M3: required services | 5-6 December | Storage, permissions, network/HTTPS, Hebrew input, WebView/media and lifecycle pass the chosen applications' actual workflows | Not accepted |
 | M4: Google | Investigate immediately; integration target 7 December | Agreed account sign-in/out, persistence, push, Maps and Play install/update scenarios pass as applicable; an eligible distribution/licensing path is documented | Missing; platform compatibility and external approval unresolved |
 | M5: compatibility and stability | 6-8 December | Every named application completes its workflows on reference x64 hardware, including restart/recovery and diagnostics | App matrix not yet selected |
@@ -90,5 +90,10 @@ State on 5 December (evening): SystemFonts passed (run 47562073049). A1 steps 1-
 passed on Windows 2022/2025 in run 47572906171, and A1 as a whole (the
 original Activity lifecycle through host services) passed in run 47616003163.
 See `art/framework/ACTIVITY-HOST.md`; A2 design: `art/framework/WINDOW-HOST.md`.
+
+State on 6 December: A2's first part passed the required gate on Windows
+2022/2025 in run 47628893294 at c61f1a6: Parcel, BLASTBufferQueue/Surface
+software drawing, a Win32 window, MotionEvent and input dispatch, and a click
+that runs the original OnClickListener and redraws.
 The manager no longer depends on any third-party engine: it verifies APK
 signatures itself and can export a redacted problem report per app.

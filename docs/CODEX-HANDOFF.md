@@ -41,9 +41,21 @@ setup. Do not reopen the direction without the owner.
   out by the original ViewRootImpl. Natives added on the way live in
   `art/windows/java/framework_*.cpp` and the HWUI/graphics/text JNI patches
   (`art/framework/windows-*-jni.patch`, audited by
-  `scripts/framework-canvas-jni-audit.py`). Next: A2 (`art/framework/WINDOW-HOST.md`):
-  relayout with a real layer, BLASTBufferQueue/Surface lockCanvas into a DIB,
-  a Win32 window, and input through the existing in-process InputChannel.
+  `scripts/framework-canvas-jni-audit.py`).
+- **A2 first part is qualified** (run 47628893294 at c61f1a6,
+  `docs/validation/windows-window-click-2026-12-06.json`, required by
+  `scripts/framework-windows-tests.py` with `ANDRODOS_ACTIVITY_HOST=2`):
+  `framework_parcel.cpp` (all Parcel natives, libbinder layout, in-process),
+  `framework_surface.cpp` (transactions, BLASTBufferQueue, Surface lockCanvas
+  through `art/framework/windows/window_canvas.cpp`, SyncFence, the Win32
+  window thread and `HostCompositor`), `framework_motion.cpp` (MotionEvent and
+  KeyEvent), `framework_queue.cpp` sources and `framework_input.cpp` dispatch.
+  The window draws, a click through the Win32 window runs the original
+  OnClickListener and the frame is redrawn. Notes: JNI `GetFieldID`/
+  `GetMethodID` initialize classes (look up Matrix lazily); the engine builds
+  with NOUSER/NOGDI (only `framework_surface.cpp` lifts them). Next: keys and
+  Hebrew IME text into an EditText (needs a fixture change and pin update),
+  then A3 persistence.
 
 Latest qualification: original SystemFonts from the read-only `/system` mount and
 original FileInputStream natives passed on Windows 2022/2025 in run

@@ -1,6 +1,17 @@
 # A2: Android windows on Windows (design)
 
-Status: in progress (diagnostic, not yet a required gate). A1's activity host
+Status: first part qualified. Run 47628893294 at c61f1a6 passed the required
+Windows gate on Windows 2022 and 2025
+(`docs/validation/windows-window-click-2026-12-06.json`): the first frame drawn
+by the original `ViewRootImpl` is shown pixel for pixel by a visible Win32
+window at the display size, a click posted to the window reaches the original
+`Button`, its `OnClickListener` changes the greeting to the he-IL counter text
+and the redrawn frame is shown (identical frame hashes on both hosts), the
+lifecycle completes, no window is left and DestroyJavaVM returns. Keys, IME
+text, hover/wheel, resize and close remain; `ui_verified` stays false until
+they pass.
+
+Earlier: in progress (diagnostic). A1's activity host
 reaches the original `ViewRootImpl` through `handleResumeActivity` →
 `WindowManagerGlobal.addView` with the host services of
 `art/framework/host/java`. This document fixes how A2 presents those windows
@@ -43,8 +54,11 @@ Implemented so far (Windows tests run it with `ANDRODOS_ACTIVITY_HOST=2`):
   clicks the activity's button through the window (posted Win32 messages) and
   waits for the original `OnClickListener` to change the greeting and for the
   redrawn frame (`window-after-click.bmp`).
-  Still to come: keys and IME text, mouse hover and wheel, and the required
-  gate.
+  Still to come: keys and IME text, mouse hover and wheel, resize and close.
+- Shutdown: the original `SurfaceSyncGroup` starts a timer `HandlerThread`; an
+  Android process is killed rather than its VM destroyed, so the activity host
+  quits the Framework's Looper threads before DestroyJavaVM and the gate
+  requires that no non-daemon thread is left.
 
 ## Principle
 

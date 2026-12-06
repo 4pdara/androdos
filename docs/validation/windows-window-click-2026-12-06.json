@@ -1,0 +1,104 @@
+{
+ "run": "https://github.com/4pdara/androdos/actions/runs/47628893294",
+ "qualification_commit": "c61f1a6",
+ "overall_run_conclusion": "success",
+ "scope": "A2 (first part): the signed ResourceActivity's window, drawn in software by the original ViewRootImpl through BLASTBufferQueue and Surface.lockCanvas, presented in a Win32 window inside the AppContainer; a left-button click posted to that window reaches the original Button through the InputChannel and InputEventReceiver; its OnClickListener changes the greeting and the redrawn frame is shown. Keys, IME text and ui_verified remain.",
+ "hosts": {
+  "windows-2022": {
+   "framework_passed": true,
+   "activity_lifecycle_verified": true,
+   "window_click_verified": true,
+   "report_sha256": "58b3bdce7e4302a792006a07ed19d4993d9102f434a9242eb376ad9f3b00bea9",
+   "frames": [
+    "1280x800 frame=1 colors=168 hash=20af183d layer=com.androdos.resourcefixture/com.androdos.resourcefixture.ResourceActivity",
+    "1280x800 frame=4 colors=100 hash=7aab0f77 layer=com.androdos.resourcefixture/com.androdos.resourcefixture.ResourceActivity"
+   ],
+   "window_first_frame_bmp_sha256": "dd3602d4f516d897f4d6b1deda7df56c414bf3f4e5b7c08c77d1c0dc0a5602b8",
+   "window_after_click_bmp_sha256": "70c44226fc59a59ab4148f4e381743a488ddd98887937338946dffada3261af9",
+   "stages": [
+    "Prepare",
+    "Original-PackageParser-and-host-services-ready",
+    "Original-ActivityThread-constructed",
+    "Original-ActivityThread-attached",
+    "Main-Looper-finished",
+    "Original-lifecycle-and-context-checked",
+    "Original-window-first-frame-drawn",
+    "Original-window-click-handled",
+    "Framework-threads-quit"
+   ],
+   "window_calls": [
+    "audio.areNavigationRepeatSoundEffectsEnabled",
+    "audio.playSoundEffect 0 user=-2",
+    "compositor.frame 1280x800 #1 colors=168 commits=1 flags=8194",
+    "compositor.window 1280x800 equal=1024000 visible=1",
+    "launcher.click 640,43",
+    "launcher.clicked text=מונה 1 frame=4 input=[2, 2, 2]",
+    "launcher.windowDrawn",
+    "session.addToDisplayAsUser com.androdos.resourcefixture/com.androdos.resourcefixture.ResourceActivity display=0",
+    "session.finishDrawing seq=0",
+    "session.relayout visibility=0",
+    "session.relayout visibility=4",
+    "session.remove"
+   ],
+   "engine_proof": {
+    "passed": true,
+    "appcontainer": 1,
+    "host_read": -5,
+    "peer_read": -5,
+    "unlisted_handle_exposed": 0,
+    "vm_destroyed": true,
+    "lifecycle_called": true,
+    "ui_verified": false,
+    "ordinary_apk_supported": false
+   }
+  },
+  "windows-2025": {
+   "framework_passed": true,
+   "activity_lifecycle_verified": true,
+   "window_click_verified": true,
+   "report_sha256": "540e47139fa0121bfe0d7949968715b7190a979f26a3f0ad4dca9ecc71f0ff25",
+   "frames": [
+    "1280x800 frame=1 colors=168 hash=20af183d layer=com.androdos.resourcefixture/com.androdos.resourcefixture.ResourceActivity",
+    "1280x800 frame=4 colors=100 hash=7aab0f77 layer=com.androdos.resourcefixture/com.androdos.resourcefixture.ResourceActivity"
+   ],
+   "window_first_frame_bmp_sha256": "dd3602d4f516d897f4d6b1deda7df56c414bf3f4e5b7c08c77d1c0dc0a5602b8",
+   "window_after_click_bmp_sha256": "70c44226fc59a59ab4148f4e381743a488ddd98887937338946dffada3261af9",
+   "stages": [
+    "Prepare",
+    "Original-PackageParser-and-host-services-ready",
+    "Original-ActivityThread-constructed",
+    "Original-ActivityThread-attached",
+    "Main-Looper-finished",
+    "Original-lifecycle-and-context-checked",
+    "Original-window-first-frame-drawn",
+    "Original-window-click-handled",
+    "Framework-threads-quit"
+   ],
+   "window_calls": [
+    "audio.areNavigationRepeatSoundEffectsEnabled",
+    "audio.playSoundEffect 0 user=-2",
+    "compositor.frame 1280x800 #1 colors=168 commits=1 flags=8194",
+    "compositor.window 1280x800 equal=1024000 visible=1",
+    "launcher.click 640,43",
+    "launcher.clicked text=מונה 1 frame=4 input=[2, 2, 2]",
+    "launcher.windowDrawn",
+    "session.addToDisplayAsUser com.androdos.resourcefixture/com.androdos.resourcefixture.ResourceActivity display=0",
+    "session.finishDrawing seq=0",
+    "session.relayout visibility=0",
+    "session.relayout visibility=4",
+    "session.remove"
+   ],
+   "engine_proof": {
+    "passed": true,
+    "appcontainer": 1,
+    "host_read": -5,
+    "peer_read": -5,
+    "unlisted_handle_exposed": 0,
+    "vm_destroyed": true,
+    "lifecycle_called": true,
+    "ui_verified": false,
+    "ordinary_apk_supported": false
+   }
+  }
+ }
+}
