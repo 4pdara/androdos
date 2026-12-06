@@ -1,5 +1,14 @@
 --- a/android_graphics_RenderNode.cpp
 +++ b/android_graphics_RenderNode.cpp
+@@ -249,7 +249,7 @@
+ }
+ 
+ static jboolean android_view_RenderNode_setHasOverlappingRendering(CRITICAL_JNI_PARAMS_COMMA jlong renderNodePtr,
+-        bool hasOverlappingRendering) {
++        jboolean hasOverlappingRendering) {
+     return SET_AND_DIRTY(setHasOverlappingRendering, hasOverlappingRendering,
+             RenderNode::GENERIC);
+ }
 @@ -773,114 +773,96 @@
  const char* const kClassPathName = "android/graphics/RenderNode";
  
