@@ -20,6 +20,7 @@
 #include <ws2tcpip.h>
 #include "windows_path.hpp"
 #include <nativehelper/jni_macros.h>
+#include <nativehelper/ScopedPrimitiveArray.h>
 #include "ScopedBytes.h"
 #include <atomic>
 #include <cstring>
