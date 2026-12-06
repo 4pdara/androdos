@@ -52,20 +52,27 @@ jobs:
           Get-CimInstance Win32_Processor | Select-Object Name, Manufacturer, NumberOfLogicalProcessors | Format-List
           Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber | Format-List
 
-          & $probe | Tee-Object -FilePath results\normal.json
-          "normal exit code: $LASTEXITCODE"
+          & $probe 2> results\normal.err | Tee-Object -FilePath results\normal.json
           $n = $LASTEXITCODE
-          & $launcher $probe | Tee-Object -FilePath results\appcontainer.json
-          "appcontainer exit code: $LASTEXITCODE"
+          & $launcher $probe 2> results\appcontainer.launcher.err | Tee-Object -FilePath results\appcontainer.log
           $a = $LASTEXITCODE
           # Second normal run to check stability across processes.
-          & $probe | Tee-Object -FilePath results\normal-2.json
-          "normal-2 exit code: $LASTEXITCODE"
-          "exit codes: normal=$n appcontainer=$a" | Out-File results\exit-codes.txt
-          Write-Host "=== RESULT ${{ matrix.os }} normal ==="
-          Get-Content results\normal.json
-          Write-Host "=== RESULT ${{ matrix.os }} appcontainer ==="
-          Get-Content results\appcontainer.json
+          & $probe 2> results\normal-2.err | Tee-Object -FilePath results\normal-2.json
+          $n2 = $LASTEXITCODE
+          "exit codes: normal=$n appcontainer=$a normal-2=$n2" | Tee-Object -FilePath results\exit-codes.txt
+          # The AppContainer child shares one pipe for stdout+stderr: split JSON from trace.
+          if (Test-Path results\appcontainer.log) {
+            Get-Content results\appcontainer.log | Where-Object { $_ -like '{*' } | Set-Content results\appcontainer.json
+            Get-Content results\appcontainer.log | Where-Object { $_ -notlike '{*' } | Set-Content results\appcontainer.err
+          }
+          foreach ($f in 'normal.err','appcontainer.launcher.err','appcontainer.err') {
+            Write-Host "=== TRACE ${{ matrix.os }} $f (last lines) ==="
+            if (Test-Path "results\$f") { Get-Content "results\$f" | Select-Object -Last 12 }
+          }
+          foreach ($f in 'normal.json','appcontainer.json','normal-2.json') {
+            Write-Host "=== RESULT ${{ matrix.os }} $f ==="
+            if (Test-Path "results\$f") { Get-Content "results\$f" }
+          }
           exit 0
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

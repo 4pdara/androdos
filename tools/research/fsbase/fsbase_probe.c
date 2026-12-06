@@ -227,6 +227,8 @@ static char g_json[65536];
 static size_t g_len;
 static int g_first = 1;
 static void jraw(const char *k, const char *raw) {
+    fprintf(stderr, "step %s=%s\n", k, raw);
+    fflush(stderr);
     g_len += (size_t)snprintf(g_json + g_len, sizeof g_json - g_len, "%s\"%s\":%s", g_first ? "" : ",", k, raw);
     g_first = 0;
 }
@@ -328,12 +330,30 @@ static DWORD WINAPI spinner(LPVOID p) {
     return 0;
 }
 
+static volatile const char *g_phase = "start";
+#define PHASE(x) do { g_phase = (x); fprintf(stderr, "phase %s\n", (x)); fflush(stderr); } while (0)
+
+static LONG WINAPI crash_filter(PEXCEPTION_POINTERS ep) {
+    char b[256];
+    snprintf(b, sizeof b, "{\"phase\":\"%s\",\"code\":\"0x%lx\",\"rip\":\"0x%llx\",\"addr\":\"0x%llx\"}",
+             (const char *)g_phase, (unsigned long)ep->ExceptionRecord->ExceptionCode,
+             (unsigned long long)ep->ContextRecord->Rip,
+             (unsigned long long)(ep->ExceptionRecord->NumberParameters > 1 ? ep->ExceptionRecord->ExceptionInformation[1] : 0));
+    jraw("crash", b);
+    printf("{%s}\n", g_json);
+    fflush(stdout);
+    TerminateProcess(GetCurrentProcess(), 0xC0DE);
+    return EXCEPTION_EXECUTE_HANDLER;
+}
+
 int main(void) {
+    SetUnhandledExceptionFilter(crash_filter);
     g_slot = TlsAlloc();
     AddVectoredExceptionHandler(1, veh);
     jraw("probe", "\"fsbase\"");
 
     // ----- environment
+    PHASE("environment");
     RTL_OSVERSIONINFOW vi = {sizeof vi};
     RtlGetVersion_t rgv = (RtlGetVersion_t)GetProcAddress(GetModuleHandleA("ntdll.dll"), "RtlGetVersion");
     if (rgv) rgv(&vi);
@@ -363,6 +383,7 @@ int main(void) {
     jint("ncpu", si.dwNumberOfProcessors);
 
     // ----- (a) CPU support
+    PHASE("(a) CPU support");
     int r[4];
     char vendor[13] = {0};
     __cpuid(r, 0);
@@ -382,6 +403,7 @@ int main(void) {
     jbool("pf_rdwrfsgsbase_available", IsProcessorFeaturePresent(PF_RDWRFSGSBASE_AVAILABLE));
 
     // ----- (c) baseline segment state
+    PHASE("(c) baseline segment state");
     jhex("sel_cs", read_sel_cs());
     jhex("sel_ss", read_sel_ss());
     jhex("sel_fs", read_sel_fs());
@@ -410,6 +432,7 @@ int main(void) {
     if (ok) jhex("baseline_fs28_value", v);
 
     // ----- (d) other documented / semi-documented routes
+    PHASE("(d) other documented / semi-documented routes");
     {
         HMODULE nt = GetModuleHandleA("ntdll.dll");
         NtSetLdtEntries_t setldt = (NtSetLdtEntries_t)GetProcAddress(nt, "NtSetLdtEntries");
@@ -429,6 +452,7 @@ int main(void) {
     }
 
     // ----- (b) wrfsbase
+    PHASE("(b) wrfsbase");
     tls_area_t *area = (tls_area_t *)VirtualAlloc(NULL, sizeof *area, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     uint64_t canary = 0xC0FFEE00DEADBEEFull;
     area_init(area, canary);
@@ -453,6 +477,7 @@ int main(void) {
     jhex("fs28_code", code);
 
     // Windows API calls while FS points at our area (Windows x64 user code uses GS only).
+    PHASE("Windows API calls while FS points at our area (Windows x64 user code uses GS only).");
     {
         char tmp[64];
         snprintf(tmp, sizeof tmp, "%d", 42);
@@ -462,6 +487,7 @@ int main(void) {
     }
 
     // Voluntary context switches
+    PHASE("Voluntary context switches");
     int ok_sleep0 = 1, ok_switch = 1, ok_sleep1 = 1;
     for (int i = 0; i < 5000; i++) { Sleep(0); if (!area_ok(area, canary)) ok_sleep0 = 0; }
     for (int i = 0; i < 5000; i++) { SwitchToThread(); if (!area_ok(area, canary)) ok_switch = 0; }
@@ -471,6 +497,7 @@ int main(void) {
     jbool("survives_sleep1_x50", ok_sleep1);
 
     // Exception round trips
+    PHASE("Exception round trips");
     {
         guard_t *g = guard();
         g->expect_raise = 1;
@@ -488,12 +515,14 @@ int main(void) {
     }
 
     // APC
+    PHASE("APC");
     QueueUserAPC(apc_proc, GetCurrentThread(), 0);
     SleepEx(10, TRUE);
     jint("apc_sees_area", g_apc_ok);
     jbool("survives_apc", area_ok(area, canary));
 
     // Child thread created while a custom base is set
+    PHASE("Child thread created while a custom base is set");
     {
         HANDLE h = CreateThread(NULL, 0, child_report, NULL, 0, NULL);
         WaitForSingleObject(h, INFINITE);
@@ -504,6 +533,7 @@ int main(void) {
     }
 
     // Per-thread + preemption: 4x oversubscribed workers, each with its own base
+    PHASE("Per-thread + preemption: 4x oversubscribed workers, each with its own base");
     {
         int n = (int)si.dwNumberOfProcessors * 4;
         if (n > 64) n = 64;
@@ -539,6 +569,7 @@ int main(void) {
     }
 
     // Suspend + GetThreadContext + SetThreadContext + Resume of a spinning thread
+    PHASE("Suspend + GetThreadContext + SetThreadContext + Resume of a spinning thread");
     {
         spin_t s;
         memset(&s, 0, sizeof s);
@@ -569,6 +600,7 @@ int main(void) {
     }
 
     // Selector reload: does `mov %ax,%fs` reset the base (to the GDT value)?
+    PHASE("Selector reload: does `mov %ax,%fs` reset the base (to the GDT value)?");
     {
         uint16_t sel = 0;
         ok = g_reload_fs_selector(&sel, &code);
