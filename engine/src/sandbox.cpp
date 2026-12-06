@@ -612,12 +612,12 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     Handle process(info.hProcess), thread(info.hThread);
     write.reset(); input.reset(); error_write.reset(); output_write.reset();
     std::unique_ptr<ReportDrain<>> drain;
-    std::unique_ptr<ReportDrain<65536>> diagnostics;
+    std::unique_ptr<ReportDrain<1048576>> diagnostics;
     try {
         require(AssignProcessToJobObject(job.get(), process.get()) != FALSE, "Assign child job");
         if (process_sid(process.get()) != expected) throw std::runtime_error("Parent token inspection rejected child identity");
         drain = std::make_unique<ReportDrain<>>(read.get());
-        if (java) diagnostics = std::make_unique<ReportDrain<65536>>(error_read.get());
+        if (java) diagnostics = std::make_unique<ReportDrain<1048576>>(error_read.get());
         require(ResumeThread(thread.get()) != DWORD(-1), "Resume child");
         const auto wait = WaitForSingleObject(process.get(), java ? 120000 : 15000);
         if (wait != WAIT_OBJECT_0) throw std::runtime_error("Native engine child timed out");
@@ -636,7 +636,11 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     } catch (...) {
         TerminateProcess(process.get(), 1); WaitForSingleObject(process.get(), 1000);
         if (drain) drain->finish();
-        if (diagnostics) diagnostics->finish();
+        if (diagnostics) {
+            // Keep the bounded ART diagnostics of a failed or timed-out child.
+            diagnostics->finish();
+            std::cerr.write(diagnostics->bytes.data(), diagnostics->received);
+        }
         throw;
     }
 }
