@@ -41,6 +41,13 @@ class ProductRunUser:
         at=(y<<16)|x
         require(self.user.PostMessageW(h,self.WM_LBUTTONDOWN,self.MK_LBUTTON,at) and self.user.PostMessageW(h,self.WM_LBUTTONUP,0,at),'Post click')
     def close(self,h):require(self.user.PostMessageW(h,self.WM_CLOSE,0,0),'Post close')
+    def type(self,h,text):
+        """Typed text, as the Windows keyboard layout delivers it (WM_CHAR, UTF-16)."""
+        data=text.encode('utf-16-le')
+        for i in range(0,len(data),2):require(self.user.PostMessageW(h,0x102,int.from_bytes(data[i:i+2],'little'),1),'Post WM_CHAR')
+    def key(self,h,vk):
+        """A key press and release (WM_KEYDOWN/WM_KEYUP) of a virtual-key code."""
+        require(self.user.PostMessageW(h,0x100,vk,1) and self.user.PostMessageW(h,0x101,vk,0xC0000001),'Post key')
     def capture(self,h):
         """The window's client area as a 24-bit BMP (PrintWindow, client only)."""
         width,height=self.size(h);screen=self.user.GetDC(None);dc=self.gdi.CreateCompatibleDC(screen)

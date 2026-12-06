@@ -32,6 +32,27 @@ def distinct_colors(bmp):
     """Number of distinct 24-bit colours in a BMP from ProductRunUser.capture (sampled)."""
     data=bmp[54:];return len({data[i:i+3] for i in range(0,len(data)-2,3*7)})
 
+def scenario(app,ui,proc,out):
+    """The app's user steps from the lock (clicks, typed text, keys, waits),
+    each followed by a capture of the top app window, found again each time
+    (every activity and dialog has its own window)."""
+    steps=[]
+    for number,step in enumerate(app.get('scenario',[]),1):
+        if proc.poll() is not None:steps.append({'step':number,'error':'app ended'});break
+        h=ui.window(30)
+        if not h:steps.append({'step':number,'error':'no window'});break
+        if 'click' in step:ui.click(h,*step['click'])
+        if 'type' in step:ui.type(h,step['type'])
+        if 'key' in step:ui.key(h,step['key'])
+        time.sleep(step.get('wait',3))
+        h=ui.window(10)
+        if not h:steps.append({'step':number,'name':step.get('name'),'error':'no window after the step'});continue
+        frame=ui.capture(h);name='%s-step%02d-%s.bmp'%(app['id'],number,step.get('name','step'))
+        (out/name).write_bytes(frame)
+        steps.append({'step':number,'name':step.get('name'),'bmp':name,'sha256':hashlib.sha256(frame).hexdigest(),'colors':distinct_colors(frame),'size':list(ui.size(h))})
+        print(json.dumps({'step':steps[-1]},ensure_ascii=False),flush=True)
+    return steps
+
 def run(app,engine,runtime,framework,out,ui):
     apk=out/app['file'];source=fetch(app,apk)
     root=Path(tempfile.gettempdir())/'AndroDos apps שלום';shutil.rmtree(root,ignore_errors=True)
@@ -56,6 +77,8 @@ def run(app,engine,runtime,framework,out,ui):
             if frames:
                 (out/(app['id']+'-window.bmp')).write_bytes(frames[-1])
                 record['frames']=len(frames);record['window_bmp']=hashlib.sha256(frames[-1]).hexdigest();record['colors']=distinct_colors(frames[-1])
+            record['steps']=scenario(app,ui,proc,out)
+            h=ui.window(5) or h
             if proc.poll() is None:ui.close(h)
         proc.wait(timeout=120)
     except subprocess.TimeoutExpired:
@@ -63,6 +86,9 @@ def run(app,engine,runtime,framework,out,ui):
     finally:
         if proc.poll() is None:proc.kill();proc.wait()
         for reader in readers:reader.join(30)
+        # What the app stored in its own storage (ANDROID_DATA/media/0).
+        media=root/app['id']/'first/media/0'
+        record['storage_files']=sorted([{'file':f.relative_to(media).as_posix(),'bytes':f.stat().st_size} for f in media.rglob('*') if f.is_file()],key=lambda r:r['file']) if media.is_dir() else None
         tests.delete_app_profile(profile);shutil.rmtree(root,ignore_errors=True)
     record['exit']=proc.returncode
     stderr=output.get('stderr','');(out/(app['id']+'.stderr.log')).write_text(stderr,encoding='utf-8')
