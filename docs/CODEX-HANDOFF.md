@@ -74,10 +74,22 @@ setup. Do not reopen the direction without the owner.
   Three runs driven from outside the engine (click, close) keep the count; the
   third runs after `DeleteAppContainerProfile` (the Windows-restart
   simulation: hosted runners cannot reboot), with the same SID and data.
-  SQLite (commit 60e0c24: original sqlite3 3.44.3 and the original
-  android_database_* JNI, CursorWindow on the heap without ashmem) is in CI;
-  then Markor (`scripts/app-windows-run.py`, `art/framework/app-probes.lock.json`,
-  dispatch input `app_probe`).
+- **A3 is qualified for the fixture with SQLite** (run 47646381429 at
+  f34294e, `docs/validation/windows-sqlite-product-run-2026-12-06.json`):
+  original sqlite3 3.44.3 and the original android_database_* JNI
+  (`art/framework/windows-sqlite-jni.patch`, `sqlite-inputs.lock.json`;
+  CursorWindow on the heap without ashmem). The rows written across the three
+  product runs are read back by Python's SQLite. Needed for it: `Os.statvfs`
+  (`os_bootstrap.cpp`) and the `/data` guest mount (`guest_system_path.hpp`,
+  mapped to ANDROID_DATA). The jobs of that run ended as cancelled only
+  because the Markor step hit the 8-minute job limit (now 30 with `app_probe`).
+- **M2 (Markor) in progress**: `scripts/app-windows-run.py`,
+  `art/framework/app-probes.lock.json`, input `app_probe`. Added for real
+  apps: `HostTask` (back stack, results, close), a package manager generated
+  from the whole parsed package (providers installed at bindApplication),
+  `HostPermissions` (all permission checks; AIDL defaults granted
+  everything), `appops`, and `mount` (per-app storage at
+  ANDROID_DATA/media/0). See ACTIVITY-HOST.md, "Real apps in the product run".
   Notes: JNI `GetFieldID`/
   `GetMethodID` initialize classes (look up Matrix lazily); the engine builds
   with NOUSER/NOGDI (only `framework_surface.cpp` lifts them). Next: keys and

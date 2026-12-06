@@ -1,0 +1,248 @@
+{
+ "run": "https://github.com/4pdara/androdos/actions/runs/47646381429",
+ "qualification_commit": "f34294e",
+ "overall_run_conclusion": "cancelled (Markor app_probe step exceeded the job time limit; framework step success on both hosts)",
+ "scope": "A3 complete for the signed fixture: the product run (run-app) over three separate engine processes, now with the original SQLite (3.44.3) and the original android_database_* JNI on Windows. Each click inserts a row (Hebrew label) into the app's database through the original SQLiteDatabase; after three runs, including one after the profile registration was deleted (the Windows-restart simulation), Python's own SQLite reads exactly the three rows. Files and SharedPreferences hold the count as well. The framework step (scripts/framework-windows-tests.py) passed on both hosts; the Windows jobs then ended as cancelled because the separate Markor step (app_probe) hit the 8-minute job limit, so overall_run_conclusion is not success.",
+ "hosts": {
+  "windows-2022": {
+   "framework_passed": true,
+   "product_run_verified": true,
+   "report_sha256": "5bdf47ac14fdd05583c5bf636f34717be32ac585e3eadbb3a706de4ada876fb6",
+   "runs": [
+    {
+     "run": 1,
+     "window_seconds": 3.1,
+     "window_size": [
+      1280,
+      800
+     ],
+     "saved": "clicks=1",
+     "exit": 0,
+     "start_bmp": "a686cda8acbb89b2a75a456f27ec45e54368e8d75d769aaf0fe8509408944778",
+     "after_click_bmp": "4f9a91d3aeb26b28c5243a2246f82b3fd04b44f3166cde719653a5d7ae8cf563",
+     "profile": "AndroDos.App.com.androdos.resourcefixture",
+     "profile_sid": "S-1-15-2-656226997-1334449971-2429721926-223575286-952996268-954456825-3439928772",
+     "profile_created": true,
+     "data_existing": false,
+     "appcontainer": 1,
+     "host_read": -5,
+     "app_ran_and_closed": true,
+     "vm_destroyed": true,
+     "lines": [
+      "ANDRODOS_APP_PROFILE=created",
+      "ANDRODOS_APP_DATA=new",
+      "ANDRODOS_FRAMEWORK_STAGE=App-process-services-ready",
+      "ANDRODOS_FRAMEWORK_STAGE=System-assets-and-fonts-prepared",
+      "ANDRODOS_ACTIVITY_STAGE=Prepare",
+      "ANDRODOS_ACTIVITY_STAGE=Original-PackageParser-and-host-services-ready",
+      "ANDRODOS_ACTIVITY_STAGE=Original-ActivityThread-constructed",
+      "ANDRODOS_ACTIVITY_STAGE=Original-ActivityThread-attached",
+      "ANDRODOS_ACTIVITY_STAGE=Main-Looper-finished",
+      "ANDRODOS_ACTIVITY_STAGE=App-ran-and-closed",
+      "ANDRODOS_ACTIVITY_STAGE=Framework-threads-quit"
+     ]
+    },
+    {
+     "run": 2,
+     "window_seconds": 3.3,
+     "window_size": [
+      1280,
+      800
+     ],
+     "saved": "clicks=2",
+     "exit": 0,
+     "start_bmp": "87470f7b9d19b35aedcce30d6048c6dc813a75427e241405c041123d0305686b",
+     "after_click_bmp": "54f66ef7ebe982c610b98b0f6e1141fc858e571ea6cbb614f84999c37c2af9ea",
+     "profile": "AndroDos.App.com.androdos.resourcefixture",
+     "profile_sid": "S-1-15-2-656226997-1334449971-2429721926-223575286-952996268-954456825-3439928772",
+     "profile_created": false,
+     "data_existing": true,
+     "appcontainer": 1,
+     "host_read": -5,
+     "app_ran_and_closed": true,
+     "vm_destroyed": true,
+     "lines": [
+      "ANDRODOS_APP_PROFILE=existing",
+      "ANDRODOS_APP_DATA=existing",
+      "ANDRODOS_FRAMEWORK_STAGE=App-process-services-ready",
+      "ANDRODOS_FRAMEWORK_STAGE=System-assets-and-fonts-prepared",
+      "ANDRODOS_ACTIVITY_STAGE=Prepare",
+      "ANDRODOS_ACTIVITY_STAGE=Original-PackageParser-and-host-services-ready",
+      "ANDRODOS_ACTIVITY_STAGE=Original-ActivityThread-constructed",
+      "ANDRODOS_ACTIVITY_STAGE=Original-ActivityThread-attached",
+      "ANDRODOS_ACTIVITY_STAGE=Main-Looper-finished",
+      "ANDRODOS_ACTIVITY_STAGE=App-ran-and-closed",
+      "ANDRODOS_ACTIVITY_STAGE=Framework-threads-quit"
+     ]
+    },
+    {
+     "run": 3,
+     "window_seconds": 3.3,
+     "window_size": [
+      1280,
+      800
+     ],
+     "saved": "clicks=3",
+     "exit": 0,
+     "start_bmp": "f6548902304b26c67d5fdd39bb43547fd5e73c2b06c7d7cda7ce2b59b6aa1881",
+     "after_click_bmp": "f62142faae8a99bd7dbfcbc2817e0f54b023eb1393b9dcb53f7741d16f1841c6",
+     "profile": "AndroDos.App.com.androdos.resourcefixture",
+     "profile_sid": "S-1-15-2-656226997-1334449971-2429721926-223575286-952996268-954456825-3439928772",
+     "profile_created": true,
+     "data_existing": true,
+     "appcontainer": 1,
+     "host_read": -5,
+     "app_ran_and_closed": true,
+     "vm_destroyed": true,
+     "lines": [
+      "ANDRODOS_APP_PROFILE=created",
+      "ANDRODOS_APP_DATA=existing",
+      "ANDRODOS_FRAMEWORK_STAGE=App-process-services-ready",
+      "ANDRODOS_FRAMEWORK_STAGE=System-assets-and-fonts-prepared",
+      "ANDRODOS_ACTIVITY_STAGE=Prepare",
+      "ANDRODOS_ACTIVITY_STAGE=Original-PackageParser-and-host-services-ready",
+      "ANDRODOS_ACTIVITY_STAGE=Original-ActivityThread-constructed",
+      "ANDRODOS_ACTIVITY_STAGE=Original-ActivityThread-attached",
+      "ANDRODOS_ACTIVITY_STAGE=Main-Looper-finished",
+      "ANDRODOS_ACTIVITY_STAGE=App-ran-and-closed",
+      "ANDRODOS_ACTIVITY_STAGE=Framework-threads-quit"
+     ]
+    }
+   ],
+   "database_rows": [
+    [
+     1,
+     "לחיצה 1"
+    ],
+    [
+     2,
+     "לחיצה 2"
+    ],
+    [
+     3,
+     "לחיצה 3"
+    ]
+   ]
+  },
+  "windows-2025": {
+   "framework_passed": true,
+   "product_run_verified": true,
+   "report_sha256": "fd5dd4f8505bcb0d8bb8dbc371ded8dcfa6c57b53b7282bb2143b553e20f5255",
+   "runs": [
+    {
+     "run": 1,
+     "window_seconds": 3.1,
+     "window_size": [
+      1280,
+      800
+     ],
+     "saved": "clicks=1",
+     "exit": 0,
+     "start_bmp": "ca3a7f5cec330d795c59612f2697f065ece04911a8fda945c9f2bb103a36acd9",
+     "after_click_bmp": "31c29df71d111cd53a162f07d01cc5daeee18d26c996f1e12a7e428cede4d804",
+     "profile": "AndroDos.App.com.androdos.resourcefixture",
+     "profile_sid": "S-1-15-2-656226997-1334449971-2429721926-223575286-952996268-954456825-3439928772",
+     "profile_created": true,
+     "data_existing": false,
+     "appcontainer": 1,
+     "host_read": -5,
+     "app_ran_and_closed": true,
+     "vm_destroyed": true,
+     "lines": [
+      "ANDRODOS_APP_PROFILE=created",
+      "ANDRODOS_APP_DATA=new",
+      "ANDRODOS_FRAMEWORK_STAGE=App-process-services-ready",
+      "ANDRODOS_FRAMEWORK_STAGE=System-assets-and-fonts-prepared",
+      "ANDRODOS_ACTIVITY_STAGE=Prepare",
+      "ANDRODOS_ACTIVITY_STAGE=Original-PackageParser-and-host-services-ready",
+      "ANDRODOS_ACTIVITY_STAGE=Original-ActivityThread-constructed",
+      "ANDRODOS_ACTIVITY_STAGE=Original-ActivityThread-attached",
+      "ANDRODOS_ACTIVITY_STAGE=Main-Looper-finished",
+      "ANDRODOS_ACTIVITY_STAGE=App-ran-and-closed",
+      "ANDRODOS_ACTIVITY_STAGE=Framework-threads-quit"
+     ]
+    },
+    {
+     "run": 2,
+     "window_seconds": 3.3,
+     "window_size": [
+      1280,
+      800
+     ],
+     "saved": "clicks=2",
+     "exit": 0,
+     "start_bmp": "87470f7b9d19b35aedcce30d6048c6dc813a75427e241405c041123d0305686b",
+     "after_click_bmp": "54f66ef7ebe982c610b98b0f6e1141fc858e571ea6cbb614f84999c37c2af9ea",
+     "profile": "AndroDos.App.com.androdos.resourcefixture",
+     "profile_sid": "S-1-15-2-656226997-1334449971-2429721926-223575286-952996268-954456825-3439928772",
+     "profile_created": false,
+     "data_existing": true,
+     "appcontainer": 1,
+     "host_read": -5,
+     "app_ran_and_closed": true,
+     "vm_destroyed": true,
+     "lines": [
+      "ANDRODOS_APP_PROFILE=existing",
+      "ANDRODOS_APP_DATA=existing",
+      "ANDRODOS_FRAMEWORK_STAGE=App-process-services-ready",
+      "ANDRODOS_FRAMEWORK_STAGE=System-assets-and-fonts-prepared",
+      "ANDRODOS_ACTIVITY_STAGE=Prepare",
+      "ANDRODOS_ACTIVITY_STAGE=Original-PackageParser-and-host-services-ready",
+      "ANDRODOS_ACTIVITY_STAGE=Original-ActivityThread-constructed",
+      "ANDRODOS_ACTIVITY_STAGE=Original-ActivityThread-attached",
+      "ANDRODOS_ACTIVITY_STAGE=Main-Looper-finished",
+      "ANDRODOS_ACTIVITY_STAGE=App-ran-and-closed",
+      "ANDRODOS_ACTIVITY_STAGE=Framework-threads-quit"
+     ]
+    },
+    {
+     "run": 3,
+     "window_seconds": 3.3,
+     "window_size": [
+      1280,
+      800
+     ],
+     "saved": "clicks=3",
+     "exit": 0,
+     "start_bmp": "f6548902304b26c67d5fdd39bb43547fd5e73c2b06c7d7cda7ce2b59b6aa1881",
+     "after_click_bmp": "f62142faae8a99bd7dbfcbc2817e0f54b023eb1393b9dcb53f7741d16f1841c6",
+     "profile": "AndroDos.App.com.androdos.resourcefixture",
+     "profile_sid": "S-1-15-2-656226997-1334449971-2429721926-223575286-952996268-954456825-3439928772",
+     "profile_created": true,
+     "data_existing": true,
+     "appcontainer": 1,
+     "host_read": -5,
+     "app_ran_and_closed": true,
+     "vm_destroyed": true,
+     "lines": [
+      "ANDRODOS_APP_PROFILE=created",
+      "ANDRODOS_APP_DATA=existing",
+      "ANDRODOS_FRAMEWORK_STAGE=App-process-services-ready",
+      "ANDRODOS_FRAMEWORK_STAGE=System-assets-and-fonts-prepared",
+      "ANDRODOS_ACTIVITY_STAGE=Prepare",
+      "ANDRODOS_ACTIVITY_STAGE=Original-PackageParser-and-host-services-ready",
+      "ANDRODOS_ACTIVITY_STAGE=Original-ActivityThread-constructed",
+      "ANDRODOS_ACTIVITY_STAGE=Original-ActivityThread-attached",
+      "ANDRODOS_ACTIVITY_STAGE=Main-Looper-finished",
+      "ANDRODOS_ACTIVITY_STAGE=App-ran-and-closed",
+      "ANDRODOS_ACTIVITY_STAGE=Framework-threads-quit"
+     ]
+    }
+   ],
+   "database_rows": [
+    [
+     1,
+     "לחיצה 1"
+    ],
+    [
+     2,
+     "לחיצה 2"
+    ],
+    [
+     3,
+     "לחיצה 3"
+    ]
+   ]
+  }
+ }
+}
