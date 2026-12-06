@@ -767,15 +767,116 @@ public final class HostActivityLauncher {
                 keyedWindow = shown;
             }
             HostLog.record("launcher.keyed text=" + text + " frame=" + (frame != null ? frame[2] : -1));
-            pause();
+            pointer(layer);
             return;
         }
         if (keyPolls > 300) {
             HostLog.record("launcher.keysTimeout text=" + text + " input=" + java.util.Arrays.toString(HostCompositor.inputCounts(layer)));
+            pointer(layer);
+            return;
+        }
+        main.postDelayed(again, 16);
+    }
+
+    // A2 pointer: hover, wheel and close through the window.
+    private static int pointerPolls;
+    private static boolean hovered;
+    private static int scrolledY;
+    private static boolean closeRequested;
+
+    /**
+     * Moves the mouse over the button (hover), turns the wheel over the
+     * scroll view, then closes the window from the desktop; the close must
+     * finish the activity through the original pause, stop and destroy.
+     */
+    private static void pointer(final android.view.SurfaceControl layer) {
+        Activity a;
+        synchronized (LOCK) {
+            a = resumedActivity;
+        }
+        String pkg = a.getPackageName();
+        final android.view.View button = a.findViewById(a.getResources().getIdentifier("increment", "id", pkg));
+        final android.view.View scroll = a.findViewById(a.getResources().getIdentifier("scroll", "id", pkg));
+        if (button == null || scroll == null) {
+            fail("pointer: views not found");
+            return;
+        }
+        int[] at = new int[2];
+        button.getLocationInWindow(at);
+        HostCompositor.hover(layer, at[0] + button.getWidth() / 2, at[1] + button.getHeight() / 2);
+        main.postDelayed(new Runnable() {
+            @Override public void run() {
+                checkPointer(layer, button, scroll, this);
+            }
+        }, 16);
+    }
+
+    private static void checkPointer(android.view.SurfaceControl layer, android.view.View button, android.view.View scroll, Runnable again) {
+        int polls;
+        synchronized (LOCK) {
+            if (finished) {
+                return;
+            }
+            polls = ++pointerPolls;
+        }
+        boolean wheelSent;
+        synchronized (LOCK) {
+            if (!hovered && button.isHovered()) {
+                hovered = true;
+            }
+            wheelSent = scrolledY < 0;
+        }
+        if (hovered && !wheelSent) {
+            int[] at = new int[2];
+            scroll.getLocationInWindow(at);
+            HostLog.record("launcher.hovered; wheel");
+            synchronized (LOCK) {
+                scrolledY = -1;
+            }
+            HostCompositor.wheel(layer, at[0] + scroll.getWidth() / 2, at[1] + scroll.getHeight() / 2, -360);
+        } else if (wheelSent && scroll.getScrollY() > 0) {
+            synchronized (LOCK) {
+                scrolledY = scroll.getScrollY();
+            }
+            HostLog.record("launcher.scrolled y=" + scroll.getScrollY() + "; close");
+            HostCompositor.close(layer);
+            return;
+        }
+        if (polls > 300) {
+            HostLog.record("launcher.pointerTimeout hovered=" + hovered + " scrollY=" + scroll.getScrollY());
             pause();
             return;
         }
         main.postDelayed(again, 16);
+    }
+
+    /** The desktop closed the window (WM_CLOSE): finish the resumed activity. */
+    public static void windowCloseRequested() {
+        main.post(new Runnable() {
+            @Override public void run() {
+                synchronized (LOCK) {
+                    if (finished || !"launching".equals(state)) {
+                        return;
+                    }
+                    closeRequested = true;
+                }
+                HostLog.record("launcher.closeRequested");
+                pause();
+            }
+        });
+    }
+
+    /** A2 pointer acceptance: hover reached the button, the wheel scrolled the view, the close finished the activity. */
+    public static boolean windowPointerVerified() {
+        synchronized (LOCK) {
+            return windowFrameVerified() && hovered && scrolledY > 0;
+        }
+    }
+
+    public static boolean windowCloseVerified() {
+        synchronized (LOCK) {
+            return windowFrameVerified() && closeRequested;
+        }
     }
 
     /** A2 keys acceptance: the Backspace key events edited the text and the window shows it. */

@@ -263,6 +263,21 @@ bool AndroDosInputSendPointer(AndroDosInputTarget* target,uint32_t source,int32_
     ++target->connection->sent;
     return SetEvent(target->connection->client_event)!=FALSE;
 }
+// Queues a mouse event (MOUSE source, mouse tool): hover enter/move/exit and
+// wheel scrolls (AXIS_VSCROLL/AXIS_HSCROLL in detents, positive up/right).
+bool AndroDosInputSendMouse(AndroDosInputTarget* target,int32_t action,int32_t button_state,int64_t down_time,int64_t event_time,
+        float x,float y,float vscroll,float hscroll) {
+    if(!target || !target->connection->connected())return false;
+    auto event=androdos::input::make_pointer_event(1,androdos::input::kSourceMouse,action,0,button_state,androdos::input::kToolTypeMouse,
+        down_time,event_time,x,y,0.f);
+    if(!event)return false;
+    event->samples[0].set(9,vscroll);event->samples[0].set(10,hscroll);  // AXIS_VSCROLL, AXIS_HSCROLL
+    std::lock_guard<std::mutex> hold(target->connection->lock);
+    Message message;message.seq=target->connection->next_seq++;message.motion=std::move(event);
+    target->connection->to_client.push_back(std::move(message));
+    ++target->connection->sent;
+    return SetEvent(target->connection->client_event)!=FALSE;
+}
 // Queues a key event (KEYBOARD source, virtual keyboard device).
 bool AndroDosInputSendKey(AndroDosInputTarget* target,int32_t action,int32_t key_code,int32_t scan_code,int32_t meta,int32_t repeat,
         int32_t flags,int64_t down_time,int64_t event_time) {

@@ -41,6 +41,7 @@ void AndroDosInputTargetRelease(AndroDosInputTarget*);
 bool AndroDosInputSendPointer(AndroDosInputTarget*,uint32_t,int32_t,int32_t,int32_t,int32_t,int64_t,int64_t,float,float);
 void AndroDosInputCounts(AndroDosInputTarget*,uint64_t[3]);
 bool AndroDosInputSendFocus(AndroDosInputTarget*,bool);
+bool AndroDosInputSendMouse(AndroDosInputTarget*,int32_t,int32_t,int64_t,int64_t,float,float,float,float);
 bool AndroDosInputSendKey(AndroDosInputTarget*,int32_t,int32_t,int32_t,int32_t,int32_t,int32_t,int64_t,int64_t);
 int64_t AndroDosUptimeNanos();
 namespace {
@@ -733,10 +734,11 @@ struct CreateRequest{std::shared_ptr<LayerState> layer;std::wstring title;AndroD
 // Window thread state: the layer each window presents (kept alive by the
 // window) and the server end of its input channel.
 struct WindowEntry{HWND window;std::shared_ptr<LayerState> layer;AndroDosInputTarget* input;int64_t down_time=0;bool pressed=false;wchar_t high_surrogate=0;
-    int64_t key_down_time[256]{};int32_t key_repeat[256]{};};
+    int64_t key_down_time[256]{};int32_t key_repeat[256]{};bool hovering=false;};
 // Typed text goes to the host input method (HostInputMethodManager.typed),
 // called from this thread attached to the VM for the call only.
 jclass ime_class=nullptr;jmethodID ime_typed=nullptr;
+jclass launcher_class=nullptr;jmethodID launcher_close=nullptr;
 WindowEntry* entry_of(HWND window);
 void send_text(const wchar_t* text,int length) {
     if(!vm || !ime_class || length<=0)return;
@@ -805,6 +807,46 @@ void send_key(HWND window,bool down,WPARAM wparam,LPARAM lparam) {
     const int32_t scan=static_cast<int32_t>((lparam>>16)&0xff);
     AndroDosInputSendKey(entry->input,down?0:1,code,scan,meta,repeat,0x8 /*FLAG_FROM_SYSTEM*/,down_time,now);
     if(!down)entry->key_down_time[vk]=0;
+}
+// The desktop closes the window: the host finishes the activity (the original
+// pause/stop/destroy), as Back or finish() would. Called on this thread
+// attached to the VM for the call only.
+void request_close() {
+    if(!vm || !launcher_class)return;
+    JNIEnv* env=nullptr;JavaVMAttachArgs args{JNI_VERSION_1_6,const_cast<char*>("AndroDosWindowInput"),nullptr};
+    if(vm->AttachCurrentThreadAsDaemon(&env,&args)!=JNI_OK || !env)return;
+    env->CallStaticVoidMethod(launcher_class,launcher_close);
+    if(env->ExceptionCheck())env->ExceptionClear();
+    vm->DetachCurrentThread();
+}
+// The mouse without the left button is a mouse pointer: hover enter, move
+// and exit (TrackMouseEvent reports leaving), and wheel scrolls.
+void send_hover(HWND window,int32_t action,float x,float y) {
+    auto* entry=entry_of(window);if(!entry || !entry->input)return;
+    const int64_t now=AndroDosUptimeNanos();
+    AndroDosInputSendMouse(entry->input,action,0,now,now,x,y,0,0);
+}
+void hover_move(HWND window,LPARAM position) {
+    auto* entry=entry_of(window);if(!entry || entry->pressed)return;
+    const float x=static_cast<float>(static_cast<short>(LOWORD(position))),y=static_cast<float>(static_cast<short>(HIWORD(position)));
+    if(!entry->hovering) {
+        TRACKMOUSEEVENT track{sizeof(track),TME_LEAVE,window,0};TrackMouseEvent(&track);
+        entry->hovering=true;send_hover(window,9,x,y);  // ACTION_HOVER_ENTER
+    }
+    send_hover(window,7,x,y);  // ACTION_HOVER_MOVE
+}
+void hover_exit(HWND window) {
+    auto* entry=entry_of(window);if(!entry || !entry->hovering)return;
+    entry->hovering=false;
+    POINT p{};GetCursorPos(&p);ScreenToClient(window,&p);
+    send_hover(window,10,static_cast<float>(p.x),static_cast<float>(p.y));  // ACTION_HOVER_EXIT
+}
+void wheel(HWND window,WPARAM wparam,LPARAM lparam,bool horizontal) {
+    auto* entry=entry_of(window);if(!entry || !entry->input)return;
+    POINT p{static_cast<short>(LOWORD(lparam)),static_cast<short>(HIWORD(lparam))};ScreenToClient(window,&p);
+    const float detents=static_cast<float>(GET_WHEEL_DELTA_WPARAM(wparam))/WHEEL_DELTA;
+    const int64_t now=AndroDosUptimeNanos();
+    AndroDosInputSendMouse(entry->input,8,0,now,now,static_cast<float>(p.x),static_cast<float>(p.y),horizontal?0:detents,horizontal?detents:0);  // ACTION_SCROLL
 }
 // WM_CHAR carries UTF-16 from the active Windows keyboard layout (Hebrew
 // included); a surrogate pair arrives as two messages. Control characters
@@ -882,16 +924,17 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
     // Desktop focus is the window's input focus (the dispatcher's FocusEvent).
     case WM_SETFOCUS:if(auto* entry=entry_of(window))AndroDosInputSendFocus(entry->input,true);return 0;
     case WM_KILLFOCUS:if(auto* entry=entry_of(window))AndroDosInputSendFocus(entry->input,false);return 0;
-    case WM_LBUTTONDOWN:SetCapture(window);send_touch(window,0,lparam);return 0;
-    case WM_MOUSEMOVE:if(wparam&MK_LBUTTON)send_touch(window,2,lparam);return 0;
+    case WM_LBUTTONDOWN:hover_exit(window);SetCapture(window);send_touch(window,0,lparam);return 0;
+    case WM_MOUSEMOVE:if(wparam&MK_LBUTTON)send_touch(window,2,lparam);else hover_move(window,lparam);return 0;
     case WM_LBUTTONUP:send_touch(window,1,lparam);if(GetCapture()==window)ReleaseCapture();return 0;
     case WM_CAPTURECHANGED:if(auto* entry=entry_of(window);entry && entry->pressed)send_touch(window,3,0);return 0;
     case WM_PAINT:{PAINTSTRUCT paint{};HDC dc=BeginPaint(window,&paint);if(dc)paint_layer(window,dc);EndPaint(window,&paint);return 0;}
     case WM_PRINTCLIENT:paint_layer(window,reinterpret_cast<HDC>(wparam));return 0;
     case WM_ERASEBKGND:return 1;
-    // Closing from the desktop is the Back/finish path of a later A2 step;
-    // until then the window manager alone removes windows.
-    case WM_CLOSE:return 0;
+    case WM_CLOSE:request_close();return 0;  // the window goes when the activity is destroyed
+    case WM_MOUSELEAVE:hover_exit(window);return 0;
+    case WM_MOUSEWHEEL:wheel(window,wparam,lparam,false);return 0;
+    case WM_MOUSEHWHEEL:wheel(window,wparam,lparam,true);return 0;
     case kDestroyMessage:DestroyWindow(window);return 0;
     case kFocusMessage:{auto* entry=entry_of(window);return entry && AndroDosInputSendFocus(entry->input,wparam!=0)?1:0;}
     case kCountsMessage:if(auto* entry=entry_of(window))AndroDosInputCounts(entry->input,reinterpret_cast<uint64_t*>(lparam));return 0;
@@ -1043,6 +1086,26 @@ jboolean compositor_key(JNIEnv* env,jclass,jobject surface_control,jint vk) {
     const LPARAM press=1|(static_cast<LPARAM>(scan)<<16),release=press|(1LL<<30)|(1LL<<31);
     return PostMessageW(window,WM_KEYDOWN,static_cast<WPARAM>(vk),press) && PostMessageW(window,WM_KEYUP,static_cast<WPARAM>(vk),release)?JNI_TRUE:JNI_FALSE;
 }
+// HostCompositor.hover: the mouse moves to a client point (WM_MOUSEMOVE, no button).
+jboolean compositor_hover(JNIEnv* env,jclass,jobject surface_control,jint x,jint y) {
+    auto* layer=layer_from_java(env,surface_control);if(!layer)return JNI_FALSE;
+    HWND window=layer->state->window.load();if(!window)return JNI_FALSE;
+    return PostMessageW(window,WM_MOUSEMOVE,0,MAKELPARAM(x,y))?JNI_TRUE:JNI_FALSE;
+}
+// HostCompositor.wheel: the wheel turns at a client point (WM_MOUSEWHEEL,
+// screen coordinates, delta in 1/120 detents; negative towards the user).
+jboolean compositor_wheel(JNIEnv* env,jclass,jobject surface_control,jint x,jint y,jint delta) {
+    auto* layer=layer_from_java(env,surface_control);if(!layer)return JNI_FALSE;
+    HWND window=layer->state->window.load();if(!window)return JNI_FALSE;
+    POINT p{x,y};ClientToScreen(window,&p);
+    return PostMessageW(window,WM_MOUSEWHEEL,MAKEWPARAM(0,static_cast<short>(delta)),MAKELPARAM(p.x,p.y))?JNI_TRUE:JNI_FALSE;
+}
+// HostCompositor.close: the desktop asks the window to close (WM_CLOSE).
+jboolean compositor_close(JNIEnv* env,jclass,jobject surface_control) {
+    auto* layer=layer_from_java(env,surface_control);if(!layer)return JNI_FALSE;
+    HWND window=layer->state->window.load();if(!window)return JNI_FALSE;
+    return PostMessageW(window,WM_CLOSE,0,0)?JNI_TRUE:JNI_FALSE;
+}
 // HostCompositor.focus: the window manager gives or takes the window's input
 // focus (the dispatcher's FocusEvent), as when it focuses the top window.
 jboolean compositor_focus(JNIEnv* env,jclass,jobject surface_control,jboolean focused) {
@@ -1071,6 +1134,9 @@ JNINativeMethod compositor_methods[]={
     MAKE_JNI_NATIVE_METHOD("type","(Landroid/view/SurfaceControl;Ljava/lang/String;)Z",compositor_type),
     MAKE_JNI_NATIVE_METHOD("focus","(Landroid/view/SurfaceControl;Z)Z",compositor_focus),
     MAKE_JNI_NATIVE_METHOD("key","(Landroid/view/SurfaceControl;I)Z",compositor_key),
+    MAKE_JNI_NATIVE_METHOD("hover","(Landroid/view/SurfaceControl;II)Z",compositor_hover),
+    MAKE_JNI_NATIVE_METHOD("wheel","(Landroid/view/SurfaceControl;III)Z",compositor_wheel),
+    MAKE_JNI_NATIVE_METHOD("close","(Landroid/view/SurfaceControl;)Z",compositor_close),
     MAKE_JNI_NATIVE_METHOD("frames","(Landroid/view/SurfaceControl;)J",compositor_frames),
     MAKE_JNI_NATIVE_METHOD("inputCounts","(Landroid/view/SurfaceControl;)[J",compositor_input_counts),
     MAKE_JNI_NATIVE_METHOD("dismiss","(Landroid/view/SurfaceControl;)V",compositor_dismiss),
@@ -1128,5 +1194,8 @@ bool AndroDosRegisterHostCompositor(JNIEnv* env) {
     auto ime=env->FindClass("com/androdos/host/HostInputMethodManager");if(!ime)return false;
     ime_class=static_cast<jclass>(env->NewGlobalRef(ime));env->DeleteLocalRef(ime);if(!ime_class)return false;
     ime_typed=env->GetStaticMethodID(ime_class,"typed","(Ljava/lang/String;)Z");if(!ime_typed)return false;
+    auto launcher=env->FindClass("com/androdos/host/HostActivityLauncher");if(!launcher)return false;
+    launcher_class=static_cast<jclass>(env->NewGlobalRef(launcher));env->DeleteLocalRef(launcher);if(!launcher_class)return false;
+    launcher_close=env->GetStaticMethodID(launcher_class,"windowCloseRequested","()V");if(!launcher_close)return false;
     return register_class(env,"com/androdos/host/HostCompositor",compositor_methods,sizeof(compositor_methods)/sizeof(compositor_methods[0]));
 }

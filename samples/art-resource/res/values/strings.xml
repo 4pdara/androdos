@@ -5,4 +5,5 @@
   <item name="greeting" type="id" />
   <item name="increment" type="id" />
   <item name="entry" type="id" />
+  <item name="scroll" type="id" />
 </resources>

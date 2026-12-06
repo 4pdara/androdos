@@ -127,6 +127,14 @@ bool AndroDosRunActivityHost(JNIEnv* env,const char* apk,int mode,bool* lifecycl
         auto keys_method=env->GetStaticMethodID(launcher,"windowKeysVerified","()Z");ACTIVITY_CHECK(keys_method);
         const bool keyed=env->CallStaticBooleanMethodA(launcher,keys_method,nullptr);ACTIVITY_CHECK(!env->ExceptionCheck());
         if(keyed)stage("Original-window-keys-handled");
+        // A2 pointer: hover over the button, the wheel scrolling the view, and
+        // the desktop's close finishing the activity.
+        auto pointer_method=env->GetStaticMethodID(launcher,"windowPointerVerified","()Z");ACTIVITY_CHECK(pointer_method);
+        if(env->CallStaticBooleanMethodA(launcher,pointer_method,nullptr))stage("Original-window-hover-and-wheel");
+        ACTIVITY_CHECK(!env->ExceptionCheck());
+        auto close_method=env->GetStaticMethodID(launcher,"windowCloseVerified","()Z");ACTIVITY_CHECK(close_method);
+        if(env->CallStaticBooleanMethodA(launcher,close_method,nullptr))stage("Original-window-closed");
+        ACTIVITY_CHECK(!env->ExceptionCheck());
     }
     if(mode==3) {
         // A3: the app restarted over its saved data shows the saved state.

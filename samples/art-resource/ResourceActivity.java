@@ -42,6 +42,13 @@ public final class ResourceActivity extends android.app.Activity {
         root.addView(greeting);
         root.addView(increment);
         root.addView(entry);
-        setContentView(root);
+        // Content taller than the window, so the mouse wheel scrolls it.
+        android.view.View spacer = new android.view.View(this);
+        root.addView(spacer, new android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, 2400));
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.setId(R.id.scroll);
+        scroll.addView(root);
+        setContentView(scroll);
     }
 }

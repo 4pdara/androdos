@@ -34,6 +34,15 @@ final class HostCompositor {
     /** Posts a key press and release (a Windows virtual-key code) to the layer's window. */
     static native boolean key(SurfaceControl layer, int virtualKey);
 
+    /** Posts a mouse move without buttons to a client point of the layer's window. */
+    static native boolean hover(SurfaceControl layer, int x, int y);
+
+    /** Posts a wheel turn (1/120 detents, negative towards the user) at a client point. */
+    static native boolean wheel(SurfaceControl layer, int x, int y, int delta);
+
+    /** Posts the desktop's close request (WM_CLOSE) to the layer's window. */
+    static native boolean close(SurfaceControl layer);
+
     /** Gives ({@code true}) or takes the window's input focus (a FocusEvent). */
     static native boolean focus(SurfaceControl layer, boolean focused);
 
