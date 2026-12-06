@@ -83,6 +83,17 @@ setup. Do not reopen the direction without the owner.
   (`os_bootstrap.cpp`) and the `/data` guest mount (`guest_system_path.hpp`,
   mapped to ANDROID_DATA). The jobs of that run ended as cancelled only
   because the Markor step hit the 8-minute job limit (now 30 with `app_probe`).
+- **M2 acceptance passed with Markor** (run 47676078972 at 8cc4e0e,
+  `docs/validation/windows-markor-m2-acceptance-2026-12-06.json`): on Windows
+  2022/2025, driven from outside, Markor creates a note with Hebrew text,
+  saves it, and reopens it in a second run and in a third run after the
+  profile registration was deleted (the restart simulation). The test reads
+  the file from outside and finds exactly the typed text. Built for it:
+  child-window composition (dialogs dimmed and blended over their activity,
+  modal touch routing), the window manager's child layout, surface insets,
+  FileObserver, trust/notification services, the AnimatedVectorDrawable and
+  PathParser JNI, and `/storage/emulated/0` as a guest mount. Open: a real
+  Windows reboot, a CJK font, Hebrew weight (fixed in 9d3de21, to verify).
 - **Markor runs on Windows** (run 47660520600 at 193b43b, the whole run
   green on 2022/2025, `docs/validation/windows-markor-first-run-2026-12-06.json`
   with the screenshot): the published F-Droid Markor 164 reaches its
