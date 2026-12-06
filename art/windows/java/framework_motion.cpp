@@ -319,6 +319,13 @@ jfloat motion_get_raw_axis(JNIEnv* env,jclass,jlong p,jint axis,jint pointer,jin
 jfloat motion_get_axis(JNIEnv* env,jclass,jlong p,jint axis,jint pointer,jint history){return axis_common(env,p,axis,pointer,history,false);}
 bool matrix_values(JNIEnv* env,jobject matrix,Transform& out) {
     if(!matrix){throw_new(env,"java/lang/NullPointerException","matrix");return false;}
+    // Resolved on first use: looking the method up initializes Matrix, whose
+    // natives the resource module registers after the engine's.
+    if(!matrix_get_values) {
+        auto type=env->GetObjectClass(matrix);if(!type)return false;
+        matrix_get_values=env->GetMethodID(type,"getValues","([F)V");env->DeleteLocalRef(type);
+        if(!matrix_get_values)return false;
+    }
     auto values=env->NewFloatArray(9);if(!values)return false;
     env->CallVoidMethod(matrix,matrix_get_values,values);
     if(!env->ExceptionCheck())env->GetFloatArrayRegion(values,0,9,out.m.data());
@@ -535,7 +542,5 @@ bool AndroDosRegisterFrameworkMotion(JNIEnv* env) {
     auto properties=env->FindClass("android/view/MotionEvent$PointerProperties");if(!properties)return false;
     properties_class={env->GetFieldID(properties,"id","I"),env->GetFieldID(properties,"toolType","I")};
     env->DeleteLocalRef(properties);
-    auto matrix=env->FindClass("android/graphics/Matrix");if(!matrix)return false;
-    matrix_get_values=env->GetMethodID(matrix,"getValues","([F)V");env->DeleteLocalRef(matrix);
-    return motion.obtain && motion.native_ptr && matrix_get_values && coords_class.resampled && properties_class.tool_type && !env->ExceptionCheck();
+    return motion.obtain && motion.native_ptr && coords_class.resampled && properties_class.tool_type && !env->ExceptionCheck();
 }
