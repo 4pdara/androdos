@@ -159,7 +159,7 @@
 -    { "nativeChanges", "(J)J", (void*) nativeChanges },
 -    { "nativeTotalChanges", "(J)J", (void*) nativeTotalChanges },
 +    MAKE_JNI_NATIVE_METHOD("nativeOpen", "(Ljava/lang/String;ILjava/lang/String;ZZII)J", nativeOpen),
-+    MAKE_JNI_NATIVE_METHOD("nativeClose", "(JZ)V", static_cast<void(*)(JNIEnv*,jclass,jlong,jboolean)>(nativeClose)),
++    MAKE_JNI_NATIVE_METHOD("nativeClose", "(JZ)V", nativeClose),
 +    MAKE_JNI_NATIVE_METHOD("nativeRegisterCustomScalarFunction", "(JLjava/lang/String;Ljava/util/function/UnaryOperator;)V", nativeRegisterCustomScalarFunction),
 +    MAKE_JNI_NATIVE_METHOD("nativeRegisterCustomAggregateFunction", "(JLjava/lang/String;Ljava/util/function/BinaryOperator;)V", nativeRegisterCustomAggregateFunction),
 +    MAKE_JNI_NATIVE_METHOD("nativeRegisterLocalizedCollators", "(JLjava/lang/String;)V", nativeRegisterLocalizedCollators),
