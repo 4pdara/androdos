@@ -141,9 +141,10 @@ def product_run(engine,runtime,apk,framework,out):
             require(record['saved']=='clicks=%d'%number,'run %d: the app did not save count %d'%(number,number))
             require(proof['data_existing'] is (number>1) and proof['profile_created'] is (number!=2),'run %d: unexpected profile/data state'%number)
             require(proof.get('internet_capability') is internet,'run %d: unexpected network capability'%number)
-            if internet:require(record['network'] and record['network'].startswith('dns=') and ' http=200 body=example' in record['network']
+            if internet:require(record['network'] and record['network'].startswith('dns=') and ' tcp=HTTP/1.1 200' in record['network']
                 and ' https=200 body=example cipher=TLS_' in record['network'],'run %d: the app could not reach the network: %r'%(number,record['network']))
-            else:require(record['network'] and 'error=' in record['network'] and ' http=' not in record['network'],'run %d: network reached without the capability: %r'%(number,record['network']))
+            else:require(record['network'] and 'error=' in record['network'] and ' tcp=' not in record['network'] and ' https=' not in record['network'],
+                'run %d: network reached without the capability: %r'%(number,record['network']))
         require(len({r['proof']['profile_sid'] for r in runs})==1,'The app SID changed between runs')
         # Runs 2 and 3 start showing the restored count, so their first frame
         # differs from the first run's (the plain greeting).

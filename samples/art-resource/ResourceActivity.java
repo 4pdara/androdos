@@ -59,7 +59,7 @@ public final class ResourceActivity extends android.app.Activity {
         scroll.addView(root);
         setContentView(scroll);
         // A7: the network as an app sees it, written to a private file: DNS
-        // through InetAddress, an HTTP GET through HttpURLConnection, then
+        // through InetAddress, a TCP connection through java.net.Socket, then
         // HTTPS through HttpsURLConnection (TLS and certificate checks).
         // Without network access the engine grants (the AppContainer's
         // internetClient capability) Windows must refuse it.
@@ -69,18 +69,18 @@ public final class ResourceActivity extends android.app.Activity {
                 try {
                     java.net.InetAddress[] addresses = java.net.InetAddress.getAllByName("example.com");
                     result.append("dns=").append(addresses.length);
-                    java.net.HttpURLConnection connection =
-                            (java.net.HttpURLConnection) new java.net.URL("http://example.com/").openConnection();
-                    connection.setConnectTimeout(20000);
-                    connection.setReadTimeout(20000);
-                    int code = connection.getResponseCode();
-                    java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
-                    try (java.io.InputStream in = connection.getInputStream()) {
-                        byte[] buffer = new byte[4096];
-                        for (int n; (n = in.read(buffer)) > 0; ) body.write(buffer, 0, n);
+                    // A TCP connection through java.net.Socket (HTTP/1.1 by
+                    // hand: cleartext HttpURLConnection is refused by the
+                    // app's network security policy, as on Android 9+).
+                    try (java.net.Socket socket = new java.net.Socket()) {
+                        socket.connect(new java.net.InetSocketAddress(addresses[0], 80), 20000);
+                        socket.setSoTimeout(20000);
+                        socket.getOutputStream().write("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n"
+                                .getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+                        java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(
+                                socket.getInputStream(), java.nio.charset.StandardCharsets.US_ASCII));
+                        result.append(" tcp=").append(reader.readLine());
                     }
-                    String text = new String(body.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
-                    result.append(" http=").append(code).append(" body=").append(text.contains("Example Domain") ? "example" : "other");
                     // HTTPS: TLS by Conscrypt (BoringSSL), the server checked
                     // against Android's CA certificates.
                     javax.net.ssl.HttpsURLConnection secure =
