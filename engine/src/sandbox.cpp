@@ -7,6 +7,7 @@
 #include <sddl.h>
 #include <aclapi.h>
 #include <bcrypt.h>
+#include <psapi.h>
 #include <algorithm>
 #include <array>
 #include <barrier>
@@ -593,7 +594,7 @@ public:
 };
 // Resources the last child used (its job's accounting): peak memory of the
 // process, CPU time, and how long it ran. Recorded by run-app's proof.
-struct ChildUsage { uint64_t peak_memory = 0, cpu_user_ms = 0, cpu_kernel_ms = 0, wall_ms = 0; };
+struct ChildUsage { uint64_t peak_memory = 0, peak_working_set = 0, cpu_user_ms = 0, cpu_kernel_ms = 0, wall_ms = 0; };
 static ChildUsage last_usage;
 static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, const fs::path& own,
                              const fs::path& host, const fs::path& peer, const Profile* profile, HANDLE unlisted,
@@ -690,6 +691,10 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
                 last_usage.cpu_user_ms = static_cast<uint64_t>(cpu.TotalUserTime.QuadPart / 10000);
                 last_usage.cpu_kernel_ms = static_cast<uint64_t>(cpu.TotalKernelTime.QuadPart / 10000);
             }
+            // Peak committed memory (above) counts reservations the runtime
+            // commits up front; the peak working set is the RAM it really used.
+            PROCESS_MEMORY_COUNTERS counters{};counters.cb = sizeof(counters);
+            if (K32GetProcessMemoryInfo(process.get(), &counters, sizeof(counters))) last_usage.peak_working_set = counters.PeakWorkingSetSize;
             FILETIME created{}, exited{}, kernel{}, user{};
             if (GetProcessTimes(process.get(), &created, &exited, &kernel, &user)) {
                 auto ticks = [](FILETIME t) { return (static_cast<uint64_t>(t.dwHighDateTime) << 32) | t.dwLowDateTime; };
@@ -1009,7 +1014,8 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
         << ",\"app_ran_and_closed\":" << (f.lifecycle_called ? "true" : "false")
         << ",\"vm_destroyed\":" << (f.vm_destroyed ? "true" : "false")
         << ",\"internet_capability\":" << (internet ? "true" : "false")
-        << ",\"peak_memory_bytes\":" << last_usage.peak_memory << ",\"cpu_user_ms\":" << last_usage.cpu_user_ms
+        << ",\"peak_memory_bytes\":" << last_usage.peak_memory << ",\"peak_working_set_bytes\":" << last_usage.peak_working_set
+        << ",\"cpu_user_ms\":" << last_usage.cpu_user_ms
         << ",\"cpu_kernel_ms\":" << last_usage.cpu_kernel_ms << ",\"wall_ms\":" << last_usage.wall_ms << "}\n";
     return passed ? 0 : 1;
 #endif

@@ -96,7 +96,7 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui):
     except ValueError:proof=None
     record['proof']=proof
     # Resources (measurement, A6): peak memory and CPU of the app process.
-    if proof:record['resources']={'peak_memory_mb':round(proof.get('peak_memory_bytes',0)/1048576,1),
+    if proof:record['resources']={'peak_memory_mb':round(proof.get('peak_memory_bytes',0)/1048576,1),'peak_working_set_mb':round(proof.get('peak_working_set_bytes',0)/1048576,1),
         'cpu_ms':proof.get('cpu_user_ms',0)+proof.get('cpu_kernel_ms',0),'wall_ms':proof.get('wall_ms'),'window_seconds':record.get('window_seconds')}
     record['passed']=bool(proc.returncode==0 and proof and proof.get('passed') is True and proof.get('app_ran_and_closed') is True
         and proof.get('appcontainer')==1 and proof.get('host_read')==-5 and record.get('colors',0)>2

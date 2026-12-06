@@ -1,0 +1,128 @@
+{
+  "run": 47717529343,
+  "commit": "16f24b5",
+  "date": "2026-12-07",
+  "kind": "resource baseline (measurement, A6); interpreter-only ART, CPU rendering",
+  "hosts": {
+    "windows-2022": {
+      "fixture_product_runs": [
+        {
+          "peak_memory_mb": 1021.5,
+          "cpu_ms": 2140,
+          "wall_ms": 14511,
+          "window_seconds": 3.4
+        },
+        {
+          "peak_memory_mb": 1023.6,
+          "cpu_ms": 2218,
+          "wall_ms": 12615,
+          "window_seconds": 3.6
+        },
+        {
+          "peak_memory_mb": 1023.3,
+          "cpu_ms": 2218,
+          "wall_ms": 12609,
+          "window_seconds": 3.6
+        }
+      ],
+      "runtime_mb": 75.7,
+      "markor_runs": [
+        {
+          "run": 1,
+          "restart": false,
+          "window_seconds": 4.1,
+          "resources": {
+            "peak_memory_mb": 1077.6,
+            "cpu_ms": 8062,
+            "wall_ms": 132886,
+            "window_seconds": 4.1
+          }
+        },
+        {
+          "run": 2,
+          "restart": false,
+          "window_seconds": 4.4,
+          "resources": {
+            "peak_memory_mb": 1052.3,
+            "cpu_ms": 3421,
+            "wall_ms": 94053,
+            "window_seconds": 4.4
+          }
+        },
+        {
+          "run": 3,
+          "restart": true,
+          "window_seconds": 4.1,
+          "resources": {
+            "peak_memory_mb": 1052.3,
+            "cpu_ms": 3312,
+            "wall_ms": 94051,
+            "window_seconds": 4.1
+          }
+        }
+      ]
+    },
+    "windows-2025": {
+      "fixture_product_runs": [
+        {
+          "peak_memory_mb": 1020.5,
+          "cpu_ms": 1796,
+          "wall_ms": 11470,
+          "window_seconds": 3.6
+        },
+        {
+          "peak_memory_mb": 1023.6,
+          "cpu_ms": 1906,
+          "wall_ms": 12228,
+          "window_seconds": 3.6
+        },
+        {
+          "peak_memory_mb": 1023.6,
+          "cpu_ms": 1921,
+          "wall_ms": 12713,
+          "window_seconds": 3.8
+        }
+      ],
+      "runtime_mb": 75.7,
+      "markor_runs": [
+        {
+          "run": 1,
+          "restart": false,
+          "window_seconds": 4.1,
+          "resources": {
+            "peak_memory_mb": 1077.8,
+            "cpu_ms": 7843,
+            "wall_ms": 132294,
+            "window_seconds": 4.1
+          }
+        },
+        {
+          "run": 2,
+          "restart": false,
+          "window_seconds": 3.8,
+          "resources": {
+            "peak_memory_mb": 1052.4,
+            "cpu_ms": 2827,
+            "wall_ms": 93296,
+            "window_seconds": 3.8
+          }
+        },
+        {
+          "run": 3,
+          "restart": true,
+          "window_seconds": 3.8,
+          "resources": {
+            "peak_memory_mb": 1052.5,
+            "cpu_ms": 2812,
+            "wall_ms": 93293,
+            "window_seconds": 3.8
+          }
+        }
+      ]
+    }
+  },
+  "notes": [
+    "peak_memory_mb is the job peak committed memory (includes reservations ART commits up front); peak working set is measured from 0b11c23+ (next runs)",
+    "wall_ms includes the time the test driver keeps the window open"
+  ]
+}

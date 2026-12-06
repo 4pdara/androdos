@@ -157,7 +157,7 @@ def product_run(engine,runtime,apk,framework,out):
             proof=json.loads(output.get('stdout','') or 'null');record['proof']=proof;runs.append(record)
             # Resources (measurement, A6): the app process's peak memory and
             # CPU time from its job, the run's length, the time to the window.
-            if proof:record['resources']={'peak_memory_mb':round(proof.get('peak_memory_bytes',0)/1048576,1),'cpu_ms':proof.get('cpu_user_ms',0)+proof.get('cpu_kernel_ms',0),
+            if proof:record['resources']={'peak_memory_mb':round(proof.get('peak_memory_bytes',0)/1048576,1),'peak_working_set_mb':round(proof.get('peak_working_set_bytes',0)/1048576,1),'cpu_ms':proof.get('cpu_user_ms',0)+proof.get('cpu_kernel_ms',0),
                 'wall_ms':proof.get('wall_ms'),'window_seconds':record.get('window_seconds')}
             print(json.dumps({'product_run':record},ensure_ascii=False),flush=True)
             require(proc.returncode==0 and proof and proof['passed'] is True and proof['app_ran_and_closed'] is True,'run %d failed'%number)
