@@ -1,0 +1,90 @@
+{
+ "run": "https://github.com/4pdara/androdos/actions/runs/47660520600",
+ "qualification_commit": "193b43b",
+ "overall_run_conclusion": "success",
+ "scope": "M2 first step: the published Markor 2026.10.0 (F-Droid build, versionCode 164, pinned SHA-256) runs through run-app in its own AppContainer profile and data directory on Windows 2022 and 2025. Original ART and Framework: its Application and androidx providers start, MainActivity is created/started/resumed/paused, the host task launches its IntroActivity (startActivityForResult), which draws its first slide in Hebrew (he-IL, right to left) into a Win32 window; the window is captured from outside and closed, and the task ends through the original lifecycle. SecureRandom comes from the original Conscrypt (AndroidOpenSSL over BoringSSL, libjavacrypto built for Windows). Not yet shown: interaction with Markor (intro, editing, saving a note, reopening after a restart).",
+ "app": {
+  "id": "net.gsantner.markor",
+  "version_code": 164,
+  "apk_sha256": "c29412e02d03e4f0511746a1bcef48c6b73fc1f70c1024fbf04903b0b3f4c485"
+ },
+ "screenshot": "docs/validation/markor-intro-windows-2022-2026-12-06.png",
+ "hosts": {
+  "windows-2022": {
+   "app_passed": true,
+   "framework_passed": true,
+   "product_run_verified": true,
+   "window_seconds": 3.6,
+   "window_size": [
+    1280,
+    800
+   ],
+   "colors": 1730,
+   "window_bmp_sha256": "60df8968576bf41f6fd756d07ad827d30cf4ce799f41f84d28df14b59a940353",
+   "exit": 0,
+   "proof": {
+    "passed": true,
+    "appcontainer": 1,
+    "host_read": -5,
+    "app_ran_and_closed": true,
+    "vm_destroyed": true,
+    "profile": "AndroDos.App.net.gsantner.markor"
+   },
+   "lines": [
+    "ANDRODOS_APP_PROFILE=created",
+    "ANDRODOS_APP_DATA=new",
+    "ANDRODOS_FRAMEWORK_STAGE=App-process-services-ready",
+    "ANDRODOS_FRAMEWORK_STAGE=System-assets-and-fonts-prepared",
+    "ANDRODOS_ACTIVITY_STAGE=Prepare",
+    "ANDRODOS_ACTIVITY_STAGE=Original-PackageParser-and-host-services-ready",
+    "ANDRODOS_ACTIVITY_STAGE=Original-ActivityThread-constructed",
+    "ANDRODOS_ACTIVITY_STAGE=Original-ActivityThread-attached",
+    "ANDRODOS_ACTIVITY_STAGE=Main-Looper-finished",
+    "ANDRODOS_ACTIVITY_STAGE=App-ran-and-closed",
+    "ANDRODOS_ACTIVITY_STAGE=Framework-threads-quit"
+   ],
+   "security": [
+    "security providers=[AndroidNSSP AndroidOpenSSL BC CertPathProvider HarmonyJSSE] conscrypt=platform providers AndroidOpenSSL BC CertPathProvider HarmonyJSSE secureRandom=SHA1PRNG/AndroidOpenSSL"
+   ],
+   "report_sha256": "344f1c2d939416404c1db82a0582e8b419b497f1cb14e23aa581f7a5b607f15a"
+  },
+  "windows-2025": {
+   "app_passed": true,
+   "framework_passed": true,
+   "product_run_verified": true,
+   "window_seconds": 4.6,
+   "window_size": [
+    1280,
+    800
+   ],
+   "colors": 1730,
+   "window_bmp_sha256": "60df8968576bf41f6fd756d07ad827d30cf4ce799f41f84d28df14b59a940353",
+   "exit": 0,
+   "proof": {
+    "passed": true,
+    "appcontainer": 1,
+    "host_read": -5,
+    "app_ran_and_closed": true,
+    "vm_destroyed": true,
+    "profile": "AndroDos.App.net.gsantner.markor"
+   },
+   "lines": [
+    "ANDRODOS_APP_PROFILE=created",
+    "ANDRODOS_APP_DATA=new",
+    "ANDRODOS_FRAMEWORK_STAGE=App-process-services-ready",
+    "ANDRODOS_FRAMEWORK_STAGE=System-assets-and-fonts-prepared",
+    "ANDRODOS_ACTIVITY_STAGE=Prepare",
+    "ANDRODOS_ACTIVITY_STAGE=Original-PackageParser-and-host-services-ready",
+    "ANDRODOS_ACTIVITY_STAGE=Original-ActivityThread-constructed",
+    "ANDRODOS_ACTIVITY_STAGE=Original-ActivityThread-attached",
+    "ANDRODOS_ACTIVITY_STAGE=Main-Looper-finished",
+    "ANDRODOS_ACTIVITY_STAGE=App-ran-and-closed",
+    "ANDRODOS_ACTIVITY_STAGE=Framework-threads-quit"
+   ],
+   "security": [
+    "security providers=[AndroidNSSP AndroidOpenSSL BC CertPathProvider HarmonyJSSE] conscrypt=platform providers AndroidOpenSSL BC CertPathProvider HarmonyJSSE secureRandom=SHA1PRNG/AndroidOpenSSL"
+   ],
+   "report_sha256": "06de8f2fee03e6c33a992a24a6579ac1420e0af658f13a4a149e25cd5c52c4d5"
+  }
+ }
+}

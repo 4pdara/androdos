@@ -83,6 +83,15 @@ setup. Do not reopen the direction without the owner.
   (`os_bootstrap.cpp`) and the `/data` guest mount (`guest_system_path.hpp`,
   mapped to ANDROID_DATA). The jobs of that run ended as cancelled only
   because the Markor step hit the 8-minute job limit (now 30 with `app_probe`).
+- **Markor runs on Windows** (run 47660520600 at 193b43b, the whole run
+  green on 2022/2025, `docs/validation/windows-markor-first-run-2026-12-06.json`
+  with the screenshot): the published F-Droid Markor 164 reaches its
+  IntroActivity, which draws in Hebrew (RTL) in a Win32 window; closing it
+  ends the task. Conscrypt is the platform provider: `libjavacrypto.so`
+  (original BoringSSL and Conscrypt JNI, `conscrypt-windows-build.py`,
+  `windows-conscrypt-jni.patch`) and `HostSecurity` (Android's provider
+  order). Next for M2: drive Markor (intro, new note with Hebrew text, save,
+  reopen after a restart) with checks from outside the engine.
 - **M2 (Markor) in progress**: `scripts/app-windows-run.py`,
   `art/framework/app-probes.lock.json`, input `app_probe`. Added for real
   apps: `HostTask` (back stack, results, close), a package manager generated
