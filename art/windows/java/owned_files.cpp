@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 AndroDos contributors
-// Read-only regular-file handles owned by the hosted libcore service. Guest
-// descriptor integers never name CRT descriptors or raw Windows handles.
+// Regular-file handles owned by the hosted libcore service. Guest descriptor
+// integers never name CRT descriptors or raw Windows handles. Files open for
+// reading anywhere the AppContainer may read; writing (A3) opens, creates,
+// truncates and appends only where Windows grants the AppContainer write
+// access (its own data directory): the engine adds no rights, and every
+// denial is the operating system's.
 #include "windows_path.hpp"
 #include <nativehelper/jni_macros.h>
 #include <nativehelper/ScopedPrimitiveArray.h>
@@ -21,6 +25,7 @@ namespace {
 #undef ADR_OS_CONSTANT
 struct Entry {
     HANDLE handle=INVALID_HANDLE_VALUE;
+    bool writable=false,append=false;
     std::mutex position;
     std::atomic<bool> closing{false};
     std::atomic<jlong> owner{0};
@@ -90,7 +95,12 @@ jstring Linux_strerror(JNIEnv* env,jobject,jint number) {
     return env->NewStringUTF(message);
 }
 jobject Linux_open(JNIEnv* env,jobject,jstring name,jint flags,jint) {
-    if(flags&~(kO_CLOEXEC|kO_NOFOLLOW)){adr_java::errno_exception(env,"open read-only profile",kENOTSUP);return nullptr;}
+    const jint access=flags&kO_ACCMODE;
+    if((flags&~(kO_ACCMODE|kO_CLOEXEC|kO_NOFOLLOW|kO_CREAT|kO_EXCL|kO_TRUNC|kO_APPEND)) || (access!=kO_RDONLY && access!=kO_WRONLY && access!=kO_RDWR)) {
+        adr_java::errno_exception(env,"open flags",kENOTSUP);return nullptr;
+    }
+    const bool writing=access!=kO_RDONLY;
+    if(!writing && (flags&(kO_CREAT|kO_TRUNC|kO_APPEND))){adr_java::errno_exception(env,"open read-only creation",kEINVAL);return nullptr;}
     std::wstring path;if(!adr_java::path(env,name,path))return nullptr;
     const auto path_error=adr_java::absolute_path(path);
     if(path_error){io_error(env,"open path",path_error);return nullptr;}
@@ -101,9 +111,21 @@ jobject Linux_open(JNIEnv* env,jobject,jstring name,jint flags,jint) {
     // NUL/COM1. Callers never supply a raw Win32 device or extended namespace.
     path=L"\\\\?\\"+path;
     auto entry=std::make_shared<Entry>();
-    entry->handle=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,
-        FILE_FLAG_BACKUP_SEMANTICS|((flags&kO_NOFOLLOW)?FILE_FLAG_OPEN_REPARSE_POINT:0),nullptr);
-    if(entry->handle==INVALID_HANDLE_VALUE){io_error(env,"open",GetLastError());return nullptr;}
+    DWORD rights=access==kO_RDONLY?GENERIC_READ:access==kO_WRONLY?GENERIC_WRITE:GENERIC_READ|GENERIC_WRITE;
+    DWORD disposition=OPEN_EXISTING;
+    if((flags&kO_CREAT) && (flags&kO_EXCL))disposition=CREATE_NEW;
+    else if((flags&kO_CREAT) && (flags&kO_TRUNC))disposition=CREATE_ALWAYS;
+    else if(flags&kO_CREAT)disposition=OPEN_ALWAYS;
+    else if(flags&kO_TRUNC)disposition=TRUNCATE_EXISTING;
+    entry->writable=writing;entry->append=(flags&kO_APPEND)!=0;
+    entry->handle=CreateFileW(path.c_str(),rights,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,disposition,
+        FILE_ATTRIBUTE_NORMAL|(writing?0:FILE_FLAG_BACKUP_SEMANTICS)|((flags&kO_NOFOLLOW)?FILE_FLAG_OPEN_REPARSE_POINT:0),nullptr);
+    if(entry->handle==INVALID_HANDLE_VALUE) {
+        const auto code=GetLastError();
+        if(code==ERROR_FILE_EXISTS || code==ERROR_ALREADY_EXISTS)adr_java::errno_exception(env,"open",kEEXIST);
+        else io_error(env,"open",code);
+        return nullptr;
+    }
     if(GetFileType(entry->handle)!=FILE_TYPE_DISK){adr_java::errno_exception(env,"open regular file",kENOTSUP);return nullptr;}
     BY_HANDLE_FILE_INFORMATION info{};
     if(!GetFileInformationByHandle(entry->handle,&info)){io_error(env,"open metadata",GetLastError());return nullptr;}
@@ -165,6 +187,54 @@ jint read_file(JNIEnv* env,jobject fd,jobject data,jint offset,jint count,bool p
     return static_cast<jint>(received);
 }
 jint Linux_readBytes(JNIEnv* env,jobject,jobject fd,jobject data,jint offset,jint count){return read_file(env,fd,data,offset,count,false,0);}
+// Writes to a descriptor opened for writing (O_APPEND writes at the end).
+jint write_file(JNIEnv* env,jobject fd,jobject data,jint offset,jint count,bool positioned,jlong position) {
+    if(!data){jniThrowNullPointerException(env,"write buffer");return -1;}
+    if(positioned && position<0){adr_java::errno_exception(env,"pwrite",kEINVAL);return -1;}
+    auto bytes_class=env->FindClass("[B");if(!bytes_class)return -1;
+    jlong capacity=-1;
+    if(env->IsInstanceOf(data,bytes_class))capacity=env->GetArrayLength(static_cast<jarray>(data));
+    else {
+        auto buffer_class=env->FindClass("java/nio/ByteBuffer");if(!buffer_class)return -1;
+        if(env->IsInstanceOf(data,buffer_class))capacity=env->GetDirectBufferCapacity(data);
+        env->DeleteLocalRef(buffer_class);
+    }
+    env->DeleteLocalRef(bytes_class);if(env->ExceptionCheck())return -1;
+    if(capacity<0 || offset<0 || count<0 || static_cast<jlong>(offset)+count>capacity) {
+        jniThrowException(env,"java/lang/ArrayIndexOutOfBoundsException","Invalid owned write buffer range");return -1;
+    }
+    auto entry=lookup(env,fd,positioned?"pwrite":"write");if(!entry)return -1;
+    if(!entry->writable){adr_java::errno_exception(env,"write",kEBADF);return -1;}
+    if(count==0)return 0;
+    ScopedBytesRO bytes(env,data);if(!bytes.get())return -1;
+    std::lock_guard<std::mutex> guard(entry->position);
+    if(entry->closing.load(std::memory_order_acquire)){adr_java::errno_exception(env,"write",kEBADF);return -1;}
+    LARGE_INTEGER zero{},saved{},target{};target.QuadPart=position;
+    if(positioned && (!SetFilePointerEx(entry->handle,zero,&saved,FILE_CURRENT) || !SetFilePointerEx(entry->handle,target,nullptr,FILE_BEGIN))) {
+        io_error(env,"pwrite position",GetLastError());return -1;
+    }
+    if(!positioned && entry->append && !SetFilePointerEx(entry->handle,zero,nullptr,FILE_END)){io_error(env,"append position",GetLastError());return -1;}
+    DWORD written=0;const bool okay=WriteFile(entry->handle,bytes.get()+offset,static_cast<DWORD>(std::min(count,1024*1024)),&written,nullptr)!=FALSE;
+    const auto error=okay?ERROR_SUCCESS:GetLastError();
+    if(positioned && !SetFilePointerEx(entry->handle,saved,nullptr,FILE_BEGIN)){io_error(env,"pwrite restore position",GetLastError());return -1;}
+    if(!okay){io_error(env,positioned?"pwrite":"write",error);return -1;}
+    return static_cast<jint>(written);
+}
+jint Linux_pwriteBytes(JNIEnv* env,jobject,jobject fd,jobject data,jint offset,jint count,jlong position){return write_file(env,fd,data,offset,count,true,position);}
+void flush_file(JNIEnv* env,jobject fd,const char* operation) {
+    auto entry=lookup(env,fd,operation);if(!entry)return;
+    // fsync on a read-only descriptor succeeds on Linux; Windows needs write access.
+    if(entry->writable && !FlushFileBuffers(entry->handle))io_error(env,operation,GetLastError());
+}
+void Linux_fsync(JNIEnv* env,jobject,jobject fd){flush_file(env,fd,"fsync");}
+void Linux_fdatasync(JNIEnv* env,jobject,jobject fd){flush_file(env,fd,"fdatasync");}
+void Linux_ftruncate(JNIEnv* env,jobject,jobject fd,jlong length) {
+    if(length<0){adr_java::errno_exception(env,"ftruncate",kEINVAL);return;}
+    auto entry=lookup(env,fd,"ftruncate");if(!entry)return;
+    if(!entry->writable){adr_java::errno_exception(env,"ftruncate",kEINVAL);return;}
+    FILE_END_OF_FILE_INFO end{};end.EndOfFile.QuadPart=length;
+    if(!SetFileInformationByHandle(entry->handle,FileEndOfFileInfo,&end,sizeof(end)))io_error(env,"ftruncate",GetLastError());
+}
 jint Linux_preadBytes(JNIEnv* env,jobject,jobject fd,jobject data,jint offset,jint count,jlong position){return read_file(env,fd,data,offset,count,true,position);}
 void signal_close(JNIEnv* env,jclass,jobject fd) {
     auto field=descriptor_field(env,fd);if(!field)return;
@@ -323,9 +393,17 @@ JNINativeMethod methods[]={
     NATIVE_METHOD(Linux,lseek,"(Ljava/io/FileDescriptor;JI)J"),
     NATIVE_METHOD(Linux,readBytes,"(Ljava/io/FileDescriptor;Ljava/lang/Object;II)I"),
     NATIVE_METHOD(Linux,preadBytes,"(Ljava/io/FileDescriptor;Ljava/lang/Object;IIJ)I"),
+    NATIVE_METHOD(Linux,pwriteBytes,"(Ljava/io/FileDescriptor;Ljava/lang/Object;IIJ)I"),
+    NATIVE_METHOD(Linux,fsync,"(Ljava/io/FileDescriptor;)V"),
+    NATIVE_METHOD(Linux,fdatasync,"(Ljava/io/FileDescriptor;)V"),
+    NATIVE_METHOD(Linux,ftruncate,"(Ljava/io/FileDescriptor;J)V"),
     NATIVE_METHOD(Linux,close,"(Ljava/io/FileDescriptor;)V")
 };
 }
+// Writes and syncs on owned descriptors for the standard-stream and
+// FileDescriptor natives registered elsewhere.
+jint AndroDosOwnedWriteBytes(JNIEnv* env,jobject fd,jobject data,jint offset,jint count){return write_file(env,fd,data,offset,count,false,0);}
+void AndroDosOwnedSync(JNIEnv* env,jobject fd){flush_file(env,fd,"sync");}
 void AndroDosRegisterOwnedFiles(JNIEnv* env) {
     jniRegisterNativeMethods(env,"libcore/io/Linux",methods,NELEM(methods));
     JNINativeMethod monitor[]={MAKE_JNI_NATIVE_METHOD("signalBlockedThreads","(Ljava/io/FileDescriptor;)V",signal_close)};

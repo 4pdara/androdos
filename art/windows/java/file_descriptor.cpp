@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <io.h>
+void AndroDosOwnedSync(JNIEnv*,jobject);
 namespace {
 jfieldID descriptor;
 jboolean FileDescriptor_getAppend(jint) {return JNI_FALSE;}
@@ -15,7 +16,9 @@ jboolean FileDescriptor_getAppend(jint) {return JNI_FALSE;}
 jboolean FileDescriptor_isSocket(jint) {return JNI_FALSE;}
 void FileDescriptor_sync(JNIEnv* env,jobject object) {
     int fd=env->GetIntField(object,descriptor);
-    if(fd<0 || fd>2 || _get_osfhandle(fd)==-1) {
+    // Owned files (descriptors from 64): flush their Windows handle.
+    if(fd>2){AndroDosOwnedSync(env,object);if(env->ExceptionCheck()){env->ExceptionClear();jniThrowException(env,"java/io/SyncFailedException","Owned file sync failed");}return;}
+    if(fd<0 || _get_osfhandle(fd)==-1) {
         jniThrowException(env,"java/io/SyncFailedException","Sync is unavailable for the read-only owned-file profile");return;
     }
     if(_commit(fd)!=0)jniThrowException(env,"java/io/SyncFailedException","Windows CRT commit failed");

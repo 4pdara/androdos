@@ -1,5 +1,6 @@
-// Read-only metadata/path services for the hosted bootstrap. Mutation and
-// arbitrary stream operations are not registered by this profile.
+// Metadata/path services for the hosted bootstrap. Mutation (A3) is limited to
+// what Windows lets the AppContainer do: only its own data directory is
+// writable, so creating, timestamping or protecting files elsewhere fails.
 #include "windows_path.hpp"
 #include <nativehelper/jni_macros.h>
 #include <cstdio>
@@ -148,8 +149,80 @@ jstring UnixFileSystem_canonicalize0(JNIEnv* env,jobject,jstring name,jboolean) 
     for(auto& c:full)if(c==L'\\')c=L'/';
     return env->NewString(reinterpret_cast<const jchar*>(full.data()),static_cast<jsize>(full.size()));
 }
+// The absolute disk path of a java.io.File, or false (no exception: these
+// natives report failure as false, as the original does).
+bool file_path(JNIEnv* env,jobject file,std::wstring& path) {
+    if(!file)return false;
+    auto type=env->FindClass("java/io/File");if(!type)return false;
+    auto field=env->GetFieldID(type,"path","Ljava/lang/String;");env->DeleteLocalRef(type);if(!field)return false;
+    auto name=static_cast<jstring>(env->GetObjectField(file,field));if(!name)return false;
+    const bool valid=adr_java::path(env,name,path);env->DeleteLocalRef(name);
+    if(!valid){env->ExceptionClear();return false;}
+    if(adr_java::absolute_path(path) || path.size()<3 || !iswalpha(path[0]) || path[1]!=L':' || path[2]!=L'\\')return false;
+    path=L"\\\\?\\"+path;return true;
+}
+jboolean UnixFileSystem_createDirectory0(JNIEnv* env,jobject,jobject file) {
+    std::wstring path;return file_path(env,file,path) && CreateDirectoryW(path.c_str(),nullptr)?JNI_TRUE:JNI_FALSE;
+}
+// Creates the file only if it does not exist (false if it does); other
+// failures are IOExceptions, as in the original.
+jboolean UnixFileSystem_createFileExclusively0(JNIEnv* env,jobject,jstring name) {
+    std::wstring path;if(!adr_java::path(env,name,path))return JNI_FALSE;
+    if(adr_java::absolute_path(path) || path.size()<3 || !iswalpha(path[0]) || path[1]!=L':' || path[2]!=L'\\') {
+        jniThrowException(env,"java/io/IOException","Unsupported path namespace");return JNI_FALSE;
+    }
+    path=L"\\\\?\\"+path;
+    HANDLE handle=CreateFileW(path.c_str(),GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
+    if(handle!=INVALID_HANDLE_VALUE){CloseHandle(handle);return JNI_TRUE;}
+    const auto code=GetLastError();
+    if(code==ERROR_FILE_EXISTS || code==ERROR_ALREADY_EXISTS)return JNI_FALSE;
+    char message[80]{};std::snprintf(message,sizeof(message),"Windows create error %lu",code);
+    jniThrowException(env,"java/io/IOException",message);return JNI_FALSE;
+}
+constexpr jlong kEpochTicks=116444736000000000LL;  // 1601 to 1970 in 100 ns
+jlong UnixFileSystem_getLastModifiedTime0(JNIEnv* env,jobject,jobject file) {
+    std::wstring path;if(!file_path(env,file,path))return 0;
+    WIN32_FILE_ATTRIBUTE_DATA data{};if(!GetFileAttributesExW(path.c_str(),GetFileExInfoStandard,&data))return 0;
+    return (file_ticks(data.ftLastWriteTime)-kEpochTicks)/10000;
+}
+jboolean UnixFileSystem_setLastModifiedTime0(JNIEnv* env,jobject,jobject file,jlong millis) {
+    std::wstring path;if(!file_path(env,file,path))return JNI_FALSE;
+    adr_java::File handle;handle.handle=CreateFileW(path.c_str(),FILE_WRITE_ATTRIBUTES,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
+        nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS,nullptr);
+    if(handle.handle==INVALID_HANDLE_VALUE)return JNI_FALSE;
+    ULARGE_INTEGER ticks{};ticks.QuadPart=static_cast<ULONGLONG>(millis*10000+kEpochTicks);
+    FILETIME written{ticks.LowPart,ticks.HighPart};
+    return SetFileTime(handle.handle,nullptr,nullptr,&written)?JNI_TRUE:JNI_FALSE;
+}
+// POSIX permission bits do not exist on Windows; access comes from the ACL
+// the AppContainer inherits. Write permission maps to the read-only
+// attribute; read and execute stay as the ACL grants them.
+jboolean UnixFileSystem_setPermission0(JNIEnv* env,jobject,jobject file,jint access,jboolean enable,jboolean) {
+    std::wstring path;if(!file_path(env,file,path))return JNI_FALSE;
+    const auto attributes=GetFileAttributesW(path.c_str());if(attributes==INVALID_FILE_ATTRIBUTES)return JNI_FALSE;
+    if(!(access&2))return JNI_TRUE;  // ACCESS_WRITE
+    const DWORD updated=enable?(attributes&~FILE_ATTRIBUTE_READONLY):(attributes|FILE_ATTRIBUTE_READONLY);
+    return updated==attributes || SetFileAttributesW(path.c_str(),updated&~FILE_ATTRIBUTE_DIRECTORY)?JNI_TRUE:JNI_FALSE;
+}
+jboolean UnixFileSystem_setReadOnly0(JNIEnv* env,jobject self,jobject file){return UnixFileSystem_setPermission0(env,self,file,2,JNI_FALSE,JNI_TRUE);}
+// SPACE_TOTAL 0, SPACE_FREE 1, SPACE_USABLE 2.
+jlong UnixFileSystem_getSpace0(JNIEnv* env,jobject,jobject file,jint kind) {
+    std::wstring path;if(!file_path(env,file,path))return 0;
+    ULARGE_INTEGER available{},total{},free{};
+    if(!GetDiskFreeSpaceExW(path.c_str(),&available,&total,&free))return 0;
+    return static_cast<jlong>(kind==0?total.QuadPart:kind==1?free.QuadPart:available.QuadPart);
+}
+jlong UnixFileSystem_getNameMax0(JNIEnv*,jobject,jstring){return 255;}
 JNINativeMethod methods[]={
     NATIVE_METHOD(UnixFileSystem,initIDs,"()V"),
+    NATIVE_METHOD(UnixFileSystem,createDirectory0,"(Ljava/io/File;)Z"),
+    NATIVE_METHOD(UnixFileSystem,createFileExclusively0,"(Ljava/lang/String;)Z"),
+    NATIVE_METHOD(UnixFileSystem,getLastModifiedTime0,"(Ljava/io/File;)J"),
+    NATIVE_METHOD(UnixFileSystem,setLastModifiedTime0,"(Ljava/io/File;J)Z"),
+    NATIVE_METHOD(UnixFileSystem,setPermission0,"(Ljava/io/File;IZZ)Z"),
+    NATIVE_METHOD(UnixFileSystem,setReadOnly0,"(Ljava/io/File;)Z"),
+    NATIVE_METHOD(UnixFileSystem,getSpace0,"(Ljava/io/File;I)J"),
+    NATIVE_METHOD(UnixFileSystem,getNameMax0,"(Ljava/lang/String;)J"),
     NATIVE_METHOD(UnixFileSystem,list0,"(Ljava/io/File;)[Ljava/lang/String;"),
     NATIVE_METHOD(UnixFileSystem,getBooleanAttributes0,"(Ljava/lang/String;)I"),
     NATIVE_METHOD(UnixFileSystem,canonicalize0,"(Ljava/lang/String;Z)Ljava/lang/String;")

@@ -16,6 +16,7 @@
 #include "ScopedBytes.h"
 #include <algorithm>
 
+jint AndroDosOwnedWriteBytes(JNIEnv*,jobject,jobject,jint,jint);
 namespace {
 #define ADR_OS_CONSTANT(name,value) constexpr jint k##name=value;
 #include "os-constants.inc"
@@ -130,6 +131,38 @@ void Linux_chmod(JNIEnv* env,jobject,jstring name,jint mode) {
     existing_path(env,name,"chmod");
 }
 void Linux_chown(JNIEnv* env,jobject,jstring name,jint,jint){existing_path(env,name,"chown");}
+int path_errno(DWORD code) {
+    switch(code) {
+    case ERROR_ALREADY_EXISTS:case ERROR_FILE_EXISTS:return kEEXIST;
+    case ERROR_DIR_NOT_EMPTY:return kENOTEMPTY;
+    case ERROR_DIRECTORY:return kENOTDIR;
+    case ERROR_NOT_SAME_DEVICE:return kEXDEV;
+    case ERROR_DISK_FULL:case ERROR_HANDLE_DISK_FULL:return kENOSPC;
+    default:return adr_java::error(code);
+    }
+}
+// rename replaces an existing file, as POSIX rename does (SharedPreferences
+// and atomic-file writers depend on it).
+void Linux_rename(JNIEnv* env,jobject,jstring from,jstring to) {
+    std::wstring source,target;
+    if(!data_path(env,from,"rename",source) || !data_path(env,to,"rename",target))return;
+    if(!MoveFileExW(source.c_str(),target.c_str(),MOVEFILE_REPLACE_EXISTING))adr_java::errno_exception(env,"rename",path_errno(GetLastError()));
+}
+bool is_directory(const std::wstring& path) {
+    const auto attributes=GetFileAttributesW(path.c_str());
+    return attributes!=INVALID_FILE_ATTRIBUTES && (attributes&FILE_ATTRIBUTE_DIRECTORY) && !(attributes&FILE_ATTRIBUTE_REPARSE_POINT);
+}
+// remove deletes a file or an empty directory; unlink a file only.
+void Linux_remove(JNIEnv* env,jobject,jstring name) {
+    std::wstring path;if(!data_path(env,name,"remove",path))return;
+    const bool okay=is_directory(path)?RemoveDirectoryW(path.c_str())!=FALSE:DeleteFileW(path.c_str())!=FALSE;
+    if(!okay)adr_java::errno_exception(env,"remove",path_errno(GetLastError()));
+}
+void Linux_unlink(JNIEnv* env,jobject,jstring name) {
+    std::wstring path;if(!data_path(env,name,"unlink",path))return;
+    if(is_directory(path)){adr_java::errno_exception(env,"unlink",kEISDIR);return;}
+    if(!DeleteFileW(path.c_str()))adr_java::errno_exception(env,"unlink",path_errno(GetLastError()));
+}
 void Linux_setxattr(JNIEnv* env,jobject,jstring,jstring,jbyteArray,jint){unsupported(env,"setxattr");}
 jbyteArray Linux_getxattr(JNIEnv* env,jobject,jstring,jstring){unsupported(env,"getxattr");return nullptr;}
 jint Linux_writeBytes(JNIEnv* env,jobject,jobject java_fd,jobject data,jint offset,jint count) {
@@ -138,7 +171,7 @@ jint Linux_writeBytes(JNIEnv* env,jobject,jobject java_fd,jobject data,jint offs
     if(!env->IsInstanceOf(java_fd,type)){env->DeleteLocalRef(type);jniThrowException(env,"java/lang/IllegalArgumentException","Invalid descriptor object");return -1;}
     auto field=env->GetFieldID(type,"descriptor","I");if(!field)return -1;
     const auto descriptor=env->GetIntField(java_fd,field);env->DeleteLocalRef(type);
-    if(descriptor!=1 && descriptor!=2){adr_java::errno_exception(env,"write",kEBADF);return -1;}
+    if(descriptor!=1 && descriptor!=2)return AndroDosOwnedWriteBytes(env,java_fd,data,offset,count);  // owned files
     const auto raw=_get_osfhandle(descriptor);
     if(raw==-1){adr_java::errno_exception(env,"write",kEBADF);return -1;}
     auto bytes_class=env->FindClass("[B");if(!bytes_class)return -1;
@@ -235,6 +268,9 @@ JNINativeMethod methods[]={
     NATIVE_METHOD(Linux,mkdir,"(Ljava/lang/String;I)V"),
     NATIVE_METHOD(Linux,chmod,"(Ljava/lang/String;I)V"),
     NATIVE_METHOD(Linux,chown,"(Ljava/lang/String;II)V"),
+    NATIVE_METHOD(Linux,rename,"(Ljava/lang/String;Ljava/lang/String;)V"),
+    NATIVE_METHOD(Linux,remove,"(Ljava/lang/String;)V"),
+    NATIVE_METHOD(Linux,unlink,"(Ljava/lang/String;)V"),
     NATIVE_METHOD(Linux,setxattr,"(Ljava/lang/String;Ljava/lang/String;[BI)V"),
     NATIVE_METHOD(Linux,getxattr,"(Ljava/lang/String;Ljava/lang/String;)[B"),
     CRITICAL_NATIVE_METHOD(Linux,nativeGetuid,"()I"),
