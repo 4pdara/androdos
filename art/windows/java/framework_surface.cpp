@@ -730,7 +730,8 @@ struct WindowThread{HANDLE thread=nullptr;DWORD id=0;HANDLE ready=nullptr;};
 std::mutex window_lock;WindowThread window_thread;std::atomic<int> live_windows{0};
 constexpr UINT kCreateMessage=WM_APP+2,kDestroyMessage=WM_APP+3,kCountsMessage=WM_APP+4,kFocusMessage=WM_APP+5;
 const wchar_t kWindowClass[]=L"AndroDosWindow";
-struct CreateRequest{std::shared_ptr<LayerState> layer;std::wstring title;AndroDosInputTarget* input=nullptr;HWND window=nullptr;HANDLE done=nullptr;};
+struct CreateRequest{std::shared_ptr<LayerState> layer;std::wstring title;AndroDosInputTarget* input=nullptr;HWND window=nullptr;HANDLE done=nullptr;
+    HWND owner=nullptr;int x=0,y=0;};  // owner: a child window (dialog, popup) placed at x,y of the owner's client area
 // Window thread state: the layer each window presents (kept alive by the
 // window) and the server end of its input channel.
 struct WindowEntry{HWND window;std::shared_ptr<LayerState> layer;AndroDosInputTarget* input;int64_t down_time=0;bool pressed=false;wchar_t high_surrogate=0;
@@ -979,10 +980,16 @@ DWORD WINAPI window_thread_main(void*) {
             auto* request=reinterpret_cast<CreateRequest*>(message.lParam);
             if(registered) {
                 RECT bounds{0,0,request->layer->width,request->layer->height};
-                const DWORD style=WS_OVERLAPPEDWINDOW;  // resizable: sizes reach the app as IWindow.resized
+                // A top-level window is resizable (sizes reach the app as
+                // IWindow.resized); a child window (an Android dialog or popup
+                // of the activity) is a popup owned by its activity's window,
+                // at the frame the window manager laid it out at.
+                const DWORD style=request->owner?(WS_POPUP|WS_BORDER):WS_OVERLAPPEDWINDOW;
                 AdjustWindowRectEx(&bounds,style,FALSE,0);
-                HWND window=CreateWindowExW(0,kWindowClass,request->title.c_str(),style,CW_USEDEFAULT,CW_USEDEFAULT,
-                    bounds.right-bounds.left,bounds.bottom-bounds.top,nullptr,nullptr,type.hInstance,nullptr);
+                int left=CW_USEDEFAULT,top=CW_USEDEFAULT;
+                if(request->owner){POINT origin{request->x,request->y};ClientToScreen(request->owner,&origin);left=origin.x+bounds.left;top=origin.y+bounds.top;}
+                HWND window=CreateWindowExW(0,kWindowClass,request->title.c_str(),style,left,top,
+                    bounds.right-bounds.left,bounds.bottom-bounds.top,request->owner,nullptr,type.hInstance,nullptr);
                 if(window) {
                     windows_on_thread().push_back(WindowEntry{window,request->layer,request->input});request->input=nullptr;
                     windows_on_thread().back().client_width=request->layer->width;windows_on_thread().back().client_height=request->layer->height;
@@ -1016,12 +1023,12 @@ Layer* layer_from_java(JNIEnv* env,jobject surface_control) {
 }
 // HostCompositor.present: give a window layer its desktop window; input in
 // the window goes to the server end of the window's input channel.
-jboolean compositor_present(JNIEnv* env,jclass,jobject surface_control,jstring title,jobject server_channel) {
+jboolean present_window(JNIEnv* env,jobject surface_control,jstring title,jobject server_channel,HWND owner,jint x,jint y) {
     auto* layer=layer_from_java(env,surface_control);if(!layer)return JNI_FALSE;
     if(layer->state->window.load())return JNI_TRUE;
     if(layer->state->width<=0 || layer->state->height<=0 || layer->state->width>16384 || layer->state->height>16384){throw_new(env,"java/lang/IllegalArgumentException","Window size");return JNI_FALSE;}
     if(!start_window_thread()){throw_new(env,"java/lang/IllegalStateException","No window thread");return JNI_FALSE;}
-    CreateRequest request;request.layer=layer->state;
+    CreateRequest request;request.layer=layer->state;request.owner=owner;request.x=x;request.y=y;
     if(title){const jchar* text=env->GetStringChars(title,nullptr);if(text){request.title.assign(reinterpret_cast<const wchar_t*>(text),env->GetStringLength(title));env->ReleaseStringChars(title,text);}}
     if(server_channel && !(request.input=AndroDosInputTargetFromChannel(env,server_channel))){throw_new(env,"java/lang/IllegalArgumentException","Not the server end of an input channel");return JNI_FALSE;}
     request.done=CreateEventW(nullptr,TRUE,FALSE,nullptr);if(!request.done){AndroDosInputTargetRelease(request.input);throw_new(env,"java/lang/OutOfMemoryError","event");return JNI_FALSE;}
@@ -1030,6 +1037,26 @@ jboolean compositor_present(JNIEnv* env,jclass,jobject surface_control,jstring t
     CloseHandle(request.done);
     AndroDosInputTargetRelease(request.input);  // not taken by a window
     return posted && request.window ? JNI_TRUE : JNI_FALSE;
+}
+jboolean compositor_present(JNIEnv* env,jclass,jobject surface_control,jstring title,jobject server_channel) {
+    return present_window(env,surface_control,title,server_channel,nullptr,0,0);
+}
+// HostCompositor.presentChild: a child window of an activity (dialog,
+// popup): owned by the owner layer's window, at x,y of its client area.
+jboolean compositor_present_child(JNIEnv* env,jclass,jobject surface_control,jstring title,jobject server_channel,
+        jobject owner_control,jint x,jint y) {
+    auto* owner=layer_from_java(env,owner_control);if(!owner)return JNI_FALSE;
+    HWND owner_window=owner->state->window.load();
+    if(!owner_window){throw_new(env,"java/lang/IllegalStateException","Owner window not presented");return JNI_FALSE;}
+    return present_window(env,surface_control,title,server_channel,owner_window,x,y);
+}
+// HostCompositor.place: moves a child window to x,y of its owner's client area.
+jboolean compositor_place(JNIEnv* env,jclass,jobject surface_control,jobject owner_control,jint x,jint y) {
+    auto* layer=layer_from_java(env,surface_control);auto* owner=layer_from_java(env,owner_control);if(!layer || !owner)return JNI_FALSE;
+    HWND window=layer->state->window.load(),owner_window=owner->state->window.load();if(!window || !owner_window)return JNI_FALSE;
+    RECT bounds{0,0,1,1};AdjustWindowRectEx(&bounds,static_cast<DWORD>(GetWindowLongPtrW(window,GWL_STYLE)),FALSE,0);
+    POINT origin{x,y};ClientToScreen(owner_window,&origin);
+    return SetWindowPos(window,nullptr,origin.x+bounds.left,origin.y+bounds.top,0,0,SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE)?JNI_TRUE:JNI_FALSE;
 }
 // HostCompositor.dismiss: the window manager removed the window.
 void compositor_dismiss(JNIEnv* env,jclass,jobject surface_control) {
@@ -1170,6 +1197,8 @@ jlongArray compositor_input_counts(JNIEnv* env,jclass,jobject surface_control) {
 JNINativeMethod compositor_methods[]={
     MAKE_JNI_NATIVE_METHOD("capture","(Landroid/view/SurfaceControl;)[I",compositor_capture),
     MAKE_JNI_NATIVE_METHOD("present","(Landroid/view/SurfaceControl;Ljava/lang/String;Landroid/view/InputChannel;)Z",compositor_present),
+    MAKE_JNI_NATIVE_METHOD("presentChild","(Landroid/view/SurfaceControl;Ljava/lang/String;Landroid/view/InputChannel;Landroid/view/SurfaceControl;II)Z",compositor_present_child),
+    MAKE_JNI_NATIVE_METHOD("place","(Landroid/view/SurfaceControl;Landroid/view/SurfaceControl;II)Z",compositor_place),
     MAKE_JNI_NATIVE_METHOD("click","(Landroid/view/SurfaceControl;II)Z",compositor_click),
     MAKE_JNI_NATIVE_METHOD("type","(Landroid/view/SurfaceControl;Ljava/lang/String;)Z",compositor_type),
     MAKE_JNI_NATIVE_METHOD("focus","(Landroid/view/SurfaceControl;Z)Z",compositor_focus),

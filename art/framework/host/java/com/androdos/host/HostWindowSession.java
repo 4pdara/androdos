@@ -35,6 +35,9 @@ final class HostWindowSession extends IWindowSession.Default {
     // Each window's IWindow and size (the Win32 client area), by window token.
     private final Map<IBinder, IWindow> windows = new HashMap<>();
     private final Map<IBinder, Rect> sizes = new HashMap<>();
+    // Each window's layout parameters and the frame it was last laid out at.
+    private final Map<IBinder, WindowManager.LayoutParams> params = new HashMap<>();
+    private final Map<IBinder, Rect> frames = new HashMap<>();
     private final java.util.List<SurfaceControl> hidden = new java.util.ArrayList<>();
     private static HostWindowSession current;
 
@@ -78,6 +81,9 @@ final class HostWindowSession extends IWindowSession.Default {
         synchronized (layers) {
             for (Map.Entry<IBinder, SurfaceControl> entry : layers.entrySet()) {
                 if (entry.getValue().getLayerId() == layerId) {
+                    if (parentOf(entry.getKey()) != null) {
+                        return;  // a child window follows its own layout, not the desktop
+                    }
                     window = windows.get(entry.getKey());
                     Rect size = sizes.get(entry.getKey());
                     if (size != null && size.width() == width && size.height() == height) {
@@ -125,6 +131,11 @@ final class HostWindowSession extends IWindowSession.Default {
         IBinder key = window.asBinder();
         synchronized (layers) {
             windows.put(key, window);
+            WindowManager.LayoutParams copy = new WindowManager.LayoutParams();
+            if (attrs != null) {
+                copy.copyFrom(attrs);
+            }
+            params.put(key, copy);
         }
         synchronized (inputChannels) {
             if (inputChannels.containsKey(key)) {
@@ -158,28 +169,88 @@ final class HostWindowSession extends IWindowSession.Default {
      * per Android window) and, while it is visible, gives the app a SurfaceControl
      * for the window's BLAST layer, as the window manager does on a device.
      */
+    /**
+     * The window an activity's dialog (same token, an application window
+     * type) or a sub-window (its token is the parent window) belongs to, if
+     * that window is shown; null for a top-level window. Under the layers lock.
+     */
+    private IBinder parentOf(IBinder key) {
+        WindowManager.LayoutParams p = params.get(key);
+        if (p == null || p.token == null || p.type == WindowManager.LayoutParams.TYPE_BASE_APPLICATION) {
+            return null;
+        }
+        if (p.type >= WindowManager.LayoutParams.FIRST_SUB_WINDOW && p.type <= WindowManager.LayoutParams.LAST_SUB_WINDOW) {
+            return p.token != key && layers.containsKey(p.token) ? p.token : null;
+        }
+        for (Map.Entry<IBinder, WindowManager.LayoutParams> e : params.entrySet()) {
+            if (e.getKey() != key && e.getValue().type == WindowManager.LayoutParams.TYPE_BASE_APPLICATION
+                    && e.getValue().token == p.token && layers.containsKey(e.getKey())) {
+                return e.getKey();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Lays the window out as the window manager does: a top-level window
+     * (an activity's) fills its desktop window; a child window (dialog,
+     * popup) gets its requested size placed by its gravity and offsets in
+     * its parent window (Gravity.apply, centered without gravity), and is
+     * shown as a popup owned by the parent's desktop window at that frame.
+     * While visible the window gets a SurfaceControl for its BLAST layer.
+     */
     @Override
     public int relayout(IWindow window, WindowManager.LayoutParams attrs, int requestedWidth, int requestedHeight,
             int viewVisibility, int flags, int seq, int lastSyncSeqId, WindowRelayoutResult outRelayoutResult) {
-        HostLog.record("session.relayout visibility=" + viewVisibility);
+        HostLog.record("session.relayout visibility=" + viewVisibility + " requested=" + requestedWidth + "x" + requestedHeight);
         IBinder key = window.asBinder();
-        Rect bounds = bounds(key);
-        outRelayoutResult.frames.frame.set(bounds);
-        outRelayoutResult.frames.displayFrame.set(bounds);
-        outRelayoutResult.frames.parentFrame.set(bounds);
+        IBinder parent;
+        WindowManager.LayoutParams p;
+        synchronized (layers) {
+            p = params.get(key);
+            if (p == null) {
+                p = new WindowManager.LayoutParams();
+                params.put(key, p);
+            }
+            if (attrs != null) {
+                p.copyFrom(attrs);
+            }
+            parent = parentOf(key);
+        }
+        Rect container = bounds(parent != null ? parent : key);
+        Rect frame;
+        if (parent == null) {
+            frame = new Rect(container);
+        } else {
+            int pw = container.width();
+            int ph = container.height();
+            int w = p.width == WindowManager.LayoutParams.MATCH_PARENT ? pw
+                    : requestedWidth > 0 ? requestedWidth : p.width > 0 ? p.width : pw;
+            int h = p.height == WindowManager.LayoutParams.MATCH_PARENT ? ph
+                    : requestedHeight > 0 ? requestedHeight : p.height > 0 ? p.height : ph;
+            w = Math.max(1, Math.min(w, pw));
+            h = Math.max(1, Math.min(h, ph));
+            frame = new Rect();
+            android.view.Gravity.apply(p.gravity, w, h, container, p.x, p.y, frame);
+            frame.offsetTo(Math.max(0, Math.min(frame.left, pw - w)), Math.max(0, Math.min(frame.top, ph - h)));
+        }
+        outRelayoutResult.frames.frame.set(frame);
+        outRelayoutResult.frames.displayFrame.set(container);
+        outRelayoutResult.frames.parentFrame.set(container);
         outRelayoutResult.frames.compatScale = 1f;
-        Configuration config = HostActivityLauncher.windowConfiguration(bounds.width(), bounds.height());
+        Configuration config = HostActivityLauncher.windowConfiguration(container.width(), container.height());
         outRelayoutResult.mergedConfiguration.setConfiguration(config, new Configuration());
-        outRelayoutResult.insetsState.setDisplayFrame(bounds);
+        outRelayoutResult.insetsState.setDisplayFrame(container);
         outRelayoutResult.syncSeqId = lastSyncSeqId;
         int result = 0;
         synchronized (layers) {
             SurfaceControl layer = layers.get(key);
+            SurfaceControl parentLayer = parent != null ? layers.get(parent) : null;
             if (viewVisibility == View.VISIBLE && HostActivityLauncher.presentWindows()) {
                 if (layer == null) {
                     String title = attrs != null ? String.valueOf(attrs.getTitle()) : "window";
                     layer = new SurfaceControl.Builder().setName(title).setBLASTLayer()
-                            .setBufferSize(bounds.width(), bounds.height())
+                            .setBufferSize(frame.width(), frame.height())
                             .setFormat(attrs != null ? attrs.format : android.graphics.PixelFormat.OPAQUE)
                             .build();
                     layers.put(key, layer);
@@ -187,11 +258,26 @@ final class HostWindowSession extends IWindowSession.Default {
                     synchronized (inputChannels) {
                         server = inputChannels.get(key);
                     }
-                    if (!HostCompositor.present(layer, title, server)) {
+                    boolean presented = parentLayer != null
+                            ? HostCompositor.presentChild(layer, title, server, parentLayer, frame.left, frame.top)
+                            : HostCompositor.present(layer, title, server);
+                    if (!presented) {
                         HostLog.record("compositor.present failed " + title);
                     }
                     result |= WindowManagerGlobal.RELAYOUT_RES_FIRST_TIME | WindowManagerGlobal.RELAYOUT_RES_SURFACE_CHANGED;
+                } else {
+                    Rect last = frames.get(key);
+                    if (last != null && (last.width() != frame.width() || last.height() != frame.height())) {
+                        new SurfaceControl.Transaction().setBufferSize(layer, frame.width(), frame.height()).apply();
+                        if (parentLayer != null) {
+                            HostCompositor.resize(layer, frame.width(), frame.height());
+                        }
+                    }
+                    if (parentLayer != null && last != null && (last.left != frame.left || last.top != frame.top)) {
+                        HostCompositor.place(layer, parentLayer, frame.left, frame.top);
+                    }
                 }
+                frames.put(key, new Rect(frame));
                 outRelayoutResult.surfaceControl.copyFrom(layer, "HostWindowSession.relayout");
             } else {
                 outRelayoutResult.surfaceControl.release();
@@ -200,6 +286,7 @@ final class HostWindowSession extends IWindowSession.Default {
                     // stopped behind another) leaves the desktop; showing it
                     // again presents a new layer and Win32 window.
                     layers.remove(key);
+                    frames.remove(key);
                     hidden.add(layer);
                 }
             }
@@ -260,6 +347,8 @@ final class HostWindowSession extends IWindowSession.Default {
             layer = layers.remove(clientToken);
             windows.remove(clientToken);
             sizes.remove(clientToken);
+            params.remove(clientToken);
+            frames.remove(clientToken);
         }
         if (layer != null) {
             HostCompositor.dismiss(layer);
