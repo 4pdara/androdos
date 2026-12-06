@@ -1,6 +1,9 @@
 // Framework MessageQueue waits on owned Windows events. Message scheduling stays
 // in the original Java MessageQueue; Android file-descriptor polling is not yet
-// implemented and must never silently report success.
+// implemented and must never silently report success. Engine components add
+// event sources to a queue (as native code adds file descriptors to a Looper):
+// pollOnce wakes when one is signaled and runs its callback on the queue's
+// thread, as Looper::pollOnce runs fd callbacks.
 #include <windows.h>
 #include <jni.h>
 #include <nativehelper/jni_macros.h>
@@ -10,14 +13,30 @@
 #include <memory>
 #include <mutex>
 #include <unordered_map>
+#include <vector>
 
 namespace {
+struct Source{HANDLE event;void (*callback)(JNIEnv*,void*);void* context;uint64_t id;};
 struct Queue {
     HANDLE event=CreateEventW(nullptr,FALSE,FALSE,nullptr);
     DWORD owner=GetCurrentThreadId();
     std::atomic<bool> polling{false},closed{false};
+    std::mutex sources_lock;std::vector<Source> sources;uint64_t next_source=1;
     ~Queue(){if(event)CloseHandle(event);}
 };
+constexpr size_t kMaxSources=MAXIMUM_WAIT_OBJECTS-1;
+// Runs the callback of every signaled source still registered (a callback may
+// remove another source on this thread).
+void run_sources(JNIEnv* env,Queue& queue,const std::vector<Source>& snapshot,HANDLE first) {
+    for(const auto& source:snapshot) {
+        if(env->ExceptionCheck())return;
+        if(source.event!=first && WaitForSingleObject(source.event,0)!=WAIT_OBJECT_0)continue;
+        bool registered=false;
+        {std::lock_guard<std::mutex> hold(queue.sources_lock);
+         for(const auto& s:queue.sources)if(s.id==source.id){registered=true;break;}}
+        if(registered)source.callback(env,source.context);
+    }
+}
 std::mutex queues_lock;
 std::unordered_map<jlong,std::shared_ptr<Queue>> queues;
 jlong next_queue=1;
@@ -60,11 +79,20 @@ void queue_poll(JNIEnv* env,jobject,jlong id,jint timeout) {
         fail(env,"java/lang/IllegalArgumentException","Invalid MessageQueue polling thread or timeout");return;
     }
     if(queue->closed.load())return;
+    std::vector<Source> snapshot;
+    {std::lock_guard<std::mutex> hold(queue->sources_lock);snapshot=queue->sources;}
+    HANDLE handles[MAXIMUM_WAIT_OBJECTS];handles[0]=queue->event;
+    for(size_t i=0;i<snapshot.size();++i)handles[i+1]=snapshot[i].event;
     queue->polling.store(true);
-    const auto result=WaitForSingleObject(queue->event,timeout<0 ? INFINITE : static_cast<DWORD>(timeout));
+    const auto result=WaitForMultipleObjects(static_cast<DWORD>(snapshot.size()+1),handles,FALSE,timeout<0 ? INFINITE : static_cast<DWORD>(timeout));
     queue->polling.store(false);
-    if(result!=WAIT_OBJECT_0 && result!=WAIT_TIMEOUT)
-        fail(env,"java/lang/IllegalStateException","Windows MessageQueue wait failed");
+    if(result==WAIT_TIMEOUT)return;
+    if(result<WAIT_OBJECT_0 || result>=WAIT_OBJECT_0+snapshot.size()+1) {
+        fail(env,"java/lang/IllegalStateException","Windows MessageQueue wait failed");return;
+    }
+    // A wake (index 0) or a source: run the signaled sources either way, so a
+    // busy queue cannot starve them.
+    run_sources(env,*queue,snapshot,result==WAIT_OBJECT_0?nullptr:snapshot[result-WAIT_OBJECT_0-1].event);
 }
 void queue_wake(JNIEnv* env,jclass,jlong id) {
     auto queue=find(env,id);if(!queue)return;
@@ -86,6 +114,28 @@ JNINativeMethod methods[]={
     MAKE_JNI_NATIVE_METHOD("nativeSetFileDescriptorEvents","(JII)V",queue_fd_events)
 };
 }
+// Adds an event source to the queue with this id (the Java MessageQueue's
+// mPtr); the callback runs on the queue's thread inside pollOnce. Returns a
+// source id (0 when the queue is unknown or full).
+uint64_t AndroDosQueueAddSource(jlong id,HANDLE event,void (*callback)(JNIEnv*,void*),void* context) {
+    std::shared_ptr<Queue> queue;
+    {std::lock_guard<std::mutex> lock(queues_lock);auto it=queues.find(id);if(it!=queues.end())queue=it->second;}
+    if(!queue || !event || !callback)return 0;
+    std::lock_guard<std::mutex> hold(queue->sources_lock);
+    if(queue->sources.size()>=kMaxSources)return 0;
+    const uint64_t source=queue->next_source++;
+    queue->sources.push_back(Source{event,callback,context,source});
+    SetEvent(queue->event);  // a running wait picks the new source up
+    return source;
+}
+void AndroDosQueueRemoveSource(jlong id,uint64_t source) {
+    std::shared_ptr<Queue> queue;
+    {std::lock_guard<std::mutex> lock(queues_lock);auto it=queues.find(id);if(it!=queues.end())queue=it->second;}
+    if(!queue)return;
+    std::lock_guard<std::mutex> hold(queue->sources_lock);
+    for(auto it=queue->sources.begin();it!=queue->sources.end();++it)if(it->id==source){queue->sources.erase(it);break;}
+}
+
 bool AndroDosRegisterFrameworkQueue(JNIEnv* env) {
     auto type=env->FindClass("android/os/MessageQueue");if(!type)return false;
     const auto result=env->RegisterNatives(type,methods,sizeof(methods)/sizeof(methods[0]));

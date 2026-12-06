@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.androdos.host;
 
+import android.view.InputChannel;
 import android.view.SurfaceControl;
 
 /**
@@ -17,8 +18,21 @@ final class HostCompositor {
      */
     static native int[] capture(SurfaceControl layer);
 
-    /** Gives a window layer its Win32 window (shown on its first frame). */
-    static native boolean present(SurfaceControl layer, String title);
+    /**
+     * Gives a window layer its Win32 window, shown while the layer is shown and
+     * has a frame; input in it goes to {@code server}, the server end of the
+     * window's input channel.
+     */
+    static native boolean present(SurfaceControl layer, String title, InputChannel server);
+
+    /** Posts a left-button press and release at a client point to the layer's window. */
+    static native boolean click(SurfaceControl layer, int x, int y);
+
+    /** The number of buffers committed to the layer. */
+    static native long frames(SurfaceControl layer);
+
+    /** {sent, finished, handled} input events on the layer's window channel. */
+    static native long[] inputCounts(SurfaceControl layer);
 
     /** Destroys the layer's Win32 window. */
     static native void dismiss(SurfaceControl layer);

@@ -1,40 +1,61 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 AndroDos contributors
-// android.view.InputChannel and InputEventReceiver natives (A2 input, part 1;
+// android.view.InputChannel and InputEventReceiver natives (A2 input;
 // art/framework/WINDOW-HOST.md). A channel pair is an in-process connection
 // with one token (a real android.os.Binder, as the input dispatcher creates).
 // Each Java InputChannel owns a handle to one end; dup shares the end, and the
 // original NativeAllocationRegistry finalizer frees the handle. The host
 // window session keeps the server end and gives the app the client end.
 //
-// Part 1 scope: channels, tokens, names and receivers attached to the app's
-// MessageQueue. No events are dispatched yet: Win32 mouse, touch, key and IME
-// translation (part 2) sends them through the server end.
+// Events: the server end (the window thread translating Win32 input, or the
+// host) queues MotionEvents on the connection and signals the client's
+// Windows event. An InputEventReceiver registers that event as a source of its
+// MessageQueue (framework_queue.cpp), so the receiver's Looper thread wakes in
+// pollOnce and the original InputEventReceiver.dispatchInputEvent runs, as
+// NativeInputEventReceiver does from its Looper fd callback. finishInputEvent
+// reports each sequence number and whether it was handled back to the server.
+// Events are delivered as they arrive (no vsync batching of moves yet).
 #include <windows.h>
 #include <jni.h>
 #include <nativehelper/jni_macros.h>
 #include <atomic>
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <mutex>
 #include <new>
 #include <string>
+#include <vector>
+#include "framework_motion.h"
+
+uint64_t AndroDosQueueAddSource(jlong,HANDLE,void (*)(JNIEnv*,void*),void*);
+void AndroDosQueueRemoveSource(jlong,uint64_t);
 
 namespace {
+using androdos::input::MotionEvent;
 JavaVM* vm=nullptr;
+jmethodID dispatch_input_event=nullptr,reference_get=nullptr;jfieldID queue_ptr=nullptr;
+struct Message{uint32_t seq=0;std::unique_ptr<MotionEvent> motion;};
 struct Connection {
     std::string name;
     jobject token=nullptr;  // global ref, created with the pair
     std::atomic<bool> closed{false};
+    HANDLE client_event=CreateEventW(nullptr,FALSE,FALSE,nullptr);  // events queued for the client
+    std::mutex lock;std::deque<Message> to_client;uint32_t next_seq=1;
+    uint64_t sent=0,finished=0,handled=0;
     ~Connection(){
         JNIEnv* env=nullptr;
         if(token && vm && vm->GetEnv(reinterpret_cast<void**>(&env),JNI_VERSION_1_6)==JNI_OK && env)env->DeleteGlobalRef(token);
+        if(client_event)CloseHandle(client_event);
     }
 };
 constexpr uint32_t kChannel=0x494e4348;   // 'INCH'
 constexpr uint32_t kReceiver=0x494e5243;  // 'INRC'
 struct Channel{uint32_t magic=kChannel;std::shared_ptr<Connection> connection;int side=0;bool disposed=false;};
-struct Receiver{uint32_t magic=kReceiver;std::shared_ptr<Connection> connection;jobject receiver=nullptr;uint64_t finished=0;bool disposed=false;};
+struct Receiver{uint32_t magic=kReceiver;std::shared_ptr<Connection> connection;jobject receiver=nullptr;  // global ref to the WeakReference
+   uint64_t finished=0;bool disposed=false;
+    jlong queue=0;uint64_t source=0;
+    std::shared_ptr<std::atomic<bool>> alive=std::make_shared<std::atomic<bool>>(true);};
 template<typename T> T* as(jlong value,uint32_t magic) {
     auto* object=reinterpret_cast<T*>(static_cast<uintptr_t>(value));
     return object && object->magic==magic ? object : nullptr;
@@ -48,6 +69,7 @@ void release_channel(void* value){auto* channel=static_cast<Channel*>(value);if(
 jlongArray channel_open_pair(JNIEnv* env,jclass,jstring name) {
     if(!name){throw_new(env,"java/lang/IllegalArgumentException","name must not be null");return nullptr;}
     auto connection=std::make_shared<Connection>();
+    if(!connection->client_event){throw_new(env,"java/lang/IllegalStateException","input channel event");return nullptr;}
     const char* text=env->GetStringUTFChars(name,nullptr);if(!text)return nullptr;
     connection->name=text;env->ReleaseStringUTFChars(name,text);
     auto binder=env->FindClass("android/os/Binder");if(!binder)return nullptr;
@@ -92,7 +114,35 @@ jstring channel_name(JNIEnv* env,jobject,jlong value) {
     auto* channel=as<Channel>(value,kChannel);
     return channel ? env->NewStringUTF(channel->connection->name.c_str()) : nullptr;
 }
+Channel* channel_of(JNIEnv* env,jobject input_channel) {
+    if(!input_channel)return nullptr;
+    auto type=env->GetObjectClass(input_channel);if(!type)return nullptr;
+    auto field=env->GetFieldID(type,"mPtr","J");env->DeleteLocalRef(type);if(!field)return nullptr;
+    return as<Channel>(env->GetLongField(input_channel,field),kChannel);
+}
 
+// The receiver's MessageQueue source: dispatch every queued event to the
+// original InputEventReceiver on its Looper thread.
+void receiver_ready(JNIEnv* env,void* context) {
+    auto* receiver=static_cast<Receiver*>(context);
+    // Dispatch can dispose this receiver (the window goes away): keep what the
+    // loop needs and stop once it is gone.
+    const auto alive=receiver->alive;const auto connection=receiver->connection;const jobject weak=receiver->receiver;
+    while(alive->load()) {
+        Message message;
+        {std::lock_guard<std::mutex> hold(connection->lock);
+         if(connection->to_client.empty())break;
+         message=std::move(connection->to_client.front());connection->to_client.pop_front();}
+        auto target=env->CallObjectMethod(weak,reference_get);
+        if(env->ExceptionCheck())return;
+        auto event=target?androdos::input::obtain_java_event(env,std::move(message.motion)):nullptr;
+        if(target && event && !env->ExceptionCheck())env->CallVoidMethod(target,dispatch_input_event,static_cast<jint>(message.seq),event);
+        else {std::lock_guard<std::mutex> hold(connection->lock);++connection->finished;}  // dropped: no receiver
+        if(event)env->DeleteLocalRef(event);
+        if(target)env->DeleteLocalRef(target);
+        if(env->ExceptionCheck())return;  // the Looper rethrows it from pollOnce
+    }
+}
 jlong receiver_init(JNIEnv* env,jclass,jobject weak_receiver,jobject input_channel,jobject queue) {
     if(!input_channel || !queue){throw_new(env,"java/lang/IllegalArgumentException","InputEventReceiver needs a channel and a queue");return 0;}
     auto type=env->GetObjectClass(input_channel);if(!type)return 0;
@@ -101,20 +151,36 @@ jlong receiver_init(JNIEnv* env,jclass,jobject weak_receiver,jobject input_chann
     if(channel->side!=1){throw_new(env,"java/lang/IllegalArgumentException","InputEventReceiver needs the client end of an input channel");return 0;}
     auto* receiver=new(std::nothrow) Receiver{kReceiver,channel->connection};
     if(!receiver){throw_new(env,"java/lang/OutOfMemoryError","InputEventReceiver");return 0;}
-    receiver->receiver=env->NewWeakGlobalRef(weak_receiver);
+    receiver->receiver=weak_receiver?env->NewGlobalRef(weak_receiver):nullptr;
+    if(!receiver->receiver){delete receiver;throw_new(env,"java/lang/IllegalArgumentException","InputEventReceiver needs its WeakReference");return 0;}
+    receiver->queue=env->GetLongField(queue,queue_ptr);
+    receiver->source=AndroDosQueueAddSource(receiver->queue,channel->connection->client_event,&receiver_ready,receiver);
+    if(!receiver->source) {
+        env->DeleteGlobalRef(receiver->receiver);
+        delete receiver;throw_new(env,"java/lang/IllegalStateException","Cannot attach the input channel to the MessageQueue");return 0;
+    }
+    // Events queued before the receiver existed are delivered now.
+    {std::lock_guard<std::mutex> hold(channel->connection->lock);if(!channel->connection->to_client.empty())SetEvent(channel->connection->client_event);}
     return pointer(receiver);
 }
 void receiver_dispose(JNIEnv* env,jclass,jlong value) {
     auto* receiver=as<Receiver>(value,kReceiver);if(!receiver)return;
-    if(receiver->receiver)env->DeleteWeakGlobalRef(receiver->receiver);
-    receiver->magic=0;delete receiver;
+    AndroDosQueueRemoveSource(receiver->queue,receiver->source);
+    if(receiver->receiver)env->DeleteGlobalRef(receiver->receiver);
+    receiver->alive->store(false);receiver->disposed=true;receiver->magic=0;delete receiver;
 }
-void receiver_finish(JNIEnv* env,jclass,jlong value,jint,jboolean) {
+void receiver_finish(JNIEnv* env,jclass,jlong value,jint,jboolean handled) {
     auto* receiver=as<Receiver>(value,kReceiver);
     if(!receiver){throw_new(env,"java/lang/IllegalStateException","InputEventReceiver is disposed");return;}
     ++receiver->finished;
+    std::lock_guard<std::mutex> hold(receiver->connection->lock);
+    ++receiver->connection->finished;if(handled)++receiver->connection->handled;
 }
-jboolean receiver_probably_has_input(JNIEnv*,jclass,jlong){return JNI_FALSE;}
+jboolean receiver_probably_has_input(JNIEnv*,jclass,jlong value) {
+    auto* receiver=as<Receiver>(value,kReceiver);if(!receiver)return JNI_FALSE;
+    std::lock_guard<std::mutex> hold(receiver->connection->lock);
+    return receiver->connection->to_client.empty()?JNI_FALSE:JNI_TRUE;
+}
 void receiver_timeline(JNIEnv*,jclass,jlong,jint,jlong,jlong){}
 jboolean receiver_consume_batched(JNIEnv*,jclass,jlong,jlong){return JNI_FALSE;}
 jstring receiver_dump(JNIEnv* env,jclass,jlong value,jstring) {
@@ -148,7 +214,41 @@ template<size_t N> bool bind(JNIEnv* env,const char* name,JNINativeMethod (&meth
 }
 }
 
+// The server end as an input target for the engine's window thread.
+struct AndroDosInputTarget{std::shared_ptr<Connection> connection;};
+AndroDosInputTarget* AndroDosInputTargetFromChannel(JNIEnv* env,jobject server_channel) {
+    auto* channel=channel_of(env,server_channel);
+    if(!channel || channel->side!=0)return nullptr;
+    return new(std::nothrow) AndroDosInputTarget{channel->connection};
+}
+void AndroDosInputTargetRelease(AndroDosInputTarget* target){delete target;}
+// Queues a one-pointer event (window coordinates) and wakes the receiver.
+bool AndroDosInputSendPointer(AndroDosInputTarget* target,uint32_t source,int32_t action,int32_t action_button,int32_t button_state,
+        int32_t tool_type,int64_t down_time,int64_t event_time,float x,float y) {
+    if(!target || target->connection->closed)return false;
+    auto event=androdos::input::make_pointer_event(1,source,action,action_button,button_state,tool_type,down_time,event_time,x,y,
+        action==androdos::input::kActionUp || action==androdos::input::kActionHoverMove?0.f:1.f);
+    if(!event)return false;
+    std::lock_guard<std::mutex> hold(target->connection->lock);
+    target->connection->to_client.push_back(Message{target->connection->next_seq++,std::move(event)});
+    ++target->connection->sent;
+    return SetEvent(target->connection->client_event)!=FALSE;
+}
+// {sent, finished, handled} for the connection.
+void AndroDosInputCounts(AndroDosInputTarget* target,uint64_t counts[3]) {
+    counts[0]=counts[1]=counts[2]=0;if(!target)return;
+    std::lock_guard<std::mutex> hold(target->connection->lock);
+    counts[0]=target->connection->sent;counts[1]=target->connection->finished;counts[2]=target->connection->handled;
+}
+
 bool AndroDosRegisterFrameworkInput(JNIEnv* env) {
     if(env->GetJavaVM(&vm)!=JNI_OK || !vm)return false;
+    auto receiver=env->FindClass("android/view/InputEventReceiver");if(!receiver)return false;
+    dispatch_input_event=env->GetMethodID(receiver,"dispatchInputEvent","(ILandroid/view/InputEvent;)V");env->DeleteLocalRef(receiver);
+    auto queue=env->FindClass("android/os/MessageQueue");if(!queue)return false;
+    queue_ptr=env->GetFieldID(queue,"mPtr","J");env->DeleteLocalRef(queue);
+    auto reference=env->FindClass("java/lang/ref/Reference");if(!reference)return false;
+    reference_get=env->GetMethodID(reference,"get","()Ljava/lang/Object;");env->DeleteLocalRef(reference);
+    if(!dispatch_input_event || !queue_ptr || !reference_get)return false;
     return bind(env,"android/view/InputChannel",channel_methods) && bind(env,"android/view/InputEventReceiver",receiver_methods);
 }

@@ -103,6 +103,11 @@ bool AndroDosRunActivityHost(JNIEnv* env,const char* apk,bool present_windows,bo
         auto frame_method=env->GetStaticMethodID(launcher,"windowFrameVerified","()Z");ACTIVITY_CHECK(frame_method);
         const bool drawn=env->CallStaticBooleanMethodA(launcher,frame_method,nullptr);ACTIVITY_CHECK(!env->ExceptionCheck());
         if(drawn)stage("Original-window-first-frame-drawn");
+        // A2 input: a click through the Win32 window ran the original
+        // OnClickListener and the window showed the redrawn counter.
+        auto click_method=env->GetStaticMethodID(launcher,"windowClickVerified","()Z");ACTIVITY_CHECK(click_method);
+        const bool clicked=env->CallStaticBooleanMethodA(launcher,click_method,nullptr);ACTIVITY_CHECK(!env->ExceptionCheck());
+        if(clicked)stage("Original-window-click-handled");
     }
     return true;
 #undef ACTIVITY_CHECK

@@ -81,6 +81,15 @@ public final class HostActivityLauncher {
     private static boolean pauseAfterDraw;
     private static int[] firstFrame;
     private static int[] firstWindow;
+    private static Activity resumedActivity;
+    private static android.view.SurfaceControl firstLayer;
+    private static String expectedCounter;
+    private static long framesBeforeClick;
+    private static int clickPolls;
+    private static int[] clickFrame;
+    private static int[] clickWindow;
+    private static long[] clickInput;
+    private static String clickText;
 
     private HostActivityLauncher() {}
 
@@ -275,6 +284,7 @@ public final class HostActivityLauncher {
             }
         }
         if ("resumed".equals(what)) {
+            final android.view.SurfaceControl layer;
             synchronized (LOCK) {
                 if (windows && !drawn) {
                     // A2: keep the activity resumed until its window has drawn a
@@ -282,6 +292,16 @@ public final class HostActivityLauncher {
                     pauseAfterDraw = true;
                     return;
                 }
+                layer = windows ? firstLayer : null;
+            }
+            if (layer != null) {
+                // The window drew before the activity reported resumed.
+                main.post(new Runnable() {
+                    @Override public void run() {
+                        click(layer);
+                    }
+                });
+                return;
             }
             pause();
         } else if ("paused".equals(what)) {
@@ -310,8 +330,8 @@ public final class HostActivityLauncher {
      * {@code frame} is what its layer shows (HostCompositor.capture) and
      * {@code shown} what its Win32 window shows (HostCompositor.readWindow), or null.
      */
-    static void windowDrawn(int[] frame, int[] shown) {
-        boolean pauseNow;
+    static void windowDrawn(int[] frame, int[] shown, final android.view.SurfaceControl layer) {
+        boolean clickNow;
         synchronized (LOCK) {
             if (drawn) {
                 return;
@@ -319,13 +339,97 @@ public final class HostActivityLauncher {
             drawn = true;
             firstFrame = frame;
             firstWindow = shown;
-            pauseNow = pauseAfterDraw && !finished;
+            firstLayer = layer;
+            clickNow = pauseAfterDraw && !finished;
             pauseAfterDraw = false;
         }
         HostLog.record("launcher.windowDrawn");
-        if (pauseNow) {
-            pause();
+        if (clickNow) {
+            // Posted: the click starts after the draw that reported this frame.
+            main.post(new Runnable() {
+                @Override public void run() {
+                    click(layer);
+                }
+            });
         }
+    }
+
+    /**
+     * A2 input: click the activity's button where it is drawn, through the
+     * Win32 window (a posted left-button press and release), then wait until
+     * the original OnClickListener has changed the greeting and a new frame
+     * shows it. The activity is paused afterwards.
+     */
+    private static void click(final android.view.SurfaceControl layer) {
+        Activity a;
+        synchronized (LOCK) {
+            a = resumedActivity;
+        }
+        if (a == null || layer == null) {
+            fail("click: no resumed activity or window layer");
+            return;
+        }
+        String pkg = a.getPackageName();
+        int buttonId = a.getResources().getIdentifier("increment", "id", pkg);
+        int counterId = a.getResources().getIdentifier("counter", "string", pkg);
+        android.view.View button = buttonId != 0 ? a.findViewById(buttonId) : null;
+        if (button == null || counterId == 0) {
+            fail("click: button or counter resource not found");
+            return;
+        }
+        int[] at = new int[2];
+        button.getLocationInWindow(at);
+        int x = at[0] + button.getWidth() / 2;
+        int y = at[1] + button.getHeight() / 2;
+        synchronized (LOCK) {
+            expectedCounter = a.getString(counterId, 1);
+            framesBeforeClick = HostCompositor.frames(layer);
+        }
+        HostLog.record("launcher.click " + x + "," + y);
+        if (!HostCompositor.click(layer, x, y)) {
+            fail("click: the window did not take the input");
+            return;
+        }
+        main.postDelayed(new Runnable() {
+            @Override public void run() {
+                checkClick(layer, this);
+            }
+        }, 16);
+    }
+
+    private static void checkClick(android.view.SurfaceControl layer, Runnable again) {
+        Activity a;
+        String expected;
+        long before;
+        synchronized (LOCK) {
+            if (finished) {
+                return;
+            }
+            a = resumedActivity;
+            expected = expectedCounter;
+            before = framesBeforeClick;
+            ++clickPolls;
+        }
+        int greetingId = a.getResources().getIdentifier("greeting", "id", a.getPackageName());
+        android.view.View view = greetingId != 0 ? a.findViewById(greetingId) : null;
+        String text = view instanceof android.widget.TextView
+                ? String.valueOf(((android.widget.TextView) view).getText()) : null;
+        if (expected.equals(text) && HostCompositor.frames(layer) > before) {
+            int[] frame = HostCompositor.capture(layer);
+            int[] shown = HostCompositor.readWindow(layer);
+            long[] input = HostCompositor.inputCounts(layer);
+            synchronized (LOCK) {
+                clickText = text;
+                clickFrame = frame;
+                clickWindow = shown;
+                clickInput = input;
+            }
+            HostLog.record("launcher.clicked text=" + text + " frame=" + (frame != null ? frame[2] : -1)
+                    + " input=" + java.util.Arrays.toString(input));
+            pause();
+            return;
+        }
+        main.postDelayed(again, 16);
     }
 
     static boolean windowWasDrawn() {
@@ -427,10 +531,26 @@ public final class HostActivityLauncher {
             int pixels = HostDisplayManager.WIDTH * HostDisplayManager.HEIGHT;
             return windows && finished && failure == null && "destroyed".equals(state) && firstFrame != null
                     && firstFrame[0] == HostDisplayManager.WIDTH && firstFrame[1] == HostDisplayManager.HEIGHT
-                    && firstFrame[2] >= 1 && firstFrame[3] > 1
+                    && firstFrame[2] >= 1 && firstFrame[3] > 1 && (firstFrame[5] & 1) == 0
                     && firstWindow != null && firstWindow[0] == HostDisplayManager.WIDTH
                     && firstWindow[1] == HostDisplayManager.HEIGHT && firstWindow[2] == pixels && firstWindow[3] == 1
                     && HostCompositor.windows() == 0;
+        }
+    }
+
+    /**
+     * A2 input acceptance: the click through the Win32 window reached the
+     * original button (press and release delivered and finished, at least one
+     * handled), its OnClickListener changed the greeting to the counter text,
+     * and a later frame, identical in the window, was drawn.
+     */
+    public static boolean windowClickVerified() {
+        synchronized (LOCK) {
+            int pixels = HostDisplayManager.WIDTH * HostDisplayManager.HEIGHT;
+            return windowFrameVerified() && clickText != null && clickText.equals(expectedCounter)
+                    && clickInput != null && clickInput[0] >= 2 && clickInput[1] == clickInput[0] && clickInput[2] >= 1
+                    && clickFrame != null && firstFrame != null && clickFrame[2] > firstFrame[2]
+                    && clickWindow != null && clickWindow[2] == pixels && clickWindow[3] == 1;
         }
     }
 
@@ -472,7 +592,12 @@ public final class HostActivityLauncher {
             }
         }
         @Override public void onActivityStarted(Activity a) { add("onStart", a); }
-        @Override public void onActivityResumed(Activity a) { add("onResume", a); }
+        @Override public void onActivityResumed(Activity a) {
+            add("onResume", a);
+            synchronized (LOCK) {
+                resumedActivity = a;
+            }
+        }
         @Override public void onActivityPaused(Activity a) { add("onPause", a); }
         @Override public void onActivityStopped(Activity a) { add("onStop", a); }
         @Override public void onActivitySaveInstanceState(Activity a, Bundle state) { add("onSaveInstanceState", a); }

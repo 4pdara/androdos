@@ -35,6 +35,12 @@
 #include <vector>
 
 using AndroDosCanvasBind=int (*)(JNIEnv*,jobject,void*,int,int,int,int,int,int,int);
+struct AndroDosInputTarget;
+AndroDosInputTarget* AndroDosInputTargetFromChannel(JNIEnv*,jobject);
+void AndroDosInputTargetRelease(AndroDosInputTarget*);
+bool AndroDosInputSendPointer(AndroDosInputTarget*,uint32_t,int32_t,int32_t,int32_t,int32_t,int64_t,int64_t,float,float);
+void AndroDosInputCounts(AndroDosInputTarget*,uint64_t[3]);
+int64_t AndroDosUptimeNanos();
 namespace {
 constexpr uint32_t kLayer=0x4c415952;        // 'LAYR'
 constexpr uint32_t kTransaction=0x54584e53;  // 'TXNS'
@@ -154,7 +160,7 @@ void commit(JNIEnv* env,Transaction& transaction) {
         std::lock_guard<std::mutex> hold(compositor);
         for(auto& change:transaction.changes) {
             auto& layer=*change.layer;
-            if(change.what&kFlags)layer.state_flags=(layer.state_flags&~change.mask)|(change.flags&change.mask);
+            if(change.what&kFlags){layer.state_flags=(layer.state_flags&~change.mask)|(change.flags&change.mask);if(HWND w=layer.window.load())repaint.push_back(w);}
             if(change.what&kCrop)layer.crop=change.crop;
             if(change.what&kParent)layer.parent=change.parent;
             if(change.what&kBuffer){layer.buffer=change.buffer;++layer.frames;if(HWND w=layer.window.load())repaint.push_back(w);}
@@ -716,16 +722,31 @@ jintArray compositor_capture(JNIEnv* env,jclass,jobject surface_control) {
 // the layer's current buffer; it is hidden until the first frame.
 struct WindowThread{HANDLE thread=nullptr;DWORD id=0;HANDLE ready=nullptr;};
 std::mutex window_lock;WindowThread window_thread;std::atomic<int> live_windows{0};
-constexpr UINT kCreateMessage=WM_APP+2,kDestroyMessage=WM_APP+3;
+constexpr UINT kCreateMessage=WM_APP+2,kDestroyMessage=WM_APP+3,kCountsMessage=WM_APP+4;
 const wchar_t kWindowClass[]=L"AndroDosWindow";
-struct CreateRequest{std::shared_ptr<LayerState> layer;std::wstring title;HWND window=nullptr;HANDLE done=nullptr;};
-// Window thread state: the layer each window presents (kept alive by the window).
-std::vector<std::pair<HWND,std::shared_ptr<LayerState>>>& windows_on_thread() {
-    static std::vector<std::pair<HWND,std::shared_ptr<LayerState>>> windows;return windows;
+struct CreateRequest{std::shared_ptr<LayerState> layer;std::wstring title;AndroDosInputTarget* input=nullptr;HWND window=nullptr;HANDLE done=nullptr;};
+// Window thread state: the layer each window presents (kept alive by the
+// window) and the server end of its input channel.
+struct WindowEntry{HWND window;std::shared_ptr<LayerState> layer;AndroDosInputTarget* input;int64_t down_time=0;bool pressed=false;};
+std::vector<WindowEntry>& windows_on_thread() {
+    static std::vector<WindowEntry> windows;return windows;
 }
-std::shared_ptr<LayerState> layer_of(HWND window) {
-    for(auto& entry:windows_on_thread())if(entry.first==window)return entry.second;
+WindowEntry* entry_of(HWND window) {
+    for(auto& entry:windows_on_thread())if(entry.window==window)return &entry;
     return nullptr;
+}
+std::shared_ptr<LayerState> layer_of(HWND window){auto* entry=entry_of(window);return entry?entry->layer:nullptr;}
+// Win32 mouse to Android touch: the left button is one finger (touchscreen
+// source), in client pixels, which are the window's coordinates.
+constexpr uint32_t kSourceTouchscreen=0x1002;constexpr int32_t kToolFinger=1;
+void send_touch(HWND window,int32_t action,LPARAM position) {
+    auto* entry=entry_of(window);if(!entry || !entry->input)return;
+    const float x=static_cast<float>(static_cast<short>(LOWORD(position))),y=static_cast<float>(static_cast<short>(HIWORD(position)));
+    const int64_t now=AndroDosUptimeNanos();
+    if(action==0){entry->down_time=now;entry->pressed=true;}
+    else if(!entry->pressed)return;
+    AndroDosInputSendPointer(entry->input,kSourceTouchscreen,action,0,0,kToolFinger,entry->down_time,now,x,y);
+    if(action==1 || action==3)entry->pressed=false;
 }
 // Copies the layer's current frame to the device context (top-down 32-bit
 // DIB rows); black before the first frame.
@@ -740,9 +761,27 @@ void paint_layer(HWND window,HDC dc) {
 }
 LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM lparam) {
     switch(message) {
-    case kFrameMessage:
-        if(!IsWindowVisible(window))ShowWindow(window,SW_SHOWNOACTIVATE);
-        InvalidateRect(window,nullptr,FALSE);return 0;
+    case kFrameMessage:{
+        // Shown while the layer is shown and has a buffer (the window manager
+        // shows the layer once the window has drawn), hidden otherwise.
+        auto layer=layer_of(window);bool visible=false;
+        if(layer){std::lock_guard<std::mutex> hold(compositor);visible=!(layer->state_flags&kHidden) && layer->buffer;}
+        if(visible && !IsWindowVisible(window))ShowWindow(window,SW_SHOWNOACTIVATE);
+        if(!visible && IsWindowVisible(window))ShowWindow(window,SW_HIDE);
+        InvalidateRect(window,nullptr,FALSE);return 0;}
+    // The window keeps the display size even where the desktop is smaller.
+    case WM_GETMINMAXINFO:{
+        auto* info=reinterpret_cast<MINMAXINFO*>(lparam);auto layer=layer_of(window);
+        if(layer) {
+            RECT bounds{0,0,layer->width,layer->height};AdjustWindowRectEx(&bounds,static_cast<DWORD>(GetWindowLongPtrW(window,GWL_STYLE)),FALSE,0);
+            info->ptMaxTrackSize.x=std::max<LONG>(info->ptMaxTrackSize.x,bounds.right-bounds.left);
+            info->ptMaxTrackSize.y=std::max<LONG>(info->ptMaxTrackSize.y,bounds.bottom-bounds.top);
+        }
+        return 0;}
+    case WM_LBUTTONDOWN:SetCapture(window);send_touch(window,0,lparam);return 0;
+    case WM_MOUSEMOVE:if(wparam&MK_LBUTTON)send_touch(window,2,lparam);return 0;
+    case WM_LBUTTONUP:send_touch(window,1,lparam);if(GetCapture()==window)ReleaseCapture();return 0;
+    case WM_CAPTURECHANGED:if(auto* entry=entry_of(window);entry && entry->pressed)send_touch(window,3,0);return 0;
     case WM_PAINT:{PAINTSTRUCT paint{};HDC dc=BeginPaint(window,&paint);if(dc)paint_layer(window,dc);EndPaint(window,&paint);return 0;}
     case WM_PRINTCLIENT:paint_layer(window,reinterpret_cast<HDC>(wparam));return 0;
     case WM_ERASEBKGND:return 1;
@@ -750,10 +789,12 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
     // until then the window manager alone removes windows.
     case WM_CLOSE:return 0;
     case kDestroyMessage:DestroyWindow(window);return 0;
+    case kCountsMessage:if(auto* entry=entry_of(window))AndroDosInputCounts(entry->input,reinterpret_cast<uint64_t*>(lparam));return 0;
     case WM_NCDESTROY:{
         auto& windows=windows_on_thread();
-        for(auto it=windows.begin();it!=windows.end();++it)if(it->first==window){
-            HWND expected=window;it->second->window.compare_exchange_strong(expected,nullptr);windows.erase(it);live_windows.fetch_sub(1);break;}
+        for(auto it=windows.begin();it!=windows.end();++it)if(it->window==window){
+            HWND expected=window;it->layer->window.compare_exchange_strong(expected,nullptr);
+            AndroDosInputTargetRelease(it->input);windows.erase(it);live_windows.fetch_sub(1);break;}
         break;}
     }
     return DefWindowProcW(window,message,wparam,lparam);
@@ -773,14 +814,19 @@ DWORD WINAPI window_thread_main(void*) {
                 AdjustWindowRectEx(&bounds,style,FALSE,0);
                 HWND window=CreateWindowExW(0,kWindowClass,request->title.c_str(),style,CW_USEDEFAULT,CW_USEDEFAULT,
                     bounds.right-bounds.left,bounds.bottom-bounds.top,nullptr,nullptr,type.hInstance,nullptr);
-                if(window){windows_on_thread().emplace_back(window,request->layer);request->layer->window=window;live_windows.fetch_add(1);request->window=window;}
+                if(window) {
+                    windows_on_thread().push_back(WindowEntry{window,request->layer,request->input});request->input=nullptr;
+                    request->layer->window=window;live_windows.fetch_add(1);request->window=window;
+                    // The client area is the display size even on a smaller desktop.
+                    SetWindowPos(window,nullptr,0,0,bounds.right-bounds.left,bounds.bottom-bounds.top,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
+                }
             }
             SetEvent(request->done);continue;
         }
         TranslateMessage(&message);DispatchMessageW(&message);
     }
     // Shutdown: destroy whatever is left (each WM_NCDESTROY unregisters it).
-    while(!windows_on_thread().empty())DestroyWindow(windows_on_thread().back().first);
+    while(!windows_on_thread().empty())DestroyWindow(windows_on_thread().back().window);
     if(registered)UnregisterClassW(kWindowClass,type.hInstance);
     return 0;
 }
@@ -798,18 +844,21 @@ Layer* layer_from_java(JNIEnv* env,jobject surface_control) {
     if(!layer)throw_new(env,"java/lang/IllegalArgumentException","Unknown SurfaceControl");
     return layer;
 }
-// HostCompositor.present: give a window layer its desktop window.
-jboolean compositor_present(JNIEnv* env,jclass,jobject surface_control,jstring title) {
+// HostCompositor.present: give a window layer its desktop window; input in
+// the window goes to the server end of the window's input channel.
+jboolean compositor_present(JNIEnv* env,jclass,jobject surface_control,jstring title,jobject server_channel) {
     auto* layer=layer_from_java(env,surface_control);if(!layer)return JNI_FALSE;
     if(layer->state->window.load())return JNI_TRUE;
     if(layer->state->width<=0 || layer->state->height<=0 || layer->state->width>16384 || layer->state->height>16384){throw_new(env,"java/lang/IllegalArgumentException","Window size");return JNI_FALSE;}
     if(!start_window_thread()){throw_new(env,"java/lang/IllegalStateException","No window thread");return JNI_FALSE;}
     CreateRequest request;request.layer=layer->state;
     if(title){const jchar* text=env->GetStringChars(title,nullptr);if(text){request.title.assign(reinterpret_cast<const wchar_t*>(text),env->GetStringLength(title));env->ReleaseStringChars(title,text);}}
-    request.done=CreateEventW(nullptr,TRUE,FALSE,nullptr);if(!request.done){throw_new(env,"java/lang/OutOfMemoryError","event");return JNI_FALSE;}
+    if(server_channel && !(request.input=AndroDosInputTargetFromChannel(env,server_channel))){throw_new(env,"java/lang/IllegalArgumentException","Not the server end of an input channel");return JNI_FALSE;}
+    request.done=CreateEventW(nullptr,TRUE,FALSE,nullptr);if(!request.done){AndroDosInputTargetRelease(request.input);throw_new(env,"java/lang/OutOfMemoryError","event");return JNI_FALSE;}
     const bool posted=PostThreadMessageW(window_thread.id,kCreateMessage,0,reinterpret_cast<LPARAM>(&request))!=FALSE;
     if(posted)WaitForSingleObject(request.done,INFINITE);
     CloseHandle(request.done);
+    AndroDosInputTargetRelease(request.input);  // not taken by a window
     return posted && request.window ? JNI_TRUE : JNI_FALSE;
 }
 // HostCompositor.dismiss: the window manager removed the window.
@@ -854,9 +903,34 @@ jintArray compositor_read_window(JNIEnv* env,jclass,jobject surface_control) {
     return result;
 }
 jint compositor_windows(JNIEnv*,jclass){return live_windows.load();}
+// HostCompositor.click: a left-button press and release at a client point,
+// posted to the window as the desktop would (the Win32 input path).
+jboolean compositor_click(JNIEnv* env,jclass,jobject surface_control,jint x,jint y) {
+    auto* layer=layer_from_java(env,surface_control);if(!layer)return JNI_FALSE;
+    HWND window=layer->state->window.load();if(!window)return JNI_FALSE;
+    const LPARAM position=MAKELPARAM(x,y);
+    return PostMessageW(window,WM_LBUTTONDOWN,MK_LBUTTON,position) && PostMessageW(window,WM_LBUTTONUP,0,position)?JNI_TRUE:JNI_FALSE;
+}
+// HostCompositor.frames: buffers committed to the layer.
+jlong compositor_frames(JNIEnv* env,jclass,jobject surface_control) {
+    auto* layer=layer_from_java(env,surface_control);if(!layer)return 0;
+    std::lock_guard<std::mutex> hold(compositor);return static_cast<jlong>(layer->state->frames);
+}
+// HostCompositor.inputCounts: {sent, finished, handled} on the window's channel.
+jlongArray compositor_input_counts(JNIEnv* env,jclass,jobject surface_control) {
+    auto* layer=layer_from_java(env,surface_control);if(!layer)return nullptr;
+    uint64_t counts[3]{};HWND window=layer->state->window.load();
+    if(window)SendMessageW(window,kCountsMessage,0,reinterpret_cast<LPARAM>(counts));
+    const jlong values[3]={static_cast<jlong>(counts[0]),static_cast<jlong>(counts[1]),static_cast<jlong>(counts[2])};
+    auto result=env->NewLongArray(3);if(result)env->SetLongArrayRegion(result,0,3,values);
+    return result;
+}
 JNINativeMethod compositor_methods[]={
     MAKE_JNI_NATIVE_METHOD("capture","(Landroid/view/SurfaceControl;)[I",compositor_capture),
-    MAKE_JNI_NATIVE_METHOD("present","(Landroid/view/SurfaceControl;Ljava/lang/String;)Z",compositor_present),
+    MAKE_JNI_NATIVE_METHOD("present","(Landroid/view/SurfaceControl;Ljava/lang/String;Landroid/view/InputChannel;)Z",compositor_present),
+    MAKE_JNI_NATIVE_METHOD("click","(Landroid/view/SurfaceControl;II)Z",compositor_click),
+    MAKE_JNI_NATIVE_METHOD("frames","(Landroid/view/SurfaceControl;)J",compositor_frames),
+    MAKE_JNI_NATIVE_METHOD("inputCounts","(Landroid/view/SurfaceControl;)[J",compositor_input_counts),
     MAKE_JNI_NATIVE_METHOD("dismiss","(Landroid/view/SurfaceControl;)V",compositor_dismiss),
     MAKE_JNI_NATIVE_METHOD("readWindow","(Landroid/view/SurfaceControl;)[I",compositor_read_window),
     MAKE_JNI_NATIVE_METHOD("windows","()I",compositor_windows)

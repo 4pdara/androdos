@@ -148,6 +148,7 @@ def main():
                     ('vm/framework_display.cpp',REPO/'art/windows/java/framework_display.cpp',native_flags),
                     ('vm/framework_surface.cpp',REPO/'art/windows/java/framework_surface.cpp',native_flags),
                     ('vm/framework_parcel.cpp',REPO/'art/windows/java/framework_parcel.cpp',native_flags),
+                    ('vm/framework_motion.cpp',REPO/'art/windows/java/framework_motion.cpp',native_flags),
                     ('vm/framework_input.cpp',REPO/'art/windows/java/framework_input.cpp',native_flags)]
         require(len(entries)==len({name for name,_,_ in entries}),'Duplicate native compilation unit')
         def compile_one(entry):

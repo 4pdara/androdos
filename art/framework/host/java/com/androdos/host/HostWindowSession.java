@@ -20,11 +20,12 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * A window session (A1 step 5, A2 part 1; art/framework/WINDOW-HOST.md).
+ * A window session (A1 step 5, A2; art/framework/WINDOW-HOST.md).
  * Adding a window opens an input channel pair: the session keeps the server
- * end (A2 sends Windows input through it) and gives the app the client end.
- * The window has no frames yet: relayout and drawing are A2. Other calls keep
- * the AIDL default results and are visible in HostLog when recorded.
+ * end (Windows input goes through it) and gives the app the client end. With
+ * windows presented, a visible window gets a BLAST layer and a Win32 window;
+ * the layer is shown once the window has drawn. Other calls keep the AIDL
+ * default results and are visible in HostLog when recorded.
  */
 final class HostWindowSession extends IWindowSession.Default {
     static final String DESCRIPTOR = "android.view.IWindowSession";
@@ -108,7 +109,11 @@ final class HostWindowSession extends IWindowSession.Default {
                             .setFormat(attrs != null ? attrs.format : android.graphics.PixelFormat.OPAQUE)
                             .build();
                     layers.put(key, layer);
-                    if (!HostCompositor.present(layer, title)) {
+                    InputChannel server;
+                    synchronized (inputChannels) {
+                        server = inputChannels.get(key);
+                    }
+                    if (!HostCompositor.present(layer, title, server)) {
                         HostLog.record("compositor.present failed " + title);
                     }
                     result |= WindowManagerGlobal.RELAYOUT_RES_FIRST_TIME | WindowManagerGlobal.RELAYOUT_RES_SURFACE_CHANGED;
@@ -125,13 +130,20 @@ final class HostWindowSession extends IWindowSession.Default {
     @Override
     public void finishDrawing(IWindow window, SurfaceControl.Transaction postDrawTransaction, int seqId) {
         HostLog.record("session.finishDrawing seq=" + seqId);
-        if (postDrawTransaction != null) {
-            postDrawTransaction.apply();
-        }
         SurfaceControl layer;
         synchronized (layers) {
             layer = layers.get(window.asBinder());
         }
+        // As the window manager does once a window has drawn: apply the app's
+        // post-draw transaction together with showing the window's layer.
+        SurfaceControl.Transaction show = new SurfaceControl.Transaction();
+        if (postDrawTransaction != null) {
+            show.merge(postDrawTransaction);
+        }
+        if (layer != null) {
+            show.show(layer);
+        }
+        show.apply();
         int[] frame = layer != null ? HostCompositor.capture(layer) : null;
         int[] shown = layer != null ? HostCompositor.readWindow(layer) : null;
         if (frame != null) {
@@ -141,7 +153,7 @@ final class HostWindowSession extends IWindowSession.Default {
         if (shown != null) {
             HostLog.record("compositor.window " + shown[0] + "x" + shown[1] + " equal=" + shown[2] + " visible=" + shown[3]);
         }
-        HostActivityLauncher.windowDrawn(frame, shown);
+        HostActivityLauncher.windowDrawn(frame, shown, layer);
     }
 
     @Override

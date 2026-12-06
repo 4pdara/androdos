@@ -171,9 +171,9 @@ def main():
                 # The window's first frame as the compositor read it back (half
                 # size, grayscale BMP), kept as evidence next to the log.
                 bitmaps=[l.split('=',1)[1] for l in proc.stderr.splitlines() if l.startswith('ANDRODOS_WINDOW_FRAME_BMP=')]
-                if bitmaps:
-                    frame=base64.b64decode(bitmaps[0],validate=True)
-                    if frame[:2]==b'BM':(out/'window-first-frame.bmp').write_bytes(frame);window['frame_bmp_sha256']=hashlib.sha256(frame).hexdigest()
+                for name,encoded in zip(['window-first-frame.bmp','window-after-click.bmp'],bitmaps):
+                    frame=base64.b64decode(encoded,validate=True)
+                    if frame[:2]==b'BM':(out/name).write_bytes(frame);window[name]=hashlib.sha256(frame).hexdigest()
                 (out/'window-host-diagnostic.stderr.log').write_text('\n'.join(l for l in proc.stderr.splitlines() if not l.startswith('ANDRODOS_WINDOW_FRAME_BMP='))+'\n',encoding='utf-8')
                 (out/'window-host-diagnostic.stdout.log').write_text(proc.stdout,encoding='utf-8')
             except subprocess.TimeoutExpired:

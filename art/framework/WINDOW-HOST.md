@@ -28,7 +28,23 @@ Implemented so far (Windows tests run it with `ANDRODOS_ACTIVITY_HOST=2`):
   `dismiss` destroys it when the window is removed.
 - `HostCompositor.capture` reads back the first frame at `finishDrawing`; the
   Windows tests save it as `window-first-frame.bmp` (half size, grayscale).
-  Input and the required gate follow.
+  Run 47622312501 at 242f11a drew the first frame on Windows 2022 and 2025:
+  1280x800, 168 colours, the he-IL greeting right-aligned and the button,
+  drawn by the original `ViewRootImpl` in software; the lifecycle then
+  completed. The window manager now shows the layer at `finishDrawing` (as
+  WMS does) and the Win32 window keeps the display size on smaller desktops.
+- Input: `MotionEvent` and `KeyEvent` natives (`framework_motion.cpp`, libinput's
+  data model and transform rules; the original libinput needs libbinder and
+  AIDL-generated headers); MessageQueue event sources (`framework_queue.cpp`,
+  as Looper file descriptors); the input connection queues events from the
+  server end and the receiver's Looper thread runs the original
+  `InputEventReceiver.dispatchInputEvent` (`framework_input.cpp`). The window
+  thread translates the left mouse button to one touch pointer. The host
+  clicks the activity's button through the window (posted Win32 messages) and
+  waits for the original `OnClickListener` to change the greeting and for the
+  redrawn frame (`window-after-click.bmp`).
+  Still to come: keys and IME text, mouse hover and wheel, and the required
+  gate.
 
 ## Principle
 
