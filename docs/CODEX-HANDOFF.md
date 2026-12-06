@@ -34,8 +34,16 @@ setup. Do not reopen the direction without the owner.
   under ART trampolines are now recorded by a last vectored handler
   (`ANDRODOS_ENGINE_FAULT`); resolve the RVA with `llvm-nm` on the build
   artifact's `AndroDosArtVm.dll`.
-- **A1 steps 3-4** run as a diagnostic (`ANDRODOS_ACTIVITY_*` in
-  `activity-host-diagnostic.stderr.log` of the results artifact).
+- **A1 is qualified** (run 47616003163 at 8a93abb,
+  `docs/validation/windows-activity-lifecycle-2026-12-06.json`): the signed
+  ResourceActivity runs onCreate..onDestroy through the original ActivityThread
+  and host services (`art/framework/host/java`), with its window added and laid
+  out by the original ViewRootImpl. Natives added on the way live in
+  `art/windows/java/framework_*.cpp` and the HWUI/graphics/text JNI patches
+  (`art/framework/windows-*-jni.patch`, audited by
+  `scripts/framework-canvas-jni-audit.py`). Next: A2 (`art/framework/WINDOW-HOST.md`):
+  relayout with a real layer, BLASTBufferQueue/Surface lockCanvas into a DIB,
+  a Win32 window, and input through the existing in-process InputChannel.
 
 Latest qualification: original SystemFonts from the read-only `/system` mount and
 original FileInputStream natives passed on Windows 2022/2025 in run

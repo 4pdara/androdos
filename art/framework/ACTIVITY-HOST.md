@@ -9,8 +9,10 @@ Windows tests run it with `ANDRODOS_ACTIVITY_HOST=1` and record its stages,
 host-service calls and observed callbacks without requiring them. Step 5 is
 design only.
 
-Steps 3-5 are a required gate in `scripts/framework-windows-tests.py`: run
-47615285447 at c5711a3 observed, on Windows 2022 and 2025, the original
+A1 is qualified: steps 3-5 are a required gate in
+`scripts/framework-windows-tests.py`, passed on Windows 2022 and 2025 in run
+47616003163 at 8a93abb (`docs/validation/windows-activity-lifecycle-2026-12-06.json`).
+Run 47615285447 at c5711a3 first observed, on Windows 2022 and 2025, the original
 `onCreate`, `onStart`, `onResume`, `onPause`, `onStop`, `onSaveInstanceState`,
 `onDestroy` of the signed `ResourceActivity`, with its window added, measured
 and laid out by the original `ViewRootImpl` (vsync from `HostVsync`). The gate
