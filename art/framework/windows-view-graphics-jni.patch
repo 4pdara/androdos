@@ -661,3 +661,41 @@
  };
  
  int register_android_graphics_drawable_VectorDrawable(JNIEnv* env) {
+--- a/android_util_PathParser.cpp
++++ b/android_util_PathParser.cpp
+@@ -15,6 +15,7 @@
+  */
+ 
+ #include "GraphicsJNI.h"
++#include <nativehelper/jni_macros.h>
+ 
+ #include <PathParser.h>
+ #include <SkPath.h>
+@@ -98,18 +99,18 @@
+ }
+ 
+ static const JNINativeMethod gMethods[] = {
+-    {"nParseStringForPath", "(JLjava/lang/String;I)V", (void*)parseStringForPath},
+-    {"nCreatePathDataFromString", "(Ljava/lang/String;I)J", (void*)createPathDataFromStringPath},
++    MAKE_JNI_NATIVE_METHOD("nParseStringForPath", "(JLjava/lang/String;I)V", parseStringForPath),
++    MAKE_JNI_NATIVE_METHOD("nCreatePathDataFromString", "(Ljava/lang/String;I)J", createPathDataFromStringPath),
+ 
+     // ---------------- @FastNative -----------------
+ 
+-    {"nCreateEmptyPathData", "()J", (void*)createEmptyPathData},
+-    {"nCreatePathData", "(J)J", (void*)createPathData},
+-    {"nInterpolatePathData", "(JJJF)Z", (void*)interpolatePathData},
+-    {"nFinalize", "(J)V", (void*)deletePathData},
+-    {"nCanMorph", "(JJ)Z", (void*)canMorphPathData},
+-    {"nSetPathData", "(JJ)V", (void*)setPathData},
+-    {"nCreatePathFromPathData", "(JJ)V", (void*)setSkPathFromPathData},
++    MAKE_JNI_FAST_NATIVE_METHOD("nCreateEmptyPathData", "()J", createEmptyPathData),
++    MAKE_JNI_FAST_NATIVE_METHOD("nCreatePathData", "(J)J", createPathData),
++    MAKE_JNI_FAST_NATIVE_METHOD("nInterpolatePathData", "(JJJF)Z", interpolatePathData),
++    MAKE_JNI_FAST_NATIVE_METHOD("nFinalize", "(J)V", deletePathData),
++    MAKE_JNI_FAST_NATIVE_METHOD("nCanMorph", "(JJ)Z", canMorphPathData),
++    MAKE_JNI_FAST_NATIVE_METHOD("nSetPathData", "(JJ)V", setPathData),
++    MAKE_JNI_FAST_NATIVE_METHOD("nCreatePathFromPathData", "(JJ)V", setSkPathFromPathData),
+ };
+ 
+ int register_android_util_PathParser(JNIEnv* env) {

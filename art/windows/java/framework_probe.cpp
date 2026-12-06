@@ -144,7 +144,10 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
     if(!stats || stats->version!=ADR_FRAMEWORK_PROBE_VERSION || !boot || !apk)return 64;
     *stats={ADR_FRAMEWORK_PROBE_VERSION};
     std::setvbuf(stderr,nullptr,_IONBF,0);
-#define REQUIRE_APP(value) do {if(!(value)){stats->failure_line=__LINE__;std::fprintf(stderr,"ANDRODOS_APP_FAILURE_LINE=%d\n",__LINE__);return 1;}}while(false)
+    // An app that fails once its VM runs ends like a crashed Android app: the
+    // process is killed. Returning would wait for the app's own threads.
+#define REQUIRE_APP(value) do {if(!(value)){stats->failure_line=__LINE__;std::fprintf(stderr,"ANDRODOS_APP_FAILURE_LINE=%d\n",__LINE__); \
+    if(stats->vm_created){std::fflush(stderr);TerminateProcess(GetCurrentProcess(),3);}return 1;}}while(false)
     HANDLE token=nullptr;REQUIRE_APP(OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token));
     DWORD contained=0,received=0;
     const bool token_ok=GetTokenInformation(token,TokenIsAppContainer,&contained,sizeof(contained),&received)!=FALSE;

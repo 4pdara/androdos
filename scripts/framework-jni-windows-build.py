@@ -112,7 +112,7 @@ def main():
                 proc=subprocess.run(['patch','--batch','--fuzz=0','-p1',*mode,'-i',str(patch)],cwd=geometry,capture_output=True,text=True,check=True);(out/('rendernode-patch-check.log' if mode else 'rendernode-patch.log')).write_text(proc.stdout+proc.stderr)
             report['patches'].append({'patch_sha256':sha(patch),'files':[{'file':'android_graphics_RenderNode.cpp','original_sha256':before,'compiled_sha256':sha(geometry/'android_graphics_RenderNode.cpp')}]})
             patch=ROOT/'art/framework/windows-view-graphics-jni.patch';members=re.findall(r'^--- a/(.+)$',patch.read_text(),re.M)
-            require(members==['CanvasProperty.cpp', 'ColorFilter.cpp', 'Interpolator.cpp', 'MaskFilter.cpp', 'Path.cpp', 'PathEffect.cpp', 'PathMeasure.cpp', 'Region.cpp', 'RenderEffect.cpp', 'Shader.cpp', 'android_graphics_animation_NativeInterpolatorFactory.cpp', 'android_graphics_animation_RenderNodeAnimator.cpp', 'android_graphics_drawable_VectorDrawable.cpp'],'Unexpected View graphics patch members')
+            require(members==['CanvasProperty.cpp', 'ColorFilter.cpp', 'Interpolator.cpp', 'MaskFilter.cpp', 'Path.cpp', 'PathEffect.cpp', 'PathMeasure.cpp', 'Region.cpp', 'RenderEffect.cpp', 'Shader.cpp', 'android_graphics_animation_NativeInterpolatorFactory.cpp', 'android_graphics_animation_RenderNodeAnimator.cpp', 'android_graphics_drawable_VectorDrawable.cpp', 'android_util_PathParser.cpp'],'Unexpected View graphics patch members')
             changes=[{'file':name,'original_sha256':sha(geometry/name)} for name in members]
             for mode in [['--dry-run'],[]]:
                 proc=subprocess.run(['patch','--batch','--fuzz=0','-p1',*mode,'-i',str(patch)],cwd=geometry,capture_output=True,text=True,check=True);(out/('view-graphics-patch-check.log' if mode else 'view-graphics-patch.log')).write_text(proc.stdout+proc.stderr)
@@ -229,7 +229,7 @@ def main():
             entries.append(('windows/images_check.cpp',ROOT/'art/framework/windows/images_check.cpp'))
         if a.hwui and a.java_graphics:
             entries.append(('hwui-jni/android_graphics_RenderNode.cpp',geometry/'android_graphics_RenderNode.cpp'))
-            entries += [('view-graphics/'+name,geometry/name) for name in ['CanvasProperty.cpp', 'ColorFilter.cpp', 'Interpolator.cpp', 'MaskFilter.cpp', 'Path.cpp', 'PathEffect.cpp', 'PathMeasure.cpp', 'Region.cpp', 'RenderEffect.cpp', 'Shader.cpp', 'android_graphics_animation_NativeInterpolatorFactory.cpp', 'android_graphics_animation_RenderNodeAnimator.cpp', 'android_graphics_drawable_VectorDrawable.cpp']]
+            entries += [('view-graphics/'+name,geometry/name) for name in ['CanvasProperty.cpp', 'ColorFilter.cpp', 'Interpolator.cpp', 'MaskFilter.cpp', 'Path.cpp', 'PathEffect.cpp', 'PathMeasure.cpp', 'Region.cpp', 'RenderEffect.cpp', 'Shader.cpp', 'android_graphics_animation_NativeInterpolatorFactory.cpp', 'android_graphics_animation_RenderNodeAnimator.cpp', 'android_graphics_drawable_VectorDrawable.cpp', 'android_util_PathParser.cpp']]
             # Support unit for Shader and ColorFilter runtime effects (no JNI table).
             entries.append(('view-graphics/RuntimeEffectUtils.cpp',geometry/'RuntimeEffectUtils.cpp'))
             entries += [('text-jni/'+name.split('/')[-1],geometry/name) for name in ['text/GraphemeBreak.cpp','text/LineBreaker.cpp','text/MeasuredText.cpp','text/TextShaper.cpp']]

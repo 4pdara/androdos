@@ -24,6 +24,7 @@ int register_android_graphics_Region(JNIEnv*);
 int register_android_graphics_animation_NativeInterpolatorFactory(JNIEnv*);
 int register_android_graphics_animation_RenderNodeAnimator(JNIEnv*);
 int register_android_graphics_drawable_VectorDrawable(JNIEnv*);
+int register_android_util_PathParser(JNIEnv*);
 int register_android_animation_PropertyValuesHolder(JNIEnv*);
 int register_android_graphics_text_GraphemeBreak(JNIEnv*);
 int register_android_graphics_text_LineBreaker(JNIEnv*);
@@ -79,6 +80,7 @@ bool AndroDosRegisterCanvas(JNIEnv* env) {
     if(android::register_android_graphics_animation_NativeInterpolatorFactory(env)!=JNI_OK || env->ExceptionCheck())return false;
     if(android::register_android_graphics_animation_RenderNodeAnimator(env)!=JNI_OK || env->ExceptionCheck())return false;
     if(android::register_android_graphics_drawable_VectorDrawable(env)!=JNI_OK || env->ExceptionCheck())return false;
+    if(android::register_android_util_PathParser(env)!=JNI_OK || env->ExceptionCheck())return false;
     if(android::register_android_animation_PropertyValuesHolder(env)!=JNI_OK || env->ExceptionCheck())return false;
     if(android::register_android_graphics_text_GraphemeBreak(env)<0 || env->ExceptionCheck())return false;
     if(android::register_android_graphics_text_LineBreaker(env)<0 || env->ExceptionCheck())return false;
