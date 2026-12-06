@@ -297,6 +297,7 @@ public final class HostActivityLauncher {
             applications++;
         }
         app.registerActivityLifecycleCallbacks(new Recorder());
+        recordSecurity();
         Intent intent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                 .setComponent(new ComponentName(activity.packageName, activity.name));
         if (interactive()) {
@@ -313,6 +314,36 @@ public final class HostActivityLauncher {
                 null, null, null, null, null, true, null, new Binder(),
                 activityClient(), new Binder(), false, null, new Binder(), window);
         schedule(launch, new ResumeActivityItem(token, true, false));
+    }
+
+    /**
+     * The platform security providers as the app sees them, and Conscrypt's
+     * native library state (NativeCrypto.checkAvailability rethrows the error
+     * of loading libjavacrypto, which the provider list otherwise hides).
+     */
+    private static void recordSecurity() {
+        StringBuilder providers = new StringBuilder();
+        for (java.security.Provider p : java.security.Security.getProviders()) {
+            providers.append(p.getName()).append(' ');
+        }
+        String conscrypt;
+        try {
+            Class.forName("com.android.org.conscrypt.NativeCrypto").getMethod("checkAvailability").invoke(null);
+            conscrypt = "available";
+        } catch (java.lang.reflect.InvocationTargetException e) {
+            conscrypt = String.valueOf(e.getCause());
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            conscrypt = String.valueOf(e);
+        }
+        String random;
+        try {
+            java.security.SecureRandom r = new java.security.SecureRandom();
+            random = r.getAlgorithm() + "/" + r.getProvider().getName();
+        } catch (RuntimeException e) {
+            random = String.valueOf(e);
+        }
+        HostLog.record("security providers=[" + providers.toString().trim() + "] conscrypt=" + conscrypt
+                + " secureRandom=" + random);
     }
 
     static android.app.IActivityClientController activityClient() {
