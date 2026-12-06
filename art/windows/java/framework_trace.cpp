@@ -132,6 +132,21 @@ void renderer_display_info(JNIEnv*,jclass,jint width,jint height,jfloat refresh,
     renderer_display={width,height,format,refresh,dataspace,vsync,wide,hdr,hlg};
 }
 void renderer_set_drawing(JNIEnv*,jclass,jboolean value){renderer_drawing=value!=JNI_FALSE;}
+// Process facts HWUI reads when a renderer starts (A5 for GPU rendering).
+std::atomic<bool> renderer_rt_animations{true},renderer_high_end{false},renderer_low_ram{false},
+    renderer_system{false},renderer_isolated{false};
+std::atomic<jint> renderer_priority{0};
+void renderer_rt_anim(JNIEnv*,jclass,jboolean value){renderer_rt_animations=value!=JNI_FALSE;}
+void renderer_high_end_gfx(JNIEnv*,jclass,jboolean value){renderer_high_end=value!=JNI_FALSE;}
+void renderer_low_ram_flag(JNIEnv*,jclass,jboolean value){renderer_low_ram=value!=JNI_FALSE;}
+void renderer_system_flag(JNIEnv*,jclass,jboolean value){renderer_system=value!=JNI_FALSE;}
+void renderer_isolated_flag(JNIEnv*,jclass,jboolean value){renderer_isolated=value!=JNI_FALSE;}
+void renderer_context_priority(JNIEnv*,jclass,jint value){renderer_priority=value;}
+// No GPU memory or caches exist before A5; there is nothing to trim.
+void renderer_trim(JNIEnv*,jclass,jint){}
+// HWUI debug property overrides (developer options) have no renderer to apply to.
+void renderer_override_property(JNIEnv*,jclass,jstring,jstring){}
+jboolean renderer_webview_overlays(JNIEnv*,jclass){return JNI_FALSE;}
 jboolean renderer_is_drawing(JNIEnv*,jclass){return renderer_drawing?JNI_TRUE:JNI_FALSE;}
 JNINativeMethod renderer_methods[]={
     MAKE_JNI_NATIVE_METHOD("nSetDebuggingEnabled","(Z)V",renderer_debugging),
@@ -139,7 +154,17 @@ JNINativeMethod renderer_methods[]={
     MAKE_JNI_NATIVE_METHOD("nSetHighContrastText","(Z)V",renderer_contrast),
     MAKE_JNI_NATIVE_METHOD("nInitDisplayInfo","(IIFIJJZZZ)V",renderer_display_info),
     MAKE_JNI_NATIVE_METHOD("nSetDrawingEnabled","(Z)V",renderer_set_drawing),
-    MAKE_JNI_NATIVE_METHOD("nIsDrawingEnabled","()Z",renderer_is_drawing)
+    MAKE_JNI_NATIVE_METHOD("nIsDrawingEnabled","()Z",renderer_is_drawing),
+    MAKE_JNI_NATIVE_METHOD("nSetRtAnimationsEnabled","(Z)V",renderer_rt_anim),
+    MAKE_JNI_NATIVE_METHOD("nSetIsHighEndGfx","(Z)V",renderer_high_end_gfx),
+    MAKE_JNI_NATIVE_METHOD("nSetIsLowRam","(Z)V",renderer_low_ram_flag),
+    MAKE_JNI_NATIVE_METHOD("nSetIsSystemOrPersistent","(Z)V",renderer_system_flag),
+    MAKE_JNI_NATIVE_METHOD("nSetIsolatedProcess","(Z)V",renderer_isolated_flag),
+    MAKE_JNI_NATIVE_METHOD("nSetContextPriority","(I)V",renderer_context_priority),
+    MAKE_JNI_NATIVE_METHOD("nTrimMemory","(I)V",renderer_trim),
+    MAKE_JNI_NATIVE_METHOD("nTrimCaches","(I)V",renderer_trim),
+    MAKE_JNI_NATIVE_METHOD("nOverrideProperty","(Ljava/lang/String;Ljava/lang/String;)V",renderer_override_property),
+    MAKE_JNI_NATIVE_METHOD("isWebViewOverlaysEnabled","()Z",renderer_webview_overlays)
 };
 // com.android.internal.os.DebugStore: an on-device ring of lifecycle events
 // that ANR reports include. AndroDos has no ANR reporter yet; events are not
