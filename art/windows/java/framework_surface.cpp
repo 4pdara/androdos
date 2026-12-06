@@ -15,6 +15,10 @@
 // in a transaction, through BLASTBufferQueue's sync and pending-transaction
 // rules. Property setters the app process has not been seen to use stay
 // unregistered, so an app that reaches one gets UnsatisfiedLinkError naming it.
+// The engine builds with NOUSER/NOGDI (ART's names collide with them); this
+// unit presents windows, so it alone takes the user and GDI declarations.
+#undef NOUSER
+#undef NOGDI
 #include <windows.h>
 #include <jni.h>
 #include <nativehelper/jni_macros.h>
