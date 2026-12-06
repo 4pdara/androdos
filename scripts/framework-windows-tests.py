@@ -155,6 +155,10 @@ def product_run(engine,runtime,apk,framework,out):
                 raise RuntimeError('run %d: %s (engine exit %s)'%(number,failure,proc.returncode))
             record['lines']=[l for l in stderr.splitlines() if l.startswith(('ANDRODOS_APP','ANDRODOS_ACTIVITY_STAGE','ANDRODOS_FRAMEWORK_STAGE'))]
             proof=json.loads(output.get('stdout','') or 'null');record['proof']=proof;runs.append(record)
+            # Resources (measurement, A6): the app process's peak memory and
+            # CPU time from its job, the run's length, the time to the window.
+            if proof:record['resources']={'peak_memory_mb':round(proof.get('peak_memory_bytes',0)/1048576,1),'cpu_ms':proof.get('cpu_user_ms',0)+proof.get('cpu_kernel_ms',0),
+                'wall_ms':proof.get('wall_ms'),'window_seconds':record.get('window_seconds')}
             print(json.dumps({'product_run':record},ensure_ascii=False),flush=True)
             require(proc.returncode==0 and proof and proof['passed'] is True and proof['app_ran_and_closed'] is True,'run %d failed'%number)
             require(proof['appcontainer']==1 and proof['host_read']==-5 and proof['profile']==profile,'run %d isolation failed'%number)
@@ -172,6 +176,9 @@ def product_run(engine,runtime,apk,framework,out):
             else:require(record['network'] and 'error=' in record['network'] and ' tcp=' not in record['network'] and ' https=' not in record['network'],
                 'run %d: network reached without the capability: %r'%(number,record['network']))
         require(len({r['proof']['profile_sid'] for r in runs})==1,'The app SID changed between runs')
+        # The engine's installed size (runtime directory staged for each app).
+        runtime_bytes=sum(f.stat().st_size for f in Path(runtime).rglob('*') if f.is_file())
+        print(json.dumps({'resources':{'runtime_mb':round(runtime_bytes/1048576,1),'runs':[r.get('resources') for r in runs]}}),flush=True)
         # Runs 2 and 3 start showing the restored count, so their first frame
         # differs from the first run's (the plain greeting).
         require(runs[1]['start_bmp']!=runs[0]['start_bmp'] and runs[2]['start_bmp']!=runs[0]['start_bmp'],'Restored state not shown')

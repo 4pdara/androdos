@@ -95,10 +95,13 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui):
     try:proof=json.loads(output.get('stdout','') or 'null')
     except ValueError:proof=None
     record['proof']=proof
+    # Resources (measurement, A6): peak memory and CPU of the app process.
+    if proof:record['resources']={'peak_memory_mb':round(proof.get('peak_memory_bytes',0)/1048576,1),
+        'cpu_ms':proof.get('cpu_user_ms',0)+proof.get('cpu_kernel_ms',0),'wall_ms':proof.get('wall_ms'),'window_seconds':record.get('window_seconds')}
     record['passed']=bool(proc.returncode==0 and proof and proof.get('passed') is True and proof.get('app_ran_and_closed') is True
         and proof.get('appcontainer')==1 and proof.get('host_read')==-5 and record.get('colors',0)>2
         and proof.get('data_existing') is (number>1) and proof.get('profile_created') is (number==1 or bool(spec.get('restart'))))
-    print(json.dumps({'run':{k:record.get(k) for k in ['run','restart','passed','exit','window_seconds']}},ensure_ascii=False),flush=True)
+    print(json.dumps({'run':{k:record.get(k) for k in ['run','restart','passed','exit','window_seconds','resources']}},ensure_ascii=False),flush=True)
     return record
 
 def run(app,engine,runtime,framework,out,ui):

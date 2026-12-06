@@ -591,6 +591,10 @@ public:
     void finish() { if (reader_.joinable()) reader_.join(); }
     ~StreamDrain() { finish(); }
 };
+// Resources the last child used (its job's accounting): peak memory of the
+// process, CPU time, and how long it ran. Recorded by run-app's proof.
+struct ChildUsage { uint64_t peak_memory = 0, cpu_user_ms = 0, cpu_kernel_ms = 0, wall_ms = 0; };
+static ChildUsage last_usage;
 static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, const fs::path& own,
                              const fs::path& host, const fs::path& peer, const Profile* profile, HANDLE unlisted,
                              bool native_activity = false, bool java = false, bool app = false) {
@@ -676,6 +680,22 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         const auto wait = WaitForSingleObject(process.get(), app ? INFINITE : (java ? 120000 : 15000));
         if (wait != WAIT_OBJECT_0) throw std::runtime_error("Native engine child timed out");
         DWORD exit_code = 0; require(GetExitCodeProcess(process.get(), &exit_code) != FALSE, "Read child exit");
+        {
+            last_usage = {};
+            JOBOBJECT_EXTENDED_LIMIT_INFORMATION used{};
+            if (QueryInformationJobObject(job.get(), JobObjectExtendedLimitInformation, &used, sizeof(used), nullptr))
+                last_usage.peak_memory = used.PeakProcessMemoryUsed;
+            JOBOBJECT_BASIC_ACCOUNTING_INFORMATION cpu{};
+            if (QueryInformationJobObject(job.get(), JobObjectBasicAccountingInformation, &cpu, sizeof(cpu), nullptr)) {
+                last_usage.cpu_user_ms = static_cast<uint64_t>(cpu.TotalUserTime.QuadPart / 10000);
+                last_usage.cpu_kernel_ms = static_cast<uint64_t>(cpu.TotalKernelTime.QuadPart / 10000);
+            }
+            FILETIME created{}, exited{}, kernel{}, user{};
+            if (GetProcessTimes(process.get(), &created, &exited, &kernel, &user)) {
+                auto ticks = [](FILETIME t) { return (static_cast<uint64_t>(t.dwHighDateTime) << 32) | t.dwLowDateTime; };
+                last_usage.wall_ms = (ticks(exited) - ticks(created)) / 10000;
+            }
+        }
         drain->finish();
         if (stream) stream->finish();
         if (diagnostics) {
@@ -988,7 +1008,9 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
         << ",\"host_read\":" << report.result.host_read
         << ",\"app_ran_and_closed\":" << (f.lifecycle_called ? "true" : "false")
         << ",\"vm_destroyed\":" << (f.vm_destroyed ? "true" : "false")
-        << ",\"internet_capability\":" << (internet ? "true" : "false") << "}\n";
+        << ",\"internet_capability\":" << (internet ? "true" : "false")
+        << ",\"peak_memory_bytes\":" << last_usage.peak_memory << ",\"cpu_user_ms\":" << last_usage.cpu_user_ms
+        << ",\"cpu_kernel_ms\":" << last_usage.cpu_kernel_ms << ",\"wall_ms\":" << last_usage.wall_ms << "}\n";
     return passed ? 0 : 1;
 #endif
 }
