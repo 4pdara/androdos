@@ -53,12 +53,20 @@ inline Translation translate_named(std::wstring_view path,std::wstring_view name
         else if(!part.empty() && part!=L".")pieces.push_back(part);
         start=end+1;
     }
-    if(pieces.empty() || !ascii_iequal(win32_trimmed(pieces.front()),name))return {};
+    // The mount name may have several components ("storage/emulated/0").
+    std::vector<std::wstring_view> names;
+    for(size_t start=0;start<=name.size();) {
+        size_t end=name.find(L'/',start);if(end==name.npos)end=name.size();
+        names.push_back(name.substr(start,end-start));start=end+1;
+    }
+    if(pieces.size()<names.size())return {};
+    for(size_t i=0;i<names.size();++i)if(!ascii_iequal(win32_trimmed(pieces[i]),names[i]))return {};
     // Only the exact spelling names the mount; Windows aliases of it and
     // ambiguous components anywhere in a mount path are refused.
-    if(pieces.front()!=name || ambiguous)return {Mapping::rejected,{}};
+    for(size_t i=0;i<names.size();++i)if(pieces[i]!=names[i])return {Mapping::rejected,{}};
+    if(ambiguous)return {Mapping::rejected,{}};
     auto result=checked_root(directory);
-    for(size_t i=1;i<pieces.size();++i){if(result.back()!=L'\\')result+=L'\\';result+=pieces[i];}
+    for(size_t i=names.size();i<pieces.size();++i){if(result.back()!=L'\\')result+=L'\\';result+=pieces[i];}
     return {Mapping::mapped,std::move(result)};
 }
 inline Translation translate(std::wstring_view path,std::wstring_view system_directory) {

@@ -37,6 +37,14 @@ int main() {
     require(translate_named(L"/data./app",L"data",data).kind==Mapping::rejected);
     require(translate_named(L"/database/x",L"data",data).kind==Mapping::unmapped);
     require(translate_named(L"/system/fonts",L"data",data).kind==Mapping::unmapped);
+    constexpr auto media=L"C:\\AndroDos שלום\\app\\first\\media\\0";
+    require(translate_named(L"/storage/emulated/0",L"storage/emulated/0",media).path==media);
+    require(translate_named(L"/storage/emulated/0/Documents/markor/שלום.md",L"storage/emulated/0",media).path==std::wstring(media)+L"\\Documents\\markor\\שלום.md");
+    require(translate_named(L"/storage/emulated",L"storage/emulated/0",media).kind==Mapping::unmapped);
+    require(translate_named(L"/storage/emulated/1/x",L"storage/emulated/0",media).kind==Mapping::unmapped);
+    require(translate_named(L"/storage/Emulated/0/x",L"storage/emulated/0",media).kind==Mapping::rejected);
+    require(translate_named(L"/storage/emulated/0/../../../data/x",L"storage/emulated/0",media).kind==Mapping::unmapped);
+    require(translate_named(L"/storage/emulated/0/a/../b",L"storage/emulated/0",media).path==std::wstring(media)+L"\\b");
     require(to_guest(std::wstring(root)+L"\\fonts\\שלום.ttf",root)==L"/system/fonts/שלום.ttf");
     require(to_guest(root,root)==L"/system");
     require(!to_guest(std::wstring(root)+L"atic\\private-canary",root));

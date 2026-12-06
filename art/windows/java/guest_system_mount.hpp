@@ -61,6 +61,10 @@ inline DWORD translate(std::wstring& path) {
     auto resolved=adr_system_path::translate(path,mount.disk);
     if(resolved.kind==adr_system_path::Mapping::unmapped && !mount.data.empty())
         resolved=adr_system_path::translate_named(path,L"data",mount.data);
+    // The app's emulated shared storage (/storage/emulated/0) is its own
+    // ANDROID_DATA/media/0, as /data/media/0 backs it on a device.
+    if(resolved.kind==adr_system_path::Mapping::unmapped && !mount.data.empty())
+        resolved=adr_system_path::translate_named(path,L"storage/emulated/0",mount.data+L"\\media\\0");
     if(resolved.kind==adr_system_path::Mapping::rejected)return ERROR_INVALID_NAME;
     if(resolved.kind==adr_system_path::Mapping::mapped)path=std::move(resolved.path);
     return ERROR_SUCCESS;

@@ -12,9 +12,10 @@ import java.io.File;
 
 /**
  * Host side of {@code IStorageManager} ({@code mount}): one primary, emulated,
- * mounted volume, as vold reports {@code /storage/emulated/0}. Its directory
- * is the app's own: {@code ANDROID_DATA/media/0} (the role of
- * {@code /data/media/0}), inside the app's AppContainer data directory, so
+ * mounted volume at {@code /storage/emulated/0}, as vold reports it. That path
+ * is a guest mount (guest_system_mount.hpp) of the app's own
+ * {@code ANDROID_DATA/media/0} (the role of {@code /data/media/0}), inside the
+ * app's AppContainer data directory, so no host path is shown to the app and
  * {@code Environment.getExternalStorageDirectory()} and the public
  * directories under it are private to the app on Windows. Other calls keep the
  * AIDL defaults.

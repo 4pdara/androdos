@@ -220,9 +220,11 @@ in `docs/validation` once `app_probe` passes on Windows 2022 and 2025.
   (the AIDL defaults would grant everything). Only the storage permissions the
   app requests are granted. URI permissions hold only for the app's own
   providers.
-- **Storage.** `mount` reports one primary emulated volume. Its directory is
-  `ANDROID_DATA/media/0` (the role of `/data/media/0`), inside the app's
-  AppContainer data, so "external storage" is private to the app.
+- **Storage.** `mount` reports one primary emulated volume at
+  `/storage/emulated/0`. That path is a guest mount of `ANDROID_DATA/media/0`
+  (the role of `/data/media/0`), inside the app's AppContainer data. So
+  "external storage" is private to the app, and the app sees Android's path,
+  not the host's.
 - **`/data`.** It is a guest mount like `/system`, mapped to `ANDROID_DATA`
   with the same lexical rules. `Os.statvfs` reads the file system of a path
   from its handle. SQLite needs both (`StatFs("/data")`).

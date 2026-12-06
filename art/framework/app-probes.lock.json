@@ -55,6 +55,19 @@
         {
           "name": "main",
           "wait": 6
+        },
+        {
+          "name": "new-note",
+          "click": [
+            44,
+            700
+          ],
+          "wait": 5
+        },
+        {
+          "name": "typed-name",
+          "type": "שלום",
+          "wait": 4
         }
       ]
     }
