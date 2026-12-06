@@ -45,7 +45,8 @@ void report(JNIEnv* env,jclass launcher) {
 
 // Returns false only when the driver itself cannot start (missing classes);
 // Framework failures are reported through the markers above.
-bool AndroDosRunActivityHost(JNIEnv* env,const char* apk) {
+bool AndroDosRunActivityHost(JNIEnv* env,const char* apk,bool* lifecycle) {
+    *lifecycle=false;
 #define ACTIVITY_CHECK(value) do {if(!(value)){failed(env,__LINE__);if(launcher)report(env,launcher);return true;}}while(false)
     jclass launcher=nullptr;
     stage("Prepare");
@@ -84,6 +85,13 @@ bool AndroDosRunActivityHost(JNIEnv* env,const char* apk) {
     }
     stage("Main-Looper-finished");
     report(env,launcher);
+    // A1 acceptance: exact original lifecycle, one Application, and the
+    // activity context (package, APK, the he-IL string of the signed resource
+    // fixture, files directory).
+    auto verified_method=env->GetStaticMethodID(launcher,"lifecycleVerified","(Ljava/lang/String;)Z");ACTIVITY_CHECK(verified_method);
+    jvalue greeting[1]{};greeting[0].l=env->NewStringUTF("\xd7\x9e\xd7\xa9\xd7\x90\xd7\x91 AndroDos 42");ACTIVITY_CHECK(greeting[0].l);
+    const bool verified=env->CallStaticBooleanMethodA(launcher,verified_method,greeting);ACTIVITY_CHECK(!env->ExceptionCheck());
+    if(verified){stage("Original-lifecycle-and-context-checked");*lifecycle=true;}
     return true;
 #undef ACTIVITY_CHECK
 }

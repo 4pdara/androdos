@@ -12,7 +12,7 @@ void AndroDosShutdownFrameworkQueues();
 bool AndroDosRegisterFrameworkBinder(JNIEnv*);
 bool AndroDosCheckFrameworkBinder(JNIEnv*);
 bool AndroDosCheckFrameworkServiceRegistry(JNIEnv*);
-bool AndroDosRunActivityHost(JNIEnv*,const char*);
+bool AndroDosRunActivityHost(JNIEnv*,const char*,bool*);
 
 // This is a component probe, not an Activity launcher or a UI success claim.
 // It uses the actual Framework implementation class and the signed APK subclass.
@@ -105,7 +105,9 @@ extern "C" __declspec(dllexport) int AndroDosArtVmFrameworkProbe(
     REQUIRE_PROBE(activity_mode_length==0 || (activity_mode_length==1 && activity_mode[0]==L'1'));
     if(activity_mode_length==1) {
         REQUIRE_PROBE(resource_mode_length==1);
-        const bool ran=AndroDosRunActivityHost(env,apk);REQUIRE_PROBE(!exception() && ran);
+        bool lifecycle=false;
+        const bool ran=AndroDosRunActivityHost(env,apk,&lifecycle);REQUIRE_PROBE(!exception() && ran);
+        stats->lifecycle_called=lifecycle?1:0;
     }
     // Activity.attach, lifecycle and View/Canvas/window integration must precede
     // any ordinary APK/UI claim. This probe deliberately leaves those flags false.

@@ -785,7 +785,8 @@ int art_java_test(const std::wstring& runtime_input, const std::wstring& apk_inp
             << ",\"apk_class_resolved\":" << (f.apk_class_resolved ? "true" : "false") << ",\"activity_constructed\":" << (f.activity_constructed ? "true" : "false")
             << ",\"vm_destroyed\":" << (f.vm_destroyed ? "true" : "false")
             << ",\"resources_checked\":" << (resource_probe ? "true" : "false")
-            << ",\"lifecycle_called\":false,\"ui_verified\":false,\"ordinary_apk_supported\":false,\"google_services_supported\":false}\n";
+            << ",\"lifecycle_called\":" << (f.lifecycle_called ? "true" : "false")
+            << ",\"ui_verified\":false,\"ordinary_apk_supported\":false,\"google_services_supported\":false}\n";
         return passed ? 0 : 1;
     }
     const auto& vm = report.art_vm;

@@ -72,6 +72,9 @@ public final class HostActivityLauncher {
     private static String failure;
     private static boolean finished;
     private static final List<String> callbacks = new ArrayList<>();
+    private static final List<String> contextFacts = new ArrayList<>();
+    private static String apk;
+    private static int applications;
 
     private HostActivityLauncher() {}
 
@@ -93,6 +96,7 @@ public final class HostActivityLauncher {
                 throw new IllegalStateException("PackageParser produced no ApplicationInfo");
             }
             app.uid = android.os.Process.myUid();
+            apk = apkPath;
             app.sourceDir = apkPath;
             app.publicSourceDir = apkPath;
             app.dataDir = dataDirectory;
@@ -215,6 +219,9 @@ public final class HostActivityLauncher {
             fail("no Application after bindApplication");
             return;
         }
+        synchronized (LOCK) {
+            applications++;
+        }
         app.registerActivityLifecycleCallbacks(new Recorder());
         Intent intent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                 .setComponent(new ComponentName(activity.packageName, activity.name));
@@ -324,7 +331,33 @@ public final class HostActivityLauncher {
     public static String result() {
         synchronized (LOCK) {
             return (failure == null ? (finished ? "passed" : "running") : "failed: " + failure)
-                    + " state=" + state + " callbacks=" + callbacks;
+                    + " state=" + state + " applications=" + applications + " callbacks=" + callbacks
+                    + " context=" + contextFacts;
+        }
+    }
+
+    /**
+     * A1 acceptance: one Application, the exact original callback order of the
+     * launched activity, and its context (package, APK, a resource string in the
+     * host locale he-IL, the files directory).
+     */
+    public static boolean lifecycleVerified(String expectedGreeting) {
+        synchronized (LOCK) {
+            if (!finished || failure != null || !"destroyed".equals(state) || applications != 1) {
+                return false;
+            }
+            String a = activity.name;
+            List<String> expected = java.util.Arrays.asList("onCreate:" + a, "onStart:" + a, "onResume:" + a,
+                    "onPause:" + a, "onStop:" + a, "onSaveInstanceState:" + a, "onDestroy:" + a);
+            List<String> facts = java.util.Arrays.asList("package=" + application.packageName, "sourceDir=" + apk,
+                    "greeting=" + expectedGreeting, "filesDir=true");
+            return callbacks.equals(expected) && contextFacts.equals(facts);
+        }
+    }
+
+    public static List<String> contextFacts() {
+        synchronized (LOCK) {
+            return Collections.unmodifiableList(new ArrayList<>(contextFacts));
         }
     }
 
@@ -341,7 +374,24 @@ public final class HostActivityLauncher {
                 callbacks.add(name + ":" + a.getClass().getName());
             }
         }
-        @Override public void onActivityCreated(Activity a, Bundle state) { add("onCreate", a); }
+        @Override public void onActivityCreated(Activity a, Bundle state) {
+            add("onCreate", a);
+            List<String> facts = new ArrayList<>();
+            facts.add("package=" + a.getPackageName());
+            facts.add("sourceDir=" + a.getApplicationInfo().sourceDir);
+            try {
+                int id = (Integer) a.getClass().getMethod("greetingResourceId").invoke(null);
+                facts.add("greeting=" + a.getResources().getString(id));
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                facts.add("greeting-error=" + e);
+            }
+            java.io.File files = a.getFilesDir();
+            facts.add("filesDir=" + (files != null && files.isDirectory()));
+            synchronized (LOCK) {
+                contextFacts.clear();
+                contextFacts.addAll(facts);
+            }
+        }
         @Override public void onActivityStarted(Activity a) { add("onStart", a); }
         @Override public void onActivityResumed(Activity a) { add("onResume", a); }
         @Override public void onActivityPaused(Activity a) { add("onPause", a); }

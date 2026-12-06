@@ -139,21 +139,29 @@ def main():
                     require('ANDRODOS_FRAMEWORK_RESOURCE=original-binary-XML-launcher-manifest' in proc.stderr,'Missing actual binary-XML manifest parsing proof')
                     require('ANDRODOS_FRAMEWORK_RESOURCE=Resources-English-Hebrew-format-and-theme' in proc.stderr,'Missing actual managed Resources locale/format/theme proof')
                 result['proof']=proof
-        result['passed']=True
         if a.resources_build:
-            # A1 steps 3-4 diagnostic (art/framework/ACTIVITY-HOST.md): original
-            # ActivityThread through the host services. Recorded, never required
-            # and never counted as an Activity/UI claim until it is qualified.
+            # A1 steps 3-4 (art/framework/ACTIVITY-HOST.md): the original
+            # ActivityThread launches the signed ResourceActivity through the host
+            # services and drives it to onDestroy. Required: the exact original
+            # callback order, one Application and the activity context (package,
+            # APK, the he-IL resource string, files directory). No window is drawn
+            # yet (A2), so ui_verified stays false.
             env=dict(os.environ,ANDRODOS_ACTIVITY_HOST='1')
-            try:
-                proc=subprocess.run(args,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=240,env=env)
-                diagnostic={'exit':proc.returncode,'lines':[l for l in proc.stderr.splitlines() if l.startswith(('ANDRODOS_ACTIVITY_','ANDRODOS_BINDER_','ANDRODOS_REGISTRY_'))]}
-                (out/'activity-host-diagnostic.stderr.log').write_text(proc.stderr,encoding='utf-8')
-                (out/'activity-host-diagnostic.stdout.log').write_text(proc.stdout,encoding='utf-8')
-            except subprocess.TimeoutExpired as e:
-                diagnostic={'exit':None,'timeout':True,'lines':[]}
-            result['activity_host_diagnostic']=diagnostic;save()
-            print(json.dumps({'activity_host_diagnostic':diagnostic}),flush=True)
+            proc=subprocess.run(args,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=240,env=env)
+            lines=[l for l in proc.stderr.splitlines() if l.startswith('ANDRODOS_ACTIVITY_')]
+            (out/'activity-host.stderr.log').write_text(proc.stderr,encoding='utf-8')
+            (out/'activity-host.stdout.log').write_text(proc.stdout,encoding='utf-8')
+            result['activity_host']={'exit':proc.returncode,'lines':lines};save()
+            print(json.dumps({'activity_host':result['activity_host']}),flush=True)
+            require(proc.returncode==0,'Activity host run failed')
+            for marker in ['Original-PackageParser-and-host-services-ready','Original-ActivityThread-constructed','Original-ActivityThread-attached','Main-Looper-finished','Original-lifecycle-and-context-checked']:
+                require('ANDRODOS_ACTIVITY_STAGE='+marker in proc.stderr,'Missing Activity host stage: '+marker)
+            activity_proof=json.loads(proc.stdout)
+            require(activity_proof['passed'] is True and activity_proof['lifecycle_called'] is True,'Activity lifecycle not verified')
+            require(activity_proof['ui_verified'] is False and activity_proof['ordinary_apk_supported'] is False,'Activity host claimed a UI')
+            require(activity_proof['appcontainer']==1 and activity_proof['host_read']==activity_proof['peer_read']==-5 and activity_proof['unlisted_handle_exposed']==0,'Activity host isolation failed')
+            result['activity_lifecycle_verified']=True;save()
+        result['passed']=True
     except BaseException as e:result['error']=str(e);raise
     finally:
         # Never leave unverified staged files that a later engine run would mount.
