@@ -1188,7 +1188,8 @@ jintArray compositor_read_window(JNIEnv* env,jclass,jobject surface_control) {
                 auto old=SelectObject(memory,bitmap);
                 // A newer frame can be painted between PrintWindow and reading
                 // which frame was painted: retry until both agree.
-                for(int attempt=0;attempt<10 && values[2]!=static_cast<jint>(frame->pixels.size());++attempt) {
+                // (Up to about a second: a slow desktop can take several paints.)
+                for(int attempt=0;attempt<60 && values[2]!=static_cast<jint>(frame->pixels.size());++attempt) {
                 if(attempt)Sleep(16);
                 if(PrintWindow(window,memory,PW_CLIENTONLY)) {
                     GdiFlush();
