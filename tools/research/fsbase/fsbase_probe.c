@@ -33,6 +33,7 @@ typedef struct {
     volatile uint32_t code;    // exception code seen, 0 = none
     volatile uint32_t count;   // exceptions handled on this thread
     volatile uint64_t expect_raise;  // RaiseException round-trip marker
+    volatile uint64_t addr;    // ExceptionInformation[1] of the last guarded fault
 } guard_t;
 
 static DWORD g_slot;
@@ -95,6 +96,7 @@ static LONG CALLBACK veh(PEXCEPTION_POINTERS ep) {
     }
     if (g && g->resume) {
         g->code = code;
+        g->addr = ep->ExceptionRecord->NumberParameters >= 2 ? ep->ExceptionRecord->ExceptionInformation[1] : 0;
         g->count++;
         ep->ContextRecord->Rip = g->resume;
         g->resume = 0;
@@ -103,7 +105,10 @@ static LONG CALLBACK veh(PEXCEPTION_POINTERS ep) {
     if (code == EXCEPTION_ACCESS_VIOLATION && g_lazy_slot != TLS_OUT_OF_INDEXES) {
         lazy_t *l = (lazy_t *)TlsGetValue(g_lazy_slot);
         if (l && l->area && ep->ExceptionRecord->NumberParameters >= 2 &&
-            ep->ExceptionRecord->ExceptionInformation[1] < 0x10000 &&
+            // Base reset to 0: positive offsets hit the null region, negative
+            // offsets (ELF TLS variant II) hit kernel space (#GP, reported as -1).
+            (ep->ExceptionRecord->ExceptionInformation[1] < 0x10000 ||
+             ep->ExceptionRecord->ExceptionInformation[1] >= 0xFFFF800000000000ull) &&
             has_fs_prefix((const uint8_t *)ep->ContextRecord->Rip)) {
             l->resume = ep->ContextRecord->Rip;
             ep->ContextRecord->Rip = (uint64_t)(uintptr_t)lazy_trampoline;
@@ -683,8 +688,9 @@ int main(void) {
         g_load_stop = 0;
         for (int i = 0; i < nl; i++) lh[i] = CreateThread(NULL, 0, load_thread, NULL, 0, NULL);
         Sleep(20);
-        persist_run("p_sleep0_loaded_x5000", 5000, act_sleep0, NULL, area);
-        persist_run("p_switchtothread_loaded_x5000", 5000, act_switch, NULL, area);
+        // Small counts: under load every yield can give up a whole quantum.
+        persist_run("p_sleep0_loaded_x200", 200, act_sleep0, NULL, area);
+        persist_run("p_switchtothread_loaded_x200", 200, act_switch, NULL, area);
         g_load_stop = 1;
         WaitForMultipleObjects((DWORD)nl, lh, TRUE, INFINITE);
         for (int i = 0; i < nl; i++) CloseHandle(lh[i]);
@@ -783,6 +789,31 @@ int main(void) {
         }
         QueryPerformanceCounter(&t1);
         jint("nofault_ns_per_iter", (long long)((t1.QuadPart - t0.QuadPart) * 1000000000.0 / f.QuadPart / N));
+        // Negative offsets (ELF TLS variant II, local-exec `mov %fs:-0x40, ...`) with base 0:
+        // what fault does Windows report?
+        {
+            wrfs(0);
+            uint64_t nv = 0;
+            int nok = g_read_fs((uint64_t)-0x40, &nv, &code);
+            jbool("neg_offset_base0_read_ok", nok);
+            jhex("neg_offset_base0_code", code);
+            jhex("neg_offset_base0_fault_addr", guard()->addr);
+            // Lazy restore with a negative offset.
+            uint64_t tp = (uint64_t)(uintptr_t)&area->slot[32];
+            area->slot[24] = 0xABCDEF0123456789ull;  // tp - 0x40
+            l->area = tp;
+            LONG64 rn = g_lazy_restores;
+            long nwrong = 0;
+            for (long i = 0; i < 2000; i++) {
+                uint64_t x;
+                wrfs(0);
+                __asm__ volatile("movq %%fs:-0x40, %0" : "=r"(x));
+                if (x != area->slot[24]) nwrong++;
+            }
+            jint("lazy_neg_offset_restores", (long long)(g_lazy_restores - rn));
+            jint("lazy_neg_offset_wrong", nwrong);
+            wrfs((uint64_t)(uintptr_t)area);
+        }
         l->area = 0;
         TlsSetValue(g_lazy_slot, NULL);
         // Oversubscribed threads using plain %fs reads, kept alive only by lazy restore.
