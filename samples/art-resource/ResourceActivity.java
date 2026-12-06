@@ -84,6 +84,7 @@ public final class ResourceActivity extends android.app.Activity {
                 try {
                     java.net.InetAddress[] addresses = java.net.InetAddress.getAllByName("example.com");
                     result.append("dns=").append(addresses.length);
+                    progress(result.toString());
                     // A TCP connection through java.net.Socket (HTTP/1.1 by
                     // hand: cleartext HttpURLConnection is refused by the
                     // app's network security policy, as on Android 9+).
@@ -96,13 +97,16 @@ public final class ResourceActivity extends android.app.Activity {
                                 socket.getInputStream(), java.nio.charset.StandardCharsets.US_ASCII));
                         result.append(" tcp=").append(reader.readLine());
                     }
+                    progress(result + " closed");
                     // HTTPS: TLS by Conscrypt (BoringSSL), the server checked
                     // against Android's CA certificates.
                     javax.net.ssl.HttpsURLConnection secure =
                             (javax.net.ssl.HttpsURLConnection) new java.net.URL("https://example.com/").openConnection();
                     secure.setConnectTimeout(20000);
                     secure.setReadTimeout(20000);
+                    progress(result + " https-connecting");
                     int secureCode = secure.getResponseCode();
+                    progress(result + " https-response=" + secureCode);
                     java.io.ByteArrayOutputStream secureBody = new java.io.ByteArrayOutputStream();
                     try (java.io.InputStream in = secure.getInputStream()) {
                         byte[] buffer = new byte[4096];
@@ -119,6 +123,15 @@ public final class ResourceActivity extends android.app.Activity {
                     out.write(result.toString().trim().getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 } catch (java.io.IOException e) {
                     // The check is recorded only when the app can write its own files.
+                }
+            }
+            // Each step as it is reached (network-progress.txt), so a failure
+            // that ends the process still shows how far the check got.
+            private void progress(String step) {
+                try (java.io.FileOutputStream out = openFileOutput("network-progress.txt", MODE_PRIVATE)) {
+                    out.write(step.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                } catch (java.io.IOException e) {
+                    // Recorded only when the app can write its own files.
                 }
             }
         }, "network-check");

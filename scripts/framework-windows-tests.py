@@ -106,7 +106,7 @@ def product_run(engine,runtime,apk,framework,out):
             # runs 2 and 3 are granted it (--internet). The app records what
             # its own network check got in network.txt.
             internet=number>1;network=files/'network.txt'
-            for stale in [network,files/'paths.txt']:
+            for stale in [network,files/'paths.txt',files/'network-progress.txt']:
                 if stale.exists():stale.unlink()
             started=time.time()
             proc=subprocess.Popen([str(engine),'run-app',str(runtime),str(apk),str(framework),sha(framework),str(root),app_id]+(['--internet'] if internet else []),
@@ -114,7 +114,7 @@ def product_run(engine,runtime,apk,framework,out):
             output={}
             readers=[threading.Thread(target=lambda key,stream:output.__setitem__(key,stream.read()),args=(key,stream),daemon=True) for key,stream in [('stdout',proc.stdout),('stderr',proc.stderr)]]
             for reader in readers:reader.start()
-            record={'run':number}
+            record={'run':number};failure=None
             try:
                 h=ui.window(240);require(h,'run %d: no app window'%number)
                 record['window_seconds']=round(time.time()-started,1)
@@ -129,11 +129,20 @@ def product_run(engine,runtime,apk,framework,out):
                 while time.time()<end and not network.exists():time.sleep(0.5)
                 time.sleep(0.5);record['network']=network.read_text(encoding='utf-8',errors='replace') if network.exists() else None
                 ui.close(h);proc.wait(timeout=180)
+            except Exception as error:
+                # Keep what the engine reported (exit status, log) for the
+                # failure, not only the driver's exception.
+                failure=error;time.sleep(2)
             finally:
                 if proc.poll() is None:proc.kill();proc.wait()
                 for reader in readers:reader.join(30)
             record['exit']=proc.returncode
+            progress=files/'network-progress.txt';record['network_progress']=progress.read_text(encoding='utf-8',errors='replace') if progress.exists() else None
             stderr=output.get('stderr','');(out/('product-run-%d.stderr.log'%number)).write_text(stderr,encoding='utf-8')
+            if failure:
+                record['failure']=str(failure);record['stdout']=output.get('stdout','')[-4000:];record['stderr_tail']=stderr[-6000:]
+                print(json.dumps({'product_run':record},ensure_ascii=False),flush=True)
+                raise RuntimeError('run %d: %s (engine exit %s)'%(number,failure,proc.returncode))
             record['lines']=[l for l in stderr.splitlines() if l.startswith(('ANDRODOS_APP','ANDRODOS_ACTIVITY_STAGE','ANDRODOS_FRAMEWORK_STAGE'))]
             proof=json.loads(output.get('stdout','') or 'null');record['proof']=proof;runs.append(record)
             print(json.dumps({'product_run':record},ensure_ascii=False),flush=True)

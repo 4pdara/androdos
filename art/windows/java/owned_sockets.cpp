@@ -600,6 +600,23 @@ jobjectArray Linux_android_getaddrinfo(JNIEnv* env,jobject,jstring node,jobject 
     }
     FreeAddrInfoW(list);return result;
 }
+// The resolver's message for an EAI_* value (GaiException.getMessage), the
+// texts of Android's resolver.
+jstring Linux_gai_strerror(JNIEnv* env,jobject,jint error) {
+    const char* text="Unknown error";
+    if(error==kEAI_AGAIN)text="Temporary failure in name resolution";
+    else if(error==kEAI_BADFLAGS)text="Invalid value for ai_flags";
+    else if(error==kEAI_FAIL)text="Non-recoverable failure in name resolution";
+    else if(error==kEAI_FAMILY)text="ai_family not supported";
+    else if(error==kEAI_MEMORY)text="Memory allocation failure";
+    else if(error==kEAI_NODATA)text="No address associated with hostname";
+    else if(error==kEAI_NONAME)text="hostname nor servname provided, or not known";
+    else if(error==kEAI_SERVICE)text="servname not supported for ai_socktype";
+    else if(error==kEAI_SOCKTYPE)text="ai_socktype not supported";
+    else if(error==kEAI_SYSTEM)text="System error returned in errno";
+    else if(error==kEAI_OVERFLOW)text="Argument buffer overflow";
+    return env->NewStringUTF(text);
+}
 jstring Linux_getnameinfo(JNIEnv* env,jobject,jobject address,jint flags) {
     sockaddr_storage ss;int length=0;
     auto inet4=env->FindClass("java/net/Inet4Address");const bool v4=inet4 && env->IsInstanceOf(address,inet4);if(inet4)env->DeleteLocalRef(inet4);
@@ -749,6 +766,7 @@ JNINativeMethod linux_methods[]={
     MAKE_JNI_NATIVE_METHOD("ioctlInt","(Ljava/io/FileDescriptor;I)I",Linux_ioctlInt),
     MAKE_JNI_NATIVE_METHOD("poll","([Landroid/system/StructPollfd;I)I",Linux_poll),
     MAKE_JNI_NATIVE_METHOD("android_getaddrinfo","(Ljava/lang/String;Landroid/system/StructAddrinfo;I)[Ljava/net/InetAddress;",Linux_android_getaddrinfo),
+    MAKE_JNI_NATIVE_METHOD("gai_strerror","(I)Ljava/lang/String;",Linux_gai_strerror),
     MAKE_JNI_NATIVE_METHOD("getnameinfo","(Ljava/net/InetAddress;I)Ljava/lang/String;",Linux_getnameinfo),
     MAKE_JNI_NATIVE_METHOD("inet_pton","(ILjava/lang/String;)Ljava/net/InetAddress;",Linux_inet_pton),
     MAKE_JNI_NATIVE_METHOD("socketpair","(IIILjava/io/FileDescriptor;Ljava/io/FileDescriptor;)V",Linux_socketpair),
