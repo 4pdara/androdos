@@ -24,6 +24,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <cwctype>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -566,19 +567,20 @@ SYSV size_t app_wcsnrtombs(char* out,const wchar32** src,size_t nwc,size_t len,v
     }
     if(out)*src=s+nwc;return written;
 }
-bool w_alpha(wchar32 c){return c<0x80?((c|32)-'a'<26):(c<=0xffff && IsCharAlphaW(static_cast<wchar_t>(c)));}
+// Beyond ASCII: the C runtime's classification of the BMP (UTF-16 units).
+bool w_alpha(wchar32 c){return c<0x80?((c|32)-'a'<26):(c<=0xffff && std::iswalpha(static_cast<wint_t>(c)));}
 SYSV int app_iswalpha_l(wchar32 c,void*){return w_alpha(c);}
 SYSV int app_iswdigit_l(wchar32 c,void*){return c-'0'<10;}
 SYSV int app_iswxdigit_l(wchar32 c,void*){return c-'0'<10 || (c|32)-'a'<6;}
 SYSV int app_iswspace_l(wchar32 c,void*){return c==' ' || (c>=9 && c<=13) || c==0x85 || c==0xa0 || c==0x2028 || c==0x2029;}
 SYSV int app_iswblank_l(wchar32 c,void*){return c==' ' || c=='\t';}
 SYSV int app_iswcntrl_l(wchar32 c,void*){return c<0x20 || (c>=0x7f && c<0xa0);}
-SYSV int app_iswupper_l(wchar32 c,void*){return c<0x80?c-'A'<26:(c<=0xffff && IsCharUpperW(static_cast<wchar_t>(c)));}
-SYSV int app_iswlower_l(wchar32 c,void*){return c<0x80?c-'a'<26:(c<=0xffff && IsCharLowerW(static_cast<wchar_t>(c)));}
+SYSV int app_iswupper_l(wchar32 c,void*){return c<0x80?c-'A'<26:(c<=0xffff && std::iswupper(static_cast<wint_t>(c)));}
+SYSV int app_iswlower_l(wchar32 c,void*){return c<0x80?c-'a'<26:(c<=0xffff && std::iswlower(static_cast<wint_t>(c)));}
 SYSV int app_iswprint_l(wchar32 c,void*){return c>=0x20 && !(c>=0x7f && c<0xa0);}
 SYSV int app_iswpunct_l(wchar32 c,void*){return app_iswprint_l(c,nullptr) && c!=' ' && !w_alpha(c) && c-'0'>=10;}
-SYSV wchar32 app_towlower_l(wchar32 c,void*){if(c<0x80)return c-'A'<26?c+32:c;if(c<=0xffff){wchar_t w=static_cast<wchar_t>(c);CharLowerBuffW(&w,1);return w;}return c;}
-SYSV wchar32 app_towupper_l(wchar32 c,void*){if(c<0x80)return c-'a'<26?c-32:c;if(c<=0xffff){wchar_t w=static_cast<wchar_t>(c);CharUpperBuffW(&w,1);return w;}return c;}
+SYSV wchar32 app_towlower_l(wchar32 c,void*){if(c<0x80)return c-'A'<26?c+32:c;return c<=0xffff?static_cast<wchar32>(std::towlower(static_cast<wint_t>(c))):c;}
+SYSV wchar32 app_towupper_l(wchar32 c,void*){if(c<0x80)return c-'a'<26?c-32:c;return c<=0xffff?static_cast<wchar32>(std::towupper(static_cast<wint_t>(c))):c;}
 SYSV int app_strcoll_l(const char* a,const char* b,void*){return std::strcmp(a,b);}
 SYSV size_t app_strxfrm_l(char* d,const char* s,size_t n,void*){const size_t len=std::strlen(s);if(n){std::strncpy(d,s,n);if(len>=n)d[n-1]='\0';}return len;}
 SYSV int app_wcscoll_l(const wchar32* a,const wchar32* b,void*){while(*a && *a==*b){++a;++b;}return *a<*b?-1:*a>*b?1:0;}
