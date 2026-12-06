@@ -113,6 +113,16 @@ final class HostWindowSession extends IWindowSession.Default {
         return result;
     }
 
+    /** The app drew a frame into its layer; the first one completes the window's first draw. */
+    @Override
+    public void finishDrawing(IWindow window, SurfaceControl.Transaction postDrawTransaction, int seqId) {
+        HostLog.record("session.finishDrawing seq=" + seqId);
+        if (postDrawTransaction != null) {
+            postDrawTransaction.apply();
+        }
+        HostActivityLauncher.windowDrawn();
+    }
+
     @Override
     public void remove(IBinder clientToken) {
         HostLog.record("session.remove");

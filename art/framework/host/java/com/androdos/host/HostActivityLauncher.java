@@ -77,6 +77,8 @@ public final class HostActivityLauncher {
     private static int applications;
     // A2: windows get a layer and are presented; off for the A1 lifecycle gate.
     private static boolean windows;
+    private static boolean drawn;
+    private static boolean pauseAfterDraw;
 
     private HostActivityLauncher() {}
 
@@ -271,9 +273,15 @@ public final class HostActivityLauncher {
             }
         }
         if ("resumed".equals(what)) {
-            // As ActivityTaskManager pauses an activity the user leaves: the app
-            // reports activityPaused (the one-argument constructor does not report).
-            advance("launching", "pausing", new PauseActivityItem(token, false, true, false, false));
+            synchronized (LOCK) {
+                if (windows && !drawn) {
+                    // A2: keep the activity resumed until its window has drawn a
+                    // frame (IWindowSession.finishDrawing); see windowDrawn().
+                    pauseAfterDraw = true;
+                    return;
+                }
+            }
+            pause();
         } else if ("paused".equals(what)) {
             advance("pausing", "stopping", new StopActivityItem(token));
         } else if ("stopped".equals(what)) {
@@ -286,6 +294,35 @@ public final class HostActivityLauncher {
                 state = "destroyed";
                 finished = true;
             }
+        }
+    }
+
+    private static void pause() {
+        // As ActivityTaskManager pauses an activity the user leaves: the app
+        // reports activityPaused (the one-argument constructor does not report).
+        advance("launching", "pausing", new PauseActivityItem(token, false, true, false, false));
+    }
+
+    /** The window finished drawing its first frame (HostWindowSession.finishDrawing). */
+    static void windowDrawn() {
+        boolean pauseNow;
+        synchronized (LOCK) {
+            if (drawn) {
+                return;
+            }
+            drawn = true;
+            pauseNow = pauseAfterDraw && !finished;
+            pauseAfterDraw = false;
+        }
+        HostLog.record("launcher.windowDrawn");
+        if (pauseNow) {
+            pause();
+        }
+    }
+
+    static boolean windowWasDrawn() {
+        synchronized (LOCK) {
+            return drawn;
         }
     }
 
