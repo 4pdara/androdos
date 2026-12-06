@@ -267,11 +267,11 @@ final class HostWindowSession extends IWindowSession.Default {
                     result |= WindowManagerGlobal.RELAYOUT_RES_FIRST_TIME | WindowManagerGlobal.RELAYOUT_RES_SURFACE_CHANGED;
                 } else {
                     Rect last = frames.get(key);
-                    if (last != null && (last.width() != frame.width() || last.height() != frame.height())) {
-                        new SurfaceControl.Transaction().setBufferSize(layer, frame.width(), frame.height()).apply();
-                        if (parentLayer != null) {
-                            HostCompositor.resize(layer, frame.width(), frame.height());
-                        }
+                    // ViewRootImpl sizes the BLAST buffers to the frame itself;
+                    // a child's desktop popup follows its new size here.
+                    if (parentLayer != null && last != null
+                            && (last.width() != frame.width() || last.height() != frame.height())) {
+                        HostCompositor.resize(layer, frame.width(), frame.height());
                     }
                     if (parentLayer != null && last != null && (last.left != frame.left || last.top != frame.top)) {
                         HostCompositor.place(layer, parentLayer, frame.left, frame.top);
