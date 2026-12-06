@@ -2,7 +2,11 @@
 package com.androdos.host;
 
 import android.app.IActivityManager;
+import android.app.ActivityThread;
+import android.app.ContentProviderHolder;
 import android.app.IApplicationThread;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.ProviderInfo;
 import android.os.Binder;
 import android.os.IBinder;
 import android.os.RemoteException;
@@ -35,6 +39,40 @@ public final class HostActivityManager extends IActivityManager.Default {
     public void attachApplication(IApplicationThread thread, long startSeq) throws RemoteException {
         HostLog.record("activity.attachApplication " + startSeq);
         HostActivityLauncher.attached(thread, startSeq);
+    }
+
+    private HostSettingsProvider settings;
+
+    /**
+     * System content providers. Only {@code settings} exists; it is created on
+     * first use with the system context, as system_server hosts it, and handed
+     * out like any external provider (no reference counting needed).
+     */
+    @Override
+    public ContentProviderHolder getContentProvider(IApplicationThread caller, String callingPackage,
+            String name, int userId, boolean stable) {
+        HostLog.record("activity.getContentProvider " + name);
+        if (!HostSettingsProvider.AUTHORITY.equals(name) || userId != 0) {
+            return null;
+        }
+        synchronized (this) {
+            ProviderInfo info = new ProviderInfo();
+            info.authority = HostSettingsProvider.AUTHORITY;
+            info.name = HostSettingsProvider.class.getName();
+            info.packageName = "android";
+            info.exported = true;
+            info.applicationInfo = new ApplicationInfo();
+            info.applicationInfo.packageName = "android";
+            info.applicationInfo.uid = 1000;
+            if (settings == null) {
+                settings = new HostSettingsProvider();
+                settings.attachInfo(ActivityThread.currentActivityThread().getSystemContext(), info);
+            }
+            ContentProviderHolder holder = new ContentProviderHolder(info);
+            holder.provider = settings.getIContentProvider();
+            holder.noReleaseNeeded = true;
+            return holder;
+        }
     }
 
     @Override

@@ -143,6 +143,7 @@ public final class HostActivityLauncher {
             HostServiceManager.register("package", new HostPackageManager(app, launcher, info).asBinder());
             HostServiceManager.register("activity_task", new HostActivityTaskManager().asBinder());
             HostServiceManager.register("display", new HostDisplayManager().asBinder());
+            HostServiceManager.register("user", new HostUserManager().asBinder());
             state = "prepared";
             main.postDelayed(new Runnable() {
                 @Override public void run() {
