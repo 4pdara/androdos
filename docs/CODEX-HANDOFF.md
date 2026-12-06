@@ -66,10 +66,18 @@ setup. Do not reopen the direction without the owner.
   `HostKeyboard` (original Virtual.kcm), resize through `IWindow.resized`,
   hover/wheel as a mouse source, WM_CLOSE finishing the activity, and
   `art/framework/windows/refbase_jni.cpp` (VirtualRefBasePtr for ripples).
-  Next (A3): SQLite (original android_database_SQLite* JNI and sqlite3), then
-  a product run mode (`AndroDos.Engine.exe` running any signed APK with a
-  persistent per-package AppContainer profile and data directory, no test
-  host steps) so data survives a Windows restart, then Markor.
+- **A3 product run mode is qualified** (run 47642767683 at c678b12,
+  `docs/validation/windows-product-run-2026-12-06.json`):
+  `AndroDos.Engine.exe run-app RUNTIME APK FRAMEWORK SHA DATA_ROOT APP_ID`
+  runs a signed APK interactively in the persistent profile
+  `AndroDos.App.<id>` (SID derived from the name) and `DATA_ROOT/<id>/first`.
+  Three runs driven from outside the engine (click, close) keep the count; the
+  third runs after `DeleteAppContainerProfile` (the Windows-restart
+  simulation: hosted runners cannot reboot), with the same SID and data.
+  SQLite (commit 60e0c24: original sqlite3 3.44.3 and the original
+  android_database_* JNI, CursorWindow on the heap without ashmem) is in CI;
+  then Markor (`scripts/app-windows-run.py`, `art/framework/app-probes.lock.json`,
+  dispatch input `app_probe`).
   Notes: JNI `GetFieldID`/
   `GetMethodID` initialize classes (look up Matrix lazily); the engine builds
   with NOUSER/NOGDI (only `framework_surface.cpp` lifts them). Next: keys and
