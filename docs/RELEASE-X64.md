@@ -107,3 +107,8 @@ the AppContainer (`docs/validation/windows-network-https-2026-12-06.json`).
 The open security items are closed in the same run: canonical `/system` names
 with an 8.3-spelled runtime directory, and ART's native `CanonicalPath`
 through the guest mounts.
+Run 47697993980 at a09a97a passed the whole Windows gate on 2022/2025,
+Markor M2 included, after the window focus and touch mode fixes
+(`docs/validation/windows-markor-m2-requalified-2026-12-06.json`). Next, by
+the owner's priority (banks, WhatsApp, Waze, Chrome; games last): A4 native
+libraries, then AndroidKeyStore and the original Google services.

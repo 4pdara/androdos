@@ -1,0 +1,147 @@
+{
+  "run": 47697993980,
+  "commit": "a09a97a",
+  "date": "2026-12-06",
+  "step": "M2 with Markor re-qualified after the window focus and touch mode changes; whole Windows gate green (framework, product run with HTTPS, canonical paths, Markor)",
+  "hosts": {
+    "windows-2022": {
+      "framework_passed": true,
+      "ui_verified": true,
+      "product_run_verified": true,
+      "network": [
+        "error=java.net.UnknownHostException: Unable to resolve host \"example.com\": hostname nor servname provided, or not known",
+        "dns=2 tcp=HTTP/1.1 200 OK https=200 body=example cipher=TLS_CHACHA20_POLY1305_SHA256",
+        "dns=2 tcp=HTTP/1.1 200 OK https=200 body=example cipher=TLS_CHACHA20_POLY1305_SHA256"
+      ],
+      "paths": [
+        "existing=/system/etc/fonts.xml missing=/system/etc/androdos-missing/none.txt",
+        "existing=/system/etc/fonts.xml missing=/system/etc/androdos-missing/none.txt",
+        "existing=/system/etc/fonts.xml missing=/system/etc/androdos-missing/none.txt"
+      ],
+      "markor": {
+        "id": "net.gsantner.markor",
+        "version_code": 164,
+        "apk_sha256": "c29412e02d03e4f0511746a1bcef48c6b73fc1f70c1024fbf04903b0b3f4c485",
+        "files": {
+          "Documents/markor/שלום.md": "שלום עולם מ-AndroDos"
+        },
+        "files_ok": true,
+        "passed": true,
+        "storage_files": [
+          {
+            "file": "Documents/markor/שלום.md",
+            "bytes": 29
+          }
+        ]
+      },
+      "markor_runs": [
+        {
+          "run": 1,
+          "restart": false,
+          "passed": true,
+          "exit": 0,
+          "window_seconds": 3.1
+        },
+        {
+          "run": 2,
+          "restart": false,
+          "passed": true,
+          "exit": 0,
+          "window_seconds": 3.1
+        },
+        {
+          "run": 3,
+          "restart": true,
+          "passed": true,
+          "exit": 0,
+          "window_seconds": 3.6
+        }
+      ],
+      "markor_steps_run1": [
+        "intro-next-1",
+        "intro-next-2",
+        "intro-next-3",
+        "intro-next-4",
+        "intro-done",
+        "main",
+        "new-note",
+        "typed-name",
+        "ok",
+        "editor",
+        "typed-text"
+      ]
+    },
+    "windows-2025": {
+      "framework_passed": true,
+      "ui_verified": true,
+      "product_run_verified": true,
+      "network": [
+        "error=java.net.UnknownHostException: Unable to resolve host \"example.com\": hostname nor servname provided, or not known",
+        "dns=2 tcp=HTTP/1.1 200 OK https=200 body=example cipher=TLS_CHACHA20_POLY1305_SHA256",
+        "dns=2 tcp=HTTP/1.1 200 OK https=200 body=example cipher=TLS_CHACHA20_POLY1305_SHA256"
+      ],
+      "paths": [
+        "existing=/system/etc/fonts.xml missing=/system/etc/androdos-missing/none.txt",
+        "existing=/system/etc/fonts.xml missing=/system/etc/androdos-missing/none.txt",
+        "existing=/system/etc/fonts.xml missing=/system/etc/androdos-missing/none.txt"
+      ],
+      "markor": {
+        "id": "net.gsantner.markor",
+        "version_code": 164,
+        "apk_sha256": "c29412e02d03e4f0511746a1bcef48c6b73fc1f70c1024fbf04903b0b3f4c485",
+        "files": {
+          "Documents/markor/שלום.md": "שלום עולם מ-AndroDos"
+        },
+        "files_ok": true,
+        "passed": true,
+        "storage_files": [
+          {
+            "file": "Documents/markor/שלום.md",
+            "bytes": 29
+          }
+        ]
+      },
+      "markor_runs": [
+        {
+          "run": 1,
+          "restart": false,
+          "passed": true,
+          "exit": 0,
+          "window_seconds": 4.6
+        },
+        {
+          "run": 2,
+          "restart": false,
+          "passed": true,
+          "exit": 0,
+          "window_seconds": 4.3
+        },
+        {
+          "run": 3,
+          "restart": true,
+          "passed": true,
+          "exit": 0,
+          "window_seconds": 4.6
+        }
+      ],
+      "markor_steps_run1": [
+        "intro-next-1",
+        "intro-next-2",
+        "intro-next-3",
+        "intro-next-4",
+        "intro-done",
+        "main",
+        "new-note",
+        "typed-name",
+        "ok",
+        "editor",
+        "typed-text"
+      ]
+    }
+  },
+  "changes": [
+    "one focused window: the window manager top window (e4f2530)",
+    "display touch mode kept and given to new windows (fbee7ff)",
+    "scenario clicks into the editor before typing, as a user does (a09a97a)"
+  ]
+}

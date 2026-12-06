@@ -153,10 +153,18 @@ setup. Do not reopen the direction without the owner.
   runtime under the 8.3 spelling `RUNNER~1` (a missing file resolves through
   its nearest existing directory by handle), and ART's native `CanonicalPath`
   translates guest names through the same mounts (`art/windows/vm/file_platform.cpp`).
-- **Markor after these changes**: in run 47689106264 the editor never got
-  input focus (MainActivity's closing dialog gave input focus back to the
-  covered activity's window); the window thread now keeps one focused window,
-  the window manager's top window (e4f2530, verification run 47691951114).
+- **Markor re-qualified, whole gate green** (run 47697993980 at a09a97a,
+  `docs/validation/windows-markor-m2-requalified-2026-12-06.json`): framework
+  tests, the product run with HTTPS and canonical paths, and Markor (note with
+  Hebrew text saved, reopened in run 2 and after the restart simulation) pass
+  on Windows 2022 and 2025. Fixed on the way: the window thread keeps one
+  focused window, the window manager's top window (e4f2530); the host window
+  manager keeps the display's touch mode and gives it to new windows
+  (`ADD_FLAG_IN_TOUCH_MODE`, fbee7ff) — before, every new window started
+  outside touch mode and got a default focus; the Markor scenario clicks
+  into the editor before typing, as a user does (the earlier pass had the
+  editor focused only by that non-touch default focus). The host input
+  method records the app's IMM state when typed text finds no editor.
 - **Markor runs on Windows** (run 47660520600 at 193b43b, the whole run
   green on 2022/2025, `docs/validation/windows-markor-first-run-2026-12-06.json`
   with the screenshot): the published F-Droid Markor 164 reaches its

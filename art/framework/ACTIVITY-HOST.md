@@ -251,6 +251,10 @@ in `docs/validation` once `app_probe` passes on Windows 2022 and 2025.
   activity whose dialog closes must not take it back); leaving the app and
   returning is reported for the focused window, and when the focused window
   goes, the app's topmost visible window gets focus.
+- **Touch mode.** The host window manager keeps the display's touch mode as
+  the window manager does: it starts from `config_defaultInTouchMode`,
+  follows `setInTouchMode` from windows (touch, keys), and new windows start
+  in it (`ADD_FLAG_IN_TOUCH_MODE`), so they get no default focus in touch mode.
 - **Network (A7).** Sockets, DNS and HTTPS from Java (`owned_sockets.cpp`
   over Winsock; Conscrypt engine sockets for TLS; Android's CA certificates
   under `runtime/etc/security/cacerts`). The app reaches the network only when
