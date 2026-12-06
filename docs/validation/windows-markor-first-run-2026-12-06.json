@@ -86,5 +86,98 @@
    ],
    "report_sha256": "06de8f2fee03e6c33a992a24a6579ac1420e0af658f13a4a149e25cd5c52c4d5"
   }
+ },
+ "followup": {
+  "run": "https://github.com/4pdara/androdos/actions/runs/47663111007",
+  "commit": "e2c27f6",
+  "overall_run_conclusion": "success",
+  "scope": "Driven from outside the engine like a user: four clicks through the intro and DONE; IntroActivity finishes with its result through the host task, MainActivity resumes and its file browser (ViewPager2, fragments, RecyclerView, FileObserver over ReadDirectoryChangesW) draws; closing the window ends the task. Every capture is identical on Windows 2022 and 2025.",
+  "screenshot": "docs/validation/markor-main-windows-2022-2026-12-06.png",
+  "hosts": {
+   "windows-2022": {
+    "passed": true,
+    "exit": 0,
+    "steps": [
+     {
+      "step": 1,
+      "name": "intro-next-1",
+      "sha256": "1deb528eac3933600535a077962b86899e6138d231185653542b74b71bd353b9",
+      "colors": 844
+     },
+     {
+      "step": 2,
+      "name": "intro-next-2",
+      "sha256": "1e3ba0fd73458053ee88e10e3d43f5f489cb40b54ad12c94d8cc57bd1d67210f",
+      "colors": 1727
+     },
+     {
+      "step": 3,
+      "name": "intro-next-3",
+      "sha256": "6ef1c2b03818634e9a0a6148effea729137774b9c7c9b136616af94625d06078",
+      "colors": 286
+     },
+     {
+      "step": 4,
+      "name": "intro-next-4",
+      "sha256": "72408d8d69a41d7d07d690458a9508460c373e7a0681b33d8e4b38bb38c61d0b",
+      "colors": 363
+     },
+     {
+      "step": 5,
+      "name": "intro-done",
+      "sha256": "19b4dc884036bc8d6bb6d82afa7b355af0892873eeb2c7becce16bb24af7e670",
+      "colors": 306
+     },
+     {
+      "step": 6,
+      "name": "main",
+      "sha256": "19b4dc884036bc8d6bb6d82afa7b355af0892873eeb2c7becce16bb24af7e670",
+      "colors": 306
+     }
+    ]
+   },
+   "windows-2025": {
+    "passed": true,
+    "exit": 0,
+    "steps": [
+     {
+      "step": 1,
+      "name": "intro-next-1",
+      "sha256": "1deb528eac3933600535a077962b86899e6138d231185653542b74b71bd353b9",
+      "colors": 844
+     },
+     {
+      "step": 2,
+      "name": "intro-next-2",
+      "sha256": "1e3ba0fd73458053ee88e10e3d43f5f489cb40b54ad12c94d8cc57bd1d67210f",
+      "colors": 1727
+     },
+     {
+      "step": 3,
+      "name": "intro-next-3",
+      "sha256": "6ef1c2b03818634e9a0a6148effea729137774b9c7c9b136616af94625d06078",
+      "colors": 286
+     },
+     {
+      "step": 4,
+      "name": "intro-next-4",
+      "sha256": "72408d8d69a41d7d07d690458a9508460c373e7a0681b33d8e4b38bb38c61d0b",
+      "colors": 363
+     },
+     {
+      "step": 5,
+      "name": "intro-done",
+      "sha256": "19b4dc884036bc8d6bb6d82afa7b355af0892873eeb2c7becce16bb24af7e670",
+      "colors": 306
+     },
+     {
+      "step": 6,
+      "name": "main",
+      "sha256": "19b4dc884036bc8d6bb6d82afa7b355af0892873eeb2c7becce16bb24af7e670",
+      "colors": 306
+     }
+    ]
+   }
+  }
  }
 }
