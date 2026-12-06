@@ -44,12 +44,12 @@ def run(app,engine,runtime,framework,out,ui):
     readers=[threading.Thread(target=lambda key,stream:output.__setitem__(key,stream.read()),args=(key,stream),daemon=True) for key,stream in [('stdout',proc.stdout),('stderr',proc.stderr)]]
     for reader in readers:reader.start()
     try:
-        h=ui.window(900)
+        h=ui.window(420)
         if h:
             record['window_seconds']=round(time.time()-started,1);record['window_size']=list(ui.size(h))
             # The first frame can be a splash or the theme background: keep
             # capturing until the content settles (two equal captures) or 300 s.
-            frames=[];end=time.time()+300
+            frames=[];end=time.time()+180
             while time.time()<end and proc.poll() is None:
                 time.sleep(10);frame=ui.capture(h);frames.append(frame)
                 if len(frames)>=2 and frames[-1]==frames[-2] and distinct_colors(frame)>2:break
@@ -57,7 +57,9 @@ def run(app,engine,runtime,framework,out,ui):
                 (out/(app['id']+'-window.bmp')).write_bytes(frames[-1])
                 record['frames']=len(frames);record['window_bmp']=hashlib.sha256(frames[-1]).hexdigest();record['colors']=distinct_colors(frames[-1])
             if proc.poll() is None:ui.close(h)
-        proc.wait(timeout=300)
+        proc.wait(timeout=120)
+    except subprocess.TimeoutExpired:
+        record['timeout']='the app did not end after the window closed'
     finally:
         if proc.poll() is None:proc.kill();proc.wait()
         for reader in readers:reader.join(30)
