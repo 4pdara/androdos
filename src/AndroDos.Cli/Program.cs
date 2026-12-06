@@ -14,7 +14,9 @@ try
         arguments.RemoveRange(rootIndex, 2);
     }
     if (arguments.Count == 0) throw new ArgumentException(
-        "Commands: verify APK | configure-gesher PATH | import APK [Gesher] | list | launch ID | remove ID | report ID FILE.zip [NOTE] | diagnostics FILE. Optional --root DIRECTORY.");
+        "Commands: verify APK | configure-engine FOLDER | import APK [AndroDos] | list | launch ID | remove ID | report ID FILE.zip [NOTE] | diagnostics FILE. Optional --root DIRECTORY.\n" +
+        "configure-engine takes the AndroDos engine bundle folder: AndroDos.Engine.exe, runtime\\, framework.jar and framework.jar.sha256. " +
+        "launch runs: AndroDos.Engine.exe run-app RUNTIME APK FRAMEWORK SHA256 DATA_ROOT APP_ID [--internet].");
     using var library = new LibraryService(new AppPaths(root));
     library.Status += text => Console.Error.WriteLine(text);
     string Arg(int index) => arguments.Count > index ? arguments[index] : throw new ArgumentException("Missing command argument.");
@@ -25,23 +27,24 @@ try
             // AndroDos's own APK Signature Scheme v2/v3 verification and manifest identity.
             Print(await ApkVerifier.VerifyAsync(Arg(1)));
             break;
-        case "configure-gesher":
-            library.SaveSettings(library.Settings with { GesherPath = EngineCommands.CheckPath(Arg(1), "gesher-app.ps1") });
-            Print(new { Configured = true });
+        case "configure-engine":
+            // The AndroDos engine bundle (see EngineBundle); checked before it is saved.
+            var bundle = EngineBundle.Open(Arg(1));
+            library.SaveSettings(library.Settings with { EngineBundle = bundle.Root });
+            Print(new { Configured = true, bundle.Engine, bundle.Runtime, bundle.Framework, bundle.FrameworkSha256 });
             break;
         case "import":
-            var engine = arguments.Count > 2 ? Enum.Parse<EngineKind>(Arg(2), true) : EngineKind.Gesher;
+            var engine = arguments.Count > 2 ? Enum.Parse<EngineKind>(Arg(2), true) : EngineKind.AndroDos;
             if (!Enum.IsDefined(engine)) throw new ArgumentException("Unknown engine.");
             Print(await library.ImportAsync(Arg(1), engine));
             break;
         case "list": Print(library.Apps); break;
         case "launch":
             var app = library.Apps.Single(x => x.Id == Arg(1));
-            var process = await library.LaunchAsync(app);
-            Print(new { process.Id, Requested = true, FunctionalSuccess = "not determined" });
-            // Drain logs while the primary process is running. Detached apps may outlive it.
-            await process.WaitForExitAsync();
-            return process.ExitCode;
+            var launch = await library.LaunchAsync(app);
+            Print(new { launch.Process.Id, Requested = true, launch.Log, NetworkAccess = app.Identity.Internet, FunctionalSuccess = "not determined" });
+            // The engine's proof (stdout) and run log (stderr) are recorded in the logs folder.
+            return await launch.Completion;
         case "remove": await library.RemoveFromLibraryAsync(Arg(1)); Print(new { RemovedFromLibrary = true, EngineDataRetained = true }); break;
         case "report":
             // report <app-id> <target.zip> [note]: explicit problem report for one app, to send to the developers.

@@ -70,8 +70,13 @@ setup. Do not reopen the direction without the owner.
 - **Win.apk removed.** It belonged to a third party (israel2176) and is not part of
   this project. The manager now has its own APK verifier
   (`src/AndroDos.Core/ApkVerifier.cs`, APK Signature Scheme v2/v3, binary
-  manifest via `BinaryXml.cs`). The only external engine is the owner's
-  Gesher (4pdara/Gesher-android). Manager run 47568476949 at f17bc64 passed on
+  manifest via `BinaryXml.cs`). The last external-engine adapter was removed
+  from the manager on the owner's request (7 December 2026); the manager
+  launches the independent engine through `run-app` from an engine bundle
+  folder (`AndroDos.Engine.exe`, `runtime\`, `framework.jar`,
+  `framework.jar.sha256`; `configure-engine FOLDER`), with `--internet` only
+  for apps whose manifest requests INTERNET (manager run 47718706415 at
+  4bd7033 passed on Windows 2022/2025). Manager run 47568476949 at f17bc64 passed on
   Windows, including the verifier against F-Droid RPN and tampered copies.
 - **Problem reports.** Per app, "דוח תקלה" (or `AndroDos.Cli report ID FILE.zip`)
   writes a redacted ZIP with recent launch/install logs and exit codes
@@ -536,7 +541,7 @@ old session. This document is committed alongside the saved development code.
   not into main; its changes are already included in PR #6.
 
 The user wants an independent Android-on-Windows engine, without depending on
-Win.apk/Gesher/Andruna engines or an external emulator. The existing approach
+any external Android engine (emulator, VM or third-party runtime). The existing approach
 uses our own ELF loader, native resource bridges and Windows AppContainer,
 with original pinned AOSP ART components. First distribution target is Windows
 x64 on Intel/AMD. Windows ARM64 is explicitly deferred until x64 works; existing

@@ -28,7 +28,7 @@
           <Button x:Name="ImportButton" Grid.Column="1" Content="＋  הוסף APK" Click="ImportClick" Background="{DynamicResource AccentBrush}" Foreground="#10251E" VerticalAlignment="Center" HorizontalAlignment="Left" AutomationProperties.AutomationId="ImportApk"/>
         </Grid>
         <Border Grid.Row="1" Background="{DynamicResource PanelBrush}" CornerRadius="12" Padding="16" Margin="0,0,0,20">
-          <TextBlock Text="זו גרסת ניסוי ללא בידוד אבטחה של האפליקציות. השתמש כרגע באפליקציות ובנתוני בדיקה." Foreground="{DynamicResource MutedBrush}" FontSize="13"/>
+          <TextBlock Text="זו גרסת ניסוי. מנוע AndroDos מריץ כל אפליקציה בפרופיל AppContainer משלה, אך הבידוד עדיין בבדיקה. השתמש כרגע באפליקציות ובנתוני בדיקה." Foreground="{DynamicResource MutedBrush}" FontSize="13" TextWrapping="Wrap"/>
         </Border>
         <Grid Grid.Row="2" Margin="0,0,0,16">
           <TextBox x:Name="SearchBox" TextChanged="SearchChanged" ToolTip="חפש לפי שם או מזהה חבילה" AutomationProperties.Name="חיפוש אפליקציות"/>
@@ -60,14 +60,14 @@
           <TextBlock Text="מנועי הרצה" FontSize="30" FontWeight="SemiBold"/>
           <TextBlock Text="בחר את המנוע שיפעיל את האפליקציות במחשב." Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,25"/>
           <Border Background="{DynamicResource PanelBrush}" CornerRadius="12" Padding="24" Margin="0,0,0,20"><StackPanel>
-            <TextBlock Text="Gesher" FontSize="22" FontWeight="SemiBold"/>
-            <TextBlock Text="חיבור להתקנה מקומית קיימת. בחר את gesher-app.ps1 מתוך תיקיית המנוע. המנוע משתמש בתיקיות ובשירותים שלו." Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,18"/>
-            <Button Content="בחר התקנה קיימת" Click="ChooseGesher" HorizontalAlignment="Right"/>
-            <TextBlock x:Name="GesherPathText" FlowDirection="LeftToRight" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,18,0,0"/>
+            <TextBlock Text="מנוע AndroDos" FontSize="22" FontWeight="SemiBold"/>
+            <TextBlock Text="המנוע העצמאי של הפרויקט. בחר את תיקיית חבילת המנוע: הקובץ AndroDos.Engine.exe, התיקייה runtime, הקובץ framework.jar והקובץ framework.jar.sha256. כל אפליקציה רצה בפרופיל AppContainer ובתיקיית נתונים משלה. גישה לרשת ניתנת רק לאפליקציה שמבקשת את ההרשאה INTERNET." Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,18" TextWrapping="Wrap"/>
+            <Button Content="בחר תיקיית מנוע" Click="ChooseEngine" HorizontalAlignment="Right" AutomationProperties.AutomationId="ChooseEngine"/>
+            <TextBlock x:Name="EnginePathText" FlowDirection="LeftToRight" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,18,0,0" TextWrapping="Wrap"/>
           </StackPanel></Border>
           <TextBlock Text="מנוע ברירת מחדל להתקנה הבאה" Margin="0,4,0,10"/>
-          <ComboBox x:Name="EnginePicker" SelectedIndex="0" HorizontalAlignment="Right" Width="230"><ComboBoxItem Content="Gesher"/></ComboBox>
-          <TextBlock Text="AndroDos מאמת את חתימת ה־APK בעצמו לפני כל התקנה. המנוע נשמר לכל אפליקציה בזמן ההתקנה. מנוע חיצוני פועל עם הרשאות חשבון ה־Windows שלך." Foreground="{DynamicResource MutedBrush}" FontSize="13" Margin="0,16,0,0"/>
+          <ComboBox x:Name="EnginePicker" SelectedIndex="0" HorizontalAlignment="Right" Width="230"><ComboBoxItem Content="AndroDos"/></ComboBox>
+          <TextBlock Text="AndroDos מאמת את חתימת ה־APK בעצמו לפני כל התקנה. המנוע נשמר לכל אפליקציה בזמן ההתקנה. אין שימוש במנוע Android חיצוני (אמולטור, מכונה וירטואלית או סביבת הרצה של צד שלישי)." Foreground="{DynamicResource MutedBrush}" FontSize="13" Margin="0,16,0,0"/>
         </StackPanel>
       </ScrollViewer>
       <StackPanel x:Name="DiagnosticsPanel" Visibility="Collapsed">

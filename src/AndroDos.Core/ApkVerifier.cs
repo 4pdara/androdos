@@ -57,7 +57,7 @@ public static class ApkVerifier
             stream.CopyTo(buffer);
             manifestBytes = buffer.ToArray();
         }
-        var facts = BinaryXml.ReadManifest(manifestBytes);
+        var facts = BinaryXml.ReadManifest(manifestBytes, PlatformSdk);
         var abis = zip.Entries.Select(x => x.FullName.Split('/'))
             .Where(x => x.Length == 3 && x[0] == "lib" && x[2].EndsWith(".so", StringComparison.Ordinal) && Regex.IsMatch(x[1], "^[a-z0-9_-]{1,32}$"))
             .Select(x => x[1]).Distinct().Order(StringComparer.Ordinal);
@@ -66,7 +66,8 @@ public static class ApkVerifier
             throw new InvalidDataException("Invalid Android package name.");
         if (facts.VersionCode < 0) throw new InvalidDataException("Invalid APK version.");
         return new(package, facts.VersionCode, facts.VersionName, string.Join(',', signers.Order(StringComparer.Ordinal)),
-            scheme, string.Join(',', abis), facts.MinSdk, facts.TargetSdk);
+            scheme, string.Join(',', abis), facts.MinSdk, facts.TargetSdk,
+            facts.Permissions.Contains(EngineCommands.InternetPermission));
     }
 
     private sealed record Layout(long CentralDirectory, long CentralDirectorySize, long End, byte[] EndRecord)

@@ -1,13 +1,10 @@
 using System.Diagnostics;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace AndroDos.Core;
 
-public interface ICommandRunner
-{
-    Task<CommandResult> RunAsync(CommandSpec command, TimeSpan timeout, CancellationToken token);
-}
-public sealed class CommandRunner : ICommandRunner
+public static class CommandRunner
 {
     public static ProcessStartInfo StartInfo(CommandSpec command, bool redirected = true)
     {
@@ -25,73 +22,84 @@ public sealed class CommandRunner : ICommandRunner
                 key.Contains("SECRET", StringComparison.OrdinalIgnoreCase) ||
                 key.Contains("PASSWORD", StringComparison.OrdinalIgnoreCase) ||
                 key.Equals("GIT_ASKPASS", StringComparison.OrdinalIgnoreCase)) start.Environment.Remove(key);
-        start.Environment["GESHER_APP_WINDOW"] = "window";
         return start;
     }
-    private static async Task<string> CaptureAsync(StreamReader reader)
+}
+
+/// <summary>
+/// The AndroDos engine as the manager runs it: one folder (the engine bundle)
+/// that holds
+/// <list type="bullet">
+/// <item><c>AndroDos.Engine.exe</c>: the engine; the manager runs its product mode <c>run-app</c>,</item>
+/// <item><c>runtime\</c>: the ART runtime directory the engine stages for each run (RUNTIME),</item>
+/// <item><c>framework.jar</c>: the audited Android Framework (FRAMEWORK),</item>
+/// <item><c>framework.jar.sha256</c>: its SHA-256, 64 hex digits (sha256sum format accepted). The
+/// engine refuses to stage a framework that does not match it.</item>
+/// </list>
+/// Packaging the bundle with the installer is release work (M6); until then
+/// the user selects a bundle folder in Settings (CLI: <c>configure-engine FOLDER</c>).
+/// </summary>
+public sealed record EngineBundle(string Root, string Engine, string Runtime, string Framework, string FrameworkSha256)
+{
+    public const string EngineFile = "AndroDos.Engine.exe", RuntimeDirectory = "runtime",
+        FrameworkFile = "framework.jar", FrameworkHashFile = "framework.jar.sha256";
+    public const string NotConfigured = "The AndroDos engine is not configured. Choose the engine bundle folder " +
+        "(AndroDos.Engine.exe, runtime\\, framework.jar, framework.jar.sha256) in Settings, or run: configure-engine FOLDER.";
+
+    /// <summary>Checks the bundle layout. Throws <see cref="InvalidOperationException"/> or
+    /// <see cref="InvalidDataException"/> with a message that names what is missing.</summary>
+    public static EngineBundle Open(string? folder)
     {
-        var capture = new StringBuilder();
-        var buffer = new char[4096];
-        int count;
-        while ((count = await reader.ReadAsync(buffer)) > 0)
-            if (capture.Length < 131072) capture.Append(buffer, 0, Math.Min(count, 131072 - capture.Length));
-        return capture.ToString();
-    }
-    public async Task<CommandResult> RunAsync(CommandSpec command, TimeSpan timeout, CancellationToken token)
-    {
-        using var process = Process.Start(StartInfo(command)) ?? throw new IOException("Could not start runtime.");
-        var stdout = CaptureAsync(process.StandardOutput);
-        var stderr = CaptureAsync(process.StandardError);
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-        deadline.CancelAfter(timeout);
-        try
+        if (string.IsNullOrWhiteSpace(folder)) throw new InvalidOperationException(NotConfigured);
+        var root = Path.GetFullPath(folder);
+        if (!Directory.Exists(root)) throw new InvalidOperationException("The AndroDos engine bundle folder does not exist: " + root);
+        string Need(string name)
         {
-            await process.WaitForExitAsync(deadline.Token);
-            // A detached child might keep a pipe open after the CLI exits.
-            await Task.WhenAll(stdout, stderr).WaitAsync(TimeSpan.FromSeconds(8), token);
-            return new(process.ExitCode, await stdout, await stderr);
+            var path = Path.Combine(root, name);
+            if (!File.Exists(path)) throw new InvalidOperationException("The AndroDos engine bundle has no " + name + ": " + root);
+            return path;
         }
-        catch
-        {
-            if (!process.HasExited) process.Kill(true);
-            throw;
-        }
+        var engine = Need(EngineFile);
+        var runtime = Path.Combine(root, RuntimeDirectory);
+        if (!Directory.Exists(runtime)) throw new InvalidOperationException("The AndroDos engine bundle has no runtime folder: " + root);
+        var framework = Need(FrameworkFile);
+        var hashFile = Need(FrameworkHashFile);
+        if (new FileInfo(hashFile).Length > 4096) throw new InvalidDataException(FrameworkHashFile + " is too large.");
+        var hash = File.ReadAllText(hashFile).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .FirstOrDefault()?.ToLowerInvariant() ?? "";
+        if (!Regex.IsMatch(hash, "^[0-9a-f]{64}$"))
+            throw new InvalidDataException(FrameworkHashFile + " must hold the SHA-256 of framework.jar (64 hex digits).");
+        return new(root, engine, runtime, framework, hash);
     }
 }
 
 public static class EngineCommands
 {
-    /// <summary>Absolute path of a Windows system tool (System32). Never resolved through PATH.</summary>
-    public static string SystemTool(params string[] parts)
+    public const string InternetPermission = "android.permission.INTERNET";
+
+    /// <summary>Fails before any file work when the app's engine is not available.</summary>
+    public static EngineBundle EnsureConfigured(Settings settings, EngineKind engine)
     {
-        var system = Environment.GetFolderPath(Environment.SpecialFolder.System);
-        if (string.IsNullOrEmpty(system)) system = @"C:\Windows\System32"; // command construction only; running needs Windows
-        return Path.Combine([system, .. parts]);
+        if (engine != EngineKind.AndroDos)
+            throw new InvalidOperationException("This application's engine was removed. Add the APK again to run it with the AndroDos engine.");
+        return EngineBundle.Open(settings.EngineBundle);
     }
-    public static string CheckPath(string path, string expectedName)
+
+    /// <summary>
+    /// The engine's product run, exactly as engine/src/main.cpp takes it:
+    /// <c>AndroDos.Engine.exe run-app RUNTIME APK FRAMEWORK SHA256 DATA_ROOT APP_ID [--internet]</c>.
+    /// The app runs in its own persistent AppContainer profile (AndroDos.App.APP_ID) over
+    /// DATA_ROOT\APP_ID\first. Network access (--internet, the internetClient capability)
+    /// is granted only when the manifest requests android.permission.INTERNET.
+    /// </summary>
+    public static CommandSpec App(Settings settings, ManagedApp app, string apk, string dataRoot)
     {
-        if (string.IsNullOrWhiteSpace(path)) throw new InvalidOperationException("Configure the runtime in Settings first.");
-        path = Path.GetFullPath(path);
-        if (!Path.GetFileName(path).Equals(expectedName, StringComparison.OrdinalIgnoreCase) || !File.Exists(path))
-            throw new FileNotFoundException("Select " + expectedName + ".", path);
-        return path;
-    }
-    /// <summary>Fails before any file work when the chosen engine is not installed.</summary>
-    public static void EnsureConfigured(Settings settings, EngineKind engine)
-    {
-        if (engine != EngineKind.Gesher)
-            throw new InvalidOperationException("This application's engine was removed. Add the APK again with an available engine.");
-        CheckPath(settings.GesherPath, "gesher-app.ps1");
-    }
-    public static CommandSpec App(Settings settings, EngineKind engine, string apk, string data, bool install)
-    {
-        if (engine != EngineKind.Gesher)
-            throw new InvalidOperationException("This application's engine was removed. Add the APK again with an available engine.");
-        var script = CheckPath(settings.GesherPath, "gesher-app.ps1");
-        // Absolute system PowerShell path avoids PATH-based executable substitution.
-        var powershell = SystemTool("WindowsPowerShell", "v1.0", "powershell.exe");
-        var args = new List<string> { "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script };
-        args.AddRange(install ? ["install", apk] : [apk, "--window"]);
-        return new(powershell, args.ToArray(), Path.GetDirectoryName(script)!);
+        var bundle = EnsureConfigured(settings, app.Engine);
+        // The engine accepts [A-Za-z0-9._], at most 50 characters; the catalog ID is a 32-digit GUID.
+        if (!Guid.TryParseExact(app.Id, "N", out _)) throw new InvalidDataException("Invalid application ID.");
+        var arguments = new List<string> { "run-app", bundle.Runtime, Path.GetFullPath(apk), bundle.Framework,
+            bundle.FrameworkSha256, Path.GetFullPath(dataRoot), app.Id };
+        if (app.Identity.Internet) arguments.Add("--internet");
+        return new(bundle.Engine, arguments.ToArray(), bundle.Root);
     }
 }

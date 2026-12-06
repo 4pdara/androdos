@@ -4,7 +4,7 @@ Qualified on 3 December 2026 in [run 47115983654](https://github.com/4pdara/andr
 source `5bab1d0cd6948b02674540521cb9d34cf54beaf0`. Both Windows Server 2022
 (build 20348) and Server 2025 (build 26100) x64 completed the full gate.
 This is actual execution through original AOSP ART in the independent engine,
-with no Win.apk, Gesher, Andruna or external Android/Java VM.
+with no external Android engine (emulator, VM or third-party runtime).
 
 | Evidence | Result on each Windows host |
 | --- | --- |

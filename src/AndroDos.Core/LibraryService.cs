@@ -2,12 +2,19 @@ using System.Diagnostics;
 
 namespace AndroDos.Core;
 
-public sealed class LibraryService(AppPaths paths, ICommandRunner? runner = null,
-    Func<string, CancellationToken, Task<ApkIdentity>>? verifier = null) : IDisposable
+/// <summary>A launch of one app: the engine process, its log name (logs\{Log}.stdout.txt,
+/// .stderr.txt, .exit.json) and a task that completes with the engine's exit code once
+/// its output is recorded.</summary>
+public sealed record AppLaunch(Process Process, string Log, Task<int> Completion);
+
+public sealed class LibraryService(AppPaths paths,
+    Func<string, CancellationToken, Task<ApkIdentity>>? verifier = null,
+    Func<ProcessStartInfo, Process?>? starter = null) : IDisposable
 {
-    private readonly ICommandRunner runner = runner ?? new CommandRunner();
     // AndroDos's own APK Signature Scheme v2/v3 verifier; replaceable in tests.
     private readonly Func<string, CancellationToken, Task<ApkIdentity>> verify = verifier ?? ApkVerifier.VerifyAsync;
+    // Starts the engine process; replaceable in tests.
+    private readonly Func<ProcessStartInfo, Process?> start = starter ?? (info => Process.Start(info));
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly List<Process> launches = [];
     public AppPaths Paths => paths;
@@ -24,8 +31,7 @@ public sealed class LibraryService(AppPaths paths, ICommandRunner? runner = null
         try
         {
             await using var stateLock = await StateLock.AcquireAsync(paths, token);
-            var settings = Settings;
-            EngineCommands.EnsureConfigured(settings, engine);
+            EngineCommands.EnsureConfigured(Settings, engine);
             Status?.Invoke("בודק את קובץ האפליקציה…");
             snapshot = await ApkFiles.SnapshotAsync(source, paths, token);
             var digest = await ApkFiles.HashAsync(snapshot, token);
@@ -48,11 +54,13 @@ public sealed class LibraryService(AppPaths paths, ICommandRunner? runner = null
             var app = new ManagedApp(existing?.Id ?? Guid.NewGuid().ToString("N"), identity, engine, digest,
                 string.IsNullOrWhiteSpace(displayName) ? Path.GetFileNameWithoutExtension(source) : displayName.Trim(), DateTimeOffset.UtcNow);
             Directory.CreateDirectory(paths.Data(app));
-            Status?.Invoke("מתקין את האפליקציה…");
-            var install = await runner.RunAsync(EngineCommands.App(settings, engine, cached, paths.Data(app), true),
-                TimeSpan.FromMinutes(5), token);
-            Log("install-" + app.Id, install);
-            if (install.ExitCode != 0) throw new InvalidOperationException("Installation failed. See the local logs for details.");
+            // The engine has no install step: run-app stages the verified APK for each run.
+            // This record is what a problem report shows about the import.
+            Log("install-" + app.Id, new CommandResult(0, System.Text.Json.JsonSerializer.Serialize(new
+            {
+                Engine = engine.ToString(), identity.Package, identity.VersionCode, ApkSha256 = digest,
+                NetworkAccess = identity.Internet ? "granted: the manifest requests " + EngineCommands.InternetPermission : "not granted"
+            }), ""));
             if (existing is not null) catalog.Remove(existing);
             catalog.Add(app);
             JsonFiles.Save(paths.CatalogFile, catalog);
@@ -66,21 +74,27 @@ public sealed class LibraryService(AppPaths paths, ICommandRunner? runner = null
         }
     }
 
-    public async Task<Process> LaunchAsync(ManagedApp app, CancellationToken token = default)
+    /// <summary>
+    /// Runs the app with the AndroDos engine's product mode (see <see cref="EngineCommands.App"/>).
+    /// The engine's stdout (its JSON proof) and stderr (its run log) are recorded under
+    /// logs\ as {time}-launch-{id}.stdout.txt / .stderr.txt with the exit code in .exit.json;
+    /// problem reports include them.
+    /// </summary>
+    public async Task<AppLaunch> LaunchAsync(ManagedApp app, CancellationToken token = default)
     {
         var apk = paths.Apk(app.Sha256);
+        var command = EngineCommands.App(Settings, app, apk, paths.DataRoot);
         if (!File.Exists(apk) || await ApkFiles.HashAsync(apk, token) != app.Sha256)
             throw new InvalidDataException("The stored APK is missing or has changed. Reimport it before running.");
         Directory.CreateDirectory(paths.Data(app));
-        var command = EngineCommands.App(Settings, app.Engine, apk, paths.Data(app), false);
-        var process = Process.Start(CommandRunner.StartInfo(command)) ?? throw new IOException("Could not launch application.");
+        var name = DateTimeOffset.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + "-launch-" + app.Id;
+        var process = start(CommandRunner.StartInfo(command)) ?? throw new IOException("Could not start the AndroDos engine.");
         launches.Add(process);
-        var log = Path.Combine(paths.Logs, DateTimeOffset.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + "-launch-" + app.Id);
-        _ = MonitorLaunchAsync(process, log);
+        var completion = MonitorLaunchAsync(process, Path.Combine(paths.Logs, name));
         Status?.Invoke("נשלחה בקשת פתיחה. הצלחת ההרצה תלויה בתאימות האפליקציה.");
-        return process;
+        return new(process, name, completion);
     }
-    private async Task MonitorLaunchAsync(Process process, string log)
+    private async Task<int> MonitorLaunchAsync(Process process, string log)
     {
         async Task Drain(StreamReader reader, string file)
         {
@@ -105,12 +119,15 @@ public sealed class LibraryService(AppPaths paths, ICommandRunner? runner = null
             var output = Drain(process.StandardOutput, log + ".stdout.txt");
             var error = Drain(process.StandardError, log + ".stderr.txt");
             await process.WaitForExitAsync();
+            // The engine waits for its app process; the bound only guards against a
+            // stray child that keeps an inherited pipe open.
+            try { await Task.WhenAll(output, error).WaitAsync(TimeSpan.FromSeconds(10)); }
+            catch (TimeoutException) { }
             JsonFiles.Save(log + ".exit.json", new ProblemReport.LaunchExit(process.ExitCode, DateTimeOffset.UtcNow));
-            // Do not await pipes: Gesher may leave detached service/app processes running.
-            _ = Task.WhenAll(output, error);
             if (process.ExitCode != 0) Status?.Invoke("מנוע ההרצה נסגר עם שגיאה. פרטים ביומן המקומי.");
+            return process.ExitCode;
         }
-        catch (Exception e) when (e is InvalidOperationException or ObjectDisposedException) { }
+        catch (Exception e) when (e is InvalidOperationException or ObjectDisposedException) { return -1; }
     }
     public async Task RemoveFromLibraryAsync(string id, CancellationToken token = default)
     {
@@ -136,13 +153,19 @@ public sealed class LibraryService(AppPaths paths, ICommandRunner? runner = null
         {
             Product = "AndroDos", Version = "0.1.0", OS = Environment.OSVersion.ToString(),
             Architecture = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture.ToString(),
-            GesherConfigured = File.Exists(Settings.GesherPath),
-            ApplicationCount = Apps.Count, Isolation = "Windows user token; no AppContainer boundary in v0.1",
+            EngineConfigured = EngineConfigured(),
+            ApplicationCount = Apps.Count, Isolation = "AndroDos engine run-app: a persistent AppContainer profile per app (in qualification)",
             CreatedUtc = DateTimeOffset.UtcNow
         };
         // No app list, source paths, logs, account data or network upload.
         JsonFiles.Save(target, report);
         return target;
+    }
+    /// <summary>Whether the engine bundle in Settings is complete (see <see cref="EngineBundle.Open"/>).</summary>
+    public bool EngineConfigured()
+    {
+        try { EngineBundle.Open(Settings.EngineBundle); return true; }
+        catch (Exception e) when (e is InvalidOperationException or InvalidDataException or IOException or UnauthorizedAccessException) { return false; }
     }
     private void Log(string action, CommandResult result) => JsonFiles.Save(
         Path.Combine(paths.Logs, DateTimeOffset.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + "-" + action + ".json"), result);

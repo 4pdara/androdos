@@ -5,19 +5,23 @@ namespace AndroDos.Core;
 
 /// <summary>
 /// Reads the identity attributes from a compiled (binary) AndroidManifest.xml:
-/// package, versionCode(+Major), versionName, minSdkVersion and
-/// targetSdkVersion. Android attributes are matched by resource ID, as the
+/// package, versionCode(+Major), versionName, minSdkVersion,
+/// targetSdkVersion and the requested permissions (uses-permission and
+/// uses-permission-sdk-23 names). Android attributes are matched by resource ID, as the
 /// platform does, so obfuscated attribute names cannot spoof them.
 /// </summary>
 public static class BinaryXml
 {
-    public sealed record ManifestFacts(string Package, long VersionCode, string VersionName, int MinSdk, int TargetSdk);
+    /// <param name="Permissions">Requested permission names. An entry limited by android:maxSdkVersion below
+    /// the platform level given to ReadManifest is not requested on that platform and is left out.</param>
+    public sealed record ManifestFacts(string Package, long VersionCode, string VersionName, int MinSdk, int TargetSdk,
+        IReadOnlyList<string> Permissions);
 
     private const int VersionCodeId = 0x0101021b, VersionNameId = 0x0101021c, VersionCodeMajorId = 0x01010576;
-    private const int MinSdkId = 0x0101020c, TargetSdkId = 0x01010270;
+    private const int MinSdkId = 0x0101020c, TargetSdkId = 0x01010270, NameId = 0x01010003, MaxSdkId = 0x01010271;
     private const int MaxStrings = 1 << 20;
 
-    public static ManifestFacts ReadManifest(byte[] data)
+    public static ManifestFacts ReadManifest(byte[] data, int platformSdk = int.MaxValue)
     {
         if (data.Length < 8 || U16(data, 0) != 0x0003 || U32(data, 4) != data.Length)
             throw new InvalidDataException("AndroidManifest.xml is not a compiled Android XML document.");
@@ -27,6 +31,7 @@ public static class BinaryXml
         long versionCode = -1, versionMajor = 0;
         int minSdk = 1, targetSdk = 0, depth = 0;
         bool manifestSeen = false, sdkSeen = false;
+        var permissions = new List<string>();
         var offset = U16(data, 2);
         while (offset < data.Length)
         {
@@ -50,10 +55,13 @@ public static class BinaryXml
                     if (attributeSize < 20 || ext + attributeStart + count * attributeSize > offset + size) throw new InvalidDataException("Invalid Android XML attributes.");
                     var isManifest = depth == 1 && name == "manifest";
                     var isSdk = depth == 2 && name == "uses-sdk" && !sdkSeen;
+                    var isPermission = depth == 2 && name is "uses-permission" or "uses-permission-sdk-23";
                     if (depth == 1 && !isManifest) throw new InvalidDataException("The manifest root element is missing.");
                     manifestSeen |= isManifest;
-                    if (!isManifest && !isSdk) break;
+                    if (!isManifest && !isSdk && !isPermission) break;
                     sdkSeen |= isSdk;
+                    string? permission = null;
+                    int? permissionMaxSdk = null;
                     for (var i = 0; i < count; i++)
                     {
                         var at = ext + attributeStart + i * attributeSize;
@@ -71,9 +79,16 @@ public static class BinaryXml
                             else if (id == VersionCodeMajorId) versionMajor = (uint)(AsInt() ?? 0);
                             else if (id == VersionNameId) versionName = valueType == 0x03 ? AsString() : "";
                         }
+                        else if (isPermission)
+                        {
+                            if (id == NameId) permission = AsString();
+                            else if (id == MaxSdkId) permissionMaxSdk = AsInt();
+                        }
                         else if (id == MinSdkId) minSdk = AsInt() ?? 0;
                         else if (id == TargetSdkId) targetSdk = AsInt() ?? 0;
                     }
+                    if (!string.IsNullOrEmpty(permission) && !(permissionMaxSdk < platformSdk) && !permissions.Contains(permission))
+                        permissions.Add(permission);
                     break;
                 }
                 case 0x0103: depth--; break;
@@ -83,7 +98,7 @@ public static class BinaryXml
         if (!manifestSeen || string.IsNullOrEmpty(package)) throw new InvalidDataException("The manifest has no package name.");
         if (versionCode < 0) versionCode = 0;
         if (targetSdk == 0) targetSdk = minSdk;
-        return new(package, (versionMajor << 32) | versionCode, versionName ?? "", minSdk, targetSdk);
+        return new(package, (versionMajor << 32) | versionCode, versionName ?? "", minSdk, targetSdk, permissions);
     }
 
     private static string[] StringPool(byte[] data, int offset, int header, int size)

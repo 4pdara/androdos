@@ -61,7 +61,9 @@ public partial class MainWindow : Window
     }
     private void Refresh()
     {
-        GesherPathText.Text = string.IsNullOrWhiteSpace(library.Settings.GesherPath) ? "טרם הוגדרה התקנה" : library.Settings.GesherPath;
+        var folder = library.Settings.EngineBundle;
+        EnginePathText.Text = string.IsNullOrWhiteSpace(folder) ? "טרם נבחרה תיקיית מנוע"
+            : library.EngineConfigured() ? folder : "התיקייה שנבחרה אינה חבילת מנוע שלמה: " + folder;
         FilterApps();
     }
     private void FilterApps()
@@ -108,13 +110,13 @@ public partial class MainWindow : Window
     }
     private async Task Import(string file)
     {
-        if (!File.Exists(library.Settings.GesherPath))
+        if (!library.EngineConfigured())
         {
             SelectPanel(SettingsPanel);
-            StatusText.Text = "בחר מנוע הרצה כדי להתחיל.";
+            StatusText.Text = "בחר את תיקיית מנוע AndroDos כדי להתחיל.";
             return;
         }
-        var engine = EngineKind.Gesher;
+        var engine = EngineKind.AndroDos;
         await Work(async () => { await library.ImportAsync(file, engine); SelectPanel(LibraryPanel); });
     }
     private void OnDragOver(object sender, DragEventArgs e)
@@ -136,7 +138,7 @@ public partial class MainWindow : Window
         if ((sender as FrameworkElement)?.Tag is not ManagedApp app) return;
         var info = app.Identity;
         MessageBox.Show(this,
-            $"{app.DisplayName}\n\nPackage: {info.Package}\nVersion: {info.VersionName} ({info.VersionCode})\nEngine: {app.Engine}\nSDK: {info.MinSdk} / {info.TargetSdk}\nNative ABIs: {info.Abis}\nSignature scheme: v{info.Scheme}\n\nSigner SHA-256:\n{info.Signers}\n\nAPK SHA-256:\n{app.Sha256}\n\nחתימה תקינה אינה מבטיחה שהאפליקציה בטוחה.", "פרטי אפליקציה");
+            $"{app.DisplayName}\n\nPackage: {info.Package}\nVersion: {info.VersionName} ({info.VersionCode})\nEngine: {app.Engine}\nSDK: {info.MinSdk} / {info.TargetSdk}\nNative ABIs: {info.Abis}\nNetwork access: {(info.Internet ? "granted (the app requests INTERNET)" : "not granted")}\nSignature scheme: v{info.Scheme}\n\nSigner SHA-256:\n{info.Signers}\n\nAPK SHA-256:\n{app.Sha256}\n\nחתימה תקינה אינה מבטיחה שהאפליקציה בטוחה.", "פרטי אפליקציה");
     }
     private void ReportClick(object sender, RoutedEventArgs e)
     {
@@ -170,11 +172,20 @@ public partial class MainWindow : Window
             "הסרה מהספרייה", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         await Work(async () => { await library.RemoveFromLibraryAsync(app.Id); StatusText.Text = "האפליקציה הוסרה מהספרייה"; });
     }
-    private void ChooseGesher(object sender, RoutedEventArgs e)
+    private void ChooseEngine(object sender, RoutedEventArgs e)
     {
-        var picker = new OpenFileDialog { Filter = "Gesher entry point (gesher-app.ps1)|gesher-app.ps1" };
+        var picker = new OpenFolderDialog { Title = "בחר את תיקיית חבילת מנוע AndroDos" };
         if (picker.ShowDialog(this) != true) return;
-        library.SaveSettings(library.Settings with { GesherPath = EngineCommands.CheckPath(picker.FileName, "gesher-app.ps1") });
+        try
+        {
+            var bundle = EngineBundle.Open(picker.FolderName);
+            library.SaveSettings(library.Settings with { EngineBundle = bundle.Root });
+            StatusText.Text = "מנוע AndroDos הוגדר";
+        }
+        catch (Exception error) when (error is InvalidOperationException or InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, error.Message, "AndroDos", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
         Refresh();
     }
     private void ExportDiagnostics(object sender, RoutedEventArgs e)

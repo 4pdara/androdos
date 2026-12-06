@@ -17,7 +17,7 @@ Emulators and systems such as Windows Subsystem for Android or Google Play Games
 - **Windows and input** are ordinary Win32 windows. Mouse, keyboard and the Windows input method (Hebrew included) are translated into Android events ([`art/windows/java`](art/windows/java), the `framework_*.cpp` files).
 - **App NDK libraries** (`.so` files) are loaded by AndroDos's own ELF loader ([`art/windows/NDK-HOST.md`](art/windows/NDK-HOST.md)).
 
-The engine does not use Win.apk, Gesher, Andruna, BlueStacks or any other external Android engine. [Original design](docs/ENGINE-DESIGN.md).
+The engine uses no external Android engine (emulator, VM or third-party runtime). [Original design](docs/ENGINE-DESIGN.md).
 
 ## Two tracks
 
@@ -97,7 +97,7 @@ Details in [CODEX-HANDOFF.md](docs/CODEX-HANDOFF.md):
 | [`scripts`](scripts) | Build, tests and Windows runs |
 | [`samples`](samples) | Signed test apps (Java, NDK, NativeActivity) |
 | [`docs`](docs) | Documentation, decisions and evidence ([`docs/validation`](docs/validation)) |
-| [`src`](src), [`tests`](tests), [`packaging`](packaging) | The C# app manager from the 0.1 alpha (WPF and CLI) and its tests. The manager still has an optional Gesher adapter. It is not connected to the independent engine ([historical documentation](docs/LEGACY-ALPHA.md)) |
+| [`src`](src), [`tests`](tests), [`packaging`](packaging) | The C# app manager (WPF and CLI) and its tests. The manager runs apps with the independent engine through `run-app` (see "Building and running"). ([0.1 alpha documentation](docs/LEGACY-ALPHA.md)) |
 
 ## Building and running
 
@@ -117,6 +117,8 @@ AndroDos.Engine.exe run-app RUNTIME APK FRAMEWORK.jar FRAMEWORK_SHA256 DATA_ROOT
 ```
 
 `RUNTIME` and `FRAMEWORK.jar` are outputs of the ART and Framework cross-build on Linux. The `art-dex-windows.yml` workflow builds them. Build instructions are in [`art/windows/vm/README.md`](art/windows/vm/README.md), [`art/windows/java/README.md`](art/windows/java/README.md) and [`art/framework/README.md`](art/framework/README.md). `--internet` gives the app network access (`internetClient`).
+
+The app manager (`src/`) runs apps with the same command. In Settings ("Engines") you choose an engine bundle folder that holds `AndroDos.Engine.exe`, the `runtime` folder, `framework.jar` and `framework.jar.sha256` (the Framework's SHA-256, 64 hex digits). From the CLI: `AndroDos.Cli configure-engine FOLDER`. The manager passes the stored APK after checking its SHA-256; `DATA_ROOT` is the `data` folder of the manager's profile and `APP_ID` is the app's library ID. `--internet` is given only when the manifest requests `android.permission.INTERNET`. The engine's output (stdout and stderr) is kept in the manager's logs and included in problem reports. Packaging the bundle with the installer is part of M6; until then the manager reports that the engine is not configured.
 
 ## More documentation
 

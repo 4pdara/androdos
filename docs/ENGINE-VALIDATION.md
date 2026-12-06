@@ -6,7 +6,7 @@
 
 1 בדצמבר 2026. קוד המנוע שנבדק: [`faccf2f32446beb8210b3c90adcde3f68abe3b8e`](https://github.com/4pdara/androdos/tree/faccf2f32446beb8210b3c90adcde3f68abe3b8e).
 
-[הרצת הבדיקות המלאה](https://github.com/4pdara/androdos/actions/runs/46625110004) הסתיימה בהצלחה. זהו קוד AndroDos החדש, בלי הורדה, הפעלה או קישור למנועי Gesher, Win.apk או Andruna.
+[הרצת הבדיקות המלאה](https://github.com/4pdara/androdos/actions/runs/46625110004) הסתיימה בהצלחה. זהו קוד AndroDos החדש, בלי הורדה, הפעלה או קישור למנוע Android חיצוני (אמולטור, מכונה וירטואלית או סביבת הרצה של צד שלישי).
 
 ## מה כבר פועל
 

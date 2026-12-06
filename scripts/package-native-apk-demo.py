@@ -43,7 +43,7 @@ def main():
         'Java/Kotlin/DEX, ART/JNI, assets, general Android services and arbitrary APKs are unsupported.\n'
         'This finite acceptance demo is not the public beta or the existing AndroDos desktop library.\n'
         'Guest code runs in a separate capability-free Windows AppContainer child.\n'
-        'No Win.apk, Gesher, Android VM or emulator is used by this demo.\n'
+        'No external Android engine (emulator, VM or third-party runtime) is used by this demo.\n'
         'The validation directory contains the CI run evidence for these exact binaries and APKs.\n',
         encoding='utf-8')
     hashes = {str(f.relative_to(out)).replace('\\', '/'): hashlib.sha256(f.read_bytes()).hexdigest()
