@@ -333,7 +333,9 @@ def main():
             # APKs are not claimed until the product run mode and real apps pass.
             require(window_proof['ui_verified'] is True and window_proof['ordinary_apk_supported'] is False,'Window host UI not verified')
             require(window_proof['appcontainer']==1 and window_proof['host_read']==window_proof['peer_read']==-5 and window_proof['unlisted_handle_exposed']==0,'Window host isolation failed')
-            result['window_click_verified']=True;save()
+            # A2: the window host verified drawing, click, Hebrew text, keys,
+            # resize, hover/wheel and close for the signed APK (above).
+            result['window_click_verified']=True;result['ui_verified']=True;save()
             # A3: the app runs twice in one AppContainer profile over the same
             # data directory; the first run's click saves state (SharedPreferences
             # and a private file), the second must show it through the app's own
