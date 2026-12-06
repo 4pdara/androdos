@@ -184,7 +184,7 @@ def main():
             result['window_host']=window;save()
             print(json.dumps({'window_host':window}),flush=True)
             require(proc.returncode==0,'Window host run failed')
-            for marker in ['Original-ActivityThread-attached','Main-Looper-finished','Original-lifecycle-and-context-checked','Original-window-first-frame-drawn','Original-window-click-handled']:
+            for marker in ['Original-ActivityThread-attached','Main-Looper-finished','Original-lifecycle-and-context-checked','Original-window-first-frame-drawn','Original-window-click-handled','Framework-threads-quit']:
                 require('ANDRODOS_ACTIVITY_STAGE='+marker in proc.stderr,'Missing window host stage: '+marker)
             require(all(name in window for name in ['window-first-frame.bmp','window-after-click.bmp']) and window['window-first-frame.bmp']!=window['window-after-click.bmp'],'Missing distinct window frame evidence')
             window_proof=json.loads(proc.stdout)

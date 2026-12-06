@@ -109,6 +109,15 @@ bool AndroDosRunActivityHost(JNIEnv* env,const char* apk,bool present_windows,bo
         const bool clicked=env->CallStaticBooleanMethodA(launcher,click_method,nullptr);ACTIVITY_CHECK(!env->ExceptionCheck());
         if(clicked)stage("Original-window-click-handled");
     }
+    // Quit the Framework's other Looper threads so DestroyJavaVM does not wait
+    // for them; any non-daemon thread left is reported.
+    auto shutdown=env->GetStaticMethodID(launcher,"shutdownThreads","()Ljava/util/List;");ACTIVITY_CHECK(shutdown);
+    auto left=env->CallStaticObjectMethodA(launcher,shutdown,nullptr);ACTIVITY_CHECK(!env->ExceptionCheck() && left);
+    auto list_type=env->FindClass("java/util/List");ACTIVITY_CHECK(list_type);
+    auto size=env->GetMethodID(list_type,"size","()I");auto to_string=env->GetMethodID(list_type,"toString","()Ljava/lang/String;");ACTIVITY_CHECK(size && to_string);
+    const jint remaining=env->CallIntMethodA(left,size,nullptr);ACTIVITY_CHECK(!env->ExceptionCheck());
+    print_string(env,"ANDRODOS_ACTIVITY_THREADS_LEFT",env->CallObjectMethodA(left,to_string,nullptr));
+    if(remaining==0)stage("Framework-threads-quit");
     return true;
 #undef ACTIVITY_CHECK
 }

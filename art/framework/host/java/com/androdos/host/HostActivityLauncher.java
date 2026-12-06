@@ -570,6 +570,30 @@ public final class HostActivityLauncher {
         }
     }
 
+    /**
+     * Process shutdown before the VM is destroyed (an Android process is killed
+     * instead): quits every other Looper thread the Framework started (for
+     * example SurfaceSyncGroup's timer HandlerThread) and returns the names of
+     * non-daemon threads still alive, which would keep DestroyJavaVM waiting.
+     */
+    public static List<String> shutdownThreads() throws InterruptedException {
+        List<String> left = new ArrayList<>();
+        Thread self = Thread.currentThread();
+        for (Thread t : Thread.getAllStackTraces().keySet()) {
+            if (t != self && t instanceof android.os.HandlerThread) {
+                ((android.os.HandlerThread) t).quitSafely();
+                t.join(2000);
+            }
+        }
+        for (Thread t : Thread.getAllStackTraces().keySet()) {
+            if (t != self && t.isAlive() && !t.isDaemon()) {
+                left.add(t.getName());
+            }
+        }
+        HostLog.record("launcher.shutdownThreads left=" + left);
+        return left;
+    }
+
     public static List<String> contextFacts() {
         synchronized (LOCK) {
             return Collections.unmodifiableList(new ArrayList<>(contextFacts));
