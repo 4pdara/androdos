@@ -699,3 +699,51 @@
  };
  
  int register_android_util_PathParser(JNIEnv* env) {
+--- a/android_graphics_drawable_AnimatedVectorDrawable.cpp
++++ b/android_graphics_drawable_AnimatedVectorDrawable.cpp
+@@ -17,6 +17,7 @@
+ #include "android/log.h"
+ 
+ #include "GraphicsJNI.h"
++#include <nativehelper/jni_macros.h>
+ 
+ #include "Animator.h"
+ #include "Interpolator.h"
+@@ -183,23 +184,23 @@
+ }
+ 
+ static const JNINativeMethod gMethods[] = {
+-    {"nCreateAnimatorSet", "()J", (void*)createAnimatorSet},
+-    {"nSetVectorDrawableTarget", "(JJ)V", (void*)setVectorDrawableTarget},
+-    {"nAddAnimator", "(JJJJJII)V", (void*)addAnimator},
+-    {"nSetPropertyHolderData", "(J[FI)V", (void*)setFloatPropertyHolderData},
+-    {"nSetPropertyHolderData", "(J[II)V", (void*)setIntPropertyHolderData},
+-    {"nStart", "(JLandroid/graphics/drawable/AnimatedVectorDrawable$VectorDrawableAnimatorRT;I)V", (void*)start},
+-    {"nReverse", "(JLandroid/graphics/drawable/AnimatedVectorDrawable$VectorDrawableAnimatorRT;I)V", (void*)reverse},
++    MAKE_JNI_NATIVE_METHOD("nCreateAnimatorSet", "()J", createAnimatorSet),
++    MAKE_JNI_NATIVE_METHOD("nSetVectorDrawableTarget", "(JJ)V", setVectorDrawableTarget),
++    MAKE_JNI_NATIVE_METHOD("nAddAnimator", "(JJJJJII)V", addAnimator),
++    MAKE_JNI_NATIVE_METHOD("nSetPropertyHolderData", "(J[FI)V", setFloatPropertyHolderData),
++    MAKE_JNI_NATIVE_METHOD("nSetPropertyHolderData", "(J[II)V", setIntPropertyHolderData),
++    MAKE_JNI_NATIVE_METHOD("nStart", "(JLandroid/graphics/drawable/AnimatedVectorDrawable$VectorDrawableAnimatorRT;I)V", start),
++    MAKE_JNI_NATIVE_METHOD("nReverse", "(JLandroid/graphics/drawable/AnimatedVectorDrawable$VectorDrawableAnimatorRT;I)V", reverse),
+ 
+     // ------------- @FastNative -------------------
+ 
+-    {"nCreateGroupPropertyHolder", "(JIFF)J", (void*)createGroupPropertyHolder},
+-    {"nCreatePathDataPropertyHolder", "(JJJ)J", (void*)createPathDataPropertyHolder},
+-    {"nCreatePathColorPropertyHolder", "(JIII)J", (void*)createPathColorPropertyHolder},
+-    {"nCreatePathPropertyHolder", "(JIFF)J", (void*)createPathPropertyHolder},
+-    {"nCreateRootAlphaPropertyHolder", "(JFF)J", (void*)createRootAlphaPropertyHolder},
+-    {"nEnd", "(J)V", (void*)end},
+-    {"nReset", "(J)V", (void*)reset},
++    MAKE_JNI_FAST_NATIVE_METHOD("nCreateGroupPropertyHolder", "(JIFF)J", createGroupPropertyHolder),
++    MAKE_JNI_FAST_NATIVE_METHOD("nCreatePathDataPropertyHolder", "(JJJ)J", createPathDataPropertyHolder),
++    MAKE_JNI_FAST_NATIVE_METHOD("nCreatePathColorPropertyHolder", "(JIII)J", createPathColorPropertyHolder),
++    MAKE_JNI_FAST_NATIVE_METHOD("nCreatePathPropertyHolder", "(JIFF)J", createPathPropertyHolder),
++    MAKE_JNI_FAST_NATIVE_METHOD("nCreateRootAlphaPropertyHolder", "(JFF)J", createRootAlphaPropertyHolder),
++    MAKE_JNI_FAST_NATIVE_METHOD("nEnd", "(J)V", end),
++    MAKE_JNI_FAST_NATIVE_METHOD("nReset", "(J)V", reset),
+ };
+ 
+ const char* const kClassPathName = "android/graphics/drawable/AnimatedVectorDrawable$VectorDrawableAnimatorRT";
