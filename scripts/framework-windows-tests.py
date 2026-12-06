@@ -106,7 +106,7 @@ def product_run(engine,runtime,apk,framework,out):
             # runs 2 and 3 are granted it (--internet). The app records what
             # its own network check got in network.txt.
             internet=number>1;network=files/'network.txt'
-            for stale in [network,files/'paths.txt',files/'network-progress.txt',files/'native.txt']:
+            for stale in [network,files/'paths.txt',files/'network-progress.txt',files/'native.txt',files/'native-cpp.txt']:
                 if stale.exists():stale.unlink()
             started=time.time()
             proc=subprocess.Popen([str(engine),'run-app',str(runtime),str(apk),str(framework),sha(framework),str(root),app_id]+(['--internet'] if internet else []),
@@ -144,6 +144,9 @@ def product_run(engine,runtime,apk,framework,out):
             # by System.loadLibrary, ran two pthreads over mmap regions and
             # files in the app's files directory: the exact result is required.
             native_result=files/'native.txt';record['native']=native_result.read_text(encoding='utf-8',errors='replace') if native_result.exists() else None
+            # The C++ library over libc++_shared (recorded while the bionic
+            # subset grows; required once it runs).
+            cpp_result=files/'native-cpp.txt';record['native_cpp']=cpp_result.read_text(encoding='utf-8',errors='replace') if cpp_result.exists() else None
             progress=files/'network-progress.txt';record['network_progress']=progress.read_text(encoding='utf-8',errors='replace') if progress.exists() else None
             stderr=output.get('stderr','');(out/('product-run-%d.stderr.log'%number)).write_text(stderr,encoding='utf-8')
             if failure:

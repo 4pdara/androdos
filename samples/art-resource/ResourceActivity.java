@@ -89,6 +89,19 @@ public final class ResourceActivity extends android.app.Activity {
                 } catch (java.io.IOException e) {
                     // Recorded only when the app can write its own files.
                 }
+                // C++ through libc++_shared.so (threads, exceptions, streams).
+                String cpp;
+                try {
+                    System.loadLibrary("fixturecpp");
+                    cpp = nativeCpp();
+                } catch (Throwable t) {
+                    cpp = "error=" + t.getClass().getName() + ": " + t.getMessage();
+                }
+                try (java.io.FileOutputStream out = openFileOutput("native-cpp.txt", MODE_PRIVATE)) {
+                    out.write(String.valueOf(cpp).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                } catch (java.io.IOException e) {
+                    // Recorded only when the app can write its own files.
+                }
             }
         }, "native-check");
         nativeCheck.setDaemon(true);
@@ -160,4 +173,5 @@ public final class ResourceActivity extends android.app.Activity {
     }
 
     private static native String nativeCheck(String directory);
+    private static native String nativeCpp();
 }
