@@ -237,9 +237,23 @@ in `docs/validation` once `app_probe` passes on Windows 2022 and 2025.
   finds it. `HostSecurity` restores Android's provider order (AndroidOpenSSL
   first) once Conscrypt's providers construct. AndroidX fragments need
   SecureRandom (`UUID.randomUUID`).
-- **Markor so far** (runs 47649360650 to 47658555292): the Application and its
-  providers start, and MainActivity is created, started, resumed and paused.
-  The task launches IntroActivity, which fails without SecureRandom.
+- **Child windows.** A dialog or popup (an application window with its
+  activity's token, or a sub-window) is laid out as the window manager does:
+  its requested size, placed by its gravity in the parent (`Gravity.apply`).
+  It has no desktop window of its own. The compositor (`framework_surface.cpp`)
+  composites it into its activity's window: dim behind, then premultiplied
+  alpha. Touches go to the topmost modal child, or the child under the
+  pointer. Keys go to the focused window.
+- **Other services real apps needed:** `FileObserver` (ReadDirectoryChangesW),
+  `trust` and `notification` (no Android lock screen; notifications not shown
+  yet), the PathParser and AnimatedVectorDrawable JNI, BinderInternal
+  housekeeping, `HardwareRenderer.setupShadersDiskCache`, and `statvfs`.
+- **Markor so far:** it runs, and the intro is driven by clicks (run
+  47660520600 onward). It reaches the main screen (run 47663111007) and the
+  new-note dialog with a Hebrew name typed into its editor (runs
+  47667503506, 47670243695). All on Windows 2022 and 2025, from outside the
+  engine (`scripts/app-windows-run.py`, the scenario in
+  `app-probes.lock.json`).
 - **Test.** `scripts/app-windows-run.py` downloads each app in
   `art/framework/app-probes.lock.json` and checks its pinned size and SHA-256.
   It runs the app with `run-app`, captures the window from outside, and closes
