@@ -144,8 +144,33 @@ jobject host_context(JNIEnv* env) {
 }
 jobject BinderInternal_getContextObject(JNIEnv* env,jclass){return host_context(env);}
 jobject ServiceManagerProxy_getNativeServiceManager(JNIEnv* env,jobject){return host_context(env);}
+// Binder housekeeping. Binder is in-process here: there are no remote
+// references for a Binder GC to release (FinalizerDaemon's GcWatcher calls
+// handleGc after each collection), no driver thread pool to size or schedule,
+// and no proxies of other processes to count. joinThreadPool stays absent.
+std::atomic<jint> binder_max_threads{0};
+std::atomic<bool> binder_background_disabled{false},binder_proxy_count_enabled{false};
+void BinderInternal_handleGc(JNIEnv*,jclass){}
+void BinderInternal_disableBackgroundScheduling(JNIEnv*,jclass,jboolean disable){binder_background_disabled=disable!=JNI_FALSE;}
+void BinderInternal_setMaxThreads(JNIEnv*,jclass,jint count){binder_max_threads=count;}
+void BinderInternal_setProxyCountEnabled(JNIEnv*,jclass,jboolean enabled){binder_proxy_count_enabled=enabled!=JNI_FALSE;}
+jobject BinderInternal_getProxyPerUidCounts(JNIEnv* env,jclass) {
+    auto type=env->FindClass("android/util/SparseIntArray");if(!type)return nullptr;
+    auto constructor=env->GetMethodID(type,"<init>","()V");
+    jobject result=constructor?env->NewObject(type,constructor):nullptr;
+    env->DeleteLocalRef(type);return result;
+}
+jint BinderInternal_getProxyCount(JNIEnv*,jclass,jint){return 0;}
+void BinderInternal_setProxyCountWatermarks(JNIEnv*,jclass,jint,jint,jint){}
 const JNINativeMethod binder_internal_methods[]={
-    MAKE_JNI_NATIVE_METHOD("getContextObject","()Landroid/os/IBinder;",BinderInternal_getContextObject)};
+    MAKE_JNI_NATIVE_METHOD("getContextObject","()Landroid/os/IBinder;",BinderInternal_getContextObject),
+    MAKE_JNI_NATIVE_METHOD("handleGc","()V",BinderInternal_handleGc),
+    MAKE_JNI_NATIVE_METHOD("disableBackgroundScheduling","(Z)V",BinderInternal_disableBackgroundScheduling),
+    MAKE_JNI_NATIVE_METHOD("setMaxThreads","(I)V",BinderInternal_setMaxThreads),
+    MAKE_JNI_NATIVE_METHOD("nSetBinderProxyCountEnabled","(Z)V",BinderInternal_setProxyCountEnabled),
+    MAKE_JNI_NATIVE_METHOD("nGetBinderProxyPerUidCounts","()Landroid/util/SparseIntArray;",BinderInternal_getProxyPerUidCounts),
+    MAKE_JNI_NATIVE_METHOD("nGetBinderProxyCount","(I)I",BinderInternal_getProxyCount),
+    MAKE_JNI_NATIVE_METHOD("nSetBinderProxyCountWatermarks","(III)V",BinderInternal_setProxyCountWatermarks)};
 const JNINativeMethod service_manager_proxy_methods[]={
     MAKE_JNI_NATIVE_METHOD("getNativeServiceManager","()Landroid/os/IBinder;",ServiceManagerProxy_getNativeServiceManager)};
 
