@@ -14,6 +14,7 @@
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
+#include <io.h>
 #include <limits>
 #include <memory>
 #include <mutex>
@@ -403,7 +404,18 @@ JNINativeMethod methods[]={
 // Writes and syncs on owned descriptors for the standard-stream and
 // FileDescriptor natives registered elsewhere.
 jint AndroDosOwnedWriteBytes(JNIEnv* env,jobject fd,jobject data,jint offset,jint count){return write_file(env,fd,data,offset,count,false,0);}
-void AndroDosOwnedSync(JNIEnv* env,jobject fd){flush_file(env,fd,"sync");}
+// FileDescriptor.sync: standard streams through the CRT, owned files by
+// flushing their Windows handle.
+void FileDescriptor_sync(JNIEnv* env,jobject fd) {
+    auto field=descriptor_field(env,fd);if(!field)return;
+    const int descriptor=env->GetIntField(fd,field);
+    if(descriptor>=0 && descriptor<=2) {
+        if(_get_osfhandle(descriptor)==-1 || _commit(descriptor)!=0)jniThrowException(env,"java/io/SyncFailedException","Windows CRT commit failed");
+        return;
+    }
+    flush_file(env,fd,"sync");
+    if(env->ExceptionCheck()){env->ExceptionClear();jniThrowException(env,"java/io/SyncFailedException","Owned file sync failed");}
+}
 void AndroDosRegisterOwnedFiles(JNIEnv* env) {
     jniRegisterNativeMethods(env,"libcore/io/Linux",methods,NELEM(methods));
     JNINativeMethod monitor[]={MAKE_JNI_NATIVE_METHOD("signalBlockedThreads","(Ljava/io/FileDescriptor;)V",signal_close)};
@@ -428,4 +440,6 @@ void AndroDosRegisterOwnedFiles(JNIEnv* env) {
         NATIVE_METHOD(FileInputStream,available0,"()I")
     };
     jniRegisterNativeMethods(env,"java/io/FileInputStream",streams,NELEM(streams));
+    JNINativeMethod descriptors[]={NATIVE_METHOD(FileDescriptor,sync,"()V")};
+    jniRegisterNativeMethods(env,"java/io/FileDescriptor",descriptors,NELEM(descriptors));
 }
