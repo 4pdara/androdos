@@ -145,9 +145,9 @@ def main():
             # HWUI headers must come from the HWUI build's patched source root
             # (windows-hwui.patch: DisplayListOp layout), ahead of the original
             # tree; JNI sources keep their own patched copies next to them.
-            patched_hwui=hwui_flags[hwui_flags.index('-I')+1]
-            require(Path(patched_hwui).name=='source' and (Path(patched_hwui)/'RecordingCanvas.h').is_file(),'Patched HWUI source root required')
-            flags=flags[:3]+['-I',patched_hwui]+flags[3:]
+            patched_hwui=Path(a.hwui).resolve()/'source'
+            require(str(patched_hwui) in hwui_flags and (patched_hwui/'RecordingCanvas.h').is_file(),'Patched HWUI source root required')
+            flags=flags[:3]+['-I',str(patched_hwui)]+flags[3:]
         if a.java_graphics:
             flags.remove('-DANDRODOS_GEOMETRY_ONLY');flags+=['-DANDRODOS_JAVA_CANVAS']
         if a.java_images:flags+=['-DANDRODOS_JAVA_IMAGES']
