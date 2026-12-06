@@ -895,15 +895,15 @@ void send_touch(HWND window,int32_t action,LPARAM position) {
     AndroDosInputSendPointer(entry->input,kSourceTouchscreen,action,0,0,kToolFinger,entry->down_time,now,x,y);
     if(action==1 || action==3)entry->pressed=false;
 }
-// The frame each window printed last (WM_PRINTCLIENT, the readback path),
-// for readback comparisons; screen paints do not change it.
+// The frame each window painted last, for readback comparisons.
 std::mutex painted_lock;std::vector<std::pair<HWND,std::shared_ptr<const Frame>>> painted;
 // Copies the layer's current frame to the device context (top-down 32-bit
 // DIB rows); black before the first frame.
 void paint_layer(HWND window,HDC dc,bool printing=false) {
     auto layer=layer_of(window);std::shared_ptr<const Frame> frame;
     if(layer){std::lock_guard<std::mutex> hold(compositor);frame=layer->buffer;}
-    if(printing) {
+    (void)printing;
+    {
         std::lock_guard<std::mutex> hold(painted_lock);bool found=false;
         for(auto& entry:painted)if(entry.first==window){entry.second=frame;found=true;}
         if(!found)painted.emplace_back(window,frame);
@@ -1056,6 +1056,10 @@ jintArray compositor_read_window(JNIEnv* env,jclass,jobject surface_control) {
             HBITMAP bitmap=memory?CreateDIBSection(memory,&info,DIB_RGB_COLORS,&bits,nullptr,0):nullptr;
             if(bitmap && bits) {
                 auto old=SelectObject(memory,bitmap);
+                // A newer frame can be painted between PrintWindow and reading
+                // which frame was painted: retry until both agree.
+                for(int attempt=0;attempt<10 && values[2]!=static_cast<jint>(frame->pixels.size());++attempt) {
+                if(attempt)Sleep(16);
                 if(PrintWindow(window,memory,PW_CLIENTONLY)) {
                     GdiFlush();
                     // Compare with the frame this paint used: a newer frame may
@@ -1067,6 +1071,7 @@ jintArray compositor_read_window(JNIEnv* env,jclass,jobject surface_control) {
                         for(size_t i=0;i<shown->pixels.size();++i)if(((read[i]^shown->pixels[i])&0x00ffffff)==0)++equal;
                         values[2]=equal;
                     }
+                }
                 }
                 SelectObject(memory,old);
             }

@@ -529,7 +529,7 @@ public final class HostActivityLauncher {
                 clickInput = input;
             }
             HostLog.record("launcher.clicked text=" + text + " frame=" + (frame != null ? frame[2] : -1)
-                    + " input=" + java.util.Arrays.toString(input));
+                    + " input=" + java.util.Arrays.toString(input) + " window=" + java.util.Arrays.toString(shown));
             type(layer);
             return;
         }
@@ -715,7 +715,7 @@ public final class HostActivityLauncher {
                 typedFrame = frame;
                 typedWindow = shown;
             }
-            HostLog.record("launcher.typed text=" + text + " frame=" + (frame != null ? frame[2] : -1));
+            HostLog.record("launcher.typed text=" + text + " frame=" + (frame != null ? frame[2] : -1) + " window=" + java.util.Arrays.toString(shown));
             keys(layer, entry);
             return;
         }
@@ -788,7 +788,7 @@ public final class HostActivityLauncher {
                 keyedFrame = frame;
                 keyedWindow = shown;
             }
-            HostLog.record("launcher.keyed text=" + text + " frame=" + (frame != null ? frame[2] : -1));
+            HostLog.record("launcher.keyed text=" + text + " frame=" + (frame != null ? frame[2] : -1) + " window=" + java.util.Arrays.toString(shown));
             resize(layer);
             return;
         }
