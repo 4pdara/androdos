@@ -132,6 +132,10 @@ public final class HostActivityLauncher {
                     throw new IllegalStateException("Cannot create the app data directory", e);
                 }
             }
+            // Platform policy until A5 (GPU through ANGLE): no hardware renderer.
+            // The original Framework then draws windows in software through
+            // Surface.lockCanvas, as on devices without accelerated rendering.
+            android.view.ThreadedRenderer.sRendererEnabled = false;
             application = app;
             activity = launcher;
             configuration = configuration();
