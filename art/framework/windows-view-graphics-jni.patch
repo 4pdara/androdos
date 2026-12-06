@@ -395,7 +395,18 @@
      SkSamplingOptions sampling = maxAniso > 0 ? SkSamplingOptions::Aniso(static_cast<int>(maxAniso))
                                                : SkSamplingOptions(filter ? SkFilterMode::kLinear
                                                                           : SkFilterMode::kNearest,
-@@ -363,47 +363,41 @@
+@@ -360,50 +360,52 @@
+     jniThrowRuntimeException(env, "Not supported");
+ }
+ 
++// AndroDos: the original table registers RuntimeShader_no(JNIEnv*) for
++// nativeCreateShader(JJ)J. This wrapper has that declared JNI signature and
++// keeps the original behavior (throws "Not supported").
++static jlong RuntimeShader_noShader(JNIEnv* env, jclass, jlong, jlong) {
++    RuntimeShader_no(env);
++    return 0;
++}
++
  ///////////////////////////////////////////////////////////////////////////////////////////////
  
  static const JNINativeMethod gShaderMethods[] = {
@@ -447,7 +458,7 @@
 -         (void*)RuntimeShader_updateColorFilter},
 -        {"nativeUpdateChild", "(JLjava/lang/String;J)V", (void*)RuntimeShader_updateChild},
 +        MAKE_JNI_NATIVE_METHOD("nativeGetFinalizer", "()J", RuntimeShader_getNativeFinalizer),
-+        MAKE_JNI_NATIVE_METHOD("nativeCreateShader", "(JJ)J", RuntimeShader_no),
++        MAKE_JNI_NATIVE_METHOD("nativeCreateShader", "(JJ)J", RuntimeShader_noShader),
 +        MAKE_JNI_NATIVE_METHOD("nativeCreateShader", "(JJJ)J", RuntimeShader_create),
 +        MAKE_JNI_NATIVE_METHOD("nativeCreateBuilder", "(Ljava/lang/String;)J", RuntimeShader_createShaderBuilder),
 +        MAKE_JNI_NATIVE_METHOD("nativeUpdateUniforms", "(JLjava/lang/String;[FZ)V", RuntimeShader_updateFloatArrayUniforms),
