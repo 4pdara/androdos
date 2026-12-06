@@ -775,6 +775,26 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
         stage_palette_component(source / L"AndroDosFrameworkResources.dll", destination, "Framework resource JNI", 64 * 1024 * 1024);
         set_acl(destination, user, {app}, false, false);
     }
+    // Android's trusted CA certificates (system/ca-certificates, pinned by
+    // cacerts-inputs.lock.json), where Conscrypt reads them
+    // (ANDROID_ROOT/etc/security/cacerts): fixed-form names, bounded sizes,
+    // read-only for the app. No other files of that directory are staged.
+    if (fs::is_directory(source / L"etc/security/cacerts")) {
+        for (const auto& directory : {runtime / L"etc", runtime / L"etc/security", runtime / L"etc/security/cacerts"}) {
+            fs::create_directories(directory); set_acl(directory, user, {app}, false, true);
+        }
+        size_t count = 0;
+        for (const auto& item : fs::directory_iterator(source / L"etc/security/cacerts")) {
+            const auto name = item.path().filename().wstring();
+            const bool form = name.size() == 10 && name[8] == L'.' && name[9] >= L'0' && name[9] <= L'9' &&
+                std::all_of(name.begin(), name.begin() + 8, [](wchar_t c) { return (c >= L'0' && c <= L'9') || (c >= L'a' && c <= L'f'); });
+            if (!form || !item.is_regular_file() || item.is_symlink() || ++count > 512)
+                throw std::runtime_error("Unexpected CA certificate store entry");
+            const auto target = runtime / L"etc/security/cacerts" / name;
+            stage_palette_component(item.path(), target, "CA certificate", 64 * 1024);
+            set_acl(target, user, {app}, false, false);
+        }
+    }
     // Conscrypt's JNI (original BoringSSL and libjavacrypto, built by
     // scripts/conscrypt-windows-build.py): System.loadLibrary("javacrypto")
     // resolves to this file beside the engine.

@@ -314,6 +314,9 @@ jobs:
       - name: Verify original BoringSSL and the Conscrypt JNI
         if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
         run: python3 scripts/framework-native-sources.py --profile conscrypt --cache artifacts/framework-conscrypt-cache --output artifacts/windows-framework-conscrypt-sources
+      - name: Verify Android's original CA certificates
+        if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
+        run: python3 scripts/framework-native-sources.py --profile cacerts --cache artifacts/framework-conscrypt-cache --output artifacts/windows-framework-cacerts
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
         id: hwui-libraries
@@ -370,6 +373,10 @@ jobs:
           if [ -d artifacts/windows-framework-conscrypt-sources ]; then
             python3 scripts/conscrypt-windows-build.py --sources artifacts/windows-framework-conscrypt-sources --core-build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --java-native artifacts/windows-java-native --output artifacts/windows-conscrypt --jobs 3
             cp artifacts/windows-conscrypt/runtime/libjavacrypto.so artifacts/windows-java-native/runtime/
+          fi
+          if [ -d artifacts/windows-framework-cacerts ]; then
+            mkdir -p artifacts/windows-java-native/runtime/etc/security/cacerts
+            cp artifacts/windows-framework-cacerts/source/system/ca-certificates/files/* artifacts/windows-java-native/runtime/etc/security/cacerts/
           fi
       - name: Reject corrupted managed graphics JNI tables
         if: github.event_name == 'workflow_dispatch' && inputs.canvas_probe
@@ -443,6 +450,7 @@ jobs:
             artifacts/windows-java-native/runtime/*.so
             artifacts/windows-java-native/runtime/boot/*.jar
             artifacts/windows-java-native/runtime/icu/*.dat
+            artifacts/windows-java-native/runtime/etc/security/cacerts/*
             artifacts/windows-vm-java/java-build-report.json
             artifacts/windows-vm-runtime/*.json
             artifacts/windows-vm-runtime/*.log

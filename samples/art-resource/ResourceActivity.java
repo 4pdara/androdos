@@ -59,7 +59,8 @@ public final class ResourceActivity extends android.app.Activity {
         scroll.addView(root);
         setContentView(scroll);
         // A7: the network as an app sees it, written to a private file: DNS
-        // through InetAddress, then an HTTP GET through HttpURLConnection.
+        // through InetAddress, an HTTP GET through HttpURLConnection, then
+        // HTTPS through HttpsURLConnection (TLS and certificate checks).
         // Without network access the engine grants (the AppContainer's
         // internetClient capability) Windows must refuse it.
         Thread network = new Thread(new Runnable() {
@@ -80,6 +81,22 @@ public final class ResourceActivity extends android.app.Activity {
                     }
                     String text = new String(body.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
                     result.append(" http=").append(code).append(" body=").append(text.contains("Example Domain") ? "example" : "other");
+                    // HTTPS: TLS by Conscrypt (BoringSSL), the server checked
+                    // against Android's CA certificates.
+                    javax.net.ssl.HttpsURLConnection secure =
+                            (javax.net.ssl.HttpsURLConnection) new java.net.URL("https://example.com/").openConnection();
+                    secure.setConnectTimeout(20000);
+                    secure.setReadTimeout(20000);
+                    int secureCode = secure.getResponseCode();
+                    java.io.ByteArrayOutputStream secureBody = new java.io.ByteArrayOutputStream();
+                    try (java.io.InputStream in = secure.getInputStream()) {
+                        byte[] buffer = new byte[4096];
+                        for (int n; (n = in.read(buffer)) > 0; ) secureBody.write(buffer, 0, n);
+                    }
+                    String secureText = new String(secureBody.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+                    result.append(" https=").append(secureCode).append(" body=")
+                            .append(secureText.contains("Example Domain") ? "example" : "other")
+                            .append(" cipher=").append(secure.getCipherSuite());
                 } catch (Throwable t) {
                     result.append(" error=").append(t.getClass().getName()).append(": ").append(t.getMessage());
                 }

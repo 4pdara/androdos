@@ -1,0 +1,17 @@
+{
+ "schema": 1,
+ "purpose": "Android's original trusted CA certificates (system/ca-certificates/files), the store Conscrypt's TrustedCertificateStore reads at ANDROID_ROOT/etc/security/cacerts (A7, HTTPS). A source snapshot is not runtime proof.",
+ "archives": [
+  {
+   "project": "platform/system/ca-certificates",
+   "commit": "621d52a801b5584ad26abee653ec2e2d09de9ce9",
+   "subdirectory": "files",
+   "url": "https://android.googlesource.com/platform/system/ca-certificates/+archive/621d52a801b5584ad26abee653ec2e2d09de9ce9/files.tar.gz",
+   "tree_sha256": "2bc1d1c79d399b56a9659d536b95c1e1c22624ee9239d4fd40b29d268d5d9e19",
+   "destination": "system/ca-certificates/files",
+   "archive": "ca-certificates-files.tar.gz",
+   "observed_archive_sha256": "950f7734e786094f750a464013c3a04fcc1587f2432a08a9036bf178f14a6b93",
+   "max_archive_bytes": 4194304
+  }
+ ]
+}

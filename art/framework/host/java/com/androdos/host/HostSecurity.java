@@ -36,6 +36,16 @@ final class HostSecurity {
         Security.removeProvider(jsse.getName());
         Security.insertProviderAt(openssl, 1);
         Security.addProvider(jsse);
+        // TLS over the socket's streams (Conscrypt's engine socket): the
+        // platform's file-descriptor socket runs BoringSSL on the kernel
+        // descriptor number, and a Java descriptor here numbers an entry of
+        // the engine's socket table, not a Winsock handle.
+        try {
+            Class.forName("com.android.org.conscrypt.Conscrypt").getMethod("setUseEngineSocketByDefault", boolean.class)
+                    .invoke(null, true);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            HostLog.record("security engine socket " + e);
+        }
         StringBuilder order = new StringBuilder();
         for (Provider p : Security.getProviders()) {
             order.append(p.getName()).append(' ');
