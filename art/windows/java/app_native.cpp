@@ -195,21 +195,27 @@ SYSV int app_munmap(void* address,size_t) {
 SYSV int app_mprotect(void* address,size_t length,int prot) {
     DWORD old=0;return VirtualProtect(address,length,page_protection(prot),&old)?0:fail_errno(kEINVAL,-1);
 }
-SYSV void* app_malloc(size_t n){void* p=std::malloc(n?n:1);if(!p)app_errno=kENOMEM;return p;}
-SYSV void app_free(void* p){std::free(p);}
-SYSV void* app_calloc(size_t a,size_t b){void* p=std::calloc(a?a:1,b?b:1);if(!p)app_errno=kENOMEM;return p;}
-SYSV void* app_realloc(void* p,size_t n){return std::realloc(p,n);}
-// Aligned blocks come from _aligned_malloc; free() must tell them apart, so
-// aligned allocations go through plain malloc with room for alignment.
+// One allocator for all of the app's native memory: the C runtime's
+// aligned heap, so free() takes any block malloc, calloc, realloc,
+// posix_memalign, memalign, strdup or vasprintf returned (bionic's malloc
+// aligns to 16).
+constexpr size_t kMallocAlign=16;
+SYSV void* app_malloc(size_t n){void* p=_aligned_malloc(n?n:1,kMallocAlign);if(!p)app_errno=kENOMEM;return p;}
+SYSV void app_free(void* p){if(p)_aligned_free(p);}
+SYSV void* app_calloc(size_t a,size_t b) {
+    if(b && a>SIZE_MAX/b){app_errno=kENOMEM;return nullptr;}
+    const size_t n=a*b;void* p=app_malloc(n);if(p)std::memset(p,0,n?n:1);return p;
+}
+SYSV void* app_realloc(void* p,size_t n) {
+    if(!p)return app_malloc(n);
+    if(!n){app_free(p);return nullptr;}
+    void* q=_aligned_realloc(p,n,kMallocAlign);if(!q)app_errno=kENOMEM;return q;
+}
 SYSV int app_posix_memalign(void** out,size_t alignment,size_t size) {
     if(!out || alignment<sizeof(void*) || (alignment&(alignment-1)))return kEINVAL;
-    // Over-allocate and keep the block start before the aligned pointer.
-    unsigned char* raw=static_cast<unsigned char*>(std::malloc(size+alignment+sizeof(void*)));
-    if(!raw)return kENOMEM;
-    uintptr_t aligned=(reinterpret_cast<uintptr_t>(raw)+sizeof(void*)+alignment-1)&~(alignment-1);
-    // Not free()-able through app_free: such blocks are rare in NDK code and
-    // released with free(); keep them (bounded leak) rather than corrupt the heap.
-    *out=reinterpret_cast<void*>(aligned);return 0;
+    // Blocks keep the heap's alignment at least, so free() handles them all.
+    void* p=_aligned_malloc(size?size:1,std::max(alignment,kMallocAlign));if(!p)return kENOMEM;
+    *out=p;return 0;
 }
 SYSV void* app_memalign(size_t alignment,size_t size){void* p=nullptr;return app_posix_memalign(&p,alignment<sizeof(void*)?sizeof(void*):alignment,size)?nullptr:p;}
 
@@ -229,7 +235,7 @@ SYSV char* app_strcat(char* d,const char* s){return std::strcat(d,s);}
 SYSV const char* app_strchr(const char* s,int c){return std::strchr(s,c);}
 SYSV const char* app_strrchr(const char* s,int c){return std::strrchr(s,c);}
 SYSV const char* app_strstr(const char* a,const char* b){return std::strstr(a,b);}
-SYSV char* app_strdup(const char* s){size_t n=std::strlen(s)+1;char* p=static_cast<char*>(std::malloc(n));if(p)std::memcpy(p,s,n);return p;}
+SYSV char* app_strdup(const char* s){size_t n=std::strlen(s)+1;char* p=static_cast<char*>(app_malloc(n));if(p)std::memcpy(p,s,n);return p;}
 SYSV long app_strtol(const char* s,char** e,int b){return std::strtol(s,e,b);}
 SYSV unsigned long app_strtoul(const char* s,char** e,int b){return std::strtoul(s,e,b);}
 SYSV int app_atoi(const char* s){return std::atoi(s);}
@@ -653,7 +659,7 @@ SYSV int app_cond_timedwait(void* c,void* m,const LinuxTimespec* abstime) {
     if(abstime){LinuxTimespec now{};app_clock_gettime(0,&now);const long long d=(abstime->tv_sec-now.tv_sec)*1000LL+(abstime->tv_nsec-now.tv_nsec)/1000000;ms=d<=0?0:static_cast<DWORD>(d);}
     return SleepConditionVariableCS(&lazy<Condition>(c)->variable,&lazy<Mutex>(m)->section,ms)?0:kETIMEDOUT;
 }
-SYSV int app_vasprintf(char** out,const char* fmt,SysVaList* ap){const std::string t=format(fmt,ap);*out=static_cast<char*>(std::malloc(t.size()+1));if(!*out)return -1;std::memcpy(*out,t.c_str(),t.size()+1);return static_cast<int>(t.size());}
+SYSV int app_vasprintf(char** out,const char* fmt,SysVaList* ap){const std::string t=format(fmt,ap);*out=static_cast<char*>(app_malloc(t.size()+1));if(!*out)return -1;std::memcpy(*out,t.c_str(),t.size()+1);return static_cast<int>(t.size());}
 
 
 // --------------------------------------------------------------- loader ----
