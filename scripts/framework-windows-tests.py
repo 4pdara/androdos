@@ -161,6 +161,18 @@ def main():
             require(activity_proof['ui_verified'] is False and activity_proof['ordinary_apk_supported'] is False,'Activity host claimed a UI')
             require(activity_proof['appcontainer']==1 and activity_proof['host_read']==activity_proof['peer_read']==-5 and activity_proof['unlisted_handle_exposed']==0,'Activity host isolation failed')
             result['activity_lifecycle_verified']=True;save()
+            # A2 diagnostic (art/framework/WINDOW-HOST.md): the same launch with the
+            # window given a layer and presented. Recorded, not yet required.
+            env=dict(os.environ,ANDRODOS_ACTIVITY_HOST='2')
+            try:
+                proc=subprocess.run(args,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=240,env=env)
+                window={'exit':proc.returncode,'lines':[l for l in proc.stderr.splitlines() if l.startswith('ANDRODOS_ACTIVITY_')]}
+                (out/'window-host-diagnostic.stderr.log').write_text(proc.stderr,encoding='utf-8')
+                (out/'window-host-diagnostic.stdout.log').write_text(proc.stdout,encoding='utf-8')
+            except subprocess.TimeoutExpired:
+                window={'exit':None,'timeout':True,'lines':[]}
+            result['window_host_diagnostic']=window;save()
+            print(json.dumps({'window_host_diagnostic':window}),flush=True)
         result['passed']=True
     except BaseException as e:result['error']=str(e);raise
     finally:

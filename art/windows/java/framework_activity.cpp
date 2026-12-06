@@ -45,17 +45,18 @@ void report(JNIEnv* env,jclass launcher) {
 
 // Returns false only when the driver itself cannot start (missing classes);
 // Framework failures are reported through the markers above.
-bool AndroDosRunActivityHost(JNIEnv* env,const char* apk,bool* lifecycle) {
+bool AndroDosRunActivityHost(JNIEnv* env,const char* apk,bool present_windows,bool* lifecycle) {
     *lifecycle=false;
 #define ACTIVITY_CHECK(value) do {if(!(value)){failed(env,__LINE__);if(launcher)report(env,launcher);return true;}}while(false)
     jclass launcher=nullptr;
     stage("Prepare");
     launcher=env->FindClass("com/androdos/host/HostActivityLauncher");
     if(!launcher){failed(env,__LINE__);return false;}
-    auto prepare=env->GetStaticMethodID(launcher,"prepare","(Ljava/lang/String;Ljava/lang/String;)V");ACTIVITY_CHECK(prepare);
+    auto prepare=env->GetStaticMethodID(launcher,"prepare","(Ljava/lang/String;Ljava/lang/String;Z)V");ACTIVITY_CHECK(prepare);
     auto finished=env->GetStaticMethodID(launcher,"finished","()Z");ACTIVITY_CHECK(finished);
     // ANDROID_DATA (../first) is the engine's per-app writable directory.
-    jvalue prepare_args[2]{};prepare_args[0].l=env->NewStringUTF(apk);prepare_args[1].l=env->NewStringUTF("../first/app");
+    jvalue prepare_args[3]{};prepare_args[0].l=env->NewStringUTF(apk);prepare_args[1].l=env->NewStringUTF("../first/app");
+    prepare_args[2].z=present_windows?JNI_TRUE:JNI_FALSE;
     ACTIVITY_CHECK(prepare_args[0].l && prepare_args[1].l);
     env->CallStaticVoidMethodA(launcher,prepare,prepare_args);ACTIVITY_CHECK(!env->ExceptionCheck());
     stage("Original-PackageParser-and-host-services-ready");

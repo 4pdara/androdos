@@ -12,7 +12,7 @@ void AndroDosShutdownFrameworkQueues();
 bool AndroDosRegisterFrameworkBinder(JNIEnv*);
 bool AndroDosCheckFrameworkBinder(JNIEnv*);
 bool AndroDosCheckFrameworkServiceRegistry(JNIEnv*);
-bool AndroDosRunActivityHost(JNIEnv*,const char*,bool*);
+bool AndroDosRunActivityHost(JNIEnv*,const char*,bool,bool*);
 
 // This is a component probe, not an Activity launcher or a UI success claim.
 // It uses the actual Framework implementation class and the signed APK subclass.
@@ -102,11 +102,11 @@ extern "C" __declspec(dllexport) int AndroDosArtVmFrameworkProbe(
     // engine; it needs the resource JNI (PackageParser, LoadedApk resources).
     wchar_t activity_mode[2]{};
     const auto activity_mode_length=GetEnvironmentVariableW(L"ANDRODOS_ACTIVITY_HOST",activity_mode,2);
-    REQUIRE_PROBE(activity_mode_length==0 || (activity_mode_length==1 && activity_mode[0]==L'1'));
+    REQUIRE_PROBE(activity_mode_length==0 || (activity_mode_length==1 && (activity_mode[0]==L'1' || activity_mode[0]==L'2')));
     if(activity_mode_length==1) {
         REQUIRE_PROBE(resource_mode_length==1);
         bool lifecycle=false;
-        const bool ran=AndroDosRunActivityHost(env,apk,&lifecycle);REQUIRE_PROBE(!exception() && ran);
+        const bool ran=AndroDosRunActivityHost(env,apk,activity_mode[0]==L'2',&lifecycle);REQUIRE_PROBE(!exception() && ran);
         stats->lifecycle_called=lifecycle?1:0;
     }
     // Activity.attach, lifecycle and View/Canvas/window integration must precede

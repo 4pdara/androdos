@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <mutex>
 #include <new>
+#include <memory>
 #include <string>
 
 namespace {
@@ -23,7 +24,12 @@ constexpr uint32_t kLayer=0x4c415952;        // 'LAYR'
 constexpr uint32_t kTransaction=0x54584e53;  // 'TXNS'
 std::atomic<uint64_t> next_transaction_id{1};
 std::atomic<uint64_t> applied_transactions{0};
-struct Layer{uint32_t magic=kLayer;std::string name;jint width=0,height=0,format=0,flags=0;jlong parent=0;bool connected=true;jint transform_hint=0;};
+std::atomic<jint> next_layer_id{1};
+// One layer (SurfaceFlinger's Layer); every Java SurfaceControl holds a handle,
+// and copies share the layer, which lives until its last handle is released.
+struct LayerState{jint id=0;std::string name;jint width=0,height=0,format=0,flags=0;
+    std::shared_ptr<LayerState> parent;std::atomic<bool> connected{true};std::atomic<jint> transform_hint{0};};
+struct Layer{uint32_t magic=kLayer;std::shared_ptr<LayerState> state;};
 struct Transaction{uint32_t magic=kTransaction;uint64_t id=0;uint64_t merged=0;jlong frame_vsync_id=-1;};
 template<typename T> T* as(jlong value,uint32_t magic) {
     auto* object=reinterpret_cast<T*>(static_cast<uintptr_t>(value));
@@ -40,15 +46,30 @@ void release_nothing(void*){}
 jlong function(void (*free_function)(void*)){return static_cast<jlong>(reinterpret_cast<uintptr_t>(free_function));}
 
 jlong layer_create(JNIEnv* env,jclass,jobject,jstring name,jint width,jint height,jint format,jint flags,jlong parent,jobject) {
-    if(parent && !as<Layer>(parent,kLayer)){throw_new(env,"java/lang/IllegalArgumentException","Unknown parent SurfaceControl");return 0;}
+    auto* parent_layer=parent?as<Layer>(parent,kLayer):nullptr;
+    if(parent && !parent_layer){throw_new(env,"java/lang/IllegalArgumentException","Unknown parent SurfaceControl");return 0;}
     auto* layer=new(std::nothrow) Layer;
-    if(!layer){throw_new(env,"android/view/Surface$OutOfResourcesException","Couldn't allocate SurfaceControl native object");return 0;}
-    if(name){const char* text=env->GetStringUTFChars(name,nullptr);if(text){layer->name=text;env->ReleaseStringUTFChars(name,text);}}
-    layer->width=width;layer->height=height;layer->format=format;layer->flags=flags;layer->parent=parent;
+    if(layer)layer->state=std::make_shared<LayerState>();
+    if(!layer || !layer->state){delete layer;throw_new(env,"android/view/Surface$OutOfResourcesException","Couldn't allocate SurfaceControl native object");return 0;}
+    auto& state=*layer->state;state.id=next_layer_id.fetch_add(1);
+    if(name){const char* text=env->GetStringUTFChars(name,nullptr);if(text){state.name=text;env->ReleaseStringUTFChars(name,text);}}
+    state.width=width;state.height=height;state.format=format;state.flags=flags;
+    if(parent_layer)state.parent=parent_layer->state;
     return static_cast<jlong>(reinterpret_cast<uintptr_t>(layer));
 }
+jlong layer_copy(JNIEnv* env,jclass,jlong value) {
+    auto* layer=as<Layer>(value,kLayer);
+    if(!layer){throw_new(env,"java/lang/IllegalArgumentException","Unknown SurfaceControl");return 0;}
+    auto* copy=new(std::nothrow) Layer{kLayer,layer->state};
+    if(!copy){throw_new(env,"java/lang/OutOfMemoryError","SurfaceControl");return 0;}
+    return static_cast<jlong>(reinterpret_cast<uintptr_t>(copy));
+}
+// The layer handle (the IBinder SurfaceFlinger gives a layer) identifies the
+// shared layer, so copies of one SurfaceControl have the same handle.
+jlong layer_handle(JNIEnv*,jclass,jlong value){auto* layer=as<Layer>(value,kLayer);return layer?static_cast<jlong>(reinterpret_cast<uintptr_t>(layer->state.get())):0;}
+jint layer_id(JNIEnv*,jclass,jlong value){auto* layer=as<Layer>(value,kLayer);return layer?layer->state->id:-1;}
 jlong layer_finalizer(JNIEnv*,jclass){return function(&release_layer);}
-void layer_disconnect(JNIEnv*,jclass,jlong value){if(auto* layer=as<Layer>(value,kLayer))layer->connected=false;}
+void layer_disconnect(JNIEnv*,jclass,jlong value){if(auto* layer=as<Layer>(value,kLayer))layer->state->connected=false;}
 jlong transaction_create(JNIEnv* env,jclass) {
     auto* transaction=new(std::nothrow) Transaction;
     if(!transaction){throw_new(env,"java/lang/OutOfMemoryError","SurfaceControl.Transaction");return 0;}
@@ -82,8 +103,8 @@ void transaction_frame_vsync(JNIEnv* env,jclass,jlong value,jlong vsync_id) {
 }
 // The buffer transform hint for the layer's producer (rotation). A null layer
 // (a window without a surface yet) is ignored, as in the original JNI.
-void layer_set_transform_hint(JNIEnv*,jclass,jlong value,jint hint){if(auto* layer=as<Layer>(value,kLayer))layer->transform_hint=hint;}
-jint layer_get_transform_hint(JNIEnv*,jclass,jlong value){auto* layer=as<Layer>(value,kLayer);return layer?layer->transform_hint:0;}
+void layer_set_transform_hint(JNIEnv*,jclass,jlong value,jint hint){if(auto* layer=as<Layer>(value,kLayer))layer->state->transform_hint=hint;}
+jint layer_get_transform_hint(JNIEnv*,jclass,jlong value){auto* layer=as<Layer>(value,kLayer);return layer?layer->state->transform_hint.load():0;}
 jlong jank_finalizer(JNIEnv*,jclass){return function(&release_nothing);}
 jlong presentation_finalizer(JNIEnv*,jclass){return function(&release_nothing);}
 JNINativeMethod surface_control_methods[]={
@@ -100,7 +121,10 @@ JNINativeMethod surface_control_methods[]={
     MAKE_JNI_NATIVE_METHOD("nativeGetJankDataListenerWrapperFinalizer","()J",jank_finalizer),
     MAKE_JNI_NATIVE_METHOD("getNativeTrustedPresentationCallbackFinalizer","()J",presentation_finalizer),
     MAKE_JNI_NATIVE_METHOD("nativeSetTransformHint","(JI)V",layer_set_transform_hint),
-    MAKE_JNI_NATIVE_METHOD("nativeGetTransformHint","(J)I",layer_get_transform_hint)
+    MAKE_JNI_NATIVE_METHOD("nativeGetTransformHint","(J)I",layer_get_transform_hint),
+    MAKE_JNI_NATIVE_METHOD("nativeCopyFromSurfaceControl","(J)J",layer_copy),
+    MAKE_JNI_NATIVE_METHOD("nativeGetHandle","(J)J",layer_handle),
+    MAKE_JNI_NATIVE_METHOD("nativeGetLayerId","(J)I",layer_id)
 };
 }
 

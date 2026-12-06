@@ -75,6 +75,8 @@ public final class HostActivityLauncher {
     private static final List<String> contextFacts = new ArrayList<>();
     private static String apk;
     private static int applications;
+    // A2: windows get a layer and are presented; off for the A1 lifecycle gate.
+    private static boolean windows;
 
     private HostActivityLauncher() {}
 
@@ -83,8 +85,9 @@ public final class HostActivityLauncher {
      * Activity and registers {@code permissionmgr}, {@code package},
      * {@code activity_task} and {@code display}. Must run on the main thread with the main Looper prepared.
      */
-    public static void prepare(String apkPath, String dataDirectory) throws Exception {
+    public static void prepare(String apkPath, String dataDirectory, boolean presentWindows) throws Exception {
         synchronized (LOCK) {
+            windows = presentWindows;
             if (!"new".equals(state)) {
                 throw new IllegalStateException("AndroDos activity host already prepared");
             }
@@ -184,6 +187,19 @@ public final class HostActivityLauncher {
         config.windowConfiguration.setMaxBounds(bounds);
         config.windowConfiguration.setWindowingMode(WindowConfiguration.WINDOWING_MODE_FULLSCREEN);
         return config;
+    }
+
+    static boolean presentWindows() {
+        synchronized (LOCK) {
+            return windows;
+        }
+    }
+
+    /** The display configuration windows are laid out with. */
+    static Configuration currentConfiguration() {
+        synchronized (LOCK) {
+            return new Configuration(configuration);
+        }
     }
 
     static void attached(IApplicationThread client, long startSeq) throws RemoteException {

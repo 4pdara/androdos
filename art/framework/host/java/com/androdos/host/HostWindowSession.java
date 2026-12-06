@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.androdos.host;
 
+import android.content.res.Configuration;
 import android.graphics.Rect;
 import android.os.Binder;
 import android.os.IBinder;
@@ -9,8 +10,11 @@ import android.view.IWindowSession;
 import android.view.InputChannel;
 import android.view.InsetsSourceControl;
 import android.view.InsetsState;
+import android.view.SurfaceControl;
+import android.view.View;
 import android.view.WindowManager;
 import android.view.WindowManagerGlobal;
+import android.view.WindowRelayoutResult;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -26,6 +30,7 @@ final class HostWindowSession extends IWindowSession.Default {
     static final String DESCRIPTOR = "android.view.IWindowSession";
     private final Binder binder = new Binder(DESCRIPTOR);
     private final Map<IBinder, InputChannel> inputChannels = new HashMap<>();
+    private final Map<IBinder, SurfaceControl> layers = new HashMap<>();
 
     HostWindowSession() {
         binder.attachInterface(this, DESCRIPTOR);
@@ -68,6 +73,46 @@ final class HostWindowSession extends IWindowSession.Default {
         return WindowManagerGlobal.ADD_OKAY;
     }
 
+    /**
+     * Lays the window out over the whole AndroDos display (A2: one desktop window
+     * per Android window) and, while it is visible, gives the app a SurfaceControl
+     * for the window's BLAST layer, as the window manager does on a device.
+     */
+    @Override
+    public int relayout(IWindow window, WindowManager.LayoutParams attrs, int requestedWidth, int requestedHeight,
+            int viewVisibility, int flags, int seq, int lastSyncSeqId, WindowRelayoutResult outRelayoutResult) {
+        HostLog.record("session.relayout visibility=" + viewVisibility);
+        Rect bounds = new Rect(0, 0, HostDisplayManager.WIDTH, HostDisplayManager.HEIGHT);
+        outRelayoutResult.frames.frame.set(bounds);
+        outRelayoutResult.frames.displayFrame.set(bounds);
+        outRelayoutResult.frames.parentFrame.set(bounds);
+        outRelayoutResult.frames.compatScale = 1f;
+        Configuration config = HostActivityLauncher.currentConfiguration();
+        outRelayoutResult.mergedConfiguration.setConfiguration(config, new Configuration());
+        outRelayoutResult.insetsState.setDisplayFrame(bounds);
+        outRelayoutResult.syncSeqId = lastSyncSeqId;
+        IBinder key = window.asBinder();
+        int result = 0;
+        synchronized (layers) {
+            SurfaceControl layer = layers.get(key);
+            if (viewVisibility == View.VISIBLE && HostActivityLauncher.presentWindows()) {
+                if (layer == null) {
+                    String title = attrs != null ? String.valueOf(attrs.getTitle()) : "window";
+                    layer = new SurfaceControl.Builder().setName(title).setBLASTLayer()
+                            .setBufferSize(bounds.width(), bounds.height())
+                            .setFormat(attrs != null ? attrs.format : android.graphics.PixelFormat.OPAQUE)
+                            .build();
+                    layers.put(key, layer);
+                    result |= WindowManagerGlobal.RELAYOUT_RES_FIRST_TIME | WindowManagerGlobal.RELAYOUT_RES_SURFACE_CHANGED;
+                }
+                outRelayoutResult.surfaceControl.copyFrom(layer, "HostWindowSession.relayout");
+            } else {
+                outRelayoutResult.surfaceControl.release();
+            }
+        }
+        return result;
+    }
+
     @Override
     public void remove(IBinder clientToken) {
         HostLog.record("session.remove");
@@ -77,6 +122,13 @@ final class HostWindowSession extends IWindowSession.Default {
         }
         if (server != null) {
             server.dispose();
+        }
+        SurfaceControl layer;
+        synchronized (layers) {
+            layer = layers.remove(clientToken);
+        }
+        if (layer != null) {
+            layer.release();
         }
     }
 }
