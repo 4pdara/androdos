@@ -58,9 +58,18 @@ setup. Do not reopen the direction without the owner.
   its original `IRemoteInputConnection`; `ANDRODOS_ACTIVITY_HOST=3` runs the
   app twice over one profile and data directory and requires the saved state
   back. File writes (`owned_files.cpp`, `os_bootstrap.cpp`, `file_system.cpp`)
-  are allowed only where the AppContainer ACL lets Windows write. Next: keys
-  (`framework_keys.cpp`, `HostInputManager`, in CI), hover/wheel, resize,
-  close, SQLite, then a product run mode for real APKs (Markor).
+  are allowed only where the AppContainer ACL lets Windows write.
+- **A2 is qualified** (run 47641126560 at 074f26a,
+  `docs/validation/windows-window-ui-2026-12-06.json`, ui_verified true for the
+  fixture): `framework_keys.cpp` (KeyCharacterMap, key labels),
+  `framework_velocity.cpp` (VelocityTracker), `HostInputManager`,
+  `HostKeyboard` (original Virtual.kcm), resize through `IWindow.resized`,
+  hover/wheel as a mouse source, WM_CLOSE finishing the activity, and
+  `art/framework/windows/refbase_jni.cpp` (VirtualRefBasePtr for ripples).
+  Next (A3): SQLite (original android_database_SQLite* JNI and sqlite3), then
+  a product run mode (`AndroDos.Engine.exe` running any signed APK with a
+  persistent per-package AppContainer profile and data directory, no test
+  host steps) so data survives a Windows restart, then Markor.
   Notes: JNI `GetFieldID`/
   `GetMethodID` initialize classes (look up Matrix lazily); the engine builds
   with NOUSER/NOGDI (only `framework_surface.cpp` lifts them). Next: keys and

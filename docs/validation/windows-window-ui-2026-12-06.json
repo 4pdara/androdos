@@ -1,0 +1,140 @@
+{
+ "run": "https://github.com/4pdara/androdos/actions/runs/47641126560",
+ "qualification_commit": "074f26a",
+ "overall_run_conclusion": "success",
+ "scope": "A2 complete for the signed fixture: in a Win32 window inside the AppContainer the original ViewRootImpl draws (software), a click reaches the original Button, Hebrew typed in the window reaches the EditText through the input method, Backspace arrives as key events (KeyCharacterMap from the original Virtual.kcm), a desktop resize relayouts and redraws at the new size, hover reaches the button, the wheel scrolls the ScrollView, and the desktop's close finishes the activity through the original pause/stop/destroy. Every window readback equals the layer's frame. ui_verified is true for the fixture; ordinary_apk_supported stays false.",
+ "hosts": {
+  "windows-2022": {
+   "framework_passed": true,
+   "window_click_verified": true,
+   "app_state_restored": true,
+   "report_sha256": "0a2c2d3345c0f893ace5a094dc9f1bb059ae05f6b40262dd2b7472da01af587e",
+   "stages": [
+    "Prepare",
+    "Original-PackageParser-and-host-services-ready",
+    "Original-ActivityThread-constructed",
+    "Original-ActivityThread-attached",
+    "Main-Looper-finished",
+    "Original-lifecycle-and-context-checked",
+    "Original-window-first-frame-drawn",
+    "Original-window-click-handled",
+    "Original-window-Hebrew-text-typed",
+    "Original-window-keys-handled",
+    "Original-window-resized",
+    "Original-window-hover-and-wheel",
+    "Original-window-closed",
+    "Original-window-UI-verified",
+    "Framework-threads-quit"
+   ],
+   "frames": [
+    "1280x800 frame=1 colors=171 hash=c3ac142e layer=com.androdos.resourcefixture/com.androdos.resourcefixture.ResourceActivity",
+    "1280x800 frame=4 colors=108 hash=86023ba0 layer=com.androdos.resourcefixture/com.androdos.resourcefixture.ResourceActivity",
+    "1280x800 frame=8 colors=217 hash=a141dc47 layer=com.androdos.resourcefixture/com.androdos.resourcefixture.ResourceActivity",
+    "1280x800 frame=10 colors=138 hash=75c315b3 layer=com.androdos.resourcefixture/com.androdos.resourcefixture.ResourceActivity"
+   ],
+   "frame_bmp_sha256": {
+    "window-first-frame.bmp": "ec1e1d951fd2f95b567611393b3ee7543997eff909b7fff8c9b2b17deccdb682",
+    "window-after-click.bmp": "b6ac9699d6051ef22411a8c4651521729155ad00278f21e63735090c70352a39",
+    "window-after-typing.bmp": "74488332f6c3b8d27edd5c25fea7a9d18ab863ee154c0a0c261549d1edef3e2f",
+    "window-after-keys.bmp": "17857ee22df0a5f07f2bb715a816a7a73ad1c66d6a81fc16e9f34a9b895c7fc3"
+   },
+   "launcher": [
+    "launcher.windowDrawn",
+    "launcher.click 640,43",
+    "audio.areNavigationRepeatSoundEffectsEnabled",
+    "audio.playSoundEffect 0 user=-2",
+    "launcher.clicked text=מונה 1 frame=4 input=[7, 7, 2] window=[1280, 800, 1024000, 1]",
+    "launcher.focusEntry 640,90",
+    "launcher.type",
+    "launcher.typed text=שלום AndroDos frame=8 window=[1280, 800, 1024000, 1]",
+    "launcher.keys 9",
+    "input.registerInputDevicesChangedListener",
+    "input.getInputDevice -1",
+    "launcher.keyed text=שלום frame=10 window=[1280, 800, 1024000, 1]",
+    "launcher.resize 960x600",
+    "session.resized 960x600",
+    "launcher.resized window=[960, 600, 576000, 1]",
+    "launcher.hovered; wheel",
+    "launcher.scrolled y=192; close",
+    "launcher.closeRequested"
+   ],
+   "engine_proof": {
+    "passed": true,
+    "appcontainer": 1,
+    "host_read": -5,
+    "peer_read": -5,
+    "unlisted_handle_exposed": 0,
+    "vm_destroyed": true,
+    "lifecycle_called": true,
+    "ui_verified": true,
+    "ordinary_apk_supported": false
+   }
+  },
+  "windows-2025": {
+   "framework_passed": true,
+   "window_click_verified": true,
+   "app_state_restored": true,
+   "report_sha256": "93a59f9726806cacaf312ad31f05d1b3001546ff93a16a7b56e1514071025bcc",
+   "stages": [
+    "Prepare",
+    "Original-PackageParser-and-host-services-ready",
+    "Original-ActivityThread-constructed",
+    "Original-ActivityThread-attached",
+    "Main-Looper-finished",
+    "Original-lifecycle-and-context-checked",
+    "Original-window-first-frame-drawn",
+    "Original-window-click-handled",
+    "Original-window-Hebrew-text-typed",
+    "Original-window-keys-handled",
+    "Original-window-resized",
+    "Original-window-hover-and-wheel",
+    "Original-window-closed",
+    "Original-window-UI-verified",
+    "Framework-threads-quit"
+   ],
+   "frames": [
+    "1280x800 frame=1 colors=171 hash=c3ac142e layer=com.androdos.resourcefixture/com.androdos.resourcefixture.ResourceActivity",
+    "1280x800 frame=4 colors=108 hash=86023ba0 layer=com.androdos.resourcefixture/com.androdos.resourcefixture.ResourceActivity",
+    "1280x800 frame=8 colors=217 hash=a141dc47 layer=com.androdos.resourcefixture/com.androdos.resourcefixture.ResourceActivity",
+    "1280x800 frame=10 colors=138 hash=75c315b3 layer=com.androdos.resourcefixture/com.androdos.resourcefixture.ResourceActivity"
+   ],
+   "frame_bmp_sha256": {
+    "window-first-frame.bmp": "ec1e1d951fd2f95b567611393b3ee7543997eff909b7fff8c9b2b17deccdb682",
+    "window-after-click.bmp": "b6ac9699d6051ef22411a8c4651521729155ad00278f21e63735090c70352a39",
+    "window-after-typing.bmp": "74488332f6c3b8d27edd5c25fea7a9d18ab863ee154c0a0c261549d1edef3e2f",
+    "window-after-keys.bmp": "17857ee22df0a5f07f2bb715a816a7a73ad1c66d6a81fc16e9f34a9b895c7fc3"
+   },
+   "launcher": [
+    "launcher.windowDrawn",
+    "launcher.click 640,43",
+    "audio.areNavigationRepeatSoundEffectsEnabled",
+    "audio.playSoundEffect 0 user=-2",
+    "launcher.clicked text=מונה 1 frame=4 input=[6, 6, 2] window=[1280, 800, 1024000, 1]",
+    "launcher.focusEntry 640,90",
+    "launcher.type",
+    "launcher.typed text=שלום AndroDos frame=8 window=[1280, 800, 1024000, 1]",
+    "launcher.keys 9",
+    "input.registerInputDevicesChangedListener",
+    "input.getInputDevice -1",
+    "launcher.keyed text=שלום frame=10 window=[1280, 800, 1024000, 1]",
+    "launcher.resize 960x600",
+    "session.resized 960x600",
+    "launcher.resized window=[960, 600, 576000, 1]",
+    "launcher.hovered; wheel",
+    "launcher.scrolled y=192; close",
+    "launcher.closeRequested"
+   ],
+   "engine_proof": {
+    "passed": true,
+    "appcontainer": 1,
+    "host_read": -5,
+    "peer_read": -5,
+    "unlisted_handle_exposed": 0,
+    "vm_destroyed": true,
+    "lifecycle_called": true,
+    "ui_verified": true,
+    "ordinary_apk_supported": false
+   }
+  }
+ }
+}

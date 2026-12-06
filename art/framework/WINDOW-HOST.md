@@ -1,6 +1,18 @@
 # A2: Android windows on Windows (design)
 
-Status: first part qualified. Run 47628893294 at c61f1a6 passed the required
+Status: A2 qualified for the signed fixture. Run 47641126560 at 074f26a passed
+the required window gate on Windows 2022 and 2025
+(`docs/validation/windows-window-ui-2026-12-06.json`): first frame, click,
+Hebrew text through the input method, Backspace as key events (KeyCharacterMap
+from the original Virtual.kcm, the `input` service), a desktop resize to
+960x600 (IWindow.resized, relayout, a frame at the new size), hover on the
+button, the wheel scrolling the ScrollView (VelocityTracker, ACTION_SCROLL),
+and the desktop's close finishing the activity. Every window readback equals
+the layer's frame (the readback retries until the print and the painted frame
+agree). The engine reports `ui_verified` only when all of them pass;
+`ordinary_apk_supported` stays false until real APKs run in a product mode.
+
+Earlier: first part qualified. Run 47628893294 at c61f1a6 passed the required
 Windows gate on Windows 2022 and 2025
 (`docs/validation/windows-window-click-2026-12-06.json`): the first frame drawn
 by the original `ViewRootImpl` is shown pixel for pixel by a visible Win32
