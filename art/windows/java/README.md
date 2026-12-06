@@ -20,6 +20,10 @@ Metadata projects file/directory permissions into POSIX mode bits, while actual
 access checks open the object with the requested Windows access rights. UID/GID
 fields have the unsupported sentinel `-1`; there is no emulated Android identity.
 General file streams, mutation and networking remain unregistered.
+(Note, 6 December 2026: this describes the bootstrap profile. Owned files
+were added later ([OWNED-FILES.md](OWNED-FILES.md), `owned_files.cpp`), and
+sockets in `owned_sockets.cpp`, qualified with HTTPS in run 47689106264,
+`docs/validation/windows-network-https-2026-12-06.json`.)
 
 The builder evaluates all 568 constants selected by the original
 `android_system_OsConstants.cpp` in the Linux x64 hosted libcore profile. This

@@ -1,5 +1,12 @@
 # ART source-build experiments
 
+> **Note (6 December 2026):** the paragraphs below describe the first Linux
+> bring-up stage. The `art` directory now also holds the Windows runtime:
+> [`windows`](windows) (the ART port, libcore, Framework JNI and Win32 windows)
+> and [`framework`](framework) (the Framework on Windows and its local system
+> services). Together with the engine they run APKs on Windows inside an
+> AppContainer. Current state: [README](../README.en.md).
+
 This directory is a separate ART bring-up experiment. It does not change the
 native engine or provide a Java/APK runtime.
 

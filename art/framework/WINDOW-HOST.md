@@ -31,7 +31,7 @@ the focused EditText and hands over its `IRemoteInputConnection`;
 UTF-16 from the Windows keyboard layout) with `commitText`. The window gets its
 focus as the dispatcher's FocusEvent through the input channel. The gate types
 "שלום AndroDos" and requires the editor text and a redrawn frame.
-Keys (in progress): `framework_keys.cpp` (KeyCharacterMap with libinput's .kcm
+Keys (qualified in run 47641126560, see the status above): `framework_keys.cpp` (KeyCharacterMap with libinput's .kcm
 rules and the original Virtual.kcm, KeyEvent labels), the `input` service with
 the virtual keyboard, and WM_KEYDOWN/WM_KEYUP as KeyEvents for non-text keys.
 

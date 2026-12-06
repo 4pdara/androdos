@@ -1,5 +1,7 @@
 # Windows Framework constructor qualification
 
+> **Note (6 December 2026):** this document describes an earlier stage and is kept as a record. Since then, the original ART and Framework run on Windows inside an AppContainer, including the Activity lifecycle, window and input, persistence, network, an NDK library and the Markor app. Current state: [README](../README.en.md).
+
 [47183260893](https://github.com/4pdara/androdos/actions/runs/47183260893)
 passed completely on Windows Server 2022 and 2025 x64 for source
 `6920bff9f0413b5a15d9de26c56bd382dd440582` on 3 December 2026.

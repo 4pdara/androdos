@@ -1,5 +1,7 @@
 # בדיקת בסיס המנוע העצמאי
 
+> **הערה (6 בדצמבר 2026):** מסמך זה מתאר שלב מוקדם, ונשמר כתיעוד. מאז, ART וה־Framework המקוריים רצים ב־Windows בתוך AppContainer, כולל מחזור חיי Activity, חלון וקלט, שמירת נתונים, רשת, ספריית NDK והאפליקציה Markor. המצב הנוכחי: [README](../README.md).
+
 מסמך זה שומר את תוצאות אבן הדרך הראשונה. לתוספת קישור ספריות, אתחול ו־RELRO ראו [בדיקות שלב הקישור](ENGINE-LINKER-VALIDATION.md).
 
 1 בדצמבר 2026. קוד המנוע שנבדק: [`faccf2f32446beb8210b3c90adcde3f68abe3b8e`](https://github.com/4pdara/androdos/tree/faccf2f32446beb8210b3c90adcde3f68abe3b8e).

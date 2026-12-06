@@ -1,5 +1,12 @@
 # Framework bring-up on Windows x64
 
+> **Note (6 December 2026):** this document describes the Framework candidate
+> and the constructor stage. Since then the Activity lifecycle (A1,
+> [ACTIVITY-HOST.md](ACTIVITY-HOST.md)), windows and input (A2,
+> [WINDOW-HOST.md](WINDOW-HOST.md)), persistence and Markor have passed on
+> Windows. The source-correspondence requirement below still holds. Current
+> state: [README](../../README.en.md).
+
 The original ART/libcore Java gate passed on Windows 2022 and 2025 in
 [47115983654](https://github.com/4pdara/androdos/actions/runs/47115983654).
 That gate runs Java from a signed APK inside the independent engine's
