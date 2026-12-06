@@ -18,9 +18,7 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
-import android.content.pm.PackageInfo;
 import android.content.pm.PackageParser;
-import android.content.pm.ProviderInfo;
 import android.content.pm.ProviderInfoList;
 import android.content.pm.pkg.FrameworkPackageUserState;
 import android.content.res.CompatibilityInfo;
@@ -61,6 +59,7 @@ public final class HostActivityLauncher {
     private static final long TIMEOUT_MS = 60_000;
     private static final Object LOCK = new Object();
     private static ApplicationInfo application;
+    private static HostPackageManager packages;
     private static ActivityInfo activity;
     private static Configuration configuration;
     private static IApplicationThread thread;
@@ -154,12 +153,6 @@ public final class HostActivityLauncher {
                 throw new IllegalStateException("APK has no launcher Activity");
             }
             launcher.applicationInfo = app;
-            PackageInfo info = new PackageInfo();
-            info.packageName = app.packageName;
-            info.applicationInfo = app;
-            info.versionName = parsed.mVersionName;
-            info.setLongVersionCode(parsed.getLongVersionCode());
-            info.activities = new ActivityInfo[] {launcher};
             // installd's part: the app's private data directory exists before the app starts.
             try {
                 android.system.Os.mkdir(dataDirectory, 0700);
@@ -176,7 +169,8 @@ public final class HostActivityLauncher {
             activity = launcher;
             configuration = configuration();
             main = new Handler(Looper.getMainLooper());
-            HostServiceManager.register("package", new HostPackageManager(app, launcher, info).asBinder());
+            packages = new HostPackageManager(parsed, app);
+            HostServiceManager.register("package", packages.asBinder());
             HostServiceManager.register("activity_task", new HostActivityTaskManager().asBinder());
             HostServiceManager.register("display", new HostDisplayManager().asBinder());
             HostServiceManager.register("user", new HostUserManager().asBinder());
@@ -274,7 +268,7 @@ public final class HostActivityLauncher {
         }
         Bundle coreSettings = new Bundle();
         client.bindApplication(application.processName, new ApplicationInfo(application), null, null, false,
-                ProviderInfoList.fromList(Collections.<ProviderInfo>emptyList()), null, null, null, null, null,
+                ProviderInfoList.fromList(packages.processProviders()), null, null, null, null, null,
                 0, false, false, false, false, new Configuration(configuration),
                 CompatibilityInfo.DEFAULT_COMPATIBILITY_INFO, null, coreSettings, "unknown", null, null,
                 new long[0], new long[0], null, sharedReadOnly, 0L, 0L);
