@@ -807,6 +807,13 @@ int32_t meta_state() {
     for(const auto& [vk,bits]:locks)if(on(vk))meta|=bits;
     return meta;
 }
+// The window the window manager focused (its top window): the only one with
+// input focus, as the dispatcher has one focused window. Windows' own focus
+// (which of the app's windows the desktop activated) only says whether the
+// app has the desktop's focus; it never moves input focus to another of the
+// app's windows (a covered activity whose dialog closes must not take it from
+// the activity above it). Window thread only.
+HWND wm_focused=nullptr;
 // Keys go to the focused window: the focused child, else the activity's.
 AndroDosInputTarget* focused_input(WindowEntry* entry) {
     for(auto it=entry->children.rbegin();it!=entry->children.rend();++it)if(it->focused && it->input)return it->input;
@@ -1012,8 +1019,17 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
     case WM_KEYDOWN:case WM_SYSKEYDOWN:send_key(window,true,wparam,lparam);if(message==WM_SYSKEYDOWN)break;return 0;
     case WM_KEYUP:case WM_SYSKEYUP:send_key(window,false,wparam,lparam);if(message==WM_SYSKEYUP)break;return 0;
     // Desktop focus is the window's input focus (the dispatcher's FocusEvent).
-    case WM_SETFOCUS:if(auto* entry=entry_of(window))AndroDosInputSendFocus(focused_input(entry),true);return 0;
-    case WM_KILLFOCUS:if(auto* entry=entry_of(window))AndroDosInputSendFocus(focused_input(entry),false);return 0;
+    case WM_SETFOCUS:{
+        std::fprintf(stderr,"ANDRODOS_FOCUS=desktop %p focused=%p\n",static_cast<void*>(window),static_cast<void*>(wm_focused));std::fflush(stderr);
+        if(!wm_focused)wm_focused=window;
+        if(auto* entry=entry_of(wm_focused))AndroDosInputSendFocus(focused_input(entry),true);
+        return 0;}
+    case WM_KILLFOCUS:{
+        // Focus moving between the app's own windows keeps it in the app.
+        HWND next=reinterpret_cast<HWND>(wparam);
+        if(next && entry_of(next))return 0;
+        if(window==wm_focused)if(auto* entry=entry_of(window))AndroDosInputSendFocus(focused_input(entry),false);
+        return 0;}
     case kAddChildMessage:{
         auto* entry=entry_of(window);auto* request=reinterpret_cast<ChildRequest*>(lparam);if(!entry || !request)return 0;
         entry->children.push_back(Child{request->layer,request->input,request->x,request->y,request->width,request->height,
@@ -1025,7 +1041,7 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
             const bool focused=it->focused;
             if(entry->touch_target==it->input){entry->touch_target=nullptr;entry->pressed=false;}
             it->layer->host=nullptr;AndroDosInputTargetRelease(it->input);entry->children.erase(it);
-            if(focused && GetFocus()==window)AndroDosInputSendFocus(focused_input(entry),true);
+            if(focused && window==wm_focused)AndroDosInputSendFocus(focused_input(entry),true);
             InvalidateRect(window,nullptr,FALSE);return 1;
         }
         return 0;}
@@ -1040,8 +1056,10 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
         auto* entry=entry_of(window);if(!entry)return 0;
         for(auto& child:entry->children)if(child.layer.get()==reinterpret_cast<LayerState*>(lparam)) {
             if(child.focused==(wparam!=0))return 1;
-            if(wparam){AndroDosInputSendFocus(focused_input(entry),false);child.focused=true;AndroDosInputSendFocus(child.input,true);}
-            else{child.focused=false;AndroDosInputSendFocus(child.input,false);AndroDosInputSendFocus(focused_input(entry),true);}
+            // Input focus events only for the focused window's children.
+            const bool active=!wm_focused || window==wm_focused;
+            if(wparam){if(active)AndroDosInputSendFocus(focused_input(entry),false);child.focused=true;if(active)AndroDosInputSendFocus(child.input,true);}
+            else{child.focused=false;if(active){AndroDosInputSendFocus(child.input,false);AndroDosInputSendFocus(focused_input(entry),true);}}
             return 1;
         }
         return 0;}
@@ -1058,10 +1076,33 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
     case WM_MOUSEWHEEL:wheel(window,wparam,lparam,false);return 0;
     case WM_MOUSEHWHEEL:wheel(window,wparam,lparam,true);return 0;
     case kDestroyMessage:DestroyWindow(window);return 0;
-    case kFocusMessage:{auto* entry=entry_of(window);return entry && AndroDosInputSendFocus(entry->input,wparam!=0)?1:0;}
+    case kFocusMessage:{
+        // The window manager focuses its top window (or takes focus away):
+        // the previously focused window loses input focus first.
+        auto* entry=entry_of(window);if(!entry)return 0;
+        std::fprintf(stderr,"ANDRODOS_FOCUS=window %p %s previous=%p\n",static_cast<void*>(window),wparam?"focused":"unfocused",static_cast<void*>(wm_focused));std::fflush(stderr);
+        if(wparam) {
+            if(wm_focused && wm_focused!=window)if(auto* previous=entry_of(wm_focused))AndroDosInputSendFocus(focused_input(previous),false);
+            wm_focused=window;
+            // Keep the desktop's focus on the focused window when the app has it.
+            // (WM_SETFOCUS then reports the focus.)
+            HWND desktop=GetFocus();
+            if(desktop && desktop!=window && entry_of(desktop) && SetFocus(window) && GetFocus()==window)return 1;
+            return AndroDosInputSendFocus(focused_input(entry),true)?1:0;
+        }
+        if(wm_focused==window)wm_focused=nullptr;
+        return AndroDosInputSendFocus(focused_input(entry),false)?1:0;}
     case kCountsMessage:if(auto* entry=entry_of(window))AndroDosInputCounts(entry->input,reinterpret_cast<uint64_t*>(lparam));return 0;
     case WM_NCDESTROY:{
         auto& windows=windows_on_thread();
+        if(wm_focused==window) {
+            // The window manager focuses the next top window: the app's
+            // topmost visible window in the desktop's Z order.
+            wm_focused=nullptr;
+            for(HWND next=GetWindow(window,GW_HWNDFIRST);next;next=GetWindow(next,GW_HWNDNEXT))
+                if(next!=window && IsWindowVisible(next) && entry_of(next)){wm_focused=next;break;}
+            if(wm_focused)if(auto* next=entry_of(wm_focused))AndroDosInputSendFocus(focused_input(next),true);
+        }
         for(auto it=windows.begin();it!=windows.end();++it)if(it->window==window){
             HWND expected=window;it->layer->window.compare_exchange_strong(expected,nullptr);
             for(auto& child:it->children){child.layer->host=nullptr;AndroDosInputTargetRelease(child.input);}
