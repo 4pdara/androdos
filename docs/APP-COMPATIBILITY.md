@@ -1,5 +1,7 @@
 # Windows x64 application qualification
 
+> **Note (6 December 2026):** Markor 2026.10.0 from the table below has since been run by AndroDos and passes M2 on Windows 2022/2025 (runs 47676078972 and 47697993980, [evidence](validation/windows-markor-m2-requalified-2026-12-06.json)). Its APK is pinned in `art/framework/app-probes.lock.json`. No NewPipe or Nextcloud run is recorded. The owner's app priorities (banks, WhatsApp, Waze, Chrome; games last) are in [CODEX-HANDOFF.md](CODEX-HANDOFF.md). The rest of this document describes 3 December. Current state: [README](../README.en.md).
+
 The product target is broad Android compatibility. A finite test matrix can
 establish specific behaviors on specific builds; it cannot establish that every
 APK works. The original signed Java fixture passed Windows qualification in

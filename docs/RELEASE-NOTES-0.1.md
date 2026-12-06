@@ -1,6 +1,6 @@
 # AndroDos 0.1.0-alpha.1 — אנדרודוס
 
-> **עדכון 5 בדצמבר 2026:** Win.apk הוסר מ-AndroDos. אימות חתימות APK נעשה עכשיו על ידי המאמת של AndroDos עצמו (`src/AndroDos.Core/ApkVerifier.cs`, APK Signature Scheme v2/v3), ו-Gesher הוא המנוע החיצוני היחיד שנשאר במנהל. התיאור שלהלן היסטורי.
+> **עדכון 5 בדצמבר 2026:** Win.apk הוסר מ-AndroDos. אימות חתימות APK נעשה עכשיו על ידי המאמת של AndroDos עצמו (`src/AndroDos.Core/ApkVerifier.cs`, APK Signature Scheme v2/v3), ו-Gesher הוא המנוע החיצוני היחיד שנשאר במנהל. התיאור שלהלן היסטורי. המנוע העצמאי של AndroDos (הריפו הזה, [README](../README.md)) אינו משתמש ב־Gesher, ב־Win.apk או באף מנוע חיצוני אחר; המתאם ל־Gesher קיים רק במנהל של האלפא (`src/`).
 
 גרסת האלפא הראשונה של מנהל אפליקציות Android ל־Windows x64.
 
