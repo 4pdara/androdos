@@ -77,7 +77,8 @@ struct Change{std::shared_ptr<LayerState> layer;uint32_t what=0;jint flags=0,mas
     float current_headroom=1,desired_headroom=1;bool agnostic=false;jint blur_regions=0;};
 struct Transaction{uint32_t magic=kTransaction;uint64_t id=0;uint64_t merged=0;jlong frame_vsync_id=-1;
     std::vector<Change> changes;std::vector<jobject> committed;  // TransactionCommittedListener global refs
-    ~Transaction(){for(auto& ref:committed)delete_global(ref);}};
+    std::vector<jobject> completed;  // Consumer<TransactionStats> global refs
+    ~Transaction(){for(auto& ref:committed)delete_global(ref);for(auto& ref:completed)delete_global(ref);}};
 template<typename T> T* as(jlong value,uint32_t magic) {
     auto* object=reinterpret_cast<T*>(static_cast<uintptr_t>(value));
     return object && object->magic==magic ? object : nullptr;
@@ -116,14 +117,36 @@ void merge_into(Transaction& target,Transaction& source) {
     for(auto& change:source.changes)merge_change(change_for(target,change.layer),change);
     source.changes.clear();
     target.committed.insert(target.committed.end(),source.committed.begin(),source.committed.end());source.committed.clear();
+    target.completed.insert(target.completed.end(),source.completed.begin(),source.completed.end());source.completed.clear();
     target.merged+=source.merged+1;source.merged=0;source.frame_vsync_id=-1;
 }
 void reset(Transaction& transaction) {
-    transaction.changes.clear();for(auto& ref:transaction.committed)delete_global(ref);transaction.committed.clear();
+    transaction.changes.clear();
+    for(auto& ref:transaction.committed)delete_global(ref);
+    transaction.committed.clear();
+    for(auto& ref:transaction.completed)delete_global(ref);
+    transaction.completed.clear();
     transaction.merged=0;transaction.frame_vsync_id=-1;
 }
 // Commit every change atomically, then tell the committed listeners (the
 // Java wrappers post to the executor the app chose).
+// android.hardware.SyncFence over a compositor fence: reference counted,
+// signaled once with its signal time (CLOCK_MONOTONIC, System.nanoTime).
+constexpr uint32_t kFence=0x464e4345;  // 'FNCE'
+constexpr jlong kSignalTimePending=INT64_MAX;
+struct Fence{uint32_t magic=kFence;std::atomic<int> references{1};HANDLE event=nullptr;std::atomic<jlong> signal_time{kSignalTimePending};
+    ~Fence(){if(event)CloseHandle(event);}};
+Fence* fence(jlong value){return as<Fence>(value,kFence);}
+void release_fence(void* value) {
+    auto* f=static_cast<Fence*>(value);
+    if(f && f->magic==kFence && f->references.fetch_sub(1)==1){f->magic=0;delete f;}
+}
+Fence* signaled_fence(jlong time) {
+    auto* f=new(std::nothrow) Fence;if(!f)return nullptr;
+    f->event=CreateEventW(nullptr,TRUE,TRUE,nullptr);if(!f->event){delete f;return nullptr;}
+    f->signal_time=time;return f;
+}
+jclass stats_class=nullptr;jmethodID stats_ctor=nullptr;jclass system_class=nullptr;jmethodID nano_time=nullptr;
 constexpr UINT kFrameMessage=WM_APP+1;
 void commit(JNIEnv* env,Transaction& transaction) {
     std::vector<HWND> repaint;
@@ -148,6 +171,26 @@ void commit(JNIEnv* env,Transaction& transaction) {
     // The window thread shows the window on its first frame and repaints.
     for(HWND window:repaint)PostMessageW(window,kFrameMessage,0,0);
     applied_transactions.fetch_add(1);transaction.merged=0;transaction.frame_vsync_id=-1;
+    // The compositor latches and presents a transaction when it commits (the
+    // window repaint is the scan-out), so completed listeners get the commit
+    // time as latch time and an already signaled present fence.
+    auto completed=std::move(transaction.completed);transaction.completed.clear();
+    if(!completed.empty()) {
+        const jlong now=env->CallStaticLongMethod(system_class,nano_time);
+        for(auto& listener:completed) {
+            if(!env->ExceptionCheck()) {
+                auto* present=signaled_fence(now);
+                auto stats=present?env->NewObject(stats_class,stats_ctor,now,handle(present)):nullptr;
+                if(present && !stats)release_fence(present);
+                auto type=stats?env->GetObjectClass(listener):nullptr;
+                auto accept=type?env->GetMethodID(type,"accept","(Ljava/lang/Object;)V"):nullptr;
+                if(accept)env->CallVoidMethod(listener,accept,stats);
+                if(type)env->DeleteLocalRef(type);
+                if(stats)env->DeleteLocalRef(stats);
+            }
+            env->DeleteGlobalRef(listener);
+        }
+    }
     auto listeners=std::move(transaction.committed);transaction.committed.clear();
     for(auto& listener:listeners) {
         if(!env->ExceptionCheck()) {
@@ -278,6 +321,34 @@ void add_committed_listener(JNIEnv* env,jclass,jlong t,jobject listener) {
     auto ref=env->NewGlobalRef(listener);if(!ref){throw_new(env,"java/lang/OutOfMemoryError","listener");return;}
     transaction->committed.push_back(ref);
 }
+void add_completed_listener(JNIEnv* env,jclass,jlong t,jobject listener) {
+    auto* transaction=transaction_or_throw(env,t);if(!transaction)return;
+    if(!listener){throw_new(env,"java/lang/NullPointerException","listener");return;}
+    auto ref=env->NewGlobalRef(listener);if(!ref){throw_new(env,"java/lang/OutOfMemoryError","listener");return;}
+    transaction->completed.push_back(ref);
+}
+// SyncFence natives. Fences from file descriptors do not exist in this
+// process (nCreate gives an invalid fence); compositor fences have no fd.
+jlong fence_create(JNIEnv*,jclass,jint){return 0;}
+jlong fence_destructor(JNIEnv*,jclass){return function(&release_fence);}
+jint fence_fd(JNIEnv*,jclass,jlong){return -1;}
+jlong fence_signal_time(JNIEnv*,jclass,jlong value){auto* f=fence(value);return f?f->signal_time.load():-1;}
+void fence_inc_ref(JNIEnv*,jclass,jlong value){if(auto* f=fence(value))f->references.fetch_add(1);}
+jboolean fence_valid(JNIEnv*,jclass,jlong value){return fence(value)?JNI_TRUE:JNI_FALSE;}
+jboolean fence_wait(JNIEnv*,jclass,jlong value,jlong timeout_nanos) {
+    auto* f=fence(value);if(!f)return JNI_FALSE;
+    const DWORD wait=timeout_nanos<0?INFINITE:static_cast<DWORD>(std::min<jlong>(timeout_nanos/1000000,0xfffffffe));
+    return WaitForSingleObject(f->event,wait)==WAIT_OBJECT_0?JNI_TRUE:JNI_FALSE;
+}
+JNINativeMethod fence_methods[]={
+    MAKE_JNI_NATIVE_METHOD("nCreate","(I)J",fence_create),
+    MAKE_JNI_NATIVE_METHOD("nGetDestructor","()J",fence_destructor),
+    MAKE_JNI_NATIVE_METHOD("nGetFd","(J)I",fence_fd),
+    MAKE_JNI_NATIVE_METHOD("nGetSignalTime","(J)J",fence_signal_time),
+    MAKE_JNI_NATIVE_METHOD("nIncRef","(J)V",fence_inc_ref),
+    MAKE_JNI_NATIVE_METHOD("nIsValid","(J)Z",fence_valid),
+    MAKE_JNI_NATIVE_METHOD("nWait","(JJ)Z",fence_wait)
+};
 // The buffer transform hint for the layer's producer (rotation). A null layer
 // (a window without a surface yet) is ignored, as in the original JNI.
 void layer_set_transform_hint(JNIEnv*,jclass,jlong value,jint hint){if(auto* layer=as<Layer>(value,kLayer))layer->state->transform_hint=hint;}
@@ -315,7 +386,8 @@ JNINativeMethod surface_control_methods[]={
     MAKE_JNI_NATIVE_METHOD("nativeSetBlurRegions","(JJ[[FI)V",set_blur_regions),
     MAKE_JNI_NATIVE_METHOD("nativeSanitize","(JII)V",transaction_sanitize),
     MAKE_JNI_NATIVE_METHOD("nativeEnableDebugLogCallPoints","(J)V",transaction_debug_call_points),
-    MAKE_JNI_NATIVE_METHOD("nativeAddTransactionCommittedListener","(JLandroid/view/SurfaceControl$TransactionCommittedListener;)V",add_committed_listener)
+    MAKE_JNI_NATIVE_METHOD("nativeAddTransactionCommittedListener","(JLandroid/view/SurfaceControl$TransactionCommittedListener;)V",add_committed_listener),
+    MAKE_JNI_NATIVE_METHOD("nativeAddTransactionCompletedListener","(JLjava/util/function/Consumer;)V",add_completed_listener)
 };
 
 // BLASTBufferQueue: the app-side queue that turns each posted buffer into a
@@ -808,6 +880,11 @@ bool AndroDosRegisterFrameworkSurface(JNIEnv* env) {
     if(!register_class(env,"android/view/SurfaceControl",surface_control_methods,sizeof(surface_control_methods)/sizeof(surface_control_methods[0])))return false;
     if(!register_class(env,"android/graphics/BLASTBufferQueue",queue_methods,sizeof(queue_methods)/sizeof(queue_methods[0])))return false;
     if(!register_class(env,"android/view/Surface",surface_methods,sizeof(surface_methods)/sizeof(surface_methods[0])))return false;
+    if(!register_class(env,"android/hardware/SyncFence",fence_methods,sizeof(fence_methods)/sizeof(fence_methods[0])))return false;
+    stats_class=global_class(env,"android/view/SurfaceControl$TransactionStats");if(!stats_class)return false;
+    stats_ctor=env->GetMethodID(stats_class,"<init>","(JJ)V");if(!stats_ctor)return false;
+    system_class=global_class(env,"java/lang/System");if(!system_class)return false;
+    nano_time=env->GetStaticMethodID(system_class,"nanoTime","()J");if(!nano_time)return false;
     transaction_class=global_class(env,"android/view/SurfaceControl$Transaction");if(!transaction_class)return false;
     transaction_ctor=env->GetMethodID(transaction_class,"<init>","(J)V");if(!transaction_ctor)return false;
     surface_class=global_class(env,"android/view/Surface");if(!surface_class)return false;
