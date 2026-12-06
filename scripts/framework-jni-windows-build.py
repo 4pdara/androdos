@@ -176,6 +176,8 @@ def main():
         if a.hwui and a.java_graphics:
             entries.append(('hwui-jni/android_graphics_RenderNode.cpp',geometry/'android_graphics_RenderNode.cpp'))
             entries += [('view-graphics/'+name,geometry/name) for name in ['CanvasProperty.cpp', 'ColorFilter.cpp', 'Interpolator.cpp', 'MaskFilter.cpp', 'Path.cpp', 'PathEffect.cpp', 'PathMeasure.cpp', 'Region.cpp', 'RenderEffect.cpp', 'Shader.cpp', 'android_graphics_animation_NativeInterpolatorFactory.cpp', 'android_graphics_animation_RenderNodeAnimator.cpp', 'android_graphics_drawable_VectorDrawable.cpp']]
+            # Support unit for Shader and ColorFilter runtime effects (no JNI table).
+            entries.append(('view-graphics/RuntimeEffectUtils.cpp',geometry/'RuntimeEffectUtils.cpp'))
         if a.java_fonts:
             entries += [('fonts/'+name,geometry/name) for name in ['Typeface.cpp','FontUtils.cpp','fonts/Font.cpp','fonts/FontFamily.cpp']]
             entries.append(('windows/fonts_check.cpp',ROOT/'art/framework/windows/fonts_check.cpp'))
