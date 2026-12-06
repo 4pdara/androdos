@@ -186,6 +186,8 @@ public final class HostActivityLauncher {
             HostServiceManager.register("content", new HostContentService().asBinder());
             HostServiceManager.register("input", new HostInputManager().asBinder());
             HostServiceManager.register("appops", new HostAppOpsService(app.packageName).asBinder());
+            HostServiceManager.register("trust", new HostTrustManager().asBinder());
+            HostServiceManager.register("notification", new HostNotificationManager().asBinder());
             // Apps see the volume where Android has it; the guest mount
             // /storage/emulated/0 resolves to the directory created above.
             HostServiceManager.register("mount", new HostStorageManager(new File("/storage/emulated/0")).asBinder());
