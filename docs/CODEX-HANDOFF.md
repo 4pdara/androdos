@@ -11,6 +11,20 @@ After `docs/STRATEGY-REVIEW-2026-12-05.md`, the owner decided to run **both**:
 The owner wants a light product with smooth app behavior and no complicated
 setup. Do not reopen the direction without the owner.
 
+## Owner decisions — 6 December 2026 (third answers)
+
+- **Store:** APKMirror is the source (the owner also has APKPure's
+  permission, not needed now). One search like Google Play's, no duplicate
+  listings; the APK is downloaded to the user's PC and installed there. The
+  full Google Play Store is offered as well.
+- **Banks and Play Integrity:** the owner asked for Play Integrity to pass
+  on the PC. Recorded answer: AndroDos runs the genuine Google Play services
+  so Play Integrity runs for real; it does not forge device attestation or
+  another device's identity. Verdicts that need a Google-certified device
+  can come only from certification (the route Google used for Android on
+  Windows and ChromeOS), which is the owner's business decision.
+- **Design and logo:** later, at the UI stage.
+
 ## Owner decisions — 6 December 2026 (second answers)
 
 - **Priority order:** banking apps first, then WhatsApp, then Waze, then
