@@ -27,6 +27,16 @@ int main() {
     require(translate(L"/systematic/a.",root).kind==Mapping::unmapped);
     require(translate(L"/system/../private.",root).kind==Mapping::unmapped);
     require(translate(L"/data/app.",root).kind==Mapping::unmapped);
+    constexpr auto data=L"C:\\AndroDos שלום\\app\\first";
+    using adr_system_path::translate_named;
+    require(translate_named(L"/data",L"data",data).path==data);
+    require(translate_named(L"/data/media/0/שלום.md",L"data",data).path==std::wstring(data)+L"\\media\\0\\שלום.md");
+    require(translate_named(L"/data/../system/x",L"data",data).kind==Mapping::unmapped);
+    require(translate_named(L"/data/app/../../private",L"data",data).kind==Mapping::unmapped);
+    require(translate_named(L"/Data/app",L"data",data).kind==Mapping::rejected);
+    require(translate_named(L"/data./app",L"data",data).kind==Mapping::rejected);
+    require(translate_named(L"/database/x",L"data",data).kind==Mapping::unmapped);
+    require(translate_named(L"/system/fonts",L"data",data).kind==Mapping::unmapped);
     require(to_guest(std::wstring(root)+L"\\fonts\\שלום.ttf",root)==L"/system/fonts/שלום.ttf");
     require(to_guest(root,root)==L"/system");
     require(!to_guest(std::wstring(root)+L"atic\\private-canary",root));

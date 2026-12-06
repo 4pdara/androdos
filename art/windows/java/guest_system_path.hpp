@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Lexical model for one read-only /system mount. Windows ACLs and admitted
+// Lexical model for the guest mounts (read-only /system, the app's /data). Windows ACLs and admitted
 // handles remain the security boundary. This is not a general guest VFS.
 #pragma once
 #include <optional>
@@ -37,7 +37,11 @@ inline bool ambiguous_component(std::wstring_view part) {
 }
 enum class Mapping {unmapped,mapped,rejected};
 struct Translation {Mapping kind=Mapping::unmapped;std::wstring path;};
-inline Translation translate(std::wstring_view path,std::wstring_view system_directory) {
+// A path under the mount named `name` ("/<name>/..."), lexically resolved,
+// mapped below `directory`. The same rules hold for every mount: only the
+// exact spelling of the name maps, Windows aliases and ambiguous components
+// are refused, and ".." never leaves the mount.
+inline Translation translate_named(std::wstring_view path,std::wstring_view name,std::wstring_view directory) {
     if(path.empty() || !separator(path.front()) || (path.size()>1 && separator(path[1])))return {};
     if(path.find(L'\0')!=path.npos || path.find(L':')!=path.npos)return {};
     std::vector<std::wstring_view> pieces;bool ambiguous=false;
@@ -49,13 +53,16 @@ inline Translation translate(std::wstring_view path,std::wstring_view system_dir
         else if(!part.empty() && part!=L".")pieces.push_back(part);
         start=end+1;
     }
-    if(pieces.empty() || !ascii_iequal(win32_trimmed(pieces.front()),L"system"))return {};
+    if(pieces.empty() || !ascii_iequal(win32_trimmed(pieces.front()),name))return {};
     // Only the exact spelling names the mount; Windows aliases of it and
     // ambiguous components anywhere in a mount path are refused.
-    if(pieces.front()!=L"system" || ambiguous)return {Mapping::rejected,{}};
-    auto result=checked_root(system_directory);
+    if(pieces.front()!=name || ambiguous)return {Mapping::rejected,{}};
+    auto result=checked_root(directory);
     for(size_t i=1;i<pieces.size();++i){if(result.back()!=L'\\')result+=L'\\';result+=pieces[i];}
     return {Mapping::mapped,std::move(result)};
+}
+inline Translation translate(std::wstring_view path,std::wstring_view system_directory) {
+    return translate_named(path,L"system",system_directory);
 }
 inline std::optional<std::wstring> to_host(std::wstring_view path,std::wstring_view system_directory) {
     auto value=translate(path,system_directory);

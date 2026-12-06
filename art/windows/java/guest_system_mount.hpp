@@ -11,6 +11,10 @@ namespace adr_system_mount {
 struct Root {
     DWORD error=ERROR_SUCCESS;
     std::wstring disk,canonical_disk,drive;
+    // /data: the app's ANDROID_DATA directory (the engine's per-app writable
+    // directory inside the AppContainer), resolved once like /system. Absent
+    // when ANDROID_DATA is not set; Windows ACLs decide every access below it.
+    std::wstring data;
     Root() {
         const DWORD count=GetCurrentDirectoryW(0,nullptr);
         if(!count){error=GetLastError();return;}
@@ -36,6 +40,18 @@ struct Root {
             canonical_disk+=L"system";
         }
         CloseHandle(handle);
+        if(error)return;
+        wchar_t value[1024];
+        const auto chars=GetEnvironmentVariableW(L"ANDROID_DATA",value,1024);
+        if(chars && chars<1024) {
+            std::wstring relative(value,chars);for(auto& c:relative)if(c==L'/')c=L'\\';
+            const auto full=GetFullPathNameW(relative.c_str(),0,nullptr,nullptr);
+            if(full) {
+                std::vector<wchar_t> absolute(full);
+                const auto written=GetFullPathNameW(relative.c_str(),full,absolute.data(),nullptr);
+                if(written && written<full)data.assign(absolute.data(),written);
+            }
+        }
     }
 };
 inline const Root& root() {static const Root value;return value;}
@@ -43,6 +59,8 @@ inline DWORD initialize() {return root().error;}
 inline DWORD translate(std::wstring& path) {
     const auto& mount=root();if(mount.error)return mount.error;
     auto resolved=adr_system_path::translate(path,mount.disk);
+    if(resolved.kind==adr_system_path::Mapping::unmapped && !mount.data.empty())
+        resolved=adr_system_path::translate_named(path,L"data",mount.data);
     if(resolved.kind==adr_system_path::Mapping::rejected)return ERROR_INVALID_NAME;
     if(resolved.kind==adr_system_path::Mapping::mapped)path=std::move(resolved.path);
     return ERROR_SUCCESS;

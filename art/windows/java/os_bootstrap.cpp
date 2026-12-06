@@ -86,6 +86,42 @@ jobject Linux_stat(JNIEnv* env,jobject,jstring name) {
     return file_metadata(env,file.handle);
 }
 
+// statvfs over the admitted handle of the path, as stat does: sizes of the
+// file system that holds it (NtQueryVolumeInformationFile with
+// FileFsFullSizeInformation needs no volume-wide rights), the block size is
+// the allocation unit, the flags and name limit come from the volume
+// (read-only volumes report ST_RDONLY). Windows has no inode counts: f_files
+// and f_ffree are 0, as statvfs reports for file systems without them.
+struct FsFullSize {LARGE_INTEGER total,caller_available,actual_available;ULONG sectors_per_unit,bytes_per_sector;};
+jobject Linux_statvfs(JNIEnv* env,jobject,jstring name) {
+    std::wstring path;if(!adr_java::path(env,name,path))return nullptr;
+    const auto path_error=adr_java::absolute_path(path);
+    if(path_error){adr_java::errno_exception(env,"statvfs",adr_java::error(path_error));return nullptr;}
+    adr_java::File file;file.handle=CreateFileW(path.c_str(),FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS,nullptr);
+    if(file.handle==INVALID_HANDLE_VALUE){adr_java::errno_exception(env,"statvfs",adr_java::error(GetLastError()));return nullptr;}
+    using Query=LONG(WINAPI*)(HANDLE,IO_STATUS_BLOCK*,void*,ULONG,ULONG);
+    static const auto query=reinterpret_cast<Query>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"),"NtQueryVolumeInformationFile"));
+    FsFullSize size{};IO_STATUS_BLOCK status{};
+    constexpr ULONG kFileFsFullSizeInformation=7;
+    if(!query || query(file.handle,&status,&size,sizeof(size),kFileFsFullSizeInformation)<0 ||
+       !size.sectors_per_unit || !size.bytes_per_sector) {
+        adr_java::errno_exception(env,"statvfs",kENOTSUP);return nullptr;
+    }
+    DWORD serial=0,component=0,flags=0;
+    if(!GetVolumeInformationByHandleW(file.handle,nullptr,0,&serial,&component,&flags,nullptr,0)) {
+        adr_java::errno_exception(env,"statvfs",adr_java::error(GetLastError()));return nullptr;
+    }
+    const jlong block=static_cast<jlong>(size.sectors_per_unit)*size.bytes_per_sector;
+    auto type=env->FindClass("android/system/StructStatVfs");if(!type)return nullptr;
+    auto constructor=env->GetMethodID(type,"<init>","(JJJJJJJJJJJ)V");if(!constructor)return nullptr;
+    auto result=env->NewObject(type,constructor,block,block,static_cast<jlong>(size.total.QuadPart),
+        static_cast<jlong>(size.actual_available.QuadPart),static_cast<jlong>(size.caller_available.QuadPart),
+        static_cast<jlong>(0),static_cast<jlong>(0),static_cast<jlong>(0),static_cast<jlong>(serial),
+        static_cast<jlong>((flags&FILE_READ_ONLY_VOLUME)?kST_RDONLY:0),static_cast<jlong>(component));
+    env->DeleteLocalRef(type);return result;
+}
+
 jboolean Linux_access(JNIEnv* env,jobject,jstring name,jint mode) {
     if(mode&~(kR_OK|kW_OK|kX_OK)){adr_java::errno_exception(env,"access",kEINVAL);return JNI_FALSE;}
     std::wstring path;if(!adr_java::path(env,name,path))return JNI_FALSE;
@@ -264,6 +300,7 @@ JNINativeMethod methods[]={
     NATIVE_METHOD(Linux,writeBytes,"(Ljava/io/FileDescriptor;Ljava/lang/Object;II)I"),
     NATIVE_METHOD(Linux,sysconf,"(I)J"),
     NATIVE_METHOD(Linux,stat,"(Ljava/lang/String;)Landroid/system/StructStat;"),
+    NATIVE_METHOD(Linux,statvfs,"(Ljava/lang/String;)Landroid/system/StructStatVfs;"),
     NATIVE_METHOD(Linux,access,"(Ljava/lang/String;I)Z"),
     NATIVE_METHOD(Linux,mkdir,"(Ljava/lang/String;I)V"),
     NATIVE_METHOD(Linux,chmod,"(Ljava/lang/String;I)V"),
