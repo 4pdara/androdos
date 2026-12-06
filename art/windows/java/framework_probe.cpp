@@ -13,7 +13,7 @@ bool AndroDosRegisterFrameworkBinder(JNIEnv*);
 bool AndroDosCheckFrameworkBinder(JNIEnv*);
 bool AndroDosCheckFrameworkServiceRegistry(JNIEnv*);
 bool AndroDosCheckFrameworkParcel(JNIEnv*);
-bool AndroDosRunActivityHost(JNIEnv*,const char*,int,bool*);
+bool AndroDosRunActivityHost(JNIEnv*,const char*,int,bool*,bool*);
 using AndroDosCanvasBind=int (*)(JNIEnv*,jobject,void*,int,int,int,int,int,int,int);
 void AndroDosSetSurfaceCanvasBridge(AndroDosCanvasBind);
 void AndroDosShutdownFrameworkWindows();
@@ -115,7 +115,9 @@ extern "C" __declspec(dllexport) int AndroDosArtVmFrameworkProbe(
     if(activity_mode_length==1) {
         REQUIRE_PROBE(resource_mode_length==1);
         bool lifecycle=false;
-        const bool ran=AndroDosRunActivityHost(env,apk,static_cast<int>(activity_mode[0]-L'0'),&lifecycle);REQUIRE_PROBE(!exception() && ran);
+        bool ui=false;
+        const bool ran=AndroDosRunActivityHost(env,apk,static_cast<int>(activity_mode[0]-L'0'),&lifecycle,&ui);REQUIRE_PROBE(!exception() && ran);
+        stats->ui_verified=ui?1:0;
         stats->lifecycle_called=lifecycle?1:0;
     }
     // Activity.attach, lifecycle and View/Canvas/window integration must precede

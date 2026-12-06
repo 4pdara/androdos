@@ -169,7 +169,9 @@ def main():
             # window reaches the original button (press and release delivered,
             # finished, handled), its OnClickListener changes the greeting and a
             # redrawn frame shows it; the lifecycle then completes and no window
-            # is left. Keys, IME text and ui_verified follow.
+            # is left; Hebrew text through the input method, Backspace as key
+            # events, a desktop resize, hover and wheel, and the desktop's close
+            # finishing the activity. All of them make ui_verified true.
             env=dict(os.environ,ANDRODOS_ACTIVITY_HOST='2')
             proc=subprocess.run(args,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=240,env=env)
             window={'exit':proc.returncode,'lines':[l for l in proc.stderr.splitlines() if l.startswith(('ANDRODOS_ACTIVITY_','ANDRODOS_WINDOW_FRAME='))]}
@@ -184,13 +186,17 @@ def main():
             result['window_host']=window;save()
             print(json.dumps({'window_host':window}),flush=True)
             require(proc.returncode==0,'Window host run failed')
-            for marker in ['Original-ActivityThread-attached','Main-Looper-finished','Original-lifecycle-and-context-checked','Original-window-first-frame-drawn','Original-window-click-handled','Original-window-Hebrew-text-typed','Framework-threads-quit']:
+            for marker in ['Original-ActivityThread-attached','Main-Looper-finished','Original-lifecycle-and-context-checked','Original-window-first-frame-drawn','Original-window-click-handled','Original-window-Hebrew-text-typed',
+                           'Original-window-keys-handled','Original-window-resized','Original-window-hover-and-wheel',
+                           'Original-window-closed','Original-window-UI-verified','Framework-threads-quit']:
                 require('ANDRODOS_ACTIVITY_STAGE='+marker in proc.stderr,'Missing window host stage: '+marker)
-            frames=['window-first-frame.bmp','window-after-click.bmp','window-after-typing.bmp']
-            require(all(name in window for name in frames) and len({window[name] for name in frames})==3,'Missing distinct window frame evidence')
+            frames=['window-first-frame.bmp','window-after-click.bmp','window-after-typing.bmp','window-after-keys.bmp']
+            require(all(name in window for name in frames) and len({window[name] for name in frames})==4,'Missing distinct window frame evidence')
             window_proof=json.loads(proc.stdout)
             require(window_proof['passed'] is True and window_proof['lifecycle_called'] is True,'Window host lifecycle not verified')
-            require(window_proof['ui_verified'] is False and window_proof['ordinary_apk_supported'] is False,'Window host claimed an ordinary APK UI')
+            # The fixture's UI is verified (every window check passed); ordinary
+            # APKs are not claimed until the product run mode and real apps pass.
+            require(window_proof['ui_verified'] is True and window_proof['ordinary_apk_supported'] is False,'Window host UI not verified')
             require(window_proof['appcontainer']==1 and window_proof['host_read']==window_proof['peer_read']==-5 and window_proof['unlisted_handle_exposed']==0,'Window host isolation failed')
             result['window_click_verified']=True;save()
             # A3: the app runs twice in one AppContainer profile over the same

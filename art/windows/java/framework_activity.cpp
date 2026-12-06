@@ -50,8 +50,9 @@ bool AndroDosRegisterHostKeyboard(JNIEnv*);
 
 // mode 1: lifecycle (A1); 2: windows and input (A2); 3: windows and the
 // restore check of a second run over the same app data (A3).
-bool AndroDosRunActivityHost(JNIEnv* env,const char* apk,int mode,bool* lifecycle) {
+bool AndroDosRunActivityHost(JNIEnv* env,const char* apk,int mode,bool* lifecycle,bool* ui) {
     const bool present_windows=mode>=2;
+    *ui=false;
     *lifecycle=false;
 #define ACTIVITY_CHECK(value) do {if(!(value)){failed(env,__LINE__);if(launcher)report(env,launcher);return true;}}while(false)
     jclass launcher=nullptr;
@@ -136,8 +137,13 @@ bool AndroDosRunActivityHost(JNIEnv* env,const char* apk,int mode,bool* lifecycl
         if(env->CallStaticBooleanMethodA(launcher,pointer_method,nullptr))stage("Original-window-hover-and-wheel");
         ACTIVITY_CHECK(!env->ExceptionCheck());
         auto close_method=env->GetStaticMethodID(launcher,"windowCloseVerified","()Z");ACTIVITY_CHECK(close_method);
-        if(env->CallStaticBooleanMethodA(launcher,close_method,nullptr))stage("Original-window-closed");
-        ACTIVITY_CHECK(!env->ExceptionCheck());
+        const bool closed=env->CallStaticBooleanMethodA(launcher,close_method,nullptr);ACTIVITY_CHECK(!env->ExceptionCheck());
+        if(closed)stage("Original-window-closed");
+        // The app's UI is verified only when every window check passed with the lifecycle.
+        const bool resized=env->CallStaticBooleanMethodA(launcher,resize_method,nullptr);ACTIVITY_CHECK(!env->ExceptionCheck());
+        const bool pointer=env->CallStaticBooleanMethodA(launcher,pointer_method,nullptr);ACTIVITY_CHECK(!env->ExceptionCheck());
+        *ui=verified && drawn && clicked && typed && keyed && resized && pointer && closed;
+        if(*ui)stage("Original-window-UI-verified");
     }
     if(mode==3) {
         // A3: the app restarted over its saved data shows the saved state.
