@@ -72,10 +72,10 @@
         {
           "name": "ok",
           "click": [
-            44,
-            615
+            60,
+            583
           ],
-          "wait": 8
+          "wait": 10
         },
         {
           "name": "typed-text",
