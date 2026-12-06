@@ -22,7 +22,7 @@ reached the original `onCreate`, `onStart` and `onResume` of the signed
 `ResourceActivity` on Windows 2022 and 2025, observed through the original
 `ActivityLifecycleCallbacks`; the app built its views with the original
 RenderNode and View/Drawable graphics JNI. Host services now include
-`permissionmgr`, `package`, `activity_task`, `display`, `user`, `window`,
+`permissionmgr`, `package`, `activity_task`, `display`, `user`, `window`, `audio` (A2: sound effects off),
 `input_method` and the `settings` provider. The window is added through
 `IWindowSession` (step 5) but not drawn: no vsync is delivered until A2.
 

@@ -166,6 +166,7 @@ public final class HostActivityLauncher {
             HostServiceManager.register("user", new HostUserManager().asBinder());
             HostServiceManager.register("window", new HostWindowManager().asBinder());
             HostServiceManager.register("input_method", new HostInputMethodManager().asBinder());
+            HostServiceManager.register("audio", new HostAudioService().asBinder());
             state = "prepared";
             main.postDelayed(new Runnable() {
                 @Override public void run() {
