@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "purpose": "Real third-party APKs run by run-app on Windows (scripts/app-windows-run.py). Each is pinned by size and SHA-256; mirrors serve the same file.",
+  "apps": [
+    {
+      "id": "net.gsantner.markor",
+      "name": "Markor",
+      "version_name": "2026.10.0",
+      "version_code": 164,
+      "file": "net.gsantner.markor_164.apk",
+      "urls": [
+        "https://f-droid.org/repo/net.gsantner.markor_164.apk",
+        "https://ftp.fau.de/fdroid/repo/net.gsantner.markor_164.apk"
+      ],
+      "bytes": 11849016,
+      "sha256": "c29412e02d03e4f0511746a1bcef48c6b73fc1f70c1024fbf04903b0b3f4c485",
+      "native_libraries": []
+    }
+  ]
+}

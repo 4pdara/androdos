@@ -1,0 +1,97 @@
+"""Run pinned real third-party APKs with run-app on actual Windows (M2).
+
+Each app in art/framework/app-probes.lock.json is downloaded, checked against
+its pinned size and SHA-256, and run by the engine's product mode in its own
+persistent AppContainer profile and data directory, as a user would start it.
+This process acts as the user from outside the engine: it waits for the
+app's Win32 window, captures it (PrintWindow), and closes it. A pass requires
+a window whose content is not blank, and an engine exit that reports the
+Activity ran and closed inside AppContainer. Nothing here is mocked: the APK
+is the published build, run by original ART and the Android Framework.
+"""
+import argparse,hashlib,importlib.util,json,platform,shutil,subprocess,tempfile,threading,time,urllib.request
+from pathlib import Path
+
+ROOT=Path(__file__).resolve().parents[1]
+spec=importlib.util.spec_from_file_location('framework_windows_tests',ROOT/'scripts/framework-windows-tests.py')
+tests=importlib.util.module_from_spec(spec);spec.loader.exec_module(tests)
+require,sha=tests.require,tests.sha
+
+def fetch(app,target):
+    last=None
+    for url in app['urls']:
+        try:
+            urllib.request.urlretrieve(url,target)
+            require(target.stat().st_size==app['bytes'] and sha(target)==app['sha256'],'Pinned APK mismatch from '+url)
+            return url
+        except Exception as error:
+            last=error
+    raise last
+
+def distinct_colors(bmp):
+    """Number of distinct 24-bit colours in a BMP from ProductRunUser.capture (sampled)."""
+    data=bmp[54:];return len({data[i:i+3] for i in range(0,len(data)-2,3*7)})
+
+def run(app,engine,runtime,framework,out,ui):
+    apk=out/app['file'];source=fetch(app,apk)
+    root=Path(tempfile.gettempdir())/'AndroDos apps שלום';shutil.rmtree(root,ignore_errors=True)
+    profile='AndroDos.App.'+app['id'];tests.delete_app_profile(profile)
+    record={'id':app['id'],'version_code':app['version_code'],'apk_sha256':app['sha256'],'source':source}
+    started=time.time()
+    proc=subprocess.Popen([str(engine),'run-app',str(runtime),str(apk),str(framework),sha(framework),str(root),app['id']],
+        stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8',errors='replace')
+    output={}
+    readers=[threading.Thread(target=lambda key,stream:output.__setitem__(key,stream.read()),args=(key,stream),daemon=True) for key,stream in [('stdout',proc.stdout),('stderr',proc.stderr)]]
+    for reader in readers:reader.start()
+    try:
+        h=ui.window(900)
+        if h:
+            record['window_seconds']=round(time.time()-started,1);record['window_size']=list(ui.size(h))
+            # The first frame can be a splash or the theme background: keep
+            # capturing until the content settles (two equal captures) or 300 s.
+            frames=[];end=time.time()+300
+            while time.time()<end and proc.poll() is None:
+                time.sleep(10);frame=ui.capture(h);frames.append(frame)
+                if len(frames)>=2 and frames[-1]==frames[-2] and distinct_colors(frame)>2:break
+            if frames:
+                (out/(app['id']+'-window.bmp')).write_bytes(frames[-1])
+                record['frames']=len(frames);record['window_bmp']=hashlib.sha256(frames[-1]).hexdigest();record['colors']=distinct_colors(frames[-1])
+            if proc.poll() is None:ui.close(h)
+        proc.wait(timeout=300)
+    finally:
+        if proc.poll() is None:proc.kill();proc.wait()
+        for reader in readers:reader.join(30)
+        tests.delete_app_profile(profile);shutil.rmtree(root,ignore_errors=True)
+    record['exit']=proc.returncode
+    stderr=output.get('stderr','');(out/(app['id']+'.stderr.log')).write_text(stderr,encoding='utf-8')
+    (out/(app['id']+'.stdout.log')).write_text(output.get('stdout',''),encoding='utf-8')
+    record['lines']=[l for l in stderr.splitlines() if l.startswith(('ANDRODOS_APP','ANDRODOS_ACTIVITY_STAGE','ANDRODOS_FRAMEWORK_STAGE'))]
+    try:proof=json.loads(output.get('stdout','') or 'null')
+    except ValueError:proof=None
+    record['proof']=proof
+    record['passed']=bool(proc.returncode==0 and proof and proof.get('passed') is True and proof.get('app_ran_and_closed') is True
+        and proof.get('appcontainer')==1 and proof.get('host_read')==-5 and record.get('colors',0)>2)
+    return record
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    for n in ['engine','native-build','framework','output']:p.add_argument('--'+n,required=True)
+    p.add_argument('--lock',default=str(ROOT/'art/framework/app-probes.lock.json'))
+    a=p.parse_args();require(platform.system()=='Windows' and platform.machine().lower() in ['amd64','x86_64'],'Actual Windows x64 required')
+    engine=Path(a.engine).resolve();native=Path(a.native_build).resolve();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
+    manifest=json.loads((Path(a.framework)/'report.json').read_text());framework=Path(a.framework).resolve()/manifest['output']['file']
+    require(sha(framework)==manifest['output']['sha256'],'Changed Framework candidate')
+    require((native/'runtime/AndroDosFrameworkResources.dll').exists(),'run-app needs the resource provider (resource_probe)')
+    result={'passed':False,'windows':platform.platform(),'apps':[]}
+    def save():(out/'report.json').write_text(json.dumps(result,indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
+    ui=tests.ProductRunUser()
+    try:
+        for app in json.loads(Path(a.lock).read_text())['apps']:
+            record=run(app,engine,native/'runtime',framework,out,ui);result['apps'].append(record);save()
+            print(json.dumps({'app':record},ensure_ascii=False),flush=True)
+        result['passed']=all(r['passed'] for r in result['apps'])
+    finally:
+        save()
+    require(result['passed'],'Real app run failed: '+', '.join(r['id'] for r in result['apps'] if not r['passed']))
+
+if __name__=='__main__':main()
