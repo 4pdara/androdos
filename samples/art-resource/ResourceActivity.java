@@ -73,6 +73,26 @@ public final class ResourceActivity extends android.app.Activity {
         } catch (java.io.IOException e) {
             // Recorded only when the app can write its own files.
         }
+        // A4: an NDK library through System.loadLibrary (pthreads, mmap,
+        // files in the app's files directory); its result in native.txt.
+        Thread nativeCheck = new Thread(new Runnable() {
+            @Override public void run() {
+                String result;
+                try {
+                    System.loadLibrary("fixturenative");
+                    result = nativeCheck(getFilesDir().getPath());
+                } catch (Throwable t) {
+                    result = "error=" + t.getClass().getName() + ": " + t.getMessage();
+                }
+                try (java.io.FileOutputStream out = openFileOutput("native.txt", MODE_PRIVATE)) {
+                    out.write(String.valueOf(result).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                } catch (java.io.IOException e) {
+                    // Recorded only when the app can write its own files.
+                }
+            }
+        }, "native-check");
+        nativeCheck.setDaemon(true);
+        nativeCheck.start();
         // A7: the network as an app sees it, written to a private file: DNS
         // through InetAddress, a TCP connection through java.net.Socket, then
         // HTTPS through HttpsURLConnection (TLS and certificate checks).
@@ -138,4 +158,6 @@ public final class ResourceActivity extends android.app.Activity {
         network.setDaemon(true);
         network.start();
     }
+
+    private static native String nativeCheck(String directory);
 }

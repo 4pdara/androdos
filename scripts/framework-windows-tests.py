@@ -106,7 +106,7 @@ def product_run(engine,runtime,apk,framework,out):
             # runs 2 and 3 are granted it (--internet). The app records what
             # its own network check got in network.txt.
             internet=number>1;network=files/'network.txt'
-            for stale in [network,files/'paths.txt',files/'network-progress.txt']:
+            for stale in [network,files/'paths.txt',files/'network-progress.txt',files/'native.txt']:
                 if stale.exists():stale.unlink()
             started=time.time()
             proc=subprocess.Popen([str(engine),'run-app',str(runtime),str(apk),str(framework),sha(framework),str(root),app_id]+(['--internet'] if internet else []),
@@ -137,6 +137,9 @@ def product_run(engine,runtime,apk,framework,out):
                 if proc.poll() is None:proc.kill();proc.wait()
                 for reader in readers:reader.join(30)
             record['exit']=proc.returncode
+            # A4 (art/windows/NDK-HOST.md): the fixture's NDK library result,
+            # recorded while the ELF loader is built; required once it lands.
+            native_result=files/'native.txt';record['native']=native_result.read_text(encoding='utf-8',errors='replace') if native_result.exists() else None
             progress=files/'network-progress.txt';record['network_progress']=progress.read_text(encoding='utf-8',errors='replace') if progress.exists() else None
             stderr=output.get('stderr','');(out/('product-run-%d.stderr.log'%number)).write_text(stderr,encoding='utf-8')
             if failure:

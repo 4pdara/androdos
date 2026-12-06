@@ -30,10 +30,18 @@ def main():
     shared=[ROOT/'samples/art-java'/name for name in ['Bootstrap.java','ProbeActivity.java']]
     run(['javac','-source','8','-target','8','-classpath',android,'-d',classes,*sorted(source.glob('*.java')),*shared,*sorted(generated.rglob('*.java'))],'javac')
     dex=out/'dex';dex.mkdir();run([tools/'d8','--min-api','26','--lib',android,'--output',dex,*sorted(classes.rglob('*.class'))],'d8')
+    # A4 (art/windows/NDK-HOST.md): an NDK library built with the official
+    # NDK for x86_64, stored uncompressed as the platform's installer expects.
+    ndks=sorted((sdk/'ndk').glob('*/toolchains/llvm/prebuilt/linux-x86_64'))
+    if not ndks:raise ValueError('Official Android NDK required')
+    native=out/'lib/x86_64';native.mkdir(parents=True)
+    versions_ndk=run([ndks[-1]/'bin/clang','--version'],'version-ndk-clang')
+    run([ndks[-1]/'bin/clang','--target=x86_64-linux-android26','-shared','-fPIC','-O2','-Wall','-Werror','-o',native/'libfixturenative.so',source/'jni/fixturenative.c'],'ndk-fixturenative')
     with zipfile.ZipFile(unsigned,'a',zipfile.ZIP_DEFLATED) as z:z.writestr('classes.dex',(dex/'classes.dex').read_bytes())
+    with zipfile.ZipFile(unsigned,'a',zipfile.ZIP_STORED) as z:z.write(native/'libfixturenative.so','lib/x86_64/libfixturenative.so')
     with zipfile.ZipFile(unsigned) as z:
         if not all(name in z.namelist() for name in ['AndroidManifest.xml','classes.dex','resources.arsc']):raise ValueError('Missing genuine APK payload')
-    aligned=out/'aligned.apk';run([tools/'zipalign','-f','4',unsigned,aligned],'zipalign')
+    aligned=out/'aligned.apk';run([tools/'zipalign','-f','-p','4',unsigned,aligned],'zipalign')
     key=out/'temporary-resource-fixture-key.p12';atexit.register(key.unlink,missing_ok=True)
     run(['keytool','-genkeypair','-keystore',key,'-storetype','PKCS12','-alias','fixture','-storepass','androdos-fixture-only','-keypass','androdos-fixture-only','-keyalg','RSA','-keysize','2048','-validity','3650','-dname','CN=AndroDos Resource Development Fixture'],'keytool')
     apk=out/'resource-fixture.apk'
@@ -42,7 +50,7 @@ def main():
     if 'Verified using v2 scheme (APK Signature Scheme v2): true' not in verification:raise ValueError('Official APK v2 verification required')
     certs={v.replace(':','').lower() for v in re.findall(r'certificate\s+SHA-256\s+digest:\s*([0-9a-fA-F:]{64,95})',verification,re.I)}
     if len(certs)!=1 or len(next(iter(certs)))!=64:raise ValueError('Unambiguous fixture signer required')
-    report={'official_apk_v2_verified':True,'certificate_sha256':next(iter(certs)),'apk':{'file':apk.name,'bytes':apk.stat().st_size,'sha256':sha(apk)},'package':'com.androdos.resourcefixture','activity':'com.androdos.resourcefixture.ResourceActivity','resources_compiled':True,'art_vm_created':False,'java_executed':False,'lifecycle_called':False,'ui_verified':False,'input_verified':False,'versions':versions,'steps':steps,'sources':[{'file':str(f.relative_to(source)),'sha256':sha(f)} for f in sorted(source.rglob('*')) if f.is_file()]}
+    report={'official_apk_v2_verified':True,'certificate_sha256':next(iter(certs)),'apk':{'file':apk.name,'bytes':apk.stat().st_size,'sha256':sha(apk)},'package':'com.androdos.resourcefixture','activity':'com.androdos.resourcefixture.ResourceActivity','resources_compiled':True,'art_vm_created':False,'java_executed':False,'lifecycle_called':False,'ui_verified':False,'input_verified':False,'versions':dict(versions,ndk_clang=versions_ndk),'native_libraries':[{'file':'lib/x86_64/libfixturenative.so','sha256':sha(native/'libfixturenative.so')}],'steps':steps,'sources':[{'file':str(f.relative_to(source)),'sha256':sha(f)} for f in sorted(source.rglob('*')) if f.is_file()]}
     if font_data:report['font_data']=font_data
     report['shared_fixture_sources']=[{'file':str(f.relative_to(ROOT)),'sha256':sha(f)} for f in shared]
     (out/'report.json').write_text(json.dumps(report,indent=2)+'\n');key.unlink();print(json.dumps(report['apk']))

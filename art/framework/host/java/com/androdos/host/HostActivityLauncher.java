@@ -113,6 +113,54 @@ public final class HostActivityLauncher {
      * Activity and registers {@code permissionmgr}, {@code package},
      * {@code activity_task} and {@code display}. Must run on the main thread with the main Looper prepared.
      */
+    /**
+     * Extracts {@code lib/<abi>/*.so} of the APK for the first supported ABI
+     * it has (the device's primary ABI first) into {@code directory}, as the
+     * package installer does for apps that extract native libraries. Plain
+     * file names only; existing copies are replaced.
+     */
+    private static void extractNativeLibraries(String apkPath, String directory) throws java.io.IOException {
+        String[] abis = android.os.Build.SUPPORTED_ABIS != null && android.os.Build.SUPPORTED_ABIS.length > 0
+                ? android.os.Build.SUPPORTED_ABIS : new String[] {"x86_64"};
+        try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(apkPath)) {
+            for (String abi : abis) {
+                String prefix = "lib/" + abi + "/";
+                java.util.List<java.util.zip.ZipEntry> found = new java.util.ArrayList<>();
+                for (java.util.Enumeration<? extends java.util.zip.ZipEntry> e = zip.entries(); e.hasMoreElements(); ) {
+                    java.util.zip.ZipEntry entry = e.nextElement();
+                    String name = entry.getName();
+                    if (!entry.isDirectory() && name.startsWith(prefix) && name.endsWith(".so")
+                            && name.indexOf('/', prefix.length()) < 0 && name.length() > prefix.length() + 3) {
+                        found.add(entry);
+                    }
+                }
+                if (found.isEmpty()) {
+                    continue;
+                }
+                File target = new File(directory);
+                try {
+                    android.system.Os.mkdir(target.getPath(), 0700);
+                } catch (android.system.ErrnoException e) {
+                    if (e.errno != android.system.OsConstants.EEXIST) {
+                        throw new java.io.IOException("Cannot create " + target, e);
+                    }
+                }
+                for (java.util.zip.ZipEntry entry : found) {
+                    File file = new File(target, entry.getName().substring(prefix.length()));
+                    try (java.io.InputStream in = zip.getInputStream(entry);
+                         java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {
+                        byte[] buffer = new byte[65536];
+                        for (int n; (n = in.read(buffer)) > 0; ) {
+                            out.write(buffer, 0, n);
+                        }
+                    }
+                }
+                HostLog.record("installer.nativeLibraries " + abi + " " + found.size());
+                return;
+            }
+        }
+    }
+
     public static void prepare(String apkPath, String dataDirectory, boolean presentWindows) throws Exception {
         synchronized (LOCK) {
             windows = presentWindows;
@@ -166,6 +214,9 @@ public final class HostActivityLauncher {
                     }
                 }
             }
+            // The installer's part (A4, art/windows/NDK-HOST.md): the APK's
+            // native libraries for this machine's ABI go to nativeLibraryDir.
+            extractNativeLibraries(apkPath, app.nativeLibraryDir);
             // Platform policy until A5 (GPU through ANGLE): no hardware renderer.
             // The original Framework then draws windows in software through
             // Surface.lockCanvas, as on devices without accelerated rendering.
