@@ -419,6 +419,8 @@ SYSV int* app_errno_location(){return &app_errno;}
 SYSV void app_abort(){std::fputs("ANDRODOS_APP_NATIVE abort\n",stderr);std::fflush(stderr);TerminateProcess(GetCurrentProcess(),134);}
 SYSV void app_stack_chk_fail(){std::fputs("ANDRODOS_APP_NATIVE stack corruption detected\n",stderr);std::fflush(stderr);TerminateProcess(GetCurrentProcess(),134);}
 SYSV int app_cxa_atexit(void*,void*,void*){return 0;}  // libraries stay loaded for the process
+// fork handlers: the app process never forks (no zygote), so none ever run.
+SYSV int app_register_atfork(void*,void*,void*,void*){return 0;}
 SYSV void app_cxa_finalize(void*){}
 SYSV int app_getpid(){return static_cast<int>(GetCurrentProcessId());}
 SYSV int app_gettid(){return static_cast<int>(GetCurrentThreadId());}
@@ -494,7 +496,7 @@ const ImportEntry kImports[]={
     ENTRY("pthread_once",app_pthread_once),ENTRY("pthread_key_create",app_key_create),ENTRY("pthread_key_delete",app_key_delete),
     ENTRY("pthread_getspecific",app_getspecific),ENTRY("pthread_setspecific",app_setspecific),
     ENTRY("__errno",app_errno_location),ENTRY("abort",app_abort),ENTRY("__stack_chk_fail",app_stack_chk_fail),
-    ENTRY("__cxa_atexit",app_cxa_atexit),ENTRY("__cxa_finalize",app_cxa_finalize),
+    ENTRY("__cxa_atexit",app_cxa_atexit),ENTRY("__register_atfork",app_register_atfork),ENTRY("pthread_atfork",app_register_atfork),ENTRY("__cxa_finalize",app_cxa_finalize),
     ENTRY("getpid",app_getpid),ENTRY("gettid",app_gettid),ENTRY("sysconf",app_sysconf),ENTRY("clock_gettime",app_clock_gettime),
     ENTRY("nanosleep",app_nanosleep),ENTRY("usleep",app_usleep),ENTRY("sleep",app_sleep),ENTRY("time",app_time),
     ENTRY("getenv",app_getenv),ENTRY("sched_yield",app_sched_yield),
@@ -566,12 +568,17 @@ size_t rewrite_canary(unsigned char* code,size_t size,uint64_t* canary) {
 }
 Library* load(const std::wstring& path,const std::wstring& directory,const std::string& name,int depth);
 bool fail_load(const std::string& message){loader_error=message;return false;}
+thread_local bool missing_imports=false;
 void* resolve(Library& library,const char* name,bool weak,bool& okay) {
     for(Library* dependency:library.dependencies)
         if(const auto* s=find_symbol(*dependency,name))return dependency->base+s->st_value-dependency->min_vaddr;
     if(const auto* s=find_symbol(library,name))return library.base+s->st_value-library.min_vaddr;
     if(void* address=system_import(name))return address;
-    if(!weak){okay=false;if(loader_error.empty())loader_error=std::string("unimplemented import ")+name;}
+    if(!weak) {
+        okay=false;
+        if(loader_error.empty())loader_error="unimplemented imports:";
+        if(loader_error.size()<300)loader_error+=std::string(" ")+name;
+    }
     return nullptr;
 }
 bool relocate(Library& library,uint64_t offset,uint32_t type,uint32_t symbol,int64_t addend) {
@@ -586,7 +593,8 @@ bool relocate(Library& library,uint64_t offset,uint32_t type,uint32_t symbol,int
         const auto& s=library.symtab[symbol];bool okay=true;
         void* address=s.st_shndx!=SHN_UNDEF?library.base+s.st_value-library.min_vaddr:
             resolve(library,library.strtab+s.st_name,ELF64_ST_BIND(s.st_info)==STB_WEAK,okay);
-        if(!okay)return false;
+        // A missing import is collected; the load fails after all relocations.
+        if(!okay){missing_imports=true;return true;}
         value=reinterpret_cast<uint64_t>(address)+(type==kType64?addend:0);break;}
     default:return fail_load("unsupported relocation type "+std::to_string(type));
     }
@@ -698,6 +706,7 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
         }
         if(!okay){if(loader_error.empty())fail_load("bad packed relocations");return nullptr;}
     }
+    if(missing_imports)return nullptr;
     // The canary rewrite, then segment protections.
     size_t rewritten=0;
     for(const auto& ph:phdrs)if(ph.p_type==PT_LOAD && (ph.p_flags&PF_X))
@@ -726,8 +735,11 @@ extern "C" void* AndroDosAppElfOpen(const wchar_t* path,char* error,size_t error
         const std::wstring directory=slash==std::wstring::npos?L".":full.substr(0,slash);
         const std::wstring file=slash==std::wstring::npos?full:full.substr(slash+1);
         std::string name;for(wchar_t c:file)name.push_back(c<0x80?static_cast<char>(c):'?');
-        std::lock_guard<std::mutex> guard(loader_lock);loader_error.clear();
+        std::lock_guard<std::mutex> guard(loader_lock);loader_error.clear();missing_imports=false;
+        const size_t before=libraries.size();
         Library* library=load(full,directory,name,0);
+        // A failed load leaves no half-loaded library behind for a later call.
+        if(!library)libraries.resize(before);
         if(!library && error && error_size)std::snprintf(error,error_size,"%s",loader_error.c_str());
         if(!library){std::fprintf(stderr,"ANDRODOS_APP_NATIVE failed %s: %s\n",name.c_str(),loader_error.c_str());std::fflush(stderr);}
         return library;
