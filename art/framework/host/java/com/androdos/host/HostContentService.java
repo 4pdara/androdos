@@ -75,7 +75,11 @@ final class HostContentService extends IContentService.Default {
             throw new IllegalArgumentException("You must pass a valid observer");
         }
         synchronized (observers) {
-            observers.removeIf(r -> r.observer.asBinder() == observer.asBinder());
+            for (int i = observers.size() - 1; i >= 0; i--) {
+                if (observers.get(i).observer.asBinder() == observer.asBinder()) {
+                    observers.remove(i);
+                }
+            }
         }
     }
 
