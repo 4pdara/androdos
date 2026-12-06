@@ -11,6 +11,28 @@ After `docs/STRATEGY-REVIEW-2026-12-05.md`, the owner decided to run **both**:
 The owner wants a light product with smooth app behavior and no complicated
 setup. Do not reopen the direction without the owner.
 
+## Owner answers — 6 December 2026 (scope questions)
+
+- **Apps:** WhatsApp; Israeli banking apps (Hapoalim, Mizrahi, Pagi,
+  Discount and others) working and secure; games light and heavy; Waze
+  (navigation must work well); Chrome. A matrix of 20-30 apps of all kinds.
+- **Architectures:** ARM, x86 and x64 apps all wanted.
+- **Users:** public distribution; paid Windows code signing not required,
+  everything else release-ready.
+- **Languages:** Hebrew, English, French for now (no CJK font needed now).
+- **Google services:** full support wanted.
+- **Store:** an own store besides Google's.
+- **Reference machine:** the owner's PC, available from 7 December (real
+  Windows restart and faster debugging).
+- **Constraints told to the owner (to be decided with him):** banking apps
+  commonly require Play Integrity device attestation, which a non-certified
+  environment does not pass and which AndroDos will not bypass; Google's
+  apps and services are licensed to certified devices, so the lawful options
+  are microG-style open services or users' own installs; APKMirror's terms do
+  not permit scraping or redistribution, and copying Google Play's look and
+  branding is not allowed, so the store needs permitted sources and its own
+  design; ARM apps on x64 Windows need binary translation (large work, slower).
+
 ## Owner decisions and state — later on 5 December 2026
 
 - **Win.apk removed.** It belonged to a third party (israel2176) and is not part of
