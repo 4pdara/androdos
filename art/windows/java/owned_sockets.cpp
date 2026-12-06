@@ -6,7 +6,9 @@
 // fcntl/ioctl for non-blocking connects and available(), getsockname,
 // getpeername, android_getaddrinfo, getnameinfo, inet_pton), the OpenJDK
 // socket stream natives (SocketInputStream.socketRead0,
-// SocketOutputStream.socketWrite0) and FileDescriptor.isSocket.
+// SocketOutputStream.socketWrite0) and FileDescriptor.isSocket. socketpair
+// (AF_UNIX stream pairs, in process) and dup2 over socket numbers give
+// PlainSocketImpl its close marker.
 //
 // Java passes Linux values (OsConstants: AF_INET6 is 10, SOL_SOCKET is 1,
 // POLLOUT is 4, ...): each is translated to its Winsock counterpart, and
@@ -22,7 +24,10 @@
 #include <nativehelper/jni_macros.h>
 #include <nativehelper/ScopedPrimitiveArray.h>
 #include "ScopedBytes.h"
+#include <algorithm>
 #include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -37,15 +42,30 @@ namespace {
 // Linux MSG_DONTWAIT and MSG_NOSIGNAL (not in OsConstants).
 constexpr jint kLinuxMsgDontWait=0x40,kLinuxMsgNoSignal=0x4000;
 
+// A connected UNIX-domain stream pair (socketpair): Winsock has none, so both
+// ends live in this process. data[i] holds what end i reads.
+struct Local {
+    std::mutex lock;std::condition_variable changed;
+    std::string data[2];bool read_shut[2]{},write_shut[2]{},closed[2]{};
+    static constexpr size_t kCapacity=262144;
+};
 struct Socket {
     std::atomic<SOCKET> handle{INVALID_SOCKET};
     int family=AF_INET;
     std::atomic<bool> nonblocking{false};
-    std::atomic<jlong> owner{0};  // fdsan owner tag, as for owned files
-    ~Socket(){SOCKET s=handle.exchange(INVALID_SOCKET);if(s!=INVALID_SOCKET)closesocket(s);}
+    std::shared_ptr<Local> local;int side=0;  // socketpair ends
+    void close_local() {
+        if(!local)return;
+        {std::lock_guard<std::mutex> guard(local->lock);local->closed[side]=true;}
+        local->changed.notify_all();
+    }
+    ~Socket(){SOCKET s=handle.exchange(INVALID_SOCKET);if(s!=INVALID_SOCKET)closesocket(s);close_local();}
 };
 std::mutex table_lock;
 std::unordered_map<jint,std::shared_ptr<Socket>> table;
+// fdsan owner tags belong to descriptor numbers (bionic keeps a tag per fd,
+// and dup2 does not move it), not to the socket a number refers to.
+std::unordered_map<jint,jlong> owners;
 // Apart from owned files' descriptor numbers (which start at 64).
 jint next_id=0x40000000;
 constexpr size_t kMaxSockets=1024;
@@ -96,8 +116,55 @@ std::shared_ptr<Socket> find(jint id) {
 std::shared_ptr<Socket> lookup(JNIEnv* env,jobject fd,const char* operation,SOCKET& handle) {
     const jint id=descriptor_of(env,fd);if(env->ExceptionCheck())return nullptr;
     auto s=find(id);handle=s?s->handle.load():INVALID_SOCKET;
-    if(!s || handle==INVALID_SOCKET){adr_java::errno_exception(env,operation,kEBADF);return nullptr;}
+    if(!s || (handle==INVALID_SOCKET && !s->local)){adr_java::errno_exception(env,operation,kEBADF);return nullptr;}
     return s;
+}
+// socketpair ends: reads wait for data or end of stream, writes go to the
+// peer's buffer. Results are byte counts, 0 at end of stream, or -errno.
+int local_read(Socket& s,char* data,int count,bool nonblocking,bool peek,jint timeout_ms=0) {
+    auto& l=*s.local;const int me=s.side,peer=1-me;
+    std::unique_lock<std::mutex> guard(l.lock);
+    auto ready=[&]{return l.closed[me] || !l.data[me].empty() || l.read_shut[me] || l.write_shut[peer] || l.closed[peer];};
+    if(!ready()) {
+        if(nonblocking)return -kEAGAIN;
+        if(timeout_ms>0){if(!l.changed.wait_for(guard,std::chrono::milliseconds(timeout_ms),ready))return -kETIMEDOUT;}
+        else l.changed.wait(guard,ready);
+    }
+    if(l.closed[me])return -kEBADF;
+    if(l.data[me].empty() || l.read_shut[me])return 0;
+    const int n=static_cast<int>(std::min<size_t>(l.data[me].size(),static_cast<size_t>(std::max(count,0))));
+    std::memcpy(data,l.data[me].data(),static_cast<size_t>(n));
+    if(!peek){l.data[me].erase(0,static_cast<size_t>(n));guard.unlock();l.changed.notify_all();}
+    return n;
+}
+int local_write(Socket& s,const char* data,int count,bool nonblocking) {
+    auto& l=*s.local;const int me=s.side,peer=1-me;
+    std::unique_lock<std::mutex> guard(l.lock);
+    auto ready=[&]{return l.closed[me] || l.write_shut[me] || l.closed[peer] || l.read_shut[peer] || l.data[peer].size()<Local::kCapacity;};
+    if(!ready()){if(nonblocking)return -kEAGAIN;l.changed.wait(guard,ready);}
+    if(l.closed[me])return -kEBADF;
+    if(l.write_shut[me] || l.closed[peer] || l.read_shut[peer])return -kEPIPE;
+    const int n=static_cast<int>(std::min<size_t>(Local::kCapacity-l.data[peer].size(),static_cast<size_t>(std::max(count,0))));
+    l.data[peer].append(data,static_cast<size_t>(n));guard.unlock();l.changed.notify_all();
+    return n;
+}
+jshort local_events(Socket& s,jshort events) {
+    auto& l=*s.local;const int me=s.side,peer=1-me;
+    std::lock_guard<std::mutex> guard(l.lock);jshort out=0;
+    const bool end=l.read_shut[me] || l.write_shut[peer] || l.closed[peer];
+    if((events&kPOLLIN) && (!l.data[me].empty() || end))out|=static_cast<jshort>(kPOLLIN);
+    const bool broken=l.write_shut[me] || l.closed[peer] || l.read_shut[peer];
+    if((events&kPOLLOUT) && (broken || l.data[peer].size()<Local::kCapacity))out|=static_cast<jshort>(kPOLLOUT);
+    if(broken && end)out|=static_cast<jshort>(kPOLLHUP);
+    if(l.closed[me])out=static_cast<jshort>(kPOLLNVAL);
+    return out;
+}
+// Closes a socket no descriptor number refers to any more (dup2 can make
+// several numbers share one): threads blocked on it return.
+void release_unreferenced(const std::shared_ptr<Socket>& s) {
+    {std::lock_guard<std::mutex> guard(table_lock);for(auto& [id,other]:table)if(other==s)return;}
+    SOCKET handle=s->handle.exchange(INVALID_SOCKET);if(handle!=INVALID_SOCKET)closesocket(handle);
+    s->close_local();
 }
 jobject new_descriptor(JNIEnv* env,std::shared_ptr<Socket> s) {
     auto type=env->FindClass("java/io/FileDescriptor");if(!type)return nullptr;
@@ -263,6 +330,12 @@ bool would_block(SOCKET handle,jint flags,short events) {
 jint send_bytes(JNIEnv* env,jobject fd,jobject buffer,jint offset,jint count,jint flags,const sockaddr_storage* to,int length) {
     SOCKET handle;auto s=lookup(env,fd,"sendto",handle);if(!s)return -1;
     ScopedBytesRO bytes(env,buffer);if(!bytes.get())return -1;
+    if(s->local) {
+        if(to){adr_java::errno_exception(env,"sendto",kEISCONN);return -1;}
+        const int n=local_write(*s,reinterpret_cast<const char*>(bytes.get())+offset,count,s->nonblocking || (flags&kLinuxMsgDontWait));
+        if(n<0){adr_java::errno_exception(env,"sendto",-n);return -1;}
+        return n;
+    }
     if(would_block(handle,flags,POLLWRNORM)){adr_java::errno_exception(env,"sendto",kEAGAIN);return -1;}
     const char* data=reinterpret_cast<const char*>(bytes.get())+offset;
     const int sent=to?sendto(handle,data,count,windows_flags(flags),reinterpret_cast<const sockaddr*>(to),length)
@@ -286,6 +359,11 @@ jint Linux_sendtoBytesSocketAddress(JNIEnv* env,jobject,jobject fd,jobject buffe
 jint Linux_recvfromBytes(JNIEnv* env,jobject,jobject fd,jobject buffer,jint offset,jint count,jint flags,jobject source) {
     SOCKET handle;auto s=lookup(env,fd,"recvfrom",handle);if(!s)return -1;
     ScopedBytesRW bytes(env,buffer);if(!bytes.get())return -1;
+    if(s->local) {
+        const int n=local_read(*s,reinterpret_cast<char*>(bytes.get())+offset,count,s->nonblocking || (flags&kLinuxMsgDontWait),(flags&kMSG_PEEK)!=0);
+        if(n<0){adr_java::errno_exception(env,"recvfrom",-n);return -1;}
+        return n;
+    }
     if(would_block(handle,flags,POLLRDNORM)){adr_java::errno_exception(env,"recvfrom",kEAGAIN);return -1;}
     sockaddr_storage ss{};int length=sizeof(ss);
     char* data=reinterpret_cast<char*>(bytes.get())+offset;
@@ -297,6 +375,12 @@ jint Linux_recvfromBytes(JNIEnv* env,jobject,jobject fd,jobject buffer,jint offs
 }
 void Linux_shutdown(JNIEnv* env,jobject,jobject fd,jint how) {
     SOCKET handle;auto s=lookup(env,fd,"shutdown",handle);if(!s)return;
+    if(s->local) {
+        {std::lock_guard<std::mutex> guard(s->local->lock);
+         if(how!=kSHUT_WR)s->local->read_shut[s->side]=true;
+         if(how!=kSHUT_RD)s->local->write_shut[s->side]=true;}
+        s->local->changed.notify_all();return;
+    }
     const int windows=how==kSHUT_RD?SD_RECEIVE:how==kSHUT_WR?SD_SEND:SD_BOTH;
     if(shutdown(handle,windows)!=0)wsa_exception(env,"shutdown");
 }
@@ -393,6 +477,7 @@ jint Linux_fcntlInt(JNIEnv* env,jobject,jobject fd,jint cmd,jint arg) {
     SOCKET handle;auto s=lookup(env,fd,"fcntl",handle);if(!s)return -1;
     if(cmd==kF_SETFL) {
         u_long on=(arg&kO_NONBLOCK)?1:0;
+        if(s->local){s->nonblocking=on!=0;return 0;}
         if(ioctlsocket(handle,FIONBIO,&on)!=0){wsa_exception(env,"fcntl");return -1;}
         s->nonblocking=on!=0;return 0;
     }
@@ -402,6 +487,7 @@ jint Linux_fcntlInt(JNIEnv* env,jobject,jobject fd,jint cmd,jint arg) {
 jint Linux_ioctlInt(JNIEnv* env,jobject,jobject fd,jint cmd) {
     SOCKET handle;auto s=lookup(env,fd,"ioctl",handle);if(!s)return -1;
     if(cmd!=kFIONREAD){adr_java::errno_exception(env,"ioctl",kEINVAL);return -1;}
+    if(s->local){std::lock_guard<std::mutex> guard(s->local->lock);return static_cast<jint>(s->local->data[s->side].size());}
     u_long available=0;if(ioctlsocket(handle,FIONREAD,&available)!=0){wsa_exception(env,"ioctl");return -1;}
     return static_cast<jint>(available);
 }
@@ -413,12 +499,14 @@ jint Linux_poll(JNIEnv* env,jobject,jobjectArray fds,jint timeout) {
     if(!fd_field || !events_field || !revents_field)return -1;
     const jsize count=fds?env->GetArrayLength(fds):0;
     std::vector<WSAPOLLFD> polled;std::vector<jsize> index;std::vector<std::shared_ptr<Socket>> held;
+    std::vector<std::pair<jsize,std::pair<std::shared_ptr<Socket>,jshort>>> locals;
     jint invalid=0;
     for(jsize i=0;i<count;++i) {
         auto item=env->GetObjectArrayElement(fds,i);if(!item)continue;
         auto fd=env->GetObjectField(item,fd_field);const jshort events=env->GetShortField(item,events_field);
         auto s=fd?find(descriptor_of(env,fd)):nullptr;SOCKET handle=s?s->handle.load():INVALID_SOCKET;
-        if(handle==INVALID_SOCKET){env->SetShortField(item,revents_field,static_cast<jshort>(kPOLLNVAL));++invalid;}
+        if(s && s->local){locals.push_back({i,{s,events}});env->SetShortField(item,revents_field,0);}
+        else if(handle==INVALID_SOCKET){env->SetShortField(item,revents_field,static_cast<jshort>(kPOLLNVAL));++invalid;}
         else {
             SHORT wanted=0;
             if(events&kPOLLIN)wanted|=POLLRDNORM;
@@ -430,9 +518,29 @@ jint Linux_poll(JNIEnv* env,jobject,jobjectArray fds,jint timeout) {
         if(fd)env->DeleteLocalRef(fd);env->DeleteLocalRef(item);
     }
     if(invalid)return invalid;
-    if(polled.empty()){if(timeout>0)Sleep(static_cast<DWORD>(timeout));return 0;}
-    const int ready=WSAPoll(polled.data(),static_cast<ULONG>(polled.size()),timeout);
-    if(ready==SOCKET_ERROR){wsa_exception(env,"poll");return -1;}
+    // socketpair ends are checked in slices between Winsock polls.
+    const auto deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(timeout>0?timeout:0);
+    int ready=0;
+    for(;;) {
+        int local_ready=0;
+        for(auto& [i,entry]:locals) {
+            const jshort out=local_events(*entry.first,entry.second);
+            if(out){auto item=env->GetObjectArrayElement(fds,i);env->SetShortField(item,revents_field,out);env->DeleteLocalRef(item);++local_ready;}
+        }
+        int slice;
+        if(local_ready)slice=0;
+        else if(locals.empty())slice=timeout;
+        else if(timeout<0)slice=20;
+        else slice=static_cast<int>(std::clamp<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(deadline-std::chrono::steady_clock::now()).count(),0,20));
+        int polled_ready=0;
+        if(!polled.empty()) {
+            polled_ready=WSAPoll(polled.data(),static_cast<ULONG>(polled.size()),slice);
+            if(polled_ready==SOCKET_ERROR){wsa_exception(env,"poll");return -1;}
+        } else if(slice>0)Sleep(static_cast<DWORD>(slice));
+        if(polled_ready || local_ready || locals.empty() || (timeout>=0 && std::chrono::steady_clock::now()>=deadline)) {
+            ready=polled_ready+local_ready;break;
+        }
+    }
     for(size_t k=0;k<polled.size();++k) {
         const SHORT r=polled[k].revents;jshort out=0;
         if(r&(POLLRDNORM|POLLRDBAND))out|=static_cast<jshort>(kPOLLIN);
@@ -522,6 +630,16 @@ void socket_exception(JNIEnv* env,const char* type,const char* message) {
 jint SocketInputStream_socketRead0(JNIEnv* env,jobject,jobject fd,jbyteArray data,jint offset,jint length,jint timeout) {
     const jint id=descriptor_of(env,fd);if(env->ExceptionCheck())return -1;
     auto s=find(id);SOCKET handle=s?s->handle.load():INVALID_SOCKET;
+    if(s && s->local) {
+        if(length<=0)return 0;
+        std::vector<char> buffer(static_cast<size_t>(std::min<jint>(length,65536)));
+        const int n=local_read(*s,buffer.data(),static_cast<int>(buffer.size()),false,false,timeout);
+        if(n==-kETIMEDOUT){socket_exception(env,"java/net/SocketTimeoutException","Read timed out");return -1;}
+        if(n<0){socket_exception(env,"java/net/SocketException","Socket closed");return -1;}
+        if(n==0)return -1;
+        env->SetByteArrayRegion(data,offset,n,reinterpret_cast<const jbyte*>(buffer.data()));
+        return n;
+    }
     if(handle==INVALID_SOCKET){socket_exception(env,"java/net/SocketException","Socket closed");return -1;}
     if(length<=0)return 0;
     if(timeout>0) {
@@ -546,9 +664,17 @@ jint SocketInputStream_socketRead0(JNIEnv* env,jobject,jobject fd,jbyteArray dat
 void SocketOutputStream_socketWrite0(JNIEnv* env,jobject,jobject fd,jbyteArray data,jint offset,jint length) {
     const jint id=descriptor_of(env,fd);if(env->ExceptionCheck())return;
     auto s=find(id);SOCKET handle=s?s->handle.load():INVALID_SOCKET;
-    if(handle==INVALID_SOCKET){socket_exception(env,"java/net/SocketException","Socket closed");return;}
+    if(!s || (handle==INVALID_SOCKET && !s->local)){socket_exception(env,"java/net/SocketException","Socket closed");return;}
     std::vector<char> buffer(static_cast<size_t>(std::max<jint>(length,0)));
     if(length>0)env->GetByteArrayRegion(data,offset,length,reinterpret_cast<jbyte*>(buffer.data()));
+    if(s->local) {
+        for(size_t done=0;done<buffer.size();) {
+            const int n=local_write(*s,buffer.data()+done,static_cast<int>(buffer.size()-done),false);
+            if(n<0){socket_exception(env,"java/net/SocketException",n==-kEPIPE?"Broken pipe":"Socket closed");return;}
+            done+=static_cast<size_t>(n);
+        }
+        return;
+    }
     for(size_t done=0;done<buffer.size();) {
         const int sent=send(handle,buffer.data()+done,static_cast<int>(buffer.size()-done),0);
         if(sent==SOCKET_ERROR) {
@@ -560,9 +686,42 @@ void SocketOutputStream_socketWrite0(JNIEnv* env,jobject,jobject fd,jbyteArray d
         done+=static_cast<size_t>(sent);
     }
 }
-// UNIX-domain socket pairs are not offered (Winsock has no socketpair):
-// the error callers handle (PlainSocketImpl's close marker falls back).
-void Linux_socketpair(JNIEnv* env,jobject,jint,jint,jint,jobject,jobject){adr_java::errno_exception(env,"socketpair",kEAFNOSUPPORT);}
+// socketpair(AF_UNIX, SOCK_STREAM): two connected in-process stream ends.
+// PlainSocketImpl closes a socket by dup2-ing such an end over it (the
+// "marker" keeps the number valid until every thread is done with it).
+void Linux_socketpair(JNIEnv* env,jobject,jint domain,jint type,jint protocol,jobject fd1,jobject fd2) {
+    if(domain!=kAF_UNIX){adr_java::errno_exception(env,"socketpair",kEAFNOSUPPORT);return;}
+    if((type&~(kSOCK_NONBLOCK|kSOCK_CLOEXEC))!=kSOCK_STREAM || protocol!=0){adr_java::errno_exception(env,"socketpair",kEOPNOTSUPP);return;}
+    if(!fd1 || !fd2){jniThrowNullPointerException(env,"file descriptor");return;}
+    auto pair=std::make_shared<Local>();std::shared_ptr<Socket> ends[2];
+    for(int i=0;i<2;++i){ends[i]=std::make_shared<Socket>();ends[i]->family=AF_UNIX;ends[i]->local=pair;ends[i]->side=i;ends[i]->nonblocking=(type&kSOCK_NONBLOCK)!=0;}
+    jint ids[2]{};
+    {std::lock_guard<std::mutex> guard(table_lock);
+     if(table.size()+2>kMaxSockets){adr_java::errno_exception(env,"socketpair",kEMFILE);return;}
+     for(int i=0;i<2;++i){ids[i]=next_id++;table.emplace(ids[i],ends[i]);}}
+    auto type_class=env->GetObjectClass(fd1);auto field=env->GetFieldID(type_class,"descriptor","I");env->DeleteLocalRef(type_class);
+    if(!field)return;
+    env->SetIntField(fd1,field,ids[0]);env->SetIntField(fd2,field,ids[1]);
+}
+// dup2 for socket numbers: newFd then refers to oldFd's socket. The socket
+// newFd referred to is closed once no number refers to it (threads blocked
+// on it return). newFd keeps its fdsan tag, as on bionic.
+jobject Linux_dup2(JNIEnv* env,jobject,jobject old_fd,jint new_fd) {
+    const jint old_id=descriptor_of(env,old_fd);if(env->ExceptionCheck())return nullptr;
+    auto s=find(old_id);
+    if(!s || new_fd<0x40000000){adr_java::errno_exception(env,"dup2",kEBADF);return nullptr;}
+    std::shared_ptr<Socket> replaced;
+    {std::lock_guard<std::mutex> guard(table_lock);
+     auto it=table.find(new_fd);
+     if(it==table.end() && table.size()>=kMaxSockets){adr_java::errno_exception(env,"dup2",kEMFILE);return nullptr;}
+     if(it!=table.end()){replaced=it->second;it->second=s;}else table.emplace(new_fd,s);}
+    if(replaced && replaced!=s)release_unreferenced(replaced);
+    auto type=env->FindClass("java/io/FileDescriptor");if(!type)return nullptr;
+    auto constructor=env->GetMethodID(type,"<init>","()V");auto field=env->GetFieldID(type,"descriptor","I");
+    jobject result=constructor && field?env->NewObject(type,constructor):nullptr;env->DeleteLocalRef(type);
+    if(result)env->SetIntField(result,field,new_fd);
+    return result;
+}
 jboolean FileDescriptor_isSocket(JNIEnv*,jclass,jint descriptor){return find(descriptor)?JNI_TRUE:JNI_FALSE;}
 
 JNINativeMethod linux_methods[]={
@@ -592,7 +751,8 @@ JNINativeMethod linux_methods[]={
     MAKE_JNI_NATIVE_METHOD("android_getaddrinfo","(Ljava/lang/String;Landroid/system/StructAddrinfo;I)[Ljava/net/InetAddress;",Linux_android_getaddrinfo),
     MAKE_JNI_NATIVE_METHOD("getnameinfo","(Ljava/net/InetAddress;I)Ljava/lang/String;",Linux_getnameinfo),
     MAKE_JNI_NATIVE_METHOD("inet_pton","(ILjava/lang/String;)Ljava/net/InetAddress;",Linux_inet_pton),
-    MAKE_JNI_NATIVE_METHOD("socketpair","(IIILjava/io/FileDescriptor;Ljava/io/FileDescriptor;)V",Linux_socketpair)
+    MAKE_JNI_NATIVE_METHOD("socketpair","(IIILjava/io/FileDescriptor;Ljava/io/FileDescriptor;)V",Linux_socketpair),
+    MAKE_JNI_NATIVE_METHOD("dup2","(Ljava/io/FileDescriptor;I)Ljava/io/FileDescriptor;",Linux_dup2)
 };
 }
 
@@ -600,20 +760,20 @@ JNINativeMethod linux_methods[]={
 // (threads blocked on it return), true if it was one.
 bool AndroDosCloseSocket(jint id) {
     std::shared_ptr<Socket> s;
-    {std::lock_guard<std::mutex> guard(table_lock);auto it=table.find(id);if(it==table.end())return false;s=it->second;table.erase(it);}
-    SOCKET handle=s->handle.exchange(INVALID_SOCKET);if(handle!=INVALID_SOCKET)closesocket(handle);
+    {std::lock_guard<std::mutex> guard(table_lock);auto it=table.find(id);if(it==table.end())return false;s=it->second;table.erase(it);owners.erase(id);}
+    release_unreferenced(s);
     return true;
 }
 
 // fdsan for socket descriptors (owned_files.cpp asks for non-file ids):
 // false when the id is not a socket; *matched tells whether the expected tag held.
 bool AndroDosSocketExchangeOwner(jint id,jlong expected,jlong replacement,bool* matched) {
-    auto s=find(id);if(!s)return false;
-    *matched=s->owner.compare_exchange_strong(expected,replacement);return true;
+    std::lock_guard<std::mutex> guard(table_lock);if(table.find(id)==table.end())return false;
+    auto& owner=owners[id];*matched=owner==expected;if(*matched)owner=replacement;return true;
 }
 bool AndroDosSocketOwner(jint id,jlong* owner) {
-    auto s=find(id);if(!s)return false;
-    *owner=s->owner.load();return true;
+    std::lock_guard<std::mutex> guard(table_lock);if(table.find(id)==table.end())return false;
+    auto it=owners.find(id);*owner=it==owners.end()?0:it->second;return true;
 }
 
 void AndroDosRegisterOwnedSockets(JNIEnv* env) {

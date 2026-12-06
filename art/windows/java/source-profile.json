@@ -570,6 +570,6 @@
     "Google services",
     "non-file asynchronous close of sockets (closing a socket ends blocked calls through Winsock)",
     "unowned Java descriptors (files are writable only where the AppContainer ACL allows it: the app's data directory)",
-    "UNIX-domain sockets, socketpair, multicast and interface ioctls"
+    "UNIX-domain sockets other than in-process socketpair stream pairs, multicast and interface ioctls"
   ]
 }
