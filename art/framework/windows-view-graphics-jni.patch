@@ -1,0 +1,652 @@
+--- a/CanvasProperty.cpp
++++ b/CanvasProperty.cpp
+@@ -38,8 +38,8 @@
+ // ----------------------------------------------------------------------------
+ 
+ static const JNINativeMethod gMethods[] = {
+-    { "nCreateFloat", "(F)J", (void*) createFloat },
+-    { "nCreatePaint", "(J)J", (void*) createPaint },
++        MAKE_JNI_NATIVE_METHOD("nCreateFloat", "(F)J", createFloat),
++        MAKE_JNI_NATIVE_METHOD("nCreatePaint", "(J)J", createPaint),
+ };
+ 
+ int register_android_graphics_CanvasProperty(JNIEnv* env) {
+--- a/ColorFilter.cpp
++++ b/ColorFilter.cpp
+@@ -180,36 +180,33 @@
+ };
+ 
+ static const JNINativeMethod colorfilter_methods[] = {
+-        {"nativeGetFinalizer", "()J", (void*)ColorFilterGlue::GetNativeFinalizer}};
++        MAKE_JNI_NATIVE_METHOD("nativeGetFinalizer", "()J", ColorFilterGlue::GetNativeFinalizer),
++};
+ 
+ static const JNINativeMethod blendmode_methods[] = {
+-        {"native_CreateBlendModeFilter", "(II)J", (void*)ColorFilterGlue::CreateBlendModeFilter},
++        MAKE_JNI_NATIVE_METHOD("native_CreateBlendModeFilter", "(II)J", ColorFilterGlue::CreateBlendModeFilter),
+ };
+ 
+ static const JNINativeMethod lighting_methods[] = {
+-        {"native_CreateLightingFilter", "(II)J", (void*)ColorFilterGlue::CreateLightingFilter},
+-        {"native_SetLightingFilterAdd", "(JI)V", (void*)ColorFilterGlue::SetLightingFilterAdd},
+-        {"native_SetLightingFilterMul", "(JI)V", (void*)ColorFilterGlue::SetLightingFilterMul}};
++        MAKE_JNI_NATIVE_METHOD("native_CreateLightingFilter", "(II)J", ColorFilterGlue::CreateLightingFilter),
++        MAKE_JNI_NATIVE_METHOD("native_SetLightingFilterAdd", "(JI)V", ColorFilterGlue::SetLightingFilterAdd),
++        MAKE_JNI_NATIVE_METHOD("native_SetLightingFilterMul", "(JI)V", ColorFilterGlue::SetLightingFilterMul),
++};
+ 
+ static const JNINativeMethod colormatrix_methods[] = {
+-        {"nativeColorMatrixFilter", "([F)J", (void*)ColorFilterGlue::CreateColorMatrixFilter},
+-        {"nativeSetColorMatrix", "(J[F)V", (void*)ColorFilterGlue::SetColorMatrix}};
++        MAKE_JNI_NATIVE_METHOD("nativeColorMatrixFilter", "([F)J", ColorFilterGlue::CreateColorMatrixFilter),
++        MAKE_JNI_NATIVE_METHOD("nativeSetColorMatrix", "(J[F)V", ColorFilterGlue::SetColorMatrix),
++};
+ 
+ static const JNINativeMethod runtime_color_filter_methods[] = {
+-        {"nativeCreateRuntimeColorFilter", "(Ljava/lang/String;)J",
+-         (void*)ColorFilterGlue::RuntimeColorFilter_createColorFilter},
+-        {"nativeUpdateUniforms", "(JLjava/lang/String;[FZ)V",
+-         (void*)ColorFilterGlue::RuntimeColorFilter_updateUniformsFloatArray},
+-        {"nativeUpdateUniforms", "(JLjava/lang/String;FFFFI)V",
+-         (void*)ColorFilterGlue::RuntimeColorFilter_updateUniformsFloats},
+-        {"nativeUpdateUniforms", "(JLjava/lang/String;[I)V",
+-         (void*)ColorFilterGlue::RuntimeColorFilter_updateUniformsIntArray},
+-        {"nativeUpdateUniforms", "(JLjava/lang/String;IIIII)V",
+-         (void*)ColorFilterGlue::RuntimeColorFilter_updateUniformsInts},
+-        {"nativeUpdateChild", "(JLjava/lang/String;J)V",
+-         (void*)ColorFilterGlue::RuntimeColorFilter_updateChild},
+-        {"nativeUpdateInputColorFilter", "(JLjava/lang/String;J)V",
+-         (void*)ColorFilterGlue::RuntimeColorFilter_updateInputColorFilter}};
++        MAKE_JNI_NATIVE_METHOD("nativeCreateRuntimeColorFilter", "(Ljava/lang/String;)J", ColorFilterGlue::RuntimeColorFilter_createColorFilter),
++        MAKE_JNI_NATIVE_METHOD("nativeUpdateUniforms", "(JLjava/lang/String;[FZ)V", ColorFilterGlue::RuntimeColorFilter_updateUniformsFloatArray),
++        MAKE_JNI_NATIVE_METHOD("nativeUpdateUniforms", "(JLjava/lang/String;FFFFI)V", ColorFilterGlue::RuntimeColorFilter_updateUniformsFloats),
++        MAKE_JNI_NATIVE_METHOD("nativeUpdateUniforms", "(JLjava/lang/String;[I)V", ColorFilterGlue::RuntimeColorFilter_updateUniformsIntArray),
++        MAKE_JNI_NATIVE_METHOD("nativeUpdateUniforms", "(JLjava/lang/String;IIIII)V", ColorFilterGlue::RuntimeColorFilter_updateUniformsInts),
++        MAKE_JNI_NATIVE_METHOD("nativeUpdateChild", "(JLjava/lang/String;J)V", ColorFilterGlue::RuntimeColorFilter_updateChild),
++        MAKE_JNI_NATIVE_METHOD("nativeUpdateInputColorFilter", "(JLjava/lang/String;J)V", ColorFilterGlue::RuntimeColorFilter_updateInputColorFilter),
++};
+ 
+ int register_android_graphics_ColorFilter(JNIEnv* env) {
+     android::RegisterMethodsOrDie(env, "android/graphics/ColorFilter", colorfilter_methods,
+--- a/Interpolator.cpp
++++ b/Interpolator.cpp
+@@ -65,12 +65,12 @@
+  * JNI registration.
+  */
+ static const JNINativeMethod gInterpolatorMethods[] = {
+-    { "nativeConstructor",      "(II)J",        (void*)Interpolator_constructor     },
+-    { "nativeDestructor",       "(J)V",         (void*)Interpolator_destructor      },
+-    { "nativeReset",            "(JII)V",       (void*)Interpolator_reset           },
+-    { "nativeSetKeyFrame",      "(JII[F[F)V",   (void*)Interpolator_setKeyFrame     },
+-    { "nativeSetRepeatMirror",  "(JFZ)V",       (void*)Interpolator_setRepeatMirror },
+-    { "nativeTimeToValues",     "(JI[F)I",      (void*)Interpolator_timeToValues    }
++        MAKE_JNI_NATIVE_METHOD("nativeConstructor", "(II)J", Interpolator_constructor),
++        MAKE_JNI_NATIVE_METHOD("nativeDestructor", "(J)V", Interpolator_destructor),
++        MAKE_JNI_NATIVE_METHOD("nativeReset", "(JII)V", Interpolator_reset),
++        MAKE_JNI_NATIVE_METHOD("nativeSetKeyFrame", "(JII[F[F)V", Interpolator_setKeyFrame),
++        MAKE_JNI_NATIVE_METHOD("nativeSetRepeatMirror", "(JFZ)V", Interpolator_setRepeatMirror),
++        MAKE_JNI_NATIVE_METHOD("nativeTimeToValues", "(JI[F)I", Interpolator_timeToValues),
+ };
+ 
+ int register_android_graphics_Interpolator(JNIEnv* env)
+--- a/MaskFilter.cpp
++++ b/MaskFilter.cpp
+@@ -65,21 +65,21 @@
+ };
+ 
+ static const JNINativeMethod gMaskFilterMethods[] = {
+-    { "nativeDestructor",   "(J)V",     (void*)SkMaskFilterGlue::destructor      }
++        MAKE_JNI_NATIVE_METHOD("nativeDestructor", "(J)V", SkMaskFilterGlue::destructor),
+ };
+ 
+ static const JNINativeMethod gBlurMaskFilterMethods[] = {
+-    { "nativeConstructor",  "(FI)J",    (void*)SkMaskFilterGlue::createBlur      }
++        MAKE_JNI_NATIVE_METHOD("nativeConstructor", "(FI)J", SkMaskFilterGlue::createBlur),
+ };
+ 
+ static const JNINativeMethod gEmbossMaskFilterMethods[] = {
+-    { "nativeConstructor",  "([FFFF)J", (void*)SkMaskFilterGlue::createEmboss    }
++        MAKE_JNI_NATIVE_METHOD("nativeConstructor", "([FFFF)J", SkMaskFilterGlue::createEmboss),
+ };
+ 
+ static const JNINativeMethod gTableMaskFilterMethods[] = {
+-    { "nativeNewTable", "([B)J", (void*)SkMaskFilterGlue::createTable    },
+-    { "nativeNewClip",  "(II)J", (void*)SkMaskFilterGlue::createClipTable    },
+-    { "nativeNewGamma", "(F)J", (void*)SkMaskFilterGlue::createGammaTable    }
++        MAKE_JNI_NATIVE_METHOD("nativeNewTable", "([B)J", SkMaskFilterGlue::createTable),
++        MAKE_JNI_NATIVE_METHOD("nativeNewClip", "(II)J", SkMaskFilterGlue::createClipTable),
++        MAKE_JNI_NATIVE_METHOD("nativeNewGamma", "(F)J", SkMaskFilterGlue::createGammaTable),
+ };
+ 
+ int register_android_graphics_MaskFilter(JNIEnv* env)
+--- a/Path.cpp
++++ b/Path.cpp
+@@ -532,53 +532,49 @@
+ };
+ 
+ static const JNINativeMethod methods[] = {
+-        {"nInit", "()J", (void*)SkPathGlue::init},
+-        {"nInit", "(J)J", (void*)SkPathGlue::init_Path},
+-        {"nGetFinalizer", "()J", (void*)SkPathGlue::getFinalizer},
+-        {"nSet", "(JJ)V", (void*)SkPathGlue::set},
+-        {"nComputeBounds", "(JLandroid/graphics/RectF;)V", (void*)SkPathGlue::computeBounds},
+-        {"nIncReserve", "(JI)V", (void*)SkPathGlue::incReserve},
+-        {"nMoveTo", "(JFF)V", (void*)SkPathGlue::moveTo__FF},
+-        {"nRMoveTo", "(JFF)V", (void*)SkPathGlue::rMoveTo},
+-        {"nLineTo", "(JFF)V", (void*)SkPathGlue::lineTo__FF},
+-        {"nRLineTo", "(JFF)V", (void*)SkPathGlue::rLineTo},
+-        {"nQuadTo", "(JFFFF)V", (void*)SkPathGlue::quadTo__FFFF},
+-        {"nRQuadTo", "(JFFFF)V", (void*)SkPathGlue::rQuadTo},
+-        {"nConicTo", "(JFFFFF)V", (void*)SkPathGlue::conicTo},
+-        {"nRConicTo", "(JFFFFF)V", (void*)SkPathGlue::rConicTo},
+-        {"nCubicTo", "(JFFFFFF)V", (void*)SkPathGlue::cubicTo__FFFFFF},
+-        {"nRCubicTo", "(JFFFFFF)V", (void*)SkPathGlue::rCubicTo},
+-        {"nArcTo", "(JFFFFFFZ)V", (void*)SkPathGlue::arcTo},
+-        {"nClose", "(J)V", (void*)SkPathGlue::close},
+-        {"nAddRect", "(JFFFFI)V", (void*)SkPathGlue::addRect},
+-        {"nAddOval", "(JFFFFI)V", (void*)SkPathGlue::addOval},
+-        {"nAddCircle", "(JFFFI)V", (void*)SkPathGlue::addCircle},
+-        {"nAddArc", "(JFFFFFF)V", (void*)SkPathGlue::addArc},
+-        {"nAddRoundRect", "(JFFFFFFI)V", (void*)SkPathGlue::addRoundRectXY},
+-        {"nAddRoundRect", "(JFFFF[FI)V", (void*)SkPathGlue::addRoundRect8},
+-        {"nAddPath", "(JJFF)V", (void*)SkPathGlue::addPath__PathFF},
+-        {"nAddPath", "(JJ)V", (void*)SkPathGlue::addPath__Path},
+-        {"nAddPath", "(JJJ)V", (void*)SkPathGlue::addPath__PathMatrix},
+-        {"nInterpolate", "(JJFJ)Z", (void*)SkPathGlue::interpolate},
+-        {"nOffset", "(JFF)V", (void*)SkPathGlue::offset__FF},
+-        {"nSetLastPoint", "(JFF)V", (void*)SkPathGlue::setLastPoint},
+-        {"nTransform", "(JJJ)V", (void*)SkPathGlue::transform__MatrixPath},
+-        {"nTransform", "(JJ)V", (void*)SkPathGlue::transform__Matrix},
+-        {"nOp", "(JJIJ)Z", (void*)SkPathGlue::op},
+-        {"nApproximate", "(JF)[F", (void*)SkPathGlue::approximate},
+-
+-        // ------- @FastNative below here ----------------------
+-        {"nIsRect", "(JLandroid/graphics/RectF;)Z", (void*)SkPathGlue::isRect},
+-
+-        // ------- @CriticalNative below here ------------------
+-        {"nGetGenerationID", "(J)I", (void*)SkPathGlue::getGenerationID},
+-        {"nIsInterpolatable", "(JJ)Z", (void*)SkPathGlue::isInterpolatable},
+-        {"nReset", "(J)V", (void*)SkPathGlue::reset},
+-        {"nRewind", "(J)V", (void*)SkPathGlue::rewind},
+-        {"nIsEmpty", "(J)Z", (void*)SkPathGlue::isEmpty},
+-        {"nIsConvex", "(J)Z", (void*)SkPathGlue::isConvex},
+-        {"nGetFillType", "(J)I", (void*)SkPathGlue::getFillType},
+-        {"nSetFillType", "(JI)V", (void*)SkPathGlue::setFillType},
++        MAKE_JNI_NATIVE_METHOD("nInit", "()J", SkPathGlue::init),
++        MAKE_JNI_NATIVE_METHOD("nInit", "(J)J", SkPathGlue::init_Path),
++        MAKE_JNI_NATIVE_METHOD("nGetFinalizer", "()J", SkPathGlue::getFinalizer),
++        MAKE_JNI_NATIVE_METHOD("nSet", "(JJ)V", SkPathGlue::set),
++        MAKE_JNI_NATIVE_METHOD("nComputeBounds", "(JLandroid/graphics/RectF;)V", SkPathGlue::computeBounds),
++        MAKE_JNI_NATIVE_METHOD("nIncReserve", "(JI)V", SkPathGlue::incReserve),
++        MAKE_JNI_NATIVE_METHOD("nMoveTo", "(JFF)V", SkPathGlue::moveTo__FF),
++        MAKE_JNI_NATIVE_METHOD("nRMoveTo", "(JFF)V", SkPathGlue::rMoveTo),
++        MAKE_JNI_NATIVE_METHOD("nLineTo", "(JFF)V", SkPathGlue::lineTo__FF),
++        MAKE_JNI_NATIVE_METHOD("nRLineTo", "(JFF)V", SkPathGlue::rLineTo),
++        MAKE_JNI_NATIVE_METHOD("nQuadTo", "(JFFFF)V", SkPathGlue::quadTo__FFFF),
++        MAKE_JNI_NATIVE_METHOD("nRQuadTo", "(JFFFF)V", SkPathGlue::rQuadTo),
++        MAKE_JNI_NATIVE_METHOD("nConicTo", "(JFFFFF)V", SkPathGlue::conicTo),
++        MAKE_JNI_NATIVE_METHOD("nRConicTo", "(JFFFFF)V", SkPathGlue::rConicTo),
++        MAKE_JNI_NATIVE_METHOD("nCubicTo", "(JFFFFFF)V", SkPathGlue::cubicTo__FFFFFF),
++        MAKE_JNI_NATIVE_METHOD("nRCubicTo", "(JFFFFFF)V", SkPathGlue::rCubicTo),
++        MAKE_JNI_NATIVE_METHOD("nArcTo", "(JFFFFFFZ)V", SkPathGlue::arcTo),
++        MAKE_JNI_NATIVE_METHOD("nClose", "(J)V", SkPathGlue::close),
++        MAKE_JNI_NATIVE_METHOD("nAddRect", "(JFFFFI)V", SkPathGlue::addRect),
++        MAKE_JNI_NATIVE_METHOD("nAddOval", "(JFFFFI)V", SkPathGlue::addOval),
++        MAKE_JNI_NATIVE_METHOD("nAddCircle", "(JFFFI)V", SkPathGlue::addCircle),
++        MAKE_JNI_NATIVE_METHOD("nAddArc", "(JFFFFFF)V", SkPathGlue::addArc),
++        MAKE_JNI_NATIVE_METHOD("nAddRoundRect", "(JFFFFFFI)V", SkPathGlue::addRoundRectXY),
++        MAKE_JNI_NATIVE_METHOD("nAddRoundRect", "(JFFFF[FI)V", SkPathGlue::addRoundRect8),
++        MAKE_JNI_NATIVE_METHOD("nAddPath", "(JJFF)V", SkPathGlue::addPath__PathFF),
++        MAKE_JNI_NATIVE_METHOD("nAddPath", "(JJ)V", SkPathGlue::addPath__Path),
++        MAKE_JNI_NATIVE_METHOD("nAddPath", "(JJJ)V", SkPathGlue::addPath__PathMatrix),
++        MAKE_JNI_NATIVE_METHOD("nInterpolate", "(JJFJ)Z", SkPathGlue::interpolate),
++        MAKE_JNI_NATIVE_METHOD("nOffset", "(JFF)V", SkPathGlue::offset__FF),
++        MAKE_JNI_NATIVE_METHOD("nSetLastPoint", "(JFF)V", SkPathGlue::setLastPoint),
++        MAKE_JNI_NATIVE_METHOD("nTransform", "(JJJ)V", SkPathGlue::transform__MatrixPath),
++        MAKE_JNI_NATIVE_METHOD("nTransform", "(JJ)V", SkPathGlue::transform__Matrix),
++        MAKE_JNI_NATIVE_METHOD("nOp", "(JJIJ)Z", SkPathGlue::op),
++        MAKE_JNI_NATIVE_METHOD("nApproximate", "(JF)[F", SkPathGlue::approximate),
++        MAKE_JNI_FAST_NATIVE_METHOD("nIsRect", "(JLandroid/graphics/RectF;)Z", SkPathGlue::isRect),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetGenerationID", "(J)I", SkPathGlue::getGenerationID),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nIsInterpolatable", "(JJ)Z", SkPathGlue::isInterpolatable),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nReset", "(J)V", SkPathGlue::reset),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nRewind", "(J)V", SkPathGlue::rewind),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nIsEmpty", "(J)Z", SkPathGlue::isEmpty),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nIsConvex", "(J)Z", SkPathGlue::isConvex),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nGetFillType", "(J)I", SkPathGlue::getFillType),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nSetFillType", "(JI)V", SkPathGlue::setFillType),
+ };
+ 
+ int register_android_graphics_Path(JNIEnv* env) {
+--- a/PathEffect.cpp
++++ b/PathEffect.cpp
+@@ -65,31 +65,31 @@
+ ////////////////////////////////////////////////////////////////////////////////////////////////////////
+ 
+ static const JNINativeMethod gPathEffectMethods[] = {
+-    { "nativeDestructor", "(J)V", (void*)SkPathEffectGlue::destructor }
++        MAKE_JNI_NATIVE_METHOD("nativeDestructor", "(J)V", SkPathEffectGlue::destructor),
+ };
+ 
+ static const JNINativeMethod gComposePathEffectMethods[] = {
+-    { "nativeCreate", "(JJ)J", (void*)SkPathEffectGlue::Compose_constructor }
++        MAKE_JNI_NATIVE_METHOD("nativeCreate", "(JJ)J", SkPathEffectGlue::Compose_constructor),
+ };
+ 
+ static const JNINativeMethod gSumPathEffectMethods[] = {
+-    { "nativeCreate", "(JJ)J", (void*)SkPathEffectGlue::Sum_constructor }
++        MAKE_JNI_NATIVE_METHOD("nativeCreate", "(JJ)J", SkPathEffectGlue::Sum_constructor),
+ };
+ 
+ static const JNINativeMethod gDashPathEffectMethods[] = {
+-    { "nativeCreate", "([FF)J", (void*)SkPathEffectGlue::Dash_constructor }
++        MAKE_JNI_NATIVE_METHOD("nativeCreate", "([FF)J", SkPathEffectGlue::Dash_constructor),
+ };
+ 
+ static const JNINativeMethod gPathDashPathEffectMethods[] = {
+-    { "nativeCreate", "(JFFI)J", (void*)SkPathEffectGlue::OneD_constructor }
++        MAKE_JNI_NATIVE_METHOD("nativeCreate", "(JFFI)J", SkPathEffectGlue::OneD_constructor),
+ };
+ 
+ static const JNINativeMethod gCornerPathEffectMethods[] = {
+-    { "nativeCreate", "(F)J", (void*)SkPathEffectGlue::Corner_constructor }
++        MAKE_JNI_NATIVE_METHOD("nativeCreate", "(F)J", SkPathEffectGlue::Corner_constructor),
+ };
+ 
+ static const JNINativeMethod gDiscretePathEffectMethods[] = {
+-    { "nativeCreate", "(FF)J", (void*)SkPathEffectGlue::Discrete_constructor }
++        MAKE_JNI_NATIVE_METHOD("nativeCreate", "(FF)J", SkPathEffectGlue::Discrete_constructor),
+ };
+ 
+ int register_android_graphics_PathEffect(JNIEnv* env)
+--- a/PathMeasure.cpp
++++ b/PathMeasure.cpp
+@@ -146,15 +146,15 @@
+ };
+ 
+ static const JNINativeMethod methods[] = {
+-    {"native_create",       "(JZ)J",        (void*) SkPathMeasureGlue::create      },
+-    {"native_setPath",      "(JJZ)V",       (void*) SkPathMeasureGlue::setPath     },
+-    {"native_getLength",    "(J)F",         (void*) SkPathMeasureGlue::getLength   },
+-    {"native_getPosTan",    "(JF[F[F)Z",    (void*) SkPathMeasureGlue::getPosTan   },
+-    {"native_getMatrix",    "(JFJI)Z",      (void*) SkPathMeasureGlue::getMatrix   },
+-    {"native_getSegment",   "(JFFJZ)Z",     (void*) SkPathMeasureGlue::getSegment  },
+-    {"native_isClosed",     "(J)Z",         (void*) SkPathMeasureGlue::isClosed    },
+-    {"native_nextContour",  "(J)Z",         (void*) SkPathMeasureGlue::nextContour },
+-    {"native_destroy",      "(J)V",         (void*) SkPathMeasureGlue::destroy     }
++        MAKE_JNI_NATIVE_METHOD("native_create", "(JZ)J", SkPathMeasureGlue::create),
++        MAKE_JNI_NATIVE_METHOD("native_setPath", "(JJZ)V", SkPathMeasureGlue::setPath),
++        MAKE_JNI_NATIVE_METHOD("native_getLength", "(J)F", SkPathMeasureGlue::getLength),
++        MAKE_JNI_NATIVE_METHOD("native_getPosTan", "(JF[F[F)Z", SkPathMeasureGlue::getPosTan),
++        MAKE_JNI_NATIVE_METHOD("native_getMatrix", "(JFJI)Z", SkPathMeasureGlue::getMatrix),
++        MAKE_JNI_NATIVE_METHOD("native_getSegment", "(JFFJZ)Z", SkPathMeasureGlue::getSegment),
++        MAKE_JNI_NATIVE_METHOD("native_isClosed", "(J)Z", SkPathMeasureGlue::isClosed),
++        MAKE_JNI_NATIVE_METHOD("native_nextContour", "(J)Z", SkPathMeasureGlue::nextContour),
++        MAKE_JNI_NATIVE_METHOD("native_destroy", "(J)V", SkPathMeasureGlue::destroy),
+ };
+ 
+ int register_android_graphics_PathMeasure(JNIEnv* env) {
+--- a/Region.cpp
++++ b/Region.cpp
+@@ -311,38 +311,35 @@
+ ////////////////////////////////////////////////////////////////////////////////////////////////////////////
+ 
+ static const JNINativeMethod gRegionIterMethods[] = {
+-    { "nativeConstructor",  "(J)J",                         (void*)RegionIter_constructor   },
+-    { "nativeDestructor",   "(J)V",                         (void*)RegionIter_destructor    },
+-    { "nativeNext",         "(JLandroid/graphics/Rect;)Z",  (void*)RegionIter_next          }
++        MAKE_JNI_NATIVE_METHOD("nativeConstructor", "(J)J", RegionIter_constructor),
++        MAKE_JNI_NATIVE_METHOD("nativeDestructor", "(J)V", RegionIter_destructor),
++        MAKE_JNI_NATIVE_METHOD("nativeNext", "(JLandroid/graphics/Rect;)Z", RegionIter_next),
+ };
+ 
+ static const JNINativeMethod gRegionMethods[] = {
+-    // these are static methods
+-    { "nativeConstructor",      "()J",                              (void*)Region_constructor       },
+-    { "nativeDestructor",       "(J)V",                             (void*)Region_destructor        },
+-    { "nativeSetRegion",        "(JJ)V",                            (void*)Region_setRegion         },
+-    { "nativeSetRect",          "(JIIII)Z",                         (void*)Region_setRect           },
+-    { "nativeSetPath",          "(JJJ)Z",                           (void*)Region_setPath           },
+-    { "nativeGetBounds",        "(JLandroid/graphics/Rect;)Z",      (void*)Region_getBounds         },
+-    { "nativeGetBoundaryPath",  "(JJ)Z",                            (void*)Region_getBoundaryPath   },
+-    { "nativeOp",               "(JIIIII)Z",                        (void*)Region_op0               },
+-    { "nativeOp",               "(JLandroid/graphics/Rect;JI)Z",    (void*)Region_op1               },
+-    { "nativeOp",               "(JJJI)Z",                          (void*)Region_op2               },
+-    // these are methods that take the java region object
+-    { "isEmpty",                "()Z",                              (void*)Region_isEmpty           },
+-    { "isRect",                 "()Z",                              (void*)Region_isRect            },
+-    { "isComplex",              "()Z",                              (void*)Region_isComplex         },
+-    { "contains",               "(II)Z",                            (void*)Region_contains          },
+-    { "quickContains",          "(IIII)Z",                          (void*)Region_quickContains     },
+-    { "quickReject",            "(IIII)Z",                          (void*)Region_quickRejectIIII   },
+-    { "quickReject",            "(Landroid/graphics/Region;)Z",     (void*)Region_quickRejectRgn    },
+-    { "scale",                  "(FLandroid/graphics/Region;)V",    (void*)Region_scale             },
+-    { "translate",              "(IILandroid/graphics/Region;)V",   (void*)Region_translate         },
+-    { "nativeToString",         "(J)Ljava/lang/String;",            (void*)Region_toString          },
+-    // parceling methods
+-    { "nativeCreateFromParcel", "(Landroid/os/Parcel;)J",           (void*)Region_createFromParcel  },
+-    { "nativeWriteToParcel",    "(JLandroid/os/Parcel;)Z",          (void*)Region_writeToParcel     },
+-    { "nativeEquals",           "(JJ)Z",                            (void*)Region_equals            },
++        MAKE_JNI_NATIVE_METHOD("nativeConstructor", "()J", Region_constructor),
++        MAKE_JNI_NATIVE_METHOD("nativeDestructor", "(J)V", Region_destructor),
++        MAKE_JNI_NATIVE_METHOD("nativeSetRegion", "(JJ)V", Region_setRegion),
++        MAKE_JNI_NATIVE_METHOD("nativeSetRect", "(JIIII)Z", Region_setRect),
++        MAKE_JNI_NATIVE_METHOD("nativeSetPath", "(JJJ)Z", Region_setPath),
++        MAKE_JNI_NATIVE_METHOD("nativeGetBounds", "(JLandroid/graphics/Rect;)Z", Region_getBounds),
++        MAKE_JNI_NATIVE_METHOD("nativeGetBoundaryPath", "(JJ)Z", Region_getBoundaryPath),
++        MAKE_JNI_NATIVE_METHOD("nativeOp", "(JIIIII)Z", Region_op0),
++        MAKE_JNI_NATIVE_METHOD("nativeOp", "(JLandroid/graphics/Rect;JI)Z", Region_op1),
++        MAKE_JNI_NATIVE_METHOD("nativeOp", "(JJJI)Z", Region_op2),
++        MAKE_JNI_NATIVE_METHOD("isEmpty", "()Z", Region_isEmpty),
++        MAKE_JNI_NATIVE_METHOD("isRect", "()Z", Region_isRect),
++        MAKE_JNI_NATIVE_METHOD("isComplex", "()Z", Region_isComplex),
++        MAKE_JNI_NATIVE_METHOD("contains", "(II)Z", Region_contains),
++        MAKE_JNI_NATIVE_METHOD("quickContains", "(IIII)Z", Region_quickContains),
++        MAKE_JNI_NATIVE_METHOD("quickReject", "(IIII)Z", Region_quickRejectIIII),
++        MAKE_JNI_NATIVE_METHOD("quickReject", "(Landroid/graphics/Region;)Z", Region_quickRejectRgn),
++        MAKE_JNI_NATIVE_METHOD("scale", "(FLandroid/graphics/Region;)V", Region_scale),
++        MAKE_JNI_NATIVE_METHOD("translate", "(IILandroid/graphics/Region;)V", Region_translate),
++        MAKE_JNI_NATIVE_METHOD("nativeToString", "(J)Ljava/lang/String;", Region_toString),
++        MAKE_JNI_NATIVE_METHOD("nativeCreateFromParcel", "(Landroid/os/Parcel;)J", Region_createFromParcel),
++        MAKE_JNI_NATIVE_METHOD("nativeWriteToParcel", "(JLandroid/os/Parcel;)Z", Region_writeToParcel),
++        MAKE_JNI_NATIVE_METHOD("nativeEquals", "(JJ)Z", Region_equals),
+ };
+ 
+ int register_android_graphics_Region(JNIEnv* env)
+--- a/RenderEffect.cpp
++++ b/RenderEffect.cpp
+@@ -165,16 +165,16 @@
+ }
+ 
+ static const JNINativeMethod gRenderEffectMethods[] = {
+-        {"nativeGetFinalizer", "()J", (void*)getRenderEffectFinalizer},
+-        {"nativeCreateOffsetEffect", "(FFJ)J", (void*)createOffsetEffect},
+-        {"nativeCreateBlurEffect", "(FFJI)J", (void*)createBlurEffect},
+-        {"nativeCreateBitmapEffect", "(JFFFFFFFF)J", (void*)createBitmapEffect},
+-        {"nativeCreateColorFilterEffect", "(JJ)J", (void*)createColorFilterEffect},
+-        {"nativeCreateBlendModeEffect", "(JJI)J", (void*)createBlendModeEffect},
+-        {"nativeCreateChainEffect", "(JJ)J", (void*)createChainEffect},
+-        {"nativeCreateShaderEffect", "(J)J", (void*)createShaderEffect},
+-        {"nativeCreateRuntimeShaderEffect", "(JLjava/lang/String;)J",
+-         (void*)createRuntimeShaderEffect}};
++        MAKE_JNI_NATIVE_METHOD("nativeGetFinalizer", "()J", getRenderEffectFinalizer),
++        MAKE_JNI_NATIVE_METHOD("nativeCreateOffsetEffect", "(FFJ)J", createOffsetEffect),
++        MAKE_JNI_NATIVE_METHOD("nativeCreateBlurEffect", "(FFJI)J", createBlurEffect),
++        MAKE_JNI_NATIVE_METHOD("nativeCreateBitmapEffect", "(JFFFFFFFF)J", createBitmapEffect),
++        MAKE_JNI_NATIVE_METHOD("nativeCreateColorFilterEffect", "(JJ)J", createColorFilterEffect),
++        MAKE_JNI_NATIVE_METHOD("nativeCreateBlendModeEffect", "(JJI)J", createBlendModeEffect),
++        MAKE_JNI_NATIVE_METHOD("nativeCreateChainEffect", "(JJ)J", createChainEffect),
++        MAKE_JNI_NATIVE_METHOD("nativeCreateShaderEffect", "(J)J", createShaderEffect),
++        MAKE_JNI_NATIVE_METHOD("nativeCreateRuntimeShaderEffect", "(JLjava/lang/String;)J", createRuntimeShaderEffect),
++};
+ 
+ int register_android_graphics_RenderEffect(JNIEnv* env) {
+     android::RegisterMethodsOrDie(env, "android/graphics/RenderEffect",
+--- a/Shader.cpp
++++ b/Shader.cpp
+@@ -61,8 +61,8 @@
+ };
+ 
+ static jlong BitmapShader_constructor(JNIEnv* env, jobject o, jlong matrixPtr, jlong bitmapHandle,
+-                                      jint tileModeX, jint tileModeY, jint maxAniso, bool filter,
+-                                      bool isDirectSampled, jlong overrideGainmapPtr) {
++                                      jint tileModeX, jint tileModeY, jint maxAniso, jboolean filter,
++                                      jboolean isDirectSampled, jlong overrideGainmapPtr) {
+     SkSamplingOptions sampling = maxAniso > 0 ? SkSamplingOptions::Aniso(static_cast<int>(maxAniso))
+                                               : SkSamplingOptions(filter ? SkFilterMode::kLinear
+                                                                          : SkFilterMode::kNearest,
+@@ -363,47 +363,41 @@
+ ///////////////////////////////////////////////////////////////////////////////////////////////
+ 
+ static const JNINativeMethod gShaderMethods[] = {
+-    { "nativeGetFinalizer",   "()J",    (void*)Shader_getNativeFinalizer },
++        MAKE_JNI_NATIVE_METHOD("nativeGetFinalizer", "()J", Shader_getNativeFinalizer),
+ };
+ 
+ static const JNINativeMethod gBitmapShaderMethods[] = {
+-        {"nativeCreate", "(JJIIIZZJ)J", (void*)BitmapShader_constructor},
+-
++        MAKE_JNI_NATIVE_METHOD("nativeCreate", "(JJIIIZZJ)J", BitmapShader_constructor),
+ };
+ 
+ static const JNINativeMethod gLinearGradientMethods[] = {
+-    { "nativeCreate",     "(JFFFF[J[FIJ)J",  (void*)LinearGradient_create     },
++        MAKE_JNI_NATIVE_METHOD("nativeCreate", "(JFFFF[J[FIJ)J", LinearGradient_create),
+ };
+ 
+ static const JNINativeMethod gRadialGradientMethods[] = {
+-    { "nativeCreate",     "(JFFFFFF[J[FIJ)J",  (void*)RadialGradient_create     },
++        MAKE_JNI_NATIVE_METHOD("nativeCreate", "(JFFFFFF[J[FIJ)J", RadialGradient_create),
+ };
+ 
+ static const JNINativeMethod gSweepGradientMethods[] = {
+-    { "nativeCreate",     "(JFF[J[FJ)J",  (void*)SweepGradient_create     },
++        MAKE_JNI_NATIVE_METHOD("nativeCreate", "(JFF[J[FJ)J", SweepGradient_create),
+ };
+ 
+ static const JNINativeMethod gComposeShaderMethods[] = {
+-    { "nativeCreate",      "(JJJI)J",   (void*)ComposeShader_create     },
++        MAKE_JNI_NATIVE_METHOD("nativeCreate", "(JJJI)J", ComposeShader_create),
+ };
+ 
+ static const JNINativeMethod gRuntimeShaderMethods[] = {
+-        {"nativeGetFinalizer", "()J", (void*)RuntimeShader_getNativeFinalizer},
+-        {"nativeCreateShader", "(JJ)J", (void*)RuntimeShader_no},
+-        {"nativeCreateShader", "(JJJ)J", (void*)RuntimeShader_create},
+-        {"nativeCreateBuilder", "(Ljava/lang/String;)J", (void*)RuntimeShader_createShaderBuilder},
+-        {"nativeUpdateUniforms", "(JLjava/lang/String;[FZ)V",
+-         (void*)RuntimeShader_updateFloatArrayUniforms},
+-        {"nativeUpdateUniforms", "(JLjava/lang/String;FFFFI)V",
+-         (void*)RuntimeShader_updateFloatUniforms},
+-        {"nativeUpdateUniforms", "(JLjava/lang/String;[I)V",
+-         (void*)RuntimeShader_updateIntArrayUniforms},
+-        {"nativeUpdateUniforms", "(JLjava/lang/String;IIIII)V",
+-         (void*)RuntimeShader_updateIntUniforms},
+-        {"nativeUpdateShader", "(JLjava/lang/String;J)V", (void*)RuntimeShader_updateShader},
+-        {"nativeUpdateColorFilter", "(JLjava/lang/String;J)V",
+-         (void*)RuntimeShader_updateColorFilter},
+-        {"nativeUpdateChild", "(JLjava/lang/String;J)V", (void*)RuntimeShader_updateChild},
++        MAKE_JNI_NATIVE_METHOD("nativeGetFinalizer", "()J", RuntimeShader_getNativeFinalizer),
++        MAKE_JNI_NATIVE_METHOD("nativeCreateShader", "(JJ)J", RuntimeShader_no),
++        MAKE_JNI_NATIVE_METHOD("nativeCreateShader", "(JJJ)J", RuntimeShader_create),
++        MAKE_JNI_NATIVE_METHOD("nativeCreateBuilder", "(Ljava/lang/String;)J", RuntimeShader_createShaderBuilder),
++        MAKE_JNI_NATIVE_METHOD("nativeUpdateUniforms", "(JLjava/lang/String;[FZ)V", RuntimeShader_updateFloatArrayUniforms),
++        MAKE_JNI_NATIVE_METHOD("nativeUpdateUniforms", "(JLjava/lang/String;FFFFI)V", RuntimeShader_updateFloatUniforms),
++        MAKE_JNI_NATIVE_METHOD("nativeUpdateUniforms", "(JLjava/lang/String;[I)V", RuntimeShader_updateIntArrayUniforms),
++        MAKE_JNI_NATIVE_METHOD("nativeUpdateUniforms", "(JLjava/lang/String;IIIII)V", RuntimeShader_updateIntUniforms),
++        MAKE_JNI_NATIVE_METHOD("nativeUpdateShader", "(JLjava/lang/String;J)V", RuntimeShader_updateShader),
++        MAKE_JNI_NATIVE_METHOD("nativeUpdateColorFilter", "(JLjava/lang/String;J)V", RuntimeShader_updateColorFilter),
++        MAKE_JNI_NATIVE_METHOD("nativeUpdateChild", "(JLjava/lang/String;J)V", RuntimeShader_updateChild),
+ };
+ 
+ int register_android_graphics_Shader(JNIEnv* env)
+--- a/android_graphics_animation_NativeInterpolatorFactory.cpp
++++ b/android_graphics_animation_NativeInterpolatorFactory.cpp
+@@ -89,17 +89,17 @@
+ const char* const kClassPathName = "android/graphics/animation/NativeInterpolatorFactory";
+ 
+ static const JNINativeMethod gMethods[] = {
+-    { "createAccelerateDecelerateInterpolator", "()J", (void*) createAccelerateDecelerateInterpolator },
+-    { "createAccelerateInterpolator", "(F)J", (void*) createAccelerateInterpolator },
+-    { "createAnticipateInterpolator", "(F)J", (void*) createAnticipateInterpolator },
+-    { "createAnticipateOvershootInterpolator", "(F)J", (void*) createAnticipateOvershootInterpolator },
+-    { "createBounceInterpolator", "()J", (void*) createBounceInterpolator },
+-    { "createCycleInterpolator", "(F)J", (void*) createCycleInterpolator },
+-    { "createDecelerateInterpolator", "(F)J", (void*) createDecelerateInterpolator },
+-    { "createLinearInterpolator", "()J", (void*) createLinearInterpolator },
+-    { "createOvershootInterpolator", "(F)J", (void*) createOvershootInterpolator },
+-    { "createPathInterpolator", "([F[F)J", (void*) createPathInterpolator },
+-    { "createLutInterpolator", "([F)J", (void*) createLutInterpolator },
++        MAKE_JNI_NATIVE_METHOD("createAccelerateDecelerateInterpolator", "()J", createAccelerateDecelerateInterpolator),
++        MAKE_JNI_NATIVE_METHOD("createAccelerateInterpolator", "(F)J", createAccelerateInterpolator),
++        MAKE_JNI_NATIVE_METHOD("createAnticipateInterpolator", "(F)J", createAnticipateInterpolator),
++        MAKE_JNI_NATIVE_METHOD("createAnticipateOvershootInterpolator", "(F)J", createAnticipateOvershootInterpolator),
++        MAKE_JNI_NATIVE_METHOD("createBounceInterpolator", "()J", createBounceInterpolator),
++        MAKE_JNI_NATIVE_METHOD("createCycleInterpolator", "(F)J", createCycleInterpolator),
++        MAKE_JNI_NATIVE_METHOD("createDecelerateInterpolator", "(F)J", createDecelerateInterpolator),
++        MAKE_JNI_NATIVE_METHOD("createLinearInterpolator", "()J", createLinearInterpolator),
++        MAKE_JNI_NATIVE_METHOD("createOvershootInterpolator", "(F)J", createOvershootInterpolator),
++        MAKE_JNI_NATIVE_METHOD("createPathInterpolator", "([F[F)J", createPathInterpolator),
++        MAKE_JNI_NATIVE_METHOD("createLutInterpolator", "([F)J", createLutInterpolator),
+ };
+ 
+ int register_android_graphics_animation_NativeInterpolatorFactory(JNIEnv* env) {
+--- a/android_graphics_animation_RenderNodeAnimator.cpp
++++ b/android_graphics_animation_RenderNodeAnimator.cpp
+@@ -187,19 +187,19 @@
+ const char* const kClassPathName = "android/graphics/animation/RenderNodeAnimator";
+ 
+ static const JNINativeMethod gMethods[] = {
+-    { "nCreateAnimator", "(IF)J", (void*) createAnimator },
+-    { "nCreateCanvasPropertyFloatAnimator", "(JF)J", (void*) createCanvasPropertyFloatAnimator },
+-    { "nCreateCanvasPropertyPaintAnimator", "(JIF)J", (void*) createCanvasPropertyPaintAnimator },
+-    { "nCreateRevealAnimator", "(IIFF)J", (void*) createRevealAnimator },
+-    { "nSetStartValue", "(JF)V", (void*) setStartValue },
+-    { "nSetDuration", "(JJ)V", (void*) setDuration },
+-    { "nGetDuration", "(J)J", (void*) getDuration },
+-    { "nSetStartDelay", "(JJ)V", (void*) setStartDelay },
+-    { "nSetInterpolator", "(JJ)V", (void*) setInterpolator },
+-    { "nSetAllowRunningAsync", "(JZ)V", (void*) setAllowRunningAsync },
+-    { "nSetListener", "(JLandroid/graphics/animation/RenderNodeAnimator;)V", (void*) setListener},
+-    { "nStart", "(J)V", (void*) start},
+-    { "nEnd", "(J)V", (void*) end },
++        MAKE_JNI_NATIVE_METHOD("nCreateAnimator", "(IF)J", createAnimator),
++        MAKE_JNI_NATIVE_METHOD("nCreateCanvasPropertyFloatAnimator", "(JF)J", createCanvasPropertyFloatAnimator),
++        MAKE_JNI_NATIVE_METHOD("nCreateCanvasPropertyPaintAnimator", "(JIF)J", createCanvasPropertyPaintAnimator),
++        MAKE_JNI_NATIVE_METHOD("nCreateRevealAnimator", "(IIFF)J", createRevealAnimator),
++        MAKE_JNI_NATIVE_METHOD("nSetStartValue", "(JF)V", setStartValue),
++        MAKE_JNI_NATIVE_METHOD("nSetDuration", "(JJ)V", setDuration),
++        MAKE_JNI_NATIVE_METHOD("nGetDuration", "(J)J", getDuration),
++        MAKE_JNI_NATIVE_METHOD("nSetStartDelay", "(JJ)V", setStartDelay),
++        MAKE_JNI_NATIVE_METHOD("nSetInterpolator", "(JJ)V", setInterpolator),
++        MAKE_JNI_NATIVE_METHOD("nSetAllowRunningAsync", "(JZ)V", setAllowRunningAsync),
++        MAKE_JNI_NATIVE_METHOD("nSetListener", "(JLandroid/graphics/animation/RenderNodeAnimator;)V", setListener),
++        MAKE_JNI_NATIVE_METHOD("nStart", "(J)V", start),
++        MAKE_JNI_NATIVE_METHOD("nEnd", "(J)V", end),
+ };
+ 
+ int register_android_graphics_animation_RenderNodeAnimator(JNIEnv* env) {
+--- a/android_graphics_drawable_VectorDrawable.cpp
++++ b/android_graphics_drawable_VectorDrawable.cpp
+@@ -354,67 +354,60 @@
+ }
+ 
+ static const JNINativeMethod gMethods[] = {
+-        {"nDraw", "(JJJLandroid/graphics/Rect;ZZ)I", (void*)draw},
+-        {"nGetFullPathProperties", "(J[BI)Z", (void*)getFullPathProperties},
+-        {"nGetGroupProperties", "(J[FI)Z", (void*)getGroupProperties},
+-        {"nSetPathString", "(JLjava/lang/String;I)V", (void*)setPathString},
+-        {"nSetName", "(JLjava/lang/String;)V", (void*)setNodeName},
+-
+-        // ------------- @FastNative ----------------
+-
+-        {"nCreateTree", "(J)J", (void*)createTree},
+-        {"nCreateTreeFromCopy", "(JJ)J", (void*)createTreeFromCopy},
+-        {"nSetRendererViewportSize", "(JFF)V", (void*)setTreeViewportSize},
+-        {"nSetRootAlpha", "(JF)Z", (void*)setRootAlpha},
+-        {"nGetRootAlpha", "(J)F", (void*)getRootAlpha},
+-        {"nSetAntiAlias", "(JZ)V", (void*)setAntiAlias},
+-        {"nSetAllowCaching", "(JZ)V", (void*)setAllowCaching},
+-
+-        {"nCreateFullPath", "()J", (void*)createEmptyFullPath},
+-        {"nCreateFullPath", "(J)J", (void*)createFullPath},
+-        {"nUpdateFullPathProperties", "(JFIFIFFFFFIII)V", (void*)updateFullPathPropertiesAndStrokeStyles},
+-        {"nUpdateFullPathFillGradient", "(JJ)V", (void*)updateFullPathFillGradient},
+-        {"nUpdateFullPathStrokeGradient", "(JJ)V", (void*)updateFullPathStrokeGradient},
+-
+-        {"nCreateClipPath", "()J", (void*)createEmptyClipPath},
+-        {"nCreateClipPath", "(J)J", (void*)createClipPath},
+-        {"nCreateGroup", "()J", (void*)createEmptyGroup},
+-        {"nCreateGroup", "(J)J", (void*)createGroup},
+-        {"nUpdateGroupProperties", "(JFFFFFFF)V", (void*)updateGroupProperties},
+-
+-        {"nAddChild", "(JJ)V", (void*)addChild},
+-        {"nGetRotation", "(J)F", (void*)getRotation},
+-        {"nSetRotation", "(JF)V", (void*)setRotation},
+-        {"nGetPivotX", "(J)F", (void*)getPivotX},
+-        {"nSetPivotX", "(JF)V", (void*)setPivotX},
+-        {"nGetPivotY", "(J)F", (void*)getPivotY},
+-        {"nSetPivotY", "(JF)V", (void*)setPivotY},
+-        {"nGetScaleX", "(J)F", (void*)getScaleX},
+-        {"nSetScaleX", "(JF)V", (void*)setScaleX},
+-        {"nGetScaleY", "(J)F", (void*)getScaleY},
+-        {"nSetScaleY", "(JF)V", (void*)setScaleY},
+-        {"nGetTranslateX", "(J)F", (void*)getTranslateX},
+-        {"nSetTranslateX", "(JF)V", (void*)setTranslateX},
+-        {"nGetTranslateY", "(J)F", (void*)getTranslateY},
+-        {"nSetTranslateY", "(JF)V", (void*)setTranslateY},
+-
+-        {"nSetPathData", "(JJ)V", (void*)setPathData},
+-        {"nGetStrokeWidth", "(J)F", (void*)getStrokeWidth},
+-        {"nSetStrokeWidth", "(JF)V", (void*)setStrokeWidth},
+-        {"nGetStrokeColor", "(J)I", (void*)getStrokeColor},
+-        {"nSetStrokeColor", "(JI)V", (void*)setStrokeColor},
+-        {"nGetStrokeAlpha", "(J)F", (void*)getStrokeAlpha},
+-        {"nSetStrokeAlpha", "(JF)V", (void*)setStrokeAlpha},
+-        {"nGetFillColor", "(J)I", (void*)getFillColor},
+-        {"nSetFillColor", "(JI)V", (void*)setFillColor},
+-        {"nGetFillAlpha", "(J)F", (void*)getFillAlpha},
+-        {"nSetFillAlpha", "(JF)V", (void*)setFillAlpha},
+-        {"nGetTrimPathStart", "(J)F", (void*)getTrimPathStart},
+-        {"nSetTrimPathStart", "(JF)V", (void*)setTrimPathStart},
+-        {"nGetTrimPathEnd", "(J)F", (void*)getTrimPathEnd},
+-        {"nSetTrimPathEnd", "(JF)V", (void*)setTrimPathEnd},
+-        {"nGetTrimPathOffset", "(J)F", (void*)getTrimPathOffset},
+-        {"nSetTrimPathOffset", "(JF)V", (void*)setTrimPathOffset},
++        MAKE_JNI_NATIVE_METHOD("nDraw", "(JJJLandroid/graphics/Rect;ZZ)I", draw),
++        MAKE_JNI_NATIVE_METHOD("nGetFullPathProperties", "(J[BI)Z", getFullPathProperties),
++        MAKE_JNI_NATIVE_METHOD("nGetGroupProperties", "(J[FI)Z", getGroupProperties),
++        MAKE_JNI_NATIVE_METHOD("nSetPathString", "(JLjava/lang/String;I)V", setPathString),
++        MAKE_JNI_NATIVE_METHOD("nSetName", "(JLjava/lang/String;)V", setNodeName),
++        MAKE_JNI_FAST_NATIVE_METHOD("nCreateTree", "(J)J", createTree),
++        MAKE_JNI_FAST_NATIVE_METHOD("nCreateTreeFromCopy", "(JJ)J", createTreeFromCopy),
++        MAKE_JNI_FAST_NATIVE_METHOD("nSetRendererViewportSize", "(JFF)V", setTreeViewportSize),
++        MAKE_JNI_FAST_NATIVE_METHOD("nSetRootAlpha", "(JF)Z", setRootAlpha),
++        MAKE_JNI_FAST_NATIVE_METHOD("nGetRootAlpha", "(J)F", getRootAlpha),
++        MAKE_JNI_FAST_NATIVE_METHOD("nSetAntiAlias", "(JZ)V", setAntiAlias),
++        MAKE_JNI_FAST_NATIVE_METHOD("nSetAllowCaching", "(JZ)V", setAllowCaching),
++        MAKE_JNI_FAST_NATIVE_METHOD("nCreateFullPath", "()J", createEmptyFullPath),
++        MAKE_JNI_FAST_NATIVE_METHOD("nCreateFullPath", "(J)J", createFullPath),
++        MAKE_JNI_FAST_NATIVE_METHOD("nUpdateFullPathProperties", "(JFIFIFFFFFIII)V", updateFullPathPropertiesAndStrokeStyles),
++        MAKE_JNI_FAST_NATIVE_METHOD("nUpdateFullPathFillGradient", "(JJ)V", updateFullPathFillGradient),
++        MAKE_JNI_FAST_NATIVE_METHOD("nUpdateFullPathStrokeGradient", "(JJ)V", updateFullPathStrokeGradient),
++        MAKE_JNI_FAST_NATIVE_METHOD("nCreateClipPath", "()J", createEmptyClipPath),
++        MAKE_JNI_FAST_NATIVE_METHOD("nCreateClipPath", "(J)J", createClipPath),
++        MAKE_JNI_FAST_NATIVE_METHOD("nCreateGroup", "()J", createEmptyGroup),
++        MAKE_JNI_FAST_NATIVE_METHOD("nCreateGroup", "(J)J", createGroup),
++        MAKE_JNI_FAST_NATIVE_METHOD("nUpdateGroupProperties", "(JFFFFFFF)V", updateGroupProperties),
++        MAKE_JNI_FAST_NATIVE_METHOD("nAddChild", "(JJ)V", addChild),
++        MAKE_JNI_FAST_NATIVE_METHOD("nGetRotation", "(J)F", getRotation),
++        MAKE_JNI_FAST_NATIVE_METHOD("nSetRotation", "(JF)V", setRotation),
++        MAKE_JNI_FAST_NATIVE_METHOD("nGetPivotX", "(J)F", getPivotX),
++        MAKE_JNI_FAST_NATIVE_METHOD("nSetPivotX", "(JF)V", setPivotX),
++        MAKE_JNI_FAST_NATIVE_METHOD("nGetPivotY", "(J)F", getPivotY),
++        MAKE_JNI_FAST_NATIVE_METHOD("nSetPivotY", "(JF)V", setPivotY),
++        MAKE_JNI_FAST_NATIVE_METHOD("nGetScaleX", "(J)F", getScaleX),
++        MAKE_JNI_FAST_NATIVE_METHOD("nSetScaleX", "(JF)V", setScaleX),
++        MAKE_JNI_FAST_NATIVE_METHOD("nGetScaleY", "(J)F", getScaleY),
++        MAKE_JNI_FAST_NATIVE_METHOD("nSetScaleY", "(JF)V", setScaleY),
++        MAKE_JNI_FAST_NATIVE_METHOD("nGetTranslateX", "(J)F", getTranslateX),
++        MAKE_JNI_FAST_NATIVE_METHOD("nSetTranslateX", "(JF)V", setTranslateX),
++        MAKE_JNI_FAST_NATIVE_METHOD("nGetTranslateY", "(J)F", getTranslateY),
++        MAKE_JNI_FAST_NATIVE_METHOD("nSetTranslateY", "(JF)V", setTranslateY),
++        MAKE_JNI_FAST_NATIVE_METHOD("nSetPathData", "(JJ)V", setPathData),
++        MAKE_JNI_FAST_NATIVE_METHOD("nGetStrokeWidth", "(J)F", getStrokeWidth),
++        MAKE_JNI_FAST_NATIVE_METHOD("nSetStrokeWidth", "(JF)V", setStrokeWidth),
++        MAKE_JNI_FAST_NATIVE_METHOD("nGetStrokeColor", "(J)I", getStrokeColor),
++        MAKE_JNI_FAST_NATIVE_METHOD("nSetStrokeColor", "(JI)V", setStrokeColor),
++        MAKE_JNI_FAST_NATIVE_METHOD("nGetStrokeAlpha", "(J)F", getStrokeAlpha),
++        MAKE_JNI_FAST_NATIVE_METHOD("nSetStrokeAlpha", "(JF)V", setStrokeAlpha),
++        MAKE_JNI_FAST_NATIVE_METHOD("nGetFillColor", "(J)I", getFillColor),
++        MAKE_JNI_FAST_NATIVE_METHOD("nSetFillColor", "(JI)V", setFillColor),
++        MAKE_JNI_FAST_NATIVE_METHOD("nGetFillAlpha", "(J)F", getFillAlpha),
++        MAKE_JNI_FAST_NATIVE_METHOD("nSetFillAlpha", "(JF)V", setFillAlpha),
++        MAKE_JNI_FAST_NATIVE_METHOD("nGetTrimPathStart", "(J)F", getTrimPathStart),
++        MAKE_JNI_FAST_NATIVE_METHOD("nSetTrimPathStart", "(JF)V", setTrimPathStart),
++        MAKE_JNI_FAST_NATIVE_METHOD("nGetTrimPathEnd", "(J)F", getTrimPathEnd),
++        MAKE_JNI_FAST_NATIVE_METHOD("nSetTrimPathEnd", "(JF)V", setTrimPathEnd),
++        MAKE_JNI_FAST_NATIVE_METHOD("nGetTrimPathOffset", "(J)F", getTrimPathOffset),
++        MAKE_JNI_FAST_NATIVE_METHOD("nSetTrimPathOffset", "(JF)V", setTrimPathOffset),
+ };
+ 
+ int register_android_graphics_drawable_VectorDrawable(JNIEnv* env) {
