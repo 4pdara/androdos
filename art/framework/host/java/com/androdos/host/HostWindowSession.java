@@ -159,9 +159,11 @@ final class HostWindowSession extends IWindowSession.Default {
         // The window manager tells the app whether its token is visible; without
         // ADD_FLAG_APP_VISIBLE the original ViewRootImpl lays the window out as GONE.
         // A1 (no presentation) keeps the window hidden.
+        // The window starts in the display's touch mode (ADD_FLAG_IN_TOUCH_MODE).
+        final int touch = HostWindowManager.inTouchMode() ? WindowManagerGlobal.ADD_FLAG_IN_TOUCH_MODE : 0;
         return HostActivityLauncher.presentWindows()
-                ? WindowManagerGlobal.ADD_OKAY | WindowManagerGlobal.ADD_FLAG_APP_VISIBLE
-                : WindowManagerGlobal.ADD_OKAY;
+                ? WindowManagerGlobal.ADD_OKAY | WindowManagerGlobal.ADD_FLAG_APP_VISIBLE | touch
+                : WindowManagerGlobal.ADD_OKAY | touch;
     }
 
     /**

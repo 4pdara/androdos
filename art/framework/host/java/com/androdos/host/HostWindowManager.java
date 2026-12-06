@@ -20,6 +20,49 @@ final class HostWindowManager extends IWindowManager.Default {
     static final String DESCRIPTOR = "android.view.IWindowManager";
     private final Binder binder = new Binder(DESCRIPTOR);
 
+    /**
+     * The display's touch mode, as the window manager keeps it: it starts as
+     * the device configures ({@code config_defaultInTouchMode}), a window
+     * that enters or leaves it (a touch, a key) tells the window manager, and
+     * every window added later starts in it. Without it each new window would
+     * start outside touch mode and get a default focus (its first focusable
+     * view, such as a toolbar button) instead of the view the app focuses.
+     */
+    private static volatile Boolean touchMode;
+
+    static boolean inTouchMode() {
+        Boolean mode = touchMode;
+        if (mode == null) {
+            boolean configured = true;
+            try {
+                configured = android.content.res.Resources.getSystem()
+                        .getBoolean(com.android.internal.R.bool.config_defaultInTouchMode);
+            } catch (RuntimeException e) {
+                HostLog.record("window.touchMode default unavailable " + e);
+            }
+            touchMode = mode = configured;
+        }
+        return mode;
+    }
+
+    @Override
+    public void setInTouchMode(boolean inTouch, int displayId) {
+        if (inTouchMode() != inTouch) {
+            HostLog.record("window.setInTouchMode " + inTouch + " display=" + displayId);
+        }
+        touchMode = inTouch;
+    }
+
+    @Override
+    public void setInTouchModeOnAllDisplays(boolean inTouch) {
+        setInTouchMode(inTouch, Display.DEFAULT_DISPLAY);
+    }
+
+    @Override
+    public boolean isInTouchMode(int displayId) {
+        return inTouchMode();
+    }
+
     HostWindowManager() {
         binder.attachInterface(this, DESCRIPTOR);
     }
