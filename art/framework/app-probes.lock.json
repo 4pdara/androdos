@@ -80,6 +80,14 @@
               "wait": 10
             },
             {
+              "name": "editor",
+              "click": [
+                640,
+                300
+              ],
+              "wait": 3
+            },
+            {
               "name": "typed-text",
               "type": "שלום עולם מ-AndroDos",
               "wait": 5
