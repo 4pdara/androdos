@@ -196,6 +196,7 @@ def main():
             entries.append(('view-graphics/RuntimeEffectUtils.cpp',geometry/'RuntimeEffectUtils.cpp'))
             entries += [('text-jni/'+name.split('/')[-1],geometry/name) for name in ['text/GraphemeBreak.cpp','text/LineBreaker.cpp','text/MeasuredText.cpp','text/TextShaper.cpp']]
             entries.append(('jni/android_animation_PropertyValuesHolder.cpp',private/'android_animation_PropertyValuesHolder.cpp'))
+            entries.append(('windows/refbase_jni.cpp',ROOT/'art/framework/windows/refbase_jni.cpp'))
         if a.java_fonts:
             entries += [('fonts/'+name,geometry/name) for name in ['Typeface.cpp','FontUtils.cpp','fonts/Font.cpp','fonts/FontFamily.cpp']]
             entries.append(('windows/fonts_check.cpp',ROOT/'art/framework/windows/fonts_check.cpp'))

@@ -38,6 +38,9 @@ int register_android_graphics_PathEffect(JNIEnv*);
 int register_android_graphics_RenderEffect(JNIEnv*);
 int register_android_graphics_Shader(JNIEnv*);
 #endif
+#if defined(ANDRODOS_HWUI_CPU)
+bool AndroDosRegisterVirtualRefBasePtr(JNIEnv*);
+#endif
 #if defined(ANDRODOS_JAVA_IMAGES)
 bool AndroDosRegisterImages(JNIEnv*);
 bool AndroDosCheckImages(JNIEnv*,jbyteArray,jint,jint);
@@ -68,6 +71,7 @@ bool AndroDosRegisterCanvas(JNIEnv* env) {
     if(register_android_graphics_RenderEffect(env)!=JNI_OK || env->ExceptionCheck())return false;
     if(register_android_graphics_Shader(env)!=JNI_OK || env->ExceptionCheck())return false;
     if(android::register_android_graphics_CanvasProperty(env)!=JNI_OK || env->ExceptionCheck())return false;
+    if(!AndroDosRegisterVirtualRefBasePtr(env))return false;
     if(android::register_android_graphics_ColorFilter(env)!=JNI_OK || env->ExceptionCheck())return false;
     if(android::register_android_graphics_Path(env)!=JNI_OK || env->ExceptionCheck())return false;
     if(android::register_android_graphics_PathMeasure(env)!=JNI_OK || env->ExceptionCheck())return false;
