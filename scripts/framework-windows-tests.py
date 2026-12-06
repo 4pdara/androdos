@@ -140,8 +140,9 @@ def product_run(engine,runtime,apk,framework,out):
                 if proc.poll() is None:proc.kill();proc.wait()
                 for reader in readers:reader.join(30)
             record['exit']=proc.returncode
-            # A4 (art/windows/NDK-HOST.md): the fixture's NDK library result,
-            # recorded while the ELF loader is built; required once it lands.
+            # A4 (art/windows/NDK-HOST.md): the fixture's NDK library, loaded
+            # by System.loadLibrary, ran two pthreads over mmap regions and
+            # files in the app's files directory: the exact result is required.
             native_result=files/'native.txt';record['native']=native_result.read_text(encoding='utf-8',errors='replace') if native_result.exists() else None
             progress=files/'network-progress.txt';record['network_progress']=progress.read_text(encoding='utf-8',errors='replace') if progress.exists() else None
             stderr=output.get('stderr','');(out/('product-run-%d.stderr.log'%number)).write_text(stderr,encoding='utf-8')
@@ -159,6 +160,8 @@ def product_run(engine,runtime,apk,framework,out):
             require(proof.get('internet_capability') is internet,'run %d: unexpected network capability'%number)
             paths=files/'paths.txt';record['paths']=paths.read_text(encoding='utf-8',errors='replace') if paths.exists() else None
             record['runtime_directory']=str(root/app_id/'runtime');record['short_name_spelling']='~' in str(root)
+            require(record['native']=='threads=2 files=2 sum0=8355840 sum1=8355840',
+                'run %d: the app\'s NDK library did not run as built: %r'%(number,record['native']))
             require(record['paths']=='existing=/system/etc/fonts.xml missing=/system/etc/androdos-missing/none.txt',
                 'run %d: canonical /system paths leaked or changed: %r'%(number,record['paths']))
             if internet:require(record['network'] and record['network'].startswith('dns=') and ' tcp=HTTP/1.1 200' in record['network']

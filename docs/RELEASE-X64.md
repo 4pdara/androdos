@@ -76,7 +76,7 @@ Each needs a design document and a first Windows acceptance before M2 can pass.
 | A1: Activity host | Drive original `ActivityThread`/`Instrumentation` lifecycle for one APK in-process: an in-process stand-in for the ActivityManager/WindowManager/PackageManager calls the app process makes, built on the original Framework classes. Binder transactions stay in-process; no cross-process Binder yet. | Signed APK reaches `onCreate`/`onStart`/`onResume`/`onPause`/`onDestroy` in AppContainer |
 | A2: Window and input | Present a Framework `Surface`/`ViewRootImpl` frame in a Windows window; translate Win32 mouse/keyboard/IME (including Hebrew) into `MotionEvent`/`KeyEvent`. | A `TextView`/`Button` layout draws in a Windows window and a click/typed Hebrew text reaches the app |
 | A3: Persistence and package identity | Per-app data directory under the AppContainer, `Context.getFilesDir`/`SharedPreferences`/SQLite, package UID mapping. | Data survives app close and Windows restart. Qualified for the signed fixture (runs 47642767683, 47646381429): files, SharedPreferences and SQLite over three product runs, the third after the profile registration was deleted (hosted runners cannot reboot; real reboot remains to be shown on a machine) |
-| A4: NDK syscall layer | Decide and design how app `.so` files reach the OS: bionic built against an AndroDos syscall table (futex, mmap, epoll, signals, `/proc` subset), not raw Linux syscalls. | An NDK library using pthreads, mmap and files runs from a Java APK through `System.loadLibrary` |
+| A4: NDK syscall layer | Decide and design how app `.so` files reach the OS: bionic built against an AndroDos syscall table (futex, mmap, epoll, signals, `/proc` subset), not raw Linux syscalls. | An NDK library using pthreads, mmap and files runs from a Java APK through `System.loadLibrary`. First acceptance passed (run 47710512928): the fixture's NDK library through the ELF loader and a System V bionic subset (art/windows/NDK-HOST.md); real apps' libraries next |
 | A5: GPU | GLES through ANGLE/D3D11 for HWUI and apps (CPU raster remains the fallback). | HWUI GPU pipeline draws a frame on Windows |
 | A6: Performance | ART JIT or AOT (dex2oat) on Windows x64 instead of the switch interpreter only. | Measured startup/frame time for the app matrix |
 | A7: Network, WebView, media | Sockets/DNS/TLS through Windows, then WebView and codecs. | HTTPS request from Java; later Nextcloud/NewPipe flows. First part qualified (run 47689106264): DNS, TCP and HTTPS (Conscrypt, Android CA certificates) from Java inside the AppContainer on 2022/2025, refused without the internetClient capability. WebView and media open |
@@ -112,3 +112,7 @@ Markor M2 included, after the window focus and touch mode fixes
 (`docs/validation/windows-markor-m2-requalified-2026-12-06.json`). Next, by
 the owner's priority (banks, WhatsApp, Waze, Chrome; games last): A4 native
 libraries, then AndroidKeyStore and the original Google services.
+A4's first acceptance passed on Windows 2022/2025 in run 47710512928 at
+062faa3: an NDK library loaded by System.loadLibrary runs pthreads, mmap
+and files inside the AppContainer
+(`docs/validation/windows-ndk-library-2026-12-06.json`).

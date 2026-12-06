@@ -167,6 +167,22 @@ setup. Do not reopen the direction without the owner.
   runtime under the 8.3 spelling `RUNNER~1` (a missing file resolves through
   its nearest existing directory by handle), and ART's native `CanonicalPath`
   translates guest names through the same mounts (`art/windows/vm/file_platform.cpp`).
+- **A4 first acceptance passed** (run 47710512928 at 062faa3,
+  `docs/validation/windows-ndk-library-2026-12-06.json`, design
+  `art/windows/NDK-HOST.md`): the fixture's NDK library (official NDK,
+  x86_64) is extracted to nativeLibraryDir, loaded by
+  `System.loadLibrary` through `art/windows/java/app_native.cpp` (ELF64
+  loader: RELA/APS2/RELR, hash exports, DT_NEEDED, initializers, stack
+  canary rewrite; bionic subset in the System V convention), and its JNI
+  method runs two pthreads over mmap regions and files in the app's files
+  directory: `threads=2 files=2 sum0=8355840 sum1=8355840` in all three
+  product runs on Windows 2022 and 2025, whole gate green (Markor too).
+  Found on the way: ART calls natives System V but its JNIEnv/JavaVM tables
+  are Windows-convention (AOSP's jni.h members lack JNICALL); ELF code gets
+  shadow System V tables, and its entry points are reached through
+  env-swapping thunks. The product run now requires the exact result.
+  Next for A4: real apps' libraries (libc++_shared, more of bionic: stdio,
+  locale, sockets from native code, ELF TLS), then AArch64 translation.
 - **Markor re-qualified, whole gate green** (run 47697993980 at a09a97a,
   `docs/validation/windows-markor-m2-requalified-2026-12-06.json`): framework
   tests, the product run with HTTPS and canonical paths, and Markor (note with

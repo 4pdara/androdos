@@ -1,0 +1,76 @@
+{
+  "run": 47710512928,
+  "commit": "062faa3",
+  "date": "2026-12-06",
+  "step": "A4 first acceptance: an NDK library (official NDK, x86_64) loaded by System.loadLibrary runs pthreads, mmap and files inside the AppContainer",
+  "library": "lib/x86_64/libfixturenative.so (samples/art-resource/jni/fixturenative.c)",
+  "expected": "threads=2 files=2 sum0=8355840 sum1=8355840",
+  "hosts": {
+    "windows-2022": {
+      "framework_passed": true,
+      "ui_verified": true,
+      "product_runs": [
+        {
+          "run": 1,
+          "native": "threads=2 files=2 sum0=8355840 sum1=8355840",
+          "network": "error=java.net.UnknownHostException: Unable to resolve host \"example.com\": hostname nor servname provided, or not known",
+          "paths": "existing=/system/etc/fonts.xml missing=/system/etc/androdos-missing/none.txt"
+        },
+        {
+          "run": 2,
+          "native": "threads=2 files=2 sum0=8355840 sum1=8355840",
+          "network": "dns=2 tcp=HTTP/1.1 200 OK https=200 body=example cipher=TLS_CHACHA20_POLY1305_SHA256",
+          "paths": "existing=/system/etc/fonts.xml missing=/system/etc/androdos-missing/none.txt"
+        },
+        {
+          "run": 3,
+          "native": "threads=2 files=2 sum0=8355840 sum1=8355840",
+          "network": "dns=2 tcp=HTTP/1.1 200 OK https=200 body=example cipher=TLS_CHACHA20_POLY1305_SHA256",
+          "paths": "existing=/system/etc/fonts.xml missing=/system/etc/androdos-missing/none.txt"
+        }
+      ],
+      "loader_lines": [
+        "ANDRODOS_APP_NATIVE loaded libfixturenative.so symbols=18 needed=3 canary_rewrites=0",
+        "ANDRODOS_APP_LOG 4 fixturenative: entry env=0x233c763a790 table=0x233c761fa40 self=0x233c2fec960 class=0x233d10100c0 directory=0xe4558fe168",
+        "ANDRODOS_APP_NATIVE loaded libfixturenative.so symbols=18 needed=3 canary_rewrites=0",
+        "ANDRODOS_APP_LOG 4 fixturenative: entry env=0x195aed3a7e0 table=0x195b8003fa0 self=0x195aa6ecc30 class=0x195b87100c0 directory=0x18f36fe158",
+        "ANDRODOS_APP_NATIVE loaded libfixturenative.so symbols=18 needed=3 canary_rewrites=0",
+        "ANDRODOS_APP_LOG 4 fixturenative: entry env=0x277671b2880 table=0x2775df32660 self=0x277598ac690 class=0x277678e00c0 directory=0x88a7cfdf28"
+      ],
+      "markor_passed": true
+    },
+    "windows-2025": {
+      "framework_passed": true,
+      "ui_verified": true,
+      "product_runs": [
+        {
+          "run": 1,
+          "native": "threads=2 files=2 sum0=8355840 sum1=8355840",
+          "network": "error=java.net.UnknownHostException: Unable to resolve host \"example.com\": hostname nor servname provided, or not known",
+          "paths": "existing=/system/etc/fonts.xml missing=/system/etc/androdos-missing/none.txt"
+        },
+        {
+          "run": 2,
+          "native": "threads=2 files=2 sum0=8355840 sum1=8355840",
+          "network": "dns=2 tcp=HTTP/1.1 200 OK https=200 body=example cipher=TLS_CHACHA20_POLY1305_SHA256",
+          "paths": "existing=/system/etc/fonts.xml missing=/system/etc/androdos-missing/none.txt"
+        },
+        {
+          "run": 3,
+          "native": "threads=2 files=2 sum0=8355840 sum1=8355840",
+          "network": "dns=2 tcp=HTTP/1.1 200 OK https=200 body=example cipher=TLS_CHACHA20_POLY1305_SHA256",
+          "paths": "existing=/system/etc/fonts.xml missing=/system/etc/androdos-missing/none.txt"
+        }
+      ],
+      "loader_lines": [
+        "ANDRODOS_APP_NATIVE loaded libfixturenative.so symbols=18 needed=3 canary_rewrites=0",
+        "ANDRODOS_APP_LOG 4 fixturenative: entry env=0x21550ddc580 table=0x2155a067070 self=0x2154c74c5a0 class=0x2155a7800c0 directory=0xbe53afdf78",
+        "ANDRODOS_APP_NATIVE loaded libfixturenative.so symbols=18 needed=3 canary_rewrites=0",
+        "ANDRODOS_APP_LOG 4 fixturenative: entry env=0x2e34177e130 table=0x2e34aa23720 self=0x2e33d14ca80 class=0x2e34b1300c0 directory=0xfa266fe208",
+        "ANDRODOS_APP_NATIVE loaded libfixturenative.so symbols=18 needed=3 canary_rewrites=0",
+        "ANDRODOS_APP_LOG 4 fixturenative: entry env=0x11d5651a340 table=0x11d565001f0 self=0x11d51edc870 class=0x11d5fed00c0 directory=0x4368fe638"
+      ],
+      "markor_passed": true
+    }
+  }
+}

@@ -1,6 +1,6 @@
 # A4: app native libraries (NDK) on Windows
 
-Status: design, 6 December 2026. First acceptance (docs/RELEASE-X64.md): an
+Status: first acceptance passed (run 47710512928 at 062faa3, 6 December 2026). First acceptance (docs/RELEASE-X64.md): an
 NDK library that uses pthreads, mmap and files runs from a Java APK through
 `System.loadLibrary`, inside the app's AppContainer, on Windows 2022 and 2025.
 
