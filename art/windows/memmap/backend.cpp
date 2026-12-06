@@ -21,7 +21,7 @@
 
 namespace {
 constexpr size_t page_size = 4096;
-constexpr size_t budget = 256 * 1024 * 1024;
+constexpr size_t budget = ANDRODOS_MEMMAP_BUDGET_BYTES;
 constexpr uint8_t unmapped = 255;
 struct Region {
     void* allocation = nullptr;
@@ -147,7 +147,7 @@ static void* map_storage(void* start, size_t bytes, int protection, int flags, i
         ++statistics.reservation_splits;
         return start;
     }
-    if (regions.size() >= 128 || bytes > budget - live_bytes) return failed(ENOMEM);
+    if (regions.size() >= ANDRODOS_MEMMAP_MAX_REGIONS || bytes > budget - live_bytes) return failed(ENOMEM);
     Region region;
     region.bytes = bytes;
     region.protection.assign(bytes / page_size, static_cast<uint8_t>(protection));

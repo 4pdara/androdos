@@ -2,6 +2,7 @@
 #include "base/mman.h"
 #include "base/logging.h"
 #include "memmap_abi.h"
+#include "port.h"
 #include <windows.h>
 #ifdef ERROR
 #undef ERROR
@@ -106,7 +107,7 @@ void memory_checks() {
         require(heap.Begin()[0] == 0 && heap.Begin()[heap.Size() - 1] == 0, "real 64MiB anonymous heap");
         heap.Begin()[0] = 71; heap.Begin()[heap.Size() - 1] = 73;
         require(heap.Begin()[0] == 71 && heap.Begin()[heap.Size() - 1] == 73, "large heap endpoints");
-        auto denied = art::MemMap::MapAnonymous("byte budget", 256 * 1024 * 1024 + 4096, PROT_READ, true, &error);
+        auto denied = art::MemMap::MapAnonymous("byte budget", ANDRODOS_MEMMAP_BUDGET_BYTES + 4096, PROT_READ, true, &error);
         require(!denied.IsValid(), "oversize mapping rejected before allocation");
     }
     {
@@ -133,7 +134,11 @@ void memory_checks() {
     }
     {
         std::vector<art::MemMap> limited;
-        for (unsigned i = 0; i < 128; ++i) limited.push_back(allocate(4096, PROT_READ));
+        // Fill the ledger to its region quota (no other probe region is live here).
+        AdrMemMapStats before{};
+        AndroDosMemMapReadStats(&before);
+        limited.reserve(ANDRODOS_MEMMAP_MAX_REGIONS);
+        for (size_t i = before.live_regions; i < ANDRODOS_MEMMAP_MAX_REGIONS; ++i) limited.push_back(allocate(4096, PROT_READ));
         auto denied = art::MemMap::MapAnonymous("region limit", 4096, PROT_READ, true, &error);
         require(!denied.IsValid() && !error.empty(), "native region budget enforced");
     }
