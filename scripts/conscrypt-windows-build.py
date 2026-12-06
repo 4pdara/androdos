@@ -15,7 +15,7 @@ with art/framework/windows-conscrypt-jni.patch: its native table goes through
 MAKE_JNI_NATIVE_METHOD (each descriptor checked against the function type at
 compile time), the functions that check exposed (LLP64 long, a missing
 JNIEnv, an object parameter Java passes as long) are corrected, and two MinGW
-definitions are not repeated. Logging uses the original liblog objects of the
+definitions are not repeated, and FileDescriptor's field is Android libcore's. Logging uses the original liblog objects of the
 core build. A build is not runtime proof.
 """
 import argparse,concurrent.futures,hashlib,json,re,shutil,subprocess
@@ -53,7 +53,7 @@ def main():
         boringssl=sources/'source/external/boringssl'
         conscrypt=out/'conscrypt';shutil.copytree(sources/'source/external/conscrypt',conscrypt)
         patch=ROOT/'art/framework/windows-conscrypt-jni.patch';members=re.findall(r'^--- a/(.+)$',patch.read_text(),re.M)
-        require(members==['common/src/jni/main/cpp/conscrypt/native_crypto.cc','common/src/jni/main/include/conscrypt/compat.h','common/src/jni/main/include/conscrypt/jniutil.h'],'Unexpected Conscrypt patch members')
+        require(members==['common/src/jni/main/cpp/conscrypt/jniutil.cc','common/src/jni/main/cpp/conscrypt/native_crypto.cc','common/src/jni/main/include/conscrypt/compat.h','common/src/jni/main/include/conscrypt/jniutil.h'],'Unexpected Conscrypt patch members')
         changes=[{'file':name,'original_sha256':sha(conscrypt/name)} for name in members]
         for mode in [['--dry-run'],[]]:
             proc=subprocess.run(['patch','--batch','--fuzz=0','-p1',*mode,'-i',str(patch)],cwd=conscrypt,capture_output=True,text=True,check=True)

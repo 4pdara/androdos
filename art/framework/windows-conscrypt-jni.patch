@@ -1,3 +1,14 @@
+--- a/common/src/jni/main/cpp/conscrypt/jniutil.cc
++++ b/common/src/jni/main/cpp/conscrypt/jniutil.cc
+@@ -96,7 +96,7 @@
+             env, TO_STRING(JNI_JARJAR_PREFIX) "org/conscrypt/NativeCrypto$SSLHandshakeCallbacks");
+ 
+     nativeRef_address = getFieldRef(env, nativeRefClass, "address", "J");
+-#if defined(ANDROID) && !defined(CONSCRYPT_OPENJDK)
++#if (defined(ANDROID) || defined(__MINGW32__)) && !defined(CONSCRYPT_OPENJDK)  // AndroDos: Android's libcore
+     fileDescriptor_fd = getFieldRef(env, fileDescriptorClass, "descriptor", "I");
+ #else /* !ANDROID || CONSCRYPT_OPENJDK */
+     fileDescriptor_fd = getFieldRef(env, fileDescriptorClass, "fd", "I");
 --- a/common/src/jni/main/cpp/conscrypt/native_crypto.cc
 +++ b/common/src/jni/main/cpp/conscrypt/native_crypto.cc
 @@ -24,6 +24,7 @@
