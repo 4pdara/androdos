@@ -738,8 +738,12 @@ constexpr UINT kCreateMessage=WM_APP+2,kDestroyMessage=WM_APP+3,kCountsMessage=W
 // FLAG_NOT_TOUCH_MODAL it takes every touch (in its coordinates, also
 // outside it, as a modal window does); FLAG_NOT_TOUCHABLE takes none.
 constexpr jint kFlagDimBehind=0x2,kFlagNotTouchable=0x10,kFlagNotTouchModal=0x20;
-struct Child{std::shared_ptr<LayerState> layer;AndroDosInputTarget* input=nullptr;int x=0,y=0;jint flags=0;float dim=0;bool focused=false;};
-struct ChildRequest{std::shared_ptr<LayerState> layer;AndroDosInputTarget* input=nullptr;int x=0,y=0;jint flags=0;float dim=0;};
+// x,y,width,height: the window's frame in its host; its surface (shadows
+// included) starts inset_left,inset_top before it (surfaceInsets).
+struct Child{std::shared_ptr<LayerState> layer;AndroDosInputTarget* input=nullptr;int x=0,y=0,width=0,height=0,inset_left=0,inset_top=0;
+    jint flags=0;float dim=0;bool focused=false;};
+struct ChildRequest{std::shared_ptr<LayerState> layer;AndroDosInputTarget* input=nullptr;int x=0,y=0,width=0,height=0,inset_left=0,inset_top=0;
+    jint flags=0;float dim=0;};
 const wchar_t kWindowClass[]=L"AndroDosWindow";
 struct CreateRequest{std::shared_ptr<LayerState> layer;std::wstring title;AndroDosInputTarget* input=nullptr;HWND window=nullptr;HANDLE done=nullptr;};
 // Window thread state: the layer each window presents (kept alive by the
@@ -813,9 +817,7 @@ AndroDosInputTarget* focused_input(WindowEntry* entry) {
 AndroDosInputTarget* pointer_target(WindowEntry* entry,int x,int y,int& dx,int& dy) {
     for(auto it=entry->children.rbegin();it!=entry->children.rend();++it) {
         if(!it->input || (it->flags&kFlagNotTouchable))continue;
-        int width=0,height=0;
-        {std::lock_guard<std::mutex> hold(compositor);if(it->layer->buffer){width=it->layer->buffer->width;height=it->layer->buffer->height;}else{width=it->layer->width;height=it->layer->height;}}
-        const bool inside=x>=it->x && y>=it->y && x<it->x+width && y<it->y+height;
+        const bool inside=x>=it->x && y>=it->y && x<it->x+it->width && y<it->y+it->height;
         if(inside || !(it->flags&kFlagNotTouchModal)){dx=it->x;dy=it->y;return it->input;}
     }
     dx=0;dy=0;return entry->input;
@@ -948,7 +950,7 @@ void paint_layer(HWND window,HDC dc,bool printing=false) {
     if(auto* entry=entry_of(window)) {
         std::lock_guard<std::mutex> hold(compositor);
         for(const auto& child:entry->children)
-            if(child.layer->buffer && !(child.layer->state_flags&kHidden))shown.push_back({child.layer->buffer,child.x,child.y,child.flags,child.dim});
+            if(child.layer->buffer && !(child.layer->state_flags&kHidden))shown.push_back({child.layer->buffer,child.x-child.inset_left,child.y-child.inset_top,child.flags,child.dim});
     }
     if(!shown.empty()) {
         const int width=std::max<int>(frame->width,client.right),height=std::max<int>(frame->height,client.bottom);
@@ -1014,7 +1016,8 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
     case WM_KILLFOCUS:if(auto* entry=entry_of(window))AndroDosInputSendFocus(focused_input(entry),false);return 0;
     case kAddChildMessage:{
         auto* entry=entry_of(window);auto* request=reinterpret_cast<ChildRequest*>(lparam);if(!entry || !request)return 0;
-        entry->children.push_back(Child{request->layer,request->input,request->x,request->y,request->flags,request->dim,false});
+        entry->children.push_back(Child{request->layer,request->input,request->x,request->y,request->width,request->height,
+            request->inset_left,request->inset_top,request->flags,request->dim,false});
         request->input=nullptr;request->layer->host=window;InvalidateRect(window,nullptr,FALSE);return 1;}
     case kRemoveChildMessage:{
         auto* entry=entry_of(window);if(!entry)return 0;
@@ -1028,7 +1031,8 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
         return 0;}
     case kMoveChildMessage:{
         auto* entry=entry_of(window);auto* request=reinterpret_cast<ChildRequest*>(lparam);if(!entry || !request)return 0;
-        for(auto& child:entry->children)if(child.layer==request->layer){child.x=request->x;child.y=request->y;InvalidateRect(window,nullptr,FALSE);return 1;}
+        for(auto& child:entry->children)if(child.layer==request->layer){child.x=request->x;child.y=request->y;child.width=request->width;child.height=request->height;
+            child.inset_left=request->inset_left;child.inset_top=request->inset_top;InvalidateRect(window,nullptr,FALSE);return 1;}
         return 0;}
     case kChildFocusMessage:{
         // The window manager focuses a child (the top window): it gets the
@@ -1136,22 +1140,24 @@ jboolean compositor_present(JNIEnv* env,jclass,jobject surface_control,jstring t
 // popup) composited into the owner layer's window at x,y of its client
 // area, with its window flags and dim amount.
 jboolean compositor_present_child(JNIEnv* env,jclass,jobject surface_control,jobject server_channel,
-        jobject owner_control,jint x,jint y,jint flags,jfloat dim) {
+        jobject owner_control,jint x,jint y,jint width,jint height,jint inset_left,jint inset_top,jint flags,jfloat dim) {
     auto* layer=layer_from_java(env,surface_control);auto* owner=layer_from_java(env,owner_control);if(!layer || !owner)return JNI_FALSE;
     if(layer->state->host.load())return JNI_TRUE;
     HWND host=owner->state->window.load();
     if(!host){throw_new(env,"java/lang/IllegalStateException","Owner window not presented");return JNI_FALSE;}
-    ChildRequest request;request.layer=layer->state;request.x=x;request.y=y;request.flags=flags;request.dim=dim;
+    ChildRequest request;request.layer=layer->state;request.x=x;request.y=y;request.width=width;request.height=height;
+    request.inset_left=inset_left;request.inset_top=inset_top;request.flags=flags;request.dim=dim;
     if(server_channel && !(request.input=AndroDosInputTargetFromChannel(env,server_channel))){throw_new(env,"java/lang/IllegalArgumentException","Not the server end of an input channel");return JNI_FALSE;}
     const bool added=SendMessageW(host,kAddChildMessage,0,reinterpret_cast<LPARAM>(&request))!=0;
     AndroDosInputTargetRelease(request.input);  // not taken by a window
     return added?JNI_TRUE:JNI_FALSE;
 }
 // HostCompositor.place: moves a child window to x,y of its host window.
-jboolean compositor_place(JNIEnv* env,jclass,jobject surface_control,jint x,jint y) {
+jboolean compositor_place(JNIEnv* env,jclass,jobject surface_control,jint x,jint y,jint width,jint height,jint inset_left,jint inset_top) {
     auto* layer=layer_from_java(env,surface_control);if(!layer)return JNI_FALSE;
     HWND host=layer->state->host.load();if(!host)return JNI_FALSE;
-    ChildRequest request;request.layer=layer->state;request.x=x;request.y=y;
+    ChildRequest request;request.layer=layer->state;request.x=x;request.y=y;request.width=width;request.height=height;
+    request.inset_left=inset_left;request.inset_top=inset_top;
     return SendMessageW(host,kMoveChildMessage,0,reinterpret_cast<LPARAM>(&request))?JNI_TRUE:JNI_FALSE;
 }
 // HostCompositor.dismiss: the window manager removed the window.
@@ -1295,8 +1301,8 @@ jlongArray compositor_input_counts(JNIEnv* env,jclass,jobject surface_control) {
 JNINativeMethod compositor_methods[]={
     MAKE_JNI_NATIVE_METHOD("capture","(Landroid/view/SurfaceControl;)[I",compositor_capture),
     MAKE_JNI_NATIVE_METHOD("present","(Landroid/view/SurfaceControl;Ljava/lang/String;Landroid/view/InputChannel;)Z",compositor_present),
-    MAKE_JNI_NATIVE_METHOD("presentChild","(Landroid/view/SurfaceControl;Landroid/view/InputChannel;Landroid/view/SurfaceControl;IIIF)Z",compositor_present_child),
-    MAKE_JNI_NATIVE_METHOD("place","(Landroid/view/SurfaceControl;II)Z",compositor_place),
+    MAKE_JNI_NATIVE_METHOD("presentChild","(Landroid/view/SurfaceControl;Landroid/view/InputChannel;Landroid/view/SurfaceControl;IIIIIIIF)Z",compositor_present_child),
+    MAKE_JNI_NATIVE_METHOD("place","(Landroid/view/SurfaceControl;IIIIII)Z",compositor_place),
     MAKE_JNI_NATIVE_METHOD("click","(Landroid/view/SurfaceControl;II)Z",compositor_click),
     MAKE_JNI_NATIVE_METHOD("type","(Landroid/view/SurfaceControl;Ljava/lang/String;)Z",compositor_type),
     MAKE_JNI_NATIVE_METHOD("focus","(Landroid/view/SurfaceControl;Z)Z",compositor_focus),

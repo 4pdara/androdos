@@ -260,7 +260,8 @@ final class HostWindowSession extends IWindowSession.Default {
                         server = inputChannels.get(key);
                     }
                     boolean presented = parentLayer != null
-                            ? HostCompositor.presentChild(layer, server, parentLayer, frame.left, frame.top, p.flags, p.dimAmount)
+                            ? HostCompositor.presentChild(layer, server, parentLayer, frame.left, frame.top, frame.width(),
+                                    frame.height(), p.surfaceInsets.left, p.surfaceInsets.top, p.flags, p.dimAmount)
                             : HostCompositor.present(layer, title, server);
                     if (!presented) {
                         HostLog.record("compositor.present failed " + title);
@@ -269,9 +270,10 @@ final class HostWindowSession extends IWindowSession.Default {
                 } else {
                     Rect last = frames.get(key);
                     // ViewRootImpl sizes the BLAST buffers to the frame itself;
-                    // a child composited into its parent follows its position.
-                    if (parentLayer != null && last != null && (last.left != frame.left || last.top != frame.top)) {
-                        HostCompositor.place(layer, frame.left, frame.top);
+                    // a child composited into its parent follows its frame.
+                    if (parentLayer != null && last != null && !last.equals(frame)) {
+                        HostCompositor.place(layer, frame.left, frame.top, frame.width(), frame.height(),
+                                p.surfaceInsets.left, p.surfaceInsets.top);
                     }
                 }
                 frames.put(key, new Rect(frame));

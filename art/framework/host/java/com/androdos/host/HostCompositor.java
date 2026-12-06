@@ -26,15 +26,17 @@ final class HostCompositor {
     static native boolean present(SurfaceControl layer, String title, InputChannel server);
 
     /**
-     * Composites a child window (dialog, popup) into {@code owner}'s window at
-     * x,y of its client area; {@code flags} and {@code dim} are its
-     * WindowManager.LayoutParams flags and dim amount (dim behind, touch modal).
+     * Composites a child window (dialog, popup) into {@code owner}'s window:
+     * its frame x,y,width,height in the owner's client area, its surface
+     * starting insetLeft,insetTop before the frame (surfaceInsets, shadows);
+     * {@code flags} and {@code dim} are its WindowManager.LayoutParams flags
+     * and dim amount (dim behind, touch modal). Touches are in frame coordinates.
      */
     static native boolean presentChild(SurfaceControl layer, InputChannel server, SurfaceControl owner, int x, int y,
-            int flags, float dim);
+            int width, int height, int insetLeft, int insetTop, int flags, float dim);
 
-    /** Moves a child window to x,y of its owner's client area. */
-    static native boolean place(SurfaceControl layer, int x, int y);
+    /** Moves or resizes a child window's frame (same arguments as presentChild). */
+    static native boolean place(SurfaceControl layer, int x, int y, int width, int height, int insetLeft, int insetTop);
 
     /** Posts a left-button press and release at a client point to the layer's window. */
     static native boolean click(SurfaceControl layer, int x, int y);

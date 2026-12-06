@@ -68,6 +68,19 @@
           "name": "typed-name",
           "type": "שלום",
           "wait": 4
+        },
+        {
+          "name": "ok",
+          "click": [
+            44,
+            615
+          ],
+          "wait": 8
+        },
+        {
+          "name": "typed-text",
+          "type": "שלום עולם מ-AndroDos",
+          "wait": 5
         }
       ]
     }
