@@ -86,6 +86,20 @@ any library that needs libm (the subset remains the fallback). The original
 libc.so (237 syscall numbers, about 1,000 %fs accesses, the linker's private
 setup) is a time-boxed proof of concept next.
 
+## FS base on Windows (measured, 7 December 2026)
+
+Branch `ccr-c55602af-jrd5ji-research-fsbase`, run 47718794297, Windows 2022
+(Intel) and 2025 (AMD), normal and in an AppContainer: the CPU and Windows
+report FSGSBASE; `wrfsbase`/`rdfsbase` work in user mode and `%fs:0`/`%fs:0x28`
+read what was written; but every real context switch resets the FS base to
+0 (never to another thread's value, so a lost base always faults at a low
+address). A vectored handler that restores the base and retries the
+instruction kept every read correct (0 wrong values in billions of checks),
+at about 1.3 us (2022) to 2.6 us (2025) per restore. Plan for original
+bionic: rewrite `%fs` accesses at load time (all measured forms are
+rewritable to TEB slots through `%gs`; zero runtime cost, no reliance on
+undocumented behaviour), with the restoring handler only as a safety net.
+
 ## Not in this step
 
 AArch64 libraries on x64 (binary translation), `libandroid` window/input
