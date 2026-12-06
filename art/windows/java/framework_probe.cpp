@@ -185,6 +185,9 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
     bool ran=false,ui=false;
     REQUIRE_APP(AndroDosRunActivityHost(env,apk,4,&ran,&ui) && !exception());
     stats->lifecycle_called=ran?1:0;
+    // The activity host reports app failures (an uncaught exception, a
+    // missing service) itself and returns; the app did not run to its close.
+    REQUIRE_APP(ran);
     REQUIRE_APP(vm->DestroyJavaVM()==JNI_OK);stats->vm_destroyed=1;
     clear_resources();
     AndroDosShutdownFrameworkQueues();

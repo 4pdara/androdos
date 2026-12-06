@@ -1,0 +1,82 @@
+{
+ "schema": 1,
+ "purpose": "Original BoringSSL and the Conscrypt JNI (libjavacrypto) for Windows: SecureRandom and the platform security provider (M2), TLS (A7). A source snapshot is not build or runtime proof.",
+ "archives": [
+  {
+   "project": "platform/external/boringssl",
+   "commit": "ecc1358826150d6a1851c517c325b0e6c0e1b8be",
+   "subdirectory": "src/crypto",
+   "url": "https://android.googlesource.com/platform/external/boringssl/+archive/ecc1358826150d6a1851c517c325b0e6c0e1b8be/src/crypto.tar.gz",
+   "tree_sha256": "437c3065f9a2b557d6899c9727a43284a8d71aed1ec867b3dc75ce1bac9f3dc0",
+   "destination": "external/boringssl/src/crypto",
+   "archive": "boringssl-src-crypto.tar.gz",
+   "observed_archive_sha256": "867a3316ae496d67bef67f1a8763a0e8d142c018d674b4ca9c020b762c0dc6bb",
+   "max_archive_bytes": 67108864
+  },
+  {
+   "project": "platform/external/boringssl",
+   "commit": "ecc1358826150d6a1851c517c325b0e6c0e1b8be",
+   "subdirectory": "src/ssl",
+   "url": "https://android.googlesource.com/platform/external/boringssl/+archive/ecc1358826150d6a1851c517c325b0e6c0e1b8be/src/ssl.tar.gz",
+   "tree_sha256": "178d070f03d96d54cfa702cc20e2a789c2488b064c364b1a3078b620d536eccd",
+   "destination": "external/boringssl/src/ssl",
+   "archive": "boringssl-src-ssl.tar.gz",
+   "observed_archive_sha256": "333780ca72e8409895b3ab24839bce5e3bbe017b8ced151096c1b9327e7efd77",
+   "max_archive_bytes": 67108864
+  },
+  {
+   "project": "platform/external/boringssl",
+   "commit": "ecc1358826150d6a1851c517c325b0e6c0e1b8be",
+   "subdirectory": "src/include",
+   "url": "https://android.googlesource.com/platform/external/boringssl/+archive/ecc1358826150d6a1851c517c325b0e6c0e1b8be/src/include.tar.gz",
+   "tree_sha256": "9c065b3e97be36582f465829ba5da67f4e0140df7d3976ce0e19208c0ee94b74",
+   "destination": "external/boringssl/src/include",
+   "archive": "boringssl-src-include.tar.gz",
+   "observed_archive_sha256": "bcc12888cb2d491b482efbcf8da512d58ef92a0fc07ecd5f2a3150ea372c0ec9",
+   "max_archive_bytes": 67108864
+  },
+  {
+   "project": "platform/external/boringssl",
+   "commit": "ecc1358826150d6a1851c517c325b0e6c0e1b8be",
+   "subdirectory": "src/gen",
+   "url": "https://android.googlesource.com/platform/external/boringssl/+archive/ecc1358826150d6a1851c517c325b0e6c0e1b8be/src/gen.tar.gz",
+   "tree_sha256": "e507c6320accca3aaa8fe3b8b3d14721e5910fd62b75404c820c5390c0559abf",
+   "destination": "external/boringssl/src/gen",
+   "archive": "boringssl-src-gen.tar.gz",
+   "observed_archive_sha256": "a06c516169aeac0426b51a622fadc08f6434d9690f7090123c6aac8ab6cfb2f3",
+   "max_archive_bytes": 67108864
+  },
+  {
+   "project": "platform/external/boringssl",
+   "commit": "ecc1358826150d6a1851c517c325b0e6c0e1b8be",
+   "subdirectory": "src/third_party/fiat",
+   "url": "https://android.googlesource.com/platform/external/boringssl/+archive/ecc1358826150d6a1851c517c325b0e6c0e1b8be/src/third_party/fiat.tar.gz",
+   "tree_sha256": "740dad93fd4364f20807905515cfad576cc610e77d412315d5945ab06d691f7d",
+   "destination": "external/boringssl/src/third_party/fiat",
+   "archive": "boringssl-src-third_party-fiat.tar.gz",
+   "observed_archive_sha256": "dc2c0008816a342fe7d436d0705dc44d9d763c5247b32a0bf49a6f7e3f58171e",
+   "max_archive_bytes": 67108864
+  },
+  {
+   "project": "platform/external/conscrypt",
+   "commit": "156a72a6cf2c27ff27ca526942258af8ae6b13fd",
+   "subdirectory": "common/src/jni/main",
+   "url": "https://android.googlesource.com/platform/external/conscrypt/+archive/156a72a6cf2c27ff27ca526942258af8ae6b13fd/common/src/jni/main.tar.gz",
+   "tree_sha256": "c55239c45cdc1e17fdff0418ccb53f88286643b3dec9154cd4b56aed15276200",
+   "destination": "external/conscrypt/common/src/jni/main",
+   "archive": "conscrypt-jni-main.tar.gz",
+   "observed_archive_sha256": "fc8448383ca116b6acfc10a283d57a1d0bb557301f49f9595d4c52186328cbce",
+   "max_archive_bytes": 67108864
+  }
+ ],
+ "files": [
+  {
+   "project": "platform/external/boringssl",
+   "commit": "ecc1358826150d6a1851c517c325b0e6c0e1b8be",
+   "file": "sources.bp",
+   "destination": "external/boringssl/sources.bp",
+   "bytes": 40788,
+   "sha256": "694dfa05163fcb96d083c87d5287d620e585d84d4fa0e7ac7a3afd68b85ebee5"
+  }
+ ]
+}

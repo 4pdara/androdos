@@ -764,6 +764,13 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
         stage_palette_component(source / L"AndroDosFrameworkResources.dll", destination, "Framework resource JNI", 64 * 1024 * 1024);
         set_acl(destination, user, {app}, false, false);
     }
+    // Conscrypt's JNI (original BoringSSL and libjavacrypto, built by
+    // scripts/conscrypt-windows-build.py): System.loadLibrary("javacrypto")
+    // resolves to this file beside the engine.
+    if (resource_probe && fs::is_regular_file(source / L"libjavacrypto.so")) {
+        stage_palette_component(source / L"libjavacrypto.so", runtime / L"libjavacrypto.so", "Conscrypt JNI", 64 * 1024 * 1024);
+        set_acl(runtime / L"libjavacrypto.so", user, {app}, false, false);
+    }
     // Explicit fixed-file mount for the trusted system-font diagnostic. No
     // directory traversal/copy or files chosen by untrusted APK metadata.
     if (resource_probe && fs::is_regular_file(source / L"system/etc/fonts.xml")) {

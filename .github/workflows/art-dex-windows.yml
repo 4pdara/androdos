@@ -308,6 +308,14 @@ jobs:
         run: python3 scripts/framework-native-sources.py --profile sqlite --cache artifacts/framework-sqlite-cache --output artifacts/windows-framework-sqlite-sources
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
+        with:
+          path: artifacts/framework-conscrypt-cache
+          key: framework-conscrypt-originals-${{ hashFiles('art/framework/conscrypt-inputs.lock.json') }}
+      - name: Verify original BoringSSL and the Conscrypt JNI
+        if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
+        run: python3 scripts/framework-native-sources.py --profile conscrypt --cache artifacts/framework-conscrypt-cache --output artifacts/windows-framework-conscrypt-sources
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
         id: hwui-libraries
         with:
           path: |
@@ -359,6 +367,10 @@ jobs:
         run: |
           python3 scripts/framework-jni-windows-build.py --resources artifacts/windows-framework-resources --sources artifacts/windows-framework-native-sources --core-build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --java-native artifacts/windows-java-native --output artifacts/windows-framework-resource-jni --jobs 3 ${{ inputs.graphics_probe && '--graphics-sources artifacts/windows-framework-graphics-sources --skia artifacts/windows-framework-skia --fonts artifacts/windows-framework-fonts --codecs artifacts/windows-framework-codecs' || '' }} ${{ inputs.hwui_probe && '--hwui artifacts/windows-framework-hwui --minikin artifacts/windows-framework-minikin --hostgraphics artifacts/windows-framework-hostgraphics --sqlite artifacts/windows-framework-sqlite-sources' || '' }} ${{ inputs.canvas_probe && '--java-graphics --framework artifacts/windows-framework' || '' }} ${{ inputs.image_probe && '--java-images' || '' }} ${{ inputs.font_probe && '--java-fonts' || '' }} ${{ inputs.system_font_probe && '--system-fonts' || '' }}
           cp artifacts/windows-framework-resource-jni/runtime/AndroDosFrameworkResources.dll artifacts/windows-java-native/runtime/
+          if [ -d artifacts/windows-framework-conscrypt-sources ]; then
+            python3 scripts/conscrypt-windows-build.py --sources artifacts/windows-framework-conscrypt-sources --core-build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --java-native artifacts/windows-java-native --output artifacts/windows-conscrypt --jobs 3
+            cp artifacts/windows-conscrypt/runtime/libjavacrypto.so artifacts/windows-java-native/runtime/
+          fi
       - name: Reject corrupted managed graphics JNI tables
         if: github.event_name == 'workflow_dispatch' && inputs.canvas_probe
         run: python3 scripts/framework-canvas-jni-tests.py --framework artifacts/windows-framework --jni artifacts/windows-framework-resource-jni/geometry-jni ${{ inputs.image_probe && '--images' || '' }} ${{ inputs.font_probe && '--fonts' || '' }}
@@ -381,6 +393,10 @@ jobs:
           name: art-dex-windows-build
           path: |
             artifacts/windows-framework-resource-jni
+            artifacts/windows-conscrypt/report.json
+            artifacts/windows-conscrypt/*.log
+            artifacts/windows-conscrypt/pe-headers.txt
+            artifacts/windows-conscrypt/objects/*.log
             artifacts/windows-framework-hwui-sources/report.json
             artifacts/windows-framework-hwui-sources/source-manifest.json
             artifacts/windows-framework-sysprop/report.json

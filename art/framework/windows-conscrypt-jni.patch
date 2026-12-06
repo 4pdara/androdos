@@ -1,0 +1,105 @@
+--- a/common/src/jni/main/cpp/conscrypt/native_crypto.cc
++++ b/common/src/jni/main/cpp/conscrypt/native_crypto.cc
+@@ -24,6 +24,7 @@
+ #include <conscrypt/jniutil.h>
+ #include <conscrypt/logging.h>
+ #include <conscrypt/macros.h>
++#include <nativehelper/jni_macros.h>
+ #include <conscrypt/native_crypto.h>
+ #include <conscrypt/netutil.h>
+ #include <conscrypt/scoped_ssl_bio.h>
+@@ -4646,7 +4647,7 @@
+ }
+ 
+ static void NativeCrypto_HMAC_Init_ex(JNIEnv* env, jclass, jobject hmacCtxRef, jbyteArray keyArray,
+-                                      jobject evpMdRef) {
++                                      jlong evpMdRef) {
+     CHECK_ERROR_QUEUE_ON_RETURN;
+     HMAC_CTX* hmacCtx = fromContextObject<HMAC_CTX>(env, hmacCtxRef);
+     const EVP_MD* md = reinterpret_cast<const EVP_MD*>(evpMdRef);
+@@ -5105,7 +5106,7 @@
+ }
+ 
+ // NOLINTNEXTLINE(runtime/int)
+-static long NativeCrypto_X509_get_version(JNIEnv* env, jclass, jlong x509Ref,
++static jlong NativeCrypto_X509_get_version(JNIEnv* env, jclass, jlong x509Ref,
+                                           CONSCRYPT_UNUSED jobject holder) {
+     CHECK_ERROR_QUEUE_ON_RETURN;
+     X509* x509 = reinterpret_cast<X509*>(static_cast<uintptr_t>(x509Ref));
+@@ -5612,7 +5613,7 @@
+ }
+ 
+ // NOLINTNEXTLINE(runtime/int)
+-static long NativeCrypto_X509_CRL_get_version(JNIEnv* env, jclass, jlong x509CrlRef,
++static jlong NativeCrypto_X509_CRL_get_version(JNIEnv* env, jclass, jlong x509CrlRef,
+                                               CONSCRYPT_UNUSED jobject holder) {
+     CHECK_ERROR_QUEUE_ON_RETURN;
+     X509_CRL* crl = reinterpret_cast<X509_CRL*>(static_cast<uintptr_t>(x509CrlRef));
+@@ -11009,7 +11010,7 @@
+ /**
+  * public static native bool usesBoringSsl_FIPS_mode();
+  */
+-static jboolean NativeCrypto_usesBoringSsl_FIPS_mode() {
++static jboolean NativeCrypto_usesBoringSsl_FIPS_mode(JNIEnv*, jclass) {
+     return FIPS_mode();
+ }
+ 
+@@ -11325,12 +11326,10 @@
+ 
+ // TESTING METHODS END
+ 
+-#define CONSCRYPT_NATIVE_METHOD(functionName, signature)             \
+-    {                                                                \
+-        /* NOLINTNEXTLINE */                                         \
+-        (char*)#functionName, (char*)(signature),                    \
+-                reinterpret_cast<void*>(NativeCrypto_##functionName) \
+-    }
++// AndroDos: every entry is registered through the nativehelper macro, which
++// checks each descriptor against its function's type at compile time.
++#define CONSCRYPT_NATIVE_METHOD(functionName, signature) \
++    MAKE_JNI_NATIVE_METHOD(#functionName, signature, NativeCrypto_##functionName)
+ 
+ #define FILE_DESCRIPTOR "Ljava/io/FileDescriptor;"
+ #define SSL_CALLBACKS \
+--- a/common/src/jni/main/include/conscrypt/compat.h
++++ b/common/src/jni/main/include/conscrypt/compat.h
+@@ -49,8 +49,10 @@
+ #include <winsock2.h>
+ #include <cstddef>
+ 
++#if !defined(__MINGW32__)  // AndroDos: MinGW defines ssize_t
+ // NOLINTNEXTLINE(runtime/int)
+ typedef long ssize_t;
++#endif
+ #define strerror_r(errnum, buf, buflen) strerror_s(buf, buflen, errnum)
+ #define strcasecmp _stricmp
+ 
+@@ -85,6 +87,9 @@
+     return r;
+ }
+ 
++#if defined(__MINGW32__)  // AndroDos: MinGW provides gettimeofday
++#include <sys/time.h>
++#else
+ inline int gettimeofday(struct timeval *tp, struct timezone *) {
+     // Note: some broken versions only have 8 trailing zero's, the correct epoch has 9 trailing
+     // zero's
+@@ -105,6 +110,7 @@
+     tp->tv_usec = static_cast<long>(system_time.wMilliseconds * 1000);  // NOLINT(runtime/int)
+     return 0;
+ }
++#endif  // __MINGW32__
+ #endif  // _WIN32
+ 
+ #endif  // CONSCRYPT_COMPAT_H_
+--- a/common/src/jni/main/include/conscrypt/jniutil.h
++++ b/common/src/jni/main/include/conscrypt/jniutil.h
+@@ -79,7 +79,7 @@
+ inline JNIEnv* getJNIEnv(JavaVM* gJavaVM) {
+     JNIEnv* env;
+ 
+-#ifdef ANDROID
++#if defined(ANDROID) || defined(__MINGW32__)  // AndroDos: Android's jni.h on Windows
+     int ret = gJavaVM->AttachCurrentThread(&env, nullptr);
+ #else
+     int ret = gJavaVM->AttachCurrentThread(reinterpret_cast<void**>(&env), nullptr);
