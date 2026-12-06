@@ -697,9 +697,15 @@ public final class HostActivityLauncher {
                 t.join(2000);
             }
         }
-        // Idle executor threads (AsyncTask's pool keeps one for 30 seconds)
-        // end by themselves: wait for them, up to 40 seconds in all.
-        long deadline = android.os.SystemClock.uptimeMillis() + 40_000;
+        // AsyncTask's shared pool keeps a core thread for the life of the
+        // process: shut the original executor down (idle workers end now,
+        // running tasks finish), then wait for non-daemon threads.
+        if (android.os.AsyncTask.THREAD_POOL_EXECUTOR instanceof java.util.concurrent.ExecutorService) {
+            java.util.concurrent.ExecutorService pool = (java.util.concurrent.ExecutorService) android.os.AsyncTask.THREAD_POOL_EXECUTOR;
+            pool.shutdown();
+            pool.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS);
+        }
+        long deadline = android.os.SystemClock.uptimeMillis() + 20_000;
         for (java.util.Map.Entry<Thread, StackTraceElement[]> e : Thread.getAllStackTraces().entrySet()) {
             Thread t = e.getKey();
             if (t != self && t.isAlive() && !t.isDaemon()) {
