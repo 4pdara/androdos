@@ -429,6 +429,10 @@ public final class HostActivityLauncher {
             pause();
             return;
         }
+        if (clickPolls % 60 == 0) {
+            HostLog.record("launcher.clickWait text=" + text + " frames=" + HostCompositor.frames(layer)
+                    + " input=" + java.util.Arrays.toString(HostCompositor.inputCounts(layer)));
+        }
         main.postDelayed(again, 16);
     }
 

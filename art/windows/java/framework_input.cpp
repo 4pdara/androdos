@@ -20,6 +20,7 @@
 #include <nativehelper/jni_macros.h>
 #include <atomic>
 #include <cstdint>
+#include <cstdio>
 #include <deque>
 #include <memory>
 #include <mutex>
@@ -39,7 +40,10 @@ struct Message{uint32_t seq=0;std::unique_ptr<MotionEvent> motion;};
 struct Connection {
     std::string name;
     jobject token=nullptr;  // global ref, created with the pair
-    std::atomic<bool> closed{false};
+    // Open handles per end (0 server, 1 client), as dup'ed socket fds: an end
+    // closes when its last handle does. A receiver holds a client handle.
+    std::atomic<int> open[2]{0,0};
+    bool connected() const {return open[0].load()>0 && open[1].load()>0;}
     HANDLE client_event=CreateEventW(nullptr,FALSE,FALSE,nullptr);  // events queued for the client
     std::mutex lock;std::deque<Message> to_client;uint32_t next_seq=1;
     uint64_t sent=0,finished=0,handled=0;
@@ -64,7 +68,13 @@ jlong pointer(void* value){return static_cast<jlong>(reinterpret_cast<uintptr_t>
 void throw_new(JNIEnv* env,const char* type,const char* message) {
     auto klass=env->FindClass(type);if(klass){env->ThrowNew(klass,message);env->DeleteLocalRef(klass);}
 }
-void release_channel(void* value){auto* channel=static_cast<Channel*>(value);if(channel){channel->magic=0;delete channel;}}
+Channel* new_channel(const std::shared_ptr<Connection>& connection,int side) {
+    auto* channel=new(std::nothrow) Channel{kChannel,connection,side};
+    if(channel)connection->open[side].fetch_add(1);
+    return channel;
+}
+void close_handle(Channel& channel){if(!channel.disposed){channel.disposed=true;channel.connection->open[channel.side].fetch_sub(1);}}
+void release_channel(void* value){auto* channel=static_cast<Channel*>(value);if(channel){close_handle(*channel);channel->magic=0;delete channel;}}
 
 jlongArray channel_open_pair(JNIEnv* env,jclass,jstring name) {
     if(!name){throw_new(env,"java/lang/IllegalArgumentException","name must not be null");return nullptr;}
@@ -77,10 +87,10 @@ jlongArray channel_open_pair(JNIEnv* env,jclass,jstring name) {
     auto token=env->NewObject(binder,constructor);if(!token)return nullptr;
     connection->token=env->NewGlobalRef(token);env->DeleteLocalRef(token);env->DeleteLocalRef(binder);
     if(!connection->token){throw_new(env,"java/lang/OutOfMemoryError","input channel token");return nullptr;}
-    auto* server=new(std::nothrow) Channel{kChannel,connection,0};
-    auto* client=new(std::nothrow) Channel{kChannel,connection,1};
-    if(!server || !client){delete server;delete client;throw_new(env,"java/lang/OutOfMemoryError","input channel");return nullptr;}
-    auto result=env->NewLongArray(2);if(!result){delete server;delete client;return nullptr;}
+    auto* server=new_channel(connection,0);
+    auto* client=new_channel(connection,1);
+    if(!server || !client){release_channel(server);release_channel(client);throw_new(env,"java/lang/OutOfMemoryError","input channel");return nullptr;}
+    auto result=env->NewLongArray(2);if(!result){release_channel(server);release_channel(client);return nullptr;}
     const jlong values[2]={pointer(server),pointer(client)};env->SetLongArrayRegion(result,0,2,values);
     return result;
 }
@@ -91,7 +101,7 @@ Channel* channel_or_throw(JNIEnv* env,jlong value) {
     return channel;
 }
 void channel_dispose(JNIEnv*,jobject,jlong value) {
-    if(auto* channel=as<Channel>(value,kChannel)){channel->disposed=true;channel->connection->closed=true;}
+    if(auto* channel=as<Channel>(value,kChannel))close_handle(*channel);
 }
 // Channels never cross a process in AndroDos; they are passed by reference.
 jlong channel_read_parcel(JNIEnv* env,jobject,jobject) {
@@ -102,7 +112,7 @@ void channel_write_parcel(JNIEnv* env,jobject,jobject,jlong) {
 }
 jlong channel_dup(JNIEnv* env,jobject,jlong value) {
     auto* channel=channel_or_throw(env,value);if(!channel)return 0;
-    auto* copy=new(std::nothrow) Channel{kChannel,channel->connection,channel->side};
+    auto* copy=new_channel(channel->connection,channel->side);
     if(!copy){throw_new(env,"java/lang/OutOfMemoryError","input channel");return 0;}
     return pointer(copy);
 }
@@ -136,6 +146,7 @@ void receiver_ready(JNIEnv* env,void* context) {
         auto target=env->CallObjectMethod(weak,reference_get);
         if(env->ExceptionCheck())return;
         auto event=target?androdos::input::obtain_java_event(env,std::move(message.motion)):nullptr;
+        std::fprintf(stderr,"ANDRODOS_INPUT=dispatch channel=%s seq=%u receiver=%d event=%d\n",connection->name.c_str(),message.seq,target?1:0,event?1:0);std::fflush(stderr);
         if(target && event && !env->ExceptionCheck())env->CallVoidMethod(target,dispatch_input_event,static_cast<jint>(message.seq),event);
         else {std::lock_guard<std::mutex> hold(connection->lock);++connection->finished;}  // dropped: no receiver
         if(event)env->DeleteLocalRef(event);
@@ -149,16 +160,19 @@ jlong receiver_init(JNIEnv* env,jclass,jobject weak_receiver,jobject input_chann
     auto field=env->GetFieldID(type,"mPtr","J");env->DeleteLocalRef(type);if(!field)return 0;
     auto* channel=channel_or_throw(env,env->GetLongField(input_channel,field));if(!channel)return 0;
     if(channel->side!=1){throw_new(env,"java/lang/IllegalArgumentException","InputEventReceiver needs the client end of an input channel");return 0;}
+    if(channel->disposed){throw_new(env,"java/lang/IllegalStateException","InputChannel is disposed");return 0;}
     auto* receiver=new(std::nothrow) Receiver{kReceiver,channel->connection};
     if(!receiver){throw_new(env,"java/lang/OutOfMemoryError","InputEventReceiver");return 0;}
+    channel->connection->open[1].fetch_add(1);
     receiver->receiver=weak_receiver?env->NewGlobalRef(weak_receiver):nullptr;
     if(!receiver->receiver){delete receiver;throw_new(env,"java/lang/IllegalArgumentException","InputEventReceiver needs its WeakReference");return 0;}
     receiver->queue=env->GetLongField(queue,queue_ptr);
     receiver->source=AndroDosQueueAddSource(receiver->queue,channel->connection->client_event,&receiver_ready,receiver);
     if(!receiver->source) {
-        env->DeleteGlobalRef(receiver->receiver);
+        env->DeleteGlobalRef(receiver->receiver);channel->connection->open[1].fetch_sub(1);
         delete receiver;throw_new(env,"java/lang/IllegalStateException","Cannot attach the input channel to the MessageQueue");return 0;
     }
+    std::fprintf(stderr,"ANDRODOS_INPUT=receiver channel=%s queue=%lld source=%llu\n",channel->connection->name.c_str(),static_cast<long long>(receiver->queue),static_cast<unsigned long long>(receiver->source));std::fflush(stderr);
     // Events queued before the receiver existed are delivered now.
     {std::lock_guard<std::mutex> hold(channel->connection->lock);if(!channel->connection->to_client.empty())SetEvent(channel->connection->client_event);}
     return pointer(receiver);
@@ -167,6 +181,7 @@ void receiver_dispose(JNIEnv* env,jclass,jlong value) {
     auto* receiver=as<Receiver>(value,kReceiver);if(!receiver)return;
     AndroDosQueueRemoveSource(receiver->queue,receiver->source);
     if(receiver->receiver)env->DeleteGlobalRef(receiver->receiver);
+    receiver->connection->open[1].fetch_sub(1);
     receiver->alive->store(false);receiver->disposed=true;receiver->magic=0;delete receiver;
 }
 void receiver_finish(JNIEnv* env,jclass,jlong value,jint,jboolean handled) {
@@ -225,7 +240,7 @@ void AndroDosInputTargetRelease(AndroDosInputTarget* target){delete target;}
 // Queues a one-pointer event (window coordinates) and wakes the receiver.
 bool AndroDosInputSendPointer(AndroDosInputTarget* target,uint32_t source,int32_t action,int32_t action_button,int32_t button_state,
         int32_t tool_type,int64_t down_time,int64_t event_time,float x,float y) {
-    if(!target || target->connection->closed)return false;
+    if(!target || !target->connection->connected())return false;  // DEAD_OBJECT
     auto event=androdos::input::make_pointer_event(1,source,action,action_button,button_state,tool_type,down_time,event_time,x,y,
         action==androdos::input::kActionUp || action==androdos::input::kActionHoverMove?0.f:1.f);
     if(!event)return false;
