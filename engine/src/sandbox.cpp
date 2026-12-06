@@ -89,6 +89,17 @@ public:
         const auto status = CreateAppContainerProfile(name.c_str(), L"AndroDos engine test", L"Disposable native engine test", nullptr, 0, &sid);
         if (FAILED(status)) throw std::runtime_error("CreateAppContainerProfile failed: " + std::to_string(static_cast<unsigned long>(status)));
     }
+    // run-app: the app's own profile, created on its first run and kept. Its
+    // SID is derived from the name, so it is the same in every run and after a
+    // Windows restart, and the app's data directory stays its own.
+    struct Persistent {};
+    bool created = false;
+    Profile(Persistent, const std::wstring& app_id) : name(L"AndroDos.App." + app_id), deleted(true) {
+        auto status = CreateAppContainerProfile(name.c_str(), (L"AndroDos " + app_id).c_str(), L"AndroDos app", nullptr, 0, &sid);
+        if (status == HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS)) status = DeriveAppContainerSidFromAppContainerName(name.c_str(), &sid);
+        else created = SUCCEEDED(status);
+        if (FAILED(status)) throw std::runtime_error("App AppContainer profile failed: " + std::to_string(static_cast<unsigned long>(status)));
+    }
     ~Profile() { if (!deleted) DeleteAppContainerProfile(name.c_str()); if (sid) FreeSid(sid); }
     Profile(const Profile&) = delete;
     void remove() {
@@ -307,7 +318,9 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
     const auto expected = option(argc, argv, L"--sid");
     if (guest && (sid.empty() || sid != expected)) throw std::runtime_error("Guest execution requires the expected AppContainer token");
     if (!guest && !sid.empty()) throw std::runtime_error("Positive control must use the ordinary user token");
-    const bool java = guest && std::wstring(argv[1]) == L"--internal-java";
+    // --internal-app: the product run (run-app) of a user's APK, staged as app.apk.
+    const bool app = guest && std::wstring(argv[1]) == L"--internal-app";
+    const bool java = guest && (std::wstring(argv[1]) == L"--internal-java" || app);
     HANDLE report_pipe = GetStdHandle(STD_OUTPUT_HANDLE);
     if (java) {
         const auto text = option(argc, argv, L"--report-handle");
@@ -404,10 +417,10 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
             boot += ":boot/framework.jar";
             // AndroDos host services (in-process servicemanager/system_server side).
             if (fs::is_regular_file(runtime / L"boot/androdos-host.jar")) boot += ":boot/androdos-host.jar";
-            const auto run = reinterpret_cast<AdrFrameworkProbe>(GetProcAddress(module, "AndroDosArtVmFrameworkProbe"));
-            require(run != nullptr, "Find ART Framework component probe");
+            const auto run = reinterpret_cast<AdrFrameworkProbe>(GetProcAddress(module, app ? "AndroDosArtVmRunApp" : "AndroDosArtVmFrameworkProbe"));
+            require(run != nullptr, app ? "Find ART product run entry" : "Find ART Framework component probe");
             report.framework.version = ADR_FRAMEWORK_PROBE_VERSION;
-            const auto status = run(boot.c_str(), "fixture.apk", &report.framework);
+            const auto status = run(boot.c_str(), app ? "app.apk" : "fixture.apk", &report.framework);
             if (status != 0) throw std::runtime_error("Windows Framework probe failed at line " +
                 std::to_string(report.framework.failure_line) + ", VM created=" + std::to_string(report.framework.vm_created) +
                 ", Activity class=" + std::to_string(report.framework.activity_class_resolved) +
@@ -494,7 +507,7 @@ static std::wstring quote(const std::wstring& text) {
 // ANDRODOS_ACTIVITY_HOST (1 or 2); a runner sets 2 or 3 explicitly for the
 // two runs of the persistence check (A3).
 static wchar_t activity_mode_override = 0;
-static std::vector<wchar_t> environment(const fs::path& temporary, bool positive_control, bool java = false, bool resources = false) {
+static std::vector<wchar_t> environment(const fs::path& temporary, bool positive_control, bool java = false, bool resources = false, bool app = false) {
     std::vector<std::wstring> entries;
     for (const auto name : {L"SystemRoot", L"windir", L"SystemDrive", L"USERPROFILE", L"LOCALAPPDATA", L"APPDATA"}) {
         const auto n = GetEnvironmentVariableW(name, nullptr, 0);
@@ -517,7 +530,7 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         wchar_t activity[2]{};
         if (activity_mode_override == L'2' || activity_mode_override == L'3') activity[0] = activity_mode_override;
         else if (GetEnvironmentVariableW(L"ANDRODOS_ACTIVITY_HOST", activity, 2) != 1 || (activity[0] != L'1' && activity[0] != L'2')) activity[0] = 0;
-        if (resources && activity[0]) entries.push_back(std::wstring(L"ANDRODOS_ACTIVITY_HOST=") + activity[0]);
+        if (resources && activity[0] && !app) entries.push_back(std::wstring(L"ANDRODOS_ACTIVITY_HOST=") + activity[0]);
     }
     // Only the native positive control receives this synthetic value. Never
     // copy the controller's full environment into a guest process.
@@ -555,9 +568,29 @@ public:
     void finish() { if (reader_.joinable()) reader_.join(); }
     ~ReportDrain() { finish(); }
 };
+// Product run diagnostics: streamed to the controller's stderr as they come
+// (an interactive app runs for as long as the user keeps it open).
+class StreamDrain {
+    HANDLE pipe_;
+    std::thread reader_;
+public:
+    explicit StreamDrain(HANDLE pipe) : pipe_(pipe) {
+        reader_ = std::thread([this] {
+            std::array<char, 4096> chunk{};
+            for (;;) {
+                DWORD n = 0;
+                if (!ReadFile(pipe_, chunk.data(), static_cast<DWORD>(chunk.size()), &n, nullptr) || n == 0) break;
+                std::cerr.write(chunk.data(), n); std::cerr.flush();
+            }
+        });
+    }
+    void finish() { if (reader_.joinable()) reader_.join(); }
+    ~StreamDrain() { finish(); }
+};
 static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, const fs::path& own,
                              const fs::path& host, const fs::path& peer, const Profile* profile, HANDLE unlisted,
-                             bool native_activity = false, bool java = false) {
+                             bool native_activity = false, bool java = false, bool app = false) {
+    if (app) java = true;
     SECURITY_ATTRIBUTES inheritable{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
     HANDLE raw_read = nullptr, raw_write = nullptr;
     require(CreatePipe(&raw_read, &raw_write, &inheritable, 4096) != FALSE, "Create report pipe");
@@ -583,7 +616,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     limits.BasicLimitInformation.ActiveProcessLimit = 1;
     const bool framework_probe = java && fs::is_regular_file(guest_file.parent_path() / L"boot/framework.jar");
     const bool resources = framework_probe && fs::is_regular_file(guest_file.parent_path() / L"AndroDosFrameworkResources.dll");
-    limits.ProcessMemoryLimit = (framework_probe ? 512 : 256) * 1024 * 1024;
+    limits.ProcessMemoryLimit = static_cast<SIZE_T>(app ? 2048 : (framework_probe ? 512 : 256)) * 1024 * 1024;
     require(SetInformationJobObject(job.get(), JobObjectExtendedLimitInformation, &limits, sizeof(limits)) != FALSE, "Set job limits");
     SIZE_T size = 0;
     InitializeProcThreadAttributeList(nullptr, profile ? 2 : 1, 0, &size);
@@ -601,13 +634,13 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         require(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, &capabilities, sizeof(capabilities), nullptr, nullptr) != FALSE, "Set AppContainer capabilities");
     }
     const auto expected = profile ? sid_text(profile->sid) : L"";
-    std::wstring command = quote(exe.wstring()) + (java ? L" --internal-java" : (native_activity ? L" --internal-native" : (profile ? L" --internal-guest" : L" --internal-control")));
+    std::wstring command = quote(exe.wstring()) + (app ? L" --internal-app" : java ? L" --internal-java" : (native_activity ? L" --internal-native" : (profile ? L" --internal-guest" : L" --internal-control")));
     const std::vector<std::pair<std::wstring, std::wstring>> values = {{L"--guest", guest_file.wstring()}, {L"--own", own.wstring()},
         {L"--host", host.wstring()}, {L"--peer", peer.wstring()}, {L"--sid", expected},
         {L"--unlisted-handle", std::to_wstring(reinterpret_cast<uintptr_t>(unlisted))}};
     for (const auto& [key, value] : values) command += L" " + key + L" " + quote(value);
     if (java) command += L" --report-handle " + std::to_wstring(reinterpret_cast<uintptr_t>(write.get()));
-    auto env = environment(own.parent_path(), profile == nullptr, java, resources);
+    auto env = environment(own.parent_path(), profile == nullptr, java, resources, app);
     STARTUPINFOEXW startup{}; startup.StartupInfo.cb = sizeof(startup);
     startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
     startup.StartupInfo.hStdInput = input.get(); startup.StartupInfo.hStdOutput = java ? output_write.get() : write.get(); startup.StartupInfo.hStdError = java ? error_write.get() : write.get();
@@ -620,16 +653,20 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     write.reset(); input.reset(); error_write.reset(); output_write.reset();
     std::unique_ptr<ReportDrain<>> drain;
     std::unique_ptr<ReportDrain<4194304>> diagnostics;
+    std::unique_ptr<StreamDrain> stream;
     try {
         require(AssignProcessToJobObject(job.get(), process.get()) != FALSE, "Assign child job");
         if (process_sid(process.get()) != expected) throw std::runtime_error("Parent token inspection rejected child identity");
         drain = std::make_unique<ReportDrain<>>(read.get());
-        if (java) diagnostics = std::make_unique<ReportDrain<4194304>>(error_read.get());
+        if (app) stream = std::make_unique<StreamDrain>(error_read.get());
+        else if (java) diagnostics = std::make_unique<ReportDrain<4194304>>(error_read.get());
         require(ResumeThread(thread.get()) != DWORD(-1), "Resume child");
-        const auto wait = WaitForSingleObject(process.get(), java ? 120000 : 15000);
+        // The product run has no time limit: the user closes the app.
+        const auto wait = WaitForSingleObject(process.get(), app ? INFINITE : (java ? 120000 : 15000));
         if (wait != WAIT_OBJECT_0) throw std::runtime_error("Native engine child timed out");
         DWORD exit_code = 0; require(GetExitCodeProcess(process.get(), &exit_code) != FALSE, "Read child exit");
         drain->finish();
+        if (stream) stream->finish();
         if (diagnostics) {
             diagnostics->finish();
             std::cerr.write(diagnostics->bytes.data(), diagnostics->received);
@@ -643,6 +680,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     } catch (...) {
         TerminateProcess(process.get(), 1); WaitForSingleObject(process.get(), 1000);
         if (drain) drain->finish();
+        if (stream) stream->finish();
         if (diagnostics) {
             // Keep the bounded ART diagnostics of a failed or timed-out child.
             diagnostics->finish();
@@ -684,6 +722,64 @@ static void stage_palette_component(const fs::path& source, const fs::path& dest
     output.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
     if (!output) throw ElfError("Cannot write staged palette component");
 }
+#if !defined(ANDRODOS_ARM64)
+// The ART runtime, Framework and host services staged read-only for one
+// AppContainer SID (the fixture runner and run-app). Returns whether the
+// resource JNI provider was staged.
+static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, const std::wstring& user, const std::wstring& app,
+                              const std::wstring& framework_input, const std::string& framework_sha256) {
+    const bool framework_probe = !framework_input.empty();
+    fs::create_directories(runtime / L"boot"); fs::create_directories(runtime / L"icu");
+    fs::create_directories(runtime / L"i18n/etc/icu"); fs::create_directories(runtime / L"tzdata");
+    for (const auto& directory : {runtime, runtime / L"boot", runtime / L"icu", runtime / L"i18n", runtime / L"i18n/etc", runtime / L"i18n/etc/icu", runtime / L"tzdata"})
+        set_acl(directory, user, {app}, false, true);
+    const auto exe = runtime / L"AndroDos.Engine.exe";
+    fs::copy_file(executable_path(), exe); set_acl(exe, user, {app}, false, false);
+    std::vector<fs::path> files = {L"AndroDosArtVm.dll", L"AndroDos.ArtPalette.System.dll",
+        L"AndroDosIcu.dll", L"AndroDosNativeHelper.dll", L"libicu_jni.so", L"libjavacore.so", L"libopenjdk.so",
+        L"boot/core-oj.jar", L"boot/core-libart.jar", L"boot/okhttp.jar", L"boot/bouncycastle.jar",
+        L"boot/apache-xml.jar", L"boot/core-icu4j.jar", L"boot/conscrypt.jar", L"icu/icudt76l.dat"};
+    for (const auto& relative : files) {
+        stage_palette_component(source / relative, runtime / relative, "ART bootstrap", 64 * 1024 * 1024);
+        set_acl(runtime / relative, user, {app}, false, false);
+    }
+    // ICU4J's original AndroidDataFiles loader uses the module layout, while
+    // native ICU retains its existing pinned common-data path. Stage identical
+    // verified source data for both consumers with read-only AppContainer ACLs.
+    stage_palette_component(source / L"icu/icudt76l.dat", runtime / L"i18n/etc/icu/icudt76l.dat", "ICU Java module data", 64 * 1024 * 1024);
+    set_acl(runtime / L"i18n/etc/icu/icudt76l.dat", user, {app}, false, false);
+    if (framework_probe) {
+        stage_palette_component(framework_input, runtime / L"boot/framework.jar", "Framework candidate", 128 * 1024 * 1024, &framework_sha256);
+        set_acl(runtime / L"boot/framework.jar", user, {app}, false, false);
+    }
+    // Host services jar: source-built from art/framework/host, its hash checked by
+    // the qualification script against the host build report before staging.
+    if (framework_probe && fs::is_regular_file(source / L"boot/androdos-host.jar")) {
+        stage_palette_component(source / L"boot/androdos-host.jar", runtime / L"boot/androdos-host.jar", "AndroDos host services", 16 * 1024 * 1024);
+        set_acl(runtime / L"boot/androdos-host.jar", user, {app}, false, false);
+    }
+    const bool resource_probe = framework_probe && fs::is_regular_file(source / L"AndroDosFrameworkResources.dll");
+    if (resource_probe) {
+        const auto destination = runtime / L"AndroDosFrameworkResources.dll";
+        stage_palette_component(source / L"AndroDosFrameworkResources.dll", destination, "Framework resource JNI", 64 * 1024 * 1024);
+        set_acl(destination, user, {app}, false, false);
+    }
+    // Explicit fixed-file mount for the trusted system-font diagnostic. No
+    // directory traversal/copy or files chosen by untrusted APK metadata.
+    if (resource_probe && fs::is_regular_file(source / L"system/etc/fonts.xml")) {
+        for (const auto& directory : {runtime / L"system", runtime / L"system/etc", runtime / L"system/fonts"}) {
+            fs::create_directories(directory); set_acl(directory, user, {app}, false, true);
+        }
+        for (const auto& relative : {L"system/etc/fonts.xml", L"system/etc/font_fallback.xml",
+                L"system/fonts/Roboto.ttf", L"system/fonts/Roboto-OFL.txt",
+                L"system/fonts/NotoSansHebrew.ttf", L"system/fonts/NotoSansHebrew-OFL.txt"}) {
+            stage_palette_component(source / relative, runtime / relative, "system font profile", 2 * 1024 * 1024);
+            set_acl(runtime / relative, user, {app}, false, false);
+        }
+    }
+    return resource_probe;
+}
+#endif
 int art_java_test(const std::wstring& runtime_input, const std::wstring& apk_input,
                   const std::string& expected_sha256, const std::wstring& framework_input,
                   const std::string& framework_sha256) {
@@ -705,64 +801,20 @@ int art_java_test(const std::wstring& runtime_input, const std::wstring& apk_inp
     Profile first, second;
     const auto user = user_sid(), a = sid_text(first.sid), b = sid_text(second.sid);
     const auto runtime = root / L"runtime", data = root / L"first", other = root / L"second";
-    fs::create_directories(runtime / L"boot"); fs::create_directories(runtime / L"icu");
-    fs::create_directories(runtime / L"i18n/etc/icu");
     // Synthetic directory controls belong only to this trusted-fixture runner.
     const auto listing_empty = runtime / L"tzdata/androdos-directory-fixture-שלום";
     const auto listing_denied = runtime / L"tzdata/denied-directory-fixture";
+    fs::create_directories(runtime / L"tzdata");
     fs::create_directories(listing_empty); fs::create_directories(listing_denied);
     { std::ofstream file(listing_denied / L"canary.txt"); file << "AndroDos synthetic listing canary"; }
     fs::create_directories(data); fs::create_directories(other);
     set_acl(root, user, {a, b}, false, true);
     set_acl(data, user, {a}, true, true); set_acl(other, user, {b}, true, true);
-    for (const auto& directory : {runtime, runtime / L"boot", runtime / L"icu", runtime / L"i18n", runtime / L"i18n/etc", runtime / L"i18n/etc/icu", runtime / L"tzdata", listing_empty})
-        set_acl(directory, user, {a}, false, true);
+    const bool resource_probe = stage_art_runtime(source, runtime, user, a, framework_input, framework_sha256);
+    set_acl(listing_empty, user, {a}, false, true);
     set_acl(listing_denied, user, {}, false, true);
     set_acl(listing_denied / L"canary.txt", user, {}, false, false);
     const auto exe = runtime / L"AndroDos.Engine.exe";
-    fs::copy_file(executable_path(), exe); set_acl(exe, user, {a}, false, false);
-    std::vector<fs::path> files = {L"AndroDosArtVm.dll", L"AndroDos.ArtPalette.System.dll",
-        L"AndroDosIcu.dll", L"AndroDosNativeHelper.dll", L"libicu_jni.so", L"libjavacore.so", L"libopenjdk.so",
-        L"boot/core-oj.jar", L"boot/core-libart.jar", L"boot/okhttp.jar", L"boot/bouncycastle.jar",
-        L"boot/apache-xml.jar", L"boot/core-icu4j.jar", L"boot/conscrypt.jar", L"icu/icudt76l.dat"};
-    for (const auto& relative : files) {
-        stage_palette_component(source / relative, runtime / relative, "ART bootstrap", 64 * 1024 * 1024);
-        set_acl(runtime / relative, user, {a}, false, false);
-    }
-    // ICU4J's original AndroidDataFiles loader uses the module layout, while
-    // native ICU retains its existing pinned common-data path. Stage identical
-    // verified source data for both consumers with read-only AppContainer ACLs.
-    stage_palette_component(source / L"icu/icudt76l.dat", runtime / L"i18n/etc/icu/icudt76l.dat", "ICU Java module data", 64 * 1024 * 1024);
-    set_acl(runtime / L"i18n/etc/icu/icudt76l.dat", user, {a}, false, false);
-    if (framework_probe) {
-        stage_palette_component(framework_input, runtime / L"boot/framework.jar", "Framework candidate", 128 * 1024 * 1024, &framework_sha256);
-        set_acl(runtime / L"boot/framework.jar", user, {a}, false, false);
-    }
-    // Host services jar: source-built from art/framework/host, its hash checked by
-    // the qualification script against the host build report before staging.
-    if (framework_probe && fs::is_regular_file(source / L"boot/androdos-host.jar")) {
-        stage_palette_component(source / L"boot/androdos-host.jar", runtime / L"boot/androdos-host.jar", "AndroDos host services", 16 * 1024 * 1024);
-        set_acl(runtime / L"boot/androdos-host.jar", user, {a}, false, false);
-    }
-    const bool resource_probe = framework_probe && fs::is_regular_file(source / L"AndroDosFrameworkResources.dll");
-    if (resource_probe) {
-        const auto destination = runtime / L"AndroDosFrameworkResources.dll";
-        stage_palette_component(source / L"AndroDosFrameworkResources.dll", destination, "Framework resource JNI", 64 * 1024 * 1024);
-        set_acl(destination, user, {a}, false, false);
-    }
-    // Explicit fixed-file mount for the trusted system-font diagnostic. No
-    // directory traversal/copy or files chosen by untrusted APK metadata.
-    if (resource_probe && fs::is_regular_file(source / L"system/etc/fonts.xml")) {
-        for (const auto& directory : {runtime / L"system", runtime / L"system/etc", runtime / L"system/fonts"}) {
-            fs::create_directories(directory); set_acl(directory, user, {a}, false, true);
-        }
-        for (const auto& relative : {L"system/etc/fonts.xml", L"system/etc/font_fallback.xml",
-                L"system/fonts/Roboto.ttf", L"system/fonts/Roboto-OFL.txt",
-                L"system/fonts/NotoSansHebrew.ttf", L"system/fonts/NotoSansHebrew-OFL.txt"}) {
-            stage_palette_component(source / relative, runtime / relative, "system font profile", 2 * 1024 * 1024);
-            set_acl(runtime / relative, user, {a}, false, false);
-        }
-    }
     const auto apk = runtime / L"fixture.apk";
     stage_palette_component(apk_input, apk, "signed Java fixture", 16 * 1024 * 1024, &expected_sha256);
     set_acl(apk, user, {a}, false, false);
@@ -837,6 +889,66 @@ int art_java_test(const std::wstring& runtime_input, const std::wstring& apk_inp
         << ",\"allocated_bytes\":" << vm.allocated_bytes << ",\"gc_requested\":" << (vm.gc_requested ? "true" : "false")
         << ",\"vm_destroyed\":" << (vm.vm_destroyed ? "true" : "false")
         << ",\"android_activity_started\":false,\"google_services_supported\":false}\n";
+    return passed ? 0 : 1;
+#endif
+}
+
+// run-app (A3 product run, art/framework/ACTIVITY-HOST.md "Product run"): runs
+// a user's APK interactively in its own persistent AppContainer profile over
+// its own data directory DATA_ROOT/APP_ID/first, which survives the app's
+// exit, later runs and Windows restarts. The runtime is staged read-only for
+// the run and removed after it; the data directory and the profile stay.
+int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, const std::wstring& framework_input,
+            const std::string& framework_sha256, const std::wstring& data_root_input, const std::wstring& app_id) {
+#if defined(ANDRODOS_ARM64)
+    (void)runtime_input; (void)apk_input; (void)framework_input; (void)framework_sha256; (void)data_root_input; (void)app_id;
+    throw ElfError("The product run requires Windows x64");
+#else
+    // The app id names the profile and the data directory: a package-like
+    // name, never a path.
+    const bool id_ok = !app_id.empty() && app_id.size() <= 50 && app_id.front() != L'.' && app_id.back() != L'.' &&
+        app_id.find(L"..") == std::wstring::npos && std::all_of(app_id.begin(), app_id.end(), [](wchar_t c) {
+            return (c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z') || (c >= L'0' && c <= L'9') || c == L'.' || c == L'_'; });
+    if (!id_ok) throw ElfError("Invalid app id");
+    if (framework_sha256.size() != 64 || !std::all_of(framework_sha256.begin(), framework_sha256.end(),
+            [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); }))
+        throw ElfError("Expected the SHA256 of the audited Framework");
+    const auto source = fs::absolute(runtime_input), data_root = fs::absolute(data_root_input);
+    fs::create_directories(data_root);
+    Profile profile(Profile::Persistent{}, app_id);
+    const auto user = user_sid(), sid = sid_text(profile.sid);
+    const auto root = data_root / app_id, runtime = root / L"runtime", data = root / L"first";
+    const bool existing = fs::is_directory(data);
+    fs::create_directories(root);
+    set_acl(root, user, {sid}, false, true);
+    std::error_code removed;
+    fs::remove_all(runtime, removed);
+    if (removed) throw std::runtime_error("Cannot replace the previous runtime copy");
+    if (!existing) fs::create_directory(data);
+    set_acl(data, user, {sid}, true, true);
+    struct RuntimeCopy { fs::path path; ~RuntimeCopy() { std::error_code error; fs::remove_all(path, error); } } copy{runtime};
+    stage_art_runtime(source, runtime, user, sid, framework_input, framework_sha256);
+    const auto apk = runtime / L"app.apk";
+    stage_palette_component(apk_input, apk, "app APK", 512 * 1024 * 1024);
+    set_acl(apk, user, {sid}, false, false);
+    // An isolation control: a file of the user's next to the app's data.
+    const auto host = root / L"host-canary.txt";
+    { std::ofstream file(host); file << "AndroDos host canary"; }
+    set_acl(host, user, {}, false, false);
+    std::cerr << "ANDRODOS_APP_PROFILE=" << (profile.created ? "created" : "existing")
+        << "\nANDRODOS_APP_DATA=" << (existing ? "existing" : "new") << "\n";
+    const auto report = run_child(runtime / L"AndroDos.Engine.exe", apk, data / L"own.txt", host, host, &profile, nullptr, false, true, true);
+    const auto& f = report.framework;
+    const bool passed = report.appcontainer == 1 && report.sid_match == 1 && report.secret_environment_exposed == 0 &&
+        report.result.host_read == -ERROR_ACCESS_DENIED && f.version == ADR_FRAMEWORK_PROBE_VERSION && f.appcontainer == 1 &&
+        f.vm_created == 1 && f.lifecycle_called == 1 && f.vm_destroyed == 1 && f.failure_line == 0;
+    std::cout << "{\"passed\":" << (passed ? "true" : "false") << ",\"product_run\":true,\"app_id\":\"" << narrow(app_id)
+        << "\",\"profile\":\"" << narrow(profile.name) << "\",\"profile_sid\":\"" << narrow(sid)
+        << "\",\"profile_created\":" << (profile.created ? "true" : "false")
+        << ",\"data_existing\":" << (existing ? "true" : "false") << ",\"appcontainer\":" << report.appcontainer
+        << ",\"host_read\":" << report.result.host_read
+        << ",\"app_ran_and_closed\":" << (f.lifecycle_called ? "true" : "false")
+        << ",\"vm_destroyed\":" << (f.vm_destroyed ? "true" : "false") << "}\n";
     return passed ? 0 : 1;
 #endif
 }

@@ -2,12 +2,121 @@
 
 A passing component probe still does not establish lifecycle, rendering or UI.
 """
-import os,shutil,argparse,base64,ctypes,hashlib,json,platform,subprocess,zipfile
+import os,shutil,argparse,base64,ctypes,hashlib,json,platform,subprocess,tempfile,threading,time,zipfile
 from pathlib import Path
 
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def require(v,m):
     if not v:raise RuntimeError(m)
+class ProductRunUser:
+    """Drives run-app as a user does, from outside the engine: finds the app's
+    Win32 window, clicks it, reads it back (PrintWindow) and closes it, with
+    ordinary window messages from this medium-integrity process."""
+    WM_CLOSE,WM_LBUTTONDOWN,WM_LBUTTONUP,MK_LBUTTON=0x10,0x201,0x202,1
+    def __init__(self):
+        from ctypes import wintypes
+        self.w=wintypes;self.user=ctypes.WinDLL('user32',use_last_error=True);self.gdi=ctypes.WinDLL('gdi32',use_last_error=True)
+        self.user.FindWindowW.restype=wintypes.HWND;self.user.FindWindowW.argtypes=[wintypes.LPCWSTR,wintypes.LPCWSTR]
+        self.user.PostMessageW.argtypes=[wintypes.HWND,wintypes.UINT,wintypes.WPARAM,wintypes.LPARAM]
+        self.user.IsWindowVisible.argtypes=[wintypes.HWND];self.user.IsWindow.argtypes=[wintypes.HWND]
+        self.user.GetClientRect.argtypes=[wintypes.HWND,ctypes.POINTER(wintypes.RECT)]
+        self.user.GetDC.restype=wintypes.HDC;self.user.GetDC.argtypes=[wintypes.HWND]
+        self.user.ReleaseDC.argtypes=[wintypes.HWND,wintypes.HDC]
+        self.user.PrintWindow.argtypes=[wintypes.HWND,wintypes.HDC,wintypes.UINT]
+        self.gdi.CreateCompatibleDC.restype=wintypes.HDC;self.gdi.CreateCompatibleDC.argtypes=[wintypes.HDC]
+        self.gdi.CreateCompatibleBitmap.restype=wintypes.HBITMAP;self.gdi.CreateCompatibleBitmap.argtypes=[wintypes.HDC,ctypes.c_int,ctypes.c_int]
+        self.gdi.SelectObject.restype=wintypes.HGDIOBJ;self.gdi.SelectObject.argtypes=[wintypes.HDC,wintypes.HGDIOBJ]
+        self.gdi.GetDIBits.argtypes=[wintypes.HDC,wintypes.HBITMAP,wintypes.UINT,wintypes.UINT,ctypes.c_void_p,ctypes.c_void_p,wintypes.UINT]
+        self.gdi.DeleteObject.argtypes=[wintypes.HGDIOBJ];self.gdi.DeleteDC.argtypes=[wintypes.HDC]
+    def window(self,timeout):
+        end=time.time()+timeout
+        while time.time()<end:
+            h=self.user.FindWindowW('AndroDosWindow',None)
+            if h and self.user.IsWindowVisible(h):return h
+            time.sleep(0.25)
+        return None
+    def size(self,h):
+        r=self.w.RECT();require(self.user.GetClientRect(h,ctypes.byref(r)),'GetClientRect');return r.right-r.left,r.bottom-r.top
+    def click(self,h,x,y):
+        at=(y<<16)|x
+        require(self.user.PostMessageW(h,self.WM_LBUTTONDOWN,self.MK_LBUTTON,at) and self.user.PostMessageW(h,self.WM_LBUTTONUP,0,at),'Post click')
+    def close(self,h):require(self.user.PostMessageW(h,self.WM_CLOSE,0,0),'Post close')
+    def capture(self,h):
+        """The window's client area as a 24-bit BMP (PrintWindow, client only)."""
+        width,height=self.size(h);screen=self.user.GetDC(None);dc=self.gdi.CreateCompatibleDC(screen)
+        bitmap=self.gdi.CreateCompatibleBitmap(screen,width,height);old=self.gdi.SelectObject(dc,bitmap)
+        try:
+            require(self.user.PrintWindow(h,dc,1),'PrintWindow')
+            stride=(width*3+3)&~3;header=(ctypes.c_uint32*10)(40,width,height,1|(24<<16),0,stride*height,0,0,0,0)
+            pixels=ctypes.create_string_buffer(stride*height)
+            require(self.gdi.GetDIBits(dc,bitmap,0,height,pixels,header,0)==height,'GetDIBits')
+            info=bytes(header);data=pixels.raw
+            return b'BM'+(14+40+len(data)).to_bytes(4,'little')+b'\0\0\0\0'+(54).to_bytes(4,'little')+info+data
+        finally:
+            self.gdi.SelectObject(dc,old);self.gdi.DeleteObject(bitmap);self.gdi.DeleteDC(dc);self.user.ReleaseDC(None,screen)
+
+def delete_app_profile(name):
+    """Removes an AppContainer profile registration (DeleteAppContainerProfile)."""
+    userenv=ctypes.WinDLL('userenv');userenv.DeleteAppContainerProfile.argtypes=[ctypes.c_wchar_p];userenv.DeleteAppContainerProfile.restype=ctypes.c_long
+    return userenv.DeleteAppContainerProfile(name)
+
+def product_run(engine,runtime,apk,framework,out):
+    """A3 product run: run-app runs the signed fixture APK interactively in its
+    own persistent AppContainer profile and data directory. Three separate
+    engine processes, each driven by this process as a user: click the button
+    (the app saves its count to SharedPreferences and a private file) and close
+    the window. Run 2 must start showing the saved count and save count+1; run
+    3 starts after the profile registration was deleted (all that remains is
+    the data on disk and the name the SID is derived from, as after a Windows
+    restart) and must do the same with count+2."""
+    app_id='com.androdos.resourcefixture';profile='AndroDos.App.'+app_id
+    root=Path(tempfile.gettempdir())/'AndroDos product שלום';shutil.rmtree(root,ignore_errors=True)
+    delete_app_profile(profile)
+    files=root/app_id/'first/app/files';ui=ProductRunUser();runs=[]
+    try:
+        for number in [1,2,3]:
+            if number==3:require(delete_app_profile(profile)==0,'Cannot delete the app profile registration')
+            started=time.time()
+            proc=subprocess.Popen([str(engine),'run-app',str(runtime),str(apk),str(framework),sha(framework),str(root),app_id],
+                stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8',errors='replace')
+            output={}
+            readers=[threading.Thread(target=lambda key,stream:output.__setitem__(key,stream.read()),args=(key,stream),daemon=True) for key,stream in [('stdout',proc.stdout),('stderr',proc.stderr)]]
+            for reader in readers:reader.start()
+            record={'run':number}
+            try:
+                h=ui.window(240);require(h,'run %d: no app window'%number)
+                record['window_seconds']=round(time.time()-started,1)
+                time.sleep(3);record['window_size']=list(ui.size(h))
+                first=ui.capture(h);(out/('product-run-%d-start.bmp'%number)).write_bytes(first);record['start_bmp']=hashlib.sha256(first).hexdigest()
+                ui.click(h,640,43)
+                end=time.time()+60
+                while time.time()<end and not ((files/'clicks.txt').exists() and (files/'clicks.txt').read_text(errors='replace')=='clicks=%d'%number):time.sleep(0.25)
+                record['saved']=(files/'clicks.txt').read_text(errors='replace') if (files/'clicks.txt').exists() else None
+                time.sleep(1);after=ui.capture(h);(out/('product-run-%d-after-click.bmp'%number)).write_bytes(after);record['after_click_bmp']=hashlib.sha256(after).hexdigest()
+                ui.close(h);proc.wait(timeout=180)
+            finally:
+                if proc.poll() is None:proc.kill();proc.wait()
+                for reader in readers:reader.join(30)
+            record['exit']=proc.returncode
+            stderr=output.get('stderr','');(out/('product-run-%d.stderr.log'%number)).write_text(stderr,encoding='utf-8')
+            record['lines']=[l for l in stderr.splitlines() if l.startswith(('ANDRODOS_APP','ANDRODOS_ACTIVITY_STAGE','ANDRODOS_FRAMEWORK_STAGE'))]
+            proof=json.loads(output.get('stdout','') or 'null');record['proof']=proof;runs.append(record)
+            print(json.dumps({'product_run':record},ensure_ascii=False),flush=True)
+            require(proc.returncode==0 and proof and proof['passed'] is True and proof['app_ran_and_closed'] is True,'run %d failed'%number)
+            require(proof['appcontainer']==1 and proof['host_read']==-5 and proof['profile']==profile,'run %d isolation failed'%number)
+            require(record['saved']=='clicks=%d'%number,'run %d: the app did not save count %d'%(number,number))
+            require(proof['data_existing'] is (number>1) and proof['profile_created'] is (number!=2),'run %d: unexpected profile/data state'%number)
+        require(len({r['proof']['profile_sid'] for r in runs})==1,'The app SID changed between runs')
+        # Runs 2 and 3 start showing the restored count, so their first frame
+        # differs from the first run's (the plain greeting).
+        require(runs[1]['start_bmp']!=runs[0]['start_bmp'] and runs[2]['start_bmp']!=runs[0]['start_bmp'],'Restored state not shown')
+        require(all(r['after_click_bmp']!=r['start_bmp'] for r in runs),'Click not shown')
+        prefs=(root/app_id/'first/app/shared_prefs/state.xml').read_text(errors='replace')
+        require('name="clicks" value="3"' in prefs,'SharedPreferences file does not hold the count')
+        return runs
+    finally:
+        delete_app_profile(profile);shutil.rmtree(root,ignore_errors=True)
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     for n in ['engine','native-build','framework','fixtures','output']:p.add_argument('--'+n,required=True)
@@ -50,7 +159,8 @@ def main():
             provider=ctypes.WinDLL(str(resource_dll),winmode=0x100|0x800)
             register=provider.AndroDosRegisterFrameworkResources;register.argtypes=[ctypes.c_void_p];register.restype=ctypes.c_int
             check=provider.AndroDosCheckFrameworkResources;check.argtypes=[ctypes.c_void_p,ctypes.c_char_p,ctypes.c_char_p];check.restype=ctypes.c_int
-            require(register(1)==64 and check(1,b'unused',b'unused')==64,'Ordinary-token resource entry admitted JNI')
+            prepare=provider.AndroDosPrepareFrameworkResources;prepare.argtypes=[ctypes.c_void_p,ctypes.c_char_p];prepare.restype=ctypes.c_int
+            require(register(1)==64 and check(1,b'unused',b'unused')==64 and prepare(1,b'unused')==64,'Ordinary-token resource entry admitted JNI')
             result['cases'].append({'case':'ordinary-token-resource-provider-rejected','passed':True});save()
         else:require(not resource_dll.exists(),'Unverified resource provider in runtime bundle')
         apk=fixture/'java-fixture.apk';m=json.loads((fixture/'manifest.json').read_text())
@@ -91,6 +201,9 @@ def main():
         entry=library.AndroDosArtVmFrameworkProbe;entry.argtypes=[ctypes.c_char_p,ctypes.c_char_p,ctypes.POINTER(Stats)];entry.restype=ctypes.c_int
         stats=Stats();stats.version=1;status=entry(b'unused',b'unused',ctypes.byref(stats))
         require(status!=0 and stats.appcontainer==stats.vm_created==stats.activity_constructed==0,'Ordinary-token Framework entry admitted a VM')
+        product=library.AndroDosArtVmRunApp;product.argtypes=[ctypes.c_char_p,ctypes.c_char_p,ctypes.POINTER(Stats)];product.restype=ctypes.c_int
+        stats=Stats();stats.version=1;status=product(b'unused',b'unused',ctypes.byref(stats))
+        require(status!=0 and stats.appcontainer==stats.vm_created==0,'Ordinary-token product run entry admitted a VM')
         result['cases'].append({'case':'ordinary-token-dll-rejected','passed':True});save()
         args=[str(engine),'art-activity-probe',str(native/'runtime'),str(apk),sha(apk),str(f),sha(f)]
         bad=args.copy();bad[-1]='0'*64
@@ -215,6 +328,8 @@ def main():
             persistence_proof=json.loads(proc.stdout)
             require(persistence_proof['passed'] is True and persistence_proof['appcontainer']==1 and persistence_proof['host_read']==persistence_proof['peer_read']==-5,'Persistence isolation failed')
             result['app_state_restored']=True;save()
+            # A3 product run (art/framework/ACTIVITY-HOST.md "Product run"). Required.
+            result['product_run']=product_run(engine,native/'runtime',apk,f,out);result['product_run_verified']=True;save()
         result['passed']=True
     except BaseException as e:result['error']=str(e);raise
     finally:

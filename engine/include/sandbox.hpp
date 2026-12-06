@@ -58,4 +58,6 @@ int internal_child(int argc, wchar_t** argv, bool guest);
 int self_test(const std::wstring& guest_file);
 int art_java_test(const std::wstring& runtime, const std::wstring& apk, const std::string& expected_sha256,
                   const std::wstring& framework = L"", const std::string& framework_sha256 = "");
+int run_app(const std::wstring& runtime, const std::wstring& apk, const std::wstring& framework,
+            const std::string& framework_sha256, const std::wstring& data_root, const std::wstring& app_id);
 }

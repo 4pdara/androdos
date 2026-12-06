@@ -49,7 +49,9 @@ bool AndroDosRegisterHostCompositor(JNIEnv*);
 bool AndroDosRegisterHostKeyboard(JNIEnv*);
 
 // mode 1: lifecycle (A1); 2: windows and input (A2); 3: windows and the
-// restore check of a second run over the same app data (A3).
+// restore check of a second run over the same app data (A3); 4: the product
+// run - the app's windows for the user, no checks and no time limit, until the
+// user closes them (*lifecycle: the app ran and was closed).
 bool AndroDosRunActivityHost(JNIEnv* env,const char* apk,int mode,bool* lifecycle,bool* ui) {
     const bool present_windows=mode>=2;
     *ui=false;
@@ -62,6 +64,10 @@ bool AndroDosRunActivityHost(JNIEnv* env,const char* apk,int mode,bool* lifecycl
     // The host window manager reads back each window's first frame (A2).
     if(present_windows && !AndroDosRegisterHostCompositor(env)){failed(env,__LINE__);return false;}
     if(!AndroDosRegisterHostKeyboard(env)){failed(env,__LINE__);return false;}
+    if(mode==4) {
+        auto interactive=env->GetStaticMethodID(launcher,"setInteractive","(Z)V");ACTIVITY_CHECK(interactive);
+        jvalue on[1]{};on[0].z=JNI_TRUE;env->CallStaticVoidMethodA(launcher,interactive,on);ACTIVITY_CHECK(!env->ExceptionCheck());
+    }
     if(mode==3) {
         auto restore=env->GetStaticMethodID(launcher,"setRestoreCheck","(Z)V");ACTIVITY_CHECK(restore);
         jvalue on[1]{};on[0].z=JNI_TRUE;env->CallStaticVoidMethodA(launcher,restore,on);ACTIVITY_CHECK(!env->ExceptionCheck());
@@ -91,7 +97,8 @@ bool AndroDosRunActivityHost(JNIEnv* env,const char* apk,int mode,bool* lifecycl
     auto binder_class=env->FindClass("android/os/Binder");ACTIVITY_CHECK(binder_class);
     auto clear_identity=env->GetStaticMethodID(binder_class,"clearCallingIdentity","()J");ACTIVITY_CHECK(clear_identity);
     const jlong identity=env->CallStaticLongMethodA(binder_class,clear_identity,nullptr);ACTIVITY_CHECK(!env->ExceptionCheck());
-    // The host posts a timeout message, so the loop always ends.
+    // The host posts a timeout message (modes 1-3), so the loop always ends;
+    // in the product run it ends when the user closes the window.
     for(unsigned messages=0;;++messages) {
         const bool done=env->CallStaticBooleanMethodA(launcher,finished,nullptr);ACTIVITY_CHECK(!env->ExceptionCheck());
         if(done){std::fprintf(stderr,"ANDRODOS_ACTIVITY_MESSAGES=%u\n",messages);break;}
@@ -100,6 +107,11 @@ bool AndroDosRunActivityHost(JNIEnv* env,const char* apk,int mode,bool* lifecycl
     }
     stage("Main-Looper-finished");
     report(env,launcher);
+    if(mode==4) {
+        auto closed_method=env->GetStaticMethodID(launcher,"ranAndClosed","()Z");ACTIVITY_CHECK(closed_method);
+        *lifecycle=env->CallStaticBooleanMethodA(launcher,closed_method,nullptr);ACTIVITY_CHECK(!env->ExceptionCheck());
+        if(*lifecycle)stage("App-ran-and-closed");
+    } else {
     // A1 acceptance: exact original lifecycle, one Application, and the
     // activity context (package, APK, the he-IL string of the signed resource
     // fixture, files directory).
@@ -144,6 +156,7 @@ bool AndroDosRunActivityHost(JNIEnv* env,const char* apk,int mode,bool* lifecycl
         const bool pointer=env->CallStaticBooleanMethodA(launcher,pointer_method,nullptr);ACTIVITY_CHECK(!env->ExceptionCheck());
         *ui=verified && drawn && clicked && typed && keyed && resized && pointer && closed;
         if(*ui)stage("Original-window-UI-verified");
+    }
     }
     if(mode==3) {
         // A3: the app restarted over its saved data shows the saved state.

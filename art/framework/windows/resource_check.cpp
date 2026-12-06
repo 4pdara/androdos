@@ -103,3 +103,27 @@ extern "C" __declspec(dllexport) int AndroDosCheckFrameworkResources(
     return 0;
 #undef CHECK_RESOURCE
 }
+
+// Product run (AndroDosArtVmRunApp): what the zygote prepares before any app,
+// without the fixture checks - the system AssetManager over framework.jar and,
+// with the system font profile, the original preinstalled font map.
+extern "C" __declspec(dllexport) int AndroDosPrepareFrameworkResources(JNIEnv* env,const char* framework) {
+    if(!env || !framework || !AndroDosResourceIsContained())return 64;
+#define PREPARE_RESOURCE(value) do {if(!(value)){std::fprintf(stderr,"ANDRODOS_RESOURCE_FAILURE_LINE=%d\n",__LINE__);if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();}std::fflush(stderr);return 1;}}while(false)
+    auto framework_path=env->NewStringUTF(framework);PREPARE_RESOURCE(framework_path);
+    auto manager_type=env->FindClass("android/content/res/AssetManager");PREPARE_RESOURCE(manager_type && !env->ExceptionCheck());
+    auto initialize_system=env->GetStaticMethodID(manager_type,"createSystemAssetsInZygoteLocked","(ZLjava/lang/String;)V");PREPARE_RESOURCE(initialize_system && !env->ExceptionCheck());
+    jvalue initialize[2]{};initialize[0].z=JNI_FALSE;initialize[1].l=framework_path;
+    env->CallStaticVoidMethodA(manager_type,initialize_system,initialize);PREPARE_RESOURCE(!env->ExceptionCheck());
+    env->DeleteLocalRef(manager_type);env->DeleteLocalRef(framework_path);
+#if defined(ANDRODOS_SYSTEM_FONTS)
+    // As ZygoteInit.preload: the original SystemFonts parse /system/etc/fonts.xml.
+    auto typeface=env->FindClass("android/graphics/Typeface");PREPARE_RESOURCE(typeface && !env->ExceptionCheck());
+    auto load=env->GetStaticMethodID(typeface,"loadPreinstalledSystemFontMap","()V");PREPARE_RESOURCE(load && !env->ExceptionCheck());
+    env->CallStaticVoidMethodA(typeface,load,nullptr);PREPARE_RESOURCE(!env->ExceptionCheck());
+    env->DeleteLocalRef(typeface);
+#endif
+    std::fputs("ANDRODOS_FRAMEWORK_STAGE=System-assets-and-fonts-prepared\n",stderr);std::fflush(stderr);
+    return 0;
+#undef PREPARE_RESOURCE
+}

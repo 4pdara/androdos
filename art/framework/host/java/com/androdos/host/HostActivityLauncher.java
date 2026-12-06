@@ -99,6 +99,9 @@ public final class HostActivityLauncher {
     private static String typedText;
     private static int[] typedFrame;
     private static int[] typedWindow;
+    // Product mode: the user runs the app; no checks, no time limit, the
+    // desktop's close ends it.
+    private static boolean interactive;
     // A3: the second run of the same app checks the state the first saved.
     private static boolean restoreCheck;
     private static boolean restoredOk;
@@ -183,11 +186,13 @@ public final class HostActivityLauncher {
             HostServiceManager.register("content", new HostContentService().asBinder());
             HostServiceManager.register("input", new HostInputManager().asBinder());
             state = "prepared";
-            main.postDelayed(new Runnable() {
-                @Override public void run() {
-                    fail("timeout in state " + currentState());
-                }
-            }, TIMEOUT_MS);
+            if (!interactive) {
+                main.postDelayed(new Runnable() {
+                    @Override public void run() {
+                        fail("timeout in state " + currentState());
+                    }
+                }, TIMEOUT_MS);
+            }
         }
     }
 
@@ -392,6 +397,20 @@ public final class HostActivityLauncher {
         }
     }
 
+    /** Product mode: run the app for the user (no checks, no time limit). Before prepare. */
+    public static void setInteractive(boolean value) {
+        synchronized (LOCK) {
+            interactive = value;
+        }
+    }
+
+    /** True when the app ran and was closed (product mode). */
+    public static boolean ranAndClosed() {
+        synchronized (LOCK) {
+            return interactive && finished && failure == null && "destroyed".equals(state);
+        }
+    }
+
     /** Selects the restore check (A3, second run) instead of the input checks. */
     public static void setRestoreCheck(boolean check) {
         synchronized (LOCK) {
@@ -402,6 +421,9 @@ public final class HostActivityLauncher {
     private static void afterFirstFrame(android.view.SurfaceControl layer) {
         boolean restore;
         synchronized (LOCK) {
+            if (interactive) {
+                return;  // the user drives the app
+            }
             restore = restoreCheck;
         }
         if (restore) {

@@ -255,6 +255,14 @@ bool AndroDosCheckFrameworkBinder(JNIEnv* env) {
 
 // Acceptance for A1 step 2: the original ServiceManager and ActivityManager
 // Java code resolves host services through the in-process context object.
+// Product run (AndroDosArtVmRunApp): installs the host services without the registry checks.
+bool AndroDosInstallHostServices(JNIEnv* env) {
+    auto services=env->FindClass("com/androdos/host/HostServices");if(!services)return false;
+    auto install=env->GetStaticMethodID(services,"install","()V");if(!install)return false;
+    env->CallStaticVoidMethodA(services,install,nullptr);
+    env->DeleteLocalRef(services);return !env->ExceptionCheck();
+}
+
 bool AndroDosCheckFrameworkServiceRegistry(JNIEnv* env) {
     progress("REGISTRY",0);
 #define REGISTRY_CHECK(value) do {if(!(value)){std::fprintf(stderr,"ANDRODOS_REGISTRY_FAILURE_LINE=%d\n",__LINE__);if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();}return false;}}while(false)

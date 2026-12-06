@@ -14,6 +14,7 @@ bool AndroDosCheckFrameworkBinder(JNIEnv*);
 bool AndroDosCheckFrameworkServiceRegistry(JNIEnv*);
 bool AndroDosCheckFrameworkParcel(JNIEnv*);
 bool AndroDosRunActivityHost(JNIEnv*,const char*,int,bool*,bool*);
+bool AndroDosInstallHostServices(JNIEnv*);
 using AndroDosCanvasBind=int (*)(JNIEnv*,jobject,void*,int,int,int,int,int,int,int);
 void AndroDosSetSurfaceCanvasBridge(AndroDosCanvasBind);
 void AndroDosShutdownFrameworkWindows();
@@ -130,4 +131,61 @@ extern "C" __declspec(dllexport) int AndroDosArtVmFrameworkProbe(
     JavaVM* found=nullptr;jsize count=-1;REQUIRE_PROBE(JNI_GetCreatedJavaVMs(&found,1,&count)==JNI_OK && count==0);
     return 0;
 #undef REQUIRE_PROBE
+}
+
+// Product run mode (A3, art/framework/ACTIVITY-HOST.md "Product run"): the
+// engine's run-app command runs any signed APK for the user. The same
+// Framework, host services and window host as the qualified probe, prepared
+// the way the zygote prepares an app process, without fixture checks or test
+// steps: the launcher Activity runs until the user closes its window.
+// stats->lifecycle_called reports that the app started, ran and was closed.
+extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
+        const char* boot,const char* apk,AdrFrameworkProbeStats* stats) {
+    if(!stats || stats->version!=ADR_FRAMEWORK_PROBE_VERSION || !boot || !apk)return 64;
+    *stats={ADR_FRAMEWORK_PROBE_VERSION};
+    std::setvbuf(stderr,nullptr,_IONBF,0);
+#define REQUIRE_APP(value) do {if(!(value)){stats->failure_line=__LINE__;std::fprintf(stderr,"ANDRODOS_APP_FAILURE_LINE=%d\n",__LINE__);return 1;}}while(false)
+    HANDLE token=nullptr;REQUIRE_APP(OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token));
+    DWORD contained=0,received=0;
+    const bool token_ok=GetTokenInformation(token,TokenIsAppContainer,&contained,sizeof(contained),&received)!=FALSE;
+    CloseHandle(token);REQUIRE_APP(token_ok && contained==1);stats->appcontainer=1;
+    // Interpreter only until A6 (JIT/AOT); a heap for real apps.
+    std::vector<std::string> strings={std::string("-Xbootclasspath:")+boot,std::string("-Djava.class.path=")+apk,
+        "-Xint","-Xusejit:false","-Xnoimage-dex2oat","-Xcheck:jni","-Xms16m","-Xmx384m"};
+    std::vector<JavaVMOption> options;for(auto& s:strings)options.push_back({s.data(),nullptr});
+    JavaVMInitArgs args{};args.version=JNI_VERSION_1_6;args.nOptions=static_cast<jint>(options.size());args.options=options.data();
+    JavaVM* vm=nullptr;JNIEnv* env=nullptr;
+    REQUIRE_APP(JNI_CreateJavaVM(&vm,&env,&args)==JNI_OK && vm && env);stats->vm_created=1;
+    auto exception=[&](){if(!env->ExceptionCheck())return false;env->ExceptionDescribe();env->ExceptionClear();return true;};
+    REQUIRE_APP(AndroDosRegisterFrameworkServices(env) && !exception());
+    REQUIRE_APP(AndroDosRegisterFrameworkQueue(env) && !exception());
+    auto looper=env->FindClass("android/os/Looper");REQUIRE_APP(!exception() && looper);
+    auto prepare=env->GetStaticMethodID(looper,"prepareMainLooper","()V");REQUIRE_APP(!exception() && prepare);
+    env->CallStaticVoidMethodA(looper,prepare,nullptr);REQUIRE_APP(!exception());
+    env->DeleteLocalRef(looper);
+    REQUIRE_APP(AndroDosRegisterFrameworkBinder(env) && !exception());
+    REQUIRE_APP(AndroDosInstallHostServices(env) && !exception());
+    std::fputs("ANDRODOS_FRAMEWORK_STAGE=App-process-services-ready\n",stderr);
+    wchar_t path[32768]{};const auto length=GetFullPathNameW(L"AndroDosFrameworkResources.dll",32768,path,nullptr);
+    REQUIRE_APP(length>0 && length<32768);
+    auto module=LoadLibraryExW(path,nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);REQUIRE_APP(module);
+    using RegisterResources=int (*)(JNIEnv*);using PrepareResources=int (*)(JNIEnv*,const char*);using ClearResources=void (*)();
+    auto register_resources=reinterpret_cast<RegisterResources>(GetProcAddress(module,"AndroDosRegisterFrameworkResources"));
+    auto prepare_resources=reinterpret_cast<PrepareResources>(GetProcAddress(module,"AndroDosPrepareFrameworkResources"));
+    auto clear_resources=reinterpret_cast<ClearResources>(GetProcAddress(module,"AndroDosClearFrameworkResourceVm"));
+    auto bind_canvas=reinterpret_cast<AndroDosCanvasBind>(GetProcAddress(module,"AndroDosCanvasBindPixels"));
+    // Windows need the software Canvas binding (Surface.lockCanvas).
+    REQUIRE_APP(register_resources && prepare_resources && clear_resources && bind_canvas);
+    AndroDosSetSurfaceCanvasBridge(bind_canvas);
+    REQUIRE_APP(register_resources(env)==0 && !exception());
+    REQUIRE_APP(prepare_resources(env,"boot/framework.jar")==0 && !exception());
+    bool ran=false,ui=false;
+    REQUIRE_APP(AndroDosRunActivityHost(env,apk,4,&ran,&ui) && !exception());
+    stats->lifecycle_called=ran?1:0;
+    REQUIRE_APP(vm->DestroyJavaVM()==JNI_OK);stats->vm_destroyed=1;
+    clear_resources();
+    AndroDosShutdownFrameworkQueues();
+    AndroDosShutdownFrameworkWindows();
+    return 0;
+#undef REQUIRE_APP
 }
