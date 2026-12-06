@@ -1,0 +1,428 @@
+--- a/android_database_CursorWindow.cpp
++++ b/android_database_CursorWindow.cpp
+@@ -20,6 +20,7 @@
+ 
+ #include <inttypes.h>
+ #include <jni.h>
++#include <nativehelper/jni_macros.h>
+ #include <nativehelper/JNIHelp.h>
+ #include <android_runtime/AndroidRuntime.h>
+ 
+@@ -523,52 +524,31 @@
+ static const JNINativeMethod sMethods[] =
+ {
+     /* name, signature, funcPtr */
+-    { "nativeCreate", "(Ljava/lang/String;I)J",
+-            (void*)nativeCreate },
+-    { "nativeCreateFromParcel", "(Landroid/os/Parcel;)J",
+-            (void*)nativeCreateFromParcel },
+-    { "nativeDispose", "(J)V",
+-            (void*)nativeDispose },
+-    { "nativeWriteToParcel", "(JLandroid/os/Parcel;)V",
+-            (void*)nativeWriteToParcel },
+-
+-    { "nativeGetName", "(J)Ljava/lang/String;",
+-            (void*)nativeGetName },
+-    { "nativeGetBlob", "(JII)[B",
+-            (void*)nativeGetBlob },
+-    { "nativeGetString", "(JII)Ljava/lang/String;",
+-            (void*)nativeGetString },
+-    { "nativeCopyStringToBuffer", "(JIILandroid/database/CharArrayBuffer;)V",
+-            (void*)nativeCopyStringToBuffer },
+-    { "nativePutBlob", "(J[BII)Z",
+-            (void*)nativePutBlob },
+-    { "nativePutString", "(JLjava/lang/String;II)Z",
+-            (void*)nativePutString },
++    MAKE_JNI_NATIVE_METHOD("nativeCreate", "(Ljava/lang/String;I)J", nativeCreate),
++    MAKE_JNI_NATIVE_METHOD("nativeCreateFromParcel", "(Landroid/os/Parcel;)J", nativeCreateFromParcel),
++    MAKE_JNI_NATIVE_METHOD("nativeDispose", "(J)V", nativeDispose),
++    MAKE_JNI_NATIVE_METHOD("nativeWriteToParcel", "(JLandroid/os/Parcel;)V", nativeWriteToParcel),
++
++    MAKE_JNI_NATIVE_METHOD("nativeGetName", "(J)Ljava/lang/String;", nativeGetName),
++    MAKE_JNI_NATIVE_METHOD("nativeGetBlob", "(JII)[B", nativeGetBlob),
++    MAKE_JNI_NATIVE_METHOD("nativeGetString", "(JII)Ljava/lang/String;", nativeGetString),
++    MAKE_JNI_NATIVE_METHOD("nativeCopyStringToBuffer", "(JIILandroid/database/CharArrayBuffer;)V", nativeCopyStringToBuffer),
++    MAKE_JNI_NATIVE_METHOD("nativePutBlob", "(J[BII)Z", nativePutBlob),
++    MAKE_JNI_NATIVE_METHOD("nativePutString", "(JLjava/lang/String;II)Z", nativePutString),
+ 
+     // ------- @FastNative below here ----------------------
+-    { "nativeClear", "(J)V",
+-            (void*)nativeClear },
+-    { "nativeGetNumRows", "(J)I",
+-            (void*)nativeGetNumRows },
+-    { "nativeSetNumColumns", "(JI)Z",
+-            (void*)nativeSetNumColumns },
+-    { "nativeAllocRow", "(J)Z",
+-            (void*)nativeAllocRow },
+-    { "nativeFreeLastRow", "(J)V",
+-            (void*)nativeFreeLastRow },
+-    { "nativeGetType", "(JII)I",
+-            (void*)nativeGetType },
+-    { "nativeGetLong", "(JII)J",
+-            (void*)nativeGetLong },
+-    { "nativeGetDouble", "(JII)D",
+-            (void*)nativeGetDouble },
+-
+-    { "nativePutLong", "(JJII)Z",
+-            (void*)nativePutLong },
+-    { "nativePutDouble", "(JDII)Z",
+-            (void*)nativePutDouble },
+-    { "nativePutNull", "(JII)Z",
+-            (void*)nativePutNull },
++    MAKE_JNI_FAST_NATIVE_METHOD("nativeClear", "(J)V", nativeClear),
++    MAKE_JNI_FAST_NATIVE_METHOD("nativeGetNumRows", "(J)I", nativeGetNumRows),
++    MAKE_JNI_FAST_NATIVE_METHOD("nativeSetNumColumns", "(JI)Z", nativeSetNumColumns),
++    MAKE_JNI_FAST_NATIVE_METHOD("nativeAllocRow", "(J)Z", nativeAllocRow),
++    MAKE_JNI_FAST_NATIVE_METHOD("nativeFreeLastRow", "(J)V", nativeFreeLastRow),
++    MAKE_JNI_FAST_NATIVE_METHOD("nativeGetType", "(JII)I", nativeGetType),
++    MAKE_JNI_FAST_NATIVE_METHOD("nativeGetLong", "(JII)J", nativeGetLong),
++    MAKE_JNI_FAST_NATIVE_METHOD("nativeGetDouble", "(JII)D", nativeGetDouble),
++
++    MAKE_JNI_FAST_NATIVE_METHOD("nativePutLong", "(JJII)Z", nativePutLong),
++    MAKE_JNI_FAST_NATIVE_METHOD("nativePutDouble", "(JDII)Z", nativePutDouble),
++    MAKE_JNI_FAST_NATIVE_METHOD("nativePutNull", "(JII)Z", nativePutNull),
+ };
+ 
+ int register_android_database_CursorWindow(JNIEnv* env)
+--- a/android_database_SQLiteConnection.cpp
++++ b/android_database_SQLiteConnection.cpp
+@@ -22,6 +22,7 @@
+ #include <androidfw/CursorWindow.h>
+ #include <cutils/ashmem.h>
+ #include <jni.h>
++#include <nativehelper/jni_macros.h>
+ #include <nativehelper/JNIHelp.h>
+ #include <sqlite3.h>
+ #include <sqlite3_android.h>
+@@ -964,66 +965,38 @@
+ static const JNINativeMethod sMethods[] =
+ {
+     /* name, signature, funcPtr */
+-    { "nativeOpen", "(Ljava/lang/String;ILjava/lang/String;ZZII)J",
+-            (void*)nativeOpen },
+-    { "nativeClose", "(JZ)V",
+-      (void*) static_cast<void(*)(JNIEnv*,jclass,jlong,jboolean)>(nativeClose) },
+-    { "nativeRegisterCustomScalarFunction", "(JLjava/lang/String;Ljava/util/function/UnaryOperator;)V",
+-            (void*)nativeRegisterCustomScalarFunction },
+-    { "nativeRegisterCustomAggregateFunction", "(JLjava/lang/String;Ljava/util/function/BinaryOperator;)V",
+-            (void*)nativeRegisterCustomAggregateFunction },
+-    { "nativeRegisterLocalizedCollators", "(JLjava/lang/String;)V",
+-            (void*)nativeRegisterLocalizedCollators },
+-    { "nativePrepareStatement", "(JLjava/lang/String;)J",
+-            (void*)nativePrepareStatement },
+-    { "nativeFinalizeStatement", "(JJ)V",
+-            (void*)nativeFinalizeStatement },
+-    { "nativeGetParameterCount", "(JJ)I",
+-            (void*)nativeGetParameterCount },
+-    { "nativeIsReadOnly", "(JJ)Z",
+-            (void*)nativeIsReadOnly },
+-    { "nativeUpdatesTempOnly", "(JJ)Z",
+-            (void*)nativeUpdatesTempOnly },
+-    { "nativeGetColumnCount", "(JJ)I",
+-            (void*)nativeGetColumnCount },
+-    { "nativeGetColumnName", "(JJI)Ljava/lang/String;",
+-            (void*)nativeGetColumnName },
+-    { "nativeBindNull", "(JJI)V",
+-            (void*)nativeBindNull },
+-    { "nativeBindLong", "(JJIJ)V",
+-            (void*)nativeBindLong },
+-    { "nativeBindDouble", "(JJID)V",
+-            (void*)nativeBindDouble },
+-    { "nativeBindString", "(JJILjava/lang/String;)V",
+-            (void*)nativeBindString },
+-    { "nativeBindBlob", "(JJI[B)V",
+-            (void*)nativeBindBlob },
+-    { "nativeResetStatementAndClearBindings", "(JJ)V",
+-            (void*)nativeResetStatementAndClearBindings },
+-    { "nativeExecute", "(JJZ)V",
+-            (void*)nativeExecute },
+-    { "nativeExecuteForLong", "(JJ)J",
+-            (void*)nativeExecuteForLong },
+-    { "nativeExecuteForString", "(JJ)Ljava/lang/String;",
+-            (void*)nativeExecuteForString },
+-    { "nativeExecuteForBlobFileDescriptor", "(JJ)I",
+-            (void*)nativeExecuteForBlobFileDescriptor },
+-    { "nativeExecuteForChangedRowCount", "(JJ)I",
+-            (void*)nativeExecuteForChangedRowCount },
+-    { "nativeExecuteForLastInsertedRowId", "(JJ)J",
+-            (void*)nativeExecuteForLastInsertedRowId },
+-    { "nativeExecuteForCursorWindow", "(JJJIIZ)J",
+-            (void*)nativeExecuteForCursorWindow },
+-    { "nativeGetDbLookaside", "(J)I",
+-            (void*)nativeGetDbLookaside },
+-    { "nativeCancel", "(J)V",
+-            (void*)nativeCancel },
+-    { "nativeResetCancel", "(JZ)V",
+-            (void*)nativeResetCancel },
+-
+-    { "nativeLastInsertRowId", "(J)I", (void*) nativeLastInsertRowId },
+-    { "nativeChanges", "(J)J", (void*) nativeChanges },
+-    { "nativeTotalChanges", "(J)J", (void*) nativeTotalChanges },
++    MAKE_JNI_NATIVE_METHOD("nativeOpen", "(Ljava/lang/String;ILjava/lang/String;ZZII)J", nativeOpen),
++    MAKE_JNI_NATIVE_METHOD("nativeClose", "(JZ)V", static_cast<void(*)(JNIEnv*,jclass,jlong,jboolean)>(nativeClose)),
++    MAKE_JNI_NATIVE_METHOD("nativeRegisterCustomScalarFunction", "(JLjava/lang/String;Ljava/util/function/UnaryOperator;)V", nativeRegisterCustomScalarFunction),
++    MAKE_JNI_NATIVE_METHOD("nativeRegisterCustomAggregateFunction", "(JLjava/lang/String;Ljava/util/function/BinaryOperator;)V", nativeRegisterCustomAggregateFunction),
++    MAKE_JNI_NATIVE_METHOD("nativeRegisterLocalizedCollators", "(JLjava/lang/String;)V", nativeRegisterLocalizedCollators),
++    MAKE_JNI_NATIVE_METHOD("nativePrepareStatement", "(JLjava/lang/String;)J", nativePrepareStatement),
++    MAKE_JNI_NATIVE_METHOD("nativeFinalizeStatement", "(JJ)V", nativeFinalizeStatement),
++    MAKE_JNI_NATIVE_METHOD("nativeGetParameterCount", "(JJ)I", nativeGetParameterCount),
++    MAKE_JNI_NATIVE_METHOD("nativeIsReadOnly", "(JJ)Z", nativeIsReadOnly),
++    MAKE_JNI_NATIVE_METHOD("nativeUpdatesTempOnly", "(JJ)Z", nativeUpdatesTempOnly),
++    MAKE_JNI_NATIVE_METHOD("nativeGetColumnCount", "(JJ)I", nativeGetColumnCount),
++    MAKE_JNI_NATIVE_METHOD("nativeGetColumnName", "(JJI)Ljava/lang/String;", nativeGetColumnName),
++    MAKE_JNI_NATIVE_METHOD("nativeBindNull", "(JJI)V", nativeBindNull),
++    MAKE_JNI_NATIVE_METHOD("nativeBindLong", "(JJIJ)V", nativeBindLong),
++    MAKE_JNI_NATIVE_METHOD("nativeBindDouble", "(JJID)V", nativeBindDouble),
++    MAKE_JNI_NATIVE_METHOD("nativeBindString", "(JJILjava/lang/String;)V", nativeBindString),
++    MAKE_JNI_NATIVE_METHOD("nativeBindBlob", "(JJI[B)V", nativeBindBlob),
++    MAKE_JNI_NATIVE_METHOD("nativeResetStatementAndClearBindings", "(JJ)V", nativeResetStatementAndClearBindings),
++    MAKE_JNI_NATIVE_METHOD("nativeExecute", "(JJZ)V", nativeExecute),
++    MAKE_JNI_NATIVE_METHOD("nativeExecuteForLong", "(JJ)J", nativeExecuteForLong),
++    MAKE_JNI_NATIVE_METHOD("nativeExecuteForString", "(JJ)Ljava/lang/String;", nativeExecuteForString),
++    MAKE_JNI_NATIVE_METHOD("nativeExecuteForBlobFileDescriptor", "(JJ)I", nativeExecuteForBlobFileDescriptor),
++    MAKE_JNI_NATIVE_METHOD("nativeExecuteForChangedRowCount", "(JJ)I", nativeExecuteForChangedRowCount),
++    MAKE_JNI_NATIVE_METHOD("nativeExecuteForLastInsertedRowId", "(JJ)J", nativeExecuteForLastInsertedRowId),
++    MAKE_JNI_NATIVE_METHOD("nativeExecuteForCursorWindow", "(JJJIIZ)J", nativeExecuteForCursorWindow),
++    MAKE_JNI_NATIVE_METHOD("nativeGetDbLookaside", "(J)I", nativeGetDbLookaside),
++    MAKE_JNI_NATIVE_METHOD("nativeCancel", "(J)V", nativeCancel),
++    MAKE_JNI_NATIVE_METHOD("nativeResetCancel", "(JZ)V", nativeResetCancel),
++
++    MAKE_JNI_NATIVE_METHOD("nativeLastInsertRowId", "(J)I", nativeLastInsertRowId),
++    MAKE_JNI_NATIVE_METHOD("nativeChanges", "(J)J", nativeChanges),
++    MAKE_JNI_NATIVE_METHOD("nativeTotalChanges", "(J)J", nativeTotalChanges),
+ };
+ 
+ int register_android_database_SQLiteConnection(JNIEnv *env)
+--- a/android_database_SQLiteDebug.cpp
++++ b/android_database_SQLiteDebug.cpp
+@@ -17,6 +17,7 @@
+ #define LOG_TAG "SQLiteDebug"
+ 
+ #include <jni.h>
++#include <nativehelper/jni_macros.h>
+ #include <nativehelper/JNIHelp.h>
+ #include <android_runtime/AndroidRuntime.h>
+ 
+@@ -60,8 +61,7 @@
+ 
+ static const JNINativeMethod gMethods[] =
+ {
+-    { "nativeGetPagerStats", "(Landroid/database/sqlite/SQLiteDebug$PagerStats;)V",
+-            (void*) nativeGetPagerStats },
++    MAKE_JNI_NATIVE_METHOD("nativeGetPagerStats", "(Landroid/database/sqlite/SQLiteDebug$PagerStats;)V", nativeGetPagerStats),
+ };
+ 
+ int register_android_database_SQLiteDebug(JNIEnv *env)
+--- a/android_database_SQLiteGlobal.cpp
++++ b/android_database_SQLiteGlobal.cpp
+@@ -17,6 +17,7 @@
+ #define LOG_TAG "SQLiteGlobal"
+ 
+ #include <jni.h>
++#include <nativehelper/jni_macros.h>
+ #include <nativehelper/JNIHelp.h>
+ #include "core_jni_helpers.h"
+ 
+@@ -78,7 +79,7 @@
+ static const JNINativeMethod sMethods[] =
+ {
+     /* name, signature, funcPtr */
+-    { "nativeReleaseMemory", "()I", (void*)nativeReleaseMemory },
++    MAKE_JNI_NATIVE_METHOD("nativeReleaseMemory", "()I", nativeReleaseMemory),
+ };
+ 
+ int register_android_database_SQLiteGlobal(JNIEnv *env)
+--- a/android_database_SQLiteRawStatement.cpp
++++ b/android_database_SQLiteRawStatement.cpp
+@@ -20,6 +20,7 @@
+ #include <algorithm>
+ 
+ #include <jni.h>
++#include <nativehelper/jni_macros.h>
+ #include <nativehelper/JNIHelp.h>
+ #include <nativehelper/scoped_primitive_array.h>
+ #include <nativehelper/scoped_string_chars.h>
+@@ -361,36 +362,36 @@
+ static const JNINativeMethod sStatementMethods[] =
+ {
+     // Metadata
+-    { "nativeBindParameterCount", "(J)I", (void*) bindParameterCount },
+-    { "nativeBindParameterIndex", "(JLjava/lang/String;)I", (void*) bindParameterIndex },
+-    { "nativeBindParameterName", "(JI)Ljava/lang/String;", (void*) bindParameterName },
++    MAKE_JNI_FAST_NATIVE_METHOD("nativeBindParameterCount", "(J)I", bindParameterCount),
++    MAKE_JNI_FAST_NATIVE_METHOD("nativeBindParameterIndex", "(JLjava/lang/String;)I", bindParameterIndex),
++    MAKE_JNI_FAST_NATIVE_METHOD("nativeBindParameterName", "(JI)Ljava/lang/String;", bindParameterName),
+ 
+     // Operations on a statement
+-    { "nativeStep", "(JZ)I", (void*) step },
+-    { "nativeReset", "(JZ)V", (void*) reset },
+-    { "nativeClearBindings", "(J)V", (void*) clearBindings },
++    MAKE_JNI_NATIVE_METHOD("nativeStep", "(JZ)I", step),
++    MAKE_JNI_NATIVE_METHOD("nativeReset", "(JZ)V", reset),
++    MAKE_JNI_FAST_NATIVE_METHOD("nativeClearBindings", "(J)V", clearBindings),
+ 
+     // Methods that bind values to parameters
+-    { "nativeBindBlob", "(JI[BII)V", (void*) bindBlob },
+-    { "nativeBindDouble", "(JID)V", (void*) bindDouble },
+-    { "nativeBindInt", "(JII)V", (void*) bindInt },
+-    { "nativeBindLong", "(JIJ)V", (void*) bindLong },
+-    { "nativeBindNull", "(JI)V", (void*) bindNull },
+-    { "nativeBindText", "(JILjava/lang/String;)V", (void*) bindText },
++    MAKE_JNI_FAST_NATIVE_METHOD("nativeBindBlob", "(JI[BII)V", bindBlob),
++    MAKE_JNI_FAST_NATIVE_METHOD("nativeBindDouble", "(JID)V", bindDouble),
++    MAKE_JNI_FAST_NATIVE_METHOD("nativeBindInt", "(JII)V", bindInt),
++    MAKE_JNI_FAST_NATIVE_METHOD("nativeBindLong", "(JIJ)V", bindLong),
++    MAKE_JNI_FAST_NATIVE_METHOD("nativeBindNull", "(JI)V", bindNull),
++    MAKE_JNI_FAST_NATIVE_METHOD("nativeBindText", "(JILjava/lang/String;)V", bindText),
+ 
+     // Methods that return information about columns in a result row.
+-    { "nativeColumnCount", "(J)I", (void*) columnCount },
+-    { "nativeColumnType", "(JI)I", (void*) columnType },
+-    { "nativeColumnName", "(JI)Ljava/lang/String;", (void*) columnName },
+-
+-    { "nativeColumnBytes", "(JI)I", (void*) columnBytes },
+-
+-    { "nativeColumnBlob", "(JI)[B", (void*) columnBlob },
+-    { "nativeColumnBuffer", "(JI[BIII)I", (void*) columnBuffer },
+-    { "nativeColumnDouble", "(JI)D", (void*) columnDouble },
+-    { "nativeColumnInt", "(JI)I", (void*) columnInt },
+-    { "nativeColumnLong", "(JI)J", (void*) columnLong },
+-    { "nativeColumnText", "(JI)Ljava/lang/String;", (void*) columnText },
++    MAKE_JNI_FAST_NATIVE_METHOD("nativeColumnCount", "(J)I", columnCount),
++    MAKE_JNI_FAST_NATIVE_METHOD("nativeColumnType", "(JI)I", columnType),
++    MAKE_JNI_FAST_NATIVE_METHOD("nativeColumnName", "(JI)Ljava/lang/String;", columnName),
++
++    MAKE_JNI_FAST_NATIVE_METHOD("nativeColumnBytes", "(JI)I", columnBytes),
++
++    MAKE_JNI_FAST_NATIVE_METHOD("nativeColumnBlob", "(JI)[B", columnBlob),
++    MAKE_JNI_FAST_NATIVE_METHOD("nativeColumnBuffer", "(JI[BIII)I", columnBuffer),
++    MAKE_JNI_FAST_NATIVE_METHOD("nativeColumnDouble", "(JI)D", columnDouble),
++    MAKE_JNI_FAST_NATIVE_METHOD("nativeColumnInt", "(JI)I", columnInt),
++    MAKE_JNI_FAST_NATIVE_METHOD("nativeColumnLong", "(JI)J", columnLong),
++    MAKE_JNI_FAST_NATIVE_METHOD("nativeColumnText", "(JI)Ljava/lang/String;", columnText),
+ };
+ 
+ int register_android_database_SQLiteRawStatement(JNIEnv *env)
+--- a/androidfw/CursorWindow.cpp
++++ b/androidfw/CursorWindow.cpp
+@@ -18,10 +18,14 @@
+ 
+ #include <androidfw/CursorWindow.h>
+ 
++#if !defined(_WIN32)
+ #include <sys/mman.h>
++#endif
+ 
+ #include "android-base/logging.h"
++#if !defined(_WIN32)
+ #include "cutils/ashmem.h"
++#endif
+ 
+ namespace android {
+ 
+@@ -30,6 +34,9 @@
+  * they're only inflated to ashmem regions when more space is needed.
+  */
+ static constexpr const size_t kInlineSize = 16384;
++#if defined(_WIN32)
++static constexpr const size_t kMaxInlineParcelSize = 128 * 1024 * 1024;
++#endif
+ 
+ static constexpr const size_t kSlotShift = 4;
+ static constexpr const size_t kSlotSizeBytes = 1 << kSlotShift;
+@@ -38,12 +45,17 @@
+ }
+ 
+ CursorWindow::~CursorWindow() {
++#if defined(_WIN32)
++    // AndroDos: windows are never ashmem-backed (see maybeInflate).
++    free(mData);
++#else
+     if (mAshmemFd >= 0) {
+         ::munmap(mData, mSize);
+         ::close(mAshmemFd);
+     } else {
+         free(mData);
+     }
++#endif
+ }
+ 
+ status_t CursorWindow::create(const String8 &name, size_t inflatedSize, CursorWindow **outWindow) {
+@@ -73,6 +85,38 @@
+ }
+ 
+ status_t CursorWindow::maybeInflate() {
++#if defined(_WIN32)
++    // AndroDos: there is no ashmem. An inflated window stays in this
++    // process's heap (zero-filled, as a new ashmem region) and is parceled
++    // inline; Binder is in-process only, so no other process maps it.
++    if (mReadOnly || mSize == mInflatedSize) {
++        return INVALID_OPERATION;
++    }
++    void* newData = calloc(mInflatedSize, 1);
++    if (!newData) {
++        LOG(ERROR) << "Failed maybeInflate";
++        return UNKNOWN_ERROR;
++    }
++    {
++        // Migrate existing contents into the new region
++        uint32_t slotsSize = sizeOfSlots();
++        uint32_t newSlotsOffset = mInflatedSize - slotsSize;
++        memcpy(static_cast<uint8_t*>(newData),
++                static_cast<uint8_t*>(mData), mAllocOffset);
++        memcpy(static_cast<uint8_t*>(newData) + newSlotsOffset,
++                static_cast<uint8_t*>(mData) + mSlotsOffset, slotsSize);
++
++        free(mData);
++        mData = newData;
++        mSize = mInflatedSize;
++        mSlotsOffset = newSlotsOffset;
++
++        updateSlotsData();
++    }
++
++    LOG(DEBUG) << "Inflated: " << this->toString();
++    return OK;
++#else
+     int ashmemFd = 0;
+     void* newData = nullptr;
+ 
+@@ -133,6 +177,7 @@
+     ::munmap(newData, mInflatedSize);
+     ::close(ashmemFd);
+     return UNKNOWN_ERROR;
++#endif
+ }
+ 
+ status_t CursorWindow::createFromParcel(Parcel* parcel, CursorWindow** outWindow) {
+@@ -155,6 +200,11 @@
+     bool isAshmem;
+     if (parcel->readBool(&isAshmem)) goto fail;
+     if (isAshmem) {
++#if defined(_WIN32)
++        // AndroDos: no ashmem descriptors are ever written (see writeToParcel).
++        LOG(ERROR) << "Unexpected ashmem window in parcel";
++        goto fail_silent;
++#else
+         int tempFd = parcel->readFileDescriptor();
+         if (tempFd < 0) {
+             LOG(ERROR) << "Failed readFileDescriptor";
+@@ -175,11 +225,18 @@
+         }
+ 
+         window->mAshmemFd = tempFd;
++#endif
+ 
+     } else {
+         window->mAshmemFd = -1;
+ 
++#if defined(_WIN32)
++        // AndroDos: inflated windows travel inline (no ashmem); bounded by
++        // the largest window this process creates.
++        if (window->mSize > kMaxInlineParcelSize) {
++#else
+         if (window->mSize > kInlineSize) {
++#endif
+             LOG(ERROR) << "Unexpected size " << window->mSize << " for inline window";
+             goto fail_silent;
+         }

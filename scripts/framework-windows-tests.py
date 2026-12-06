@@ -113,6 +113,13 @@ def product_run(engine,runtime,apk,framework,out):
         require(all(r['after_click_bmp']!=r['start_bmp'] for r in runs),'Click not shown')
         prefs=(root/app_id/'first/app/shared_prefs/state.xml').read_text(errors='replace')
         require('name="clicks" value="3"' in prefs,'SharedPreferences file does not hold the count')
+        # The app's SQLite database, read independently (Python's own SQLite):
+        # one row per click across the three runs, Hebrew labels intact.
+        import sqlite3
+        with sqlite3.connect('file:'+str(root/app_id/'first/app/databases/state.db')+'?mode=ro',uri=True) as connection:
+            database=connection.execute('SELECT clicks,label FROM clicks ORDER BY id').fetchall()
+        runs.append({'database_rows':database})
+        require(database==[(n,'לחיצה %d'%n) for n in [1,2,3]],'SQLite rows not kept across runs: '+repr(database))
         return runs
     finally:
         delete_app_profile(profile);shutil.rmtree(root,ignore_errors=True)

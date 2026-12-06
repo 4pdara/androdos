@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "purpose": "Original SQLite and its Framework JNI (A3 data persistence); a source snapshot is not build or runtime proof.",
+  "archives": [
+    {
+      "project": "platform/external/sqlite",
+      "commit": "f696549905d99b79c505532e2bf7fc17a64a9671",
+      "subdirectory": "dist/sqlite-autoconf-3440300",
+      "url": "https://android.googlesource.com/platform/external/sqlite/+archive/f696549905d99b79c505532e2bf7fc17a64a9671/dist/sqlite-autoconf-3440300.tar.gz",
+      "tree_sha256": "8a10e3fce053ee21a3ca1dbf9ed381a490f6c9b9a9dc242ac3301f8813824c95",
+      "destination": "external/sqlite/dist/sqlite-autoconf-3440300",
+      "archive": "sqlite-amalgamation.tar.gz",
+      "observed_archive_sha256": "92c5859c56ab7dc7b990fd7b56c49d365dda3c2151acff64b87206130d673572",
+      "max_archive_bytes": 33554432
+    },
+    {
+      "project": "platform/external/sqlite",
+      "commit": "f696549905d99b79c505532e2bf7fc17a64a9671",
+      "subdirectory": "android",
+      "url": "https://android.googlesource.com/platform/external/sqlite/+archive/f696549905d99b79c505532e2bf7fc17a64a9671/android.tar.gz",
+      "tree_sha256": "96fbf21ee52cc6606a6d78c3f12481c4f80a009d6ae1d2dec0c1f5e7b47ed386",
+      "destination": "external/sqlite/android",
+      "archive": "sqlite-android.tar.gz",
+      "observed_archive_sha256": "2cddfe9b891ba1817d3a32413c9e7ee382bcca67d19fb1a07f30246b3a01606f",
+      "max_archive_bytes": 33554432
+    }
+  ],
+  "files": [
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "core/jni/android_database_CursorWindow.cpp",
+      "destination": "frameworks/base/core/jni/android_database_CursorWindow.cpp",
+      "bytes": 21327,
+      "sha256": "060146762a0d5ab9118c4cad50683fbf1b6c75a55e0196288efe24c9a092b9d0"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "core/jni/android_database_SQLiteCommon.cpp",
+      "destination": "frameworks/base/core/jni/android_database_SQLiteCommon.cpp",
+      "bytes": 9060,
+      "sha256": "e04f3c0f3995087a658b74f88dd4f22f902454ebf56da533c78db5297eaaac78"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "core/jni/android_database_SQLiteCommon.h",
+      "destination": "frameworks/base/core/jni/android_database_SQLiteCommon.h",
+      "bytes": 1733,
+      "sha256": "5addef1636eeea530aee5c17e54674d8754f12b1f274e24ef4bb7934ae514368"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "core/jni/android_database_SQLiteConnection.cpp",
+      "destination": "frameworks/base/core/jni/android_database_SQLiteConnection.cpp",
+      "bytes": 41297,
+      "sha256": "6c4bc877449a93e11d988728ee694bbd43c428bd3ba265a6c06cc92709c090d6"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "core/jni/android_database_SQLiteDebug.cpp",
+      "destination": "frameworks/base/core/jni/android_database_SQLiteDebug.cpp",
+      "bytes": 2605,
+      "sha256": "766bc174d1c00dfdac7c98d6610c68a50fbc8b739be5fe718430455b8ae5c967"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "core/jni/android_database_SQLiteGlobal.cpp",
+      "destination": "frameworks/base/core/jni/android_database_SQLiteGlobal.cpp",
+      "bytes": 3192,
+      "sha256": "63f87aaa7f5c70a92af4aa7a79e40574c85810b44a033c248d2de2d59d259124"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "core/jni/android_database_SQLiteRawStatement.cpp",
+      "destination": "frameworks/base/core/jni/android_database_SQLiteRawStatement.cpp",
+      "bytes": 14788,
+      "sha256": "483d3200410ba9409b52d59119fefbea3c490db086ad169ffef66f29da6fe96e"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "core/jni/android_util_Log.h",
+      "destination": "frameworks/base/core/jni/android_util_Log.h",
+      "bytes": 846,
+      "sha256": "64f8948789b2ba30f3e89f28cdbbf41546717a471b9b503da94382390be73403"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "core/jni/include/android_runtime/Log.h",
+      "destination": "frameworks/base/core/jni/include/android_runtime/Log.h",
+      "bytes": 1369,
+      "sha256": "3be76ba0ce72021a2f06a9af20200d92bc5093a9bd38f0893913bff5fe4d1b48"
+    }
+  ]
+}

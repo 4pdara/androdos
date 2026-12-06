@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 AndroDos contributors
+// AndroDos (Windows): the android::Parcel subset that original native code in
+// the resource provider uses (libs/androidfw CursorWindow), over the engine's
+// Parcel (art/windows/java/framework_parcel.cpp) through its exported
+// primitives. The data layout is libbinder's: every write padded to four bytes,
+// String8 as an int32 length, the bytes and a terminator. Binder is in-process
+// only; no file descriptors are carried.
+#pragma once
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <utils/Errors.h>
+#include <utils/String8.h>
+
+namespace android {
+class Parcel {
+public:
+    explicit Parcel(int64_t native) : mNative(native) {}
+    status_t writeInt32(int32_t value) { return writeRaw(&value, sizeof(value)); }
+    status_t writeUint32(uint32_t value) { return writeRaw(&value, sizeof(value)); }
+    status_t writeBool(bool value) { return writeInt32(value ? 1 : 0); }
+    status_t writeString8(const String8& value) {
+        const size_t length = value.size();
+        if (length > INT32_MAX - 1) return BAD_VALUE;
+        status_t status = writeInt32(static_cast<int32_t>(length));
+        if (status != OK) return status;
+        auto* at = static_cast<char*>(writeInplace(length + 1));
+        if (!at) return NO_MEMORY;
+        std::memcpy(at, value.c_str(), length);
+        at[length] = 0;
+        return OK;
+    }
+    // Space for length bytes in the parcel (padded), as libbinder's writeInplace.
+    void* writeInplace(size_t length);
+    status_t writeDupFileDescriptor(int) { return FDS_NOT_ALLOWED; }
+    status_t read(void* out, size_t length) const;
+    status_t readInt32(int32_t* value) const { return read(value, sizeof(*value)); }
+    status_t readUint32(uint32_t* value) const { return read(value, sizeof(*value)); }
+    status_t readBool(bool* value) const {
+        int32_t raw = 0;
+        status_t status = readInt32(&raw);
+        if (status == OK) *value = raw != 0;
+        return status;
+    }
+    status_t readString8(String8* value) const;
+    int readFileDescriptor() const { return -1; }
+
+private:
+    status_t writeRaw(const void* data, size_t length) {
+        void* at = writeInplace(length);
+        if (!at) return NO_MEMORY;
+        std::memcpy(at, data, length);
+        return OK;
+    }
+    int64_t mNative;
+};
+}  // namespace android

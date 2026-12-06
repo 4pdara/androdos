@@ -12,7 +12,7 @@ def require(v,m):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     for n in ['resources','sources','core-build','core-link','java-native','output']:p.add_argument('--'+n,required=True)
-    for n in ['skia','fonts','codecs','graphics-sources','hwui','minikin','hostgraphics']:p.add_argument('--'+n)
+    for n in ['skia','fonts','codecs','graphics-sources','hwui','minikin','hostgraphics','sqlite']:p.add_argument('--'+n)
     p.add_argument('--system-fonts',action='store_true')
     p.add_argument('--java-fonts',action='store_true')
     p.add_argument('--java-images',action='store_true')
@@ -146,6 +146,25 @@ def main():
                 if name=='hostgraphics':require(g['hwui_build_report_sha256']==hwui_hash,'Mixed host graphics profile')
                 row=g['static_archive'];file=directory/row['file'];require(file.is_file() and not file.is_symlink() and sha(file)==row['sha256'],'Changed HWUI dependency archive');graphics.append(file)
                 report['hwui_inputs'].append({'component':name,'report_sha256':sha(directory/'report.json'),'archive':row})
+        sqlite_jni=None
+        require(not a.sqlite or a.hwui,'SQLite requires the HWUI profile (its ICU headers and import library)')
+        if a.sqlite:
+            # A3: original SQLite (external/sqlite) and its Framework JNI
+            # (core/jni android_database_*, libs/androidfw CursorWindow).
+            sqlite=Path(a.sqlite).resolve();g=read(sqlite/'report.json')
+            require(g['verified'] and g['lock_sha256']==sha(ROOT/'art/framework/sqlite-inputs.lock.json'),'Changed original SQLite sources')
+            for row in read(sqlite/'source-manifest.json'):
+                file=sqlite/row['file'];require(file.is_file() and not file.is_symlink() and sha(file)==row['sha256'],'Changed original SQLite input')
+            sqlite_jni=out/'sqlite-jni';shutil.copytree(sqlite/'source/frameworks/base/core/jni',sqlite_jni)
+            (sqlite_jni/'androidfw').mkdir();shutil.copyfile(sources/'source/frameworks/base/libs/androidfw/CursorWindow.cpp',sqlite_jni/'androidfw/CursorWindow.cpp')
+            patch=ROOT/'art/framework/windows-sqlite-jni.patch';members=re.findall(r'^--- a/(.+)$',patch.read_text(),re.M)
+            require(members==['android_database_CursorWindow.cpp','android_database_SQLiteConnection.cpp','android_database_SQLiteDebug.cpp','android_database_SQLiteGlobal.cpp','android_database_SQLiteRawStatement.cpp','androidfw/CursorWindow.cpp'],'Unexpected SQLite patch members')
+            changes=[{'file':name,'original_sha256':sha(sqlite_jni/name)} for name in members]
+            for mode in [['--dry-run'],[]]:
+                proc=subprocess.run(['patch','--batch','--fuzz=0','-p1',*mode,'-i',str(patch)],cwd=sqlite_jni,capture_output=True,text=True,check=True);(out/('sqlite-patch-check.log' if mode else 'sqlite-patch.log')).write_text(proc.stdout+proc.stderr)
+            for row in changes:row['compiled_sha256']=sha(sqlite_jni/row['file'])
+            report['patches'].append({'patch_sha256':sha(patch),'files':changes});report['sqlite_requested']=True
+            report['sqlite_source_report_sha256']=sha(sqlite/'report.json')
         dirs=[ROOT/'art/windows/java',ROOT/'art/framework/windows',private,private/'include',resources/'source/androidfw/include',resources/'source/androidfw/include_pathutils',resources/'source/incfs/include',sources/'source/frameworks/native/include',build/'dex/source/libnativehelper/include_jni',native/'source/libnativehelper/include',native/'source/libnativehelper/include_platform_header_only',build/'dex/source/system/core/libutils/binder/include',build/'dex/source/system/core/libutils/include']
         flags=b['compiler_flags']+['-std=gnu++2b','-DSTATIC_ANDROIDFW_FOR_TOOLS','-DANDRODOS_ART_CRITICAL_JNI','-DANDRODOS_ANDROID_LIBCORE']
         # The JNI macros must come from the checked Windows bootstrap patch view.
@@ -174,6 +193,25 @@ def main():
         if a.java_images:flags+=['-DANDRODOS_JAVA_IMAGES']
         if a.java_fonts:flags+=['-DANDRODOS_JAVA_FONTS']
         if a.system_fonts:flags+=['-DANDRODOS_SYSTEM_FONTS']
+        entry_flags={}
+        if a.sqlite:
+            # Flags of external/sqlite Android.bp (sqlite-minimal-defaults,
+            # libsqlite and libsqlite3_android with ICU); the windows target is
+            # enabled upstream.
+            flags+=['-DANDRODOS_SQLITE']
+            amalgamation=sqlite/'source/external/sqlite/dist/sqlite-autoconf-3440300';android_sqlite=sqlite/'source/external/sqlite/android'
+            sqlite_defines=['-DNDEBUG=1','-DHAVE_USLEEP=1','-DSQLITE_HAVE_ISNAN','-DSQLITE_DEFAULT_JOURNAL_SIZE_LIMIT=1048576','-DSQLITE_THREADSAFE=2','-DSQLITE_TEMP_STORE=3',
+                '-DSQLITE_POWERSAFE_OVERWRITE=1','-DSQLITE_DEFAULT_FILE_FORMAT=4','-DSQLITE_DEFAULT_AUTOVACUUM=1','-DSQLITE_ENABLE_DBSTAT_VTAB','-DSQLITE_ENABLE_MEMORY_MANAGEMENT=1',
+                '-DSQLITE_ENABLE_FTS3','-DSQLITE_ENABLE_FTS3_BACKWARDS','-DSQLITE_ENABLE_FTS4','-DSQLITE_OMIT_BUILTIN_TEST','-DSQLITE_OMIT_COMPILEOPTION_DIAGS','-DSQLITE_OMIT_LOAD_EXTENSION',
+                '-DSQLITE_DEFAULT_FILE_PERMISSIONS=0600','-DSQLITE_SECURE_DELETE','-DSQLITE_ENABLE_BATCH_ATOMIC_WRITE','-DBIONIC_IOCTL_NO_SIGNEDNESS_OVERLOAD','-DSQLITE_DEFAULT_LEGACY_ALTER_TABLE',
+                '-DSQLITE_ALLOW_ROWID_IN_VIEW','-DSQLITE_ENABLE_BYTECODE_VTAB','-Wno-unused-parameter','-ftrivial-auto-var-init=pattern','-DSQLITE_ENABLE_ICU']
+            sqlite_dirs=['-I',str(ROOT/'art/framework/windows/sqlite'),'-I',str(sqlite_jni),'-I',str(sqlite_jni/'include'),'-I',str(amalgamation),'-I',str(android_sqlite)]
+            c_flags=[f for f in flags if not f.startswith('-std=') and f!='-fsized-deallocation']+['-x','c','-std=gnu11']+sqlite_defines+sqlite_dirs
+            entry_flags['sqlite/sqlite3.c']=c_flags
+            for name in ['sqlite3_android.cpp','PhoneNumberUtils.cpp','OldPhoneNumberUtils.cpp']:entry_flags['sqlite/'+name]=flags[:3]+sqlite_dirs+flags[3:]+['-DSQLITE_ENABLE_ICU','-DSQLITE_DEFAULT_LEGACY_ALTER_TABLE']
+            for name in ['android_database_CursorWindow.cpp','android_database_SQLiteCommon.cpp','android_database_SQLiteConnection.cpp','android_database_SQLiteDebug.cpp','android_database_SQLiteGlobal.cpp','android_database_SQLiteRawStatement.cpp','androidfw/CursorWindow.cpp']:
+                entry_flags['sqlite-jni/'+name.replace('/','_')]=flags[:3]+sqlite_dirs+flags[3:]
+            entry_flags['windows/sqlite_runtime.cpp']=flags[:3]+sqlite_dirs+flags[3:]
         entries=[('jni/'+name,private/name) for name in ['android_content_res_ApkAssets.cpp','android_util_AssetManager.cpp','android_util_StringBlock.cpp','android_util_XmlBlock.cpp']]
         entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['resource_runtime.cpp','resource_timers.cpp','resource_check.cpp','native_resource_check.cpp','manifest_check.cpp','resources_check.cpp','resource_diagnostics.cpp']]
         entries.append(('trace-host.cpp',build/'dex/source/system/core/libcutils/trace-host.cpp'))
@@ -200,8 +238,13 @@ def main():
         if a.java_fonts:
             entries += [('fonts/'+name,geometry/name) for name in ['Typeface.cpp','FontUtils.cpp','fonts/Font.cpp','fonts/FontFamily.cpp']]
             entries.append(('windows/fonts_check.cpp',ROOT/'art/framework/windows/fonts_check.cpp'))
+        if a.sqlite:
+            entries.append(('sqlite/sqlite3.c',amalgamation/'sqlite3.c'))
+            entries += [('sqlite/'+name,android_sqlite/name) for name in ['sqlite3_android.cpp','PhoneNumberUtils.cpp','OldPhoneNumberUtils.cpp']]
+            entries += [('sqlite-jni/'+name.replace('/','_'),sqlite_jni/name) for name in ['android_database_CursorWindow.cpp','android_database_SQLiteCommon.cpp','android_database_SQLiteConnection.cpp','android_database_SQLiteDebug.cpp','android_database_SQLiteGlobal.cpp','android_database_SQLiteRawStatement.cpp','androidfw/CursorWindow.cpp']]
+            entries.append(('windows/sqlite_runtime.cpp',ROOT/'art/framework/windows/sqlite_runtime.cpp'))
         def compile(entry):
-            name,path=entry;target=objects/(name.replace('/','_')+'.o');cmd=flags+['-ferror-limit=5','-c',str(path),'-o',str(target)];proc=subprocess.run(cmd,capture_output=True,text=True,timeout=180);target.with_suffix('.log').write_text(proc.stdout+proc.stderr)
+            name,path=entry;target=objects/(name.replace('/','_')+'.o');cmd=entry_flags.get(name,flags)+['-ferror-limit=5','-c',str(path),'-o',str(target)];proc=subprocess.run(cmd,capture_output=True,text=True,timeout=600);target.with_suffix('.log').write_text(proc.stdout+proc.stderr)
             row={'file':name,'source_sha256':sha(path),'exit':proc.returncode,'command':cmd,'errors':re.findall(r'(?:fatal )?error: (.*)',proc.stderr)[:5]}
             if not proc.returncode:row['object_sha256']=sha(target)
             return row

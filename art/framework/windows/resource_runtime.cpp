@@ -44,6 +44,9 @@ JNIEnv* AndroidRuntime::getJNIEnv() {
     return vm->GetEnv(reinterpret_cast<void**>(&env),JNI_VERSION_1_6)==JNI_OK ? env : nullptr;
 }
 }
+#if defined(ANDRODOS_SQLITE)
+bool AndroDosRegisterSqlite(JNIEnv*);
+#endif
 extern "C" __declspec(dllexport) int AndroDosRegisterFrameworkResources(JNIEnv* env) {
     if(!env || !contained())return 64;
     if(adr_system_mount::initialize())return 1;
@@ -67,6 +70,10 @@ extern "C" __declspec(dllexport) int AndroDosRegisterFrameworkResources(JNIEnv* 
     if(android::register_android_content_res_ApkAssets(env)!=JNI_OK || env->ExceptionCheck())return 1;
     if(android::register_android_content_AssetManager(env)!=JNI_OK || env->ExceptionCheck())return 1;
     if(android::register_android_content_XmlBlock(env)!=JNI_OK || env->ExceptionCheck())return 1;
+#if defined(ANDRODOS_SQLITE)
+    // A3: original SQLite JNI (sqlite_runtime.cpp).
+    if(!AndroDosRegisterSqlite(env))return 1;
+#endif
     return 0;
 }
 extern "C" __declspec(dllexport) void AndroDosClearFrameworkResourceVm() {

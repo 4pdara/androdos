@@ -515,6 +515,17 @@ JNINativeMethod methods[]={
 };
 }
 
+// Native access for original C++ users of android::Parcel in the resource
+// provider (CursorWindow; art/framework/windows/sqlite/binder/Parcel.h): the
+// same buffer and layout as the Java natives. value is Parcel.mNativePtr.
+extern "C" __declspec(dllexport) void* AndroDosParcelWriteInplace(jlong value,size_t length,int32_t* status) {
+    auto* p=parcel(value);if(!p){if(status)*status=NO_INIT;return nullptr;}
+    int32_t result=OK;auto* at=p->write_inplace(length,&result);if(status)*status=result;return at;
+}
+extern "C" __declspec(dllexport) const void* AndroDosParcelReadInplace(jlong value,size_t length) {
+    auto* p=parcel(value);return p?p->read_inplace(length):nullptr;
+}
+
 bool AndroDosRegisterFrameworkParcel(JNIEnv* env) {
     if(env->GetJavaVM(&vm)!=JNI_OK || !vm)return false;
     auto type=env->FindClass("android/os/Parcel");if(!type)return false;

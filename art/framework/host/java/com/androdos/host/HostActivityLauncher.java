@@ -455,10 +455,23 @@ public final class HostActivityLauncher {
         } catch (java.io.IOException e) {
             file = "error: " + e;
         }
+        // The app's SQLite database (original SQLiteDatabase over the original
+        // SQLite JNI): one row per click.
+        String database;
+        long rows = -1;
+        try (android.database.sqlite.SQLiteDatabase db = a.openOrCreateDatabase("state.db", android.content.Context.MODE_PRIVATE, null);
+             android.database.Cursor cursor = db.rawQuery("SELECT COUNT(*), MAX(clicks) FROM clicks", null)) {
+            cursor.moveToFirst();
+            rows = cursor.getLong(0);
+            database = "rows=" + rows + " max=" + cursor.getInt(1);
+        } catch (RuntimeException e) {
+            database = "error: " + e;
+        }
         String expected = counterId != 0 ? a.getString(counterId, 1) : null;
         synchronized (LOCK) {
-            restored = "text=" + text + " prefs=" + prefs + " file=" + file;
-            restoredOk = expected != null && expected.equals(text) && prefs == 1 && "clicks=1".equals(file);
+            restored = "text=" + text + " prefs=" + prefs + " file=" + file + " db=" + database;
+            restoredOk = expected != null && expected.equals(text) && prefs == 1 && "clicks=1".equals(file)
+                    && "rows=1 max=1".equals(database);
         }
         HostLog.record("launcher.restored " + restored);
         pause();

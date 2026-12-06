@@ -8,7 +8,7 @@ public final class ResourceActivity extends android.app.Activity {
     @Override public void onCreate(android.os.Bundle state) {
         super.onCreate(state);
         // App state that must survive closing and restarting: the click count
-        // in SharedPreferences and in a private file.
+        // in SharedPreferences, in a private file and in an SQLite database.
         final android.content.SharedPreferences prefs = getSharedPreferences("state", MODE_PRIVATE);
         clicks = prefs.getInt("clicks", 0);
         android.widget.LinearLayout root = new android.widget.LinearLayout(this);
@@ -32,6 +32,14 @@ public final class ResourceActivity extends android.app.Activity {
                     out.write(("clicks=" + clicks).getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 } catch (java.io.IOException e) {
                     throw new RuntimeException(e);
+                }
+                // And a row per click in an SQLite database.
+                try (android.database.sqlite.SQLiteDatabase db = openOrCreateDatabase("state.db", MODE_PRIVATE, null)) {
+                    db.execSQL("CREATE TABLE IF NOT EXISTS clicks (id INTEGER PRIMARY KEY, clicks INTEGER NOT NULL, label TEXT)");
+                    android.content.ContentValues row = new android.content.ContentValues();
+                    row.put("clicks", clicks);
+                    row.put("label", "\u05dc\u05d7\u05d9\u05e6\u05d4 " + clicks);
+                    db.insertOrThrow("clicks", null, row);
                 }
             }
         });
