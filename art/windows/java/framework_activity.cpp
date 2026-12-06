@@ -45,6 +45,8 @@ void report(JNIEnv* env,jclass launcher) {
 
 // Returns false only when the driver itself cannot start (missing classes);
 // Framework failures are reported through the markers above.
+bool AndroDosRegisterHostCompositor(JNIEnv*);
+
 bool AndroDosRunActivityHost(JNIEnv* env,const char* apk,bool present_windows,bool* lifecycle) {
     *lifecycle=false;
 #define ACTIVITY_CHECK(value) do {if(!(value)){failed(env,__LINE__);if(launcher)report(env,launcher);return true;}}while(false)
@@ -52,6 +54,8 @@ bool AndroDosRunActivityHost(JNIEnv* env,const char* apk,bool present_windows,bo
     stage("Prepare");
     launcher=env->FindClass("com/androdos/host/HostActivityLauncher");
     if(!launcher){failed(env,__LINE__);return false;}
+    // The host window manager reads back each window's first frame (A2).
+    if(present_windows && !AndroDosRegisterHostCompositor(env)){failed(env,__LINE__);return false;}
     auto prepare=env->GetStaticMethodID(launcher,"prepare","(Ljava/lang/String;Ljava/lang/String;Z)V");ACTIVITY_CHECK(prepare);
     auto finished=env->GetStaticMethodID(launcher,"finished","()Z");ACTIVITY_CHECK(finished);
     // ANDROID_DATA (../first) is the engine's per-app writable directory.
@@ -93,6 +97,13 @@ bool AndroDosRunActivityHost(JNIEnv* env,const char* apk,bool present_windows,bo
     jvalue greeting[1]{};greeting[0].l=env->NewStringUTF("\xd7\x9e\xd7\xa9\xd7\x90\xd7\x91 AndroDos 42");ACTIVITY_CHECK(greeting[0].l);
     const bool verified=env->CallStaticBooleanMethodA(launcher,verified_method,greeting);ACTIVITY_CHECK(!env->ExceptionCheck());
     if(verified){stage("Original-lifecycle-and-context-checked");*lifecycle=true;}
+    if(present_windows) {
+        // A2: the window's first frame, drawn by the original ViewRootImpl in
+        // software and posted through BLASTBufferQueue, reached its layer.
+        auto frame_method=env->GetStaticMethodID(launcher,"windowFrameVerified","()Z");ACTIVITY_CHECK(frame_method);
+        const bool drawn=env->CallStaticBooleanMethodA(launcher,frame_method,nullptr);ACTIVITY_CHECK(!env->ExceptionCheck());
+        if(drawn)stage("Original-window-first-frame-drawn");
+    }
     return true;
 #undef ACTIVITY_CHECK
 }

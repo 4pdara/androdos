@@ -184,6 +184,8 @@ def main():
         if a.java_graphics:
             entries += [('canvas/'+name,geometry/name) for name in ['Bitmap.cpp','android_graphics_Canvas.cpp','Paint.cpp','android_graphics_ColorSpace.cpp','Gainmap.cpp','HardwareBufferHelpers.cpp','CreateJavaOutputStreamAdaptor.cpp','android_nio_utils.cpp','Utils.cpp']]
             entries += [('LightRefBase.cpp',build/'dex/source/system/core/libutils/LightRefBase.cpp'),('windows/canvas_check.cpp',ROOT/'art/framework/windows/canvas_check.cpp')]
+            # Surface.lockCanvas binding for the engine compositor (A2).
+            entries.append(('windows/window_canvas.cpp',ROOT/'art/framework/windows/window_canvas.cpp'))
         if a.java_images:
             entries += [('images/'+name,geometry/name) for name in ['BitmapFactory.cpp','ImageDecoder.cpp','NinePatch.cpp','NinePatchPeeker.cpp','ByteBufferStreamAdaptor.cpp']]
             entries.append(('windows/images_check.cpp',ROOT/'art/framework/windows/images_check.cpp'))

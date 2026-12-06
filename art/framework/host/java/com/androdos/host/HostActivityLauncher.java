@@ -79,6 +79,7 @@ public final class HostActivityLauncher {
     private static boolean windows;
     private static boolean drawn;
     private static boolean pauseAfterDraw;
+    private static int[] firstFrame;
 
     private HostActivityLauncher() {}
 
@@ -303,14 +304,18 @@ public final class HostActivityLauncher {
         advance("launching", "pausing", new PauseActivityItem(token, false, true, false, false));
     }
 
-    /** The window finished drawing its first frame (HostWindowSession.finishDrawing). */
-    static void windowDrawn() {
+    /**
+     * The window finished drawing its first frame (HostWindowSession.finishDrawing);
+     * {@code frame} is what its layer shows (HostCompositor.capture), or null.
+     */
+    static void windowDrawn(int[] frame) {
         boolean pauseNow;
         synchronized (LOCK) {
             if (drawn) {
                 return;
             }
             drawn = true;
+            firstFrame = frame;
             pauseNow = pauseAfterDraw && !finished;
             pauseAfterDraw = false;
         }
@@ -405,6 +410,19 @@ public final class HostActivityLauncher {
             List<String> facts = java.util.Arrays.asList("package=" + application.packageName, "sourceDir=" + apk,
                     "greeting=" + expectedGreeting, "filesDir=true");
             return callbacks.equals(expected) && contextFacts.equals(facts);
+        }
+    }
+
+    /**
+     * A2 acceptance (first step): with windows presented, the activity's first
+     * frame reached its layer at the display size, drawn (more than one color),
+     * and the lifecycle then completed.
+     */
+    public static boolean windowFrameVerified() {
+        synchronized (LOCK) {
+            return windows && finished && failure == null && "destroyed".equals(state) && firstFrame != null
+                    && firstFrame[0] == HostDisplayManager.WIDTH && firstFrame[1] == HostDisplayManager.HEIGHT
+                    && firstFrame[2] >= 1 && firstFrame[3] > 1;
         }
     }
 

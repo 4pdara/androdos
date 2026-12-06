@@ -13,6 +13,8 @@ bool AndroDosRegisterFrameworkBinder(JNIEnv*);
 bool AndroDosCheckFrameworkBinder(JNIEnv*);
 bool AndroDosCheckFrameworkServiceRegistry(JNIEnv*);
 bool AndroDosRunActivityHost(JNIEnv*,const char*,bool,bool*);
+using AndroDosCanvasBind=int (*)(JNIEnv*,jobject,void*,int,int,int,int,int,int,int);
+void AndroDosSetSurfaceCanvasBridge(AndroDosCanvasBind);
 
 // This is a component probe, not an Activity launcher or a UI success claim.
 // It uses the actual Framework implementation class and the signed APK subclass.
@@ -91,6 +93,9 @@ extern "C" __declspec(dllexport) int AndroDosArtVmFrameworkProbe(
         auto check_resources=reinterpret_cast<CheckResources>(GetProcAddress(module,"AndroDosCheckFrameworkResources"));
         clear_resources=reinterpret_cast<ClearResources>(GetProcAddress(module,"AndroDosClearFrameworkResourceVm"));
         REQUIRE_PROBE(register_resources && check_resources && clear_resources);
+        // Software Canvas binding for Surface.lockCanvas (A2); present when the
+        // module carries the Java Canvas JNI.
+        AndroDosSetSurfaceCanvasBridge(reinterpret_cast<AndroDosCanvasBind>(GetProcAddress(module,"AndroDosCanvasBindPixels")));
         const auto registered=register_resources(env);REQUIRE_PROBE(!exception() && registered==0);
         const auto checked=check_resources(env,"boot/framework.jar",apk);REQUIRE_PROBE(!exception() && checked==0);
         std::fputs("ANDRODOS_FRAMEWORK_STAGE=Original-resource-JNI-checked\n",stderr);std::fflush(stderr);

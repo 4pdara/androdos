@@ -70,7 +70,12 @@ final class HostWindowSession extends IWindowSession.Default {
         if (outSizeCompatScale != null && outSizeCompatScale.length > 0) {
             outSizeCompatScale[0] = 1f;
         }
-        return WindowManagerGlobal.ADD_OKAY;
+        // The window manager tells the app whether its token is visible; without
+        // ADD_FLAG_APP_VISIBLE the original ViewRootImpl lays the window out as GONE.
+        // A1 (no presentation) keeps the window hidden.
+        return HostActivityLauncher.presentWindows()
+                ? WindowManagerGlobal.ADD_OKAY | WindowManagerGlobal.ADD_FLAG_APP_VISIBLE
+                : WindowManagerGlobal.ADD_OKAY;
     }
 
     /**
@@ -120,7 +125,16 @@ final class HostWindowSession extends IWindowSession.Default {
         if (postDrawTransaction != null) {
             postDrawTransaction.apply();
         }
-        HostActivityLauncher.windowDrawn();
+        SurfaceControl layer;
+        synchronized (layers) {
+            layer = layers.get(window.asBinder());
+        }
+        int[] frame = layer != null ? HostCompositor.capture(layer) : null;
+        if (frame != null) {
+            HostLog.record("compositor.frame " + frame[0] + "x" + frame[1] + " #" + frame[2] + " colors=" + frame[3]
+                    + " commits=" + frame[4] + " flags=" + frame[5]);
+        }
+        HostActivityLauncher.windowDrawn(frame);
     }
 
     @Override

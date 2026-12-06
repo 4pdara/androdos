@@ -1,9 +1,25 @@
 # A2: Android windows on Windows (design)
 
-Status: design. A1's activity diagnostic reaches the original
-`ViewRootImpl` through `handleResumeActivity` → `WindowManagerGlobal.addView`
-with the host services of `art/framework/host/java`. This document fixes how
-A2 presents those windows and delivers input, keeping the app side original.
+Status: in progress (diagnostic, not yet a required gate). A1's activity host
+reaches the original `ViewRootImpl` through `handleResumeActivity` →
+`WindowManagerGlobal.addView` with the host services of
+`art/framework/host/java`. This document fixes how A2 presents those windows
+and delivers input, keeping the app side original.
+
+Implemented so far (Windows tests run it with `ANDRODOS_ACTIVITY_HOST=2`):
+- `addToDisplayAsUser` returns `ADD_FLAG_APP_VISIBLE` (without it the original
+  `ViewRootImpl` lays the window out as `GONE`), and the activity stays resumed
+  until the window's first `finishDrawing`.
+- The compositor model (`art/windows/java/framework_surface.cpp`): transactions
+  carry per-layer changes (flags, window crop, parent, buffer, frame-rate hints,
+  blur regions) and commit atomically, with committed listeners;
+  `BLASTBufferQueue` (sync and pending-transaction rules) and `Surface`
+  (`lockCanvas`/`unlockCanvasAndPost` over a BGRA back buffer, bound to the
+  original Canvas by `art/framework/windows/window_canvas.cpp` in the HWUI
+  resource module).
+- `HostCompositor.capture` reads back the first frame at `finishDrawing`; the
+  Windows tests save it as `window-first-frame.bmp` (half size, grayscale).
+  The Win32 window, input and the required gate follow.
 
 ## Principle
 

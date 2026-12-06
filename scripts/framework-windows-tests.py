@@ -2,7 +2,7 @@
 
 A passing component probe still does not establish lifecycle, rendering or UI.
 """
-import os,shutil,argparse,ctypes,hashlib,json,platform,subprocess,zipfile
+import os,shutil,argparse,base64,ctypes,hashlib,json,platform,subprocess,zipfile
 from pathlib import Path
 
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -166,8 +166,14 @@ def main():
             env=dict(os.environ,ANDRODOS_ACTIVITY_HOST='2')
             try:
                 proc=subprocess.run(args,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=240,env=env)
-                window={'exit':proc.returncode,'lines':[l for l in proc.stderr.splitlines() if l.startswith('ANDRODOS_ACTIVITY_')]}
-                (out/'window-host-diagnostic.stderr.log').write_text(proc.stderr,encoding='utf-8')
+                window={'exit':proc.returncode,'lines':[l for l in proc.stderr.splitlines() if l.startswith(('ANDRODOS_ACTIVITY_','ANDRODOS_WINDOW_FRAME='))]}
+                # The window's first frame as the compositor read it back (half
+                # size, grayscale BMP), kept as evidence next to the log.
+                bitmaps=[l.split('=',1)[1] for l in proc.stderr.splitlines() if l.startswith('ANDRODOS_WINDOW_FRAME_BMP=')]
+                if bitmaps:
+                    frame=base64.b64decode(bitmaps[0],validate=True)
+                    if frame[:2]==b'BM':(out/'window-first-frame.bmp').write_bytes(frame);window['frame_bmp_sha256']=hashlib.sha256(frame).hexdigest()
+                (out/'window-host-diagnostic.stderr.log').write_text('\n'.join(l for l in proc.stderr.splitlines() if not l.startswith('ANDRODOS_WINDOW_FRAME_BMP='))+'\n',encoding='utf-8')
                 (out/'window-host-diagnostic.stdout.log').write_text(proc.stdout,encoding='utf-8')
             except subprocess.TimeoutExpired:
                 window={'exit':None,'timeout':True,'lines':[]}
