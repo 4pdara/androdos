@@ -71,7 +71,9 @@ def main():
         require(toolchain[1]=='--target=x86_64-w64-windows-gnu' and toolchain[2].startswith('--sysroot='),'Unexpected core toolchain')
         # boringssl_flags_common/boringssl_flags/boringssl_defaults and the
         # windows target of libcrypto_sources (Android.bp, sources.bp).
-        ssl_flags=toolchain+['-std=gnu++17','-O2','-I',str(boringssl/'src/include'),'-DWIN32_LEAN_AND_MEAN','-fvisibility=hidden',
+        core=b['compiler_flags'];stdlib=sum((['-isystem',core[i+1]] for i,f in enumerate(core) if f=='-isystem'),[])
+        require(any('c++' in x for x in stdlib),'Core C++ library include path not found')
+        ssl_flags=toolchain+stdlib+['-std=gnu++17','-O2','-I',str(boringssl/'src/include'),'-DWIN32_LEAN_AND_MEAN','-fvisibility=hidden',
             '-DOPENSSL_SMALL','-DBORINGSSL_ANDROID_SYSTEM','-DBORINGSSL_IMPLEMENTATION','-DOPENSSL_NO_ASM','-Wno-unused-parameter']
         # libjavacrypto-defaults and libjavacrypto (platform prefix), with the
         # core's JNI view: ART calls natives with the System V convention, and
