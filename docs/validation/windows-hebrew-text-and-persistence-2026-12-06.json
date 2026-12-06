@@ -1,0 +1,122 @@
+{
+ "run": "https://github.com/4pdara/androdos/actions/runs/47635935983",
+ "qualification_commit": "42acee3",
+ "overall_run_conclusion": "success",
+ "scope": "A2 Hebrew text: Hebrew typed into the Win32 window (WM_CHAR from the keyboard layout) reaches the focused EditText of the signed fixture through the original InputMethodManager's IRemoteInputConnection (commitText), and the redrawn frame shows it. A3 persistence: the app runs twice in one AppContainer profile over the same data directory; the first run's click saves SharedPreferences and a private file (writable only where the AppContainer ACL allows: its data directory), and the second run shows the saved state through the app's own context.",
+ "hosts": {
+  "windows-2022": {
+   "framework_passed": true,
+   "window_click_verified": true,
+   "app_state_restored": true,
+   "report_sha256": "3f05372aa76288f59d9a4883973b51ff8797049cc0f14f453bd1a7306f79a273",
+   "frames": [
+    "1280x800 frame=1 colors=168 hash=701ed9e5 layer=com.androdos.resourcefixture/com.androdos.resourcefixture.ResourceActivity",
+    "1280x800 frame=5 colors=102 hash=e52e405f layer=com.androdos.resourcefixture/com.androdos.resourcefixture.ResourceActivity",
+    "1280x800 frame=9 colors=216 hash=da8a902c layer=com.androdos.resourcefixture/com.androdos.resourcefixture.ResourceActivity"
+   ],
+   "frame_bmp_sha256": {
+    "window-first-frame.bmp": "03c544adafcad8a719966be9f8624669f30f8e19de867b967a71107a63c69112",
+    "window-after-click.bmp": "4f3f3b2b45d5d03b08fdd63fc3b4afaebbe55289b527f809738a0009ecffb361",
+    "window-after-typing.bmp": "f0b101583d92a788e478c74caa793cc1c7902df6271fd749764b84dbe1dfad39"
+   },
+   "window_stages": [
+    "Prepare",
+    "Original-PackageParser-and-host-services-ready",
+    "Original-ActivityThread-constructed",
+    "Original-ActivityThread-attached",
+    "Main-Looper-finished",
+    "Original-lifecycle-and-context-checked",
+    "Original-window-first-frame-drawn",
+    "Original-window-click-handled",
+    "Original-window-Hebrew-text-typed",
+    "Framework-threads-quit"
+   ],
+   "input_method_calls": [
+    "content.registerContentObserver settings",
+    "input_method.addClient 0",
+    "input_method.startInput reason=1 editor=none",
+    "input_method.startInput reason=5 editor=com.androdos.resourcefixture type=1",
+    "input_method.typed 1",
+    "launcher.focusEntry 640,90",
+    "launcher.type",
+    "launcher.typed text=שלום AndroDos frame=9"
+   ],
+   "persistence_lines": [
+    "ANDRODOS_ACTIVITY_STAGE=Original-PackageParser-and-host-services-ready",
+    "ANDRODOS_ACTIVITY_STAGE=Original-ActivityThread-constructed",
+    "ANDRODOS_ACTIVITY_STAGE=Original-ActivityThread-attached",
+    "ANDRODOS_ACTIVITY_STAGE=Original-lifecycle-and-context-checked",
+    "ANDRODOS_ACTIVITY_STAGE=Original-window-first-frame-drawn",
+    "ANDRODOS_ACTIVITY_STAGE=Original-window-click-handled",
+    "ANDRODOS_ACTIVITY_STAGE=Original-window-Hebrew-text-typed",
+    "ANDRODOS_PERSISTENCE_FIRST_RUN=passed",
+    "ANDRODOS_ACTIVITY_STAGE=Original-PackageParser-and-host-services-ready",
+    "ANDRODOS_ACTIVITY_STAGE=Original-ActivityThread-constructed",
+    "ANDRODOS_ACTIVITY_STAGE=Original-ActivityThread-attached",
+    "ANDRODOS_ACTIVITY_STAGE=Original-lifecycle-and-context-checked",
+    "ANDRODOS_ACTIVITY_STAGE=Original-window-first-frame-drawn",
+    "ANDRODOS_ACTIVITY_STAGE=Original-app-state-restored"
+   ],
+   "restored": [
+    "launcher.restored text=מונה 1 prefs=1 file=clicks=1"
+   ]
+  },
+  "windows-2025": {
+   "framework_passed": true,
+   "window_click_verified": true,
+   "app_state_restored": true,
+   "report_sha256": "7d8051fd924eb4ef48fc3d9d26b912721ed37debd76add41379cf37e2a9ec7ef",
+   "frames": [
+    "1280x800 frame=1 colors=168 hash=701ed9e5 layer=com.androdos.resourcefixture/com.androdos.resourcefixture.ResourceActivity",
+    "1280x800 frame=5 colors=102 hash=e52e405f layer=com.androdos.resourcefixture/com.androdos.resourcefixture.ResourceActivity",
+    "1280x800 frame=9 colors=216 hash=da8a902c layer=com.androdos.resourcefixture/com.androdos.resourcefixture.ResourceActivity"
+   ],
+   "frame_bmp_sha256": {
+    "window-first-frame.bmp": "03c544adafcad8a719966be9f8624669f30f8e19de867b967a71107a63c69112",
+    "window-after-click.bmp": "4f3f3b2b45d5d03b08fdd63fc3b4afaebbe55289b527f809738a0009ecffb361",
+    "window-after-typing.bmp": "f0b101583d92a788e478c74caa793cc1c7902df6271fd749764b84dbe1dfad39"
+   },
+   "window_stages": [
+    "Prepare",
+    "Original-PackageParser-and-host-services-ready",
+    "Original-ActivityThread-constructed",
+    "Original-ActivityThread-attached",
+    "Main-Looper-finished",
+    "Original-lifecycle-and-context-checked",
+    "Original-window-first-frame-drawn",
+    "Original-window-click-handled",
+    "Original-window-Hebrew-text-typed",
+    "Framework-threads-quit"
+   ],
+   "input_method_calls": [
+    "content.registerContentObserver settings",
+    "input_method.addClient 0",
+    "input_method.startInput reason=1 editor=none",
+    "input_method.startInput reason=5 editor=com.androdos.resourcefixture type=1",
+    "input_method.typed 1",
+    "launcher.focusEntry 640,90",
+    "launcher.type",
+    "launcher.typed text=שלום AndroDos frame=9"
+   ],
+   "persistence_lines": [
+    "ANDRODOS_ACTIVITY_STAGE=Original-PackageParser-and-host-services-ready",
+    "ANDRODOS_ACTIVITY_STAGE=Original-ActivityThread-constructed",
+    "ANDRODOS_ACTIVITY_STAGE=Original-ActivityThread-attached",
+    "ANDRODOS_ACTIVITY_STAGE=Original-lifecycle-and-context-checked",
+    "ANDRODOS_ACTIVITY_STAGE=Original-window-first-frame-drawn",
+    "ANDRODOS_ACTIVITY_STAGE=Original-window-click-handled",
+    "ANDRODOS_ACTIVITY_STAGE=Original-window-Hebrew-text-typed",
+    "ANDRODOS_PERSISTENCE_FIRST_RUN=passed",
+    "ANDRODOS_ACTIVITY_STAGE=Original-PackageParser-and-host-services-ready",
+    "ANDRODOS_ACTIVITY_STAGE=Original-ActivityThread-constructed",
+    "ANDRODOS_ACTIVITY_STAGE=Original-ActivityThread-attached",
+    "ANDRODOS_ACTIVITY_STAGE=Original-lifecycle-and-context-checked",
+    "ANDRODOS_ACTIVITY_STAGE=Original-window-first-frame-drawn",
+    "ANDRODOS_ACTIVITY_STAGE=Original-app-state-restored"
+   ],
+   "restored": [
+    "launcher.restored text=מונה 1 prefs=1 file=clicks=1"
+   ]
+  }
+ }
+}

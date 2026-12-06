@@ -11,6 +11,18 @@ lifecycle completes, no window is left and DestroyJavaVM returns. Keys, IME
 text, hover/wheel, resize and close remain; `ui_verified` stays false until
 they pass.
 
+Hebrew text qualified: run 47635935983 at 42acee3 passed on Windows 2022 and
+2025 (`docs/validation/windows-hebrew-text-and-persistence-2026-12-06.json`).
+The host is the input method: the original InputMethodManager starts input for
+the focused EditText and hands over its `IRemoteInputConnection`;
+`HostInputMethodManager` commits the text typed in the Win32 window (WM_CHAR,
+UTF-16 from the Windows keyboard layout) with `commitText`. The window gets its
+focus as the dispatcher's FocusEvent through the input channel. The gate types
+"שלום AndroDos" and requires the editor text and a redrawn frame.
+Keys (in progress): `framework_keys.cpp` (KeyCharacterMap with libinput's .kcm
+rules and the original Virtual.kcm, KeyEvent labels), the `input` service with
+the virtual keyboard, and WM_KEYDOWN/WM_KEYUP as KeyEvents for non-text keys.
+
 Earlier: in progress (diagnostic). A1's activity host
 reaches the original `ViewRootImpl` through `handleResumeActivity` →
 `WindowManagerGlobal.addView` with the host services of

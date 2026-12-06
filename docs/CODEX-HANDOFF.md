@@ -51,7 +51,17 @@ setup. Do not reopen the direction without the owner.
   window thread and `HostCompositor`), `framework_motion.cpp` (MotionEvent and
   KeyEvent), `framework_queue.cpp` sources and `framework_input.cpp` dispatch.
   The window draws, a click through the Win32 window runs the original
-  OnClickListener and the frame is redrawn. Notes: JNI `GetFieldID`/
+  OnClickListener and the frame is redrawn.
+- **Hebrew text (A2) and persistence (A3) are qualified** (run 47635935983 at
+  42acee3, `docs/validation/windows-hebrew-text-and-persistence-2026-12-06.json`):
+  the host input method commits Win32 text into the focused EditText through
+  its original `IRemoteInputConnection`; `ANDRODOS_ACTIVITY_HOST=3` runs the
+  app twice over one profile and data directory and requires the saved state
+  back. File writes (`owned_files.cpp`, `os_bootstrap.cpp`, `file_system.cpp`)
+  are allowed only where the AppContainer ACL lets Windows write. Next: keys
+  (`framework_keys.cpp`, `HostInputManager`, in CI), hover/wheel, resize,
+  close, SQLite, then a product run mode for real APKs (Markor).
+  Notes: JNI `GetFieldID`/
   `GetMethodID` initialize classes (look up Matrix lazily); the engine builds
   with NOUSER/NOGDI (only `framework_surface.cpp` lifts them). Next: keys and
   Hebrew IME text into an EditText (needs a fixture change and pin update),
