@@ -103,6 +103,16 @@ def main():
                 proc=subprocess.run(['patch','--batch','--fuzz=0','-p1',*mode,'-i',str(patch)],cwd=geometry,capture_output=True,text=True,check=True);(out/('system-font-patch-check.log' if mode else 'system-font-patch.log')).write_text(proc.stdout+proc.stderr)
             report['patches'].append({'patch_sha256':sha(patch),'files':[{'file':'Typeface.cpp','original_sha256':before,'compiled_sha256':sha(geometry/'Typeface.cpp')}]})
             report['system_fonts_requested']=True
+        if a.hwui and a.java_graphics:
+            # Original RenderNode JNI (View display lists); its table is registered
+            # through the nativehelper macros with Java's normal/critical kinds.
+            patch=ROOT/'art/framework/windows-rendernode-jni.patch';require(re.findall(r'^--- a/(.+)$',patch.read_text(),re.M)==['android_graphics_RenderNode.cpp'],'Unexpected RenderNode patch members')
+            before=sha(geometry/'android_graphics_RenderNode.cpp')
+            for mode in [['--dry-run'],[]]:
+                proc=subprocess.run(['patch','--batch','--fuzz=0','-p1',*mode,'-i',str(patch)],cwd=geometry,capture_output=True,text=True,check=True);(out/('rendernode-patch-check.log' if mode else 'rendernode-patch.log')).write_text(proc.stdout+proc.stderr)
+            report['patches'].append({'patch_sha256':sha(patch),'files':[{'file':'android_graphics_RenderNode.cpp','original_sha256':before,'compiled_sha256':sha(geometry/'android_graphics_RenderNode.cpp')}]})
+            checked=audit.audit(Path(a.framework).resolve(),geometry,Path(a.javap).resolve(),bool(a.java_images),bool(a.java_fonts),True);(out/'canvas-jni-audit.json').write_text(json.dumps(checked,indent=2)+'\n');report['canvas_jni_audit_sha256']=sha(out/'canvas-jni-audit.json')
+            report['render_node_requested']=True
         hwui_flags=[]
         require(all([a.hwui,a.minikin,a.hostgraphics]) or not any([a.hwui,a.minikin,a.hostgraphics]),'HWUI requires Minikin and host graphics together')
         if a.hwui:
@@ -150,6 +160,8 @@ def main():
         if a.java_images:
             entries += [('images/'+name,geometry/name) for name in ['BitmapFactory.cpp','ImageDecoder.cpp','NinePatch.cpp','NinePatchPeeker.cpp','ByteBufferStreamAdaptor.cpp']]
             entries.append(('windows/images_check.cpp',ROOT/'art/framework/windows/images_check.cpp'))
+        if a.hwui and a.java_graphics:
+            entries.append(('hwui-jni/android_graphics_RenderNode.cpp',geometry/'android_graphics_RenderNode.cpp'))
         if a.java_fonts:
             entries += [('fonts/'+name,geometry/name) for name in ['Typeface.cpp','FontUtils.cpp','fonts/Font.cpp','fonts/FontFamily.cpp']]
             entries.append(('windows/fonts_check.cpp',ROOT/'art/framework/windows/fonts_check.cpp'))

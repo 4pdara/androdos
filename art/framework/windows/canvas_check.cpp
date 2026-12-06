@@ -14,6 +14,9 @@ int register_android_graphics_Canvas(JNIEnv*);
 int register_android_graphics_Paint(JNIEnv*);
 int register_android_graphics_ColorSpace(JNIEnv*);
 int register_android_graphics_Gainmap(JNIEnv*);
+#if defined(ANDRODOS_HWUI_CPU)
+int register_android_view_RenderNode(JNIEnv*);
+#endif
 }
 #if defined(ANDRODOS_JAVA_IMAGES)
 bool AndroDosRegisterImages(JNIEnv*);
@@ -34,6 +37,10 @@ bool AndroDosRegisterCanvas(JNIEnv* env) {
         && android::register_android_graphics_Gainmap(env)==JNI_OK && !env->ExceptionCheck()
         && register_android_graphics_CreateJavaOutputStreamAdaptor(env)==JNI_OK && !env->ExceptionCheck();
     if(!registered)return false;
+#if defined(ANDRODOS_HWUI_CPU)
+    // Original View display-list nodes (RenderNode JNI over the HWUI host build).
+    if(android::register_android_view_RenderNode(env)!=JNI_OK || env->ExceptionCheck())return false;
+#endif
 #if defined(ANDRODOS_JAVA_IMAGES)
     if(!AndroDosRegisterImages(env))return false;
 #endif
