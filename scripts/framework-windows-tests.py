@@ -106,7 +106,8 @@ def product_run(engine,runtime,apk,framework,out):
             # runs 2 and 3 are granted it (--internet). The app records what
             # its own network check got in network.txt.
             internet=number>1;network=files/'network.txt'
-            if network.exists():network.unlink()
+            for stale in [network,files/'paths.txt']:
+                if stale.exists():stale.unlink()
             started=time.time()
             proc=subprocess.Popen([str(engine),'run-app',str(runtime),str(apk),str(framework),sha(framework),str(root),app_id]+(['--internet'] if internet else []),
                 stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8',errors='replace')
@@ -141,6 +142,10 @@ def product_run(engine,runtime,apk,framework,out):
             require(record['saved']=='clicks=%d'%number,'run %d: the app did not save count %d'%(number,number))
             require(proof['data_existing'] is (number>1) and proof['profile_created'] is (number!=2),'run %d: unexpected profile/data state'%number)
             require(proof.get('internet_capability') is internet,'run %d: unexpected network capability'%number)
+            paths=files/'paths.txt';record['paths']=paths.read_text(encoding='utf-8',errors='replace') if paths.exists() else None
+            record['runtime_directory']=str(root/app_id/'runtime');record['short_name_spelling']='~' in str(root)
+            require(record['paths']=='existing=/system/etc/fonts.xml missing=/system/etc/androdos-missing/none.txt',
+                'run %d: canonical /system paths leaked or changed: %r'%(number,record['paths']))
             if internet:require(record['network'] and record['network'].startswith('dns=') and ' tcp=HTTP/1.1 200' in record['network']
                 and ' https=200 body=example cipher=TLS_' in record['network'],'run %d: the app could not reach the network: %r'%(number,record['network']))
             else:require(record['network'] and 'error=' in record['network'] and ' tcp=' not in record['network'] and ' https=' not in record['network'],

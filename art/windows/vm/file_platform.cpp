@@ -2,7 +2,10 @@
 #include <windows.h>
 #include <cerrno>
 #include <new>
+#include <stdexcept>
+#include <string>
 #include <vector>
+#include "../java/guest_system_mount.hpp"
 
 namespace art::windows {
 namespace {
@@ -18,21 +21,37 @@ bool CanonicalPath(const std::string& path,std::string* result) {
         if(chars<=0 || chars>32768){errno=EINVAL;return false;}
         std::vector<wchar_t> wide(static_cast<size_t>(chars));
         if(!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,path.c_str(),-1,wide.data(),chars)){errno=EINVAL;return false;}
-        OwnedHandle handle{CreateFileW(wide.data(),FILE_READ_ATTRIBUTES,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
+        // Guest names resolve through the same mounts as the Java file
+        // natives (/system read-only, the app's /data and shared storage):
+        // a guest path never names the drive root's own directories, and a
+        // Windows alias of a mount name is refused.
+        std::wstring name(wide.data());
+        const bool rooted=!name.empty() && (name[0]==L'/' || name[0]==L'\\') && !(name.size()>1 && (name[1]==L'/' || name[1]==L'\\'));
+        if(rooted && adr_system_mount::translate(name)!=ERROR_SUCCESS){errno=EINVAL;return false;}
+        OwnedHandle handle{CreateFileW(name.c_str(),FILE_READ_ATTRIBUTES,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
                                       nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS,nullptr)};
         if(handle.value==INVALID_HANDLE_VALUE){errno=GetLastError()==ERROR_FILE_NOT_FOUND ? ENOENT : EACCES;return false;}
         std::vector<wchar_t> final_path(32768);
         const auto length=GetFinalPathNameByHandleW(handle.value,final_path.data(),static_cast<DWORD>(final_path.size()),
                                                   FILE_NAME_NORMALIZED|VOLUME_NAME_DOS);
         if(length==0 || length>=final_path.size()){errno=ENAMETOOLONG;return false;}
-        const int bytes=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,final_path.data(),length,nullptr,0,nullptr,nullptr);
+        std::wstring resolved(final_path.data(),length);
+        // A file inside /system keeps its guest name (as realpath does on a
+        // device), compared in the canonical handle namespace: long names, so
+        // an 8.3 spelling of the runtime directory cannot leak a host path.
+        if(resolved.rfind(L"\\\\?\\",0)==0 && resolved.size()>6 && resolved[5]==L':') {
+            std::wstring drive_path=resolved.substr(4);
+            if(adr_system_mount::restore(drive_path))resolved=std::move(drive_path);
+        }
+        const int bytes=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,resolved.data(),static_cast<int>(resolved.size()),nullptr,0,nullptr,nullptr);
         if(bytes<=0){errno=EINVAL;return false;}
         std::string encoded(static_cast<size_t>(bytes),'\0');
-        if(!WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,final_path.data(),length,encoded.data(),bytes,nullptr,nullptr)){
+        if(!WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,resolved.data(),static_cast<int>(resolved.size()),encoded.data(),bytes,nullptr,nullptr)){
             errno=EINVAL;return false;
         }
         *result=std::move(encoded);return true;
     } catch(const std::bad_alloc&){errno=ENOMEM;return false;}
+    catch(const std::exception&){errno=EINVAL;return false;}
 }
 bool ReadProcessBytes(const void* address,void* output,size_t bytes) noexcept {
     if(bytes==0)return true;

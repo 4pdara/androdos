@@ -106,6 +106,35 @@ void path_error(JNIEnv* env,const char* operation,DWORD error) {
     std::snprintf(message,sizeof(message),"%s: Windows error %lu",operation,error);
     jniThrowException(env,"java/io/IOException",message);
 }
+// The canonical drive path of an open handle: resolved in the NT and
+// volume-relative namespaces (DOS-volume conversion consults restricted
+// mount-manager services), required to stay on the worker directory's volume.
+// Handle names are long names, never 8.3 aliases.
+DWORD handle_path(HANDLE file,const wchar_t* drive,std::wstring& result,const char*& operation) {
+    adr_java::File directory;directory.handle=CreateFileW(L".",FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS,nullptr);
+    if(directory.handle==INVALID_HANDLE_VALUE){operation="canonical worker directory";return GetLastError();}
+    std::wstring directory_nt,directory_relative,file_nt,file_relative;
+    for(auto query:{std::make_pair(directory.handle,std::make_pair(VOLUME_NAME_NT,&directory_nt)),
+                    std::make_pair(directory.handle,std::make_pair(VOLUME_NAME_NONE,&directory_relative)),
+                    std::make_pair(file,std::make_pair(VOLUME_NAME_NT,&file_nt)),
+                    std::make_pair(file,std::make_pair(VOLUME_NAME_NONE,&file_relative))}) {
+        const auto error=final_name(query.first,query.second.first,*query.second.second);
+        if(error){operation="canonical handle path";return error;}
+    }
+    if(directory_relative.empty() || directory_relative.front()!=L'\\' || !directory_nt.ends_with(directory_relative)) {
+        operation="canonical volume identity";return ERROR_NOT_SUPPORTED;
+    }
+    const auto volume=directory_nt.substr(0,directory_nt.size()-directory_relative.size());
+    if(volume.empty() || file_relative.empty() || file_relative.front()!=L'\\' || file_nt!=volume+file_relative) {
+        operation="canonical cross-volume path";return ERROR_NOT_SUPPORTED;
+    }
+    result=std::wstring(drive,2)+file_relative;return ERROR_SUCCESS;
+}
+HANDLE open_metadata(const std::wstring& path) {
+    return CreateFileW(path.c_str(),FILE_READ_ATTRIBUTES,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
+        nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS,nullptr);
+}
 jstring UnixFileSystem_canonicalize0(JNIEnv* env,jobject,jstring name,jboolean) {
     std::wstring full;if(!adr_java::path(env,name,full))return nullptr;
     auto error=adr_java::absolute_path(full);
@@ -115,35 +144,35 @@ jstring UnixFileSystem_canonicalize0(JNIEnv* env,jobject,jstring name,jboolean) 
     if(!current_length || current_length>=MAX_PATH || full.size()<3 || full[1]!=L':' || towupper(full[0])!=towupper(current[0])) {
         path_error(env,"canonical current-volume path",ERROR_NOT_SUPPORTED);return nullptr;
     }
-    adr_java::File file;file.handle=CreateFileW(full.c_str(),FILE_READ_ATTRIBUTES,
-        FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS,nullptr);
-    if(file.handle!=INVALID_HANDLE_VALUE) {
-        // DOS-volume conversion consults restricted mount-manager services.
-        // Resolve through admitted handles in NT and volume-relative namespaces,
-        // and require the file to remain on the worker directory's real volume.
-        adr_java::File directory;directory.handle=CreateFileW(L".",FILE_READ_ATTRIBUTES,
-            FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS,nullptr);
-        if(directory.handle==INVALID_HANDLE_VALUE){path_error(env,"canonical worker directory",GetLastError());return nullptr;}
-        std::wstring directory_nt,directory_relative,file_nt,file_relative;
-        for(auto query:{std::make_pair(directory.handle,std::make_pair(VOLUME_NAME_NT,&directory_nt)),
-                        std::make_pair(directory.handle,std::make_pair(VOLUME_NAME_NONE,&directory_relative)),
-                        std::make_pair(file.handle,std::make_pair(VOLUME_NAME_NT,&file_nt)),
-                        std::make_pair(file.handle,std::make_pair(VOLUME_NAME_NONE,&file_relative))}) {
-            error=final_name(query.first,query.second.first,*query.second.second);
-            if(error){path_error(env,"canonical handle path",error);return nullptr;}
-        }
-        if(directory_relative.empty() || directory_relative.front()!=L'\\' || !directory_nt.ends_with(directory_relative)) {
-            path_error(env,"canonical volume identity",ERROR_NOT_SUPPORTED);return nullptr;
-        }
-        const auto volume=directory_nt.substr(0,directory_nt.size()-directory_relative.size());
-        if(volume.empty() || file_relative.empty() || file_relative.front()!=L'\\' || file_nt!=volume+file_relative) {
-            path_error(env,"canonical cross-volume path",ERROR_NOT_SUPPORTED);return nullptr;
-        }
-        full=std::wstring(current,2)+file_relative;
-        if(!adr_system_mount::restore(full))full=std::move(file_relative);
-    } else {
+    // A missing file is canonical through its nearest existing directory: the
+    // existing part resolves by handle like an existing file, the missing
+    // rest (already lexically normal) is kept. Without this, a lexical name
+    // spelled through an 8.3 alias would not match the mount and leak as a
+    // host path.
+    std::wstring existing=full,missing;
+    adr_java::File file;file.handle=open_metadata(existing);
+    while(file.handle==INVALID_HANDLE_VALUE) {
         error=GetLastError();
-        if(error!=ERROR_FILE_NOT_FOUND && error!=ERROR_PATH_NOT_FOUND){path_error(env,"canonical file open",error);return nullptr;}
+        if(error!=ERROR_FILE_NOT_FOUND && error!=ERROR_PATH_NOT_FOUND){
+            if(missing.empty()){path_error(env,"canonical file open",error);return nullptr;}
+            break;
+        }
+        if(existing.size()<=3)break;
+        const auto slash=existing.find_last_of(L'\\');
+        if(slash==std::wstring::npos || slash<2)break;
+        missing.insert(0,existing.substr(slash));
+        existing.resize(slash==2?3:slash);
+        if(slash==2)missing.erase(0,1);
+        file.handle=open_metadata(existing);
+    }
+    if(file.handle!=INVALID_HANDLE_VALUE) {
+        const char* operation="canonical handle path";std::wstring resolved;
+        error=handle_path(file.handle,current,resolved,operation);
+        if(error){path_error(env,operation,error);return nullptr;}
+        if(!missing.empty()){if(resolved.back()!=L'\\')resolved+=L'\\';resolved+=missing.front()==L'\\'?missing.substr(1):missing;}
+        full=std::move(resolved);
+        if(!adr_system_mount::restore(full))full.erase(0,2);
+    } else {
         if(!adr_system_mount::restore(full))full.erase(0,2);
     }
     for(auto& c:full)if(c==L'\\')c=L'/';

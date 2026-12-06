@@ -58,6 +58,21 @@ public final class ResourceActivity extends android.app.Activity {
         scroll.setId(R.id.scroll);
         scroll.addView(root);
         setContentView(scroll);
+        // Guest paths stay guest paths: java.io.File canonical names under
+        // the /system mount, for an existing file and for a missing one,
+        // whatever spelling (8.3 alias or long name) the runtime directory has.
+        String canonical;
+        try {
+            canonical = "existing=" + new java.io.File("/system/etc/fonts.xml").getCanonicalPath()
+                    + " missing=" + new java.io.File("/system/etc/androdos-missing/none.txt").getCanonicalPath();
+        } catch (Throwable t) {
+            canonical = "error=" + t.getClass().getName() + ": " + t.getMessage();
+        }
+        try (java.io.FileOutputStream out = openFileOutput("paths.txt", MODE_PRIVATE)) {
+            out.write(canonical.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (java.io.IOException e) {
+            // Recorded only when the app can write its own files.
+        }
         // A7: the network as an app sees it, written to a private file: DNS
         // through InetAddress, a TCP connection through java.net.Socket, then
         // HTTPS through HttpsURLConnection (TLS and certificate checks).
