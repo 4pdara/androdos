@@ -20,6 +20,7 @@
 #include <mutex>
 #include <unordered_map>
 jobject AndroDosStatFileHandle(JNIEnv*,HANDLE);
+bool AndroDosCloseSocket(jint);
 namespace {
 #define ADR_OS_CONSTANT(name,value) constexpr jint k##name=value;
 #include "os-constants.inc"
@@ -250,7 +251,11 @@ void Linux_close(JNIEnv* env,jobject,jobject fd) {
     const auto owner=env->GetLongField(fd,owner_field);if(env->ExceptionCheck())return;
     const auto id=env->GetIntField(fd,field);std::shared_ptr<Entry> entry;
     {std::lock_guard<std::mutex> guard(table_lock);auto found=table.find(id);if(found!=table.end()){entry=found->second;if(entry->owner.load()!=owner)ownership_error();table.erase(found);}}
-    if(!entry){adr_java::errno_exception(env,"close",kEBADF);return;}
+    if(!entry) {
+        // Not a file: a socket of owned_sockets.cpp (A7), else EBADF.
+        if(AndroDosCloseSocket(id)){env->SetIntField(fd,field,-1);return;}
+        adr_java::errno_exception(env,"close",kEBADF);return;
+    }
     env->SetIntField(fd,field,-1);entry->closing.store(true,std::memory_order_release);CancelIoEx(entry->handle,nullptr);
     // In-flight operations retain a shared reference; CloseHandle runs only
     // after the final operation returns. Descriptor IDs are never recycled.

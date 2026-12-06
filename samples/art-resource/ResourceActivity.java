@@ -58,5 +58,39 @@ public final class ResourceActivity extends android.app.Activity {
         scroll.setId(R.id.scroll);
         scroll.addView(root);
         setContentView(scroll);
+        // A7: the network as an app sees it, written to a private file: DNS
+        // through InetAddress, then an HTTP GET through HttpURLConnection.
+        // Without network access the engine grants (the AppContainer's
+        // internetClient capability) Windows must refuse it.
+        Thread network = new Thread(new Runnable() {
+            @Override public void run() {
+                StringBuilder result = new StringBuilder();
+                try {
+                    java.net.InetAddress[] addresses = java.net.InetAddress.getAllByName("example.com");
+                    result.append("dns=").append(addresses.length);
+                    java.net.HttpURLConnection connection =
+                            (java.net.HttpURLConnection) new java.net.URL("http://example.com/").openConnection();
+                    connection.setConnectTimeout(20000);
+                    connection.setReadTimeout(20000);
+                    int code = connection.getResponseCode();
+                    java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
+                    try (java.io.InputStream in = connection.getInputStream()) {
+                        byte[] buffer = new byte[4096];
+                        for (int n; (n = in.read(buffer)) > 0; ) body.write(buffer, 0, n);
+                    }
+                    String text = new String(body.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+                    result.append(" http=").append(code).append(" body=").append(text.contains("Example Domain") ? "example" : "other");
+                } catch (Throwable t) {
+                    result.append(" error=").append(t.getClass().getName()).append(": ").append(t.getMessage());
+                }
+                try (java.io.FileOutputStream out = openFileOutput("network.txt", MODE_PRIVATE)) {
+                    out.write(result.toString().trim().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                } catch (java.io.IOException e) {
+                    // The check is recorded only when the app can write its own files.
+                }
+            }
+        }, "network-check");
+        network.setDaemon(true);
+        network.start();
     }
 }

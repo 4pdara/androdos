@@ -1,4 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.androdos.resourcefixture">
+  <uses-permission android:name="android.permission.INTERNET" />
   <application android:label="AndroDos resource fixture" android:theme="@android:style/Theme.Material.Light.NoActionBar">
     <activity android:name=".ResourceActivity" android:exported="true">
       <intent-filter>

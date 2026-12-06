@@ -72,6 +72,10 @@
       {
         "root": "repository",
         "file": "art/windows/java/owned_files.cpp"
+      },
+      {
+        "root": "repository",
+        "file": "art/windows/java/owned_sockets.cpp"
       }
     ],
     "openjdk": [
@@ -559,12 +563,13 @@
   },
   "unsupported": [
     "general Android syscall/UID model",
-    "networking and non-file asynchronous close",
-    "sockets and unowned Java descriptors (files are writable only where the AppContainer ACL allows it: the app's data directory)",
     "Bignum JNI registration",
     "Expat JNI registration",
     "general APK compatibility",
     "Android Activity/framework UI",
-    "Google services"
+    "Google services",
+    "non-file asynchronous close of sockets (closing a socket ends blocked calls through Winsock)",
+    "unowned Java descriptors (files are writable only where the AppContainer ACL allows it: the app's data directory)",
+    "UNIX-domain sockets, socketpair, multicast and interface ioctls"
   ]
 }

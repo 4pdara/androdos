@@ -102,8 +102,13 @@ def product_run(engine,runtime,apk,framework,out):
     try:
         for number in [1,2,3]:
             if number==3:require(delete_app_profile(profile)==0,'Cannot delete the app profile registration')
+            # A7: run 1 has no network access (no internetClient capability);
+            # runs 2 and 3 are granted it (--internet). The app records what
+            # its own network check got in network.txt.
+            internet=number>1;network=files/'network.txt'
+            if network.exists():network.unlink()
             started=time.time()
-            proc=subprocess.Popen([str(engine),'run-app',str(runtime),str(apk),str(framework),sha(framework),str(root),app_id],
+            proc=subprocess.Popen([str(engine),'run-app',str(runtime),str(apk),str(framework),sha(framework),str(root),app_id]+(['--internet'] if internet else []),
                 stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8',errors='replace')
             output={}
             readers=[threading.Thread(target=lambda key,stream:output.__setitem__(key,stream.read()),args=(key,stream),daemon=True) for key,stream in [('stdout',proc.stdout),('stderr',proc.stderr)]]
@@ -119,6 +124,9 @@ def product_run(engine,runtime,apk,framework,out):
                 while time.time()<end and not ((files/'clicks.txt').exists() and (files/'clicks.txt').read_text(errors='replace')=='clicks=%d'%number):time.sleep(0.25)
                 record['saved']=(files/'clicks.txt').read_text(errors='replace') if (files/'clicks.txt').exists() else None
                 time.sleep(1);after=ui.capture(h);(out/('product-run-%d-after-click.bmp'%number)).write_bytes(after);record['after_click_bmp']=hashlib.sha256(after).hexdigest()
+                end=time.time()+90
+                while time.time()<end and not network.exists():time.sleep(0.5)
+                time.sleep(0.5);record['network']=network.read_text(encoding='utf-8',errors='replace') if network.exists() else None
                 ui.close(h);proc.wait(timeout=180)
             finally:
                 if proc.poll() is None:proc.kill();proc.wait()
@@ -132,6 +140,9 @@ def product_run(engine,runtime,apk,framework,out):
             require(proof['appcontainer']==1 and proof['host_read']==-5 and proof['profile']==profile,'run %d isolation failed'%number)
             require(record['saved']=='clicks=%d'%number,'run %d: the app did not save count %d'%(number,number))
             require(proof['data_existing'] is (number>1) and proof['profile_created'] is (number!=2),'run %d: unexpected profile/data state'%number)
+            require(proof.get('internet_capability') is internet,'run %d: unexpected network capability'%number)
+            if internet:require(record['network'] and record['network'].startswith('dns=') and ' http=200 body=example' in record['network'],'run %d: the app could not reach the network: %r'%(number,record['network']))
+            else:require(record['network'] and 'error=' in record['network'] and ' http=' not in record['network'],'run %d: network reached without the capability: %r'%(number,record['network']))
         require(len({r['proof']['profile_sid'] for r in runs})==1,'The app SID changed between runs')
         # Runs 2 and 3 start showing the restored count, so their first frame
         # differs from the first run's (the plain greeting).

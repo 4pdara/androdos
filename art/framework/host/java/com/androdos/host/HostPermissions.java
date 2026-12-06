@@ -14,7 +14,9 @@ import java.util.Set;
  * {@code IPackageManager} and {@code IAppOpsService} give). The generated AIDL
  * defaults return 0, which means GRANTED, so every check must come here.
  *
- * <p>Granted: only the storage permissions the app requests. Its "external
+ * <p>Granted: INTERNET when requested (the engine's AppContainer capability
+ * decides real network access), and the storage permissions the app
+ * requests. Its "external
  * storage" is a directory inside its own AppContainer data
  * ({@link HostStorageManager}): no other app's or the user's files are behind
  * it, so all-files access reaches only what the app owns. Every other
@@ -28,6 +30,10 @@ final class HostPermissions {
         POLICY.add(Manifest.permission.READ_EXTERNAL_STORAGE);
         POLICY.add(Manifest.permission.WRITE_EXTERNAL_STORAGE);
         POLICY.add(Manifest.permission.MANAGE_EXTERNAL_STORAGE);
+        // A normal permission, granted at install on Android; whether the app
+        // reaches the network is the AppContainer's internetClient capability,
+        // which the installer grants with it.
+        POLICY.add(Manifest.permission.INTERNET);
     }
     private static final Object LOCK = new Object();
     private static final Set<String> granted = new HashSet<>();

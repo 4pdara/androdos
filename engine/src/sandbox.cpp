@@ -94,6 +94,10 @@ public:
     // Windows restart, and the app's data directory stays its own.
     struct Persistent {};
     bool created = false;
+    // The app was granted network access (Android's INTERNET permission,
+    // decided by the installer): the process gets the internetClient
+    // capability, without which Windows blocks its outbound connections.
+    bool internet = false;
     Profile(Persistent, const std::wstring& app_id) : name(L"AndroDos.App." + app_id), deleted(true) {
         auto status = CreateAppContainerProfile(name.c_str(), (L"AndroDos " + app_id).c_str(), L"AndroDos app", nullptr, 0, &sid);
         if (status == HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS)) status = DeriveAppContainerSidFromAppContainerName(name.c_str(), &sid);
@@ -629,8 +633,15 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     else if (!profile) inherited.push_back(unlisted);
     require(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited.data(), inherited.size() * sizeof(HANDLE), nullptr, nullptr) != FALSE, "Set explicit handle list");
     SECURITY_CAPABILITIES capabilities{};
+    BYTE internet_sid[SECURITY_MAX_SID_SIZE]{};SID_AND_ATTRIBUTES internet_capability{};
     if (profile) {
         capabilities.AppContainerSid = profile->sid;
+        if (profile->internet) {
+            DWORD sid_size = sizeof(internet_sid);
+            require(CreateWellKnownSid(WinCapabilityInternetClientSid, nullptr, internet_sid, &sid_size) != FALSE, "Build internetClient capability");
+            internet_capability = {internet_sid, SE_GROUP_ENABLED};
+            capabilities.Capabilities = &internet_capability; capabilities.CapabilityCount = 1;
+        }
         require(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, &capabilities, sizeof(capabilities), nullptr, nullptr) != FALSE, "Set AppContainer capabilities");
     }
     const auto expected = profile ? sid_text(profile->sid) : L"";
@@ -906,9 +917,9 @@ int art_java_test(const std::wstring& runtime_input, const std::wstring& apk_inp
 // exit, later runs and Windows restarts. The runtime is staged read-only for
 // the run and removed after it; the data directory and the profile stay.
 int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, const std::wstring& framework_input,
-            const std::string& framework_sha256, const std::wstring& data_root_input, const std::wstring& app_id) {
+            const std::string& framework_sha256, const std::wstring& data_root_input, const std::wstring& app_id, bool internet) {
 #if defined(ANDRODOS_ARM64)
-    (void)runtime_input; (void)apk_input; (void)framework_input; (void)framework_sha256; (void)data_root_input; (void)app_id;
+    (void)runtime_input; (void)apk_input; (void)framework_input; (void)framework_sha256; (void)data_root_input; (void)app_id; (void)internet;
     throw ElfError("The product run requires Windows x64");
 #else
     // The app id names the profile and the data directory: a package-like
@@ -923,6 +934,7 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
     const auto source = fs::absolute(runtime_input), data_root = fs::absolute(data_root_input);
     fs::create_directories(data_root);
     Profile profile(Profile::Persistent{}, app_id);
+    profile.internet = internet;
     const auto user = user_sid(), sid = sid_text(profile.sid);
     const auto root = data_root / app_id, runtime = root / L"runtime", data = root / L"first";
     const bool existing = fs::is_directory(data);
@@ -955,7 +967,8 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
         << ",\"data_existing\":" << (existing ? "true" : "false") << ",\"appcontainer\":" << report.appcontainer
         << ",\"host_read\":" << report.result.host_read
         << ",\"app_ran_and_closed\":" << (f.lifecycle_called ? "true" : "false")
-        << ",\"vm_destroyed\":" << (f.vm_destroyed ? "true" : "false") << "}\n";
+        << ",\"vm_destroyed\":" << (f.vm_destroyed ? "true" : "false")
+        << ",\"internet_capability\":" << (internet ? "true" : "false") << "}\n";
     return passed ? 0 : 1;
 #endif
 }
