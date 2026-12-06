@@ -78,22 +78,35 @@ def run(app,engine,runtime,framework,out,ui):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     for n in ['engine','native-build','framework','output']:p.add_argument('--'+n,required=True)
+    p.add_argument('--resource-fixture',required=True,help='The signed resource APK build (system fonts)')
     p.add_argument('--lock',default=str(ROOT/'art/framework/app-probes.lock.json'))
     a=p.parse_args();require(platform.system()=='Windows' and platform.machine().lower() in ['amd64','x86_64'],'Actual Windows x64 required')
     engine=Path(a.engine).resolve();native=Path(a.native_build).resolve();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
     manifest=json.loads((Path(a.framework)/'report.json').read_text());framework=Path(a.framework).resolve()/manifest['output']['file']
     require(sha(framework)==manifest['output']['sha256'],'Changed Framework candidate')
     require((native/'runtime/AndroDosFrameworkResources.dll').exists(),'run-app needs the resource provider (resource_probe)')
+    # The runtime's read-only /system: the same checked system fonts the
+    # framework qualification stages (from the signed resource APK, each font
+    # verified against font-data.lock.json), removed again afterwards.
+    fixture=Path(a.resource_fixture).resolve();fixture_report=json.loads((fixture/'report.json').read_text())
+    font_apk=fixture/'resource-fixture.apk';lock_file=ROOT/'art/framework/font-data.lock.json';lock=json.loads(lock_file.read_text())
+    require(fixture_report['official_apk_v2_verified'] and fixture_report['apk']['sha256']==sha(font_apk),'Changed signed resource APK')
+    import zipfile
+    with zipfile.ZipFile(font_apk) as archive:
+        for row in lock['files']:
+            data=archive.read('assets/'+row['asset']);require(len(data)==row['bytes'] and hashlib.sha256(data).hexdigest()==row['sha256'],'Changed signed font asset')
+    system=native/'runtime/system'
     result={'passed':False,'windows':platform.platform(),'apps':[]}
     def save():(out/'report.json').write_text(json.dumps(result,indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
     ui=tests.ProductRunUser()
     try:
+        result['system_font_files']=tests.stage_system_fonts(system,font_apk)
         for app in json.loads(Path(a.lock).read_text())['apps']:
             record=run(app,engine,native/'runtime',framework,out,ui);result['apps'].append(record);save()
             print(json.dumps({'app':record},ensure_ascii=False),flush=True)
         result['passed']=all(r['passed'] for r in result['apps'])
     finally:
-        save()
+        shutil.rmtree(system,ignore_errors=True);save()
     require(result['passed'],'Real app run failed: '+', '.join(r['id'] for r in result['apps'] if not r['passed']))
 
 if __name__=='__main__':main()

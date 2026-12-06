@@ -55,6 +55,25 @@ class ProductRunUser:
         finally:
             self.gdi.SelectObject(dc,old);self.gdi.DeleteObject(bitmap);self.gdi.DeleteDC(dc);self.user.ReleaseDC(None,screen)
 
+def stage_system_fonts(system,apk):
+    """Stages the read-only /system of the runtime: the system font
+    configuration (art/framework/system/fonts.xml) and the checked Roboto and
+    Noto Sans Hebrew fonts with their licenses from the signed resource APK
+    (font-data.lock.json, verified by the caller)."""
+    root=Path(__file__).resolve().parents[1]
+    require(not system.exists(),'Unexpected preexisting system mount')
+    (system/'fonts').mkdir(parents=True);(system/'etc').mkdir()
+    staged=[]
+    def stage(relative,data):
+        (system/relative).write_bytes(data);staged.append({'file':'system/'+relative,'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest()})
+    xml=(root/'art/framework/system/fonts.xml').read_bytes()
+    stage('etc/fonts.xml',xml);stage('etc/font_fallback.xml',xml)
+    with zipfile.ZipFile(apk) as archive:
+        for name,asset in [('Roboto','roboto'),('NotoSansHebrew','notosanshebrew')]:
+            stage('fonts/'+name+'.ttf',archive.read('assets/fonts/'+asset+'/font.ttf'))
+            stage('fonts/'+name+'-OFL.txt',archive.read('assets/fonts/'+asset+'/OFL.txt'))
+    return staged
+
 def delete_app_profile(name):
     """Removes an AppContainer profile registration (DeleteAppContainerProfile)."""
     userenv=ctypes.WinDLL('userenv');userenv.DeleteAppContainerProfile.argtypes=[ctypes.c_wchar_p];userenv.DeleteAppContainerProfile.restype=ctypes.c_long
@@ -188,18 +207,7 @@ def main():
                         name='assets/'+row['asset'];require(archive.namelist().count(name)==1,'Duplicate/missing font asset');data=archive.read(name);require(len(data)==row['bytes'] and hashlib.sha256(data).hexdigest()==row['sha256'],'Changed signed font asset')
             if result['system_fonts_requested']:
                 require(result['java_fonts_requested'],'System font profile requires checked fonts')
-                system=native/'runtime/system';require(not system.exists(),'Unexpected preexisting system mount')
-                (system/'fonts').mkdir(parents=True);(system/'etc').mkdir()
-                staged=[]
-                def stage(relative,data):
-                    (system/relative).write_bytes(data);staged.append({'file':'system/'+relative,'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest()})
-                xml=(root/'art/framework/system/fonts.xml').read_bytes()
-                stage('etc/fonts.xml',xml);stage('etc/font_fallback.xml',xml)
-                with zipfile.ZipFile(apk) as archive:
-                    for name,asset in [('Roboto','roboto'),('NotoSansHebrew','notosanshebrew')]:
-                        stage('fonts/'+name+'.ttf',archive.read('assets/fonts/'+asset+'/font.ttf'))
-                        stage('fonts/'+name+'-OFL.txt',archive.read('assets/fonts/'+asset+'/OFL.txt'))
-                result['system_font_files']=staged
+                result['system_font_files']=stage_system_fonts(native/'runtime/system',apk)
             result['resource_fixture_report_sha256']=sha(fixture/'report.json')
         result['apk_sha256']=sha(apk)
         class Stats(ctypes.Structure):
