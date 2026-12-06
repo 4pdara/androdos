@@ -184,28 +184,31 @@ def main():
             result['window_host']=window;save()
             print(json.dumps({'window_host':window}),flush=True)
             require(proc.returncode==0,'Window host run failed')
-            for marker in ['Original-ActivityThread-attached','Main-Looper-finished','Original-lifecycle-and-context-checked','Original-window-first-frame-drawn','Original-window-click-handled','Framework-threads-quit']:
+            for marker in ['Original-ActivityThread-attached','Main-Looper-finished','Original-lifecycle-and-context-checked','Original-window-first-frame-drawn','Original-window-click-handled','Original-window-Hebrew-text-typed','Framework-threads-quit']:
                 require('ANDRODOS_ACTIVITY_STAGE='+marker in proc.stderr,'Missing window host stage: '+marker)
-            require(all(name in window for name in ['window-first-frame.bmp','window-after-click.bmp']) and window['window-first-frame.bmp']!=window['window-after-click.bmp'],'Missing distinct window frame evidence')
+            frames=['window-first-frame.bmp','window-after-click.bmp','window-after-typing.bmp']
+            require(all(name in window for name in frames) and len({window[name] for name in frames})==3,'Missing distinct window frame evidence')
             window_proof=json.loads(proc.stdout)
             require(window_proof['passed'] is True and window_proof['lifecycle_called'] is True,'Window host lifecycle not verified')
             require(window_proof['ui_verified'] is False and window_proof['ordinary_apk_supported'] is False,'Window host claimed an ordinary APK UI')
             require(window_proof['appcontainer']==1 and window_proof['host_read']==window_proof['peer_read']==-5 and window_proof['unlisted_handle_exposed']==0,'Window host isolation failed')
             result['window_click_verified']=True;save()
-            # A3 diagnostic: the app runs twice in one AppContainer profile over
-            # the same data directory; the first run's click saves state
-            # (SharedPreferences and a private file), the second must show it.
-            # Recorded, not yet required.
+            # A3: the app runs twice in one AppContainer profile over the same
+            # data directory; the first run's click saves state (SharedPreferences
+            # and a private file), the second must show it through the app's own
+            # context. Required.
             env=dict(os.environ,ANDRODOS_ACTIVITY_HOST='3')
-            try:
-                proc=subprocess.run(args,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=480,env=env)
-                persistence={'exit':proc.returncode,'lines':[l for l in proc.stderr.splitlines() if l.startswith(('ANDRODOS_ACTIVITY_STAGE','ANDRODOS_ACTIVITY_RESULT','ANDRODOS_PERSISTENCE'))]}
-                (out/'persistence-host.stderr.log').write_text('\n'.join(l for l in proc.stderr.splitlines() if not l.startswith('ANDRODOS_WINDOW_FRAME_BMP='))+'\n',encoding='utf-8')
-                (out/'persistence-host.stdout.log').write_text(proc.stdout,encoding='utf-8')
-            except subprocess.TimeoutExpired:
-                persistence={'exit':None,'timeout':True,'lines':[]}
-            result['persistence_diagnostic']=persistence;save()
-            print(json.dumps({'persistence_diagnostic':persistence}),flush=True)
+            proc=subprocess.run(args,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=480,env=env)
+            persistence={'exit':proc.returncode,'lines':[l for l in proc.stderr.splitlines() if l.startswith(('ANDRODOS_ACTIVITY_STAGE','ANDRODOS_ACTIVITY_RESULT','ANDRODOS_PERSISTENCE'))]}
+            (out/'persistence-host.stderr.log').write_text('\n'.join(l for l in proc.stderr.splitlines() if not l.startswith('ANDRODOS_WINDOW_FRAME_BMP='))+'\n',encoding='utf-8')
+            (out/'persistence-host.stdout.log').write_text(proc.stdout,encoding='utf-8')
+            result['persistence_host']=persistence;save()
+            print(json.dumps({'persistence_host':persistence},ensure_ascii=False),flush=True)
+            require(proc.returncode==0,'Persistence run failed')
+            require('ANDRODOS_PERSISTENCE_FIRST_RUN=passed' in proc.stderr and 'ANDRODOS_ACTIVITY_STAGE=Original-app-state-restored' in proc.stderr,'App state not restored')
+            persistence_proof=json.loads(proc.stdout)
+            require(persistence_proof['passed'] is True and persistence_proof['appcontainer']==1 and persistence_proof['host_read']==persistence_proof['peer_read']==-5,'Persistence isolation failed')
+            result['app_state_restored']=True;save()
         result['passed']=True
     except BaseException as e:result['error']=str(e);raise
     finally:

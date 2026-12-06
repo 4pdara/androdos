@@ -776,11 +776,18 @@ void send_touch(HWND window,int32_t action,LPARAM position) {
     AndroDosInputSendPointer(entry->input,kSourceTouchscreen,action,0,0,kToolFinger,entry->down_time,now,x,y);
     if(action==1 || action==3)entry->pressed=false;
 }
+// The frame each window painted last, for readback comparisons.
+std::mutex painted_lock;std::vector<std::pair<HWND,std::shared_ptr<const Frame>>> painted;
 // Copies the layer's current frame to the device context (top-down 32-bit
 // DIB rows); black before the first frame.
 void paint_layer(HWND window,HDC dc) {
     auto layer=layer_of(window);std::shared_ptr<const Frame> frame;
     if(layer){std::lock_guard<std::mutex> hold(compositor);frame=layer->buffer;}
+    {
+        std::lock_guard<std::mutex> hold(painted_lock);bool found=false;
+        for(auto& entry:painted)if(entry.first==window){entry.second=frame;found=true;}
+        if(!found)painted.emplace_back(window,frame);
+    }
     RECT client{};GetClientRect(window,&client);
     if(!frame || frame->pixels.empty()){FillRect(dc,&client,static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));return;}
     BITMAPINFO info{};info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);info.bmiHeader.biWidth=frame->width;
@@ -827,6 +834,8 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
         auto& windows=windows_on_thread();
         for(auto it=windows.begin();it!=windows.end();++it)if(it->window==window){
             HWND expected=window;it->layer->window.compare_exchange_strong(expected,nullptr);
+            {std::lock_guard<std::mutex> hold(painted_lock);
+             for(auto p=painted.begin();p!=painted.end();++p)if(p->first==window){painted.erase(p);break;}}
             AndroDosInputTargetRelease(it->input);windows.erase(it);live_windows.fetch_sub(1);break;}
         break;}
     }
@@ -921,9 +930,15 @@ jintArray compositor_read_window(JNIEnv* env,jclass,jobject surface_control) {
                 auto old=SelectObject(memory,bitmap);
                 if(PrintWindow(window,memory,PW_CLIENTONLY)) {
                     GdiFlush();
-                    const auto* read=static_cast<const uint32_t*>(bits);jint equal=0;
-                    for(size_t i=0;i<frame->pixels.size();++i)if(((read[i]^frame->pixels[i])&0x00ffffff)==0)++equal;
-                    values[2]=equal;
+                    // Compare with the frame this paint used: a newer frame may
+                    // have been committed since the snapshot above.
+                    std::shared_ptr<const Frame> shown;
+                    {std::lock_guard<std::mutex> hold(painted_lock);for(auto& entry:painted)if(entry.first==window)shown=entry.second;}
+                    if(shown && shown->width==frame->width && shown->height==frame->height) {
+                        const auto* read=static_cast<const uint32_t*>(bits);jint equal=0;
+                        for(size_t i=0;i<shown->pixels.size();++i)if(((read[i]^shown->pixels[i])&0x00ffffff)==0)++equal;
+                        values[2]=equal;
+                    }
                 }
                 SelectObject(memory,old);
             }
