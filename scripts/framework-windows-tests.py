@@ -162,24 +162,36 @@ def main():
             require(activity_proof['ui_verified'] is False and activity_proof['ordinary_apk_supported'] is False,'Activity host claimed a UI')
             require(activity_proof['appcontainer']==1 and activity_proof['host_read']==activity_proof['peer_read']==-5 and activity_proof['unlisted_handle_exposed']==0,'Activity host isolation failed')
             result['activity_lifecycle_verified']=True;save()
-            # A2 diagnostic (art/framework/WINDOW-HOST.md): the same launch with the
-            # window given a layer and presented. Recorded, not yet required.
+            # A2 (art/framework/WINDOW-HOST.md): the same launch with the window
+            # presented in a Win32 window. Required: the first frame drawn by the
+            # original ViewRootImpl reaches its layer at the display size and the
+            # visible window shows it pixel for pixel; a click posted to the
+            # window reaches the original button (press and release delivered,
+            # finished, handled), its OnClickListener changes the greeting and a
+            # redrawn frame shows it; the lifecycle then completes and no window
+            # is left. Keys, IME text and ui_verified follow.
             env=dict(os.environ,ANDRODOS_ACTIVITY_HOST='2')
-            try:
-                proc=subprocess.run(args,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=240,env=env)
-                window={'exit':proc.returncode,'lines':[l for l in proc.stderr.splitlines() if l.startswith(('ANDRODOS_ACTIVITY_','ANDRODOS_WINDOW_FRAME='))]}
-                # The window's first frame as the compositor read it back (half
-                # size, grayscale BMP), kept as evidence next to the log.
-                bitmaps=[l.split('=',1)[1] for l in proc.stderr.splitlines() if l.startswith('ANDRODOS_WINDOW_FRAME_BMP=')]
-                for name,encoded in zip(['window-first-frame.bmp','window-after-click.bmp'],bitmaps):
-                    frame=base64.b64decode(encoded,validate=True)
-                    if frame[:2]==b'BM':(out/name).write_bytes(frame);window[name]=hashlib.sha256(frame).hexdigest()
-                (out/'window-host-diagnostic.stderr.log').write_text('\n'.join(l for l in proc.stderr.splitlines() if not l.startswith('ANDRODOS_WINDOW_FRAME_BMP='))+'\n',encoding='utf-8')
-                (out/'window-host-diagnostic.stdout.log').write_text(proc.stdout,encoding='utf-8')
-            except subprocess.TimeoutExpired:
-                window={'exit':None,'timeout':True,'lines':[]}
-            result['window_host_diagnostic']=window;save()
-            print(json.dumps({'window_host_diagnostic':window}),flush=True)
+            proc=subprocess.run(args,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=240,env=env)
+            window={'exit':proc.returncode,'lines':[l for l in proc.stderr.splitlines() if l.startswith(('ANDRODOS_ACTIVITY_','ANDRODOS_WINDOW_FRAME='))]}
+            # The frames as the compositor read them back (half size, grayscale
+            # BMP), kept as evidence next to the log.
+            bitmaps=[l.split('=',1)[1] for l in proc.stderr.splitlines() if l.startswith('ANDRODOS_WINDOW_FRAME_BMP=')]
+            for name,encoded in zip(['window-first-frame.bmp','window-after-click.bmp'],bitmaps):
+                frame=base64.b64decode(encoded,validate=True)
+                if frame[:2]==b'BM':(out/name).write_bytes(frame);window[name]=hashlib.sha256(frame).hexdigest()
+            (out/'window-host.stderr.log').write_text('\n'.join(l for l in proc.stderr.splitlines() if not l.startswith('ANDRODOS_WINDOW_FRAME_BMP='))+'\n',encoding='utf-8')
+            (out/'window-host.stdout.log').write_text(proc.stdout,encoding='utf-8')
+            result['window_host']=window;save()
+            print(json.dumps({'window_host':window}),flush=True)
+            require(proc.returncode==0,'Window host run failed')
+            for marker in ['Original-ActivityThread-attached','Main-Looper-finished','Original-lifecycle-and-context-checked','Original-window-first-frame-drawn','Original-window-click-handled']:
+                require('ANDRODOS_ACTIVITY_STAGE='+marker in proc.stderr,'Missing window host stage: '+marker)
+            require(all(name in window for name in ['window-first-frame.bmp','window-after-click.bmp']) and window['window-first-frame.bmp']!=window['window-after-click.bmp'],'Missing distinct window frame evidence')
+            window_proof=json.loads(proc.stdout)
+            require(window_proof['passed'] is True and window_proof['lifecycle_called'] is True,'Window host lifecycle not verified')
+            require(window_proof['ui_verified'] is False and window_proof['ordinary_apk_supported'] is False,'Window host claimed an ordinary APK UI')
+            require(window_proof['appcontainer']==1 and window_proof['host_read']==window_proof['peer_read']==-5 and window_proof['unlisted_handle_exposed']==0,'Window host isolation failed')
+            result['window_click_verified']=True;save()
         result['passed']=True
     except BaseException as e:result['error']=str(e);raise
     finally:
