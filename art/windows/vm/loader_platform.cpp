@@ -8,6 +8,7 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include "../java/guest_system_mount.hpp"
 
 namespace {
 thread_local std::array<char,512> error_text{};
@@ -120,9 +121,18 @@ extern "C" void* androdos_vm_dlopen(const char* name,int flags) noexcept {
             if(engine_library(path)) {
                 native.value=owner_reference();
                 if(!native.value){fail("find owner module",GetLastError());return nullptr;}
+            } else if(!path.empty() && (path[0]==L'/' || path[0]==L'\\') && !(path.size()>1 && (path[1]==L'/' || path[1]==L'\\'))) {
+                // A guest path (the app's nativeLibraryDir under /data):
+                // resolved through the same mounts as the app's files; an
+                // unmapped rooted path never names the drive's root.
+                const auto before=path;
+                if(adr_system_mount::translate(path)!=ERROR_SUCCESS || path==before) {
+                    fail("guest module path outside the mounts",ERROR_INVALID_NAME);return nullptr;
+                }
             } else if(!absolute(path)) {
                 if(path.find_first_of(L"/\\:")!=std::wstring::npos || path==L"." || path==L"..") {
-                    fail("relative module paths are unsupported",ERROR_INVALID_NAME);return nullptr;
+                    std::snprintf(error_text.data(),error_text.size(),"Windows ART loader: relative module paths are unsupported: %s",name);
+                    error_pending=true;return nullptr;
                 }
                 NativeReference owner(owner_reference());
                 if(!owner.value){fail("find owner module",GetLastError());return nullptr;}
