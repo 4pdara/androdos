@@ -82,7 +82,9 @@ def main():
         for directory in [native/'source/libnativehelper/include_jni',native/'source/libnativehelper/include',native/'source/libnativehelper/include_platform_header_only',
                           conscrypt/'common/src/jni/main/include',boringssl/'src/include']:
             require(directory.is_dir(),'Missing include directory '+str(directory));jni_flags+=['-I',str(directory)]
-        jni_flags+=['-fvisibility=hidden','-DJNI_JARJAR_PREFIX=com/android/','-Wno-error']
+        # libjavacrypto is a shared library: its JNI_OnLoad, not the statically
+        # linked JNI_OnLoad_conscrypt the core's STATIC_LIB would select.
+        jni_flags+=['-USTATIC_LIB','-fvisibility=hidden','-DJNI_JARJAR_PREFIX=com/android/','-Wno-error']
         entries=[('boringssl/'+n,boringssl/n,ssl_flags) for n in crypto+ssl]+[('conscrypt/'+n,conscrypt/'common/src/jni/main/cpp/conscrypt'/n,jni_flags) for n in jni]
         def compile(entry):
             name,path,options=entry;target=objects/(name.replace('/','_')+'.o')
