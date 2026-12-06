@@ -23,7 +23,7 @@ constexpr uint32_t kLayer=0x4c415952;        // 'LAYR'
 constexpr uint32_t kTransaction=0x54584e53;  // 'TXNS'
 std::atomic<uint64_t> next_transaction_id{1};
 std::atomic<uint64_t> applied_transactions{0};
-struct Layer{uint32_t magic=kLayer;std::string name;jint width=0,height=0,format=0,flags=0;jlong parent=0;bool connected=true;};
+struct Layer{uint32_t magic=kLayer;std::string name;jint width=0,height=0,format=0,flags=0;jlong parent=0;bool connected=true;jint transform_hint=0;};
 struct Transaction{uint32_t magic=kTransaction;uint64_t id=0;uint64_t merged=0;jlong frame_vsync_id=-1;};
 template<typename T> T* as(jlong value,uint32_t magic) {
     auto* object=reinterpret_cast<T*>(static_cast<uintptr_t>(value));
@@ -80,6 +80,10 @@ jlong transaction_id(JNIEnv* env,jclass,jlong value) {
 void transaction_frame_vsync(JNIEnv* env,jclass,jlong value,jlong vsync_id) {
     auto* transaction=transaction_or_throw(env,value);if(transaction)transaction->frame_vsync_id=vsync_id;
 }
+// The buffer transform hint for the layer's producer (rotation). A null layer
+// (a window without a surface yet) is ignored, as in the original JNI.
+void layer_set_transform_hint(JNIEnv*,jclass,jlong value,jint hint){if(auto* layer=as<Layer>(value,kLayer))layer->transform_hint=hint;}
+jint layer_get_transform_hint(JNIEnv*,jclass,jlong value){auto* layer=as<Layer>(value,kLayer);return layer?layer->transform_hint:0;}
 jlong jank_finalizer(JNIEnv*,jclass){return function(&release_nothing);}
 jlong presentation_finalizer(JNIEnv*,jclass){return function(&release_nothing);}
 JNINativeMethod surface_control_methods[]={
@@ -94,7 +98,9 @@ JNINativeMethod surface_control_methods[]={
     MAKE_JNI_NATIVE_METHOD("nativeGetTransactionId","(J)J",transaction_id),
     MAKE_JNI_NATIVE_METHOD("nativeSetFrameTimelineVsync","(JJ)V",transaction_frame_vsync),
     MAKE_JNI_NATIVE_METHOD("nativeGetJankDataListenerWrapperFinalizer","()J",jank_finalizer),
-    MAKE_JNI_NATIVE_METHOD("getNativeTrustedPresentationCallbackFinalizer","()J",presentation_finalizer)
+    MAKE_JNI_NATIVE_METHOD("getNativeTrustedPresentationCallbackFinalizer","()J",presentation_finalizer),
+    MAKE_JNI_NATIVE_METHOD("nativeSetTransformHint","(JI)V",layer_set_transform_hint),
+    MAKE_JNI_NATIVE_METHOD("nativeGetTransformHint","(J)I",layer_get_transform_hint)
 };
 }
 
