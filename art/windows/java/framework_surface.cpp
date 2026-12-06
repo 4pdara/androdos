@@ -895,14 +895,15 @@ void send_touch(HWND window,int32_t action,LPARAM position) {
     AndroDosInputSendPointer(entry->input,kSourceTouchscreen,action,0,0,kToolFinger,entry->down_time,now,x,y);
     if(action==1 || action==3)entry->pressed=false;
 }
-// The frame each window painted last, for readback comparisons.
+// The frame each window printed last (WM_PRINTCLIENT, the readback path),
+// for readback comparisons; screen paints do not change it.
 std::mutex painted_lock;std::vector<std::pair<HWND,std::shared_ptr<const Frame>>> painted;
 // Copies the layer's current frame to the device context (top-down 32-bit
 // DIB rows); black before the first frame.
-void paint_layer(HWND window,HDC dc) {
+void paint_layer(HWND window,HDC dc,bool printing=false) {
     auto layer=layer_of(window);std::shared_ptr<const Frame> frame;
     if(layer){std::lock_guard<std::mutex> hold(compositor);frame=layer->buffer;}
-    {
+    if(printing) {
         std::lock_guard<std::mutex> hold(painted_lock);bool found=false;
         for(auto& entry:painted)if(entry.first==window){entry.second=frame;found=true;}
         if(!found)painted.emplace_back(window,frame);
@@ -946,7 +947,7 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
     case WM_LBUTTONUP:send_touch(window,1,lparam);if(GetCapture()==window)ReleaseCapture();return 0;
     case WM_CAPTURECHANGED:if(auto* entry=entry_of(window);entry && entry->pressed)send_touch(window,3,0);return 0;
     case WM_PAINT:{PAINTSTRUCT paint{};HDC dc=BeginPaint(window,&paint);if(dc)paint_layer(window,dc);EndPaint(window,&paint);return 0;}
-    case WM_PRINTCLIENT:paint_layer(window,reinterpret_cast<HDC>(wparam));return 0;
+    case WM_PRINTCLIENT:paint_layer(window,reinterpret_cast<HDC>(wparam),true);return 0;
     case WM_ERASEBKGND:return 1;
     case WM_CLOSE:request_close();return 0;  // the window goes when the activity is destroyed
     case WM_MOUSELEAVE:hover_exit(window);return 0;
