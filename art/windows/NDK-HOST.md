@@ -37,13 +37,20 @@ compiled for the SysV x86-64 ABI (AArch64 on ARM). It exports JNI functions
    time, `errno` (`__errno`), strings, `dlopen`/`dlsym` within the app's
    libraries, and `__android_log_print`. An import with no implementation
    fails the load with its name (no silent stub).
-3. **JNI table.** ART's `JNIEnv`/`JavaVM` functions are Windows-ABI. An ELF
-   library gets SysV tables: one adapter per JNI function; the variadic
-   `Call*Method`/`NewObject` adapters read their arguments with the SysV
-   variadic ABI and call the `A` forms with `jvalue` arrays built from the
-   method's shorty. ART already calls native methods with the SysV ABI
-   (the `MAKE_JNI_*` bridge exists for Windows-ABI natives), so `Java_*`
-   functions of an ELF library are called directly.
+3. **JNI table.** ART calls native methods and `JNI_OnLoad` in the System V
+   convention (`JNICALL`), but its `JNIEnv`/`JavaVM` tables hold
+   Windows-convention functions (AOSP's `jni.h` declares the table members
+   without `JNICALL`; confirmed by disassembly: `CheckJNI` entries read
+   `rcx`/`rdx`/`r8`). An ELF library therefore gets shadow tables: a shadow
+   `JNIEnv`/`JavaVM` is `{System V table, real pointer}`; generic adapters
+   move up to six integer arguments to the Windows registers and call the
+   real entry; functions with floating-point arguments, `RegisterNatives`,
+   `GetJavaVM`, the invoke interface and the variadic/`va_list`
+   `Call*Method`/`NewObject` forms (arguments read from the System V va_list
+   by the method's parameter kinds, then the `A` forms) are specific.
+   Every entry point ART calls (`Java_*` found by `dlsym`, `JNI_OnLoad`,
+   methods given to `RegisterNatives`) is reached through a thunk that swaps
+   the real `JNIEnv`/`JavaVM` for its shadow.
 4. **Thread pointer.** NDK code reads the stack-protector canary at
    `%fs:0x28` (bionic's TLS slot). Windows x64 has no settable FS base, so the
    loader rewrites each such instruction in the library's executable

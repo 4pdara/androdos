@@ -745,8 +745,262 @@ extern "C" void* AndroDosAppElfOpen(const wchar_t* path,char* error,size_t error
         return library;
     } catch(...) {if(error && error_size)std::snprintf(error,error_size,"allocation failed");return nullptr;}
 }
+// ------------------------------------------------------------ JNI bridge ----
+// ART calls native methods and JNI_OnLoad in the System V convention, but
+// the JNIEnv and JavaVM function tables hold its Windows-convention C++
+// functions (AOSP's jni.h declares the table members without JNICALL). An
+// ELF library calls the tables in the System V convention, so it gets a
+// shadow JNIEnv/JavaVM: { System V table, the real pointer }. Every entry
+// point ART calls (Java_* found by dlsym, JNI_OnLoad, RegisterNatives
+// methods) is reached through a thunk that swaps the real JNIEnv/JavaVM for
+// its shadow before jumping to the library's function.
+namespace {
+struct ShadowEnv {const void* table;JNIEnv* real;};
+struct ShadowVm {const void* table;JavaVM* real;};
+std::mutex shadow_lock;std::unordered_map<JNIEnv*,ShadowEnv*> shadow_envs;std::unordered_map<JavaVM*,ShadowVm*> shadow_vms;
+void** sysv_env_table=nullptr;void** sysv_vm_table=nullptr;
+void build_tables();
+JNIEnv* real_env(JNIEnv* shadow){return reinterpret_cast<ShadowEnv*>(shadow)->real;}
+}
+extern "C" SYSV JNIEnv* adr_shadow_env(JNIEnv* real) {
+    if(!real)return nullptr;
+    thread_local JNIEnv* last_real=nullptr;thread_local JNIEnv* last_shadow=nullptr;
+    if(real==last_real)return last_shadow;
+    std::lock_guard<std::mutex> guard(shadow_lock);build_tables();
+    auto& slot=shadow_envs[real];
+    if(!slot)slot=new ShadowEnv{sysv_env_table,real};
+    last_real=real;last_shadow=reinterpret_cast<JNIEnv*>(slot);return last_shadow;
+}
+extern "C" SYSV JavaVM* adr_shadow_vm(JavaVM* real) {
+    if(!real)return nullptr;
+    std::lock_guard<std::mutex> guard(shadow_lock);build_tables();
+    auto& slot=shadow_vms[real];
+    if(!slot)slot=new ShadowVm{sysv_vm_table,real};
+    return reinterpret_cast<JavaVM*>(slot);
+}
+// Entry swaps (System V): rdi holds the real JNIEnv/JavaVM, r11 the target.
+// All argument registers and the stack arguments stay as ART passed them.
+#define ADR_SWAP_ENTRY(name,lookup) \
+    __asm__(".text\n.globl " #name "\n.p2align 4\n" #name ":\n" \
+        "  subq $184, %rsp\n" \
+        "  movq %rsi, 0(%rsp)\n  movq %rdx, 8(%rsp)\n  movq %rcx, 16(%rsp)\n  movq %r8, 24(%rsp)\n  movq %r9, 32(%rsp)\n  movq %r11, 40(%rsp)\n" \
+        "  movdqu %xmm0, 48(%rsp)\n  movdqu %xmm1, 64(%rsp)\n  movdqu %xmm2, 80(%rsp)\n  movdqu %xmm3, 96(%rsp)\n" \
+        "  movdqu %xmm4, 112(%rsp)\n  movdqu %xmm5, 128(%rsp)\n  movdqu %xmm6, 144(%rsp)\n  movdqu %xmm7, 160(%rsp)\n" \
+        "  call " #lookup "\n" \
+        "  movq 0(%rsp), %rsi\n  movq 8(%rsp), %rdx\n  movq 16(%rsp), %rcx\n  movq 24(%rsp), %r8\n  movq 32(%rsp), %r9\n  movq 40(%rsp), %r11\n" \
+        "  movdqu 48(%rsp), %xmm0\n  movdqu 64(%rsp), %xmm1\n  movdqu 80(%rsp), %xmm2\n  movdqu 96(%rsp), %xmm3\n" \
+        "  movdqu 112(%rsp), %xmm4\n  movdqu 128(%rsp), %xmm5\n  movdqu 144(%rsp), %xmm6\n  movdqu 160(%rsp), %xmm7\n" \
+        "  addq $184, %rsp\n  movq %rax, %rdi\n  jmp *%r11\n");
+extern "C" void adr_env_entry();
+extern "C" void adr_vm_entry();
+ADR_SWAP_ENTRY(adr_env_entry,adr_shadow_env)
+ADR_SWAP_ENTRY(adr_vm_entry,adr_shadow_vm)
+// Generic table adapter (System V in, Windows out) for functions with up to
+// six integer/pointer arguments and no floating-point ones: eax holds the
+// table slot; the real JNIEnv/JavaVM is the shadow's second word.
+__asm__(".text\n.globl adr_jni_generic\n.p2align 4\nadr_jni_generic:\n"
+    "  pushq %rbp\n  movq %rsp, %rbp\n  subq $48, %rsp\n"
+    "  movq 8(%rdi), %r10\n  movq (%r10), %r11\n  movq (%r11,%rax,8), %r11\n"
+    "  movq %r8, 32(%rsp)\n  movq %r9, 40(%rsp)\n"
+    "  movq %rcx, %r9\n  movq %rdx, %r8\n  movq %rsi, %rdx\n  movq %r10, %rcx\n"
+    "  call *%r11\n  leave\n  ret\n");
+extern "C" void adr_jni_generic();
+namespace {
+// Executable thunks: per table slot (mov eax, slot; jmp generic) and per
+// native entry point (r11 = target; jmp swap entry).
+std::mutex thunk_lock;unsigned char* thunk_page=nullptr;size_t thunk_used=0;constexpr size_t kThunkPage=65536;
+void* emit_thunk(const unsigned char* code,size_t size) {
+    std::lock_guard<std::mutex> guard(thunk_lock);
+    DWORD old=0;
+    if(!thunk_page || thunk_used+size>kThunkPage) {
+        thunk_page=static_cast<unsigned char*>(VirtualAlloc(nullptr,kThunkPage,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));
+        if(!thunk_page)return nullptr;thunk_used=0;
+    } else VirtualProtect(thunk_page,kThunkPage,PAGE_READWRITE,&old);
+    unsigned char* at=thunk_page+thunk_used;std::memcpy(at,code,size);thunk_used+=(size+15)&~size_t(15);
+    VirtualProtect(thunk_page,kThunkPage,PAGE_EXECUTE_READ,&old);FlushInstructionCache(GetCurrentProcess(),at,size);
+    return at;
+}
+void* slot_thunk(uint32_t slot) {
+    unsigned char code[18]={0xb8,0,0,0,0, 0x49,0xbb,0,0,0,0,0,0,0,0, 0x41,0xff,0xe3};
+    std::memcpy(code+1,&slot,4);const uint64_t target=reinterpret_cast<uint64_t>(&adr_jni_generic);std::memcpy(code+7,&target,8);
+    return emit_thunk(code,sizeof(code));
+}
+void* entry_thunk(void* target,void (*swap)()) {
+    unsigned char code[23]={0x49,0xbb,0,0,0,0,0,0,0,0, 0x48,0xb8,0,0,0,0,0,0,0,0, 0xff,0xe0,0x90};
+    const uint64_t t=reinterpret_cast<uint64_t>(target),w=reinterpret_cast<uint64_t>(swap);
+    std::memcpy(code+2,&t,8);std::memcpy(code+12,&w,8);return emit_thunk(code,sizeof(code));
+}
+std::mutex entries_lock;std::unordered_map<void*,void*> env_entries;
+void* env_entry(void* target) {
+    std::lock_guard<std::mutex> guard(entries_lock);auto& slot=env_entries[target];
+    if(!slot)slot=entry_thunk(target,&adr_env_entry);
+    return slot;
+}
+
+// Method parameter kinds (the shorty after the return type), from
+// reflection, cached per method.
+std::mutex shorty_lock;std::unordered_map<jmethodID,std::string> shorties;
+std::string parameter_kinds(JNIEnv* env,jclass clazz,jmethodID method,bool is_static) {
+    {std::lock_guard<std::mutex> guard(shorty_lock);auto it=shorties.find(method);if(it!=shorties.end())return it->second;}
+    std::string kinds;
+    jobject reflected=env->ToReflectedMethod(clazz,method,is_static?JNI_TRUE:JNI_FALSE);
+    jclass executable=env->FindClass("java/lang/reflect/Executable");
+    jclass type=env->FindClass("java/lang/Class");
+    if(reflected && executable && type) {
+        jmethodID get=env->GetMethodID(executable,"getParameterTypes","()[Ljava/lang/Class;");
+        jmethodID name=env->GetMethodID(type,"getName","()Ljava/lang/String;");
+        auto parameters=static_cast<jobjectArray>(get?env->CallObjectMethodA(reflected,get,nullptr):nullptr);
+        const jsize count=parameters?env->GetArrayLength(parameters):0;
+        for(jsize i=0;i<count;++i) {
+            jobject c=env->GetObjectArrayElement(parameters,i);
+            auto n=static_cast<jstring>(name?env->CallObjectMethodA(c,name,nullptr):nullptr);
+            const char* text=n?env->GetStringUTFChars(n,nullptr):nullptr;
+            char k='L';
+            if(text) {
+                const std::string t(text);
+                if(t=="int")k='I';else if(t=="long")k='J';else if(t=="float")k='F';else if(t=="double")k='D';
+                else if(t=="boolean")k='Z';else if(t=="byte")k='B';else if(t=="char")k='C';else if(t=="short")k='S';
+                env->ReleaseStringUTFChars(n,text);
+            }
+            kinds.push_back(k);
+            if(n)env->DeleteLocalRef(n);if(c)env->DeleteLocalRef(c);
+        }
+        if(parameters)env->DeleteLocalRef(parameters);
+    }
+    if(reflected)env->DeleteLocalRef(reflected);if(executable)env->DeleteLocalRef(executable);if(type)env->DeleteLocalRef(type);
+    std::lock_guard<std::mutex> guard(shorty_lock);shorties[method]=kinds;return kinds;
+}
+// Arguments of a System V va_list as a jvalue array, by parameter kind
+// (variadic promotion: small integers as int, float as double).
+std::vector<jvalue> arguments(const std::string& kinds,SysVaList* ap) {
+    std::vector<jvalue> values(kinds.size());
+    for(size_t i=0;i<kinds.size();++i) {
+        switch(kinds[i]) {
+        case 'Z':values[i].z=static_cast<jboolean>(va_gp(ap));break;
+        case 'B':values[i].b=static_cast<jbyte>(va_gp(ap));break;
+        case 'C':values[i].c=static_cast<jchar>(va_gp(ap));break;
+        case 'S':values[i].s=static_cast<jshort>(va_gp(ap));break;
+        case 'I':values[i].i=static_cast<jint>(va_gp(ap));break;
+        case 'J':values[i].j=static_cast<jlong>(va_gp(ap));break;
+        case 'F':values[i].f=static_cast<jfloat>(va_fp(ap));break;
+        case 'D':values[i].d=va_fp(ap);break;
+        default:values[i].l=reinterpret_cast<jobject>(va_gp(ap));break;
+        }
+    }
+    return values;
+}
+}
+// The va_list forms (System V va_list) and the variadic forms (assembly
+// stubs that build one) of Call*Method, CallNonvirtual*Method,
+// CallStatic*Method and NewObject, through the jvalue (A) forms.
+#define ADR_CALL_FORMS(Type,jtype) \
+extern "C" SYSV jtype adr_Call##Type##MethodV(JNIEnv* s,jobject o,jmethodID m,SysVaList* ap) { \
+    JNIEnv* e=real_env(s);jclass c=e->GetObjectClass(o);auto v=arguments(parameter_kinds(e,c,m,false),ap);e->DeleteLocalRef(c); \
+    return e->Call##Type##MethodA(o,m,v.data());} \
+extern "C" SYSV jtype adr_CallNonvirtual##Type##MethodV(JNIEnv* s,jobject o,jclass c,jmethodID m,SysVaList* ap) { \
+    JNIEnv* e=real_env(s);auto v=arguments(parameter_kinds(e,c,m,false),ap);return e->CallNonvirtual##Type##MethodA(o,c,m,v.data());} \
+extern "C" SYSV jtype adr_CallStatic##Type##MethodV(JNIEnv* s,jclass c,jmethodID m,SysVaList* ap) { \
+    JNIEnv* e=real_env(s);auto v=arguments(parameter_kinds(e,c,m,true),ap);return e->CallStatic##Type##MethodA(c,m,v.data());} \
+extern "C" SYSV jtype adr_Call##Type##Method(JNIEnv*,jobject,jmethodID,...); \
+extern "C" SYSV jtype adr_CallNonvirtual##Type##Method(JNIEnv*,jobject,jclass,jmethodID,...); \
+extern "C" SYSV jtype adr_CallStatic##Type##Method(JNIEnv*,jclass,jmethodID,...);
+#define ADR_CALL_STUBS(Type) \
+ADR_SYSV_VARIADIC(adr_Call##Type##Method,adr_Call##Type##MethodV,3,rcx) \
+ADR_SYSV_VARIADIC(adr_CallNonvirtual##Type##Method,adr_CallNonvirtual##Type##MethodV,4,r8) \
+ADR_SYSV_VARIADIC(adr_CallStatic##Type##Method,adr_CallStatic##Type##MethodV,3,rcx)
+#define ADR_JNI_TYPES(X) X(Object,jobject) X(Boolean,jboolean) X(Byte,jbyte) X(Char,jchar) X(Short,jshort) \
+    X(Int,jint) X(Long,jlong) X(Float,jfloat) X(Double,jdouble)
+ADR_JNI_TYPES(ADR_CALL_FORMS)
+#define ADR_STUBS_OF(Type,jtype) ADR_CALL_STUBS(Type)
+ADR_JNI_TYPES(ADR_STUBS_OF)
+extern "C" SYSV void adr_CallVoidMethodV(JNIEnv* s,jobject o,jmethodID m,SysVaList* ap) {
+    JNIEnv* e=real_env(s);jclass c=e->GetObjectClass(o);auto v=arguments(parameter_kinds(e,c,m,false),ap);e->DeleteLocalRef(c);e->CallVoidMethodA(o,m,v.data());}
+extern "C" SYSV void adr_CallNonvirtualVoidMethodV(JNIEnv* s,jobject o,jclass c,jmethodID m,SysVaList* ap) {
+    JNIEnv* e=real_env(s);auto v=arguments(parameter_kinds(e,c,m,false),ap);e->CallNonvirtualVoidMethodA(o,c,m,v.data());}
+extern "C" SYSV void adr_CallStaticVoidMethodV(JNIEnv* s,jclass c,jmethodID m,SysVaList* ap) {
+    JNIEnv* e=real_env(s);auto v=arguments(parameter_kinds(e,c,m,true),ap);e->CallStaticVoidMethodA(c,m,v.data());}
+extern "C" SYSV jobject adr_NewObjectV(JNIEnv* s,jclass c,jmethodID m,SysVaList* ap) {
+    JNIEnv* e=real_env(s);auto v=arguments(parameter_kinds(e,c,m,false),ap);return e->NewObjectA(c,m,v.data());}
+extern "C" SYSV void adr_CallVoidMethod(JNIEnv*,jobject,jmethodID,...);
+extern "C" SYSV void adr_CallNonvirtualVoidMethod(JNIEnv*,jobject,jclass,jmethodID,...);
+extern "C" SYSV void adr_CallStaticVoidMethod(JNIEnv*,jclass,jmethodID,...);
+extern "C" SYSV jobject adr_NewObject(JNIEnv*,jclass,jmethodID,...);
+ADR_CALL_STUBS(Void)
+ADR_SYSV_VARIADIC(adr_NewObject,adr_NewObjectV,3,rcx)
+namespace {
+// Functions with floating-point arguments, and those that hand out or take
+// entry points or the JavaVM.
+SYSV void adr_SetFloatField(JNIEnv* s,jobject o,jfieldID f,jfloat v){real_env(s)->SetFloatField(o,f,v);}
+SYSV void adr_SetDoubleField(JNIEnv* s,jobject o,jfieldID f,jdouble v){real_env(s)->SetDoubleField(o,f,v);}
+SYSV void adr_SetStaticFloatField(JNIEnv* s,jclass c,jfieldID f,jfloat v){real_env(s)->SetStaticFloatField(c,f,v);}
+SYSV void adr_SetStaticDoubleField(JNIEnv* s,jclass c,jfieldID f,jdouble v){real_env(s)->SetStaticDoubleField(c,f,v);}
+SYSV jint adr_RegisterNatives(JNIEnv* s,jclass c,const JNINativeMethod* methods,jint count) {
+    if(count<0 || (count && !methods))return JNI_ERR;
+    std::vector<JNINativeMethod> wrapped(methods,methods+count);
+    for(auto& m:wrapped)if(m.fnPtr)m.fnPtr=env_entry(m.fnPtr);
+    return real_env(s)->RegisterNatives(c,wrapped.data(),count);
+}
+SYSV jint adr_GetJavaVM(JNIEnv* s,JavaVM** out) {
+    JavaVM* vm=nullptr;const jint r=real_env(s)->GetJavaVM(&vm);
+    if(out)*out=r==JNI_OK?adr_shadow_vm(vm):nullptr;return r;
+}
+JavaVM* real_vm(JavaVM* shadow){return reinterpret_cast<ShadowVm*>(shadow)->real;}
+SYSV jint adr_DestroyJavaVM(JavaVM* v){return real_vm(v)->DestroyJavaVM();}
+SYSV jint adr_AttachCurrentThread(JavaVM* v,JNIEnv** out,void* args) {
+    JNIEnv* env=nullptr;const jint r=real_vm(v)->AttachCurrentThread(&env,args);
+    if(out)*out=r==JNI_OK?adr_shadow_env(env):nullptr;return r;
+}
+SYSV jint adr_AttachCurrentThreadAsDaemon(JavaVM* v,JNIEnv** out,void* args) {
+    JNIEnv* env=nullptr;const jint r=real_vm(v)->AttachCurrentThreadAsDaemon(&env,args);
+    if(out)*out=r==JNI_OK?adr_shadow_env(env):nullptr;return r;
+}
+SYSV jint adr_DetachCurrentThread(JavaVM* v){return real_vm(v)->DetachCurrentThread();}
+SYSV jint adr_GetEnv(JavaVM* v,void** out,jint version) {
+    void* env=nullptr;const jint r=real_vm(v)->GetEnv(&env,version);
+    if(out)*out=r==JNI_OK?static_cast<void*>(adr_shadow_env(static_cast<JNIEnv*>(env))):nullptr;return r;
+}
+void build_tables() {
+    if(sysv_env_table)return;
+    constexpr size_t env_slots=sizeof(JNINativeInterface)/sizeof(void*);
+    auto** env=new void*[env_slots]();
+    for(size_t i=4;i<env_slots;++i)env[i]=slot_thunk(static_cast<uint32_t>(i));
+#define ADR_SET(member,function) env[offsetof(JNINativeInterface,member)/sizeof(void*)]=reinterpret_cast<void*>(&function);
+#define ADR_SET_CALLS(Type,jtype) ADR_SET(Call##Type##Method,adr_Call##Type##Method) ADR_SET(Call##Type##MethodV,adr_Call##Type##MethodV) \
+    ADR_SET(CallNonvirtual##Type##Method,adr_CallNonvirtual##Type##Method) ADR_SET(CallNonvirtual##Type##MethodV,adr_CallNonvirtual##Type##MethodV) \
+    ADR_SET(CallStatic##Type##Method,adr_CallStatic##Type##Method) ADR_SET(CallStatic##Type##MethodV,adr_CallStatic##Type##MethodV)
+    ADR_JNI_TYPES(ADR_SET_CALLS)
+    ADR_SET_CALLS(Void,void)
+    ADR_SET(NewObject,adr_NewObject) ADR_SET(NewObjectV,adr_NewObjectV)
+    ADR_SET(SetFloatField,adr_SetFloatField) ADR_SET(SetDoubleField,adr_SetDoubleField)
+    ADR_SET(SetStaticFloatField,adr_SetStaticFloatField) ADR_SET(SetStaticDoubleField,adr_SetStaticDoubleField)
+    ADR_SET(RegisterNatives,adr_RegisterNatives) ADR_SET(GetJavaVM,adr_GetJavaVM)
+#undef ADR_SET
+    sysv_env_table=env;
+    constexpr size_t vm_slots=sizeof(JNIInvokeInterface)/sizeof(void*);
+    auto** vm=new void*[vm_slots]();
+#define ADR_SET(member,function) vm[offsetof(JNIInvokeInterface,member)/sizeof(void*)]=reinterpret_cast<void*>(&function);
+    ADR_SET(DestroyJavaVM,adr_DestroyJavaVM) ADR_SET(AttachCurrentThread,adr_AttachCurrentThread)
+    ADR_SET(DetachCurrentThread,adr_DetachCurrentThread) ADR_SET(GetEnv,adr_GetEnv)
+    ADR_SET(AttachCurrentThreadAsDaemon,adr_AttachCurrentThreadAsDaemon)
+#undef ADR_SET
+    sysv_vm_table=vm;
+}
+}
+
+// Exports ART looks up: JNI_OnLoad gets the shadow JavaVM and Java_* methods
+// the shadow JNIEnv, through entry thunks; other symbols are the library's.
 extern "C" void* AndroDosAppElfSymbol(void* handle,const char* name) noexcept {
     auto* library=static_cast<Library*>(handle);if(!library || !name)return nullptr;
     const auto* s=find_symbol(*library,name);
-    return s?library->base+s->st_value-library->min_vaddr:nullptr;
+    void* address=s?library->base+s->st_value-library->min_vaddr:nullptr;
+    if(!address)return nullptr;
+    try {
+        if(std::strcmp(name,"JNI_OnLoad")==0 || std::strcmp(name,"JNI_OnUnload")==0) {
+            std::lock_guard<std::mutex> guard(entries_lock);auto& slot=env_entries[address];
+            if(!slot)slot=entry_thunk(address,&adr_vm_entry);
+            return slot;
+        }
+        if(std::strncmp(name,"Java_",5)==0)return env_entry(address);
+    } catch(...) {return nullptr;}
+    return address;
 }
