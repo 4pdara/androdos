@@ -13,6 +13,8 @@
 #include <cstdint>
 #include <cstdlib>
 #include <mutex>
+#include <string>
+#include <utility>
 
 namespace {
 struct TraceObject {uint32_t magic;bool registered;};
@@ -152,6 +154,20 @@ jboolean renderer_webview_overlays(JNIEnv*,jclass){return JNI_FALSE;}
 // allocator service to warm.
 void renderer_pre_init_allocator(JNIEnv*,jclass){}
 jboolean renderer_is_drawing(JNIEnv*,jclass){return renderer_drawing?JNI_TRUE:JNI_FALSE;}
+// ActivityThread names the app's shader caches (its device-protected cache
+// directory) once it knows the app's packages. There is no GPU pipeline
+// before A5, so nothing is compiled or stored; the paths are kept for it.
+std::string renderer_shader_cache,renderer_skia_cache;
+void renderer_setup_shader_cache(JNIEnv* env,jclass,jstring cache,jstring skia) {
+    auto text=[env](jstring value){
+        std::string result;if(!value)return result;
+        const char* chars=env->GetStringUTFChars(value,nullptr);if(!chars)return result;
+        result=chars;env->ReleaseStringUTFChars(value,chars);return result;
+    };
+    std::string first=text(cache),second=text(skia);
+    std::lock_guard<std::mutex> guard(renderer_lock);
+    renderer_shader_cache=std::move(first);renderer_skia_cache=std::move(second);
+}
 JNINativeMethod renderer_methods[]={
     MAKE_JNI_NATIVE_METHOD("nSetDebuggingEnabled","(Z)V",renderer_debugging),
     MAKE_JNI_NATIVE_METHOD("nSetDisplayDensityDpi","(I)V",renderer_density_dpi),
@@ -169,7 +185,8 @@ JNINativeMethod renderer_methods[]={
     MAKE_JNI_NATIVE_METHOD("nTrimCaches","(I)V",renderer_trim),
     MAKE_JNI_NATIVE_METHOD("nOverrideProperty","(Ljava/lang/String;Ljava/lang/String;)V",renderer_override_property),
     MAKE_JNI_NATIVE_METHOD("isWebViewOverlaysEnabled","()Z",renderer_webview_overlays),
-    MAKE_JNI_NATIVE_METHOD("preInitBufferAllocator","()V",renderer_pre_init_allocator)
+    MAKE_JNI_NATIVE_METHOD("preInitBufferAllocator","()V",renderer_pre_init_allocator),
+    MAKE_JNI_NATIVE_METHOD("setupShadersDiskCache","(Ljava/lang/String;Ljava/lang/String;)V",renderer_setup_shader_cache)
 };
 // com.android.internal.os.DebugStore: an on-device ring of lifecycle events
 // that ANR reports include. AndroDos has no ANR reporter yet; events are not
