@@ -59,8 +59,10 @@ compiled for the SysV x86-64 ABI (AArch64 on ARM). It exports JNI functions
    loader rewrites each such instruction in the library's executable
    segments, before they become executable, to the same instruction on a
    RIP-relative canary next to the image (same length, NOP padded). Other
-   FS-relative accesses fail the load. ELF TLS keeps the engine's
-   General Dynamic / TLSDESC support.
+   FS-relative absolute accesses (bionic's thread pointer at `%fs:0`) are
+   counted and reported in the load log (`fs_other`); they are not rewritten
+   yet (the original-bionic research measured their forms). ELF TLS
+   (PT_TLS) is refused for now.
 5. **Isolation.** Nothing changes at the boundary: the code runs in the app's
    AppContainer process with its ACLs; files resolve through the guest
    mounts; no new capability.
@@ -73,6 +75,16 @@ starts two pthreads that each fill an anonymous `mmap` region and write a file
 in the app's files directory, joins them, reads the files back and returns a
 checksum string; the app writes it to `native.txt`; the product run requires
 the exact value on every run. Later: real apps' libraries (the priority list).
+
+## Original bionic (research, 7 December 2026)
+
+Measured on the official Android 16 x86_64 image: the hand-written subset
+covers about 12% of libc's public API and none of libm. libm.so has no
+syscalls and no TLS and fits the loader as it is, so it comes first: built
+from AOSP source (BSD), staged as `/system/lib64/libm.so`, and loaded for
+any library that needs libm (the subset remains the fallback). The original
+libc.so (237 syscall numbers, about 1,000 %fs accesses, the linker's private
+setup) is a time-boxed proof of concept next.
 
 ## Not in this step
 

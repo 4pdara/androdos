@@ -23,6 +23,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cmath>
 #include <cstring>
 #include <cwctype>
 #include <map>
@@ -239,6 +240,9 @@ SYSV char* app_strdup(const char* s){size_t n=std::strlen(s)+1;char* p=static_ca
 SYSV long app_strtol(const char* s,char** e,int b){return std::strtol(s,e,b);}
 SYSV unsigned long app_strtoul(const char* s,char** e,int b){return std::strtoul(s,e,b);}
 SYSV int app_atoi(const char* s){return std::atoi(s);}
+// What the original libm.so imports from libc beyond the above.
+SYSV double app_ldexp(double x,int e){return std::ldexp(x,e);}
+SYSV int app_isnanf(float x){return x!=x;}
 
 // ---------------------------------------------------- formatted output ----
 // The System V va_list (one element: gp/fp offsets, overflow and register
@@ -711,6 +715,7 @@ const ImportEntry kImports[]={
     ENTRY("strncmp",app_strncmp),ENTRY("strcpy",app_strcpy),ENTRY("__strcpy_chk",app_strcpy),ENTRY("strncpy",app_strncpy),
     ENTRY("strcat",app_strcat),ENTRY("strchr",app_strchr),ENTRY("__strchr_chk",app_strchr),ENTRY("strrchr",app_strrchr),
     ENTRY("strstr",app_strstr),ENTRY("strdup",app_strdup),ENTRY("strtol",app_strtol),ENTRY("strtoul",app_strtoul),ENTRY("atoi",app_atoi),
+    ENTRY("ldexp",app_ldexp),ENTRY("isnanf",app_isnanf),
     ENTRY("vsnprintf",app_vsnprintf),ENTRY("__vsnprintf_chk",app_vsnprintf),ENTRY("vsprintf",app_vsprintf),
     ENTRY("vprintf",app_vprintf),ENTRY("vfprintf",app_vfprintf),ENTRY("puts",app_puts),
     ENTRY("snprintf",adr_snprintf),ENTRY("sprintf",adr_sprintf),ENTRY("printf",adr_printf),ENTRY("fprintf",adr_fprintf),
@@ -801,6 +806,18 @@ int64_t sleb(const unsigned char*& p,const unsigned char* end,bool& okay) {
 }
 // Rewrites "op reg, %fs:0x28" (REX.W prefixed, absolute disp32 through SIB)
 // to the same operation on [rip+canary], NOP-padded to the same length.
+// Other %fs-relative absolute accesses (bionic's thread pointer at %fs:0
+// and TLS slots): counted and reported, not rewritten (NDK-HOST.md).
+size_t count_fs_other(const unsigned char* code,size_t size) {
+    size_t count=0;
+    for(size_t i=0;i+9<=size;++i) {
+        const unsigned char* p=code+i;
+        if(p[0]!=0x64 || (p[1]&0xf0)!=0x40 || (p[3]&0xc7)!=0x04 || p[4]!=0x25)continue;
+        uint32_t disp;std::memcpy(&disp,p+5,4);
+        if(disp!=0x28)++count;
+    }
+    return count;
+}
 size_t rewrite_canary(unsigned char* code,size_t size,uint64_t* canary) {
     size_t count=0;
     for(size_t i=0;i+9<=size;++i) {
@@ -923,6 +940,17 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
     Library* raw=library.get();{std::lock_guard<std::mutex> guard(phdr_lock);libraries.push_back(std::move(library));}
     for(uint64_t offset:needed) {
         const std::string dependency=raw->strtab+offset;raw->needed.push_back(dependency);
+        // The original bionic libm.so, built from AOSP source, when the
+        // runtime ships it under /system/lib64; else this module's subset.
+        if(dependency=="libm.so") {
+            std::wstring original=L"/system/lib64/libm.so";
+            if(adr_system_mount::translate(original)==ERROR_SUCCESS && GetFileAttributesW(original.c_str())!=INVALID_FILE_ATTRIBUTES) {
+                const auto slash=original.find_last_of(L'\\');
+                Library* loaded=load(original,original.substr(0,slash),dependency,depth+1);
+                if(!loaded)return nullptr;
+                raw->dependencies.push_back(loaded);continue;
+            }
+        }
         if(system_library(dependency))continue;
         if(dependency.find_first_of("/\\:")!=std::string::npos){fail_load("bad dependency name "+dependency);return nullptr;}
         std::wstring wide(dependency.begin(),dependency.end());
@@ -973,9 +1001,11 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
     }
     if(missing_imports)return nullptr;
     // The canary rewrite, then segment protections.
-    size_t rewritten=0;
-    for(const auto& ph:phdrs)if(ph.p_type==PT_LOAD && (ph.p_flags&PF_X))
+    size_t rewritten=0,fs_other=0;
+    for(const auto& ph:phdrs)if(ph.p_type==PT_LOAD && (ph.p_flags&PF_X)) {
         rewritten+=rewrite_canary(raw->base+ph.p_vaddr-low,ph.p_filesz,raw->canary);
+        fs_other+=count_fs_other(raw->base+ph.p_vaddr-low,ph.p_filesz);
+    }
     for(const auto& ph:phdrs) {
         if(ph.p_type!=PT_LOAD)continue;
         const uint64_t start=ph.p_vaddr&~(kPage-1),end=(ph.p_vaddr+ph.p_memsz+kPage-1)&~(kPage-1);
@@ -989,8 +1019,8 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
     }
     raw->phnum=header.e_phnum;
     std::string stubs;for(const auto& n:raw->stubbed)if(stubs.size()<1500)stubs+=" "+n;
-    std::fprintf(stderr,"ANDRODOS_APP_NATIVE loaded %s symbols=%zu needed=%zu canary_rewrites=%zu stubbed=%zu%s\n",name.c_str(),raw->symbols,
-        raw->needed.size(),rewritten,raw->stubbed.size(),stubs.c_str());
+    std::fprintf(stderr,"ANDRODOS_APP_NATIVE loaded %s symbols=%zu needed=%zu canary_rewrites=%zu fs_other=%zu stubbed=%zu%s\n",name.c_str(),raw->symbols,
+        raw->needed.size(),rewritten,fs_other,raw->stubbed.size(),stubs.c_str());
     std::fflush(stderr);
     // Initializers: DT_INIT, then DT_INIT_ARRAY (bionic passes argc, argv, envp).
     using Init=void (SYSV*)(int,char**,char**);
