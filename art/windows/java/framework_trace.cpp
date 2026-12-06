@@ -231,6 +231,60 @@ JNINativeMethod activity_thread_methods[]={
     MAKE_JNI_NATIVE_METHOD("nInitZygoteChildHeapProfiling","()V",thread_heap_profiling),
     MAKE_JNI_NATIVE_METHOD("nPurgePendingResources","()V",thread_purge_resources)
 };
+// android.tracing.perfetto (ProtoLog and other SDK data sources). Without a
+// Perfetto service no tracing session ever starts: data sources are real
+// registrations freed by the original finalizer, instance iteration is always
+// empty, so the original Java code never writes packets. A tracing context
+// exists only inside such an iteration; reaching one outside it is an error.
+constexpr uint32_t kDataSource=0x44535243;  // 'DSRC'
+void producer_init(JNIEnv*,jclass,jint,jint){}
+jlong source_create(JNIEnv* env,jclass,jobject,jstring) {
+    const auto value=make(kDataSource);
+    if(!value){auto type=env->FindClass("java/lang/OutOfMemoryError");if(type)env->ThrowNew(type,"Perfetto data source");}
+    return value;
+}
+jlong source_finalizer(JNIEnv*,jclass){return static_cast<jlong>(reinterpret_cast<uintptr_t>(&release));}
+void source_register(JNIEnv*,jclass,jlong value,jint,jboolean,jboolean){if(auto* s=as(value,kDataSource))s->registered=true;}
+void source_flush(JNIEnv*,jclass,jlong){}
+jobject source_instance(JNIEnv*,jclass,jlong,jint){return nullptr;}
+void source_release_instance(JNIEnv*,jclass,jlong,jint){}
+jboolean source_iterate_begin(JNIEnv*,jclass,jlong){return JNI_FALSE;}
+jboolean source_iterate_next(JNIEnv*,jclass,jlong){return JNI_FALSE;}
+void source_iterate_break(JNIEnv*,jclass,jlong){}
+jint source_instance_index(JNIEnv* env,jclass,jlong) {
+    auto type=env->FindClass("java/lang/IllegalStateException");
+    if(type)env->ThrowNew(type,"No active Perfetto tracing instance on AndroDos");
+    return -1;
+}
+void source_write(JNIEnv*,jclass,jlong,jobjectArray){}
+void context_unavailable(JNIEnv* env) {
+    auto type=env->FindClass("java/lang/IllegalStateException");
+    if(type)env->ThrowNew(type,"No Perfetto tracing context on AndroDos");
+}
+jobject context_get(JNIEnv* env,jclass,jlong){context_unavailable(env);return nullptr;}
+void context_set(JNIEnv* env,jclass,jlong,jobject){context_unavailable(env);}
+JNINativeMethod producer_methods[]={
+    MAKE_JNI_NATIVE_METHOD("nativePerfettoProducerInit","(II)V",producer_init)
+};
+JNINativeMethod data_source_methods[]={
+    MAKE_JNI_NATIVE_METHOD("nativeRegisterDataSource","(JIZZ)V",source_register),
+    MAKE_JNI_NATIVE_METHOD("nativeCreate","(Landroid/tracing/perfetto/DataSource;Ljava/lang/String;)J",source_create),
+    MAKE_JNI_NATIVE_METHOD("nativeFlushAll","(J)V",source_flush),
+    MAKE_JNI_NATIVE_METHOD("nativeGetFinalizer","()J",source_finalizer),
+    MAKE_JNI_NATIVE_METHOD("nativeGetPerfettoInstanceLocked","(JI)Landroid/tracing/perfetto/DataSourceInstance;",source_instance),
+    MAKE_JNI_NATIVE_METHOD("nativeReleasePerfettoInstanceLocked","(JI)V",source_release_instance),
+    MAKE_JNI_NATIVE_METHOD("nativePerfettoDsTraceIterateBegin","(J)Z",source_iterate_begin),
+    MAKE_JNI_NATIVE_METHOD("nativePerfettoDsTraceIterateNext","(J)Z",source_iterate_next),
+    MAKE_JNI_NATIVE_METHOD("nativePerfettoDsTraceIterateBreak","(J)V",source_iterate_break),
+    MAKE_JNI_NATIVE_METHOD("nativeGetPerfettoDsInstanceIndex","(J)I",source_instance_index),
+    MAKE_JNI_NATIVE_METHOD("nativeWritePackets","(J[[B)V",source_write)
+};
+JNINativeMethod tracing_context_methods[]={
+    MAKE_JNI_NATIVE_METHOD("nativeGetCustomTls","(J)Ljava/lang/Object;",context_get),
+    MAKE_JNI_NATIVE_METHOD("nativeSetCustomTls","(JLjava/lang/Object;)V",context_set),
+    MAKE_JNI_NATIVE_METHOD("nativeGetIncrementalState","(J)Ljava/lang/Object;",context_get),
+    MAKE_JNI_NATIVE_METHOD("nativeSetIncrementalState","(JLjava/lang/Object;)V",context_set)
+};
 template<size_t N>bool bind(JNIEnv* env,const char* name,JNINativeMethod (&methods)[N]) {
     auto type=env->FindClass(name);if(!type)return false;
     const bool okay=env->RegisterNatives(type,methods,N)==JNI_OK;
@@ -250,5 +304,8 @@ bool AndroDosRegisterFrameworkTrace(JNIEnv* env) {
            bind(env,"android/util/StatsLog",stats_methods) &&
            bind(env,"android/os/GraphicsEnvironment",graphics_environment_methods) &&
            bind(env,"android/net/TrafficStats",traffic_methods) &&
-           bind(env,"android/app/ActivityThread",activity_thread_methods);
+           bind(env,"android/app/ActivityThread",activity_thread_methods) &&
+           bind(env,"android/tracing/perfetto/Producer",producer_methods) &&
+           bind(env,"android/tracing/perfetto/DataSource",data_source_methods) &&
+           bind(env,"android/tracing/perfetto/TracingContext",tracing_context_methods);
 }
