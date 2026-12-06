@@ -52,7 +52,7 @@ Some limits on the table:
 
 ## In progress
 
-- **C++ libraries over `libc++_shared.so`**: most real apps use them. Parts of bionic were added (stdio, locale, wchar and more). A function that is still missing stops the process and prints its name. This step is not qualified yet.
+- **C++ libraries over `libc++_shared.so`**: most real apps use them. Parts of bionic were added (stdio, locale, wchar and more). A function that is still missing stops the process and prints its name. The fixture's C++ library over `libc++_shared.so` (threads, C++ exceptions with a Hebrew message, streams) passed in run [47715847819](https://github.com/4pdara/androdos/actions/runs/47715847819) on Windows 2022 and 2025 ([evidence](docs/validation/windows-ndk-cpp-library-2026-12-07.json)); real apps' libraries (banks, WhatsApp) are not tested yet.
 - **Research on the original bionic** as a base for apps' native code.
 - **Resource measurement**: each run records the app process's peak memory, CPU time and run time. These are measurements only, with no thresholds yet.
 

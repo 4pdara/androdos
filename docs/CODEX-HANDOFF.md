@@ -211,6 +211,7 @@ setup. Do not reopen the direction without the owner.
   into the editor before typing, as a user does (the earlier pass had the
   editor focused only by that non-touch default focus). The host input
   method records the app's IMM state when typed text finds no editor.
+- *(Earlier history, 6 December, kept as recorded: the M2 entries above supersede the next two.)*
 - **Markor runs on Windows** (run 47660520600 at 193b43b, the whole run
   green on 2022/2025, `docs/validation/windows-markor-first-run-2026-12-06.json`
   with the screenshot): the published F-Droid Markor 164 reaches its
@@ -233,7 +234,7 @@ setup. Do not reopen the direction without the owner.
   Hebrew IME text into an EditText (needs a fixture change and pin update),
   then A3 persistence.
 
-Latest qualification: original SystemFonts from the read-only `/system` mount and
+Qualification at that time (5 December; the latest state is at the top of this file): original SystemFonts from the read-only `/system` mount and
 original FileInputStream natives passed on Windows 2022/2025 in run
 47562073049 at 32ec9a7 (`docs/validation/windows-system-fonts-2026-12-05.json`).
 Security-review hardening of the mount (1a3c5e0) passed in run 47564966973.

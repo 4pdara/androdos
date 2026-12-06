@@ -22,10 +22,10 @@ Windows-native path as the research track.
 | --- | --- | --- | --- |
 | M0: release scope | 2 December | Named apps and versions, exact Google scenarios, physical x64 reference hardware, distribution rights | x64-first decision agreed. Owner answers (6 December): target apps WhatsApp, Israeli banking apps (Hapoalim, Mizrahi, Pagi, Discount and others), games light and heavy, Waze navigation, Chrome; a matrix of 20-30 apps of all kinds. ARM, x86 and x64 apps all wanted. Public distribution (no paid Windows code signing required). Languages: Hebrew, English, French (CJK not needed now). Google services wanted in full. An own app store alongside Google's. Reference machine: the owner's PC from 7 December. Open constraints recorded in CODEX-HANDOFF (Play Integrity, Google licensing, store sources) |
 | M1: Windows ART | 3-4 December | Real ART creates a VM inside the engine's AppContainer and executes Java from the trusted APK; JNI, Java exception, thread and GC tests pass | Trusted signed-APK gate passed on Windows 2022/2025 x64 on 3 December; [evidence](ART-JAVA-WINDOWS-VALIDATION.md). General app-thread/stability qualification remains separate |
-| M2: ordinary APK | 4-5 December, after M1 | A Java/Kotlin Activity draws, handles input, and retains its data after closing and restarting through the independent engine | In progress. A1 done: the original Activity lifecycle (onCreate..onDestroy) runs on Windows 2022/2025 through host services (run 47616003163). A2 done for the signed fixture (run 47641126560, ui_verified): drawing in a Win32 window, click, Hebrew text through the input method, keys, resize, hover, wheel and close. A3: app state (SharedPreferences, files) survives closing and restarting over the same AppContainer profile and data (run 47635935983); the product run mode `run-app` keeps it across three separate runs in a persistent per-app profile, including after the profile registration is deleted as after a Windows restart (run 47642767683), and the original SQLite keeps its rows across those runs (run 47646381429). Markor 2026.10.0 (published F-Droid build) passes M2 on Windows 2022/2025 (run 47676078972): driven from outside, it saves a note with Hebrew text and reopens it in a second run and after the profile registration is deleted (the restart simulation); the file holds exactly the typed text. A real Windows reboot remains to be shown on a machine |
+| M2: ordinary APK | 4-5 December, after M1 | A Java/Kotlin Activity draws, handles input, and retains its data after closing and restarting through the independent engine | Passed with Markor (run 47676078972; re-qualified in run 47697993980 after the window focus and touch mode fixes); a real Windows reboot remains. A1 done: the original Activity lifecycle (onCreate..onDestroy) runs on Windows 2022/2025 through host services (run 47616003163). A2 done for the signed fixture (run 47641126560, ui_verified): drawing in a Win32 window, click, Hebrew text through the input method, keys, resize, hover, wheel and close. A3: app state (SharedPreferences, files) survives closing and restarting over the same AppContainer profile and data (run 47635935983); the product run mode `run-app` keeps it across three separate runs in a persistent per-app profile, including after the profile registration is deleted as after a Windows restart (run 47642767683), and the original SQLite keeps its rows across those runs (run 47646381429). Markor 2026.10.0 (published F-Droid build) passes M2 on Windows 2022/2025 (run 47676078972): driven from outside, it saves a note with Hebrew text and reopens it in a second run and after the profile registration is deleted (the restart simulation); the file holds exactly the typed text. A real Windows reboot remains to be shown on a machine |
 | M3: required services | 5-6 December | Storage, permissions, network/HTTPS, Hebrew input, WebView/media and lifecycle pass the chosen applications' actual workflows | Not accepted |
 | M4: Google | Investigate immediately; integration target 7 December | Agreed account sign-in/out, persistence, push, Maps and Play install/update scenarios pass as applicable; an eligible distribution/licensing path is documented | Missing; platform compatibility and external approval unresolved |
-| M5: compatibility and stability | 6-8 December | Every named application completes its workflows on reference x64 hardware, including restart/recovery and diagnostics | App matrix not yet selected |
+| M5: compatibility and stability | 6-8 December | Every named application completes its workflows on reference x64 hardware, including restart/recovery and diagnostics | Owner's priorities and a 20-30 app matrix set (6 December; see CODEX-HANDOFF); the closed list is not yet recorded |
 | M6: release candidate | 8 December | Clean-machine installer, signing, upgrade/rollback, uninstall/data choice and full isolation verification pass | Independent-engine release candidate does not exist |
 | M7: distribution | 9 December | All required gates above pass with exact artifact hashes and recorded evidence | Blocked by M0-M6 |
 
@@ -61,8 +61,11 @@ deferring Windows ARM64 support does not remove that requirement.
 The trusted signed-APK Windows ART gate is complete; see
 [the Windows execution evidence](ART-JAVA-WINDOWS-VALIDATION.md). Signed Java Bitmap/Canvas raster now also passes; see
 [JAVA-CANVAS-WINDOWS-VALIDATION.md](JAVA-CANVAS-WINDOWS-VALIDATION.md).
-The next engine boundary is an ordinary Java/Kotlin Activity: framework class/API support,
-lifecycle, drawing/input, persistent storage and the required OS/JNI services.
+(Updated 7 December.) The ordinary Java/Kotlin Activity boundary is passed (M2 with
+Markor). The next boundaries, by the owner's priority (banks, WhatsApp, Waze,
+Chrome; games last): real apps' native libraries (A4 beyond the fixtures),
+AndroidKeyStore and the original Google services, WebView and media (A7),
+performance (A6) and GPU (A5).
 General app compatibility, Google services, physical x64 reference hardware,
 installer/signing and stability are still mandatory before distribution.
 
@@ -78,7 +81,7 @@ Each needs a design document and a first Windows acceptance before M2 can pass.
 | A3: Persistence and package identity | Per-app data directory under the AppContainer, `Context.getFilesDir`/`SharedPreferences`/SQLite, package UID mapping. | Data survives app close and Windows restart. Qualified for the signed fixture (runs 47642767683, 47646381429): files, SharedPreferences and SQLite over three product runs, the third after the profile registration was deleted (hosted runners cannot reboot; real reboot remains to be shown on a machine) |
 | A4: NDK syscall layer | Decide and design how app `.so` files reach the OS: bionic built against an AndroDos syscall table (futex, mmap, epoll, signals, `/proc` subset), not raw Linux syscalls. | An NDK library using pthreads, mmap and files runs from a Java APK through `System.loadLibrary`. First acceptance passed (run 47710512928): the fixture's NDK library through the ELF loader and a System V bionic subset (art/windows/NDK-HOST.md); real apps' libraries next |
 | A5: GPU | GLES through ANGLE/D3D11 for HWUI and apps (CPU raster remains the fallback). | HWUI GPU pipeline draws a frame on Windows |
-| A6: Performance | ART JIT or AOT (dex2oat) on Windows x64 instead of the switch interpreter only. | Measured startup/frame time for the app matrix |
+| A6: Performance | ART JIT or AOT (dex2oat) on Windows x64 instead of the switch interpreter only. | Measured startup/frame time for the app matrix. Measurement started (4c85a26): peak memory, CPU and run time per app process, time to the window |
 | A7: Network, WebView, media | Sockets/DNS/TLS through Windows, then WebView and codecs. | HTTPS request from Java; later Nextcloud/NewPipe flows. First part qualified (run 47689106264): DNS, TCP and HTTPS (Conscrypt, Android CA certificates) from Java inside the AppContainer on 2022/2025, refused without the internetClient capability. WebView and media open |
 | A8: ARM-only apps, Google services | Separate decisions; unchanged from the sections above. | — |
 
@@ -98,8 +101,10 @@ that runs the original OnClickListener and redraws. Run 47635935983 at
 42acee3 added Hebrew text through the input method and app state restored on a
 second run (writable files in the app's data directory only, by the
 AppContainer ACL).
-The manager no longer depends on any third-party engine: it verifies APK
-signatures itself and can export a redacted problem report per app.
+The manager verifies APK signatures itself and can export a redacted problem
+report per app. Its alpha still carries the owner's Gesher adapter
+(`EngineKind.Gesher`, `configure-gesher`); the independent engine uses no
+external engine, and the manager is not yet connected to `run-app`.
 
 State on 6 December (night): A7's first part passed on Windows 2022/2025 in run
 47689106264 at 9b6a68f: sockets, DNS and HTTPS through Conscrypt from Java in

@@ -7,8 +7,9 @@ foundation with a verified native-only NativeActivity APK fixture path.
 The selected architecture is to connect AOSP's ART and Android framework to
 Windows through our native compatibility layer. The manager remains C#;
 the first native modules are C++20 and a small x86-64 ABI bridge. No Android
-system image, Linux VM or WSL instance is booted. ART itself is not connected
-in this milestone.
+system image, Linux VM or WSL instance is booted. ART itself was not connected
+in this milestone (Updated 7 December: ART and the Android Framework now run in
+the engine's `run-app` mode; see the main README and docs/CODEX-HANDOFF.md).
 
 ## Native-only APK execution
 
@@ -41,7 +42,7 @@ GNU versions; probe mode retains its earlier fail-closed version policy.
   consecutive 63-word bitmaps, decoded before RELA. Implicit addends are read
   from the original image, including zero-filled BSS. RELR and RELA share
   overlap detection and the 65,536-relocation per-module budget. This is a
-  loader prerequisite; ART/Java execution on Windows is still unsupported.
+  loader prerequisite; ART/Java execution on Windows was still unsupported then (it runs now).
 - Dependency-first DT_INIT and no-argument DT_INIT_ARRAY execution, after
   validating every initializer and every relocation in the complete graph.
 - Executable/read/write page protection and read-only GNU_RELRO after binding.
@@ -51,7 +52,7 @@ GNU versions; probe mode retains its earlier fail-closed version policy.
   nonvolatile registers. ARM64 tests use an integer/pointer-only ABI subset,
   with the guest built to reserve x18 for Windows.
 - Per-run AppContainer profiles, restricted file DACLs and low labels,
-  no network capabilities, an explicit inherited-handle list and an
+  no network capabilities (since A7, `run-app --internet` grants `internetClient` to an app that requests INTERNET), an explicit inherited-handle list and an
   environment allowlist.
 - Suspended child creation, parent-side token SID verification, assignment
   to a kill-on-close job with one-process and memory limits, then resume.
