@@ -583,9 +583,11 @@ bool AndroDosCheckFrameworkParcel(JNIEnv* env) {
     PARCEL_CHECK(env->CallObjectMethod(parcel,read_binder_m)==nullptr && !env->ExceptionCheck());
     PARCEL_CHECK(env->CallIntMethod(parcel,read_int_m)==7);
     // A wrong interface is refused; a Parcel with a binder does not marshall.
+    auto threw=[&]{const bool pending=env->ExceptionCheck();env->ExceptionClear();return pending;};
     env->CallVoidMethod(parcel,position_m,0);env->CallVoidMethod(parcel,enforce_m,wrong);
-    PARCEL_CHECK(env->ExceptionCheck());env->ExceptionClear();
-    env->CallObjectMethod(parcel,marshall_m);PARCEL_CHECK(env->ExceptionCheck());env->ExceptionClear();
+    const bool wrong_refused=threw();PARCEL_CHECK(wrong_refused);
+    env->CallObjectMethod(parcel,marshall_m);
+    const bool binder_refused=threw();PARCEL_CHECK(binder_refused);
     env->CallVoidMethod(parcel,recycle_m);PARCEL_CHECK(true);
     // Plain data marshalls and unmarshalls byte for byte.
     auto plain_parcel=env->CallStaticObjectMethod(type,obtain);PARCEL_CHECK(plain_parcel);
