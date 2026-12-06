@@ -144,6 +144,7 @@ public final class HostActivityLauncher {
             HostServiceManager.register("activity_task", new HostActivityTaskManager().asBinder());
             HostServiceManager.register("display", new HostDisplayManager().asBinder());
             HostServiceManager.register("user", new HostUserManager().asBinder());
+            HostServiceManager.register("window", new HostWindowManager().asBinder());
             state = "prepared";
             main.postDelayed(new Runnable() {
                 @Override public void run() {
