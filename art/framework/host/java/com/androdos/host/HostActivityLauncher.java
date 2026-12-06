@@ -85,6 +85,7 @@ public final class HostActivityLauncher {
     private static android.view.SurfaceControl firstLayer;
     private static String expectedCounter;
     private static long framesBeforeClick;
+    private static long framesAtTextChange = -1;
     private static int clickPolls;
     private static int[] clickFrame;
     private static int[] clickWindow;
@@ -415,7 +416,16 @@ public final class HostActivityLauncher {
         android.view.View view = greetingId != 0 ? a.findViewById(greetingId) : null;
         String text = view instanceof android.widget.TextView
                 ? String.valueOf(((android.widget.TextView) view).getText()) : null;
-        if (expected.equals(text) && HostCompositor.frames(layer) > before) {
+        long frames = HostCompositor.frames(layer);
+        long changedAt;
+        synchronized (LOCK) {
+            if (expected.equals(text) && framesAtTextChange < 0) {
+                framesAtTextChange = frames;
+            }
+            changedAt = framesAtTextChange;
+        }
+        // A frame committed after the listener changed the text shows it.
+        if (changedAt >= 0 && frames > Math.max(before, changedAt)) {
             int[] frame = HostCompositor.capture(layer);
             int[] shown = HostCompositor.readWindow(layer);
             long[] input = HostCompositor.inputCounts(layer);
@@ -555,6 +565,7 @@ public final class HostActivityLauncher {
             return windowFrameVerified() && clickText != null && clickText.equals(expectedCounter)
                     && clickInput != null && clickInput[0] >= 2 && clickInput[1] == clickInput[0] && clickInput[2] >= 1
                     && clickFrame != null && firstFrame != null && clickFrame[2] > firstFrame[2]
+                    && clickFrame[6] != firstFrame[6]
                     && clickWindow != null && clickWindow[2] == pixels && clickWindow[3] == 1;
         }
     }

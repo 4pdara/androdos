@@ -705,15 +705,18 @@ jintArray compositor_capture(JNIEnv* env,jclass,jobject surface_control) {
     if(!layer){throw_new(env,"java/lang/IllegalArgumentException","Unknown SurfaceControl");return nullptr;}
     std::shared_ptr<const Frame> frame;uint64_t frames=0;jint flags=0;
     {std::lock_guard<std::mutex> hold(compositor);frame=layer->state->buffer;frames=layer->state->frames;flags=layer->state->state_flags;}
-    jint values[6]{0,0,0,0,static_cast<jint>(frames),flags};
+    jint values[7]{0,0,0,0,static_cast<jint>(frames),flags,0};
     if(frame) {
         std::unordered_set<uint32_t> colors;
         for(auto pixel:frame->pixels){colors.insert(pixel);if(colors.size()>=4096)break;}
         values[0]=frame->width;values[1]=frame->height;values[2]=static_cast<jint>(frame->number);values[3]=static_cast<jint>(colors.size());
-        std::fprintf(stderr,"ANDRODOS_WINDOW_FRAME=%dx%d frame=%d colors=%d layer=%s\n",values[0],values[1],values[2],values[3],layer->state->name.c_str());
+        // FNV-1a over the pixels: tells frames with different content apart.
+        uint32_t hash=2166136261u;for(auto pixel:frame->pixels){hash^=pixel;hash*=16777619u;}
+        values[6]=static_cast<jint>(hash);
+        std::fprintf(stderr,"ANDRODOS_WINDOW_FRAME=%dx%d frame=%d colors=%d hash=%08x layer=%s\n",values[0],values[1],values[2],values[3],static_cast<unsigned>(values[6]),layer->state->name.c_str());
         std::fflush(stderr);print_frame_bitmap(*frame);
     }
-    auto result=env->NewIntArray(6);if(result)env->SetIntArrayRegion(result,0,6,values);
+    auto result=env->NewIntArray(7);if(result)env->SetIntArrayRegion(result,0,7,values);
     return result;
 }
 

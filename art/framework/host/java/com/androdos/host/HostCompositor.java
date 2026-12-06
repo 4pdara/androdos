@@ -13,8 +13,8 @@ final class HostCompositor {
 
     /**
      * Returns {width, height, frame number, distinct colors (capped at 4096),
-     * frames committed, layer flags} of the layer's current buffer (zeros
-     * without a buffer) and prints the frame to the diagnostics.
+     * frames committed, layer flags, pixel hash} of the layer's current buffer
+     * (zeros without a buffer) and prints the frame to the diagnostics.
      */
     static native int[] capture(SurfaceControl layer);
 
