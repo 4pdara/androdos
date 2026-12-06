@@ -952,6 +952,7 @@ public final class HostActivityLauncher {
     // A2 pointer: hover, wheel and close through the window.
     private static int pointerPolls;
     private static boolean hovered;
+    private static boolean hoverDelivered;
     private static int scrolledY;
     private static boolean closeRequested;
 
@@ -972,6 +973,21 @@ public final class HostActivityLauncher {
             fail("pointer: views not found");
             return;
         }
+        // The desktop's cursor is not over the window on a test machine, so
+        // Windows reports leaving right after the synthetic move: record the
+        // hover events the original dispatch delivers to the button (the
+        // listener returns false, so the button handles them as usual).
+        button.setOnHoverListener(new android.view.View.OnHoverListener() {
+            @Override public boolean onHover(android.view.View v, android.view.MotionEvent e) {
+                int action = e.getActionMasked();
+                if (action == android.view.MotionEvent.ACTION_HOVER_ENTER || action == android.view.MotionEvent.ACTION_HOVER_MOVE) {
+                    synchronized (LOCK) {
+                        hoverDelivered = true;
+                    }
+                }
+                return false;
+            }
+        });
         int[] at = new int[2];
         button.getLocationInWindow(at);
         HostCompositor.hover(layer, at[0] + button.getWidth() / 2, at[1] + button.getHeight() / 2);
@@ -992,7 +1008,7 @@ public final class HostActivityLauncher {
         }
         boolean wheelSent;
         synchronized (LOCK) {
-            if (!hovered && button.isHovered()) {
+            if (!hovered && (button.isHovered() || hoverDelivered)) {
                 hovered = true;
             }
             wheelSent = scrolledY < 0;
