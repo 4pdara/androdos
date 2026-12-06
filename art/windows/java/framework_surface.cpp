@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 AndroDos contributors
+// android.view.SurfaceControl natives: the AndroDos compositor model, the part
+// of SurfaceFlinger an app process talks to. Layers and transactions are real
+// objects owned by the original NativeAllocationRegistry finalizers.
+//
+// A1 scope: create, merge, clear and apply transactions, create and disconnect
+// layers, unique transaction IDs and frame-timeline vsync IDs. A transaction
+// carries no layer properties yet; the property setters stay unregistered, so
+// an app that reaches one gets UnsatisfiedLinkError naming exactly what A2
+// implements next (A2 presents layers in a Windows window).
+#include <windows.h>
+#include <jni.h>
+#include <nativehelper/jni_macros.h>
+#include <atomic>
+#include <cstdint>
+#include <mutex>
+#include <new>
+#include <string>
+
+namespace {
+constexpr uint32_t kLayer=0x4c415952;        // 'LAYR'
+constexpr uint32_t kTransaction=0x54584e53;  // 'TXNS'
+std::atomic<uint64_t> next_transaction_id{1};
+std::atomic<uint64_t> applied_transactions{0};
+struct Layer{uint32_t magic=kLayer;std::string name;jint width=0,height=0,format=0,flags=0;jlong parent=0;bool connected=true;};
+struct Transaction{uint32_t magic=kTransaction;uint64_t id=0;uint64_t merged=0;jlong frame_vsync_id=-1;};
+template<typename T> T* as(jlong value,uint32_t magic) {
+    auto* object=reinterpret_cast<T*>(static_cast<uintptr_t>(value));
+    return object && object->magic==magic ? object : nullptr;
+}
+void throw_new(JNIEnv* env,const char* type,const char* message) {
+    auto klass=env->FindClass(type);if(klass){env->ThrowNew(klass,message);env->DeleteLocalRef(klass);}
+}
+void release_layer(void* value){auto* layer=static_cast<Layer*>(value);if(layer){layer->magic=0;delete layer;}}
+void release_transaction(void* value){auto* transaction=static_cast<Transaction*>(value);if(transaction){transaction->magic=0;delete transaction;}}
+// No jank listeners or trusted-presentation callbacks exist yet; their
+// finalizers only ever see null.
+void release_nothing(void*){}
+jlong function(void (*free_function)(void*)){return static_cast<jlong>(reinterpret_cast<uintptr_t>(free_function));}
+
+jlong layer_create(JNIEnv* env,jclass,jobject,jstring name,jint width,jint height,jint format,jint flags,jlong parent,jobject) {
+    if(parent && !as<Layer>(parent,kLayer)){throw_new(env,"java/lang/IllegalArgumentException","Unknown parent SurfaceControl");return 0;}
+    auto* layer=new(std::nothrow) Layer;
+    if(!layer){throw_new(env,"android/view/Surface$OutOfResourcesException","Couldn't allocate SurfaceControl native object");return 0;}
+    if(name){const char* text=env->GetStringUTFChars(name,nullptr);if(text){layer->name=text;env->ReleaseStringUTFChars(name,text);}}
+    layer->width=width;layer->height=height;layer->format=format;layer->flags=flags;layer->parent=parent;
+    return static_cast<jlong>(reinterpret_cast<uintptr_t>(layer));
+}
+jlong layer_finalizer(JNIEnv*,jclass){return function(&release_layer);}
+void layer_disconnect(JNIEnv*,jclass,jlong value){if(auto* layer=as<Layer>(value,kLayer))layer->connected=false;}
+jlong transaction_create(JNIEnv* env,jclass) {
+    auto* transaction=new(std::nothrow) Transaction;
+    if(!transaction){throw_new(env,"java/lang/OutOfMemoryError","SurfaceControl.Transaction");return 0;}
+    transaction->id=next_transaction_id.fetch_add(1);
+    return static_cast<jlong>(reinterpret_cast<uintptr_t>(transaction));
+}
+jlong transaction_finalizer(JNIEnv*,jclass){return function(&release_transaction);}
+Transaction* transaction_or_throw(JNIEnv* env,jlong value) {
+    auto* transaction=as<Transaction>(value,kTransaction);
+    if(!transaction)throw_new(env,"java/lang/IllegalArgumentException","Unknown SurfaceControl.Transaction");
+    return transaction;
+}
+void transaction_apply(JNIEnv* env,jclass,jlong value,jboolean,jboolean) {
+    auto* transaction=transaction_or_throw(env,value);if(!transaction)return;
+    applied_transactions.fetch_add(1);transaction->merged=0;transaction->frame_vsync_id=-1;
+}
+void transaction_merge(JNIEnv* env,jclass,jlong into,jlong from) {
+    auto* target=transaction_or_throw(env,into);if(!target)return;
+    auto* source=transaction_or_throw(env,from);if(!source)return;
+    target->merged+=source->merged+1;source->merged=0;source->frame_vsync_id=-1;
+}
+void transaction_clear(JNIEnv* env,jclass,jlong value) {
+    auto* transaction=transaction_or_throw(env,value);if(!transaction)return;
+    transaction->merged=0;transaction->frame_vsync_id=-1;
+}
+jlong transaction_id(JNIEnv* env,jclass,jlong value) {
+    auto* transaction=transaction_or_throw(env,value);return transaction?static_cast<jlong>(transaction->id):0;
+}
+void transaction_frame_vsync(JNIEnv* env,jclass,jlong value,jlong vsync_id) {
+    auto* transaction=transaction_or_throw(env,value);if(transaction)transaction->frame_vsync_id=vsync_id;
+}
+jlong jank_finalizer(JNIEnv*,jclass){return function(&release_nothing);}
+jlong presentation_finalizer(JNIEnv*,jclass){return function(&release_nothing);}
+JNINativeMethod surface_control_methods[]={
+    MAKE_JNI_NATIVE_METHOD("nativeCreate","(Landroid/view/SurfaceSession;Ljava/lang/String;IIIIJLandroid/os/Parcel;)J",layer_create),
+    MAKE_JNI_NATIVE_METHOD("nativeGetNativeSurfaceControlFinalizer","()J",layer_finalizer),
+    MAKE_JNI_NATIVE_METHOD("nativeDisconnect","(J)V",layer_disconnect),
+    MAKE_JNI_NATIVE_METHOD("nativeCreateTransaction","()J",transaction_create),
+    MAKE_JNI_NATIVE_METHOD("nativeGetNativeTransactionFinalizer","()J",transaction_finalizer),
+    MAKE_JNI_NATIVE_METHOD("nativeApplyTransaction","(JZZ)V",transaction_apply),
+    MAKE_JNI_NATIVE_METHOD("nativeMergeTransaction","(JJ)V",transaction_merge),
+    MAKE_JNI_NATIVE_METHOD("nativeClearTransaction","(J)V",transaction_clear),
+    MAKE_JNI_NATIVE_METHOD("nativeGetTransactionId","(J)J",transaction_id),
+    MAKE_JNI_NATIVE_METHOD("nativeSetFrameTimelineVsync","(JJ)V",transaction_frame_vsync),
+    MAKE_JNI_NATIVE_METHOD("nativeGetJankDataListenerWrapperFinalizer","()J",jank_finalizer),
+    MAKE_JNI_NATIVE_METHOD("getNativeTrustedPresentationCallbackFinalizer","()J",presentation_finalizer)
+};
+}
+
+bool AndroDosRegisterFrameworkSurface(JNIEnv* env) {
+    auto type=env->FindClass("android/view/SurfaceControl");if(!type)return false;
+    const bool okay=env->RegisterNatives(type,surface_control_methods,sizeof(surface_control_methods)/sizeof(surface_control_methods[0]))==JNI_OK;
+    env->DeleteLocalRef(type);return okay && !env->ExceptionCheck();
+}
