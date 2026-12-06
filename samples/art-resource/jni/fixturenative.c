@@ -10,6 +10,7 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <unistd.h>
+#include <android/log.h>
 
 #define REGION 65536
 
@@ -53,7 +54,10 @@ JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void* reserved) {
 
 JNIEXPORT jstring JNICALL
 Java_com_androdos_resourcefixture_ResourceActivity_nativeCheck(JNIEnv* env, jclass type, jstring directory) {
-    (void) type;
+    // What the runtime passed (recorded through liblog): the JNIEnv, its
+    // first two words (function table, owning thread), the class and string.
+    __android_log_print(ANDROID_LOG_INFO, "fixturenative", "entry env=%p table=%p self=%p class=%p directory=%p",
+                        (void*) env, ((void**) env)[0], ((void**) env)[1], (void*) type, (void*) directory);
     const char* dir = (*env)->GetStringUTFChars(env, directory, NULL);
     if (dir == NULL) return NULL;
     struct work works[2];

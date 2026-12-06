@@ -36,7 +36,7 @@ def main():
     if not ndks:raise ValueError('Official Android NDK required')
     native=out/'lib/x86_64';native.mkdir(parents=True)
     versions_ndk=run([ndks[-1]/'bin/clang','--version'],'version-ndk-clang')
-    run([ndks[-1]/'bin/clang','--target=x86_64-linux-android26','-shared','-fPIC','-O2','-Wall','-Werror','-o',native/'libfixturenative.so',source/'jni/fixturenative.c'],'ndk-fixturenative')
+    run([ndks[-1]/'bin/clang','--target=x86_64-linux-android26','-shared','-fPIC','-O2','-Wall','-Werror','-o',native/'libfixturenative.so',source/'jni/fixturenative.c','-llog'],'ndk-fixturenative')
     with zipfile.ZipFile(unsigned,'a',zipfile.ZIP_DEFLATED) as z:z.writestr('classes.dex',(dex/'classes.dex').read_bytes())
     with zipfile.ZipFile(unsigned,'a',zipfile.ZIP_STORED) as z:z.write(native/'libfixturenative.so','lib/x86_64/libfixturenative.so')
     with zipfile.ZipFile(unsigned) as z:
