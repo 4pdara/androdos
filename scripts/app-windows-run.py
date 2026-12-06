@@ -32,12 +32,12 @@ def distinct_colors(bmp):
     """Number of distinct 24-bit colours in a BMP from ProductRunUser.capture (sampled)."""
     data=bmp[54:];return len({data[i:i+3] for i in range(0,len(data)-2,3*7)})
 
-def scenario(app,ui,proc,out):
-    """The app's user steps from the lock (clicks, typed text, keys, waits),
-    each followed by a capture of the top app window, found again each time
-    (every activity and dialog has its own window)."""
+def scenario(steps_in,name,ui,proc,out):
+    """User steps (clicks, typed text, keys, waits), each followed by a
+    capture of the top app window, found again each time (every activity
+    has its own desktop window; dialogs are composited into it)."""
     steps=[]
-    for number,step in enumerate(app.get('scenario',[]),1):
+    for number,step in enumerate(steps_in,1):
         if proc.poll() is not None:steps.append({'step':number,'error':'app ended'});break
         h=ui.window(30)
         if not h:steps.append({'step':number,'error':'no window'});break
@@ -47,18 +47,20 @@ def scenario(app,ui,proc,out):
         time.sleep(step.get('wait',3))
         h=ui.window(10)
         if not h:steps.append({'step':number,'name':step.get('name'),'error':'no window after the step'});continue
-        frame=ui.capture(h);name='%s-step%02d-%s.bmp'%(app['id'],number,step.get('name','step'))
-        (out/name).write_bytes(frame)
-        steps.append({'step':number,'name':step.get('name'),'bmp':name,'sha256':hashlib.sha256(frame).hexdigest(),'colors':distinct_colors(frame),'size':list(ui.size(h))})
+        frame=ui.capture(h);bmp='%s-step%02d-%s.bmp'%(name,number,step.get('name','step'))
+        (out/bmp).write_bytes(frame)
+        steps.append({'step':number,'name':step.get('name'),'bmp':bmp,'sha256':hashlib.sha256(frame).hexdigest(),'colors':distinct_colors(frame),'size':list(ui.size(h))})
         print(json.dumps({'step':steps[-1]},ensure_ascii=False),flush=True)
     return steps
 
-def run(app,engine,runtime,framework,out,ui):
-    apk=out/app['file'];source=fetch(app,apk)
-    root=Path(tempfile.gettempdir())/'AndroDos apps שלום';shutil.rmtree(root,ignore_errors=True)
-    profile='AndroDos.App.'+app['id'];tests.delete_app_profile(profile)
-    record={'id':app['id'],'version_code':app['version_code'],'apk_sha256':app['sha256'],'source':source}
-    started=time.time()
+def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui):
+    """One engine process of the app over its persistent profile and data."""
+    profile='AndroDos.App.'+app['id'];name='%s-run%d'%(app['id'],number)
+    if spec.get('restart'):
+        # As after a Windows restart: only the data on disk and the name the
+        # profile's SID derives from remain.
+        require(tests.delete_app_profile(profile)==0,'Cannot delete the app profile registration')
+    record={'run':number,'restart':bool(spec.get('restart'))};started=time.time()
     proc=subprocess.Popen([str(engine),'run-app',str(runtime),str(apk),str(framework),sha(framework),str(root),app['id']],
         stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8',errors='replace')
     output={}
@@ -69,15 +71,15 @@ def run(app,engine,runtime,framework,out,ui):
         if h:
             record['window_seconds']=round(time.time()-started,1);record['window_size']=list(ui.size(h))
             # The first frame can be a splash or the theme background: keep
-            # capturing until the content settles (two equal captures) or 300 s.
+            # capturing until the content settles (two equal captures).
             frames=[];end=time.time()+180
             while time.time()<end and proc.poll() is None:
                 time.sleep(10);frame=ui.capture(h);frames.append(frame)
                 if len(frames)>=2 and frames[-1]==frames[-2] and distinct_colors(frame)>2:break
             if frames:
-                (out/(app['id']+'-window.bmp')).write_bytes(frames[-1])
+                (out/(name+'-window.bmp')).write_bytes(frames[-1])
                 record['frames']=len(frames);record['window_bmp']=hashlib.sha256(frames[-1]).hexdigest();record['colors']=distinct_colors(frames[-1])
-            record['steps']=scenario(app,ui,proc,out)
+            record['steps']=scenario(spec.get('scenario',[]),name,ui,proc,out)
             h=ui.window(5) or h
             if proc.poll() is None:ui.close(h)
         proc.wait(timeout=120)
@@ -86,19 +88,41 @@ def run(app,engine,runtime,framework,out,ui):
     finally:
         if proc.poll() is None:proc.kill();proc.wait()
         for reader in readers:reader.join(30)
-        # What the app stored in its own storage (ANDROID_DATA/media/0).
-        media=root/app['id']/'first/media/0'
-        record['storage_files']=sorted([{'file':f.relative_to(media).as_posix(),'bytes':f.stat().st_size} for f in media.rglob('*') if f.is_file()],key=lambda r:r['file']) if media.is_dir() else None
-        tests.delete_app_profile(profile);shutil.rmtree(root,ignore_errors=True)
     record['exit']=proc.returncode
-    stderr=output.get('stderr','');(out/(app['id']+'.stderr.log')).write_text(stderr,encoding='utf-8')
-    (out/(app['id']+'.stdout.log')).write_text(output.get('stdout',''),encoding='utf-8')
+    stderr=output.get('stderr','');(out/(name+'.stderr.log')).write_text(stderr,encoding='utf-8')
+    (out/(name+'.stdout.log')).write_text(output.get('stdout',''),encoding='utf-8')
     record['lines']=[l for l in stderr.splitlines() if l.startswith(('ANDRODOS_APP','ANDRODOS_ACTIVITY_STAGE','ANDRODOS_FRAMEWORK_STAGE'))]
     try:proof=json.loads(output.get('stdout','') or 'null')
     except ValueError:proof=None
     record['proof']=proof
     record['passed']=bool(proc.returncode==0 and proof and proof.get('passed') is True and proof.get('app_ran_and_closed') is True
-        and proof.get('appcontainer')==1 and proof.get('host_read')==-5 and record.get('colors',0)>2)
+        and proof.get('appcontainer')==1 and proof.get('host_read')==-5 and record.get('colors',0)>2
+        and proof.get('data_existing') is (number>1) and proof.get('profile_created') is (number==1 or bool(spec.get('restart'))))
+    print(json.dumps({'run':{k:record.get(k) for k in ['run','restart','passed','exit','window_seconds']}},ensure_ascii=False),flush=True)
+    return record
+
+def run(app,engine,runtime,framework,out,ui):
+    """The app's runs over one persistent profile and data directory, then the
+    files it must have stored, read from outside the engine."""
+    apk=out/app['file'];source=fetch(app,apk)
+    root=Path(tempfile.gettempdir())/'AndroDos apps שלום';shutil.rmtree(root,ignore_errors=True)
+    profile='AndroDos.App.'+app['id'];tests.delete_app_profile(profile)
+    record={'id':app['id'],'version_code':app['version_code'],'apk_sha256':app['sha256'],'source':source,'runs':[]}
+    try:
+        for number,spec in enumerate(app.get('runs',[{'scenario':app.get('scenario',[])}]),1):
+            record['runs'].append(run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui))
+            if not record['runs'][-1]['passed']:break
+        # What the app stored in its own storage (ANDROID_DATA/media/0).
+        media=root/app['id']/'first/media/0'
+        record['storage_files']=sorted([{'file':f.relative_to(media).as_posix(),'bytes':f.stat().st_size} for f in media.rglob('*') if f.is_file()],key=lambda r:r['file']) if media.is_dir() else None
+        checked={}
+        for relative,text in app.get('expect_files',{}).items():
+            f=media/relative;checked[relative]=f.read_text(encoding='utf-8') if f.is_file() else None
+        record['files']=checked
+        record['files_ok']=all(checked[k]==v for k,v in app.get('expect_files',{}).items())
+    finally:
+        tests.delete_app_profile(profile);shutil.rmtree(root,ignore_errors=True)
+    record['passed']=bool(record['runs'] and all(r['passed'] for r in record['runs']) and record.get('files_ok'))
     return record
 
 def main():

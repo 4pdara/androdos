@@ -15,74 +15,114 @@
       "bytes": 11849016,
       "sha256": "c29412e02d03e4f0511746a1bcef48c6b73fc1f70c1024fbf04903b0b3f4c485",
       "native_libraries": [],
-      "scenario": [
+      "runs": [
         {
-          "name": "intro-next-1",
-          "click": [
-            57,
-            749
+          "scenario": [
+            {
+              "name": "intro-next-1",
+              "click": [
+                57,
+                749
+              ]
+            },
+            {
+              "name": "intro-next-2",
+              "click": [
+                57,
+                749
+              ]
+            },
+            {
+              "name": "intro-next-3",
+              "click": [
+                57,
+                749
+              ]
+            },
+            {
+              "name": "intro-next-4",
+              "click": [
+                57,
+                749
+              ]
+            },
+            {
+              "name": "intro-done",
+              "click": [
+                57,
+                749
+              ],
+              "wait": 6
+            },
+            {
+              "name": "main",
+              "wait": 6
+            },
+            {
+              "name": "new-note",
+              "click": [
+                44,
+                700
+              ],
+              "wait": 8
+            },
+            {
+              "name": "typed-name",
+              "type": "שלום",
+              "wait": 4
+            },
+            {
+              "name": "ok",
+              "click": [
+                60,
+                583
+              ],
+              "wait": 10
+            },
+            {
+              "name": "typed-text",
+              "type": "שלום עולם מ-AndroDos",
+              "wait": 5
+            }
           ]
         },
         {
-          "name": "intro-next-2",
-          "click": [
-            57,
-            749
+          "scenario": [
+            {
+              "name": "main",
+              "wait": 10
+            },
+            {
+              "name": "open-note",
+              "click": [
+                640,
+                150
+              ],
+              "wait": 8
+            }
           ]
         },
         {
-          "name": "intro-next-3",
-          "click": [
-            57,
-            749
+          "restart": true,
+          "scenario": [
+            {
+              "name": "main",
+              "wait": 10
+            },
+            {
+              "name": "open-note",
+              "click": [
+                640,
+                150
+              ],
+              "wait": 8
+            }
           ]
-        },
-        {
-          "name": "intro-next-4",
-          "click": [
-            57,
-            749
-          ]
-        },
-        {
-          "name": "intro-done",
-          "click": [
-            57,
-            749
-          ],
-          "wait": 6
-        },
-        {
-          "name": "main",
-          "wait": 6
-        },
-        {
-          "name": "new-note",
-          "click": [
-            44,
-            700
-          ],
-          "wait": 8
-        },
-        {
-          "name": "typed-name",
-          "type": "שלום",
-          "wait": 4
-        },
-        {
-          "name": "ok",
-          "click": [
-            60,
-            583
-          ],
-          "wait": 10
-        },
-        {
-          "name": "typed-text",
-          "type": "שלום עולם מ-AndroDos",
-          "wait": 5
         }
-      ]
+      ],
+      "expect_files": {
+        "Documents/markor/שלום.md": "שלום עולם מ-AndroDos"
+      }
     }
   ]
 }

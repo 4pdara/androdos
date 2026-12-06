@@ -179,5 +179,161 @@
     ]
    }
   }
+ },
+ "note_saved": {
+  "run": "https://github.com/4pdara/androdos/actions/runs/47674776640",
+  "commit": "702fb65",
+  "overall_run_conclusion": "success",
+  "scope": "Driven like a user on Windows 2022 and 2025: through the intro, the new-note dialog (composited over the dimmed main screen), a Hebrew name typed through the input method, OK; Markor opens its editor (DocumentActivity) and the typed Hebrew text is saved by Markor to /storage/emulated/0/Documents/markor/שלום.md (29 bytes, the UTF-8 length of the typed text), inside the app AppContainer data. Reopening after a restart is the next check.",
+  "screenshots": [
+   "docs/validation/markor-new-note-dialog-windows-2025-2026-12-06.png",
+   "docs/validation/markor-editor-windows-2022-2026-12-06.png"
+  ],
+  "hosts": {
+   "windows-2022": {
+    "passed": true,
+    "exit": 0,
+    "storage_files": [
+     {
+      "file": "Documents/markor/שלום.md",
+      "bytes": 29
+     }
+    ],
+    "steps": [
+     {
+      "step": 1,
+      "name": "intro-next-1",
+      "sha256": "1deb528eac3933600535a077962b86899e6138d231185653542b74b71bd353b9",
+      "colors": 844
+     },
+     {
+      "step": 2,
+      "name": "intro-next-2",
+      "sha256": "1e3ba0fd73458053ee88e10e3d43f5f489cb40b54ad12c94d8cc57bd1d67210f",
+      "colors": 1727
+     },
+     {
+      "step": 3,
+      "name": "intro-next-3",
+      "sha256": "6ef1c2b03818634e9a0a6148effea729137774b9c7c9b136616af94625d06078",
+      "colors": 286
+     },
+     {
+      "step": 4,
+      "name": "intro-next-4",
+      "sha256": "72408d8d69a41d7d07d690458a9508460c373e7a0681b33d8e4b38bb38c61d0b",
+      "colors": 363
+     },
+     {
+      "step": 5,
+      "name": "intro-done",
+      "sha256": "51066b5cab011356eb0caa1ebfa7d9402deea5eb5a64d3bdabb1c28d9a0b2ae8",
+      "colors": 285
+     },
+     {
+      "step": 6,
+      "name": "main",
+      "sha256": "51066b5cab011356eb0caa1ebfa7d9402deea5eb5a64d3bdabb1c28d9a0b2ae8",
+      "colors": 285
+     },
+     {
+      "step": 7,
+      "name": "new-note",
+      "sha256": "e372323057049a5d32c96a6455f3d73a6b0bdefd0a75e3d22d6b8cce35c197a5",
+      "colors": 319
+     },
+     {
+      "step": 8,
+      "name": "typed-name",
+      "sha256": "ffe7fadb2e5279a8c56efdc25c52035cca29da03ed52e29fb0feefef2af4be0f",
+      "colors": 323
+     },
+     {
+      "step": 9,
+      "name": "ok",
+      "sha256": "309ed7496f2c0ce5bfb9b33e64256d2b70bc4d7a2757d09eba7a25a98ca0e283",
+      "colors": 158
+     },
+     {
+      "step": 10,
+      "name": "typed-text",
+      "sha256": "a9844fa8420085064d0d405161c1557738d2a25b323720f7208412139390476d",
+      "colors": 194
+     }
+    ]
+   },
+   "windows-2025": {
+    "passed": true,
+    "exit": 0,
+    "storage_files": [
+     {
+      "file": "Documents/markor/שלום.md",
+      "bytes": 29
+     }
+    ],
+    "steps": [
+     {
+      "step": 1,
+      "name": "intro-next-1",
+      "sha256": "1deb528eac3933600535a077962b86899e6138d231185653542b74b71bd353b9",
+      "colors": 844
+     },
+     {
+      "step": 2,
+      "name": "intro-next-2",
+      "sha256": "1e3ba0fd73458053ee88e10e3d43f5f489cb40b54ad12c94d8cc57bd1d67210f",
+      "colors": 1727
+     },
+     {
+      "step": 3,
+      "name": "intro-next-3",
+      "sha256": "6ef1c2b03818634e9a0a6148effea729137774b9c7c9b136616af94625d06078",
+      "colors": 286
+     },
+     {
+      "step": 4,
+      "name": "intro-next-4",
+      "sha256": "72408d8d69a41d7d07d690458a9508460c373e7a0681b33d8e4b38bb38c61d0b",
+      "colors": 363
+     },
+     {
+      "step": 5,
+      "name": "intro-done",
+      "sha256": "51066b5cab011356eb0caa1ebfa7d9402deea5eb5a64d3bdabb1c28d9a0b2ae8",
+      "colors": 285
+     },
+     {
+      "step": 6,
+      "name": "main",
+      "sha256": "51066b5cab011356eb0caa1ebfa7d9402deea5eb5a64d3bdabb1c28d9a0b2ae8",
+      "colors": 285
+     },
+     {
+      "step": 7,
+      "name": "new-note",
+      "sha256": "a0320e8a71ed79043e94af71f313cc12fe37873b36a9b555840d6a8bb5db5f90",
+      "colors": 320
+     },
+     {
+      "step": 8,
+      "name": "typed-name",
+      "sha256": "ffe7fadb2e5279a8c56efdc25c52035cca29da03ed52e29fb0feefef2af4be0f",
+      "colors": 323
+     },
+     {
+      "step": 9,
+      "name": "ok",
+      "sha256": "223765cba7f40736e4283ce02d6f6a0e595bd16a944a8ee0b1b5c7086ad33b9b",
+      "colors": 157
+     },
+     {
+      "step": 10,
+      "name": "typed-text",
+      "sha256": "9720b6934b284b363ac86b8f9772902c5342e2890e0691a70e9ec192accb3829",
+      "colors": 161
+     }
+    ]
+   }
+  }
  }
 }
