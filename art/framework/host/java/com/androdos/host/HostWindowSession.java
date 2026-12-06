@@ -35,6 +35,7 @@ final class HostWindowSession extends IWindowSession.Default {
     // Each window's IWindow and size (the Win32 client area), by window token.
     private final Map<IBinder, IWindow> windows = new HashMap<>();
     private final Map<IBinder, Rect> sizes = new HashMap<>();
+    private final java.util.List<SurfaceControl> hidden = new java.util.ArrayList<>();
     private static HostWindowSession current;
 
     HostWindowSession() {
@@ -194,7 +195,18 @@ final class HostWindowSession extends IWindowSession.Default {
                 outRelayoutResult.surfaceControl.copyFrom(layer, "HostWindowSession.relayout");
             } else {
                 outRelayoutResult.surfaceControl.release();
+                if (layer != null && viewVisibility != View.VISIBLE && HostActivityLauncher.interactive()) {
+                    // Product run: a window the app hides (its activity
+                    // stopped behind another) leaves the desktop; showing it
+                    // again presents a new layer and Win32 window.
+                    layers.remove(key);
+                    hidden.add(layer);
+                }
             }
+        }
+        for (SurfaceControl gone : drainHidden()) {
+            HostCompositor.dismiss(gone);
+            gone.release();
         }
         return result;
     }
@@ -252,6 +264,14 @@ final class HostWindowSession extends IWindowSession.Default {
         if (layer != null) {
             HostCompositor.dismiss(layer);
             layer.release();
+        }
+    }
+
+    private java.util.List<SurfaceControl> drainHidden() {
+        synchronized (layers) {
+            java.util.List<SurfaceControl> result = new java.util.ArrayList<>(hidden);
+            hidden.clear();
+            return result;
         }
     }
 }

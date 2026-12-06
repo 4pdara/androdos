@@ -1,0 +1,354 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.androdos.host;
+
+import android.app.ActivityManager;
+import android.app.ActivityThread;
+import android.app.ResultInfo;
+import android.app.servertransaction.ActivityResultItem;
+import android.app.servertransaction.ClientTransactionItem;
+import android.app.servertransaction.DestroyActivityItem;
+import android.app.servertransaction.LaunchActivityItem;
+import android.app.servertransaction.PauseActivityItem;
+import android.app.servertransaction.ResumeActivityItem;
+import android.app.servertransaction.StopActivityItem;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.pm.ResolveInfo;
+import android.content.res.Configuration;
+import android.content.res.Resources;
+import android.content.res.TypedArray;
+import android.graphics.Rect;
+import android.os.Binder;
+import android.os.IBinder;
+import android.window.ActivityWindowInfo;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The app's task in the product run (A3/M2; art/framework/ACTIVITY-HOST.md):
+ * the back stack ActivityTaskManagerService keeps for one task, driven by the
+ * same lifecycle reports. The app starts activities of its own package
+ * ({@code startActivity}, resolved by {@link HostPackageManager}; other
+ * intents are not resolved, so the app sees {@code ActivityNotFoundException}),
+ * finishes them with results ({@code ActivityResultItem} before the caller
+ * resumes), and closing the desktop window finishes the whole task.
+ *
+ * <p>Order, as on a device: the top activity pauses, then the next one
+ * launches or resumes, then the covered one stops (unless the new one is
+ * translucent or floating) and a finished one is destroyed. When the last
+ * activity is destroyed the task, and the product run, ends. Every
+ * transition is posted to the main thread, as after a round trip to
+ * system_server.
+ */
+final class HostTask {
+    static final int TASK_ID = 1;
+    private static final Object LOCK = new Object();
+    private static final List<Record> stack = new ArrayList<>();
+    private static final List<Record> pending = new ArrayList<>();
+    private static int idents;
+    private static boolean closing;
+    private static boolean ended;
+
+    private enum State { LAUNCHING, RESUMED, PAUSING, PAUSED, STOPPING, STOPPED, DESTROYING, DESTROYED }
+
+    private static final class Record {
+        final IBinder token = new Binder();
+        final ActivityInfo info;
+        final Intent intent;
+        final Record resultTo;
+        final String resultWho;
+        final int requestCode;
+        final boolean translucent;
+        final List<ResultInfo> results = new ArrayList<>();
+        State state = State.LAUNCHING;
+        boolean finishing;
+        boolean launched;
+
+        Record(ActivityInfo info, Intent intent, Record resultTo, String resultWho, int requestCode) {
+            this.info = info;
+            this.intent = intent;
+            this.resultTo = resultTo;
+            this.resultWho = resultWho;
+            this.requestCode = requestCode;
+            this.translucent = translucent(info);
+        }
+
+        String name() {
+            return info.name.substring(info.name.lastIndexOf('.') + 1);
+        }
+    }
+
+    private HostTask() {}
+
+    /** Whether the activity's theme is translucent or floating (it does not cover the one below). */
+    private static boolean translucent(ActivityInfo info) {
+        try {
+            Resources resources = ActivityThread.currentApplication().getResources();
+            Resources.Theme theme = resources.newTheme();
+            theme.applyStyle(info.getThemeResource(), true);
+            TypedArray a = theme.obtainStyledAttributes(com.android.internal.R.styleable.Window);
+            try {
+                return ActivityInfo.isTranslucentOrFloating(a);
+            } finally {
+                a.recycle();
+            }
+        } catch (RuntimeException e) {
+            HostLog.record("task.translucent " + info.name + " " + e);
+            return false;
+        }
+    }
+
+    /** The launcher activity, after bindApplication. */
+    static void start(ActivityInfo launcher, Intent intent) {
+        synchronized (LOCK) {
+            pending.add(new Record(launcher, intent, null, null, -1));
+        }
+        post();
+    }
+
+    private static Record find(IBinder token) {
+        for (Record r : stack) {
+            if (r.token == token) {
+                return r;
+            }
+        }
+        return null;
+    }
+
+    private static Record top() {
+        return stack.isEmpty() ? null : stack.get(stack.size() - 1);
+    }
+
+    /** IActivityTaskManager.startActivity from the app. */
+    static int startActivity(Intent intent, String resolvedType, IBinder resultTo, String resultWho, int requestCode) {
+        ResolveInfo resolved = HostActivityLauncher.packages().resolveIntent(intent, resolvedType, 0, 0);
+        if (resolved == null || resolved.activityInfo == null) {
+            HostLog.record("task.startActivity unresolved " + intent);
+            return ActivityManager.START_INTENT_NOT_RESOLVED;
+        }
+        ActivityInfo info = resolved.activityInfo;
+        if (info.targetActivity != null) {
+            // An alias runs its target activity, as the activity manager does.
+            ActivityInfo target = HostActivityLauncher.packages().getActivityInfo(
+                    new ComponentName(info.packageName, info.targetActivity), 0, 0);
+            if (target != null) {
+                info = target;
+            }
+        }
+        Intent launch = new Intent(intent);
+        launch.setComponent(new ComponentName(resolved.activityInfo.packageName, resolved.activityInfo.name));
+        synchronized (LOCK) {
+            if (ended || closing) {
+                return ActivityManager.START_CANCELED;
+            }
+            Record caller = resultTo != null ? find(resultTo) : null;
+            Record record = new Record(info, launch, requestCode >= 0 ? caller : null, resultWho, requestCode);
+            int flags = intent.getFlags();
+            if ((flags & Intent.FLAG_ACTIVITY_CLEAR_TASK) != 0 && (flags & Intent.FLAG_ACTIVITY_NEW_TASK) != 0) {
+                for (Record r : stack) {
+                    r.finishing = true;
+                }
+            } else if ((flags & Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0) {
+                for (int i = 0; i < stack.size(); i++) {
+                    if (stack.get(i).info.name.equals(info.name)) {
+                        for (int j = i; j < stack.size(); j++) {
+                            stack.get(j).finishing = true;
+                        }
+                        break;
+                    }
+                }
+            }
+            pending.add(record);
+            HostLog.record("task.startActivity " + record.name() + " request=" + requestCode
+                    + (record.translucent ? " translucent" : ""));
+        }
+        post();
+        return ActivityManager.START_SUCCESS;
+    }
+
+    /** IActivityClientController.finishActivity: a result goes to the caller when it resumes. */
+    static boolean finish(IBinder token, int resultCode, Intent data) {
+        synchronized (LOCK) {
+            Record r = find(token);
+            if (r == null || r.finishing) {
+                return r != null;
+            }
+            r.finishing = true;
+            if (r.resultTo != null && stack.contains(r.resultTo)) {
+                r.resultTo.results.add(new ResultInfo(r.resultWho, r.requestCode, resultCode, data));
+            }
+            HostLog.record("task.finish " + r.name() + " result=" + resultCode);
+        }
+        post();
+        return true;
+    }
+
+    /** The desktop closed the app's window: the whole task finishes. */
+    static void closeAll() {
+        synchronized (LOCK) {
+            if (ended || closing) {
+                return;
+            }
+            closing = true;
+            pending.clear();
+            for (Record r : stack) {
+                r.finishing = true;
+            }
+            HostLog.record("task.closeAll " + stack.size());
+        }
+        post();
+    }
+
+    static int taskFor(IBinder token, boolean onlyRoot) {
+        synchronized (LOCK) {
+            Record r = find(token);
+            if (r == null) {
+                return -1;
+            }
+            return !onlyRoot || stack.get(0) == r ? TASK_ID : -1;
+        }
+    }
+
+    static ComponentName callingActivity(IBinder token) {
+        synchronized (LOCK) {
+            Record r = find(token);
+            return r != null && r.resultTo != null
+                    ? new ComponentName(r.resultTo.info.packageName, r.resultTo.info.name) : null;
+        }
+    }
+
+    static String callingPackage(IBinder token) {
+        ComponentName caller = callingActivity(token);
+        return caller != null ? caller.getPackageName() : null;
+    }
+
+    /** Lifecycle reports from the app (HostActivityClientController). */
+    static void reported(String what, IBinder token) {
+        synchronized (LOCK) {
+            Record r = find(token);
+            if (r == null) {
+                HostLog.record("task.report " + what + " for an unknown token");
+                return;
+            }
+            switch (what) {
+                case "resumed": r.state = State.RESUMED; break;
+                case "paused": r.state = State.PAUSED; break;
+                case "stopped": r.state = State.STOPPED; break;
+                case "destroyed": r.state = State.DESTROYED; stack.remove(r); break;
+                default: return;
+            }
+            HostLog.record("task." + what + " " + r.name());
+        }
+        post();
+    }
+
+    static boolean ended() {
+        synchronized (LOCK) {
+            return ended;
+        }
+    }
+
+    private static void post() {
+        HostActivityLauncher.post(new Runnable() {
+            @Override public void run() {
+                step();
+            }
+        });
+    }
+
+    /** One decision per call; each transaction's report posts the next step. */
+    private static void step() {
+        List<ClientTransactionItem> items = new ArrayList<>();
+        boolean again = false;
+        synchronized (LOCK) {
+            if (ended) {
+                return;
+            }
+            Record top = top();
+            boolean busy = top != null && (top.state == State.LAUNCHING || top.state == State.PAUSING
+                    || top.state == State.DESTROYING || top.state == State.STOPPING && top.finishing);
+            if (busy) {
+                return;
+            }
+            if (!pending.isEmpty()) {
+                if (top != null && top.state == State.RESUMED) {
+                    // The user leaves the top activity for the new one.
+                    top.state = State.PAUSING;
+                    items.add(new PauseActivityItem(top.token, top.finishing, true, false, false));
+                } else {
+                    Record next = pending.remove(0);
+                    stack.add(next);
+                    next.launched = true;
+                    items.add(launch(next));
+                    items.add(new ResumeActivityItem(next.token, true, false));
+                }
+            } else if (top != null && top.finishing) {
+                if (top.state == State.RESUMED) {
+                    top.state = State.PAUSING;
+                    items.add(new PauseActivityItem(top.token, true, false, false, false));
+                } else {
+                    // Paused or stopped: destroy it; the one below resumes next.
+                    top.state = State.DESTROYING;
+                    items.add(new DestroyActivityItem(top.token, true));
+                }
+            } else if (top != null && top.state != State.RESUMED) {
+                // Uncovered: resume, delivering results first.
+                top.state = State.LAUNCHING;
+                if (!top.results.isEmpty()) {
+                    items.add(new ActivityResultItem(top.token, new ArrayList<>(top.results)));
+                    top.results.clear();
+                }
+                items.add(new ResumeActivityItem(top.token, false, false));
+            } else if (top != null) {
+                // The top is resumed: below it, finished activities are
+                // destroyed and covered ones stop.
+                boolean covered = !top.translucent;
+                for (int i = stack.size() - 2; i >= 0 && items.isEmpty(); i--) {
+                    Record r = stack.get(i);
+                    if (r.finishing && (r.state == State.PAUSED || r.state == State.STOPPED)) {
+                        r.state = State.DESTROYING;
+                        items.add(new DestroyActivityItem(r.token, true));
+                        again = true;
+                    } else if (covered && r.state == State.PAUSED) {
+                        r.state = State.STOPPING;
+                        items.add(new StopActivityItem(r.token));
+                    }
+                    if (!r.translucent) {
+                        covered = true;
+                    }
+                }
+            } else if (top == null && (closing || stackDrained())) {
+                ended = true;
+                HostLog.record("task.ended");
+            }
+        }
+        if (items.isEmpty()) {
+            if (ended()) {
+                HostActivityLauncher.taskEnded();
+            }
+            return;
+        }
+        HostActivityLauncher.scheduleItems(items.toArray(new ClientTransactionItem[0]));
+        if (again) {
+            post();
+        }
+    }
+
+    private static boolean stackDrained() {
+        return stack.isEmpty() && pending.isEmpty();
+    }
+
+    private static LaunchActivityItem launch(Record r) {
+        Configuration config = HostActivityLauncher.currentConfiguration();
+        Rect bounds = new Rect(0, 0, HostDisplayManager.WIDTH, HostDisplayManager.HEIGHT);
+        ActivityWindowInfo window = new ActivityWindowInfo();
+        window.set(false, bounds, bounds);
+        r.info.applicationInfo = HostActivityLauncher.packages().applicationInfo(0);
+        HostLog.record("task.launch " + r.name());
+        return new LaunchActivityItem(r.token, r.intent, ++idents, r.info, config, new Configuration(), 0, null,
+                null, ActivityManager.PROCESS_STATE_TOP, null, null, null, null, null, true, null, new Binder(),
+                HostActivityLauncher.activityClient(), new Binder(), false, null, new Binder(), window);
+    }
+}

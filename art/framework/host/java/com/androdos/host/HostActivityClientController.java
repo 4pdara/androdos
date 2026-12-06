@@ -2,6 +2,8 @@
 package com.androdos.host;
 
 import android.app.IActivityClientController;
+import android.content.ComponentName;
+import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Binder;
 import android.os.Bundle;
@@ -30,13 +32,13 @@ final class HostActivityClientController extends IActivityClientController.Defau
     @Override
     public void activityIdle(IBinder token, Configuration config, boolean stopProfiling) {
         HostLog.record("client.activityIdle");
-        HostActivityLauncher.reported("idle", token);
+        report("idle", token);
     }
 
     @Override
     public void activityResumed(IBinder token, boolean handleSplashScreenExit) {
         HostLog.record("client.activityResumed");
-        HostActivityLauncher.reported("resumed", token);
+        report("resumed", token);
     }
 
     @Override
@@ -47,19 +49,48 @@ final class HostActivityClientController extends IActivityClientController.Defau
     @Override
     public void activityPaused(IBinder token) {
         HostLog.record("client.activityPaused");
-        HostActivityLauncher.reported("paused", token);
+        report("paused", token);
     }
 
     @Override
     public void activityStopped(IBinder token, Bundle state, PersistableBundle persistentState,
             CharSequence description) {
         HostLog.record("client.activityStopped");
-        HostActivityLauncher.reported("stopped", token);
+        report("stopped", token);
     }
 
     @Override
     public void activityDestroyed(IBinder token) {
         HostLog.record("client.activityDestroyed");
-        HostActivityLauncher.reported("destroyed", token);
+        report("destroyed", token);
+    }
+
+    private static void report(String what, IBinder token) {
+        if (HostActivityLauncher.interactive()) {
+            HostTask.reported(what, token);
+        } else {
+            HostActivityLauncher.reported(what, token);
+        }
+    }
+
+    // Product run only (HostTask); the fixture checks keep the AIDL defaults.
+    @Override
+    public boolean finishActivity(IBinder token, int code, Intent data, int finishTask) {
+        return HostActivityLauncher.interactive() && HostTask.finish(token, code, data);
+    }
+
+    @Override
+    public int getTaskForActivity(IBinder token, boolean onlyRoot) {
+        return HostActivityLauncher.interactive() ? HostTask.taskFor(token, onlyRoot) : 0;
+    }
+
+    @Override
+    public ComponentName getCallingActivity(IBinder token) {
+        return HostActivityLauncher.interactive() ? HostTask.callingActivity(token) : null;
+    }
+
+    @Override
+    public String getCallingPackage(IBinder token) {
+        return HostActivityLauncher.interactive() ? HostTask.callingPackage(token) : null;
     }
 }

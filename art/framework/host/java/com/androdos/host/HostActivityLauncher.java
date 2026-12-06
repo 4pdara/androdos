@@ -299,6 +299,12 @@ public final class HostActivityLauncher {
         app.registerActivityLifecycleCallbacks(new Recorder());
         Intent intent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                 .setComponent(new ComponentName(activity.packageName, activity.name));
+        if (interactive()) {
+            // Product run: the app's task (back stack, results, close) drives it.
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            HostTask.start(activity, intent);
+            return;
+        }
         Rect bounds = new Rect(0, 0, HostDisplayManager.WIDTH, HostDisplayManager.HEIGHT);
         ActivityWindowInfo window = new ActivityWindowInfo();
         window.set(false, bounds, bounds);
@@ -309,7 +315,7 @@ public final class HostActivityLauncher {
         schedule(launch, new ResumeActivityItem(token, true, false));
     }
 
-    private static android.app.IActivityClientController activityClient() {
+    static android.app.IActivityClientController activityClient() {
         try {
             return android.app.ActivityTaskManager.getService().getActivityClientController();
         } catch (RemoteException e) {
@@ -595,6 +601,33 @@ public final class HostActivityLauncher {
                 schedule(next);
             }
         });
+    }
+
+    /** Product run: HostTask's transactions (on the main thread). */
+    static void scheduleItems(ClientTransactionItem... items) {
+        schedule(items);
+    }
+
+    static HostPackageManager packages() {
+        synchronized (LOCK) {
+            return packages;
+        }
+    }
+
+    static boolean interactive() {
+        synchronized (LOCK) {
+            return interactive;
+        }
+    }
+
+    /** Product run: the task's last activity was destroyed. */
+    static void taskEnded() {
+        synchronized (LOCK) {
+            if (!finished) {
+                state = "destroyed";
+                finished = true;
+            }
+        }
     }
 
     private static void schedule(ClientTransactionItem... items) {
@@ -959,6 +992,10 @@ public final class HostActivityLauncher {
 
     /** The desktop closed the window (WM_CLOSE): finish the resumed activity. */
     public static void windowCloseRequested() {
+        if (interactive()) {
+            HostTask.closeAll();
+            return;
+        }
         main.post(new Runnable() {
             @Override public void run() {
                 synchronized (LOCK) {
