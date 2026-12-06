@@ -1,0 +1,74 @@
+name: Research - user-mode FS base on Windows x64
+on:
+  push:
+    branches: [ccr-c55602af-jrd5ji-research-fsbase]
+    paths: ['tools/research/fsbase/**', '.github/workflows/research-fsbase.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Cross-build probe and AppContainer launcher (MinGW-w64)
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends gcc-mingw-w64-x86-64
+          mkdir -p out
+          x86_64-w64-mingw32-gcc -O1 -Wall -Wno-cast-function-type -static -o out/fsbase_probe.exe tools/research/fsbase/fsbase_probe.c
+          x86_64-w64-mingw32-gcc -O1 -Wall -static -municode -o out/appcontainer_run.exe tools/research/fsbase/appcontainer_run.c -luserenv -ladvapi32
+          x86_64-w64-mingw32-objdump -d out/fsbase_probe.exe | grep -E 'rdfsbase|wrfsbase|rdgsbase' | head
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: fsbase-probe-bin
+          path: out
+          if-no-files-found: error
+  run:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: fsbase-probe-bin
+          path: bin
+      - name: Run probe (normal and inside AppContainer)
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'fsbase'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          Copy-Item bin\*.exe $dir
+          New-Item -ItemType Directory -Force -Path results | Out-Null
+          $probe = Join-Path $dir 'fsbase_probe.exe'
+          $launcher = Join-Path $dir 'appcontainer_run.exe'
+          Get-CimInstance Win32_Processor | Select-Object Name, Manufacturer, NumberOfLogicalProcessors | Format-List
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber | Format-List
+
+          & $probe | Tee-Object -FilePath results\normal.json
+          "normal exit code: $LASTEXITCODE"
+          $n = $LASTEXITCODE
+          & $launcher $probe | Tee-Object -FilePath results\appcontainer.json
+          "appcontainer exit code: $LASTEXITCODE"
+          $a = $LASTEXITCODE
+          # Second normal run to check stability across processes.
+          & $probe | Tee-Object -FilePath results\normal-2.json
+          "normal-2 exit code: $LASTEXITCODE"
+          "exit codes: normal=$n appcontainer=$a" | Out-File results\exit-codes.txt
+          Write-Host "=== RESULT ${{ matrix.os }} normal ==="
+          Get-Content results\normal.json
+          Write-Host "=== RESULT ${{ matrix.os }} appcontainer ==="
+          Get-Content results\appcontainer.json
+          exit 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: fsbase-results-${{ matrix.os }}
+          path: results
