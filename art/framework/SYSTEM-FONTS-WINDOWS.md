@@ -51,6 +51,9 @@ in run 47564966973 at 1a3c5e0 (the full SystemFonts gate passed again):
   IllegalArgumentException instead of resolving to a different host directory.
 - The Windows test script removes the staged `runtime/system` directory after
   each run, so later engine runs never mount leftover unverified files.
-Known remaining items: native ART `CanonicalPath` and other native openers do
-not use the mount; canonicalizing a missing `/system` file can return a host
-path when the runtime directory was given as an 8.3 short name.
+Both items once left open are closed (run 47689106264 at 9b6a68f): ART's
+native `CanonicalPath` translates guest names through the same mounts and
+returns `/system` names in guest form, and canonicalizing a missing `/system`
+file resolves its nearest existing directory by handle (long names), so an 8.3
+spelling of the runtime directory no longer leaks a host path. The product run
+requires both canonical names from inside the app on every run.

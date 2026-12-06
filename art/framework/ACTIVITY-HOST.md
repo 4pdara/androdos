@@ -244,6 +244,19 @@ in `docs/validation` once `app_probe` passes on Windows 2022 and 2025.
   composites it into its activity's window: dim behind, then premultiplied
   alpha. Touches go to the topmost modal child, or the child under the
   pointer. Keys go to the focused window.
+- **One focused window.** As the input dispatcher has one focused window, the
+  window thread keeps the window the window manager focused (the top window,
+  focused when it first draws) as the only one with input focus. Windows'
+  focus between the app's own desktop windows never moves it (a covered
+  activity whose dialog closes must not take it back); leaving the app and
+  returning is reported for the focused window, and when the focused window
+  goes, the app's topmost visible window gets focus.
+- **Network (A7).** Sockets, DNS and HTTPS from Java (`owned_sockets.cpp`
+  over Winsock; Conscrypt engine sockets for TLS; Android's CA certificates
+  under `runtime/etc/security/cacerts`). The app reaches the network only when
+  `run-app --internet` gives its AppContainer the `internetClient`
+  capability. PlainSocketImpl closes a socket by `dup2`-ing a shut-down
+  `socketpair` end over it: both are in-process. Qualified in run 47689106264.
 - **Other services real apps needed:** `FileObserver` (ReadDirectoryChangesW),
   `trust` and `notification` (no Android lock screen; notifications not shown
   yet), the PathParser and AnimatedVectorDrawable JNI, BinderInternal

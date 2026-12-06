@@ -1,0 +1,144 @@
+{
+  "run": 47689106264,
+  "commit": "9b6a68f",
+  "date": "2026-12-06",
+  "step": "A7 network from Java: DNS, TCP and HTTPS (Conscrypt) inside the AppContainer",
+  "hosts": {
+    "windows-2022": {
+      "product_runs": [
+        {
+          "run": 1,
+          "exit": 0,
+          "saved": "clicks=1",
+          "network": "error=java.net.UnknownHostException: Unable to resolve host \"example.com\": hostname nor servname provided, or not known",
+          "network_progress": null,
+          "paths": "existing=/system/etc/fonts.xml missing=/system/etc/androdos-missing/none.txt",
+          "short_name_spelling": true,
+          "runtime_directory": "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\AndroDos product שלום\\com.androdos.resourcefixture\\runtime",
+          "internet_capability": false,
+          "appcontainer": 1,
+          "host_read": -5,
+          "profile_sid": "S-1-15-2-656226997-1334449971-2429721926-223575286-952996268-954456825-3439928772"
+        },
+        {
+          "run": 2,
+          "exit": 0,
+          "saved": "clicks=2",
+          "network": "dns=2 tcp=HTTP/1.1 200 OK https=200 body=example cipher=TLS_CHACHA20_POLY1305_SHA256",
+          "network_progress": "dns=2 tcp=HTTP/1.1 200 OK https-response=200",
+          "paths": "existing=/system/etc/fonts.xml missing=/system/etc/androdos-missing/none.txt",
+          "short_name_spelling": true,
+          "runtime_directory": "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\AndroDos product שלום\\com.androdos.resourcefixture\\runtime",
+          "internet_capability": true,
+          "appcontainer": 1,
+          "host_read": -5,
+          "profile_sid": "S-1-15-2-656226997-1334449971-2429721926-223575286-952996268-954456825-3439928772"
+        },
+        {
+          "run": 3,
+          "exit": 0,
+          "saved": "clicks=3",
+          "network": "dns=2 tcp=HTTP/1.1 200 OK https=200 body=example cipher=TLS_CHACHA20_POLY1305_SHA256",
+          "network_progress": "dns=2 tcp=HTTP/1.1 200 OK https-response=200",
+          "paths": "existing=/system/etc/fonts.xml missing=/system/etc/androdos-missing/none.txt",
+          "short_name_spelling": true,
+          "runtime_directory": "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\AndroDos product שלום\\com.androdos.resourcefixture\\runtime",
+          "internet_capability": true,
+          "appcontainer": 1,
+          "host_read": -5,
+          "profile_sid": "S-1-15-2-656226997-1334449971-2429721926-223575286-952996268-954456825-3439928772"
+        }
+      ],
+      "framework_report_passed": true,
+      "ui_verified": true,
+      "product_run_verified": true,
+      "database_rows": [
+        {
+          "database_rows": [
+            [
+              1,
+              "לחיצה 1"
+            ],
+            [
+              2,
+              "לחיצה 2"
+            ],
+            [
+              3,
+              "לחיצה 3"
+            ]
+          ]
+        }
+      ]
+    },
+    "windows-2025": {
+      "product_runs": [
+        {
+          "run": 1,
+          "exit": 0,
+          "saved": "clicks=1",
+          "network": "error=java.net.UnknownHostException: Unable to resolve host \"example.com\": hostname nor servname provided, or not known",
+          "network_progress": null,
+          "paths": "existing=/system/etc/fonts.xml missing=/system/etc/androdos-missing/none.txt",
+          "short_name_spelling": true,
+          "runtime_directory": "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\AndroDos product שלום\\com.androdos.resourcefixture\\runtime",
+          "internet_capability": false,
+          "appcontainer": 1,
+          "host_read": -5,
+          "profile_sid": "S-1-15-2-656226997-1334449971-2429721926-223575286-952996268-954456825-3439928772"
+        },
+        {
+          "run": 2,
+          "exit": 0,
+          "saved": "clicks=2",
+          "network": "dns=2 tcp=HTTP/1.1 200 OK https=200 body=example cipher=TLS_CHACHA20_POLY1305_SHA256",
+          "network_progress": "dns=2 tcp=HTTP/1.1 200 OK https-response=200",
+          "paths": "existing=/system/etc/fonts.xml missing=/system/etc/androdos-missing/none.txt",
+          "short_name_spelling": true,
+          "runtime_directory": "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\AndroDos product שלום\\com.androdos.resourcefixture\\runtime",
+          "internet_capability": true,
+          "appcontainer": 1,
+          "host_read": -5,
+          "profile_sid": "S-1-15-2-656226997-1334449971-2429721926-223575286-952996268-954456825-3439928772"
+        },
+        {
+          "run": 3,
+          "exit": 0,
+          "saved": "clicks=3",
+          "network": "dns=2 tcp=HTTP/1.1 200 OK https=200 body=example cipher=TLS_CHACHA20_POLY1305_SHA256",
+          "network_progress": "dns=2 tcp=HTTP/1.1 200 OK https-response=200",
+          "paths": "existing=/system/etc/fonts.xml missing=/system/etc/androdos-missing/none.txt",
+          "short_name_spelling": true,
+          "runtime_directory": "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\AndroDos product שלום\\com.androdos.resourcefixture\\runtime",
+          "internet_capability": true,
+          "appcontainer": 1,
+          "host_read": -5,
+          "profile_sid": "S-1-15-2-656226997-1334449971-2429721926-223575286-952996268-954456825-3439928772"
+        }
+      ],
+      "framework_report_passed": true,
+      "ui_verified": true,
+      "product_run_verified": true,
+      "database_rows": [
+        {
+          "database_rows": [
+            [
+              1,
+              "לחיצה 1"
+            ],
+            [
+              2,
+              "לחיצה 2"
+            ],
+            [
+              3,
+              "לחיצה 3"
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  "security_canonical_paths": "java.io.File canonical names under /system stay guest names for an existing and a missing file in every run, with the runtime directory under the 8.3-spelled temp directory (RUNNER~1)",
+  "limits": "Markor (app step) failed in this run: editor focus (fixed in the next commit). WebView and media not yet."
+}

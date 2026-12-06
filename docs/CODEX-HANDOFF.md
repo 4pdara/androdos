@@ -94,6 +94,29 @@ setup. Do not reopen the direction without the owner.
   FileObserver, trust/notification services, the AnimatedVectorDrawable and
   PathParser JNI, and `/storage/emulated/0` as a guest mount. Hebrew weight fixed
   (9d3de21, verified in run 47678011667). Open: a real Windows reboot, a CJK font.
+- **A7 first part (network from Java) is qualified** (run 47689106264 at
+  9b6a68f, `docs/validation/windows-network-https-2026-12-06.json`): in the
+  product run, the fixture app inside its AppContainer resolves DNS
+  (GetAddrInfoW), connects TCP (`java.net.Socket`, HTTP/1.1 200) and fetches
+  `https://example.com/` through `HttpsURLConnection` with TLS by Conscrypt
+  (BoringSSL, Android's CA certificates, `TLS_CHACHA20_POLY1305_SHA256`) on
+  Windows 2022 and 2025. Run 1 has no `internetClient` capability and Windows
+  refuses DNS; runs 2-3 (`run-app --internet`) succeed. Built for it:
+  `art/windows/java/owned_sockets.cpp` (Linux socket calls over Winsock,
+  errno/EAI translation, in-process `socketpair` and `dup2` for
+  PlainSocketImpl's close marker, fdsan tags per descriptor number,
+  `gai_strerror`), and the VM's thread CPU time through the calling thread's
+  pseudo-handle (CheckJNI times `Get*Critical`; Java-started threads have no
+  pthread handle). Next in A7: WebView and media.
+- **Security items closed** (same run): `java.io.File` canonical names of
+  `/system` files stay guest names for existing and missing files with the
+  runtime under the 8.3 spelling `RUNNER~1` (a missing file resolves through
+  its nearest existing directory by handle), and ART's native `CanonicalPath`
+  translates guest names through the same mounts (`art/windows/vm/file_platform.cpp`).
+- **Markor after these changes**: in run 47689106264 the editor never got
+  input focus (MainActivity's closing dialog gave input focus back to the
+  covered activity's window); the window thread now keeps one focused window,
+  the window manager's top window (e4f2530, verification run 47691951114).
 - **Markor runs on Windows** (run 47660520600 at 193b43b, the whole run
   green on 2022/2025, `docs/validation/windows-markor-first-run-2026-12-06.json`
   with the screenshot): the published F-Droid Markor 164 reaches its

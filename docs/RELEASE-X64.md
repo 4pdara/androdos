@@ -79,7 +79,7 @@ Each needs a design document and a first Windows acceptance before M2 can pass.
 | A4: NDK syscall layer | Decide and design how app `.so` files reach the OS: bionic built against an AndroDos syscall table (futex, mmap, epoll, signals, `/proc` subset), not raw Linux syscalls. | An NDK library using pthreads, mmap and files runs from a Java APK through `System.loadLibrary` |
 | A5: GPU | GLES through ANGLE/D3D11 for HWUI and apps (CPU raster remains the fallback). | HWUI GPU pipeline draws a frame on Windows |
 | A6: Performance | ART JIT or AOT (dex2oat) on Windows x64 instead of the switch interpreter only. | Measured startup/frame time for the app matrix |
-| A7: Network, WebView, media | Sockets/DNS/TLS through Windows, then WebView and codecs. | HTTPS request from Java; later Nextcloud/NewPipe flows |
+| A7: Network, WebView, media | Sockets/DNS/TLS through Windows, then WebView and codecs. | HTTPS request from Java; later Nextcloud/NewPipe flows. First part qualified (run 47689106264): DNS, TCP and HTTPS (Conscrypt, Android CA certificates) from Java inside the AppContainer on 2022/2025, refused without the internetClient capability. WebView and media open |
 | A8: ARM-only apps, Google services | Separate decisions; unchanged from the sections above. | — |
 
 Order: finish SystemFonts, then A1 → A2 → A3 (this is M2 with Markor), then A7,
@@ -100,3 +100,10 @@ second run (writable files in the app's data directory only, by the
 AppContainer ACL).
 The manager no longer depends on any third-party engine: it verifies APK
 signatures itself and can export a redacted problem report per app.
+
+State on 6 December (night): A7's first part passed on Windows 2022/2025 in run
+47689106264 at 9b6a68f: sockets, DNS and HTTPS through Conscrypt from Java in
+the AppContainer (`docs/validation/windows-network-https-2026-12-06.json`).
+The open security items are closed in the same run: canonical `/system` names
+with an 8.3-spelled runtime directory, and ART's native `CanonicalPath`
+through the guest mounts.
