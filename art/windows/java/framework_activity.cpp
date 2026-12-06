@@ -47,7 +47,10 @@ void report(JNIEnv* env,jclass launcher) {
 // Framework failures are reported through the markers above.
 bool AndroDosRegisterHostCompositor(JNIEnv*);
 
-bool AndroDosRunActivityHost(JNIEnv* env,const char* apk,bool present_windows,bool* lifecycle) {
+// mode 1: lifecycle (A1); 2: windows and input (A2); 3: windows and the
+// restore check of a second run over the same app data (A3).
+bool AndroDosRunActivityHost(JNIEnv* env,const char* apk,int mode,bool* lifecycle) {
+    const bool present_windows=mode>=2;
     *lifecycle=false;
 #define ACTIVITY_CHECK(value) do {if(!(value)){failed(env,__LINE__);if(launcher)report(env,launcher);return true;}}while(false)
     jclass launcher=nullptr;
@@ -56,6 +59,10 @@ bool AndroDosRunActivityHost(JNIEnv* env,const char* apk,bool present_windows,bo
     if(!launcher){failed(env,__LINE__);return false;}
     // The host window manager reads back each window's first frame (A2).
     if(present_windows && !AndroDosRegisterHostCompositor(env)){failed(env,__LINE__);return false;}
+    if(mode==3) {
+        auto restore=env->GetStaticMethodID(launcher,"setRestoreCheck","(Z)V");ACTIVITY_CHECK(restore);
+        jvalue on[1]{};on[0].z=JNI_TRUE;env->CallStaticVoidMethodA(launcher,restore,on);ACTIVITY_CHECK(!env->ExceptionCheck());
+    }
     auto prepare=env->GetStaticMethodID(launcher,"prepare","(Ljava/lang/String;Ljava/lang/String;Z)V");ACTIVITY_CHECK(prepare);
     auto finished=env->GetStaticMethodID(launcher,"finished","()Z");ACTIVITY_CHECK(finished);
     // ANDROID_DATA (../first) is the engine's per-app writable directory.
@@ -113,6 +120,12 @@ bool AndroDosRunActivityHost(JNIEnv* env,const char* apk,bool present_windows,bo
         auto text_method=env->GetStaticMethodID(launcher,"windowTextVerified","()Z");ACTIVITY_CHECK(text_method);
         const bool typed=env->CallStaticBooleanMethodA(launcher,text_method,nullptr);ACTIVITY_CHECK(!env->ExceptionCheck());
         if(typed)stage("Original-window-Hebrew-text-typed");
+    }
+    if(mode==3) {
+        // A3: the app restarted over its saved data shows the saved state.
+        auto restored_method=env->GetStaticMethodID(launcher,"restoreVerified","()Z");ACTIVITY_CHECK(restored_method);
+        const bool restored=env->CallStaticBooleanMethodA(launcher,restored_method,nullptr);ACTIVITY_CHECK(!env->ExceptionCheck());
+        if(restored)stage("Original-app-state-restored");
     }
     // Quit the Framework's other Looper threads so DestroyJavaVM does not wait
     // for them; any non-daemon thread left is reported.

@@ -99,6 +99,10 @@ public final class HostActivityLauncher {
     private static String typedText;
     private static int[] typedFrame;
     private static int[] typedWindow;
+    // A3: the second run of the same app checks the state the first saved.
+    private static boolean restoreCheck;
+    private static boolean restoredOk;
+    private static String restored;
 
     private HostActivityLauncher() {}
 
@@ -309,7 +313,7 @@ public final class HostActivityLauncher {
                 // The window drew before the activity reported resumed.
                 main.post(new Runnable() {
                     @Override public void run() {
-                        click(layer);
+                        afterFirstFrame(layer);
                     }
                 });
                 return;
@@ -359,9 +363,66 @@ public final class HostActivityLauncher {
             // Posted: the click starts after the draw that reported this frame.
             main.post(new Runnable() {
                 @Override public void run() {
-                    click(layer);
+                    afterFirstFrame(layer);
                 }
             });
+        }
+    }
+
+    /** Selects the restore check (A3, second run) instead of the input checks. */
+    public static void setRestoreCheck(boolean check) {
+        synchronized (LOCK) {
+            restoreCheck = check;
+        }
+    }
+
+    private static void afterFirstFrame(android.view.SurfaceControl layer) {
+        boolean restore;
+        synchronized (LOCK) {
+            restore = restoreCheck;
+        }
+        if (restore) {
+            verifyRestored();
+        } else {
+            click(layer);
+        }
+    }
+
+    /**
+     * A3: the app, started again with the same data, shows the click count
+     * the previous run saved: its greeting, its SharedPreferences and its
+     * private file, read through the app's own context.
+     */
+    private static void verifyRestored() {
+        Activity a;
+        synchronized (LOCK) {
+            a = resumedActivity;
+        }
+        String pkg = a.getPackageName();
+        int greetingId = a.getResources().getIdentifier("greeting", "id", pkg);
+        int counterId = a.getResources().getIdentifier("counter", "string", pkg);
+        android.view.View view = greetingId != 0 ? a.findViewById(greetingId) : null;
+        String text = view instanceof android.widget.TextView ? String.valueOf(((android.widget.TextView) view).getText()) : null;
+        int prefs = a.getSharedPreferences("state", android.content.Context.MODE_PRIVATE).getInt("clicks", -1);
+        String file;
+        try (java.io.FileInputStream in = a.openFileInput("clicks.txt")) {
+            file = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (java.io.IOException e) {
+            file = "error: " + e;
+        }
+        String expected = counterId != 0 ? a.getString(counterId, 1) : null;
+        synchronized (LOCK) {
+            restored = "text=" + text + " prefs=" + prefs + " file=" + file;
+            restoredOk = expected != null && expected.equals(text) && prefs == 1 && "clicks=1".equals(file);
+        }
+        HostLog.record("launcher.restored " + restored);
+        pause();
+    }
+
+    /** A3 acceptance: the restored state matched what the first run saved. */
+    public static boolean restoreVerified() {
+        synchronized (LOCK) {
+            return restoreCheck && restoredOk && finished && failure == null && "destroyed".equals(state);
         }
     }
 

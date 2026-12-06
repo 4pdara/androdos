@@ -7,11 +7,19 @@ public final class ResourceActivity extends android.app.Activity {
     public static int greetingResourceId() { return R.string.greeting; }
     @Override public void onCreate(android.os.Bundle state) {
         super.onCreate(state);
+        // App state that must survive closing and restarting: the click count
+        // in SharedPreferences and in a private file.
+        final android.content.SharedPreferences prefs = getSharedPreferences("state", MODE_PRIVATE);
+        clicks = prefs.getInt("clicks", 0);
         android.widget.LinearLayout root = new android.widget.LinearLayout(this);
         root.setOrientation(android.widget.LinearLayout.VERTICAL);
         final android.widget.TextView greeting = new android.widget.TextView(this);
         greeting.setId(R.id.greeting);
-        greeting.setText(R.string.greeting);
+        if (clicks > 0) {
+            greeting.setText(getString(R.string.counter, clicks));
+        } else {
+            greeting.setText(R.string.greeting);
+        }
         android.widget.Button increment = new android.widget.Button(this);
         increment.setId(R.id.increment);
         increment.setText(R.string.increment);
@@ -19,6 +27,12 @@ public final class ResourceActivity extends android.app.Activity {
             @Override public void onClick(android.view.View view) {
                 ++clicks;
                 greeting.setText(getString(R.string.counter, clicks));
+                prefs.edit().putInt("clicks", clicks).commit();
+                try (java.io.FileOutputStream out = openFileOutput("clicks.txt", MODE_PRIVATE)) {
+                    out.write(("clicks=" + clicks).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                } catch (java.io.IOException e) {
+                    throw new RuntimeException(e);
+                }
             }
         });
         // A text field for typed (Hebrew) text from the input method.

@@ -192,6 +192,20 @@ def main():
             require(window_proof['ui_verified'] is False and window_proof['ordinary_apk_supported'] is False,'Window host claimed an ordinary APK UI')
             require(window_proof['appcontainer']==1 and window_proof['host_read']==window_proof['peer_read']==-5 and window_proof['unlisted_handle_exposed']==0,'Window host isolation failed')
             result['window_click_verified']=True;save()
+            # A3 diagnostic: the app runs twice in one AppContainer profile over
+            # the same data directory; the first run's click saves state
+            # (SharedPreferences and a private file), the second must show it.
+            # Recorded, not yet required.
+            env=dict(os.environ,ANDRODOS_ACTIVITY_HOST='3')
+            try:
+                proc=subprocess.run(args,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=480,env=env)
+                persistence={'exit':proc.returncode,'lines':[l for l in proc.stderr.splitlines() if l.startswith(('ANDRODOS_ACTIVITY_STAGE','ANDRODOS_ACTIVITY_RESULT','ANDRODOS_PERSISTENCE'))]}
+                (out/'persistence-host.stderr.log').write_text('\n'.join(l for l in proc.stderr.splitlines() if not l.startswith('ANDRODOS_WINDOW_FRAME_BMP='))+'\n',encoding='utf-8')
+                (out/'persistence-host.stdout.log').write_text(proc.stdout,encoding='utf-8')
+            except subprocess.TimeoutExpired:
+                persistence={'exit':None,'timeout':True,'lines':[]}
+            result['persistence_diagnostic']=persistence;save()
+            print(json.dumps({'persistence_diagnostic':persistence}),flush=True)
         result['passed']=True
     except BaseException as e:result['error']=str(e);raise
     finally:

@@ -490,6 +490,10 @@ static std::wstring quote(const std::wstring& text) {
     }
     result.append(slashes * 2, L'\\'); return result + L"\"";
 }
+// The activity-host mode for the next Java child: 0 forwards the controller's
+// ANDRODOS_ACTIVITY_HOST (1 or 2); a runner sets 2 or 3 explicitly for the
+// two runs of the persistence check (A3).
+static wchar_t activity_mode_override = 0;
 static std::vector<wchar_t> environment(const fs::path& temporary, bool positive_control, bool java = false, bool resources = false) {
     std::vector<std::wstring> entries;
     for (const auto name : {L"SystemRoot", L"windir", L"SystemDrive", L"USERPROFILE", L"LOCALAPPDATA", L"APPDATA"}) {
@@ -506,12 +510,14 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         entries.push_back(L"ANDROID_I18N_ROOT=i18n"); entries.push_back(L"ANDROID_TZDATA_ROOT=tzdata");
         entries.push_back(L"ANDROID_DATA=../first"); entries.push_back(L"ICU_DATA=icu");
         if (resources) entries.push_back(L"ANDRODOS_FRAMEWORK_RESOURCES=1");
-        // Activity host (A1/A2): only the exact values 1 or 2 from the
-        // controller are forwarded, and only together with the resource JNI.
-        // 1 runs the lifecycle gate; 2 also presents windows (A2 diagnostic).
+        // Activity host (A1/A2/A3): only the exact values 1 or 2 from the
+        // controller, or the runner's explicit 2 or 3, are forwarded, and only
+        // together with the resource JNI. 1 runs the lifecycle gate; 2 also
+        // presents windows and checks input; 3 checks restored app data.
         wchar_t activity[2]{};
-        if (resources && GetEnvironmentVariableW(L"ANDRODOS_ACTIVITY_HOST", activity, 2) == 1 && (activity[0] == L'1' || activity[0] == L'2'))
-            entries.push_back(std::wstring(L"ANDRODOS_ACTIVITY_HOST=") + activity[0]);
+        if (activity_mode_override == L'2' || activity_mode_override == L'3') activity[0] = activity_mode_override;
+        else if (GetEnvironmentVariableW(L"ANDRODOS_ACTIVITY_HOST", activity, 2) != 1 || (activity[0] != L'1' && activity[0] != L'2')) activity[0] = 0;
+        if (resources && activity[0]) entries.push_back(std::wstring(L"ANDRODOS_ACTIVITY_HOST=") + activity[0]);
     }
     // Only the native positive control receives this synthetic value. Never
     // copy the controller's full environment into a guest process.
@@ -613,12 +619,12 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     Handle process(info.hProcess), thread(info.hThread);
     write.reset(); input.reset(); error_write.reset(); output_write.reset();
     std::unique_ptr<ReportDrain<>> drain;
-    std::unique_ptr<ReportDrain<1048576>> diagnostics;
+    std::unique_ptr<ReportDrain<4194304>> diagnostics;
     try {
         require(AssignProcessToJobObject(job.get(), process.get()) != FALSE, "Assign child job");
         if (process_sid(process.get()) != expected) throw std::runtime_error("Parent token inspection rejected child identity");
         drain = std::make_unique<ReportDrain<>>(read.get());
-        if (java) diagnostics = std::make_unique<ReportDrain<1048576>>(error_read.get());
+        if (java) diagnostics = std::make_unique<ReportDrain<4194304>>(error_read.get());
         require(ResumeThread(thread.get()) != DWORD(-1), "Resume child");
         const auto wait = WaitForSingleObject(process.get(), java ? 120000 : 15000);
         if (wait != WAIT_OBJECT_0) throw std::runtime_error("Native engine child timed out");
@@ -768,7 +774,21 @@ int art_java_test(const std::wstring& runtime_input, const std::wstring& apk_inp
     Handle unlisted(CreateFileW(host.c_str(), GENERIC_READ, FILE_SHARE_READ, &inheritable, OPEN_EXISTING, 0, nullptr));
     require(static_cast<bool>(unlisted), "Create ART unlisted handle control");
     const auto control = run_child(exe, apk, own, host, peer, nullptr, unlisted.get());
+    // A3 (ANDRODOS_ACTIVITY_HOST=3): the app runs twice in the same
+    // AppContainer profile over the same data directory. The first run (the
+    // window and input checks) saves state; the second checks it restored.
+    wchar_t persistence[2]{};
+    const bool persistence_check = framework_probe && GetEnvironmentVariableW(L"ANDRODOS_ACTIVITY_HOST", persistence, 2) == 1 && persistence[0] == L'3';
+    bool first_run_passed = true;
+    if (persistence_check) {
+        activity_mode_override = L'2';
+        const auto saving = run_child(exe, apk, own, host, peer, &first, unlisted.get(), false, true);
+        first_run_passed = saving.appcontainer == 1 && saving.framework.vm_destroyed == 1 && saving.framework.lifecycle_called == 1 && saving.framework.failure_line == 0;
+        std::cerr << "ANDRODOS_PERSISTENCE_FIRST_RUN=" << (first_run_passed ? "passed" : "failed") << "\n";
+        activity_mode_override = L'3';
+    }
     const auto report = run_child(exe, apk, own, host, peer, &first, unlisted.get(), false, true);
+    activity_mode_override = 0;
     if (framework_probe) {
         const auto& f = report.framework;
         const bool passed = control.appcontainer == 0 && control.result.host_read > 0 && control.result.peer_read > 0 &&
@@ -776,7 +796,8 @@ int art_java_test(const std::wstring& runtime_input, const std::wstring& apk_inp
             report.unlisted_handle_exposed == 0 && report.secret_environment_exposed == 0 &&
             report.result.host_read == -ERROR_ACCESS_DENIED && report.result.peer_read == -ERROR_ACCESS_DENIED &&
             f.version == ADR_FRAMEWORK_PROBE_VERSION && f.appcontainer == 1 && f.vm_created == 1 &&
-            f.activity_class_resolved == 1 && f.apk_class_resolved == 1 && f.activity_constructed == 1 && f.vm_destroyed == 1 && f.failure_line == 0;
+            f.activity_class_resolved == 1 && f.apk_class_resolved == 1 && f.activity_constructed == 1 && f.vm_destroyed == 1 && f.failure_line == 0 &&
+            first_run_passed;
         first.remove(); second.remove(); unlisted.reset(); fs::remove_all(root);
         std::cout << "{\"passed\":" << (passed ? "true" : "false") << ",\"component_probe\":true,\"windows_runtime\":true,\"architecture\":\"x64\""
             << ",\"independent_engine\":true,\"uses_external_compatibility_engine\":false,\"appcontainer\":" << report.appcontainer
