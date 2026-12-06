@@ -144,7 +144,10 @@ unsigned long CurrentStackBounds(StackBounds* bounds) noexcept {
 
 unsigned long ThreadCpuNanoseconds(pthread_t thread, uint64_t* value) noexcept {
     if (value == nullptr) return ERROR_INVALID_PARAMETER;
-    HANDLE handle = pthread_gethandle(thread);
+    // Threads winpthreads did not start (attached Java threads) have no
+    // pthread handle; the calling thread is always its own pseudo-handle
+    // (CheckJNI times Get*Critical regions on the calling thread).
+    HANDLE handle = pthread_equal(thread, pthread_self()) ? GetCurrentThread() : pthread_gethandle(thread);
     if (handle == nullptr) return ERROR_INVALID_HANDLE;
     FILETIME created{}, exited{}, kernel{}, user{};
     if (!GetThreadTimes(handle, &created, &exited, &kernel, &user)) return GetLastError();
