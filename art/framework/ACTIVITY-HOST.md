@@ -145,3 +145,51 @@ generated default result and is logged as unsupported.
 - Multi-process apps (`android:process`) and cross-app Binder are out of scope
   for A1; they need either several engine processes with a real IPC channel or
   a refusal.
+
+## Product run (A3: `run-app`)
+
+The qualification modes (1-3) drive the signed fixture through fixed steps.
+The product run lets the user run an APK in a window:
+
+```
+AndroDos.Engine.exe run-app RUNTIME APK FRAMEWORK.jar FRAMEWORK_SHA256 DATA_ROOT APP_ID
+```
+
+- **Profile.** Each app gets its own AppContainer profile,
+  `AndroDos.App.<APP_ID>`. It is created on the first run and kept. The SID is
+  derived from the name (`DeriveAppContainerSidFromAppContainerName`), so it
+  is the same in every run, after a Windows restart, and even if the profile
+  registration is deleted and created again.
+- **Data.** `DATA_ROOT/<APP_ID>/first` is the app's data directory
+  (`ANDROID_DATA`; the app's `dataDir` is `first/app`). It is created once and
+  writable only by the user and the app's SID. Files, SharedPreferences and
+  SQLite databases there survive the app's exit, later runs and restarts.
+- **Runtime.** The ART runtime, `framework.jar`, the host services and the APK
+  (`app.apk`) are staged read-only for the run and removed after it. The
+  Framework is checked against its audited SHA-256.
+- **Process.** The child runs in the profile with a job object (2 GB, one
+  process, killed with the controller). It has no time limit. Diagnostics
+  stream to the controller's stderr.
+- **Inside.** `AndroDosArtVmRunApp` prepares the process the way the zygote
+  prepares an app: Framework natives, main Looper, Binder, host services,
+  system assets and the preinstalled font map. It runs no fixture checks. The
+  activity host's mode 4 runs the launcher Activity with its windows and no
+  test steps or timeout, until the user closes the window. That finishes the
+  Activity through the original pause/stop/destroy.
+- **Result.** One JSON line on stdout: `passed`, the profile and SID, whether
+  the profile and data already existed, isolation (`host_read` of a user file
+  next to the data must be access denied), and `app_ran_and_closed`.
+
+Not yet: APK signature verification before a run (M6 installer), external
+storage, several Activities or processes, and an app's own `finish()` or
+back key ending the run.
+
+Acceptance (CI, both Windows versions): three separate `run-app` processes for
+the fixture are driven from outside, as a user would. A medium-integrity
+process finds the window, clicks it with window messages, reads it back with
+`PrintWindow` and closes it. Each click saves count N to SharedPreferences, a
+private file and an SQLite row. Run 2 must start showing the restored count
+and save 2. Run 3 starts after the profile registration was deleted and must
+save 3 with the same SID. Python's own SQLite then reads the database. A real
+reboot is not possible on a hosted runner; what survives is only what a
+reboot leaves (files with their ACLs and the name the SID is derived from).
