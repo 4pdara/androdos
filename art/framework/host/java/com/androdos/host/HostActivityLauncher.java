@@ -697,6 +697,21 @@ public final class HostActivityLauncher {
                 t.join(2000);
             }
         }
+        // Idle executor threads (AsyncTask's pool keeps one for 30 seconds)
+        // end by themselves: wait for them, up to 40 seconds in all.
+        long deadline = android.os.SystemClock.uptimeMillis() + 40_000;
+        for (java.util.Map.Entry<Thread, StackTraceElement[]> e : Thread.getAllStackTraces().entrySet()) {
+            Thread t = e.getKey();
+            if (t != self && t.isAlive() && !t.isDaemon()) {
+                // Reported after the host-call list, so straight to the diagnostics.
+                System.err.println("ANDRODOS_ACTIVITY_THREAD_WAIT=" + t.getName() + " at "
+                        + java.util.Arrays.toString(e.getValue()));
+                long wait = deadline - android.os.SystemClock.uptimeMillis();
+                if (wait > 0) {
+                    t.join(wait);
+                }
+            }
+        }
         for (Thread t : Thread.getAllStackTraces().keySet()) {
             if (t != self && t.isAlive() && !t.isDaemon()) {
                 left.add(t.getName());
