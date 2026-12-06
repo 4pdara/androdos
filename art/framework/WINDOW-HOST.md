@@ -1,0 +1,84 @@
+# A2: Android windows on Windows (design)
+
+Status: design. A1's activity diagnostic reaches the original
+`ViewRootImpl` through `handleResumeActivity` → `WindowManagerGlobal.addView`
+with the host services of `art/framework/host/java`. This document fixes how
+A2 presents those windows and delivers input, keeping the app side original.
+
+## Principle
+
+The app process runs the original `ViewRootImpl`, `Choreographer`,
+`Surface`, `SurfaceControl` and `InputEventReceiver` Java code. AndroDos
+replaces only the system side a device would provide: the window manager
+(`HostWindowManager`/`HostWindowSession`), SurfaceFlinger (the compositor
+model in `art/windows/java/framework_surface.cpp`), the vsync source
+(`framework_display.cpp`) and the input dispatcher. Each window is one Win32
+top-level window owned by the engine inside the app's AppContainer.
+
+## Rendering: software first
+
+`ThreadedRenderer.sRendererEnabled` is false (A1 policy until A5), so the
+original `ViewRootImpl.drawSoftware` path draws:
+
+1. `Surface.lockCanvas(dirty)` → native lock returns a Canvas over a Bitmap
+   backed by the window's current buffer. The buffer is a 32-bit BGRA DIB
+   section owned by the layer, sized from the relayout result.
+2. Views draw with the original Canvas/Paint/Skia CPU raster already qualified
+   (`CPU-GRAPHICS.md`, `JAVA-CANVAS-WINDOWS-VALIDATION.md`).
+3. `Surface.unlockCanvasAndPost` → the buffer is queued to the layer; the
+   compositor presents it to the Win32 window (`BitBlt`/`UpdateLayeredWindow`
+   on the window thread). Dirty regions limit the copy.
+
+A5 replaces step 3 with HWUI on ANGLE/D3D11 without changing the app side.
+
+## Window session (`HostWindowSession`)
+
+- `addToDisplayAsUser`: creates the Win32 window (hidden until the first
+  frame), the root layer and an input channel pair; returns `ADD_OKAY`, the
+  client end of the channel, and insets/frames for the one display.
+- `relayout`: sizes the layer to the requested frame, returns the window
+  frame, a valid `SurfaceControl` for the layer and the configuration; the
+  first relayout with `VISIBLE` shows the Win32 window.
+- `finishDrawing`: completes the first frame (window shown).
+- `remove`: destroys the window, layer and channel.
+Window size changes from the user (resize, maximize) come back as
+`IWindow.resized` with new frames, as on a device.
+
+## Frame clock
+
+`DisplayEventReceiver.nativeScheduleVsync` arms one vsync for the receiver's
+Looper. A per-process clock (a waitable timer at the display refresh rate,
+aligned to `System.nanoTime`) posts the vsync to that Looper's MessageQueue,
+where the original `dispatchVsync` runs `Choreographer.doFrame`. One
+requested vsync yields one delivery, as with SurfaceFlinger.
+
+## Input
+
+`InputChannel.openInputChannelPair` creates an in-process pair (a lock-free
+queue plus a Windows event per end). The window thread translates Win32
+messages and sends them through the server end:
+
+- mouse and touch (`WM_POINTER*`, `WM_MOUSE*`) → `MotionEvent`
+  (ACTION_DOWN/MOVE/UP, hover, scroll), in window coordinates scaled by the
+  display density;
+- keys (`WM_KEYDOWN/UP`, `WM_SYSKEY*`) → `KeyEvent` with Android key codes and
+  meta state;
+- text and IME (`WM_IME_*`, TSF later) → committed text through the app's
+  `InputConnection` via `HostInputMethodManager`, so Hebrew typed with the
+  Windows keyboard layout reaches the app as text, not as key guesses.
+
+`InputEventReceiver.nativeInit` registers the client end with the receiver's
+MessageQueue; the queue's Windows event wakes the Looper (the qualified
+`framework_queue.cpp` wait) and the original `dispatchInputEvent` runs.
+`finishInputEvent` acknowledges each event back to the dispatcher.
+
+## Acceptance (Windows 2022 and 2025)
+
+- The signed `ResourceActivity` window appears with its text and button drawn
+  by the original View code; pixels are read back from the window buffer and
+  compared with a reference.
+- A synthesized click on the button runs its original `OnClickListener` and
+  the redrawn counter text is read back.
+- Typed Hebrew text reaches an `EditText` through the input method path.
+- Close → `onPause`, `onStop`, `onDestroy`; the Win32 window and all layers,
+  buffers and channels are released.
