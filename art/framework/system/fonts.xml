@@ -1,12 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- AndroDos two-font qualification profile. Font bytes and licenses are pinned
-     in font-data.lock.json. This is not the complete Android system font set. -->
+     in font-data.lock.json. This is not the complete Android system font set.
+     Both fonts are variable ([wdth,wght]); as Android's fonts.xml does, each
+     instance names its weight axis (NotoSansHebrew's default instance is
+     Thin, wght 100). -->
 <familyset version="23">
     <family name="sans-serif">
-        <font weight="400" style="normal">Roboto.ttf</font>
+        <font weight="400" style="normal">Roboto.ttf
+            <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="700" style="normal">Roboto.ttf
+            <axis tag="wght" stylevalue="700" />
+        </font>
     </family>
     <family lang="he">
-        <font weight="400" style="normal">NotoSansHebrew.ttf</font>
+        <font weight="400" style="normal">NotoSansHebrew.ttf
+            <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="700" style="normal">NotoSansHebrew.ttf
+            <axis tag="wght" stylevalue="700" />
+        </font>
     </family>
     <alias name="androdos-system-sans" to="sans-serif" />
 </familyset>
