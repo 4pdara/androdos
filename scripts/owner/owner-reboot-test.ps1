@@ -35,7 +35,9 @@ $frameworkSha = (Get-FileHash -LiteralPath $framework.FullName -Algorithm SHA256
 
 function Read-Clicks {
     $file = Join-Path $files 'clicks.txt'
-    if (Test-Path -LiteralPath $file) { return (Get-Content -LiteralPath $file -Raw) } else { return $null }
+    # [string]: Windows PowerShell 5.1 attaches PSPath/PSDrive/PSProvider notes to
+    # Get-Content's text, and ConvertTo-Json -Depth 8 spun on them (owner's PC).
+    if (Test-Path -LiteralPath $file) { return [string](Get-Content -LiteralPath $file -Raw) } else { return $null }
 }
 
 function Run-App {
@@ -44,10 +46,21 @@ function Run-App {
     $stdout = Join-Path $here "engine-$Phase.stdout.log"
     $stderr = Join-Path $here "engine-$Phase.stderr.log"
     $p = Start-Process -FilePath $engine -ArgumentList @('run-app', "`"$runtime`"", "`"$apk`"", "`"$($framework.FullName)`"", $frameworkSha, "`"$dataRoot`"", $appId) `
-        -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru -Wait -NoNewWindow
+        -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru -NoNewWindow
+    # Wait for the engine process itself (its handle is taken first, so the exit
+    # code stays readable).
+    $null = $p.Handle; $p.WaitForExit()
     $proof = $null
     try { $proof = Get-Content -LiteralPath $stdout -Raw | ConvertFrom-Json } catch { }
-    return [ordered]@{ exit = $p.ExitCode; proof = $proof }
+    # Time to the first frame from the engine log (ANDRODOS_CLOCKS at app start,
+    # ANDRODOS_FIRST_FRAME when the window drew), on one clock.
+    $firstFrameMs = $null
+    $log = Get-Content -LiteralPath $stderr -ErrorAction SilentlyContinue
+    $start = $log | Select-String -Pattern 'ANDRODOS_CLOCKS uptime_ms=(\d+)' | Select-Object -First 1
+    $frame = $log | Select-String -Pattern 'ANDRODOS_FIRST_FRAME uptime_ms=(\d+)' | Select-Object -First 1
+    if ($start -and $frame) { $firstFrameMs = [int64]$frame.Matches[0].Groups[1].Value - [int64]$start.Matches[0].Groups[1].Value }
+    $clocks = if ($start) { [string]$start.Line } else { $null }
+    return [ordered]@{ exit = $p.ExitCode; proof = $proof; first_frame_ms_after_app_start = $firstFrameMs; clocks = $clocks }
 }
 
 if ($Phase -eq 'before') {

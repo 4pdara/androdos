@@ -559,6 +559,8 @@ public final class HostActivityLauncher {
             pauseAfterDraw = false;
         }
         HostLog.record("launcher.windowDrawn");
+        // Time to the first frame, on the same clock as ANDRODOS_CLOCKS.
+        System.err.println("ANDRODOS_FIRST_FRAME uptime_ms=" + android.os.SystemClock.uptimeMillis());
         if (clickNow) {
             // Posted: the click starts after the draw that reported this frame.
             main.post(new Runnable() {

@@ -324,6 +324,24 @@ bool AndroDosRegisterFrameworkServices(JNIEnv* env) {
            AndroDosRegisterFrameworkInput(env);
 }
 
+// uptimeMillis and System.nanoTime are one clock (Choreographer posts each
+// frame at a nanoTime value read as uptime): read them back to back, log the
+// result and the time this PC slept, and refuse a drift. Run by the
+// component probe and by every product run.
+bool AndroDosCheckClocks(JNIEnv* env) {
+    auto system=env->FindClass("java/lang/System");if(!system)return false;
+    auto nano=env->GetStaticMethodID(system,"nanoTime","()J");if(!nano)return false;
+    auto clock_type=env->FindClass("android/os/SystemClock");if(!clock_type)return false;
+    auto uptime=env->GetStaticMethodID(clock_type,"uptimeMillis","()J");if(!uptime)return false;
+    const auto uptime_now=env->CallStaticLongMethodA(clock_type,uptime,nullptr);
+    const auto nano_now=env->CallStaticLongMethodA(system,nano,nullptr);if(env->ExceptionCheck())return false;
+    env->DeleteLocalRef(system);env->DeleteLocalRef(clock_type);
+    const auto drift=nano_now/1000000-uptime_now;
+    std::fprintf(stderr,"ANDRODOS_CLOCKS uptime_ms=%lld uptime_vs_nanotime_ms=%lld sleep_excluded_ms=%lld\n",
+                 static_cast<long long>(uptime_now),static_cast<long long>(drift),static_cast<long long>(unbiased_gap_millis()));
+    std::fflush(stderr);
+    return drift>=-50 && drift<=50;
+}
 bool AndroDosCheckFrameworkServices(JNIEnv* env) {
     auto type=env->FindClass("android/os/SystemProperties");if(!type)return false;
     auto get=env->GetStaticMethodID(type,"getInt","(Ljava/lang/String;I)I");if(!get)return false;
@@ -363,18 +381,6 @@ bool AndroDosCheckFrameworkServices(JNIEnv* env) {
     // JNI critical natives must actually dispatch through the SysV bridge and
     // return the Windows monotonic domain, not a fixed bootstrap value.
     const auto native_uptime=uptime_millis();
-    // uptimeMillis and System.nanoTime are the same clock (Choreographer
-    // relies on it): read them back to back.
-    auto system=env->FindClass("java/lang/System");if(!system)return false;
-    auto nano=env->GetStaticMethodID(system,"nanoTime","()J");if(!nano)return false;
-    auto clock_type=env->FindClass("android/os/SystemClock");if(!clock_type)return false;
-    auto uptime_again=env->GetStaticMethodID(clock_type,"uptimeMillis","()J");if(!uptime_again)return false;
-    const auto uptime_now=env->CallStaticLongMethodA(clock_type,uptime_again,nullptr);
-    const auto nano_now=env->CallStaticLongMethodA(system,nano,nullptr);if(env->ExceptionCheck())return false;
-    env->DeleteLocalRef(system);env->DeleteLocalRef(clock_type);
-    const auto drift=nano_now/1000000-uptime_now;
-    std::fprintf(stderr,"ANDRODOS_CLOCKS uptime_vs_nanotime_ms=%lld sleep_excluded_ms=%lld\n",
-                 static_cast<long long>(drift),static_cast<long long>(unbiased_gap_millis()));
     return before>=0 && after>=before+10 && after<=native_uptime &&
-           native_uptime-after<1000 && elapsed_value>=after && drift>=-50 && drift<=50;
+           native_uptime-after<1000 && elapsed_value>=after && AndroDosCheckClocks(env);
 }

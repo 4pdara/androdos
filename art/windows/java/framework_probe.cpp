@@ -6,6 +6,7 @@
 #include <vector>
 bool AndroDosRegisterFrameworkServices(JNIEnv*);
 bool AndroDosCheckFrameworkServices(JNIEnv*);
+bool AndroDosCheckClocks(JNIEnv*);
 bool AndroDosRegisterFrameworkQueue(JNIEnv*);
 bool AndroDosCheckFrameworkQueue(JNIEnv*);
 void AndroDosShutdownFrameworkQueues();
@@ -165,6 +166,8 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
     REQUIRE_APP(JNI_CreateJavaVM(&vm,&env,&args)==JNI_OK && vm && env);stats->vm_created=1;
     auto exception=[&](){if(!env->ExceptionCheck())return false;env->ExceptionDescribe();env->ExceptionClear();return true;};
     REQUIRE_APP(AndroDosRegisterFrameworkServices(env) && !exception());
+    // One monotonic clock or no first frame (a laptop that slept): checked and logged.
+    REQUIRE_APP(AndroDosCheckClocks(env) && !exception());
     REQUIRE_APP(AndroDosRegisterFrameworkQueue(env) && !exception());
     auto looper=env->FindClass("android/os/Looper");REQUIRE_APP(!exception() && looper);
     auto prepare=env->GetStaticMethodID(looper,"prepareMainLooper","()V");REQUIRE_APP(!exception() && prepare);
