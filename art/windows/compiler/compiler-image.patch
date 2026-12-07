@@ -1,3 +1,20 @@
+diff --git a/art/dex2oat/dex2oat.cc b/art/dex2oat/dex2oat.cc
+--- a/art/dex2oat/dex2oat.cc
++++ b/art/dex2oat/dex2oat.cc
+@@ -2845,7 +2845,13 @@
+   template <typename T>
+   static bool ReadCommentedInputFromFile(
+       const char* input_filename, std::function<std::string(const char*)>* process, T* output) {
++#ifdef _WIN32
++    // The Windows CRT refuses the "e" (close-on-exec) mode flag; its files are not
++    // inherited by the processes dex2oat never starts anyway.
++    auto input_file = std::unique_ptr<FILE, decltype(&fclose)>{fopen(input_filename, "r"), fclose};
++#else
+     auto input_file = std::unique_ptr<FILE, decltype(&fclose)>{fopen(input_filename, "re"), fclose};
++#endif
+     if (!input_file) {
+       LOG(ERROR) << "Failed to open input file " << input_filename;
+       return false;
 diff --git a/art/dex2oat/linker/image_writer.cc b/art/dex2oat/linker/image_writer.cc
 --- a/art/dex2oat/linker/image_writer.cc
 +++ b/art/dex2oat/linker/image_writer.cc
