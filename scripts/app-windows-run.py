@@ -106,7 +106,12 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui):
     # Resources (measurement, A6): peak memory and CPU of the app process.
     if proof:record['resources']={'peak_memory_mb':round(proof.get('peak_memory_bytes',0)/1048576,1),'peak_working_set_mb':round(proof.get('peak_working_set_bytes',0)/1048576,1),
         'cpu_ms':proof.get('cpu_user_ms',0)+proof.get('cpu_kernel_ms',0),'wall_ms':proof.get('wall_ms'),'window_seconds':record.get('window_seconds')}
-    record['passed']=bool(not record.get('error') and proc.returncode==0 and proof and proof.get('passed') is True and proof.get('app_ran_and_closed') is True
+    # What the host saw the app do in this run (its own activity launches,
+    # documents picked): required and forbidden host calls.
+    calls=[c.strip() for l in record['lines'] if l.startswith('ANDRODOS_ACTIVITY_HOST_CALLS=') for c in l.split('=',1)[1].strip('[]').split(',')]
+    record['host_calls_ok']=all(any(c.startswith(want) for c in calls) for want in spec.get('expect_host_calls',[])) and \
+        not any(c.startswith(bad) for c in calls for bad in spec.get('forbid_host_calls',[]))
+    record['passed']=bool(record['host_calls_ok'] and not record.get('error') and proc.returncode==0 and proof and proof.get('passed') is True and proof.get('app_ran_and_closed') is True
         and proof.get('appcontainer')==1 and proof.get('host_read')==-5 and record.get('colors',0)>2
         and proof.get('data_existing') is (number>1) and proof.get('profile_created') is (number==1 or bool(spec.get('restart'))))
     print(json.dumps({'run':{k:record.get(k) for k in ['run','restart','passed','exit','window_seconds','resources']}},ensure_ascii=False),flush=True)

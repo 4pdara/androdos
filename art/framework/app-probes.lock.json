@@ -148,8 +148,7 @@
         "lib/x86_64/libargon2.so",
         "lib/x86_64/libfinal-key.so"
       ],
-      "required": false,
-      "bring_up": "A4 real app with native code: password database key derivation in libfinal-key.so (AES-KDF) and libargon2.so. Discovery runs first (screens captured per step); required once the create/reopen scenario passes.",
+      "required": true,
       "native_expect": [
         "libfinal-key.so",
         "libargon2.so"
@@ -276,6 +275,11 @@
               "name": "saved",
               "wait": 5
             }
+          ],
+          "expect_host_calls": [
+            "picker.result content://com.android.externalstorage.documents/document/primary%3Akeepass.kdbx",
+            "task.launch GroupActivityV4",
+            "task.launch EntryEditActivityV4"
           ]
         },
         {
@@ -317,6 +321,9 @@
               "name": "rejected",
               "wait": 4
             }
+          ],
+          "forbid_host_calls": [
+            "task.launch GroupActivityV4"
           ]
         },
         {
@@ -359,6 +366,9 @@
               "name": "opened",
               "wait": 5
             }
+          ],
+          "expect_host_calls": [
+            "task.launch GroupActivityV4"
           ]
         }
       ],
@@ -368,7 +378,8 @@
           "prefix_hex": "03d9a29a67fb4bb5",
           "min_bytes": 500
         }
-      }
+      },
+      "purpose": "A4 real app with native code (password manager): creates an encrypted KeePass database through the system document picker, derives its key in libfinal-key.so/libargon2.so, adds an entry, refuses a wrong password, and reopens with the right one after the restart simulation."
     }
   ]
 }
