@@ -96,6 +96,7 @@ def main():
         env.update(DEPOT_TOOLS_WIN_TOOLCHAIN='0', DEPOT_TOOLS_UPDATE='0', DEPOT_TOOLS_METRICS='0', GCLIENT_SUPPRESS_GIT_VERSION_WARNING='1',
                    PATH=str(depot) + os.pathsep + env['PATH'])
         run('git config --global core.longpaths true', work, env, log)
+        run('git config --global core.autocrlf false', work, env, log)
         git_checkout(lock['depot_tools']['url'], lock['depot_tools']['commit'], depot, env, log)
         git_checkout(lock['angle']['url'], lock['angle']['commit'], angle, env, log)
         require(sha(angle / lock['license']['file']) == lock['license']['sha256'], 'ANGLE license changed')
