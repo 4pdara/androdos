@@ -7,7 +7,18 @@ buffers) and the `AudioManager` basics apps call before and while playing
 `MediaCodec`, `SoundPool`) and video are later milestones; what they need is
 at the end.
 
-Status: see "Evidence" below.
+Status: milestone 1 passes on Windows 2022 and 2025 in run 47890267940 at
+a101748 (branch `ccr-c55602af-jrd5ji-media`,
+`docs/validation/windows-audio-track-2026-12-07.json`): in all three product
+runs on both hosts the app's `audio.txt` is exact, the server consumed exactly
+the tone (24000 frames) and the static clip (4800 frames) by SHA-256, and the
+renderer received the tone unchanged. The renderer was the capture sink:
+the hosted runners have no audio endpoint. Inside the AppContainer,
+`ActivateAudioInterfaceAsync` answered `0x80070490` (not found, not access
+denied) and the MMDevice enumerator was created (`0x0`) and found no default
+endpoint (`0x80070490`), with the Windows audio service running. No audible
+output is claimed yet; WASAPI initialization on a real endpoint is for the
+owner's PC.
 
 ## What runs, original and host
 

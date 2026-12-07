@@ -1,0 +1,105 @@
+{
+  "run": 47890267940,
+  "commit": "a101748",
+  "date": "2026-12-07",
+  "branch": "ccr-c55602af-jrd5ji-media",
+  "step": "Media host milestone 1: android.media.AudioTrack (original Java, original JNI android_media_AudioTrack.cpp with a MAKE_JNI table) over a host AudioTrack with libaudioclient's API and an in-process host audio server (48 kHz mixer, WASAPI shared mode or a capture sink); AudioSystem output/capability natives; IAudioService players, volumes and focus",
+  "design": "art/framework/MEDIA-HOST.md",
+  "expected": {
+    "tone_sha256": "722404383fe068c01e308d7a7831ba20d6a685a0fc583be6ce191980c9f0c564",
+    "tone_frames": 24000,
+    "clip_sha256": "d55f55fed6452cd14caa6b33c545c2c5337515ecdec360f33d241d0cc72167f7",
+    "clip_frames": 4800,
+    "computed_by": "scripts/framework-windows-tests.py (audio_tone_sha256, audio_clip_sha256), independently of the app"
+  },
+  "hosts": {
+    "windows-2022": {
+      "job": 146884826606,
+      "audio_service": "Audiosrv and AudioEndpointBuilder running (started by the workflow); no audio endpoint on the hosted image",
+      "product_runs": [
+        {
+          "run": 1,
+          "audio_txt": "track=initialized play=playing written=24000 marker=24000 periods=5 main=true position=24000 timestamp=ok music-active=true stopped=0 released=true focus=granted focus-changes=[-2, 1] abandon=granted volume=5/15 rate=48000 frames-per-buffer=480 sha256=722404383fe068c01e308d7a7831ba20d6a685a0fc583be6ce191980c9f0c564 static=no-data/initialized static-written=4800 static-marker=4800 static-position=4800 static-sha256=d55f55fed6452cd14caa6b33c545c2c5337515ecdec360f33d241d0cc72167f7"
+        },
+        {
+          "run": 2,
+          "audio_txt": "track=initialized play=playing written=24000 marker=24000 periods=5 main=true position=24000 timestamp=ok music-active=true stopped=0 released=true focus=granted focus-changes=[-2, 1] abandon=granted volume=5/15 rate=48000 frames-per-buffer=480 sha256=722404383fe068c01e308d7a7831ba20d6a685a0fc583be6ce191980c9f0c564 static=no-data/initialized static-written=4800 static-marker=4800 static-position=4800 static-sha256=d55f55fed6452cd14caa6b33c545c2c5337515ecdec360f33d241d0cc72167f7"
+        },
+        {
+          "run": 3,
+          "audio_txt": "track=initialized play=playing written=24000 marker=24000 periods=5 main=true position=24000 timestamp=ok music-active=true stopped=0 released=true focus=granted focus-changes=[-2, 1] abandon=granted volume=5/15 rate=48000 frames-per-buffer=480 sha256=722404383fe068c01e308d7a7831ba20d6a685a0fc583be6ce191980c9f0c564 static=no-data/initialized static-written=4800 static-marker=4800 static-position=4800 static-sha256=d55f55fed6452cd14caa6b33c545c2c5337515ecdec360f33d241d0cc72167f7"
+        }
+      ],
+      "output_lines": [
+        "ANDRODOS_AUDIO_OUTPUT sink=capture rate=48000 channels=2 period=480 buffer=0 com=0x00000000 activate=0x80070490 enumerator=0x00000000 endpoint=0x80070490 initialize=0x00000001 service=0x00000001"
+      ],
+      "track_lines": [
+        "ANDRODOS_AUDIO_TRACK id=1 rate=48000 channels=2 format=0x1 mode=stream frames=24000 sha256=722404383fe068c01e308d7a7831ba20d6a685a0fc583be6ce191980c9f0c564 underruns=1",
+        "ANDRODOS_AUDIO_TRACK id=2 rate=44100 channels=1 format=0x1 mode=static frames=4800 sha256=d55f55fed6452cd14caa6b33c545c2c5337515ecdec360f33d241d0cc72167f7 underruns=1",
+        "ANDRODOS_AUDIO_TRACK id=1 rate=48000 channels=2 format=0x1 mode=stream frames=24000 sha256=722404383fe068c01e308d7a7831ba20d6a685a0fc583be6ce191980c9f0c564 underruns=1",
+        "ANDRODOS_AUDIO_TRACK id=2 rate=44100 channels=1 format=0x1 mode=static frames=4800 sha256=d55f55fed6452cd14caa6b33c545c2c5337515ecdec360f33d241d0cc72167f7 underruns=1",
+        "ANDRODOS_AUDIO_TRACK id=1 rate=48000 channels=2 format=0x1 mode=stream frames=24000 sha256=722404383fe068c01e308d7a7831ba20d6a685a0fc583be6ce191980c9f0c564 underruns=1",
+        "ANDRODOS_AUDIO_TRACK id=2 rate=44100 channels=1 format=0x1 mode=static frames=4800 sha256=d55f55fed6452cd14caa6b33c545c2c5337515ecdec360f33d241d0cc72167f7 underruns=1"
+      ],
+      "render_lines": [
+        "ANDRODOS_AUDIO_RENDER sink=capture frames=26400 track_frames=24000 track_sha256=722404383fe068c01e308d7a7831ba20d6a685a0fc583be6ce191980c9f0c564",
+        "ANDRODOS_AUDIO_RENDER sink=capture frames=5760 track_frames=5224 track_sha256=222adc109269562c1aeab9fdafa20b08c30f1052c273d3c965506a3406499a74",
+        "ANDRODOS_AUDIO_RENDER sink=capture frames=25440 track_frames=24000 track_sha256=722404383fe068c01e308d7a7831ba20d6a685a0fc583be6ce191980c9f0c564",
+        "ANDRODOS_AUDIO_RENDER sink=capture frames=5760 track_frames=5224 track_sha256=222adc109269562c1aeab9fdafa20b08c30f1052c273d3c965506a3406499a74",
+        "ANDRODOS_AUDIO_RENDER sink=capture frames=26880 track_frames=24000 track_sha256=722404383fe068c01e308d7a7831ba20d6a685a0fc583be6ce191980c9f0c564",
+        "ANDRODOS_AUDIO_RENDER sink=capture frames=6240 track_frames=5224 track_sha256=222adc109269562c1aeab9fdafa20b08c30f1052c273d3c965506a3406499a74"
+      ],
+      "all_jobs": "success (Framework tests, product runs with audio required, Markor, KeePassDroid, MetroVault, boot image loaded=1 in 10 app runs)"
+    },
+    "windows-2025": {
+      "job": 146884826739,
+      "audio_service": "Audiosrv and AudioEndpointBuilder running (started by the workflow); no audio endpoint on the hosted image",
+      "product_runs": [
+        {
+          "run": 1,
+          "audio_txt": "track=initialized play=playing written=24000 marker=24000 periods=5 main=true position=24000 timestamp=ok music-active=true stopped=0 released=true focus=granted focus-changes=[-2, 1] abandon=granted volume=5/15 rate=48000 frames-per-buffer=480 sha256=722404383fe068c01e308d7a7831ba20d6a685a0fc583be6ce191980c9f0c564 static=no-data/initialized static-written=4800 static-marker=4800 static-position=4800 static-sha256=d55f55fed6452cd14caa6b33c545c2c5337515ecdec360f33d241d0cc72167f7"
+        },
+        {
+          "run": 2,
+          "audio_txt": "track=initialized play=playing written=24000 marker=24000 periods=5 main=true position=24000 timestamp=ok music-active=true stopped=0 released=true focus=granted focus-changes=[-2, 1] abandon=granted volume=5/15 rate=48000 frames-per-buffer=480 sha256=722404383fe068c01e308d7a7831ba20d6a685a0fc583be6ce191980c9f0c564 static=no-data/initialized static-written=4800 static-marker=4800 static-position=4800 static-sha256=d55f55fed6452cd14caa6b33c545c2c5337515ecdec360f33d241d0cc72167f7"
+        },
+        {
+          "run": 3,
+          "audio_txt": "track=initialized play=playing written=24000 marker=24000 periods=5 main=true position=24000 timestamp=ok music-active=true stopped=0 released=true focus=granted focus-changes=[-2, 1] abandon=granted volume=5/15 rate=48000 frames-per-buffer=480 sha256=722404383fe068c01e308d7a7831ba20d6a685a0fc583be6ce191980c9f0c564 static=no-data/initialized static-written=4800 static-marker=4800 static-position=4800 static-sha256=d55f55fed6452cd14caa6b33c545c2c5337515ecdec360f33d241d0cc72167f7"
+        }
+      ],
+      "output_lines": [
+        "ANDRODOS_AUDIO_OUTPUT sink=capture rate=48000 channels=2 period=480 buffer=0 com=0x00000000 activate=0x80070490 enumerator=0x00000000 endpoint=0x80070490 initialize=0x00000001 service=0x00000001"
+      ],
+      "track_lines": [
+        "ANDRODOS_AUDIO_TRACK id=1 rate=48000 channels=2 format=0x1 mode=stream frames=24000 sha256=722404383fe068c01e308d7a7831ba20d6a685a0fc583be6ce191980c9f0c564 underruns=1",
+        "ANDRODOS_AUDIO_TRACK id=2 rate=44100 channels=1 format=0x1 mode=static frames=4800 sha256=d55f55fed6452cd14caa6b33c545c2c5337515ecdec360f33d241d0cc72167f7 underruns=1",
+        "ANDRODOS_AUDIO_TRACK id=1 rate=48000 channels=2 format=0x1 mode=stream frames=24000 sha256=722404383fe068c01e308d7a7831ba20d6a685a0fc583be6ce191980c9f0c564 underruns=1",
+        "ANDRODOS_AUDIO_TRACK id=2 rate=44100 channels=1 format=0x1 mode=static frames=4800 sha256=d55f55fed6452cd14caa6b33c545c2c5337515ecdec360f33d241d0cc72167f7 underruns=1",
+        "ANDRODOS_AUDIO_TRACK id=1 rate=48000 channels=2 format=0x1 mode=stream frames=24000 sha256=722404383fe068c01e308d7a7831ba20d6a685a0fc583be6ce191980c9f0c564 underruns=1",
+        "ANDRODOS_AUDIO_TRACK id=2 rate=44100 channels=1 format=0x1 mode=static frames=4800 sha256=d55f55fed6452cd14caa6b33c545c2c5337515ecdec360f33d241d0cc72167f7 underruns=1"
+      ],
+      "render_lines": [
+        "ANDRODOS_AUDIO_RENDER sink=capture frames=26400 track_frames=24000 track_sha256=722404383fe068c01e308d7a7831ba20d6a685a0fc583be6ce191980c9f0c564",
+        "ANDRODOS_AUDIO_RENDER sink=capture frames=5280 track_frames=5224 track_sha256=222adc109269562c1aeab9fdafa20b08c30f1052c273d3c965506a3406499a74",
+        "ANDRODOS_AUDIO_RENDER sink=capture frames=25920 track_frames=24000 track_sha256=722404383fe068c01e308d7a7831ba20d6a685a0fc583be6ce191980c9f0c564",
+        "ANDRODOS_AUDIO_RENDER sink=capture frames=5280 track_frames=5224 track_sha256=222adc109269562c1aeab9fdafa20b08c30f1052c273d3c965506a3406499a74",
+        "ANDRODOS_AUDIO_RENDER sink=capture frames=27360 track_frames=24000 track_sha256=722404383fe068c01e308d7a7831ba20d6a685a0fc583be6ce191980c9f0c564",
+        "ANDRODOS_AUDIO_RENDER sink=capture frames=5760 track_frames=5224 track_sha256=222adc109269562c1aeab9fdafa20b08c30f1052c273d3c965506a3406499a74"
+      ],
+      "all_jobs": "success (Framework tests, product runs with audio required, Markor, KeePassDroid, MetroVault, boot image loaded=1 in 10 app runs)"
+    }
+  },
+  "findings": [
+    "The server consumed exactly the app's bytes for both tracks (stream 24000 frames, static 4800 frames) in all 3 product runs on both hosts.",
+    "The renderer (capture sink: hosted runners have no endpoint) received the tone unchanged: track_frames=24000 with the tone's SHA-256 in every run.",
+    "The 44.1 kHz static clip resampled to 48 kHz gives 5224 track frames with the same SHA-256 on both hosts (deterministic resampler); not compared with a reference.",
+    "Inside the AppContainer, ActivateAudioInterfaceAsync on the default render interface answered 0x80070490 (not found), not access denied; CoCreateInstance(MMDeviceEnumerator) succeeded (0x0) and GetDefaultAudioEndpoint answered 0x80070490: the audio service is reachable from the AppContainer without a capability, and the runners have no endpoint. WASAPI Initialize was therefore not reached; no audible output is claimed.",
+    "First attempt (run 47882991303) failed both hosts: AudioSystem's static initializer needs native_getMaxChannelCount/getMaxSampleRate/getMinSampleRate (fixed in a101748). Run 47860003281 failed in the build: a lambda in HostAudioService (the host build compares DEX and compiled classes one to one)."
+  ],
+  "not_claimed": [
+    "audible output",
+    "WASAPI initialization on a real endpoint (to be shown on the owner's PC)",
+    "MediaPlayer, MediaCodec, SoundPool, AudioRecord, AAudio, OpenSL ES"
+  ]
+}

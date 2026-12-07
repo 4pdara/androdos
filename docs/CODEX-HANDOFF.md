@@ -238,6 +238,23 @@ setup. Do not reopen the direction without the owner.
   Found in the owner PC logs. Product runs now fail on `performReceive raw`,
   `IntentReceiverLeaked`, or a missing ANDRODOS_CLOCKS/ANDRODOS_FIRST_FRAME
   line (owner follow-ups verified in run 47816324908).
+- **Media host milestone 1: AudioTrack to Windows audio** (branch
+  -media; run 47890267940 at a101748, both hosts;
+  `docs/validation/windows-audio-track-2026-12-07.json`,
+  `art/framework/MEDIA-HOST.md`): the original `android.media.AudioTrack`
+  Java and its original JNI (`android_media_AudioTrack.cpp` and helpers,
+  `media-inputs.lock.json`, table through `MAKE_JNI_*`) over a host
+  AudioTrack with libaudioclient's API and an in-process host audio server
+  (48 kHz mixer; WASAPI shared mode, or a capture sink with the same clock
+  where Windows has no endpoint). The fixture plays a tone (stream) and a
+  static clip; the product run requires the exact bytes at the server and at
+  the renderer (SHA-256, computed by the test too), marker/periodic
+  callbacks on the main thread, position 0 after stop, focus loss/regain,
+  volume 5/15, output 48000/480. Runners: capture sink;
+  `ActivateAudioInterfaceAsync` from the AppContainer answers not found (not
+  access denied). Not yet: audible proof on the owner's PC, libaudioclient
+  itself (needs native libbinder + AIDL), MediaPlayer/MediaCodec/SoundPool,
+  AudioRecord, AAudio/OpenSL ES.
 - **A5 + A6 M-b together** (b4b5942; runs 47846186088 all nine probes and
   47846192174 compiler gate, both hosts): GPU pbuffer and window
   presentation verified, compiled boot image loaded in all 10 app runs per
