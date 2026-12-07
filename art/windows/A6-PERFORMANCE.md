@@ -170,7 +170,8 @@ Estimated 40-60 working days to M-c.
 
 - **M-b done** (branch `ccr-c55602af-jrd5ji-a6-boot`; `art-dex-windows.yml`
   run 47828288845 with every probe and app at 0be4a12, `art-compiler-windows.yml`
-  run 47828293369, Windows 2022 and 2025;
+  run 47828293369, Windows 2022 and 2025; the same with full page heap for the
+  engine: run 47836044781;
   `docs/validation/windows-a6-mb-boot-image-2026-12-07.json`):
   - Build: the compiler build also links `profman.exe`
     (`art/windows/compiler/compiler-image.patch`: the image writer avoids

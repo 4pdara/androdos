@@ -556,7 +556,8 @@
  "commit": "0be4a12",
  "runs": {
   "art-dex-windows.yml (every probe, apps)": {
-   "47828288845": "success on windows-2022 and windows-2025 at 0be4a12"
+   "47828288845": "success on windows-2022 and windows-2025 at 0be4a12",
+   "47836044781": "success on windows-2022 and windows-2025 at 0be4a12 with full page heap for AndroDos.Engine.exe; every app run used the boot image"
   },
   "art-compiler-windows.yml (compiler gate, compiled-code test)": {
    "47828293369": "success at 0be4a12",
