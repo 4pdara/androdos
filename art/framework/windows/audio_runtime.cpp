@@ -4,7 +4,8 @@
 // (frameworks/base core/jni android_media_AudioTrack.cpp and
 // android_media_AudioAttributes.cpp, windows-audio-jni.patch) and the host
 // subset of android.media.AudioSystem natives that apps reach through
-// AudioManager without the audio service: the output's rate, period and
+// AudioManager without the audio service: its framework capabilities
+// (static initializer), the output's rate, period and
 // latency (AudioManager.getProperty), stream activity (isMusicActive),
 // session ids, master volume/mute and the AudioFlinger check. Answers come
 // from the host audio server (audio_flinger.cpp). The other AudioSystem
@@ -50,7 +51,17 @@ jboolean microphone_muted(JNIEnv*,jclass){return JNI_FALSE;}
 jint check_audio_flinger(JNIEnv*,jclass){return 0;}  // AudioSystem.AUDIO_STATUS_OK: the host server is in process
 jint direct_playback_support(JNIEnv*,jclass,jobject,jobject){return 0;}  // DIRECT_NOT_SUPPORTED
 
+// AudioSystem's framework capabilities, read by its static initializer
+// (OUT_CHANNEL_COUNT_MAX, SAMPLE_RATE_HZ_MAX/MIN): the values the original
+// android_media_AudioSystem.cpp returns.
+jint max_channel_count(JNIEnv*,jclass){return FCC_LIMIT;}
+jint max_sample_rate(JNIEnv*,jclass){return SAMPLE_RATE_HZ_MAX;}
+jint min_sample_rate(JNIEnv*,jclass){return SAMPLE_RATE_HZ_MIN;}
+
 JNINativeMethod audio_system_methods[]={
+    MAKE_JNI_NATIVE_METHOD("native_getMaxChannelCount","()I",max_channel_count),
+    MAKE_JNI_NATIVE_METHOD("native_getMaxSampleRate","()I",max_sample_rate),
+    MAKE_JNI_NATIVE_METHOD("native_getMinSampleRate","()I",min_sample_rate),
     MAKE_JNI_NATIVE_METHOD("getPrimaryOutputSamplingRate","()I",primary_output_sampling_rate),
     MAKE_JNI_NATIVE_METHOD("getPrimaryOutputFrameCount","()I",primary_output_frame_count),
     MAKE_JNI_NATIVE_METHOD("getOutputLatency","(I)I",output_latency),
@@ -71,10 +82,11 @@ JavaVM* AndroDosAudioJavaVm(){return audio_vm.load(std::memory_order_acquire);}
 bool AndroDosRegisterAudio(JNIEnv* env) {
     JavaVM* vm=nullptr;if(env->GetJavaVM(&vm)!=JNI_OK || !vm)return false;
     audio_vm.store(vm,std::memory_order_release);
-    if(register_android_media_AudioAttributes(env)<0 || env->ExceptionCheck())return false;
-    if(register_android_media_AudioTrack(env)<0 || env->ExceptionCheck())return false;
+    // AudioSystem first: AudioTrack and AudioManager initialize it.
     jclass type=env->FindClass("android/media/AudioSystem");if(!type)return false;
     const bool bound=env->RegisterNatives(type,audio_system_methods,sizeof(audio_system_methods)/sizeof(audio_system_methods[0]))==JNI_OK;
     env->DeleteLocalRef(type);
-    return bound && !env->ExceptionCheck();
+    if(!bound || env->ExceptionCheck())return false;
+    if(register_android_media_AudioAttributes(env)<0 || env->ExceptionCheck())return false;
+    return register_android_media_AudioTrack(env)>=0 && !env->ExceptionCheck();
 }
