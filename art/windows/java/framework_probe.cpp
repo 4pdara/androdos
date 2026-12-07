@@ -45,7 +45,7 @@ static void install_gpu_bridge(HMODULE module) {
 // app's data directory for the TEB-slot code gate.
 static void report_jit() {
     AdrJitStatus jit{};std::string report;std::vector<std::string> names;
-    if(!AndroDosJitStatus(&jit,&report,&names,12)){std::fputs("ANDRODOS_JIT status=unavailable\n",stderr);return;}
+    if(!AndroDosJitStatus(&jit,&report,&names,400)){std::fputs("ANDRODOS_JIT status=unavailable\n",stderr);return;}
     std::fprintf(stderr,"ANDRODOS_JIT enabled=%d app_methods=%llu boot_methods=%llu app_osr_methods=%llu boot_osr_methods=%llu jni_stubs=%llu\n",
         jit.enabled,static_cast<unsigned long long>(jit.app_methods),static_cast<unsigned long long>(jit.boot_methods),
         static_cast<unsigned long long>(jit.app_osr_methods),static_cast<unsigned long long>(jit.boot_osr_methods),
@@ -216,9 +216,13 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
     std::vector<std::string> strings={std::string("-Xbootclasspath:")+boot,std::string("-Djava.class.path=")+apk};
     if(boot_image){
         strings.push_back(std::string("-Xbootclasspath-locations:")+boot);strings.push_back("-Ximage:boot/boot.art");
-        // The JIT with ART's default thresholds. Nothing on Windows reads the
+        // The JIT with the thresholds ART used by default in Android 7 to 9
+        // (compile at 10000 samples, warm up and profile at half of it): a
+        // desktop session is short, and today's default (0xffff) leaves most
+        // of an app's startup code interpreted. Nothing on Windows reads the
         // mini debug info (GDB JIT interface), so it is not generated.
-        for(const char* option:{"-Xusejit:true","-Xcompiler-option","--no-generate-mini-debug-info"})strings.push_back(option);
+        for(const char* option:{"-Xusejit:true","-Xjitwarmupthreshold:5000","-Xjitthreshold:10000",
+                                "-Xcompiler-option","--no-generate-mini-debug-info"})strings.push_back(option);
     }else for(const char* option:{"-Xint","-Xusejit:false"})strings.push_back(option);
     for(const char* option:{"-Xnoimage-dex2oat","-Xms16m","-Xmx384m"})strings.push_back(option);
     {char check[2]{};if(GetEnvironmentVariableA("ANDRODOS_CHECK_JNI",check,2)==1 && check[0]=='1')strings.push_back("-Xcheck:jni");}

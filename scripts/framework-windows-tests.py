@@ -200,8 +200,8 @@ def product_run(engine,runtime,apk,framework,out):
             # runs 2 and 3 are granted it (--internet). The app records what
             # its own network check got in network.txt.
             internet=number>1;network=files/'network.txt'
-            keystore=files/'keystore.txt'
-            for stale in [network,files/'paths.txt',files/'network-progress.txt',files/'native.txt',files/'native-cpp.txt',files/'native-math.txt',files/'native-zlib.txt',files/'alarm.txt',files/'rendernode.txt',files/'service.txt',keystore,files/'keystore-progress.txt']:
+            keystore=files/'keystore.txt';jit_result=files/'jit.txt'
+            for stale in [jit_result,network,files/'paths.txt',files/'network-progress.txt',files/'native.txt',files/'native-cpp.txt',files/'native-math.txt',files/'native-zlib.txt',files/'alarm.txt',files/'rendernode.txt',files/'service.txt',keystore,files/'keystore-progress.txt']:
                 if stale.exists():stale.unlink()
             started=time.time()
             # The fixture's runs keep JNI checking on (CheckJNI caught the
@@ -273,6 +273,8 @@ def product_run(engine,runtime,apk,framework,out):
             record['boot_image_lines']=[l for l in stderr.splitlines() if l.startswith('ANDRODOS_BOOT_IMAGE')]
             # A6 M-c: ART's JIT in this run (its report, the app's compiled methods, the code gate).
             record['jit']=jit_record(stderr,root/app_id/'first',out,'product-run-%d'%number)
+            # The fixture's own hot method (JitProbe.mix): its exact result, whichever code ran.
+            record['jit_probe']=jit_result.read_text(encoding='utf-8',errors='replace') if jit_result.exists() else None
             proof=json.loads(output.get('stdout','') or 'null');record['proof']=proof;runs.append(record)
             # Resources (measurement, A6): the app process's peak memory and
             # CPU time from its job, the run's length, the time to the window.
@@ -287,6 +289,10 @@ def product_run(engine,runtime,apk,framework,out):
                 # With the image, ART's JIT compiled code in this run and that code
                 # passed the TEB-slot gate (A6 M-c).
                 require(record['jit']['passed'],'run %d: no JIT compilation or the JIT code gate failed: %r'%(number,{k:record['jit'].get(k) for k in ('lines','gate')}))
+                # The app's own hot method runs as JIT code (its entry point is in the
+                # code cache) and computed the exact result.
+                require(record['jit_probe']=='jit=e92cdda0' and 'int com.androdos.resourcefixture.JitProbe.mix(int, int)' in record['jit']['app_method_sample'],
+                    'run %d: the fixture\'s hot method did not run as JIT code: %r %r'%(number,record['jit_probe'],record['jit']['app_method_sample'][:20]))
             # The fixture leaves no thread behind: the VM is destroyed, so a
             # thread the host leaks still fails here.
             require(proof['vm_destroyed'] is True and proof.get('threads_left')==0,'run %d: threads left or VM not destroyed'%number)
