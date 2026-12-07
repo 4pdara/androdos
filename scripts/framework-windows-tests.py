@@ -81,6 +81,29 @@ def stage_system_fonts(system,apk):
             stage('fonts/'+name+'-OFL.txt',archive.read('assets/fonts/'+asset+'/OFL.txt'))
     return staged
 
+# The fixture's math library on the original bionic libm.so: the exact bits
+# Google's libm.so gives on Android 16 x86_64 (its own linker64 and libc.so;
+# the source-built libm.so gives the same, scripts/bionic-libm-compare.py).
+FIXTURE_MATH=('sin=3fc22b9252dc614d cos=3fe87996529f9d93 tan=400cd11b1696e97e exp=3fa3da368521902d log=4002cf9dd4b12035 '
+    'log10=40105db618083a9e pow=403dac93f32d18dd atan2=bff07c6c6947a6a8 cbrt=c00825b1b6bac03b hypot=4014e16fdacff937 '
+    'sinh=3ff06c9ccd5b6af8 tanh=bfd8511573c242d6 expm1=3ee4f8bc681cdfb6 log1p=bfd6d3c324e13f4e erf=3fe0a7ef5c18edd2 '
+    'lgamma=bfaccbf9f5ed0f20 signgam=-1 tgamma=40274371e7866c65 fmod=3ffb333333333358 asin=3fd585ff6e341c3e '
+    'acosh=3ff6ce81ff1a70f3 sinf=bf07a358 expf=3e647c3c logf=3ffd9175 powf=42fa19d9 cosf=3f780aa5')
+
+def stage_system_libm(system,bionic):
+    """Stages the original bionic libm.so (scripts/bionic-libm-build.py) as
+    /system/lib64/libm.so: the build report must show the pinned output and
+    the bit-for-bit comparison with Google's libm.so, and the file must have
+    the pinned hash."""
+    root=Path(__file__).resolve().parents[1];lock=json.loads((root/'art/framework/bionic-libm-inputs.lock.json').read_text())
+    report=json.loads((bionic/'report.json').read_text())
+    require(report.get('built') is True and report.get('output_pinned') is True and report['output']['sha256']==lock['output']['sha256'],'libm.so build not pinned')
+    comparison=report.get('google_comparison') or {}
+    require(comparison.get('passed') is True,'libm.so lacks the passed comparison with Google\'s libm.so')
+    data=(bionic/'libm.so').read_bytes();require(hashlib.sha256(data).hexdigest()==lock['output']['sha256'],'Changed libm.so')
+    (system/'lib64').mkdir(parents=True,exist_ok=False);(system/'lib64/libm.so').write_bytes(data)
+    return {'file':'system/lib64/libm.so','bytes':len(data),'sha256':lock['output']['sha256'],'google_comparison':{k:comparison.get(k) for k in ('passed','functions_tested','cases','unexplained_differences')}}
+
 def delete_app_profile(name):
     """Removes an AppContainer profile registration (DeleteAppContainerProfile)."""
     userenv=ctypes.WinDLL('userenv');userenv.DeleteAppContainerProfile.argtypes=[ctypes.c_wchar_p];userenv.DeleteAppContainerProfile.restype=ctypes.c_long
@@ -106,7 +129,7 @@ def product_run(engine,runtime,apk,framework,out):
             # runs 2 and 3 are granted it (--internet). The app records what
             # its own network check got in network.txt.
             internet=number>1;network=files/'network.txt'
-            for stale in [network,files/'paths.txt',files/'network-progress.txt',files/'native.txt',files/'native-cpp.txt']:
+            for stale in [network,files/'paths.txt',files/'network-progress.txt',files/'native.txt',files/'native-cpp.txt',files/'native-math.txt']:
                 if stale.exists():stale.unlink()
             started=time.time()
             # The fixture's runs keep JNI checking on (CheckJNI caught the
@@ -149,6 +172,8 @@ def product_run(engine,runtime,apk,framework,out):
             # The C++ library over libc++_shared.so (std::thread/mutex, a C++
             # exception with a Hebrew message, string streams): required.
             cpp_result=files/'native-cpp.txt';record['native_cpp']=cpp_result.read_text(encoding='utf-8',errors='replace') if cpp_result.exists() else None
+            # The C math library: the original bionic libm.so, exact bits.
+            math_result=files/'native-math.txt';record['native_math']=math_result.read_text(encoding='utf-8',errors='replace') if math_result.exists() else None
             progress=files/'network-progress.txt';record['network_progress']=progress.read_text(encoding='utf-8',errors='replace') if progress.exists() else None
             stderr=output.get('stderr','');(out/('product-run-%d.stderr.log'%number)).write_text(stderr,encoding='utf-8')
             if failure:
@@ -171,6 +196,9 @@ def product_run(engine,runtime,apk,framework,out):
             record['runtime_directory']=str(root/app_id/'runtime');record['short_name_spelling']='~' in str(root)
             require(record['native_cpp']=='sorted=19 total=60 caught=\u05e9\u05dc\u05d5\u05dd',
                 'run %d: the app\'s C++ library did not run as built: %r'%(number,record['native_cpp']))
+            require(record['native_math']==FIXTURE_MATH,'run %d: libm results differ from Google\'s libm.so: %r'%(number,record['native_math']))
+            libm=[l for l in record['lines'] if l.startswith('ANDRODOS_APP_NATIVE loaded libm.so ')]
+            require(libm and all(' stubbed=0' in l for l in libm),'run %d: the original libm.so was not loaded cleanly: %r'%(number,libm))
             require(record['native']=='threads=2 files=2 sum0=8355840 sum1=8355840',
                 'run %d: the app\'s NDK library did not run as built: %r'%(number,record['native']))
             require(record['paths']=='existing=/system/etc/fonts.xml missing=/system/etc/androdos-missing/none.txt',
@@ -205,6 +233,7 @@ def main():
     for n in ['engine','native-build','framework','fixtures','output']:p.add_argument('--'+n,required=True)
     p.add_argument('--resources-build')
     p.add_argument('--resource-fixture')
+    p.add_argument('--bionic',help='bionic-libm-build.py output (original libm.so, compared with Google\'s)')
     p.add_argument('--host-build',required=True,help='framework-host-build.py output (AndroDos host services jar)')
     a=p.parse_args();require(platform.system()=='Windows' and platform.machine().lower() in ['amd64','x86_64'],'Actual Windows x64 required')
     engine=Path(a.engine).resolve();native=Path(a.native_build).resolve();framework=Path(a.framework).resolve();fixture=Path(a.fixtures).resolve();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
@@ -265,6 +294,8 @@ def main():
             if result['system_fonts_requested']:
                 require(result['java_fonts_requested'],'System font profile requires checked fonts')
                 result['system_font_files']=stage_system_fonts(native/'runtime/system',apk)
+                require(a.bionic,'The product run needs the original libm.so (--bionic)')
+                result['system_libm']=stage_system_libm(native/'runtime/system',Path(a.bionic).resolve())
             result['resource_fixture_report_sha256']=sha(fixture/'report.json')
         result['apk_sha256']=sha(apk)
         class Stats(ctypes.Structure):

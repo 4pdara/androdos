@@ -89,6 +89,19 @@ public final class ResourceActivity extends android.app.Activity {
                 } catch (java.io.IOException e) {
                     // Recorded only when the app can write its own files.
                 }
+                // The C math library (libm.so): exact result bits.
+                String math;
+                try {
+                    System.loadLibrary("fixturemath");
+                    math = nativeMath();
+                } catch (Throwable t) {
+                    math = "error=" + t.getClass().getName() + ": " + t.getMessage();
+                }
+                try (java.io.FileOutputStream out = openFileOutput("native-math.txt", MODE_PRIVATE)) {
+                    out.write(String.valueOf(math).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                } catch (java.io.IOException e) {
+                    // Recorded only when the app can write its own files.
+                }
                 // C++ through libc++_shared.so (threads, exceptions, streams).
                 String cpp;
                 try {
@@ -174,4 +187,5 @@ public final class ResourceActivity extends android.app.Activity {
 
     private static native String nativeCheck(String directory);
     private static native String nativeCpp();
+    private static native String nativeMath();
 }

@@ -2,6 +2,8 @@
   "schema": 1,
   "purpose": "Original bionic libm.so for x86_64 Android, rebuilt from AOSP source (tag android-16.0.0_r1) with the official NDK clang so the AndroDos ELF loader can use it instead of hand-written math stubs. libm is FreeBSD msun and NetBSD complex code (BSD), bionic glue (Apache-2.0/BSD) and Arm Optimized Routines (MIT OR Apache-2.0 WITH LLVM-exception). A source snapshot is not build or runtime proof.",
   "tag": "android-16.0.0_r1",
+  "toolchain": {"ndk_revision": "30.0.16248370", "why": "The compiler changes the code: NDK r27/r28 builds differ from Google's libm.so even in round-to-nearest (fmaxf/fminf, nexttoward). The build uses exactly this NDK; another one is a deliberate change that updates this pin and the output hash."},
+  "output": {"file": "libm.so", "sha256": "c58dcc43c272fe6cc01b83796a2d4c25792330cdb890fa2af1e9622624d336c2", "bytes": 247816},
   "licenses": [
     {"component": "bionic libm (FreeBSD msun, NetBSD libm complex, bionic files)", "license_kinds_from_android_bp": ["SPDX-license-identifier-Apache-2.0", "SPDX-license-identifier-BSD", "SPDX-license-identifier-MIT", "legacy_unencumbered"], "license_text": "bionic/libm/NOTICE"},
     {"component": "Arm Optimized Routines (libarm-optimized-routines-math, whole_static_libs of libm)", "license_kinds_from_android_bp": ["SPDX-license-identifier-MIT"], "license_text": "external/arm-optimized-routines/LICENSE"}

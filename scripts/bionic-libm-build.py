@@ -158,9 +158,12 @@ def go_map_entry(text,name,key):
     e=re.search(r'"'+re.escape(key)+r'"\s*:\s*\[\]string\{(.*?)\}',m.group(1),re.S);require(e,'Missing Soong map entry')
     return re.findall(r'"((?:[^"\\]|\\.)*)"',e.group(1))
 
-def ndk_root(explicit):
+def ndk_root(explicit,revision=None):
     if explicit:return Path(explicit)
     base=Path(os.environ.get('ANDROID_HOME') or os.environ.get('ANDROID_SDK_ROOT') or '/usr/local/lib/android/sdk')/'ndk'
+    if revision:
+        pinned=base/revision;require((pinned/'toolchains/llvm/prebuilt/linux-x86_64/bin/clang').exists(),'The pinned NDK %s is required under %s'%(revision,base))
+        return pinned
     found=[]
     for d in base.glob('*'):
         if re.fullmatch(r'\d+(\.\d+)*',d.name) and (d/'toolchains/llvm/prebuilt/linux-x86_64/bin/clang').exists():
@@ -177,7 +180,7 @@ def run(argv,log=None,cwd=None):
 def main():
     p=argparse.ArgumentParser(description=__doc__.split('\n')[0])
     p.add_argument('--output',required=True);p.add_argument('--cache',required=True)
-    p.add_argument('--ndk',help='NDK root; default: highest version under $ANDROID_HOME/ndk')
+    p.add_argument('--ndk',help='NDK root; default: the pinned revision (lock toolchain.ndk_revision) under $ANDROID_HOME/ndk')
     p.add_argument('--api',type=int,default=26,help='Minimum API level (LIBC_O, introduced=26, is the newest libm version node)')
     p.add_argument('--work',help='Scratch directory for sources and objects; default: <output>-work')
     p.add_argument('--jobs',type=int,default=os.cpu_count() or 2);a=p.parse_args()
@@ -229,7 +232,7 @@ def main():
         ld_global=go_list(g,'deviceGlobalLdflags')+go_list(g,'commonGlobalLldflags')+go_list(x,'x86_64Ldflags')+['-Wl,-z,max-page-size=4096']
         ld_global=[f for f in ld_global if f!='-fuse-ld=lld']+['-fuse-ld=lld']
 
-        ndk=ndk_root(a.ndk);tc=ndk/'toolchains/llvm/prebuilt/linux-x86_64';clang=tc/'bin/clang';clangxx=tc/'bin/clang++'
+        ndk=ndk_root(a.ndk,lock['toolchain']['ndk_revision']);tc=ndk/'toolchains/llvm/prebuilt/linux-x86_64';clang=tc/'bin/clang';clangxx=tc/'bin/clang++'
         sysroot=tc/'sysroot';libdir=sysroot/'usr/lib/x86_64-linux-android'/str(a.api);readelf=tc/'bin/llvm-readelf';strip=tc/'bin/llvm-strip'
         require(libdir.is_dir(),'NDK lacks API %d libraries'%a.api)
         props=(ndk/'source.properties').read_text() if (ndk/'source.properties').exists() else ''
@@ -237,6 +240,7 @@ def main():
         builtins=Path(run([clang,target,'--rtlib=compiler-rt','-print-libgcc-file-name']).strip());require(builtins.is_file(),'compiler-rt builtins missing')
         report['compiler']={'ndk':str(ndk),'ndk_revision':(re.search(r'Pkg.Revision\s*=\s*(\S+)',props) or [None,None])[1],
                             'clang':str(clang),'clang_version':run([clang,'--version']).splitlines()[0],'sysroot':str(sysroot)}
+        require(report['compiler']['ndk_revision']==lock['toolchain']['ndk_revision'],'NDK %s is not the pinned %s'%(report['compiler']['ndk_revision'],lock['toolchain']['ndk_revision']))
         # Soong compiles platform code with -nostdlibinc and bionic's own headers; with the NDK the sysroot
         # supplies those libc headers, and -nostdinc++ keeps libc++ out exactly like stl: "none".
         toolchain=[target,'--sysroot='+str(sysroot),'-m64']+arch_variant+x64
@@ -321,6 +325,9 @@ def main():
         for name,path in (('bionic-libm-NOTICE','bionic/libm/NOTICE'),('arm-optimized-routines-LICENSE','external/arm-optimized-routines/LICENSE')):
             shutil.copyfile(src/path,lic/name)
         report['licenses']=[dict(x,file='licenses/'+n,sha256=sha(lic/n)) for x,n in zip(lock['licenses'],('bionic-libm-NOTICE','arm-optimized-routines-LICENSE'))]
+        # The pinned output: a deliberate change of source, flags or NDK updates it.
+        report['output_pinned']=report['output']['sha256']==lock['output']['sha256'] and report['output']['bytes']==lock['output']['bytes']
+        require(report['output_pinned'],'libm.so %s is not the pinned %s'%(report['output']['sha256'],lock['output']['sha256']))
         report['built']=True
     except BaseException as e:report['error']=str(e)[-8000:];raise
     finally:save()
