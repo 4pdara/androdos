@@ -3,6 +3,11 @@ name: ART compiler and dex2oat on Windows x64
 # tree, linked with the runtime objects of AndroDosArtVm.dll, compiling real DEX
 # code on Windows 2022 and 2025. Compiled code is not loaded (M1/M-a).
 on:
+  # The push trigger only registers this branch-only workflow (and runs it when the
+  # workflow itself changes); runs are otherwise dispatched.
+  push:
+    branches: [ccr-c55602af-jrd5ji-a6-compiler]
+    paths: ['.github/workflows/art-compiler-windows.yml']
   workflow_dispatch:
 permissions:
   contents: read
