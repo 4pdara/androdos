@@ -1,0 +1,38 @@
+"""Assembles the owner's test bundle from a qualified Windows CI job: the
+engine, the staged runtime (with /system fonts and the original libm.so),
+the audited Framework, the signed resource fixture APK and the reboot test
+script. Only files the job just tested are copied; a manifest lists each
+with its SHA-256. Not a release: a test package for the owner's own PC."""
+import argparse,hashlib,json,shutil
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[2]
+def require(v,m):
+    if not v:raise RuntimeError(m)
+def sha(p):
+    h=hashlib.sha256()
+    with open(p,'rb') as f:
+        for b in iter(lambda:f.read(1<<20),b''):h.update(b)
+    return h.hexdigest()
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    for n in ['engine-dir','runtime','framework','resource-fixture','output']:p.add_argument('--'+n,required=True)
+    a=p.parse_args();out=Path(a.output);require(not out.exists(),'Output exists');out.mkdir(parents=True)
+    engine=Path(a.engine_dir);(out/'engine').mkdir()
+    for f in sorted(engine.iterdir()):
+        if f.is_file() and f.suffix.lower() in ('.exe','.dll'):shutil.copy2(f,out/'engine'/f.name)
+    require((out/'engine/AndroDos.Engine.exe').is_file(),'Engine missing')
+    runtime=Path(a.runtime);require((runtime/'AndroDosArtVm.dll').is_file(),'Runtime missing')
+    require((runtime/'system/lib64/libm.so').is_file() and (runtime/'system/etc/fonts.xml').is_file(),'Runtime /system not staged by the tests')
+    shutil.copytree(runtime,out/'runtime')
+    framework=Path(a.framework);manifest=json.loads((framework/'report.json').read_text());jar=framework/manifest['output']['file']
+    require(sha(jar)==manifest['output']['sha256'],'Changed Framework candidate')
+    (out/'framework').mkdir();shutil.copy2(jar,out/'framework'/jar.name)
+    fixture=Path(a.resource_fixture);report=json.loads((fixture/'report.json').read_text());apk=fixture/report['apk']['file']
+    require(report['official_apk_v2_verified'] and sha(apk)==report['apk']['sha256'],'Changed signed resource APK')
+    (out/'apps').mkdir();shutil.copy2(apk,out/'apps/resource-fixture.apk')
+    shutil.copy2(ROOT/'scripts/owner/owner-reboot-test.ps1',out/'owner-reboot-test.ps1')
+    shutil.copy2(ROOT/'docs/OWNER-PC-TEST.md',out/'OWNER-PC-TEST.md')
+    files=[{'file':f.relative_to(out).as_posix(),'bytes':f.stat().st_size,'sha256':sha(f)} for f in sorted(out.rglob('*')) if f.is_file()]
+    (out/'bundle-manifest.json').write_text(json.dumps({'purpose':'AndroDos owner PC test bundle (not a release)','files':files},indent=2)+'\n')
+    print(json.dumps({'bundle':str(out),'files':len(files),'megabytes':round(sum(f['bytes'] for f in files)/1048576,1)}))
+if __name__=='__main__':main()
