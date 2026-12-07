@@ -168,7 +168,7 @@ public final class ResourceActivity extends android.app.Activity {
                     try (java.net.Socket socket = new java.net.Socket()) {
                         socket.connect(new java.net.InetSocketAddress(addresses[0], 80), 20000);
                         socket.setSoTimeout(20000);
-                        socket.getOutputStream().write("GET /generate_204 HTTP/1.1\r\nHost: " + CHECK_HOST + "\r\nConnection: close\r\n\r\n"
+                        socket.getOutputStream().write(("GET /generate_204 HTTP/1.1\r\nHost: " + CHECK_HOST + "\r\nConnection: close\r\n\r\n")
                                 .getBytes(java.nio.charset.StandardCharsets.US_ASCII));
                         java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(
                                 socket.getInputStream(), java.nio.charset.StandardCharsets.US_ASCII));
