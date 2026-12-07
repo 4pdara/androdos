@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "purpose": "Original bionic libm.so for x86_64 Android, rebuilt from AOSP source (tag android-16.0.0_r1) with the official NDK clang so the AndroDos ELF loader can use it instead of hand-written math stubs. libm is FreeBSD msun and NetBSD complex code (BSD), bionic glue (Apache-2.0/BSD) and Arm Optimized Routines (MIT OR Apache-2.0 WITH LLVM-exception). A source snapshot is not build or runtime proof.",
+  "tag": "android-16.0.0_r1",
+  "licenses": [
+    {"component": "bionic libm (FreeBSD msun, NetBSD libm complex, bionic files)", "license_kinds_from_android_bp": ["SPDX-license-identifier-Apache-2.0", "SPDX-license-identifier-BSD", "SPDX-license-identifier-MIT", "legacy_unencumbered"], "license_text": "bionic/libm/NOTICE"},
+    {"component": "Arm Optimized Routines (libarm-optimized-routines-math, whole_static_libs of libm)", "license_kinds_from_android_bp": ["SPDX-license-identifier-MIT"], "license_text": "external/arm-optimized-routines/LICENSE"}
+  ],
+  "archives": [
+    {
+      "project": "platform/bionic",
+      "commit": "09a271af557444c9a6b3f3146d6d474156fd6cdb",
+      "subdirectory": "libm",
+      "url": "https://android.googlesource.com/platform/bionic/+archive/09a271af557444c9a6b3f3146d6d474156fd6cdb/libm.tar.gz",
+      "tree_sha256": "baab2f28c147115fdc0a008f00c9c9aa268cc6f06f05e42c6f717efffe7a7630",
+      "destination": "bionic/libm",
+      "archive": "bionic-libm.tar.gz",
+      "observed_archive_sha256": "3378c679a36d525fa8b587511331986903bee021ec133ebd3ecf1c8844f1d1e3",
+      "max_archive_bytes": 8388608
+    },
+    {
+      "project": "platform/external/arm-optimized-routines",
+      "commit": "43049f685bc5dae7182a8800e673cab6471f3ac1",
+      "subdirectory": "math",
+      "url": "https://android.googlesource.com/platform/external/arm-optimized-routines/+archive/43049f685bc5dae7182a8800e673cab6471f3ac1/math.tar.gz",
+      "tree_sha256": "a1b792957d978255dd699207a5582eef6771bedf71dc8ad70f4f0778d90072c5",
+      "destination": "external/arm-optimized-routines/math",
+      "archive": "arm-optimized-routines-math.tar.gz",
+      "observed_archive_sha256": "8753c08edcbe38640cce2684219dd07b6b05ef75195c6ef63352a35a42bab008",
+      "max_archive_bytes": 16777216
+    }
+  ],
+  "files": [
+    {
+      "project": "platform/bionic",
+      "commit": "09a271af557444c9a6b3f3146d6d474156fd6cdb",
+      "file": "tools/generate-version-script.py",
+      "destination": "bionic/tools/generate-version-script.py",
+      "bytes": 834,
+      "sha256": "e8ea3f358bc83c0bc8e0c49e42369e6d548dd75206894c10a60915fb0648a573"
+    },
+    {
+      "project": "platform/bionic",
+      "commit": "09a271af557444c9a6b3f3146d6d474156fd6cdb",
+      "file": "libc/Android.bp",
+      "destination": "bionic/libc/Android.bp",
+      "bytes": 85907,
+      "sha256": "75516a5b211f2a2c6770d3e502dc7a1d992daffd3f065ad7c9d5b44743f8fe28"
+    },
+    {
+      "project": "platform/external/arm-optimized-routines",
+      "commit": "43049f685bc5dae7182a8800e673cab6471f3ac1",
+      "file": "Android.bp",
+      "destination": "external/arm-optimized-routines/Android.bp",
+      "bytes": 7129,
+      "sha256": "0bf2fa69dd2c8b9e82eb6056bf451d5ef4785a3345ff4acae7b1ae92f6fb4aa2"
+    },
+    {
+      "project": "platform/external/arm-optimized-routines",
+      "commit": "43049f685bc5dae7182a8800e673cab6471f3ac1",
+      "file": "LICENSE",
+      "destination": "external/arm-optimized-routines/LICENSE",
+      "bytes": 13491,
+      "sha256": "650afbf29f214451e02241adc42534e82c9d6ae2b38e2444b92b5a1ffcaf9346"
+    },
+    {
+      "project": "platform/build/soong",
+      "commit": "533c3c2c9166b49caa556518bb547d8f9acf9594",
+      "file": "cc/config/global.go",
+      "destination": "build/soong/cc/config/global.go",
+      "bytes": 20722,
+      "sha256": "e6e3157ec2c03f447926f957e7cf7713c81546b990c470610652bcc6f39b5f8a"
+    },
+    {
+      "project": "platform/build/soong",
+      "commit": "533c3c2c9166b49caa556518bb547d8f9acf9594",
+      "file": "cc/config/x86_64_device.go",
+      "destination": "build/soong/cc/config/x86_64_device.go",
+      "bytes": 5129,
+      "sha256": "d83b2551659ecf0d7d6782b748b8cc092513078e9162b9f92a919530d0f9f6bc"
+    },
+    {
+      "project": "platform/build/soong",
+      "commit": "533c3c2c9166b49caa556518bb547d8f9acf9594",
+      "file": "cc/compiler.go",
+      "destination": "build/soong/cc/compiler.go",
+      "bytes": 32392,
+      "sha256": "e0b637e7ecf0ee3747a656f114638c08719057e84340a555772ffefec275c17d"
+    },
+    {
+      "project": "platform/build/soong",
+      "commit": "533c3c2c9166b49caa556518bb547d8f9acf9594",
+      "file": "cc/library.go",
+      "destination": "build/soong/cc/library.go",
+      "bytes": 101973,
+      "sha256": "c211be0ef9e41e69e044fbfca2c94de4014942e36f3a2e0d0fc4208db61c2915"
+    },
+    {
+      "project": "platform/build/soong",
+      "commit": "533c3c2c9166b49caa556518bb547d8f9acf9594",
+      "file": "cc/linker.go",
+      "destination": "build/soong/cc/linker.go",
+      "bytes": 31728,
+      "sha256": "bc8e51019cc75a58032077403bbe6c47382edede9c2d8db3a76d965e326300f6"
+    }
+  ]
+}

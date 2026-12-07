@@ -1,0 +1,277 @@
+{
+  "schema": 1,
+  "purpose": "Recorded, explained differences between the source-built libm.so and Google's prebuilt x86_64 libm.so found by scripts/bionic-libm-compare.py (NDK r30 clang 21 build vs Google's android-16 build with clang-r547379). Round-to-nearest results must be bit-exact and can never be listed here; a case passes only if its function and directed rounding mode are listed, its exception flags are equal and every printed result has the same sign and lies within max_ulp.",
+  "explanation": "Every difference is in a directed rounding mode (FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO). In FE_TONEAREST all grid cases are bit-identical, expm1f, sinhf and tanhf were also checked bit-identical over all 2^32 inputs, and CI re-checks 2^28 float and 2^24 double inputs of the listed real functions. FreeBSD msun and the NetBSD complex code are not compiled with '#pragma STDC FENV_ACCESS ON', so the C standard lets the compiler assume round-to-nearest; their results in directed modes are not correctly rounded in Google's build either. (1) double/float: the differences start in expm1/expm1f (s_expm1.c, s_expm1f.c), whose k<20 reconstruction 'y = t-(e-x)' clang 21 merges with the 'y = x-(e+t); y += one' branch while clang 20 keeps it separate; sinh, tanh and the complex functions built on exp/expm1/cosh/sinh (ccos, ccosh, csin, csinh, ctan, ctanh and their float forms) inherit it. (2) long double (catanl, catanhl, cexpl, cpowl, ctanl, ctanhl): x86_64 long double is IEEE binary128 computed in software (compiler-rt __addtf3/__multf3/... linked statically from each toolchain's builtins) by code that likewise assumes round-to-nearest, so the two toolchains differ in directed modes, sometimes only in a tiny correction term (large ULP counts on results such as an imaginary part of about 2^-1076 or the low half of pi/2).",
+  "differences": [
+    {
+      "function": "catanhl",
+      "rounding_mode": "towardzero",
+      "max_ulp": 576460752303423488,
+      "observed_cases": 14
+    },
+    {
+      "function": "catanhl",
+      "rounding_mode": "upward",
+      "max_ulp": 5192296858534827628530496329220096,
+      "observed_cases": 3
+    },
+    {
+      "function": "catanl",
+      "rounding_mode": "towardzero",
+      "max_ulp": 576460752303423488,
+      "observed_cases": 11
+    },
+    {
+      "function": "catanl",
+      "rounding_mode": "upward",
+      "max_ulp": 5192296858534827628530496329220096,
+      "observed_cases": 3
+    },
+    {
+      "function": "ccos",
+      "rounding_mode": "downward",
+      "max_ulp": 2,
+      "observed_cases": 65
+    },
+    {
+      "function": "ccos",
+      "rounding_mode": "upward",
+      "max_ulp": 1,
+      "observed_cases": 13
+    },
+    {
+      "function": "ccosf",
+      "rounding_mode": "downward",
+      "max_ulp": 2,
+      "observed_cases": 14
+    },
+    {
+      "function": "ccosf",
+      "rounding_mode": "upward",
+      "max_ulp": 1,
+      "observed_cases": 10
+    },
+    {
+      "function": "ccosh",
+      "rounding_mode": "downward",
+      "max_ulp": 2,
+      "observed_cases": 59
+    },
+    {
+      "function": "ccosh",
+      "rounding_mode": "upward",
+      "max_ulp": 1,
+      "observed_cases": 9
+    },
+    {
+      "function": "ccoshf",
+      "rounding_mode": "downward",
+      "max_ulp": 2,
+      "observed_cases": 11
+    },
+    {
+      "function": "ccoshf",
+      "rounding_mode": "upward",
+      "max_ulp": 2,
+      "observed_cases": 9
+    },
+    {
+      "function": "cexpl",
+      "rounding_mode": "downward",
+      "max_ulp": 1,
+      "observed_cases": 18
+    },
+    {
+      "function": "cexpl",
+      "rounding_mode": "towardzero",
+      "max_ulp": 1,
+      "observed_cases": 18
+    },
+    {
+      "function": "cpowl",
+      "rounding_mode": "downward",
+      "max_ulp": 2,
+      "observed_cases": 10
+    },
+    {
+      "function": "cpowl",
+      "rounding_mode": "towardzero",
+      "max_ulp": 2,
+      "observed_cases": 10
+    },
+    {
+      "function": "csin",
+      "rounding_mode": "downward",
+      "max_ulp": 2,
+      "observed_cases": 75
+    },
+    {
+      "function": "csin",
+      "rounding_mode": "upward",
+      "max_ulp": 1,
+      "observed_cases": 14
+    },
+    {
+      "function": "csinf",
+      "rounding_mode": "downward",
+      "max_ulp": 2,
+      "observed_cases": 15
+    },
+    {
+      "function": "csinf",
+      "rounding_mode": "upward",
+      "max_ulp": 1,
+      "observed_cases": 9
+    },
+    {
+      "function": "csinh",
+      "rounding_mode": "downward",
+      "max_ulp": 2,
+      "observed_cases": 64
+    },
+    {
+      "function": "csinh",
+      "rounding_mode": "upward",
+      "max_ulp": 1,
+      "observed_cases": 12
+    },
+    {
+      "function": "csinhf",
+      "rounding_mode": "downward",
+      "max_ulp": 1,
+      "observed_cases": 13
+    },
+    {
+      "function": "csinhf",
+      "rounding_mode": "upward",
+      "max_ulp": 2,
+      "observed_cases": 8
+    },
+    {
+      "function": "ctan",
+      "rounding_mode": "downward",
+      "max_ulp": 5,
+      "observed_cases": 71
+    },
+    {
+      "function": "ctan",
+      "rounding_mode": "upward",
+      "max_ulp": 4,
+      "observed_cases": 16
+    },
+    {
+      "function": "ctanf",
+      "rounding_mode": "downward",
+      "max_ulp": 3,
+      "observed_cases": 14
+    },
+    {
+      "function": "ctanf",
+      "rounding_mode": "upward",
+      "max_ulp": 3,
+      "observed_cases": 11
+    },
+    {
+      "function": "ctanh",
+      "rounding_mode": "downward",
+      "max_ulp": 4,
+      "observed_cases": 63
+    },
+    {
+      "function": "ctanh",
+      "rounding_mode": "upward",
+      "max_ulp": 4,
+      "observed_cases": 13
+    },
+    {
+      "function": "ctanhf",
+      "rounding_mode": "downward",
+      "max_ulp": 3,
+      "observed_cases": 14
+    },
+    {
+      "function": "ctanhf",
+      "rounding_mode": "upward",
+      "max_ulp": 3,
+      "observed_cases": 9
+    },
+    {
+      "function": "ctanhl",
+      "rounding_mode": "downward",
+      "max_ulp": 5192296858534827628530496329220096,
+      "observed_cases": 8
+    },
+    {
+      "function": "ctanhl",
+      "rounding_mode": "towardzero",
+      "max_ulp": 5192296858534827628530496329220096,
+      "observed_cases": 8
+    },
+    {
+      "function": "ctanl",
+      "rounding_mode": "downward",
+      "max_ulp": 5192296858534827628530496329220096,
+      "observed_cases": 8
+    },
+    {
+      "function": "ctanl",
+      "rounding_mode": "towardzero",
+      "max_ulp": 5192296858534827628530496329220096,
+      "observed_cases": 8
+    },
+    {
+      "function": "expm1",
+      "rounding_mode": "downward",
+      "max_ulp": 1,
+      "observed_cases": 10
+    },
+    {
+      "function": "expm1",
+      "rounding_mode": "upward",
+      "max_ulp": 1,
+      "observed_cases": 9
+    },
+    {
+      "function": "expm1f",
+      "rounding_mode": "downward",
+      "max_ulp": 1,
+      "observed_cases": 10
+    },
+    {
+      "function": "expm1f",
+      "rounding_mode": "upward",
+      "max_ulp": 1,
+      "observed_cases": 9
+    },
+    {
+      "function": "sinh",
+      "rounding_mode": "downward",
+      "max_ulp": 1,
+      "observed_cases": 18
+    },
+    {
+      "function": "sinh",
+      "rounding_mode": "upward",
+      "max_ulp": 1,
+      "observed_cases": 15
+    },
+    {
+      "function": "sinhf",
+      "rounding_mode": "downward",
+      "max_ulp": 1,
+      "observed_cases": 11
+    },
+    {
+      "function": "sinhf",
+      "rounding_mode": "upward",
+      "max_ulp": 1,
+      "observed_cases": 6
+    },
+    {
+      "function": "tanh",
+      "rounding_mode": "downward",
+      "max_ulp": 1,
+      "observed_cases": 1
+    }
+  ]
+}
