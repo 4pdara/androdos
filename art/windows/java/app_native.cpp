@@ -363,12 +363,50 @@ namespace {
 // -------------------------------------------------------------- threads ----
 using SysVStart=void* (SYSV*)(void*);
 struct NativeThread {HANDLE handle=nullptr;SysVStart start=nullptr;void* argument=nullptr;void* result=nullptr;bool detached=false;};
+thread_local NativeThread* current_thread=nullptr;
+// Thread exit, as bionic does it: thread_local destructors
+// (__cxa_thread_atexit_impl, last registered first), then pthread key
+// destructors (up to PTHREAD_DESTRUCTOR_ITERATIONS rounds). A fiber-local
+// slot's callback runs them when any thread that registered one ends,
+// including Java threads that called into the library.
+using SysVDestructor=void (SYSV*)(void*);
+struct ThreadExit {std::vector<std::pair<SysVDestructor,void*>> thread_locals;};
+std::mutex key_lock;std::vector<std::pair<DWORD,SysVDestructor>> key_destructors;
+void WINAPI run_thread_exit(void* data) {
+    auto* state=static_cast<ThreadExit*>(data);if(!state)return;
+    while(!state->thread_locals.empty()){auto [d,object]=state->thread_locals.back();state->thread_locals.pop_back();d(object);}
+    for(int round=0;round<4;++round) {
+        std::vector<std::pair<DWORD,SysVDestructor>> keys;{std::lock_guard<std::mutex> guard(key_lock);keys=key_destructors;}
+        bool called=false;
+        for(const auto& [key,d]:keys) {
+            void* value=TlsGetValue(key);
+            if(value && d){TlsSetValue(key,nullptr);d(value);called=true;}
+        }
+        if(!called)break;
+    }
+    delete state;
+}
+DWORD exit_slot() {
+    static const DWORD slot=FlsAlloc(run_thread_exit);
+    return slot;
+}
+ThreadExit* thread_exit_state() {
+    const DWORD slot=exit_slot();if(slot==FLS_OUT_OF_INDEXES)return nullptr;
+    auto* state=static_cast<ThreadExit*>(FlsGetValue(slot));
+    if(!state){state=new ThreadExit;if(!FlsSetValue(slot,state)){delete state;return nullptr;}}
+    return state;
+}
 DWORD WINAPI thread_main(void* raw) {
-    auto* thread=static_cast<NativeThread*>(raw);
+    auto* thread=static_cast<NativeThread*>(raw);current_thread=thread;
     thread->result=thread->start(thread->argument);
     return 0;
 }
-thread_local NativeThread* current_thread=nullptr;
+// pthread_t of a thread the library did not create (a Java thread): a
+// record of its own, so pthread_self and pthread_equal agree.
+NativeThread* self_record() {
+    if(!current_thread)current_thread=new NativeThread;
+    return current_thread;
+}
 SYSV int app_pthread_create(uintptr_t* out,const void*,SysVStart start,void* argument) {
     if(!out || !start)return kEINVAL;
     auto* thread=new NativeThread;thread->start=start;thread->argument=argument;
@@ -386,7 +424,18 @@ SYSV int app_pthread_detach(uintptr_t id) {
     auto* thread=reinterpret_cast<NativeThread*>(id);if(!thread || !thread->handle)return kEINVAL;
     CloseHandle(thread->handle);thread->handle=nullptr;thread->detached=true;return 0;  // the record stays (bounded)
 }
-SYSV uintptr_t app_pthread_self(){return static_cast<uintptr_t>(GetCurrentThreadId());}
+SYSV uintptr_t app_pthread_self(){return reinterpret_cast<uintptr_t>(self_record());}
+// pthread_exit: only for threads the library created (bionic requires a
+// pthread); the exit runs the destructors above through the slot callback.
+SYSV void app_pthread_exit(void* result) {
+    NativeThread* thread=current_thread;
+    if(!thread || !thread->start) {
+        std::fputs("ANDRODOS_APP_NATIVE pthread_exit called on a thread the library did not create\n",stderr);std::fflush(stderr);
+        TerminateProcess(GetCurrentProcess(),134);
+    }
+    thread->result=result;
+    ExitThread(0);
+}
 SYSV int app_pthread_equal(uintptr_t a,uintptr_t b){return a==b;}
 SYSV int app_pthread_attr_init(void* attr){if(attr)std::memset(attr,0,56);return 0;}
 SYSV int app_pthread_attr_ok(void*,...){return 0;}
@@ -418,18 +467,49 @@ SYSV int app_pthread_once(int* control,void (SYSV* routine)()) {
     while(word->load()!=2)SwitchToThread();
     return 0;
 }
-SYSV int app_key_create(unsigned* key,void (SYSV*)(void*)) {
+SYSV int app_key_create(unsigned* key,SysVDestructor destructor) {
     const DWORD index=TlsAlloc();if(index==TLS_OUT_OF_INDEXES)return kEAGAIN;
-    *key=index;return 0;  // destructors are not run
+    if(destructor){std::lock_guard<std::mutex> guard(key_lock);key_destructors.emplace_back(index,destructor);}
+    *key=index;return 0;
 }
-SYSV int app_key_delete(unsigned key){TlsFree(key);return 0;}
+SYSV int app_key_delete(unsigned key) {
+    {std::lock_guard<std::mutex> guard(key_lock);
+     key_destructors.erase(std::remove_if(key_destructors.begin(),key_destructors.end(),[key](const auto& e){return e.first==key;}),key_destructors.end());}
+    TlsFree(key);return 0;
+}
 SYSV void* app_getspecific(unsigned key){return TlsGetValue(key);}
-SYSV int app_setspecific(unsigned key,const void* value){return TlsSetValue(key,const_cast<void*>(value))?0:kEINVAL;}
+SYSV int app_setspecific(unsigned key,const void* value) {
+    // A value with a destructor needs this thread's exit callback.
+    if(value){bool has=false;{std::lock_guard<std::mutex> guard(key_lock);for(const auto& e:key_destructors)if(e.first==key)has=true;}
+        if(has && !thread_exit_state())return kENOMEM;}
+    return TlsSetValue(key,const_cast<void*>(value))?0:kEINVAL;
+}
 
 // ---------------------------------------------------------- process/time ----
 SYSV int* app_errno_location(){return &app_errno;}
 SYSV void app_abort(){std::fputs("ANDRODOS_APP_NATIVE abort\n",stderr);std::fflush(stderr);TerminateProcess(GetCurrentProcess(),134);}
 SYSV void app_stack_chk_fail(){std::fputs("ANDRODOS_APP_NATIVE stack corruption detected\n",stderr);std::fflush(stderr);TerminateProcess(GetCurrentProcess(),134);}
+// _FORTIFY_SOURCE entry points (bionic's __*_chk): the compiler passes the
+// destination's known size; an overflow stops the process as on Android.
+[[noreturn]] void fortify_fail(const char* what) {
+    std::fprintf(stderr,"ANDRODOS_APP_NATIVE FORTIFY: %s\n",what);std::fflush(stderr);TerminateProcess(GetCurrentProcess(),134);for(;;){}
+}
+SYSV void* app_memcpy_chk(void* d,const void* s,size_t n,size_t room){if(n>room)fortify_fail("memcpy: prevented write past the end of the buffer");return std::memcpy(d,s,n);}
+SYSV void* app_memmove_chk(void* d,const void* s,size_t n,size_t room){if(n>room)fortify_fail("memmove: prevented write past the end of the buffer");return std::memmove(d,s,n);}
+SYSV void* app_memset_chk(void* d,int c,size_t n,size_t room){if(n>room)fortify_fail("memset: prevented write past the end of the buffer");return std::memset(d,c,n);}
+SYSV size_t app_strlen_chk(const char* s,size_t room){const size_t n=strnlen(s,room);if(n>=room)fortify_fail("strlen: prevented read past the end of the buffer");return n;}
+SYSV char* app_strcpy_chk(char* d,const char* s,size_t room){const size_t n=std::strlen(s);if(n>=room)fortify_fail("strcpy: prevented write past the end of the buffer");return static_cast<char*>(std::memcpy(d,s,n+1));}
+SYSV const char* app_strchr_chk(const char* s,int c,size_t room){
+    for(size_t i=0;;++i){if(i>=room)fortify_fail("strchr: prevented read past the end of the buffer");if(s[i]==static_cast<char>(c))return s+i;if(!s[i])return nullptr;}
+}
+SYSV long app_read_chk(int fd,void* buffer,size_t count,size_t room){if(count>room)fortify_fail("read: prevented write past the end of the buffer");return app_read(fd,buffer,count);}
+SYSV long app_write_chk(int fd,const void* buffer,size_t count,size_t room){if(count>room)fortify_fail("write: prevented read past the end of the buffer");return app_write(fd,buffer,count);}
+SYSV int app_vsnprintf_chk(char* buffer,size_t size,int,size_t room,const char* fmt,SysVaList* ap){
+    if(size>room)fortify_fail("vsnprintf: prevented write past the end of the buffer");return app_vsnprintf(buffer,size,fmt,ap);
+}
+SYSV int app_vsprintf_chk(char* buffer,int,size_t room,const char* fmt,SysVaList* ap){
+    const int n=app_vsnprintf(buffer,room,fmt,ap);if(n<0 || static_cast<size_t>(n)>=room)fortify_fail("vsprintf: prevented write past the end of the buffer");return n;
+}
 SYSV int app_cxa_atexit(void*,void*,void*){return 0;}  // libraries stay loaded for the process
 // fork handlers: the app process never forks (no zygote), so none ever run.
 SYSV int app_register_atfork(void*,void*,void*,void*){return 0;}
@@ -603,7 +683,10 @@ SYSV long long app_strtoll_l(const char* s,char** e,int b,void*){return std::str
 SYSV unsigned long long app_strtoull_l(const char* s,char** e,int b,void*){return std::strtoull(s,e,b);}
 SYSV int app_strerror_r(int code,char* buffer,size_t size){if(buffer && size)std::snprintf(buffer,size,"Error %d",code);return 0;}
 SYSV void app_android_set_abort_message(const char* m){if(m){std::fprintf(stderr,"ANDRODOS_APP_NATIVE abort message: %s\n",m);std::fflush(stderr);}}
-SYSV int app_cxa_thread_atexit_impl(void*,void*,void*){return 0;}  // thread_local destructors are not run
+SYSV int app_cxa_thread_atexit_impl(SysVDestructor destructor,void* object,void*) {
+    ThreadExit* state=thread_exit_state();if(!state)return -1;
+    state->thread_locals.emplace_back(destructor,object);return 0;
+}
 SYSV void* app_getcwd(char* buffer,size_t size){if(!buffer || size<2)return fail_errno(kERANGE,static_cast<void*>(nullptr));std::strcpy(buffer,"/");return buffer;}
 // struct stat of bionic x86-64 (the kernel's): 144 bytes.
 struct LinuxStat {uint64_t dev,ino,nlink;uint32_t mode,uid,gid,pad0;uint64_t rdev;int64_t size,blksize,blocks;LinuxTimespec atime,mtime,ctime;int64_t unused[3];};
@@ -703,26 +786,26 @@ SYSV int app_dl_iterate_phdr(PhdrCallback callback,void* data) {
 #define ENTRY(name,function) {name,reinterpret_cast<void*>(&function)}
 const ImportEntry kImports[]={
     ENTRY("open",app_open),ENTRY("open64",app_open),ENTRY("__open_2",app_open),ENTRY("openat",app_openat),ENTRY("close",app_close),
-    ENTRY("read",app_read),ENTRY("__read_chk",app_read),ENTRY("write",app_write),ENTRY("__write_chk",app_write),
+    ENTRY("read",app_read),ENTRY("__read_chk",app_read_chk),ENTRY("write",app_write),ENTRY("__write_chk",app_write_chk),
     ENTRY("lseek",app_lseek),ENTRY("lseek64",app_lseek),ENTRY("unlink",app_unlink),ENTRY("mkdir",app_mkdir),ENTRY("access",app_access),
     ENTRY("fsync",app_fsync),ENTRY("fdatasync",app_fsync),
     ENTRY("mmap",app_mmap),ENTRY("mmap64",app_mmap),ENTRY("munmap",app_munmap),ENTRY("mprotect",app_mprotect),
     ENTRY("malloc",app_malloc),ENTRY("free",app_free),ENTRY("calloc",app_calloc),ENTRY("realloc",app_realloc),
     ENTRY("posix_memalign",app_posix_memalign),ENTRY("memalign",app_memalign),
-    ENTRY("memcpy",app_memcpy),ENTRY("__memcpy_chk",app_memcpy),ENTRY("memmove",app_memmove),ENTRY("__memmove_chk",app_memmove),
-    ENTRY("memset",app_memset),ENTRY("__memset_chk",app_memset),ENTRY("memcmp",app_memcmp),ENTRY("memchr",app_memchr),
-    ENTRY("strlen",app_strlen),ENTRY("__strlen_chk",app_strlen),ENTRY("strnlen",app_strnlen),ENTRY("strcmp",app_strcmp),
-    ENTRY("strncmp",app_strncmp),ENTRY("strcpy",app_strcpy),ENTRY("__strcpy_chk",app_strcpy),ENTRY("strncpy",app_strncpy),
-    ENTRY("strcat",app_strcat),ENTRY("strchr",app_strchr),ENTRY("__strchr_chk",app_strchr),ENTRY("strrchr",app_strrchr),
+    ENTRY("memcpy",app_memcpy),ENTRY("__memcpy_chk",app_memcpy_chk),ENTRY("memmove",app_memmove),ENTRY("__memmove_chk",app_memmove_chk),
+    ENTRY("memset",app_memset),ENTRY("__memset_chk",app_memset_chk),ENTRY("memcmp",app_memcmp),ENTRY("memchr",app_memchr),
+    ENTRY("strlen",app_strlen),ENTRY("__strlen_chk",app_strlen_chk),ENTRY("strnlen",app_strnlen),ENTRY("strcmp",app_strcmp),
+    ENTRY("strncmp",app_strncmp),ENTRY("strcpy",app_strcpy),ENTRY("__strcpy_chk",app_strcpy_chk),ENTRY("strncpy",app_strncpy),
+    ENTRY("strcat",app_strcat),ENTRY("strchr",app_strchr),ENTRY("__strchr_chk",app_strchr_chk),ENTRY("strrchr",app_strrchr),
     ENTRY("strstr",app_strstr),ENTRY("strdup",app_strdup),ENTRY("strtol",app_strtol),ENTRY("strtoul",app_strtoul),ENTRY("atoi",app_atoi),
     ENTRY("ldexp",app_ldexp),ENTRY("isnanf",app_isnanf),
-    ENTRY("vsnprintf",app_vsnprintf),ENTRY("__vsnprintf_chk",app_vsnprintf),ENTRY("vsprintf",app_vsprintf),
+    ENTRY("vsnprintf",app_vsnprintf),ENTRY("__vsnprintf_chk",app_vsnprintf_chk),ENTRY("vsprintf",app_vsprintf),ENTRY("__vsprintf_chk",app_vsprintf_chk),
     ENTRY("vprintf",app_vprintf),ENTRY("vfprintf",app_vfprintf),ENTRY("puts",app_puts),
     ENTRY("snprintf",adr_snprintf),ENTRY("sprintf",adr_sprintf),ENTRY("printf",adr_printf),ENTRY("fprintf",adr_fprintf),
     ENTRY("__android_log_print",adr_log_print),ENTRY("__android_log_vprint",app_android_log_vprint),
     ENTRY("__android_log_write",app_android_log_write),
     ENTRY("pthread_create",app_pthread_create),ENTRY("pthread_join",app_pthread_join),ENTRY("pthread_detach",app_pthread_detach),
-    ENTRY("pthread_self",app_pthread_self),ENTRY("pthread_equal",app_pthread_equal),
+    ENTRY("pthread_self",app_pthread_self),ENTRY("pthread_exit",app_pthread_exit),ENTRY("pthread_equal",app_pthread_equal),
     ENTRY("pthread_attr_init",app_pthread_attr_init),ENTRY("pthread_attr_destroy",app_pthread_attr_ok),
     ENTRY("pthread_attr_setdetachstate",app_pthread_attr_ok),ENTRY("pthread_attr_setstacksize",app_pthread_attr_ok),
     ENTRY("pthread_mutex_init",app_mutex_init),ENTRY("pthread_mutex_lock",app_mutex_lock),ENTRY("pthread_mutex_trylock",app_mutex_trylock),

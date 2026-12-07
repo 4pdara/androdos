@@ -125,13 +125,23 @@ def run(app,engine,runtime,framework,out,ui):
         record['files_ok']=all(checked[k]==v for k,v in app.get('expect_files',{}).items())
     finally:
         tests.delete_app_profile(profile);shutil.rmtree(root,ignore_errors=True)
-    record['passed']=bool(record['runs'] and all(r['passed'] for r in record['runs']) and record.get('files_ok'))
+    # Native libraries the app must have loaded (A4): every one named in
+    # native_expect loaded with no stubbed import, and no run reached an
+    # unimplemented function or a FORTIFY stop.
+    lines=[l for r in record['runs'] for l in r.get('lines',[])]
+    record['native_loaded']=[l for l in lines if l.startswith('ANDRODOS_APP_NATIVE loaded ')]
+    record['native_failures']=[l for l in lines if l.startswith(('ANDRODOS_APP_NATIVE unimplemented function called','ANDRODOS_APP_NATIVE FORTIFY','ANDRODOS_APP_NATIVE abort','ANDRODOS_APP_NATIVE stack corruption'))]
+    record['native_ok']=not record['native_failures'] and all(any(l.startswith('ANDRODOS_APP_NATIVE loaded %s '%name) and ' stubbed=0' in l for l in record['native_loaded'])
+        for name in app.get('native_expect',[]))
+    record['passed']=bool(record['runs'] and all(r['passed'] for r in record['runs']) and record.get('files_ok') and record['native_ok'])
+    record['required']=app.get('required',True)
     return record
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     for n in ['engine','native-build','framework','output']:p.add_argument('--'+n,required=True)
     p.add_argument('--resource-fixture',required=True,help='The signed resource APK build (system fonts)')
+    p.add_argument('--bionic',required=True,help='bionic-libm-build.py output (original libm.so, compared with Google\'s)')
     p.add_argument('--lock',default=str(ROOT/'art/framework/app-probes.lock.json'))
     a=p.parse_args();require(platform.system()=='Windows' and platform.machine().lower() in ['amd64','x86_64'],'Actual Windows x64 required')
     engine=Path(a.engine).resolve();native=Path(a.native_build).resolve();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
@@ -154,12 +164,16 @@ def main():
     ui=tests.ProductRunUser()
     try:
         result['system_font_files']=tests.stage_system_fonts(system,font_apk)
+        require(a.bionic,'Real apps need the original libm.so (--bionic)')
+        result['system_libm']=tests.stage_system_libm(system,Path(a.bionic).resolve())
         for app in json.loads(Path(a.lock).read_text())['apps']:
             record=run(app,engine,native/'runtime',framework,out,ui);result['apps'].append(record);save()
             print(json.dumps({'app':record},ensure_ascii=False),flush=True)
-        result['passed']=all(r['passed'] for r in result['apps'])
+        # An app still being brought up (required: false) is run and reported
+        # but does not decide the gate; every required app must pass.
+        result['passed']=all(r['passed'] for r in result['apps'] if r['required'])
     finally:
         shutil.rmtree(system,ignore_errors=True);save()
-    require(result['passed'],'Real app run failed: '+', '.join(r['id'] for r in result['apps'] if not r['passed']))
+    require(result['passed'],'Real app run failed: '+', '.join(r['id'] for r in result['apps'] if r['required'] and not r['passed']))
 
 if __name__=='__main__':main()

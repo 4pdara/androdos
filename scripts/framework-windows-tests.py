@@ -200,7 +200,7 @@ def product_run(engine,runtime,apk,framework,out):
             require(record['native_math']==FIXTURE_MATH,'run %d: libm results differ from Google\'s libm.so: %r'%(number,record['native_math']))
             libm=[l for l in record['lines'] if l.startswith('ANDRODOS_APP_NATIVE loaded libm.so ')]
             require(libm and all(' stubbed=0' in l for l in libm),'run %d: the original libm.so was not loaded cleanly: %r'%(number,libm))
-            require(record['native']=='threads=2 files=2 sum0=8355840 sum1=8355840',
+            require(record['native']=='threads=2 files=2 sum0=8355840 sum1=8355840 exit=7 dtor=5 self=1',
                 'run %d: the app\'s NDK library did not run as built: %r'%(number,record['native']))
             require(record['paths']=='existing=/system/etc/fonts.xml missing=/system/etc/androdos-missing/none.txt',
                 'run %d: canonical /system paths leaked or changed: %r'%(number,record['paths']))

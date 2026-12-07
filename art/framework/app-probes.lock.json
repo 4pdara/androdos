@@ -10,7 +10,7 @@
       "file": "net.gsantner.markor_164.apk",
       "urls": [
         "https://f-droid.org/repo/net.gsantner.markor_164.apk",
-        "https://ftp.fau.de/fdroid/repo/net.gsantner.markor_164.apk"
+        "https://mirror.cyberbits.eu/fdroid/repo/net.gsantner.markor_164.apk"
       ],
       "bytes": 11849016,
       "sha256": "c29412e02d03e4f0511746a1bcef48c6b73fc1f70c1024fbf04903b0b3f4c485",
@@ -131,6 +131,37 @@
       "expect_files": {
         "Documents/markor/שלום.md": "שלום עולם מ-AndroDos"
       }
+    },
+    {
+      "id": "com.android.keepass",
+      "name": "KeePassDroid",
+      "version_name": "2.6.x",
+      "version_code": 225,
+      "file": "com.android.keepass_225.apk",
+      "urls": [
+        "https://f-droid.org/repo/com.android.keepass_225.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/com.android.keepass_225.apk"
+      ],
+      "bytes": 3886045,
+      "sha256": "2da1ff7951def158195e9944d5e3b6d3becdefc521c0482f0b3cddcb8faf206f",
+      "native_libraries": [
+        "lib/x86_64/libargon2.so",
+        "lib/x86_64/libfinal-key.so"
+      ],
+      "required": false,
+      "bring_up": "A4 real app with native code: password database key derivation in libfinal-key.so (AES-KDF) and libargon2.so. Discovery runs first (screens captured per step); required once the create/reopen scenario passes.",
+      "native_expect": [],
+      "runs": [
+        {
+          "scenario": [
+            {
+              "name": "start",
+              "wait": 8
+            }
+          ]
+        }
+      ],
+      "expect_files": {}
     }
   ]
 }

@@ -2,10 +2,15 @@
 // A4 fixture: an NDK library loaded by System.loadLibrary. Two pthreads each
 // fill an anonymous mmap region with a known pattern, write it to a file in
 // the app's files directory, read it back into a second mapping, compare and
-// sum it. The result string is exact, so the product run can require it.
+// sum it. A third thread sets a pthread key value with a destructor, records
+// pthread_self and ends through pthread_exit: the joiner must get its exit
+// value, see the destructor run, and find pthread_self equal to the
+// pthread_t from pthread_create. The result string is exact, so the product
+// run can require it.
 #include <jni.h>
 #include <fcntl.h>
 #include <pthread.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/mman.h>
@@ -47,6 +52,20 @@ static void* run(void* argument) {
     return w;
 }
 
+static pthread_key_t key;
+static volatile int destructed;
+
+static void destroy(void* value) {
+    destructed += (int) (intptr_t) value;
+}
+
+static void* exiter(void* argument) {
+    pthread_setspecific(key, (void*) (intptr_t) 5);
+    *(pthread_t*) argument = pthread_self();
+    pthread_exit((void*) (intptr_t) 7);
+    return NULL;
+}
+
 JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void* reserved) {
     (void) vm; (void) reserved;
     return JNI_VERSION_1_6;
@@ -72,8 +91,19 @@ Java_com_androdos_resourcefixture_ResourceActivity_nativeCheck(JNIEnv* env, jcla
     (*env)->ReleaseStringUTFChars(env, directory, dir);
     int joined = 0;
     for (int i = 0; i < started; i++) if (pthread_join(threads[i], NULL) == 0) joined++;
-    char result[160];
-    snprintf(result, sizeof(result), "threads=%d files=%d sum0=%lu sum1=%lu",
-             joined, works[0].ok + works[1].ok, works[0].sum, works[1].sum);
+    long exited = -1;
+    int same = 0;
+    if (pthread_key_create(&key, destroy) == 0) {
+        pthread_t exiting, seen;
+        void* value = NULL;
+        if (pthread_create(&exiting, NULL, exiter, &seen) == 0 && pthread_join(exiting, &value) == 0) {
+            exited = (long) (intptr_t) value;
+            same = pthread_equal(seen, exiting) != 0;
+        }
+        pthread_key_delete(key);
+    }
+    char result[200];
+    snprintf(result, sizeof(result), "threads=%d files=%d sum0=%lu sum1=%lu exit=%ld dtor=%d self=%d",
+             joined, works[0].ok + works[1].ok, works[0].sum, works[1].sum, exited, destructed, same);
     return (*env)->NewStringUTF(env, result);
 }
