@@ -181,7 +181,64 @@ public final class HostActivityLauncher {
         return d.startsWith(r + "/") ? "/data" + d.substring(r.length()) : directory;
     }
 
+    /**
+     * Diagnostics for a user's machine: if the app has not drawn its first
+     * frame 20 s after start (and again at 60 s), every thread's stack and
+     * the latest host calls go to the engine log (ANDRODOS_STALL lines), so a
+     * hang shows where it waits. Only reads state; changes nothing.
+     */
+    private static void startStallWatch() {
+        Thread watch = new Thread(new Runnable() {
+            @Override public void run() {
+                long[] waits = {20_000, 40_000};
+                for (long wait : waits) {
+                    try {
+                        Thread.sleep(wait);
+                    } catch (InterruptedException e) {
+                        return;
+                    }
+                    synchronized (LOCK) {
+                        if (drawn || finished) {
+                            return;
+                        }
+                    }
+                    dumpStall();
+                }
+            }
+        }, "androdos-stall-watch");
+        watch.setDaemon(true);
+        watch.start();
+    }
+
+    private static void dumpStall() {
+        StringBuilder out = new StringBuilder();
+        out.append("ANDRODOS_STALL no first frame yet; state=").append(state).append('\n');
+        for (java.util.Map.Entry<Thread, StackTraceElement[]> e : Thread.getAllStackTraces().entrySet()) {
+            Thread t = e.getKey();
+            out.append("ANDRODOS_STALL thread=\"").append(t.getName()).append("\" state=").append(t.getState())
+                    .append(t.isDaemon() ? " daemon" : "").append('\n');
+            StackTraceElement[] stack = e.getValue();
+            for (int i = 0; i < Math.min(stack.length, 30); i++) {
+                out.append("ANDRODOS_STALL   at ").append(stack[i]).append('\n');
+            }
+        }
+        List<String> calls = HostLog.calls();
+        int from = Math.max(0, calls.size() - 40);
+        for (int i = from; i < calls.size(); i++) {
+            out.append("ANDRODOS_STALL host ").append(calls.get(i)).append('\n');
+        }
+        System.err.print(out);
+        System.err.flush();
+    }
+
     public static void prepare(String apkPath, String dataDirectory, boolean presentWindows) throws Exception {
+        boolean watch;
+        synchronized (LOCK) {
+            watch = interactive;
+        }
+        if (watch) {
+            startStallWatch();
+        }
         synchronized (LOCK) {
             windows = presentWindows;
             if (!"new".equals(state)) {
