@@ -145,7 +145,13 @@ def main():
                   '-DSNET_EVENT_LOG_TAG=1397638484', '-DANDROID_DEBUGGABLE=0', '-ffunction-sections', '-fdata-sections',
                   '-ftrivial-auto-var-init=zero', '-Werror=return-type', '-Wno-thread-safety']
         for name in ['include/c++', 'include/c++/x86_64-w64-mingw32', 'include/c++/backward']: common += ['-isystem', str(gcc / name)]
-        for isa in ['arm', 'arm64', 'riscv64', 'x86', 'x86_64']: common += ['-DART_STACK_OVERFLOW_GAP_'+isa+'=8192']
+        # A6 M1: Windows delivers a fault through the vectored handler on the faulting thread's
+        # own stack (CONTEXT record and dispatcher frames below RSP), so x86-64 keeps 16 KiB
+        # between the compiled code's stack probe and the protected region. With 8 KiB a
+        # compiled-code StackOverflowError left 3.2-3.6 KiB (run 47770991456). The runtime
+        # and the compiler (built with the runtime's flags) see the same value.
+        for isa in ['arm', 'arm64', 'riscv64', 'x86', 'x86_64']:
+            common += ['-DART_STACK_OVERFLOW_GAP_' + isa + '=' + ('16384' if isa == 'x86_64' else '8192')]
         for name in ['art', 'art/libartbase', 'art/libartbase/base', 'art/runtime', 'art/libdexfile', 'art/libartpalette/include',
                      'system/libbase/include', 'system/logging/liblog/include', 'external/fmtlib/include', 'libnativehelper/include_jni',
                      'system/core/libcutils/include', 'system/core/libutils/include', 'system/core/libsystem/include',
