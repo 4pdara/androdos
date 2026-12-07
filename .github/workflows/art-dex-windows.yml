@@ -394,6 +394,17 @@ jobs:
       - name: Compare libm.so bit for bit with Google's prebuilt (CI only, never shipped)
         if: github.event_name == 'workflow_dispatch'
         run: python3 scripts/bionic-libm-compare.py --libm-build artifacts/windows-bionic --cache artifacts/bionic-google-cache
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          path: artifacts/bionic-libz-cache
+          key: bionic-libz-originals-${{ hashFiles('art/framework/bionic-libz-inputs.lock.json') }}
+      - name: Build Android's original libz.so for x86_64 Android with the NDK
+        if: github.event_name == 'workflow_dispatch'
+        run: python3 scripts/bionic-libz-build.py --cache artifacts/bionic-libz-cache --output artifacts/windows-bionic/libz --work artifacts/windows-bionic-libz-work --jobs 3
+      - name: Compare libz.so with Google's prebuilt (CI only, never shipped)
+        if: github.event_name == 'workflow_dispatch'
+        run: python3 scripts/bionic-libz-compare.py --libz-build artifacts/windows-bionic/libz --cache artifacts/bionic-google-cache --work artifacts/windows-bionic-libz-compare-work
       - name: Reject corrupted managed graphics JNI tables
         if: github.event_name == 'workflow_dispatch' && inputs.canvas_probe
         run: python3 scripts/framework-canvas-jni-tests.py --framework artifacts/windows-framework --jni artifacts/windows-framework-resource-jni/geometry-jni ${{ inputs.image_probe && '--images' || '' }} ${{ inputs.font_probe && '--fonts' || '' }}

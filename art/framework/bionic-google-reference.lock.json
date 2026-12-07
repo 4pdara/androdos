@@ -1,19 +1,20 @@
 {
   "schema": 1,
-  "purpose": "CI-only comparison reference: Google's prebuilt x86_64 bionic (linker64, libc.so, libm.so, ...) from the official Android 16 (API 36) x86_64 emulator system image, used to check the source-built libm.so bit for bit. These binaries are under the Android SDK license; they are never shipped, uploaded or committed.",
+  "purpose": "CI-only comparison reference: Google's prebuilt x86_64 bionic (linker64, libc.so, libm.so, ...) from the official Android 16 (API 36) x86_64 emulator system image, and /system/lib64/libz.so, used to check the source-built libm.so and libz.so bit for bit. These binaries are under the Android SDK license; they are never shipped, uploaded or committed.",
   "package": "system-images;android-36;default;x86_64",
   "repository_xml": "https://dl.google.com/android/repository/sys-img/android/sys-img2-3.xml",
   "url": "https://dl.google.com/android/repository/sys-img/android/x86_64-36_r02.zip",
   "bytes": 844217077,
   "sha1": "829c076e8ff448a336097ae25a355b495ba36e2c",
   "sha256": "e1b9d9fb665001ef27b16e57d8762a2d54aec6bff617e17506edb8676667b9da",
-  "path": "system.img (GPT) -> super (liblp) -> system (ext4) -> /system/apex/com.android.runtime.apex (zip) -> apex_payload.img (ext4) -> /lib64/bionic/*.so, /bin/linker64; ld-android.so from /system/lib64",
+  "path": "system.img (GPT) -> super (liblp) -> system (ext4) -> /system/apex/com.android.runtime.apex (zip) -> apex_payload.img (ext4) -> /lib64/bionic/*.so, /bin/linker64; ld-android.so and libz.so from /system/lib64",
   "files": {
     "linker64": "781ba95a7bfb45a33147d2cb8b3f5d3ae541a955db431705d8ba0fb08c6c1052",
     "libc.so": "3cafb99b0a47ad0577cfea47cc62c306e8e60103c3a0a64bc38df1c10015ee87",
     "libm.so": "a11b6ecb90cd6060914ff2ef9a30b3ec894c3d4957b8f31f8a0d62a4d622f789",
     "libdl.so": "bfc1c007b9ec9ec95c21c1d1a80caa89b2056da4eefd46e1b836d7968f275e83",
     "libdl_android.so": "2225fe29b0bad666fc9120cf8b967bcdb03ca15e4f907eea010e3aa07deebc59",
-    "ld-android.so": "4b230c586ee3551398c68dec676a403c1681b75b739dd816e6e7c7f09888739f"
+    "ld-android.so": "4b230c586ee3551398c68dec676a403c1681b75b739dd816e6e7c7f09888739f",
+    "libz.so": "82b8d55ede2b633bdbbadec0a875f6e1f24fc022433cf0348b7951fa74544424"
   }
 }

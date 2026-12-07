@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "purpose": "Original Android zlib (libz.so, Chromium's zlib fork as shipped in /system/lib64) for x86_64 Android, rebuilt from AOSP source (tag android-16.0.0_r1) with the official NDK clang so the AndroDos ELF loader can load the libz.so apps link. zlib is under the zlib license (Chromium additions BSD-style, same LICENSE file). A source snapshot is not build or runtime proof.",
+  "tag": "android-16.0.0_r1",
+  "module": "libz",
+  "toolchain": {"ndk_revision": "30.0.16248370", "why": "The same NDK as the original libm.so: the compiler changes the code, so another one is a deliberate change that updates this pin and the output hash."},
+  "output": {"file": "libz.so", "sha256": "93ba88ed77a892c13c464e13c687c655a3ad5de159f9e7a424db7b091f47a96a", "bytes": 108368},
+  "licenses": [
+    {"component": "zlib (external/zlib, Chromium's zlib with Android's build)", "license_kinds_from_android_bp": ["SPDX-license-identifier-BSD", "SPDX-license-identifier-Zlib"], "license_text": "external/zlib/LICENSE"}
+  ],
+  "archives": [
+    {
+      "project": "platform/external/zlib",
+      "commit": "c1f2595cae6ef4703003a8c9ea53239a10d7a1dd",
+      "subdirectory": "",
+      "url": "https://android.googlesource.com/platform/external/zlib/+archive/c1f2595cae6ef4703003a8c9ea53239a10d7a1dd.tar.gz",
+      "tree_sha256": "29bbefd7b97c471d57f3db8f2abc7309a0f161fda5d1e1a477f84626574bf43a",
+      "destination": "external/zlib",
+      "archive": "external-zlib.tar.gz",
+      "observed_archive_sha256": "b5fb63472f95cf58fbaa6803c7516ca8bf9bec4b5bc8c61d6d332bc47639bc40",
+      "max_archive_bytes": 4194304
+    }
+  ],
+  "files": [
+    {
+      "project": "platform/bionic",
+      "commit": "09a271af557444c9a6b3f3146d6d474156fd6cdb",
+      "file": "libc/Android.bp",
+      "destination": "bionic/libc/Android.bp",
+      "bytes": 85907,
+      "sha256": "75516a5b211f2a2c6770d3e502dc7a1d992daffd3f065ad7c9d5b44743f8fe28",
+      "why": "defines the cc_defaults bug_24465209_workaround that libz_defaults uses (it only changes android_arm and android_x86)"
+    },
+    {
+      "project": "toolchain/pgo-profiles",
+      "commit": "17fc8d37e16aaf065334058cc02a82f0df195340",
+      "file": "sampling/Android.bp",
+      "destination": "toolchain/pgo-profiles/sampling/Android.bp",
+      "bytes": 2778,
+      "sha256": "80211705202890862668efc54559f95b90375984cc54b850cabe1f113e1da4b3",
+      "why": "the fdo_profile libz: an AutoFDO profile exists for arm64 only, so the x86_64 build has afdo's flags without a profile"
+    },
+    {
+      "project": "platform/build/soong",
+      "commit": "533c3c2c9166b49caa556518bb547d8f9acf9594",
+      "file": "cc/config/global.go",
+      "destination": "build/soong/cc/config/global.go",
+      "bytes": 20722,
+      "sha256": "e6e3157ec2c03f447926f957e7cf7713c81546b990c470610652bcc6f39b5f8a"
+    },
+    {
+      "project": "platform/build/soong",
+      "commit": "533c3c2c9166b49caa556518bb547d8f9acf9594",
+      "file": "cc/config/x86_64_device.go",
+      "destination": "build/soong/cc/config/x86_64_device.go",
+      "bytes": 5129,
+      "sha256": "d83b2551659ecf0d7d6782b748b8cc092513078e9162b9f92a919530d0f9f6bc"
+    },
+    {
+      "project": "platform/build/soong",
+      "commit": "533c3c2c9166b49caa556518bb547d8f9acf9594",
+      "file": "cc/compiler.go",
+      "destination": "build/soong/cc/compiler.go",
+      "bytes": 32392,
+      "sha256": "e0b637e7ecf0ee3747a656f114638c08719057e84340a555772ffefec275c17d"
+    },
+    {
+      "project": "platform/build/soong",
+      "commit": "533c3c2c9166b49caa556518bb547d8f9acf9594",
+      "file": "cc/library.go",
+      "destination": "build/soong/cc/library.go",
+      "bytes": 101973,
+      "sha256": "c211be0ef9e41e69e044fbfca2c94de4014942e36f3a2e0d0fc4208db61c2915"
+    },
+    {
+      "project": "platform/build/soong",
+      "commit": "533c3c2c9166b49caa556518bb547d8f9acf9594",
+      "file": "cc/linker.go",
+      "destination": "build/soong/cc/linker.go",
+      "bytes": 31728,
+      "sha256": "bc8e51019cc75a58032077403bbe6c47382edede9c2d8db3a76d965e326300f6"
+    },
+    {
+      "project": "platform/build/soong",
+      "commit": "533c3c2c9166b49caa556518bb547d8f9acf9594",
+      "file": "cc/config/bionic.go",
+      "destination": "build/soong/cc/config/bionic.go",
+      "bytes": 2212,
+      "sha256": "67b0bb0501a45bfedaddd9ae444805d948300cda17d75394b09df0b7730691db",
+      "why": "the bionic toolchain's default system_shared_libs (libc, libm, libdl) and crt objects (crtbegin_so, crtend_so, crt_pad_segment)"
+    },
+    {
+      "project": "platform/build/soong",
+      "commit": "533c3c2c9166b49caa556518bb547d8f9acf9594",
+      "file": "cc/afdo.go",
+      "destination": "build/soong/cc/afdo.go",
+      "bytes": 7953,
+      "sha256": "92b0b4893ecf9a48919f2b7449e0bd6b05589db2d6068184ded1ba203c50cdcd"
+    }
+  ]
+}
