@@ -1263,23 +1263,26 @@ jintArray compositor_read_window(JNIEnv* env,jclass,jobject surface_control) {
                 const bool gpu=gpu_bridge.load()!=nullptr;
                 for(int attempt=0;attempt<(gpu?180:60) && values[2]!=static_cast<jint>(frame->pixels.size());++attempt) {
                 if(attempt)Sleep(16);
-                // GPU: read only once the presenter has swapped the last
-                // queued frame (and the desktop had time to compose it), and
-                // keep the reading only if no newer frame was queued meanwhile.
-                uint64_t queued=0;
+                // GPU: read only once the presenter has swapped every present
+                // queued so far (the last one is of the frame below) and the
+                // desktop had time to compose it, and keep the reading only if
+                // the window's frame did not change meanwhile. (Printing a GPU
+                // window can itself cause a paint, which presents the same frame
+                // again.)
+                std::shared_ptr<const Frame> presented_frame;
                 if(gpu) {
-                    AndroDosGpuWindow* presenting=nullptr;
-                    {std::lock_guard<std::mutex> hold(painted_lock);for(auto& entry:painted)if(entry.window==window){presenting=entry.gpu;queued=entry.queued;}}
-                    if(!presenting || gpu_bridge.load()->presented(presenting)<queued)continue;
+                    AndroDosGpuWindow* presenting=nullptr;uint64_t queued=0;
+                    {std::lock_guard<std::mutex> hold(painted_lock);for(auto& entry:painted)if(entry.window==window){presenting=entry.gpu;queued=entry.queued;presented_frame=entry.frame;}}
+                    if(!presenting || !presented_frame || gpu_bridge.load()->presented(presenting)<queued)continue;
                     Sleep(50);
                 }
                 if(PrintWindow(window,memory,gpu?(PW_CLIENTONLY|0x2 /*PW_RENDERFULLCONTENT*/):PW_CLIENTONLY)) {
                     GdiFlush();
                     // Compare with the frame this paint used: a newer frame may
                     // have been committed since the snapshot above.
-                    std::shared_ptr<const Frame> shown;uint64_t queued_after=0;
-                    {std::lock_guard<std::mutex> hold(painted_lock);for(auto& entry:painted)if(entry.window==window){shown=entry.frame;queued_after=entry.queued;}}
-                    if(gpu && queued_after!=queued)continue;
+                    std::shared_ptr<const Frame> shown;
+                    {std::lock_guard<std::mutex> hold(painted_lock);for(auto& entry:painted)if(entry.window==window)shown=entry.frame;}
+                    if(gpu && shown!=presented_frame)continue;
                     if(shown && shown->width==frame->width && shown->height==frame->height) {
                         const auto* read=static_cast<const uint32_t*>(bits);jint equal=0;
                         for(size_t i=0;i<shown->pixels.size();++i)if(((read[i]^shown->pixels[i])&0x00ffffff)==0)++equal;
