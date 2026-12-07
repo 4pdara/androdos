@@ -1,6 +1,6 @@
 # A6: performance (compiled ART code on Windows x64)
 
-Status: M0, M2, M1 and M-a done (7 December 2026); M-b next. Research on branch
+Status: M0, M2, M1, M-a and M-b done (7 December 2026); M-c (JIT) next. Research on branch
 `ccr-c55602af-jrd5ji-research-a6` (probes and evidence in
 `art/windows/research/a6/` there; Windows CI runs 47721474714, 47721783406).
 
@@ -168,16 +168,80 @@ Estimated 40-60 working days to M-c.
 - Product runs without CheckJNI (as Android runs non-debuggable apps); tests
   keep it on for the fixture (`ANDRODOS_CHECK_JNI=1`).
 
+- **M-b done** (branch `ccr-c55602af-jrd5ji-a6-boot`; `art-dex-windows.yml`
+  run 47828288845 with every probe and app at 0be4a12, `art-compiler-windows.yml`
+  run 47828293369, Windows 2022 and 2025;
+  `docs/validation/windows-a6-mb-boot-image-2026-12-07.json`):
+  - Build: the compiler build also links `profman.exe`
+    (`art/windows/compiler/compiler-image.patch`: the image writer avoids
+    libstdc++'s `std::all_of` over stride iterators, which divides by a zero
+    stride for a class without fields; profman opens profiles binary; dex2oat
+    opens `--preloaded-classes` without the `"e"` mode the Windows CRT refuses).
+    The inputs are Android's own boot image profiles and preloaded-class lists
+    (ART's `build/boot/` and frameworks/base's `boot/`, pinned by commit and
+    SHA-256 in `art/windows/boot-image/inputs.lock.json`); every class of
+    `androdos-host.jar` is added in full.
+  - On each Windows host (`scripts/art-boot-image-windows.py`, about 6 s):
+    profman.exe writes the binary boot profile; dex2oat.exe compiles the
+    engine's 9-jar boot class path (same order and `boot/...` locations) into a
+    multi-image boot image, `speed-profile`, uncompressed, `--base=0x70000000`,
+    the thread-register key in the first oat file. 27 files: 23.3 MB images,
+    16.3 MB oat, 101.8 MB vdex (the dex files, which the interpreter otherwise
+    extracts from the jars); 29,946 compiled bodies, every one through the
+    TEB-slot code gate (2.7 M instructions, the 7 oat trampolines included).
+    Bit-identical on both hosts.
+  - Address and budget: the runtime moves the image by a random multiple of
+    64 KiB within ±16 MiB of 0x70000000, so the whole reservation must end below
+    0x7ffe0000 (KUSER_SHARED_DATA), at most about 239 MiB; the build refuses a
+    larger one. The MemMap ledger grows from 1 GiB to 1.25 GiB for it (with only
+    1 GiB, Markor's own dex extraction failed beside the -Xmx384m semispaces).
+  - Loading (`art/windows/vm/runtime-image.patch`): `ImageSpace` copies each
+    .art file into its part of the reservation (no fixed-address file views),
+    oat and vdex by copy as in M-a; relocation rewrites the copies. The later
+    oat files of a multi-image boot image have no key-value store upstream: one
+    is admitted only inside a boot image reservation (or opened without
+    executable code to validate it), and the first component's oat file must
+    carry the Windows thread-register key.
+  - Staging (`engine/src/sandbox.cpp`, run-app only): the manifest
+    `boot/boot-image.sha256` names the SHA-256 of each of the 9 jars and the
+    SHA-256 and size of each of the 27 files. The engine hashes the staged jars
+    (the Framework by the digest the caller verified), copies each image file
+    with its hash checked into `boot/x86_64` of the run's read-only runtime copy
+    and sets `ANDRODOS_BOOT_IMAGE=1` for the child. Anything missing or
+    different: no image, `ANDRODOS_BOOT_IMAGE_STAGE=rejected <reason>`, and the
+    app runs interpreted (`-Xint`) as before.
+  - Run: with the image, RunApp passes `-Ximage:boot/boot.art` and the
+    boot class path locations and drops `-Xint`; boot class path code runs
+    compiled (33,091 methods of the image enter compiled code when the window
+    is up), the app's own dex is interpreted. The tests require every product
+    and app run to have used the image (`ANDRODOS_BOOT_IMAGE loaded=1`).
+    Faster code exposed a host gap: `ActivityThread.sMainThreadHandler` was
+    never set (ActivityThread.main sets it), so KeePassDroid's database thread
+    failed in SharedPreferences listener delivery; the activity host now sets
+    it after attach as main does.
+  - Measured (medians; interpreted = run 47801311096 at the base commit,
+    same hosts): time to window 3.3-4.1 s -> 2.3-3.1 s; CPU per run fixture
+    2.4-2.5 s -> 0.66-0.81 s, Markor 2.8-3.1 s -> 0.66-0.83 s, KeePassDroid
+    2.6-2.8 s -> 0.44-0.92 s, MetroVault 19-21 s -> 10-13 s; peak working set
+    560-580 MB -> 231-252 MB for the fixture and KeePassDroid's later runs,
+    about the same (616-634 MB, +30-50 MB) for the runs whose heap grows
+    (Markor, MetroVault, KeePassDroid's first run); peak commit +35 MB. The
+    run-app staging (141 MB copied and hashed) is inside the time to window.
+  - Deferred: compiling each app's dex at install time. dex2oat.exe would have
+    to run in the app's AppContainer over the untrusted APK, write into an
+    engine-owned location the app can only read, and be pinned per APK; this
+    measures the boot-image-only gain first. The app's dex stays interpreted.
 
-## Next: boot image (M-b) and JIT (M-c)
 
-- M-b: dex2oat.exe compiles the Framework boot class path into a boot image
-  on Windows (image writer, `--base`, multi-image); `ImageSpace` must load
-  image and oat files by copy (as above) and relocate them; the engine stages
-  them read-only with hashes; apps then run without -Xint with compiled boot
-  code, and startup, CPU and memory are measured against the baseline.
-  Native code that overflows on a committed ART stack now meets the protected
+## Next: JIT (M-c) and app compilation
+
+- Native code that overflows on a committed ART stack meets the protected
   region (access violation) instead of the OS guard page.
+- App code: either install-time dex2oat.exe (sandboxed, engine-owned output,
+  per-APK hashes) or the JIT below, which also serves apps' hot code.
+- Memory: the boot image is copied into every app process (141 MB, mostly
+  vdex); shared read-only views need 64 KiB-aligned segments (an image layout
+  for Windows) and would let the vdex stay a file mapping.
 - M-c: a JIT code cache as two views of one pagefile section (RW and RX),
   `FlushInstructionCache`, registration of the cache as a generated-code
   range, and the profile saver in the app's directory;

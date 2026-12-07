@@ -1,0 +1,585 @@
+{
+ "milestone": "A6 M-b",
+ "date": "2026-12-07",
+ "kind": "boot image compiled by dex2oat.exe on Windows; product runs and apps with and without it",
+ "interpreted_baseline_run": 47801311096,
+ "boot_image_run": 47828288845,
+ "compiler_workflow_run": 47828293369,
+ "hosts": {
+  "windows-2022": {
+   "boot_image": {
+    "passed": true,
+    "compile_seconds": 5.56,
+    "sizes": {
+     ".art": 23308448,
+     ".oat": 16339176,
+     ".vdex": 101797052
+    },
+    "compiled_bodies": 29946,
+    "profile": {
+     "text_lines": 52228,
+     "host_classes": 73,
+     "text_sha256": "729145dbb206c257765afccebe475067e74cd5ef7436862fbb046e4870ed9126",
+     "binary_bytes": 68729,
+     "binary_sha256": "17269d4749145f006de1588a48d74f65bd63987339338b1eee46fd95d50865d8",
+     "unmatched_entries": 887
+    },
+    "manifest_sha256": "1f8cbcf30eb136b93bf1e29381f144641fc6ed6f3bfb9b8ec3bff9f46d94686c",
+    "cases": [
+     [
+      "profman",
+      0,
+      0.97
+     ],
+     [
+      "dex2oat-boot-image",
+      0,
+      5.56
+     ],
+     [
+      "codegen-probe",
+      0,
+      0.03
+     ],
+     [
+      "code-gate",
+      0,
+      14.05
+     ]
+    ]
+   },
+   "apps": {
+    "fixture": {
+     "label": "fixture product runs (3)",
+     "passed_with_image": true,
+     "image_used_in_every_run": true,
+     "interpreted": [
+      {
+       "window_seconds": 3.6,
+       "cpu_ms": 2514,
+       "peak_working_set_mb": 578.3,
+       "peak_memory_mb": 1035.9
+      },
+      {
+       "window_seconds": 3.6,
+       "cpu_ms": 2515,
+       "peak_working_set_mb": 557.9,
+       "peak_memory_mb": 1040.4
+      },
+      {
+       "window_seconds": 3.6,
+       "cpu_ms": 2703,
+       "peak_working_set_mb": 557.9,
+       "peak_memory_mb": 1040.7
+      }
+     ],
+     "boot_image": [
+      {
+       "window_seconds": 2.3,
+       "cpu_ms": 640,
+       "peak_working_set_mb": 230.9,
+       "peak_memory_mb": 1069.8
+      },
+      {
+       "window_seconds": 2.3,
+       "cpu_ms": 656,
+       "peak_working_set_mb": 231.0,
+       "peak_memory_mb": 1075.1
+      },
+      {
+       "window_seconds": 2.3,
+       "cpu_ms": 702,
+       "peak_working_set_mb": 231.6,
+       "peak_memory_mb": 1075.6
+      }
+     ],
+     "median": {
+      "window_seconds": {
+       "interpreted": 3.6,
+       "boot_image": 2.3
+      },
+      "cpu_ms": {
+       "interpreted": 2515,
+       "boot_image": 656
+      },
+      "peak_working_set_mb": {
+       "interpreted": 557.9,
+       "boot_image": 231.0
+      },
+      "peak_memory_mb": {
+       "interpreted": 1040.4,
+       "boot_image": 1075.1
+      }
+     }
+    },
+    "net.gsantner.markor": {
+     "label": "Markor",
+     "passed_with_image": true,
+     "image_used_in_every_run": true,
+     "interpreted": [
+      {
+       "window_seconds": 4.1,
+       "cpu_ms": 7717,
+       "peak_working_set_mb": 639.1,
+       "peak_memory_mb": 1078.8
+      },
+      {
+       "window_seconds": 3.8,
+       "cpu_ms": 3046,
+       "peak_working_set_mb": 578.2,
+       "peak_memory_mb": 1061.4
+      },
+      {
+       "window_seconds": 4.1,
+       "cpu_ms": 3108,
+       "peak_working_set_mb": 578.2,
+       "peak_memory_mb": 1061.4
+      }
+     ],
+     "boot_image": [
+      {
+       "window_seconds": 2.8,
+       "cpu_ms": 968,
+       "peak_working_set_mb": 624.4,
+       "peak_memory_mb": 1118.7
+      },
+      {
+       "window_seconds": 2.3,
+       "cpu_ms": 655,
+       "peak_working_set_mb": 630.3,
+       "peak_memory_mb": 1093.5
+      },
+      {
+       "window_seconds": 2.6,
+       "cpu_ms": 608,
+       "peak_working_set_mb": 630.3,
+       "peak_memory_mb": 1093.5
+      }
+     ],
+     "median": {
+      "window_seconds": {
+       "interpreted": 4.1,
+       "boot_image": 2.6
+      },
+      "cpu_ms": {
+       "interpreted": 3108,
+       "boot_image": 655
+      },
+      "peak_working_set_mb": {
+       "interpreted": 578.2,
+       "boot_image": 630.3
+      },
+      "peak_memory_mb": {
+       "interpreted": 1061.4,
+       "boot_image": 1093.5
+      }
+     }
+    },
+    "com.android.keepass": {
+     "label": "KeePassDroid",
+     "passed_with_image": true,
+     "image_used_in_every_run": true,
+     "interpreted": [
+      {
+       "window_seconds": 3.3,
+       "cpu_ms": 3609,
+       "peak_working_set_mb": 578.6,
+       "peak_memory_mb": 1049.1
+      },
+      {
+       "window_seconds": 3.6,
+       "cpu_ms": 2359,
+       "peak_working_set_mb": 578.2,
+       "peak_memory_mb": 1041.1
+      },
+      {
+       "window_seconds": 3.3,
+       "cpu_ms": 2577,
+       "peak_working_set_mb": 578.2,
+       "peak_memory_mb": 1044.2
+      }
+     ],
+     "boot_image": [
+      {
+       "window_seconds": 2.1,
+       "cpu_ms": 640,
+       "peak_working_set_mb": 616.7,
+       "peak_memory_mb": 1081.0
+      },
+      {
+       "window_seconds": 2.3,
+       "cpu_ms": 374,
+       "peak_working_set_mb": 245.1,
+       "peak_memory_mb": 1076.3
+      },
+      {
+       "window_seconds": 2.8,
+       "cpu_ms": 437,
+       "peak_working_set_mb": 250.2,
+       "peak_memory_mb": 1079.5
+      }
+     ],
+     "median": {
+      "window_seconds": {
+       "interpreted": 3.3,
+       "boot_image": 2.3
+      },
+      "cpu_ms": {
+       "interpreted": 2577,
+       "boot_image": 437
+      },
+      "peak_working_set_mb": {
+       "interpreted": 578.2,
+       "boot_image": 250.2
+      },
+      "peak_memory_mb": {
+       "interpreted": 1044.2,
+       "boot_image": 1079.5
+      }
+     }
+    },
+    "com.gorunjinian.metrovault": {
+     "label": "MetroVault (discovery)",
+     "passed_with_image": true,
+     "image_used_in_every_run": true,
+     "interpreted": [
+      {
+       "window_seconds": 4.1,
+       "cpu_ms": 20655,
+       "peak_working_set_mb": 602.2,
+       "peak_memory_mb": 1043.3
+      }
+     ],
+     "boot_image": [
+      {
+       "window_seconds": 3.3,
+       "cpu_ms": 10250,
+       "peak_working_set_mb": 631.0,
+       "peak_memory_mb": 1078.4
+      }
+     ],
+     "median": {
+      "window_seconds": {
+       "interpreted": 4.1,
+       "boot_image": 3.3
+      },
+      "cpu_ms": {
+       "interpreted": 20655,
+       "boot_image": 10250
+      },
+      "peak_working_set_mb": {
+       "interpreted": 602.2,
+       "boot_image": 631.0
+      },
+      "peak_memory_mb": {
+       "interpreted": 1043.3,
+       "boot_image": 1078.4
+      }
+     }
+    }
+   }
+  },
+  "windows-2025": {
+   "boot_image": {
+    "passed": true,
+    "compile_seconds": 5.62,
+    "sizes": {
+     ".art": 23308448,
+     ".oat": 16339176,
+     ".vdex": 101797052
+    },
+    "compiled_bodies": 29946,
+    "profile": {
+     "text_lines": 52228,
+     "host_classes": 73,
+     "text_sha256": "729145dbb206c257765afccebe475067e74cd5ef7436862fbb046e4870ed9126",
+     "binary_bytes": 68729,
+     "binary_sha256": "17269d4749145f006de1588a48d74f65bd63987339338b1eee46fd95d50865d8",
+     "unmatched_entries": 887
+    },
+    "manifest_sha256": "1f8cbcf30eb136b93bf1e29381f144641fc6ed6f3bfb9b8ec3bff9f46d94686c",
+    "cases": [
+     [
+      "profman",
+      0,
+      1.06
+     ],
+     [
+      "dex2oat-boot-image",
+      0,
+      5.62
+     ],
+     [
+      "codegen-probe",
+      0,
+      0.05
+     ],
+     [
+      "code-gate",
+      0,
+      15.66
+     ]
+    ]
+   },
+   "apps": {
+    "fixture": {
+     "label": "fixture product runs (3)",
+     "passed_with_image": true,
+     "image_used_in_every_run": true,
+     "interpreted": [
+      {
+       "window_seconds": 3.6,
+       "cpu_ms": 2374,
+       "peak_working_set_mb": 580.4,
+       "peak_memory_mb": 1033.6
+      },
+      {
+       "window_seconds": 3.3,
+       "cpu_ms": 2546,
+       "peak_working_set_mb": 559.3,
+       "peak_memory_mb": 1040.8
+      },
+      {
+       "window_seconds": 3.8,
+       "cpu_ms": 2374,
+       "peak_working_set_mb": 559.3,
+       "peak_memory_mb": 1047.6
+      }
+     ],
+     "boot_image": [
+      {
+       "window_seconds": 3.1,
+       "cpu_ms": 812,
+       "peak_working_set_mb": 235.0,
+       "peak_memory_mb": 1077.7
+      },
+      {
+       "window_seconds": 2.7,
+       "cpu_ms": 781,
+       "peak_working_set_mb": 233.5,
+       "peak_memory_mb": 1075.7
+      },
+      {
+       "window_seconds": 3.3,
+       "cpu_ms": 952,
+       "peak_working_set_mb": 233.6,
+       "peak_memory_mb": 1075.9
+      }
+     ],
+     "median": {
+      "window_seconds": {
+       "interpreted": 3.6,
+       "boot_image": 3.1
+      },
+      "cpu_ms": {
+       "interpreted": 2374,
+       "boot_image": 812
+      },
+      "peak_working_set_mb": {
+       "interpreted": 559.3,
+       "boot_image": 233.6
+      },
+      "peak_memory_mb": {
+       "interpreted": 1040.8,
+       "boot_image": 1075.9
+      }
+     }
+    },
+    "net.gsantner.markor": {
+     "label": "Markor",
+     "passed_with_image": true,
+     "image_used_in_every_run": true,
+     "interpreted": [
+      {
+       "window_seconds": 8.1,
+       "cpu_ms": 7921,
+       "peak_working_set_mb": 647.1,
+       "peak_memory_mb": 1083.5
+      },
+      {
+       "window_seconds": 3.8,
+       "cpu_ms": 2827,
+       "peak_working_set_mb": 579.6,
+       "peak_memory_mb": 1061.1
+      },
+      {
+       "window_seconds": 4.1,
+       "cpu_ms": 2796,
+       "peak_working_set_mb": 579.6,
+       "peak_memory_mb": 1061.4
+      }
+     ],
+     "boot_image": [
+      {
+       "window_seconds": 2.3,
+       "cpu_ms": 2531,
+       "peak_working_set_mb": 626.2,
+       "peak_memory_mb": 1117.5
+      },
+      {
+       "window_seconds": 3.1,
+       "cpu_ms": 780,
+       "peak_working_set_mb": 632.2,
+       "peak_memory_mb": 1093.6
+      },
+      {
+       "window_seconds": 2.8,
+       "cpu_ms": 828,
+       "peak_working_set_mb": 632.2,
+       "peak_memory_mb": 1093.5
+      }
+     ],
+     "median": {
+      "window_seconds": {
+       "interpreted": 4.1,
+       "boot_image": 2.8
+      },
+      "cpu_ms": {
+       "interpreted": 2827,
+       "boot_image": 828
+      },
+      "peak_working_set_mb": {
+       "interpreted": 579.6,
+       "boot_image": 632.2
+      },
+      "peak_memory_mb": {
+       "interpreted": 1061.4,
+       "boot_image": 1093.6
+      }
+     }
+    },
+    "com.android.keepass": {
+     "label": "KeePassDroid",
+     "passed_with_image": true,
+     "image_used_in_every_run": true,
+     "interpreted": [
+      {
+       "window_seconds": 3.6,
+       "cpu_ms": 3780,
+       "peak_working_set_mb": 580.5,
+       "peak_memory_mb": 1049.0
+      },
+      {
+       "window_seconds": 3.8,
+       "cpu_ms": 2843,
+       "peak_working_set_mb": 580.3,
+       "peak_memory_mb": 1041.2
+      },
+      {
+       "window_seconds": 4.3,
+       "cpu_ms": 2609,
+       "peak_working_set_mb": 580.3,
+       "peak_memory_mb": 1043.8
+      }
+     ],
+     "boot_image": [
+      {
+       "window_seconds": 2.6,
+       "cpu_ms": 1358,
+       "peak_working_set_mb": 617.7,
+       "peak_memory_mb": 1085.4
+      },
+      {
+       "window_seconds": 3.6,
+       "cpu_ms": 921,
+       "peak_working_set_mb": 246.3,
+       "peak_memory_mb": 1076.3
+      },
+      {
+       "window_seconds": 2.8,
+       "cpu_ms": 686,
+       "peak_working_set_mb": 252.0,
+       "peak_memory_mb": 1079.6
+      }
+     ],
+     "median": {
+      "window_seconds": {
+       "interpreted": 3.8,
+       "boot_image": 2.8
+      },
+      "cpu_ms": {
+       "interpreted": 2843,
+       "boot_image": 921
+      },
+      "peak_working_set_mb": {
+       "interpreted": 580.3,
+       "boot_image": 252.0
+      },
+      "peak_memory_mb": {
+       "interpreted": 1043.8,
+       "boot_image": 1079.6
+      }
+     }
+    },
+    "com.gorunjinian.metrovault": {
+     "label": "MetroVault (discovery)",
+     "passed_with_image": true,
+     "image_used_in_every_run": true,
+     "interpreted": [
+      {
+       "window_seconds": 3.8,
+       "cpu_ms": 19296,
+       "peak_working_set_mb": 604.6,
+       "peak_memory_mb": 1043.3
+      }
+     ],
+     "boot_image": [
+      {
+       "window_seconds": 2.8,
+       "cpu_ms": 13280,
+       "peak_working_set_mb": 633.6,
+       "peak_memory_mb": 1078.6
+      }
+     ],
+     "median": {
+      "window_seconds": {
+       "interpreted": 3.8,
+       "boot_image": 2.8
+      },
+      "cpu_ms": {
+       "interpreted": 19296,
+       "boot_image": 13280
+      },
+      "peak_working_set_mb": {
+       "interpreted": 604.6,
+       "boot_image": 633.6
+      },
+      "peak_memory_mb": {
+       "interpreted": 1043.3,
+       "boot_image": 1078.6
+      }
+     }
+    }
+   }
+  }
+ },
+ "commit": "0be4a12",
+ "runs": {
+  "art-dex-windows.yml (every probe, apps)": {
+   "47828288845": "success on windows-2022 and windows-2025 at 0be4a12"
+  },
+  "art-compiler-windows.yml (compiler gate, compiled-code test)": {
+   "47828293369": "success at 0be4a12",
+   "47818422015": "success at e7e72fb",
+   "47809973143": "success at f1e78c6"
+  },
+  "earlier art-dex-windows.yml runs": {
+   "47809969286": "build timed out (cold caches on the new branch, 50 min)",
+   "47818377256": "dex2oat.exe refused fopen mode \"re\" for --preloaded-classes (Windows CRT)",
+   "47823418690": "fixture product runs passed with the image; Markor failed (MemMap ledger 1 GiB exhausted), KeePassDroid run 3 failed (sMainThreadHandler null)"
+  }
+ },
+ "boot_image_bit_identical_across_hosts": true,
+ "code_gate_totals": {
+  "compiled_bodies": 29946,
+  "instructions": 2718512,
+  "slot_loads": 182079,
+  "oat_trampolines": 7
+ },
+ "notes": [
+  "interpreted numbers are the base commit bc4ef3f run 47801311096 on the same hosted images (same scripts and apps)",
+  "window_seconds includes run-app staging (runtime copy plus 141 MB of verified boot image)",
+  "peak_working_set is bimodal with the image: about 231-252 MB when the heap stays small, about 616-634 MB when it grows (Markor, MetroVault, KeePassDroid run 1)",
+  "the app dex is interpreted (install-time compilation deferred); boot class path code runs compiled"
+ ]
+}
