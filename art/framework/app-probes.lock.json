@@ -409,6 +409,44 @@
             {
               "name": "settled",
               "wait": 8
+            },
+            {
+              "name": "password-field",
+              "click": [
+                640,
+                392
+              ],
+              "wait": 3
+            },
+            {
+              "name": "password",
+              "type": "Metro-Vault-2026",
+              "wait": 3
+            },
+            {
+              "name": "confirm-field",
+              "click": [
+                640,
+                472
+              ],
+              "wait": 3
+            },
+            {
+              "name": "confirm",
+              "type": "Metro-Vault-2026",
+              "wait": 3
+            },
+            {
+              "name": "set-password",
+              "click": [
+                640,
+                552
+              ],
+              "wait": 12
+            },
+            {
+              "name": "after-password",
+              "wait": 8
             }
           ]
         }
