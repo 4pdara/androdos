@@ -106,31 +106,39 @@ def main():
             command = [work / 'dex2oat.exe', '--dex-file=' + dex, '--dex-location=' + dex,
                        '--oat-file=' + target.as_posix(), '--instruction-set=x86_64',
                        '--compiler-filter=speed', '--android-root=.', '-j2', '--dump-stats',
+                       # Imageless mode still requires a non-zero --base (dex2oat.cc).
+                       '--base=0x70000000',
                        '--runtime-arg', '-Xbootclasspath:' + classpath,
                        '--runtime-arg', '-Xbootclasspath-locations:' + classpath,
-                       '--runtime-arg', '-Xms64m', '--runtime-arg', '-Xmx512m']
+                       # The SS heap reserves two spaces of -Xmx inside the 1 GiB MemMap budget,
+                       # and the Windows runtime requires the JIT off (dex2oat never uses it).
+                       '--runtime-arg', '-Xms64m', '--runtime-arg', '-Xmx256m',
+                       '--runtime-arg', '-Xusejit:false']
             process, record = run('dex2oat-' + label, command, work)
             require(process.returncode == 0, 'dex2oat.exe failed for ' + label)
             odex, vdex = work / target, work / (label + '.vdex')
             require(odex.is_file() and vdex.is_file(), 'dex2oat.exe wrote no OAT/VDEX for ' + label)
             shutil.copyfile(odex, out / odex.name)
             shutil.copyfile(vdex, out / vdex.name)
-            stats = {}
-            for line in (process.stdout + process.stderr).splitlines():
-                match = re.search(r'(Attempted compilation of|Compiled|Removed dead|Not compiled[^:]*):?\s+(\d+)', line)
-                if match:
-                    stats.setdefault(match.group(1), int(match.group(2)))
+            log = process.stdout + process.stderr
+            stats = {name: int(value) for name, value in re.findall(r'OptStat#(\w+): (\d+)', log)}
+            attempted = re.search(r'Attempted compilation of (\d+) methods: [0-9.]+% \((\d+)\) compiled', log)
+            require(attempted is not None, 'dex2oat.exe reported no compilation statistics for ' + label)
+            stats['attempted_methods'], stats['compiled_methods'] = map(int, attempted.groups())
             record.update({'odex': odex.name, 'odex_bytes': odex.stat().st_size, 'odex_sha256': digest(odex),
                            'vdex_bytes': vdex.stat().st_size, 'vdex_sha256': digest(vdex),
                            'dump_stats': stats})
             # oatdump.exe: header and every method, without disassembly (the gate disassembles).
+            # Opening an OAT file maps its ELF segments at fixed addresses, which the Windows
+            # MemMap backend does not offer yet (M-a); the result is recorded, not required.
             dump, dump_record = run('oatdump-' + label,
                                     [work / 'oatdump.exe', '--oat-file=' + target.as_posix(), '--no-disassemble',
                                      '--runtime-arg', '-Xbootclasspath:' + classpath,
                                      '--runtime-arg', '-Xbootclasspath-locations:' + classpath], work)
             text = dump.stdout
             sizes = [int(size) for size in re.findall(r'CODE: \(code_offset=0x[0-9a-f]+ size=(\d+)\)', text)]
-            record['oatdump'] = {'exit': dump.returncode,
+            failure = re.findall(r'Failed to open oat file[^\n]*', dump.stderr)
+            record['oatdump'] = {'exit': dump.returncode, 'open_error': failure[0][:400] if failure else None,
                                  'compiled_methods': sum(1 for size in sizes if size > 0),
                                  'code_bytes': sum(sizes),
                                  'methods_without_code': text.count('NO CODE!'),
@@ -157,8 +165,9 @@ def main():
         gate = json.loads((out / 'code-gate.json').read_text())
         result['code_gate'] = {'probe_slot_loads': gate['probe']['slot_loads'],
                                'probe_blobs': gate['probe']['blobs'],
-                               'oat': [{key: row[key] for key in ('file', 'bytes', 'text_bytes', 'slot_loads',
-                                                                  'instructions')}
+                               'oat': [{key: row[key] for key in ('file', 'bytes', 'text_bytes', 'code_bodies',
+                                                                  'code_bytes', 'slot_loads', 'instructions',
+                                                                  'constant_area_bytes')}
                                        | {'thread_register': row['header']['key_value_store'].get('thread-register'),
                                           'version': row['header']['version'],
                                           'dex_file_count': row['header']['dex_file_count']}

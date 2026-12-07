@@ -8,6 +8,7 @@ It also reads the OAT header directly from the ELF file and requires the
 thread-register key that the Windows runtime checks before it loads an OAT file.
 """
 import argparse
+import bisect
 import hashlib
 import json
 from pathlib import Path
@@ -19,6 +20,7 @@ import tempfile
 SLOT_LOAD = re.compile(r'^movq?%gs:(0x1678|5752),%(r(?:[a-d]x|[sd]i|bp|8|9|1[0-5]))$')
 REGISTERS_64 = {'rax', 'rbx', 'rcx', 'rdx', 'rsi', 'rdi', 'rbp', 'r8', 'r9', 'r10', 'r11', 'r12',
                 'r13', 'r14', 'r15'}
+NON_DETERMINISTIC_FIELDS = {'dex2oat-cmdline': 2048, 'apex-versions': 1024}
 THREAD_REGISTER_KEY = 'thread-register'
 THREAD_REGISTER_VALUE = 'windows-teb-tls-slot-63'
 OAT_HEADER_FIELDS = ('oat_checksum', 'instruction_set', 'instruction_set_features_bitmap',
@@ -77,15 +79,74 @@ def oat_header(data):
     header = dict(zip(OAT_HEADER_FIELDS, values))
     store_offset = offset + 8 + 4 * len(OAT_HEADER_FIELDS)
     store = data[store_offset:store_offset + header['key_value_store_size']]
-    parts = store.split(b'\0')
     keys = {}
-    for index in range(0, len(parts) - 1, 2):
-        if parts[index]:
-            keys[parts[index].decode()] = parts[index + 1].decode(errors='replace').rstrip()
+    position = 0
+    while position < len(store):  # OatHeader::GetNextStoreKeyValuePair
+        key_end = store.index(b'\0', position)
+        value_end = store.index(b'\0', key_end + 1)
+        key = store[position:key_end].decode()
+        keys[key] = store[key_end + 1:value_end].decode(errors='replace')
+        # Non-deterministic fields are padded with zeros to a fixed length (oat.h).
+        padded = NON_DETERMINISTIC_FIELDS.get(key)
+        position = (key_end + 1 + padded + 1) if padded else value_end + 1
     header['version'] = version.rstrip(b'\0').decode()
     header['key_value_store'] = keys
     header['symbols'] = {name: symbols[name] for name in sorted(symbols) if name.startswith('oat')}
     return header, sections
+
+
+def code_info_header(data, offset):
+    """ART CodeInfo header: 7 interleaved varints (4-bit sizes, then extra bytes), LSB first."""
+    bit = 0
+
+    def read(count):
+        nonlocal bit
+        value = 0
+        for index in range(count):
+            byte = data[offset + (bit + index) // 8]
+            value |= ((byte >> ((bit + index) % 8)) & 1) << index
+        bit += count
+        return value
+    values = [read(4) for _ in range(7)]
+    values = [read((value - 11) * 8) if value > 11 else value for value in values]
+    return dict(zip(('flags', 'code_size', 'packed_frame_size', 'core_spill_mask', 'fp_spill_mask',
+                     'number_of_dex_registers', 'bit_table_flags'), values))
+
+
+def oat_methods(data, sections, header):
+    """Compiled method bodies in .text: OatQuickMethodHeader (code_info_offset) before 16-byte
+    aligned code; CodeInfo (in .rodata) holds the code size. Padding between bodies is zero."""
+    symbols = header['symbols']
+    text = sections['.text']
+    start = text['addr'] + 0
+    end = symbols['oatlastword']['value'] + 4
+    rodata_start = symbols['oatdata']['value']
+    rodata_end = symbols['oatexec']['value']
+
+    def file_offset(address):
+        for section in sections.values():
+            if section['type'] == 1 and section['addr'] <= address < section['addr'] + section['size']:
+                return section['offset'] + address - section['addr']
+        raise ValueError('Address outside the OAT file: ' + hex(address))
+    methods = []
+    position = start
+    while True:
+        code = (position + 4 + 15) & ~15
+        if code >= end:
+            break
+        code_info_offset, = struct.unpack_from('<I', data, file_offset(code - 4))
+        if code_info_offset == 0:
+            position = code
+            continue
+        code_info = code - code_info_offset
+        if not rodata_start <= code_info < rodata_end:
+            raise ValueError(f'Method header at {code - 4:#x} does not point into the OAT data')
+        size = code_info_header(data, file_offset(code_info))['code_size']
+        if size == 0 or code + size > end:
+            raise ValueError(f'Invalid compiled code size {size} at {code:#x}')
+        methods.append((code, size, data[file_offset(code):file_offset(code) + size]))
+        position = code + size
+    return methods
 
 
 def wrap_blobs(blobs):
@@ -124,7 +185,7 @@ def wrap_blobs(blobs):
     header = b'\x7fELF' + bytes([2, 1, 1, 0]) + bytes(8)
     header += struct.pack('<HHIQQQIHHHHHH', 1, 62, 1, 0, 0, shoff, 0, 64, 0, 0, 64, len(sections), 4)
     body[:64] = header
-    return bytes(body)
+    return bytes(body), [(value, size) for _, value, size in entries]
 
 
 def disassemble(objdump, path, section=None):
@@ -135,16 +196,51 @@ def disassemble(objdump, path, section=None):
     return subprocess.run(command, capture_output=True, text=True, check=True).stdout
 
 
-def check_listing(listing):
-    """Every GS/FS operand must be the TEB slot load; returns instruction statistics."""
-    stats = {'instructions': 0, 'slot_loads': 0, 'registers': {}, 'next_use': {}, 'violations': []}
-    pending = None
+def check_listing(listing, functions):
+    """Every GS/FS operand in code must be the TEB slot load; returns instruction statistics.
+
+    `functions` are the (start, size) of each code body in the listing. The x86-64 backend
+    appends a constant area (literals, switch tables) to a method's code; code refers to it
+    RIP-relative, so the lowest RIP-relative target inside a body is where its data begins.
+    Bytes from there on are data and are not decoded as instructions.
+    """
+    stats = {'instructions': 0, 'slot_loads': 0, 'registers': {}, 'next_use': {}, 'violations': [],
+             'constant_area_bytes': 0, 'bodies_with_constant_area': 0}
+    rows = []
     for line in listing.splitlines():
-        match = re.match(r'^\s*([0-9a-f]+):\s+(\S+)\s*(.*?)\s*(?:#.*)?$', line)
+        match = re.match(r'^\s*([0-9a-f]+):\s+(\S+)\s*(.*?)\s*$', line)
         if not match:
             continue
-        address, mnemonic, operands = match.groups()
-        if mnemonic.startswith('(bad)') or mnemonic in ('...',):
+        address, mnemonic, rest = match.groups()
+        operands, _, comment = rest.partition('#')
+        rows.append((int(address, 16), mnemonic, operands.strip(), comment.strip()))
+    starts = sorted(start for start, _ in functions)
+    ends = dict(functions)
+    limits = {start: start + ends[start] for start in starts}
+
+    def owner(address):
+        index = bisect.bisect_right(starts, address) - 1
+        if index >= 0 and address < starts[index] + ends[starts[index]]:
+            return starts[index]
+        return None
+    for address, mnemonic, operands, comment in rows:
+        start = owner(address)
+        target = re.match(r'(0x[0-9a-f]+)', comment) if '(%rip)' in operands else None
+        if start is not None and target:
+            value = int(target.group(1), 16)
+            if start <= value < start + ends[start]:
+                limits[start] = min(limits[start], value)
+    for start in starts:
+        if limits[start] < start + ends[start]:
+            stats['bodies_with_constant_area'] += 1
+            stats['constant_area_bytes'] += start + ends[start] - limits[start]
+    pending = None
+    for address, mnemonic, operands, comment in rows:
+        start = owner(address)
+        if start is None or address >= limits[start]:
+            continue  # alignment padding between bodies, or a constant area
+        if mnemonic.startswith('(bad)') or mnemonic == '<unknown>':
+            stats['violations'].append(f'{address:x}: undecodable instruction in code')
             continue
         stats['instructions'] += 1
         compact = (mnemonic + operands).replace(' ', '')
@@ -160,7 +256,7 @@ def check_listing(listing):
                 stats['registers'][slot.group(2)] = stats['registers'].get(slot.group(2), 0) + 1
                 pending = slot.group(2)
             else:
-                stats['violations'].append(f'{address}: {mnemonic} {operands}')
+                stats['violations'].append(f'{address:x}: {mnemonic} {operands}')
     return stats
 
 
@@ -196,8 +292,9 @@ def main():
         windows_style = bytes.fromhex('654c8b1c2578160000')  # movq %gs:0x1678, %r11
         with tempfile.TemporaryDirectory() as scratch:
             control = Path(scratch) / 'control.o'
-            control.write_bytes(wrap_blobs([('linux', linux_style), ('windows', windows_style)]))
-            stats = check_listing(disassemble(objdump, control))
+            image, functions = wrap_blobs([('linux', linux_style), ('windows', windows_style)])
+            control.write_bytes(image)
+            stats = check_listing(disassemble(objdump, control), functions)
         if stats['slot_loads'] != 1 or len(stats['violations']) != 1:
             raise RuntimeError('Disassembler self-check failed: ' + json.dumps(stats))
         report['self_check'] = {'linux_style_rejected': True, 'teb_slot_admitted': True}
@@ -211,10 +308,11 @@ def main():
                 raise ValueError('Changed probe blob: ' + row['name'])
             blobs.append((row['name'], code))
         wrapped = out.parent / (out.stem + '-probe.o')
-        wrapped.write_bytes(wrap_blobs(blobs))
+        image, functions = wrap_blobs(blobs)
+        wrapped.write_bytes(image)
         listing = disassemble(objdump, wrapped)
         (out.parent / (out.stem + '-probe.txt')).write_text(listing)
-        stats = check_listing(listing)
+        stats = check_listing(listing, functions)
         trampolines = [name for name, _ in blobs if name.startswith('trampoline-')]
         for name, code in blobs:
             if name.startswith('trampoline-'):
@@ -236,11 +334,18 @@ def main():
                 raise ValueError('OAT file is not x86-64: ' + path.name)
             if header['key_value_store'].get(THREAD_REGISTER_KEY) != THREAD_REGISTER_VALUE:
                 raise ValueError('OAT file lacks the Windows thread-register key: ' + path.name)
-            listing = disassemble(objdump, path, '.text') if '.text' in sections else ''
+            # Disassemble each compiled body on its own (the OAT .text symbol is a data object,
+            # and method headers and padding between bodies are not code).
+            methods = oat_methods(data, sections, header) if '.text' in sections else []
+            wrapped = out.parent / (out.stem + '-' + path.name + '.o')
+            image, functions = wrap_blobs([(f'method_{code:x}', body) for code, _, body in methods])
+            wrapped.write_bytes(image)
+            listing = disassemble(objdump, wrapped) if methods else ''
             (out.parent / (out.stem + '-' + path.name + '.txt')).write_text(listing)
-            stats = check_listing(listing)
+            stats = check_listing(listing, functions)
             row = {'file': path.name, 'bytes': len(data), 'sha256': sha256(data), 'header': header,
-                   'text_bytes': sections.get('.text', {}).get('size', 0), **stats}
+                   'text_bytes': sections.get('.text', {}).get('size', 0), 'code_bodies': len(methods),
+                   'code_bytes': sum(size for _, size, _ in methods), **stats}
             report['oat'].append(row)
             if stats['violations']:
                 raise ValueError('OAT code violates the TEB slot rule: ' + path.name)
@@ -252,7 +357,7 @@ def main():
         out.write_text(json.dumps(report, indent=2) + '\n')
     print(json.dumps({'passed': report['passed'],
                       'probe_slot_loads': report['probe']['slot_loads'],
-                      'oat': [{key: row[key] for key in ('file', 'slot_loads', 'instructions')}
+                      'oat': [{key: row[key] for key in ('file', 'code_bodies', 'slot_loads', 'instructions')}
                               for row in report['oat']]}, indent=2))
 
 
