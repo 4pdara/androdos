@@ -8,8 +8,10 @@
 // and limitations.
 //
 // Windows clock domains for original libutils consumers. CPU time is measured
-// from the current process/thread; monotonic time excludes suspended time.
+// from the current process/thread; monotonic time is the process-wide
+// CLOCK_MONOTONIC (see below).
 #include <windows.h>
+#include <time.h>
 #include <utils/Timers.h>
 #include <cstdint>
 #include <cstdio>
@@ -32,10 +34,18 @@ nsecs_t systemTime(int clock) {
         return static_cast<nsecs_t>(ticks(now)-UINT64_C(116444736000000000))*100;
     }
     if(clock==SYSTEM_TIME_MONOTONIC || clock==SYSTEM_TIME_BOOTTIME) {
-        static const auto monotonic=clock_api("QueryUnbiasedInterruptTimePrecise");
-        static const auto boot=clock_api("QueryInterruptTimePrecise");
-        ULONGLONG value=0;(clock==SYSTEM_TIME_MONOTONIC ? monotonic : boot)(&value);
-        return static_cast<nsecs_t>(value*100);
+        // One monotonic clock for the whole process, as on Android: the C
+        // runtime's CLOCK_MONOTONIC, which libcore's System.nanoTime and the
+        // VM's SystemClock.uptime read too (frame times cross all three:
+        // Choreographer, BLAST transactions, HWUI). BOOTTIME adds the time
+        // the PC slept, as Windows' interrupt clocks measure it.
+        timespec now{};clock_gettime(CLOCK_MONOTONIC,&now);
+        const nsecs_t monotonic=static_cast<nsecs_t>(now.tv_sec)*INT64_C(1000000000)+now.tv_nsec;
+        if(clock==SYSTEM_TIME_MONOTONIC)return monotonic;
+        static const auto unbiased=clock_api("QueryUnbiasedInterruptTimePrecise");
+        static const auto interrupt=clock_api("QueryInterruptTimePrecise");
+        ULONGLONG with_sleep=0,without_sleep=0;interrupt(&with_sleep);unbiased(&without_sleep);
+        return monotonic+(with_sleep>without_sleep ? static_cast<nsecs_t>((with_sleep-without_sleep)*100) : 0);
     }
     if(clock==SYSTEM_TIME_PROCESS || clock==SYSTEM_TIME_THREAD) {
         FILETIME created{},exited{},kernel{},user{};
