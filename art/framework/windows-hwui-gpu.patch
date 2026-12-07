@@ -31,7 +31,19 @@
          mHardwareBuffer = nullptr;
 --- a/pipeline/skia/SkiaOpenGLPipeline.cpp
 +++ b/pipeline/skia/SkiaOpenGLPipeline.cpp
-@@ -214,8 +214,13 @@
+@@ -133,6 +133,11 @@
+         // Note: The default preference of pixel format is RGBA_8888, when other
+         // pixel format is available, we should branch out and do more check.
+         fboInfo.fFormat = GL_RGBA8;
++#ifdef _WIN32
++        // kN32 is BGRA in the Windows Skia build (RGBA on Android): the
++        // GL_RGBA8 framebuffer is wrapped as RGBA_8888, as on Android.
++        colorType = kRGBA_8888_SkColorType;
++#endif
+     } else if (colorType == kRGBA_1010102_SkColorType) {
+         fboInfo.fFormat = GL_RGB10_A2;
+     } else if (colorType == kAlpha_8_SkColorType) {
+@@ -214,8 +219,13 @@
  }
  
  DeferredLayerUpdater* SkiaOpenGLPipeline::createTextureLayer() {
