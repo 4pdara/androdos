@@ -238,6 +238,13 @@ setup. Do not reopen the direction without the owner.
   Found in the owner PC logs. Product runs now fail on `performReceive raw`,
   `IntentReceiverLeaked`, or a missing ANDRODOS_CLOCKS/ANDRODOS_FIRST_FRAME
   line (owner follow-ups verified in run 47816324908).
+- **Keystore without Conscrypt** (72c5e41; run 47826085981, both hosts):
+  the keystore makes its SecureRandom on first use, so registering it no
+  longer fails the app's startup when Conscrypt is missing. A run with
+  resource_probe but no graphics chain then stops in ActivityThread's bind
+  (Canvas natives), so the workflow now refuses resource_probe without the
+  whole graphics chain, with a message naming the missing probe. Always
+  dispatch all nine probes for app checks.
 - **Compose apps draw** (merged 20aab8b; runs 47796946411 on its branch and
   47801311096 merged, both hosts): the original RecordingCanvas JNI over
   HWUI's SkiaRecordingCanvas; Compose records layers into RenderNodes and

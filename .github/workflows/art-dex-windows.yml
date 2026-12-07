@@ -114,6 +114,16 @@ jobs:
       - name: Require Framework mode for resource JNI qualification
         if: github.event_name == 'workflow_dispatch' && inputs.resource_probe
         run: test '${{ inputs.framework_probe }}' = true
+      # The original ActivityThread binds the app through Canvas natives
+      # (Compatibility.setTargetSdkVersion), and the fixture needs Conscrypt
+      # (keystore, HTTPS), built with HWUI: an app runs only with the whole
+      # graphics chain. Refuse a partial set here instead of failing midway.
+      - name: Require the whole graphics chain for apps to run
+        if: github.event_name == 'workflow_dispatch' && inputs.resource_probe
+        run: |
+          for probe in graphics_probe=${{ inputs.graphics_probe }} hwui_probe=${{ inputs.hwui_probe }} canvas_probe=${{ inputs.canvas_probe }} image_probe=${{ inputs.image_probe }} font_probe=${{ inputs.font_probe }} system_font_probe=${{ inputs.system_font_probe }}; do
+            if [ "${probe#*=}" != true ]; then echo "::error::resource_probe runs the app, which needs ${probe%%=*} (the whole graphics chain)"; exit 1; fi
+          done
       - name: Require resource mode for native CPU graphics qualification
         if: github.event_name == 'workflow_dispatch' && inputs.graphics_probe
         run: test '${{ inputs.resource_probe }}' = true
