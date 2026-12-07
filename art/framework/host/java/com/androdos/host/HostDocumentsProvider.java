@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.androdos.host;
+
+import android.database.Cursor;
+import android.database.MatrixCursor;
+import android.net.Uri;
+import android.provider.DocumentsContract;
+import android.provider.DocumentsContract.Document;
+import android.provider.DocumentsContract.Root;
+
+import com.android.internal.content.FileSystemProvider;
+
+import java.io.File;
+import java.io.FileNotFoundException;
+import java.io.IOException;
+
+/**
+ * The app's shared storage ({@code /storage/emulated/0}, a directory inside
+ * its own AppContainer data) as Android's ExternalStorageProvider presents
+ * it: authority {@code com.android.externalstorage.documents}, root
+ * {@code primary}, document IDs {@code primary:<relative path>}. Everything
+ * else (create, open, rename, delete, query, child listings, notifications)
+ * is the original framework {@link FileSystemProvider}. A document ID never
+ * resolves outside the root: canonical paths are checked, unlike the device
+ * provider, whose root is a mount point of its own.
+ */
+public final class HostDocumentsProvider extends FileSystemProvider {
+    static final String AUTHORITY = "com.android.externalstorage.documents";
+    static final String ROOT_ID = "primary";
+    private static final String[] ROOT_PROJECTION = {
+            Root.COLUMN_ROOT_ID, Root.COLUMN_FLAGS, Root.COLUMN_ICON, Root.COLUMN_TITLE,
+            Root.COLUMN_DOCUMENT_ID, Root.COLUMN_AVAILABLE_BYTES,
+    };
+    private static final String[] DOCUMENT_PROJECTION = {
+            Document.COLUMN_DOCUMENT_ID, Document.COLUMN_MIME_TYPE, Document.COLUMN_DISPLAY_NAME,
+            Document.COLUMN_LAST_MODIFIED, Document.COLUMN_FLAGS, Document.COLUMN_SIZE,
+    };
+
+    private final File root;
+
+    public HostDocumentsProvider() {
+        this(new File("/storage/emulated/0"));
+    }
+
+    HostDocumentsProvider(File root) {
+        this.root = root;
+    }
+
+    @Override
+    public boolean onCreate() {
+        super.onCreate(DOCUMENT_PROJECTION);
+        return true;
+    }
+
+    @Override
+    public Cursor queryRoots(String[] projection) {
+        MatrixCursor result = new MatrixCursor(projection != null ? projection : ROOT_PROJECTION);
+        MatrixCursor.RowBuilder row = result.newRow();
+        row.add(Root.COLUMN_ROOT_ID, ROOT_ID);
+        row.add(Root.COLUMN_FLAGS, Root.FLAG_LOCAL_ONLY | Root.FLAG_SUPPORTS_CREATE | Root.FLAG_SUPPORTS_IS_CHILD);
+        row.add(Root.COLUMN_TITLE, HostDocumentPicker.text("storage"));
+        row.add(Root.COLUMN_DOCUMENT_ID, ROOT_ID + ":");
+        row.add(Root.COLUMN_AVAILABLE_BYTES, root.getUsableSpace());
+        return result;
+    }
+
+    File root() {
+        if (!root.exists()) {
+            root.mkdirs();
+        }
+        return root;
+    }
+
+    private String canonicalRoot() throws FileNotFoundException {
+        try {
+            return root().getCanonicalPath();
+        } catch (IOException e) {
+            throw new FileNotFoundException("Failed to canonicalize the storage root");
+        }
+    }
+
+    private static boolean under(String path, String base) {
+        return path.equals(base) || path.startsWith(base + "/") || path.startsWith(base + File.separator);
+    }
+
+    @Override
+    protected File getFileForDocId(String docId, boolean visible) throws FileNotFoundException {
+        // No separate "visible" path (sdcardfs) and no media index: like a
+        // device root without a visible path, so the framework opens files
+        // directly and skips media-store transcoding.
+        if (visible) {
+            return null;
+        }
+        int split = docId == null ? -1 : docId.indexOf(':', 1);
+        if (split < 0 || !ROOT_ID.equals(docId.substring(0, split))) {
+            throw new FileNotFoundException("No root for " + docId);
+        }
+        File target;
+        try {
+            target = new File(root(), docId.substring(split + 1)).getCanonicalFile();
+        } catch (IOException e) {
+            throw new FileNotFoundException("Failed to canonicalize " + docId);
+        }
+        if (!under(target.getPath(), canonicalRoot())) {
+            throw new FileNotFoundException("Outside shared storage: " + docId);
+        }
+        if (!target.exists()) {
+            throw new FileNotFoundException("Missing file for " + docId);
+        }
+        return target;
+    }
+
+    @Override
+    protected String getDocIdForFile(File file) throws FileNotFoundException {
+        String path = file.getAbsolutePath();
+        for (String base : new String[] {canonicalRoot(), root().getAbsolutePath()}) {
+            if (path.equals(base)) {
+                return ROOT_ID + ":";
+            }
+            if (under(path, base)) {
+                return ROOT_ID + ":" + path.substring(base.length() + 1).replace(File.separatorChar, '/');
+            }
+        }
+        throw new FileNotFoundException("Failed to find root that contains " + path);
+    }
+
+    /** The path of a shared-storage file relative to the root ("" for the root). */
+    String getDocIdForFileForPicker(File file) throws FileNotFoundException {
+        return getDocIdForFile(file).substring(ROOT_ID.length() + 1);
+    }
+
+    @Override
+    protected Uri buildNotificationUri(String docId) {
+        return DocumentsContract.buildChildDocumentsUri(AUTHORITY, docId);
+    }
+}

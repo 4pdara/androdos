@@ -156,7 +156,7 @@
           "scenario": [
             {
               "name": "start",
-              "wait": 8
+              "wait": 6
             },
             {
               "name": "create",
@@ -167,7 +167,12 @@
               "wait": 8
             },
             {
-              "name": "after-create",
+              "name": "picker-save",
+              "key": 13,
+              "wait": 8
+            },
+            {
+              "name": "after-save",
               "wait": 6
             }
           ]

@@ -21,8 +21,9 @@ import java.util.Set;
  * ({@link HostStorageManager}): no other app's or the user's files are behind
  * it, so all-files access reaches only what the app owns. Every other
  * permission is denied until the host implements what it guards; the Windows
- * AppContainer stays the real boundary either way. URI permissions hold only
- * for the app's own providers.
+ * AppContainer stays the real boundary either way. URI permissions hold
+ * for the app's own providers and for the shared-storage documents it picked
+ * ({@link HostUriGrants}).
  */
 final class HostPermissions {
     private static final Set<String> POLICY = new HashSet<>();
@@ -86,7 +87,7 @@ final class HostPermissions {
 
     static int checkUri(Uri uri, int callerUid) {
         synchronized (LOCK) {
-            return uri != null && callerUid == uid && authorities.contains(uri.getAuthority())
+            return uri != null && callerUid == uid && (authorities.contains(uri.getAuthority()) || HostUriGrants.holds(uri))
                     ? PackageManager.PERMISSION_GRANTED : PackageManager.PERMISSION_DENIED;
         }
     }

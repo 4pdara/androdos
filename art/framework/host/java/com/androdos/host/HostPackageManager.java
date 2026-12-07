@@ -309,16 +309,29 @@ final class HostPackageManager extends IPackageManager.Default {
 
     @Override
     public ResolveInfo resolveIntent(Intent intent, String resolvedType, long flags, int userId) {
-        List<ResolveInfo> found = resolve(parsed.activities, intent, resolvedType, flags, 0);
+        List<ResolveInfo> found = activities(intent, resolvedType, flags);
         HostLog.record("package.resolveIntent " + intent + " -> " + found.size());
         return found.isEmpty() ? null : found.get(0);
     }
 
     @Override
     public ParceledListSlice queryIntentActivities(Intent intent, String resolvedType, long flags, int userId) {
-        List<ResolveInfo> found = resolve(parsed.activities, intent, resolvedType, flags, 0);
+        List<ResolveInfo> found = activities(intent, resolvedType, flags);
         HostLog.record("package.queryIntentActivities " + intent + " -> " + found.size());
         return new ParceledListSlice<>(found);
+    }
+
+    /**
+     * The app's activities for an intent; when it has none for a document
+     * request, the host's document picker (DocumentsUI's role).
+     */
+    private List<ResolveInfo> activities(Intent intent, String resolvedType, long flags) {
+        List<ResolveInfo> found = resolve(parsed.activities, intent, resolvedType, flags, 0);
+        if (found.isEmpty() && intent != null && intent.getComponent() == null && HostDocumentPicker.handles(intent)) {
+            found = new ArrayList<>();
+            found.add(HostDocumentPicker.resolveInfo(applicationInfo(0)));
+        }
+        return found;
     }
 
     @Override

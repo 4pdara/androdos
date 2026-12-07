@@ -44,38 +44,87 @@ public final class HostActivityManager extends IActivityManager.Default {
         HostActivityLauncher.attached(thread, startSeq);
     }
 
-    private HostSettingsProvider settings;
+    private static final Object PROVIDERS = new Object();
+    private static HostSettingsProvider settings;
+    private static HostDocumentsProvider documents;
+    private static HostMediaProvider media;
+    private static final java.util.Map<android.content.ContentProvider, ProviderInfo> infos = new java.util.HashMap<>();
+
+    private static ProviderInfo providerInfo(String authority, String className, String packageName) {
+        ProviderInfo info = new ProviderInfo();
+        info.authority = authority;
+        info.name = className;
+        info.packageName = packageName;
+        info.exported = true;
+        info.applicationInfo = new ApplicationInfo();
+        info.applicationInfo.packageName = packageName;
+        info.applicationInfo.uid = 1000;
+        return info;
+    }
+
+    private static <P extends android.content.ContentProvider> P attach(P provider, ProviderInfo info) {
+        provider.attachInfo(ActivityThread.currentActivityThread().getSystemContext(), info);
+        infos.put(provider, info);
+        return provider;
+    }
+
+    /** The shared-storage documents provider (also used by the picker). */
+    static HostDocumentsProvider documents() {
+        synchronized (PROVIDERS) {
+            if (documents == null) {
+                ProviderInfo info = providerInfo(HostDocumentsProvider.AUTHORITY, HostDocumentsProvider.class.getName(),
+                        "com.android.externalstorage");
+                info.grantUriPermissions = true;
+                info.readPermission = android.Manifest.permission.MANAGE_DOCUMENTS;
+                info.writePermission = android.Manifest.permission.MANAGE_DOCUMENTS;
+                documents = attach(new HostDocumentsProvider(), info);
+            }
+            return documents;
+        }
+    }
 
     /**
-     * System content providers. Only {@code settings} exists; it is created on
-     * first use with the system context, as system_server hosts it, and handed
-     * out like any external provider (no reference counting needed).
+     * System content providers: {@code settings}, the shared-storage
+     * documents ({@code com.android.externalstorage.documents}) and
+     * {@code media} (no index). Each is created on first use with the system
+     * context, as system_server and the system apps host them, and handed out
+     * like any external provider (no reference counting needed).
      */
     @Override
     public ContentProviderHolder getContentProvider(IApplicationThread caller, String callingPackage,
             String name, int userId, boolean stable) {
         HostLog.record("activity.getContentProvider " + name);
-        if (!HostSettingsProvider.AUTHORITY.equals(name) || userId != 0) {
+        if (userId != 0 || name == null) {
             return null;
         }
-        synchronized (this) {
-            ProviderInfo info = new ProviderInfo();
-            info.authority = HostSettingsProvider.AUTHORITY;
-            info.name = HostSettingsProvider.class.getName();
-            info.packageName = "android";
-            info.exported = true;
-            info.applicationInfo = new ApplicationInfo();
-            info.applicationInfo.packageName = "android";
-            info.applicationInfo.uid = 1000;
-            if (settings == null) {
-                settings = new HostSettingsProvider();
-                settings.attachInfo(ActivityThread.currentActivityThread().getSystemContext(), info);
+        android.content.ContentProvider provider;
+        synchronized (PROVIDERS) {
+            if (HostSettingsProvider.AUTHORITY.equals(name)) {
+                if (settings == null) {
+                    settings = attach(new HostSettingsProvider(),
+                            providerInfo(HostSettingsProvider.AUTHORITY, HostSettingsProvider.class.getName(), "android"));
+                }
+                provider = settings;
+            } else if (HostDocumentsProvider.AUTHORITY.equals(name)) {
+                provider = documents();
+            } else if (HostMediaProvider.AUTHORITY.equals(name)) {
+                if (media == null) {
+                    media = attach(new HostMediaProvider(),
+                            providerInfo(HostMediaProvider.AUTHORITY, HostMediaProvider.class.getName(), "com.android.providers.media"));
+                }
+                provider = media;
+            } else {
+                return null;
             }
-            ContentProviderHolder holder = new ContentProviderHolder(info);
-            holder.provider = settings.getIContentProvider();
-            holder.noReleaseNeeded = true;
-            return holder;
         }
+        ProviderInfo info;
+        synchronized (PROVIDERS) {
+            info = infos.get(provider);
+        }
+        ContentProviderHolder holder = new ContentProviderHolder(info);
+        holder.provider = provider.getIContentProvider();
+        holder.noReleaseNeeded = true;
+        return holder;
     }
 
     @Override
