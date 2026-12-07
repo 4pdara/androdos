@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-07",
+  "steps": [
+    {
+      "step": "Documents (SAF): shared-storage DocumentsProvider on the original framework FileSystemProvider (authority com.android.externalstorage.documents, root primary), the host document picker (CREATE_DOCUMENT/OPEN_DOCUMENT/GET_CONTENT), URI grants and the uri_grants service with persistable grants",
+      "run": 47734697229,
+      "commit": "dac4553",
+      "hosts": {
+        "windows-2022": "success",
+        "windows-2025": "success"
+      },
+      "evidence": "KeePassDroid 225: Create -> HostDocumentPicker -> DocumentsContract.createDocument through the provider -> content://com.android.externalstorage.documents/document/primary%3Akeepass.kdbx returned with grants -> takePersistableUriPermission -> the app's password dialog"
+    },
+    {
+      "step": "KeePassDroid's native key derivation on Windows: libfinal-key.so and libargon2.so loaded with no stubbed import and ran (database created, group screen opened)",
+      "run": 47739414800,
+      "commit": "8575e6a",
+      "hosts": {
+        "windows-2022": "success (app run itself not yet required)",
+        "windows-2025": "success (app run itself not yet required)"
+      },
+      "loader": [
+        "ANDRODOS_APP_NATIVE loaded libfinal-key.so symbols=90 needed=4 canary_rewrites=34 fs_other=0 stubbed=0",
+        "ANDRODOS_APP_NATIVE loaded libargon2.so symbols=80 needed=3 canary_rewrites=44 fs_other=0 stubbed=0"
+      ]
+    },
+    {
+      "step": "Alarms (alarm service), pending intents and broadcasts to run-time receivers",
+      "run": 47739414800,
+      "commit": "8575e6a",
+      "hosts": {
+        "windows-2022": "success",
+        "windows-2025": "success"
+      },
+      "fixture_expected": "alarm=true main=true same=true creator=true",
+      "product_runs": "3 of 3 on each host"
+    }
+  ]
+}

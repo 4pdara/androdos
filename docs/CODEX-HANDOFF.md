@@ -225,6 +225,19 @@ setup. Do not reopen the direction without the owner.
   its Hebrew file screen; Create goes through the system file picker (SAF),
   next to explore. Owner PC test bundle with a real-restart script:
   `docs/OWNER-PC-TEST.md` (artifact `androdos-owner-test-bundle`).
+- **Documents, alarms, broadcasts; KeePassDroid's native code runs**
+  (runs 47734697229, 47739414800, both hosts;
+  `docs/validation/windows-documents-alarms-2026-12-07.json`,
+  art/framework/ACTIVITY-HOST.md): SAF provider and picker with URI grants,
+  alarm service, pending intents, broadcasts. KeePassDroid creates its
+  database through the picker and derives the key in libfinal-key.so and
+  libargon2.so (no stubs). run-app now ends the process like Android when
+  the app leaves threads running (`threads_left`).
+- **A6 M2 merged** (4c0b0f7; runs 47739821500 compiler gate and 47739820381
+  existing gates, both hosts; `docs/validation/windows-a6-m2-compiler-2026-12-07.json`):
+  dex2oat.exe from the same ART tree, layout checked equal to the runtime's,
+  36 Thread sites on the TEB slot with a disassembly gate, OAT key refused
+  by the runtime when absent. Next: M1 and loading compiled code (M-a).
 - **A6 plan** (`art/windows/A6-PERFORMANCE.md`, research branch
   `ccr-c55602af-jrd5ji-research-a6`): Thread* in TEB TLS slot 63
   (`%gs:0x1678`, measured as cheap as a reserved register and 30x cheaper

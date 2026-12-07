@@ -278,3 +278,29 @@ those runs this section read "implemented, not yet qualified on Windows".
   `art/framework/app-probes.lock.json` and checks its pinned size and SHA-256.
   It runs the app with `run-app`, captures the window from outside, and closes
   it.
+
+## Documents, alarms and broadcasts (7 December 2026)
+
+- **Documents (SAF).** `HostDocumentsProvider` is the original framework
+  `FileSystemProvider` over the app's shared storage
+  (`/storage/emulated/0`), under ExternalStorageProvider's authority and
+  document IDs (`primary:<path>`), so apps' `EXTRA_INITIAL_URI` values work;
+  an ID never resolves outside the root. `HostDocumentPicker` answers
+  `CREATE_DOCUMENT`, `OPEN_DOCUMENT` and `GET_CONTENT` when the app has no
+  activity for them (DocumentsUI's role), in the app's process, in Hebrew,
+  English or French. `HostUriGrants` grants the picked documents and serves
+  `uri_grants`; persisted grants survive restarts. `media` answers scans with
+  no index. Run 47734697229 (KeePassDroid creates its database file).
+  Picking the Windows user's own files (a brokered Windows dialog outside the
+  AppContainer) is a later step.
+- **Alarms, pending intents, broadcasts.** `HostAlarmManager` (`alarm`)
+  delivers exactly on the main thread through the listener or the pending
+  intent; `HostBroadcasts` keeps pending intents with Android's key and flags
+  and delivers broadcasts to run-time receivers and explicit ones to manifest
+  receivers. Service pending intents are refused loudly (no services yet).
+  The fixture requires `alarm=true main=true same=true creator=true`
+  (run 47739414800, both hosts).
+- **Process end.** Android kills a finished app's process; run-app does the
+  same when non-daemon threads are still running after the app closed
+  (`threads_left` in the proof). The fixture's runs require none left and
+  the VM destroyed.
