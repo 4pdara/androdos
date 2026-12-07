@@ -1,0 +1,160 @@
+{
+  "run": 47758031360,
+  "commit": "36b1be0",
+  "date": "2026-12-07",
+  "step": "A4 real app with native code: KeePassDroid 225 (F-Droid) is a required real-app gate. It creates an encrypted KeePass database through the host's document picker (SAF), derives its key in its own NDK libraries (libfinal-key.so AES-KDF, libargon2.so) over the original bionic libm.so, adds an entry, refuses a wrong password, and reopens the database with the right one after the restart simulation (profile registration deleted).",
+  "apk": {
+    "file": "com.android.keepass_225.apk",
+    "bytes": 3886045,
+    "sha256": "2da1ff7951def158195e9944d5e3b6d3becdefc521c0482f0b3cddcb8faf206f"
+  },
+  "hosts": {
+    "windows-2022": {
+      "passed": true,
+      "required": true,
+      "native_ok": true,
+      "native_loaded": [
+        "ANDRODOS_APP_NATIVE loaded libargon2.so symbols=80 needed=3 canary_rewrites=44 fs_other=0 stubbed=0",
+        "ANDRODOS_APP_NATIVE loaded libfinal-key.so symbols=90 needed=4 canary_rewrites=34 fs_other=0 stubbed=0",
+        "ANDRODOS_APP_NATIVE loaded libm.so symbols=292 needed=1 canary_rewrites=179 fs_other=0 stubbed=0"
+      ],
+      "database": {
+        "media/0/keepass.kdbx": {
+          "bytes": 1427,
+          "prefix_hex": "03d9a29a67fb4bb5",
+          "sha256": "57e03a08b967b00bc6093539b74b37aff27f0bc2322d53c1d7b0e046555b8101"
+        }
+      },
+      "runs": [
+        {
+          "run": 1,
+          "restart": false,
+          "passed": true,
+          "host_calls_ok": true,
+          "threads_left": 1,
+          "resources": {
+            "peak_memory_mb": 1037.7,
+            "peak_working_set_mb": 578.5,
+            "cpu_ms": 2140,
+            "wall_ms": 163270,
+            "window_seconds": 3.1
+          }
+        },
+        {
+          "run": 2,
+          "restart": false,
+          "passed": true,
+          "host_calls_ok": true,
+          "threads_left": 1,
+          "resources": {
+            "peak_memory_mb": 1032.0,
+            "peak_working_set_mb": 578.0,
+            "cpu_ms": 1593,
+            "wall_ms": 90975,
+            "window_seconds": 3.1
+          }
+        },
+        {
+          "run": 3,
+          "restart": true,
+          "passed": true,
+          "host_calls_ok": true,
+          "threads_left": 1,
+          "resources": {
+            "peak_memory_mb": 1034.1,
+            "peak_working_set_mb": 578.1,
+            "cpu_ms": 1593,
+            "wall_ms": 91696,
+            "window_seconds": 2.8
+          }
+        }
+      ],
+      "markor_passed": true
+    },
+    "windows-2025": {
+      "passed": true,
+      "required": true,
+      "native_ok": true,
+      "native_loaded": [
+        "ANDRODOS_APP_NATIVE loaded libargon2.so symbols=80 needed=3 canary_rewrites=44 fs_other=0 stubbed=0",
+        "ANDRODOS_APP_NATIVE loaded libfinal-key.so symbols=90 needed=4 canary_rewrites=34 fs_other=0 stubbed=0",
+        "ANDRODOS_APP_NATIVE loaded libm.so symbols=292 needed=1 canary_rewrites=179 fs_other=0 stubbed=0"
+      ],
+      "database": {
+        "media/0/keepass.kdbx": {
+          "bytes": 1427,
+          "prefix_hex": "03d9a29a67fb4bb5",
+          "sha256": "37bd3196ec167b87b85e80b94b78e3e2fd2cc2e48be3920f4bcade0e73db4e5f"
+        }
+      },
+      "runs": [
+        {
+          "run": 1,
+          "restart": false,
+          "passed": true,
+          "host_calls_ok": true,
+          "threads_left": 1,
+          "resources": {
+            "peak_memory_mb": 1038.3,
+            "peak_working_set_mb": 580.3,
+            "cpu_ms": 4218,
+            "wall_ms": 163638,
+            "window_seconds": 3.8
+          }
+        },
+        {
+          "run": 2,
+          "restart": false,
+          "passed": true,
+          "host_calls_ok": true,
+          "threads_left": 1,
+          "resources": {
+            "peak_memory_mb": 1032.1,
+            "peak_working_set_mb": 580.1,
+            "cpu_ms": 2842,
+            "wall_ms": 91235,
+            "window_seconds": 3.6
+          }
+        },
+        {
+          "run": 3,
+          "restart": true,
+          "passed": true,
+          "host_calls_ok": true,
+          "threads_left": 1,
+          "resources": {
+            "peak_memory_mb": 1034.3,
+            "peak_working_set_mb": 580.0,
+            "cpu_ms": 2811,
+            "wall_ms": 92192,
+            "window_seconds": 3.6
+          }
+        }
+      ],
+      "markor_passed": true
+    }
+  },
+  "checks": {
+    "run1": [
+      "picker.result content://com.android.externalstorage.documents/document/primary%3Akeepass.kdbx",
+      "task.launch GroupActivityV4",
+      "task.launch EntryEditActivityV4"
+    ],
+    "run2_forbidden": [
+      "task.launch GroupActivityV4"
+    ],
+    "run3": [
+      "task.launch GroupActivityV4"
+    ],
+    "data_file": {
+      "media/0/keepass.kdbx": {
+        "prefix_hex": "03d9a29a67fb4bb5",
+        "min_bytes": 500
+      }
+    },
+    "native_expect": [
+      "libfinal-key.so",
+      "libargon2.so"
+    ]
+  }
+}

@@ -225,6 +225,12 @@ setup. Do not reopen the direction without the owner.
   its Hebrew file screen; Create goes through the system file picker (SAF),
   next to explore. Owner PC test bundle with a real-restart script:
   `docs/OWNER-PC-TEST.md` (artifact `androdos-owner-test-bundle`).
+- **KeePassDroid required** (run 47758031360, both hosts,
+  `docs/validation/windows-keepassdroid-2026-12-07.json`): the second real
+  app in the gate and the first with native code. Create through the
+  picker, native key derivation, an entry, wrong password refused, reopen
+  after the restart simulation; host-call checks per run, the KDBX file in
+  shared storage, the libraries loaded with no stubs.
 - **Documents, alarms, broadcasts; KeePassDroid's native code runs**
   (runs 47734697229, 47739414800, both hosts;
   `docs/validation/windows-documents-alarms-2026-12-07.json`,

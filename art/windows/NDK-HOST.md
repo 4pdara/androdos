@@ -129,3 +129,17 @@ undocumented behaviour), with the restoring handler only as a safety net.
 AArch64 libraries on x64 (binary translation), `libandroid` window/input
 (NativeActivity in ART apps), Vulkan/GLES (A5), seccomp, signals beyond what
 ART needs.
+
+## Real app: KeePassDroid (run 47758031360, 7 December 2026)
+
+KeePassDroid 225 (F-Droid) is in the required real-app gate
+(`art/framework/app-probes.lock.json`): its key derivation runs in
+`libfinal-key.so` and `libargon2.so` (two worker threads ending through
+`pthread_exit`) over the original `libm.so`; every library loads with no
+stubbed import. It needed `pthread_exit`, thread-exit destructors and
+`__vsprintf_chk` here, and documents (SAF), alarms and broadcasts in the
+host (art/framework/ACTIVITY-HOST.md). Evidence:
+`docs/validation/windows-keepassdroid-2026-12-07.json`. The audit of 23
+F-Droid apps with x86_64 libraries ranks MetroVault (secp256k1, Compose,
+AndroidKeyStore) and Silence (curve25519, telephony) next; Navit (about 60
+functions plus libz) is the nearest navigation app.
