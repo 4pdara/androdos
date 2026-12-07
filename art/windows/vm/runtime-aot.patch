@@ -1,0 +1,69 @@
+diff --git a/art/runtime/oat/oat.h b/art/runtime/oat/oat.h
+--- a/art/runtime/oat/oat.h
++++ b/art/runtime/oat/oat.h
+@@ -61,6 +61,11 @@ class EXPORT PACKED(4) OatHeader {
+   static constexpr const char* kConcurrentCopying = "concurrent-copying";
+   static constexpr const char* kCompilationReasonKey = "compilation-reason";
+   static constexpr const char* kRequiresImage = "requires-image";
++  // AndroDos A6: how compiled x86-64 code reaches Thread*. Windows code reads it
++  // from TEB TLS slot 63 (movq %gs:0x1678, reg); Linux-style %gs:<offset> code
++  // must never be loaded by the Windows runtime.
++  static constexpr const char* kThreadRegisterKey = "thread-register";
++  static constexpr const char kThreadRegisterTebSlot63[] = "windows-teb-tls-slot-63";
+ 
+   // Fields listed here are key value store fields that are deterministic across hosts and devices,
+   // meaning they should have exactly the same value when the oat file is generated on different
+@@ -72,7 +77,7 @@ class EXPORT PACKED(4) OatHeader {
+   // excluded from the oat checksum computation. This makes the oat checksum deterministic across
+   // hosts and devices, which is important for Cloud Compilation, where we generate an oat file on a
+   // host and use it on a device.
+-  static constexpr std::array<std::string_view, 9> kDeterministicFields{
++  static constexpr std::array<std::string_view, 10> kDeterministicFields{
+       kDebuggableKey,
+       kNativeDebuggableKey,
+       kCompilerFilter,
+@@ -82,6 +87,7 @@ class EXPORT PACKED(4) OatHeader {
+       kConcurrentCopying,
+       kCompilationReasonKey,
+       kRequiresImage,
++      kThreadRegisterKey,
+   };
+ 
+   static constexpr std::array<std::pair<std::string_view, size_t>, 2>
+diff --git a/art/runtime/oat/oat_file.cc b/art/runtime/oat/oat_file.cc
+--- a/art/runtime/oat/oat_file.cc
++++ b/art/runtime/oat/oat_file.cc
+@@ -737,6 +737,17 @@ bool OatFileBase::Setup(int zip_fd,
+                              key_value_store_size);
+     return false;
+   }
++#ifdef _WIN32
++  // A6: code compiled for Linux-style %gs Thread access is never loaded.
++  const char* thread_register = GetOatHeader().GetStoreValueByKey(OatHeader::kThreadRegisterKey);
++  if (thread_register == nullptr ||
++      strcmp(thread_register, OatHeader::kThreadRegisterTebSlot63) != 0) {
++    *error_msg = ErrorPrintf("oat file not compiled for the Windows TEB thread slot (%s: %s)",
++                             OatHeader::kThreadRegisterKey,
++                             thread_register != nullptr ? thread_register : "missing");
++    return false;
++  }
++#endif
+ 
+   size_t oat_dex_files_offset = GetOatHeader().GetOatDexFilesOffset();
+   if (oat_dex_files_offset < GetOatHeader().GetHeaderSize() || oat_dex_files_offset > Size()) {
+diff --git a/art/runtime/runtime.cc b/art/runtime/runtime.cc
+--- a/art/runtime/runtime.cc
++++ b/art/runtime/runtime.cc
+@@ -1686,8 +1686,10 @@ bool Runtime::Init(RuntimeArgumentMap&& runtime_options_in) {
+   is_zygote_ = runtime_options.Exists(Opt::Zygote);
+   is_primary_zygote_ = runtime_options.Exists(Opt::PrimaryZygote);
+ #ifdef _WIN32
+-  if (is_zygote_ || is_primary_zygote_ || IsAotCompiler()) {
+-    LOG(ERROR) << "Windows interpreter profile does not support zygote or AOT compilation";
++  // A6 M2: dex2oat.exe hosts this runtime as the AOT compiler (compiler callbacks
++  // set by dex2oat only). Apps never run compiled code from it yet; zygote stays off.
++  if (is_zygote_ || is_primary_zygote_) {
++    LOG(ERROR) << "Windows interpreter profile does not support zygote";
+     return false;
+   }
+ #endif

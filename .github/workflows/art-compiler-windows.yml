@@ -1,0 +1,188 @@
+name: ART compiler and dex2oat on Windows x64
+# A6 M2: ART's optimizing compiler and dex2oat built with MinGW from the pinned
+# tree, linked with the runtime objects of AndroDosArtVm.dll, compiling real DEX
+# code on Windows 2022 and 2025. Compiled code is not loaded (M1/M-a).
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+env:
+  PYTHONUTF8: '1'
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Validate Python syntax
+        run: python3 -m py_compile scripts/art-compiler-*.py scripts/art-vm-windows-*.py scripts/art-dex-*.py
+      - name: Install native Windows cross compiler and original dependencies
+        run: |
+          if [ -f /etc/apt/apt-mirrors.txt ]; then
+            echo 'https://archive.ubuntu.com/ubuntu/' | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
+          fi
+          if [ -f /etc/apt/apt-mirrors-security.txt ]; then
+            echo 'https://security.ubuntu.com/ubuntu/' | sudo tee /etc/apt/apt-mirrors-security.txt >/dev/null
+          fi
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update -qq
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends g++-mingw-w64-x86-64-posix clang-18 lld-18 llvm-18 libz-mingw-w64-dev libgtest-dev openjdk-21-jdk-headless ccache
+      - name: Enable content-checked compiler caching
+        run: |
+          echo /usr/lib/ccache >> "$GITHUB_PATH"
+          echo "CCACHE_DIR=$GITHUB_WORKSPACE/artifacts/compiler-cache" >> "$GITHUB_ENV"
+          echo CCACHE_COMPILERCHECK=content >> "$GITHUB_ENV"
+          CCACHE_DIR="$GITHUB_WORKSPACE/artifacts/compiler-cache" ccache --set-config=max_size=2G
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: artifacts/compiler-cache
+          key: a6-compiler-ccache-v1-${{ github.sha }}
+          restore-keys: |
+            a6-compiler-ccache-v1-
+            windows-art-compiler-v1-
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        id: original-snapshot
+        with:
+          path: artifacts/windows-art-snapshot
+          key: art-windows-originals-${{ hashFiles('art/source-inputs.lock.json', 'scripts/art-source-snapshot.py') }}
+      - name: Fingerprint the native compiler and Windows sysroot
+        id: native-toolchain
+        run: |
+          python3 - <<'PYTHON'
+          import hashlib, os, subprocess
+          packages = ['clang-18', 'lld-18', 'llvm-18', 'g++-mingw-w64-x86-64-posix', 'mingw-w64-x86-64-dev', 'libz-mingw-w64-dev', 'libgtest-dev', 'libc6-dev']
+          versions = subprocess.check_output(['dpkg-query', '-W', '-f=${Package}=${Version}\n', *packages])
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write('fingerprint=' + hashlib.sha256(versions).hexdigest() + '\n')
+          PYTHON
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        id: complete-core
+        with:
+          path: |
+            artifacts/windows-vm
+            artifacts/windows-vm-runtime
+          key: windows-art-core-${{ steps.native-toolchain.outputs.fingerprint }}-${{ hashFiles('art/windows/vm/**', 'art/windows/dex/**', 'art/windows/memmap/**', 'art/windows/palette/**', 'engine/include/**', 'samples/art-java/**', 'art/source-inputs.lock.json', 'art/generator-tool.lock.json', 'art/vm/manifest-lock.json', 'art/vm/source-inputs.lock.json', 'art/vm/security*.json', 'art/vm/source-profile.json', 'scripts/art-vm-windows-build.py', 'scripts/art-vm-windows-link.py', 'scripts/art-vm-build.py', 'scripts/art-dex-windows-build.py', 'scripts/art-generate-flags.py', 'scripts/art-source-snapshot.py', 'scripts/art-vm-sources.py') }}
+      - name: Fetch original pinned AOSP sources
+        if: steps.original-snapshot.outputs.cache-hit != 'true'
+        run: python3 scripts/art-memmap-fetch.py --output artifacts/windows-art-snapshot
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: artifacts/vm-source-archives
+          key: art-vm-original-archives-${{ hashFiles('art/vm/source-inputs.lock.json') }}
+      - name: Verify additional original VM dependencies
+        run: python3 scripts/art-vm-sources.py --output artifacts/windows-vm-extra --archive-cache artifacts/vm-source-archives
+      - name: Generate original read-only ART flags
+        run: python3 scripts/art-generate-flags.py --snapshot artifacts/windows-art-snapshot --mode production
+      - name: Build and officially verify genuine Java APK fixtures
+        run: python3 scripts/art-dex-fixtures.py --output artifacts/windows-dex-fixtures
+      - name: Build and link the complete original Windows runtime (with the AOT runtime patch)
+        if: steps.complete-core.outputs.cache-hit != 'true'
+        run: |
+          python3 scripts/art-vm-source-tests.py
+          python3 scripts/art-vm-windows-build.py --snapshot artifacts/windows-art-snapshot --extra-snapshot artifacts/windows-vm-extra --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-vm --jobs 4
+          python3 scripts/art-vm-windows-link.py --build artifacts/windows-vm --output artifacts/windows-vm-runtime --jobs 4
+      - name: Fingerprint source-built boot-library inputs
+        id: boot-inputs
+        env:
+          BOOT_INPUT_HASH: ${{ hashFiles('art/vm/java-inputs.lock.json', 'art/vm/java-source-profile.json', 'scripts/art-vm-java.py') }}
+        run: |
+          python3 - <<'PYTHON'
+          import hashlib, os, subprocess
+          versions = subprocess.check_output(['dpkg-query', '-W', '-f=${Package}=${Version}\n', 'openjdk-21-jdk-headless', 'openjdk-21-jre-headless'])
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write('key=windows-art-boot-v1-' + hashlib.sha256(versions).hexdigest() + '-' + os.environ['BOOT_INPUT_HASH'] + '\n')
+          PYTHON
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        id: boot-jars
+        with:
+          path: artifacts/windows-vm-java
+          key: ${{ steps.boot-inputs.outputs.key }}
+      - name: Build original boot jars from the pinned Java sources
+        if: steps.boot-jars.outputs.cache-hit != 'true'
+        run: python3 scripts/art-vm-java.py --output artifacts/windows-vm-java --archive-cache artifacts/vm-source-archives --jdk-bin /usr/lib/jvm/java-21-openjdk-amd64/bin --java /usr/lib/jvm/java-21-openjdk-amd64/bin/java --jobs 3
+      - name: Build the ART optimizing compiler, dex2oat.exe and oatdump.exe for Windows x64
+        run: python3 scripts/art-compiler-windows-build.py --build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --java-build artifacts/windows-vm-java --output artifacts/windows-compiler --jobs 4
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: always()
+        with:
+          path: artifacts/compiler-cache
+          key: a6-compiler-ccache-v1-${{ github.sha }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: art-compiler-windows-build
+          path: |
+            artifacts/windows-compiler/report.json
+            artifacts/windows-compiler/*.log
+            artifacts/windows-compiler/*.exe
+            artifacts/windows-compiler/*.dll
+            artifacts/windows-compiler/boot
+            artifacts/windows-compiler/generated/asm_defines.h
+            artifacts/windows-compiler/objects/*.log
+            artifacts/windows-vm/report.json
+            artifacts/windows-vm/generated/asm_defines.h
+            artifacts/windows-vm-runtime/report.json
+            artifacts/windows-dex-fixtures
+          if-no-files-found: error
+  windows:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: art-compiler-windows-build
+          path: artifacts
+      - name: Compile DEX to x86-64 OAT with dex2oat.exe and gate the generated code
+        run: python scripts/art-compiler-windows-tests.py --compiler artifacts/windows-compiler --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-compiler-results
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: art-compiler-results-${{ matrix.os }}
+          path: |
+            artifacts/windows-compiler-results
+            !artifacts/windows-compiler-results/work
+          if-no-files-found: error
+  verify:
+    needs: windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: art-compiler-results-*
+          path: artifacts
+      - name: Re-check both hosts' generated code with GNU objdump
+        run: |
+          set -e
+          for os in windows-2022 windows-2025; do
+            results=artifacts/art-compiler-results-$os
+            oats=$(find "$results" -maxdepth 1 -name '*.odex' -printf ' --oat %p')
+            python3 scripts/art-compiler-code-gate.py --objdump objdump --probe "$results/probe" $oats --output "artifacts/gnu-code-gate-$os.json"
+          done
+          python3 - <<'PYTHON'
+          import hashlib, json, pathlib
+          rows = {}
+          for os_name in ('windows-2022', 'windows-2025'):
+              base = pathlib.Path('artifacts/art-compiler-results-' + os_name)
+              rows[os_name] = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in sorted(base.glob('*.odex'))}
+          print(json.dumps({'odex_sha256': rows, 'identical_across_hosts': rows['windows-2022'] == rows['windows-2025']}, indent=2))
+          PYTHON
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: art-compiler-gnu-code-gate
+          path: artifacts/gnu-code-gate-*
+          if-no-files-found: error

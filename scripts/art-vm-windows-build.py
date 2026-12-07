@@ -178,6 +178,25 @@ def main():
         report['interpreter_patch_sha256'] = sha256(interpreter_patch)
         for row in report['interpreter_patches']:
             row['compiled_sha256'] = sha256(source / row['file'])
+        # A6 M2: the runtime hosts dex2oat (AOT compiler mode) and admits only OAT
+        # files compiled for the Windows TEB thread slot. Applied last, on top of
+        # the interpreter layer it amends.
+        aot_patch = REPO / 'art/windows/vm/runtime-aot.patch'
+        aot_members = re.findall(r'^diff --git a/(\S+) b/\1$', aot_patch.read_text(), re.MULTILINE)
+        if not aot_members or len(aot_members) != len(set(aot_members)):
+            raise ValueError('Invalid AOT runtime patch members')
+        report['aot_patches'] = []
+        for member in aot_members:
+            path = PurePosixPath(member)
+            if path.is_absolute() or '..' in path.parts or not member.startswith('art/runtime/'):
+                raise ValueError('Unsafe AOT runtime patch path')
+            report['aot_patches'].append({'file': member, 'original_sha256': sha256(source / member)})
+        for options in (['--dry-run'], []):
+            subprocess.run(['patch', '--batch', '--fuzz=0', '-p1', *options, '-i', str(aot_patch)],
+                           cwd=source, capture_output=True, text=True, check=True)
+        report['aot_patch_sha256'] = sha256(aot_patch)
+        for row in report['aot_patches']:
+            row['compiled_sha256'] = sha256(source / row['file'])
         flags += ['-I', str(REPO / 'art/windows/vm/compat')]
         flags += ['-include', str(REPO / 'art/windows/vm/runtime_abi.h'), '-fsized-deallocation',
                   '-mno-red-zone', '-femulated-tls', '-DART_BASE_ADDRESS_MIN_DELTA=-0x1000000', '-DART_BASE_ADDRESS_MAX_DELTA=0x1000000']
