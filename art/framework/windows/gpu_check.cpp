@@ -92,7 +92,12 @@ bool AndroDosCheckGpu() {
         // Raw GL readback of one solid pixel: the EGL surface itself holds the drawing.
         using ReadPixels=void (*)(int,int,int,int,unsigned,unsigned,void*);
         auto read_pixels=reinterpret_cast<ReadPixels>(gl_proc(&egl,"glReadPixels"));CHECK_GPU(read_pixels);
+        using BindFramebuffer=void (*)(unsigned,unsigned);using PixelStore=void (*)(unsigned,int);
+        auto bind_framebuffer=reinterpret_cast<BindFramebuffer>(gl_proc(&egl,"glBindFramebuffer"));
+        auto pixel_store=reinterpret_cast<PixelStore>(gl_proc(&egl,"glPixelStorei"));CHECK_GPU(bind_framebuffer && pixel_store);
+        bind_framebuffer(0x8D40 /*GL_FRAMEBUFFER*/,0);pixel_store(0x0D02 /*GL_PACK_ROW_LENGTH*/,0);pixel_store(0x0D05 /*GL_PACK_ALIGNMENT*/,4);
         unsigned char raw[4]{};read_pixels(40,kSize-1-20,1,1,0x1908,0x1401,raw);
+        gr->resetContext();  // GL state changed outside Skia
         const bool raw_ok=raw[0]==200 && raw[1]==30 && raw[2]==40 && raw[3]==255;
         int identical=0,within2=0,over8=0,max_difference=0;
         for(int y=0;y<kSize;++y)for(int x=0;x<kSize;++x) {
