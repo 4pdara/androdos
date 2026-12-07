@@ -191,7 +191,7 @@
  
 --- a/platform/host/renderthread/RenderThread.cpp
 +++ b/platform/host/renderthread/RenderThread.cpp
-@@ -19,6 +19,22 @@
+@@ -19,6 +19,25 @@
  #include "Readback.h"
  #include "renderstate/RenderState.h"
  #include "renderthread/VulkanManager.h"
@@ -210,15 +210,21 @@
 +#include "DeviceInfo.h"
 +#include "FrameInfo.h"
 +#include "renderthread/EglManager.h"
++
++#include <atomic>
++#include <thread>
 +#endif
  
  namespace android {
  namespace uirenderer {
-@@ -27,6 +43,53 @@
+@@ -27,6 +46,56 @@
  static bool gHasRenderThreadInstance = false;
  static JVMAttachHook gOnStartHook = nullptr;
  
 +#ifdef ANDRODOS_HWUI_GPU
++// The RenderThread's id (isCurrent), set when its loop starts.
++static std::atomic<std::thread::id> gRenderThreadId;
++
 +void RenderThread::frameCallback(int64_t vsyncId, int64_t frameDeadline, int64_t frameTimeNanos,
 +                                 int64_t frameInterval) {
 +    mVsyncRequested = false;
@@ -268,7 +274,7 @@
  bool RenderThread::hasInstance() {
      return gHasRenderThreadInstance;
  }
-@@ -64,6 +127,62 @@
+@@ -64,6 +133,62 @@
  
  RenderThread::~RenderThread() {}
  
@@ -331,7 +337,7 @@
  void RenderThread::initThreadLocals() {
      mRenderState = new RenderState(*this);
      mCacheManager = new CacheManager(*this);
-@@ -76,6 +195,7 @@
+@@ -76,6 +201,7 @@
  void RenderThread::initGrContextOptions(GrContextOptions& options) {}
  
  void RenderThread::destroyRenderingContext() {}
@@ -339,7 +345,7 @@
  
  VulkanManager& RenderThread::vulkanManager() {
      return *mVkManager;
-@@ -83,7 +203,14 @@
+@@ -83,7 +209,14 @@
  
  void RenderThread::dumpGraphicsMemory(int fd, bool includeProfileData) {}
  
@@ -354,7 +360,7 @@
  
  Readback& RenderThread::readback() {
      if (!mReadback) {
-@@ -93,6 +220,93 @@
+@@ -93,6 +226,94 @@
      return *mReadback;
  }
  
@@ -401,6 +407,7 @@
 +}
 +
 +bool RenderThread::threadLoop() {
++    gRenderThreadId.store(std::this_thread::get_id());
 +    if (gOnStartHook) {
 +        gOnStartHook("RenderThread");
 +    }
@@ -448,7 +455,7 @@
  void RenderThread::setGrContext(sk_sp<GrDirectContext> context) {}
  
  sk_sp<GrDirectContext> RenderThread::requireGrContext() {
-@@ -121,6 +335,7 @@
+@@ -121,20 +342,37 @@
  }
  
  void RenderThread::pushBackFrameCallback(IFrameCallback* callback) {}
@@ -456,7 +463,17 @@
  
  sk_sp<Bitmap> RenderThread::allocateHardwareBitmap(SkBitmap& skBitmap) {
      return nullptr;
-@@ -132,9 +347,19 @@
+ }
+ 
++#ifdef ANDRODOS_HWUI_GPU
++bool RenderThread::isCurrent() {
++    return std::this_thread::get_id() == gRenderThreadId.load();
++}
++#else
+ bool RenderThread::isCurrent() {
+     return true;
+ }
++#endif
  
  void RenderThread::preload() {}
  

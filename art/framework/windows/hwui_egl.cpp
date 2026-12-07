@@ -134,11 +134,25 @@ void sync_size(Angle& a,WindowSurface& w) {
     }
     a.egl.destroySurface(w.display,w.pbuffer);
     w.pbuffer=replacement;w.width=width;w.height=height;
+    std::fprintf(stderr,"ANDRODOS_GPU_HWUI_RESIZE=%d size=%dx%d\n",w.id,width,height);std::fflush(stderr);
+}
+// Diagnostics for the first frames of a surface: the GL bindings Skia's
+// Ganesh tracks, at the start of a frame and at its swap.
+void log_bindings(Angle& a,WindowSurface& w,const char* when) {
+    if(w.swaps>=4)return;
+    GLint vao=-1,element=-1,array=-1,program=-1,read=-1,draw=-1;
+    a.getIntegerv(GL_VERTEX_ARRAY_BINDING,&vao);a.getIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING,&element);
+    a.getIntegerv(GL_ARRAY_BUFFER_BINDING,&array);a.getIntegerv(GL_CURRENT_PROGRAM,&program);
+    a.getIntegerv(GL_READ_FRAMEBUFFER_BINDING,&read);a.getIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&draw);
+    std::fprintf(stderr,"ANDRODOS_GPU_HWUI_GL_STATE=%s surface=%d frame=%llu vao=%d element=%d array=%d program=%d read_fb=%d draw_fb=%d error=0x%x tid=%lu\n",
+        when,w.id,static_cast<unsigned long long>(w.swaps+1),vao,element,array,program,read,draw,a.getError(),GetCurrentThreadId());
+    std::fflush(stderr);
 }
 // The swap: the frame HWUI finished, read back from framebuffer 0 (rows
 // bottom-up, RGBA) and queued to the window as top-down 32-bit BGRA.
 EGLBoolean swap(Angle& a,WindowSurface& w) {
     if(a.getCurrentSurface(EGL_DRAW)!=w.pbuffer){set_error(EGL_BAD_SURFACE);return EGL_FALSE;}
+    log_bindings(a,w,"swap");
     const size_t count=static_cast<size_t>(w.width)*w.height;
     w.rgba.resize(count);w.bgra.resize(count);
     GLint framebuffer=0,alignment=4;a.getIntegerv(GL_FRAMEBUFFER_BINDING,&framebuffer);a.getIntegerv(GL_PACK_ALIGNMENT,&alignment);
@@ -239,7 +253,7 @@ EGLBoolean EGLAPIENTRY eglQuerySurface(EGLDisplay dpy,EGLSurface surface,EGLint 
     if(auto* w=window_surface(surface)) {
         // Before a frame (HWUI's beginFrame asks for the width first): the
         // size of the buffer the next frame is drawn into.
-        if(attribute==EGL_WIDTH)sync_size(*a,*w);
+        if(attribute==EGL_WIDTH){sync_size(*a,*w);if(a->getCurrentSurface(EGL_DRAW)==w->pbuffer)log_bindings(*a,*w,"begin");}
         return a->egl.querySurface(dpy,w->pbuffer,attribute,value);
     }
     return a->egl.querySurface(dpy,surface,attribute,value);
