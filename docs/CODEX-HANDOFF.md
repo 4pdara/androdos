@@ -225,6 +225,14 @@ setup. Do not reopen the direction without the owner.
   its Hebrew file screen; Create goes through the system file picker (SAF),
   next to explore. Owner PC test bundle with a real-restart script:
   `docs/OWNER-PC-TEST.md` (artifact `androdos-owner-test-bundle`).
+- **Compose apps draw** (merged 20aab8b; runs 47796946411 on its branch and
+  47801311096 merged, both hosts): the original RecordingCanvas JNI over
+  HWUI's SkiaRecordingCanvas; Compose records layers into RenderNodes and
+  draws them through its own software path. The fixture requires
+  rendernode.txt and an HWUI RenderNodeDrawable raster check. MetroVault
+  (Compose, AndroidKeyStore) draws its first screen, takes a password and
+  opens its vault home (still required: false). Watch: one 2025 capture
+  caught a partial redraw during the screen transition.
 - **Owner PC fixes** (runs 47795303665 and 47795323212 with full page heap,
   both hosts, `docs/validation/windows-clock-and-thread-exit-fixes-2026-12-07.json`):
   one monotonic clock for nanoTime, SystemClock.uptime and libutils
