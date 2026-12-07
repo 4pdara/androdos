@@ -1,0 +1,61 @@
+diff --git a/art/dex2oat/linker/image_writer.cc b/art/dex2oat/linker/image_writer.cc
+--- a/art/dex2oat/linker/image_writer.cc
++++ b/art/dex2oat/linker/image_writer.cc
+@@ -767,9 +767,18 @@
+         // If the class's static fields are all final, put it into a separate bin
+         // since it's very likely it will stay clean.
+         auto fields = as_klass->GetFields();
++#ifdef _WIN32
++        // libstdc++'s random-access std::all_of subtracts stride iterators, which divides
++        // by the stride: zero for a class without fields. Walk the fields instead.
++        bool all_final = true;
++        for (ArtField& f : fields) {
++          all_final = all_final && (!f.IsStatic() || f.IsFinal());
++        }
++#else
+         bool all_final = std::all_of(fields.begin(),
+                                      fields.end(),
+                                      [](ArtField& f) { return !f.IsStatic() || f.IsFinal(); });
++#endif
+         if (all_final) {
+           bin = Bin::kClassInitializedFinalStatics;
+         }
+diff --git a/art/profman/profman.cc b/art/profman/profman.cc
+--- a/art/profman/profman.cc
++++ b/art/profman/profman.cc
+@@ -692,7 +692,7 @@
+                                                             bool for_boot_image) {
+     if (!filename.empty()) {
+ #ifdef _WIN32
+-      int flags = O_RDWR;
++      int flags = O_RDWR | O_BINARY;
+ #else
+       int flags = O_RDWR | O_CLOEXEC;
+ #endif
+@@ -879,7 +879,7 @@
+                                std::vector<std::unique_ptr<const DexFile>>* dex_files,
+                                std::set<std::string>* out_lines) {
+ #ifdef _WIN32
+-    int flags = O_RDONLY;
++    int flags = O_RDONLY | O_BINARY;
+ #else
+     int flags = O_RDONLY | O_CLOEXEC;
+ #endif
+@@ -1608,7 +1608,7 @@
+     if (!FdIsValid(fd)) {
+       CHECK(!reference_profile_file_.empty());
+ #ifdef _WIN32
+-      int flags = O_CREAT | O_TRUNC | O_WRONLY;
++      int flags = O_CREAT | O_TRUNC | O_WRONLY | O_BINARY;
+ #else
+       int flags = O_CREAT | O_TRUNC | O_WRONLY | O_CLOEXEC;
+ #endif
+@@ -1791,7 +1791,7 @@
+     }
+     // ShouldGenerateTestProfile confirms !test_profile_.empty().
+ #ifdef _WIN32
+-    int flags = O_CREAT | O_TRUNC | O_WRONLY;
++    int flags = O_CREAT | O_TRUNC | O_WRONLY | O_BINARY;
+ #else
+     int flags = O_CREAT | O_TRUNC | O_WRONLY | O_CLOEXEC;
+ #endif

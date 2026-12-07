@@ -1,4 +1,5 @@
 #include "framework_abi.h"
+#include "compiled_introspect.h"
 #include <windows.h>
 #include <jni.h>
 #include <cstdio>
@@ -153,17 +154,35 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
     DWORD contained=0,received=0;
     const bool token_ok=GetTokenInformation(token,TokenIsAppContainer,&contained,sizeof(contained),&received)!=FALSE;
     CloseHandle(token);REQUIRE_APP(token_ok && contained==1);stats->appcontainer=1;
-    // Interpreter only until A6 (JIT/AOT); a heap for real apps. JNI
-    // checking is on only when asked (ANDRODOS_CHECK_JNI=1, tests), as
-    // Android runs non-debuggable apps without CheckJNI.
-    std::vector<std::string> strings={std::string("-Xbootclasspath:")+boot,std::string("-Djava.class.path=")+apk,
-        "-Xint","-Xusejit:false","-Xnoimage-dex2oat","-Xms16m","-Xmx384m"};
+    // A6 M-b: with the boot image the engine staged and verified
+    // (ANDRODOS_BOOT_IMAGE=1, boot/x86_64 beside the boot jars), the boot class
+    // path runs as its compiled code and the app's own code is interpreted;
+    // without it, everything is interpreted (-Xint) as before. No JIT yet;
+    // a heap for real apps. JNI checking is on only when asked
+    // (ANDRODOS_CHECK_JNI=1, tests), as Android runs non-debuggable apps
+    // without CheckJNI.
+    bool boot_image=false;
+    {char mode[2]{};boot_image=GetEnvironmentVariableA("ANDRODOS_BOOT_IMAGE",mode,2)==1 && mode[0]=='1' &&
+        GetFileAttributesW(L"boot\\x86_64\\boot.art")!=INVALID_FILE_ATTRIBUTES;}
+    std::vector<std::string> strings={std::string("-Xbootclasspath:")+boot,std::string("-Djava.class.path=")+apk};
+    if(boot_image){strings.push_back(std::string("-Xbootclasspath-locations:")+boot);strings.push_back("-Ximage:boot/boot.art");}
+    else strings.push_back("-Xint");
+    for(const char* option:{"-Xusejit:false","-Xnoimage-dex2oat","-Xms16m","-Xmx384m"})strings.push_back(option);
     {char check[2]{};if(GetEnvironmentVariableA("ANDRODOS_CHECK_JNI",check,2)==1 && check[0]=='1')strings.push_back("-Xcheck:jni");}
     std::vector<JavaVMOption> options;for(auto& s:strings)options.push_back({s.data(),nullptr});
     JavaVMInitArgs args{};args.version=JNI_VERSION_1_6;args.nOptions=static_cast<jint>(options.size());args.options=options.data();
     JavaVM* vm=nullptr;JNIEnv* env=nullptr;
     REQUIRE_APP(JNI_CreateJavaVM(&vm,&env,&args)==JNI_OK && vm && env);stats->vm_created=1;
     auto exception=[&](){if(!env->ExceptionCheck())return false;env->ExceptionDescribe();env->ExceptionClear();return true;};
+    if(boot_image){
+        // Whether ART used the image (it falls back to running without one when an
+        // image does not load) and how much of it enters compiled code.
+        AdrBootImageStatus image{};REQUIRE_APP(AndroDosBootImageStatus(&image));
+        std::fprintf(stderr,"ANDRODOS_BOOT_IMAGE loaded=%d spaces=%llu image_bytes=%llu oat_bytes=%llu methods=%llu compiled_methods=%llu\n",
+            image.spaces>0?1:0,static_cast<unsigned long long>(image.spaces),static_cast<unsigned long long>(image.image_bytes),
+            static_cast<unsigned long long>(image.oat_bytes),static_cast<unsigned long long>(image.methods),
+            static_cast<unsigned long long>(image.compiled_methods));
+    }else std::fputs("ANDRODOS_BOOT_IMAGE loaded=0 interpreter\n",stderr);
     REQUIRE_APP(AndroDosRegisterFrameworkServices(env) && !exception());
     REQUIRE_APP(AndroDosRegisterFrameworkQueue(env) && !exception());
     auto looper=env->FindClass("android/os/Looper");REQUIRE_APP(!exception() && looper);

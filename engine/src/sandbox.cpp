@@ -549,6 +549,8 @@ static std::wstring quote(const std::wstring& text) {
 static wchar_t activity_mode_override = 0;
 // A6: the next Java child runs the compiled-code test (art-compiled-test only).
 static bool compiled_test_mode = false;
+// A6 M-b: the next run-app child finds a verified boot image in its runtime copy.
+static bool boot_image_mode = false;
 static std::vector<wchar_t> environment(const fs::path& temporary, bool positive_control, bool java = false, bool resources = false, bool app = false) {
     std::vector<std::wstring> entries;
     for (const auto name : {L"SystemRoot", L"windir", L"SystemDrive", L"USERPROFILE", L"LOCALAPPDATA", L"APPDATA"}) {
@@ -566,6 +568,7 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         entries.push_back(L"ANDROID_DATA=../first"); entries.push_back(L"ICU_DATA=icu");
         if (resources) entries.push_back(L"ANDRODOS_FRAMEWORK_RESOURCES=1");
         if (compiled_test_mode) entries.push_back(L"ANDRODOS_COMPILED_TEST=1");
+        if (app && boot_image_mode) entries.push_back(L"ANDRODOS_BOOT_IMAGE=1");
         // Activity host (A1/A2/A3): only the exact values 1 or 2 from the
         // controller, or the runner's explicit 2 or 3, are forwarded, and only
         // together with the resource JNI. 1 runs the lifecycle gate; 2 also
@@ -901,6 +904,131 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
     }
     return resource_probe;
 }
+// A6 M-b (art/windows/A6-PERFORMANCE.md): the boot image dex2oat.exe compiled on
+// Windows for the product boot class path, staged read-only beside the boot jars
+// in the run's runtime copy (boot/x86_64). Its manifest (boot/boot-image.sha256,
+// written by scripts/art-boot-image-windows.py) names the SHA-256 of each boot
+// jar it was compiled against, in boot class path order, and the SHA-256 and size
+// of each of its 27 files (.art, .oat, .vdex per jar). Every staged jar must match
+// (the Framework by the digest the caller verified), and every image file is
+// hashed as it is copied. Anything missing or different: no image is staged, the
+// reason is reported, and the app runs interpreted as before.
+static const wchar_t* const boot_image_jars[] = {L"core-oj", L"core-libart", L"okhttp", L"bouncycastle",
+    L"apache-xml", L"core-icu4j", L"conscrypt", L"framework", L"androdos-host"};
+static std::string hex_digest(const std::array<UCHAR, 32>& hash) {
+    std::string hex;
+    for (auto byte : hash) { hex += "0123456789abcdef"[byte >> 4]; hex += "0123456789abcdef"[byte & 15]; }
+    return hex;
+}
+// Copies `source` to `destination` (when not empty) and returns the SHA-256 of the
+// bytes read; the file must be a regular file of at most `maximum` bytes.
+static std::string copy_with_sha256(const fs::path& source, const fs::path& destination, uint64_t maximum, uint64_t* size_out) {
+    Handle input(CreateFileW(source.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+        FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_SEQUENTIAL_SCAN, nullptr));
+    if (!input) throw std::runtime_error("cannot open " + narrow(source.filename().wstring()));
+    BY_HANDLE_FILE_INFORMATION info{}; LARGE_INTEGER size{};
+    if (!GetFileInformationByHandle(input.get(), &info) ||
+        (info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) != 0 ||
+        !GetFileSizeEx(input.get(), &size) || size.QuadPart < 0 || static_cast<uint64_t>(size.QuadPart) > maximum)
+        throw std::runtime_error("unexpected file " + narrow(source.filename().wstring()));
+    BCRYPT_ALG_HANDLE algorithm = nullptr; BCRYPT_HASH_HANDLE hash = nullptr;
+    if (BCryptOpenAlgorithmProvider(&algorithm, BCRYPT_SHA256_ALGORITHM, nullptr, 0) != 0)
+        throw std::runtime_error("cannot initialize SHA-256");
+    struct Cleanup { BCRYPT_ALG_HANDLE a; BCRYPT_HASH_HANDLE* h;
+        ~Cleanup() { if (*h) BCryptDestroyHash(*h); BCryptCloseAlgorithmProvider(a, 0); } } cleanup{algorithm, &hash};
+    if (BCryptCreateHash(algorithm, &hash, nullptr, 0, nullptr, 0, 0) != 0) throw std::runtime_error("cannot create SHA-256");
+    std::ofstream output;
+    if (!destination.empty()) {
+        output.open(destination, std::ios::binary);
+        if (!output) throw std::runtime_error("cannot write " + narrow(destination.filename().wstring()));
+    }
+    std::vector<char> buffer(4 * 1024 * 1024);
+    uint64_t total = 0;
+    for (;;) {
+        DWORD read = 0;
+        if (!ReadFile(input.get(), buffer.data(), static_cast<DWORD>(buffer.size()), &read, nullptr))
+            throw std::runtime_error("cannot read " + narrow(source.filename().wstring()));
+        if (read == 0) break;
+        total += read;
+        if (total > maximum || BCryptHashData(hash, reinterpret_cast<PUCHAR>(buffer.data()), read, 0) != 0)
+            throw std::runtime_error("cannot hash " + narrow(source.filename().wstring()));
+        if (!destination.empty() && !output.write(buffer.data(), read))
+            throw std::runtime_error("cannot write " + narrow(destination.filename().wstring()));
+    }
+    if (total != static_cast<uint64_t>(size.QuadPart)) throw std::runtime_error("file changed while read");
+    std::array<UCHAR, 32> digest{};
+    if (BCryptFinishHash(hash, digest.data(), static_cast<ULONG>(digest.size()), 0) != 0) throw std::runtime_error("cannot finish SHA-256");
+    if (size_out) *size_out = total;
+    return hex_digest(digest);
+}
+static bool stage_boot_image(const fs::path& source, const fs::path& runtime, const std::wstring& user, const std::wstring& app,
+                             const std::string& framework_sha256) {
+    const auto manifest_path = source / L"boot/boot-image.sha256";
+    if (!fs::is_regular_file(manifest_path)) {
+        std::cerr << "ANDRODOS_BOOT_IMAGE_STAGE=absent\n";
+        return false;
+    }
+    const auto directory = runtime / L"boot/x86_64";
+    try {
+        std::vector<std::string> lines;
+        {
+            std::ifstream input(manifest_path, std::ios::binary);
+            std::string line;
+            while (std::getline(input, line)) {
+                if (lines.size() > 64 || line.size() > 200) throw std::runtime_error("oversized manifest");
+                lines.push_back(line);
+            }
+        }
+        const size_t jars = std::size(boot_image_jars);
+        if (lines.size() != 1 + jars + 3 * jars || lines[0] != "androdos-boot-image 1") throw std::runtime_error("unexpected manifest");
+        auto is_digest = [](const std::string& text) {
+            return text.size() == 64 && std::all_of(text.begin(), text.end(), [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
+        };
+        // The jars the image was compiled against: the staged copies, in boot class path order.
+        for (size_t i = 0; i < jars; ++i) {
+            const auto name = "boot/" + narrow(boot_image_jars[i]) + ".jar";
+            const auto& line = lines[1 + i];
+            const auto digest = line.size() == 4 + 64 + 1 + name.size() ? line.substr(4, 64) : std::string();
+            if (line.compare(0, 4, "jar ") != 0 || !is_digest(digest) || line.substr(4 + 64) != " " + name)
+                throw std::runtime_error("unexpected jar line " + std::to_string(1 + i));
+            const auto staged = boot_image_jars[i] == std::wstring(L"framework") ? framework_sha256 :
+                copy_with_sha256(runtime / L"boot" / (std::wstring(boot_image_jars[i]) + L".jar"), {}, 512ull << 20, nullptr);
+            if (digest != staged) throw std::runtime_error("compiled against another " + name);
+        }
+        fs::create_directories(directory);
+        set_acl(directory, user, {app}, false, true);
+        uint64_t total = 0;
+        size_t index = 1 + jars;
+        for (size_t i = 0; i < jars; ++i) {
+            const std::wstring stem = i == 0 ? std::wstring(L"boot") : L"boot-" + std::wstring(boot_image_jars[i]);
+            for (const wchar_t* extension : {L".art", L".oat", L".vdex"}) {
+                const auto name = "boot/x86_64/" + narrow(stem + extension);
+                const auto& line = lines[index++];
+                // file <sha256> <bytes> <name>
+                const auto space = line.find(' ', 5 + 64 + 1);
+                if (line.compare(0, 5, "file ") != 0 || line.size() < 5 + 64 + 3 || line[5 + 64] != ' ' || space == std::string::npos ||
+                    !is_digest(line.substr(5, 64)) || line.substr(space + 1) != name)
+                    throw std::runtime_error("unexpected image line " + std::to_string(index - 1));
+                const auto bytes_text = line.substr(5 + 64 + 1, space - (5 + 64 + 1));
+                if (bytes_text.empty() || bytes_text.size() > 10 || !std::all_of(bytes_text.begin(), bytes_text.end(), [](char c) { return c >= '0' && c <= '9'; }))
+                    throw std::runtime_error("unexpected size in line " + std::to_string(index - 1));
+                const auto target = directory / (stem + extension);
+                uint64_t size = 0;
+                const auto digest = copy_with_sha256(source / L"boot/x86_64" / (stem + extension), target, 256ull << 20, &size);
+                set_acl(target, user, {app}, false, false);
+                if (digest != line.substr(5, 64) || size != std::stoull(bytes_text)) throw std::runtime_error("changed image file " + name);
+                total += size;
+            }
+        }
+        std::cerr << "ANDRODOS_BOOT_IMAGE_STAGE=verified files=" << 3 * jars << " bytes=" << total << "\n";
+        return true;
+    } catch (const std::exception& error) {
+        std::error_code ignored;
+        fs::remove_all(directory, ignored);
+        std::cerr << "ANDRODOS_BOOT_IMAGE_STAGE=rejected " << error.what() << "\n";
+        return false;
+    }
+}
 #endif
 int art_java_test(const std::wstring& runtime_input, const std::wstring& apk_input,
                   const std::string& expected_sha256, const std::wstring& framework_input,
@@ -1133,6 +1261,7 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
     set_acl(data, user, {sid}, true, true);
     struct RuntimeCopy { fs::path path; ~RuntimeCopy() { std::error_code error; fs::remove_all(path, error); } } copy{runtime};
     stage_art_runtime(source, runtime, user, sid, framework_input, framework_sha256);
+    const bool boot_image = stage_boot_image(source, runtime, user, sid, framework_sha256);
     const auto apk = runtime / L"app.apk";
     stage_palette_component(apk_input, apk, "app APK", 512 * 1024 * 1024);
     set_acl(apk, user, {sid}, false, false);
@@ -1142,6 +1271,8 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
     set_acl(host, user, {}, false, false);
     std::cerr << "ANDRODOS_APP_PROFILE=" << (profile.created ? "created" : "existing")
         << "\nANDRODOS_APP_DATA=" << (existing ? "existing" : "new") << "\n";
+    boot_image_mode = boot_image;
+    struct BootImageMode { ~BootImageMode() { boot_image_mode = false; } } reset_boot_image_mode;
     const auto report = run_child(runtime / L"AndroDos.Engine.exe", apk, data / L"own.txt", host, host, &profile, nullptr, false, true, true);
     const auto& f = report.framework;
     const bool passed = report.appcontainer == 1 && report.sid_match == 1 && report.secret_environment_exposed == 0 &&
@@ -1156,6 +1287,7 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
         << ",\"vm_destroyed\":" << (f.vm_destroyed ? "true" : "false")
         << ",\"threads_left\":" << f.threads_left
         << ",\"internet_capability\":" << (internet ? "true" : "false")
+        << ",\"boot_image\":" << (boot_image ? "true" : "false")
         << ",\"peak_memory_bytes\":" << last_usage.peak_memory << ",\"peak_working_set_bytes\":" << last_usage.peak_working_set
         << ",\"cpu_user_ms\":" << last_usage.cpu_user_ms
         << ",\"cpu_kernel_ms\":" << last_usage.cpu_kernel_ms << ",\"wall_ms\":" << last_usage.wall_ms << "}\n";
