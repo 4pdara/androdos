@@ -97,6 +97,7 @@ def main():
                    PATH=str(depot) + os.pathsep + env['PATH'])
         run('git config --global core.longpaths true', work, env, log)
         run('git config --global core.autocrlf false', work, env, log)
+        run('git config --global core.eol lf', work, env, log)  # ANGLE's .gitattributes: * text=auto
         git_checkout(lock['depot_tools']['url'], lock['depot_tools']['commit'], depot, env, log)
         git_checkout(lock['angle']['url'], lock['angle']['commit'], angle, env, log)
         require(sha(angle / lock['license']['file']) == lock['license']['sha256'], 'ANGLE license changed')
