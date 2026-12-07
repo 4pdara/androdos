@@ -68,7 +68,8 @@ jobs:
           path: |
             artifacts/windows-vm
             artifacts/windows-vm-runtime
-          key: windows-art-core-${{ steps.native-toolchain.outputs.fingerprint }}-${{ hashFiles('art/windows/vm/**', 'art/windows/dex/**', 'art/windows/memmap/**', 'art/windows/palette/**', 'engine/include/**', 'samples/art-java/**', 'art/source-inputs.lock.json', 'art/generator-tool.lock.json', 'art/vm/manifest-lock.json', 'art/vm/source-inputs.lock.json', 'art/vm/security*.json', 'art/vm/source-profile.json', 'scripts/art-vm-windows-build.py', 'scripts/art-vm-windows-link.py', 'scripts/art-vm-build.py', 'scripts/art-dex-windows-build.py', 'scripts/art-generate-flags.py', 'scripts/art-source-snapshot.py', 'scripts/art-vm-sources.py') }}
+          # Own prefix: art-dex-windows.yml caches a build with the native ABI probes.
+          key: a6-compiler-core-${{ steps.native-toolchain.outputs.fingerprint }}-${{ hashFiles('art/windows/vm/**', 'art/windows/dex/**', 'art/windows/memmap/**', 'art/windows/palette/**', 'engine/include/**', 'samples/art-java/**', 'art/source-inputs.lock.json', 'art/generator-tool.lock.json', 'art/vm/manifest-lock.json', 'art/vm/source-inputs.lock.json', 'art/vm/security*.json', 'art/vm/source-profile.json', 'scripts/art-vm-windows-build.py', 'scripts/art-vm-windows-link.py', 'scripts/art-vm-build.py', 'scripts/art-dex-windows-build.py', 'scripts/art-generate-flags.py', 'scripts/art-source-snapshot.py', 'scripts/art-vm-sources.py') }}
       - name: Fetch original pinned AOSP sources
         if: steps.original-snapshot.outputs.cache-hit != 'true'
         run: python3 scripts/art-memmap-fetch.py --output artifacts/windows-art-snapshot
