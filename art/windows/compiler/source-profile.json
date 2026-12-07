@@ -149,7 +149,8 @@
   ],
   "patches": [
     "compiler-thread.patch",
-    "compiler-platform.patch"
+    "compiler-platform.patch",
+    "compiler-image.patch"
   ],
   "windows_sources": [
     "sha1.cpp"
@@ -162,5 +163,12 @@
   },
   "probe_sources": [
     "codegen_probe.cpp"
-  ]
+  ],
+  "profman_sources": [
+    "profman/profman.cc",
+    "profman/boot_image_profile.cc",
+    "profman/profile_assistant.cc",
+    "profman/inline_cache_format_util.cc"
+  ],
+  "profman_note": "A6 M-b: profman.exe turns the pinned text boot image profiles into the binary profile dex2oat.exe reads for the boot image (as Soong does with --output-profile-type=boot)."
 }

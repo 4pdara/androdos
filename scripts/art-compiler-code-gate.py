@@ -113,6 +113,19 @@ def code_info_header(data, offset):
                      'number_of_dex_registers', 'bit_table_flags'), values))
 
 
+TRAMPOLINE_BYTES = 17
+TRAMPOLINE_FIELDS = ('jni_dlsym_lookup_trampoline_offset', 'jni_dlsym_lookup_critical_trampoline_offset',
+                     'quick_generic_jni_trampoline_offset', 'quick_imt_conflict_trampoline_offset',
+                     'quick_resolution_trampoline_offset', 'quick_to_interpreter_bridge_offset',
+                     'nterp_trampoline_offset')
+
+
+def oat_trampolines(header):
+    """(name, address) of each trampoline the oat file carries (a boot image's first oat file)."""
+    oatdata = header['symbols']['oatdata']['value']
+    return [(field.removesuffix('_offset'), oatdata + header[field]) for field in TRAMPOLINE_FIELDS if header[field]]
+
+
 def oat_methods(data, sections, header):
     """Compiled method bodies in .text: OatQuickMethodHeader (code_info_offset) before 16-byte
     aligned code; CodeInfo (in .rodata) holds the code size. Padding between bodies is zero."""
@@ -130,6 +143,10 @@ def oat_methods(data, sections, header):
         raise ValueError('Address outside the OAT file: ' + hex(address))
     methods = []
     position = start
+    # The first oat file of a boot image starts .text with the runtime trampolines (each
+    # `movq %gs:0x1678, %r11; jmp *disp32(%r11); int3`); compiled bodies follow them.
+    for _, address in oat_trampolines(header):
+        position = max(position, address + TRAMPOLINE_BYTES)
     while True:
         code = (position + 4 + 15) & ~15
         if code >= end:
@@ -284,6 +301,9 @@ def main():
     parser.add_argument('--objdump')
     parser.add_argument('--probe', required=True, help='codegen-probe.exe output directory')
     parser.add_argument('--oat', required=True, action='append', help='OAT/ODEX file written by dex2oat.exe')
+    parser.add_argument('--boot-image-component', action='append', default=[],
+                        help='Another oat file of a multi-image boot image whose first --oat carries the key '
+                             '(upstream writes the key-value store into the first oat file only)')
     parser.add_argument('--output', required=True)
     args = parser.parse_args()
     objdump = find_objdump(args.objdump)
@@ -332,25 +352,41 @@ def main():
             raise ValueError('Probe code violates the TEB slot rule')
 
         report['oat'] = []
-        for name in args.oat:
+        if args.boot_image_component and len(args.oat) != 1:
+            raise ValueError('Boot image components belong to exactly one first oat file')
+        for name in args.oat + args.boot_image_component:
             path = Path(name).resolve()
             data = path.read_bytes()
             header, sections = oat_header(data)
             if header['instruction_set'] != 6:
                 raise ValueError('OAT file is not x86-64: ' + path.name)
-            if header['key_value_store'].get(THREAD_REGISTER_KEY) != THREAD_REGISTER_VALUE:
+            if name in args.boot_image_component:
+                # The runtime admits such a file only as a later component of a boot image.
+                if header['key_value_store_size'] != 0:
+                    raise ValueError('Boot image component has its own key-value store: ' + path.name)
+            elif header['key_value_store'].get(THREAD_REGISTER_KEY) != THREAD_REGISTER_VALUE:
                 raise ValueError('OAT file lacks the Windows thread-register key: ' + path.name)
             # Disassemble each compiled body on its own (the OAT .text symbol is a data object,
             # and method headers and padding between bodies are not code).
-            methods = oat_methods(data, sections, header) if '.text' in sections else []
+            # A boot image component with nothing compiled has an empty .text.
+            has_code = sections.get('.text', {}).get('size', 0) > 0
+            methods = oat_methods(data, sections, header) if has_code else []
+            trampolines = []
+            for trampoline, address in (oat_trampolines(header) if has_code else []):
+                text = sections['.text']
+                code = data[text['offset'] + address - text['addr']:][:TRAMPOLINE_BYTES]
+                if code[:9] != windows_style or code[9:12] != bytes.fromhex('41ffa3') or code[16:] != b'\xcc':
+                    raise ValueError('Unexpected oat trampoline form: ' + trampoline + ' ' + code.hex())
+                trampolines.append((trampoline, code))
             wrapped = out.parent / (out.stem + '-' + path.name + '.o')
-            image, functions = wrap_blobs([(f'method_{code:x}', body) for code, _, body in methods])
+            image, functions = wrap_blobs(trampolines + [(f'method_{code:x}', body) for code, _, body in methods])
             wrapped.write_bytes(image)
-            listing = disassemble(objdump, wrapped) if methods else ''
+            listing = disassemble(objdump, wrapped) if methods or trampolines else ''
             (out.parent / (out.stem + '-' + path.name + '.txt')).write_text(listing)
             stats = check_listing(listing, functions)
             row = {'file': path.name, 'bytes': len(data), 'sha256': sha256(data), 'header': header,
-                   'text_bytes': sections.get('.text', {}).get('size', 0), 'code_bodies': len(methods),
+                   'text_bytes': sections.get('.text', {}).get('size', 0), 'trampolines': len(trampolines),
+                   'code_bodies': len(methods),
                    'code_bytes': sum(size for _, size, _ in methods), **stats}
             report['oat'].append(row)
             if stats['violations']:

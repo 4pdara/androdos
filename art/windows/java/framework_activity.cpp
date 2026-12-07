@@ -89,6 +89,15 @@ bool AndroDosRunActivityHost(JNIEnv* env,const char* apk,int mode,bool* lifecycl
     auto attach=env->GetMethodID(thread_class,"attach","(ZJ)V");ACTIVITY_CHECK(attach);
     jvalue attach_args[2]{};attach_args[0].z=JNI_FALSE;attach_args[1].j=1;
     env->CallVoidMethodA(thread,attach,attach_args);ACTIVITY_CHECK(!env->ExceptionCheck());
+    // As the original ActivityThread.main after attach: the main thread's handler,
+    // which the Framework posts to from other threads (SharedPreferences listeners).
+    {
+        auto main_handler=env->GetStaticFieldID(thread_class,"sMainThreadHandler","Landroid/os/Handler;");ACTIVITY_CHECK(main_handler);
+        auto get_handler=env->GetMethodID(thread_class,"getHandler","()Landroid/os/Handler;");ACTIVITY_CHECK(get_handler);
+        auto handler=env->CallObjectMethodA(thread,get_handler,nullptr);ACTIVITY_CHECK(handler && !env->ExceptionCheck());
+        if(!env->GetStaticObjectField(thread_class,main_handler))env->SetStaticObjectField(thread_class,main_handler,handler);
+        ACTIVITY_CHECK(!env->ExceptionCheck());env->DeleteLocalRef(handler);
+    }
     stage("Original-ActivityThread-attached");
     auto looper_class=env->FindClass("android/os/Looper");ACTIVITY_CHECK(looper_class);
     auto main_looper=env->GetStaticMethodID(looper_class,"getMainLooper","()Landroid/os/Looper;");ACTIVITY_CHECK(main_looper);

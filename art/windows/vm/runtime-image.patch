@@ -1,0 +1,108 @@
+diff --git a/art/runtime/oat/oat_file.cc b/art/runtime/oat/oat_file.cc
+--- a/art/runtime/oat/oat_file.cc
++++ b/art/runtime/oat/oat_file.cc
+@@ -244,6 +244,12 @@
+     vdex_.reset(vdex);
+   }
+ 
++#ifdef _WIN32
++  // A6 M-b: loaded into a boot image reservation (ImageSpace), the only way a later
++  // component of a multi-image boot image is opened.
++  bool in_boot_image_reservation_ = false;
++#endif
++
+  private:
+   std::string ErrorPrintf(const char* fmt, ...) __attribute__((__format__(__printf__, 2, 3)));
+   bool ReadIndexBssMapping(/*inout*/const uint8_t** oat,
+@@ -291,6 +297,9 @@
+   if (!ret->LoadVdex(vdex_filename, low_4gb, error_msg)) {
+     return nullptr;
+   }
++#ifdef _WIN32
++  ret->in_boot_image_reservation_ = reservation != nullptr;
++#endif
+ 
+   if (!ret->Setup(zip_fd, dex_filenames, dex_files, error_msg)) {
+     return nullptr;
+@@ -326,6 +335,9 @@
+   if (!ret->LoadVdex(vdex_fd, vdex_location, low_4gb, error_msg)) {
+     return nullptr;
+   }
++#ifdef _WIN32
++  ret->in_boot_image_reservation_ = reservation != nullptr;
++#endif
+ 
+   if (!ret->Setup(zip_fd, dex_filenames, dex_files, error_msg)) {
+     return nullptr;
+@@ -739,9 +751,16 @@
+   }
+ #ifdef _WIN32
+   // A6: code compiled for Linux-style %gs Thread access is never loaded.
++  // A6 M-b: the later oat files of a multi-image boot image have no key-value store at all
++  // (upstream writes it into the first one only). Such a file is admitted only when it is
++  // loaded into a boot image reservation (ImageSpace requires the first component's oat
++  // file to carry the key, and each component's oat checksum is pinned by its image), or
++  // opened without executable code for the image's validation.
+   const char* thread_register = GetOatHeader().GetStoreValueByKey(OatHeader::kThreadRegisterKey);
+-  if (thread_register == nullptr ||
+-      strcmp(thread_register, OatHeader::kThreadRegisterTebSlot63) != 0) {
++  const bool boot_image_component =
++      key_value_store_size == 0 && (in_boot_image_reservation_ || !IsExecutable());
++  if (!boot_image_component && (thread_register == nullptr ||
++      strcmp(thread_register, OatHeader::kThreadRegisterTebSlot63) != 0)) {
+     *error_msg = ErrorPrintf("oat file not compiled for the Windows TEB thread slot (%s: %s)",
+                              OatHeader::kThreadRegisterKey,
+                              thread_register != nullptr ? thread_register : "missing");
+diff --git a/art/runtime/gc/space/image_space.cc b/art/runtime/gc/space/image_space.cc
+--- a/art/runtime/gc/space/image_space.cc
++++ b/art/runtime/gc/space/image_space.cc
+@@ -126,7 +126,17 @@
+ }
+ 
+ static int32_t ChooseRelocationOffsetDelta() {
++#ifdef _WIN32
++  // A6 M-b: Windows reserves address space in 64 KiB granules (VirtualAlloc at a
++  // requested address), so the boot image moves by a multiple of 64 KiB.
++  constexpr int32_t kGranule = 64 * 1024;
++  static_assert(ART_BASE_ADDRESS_MIN_DELTA % kGranule == 0 &&
++                ART_BASE_ADDRESS_MAX_DELTA % kGranule == 0);
++  return GetRandomNumber<int32_t>(ART_BASE_ADDRESS_MIN_DELTA / kGranule,
++                                  ART_BASE_ADDRESS_MAX_DELTA / kGranule) * kGranule;
++#else
+   return ChooseRelocationOffsetDelta(ART_BASE_ADDRESS_MIN_DELTA, ART_BASE_ADDRESS_MAX_DELTA);
++#endif
+ }
+ 
+ static bool FindImageFilenameImpl(const char* image_location,
+@@ -1006,6 +1016,11 @@
+     const size_t madvise_size_limit = runtime ? runtime->GetMadviseWillNeedSizeArt() : 0;
+ 
+     const bool is_compressed = image_header.HasCompressedBlock();
++#ifdef _WIN32
++    // A6 M-b: the Windows MemMap backend maps no files at fixed addresses (and its file
++    // views are 64 KiB-aligned). The image is copied into its reservation instead.
++    allow_direct_mapping = false;
++#endif
+     if (!is_compressed && allow_direct_mapping) {
+       uint8_t* address = (image_reservation != nullptr) ? image_reservation->Begin() : nullptr;
+       // The reserved memory size is aligned up to kElfSegmentAlignment to ensure
+@@ -2933,6 +2948,19 @@
+                                   space->GetName());
+         return false;
+       }
++#ifdef _WIN32
++      // A6 M-b: OatFile::Open admits an oat file without a key-value store (the other
++      // components of a multi-image boot image). The first component of an image always
++      // has one, with the Windows thread-register key OatFile::Open has checked.
++      if (image_header.GetComponentCount() != 0u &&
++          oat_file->GetOatHeader().GetKeyValueStoreSize() == 0u) {
++        *error_msg = StringPrintf("Oat file '%s' of the first component of image %s has no"
++                                  " key-value store",
++                                  oat_filename.c_str(),
++                                  space->GetName());
++        return false;
++      }
++#endif
+       const char* oat_boot_class_path =
+           oat_file->GetOatHeader().GetStoreValueByKey(OatHeader::kBootClassPathKey);
+       oat_boot_class_path = (oat_boot_class_path != nullptr) ? oat_boot_class_path : "";

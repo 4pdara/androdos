@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "purpose": "A6 M-b: the boot image profiles and preloaded-class lists Android itself compiles its boot image with (ART's for the core libraries, frameworks/base's for the Framework). profman.exe merges them into the binary boot profile; dex2oat.exe compiles the listed methods (speed-profile) and puts the listed classes in the image.",
+  "license": "Apache-2.0 (each file carries the AOSP notice)",
+  "files": [
+    {
+      "name": "art-boot-image-profile.txt",
+      "project": "platform/art",
+      "commit": "ed6c006bd06ae060bd9698fd2cb25c4865512ec3",
+      "path": "build/boot/boot-image-profile.txt",
+      "url": "https://android.googlesource.com/platform/art/+/ed6c006bd06ae060bd9698fd2cb25c4865512ec3/build/boot/boot-image-profile.txt?format=TEXT",
+      "bytes": 894266,
+      "sha256": "970aa85969b65a3e25ad1ba75ab8f921cc1bfd90c4cb55d2f5afcb6da81f3366"
+    },
+    {
+      "name": "art-preloaded-classes",
+      "project": "platform/art",
+      "commit": "ed6c006bd06ae060bd9698fd2cb25c4865512ec3",
+      "path": "build/boot/preloaded-classes",
+      "url": "https://android.googlesource.com/platform/art/+/ed6c006bd06ae060bd9698fd2cb25c4865512ec3/build/boot/preloaded-classes?format=TEXT",
+      "bytes": 130264,
+      "sha256": "392d381398051aeb1e528441c329844cec8179b1a6e35b5f928cd6b65d4ae210"
+    },
+    {
+      "name": "framework-boot-image-profile.txt",
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "path": "boot/boot-image-profile.txt",
+      "url": "https://android.googlesource.com/platform/frameworks/base/+/99b01a65cc4c104933788b3143285ab6bae65827/boot/boot-image-profile.txt?format=TEXT",
+      "bytes": 2809299,
+      "sha256": "1f36e5342c1677bbdff067cae73c1b7b46811231c18f7416641584b3ae6189b8"
+    },
+    {
+      "name": "framework-preloaded-classes",
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "path": "boot/preloaded-classes",
+      "url": "https://android.googlesource.com/platform/frameworks/base/+/99b01a65cc4c104933788b3143285ab6bae65827/boot/preloaded-classes?format=TEXT",
+      "bytes": 712312,
+      "sha256": "3eff5c5776ac0226f79d13086214b88b5247cc8a246f0b40157ad56338eeba87"
+    }
+  ]
+}

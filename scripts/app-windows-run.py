@@ -100,6 +100,9 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui):
     stderr=output.get('stderr','');(out/(name+'.stderr.log')).write_text(stderr,encoding='utf-8')
     (out/(name+'.stdout.log')).write_text(output.get('stdout',''),encoding='utf-8')
     record['lines']=[l for l in stderr.splitlines() if l.startswith(('ANDRODOS_APP','ANDRODOS_ACTIVITY_STAGE','ANDRODOS_FRAMEWORK_STAGE'))]
+    # A6 M-b: the compiled boot image the engine verified and staged, and the VM used.
+    record['boot_image_lines']=[l for l in stderr.splitlines() if l.startswith('ANDRODOS_BOOT_IMAGE')]
+    record['boot_image_used']=any(l.startswith('ANDRODOS_BOOT_IMAGE loaded=1 ') for l in record['boot_image_lines'])
     try:proof=json.loads(output.get('stdout','') or 'null')
     except ValueError:proof=None
     record['proof']=proof
@@ -111,10 +114,12 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui):
     calls=[c.strip() for l in stderr.splitlines() if l.startswith('ANDRODOS_ACTIVITY_HOST_CALLS=') for c in l.split('=',1)[1].strip('[]').split(',')]
     record['host_calls_ok']=all(any(c.startswith(want) for c in calls) for want in spec.get('expect_host_calls',[])) and \
         not any(c.startswith(bad) for c in calls for bad in spec.get('forbid_host_calls',[]))
+    image_expected=(Path(runtime)/'boot/boot-image.sha256').is_file()
     record['passed']=bool(record['host_calls_ok'] and not record.get('error') and proc.returncode==0 and proof and proof.get('passed') is True and proof.get('app_ran_and_closed') is True
+        and (not image_expected or (proof.get('boot_image') is True and record['boot_image_used']))
         and proof.get('appcontainer')==1 and proof.get('host_read')==-5 and record.get('colors',0)>2
         and proof.get('data_existing') is (number>1) and proof.get('profile_created') is (number==1 or bool(spec.get('restart'))))
-    print(json.dumps({'run':{k:record.get(k) for k in ['run','restart','passed','exit','window_seconds','resources']}},ensure_ascii=False),flush=True)
+    print(json.dumps({'run':{k:record.get(k) for k in ['run','restart','passed','exit','window_seconds','resources','boot_image_used']}},ensure_ascii=False),flush=True)
     return record
 
 def run(app,engine,runtime,framework,out,ui):

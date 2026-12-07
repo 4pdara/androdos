@@ -232,6 +232,8 @@ def product_run(engine,runtime,apk,framework,out):
                 print(json.dumps({'product_run':record},ensure_ascii=False),flush=True)
                 raise RuntimeError('run %d: %s (engine exit %s)'%(number,failure,proc.returncode))
             record['lines']=[l for l in stderr.splitlines() if l.startswith(('ANDRODOS_APP','ANDRODOS_ACTIVITY_STAGE','ANDRODOS_FRAMEWORK_STAGE'))]
+            # A6 M-b: the compiled boot image the engine verified and staged, and the VM used.
+            record['boot_image_lines']=[l for l in stderr.splitlines() if l.startswith('ANDRODOS_BOOT_IMAGE')]
             proof=json.loads(output.get('stdout','') or 'null');record['proof']=proof;runs.append(record)
             # Resources (measurement, A6): the app process's peak memory and
             # CPU time from its job, the run's length, the time to the window.
@@ -239,6 +241,10 @@ def product_run(engine,runtime,apk,framework,out):
                 'wall_ms':proof.get('wall_ms'),'window_seconds':record.get('window_seconds')}
             print(json.dumps({'product_run':record},ensure_ascii=False),flush=True)
             require(proc.returncode==0 and proof and proof['passed'] is True and proof['app_ran_and_closed'] is True,'run %d failed'%number)
+            # With a boot image in the runtime, the run must have staged and used it.
+            if (Path(runtime)/'boot/boot-image.sha256').is_file():
+                require(proof.get('boot_image') is True and any(l.startswith('ANDRODOS_BOOT_IMAGE loaded=1 ') for l in record['boot_image_lines']),
+                    'run %d: the compiled boot image was not used: %r'%(number,record['boot_image_lines']))
             # The fixture leaves no thread behind: the VM is destroyed, so a
             # thread the host leaks still fails here.
             require(proof['vm_destroyed'] is True and proof.get('threads_left')==0,'run %d: threads left or VM not destroyed'%number)

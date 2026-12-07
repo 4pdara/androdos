@@ -8,7 +8,10 @@
 #include "art_method-inl.h"
 #include "class_linker.h"
 #include "dex/dex_file.h"
+#include "gc/heap.h"
+#include "gc/space/image_space.h"
 #include "jni/jni_internal.h"
+#include "oat/image-inl.h"
 #include "oat/oat_file.h"
 #include "oat/oat_quick_method_header.h"
 #include "runtime.h"
@@ -85,4 +88,32 @@ bool AndroDosStackUse(JNIEnv* env, AdrStackUse* use, bool clear) {
     const bool protected_again = art::windows::SetStackRegionAccess(use->protected_begin, protected_bytes, false) == 0;
     use->lowest_touched = reinterpret_cast<uint64_t>(lowest != nullptr ? lowest : limit);
     return protected_again;
+}
+
+bool AndroDosBootImageStatus(AdrBootImageStatus* status) {
+    if (status == nullptr) return false;
+    *status = {};
+    art::Runtime* runtime = art::Runtime::Current();
+    if (runtime == nullptr) return false;
+    art::ScopedObjectAccess soa(art::Thread::Current());
+    const art::ClassLinker* linker = runtime->GetClassLinker();
+    for (art::gc::space::ImageSpace* space : runtime->GetHeap()->GetBootImageSpaces()) {
+        ++status->spaces;
+        status->image_bytes += space->Size();
+        const art::OatFile* oat = space->GetOatFile();
+        if (oat != nullptr) status->oat_bytes += oat->Size();
+        space->GetImageHeader().VisitPackedArtMethods([&](art::ArtMethod& method) REQUIRES_SHARED(art::Locks::mutator_lock_) {
+            ++status->methods;
+            if (oat == nullptr || method.IsRuntimeMethod() || method.IsNative() || method.IsAbstract()) return;
+            const void* entry = method.GetEntryPointFromQuickCompiledCode();
+            const auto* bytes = static_cast<const uint8_t*>(entry);
+            // Compiled code of this oat file, not one of its trampolines.
+            if (bytes >= oat->Begin() && bytes < oat->End() && !linker->IsQuickToInterpreterBridge(entry) &&
+                !linker->IsQuickResolutionStub(entry) && !linker->IsQuickGenericJniStub(entry) &&
+                !linker->IsNterpTrampoline(entry)) {
+                ++status->compiled_methods;
+            }
+        }, space->Begin(), art::kRuntimePointerSize);
+    }
+    return true;
 }

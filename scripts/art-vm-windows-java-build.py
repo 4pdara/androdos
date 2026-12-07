@@ -71,7 +71,7 @@ def main():
         base=build/'dex/source';extra=build/'extra/source'
         expected={row['file'].removeprefix('source/'):row['sha256'] for row in base_rows}
         foundation=read(build/'dex/report.json')
-        for group in [foundation['patches'],report['patches'],report['security_backports'],report['link_patches'],report['interpreter_patches'],report['aot_patches'],report['compiled_patches']]:
+        for group in [foundation['patches'],report['patches'],report['security_backports'],report['link_patches'],report['interpreter_patches'],report['aot_patches'],report['compiled_patches'],report['image_patches']]:
             for row in group:expected[row['file']]=row.get('compiled_sha256',row.get('patched_sha256'))
         for root,rows in [(base,[{'file':k,'sha256':v} for k,v in expected.items()]),
                           (extra,[{'file':row['file'].removeprefix('source/'),'sha256':row['sha256']} for row in extra_rows])]:

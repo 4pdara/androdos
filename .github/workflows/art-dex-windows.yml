@@ -104,7 +104,7 @@ jobs:
   build:
     if: inputs.replay_build == '' && !inputs.fixture_only
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 90  # A6 M-b: room for a cold build with dex2oat.exe and profman.exe
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -265,6 +265,11 @@ jobs:
       - name: Build Windows-hosted Java native libraries
         if: github.event_name == 'workflow_dispatch'
         run: python3 scripts/art-vm-windows-java-build.py --build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --snapshot artifacts/windows-art-snapshot --extra-snapshot artifacts/windows-vm-extra --java-build artifacts/windows-vm-java --output artifacts/windows-java-native --jobs 3
+      - name: Build dex2oat.exe and profman.exe for the boot image (A6 M-b)
+        if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
+        run: |
+          python3 scripts/art-compiler-windows-build.py --build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --java-build artifacts/windows-vm-java --output artifacts/windows-compiler --jobs 3
+          python3 scripts/art-boot-image-inputs.py --output artifacts/boot-image-inputs
       - name: Preserve compiled native units before Framework experiments
         if: github.event_name == 'workflow_dispatch'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
@@ -441,6 +446,11 @@ jobs:
         with:
           name: art-dex-windows-build
           path: |
+            artifacts/windows-compiler/report.json
+            artifacts/windows-compiler/*.log
+            artifacts/windows-compiler/*.exe
+            artifacts/windows-compiler/*.dll
+            artifacts/boot-image-inputs
             artifacts/windows-framework-resource-jni
             artifacts/windows-conscrypt/report.json
             artifacts/windows-conscrypt/*.log
@@ -673,6 +683,9 @@ jobs:
           New-ItemProperty -Path $key -Name GlobalFlag -PropertyType DWord -Value 0x02000000 -Force | Out-Null
           New-ItemProperty -Path $key -Name PageHeapFlags -PropertyType DWord -Value 3 -Force | Out-Null
           Get-ItemProperty -Path $key | Format-List GlobalFlag,PageHeapFlags
+      - name: Compile the boot image with dex2oat.exe on this host (A6 M-b)
+        if: github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe
+        run: python scripts/art-boot-image-windows.py --compiler artifacts/windows-compiler --inputs artifacts/boot-image-inputs --runtime artifacts/windows-java-native/runtime --framework artifacts/windows-framework --output artifacts/windows-boot-image
       - name: Run actual signed-APK Java through ART inside the engine AppContainer
         if: github.event_name == 'workflow_dispatch'
         run: python scripts/art-vm-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-java-results
@@ -699,6 +712,8 @@ jobs:
         with:
           name: art-dex-results-${{ matrix.os }}
           path: |
+            artifacts/windows-boot-image
+            !artifacts/windows-boot-image/work
             artifacts/windows-java-results
             artifacts/windows-framework-results
             artifacts/windows-app-results

@@ -46,7 +46,8 @@ def main():
         raise ValueError('A complete, successful Windows SS runtime build is required')
     if digest(REPO / 'art/windows/vm/source-profile.json') != report['windows_profile_sha256']:
         raise ValueError('Windows runtime source profile changed after compilation')
-    for key, name in (('aot', 'runtime-aot.patch'), ('compiled', 'runtime-compiled.patch')):
+    for key, name in (('aot', 'runtime-aot.patch'), ('compiled', 'runtime-compiled.patch'),
+                      ('image', 'runtime-image.patch')):
         if report.get(key + '_patch_sha256') != digest(REPO / 'art/windows/vm' / name):
             raise ValueError('The runtime was not built with the current A6 runtime patch ' + name)
     link_report = json.loads((link / 'report.json').read_text())
@@ -80,7 +81,7 @@ def main():
         #    these directories), then the compiler patches with exact context.
         tree = build / 'dex/source'
         source = out / 'source'
-        for directory in ('art/compiler', 'art/dex2oat', 'art/disassembler', 'art/oatdump'):
+        for directory in ('art/compiler', 'art/dex2oat', 'art/disassembler', 'art/oatdump', 'art/profman'):
             shutil.copytree(tree / directory, source / directory, symlinks=False)
         for name in profile['patches']:
             patch = COMPILER / name
@@ -90,7 +91,8 @@ def main():
             rows = []
             for member in members:
                 path = PurePosixPath(member)
-                if path.is_absolute() or '..' in path.parts or not member.startswith(('art/compiler/', 'art/dex2oat/')):
+                if path.is_absolute() or '..' in path.parts or not member.startswith(('art/compiler/', 'art/dex2oat/',
+                                                                                     'art/profman/')):
                     raise ValueError('Unsafe compiler patch path: ' + member)
                 rows.append({'file': member, 'original_sha256': digest(source / member)})
             for options in (['--dry-run'], []):
@@ -176,6 +178,7 @@ def main():
         for group, names in profile['sources'].items():
             entries += [(group, 'art/' + name, source / 'art' / name) for name in names]
         entries += [('oatdump', 'art/' + name, source / 'art' / name) for name in profile['oatdump_sources']]
+        entries += [('profman', 'art/' + name, source / 'art' / name) for name in profile['profman_sources']]
         entries += [('compiler', 'generated/compiler-operators.cc', generated / 'compiler-operators.cc'),
                     ('dex2oat_library', 'generated/dex2oat-operators.cc', generated / 'dex2oat-operators.cc')]
         entries += [('windows', 'windows/' + name, COMPILER / name) for name in profile['windows_sources']]
@@ -184,7 +187,10 @@ def main():
         def compile_one(entry):
             group, name, path = entry
             target = objects / (name.replace('/', '_') + '.o')
-            command = flags + ['-fno-exceptions', '-fno-rtti', '-ferror-limit=8', '-c', str(path), '-o', str(target)]
+            # profman's own headers (profman/profman_result.h) are for profman only.
+            own = ['-I', str(source / 'art/profman/include')] if group == 'profman' else []
+            command = flags + own + ['-fno-exceptions', '-fno-rtti', '-ferror-limit=8', '-c', str(path), '-o',
+                                     str(target)]
             completed = subprocess.run(command, capture_output=True, text=True, timeout=900)
             target.with_suffix('.log').write_text(completed.stdout + completed.stderr)
             row = {'group': group, 'file': name, 'source_sha256': digest(path), 'exit': completed.returncode,
@@ -248,6 +254,7 @@ def main():
             'compiler', 'compiler_x86_64', 'compiler_x86', 'disassembler', 'dex2oat_library', 'windows')
         outputs = {'dex2oat.exe': common + group_objects('dex2oat_binary'),
                    'oatdump.exe': common + group_objects('oatdump'),
+                   'profman.exe': common + group_objects('profman'),
                    'codegen-probe.exe': common + group_objects('probe')}
         with (out / 'link.log').open('w') as log:
             for name, inputs in outputs.items():
@@ -276,7 +283,8 @@ def main():
         palette = link / 'AndroDos.ArtPalette.System.dll'
         shutil.copyfile(palette, out / palette.name)
         result['outputs'] = [{'file': name, 'bytes': (out / name).stat().st_size, 'sha256': digest(out / name)}
-                             for name in ('dex2oat.exe', 'oatdump.exe', 'codegen-probe.exe', palette.name)]
+                             for name in ('dex2oat.exe', 'oatdump.exe', 'profman.exe', 'codegen-probe.exe',
+                                          palette.name)]
         result['runtime_objects_linked'] = len(runtime_objects) + len(foundation_objects) + len(dependency_objects)
         result['compiled'] = len(result['sources'])
         result['passed'] = True

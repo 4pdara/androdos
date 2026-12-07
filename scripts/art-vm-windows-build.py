@@ -181,9 +181,11 @@ def main():
         # A6: the runtime hosts dex2oat (AOT compiler mode) and admits only OAT files
         # compiled for the Windows TEB thread slot (runtime-aot.patch, M2); it loads
         # their segments by copy and recovers implicit null and stack overflow checks
-        # of compiled code (runtime-compiled.patch, M1/M-a). Applied last, in order,
-        # on top of the interpreter layer they amend.
-        for key, name in (('aot', 'runtime-aot.patch'), ('compiled', 'runtime-compiled.patch')):
+        # of compiled code (runtime-compiled.patch, M1/M-a); it loads a boot image by
+        # copy (runtime-image.patch, M-b). Applied last, in order, on top of the
+        # interpreter layer they amend.
+        for key, name in (('aot', 'runtime-aot.patch'), ('compiled', 'runtime-compiled.patch'),
+                          ('image', 'runtime-image.patch')):
             a6_patch = REPO / 'art/windows/vm' / name
             a6_members = re.findall(r'^diff --git a/(\S+) b/\1$', a6_patch.read_text(), re.MULTILINE)
             if not a6_members or len(a6_members) != len(set(a6_members)):

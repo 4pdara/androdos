@@ -10,6 +10,11 @@ struct AdrMethodCode {
     int interpreter_bridge, resolution_stub, oat_executable, entry_in_oat, header_matches, optimized;
     uint32_t code_size;
 };
+// A6 M-b: the boot image the runtime loaded (run-app): its spaces and how many of its
+// methods enter compiled code of its oat files.
+struct AdrBootImageStatus {
+    uint64_t spaces, image_bytes, oat_bytes, methods, compiled_methods;
+};
 struct AdrStackUse {
     uint64_t protected_begin, protected_bytes, reserved_bytes, lowest_touched;
     uint64_t threads, committed_bytes, guard_bytes;
@@ -23,3 +28,5 @@ bool AndroDosOpenOat(const char* odex, const char* dex_location, char* error, si
 // the current frame (the protected region is opened briefly to look inside it). With
 // `clear`, that range is zeroed afterwards, so a later call sees only newer use.
 bool AndroDosStackUse(JNIEnv* env, AdrStackUse* use, bool clear);
+// The boot image spaces of the running VM (A6 M-b); false without a runtime.
+bool AndroDosBootImageStatus(AdrBootImageStatus* status);
