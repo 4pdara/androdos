@@ -1,0 +1,268 @@
+{
+  "run": 47739821500,
+  "commit": "773c3ef",
+  "workflow": ".github/workflows/art-compiler-windows.yml",
+  "date": "2026-12-07",
+  "step": "A6 M2: ART optimizing compiler, dex2oat.exe and oatdump.exe built with MinGW from the pinned tree and linked with the runtime objects of AndroDosArtVm.dll; every Thread access in generated x86-64 code is movq %gs:0x1678, reg (TEB TLS slot 63) then op off(reg)",
+  "build": {
+    "compiled_sources": 113,
+    "runtime_objects_linked": 381,
+    "codegen": "x86_64 backend (ART builds the x86 group with it; no arm, arm64, riscv64); dex2oat refuses other ISAs",
+    "outputs": {
+      "dex2oat.exe": {
+        "bytes": 15973376,
+        "sha256": "09d3a50c347b725332460a7fd325b702bf95706702b2b0cc3bd43e0583006dc8"
+      },
+      "oatdump.exe": {
+        "bytes": 15724032,
+        "sha256": "82288b574f226d95d50ec435d7c36a564f219d0a933541c4b12694d14aed2573"
+      },
+      "codegen-probe.exe": {
+        "bytes": 15548416,
+        "sha256": "e28345fca8d7855bd0175f846bddb1e5a5597ce2b9eb6756003b946e35fa2ec0"
+      },
+      "AndroDos.ArtPalette.System.dll": {
+        "bytes": 453632,
+        "sha256": "1212753a04c3e9d010d4765f1b68e0ef9ce664a1242a71cfec4992a99af145d2"
+      }
+    },
+    "layout": {
+      "equal": true,
+      "asm_defines_constants": 176,
+      "sha256": "9651a1482560746b6cf080b1515c07abb19df88db9bbd345a5eba23b72835d2a",
+      "samples": {
+        "THREAD_FLAGS_OFFSET": "0x0",
+        "THREAD_CARD_TABLE_OFFSET": "0x90",
+        "THREAD_EXCEPTION_OFFSET": "0x98",
+        "THREAD_SELF_OFFSET": "0xd8",
+        "THREAD_ID_OFFSET": "0x8",
+        "ART_METHOD_QUICK_CODE_OFFSET_64": "0x18",
+        "MIRROR_OBJECT_CLASS_OFFSET": "0x0",
+        "MIRROR_CLASS_STATUS_OFFSET": "0x68"
+      }
+    },
+    "thread_register": {
+      "teb_tls_slot": 63,
+      "gs_offset": "0x1678",
+      "oat_key": "thread-register",
+      "oat_value": "windows-teb-tls-slot-63",
+      "load_sites": {
+        "art/compiler/optimizing/code_generator_x86_64.cc": 15,
+        "art/compiler/optimizing/intrinsics_x86_64.cc": 3,
+        "art/compiler/trampolines/trampoline_compiler.cc": 1,
+        "art/compiler/utils/x86_64/jni_macro_assembler_x86_64.cc": 11
+      },
+      "load_site_total": 30
+    },
+    "patches": {
+      "compiler-thread.patch": "8c6eb4a636b336fafe1f8ec656e4d2668a4a5d81b53cae96604c377a14ac99c4",
+      "compiler-platform.patch": "a2c4832d5af1875409a4ce00c1b60b149fc7a629808ea35dda790466eb4b6e76"
+    }
+  },
+  "hosts": {
+    "windows-2022": {
+      "os": "Windows-2022Server-10.0.20348-SP0",
+      "image_version": "20261129.381.1",
+      "dex2oat": {
+        "fixture": {
+          "seconds": 0.14,
+          "odex_bytes": 18328,
+          "odex_sha256": "546740b170148553f6ccab776f262cdea588da5fa22b45b7552b28f1a24a50d5",
+          "vdex_bytes": 1752,
+          "attempted_methods": 5,
+          "compiled_methods": 5,
+          "compiled_jni_stubs": 0,
+          "oatdump_open_error": "Failed to open oat file from 'fixture.odex': Failed to map ELF file segment 1 from fixture.odex: mmap(0000026c0e120000, 16384, 0x1, 0x12, 3, 0) of file 'fixture"
+        },
+        "okhttp": {
+          "seconds": 0.19,
+          "odex_bytes": 1022608,
+          "odex_sha256": "014986754cbba985d7ddcc3bea31d7694e084eef7af1826652fccd61b5f497bf",
+          "vdex_bytes": 372432,
+          "attempted_methods": 2211,
+          "compiled_methods": 2211,
+          "compiled_jni_stubs": 0,
+          "oatdump_open_error": "Failed to open oat file from 'okhttp.odex': Failed to map ELF file segment 1 from okhttp.odex: mmap(0000011b72e90000, 180224, 0x1, 0x12, 3, 0) of file 'okhttp.o"
+        },
+        "conscrypt": {
+          "seconds": 0.19,
+          "odex_bytes": 1189064,
+          "odex_sha256": "9c7c39884898f9e8b1c3cb51263015613e659a2a0414df7d014c1a438a89da14",
+          "vdex_bytes": 491256,
+          "attempted_methods": 3028,
+          "compiled_methods": 3028,
+          "compiled_jni_stubs": 309,
+          "oatdump_open_error": "Failed to open oat file from 'conscrypt.odex': Failed to map ELF file segment 1 from conscrypt.odex: mmap(0000020db6620000, 196608, 0x1, 0x12, 3, 0) of file 'co"
+        }
+      },
+      "gate_llvm_objdump": {
+        "version": "LLVM version 20.1.8",
+        "probe_blobs": 206,
+        "probe_slot_loads": 1584,
+        "probe_violations": 0,
+        "oat": {
+          "fixture.odex": {
+            "code_bodies": 5,
+            "code_bytes": 575,
+            "instructions": 117,
+            "slot_loads": 16,
+            "constant_area_bytes": 0,
+            "violations": 0,
+            "thread_register": "windows-teb-tls-slot-63",
+            "oat_version": "259",
+            "instruction_set": 6,
+            "oat_checksum": 335649652
+          },
+          "okhttp.odex": {
+            "code_bodies": 1876,
+            "code_bytes": 785032,
+            "instructions": 170486,
+            "slot_loads": 15924,
+            "constant_area_bytes": 244,
+            "violations": 0,
+            "thread_register": "windows-teb-tls-slot-63",
+            "oat_version": "259",
+            "instruction_set": 6,
+            "oat_checksum": 301716750
+          },
+          "conscrypt.odex": {
+            "code_bodies": 2320,
+            "code_bytes": 922365,
+            "instructions": 199264,
+            "slot_loads": 19140,
+            "constant_area_bytes": 112,
+            "violations": 0,
+            "thread_register": "windows-teb-tls-slot-63",
+            "oat_version": "259",
+            "instruction_set": 6,
+            "oat_checksum": 2484494396
+          }
+        }
+      },
+      "gate_gnu_objdump": {
+        "version": "GNU objdump (GNU Binutils for Ubuntu) 2.42",
+        "probe_slot_loads": 1584,
+        "oat": {
+          "fixture.odex": {
+            "slot_loads": 16,
+            "violations": 0
+          },
+          "okhttp.odex": {
+            "slot_loads": 15924,
+            "violations": 0
+          },
+          "conscrypt.odex": {
+            "slot_loads": 19140,
+            "violations": 0
+          }
+        }
+      }
+    },
+    "windows-2025": {
+      "os": "Windows-2025Server-10.0.26100-SP0",
+      "image_version": "20261129.326.1",
+      "dex2oat": {
+        "fixture": {
+          "seconds": 0.13,
+          "odex_bytes": 18328,
+          "odex_sha256": "546740b170148553f6ccab776f262cdea588da5fa22b45b7552b28f1a24a50d5",
+          "vdex_bytes": 1752,
+          "attempted_methods": 5,
+          "compiled_methods": 5,
+          "compiled_jni_stubs": 0,
+          "oatdump_open_error": "Failed to open oat file from 'fixture.odex': Failed to map ELF file segment 1 from fixture.odex: mmap(0000027b25c70000, 16384, 0x1, 0x12, 3, 0) of file 'fixture"
+        },
+        "okhttp": {
+          "seconds": 0.25,
+          "odex_bytes": 1022608,
+          "odex_sha256": "014986754cbba985d7ddcc3bea31d7694e084eef7af1826652fccd61b5f497bf",
+          "vdex_bytes": 372432,
+          "attempted_methods": 2211,
+          "compiled_methods": 2211,
+          "compiled_jni_stubs": 0,
+          "oatdump_open_error": "Failed to open oat file from 'okhttp.odex': Failed to map ELF file segment 1 from okhttp.odex: mmap(00000245d37a0000, 180224, 0x1, 0x12, 3, 0) of file 'okhttp.o"
+        },
+        "conscrypt": {
+          "seconds": 0.27,
+          "odex_bytes": 1189064,
+          "odex_sha256": "9c7c39884898f9e8b1c3cb51263015613e659a2a0414df7d014c1a438a89da14",
+          "vdex_bytes": 491256,
+          "attempted_methods": 3028,
+          "compiled_methods": 3028,
+          "compiled_jni_stubs": 309,
+          "oatdump_open_error": "Failed to open oat file from 'conscrypt.odex': Failed to map ELF file segment 1 from conscrypt.odex: mmap(0000016e29f80000, 196608, 0x1, 0x12, 3, 0) of file 'co"
+        }
+      },
+      "gate_llvm_objdump": {
+        "version": "LLVM version 20.1.8",
+        "probe_blobs": 206,
+        "probe_slot_loads": 1584,
+        "probe_violations": 0,
+        "oat": {
+          "fixture.odex": {
+            "code_bodies": 5,
+            "code_bytes": 575,
+            "instructions": 117,
+            "slot_loads": 16,
+            "constant_area_bytes": 0,
+            "violations": 0,
+            "thread_register": "windows-teb-tls-slot-63",
+            "oat_version": "259",
+            "instruction_set": 6,
+            "oat_checksum": 335649652
+          },
+          "okhttp.odex": {
+            "code_bodies": 1876,
+            "code_bytes": 785032,
+            "instructions": 170486,
+            "slot_loads": 15924,
+            "constant_area_bytes": 244,
+            "violations": 0,
+            "thread_register": "windows-teb-tls-slot-63",
+            "oat_version": "259",
+            "instruction_set": 6,
+            "oat_checksum": 301716750
+          },
+          "conscrypt.odex": {
+            "code_bodies": 2320,
+            "code_bytes": 922365,
+            "instructions": 199264,
+            "slot_loads": 19140,
+            "constant_area_bytes": 112,
+            "violations": 0,
+            "thread_register": "windows-teb-tls-slot-63",
+            "oat_version": "259",
+            "instruction_set": 6,
+            "oat_checksum": 2484494396
+          }
+        }
+      },
+      "gate_gnu_objdump": {
+        "version": "GNU objdump (GNU Binutils for Ubuntu) 2.42",
+        "probe_slot_loads": 1584,
+        "oat": {
+          "fixture.odex": {
+            "slot_loads": 16,
+            "violations": 0
+          },
+          "okhttp.odex": {
+            "slot_loads": 15924,
+            "violations": 0
+          },
+          "conscrypt.odex": {
+            "slot_loads": 19140,
+            "violations": 0
+          }
+        }
+      }
+    }
+  },
+  "odex_identical_across_hosts": true,
+  "not_done": "Compiled code is not loaded or executed (M1/M-a). oatdump.exe cannot open OAT files on Windows yet: ElfOatFile maps segments MAP_FIXED from the file, which the Windows MemMap backend refuses.",
+  "existing_gates": {
+    "run": 47739820381,
+    "commit": "773c3ef",
+    "workflow": ".github/workflows/art-dex-windows.yml (default inputs)",
+    "result": "success on windows-2022 and windows-2025 with the AOT runtime patch: DLL load, thread, fault, ABI, memory, loader, unwind and allocator probes, native DEX controls, engine tests, signed-APK Java in the AppContainer, Android ELF smoke"
+  }
+}

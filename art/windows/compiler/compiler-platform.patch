@@ -1,0 +1,376 @@
+diff --git a/art/compiler/optimizing/escape.h b/art/compiler/optimizing/escape.h
+--- a/art/compiler/optimizing/escape.h
++++ b/art/compiler/optimizing/escape.h
+@@ -142,7 +142,7 @@ bool DoesNotEscape(HInstruction* reference, NoEscapeCheck& no_escape);
+ 
+ inline bool DoesNotEscape(HInstruction* reference,
+                           bool (*no_escape_fn)(HInstruction*, HInstruction*)) {
+-  LambdaNoEscapeCheck<typeof(no_escape_fn)> esc(no_escape_fn);
++  LambdaNoEscapeCheck<__typeof__(no_escape_fn)> esc(no_escape_fn);
+   return DoesNotEscape(reference, esc);
+ }
+ 
+diff --git a/art/compiler/optimizing/register_allocator_linear_scan.cc b/art/compiler/optimizing/register_allocator_linear_scan.cc
+--- a/art/compiler/optimizing/register_allocator_linear_scan.cc
++++ b/art/compiler/optimizing/register_allocator_linear_scan.cc
+@@ -946,7 +946,7 @@ int RegisterAllocatorLinearScan::FindAvailableRegister(size_t* next_use, LiveInt
+ }
+ 
+ // Remove interval and its other half if any. Return iterator to the following element.
+-static ArenaVector<LiveInterval*>::iterator RemoveIntervalAndPotentialOtherHalf(
++static ScopedArenaVector<LiveInterval*>::iterator RemoveIntervalAndPotentialOtherHalf(
+     ScopedArenaVector<LiveInterval*>* intervals, ScopedArenaVector<LiveInterval*>::iterator pos) {
+   DCHECK(intervals->begin() <= pos && pos < intervals->end());
+   LiveInterval* interval = *pos;
+diff --git a/art/dex2oat/dex2oat.cc b/art/dex2oat/dex2oat.cc
+--- a/art/dex2oat/dex2oat.cc
++++ b/art/dex2oat/dex2oat.cc
+@@ -19,6 +19,9 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <sys/stat.h>
++#ifdef _WIN32
++#include <thread>
++#endif
+ 
+ #include <algorithm>
+ #include <forward_list>
+@@ -301,7 +304,10 @@ class WatchDog {
+         shutting_down_(false) {
+     const char* reason = "dex2oat watch dog thread startup";
+     CHECK_WATCH_DOG_PTHREAD_CALL(pthread_mutex_init, (&mutex_, nullptr), reason);
+-#ifndef __APPLE__
++#ifdef _WIN32
++    // winpthreads condition variables time out on CLOCK_REALTIME only.
++    CHECK_WATCH_DOG_PTHREAD_CALL(pthread_cond_init, (&cond_, nullptr), reason);
++#elif !defined(__APPLE__)
+     pthread_condattr_t condattr;
+     CHECK_WATCH_DOG_PTHREAD_CALL(pthread_condattr_init, (&condattr), reason);
+     CHECK_WATCH_DOG_PTHREAD_CALL(pthread_condattr_setclock, (&condattr, CLOCK_MONOTONIC), reason);
+@@ -380,7 +386,7 @@ class WatchDog {
+ 
+   void Wait() {
+     timespec timeout_ts;
+-#if defined(__APPLE__)
++#if defined(__APPLE__) || defined(_WIN32)
+     InitTimeSpec(true, CLOCK_REALTIME, timeout_in_milliseconds_, 0, &timeout_ts);
+ #else
+     InitTimeSpec(true, CLOCK_MONOTONIC, timeout_in_milliseconds_, 0, &timeout_ts);
+@@ -502,7 +508,11 @@ class Dex2Oat final {
+       : key_value_store_(nullptr),
+         verification_results_(nullptr),
+         runtime_(nullptr),
++#ifdef _WIN32
++        thread_count_(std::max(std::thread::hardware_concurrency(), 1u)),
++#else
+         thread_count_(sysconf(_SC_NPROCESSORS_CONF)),
++#endif
+         start_ns_(NanoTime()),
+         start_cputime_ns_(ProcessCpuNanoTime()),
+         strip_(false),
+@@ -845,6 +855,13 @@ class Dex2Oat final {
+       compiler_options_->inline_max_code_units_ = CompilerOptions::kDefaultInlineMaxCodeUnits;
+     }
+ 
++#ifdef _WIN32
++    // Only the x86-64 backend emits the Windows TEB-slot Thread access.
++    if (compiler_options_->GetInstructionSet() != InstructionSet::kX86_64) {
++      Usage("Windows dex2oat compiles x86_64 code only");
++    }
++#endif
++
+     // Checks are all explicit until we know the architecture.
+     // Set the compilation target's implicit checks options.
+     switch (compiler_options_->GetInstructionSet()) {
+@@ -974,6 +991,10 @@ class Dex2Oat final {
+     key_value_store_->Put(OatHeader::kCompilerFilter,
+                           CompilerFilter::NameOfFilter(compiler_options_->GetCompilerFilter()));
+     key_value_store_->Put(OatHeader::kConcurrentCopying, compiler_options_->EmitReadBarrier());
++#ifdef _WIN32
++    // The x86-64 backend reads Thread* from TEB TLS slot 63 (assembler_x86_64.h).
++    key_value_store_->Put(OatHeader::kThreadRegisterKey, OatHeader::kThreadRegisterTebSlot63);
++#endif
+     if (invocation_file_.get() != -1) {
+       std::ostringstream oss;
+       for (int i = 0; i < argc; ++i) {
+@@ -1125,9 +1146,15 @@ class Dex2Oat final {
+     AssignTrueIfExists(args, M::Host, &is_host_);
+     AssignTrueIfExists(args, M::AvoidStoringInvocation, &avoid_storing_invocation_);
+     if (args.Exists(M::InvocationFile)) {
++#ifdef _WIN32
++      invocation_file_.reset(open(args.Get(M::InvocationFile)->c_str(),
++                                  O_CREAT|O_WRONLY|O_TRUNC|O_NOINHERIT|O_BINARY,
++                                  S_IRUSR|S_IWUSR));
++#else
+       invocation_file_.reset(open(args.Get(M::InvocationFile)->c_str(),
+                                   O_CREAT|O_WRONLY|O_TRUNC|O_CLOEXEC,
+                                   S_IRUSR|S_IWUSR));
++#endif
+       if (invocation_file_.get() == -1) {
+         int err = errno;
+         Usage("Unable to open invocation file '%s' for writing due to %s.",
+@@ -1254,7 +1281,12 @@ class Dex2Oat final {
+           PLOG(ERROR) << "Failed to create oat file: " << oat_filename;
+           return false;
+         }
++#ifdef _WIN32
++        // Windows has no POSIX file modes; the engine installs compiled files read-only.
++        if (false) {
++#else
+         if (fchmod(oat_file->Fd(), 0644) != 0) {
++#endif
+           PLOG(ERROR) << "Failed to make oat file world readable: " << oat_filename;
+           oat_file->Erase();
+           return false;
+@@ -1282,7 +1314,11 @@ class Dex2Oat final {
+             PLOG(ERROR) << "Failed to open vdex file: " << vdex_filename;
+             return false;
+           }
++#ifdef _WIN32
++          if (false) {
++#else
+           if (fchmod(vdex_file->Fd(), 0644) != 0) {
++#endif
+             PLOG(ERROR) << "Failed to make vdex file world readable: " << vdex_filename;
+             vdex_file->Erase();
+             return false;
+@@ -2061,12 +2097,16 @@ class Dex2Oat final {
+     TimingLogger::ScopedTiming t("dex2oat Oat", timings_);
+ 
+     // Sync the data to the file, in case we did dex2dex transformations.
++#ifndef _WIN32
+     for (MemMap& map : opened_dex_files_maps_) {
+       if (!map.Sync()) {
+         PLOG(ERROR) << "Failed to Sync() dex2dex output. Map: " << map.GetName();
+         return false;
+       }
+     }
++#endif
++    // Windows maps the vdex copy-on-write; OatWriter::FinishVdexFile() writes the
++    // whole dex range back to the file (and nothing transforms the dex files).
+ 
+     if (IsImage()) {
+       if (!IsBootImage()) {
+@@ -2848,6 +2888,33 @@ class Dex2Oat final {
+ 
+   // Read lines from the given stream, dropping comments and empty lines. Post-process each line
+   // with the given function.
++#ifdef _WIN32
++  // POSIX getline() for the Windows C runtime: one line including its '\n'.
++  static ssize_t getline(char** line, size_t* alloc, std::FILE* stream) {
++    size_t length = 0;
++    for (int c; (c = std::fgetc(stream)) != EOF;) {
++      if (*line == nullptr || length + 2 > *alloc) {
++        size_t size = std::max<size_t>(128u, *alloc * 2u);
++        char* grown = static_cast<char*>(realloc(*line, size));
++        if (grown == nullptr) {
++          return -1;
++        }
++        *line = grown;
++        *alloc = size;
++      }
++      (*line)[length++] = static_cast<char>(c);
++      if (c == '\n') {
++        break;
++      }
++    }
++    if (length == 0) {
++      return -1;
++    }
++    (*line)[length] = '\0';
++    return static_cast<ssize_t>(length);
++  }
++#endif
++
+   template <typename T> static void ReadCommentedInputStream(
+       std::FILE* in_stream,
+       std::function<std::string(const char*)>* process,
+@@ -3181,7 +3248,9 @@ static dex2oat::ReturnCode Dex2oat(int argc, char** argv) {
+ 
+   // Helps debugging on device. Can be used to determine which dalvikvm instance invoked a dex2oat
+   // instance. Used by tools/bisection_search/bisection_search.py.
++#ifndef _WIN32
+   VLOG(compiler) << "Running dex2oat (parent PID = " << getppid() << ")";
++#endif
+ 
+   dex2oat::ReturnCode result = DoCompilation(*dex2oat);
+ 
+diff --git a/art/dex2oat/linker/image_writer.cc b/art/dex2oat/linker/image_writer.cc
+--- a/art/dex2oat/linker/image_writer.cc
++++ b/art/dex2oat/linker/image_writer.cc
+@@ -617,7 +617,12 @@ bool ImageWriter::Write(int image_fd,
+     }
+ 
+     // Make file world readable if we have created it, i.e. when not passed as file descriptor.
++#ifdef _WIN32
++    // Windows has no POSIX file modes; the engine installs compiled files read-only.
++    if (false) {
++#else
+     if (image_fd == -1 && !compiler_options_.IsAppImage() && fchmod(image_file->Fd(), 0644) != 0) {
++#endif
+       PLOG(ERROR) << "Failed to make image file world readable: " << image_filename;
+       return false;
+     }
+diff --git a/art/dex2oat/linker/oat_writer.cc b/art/dex2oat/linker/oat_writer.cc
+--- a/art/dex2oat/linker/oat_writer.cc
++++ b/art/dex2oat/linker/oat_writer.cc
+@@ -79,6 +79,27 @@
+ namespace art {
+ namespace linker {
+ 
++// Windows: the MemMap backend has no shared file mappings, and a file with a
++// mapped view cannot be resized. The vdex is assembled in anonymous memory and
++// stored with explicit writes where Linux uses msync(); the order of the writes
++// (contents first, then the header that makes the vdex valid) is kept.
++static MemMap MapVdexForWriting(size_t size, File* file, size_t offset, std::string* error_msg) {
++#ifdef _WIN32
++  UNUSED(offset);
++  return MemMap::MapAnonymous(
++      file->GetPath().c_str(), size, PROT_READ | PROT_WRITE, /*low_4gb=*/ false, error_msg);
++#else
++  return MemMap::MapFile(size,
++                         PROT_READ | PROT_WRITE,
++                         MAP_SHARED,
++                         file->Fd(),
++                         offset,
++                         /*low_4gb=*/ false,
++                         file->GetPath().c_str(),
++                         error_msg);
++#endif
++}
++
+ namespace {  // anonymous namespace
+ 
+ // If we write dex layout info in the oat file.
+@@ -3399,15 +3420,20 @@ bool OatWriter::WriteDexFiles(File* file,
+     }
+ 
+     std::string error_msg;
+-    MemMap dex_files_map = MemMap::MapFile(
+-        page_aligned_size,
+-        use_existing_vdex ? PROT_READ : PROT_READ | PROT_WRITE,
+-        MAP_SHARED,
+-        file->Fd(),
+-        /*start=*/ 0u,
+-        /*low_4gb=*/ false,
+-        file->GetPath().c_str(),
+-        &error_msg);
++    MemMap dex_files_map = use_existing_vdex
++        ? MemMap::MapFile(page_aligned_size,
++                          PROT_READ,
++#ifdef _WIN32
++                          MAP_PRIVATE,
++#else
++                          MAP_SHARED,
++#endif
++                          file->Fd(),
++                          /*start=*/ 0u,
++                          /*low_4gb=*/ false,
++                          file->GetPath().c_str(),
++                          &error_msg)
++        : MapVdexForWriting(page_aligned_size, file, /*offset=*/ 0u, &error_msg);
+     if (!dex_files_map.IsValid()) {
+       LOG(ERROR) << "Failed to mmap() dex files from oat file. File: " << file->GetPath()
+                  << " error: " << error_msg;
+@@ -3692,15 +3718,7 @@ bool OatWriter::FinishVdexFile(File* vdex_file, verifier::VerifierDeps* verifier
+     if (first_chunk_size != buffer.size()) {
+       size_t tail_size = buffer.size() - first_chunk_size;
+       std::string error_msg;
+-      extra_map = MemMap::MapFile(
+-          tail_size,
+-          PROT_READ | PROT_WRITE,
+-          MAP_SHARED,
+-          vdex_file->Fd(),
+-          /*start=*/ mmapped_vdex_size,
+-          /*low_4gb=*/ false,
+-          vdex_file->GetPath().c_str(),
+-          &error_msg);
++      extra_map = MapVdexForWriting(tail_size, vdex_file, mmapped_vdex_size, &error_msg);
+       if (!extra_map.IsValid()) {
+         LOG(ERROR) << "Failed to mmap() vdex file tail. File: " << vdex_file->GetPath()
+                    << " error: " << error_msg;
+@@ -3711,15 +3729,7 @@ bool OatWriter::FinishVdexFile(File* vdex_file, verifier::VerifierDeps* verifier
+   } else {
+     DCHECK(vdex_begin == nullptr);
+     std::string error_msg;
+-    extra_map = MemMap::MapFile(
+-        vdex_size_,
+-        PROT_READ | PROT_WRITE,
+-        MAP_SHARED,
+-        vdex_file->Fd(),
+-        /*start=*/ 0u,
+-        /*low_4gb=*/ false,
+-        vdex_file->GetPath().c_str(),
+-        &error_msg);
++    extra_map = MapVdexForWriting(vdex_size_, vdex_file, /*offset=*/ 0u, &error_msg);
+     if (!extra_map.IsValid()) {
+       LOG(ERROR) << "Failed to mmap() vdex file. File: " << vdex_file->GetPath()
+                  << " error: " << error_msg;
+@@ -3778,15 +3788,35 @@ bool OatWriter::FinishVdexFile(File* vdex_file, verifier::VerifierDeps* verifier
+       // The page size here is not replaced with kElfSegmentAlignment as the
+       // rounded up size should match the page_aligned_size in OatWriter::WriteDexFiles
+       // which is the size the original (non-extra) mapping created there.
++#ifdef _WIN32
++      if (!vdex_file->PwriteFully(vdex_begin,
++                                  std::min<size_t>(RoundUp(old_vdex_size, MemMap::GetPageSize()),
++                                                   vdex_size_),
++                                  /*offset=*/ 0u)) {
++#else
+       if (msync(vdex_begin, RoundUp(old_vdex_size, MemMap::GetPageSize()), MS_SYNC) != 0) {
++#endif
+         PLOG(ERROR) << "Failed to sync vdex file contents" << vdex_file->GetPath();
+         return false;
+       }
+     }
++#ifdef _WIN32
++    size_t extra_offset =
++        extract_dex_files_into_vdex_ ? RoundUp(old_vdex_size, MemMap::GetPageSize()) : 0u;
++    if (extra_map.IsValid() &&
++        !vdex_file->PwriteFully(extra_map.Begin(), extra_map.Size(), extra_offset)) {
++#else
+     if (extra_map.IsValid() && !extra_map.Sync()) {
++#endif
++      PLOG(ERROR) << "Failed to sync vdex file contents" << vdex_file->GetPath();
++      return false;
++    }
++#ifdef _WIN32
++    if (vdex_file->Flush() != 0) {
+       PLOG(ERROR) << "Failed to sync vdex file contents" << vdex_file->GetPath();
+       return false;
+     }
++#endif
+   }
+ 
+   // Now that we know all contents have been flushed to disk, we can write
+@@ -3801,7 +3831,14 @@ bool OatWriter::FinishVdexFile(File* vdex_file, verifier::VerifierDeps* verifier
+   // here should match the header size rounded up to the page size. Any higher value
+   // might happen to be larger than the size of the mapping which can in some circumstances
+   // cause msync to fail.
++#ifdef _WIN32
++  if (!vdex_file->PwriteFully(vdex_begin,
++                              std::min<size_t>(MemMap::GetPageSize(), vdex_size_),
++                              /*offset=*/ 0u) ||
++      vdex_file->Flush() != 0) {
++#else
+   if (msync(vdex_begin, MemMap::GetPageSize(), MS_SYNC) != 0) {
++#endif
+     PLOG(ERROR) << "Failed to sync vdex file header " << vdex_file->GetPath();
+     return false;
+   }
+diff --git a/art/dex2oat/utils/swap_space.cc b/art/dex2oat/utils/swap_space.cc
+--- a/art/dex2oat/utils/swap_space.cc
++++ b/art/dex2oat/utils/swap_space.cc
+@@ -16,7 +16,13 @@
+ 
+ #include "swap_space.h"
+ 
++#ifdef _WIN32
++// Swap is only used with --swap-file/--swap-fd; the Windows MemMap backend
++// rejects shared file mappings, so a swap request fails explicitly.
++#include "base/mman.h"
++#else
+ #include <sys/mman.h>
++#endif
+ 
+ #include <algorithm>
+ #include <numeric>

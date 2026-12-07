@@ -1,0 +1,166 @@
+{
+  "schema_version": 1,
+  "art_commit": "ed6c006bd06ae060bd9698fd2cb25c4865512ec3",
+  "target": "x86_64-w64-windows-gnu",
+  "purpose": "A6 M2: ART optimizing compiler and dex2oat for Windows x64, linked with the same runtime objects as AndroDosArtVm.dll.",
+  "codegen_defines": [
+    "ART_ENABLE_CODEGEN_x86_64",
+    "ART_ENABLE_CODEGEN_x86"
+  ],
+  "codegen_note": "Only the x86-64 backend is used (dex2oat refuses other ISAs). The x86 group is compiled because ART builds it whenever x86_64 is enabled (art/build/codegen.go): the x86-64 backend uses its HIR nodes, shared simplifier and relative patcher base.",
+  "excluded_codegen": {
+    "arm": "Not a Windows x64 target.",
+    "arm64": "Not a Windows x64 target.",
+    "riscv64": "Not a Windows x64 target."
+  },
+  "sources": {
+    "compiler": [
+      "compiler/compiler.cc",
+      "compiler/debug/elf_debug_writer.cc",
+      "compiler/dex/inline_method_analyser.cc",
+      "compiler/driver/compiler_options.cc",
+      "compiler/driver/dex_compilation_unit.cc",
+      "compiler/jit/jit_compiler.cc",
+      "compiler/jit/jit_logger.cc",
+      "compiler/jni/quick/calling_convention.cc",
+      "compiler/jni/quick/jni_compiler.cc",
+      "compiler/optimizing/block_builder.cc",
+      "compiler/optimizing/block_namer.cc",
+      "compiler/optimizing/bounds_check_elimination.cc",
+      "compiler/optimizing/builder.cc",
+      "compiler/optimizing/cha_guard_optimization.cc",
+      "compiler/optimizing/code_generation_data.cc",
+      "compiler/optimizing/code_generator.cc",
+      "compiler/optimizing/code_generator_utils.cc",
+      "compiler/optimizing/code_sinking.cc",
+      "compiler/optimizing/constant_folding.cc",
+      "compiler/optimizing/constructor_fence_redundancy_elimination.cc",
+      "compiler/optimizing/control_flow_simplifier.cc",
+      "compiler/optimizing/data_type.cc",
+      "compiler/optimizing/dead_code_elimination.cc",
+      "compiler/optimizing/escape.cc",
+      "compiler/optimizing/graph_checker.cc",
+      "compiler/optimizing/graph_visualizer.cc",
+      "compiler/optimizing/gvn.cc",
+      "compiler/optimizing/handle_cache.cc",
+      "compiler/optimizing/induction_var_analysis.cc",
+      "compiler/optimizing/induction_var_range.cc",
+      "compiler/optimizing/inliner.cc",
+      "compiler/optimizing/instruction_builder.cc",
+      "compiler/optimizing/instruction_simplifier.cc",
+      "compiler/optimizing/intrinsic_objects.cc",
+      "compiler/optimizing/intrinsics.cc",
+      "compiler/optimizing/licm.cc",
+      "compiler/optimizing/linear_order.cc",
+      "compiler/optimizing/load_store_analysis.cc",
+      "compiler/optimizing/load_store_elimination.cc",
+      "compiler/optimizing/locations.cc",
+      "compiler/optimizing/loop_analysis.cc",
+      "compiler/optimizing/loop_optimization.cc",
+      "compiler/optimizing/nodes.cc",
+      "compiler/optimizing/nodes_vector.cc",
+      "compiler/optimizing/optimization.cc",
+      "compiler/optimizing/optimizing_compiler.cc",
+      "compiler/optimizing/parallel_move_resolver.cc",
+      "compiler/optimizing/prepare_for_register_allocation.cc",
+      "compiler/optimizing/profiling_info_builder.cc",
+      "compiler/optimizing/reference_type_info.cc",
+      "compiler/optimizing/reference_type_propagation.cc",
+      "compiler/optimizing/register_allocation_resolver.cc",
+      "compiler/optimizing/register_allocator.cc",
+      "compiler/optimizing/register_allocator_linear_scan.cc",
+      "compiler/optimizing/scheduler.cc",
+      "compiler/optimizing/sharpening.cc",
+      "compiler/optimizing/side_effects_analysis.cc",
+      "compiler/optimizing/ssa_builder.cc",
+      "compiler/optimizing/ssa_liveness_analysis.cc",
+      "compiler/optimizing/ssa_phi_elimination.cc",
+      "compiler/optimizing/stack_map_stream.cc",
+      "compiler/optimizing/superblock_cloner.cc",
+      "compiler/optimizing/write_barrier_elimination.cc",
+      "compiler/trampolines/trampoline_compiler.cc",
+      "compiler/utils/assembler.cc",
+      "compiler/utils/jni_macro_assembler.cc"
+    ],
+    "compiler_x86_64": [
+      "compiler/jni/quick/x86_64/calling_convention_x86_64.cc",
+      "compiler/optimizing/code_generator_vector_x86_64.cc",
+      "compiler/optimizing/code_generator_x86_64.cc",
+      "compiler/optimizing/instruction_simplifier_x86_64.cc",
+      "compiler/optimizing/intrinsics_x86_64.cc",
+      "compiler/utils/x86_64/assembler_x86_64.cc",
+      "compiler/utils/x86_64/jni_macro_assembler_x86_64.cc",
+      "compiler/utils/x86_64/managed_register_x86_64.cc"
+    ],
+    "compiler_x86": [
+      "compiler/jni/quick/x86/calling_convention_x86.cc",
+      "compiler/optimizing/code_generator_vector_x86.cc",
+      "compiler/optimizing/code_generator_x86.cc",
+      "compiler/optimizing/instruction_simplifier_x86.cc",
+      "compiler/optimizing/instruction_simplifier_x86_shared.cc",
+      "compiler/optimizing/intrinsics_x86.cc",
+      "compiler/optimizing/pc_relative_fixups_x86.cc",
+      "compiler/optimizing/x86_memory_gen.cc",
+      "compiler/utils/x86/assembler_x86.cc",
+      "compiler/utils/x86/jni_macro_assembler_x86.cc",
+      "compiler/utils/x86/managed_register_x86.cc"
+    ],
+    "disassembler": [
+      "disassembler/disassembler.cc",
+      "disassembler/disassembler_x86.cc"
+    ],
+    "dex2oat_library": [
+      "dex2oat/aot_class_linker.cc",
+      "dex2oat/dex/quick_compiler_callbacks.cc",
+      "dex2oat/dex/verification_results.cc",
+      "dex2oat/driver/compiled_method.cc",
+      "dex2oat/driver/compiled_method_storage.cc",
+      "dex2oat/driver/compiler_driver.cc",
+      "dex2oat/interpreter/interpreter_switch_impl1.cc",
+      "dex2oat/linker/code_info_table_deduper.cc",
+      "dex2oat/linker/elf_writer_quick.cc",
+      "dex2oat/linker/image_writer.cc",
+      "dex2oat/linker/multi_oat_relative_patcher.cc",
+      "dex2oat/linker/oat_writer.cc",
+      "dex2oat/linker/relative_patcher.cc",
+      "dex2oat/linker/x86/relative_patcher_x86.cc",
+      "dex2oat/linker/x86/relative_patcher_x86_base.cc",
+      "dex2oat/linker/x86_64/relative_patcher_x86_64.cc",
+      "dex2oat/sdk_checker.cc",
+      "dex2oat/transaction.cc",
+      "dex2oat/utils/swap_space.cc"
+    ],
+    "dex2oat_binary": [
+      "dex2oat/dex2oat.cc",
+      "dex2oat/dex2oat_options.cc"
+    ]
+  },
+  "oatdump_sources": [
+    "oatdump/oatdump.cc"
+  ],
+  "compiler_operator_headers": [
+    "linker/linker_patch.h",
+    "optimizing/locations.h",
+    "optimizing/nodes.h",
+    "optimizing/optimizing_compiler_stats.h"
+  ],
+  "dex2oat_operator_headers": [
+    "linker/image_writer.h"
+  ],
+  "patches": [
+    "compiler-thread.patch",
+    "compiler-platform.patch"
+  ],
+  "windows_sources": [
+    "sha1.cpp"
+  ],
+  "thread_register": {
+    "teb_tls_slot": 63,
+    "gs_offset": "0x1678",
+    "oat_key": "thread-register",
+    "oat_value": "windows-teb-tls-slot-63"
+  },
+  "probe_sources": [
+    "codegen_probe.cpp"
+  ]
+}
