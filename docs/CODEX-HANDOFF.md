@@ -225,6 +225,19 @@ setup. Do not reopen the direction without the owner.
   its Hebrew file screen; Create goes through the system file picker (SAF),
   next to explore. Owner PC test bundle with a real-restart script:
   `docs/OWNER-PC-TEST.md` (artifact `androdos-owner-test-bundle`).
+- **A6 M1 + M-a merged** (dca5b4a; runs 47780253557 compiler gate and
+  47780250350 all probes, both hosts;
+  `docs/validation/windows-a6-m1-ma-compiled-2026-12-07.json`): a Windows
+  dex2oat odex loads by copy (W^X, hash-verified, read-only staging) and
+  runs compiled in the AppContainer: values equal to the interpreter,
+  compiled NPE and StackOverflowError caught (implicit checks, committed
+  ART stacks with a protected region, 16 KiB overflow gap), suspend checks
+  under GC, a key-less odex refused. Apps still run on -Xint until M-b
+  (boot image) and app odex compilation.
+- **Services** (run 47780165071, both hosts): started/bound services through
+  the original ActivityThread path; the fixture requires the full lifecycle.
+  The network check now uses connectivitycheck.gstatic.com (example.com
+  began refusing the hosted runners).
 - **Original libz** (run 47763941940 on its branch; merged with the keystore
   and verified together in run 47772550843, both hosts;
   `docs/validation/windows-original-libz-2026-12-07.json`): AOSP
