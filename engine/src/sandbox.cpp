@@ -287,6 +287,12 @@ static LONG WINAPI art_java_crash(EXCEPTION_POINTERS* error) noexcept {
         char line[80]{}; auto* cursor = crash_text(line, names[index]); *cursor++ = '=';
         cursor = crash_hex(cursor, values[index]); *cursor++ = '\n'; crash_write(line, cursor);
     }
+    // The call chain from here (the dispatcher, then the faulting frames;
+    // PE frames unwind through their .pdata, ELF frames end the walk).
+    void* frames[48]{};
+    const USHORT depth = RtlCaptureStackBackTrace(0, 48, frames, nullptr);
+    for (USHORT index = 0; index < depth; ++index)
+        crash_location("ANDRODOS_BACKTRACE", reinterpret_cast<uint64_t>(frames[index]));
     uint64_t stack[64]{}; SIZE_T copied = 0;
     if (ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(error->ContextRecord->Rsp), stack, sizeof(stack), &copied)) {
         for (size_t index = 0; index < copied / sizeof(stack[0]); ++index) {
@@ -306,8 +312,12 @@ static LONG WINAPI art_java_crash(EXCEPTION_POINTERS* error) noexcept {
 static LONG CALLBACK art_java_fault_record(EXCEPTION_POINTERS* error) noexcept {
     static volatile LONG printed = 0;
     const auto code = error->ExceptionRecord->ExceptionCode;
+    // Faults, and the heap's and the C runtime's fatal reports (heap
+    // corruption, fail-fast), which never reach the unhandled filter.
     if (code != EXCEPTION_ACCESS_VIOLATION && code != EXCEPTION_ILLEGAL_INSTRUCTION &&
-        code != EXCEPTION_PRIV_INSTRUCTION && code != EXCEPTION_INT_DIVIDE_BY_ZERO) return EXCEPTION_CONTINUE_SEARCH;
+        code != EXCEPTION_PRIV_INSTRUCTION && code != EXCEPTION_INT_DIVIDE_BY_ZERO &&
+        code != 0xC0000374u /* STATUS_HEAP_CORRUPTION */ && code != 0xC0000409u /* STATUS_STACK_BUFFER_OVERRUN */)
+        return EXCEPTION_CONTINUE_SEARCH;
     if (InterlockedExchange(&printed, 1) != 0) return EXCEPTION_CONTINUE_SEARCH;
     char line[64]{}; auto* cursor = crash_text(line, "ANDRODOS_ENGINE_FAULT code=");
     cursor = crash_hex(cursor, code); *cursor++ = '\n'; crash_write(line, cursor);

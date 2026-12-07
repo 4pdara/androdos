@@ -57,6 +57,11 @@ on:
         required: false
         default: false
         type: boolean
+      page_heap:
+        description: Diagnostics only - run the Windows jobs with full page heap for AndroDos.Engine.exe (catches heap corruption where it happens)
+        required: false
+        default: false
+        type: boolean
       app_probe:
         description: Run the pinned real third-party APKs (art/framework/app-probes.lock.json) with run-app (requires resource_probe)
         required: false
@@ -649,6 +654,15 @@ jobs:
             build-engine/art-palette/Release/*.dll
             build-engine/art-palette/CTestTestfile.cmake
           key: windows-engine-x64-${{ matrix.os }}-${{ steps.engine-image.outputs.fingerprint }}-${{ hashFiles('engine/**', 'art/windows/palette/**') }}
+      - name: Enable full page heap for the engine (diagnostics)
+        if: github.event_name == 'workflow_dispatch' && inputs.page_heap
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\AndroDos.Engine.exe'
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name GlobalFlag -PropertyType DWord -Value 0x02000000 -Force | Out-Null
+          New-ItemProperty -Path $key -Name PageHeapFlags -PropertyType DWord -Value 3 -Force | Out-Null
+          Get-ItemProperty -Path $key | Format-List GlobalFlag,PageHeapFlags
       - name: Run actual signed-APK Java through ART inside the engine AppContainer
         if: github.event_name == 'workflow_dispatch'
         run: python scripts/art-vm-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-java-results
