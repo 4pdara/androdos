@@ -39,6 +39,34 @@ static void install_gpu_bridge(HMODULE module) {
     std::fputs(complete?"ANDRODOS_GPU_BRIDGE=installed\n":"ANDRODOS_GPU_FALLBACK=cpu-no-presenter\n",stderr);std::fflush(stderr);
 }
 
+// A6 M-c: what ART's JIT did in this app process, from ART itself (its code
+// cache report) and from the app's methods whose entry point is JIT code. With
+// ANDRODOS_JIT_CODE_DUMP=1 (tests) every JIT code body is also written to the
+// app's data directory for the TEB-slot code gate.
+static void report_jit() {
+    AdrJitStatus jit{};std::string report;std::vector<std::string> names;
+    if(!AndroDosJitStatus(&jit,&report,&names,12)){std::fputs("ANDRODOS_JIT status=unavailable\n",stderr);return;}
+    std::fprintf(stderr,"ANDRODOS_JIT enabled=%d app_methods=%llu boot_methods=%llu app_osr_methods=%llu boot_osr_methods=%llu jni_stubs=%llu\n",
+        jit.enabled,static_cast<unsigned long long>(jit.app_methods),static_cast<unsigned long long>(jit.boot_methods),
+        static_cast<unsigned long long>(jit.app_osr_methods),static_cast<unsigned long long>(jit.boot_osr_methods),
+        static_cast<unsigned long long>(jit.jni_stubs));
+    size_t start=0;
+    while(start<report.size()){
+        const auto end=report.find('\n',start);const auto line=report.substr(start,end==std::string::npos?std::string::npos:end-start);
+        if(!line.empty())std::fprintf(stderr,"ANDRODOS_JIT_ART %s\n",line.c_str());
+        if(end==std::string::npos)break;start=end+1;
+    }
+    for(const auto& name:names)std::fprintf(stderr,"ANDRODOS_JIT_APP_METHOD %s\n",name.c_str());
+    char dump[2]{};
+    if(jit.enabled && GetEnvironmentVariableA("ANDRODOS_JIT_CODE_DUMP",dump,2)==1 && dump[0]=='1'){
+        uint64_t bodies=0,bytes=0;
+        if(AndroDosJitCodeDump("..\\first\\androdos-jit-code.bin",&bodies,&bytes))
+            std::fprintf(stderr,"ANDRODOS_JIT_CODE_DUMP bodies=%llu bytes=%llu\n",static_cast<unsigned long long>(bodies),static_cast<unsigned long long>(bytes));
+        else std::fputs("ANDRODOS_JIT_CODE_DUMP failed\n",stderr);
+    }
+    std::fflush(stderr);
+}
+
 // This is a component probe, not an Activity launcher or a UI success claim.
 // It uses the actual Framework implementation class and the signed APK subclass.
 extern "C" __declspec(dllexport) int AndroDosArtVmFrameworkProbe(
@@ -176,18 +204,23 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
     CloseHandle(token);REQUIRE_APP(token_ok && contained==1);stats->appcontainer=1;
     // A6 M-b: with the boot image the engine staged and verified
     // (ANDRODOS_BOOT_IMAGE=1, boot/x86_64 beside the boot jars), the boot class
-    // path runs as its compiled code and the app's own code is interpreted;
-    // without it, everything is interpreted (-Xint) as before. No JIT yet;
-    // a heap for real apps. JNI checking is on only when asked
+    // path runs as its compiled code, and ART's JIT compiles the app's hot
+    // methods (A6 M-c: the compiler is linked into this runtime, its code cache
+    // is two views of one pagefile section); without it, everything is
+    // interpreted (-Xint, no JIT) as before. A heap for real apps. JNI checking is on only when asked
     // (ANDRODOS_CHECK_JNI=1, tests), as Android runs non-debuggable apps
     // without CheckJNI.
     bool boot_image=false;
     {char mode[2]{};boot_image=GetEnvironmentVariableA("ANDRODOS_BOOT_IMAGE",mode,2)==1 && mode[0]=='1' &&
         GetFileAttributesW(L"boot\\x86_64\\boot.art")!=INVALID_FILE_ATTRIBUTES;}
     std::vector<std::string> strings={std::string("-Xbootclasspath:")+boot,std::string("-Djava.class.path=")+apk};
-    if(boot_image){strings.push_back(std::string("-Xbootclasspath-locations:")+boot);strings.push_back("-Ximage:boot/boot.art");}
-    else strings.push_back("-Xint");
-    for(const char* option:{"-Xusejit:false","-Xnoimage-dex2oat","-Xms16m","-Xmx384m"})strings.push_back(option);
+    if(boot_image){
+        strings.push_back(std::string("-Xbootclasspath-locations:")+boot);strings.push_back("-Ximage:boot/boot.art");
+        // The JIT with ART's default thresholds. Nothing on Windows reads the
+        // mini debug info (GDB JIT interface), so it is not generated.
+        for(const char* option:{"-Xusejit:true","-Xcompiler-option","--no-generate-mini-debug-info"})strings.push_back(option);
+    }else for(const char* option:{"-Xint","-Xusejit:false"})strings.push_back(option);
+    for(const char* option:{"-Xnoimage-dex2oat","-Xms16m","-Xmx384m"})strings.push_back(option);
     {char check[2]{};if(GetEnvironmentVariableA("ANDRODOS_CHECK_JNI",check,2)==1 && check[0]=='1')strings.push_back("-Xcheck:jni");}
     std::vector<JavaVMOption> options;for(auto& s:strings)options.push_back({s.data(),nullptr});
     JavaVMInitArgs args{};args.version=JNI_VERSION_1_6;args.nOptions=static_cast<jint>(options.size());args.options=options.data();
@@ -231,6 +264,7 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
     bool ran=false,ui=false;
     REQUIRE_APP(AndroDosRunActivityHost(env,apk,4,&ran,&ui) && !exception());
     stats->lifecycle_called=ran?1:0;
+    if(boot_image)report_jit();
     // The activity host reports app failures (an uncaught exception, a
     // missing service) itself and returns; the app did not run to its close.
     REQUIRE_APP(ran);

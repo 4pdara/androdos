@@ -116,6 +116,43 @@ def stage_system_bionic(system,bionic):
                        'google_comparison':{k:comparison[k] for k in ('passed','functions_tested','cases','lines','differences_count','unexplained_differences') if k in comparison}})
     return staged
 
+def jit_record(stderr,data,out,name):
+    """A6 M-c: what ART's JIT did in one app process. ART's own code cache report
+    (JitCodeCache::Dump, ANDRODOS_JIT_ART lines), the app's methods whose entry
+    point is JIT code (ANDRODOS_JIT), and the TEB-slot code gate over every JIT
+    code body the process wrote to its data directory (ANDRODOS_JIT_CODE_DUMP=1)."""
+    import importlib.util,re
+    lines=[l for l in stderr.splitlines() if l.startswith('ANDRODOS_JIT')]
+    record={'lines':[l for l in lines if not l.startswith('ANDRODOS_JIT_APP_METHOD ')],
+            'app_method_sample':[l.split(' ',1)[1] for l in lines if l.startswith('ANDRODOS_JIT_APP_METHOD ')]}
+    for l in lines:
+        if l.startswith('ANDRODOS_JIT enabled='):record['status']={k:int(v) for k,v in (kv.split('=',1) for kv in l.split()[1:])}
+    art='\n'.join(l[len('ANDRODOS_JIT_ART '):] for l in lines if l.startswith('ANDRODOS_JIT_ART '))
+    def number(label):
+        found=re.search(re.escape(label)+r': (\d+)',art);return int(found.group(1)) if found else None
+    size=re.search(r'Current JIT code cache size \(used / resident\): (\d+)KB / (\d+)KB',art)
+    data_size=re.search(r'Current JIT data cache size \(used / resident\): (\d+)KB / (\d+)KB',art)
+    record['art']={'code_cache_used_kb':int(size.group(1)) if size else None,'code_cache_resident_kb':int(size.group(2)) if size else None,
+        'data_cache_used_kb':int(data_size.group(1)) if data_size else None,
+        'entries':number('Current number of JIT code cache entries'),'jni_stub_entries':number('Current number of JIT JNI stub entries'),
+        'baseline_compilations':number('Total number of JIT baseline compilations'),
+        'optimized_compilations':number('Total number of JIT optimized compilations'),
+        'osr_compilations':number('Total number of JIT compilations for on stack replacement'),
+        'collections':number('Total number of JIT code cache collections')}
+    dump=Path(data)/'androdos-jit-code.bin'
+    if dump.is_file():
+        copy=Path(out)/(name+'-jit-code.bin');shutil.copyfile(dump,copy);dump.unlink()
+        spec=importlib.util.spec_from_file_location('art_compiler_code_gate',Path(__file__).resolve().parent/'art-compiler-code-gate.py')
+        gate=importlib.util.module_from_spec(spec);spec.loader.exec_module(gate)
+        try:record['gate']=gate.check_jit_dump(gate.find_objdump(None),copy,Path(out)/(name+'-jit-code.txt'))
+        except Exception as error:record['gate']={'error':'%s: %s'%(type(error).__name__,error)}
+    a=record['art'];g=record.get('gate') or {}
+    compilations=sum(a[k] or 0 for k in ('baseline_compilations','optimized_compilations','osr_compilations'))
+    record['passed']=bool(record.get('status',{}).get('enabled')==1 and a['code_cache_used_kb'] is not None and compilations>0
+        and g.get('bodies',0)>0 and g.get('slot_loads',0)>0 and not g.get('violations',[None]) and not g.get('error'))
+    record['app_methods']=record.get('status',{}).get('app_methods',0)
+    return record
+
 def delete_app_profile(name):
     """Removes an AppContainer profile registration (DeleteAppContainerProfile)."""
     userenv=ctypes.WinDLL('userenv');userenv.DeleteAppContainerProfile.argtypes=[ctypes.c_wchar_p];userenv.DeleteAppContainerProfile.restype=ctypes.c_long
@@ -170,7 +207,7 @@ def product_run(engine,runtime,apk,framework,out):
             # The fixture's runs keep JNI checking on (CheckJNI caught the
             # ELF JNI ABI bug); real-app runs measure the product mode.
             proc=subprocess.Popen([str(engine),'run-app',str(runtime),str(apk),str(framework),sha(framework),str(root),app_id]+(['--internet'] if internet else []),
-                stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8',errors='replace',env=dict(os.environ,ANDRODOS_CHECK_JNI='1'))
+                stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8',errors='replace',env=dict(os.environ,ANDRODOS_CHECK_JNI='1',ANDRODOS_JIT_CODE_DUMP='1'))
             output={}
             readers=[threading.Thread(target=lambda key,stream:output.__setitem__(key,stream.read()),args=(key,stream),daemon=True) for key,stream in [('stdout',proc.stdout),('stderr',proc.stderr)]]
             for reader in readers:reader.start()
@@ -234,6 +271,8 @@ def product_run(engine,runtime,apk,framework,out):
             record['lines']=[l for l in stderr.splitlines() if l.startswith(('ANDRODOS_APP','ANDRODOS_ACTIVITY_STAGE','ANDRODOS_FRAMEWORK_STAGE'))]
             # A6 M-b: the compiled boot image the engine verified and staged, and the VM used.
             record['boot_image_lines']=[l for l in stderr.splitlines() if l.startswith('ANDRODOS_BOOT_IMAGE')]
+            # A6 M-c: ART's JIT in this run (its report, the app's compiled methods, the code gate).
+            record['jit']=jit_record(stderr,root/app_id/'first',out,'product-run-%d'%number)
             proof=json.loads(output.get('stdout','') or 'null');record['proof']=proof;runs.append(record)
             # Resources (measurement, A6): the app process's peak memory and
             # CPU time from its job, the run's length, the time to the window.
@@ -245,6 +284,9 @@ def product_run(engine,runtime,apk,framework,out):
             if (Path(runtime)/'boot/boot-image.sha256').is_file():
                 require(proof.get('boot_image') is True and any(l.startswith('ANDRODOS_BOOT_IMAGE loaded=1 ') for l in record['boot_image_lines']),
                     'run %d: the compiled boot image was not used: %r'%(number,record['boot_image_lines']))
+                # With the image, ART's JIT compiled code in this run and that code
+                # passed the TEB-slot gate (A6 M-c).
+                require(record['jit']['passed'],'run %d: no JIT compilation or the JIT code gate failed: %r'%(number,{k:record['jit'].get(k) for k in ('lines','gate')}))
             # The fixture leaves no thread behind: the VM is destroyed, so a
             # thread the host leaks still fails here.
             require(proof['vm_destroyed'] is True and proof.get('threads_left')==0,'run %d: threads left or VM not destroyed'%number)

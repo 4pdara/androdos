@@ -20,7 +20,7 @@ def main():
     save()
     try:
         graphics.checked_snapshot(sources,ROOT/'art/framework/graphics-inputs.lock.json');graphics.checked_snapshot(native,ROOT/'art/framework/native-inputs.lock.json')
-        r=read(resources/'report.json');b=read(core/'report.json');require(r['compiled'] and r['translation_units']==63 and r['native_source_report_sha256']==sha(native/'report.json') and r['core_build_report_sha256']==sha(core/'report.json') and b['passed'] and b['compiled']==244,'Qualified source/compiler inputs required')
+        r=read(resources/'report.json');b=read(core/'report.json');require(r['compiled'] and r['translation_units']==63 and r['native_source_report_sha256']==sha(native/'report.json') and r['core_build_report_sha256']==sha(core/'report.json') and b['passed'] and b['compiled']==245,'Qualified source/compiler inputs required')
         root=sources/'source';ft=root/'external/freetype';hb=root/'external/harfbuzz_ng'
         ft_names=selected(ft/'Android.bp','libft2_defaults');hb_names=sorted(set(selected(hb/'Android.bp','libharfbuzz_ng')+selected(hb/'Android.bp','libharfbuzz_subset')))
         require(len(ft_names)==26 and len(hb_names)==62,'Original font source selection changed')

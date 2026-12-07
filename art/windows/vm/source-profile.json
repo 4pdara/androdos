@@ -259,7 +259,8 @@
     "runtime_platform.cpp",
     "runtime_windows.cpp",
     "exec_windows.cpp",
-    "abi_platform.cpp"
+    "abi_platform.cpp",
+    "jit_platform.cpp"
   ],
   "unsupported": [
     "JIT/AOT compilation",

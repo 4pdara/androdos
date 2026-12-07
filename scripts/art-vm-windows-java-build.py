@@ -30,6 +30,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for option in ['build','core-link','snapshot','extra-snapshot','java-build','output']:parser.add_argument('--'+option,required=True)
     parser.add_argument('--jobs',type=int,default=3)
+    parser.add_argument('--compiler',help='A6 M-c: art-compiler-windows-build.py output; links ART\'s JIT compiler into the app runtime')
     args=parser.parse_args();require(1<=args.jobs<=8,'Use one to eight compilation workers')
     # Emulated TLS (winpthreads keys) can free a thread_local's storage before
     # its destructor runs at thread exit: AndroDos's own thread_locals must be
@@ -43,7 +44,7 @@ def main():
     out.mkdir(parents=True,exist_ok=False);objects=out/'objects';objects.mkdir();runtime=out/'runtime';runtime.mkdir()
     result={'linked':False,'art_vm_created':False,'java_executed':False,'production_configuration':False,
             'sources':[],'commands':[],'patches':[],'builder_sha256':digest(Path(__file__)),
-            'vm_abi_header_sha256':digest(REPO/'engine/include/vm_abi.h')}
+            'vm_abi_header_sha256':digest(REPO/'engine/include/vm_abi.h'),'jit_compiler':{'linked':False}}
     def save():(out/'report.json').write_text(json.dumps(result,indent=2)+'\n')
     def run(command,log):
         completed=subprocess.run(list(map(str,command)),capture_output=True,text=True,timeout=240)
@@ -54,7 +55,7 @@ def main():
     save()
     try:
         report=read(build/'report.json');linked=read(core/'report.json')
-        require(report['passed'] and report['compiled']==244 and report['failed']==0 and
+        require(report['passed'] and report['compiled']==245 and report['failed']==0 and
                 report['collector']=='SS' and report['build_profile']=='windows-interpreter','Complete Windows SS profile required')
         require(linked['linked'] and linked['build_report_sha256']==digest(build/'report.json'),'Core link provenance mismatch')
         for row in linked['outputs']:
@@ -71,7 +72,7 @@ def main():
         base=build/'dex/source';extra=build/'extra/source'
         expected={row['file'].removeprefix('source/'):row['sha256'] for row in base_rows}
         foundation=read(build/'dex/report.json')
-        for group in [foundation['patches'],report['patches'],report['security_backports'],report['link_patches'],report['interpreter_patches'],report['aot_patches'],report['compiled_patches'],report['image_patches']]:
+        for group in [foundation['patches'],report['patches'],report['security_backports'],report['link_patches'],report['interpreter_patches'],report['aot_patches'],report['compiled_patches'],report['image_patches'],report['jit_patches']]:
             for row in group:expected[row['file']]=row.get('compiled_sha256',row.get('patched_sha256'))
         for root,rows in [(base,[{'file':k,'sha256':v} for k,v in expected.items()]),
                           (extra,[{'file':row['file'].removeprefix('source/'),'sha256':row['sha256']} for row in extra_rows])]:
@@ -196,6 +197,27 @@ def main():
                     f.write('  '+name+'\n')
             command=next(row['command'][:] for row in linked['commands'] if row['command'][-1].endswith('/AndroDosArtVm.dll'))
             command.remove('-Wl,--export-all-symbols')
+            if args.compiler:
+                # A6 M-c: ART's JIT compiler in the app runtime, as libart links
+                # libart-compiler on Android: the very objects dex2oat.exe links
+                # (built from this runtime build, hashes checked), the disassembler
+                # they refer to and jit_factory.cpp, which registers jit_create().
+                # The compiler carries the whole intrinsics.cc, so the runtime's
+                # extracted operator<<(Intrinsics) is left out.
+                compiler=Path(args.compiler).resolve();creport=read(compiler/'report.json')
+                require(creport['passed'] and creport['runtime_build_report_sha256']==digest(build/'report.json') and
+                        creport['runtime_link_report_sha256']==digest(core/'report.json'),'The JIT compiler does not belong to this runtime build')
+                require(creport['layout']['equal'] and creport['thread_register']['oat_value']=='windows-teb-tls-slot-63','Compiler layout or thread register mismatch')
+                jit_objects=[]
+                for row in creport['jit_link']['objects']:
+                    path=compiler/'objects'/row['object'];require(digest(path)==row['sha256'],'Changed JIT compiler object: '+row['file'])
+                    jit_objects.append(path)
+                require(any(row['file']=='windows/jit_factory.cpp' for row in creport['jit_link']['objects']) and
+                        any(row['file']=='art/compiler/jit/jit_compiler.cc' for row in creport['jit_link']['objects']),'Incomplete JIT compiler link set')
+                stream=[x for x in command if x.endswith('/generated_original-intrinsics-stream.cc.o')];require(len(stream)==1,'Runtime intrinsics formatter not found')
+                command.remove(stream[0]);command[-2:-2]=list(map(str,jit_objects))
+                result['jit_compiler']={'compiler_report_sha256':digest(compiler/'report.json'),'groups':creport['jit_link']['groups'],
+                                        'objects':len(jit_objects),'linked':True}
             command=[('-Wl,--out-implib,'+str(runtime/'AndroDosArtVm.dll.a')) if x.startswith('-Wl,--out-implib,') else x for x in command]
             command[-1]=str(runtime/'AndroDosArtVm.dll');command[-2:-2]=list(map(str,vm_objects+[vmdef]))+['-luser32','-lgdi32'];run(command,log)  # window presentation (A2)
             shutil.copyfile(core/'AndroDos.ArtPalette.System.dll',runtime/'AndroDos.ArtPalette.System.dll')

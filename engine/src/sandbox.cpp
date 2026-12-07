@@ -581,6 +581,11 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         // value 1 from the controller is forwarded; product runs omit it.
         wchar_t check[2]{};
         if (GetEnvironmentVariableW(L"ANDRODOS_CHECK_JNI", check, 2) == 1 && check[0] == L'1') entries.push_back(L"ANDRODOS_CHECK_JNI=1");
+        // A6 M-c test mode (the CI code gate): the app writes its JIT code bodies
+        // into its own data directory. Only the exact value 1, only for run-app.
+        wchar_t jit_dump[2]{};
+        if (app && GetEnvironmentVariableW(L"ANDRODOS_JIT_CODE_DUMP", jit_dump, 2) == 1 && jit_dump[0] == L'1')
+            entries.push_back(L"ANDRODOS_JIT_CODE_DUMP=1");
         // A5 GPU path: only the exact values 1 (default adapter, WARP
         // fallback) or warp, and only with the resource JNI that uses them.
         wchar_t gpu[8]{};
