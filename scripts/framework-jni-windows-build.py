@@ -12,7 +12,7 @@ def require(v,m):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     for n in ['resources','sources','core-build','core-link','java-native','output']:p.add_argument('--'+n,required=True)
-    for n in ['skia','fonts','codecs','graphics-sources','hwui','minikin','hostgraphics','sqlite']:p.add_argument('--'+n)
+    for n in ['skia','fonts','codecs','graphics-sources','hwui','minikin','hostgraphics','sqlite','skia_gpu']:p.add_argument('--'+n.replace('_','-'))
     p.add_argument('--system-fonts',action='store_true')
     p.add_argument('--java-fonts',action='store_true')
     p.add_argument('--java-images',action='store_true')
@@ -153,6 +153,14 @@ def main():
                 if name=='hostgraphics':require(g['hwui_build_report_sha256']==hwui_hash,'Mixed host graphics profile')
                 row=g['static_archive'];file=directory/row['file'];require(file.is_file() and not file.is_symlink() and sha(file)==row['sha256'],'Changed HWUI dependency archive');graphics.append(file)
                 report['hwui_inputs'].append({'component':name,'report_sha256':sha(directory/'report.json'),'archive':row})
+        # A5 (art/framework/GPU-HOST.md): original Skia Ganesh and its GL backend,
+        # compiled with SK_GANESH/SK_GL next to the unchanged CPU archive.
+        require(not a.skia_gpu or (a.hwui and a.java_graphics),'The GPU profile requires the checked HWUI and Canvas profile')
+        if a.skia_gpu:
+            directory=Path(a.skia_gpu).resolve();g=read(directory/'report.json')
+            require(g['compiled'] and g['builder_sha256']==sha(ROOT/'scripts/framework-skia-gpu-windows-build.py') and g['graphics_source_report_sha256']==provenance and g['skia_cpu_report_sha256']==sha(Path(a.skia).resolve()/'report.json'),'Changed Skia GPU build profile')
+            row=g['static_archive'];file=directory/row['file'];require(file.is_file() and not file.is_symlink() and sha(file)==row['sha256'],'Changed Skia GPU archive');graphics.append(file)
+            report['skia_gpu_input']={'report_sha256':sha(directory/'report.json'),'archive':row};report['gpu_requested']=True
         sqlite_jni=None
         require(not a.sqlite or a.hwui,'SQLite requires the HWUI profile (its ICU headers and import library)')
         if a.sqlite:
@@ -197,6 +205,7 @@ def main():
             flags=flags[:3]+['-I',str(patched_hwui)]+flags[3:]
         if a.java_graphics:
             flags.remove('-DANDRODOS_GEOMETRY_ONLY');flags+=['-DANDRODOS_JAVA_CANVAS']
+        if a.skia_gpu:flags+=['-DANDRODOS_GPU']
         if a.java_images:flags+=['-DANDRODOS_JAVA_IMAGES']
         if a.java_fonts:flags+=['-DANDRODOS_JAVA_FONTS']
         if a.system_fonts:flags+=['-DANDRODOS_SYSTEM_FONTS']
@@ -226,6 +235,10 @@ def main():
             entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['graphics_check.cpp','geometry_check.cpp']]
             entries += [('geometry/'+name,geometry/name) for name in ['Graphics.cpp','android_graphics_Matrix.cpp']]
         if a.hwui:entries.append(('windows/hwui_check.cpp',ROOT/'art/framework/windows/hwui_check.cpp'))
+        if a.skia_gpu:
+            for name in ['gpu_check.cpp','gpu_present.cpp']:
+                entries.append(('windows/'+name,ROOT/'art/framework/windows'/name))
+                entry_flags['windows/'+name]=flags+['-DSK_GANESH','-DSK_GL','-UNOGDI','-UNOUSER']
         if a.java_graphics:
             entries += [('canvas/'+name,geometry/name) for name in ['Bitmap.cpp','android_graphics_Canvas.cpp','Paint.cpp','android_graphics_ColorSpace.cpp','Gainmap.cpp','HardwareBufferHelpers.cpp','CreateJavaOutputStreamAdaptor.cpp','android_nio_utils.cpp','Utils.cpp']]
             entries += [('LightRefBase.cpp',build/'dex/source/system/core/libutils/LightRefBase.cpp'),('windows/canvas_check.cpp',ROOT/'art/framework/windows/canvas_check.cpp')]

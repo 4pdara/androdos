@@ -21,6 +21,7 @@
 #undef NOGDI
 #include <windows.h>
 #include <jni.h>
+#include "framework_gpu.h"
 #include <nativehelper/jni_macros.h>
 #include <algorithm>
 #include <atomic>
@@ -44,7 +45,11 @@ bool AndroDosInputSendFocus(AndroDosInputTarget*,bool);
 bool AndroDosInputSendMouse(AndroDosInputTarget*,int32_t,int32_t,int64_t,int64_t,float,float,float,float);
 bool AndroDosInputSendKey(AndroDosInputTarget*,int32_t,int32_t,int32_t,int32_t,int32_t,int32_t,int64_t,int64_t);
 int64_t AndroDosUptimeNanos();
+// A5 GPU presentation (art/framework/GPU-HOST.md), provided by the resource
+// module (gpu_present.cpp) when ANDRODOS_GPU is set: each window's frames go
+// through an EGLSurface over its HWND (ANGLE, Direct3D 11) instead of GDI.
 namespace {
+std::atomic<const AndroDosGpuBridge*> gpu_bridge{nullptr};
 constexpr uint32_t kLayer=0x4c415952;        // 'LAYR'
 constexpr uint32_t kTransaction=0x54584e53;  // 'TXNS'
 constexpr uint32_t kQueue=0x42425120;        // 'BBQ '
@@ -750,7 +755,8 @@ struct CreateRequest{std::shared_ptr<LayerState> layer;std::wstring title;AndroD
 // window) and the server end of its input channel.
 struct WindowEntry{HWND window;std::shared_ptr<LayerState> layer;AndroDosInputTarget* input;int64_t down_time=0;bool pressed=false;wchar_t high_surrogate=0;
     int64_t key_down_time[256]{};int32_t key_repeat[256]{};bool hovering=false;int client_width=0,client_height=0;
-    std::vector<Child> children;AndroDosInputTarget* touch_target=nullptr;int touch_dx=0,touch_dy=0;};
+    std::vector<Child> children;AndroDosInputTarget* touch_target=nullptr;int touch_dx=0,touch_dy=0;
+    AndroDosGpuWindow* gpu=nullptr;};  // its EGL window surface (GPU presentation), if any
 // Typed text goes to the host input method (HostInputMethodManager.typed),
 // called from this thread attached to the VM for the call only.
 jclass ime_class=nullptr;jmethodID ime_typed=nullptr;
@@ -943,14 +949,18 @@ std::mutex painted_lock;std::vector<std::pair<HWND,std::shared_ptr<const Frame>>
 void paint_layer(HWND window,HDC dc,bool printing=false) {
     auto layer=layer_of(window);std::shared_ptr<const Frame> frame;
     if(layer){std::lock_guard<std::mutex> hold(compositor);frame=layer->buffer;}
-    (void)printing;
+    // A GPU window's pixels are only those its swap chain presents: GDI
+    // neither paints nor prints them.
+    auto* gpu_entry=entry_of(window);const auto* gpu=gpu_bridge.load();
+    AndroDosGpuWindow* gpu_window=gpu && gpu_entry?gpu_entry->gpu:nullptr;
+    if(gpu_window && printing)return;
     {
         std::lock_guard<std::mutex> hold(painted_lock);bool found=false;
         for(auto& entry:painted)if(entry.first==window){entry.second=frame;found=true;}
         if(!found)painted.emplace_back(window,frame);
     }
     RECT client{};GetClientRect(window,&client);
-    if(!frame || frame->pixels.empty()){FillRect(dc,&client,static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));return;}
+    if(!frame || frame->pixels.empty()){if(!gpu_window)FillRect(dc,&client,static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));return;}
     // Child windows (dialogs, popups) are composited over the activity's
     // frame, in order: dim behind, then their premultiplied pixels.
     struct Shown{std::shared_ptr<const Frame> frame;int x,y;jint flags;float dim;};std::vector<Shown> shown;
@@ -986,9 +996,11 @@ void paint_layer(HWND window,HDC dc,bool printing=false) {
         }
         BITMAPINFO composite{};composite.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);composite.bmiHeader.biWidth=width;
         composite.bmiHeader.biHeight=-height;composite.bmiHeader.biPlanes=1;composite.bmiHeader.biBitCount=32;composite.bmiHeader.biCompression=BI_RGB;
+        if(gpu_window){gpu->present(gpu_window,canvas.data(),width,height,width*4);return;}
         SetDIBitsToDevice(dc,0,0,width,height,0,0,0,height,canvas.data(),&composite,DIB_RGB_COLORS);
         return;
     }
+    if(gpu_window){gpu->present(gpu_window,frame->pixels.data(),frame->width,frame->height,frame->width*4);return;}
     BITMAPINFO info{};info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);info.bmiHeader.biWidth=frame->width;
     info.bmiHeader.biHeight=-frame->height;info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;info.bmiHeader.biCompression=BI_RGB;
     SetDIBitsToDevice(dc,0,0,frame->width,frame->height,0,0,0,frame->height,frame->pixels.data(),&info,DIB_RGB_COLORS);
@@ -1076,6 +1088,10 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
     case WM_MOUSEWHEEL:wheel(window,wparam,lparam,false);return 0;
     case WM_MOUSEHWHEEL:wheel(window,wparam,lparam,true);return 0;
     case kDestroyMessage:DestroyWindow(window);return 0;
+    case WM_DESTROY:
+        // The presenter releases the window's EGL surface while the HWND exists.
+        if(auto* entry=entry_of(window);entry && entry->gpu){gpu_bridge.load()->destroy(entry->gpu);entry->gpu=nullptr;}
+        break;
     case kFocusMessage:{
         // The window manager focuses its top window (or takes focus away):
         // the previously focused window loses input focus first.
@@ -1133,6 +1149,10 @@ DWORD WINAPI window_thread_main(void*) {
                     windows_on_thread().push_back(WindowEntry{window,request->layer,request->input});request->input=nullptr;
                     windows_on_thread().back().client_width=request->layer->width;windows_on_thread().back().client_height=request->layer->height;
                     request->layer->window=window;live_windows.fetch_add(1);request->window=window;
+                    if(const auto* gpu=gpu_bridge.load()) {
+                        windows_on_thread().back().gpu=gpu->create(window);
+                        std::fprintf(stderr,"ANDRODOS_GPU_WINDOW=%s\n",windows_on_thread().back().gpu?"egl-surface-requested":"cpu-fallback");std::fflush(stderr);
+                    }
                     // The client area is the display size even on a smaller desktop.
                     SetWindowPos(window,nullptr,0,0,bounds.right-bounds.left,bounds.bottom-bounds.top,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
                 }
@@ -1230,9 +1250,13 @@ jintArray compositor_read_window(JNIEnv* env,jclass,jobject surface_control) {
                 // A newer frame can be painted between PrintWindow and reading
                 // which frame was painted: retry until both agree.
                 // (Up to about a second: a slow desktop can take several paints.)
-                for(int attempt=0;attempt<60 && values[2]!=static_cast<jint>(frame->pixels.size());++attempt) {
+                // A GPU window is read from what the desktop composed (its swap
+                // chain), which its own print path does not paint, after the
+                // presenter thread has presented.
+                const bool gpu=gpu_bridge.load()!=nullptr;
+                for(int attempt=0;attempt<(gpu?180:60) && values[2]!=static_cast<jint>(frame->pixels.size());++attempt) {
                 if(attempt)Sleep(16);
-                if(PrintWindow(window,memory,PW_CLIENTONLY)) {
+                if(PrintWindow(window,memory,gpu?(PW_CLIENTONLY|0x2 /*PW_RENDERFULLCONTENT*/):PW_CLIENTONLY)) {
                     GdiFlush();
                     // Compare with the frame this paint used: a newer frame may
                     // have been committed since the snapshot above.
@@ -1246,6 +1270,7 @@ jintArray compositor_read_window(JNIEnv* env,jclass,jobject surface_control) {
                 }
                 }
                 SelectObject(memory,old);
+                if(gpu){std::fprintf(stderr,"ANDRODOS_GPU_WINDOW_READBACK=%d/%zu\n",values[2],frame->pixels.size());std::fflush(stderr);}
             }
             if(bitmap)DeleteObject(bitmap);
             if(memory)DeleteDC(memory);
@@ -1373,6 +1398,8 @@ jclass global_class(JNIEnv* env,const char* name) {
 
 // The resource module provides the software Canvas binding (HWUI lives there).
 void AndroDosSetSurfaceCanvasBridge(AndroDosCanvasBind bind){canvas_bind.store(bind);}
+// ... and, with ANDRODOS_GPU, the GPU window presenter (set before any window).
+void AndroDosSetGpuBridge(const AndroDosGpuBridge* bridge){gpu_bridge.store(bridge);}
 
 bool AndroDosRegisterFrameworkSurface(JNIEnv* env) {
     if(env->GetJavaVM(&vm)!=JNI_OK || !vm)return false;
@@ -1405,6 +1432,7 @@ void AndroDosShutdownFrameworkWindows() {
     PostThreadMessageW(window_thread.id,WM_QUIT,0,0);
     WaitForSingleObject(window_thread.thread,INFINITE);
     CloseHandle(window_thread.thread);CloseHandle(window_thread.ready);window_thread=WindowThread{};
+    if(const auto* gpu=gpu_bridge.load())gpu->shutdown();
 }
 
 bool AndroDosRegisterHostCompositor(JNIEnv* env) {

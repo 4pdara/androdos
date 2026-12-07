@@ -578,6 +578,12 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         // value 1 from the controller is forwarded; product runs omit it.
         wchar_t check[2]{};
         if (GetEnvironmentVariableW(L"ANDRODOS_CHECK_JNI", check, 2) == 1 && check[0] == L'1') entries.push_back(L"ANDRODOS_CHECK_JNI=1");
+        // A5 GPU path: only the exact values 1 (default adapter, WARP
+        // fallback) or warp, and only with the resource JNI that uses them.
+        wchar_t gpu[8]{};
+        const auto gpu_length = GetEnvironmentVariableW(L"ANDRODOS_GPU", gpu, 8);
+        if (resources && gpu_length == 1 && gpu[0] == L'1') entries.push_back(L"ANDRODOS_GPU=1");
+        else if (resources && gpu_length == 4 && std::wstring(gpu, 4) == L"warp") entries.push_back(L"ANDRODOS_GPU=warp");
     }
     // Only the native positive control receives this synthetic value. Never
     // copy the controller's full environment into a guest process.
@@ -860,6 +866,15 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
             const auto target = runtime / L"etc/security/cacerts" / name;
             stage_palette_component(item.path(), target, "CA certificate", 64 * 1024);
             set_acl(target, user, {app}, false, false);
+        }
+    }
+    // A5 GPU path (art/framework/GPU-HOST.md): ANGLE's libEGL and libGLESv2,
+    // built from the pinned Chromium source, beside the resource provider that
+    // loads them (only with ANDRODOS_GPU). They load D3D11/DXGI from System32.
+    if (resource_probe && fs::is_regular_file(source / L"libEGL.dll") && fs::is_regular_file(source / L"libGLESv2.dll")) {
+        for (const auto& relative : {L"libEGL.dll", L"libGLESv2.dll"}) {
+            stage_palette_component(source / relative, runtime / relative, "ANGLE", 32 * 1024 * 1024);
+            set_acl(runtime / relative, user, {app}, false, false);
         }
     }
     // Conscrypt's JNI (original BoringSSL and libjavacrypto, built by

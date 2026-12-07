@@ -311,6 +311,7 @@ def main():
     p.add_argument('--resource-fixture')
     p.add_argument('--bionic',help='bionic-libm-build.py output (original libm.so, compared with Google\'s; bionic-libz-build.py\'s libz.so in its libz/)')
     p.add_argument('--host-build',required=True,help='framework-host-build.py output (AndroDos host services jar)')
+    p.add_argument('--angle',help='angle-windows-build.py output (A5 GPU path: libEGL/libGLESv2 from the pinned ANGLE source)')
     a=p.parse_args();require(platform.system()=='Windows' and platform.machine().lower() in ['amd64','x86_64'],'Actual Windows x64 required')
     engine=Path(a.engine).resolve();native=Path(a.native_build).resolve();framework=Path(a.framework).resolve();fixture=Path(a.fixtures).resolve();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
     result={'passed':False,'component_probe':True,'ui_verified':False,'ordinary_apk_supported':False,'windows':platform.platform(),'cases':[]}
@@ -343,6 +344,7 @@ def main():
                 result['render_node_jni_audited']=bool(resource_report.get('render_node_requested'))
                 require(audit['framework_build_report_sha256']==sha(framework/'report.json'),'Mixed Framework classes and Canvas bridge audit')
             result['native_hwui_raster_requested']=bool(resource_report.get('hwui_inputs'))
+            result['gpu_requested']=bool(resource_report.get('gpu_requested'))
             result['native_cpu_raster_requested']=bool(resource_report.get('graphics_inputs'))
             provider=ctypes.WinDLL(str(resource_dll),winmode=0x100|0x800)
             register=provider.AndroDosRegisterFrameworkResources;register.argtypes=[ctypes.c_void_p];register.restype=ctypes.c_int
@@ -374,6 +376,17 @@ def main():
                 result['system_bionic']=stage_system_bionic(native/'runtime/system',Path(a.bionic).resolve())
             result['resource_fixture_report_sha256']=sha(fixture/'report.json')
         result['apk_sha256']=sha(apk)
+        # A5 (art/framework/GPU-HOST.md): ANGLE checked against its build report
+        # and the pinned lock, staged beside the resource provider for the GPU runs.
+        require(bool(a.angle)==bool(result.get('gpu_requested')),'The GPU profile and the ANGLE build go together')
+        if a.angle:
+            angle=Path(a.angle).resolve();angle_report=json.loads((angle/'report.json').read_text());lock=Path(__file__).resolve().parents[1]/'art/framework/angle-inputs.lock.json'
+            require(angle_report['built'] and angle_report['lock_sha256']==sha(lock) and angle_report['angle']==json.loads(lock.read_text())['angle'],'ANGLE must be built from the pinned lock')
+            outputs={row['file']:row['sha256'] for row in angle_report['outputs']}
+            for name in ['libEGL.dll','libGLESv2.dll']:
+                require(sha(angle/name)==outputs[name],'Changed ANGLE output: '+name);shutil.copyfile(angle/name,native/'runtime'/name)
+            result['angle']={'commit':angle_report['angle']['commit'],'build_report_sha256':sha(angle/'report.json'),'libEGL.dll':outputs['libEGL.dll'],'libGLESv2.dll':outputs['libGLESv2.dll']};save()
+        else:require(not (native/'runtime/libEGL.dll').exists() and not (native/'runtime/libGLESv2.dll').exists(),'Unverified ANGLE in runtime bundle')
         class Stats(ctypes.Structure):
             _fields_=[(n,ctypes.c_uint64) for n in ['version','appcontainer','vm_created','activity_class_resolved','apk_class_resolved','activity_constructed','lifecycle_called','ui_verified','vm_destroyed','failure_line','threads_left']]
         library=ctypes.WinDLL(str(native/'runtime/AndroDosArtVm.dll'),winmode=0x100|0x800)
@@ -435,6 +448,25 @@ def main():
                     require('ANDRODOS_FRAMEWORK_RESOURCE=original-binary-XML-launcher-manifest' in proc.stderr,'Missing actual binary-XML manifest parsing proof')
                     require('ANDRODOS_FRAMEWORK_RESOURCE=Resources-English-Hebrew-format-and-theme' in proc.stderr,'Missing actual managed Resources locale/format/theme proof')
                 result['proof']=proof
+                require('ANDRODOS_FRAMEWORK_GPU=' not in proc.stderr and 'ANDRODOS_GPU_' not in proc.stderr,'The default run must stay on the CPU path')
+        if a.angle:
+            # The same contained component run with the GPU switch on (WARP):
+            # EGL on ANGLE's D3D11 backend and Skia Ganesh GL pixels compared
+            # with the CPU raster of the same picture (gpu_check.cpp).
+            env=dict(os.environ,ANDRODOS_GPU='warp')
+            proc=subprocess.run(args,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=240,env=env)
+            (out/'gpu-check.stderr.log').write_text(proc.stderr,encoding='utf-8');(out/'gpu-check.stdout.log').write_text(proc.stdout,encoding='utf-8')
+            lines=[l for l in proc.stderr.splitlines() if l.startswith(('ANDRODOS_GPU','ANDRODOS_FRAMEWORK_GPU'))]
+            gpu={'exit':proc.returncode,'lines':lines}
+            for l in lines:
+                key,_,value=l.partition('=')
+                if key in ('ANDRODOS_GPU_RENDERER','ANDRODOS_GPU_EGL','ANDRODOS_GPU_GL','ANDRODOS_GPU_ADAPTER','ANDRODOS_GPU_COMPARE'):gpu[key[len('ANDRODOS_GPU_'):].lower()]=value
+            result['gpu_check']=gpu;save()
+            print(json.dumps({'gpu_check':gpu}),flush=True)
+            require(proc.returncode==0 and 'ANDRODOS_FRAMEWORK_GPU=ANGLE-EGL-D3D11-pbuffer-Skia-Ganesh-GL-pixels-match-CPU' in proc.stderr,'GPU check failed in the AppContainer')
+            require(gpu.get('egl','').startswith('d3d11-warp|') and 'Microsoft Basic Render Driver' in gpu.get('adapter',''),'GPU check did not run on D3D11 WARP')
+            require(json.loads(proc.stdout)['appcontainer']==1,'GPU check left the AppContainer')
+            result['gpu_pbuffer_skia_verified']=True;save()
         if a.resources_build:
             # A1 steps 3-4 (art/framework/ACTIVITY-HOST.md): the original
             # ActivityThread launches the signed ResourceActivity through the host
@@ -481,6 +513,7 @@ def main():
             result['window_host']=window;save()
             print(json.dumps({'window_host':window}),flush=True)
             require(proc.returncode==0,'Window host run failed')
+            require('ANDRODOS_GPU' not in proc.stderr,'The default window run must stay on the CPU path')
             for marker in ['Original-ActivityThread-attached','Main-Looper-finished','Original-lifecycle-and-context-checked','Original-window-first-frame-drawn','Original-window-click-handled','Original-window-Hebrew-text-typed',
                            'Original-window-keys-handled','Original-window-resized','Original-window-hover-and-wheel',
                            'Original-window-closed','Original-window-UI-verified','Framework-threads-quit']:
@@ -496,6 +529,43 @@ def main():
             # A2: the window host verified drawing, click, Hebrew text, keys,
             # resize, hover/wheel and close for the signed APK (above).
             result['window_click_verified']=True;result['ui_verified']=True;save()
+            if a.angle:
+                # A5 (art/framework/GPU-HOST.md): the same window gate with the GPU
+                # switch on (WARP). The compositor gives the window an EGLSurface
+                # over its HWND and presents every frame through ANGLE's D3D11
+                # swap chain on its presenter thread; readWindow reads what the
+                # desktop composed (PrintWindow PW_RENDERFULLCONTENT; the GDI
+                # print path paints nothing for a GPU window) and must equal the
+                # layer's frame pixel for pixel. Click, text, keys, resize,
+                # hover/wheel and close must all still pass.
+                env=dict(os.environ,ANDRODOS_ACTIVITY_HOST='2',ANDRODOS_GPU='warp')
+                proc=subprocess.run(args,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=300,env=env)
+                gpu_window={'exit':proc.returncode,'lines':[l for l in proc.stderr.splitlines() if l.startswith(('ANDRODOS_ACTIVITY_STAGE','ANDRODOS_ACTIVITY_RESULT','ANDRODOS_GPU'))]}
+                gpu_bitmaps=[l.split('=',1)[1] for l in proc.stderr.splitlines() if l.startswith('ANDRODOS_WINDOW_FRAME_BMP=')]
+                for name,encoded in zip(['gpu-window-first-frame.bmp','gpu-window-after-click.bmp','gpu-window-after-typing.bmp','gpu-window-after-keys.bmp'],gpu_bitmaps):
+                    frame=base64.b64decode(encoded,validate=True)
+                    if frame[:2]==b'BM':(out/name).write_bytes(frame);gpu_window[name]=hashlib.sha256(frame).hexdigest()
+                (out/'gpu-window-host.stderr.log').write_text('\n'.join(l for l in proc.stderr.splitlines() if not l.startswith('ANDRODOS_WINDOW_FRAME_BMP='))+'\n',encoding='utf-8')
+                (out/'gpu-window-host.stdout.log').write_text(proc.stdout,encoding='utf-8')
+                readbacks=[l.split('=',1)[1] for l in proc.stderr.splitlines() if l.startswith('ANDRODOS_GPU_WINDOW_READBACK=')]
+                gpu_window['readbacks']=readbacks
+                presenter=[l.split('=',1)[1] for l in proc.stderr.splitlines() if l.startswith('ANDRODOS_GPU_PRESENTER=')]
+                gpu_window['presenter']=presenter[0] if presenter else None
+                result['gpu_window_host']=gpu_window;save()
+                print(json.dumps({'gpu_window_host':gpu_window}),flush=True)
+                require(proc.returncode==0,'GPU window host run failed')
+                for marker in ['Original-window-first-frame-drawn','Original-window-click-handled','Original-window-Hebrew-text-typed','Original-window-keys-handled',
+                               'Original-window-resized','Original-window-hover-and-wheel','Original-window-closed','Original-window-UI-verified','Framework-threads-quit']:
+                    require('ANDRODOS_ACTIVITY_STAGE='+marker in proc.stderr,'Missing GPU window host stage: '+marker)
+                require('ANDRODOS_GPU_BRIDGE=installed' in proc.stderr and 'ANDRODOS_GPU_FALLBACK' not in proc.stderr and 'ANDRODOS_GPU_WINDOW=cpu-fallback' not in proc.stderr,'GPU presentation fell back to the CPU path')
+                require(gpu_window['presenter'] and gpu_window['presenter'].startswith('d3d11-warp|Microsoft Basic Render Driver'),'GPU presenter not on D3D11 WARP')
+                require('ANDRODOS_GPU_WINDOW_SURFACE=created' in proc.stderr and 'ANDRODOS_GPU_WINDOW_FIRST_PRESENT=' in proc.stderr,'No EGL window surface presented')
+                require(readbacks and all(r.split('/')[0]==r.split('/')[1] for r in readbacks),'GPU-presented window pixels differ from the frame')
+                require('ANDRODOS_GPU_SWAP_ERROR' not in proc.stderr and 'ANDRODOS_GPU_WINDOW_SURFACE_ERROR' not in proc.stderr,'EGL presentation error')
+                require(gpu_window.get('gpu-window-first-frame.bmp')==window.get('window-first-frame.bmp'),'The GPU run drew a different first frame than the CPU run')
+                gpu_proof=json.loads(proc.stdout)
+                require(gpu_proof['ui_verified'] is True and gpu_proof['appcontainer']==1 and gpu_proof['host_read']==gpu_proof['peer_read']==-5,'GPU window run not verified in the AppContainer')
+                result['gpu_window_presentation_verified']=True;save()
             # A3: the app runs twice in one AppContainer profile over the same
             # data directory; the first run's click saves state (SharedPreferences
             # and a private file), the second must show it through the app's own
@@ -518,5 +588,7 @@ def main():
     except BaseException as e:result['error']=str(e);raise
     finally:
         # Never leave unverified staged files that a later engine run would mount.
-        shutil.rmtree(native/'runtime/system',ignore_errors=True);save()
+        shutil.rmtree(native/'runtime/system',ignore_errors=True)
+        for name in ['libEGL.dll','libGLESv2.dll']:(native/'runtime'/name).unlink(missing_ok=True)
+        save()
 if __name__=='__main__':main()
