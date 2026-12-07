@@ -88,7 +88,9 @@ def main():
         manifest = json.loads((fixture / 'manifest.json').read_text())
         jar = fixture / 'compiled-fixture.jar'
         require(digest(jar) == manifest['jar']['sha256'], 'Changed compiled fixture jar')
-        require(digest(REPO / manifest['source']['file']) == manifest['source']['sha256'], 'Fixture source changed')
+        # A Windows checkout may turn the source's line ends into CRLF.
+        source = (REPO / manifest['source']['file']).read_bytes().replace(b'\r\n', b'\n')
+        require(hashlib.sha256(source).hexdigest() == manifest['source']['sha256'], 'Fixture source changed')
         result['fixture'] = manifest['jar']
 
         work = out / 'work'
