@@ -59,7 +59,7 @@
  void SkiaOpenGLPipeline::onContextDestroyed() {
 --- a/platform/host/renderthread/CacheManager.cpp
 +++ b/platform/host/renderthread/CacheManager.cpp
-@@ -16,10 +16,121 @@
+@@ -16,10 +16,122 @@
  
  #include "renderthread/CacheManager.h"
  
@@ -147,6 +147,7 @@
 +    if (mode >= TrimLevel::BACKGROUND) {
 +        mGrContext->freeGpuResources();
 +        SkGraphics::PurgeAllCaches();
++        mRenderThread.destroyRenderingContext();
 +    }
 +}
 +
@@ -181,7 +182,7 @@
  CacheManager::CacheManager(RenderThread& thread)
          : mRenderThread(thread), mMemoryPolicy(loadMemoryPolicy()) {}
  
-@@ -32,6 +143,7 @@
+@@ -32,6 +144,7 @@
  void CacheManager::trimCaches(CacheTrimLevel mode) {}
  
  void CacheManager::trimStaleResources() {}

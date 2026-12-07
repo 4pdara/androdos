@@ -27,3 +27,4 @@ const AndroDosNativeWindowBridge* AndroDosNativeWindowBridgeGet();
 // Set once the resource module registered HWUI's HardwareRenderer natives
 // (HostCompositor.hardwareRenderer: the activity host enables ThreadedRenderer).
 void AndroDosSetHardwareRendererInstalled(bool);
+bool AndroDosHardwareRendererInstalled();

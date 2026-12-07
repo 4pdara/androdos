@@ -30,6 +30,7 @@
 #include <string>
 #include "framework_gpu.h"
 #include "hwui_gpu.h"
+#include "renderthread/RenderProxy.h"
 #include "renderthread/RenderThread.h"
 
 namespace android {
@@ -135,6 +136,8 @@ bool window_post(ANativeWindow* window,const uint32_t* pixels,int width,int heig
     auto* w=host_window(window);return w && bridge->post(w->queue(),pixels,width,height)!=0;
 }
 bool on_render_thread(){return render_thread_id.load()==GetCurrentThreadId();}
+HANDLE display_released=nullptr;  // set by AndroDosHwuiGpuShutdown
+void display_terminated(){if(display_released)SetEvent(display_released);}
 }
 
 // libandroid_runtime's ANativeWindow_fromSurface: an acquired window, or null.
@@ -151,6 +154,19 @@ extern "C" int32_t ANativeWindow_setBuffersDataSpace(ANativeWindow* window,int32
     return native_window_set_buffers_data_space(window,static_cast<android_dataspace_t>(dataSpace));
 }
 
+// At process end (after DestroyJavaVM, before the window presenter stops):
+// HWUI's RenderThread releases its GL as for TRIM_MEMORY_COMPLETE
+// (CacheManager::trimMemory -> RenderThread::destroyRenderingContext ->
+// EglManager::destroy), so no ANGLE context or device is left current on it
+// while the process unloads ANGLE. Waits up to five seconds.
+extern "C" __declspec(dllexport) void AndroDosHwuiGpuShutdown() {
+    if(!bridge)return;
+    androdos_hwui::display_released=CreateEventW(nullptr,TRUE,FALSE,nullptr);
+    if(!androdos_hwui::display_released)return;
+    android::uirenderer::renderthread::RenderProxy::trimMemory(static_cast<int>(android::uirenderer::TrimLevel::COMPLETE));
+    const bool released=WaitForSingleObject(androdos_hwui::display_released,5000)==WAIT_OBJECT_0;
+    std::fprintf(stderr,"ANDRODOS_GPU_HWUI_SHUTDOWN=%s\n",released?"rendering-context-released":"rendering-context-kept");std::fflush(stderr);
+}
 extern "C" __declspec(dllexport) int AndroDosHwuiGpuInstall(JNIEnv* env,const AndroDosNativeWindowBridge* windows_bridge) {
     if(!env || !windows_bridge || bridge)return 0;
     std::string identity;

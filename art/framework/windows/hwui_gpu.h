@@ -15,4 +15,5 @@ bool on_render_thread();  // the calling thread is HWUI's RenderThread
 // hwui_egl.cpp: the EGL display, a context and a surface work (identity: the
 // D3D11 device, adapter and GL renderer).
 bool egl_check(std::string& identity);
+void display_terminated();  // hwui_window.cpp: HWUI's EglManager released its display
 }

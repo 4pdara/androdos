@@ -24,6 +24,14 @@ void AndroDosShutdownFrameworkWindows();
 // A5: with ANDRODOS_GPU, windows present through the resource module's EGL
 // presenter (gpu_present.cpp); without it, or if the module has none, the
 // compositor keeps its GDI (CPU) presentation.
+// HWUI's GPU renderer, when installed: released before the presenter stops.
+using HwuiShutdown=void (*)();
+static HwuiShutdown hwui_shutdown=nullptr;
+static void shutdown_hwui_gpu() {
+    if(!hwui_shutdown)return;
+    std::fputs("ANDRODOS_GPU_HWUI_SHUTDOWN=vm-destroyed\n",stderr);std::fflush(stderr);
+    hwui_shutdown();hwui_shutdown=nullptr;
+}
 static void install_gpu_bridge(HMODULE module,JNIEnv* env) {
     char mode[8]{};if(!GetEnvironmentVariableA("ANDRODOS_GPU",mode,sizeof(mode)))return;
     static AndroDosGpuBridge bridge{};
@@ -47,6 +55,7 @@ static void install_gpu_bridge(HMODULE module,JNIEnv* env) {
     const bool hwui=install && install(env,AndroDosNativeWindowBridgeGet())==1 && !env->ExceptionCheck();
     if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();}
     AndroDosSetHardwareRendererInstalled(hwui);
+    if(hwui)hwui_shutdown=reinterpret_cast<HwuiShutdown>(GetProcAddress(module,"AndroDosHwuiGpuShutdown"));
     std::fputs(hwui?"ANDRODOS_GPU_HWUI=installed\n":"ANDRODOS_GPU_HWUI=cpu-fallback\n",stderr);std::fflush(stderr);
 }
 
@@ -159,7 +168,9 @@ extern "C" __declspec(dllexport) int AndroDosArtVmFrameworkProbe(
     REQUIRE_PROBE(vm->DestroyJavaVM()==JNI_OK);stats->vm_destroyed=1;
     if(clear_resources)clear_resources();
     AndroDosShutdownFrameworkQueues();
+    shutdown_hwui_gpu();
     AndroDosShutdownFrameworkWindows();
+    if(AndroDosHardwareRendererInstalled()){std::fputs("ANDRODOS_GPU_HWUI_SHUTDOWN=windows-closed\n",stderr);std::fflush(stderr);}
     JavaVM* found=nullptr;jsize count=-1;REQUIRE_PROBE(JNI_GetCreatedJavaVMs(&found,1,&count)==JNI_OK && count==0);
     return 0;
 #undef REQUIRE_PROBE
@@ -265,7 +276,9 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
     REQUIRE_APP(vm->DestroyJavaVM()==JNI_OK);stats->vm_destroyed=1;
     clear_resources();
     AndroDosShutdownFrameworkQueues();
+    shutdown_hwui_gpu();
     AndroDosShutdownFrameworkWindows();
+    if(AndroDosHardwareRendererInstalled()){std::fputs("ANDRODOS_GPU_HWUI_SHUTDOWN=windows-closed\n",stderr);std::fflush(stderr);}
     return 0;
 #undef REQUIRE_APP
 }

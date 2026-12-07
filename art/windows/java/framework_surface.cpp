@@ -1544,6 +1544,7 @@ void AndroDosSetGpuBridge(const AndroDosGpuBridge* bridge){gpu_bridge.store(brid
 // ... and, with ANDRODOS_GPU, HWUI's ANativeWindow over the queues (A5 milestone 2).
 const AndroDosNativeWindowBridge* AndroDosNativeWindowBridgeGet(){return &native_window_bridge;}
 void AndroDosSetHardwareRendererInstalled(bool installed){hardware_renderer.store(installed);}
+bool AndroDosHardwareRendererInstalled(){return hardware_renderer.load();}
 
 bool AndroDosRegisterFrameworkSurface(JNIEnv* env) {
     if(env->GetJavaVM(&vm)!=JNI_OK || !vm)return false;

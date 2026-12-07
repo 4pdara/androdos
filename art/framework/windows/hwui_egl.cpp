@@ -231,7 +231,12 @@ EGLDisplay EGLAPIENTRY eglGetDisplay(EGLNativeDisplayType display) {
     return a->display;
 }
 EGLBoolean EGLAPIENTRY eglInitialize(EGLDisplay dpy,EGLint* major,EGLint* minor){auto* a=ready();return a?a->egl.initialize(dpy,major,minor):EGL_FALSE;}
-EGLBoolean EGLAPIENTRY eglTerminate(EGLDisplay dpy){auto* a=ready();return a?a->egl.terminate(dpy):EGL_FALSE;}
+EGLBoolean EGLAPIENTRY eglTerminate(EGLDisplay dpy) {
+    auto* a=ready();if(!a)return EGL_FALSE;
+    const EGLBoolean result=a->egl.terminate(dpy);
+    if(dpy==a->display)androdos_hwui::display_terminated();
+    return result;
+}
 const char* EGLAPIENTRY eglQueryString(EGLDisplay dpy,EGLint name) {
     auto* a=ready();if(!a)return nullptr;
     if(dpy==a->display && name==EGL_EXTENSIONS)return a->extensions.c_str();
