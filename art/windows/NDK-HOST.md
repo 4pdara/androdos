@@ -86,6 +86,18 @@ any library that needs libm (the subset remains the fallback). The original
 libc.so (237 syscall numbers, about 1,000 %fs accesses, the linker's private
 setup) is a time-boxed proof of concept next.
 
+**libm done** (run 47725813820 at dbc4ac2, Windows 2022 and 2025,
+`docs/validation/windows-original-libm-2026-12-07.json`):
+`scripts/bionic-libm-build.py` builds libm.so from the pinned AOSP sources
+(`art/framework/bionic-libm-inputs.lock.json`, NDK 30.0.16248370, output
+hash pinned); `scripts/bionic-libm-compare.py` runs 896,736 cases over all
+285 exported functions under Google's own linker64 and libc.so, once with
+Google's libm.so (CI only, never shipped) and once with ours: bit-identical
+in round-to-nearest (values and flags); 819 directed-rounding differences,
+each listed with a ULP bound. The engine stages it as
+`/system/lib64/libm.so` (pinned hash); the fixture's `libfixturemath.so`
+must return Google's exact bits for 26 functions in every product run.
+
 ## FS base on Windows (measured, 7 December 2026)
 
 Branch `ccr-c55602af-jrd5ji-research-fsbase`, run 47718794297, Windows 2022

@@ -1,0 +1,74 @@
+{
+  "run": 47725813820,
+  "commit": "dbc4ac2",
+  "date": "2026-12-07",
+  "step": "A4: the original bionic libm.so, built from AOSP source (android-16.0.0_r1, pinned NDK 30.0.16248370), staged by the engine as /system/lib64/libm.so (pinned hash) and used by app libraries inside the AppContainer",
+  "libm": {
+    "sha256": "c58dcc43c272fe6cc01b83796a2d4c25792330cdb890fa2af1e9622624d336c2",
+    "bytes": 247816,
+    "exported_symbols": 286,
+    "imports": [
+      "__cxa_finalize",
+      "__stack_chk_fail",
+      "isnanf",
+      "ldexp",
+      "memset"
+    ],
+    "dt_needed": [
+      "libc.so"
+    ]
+  },
+  "google_comparison": {
+    "passed": true,
+    "functions_tested": 285,
+    "cases": 896736,
+    "round_to_nearest": "all bit-identical (values and exception flags)",
+    "directed_rounding_value_differences": 819,
+    "flag_differences": 0,
+    "unexplained_differences": 0,
+    "note": "directed-rounding differences are listed with a ULP bound in art/framework/bionic-libm-compare-allowed.json (clang 20 vs 21; msun is not built with FENV_ACCESS); Google's binary is used in CI only, never shipped"
+  },
+  "fixture_expected": "sin=3fc22b9252dc614d cos=3fe87996529f9d93 tan=400cd11b1696e97e exp=3fa3da368521902d log=4002cf9dd4b12035 log10=40105db618083a9e pow=403dac93f32d18dd atan2=bff07c6c6947a6a8 cbrt=c00825b1b6bac03b hypot=4014e16fdacff937 sinh=3ff06c9ccd5b6af8 tanh=bfd8511573c242d6 expm1=3ee4f8bc681cdfb6 log1p=bfd6d3c324e13f4e erf=3fe0a7ef5c18edd2 lgamma=bfaccbf9f5ed0f20 signgam=-1 tgamma=40274371e7866c65 fmod=3ffb333333333358 asin=3fd585ff6e341c3e acosh=3ff6ce81ff1a70f3 sinf=bf07a358 expf=3e647c3c logf=3ffd9175 powf=42fa19d9 cosf=3f780aa5",
+  "hosts": {
+    "windows-2022": {
+      "product_runs": [
+        {
+          "run": 1,
+          "native_math": "sin=3fc22b9252dc614d cos=3fe87996529f9d93 tan=400cd11b1696e97e exp=3fa3da368521902d log=4002cf9dd4b12035 log10=40105db618083a9e pow=403dac93f32d18dd atan2=bff07c6c6947a6a8 cbrt=c00825b1b6bac03b hypot=4014e16fdacff937 sinh=3ff06c9ccd5b6af8 tanh=bfd8511573c242d6 expm1=3ee4f8bc681cdfb6 log1p=bfd6d3c324e13f4e erf=3fe0a7ef5c18edd2 lgamma=bfaccbf9f5ed0f20 signgam=-1 tgamma=40274371e7866c65 fmod=3ffb333333333358 asin=3fd585ff6e341c3e acosh=3ff6ce81ff1a70f3 sinf=bf07a358 expf=3e647c3c logf=3ffd9175 powf=42fa19d9 cosf=3f780aa5",
+          "libm_load": "ANDRODOS_APP_NATIVE loaded libm.so symbols=292 needed=1 canary_rewrites=179 fs_other=0 stubbed=0"
+        },
+        {
+          "run": 2,
+          "native_math": "sin=3fc22b9252dc614d cos=3fe87996529f9d93 tan=400cd11b1696e97e exp=3fa3da368521902d log=4002cf9dd4b12035 log10=40105db618083a9e pow=403dac93f32d18dd atan2=bff07c6c6947a6a8 cbrt=c00825b1b6bac03b hypot=4014e16fdacff937 sinh=3ff06c9ccd5b6af8 tanh=bfd8511573c242d6 expm1=3ee4f8bc681cdfb6 log1p=bfd6d3c324e13f4e erf=3fe0a7ef5c18edd2 lgamma=bfaccbf9f5ed0f20 signgam=-1 tgamma=40274371e7866c65 fmod=3ffb333333333358 asin=3fd585ff6e341c3e acosh=3ff6ce81ff1a70f3 sinf=bf07a358 expf=3e647c3c logf=3ffd9175 powf=42fa19d9 cosf=3f780aa5",
+          "libm_load": "ANDRODOS_APP_NATIVE loaded libm.so symbols=292 needed=1 canary_rewrites=179 fs_other=0 stubbed=0"
+        },
+        {
+          "run": 3,
+          "native_math": "sin=3fc22b9252dc614d cos=3fe87996529f9d93 tan=400cd11b1696e97e exp=3fa3da368521902d log=4002cf9dd4b12035 log10=40105db618083a9e pow=403dac93f32d18dd atan2=bff07c6c6947a6a8 cbrt=c00825b1b6bac03b hypot=4014e16fdacff937 sinh=3ff06c9ccd5b6af8 tanh=bfd8511573c242d6 expm1=3ee4f8bc681cdfb6 log1p=bfd6d3c324e13f4e erf=3fe0a7ef5c18edd2 lgamma=bfaccbf9f5ed0f20 signgam=-1 tgamma=40274371e7866c65 fmod=3ffb333333333358 asin=3fd585ff6e341c3e acosh=3ff6ce81ff1a70f3 sinf=bf07a358 expf=3e647c3c logf=3ffd9175 powf=42fa19d9 cosf=3f780aa5",
+          "libm_load": "ANDRODOS_APP_NATIVE loaded libm.so symbols=292 needed=1 canary_rewrites=179 fs_other=0 stubbed=0"
+        }
+      ],
+      "all_jobs": "success (Framework tests, product runs, Markor)"
+    },
+    "windows-2025": {
+      "product_runs": [
+        {
+          "run": 1,
+          "native_math": "sin=3fc22b9252dc614d cos=3fe87996529f9d93 tan=400cd11b1696e97e exp=3fa3da368521902d log=4002cf9dd4b12035 log10=40105db618083a9e pow=403dac93f32d18dd atan2=bff07c6c6947a6a8 cbrt=c00825b1b6bac03b hypot=4014e16fdacff937 sinh=3ff06c9ccd5b6af8 tanh=bfd8511573c242d6 expm1=3ee4f8bc681cdfb6 log1p=bfd6d3c324e13f4e erf=3fe0a7ef5c18edd2 lgamma=bfaccbf9f5ed0f20 signgam=-1 tgamma=40274371e7866c65 fmod=3ffb333333333358 asin=3fd585ff6e341c3e acosh=3ff6ce81ff1a70f3 sinf=bf07a358 expf=3e647c3c logf=3ffd9175 powf=42fa19d9 cosf=3f780aa5",
+          "libm_load": "ANDRODOS_APP_NATIVE loaded libm.so symbols=292 needed=1 canary_rewrites=179 fs_other=0 stubbed=0"
+        },
+        {
+          "run": 2,
+          "native_math": "sin=3fc22b9252dc614d cos=3fe87996529f9d93 tan=400cd11b1696e97e exp=3fa3da368521902d log=4002cf9dd4b12035 log10=40105db618083a9e pow=403dac93f32d18dd atan2=bff07c6c6947a6a8 cbrt=c00825b1b6bac03b hypot=4014e16fdacff937 sinh=3ff06c9ccd5b6af8 tanh=bfd8511573c242d6 expm1=3ee4f8bc681cdfb6 log1p=bfd6d3c324e13f4e erf=3fe0a7ef5c18edd2 lgamma=bfaccbf9f5ed0f20 signgam=-1 tgamma=40274371e7866c65 fmod=3ffb333333333358 asin=3fd585ff6e341c3e acosh=3ff6ce81ff1a70f3 sinf=bf07a358 expf=3e647c3c logf=3ffd9175 powf=42fa19d9 cosf=3f780aa5",
+          "libm_load": "ANDRODOS_APP_NATIVE loaded libm.so symbols=292 needed=1 canary_rewrites=179 fs_other=0 stubbed=0"
+        },
+        {
+          "run": 3,
+          "native_math": "sin=3fc22b9252dc614d cos=3fe87996529f9d93 tan=400cd11b1696e97e exp=3fa3da368521902d log=4002cf9dd4b12035 log10=40105db618083a9e pow=403dac93f32d18dd atan2=bff07c6c6947a6a8 cbrt=c00825b1b6bac03b hypot=4014e16fdacff937 sinh=3ff06c9ccd5b6af8 tanh=bfd8511573c242d6 expm1=3ee4f8bc681cdfb6 log1p=bfd6d3c324e13f4e erf=3fe0a7ef5c18edd2 lgamma=bfaccbf9f5ed0f20 signgam=-1 tgamma=40274371e7866c65 fmod=3ffb333333333358 asin=3fd585ff6e341c3e acosh=3ff6ce81ff1a70f3 sinf=bf07a358 expf=3e647c3c logf=3ffd9175 powf=42fa19d9 cosf=3f780aa5",
+          "libm_load": "ANDRODOS_APP_NATIVE loaded libm.so symbols=292 needed=1 canary_rewrites=179 fs_other=0 stubbed=0"
+        }
+      ],
+      "all_jobs": "success (Framework tests, product runs, Markor)"
+    }
+  }
+}

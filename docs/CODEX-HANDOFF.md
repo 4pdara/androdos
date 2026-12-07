@@ -210,6 +210,14 @@ setup. Do not reopen the direction without the owner.
   required by the product run. Research (owner-approved, separate
   branches): original bionic as ELF with a syscall layer, and whether
   Windows lets user mode set the FS base.
+- **Original libm** (run 47725813820 at dbc4ac2, both hosts,
+  `docs/validation/windows-original-libm-2026-12-07.json`): bionic libm.so
+  built from AOSP source with a pinned NDK, compared bit for bit with
+  Google's in CI (identical in round-to-nearest over 896,736 cases), staged
+  by the engine as /system/lib64/libm.so (pinned hash), required by the
+  product run (26 exact results). Next in A4: real apps (audit of 23 F-Droid
+  apps with x86_64 libraries: KeePassDroid, MetroVault and Silence need 0-2
+  more functions; Navit about 60 plus libz; messengers 150+).
 - **A6 plan** (`art/windows/A6-PERFORMANCE.md`, research branch
   `ccr-c55602af-jrd5ji-research-a6`): Thread* in TEB TLS slot 63
   (`%gs:0x1678`, measured as cheap as a reserved register and 30x cheaper
