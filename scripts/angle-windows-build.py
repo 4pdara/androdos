@@ -121,6 +121,14 @@ def main():
         pinned_sdk = "SDK_VERSION = '10.0.28000.0'"
         for name in ['build/vs_toolchain.py', 'build/toolchain/win/setup_toolchain.py']:
             replace(angle / name, pinned_sdk, f"SDK_VERSION = '{sdk}'", patches)
+        # //build defines NTDDI_VERSION=NTDDI_WIN11_BR, a name the older SDK
+        # does not define (NTDDI_VERSION would then test as 0): use the newest
+        # NTDDI_WIN* the installed SDK's sdkddkver.h defines.
+        ddk = (kits / 'Include' / sdk / 'shared' / 'sdkddkver.h').read_text(errors='replace')
+        names = re.findall(r'#define\s+(NTDDI_WIN\w+)\s+0x([0-9A-Fa-f]+)', ddk)
+        require(names, 'No NTDDI version in the SDK')
+        newest = max(names, key=lambda item: int(item[1], 16))[0]
+        replace(angle / 'build/config/win/BUILD.gn', '"NTDDI_VERSION=NTDDI_WIN11_BR"', f'"NTDDI_VERSION={newest}"', patches)
         if not (kits / 'Debuggers' / 'x64' / 'dbghelp.dll').is_file():
             replace(angle / 'build/vs_toolchain.py', "('dbghelp.dll', False)", "('dbghelp.dll', True)", patches)
         save()

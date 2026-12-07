@@ -1,7 +1,11 @@
 {
   "schema": 1,
   "purpose": "ANGLE (OpenGL ES over Direct3D 11) for the A5 HWUI GPU pipeline, built from source on a hosted Windows runner; libEGL.dll and libGLESv2.dll for Windows x64.",
-  "license": {"name": "BSD-3-Clause", "file": "LICENSE", "sha256": "bf4da21bd20bcfb5b60b7ecc67fa864a79be049e21d6178076887f178dd6c71a"},
+  "license": {
+    "name": "BSD-3-Clause",
+    "file": "LICENSE",
+    "sha256": "bf4da21bd20bcfb5b60b7ecc67fa864a79be049e21d6178076887f178dd6c71a"
+  },
   "angle": {
     "url": "https://chromium.googlesource.com/angle/angle.git",
     "branch": "chromium/8127",
@@ -12,7 +16,13 @@
     "url": "https://chromium.googlesource.com/chromium/tools/depot_tools.git",
     "commit": "d18cd705fdb3541d6ff3dd5202c1e0b30f7383fc"
   },
-  "skipped_dependencies": ["third_party/VK-GL-CTS/src", "third_party/SwiftShader", "tools/perf", "tools/skia_goldctl/win", "third_party/cherry"],
+  "skipped_dependencies": [
+    "third_party/VK-GL-CTS/src",
+    "third_party/SwiftShader",
+    "tools/perf",
+    "tools/skia_goldctl/win",
+    "third_party/cherry"
+  ],
   "gn_args": [
     "is_debug=false",
     "is_component_build=false",
@@ -31,8 +41,21 @@
     "angle_has_frame_capture=false",
     "build_angle_deqp_tests=false"
   ],
-  "targets": ["libEGL", "libGLESv2"],
-  "outputs": ["libEGL.dll", "libGLESv2.dll", "libEGL.dll.lib", "libGLESv2.dll.lib"],
-  "headers": ["include/EGL", "include/GLES2", "include/GLES3", "include/KHR"],
-  "build_config_patches": "The pinned Chromium //build hard-codes Windows SDK 10.0.28000.0, which hosted runners do not install. The builder replaces that version string with the newest installed SDK (at least 10.0.22621) and, if the SDK's Debugging Tools are absent, makes the dbghelp.dll copy optional. No ANGLE source file is changed; the report records every replacement."
+  "targets": [
+    "libEGL",
+    "libGLESv2"
+  ],
+  "outputs": [
+    "libEGL.dll",
+    "libGLESv2.dll",
+    "libEGL.dll.lib",
+    "libGLESv2.dll.lib"
+  ],
+  "headers": [
+    "include/EGL",
+    "include/GLES2",
+    "include/GLES3",
+    "include/KHR"
+  ],
+  "build_config_patches": "The pinned Chromium //build targets Windows SDK 10.0.28000.0, which hosted runners do not install. The builder replaces that SDK version string with the newest installed SDK (at least 10.0.22621), replaces NTDDI_VERSION=NTDDI_WIN11_BR (unknown to that SDK) with the newest NTDDI_WIN* the SDK defines and, if the SDK's Debugging Tools are absent, makes the dbghelp.dll copy optional. No ANGLE source file is changed; the report records every replacement."
 }
