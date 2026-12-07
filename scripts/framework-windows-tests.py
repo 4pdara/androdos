@@ -2,7 +2,7 @@
 
 A passing component probe still does not establish lifecycle, rendering or UI.
 """
-import os,shutil,argparse,base64,ctypes,hashlib,json,platform,subprocess,tempfile,threading,time,zipfile
+import os,shutil,argparse,base64,ctypes,hashlib,json,platform,struct,subprocess,tempfile,threading,time,zipfile
 from pathlib import Path
 
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -143,6 +143,37 @@ def keystore_files(directory,app_id):
     except Exception as error:row['master_unprotect_error']=str(error)
     return row
 
+def audio_tone_sha256():
+    """SHA-256 of the fixture's tone (AudioProbe.tone): computed here, independently of the app."""
+    data=bytearray()
+    for i in range(24000):
+        phase=i%100;left=(phase if phase<50 else 100-phase)*655-16375
+        data+=struct.pack('<hh',left,-(left//2) if left>=0 else (-left)//2)
+    return hashlib.sha256(bytes(data)).hexdigest()
+def audio_clip_sha256():
+    """SHA-256 of the fixture's static clip (AudioProbe.clip)."""
+    return hashlib.sha256(b''.join(struct.pack('<h',6000+i if (i//50)%2==0 else -6000-i) for i in range(4800))).hexdigest()
+def expected_audio_line():
+    return ('track=initialized play=playing written=24000 marker=24000 periods=5 main=true position=24000 timestamp=ok '
+            'music-active=true stopped=0 released=true focus=granted focus-changes=[-2, 1] abandon=granted volume=5/15 '
+            'rate=48000 frames-per-buffer=480 sha256=%s static=no-data/initialized static-written=4800 static-marker=4800 '
+            'static-position=4800 static-sha256=%s')%(audio_tone_sha256(),audio_clip_sha256())
+def audio_host_check(lines):
+    """The host audio server's own report (stderr): the bytes each track gave
+    the server and what the renderer received, compared with the tone."""
+    tone,clip=audio_tone_sha256(),audio_clip_sha256()
+    output=[l for l in lines if l.startswith('ANDRODOS_AUDIO_OUTPUT ')]
+    require(len(output)==1,'audio: expected one output line: %r'%lines)
+    fields=dict(x.split('=',1) for x in output[0].split()[1:])
+    require(fields['sink'] in ('wasapi','capture') and fields['rate']=='48000' and fields['channels']=='2','audio: unexpected output: %r'%output)
+    stream='ANDRODOS_AUDIO_TRACK id=1 rate=48000 channels=2 format=0x1 mode=stream frames=24000 sha256=%s '%tone
+    static='ANDRODOS_AUDIO_TRACK id=2 rate=44100 channels=1 format=0x1 mode=static frames=4800 sha256=%s '%clip
+    require(any(l.startswith(stream) for l in lines),'audio: the server did not receive the tone exactly: %r'%lines)
+    require(any(l.startswith(static) for l in lines),'audio: the server did not receive the static clip exactly: %r'%lines)
+    renders=[l for l in lines if l.startswith('ANDRODOS_AUDIO_RENDER ')]
+    require(renders and (' track_frames=24000 track_sha256=%s'%tone) in renders[0] and renders[0].startswith('ANDRODOS_AUDIO_RENDER sink=%s '%fields['sink']),
+        'audio: the renderer did not receive the tone unchanged: %r'%renders)
+    return {'sink':fields['sink'],'output':output[0],'renders':renders,'tone_sha256':tone,'clip_sha256':clip}
 def product_run(engine,runtime,apk,framework,out):
     """A3 product run: run-app runs the signed fixture APK interactively in its
     own persistent AppContainer profile and data directory. Three separate
@@ -164,7 +195,7 @@ def product_run(engine,runtime,apk,framework,out):
             # its own network check got in network.txt.
             internet=number>1;network=files/'network.txt'
             keystore=files/'keystore.txt'
-            for stale in [network,files/'paths.txt',files/'network-progress.txt',files/'native.txt',files/'native-cpp.txt',files/'native-math.txt',files/'native-zlib.txt',files/'alarm.txt',files/'rendernode.txt',files/'service.txt',keystore,files/'keystore-progress.txt']:
+            for stale in [network,files/'paths.txt',files/'network-progress.txt',files/'native.txt',files/'native-cpp.txt',files/'native-math.txt',files/'native-zlib.txt',files/'alarm.txt',files/'rendernode.txt',files/'service.txt',keystore,files/'keystore-progress.txt',files/'audio.txt']:
                 if stale.exists():stale.unlink()
             started=time.time()
             # The fixture's runs keep JNI checking on (CheckJNI caught the
@@ -194,6 +225,10 @@ def product_run(engine,runtime,apk,framework,out):
                 # AndroidKeyStore (keystore.txt): written once all its checks ran.
                 end=time.time()+90
                 while time.time()<end and not keystore.exists():time.sleep(0.5)
+                time.sleep(0.5)
+                # Audio (audio.txt): written after both tracks were released.
+                end=time.time()+60
+                while time.time()<end and not (files/'audio.txt').exists():time.sleep(0.5)
                 time.sleep(0.5)
                 ui.close(h);proc.wait(timeout=180)
             except Exception as error:
@@ -226,7 +261,10 @@ def product_run(engine,runtime,apk,framework,out):
             # AndroidKeyStore through the original provider and the host keystore.
             record['keystore']=keystore.read_text(encoding='utf-8',errors='replace') if keystore.exists() else None
             keystore_progress=files/'keystore-progress.txt';record['keystore_progress']=keystore_progress.read_text(encoding='utf-8',errors='replace') if keystore_progress.exists() else None
+            # AudioTrack through the original JNI to the host audio server (MEDIA-HOST.md).
+            audio_result=files/'audio.txt';record['audio']=audio_result.read_text(encoding='utf-8',errors='replace') if audio_result.exists() else None
             stderr=output.get('stderr','');(out/('product-run-%d.stderr.log'%number)).write_text(stderr,encoding='utf-8')
+            record['audio_lines']=[l for l in stderr.splitlines() if l.startswith('ANDRODOS_AUDIO_')]
             if failure:
                 record['failure']=str(failure);record['stdout']=output.get('stdout','')[-4000:];record['stderr_tail']=stderr[-6000:]
                 print(json.dumps({'product_run':record},ensure_ascii=False),flush=True)
@@ -278,6 +316,14 @@ def product_run(engine,runtime,apk,framework,out):
             record['keystore_files']=keystore_files(root/app_id/'first/misc/keystore',app_id)
             require(record['keystore']==expected_keystore,'run %d: AndroidKeyStore result differs: %r (progress %r)'%(number,record['keystore'],record['keystore_progress']))
             require(record['keystore_files']['master_dpapi'] and record['keystore_files']['keys_sealed'],'run %d: keystore files not protected as required: %r'%(number,record['keystore_files']))
+            # Audio (art/framework/MEDIA-HOST.md): the app writes a known tone
+            # through android.media.AudioTrack (original Java and JNI); the host
+            # audio server must have consumed exactly those bytes and the
+            # renderer (WASAPI, or the capture sink where Windows has no audio
+            # endpoint) received them unchanged; position, marker and periodic
+            # callbacks, states, focus and volume behave as on Android.
+            require(record['audio']==expected_audio_line(),'run %d: AudioTrack result differs: %r'%(number,record['audio']))
+            record['audio_check']=audio_host_check(record['audio_lines'])
             require(record['native_math']==FIXTURE_MATH,'run %d: libm results differ from Google\'s libm.so: %r'%(number,record['native_math']))
             libm=[l for l in record['lines'] if l.startswith('ANDRODOS_APP_NATIVE loaded libm.so ')]
             require(libm and all(' stubbed=0' in l for l in libm),'run %d: the original libm.so was not loaded cleanly: %r'%(number,libm))

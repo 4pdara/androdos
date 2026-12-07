@@ -12,7 +12,7 @@ def require(v,m):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     for n in ['resources','sources','core-build','core-link','java-native','output']:p.add_argument('--'+n,required=True)
-    for n in ['skia','fonts','codecs','graphics-sources','hwui','minikin','hostgraphics','sqlite','skia_gpu']:p.add_argument('--'+n.replace('_','-'))
+    for n in ['skia','fonts','codecs','graphics-sources','hwui','minikin','hostgraphics','sqlite','skia_gpu','media']:p.add_argument('--'+n.replace('_','-'))
     p.add_argument('--system-fonts',action='store_true')
     p.add_argument('--java-fonts',action='store_true')
     p.add_argument('--java-images',action='store_true')
@@ -180,6 +180,26 @@ def main():
             for row in changes:row['compiled_sha256']=sha(sqlite_jni/row['file'])
             report['patches'].append({'patch_sha256':sha(patch),'files':changes});report['sqlite_requested']=True
             report['sqlite_source_report_sha256']=sha(sqlite/'report.json')
+        media=None;media_jni=None
+        require(not a.media or (a.sqlite and graphics),'The audio JNI requires the SQLite profile (its Parcel bridge) and the graphics link (COM)')
+        if a.media:
+            # Media host (art/framework/MEDIA-HOST.md): the original AudioTrack and
+            # AudioAttributes JNI (core/jni android_media_*) over the host
+            # AudioTrack and audio server (art/framework/windows/audio_*.cpp).
+            media=Path(a.media).resolve();g=read(media/'report.json')
+            require(g['verified'] and g['lock_sha256']==sha(ROOT/'art/framework/media-inputs.lock.json'),'Changed original audio sources')
+            for row in read(media/'source-manifest.json'):
+                file=media/row['file'];require(file.is_file() and not file.is_symlink() and sha(file)==row['sha256'],'Changed original audio input')
+            media_jni=out/'media-jni';shutil.copytree(media/'source/frameworks/base/core/jni',media_jni)
+            for header in sorted((media/'source/frameworks/base/media/jni').iterdir()):shutil.copyfile(header,media_jni/header.name)
+            patch=ROOT/'art/framework/windows-audio-jni.patch';members=re.findall(r'^--- a/(.+)$',patch.read_text(),re.M)
+            require(members==['android_media_AudioTrack.cpp','android_media_AudioAttributes.h'],'Unexpected audio patch members')
+            changes=[{'file':name,'original_sha256':sha(media_jni/name)} for name in members]
+            for mode in [['--dry-run'],[]]:
+                proc=subprocess.run(['patch','--batch','--fuzz=0','-p1',*mode,'-i',str(patch)],cwd=media_jni,capture_output=True,text=True,check=True);(out/('audio-patch-check.log' if mode else 'audio-patch.log')).write_text(proc.stdout+proc.stderr)
+            for row in changes:row['compiled_sha256']=sha(media_jni/row['file'])
+            report['patches'].append({'patch_sha256':sha(patch),'files':changes});report['media_requested']=True
+            report['media_source_report_sha256']=sha(media/'report.json')
         dirs=[ROOT/'art/windows/java',ROOT/'art/framework/windows',private,private/'include',resources/'source/androidfw/include',resources/'source/androidfw/include_pathutils',resources/'source/incfs/include',sources/'source/frameworks/native/include',build/'dex/source/libnativehelper/include_jni',native/'source/libnativehelper/include',native/'source/libnativehelper/include_platform_header_only',build/'dex/source/system/core/libutils/binder/include',build/'dex/source/system/core/libutils/include']
         flags=b['compiler_flags']+['-std=gnu++2b','-DSTATIC_ANDROIDFW_FOR_TOOLS','-DANDRODOS_ART_CRITICAL_JNI','-DANDRODOS_ANDROID_LIBCORE']
         # The JNI macros must come from the checked Windows bootstrap patch view.
@@ -228,6 +248,19 @@ def main():
             for name in ['android_database_CursorWindow.cpp','android_database_SQLiteCommon.cpp','android_database_SQLiteConnection.cpp','android_database_SQLiteDebug.cpp','android_database_SQLiteGlobal.cpp','android_database_SQLiteRawStatement.cpp','androidfw/CursorWindow.cpp']:
                 entry_flags['sqlite-jni/'+name.replace('/','_')]=flags[:3]+sqlite_dirs+flags[3:]
             entry_flags['windows/sqlite_runtime.cpp']=flags[:3]+sqlite_dirs+flags[3:]
+        if a.media:
+            # Stand-ins for the libaudioclient/libbinder headers the JNI includes
+            # (art/framework/windows/media) come first; the Parcel bridge is SQLite's.
+            av=media/'source/frameworks/av/media'
+            media_dirs=['-I',str(ROOT/'art/framework/windows/media'),'-I',str(ROOT/'art/framework/windows/sqlite'),'-I',str(media_jni),
+                        '-I',str(av/'libaudioclient/include'),'-I',str(av/'libaudioprocessing/include'),'-I',str(av/'libmediahelper/include'),
+                        '-I',str(media/'source/system/media/audio/include')]
+            flags+=['-DANDRODOS_MEDIA']
+            media_flags=flags[:3]+media_dirs+flags[3:]
+            for name in ['android_media_AudioTrack.cpp','android_media_AudioAttributes.cpp','android_media_AudioTrackCallback.cpp','android_media_DeviceCallback.cpp','AudioParameter.cpp']:
+                entry_flags['media-jni/'+name]=media_flags
+            for name in ['audio_track.cpp','audio_runtime.cpp']:entry_flags['windows/'+name]=media_flags
+            entry_flags['windows/audio_flinger.cpp']=media_flags+['-UNOGDI','-UNOUSER']  # COM and WASAPI headers
         entries=[('jni/'+name,private/name) for name in ['android_content_res_ApkAssets.cpp','android_util_AssetManager.cpp','android_util_StringBlock.cpp','android_util_XmlBlock.cpp']]
         entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['resource_runtime.cpp','resource_timers.cpp','resource_check.cpp','native_resource_check.cpp','manifest_check.cpp','resources_check.cpp','resource_diagnostics.cpp']]
         entries.append(('trace-host.cpp',build/'dex/source/system/core/libcutils/trace-host.cpp'))
@@ -265,6 +298,10 @@ def main():
             entries += [('sqlite/'+name,android_sqlite/name) for name in ['sqlite3_android.cpp','PhoneNumberUtils.cpp','OldPhoneNumberUtils.cpp']]
             entries += [('sqlite-jni/'+name.replace('/','_'),sqlite_jni/name) for name in ['android_database_CursorWindow.cpp','android_database_SQLiteCommon.cpp','android_database_SQLiteConnection.cpp','android_database_SQLiteDebug.cpp','android_database_SQLiteGlobal.cpp','android_database_SQLiteRawStatement.cpp','androidfw/CursorWindow.cpp']]
             entries.append(('windows/sqlite_runtime.cpp',ROOT/'art/framework/windows/sqlite_runtime.cpp'))
+        if a.media:
+            entries += [('media-jni/'+name,media_jni/name) for name in ['android_media_AudioTrack.cpp','android_media_AudioAttributes.cpp','android_media_AudioTrackCallback.cpp','android_media_DeviceCallback.cpp']]
+            entries.append(('media-jni/AudioParameter.cpp',media/'source/frameworks/av/media/libmediahelper/AudioParameter.cpp'))
+            entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['audio_track.cpp','audio_flinger.cpp','audio_runtime.cpp']]
         def compile(entry):
             name,path=entry;target=objects/(name.replace('/','_')+'.o');cmd=entry_flags.get(name,flags)+['-ferror-limit=5','-c',str(path),'-o',str(target)];proc=subprocess.run(cmd,capture_output=True,text=True,timeout=600);target.with_suffix('.log').write_text(proc.stdout+proc.stderr)
             row={'file':name,'source_sha256':sha(path),'exit':proc.returncode,'command':cmd,'errors':re.findall(r'(?:fatal )?error: (.*)',proc.stderr)[:5]}

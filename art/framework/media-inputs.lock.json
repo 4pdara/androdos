@@ -1,0 +1,163 @@
+{
+  "schema": 1,
+  "purpose": "Original audio client sources for the Windows media host (AudioTrack JNI over the host audio server); a source snapshot is not build or runtime proof.",
+  "archives": [
+    {
+      "project": "platform/system/media",
+      "commit": "f01e84b958fb6a887dc0e74e4b5ebd159f03860a",
+      "subdirectory": "audio/include",
+      "url": "https://android.googlesource.com/platform/system/media/+archive/f01e84b958fb6a887dc0e74e4b5ebd159f03860a/audio/include.tar.gz",
+      "tree_sha256": "bf463731e8bd2a791ebc0fba653fb93227938d8bee2aa82a9ddb7a9de88ceab6",
+      "destination": "system/media/audio/include",
+      "archive": "system-media-audio-include.tar.gz",
+      "observed_archive_sha256": "0b12448ca7450bc2bb9284bede80e5bfc450359e36ddf03fa75f400a12e30d77",
+      "max_archive_bytes": 33554432
+    }
+  ],
+  "files": [
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "core/jni/android_media_AudioTrack.cpp",
+      "destination": "frameworks/base/core/jni/android_media_AudioTrack.cpp",
+      "bytes": 66954,
+      "sha256": "f0b5ba06d0ba29182c62335b1f864e6f190041c996b1fce185ac8cf1354b1778"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "core/jni/android_media_AudioTrack.h",
+      "destination": "frameworks/base/core/jni/android_media_AudioTrack.h",
+      "bytes": 1005,
+      "sha256": "4a9d3181bd1f1a3b69c2f9f2211969df937d8733607be72232c1c1be2516a843"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "core/jni/android_media_AudioAttributes.cpp",
+      "destination": "frameworks/base/core/jni/android_media_AudioAttributes.cpp",
+      "bytes": 9590,
+      "sha256": "7e54b6e2173ba61a312bc4597c57d704a43f22d8c5e9d4c7d7cb7b92cf682fc4"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "core/jni/android_media_AudioAttributes.h",
+      "destination": "frameworks/base/core/jni/android_media_AudioAttributes.h",
+      "bytes": 2324,
+      "sha256": "a3dc21bb90e02775255525c86a04d8327aa79e6816ba9c14da3e362b6cfe4c79"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "core/jni/android_media_AudioErrors.h",
+      "destination": "frameworks/base/core/jni/android_media_AudioErrors.h",
+      "bytes": 1915,
+      "sha256": "1ed0ee27aed6e036586734d566128c6d1887601c2f48aedb60f6094422932fbe"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "core/jni/android_media_AudioFormat.h",
+      "destination": "frameworks/base/core/jni/android_media_AudioFormat.h",
+      "bytes": 11510,
+      "sha256": "20b3cd7b02bb94e0c089d9770dc46dd2eb907796bb7ee212c54a9ca95c8edd3a"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "core/jni/android_media_AudioTrackCallback.cpp",
+      "destination": "frameworks/base/core/jni/android_media_AudioTrackCallback.cpp",
+      "bytes": 3557,
+      "sha256": "a9331a00d936b84a531da38cbbd64252445adcfec17f7c66658ae4bbaddd3703"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "core/jni/android_media_AudioTrackCallback.h",
+      "destination": "frameworks/base/core/jni/android_media_AudioTrackCallback.h",
+      "bytes": 1721,
+      "sha256": "0f929f25504b79cdb99b3e3e31f19e0ad0b9c84647ddfaaf8132845a50514e62"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "core/jni/android_media_DeviceCallback.cpp",
+      "destination": "frameworks/base/core/jni/android_media_DeviceCallback.cpp",
+      "bytes": 2705,
+      "sha256": "8d4c88082a83ec4722e7f68846eabd0382848e5d44b3ed7b3a7c5c173e15bf96"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "core/jni/android_media_DeviceCallback.h",
+      "destination": "frameworks/base/core/jni/android_media_DeviceCallback.h",
+      "bytes": 1519,
+      "sha256": "6bbadcdb5dd066fb03c1c594f9dc2d330b9a020d4d6559c72c25549041e46b72"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "core/jni/android_media_JNIUtils.h",
+      "destination": "frameworks/base/core/jni/android_media_JNIUtils.h",
+      "bytes": 3403,
+      "sha256": "3112e6244d7222acd1d503a0c7e886fbf01a3d0692f62ee165a5652195c2561f"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "media/jni/android_media_MediaMetricsJNI.h",
+      "destination": "frameworks/base/media/jni/android_media_MediaMetricsJNI.h",
+      "bytes": 1186,
+      "sha256": "03944a7274cca837c30aa08d4ca7857e95a1e8d30f1d667868988cb52f17f743"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "media/jni/android_media_PlaybackParams.h",
+      "destination": "frameworks/base/media/jni/android_media_PlaybackParams.h",
+      "bytes": 4564,
+      "sha256": "3711831fd95bfb7935117f08181cc7157218faf5772e728873fc91a5ed91372f"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "media/jni/android_media_VolumeShaper.h",
+      "destination": "frameworks/base/media/jni/android_media_VolumeShaper.h",
+      "bytes": 9388,
+      "sha256": "a5ac815e1af19d821fc657d9034213e80ddd39d177abeee8a04361f8209362bf"
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "file": "media/libaudioclient/include/media/AudioTimestamp.h",
+      "destination": "frameworks/av/media/libaudioclient/include/media/AudioTimestamp.h",
+      "bytes": 6968,
+      "sha256": "afa81c4c94793e6492c7e60bc1eb7d2001f9492c5f540bef110cbeab96bba2a3"
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "file": "media/libaudioprocessing/include/media/AudioResamplerPublic.h",
+      "destination": "frameworks/av/media/libaudioprocessing/include/media/AudioResamplerPublic.h",
+      "bytes": 5765,
+      "sha256": "bfd7aa1b9e3400f1800d3bbc14038f07ed5ed92590ff6b4caa26d3d8c119416f"
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "file": "media/libmediahelper/include/media/AudioParameter.h",
+      "destination": "frameworks/av/media/libmediahelper/include/media/AudioParameter.h",
+      "bytes": 8505,
+      "sha256": "9d1c2184dc620755f797a3f275465669c2722d45e6b562f411e5588e3bf3ccaa"
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "file": "media/libmediahelper/AudioParameter.cpp",
+      "destination": "frameworks/av/media/libmediahelper/AudioParameter.cpp",
+      "bytes": 10369,
+      "sha256": "828d8ce967c85d2b11ffbd565eb3195829368a7346ad1e77213cae0d8daebc6f"
+    }
+  ]
+}

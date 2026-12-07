@@ -50,6 +50,9 @@ JNIEnv* AndroidRuntime::getJNIEnv() {
 #if defined(ANDRODOS_SQLITE)
 bool AndroDosRegisterSqlite(JNIEnv*);
 #endif
+#if defined(ANDRODOS_MEDIA)
+bool AndroDosRegisterAudio(JNIEnv*);
+#endif
 extern "C" __declspec(dllexport) int AndroDosRegisterFrameworkResources(JNIEnv* env) {
     if(!env || !contained())return 64;
     if(adr_system_mount::initialize())return 1;
@@ -79,6 +82,10 @@ extern "C" __declspec(dllexport) int AndroDosRegisterFrameworkResources(JNIEnv* 
 #if defined(ANDRODOS_SQLITE)
     // A3: original SQLite JNI (sqlite_runtime.cpp).
     if(!AndroDosRegisterSqlite(env))return 1;
+#endif
+#if defined(ANDRODOS_MEDIA)
+    // Media host: the original AudioTrack JNI over the host audio server (audio_runtime.cpp).
+    if(!AndroDosRegisterAudio(env))return 1;
 #endif
     return 0;
 }

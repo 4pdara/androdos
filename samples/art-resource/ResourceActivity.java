@@ -159,6 +159,22 @@ public final class ResourceActivity extends android.app.Activity {
         }, "keystore-check");
         keystoreCheck.setDaemon(true);
         keystoreCheck.start();
+        // Audio through android.media.AudioTrack and AudioManager: a known
+        // tone the host audio server must receive unchanged (audio.txt).
+        final android.content.Context appContext = this;
+        Thread audioCheck = new Thread(new Runnable() {
+            @Override public void run() {
+                String result;
+                try {
+                    result = AudioProbe.run(appContext);
+                } catch (Throwable t) {
+                    result = "error=" + t.getClass().getName() + ": " + t.getMessage();
+                }
+                AudioProbe.write(getFilesDir(), result);
+            }
+        }, "audio-check");
+        audioCheck.setDaemon(true);
+        audioCheck.start();
         // A7: the network as an app sees it, written to a private file: DNS
         // through InetAddress, a TCP connection through java.net.Socket, then
         // HTTPS through HttpsURLConnection (TLS and certificate checks).

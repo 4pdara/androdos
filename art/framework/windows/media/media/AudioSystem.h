@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 AndroDos contributors
+// AndroDos (Windows): the AudioSystem subset (frameworks/av libaudioclient
+// include/media/AudioSystem.h) that the original audio JNI and the host
+// AudioTrack use. On a device these calls ask AudioFlinger and the audio
+// policy service over Binder; here they answer from the host audio server
+// (audio_flinger.cpp), the in-process AudioFlinger for this app.
+#pragma once
+#include <string>
+#include <vector>
+#include <system/audio.h>
+#include <utils/Errors.h>
+#include <utils/RefBase.h>
+
+namespace android {
+
+// libaudiofoundation media/AudioContainers.h
+using DeviceIdVector = std::vector<audio_port_handle_t>;
+inline std::string toString(const DeviceIdVector& deviceIds) {
+    std::string result = "{";
+    for (size_t i = 0; i < deviceIds.size(); ++i) {
+        if (i) result += ", ";
+        result += std::to_string(deviceIds[i]);
+    }
+    return result + "}";
+}
+
+class AudioSystem {
+public:
+    class AudioDeviceCallback : public virtual RefBase {
+    public:
+        AudioDeviceCallback() {}
+        virtual ~AudioDeviceCallback() {}
+        virtual void onAudioDeviceUpdate(audio_io_handle_t audioIo, const DeviceIdVector& deviceIds) = 0;
+    };
+
+    // The host output (one mixed stream for every stream type).
+    static status_t getOutputSamplingRate(uint32_t* samplingRate, audio_stream_type_t stream);
+    static status_t getOutputFrameCount(size_t* frameCount, audio_stream_type_t stream);
+    static status_t getOutputLatency(uint32_t* latency, audio_stream_type_t stream);
+    // AudioSystem.cpp's formula (buffer depth covering the output latency).
+    static size_t calculateMinFrameCount(uint32_t afLatencyMs, uint32_t afFrameCount,
+                                         uint32_t afSampleRate, uint32_t sampleRate, float speed);
+    static audio_unique_id_t newAudioUniqueId(audio_unique_id_use_t use);
+    // True while a track of the stream type is playing (AudioSystem.isStreamActive).
+    static status_t isStreamActive(audio_stream_type_t stream, bool* state, uint32_t inPastMs);
+};
+
+}  // namespace android

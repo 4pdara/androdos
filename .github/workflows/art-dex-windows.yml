@@ -340,6 +340,9 @@ jobs:
         with:
           path: artifacts/framework-conscrypt-cache
           key: framework-conscrypt-originals-${{ hashFiles('art/framework/conscrypt-inputs.lock.json') }}
+      - name: Verify original audio client sources (AudioTrack JNI, system/media audio headers)
+        if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
+        run: python3 scripts/framework-native-sources.py --profile media --cache artifacts/framework-media-cache --output artifacts/windows-framework-media-sources
       - name: Verify original BoringSSL and the Conscrypt JNI
         if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
         run: python3 scripts/framework-native-sources.py --profile conscrypt --cache artifacts/framework-conscrypt-cache --output artifacts/windows-framework-conscrypt-sources
@@ -397,7 +400,7 @@ jobs:
       - name: Link the checked original resource provider
         if: github.event_name == 'workflow_dispatch' && inputs.resource_probe
         run: |
-          python3 scripts/framework-jni-windows-build.py --resources artifacts/windows-framework-resources --sources artifacts/windows-framework-native-sources --core-build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --java-native artifacts/windows-java-native --output artifacts/windows-framework-resource-jni --jobs 3 ${{ inputs.graphics_probe && '--graphics-sources artifacts/windows-framework-graphics-sources --skia artifacts/windows-framework-skia --fonts artifacts/windows-framework-fonts --codecs artifacts/windows-framework-codecs' || '' }} ${{ inputs.hwui_probe && '--hwui artifacts/windows-framework-hwui --minikin artifacts/windows-framework-minikin --hostgraphics artifacts/windows-framework-hostgraphics --sqlite artifacts/windows-framework-sqlite-sources' || '' }} ${{ inputs.canvas_probe && '--java-graphics --framework artifacts/windows-framework --skia-gpu artifacts/windows-framework-skia-gpu' || '' }} ${{ inputs.image_probe && '--java-images' || '' }} ${{ inputs.font_probe && '--java-fonts' || '' }} ${{ inputs.system_font_probe && '--system-fonts' || '' }}
+          python3 scripts/framework-jni-windows-build.py --resources artifacts/windows-framework-resources --sources artifacts/windows-framework-native-sources --core-build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --java-native artifacts/windows-java-native --output artifacts/windows-framework-resource-jni --jobs 3 ${{ inputs.graphics_probe && '--graphics-sources artifacts/windows-framework-graphics-sources --skia artifacts/windows-framework-skia --fonts artifacts/windows-framework-fonts --codecs artifacts/windows-framework-codecs' || '' }} ${{ inputs.hwui_probe && '--hwui artifacts/windows-framework-hwui --minikin artifacts/windows-framework-minikin --hostgraphics artifacts/windows-framework-hostgraphics --sqlite artifacts/windows-framework-sqlite-sources --media artifacts/windows-framework-media-sources' || '' }} ${{ inputs.canvas_probe && '--java-graphics --framework artifacts/windows-framework --skia-gpu artifacts/windows-framework-skia-gpu' || '' }} ${{ inputs.image_probe && '--java-images' || '' }} ${{ inputs.font_probe && '--java-fonts' || '' }} ${{ inputs.system_font_probe && '--system-fonts' || '' }}
           cp artifacts/windows-framework-resource-jni/runtime/AndroDosFrameworkResources.dll artifacts/windows-java-native/runtime/
           if [ -d artifacts/windows-framework-conscrypt-sources ]; then
             python3 scripts/conscrypt-windows-build.py --sources artifacts/windows-framework-conscrypt-sources --core-build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --java-native artifacts/windows-java-native --output artifacts/windows-conscrypt --jobs 3
@@ -707,6 +710,17 @@ jobs:
       - name: Run actual signed-APK Java through ART inside the engine AppContainer
         if: github.event_name == 'workflow_dispatch'
         run: python scripts/art-vm-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-java-results
+      - name: Start the Windows audio service where the image has it (hosted runners have no audio endpoint)
+        if: github.event_name == 'workflow_dispatch' && inputs.resource_probe
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $service = Get-Service -Name Audiosrv -ErrorAction SilentlyContinue
+          if ($service) {
+            Set-Service -Name Audiosrv -StartupType Manual -ErrorAction SilentlyContinue
+            Start-Service -Name Audiosrv -ErrorAction SilentlyContinue
+            Get-Service -Name Audiosrv,AudioEndpointBuilder -ErrorAction SilentlyContinue | Format-Table Name,Status,StartType
+          } else { Write-Output 'No Windows audio service on this image' }
       - name: Probe actual Framework Activity construction inside AppContainer
         if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
         run: python scripts/framework-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-framework-results --host-build artifacts/windows-framework-host ${{ inputs.resource_probe && '--resources-build artifacts/windows-framework-resource-jni --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic' || '' }} ${{ inputs.canvas_probe && '--angle artifacts/windows-angle' || '' }}
