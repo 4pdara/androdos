@@ -38,11 +38,26 @@ other runtime file).
 - Build-configuration replacements (recorded in the report, no ANGLE source
   change): the pinned Chromium `//build` requires Windows SDK 10.0.28000.0,
   which hosted runners do not install; the builder substitutes the newest
-  installed SDK (10.0.22621 or newer) in `build/vs_toolchain.py` and
-  `build/toolchain/win/setup_toolchain.py`, and makes the `dbghelp.dll` copy
-  optional if the SDK's debugging tools are absent. Text files are checked out
+  installed SDK (10.0.22621 or newer; 10.0.26100.0 on windows-2022) in
+  `build/vs_toolchain.py` and `build/toolchain/win/setup_toolchain.py`, and
+  replaces `NTDDI_VERSION=NTDDI_WIN11_BR` in `build/config/win/BUILD.gn`
+  (a name that SDK does not define, so `NTDDI_VERSION` tested as 0 and
+  `FILE_INFO_BY_HANDLE_CLASS` vanished) with the newest `NTDDI_WIN*` the SDK
+  defines (`NTDDI_WIN11_GE`). It would make the `dbghelp.dll` copy optional if
+  the SDK's debugging tools were absent (they are present). The `gclient sync`
+  is serial: parallel GCS downloads lost depot_tools' gsutil lock race. Text files are checked out
   with LF (ANGLE's `.gitattributes` is `text=auto`) so the pinned license hash
   holds.
+- Built in run 47813481821 (Chromium clang `llvmorg-24-init-14453-ge063be79-1`,
+  Visual Studio 17.14.45, image win22 20261129.381.1): `libEGL.dll`
+  `b364e9799bb3cc4ca977604f60bffa6e6736de294f554262fb8798b6f35f1145`,
+  `libGLESv2.dll`
+  `a7478ca97112504ca6a0e4a314a8848834d8bb693554e1973de3b47033d8525b`. Its
+  ctypes check (outside the AppContainer) cleared and read back a pbuffer on
+  `GL_RENDERER` = `ANGLE (Microsoft, Microsoft Basic Render Driver
+  (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11-10.0.20348.5756)`, `EGL_VERSION`
+  `1.5 (ANGLE 2.1.1 git hash: 97d92c69a273)`, OpenGL ES 3.0. Later runs restore
+  the same bytes from the cache.
 - License: BSD-3-Clause (`LICENSE`, sha256
   `bf4da21bd20bcfb5b60b7ecc67fa864a79be049e21d6178076887f178dd6c71a`), shipped
   next to the DLLs in the artifact.
