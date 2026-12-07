@@ -1,5 +1,7 @@
-# SPDX-License-Identifier: Apache-2.0
+﻿# SPDX-License-Identifier: Apache-2.0
 # AndroDos owner test: an app's data survives a real Windows restart.
+# Saved as UTF-8 with a byte-order mark: Windows PowerShell 5.1 reads a
+# script without one as the ANSI code page, which breaks the Hebrew text.
 #
 #   .\owner-reboot-test.ps1 before   # opens the test app: click its button, close the window
 #   (restart Windows)

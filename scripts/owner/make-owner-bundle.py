@@ -34,6 +34,7 @@ def main():
     (out/'apps').mkdir();shutil.copy2(apk,out/'apps/resource-fixture.apk')
     tests.stage_system_fonts(out/'runtime/system',apk);tests.stage_system_bionic(out/'runtime/system',Path(a.bionic).resolve())
     shutil.copy2(ROOT/'scripts/owner/owner-reboot-test.ps1',out/'owner-reboot-test.ps1')
+    require((out/'owner-reboot-test.ps1').read_bytes().startswith(b'\xef\xbb\xbf'),'The PowerShell script needs its UTF-8 byte-order mark (Windows PowerShell 5.1)')
     shutil.copy2(ROOT/'docs/OWNER-PC-TEST.md',out/'OWNER-PC-TEST.md')
     files=[{'file':f.relative_to(out).as_posix(),'bytes':f.stat().st_size,'sha256':sha(f)} for f in sorted(out.rglob('*')) if f.is_file()]
     (out/'bundle-manifest.json').write_text(json.dumps({'purpose':'AndroDos owner PC test bundle (not a release)','files':files},indent=2)+'\n')
