@@ -102,6 +102,19 @@ public final class ResourceActivity extends android.app.Activity {
                 } catch (java.io.IOException e) {
                     // Recorded only when the app can write its own files.
                 }
+                // zlib (libz.so): compression results, exact.
+                String zlib;
+                try {
+                    System.loadLibrary("fixturezlib");
+                    zlib = nativeZlib();
+                } catch (Throwable t) {
+                    zlib = "error=" + t.getClass().getName() + ": " + t.getMessage();
+                }
+                try (java.io.FileOutputStream out = openFileOutput("native-zlib.txt", MODE_PRIVATE)) {
+                    out.write(String.valueOf(zlib).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                } catch (java.io.IOException e) {
+                    // Recorded only when the app can write its own files.
+                }
                 // C++ through libc++_shared.so (threads, exceptions, streams).
                 String cpp;
                 try {
@@ -228,4 +241,5 @@ public final class ResourceActivity extends android.app.Activity {
     private static native String nativeCheck(String directory);
     private static native String nativeCpp();
     private static native String nativeMath();
+    private static native String nativeZlib();
 }

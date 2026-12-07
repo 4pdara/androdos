@@ -166,7 +166,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for n in ['engine','native-build','framework','output']:p.add_argument('--'+n,required=True)
     p.add_argument('--resource-fixture',required=True,help='The signed resource APK build (system fonts)')
-    p.add_argument('--bionic',required=True,help='bionic-libm-build.py output (original libm.so, compared with Google\'s)')
+    p.add_argument('--bionic',required=True,help='bionic-libm-build.py output (original libm.so, compared with Google\'s; bionic-libz-build.py\'s libz.so in its libz/)')
     p.add_argument('--lock',default=str(ROOT/'art/framework/app-probes.lock.json'))
     a=p.parse_args();require(platform.system()=='Windows' and platform.machine().lower() in ['amd64','x86_64'],'Actual Windows x64 required')
     engine=Path(a.engine).resolve();native=Path(a.native_build).resolve();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
@@ -189,8 +189,8 @@ def main():
     ui=tests.ProductRunUser()
     try:
         result['system_font_files']=tests.stage_system_fonts(system,font_apk)
-        require(a.bionic,'Real apps need the original libm.so (--bionic)')
-        result['system_libm']=tests.stage_system_libm(system,Path(a.bionic).resolve())
+        require(a.bionic,'Real apps need the original libm.so and libz.so (--bionic)')
+        result['system_bionic']=tests.stage_system_bionic(system,Path(a.bionic).resolve())
         for app in json.loads(Path(a.lock).read_text())['apps']:
             record=run(app,engine,native/'runtime',framework,out,ui);result['apps'].append(record);save()
             print(json.dumps({'app':record},ensure_ascii=False),flush=True)

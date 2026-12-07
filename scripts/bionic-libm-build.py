@@ -177,6 +177,117 @@ def run(argv,log=None,cwd=None):
     if r.returncode:raise RuntimeError('Command failed (%d): %s\n%s'%(r.returncode,' '.join(map(str,argv)),r.stdout[-6000:]))
     return r.stdout
 
+# ---------------------------------------------------------------- shared steps (libm, libz)
+def fetch_sources(profile,cache,work,lock_path):
+    """Pinned sources through framework-native-sources.py, verified by tree hash before anything reads them."""
+    run([sys.executable,ROOT/'scripts/framework-native-sources.py','--profile',profile,'--cache',cache,'--output',work/'sources'])
+    sources_report=json.loads((work/'sources/report.json').read_text());require(sources_report['verified'],'Pinned sources were not verified')
+    lock=json.loads(Path(lock_path).read_text())
+    inputs={'tag':lock['tag'],'archives':[{k:x[k] for k in ('project','commit','subdirectory','url','tree_sha256','observed_archive_sha256')} for x in lock['archives']],
+            'received_archives':sources_report['archives'],
+            'files':[{k:x[k] for k in ('project','commit','file','sha256')} for x in lock['files']],'verified_files':sources_report['files']}
+    return work/'sources/source',lock,inputs
+
+# Debug-info only flags are irrelevant without -g; the output is stripped like Soong's installed copy.
+DEBUG_ONLY={'-fdebug-default-version=5','-gsimple-template-names','-gz=zstd','-fcolor-diagnostics'}
+def soong_flags(src,implicit,debug=False):
+    """The global Soong flag tables from the pinned Go sources, for a device x86_64 module; each implicit
+    flag must occur literally in the pinned Soong file that adds it.  debug keeps the debug-info flags and
+    Soong's default -g (CommonGlobalCflags, CLANG_DEFAULT_DEBUG_LEVEL unset), for modules whose code
+    generation depends on debug info (afdo's flow-sensitive discriminators)."""
+    g=(src/'build/soong/cc/config/global.go').read_text();x=(src/'build/soong/cc/config/x86_64_device.go').read_text()
+    for flag,where,_ in implicit:require('"'+flag in (src/where).read_text(),'Implicit Soong flag not found in pinned source: '+flag)
+    f={'cstd':re.search(r'CStdVersion\s*=\s*"([^"]+)"',g).group(1),'cppstd':re.search(r'CppStdVersion\s*=\s*"([^"]+)"',g).group(1),
+       'common':[v for v in go_list(g,'commonGlobalCflags') if debug or v not in DEBUG_ONLY]+['-ftrivial-auto-var-init=zero']+(['-g'] if debug else []),
+       'device':go_list(g,'deviceGlobalCflags'),'x64':go_list(x,'x86_64Cflags')+['-D__BIONIC_DEPRECATED_PAGE_SIZE_MACRO'],
+       'arch_variant':go_map_entry(x,'x86_64ArchVariantCflags',''),'no_override':go_list(g,'noOverrideGlobalCflags'),
+       'external':go_list(g,'extraExternalCflags'),'no_override_external':go_list(g,'noOverrideExternalGlobalCflags')}
+    ld=go_list(g,'deviceGlobalLdflags')+go_list(g,'commonGlobalLldflags')+go_list(x,'x86_64Ldflags')+['-Wl,-z,max-page-size=4096']
+    f['ld_global']=[v for v in ld if v!='-fuse-ld=lld']+['-fuse-ld=lld'];f['debug']=debug
+    return f
+SOONG_FLAGS_NOTE={'source':'build/soong cc/config/global.go and x86_64_device.go (pinned)','omitted_debug_only':sorted(DEBUG_ONLY),
+                  'ndk_substitutions':['--sysroot NDK headers replace -nostdlibinc + bionic/libc/include (header_libs libc_headers)',
+                                       '-nostdinc++ for stl: none (Soong uses -nostdlibinc)','-Wno-unknown-warning-option for flags newer than the NDK clang',
+                                       '-Wl,-z,max-page-size=4096 is Soong\'s default PRODUCT_MAX_PAGE_SIZE_SUPPORTED']}
+
+def ndk_toolchain(explicit,lock,api,compile_api=None):
+    """The pinned official NDK: clang for x86_64-linux-android<api>, its sysroot and compiler-rt builtins.
+    compile_api, when given, is the API level of the compiler's target triple (Soong compiles platform
+    modules for android10000, the future API level); api picks the NDK stubs and crt objects."""
+    ndk=ndk_root(explicit,lock['toolchain']['ndk_revision']);bins=ndk/'toolchains/llvm/prebuilt/linux-x86_64';sysroot=bins/'sysroot'
+    tc={'ndk':ndk,'clang':bins/'bin/clang','clangxx':bins/'bin/clang++','sysroot':sysroot,'libdir':sysroot/'usr/lib/x86_64-linux-android'/str(api),
+        'readelf':bins/'bin/llvm-readelf','strip':bins/'bin/llvm-strip','target':'--target=x86_64-linux-android%d'%api}
+    tc['compile_target']='--target=x86_64-linux-android%d'%(compile_api or api)
+    require(tc['libdir'].is_dir(),'NDK lacks API %d libraries'%api)
+    props=(ndk/'source.properties').read_text() if (ndk/'source.properties').exists() else ''
+    tc['builtins']=Path(run([tc['clang'],tc['target'],'--rtlib=compiler-rt','-print-libgcc-file-name']).strip());require(tc['builtins'].is_file(),'compiler-rt builtins missing')
+    tc['report']={'ndk':str(ndk),'ndk_revision':(re.search(r'Pkg.Revision\s*=\s*(\S+)',props) or [None,None])[1],
+                  'clang':str(tc['clang']),'clang_version':run([tc['clang'],'--version']).splitlines()[0],'sysroot':str(sysroot)}
+    require(tc['report']['ndk_revision']==lock['toolchain']['ndk_revision'],'NDK %s is not the pinned %s'%(tc['report']['ndk_revision'],lock['toolchain']['ndk_revision']))
+    return tc
+
+def compile_modules(resolved,src,work,f,tc,jobs_count,local_cflags=()):
+    """Compiles every source of the resolved modules as Soong would: global flags, include dirs, the
+    module's local flags (local_cflags first: Soong prepends the ones it adds from Go code), the
+    language standard, then the no-override flags. Returns (objects, module entries, commands)."""
+    # Soong compiles platform code with -nostdlibinc and bionic's own headers; with the NDK the sysroot
+    # supplies those libc headers, and -nostdinc++ keeps libc++ out exactly like stl: "none".
+    toolchain=[tc['compile_target'],'--sysroot='+str(tc['sysroot']),'-m64']+f['arch_variant']+f['x64']
+    objects=[];jobs=[];modules=[]
+    for m in resolved:
+        mp=m['properties'];mdir=src/m['module_dir'];third_party=m['module_dir'].startswith('external/')
+        includes=['-I'+str(mdir/d) for d in mp.get('local_include_dirs',[])]
+        for d in mp.get('include_dirs',[]):
+            # bionic/libc is listed for libm; nothing in libm includes from it beyond the public libc
+            # headers, which come from the NDK sysroot (only Android.bp is pinned from bionic/libc).
+            includes.append('-I'+str(src/d))
+        includes.append('-I'+str(mdir))
+        global_flags=toolchain+f['common']+f['device']+(f['external'] if third_party else [])+['-fPIC']+([] if third_party else ['-DANDROID_STRICT'])
+        # With debug info, paths relative to the source tree as in Soong (which compiles from the tree
+        # root and maps /proc/self/cwd away): the build ID covers the debug info, so the output must
+        # not depend on where the sources or the NDK are.
+        if f['debug']:global_flags=global_flags+['-fdebug-compilation-dir=.','-ffile-prefix-map=%s/='%src,'-ffile-prefix-map=%s/=ndk/'%tc['ndk']]
+        module_cflags=[]
+        for c in mp.get('cflags',[]):module_cflags+=c.split(' ',1) if c.startswith('-include ') else [c]
+        tail=f['no_override']+(f['no_override_external'] if third_party else [])+['-Wno-unknown-warning-option']
+        modules.append({'module':m['name'],'module_dir':m['module_dir'],'applied_layers':m['applied_layers'],'sources':len(m['srcs']),
+               'excluded_srcs':m['excluded_srcs'],'cflags':mp.get('cflags',[]),'local_include_dirs':mp.get('local_include_dirs',[]),
+               'include_dirs':mp.get('include_dirs',[]),'ldflags':mp.get('ldflags',[]),'whole_static_libs':mp.get('whole_static_libs',[]),
+               'header_libs':mp.get('header_libs',[]),'system_shared_libs':mp.get('system_shared_libs'),'stl':mp.get('stl'),'version_script':mp.get('version_script')})
+        for s in m['srcs']:
+            path=mdir/s;require(path.is_file(),'Missing Android.bp source '+s)
+            cxx=path.suffix in ('.cpp','.cc')
+            lang=['-std='+f['cppstd'],'-fno-rtti','-nostdinc++'] if cxx else ['-std='+f['cstd']]
+            obj=work/'objects'/m['module_dir']/(s+'.o');obj.parent.mkdir(parents=True,exist_ok=True)
+            jobs.append([tc['clangxx'] if cxx else tc['clang']]+global_flags+includes+list(local_cflags)+module_cflags+lang+tail+['-c',path,'-o',obj]);objects.append(obj)
+    def compile_one(argv):
+        obj=Path(argv[-1]);run(argv,log=str(obj)+'.log');return obj
+    with concurrent.futures.ThreadPoolExecutor(max(1,jobs_count)) as pool:list(pool.map(compile_one,jobs))
+    return objects,modules,[[str(v) for v in j] for j in jobs]
+
+def inspect_library(final,readelf,out):
+    """The dynamic view of a linked library (readelf.txt beside it): SONAME, DT_NEEDED, dynamic tags,
+    exports with their version nodes, imports and relocation types."""
+    dyn=run([readelf,'--dynamic','-W',final]);syms=run([readelf,'--dyn-syms','-W',final]);relocs=run([readelf,'--relocs','-W',final])
+    hdr=run([readelf,'--file-header','-W',final]);(out/'readelf.txt').write_text(hdr+dyn+syms+relocs)
+    require('X86-64' in hdr and 'ELF64' in hdr and 'DYN' in hdr,'Unexpected ELF header')
+    tags=sorted(set(re.findall(r'^\s*0x[0-9a-f]+\s+\(([A-Za-z0-9_]+)\)',dyn,re.M)))
+    exported=set();imported=set();versions={}
+    for line in syms.splitlines():
+        f=line.split()
+        if len(f)<8 or not f[0].rstrip(':').isdigit() or f[4] not in ('GLOBAL','WEAK'):continue
+        name=f[7];base=name.split('@')[0]
+        if f[6]=='UND':imported.add(base)
+        else:exported.add(base);versions[base]=name[len(base):].lstrip('@')
+    types=set(re.findall(r'\b(R_X86_64_[A-Z0-9_]+)\b',relocs))
+    relr='RELR' in tags or 'ANDROID_RELR' in tags or 'RELRSZ' in tags or '.relr.dyn' in relocs
+    if relr:types.add('R_X86_64_RELATIVE')  # RELR encodes only relative relocations
+    types=sorted(types)
+    require('TEXTREL' not in tags,'Text relocations present')
+    return {'needed':re.findall(r'\(NEEDED\)\s+Shared library: \[([^\]]+)\]',dyn),'soname':re.findall(r'\(SONAME\)\s+Library soname: \[([^\]]+)\]',dyn),
+            'tags':tags,'exported':exported,'imported':imported,'versions':versions,'types':types,'relr':relr,
+            'aps2':any(t in tags for t in ('ANDROID_RELA','ANDROID_RELASZ')),'unsupported':[t for t in types if t not in LOADER_RELOCATIONS]}
+
 def main():
     p=argparse.ArgumentParser(description=__doc__.split('\n')[0])
     p.add_argument('--output',required=True);p.add_argument('--cache',required=True)
@@ -190,13 +301,7 @@ def main():
     def save():(out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
     try:
         # 1. Pinned sources, verified by tree hash before anything reads them.
-        run([sys.executable,ROOT/'scripts/framework-native-sources.py','--profile','bionic-libm','--cache',a.cache,'--output',work/'sources'])
-        src=work/'sources/source';sources_report=json.loads((work/'sources/report.json').read_text())
-        require(sources_report['verified'],'Pinned sources were not verified')
-        lock=json.loads(LOCK.read_text())
-        report['inputs']={'tag':lock['tag'],'archives':[{k:x[k] for k in ('project','commit','subdirectory','url','tree_sha256','observed_archive_sha256')} for x in lock['archives']],
-                          'received_archives':sources_report['archives'],
-                          'files':[{k:x[k] for k in ('project','commit','file','sha256')} for x in lock['files']],'verified_files':sources_report['files']}
+        src,lock,report['inputs']=fetch_sources('bionic-libm',a.cache,work,LOCK)
 
         # 2. Blueprint: resolve libm and its whole_static_libs.
         bp=Blueprints();bp.load(src/'bionic/libm/Android.bp','bionic/libm');bp.load(src/'external/arm-optimized-routines/Android.bp','external/arm-optimized-routines')
@@ -219,102 +324,30 @@ def main():
         run([sys.executable,'-I',src/'bionic/tools/generate-version-script.py',cmd[2],src/'bionic/libm'/gen['srcs'][0],version_script])
         map_symbols=re.findall(r'^\s*([A-Za-z_][A-Za-z0-9_]*);',version_script.read_text(),re.M)
 
-        # 4. Soong flags from the pinned Go tables.
-        g=(src/'build/soong/cc/config/global.go').read_text();x=(src/'build/soong/cc/config/x86_64_device.go').read_text()
-        for flag,where,_ in IMPLICIT_COMPILE+IMPLICIT_LINK:require('"'+flag in (src/where).read_text(),'Implicit Soong flag not found in pinned source: '+flag)
-        cstd=re.search(r'CStdVersion\s*=\s*"([^"]+)"',g).group(1);cppstd=re.search(r'CppStdVersion\s*=\s*"([^"]+)"',g).group(1)
-        # Debug-info only flags are irrelevant without -g; the output is stripped like Soong's installed copy.
-        debug_only={'-fdebug-default-version=5','-gsimple-template-names','-gz=zstd','-fcolor-diagnostics'}
-        common=[f for f in go_list(g,'commonGlobalCflags') if f not in debug_only]+['-ftrivial-auto-var-init=zero']
-        device=go_list(g,'deviceGlobalCflags');x64=go_list(x,'x86_64Cflags')+['-D__BIONIC_DEPRECATED_PAGE_SIZE_MACRO']
-        arch_variant=go_map_entry(x,'x86_64ArchVariantCflags','');no_override=go_list(g,'noOverrideGlobalCflags')
-        external=go_list(g,'extraExternalCflags');no_override_external=go_list(g,'noOverrideExternalGlobalCflags')
-        ld_global=go_list(g,'deviceGlobalLdflags')+go_list(g,'commonGlobalLldflags')+go_list(x,'x86_64Ldflags')+['-Wl,-z,max-page-size=4096']
-        ld_global=[f for f in ld_global if f!='-fuse-ld=lld']+['-fuse-ld=lld']
-
-        ndk=ndk_root(a.ndk,lock['toolchain']['ndk_revision']);tc=ndk/'toolchains/llvm/prebuilt/linux-x86_64';clang=tc/'bin/clang';clangxx=tc/'bin/clang++'
-        sysroot=tc/'sysroot';libdir=sysroot/'usr/lib/x86_64-linux-android'/str(a.api);readelf=tc/'bin/llvm-readelf';strip=tc/'bin/llvm-strip'
-        require(libdir.is_dir(),'NDK lacks API %d libraries'%a.api)
-        props=(ndk/'source.properties').read_text() if (ndk/'source.properties').exists() else ''
-        target='--target=x86_64-linux-android%d'%a.api
-        builtins=Path(run([clang,target,'--rtlib=compiler-rt','-print-libgcc-file-name']).strip());require(builtins.is_file(),'compiler-rt builtins missing')
-        report['compiler']={'ndk':str(ndk),'ndk_revision':(re.search(r'Pkg.Revision\s*=\s*(\S+)',props) or [None,None])[1],
-                            'clang':str(clang),'clang_version':run([clang,'--version']).splitlines()[0],'sysroot':str(sysroot)}
-        require(report['compiler']['ndk_revision']==lock['toolchain']['ndk_revision'],'NDK %s is not the pinned %s'%(report['compiler']['ndk_revision'],lock['toolchain']['ndk_revision']))
-        # Soong compiles platform code with -nostdlibinc and bionic's own headers; with the NDK the sysroot
-        # supplies those libc headers, and -nostdinc++ keeps libc++ out exactly like stl: "none".
-        toolchain=[target,'--sysroot='+str(sysroot),'-m64']+arch_variant+x64
-        objects=[];jobs=[];modules=[]
-        for m in [libm]+statics:
-            mp=m['properties'];mdir=src/m['module_dir'];third_party=m['module_dir'].startswith('external/')
-            includes=['-I'+str(mdir/d) for d in mp.get('local_include_dirs',[])]
-            for d in mp.get('include_dirs',[]):
-                # bionic/libc is listed for libm; nothing in libm includes from it beyond the public libc
-                # headers, which come from the NDK sysroot (only Android.bp is pinned from bionic/libc).
-                includes.append('-I'+str(src/d))
-            includes.append('-I'+str(mdir))
-            global_flags=toolchain+common+device+(external if third_party else [])+['-fPIC']+([] if third_party else ['-DANDROID_STRICT'])
-            module_cflags=[]
-            for f in mp.get('cflags',[]):module_cflags+=f.split(' ',1) if f.startswith('-include ') else [f]
-            tail=no_override+(no_override_external if third_party else [])+['-Wno-unknown-warning-option']
-            entry={'module':m['name'],'module_dir':m['module_dir'],'applied_layers':m['applied_layers'],'sources':len(m['srcs']),
-                   'excluded_srcs':m['excluded_srcs'],'cflags':mp.get('cflags',[]),'local_include_dirs':mp.get('local_include_dirs',[]),
-                   'include_dirs':mp.get('include_dirs',[]),'ldflags':mp.get('ldflags',[]),'whole_static_libs':mp.get('whole_static_libs',[]),
-                   'header_libs':mp.get('header_libs',[]),'system_shared_libs':mp.get('system_shared_libs'),'stl':mp.get('stl'),'version_script':mp.get('version_script')}
-            modules.append(entry)
-            for s in m['srcs']:
-                path=mdir/s;require(path.is_file(),'Missing Android.bp source '+s)
-                cxx=path.suffix in ('.cpp','.cc')
-                lang=['-std='+cppstd,'-fno-rtti','-nostdinc++'] if cxx else ['-std='+cstd]
-                obj=work/'objects'/m['module_dir']/(s+'.o');obj.parent.mkdir(parents=True,exist_ok=True)
-                argv=[clangxx if cxx else clang]+global_flags+includes+module_cflags+lang+tail+['-c',path,'-o',obj]
-                jobs.append(argv);objects.append(obj)
+        # 4. Soong flags from the pinned Go tables, then compilation with the pinned NDK.
+        f=soong_flags(src,IMPLICIT_COMPILE+IMPLICIT_LINK)
+        tc=ndk_toolchain(a.ndk,lock,a.api);report['compiler']=tc['report']
         report['blueprint']={'files':['bionic/libm/Android.bp','external/arm-optimized-routines/Android.bp','bionic/libc/Android.bp'],
-                             'modules':modules,'unresolved_defaults':bp.unresolved_defaults,
+                             'modules':None,'unresolved_defaults':bp.unresolved_defaults,
                              'version_script':{'genrule':vs[1:],'generator':'bionic/tools/generate-version-script.py','arch':cmd[2],'symbols':len(map_symbols)}}
-        report['soong_flags']={'source':'build/soong cc/config/global.go and x86_64_device.go (pinned)','omitted_debug_only':sorted(debug_only),
-                               'implicit':[{'flag':f,'pinned_source':w,'reason':r} for f,w,r in IMPLICIT_COMPILE+IMPLICIT_LINK],
-                               'ndk_substitutions':['--sysroot NDK headers replace -nostdlibinc + bionic/libc/include (header_libs libc_headers)',
-                                                    '-nostdinc++ for stl: none (Soong uses -nostdlibinc)','-Wno-unknown-warning-option for flags newer than the NDK clang',
-                                                    '-Wl,-z,max-page-size=4096 is Soong\'s default PRODUCT_MAX_PAGE_SIZE_SUPPORTED']}
-        def compile_one(argv):
-            obj=Path(argv[-1]);run(argv,log=str(obj)+'.log');return obj
-        with concurrent.futures.ThreadPoolExecutor(max(1,a.jobs)) as pool:list(pool.map(compile_one,jobs))
-        report['compile_commands']=[[str(v) for v in j] for j in jobs]
+        report['soong_flags']=dict(SOONG_FLAGS_NOTE,implicit=[{'flag':x,'pinned_source':w,'reason':r} for x,w,r in IMPLICIT_COMPILE+IMPLICIT_LINK])
+        objects,report['blueprint']['modules'],report['compile_commands']=compile_modules([libm]+statics,src,work,f,tc,a.jobs)
 
         # 5. Link: crtbegin_so/crtend_so + objects + compiler-rt builtins + NDK libc.so stub only.
-        lib=work/'libm.so.unstripped'
-        link=[clang,target,'--sysroot='+str(sysroot)]+ld_global+['-nostdlib','-Wl,--gc-sections','-shared','-Wl,-soname,libm.so','-Wl,--no-undefined',
+        lib=work/'libm.so.unstripped';libdir=tc['libdir'];builtins=tc['builtins']
+        link=[tc['clang'],tc['target'],'--sysroot='+str(tc['sysroot'])]+f['ld_global']+['-nostdlib','-Wl,--gc-sections','-shared','-Wl,-soname,libm.so','-Wl,--no-undefined',
               '-Wl,--pack-dyn-relocs=android+relr','-Wl,--exclude-libs,'+builtins.name]+lp.get('ldflags',[])+['-Wl,--version-script,'+str(version_script),
               libdir/'crtbegin_so.o']+objects+[builtins,libdir/'libc.so',libdir/'crtend_so.o','-o',lib]
         run(link,log=work/'link.log');report['link_command']=[str(v) for v in link]
-        final=out/'libm.so';run([strip,'--strip-all','-o',final,lib]);report['strip_command']=[str(strip),'--strip-all']
+        final=out/'libm.so';run([tc['strip'],'--strip-all','-o',final,lib]);report['strip_command']=[str(tc['strip']),'--strip-all']
 
         # 6. Inspect the result.
-        dyn=run([readelf,'--dynamic','-W',final]);syms=run([readelf,'--dyn-syms','-W',final]);relocs=run([readelf,'--relocs','-W',final])
-        hdr=run([readelf,'--file-header','-W',final]);(out/'readelf.txt').write_text(hdr+dyn+syms+relocs)
-        require('X86-64' in hdr and 'ELF64' in hdr and 'DYN' in hdr,'Unexpected ELF header')
-        needed=re.findall(r'\(NEEDED\)\s+Shared library: \[([^\]]+)\]',dyn);soname=re.findall(r'\(SONAME\)\s+Library soname: \[([^\]]+)\]',dyn)
-        tags=sorted(set(re.findall(r'^\s*0x[0-9a-f]+\s+\(([A-Za-z0-9_]+)\)',dyn,re.M)))
-        exported=set();imported=set();versions={}
-        for line in syms.splitlines():
-            f=line.split()
-            if len(f)<8 or not f[0].rstrip(':').isdigit() or f[4] not in ('GLOBAL','WEAK'):continue
-            name=f[7];base=name.split('@')[0]
-            if f[6]=='UND':imported.add(base)
-            else:exported.add(base);versions[base]=name[len(base):].lstrip('@')
-        types=set(re.findall(r'\b(R_X86_64_[A-Z0-9_]+)\b',relocs))
-        relr='RELR' in tags or 'ANDROID_RELR' in tags or 'RELRSZ' in tags or '.relr.dyn' in relocs
-        if relr:types.add('R_X86_64_RELATIVE')  # RELR encodes only relative relocations
-        types=sorted(types)
-        aps2=any(t in tags for t in ('ANDROID_RELA','ANDROID_RELASZ'))
-        unsupported=[t for t in types if t not in LOADER_RELOCATIONS]
-        require(soname==['libm.so'] and needed==['libc.so'],'Unexpected SONAME/DT_NEEDED')
-        require('TEXTREL' not in tags,'Text relocations present')
+        d=inspect_library(final,tc['readelf'],out);exported=d['exported'];imported=d['imported']
+        require(d['soname']==['libm.so'] and d['needed']==['libc.so'],'Unexpected SONAME/DT_NEEDED')
         report.update(output={'file':'libm.so','bytes':final.stat().st_size,'sha256':sha(final),'unstripped_sha256':sha(lib)},
-                      soname=soname[0],dt_needed=needed,dynamic_tags=tags,exported_symbol_count=len(exported),
-                      exported_versions=sorted(set(versions.values())),imported_symbols=sorted(imported),
-                      relocation_types=types,relr_present=relr,android_aps2_present=aps2,relocation_types_unsupported_by_loader=unsupported,
+                      soname=d['soname'][0],dt_needed=d['needed'],dynamic_tags=d['tags'],exported_symbol_count=len(exported),
+                      exported_versions=sorted(set(d['versions'].values())),imported_symbols=sorted(imported),
+                      relocation_types=d['types'],relr_present=d['relr'],android_aps2_present=d['aps2'],relocation_types_unsupported_by_loader=d['unsupported'],
                       comparison={'google_prebuilt':EXPECTED,'exported_count_delta':len(exported)-EXPECTED['exported_symbols'],
                                   'imports_missing_vs_google':sorted(set(EXPECTED['imports'])-imported),'imports_extra_vs_google':sorted(imported-set(EXPECTED['imports'])),
                                   'version_script_symbols_not_exported':sorted(set(map_symbols)-exported),'exported_not_in_version_script':sorted(exported-set(map_symbols)),

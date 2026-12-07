@@ -1,5 +1,5 @@
 """Assembles the owner's test bundle from a qualified Windows CI job: the
-engine, the staged runtime (with /system fonts and the original libm.so),
+engine, the staged runtime (with /system fonts and the original libm.so and libz.so),
 the audited Framework, the signed resource fixture APK and the reboot test
 script. Only files the job just tested are copied; a manifest lists each
 with its SHA-256. Not a release: a test package for the owner's own PC."""
@@ -32,7 +32,7 @@ def main():
     fixture=Path(a.resource_fixture);report=json.loads((fixture/'report.json').read_text());apk=fixture/report['apk']['file']
     require(report['official_apk_v2_verified'] and sha(apk)==report['apk']['sha256'],'Changed signed resource APK')
     (out/'apps').mkdir();shutil.copy2(apk,out/'apps/resource-fixture.apk')
-    tests.stage_system_fonts(out/'runtime/system',apk);tests.stage_system_libm(out/'runtime/system',Path(a.bionic).resolve())
+    tests.stage_system_fonts(out/'runtime/system',apk);tests.stage_system_bionic(out/'runtime/system',Path(a.bionic).resolve())
     shutil.copy2(ROOT/'scripts/owner/owner-reboot-test.ps1',out/'owner-reboot-test.ps1')
     shutil.copy2(ROOT/'docs/OWNER-PC-TEST.md',out/'OWNER-PC-TEST.md')
     files=[{'file':f.relative_to(out).as_posix(),'bytes':f.stat().st_size,'sha256':sha(f)} for f in sorted(out.rglob('*')) if f.is_file()]

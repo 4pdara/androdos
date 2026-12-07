@@ -1,6 +1,7 @@
 """Compare the source-built libm.so bit for bit with Google's prebuilt x86_64 libm.so (CI only).
 
-Google's x86_64 bionic (linker64, libc.so, libm.so, libdl.so, ...) is taken
+Google's x86_64 bionic (linker64, libc.so, libm.so, libdl.so, ...) and
+/system/lib64/libz.so (for scripts/bionic-libz-compare.py) are taken
 from the official Android 16 emulator system image pinned in
 art/framework/bionic-google-reference.lock.json (SHA-1 from the SDK
 repository XML, plus SHA-256 of the zip and of every extracted file), the same
@@ -65,6 +66,8 @@ def debugfs_dump(image,inside,dest):
     tool=shutil.which('debugfs') or next((p for p in ('/usr/sbin/debugfs','/sbin/debugfs') if os.path.exists(p)),None);require(tool,'debugfs (e2fsprogs) required')
     subprocess.run([tool,'-R','dump %s %s'%(inside,dest),str(image)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True)
     require(Path(dest).is_file() and Path(dest).stat().st_size>0,'Cannot extract '+inside)
+# Files of the system partition itself (the rest come from the runtime APEX).
+SYSTEM_FILES=(('ld-android.so','/system/lib64/ld-android.so'),('libz.so','/system/lib64/libz.so'))
 def reference(cache,work,lock):
     cache.mkdir(parents=True,exist_ok=True)
     def valid():return all((cache/n).is_file() and sha(cache/n)==h for n,h in lock['files'].items())
@@ -88,12 +91,25 @@ def reference(cache,work,lock):
     part=work/'system.ext4'
     with zipfile.ZipFile(zpath) as z,z.open('x86_64/system.img') as f:system_partition(f,part)
     zpath.unlink();apex=work/'runtime.apex'
-    debugfs_dump(part,'/system/apex/com.android.runtime.apex',apex);debugfs_dump(part,'/system/lib64/ld-android.so',cache/'ld-android.so');part.unlink()
+    debugfs_dump(part,'/system/apex/com.android.runtime.apex',apex)
+    for n,inside in SYSTEM_FILES:debugfs_dump(part,inside,cache/n)
+    part.unlink()
     with zipfile.ZipFile(apex) as z:z.extract('apex_payload.img',work)
     payload=work/'apex_payload.img'
     for n in ('libc.so','libm.so','libdl.so','libdl_android.so'):debugfs_dump(payload,'/lib64/bionic/'+n,cache/n)
     debugfs_dump(payload,'/bin/linker64',cache/'linker64');apex.unlink();payload.unlink()
     require(valid(),'Extracted reference files do not match the pinned SHA-256');return 'downloaded'
+
+def dynamic_symbols(readelf,path):
+    """({exported name: version node}, {imported names}) of a shared library."""
+    exp={};imp=set()
+    for line in build.run([readelf,'--dyn-syms','-W',path]).splitlines():
+        f=line.split()
+        if len(f)<8 or not f[0].rstrip(':').isdigit() or f[4] not in ('GLOBAL','WEAK'):continue
+        base=f[7].split('@')[0]
+        if f[6]=='UND':imp.add(base)
+        else:exp[base]=f[7][len(base):].lstrip('@')
+    return exp,imp
 
 # ---------------------------------------------------------------- test program
 UNARY='sin cos tan asin acos atan sinh cosh tanh asinh acosh atanh exp exp2 expm1 log log2 log10 log1p logb sqrt cbrt floor ceil round trunc rint nearbyint erf erfc lgamma tgamma fabs significand gamma j0 j1 y0 y1'.split()
@@ -241,15 +257,7 @@ def main():
         result['reference_source']=reference(cache,work/'fetch',lock)
         ours=built/'libm.so';require(ours.is_file(),'Source-built libm.so missing');result['ours_sha256']=sha(ours);result['google_libm_sha256']=sha(cache/'libm.so')
         ndk=build.ndk_root(a.ndk);tc=ndk/'toolchains/llvm/prebuilt/linux-x86_64';readelf=tc/'bin/llvm-readelf'
-        def dynsyms(path):
-            exp={};imp=set()
-            for line in build.run([readelf,'--dyn-syms','-W',path]).splitlines():
-                f=line.split()
-                if len(f)<8 or not f[0].rstrip(':').isdigit() or f[4] not in ('GLOBAL','WEAK'):continue
-                base=f[7].split('@')[0]
-                if f[6]=='UND':imp.add(base)
-                else:exp[base]=f[7][len(base):].lstrip('@')
-            return exp,imp
+        dynsyms=lambda path:dynamic_symbols(readelf,path)
         gexp,gimp=dynsyms(cache/'libm.so');oexp,oimp=dynsyms(ours);cexp,_=dynsyms(cache/'libc.so')
         result['symbols']={'google_exported':len(gexp),'ours_exported':len(oexp),'only_google':sorted(set(gexp)-set(oexp)),'only_ours':sorted(set(oexp)-set(gexp)),
                            'version_mismatch':sorted(n for n in set(gexp)&set(oexp) if gexp[n]!=oexp[n]),'google_imports':sorted(gimp),'ours_imports':sorted(oimp)}

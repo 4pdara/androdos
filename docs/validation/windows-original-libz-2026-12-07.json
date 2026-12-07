@@ -1,0 +1,29 @@
+{
+  "run": 47763941940,
+  "commit": "731cb5f",
+  "date": "2026-12-07",
+  "step": "A4: Android's original libz.so (external/zlib, android-16.0.0_r1, pinned NDK 30.0.16248370), staged by the engine as /system/lib64/libz.so (pinned hash) and loaded for app libraries that need libz.so inside the AppContainer",
+  "libz": {
+    "sha256": "93ba88ed77a892c13c464e13c687c655a3ad5de159f9e7a424db7b091f47a96a",
+    "bytes": 108368,
+    "version": "1.3.0.1-motley",
+    "exported_symbols": 92,
+    "version_nodes": "none (as Google's)",
+    "imports": ["__cxa_finalize", "__errno", "__read_chk", "__stack_chk_fail", "__vsnprintf_chk", "__write_chk", "close", "free", "lseek", "malloc",
+                "memchr", "memcpy", "memmove", "memset", "open", "pthread_once", "strerror", "strlen", "vsnprintf"],
+    "dt_needed": ["libc.so", "libm.so", "libdl.so"],
+    "equal_to_google": "exports, version nodes, imports and DT_NEEDED"
+  },
+  "google_comparison": {
+    "passed": true,
+    "lines": 14874,
+    "differences": 0,
+    "unexplained_differences": 0,
+    "program": "tests/bionic/libz-compare.c under Google's linker64, libc.so, libm.so and libdl.so, once with Google's libz.so (CI only, never shipped) and once with ours"
+  },
+  "fixture_expected": "crc32=ac6e4f06 adler32=8586bebe deflate6=8631 deflate6_crc32=61ce5577 rc=0,0 roundtrip=ok version=1.3.0.1-motley",
+  "hosts": {
+    "windows-2022": {"job": 146465118242, "product_runs": 3, "native_zlib_exact": 3, "libz_load": "ANDRODOS_APP_NATIVE loaded libz.so symbols=112 needed=3 canary_rewrites=30 fs_other=0 stubbed=0", "real_apps": {"Markor": "passed", "KeePassDroid": "passed"}},
+    "windows-2025": {"job": 146465118245, "product_runs": 3, "native_zlib_exact": 3, "libz_load": "ANDRODOS_APP_NATIVE loaded libz.so symbols=112 needed=3 canary_rewrites=30 fs_other=0 stubbed=0", "real_apps": {"Markor": "passed", "KeePassDroid": "passed"}}
+  }
+}
