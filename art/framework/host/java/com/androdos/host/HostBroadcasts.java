@@ -108,9 +108,19 @@ final class HostBroadcasts {
             }
         }
         int delivered = 0;
+        // Through the app's thread, as the activity manager delivers to
+        // run-time receivers (scheduleRegisteredReceiver; calling the receiver
+        // directly is what Android 16 logs as a raw IIntentReceiver call).
+        IApplicationThread thread = HostActivityLauncher.applicationThread();
+        String own = HostActivityLauncher.packageName();
         for (IIntentReceiver receiver : targets) {
             try {
-                receiver.performReceive(new Intent(intent), resultCode, resultData, extras, false, false, 0);
+                if (thread != null) {
+                    thread.scheduleRegisteredReceiver(receiver, new Intent(intent), resultCode, resultData, extras,
+                            false, false, true, 0, ActivityManager.PROCESS_STATE_TOP, android.os.Process.myUid(), own);
+                } else {
+                    receiver.performReceive(new Intent(intent), resultCode, resultData, extras, false, false, 0);
+                }
                 delivered++;
             } catch (RemoteException e) {
                 HostLog.record("broadcast.receiver " + e);

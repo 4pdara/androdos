@@ -251,7 +251,7 @@ public final class ResourceActivity extends android.app.Activity {
         final android.content.Intent alarmIntent = new android.content.Intent(action).setPackage(getPackageName());
         final android.app.PendingIntent pending = android.app.PendingIntent.getBroadcast(this, 7, alarmIntent,
                 android.app.PendingIntent.FLAG_IMMUTABLE);
-        registerReceiver(new android.content.BroadcastReceiver() {
+        alarmReceiver = new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context context, android.content.Intent intent) {
                 android.app.PendingIntent again = android.app.PendingIntent.getBroadcast(context, 7, alarmIntent,
                         android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_NO_CREATE);
@@ -265,12 +265,24 @@ public final class ResourceActivity extends android.app.Activity {
                     // Recorded only when the app can write its own files.
                 }
             }
-        }, new android.content.IntentFilter(action), android.content.Context.RECEIVER_NOT_EXPORTED);
+        };
+        registerReceiver(alarmReceiver, new android.content.IntentFilter(action), android.content.Context.RECEIVER_NOT_EXPORTED);
         android.app.AlarmManager alarms = getSystemService(android.app.AlarmManager.class);
         alarms.setExact(android.app.AlarmManager.ELAPSED_REALTIME, android.os.SystemClock.elapsedRealtime() + 1500, pending);
     }
 
     private static native String nativeCheck(String directory);
+    private android.content.BroadcastReceiver alarmReceiver;
+
+    // The run-time receiver ends with the activity (no leaked receiver).
+    @Override protected void onDestroy() {
+        if (alarmReceiver != null) {
+            unregisterReceiver(alarmReceiver);
+            alarmReceiver = null;
+        }
+        super.onDestroy();
+    }
+
     private static native String nativeCpp();
     private static native String nativeMath();
     private static native String nativeZlib();
