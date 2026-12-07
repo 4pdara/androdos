@@ -14,11 +14,13 @@
 // Initial hosted Framework services. These back real Framework native methods;
 // no Activity/View replacement, Google identity or Android system server.
 #include <windows.h>
+#include <time.h>
 #include <jni.h>
 #include <nativehelper/jni_macros.h>
 #include <log/log.h>
 #include <charconv>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <limits>
 #include <mutex>
@@ -110,9 +112,33 @@ bool initialize_clocks() {
     elapsed_clock=reinterpret_cast<PreciseClock>(GetProcAddress(base,"QueryInterruptTimePrecise"));
     return unbiased_clock && elapsed_clock;
 }
-jlong uptime_nanos() {ULONGLONG value=0;unbiased_clock(&value);return static_cast<jlong>(value*100);}
+// SystemClock.uptime* and System.nanoTime must be one clock, as on Android
+// (both CLOCK_MONOTONIC): Choreographer posts each frame at the vsync's
+// System.nanoTime value read as an uptimeMillis time. libcore's nanoTime is
+// clock_gettime(CLOCK_MONOTONIC) (the C runtime's, QueryPerformanceCounter);
+// the unbiased interrupt time stops while the PC sleeps, so after a laptop
+// slept the two drifted by the sleep and the first frame of every window was
+// posted that far in the future (seen on the owner's PC).
+jlong uptime_nanos() {
+    timespec now{};
+    clock_gettime(CLOCK_MONOTONIC,&now);
+    return static_cast<jlong>(now.tv_sec)*INT64_C(1000000000)+now.tv_nsec;
+}
+// The time this PC slept since boot, by Windows' interrupt clocks
+// (diagnostics).
+jlong unbiased_gap_millis() {
+    ULONGLONG with_sleep=0,without_sleep=0;elapsed_clock(&with_sleep);unbiased_clock(&without_sleep);
+    return with_sleep>without_sleep ? static_cast<jlong>((with_sleep-without_sleep)/10000) : 0;
+}
 jlong uptime_millis(){return uptime_nanos()/1000000;}
-jlong elapsed_nanos(){ULONGLONG value=0;elapsed_clock(&value);return static_cast<jlong>(value*100);}
+// elapsedRealtime is uptime plus the time the PC slept, as on Android
+// (CLOCK_BOOTTIME = CLOCK_MONOTONIC + suspend): the sleep is what Windows'
+// interrupt time counts beyond its unbiased interrupt time.
+jlong elapsed_nanos() {
+    ULONGLONG with_sleep=0,without_sleep=0;elapsed_clock(&with_sleep);unbiased_clock(&without_sleep);
+    const jlong slept=with_sleep>without_sleep ? static_cast<jlong>((with_sleep-without_sleep)*100) : 0;
+    return uptime_nanos()+slept;
+}
 jlong elapsed_millis(){return elapsed_nanos()/1000000;}
 jlong thread_micros() {
     FILETIME created{},exited{},kernel{},user{};
@@ -337,6 +363,18 @@ bool AndroDosCheckFrameworkServices(JNIEnv* env) {
     // JNI critical natives must actually dispatch through the SysV bridge and
     // return the Windows monotonic domain, not a fixed bootstrap value.
     const auto native_uptime=uptime_millis();
+    // uptimeMillis and System.nanoTime are the same clock (Choreographer
+    // relies on it): read them back to back.
+    auto system=env->FindClass("java/lang/System");if(!system)return false;
+    auto nano=env->GetStaticMethodID(system,"nanoTime","()J");if(!nano)return false;
+    auto clock_type=env->FindClass("android/os/SystemClock");if(!clock_type)return false;
+    auto uptime_again=env->GetStaticMethodID(clock_type,"uptimeMillis","()J");if(!uptime_again)return false;
+    const auto uptime_now=env->CallStaticLongMethodA(clock_type,uptime_again,nullptr);
+    const auto nano_now=env->CallStaticLongMethodA(system,nano,nullptr);if(env->ExceptionCheck())return false;
+    env->DeleteLocalRef(system);env->DeleteLocalRef(clock_type);
+    const auto drift=nano_now/1000000-uptime_now;
+    std::fprintf(stderr,"ANDRODOS_CLOCKS uptime_vs_nanotime_ms=%lld sleep_excluded_ms=%lld\n",
+                 static_cast<long long>(drift),static_cast<long long>(unbiased_gap_millis()));
     return before>=0 && after>=before+10 && after<=native_uptime &&
-           native_uptime-after<1000 && elapsed_value>=after;
+           native_uptime-after<1000 && elapsed_value>=after && drift>=-50 && drift<=50;
 }
