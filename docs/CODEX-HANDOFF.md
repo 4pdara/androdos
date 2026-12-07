@@ -238,6 +238,17 @@ setup. Do not reopen the direction without the owner.
   Found in the owner PC logs. Product runs now fail on `performReceive raw`,
   `IntentReceiverLeaked`, or a missing ANDRODOS_CLOCKS/ANDRODOS_FIRST_FRAME
   line (owner follow-ups verified in run 47816324908).
+- **A6 M-b merged: compiled boot image** (agent branch -a6-boot; runs
+  47828288845, 47836044781 full page heap, 47828293369 compiler gate, both
+  hosts; `docs/validation/windows-a6-mb-boot-image-2026-12-07.json`,
+  `art/windows/A6-PERFORMANCE.md`): dex2oat.exe and profman.exe build the
+  9-jar boot image on each host from Android's pinned boot profiles; the
+  engine stages it read-only, hashing every file against its manifest and
+  every jar it was compiled against, else runs -Xint and says why. Product
+  and app runs must report `ANDRODOS_BOOT_IMAGE loaded=1`. Fixture CPU
+  about a quarter, apps' time to window 0.5-1.5 s shorter. Also: MemMap
+  budget 1.25 GiB; ActivityThread.sMainThreadHandler set after attach.
+  Next: JIT (M-c), app code compiled, shared image views.
 - **Keystore without Conscrypt** (72c5e41; run 47826085981, both hosts):
   the keystore makes its SecureRandom on first use, so registering it no
   longer fails the app's startup when Conscrypt is missing. A run with
