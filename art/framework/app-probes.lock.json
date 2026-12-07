@@ -172,13 +172,40 @@
               "wait": 8
             },
             {
-              "name": "after-save",
-              "wait": 6
+              "name": "password",
+              "type": "Androdos-CI-1",
+              "wait": 3
+            },
+            {
+              "name": "confirm-field",
+              "click": [
+                640,
+                375
+              ],
+              "wait": 2
+            },
+            {
+              "name": "confirm",
+              "type": "Androdos-CI-1",
+              "wait": 3
+            },
+            {
+              "name": "ok",
+              "click": [
+                415,
+                470
+              ],
+              "wait": 25
+            },
+            {
+              "name": "after-ok",
+              "wait": 10
             }
           ]
         }
       ],
-      "expect_files": {}
+      "expect_files": {},
+      "expect_data_files": {}
     }
   ]
 }

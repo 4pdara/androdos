@@ -50,6 +50,8 @@ public final class HostDocumentPicker extends Activity {
     private ArrayAdapter<String> adapter;
     private final List<File> entries = new ArrayList<>();
     private HostDocumentsProvider documents;
+    /** One result per picker: Enter's key events and the Done action must not save twice. */
+    private boolean delivered;
 
     /** Whether the host answers this intent (only when the app has no activity for it). */
     static boolean handles(Intent intent) {
@@ -67,7 +69,7 @@ public final class HostDocumentPicker extends Activity {
         info.processName = app.processName;
         info.exported = false;
         info.enabled = true;
-        info.theme = android.R.style.Theme_DeviceDefault;
+        info.theme = android.R.style.Theme_DeviceDefault_NoActionBar;
         info.launchMode = ActivityInfo.LAUNCH_MULTIPLE;
         info.screenOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
         ResolveInfo resolved = new ResolveInfo();
@@ -258,6 +260,9 @@ public final class HostDocumentPicker extends Activity {
     }
 
     private void save() {
+        if (delivered) {
+            return;
+        }
         String fileName = name.getText().toString().trim();
         if (fileName.isEmpty()) {
             return;
@@ -279,6 +284,10 @@ public final class HostDocumentPicker extends Activity {
     }
 
     private void deliver(Uri uri) {
+        if (delivered) {
+            return;
+        }
+        delivered = true;
         int flags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
                 | (Intent.ACTION_GET_CONTENT.equals(getIntent().getAction()) ? 0 : Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         HostUriGrants.grant(uri, flags);
