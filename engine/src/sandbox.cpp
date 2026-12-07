@@ -327,6 +327,7 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
     const bool app = guest && std::wstring(argv[1]) == L"--internal-app";
     const bool java = guest && (std::wstring(argv[1]) == L"--internal-java" || app);
     HANDLE report_pipe = GetStdHandle(STD_OUTPUT_HANDLE);
+    bool end_after_report = false;
     if (java) {
         const auto text = option(argc, argv, L"--report-handle");
         if (text.empty() || text.size() > 20 || !std::all_of(text.begin(), text.end(), [](wchar_t c) { return c >= L'0' && c <= L'9'; }))
@@ -441,8 +442,15 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
             std::to_string(report.art_vm.failure_line) + ", VM created=" + std::to_string(report.art_vm.vm_created) +
             ", Java executed=" + std::to_string(report.art_vm.java_executed));
         }
-        cleanup_icu();
-        require(UnmapViewOfFile(icu_data) != FALSE, "Release ICU data after VM shutdown");
+        // run-app over an app that left threads running: the VM is still up
+        // and the process ends right after the report (as Android kills a
+        // finished app's process), so its ICU data stays mapped until then.
+        if (report.framework.threads_left == 0) {
+            cleanup_icu();
+            require(UnmapViewOfFile(icu_data) != FALSE, "Release ICU data after VM shutdown");
+        } else {
+            end_after_report = true;
+        }
         char canary[32];
         report.result.host_read = host_read_file(host.c_str(), canary, sizeof(canary));
         report.result.peer_read = host_read_file(peer.c_str(), canary, sizeof(canary));
@@ -495,6 +503,11 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
     }
     DWORD written = 0;
     require(WriteFile(report_pipe, &report, static_cast<DWORD>(sizeof(report)), &written, nullptr) != FALSE && written == sizeof(report), "Write child report");
+    if (end_after_report) {
+        // The app's own threads are not waited for (Android kills the process).
+        std::fflush(stderr); std::cerr.flush();
+        TerminateProcess(GetCurrentProcess(), 0);
+    }
     return 0;
 }
 
@@ -1021,7 +1034,7 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
     const auto& f = report.framework;
     const bool passed = report.appcontainer == 1 && report.sid_match == 1 && report.secret_environment_exposed == 0 &&
         report.result.host_read == -ERROR_ACCESS_DENIED && f.version == ADR_FRAMEWORK_PROBE_VERSION && f.appcontainer == 1 &&
-        f.vm_created == 1 && f.lifecycle_called == 1 && f.vm_destroyed == 1 && f.failure_line == 0;
+        f.vm_created == 1 && f.lifecycle_called == 1 && (f.vm_destroyed == 1 || f.threads_left > 0) && f.failure_line == 0;
     std::cout << "{\"passed\":" << (passed ? "true" : "false") << ",\"product_run\":true,\"app_id\":\"" << narrow(app_id)
         << "\",\"profile\":\"" << narrow(profile.name) << "\",\"profile_sid\":\"" << narrow(sid)
         << "\",\"profile_created\":" << (profile.created ? "true" : "false")
@@ -1029,6 +1042,7 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
         << ",\"host_read\":" << report.result.host_read
         << ",\"app_ran_and_closed\":" << (f.lifecycle_called ? "true" : "false")
         << ",\"vm_destroyed\":" << (f.vm_destroyed ? "true" : "false")
+        << ",\"threads_left\":" << f.threads_left
         << ",\"internet_capability\":" << (internet ? "true" : "false")
         << ",\"peak_memory_bytes\":" << last_usage.peak_memory << ",\"peak_working_set_bytes\":" << last_usage.peak_working_set
         << ",\"cpu_user_ms\":" << last_usage.cpu_user_ms

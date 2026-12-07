@@ -150,7 +150,10 @@
       ],
       "required": false,
       "bring_up": "A4 real app with native code: password database key derivation in libfinal-key.so (AES-KDF) and libargon2.so. Discovery runs first (screens captured per step); required once the create/reopen scenario passes.",
-      "native_expect": [],
+      "native_expect": [
+        "libfinal-key.so",
+        "libargon2.so"
+      ],
       "runs": [
         {
           "scenario": [
@@ -199,6 +202,14 @@
             },
             {
               "name": "after-ok",
+              "wait": 10
+            },
+            {
+              "name": "add-entry",
+              "click": [
+                140,
+                776
+              ],
               "wait": 10
             }
           ]

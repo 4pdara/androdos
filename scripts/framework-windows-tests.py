@@ -191,6 +191,9 @@ def product_run(engine,runtime,apk,framework,out):
                 'wall_ms':proof.get('wall_ms'),'window_seconds':record.get('window_seconds')}
             print(json.dumps({'product_run':record},ensure_ascii=False),flush=True)
             require(proc.returncode==0 and proof and proof['passed'] is True and proof['app_ran_and_closed'] is True,'run %d failed'%number)
+            # The fixture leaves no thread behind: the VM is destroyed, so a
+            # thread the host leaks still fails here.
+            require(proof['vm_destroyed'] is True and proof.get('threads_left')==0,'run %d: threads left or VM not destroyed'%number)
             require(proof['appcontainer']==1 and proof['host_read']==-5 and proof['profile']==profile,'run %d isolation failed'%number)
             require(record['saved']=='clicks=%d'%number,'run %d: the app did not save count %d'%(number,number))
             require(proof['data_existing'] is (number>1) and proof['profile_created'] is (number!=2),'run %d: unexpected profile/data state'%number)
@@ -303,13 +306,13 @@ def main():
             result['resource_fixture_report_sha256']=sha(fixture/'report.json')
         result['apk_sha256']=sha(apk)
         class Stats(ctypes.Structure):
-            _fields_=[(n,ctypes.c_uint64) for n in ['version','appcontainer','vm_created','activity_class_resolved','apk_class_resolved','activity_constructed','lifecycle_called','ui_verified','vm_destroyed','failure_line']]
+            _fields_=[(n,ctypes.c_uint64) for n in ['version','appcontainer','vm_created','activity_class_resolved','apk_class_resolved','activity_constructed','lifecycle_called','ui_verified','vm_destroyed','failure_line','threads_left']]
         library=ctypes.WinDLL(str(native/'runtime/AndroDosArtVm.dll'),winmode=0x100|0x800)
         entry=library.AndroDosArtVmFrameworkProbe;entry.argtypes=[ctypes.c_char_p,ctypes.c_char_p,ctypes.POINTER(Stats)];entry.restype=ctypes.c_int
-        stats=Stats();stats.version=1;status=entry(b'unused',b'unused',ctypes.byref(stats))
+        stats=Stats();stats.version=2;status=entry(b'unused',b'unused',ctypes.byref(stats))
         require(status!=0 and stats.appcontainer==stats.vm_created==stats.activity_constructed==0,'Ordinary-token Framework entry admitted a VM')
         product=library.AndroDosArtVmRunApp;product.argtypes=[ctypes.c_char_p,ctypes.c_char_p,ctypes.POINTER(Stats)];product.restype=ctypes.c_int
-        stats=Stats();stats.version=1;status=product(b'unused',b'unused',ctypes.byref(stats))
+        stats=Stats();stats.version=2;status=product(b'unused',b'unused',ctypes.byref(stats))
         require(status!=0 and stats.appcontainer==stats.vm_created==0,'Ordinary-token product run entry admitted a VM')
         result['cases'].append({'case':'ordinary-token-dll-rejected','passed':True});save()
         args=[str(engine),'art-activity-probe',str(native/'runtime'),str(apk),sha(apk),str(f),sha(f)]

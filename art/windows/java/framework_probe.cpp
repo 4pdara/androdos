@@ -194,6 +194,21 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
     REQUIRE_APP(ran);
     // FileObserver's thread is not a daemon: end its loop before the VM goes.
     AndroDosShutdownFileObservers();
+    // Threads the app left running after it closed: Android kills a finished
+    // app's process without waiting for them. DestroyJavaVM would wait
+    // forever, so the process ends instead (the engine's child does it after
+    // its report); the VM is not destroyed and says so.
+    {
+        auto launcher=env->FindClass("com/androdos/host/HostActivityLauncher");REQUIRE_APP(!exception() && launcher);
+        auto count=env->GetStaticMethodID(launcher,"threadsLeft","()I");REQUIRE_APP(!exception() && count);
+        const jint left=env->CallStaticIntMethodA(launcher,count,nullptr);REQUIRE_APP(!exception() && left>=0);
+        env->DeleteLocalRef(launcher);
+        if(left>0) {
+            stats->threads_left=static_cast<uint64_t>(left);
+            std::fprintf(stderr,"ANDRODOS_APP_PROCESS_END=threads-left %d\n",static_cast<int>(left));std::fflush(stderr);
+            return 0;
+        }
+    }
     REQUIRE_APP(vm->DestroyJavaVM()==JNI_OK);stats->vm_destroyed=1;
     clear_resources();
     AndroDosShutdownFrameworkQueues();

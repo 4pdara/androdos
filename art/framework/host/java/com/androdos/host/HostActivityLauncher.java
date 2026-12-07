@@ -1237,8 +1237,25 @@ public final class HostActivityLauncher {
                 left.add(t.getName());
             }
         }
+        synchronized (LOCK) {
+            threadsLeft = left.size();
+        }
         HostLog.record("launcher.shutdownThreads left=" + left);
         return left;
+    }
+
+    private static int threadsLeft;
+
+    /**
+     * Non-daemon threads still running after the app closed and the
+     * Framework's threads were quit (counted by {@link #shutdownThreads}).
+     * Android kills a finished app's process without waiting for its
+     * threads; run-app ends the process the same way.
+     */
+    public static int threadsLeft() {
+        synchronized (LOCK) {
+            return threadsLeft;
+        }
     }
 
     public static List<String> contextFacts() {
