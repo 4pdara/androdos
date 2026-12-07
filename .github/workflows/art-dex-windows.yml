@@ -651,7 +651,7 @@ jobs:
         run: python scripts/app-windows-run.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-app-results
       - name: Assemble the owner's PC test bundle from this qualified job (not a release)
         if: success() && github.event_name == 'workflow_dispatch' && inputs.app_probe && matrix.os == 'windows-2022'
-        run: python scripts/owner/make-owner-bundle.py --engine-dir build-engine/Release --runtime artifacts/windows-java-native/runtime --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --output artifacts/androdos-owner-test
+        run: python scripts/owner/make-owner-bundle.py --engine-dir build-engine/Release --runtime artifacts/windows-java-native/runtime --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/androdos-owner-test
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: success() && github.event_name == 'workflow_dispatch' && inputs.app_probe && matrix.os == 'windows-2022'
         with:

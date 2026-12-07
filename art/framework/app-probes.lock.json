@@ -159,8 +159,16 @@
               "wait": 8
             },
             {
-              "name": "settled",
+              "name": "create",
+              "click": [
+                150,
+                120
+              ],
               "wait": 8
+            },
+            {
+              "name": "after-create",
+              "wait": 6
             }
           ]
         }
