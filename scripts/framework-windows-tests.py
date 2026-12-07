@@ -272,8 +272,10 @@ def product_run(engine,runtime,apk,framework,out):
                 'run %d: the app\'s NDK library did not run as built: %r'%(number,record['native']))
             require(record['paths']=='existing=/system/etc/fonts.xml missing=/system/etc/androdos-missing/none.txt',
                 'run %d: canonical /system paths leaked or changed: %r'%(number,record['paths']))
-            if internet:require(record['network'] and record['network'].startswith('dns=') and ' tcp=HTTP/1.1 200' in record['network']
-                and ' https=200 body=example cipher=TLS_' in record['network'],'run %d: the app could not reach the network: %r'%(number,record['network']))
+            # Android's connectivity check host: 204 with no body over plain
+            # HTTP (java.net.Socket) and over HTTPS (Conscrypt, Android's CAs).
+            if internet:require(record['network'] and record['network'].startswith('dns=') and ' tcp=HTTP/1.1 204' in record['network']
+                and ' https=204 body=empty cipher=TLS_' in record['network'],'run %d: the app could not reach the network: %r'%(number,record['network']))
             else:require(record['network'] and 'error=' in record['network'] and ' tcp=' not in record['network'] and ' https=' not in record['network'],
                 'run %d: network reached without the capability: %r'%(number,record['network']))
         require(len({r['proof']['profile_sid'] for r in runs})==1,'The app SID changed between runs')
