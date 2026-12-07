@@ -231,6 +231,13 @@ setup. Do not reopen the direction without the owner.
   changed, same AppContainer SID, the saved count shown after the restart
   and incremented; VM destroyed, no threads left. Script hang in PowerShell
   5.1 fixed; clocks and first-frame time now logged by every product run.
+- **Broadcasts through the app thread** (7cccfde; run 47816691150, both
+  hosts; `docs/validation/windows-broadcasts-and-owner-followups-2026-12-07.json`):
+  run-time receivers get broadcasts through scheduleRegisteredReceiver, as
+  from the activity manager; the fixture unregisters its alarm receiver.
+  Found in the owner PC logs. Product runs now fail on `performReceive raw`,
+  `IntentReceiverLeaked`, or a missing ANDRODOS_CLOCKS/ANDRODOS_FIRST_FRAME
+  line (owner follow-ups verified in run 47816324908).
 - **Compose apps draw** (merged 20aab8b; runs 47796946411 on its branch and
   47801311096 merged, both hosts): the original RecordingCanvas JNI over
   HWUI's SkiaRecordingCanvas; Compose records layers into RenderNodes and

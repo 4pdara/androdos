@@ -1,0 +1,34 @@
+{
+  "date": "2026-12-07",
+  "runs": {
+    "owner_followups": 47816324908,
+    "broadcast_fix": 47816691150
+  },
+  "commits": {
+    "owner_followups": "09fec22",
+    "broadcast_fix": "7cccfde"
+  },
+  "found_on": "the engine logs from the owner's real-restart test (Windows 11): LoadedApk 'performReceive raw' and IntentReceiverLeaked errors, not failing the test",
+  "fixes": [
+    {
+      "bug": "broadcasts to run-time receivers bypassed the app thread",
+      "fix": "HostBroadcasts delivers through IApplicationThread.scheduleRegisteredReceiver (ordered=false, sticky=false, assumeDelivered=true), as the activity manager does; performReceive only when no app thread exists"
+    },
+    {
+      "bug": "the fixture leaked its alarm receiver",
+      "fix": "ResourceActivity keeps the receiver and unregisters it in onDestroy"
+    },
+    {
+      "bug": "owner script hung in PowerShell 5.1 and lacked timing",
+      "fix": "notes read as one string, process wait by handle; every product run logs ANDRODOS_CLOCKS and ANDRODOS_FIRST_FRAME"
+    }
+  ],
+  "evidence": {
+    "windows-2022": "all jobs success in both runs",
+    "windows-2025": "all jobs success in both runs",
+    "errors": "run 47816324908 (before the fix) shows both errors in all three product runs on both hosts; run 47816691150 shows neither",
+    "alarm": "alarm=true main=true same=true creator=true on every product run (delivery stays on the main thread)",
+    "clocks": "ANDRODOS_CLOCKS uptime_vs_nanotime_ms=0 sleep_excluded_ms=0 in every run"
+  },
+  "gate_strengthened": "product runs now fail on 'performReceive raw', 'IntentReceiverLeaked', or a missing ANDRODOS_CLOCKS / ANDRODOS_FIRST_FRAME line"
+}

@@ -242,6 +242,11 @@ def product_run(engine,runtime,apk,framework,out):
             # The fixture leaves no thread behind: the VM is destroyed, so a
             # thread the host leaks still fails here.
             require(proof['vm_destroyed'] is True and proof.get('threads_left')==0,'run %d: threads left or VM not destroyed'%number)
+            # Broadcasts reach run-time receivers through the app thread, and
+            # the fixture unregisters its receiver: neither error may return.
+            for bad in ('performReceive raw','IntentReceiverLeaked'):
+                require(bad not in stderr,'run %d: %s in the app log'%(number,bad))
+            require('ANDRODOS_CLOCKS ' in stderr and 'ANDRODOS_FIRST_FRAME ' in stderr,'run %d: missing clock check or first-frame time'%number)
             require(proof['appcontainer']==1 and proof['host_read']==-5 and proof['profile']==profile,'run %d isolation failed'%number)
             require(record['saved']=='clicks=%d'%number,'run %d: the app did not save count %d'%(number,number))
             require(proof['data_existing'] is (number>1) and proof['profile_created'] is (number!=2),'run %d: unexpected profile/data state'%number)
