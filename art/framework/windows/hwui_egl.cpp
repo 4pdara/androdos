@@ -33,10 +33,21 @@
 #include <string>
 #include <vector>
 #include <system/window.h>
+#include "include/gpu/ganesh/GrDirectContext.h"
+#include "include/gpu/ganesh/GrTypes.h"
+#include "renderthread/CanvasContext.h"
 
 namespace {
 using namespace androdos_gpu;
 constexpr EGLint kDebugLayersEnabled=0x3451;  // EGL_PLATFORM_ANGLE_DEBUG_LAYERS_ENABLED_ANGLE
+constexpr EGLint kFeatureOverridesEnabled=0x3466;  // EGL_FEATURE_OVERRIDES_ENABLED_ANGLE
+// ANGLE's D3D11 backend reads index data from a buffer's system-memory copy
+// (index ranges, translated or streamed indices). It frees an idle copy and
+// later re-creates it from storage the CPU cannot map: Skia's Ganesh then
+// faulted in an indexed draw of glyph quads on HWUI's second frame (a
+// 168-byte copy from address 0, runs 47897646036, 47913143607 and
+// 47916287257). This ANGLE workaround keeps the system-memory copies.
+const char* const kAngleFeatures[]={"useSystemMemoryForConstantBuffers",nullptr};
 struct Angle {
     bool loaded=false,usable=false;Egl egl;bool warp=false;
     EGLDisplay display=EGL_NO_DISPLAY;std::string adapter;
@@ -81,11 +92,16 @@ Angle* ready() {
     a.waitSync=reinterpret_cast<PFNEGLWAITSYNCKHRPROC>(a.egl.getProcAddress("eglWaitSyncKHR"));
     // ANGLE keeps one display per attribute list: the debug-layer attribute
     // (its default) makes this display distinct from the presenter's.
+    // eglGetPlatformDisplay (EGL 1.5) takes the feature list (a pointer).
+    using GetPlatformDisplay=EGLDisplay (EGLAPIENTRY*)(EGLenum,void*,const EGLAttrib*);
+    auto get_platform_display=reinterpret_cast<GetPlatformDisplay>(GetProcAddress(a.egl.egl,"eglGetPlatformDisplay"));
+    if(!get_platform_display)return nullptr;
     for(int attempt=0;attempt<2 && a.display==EGL_NO_DISPLAY;++attempt) {
         const bool warp=requested=="warp" || attempt==1;
-        const EGLint attributes[]={kPlatformAngleType,kPlatformAngleTypeD3D11,kPlatformAngleDeviceType,
-            warp?kPlatformAngleDeviceTypeWarp:kPlatformAngleDeviceTypeHardware,kDebugLayersEnabled,EGL_FALSE,EGL_NONE};
-        EGLDisplay display=a.egl.getPlatformDisplay(kPlatformAngle,EGL_DEFAULT_DISPLAY,attributes);
+        const EGLAttrib attributes[]={kPlatformAngleType,kPlatformAngleTypeD3D11,kPlatformAngleDeviceType,
+            warp?kPlatformAngleDeviceTypeWarp:kPlatformAngleDeviceTypeHardware,kDebugLayersEnabled,EGL_FALSE,
+            kFeatureOverridesEnabled,reinterpret_cast<EGLAttrib>(kAngleFeatures),EGL_NONE};
+        EGLDisplay display=get_platform_display(kPlatformAngle,EGL_DEFAULT_DISPLAY,attributes);
         EGLint major=0,minor=0;
         if(display!=EGL_NO_DISPLAY && a.egl.initialize(display,&major,&minor)){a.display=display;a.warp=warp;}
         else std::fprintf(stderr,"ANDRODOS_GPU_HWUI_EGL_ERROR=%s 0x%x\n",warp?"warp":"hardware",a.egl.getError());
@@ -160,6 +176,10 @@ EGLBoolean swap(Angle& a,WindowSurface& w) {
     a.readPixels(0,0,w.width,w.height,GL_RGBA,GL_UNSIGNED_BYTE,w.rgba.data());
     const GLenum error=a.getError();
     a.pixelStorei(GL_PACK_ALIGNMENT,alignment);a.bindFramebuffer(GL_FRAMEBUFFER,static_cast<GLuint>(framebuffer));
+    // Raw GL on HWUI's context: Ganesh's cached framebuffer and pixel-store
+    // state is marked dirty, as HWUI does after a WebView functor's GL.
+    if(auto* context=android::uirenderer::renderthread::CanvasContext::getActiveContext())
+        if(auto* gr=context->getGrContext())gr->resetContext(kRenderTarget_GrGLBackendState|kPixelStore_GrGLBackendState);
     if(error!=GL_NO_ERROR){std::fprintf(stderr,"ANDRODOS_GPU_HWUI_READBACK_ERROR=0x%x\n",error);set_error(EGL_BAD_SURFACE);return EGL_FALSE;}
     for(int row=0;row<w.height;++row) {
         const uint32_t* from=w.rgba.data()+static_cast<size_t>(w.height-1-row)*w.width;uint32_t* to=w.bgra.data()+static_cast<size_t>(row)*w.width;
