@@ -1,5 +1,5 @@
 """Fetch tree-locked original Framework sources without claiming build or execution."""
-import argparse,base64,gzip,hashlib,importlib.util,io,json,shutil,tarfile,tempfile,urllib.request
+import time,argparse,base64,gzip,hashlib,importlib.util,io,json,shutil,tarfile,tempfile,urllib.request
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -28,12 +28,14 @@ def main():
                 require(archive.is_file() and not archive.is_symlink(),'Invalid cached source archive')
                 require(archive.stat().st_size<=item['max_archive_bytes'],'Cached archive too large');data=archive.read_bytes()
             else:
-                for attempt in range(3):
+                # googlesource answers bursts from hosted runners with 503: back off.
+                for attempt in range(6):
                     try:
                         with urllib.request.urlopen(expected,timeout=30) as response:data=response.read(item['max_archive_bytes']+1)
                         break
                     except OSError:
-                        if attempt==2:raise
+                        if attempt==5:raise
+                        time.sleep(15*2**attempt)
             require(len(data)<=item['max_archive_bytes'],'Compressed source limit exceeded')
             rows=[];files=[];links=[];seen=set();total=0
             with tempfile.TemporaryDirectory(prefix='source-',dir=out) as temporary:

@@ -238,6 +238,19 @@ setup. Do not reopen the direction without the owner.
   Found in the owner PC logs. Product runs now fail on `performReceive raw`,
   `IntentReceiverLeaked`, or a missing ANDRODOS_CLOCKS/ANDRODOS_FIRST_FRAME
   line (owner follow-ups verified in run 47816324908).
+- **A5 milestone 1 merged: GPU presentation over ANGLE** (agent branch
+  -a5-gpu; run 47841096888, both hosts;
+  `docs/validation/windows-gpu-angle-2026-12-07.json`,
+  `art/framework/GPU-HOST.md`): ANGLE (chromium/8127, pinned) built with
+  Chromium's own toolchain, D3D11 only; Skia Ganesh GL as a separate
+  archive. In the AppContainer: EGL on D3D11 WARP, a Skia GL scene compared
+  with the CPU raster. With ANDRODOS_GPU=warp|1 a presenter thread owns EGL
+  and every window surface; the window gate (click, Hebrew, keys, resize,
+  hover/wheel, close) passes and readbacks equal the frame. Default runs
+  stay on the CPU and must print no GPU line. Not yet: HWUI's own GPU
+  pipeline (ThreadedRenderer, HardwareRenderer JNI through MAKE_JNI_*,
+  ANativeWindow per layer), a hardware GPU run on the owner's PC, WebView
+  and media (functors, shared D3D11 textures).
 - **A6 M-b merged: compiled boot image** (agent branch -a6-boot; runs
   47828288845, 47836044781 full page heap, 47828293369 compiler gate, both
   hosts; `docs/validation/windows-a6-mb-boot-image-2026-12-07.json`,

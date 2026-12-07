@@ -1,6 +1,7 @@
 #include "framework_abi.h"
 #include "compiled_introspect.h"
 #include <windows.h>
+#include "framework_gpu.h"
 #include <jni.h>
 #include <cstdio>
 #include <string>
@@ -20,6 +21,23 @@ bool AndroDosInstallHostServices(JNIEnv*);
 using AndroDosCanvasBind=int (*)(JNIEnv*,jobject,void*,int,int,int,int,int,int,int);
 void AndroDosSetSurfaceCanvasBridge(AndroDosCanvasBind);
 void AndroDosShutdownFrameworkWindows();
+// A5: with ANDRODOS_GPU, windows present through the resource module's EGL
+// presenter (gpu_present.cpp); without it, or if the module has none, the
+// compositor keeps its GDI (CPU) presentation.
+static void install_gpu_bridge(HMODULE module) {
+    char mode[8]{};if(!GetEnvironmentVariableA("ANDRODOS_GPU",mode,sizeof(mode)))return;
+    static AndroDosGpuBridge bridge{};
+    bridge.create=reinterpret_cast<decltype(bridge.create)>(GetProcAddress(module,"AndroDosGpuWindowCreate"));
+    bridge.present=reinterpret_cast<decltype(bridge.present)>(GetProcAddress(module,"AndroDosGpuWindowPresent"));
+    bridge.repaint=reinterpret_cast<decltype(bridge.repaint)>(GetProcAddress(module,"AndroDosGpuWindowRepaint"));
+    bridge.presented=reinterpret_cast<decltype(bridge.presented)>(GetProcAddress(module,"AndroDosGpuWindowPresented"));
+    bridge.destroy=reinterpret_cast<decltype(bridge.destroy)>(GetProcAddress(module,"AndroDosGpuWindowDestroy"));
+    bridge.shutdown=reinterpret_cast<decltype(bridge.shutdown)>(GetProcAddress(module,"AndroDosGpuPresenterShutdown"));
+    bridge.readback=reinterpret_cast<decltype(bridge.readback)>(GetProcAddress(module,"AndroDosGpuWindowReadback"));
+    const bool complete=bridge.create && bridge.present && bridge.repaint && bridge.presented && bridge.destroy && bridge.shutdown && bridge.readback;
+    if(complete)AndroDosSetGpuBridge(&bridge);
+    std::fputs(complete?"ANDRODOS_GPU_BRIDGE=installed\n":"ANDRODOS_GPU_FALLBACK=cpu-no-presenter\n",stderr);std::fflush(stderr);
+}
 
 // This is a component probe, not an Activity launcher or a UI success claim.
 // It uses the actual Framework implementation class and the signed APK subclass.
@@ -105,6 +123,7 @@ extern "C" __declspec(dllexport) int AndroDosArtVmFrameworkProbe(
         AndroDosSetSurfaceCanvasBridge(reinterpret_cast<AndroDosCanvasBind>(GetProcAddress(module,"AndroDosCanvasBindPixels")));
         const auto registered=register_resources(env);REQUIRE_PROBE(!exception() && registered==0);
         const auto checked=check_resources(env,"boot/framework.jar",apk);REQUIRE_PROBE(!exception() && checked==0);
+        install_gpu_bridge(module);
         std::fputs("ANDRODOS_FRAMEWORK_STAGE=Original-resource-JNI-checked\n",stderr);std::fflush(stderr);
         // JNI function pointers remain registered until VM shutdown. Retain the
         // provider image for process lifetime, just like the ART native bundle.
@@ -207,6 +226,7 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
     REQUIRE_APP(register_resources && prepare_resources && clear_resources && bind_canvas);
     AndroDosSetSurfaceCanvasBridge(bind_canvas);
     REQUIRE_APP(register_resources(env)==0 && !exception());
+    install_gpu_bridge(module);
     REQUIRE_APP(prepare_resources(env,"boot/framework.jar")==0 && !exception());
     bool ran=false,ui=false;
     REQUIRE_APP(AndroDosRunActivityHost(env,apk,4,&ran,&ui) && !exception());

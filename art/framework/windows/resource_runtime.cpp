@@ -33,6 +33,9 @@ bool AndroDosRegisterGeometry(JNIEnv*);
 #if defined(ANDRODOS_HWUI_CPU)
 bool AndroDosCheckHwuiRaster();
 #endif
+#if defined(ANDRODOS_GPU)
+bool AndroDosCheckGpu();
+#endif
 namespace android {
 int register_android_content_res_ApkAssets(JNIEnv*);
 int register_android_content_AssetManager(JNIEnv*);
@@ -56,6 +59,9 @@ extern "C" __declspec(dllexport) int AndroDosRegisterFrameworkResources(JNIEnv* 
 #endif
 #if defined(ANDRODOS_HWUI_CPU)
     if(!AndroDosCheckHwuiRaster())return 1;
+#endif
+#if defined(ANDRODOS_GPU)
+    if(!AndroDosCheckGpu())return 1;  // only when the engine forwards ANDRODOS_GPU
 #endif
     JavaVM* vm=nullptr;if(env->GetJavaVM(&vm)!=JNI_OK || !vm)return 1;
     JavaVM* expected=nullptr;

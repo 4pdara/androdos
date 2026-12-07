@@ -104,7 +104,7 @@ jobs:
   build:
     if: inputs.replay_build == '' && !inputs.fixture_only
     runs-on: ubuntu-24.04
-    timeout-minutes: 90  # A6 M-b: room for a cold build with dex2oat.exe and profman.exe
+    timeout-minutes: 120  # a cold build: dex2oat.exe and profman.exe (A6 M-b) and Skia Ganesh (A5)
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -311,6 +311,15 @@ jobs:
           python3 scripts/framework-fonts-windows-build.py --sources artifacts/windows-framework-graphics-sources --resource-sources artifacts/windows-framework-native-sources --resources artifacts/windows-framework-resources --core-build artifacts/windows-vm --output artifacts/windows-framework-fonts --jobs 3
           python3 scripts/framework-codecs-windows-build.py --sources artifacts/windows-framework-graphics-sources --core-build artifacts/windows-vm --output artifacts/windows-framework-codecs --jobs 3
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: github.event_name == 'workflow_dispatch' && inputs.canvas_probe
+        id: skia-gpu-library
+        with:
+          path: artifacts/windows-framework-skia-gpu
+          key: framework-skia-gpu-${{ steps.native-toolchain.outputs.fingerprint }}-${{ hashFiles('artifacts/windows-framework-skia/report.json', 'scripts/framework-skia-gpu-windows-build.py') }}
+      - name: Compile original Skia Ganesh and its OpenGL ES backend (A5 GPU path)
+        if: github.event_name == 'workflow_dispatch' && inputs.canvas_probe && steps.skia-gpu-library.outputs.cache-hit != 'true'
+        run: python3 scripts/framework-skia-gpu-windows-build.py --sources artifacts/windows-framework-graphics-sources --skia artifacts/windows-framework-skia --output artifacts/windows-framework-skia-gpu --jobs 3
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
         with:
           path: artifacts/framework-hwui-cache
@@ -388,7 +397,7 @@ jobs:
       - name: Link the checked original resource provider
         if: github.event_name == 'workflow_dispatch' && inputs.resource_probe
         run: |
-          python3 scripts/framework-jni-windows-build.py --resources artifacts/windows-framework-resources --sources artifacts/windows-framework-native-sources --core-build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --java-native artifacts/windows-java-native --output artifacts/windows-framework-resource-jni --jobs 3 ${{ inputs.graphics_probe && '--graphics-sources artifacts/windows-framework-graphics-sources --skia artifacts/windows-framework-skia --fonts artifacts/windows-framework-fonts --codecs artifacts/windows-framework-codecs' || '' }} ${{ inputs.hwui_probe && '--hwui artifacts/windows-framework-hwui --minikin artifacts/windows-framework-minikin --hostgraphics artifacts/windows-framework-hostgraphics --sqlite artifacts/windows-framework-sqlite-sources' || '' }} ${{ inputs.canvas_probe && '--java-graphics --framework artifacts/windows-framework' || '' }} ${{ inputs.image_probe && '--java-images' || '' }} ${{ inputs.font_probe && '--java-fonts' || '' }} ${{ inputs.system_font_probe && '--system-fonts' || '' }}
+          python3 scripts/framework-jni-windows-build.py --resources artifacts/windows-framework-resources --sources artifacts/windows-framework-native-sources --core-build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --java-native artifacts/windows-java-native --output artifacts/windows-framework-resource-jni --jobs 3 ${{ inputs.graphics_probe && '--graphics-sources artifacts/windows-framework-graphics-sources --skia artifacts/windows-framework-skia --fonts artifacts/windows-framework-fonts --codecs artifacts/windows-framework-codecs' || '' }} ${{ inputs.hwui_probe && '--hwui artifacts/windows-framework-hwui --minikin artifacts/windows-framework-minikin --hostgraphics artifacts/windows-framework-hostgraphics --sqlite artifacts/windows-framework-sqlite-sources' || '' }} ${{ inputs.canvas_probe && '--java-graphics --framework artifacts/windows-framework --skia-gpu artifacts/windows-framework-skia-gpu' || '' }} ${{ inputs.image_probe && '--java-images' || '' }} ${{ inputs.font_probe && '--java-fonts' || '' }} ${{ inputs.system_font_probe && '--system-fonts' || '' }}
           cp artifacts/windows-framework-resource-jni/runtime/AndroDosFrameworkResources.dll artifacts/windows-java-native/runtime/
           if [ -d artifacts/windows-framework-conscrypt-sources ]; then
             python3 scripts/conscrypt-windows-build.py --sources artifacts/windows-framework-conscrypt-sources --core-build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --java-native artifacts/windows-java-native --output artifacts/windows-conscrypt --jobs 3
@@ -532,9 +541,13 @@ jobs:
             artifacts/windows-dex-fixtures
             artifacts/engine-fixtures
           if-no-files-found: error
+  angle:
+    # A5 GPU path: ANGLE built from the pinned Chromium source (cached by its lock).
+    if: github.event_name == 'workflow_dispatch' && inputs.canvas_probe && inputs.replay_build == ''
+    uses: ./.github/workflows/angle-windows.yml
   windows:
-    needs: [build, resource-apk]
-    if: always() && needs.build.result == 'success' && (needs.resource-apk.result == 'success' || needs.resource-apk.result == 'skipped')
+    needs: [build, resource-apk, angle]
+    if: always() && needs.build.result == 'success' && (needs.resource-apk.result == 'success' || needs.resource-apk.result == 'skipped') && (needs.angle.result == 'success' || needs.angle.result == 'skipped')
     strategy:
       fail-fast: false
       matrix:
@@ -554,6 +567,11 @@ jobs:
         with:
           name: framework-resource-apk
           path: artifacts/windows-resource-apk
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: github.event_name == 'workflow_dispatch' && inputs.canvas_probe
+        with:
+          name: angle-windows-x64
+          path: artifacts/windows-angle
       - name: Load the complete original ART DLL and test late-loaded PE TLS
         if: github.event_name == 'workflow_dispatch'
         shell: python
@@ -691,7 +709,7 @@ jobs:
         run: python scripts/art-vm-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-java-results
       - name: Probe actual Framework Activity construction inside AppContainer
         if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
-        run: python scripts/framework-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-framework-results --host-build artifacts/windows-framework-host ${{ inputs.resource_probe && '--resources-build artifacts/windows-framework-resource-jni --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic' || '' }}
+        run: python scripts/framework-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-framework-results --host-build artifacts/windows-framework-host ${{ inputs.resource_probe && '--resources-build artifacts/windows-framework-resource-jni --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic' || '' }} ${{ inputs.canvas_probe && '--angle artifacts/windows-angle' || '' }}
       - name: Verify original DEX and signed APK from Android ELF inside AppContainer
         run: python scripts/engine-smoke.py --engine build-engine/Release/AndroDos.Engine.exe --fixtures artifacts/engine-fixtures --arch x64 --art-dex --output artifacts/dex-engine-results
       - name: Run real third-party APKs with run-app inside AppContainer

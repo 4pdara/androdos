@@ -1,0 +1,60 @@
+name: ANGLE for Windows x64 (A5 GPU)
+on:
+  push:
+    branches: [ccr-c55602af-jrd5ji-a5-gpu]
+    paths: ['art/framework/angle-inputs.lock.json', 'scripts/angle-windows-build.py', 'scripts/angle-windows-smoke.py', '.github/workflows/angle-windows.yml']
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: '1'
+jobs:
+  angle:
+    runs-on: windows-2022
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        id: angle-cache
+        with:
+          path: C:\angle-out
+          key: angle-windows-x64-v1-${{ hashFiles('art/framework/angle-inputs.lock.json', 'scripts/angle-windows-build.py') }}
+      - name: Build ANGLE from the pinned Chromium source (depot_tools, GN, Chromium clang)
+        if: steps.angle-cache.outputs.cache-hit != 'true'
+        run: python scripts/angle-windows-build.py --work C:\a --output C:\angle-out
+      - name: Preserve the built ANGLE
+        if: steps.angle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: C:\angle-out
+          key: angle-windows-x64-v1-${{ hashFiles('art/framework/angle-inputs.lock.json', 'scripts/angle-windows-build.py') }}
+      - name: Verify the cached outputs against the build report
+        shell: python
+        run: |
+          import hashlib, json, pathlib
+          out = pathlib.Path(r'C:\angle-out'); report = json.loads((out / 'report.json').read_text())
+          assert report['built'], report.get('error')
+          lock = pathlib.Path('art/framework/angle-inputs.lock.json')
+          assert report['lock_sha256'] == hashlib.sha256(lock.read_bytes()).hexdigest(), 'ANGLE lock changed'
+          for row in report['outputs'] + report['headers']:
+              assert hashlib.sha256((out / row['file']).read_bytes()).hexdigest() == row['sha256'], row
+          print(json.dumps(report['outputs'], indent=1))
+      - name: EGL on D3D11 WARP (pbuffer clear and readback, outside the AppContainer)
+        run: python scripts/angle-windows-smoke.py --angle C:\angle-out --output C:\angle-out\smoke-windows-2022.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: angle-windows-x64
+          path: |
+            C:\angle-out\report.json
+            C:\angle-out\args.gn
+            C:\angle-out\build.log
+            C:\angle-out\smoke-windows-2022.json
+            C:\angle-out\LICENSE
+            C:\angle-out\*.dll
+            C:\angle-out\*.lib
+            C:\angle-out\include
+          if-no-files-found: warn

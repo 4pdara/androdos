@@ -1,0 +1,240 @@
+{
+ "run": "https://github.com/4pdara/androdos/actions/runs/47841096888",
+ "qualification_commit": "b1f6fb2",
+ "branch": "ccr-c55602af-jrd5ji-a5-gpu",
+ "overall_run_conclusion": "success",
+ "scope": "A5 milestone 1, partial: ANGLE built from the pinned Chromium source; inside the AppContainer an EGL display on D3D11 WARP, Skia Ganesh GL drawing into an EGL pbuffer compared with Skia CPU raster; every window frame presented through an EGLSurface over the window HWND (ANGLE D3D11 swap chain, presenter thread) with the full A2 window gate passing and every readback equal. The frames themselves are still drawn by ViewRootImpl.drawSoftware: HWUI ThreadedRenderer/SkiaOpenGLPipeline is NOT enabled yet. The CPU/GDI path stays the default.",
+ "switch": "ANDRODOS_GPU=1 (default D3D11 adapter, WARP fallback) or warp; CI uses warp",
+ "angle": {
+  "source": {
+   "url": "https://chromium.googlesource.com/angle/angle.git",
+   "branch": "chromium/8127",
+   "chrome_milestone": 158,
+   "commit": "97d92c69a27325911546aa5be1a307fed90d1674"
+  },
+  "depot_tools": {
+   "url": "https://chromium.googlesource.com/chromium/tools/depot_tools.git",
+   "commit": "d18cd705fdb3541d6ff3dd5202c1e0b30f7383fc"
+  },
+  "license": {
+   "file": "LICENSE",
+   "sha256": "bf4da21bd20bcfb5b60b7ecc67fa864a79be049e21d6178076887f178dd6c71a",
+   "name": "BSD-3-Clause"
+  },
+  "gn_args": [
+   "is_debug=false",
+   "is_component_build=false",
+   "target_cpu=\"x64\"",
+   "symbol_level=0",
+   "use_siso=false",
+   "treat_warnings_as_errors=false",
+   "chrome_pgo_phase=0",
+   "angle_build_tests=false",
+   "angle_enable_d3d11=true",
+   "angle_enable_gl=false",
+   "angle_enable_vulkan=false",
+   "angle_enable_null=false",
+   "angle_enable_wgpu=false",
+   "angle_enable_swiftshader=false",
+   "angle_has_frame_capture=false",
+   "build_angle_deqp_tests=false"
+  ],
+  "outputs": [
+   {
+    "file": "libEGL.dll",
+    "bytes": 500736,
+    "sha256": "b364e9799bb3cc4ca977604f60bffa6e6736de294f554262fb8798b6f35f1145"
+   },
+   {
+    "file": "libGLESv2.dll",
+    "bytes": 5709312,
+    "sha256": "a7478ca97112504ca6a0e4a314a8848834d8bb693554e1973de3b47033d8525b"
+   },
+   {
+    "file": "libEGL.dll.lib",
+    "bytes": 27894,
+    "sha256": "d7968cb62098ff3798aaf2044484a9e4c502a9cd39bcfd7558811e2c4eda6f01"
+   },
+   {
+    "file": "libGLESv2.dll.lib",
+    "bytes": 411718,
+    "sha256": "faa7e937e037d5aeb75fda28e0ecd14f8afcaac54e1e1c13417fe4600be1ae85"
+   }
+  ],
+  "toolchain": {
+   "clang_cl": [
+    "clang version 24.0.0git (https://chromium.googlesource.com/a/external/github.com/llvm/llvm-project e063be79adf127cce301fe5948273102a33012b6)"
+   ],
+   "clang_revision": "llvmorg-24-init-14453-ge063be79-1",
+   "visual_studio": "17.14.45",
+   "runner_image": "win22 20261129.381.1"
+  },
+  "windows_sdk": "10.0.26100.0",
+  "build_config_patches": [
+   {
+    "old": "SDK_VERSION = '10.0.28000.0'",
+    "new": "SDK_VERSION = '10.0.26100.0'",
+    "original_sha256": "1411047252167b429297aa694380ebbcd0103a4b4d0532bd6b79d17b4c10aa72",
+    "patched_sha256": "e9e6795e38694f55d2661b6ab83378f04c66c40ece255f12b7a734b4c132efe9",
+    "file": "build/vs_toolchain.py"
+   },
+   {
+    "old": "SDK_VERSION = '10.0.28000.0'",
+    "new": "SDK_VERSION = '10.0.26100.0'",
+    "original_sha256": "fc62f8ebc95032affbc5aacd76dbbf2733dffdb2b2f16c72aaa25a5b4bb9c425",
+    "patched_sha256": "87e4267dbb42282f2c5deacccc8bcc8d13fd2ee8abe6923e4e1e72b8168a6f8b",
+    "file": "build/toolchain/win/setup_toolchain.py"
+   },
+   {
+    "old": "\"NTDDI_VERSION=NTDDI_WIN11_BR\"",
+    "new": "\"NTDDI_VERSION=NTDDI_WIN11_GE\"",
+    "original_sha256": "d43aacb1186a29b3ed2ae193c8b1b5b705395289a965dfeb51b1f1c51264aaac",
+    "patched_sha256": "59077f39efacb394ca38a07db5ded7ef50406172575d6f1bd83a104d321f682e",
+    "file": "build/config/win/BUILD.gn"
+   }
+  ],
+  "build_run": "https://github.com/4pdara/androdos/actions/runs/47813481821",
+  "smoke_outside_appcontainer": {
+   "egl_version": "1.5",
+   "EGL_VENDOR": "Google Inc. (Microsoft)",
+   "EGL_VERSION": "1.5 (ANGLE 2.1.1 git hash: 97d92c69a273)",
+   "GL_VENDOR": "Google Inc. (Microsoft)",
+   "GL_RENDERER": "ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11-10.0.20348.5756)",
+   "GL_VERSION": "OpenGL ES 3.0 (ANGLE 2.1.1 git hash: 97d92c69a273)",
+   "pbuffer_clear_verified": true,
+   "appcontainer": false,
+   "warp": true
+  }
+ },
+ "pixel_tolerance": "gpu_check: opaque interiors and clear identical, translucent blends within 1 level, raw glReadPixels equal, >=97% of pixels within 2 levels, <=2% more than 8 apart (anti-aliased edges). Window presentation: exact (every pixel equal, RGB).",
+ "hosts": {
+  "windows-2022": {
+   "framework_passed": true,
+   "report_sha256": "6f830ff6c7e126c71c6ddd567cbabe0ce41121992a2e1c2ef20c5c0338401d28",
+   "default_cpu_path": {
+    "ui_verified": true,
+    "window_click_verified": true,
+    "app_state_restored": true,
+    "product_run_verified": true,
+    "render_node_recording_verified": true,
+    "java_canvas_verified": true,
+    "no_gpu_lines_in_default_runs": true
+   },
+   "gpu_check": {
+    "verified": true,
+    "EGL": "d3d11-warp|Google Inc. (Microsoft)|1.5 (ANGLE 2.1.1 git hash: 97d92c69a273)",
+    "GL_RENDERER": "ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11-10.0.20348.5756)",
+    "GL": "Google Inc. (Microsoft)|OpenGL ES 3.0 (ANGLE 2.1.1 git hash: 97d92c69a273)",
+    "adapter": "Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xb100",
+    "compare": "pixels=65536 identical=64353 within2=64428 over8=913 max=79 interiors=1 raw_gl=1"
+   },
+   "gpu_window": {
+    "verified": true,
+    "presenter": "d3d11-warp|Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xb100",
+    "readbacks": [
+     "1024000/1024000 desktop=748792/748792 swapchain=1024000/1024000",
+     "1024000/1024000 desktop=748792/748792 swapchain=1024000/1024000",
+     "1024000/1024000 desktop=748792/748792 swapchain=1024000/1024000",
+     "1024000/1024000 desktop=748792/748792 swapchain=1024000/1024000",
+     "576000/576000 desktop=576000/576000 swapchain=576000/576000"
+    ],
+    "stages": [
+     "Prepare",
+     "Original-PackageParser-and-host-services-ready",
+     "Original-ActivityThread-constructed",
+     "Original-ActivityThread-attached",
+     "Main-Looper-finished",
+     "Original-lifecycle-and-context-checked",
+     "Original-window-first-frame-drawn",
+     "Original-window-click-handled",
+     "Original-window-Hebrew-text-typed",
+     "Original-window-keys-handled",
+     "Original-window-resized",
+     "Original-window-hover-and-wheel",
+     "Original-window-closed",
+     "Original-window-UI-verified",
+     "Framework-threads-quit"
+    ],
+    "present_sizes": [
+     "1280x800 frame=1280x800",
+     "960x600 frame=1280x800"
+    ],
+    "first_frame_bmp_sha256": "0308f4760d75d3f4111ae2e2e7a5666ba569b61456d6b5fab9784c0eb7608f7f",
+    "cpu_first_frame_bmp_sha256": "0308f4760d75d3f4111ae2e2e7a5666ba569b61456d6b5fab9784c0eb7608f7f"
+   },
+   "angle": {
+    "commit": "97d92c69a27325911546aa5be1a307fed90d1674",
+    "build_report_sha256": "3d998cb3d50546906d2efa9c567136b5df813ab7044fd31d8d21faf73ae38b24",
+    "libEGL.dll": "b364e9799bb3cc4ca977604f60bffa6e6736de294f554262fb8798b6f35f1145",
+    "libGLESv2.dll": "a7478ca97112504ca6a0e4a314a8848834d8bb693554e1973de3b47033d8525b"
+   }
+  },
+  "windows-2025": {
+   "framework_passed": true,
+   "report_sha256": "befcb4b5092b1099635e0acc2bb4ae4cc00e902d1c4653482fda77204ffb20e1",
+   "default_cpu_path": {
+    "ui_verified": true,
+    "window_click_verified": true,
+    "app_state_restored": true,
+    "product_run_verified": true,
+    "render_node_recording_verified": true,
+    "java_canvas_verified": true,
+    "no_gpu_lines_in_default_runs": true
+   },
+   "gpu_check": {
+    "verified": true,
+    "EGL": "d3d11-warp|Google Inc. (Microsoft)|1.5 (ANGLE 2.1.1 git hash: 97d92c69a273)",
+    "GL_RENDERER": "ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11-10.0.26100.33648)",
+    "GL": "Google Inc. (Microsoft)|OpenGL ES 3.0 (ANGLE 2.1.1 git hash: 97d92c69a273)",
+    "adapter": "Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xc100",
+    "compare": "pixels=65536 identical=64353 within2=64428 over8=913 max=79 interiors=1 raw_gl=1"
+   },
+   "gpu_window": {
+    "verified": true,
+    "presenter": "d3d11-warp|Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xc100",
+    "readbacks": [
+     "1024000/1024000 desktop=748792/748792 swapchain=1024000/1024000",
+     "1024000/1024000 desktop=748792/748792 swapchain=1024000/1024000",
+     "1024000/1024000 desktop=748792/748792 swapchain=1024000/1024000",
+     "1024000/1024000 desktop=748792/748792 swapchain=1024000/1024000",
+     "576000/576000 desktop=576000/576000 swapchain=576000/576000"
+    ],
+    "stages": [
+     "Prepare",
+     "Original-PackageParser-and-host-services-ready",
+     "Original-ActivityThread-constructed",
+     "Original-ActivityThread-attached",
+     "Main-Looper-finished",
+     "Original-lifecycle-and-context-checked",
+     "Original-window-first-frame-drawn",
+     "Original-window-click-handled",
+     "Original-window-Hebrew-text-typed",
+     "Original-window-keys-handled",
+     "Original-window-resized",
+     "Original-window-hover-and-wheel",
+     "Original-window-closed",
+     "Original-window-UI-verified",
+     "Framework-threads-quit"
+    ],
+    "present_sizes": [
+     "1280x800 frame=1280x800",
+     "960x600 frame=1280x800"
+    ],
+    "first_frame_bmp_sha256": "0308f4760d75d3f4111ae2e2e7a5666ba569b61456d6b5fab9784c0eb7608f7f",
+    "cpu_first_frame_bmp_sha256": "0308f4760d75d3f4111ae2e2e7a5666ba569b61456d6b5fab9784c0eb7608f7f"
+   },
+   "angle": {
+    "commit": "97d92c69a27325911546aa5be1a307fed90d1674",
+    "build_report_sha256": "3d998cb3d50546906d2efa9c567136b5df813ab7044fd31d8d21faf73ae38b24",
+    "libEGL.dll": "b364e9799bb3cc4ca977604f60bffa6e6736de294f554262fb8798b6f35f1145",
+    "libGLESv2.dll": "a7478ca97112504ca6a0e4a314a8848834d8bb693554e1973de3b47033d8525b"
+   }
+  }
+ },
+ "not_done": [
+  "HWUI ThreadedRenderer + RenderThread + SkiaOpenGLPipeline drawing the window (sRendererEnabled stays false)",
+  "android_graphics_HardwareRenderer JNI",
+  "ANativeWindow over the compositor layer",
+  "real GPU (Intel Iris Xe) runs"
+ ]
+}

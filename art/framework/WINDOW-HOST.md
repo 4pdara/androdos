@@ -109,6 +109,8 @@ original `ViewRootImpl.drawSoftware` path draws:
    on the window thread). Dirty regions limit the copy.
 
 A5 replaces step 3 with HWUI on ANGLE/D3D11 without changing the app side.
+A5 milestone 1 (`GPU-HOST.md`): with `ANDRODOS_GPU`, step 3 presents through an
+EGLSurface over the window's HWND (ANGLE, D3D11); drawing is still step 1-2.
 
 ### RenderNode recording in a software window (Jetpack Compose)
 
