@@ -1,0 +1,32 @@
+{
+  "date": "2026-12-07",
+  "runs": {
+    "normal": 47795303665,
+    "full_page_heap": 47795323212
+  },
+  "commit": "56c959e",
+  "found_on": "the owner's PC (Windows 11 26H2, i7-1260P laptop): the fixture created its window but never drew; the main Looper waited idle, no window thread (diag-report)",
+  "fixes": [
+    {
+      "bug": "two monotonic clocks",
+      "detail": "SystemClock.uptime and libutils systemTime(MONOTONIC) read the unbiased interrupt time (stops in sleep) while System.nanoTime read CLOCK_MONOTONIC; Choreographer posts frames at a nanoTime value read as uptime, so after a laptop slept every frame was scheduled the sleep time ahead",
+      "fix": "one process clock: CLOCK_MONOTONIC for nanoTime, uptime and systemTime; elapsedRealtime/BOOTTIME add Windows' measured sleep; startup check |nanoTime-uptime|<=50 ms and ANDRODOS_CLOCKS log"
+    },
+    {
+      "bug": "use-after-free at thread exit",
+      "detail": "emulated TLS freed a thread_local std::string's storage before winpthreads ran its destructor (full page heap, run 47788207182: _pthread_cleanup_dest -> ~basic_string); intermittent STATUS_HEAP_CORRUPTION in CI",
+      "fix": "trivially destructible thread_locals; the build refuses thread_local std:: types with destructors"
+    }
+  ],
+  "evidence": {
+    "windows-2022": "all jobs success in both runs",
+    "windows-2025": "all jobs success in both runs; full page heap enabled with no fault",
+    "clocks": "ANDRODOS_CLOCKS uptime_vs_nanotime_ms=0",
+    "product_runs": "each run shows a different first frame (restored state); window in 2.6-2.8 s (normal), 4.8-5.1 s (page heap)"
+  },
+  "diagnostics_added": [
+    "ANDRODOS_STALL thread stacks when no first frame after 20/60 s",
+    "crash report for heap corruption/fail-fast with a module+RVA backtrace",
+    "workflow input page_heap"
+  ]
+}

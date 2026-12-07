@@ -225,6 +225,13 @@ setup. Do not reopen the direction without the owner.
   its Hebrew file screen; Create goes through the system file picker (SAF),
   next to explore. Owner PC test bundle with a real-restart script:
   `docs/OWNER-PC-TEST.md` (artifact `androdos-owner-test-bundle`).
+- **Owner PC fixes** (runs 47795303665 and 47795323212 with full page heap,
+  both hosts, `docs/validation/windows-clock-and-thread-exit-fixes-2026-12-07.json`):
+  one monotonic clock for nanoTime, SystemClock.uptime and libutils
+  systemTime (a laptop that had slept scheduled every frame hours ahead);
+  no thread_local with a destructor (use-after-free at thread exit, the
+  intermittent heap corruption). Diagnostics: ANDRODOS_STALL, crash
+  backtraces, page_heap input.
 - **A6 M1 + M-a merged** (dca5b4a; runs 47780253557 compiler gate and
   47780250350 all probes, both hosts;
   `docs/validation/windows-a6-m1-ma-compiled-2026-12-07.json`): a Windows
