@@ -34,7 +34,7 @@ def write_png(path,width,height,bgra):
 # edges (GPU coverage and the CPU scan converter differ there by design) and
 # elevation shadows, which Android's hardware renderer draws next to raised
 # views and its software Canvas does not.
-def compare_frames(cpu,gpu,width,height,margin=12):
+def compare_frames(cpu,gpu,width,height,margin=12,regions=()):
     import array
     a=array.array('I');a.frombytes(cpu['pixels']);b=array.array('I');b.frombytes(gpu['pixels'])
     n=width*height;exact=within2=within8=0;diffs=[];largest=0
@@ -58,9 +58,26 @@ def compare_frames(cpu,gpu,width,height,margin=12):
         x0=max(0,x0);y0=max(0,y0);x1=min(width,x1);y1=min(height,y1)
         return table[y1*(width+1)+x1]-table[y0*(width+1)+x1]-table[y1*(width+1)+x0]+table[y0*(width+1)+x0]
     far=[i for i in diffs if edges(i%width-margin,i//width-margin,i%width+margin+1,i//width+margin+1)==0]
-    return {'pixels':n,'exact':exact,'within_2':within2,'within_8':within8,'differing':len(diffs),'largest_difference':largest,
+    stats={'pixels':n,'exact':exact,'within_2':within2,'within_8':within8,'differing':len(diffs),'largest_difference':largest,
             'edge_pixels_cpu':edges(0,0,width,height),'margin':margin,'differing_away_from_edges':len(far),
             'first_far':[(i%width,i//width) for i in far[:8]]}
+    # Per region the view tree reported (ANDRODOS_GPU_HWUI_REGION, window
+    # coordinates) and outside all of them: pixels, identical, within 8.
+    def inside(i,r):return r['left']<=i%width<r['right'] and r['top']<=i//width<r['bottom']
+    per=[]
+    for r in regions:
+        x0,y0,x1,y1=max(0,r['left']),max(0,r['top']),min(width,r['right']),min(height,r['bottom'])
+        count=max(0,x1-x0)*max(0,y1-y0);d=[i for i in diffs if inside(i,r)]
+        over8=sum(1 for i in d if max(abs(((a[i]>>s)&255)-((b[i]>>s)&255)) for s in (0,8,16))>8)
+        per.append(dict(r,pixels=count,differing=len(d),over_8=over8))
+    def over(i):return max(abs(((a[i]>>s)&255)-((b[i]>>s)&255)) for s in (0,8,16))
+    outside=[i for i in diffs if not any(inside(i,r) for r in regions)]
+    covered=sum(1 for i in range(n) if any(inside(i,r) for r in regions)) if regions else 0
+    stats['regions']=per
+    stats['outside_regions']={'pixels':n-covered,'differing':len(outside),'over_8':sum(1 for i in outside if over(i)>8),
+        'exact':n-covered-len(outside),'within_8':n-covered-sum(1 for i in outside if over(i)>8)}
+    stats['over_8_outside_regions']=stats['outside_regions']['over_8']
+    return stats
 class ProductRunUser:
     """Drives run-app as a user does, from outside the engine: finds the app's
     Win32 window, clicks it, reads it back (PrintWindow) and closes it, with
@@ -300,7 +317,7 @@ def product_run(engine,runtime,apk,framework,out):
                     'run %d: the compiled boot image was not used: %r'%(number,record['boot_image_lines']))
             # The fixture leaves no thread behind: the VM is destroyed, so a
             # thread the host leaks still fails here.
-            require(proof['vm_destroyed'] is True and proof.get('threads_left')==0,'run %d: threads left or VM not destroyed'%number)
+            require(proof['vm_destroyed'] is True and proof.get('threads_left')==0 and proof.get('renderer_threads')==0,'run %d: threads left or VM not destroyed'%number)
             # Broadcasts reach run-time receivers through the app thread, and
             # the fixture unregisters its receiver: neither error may return.
             for bad in ('performReceive raw','IntentReceiverLeaked'):
@@ -379,6 +396,7 @@ def main():
     a=p.parse_args();require(platform.system()=='Windows' and platform.machine().lower() in ['amd64','x86_64'],'Actual Windows x64 required')
     engine=Path(a.engine).resolve();native=Path(a.native_build).resolve();framework=Path(a.framework).resolve();fixture=Path(a.fixtures).resolve();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
     result={'passed':False,'component_probe':True,'ui_verified':False,'ordinary_apk_supported':False,'windows':platform.platform(),'cases':[]}
+    deferred=[]  # pixel requirements checked after the remaining runs
     def save():(out/'report.json').write_text(json.dumps(result,indent=2)+'\n')
     save()
     try:
@@ -549,7 +567,7 @@ def main():
             for marker in ['Original-PackageParser-and-host-services-ready','Original-ActivityThread-constructed','Original-ActivityThread-attached','Main-Looper-finished','Original-lifecycle-and-context-checked']:
                 require('ANDRODOS_ACTIVITY_STAGE='+marker in proc.stderr,'Missing Activity host stage: '+marker)
             activity_proof=json.loads(proc.stdout)
-            require(activity_proof['passed'] is True and activity_proof['lifecycle_called'] is True,'Activity lifecycle not verified')
+            require(activity_proof['passed'] is True and activity_proof['lifecycle_called'] is True and activity_proof['renderer_threads']==0,'Activity lifecycle not verified')
             require(activity_proof['ui_verified'] is False and activity_proof['ordinary_apk_supported'] is False,'Activity host claimed a UI')
             require(activity_proof['appcontainer']==1 and activity_proof['host_read']==activity_proof['peer_read']==-5 and activity_proof['unlisted_handle_exposed']==0,'Activity host isolation failed')
             result['activity_lifecycle_verified']=True;save()
@@ -586,7 +604,7 @@ def main():
             frames=['window-first-frame.bmp','window-after-click.bmp','window-after-typing.bmp','window-after-keys.bmp']
             require(all(name in window for name in frames) and len({window[name] for name in frames})==4,'Missing distinct window frame evidence')
             window_proof=json.loads(proc.stdout)
-            require(window_proof['passed'] is True and window_proof['lifecycle_called'] is True,'Window host lifecycle not verified')
+            require(window_proof['passed'] is True and window_proof['lifecycle_called'] is True and window_proof['renderer_threads']==0,'Window host lifecycle not verified')
             # The fixture's UI is verified (every window check passed); ordinary
             # APKs are not claimed until the product run mode and real apps pass.
             require(window_proof['ui_verified'] is True and window_proof['ordinary_apk_supported'] is False,'Window host UI not verified')
@@ -656,16 +674,24 @@ def main():
                 require((cpu0['width'],cpu0['height'])==(gpu0['width'],gpu0['height']),'GPU and CPU first frames differ in size')
                 write_png(out/'cpu-first-frame.png',cpu0['width'],cpu0['height'],cpu0['pixels'])
                 write_png(out/'gpu-first-frame.png',gpu0['width'],gpu0['height'],gpu0['pixels'])
-                stats=compare_frames(cpu0,gpu0,cpu0['width'],cpu0['height']);gpu_window['first_frame_vs_cpu']=stats
+                regions=[]
+                for l in hwui_lines:
+                    if l.startswith('ANDRODOS_GPU_HWUI_REGION='):
+                        kind,view,left,top,right,bottom,z=l.split('=',1)[1].split()
+                        regions.append({'kind':kind,'view':view,'left':int(left),'top':int(top),'right':int(right),'bottom':int(bottom),'z':float(z.split('=')[1])})
+                gpu_window['scrollbar']=[l.split('=',1)[1] for l in hwui_lines if l.startswith('ANDRODOS_GPU_HWUI_SCROLLBAR=')]
+                stats=compare_frames(cpu0,gpu0,cpu0['width'],cpu0['height'],regions=regions);gpu_window['first_frame_vs_cpu']=stats
                 result['gpu_window_host']=gpu_window;save()
                 print(json.dumps({'gpu_first_frame_vs_cpu':stats}),flush=True)
                 # Thresholds: every pixel farther than 12 px from an edge of the
                 # CPU frame identical; at least 99% of all pixels identical and
                 # 99.5% within 8 levels per channel.
-                require(stats['differing_away_from_edges']==0,'GPU frame differs from the CPU frame away from edges')
-                require(stats['exact']*100>=stats['pixels']*99 and stats['within_8']*1000>=stats['pixels']*995,'GPU frame differs from the CPU frame beyond the thresholds')
+                # Checked after the remaining runs, so one run records them all.
+                deferred.append((stats['differing_away_from_edges']==0,'GPU frame differs from the CPU frame away from edges'))
+                deferred.append((stats['exact']*100>=stats['pixels']*99 and stats['within_8']*1000>=stats['pixels']*995,'GPU frame differs from the CPU frame beyond the thresholds'))
                 gpu_proof=json.loads(proc.stdout)
                 require(gpu_proof['ui_verified'] is True and gpu_proof['appcontainer']==1 and gpu_proof['host_read']==gpu_proof['peer_read']==-5,'GPU window run not verified in the AppContainer')
+                require(gpu_proof['renderer_threads']==1 and gpu_proof['vm_destroyed'] is True,'GPU window run: renderer threads not reported or VM not destroyed')
                 result['gpu_window_presentation_verified']=True;result['gpu_hwui_pipeline_verified']=True;save()
             # A3: the app runs twice in one AppContainer profile over the same
             # data directory; the first run's click saves state (SharedPreferences
@@ -681,10 +707,28 @@ def main():
             require(proc.returncode==0,'Persistence run failed')
             require('ANDRODOS_PERSISTENCE_FIRST_RUN=passed' in proc.stderr and 'ANDRODOS_ACTIVITY_STAGE=Original-app-state-restored' in proc.stderr,'App state not restored')
             persistence_proof=json.loads(proc.stdout)
-            require(persistence_proof['passed'] is True and persistence_proof['appcontainer']==1 and persistence_proof['host_read']==persistence_proof['peer_read']==-5,'Persistence isolation failed')
+            require(persistence_proof['passed'] is True and persistence_proof['appcontainer']==1 and persistence_proof['host_read']==persistence_proof['peer_read']==-5 and persistence_proof['renderer_threads']==0,'Persistence isolation failed')
             result['app_state_restored']=True;save()
+            if a.angle:
+                # A5 milestone 2: the same two runs with HWUI's GPU renderer. Its
+                # processes end after their report (HWUI's RenderThread never
+                # ends), so the first run's writes must survive that end.
+                env=dict(os.environ,ANDRODOS_ACTIVITY_HOST='3',ANDRODOS_GPU='warp')
+                proc=subprocess.run(args,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=480,env=env)
+                gpu_persistence={'exit':proc.returncode,'lines':[l for l in proc.stderr.splitlines() if l.startswith(('ANDRODOS_ACTIVITY_STAGE','ANDRODOS_ACTIVITY_RESULT','ANDRODOS_PERSISTENCE','ANDRODOS_GPU_HWUI='))]}
+                (out/'gpu-persistence-host.stderr.log').write_text('\n'.join(l for l in proc.stderr.splitlines() if not l.startswith(('ANDRODOS_WINDOW_FRAME_BMP=','ANDRODOS_WINDOW_FRAME_FULL=')))+'\n',encoding='utf-8')
+                (out/'gpu-persistence-host.stdout.log').write_text(proc.stdout,encoding='utf-8')
+                result['gpu_persistence_host']=gpu_persistence;save()
+                print(json.dumps({'gpu_persistence_host':gpu_persistence},ensure_ascii=False),flush=True)
+                require(proc.returncode==0,'GPU persistence run failed')
+                require('ANDRODOS_GPU_HWUI=installed' in proc.stderr and 'ANDRODOS_GPU_HWUI=cpu-fallback' not in proc.stderr,'GPU persistence run without HWUI')
+                require('ANDRODOS_PERSISTENCE_FIRST_RUN=passed' in proc.stderr and 'ANDRODOS_ACTIVITY_STAGE=Original-app-state-restored' in proc.stderr,'App state not restored with the GPU renderer')
+                gpu_persistence_proof=json.loads(proc.stdout)
+                require(gpu_persistence_proof['passed'] is True and gpu_persistence_proof['appcontainer']==1 and gpu_persistence_proof['host_read']==gpu_persistence_proof['peer_read']==-5 and gpu_persistence_proof['renderer_threads']==1,'GPU persistence isolation failed')
+                result['gpu_app_state_restored']=True;save()
             # A3 product run (art/framework/ACTIVITY-HOST.md "Product run"). Required.
             result['product_run']=product_run(engine,native/'runtime',apk,f,out);result['product_run_verified']=True;save()
+        for value,message in deferred:require(value,message)
         result['passed']=True
     except BaseException as e:result['error']=str(e);raise
     finally:

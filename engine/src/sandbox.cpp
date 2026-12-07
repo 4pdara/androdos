@@ -1123,6 +1123,7 @@ int art_java_test(const std::wstring& runtime_input, const std::wstring& apk_inp
             << ",\"vm_created\":" << (f.vm_created ? "true" : "false") << ",\"activity_class_resolved\":" << (f.activity_class_resolved ? "true" : "false")
             << ",\"apk_class_resolved\":" << (f.apk_class_resolved ? "true" : "false") << ",\"activity_constructed\":" << (f.activity_constructed ? "true" : "false")
             << ",\"vm_destroyed\":" << (f.vm_destroyed ? "true" : "false")
+            << ",\"renderer_threads\":" << f.renderer_threads
             << ",\"resources_checked\":" << (resource_probe ? "true" : "false")
             << ",\"lifecycle_called\":" << (f.lifecycle_called ? "true" : "false")
             << ",\"ui_verified\":" << (f.ui_verified ? "true" : "false")
@@ -1301,6 +1302,7 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
         << ",\"app_ran_and_closed\":" << (f.lifecycle_called ? "true" : "false")
         << ",\"vm_destroyed\":" << (f.vm_destroyed ? "true" : "false")
         << ",\"threads_left\":" << f.threads_left
+        << ",\"renderer_threads\":" << f.renderer_threads
         << ",\"internet_capability\":" << (internet ? "true" : "false")
         << ",\"boot_image\":" << (boot_image ? "true" : "false")
         << ",\"peak_memory_bytes\":" << last_usage.peak_memory << ",\"peak_working_set_bytes\":" << last_usage.peak_working_set

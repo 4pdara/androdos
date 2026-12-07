@@ -573,6 +573,9 @@ public final class HostActivityLauncher {
             android.view.ViewRootImpl root = decor != null ? decor.getViewRootImpl() : null;
             System.err.println("ANDRODOS_GPU_HWUI_VIEW=hardware-accelerated=" + (decor != null && decor.isHardwareAccelerated())
                     + " renderer=" + (root != null && root.isHardwareEnabled()));
+            if (decor != null) {
+                printRendererRegions(decor);
+            }
         }
         // Time to the first frame, on the same clock as ANDRODOS_CLOCKS.
         System.err.println("ANDRODOS_FIRST_FRAME uptime_ms=" + android.os.SystemClock.uptimeMillis());
@@ -584,6 +587,91 @@ public final class HostActivityLauncher {
                 }
             });
         }
+    }
+
+    /**
+     * The window regions Android itself draws differently under the hardware
+     * renderer, from the view tree as drawn (window coordinates): the shadow of
+     * each raised view (elevation; only RenderNodes cast shadows), each
+     * EditText, and each vertical scrollbar track. The shadow outset follows
+     * HWUI's shadow geometry: ambient blur Z/2, spot shadow cast from the
+     * theme's light (R.styleable.Lighting) by Z/(lightZ - Z).
+     */
+    private static void printRendererRegions(android.view.View decor) {
+        android.content.res.TypedArray lighting = decor.getContext().obtainStyledAttributes(
+                null, com.android.internal.R.styleable.Lighting, 0, 0);
+        float lightY = lighting.getDimension(com.android.internal.R.styleable.Lighting_lightY, 0);
+        float lightZ = lighting.getDimension(com.android.internal.R.styleable.Lighting_lightZ, 0);
+        float lightRadius = lighting.getDimension(com.android.internal.R.styleable.Lighting_lightRadius, 0);
+        lighting.recycle();
+        float lightX = decor.getWidth() / 2f;
+        java.util.ArrayDeque<android.view.View> pending = new java.util.ArrayDeque<>();
+        pending.add(decor);
+        int[] at = new int[2];
+        while (!pending.isEmpty()) {
+            android.view.View view = pending.poll();
+            if (view.getVisibility() != android.view.View.VISIBLE) {
+                continue;
+            }
+            view.getLocationInWindow(at);
+            int left = at[0], top = at[1], right = left + view.getWidth(), bottom = top + view.getHeight();
+            float z = view.getZ();
+            if (z > 0 && lightZ > z) {
+                float scale = z / (lightZ - z);
+                float spot = lightRadius * scale;
+                float dx = ((left + right) / 2f - lightX) * scale, dy = ((top + bottom) / 2f - lightY) * scale;
+                float ambient = z / 2f;
+                int outLeft = (int) Math.ceil(Math.max(ambient, spot - dx)) + 1;
+                int outRight = (int) Math.ceil(Math.max(ambient, spot + dx)) + 1;
+                int outTop = (int) Math.ceil(Math.max(ambient, spot - dy)) + 1;
+                int outBottom = (int) Math.ceil(Math.max(ambient, spot + dy)) + 1;
+                printRegion("elevation-shadow", view, left - outLeft, top - outTop, right + outRight, bottom + outBottom, z);
+            }
+            if (view instanceof android.widget.EditText) {
+                printRegion("edittext", view, left, top, right, bottom, z);
+            }
+            if (view.isVerticalScrollBarEnabled() && (view.canScrollVertically(1) || view.canScrollVertically(-1)
+                    || view instanceof android.widget.ScrollView)) {
+                int width = view.getVerticalScrollbarWidth();
+                printRegion("scrollbar", view, right - width, top, right, bottom, z);
+                printScrollBarState(view);
+            }
+            if (view instanceof android.view.ViewGroup) {
+                android.view.ViewGroup group = (android.view.ViewGroup) view;
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    pending.add(group.getChildAt(i));
+                }
+            }
+        }
+    }
+
+    /** The scrollbar's fade state (View.mScrollCache) when the frame was reported. */
+    private static void printScrollBarState(android.view.View view) {
+        String state = "unknown";
+        try {
+            java.lang.reflect.Field cacheField = android.view.View.class.getDeclaredField("mScrollCache");
+            cacheField.setAccessible(true);
+            Object cache = cacheField.get(view);
+            if (cache != null) {
+                java.lang.reflect.Field stateField = cache.getClass().getDeclaredField("state");
+                java.lang.reflect.Field fadeField = cache.getClass().getDeclaredField("fadeStartTime");
+                stateField.setAccessible(true);
+                fadeField.setAccessible(true);
+                state = "state=" + stateField.getInt(cache) + " fade_start_ms=" + fadeField.getLong(cache);
+            } else {
+                state = "no-cache";
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            state = "unreadable " + e.getClass().getSimpleName();
+        }
+        System.err.println("ANDRODOS_GPU_HWUI_SCROLLBAR=" + state + " now_ms="
+                + android.view.animation.AnimationUtils.currentAnimationTimeMillis()
+                + " delay_ms=" + view.getScrollBarDefaultDelayBeforeFade() + " fade_ms=" + view.getScrollBarFadeDuration());
+    }
+
+    private static void printRegion(String kind, android.view.View view, int left, int top, int right, int bottom, float z) {
+        System.err.println("ANDRODOS_GPU_HWUI_REGION=" + kind + " " + view.getClass().getName() + " " + left + " " + top + " "
+                + right + " " + bottom + " z=" + z);
     }
 
     /** Product mode: run the app for the user (no checks, no time limit). Before prepare. */
