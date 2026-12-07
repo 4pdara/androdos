@@ -51,7 +51,7 @@ bool AndroDosOpenOat(const char* odex, const char* dex_location, char* error, si
     return file != nullptr;
 }
 
-bool AndroDosStackUse(JNIEnv* env, AdrStackUse* use) {
+bool AndroDosStackUse(JNIEnv* env, AdrStackUse* use, bool clear) {
     if (env == nullptr || use == nullptr) return false;
     *use = {};
     art::Thread* self = art::Thread::ForEnv(env);
@@ -78,7 +78,11 @@ bool AndroDosStackUse(JNIEnv* env, AdrStackUse* use) {
             break;
         }
     }
+    if (clear) {
+        // Below this frame's own reach: nothing on this thread uses it until the next call.
+        for (volatile uint8_t* cursor = protected_begin; cursor < limit; ++cursor) *cursor = 0;
+    }
     const bool protected_again = art::windows::SetStackRegionAccess(use->protected_begin, protected_bytes, false) == 0;
-    use->lowest_touched = reinterpret_cast<uint64_t>(lowest);
-    return protected_again && lowest != nullptr;
+    use->lowest_touched = reinterpret_cast<uint64_t>(lowest != nullptr ? lowest : limit);
+    return protected_again;
 }

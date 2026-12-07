@@ -20,5 +20,6 @@ bool AndroDosMethodCode(JNIEnv* env, jmethodID method, AdrMethodCode* code);
 // copies the refusal reason into `error` otherwise.
 bool AndroDosOpenOat(const char* odex, const char* dex_location, char* error, size_t error_size);
 // Lowest written byte of the calling thread's stack between the protected region and
-// the current frame (the protected region is opened briefly to look inside it).
-bool AndroDosStackUse(JNIEnv* env, AdrStackUse* use);
+// the current frame (the protected region is opened briefly to look inside it). With
+// `clear`, that range is zeroed afterwards, so a later call sees only newer use.
+bool AndroDosStackUse(JNIEnv* env, AdrStackUse* use, bool clear);

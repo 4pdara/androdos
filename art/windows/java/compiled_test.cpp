@@ -155,19 +155,29 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunCompiledTest(const char* bo
     // Stack probe in compiled code, caught by compiled code; then the stack use.
     std::fputs("ANDRODOS_COMPILED_STAGE=stack-overflow\n", stderr);
     std::fflush(stderr);
+    // The bottom of this thread's stack is zeroed first, so the scan afterwards sees only
+    // what the overflow (vectored handler, throw and delivery) wrote there.
+    AdrStackUse before{};
+    CHECK_TEST(AndroDosStackUse(env, &before, /*clear=*/true));
     const jint depth = env->CallStaticIntMethod(compiled.type, compiled.stack_overflow);
     CHECK_TEST(!clear_exception() && depth > 1000);
     stats->stack_overflow_depth = static_cast<uint64_t>(depth);
     AdrStackUse use{};
-    CHECK_TEST(AndroDosStackUse(env, &use));
+    CHECK_TEST(AndroDosStackUse(env, &use, /*clear=*/false));
+    CHECK_TEST(use.protected_begin == before.protected_begin);
+    // The vectored handler, the throw and the delivery stayed within the overflow gap:
+    // nothing below it, in ART's protected region, was written.
+    CHECK_TEST(use.lowest_touched >= use.protected_begin + use.protected_bytes);
     stats->protected_bytes = use.protected_bytes;
     stats->reserved_bytes = use.reserved_bytes;
     stats->overflow_headroom_bytes = use.lowest_touched - use.protected_begin;
     stats->stack_threads = use.threads;
     stats->stack_committed_bytes = use.committed_bytes;
     stats->stack_guard_bytes = use.guard_bytes;
-    std::fprintf(stderr, "ANDRODOS_COMPILED_STACK depth=%d protected=%llu reserved=%llu headroom=%llu threads=%llu committed=%llu guard=%llu\n",
-                 static_cast<int>(depth), static_cast<unsigned long long>(use.protected_bytes),
+    std::fprintf(stderr, "ANDRODOS_COMPILED_STACK depth=%d earlier_use=%llu protected=%llu reserved=%llu headroom=%llu threads=%llu committed=%llu guard=%llu\n",
+                 static_cast<int>(depth),
+                 static_cast<unsigned long long>(before.lowest_touched - before.protected_begin),
+                 static_cast<unsigned long long>(use.protected_bytes),
                  static_cast<unsigned long long>(use.reserved_bytes),
                  static_cast<unsigned long long>(stats->overflow_headroom_bytes),
                  static_cast<unsigned long long>(use.threads), static_cast<unsigned long long>(use.committed_bytes),
