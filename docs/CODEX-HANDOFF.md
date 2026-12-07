@@ -218,6 +218,13 @@ setup. Do not reopen the direction without the owner.
   product run (26 exact results). Next in A4: real apps (audit of 23 F-Droid
   apps with x86_64 libraries: KeePassDroid, MetroVault and Silence need 0-2
   more functions; Navit about 60 plus libz; messengers 150+).
+- **Real apps' native code, first steps** (run 47729720749, both hosts):
+  pthread_exit and thread-exit destructors, real FORTIFY checks (fixed
+  `__vsnprintf_chk`'s argument order). KeePassDroid 225 (F-Droid) is in
+  bring-up (`required: false` in app-probes.lock.json): it starts and draws
+  its Hebrew file screen; Create goes through the system file picker (SAF),
+  next to explore. Owner PC test bundle with a real-restart script:
+  `docs/OWNER-PC-TEST.md` (artifact `androdos-owner-test-bundle`).
 - **A6 plan** (`art/windows/A6-PERFORMANCE.md`, research branch
   `ccr-c55602af-jrd5ji-research-a6`): Thread* in TEB TLS slot 63
   (`%gs:0x1678`, measured as cheap as a reserved register and 30x cheaper

@@ -1,0 +1,23 @@
+{
+  "run": 47729720749,
+  "commit": "15f2b40",
+  "date": "2026-12-07",
+  "step": "A4 loader for real apps' libraries: pthread_exit, pthread key destructors and __cxa_thread_atexit_impl destructors at thread exit (bionic order), and _FORTIFY_SOURCE __*_chk entry points that check the compiler-known size and stop the process on overflow (__vsnprintf_chk had the wrong argument order before)",
+  "expected": "threads=2 files=2 sum0=8355840 sum1=8355840 exit=7 dtor=5 self=1",
+  "hosts": {
+    "windows-2022": {
+      "framework_tests": "success",
+      "product_runs": 3,
+      "native": "threads=2 files=2 sum0=8355840 sum1=8355840 exit=7 dtor=5 self=1 (all 3 runs)",
+      "real_apps": "success (Markor; KeePassDroid discovery)"
+    },
+    "windows-2025": {
+      "framework_tests": "success",
+      "product_runs": 3,
+      "native": "threads=2 files=2 sum0=8355840 sum1=8355840 exit=7 dtor=5 self=1 (all 3 runs)",
+      "real_apps": "success (Markor; KeePassDroid discovery)"
+    }
+  },
+  "note": "windows-2022 job failed only at the later owner-bundle assembly step (fixed in 8c89e04); every test step passed on both hosts",
+  "keepassdroid_discovery": "KeePassDroid 225 starts and draws its file screen (Hebrew UI: Open/Create) in 10 s; its native libraries load only when a database key is derived"
+}

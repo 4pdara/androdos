@@ -76,6 +76,18 @@ in the app's files directory, joins them, reads the files back and returns a
 checksum string; the app writes it to `native.txt`; the product run requires
 the exact value on every run. Later: real apps' libraries (the priority list).
 
+## Thread exit and FORTIFY (run 47729720749, 7 December 2026)
+
+For real apps' libraries (KeePassDroid's argon2 and AES-KDF threads end
+through `pthread_exit`): `pthread_exit`, pthread key destructors and
+`__cxa_thread_atexit_impl` destructors run at thread exit in bionic's order
+(a fiber-local slot callback, so Java threads that set a keyed value are
+covered too); `pthread_self` equals the `pthread_t` from `pthread_create`.
+The `__*_chk` entry points check the compiler-known destination size and
+stop the process with `ANDRODOS_APP_NATIVE FORTIFY: ...` on overflow, as
+bionic does. The fixture requires `exit=7 dtor=5 self=1` in every run
+(`docs/validation/windows-ndk-thread-exit-fortify-2026-12-07.json`).
+
 ## Original bionic (research, 7 December 2026)
 
 Measured on the official Android 16 x86_64 image: the hand-written subset
