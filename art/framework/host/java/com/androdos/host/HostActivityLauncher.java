@@ -260,6 +260,12 @@ public final class HostActivityLauncher {
             HostServiceManager.register("input", new HostInputManager().asBinder());
             HostServiceManager.register("appops", new HostAppOpsService(app.packageName).asBinder());
             HostServiceManager.register("trust", new HostTrustManager().asBinder());
+            // AndroidKeyStore: the app's own software keystore (keystore2), and
+            // the gatekeeper and biometric services that say nothing can
+            // authenticate the user (no lock screen credential, no sensor).
+            HostServiceManager.register(HostKeystore.SERVICE, new HostKeystore(app.packageName).asBinder());
+            HostServiceManager.register(HostGateKeeper.SERVICE, new HostGateKeeper().asBinder());
+            HostServiceManager.register(HostAuthService.SERVICE, new HostAuthService().asBinder());
             HostServiceManager.register("uri_grants", new HostUriGrants().asBinder());
             HostServiceManager.register("alarm", new HostAlarmManager().asBinder());
             HostServiceManager.register("notification", new HostNotificationManager().asBinder());

@@ -90,25 +90,58 @@ FIXTURE_MATH=('sin=3fc22b9252dc614d cos=3fe87996529f9d93 tan=400cd11b1696e97e ex
     'lgamma=bfaccbf9f5ed0f20 signgam=-1 tgamma=40274371e7866c65 fmod=3ffb333333333358 asin=3fd585ff6e341c3e '
     'acosh=3ff6ce81ff1a70f3 sinf=bf07a358 expf=3e647c3c logf=3ffd9175 powf=42fa19d9 cosf=3f780aa5')
 
-def stage_system_libm(system,bionic):
-    """Stages the original bionic libm.so (scripts/bionic-libm-build.py) as
-    /system/lib64/libm.so: the build report must show the pinned output and
-    the bit-for-bit comparison with Google's libm.so, and the file must have
-    the pinned hash."""
-    root=Path(__file__).resolve().parents[1];lock=json.loads((root/'art/framework/bionic-libm-inputs.lock.json').read_text())
-    report=json.loads((bionic/'report.json').read_text())
-    require(report.get('built') is True and report.get('output_pinned') is True and report['output']['sha256']==lock['output']['sha256'],'libm.so build not pinned')
-    comparison=report.get('google_comparison') or {}
-    require(comparison.get('passed') is True,'libm.so lacks the passed comparison with Google\'s libm.so')
-    data=(bionic/'libm.so').read_bytes();require(hashlib.sha256(data).hexdigest()==lock['output']['sha256'],'Changed libm.so')
-    require('"%s"'%lock['output']['sha256'] in (root/'engine/src/sandbox.cpp').read_text(),'The engine\'s libm.so pin differs from the lock')
-    (system/'lib64').mkdir(parents=True,exist_ok=False);(system/'lib64/libm.so').write_bytes(data)
-    return {'file':'system/lib64/libm.so','bytes':len(data),'sha256':lock['output']['sha256'],'google_comparison':{k:comparison.get(k) for k in ('passed','functions_tested','cases','unexplained_differences')}}
+# The fixture's zlib library on Android's original libz.so: what Google's
+# libz.so gives on Android 16 x86_64 (its own linker64 and libc.so; the
+# source-built libz.so gives the same, scripts/bionic-libz-compare.py).
+FIXTURE_ZLIB='crc32=ac6e4f06 adler32=8586bebe deflate6=8631 deflate6_crc32=61ce5577 rc=0,0 roundtrip=ok version=1.3.0.1-motley'
+
+def stage_system_bionic(system,bionic):
+    """Stages the original bionic system libraries in /system/lib64: libm.so
+    (scripts/bionic-libm-build.py, output in `bionic`) and libz.so
+    (scripts/bionic-libz-build.py, output in `bionic`/libz). Each build report
+    must show the pinned output and the passed comparison with Google's
+    library, each file must have the pinned hash, and the engine must pin the
+    same hash."""
+    root=Path(__file__).resolve().parents[1];sandbox=(root/'engine/src/sandbox.cpp').read_text();staged=[]
+    (system/'lib64').mkdir(parents=True,exist_ok=False)
+    for name,lock_file,build in [('libm.so','bionic-libm-inputs.lock.json',bionic),('libz.so','bionic-libz-inputs.lock.json',bionic/'libz')]:
+        lock=json.loads((root/'art/framework'/lock_file).read_text());report=json.loads((build/'report.json').read_text())
+        require(report.get('built') is True and report.get('output_pinned') is True and report['output']['sha256']==lock['output']['sha256'],name+' build not pinned')
+        comparison=report.get('google_comparison') or {}
+        require(comparison.get('passed') is True,'%s lacks the passed comparison with Google\'s %s'%(name,name))
+        data=(build/name).read_bytes();require(hashlib.sha256(data).hexdigest()==lock['output']['sha256'],'Changed '+name)
+        require('"%s"'%lock['output']['sha256'] in sandbox,'The engine\'s %s pin differs from the lock'%name)
+        (system/'lib64'/name).write_bytes(data)
+        staged.append({'file':'system/lib64/'+name,'bytes':len(data),'sha256':lock['output']['sha256'],
+                       'google_comparison':{k:comparison[k] for k in ('passed','functions_tested','cases','lines','differences_count','unexplained_differences') if k in comparison}})
+    return staged
 
 def delete_app_profile(name):
     """Removes an AppContainer profile registration (DeleteAppContainerProfile)."""
     userenv=ctypes.WinDLL('userenv');userenv.DeleteAppContainerProfile.argtypes=[ctypes.c_wchar_p];userenv.DeleteAppContainerProfile.restype=ctypes.c_long
     return userenv.DeleteAppContainerProfile(name)
+
+def keystore_files(directory,app_id):
+    """The host keystore's files after a run: the master key is a DPAPI blob
+    (CRYPTPROTECT version 1, provider df9d8cd0-1501-11d1-8c7a-00c04fc297eb),
+    the key store is AES-GCM sealed (no alias in clear). This process (the same
+    Windows user) also unprotects the master key, recording only its length."""
+    master=directory/'androdos-master.key';keys=directory/'androdos-keys.bin'
+    row={'master_bytes':master.stat().st_size if master.exists() else None,'keys_bytes':keys.stat().st_size if keys.exists() else None}
+    m=master.read_bytes() if master.exists() else b'';k=keys.read_bytes() if keys.exists() else b''
+    provider=bytes.fromhex('d08c9ddf0115d1118c7a00c04fc297eb')
+    row['master_dpapi']=m[:8]==b'ADKM\x01\x01\x00\x00' and m[8:12]==b'\x01\x00\x00\x00' and m[12:28]==provider
+    row['keys_sealed']=k[:8]==b'ADKS\x01\x01\x00\x00' and len(k)>36 and b'fixture-aes' not in k and b'fixture-ec' not in k and b'PRIVATE' not in k
+    try:
+        class Blob(ctypes.Structure):_fields_=[('cbData',ctypes.c_uint32),('pbData',ctypes.POINTER(ctypes.c_char))]
+        def blob(data):
+            buffer=ctypes.create_string_buffer(data,len(data));return Blob(len(data),ctypes.cast(buffer,ctypes.POINTER(ctypes.c_char))),buffer
+        crypt32=ctypes.WinDLL('crypt32.dll');source,keep1=blob(m[8:]);salt,keep2=blob(('AndroDos keystore '+app_id).encode());plain=Blob()
+        if crypt32.CryptUnprotectData(ctypes.byref(source),None,ctypes.byref(salt),None,None,1,ctypes.byref(plain)):
+            row['master_unprotected_bytes']=plain.cbData;ctypes.memset(plain.pbData,0,plain.cbData);ctypes.windll.kernel32.LocalFree(plain.pbData)
+        else:row['master_unprotect_error']=ctypes.GetLastError()
+    except Exception as error:row['master_unprotect_error']=str(error)
+    return row
 
 def product_run(engine,runtime,apk,framework,out):
     """A3 product run: run-app runs the signed fixture APK interactively in its
@@ -130,7 +163,8 @@ def product_run(engine,runtime,apk,framework,out):
             # runs 2 and 3 are granted it (--internet). The app records what
             # its own network check got in network.txt.
             internet=number>1;network=files/'network.txt'
-            for stale in [network,files/'paths.txt',files/'network-progress.txt',files/'native.txt',files/'native-cpp.txt',files/'native-math.txt',files/'alarm.txt']:
+            keystore=files/'keystore.txt'
+            for stale in [network,files/'paths.txt',files/'network-progress.txt',files/'native.txt',files/'native-cpp.txt',files/'native-math.txt',files/'native-zlib.txt',files/'alarm.txt',files/'service.txt',keystore,files/'keystore-progress.txt']:
                 if stale.exists():stale.unlink()
             started=time.time()
             # The fixture's runs keep JNI checking on (CheckJNI caught the
@@ -157,6 +191,10 @@ def product_run(engine,runtime,apk,framework,out):
                 end=time.time()+90
                 while time.time()<end and not network.exists():time.sleep(0.5)
                 time.sleep(0.5);record['network']=network.read_text(encoding='utf-8',errors='replace') if network.exists() else None
+                # AndroidKeyStore (keystore.txt): written once all its checks ran.
+                end=time.time()+90
+                while time.time()<end and not keystore.exists():time.sleep(0.5)
+                time.sleep(0.5)
                 ui.close(h);proc.wait(timeout=180)
             except Exception as error:
                 # Keep what the engine reported (exit status, log) for the
@@ -173,11 +211,18 @@ def product_run(engine,runtime,apk,framework,out):
             # The C++ library over libc++_shared.so (std::thread/mutex, a C++
             # exception with a Hebrew message, string streams): required.
             cpp_result=files/'native-cpp.txt';record['native_cpp']=cpp_result.read_text(encoding='utf-8',errors='replace') if cpp_result.exists() else None
+            # The fixture's service: bound, started, stopSelf while bound, unbound, destroyed.
+            service_result=files/'service.txt';record['service']=service_result.read_text(encoding='utf-8',errors='replace') if service_result.exists() else None
             # Alarm -> pending intent -> broadcast to a run-time receiver.
             alarm_result=files/'alarm.txt';record['alarm']=alarm_result.read_text(encoding='utf-8',errors='replace') if alarm_result.exists() else None
             # The C math library: the original bionic libm.so, exact bits.
             math_result=files/'native-math.txt';record['native_math']=math_result.read_text(encoding='utf-8',errors='replace') if math_result.exists() else None
+            # zlib: Android's original libz.so, exact results.
+            zlib_result=files/'native-zlib.txt';record['native_zlib']=zlib_result.read_text(encoding='utf-8',errors='replace') if zlib_result.exists() else None
             progress=files/'network-progress.txt';record['network_progress']=progress.read_text(encoding='utf-8',errors='replace') if progress.exists() else None
+            # AndroidKeyStore through the original provider and the host keystore.
+            record['keystore']=keystore.read_text(encoding='utf-8',errors='replace') if keystore.exists() else None
+            keystore_progress=files/'keystore-progress.txt';record['keystore_progress']=keystore_progress.read_text(encoding='utf-8',errors='replace') if keystore_progress.exists() else None
             stderr=output.get('stderr','');(out/('product-run-%d.stderr.log'%number)).write_text(stderr,encoding='utf-8')
             if failure:
                 record['failure']=str(failure);record['stdout']=output.get('stdout','')[-4000:];record['stderr_tail']=stderr[-6000:]
@@ -202,16 +247,35 @@ def product_run(engine,runtime,apk,framework,out):
             record['runtime_directory']=str(root/app_id/'runtime');record['short_name_spelling']='~' in str(root)
             require(record['native_cpp']=='sorted=19 total=60 caught=\u05e9\u05dc\u05d5\u05dd',
                 'run %d: the app\'s C++ library did not run as built: %r'%(number,record['native_cpp']))
+            require(record['service']=='create=1 start=1 startId=1 stopSelf=true bind=1 unbind=1 destroy=1 main=true','run %d: the service lifecycle differs: %r'%(number,record['service']))
             require(record['alarm']=='alarm=true main=true same=true creator=true','run %d: the alarm did not reach the app\'s receiver: %r'%(number,record['alarm']))
+            # AndroidKeyStore (art/framework/KEYSTORE-HOST.md): run 1 generates
+            # an AES-GCM key and an EC P-256 key pair and seals a text with
+            # them; runs 2 and 3 (the latter after the restart simulation) must
+            # find the same keys and open run 1's ciphertext and signature.
+            # Every run checks the refusals (sign with an encrypt-only key, a
+            # changed GCM tag, a caller IV, keys needing user authentication),
+            # KeyInfo (software, never secure hardware), the self-signed
+            # certificate, HMAC, AES-CBC/CTR, RSA (PKCS#1, PSS, OAEP) and ECDH.
+            expected_keystore=('aes=ok ec=ok aliases=2 persisted=%s sign-refused=ok bad-tag=ok caller-iv-refused=ok auth-refused=ok '
+                'keyinfo=ok cert=ok hmac=ok aes-cbc=ok aes-ctr=ok rsa=ok ecdh=ok')%('true' if number>1 else 'false')
+            record['keystore_files']=keystore_files(root/app_id/'first/misc/keystore',app_id)
+            require(record['keystore']==expected_keystore,'run %d: AndroidKeyStore result differs: %r (progress %r)'%(number,record['keystore'],record['keystore_progress']))
+            require(record['keystore_files']['master_dpapi'] and record['keystore_files']['keys_sealed'],'run %d: keystore files not protected as required: %r'%(number,record['keystore_files']))
             require(record['native_math']==FIXTURE_MATH,'run %d: libm results differ from Google\'s libm.so: %r'%(number,record['native_math']))
             libm=[l for l in record['lines'] if l.startswith('ANDRODOS_APP_NATIVE loaded libm.so ')]
             require(libm and all(' stubbed=0' in l for l in libm),'run %d: the original libm.so was not loaded cleanly: %r'%(number,libm))
+            require(record['native_zlib']==FIXTURE_ZLIB,'run %d: zlib results differ from Google\'s libz.so: %r'%(number,record['native_zlib']))
+            libz=[l for l in record['lines'] if l.startswith('ANDRODOS_APP_NATIVE loaded libz.so ')]
+            require(libz and all(' stubbed=0' in l for l in libz),'run %d: the original libz.so was not loaded cleanly: %r'%(number,libz))
             require(record['native']=='threads=2 files=2 sum0=8355840 sum1=8355840 exit=7 dtor=5 self=1',
                 'run %d: the app\'s NDK library did not run as built: %r'%(number,record['native']))
             require(record['paths']=='existing=/system/etc/fonts.xml missing=/system/etc/androdos-missing/none.txt',
                 'run %d: canonical /system paths leaked or changed: %r'%(number,record['paths']))
-            if internet:require(record['network'] and record['network'].startswith('dns=') and ' tcp=HTTP/1.1 200' in record['network']
-                and ' https=200 body=example cipher=TLS_' in record['network'],'run %d: the app could not reach the network: %r'%(number,record['network']))
+            # Android's connectivity check host: 204 with no body over plain
+            # HTTP (java.net.Socket) and over HTTPS (Conscrypt, Android's CAs).
+            if internet:require(record['network'] and record['network'].startswith('dns=') and ' tcp=HTTP/1.1 204' in record['network']
+                and ' https=204 body=empty cipher=TLS_' in record['network'],'run %d: the app could not reach the network: %r'%(number,record['network']))
             else:require(record['network'] and 'error=' in record['network'] and ' tcp=' not in record['network'] and ' https=' not in record['network'],
                 'run %d: network reached without the capability: %r'%(number,record['network']))
         require(len({r['proof']['profile_sid'] for r in runs})==1,'The app SID changed between runs')
@@ -240,7 +304,7 @@ def main():
     for n in ['engine','native-build','framework','fixtures','output']:p.add_argument('--'+n,required=True)
     p.add_argument('--resources-build')
     p.add_argument('--resource-fixture')
-    p.add_argument('--bionic',help='bionic-libm-build.py output (original libm.so, compared with Google\'s)')
+    p.add_argument('--bionic',help='bionic-libm-build.py output (original libm.so, compared with Google\'s; bionic-libz-build.py\'s libz.so in its libz/)')
     p.add_argument('--host-build',required=True,help='framework-host-build.py output (AndroDos host services jar)')
     a=p.parse_args();require(platform.system()=='Windows' and platform.machine().lower() in ['amd64','x86_64'],'Actual Windows x64 required')
     engine=Path(a.engine).resolve();native=Path(a.native_build).resolve();framework=Path(a.framework).resolve();fixture=Path(a.fixtures).resolve();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
@@ -301,8 +365,8 @@ def main():
             if result['system_fonts_requested']:
                 require(result['java_fonts_requested'],'System font profile requires checked fonts')
                 result['system_font_files']=stage_system_fonts(native/'runtime/system',apk)
-                require(a.bionic,'The product run needs the original libm.so (--bionic)')
-                result['system_libm']=stage_system_libm(native/'runtime/system',Path(a.bionic).resolve())
+                require(a.bionic,'The product run needs the original libm.so and libz.so (--bionic)')
+                result['system_bionic']=stage_system_bionic(native/'runtime/system',Path(a.bionic).resolve())
             result['resource_fixture_report_sha256']=sha(fixture/'report.json')
         result['apk_sha256']=sha(apk)
         class Stats(ctypes.Structure):

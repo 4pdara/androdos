@@ -12,7 +12,8 @@ import java.security.Security;
  * registers source-built digests instead until Conscrypt's native library is
  * present; once libjavacrypto loads (scripts/conscrypt-windows-build.py), the
  * platform order is restored and the stand-in provider removed. Without the
- * library the profile is kept and the reason recorded.
+ * library the profile is kept and the reason recorded. The AndroidKeyStore
+ * providers are installed in both cases.
  */
 final class HostSecurity {
     private static String state = "not installed";
@@ -28,6 +29,7 @@ final class HostSecurity {
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             Throwable cause = e instanceof java.lang.reflect.InvocationTargetException ? e.getCause() : e;
             state = "hosted profile kept: " + cause;
+            installKeystore();
             HostLog.record("security " + state);
             return;
         }
@@ -46,12 +48,26 @@ final class HostSecurity {
         } catch (ReflectiveOperationException | RuntimeException e) {
             HostLog.record("security engine socket " + e);
         }
+        installKeystore();
         StringBuilder order = new StringBuilder();
         for (Provider p : Security.getProviders()) {
             order.append(p.getName()).append(' ');
         }
         state = "platform providers " + order.toString().trim();
         HostLog.record("security " + state);
+    }
+
+    /**
+     * The AndroidKeyStore providers, as the zygote installs them for every
+     * app (ZygoteInit.warmUpJcaProviders): AndroidKeyStoreBCWorkaround above
+     * BC, AndroidKeyStore last. Keys live in the host keystore (HostKeystore).
+     */
+    private static void installKeystore() {
+        try {
+            android.security.keystore2.AndroidKeyStoreProvider.install();
+        } catch (RuntimeException | LinkageError e) {
+            HostLog.record("security keystore provider " + e);
+        }
     }
 
     static synchronized String state() {

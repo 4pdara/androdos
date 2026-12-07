@@ -13,7 +13,7 @@ None of them runs without A4. WebView and media (rest of A7) are native too.
 ## What an app library is
 
 An Android ELF64 shared object built by the NDK against bionic
-(`libc.so`, `libm.so`, `libdl.so`, `liblog.so`, `libandroid.so`, ...),
+(`libc.so`, `libm.so`, `libz.so`, `libdl.so`, `liblog.so`, `libandroid.so`, ...),
 compiled for the SysV x86-64 ABI (AArch64 on ARM). It exports JNI functions
 (`JNI_OnLoad`, `Java_*`) and calls the JNI function table it is given.
 
@@ -109,6 +109,29 @@ in round-to-nearest (values and flags); 819 directed-rounding differences,
 each listed with a ULP bound. The engine stages it as
 `/system/lib64/libm.so` (pinned hash); the fixture's `libfixturemath.so`
 must return Google's exact bits for 26 functions in every product run.
+
+**libz done** (run 47763941940 at 731cb5f, Windows 2022 and 2025,
+`docs/validation/windows-original-libz-2026-12-07.json`):
+`scripts/bionic-libz-build.py` builds Android's own zlib (`external/zlib`,
+Chromium's fork, 1.3.0.1-motley) from the pinned AOSP sources
+(`art/framework/bionic-libz-inputs.lock.json`: tree hashes, the same NDK,
+output hash pinned) with the flags of its `Android.bp` for the shared `libz`
+on android_x86_64 (SSSE3 adler32, SSE4.2/PCLMUL crc32 chosen at run time,
+`afdo: true` without a profile, Soong's future API target); its exports (92,
+no version node), imports and DT_NEEDED equal Google's libz.so.
+`scripts/bionic-libz-compare.py` runs `tests/bionic/libz-compare.c` (14,874
+result lines: checksums, deflate at every level, strategy, wrapper and
+memLevel over text, random, zeros and a 1 MB mix, inflate of every output,
+streaming flushes, dictionaries, damaged streams, gzip files) under Google's
+linker64 and libc.so with Google's libz.so (CI only, never shipped) and
+with ours: identical. The engine stages it as `/system/lib64/libz.so`
+(pinned hash); the loader loads `libz.so` only from there (no subset: if
+it is not staged the load fails naming it), and a library that needs an
+Android system library AndroDos does not implement yet (`libandroid.so`,
+`libjnigraphics.so`, `libEGL.so`, `libGLESv2.so`, `libOpenSLES.so`,
+`libmediandk.so`, ...) fails to load naming it instead of binding stubs.
+The fixture's `libfixturezlib.so` must return Google's exact result in every
+product run.
 
 ## FS base on Windows (measured, 7 December 2026)
 

@@ -102,6 +102,19 @@ public final class ResourceActivity extends android.app.Activity {
                 } catch (java.io.IOException e) {
                     // Recorded only when the app can write its own files.
                 }
+                // zlib (libz.so): compression results, exact.
+                String zlib;
+                try {
+                    System.loadLibrary("fixturezlib");
+                    zlib = nativeZlib();
+                } catch (Throwable t) {
+                    zlib = "error=" + t.getClass().getName() + ": " + t.getMessage();
+                }
+                try (java.io.FileOutputStream out = openFileOutput("native-zlib.txt", MODE_PRIVATE)) {
+                    out.write(String.valueOf(zlib).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                } catch (java.io.IOException e) {
+                    // Recorded only when the app can write its own files.
+                }
                 // C++ through libc++_shared.so (threads, exceptions, streams).
                 String cpp;
                 try {
@@ -119,16 +132,34 @@ public final class ResourceActivity extends android.app.Activity {
         }, "native-check");
         nativeCheck.setDaemon(true);
         nativeCheck.start();
+        // AndroidKeyStore through the original provider: keys made in the
+        // first run must still work in the later ones (keystore.txt).
+        Thread keystoreCheck = new Thread(new Runnable() {
+            @Override public void run() {
+                String result;
+                try {
+                    result = KeystoreProbe.run(getFilesDir());
+                } catch (Throwable t) {
+                    result = "error=" + t.getClass().getName() + ": " + t.getMessage();
+                }
+                KeystoreProbe.write(getFilesDir(), result);
+            }
+        }, "keystore-check");
+        keystoreCheck.setDaemon(true);
+        keystoreCheck.start();
         // A7: the network as an app sees it, written to a private file: DNS
         // through InetAddress, a TCP connection through java.net.Socket, then
         // HTTPS through HttpsURLConnection (TLS and certificate checks).
         // Without network access the engine grants (the AppContainer's
         // internetClient capability) Windows must refuse it.
+        // Android's own connectivity check (what the platform's network
+        // validation requests): HTTP and HTTPS answer 204 with no body.
+        final String CHECK_HOST = "connectivitycheck.gstatic.com";
         Thread network = new Thread(new Runnable() {
             @Override public void run() {
                 StringBuilder result = new StringBuilder();
                 try {
-                    java.net.InetAddress[] addresses = java.net.InetAddress.getAllByName("example.com");
+                    java.net.InetAddress[] addresses = java.net.InetAddress.getAllByName(CHECK_HOST);
                     result.append("dns=").append(addresses.length);
                     progress(result.toString());
                     // A TCP connection through java.net.Socket (HTTP/1.1 by
@@ -137,7 +168,7 @@ public final class ResourceActivity extends android.app.Activity {
                     try (java.net.Socket socket = new java.net.Socket()) {
                         socket.connect(new java.net.InetSocketAddress(addresses[0], 80), 20000);
                         socket.setSoTimeout(20000);
-                        socket.getOutputStream().write("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n"
+                        socket.getOutputStream().write("GET /generate_204 HTTP/1.1\r\nHost: " + CHECK_HOST + "\r\nConnection: close\r\n\r\n"
                                 .getBytes(java.nio.charset.StandardCharsets.US_ASCII));
                         java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(
                                 socket.getInputStream(), java.nio.charset.StandardCharsets.US_ASCII));
@@ -147,20 +178,19 @@ public final class ResourceActivity extends android.app.Activity {
                     // HTTPS: TLS by Conscrypt (BoringSSL), the server checked
                     // against Android's CA certificates.
                     javax.net.ssl.HttpsURLConnection secure =
-                            (javax.net.ssl.HttpsURLConnection) new java.net.URL("https://example.com/").openConnection();
+                            (javax.net.ssl.HttpsURLConnection) new java.net.URL("https://" + CHECK_HOST + "/generate_204").openConnection();
                     secure.setConnectTimeout(20000);
                     secure.setReadTimeout(20000);
                     progress(result + " https-connecting");
                     int secureCode = secure.getResponseCode();
                     progress(result + " https-response=" + secureCode);
                     java.io.ByteArrayOutputStream secureBody = new java.io.ByteArrayOutputStream();
-                    try (java.io.InputStream in = secure.getInputStream()) {
+                    try (java.io.InputStream in = secureCode < 400 ? secure.getInputStream() : secure.getErrorStream()) {
                         byte[] buffer = new byte[4096];
                         for (int n; (n = in.read(buffer)) > 0; ) secureBody.write(buffer, 0, n);
                     }
-                    String secureText = new String(secureBody.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
                     result.append(" https=").append(secureCode).append(" body=")
-                            .append(secureText.contains("Example Domain") ? "example" : "other")
+                            .append(secureBody.size() == 0 ? "empty" : "bytes" + secureBody.size())
                             .append(" cipher=").append(secure.getCipherSuite());
                 } catch (Throwable t) {
                     result.append(" error=").append(t.getClass().getName()).append(": ").append(t.getMessage());
@@ -183,6 +213,24 @@ public final class ResourceActivity extends android.app.Activity {
         }, "network-check");
         network.setDaemon(true);
         network.start();
+        // Services: bind (auto-create), get the value from the service's own
+        // binder, start it, which calls stopSelf while still bound, then unbind:
+        // the service must be destroyed and record the sequence (service.txt).
+        final android.content.Intent serviceIntent = new android.content.Intent(this, FixtureService.class);
+        bindService(serviceIntent, new android.content.ServiceConnection() {
+            @Override public void onServiceConnected(android.content.ComponentName name, android.os.IBinder binder) {
+                final android.content.ServiceConnection connection = this;
+                if (((FixtureService.LocalBinder) binder).value() == 42) {
+                    startService(serviceIntent);
+                    new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
+                        @Override public void run() {
+                            unbindService(connection);
+                        }
+                    }, 500);
+                }
+            }
+            @Override public void onServiceDisconnected(android.content.ComponentName name) {}
+        }, android.content.Context.BIND_AUTO_CREATE);
         // Alarms, pending intents and broadcasts: an exact alarm in 1.5 s sends
         // a broadcast pending intent to a receiver registered at run time,
         // which records what it got in alarm.txt. The same pending intent
@@ -213,4 +261,5 @@ public final class ResourceActivity extends android.app.Activity {
     private static native String nativeCheck(String directory);
     private static native String nativeCpp();
     private static native String nativeMath();
+    private static native String nativeZlib();
 }

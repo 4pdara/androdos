@@ -47,6 +47,7 @@ void report(JNIEnv* env,jclass launcher) {
 // Framework failures are reported through the markers above.
 bool AndroDosRegisterHostCompositor(JNIEnv*);
 bool AndroDosRegisterHostKeyboard(JNIEnv*);
+bool AndroDosRegisterHostKeystore(JNIEnv*);
 
 // mode 1: lifecycle (A1); 2: windows and input (A2); 3: windows and the
 // restore check of a second run over the same app data (A3); 4: the product
@@ -64,6 +65,7 @@ bool AndroDosRunActivityHost(JNIEnv* env,const char* apk,int mode,bool* lifecycl
     // The host window manager reads back each window's first frame (A2).
     if(present_windows && !AndroDosRegisterHostCompositor(env)){failed(env,__LINE__);return false;}
     if(!AndroDosRegisterHostKeyboard(env)){failed(env,__LINE__);return false;}
+    if(!AndroDosRegisterHostKeystore(env)){failed(env,__LINE__);return false;}
     if(mode==4) {
         auto interactive=env->GetStaticMethodID(launcher,"setInteractive","(Z)V");ACTIVITY_CHECK(interactive);
         jvalue on[1]{};on[0].z=JNI_TRUE;env->CallStaticVoidMethodA(launcher,interactive,on);ACTIVITY_CHECK(!env->ExceptionCheck());

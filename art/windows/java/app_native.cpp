@@ -681,7 +681,47 @@ SYSV long long app_strtoll(const char* s,char** e,int b){return std::strtoll(s,e
 SYSV unsigned long long app_strtoull(const char* s,char** e,int b){return std::strtoull(s,e,b);}
 SYSV long long app_strtoll_l(const char* s,char** e,int b,void*){return std::strtoll(s,e,b);}
 SYSV unsigned long long app_strtoull_l(const char* s,char** e,int b,void*){return std::strtoull(s,e,b);}
-SYSV int app_strerror_r(int code,char* buffer,size_t size){if(buffer && size)std::snprintf(buffer,size,"Error %d",code);return 0;}
+// bionic's error messages (libc/private/bionic_errdefs.h, by Linux errno);
+// numbers without one read "Unknown error N", as in bionic.
+const char* const kErrorMessages[]={
+    "Success","Operation not permitted","No such file or directory","No such process","Interrupted system call","I/O error",
+    "No such device or address","Argument list too long","Exec format error","Bad file descriptor","No child processes","Try again",
+    "Out of memory","Permission denied","Bad address","Block device required","Device or resource busy","File exists","Cross-device link",
+    "No such device","Not a directory","Is a directory","Invalid argument","File table overflow","Too many open files",
+    "Inappropriate ioctl for device","Text file busy","File too large","No space left on device","Illegal seek","Read-only file system",
+    "Too many links","Broken pipe","Math argument out of domain of func","Math result not representable","Resource deadlock would occur",
+    "File name too long","No record locks available","Function not implemented","Directory not empty","Too many symbolic links encountered","",
+    "No message of desired type","Identifier removed","Channel number out of range","Level 2 not synchronized","Level 3 halted","Level 3 reset",
+    "Link number out of range","Protocol driver not attached","No CSI structure available","Level 2 halted","Invalid exchange",
+    "Invalid request descriptor","Exchange full","No anode","Invalid request code","Invalid slot","","Bad font file format",
+    "Device not a stream","No data available","Timer expired","Out of streams resources","Machine is not on the network",
+    "Package not installed","Object is remote","Link has been severed","Advertise error","Srmount error","Communication error on send",
+    "Protocol error","Multihop attempted","RFS specific error","Not a data message","Value too large for defined data type",
+    "Name not unique on network","File descriptor in bad state","Remote address changed","Can not access a needed shared library",
+    "Accessing a corrupted shared library",".lib section in a.out corrupted","Attempting to link in too many shared libraries",
+    "Cannot exec a shared library directly","Illegal byte sequence","Interrupted system call should be restarted","Streams pipe error",
+    "Too many users","Socket operation on non-socket","Destination address required","Message too long","Protocol wrong type for socket",
+    "Protocol not available","Protocol not supported","Socket type not supported","Operation not supported on transport endpoint",
+    "Protocol family not supported","Address family not supported by protocol","Address already in use","Cannot assign requested address",
+    "Network is down","Network is unreachable","Network dropped connection because of reset","Software caused connection abort",
+    "Connection reset by peer","No buffer space available","Transport endpoint is already connected","Transport endpoint is not connected",
+    "Cannot send after transport endpoint shutdown","Too many references: cannot splice","Connection timed out","Connection refused",
+    "Host is down","No route to host","Operation already in progress","Operation now in progress","Stale NFS file handle",
+    "Structure needs cleaning","Not a XENIX named type file","No XENIX semaphores available","Is a named type file","Remote I/O error",
+    "Quota exceeded","No medium found","Wrong medium type","Operation Canceled","Required key not available","Key has expired",
+    "Key has been revoked","Key was rejected by service","Owner died","State not recoverable","Operation not possible due to RF-kill",
+    "Memory page has hardware error"};
+const char* error_message(int code){return code>=0 && code<static_cast<int>(sizeof(kErrorMessages)/sizeof(kErrorMessages[0])) && *kErrorMessages[code]?kErrorMessages[code]:nullptr;}
+SYSV int app_strerror_r(int code,char* buffer,size_t size) {
+    if(!buffer || !size)return kERANGE;
+    const char* message=error_message(code);
+    const int n=message?std::snprintf(buffer,size,"%s",message):std::snprintf(buffer,size,"Unknown error %d",code);
+    return n>=0 && static_cast<size_t>(n)<size?0:kERANGE;
+}
+SYSV char* app_strerror(int code) {
+    if(const char* message=error_message(code))return const_cast<char*>(message);
+    thread_local char unknown[32];std::snprintf(unknown,sizeof unknown,"Unknown error %d",code);return unknown;
+}
 SYSV void app_android_set_abort_message(const char* m){if(m){std::fprintf(stderr,"ANDRODOS_APP_NATIVE abort message: %s\n",m);std::fflush(stderr);}}
 SYSV int app_cxa_thread_atexit_impl(SysVDestructor destructor,void* object,void*) {
     ThreadExit* state=thread_exit_state();if(!state)return -1;
@@ -833,7 +873,7 @@ const ImportEntry kImports[]={
     ENTRY("iswprint_l",app_iswprint_l),ENTRY("iswpunct_l",app_iswpunct_l),ENTRY("towlower_l",app_towlower_l),ENTRY("towupper_l",app_towupper_l),
     ENTRY("strcoll_l",app_strcoll_l),ENTRY("strxfrm_l",app_strxfrm_l),ENTRY("wcscoll_l",app_wcscoll_l),ENTRY("wcsxfrm_l",app_wcsxfrm_l),
     ENTRY("strtod",app_strtod),ENTRY("strtof",app_strtof),ENTRY("strtoll",app_strtoll),ENTRY("strtoull",app_strtoull),
-    ENTRY("strtoll_l",app_strtoll_l),ENTRY("strtoull_l",app_strtoull_l),ENTRY("strerror_r",app_strerror_r),
+    ENTRY("strtoll_l",app_strtoll_l),ENTRY("strtoull_l",app_strtoull_l),ENTRY("strerror_r",app_strerror_r),ENTRY("strerror",app_strerror),
     ENTRY("android_set_abort_message",app_android_set_abort_message),ENTRY("__cxa_thread_atexit_impl",app_cxa_thread_atexit_impl),
     ENTRY("getcwd",app_getcwd),ENTRY("fstat",app_fstat),ENTRY("stat",app_stat),ENTRY("lstat",app_stat),ENTRY("syscall",app_syscall),
     ENTRY("pthread_rwlock_rdlock",app_rwlock_rdlock),ENTRY("pthread_rwlock_wrlock",app_rwlock_wrlock),ENTRY("pthread_rwlock_unlock",app_rwlock_unlock),
@@ -846,8 +886,20 @@ void* system_import(const char* name) {
     for(const auto& entry:kImports)if(std::strcmp(entry.name,name)==0)return entry.address;
     return nullptr;
 }
+// The NDK system libraries this module implements (the bionic subset).
+// libm.so is the original from /system/lib64 when staged, else this subset;
+// libz.so is only the original (load() resolves both first).
 bool system_library(const std::string& name) {
-    for(const char* known:{"libc.so","libm.so","libdl.so","liblog.so","libstdc++.so","libandroid.so"})if(name==known)return true;
+    for(const char* known:{"libc.so","libm.so","libdl.so","liblog.so","libstdc++.so"})if(name==known)return true;
+    return false;
+}
+// Android system libraries apps link (the NDK's stable ones) that AndroDos
+// does not implement yet: a library that needs one fails to load, naming it,
+// rather than binding its imports to stubs.
+bool unavailable_system_library(const std::string& name) {
+    for(const char* known:{"libandroid.so","libjnigraphics.so","libEGL.so","libGLESv1_CM.so","libGLESv2.so","libGLESv3.so",
+            "libOpenSLES.so","libOpenMAXAL.so","libmediandk.so","libaaudio.so","libamidi.so","libcamera2ndk.so","libnativewindow.so",
+            "libvulkan.so","libsync.so","libbinder_ndk.so","libneuralnetworks.so","libicu.so"})if(name==known)return true;
     return false;
 }
 
@@ -1023,18 +1075,21 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
     Library* raw=library.get();{std::lock_guard<std::mutex> guard(phdr_lock);libraries.push_back(std::move(library));}
     for(uint64_t offset:needed) {
         const std::string dependency=raw->strtab+offset;raw->needed.push_back(dependency);
-        // The original bionic libm.so, built from AOSP source, when the
-        // runtime ships it under /system/lib64; else this module's subset.
-        if(dependency=="libm.so") {
-            std::wstring original=L"/system/lib64/libm.so";
+        // The original bionic libm.so and Android's libz.so, built from AOSP
+        // source, when the runtime ships them under /system/lib64; else libm
+        // is this module's subset, and libz is missing (no subset).
+        if(dependency=="libm.so" || dependency=="libz.so") {
+            std::wstring original=dependency=="libm.so"?L"/system/lib64/libm.so":L"/system/lib64/libz.so";
             if(adr_system_mount::translate(original)==ERROR_SUCCESS && GetFileAttributesW(original.c_str())!=INVALID_FILE_ATTRIBUTES) {
                 const auto slash=original.find_last_of(L'\\');
                 Library* loaded=load(original,original.substr(0,slash),dependency,depth+1);
                 if(!loaded)return nullptr;
                 raw->dependencies.push_back(loaded);continue;
             }
+            if(dependency=="libz.so"){fail_load(name+" needs the system library libz.so, which this runtime does not provide (/system/lib64/libz.so is not staged)");return nullptr;}
         }
         if(system_library(dependency))continue;
+        if(unavailable_system_library(dependency)){fail_load(name+" needs the Android system library "+dependency+", which AndroDos does not provide yet");return nullptr;}
         if(dependency.find_first_of("/\\:")!=std::string::npos){fail_load("bad dependency name "+dependency);return nullptr;}
         std::wstring wide(dependency.begin(),dependency.end());
         Library* loaded=load(directory+L"\\"+wide,directory,dependency,depth+1);
