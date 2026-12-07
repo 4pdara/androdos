@@ -238,6 +238,10 @@ setup. Do not reopen the direction without the owner.
   Found in the owner PC logs. Product runs now fail on `performReceive raw`,
   `IntentReceiverLeaked`, or a missing ANDRODOS_CLOCKS/ANDRODOS_FIRST_FRAME
   line (owner follow-ups verified in run 47816324908).
+- **A5 + A6 M-b together** (b4b5942; runs 47846186088 all nine probes and
+  47846192174 compiler gate, both hosts): GPU pbuffer and window
+  presentation verified, compiled boot image loaded in all 10 app runs per
+  host, no receiver errors.
 - **A5 milestone 1 merged: GPU presentation over ANGLE** (agent branch
   -a5-gpu; run 47841096888, both hosts;
   `docs/validation/windows-gpu-angle-2026-12-07.json`,
