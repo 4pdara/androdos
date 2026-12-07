@@ -205,7 +205,7 @@ def check_listing(listing, functions):
     Bytes from there on are data and are not decoded as instructions.
     """
     stats = {'instructions': 0, 'slot_loads': 0, 'registers': {}, 'next_use': {}, 'violations': [],
-             'constant_area_bytes': 0, 'bodies_with_constant_area': 0}
+             'constant_area_bytes': 0, 'bodies_with_constant_area': 0, 'thread_calls': {}}
     rows = []
     for line in listing.splitlines():
         match = re.match(r'^\s*([0-9a-f]+):\s+(\S+)\s*(.*?)\s*$', line)
@@ -249,6 +249,11 @@ def check_listing(listing, functions):
             kind = 'base' if re.search(rf'\(%{pending}[,)]', operands) else 'value'
             key = f'{mnemonic}:{kind}'
             stats['next_use'][key] = stats['next_use'].get(key, 0) + 1
+            # call/jmp *offset(thread): an entrypoint read from Thread.
+            called = re.fullmatch(rf'\*(0x[0-9a-f]+)\(%{pending}\)', operands.replace(' ', ''))
+            if mnemonic.startswith(('call', 'jmp')) and called:
+                offset = str(int(called.group(1), 16))
+                stats['thread_calls'][offset] = stats['thread_calls'].get(offset, 0) + 1
             pending = None
         if '%gs:' in operands or '%fs:' in operands or mnemonic in ('gs', 'fs'):
             slot = SLOT_LOAD.match(compact)
@@ -350,6 +355,14 @@ def main():
             report['oat'].append(row)
             if stats['violations']:
                 raise ValueError('OAT code violates the TEB slot rule: ' + path.name)
+        entrypoints = probe / 'entrypoints.json'
+        if entrypoints.is_file():
+            names = {str(row['offset']): row['name'] for row in json.loads(entrypoints.read_text())['quick']}
+            for row in [report['probe']] + report['oat']:
+                row['entrypoints_called'] = {names.get(offset, 'unknown@' + offset): count
+                                             for offset, count in sorted(row['thread_calls'].items())}
+                if any(name.startswith('unknown@') for name in row['entrypoints_called']):
+                    raise ValueError('Compiled code calls an unknown Thread entrypoint')
         report['passed'] = True
     except BaseException as error:
         report['error'] = str(error)

@@ -46,8 +46,9 @@ def main():
         raise ValueError('A complete, successful Windows SS runtime build is required')
     if digest(REPO / 'art/windows/vm/source-profile.json') != report['windows_profile_sha256']:
         raise ValueError('Windows runtime source profile changed after compilation')
-    if report.get('aot_patch_sha256') != digest(REPO / 'art/windows/vm/runtime-aot.patch'):
-        raise ValueError('The runtime was not built with the current AOT runtime patch')
+    for key, name in (('aot', 'runtime-aot.patch'), ('compiled', 'runtime-compiled.patch')):
+        if report.get(key + '_patch_sha256') != digest(REPO / 'art/windows/vm' / name):
+            raise ValueError('The runtime was not built with the current A6 runtime patch ' + name)
     link_report = json.loads((link / 'report.json').read_text())
     if not link_report['linked'] or link_report['build_report_sha256'] != digest(build / 'report.json'):
         raise ValueError('The linked runtime does not belong to this runtime build')

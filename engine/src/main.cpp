@@ -22,6 +22,9 @@ int wmain(int argc, wchar_t** argv) {
         if (argc == 4 && std::wstring(argv[1]) == L"native-activity") return androdos::native_activity_main(argv[2], argv[3]);
         if (argc == 7 && std::wstring(argv[1]) == L"art-activity-probe")
             return androdos::art_java_test(argv[2], argv[3], androdos::narrow(argv[4]), argv[5], androdos::narrow(argv[6]));
+        if (argc == 7 && std::wstring(argv[1]) == L"art-compiled-test")
+            return androdos::art_compiled_test(argv[2], argv[3], androdos::narrow(argv[4]), androdos::narrow(argv[5]),
+                                               androdos::narrow(argv[6]));
         if (argc == 5 && std::wstring(argv[1]) == L"art-java-test")
             return androdos::art_java_test(argv[2], argv[3], androdos::narrow(argv[4]));
         if ((argc == 8 || (argc == 9 && std::wstring(argv[8]) == L"--internet")) && std::wstring(argv[1]) == L"run-app")

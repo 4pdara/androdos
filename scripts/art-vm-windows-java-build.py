@@ -63,7 +63,7 @@ def main():
         base=build/'dex/source';extra=build/'extra/source'
         expected={row['file'].removeprefix('source/'):row['sha256'] for row in base_rows}
         foundation=read(build/'dex/report.json')
-        for group in [foundation['patches'],report['patches'],report['security_backports'],report['link_patches'],report['interpreter_patches'],report['aot_patches']]:
+        for group in [foundation['patches'],report['patches'],report['security_backports'],report['link_patches'],report['interpreter_patches'],report['aot_patches'],report['compiled_patches']]:
             for row in group:expected[row['file']]=row.get('compiled_sha256',row.get('patched_sha256'))
         for root,rows in [(base,[{'file':k,'sha256':v} for k,v in expected.items()]),
                           (extra,[{'file':row['file'].removeprefix('source/'),'sha256':row['sha256']} for row in extra_rows])]:
@@ -138,6 +138,8 @@ def main():
                         icu_flags+['-DU_SHOW_CPLUSPLUS_API=0','-DU_SHOW_CPLUSPLUS_HEADER_API=0']))
         entries += [('vm/OpenjdkJvm.cc',private/'art/openjdkjvm/OpenjdkJvm.cc',native_flags),
                     ('vm/vm_test.cpp',REPO/'art/windows/java/vm_test.cpp',native_flags),
+                    ('vm/compiled_test.cpp',REPO/'art/windows/java/compiled_test.cpp',native_flags),  # A6 M1/M-a
+                    ('vm/compiled_introspect.cpp',REPO/'art/windows/java/compiled_introspect.cpp',native_flags),
                     ('vm/framework_probe.cpp',REPO/'art/windows/java/framework_probe.cpp',native_flags),
                     ('vm/framework_services.cpp',REPO/'art/windows/java/framework_services.cpp',native_flags),
                     ('vm/framework_queue.cpp',REPO/'art/windows/java/framework_queue.cpp',native_flags),

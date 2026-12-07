@@ -1,12 +1,13 @@
 name: ART compiler and dex2oat on Windows x64
 # A6 M2: ART's optimizing compiler and dex2oat built with MinGW from the pinned
 # tree, linked with the runtime objects of AndroDosArtVm.dll, compiling real DEX
-# code on Windows 2022 and 2025. Compiled code is not loaded (M1/M-a).
+# code on Windows 2022 and 2025. A6 M1/M-a: the runtime loads a fixture's odex
+# and runs it compiled inside the AppContainer (art-compiled-test); apps stay -Xint.
 on:
   # The push trigger only registers this branch-only workflow (and runs it when the
   # workflow itself changes); runs are otherwise dispatched.
   push:
-    branches: [ccr-c55602af-jrd5ji-a6-compiler]
+    branches: [ccr-c55602af-jrd5ji-a6-compiler, ccr-c55602af-jrd5ji-a6-run]
     paths: ['.github/workflows/art-compiler-windows.yml']
   workflow_dispatch:
 permissions:
@@ -23,7 +24,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Validate Python syntax
-        run: python3 -m py_compile scripts/art-compiler-*.py scripts/art-vm-windows-*.py scripts/art-dex-*.py
+        run: python3 -m py_compile scripts/art-compiler-*.py scripts/art-compiled-*.py scripts/art-vm-windows-*.py scripts/art-dex-*.py
       - name: Install native Windows cross compiler and original dependencies
         run: |
           if [ -f /etc/apt/apt-mirrors.txt ]; then
@@ -110,6 +111,10 @@ jobs:
         run: python3 scripts/art-vm-java.py --output artifacts/windows-vm-java --archive-cache artifacts/vm-source-archives --jdk-bin /usr/lib/jvm/java-21-openjdk-amd64/bin --java /usr/lib/jvm/java-21-openjdk-amd64/bin/java --jobs 3
       - name: Build the ART optimizing compiler, dex2oat.exe and oatdump.exe for Windows x64
         run: python3 scripts/art-compiler-windows-build.py --build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --java-build artifacts/windows-vm-java --output artifacts/windows-compiler --jobs 4
+      - name: Build Windows-hosted Java native libraries (runtime bundle with the compiled-code test)
+        run: python3 scripts/art-vm-windows-java-build.py --build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --snapshot artifacts/windows-art-snapshot --extra-snapshot artifacts/windows-vm-extra --java-build artifacts/windows-vm-java --output artifacts/windows-java-native --jobs 4
+      - name: Build the compiled-code fixture with the pinned D8
+        run: python3 scripts/art-compiled-fixture.py --java-build artifacts/windows-vm-java --output artifacts/compiled-fixture --javac /usr/lib/jvm/java-21-openjdk-amd64/bin/javac --java /usr/lib/jvm/java-21-openjdk-amd64/bin/java
       - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
         if: always()
         with:
@@ -131,6 +136,16 @@ jobs:
             artifacts/windows-vm/generated/asm_defines.h
             artifacts/windows-vm-runtime/report.json
             artifacts/windows-dex-fixtures
+            artifacts/windows-java-native/report.json
+            artifacts/windows-java-native/*.log
+            artifacts/windows-java-native/objects/*.log
+            artifacts/windows-java-native/runtime/*.dll
+            artifacts/windows-java-native/runtime/*.so
+            artifacts/windows-java-native/runtime/boot/*.jar
+            artifacts/windows-java-native/runtime/icu/*.dat
+            artifacts/compiled-fixture/manifest.json
+            artifacts/compiled-fixture/*.log
+            artifacts/compiled-fixture/compiled-fixture.jar
           if-no-files-found: error
   windows:
     needs: build
@@ -150,6 +165,35 @@ jobs:
           path: artifacts
       - name: Compile DEX to x86-64 OAT with dex2oat.exe and gate the generated code
         run: python scripts/art-compiler-windows-tests.py --compiler artifacts/windows-compiler --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-compiler-results
+      - name: Fingerprint the Windows engine build environment
+        id: engine-image
+        shell: python
+        run: |
+          import hashlib, os, subprocess
+          image = os.environ.get('ImageVersion')
+          if not image:
+              raise RuntimeError('Hosted Windows image identity required for engine cache')
+          compiler = subprocess.check_output([os.path.join(os.environ['ProgramFiles(x86)'], 'Microsoft Visual Studio', 'Installer', 'vswhere.exe'), '-latest', '-property', 'installationVersion'])
+          versions = image.encode() + compiler + subprocess.check_output(['cmake', '--version']) + os.getcwd().encode()
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write('fingerprint=' + hashlib.sha256(versions).hexdigest() + '\n')
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        id: engine-binaries
+        with:
+          path: |
+            build-engine/Release/*.exe
+            build-engine/Release/*.dll
+          key: a6-engine-x64-${{ matrix.os }}-${{ steps.engine-image.outputs.fingerprint }}-${{ hashFiles('engine/**', 'art/windows/palette/**') }}
+      - name: Build the independent Windows x64 engine
+        if: steps.engine-binaries.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          cmake -S engine -B build-engine -A x64
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build-engine --config Release --parallel 2 --target AndroDos.Engine
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Run compiled fixture code inside the engine AppContainer (A6 M1/M-a)
+        run: python scripts/art-compiled-windows-tests.py --compiler artifacts/windows-compiler --fixture artifacts/compiled-fixture --native-build artifacts/windows-java-native --engine build-engine/Release/AndroDos.Engine.exe --output artifacts/windows-compiled-results
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -157,6 +201,8 @@ jobs:
           path: |
             artifacts/windows-compiler-results
             !artifacts/windows-compiler-results/work
+            artifacts/windows-compiled-results
+            !artifacts/windows-compiled-results/work
           if-no-files-found: error
   verify:
     needs: windows
@@ -174,15 +220,16 @@ jobs:
         run: |
           set -e
           for os in windows-2022 windows-2025; do
-            results=artifacts/art-compiler-results-$os
+            results=artifacts/art-compiler-results-$os/windows-compiler-results
+            compiled=artifacts/art-compiler-results-$os/windows-compiled-results
             oats=$(find "$results" -maxdepth 1 -name '*.odex' -printf ' --oat %p')
-            python3 scripts/art-compiler-code-gate.py --objdump objdump --probe "$results/probe" $oats --output "artifacts/gnu-code-gate-$os.json"
+            python3 scripts/art-compiler-code-gate.py --objdump objdump --probe "$results/probe" $oats --oat "$compiled/compiled/oat/x86_64/compiled-fixture.odex" --output "artifacts/gnu-code-gate-$os.json"
           done
           python3 - <<'PYTHON'
           import hashlib, json, pathlib
           rows = {}
           for os_name in ('windows-2022', 'windows-2025'):
-              base = pathlib.Path('artifacts/art-compiler-results-' + os_name)
+              base = pathlib.Path('artifacts/art-compiler-results-' + os_name + '/windows-compiler-results')
               rows[os_name] = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in sorted(base.glob('*.odex'))}
           print(json.dumps({'odex_sha256': rows, 'identical_across_hosts': rows['windows-2022'] == rows['windows-2025']}, indent=2))
           PYTHON
