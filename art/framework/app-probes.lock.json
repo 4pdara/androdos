@@ -285,8 +285,57 @@
               "wait": 8
             },
             {
-              "name": "settled",
-              "wait": 6
+              "name": "recent",
+              "click": [
+                500,
+                115
+              ],
+              "wait": 8
+            },
+            {
+              "name": "wrong-password",
+              "type": "wrong-pass",
+              "wait": 2
+            },
+            {
+              "name": "submit-wrong",
+              "key": 13,
+              "wait": 25
+            },
+            {
+              "name": "rejected",
+              "wait": 4
+            }
+          ]
+        },
+        {
+          "restart": true,
+          "scenario": [
+            {
+              "name": "start",
+              "wait": 8
+            },
+            {
+              "name": "recent",
+              "click": [
+                500,
+                115
+              ],
+              "wait": 8
+            },
+            {
+              "name": "password",
+              "type": "Androdos-CI-1",
+              "wait": 2
+            },
+            {
+              "name": "submit",
+              "key": 13,
+              "wait": 25
+            },
+            {
+              "name": "opened",
+              "wait": 5
             }
           ]
         }
