@@ -208,8 +208,9 @@ setup. Do not reopen the direction without the owner.
   `docs/validation/windows-resources-baseline-2026-12-07.json`): window in
   3.4-4.4 s for the fixture and Markor; CPU about 2 s (fixture) and 3-8 s
   (Markor); peak committed memory about 1.0-1.1 GB per app process, which
-  includes reservations ART commits up front (the peak working set, the RAM
-  really used, is recorded from the next run); engine runtime 75.7 MB
+  includes reservations ART commits up front; the peak working set (RAM
+  really used, run 47719288155) is about 560-580 MB for the fixture and
+  580-650 MB for Markor on both hosts; engine runtime 75.7 MB
   staged per app. Interpreter-only ART and CPU rendering: A6 and A5 are
   where these numbers drop.
 - **Markor re-qualified, whole gate green** (run 47697993980 at a09a97a,
