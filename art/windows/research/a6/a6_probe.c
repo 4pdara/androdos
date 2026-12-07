@@ -11,6 +11,8 @@
 //                    pe_tls   _tls_index/gs:0x58/SECREL chain  (4 loads)
 //                    pe_tls_spill  the same with push/pop r10/r11, i.e. the
 //                             expansion port_assembly.py emits today
+//                  once in a latency-bound loop (bench_*) and once in a
+//                  throughput-bound loop (dense_*).
 //  3. code       - dynamic code in this process: ProcessDynamicCodePolicy,
 //                  RW->RX publication, a JIT-style dual view of one pagefile
 //                  section (RW view + RX view), executable and copy-on-write
@@ -186,6 +188,42 @@ static double bench_pe_tls_spill(void) {
   return t;
 }
 
+/* Throughput-bound loop: independent single-cycle work, so the check's
+   loads and uops are not hidden behind a dependency chain. */
+#define DENSE_BODY "addq $1, %0\n\taddq $2, %1\n\taddq $3, %2\n\txorq %3, %0\n\taddq %3, %1\n\t"
+#define DENSE_LOOP(asm_block)          \
+  uint64_t a = 1, b = 2, c = 3;        \
+  double t = now_ms();                 \
+  for (long long i = 0; i < ITER; ++i) { asm_block; } \
+  t = now_ms() - t;                    \
+  __asm__ volatile("" ::"r"(a), "r"(b), "r"(c)); \
+  return t;
+
+static double dense_none(void) {
+  DENSE_LOOP(__asm__ volatile(DENSE_BODY : "+r"(a), "+r"(b), "+r"(c) : "r"(i) : "cc"))
+}
+static double dense_reg(FakeThread* self) {
+  DENSE_LOOP(__asm__ volatile(DENSE_BODY "testl $3, 0x30(%4)\n\tjnz 1f\n1:"
+                              : "+r"(a), "+r"(b), "+r"(c) : "r"(i), "r"(self) : "cc"))
+}
+static double dense_teb_slot(void) {
+  DENSE_LOOP(__asm__ volatile(DENSE_BODY "movq %%gs:" STR(SLOT_OFFSET) ", %%r11\n\ttestl $3, 0x30(%%r11)\n\tjnz 1f\n1:"
+                              : "+r"(a), "+r"(b), "+r"(c) : "r"(i) : "r11", "cc"))
+}
+static double dense_pe_tls(void) {
+  DENSE_LOOP(__asm__ volatile(DENSE_BODY
+                              "movl _tls_index(%%rip), %%r10d\n\tmovq %%gs:0x58, %%r11\n\tmovq (%%r11,%%r10,8), %%r11\n\t"
+                              "movq tls_thread@SECREL32(%%r11), %%r11\n\ttestl $3, 0x30(%%r11)\n\tjnz 1f\n1:"
+                              : "+r"(a), "+r"(b), "+r"(c) : "r"(i) : "r10", "r11", "cc"))
+}
+static double dense_pe_tls_spill(void) {
+  DENSE_LOOP(__asm__ volatile(DENSE_BODY
+                              "pushq %%r10\n\tpushq %%r11\n\tmovl _tls_index(%%rip), %%r10d\n\tmovq %%gs:0x58, %%r11\n\t"
+                              "movq (%%r11,%%r10,8), %%r11\n\tmovq tls_thread@SECREL32(%%r11), %%r11\n\t"
+                              "testl $3, 0x30(%%r11)\n\tpopq %%r11\n\tpopq %%r10\n\tjnz 1f\n1:"
+                              : "+r"(a), "+r"(b), "+r"(c) : "r"(i) : "cc", "memory"))
+}
+
 /* ---------------- 3. dynamic code ---------------- */
 typedef int (*int_fn)(void);
 static const uint8_t code42[] = {0xB8, 42, 0, 0, 0, 0xC3};  // mov eax,42; ret
@@ -286,7 +324,7 @@ static void test_code(FILE* out, int contained) {
       uint8_t* v = (uint8_t*)MapViewOfFile(m, FILE_MAP_COPY | FILE_MAP_EXECUTE, 0, 65536, 65536);
       if (v) {
         file_cow_before = ((int_fn)v)();
-        if (VirtualProtect(v, 4096, PAGE_READWRITE, &old)) {
+        if (VirtualProtect(v, 4096, PAGE_WRITECOPY, &old)) {  // FILE_MAP_COPY views take WRITECOPY
           v[1] = 44;
           VirtualProtect(v, 4096, PAGE_EXECUTE_READ, &old);
           FlushInstructionCache(GetCurrentProcess(), v, 4096);
@@ -426,6 +464,16 @@ int main(int argc, char** argv) {
           ITER, base, b1, b2, b3, b4);
   fprintf(out, ",\"bench_ns_per_check\":{\"reg\":%.3f,\"teb_slot\":%.3f,\"pe_tls\":%.3f,\"pe_tls_spill\":%.3f}",
           (b1 - base) * 1e6 / ITER, (b2 - base) * 1e6 / ITER, (b3 - base) * 1e6 / ITER, (b4 - base) * 1e6 / ITER);
+  fflush(out);
+
+  double d0 = dense_none(), d1 = dense_reg(&self_object);
+  double d2 = slot_reserved ? dense_teb_slot() : -1, d3 = dense_pe_tls(), d4 = dense_pe_tls_spill();
+  double d0b = dense_none();
+  double dbase = d0 < d0b ? d0 : d0b;
+  fprintf(out, ",\"dense_bench_ms\":{\"none\":%.1f,\"reg\":%.1f,\"teb_slot\":%.1f,\"pe_tls\":%.1f,\"pe_tls_spill\":%.1f}",
+          dbase, d1, d2, d3, d4);
+  fprintf(out, ",\"dense_ns_per_check\":{\"reg\":%.3f,\"teb_slot\":%.3f,\"pe_tls\":%.3f,\"pe_tls_spill\":%.3f}",
+          (d1 - dbase) * 1e6 / ITER, (d2 - dbase) * 1e6 / ITER, (d3 - dbase) * 1e6 / ITER, (d4 - dbase) * 1e6 / ITER);
   fflush(out);
 
   test_code(out, contained);

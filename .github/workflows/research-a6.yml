@@ -92,6 +92,16 @@ jobs:
             -o interp-jit-bench -Lart-vm/art-vm-result/build -lart -Wl,--allow-shlib-undefined
           sh art/windows/research/a6/run-interp-jit-bench.sh "$PWD/art-vm" "$PWD/interp-jit-bench" "$RUNNER_TEMP/art-rt" 5 switch nterp jit | tee results/interp-jit.jsonl
           cp "$RUNNER_TEMP"/art-rt/*.stderr.log results/ || true
+      - name: Count GS-relative Thread accesses in JIT-compiled x86-64 code
+        run: |
+          rm -f /tmp/jit-*.dump /tmp/perf-*.map
+          A="$PWD/art-vm"; W="$RUNNER_TEMP/art-rt"; BCP=""
+          for j in core-oj core-libart okhttp bouncycastle apache-xml core-icu4j conscrypt; do BCP="$BCP${BCP:+:}$A/art-vm-java/bootclasspath/$j.jar"; done
+          env ANDROID_DATA="$W/data" ANDROID_ROOT="$W/system" ART_ROOT="$W/art" ANDROID_ART_ROOT="$W/art" \
+              ANDROID_I18N_ROOT="$A/art-vm-result/runtime/i18n" ANDROID_TZDATA_ROOT="$W/tzdata" \
+              LD_LIBRARY_PATH="$A/art-vm-result/build:$A/art-vm-foundation/build" \
+              ./interp-jit-bench "$BCP" jit 1 -Xjitthreshold:0 -Xcompiler-option --generate-debug-info 2> results/jitdump.stderr.log
+          python3 -I art/windows/research/a6/jitdump_gs_count.py /tmp/jit-*.dump --json results/jitdump-gs.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
