@@ -1,6 +1,6 @@
 # A6: performance (compiled ART code on Windows x64)
 
-Status: M0 and M2 done (7 December 2026); M1 next. Research on branch
+Status: M0, M2, M1 and M-a done (7 December 2026); M-b next. Research on branch
 `ccr-c55602af-jrd5ji-research-a6` (probes and evidence in
 `art/windows/research/a6/` there; Windows CI runs 47721474714, 47721783406).
 
@@ -114,24 +114,72 @@ Estimated 40-60 working days to M-c.
     mapped `MAP_FIXED` from the file, which the Windows MemMap backend
     refuses; M-a). The runtime key check is therefore not yet exercised by a
     load.
+- **M1 and M-a done** (workflow `art-compiler-windows.yml` run 47775334967
+  at ea5da77, Windows 2022 and 2025;
+  `docs/validation/windows-a6-m1-ma-compiled-2026-12-07.json`):
+  - Loading (`art/windows/vm/runtime-compiled.patch`): `ElfFileImpl::Load`
+    copies each OAT segment into the loader's reservation (read-write pages,
+    then the segment's protection, read-execute for `.text` with an
+    instruction-cache flush); `VdexFile::OpenAtAddress` copies the vdex into
+    the range the ELF file already mapped. Nothing is file-mapped at a fixed
+    address, so 4 KiB segments fit inside 64 KiB granules.
+  - Faults and stacks: implicit null and stack-overflow checks are on
+    (suspend checks stay explicit, as upstream on x86-64). Each ART thread's
+    stack is committed from ART's protected region up, its guard page dropped
+    and the TEB `StackLimit` lowered to match; the protected region is
+    `PAGE_NOACCESS` (`thread_platform.cpp`). winpthreads already commits the
+    requested size of threads ART creates (no reserved pages left); attached
+    threads and the guard pages account for 5.6 MB committed and 216 KiB of
+    guard in the test process. The existing vectored handler and FaultManager
+    turn faults in generated code into NullPointerException and
+    StackOverflowError.
+  - Overflow gap: `ART_STACK_OVERFLOW_GAP_x86_64` is 16 KiB (runtime and
+    compiler; the probe is `testq %rax, -0x4000(%rsp)`). With 8 KiB, a
+    compiled-code StackOverflowError left 3.2-3.6 KiB above the protected
+    region (run 47770991456). With 16 KiB, on a zeroed stack bottom, the
+    handler, throw and delivery wrote nothing lower than 11.2 KiB above it
+    on Windows 2025; on 2022 the lowest write stays 3.1 KiB above the
+    protected region with either gap (it did not move with the gap, so it
+    is not the throw path's own use). The test requires the protected
+    region to stay untouched, and it does on both hosts.
+  - Proof (`art-compiled-test`, `scripts/art-compiled-windows-tests.py`):
+    `samples/art-compiled` is built with the pinned D8, compiled on Windows by
+    dex2oat.exe with the engine's boot class path, locations and `PCL[]`,
+    staged read-only beside the engine-owned runtime with SHA-256 checks, and
+    run without -Xint in the AppContainer. Four methods run compiled (entry
+    point is optimized code in the executable odex with a matching
+    `OatQuickMethodHeader`); `checksum` agrees with the interpreted copy and
+    C++ for 5 inputs; a compiled null dereference raises a NullPointerException
+    that compiled code catches; compiled recursion raises a StackOverflowError
+    at depth about 153,500 that compiled code catches; a compiled loop stops
+    for 20 collections on another thread (pTestSuspend); the copy whose odex
+    carries `thread-register=linux-gs-thread-pointer` is refused by
+    `OatFile::Open` and runs interpreted. Thread entrypoints the compiled
+    fixture calls (code gate): pTestSuspend, pAllocArrayResolved32,
+    pAllocObjectResolved, pInitializeStaticStorage, pResolveType; every
+    `QuickEntryPoints` setter takes an `ART_RUNTIME_ABI` (System V) function
+    type, so a non-System V entrypoint does not compile.
+  - Apps keep running interpreted (`-Xint` in the product run, the Framework
+    probe and the Java fixture); the existing `art-dex-windows.yml` gates with
+    every probe, Markor and KeePassDroid included, pass with these runtime
+    changes (run ART_DEX_RUN).
+
 - Product runs without CheckJNI (as Android runs non-debuggable apps); tests
   keep it on for the fixture (`ANDRODOS_CHECK_JNI=1`).
 
-## Next: loading compiled code (M1, M-a)
 
-- `ElfOatFile` maps OAT segments with `MAP_FIXED` from the file; the MemMap
-  backend must copy them into the reservation (RW, then RX for `.text`) and
-  honour `kElfSegmentAlignment` (4 KiB) inside 64 KiB granules. Then test that
-  an OAT without `thread-register` (Linux dex2oat) is refused in
-  `OatFileBase::Setup`.
-- Compiled code probes the stack at `rsp-8192` on entry and relies on implicit
-  null checks (dex2oat sets both for x86-64), while the Windows runtime sets
-  `implicit_so_checks_`/`implicit_null_checks_` to false: M1 (committed ART
-  stacks with a protected region, a vectored handler mapping faults in
-  generated code to StackOverflowError/NullPointerException) comes first.
-- Compiled code calls quick entrypoints through `Thread` (`call
-  *off(%r11)`), so every entrypoint the backend uses must be the System V
-  assembly stub; `art_quick_update_inline_cache` takes R11 (JIT only).
-- The OAT records the boot class path locations and checksums; compile with
-  the `-Xbootclasspath-locations` the engine passes, and keep compiled files
-  in the engine-owned read-only location (hash-checked before mapping).
+## Next: boot image (M-b) and JIT (M-c)
+
+- M-b: dex2oat.exe compiles the Framework boot class path into a boot image
+  on Windows (image writer, `--base`, multi-image); `ImageSpace` must load
+  image and oat files by copy (as above) and relocate them; the engine stages
+  them read-only with hashes; apps then run without -Xint with compiled boot
+  code, and startup, CPU and memory are measured against the baseline.
+  Native code that overflows on a committed ART stack now meets the protected
+  region (access violation) instead of the OS guard page.
+- M-c: a JIT code cache as two views of one pagefile section (RW and RX),
+  `FlushInstructionCache`, registration of the cache as a generated-code
+  range, and the profile saver in the app's directory;
+  `art_quick_update_inline_cache` takes R11, which the M2 backend preserves.
+- Optional: unwind data for compiled code (`RtlInstallFunctionTableCallback`)
+  so native stack walks and crash dumps cross compiled frames; nterp.
