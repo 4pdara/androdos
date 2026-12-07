@@ -104,9 +104,9 @@ def main():
         custom_deps = {name: None for name in lock['skipped_dependencies']}
         (angle / '.gclient').write_text('solutions = ' + repr([{'name': '.', 'url': lock['angle']['url'], 'deps_file': 'DEPS', 'managed': False,
                                                                'custom_deps': custom_deps, 'custom_vars': {}}]) + "\ntarget_os = ['win']\n")
-        # depot_tools' gsutil lock can race between parallel GCS downloads on
-        # Windows; a failed parallel sync is completed by serial passes.
-        for attempt, jobs in enumerate([8, 1, 1]):
+        # depot_tools' gsutil lock races between parallel GCS downloads on
+        # Windows (observed), so the sync is serial; a failed pass is retried.
+        for attempt, jobs in enumerate([1, 1, 1]):
             try:
                 run(f'gclient sync --no-history --shallow --jobs {jobs} --force', angle, env, log, 5400)
                 break
@@ -126,12 +126,13 @@ def main():
         save()
         (angle / 'out/Release').mkdir(parents=True, exist_ok=True)
         (angle / 'out/Release/args.gn').write_text('\n'.join(lock['gn_args']) + '\n')
-        run('gn gen out/Release', angle, env, log, 1800)
+        # The pinned GN, ninja and Python from the sync, not depot_tools' wrappers.
+        run(r'buildtools\win\gn.exe gen out/Release', angle, env, log, 1800)
         (out / 'args.gn').write_text((angle / 'out/Release/args.gn').read_text())
-        run('ninja -C out/Release ' + ' '.join(lock['targets']), angle, env, log, 7200)
+        run(r'third_party\ninja\ninja.exe -C out/Release ' + ' '.join(lock['targets']), angle, env, log, 7200)
         clang = angle / 'third_party/llvm-build/Release+Asserts/bin/clang-cl.exe'
         report['toolchain'] = {'clang_cl': capture(f'"{clang}" --version', angle, env).splitlines()[:1],
-                               'clang_revision': capture('python3 tools/clang/scripts/update.py --print-revision', angle, env),
+                               'clang_revision': capture(r'third_party\cpython3\host\bin\python3.exe tools/clang/scripts/update.py --print-revision', angle, env),
                                'visual_studio': capture('"%ProgramFiles(x86)%\\Microsoft Visual Studio\\Installer\\vswhere.exe" -latest -property catalog_productDisplayVersion', angle, env),
                                'runner_image': os.environ.get('ImageOS', '') + ' ' + os.environ.get('ImageVersion', '')}
         for name in lock['outputs']:
