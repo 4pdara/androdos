@@ -225,6 +225,12 @@ setup. Do not reopen the direction without the owner.
   its Hebrew file screen; Create goes through the system file picker (SAF),
   next to explore. Owner PC test bundle with a real-restart script:
   `docs/OWNER-PC-TEST.md` (artifact `androdos-owner-test-bundle`).
+- **Real Windows restart on the owner's PC passed** (Windows 11 26H2,
+  i7-1260P; bundle from run 47795303665;
+  `docs/validation/owner-pc-real-restart-2026-12-07.json`): boot time
+  changed, same AppContainer SID, the saved count shown after the restart
+  and incremented; VM destroyed, no threads left. Script hang in PowerShell
+  5.1 fixed; clocks and first-frame time now logged by every product run.
 - **Compose apps draw** (merged 20aab8b; runs 47796946411 on its branch and
   47801311096 merged, both hosts): the original RecordingCanvas JNI over
   HWUI's SkiaRecordingCanvas; Compose records layers into RenderNodes and

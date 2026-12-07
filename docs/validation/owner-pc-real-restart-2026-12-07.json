@@ -1,0 +1,69 @@
+{
+  "date": "2026-12-07",
+  "step": "A3 on a real PC: the fixture's data survives a real Windows restart (owner's laptop), and the window opens after the clock fix",
+  "machine": {
+    "windows": "Microsoft Windows 11 Pro 10.0.26300.0",
+    "cpu": "12th Gen Intel(R) Core(TM) i7-1260P",
+    "memory_gb": 15.7,
+    "display": "2880x1800 at 200%",
+    "notes": "laptop that had slept (the clock bug's trigger)"
+  },
+  "bundle": {
+    "from_run": 47795303665,
+    "artifact": "androdos-owner-test-bundle"
+  },
+  "result": {
+    "passed": true,
+    "restarted": true,
+    "boot_before_utc": "2026-12-02T15:07:55.1659110Z",
+    "boot_after_utc": "2026-12-07T11:51:49.5000000Z",
+    "clicks_saved_before_restart": "clicks=5",
+    "clicks_after_restart": "clicks=5",
+    "clicks_saved_after": "clicks=6",
+    "before_proof": {
+      "passed": true,
+      "product_run": true,
+      "app_id": "com.androdos.resourcefixture",
+      "profile": "AndroDos.App.com.androdos.resourcefixture",
+      "profile_sid": "S-1-15-2-656226997-1334449971-2429721926-223575286-952996268-954456825-3439928772",
+      "profile_created": false,
+      "data_existing": true,
+      "appcontainer": 1,
+      "host_read": -5,
+      "app_ran_and_closed": true,
+      "vm_destroyed": true,
+      "threads_left": 0,
+      "internet_capability": false,
+      "peak_working_set_bytes": 586690560,
+      "cpu_user_ms": 3078,
+      "cpu_kernel_ms": 750,
+      "wall_ms": 25045
+    },
+    "after_proof": {
+      "passed": true,
+      "product_run": true,
+      "app_id": "com.androdos.resourcefixture",
+      "profile": "AndroDos.App.com.androdos.resourcefixture",
+      "profile_sid": "S-1-15-2-656226997-1334449971-2429721926-223575286-952996268-954456825-3439928772",
+      "profile_created": false,
+      "data_existing": true,
+      "appcontainer": 1,
+      "host_read": -5,
+      "app_ran_and_closed": true,
+      "vm_destroyed": true,
+      "threads_left": 0,
+      "internet_capability": false,
+      "peak_working_set_bytes": 586563584,
+      "cpu_user_ms": 3328,
+      "cpu_kernel_ms": 796,
+      "wall_ms": 40367
+    }
+  },
+  "same_sid": true,
+  "found_and_fixed": [
+    "owner-reboot-test.ps1 hung in Windows PowerShell 5.1 (ConvertTo-Json over Get-Content's PS notes); fixed with [string] and WaitForExit (09fec22)",
+    "ANDRODOS_CLOCKS was only logged by the component probe; now by every product run (09fec22)",
+    "time to first frame now logged (ANDRODOS_FIRST_FRAME) and reported by the script"
+  ],
+  "earlier": "before the clock fix the window never opened on this PC (main Looper idle, frames scheduled the sleep time ahead): docs/validation/windows-clock-and-thread-exit-fixes-2026-12-07.json"
+}
