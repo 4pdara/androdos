@@ -201,8 +201,8 @@
               "wait": 25
             },
             {
-              "name": "after-ok",
-              "wait": 10
+              "name": "group",
+              "wait": 5
             },
             {
               "name": "add-entry",
@@ -211,12 +211,93 @@
                 776
               ],
               "wait": 10
+            },
+            {
+              "name": "title-field",
+              "click": [
+                640,
+                106
+              ],
+              "wait": 2
+            },
+            {
+              "name": "title",
+              "type": "BankLogin",
+              "wait": 2
+            },
+            {
+              "name": "user-field",
+              "click": [
+                640,
+                180
+              ],
+              "wait": 2
+            },
+            {
+              "name": "user",
+              "type": "alice",
+              "wait": 2
+            },
+            {
+              "name": "password-field",
+              "click": [
+                590,
+                326
+              ],
+              "wait": 2
+            },
+            {
+              "name": "entry-password",
+              "type": "s3cret",
+              "wait": 2
+            },
+            {
+              "name": "confirm-entry-field",
+              "click": [
+                640,
+                400
+              ],
+              "wait": 2
+            },
+            {
+              "name": "confirm-entry",
+              "type": "s3cret",
+              "wait": 2
+            },
+            {
+              "name": "save",
+              "click": [
+                44,
+                776
+              ],
+              "wait": 30
+            },
+            {
+              "name": "saved",
+              "wait": 5
+            }
+          ]
+        },
+        {
+          "scenario": [
+            {
+              "name": "start",
+              "wait": 8
+            },
+            {
+              "name": "settled",
+              "wait": 6
             }
           ]
         }
       ],
       "expect_files": {},
-      "expect_data_files": {}
+      "expect_data_files": {
+        "media/0/keepass.kdbx": {
+          "prefix_hex": "03d9a29a67fb4bb5",
+          "min_bytes": 500
+        }
+      }
     }
   ]
 }
