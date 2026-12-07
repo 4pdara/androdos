@@ -13,7 +13,7 @@ def main():
     def save():(out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
     save()
     try:
-        graphics.checked_snapshot(sources,ROOT/'art/framework/graphics-inputs.lock.json');b=read(core/'report.json');require(b['passed'] and b['compiled']==244 and b['failed']==0,'Qualified core/compiler profile required')
+        graphics.checked_snapshot(sources,ROOT/'art/framework/graphics-inputs.lock.json');b=read(core/'report.json');require(b['passed'] and b['compiled']==245 and b['failed']==0,'Qualified core/compiler profile required')
         gtest=core/'dex/include/gtest/gtest_prod.h';require(sha(gtest)==read(core/'dex/report.json')['gtest_production_header_sha256'],'Changed production friend-test header')
         root=sources/'source';minikin=out/'source';shutil.copytree(root/'frameworks/minikin',minikin)
         patch=ROOT/'art/framework/windows-minikin.patch';members=re.findall(r'^--- a/(.+)$',patch.read_text(),re.M);require(len(members)==6 and len(set(members))==6,'Unexpected Minikin patch members')

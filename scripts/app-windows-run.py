@@ -9,7 +9,7 @@ a window whose content is not blank, and an engine exit that reports the
 Activity ran and closed inside AppContainer. Nothing here is mocked: the APK
 is the published build, run by original ART and the Android Framework.
 """
-import argparse,hashlib,importlib.util,json,platform,shutil,subprocess,tempfile,threading,time,urllib.request
+import argparse,hashlib,importlib.util,json,os,platform,shutil,subprocess,tempfile,threading,time,urllib.request
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -61,8 +61,10 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui):
         # profile's SID derives from remain.
         require(tests.delete_app_profile(profile)==0,'Cannot delete the app profile registration')
     record={'run':number,'restart':bool(spec.get('restart'))};started=time.time()
+    # ANDRODOS_JIT_CODE_DUMP=1: the app process writes its JIT code to its data
+    # directory after its window closed, for the TEB-slot code gate (A6 M-c).
     proc=subprocess.Popen([str(engine),'run-app',str(runtime),str(apk),str(framework),sha(framework),str(root),app['id']],
-        stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8',errors='replace')
+        stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8',errors='replace',env=dict(os.environ,ANDRODOS_JIT_CODE_DUMP='1'))
     output={}
     readers=[threading.Thread(target=lambda key,stream:output.__setitem__(key,stream.read()),args=(key,stream),daemon=True) for key,stream in [('stdout',proc.stdout),('stderr',proc.stderr)]]
     for reader in readers:reader.start()
@@ -103,6 +105,8 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui):
     # A6 M-b: the compiled boot image the engine verified and staged, and the VM used.
     record['boot_image_lines']=[l for l in stderr.splitlines() if l.startswith('ANDRODOS_BOOT_IMAGE')]
     record['boot_image_used']=any(l.startswith('ANDRODOS_BOOT_IMAGE loaded=1 ') for l in record['boot_image_lines'])
+    # A6 M-c: ART's JIT in this run (its own report, the app's methods with JIT code, the code gate).
+    record['jit']=tests.jit_record(stderr,Path(root)/app['id']/'first',out,name)
     try:proof=json.loads(output.get('stdout','') or 'null')
     except ValueError:proof=None
     record['proof']=proof
@@ -116,10 +120,11 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui):
         not any(c.startswith(bad) for c in calls for bad in spec.get('forbid_host_calls',[]))
     image_expected=(Path(runtime)/'boot/boot-image.sha256').is_file()
     record['passed']=bool(record['host_calls_ok'] and not record.get('error') and proc.returncode==0 and proof and proof.get('passed') is True and proof.get('app_ran_and_closed') is True
-        and (not image_expected or (proof.get('boot_image') is True and record['boot_image_used']))
+        and (not image_expected or (proof.get('boot_image') is True and record['boot_image_used'] and record['jit']['passed']))
         and proof.get('appcontainer')==1 and proof.get('host_read')==-5 and record.get('colors',0)>2
         and proof.get('data_existing') is (number>1) and proof.get('profile_created') is (number==1 or bool(spec.get('restart'))))
-    print(json.dumps({'run':{k:record.get(k) for k in ['run','restart','passed','exit','window_seconds','resources','boot_image_used']}},ensure_ascii=False),flush=True)
+    print(json.dumps({'run':{k:record.get(k) for k in ['run','restart','passed','exit','window_seconds','resources','boot_image_used']},
+        'jit':{k:record['jit'].get(k) for k in ['passed','status','art','app_method_sample']}},ensure_ascii=False),flush=True)
     return record
 
 def run(app,engine,runtime,framework,out,ui):
@@ -163,7 +168,11 @@ def run(app,engine,runtime,framework,out,ui):
     record['native_failures']=[l for l in lines if l.startswith(('ANDRODOS_APP_NATIVE unimplemented function called','ANDRODOS_APP_NATIVE FORTIFY','ANDRODOS_APP_NATIVE abort','ANDRODOS_APP_NATIVE stack corruption'))]
     record['native_ok']=not record['native_failures'] and all(any(l.startswith('ANDRODOS_APP_NATIVE loaded %s '%name) and ' stubbed=0' in l for l in record['native_loaded'])
         for name in app.get('native_expect',[]))
-    record['passed']=bool(record['runs'] and all(r['passed'] for r in record['runs']) and record.get('files_ok') and record['native_ok'])
+    # A6 M-c: with the boot image, ART's JIT compiled the app's own methods (their
+    # entry point is JIT code) in every run; how many per run.
+    record['jit_app_methods']=[(r.get('jit') or {}).get('app_methods',0) for r in record['runs']]
+    record['jit_ok']=not (Path(runtime)/'boot/boot-image.sha256').is_file() or all(n>0 for n in record['jit_app_methods'])
+    record['passed']=bool(record['runs'] and all(r['passed'] for r in record['runs']) and record.get('files_ok') and record['native_ok'] and record['jit_ok'])
     record['required']=app.get('required',True)
     return record
 

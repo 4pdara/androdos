@@ -1,0 +1,187 @@
+diff --git a/art/runtime/jit/jit.cc b/art/runtime/jit/jit.cc
+--- a/art/runtime/jit/jit.cc
++++ b/art/runtime/jit/jit.cc
+@@ -44,6 +44,9 @@
+ #include "jit-inl.h"
+ #include "jit_code_cache.h"
+ #include "jit_create.h"
++#ifdef _WIN32
++#include "jit_platform.h"
++#endif
+ #include "jni/java_vm_ext.h"
+ #include "mirror/method_handle_impl.h"
+ #include "mirror/var_handle.h"
+@@ -101,11 +104,17 @@ Jit::Jit(JitCodeCache* code_cache, JitOptions* options)
+ 
+ std::unique_ptr<Jit> Jit::Create(JitCodeCache* code_cache, JitOptions* options) {
+ #ifdef _WIN32
+-  LOG(ERROR) << "JIT compilation is unsupported in the Windows interpreter profile";
+-  UNUSED(code_cache, options);
+-  return nullptr;
++  // A6 M-c: the compiler linked into the app runtime registers itself
++  // (art/windows/vm/jit_platform.h); the core runtime has none.
++  windows::JitCompilerFactory factory = windows::GetJitCompilerFactory();
++  if (factory == nullptr) {
++    LOG(ERROR) << "This Windows runtime has no JIT compiler";
++    return nullptr;
++  }
++  jit_compiler_ = factory();
+ #else
+   jit_compiler_ = jit_create();
++#endif
+   std::unique_ptr<Jit> jit(new Jit(code_cache, options));
+ 
+   // If the code collector is enabled, check if that still holds:
+@@ -140,7 +149,6 @@ std::unique_ptr<Jit> Jit::Create(JitCodeCache* code_cache, JitOptions* options)
+   jit->DumpTypeInfoForLoadedTypes(Runtime::Current()->GetClassLinker());
+ 
+   return jit;
+-#endif
+ }
+ 
+ 
+@@ -1114,8 +1122,13 @@ bool Jit::InZygoteUsingJit() {
+ 
+ void Jit::CreateThreadPool() {
+ #ifdef _WIN32
+-  LOG(FATAL) << "JIT/zygote code sharing is unsupported in the Windows interpreter profile";
+-  UNREACHABLE();
++  // A6 M-c: one JIT worker, as upstream for an app. The zygote, its verification
++  // task and its shared boot image method mappings do not exist on Windows (the
++  // runtime refuses zygote mode at startup).
++  CHECK(!Runtime::Current()->IsZygote());
++  thread_pool_.reset(JitThreadPool::Create("Jit thread pool", 1));
++  thread_pool_->SetPthreadPriority(options_->GetThreadPoolPthreadPriority());
++  Start();
+ #else
+   // There is a DCHECK in the 'AddSamples' method to ensure the tread pool
+   // is not null when we instrument.
+diff --git a/art/runtime/jit/jit_memory_region.cc b/art/runtime/jit/jit_memory_region.cc
+--- a/art/runtime/jit/jit_memory_region.cc
++++ b/art/runtime/jit/jit_memory_region.cc
+@@ -31,6 +31,9 @@
+ #include "jit/jit_scoped_code_cache_write.h"
+ #include "oat/oat_quick_method_header.h"
+ #include "palette/palette.h"
++#ifdef _WIN32
++#include "jit_platform.h"
++#endif
+ 
+ using android::base::unique_fd;
+ 
+@@ -62,6 +65,30 @@ bool JitMemoryRegion::Initialize(size_t initial_capacity,
+   const size_t data_capacity = capacity / kCodeAndDataCapacityDivider;
+   const size_t exec_capacity = capacity - data_capacity;
+ 
++#ifdef _WIN32
++  // A6 M-c (art/windows/vm/jit_platform.h): the dual view below, with a pagefile
++  // section in place of the memfd. Code is written through a read-write view and
++  // runs from a read-execute view of the same pages; data is written through a
++  // read-write view and read by compiled code through a read-only view. The
++  // read-only data and read-execute code views lie together below 4 GiB, as the
++  // upstream layout. The section's pages are committed as the mspaces grow
++  // (MoreCore). There is no zygote and no single-view fallback.
++  UNUSED(rwx_memory_allowed);
++  if (is_zygote) {
++    *error_msg = "No zygote JIT code cache on Windows";
++    return false;
++  }
++  windows::JitViews views;
++  if (!windows::CreateJitViews(data_capacity, exec_capacity, data_end_, exec_end_, &views, error_msg)) {
++    return false;
++  }
++  // The views live as long as the process (one JIT code cache per process).
++  data_pages_ = MemMap::MapPlaceholder("data-code-cache", views.data, data_capacity);
++  exec_pages_ = MemMap::MapPlaceholder("jit-code-cache", views.code, exec_capacity);
++  writable_data_pages_ = MemMap::MapPlaceholder("data-code-cache-rw", views.writable, data_capacity);
++  non_exec_pages_ =
++      MemMap::MapPlaceholder("jit-code-cache-rw", views.writable + data_capacity, exec_capacity);
++#else
+   // File descriptor enabling dual-view mapping of code section.
+   unique_fd mem_fd;
+ 
+@@ -258,6 +285,7 @@ bool JitMemoryRegion::Initialize(size_t initial_capacity,
+   exec_pages_ = std::move(exec_pages);
+   non_exec_pages_ = std::move(non_exec_pages);
+   writable_data_pages_ = std::move(writable_data_pages);
++#endif
+ 
+   VLOG(jit) << "Created JitMemoryRegion"
+             << ": data_pages=" << reinterpret_cast<void*>(data_pages_.Begin())
+@@ -342,12 +370,24 @@ void* JitMemoryRegion::MoreCore(const void* mspace, intptr_t increment) NO_THREA
+     CHECK(exec_mspace_ != nullptr);
+     const MemMap* const code_pages = GetUpdatableCodeMapping();
+     void* result = code_pages->Begin() + exec_end_;
++#ifdef _WIN32
++    if (increment > 0 &&
++        !windows::CommitJitPages(code_pages->Begin(), code_pages->Size(), result, increment)) {
++      return reinterpret_cast<void*>(~static_cast<uintptr_t>(0));  // dlmalloc's MFAIL
++    }
++#endif
+     exec_end_ += increment;
+     return result;
+   } else {
+     CHECK_EQ(data_mspace_, mspace);
+     const MemMap* const writable_data_pages = GetWritableDataMapping();
+     void* result = writable_data_pages->Begin() + data_end_;
++#ifdef _WIN32
++    if (increment > 0 && !windows::CommitJitPages(
++            writable_data_pages->Begin(), writable_data_pages->Size(), result, increment)) {
++      return reinterpret_cast<void*>(~static_cast<uintptr_t>(0));  // dlmalloc's MFAIL
++    }
++#endif
+     data_end_ += increment;
+     return result;
+   }
+@@ -407,6 +447,13 @@ const uint8_t* JitMemoryRegion::CommitCode(ArrayRef<const uint8_t> reserved_code
+   if (cache_flush_success) {
+     cache_flush_success = FlushCpuCaches(x_memory, x_memory + total_size);
+   }
++#ifdef _WIN32
++  // FlushInstructionCache for the executable view, and FlushProcessWriteBuffers
++  // in place of the sync-core membarrier below (which Windows does not have).
++  if (cache_flush_success) {
++    cache_flush_success = windows::FlushJitCode(x_memory, total_size);
++  }
++#endif
+ 
+   // If flushing the cache has failed, reject the allocation because we can't guarantee
+   // correctness of the instructions present in the processor caches.
+diff --git a/art/runtime/runtime.cc b/art/runtime/runtime.cc
+--- a/art/runtime/runtime.cc
++++ b/art/runtime/runtime.cc
+@@ -19,6 +19,7 @@
+ #include <optional>
+ #ifdef _WIN32
+ #include "dlfcn.h"
++#include "jit_platform.h"
+ #include "thread_platform.h"
+ #endif
+ #include <utility>
+@@ -1899,8 +1900,11 @@ bool Runtime::Init(RuntimeArgumentMap&& runtime_options_in) {
+ 
+   jit_options_.reset(jit::JitOptions::CreateFromRuntimeArguments(runtime_options));
+ #ifdef _WIN32
+-  if (jit_options_->UseJitCompilation() || jit_options_->GetSaveProfilingInfo()) {
+-    LOG(ERROR) << "Windows interpreter profile requires -Xusejit:false and disabled profiling";
++  // A6 M-c: JIT compilation needs the compiler linked into this runtime (the app
++  // runtime); the profile saver is not supported yet.
++  if ((jit_options_->UseJitCompilation() && windows::GetJitCompilerFactory() == nullptr) ||
++      jit_options_->GetSaveProfilingInfo()) {
++    LOG(ERROR) << "This Windows runtime requires -Xusejit:false (no JIT compiler) and disabled profiling";
+     return false;
+   }
+ #endif
+@@ -3067,6 +3071,12 @@ void Runtime::CreateJit() {
+   }
+ 
+   jit_ = jit::Jit::Create(jit_code_cache_.get(), jit_options_.get());
++#ifdef _WIN32
++  if (jit_ == nullptr) {
++    jit_code_cache_.reset();
++    return;
++  }
++#endif
+   jit_->CreateThreadPool();
+ }
+ 

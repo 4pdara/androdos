@@ -1,0 +1,2235 @@
+{
+ "milestone": "A6 M-c",
+ "date": "2026-12-07",
+ "kind": "ART's JIT in the app runtime (the original optimizing compiler, dual-view code cache); product runs and real apps compared with M-b (boot image, app dex interpreted)",
+ "commit": "058d25b",
+ "jit_runs": [
+  "47895503949",
+  "47913138359",
+  "47890737739"
+ ],
+ "jit_run_commits": {
+  "47895503949": "058d25b",
+  "47913138359": "058d25b",
+  "47890737739": "a8f9af8"
+ },
+ "jit_run_commit_notes": "a8f9af8 has the same code as 058d25b; its real-app test required app methods in at least one run, 058d25b requires them in every run",
+ "page_heap_run": 47918491002,
+ "compiler_workflow_run": 47895528651,
+ "mb_boot_image_run": 47828288845,
+ "settings": {
+  "jit": "-Xusejit:true -Xjitwarmupthreshold:5000 -Xjitthreshold:10000 -Xcompiler-option --no-generate-mini-debug-info (only with the verified boot image)",
+  "code_cache": "one pagefile section (SEC_RESERVE): read-only data and read-execute code views side by side below 4 GiB, one read-write view; initial 64 KiB, max 64 MiB; pages committed as the mspaces grow"
+ },
+ "hosts": {
+  "windows-2022": {
+   "apps": {
+    "fixture": {
+     "runs": {
+      "47895503949": [
+       {
+        "window_seconds": 2.3,
+        "cpu_ms": 765,
+        "peak_working_set_mb": 238.5,
+        "peak_memory_mb": 1081.6,
+        "jit": {
+         "app_methods": 1,
+         "boot_methods": 7,
+         "app_osr_methods": 1,
+         "boot_osr_methods": 1,
+         "jni_stubs": 0,
+         "baseline_compilations": 5,
+         "optimized_compilations": 3,
+         "osr_compilations": 2,
+         "code_cache_used_kb": 16,
+         "data_cache_used_kb": 4,
+         "gate": {
+          "bodies": 10,
+          "code_bytes": 16663,
+          "instructions": 3732,
+          "slot_loads": 142,
+          "violations": 0,
+          "sha256": "582b13bff9949115a969d4baab1636d99f07284ac969c50e874e660ad6eab8e0"
+         },
+         "app_method_examples": [
+          "int com.androdos.resourcefixture.JitProbe.mix(int, int)"
+         ]
+        }
+       },
+       {
+        "window_seconds": 2.3,
+        "cpu_ms": 687,
+        "peak_working_set_mb": 234.3,
+        "peak_memory_mb": 1080.4,
+        "jit": {
+         "app_methods": 1,
+         "boot_methods": 7,
+         "app_osr_methods": 1,
+         "boot_osr_methods": 1,
+         "jni_stubs": 0,
+         "baseline_compilations": 5,
+         "optimized_compilations": 3,
+         "osr_compilations": 2,
+         "code_cache_used_kb": 16,
+         "data_cache_used_kb": 4,
+         "gate": {
+          "bodies": 10,
+          "code_bytes": 16663,
+          "instructions": 3732,
+          "slot_loads": 142,
+          "violations": 0,
+          "sha256": "fb8211e36ece749230ca1f38d7e3bd47cba050f45a93e871cf17f56e847c2ad5"
+         },
+         "app_method_examples": [
+          "int com.androdos.resourcefixture.JitProbe.mix(int, int)"
+         ]
+        }
+       },
+       {
+        "window_seconds": 2.6,
+        "cpu_ms": 765,
+        "peak_working_set_mb": 236.8,
+        "peak_memory_mb": 1088.9,
+        "jit": {
+         "app_methods": 1,
+         "boot_methods": 7,
+         "app_osr_methods": 1,
+         "boot_osr_methods": 1,
+         "jni_stubs": 0,
+         "baseline_compilations": 5,
+         "optimized_compilations": 3,
+         "osr_compilations": 2,
+         "code_cache_used_kb": 16,
+         "data_cache_used_kb": 4,
+         "gate": {
+          "bodies": 10,
+          "code_bytes": 16663,
+          "instructions": 3732,
+          "slot_loads": 142,
+          "violations": 0,
+          "sha256": "8d1ae79387402b1159157c95b675ee0899386b92c5f644a0effd3a6f9d512bb9"
+         },
+         "app_method_examples": [
+          "int com.androdos.resourcefixture.JitProbe.mix(int, int)"
+         ]
+        }
+       }
+      ],
+      "47913138359": [
+       {
+        "window_seconds": 2.3,
+        "cpu_ms": 780,
+        "peak_working_set_mb": 235.4,
+        "peak_memory_mb": 1078.7,
+        "jit": {
+         "app_methods": 1,
+         "boot_methods": 7,
+         "app_osr_methods": 1,
+         "boot_osr_methods": 1,
+         "jni_stubs": 0,
+         "baseline_compilations": 5,
+         "optimized_compilations": 3,
+         "osr_compilations": 2,
+         "code_cache_used_kb": 16,
+         "data_cache_used_kb": 4,
+         "gate": {
+          "bodies": 10,
+          "code_bytes": 16663,
+          "instructions": 3732,
+          "slot_loads": 142,
+          "violations": 0,
+          "sha256": "7aa89399b1b77f3a465953135052e21ab3a87f32ea52b678a8f07e3b92cdfc02"
+         },
+         "app_method_examples": [
+          "int com.androdos.resourcefixture.JitProbe.mix(int, int)"
+         ]
+        }
+       },
+       {
+        "window_seconds": 2.4,
+        "cpu_ms": 781,
+        "peak_working_set_mb": 234.5,
+        "peak_memory_mb": 1078.7,
+        "jit": {
+         "app_methods": 1,
+         "boot_methods": 7,
+         "app_osr_methods": 1,
+         "boot_osr_methods": 1,
+         "jni_stubs": 0,
+         "baseline_compilations": 5,
+         "optimized_compilations": 3,
+         "osr_compilations": 2,
+         "code_cache_used_kb": 16,
+         "data_cache_used_kb": 4,
+         "gate": {
+          "bodies": 10,
+          "code_bytes": 16663,
+          "instructions": 3732,
+          "slot_loads": 142,
+          "violations": 0,
+          "sha256": "52a334ee6dea54924c1bc5e24fc176020fd5e813715a06cbacd6ec3b97dc4900"
+         },
+         "app_method_examples": [
+          "int com.androdos.resourcefixture.JitProbe.mix(int, int)"
+         ]
+        }
+       },
+       {
+        "window_seconds": 2.3,
+        "cpu_ms": 921,
+        "peak_working_set_mb": 234.3,
+        "peak_memory_mb": 1078.3,
+        "jit": {
+         "app_methods": 1,
+         "boot_methods": 7,
+         "app_osr_methods": 1,
+         "boot_osr_methods": 1,
+         "jni_stubs": 0,
+         "baseline_compilations": 5,
+         "optimized_compilations": 3,
+         "osr_compilations": 2,
+         "code_cache_used_kb": 16,
+         "data_cache_used_kb": 4,
+         "gate": {
+          "bodies": 10,
+          "code_bytes": 16663,
+          "instructions": 3732,
+          "slot_loads": 142,
+          "violations": 0,
+          "sha256": "0ebee8894c22f129ba4258c16844baafc3715e096df8b4eb5039d8a3f91697b0"
+         },
+         "app_method_examples": [
+          "int com.androdos.resourcefixture.JitProbe.mix(int, int)"
+         ]
+        }
+       }
+      ],
+      "47890737739": [
+       {
+        "window_seconds": 2.6,
+        "cpu_ms": 843,
+        "peak_working_set_mb": 234.2,
+        "peak_memory_mb": 1072.4,
+        "jit": {
+         "app_methods": 1,
+         "boot_methods": 7,
+         "app_osr_methods": 1,
+         "boot_osr_methods": 1,
+         "jni_stubs": 0,
+         "baseline_compilations": 5,
+         "optimized_compilations": 3,
+         "osr_compilations": 2,
+         "code_cache_used_kb": 16,
+         "data_cache_used_kb": 4,
+         "gate": {
+          "bodies": 10,
+          "code_bytes": 16663,
+          "instructions": 3732,
+          "slot_loads": 142,
+          "violations": 0,
+          "sha256": "e7a97e3f1d2611e65827ee380d5f417bf7b9fe70a59270f7c29c5147aeedfcb3"
+         },
+         "app_method_examples": [
+          "int com.androdos.resourcefixture.JitProbe.mix(int, int)"
+         ]
+        }
+       },
+       {
+        "window_seconds": 2.4,
+        "cpu_ms": 952,
+        "peak_working_set_mb": 235.8,
+        "peak_memory_mb": 1080.7,
+        "jit": {
+         "app_methods": 1,
+         "boot_methods": 7,
+         "app_osr_methods": 1,
+         "boot_osr_methods": 1,
+         "jni_stubs": 0,
+         "baseline_compilations": 5,
+         "optimized_compilations": 3,
+         "osr_compilations": 2,
+         "code_cache_used_kb": 16,
+         "data_cache_used_kb": 4,
+         "gate": {
+          "bodies": 10,
+          "code_bytes": 16663,
+          "instructions": 3732,
+          "slot_loads": 142,
+          "violations": 0,
+          "sha256": "573fa3ecaf05af57699f13d930fba5e95b3a84b1005e15101f4d3a3c144eebc4"
+         },
+         "app_method_examples": [
+          "int com.androdos.resourcefixture.JitProbe.mix(int, int)"
+         ]
+        }
+       },
+       {
+        "window_seconds": 2.4,
+        "cpu_ms": 686,
+        "peak_working_set_mb": 234.3,
+        "peak_memory_mb": 1077.2,
+        "jit": {
+         "app_methods": 1,
+         "boot_methods": 7,
+         "app_osr_methods": 1,
+         "boot_osr_methods": 1,
+         "jni_stubs": 0,
+         "baseline_compilations": 5,
+         "optimized_compilations": 3,
+         "osr_compilations": 2,
+         "code_cache_used_kb": 16,
+         "data_cache_used_kb": 4,
+         "gate": {
+          "bodies": 10,
+          "code_bytes": 16663,
+          "instructions": 3732,
+          "slot_loads": 142,
+          "violations": 0,
+          "sha256": "a14739e2773f76edddff8c61ba2d679142e04875b0db21c752bd6514f6a32e79"
+         },
+         "app_method_examples": [
+          "int com.androdos.resourcefixture.JitProbe.mix(int, int)"
+         ]
+        }
+       }
+      ]
+     },
+     "app_methods_per_run": {
+      "47895503949": [
+       1,
+       1,
+       1
+      ],
+      "47913138359": [
+       1,
+       1,
+       1
+      ],
+      "47890737739": [
+       1,
+       1,
+       1
+      ]
+     },
+     "gate_violations": 0,
+     "median": {
+      "window_seconds": {
+       "mb_boot_image": 2.3,
+       "jit": 2.4
+      },
+      "cpu_ms": {
+       "mb_boot_image": 656,
+       "jit": 780
+      },
+      "peak_working_set_mb": {
+       "mb_boot_image": 231.0,
+       "jit": 234.5
+      },
+      "peak_memory_mb": {
+       "mb_boot_image": 1075.1,
+       "jit": 1078.7
+      }
+     }
+    },
+    "net.gsantner.markor": {
+     "runs": {
+      "47895503949": [
+       {
+        "window_seconds": 2.6,
+        "cpu_ms": 1546,
+        "peak_working_set_mb": 630.5,
+        "peak_memory_mb": 1122.7,
+        "jit": {
+         "app_methods": 163,
+         "boot_methods": 72,
+         "app_osr_methods": 2,
+         "boot_osr_methods": 4,
+         "jni_stubs": 0,
+         "baseline_compilations": 188,
+         "optimized_compilations": 51,
+         "osr_compilations": 6,
+         "code_cache_used_kb": 455,
+         "data_cache_used_kb": 159,
+         "gate": {
+          "bodies": 245,
+          "code_bytes": 460321,
+          "instructions": 97877,
+          "slot_loads": 6310,
+          "violations": 0,
+          "sha256": "f2b049939448866ba65433e7e099b1598e9e4d66c3747993eb34b6f7e3e46c86"
+         },
+         "app_method_examples": [
+          "void androidx.constraintlayout.core.ArrayRow.<init>(androidx.constraintlayout.core.Cache)",
+          "androidx.constraintlayout.core.ArrayRow androidx.constraintlayout.core.ArrayRow.addError(androidx.constraintlayout.core.LinearSystem, int)",
+          "void androidx.constraintlayout.core.ArrayRow.pivot(androidx.constraintlayout.core.SolverVariable)"
+         ]
+        }
+       },
+       {
+        "window_seconds": 2.6,
+        "cpu_ms": 875,
+        "peak_working_set_mb": 634.1,
+        "peak_memory_mb": 1096.6,
+        "jit": {
+         "app_methods": 36,
+         "boot_methods": 34,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 4,
+         "jni_stubs": 0,
+         "baseline_compilations": 59,
+         "optimized_compilations": 11,
+         "osr_compilations": 4,
+         "code_cache_used_kb": 197,
+         "data_cache_used_kb": 68,
+         "gate": {
+          "bodies": 74,
+          "code_bytes": 200625,
+          "instructions": 43157,
+          "slot_loads": 2644,
+          "violations": 0,
+          "sha256": "2ee20a0bbc1e78966a05d811decaba7b04476962d8ac9e43919280cb2f2202d2"
+         },
+         "app_method_examples": [
+          "void androidx.appcompat.widget.Toolbar.onMeasure(int, int)",
+          "void androidx.constraintlayout.widget.ConstraintLayout$Measurer.measure(androidx.constraintlayout.core.widgets.ConstraintWidget, androidx.constraintlayout.core.widgets.analyzer.BasicMeasure$Measure)",
+          "boolean androidx.constraintlayout.core.widgets.analyzer.BasicMeasure.measure(int, androidx.constraintlayout.core.widgets.ConstraintWidget, androidx.constraintlayout.core.widgets.analyzer.BasicMeasure$Measurer)"
+         ]
+        }
+       },
+       {
+        "window_seconds": 2.6,
+        "cpu_ms": 859,
+        "peak_working_set_mb": 634.1,
+        "peak_memory_mb": 1096.6,
+        "jit": {
+         "app_methods": 36,
+         "boot_methods": 34,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 4,
+         "jni_stubs": 0,
+         "baseline_compilations": 59,
+         "optimized_compilations": 11,
+         "osr_compilations": 4,
+         "code_cache_used_kb": 197,
+         "data_cache_used_kb": 68,
+         "gate": {
+          "bodies": 74,
+          "code_bytes": 200625,
+          "instructions": 43157,
+          "slot_loads": 2644,
+          "violations": 0,
+          "sha256": "fdce4e05473885bdc6ce3aa0b2ff48ebc8c4f1d17376c6f981134f4290917ec5"
+         },
+         "app_method_examples": [
+          "void androidx.appcompat.widget.Toolbar.onMeasure(int, int)",
+          "void androidx.constraintlayout.widget.ConstraintLayout$Measurer.measure(androidx.constraintlayout.core.widgets.ConstraintWidget, androidx.constraintlayout.core.widgets.analyzer.BasicMeasure$Measure)",
+          "boolean androidx.constraintlayout.core.widgets.analyzer.BasicMeasure.measure(int, androidx.constraintlayout.core.widgets.ConstraintWidget, androidx.constraintlayout.core.widgets.analyzer.BasicMeasure$Measurer)"
+         ]
+        }
+       }
+      ],
+      "47913138359": [
+       {
+        "window_seconds": 2.8,
+        "cpu_ms": 1609,
+        "peak_working_set_mb": 630.2,
+        "peak_memory_mb": 1122.9,
+        "jit": {
+         "app_methods": 163,
+         "boot_methods": 71,
+         "app_osr_methods": 1,
+         "boot_osr_methods": 3,
+         "jni_stubs": 0,
+         "baseline_compilations": 187,
+         "optimized_compilations": 51,
+         "osr_compilations": 4,
+         "code_cache_used_kb": 434,
+         "data_cache_used_kb": 153,
+         "gate": {
+          "bodies": 242,
+          "code_bytes": 439447,
+          "instructions": 93288,
+          "slot_loads": 6075,
+          "violations": 0,
+          "sha256": "c9a15462e9c0e263650448b34713840b76012b4aee320f33fc57c6deda2e7033"
+         },
+         "app_method_examples": [
+          "void androidx.constraintlayout.core.ArrayRow.<init>(androidx.constraintlayout.core.Cache)",
+          "androidx.constraintlayout.core.ArrayRow androidx.constraintlayout.core.ArrayRow.addError(androidx.constraintlayout.core.LinearSystem, int)",
+          "void androidx.constraintlayout.core.ArrayRow.pivot(androidx.constraintlayout.core.SolverVariable)"
+         ]
+        }
+       },
+       {
+        "window_seconds": 2.6,
+        "cpu_ms": 1078,
+        "peak_working_set_mb": 634.0,
+        "peak_memory_mb": 1096.4,
+        "jit": {
+         "app_methods": 36,
+         "boot_methods": 34,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 3,
+         "jni_stubs": 0,
+         "baseline_compilations": 59,
+         "optimized_compilations": 11,
+         "osr_compilations": 3,
+         "code_cache_used_kb": 191,
+         "data_cache_used_kb": 66,
+         "gate": {
+          "bodies": 73,
+          "code_bytes": 194379,
+          "instructions": 41732,
+          "slot_loads": 2561,
+          "violations": 0,
+          "sha256": "2b077a6b71ad8f83d38ee8ec9f7d86445c21f44f615970488cd71bf567efada0"
+         },
+         "app_method_examples": [
+          "void androidx.appcompat.widget.Toolbar.onMeasure(int, int)",
+          "void androidx.constraintlayout.widget.ConstraintLayout$Measurer.measure(androidx.constraintlayout.core.widgets.ConstraintWidget, androidx.constraintlayout.core.widgets.analyzer.BasicMeasure$Measure)",
+          "boolean androidx.constraintlayout.core.widgets.analyzer.BasicMeasure.measure(int, androidx.constraintlayout.core.widgets.ConstraintWidget, androidx.constraintlayout.core.widgets.analyzer.BasicMeasure$Measurer)"
+         ]
+        }
+       },
+       {
+        "window_seconds": 2.6,
+        "cpu_ms": 1078,
+        "peak_working_set_mb": 634.1,
+        "peak_memory_mb": 1096.7,
+        "jit": {
+         "app_methods": 36,
+         "boot_methods": 34,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 3,
+         "jni_stubs": 0,
+         "baseline_compilations": 59,
+         "optimized_compilations": 11,
+         "osr_compilations": 3,
+         "code_cache_used_kb": 191,
+         "data_cache_used_kb": 66,
+         "gate": {
+          "bodies": 73,
+          "code_bytes": 194379,
+          "instructions": 41732,
+          "slot_loads": 2561,
+          "violations": 0,
+          "sha256": "641ceb2fc3987d98bd6f092dd4b05471400efe0c251baecdd4e8e27da090ad1f"
+         },
+         "app_method_examples": [
+          "void androidx.appcompat.widget.Toolbar.onMeasure(int, int)",
+          "void androidx.constraintlayout.widget.ConstraintLayout$Measurer.measure(androidx.constraintlayout.core.widgets.ConstraintWidget, androidx.constraintlayout.core.widgets.analyzer.BasicMeasure$Measure)",
+          "boolean androidx.constraintlayout.core.widgets.analyzer.BasicMeasure.measure(int, androidx.constraintlayout.core.widgets.ConstraintWidget, androidx.constraintlayout.core.widgets.analyzer.BasicMeasure$Measurer)"
+         ]
+        }
+       }
+      ],
+      "47890737739": [
+       {
+        "window_seconds": 2.6,
+        "cpu_ms": 1734,
+        "peak_working_set_mb": 630.5,
+        "peak_memory_mb": 1122.6,
+        "jit": {
+         "app_methods": 162,
+         "boot_methods": 72,
+         "app_osr_methods": 2,
+         "boot_osr_methods": 4,
+         "jni_stubs": 0,
+         "baseline_compilations": 187,
+         "optimized_compilations": 51,
+         "osr_compilations": 6,
+         "code_cache_used_kb": 448,
+         "data_cache_used_kb": 156,
+         "gate": {
+          "bodies": 244,
+          "code_bytes": 453199,
+          "instructions": 96343,
+          "slot_loads": 6209,
+          "violations": 0,
+          "sha256": "2bf7ebc3cfa07ce71a4746ab9a81c7d4e7e5a545d1c496a4367e0a2e8987254d"
+         },
+         "app_method_examples": [
+          "void androidx.constraintlayout.core.ArrayRow.<init>(androidx.constraintlayout.core.Cache)",
+          "androidx.constraintlayout.core.ArrayRow androidx.constraintlayout.core.ArrayRow.addError(androidx.constraintlayout.core.LinearSystem, int)",
+          "void androidx.constraintlayout.core.ArrayRow.pivot(androidx.constraintlayout.core.SolverVariable)"
+         ]
+        }
+       },
+       {
+        "window_seconds": 2.6,
+        "cpu_ms": 984,
+        "peak_working_set_mb": 634.1,
+        "peak_memory_mb": 1096.6,
+        "jit": {
+         "app_methods": 36,
+         "boot_methods": 34,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 4,
+         "jni_stubs": 0,
+         "baseline_compilations": 59,
+         "optimized_compilations": 11,
+         "osr_compilations": 4,
+         "code_cache_used_kb": 197,
+         "data_cache_used_kb": 68,
+         "gate": {
+          "bodies": 74,
+          "code_bytes": 200625,
+          "instructions": 43157,
+          "slot_loads": 2644,
+          "violations": 0,
+          "sha256": "8de1db5d6d39d8fbb23e4d30a9e9ec24344904e61e8bc1fc0cb3ec7ab2938cc0"
+         },
+         "app_method_examples": [
+          "void androidx.appcompat.widget.Toolbar.onMeasure(int, int)",
+          "void androidx.constraintlayout.widget.ConstraintLayout$Measurer.measure(androidx.constraintlayout.core.widgets.ConstraintWidget, androidx.constraintlayout.core.widgets.analyzer.BasicMeasure$Measure)",
+          "boolean androidx.constraintlayout.core.widgets.analyzer.BasicMeasure.measure(int, androidx.constraintlayout.core.widgets.ConstraintWidget, androidx.constraintlayout.core.widgets.analyzer.BasicMeasure$Measurer)"
+         ]
+        }
+       },
+       {
+        "window_seconds": 2.3,
+        "cpu_ms": 1108,
+        "peak_working_set_mb": 634.1,
+        "peak_memory_mb": 1096.7,
+        "jit": {
+         "app_methods": 36,
+         "boot_methods": 34,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 4,
+         "jni_stubs": 0,
+         "baseline_compilations": 59,
+         "optimized_compilations": 11,
+         "osr_compilations": 4,
+         "code_cache_used_kb": 197,
+         "data_cache_used_kb": 68,
+         "gate": {
+          "bodies": 74,
+          "code_bytes": 200625,
+          "instructions": 43157,
+          "slot_loads": 2644,
+          "violations": 0,
+          "sha256": "e24f2c68b596c250af3f45e1c5d27684010d23bb798cf4c63c2c11c97c2227d4"
+         },
+         "app_method_examples": [
+          "void androidx.appcompat.widget.Toolbar.onMeasure(int, int)",
+          "void androidx.constraintlayout.widget.ConstraintLayout$Measurer.measure(androidx.constraintlayout.core.widgets.ConstraintWidget, androidx.constraintlayout.core.widgets.analyzer.BasicMeasure$Measure)",
+          "boolean androidx.constraintlayout.core.widgets.analyzer.BasicMeasure.measure(int, androidx.constraintlayout.core.widgets.ConstraintWidget, androidx.constraintlayout.core.widgets.analyzer.BasicMeasure$Measurer)"
+         ]
+        }
+       }
+      ]
+     },
+     "app_methods_per_run": {
+      "47895503949": [
+       163,
+       36,
+       36
+      ],
+      "47913138359": [
+       163,
+       36,
+       36
+      ],
+      "47890737739": [
+       162,
+       36,
+       36
+      ]
+     },
+     "gate_violations": 0,
+     "median": {
+      "window_seconds": {
+       "mb_boot_image": 2.6,
+       "jit": 2.6
+      },
+      "cpu_ms": {
+       "mb_boot_image": 655,
+       "jit": 1078
+      },
+      "peak_working_set_mb": {
+       "mb_boot_image": 630.3,
+       "jit": 634.1
+      },
+      "peak_memory_mb": {
+       "mb_boot_image": 1093.5,
+       "jit": 1096.7
+      }
+     }
+    },
+    "com.android.keepass": {
+     "runs": {
+      "47895503949": [
+       {
+        "window_seconds": 2.3,
+        "cpu_ms": 952,
+        "peak_working_set_mb": 621.7,
+        "peak_memory_mb": 1086.1,
+        "jit": {
+         "app_methods": 31,
+         "boot_methods": 42,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 2,
+         "jni_stubs": 0,
+         "baseline_compilations": 61,
+         "optimized_compilations": 13,
+         "osr_compilations": 2,
+         "code_cache_used_kb": 153,
+         "data_cache_used_kb": 49,
+         "gate": {
+          "bodies": 76,
+          "code_bytes": 155594,
+          "instructions": 33441,
+          "slot_loads": 1902,
+          "violations": 0,
+          "sha256": "bcfb58a8bef1f802adf2d0d2def1eb069ede927effe12a8a3ce437188198fab3"
+         },
+         "app_method_examples": [
+          "void b8.f(android.util.AttributeSet, int)",
+          "void b8.n(android.content.Context, o8)",
+          "t20 s20.a()"
+         ]
+        }
+       },
+       {
+        "window_seconds": 2.3,
+        "cpu_ms": 578,
+        "peak_working_set_mb": 248.0,
+        "peak_memory_mb": 1079.2,
+        "jit": {
+         "app_methods": 18,
+         "boot_methods": 18,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 1,
+         "jni_stubs": 0,
+         "baseline_compilations": 31,
+         "optimized_compilations": 5,
+         "osr_compilations": 1,
+         "code_cache_used_kb": 106,
+         "data_cache_used_kb": 34,
+         "gate": {
+          "bodies": 37,
+          "code_bytes": 107677,
+          "instructions": 23026,
+          "slot_loads": 1197,
+          "violations": 0,
+          "sha256": "e71fd698f2ac864abdedd38bdd46b9716c1248e6ba99e2a51cd51d5427595310"
+         },
+         "app_method_examples": [
+          "void b8.f(android.util.AttributeSet, int)",
+          "void b8.n(android.content.Context, o8)",
+          "void c4.k(android.util.AttributeSet, int)"
+         ]
+        }
+       },
+       {
+        "window_seconds": 2.3,
+        "cpu_ms": 608,
+        "peak_working_set_mb": 258.3,
+        "peak_memory_mb": 1087.0,
+        "jit": {
+         "app_methods": 23,
+         "boot_methods": 20,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 1,
+         "jni_stubs": 0,
+         "baseline_compilations": 37,
+         "optimized_compilations": 6,
+         "osr_compilations": 1,
+         "code_cache_used_kb": 147,
+         "data_cache_used_kb": 49,
+         "gate": {
+          "bodies": 44,
+          "code_bytes": 150021,
+          "instructions": 32015,
+          "slot_loads": 1673,
+          "violations": 0,
+          "sha256": "1e2d7b13291c8935d956871e5a8ef0dbe63f95c12195a440909d940282833e9e"
+         },
+         "app_method_examples": [
+          "void b8.f(android.util.AttributeSet, int)",
+          "void b8.n(android.content.Context, o8)",
+          "t20 s20.a()"
+         ]
+        }
+       }
+      ],
+      "47913138359": [
+       {
+        "window_seconds": 2.4,
+        "cpu_ms": 1218,
+        "peak_working_set_mb": 620.7,
+        "peak_memory_mb": 1085.5,
+        "jit": {
+         "app_methods": 31,
+         "boot_methods": 40,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 2,
+         "jni_stubs": 0,
+         "baseline_compilations": 60,
+         "optimized_compilations": 12,
+         "osr_compilations": 2,
+         "code_cache_used_kb": 152,
+         "data_cache_used_kb": 49,
+         "gate": {
+          "bodies": 74,
+          "code_bytes": 154893,
+          "instructions": 33284,
+          "slot_loads": 1893,
+          "violations": 0,
+          "sha256": "d70e8101c1fb4579b250863c899e83d4dd7f31b81a6a3320ec44c12277e50c7e"
+         },
+         "app_method_examples": [
+          "void b8.f(android.util.AttributeSet, int)",
+          "void b8.n(android.content.Context, o8)",
+          "t20 s20.a()"
+         ]
+        }
+       },
+       {
+        "window_seconds": 2.6,
+        "cpu_ms": 702,
+        "peak_working_set_mb": 248.4,
+        "peak_memory_mb": 1079.2,
+        "jit": {
+         "app_methods": 18,
+         "boot_methods": 18,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 1,
+         "jni_stubs": 0,
+         "baseline_compilations": 31,
+         "optimized_compilations": 5,
+         "osr_compilations": 1,
+         "code_cache_used_kb": 106,
+         "data_cache_used_kb": 34,
+         "gate": {
+          "bodies": 37,
+          "code_bytes": 107677,
+          "instructions": 23026,
+          "slot_loads": 1197,
+          "violations": 0,
+          "sha256": "8fed09547b9894f9d497d148093644c58a109f2f131dc95386f1b0c92d1aa54e"
+         },
+         "app_method_examples": [
+          "void b8.f(android.util.AttributeSet, int)",
+          "void b8.n(android.content.Context, o8)",
+          "void c4.k(android.util.AttributeSet, int)"
+         ]
+        }
+       },
+       {
+        "window_seconds": 2.3,
+        "cpu_ms": 828,
+        "peak_working_set_mb": 258.7,
+        "peak_memory_mb": 1087.2,
+        "jit": {
+         "app_methods": 23,
+         "boot_methods": 20,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 1,
+         "jni_stubs": 0,
+         "baseline_compilations": 37,
+         "optimized_compilations": 6,
+         "osr_compilations": 1,
+         "code_cache_used_kb": 147,
+         "data_cache_used_kb": 49,
+         "gate": {
+          "bodies": 44,
+          "code_bytes": 150021,
+          "instructions": 32015,
+          "slot_loads": 1673,
+          "violations": 0,
+          "sha256": "6e4146740ba13be18072b8f02454be3d76c14e2d529f846139324cdd222530a3"
+         },
+         "app_method_examples": [
+          "void b8.f(android.util.AttributeSet, int)",
+          "void b8.n(android.content.Context, o8)",
+          "t20 s20.a()"
+         ]
+        }
+       }
+      ],
+      "47890737739": [
+       {
+        "window_seconds": 2.4,
+        "cpu_ms": 1077,
+        "peak_working_set_mb": 621.6,
+        "peak_memory_mb": 1085.9,
+        "jit": {
+         "app_methods": 31,
+         "boot_methods": 42,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 2,
+         "jni_stubs": 0,
+         "baseline_compilations": 61,
+         "optimized_compilations": 13,
+         "osr_compilations": 2,
+         "code_cache_used_kb": 153,
+         "data_cache_used_kb": 49,
+         "gate": {
+          "bodies": 76,
+          "code_bytes": 155594,
+          "instructions": 33441,
+          "slot_loads": 1902,
+          "violations": 0,
+          "sha256": "61da09243a6656b8e1c10ba93c21714181ff82b7b835ed47cfe83b2ef0087a77"
+         },
+         "app_method_examples": [
+          "void b8.f(android.util.AttributeSet, int)",
+          "void b8.n(android.content.Context, o8)",
+          "t20 s20.a()"
+         ]
+        }
+       },
+       {
+        "window_seconds": 2.4,
+        "cpu_ms": 702,
+        "peak_working_set_mb": 247.9,
+        "peak_memory_mb": 1079.2,
+        "jit": {
+         "app_methods": 18,
+         "boot_methods": 18,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 1,
+         "jni_stubs": 0,
+         "baseline_compilations": 31,
+         "optimized_compilations": 5,
+         "osr_compilations": 1,
+         "code_cache_used_kb": 106,
+         "data_cache_used_kb": 34,
+         "gate": {
+          "bodies": 37,
+          "code_bytes": 107677,
+          "instructions": 23026,
+          "slot_loads": 1197,
+          "violations": 0,
+          "sha256": "04fd2f78d3e4027d9d42b0b257b61fd06d73935d3b24fca19688c7e908affa82"
+         },
+         "app_method_examples": [
+          "void b8.f(android.util.AttributeSet, int)",
+          "void b8.n(android.content.Context, o8)",
+          "void c4.k(android.util.AttributeSet, int)"
+         ]
+        }
+       },
+       {
+        "window_seconds": 2.4,
+        "cpu_ms": 780,
+        "peak_working_set_mb": 258.3,
+        "peak_memory_mb": 1086.7,
+        "jit": {
+         "app_methods": 23,
+         "boot_methods": 20,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 1,
+         "jni_stubs": 0,
+         "baseline_compilations": 37,
+         "optimized_compilations": 6,
+         "osr_compilations": 1,
+         "code_cache_used_kb": 147,
+         "data_cache_used_kb": 49,
+         "gate": {
+          "bodies": 44,
+          "code_bytes": 150021,
+          "instructions": 32015,
+          "slot_loads": 1673,
+          "violations": 0,
+          "sha256": "4913b5838cbd4d8daeea925e4bf526551f439b96773d306f57533bab726f9db9"
+         },
+         "app_method_examples": [
+          "void b8.f(android.util.AttributeSet, int)",
+          "void b8.n(android.content.Context, o8)",
+          "t20 s20.a()"
+         ]
+        }
+       }
+      ]
+     },
+     "app_methods_per_run": {
+      "47895503949": [
+       31,
+       18,
+       23
+      ],
+      "47913138359": [
+       31,
+       18,
+       23
+      ],
+      "47890737739": [
+       31,
+       18,
+       23
+      ]
+     },
+     "gate_violations": 0,
+     "median": {
+      "window_seconds": {
+       "mb_boot_image": 2.3,
+       "jit": 2.4
+      },
+      "cpu_ms": {
+       "mb_boot_image": 437,
+       "jit": 780
+      },
+      "peak_working_set_mb": {
+       "mb_boot_image": 250.2,
+       "jit": 258.3
+      },
+      "peak_memory_mb": {
+       "mb_boot_image": 1079.5,
+       "jit": 1085.9
+      }
+     }
+    },
+    "com.gorunjinian.metrovault": {
+     "runs": {
+      "47895503949": [
+       {
+        "window_seconds": 2.6,
+        "cpu_ms": 5077,
+        "peak_working_set_mb": 640.6,
+        "peak_memory_mb": 1084.4,
+        "jit": {
+         "app_methods": 922,
+         "boot_methods": 40,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 2,
+         "jni_stubs": 0,
+         "baseline_compilations": 712,
+         "optimized_compilations": 287,
+         "osr_compilations": 2,
+         "code_cache_used_kb": 1590,
+         "data_cache_used_kb": 500,
+         "gate": {
+          "bodies": 1001,
+          "code_bytes": 1605308,
+          "instructions": 342445,
+          "slot_loads": 20853,
+          "violations": 0,
+          "sha256": "04d4e912115bbb974946df5f5cb28df67949e8aca532d9c67cd4c4f4a259b2f1"
+         },
+         "app_method_examples": [
+          "java.lang.Object rl0.i(java.lang.Object)",
+          "void l70.b(java.lang.Object, boolean)",
+          "void l70.c(java.util.Set, boolean)"
+         ]
+        }
+       }
+      ],
+      "47913138359": [
+       {
+        "window_seconds": 2.8,
+        "cpu_ms": 6265,
+        "peak_working_set_mb": 640.5,
+        "peak_memory_mb": 1083.8,
+        "jit": {
+         "app_methods": 918,
+         "boot_methods": 39,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 2,
+         "jni_stubs": 0,
+         "baseline_compilations": 710,
+         "optimized_compilations": 284,
+         "osr_compilations": 2,
+         "code_cache_used_kb": 1585,
+         "data_cache_used_kb": 497,
+         "gate": {
+          "bodies": 996,
+          "code_bytes": 1600699,
+          "instructions": 341431,
+          "slot_loads": 20775,
+          "violations": 0,
+          "sha256": "ed6fd248244b81663268f785b51b5eefaa4e16cdffe16f35f9297c9715193721"
+         },
+         "app_method_examples": [
+          "java.lang.Object rl0.i(java.lang.Object)",
+          "void l70.b(java.lang.Object, boolean)",
+          "void l70.c(java.util.Set, boolean)"
+         ]
+        }
+       }
+      ],
+      "47890737739": [
+       {
+        "window_seconds": 2.8,
+        "cpu_ms": 6484,
+        "peak_working_set_mb": 640.7,
+        "peak_memory_mb": 1084.5,
+        "jit": {
+         "app_methods": 920,
+         "boot_methods": 39,
+         "app_osr_methods": 2,
+         "boot_osr_methods": 2,
+         "jni_stubs": 0,
+         "baseline_compilations": 711,
+         "optimized_compilations": 285,
+         "osr_compilations": 4,
+         "code_cache_used_kb": 1596,
+         "data_cache_used_kb": 501,
+         "gate": {
+          "bodies": 1000,
+          "code_bytes": 1612019,
+          "instructions": 343894,
+          "slot_loads": 20916,
+          "violations": 0,
+          "sha256": "d31086f83a0de2965a241cc4feb9c04d3d3b7033f652cf2c70301f4d951ebffa"
+         },
+         "app_method_examples": [
+          "java.lang.Object rl0.i(java.lang.Object)",
+          "void l70.b(java.lang.Object, boolean)",
+          "void l70.c(java.util.Set, boolean)"
+         ]
+        }
+       }
+      ]
+     },
+     "app_methods_per_run": {
+      "47895503949": [
+       922
+      ],
+      "47913138359": [
+       918
+      ],
+      "47890737739": [
+       920
+      ]
+     },
+     "gate_violations": 0,
+     "median": {
+      "window_seconds": {
+       "mb_boot_image": 3.3,
+       "jit": 2.8
+      },
+      "cpu_ms": {
+       "mb_boot_image": 10250,
+       "jit": 6265
+      },
+      "peak_working_set_mb": {
+       "mb_boot_image": 631.0,
+       "jit": 640.6
+      },
+      "peak_memory_mb": {
+       "mb_boot_image": 1078.4,
+       "jit": 1084.4
+      }
+     }
+    }
+   },
+   "jit_code_gate_totals": {
+    "bodies": 4729,
+    "slot_loads": 112421,
+    "instructions": 1870247,
+    "code_bytes": 8751393,
+    "violations": 0
+   }
+  },
+  "windows-2025": {
+   "apps": {
+    "fixture": {
+     "runs": {
+      "47895503949": [
+       {
+        "window_seconds": 2.8,
+        "cpu_ms": 734,
+        "peak_working_set_mb": 242.0,
+        "peak_memory_mb": 1080.7,
+        "jit": {
+         "app_methods": 1,
+         "boot_methods": 7,
+         "app_osr_methods": 1,
+         "boot_osr_methods": 1,
+         "jni_stubs": 0,
+         "baseline_compilations": 5,
+         "optimized_compilations": 3,
+         "osr_compilations": 2,
+         "code_cache_used_kb": 16,
+         "data_cache_used_kb": 4,
+         "gate": {
+          "bodies": 10,
+          "code_bytes": 16663,
+          "instructions": 3732,
+          "slot_loads": 142,
+          "violations": 0,
+          "sha256": "d4d4ed651c1c42b52e7043c9d0af8f0b4e8a92f40be0b19f67ad01815325b3e1"
+         },
+         "app_method_examples": [
+          "int com.androdos.resourcefixture.JitProbe.mix(int, int)"
+         ]
+        }
+       },
+       {
+        "window_seconds": 3.1,
+        "cpu_ms": 749,
+        "peak_working_set_mb": 236.9,
+        "peak_memory_mb": 1079.2,
+        "jit": {
+         "app_methods": 1,
+         "boot_methods": 7,
+         "app_osr_methods": 1,
+         "boot_osr_methods": 1,
+         "jni_stubs": 0,
+         "baseline_compilations": 5,
+         "optimized_compilations": 3,
+         "osr_compilations": 2,
+         "code_cache_used_kb": 16,
+         "data_cache_used_kb": 4,
+         "gate": {
+          "bodies": 10,
+          "code_bytes": 16663,
+          "instructions": 3732,
+          "slot_loads": 142,
+          "violations": 0,
+          "sha256": "01c420a463bcf986160d254d322ac880d62ebf1b6a55fc791b9a1805f817b4c5"
+         },
+         "app_method_examples": [
+          "int com.androdos.resourcefixture.JitProbe.mix(int, int)"
+         ]
+        }
+       },
+       {
+        "window_seconds": 3.1,
+        "cpu_ms": 874,
+        "peak_working_set_mb": 236.8,
+        "peak_memory_mb": 1079.3,
+        "jit": {
+         "app_methods": 1,
+         "boot_methods": 7,
+         "app_osr_methods": 1,
+         "boot_osr_methods": 1,
+         "jni_stubs": 0,
+         "baseline_compilations": 5,
+         "optimized_compilations": 3,
+         "osr_compilations": 2,
+         "code_cache_used_kb": 16,
+         "data_cache_used_kb": 4,
+         "gate": {
+          "bodies": 10,
+          "code_bytes": 16663,
+          "instructions": 3732,
+          "slot_loads": 142,
+          "violations": 0,
+          "sha256": "e2590ac9d9d5910ec2ad9c83d68a82a676c85c5a381a471c3cdb94117ace804b"
+         },
+         "app_method_examples": [
+          "int com.androdos.resourcefixture.JitProbe.mix(int, int)"
+         ]
+        }
+       }
+      ],
+      "47913138359": [
+       {
+        "window_seconds": 2.3,
+        "cpu_ms": 546,
+        "peak_working_set_mb": 242.1,
+        "peak_memory_mb": 1080.4,
+        "jit": {
+         "app_methods": 1,
+         "boot_methods": 7,
+         "app_osr_methods": 1,
+         "boot_osr_methods": 1,
+         "jni_stubs": 0,
+         "baseline_compilations": 5,
+         "optimized_compilations": 3,
+         "osr_compilations": 2,
+         "code_cache_used_kb": 16,
+         "data_cache_used_kb": 4,
+         "gate": {
+          "bodies": 10,
+          "code_bytes": 16663,
+          "instructions": 3732,
+          "slot_loads": 142,
+          "violations": 0,
+          "sha256": "27060a1a98d325029f59ecb991f9272676dee8fa11d82010a35ab7312c8f1af9"
+         },
+         "app_method_examples": [
+          "int com.androdos.resourcefixture.JitProbe.mix(int, int)"
+         ]
+        }
+       },
+       {
+        "window_seconds": 2.3,
+        "cpu_ms": 702,
+        "peak_working_set_mb": 236.9,
+        "peak_memory_mb": 1078.6,
+        "jit": {
+         "app_methods": 1,
+         "boot_methods": 7,
+         "app_osr_methods": 1,
+         "boot_osr_methods": 1,
+         "jni_stubs": 0,
+         "baseline_compilations": 5,
+         "optimized_compilations": 3,
+         "osr_compilations": 2,
+         "code_cache_used_kb": 16,
+         "data_cache_used_kb": 4,
+         "gate": {
+          "bodies": 10,
+          "code_bytes": 16663,
+          "instructions": 3732,
+          "slot_loads": 142,
+          "violations": 0,
+          "sha256": "290e1f3e892cd0ea6154eba3003342590075f55276c497c2bfa1654f232dd3a3"
+         },
+         "app_method_examples": [
+          "int com.androdos.resourcefixture.JitProbe.mix(int, int)"
+         ]
+        }
+       },
+       {
+        "window_seconds": 2.6,
+        "cpu_ms": 687,
+        "peak_working_set_mb": 237.4,
+        "peak_memory_mb": 1078.8,
+        "jit": {
+         "app_methods": 1,
+         "boot_methods": 7,
+         "app_osr_methods": 1,
+         "boot_osr_methods": 1,
+         "jni_stubs": 0,
+         "baseline_compilations": 5,
+         "optimized_compilations": 3,
+         "osr_compilations": 2,
+         "code_cache_used_kb": 16,
+         "data_cache_used_kb": 4,
+         "gate": {
+          "bodies": 10,
+          "code_bytes": 16663,
+          "instructions": 3732,
+          "slot_loads": 142,
+          "violations": 0,
+          "sha256": "0bed3446c52df05b7bb47e242033b4dab46eb442f0e5b44726b80a2d3e62ee8e"
+         },
+         "app_method_examples": [
+          "int com.androdos.resourcefixture.JitProbe.mix(int, int)"
+         ]
+        }
+       }
+      ],
+      "47890737739": [
+       {
+        "window_seconds": 2.3,
+        "cpu_ms": 639,
+        "peak_working_set_mb": 238.2,
+        "peak_memory_mb": 1076.6,
+        "jit": {
+         "app_methods": 1,
+         "boot_methods": 7,
+         "app_osr_methods": 1,
+         "boot_osr_methods": 1,
+         "jni_stubs": 0,
+         "baseline_compilations": 5,
+         "optimized_compilations": 3,
+         "osr_compilations": 2,
+         "code_cache_used_kb": 16,
+         "data_cache_used_kb": 4,
+         "gate": {
+          "bodies": 10,
+          "code_bytes": 16663,
+          "instructions": 3732,
+          "slot_loads": 142,
+          "violations": 0,
+          "sha256": "b8c2804baf3678edc38d6e5551a71d994d518bd12ff436004a3bbdd46509edbf"
+         },
+         "app_method_examples": [
+          "int com.androdos.resourcefixture.JitProbe.mix(int, int)"
+         ]
+        }
+       },
+       {
+        "window_seconds": 2.6,
+        "cpu_ms": 780,
+        "peak_working_set_mb": 236.7,
+        "peak_memory_mb": 1078.8,
+        "jit": {
+         "app_methods": 1,
+         "boot_methods": 6,
+         "app_osr_methods": 1,
+         "boot_osr_methods": 1,
+         "jni_stubs": 0,
+         "baseline_compilations": 4,
+         "optimized_compilations": 3,
+         "osr_compilations": 2,
+         "code_cache_used_kb": 15,
+         "data_cache_used_kb": 4,
+         "gate": {
+          "bodies": 9,
+          "code_bytes": 16121,
+          "instructions": 3616,
+          "slot_loads": 135,
+          "violations": 0,
+          "sha256": "5bc8c0da87086779cfd7c856235dc97b5a71bfbca29868893a783af820c6d2fb"
+         },
+         "app_method_examples": [
+          "int com.androdos.resourcefixture.JitProbe.mix(int, int)"
+         ]
+        }
+       },
+       {
+        "window_seconds": 2.3,
+        "cpu_ms": 890,
+        "peak_working_set_mb": 236.7,
+        "peak_memory_mb": 1079.4,
+        "jit": {
+         "app_methods": 1,
+         "boot_methods": 7,
+         "app_osr_methods": 1,
+         "boot_osr_methods": 1,
+         "jni_stubs": 0,
+         "baseline_compilations": 5,
+         "optimized_compilations": 3,
+         "osr_compilations": 2,
+         "code_cache_used_kb": 16,
+         "data_cache_used_kb": 4,
+         "gate": {
+          "bodies": 10,
+          "code_bytes": 16663,
+          "instructions": 3732,
+          "slot_loads": 142,
+          "violations": 0,
+          "sha256": "db3d15451d0667b97618a15337842e2f43e5ceaf455199e45235a5f8b363bbb2"
+         },
+         "app_method_examples": [
+          "int com.androdos.resourcefixture.JitProbe.mix(int, int)"
+         ]
+        }
+       }
+      ]
+     },
+     "app_methods_per_run": {
+      "47895503949": [
+       1,
+       1,
+       1
+      ],
+      "47913138359": [
+       1,
+       1,
+       1
+      ],
+      "47890737739": [
+       1,
+       1,
+       1
+      ]
+     },
+     "gate_violations": 0,
+     "median": {
+      "window_seconds": {
+       "mb_boot_image": 3.1,
+       "jit": 2.6
+      },
+      "cpu_ms": {
+       "mb_boot_image": 812,
+       "jit": 734
+      },
+      "peak_working_set_mb": {
+       "mb_boot_image": 233.6,
+       "jit": 236.9
+      },
+      "peak_memory_mb": {
+       "mb_boot_image": 1075.9,
+       "jit": 1079.2
+      }
+     }
+    },
+    "net.gsantner.markor": {
+     "runs": {
+      "47895503949": [
+       {
+        "window_seconds": 3.8,
+        "cpu_ms": 1859,
+        "peak_working_set_mb": 632.4,
+        "peak_memory_mb": 1121.7,
+        "jit": {
+         "app_methods": 162,
+         "boot_methods": 68,
+         "app_osr_methods": 1,
+         "boot_osr_methods": 4,
+         "jni_stubs": 0,
+         "baseline_compilations": 183,
+         "optimized_compilations": 51,
+         "osr_compilations": 5,
+         "code_cache_used_kb": 435,
+         "data_cache_used_kb": 153,
+         "gate": {
+          "bodies": 239,
+          "code_bytes": 439961,
+          "instructions": 93454,
+          "slot_loads": 6098,
+          "violations": 0,
+          "sha256": "6a856c784bdd2144ff6edf5810a6563c818bea7292d277f2ec60d886ead180cd"
+         },
+         "app_method_examples": [
+          "void androidx.constraintlayout.core.ArrayRow.<init>(androidx.constraintlayout.core.Cache)",
+          "androidx.constraintlayout.core.ArrayRow androidx.constraintlayout.core.ArrayRow.addError(androidx.constraintlayout.core.LinearSystem, int)",
+          "void androidx.constraintlayout.core.ArrayRow.pivot(androidx.constraintlayout.core.SolverVariable)"
+         ]
+        }
+       },
+       {
+        "window_seconds": 3.1,
+        "cpu_ms": 765,
+        "peak_working_set_mb": 635.8,
+        "peak_memory_mb": 1096.8,
+        "jit": {
+         "app_methods": 36,
+         "boot_methods": 34,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 4,
+         "jni_stubs": 0,
+         "baseline_compilations": 59,
+         "optimized_compilations": 11,
+         "osr_compilations": 4,
+         "code_cache_used_kb": 197,
+         "data_cache_used_kb": 68,
+         "gate": {
+          "bodies": 74,
+          "code_bytes": 200625,
+          "instructions": 43157,
+          "slot_loads": 2644,
+          "violations": 0,
+          "sha256": "a48dc1f09cf0e395850cdcd0179c49325994956b00ad3e6bda1ebd1da3a0354d"
+         },
+         "app_method_examples": [
+          "void androidx.appcompat.widget.Toolbar.onMeasure(int, int)",
+          "void androidx.constraintlayout.widget.ConstraintLayout$Measurer.measure(androidx.constraintlayout.core.widgets.ConstraintWidget, androidx.constraintlayout.core.widgets.analyzer.BasicMeasure$Measure)",
+          "boolean androidx.constraintlayout.core.widgets.analyzer.BasicMeasure.measure(int, androidx.constraintlayout.core.widgets.ConstraintWidget, androidx.constraintlayout.core.widgets.analyzer.BasicMeasure$Measurer)"
+         ]
+        }
+       },
+       {
+        "window_seconds": 4.1,
+        "cpu_ms": 937,
+        "peak_working_set_mb": 635.9,
+        "peak_memory_mb": 1096.7,
+        "jit": {
+         "app_methods": 36,
+         "boot_methods": 34,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 4,
+         "jni_stubs": 0,
+         "baseline_compilations": 59,
+         "optimized_compilations": 11,
+         "osr_compilations": 4,
+         "code_cache_used_kb": 197,
+         "data_cache_used_kb": 68,
+         "gate": {
+          "bodies": 74,
+          "code_bytes": 200625,
+          "instructions": 43157,
+          "slot_loads": 2644,
+          "violations": 0,
+          "sha256": "b2601e73f6923b396ab740823a6b163c0318c2961fe32c2005b6b2a89324a3f4"
+         },
+         "app_method_examples": [
+          "void androidx.appcompat.widget.Toolbar.onMeasure(int, int)",
+          "void androidx.constraintlayout.widget.ConstraintLayout$Measurer.measure(androidx.constraintlayout.core.widgets.ConstraintWidget, androidx.constraintlayout.core.widgets.analyzer.BasicMeasure$Measure)",
+          "boolean androidx.constraintlayout.core.widgets.analyzer.BasicMeasure.measure(int, androidx.constraintlayout.core.widgets.ConstraintWidget, androidx.constraintlayout.core.widgets.analyzer.BasicMeasure$Measurer)"
+         ]
+        }
+       }
+      ],
+      "47913138359": [
+       {
+        "window_seconds": 2.6,
+        "cpu_ms": 2265,
+        "peak_working_set_mb": 632.5,
+        "peak_memory_mb": 1121.6,
+        "jit": {
+         "app_methods": 162,
+         "boot_methods": 68,
+         "app_osr_methods": 1,
+         "boot_osr_methods": 3,
+         "jni_stubs": 0,
+         "baseline_compilations": 183,
+         "optimized_compilations": 51,
+         "osr_compilations": 4,
+         "code_cache_used_kb": 428,
+         "data_cache_used_kb": 151,
+         "gate": {
+          "bodies": 238,
+          "code_bytes": 433715,
+          "instructions": 92029,
+          "slot_loads": 6015,
+          "violations": 0,
+          "sha256": "49753d5f88052cc549f2c7bc68959b34013ca612a45d4ba79b237aa5569847c4"
+         },
+         "app_method_examples": [
+          "void androidx.constraintlayout.core.ArrayRow.<init>(androidx.constraintlayout.core.Cache)",
+          "androidx.constraintlayout.core.ArrayRow androidx.constraintlayout.core.ArrayRow.addError(androidx.constraintlayout.core.LinearSystem, int)",
+          "void androidx.constraintlayout.core.ArrayRow.pivot(androidx.constraintlayout.core.SolverVariable)"
+         ]
+        }
+       },
+       {
+        "window_seconds": 2.3,
+        "cpu_ms": 749,
+        "peak_working_set_mb": 635.8,
+        "peak_memory_mb": 1096.6,
+        "jit": {
+         "app_methods": 35,
+         "boot_methods": 34,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 3,
+         "jni_stubs": 0,
+         "baseline_compilations": 58,
+         "optimized_compilations": 11,
+         "osr_compilations": 3,
+         "code_cache_used_kb": 190,
+         "data_cache_used_kb": 66,
+         "gate": {
+          "bodies": 72,
+          "code_bytes": 193319,
+          "instructions": 41497,
+          "slot_loads": 2546,
+          "violations": 0,
+          "sha256": "ba2f9f2c486f8f8c2ec9f2aef4c88739ff55153d170dcce55ac0059f190c2017"
+         },
+         "app_method_examples": [
+          "void androidx.appcompat.widget.Toolbar.onMeasure(int, int)",
+          "void androidx.constraintlayout.widget.ConstraintLayout$Measurer.measure(androidx.constraintlayout.core.widgets.ConstraintWidget, androidx.constraintlayout.core.widgets.analyzer.BasicMeasure$Measure)",
+          "boolean androidx.constraintlayout.core.widgets.analyzer.BasicMeasure.measure(int, androidx.constraintlayout.core.widgets.ConstraintWidget, androidx.constraintlayout.core.widgets.analyzer.BasicMeasure$Measurer)"
+         ]
+        }
+       },
+       {
+        "window_seconds": 2.6,
+        "cpu_ms": 843,
+        "peak_working_set_mb": 635.8,
+        "peak_memory_mb": 1096.7,
+        "jit": {
+         "app_methods": 36,
+         "boot_methods": 34,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 3,
+         "jni_stubs": 0,
+         "baseline_compilations": 59,
+         "optimized_compilations": 11,
+         "osr_compilations": 3,
+         "code_cache_used_kb": 191,
+         "data_cache_used_kb": 66,
+         "gate": {
+          "bodies": 73,
+          "code_bytes": 194379,
+          "instructions": 41732,
+          "slot_loads": 2561,
+          "violations": 0,
+          "sha256": "feb36f04c56d6753a2eedded4e2676acf358fb4b86d779536f43e691677f6a19"
+         },
+         "app_method_examples": [
+          "void androidx.appcompat.widget.Toolbar.onMeasure(int, int)",
+          "void androidx.constraintlayout.widget.ConstraintLayout$Measurer.measure(androidx.constraintlayout.core.widgets.ConstraintWidget, androidx.constraintlayout.core.widgets.analyzer.BasicMeasure$Measure)",
+          "boolean androidx.constraintlayout.core.widgets.analyzer.BasicMeasure.measure(int, androidx.constraintlayout.core.widgets.ConstraintWidget, androidx.constraintlayout.core.widgets.analyzer.BasicMeasure$Measurer)"
+         ]
+        }
+       }
+      ],
+      "47890737739": [
+       {
+        "window_seconds": 2.6,
+        "cpu_ms": 1764,
+        "peak_working_set_mb": 632.4,
+        "peak_memory_mb": 1121.5,
+        "jit": {
+         "app_methods": 163,
+         "boot_methods": 68,
+         "app_osr_methods": 1,
+         "boot_osr_methods": 3,
+         "jni_stubs": 0,
+         "baseline_compilations": 184,
+         "optimized_compilations": 51,
+         "osr_compilations": 4,
+         "code_cache_used_kb": 429,
+         "data_cache_used_kb": 151,
+         "gate": {
+          "bodies": 239,
+          "code_bytes": 434503,
+          "instructions": 92188,
+          "slot_loads": 6027,
+          "violations": 0,
+          "sha256": "34702912a97d19c60119fd0964b1efd7c1b54482974d2d0648c943251b9509b3"
+         },
+         "app_method_examples": [
+          "void androidx.constraintlayout.core.ArrayRow.<init>(androidx.constraintlayout.core.Cache)",
+          "androidx.constraintlayout.core.ArrayRow androidx.constraintlayout.core.ArrayRow.addError(androidx.constraintlayout.core.LinearSystem, int)",
+          "void androidx.constraintlayout.core.ArrayRow.pivot(androidx.constraintlayout.core.SolverVariable)"
+         ]
+        }
+       },
+       {
+        "window_seconds": 2.3,
+        "cpu_ms": 843,
+        "peak_working_set_mb": 635.8,
+        "peak_memory_mb": 1096.6,
+        "jit": {
+         "app_methods": 35,
+         "boot_methods": 34,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 3,
+         "jni_stubs": 0,
+         "baseline_compilations": 58,
+         "optimized_compilations": 11,
+         "osr_compilations": 3,
+         "code_cache_used_kb": 190,
+         "data_cache_used_kb": 66,
+         "gate": {
+          "bodies": 72,
+          "code_bytes": 193319,
+          "instructions": 41497,
+          "slot_loads": 2546,
+          "violations": 0,
+          "sha256": "d4ae135b91190b18f6e35c53d37ff5aa86e347454e2c754cab2292f7adc450b4"
+         },
+         "app_method_examples": [
+          "void androidx.appcompat.widget.Toolbar.onMeasure(int, int)",
+          "void androidx.constraintlayout.widget.ConstraintLayout$Measurer.measure(androidx.constraintlayout.core.widgets.ConstraintWidget, androidx.constraintlayout.core.widgets.analyzer.BasicMeasure$Measure)",
+          "boolean androidx.constraintlayout.core.widgets.analyzer.BasicMeasure.measure(int, androidx.constraintlayout.core.widgets.ConstraintWidget, androidx.constraintlayout.core.widgets.analyzer.BasicMeasure$Measurer)"
+         ]
+        }
+       },
+       {
+        "window_seconds": 2.6,
+        "cpu_ms": 984,
+        "peak_working_set_mb": 635.9,
+        "peak_memory_mb": 1096.7,
+        "jit": {
+         "app_methods": 36,
+         "boot_methods": 34,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 3,
+         "jni_stubs": 0,
+         "baseline_compilations": 59,
+         "optimized_compilations": 11,
+         "osr_compilations": 3,
+         "code_cache_used_kb": 191,
+         "data_cache_used_kb": 66,
+         "gate": {
+          "bodies": 73,
+          "code_bytes": 194379,
+          "instructions": 41732,
+          "slot_loads": 2561,
+          "violations": 0,
+          "sha256": "66427c49e10e2096df997dc20c201be3b3ff8a8ae65e087532e1ba892280d319"
+         },
+         "app_method_examples": [
+          "void androidx.appcompat.widget.Toolbar.onMeasure(int, int)",
+          "void androidx.constraintlayout.widget.ConstraintLayout$Measurer.measure(androidx.constraintlayout.core.widgets.ConstraintWidget, androidx.constraintlayout.core.widgets.analyzer.BasicMeasure$Measure)",
+          "boolean androidx.constraintlayout.core.widgets.analyzer.BasicMeasure.measure(int, androidx.constraintlayout.core.widgets.ConstraintWidget, androidx.constraintlayout.core.widgets.analyzer.BasicMeasure$Measurer)"
+         ]
+        }
+       }
+      ]
+     },
+     "app_methods_per_run": {
+      "47895503949": [
+       162,
+       36,
+       36
+      ],
+      "47913138359": [
+       162,
+       35,
+       36
+      ],
+      "47890737739": [
+       163,
+       35,
+       36
+      ]
+     },
+     "gate_violations": 0,
+     "median": {
+      "window_seconds": {
+       "mb_boot_image": 2.8,
+       "jit": 2.6
+      },
+      "cpu_ms": {
+       "mb_boot_image": 828,
+       "jit": 937
+      },
+      "peak_working_set_mb": {
+       "mb_boot_image": 632.2,
+       "jit": 635.8
+      },
+      "peak_memory_mb": {
+       "mb_boot_image": 1093.6,
+       "jit": 1096.7
+      }
+     }
+    },
+    "com.android.keepass": {
+     "runs": {
+      "47895503949": [
+       {
+        "window_seconds": 36.4,
+        "cpu_ms": 1187,
+        "peak_working_set_mb": 623.5,
+        "peak_memory_mb": 1089.8,
+        "jit": {
+         "app_methods": 31,
+         "boot_methods": 34,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 2,
+         "jni_stubs": 0,
+         "baseline_compilations": 54,
+         "optimized_compilations": 12,
+         "osr_compilations": 2,
+         "code_cache_used_kb": 145,
+         "data_cache_used_kb": 46,
+         "gate": {
+          "bodies": 68,
+          "code_bytes": 147344,
+          "instructions": 31630,
+          "slot_loads": 1815,
+          "violations": 0,
+          "sha256": "a9c1cf17d76af213bc97318ce06874bfbffa03b54994cc7e508a5f3d89ff1835"
+         },
+         "app_method_examples": [
+          "void b8.f(android.util.AttributeSet, int)",
+          "void b8.n(android.content.Context, o8)",
+          "t20 s20.a()"
+         ]
+        }
+       },
+       {
+        "window_seconds": 2.8,
+        "cpu_ms": 936,
+        "peak_working_set_mb": 250.2,
+        "peak_memory_mb": 1079.3,
+        "jit": {
+         "app_methods": 18,
+         "boot_methods": 19,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 1,
+         "jni_stubs": 0,
+         "baseline_compilations": 32,
+         "optimized_compilations": 5,
+         "osr_compilations": 1,
+         "code_cache_used_kb": 107,
+         "data_cache_used_kb": 35,
+         "gate": {
+          "bodies": 38,
+          "code_bytes": 108651,
+          "instructions": 23234,
+          "slot_loads": 1211,
+          "violations": 0,
+          "sha256": "2b12c1f341b5ad896480e64647bfe3c7f17576750066ecf181ced28df88264cc"
+         },
+         "app_method_examples": [
+          "void b8.f(android.util.AttributeSet, int)",
+          "void b8.n(android.content.Context, o8)",
+          "void c4.k(android.util.AttributeSet, int)"
+         ]
+        }
+       },
+       {
+        "window_seconds": 3.3,
+        "cpu_ms": 765,
+        "peak_working_set_mb": 260.5,
+        "peak_memory_mb": 1087.4,
+        "jit": {
+         "app_methods": 23,
+         "boot_methods": 20,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 1,
+         "jni_stubs": 0,
+         "baseline_compilations": 37,
+         "optimized_compilations": 6,
+         "osr_compilations": 1,
+         "code_cache_used_kb": 147,
+         "data_cache_used_kb": 49,
+         "gate": {
+          "bodies": 44,
+          "code_bytes": 150021,
+          "instructions": 32015,
+          "slot_loads": 1673,
+          "violations": 0,
+          "sha256": "2ad192235136f18e5883dbb16211f41f4ee69562efcde4a7c566c4d9a4d523a2"
+         },
+         "app_method_examples": [
+          "void b8.f(android.util.AttributeSet, int)",
+          "void b8.n(android.content.Context, o8)",
+          "t20 s20.a()"
+         ]
+        }
+       }
+      ],
+      "47913138359": [
+       {
+        "window_seconds": 2.3,
+        "cpu_ms": 1437,
+        "peak_working_set_mb": 623.8,
+        "peak_memory_mb": 1089.9,
+        "jit": {
+         "app_methods": 31,
+         "boot_methods": 35,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 1,
+         "jni_stubs": 0,
+         "baseline_compilations": 55,
+         "optimized_compilations": 11,
+         "osr_compilations": 1,
+         "code_cache_used_kb": 142,
+         "data_cache_used_kb": 46,
+         "gate": {
+          "bodies": 67,
+          "code_bytes": 144252,
+          "instructions": 30940,
+          "slot_loads": 1775,
+          "violations": 0,
+          "sha256": "61a891f2f27132a831f2010b729b4899335b3c46fb5f23d0929d70579ad11827"
+         },
+         "app_method_examples": [
+          "void b8.f(android.util.AttributeSet, int)",
+          "void b8.n(android.content.Context, o8)",
+          "t20 s20.a()"
+         ]
+        }
+       },
+       {
+        "window_seconds": 2.3,
+        "cpu_ms": 859,
+        "peak_working_set_mb": 249.8,
+        "peak_memory_mb": 1079.3,
+        "jit": {
+         "app_methods": 18,
+         "boot_methods": 18,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 1,
+         "jni_stubs": 0,
+         "baseline_compilations": 31,
+         "optimized_compilations": 5,
+         "osr_compilations": 1,
+         "code_cache_used_kb": 106,
+         "data_cache_used_kb": 34,
+         "gate": {
+          "bodies": 37,
+          "code_bytes": 107677,
+          "instructions": 23026,
+          "slot_loads": 1197,
+          "violations": 0,
+          "sha256": "ad548bc638b8d719b38105b2ea551886558a4369f04d7810dd2205eab2d7d2fc"
+         },
+         "app_method_examples": [
+          "void b8.f(android.util.AttributeSet, int)",
+          "void b8.n(android.content.Context, o8)",
+          "void c4.k(android.util.AttributeSet, int)"
+         ]
+        }
+       },
+       {
+        "window_seconds": 2.3,
+        "cpu_ms": 781,
+        "peak_working_set_mb": 260.5,
+        "peak_memory_mb": 1087.6,
+        "jit": {
+         "app_methods": 23,
+         "boot_methods": 20,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 1,
+         "jni_stubs": 0,
+         "baseline_compilations": 37,
+         "optimized_compilations": 6,
+         "osr_compilations": 1,
+         "code_cache_used_kb": 147,
+         "data_cache_used_kb": 49,
+         "gate": {
+          "bodies": 44,
+          "code_bytes": 150021,
+          "instructions": 32015,
+          "slot_loads": 1673,
+          "violations": 0,
+          "sha256": "66c6a8c90e7606312b8a1116c567c6cab86138983e7e6d10490ca387ab002979"
+         },
+         "app_method_examples": [
+          "void b8.f(android.util.AttributeSet, int)",
+          "void b8.n(android.content.Context, o8)",
+          "t20 s20.a()"
+         ]
+        }
+       }
+      ],
+      "47890737739": [
+       {
+        "window_seconds": 2.8,
+        "cpu_ms": 1374,
+        "peak_working_set_mb": 623.5,
+        "peak_memory_mb": 1089.9,
+        "jit": {
+         "app_methods": 31,
+         "boot_methods": 35,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 1,
+         "jni_stubs": 0,
+         "baseline_compilations": 55,
+         "optimized_compilations": 11,
+         "osr_compilations": 1,
+         "code_cache_used_kb": 142,
+         "data_cache_used_kb": 46,
+         "gate": {
+          "bodies": 67,
+          "code_bytes": 144252,
+          "instructions": 30940,
+          "slot_loads": 1775,
+          "violations": 0,
+          "sha256": "21b3a0a293fa1ab154dfb76dd7264afa10524514e2358c22da71a8c170af48b4"
+         },
+         "app_method_examples": [
+          "void b8.f(android.util.AttributeSet, int)",
+          "void b8.n(android.content.Context, o8)",
+          "t20 s20.a()"
+         ]
+        }
+       },
+       {
+        "window_seconds": 2.3,
+        "cpu_ms": 733,
+        "peak_working_set_mb": 249.7,
+        "peak_memory_mb": 1079.3,
+        "jit": {
+         "app_methods": 18,
+         "boot_methods": 18,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 1,
+         "jni_stubs": 0,
+         "baseline_compilations": 31,
+         "optimized_compilations": 5,
+         "osr_compilations": 1,
+         "code_cache_used_kb": 106,
+         "data_cache_used_kb": 34,
+         "gate": {
+          "bodies": 37,
+          "code_bytes": 107677,
+          "instructions": 23026,
+          "slot_loads": 1197,
+          "violations": 0,
+          "sha256": "258dffe33f52c2a85b9554e65ba270560276f614633d25e5e94c1a483fbc9b29"
+         },
+         "app_method_examples": [
+          "void b8.f(android.util.AttributeSet, int)",
+          "void b8.n(android.content.Context, o8)",
+          "void c4.k(android.util.AttributeSet, int)"
+         ]
+        }
+       },
+       {
+        "window_seconds": 2.6,
+        "cpu_ms": 640,
+        "peak_working_set_mb": 259.9,
+        "peak_memory_mb": 1086.3,
+        "jit": {
+         "app_methods": 23,
+         "boot_methods": 20,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 1,
+         "jni_stubs": 0,
+         "baseline_compilations": 37,
+         "optimized_compilations": 6,
+         "osr_compilations": 1,
+         "code_cache_used_kb": 147,
+         "data_cache_used_kb": 49,
+         "gate": {
+          "bodies": 44,
+          "code_bytes": 150021,
+          "instructions": 32015,
+          "slot_loads": 1673,
+          "violations": 0,
+          "sha256": "0d424f06c65ddccfccf2273467e1f40434d2a2b6f5175ce315c13bca4f920ffb"
+         },
+         "app_method_examples": [
+          "void b8.f(android.util.AttributeSet, int)",
+          "void b8.n(android.content.Context, o8)",
+          "t20 s20.a()"
+         ]
+        }
+       }
+      ]
+     },
+     "app_methods_per_run": {
+      "47895503949": [
+       31,
+       18,
+       23
+      ],
+      "47913138359": [
+       31,
+       18,
+       23
+      ],
+      "47890737739": [
+       31,
+       18,
+       23
+      ]
+     },
+     "gate_violations": 0,
+     "median": {
+      "window_seconds": {
+       "mb_boot_image": 2.8,
+       "jit": 2.6
+      },
+      "cpu_ms": {
+       "mb_boot_image": 921,
+       "jit": 859
+      },
+      "peak_working_set_mb": {
+       "mb_boot_image": 252.0,
+       "jit": 260.5
+      },
+      "peak_memory_mb": {
+       "mb_boot_image": 1079.6,
+       "jit": 1087.4
+      }
+     }
+    },
+    "com.gorunjinian.metrovault": {
+     "runs": {
+      "47895503949": [
+       {
+        "window_seconds": 3.1,
+        "cpu_ms": 4531,
+        "peak_working_set_mb": 643.0,
+        "peak_memory_mb": 1084.1,
+        "jit": {
+         "app_methods": 912,
+         "boot_methods": 39,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 2,
+         "jni_stubs": 0,
+         "baseline_compilations": 706,
+         "optimized_compilations": 279,
+         "osr_compilations": 2,
+         "code_cache_used_kb": 1581,
+         "data_cache_used_kb": 497,
+         "gate": {
+          "bodies": 987,
+          "code_bytes": 1596724,
+          "instructions": 340559,
+          "slot_loads": 20727,
+          "violations": 0,
+          "sha256": "13858ea8b49018e29570814a0306082967589c66f38f27c20e3e2e69cede8aed"
+         },
+         "app_method_examples": [
+          "java.lang.Object rl0.i(java.lang.Object)",
+          "void l70.b(java.lang.Object, boolean)",
+          "void l70.c(java.util.Set, boolean)"
+         ]
+        }
+       }
+      ],
+      "47913138359": [
+       {
+        "window_seconds": 2.8,
+        "cpu_ms": 4078,
+        "peak_working_set_mb": 643.1,
+        "peak_memory_mb": 1084.5,
+        "jit": {
+         "app_methods": 917,
+         "boot_methods": 40,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 2,
+         "jni_stubs": 0,
+         "baseline_compilations": 713,
+         "optimized_compilations": 280,
+         "osr_compilations": 2,
+         "code_cache_used_kb": 1587,
+         "data_cache_used_kb": 499,
+         "gate": {
+          "bodies": 995,
+          "code_bytes": 1603000,
+          "instructions": 341916,
+          "slot_loads": 20817,
+          "violations": 0,
+          "sha256": "2d39585b75b688ecfcf291e343ddc8e2f57ad1ca4ccc51f62e782872bdfa66a4"
+         },
+         "app_method_examples": [
+          "java.lang.Object rl0.i(java.lang.Object)",
+          "void l70.b(java.lang.Object, boolean)",
+          "void l70.c(java.util.Set, boolean)"
+         ]
+        }
+       }
+      ],
+      "47890737739": [
+       {
+        "window_seconds": 2.6,
+        "cpu_ms": 3999,
+        "peak_working_set_mb": 643.0,
+        "peak_memory_mb": 1084.6,
+        "jit": {
+         "app_methods": 913,
+         "boot_methods": 39,
+         "app_osr_methods": 0,
+         "boot_osr_methods": 2,
+         "jni_stubs": 0,
+         "baseline_compilations": 709,
+         "optimized_compilations": 279,
+         "osr_compilations": 2,
+         "code_cache_used_kb": 1586,
+         "data_cache_used_kb": 498,
+         "gate": {
+          "bodies": 990,
+          "code_bytes": 1601640,
+          "instructions": 341616,
+          "slot_loads": 20791,
+          "violations": 0,
+          "sha256": "4e96f2f38e1b5225ef8b3386fa538b1d8409b83919fcea02bf731afe4595d01a"
+         },
+         "app_method_examples": [
+          "java.lang.Object rl0.i(java.lang.Object)",
+          "void l70.b(java.lang.Object, boolean)",
+          "void l70.c(java.util.Set, boolean)"
+         ]
+        }
+       }
+      ]
+     },
+     "app_methods_per_run": {
+      "47895503949": [
+       912
+      ],
+      "47913138359": [
+       917
+      ],
+      "47890737739": [
+       913
+      ]
+     },
+     "gate_violations": 0,
+     "median": {
+      "window_seconds": {
+       "mb_boot_image": 2.8,
+       "jit": 2.8
+      },
+      "cpu_ms": {
+       "mb_boot_image": 13280,
+       "jit": 4078
+      },
+      "peak_working_set_mb": {
+       "mb_boot_image": 633.6,
+       "jit": 643.0
+      },
+      "peak_memory_mb": {
+       "mb_boot_image": 1078.6,
+       "jit": 1084.5
+      }
+     }
+    }
+   },
+   "jit_code_gate_totals": {
+    "bodies": 4661,
+    "slot_loads": 111237,
+    "instructions": 1846847,
+    "code_bytes": 8645530,
+    "violations": 0
+   }
+  }
+ },
+ "notes": [
+  "M-b numbers: run 47828288845 (boot image, app dex interpreted), same hosted images and apps",
+  "medians over the three JIT runs (9 runs per host for the fixture, Markor and KeePassDroid; 3 for MetroVault)",
+  "cpu_ms is the whole app process (job) CPU including the JIT compiler thread; window_seconds includes run-app staging",
+  "the fixture gained a hot method (JitProbe, 800k loop iterations in a background thread) in M-c; its CPU includes that work",
+  "every JIT code body of every run was disassembled (llvm-objdump on the Windows host): Thread* only through movq %gs:0x1678 (TEB slot 63)"
+ ]
+}

@@ -6,6 +6,8 @@ dex2oat.exe and the trampolines and JNI stubs written by codegen-probe.exe) and
 fails on any GS or FS access other than `movq %gs:0x1678, <64-bit register>`.
 It also reads the OAT header directly from the ELF file and requires the
 thread-register key that the Windows runtime checks before it loads an OAT file.
+A6 M-c: the same rule for the code ART's JIT generated at run time inside an app
+process (a dump of its code cache, ANDRODOS_JIT_CODE_DUMP=1, see check_jit_dump).
 """
 import argparse
 import bisect
@@ -283,6 +285,62 @@ def check_listing(listing, functions):
     return stats
 
 
+JIT_MAGIC = b'ADRJIT01'
+
+
+def jit_bodies(data):
+    """(name, address, code) of each JIT code body in a dump written by AndroDosJitCodeDump."""
+    if data[:8] != JIT_MAGIC:
+        raise ValueError('Not a JIT code dump')
+    position, bodies = 8, []
+    while position < len(data):
+        length, = struct.unpack_from('<I', data, position)
+        position += 4
+        name = data[position:position + length].decode('utf-8', 'replace')
+        position += length
+        address, size = struct.unpack_from('<QI', data, position)
+        position += 12
+        code = data[position:position + size]
+        if len(code) != size or size == 0:
+            raise ValueError('Truncated JIT code dump')
+        position += size
+        bodies.append((name, address, code))
+    return bodies
+
+
+def self_check(objdump):
+    """The disassembler must flag a Linux-style Thread access and admit the TEB slot load."""
+    linux_style = bytes.fromhex('65488b042500010000')  # movq %gs:0x100, %rax
+    windows_style = bytes.fromhex('654c8b1c2578160000')  # movq %gs:0x1678, %r11
+    with tempfile.TemporaryDirectory() as scratch:
+        control = Path(scratch) / 'control.o'
+        image, functions = wrap_blobs([('linux', linux_style), ('windows', windows_style)])
+        control.write_bytes(image)
+        stats = check_listing(disassemble(objdump, control), functions)
+    if stats['slot_loads'] != 1 or len(stats['violations']) != 1:
+        raise RuntimeError('Disassembler self-check failed: ' + json.dumps(stats))
+    return {'linux_style_rejected': True, 'teb_slot_admitted': True}
+
+
+def check_jit_dump(objdump, path, listing_path=None):
+    """A6 M-c: every body of an app's JIT code cache (methods, OSR code, JNI stubs) reaches
+    Thread* only through the TEB slot. Returns statistics; `violations` must be empty."""
+    data = Path(path).read_bytes()
+    bodies = jit_bodies(data)
+    image, functions = wrap_blobs([(f'jit_{index}', code) for index, (_, _, code) in enumerate(bodies)])
+    with tempfile.TemporaryDirectory() as scratch:
+        wrapped = Path(scratch) / 'jit.o'
+        wrapped.write_bytes(image)
+        listing = disassemble(objdump, wrapped) if bodies else ''
+    if listing_path:
+        Path(listing_path).write_text(listing)
+    stats = check_listing(listing, functions)
+    return {'file': Path(path).name, 'sha256': sha256(data), 'bodies': len(bodies),
+            'jni_stubs': sum(name.startswith('jni:') for name, _, _ in bodies),
+            'code_bytes': sum(len(code) for _, _, code in bodies),
+            'self_check': self_check(objdump), **stats}
+
+
 def find_objdump(explicit):
     if explicit:
         return explicit
@@ -301,6 +359,8 @@ def main():
     parser.add_argument('--objdump')
     parser.add_argument('--probe', required=True, help='codegen-probe.exe output directory')
     parser.add_argument('--oat', required=True, action='append', help='OAT/ODEX file written by dex2oat.exe')
+    parser.add_argument('--jit-dump', action='append', default=[],
+                        help='A6 M-c: JIT code dump of an app process (ANDRODOS_JIT_CODE_DUMP=1)')
     parser.add_argument('--boot-image-component', action='append', default=[],
                         help='Another oat file of a multi-image boot image whose first --oat carries the key '
                              '(upstream writes the key-value store into the first oat file only)')
@@ -314,16 +374,8 @@ def main():
     out = Path(args.output).resolve()
     try:
         # Self-check: the disassembler must flag a Linux-style Thread access.
-        linux_style = bytes.fromhex('65488b042500010000')  # movq %gs:0x100, %rax
         windows_style = bytes.fromhex('654c8b1c2578160000')  # movq %gs:0x1678, %r11
-        with tempfile.TemporaryDirectory() as scratch:
-            control = Path(scratch) / 'control.o'
-            image, functions = wrap_blobs([('linux', linux_style), ('windows', windows_style)])
-            control.write_bytes(image)
-            stats = check_listing(disassemble(objdump, control), functions)
-        if stats['slot_loads'] != 1 or len(stats['violations']) != 1:
-            raise RuntimeError('Disassembler self-check failed: ' + json.dumps(stats))
-        report['self_check'] = {'linux_style_rejected': True, 'teb_slot_admitted': True}
+        report['self_check'] = self_check(objdump)
 
         probe = Path(args.probe).resolve()
         manifest = json.loads((probe / 'manifest.json').read_text())
@@ -391,10 +443,16 @@ def main():
             report['oat'].append(row)
             if stats['violations']:
                 raise ValueError('OAT code violates the TEB slot rule: ' + path.name)
+        report['jit'] = []
+        for name in args.jit_dump:
+            row = check_jit_dump(objdump, name, out.parent / (out.stem + '-' + Path(name).name + '.txt'))
+            report['jit'].append(row)
+            if row['violations'] or not row['bodies'] or row['slot_loads'] < 1:
+                raise ValueError('JIT code violates the TEB slot rule or is empty: ' + name)
         entrypoints = probe / 'entrypoints.json'
         if entrypoints.is_file():
             names = {str(row['offset']): row['name'] for row in json.loads(entrypoints.read_text())['quick']}
-            for row in [report['probe']] + report['oat']:
+            for row in [report['probe']] + report['oat'] + report['jit']:
                 row['entrypoints_called'] = {names.get(offset, 'unknown@' + offset): count
                                              for offset, count in sorted(row['thread_calls'].items())}
                 if any(name.startswith('unknown@') for name in row['entrypoints_called']):

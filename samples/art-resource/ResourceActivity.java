@@ -144,6 +144,14 @@ public final class ResourceActivity extends android.app.Activity {
         }, "native-check");
         nativeCheck.setDaemon(true);
         nativeCheck.start();
+        // A6 M-c: app code hot enough for ART's JIT; its exact result (jit.txt).
+        Thread jitProbe = new Thread(new Runnable() {
+            @Override public void run() {
+                JitProbe.write(getFilesDir(), JitProbe.run());
+            }
+        }, "jit-probe");
+        jitProbe.setDaemon(true);
+        jitProbe.start();
         // AndroidKeyStore through the original provider: keys made in the
         // first run must still work in the later ones (keystore.txt).
         Thread keystoreCheck = new Thread(new Runnable() {

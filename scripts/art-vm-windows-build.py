@@ -182,10 +182,11 @@ def main():
         # compiled for the Windows TEB thread slot (runtime-aot.patch, M2); it loads
         # their segments by copy and recovers implicit null and stack overflow checks
         # of compiled code (runtime-compiled.patch, M1/M-a); it loads a boot image by
-        # copy (runtime-image.patch, M-b). Applied last, in order, on top of the
-        # interpreter layer they amend.
+        # copy (runtime-image.patch, M-b); it runs the JIT over a dual-view code cache
+        # when the app runtime links the compiler (runtime-jit.patch, M-c). Applied
+        # last, in order, on top of the interpreter layer they amend.
         for key, name in (('aot', 'runtime-aot.patch'), ('compiled', 'runtime-compiled.patch'),
-                          ('image', 'runtime-image.patch')):
+                          ('image', 'runtime-image.patch'), ('jit', 'runtime-jit.patch')):
             a6_patch = REPO / 'art/windows/vm' / name
             a6_members = re.findall(r'^diff --git a/(\S+) b/\1$', a6_patch.read_text(), re.MULTILINE)
             if not a6_members or len(a6_members) != len(set(a6_members)):

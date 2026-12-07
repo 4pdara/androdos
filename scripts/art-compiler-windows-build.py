@@ -20,6 +20,7 @@ import sys
 
 REPO = Path(__file__).resolve().parents[1]
 COMPILER = REPO / 'art/windows/compiler'
+JIT_GROUPS = ('compiler', 'compiler_x86_64', 'compiler_x86', 'disassembler', 'jit')
 
 
 def digest(path):
@@ -47,7 +48,7 @@ def main():
     if digest(REPO / 'art/windows/vm/source-profile.json') != report['windows_profile_sha256']:
         raise ValueError('Windows runtime source profile changed after compilation')
     for key, name in (('aot', 'runtime-aot.patch'), ('compiled', 'runtime-compiled.patch'),
-                      ('image', 'runtime-image.patch')):
+                      ('image', 'runtime-image.patch'), ('jit', 'runtime-jit.patch')):
         if report.get(key + '_patch_sha256') != digest(REPO / 'art/windows/vm' / name):
             raise ValueError('The runtime was not built with the current A6 runtime patch ' + name)
     link_report = json.loads((link / 'report.json').read_text())
@@ -183,6 +184,7 @@ def main():
                     ('dex2oat_library', 'generated/dex2oat-operators.cc', generated / 'dex2oat-operators.cc')]
         entries += [('windows', 'windows/' + name, COMPILER / name) for name in profile['windows_sources']]
         entries += [('probe', 'windows/' + name, COMPILER / name) for name in profile['probe_sources']]
+        entries += [('jit', 'windows/' + name, COMPILER / name) for name in profile['jit_sources']]
 
         def compile_one(entry):
             group, name, path = entry
@@ -286,6 +288,12 @@ def main():
                              for name in ('dex2oat.exe', 'oatdump.exe', 'profman.exe', 'codegen-probe.exe',
                                           palette.name)]
         result['runtime_objects_linked'] = len(runtime_objects) + len(foundation_objects) + len(dependency_objects)
+        # A6 M-c: what the app runtime links for the JIT (art-vm-windows-java-build.py
+        # --compiler): the compiler as dex2oat links it, the disassembler it refers to,
+        # and the registration of jit_create() with the runtime.
+        result['jit_link'] = {'groups': list(JIT_GROUPS), 'objects': [
+            {'file': row['file'], 'object': row['file'].replace('/', '_') + '.o', 'sha256': row['object_sha256']}
+            for row in result['sources'] if row['group'] in JIT_GROUPS]}
         result['compiled'] = len(result['sources'])
         result['passed'] = True
     except BaseException as error:

@@ -8,8 +8,10 @@
 // A6 M-b: 1 GiB for an app's heap (two -Xmx384m semispaces and the other spaces)
 // plus 256 MiB for the boot image reservation (images, oat files and vdex; it
 // must end below 0x7ffe0000, so it cannot exceed about 239 MiB).
+// A6 M-c: 128 MiB more for the JIT compiler's arenas (its code cache is a
+// section of its own, outside this ledger).
 #define ANDRODOS_MEMMAP_MAX_REGIONS 4096
-#define ANDRODOS_MEMMAP_BUDGET_BYTES (1280ull * 1024 * 1024)
+#define ANDRODOS_MEMMAP_BUDGET_BYTES (1408ull * 1024 * 1024)
 extern "C" int androdos_art_mprotect(void*, size_t, int);
 
 // Runtime callers use the same owned-allocation ledger as original MemMap.

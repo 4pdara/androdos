@@ -1,6 +1,6 @@
 # A6: performance (compiled ART code on Windows x64)
 
-Status: M0, M2, M1, M-a and M-b done (7 December 2026); M-c (JIT) next. Research on branch
+Status: M0, M2, M1, M-a, M-b and M-c (JIT) done (7 December 2026). Research on branch
 `ccr-c55602af-jrd5ji-research-a6` (probes and evidence in
 `art/windows/research/a6/` there; Windows CI runs 47721474714, 47721783406).
 
@@ -234,18 +234,87 @@ Estimated 40-60 working days to M-c.
     measures the boot-image-only gain first. The app's dex stays interpreted.
 
 
-## Next: JIT (M-c) and app compilation
+- **M-c done** (branch `ccr-c55602af-jrd5ji-a6-jit`; `art-dex-windows.yml`
+  runs 47895503949 and 47913138359 at 058d25b and 47890737739 at a8f9af8
+  (same code, weaker real-app check) with every probe and app, full page heap:
+  run 47918491002 (JIT evidence and code gate in every run there too), `art-compiler-windows.yml` run
+  47895528651, Windows 2022 and 2025;
+  `docs/validation/windows-a6-mc-jit-2026-12-07.json`). JIT, not install-time
+  dex2oat: the original JIT needs no new sandbox, no extra writable or
+  executable files and no per-APK state, and it also compiles boot class path
+  methods the speed-profile image left out.
+  - Compiler in the app runtime: as libart links libart-compiler, the shipped
+    `AndroDosArtVm.dll` links the compiler objects dex2oat.exe links (built from
+    the same runtime build, hashes checked; `art-vm-windows-java-build.py
+    --compiler`) and `art/windows/compiler/jit_factory.cpp`, which registers
+    `jit_create()` with the runtime (`art/windows/vm/jit_platform.h`). The core
+    runtime (interpreter tests, dex2oat) has no compiler; asking it for the JIT
+    fails at startup. The DLL grows from 12.3 to 15.6 MB.
+  - Code cache (`art/windows/vm/runtime-jit.patch`, `jit_platform.cpp`): ART's
+    dual-view layout with a pagefile section in place of the memfd. One
+    `SEC_RESERVE` section; a read-only data view and a read-execute code view
+    side by side below 4 GiB (placed atomically with `VirtualAlloc2`
+    placeholders and `MapViewOfFile3`; compiled code reads root tables through
+    32-bit absolute addresses), and one read-write view elsewhere through
+    which ART writes code and data. No view is writable and executable; the
+    views are not MemMap ledger regions, so ART's mprotect cannot reach them,
+    and with two views ART never re-protects them. A self-check at creation
+    requires shared pages and the exact view protections. Pages are committed
+    when the mspaces grow (`JitMemoryRegion::MoreCore`): MetroVault's cache
+    grew from 64 KiB to 4 MiB. Every commit of code flushes the instruction
+    cache of the executable range and calls `FlushProcessWriteBuffers` (the
+    sync-core membarrier counterpart). The executable view is registered as
+    generated code through ART's own path (`AddGeneratedCodeRange`), so the
+    vectored handler turns implicit null and stack checks in JIT code into
+    exceptions as for AOT code. One JIT worker thread; no zygote paths.
+  - Options (run-app, only with the verified boot image): `-Xusejit:true`, the
+    thresholds ART used by default in Android 7 to 9 (`-Xjitwarmupthreshold:5000
+    -Xjitthreshold:10000`; with today's 0xffff only MetroVault and Markor's
+    first run reached them in run 47882944179) and no mini debug info (nothing
+    on Windows reads the GDB JIT interface). The MemMap ledger grows by 128 MiB
+    to 1408 MiB for the compiler's arenas. The profile saver stays off.
+  - Evidence (every product and app run, both hosts): run-app prints ART's own
+    `JitCodeCache::Dump` (`ANDRODOS_JIT_ART`) and the app's methods whose entry
+    point is JIT code (`ANDRODOS_JIT`, `ANDRODOS_JIT_APP_METHOD`). The tests
+    require JIT compilations in every run, the fixture's own hot method
+    (`JitProbe.mix`, new in the signed fixture) as JIT code with its exact
+    result in every run, and app methods with JIT code in every run of each real
+    app: per run fixture 1 (with OSR), Markor 162-163 / 36 / 36, KeePassDroid
+    31 / 18 / 23, MetroVault 912-922 (711 baseline, 285 optimized and 4 OSR
+    compilations, 1.6 MB of code).
+  - Run-time code gate: with `ANDRODOS_JIT_CODE_DUMP=1` (tests only; the engine
+    forwards only that exact value, only to run-app) the app writes every JIT
+    body (methods, OSR code, JNI stubs) to its data directory after its window
+    closed, with code collection stopped first; the test disassembles each
+    body with llvm-objdump on the Windows host (`art-compiler-code-gate.py`
+    `check_jit_dump`, same rule and constant-area handling as for oat files).
+    Over the three runs: 4,729 bodies, 1.87 M instructions, 112,421 TEB-slot
+    loads on Windows 2022 (4,661, 1.85 M, 111,237 on 2025), no other GS or FS
+    access.
+  - Measured (medians over the three runs per host; M-b = run 47828288845; CPU
+    is the whole app process, JIT thread included): time to window about the
+    same (2022: fixture 2.3 -> 2.4 s, Markor 2.6 -> 2.6 s, KeePassDroid
+    2.3 -> 2.4 s, MetroVault 3.3 -> 2.8 s; 2025: 3.1 -> 2.6, 2.8 -> 2.6,
+    2.8 -> 2.6, 2.8 -> 2.8 s). CPU: MetroVault 10.3 -> 6.3 s (2022) and
+    13.3 -> 4.1 s (2025); short runs on 2022 pay for their compilations
+    (Markor 0.66 -> 1.08 s, KeePassDroid 0.44 -> 0.78 s, fixture 0.66 -> 0.78 s,
+    which now also runs JitProbe), on 2025 about even (0.83 -> 0.94, 0.92 -> 0.86,
+    0.81 -> 0.73 s). Peak working set +4 to +10 MB.
+  - Left: the profile saver (an app profile in the app's directory, then a
+    profile-guided install-time compilation); unwind data for compiled frames
+    (`RtlInstallFunctionTableCallback`) for native stack walks and crash dumps;
+    the views are kept for the life of the process (one code cache per process).
+
+## Next
 
 - Native code that overflows on a committed ART stack meets the protected
   region (access violation) instead of the OS guard page.
-- App code: either install-time dex2oat.exe (sandboxed, engine-owned output,
-  per-APK hashes) or the JIT below, which also serves apps' hot code.
+- App code at startup: the JIT compiles it only once hot; profile-guided
+  install-time dex2oat.exe (sandboxed, engine-owned output, per-APK hashes)
+  would also cover the first run's cold code, with the JIT's profile as input.
 - Memory: the boot image is copied into every app process (141 MB, mostly
   vdex); shared read-only views need 64 KiB-aligned segments (an image layout
   for Windows) and would let the vdex stay a file mapping.
-- M-c: a JIT code cache as two views of one pagefile section (RW and RX),
-  `FlushInstructionCache`, registration of the cache as a generated-code
-  range, and the profile saver in the app's directory;
-  `art_quick_update_inline_cache` takes R11, which the M2 backend preserves.
+- The JIT profile saver in the app's directory.
 - Optional: unwind data for compiled code (`RtlInstallFunctionTableCallback`)
   so native stack walks and crash dumps cross compiled frames; nterp.

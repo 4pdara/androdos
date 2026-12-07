@@ -13,7 +13,7 @@ def main():
     def save():(out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
     save()
     try:
-        fonts.graphics.checked_snapshot(sources,ROOT/'art/framework/graphics-inputs.lock.json');b=read(core/'report.json');require(b['passed'] and b['compiled']==244 and b['failed']==0,'Qualified compiler profile required')
+        fonts.graphics.checked_snapshot(sources,ROOT/'art/framework/graphics-inputs.lock.json');b=read(core/'report.json');require(b['passed'] and b['compiled']==245 and b['failed']==0,'Qualified compiler profile required')
         root=sources/'source/external';jpeg=out/'jpeg';shutil.copytree(root/'libjpeg-turbo',jpeg)
         patch=ROOT/'art/framework/windows-jpeg.patch';members=re.findall(r'^--- a/(.+)$',patch.read_text(),re.M);require(members==['jconfig.h','jconfigint.h'],'Unexpected JPEG patch files')
         changes=[{'file':name,'original_sha256':sha(jpeg/name)} for name in members]

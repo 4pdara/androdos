@@ -24,7 +24,7 @@ def main():
             file=sources/row['file'];require(file.is_file() and not file.is_symlink() and sha(file)==row['sha256'],'Changed native source: '+row['file'])
         spec=importlib.util.spec_from_file_location('original_vm_build',ROOT/'scripts/art-vm-build.py');host=importlib.util.module_from_spec(spec);spec.loader.exec_module(host)
         original=json.loads((ROOT/'art/vm/manifest-lock.json').read_text());host.snapshot(snapshot,original['base'])
-        build=json.loads((core/'report.json').read_text());require(build['passed'] and build['compiled']==244 and build['failed']==0,'Complete Windows ART build profile required')
+        build=json.loads((core/'report.json').read_text());require(build['passed'] and build['compiled']==245 and build['failed']==0,'Complete Windows ART build profile required')
         report['core_build_report_sha256']=sha(core/'report.json');report['native_source_report_sha256']=sha(sources/'report.json')
         roots=sources/'source';androidfw=private/'androidfw';incfs=private/'incfs'
         shutil.copytree(roots/'frameworks/base/libs/androidfw',androidfw);shutil.copytree(roots/'system/incremental_delivery/incfs/util',incfs)

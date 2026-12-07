@@ -15,7 +15,7 @@ def main():
     try:
         graphics.checked_snapshot(sources,ROOT/'art/framework/graphics-inputs.lock.json');graphics.checked_snapshot(deps,ROOT/'art/framework/hwui-inputs.lock.json');graphics.checked_snapshot(resource_sources,ROOT/'art/framework/native-inputs.lock.json')
         b=read(core/'report.json');r=read(resources/'report.json');n=read(native/'report.json')
-        require(b['passed'] and b['compiled']==244 and r['compiled'] and r['core_build_report_sha256']==sha(core/'report.json') and r['native_source_report_sha256']==sha(resource_sources/'report.json') and n['linked'],'Checked compiler/resource/native profile required')
+        require(b['passed'] and b['compiled']==245 and r['compiled'] and r['core_build_report_sha256']==sha(core/'report.json') and r['native_source_report_sha256']==sha(resource_sources/'report.json') and n['linked'],'Checked compiler/resource/native profile required')
         root=sources/'source';hwui=out/'source';shutil.copytree(root/'frameworks/base/libs/hwui',hwui)
         patch=ROOT/'art/framework/windows-hwui.patch';require(re.findall(r'^--- a/(.+)$',patch.read_text(),re.M)==['RecordingCanvas.h','FrameInfo.h','AnimatorManager.h'],'Unexpected HWUI patch members')
         changes=[{'file':name,'original_sha256':sha(hwui/name)} for name in ['RecordingCanvas.h','FrameInfo.h','AnimatorManager.h']]

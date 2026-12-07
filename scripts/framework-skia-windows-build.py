@@ -23,7 +23,7 @@ def main():
         checked_snapshot(sources,ROOT/'art/framework/graphics-inputs.lock.json');checked_snapshot(native,ROOT/'art/framework/native-inputs.lock.json')
         r=read(resources/'report.json');b=read(core/'report.json')
         require(r['compiled'] and r['translation_units']==63 and r['native_source_report_sha256']==sha(native/'report.json'),'Original PNG/resource build required')
-        require(b['passed'] and b['compiled']==244 and b['failed']==0 and r['core_build_report_sha256']==sha(core/'report.json'),'Qualified compiler profile required')
+        require(b['passed'] and b['compiled']==245 and b['failed']==0 and r['core_build_report_sha256']==sha(core/'report.json'),'Qualified compiler profile required')
         report.update(graphics_source_report_sha256=sha(sources/'report.json'),resource_source_report_sha256=sha(native/'report.json'),resources_report_sha256=sha(resources/'report.json'),core_build_report_sha256=sha(core/'report.json'))
         root=sources/'source';skia=root/'external/skia';text=(skia/'Android.bp').read_text()
         start=text.index('name: "libskia",');target=text.index('    target:',start)

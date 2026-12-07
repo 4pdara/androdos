@@ -29,7 +29,7 @@ def main():
         r=read(resources/'report.json');require(r['compiled'] and r['translation_units']==63 and r['builder_sha256']==sha(ROOT/'scripts/framework-resources-windows-build.py'),'Resource build provenance mismatch')
         require(r['native_source_report_sha256']==sha(sources/'report.json') and r['core_build_report_sha256']==sha(build/'report.json'),'Resource inputs changed')
         archive=resources/r['static_archive']['file'];require(sha(archive)==r['static_archive']['sha256'],'Changed resource archive')
-        b=read(build/'report.json');linked=read(core/'report.json');require(b['passed'] and b['compiled']==244 and linked['linked'] and linked['build_report_sha256']==sha(build/'report.json'),'Complete original core provenance required')
+        b=read(build/'report.json');linked=read(core/'report.json');require(b['passed'] and b['compiled']==245 and linked['linked'] and linked['build_report_sha256']==sha(build/'report.json'),'Complete original core provenance required')
         admitted={row['file']:row['sha256'] for row in linked['input_objects']}
         for file,digest in admitted.items():require(sha(Path(file))==digest,'Changed original core object')
         n=read(native/'report.json');require(n['linked'],'Linked Java native bundle required')

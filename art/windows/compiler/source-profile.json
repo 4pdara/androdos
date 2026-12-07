@@ -170,5 +170,9 @@
     "profman/profile_assistant.cc",
     "profman/inline_cache_format_util.cc"
   ],
-  "profman_note": "A6 M-b: profman.exe turns the pinned text boot image profiles into the binary profile dex2oat.exe reads for the boot image (as Soong does with --output-profile-type=boot)."
+  "profman_note": "A6 M-b: profman.exe turns the pinned text boot image profiles into the binary profile dex2oat.exe reads for the boot image (as Soong does with --output-profile-type=boot).",
+  "jit_sources": [
+    "jit_factory.cpp"
+  ],
+  "jit_note": "A6 M-c: linked only into the app runtime (AndroDosArtVm.dll) with the compiler groups compiler, compiler_x86_64 and compiler_x86; it registers jit_create() with the runtime (art/windows/vm/jit_platform.h)."
 }

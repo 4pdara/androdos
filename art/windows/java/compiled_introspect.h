@@ -4,6 +4,8 @@
 #include <jni.h>
 #include <cstddef>
 #include <cstdint>
+#include <string>
+#include <vector>
 
 struct AdrMethodCode {
     uint64_t entry;
@@ -30,3 +32,19 @@ bool AndroDosOpenOat(const char* odex, const char* dex_location, char* error, si
 bool AndroDosStackUse(JNIEnv* env, AdrStackUse* use, bool clear);
 // The boot image spaces of the running VM (A6 M-b); false without a runtime.
 bool AndroDosBootImageStatus(AdrBootImageStatus* status);
+
+// A6 M-c: what ART's JIT did in this process. `app_*` count methods of the app's
+// own class loaders, `boot_*` methods of the boot class path, whose entry point is
+// code in the JIT code cache (so calls run it), and those with on-stack-replacement
+// code. `report` is ART's own JitCodeCache::Dump; `app_names` up to `max_names` of
+// the app's JIT-compiled methods.
+struct AdrJitStatus {
+    int enabled;
+    uint64_t app_methods, boot_methods, app_osr_methods, boot_osr_methods, jni_stubs;
+};
+bool AndroDosJitStatus(AdrJitStatus* status, std::string* report, std::vector<std::string>* app_names, size_t max_names);
+// Test mode (the CI code gate): writes every JIT code body (methods, OSR code and
+// JNI stubs) to `path` as "ADRJIT01" then, per body, u32 name length, name, u64
+// address, u32 code size and the code. JIT code collection is turned off first so
+// that the bodies stay where ART reports them.
+bool AndroDosJitCodeDump(const char* path, uint64_t* bodies, uint64_t* bytes);
