@@ -1,5 +1,5 @@
 """Fetch tree-locked original Framework sources without claiming build or execution."""
-import argparse,base64,gzip,hashlib,importlib.util,io,json,shutil,tarfile,tempfile,urllib.request
+import time,argparse,base64,gzip,hashlib,importlib.util,io,json,shutil,tarfile,tempfile,urllib.request
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
