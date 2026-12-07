@@ -11,6 +11,15 @@ After `docs/STRATEGY-REVIEW-2026-12-05.md`, the owner decided to run **both**:
 The owner wants a light product with smooth app behavior and no complicated
 setup. Do not reopen the direction without the owner.
 
+## Open decision for the owner (raise it when the work reaches it)
+
+- **Language for the Linux syscall layer and the ELF loader:** when the
+  original-bionic work starts the Windows syscall layer (about 237 syscall
+  numbers, see art/windows/NDK-HOST.md), ask the owner whether to write it in
+  Rust (memory safety for code that parses untrusted app binaries; the ELF
+  loader could move over gradually) or keep C++. The owner asked to be
+  reminded then and has not decided (7 December 2026).
+
 ## Owner decisions — 6 December 2026 (third answers)
 
 - **Store:** APKMirror is the source (the owner also has APKPure's
