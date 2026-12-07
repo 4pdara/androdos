@@ -34,9 +34,8 @@ import java.util.Objects;
  * <p>Pending intents: one sender per key (type, package, request code,
  * {@link Intent#filterEquals} of the intents), with NO_CREATE, CANCEL_CURRENT,
  * UPDATE_CURRENT, ONE_SHOT and IMMUTABLE as Android defines them. Sending a
- * broadcast one delivers it as above; an activity one starts the activity.
- * There are no services in the host yet: a service pending intent is refused
- * loudly in the log, never dropped silently.
+ * broadcast one delivers it as above; an activity one starts the activity; a
+ * service one starts the app's service ({@link HostServiceRecords}).
  */
 final class HostBroadcasts {
     private static final Object LOCK = new Object();
@@ -335,8 +334,12 @@ final class HostBroadcasts {
             case ActivityManager.INTENT_SENDER_ACTIVITY:
                 result = HostTask.startActivity(intent, type, null, null, -1);
                 break;
+            case ActivityManager.INTENT_SENDER_SERVICE:
+            case ActivityManager.INTENT_SENDER_FOREGROUND_SERVICE:
+                result = HostServiceRecords.start(intent, type) != null
+                        ? ActivityManager.START_SUCCESS : ActivityManager.START_CANCELED;
+                break;
             default:
-                // No services in the host yet.
                 HostLog.record("pending.send unsupported type=" + s.type + " " + intent);
                 System.err.println("ANDRODOS_HOST_UNSUPPORTED pending intent type " + s.type + " " + intent);
                 result = ActivityManager.START_CANCELED;

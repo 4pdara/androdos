@@ -127,6 +127,67 @@ public final class HostActivityManager extends IActivityManager.Default {
         return holder;
     }
 
+    // The app's services (HostServiceRecords).
+
+    @Override
+    public android.content.ComponentName startService(IApplicationThread caller, android.content.Intent service,
+            String resolvedType, boolean requireForeground, String callingPackage, String callingFeatureId, int userId) {
+        return HostServiceRecords.start(service, resolvedType);
+    }
+
+    @Override
+    public int stopService(IApplicationThread caller, android.content.Intent service, String resolvedType, int userId) {
+        return HostServiceRecords.stop(service, resolvedType);
+    }
+
+    @Override
+    public boolean stopServiceToken(android.content.ComponentName className, IBinder token, int startId) {
+        return HostServiceRecords.stopToken(className, token, startId);
+    }
+
+    @Override
+    public int bindService(IApplicationThread caller, IBinder token, android.content.Intent service, String resolvedType,
+            android.app.IServiceConnection connection, long flags, String callingPackage, int userId) {
+        return HostServiceRecords.bind(service, resolvedType, connection, flags);
+    }
+
+    @Override
+    public int bindServiceInstance(IApplicationThread caller, IBinder token, android.content.Intent service,
+            String resolvedType, android.app.IServiceConnection connection, long flags, String instanceName,
+            String callingPackage, int userId) {
+        return HostServiceRecords.bind(service, resolvedType, connection, flags);
+    }
+
+    @Override
+    public boolean unbindService(android.app.IServiceConnection connection) {
+        return HostServiceRecords.unbind(connection);
+    }
+
+    @Override
+    public void publishService(IBinder token, android.content.Intent intent, IBinder service) {
+        HostServiceRecords.publish(token, intent, service);
+    }
+
+    @Override
+    public void serviceDoneExecuting(IBinder token, int type, int startId, int res, android.content.Intent intent) {
+        // The host does not time services out; nothing waits for this.
+    }
+
+    @Override
+    public void unbindFinished(IBinder token, android.content.Intent service) {
+    }
+
+    @Override
+    public void setServiceForeground(android.content.ComponentName className, IBinder token, int id,
+            android.app.Notification notification, int flags, int foregroundServiceType) {
+        HostServiceRecords.foreground(token, id);
+    }
+
+    @Override
+    public IBinder peekService(android.content.Intent service, String resolvedType, String callingPackage) {
+        return HostServiceRecords.peek(service, resolvedType);
+    }
+
     // Broadcasts and pending intents (HostBroadcasts).
 
     @Override

@@ -164,7 +164,7 @@ def product_run(engine,runtime,apk,framework,out):
             # its own network check got in network.txt.
             internet=number>1;network=files/'network.txt'
             keystore=files/'keystore.txt'
-            for stale in [network,files/'paths.txt',files/'network-progress.txt',files/'native.txt',files/'native-cpp.txt',files/'native-math.txt',files/'native-zlib.txt',files/'alarm.txt',keystore,files/'keystore-progress.txt']:
+            for stale in [network,files/'paths.txt',files/'network-progress.txt',files/'native.txt',files/'native-cpp.txt',files/'native-math.txt',files/'native-zlib.txt',files/'alarm.txt',files/'service.txt',keystore,files/'keystore-progress.txt']:
                 if stale.exists():stale.unlink()
             started=time.time()
             # The fixture's runs keep JNI checking on (CheckJNI caught the
@@ -211,6 +211,8 @@ def product_run(engine,runtime,apk,framework,out):
             # The C++ library over libc++_shared.so (std::thread/mutex, a C++
             # exception with a Hebrew message, string streams): required.
             cpp_result=files/'native-cpp.txt';record['native_cpp']=cpp_result.read_text(encoding='utf-8',errors='replace') if cpp_result.exists() else None
+            # The fixture's service: bound, started, stopSelf while bound, unbound, destroyed.
+            service_result=files/'service.txt';record['service']=service_result.read_text(encoding='utf-8',errors='replace') if service_result.exists() else None
             # Alarm -> pending intent -> broadcast to a run-time receiver.
             alarm_result=files/'alarm.txt';record['alarm']=alarm_result.read_text(encoding='utf-8',errors='replace') if alarm_result.exists() else None
             # The C math library: the original bionic libm.so, exact bits.
@@ -245,6 +247,7 @@ def product_run(engine,runtime,apk,framework,out):
             record['runtime_directory']=str(root/app_id/'runtime');record['short_name_spelling']='~' in str(root)
             require(record['native_cpp']=='sorted=19 total=60 caught=\u05e9\u05dc\u05d5\u05dd',
                 'run %d: the app\'s C++ library did not run as built: %r'%(number,record['native_cpp']))
+            require(record['service']=='create=1 start=1 startId=1 stopSelf=true bind=1 unbind=1 destroy=1 main=true','run %d: the service lifecycle differs: %r'%(number,record['service']))
             require(record['alarm']=='alarm=true main=true same=true creator=true','run %d: the alarm did not reach the app\'s receiver: %r'%(number,record['alarm']))
             # AndroidKeyStore (art/framework/KEYSTORE-HOST.md): run 1 generates
             # an AES-GCM key and an EC P-256 key pair and seals a text with

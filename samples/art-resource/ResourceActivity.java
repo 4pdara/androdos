@@ -211,6 +211,24 @@ public final class ResourceActivity extends android.app.Activity {
         }, "network-check");
         network.setDaemon(true);
         network.start();
+        // Services: bind (auto-create), get the value from the service's own
+        // binder, start it, which calls stopSelf while still bound, then unbind:
+        // the service must be destroyed and record the sequence (service.txt).
+        final android.content.Intent serviceIntent = new android.content.Intent(this, FixtureService.class);
+        bindService(serviceIntent, new android.content.ServiceConnection() {
+            @Override public void onServiceConnected(android.content.ComponentName name, android.os.IBinder binder) {
+                final android.content.ServiceConnection connection = this;
+                if (((FixtureService.LocalBinder) binder).value() == 42) {
+                    startService(serviceIntent);
+                    new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
+                        @Override public void run() {
+                            unbindService(connection);
+                        }
+                    }, 500);
+                }
+            }
+            @Override public void onServiceDisconnected(android.content.ComponentName name) {}
+        }, android.content.Context.BIND_AUTO_CREATE);
         // Alarms, pending intents and broadcasts: an exact alarm in 1.5 s sends
         // a broadcast pending intent to a receiver registered at run time,
         // which records what it got in alarm.txt. The same pending intent
