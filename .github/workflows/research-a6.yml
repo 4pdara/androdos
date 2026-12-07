@@ -1,0 +1,99 @@
+name: Research - A6 compiled ART code on Windows x64
+on:
+  push:
+    branches: [ccr-c55602af-jrd5ji-research-a6]
+    paths: ['art/windows/research/a6/**', '.github/workflows/research-a6.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Cross-build probe (Clang/LLD, native PE TLS) and AppContainer launcher (MinGW-w64)
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends gcc-mingw-w64-x86-64 clang lld
+          mkdir -p out
+          clang --target=x86_64-w64-windows-gnu --sysroot=/usr/x86_64-w64-mingw32 -fno-emulated-tls -fuse-ld=lld -O2 -Wall \
+            -L"$(dirname "$(x86_64-w64-mingw32-gcc -print-libgcc-file-name)")" -static \
+            -o out/a6_probe.exe art/windows/research/a6/a6_probe.c
+          x86_64-w64-mingw32-gcc -O1 -Wall -static -municode -o out/appcontainer_run.exe art/windows/research/a6/appcontainer_run.c -luserenv -ladvapi32
+          x86_64-w64-mingw32-objdump -d out/a6_probe.exe | grep -E '%gs:0x(1678|58)' | head
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: a6-probe-bin
+          path: out
+          if-no-files-found: error
+  windows:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: a6-probe-bin
+          path: bin
+      - name: Run probe (normal, inside AppContainer, normal again)
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'a6'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          Copy-Item bin\*.exe $dir
+          New-Item -ItemType Directory -Force -Path results | Out-Null
+          $probe = Join-Path $dir 'a6_probe.exe'
+          $launcher = Join-Path $dir 'appcontainer_run.exe'
+          Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors | Format-List
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber | Format-List
+          & $probe 2> results\normal.err | Tee-Object -FilePath results\normal.json
+          $n = $LASTEXITCODE
+          & $launcher $probe 2> results\appcontainer.err | Tee-Object -FilePath results\appcontainer.json
+          $a = $LASTEXITCODE
+          & $probe 2> results\normal-2.err | Tee-Object -FilePath results\normal-2.json
+          $n2 = $LASTEXITCODE
+          "exit codes: normal=$n appcontainer=$a normal-2=$n2" | Tee-Object -FilePath results\exit-codes.txt
+          exit 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: a6-windows-${{ matrix.os }}
+          path: results
+  linux-interpreter-vs-jit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Download the pinned ART Linux host build (art-vm workflow run 47234519365)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: art-vm-linux-x64-trusted-fixture
+          path: art-vm
+          run-id: 47234519365
+          github-token: ${{ github.token }}
+      - name: Switch interpreter vs nterp vs JIT on the same pinned ART
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends libc++1-19 libc++abi1-19 libunwind-19 clang
+          lscpu | grep -E 'Model name|^CPU\(s\)'
+          JH=/usr/lib/jvm/temurin-21-jdk-amd64; [ -d "$JH" ] || JH=$(dirname "$(dirname "$(readlink -f "$(which javac)")")")
+          mkdir -p results
+          clang++ -O2 -std=c++17 -I"$JH/include" -I"$JH/include/linux" art/windows/research/a6/interp_jit_bench.cc \
+            -o interp-jit-bench -Lart-vm/art-vm-result/build -lart -Wl,--allow-shlib-undefined
+          sh art/windows/research/a6/run-interp-jit-bench.sh "$PWD/art-vm" "$PWD/interp-jit-bench" "$RUNNER_TEMP/art-rt" 5 switch nterp jit | tee results/interp-jit.jsonl
+          cp "$RUNNER_TEMP"/art-rt/*.stderr.log results/ || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: a6-linux-interpreter-vs-jit
+          path: results
