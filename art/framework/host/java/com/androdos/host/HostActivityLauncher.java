@@ -301,8 +301,9 @@ public final class HostActivityLauncher {
             // ThreadedRenderer (HWUI's RenderThread, SkiaOpenGLPipeline over
             // ANGLE). Otherwise no hardware renderer: the original Framework
             // draws windows in software through Surface.lockCanvas, as on
-            // devices without accelerated rendering.
-            android.view.ThreadedRenderer.sRendererEnabled = HostCompositor.hardwareRenderer();
+            // devices without accelerated rendering. (Without presented windows
+            // the compositor's natives are not registered: no renderer.)
+            android.view.ThreadedRenderer.sRendererEnabled = presentWindows && HostCompositor.hardwareRenderer();
             application = app;
             activity = launcher;
             configuration = configuration();
@@ -562,7 +563,7 @@ public final class HostActivityLauncher {
             pauseAfterDraw = false;
         }
         HostLog.record("launcher.windowDrawn");
-        if (HostCompositor.hardwareRenderer()) {
+        if (android.view.ThreadedRenderer.sRendererEnabled) {
             // Which renderer drew the window: ViewRootImpl's hardware renderer.
             Activity a;
             synchronized (LOCK) {
