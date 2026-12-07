@@ -182,14 +182,46 @@
     }
   },
   "art_dex_windows": {
-    "run": "ART_DEX_RUN",
-    "commit": "ea5da77",
-    "probes": "all (framework, app incl. Markor and KeePassDroid)"
+    "run": 47780250350,
+    "commit": "f031c0e",
+    "result": "build, resource-apk, windows-2022 and windows-2025 green",
+    "probes": "all (framework, resource, graphics, hwui, canvas, image, system_font, font, app); run-app with Markor and KeePassDroid passed",
+    "earlier": {
+      "47775801561": "ea5da77: failed on both hosts only in the fixture network check (example.com answered 403 to hosted runners); fixed on the parent branch",
+      "47779134788": "dc43b9e: resource-apk failed to compile the parent's first network-check fix; fixed on the parent at afe8dc9"
+    }
   },
   "open": [
-    "Windows 2022: the lowest write after a compiled StackOverflowError is 3.1 KiB above the protected region with an 8 or 16 KiB gap (2025: 11.2 KiB with 16 KiB); the protected region is untouched on both",
+    "Windows 2022: in three runs the lowest write after a compiled StackOverflowError was 3.1 KiB above the protected region with an 8 or 16 KiB gap; in runs 47779139254 and 47780253557 it was 11.2 KiB, as on 2025. The protected region was untouched in every run",
     "oatdump.exe not yet exercised",
     "JNI stubs and @CriticalNative in compiled app code not run on Windows",
     "JIT and boot image (M-b, M-c)"
-  ]
+  ],
+  "final_runs": {
+    "commit": "f031c0e (branch merged with the parent at afe8dc9)",
+    "art-compiler-windows.yml": {
+      "run": 47780253557,
+      "result": "build, windows-2022, windows-2025 and verify green",
+      "windows-2022": {
+        "compiled_methods": 4,
+        "null_pointer_caught": 1,
+        "keyless_refused": 1,
+        "stack_overflow_depth": 153699,
+        "suspend_rounds": 1484,
+        "overflow_headroom_bytes": 15520
+      },
+      "windows-2025": {
+        "compiled_methods": 4,
+        "null_pointer_caught": 1,
+        "keyless_refused": 1,
+        "stack_overflow_depth": 153669,
+        "suspend_rounds": 874,
+        "overflow_headroom_bytes": 15520
+      }
+    },
+    "art-compiler-windows.yml (dc43b9e)": {
+      "run": 47779139254,
+      "result": "green on both hosts; windows-2022 headroom 15520"
+    }
+  }
 }

@@ -114,8 +114,8 @@ Estimated 40-60 working days to M-c.
     mapped `MAP_FIXED` from the file, which the Windows MemMap backend
     refuses; M-a). The runtime key check is therefore not yet exercised by a
     load.
-- **M1 and M-a done** (workflow `art-compiler-windows.yml` run 47775334967
-  at ea5da77, Windows 2022 and 2025;
+- **M1 and M-a done** (workflow `art-compiler-windows.yml` runs 47775334967
+  at ea5da77 and 47780253557 at f031c0e, Windows 2022 and 2025;
   `docs/validation/windows-a6-m1-ma-compiled-2026-12-07.json`):
   - Loading (`art/windows/vm/runtime-compiled.patch`): `ElfFileImpl::Load`
     copies each OAT segment into the loader's reservation (read-write pages,
@@ -138,10 +138,11 @@ Estimated 40-60 working days to M-c.
     compiled-code StackOverflowError left 3.2-3.6 KiB above the protected
     region (run 47770991456). With 16 KiB, on a zeroed stack bottom, the
     handler, throw and delivery wrote nothing lower than 11.2 KiB above it
-    on Windows 2025; on 2022 the lowest write stays 3.1 KiB above the
-    protected region with either gap (it did not move with the gap, so it
-    is not the throw path's own use). The test requires the protected
-    region to stay untouched, and it does on both hosts.
+    on Windows 2025, and on 2022 in runs 47779139254 and 47780253557; in
+    three earlier 2022 runs one write sat 3.1 KiB above the protected region
+    with either gap (it did not move with the gap, so it is not the throw
+    path's own use). The test requires the protected region to stay
+    untouched, and it does in every run on both hosts.
   - Proof (`art-compiled-test`, `scripts/art-compiled-windows-tests.py`):
     `samples/art-compiled` is built with the pinned D8, compiled on Windows by
     dex2oat.exe with the engine's boot class path, locations and `PCL[]`,
@@ -162,7 +163,7 @@ Estimated 40-60 working days to M-c.
   - Apps keep running interpreted (`-Xint` in the product run, the Framework
     probe and the Java fixture); the existing `art-dex-windows.yml` gates with
     every probe, Markor and KeePassDroid included, pass with these runtime
-    changes (run ART_DEX_RUN).
+    changes (run 47780250350 at f031c0e).
 
 - Product runs without CheckJNI (as Android runs non-debuggable apps); tests
   keep it on for the fixture (`ANDRODOS_CHECK_JNI=1`).
