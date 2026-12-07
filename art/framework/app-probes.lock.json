@@ -293,13 +293,24 @@
               "wait": 8
             },
             {
+              "name": "password-field",
+              "click": [
+                640,
+                215
+              ],
+              "wait": 2
+            },
+            {
               "name": "wrong-password",
               "type": "wrong-pass",
               "wait": 2
             },
             {
               "name": "submit-wrong",
-              "key": 13,
+              "click": [
+                50,
+                342
+              ],
               "wait": 25
             },
             {
@@ -324,13 +335,24 @@
               "wait": 8
             },
             {
+              "name": "password-field",
+              "click": [
+                640,
+                215
+              ],
+              "wait": 2
+            },
+            {
               "name": "password",
               "type": "Androdos-CI-1",
               "wait": 2
             },
             {
               "name": "submit",
-              "key": 13,
+              "click": [
+                50,
+                342
+              ],
               "wait": 25
             },
             {
