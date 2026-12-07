@@ -1,11 +1,32 @@
 # A5: the GPU path (ANGLE on Direct3D 11), CPU stays the default
 
-Status: milestone 1 in progress on branch `ccr-c55602af-jrd5ji-a5-gpu`. The
-default is unchanged: without `ANDRODOS_GPU` every window is drawn by
-`ViewRootImpl.drawSoftware` and presented with GDI, exactly as before, and the
-resource provider does not load ANGLE. What is built and what the Windows CI
-proves is listed below; what remains (HWUI's own GL pipeline) is listed at the
-end.
+Status: milestone 1 partly qualified. Run
+[47841096888](https://github.com/4pdara/androdos/actions/runs/47841096888) at
+b1f6fb2 passed on Windows 2022 and 2025 with every probe input
+(`docs/validation/windows-gpu-angle-2026-12-07.json`):
+
+- ANGLE built from the pinned Chromium source (run 47813481821, cached since).
+- Inside the AppContainer, EGL on ANGLE's D3D11 backend on WARP
+  (`GL_RENDERER` `ANGLE (Microsoft, Microsoft Basic Render Driver
+  (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11-10.0.20348.5756)` on 2022,
+  `...D3D11-10.0.26100.33648` on 2025; DXGI adapter vendor 0x1414 device
+  0x008c), and original Skia Ganesh GL drawing into an EGL pbuffer: 64353 of
+  65536 pixels identical to Skia's CPU raster, 64428 within two levels, 913
+  (anti-aliased edges) more than eight apart, every interior exact.
+- The whole A2 window gate with the GPU switch on: every frame of the
+  fixture's window presented through an EGLSurface over its HWND (ANGLE's
+  D3D11 swap chain, presenter thread); first frame, click, Hebrew text, keys,
+  resize, hover/wheel and close pass, and every readback equals the layer's
+  frame pixel for pixel (the 1016x737 part on the desktop as composed, all of
+  it as drawn into the swap chain). The first frame is identical to the CPU
+  run's.
+- Every existing gate (default CPU path) stays green, including RenderNode
+  recording, the product run and the real-APK app probes; the default runs
+  print no GPU line.
+
+Not done: the frames are still drawn on the CPU by `ViewRootImpl.drawSoftware`;
+HWUI's ThreadedRenderer/RenderThread/`SkiaOpenGLPipeline` is not enabled (see
+the end of this document). The CPU path stays the default.
 
 ## The switch
 
