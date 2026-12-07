@@ -31,6 +31,14 @@ def main():
     for option in ['build','core-link','snapshot','extra-snapshot','java-build','output']:parser.add_argument('--'+option,required=True)
     parser.add_argument('--jobs',type=int,default=3)
     args=parser.parse_args();require(1<=args.jobs<=8,'Use one to eight compilation workers')
+    # Emulated TLS (winpthreads keys) can free a thread_local's storage before
+    # its destructor runs at thread exit: AndroDos's own thread_locals must be
+    # trivially destructible (a std::string one corrupted the heap).
+    import re as _re
+    bad=[f'{f.relative_to(REPO)}:{n}' for f in sorted((REPO/'art/windows').rglob('*.cpp')) if 'research' not in f.parts
+         for n,line in enumerate(f.read_text(errors='replace').splitlines(),1)
+         if _re.search(r'\bthread_local\s+(?:static\s+)?(?:const\s+)?std::(?:string|wstring|vector|map|unordered_map|set|unordered_set|deque|list|unique_ptr|shared_ptr|function|optional<std::string)',line)]
+    require(not bad,'thread_local with a non-trivial destructor: '+', '.join(bad))
     build=Path(args.build).resolve();core=Path(args.core_link).resolve();out=Path(args.output).resolve()
     out.mkdir(parents=True,exist_ok=False);objects=out/'objects';objects.mkdir();runtime=out/'runtime';runtime.mkdir()
     result={'linked':False,'art_vm_created':False,'java_executed':False,'production_configuration':False,

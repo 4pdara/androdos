@@ -795,7 +795,12 @@ struct Library;
 std::mutex loader_lock;std::vector<std::unique_ptr<Library>> libraries;
 // Libraries are read by dl_iterate_phdr from any thread; loads hold both.
 std::mutex phdr_lock;
-thread_local std::string loader_error;
+// Trivially destructible on purpose: with emulated TLS (winpthreads keys)
+// a thread_local's storage can be freed before its destructor runs at
+// thread exit (found with page heap: a std::string here was destroyed from
+// freed memory, corrupting the heap).
+thread_local char loader_error[1024];
+void set_loader_error(const std::string& message){std::snprintf(loader_error,sizeof loader_error,"%s",message.c_str());}
 struct Library {
     std::string name;std::wstring directory;
     unsigned char* base=nullptr;size_t span=0;uint64_t min_vaddr=0;
@@ -971,7 +976,7 @@ size_t rewrite_canary(unsigned char* code,size_t size,uint64_t* canary) {
     return count;
 }
 Library* load(const std::wstring& path,const std::wstring& directory,const std::string& name,int depth);
-bool fail_load(const std::string& message){loader_error=message;return false;}
+bool fail_load(const std::string& message){set_loader_error(message);return false;}
 thread_local bool missing_imports=false;
 void* emit_thunk(const unsigned char* code,size_t size);
 // An import with no implementation: the loud stub. Calling it stops the
@@ -993,7 +998,7 @@ void* resolve(Library& library,const char* name,bool weak,bool& okay) {
     if(void* address=system_import(name))return address;
     if(!weak) {
         void* stub=missing_stub(name);
-        if(!stub){okay=false;loader_error="cannot create a stub for "+std::string(name);return nullptr;}
+        if(!stub){okay=false;set_loader_error("cannot create a stub for "+std::string(name));return nullptr;}
         library.stubbed.push_back(name);return stub;
     }
     return nullptr;
@@ -1135,7 +1140,7 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
             }
             count-=group;
         }
-        if(!okay){if(loader_error.empty())fail_load("bad packed relocations");return nullptr;}
+        if(!okay){if(!loader_error[0])fail_load("bad packed relocations");return nullptr;}
     }
     if(missing_imports)return nullptr;
     // The canary rewrite, then segment protections.
@@ -1176,13 +1181,13 @@ extern "C" void* AndroDosAppElfOpen(const wchar_t* path,char* error,size_t error
         const std::wstring directory=slash==std::wstring::npos?L".":full.substr(0,slash);
         const std::wstring file=slash==std::wstring::npos?full:full.substr(slash+1);
         std::string name;for(wchar_t c:file)name.push_back(c<0x80?static_cast<char>(c):'?');
-        std::lock_guard<std::mutex> guard(loader_lock);loader_error.clear();missing_imports=false;
+        std::lock_guard<std::mutex> guard(loader_lock);loader_error[0]=0;missing_imports=false;
         const size_t before=libraries.size();
         Library* library=load(full,directory,name,0);
         // A failed load leaves no half-loaded library behind for a later call.
         if(!library){std::lock_guard<std::mutex> guard(phdr_lock);libraries.resize(before);}
-        if(!library && error && error_size)std::snprintf(error,error_size,"%s",loader_error.c_str());
-        if(!library){std::fprintf(stderr,"ANDRODOS_APP_NATIVE failed %s: %s\n",name.c_str(),loader_error.c_str());std::fflush(stderr);}
+        if(!library && error && error_size)std::snprintf(error,error_size,"%s",loader_error);
+        if(!library){std::fprintf(stderr,"ANDRODOS_APP_NATIVE failed %s: %s\n",name.c_str(),loader_error);std::fflush(stderr);}
         return library;
     } catch(...) {if(error && error_size)std::snprintf(error,error_size,"allocation failed");return nullptr;}
 }

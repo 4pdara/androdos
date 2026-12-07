@@ -13,7 +13,9 @@
 namespace {
 thread_local std::array<char,512> error_text{};
 thread_local bool error_pending=false;
-thread_local std::string address_path;
+// Trivially destructible (emulated TLS may free a thread_local's storage
+// before its destructor runs at thread exit).
+thread_local std::array<char,8192> address_path{};
 void fail(const char* operation,DWORD code) noexcept {
     std::snprintf(error_text.data(),error_text.size(),"Windows ART loader: %s (error %lu)",operation,code);
     error_pending=true;
@@ -247,11 +249,10 @@ extern "C" int androdos_vm_dladdr(const void* address,Dl_info* result) noexcept 
         if(path.empty()){fail("module filename unavailable",GetLastError());return 0;}
         const int bytes=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,path.c_str(),-1,nullptr,0,nullptr,nullptr);
         if(bytes<=0){fail("encode module filename",GetLastError());return 0;}
-        address_path.resize(static_cast<size_t>(bytes));
+        if(static_cast<size_t>(bytes)>address_path.size()){fail("module filename too long",ERROR_FILENAME_EXCED_RANGE);return 0;}
         if(!WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,path.c_str(),-1,address_path.data(),bytes,nullptr,nullptr)) {
             fail("encode module filename",GetLastError());return 0;
         }
-        address_path.resize(static_cast<size_t>(bytes)-1);
-        *result={address_path.c_str(),module.value,nullptr,nullptr};return 1;
+        *result={address_path.data(),module.value,nullptr,nullptr};return 1;
     } catch(...) {fail("allocate address query",ERROR_NOT_ENOUGH_MEMORY);return 0;}
 }
