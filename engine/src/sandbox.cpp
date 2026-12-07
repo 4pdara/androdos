@@ -20,6 +20,7 @@
 #include <iostream>
 #include <memory>
 #include <sstream>
+#include <tuple>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -417,7 +418,10 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
         const auto module = LoadLibraryExW((runtime / L"AndroDosArtVm.dll").c_str(), nullptr,
             LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
         require(module != nullptr, "Load original ART VM inside AppContainer");
-        const bool framework_probe = fs::is_regular_file(runtime / L"boot/framework.jar");
+        wchar_t compiled_flag[2]{};
+        const bool compiled_test = !app && GetEnvironmentVariableW(L"ANDRODOS_COMPILED_TEST", compiled_flag, 2) == 1 &&
+            compiled_flag[0] == L'1';
+        const bool framework_probe = !compiled_test && fs::is_regular_file(runtime / L"boot/framework.jar");
         std::string boot = "boot/core-oj.jar:boot/core-libart.jar:boot/okhttp.jar:boot/bouncycastle.jar:boot/apache-xml.jar:boot/core-icu4j.jar:boot/conscrypt.jar";
         if (framework_probe) {
             boot += ":boot/framework.jar";
@@ -432,6 +436,14 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
                 ", Activity class=" + std::to_string(report.framework.activity_class_resolved) +
                 ", APK class=" + std::to_string(report.framework.apk_class_resolved) +
                 ", Activity constructed=" + std::to_string(report.framework.activity_constructed));
+        } else if (compiled_test) {
+            const auto run = reinterpret_cast<AdrCompiledTest>(GetProcAddress(module, "AndroDosArtVmRunCompiledTest"));
+            require(run != nullptr, "Find ART compiled-code test");
+            report.compiled.version = ADR_COMPILED_TEST_VERSION;
+            const auto status = run(boot.c_str(), &report.compiled);
+            if (status != 0) throw std::runtime_error("Compiled ART fixture failed at line " +
+                std::to_string(report.compiled.failure_line) + ", VM created=" + std::to_string(report.compiled.vm_created) +
+                ", compiled methods=" + std::to_string(report.compiled.compiled_methods));
         } else {
         const auto run = reinterpret_cast<AdrVmRunTest>(GetProcAddress(module, "AndroDosArtVmRunTest"));
         require(run != nullptr, "Find ART Java fixture test");
@@ -525,6 +537,8 @@ static std::wstring quote(const std::wstring& text) {
 // ANDRODOS_ACTIVITY_HOST (1 or 2); a runner sets 2 or 3 explicitly for the
 // two runs of the persistence check (A3).
 static wchar_t activity_mode_override = 0;
+// A6: the next Java child runs the compiled-code test (art-compiled-test only).
+static bool compiled_test_mode = false;
 static std::vector<wchar_t> environment(const fs::path& temporary, bool positive_control, bool java = false, bool resources = false, bool app = false) {
     std::vector<std::wstring> entries;
     for (const auto name : {L"SystemRoot", L"windir", L"SystemDrive", L"USERPROFILE", L"LOCALAPPDATA", L"APPDATA"}) {
@@ -541,6 +555,7 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         entries.push_back(L"ANDROID_I18N_ROOT=i18n"); entries.push_back(L"ANDROID_TZDATA_ROOT=tzdata");
         entries.push_back(L"ANDROID_DATA=../first"); entries.push_back(L"ICU_DATA=icu");
         if (resources) entries.push_back(L"ANDRODOS_FRAMEWORK_RESOURCES=1");
+        if (compiled_test_mode) entries.push_back(L"ANDRODOS_COMPILED_TEST=1");
         // Activity host (A1/A2/A3): only the exact values 1 or 2 from the
         // controller, or the runner's explicit 2 or 3, are forwarded, and only
         // together with the resource JNI. 1 runs the lifecycle gate; 2 also
@@ -986,6 +1001,88 @@ int art_java_test(const std::wstring& runtime_input, const std::wstring& apk_inp
         << ",\"allocated_bytes\":" << vm.allocated_bytes << ",\"gc_requested\":" << (vm.gc_requested ? "true" : "false")
         << ",\"vm_destroyed\":" << (vm.vm_destroyed ? "true" : "false")
         << ",\"android_activity_started\":false,\"google_services_supported\":false}\n";
+    return passed ? 0 : 1;
+#endif
+}
+
+// A6 M1/M-a (art/windows/A6-PERFORMANCE.md): a fixture jar and the odex dex2oat.exe
+// compiled for it on Windows are staged read-only beside the engine-owned runtime,
+// with their SHA-256 checked, as is a copy whose odex lacks the thread-register key.
+// The AppContainer worker loads both and runs the compiled code without -Xint.
+int art_compiled_test(const std::wstring& runtime_input, const std::wstring& compiled_input,
+                      const std::string& jar_sha256, const std::string& odex_sha256,
+                      const std::string& keyless_odex_sha256) {
+#if defined(ANDRODOS_ARM64)
+    (void)runtime_input; (void)compiled_input; (void)jar_sha256; (void)odex_sha256; (void)keyless_odex_sha256;
+    throw ElfError("Compiled ART code requires Windows x64");
+#else
+    for (const auto* digest : {&jar_sha256, &odex_sha256, &keyless_odex_sha256})
+        if (digest->size() != 64 || !std::all_of(digest->begin(), digest->end(),
+                [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); }))
+            throw ElfError("Expected the SHA256 of the fixture jar and of both odex files");
+    const auto source = fs::absolute(runtime_input), compiled = fs::absolute(compiled_input);
+    const auto root = fs::temp_directory_path() / (L"AndroDos ART compiled " + random_id());
+    fs::create_directories(root);
+    struct Workspace { fs::path root; ~Workspace() { std::error_code error; fs::remove_all(root, error); } } workspace{root};
+    Profile first, second;
+    const auto user = user_sid(), a = sid_text(first.sid), b = sid_text(second.sid);
+    const auto runtime = root / L"runtime", data = root / L"first", other = root / L"second";
+    fs::create_directories(runtime / L"tzdata");
+    fs::create_directories(data); fs::create_directories(other);
+    set_acl(root, user, {a, b}, false, true);
+    set_acl(data, user, {a}, true, true); set_acl(other, user, {b}, true, true);
+    stage_art_runtime(source, runtime, user, a, L"", "");
+    // Engine-owned, read-only for the app: never in its writable data.
+    fs::create_directories(runtime / L"oat/x86_64");
+    for (const auto& directory : {runtime / L"oat", runtime / L"oat/x86_64"}) set_acl(directory, user, {a}, false, true);
+    const std::vector<std::tuple<fs::path, fs::path, const std::string*>> files = {
+        {L"compiled-fixture.jar", L"compiled-fixture.jar", &jar_sha256},
+        {L"compiled-fixture.jar", L"keyless-fixture.jar", &jar_sha256},
+        {L"oat/x86_64/compiled-fixture.odex", L"oat/x86_64/compiled-fixture.odex", &odex_sha256},
+        {L"oat/x86_64/compiled-fixture.vdex", L"oat/x86_64/compiled-fixture.vdex", nullptr},
+        {L"oat/x86_64/keyless-fixture.odex", L"oat/x86_64/keyless-fixture.odex", &keyless_odex_sha256},
+        {L"oat/x86_64/keyless-fixture.vdex", L"oat/x86_64/keyless-fixture.vdex", nullptr}};
+    for (const auto& [from, to, digest] : files) {
+        stage_palette_component(compiled / from, runtime / to, "compiled ART fixture", 64 * 1024 * 1024, digest);
+        set_acl(runtime / to, user, {a}, false, false);
+    }
+    const auto exe = runtime / L"AndroDos.Engine.exe";
+    const auto guest = runtime / L"compiled-fixture.jar";
+    const auto host = root / L"host-canary.txt", peer = other / L"peer-canary.txt", own = data / L"own.txt";
+    { std::ofstream file(host); file << "AndroDos synthetic ART host canary"; }
+    { std::ofstream file(peer); file << "AndroDos synthetic ART peer canary"; }
+    set_acl(host, user, {}, false, false); set_acl(peer, user, {b}, true, false);
+    SECURITY_ATTRIBUTES inheritable{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
+    Handle unlisted(CreateFileW(host.c_str(), GENERIC_READ, FILE_SHARE_READ, &inheritable, OPEN_EXISTING, 0, nullptr));
+    require(static_cast<bool>(unlisted), "Create ART unlisted handle control");
+    compiled_test_mode = true;
+    const auto report = run_child(exe, guest, own, host, peer, &first, unlisted.get(), false, true);
+    compiled_test_mode = false;
+    const auto& c = report.compiled;
+    const bool passed = report.appcontainer == 1 && report.sid_match == 1 && report.unlisted_handle_exposed == 0 &&
+        report.secret_environment_exposed == 0 && report.result.host_read == -ERROR_ACCESS_DENIED &&
+        report.result.peer_read == -ERROR_ACCESS_DENIED && c.version == ADR_COMPILED_TEST_VERSION &&
+        c.appcontainer == 1 && c.vm_created == 1 && c.vm_destroyed == 1 && c.failure_line == 0 &&
+        c.compiled_methods == 4 && c.reference_interpreted == 4 && c.checksum_cases == 5 && c.suspend_rounds > 0 &&
+        c.null_pointer_caught == 1 && c.stack_overflow_depth > 1000 && c.reference_overflow_depth > 0 &&
+        c.keyless_refused == 1 && c.compiled_odex_opened == 1 && c.checksum_code_bytes > 0;
+    first.remove(); second.remove(); unlisted.reset(); fs::remove_all(root);
+    std::cout << "{\"passed\":" << (passed ? "true" : "false") << ",\"windows_runtime\":true,\"architecture\":\"x64\""
+        << ",\"appcontainer\":" << report.appcontainer << ",\"sid_verified_by_parent\":true"
+        << ",\"host_read\":" << report.result.host_read << ",\"peer_read\":" << report.result.peer_read
+        << ",\"unlisted_handle_exposed\":" << report.unlisted_handle_exposed
+        << ",\"vm_created\":" << c.vm_created << ",\"vm_destroyed\":" << c.vm_destroyed
+        << ",\"compiled_methods\":" << c.compiled_methods << ",\"reference_interpreted\":" << c.reference_interpreted
+        << ",\"checksum_cases\":" << c.checksum_cases << ",\"null_pointer_caught\":" << c.null_pointer_caught
+        << ",\"stack_overflow_depth\":" << c.stack_overflow_depth
+        << ",\"reference_overflow_depth\":" << c.reference_overflow_depth
+        << ",\"keyless_refused\":" << c.keyless_refused << ",\"compiled_odex_opened\":" << c.compiled_odex_opened
+        << ",\"checksum_code_bytes\":" << c.checksum_code_bytes << ",\"suspend_rounds\":" << c.suspend_rounds
+        << ",\"protected_bytes\":" << c.protected_bytes << ",\"reserved_bytes\":" << c.reserved_bytes
+        << ",\"overflow_headroom_bytes\":" << c.overflow_headroom_bytes
+        << ",\"stack_threads\":" << c.stack_threads << ",\"stack_committed_bytes\":" << c.stack_committed_bytes
+        << ",\"stack_guard_bytes\":" << c.stack_guard_bytes
+        << ",\"failure_line\":" << c.failure_line << "}\n";
     return passed ? 0 : 1;
 #endif
 }

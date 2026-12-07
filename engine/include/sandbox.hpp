@@ -44,10 +44,12 @@ struct ChildReport {
     AdrDexStats art_dex{};
     AdrVmTestStats art_vm{};
     AdrFrameworkProbeStats framework{};
+    AdrCompiledTestStats compiled{};  // A6: art-compiled-test
 };
 static_assert(sizeof(AdrVmTestStats) == 104);
 static_assert(sizeof(AdrFrameworkProbeStats) == 88);
-static_assert(sizeof(ChildReport) == 1152);
+static_assert(sizeof(AdrCompiledTestStats) == 168);
+static_assert(sizeof(ChildReport) == 1320);
 static_assert(sizeof(AdrDexStats) == 112);
 static_assert(sizeof(AdrMemMapStats) == 96);
 std::wstring widen(const std::string& text);
@@ -56,6 +58,9 @@ std::wstring executable_path();
 std::wstring process_sid(HANDLE process);
 int internal_child(int argc, wchar_t** argv, bool guest);
 int self_test(const std::wstring& guest_file);
+// A6 M1/M-a: compiled code of a Windows dex2oat odex, run in the AppContainer.
+int art_compiled_test(const std::wstring& runtime, const std::wstring& compiled, const std::string& jar_sha256,
+                      const std::string& odex_sha256, const std::string& keyless_odex_sha256);
 int art_java_test(const std::wstring& runtime, const std::wstring& apk, const std::string& expected_sha256,
                   const std::wstring& framework = L"", const std::string& framework_sha256 = "");
 int run_app(const std::wstring& runtime, const std::wstring& apk, const std::wstring& framework,

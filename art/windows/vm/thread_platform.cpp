@@ -1,6 +1,8 @@
 #include "thread_platform.h"
 #include <windows.h>
 #include <tlhelp32.h>
+#include <algorithm>
+#include <atomic>
 #include <limits>
 
 namespace art::windows {
@@ -140,6 +142,62 @@ unsigned long CurrentStackBounds(StackBounds* bounds) noexcept {
     if (result.committed_begin > current || committed_limit > current) return ERROR_INVALID_DATA;
     *bounds = result;
     return ERROR_SUCCESS;
+}
+
+namespace {
+std::atomic<uint64_t> prepared_threads{0}, committed_reserve{0}, released_guard{0};
+}
+
+StackCommitStats CurrentStackCommitStats() noexcept {
+    return {prepared_threads.load(), committed_reserve.load(), released_guard.load()};
+}
+
+unsigned long CommitStackForImplicitChecks(uintptr_t protected_begin, size_t protected_size) noexcept {
+    StackBounds bounds{};
+    const auto error = CurrentStackBounds(&bounds);
+    if (error != 0) return error;
+    const size_t page = NativePageSize();
+    unsigned char marker;
+    const auto current = reinterpret_cast<uintptr_t>(&marker) & ~(uintptr_t{page} - 1);
+    if (page == 0 || protected_size == 0 || protected_begin % page != 0 || protected_size % page != 0 ||
+        protected_begin < bounds.reserved_begin + page || protected_size > current - protected_begin ||
+        protected_begin + protected_size >= current) return ERROR_INVALID_PARAMETER;
+    // Commit every reserved page and drop the guard page between the protected
+    // region and the stack base; pages above the current frame are committed already.
+    for (uintptr_t cursor = protected_begin; cursor < bounds.end;) {
+        MEMORY_BASIC_INFORMATION region{};
+        if (VirtualQuery(reinterpret_cast<void*>(cursor), &region, sizeof(region)) == 0) return GetLastError();
+        const auto end = std::min<uintptr_t>(reinterpret_cast<uintptr_t>(region.BaseAddress) + region.RegionSize,
+                                             bounds.end);
+        if (region.AllocationBase != reinterpret_cast<void*>(bounds.reserved_begin) || end <= cursor)
+            return ERROR_INVALID_DATA;
+        if (region.State == MEM_RESERVE) {
+            if (VirtualAlloc(reinterpret_cast<void*>(cursor), end - cursor, MEM_COMMIT, PAGE_READWRITE) == nullptr)
+                return GetLastError();
+            committed_reserve.fetch_add(end - cursor);
+        } else if (region.State == MEM_COMMIT && (region.Protect & PAGE_GUARD) != 0) {
+            DWORD old = 0;
+            if (!VirtualProtect(reinterpret_cast<void*>(cursor), end - cursor, PAGE_READWRITE, &old))
+                return GetLastError();
+            released_guard.fetch_add(end - cursor);
+        }
+        cursor = end;
+    }
+    // The committed stack now reaches protected_begin. Exception dispatch rejects an
+    // RSP below StackLimit; the protected region itself is never a frame's RSP.
+    // NT_TIB.Self (%gs:0x30) is the TEB's own address; NtCurrentTeb() trips GCC's
+    // -Warray-bounds when it is inlined.
+    NT_TIB* tib = nullptr;
+    asm volatile("movq %%gs:0x30, %0" : "=r"(tib));
+    tib->StackLimit = reinterpret_cast<void*>(protected_begin);
+    prepared_threads.fetch_add(1);
+    return SetStackRegionAccess(protected_begin, protected_size, false);
+}
+
+unsigned long SetStackRegionAccess(uintptr_t begin, size_t size, bool accessible) noexcept {
+    DWORD old = 0;
+    return VirtualProtect(reinterpret_cast<void*>(begin), size, accessible ? PAGE_READWRITE : PAGE_NOACCESS, &old)
+        ? ERROR_SUCCESS : GetLastError();
 }
 
 unsigned long ThreadCpuNanoseconds(pthread_t thread, uint64_t* value) noexcept {

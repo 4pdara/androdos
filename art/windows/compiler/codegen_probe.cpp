@@ -12,6 +12,7 @@
 #include <fstream>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "arch/instruction_set_features.h"
@@ -19,7 +20,10 @@
 #include "base/malloc_arena_pool.h"
 #include "dex/modifiers.h"
 #include "driver/compiler_options.h"
+#include "entrypoints/jni/jni_entrypoints.h"
+#include "entrypoints/quick/quick_entrypoints.h"
 #include "entrypoints/quick/quick_entrypoints_enum.h"
+#include "entrypoints/quick/quick_entrypoints_list.h"
 #include "jni/quick/jni_compiler.h"
 #include "thread.h"
 #include "trampolines/trampoline_compiler.h"
@@ -142,6 +146,25 @@ int main(int argc, char** argv) {
   }
   manifest += "  ]\n}\n";
   std::ofstream(output + "/manifest.json", std::ios::binary) << manifest;
+
+  // Thread offsets of the quick entrypoints, so the code gate can name every entrypoint
+  // that compiled code calls through Thread (call *offset(thread)).
+  std::string entrypoints = "{\n  \"quick\": [\n";
+#define ADR_QUICK_ENTRYPOINT(name, ...)                                                       \
+  entrypoints += "    {\"name\": \"p" #name "\", \"offset\": " +                             \
+                 std::to_string(QUICK_ENTRYPOINT_OFFSET(PointerSize::k64, p##name).Int32Value()) + \
+                 "},\n";
+  QUICK_ENTRYPOINT_LIST(ADR_QUICK_ENTRYPOINT)
+#undef ADR_QUICK_ENTRYPOINT
+  for (const auto& [name, offset] : {std::pair{"jni:pDlsymLookup", JNI_ENTRYPOINT_OFFSET(PointerSize::k64, pDlsymLookup)},
+                                     std::pair{"jni:pDlsymLookupCritical",
+                                               JNI_ENTRYPOINT_OFFSET(PointerSize::k64, pDlsymLookupCritical)}}) {
+    entrypoints += std::string("    {\"name\": \"") + name + "\", \"offset\": " +
+                   std::to_string(offset.Int32Value()) + "},\n";
+  }
+  entrypoints.resize(entrypoints.size() - 2);
+  entrypoints += "\n  ]\n}\n";
+  std::ofstream(output + "/entrypoints.json", std::ios::binary) << entrypoints;
   std::printf("{\"blobs\": %zu}\n", blobs.size());
   return 0;
 }

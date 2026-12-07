@@ -1,0 +1,88 @@
+// ART-internal checks behind the A6 compiled-code test (compiled_introspect.h).
+#include "compiled_introspect.h"
+
+#include <cstring>
+#include <memory>
+#include <string>
+
+#include "art_method-inl.h"
+#include "class_linker.h"
+#include "dex/dex_file.h"
+#include "jni/jni_internal.h"
+#include "oat/oat_file.h"
+#include "oat/oat_quick_method_header.h"
+#include "runtime.h"
+#include "scoped_thread_state_change-inl.h"
+#include "thread-inl.h"
+#include "thread_platform.h"
+
+bool AndroDosMethodCode(JNIEnv* env, jmethodID id, AdrMethodCode* code) {
+    if (env == nullptr || id == nullptr || code == nullptr) return false;
+    *code = {};
+    art::ScopedObjectAccess soa(env);
+    art::ArtMethod* method = art::jni::DecodeArtMethod(id);
+    const void* entry = method->GetEntryPointFromQuickCompiledCode();
+    code->entry = reinterpret_cast<uint64_t>(entry);
+    const art::ClassLinker* linker = art::Runtime::Current()->GetClassLinker();
+    code->interpreter_bridge = linker->IsQuickToInterpreterBridge(entry);
+    code->resolution_stub = linker->IsQuickResolutionStub(entry);
+    const art::OatDexFile* oat_dex = method->GetDexFile()->GetOatDexFile();
+    const art::OatFile* oat = oat_dex != nullptr ? oat_dex->GetOatFile() : nullptr;
+    code->oat_executable = oat != nullptr && oat->IsExecutable();
+    const auto* bytes = static_cast<const uint8_t*>(entry);
+    code->entry_in_oat = oat != nullptr && bytes >= oat->Begin() && bytes < oat->End();
+    if (code->entry_in_oat) {
+        const art::OatQuickMethodHeader* header = art::OatQuickMethodHeader::FromEntryPoint(entry);
+        code->header_matches = header->GetEntryPoint() == entry && header->GetCode() == bytes;
+        code->optimized = header->IsOptimized();
+        code->code_size = header->GetCodeSize();
+    }
+    return true;
+}
+
+bool AndroDosOpenOat(const char* odex, const char* dex_location, char* error, size_t error_size) {
+    std::string message;
+    std::unique_ptr<art::OatFile> file(art::OatFile::Open(/*zip_fd=*/-1, odex, odex, /*executable=*/false,
+                                                          /*low_4gb=*/false, dex_location, &message));
+    if (error != nullptr && error_size != 0) {
+        std::strncpy(error, message.c_str(), error_size - 1);
+        error[error_size - 1] = '\0';
+    }
+    return file != nullptr;
+}
+
+bool AndroDosStackUse(JNIEnv* env, AdrStackUse* use, bool clear) {
+    if (env == nullptr || use == nullptr) return false;
+    *use = {};
+    art::Thread* self = art::Thread::ForEnv(env);
+    const size_t reserved = art::GetStackOverflowReservedBytes(art::kRuntimeQuickCodeISA);
+    const size_t protected_bytes = art::Thread::GetStackOverflowProtectedSize();
+    // With the default stack end, the stack begins `reserved` bytes below it and the
+    // protected region lies directly below the beginning.
+    uint8_t* begin = self->GetStackEnd<art::kNativeStackType>() - reserved;
+    uint8_t* protected_begin = begin - protected_bytes;
+    use->protected_begin = reinterpret_cast<uint64_t>(protected_begin);
+    use->protected_bytes = protected_bytes;
+    use->reserved_bytes = reserved;
+    const auto stats = art::windows::CurrentStackCommitStats();
+    use->threads = stats.threads;
+    use->committed_bytes = stats.reserved_bytes_committed;
+    use->guard_bytes = stats.guard_bytes_released;
+    if (art::windows::SetStackRegionAccess(use->protected_begin, protected_bytes, true) != 0) return false;
+    volatile uint8_t marker = 0;
+    const uint8_t* limit = const_cast<const uint8_t*>(&marker) - 4096;
+    const uint8_t* lowest = nullptr;
+    for (const volatile uint8_t* cursor = protected_begin; cursor < limit; ++cursor) {
+        if (*cursor != 0) {
+            lowest = const_cast<const uint8_t*>(cursor);
+            break;
+        }
+    }
+    if (clear) {
+        // Below this frame's own reach: nothing on this thread uses it until the next call.
+        for (volatile uint8_t* cursor = protected_begin; cursor < limit; ++cursor) *cursor = 0;
+    }
+    const bool protected_again = art::windows::SetStackRegionAccess(use->protected_begin, protected_bytes, false) == 0;
+    use->lowest_touched = reinterpret_cast<uint64_t>(lowest != nullptr ? lowest : limit);
+    return protected_again;
+}

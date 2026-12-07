@@ -1,0 +1,184 @@
+diff --git a/art/runtime/oat/elf_file.cc b/art/runtime/oat/elf_file.cc
+--- a/art/runtime/oat/elf_file.cc
++++ b/art/runtime/oat/elf_file.cc
+@@ -728,6 +728,34 @@ bool ElfFileImpl<ElfTypes>::Load(bool executable,
+       return false;
+     }
+     if (program_header->p_filesz != 0u) {
++#ifdef _WIN32
++      // A6 M-a: the Windows MemMap backend maps no files at fixed addresses (its
++      // file views are also 64 KiB-aligned; ELF segments are 4 KiB-aligned). The
++      // segment is copied into the reservation instead: anonymous read-write pages
++      // first, then the segment's own protection (read-execute for .text, with an
++      // instruction-cache flush in the backend). Nothing of the file stays mapped.
++      MemMap segment = MemMap::MapAnonymous(file_location_.c_str(),
++                                            p_vaddr,
++                                            program_header->p_filesz,
++                                            PROT_READ | PROT_WRITE,
++                                            /*low_4gb=*/false,
++                                            /*reuse=*/true,  // implies MAP_FIXED
++                                            /*reservation=*/nullptr,
++                                            error_msg);
++      if (segment.IsValid() &&
++          !file_->PreadFully(segment.Begin(),
++                             program_header->p_filesz,
++                             start_ + program_header->p_offset)) {
++        *error_msg = StringPrintf("Failed to read ELF file segment %d from %s", i,
++                                  file_location_.c_str());
++        return false;
++      }
++      if (segment.IsValid() && prot != (PROT_READ | PROT_WRITE) && !segment.Protect(prot)) {
++        *error_msg = StringPrintf("Failed to protect ELF file segment %d from %s", i,
++                                  file_location_.c_str());
++        return false;
++      }
++#else
+       MemMap segment = MemMap::MapFileAtAddress(p_vaddr,
+                                                 program_header->p_filesz,
+                                                 prot,
+@@ -739,6 +767,7 @@ bool ElfFileImpl<ElfTypes>::Load(bool executable,
+                                                 /*reuse=*/true,  // implies MAP_FIXED
+                                                 /*reservation=*/nullptr,
+                                                 error_msg);
++#endif
+       if (!segment.IsValid()) {
+         *error_msg = StringPrintf("Failed to map ELF file segment %d from %s: %s",
+                                   i,
+diff --git a/art/runtime/runtime.cc b/art/runtime/runtime.cc
+--- a/art/runtime/runtime.cc
++++ b/art/runtime/runtime.cc
+@@ -1967,11 +1967,12 @@ bool Runtime::Init(RuntimeArgumentMap&& runtime_options_in) {
+ #endif  // ART_USE_RESTRICTED_MODE
+ 
+ #ifdef _WIN32
+-  // First Windows VM uses the switch interpreter with explicit Java checks.
+-  // Windows retains its moving stack guard; no managed implicit recovery yet.
++  // A6 M1: compiled x86-64 code relies on implicit null checks and probes the stack
++  // below RSP (ART_STACK_OVERFLOW_GAP_x86_64) on entry. The vectored handler turns
++  // those faults into NullPointerException and StackOverflowError; ART threads get
++  // committed stacks with a protected region (Thread::InstallImplicitProtection).
++  // Suspend checks stay explicit, as upstream on x86-64.
+   implicit_suspend_checks_ = false;
+-  implicit_null_checks_ = false;
+-  implicit_so_checks_ = false;
+ #endif
+   fault_manager.Init(!no_sig_chain_);
+   if (!no_sig_chain_) {
+diff --git a/art/runtime/thread.cc b/art/runtime/thread.cc
+--- a/art/runtime/thread.cc
++++ b/art/runtime/thread.cc
+@@ -776,7 +776,20 @@ template <StackType stack_type>
+ ATTRIBUTE_NO_SANITIZE_ADDRESS
+ void Thread::InstallImplicitProtection() {
+ #ifdef _WIN32
+-  LOG(FATAL) << "Implicit ART stack protection is unavailable on Windows";
++  // Windows grows a stack through a moving guard page, but compiled code probes
++  // GetStackOverflowReservedBytes() below RSP, past that page. Commit the stack from
++  // the protected region up, lower the TEB's StackLimit to match (exception dispatch
++  // rejects an RSP below it), and make the protected region inaccessible.
++  uint8_t* pregion = GetStackBegin<stack_type>() - GetStackOverflowProtectedSize();
++  VLOG(threads) << "installing stack protected region at " << std::hex <<
++        static_cast<void*>(pregion) << " to " <<
++        static_cast<void*>(pregion + GetStackOverflowProtectedSize() - 1);
++  const unsigned long error = windows::CommitStackForImplicitChecks(
++      reinterpret_cast<uintptr_t>(pregion), GetStackOverflowProtectedSize());
++  if (error != 0) {
++    LOG(FATAL) << "Unable to commit the thread stack and its protected region: Windows error "
++               << error;
++  }
+ #else
+   uint8_t* pregion = GetStackBegin<stack_type>() - GetStackOverflowProtectedSize();
+   // Page containing current top of stack.
+@@ -1455,13 +1468,6 @@ bool Thread::InitStack(uint8_t* read_stack_base, size_t read_stack_size, size_t
+ 
+   ResetDefaultStackEnd<stack_type>();
+ 
+-#ifdef _WIN32
+-  if (implicit_stack_check) {
+-    LOG(ERROR) << "Windows ART requires explicit stack overflow checks";
+-    return false;
+-  }
+-#endif
+-
+   // Install the protected region if we are doing implicit overflow checks.
+   if (implicit_stack_check) {
+     // The thread might have protected region at the bottom.  We need
+@@ -4823,9 +4829,16 @@ std::ostream& operator<<(std::ostream& os, const Thread& thread) {
+ template <StackType stack_type>
+ bool Thread::ProtectStack(bool fatal_on_error) {
+ #ifdef _WIN32
+-  errno = ENOTSUP;
+-  if (fatal_on_error) LOG(FATAL) << "Implicit ART stack protection is unavailable on Windows";
+-  return false;
++  // The stack is committed (InstallImplicitProtection); only the access changes.
++  void* pregion = GetStackBegin<stack_type>() - GetStackOverflowProtectedSize();
++  const unsigned long error = windows::SetStackRegionAccess(
++      reinterpret_cast<uintptr_t>(pregion), GetStackOverflowProtectedSize(), false);
++  if (error != 0 && fatal_on_error) {
++    LOG(ERROR) << "Unable to create protected region in stack for implicit overflow check: "
++               << "Windows error " << error;
++    exit(1);
++  }
++  return error == 0;
+ #else
+   void* pregion = GetStackBegin<stack_type>() - GetStackOverflowProtectedSize();
+   VLOG(threads) << "Protecting stack at " << pregion;
+@@ -4846,8 +4859,9 @@ bool Thread::ProtectStack(bool fatal_on_error) {
+ template <StackType stack_type>
+ bool Thread::UnprotectStack() {
+ #ifdef _WIN32
+-  errno = ENOTSUP;
+-  return false;
++  void* pregion = GetStackBegin<stack_type>() - GetStackOverflowProtectedSize();
++  return windows::SetStackRegionAccess(
++      reinterpret_cast<uintptr_t>(pregion), GetStackOverflowProtectedSize(), true) == 0;
+ #else
+   void* pregion = GetStackBegin<stack_type>() - GetStackOverflowProtectedSize();
+   VLOG(threads) << "Unprotecting stack at " << pregion;
+@@ -4856,8 +4870,7 @@ bool Thread::UnprotectStack() {
+ }
+ 
+ #ifdef _WIN32
+-// Other translation units retain calls behind runtime capability checks.
+-// Materialize the existing ENOTSUP implementations without protecting OS guards.
++// Used by the stack overflow throw path (common_throws.cc).
+ template bool Thread::ProtectStack<kNativeStackType>(bool);
+ template bool Thread::UnprotectStack<kNativeStackType>();
+ #endif
+diff --git a/art/runtime/vdex_file.cc b/art/runtime/vdex_file.cc
+--- a/art/runtime/vdex_file.cc
++++ b/art/runtime/vdex_file.cc
+@@ -116,6 +116,33 @@ std::unique_ptr<VdexFile> VdexFile::OpenAtAddress(uint8_t* mmap_addr,
+     return nullptr;
+   }
+   CHECK_IMPLIES(mmap_reuse, mmap_addr != nullptr);
++#ifdef _WIN32
++  if (mmap_reuse) {
++    // A6 M-a: an OAT file's vdex goes into the range its ELF loader has already mapped
++    // (the zero-filled dex segment). The Windows MemMap backend maps no files at fixed
++    // addresses, so the vdex is copied into that range, which the ELF file keeps owning.
++    const size_t mapped = RoundUp(vdex_length, MemMap::GetPageSize());
++    if (mapped > RoundUp(mmap_size, MemMap::GetPageSize()) ||
++        mprotect(mmap_addr, mapped, PROT_READ | PROT_WRITE) != 0) {
++      *error_msg = "Failed to open the reserved vdex range for " + vdex_filename;
++      return nullptr;
++    }
++    MemMap copy = MemMap::MapPlaceholder(vdex_filename.c_str(), mmap_addr, vdex_length);
++    File file(file_fd, /*check_usage=*/false);
++    const bool read = copy.IsValid() && file.PreadFully(copy.Begin(), vdex_length, start);
++    file.Release();  // The caller owns the descriptor.
++    if (!read) {
++      *error_msg = "Failed to read vdex file " + vdex_filename;
++      return nullptr;
++    }
++    std::unique_ptr<VdexFile> vdex(new VdexFile(std::move(copy)));
++    if (!vdex->IsValid()) {
++      *error_msg = "Vdex file is not valid";
++      return nullptr;
++    }
++    return vdex;
++  }
++#endif
+   // Start as PROT_WRITE so we can mprotect back to it if we want to.
+   MemMap mmap = MemMap::MapFileAtAddress(mmap_addr,
+                                          vdex_length,

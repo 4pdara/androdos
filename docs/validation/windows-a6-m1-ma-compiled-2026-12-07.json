@@ -1,0 +1,227 @@
+{
+  "run": 47775334967,
+  "commit": "ea5da77",
+  "workflow": ".github/workflows/art-compiler-windows.yml",
+  "date": "2026-12-07",
+  "step": "A6 M1 and M-a: a fixture compiled by dex2oat.exe on Windows is loaded by copy into the OAT reservation and runs as compiled code in the AppContainer, with implicit null and stack-overflow checks",
+  "earlier_runs": {
+    "47770991456": {
+      "commit": "09d0ee1",
+      "gap_bytes": 8192,
+      "result": "green on 2022 and 2025; overflow lowest stack write 3232 / 3584 bytes above the protected region (headroom field counts from its start)"
+    },
+    "47771777878": {
+      "commit": "8287d46",
+      "gap_bytes": 16384,
+      "result": "green on 2022 and 2025; lowest stack write 3168 / 11777 bytes above the protected region (stack bottom not zeroed)"
+    }
+  },
+  "runtime": {
+    "patch": "art/windows/vm/runtime-compiled.patch",
+    "patch_sha256": "915524bf7dc819b02fc9963b0877c85a6a9bce434bdeafb85d2852406192d038",
+    "loading": "ElfFileImpl::Load copies each PT_LOAD segment into the reservation (MapAnonymous at the segment address with reuse, pread, then Protect; RX for .text with FlushInstructionCache); VdexFile::OpenAtAddress copies the vdex into the range the ELF already mapped (mprotect RW, MapPlaceholder, pread). No fixed-address file view.",
+    "implicit_checks": {
+      "null": true,
+      "stack_overflow": true,
+      "suspend": false
+    },
+    "stack": "thread_platform.cpp CommitStackForImplicitChecks: commit reserved pages and drop PAGE_GUARD from the protected region to the stack end, set NT_TIB.StackLimit, protected region PAGE_NOACCESS",
+    "stack_overflow_gap_x86_64": 16384,
+    "thread_register_check": "OatFile refuses an ELF OAT without thread-register=windows-teb-tls-slot-63"
+  },
+  "fixture": {
+    "source": "samples/art-compiled/CompiledFixture.java",
+    "builder": "scripts/art-compiled-fixture.py (javac --release 8, pinned D8)",
+    "jar": {
+      "file": "compiled-fixture.jar",
+      "bytes": 2816,
+      "sha256": "b60afdb06007656143d4238279608fdd92f75b333a09e5f63d0cc00aeccf5b41"
+    }
+  },
+  "dex2oat": {
+    "arguments": [
+      "--dex-location=./<name>.jar",
+      "--class-loader-context=PCL[]",
+      "--compiler-filter=speed",
+      "--base=0x70000000",
+      "-Xbootclasspath and -Xbootclasspath-locations = the engine boot class path (boot/core-oj.jar ... boot/conscrypt.jar)",
+      "-Xmx256m",
+      "-Xusejit:false"
+    ],
+    "staged": {
+      "compiled-fixture.jar": {
+        "sha256": "b60afdb06007656143d4238279608fdd92f75b333a09e5f63d0cc00aeccf5b41",
+        "bytes": 2816
+      },
+      "oat/x86_64/compiled-fixture.odex": {
+        "sha256": "8be8f841f67325a5d3f4bf588717903e7aed61c323ed0704d1f65d159a9c9679",
+        "bytes": 19568
+      },
+      "oat/x86_64/keyless-fixture.odex": {
+        "sha256": "8fe318fd58b2841fa800f7f6e7b185695de5efe8e190e50870325d38f3452e99",
+        "bytes": 19568
+      }
+    },
+    "bit_identical_on_2022_and_2025": true,
+    "negative_control": "keyless-fixture.odex: same compilation with thread-register value rewritten to linux-gs-thread-pointer"
+  },
+  "code_gate": {
+    "code_bodies": 11,
+    "slot_loads": 35,
+    "instructions": 345,
+    "entrypoints_called": {
+      "pTestSuspend": 12,
+      "pAllocArrayResolved32": 1,
+      "pAllocObjectResolved": 1,
+      "pInitializeStaticStorage": 2,
+      "pResolveType": 5
+    },
+    "gnu_objdump_verify": "0 violations",
+    "entrypoint_abi": "every QuickEntryPoints setter takes an ART_RUNTIME_ABI (System V) function pointer; assembly stubs are System V"
+  },
+  "engine_test": {
+    "command": "AndroDos.Engine art-compiled-test RUNTIME COMPILED_DIR JAR_SHA ODEX_SHA KEYLESS_SHA",
+    "vm_options": "no -Xint; -Xusejit:false -Xnoimage-dex2oat",
+    "product_apps": "unchanged, -Xint",
+    "requires": "4 methods compiled (entry point in executable odex, OatQuickMethodHeader matches, optimized) and 4 reference methods on the interpreter bridge; checksum compiled == interpreted == C++ for 5 inputs; NPE caught; SOE depth > 1000; suspend rounds > 0; keyless odex refused; protected region untouched"
+  },
+  "hosts": {
+    "windows-2022": {
+      "windows": "Windows-2022Server-10.0.20348-SP0",
+      "image_version": "20261129.381.1",
+      "passed": true,
+      "proof": {
+        "passed": true,
+        "appcontainer": 1,
+        "sid_verified_by_parent": true,
+        "host_read": -5,
+        "peer_read": -5,
+        "unlisted_handle_exposed": 0,
+        "vm_created": 1,
+        "vm_destroyed": 1,
+        "compiled_methods": 4,
+        "reference_interpreted": 4,
+        "checksum_cases": 5,
+        "null_pointer_caught": 1,
+        "stack_overflow_depth": 153554,
+        "reference_overflow_depth": 655,
+        "keyless_refused": 1,
+        "compiled_odex_opened": 1,
+        "checksum_code_bytes": 423,
+        "suspend_rounds": 1484,
+        "protected_bytes": 4096,
+        "reserved_bytes": 16384,
+        "overflow_headroom_bytes": 7264,
+        "stack_threads": 6,
+        "stack_committed_bytes": 5603328,
+        "stack_guard_bytes": 221184
+      },
+      "checksums": [
+        "ANDRODOS_COMPILED_CHECKSUM n=1 compiled=8 interpreted=8 reference=8",
+        "ANDRODOS_COMPILED_CHECKSUM n=17 compiled=51661 interpreted=51661 reference=51661",
+        "ANDRODOS_COMPILED_CHECKSUM n=1000 compiled=252385248 interpreted=252385248 reference=252385248",
+        "ANDRODOS_COMPILED_CHECKSUM n=4096 compiled=2092956140 interpreted=2092956140 reference=2092956140",
+        "ANDRODOS_COMPILED_CHECKSUM n=65536 compiled=1336976226 interpreted=1336976226 reference=1336976226"
+      ],
+      "keyless_refusal": "In oat file './oat/x86_64/keyless-fixture.odex': oat file not compiled for the Windows TEB thread slot (thread-register: linux-gs-thread-pointer)",
+      "stack": "ANDRODOS_COMPILED_STACK depth=153554 earlier_use=912456 protected=4096 reserved=16384 headroom=7264 threads=6 committed=5603328 guard=221184",
+      "seconds": {
+        "dex2oat-compiled-fixture": 0.19,
+        "dex2oat-keyless-fixture": 0.12,
+        "codegen-probe": 0.06,
+        "code-gate": 0.2,
+        "art-compiled-test": 1.27
+      }
+    },
+    "windows-2025": {
+      "windows": "Windows-2025Server-10.0.26100-SP0",
+      "image_version": "20261129.326.1",
+      "passed": true,
+      "proof": {
+        "passed": true,
+        "appcontainer": 1,
+        "sid_verified_by_parent": true,
+        "host_read": -5,
+        "peer_read": -5,
+        "unlisted_handle_exposed": 0,
+        "vm_created": 1,
+        "vm_destroyed": 1,
+        "compiled_methods": 4,
+        "reference_interpreted": 4,
+        "checksum_cases": 5,
+        "null_pointer_caught": 1,
+        "stack_overflow_depth": 153494,
+        "reference_overflow_depth": 654,
+        "keyless_refused": 1,
+        "compiled_odex_opened": 1,
+        "checksum_code_bytes": 423,
+        "suspend_rounds": 933,
+        "protected_bytes": 4096,
+        "reserved_bytes": 16384,
+        "overflow_headroom_bytes": 15520,
+        "stack_threads": 6,
+        "stack_committed_bytes": 5603328,
+        "stack_guard_bytes": 221184
+      },
+      "checksums": [
+        "ANDRODOS_COMPILED_CHECKSUM n=1 compiled=8 interpreted=8 reference=8",
+        "ANDRODOS_COMPILED_CHECKSUM n=17 compiled=51661 interpreted=51661 reference=51661",
+        "ANDRODOS_COMPILED_CHECKSUM n=1000 compiled=252385248 interpreted=252385248 reference=252385248",
+        "ANDRODOS_COMPILED_CHECKSUM n=4096 compiled=2092956140 interpreted=2092956140 reference=2092956140",
+        "ANDRODOS_COMPILED_CHECKSUM n=65536 compiled=1336976226 interpreted=1336976226 reference=1336976226"
+      ],
+      "keyless_refusal": "In oat file './oat/x86_64/keyless-fixture.odex': oat file not compiled for the Windows TEB thread slot (thread-register: linux-gs-thread-pointer)",
+      "stack": "ANDRODOS_COMPILED_STACK depth=153494 earlier_use=909552 protected=4096 reserved=16384 headroom=15520 threads=6 committed=5603328 guard=221184",
+      "seconds": {
+        "dex2oat-compiled-fixture": 0.16,
+        "dex2oat-keyless-fixture": 0.09,
+        "codegen-probe": 0.06,
+        "code-gate": 0.17,
+        "art-compiled-test": 0.84
+      }
+    }
+  },
+  "art_dex_windows": {
+    "run": 47780250350,
+    "commit": "f031c0e",
+    "result": "build, resource-apk, windows-2022 and windows-2025 green",
+    "probes": "all (framework, resource, graphics, hwui, canvas, image, system_font, font, app); run-app with Markor and KeePassDroid passed",
+    "earlier": {
+      "47775801561": "ea5da77: failed on both hosts only in the fixture network check (example.com answered 403 to hosted runners); fixed on the parent branch",
+      "47779134788": "dc43b9e: resource-apk failed to compile the parent's first network-check fix; fixed on the parent at afe8dc9"
+    }
+  },
+  "open": [
+    "Windows 2022: in three runs the lowest write after a compiled StackOverflowError was 3.1 KiB above the protected region with an 8 or 16 KiB gap; in runs 47779139254 and 47780253557 it was 11.2 KiB, as on 2025. The protected region was untouched in every run",
+    "oatdump.exe not yet exercised",
+    "JNI stubs and @CriticalNative in compiled app code not run on Windows",
+    "JIT and boot image (M-b, M-c)"
+  ],
+  "final_runs": {
+    "commit": "f031c0e (branch merged with the parent at afe8dc9)",
+    "art-compiler-windows.yml": {
+      "run": 47780253557,
+      "result": "build, windows-2022, windows-2025 and verify green",
+      "windows-2022": {
+        "compiled_methods": 4,
+        "null_pointer_caught": 1,
+        "keyless_refused": 1,
+        "stack_overflow_depth": 153699,
+        "suspend_rounds": 1484,
+        "overflow_headroom_bytes": 15520
+      },
+      "windows-2025": {
+        "compiled_methods": 4,
+        "null_pointer_caught": 1,
+        "keyless_refused": 1,
+        "stack_overflow_depth": 153669,
+        "suspend_rounds": 874,
+        "overflow_headroom_bytes": 15520
+      }
+    },
+    "art-compiler-windows.yml (dc43b9e)": {
+      "run": 47779139254,
+      "result": "green on both hosts; windows-2022 headroom 15520"
+    }
+  }
+}

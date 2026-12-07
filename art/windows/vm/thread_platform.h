@@ -35,6 +35,22 @@ unsigned long EnsureExceptionStackReserve(size_t bytes, size_t* actual) noexcept
 
 // Query the calling thread without consuming or changing its moving guard page.
 unsigned long CurrentStackBounds(StackBounds* bounds) noexcept;
+
+// A6 M1: compiled code probes below RSP, past the moving guard page. Commit the
+// calling thread's stack from protected_begin up to its base, drop the guard
+// page, lower the TEB's StackLimit to protected_begin and make
+// [protected_begin, protected_begin + protected_size) inaccessible.
+unsigned long CommitStackForImplicitChecks(uintptr_t protected_begin, size_t protected_size) noexcept;
+// Protect (accessible = false) or open ART's protected region of a committed stack.
+unsigned long SetStackRegionAccess(uintptr_t begin, size_t size, bool accessible) noexcept;
+// Process totals of CommitStackForImplicitChecks: threads prepared, bytes that were
+// still reserved (not committed) and guard-page bytes made ordinary stack.
+struct StackCommitStats {
+    uint64_t threads;
+    uint64_t reserved_bytes_committed;
+    uint64_t guard_bytes_released;
+};
+StackCommitStats CurrentStackCommitStats() noexcept;
 // The pthread must remain alive throughout the query. The handle stays borrowed.
 unsigned long ThreadCpuNanoseconds(pthread_t thread, uint64_t* value) noexcept;
 }  // namespace art::windows
