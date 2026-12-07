@@ -844,6 +844,18 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
             set_acl(runtime / relative, user, {app}, false, false);
         }
     }
+    // The original bionic libm.so (built from AOSP source, compared bit for
+    // bit with Google's; art/framework/bionic-libm-inputs.lock.json): one
+    // fixed file, pinned by hash, where app libraries that need libm.so find
+    // it (/system/lib64/libm.so).
+    if (resource_probe && fs::is_regular_file(source / L"system/lib64/libm.so")) {
+        static const std::string libm_sha256 = "c58dcc43c272fe6cc01b83796a2d4c25792330cdb890fa2af1e9622624d336c2";
+        for (const auto& directory : {runtime / L"system", runtime / L"system/lib64"}) {
+            fs::create_directories(directory); set_acl(directory, user, {app}, false, true);
+        }
+        stage_palette_component(source / L"system/lib64/libm.so", runtime / L"system/lib64/libm.so", "original libm", 1024 * 1024, &libm_sha256);
+        set_acl(runtime / L"system/lib64/libm.so", user, {app}, false, false);
+    }
     return resource_probe;
 }
 #endif

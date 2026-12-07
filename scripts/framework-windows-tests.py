@@ -101,6 +101,7 @@ def stage_system_libm(system,bionic):
     comparison=report.get('google_comparison') or {}
     require(comparison.get('passed') is True,'libm.so lacks the passed comparison with Google\'s libm.so')
     data=(bionic/'libm.so').read_bytes();require(hashlib.sha256(data).hexdigest()==lock['output']['sha256'],'Changed libm.so')
+    require('"%s"'%lock['output']['sha256'] in (root/'engine/src/sandbox.cpp').read_text(),'The engine\'s libm.so pin differs from the lock')
     (system/'lib64').mkdir(parents=True,exist_ok=False);(system/'lib64/libm.so').write_bytes(data)
     return {'file':'system/lib64/libm.so','bytes':len(data),'sha256':lock['output']['sha256'],'google_comparison':{k:comparison.get(k) for k in ('passed','functions_tested','cases','unexplained_differences')}}
 
