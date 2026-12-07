@@ -1260,7 +1260,7 @@ jintArray compositor_read_window(JNIEnv* env,jclass,jobject surface_control) {
                 // A GPU window is read from what the desktop composed (its swap
                 // chain), which its own print path does not paint, after the
                 // presenter thread has presented.
-                const bool gpu=gpu_bridge.load()!=nullptr;
+                const bool gpu=gpu_bridge.load()!=nullptr;jint gpu_detail[3]{0,0,0};
                 for(int attempt=0;attempt<(gpu?180:60) && values[2]!=static_cast<jint>(frame->pixels.size());++attempt) {
                 if(attempt)Sleep(16);
                 // GPU: read only once the presenter has swapped every present
@@ -1269,9 +1269,9 @@ jintArray compositor_read_window(JNIEnv* env,jclass,jobject surface_control) {
                 // the window's frame did not change meanwhile. (Printing a GPU
                 // window can itself cause a paint, which presents the same frame
                 // again.)
-                std::shared_ptr<const Frame> presented_frame;
+                std::shared_ptr<const Frame> presented_frame;AndroDosGpuWindow* presenting=nullptr;
                 if(gpu) {
-                    AndroDosGpuWindow* presenting=nullptr;uint64_t queued=0;
+                    uint64_t queued=0;
                     {std::lock_guard<std::mutex> hold(painted_lock);for(auto& entry:painted)if(entry.window==window){presenting=entry.gpu;queued=entry.queued;presented_frame=entry.frame;}}
                     if(!presenting || !presented_frame || gpu_bridge.load()->presented(presenting)<queued)continue;
                     Sleep(50);
@@ -1283,7 +1283,32 @@ jintArray compositor_read_window(JNIEnv* env,jclass,jobject surface_control) {
                     std::shared_ptr<const Frame> shown;
                     {std::lock_guard<std::mutex> hold(painted_lock);for(auto& entry:painted)if(entry.window==window)shown=entry.frame;}
                     if(gpu && shown!=presented_frame)continue;
-                    if(shown && shown->width==frame->width && shown->height==frame->height) {
+                    if(gpu && shown && shown->width==frame->width && shown->height==frame->height) {
+                        // The desktop composes only the part of the client area
+                        // that is on the (virtual) screen: there the capture is
+                        // compared; the rest of the window (it keeps the display
+                        // size on a smaller desktop) is compared from what the
+                        // GPU drew into the swap chain's back buffer.
+                        POINT origin{0,0};ClientToScreen(window,&origin);
+                        const int sx=GetSystemMetrics(SM_XVIRTUALSCREEN),sy=GetSystemMetrics(SM_YVIRTUALSCREEN);
+                        const int ox=static_cast<int>(origin.x),oy=static_cast<int>(origin.y);
+                        const int left=std::max(0,sx-ox),top=std::max(0,sy-oy);
+                        const int right=std::min<int>(frame->width,sx+GetSystemMetrics(SM_CXVIRTUALSCREEN)-ox);
+                        const int bottom=std::min<int>(frame->height,sy+GetSystemMetrics(SM_CYVIRTUALSCREEN)-oy);
+                        std::vector<uint32_t> drawn(shown->pixels.size());
+                        const bool have_drawn=gpu_bridge.load()->readback(presenting,drawn.data(),frame->width,frame->height)!=0;
+                        const auto* read=static_cast<const uint32_t*>(bits);jint equal=0,desktop=0,desktop_equal=0,drawn_equal=0;
+                        for(int y=0;y<frame->height;++y)for(int x=0;x<frame->width;++x) {
+                            const size_t i=static_cast<size_t>(y)*frame->width+x;
+                            const bool on_desktop=x>=left && x<right && y>=top && y<bottom;
+                            const bool from_gpu=have_drawn && ((drawn[i]^shown->pixels[i])&0x00ffffff)==0;
+                            drawn_equal+=from_gpu?1:0;
+                            if(on_desktop){++desktop;const bool same=((read[i]^shown->pixels[i])&0x00ffffff)==0;desktop_equal+=same?1:0;equal+=same?1:0;}
+                            else equal+=from_gpu?1:0;
+                        }
+                        values[2]=desktop>0?equal:0;
+                        gpu_detail[0]=desktop_equal;gpu_detail[1]=desktop;gpu_detail[2]=drawn_equal;
+                    } else if(shown && shown->width==frame->width && shown->height==frame->height) {
                         const auto* read=static_cast<const uint32_t*>(bits);jint equal=0;
                         for(size_t i=0;i<shown->pixels.size();++i)if(((read[i]^shown->pixels[i])&0x00ffffff)==0)++equal;
                         values[2]=equal;
@@ -1291,7 +1316,8 @@ jintArray compositor_read_window(JNIEnv* env,jclass,jobject surface_control) {
                 }
                 }
                 SelectObject(memory,old);
-                if(gpu){std::fprintf(stderr,"ANDRODOS_GPU_WINDOW_READBACK=%d/%zu\n",values[2],frame->pixels.size());std::fflush(stderr);}
+                if(gpu){std::fprintf(stderr,"ANDRODOS_GPU_WINDOW_READBACK=%d/%zu desktop=%d/%d swapchain=%d/%zu\n",values[2],frame->pixels.size(),
+                    gpu_detail[0],gpu_detail[1],gpu_detail[2],frame->pixels.size());std::fflush(stderr);}
             }
             if(bitmap)DeleteObject(bitmap);
             if(memory)DeleteDC(memory);

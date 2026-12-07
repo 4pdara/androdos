@@ -128,6 +128,25 @@ HWND). Threads and handoff:
   paints nothing either, so the readback (`HostCompositor.readWindow`, now
   `PrintWindow` with `PW_RENDERFULLCONTENT` for GPU windows) can only match if
   the desktop composed the swap chain's pixels.
+- Before each present the presenter compares the window's client rectangle
+  (`GetClientRect`, which sends no message) with its surface and makes a new
+  surface if they differ: ANGLE's swap chain otherwise keeps the size the
+  window had when the surface was made (1028x749 on the hosted desktop before
+  the window takes the display size) and stretches until a swap notices.
+- `readWindow` for a GPU window reads only after the presenter has swapped
+  every present queued for the window (the last of them is of the window's
+  current frame) and the desktop had about 50 ms to compose it, and keeps the
+  reading only if the window's frame did not change meanwhile. Printing with
+  `PW_RENDERFULLCONTENT` can itself cause a paint, which presents the same
+  frame again; a changed frame (the cursor blinks) discards the reading. The
+  required result is unchanged: every pixel equal to the layer's frame. The
+  desktop composes only the part of the client area that is on the screen
+  (windows-2025's hosted desktop is smaller than the 1280x800 window: 1016x737
+  of it is visible); that part is compared from the desktop's composition, the
+  rest from what the GPU drew into the swap chain's back buffer for that
+  present (read with `glReadPixels` before the swap). Each reading is logged
+  as `all/total desktop=equal/visible swapchain=equal/total`, and the gate
+  requires all three complete and a non-empty visible part.
 - The presenter ends after the window thread (`AndroDosShutdownFrameworkWindows`).
 - If EGL cannot start, the window keeps the GDI presentation
   (`ANDRODOS_GPU_WINDOW=cpu-fallback`).

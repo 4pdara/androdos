@@ -31,7 +31,8 @@ static void install_gpu_bridge(HMODULE module) {
     bridge.presented=reinterpret_cast<decltype(bridge.presented)>(GetProcAddress(module,"AndroDosGpuWindowPresented"));
     bridge.destroy=reinterpret_cast<decltype(bridge.destroy)>(GetProcAddress(module,"AndroDosGpuWindowDestroy"));
     bridge.shutdown=reinterpret_cast<decltype(bridge.shutdown)>(GetProcAddress(module,"AndroDosGpuPresenterShutdown"));
-    const bool complete=bridge.create && bridge.present && bridge.repaint && bridge.presented && bridge.destroy && bridge.shutdown;
+    bridge.readback=reinterpret_cast<decltype(bridge.readback)>(GetProcAddress(module,"AndroDosGpuWindowReadback"));
+    const bool complete=bridge.create && bridge.present && bridge.repaint && bridge.presented && bridge.destroy && bridge.shutdown && bridge.readback;
     if(complete)AndroDosSetGpuBridge(&bridge);
     std::fputs(complete?"ANDRODOS_GPU_BRIDGE=installed\n":"ANDRODOS_GPU_FALLBACK=cpu-no-presenter\n",stderr);std::fflush(stderr);
 }

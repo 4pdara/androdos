@@ -7,5 +7,6 @@
 #include <cstdint>
 struct AndroDosGpuWindow;
 struct AndroDosGpuBridge{AndroDosGpuWindow* (*create)(HWND);int (*present)(AndroDosGpuWindow*,const uint32_t*,int,int,int);
-    void (*repaint)(AndroDosGpuWindow*);uint64_t (*presented)(AndroDosGpuWindow*);void (*destroy)(AndroDosGpuWindow*);void (*shutdown)();};
+    void (*repaint)(AndroDosGpuWindow*);uint64_t (*presented)(AndroDosGpuWindow*);void (*destroy)(AndroDosGpuWindow*);void (*shutdown)();
+    int (*readback)(AndroDosGpuWindow*,uint32_t*,int,int);};
 void AndroDosSetGpuBridge(const AndroDosGpuBridge*);

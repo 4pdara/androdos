@@ -560,7 +560,13 @@ def main():
                 require('ANDRODOS_GPU_BRIDGE=installed' in proc.stderr and 'ANDRODOS_GPU_FALLBACK' not in proc.stderr and 'ANDRODOS_GPU_WINDOW=cpu-fallback' not in proc.stderr,'GPU presentation fell back to the CPU path')
                 require(gpu_window['presenter'] and gpu_window['presenter'].startswith('d3d11-warp|Microsoft Basic Render Driver'),'GPU presenter not on D3D11 WARP')
                 require('ANDRODOS_GPU_WINDOW_SURFACE=created' in proc.stderr and 'ANDRODOS_GPU_WINDOW_PRESENT_SIZE=' in proc.stderr,'No EGL window surface presented')
-                require(readbacks and all(r.split('/')[0]==r.split('/')[1] for r in readbacks),'GPU-presented window pixels differ from the frame')
+                # Each reading: all/total, the part on the desktop as composed
+                # (PW_RENDERFULLCONTENT) and the whole back buffer the GPU drew.
+                def complete(reading):
+                    parts=dict(p.split('=',1) for p in reading.split()[1:]);total=reading.split()[0].split('/')
+                    desktop=parts['desktop'].split('/');swapchain=parts['swapchain'].split('/')
+                    return total[0]==total[1] and desktop[0]==desktop[1] and int(desktop[1])>0 and swapchain[0]==swapchain[1]==total[1]
+                require(readbacks and all(complete(r) for r in readbacks),'GPU-presented window pixels differ from the frame')
                 require('ANDRODOS_GPU_SWAP_ERROR' not in proc.stderr and 'ANDRODOS_GPU_WINDOW_SURFACE_ERROR' not in proc.stderr,'EGL presentation error')
                 require(gpu_window.get('gpu-window-first-frame.bmp')==window.get('window-first-frame.bmp'),'The GPU run drew a different first frame than the CPU run')
                 gpu_proof=json.loads(proc.stdout)

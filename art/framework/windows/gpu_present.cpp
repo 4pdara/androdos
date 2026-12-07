@@ -41,6 +41,9 @@ struct AndroDosGpuWindow {
     bool failed=false;
     std::vector<uint32_t> last;int last_width=0,last_height=0;  // presenter thread only
     std::atomic<uint64_t> presented{0};int presented_width=0,presented_height=0;  // presenter thread only
+    // What the GPU drew into the window surface's back buffer for the last
+    // present (read before the swap), top-down 32-bit BGRA, for readWindow.
+    std::mutex readback_lock;std::vector<uint32_t> readback;int readback_width=0,readback_height=0;
 };
 namespace {
 using namespace androdos_gpu;
@@ -106,7 +109,23 @@ bool present(Presenter& p,AndroDosGpuWindow& w) {
     auto* canvas=surface->getCanvas();canvas->clear(SK_ColorWHITE);
     SkPaint copy;copy.setBlendMode(SkBlendMode::kSrc);
     canvas->drawImage(image,0,0,SkSamplingOptions(),&copy);
-    p.gr->flushAndSubmit(surface.get(),GrSyncCpu::kNo);surface.reset();
+    p.gr->flushAndSubmit(surface.get(),GrSyncCpu::kYes);surface.reset();
+    {
+        // glReadPixels of the default framebuffer: rows bottom-up, RGBA.
+        using BindFramebuffer=void (*)(unsigned,unsigned);using PixelStore=void (*)(unsigned,int);
+        using ReadPixels=void (*)(int,int,int,int,unsigned,unsigned,void*);
+        static const auto bind=reinterpret_cast<BindFramebuffer>(gl_proc(&p.egl,"glBindFramebuffer"));
+        static const auto store=reinterpret_cast<PixelStore>(gl_proc(&p.egl,"glPixelStorei"));
+        static const auto read=reinterpret_cast<ReadPixels>(gl_proc(&p.egl,"glReadPixels"));
+        std::vector<uint32_t> rgba(static_cast<size_t>(width)*height),bgra(rgba.size());
+        bind(0x8D40,0);store(0x0D02,0);store(0x0D05,4);read(0,0,width,height,0x1908,0x1401,rgba.data());
+        p.gr->resetContext();
+        for(int row=0;row<height;++row)for(int col=0;col<width;++col) {
+            const uint32_t c=rgba[static_cast<size_t>(height-1-row)*width+col];  // bytes R,G,B,A
+            bgra[static_cast<size_t>(row)*width+col]=(c&0xFF00FF00u)|((c&0xFF)<<16)|((c>>16)&0xFF);
+        }
+        std::lock_guard<std::mutex> hold(w.readback_lock);w.readback=std::move(bgra);w.readback_width=width;w.readback_height=height;
+    }
     if(!p.egl.swapBuffers(p.display,w.surface)){std::fprintf(stderr,"ANDRODOS_GPU_SWAP_ERROR=0x%x\n",p.egl.getError());w.failed=true;return false;}
     if(w.presented.fetch_add(1)==0 || width!=w.presented_width || height!=w.presented_height) {
         std::fprintf(stderr,"ANDRODOS_GPU_WINDOW_PRESENT_SIZE=%dx%d frame=%dx%d\n",width,height,w.last_width,w.last_height);std::fflush(stderr);
@@ -194,6 +213,14 @@ extern "C" __declspec(dllexport) void AndroDosGpuWindowRepaint(AndroDosGpuWindow
     if(!w)return;Task task;task.kind=Task::Repaint;task.window=w;queue(std::move(task));
 }
 extern "C" __declspec(dllexport) uint64_t AndroDosGpuWindowPresented(AndroDosGpuWindow* w){return w?w->presented.load():0;}
+// Any thread: copies what the GPU drew for the last present (top-down BGRA,
+// the window surface's size) into out when it is width x height.
+extern "C" __declspec(dllexport) int AndroDosGpuWindowReadback(AndroDosGpuWindow* w,uint32_t* out,int width,int height) {
+    if(!w || !out)return 0;
+    std::lock_guard<std::mutex> hold(w->readback_lock);
+    if(w->readback_width!=width || w->readback_height!=height || w->readback.empty())return 0;
+    std::memcpy(out,w->readback.data(),w->readback.size()*4);return 1;
+}
 // Window thread, before the HWND is destroyed: the presenter releases the
 // window surface; messages sent to this thread meanwhile are handled.
 extern "C" __declspec(dllexport) void AndroDosGpuWindowDestroy(AndroDosGpuWindow* w) {
