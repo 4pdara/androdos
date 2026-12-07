@@ -169,9 +169,9 @@ def run(app,engine,runtime,framework,out,ui):
     record['native_ok']=not record['native_failures'] and all(any(l.startswith('ANDRODOS_APP_NATIVE loaded %s '%name) and ' stubbed=0' in l for l in record['native_loaded'])
         for name in app.get('native_expect',[]))
     # A6 M-c: with the boot image, ART's JIT compiled the app's own methods (their
-    # entry point is JIT code) in its runs; how many per run.
+    # entry point is JIT code) in every run; how many per run.
     record['jit_app_methods']=[(r.get('jit') or {}).get('app_methods',0) for r in record['runs']]
-    record['jit_ok']=not (Path(runtime)/'boot/boot-image.sha256').is_file() or any(n>0 for n in record['jit_app_methods'])
+    record['jit_ok']=not (Path(runtime)/'boot/boot-image.sha256').is_file() or all(n>0 for n in record['jit_app_methods'])
     record['passed']=bool(record['runs'] and all(r['passed'] for r in record['runs']) and record.get('files_ok') and record['native_ok'] and record['jit_ok'])
     record['required']=app.get('required',True)
     return record
