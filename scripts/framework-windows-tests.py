@@ -110,6 +110,28 @@ def delete_app_profile(name):
     userenv=ctypes.WinDLL('userenv');userenv.DeleteAppContainerProfile.argtypes=[ctypes.c_wchar_p];userenv.DeleteAppContainerProfile.restype=ctypes.c_long
     return userenv.DeleteAppContainerProfile(name)
 
+def keystore_files(directory,app_id):
+    """The host keystore's files after a run: the master key is a DPAPI blob
+    (CRYPTPROTECT version 1, provider df9d8cd0-1501-11d1-8c7a-00c04fc297eb),
+    the key store is AES-GCM sealed (no alias in clear). This process (the same
+    Windows user) also unprotects the master key, recording only its length."""
+    master=directory/'androdos-master.key';keys=directory/'androdos-keys.bin'
+    row={'master_bytes':master.stat().st_size if master.exists() else None,'keys_bytes':keys.stat().st_size if keys.exists() else None}
+    m=master.read_bytes() if master.exists() else b'';k=keys.read_bytes() if keys.exists() else b''
+    provider=bytes.fromhex('d08c9ddf0115d1118c7a00c04fc297eb')
+    row['master_dpapi']=m[:8]==b'ADKM\x01\x01\x00\x00' and m[8:12]==b'\x01\x00\x00\x00' and m[12:28]==provider
+    row['keys_sealed']=k[:8]==b'ADKS\x01\x01\x00\x00' and len(k)>36 and b'fixture-aes' not in k and b'fixture-ec' not in k and b'PRIVATE' not in k
+    try:
+        class Blob(ctypes.Structure):_fields_=[('cbData',ctypes.c_uint32),('pbData',ctypes.POINTER(ctypes.c_char))]
+        def blob(data):
+            buffer=ctypes.create_string_buffer(data,len(data));return Blob(len(data),ctypes.cast(buffer,ctypes.POINTER(ctypes.c_char))),buffer
+        crypt32=ctypes.WinDLL('crypt32.dll');source,keep1=blob(m[8:]);salt,keep2=blob(('AndroDos keystore '+app_id).encode());plain=Blob()
+        if crypt32.CryptUnprotectData(ctypes.byref(source),None,ctypes.byref(salt),None,None,1,ctypes.byref(plain)):
+            row['master_unprotected_bytes']=plain.cbData;ctypes.memset(plain.pbData,0,plain.cbData);ctypes.windll.kernel32.LocalFree(plain.pbData)
+        else:row['master_unprotect_error']=ctypes.GetLastError()
+    except Exception as error:row['master_unprotect_error']=str(error)
+    return row
+
 def product_run(engine,runtime,apk,framework,out):
     """A3 product run: run-app runs the signed fixture APK interactively in its
     own persistent AppContainer profile and data directory. Three separate
@@ -130,7 +152,8 @@ def product_run(engine,runtime,apk,framework,out):
             # runs 2 and 3 are granted it (--internet). The app records what
             # its own network check got in network.txt.
             internet=number>1;network=files/'network.txt'
-            for stale in [network,files/'paths.txt',files/'network-progress.txt',files/'native.txt',files/'native-cpp.txt',files/'native-math.txt',files/'alarm.txt']:
+            keystore=files/'keystore.txt'
+            for stale in [network,files/'paths.txt',files/'network-progress.txt',files/'native.txt',files/'native-cpp.txt',files/'native-math.txt',files/'alarm.txt',keystore,files/'keystore-progress.txt']:
                 if stale.exists():stale.unlink()
             started=time.time()
             # The fixture's runs keep JNI checking on (CheckJNI caught the
@@ -157,6 +180,10 @@ def product_run(engine,runtime,apk,framework,out):
                 end=time.time()+90
                 while time.time()<end and not network.exists():time.sleep(0.5)
                 time.sleep(0.5);record['network']=network.read_text(encoding='utf-8',errors='replace') if network.exists() else None
+                # AndroidKeyStore (keystore.txt): written once all its checks ran.
+                end=time.time()+90
+                while time.time()<end and not keystore.exists():time.sleep(0.5)
+                time.sleep(0.5)
                 ui.close(h);proc.wait(timeout=180)
             except Exception as error:
                 # Keep what the engine reported (exit status, log) for the
@@ -178,6 +205,9 @@ def product_run(engine,runtime,apk,framework,out):
             # The C math library: the original bionic libm.so, exact bits.
             math_result=files/'native-math.txt';record['native_math']=math_result.read_text(encoding='utf-8',errors='replace') if math_result.exists() else None
             progress=files/'network-progress.txt';record['network_progress']=progress.read_text(encoding='utf-8',errors='replace') if progress.exists() else None
+            # AndroidKeyStore through the original provider and the host keystore.
+            record['keystore']=keystore.read_text(encoding='utf-8',errors='replace') if keystore.exists() else None
+            keystore_progress=files/'keystore-progress.txt';record['keystore_progress']=keystore_progress.read_text(encoding='utf-8',errors='replace') if keystore_progress.exists() else None
             stderr=output.get('stderr','');(out/('product-run-%d.stderr.log'%number)).write_text(stderr,encoding='utf-8')
             if failure:
                 record['failure']=str(failure);record['stdout']=output.get('stdout','')[-4000:];record['stderr_tail']=stderr[-6000:]
@@ -203,6 +233,19 @@ def product_run(engine,runtime,apk,framework,out):
             require(record['native_cpp']=='sorted=19 total=60 caught=\u05e9\u05dc\u05d5\u05dd',
                 'run %d: the app\'s C++ library did not run as built: %r'%(number,record['native_cpp']))
             require(record['alarm']=='alarm=true main=true same=true creator=true','run %d: the alarm did not reach the app\'s receiver: %r'%(number,record['alarm']))
+            # AndroidKeyStore (art/framework/KEYSTORE-HOST.md): run 1 generates
+            # an AES-GCM key and an EC P-256 key pair and seals a text with
+            # them; runs 2 and 3 (the latter after the restart simulation) must
+            # find the same keys and open run 1's ciphertext and signature.
+            # Every run checks the refusals (sign with an encrypt-only key, a
+            # changed GCM tag, a caller IV, keys needing user authentication),
+            # KeyInfo (software, never secure hardware), the self-signed
+            # certificate, HMAC, AES-CBC/CTR, RSA (PKCS#1, PSS, OAEP) and ECDH.
+            expected_keystore=('aes=ok ec=ok aliases=2 persisted=%s sign-refused=ok bad-tag=ok caller-iv-refused=ok auth-refused=ok '
+                'keyinfo=ok cert=ok hmac=ok aes-cbc=ok aes-ctr=ok rsa=ok ecdh=ok')%('true' if number>1 else 'false')
+            record['keystore_files']=keystore_files(root/app_id/'first/misc/keystore',app_id)
+            require(record['keystore']==expected_keystore,'run %d: AndroidKeyStore result differs: %r (progress %r)'%(number,record['keystore'],record['keystore_progress']))
+            require(record['keystore_files']['master_dpapi'] and record['keystore_files']['keys_sealed'],'run %d: keystore files not protected as required: %r'%(number,record['keystore_files']))
             require(record['native_math']==FIXTURE_MATH,'run %d: libm results differ from Google\'s libm.so: %r'%(number,record['native_math']))
             libm=[l for l in record['lines'] if l.startswith('ANDRODOS_APP_NATIVE loaded libm.so ')]
             require(libm and all(' stubbed=0' in l for l in libm),'run %d: the original libm.so was not loaded cleanly: %r'%(number,libm))

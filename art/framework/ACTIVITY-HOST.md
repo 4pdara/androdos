@@ -300,6 +300,12 @@ those runs this section read "implemented, not yet qualified on Windows".
   receivers. Service pending intents are refused loudly (no services yet).
   The fixture requires `alarm=true main=true same=true creator=true`
   (run 47739414800, both hosts).
+- **AndroidKeyStore.** `HostKeystore` serves keystore2
+  (`android.system.keystore2.IKeystoreService/default`) to the original
+  AndroidKeyStore provider: per-app software keys (AES, HMAC, EC, RSA) with
+  KeyMint's checks, stored under `/data/misc/keystore` sealed with a DPAPI
+  protected master key; `gatekeeper` and `auth` say nothing can authenticate
+  the user. Details, limits and the test: `KEYSTORE-HOST.md`.
 - **Process end.** Android kills a finished app's process; run-app does the
   same when non-daemon threads are still running after the app closed
   (`threads_left` in the proof). The fixture's runs require none left and

@@ -150,6 +150,7 @@ def main():
                     ('vm/framework_parcel.cpp',REPO/'art/windows/java/framework_parcel.cpp',native_flags),
                     ('vm/framework_motion.cpp',REPO/'art/windows/java/framework_motion.cpp',native_flags),
                     ('vm/framework_keys.cpp',REPO/'art/windows/java/framework_keys.cpp',native_flags),
+                    ('vm/framework_keystore.cpp',REPO/'art/windows/java/framework_keystore.cpp',native_flags),
                     ('vm/framework_velocity.cpp',REPO/'art/windows/java/framework_velocity.cpp',native_flags),
                     ('vm/framework_fileobserver.cpp',REPO/'art/windows/java/framework_fileobserver.cpp',native_flags),
                     ('vm/framework_input.cpp',REPO/'art/windows/java/framework_input.cpp',native_flags),

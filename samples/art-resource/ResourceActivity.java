@@ -119,6 +119,21 @@ public final class ResourceActivity extends android.app.Activity {
         }, "native-check");
         nativeCheck.setDaemon(true);
         nativeCheck.start();
+        // AndroidKeyStore through the original provider: keys made in the
+        // first run must still work in the later ones (keystore.txt).
+        Thread keystoreCheck = new Thread(new Runnable() {
+            @Override public void run() {
+                String result;
+                try {
+                    result = KeystoreProbe.run(getFilesDir());
+                } catch (Throwable t) {
+                    result = "error=" + t.getClass().getName() + ": " + t.getMessage();
+                }
+                KeystoreProbe.write(getFilesDir(), result);
+            }
+        }, "keystore-check");
+        keystoreCheck.setDaemon(true);
+        keystoreCheck.start();
         // A7: the network as an app sees it, written to a private file: DNS
         // through InetAddress, a TCP connection through java.net.Socket, then
         // HTTPS through HttpsURLConnection (TLS and certificate checks).
