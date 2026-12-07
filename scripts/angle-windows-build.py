@@ -104,7 +104,16 @@ def main():
         custom_deps = {name: None for name in lock['skipped_dependencies']}
         (angle / '.gclient').write_text('solutions = ' + repr([{'name': '.', 'url': lock['angle']['url'], 'deps_file': 'DEPS', 'managed': False,
                                                                'custom_deps': custom_deps, 'custom_vars': {}}]) + "\ntarget_os = ['win']\n")
-        run('gclient sync --no-history --shallow --jobs 8 --force', angle, env, log, 5400)
+        # depot_tools' gsutil lock can race between parallel GCS downloads on
+        # Windows; a failed parallel sync is completed by serial passes.
+        for attempt, jobs in enumerate([8, 1, 1]):
+            try:
+                run(f'gclient sync --no-history --shallow --jobs {jobs} --force', angle, env, log, 5400)
+                break
+            except RuntimeError:
+                if attempt == 2:
+                    raise
+        report['gclient_sync_attempts'] = attempt + 1
         report['gclient_revinfo'] = capture('gclient revinfo', angle, env).splitlines()
         kits, sdk = newest_sdk()
         report['windows_sdk'] = sdk
