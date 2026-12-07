@@ -40,7 +40,7 @@ struct AndroDosGpuWindow {
     EGLSurface surface=EGL_NO_SURFACE;
     bool failed=false;
     std::vector<uint32_t> last;int last_width=0,last_height=0;  // presenter thread only
-    std::atomic<uint64_t> presented{0};
+    std::atomic<uint64_t> presented{0};int presented_width=0,presented_height=0;  // presenter thread only
 };
 namespace {
 using namespace androdos_gpu;
@@ -82,6 +82,18 @@ bool present(Presenter& p,AndroDosGpuWindow& w) {
     if(w.failed || w.surface==EGL_NO_SURFACE || w.last.empty())return false;
     if(!p.egl.makeCurrent(p.display,w.surface,w.surface,p.context)){w.failed=true;return false;}
     EGLint width=0,height=0;p.egl.querySurface(p.display,w.surface,EGL_WIDTH,&width);p.egl.querySurface(p.display,w.surface,EGL_HEIGHT,&height);
+    // The swap chain keeps the client size it was made with until a swap
+    // notices the change (and that swap is stretched): a window whose client
+    // area changed gets a new surface first. GetClientRect sends no message.
+    RECT client{};
+    if(GetClientRect(w.window,&client) && client.right>0 && client.bottom>0 && (client.right!=width || client.bottom!=height)) {
+        p.egl.makeCurrent(p.display,p.idle,p.idle,p.context);
+        p.egl.destroySurface(p.display,w.surface);
+        const EGLint attributes[]={EGL_NONE};
+        w.surface=p.egl.createWindowSurface(p.display,p.config,reinterpret_cast<EGLNativeWindowType>(w.window),attributes);
+        if(w.surface==EGL_NO_SURFACE || !p.egl.makeCurrent(p.display,w.surface,w.surface,p.context)){w.failed=true;return false;}
+        p.egl.querySurface(p.display,w.surface,EGL_WIDTH,&width);p.egl.querySurface(p.display,w.surface,EGL_HEIGHT,&height);
+    }
     if(width<=0 || height<=0)return false;
     p.gr->resetContext();
     const GrGLFramebufferInfo framebuffer{0,0x8058 /*GL_RGBA8*/};
@@ -96,7 +108,10 @@ bool present(Presenter& p,AndroDosGpuWindow& w) {
     canvas->drawImage(image,0,0,SkSamplingOptions(),&copy);
     p.gr->flushAndSubmit(surface.get(),GrSyncCpu::kNo);surface.reset();
     if(!p.egl.swapBuffers(p.display,w.surface)){std::fprintf(stderr,"ANDRODOS_GPU_SWAP_ERROR=0x%x\n",p.egl.getError());w.failed=true;return false;}
-    if(w.presented.fetch_add(1)==0){std::fprintf(stderr,"ANDRODOS_GPU_WINDOW_FIRST_PRESENT=%dx%d frame=%dx%d\n",width,height,w.last_width,w.last_height);std::fflush(stderr);}
+    if(w.presented.fetch_add(1)==0 || width!=w.presented_width || height!=w.presented_height) {
+        std::fprintf(stderr,"ANDRODOS_GPU_WINDOW_PRESENT_SIZE=%dx%d frame=%dx%d\n",width,height,w.last_width,w.last_height);std::fflush(stderr);
+        w.presented_width=width;w.presented_height=height;
+    }
     return true;
 }
 DWORD WINAPI presenter_main(void*) {

@@ -559,7 +559,7 @@ def main():
                     require('ANDRODOS_ACTIVITY_STAGE='+marker in proc.stderr,'Missing GPU window host stage: '+marker)
                 require('ANDRODOS_GPU_BRIDGE=installed' in proc.stderr and 'ANDRODOS_GPU_FALLBACK' not in proc.stderr and 'ANDRODOS_GPU_WINDOW=cpu-fallback' not in proc.stderr,'GPU presentation fell back to the CPU path')
                 require(gpu_window['presenter'] and gpu_window['presenter'].startswith('d3d11-warp|Microsoft Basic Render Driver'),'GPU presenter not on D3D11 WARP')
-                require('ANDRODOS_GPU_WINDOW_SURFACE=created' in proc.stderr and 'ANDRODOS_GPU_WINDOW_FIRST_PRESENT=' in proc.stderr,'No EGL window surface presented')
+                require('ANDRODOS_GPU_WINDOW_SURFACE=created' in proc.stderr and 'ANDRODOS_GPU_WINDOW_PRESENT_SIZE=' in proc.stderr,'No EGL window surface presented')
                 require(readbacks and all(r.split('/')[0]==r.split('/')[1] for r in readbacks),'GPU-presented window pixels differ from the frame')
                 require('ANDRODOS_GPU_SWAP_ERROR' not in proc.stderr and 'ANDRODOS_GPU_WINDOW_SURFACE_ERROR' not in proc.stderr,'EGL presentation error')
                 require(gpu_window.get('gpu-window-first-frame.bmp')==window.get('window-first-frame.bmp'),'The GPU run drew a different first frame than the CPU run')
