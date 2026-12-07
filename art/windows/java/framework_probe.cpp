@@ -170,7 +170,11 @@ extern "C" __declspec(dllexport) int AndroDosArtVmFrameworkProbe(
     AndroDosShutdownFrameworkQueues();
     shutdown_hwui_gpu();
     AndroDosShutdownFrameworkWindows();
-    if(AndroDosHardwareRendererInstalled()){std::fputs("ANDRODOS_GPU_HWUI_SHUTDOWN=windows-closed\n",stderr);std::fflush(stderr);}
+    if(AndroDosHardwareRendererInstalled()) {
+        // HWUI's RenderThread and worker pool stay: the process ends after the report.
+        stats->renderer_threads=1;
+        std::fputs("ANDRODOS_GPU_HWUI_SHUTDOWN=windows-closed\n",stderr);std::fflush(stderr);
+    }
     JavaVM* found=nullptr;jsize count=-1;REQUIRE_PROBE(JNI_GetCreatedJavaVMs(&found,1,&count)==JNI_OK && count==0);
     return 0;
 #undef REQUIRE_PROBE
@@ -278,7 +282,11 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
     AndroDosShutdownFrameworkQueues();
     shutdown_hwui_gpu();
     AndroDosShutdownFrameworkWindows();
-    if(AndroDosHardwareRendererInstalled()){std::fputs("ANDRODOS_GPU_HWUI_SHUTDOWN=windows-closed\n",stderr);std::fflush(stderr);}
+    if(AndroDosHardwareRendererInstalled()) {
+        // HWUI's RenderThread and worker pool stay: the process ends after the report.
+        stats->renderer_threads=1;
+        std::fputs("ANDRODOS_GPU_HWUI_SHUTDOWN=windows-closed\n",stderr);std::fflush(stderr);
+    }
     return 0;
 #undef REQUIRE_APP
 }

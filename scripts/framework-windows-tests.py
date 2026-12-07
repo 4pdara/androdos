@@ -452,13 +452,13 @@ def main():
             result['angle']={'commit':angle_report['angle']['commit'],'build_report_sha256':sha(angle/'report.json'),'libEGL.dll':outputs['libEGL.dll'],'libGLESv2.dll':outputs['libGLESv2.dll']};save()
         else:require(not (native/'runtime/libEGL.dll').exists() and not (native/'runtime/libGLESv2.dll').exists(),'Unverified ANGLE in runtime bundle')
         class Stats(ctypes.Structure):
-            _fields_=[(n,ctypes.c_uint64) for n in ['version','appcontainer','vm_created','activity_class_resolved','apk_class_resolved','activity_constructed','lifecycle_called','ui_verified','vm_destroyed','failure_line','threads_left']]
+            _fields_=[(n,ctypes.c_uint64) for n in ['version','appcontainer','vm_created','activity_class_resolved','apk_class_resolved','activity_constructed','lifecycle_called','ui_verified','vm_destroyed','failure_line','threads_left','renderer_threads']]
         library=ctypes.WinDLL(str(native/'runtime/AndroDosArtVm.dll'),winmode=0x100|0x800)
         entry=library.AndroDosArtVmFrameworkProbe;entry.argtypes=[ctypes.c_char_p,ctypes.c_char_p,ctypes.POINTER(Stats)];entry.restype=ctypes.c_int
-        stats=Stats();stats.version=2;status=entry(b'unused',b'unused',ctypes.byref(stats))
+        stats=Stats();stats.version=3;status=entry(b'unused',b'unused',ctypes.byref(stats))
         require(status!=0 and stats.appcontainer==stats.vm_created==stats.activity_constructed==0,'Ordinary-token Framework entry admitted a VM')
         product=library.AndroDosArtVmRunApp;product.argtypes=[ctypes.c_char_p,ctypes.c_char_p,ctypes.POINTER(Stats)];product.restype=ctypes.c_int
-        stats=Stats();stats.version=2;status=product(b'unused',b'unused',ctypes.byref(stats))
+        stats=Stats();stats.version=3;status=product(b'unused',b'unused',ctypes.byref(stats))
         require(status!=0 and stats.appcontainer==stats.vm_created==0,'Ordinary-token product run entry admitted a VM')
         result['cases'].append({'case':'ordinary-token-dll-rejected','passed':True});save()
         args=[str(engine),'art-activity-probe',str(native/'runtime'),str(apk),sha(apk),str(f),sha(f)]

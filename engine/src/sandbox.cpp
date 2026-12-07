@@ -467,7 +467,7 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
         // run-app over an app that left threads running: the VM is still up
         // and the process ends right after the report (as Android kills a
         // finished app's process), so its ICU data stays mapped until then.
-        if (report.framework.threads_left == 0) {
+        if (report.framework.threads_left == 0 && report.framework.renderer_threads == 0) {
             cleanup_icu();
             require(UnmapViewOfFile(icu_data) != FALSE, "Release ICU data after VM shutdown");
         } else {
