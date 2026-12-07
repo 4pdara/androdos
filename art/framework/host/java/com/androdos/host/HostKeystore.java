@@ -94,7 +94,20 @@ final class HostKeystore extends IKeystoreService.Default {
     private final Binder binder = new Binder(IKeystoreService.DESCRIPTOR);
     private final byte[] entropy;
     private final HostKeystoreSecurityLevel level;
-    private final SecureRandom random = new SecureRandom();
+    // Made on first use: the providers the app process starts with may not
+    // offer SecureRandom (the hosted profile, before Conscrypt loads), and
+    // registering the keystore must not fail the app; only its use does.
+    private final Object randomLock = new Object();
+    private SecureRandom random;
+
+    private SecureRandom random() {
+        synchronized (randomLock) {
+            if (random == null) {
+                random = new SecureRandom();
+            }
+            return random;
+        }
+    }
     private final TreeMap<String, Entry> aliases = new TreeMap<String, Entry>();
     private final Map<Long, Entry> ids = new HashMap<Long, Entry>();
     private boolean loaded;
@@ -286,7 +299,7 @@ final class HostKeystore extends IKeystoreService.Default {
         }
         Entry e = new Entry();
         do {
-            e.id = random.nextLong() & Long.MAX_VALUE;
+            e.id = random().nextLong() & Long.MAX_VALUE;
         } while (e.id == 0 || ids.containsKey(e.id));
         e.alias = key.alias;
         e.modified = System.currentTimeMillis();
@@ -427,7 +440,7 @@ final class HostKeystore extends IKeystoreService.Default {
             payload = serialize();
             byte[] key = masterKey(true);
             byte[] nonce = new byte[12];
-            random.nextBytes(nonce);
+            random().nextBytes(nonce);
             byte[] header = new byte[KEYS_MAGIC.length + 12];
             System.arraycopy(KEYS_MAGIC, 0, header, 0, KEYS_MAGIC.length);
             System.arraycopy(nonce, 0, header, KEYS_MAGIC.length, 12);
@@ -473,7 +486,7 @@ final class HostKeystore extends IKeystoreService.Default {
             throw new IOException("keystore master key missing");
         }
         byte[] key = new byte[32];
-        random.nextBytes(key);
+        random().nextBytes(key);
         byte[] blob = HostKeystoreVault.protect(key, entropy);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         out.write(MASTER_MAGIC);

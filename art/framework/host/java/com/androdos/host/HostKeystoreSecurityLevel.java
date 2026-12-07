@@ -53,7 +53,20 @@ import javax.crypto.spec.SecretKeySpec;
 final class HostKeystoreSecurityLevel extends IKeystoreSecurityLevel.Default {
     private final Binder binder = new Binder(IKeystoreSecurityLevel.DESCRIPTOR);
     private final HostKeystore keystore;
-    private final SecureRandom random = new SecureRandom();
+    // Made on first use: the providers the app process starts with may not
+    // offer SecureRandom (the hosted profile, before Conscrypt loads), and
+    // registering the keystore must not fail the app; only its use does.
+    private final Object randomLock = new Object();
+    private SecureRandom random;
+
+    private SecureRandom random() {
+        synchronized (randomLock) {
+            if (random == null) {
+                random = new SecureRandom();
+            }
+            return random;
+        }
+    }
 
     /** Tags kept out of a key's characteristics (generation inputs, per-operation tags). */
     private static final int[] NOT_CHARACTERISTICS = {Tag.CERTIFICATE_SERIAL, Tag.CERTIFICATE_SUBJECT,
@@ -109,13 +122,13 @@ final class HostKeystoreSecurityLevel extends IKeystoreSecurityLevel.Default {
                 case Algorithm.HMAC: {
                     int bits = (int) HostKeystoreParams.get(params, Tag.KEY_SIZE, -1);
                     material = new byte[bits / 8];
-                    random.nextBytes(material);
+                    random().nextBytes(material);
                     parsed = new SecretKeySpec(material, secretAlgorithm(algorithm, characteristics));
                     break;
                 }
                 case Algorithm.EC: {
                     KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
-                    generator.initialize(new ECGenParameterSpec(curveName(curveOf(characteristics))), random);
+                    generator.initialize(new ECGenParameterSpec(curveName(curveOf(characteristics))), random());
                     KeyPair pair = generator.generateKeyPair();
                     material = pair.getPrivate().getEncoded();
                     certificate = HostKeystoreParams.selfSigned(pair.getPrivate(), pair.getPublic(), params);
@@ -126,7 +139,7 @@ final class HostKeystoreSecurityLevel extends IKeystoreSecurityLevel.Default {
                     int bits = (int) HostKeystoreParams.get(characteristics.toArray(new KeyParameter[0]), Tag.KEY_SIZE, -1);
                     long exponent = HostKeystoreParams.get(params, Tag.RSA_PUBLIC_EXPONENT, 65537);
                     KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
-                    generator.initialize(new RSAKeyGenParameterSpec(bits, BigInteger.valueOf(exponent)), random);
+                    generator.initialize(new RSAKeyGenParameterSpec(bits, BigInteger.valueOf(exponent)), random());
                     KeyPair pair = generator.generateKeyPair();
                     material = pair.getPrivate().getEncoded();
                     certificate = HostKeystoreParams.selfSigned(pair.getPrivate(), pair.getPublic(), params);
@@ -460,7 +473,7 @@ final class HostKeystoreSecurityLevel extends IKeystoreSecurityLevel.Default {
             secret = keyOf(entry);
         }
         HostKeystoreOperation operation = HostKeystoreOperation.begin(keystore, entry.id, entry.alias,
-                characteristics, secret, params == null ? new KeyParameter[0] : params, random);
+                characteristics, secret, params == null ? new KeyParameter[0] : params, random());
         CreateOperationResponse response = new CreateOperationResponse();
         response.iOperation = operation;
         response.operationChallenge = null;
