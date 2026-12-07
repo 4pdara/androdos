@@ -238,6 +238,27 @@ setup. Do not reopen the direction without the owner.
   Found in the owner PC logs. Product runs now fail on `performReceive raw`,
   `IntentReceiverLeaked`, or a missing ANDRODOS_CLOCKS/ANDRODOS_FIRST_FRAME
   line (owner follow-ups verified in run 47816324908).
+- **A6 M-c merged: ART's own JIT compiles app code on Windows x64** (agent
+  branch -a6-jit, head 5eeb156; runs 47895503949 and 47913138359 all nine
+  probes, 47918491002 all nine probes with full page heap, 47895528651
+  compiler gate; all green on 2022 and 2025;
+  `docs/validation/windows-a6-mc-jit-2026-12-07.json`, M-c section of
+  `art/windows/A6-PERFORMANCE.md`). The app runtime DLL links the compiler
+  (as libart links libart-compiler); the core runtime and dex2oat do not.
+  Code cache: ART's dual view over a pagefile section (read-only data and
+  read-execute code below 4 GiB, read-write elsewhere), W^X held and
+  self-checked, icache flush + FlushProcessWriteBuffers per commit, the
+  executable view registered so implicit NPE/SOE work in JIT code; no new
+  AppContainer capability. JIT on only with the verified boot image;
+  thresholds 5000/10000; MemMap budget 1408 MiB. Every product run now
+  requires ART's code-cache report to show compilations, every JIT body to
+  pass the TEB-slot code gate on the Windows host, the fixture's
+  `JitProbe.mix` to run as JIT code with `jit=e92cdda0`, and app methods as
+  JIT code in every Markor, KeePassDroid and MetroVault run. MetroVault CPU
+  39-69 % lower; time to window about the same. Runtime source pin 244 ->
+  245 (new `jit_platform.cpp`). Not yet: profile saver and profile-guided
+  install-time dex2oat, unwind tables for compiled frames
+  (`RtlInstallFunctionTableCallback`).
 - **Media host milestone 1: AudioTrack to Windows audio** (branch
   -media; run 47890267940 at a101748, both hosts;
   `docs/validation/windows-audio-track-2026-12-07.json`,
