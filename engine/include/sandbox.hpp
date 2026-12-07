@@ -46,8 +46,8 @@ struct ChildReport {
     AdrFrameworkProbeStats framework{};
 };
 static_assert(sizeof(AdrVmTestStats) == 104);
-static_assert(sizeof(AdrFrameworkProbeStats) == 80);
-static_assert(sizeof(ChildReport) == 1144);
+static_assert(sizeof(AdrFrameworkProbeStats) == 88);
+static_assert(sizeof(ChildReport) == 1152);
 static_assert(sizeof(AdrDexStats) == 112);
 static_assert(sizeof(AdrMemMapStats) == 96);
 std::wstring widen(const std::string& text);
