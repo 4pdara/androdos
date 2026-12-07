@@ -225,6 +225,14 @@ setup. Do not reopen the direction without the owner.
   its Hebrew file screen; Create goes through the system file picker (SAF),
   next to explore. Owner PC test bundle with a real-restart script:
   `docs/OWNER-PC-TEST.md` (artifact `androdos-owner-test-bundle`).
+- **Original libz** (run 47763941940 on its branch; merged with the keystore
+  and verified together in run 47772550843, both hosts;
+  `docs/validation/windows-original-libz-2026-12-07.json`): AOSP
+  external/zlib built with the pinned NDK and hash, 14,874 comparison lines
+  identical to Google's libz.so; staged as /system/lib64/libz.so; the
+  fixture requires its exact zlib line. NDK system libraries without an
+  implementation (libandroid, libEGL, GLES, OpenSLES, mediandk, ...) now
+  fail the load with a message naming them.
 - **AndroidKeyStore** (run 47764672084 at 2bda74b, both hosts,
   `docs/validation/windows-keystore-2026-12-07.json`,
   art/framework/KEYSTORE-HOST.md): keystore2 host service, software keys,
