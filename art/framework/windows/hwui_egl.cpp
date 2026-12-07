@@ -154,8 +154,8 @@ EGLBoolean swap(Angle& a,WindowSurface& w) {
     if(!androdos_hwui::window_post(w.window,w.bgra.data(),w.width,w.height)){set_error(EGL_BAD_NATIVE_WINDOW);return EGL_FALSE;}
     const uint64_t swaps=++w.swaps,total=total_swaps.fetch_add(1)+1;
     if(swaps==1 || total%25==0) {
-        std::fprintf(stderr,"ANDRODOS_GPU_HWUI_SWAP=%llu surface=%d frame=%llu size=%dx%d thread=%s\n",static_cast<unsigned long long>(total),w.id,
-            static_cast<unsigned long long>(swaps),w.width,w.height,androdos_hwui::on_render_thread()?"RenderThread":"other");
+        std::fprintf(stderr,"ANDRODOS_GPU_HWUI_SWAP=%llu surface=%d frame=%llu size=%dx%d tid=%lu thread=%s\n",static_cast<unsigned long long>(total),w.id,
+            static_cast<unsigned long long>(swaps),w.width,w.height,GetCurrentThreadId(),androdos_hwui::on_render_thread()?"RenderThread":"other");
         std::fflush(stderr);
     }
     sync_size(a,w);
@@ -253,7 +253,23 @@ EGLBoolean EGLAPIENTRY eglSurfaceAttrib(EGLDisplay dpy,EGLSurface surface,EGLint
 }
 EGLBoolean EGLAPIENTRY eglReleaseThread(void){auto* a=ready();return a?a->egl.releaseThread():EGL_TRUE;}
 EGLBoolean EGLAPIENTRY eglSwapInterval(EGLDisplay dpy,EGLint interval){auto* a=ready();return a?a->egl.swapInterval(dpy,interval):EGL_FALSE;}
-EGLContext EGLAPIENTRY eglCreateContext(EGLDisplay dpy,EGLConfig config,EGLContext share,const EGLint* attrib_list){auto* a=ready();return a?a->egl.createContext(dpy,config,share,attrib_list):EGL_NO_CONTEXT;}
+EGLContext EGLAPIENTRY eglCreateContext(EGLDisplay dpy,EGLConfig config,EGLContext share,const EGLint* attrib_list) {
+    auto* a=ready();if(!a)return EGL_NO_CONTEXT;
+    // A request for OpenGL ES 2 gets ES 3, which is backward compatible with
+    // it (EGL_KHR_create_context allows it, and Android's drivers do it):
+    // HWUI asks for 2, and Skia's Ganesh runs ES 3 paths on ANGLE (an ES 2
+    // context faulted in ANGLE's indexed draws of glyph quads).
+    std::vector<EGLint> attributes;bool upgraded=false;
+    for(const EGLint* p=attrib_list;p && *p!=EGL_NONE;p+=2) {
+        const bool version=p[0]==EGL_CONTEXT_CLIENT_VERSION && p[1]==2;
+        attributes.push_back(p[0]);attributes.push_back(version?3:p[1]);upgraded|=version;
+    }
+    attributes.push_back(EGL_NONE);
+    EGLContext context=a->egl.createContext(dpy,config,share,attributes.data());
+    if(context==EGL_NO_CONTEXT && upgraded)context=a->egl.createContext(dpy,config,share,attrib_list);
+    std::fprintf(stderr,"ANDRODOS_GPU_HWUI_CONTEXT=%s\n",context==EGL_NO_CONTEXT?"failed":upgraded?"es3-for-es2":"as-requested");std::fflush(stderr);
+    return context;
+}
 EGLBoolean EGLAPIENTRY eglDestroyContext(EGLDisplay dpy,EGLContext ctx){auto* a=ready();return a?a->egl.destroyContext(dpy,ctx):EGL_FALSE;}
 EGLBoolean EGLAPIENTRY eglMakeCurrent(EGLDisplay dpy,EGLSurface draw,EGLSurface read,EGLContext ctx) {
     auto* a=ready();if(!a)return EGL_FALSE;

@@ -40,10 +40,12 @@ namespace {
 const AndroDosNativeWindowBridge* bridge=nullptr;
 std::atomic<DWORD> render_thread_id{0};
 android::uirenderer::renderthread::JVMAttachHook render_thread_hook=nullptr;
-// HWUI's start hook, run first on the RenderThread (it attaches the thread
-// to the VM): its thread id identifies the RenderThread's frames.
+// HWUI's start hook, run first on the RenderThread and on its CommonPool
+// workers (it attaches them to the VM): the RenderThread's id identifies
+// the RenderThread's frames.
 void render_thread_started(const char* name) {
-    render_thread_id.store(GetCurrentThreadId());
+    if(name && std::string(name)=="RenderThread")render_thread_id.store(GetCurrentThreadId());
+    std::fprintf(stderr,"ANDRODOS_GPU_HWUI_RENDER_THREAD=%s tid=%lu\n",name?name:"",GetCurrentThreadId());std::fflush(stderr);
     if(render_thread_hook)render_thread_hook(name);
 }
 class HostWindow;
