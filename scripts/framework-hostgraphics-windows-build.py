@@ -18,7 +18,7 @@ def main():
     save()
     try:
         graphics.checked_snapshot(sources,ROOT/'art/framework/graphics-inputs.lock.json');graphics.checked_snapshot(deps,ROOT/'art/framework/hwui-inputs.lock.json')
-        h=read(hwui/'report.json');require(h['compiled'] and h['complete_host_target_compiled'] and h['translation_units']==81 and h['builder_sha256']==sha(ROOT/'scripts/framework-hwui-windows-build.py'),'Complete checked HWUI host profile required')
+        h=read(hwui/'report.json');require(h['compiled'] and h['complete_host_target_compiled'] and h['translation_units']==81+len(h.get('gpu_units',[])) and h['builder_sha256']==sha(ROOT/'scripts/framework-hwui-windows-build.py'),'Complete checked HWUI host profile required')
         require(h['graphics_source_report_sha256']==sha(sources/'report.json') and h['dependency_source_report_sha256']==sha(deps/'report.json'),'Mixed HWUI source profiles')
         root=sources/'source/frameworks/base/libs/hostgraphics';ui=deps/'source/frameworks/native/libs/ui'
         def selection(file,target):

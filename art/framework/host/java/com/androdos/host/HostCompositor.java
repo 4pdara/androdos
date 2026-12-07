@@ -82,4 +82,11 @@ final class HostCompositor {
 
     /** The number of live Win32 windows. */
     static native int windows();
+
+    /**
+     * True when HWUI's GPU renderer is installed (A5 milestone 2, ANDRODOS_GPU:
+     * the original HardwareRenderer natives over ANGLE); windows are then drawn
+     * by ThreadedRenderer on HWUI's RenderThread.
+     */
+    static native boolean hardwareRenderer();
 }

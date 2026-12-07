@@ -296,10 +296,13 @@ public final class HostActivityLauncher {
             // The installer's part (A4, art/windows/NDK-HOST.md): the APK's
             // native libraries for this machine's ABI go to nativeLibraryDir.
             extractNativeLibraries(apkPath, app.nativeLibraryDir);
-            // Platform policy until A5 (GPU through ANGLE): no hardware renderer.
-            // The original Framework then draws windows in software through
-            // Surface.lockCanvas, as on devices without accelerated rendering.
-            android.view.ThreadedRenderer.sRendererEnabled = false;
+            // A5 (art/framework/GPU-HOST.md): with ANDRODOS_GPU and HWUI's GPU
+            // renderer installed, windows are drawn by the original
+            // ThreadedRenderer (HWUI's RenderThread, SkiaOpenGLPipeline over
+            // ANGLE). Otherwise no hardware renderer: the original Framework
+            // draws windows in software through Surface.lockCanvas, as on
+            // devices without accelerated rendering.
+            android.view.ThreadedRenderer.sRendererEnabled = HostCompositor.hardwareRenderer();
             application = app;
             activity = launcher;
             configuration = configuration();
@@ -559,6 +562,17 @@ public final class HostActivityLauncher {
             pauseAfterDraw = false;
         }
         HostLog.record("launcher.windowDrawn");
+        if (HostCompositor.hardwareRenderer()) {
+            // Which renderer drew the window: ViewRootImpl's hardware renderer.
+            Activity a;
+            synchronized (LOCK) {
+                a = resumedActivity;
+            }
+            android.view.View decor = a != null && a.getWindow() != null ? a.getWindow().peekDecorView() : null;
+            android.view.ViewRootImpl root = decor != null ? decor.getViewRootImpl() : null;
+            System.err.println("ANDRODOS_GPU_HWUI_VIEW=hardware-accelerated=" + (decor != null && decor.isHardwareAccelerated())
+                    + " renderer=" + (root != null && root.isHardwareEnabled()));
+        }
         // Time to the first frame, on the same clock as ANDRODOS_CLOCKS.
         System.err.println("ANDRODOS_FIRST_FRAME uptime_ms=" + android.os.SystemClock.uptimeMillis());
         if (clickNow) {
