@@ -104,7 +104,7 @@ jobs:
   build:
     if: inputs.replay_build == '' && !inputs.fixture_only
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 90  # a cold A5 GPU build (Skia Ganesh) on a new branch
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
