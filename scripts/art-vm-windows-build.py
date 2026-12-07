@@ -242,7 +242,8 @@ def main():
                 disassembly = subprocess.run(['x86_64-w64-mingw32-objdump', '-d', str(target)],
                                              capture_output=True, text=True, check=True).stdout
                 gs_offsets = re.findall(r'%gs:(0x[0-9a-f]+)', disassembly)
-                if any(int(offset, 16) != 0x58 for offset in gs_offsets) or re.search(r'%fs:|\b(?:syscall|sysenter|wrfsbase|wrgsbase)\b', disassembly):
+                # A6 M0: the only GS access is the Thread* TEB slot (%gs:0x1678).
+                if any(int(offset, 16) != 0x1678 for offset in gs_offsets) or re.search(r'%fs:|\b(?:syscall|sysenter|wrfsbase|wrgsbase)\b', disassembly):
                     raise ValueError('ART assembly retained an unsupported OS/TLS instruction: ' + name)
                 row['object_sha256'] = sha256(target)
                 return row
@@ -294,9 +295,13 @@ def main():
         thread_symbols = subprocess.run(
             ['x86_64-w64-mingw32-objdump', '-t', str(objects / 'windows_thread_tls.cpp.o')],
             capture_output=True, text=True, check=True).stdout
-        if '__emutls' in thread_symbols or '_tls_index' not in thread_symbols:
-            raise ValueError('ART thread access must use native PE TLS')
-        report['native_thread_tls'] = True
+        thread_code = subprocess.run(
+            ['x86_64-w64-mingw32-objdump', '-d', str(objects / 'windows_thread_tls.cpp.o')],
+            capture_output=True, text=True, check=True).stdout
+        # A6 M0: Thread* in TEB.TlsSlots[63], read and written through GS only.
+        if '__emutls' in thread_symbols or set(re.findall(r'%gs:(0x[0-9a-f]+)', thread_code)) != {'0x1678'} or '%fs:' in thread_code:
+            raise ValueError('ART thread access must use the TEB thread slot (%gs:0x1678) only')
+        report['teb_thread_slot'] = 63
         # GNU ld 2.41 incorrectly rebases Clang's section-relative TLS instruction
         # offsets under ASLR. LLD links these offsets without base relocations.
         lld = shutil.which('ld.lld-18') or shutil.which('ld.lld')

@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Replace expanded ART x64 GS field accesses with native Windows PE TLS.
+"""Replace expanded ART x64 GS field accesses with the Windows TEB thread slot.
+
+A6 M0: Thread* lives in TEB.TlsSlots[63] (%gs:0x1678); each Thread field
+access loads it with one instruction instead of the PE TLS chain.
 
 Input must be COFF-compatible assembly already expanded by LLVM MC. All
 unrecognized GS instructions or CFA expressions fail closed. FS/GS bases and
@@ -54,9 +57,7 @@ def transform(text):
         if cfa=='rsp':code.append('.cfi_adjust_cfa_offset 8')
         code.append('pushq %r11')
         if cfa=='rsp':code.append('.cfi_adjust_cfa_offset 8')
-        code += ['movl _tls_index(%rip), %r10d','movq %gs:0x58, %r11',
-                 'movq (%r11,%r10,8), %r11',
-                 'movq androdos_art_current_thread@SECREL32(%r11), %r11']
+        code += ['movq %gs:0x1678, %r11']
         target=f'{offset}(%r11)'
         if operation=='pushq':
             code += [f'movq {target}, %r10','xchgq %r10, 8(%rsp)','popq %r11']
@@ -86,7 +87,7 @@ def transform(text):
             else:raise ValueError(f'Unsupported TLS store at line {number}: {source}')
             code += ['popq %r11','popq %r10']
         code.append('.cfi_restore_state')
-        output += [f'\t# Native PE TLS expansion of: {stripped}']+['\t'+v for v in code]
+        output += [f'\t# TEB thread slot expansion of: {stripped}']+['\t'+v for v in code]
         counts[operation]+=1
     return '\n'.join(output)+'\n',dict(counts)
 
@@ -99,7 +100,7 @@ def main():
     result,counts=transform(source.decode());data=result.encode();Path(args.output).write_bytes(data)
     Path(args.report).write_text(json.dumps({'input_sha256':hashlib.sha256(source).hexdigest(),
         'output_sha256':hashlib.sha256(data).hexdigest(),'tls_instructions':counts,
-        'native_pe_tls':True,'fs_gs_bases_preserved':True,'art_vm_created':False,'java_executed':False},indent=2)+'\n')
+        'teb_thread_slot':63,'fs_gs_bases_preserved':True,'art_vm_created':False,'java_executed':False},indent=2)+'\n')
 
 
 if __name__=='__main__':main()
