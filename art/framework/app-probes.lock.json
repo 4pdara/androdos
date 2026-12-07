@@ -380,6 +380,40 @@
         }
       },
       "purpose": "A4 real app with native code (password manager): creates an encrypted KeePass database through the system document picker, derives its key in libfinal-key.so/libargon2.so, adds an entry, refuses a wrong password, and reopens with the right one after the restart simulation."
+    },
+    {
+      "id": "com.gorunjinian.metrovault",
+      "name": "MetroVault",
+      "version_code": 9,
+      "file": "com.gorunjinian.metrovault_9.apk",
+      "urls": [
+        "https://f-droid.org/repo/com.gorunjinian.metrovault_9.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/com.gorunjinian.metrovault_9.apk"
+      ],
+      "bytes": 3227227,
+      "sha256": "a0ff074ad8c8b031f8509ace1124b6803dc29c3ec7f2991bef75c9b876a1d2bd",
+      "native_libraries": [
+        "lib/x86_64/libsecp256k1-jni.so",
+        "lib/x86_64/libandroidx.graphics.path.so"
+      ],
+      "required": false,
+      "bring_up": "Bitcoin signing wallet (offline): Jetpack Compose UI, AndroidKeyStore for wallet encryption, libsecp256k1-jni.so. Discovery runs first; required once a wallet import shows the known BIP32 fingerprint and survives a restart.",
+      "native_expect": [],
+      "runs": [
+        {
+          "scenario": [
+            {
+              "name": "start",
+              "wait": 10
+            },
+            {
+              "name": "settled",
+              "wait": 8
+            }
+          ]
+        }
+      ],
+      "expect_files": {}
     }
   ]
 }
