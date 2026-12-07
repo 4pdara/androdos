@@ -110,6 +110,33 @@ original `ViewRootImpl.drawSoftware` path draws:
 
 A5 replaces step 3 with HWUI on ANGLE/D3D11 without changing the app side.
 
+### RenderNode recording in a software window (Jetpack Compose)
+
+Apps can record into `RenderNode`s whatever the window's renderer is.
+Jetpack Compose does: on API 29+ its `AndroidGraphicsContext` always makes a
+`GraphicsLayerV29`, and `GraphicsLayerOwnerLayer.updateDisplayList` records
+the layer into the node (`RenderNode.beginRecording`). `RecordingCanvas` uses
+the original `android_graphics_DisplayListCanvas.cpp` JNI
+(`windows-recording-canvas-jni.patch`: only the table, through the checked
+`MAKE_JNI_*` macros), over HWUI's `SkiaRecordingCanvas`/`SkiaDisplayList`
+from the host build; recording needs no GPU and no render thread.
+
+Drawing: a software `Canvas` refuses `drawRenderNode` (Android throws
+`IllegalArgumentException`), and Compose's `GraphicsLayer.draw` checks
+`Canvas.isHardwareAccelerated()`: on a software canvas it runs the layer's
+draw block on that canvas (`CanvasDrawScope`) instead of `drawRenderNode`.
+That is the path a Compose app takes here; overscroll stretch effects are
+skipped on software canvases the same way. Nothing is substituted.
+
+Checks: the fixture's `RenderNodeProbe` (product run, `rendernode.txt`)
+records, re-records (pooled canvas reset), nests, sees the software refusal
+and verifies the software-drawn pixels. The canvas check draws a node the
+signed Java recorded with HWUI's `RenderNodeDrawable` into a Skia raster
+canvas (after the staging-to-render sync `prepareTree` would do, as HWUI's
+own test utility does) and compares all 1,024 pixels. Windows 2022 and 2025
+passed both in run 47792319006, where MetroVault (Compose) drew its first
+screen.
+
 ## Window session (`HostWindowSession`)
 
 - `addToDisplayAsUser`: creates the Win32 window (hidden until the first

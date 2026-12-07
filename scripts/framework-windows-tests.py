@@ -164,7 +164,7 @@ def product_run(engine,runtime,apk,framework,out):
             # its own network check got in network.txt.
             internet=number>1;network=files/'network.txt'
             keystore=files/'keystore.txt'
-            for stale in [network,files/'paths.txt',files/'network-progress.txt',files/'native.txt',files/'native-cpp.txt',files/'native-math.txt',files/'native-zlib.txt',files/'alarm.txt',files/'service.txt',keystore,files/'keystore-progress.txt']:
+            for stale in [network,files/'paths.txt',files/'network-progress.txt',files/'native.txt',files/'native-cpp.txt',files/'native-math.txt',files/'native-zlib.txt',files/'alarm.txt',files/'rendernode.txt',files/'service.txt',keystore,files/'keystore-progress.txt']:
                 if stale.exists():stale.unlink()
             started=time.time()
             # The fixture's runs keep JNI checking on (CheckJNI caught the
@@ -215,6 +215,9 @@ def product_run(engine,runtime,apk,framework,out):
             service_result=files/'service.txt';record['service']=service_result.read_text(encoding='utf-8',errors='replace') if service_result.exists() else None
             # Alarm -> pending intent -> broadcast to a run-time receiver.
             alarm_result=files/'alarm.txt';record['alarm']=alarm_result.read_text(encoding='utf-8',errors='replace') if alarm_result.exists() else None
+            # RenderNode recording through the original RecordingCanvas JNI and
+            # the software drawing Compose uses for it (RenderNodeProbe.java).
+            render_node_result=files/'rendernode.txt';record['render_node']=render_node_result.read_text(encoding='utf-8',errors='replace') if render_node_result.exists() else None
             # The C math library: the original bionic libm.so, exact bits.
             math_result=files/'native-math.txt';record['native_math']=math_result.read_text(encoding='utf-8',errors='replace') if math_result.exists() else None
             # zlib: Android's original libz.so, exact results.
@@ -248,6 +251,8 @@ def product_run(engine,runtime,apk,framework,out):
             require(record['native_cpp']=='sorted=19 total=60 caught=\u05e9\u05dc\u05d5\u05dd',
                 'run %d: the app\'s C++ library did not run as built: %r'%(number,record['native_cpp']))
             require(record['service']=='create=1 start=1 startId=1 stopSelf=true bind=1 unbind=1 destroy=1 main=true','run %d: the service lifecycle differs: %r'%(number,record['service']))
+            require(record['render_node']=='recorded=true rerecorded=true nested=true software-refused=yes pixels=64+960 discarded=true',
+                'run %d: RenderNode recording differs: %r'%(number,record['render_node']))
             require(record['alarm']=='alarm=true main=true same=true creator=true','run %d: the alarm did not reach the app\'s receiver: %r'%(number,record['alarm']))
             # AndroidKeyStore (art/framework/KEYSTORE-HOST.md): run 1 generates
             # an AES-GCM key and an EC P-256 key pair and seals a text with
@@ -334,7 +339,7 @@ def main():
             result['java_images_requested']=bool(resource_report.get('java_images_requested'))
             result['java_canvas_requested']=bool(resource_report.get('java_graphics_requested'))
             if result['java_canvas_requested']:
-                audit=json.loads((resources/'canvas-jni-audit.json').read_text());require(sha(resources/'canvas-jni-audit.json')==resource_report['canvas_jni_audit_sha256'] and audit['passed'] and audit['native_methods']==((279 if result['java_images_requested'] else 259)+(48 if result['java_fonts_requested'] else 0)+(90 if resource_report.get('render_node_requested') else 0)+(281 if resource_report.get('view_graphics_requested') else 0)),'Changed or incomplete Canvas native audit')
+                audit=json.loads((resources/'canvas-jni-audit.json').read_text());require(sha(resources/'canvas-jni-audit.json')==resource_report['canvas_jni_audit_sha256'] and audit['passed'] and audit['native_methods']==((279 if result['java_images_requested'] else 259)+(48 if result['java_fonts_requested'] else 0)+(102 if resource_report.get('render_node_requested') else 0)+(281 if resource_report.get('view_graphics_requested') else 0)),'Changed or incomplete Canvas native audit')
                 result['render_node_jni_audited']=bool(resource_report.get('render_node_requested'))
                 require(audit['framework_build_report_sha256']==sha(framework/'report.json'),'Mixed Framework classes and Canvas bridge audit')
             result['native_hwui_raster_requested']=bool(resource_report.get('hwui_inputs'))
@@ -411,6 +416,9 @@ def main():
                     if result['java_canvas_requested']:
                         require('ANDRODOS_FRAMEWORK_GRAPHICS=signed-Java-Bitmap-Canvas-Paint-and-PNG-all-pixels' in proc.stderr,'Missing signed Java Canvas and independent PNG pixel proof')
                         result['java_canvas_verified']=True
+                        if result['native_hwui_raster_requested']:
+                            require('ANDRODOS_FRAMEWORK_GRAPHICS=signed-Java-RenderNode-recording-HWUI-RenderNodeDrawable-raster-all-pixels' in proc.stderr,'Missing RenderNode recording and HWUI raster pixel proof')
+                            result['render_node_recording_verified']=True
                     if result['java_images_requested']:
                         require('ANDRODOS_FRAMEWORK_GRAPHICS=signed-Java-BitmapFactory-ImageDecoder-all-pixels-bounds-sampling-and-rejections' in proc.stderr,'Missing signed Java image decoding proof')
                         result['java_images_verified']=True

@@ -42,6 +42,8 @@ int register_android_graphics_Shader(JNIEnv*);
 #endif
 #if defined(ANDRODOS_HWUI_CPU)
 bool AndroDosRegisterVirtualRefBasePtr(JNIEnv*);
+bool AndroDosRegisterRecordingCanvas(JNIEnv*);
+bool AndroDosCheckRenderNode(JNIEnv*);
 #endif
 #if defined(ANDRODOS_JAVA_IMAGES)
 bool AndroDosRegisterImages(JNIEnv*);
@@ -65,6 +67,9 @@ bool AndroDosRegisterCanvas(JNIEnv* env) {
 #if defined(ANDRODOS_HWUI_CPU)
     // Original View display-list nodes (RenderNode JNI over the HWUI host build).
     if(android::register_android_view_RenderNode(env)!=JNI_OK || env->ExceptionCheck())return false;
+    // Original RecordingCanvas JNI: RenderNode.beginRecording records into a
+    // SkiaDisplayList (rendernode_check.cpp).
+    if(!AndroDosRegisterRecordingCanvas(env))return false;
     // Original View/Drawable graphics JNI: paths, regions, shaders, filters,
     // effects, interpolators, RenderNode animators and vector drawables.
     if(register_android_graphics_Interpolator(env)!=JNI_OK || env->ExceptionCheck())return false;
@@ -116,6 +121,9 @@ bool AndroDosCheckCanvas(JNIEnv* env) {
         if(x>=24 && x<28 && y>=24 && y<28)expected=0xff7f7f7f;
         CHECK_CANVAS(pixels.getColor(x,y)==expected);
     }
+#if defined(ANDRODOS_HWUI_CPU)
+    CHECK_CANVAS(AndroDosCheckRenderNode(env));
+#endif
 #if defined(ANDRODOS_JAVA_IMAGES)
     CHECK_CANVAS(AndroDosCheckImages(env,encoded,static_cast<jint>(red),static_cast<jint>(blue)));
 #endif
