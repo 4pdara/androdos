@@ -127,6 +127,109 @@ public final class HostActivityManager extends IActivityManager.Default {
         return holder;
     }
 
+    // Broadcasts and pending intents (HostBroadcasts).
+
+    @Override
+    public android.content.Intent registerReceiverWithFeature(IApplicationThread caller, String callerPackage,
+            String callingFeatureId, String receiverId, android.content.IIntentReceiver receiver,
+            android.content.IntentFilter filter, String requiredPermission, int userId, int flags) {
+        return HostBroadcasts.register(receiver, filter);
+    }
+
+    @Override
+    public void unregisterReceiver(android.content.IIntentReceiver receiver) {
+        HostBroadcasts.unregister(receiver);
+    }
+
+    @Override
+    public List<android.content.IntentFilter> getRegisteredIntentFilters(android.content.IIntentReceiver receiver) {
+        return HostBroadcasts.filters(receiver);
+    }
+
+    @Override
+    public int broadcastIntentWithFeature(IApplicationThread caller, String callingFeatureId,
+            android.content.Intent intent, String resolvedType, android.content.IIntentReceiver resultTo, int resultCode,
+            String resultData, android.os.Bundle map, String[] requiredPermissions, String[] excludePermissions,
+            String[] excludePackages, int appOp, android.os.Bundle options, boolean serialized, boolean sticky, int userId) {
+        return HostBroadcasts.deliver(intent, resolvedType, resultTo, resultCode, resultData, map);
+    }
+
+    @Override
+    public void finishReceiver(IBinder who, int resultCode, String resultData, android.os.Bundle map,
+            boolean abortBroadcast, int flags) {
+        // Manifest receivers are delivered unordered with assumeDelivered;
+        // nothing waits for this.
+    }
+
+    @Override
+    public android.content.IIntentSender getIntentSenderWithFeature(int type, String packageName, String featureId,
+            IBinder token, String resultWho, int requestCode, android.content.Intent[] intents, String[] resolvedTypes,
+            int flags, android.os.Bundle options, int userId) {
+        return HostBroadcasts.get(type, packageName, requestCode, intents, resolvedTypes, flags);
+    }
+
+    @Override
+    public android.content.IIntentSender getIntentSender(int type, String packageName, IBinder token, String resultWho,
+            int requestCode, android.content.Intent[] intents, String[] resolvedTypes, int flags,
+            android.os.Bundle options, int userId) {
+        return HostBroadcasts.get(type, packageName, requestCode, intents, resolvedTypes, flags);
+    }
+
+    @Override
+    public void cancelIntentSender(android.content.IIntentSender sender) {
+        HostBroadcasts.cancel(sender);
+    }
+
+    @Override
+    public android.app.ActivityManager.PendingIntentInfo getInfoForIntentSender(android.content.IIntentSender sender) {
+        HostBroadcasts.Sender s = HostBroadcasts.find(sender);
+        if (s == null) {
+            return new android.app.ActivityManager.PendingIntentInfo(null, -1, false,
+                    android.app.ActivityManager.INTENT_SENDER_UNKNOWN);
+        }
+        return new android.app.ActivityManager.PendingIntentInfo(s.packageName, android.os.Process.myUid(),
+                s.immutable(), s.type);
+    }
+
+    @Override
+    public android.content.Intent getIntentForIntentSender(android.content.IIntentSender sender) {
+        HostBroadcasts.Sender s = HostBroadcasts.find(sender);
+        return s == null ? null : new android.content.Intent(s.intents[s.intents.length - 1]);
+    }
+
+    @Override
+    public boolean isIntentSenderTargetedToPackage(android.content.IIntentSender sender) {
+        HostBroadcasts.Sender s = HostBroadcasts.find(sender);
+        if (s == null) {
+            return false;
+        }
+        for (android.content.Intent i : s.intents) {
+            if (i.getPackage() == null && i.getComponent() == null) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public boolean registerIntentSenderCancelListenerEx(android.content.IIntentSender sender,
+            com.android.internal.os.IResultReceiver receiver) {
+        return HostBroadcasts.addCancelListener(sender, receiver);
+    }
+
+    @Override
+    public void unregisterIntentSenderCancelListener(android.content.IIntentSender sender,
+            com.android.internal.os.IResultReceiver receiver) {
+        HostBroadcasts.removeCancelListener(sender, receiver);
+    }
+
+    @Override
+    public int sendIntentSender(IApplicationThread caller, android.content.IIntentSender target, IBinder whitelistToken,
+            int code, android.content.Intent intent, String resolvedType, android.content.IIntentReceiver finishedReceiver,
+            String requiredPermission, android.os.Bundle options) {
+        return HostBroadcasts.send(target, code, intent, resolvedType, finishedReceiver);
+    }
+
     @Override
     public void finishAttachApplication(long startSeq, long timestampApplicationOnCreateNs) {
         HostLog.record("activity.finishAttachApplication " + startSeq);

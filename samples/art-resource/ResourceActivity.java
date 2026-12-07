@@ -183,6 +183,31 @@ public final class ResourceActivity extends android.app.Activity {
         }, "network-check");
         network.setDaemon(true);
         network.start();
+        // Alarms, pending intents and broadcasts: an exact alarm in 1.5 s sends
+        // a broadcast pending intent to a receiver registered at run time,
+        // which records what it got in alarm.txt. The same pending intent
+        // must be found again (FLAG_NO_CREATE) while it exists.
+        final String action = getPackageName() + ".ALARM";
+        final android.content.Intent alarmIntent = new android.content.Intent(action).setPackage(getPackageName());
+        final android.app.PendingIntent pending = android.app.PendingIntent.getBroadcast(this, 7, alarmIntent,
+                android.app.PendingIntent.FLAG_IMMUTABLE);
+        registerReceiver(new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context context, android.content.Intent intent) {
+                android.app.PendingIntent again = android.app.PendingIntent.getBroadcast(context, 7, alarmIntent,
+                        android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_NO_CREATE);
+                String text = "alarm=" + intent.getAction().endsWith(".ALARM")
+                        + " main=" + (android.os.Looper.myLooper() == android.os.Looper.getMainLooper())
+                        + " same=" + pending.equals(again)
+                        + " creator=" + pending.getCreatorPackage().equals(getPackageName());
+                try (java.io.FileOutputStream out = openFileOutput("alarm.txt", MODE_PRIVATE)) {
+                    out.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                } catch (java.io.IOException e) {
+                    // Recorded only when the app can write its own files.
+                }
+            }
+        }, new android.content.IntentFilter(action), android.content.Context.RECEIVER_NOT_EXPORTED);
+        android.app.AlarmManager alarms = getSystemService(android.app.AlarmManager.class);
+        alarms.setExact(android.app.AlarmManager.ELAPSED_REALTIME, android.os.SystemClock.elapsedRealtime() + 1500, pending);
     }
 
     private static native String nativeCheck(String directory);

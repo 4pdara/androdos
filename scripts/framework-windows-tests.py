@@ -130,7 +130,7 @@ def product_run(engine,runtime,apk,framework,out):
             # runs 2 and 3 are granted it (--internet). The app records what
             # its own network check got in network.txt.
             internet=number>1;network=files/'network.txt'
-            for stale in [network,files/'paths.txt',files/'network-progress.txt',files/'native.txt',files/'native-cpp.txt',files/'native-math.txt']:
+            for stale in [network,files/'paths.txt',files/'network-progress.txt',files/'native.txt',files/'native-cpp.txt',files/'native-math.txt',files/'alarm.txt']:
                 if stale.exists():stale.unlink()
             started=time.time()
             # The fixture's runs keep JNI checking on (CheckJNI caught the
@@ -173,6 +173,8 @@ def product_run(engine,runtime,apk,framework,out):
             # The C++ library over libc++_shared.so (std::thread/mutex, a C++
             # exception with a Hebrew message, string streams): required.
             cpp_result=files/'native-cpp.txt';record['native_cpp']=cpp_result.read_text(encoding='utf-8',errors='replace') if cpp_result.exists() else None
+            # Alarm -> pending intent -> broadcast to a run-time receiver.
+            alarm_result=files/'alarm.txt';record['alarm']=alarm_result.read_text(encoding='utf-8',errors='replace') if alarm_result.exists() else None
             # The C math library: the original bionic libm.so, exact bits.
             math_result=files/'native-math.txt';record['native_math']=math_result.read_text(encoding='utf-8',errors='replace') if math_result.exists() else None
             progress=files/'network-progress.txt';record['network_progress']=progress.read_text(encoding='utf-8',errors='replace') if progress.exists() else None
@@ -197,6 +199,7 @@ def product_run(engine,runtime,apk,framework,out):
             record['runtime_directory']=str(root/app_id/'runtime');record['short_name_spelling']='~' in str(root)
             require(record['native_cpp']=='sorted=19 total=60 caught=\u05e9\u05dc\u05d5\u05dd',
                 'run %d: the app\'s C++ library did not run as built: %r'%(number,record['native_cpp']))
+            require(record['alarm']=='alarm=true main=true same=true creator=true','run %d: the alarm did not reach the app\'s receiver: %r'%(number,record['alarm']))
             require(record['native_math']==FIXTURE_MATH,'run %d: libm results differ from Google\'s libm.so: %r'%(number,record['native_math']))
             libm=[l for l in record['lines'] if l.startswith('ANDRODOS_APP_NATIVE loaded libm.so ')]
             require(libm and all(' stubbed=0' in l for l in libm),'run %d: the original libm.so was not loaded cleanly: %r'%(number,libm))

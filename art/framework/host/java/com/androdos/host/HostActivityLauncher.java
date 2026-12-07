@@ -261,6 +261,7 @@ public final class HostActivityLauncher {
             HostServiceManager.register("appops", new HostAppOpsService(app.packageName).asBinder());
             HostServiceManager.register("trust", new HostTrustManager().asBinder());
             HostServiceManager.register("uri_grants", new HostUriGrants().asBinder());
+            HostServiceManager.register("alarm", new HostAlarmManager().asBinder());
             HostServiceManager.register("notification", new HostNotificationManager().asBinder());
             // Apps see the volume where Android has it; the guest mount
             // /storage/emulated/0 resolves to the directory created above.
@@ -706,6 +707,18 @@ public final class HostActivityLauncher {
     /** Product run: HostTask's transactions (on the main thread). */
     static void scheduleItems(ClientTransactionItem... items) {
         schedule(items);
+    }
+
+    static IApplicationThread applicationThread() {
+        synchronized (LOCK) {
+            return thread;
+        }
+    }
+
+    static String packageName() {
+        synchronized (LOCK) {
+            return application != null ? application.packageName : null;
+        }
     }
 
     static HostPackageManager packages() {
