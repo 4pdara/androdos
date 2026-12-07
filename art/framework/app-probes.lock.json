@@ -157,6 +157,10 @@
             {
               "name": "start",
               "wait": 8
+            },
+            {
+              "name": "settled",
+              "wait": 8
             }
           ]
         }

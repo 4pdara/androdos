@@ -74,7 +74,11 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui):
             # capturing until the content settles (two equal captures).
             frames=[];end=time.time()+180
             while time.time()<end and proc.poll() is None:
-                time.sleep(10);frame=ui.capture(h);frames.append(frame)
+                # An activity can finish and start another (its own desktop
+                # window): capture the app's current top window each time.
+                time.sleep(10);h=ui.window(10)
+                if not h:break
+                frame=ui.capture(h);frames.append(frame)
                 if len(frames)>=2 and frames[-1]==frames[-2] and distinct_colors(frame)>2:break
             if frames:
                 (out/(name+'-window.bmp')).write_bytes(frames[-1])
@@ -85,6 +89,10 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui):
         proc.wait(timeout=120)
     except subprocess.TimeoutExpired:
         record['timeout']='the app did not end after the window closed'
+    except Exception as error:
+        # A window that went away mid-capture, a lost UI call: this run
+        # fails with the engine's own output kept below.
+        record['error']='%s: %s'%(type(error).__name__,error)
     finally:
         if proc.poll() is None:proc.kill();proc.wait()
         for reader in readers:reader.join(30)
@@ -98,7 +106,7 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui):
     # Resources (measurement, A6): peak memory and CPU of the app process.
     if proof:record['resources']={'peak_memory_mb':round(proof.get('peak_memory_bytes',0)/1048576,1),'peak_working_set_mb':round(proof.get('peak_working_set_bytes',0)/1048576,1),
         'cpu_ms':proof.get('cpu_user_ms',0)+proof.get('cpu_kernel_ms',0),'wall_ms':proof.get('wall_ms'),'window_seconds':record.get('window_seconds')}
-    record['passed']=bool(proc.returncode==0 and proof and proof.get('passed') is True and proof.get('app_ran_and_closed') is True
+    record['passed']=bool(not record.get('error') and proc.returncode==0 and proof and proof.get('passed') is True and proof.get('app_ran_and_closed') is True
         and proof.get('appcontainer')==1 and proof.get('host_read')==-5 and record.get('colors',0)>2
         and proof.get('data_existing') is (number>1) and proof.get('profile_created') is (number==1 or bool(spec.get('restart'))))
     print(json.dumps({'run':{k:record.get(k) for k in ['run','restart','passed','exit','window_seconds','resources']}},ensure_ascii=False),flush=True)
