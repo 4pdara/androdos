@@ -238,6 +238,10 @@ setup. Do not reopen the direction without the owner.
   Found in the owner PC logs. Product runs now fail on `performReceive raw`,
   `IntentReceiverLeaked`, or a missing ANDRODOS_CLOCKS/ANDRODOS_FIRST_FRAME
   line (owner follow-ups verified in run 47816324908).
+- **A6 M-c + media together on the main branch** (2a4b7fc; runs 47923793622
+  all nine probes and 47923798953 compiler gate, both hosts green): boot
+  image loaded and JIT on with app methods compiled in every fixture product
+  run, ui_verified, AudioTrack gate, no receiver errors.
 - **A6 M-c merged: ART's own JIT compiles app code on Windows x64** (agent
   branch -a6-jit, head 5eeb156; runs 47895503949 and 47913138359 all nine
   probes, 47918491002 all nine probes with full page heap, 47895528651
