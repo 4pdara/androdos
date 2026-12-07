@@ -216,6 +216,12 @@ setup. Do not reopen the direction without the owner.
   than today's expansion), then faults/stacks, the compiler for Windows,
   dex2oat AOT, a boot image, JIT. First step done: product runs no longer
   use CheckJNI (tests keep it for the fixture with ANDRODOS_CHECK_JNI=1).
+  CheckJNI off measured (run 47722461441): CPU and memory unchanged within
+  noise, as expected with the interpreter dominating. **M0 done** (run
+  47723357956 at 851502b, both hosts, all gates,
+  `docs/validation/windows-a6-m0-thread-slot-2026-12-07.json`): Thread* in
+  TEB slot 63, one `%gs:0x1678` load per access, enforced by the build.
+  Next: M1 (implicit stack-overflow and null checks, committed stacks).
 - **Resource measurement** (4c85a26): run-app's proof carries the app
   process's peak memory, CPU time and run time from its job; the product
   run and real-app runs record them with the time to the window.

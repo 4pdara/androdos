@@ -1,6 +1,6 @@
 # A6: performance (compiled ART code on Windows x64)
 
-Status: plan, 7 December 2026. Research on branch
+Status: M0 done (7 December 2026); M1 next. Research on branch
 `ccr-c55602af-jrd5ji-research-a6` (probes and evidence in
 `art/windows/research/a6/` there; Windows CI runs 47721474714, 47721783406).
 
@@ -70,5 +70,12 @@ Estimated 40-60 working days to M-c.
 
 ## Done already
 
+- **M0 done** (run 47723357956 at 851502b, Windows 2022 and 2025, all gates;
+  `docs/validation/windows-a6-m0-thread-slot-2026-12-07.json`): TLS slot 63
+  reserved when the VM DLL loads (fail closed), `Thread::Current` and all
+  ported assembly read `%gs:0x1678`; the build rejects any other `%gs`
+  form or emulated TLS for the thread pointer. CPU and memory unchanged
+  within noise (expected: the interpreter rarely reads `Thread*` from
+  assembly; compiled code will).
 - Product runs without CheckJNI (as Android runs non-debuggable apps); tests
   keep it on for the fixture (`ANDRODOS_CHECK_JNI=1`).
