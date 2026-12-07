@@ -225,6 +225,13 @@ setup. Do not reopen the direction without the owner.
   its Hebrew file screen; Create goes through the system file picker (SAF),
   next to explore. Owner PC test bundle with a real-restart script:
   `docs/OWNER-PC-TEST.md` (artifact `androdos-owner-test-bundle`).
+- **AndroidKeyStore** (run 47764672084 at 2bda74b, both hosts,
+  `docs/validation/windows-keystore-2026-12-07.json`,
+  art/framework/KEYSTORE-HOST.md): keystore2 host service, software keys,
+  AES/HMAC/EC/RSA with KeyMint's checks, DPAPI-sealed storage; the fixture
+  requires its keystore line in every run, keys found again after the
+  restart simulation. Bank-grade gaps documented (no TEE/attestation, no
+  auth-bound keys, DPAPI per Windows user).
 - **KeePassDroid required** (run 47758031360, both hosts,
   `docs/validation/windows-keepassdroid-2026-12-07.json`): the second real
   app in the gate and the first with native code. Create through the
