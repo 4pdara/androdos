@@ -201,6 +201,12 @@ setup. Do not reopen the direction without the owner.
   required by the product run. Research (owner-approved, separate
   branches): original bionic as ELF with a syscall layer, and whether
   Windows lets user mode set the FS base.
+- **A6 plan** (`art/windows/A6-PERFORMANCE.md`, research branch
+  `ccr-c55602af-jrd5ji-research-a6`): Thread* in TEB TLS slot 63
+  (`%gs:0x1678`, measured as cheap as a reserved register and 30x cheaper
+  than today's expansion), then faults/stacks, the compiler for Windows,
+  dex2oat AOT, a boot image, JIT. First step done: product runs no longer
+  use CheckJNI (tests keep it for the fixture with ANDRODOS_CHECK_JNI=1).
 - **Resource measurement** (4c85a26): run-app's proof carries the app
   process's peak memory, CPU time and run time from its job; the product
   run and real-app runs record them with the time to the window.

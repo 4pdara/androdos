@@ -109,8 +109,10 @@ def product_run(engine,runtime,apk,framework,out):
             for stale in [network,files/'paths.txt',files/'network-progress.txt',files/'native.txt',files/'native-cpp.txt']:
                 if stale.exists():stale.unlink()
             started=time.time()
+            # The fixture's runs keep JNI checking on (CheckJNI caught the
+            # ELF JNI ABI bug); real-app runs measure the product mode.
             proc=subprocess.Popen([str(engine),'run-app',str(runtime),str(apk),str(framework),sha(framework),str(root),app_id]+(['--internet'] if internet else []),
-                stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8',errors='replace')
+                stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8',errors='replace',env=dict(os.environ,ANDRODOS_CHECK_JNI='1'))
             output={}
             readers=[threading.Thread(target=lambda key,stream:output.__setitem__(key,stream.read()),args=(key,stream),daemon=True) for key,stream in [('stdout',proc.stdout),('stderr',proc.stderr)]]
             for reader in readers:reader.start()

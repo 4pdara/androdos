@@ -536,6 +536,10 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         if (activity_mode_override == L'2' || activity_mode_override == L'3') activity[0] = activity_mode_override;
         else if (GetEnvironmentVariableW(L"ANDRODOS_ACTIVITY_HOST", activity, 2) != 1 || (activity[0] != L'1' && activity[0] != L'2')) activity[0] = 0;
         if (resources && activity[0] && !app) entries.push_back(std::wstring(L"ANDRODOS_ACTIVITY_HOST=") + activity[0]);
+        // JNI checking (CheckJNI) as for a debuggable app: only the exact
+        // value 1 from the controller is forwarded; product runs omit it.
+        wchar_t check[2]{};
+        if (GetEnvironmentVariableW(L"ANDRODOS_CHECK_JNI", check, 2) == 1 && check[0] == L'1') entries.push_back(L"ANDRODOS_CHECK_JNI=1");
     }
     // Only the native positive control receives this synthetic value. Never
     // copy the controller's full environment into a guest process.

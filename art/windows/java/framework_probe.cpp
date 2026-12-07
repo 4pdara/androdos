@@ -153,9 +153,12 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
     DWORD contained=0,received=0;
     const bool token_ok=GetTokenInformation(token,TokenIsAppContainer,&contained,sizeof(contained),&received)!=FALSE;
     CloseHandle(token);REQUIRE_APP(token_ok && contained==1);stats->appcontainer=1;
-    // Interpreter only until A6 (JIT/AOT); a heap for real apps.
+    // Interpreter only until A6 (JIT/AOT); a heap for real apps. JNI
+    // checking is on only when asked (ANDRODOS_CHECK_JNI=1, tests), as
+    // Android runs non-debuggable apps without CheckJNI.
     std::vector<std::string> strings={std::string("-Xbootclasspath:")+boot,std::string("-Djava.class.path=")+apk,
-        "-Xint","-Xusejit:false","-Xnoimage-dex2oat","-Xcheck:jni","-Xms16m","-Xmx384m"};
+        "-Xint","-Xusejit:false","-Xnoimage-dex2oat","-Xms16m","-Xmx384m"};
+    {char check[2]{};if(GetEnvironmentVariableA("ANDRODOS_CHECK_JNI",check,2)==1 && check[0]=='1')strings.push_back("-Xcheck:jni");}
     std::vector<JavaVMOption> options;for(auto& s:strings)options.push_back({s.data(),nullptr});
     JavaVMInitArgs args{};args.version=JNI_VERSION_1_6;args.nOptions=static_cast<jint>(options.size());args.options=options.data();
     JavaVM* vm=nullptr;JNIEnv* env=nullptr;
