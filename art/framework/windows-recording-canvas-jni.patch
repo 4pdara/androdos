@@ -1,0 +1,39 @@
+--- a/android_graphics_DisplayListCanvas.cpp
++++ b/android_graphics_DisplayListCanvas.cpp
+@@ -167,23 +167,19 @@
+ 
+ const char* const kClassPathName = "android/graphics/RecordingCanvas";
+ 
+-static JNINativeMethod gMethods[] = {
+-        {"nGetMaximumTextureWidth", "()I", (void*)android_view_DisplayListCanvas_getMaxTextureSize},
+-        {"nGetMaximumTextureHeight", "()I",
+-         (void*)android_view_DisplayListCanvas_getMaxTextureSize},
+-        // ------------ @CriticalNative --------------
+-        {"nCreateDisplayListCanvas", "(JII)J",
+-         (void*)android_view_DisplayListCanvas_createDisplayListCanvas},
+-        {"nResetDisplayListCanvas", "(JJII)V",
+-         (void*)android_view_DisplayListCanvas_resetDisplayListCanvas},
+-        {"nEnableZ", "(JZ)V", (void*)android_view_DisplayListCanvas_enableZ},
+-        {"nFinishRecording", "(JJ)V", (void*)android_view_DisplayListCanvas_finishRecording},
+-        {"nDrawRenderNode", "(JJ)V", (void*)android_view_DisplayListCanvas_drawRenderNode},
+-        {"nDrawTextureLayer", "(JJ)V", (void*)android_view_DisplayListCanvas_drawTextureLayer},
+-        {"nDrawCircle", "(JJJJJ)V", (void*)android_view_DisplayListCanvas_drawCircleProps},
+-        {"nDrawRoundRect", "(JJJJJJJJ)V", (void*)android_view_DisplayListCanvas_drawRoundRectProps},
+-        {"nDrawWebViewFunctor", "(JI)V", (void*)android_view_DisplayListCanvas_drawWebViewFunctor},
+-        {"nDrawRipple", "(JJJJJJJIJ)V", (void*)android_view_DisplayListCanvas_drawRippleProps},
++static const JNINativeMethod gMethods[] = {
++        MAKE_JNI_NATIVE_METHOD("nGetMaximumTextureWidth", "()I", android_view_DisplayListCanvas_getMaxTextureSize),
++        MAKE_JNI_NATIVE_METHOD("nGetMaximumTextureHeight", "()I", android_view_DisplayListCanvas_getMaxTextureSize),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nCreateDisplayListCanvas", "(JII)J", android_view_DisplayListCanvas_createDisplayListCanvas),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nResetDisplayListCanvas", "(JJII)V", android_view_DisplayListCanvas_resetDisplayListCanvas),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nEnableZ", "(JZ)V", android_view_DisplayListCanvas_enableZ),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nFinishRecording", "(JJ)V", android_view_DisplayListCanvas_finishRecording),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nDrawRenderNode", "(JJ)V", android_view_DisplayListCanvas_drawRenderNode),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nDrawTextureLayer", "(JJ)V", android_view_DisplayListCanvas_drawTextureLayer),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nDrawCircle", "(JJJJJ)V", android_view_DisplayListCanvas_drawCircleProps),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nDrawRoundRect", "(JJJJJJJJ)V", android_view_DisplayListCanvas_drawRoundRectProps),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nDrawWebViewFunctor", "(JI)V", android_view_DisplayListCanvas_drawWebViewFunctor),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nDrawRipple", "(JJJJJJJIJ)V", android_view_DisplayListCanvas_drawRippleProps),
+ };
+ 
+ int register_android_view_DisplayListCanvas(JNIEnv* env) {

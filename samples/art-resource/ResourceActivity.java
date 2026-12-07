@@ -73,6 +73,18 @@ public final class ResourceActivity extends android.app.Activity {
         } catch (java.io.IOException e) {
             // Recorded only when the app can write its own files.
         }
+        // RenderNode recording (RecordingCanvas JNI) in a software window: rendernode.txt.
+        String renderNode;
+        try {
+            renderNode = RenderNodeProbe.run();
+        } catch (Throwable t) {
+            renderNode = "error=" + t.getClass().getName() + ": " + t.getMessage();
+        }
+        try (java.io.FileOutputStream out = openFileOutput("rendernode.txt", MODE_PRIVATE)) {
+            out.write(renderNode.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (java.io.IOException e) {
+            // Recorded only when the app can write its own files.
+        }
         // A4: an NDK library through System.loadLibrary (pthreads, mmap,
         // files in the app's files directory); its result in native.txt.
         Thread nativeCheck = new Thread(new Runnable() {
