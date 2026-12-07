@@ -123,6 +123,18 @@ def run(app,engine,runtime,framework,out,ui):
             f=media/relative;checked[relative]=f.read_text(encoding='utf-8') if f.is_file() else None
         record['files']=checked
         record['files_ok']=all(checked[k]==v for k,v in app.get('expect_files',{}).items())
+        # Files in the app's private data (ANDROID_DATA, /data in the app):
+        # binary formats are checked by their leading bytes and size.
+        data=root/app['id']/'first';private={}
+        for relative,rule in app.get('expect_data_files',{}).items():
+            f=data/relative
+            if f.is_file():
+                head=f.read_bytes()[:len(bytes.fromhex(rule.get('prefix_hex','')))]
+                private[relative]={'bytes':f.stat().st_size,'prefix_hex':head.hex(),'sha256':sha(f)}
+            else:private[relative]=None
+        record['data_files']=private
+        record['files_ok']=record['files_ok'] and all(private[k] and private[k]['bytes']>=rule.get('min_bytes',1) and private[k]['prefix_hex']==rule.get('prefix_hex','')
+            for k,rule in app.get('expect_data_files',{}).items())
     finally:
         tests.delete_app_profile(profile);shutil.rmtree(root,ignore_errors=True)
     # Native libraries the app must have loaded (A4): every one named in
