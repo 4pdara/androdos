@@ -14,6 +14,8 @@ import re
 import struct
 import subprocess
 import sys
+import time
+import urllib.error
 import urllib.request
 import zipfile
 
@@ -61,15 +63,24 @@ def download(spec,destination):
         require(destination.is_file() and not destination.is_symlink(),'Invalid framework cache file')
     else:
         temporary=destination.with_suffix(destination.suffix+'.partial')
-        try:
-            with urllib.request.urlopen(spec['url'],timeout=45) as response,temporary.open('xb') as output:
-                size=0
-                while block:=response.read(1024*1024):
-                    size+=len(block);require(size<=spec['bytes']<=MAX_ARCHIVE,'Framework download size limit')
-                    output.write(block)
-            require(temporary.stat().st_size==spec['bytes'] and sha(temporary)==spec['sha256'],'Framework transport hash mismatch')
-            temporary.rename(destination)
-        finally:temporary.unlink(missing_ok=True)
+        # The host answers 429 (rate limit) or 5xx at times: retry with a growing
+        # wait; every attempt is checked against the same pinned size and hashes.
+        for attempt in range(6):
+            try:
+                with urllib.request.urlopen(spec['url'],timeout=45) as response,temporary.open('xb') as output:
+                    size=0
+                    while block:=response.read(1024*1024):
+                        size+=len(block);require(size<=spec['bytes']<=MAX_ARCHIVE,'Framework download size limit')
+                        output.write(block)
+                require(temporary.stat().st_size==spec['bytes'] and sha(temporary)==spec['sha256'],'Framework transport hash mismatch')
+                temporary.rename(destination);break
+            except urllib.error.HTTPError as error:
+                if error.code!=429 and error.code<500 or attempt==5:raise
+                time.sleep(30*(attempt+1))
+            except urllib.error.URLError:
+                if attempt==5:raise
+                time.sleep(30*(attempt+1))
+            finally:temporary.unlink(missing_ok=True)
     require(destination.stat().st_size==spec['bytes'] and sha(destination)==spec['sha256'],'Changed locked framework input')
     if 'sha512' in spec:require(hashlib.sha512(destination.read_bytes()).hexdigest()==spec['sha512'],'Framework SHA512 mismatch')
     return destination
