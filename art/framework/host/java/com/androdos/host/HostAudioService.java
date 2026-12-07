@@ -62,6 +62,15 @@ final class HostAudioService extends IAudioService.Default {
     }
     private final List<Focus> focusStack = new ArrayList<>();
 
+    /** Removes a client's requests (under lock). No lambdas: host classes are checked one to one. */
+    private void removeFocus(String clientId) {
+        for (int i = focusStack.size() - 1; i >= 0; i--) {
+            if (focusStack.get(i).clientId.equals(clientId)) {
+                focusStack.remove(i);
+            }
+        }
+    }
+
     HostAudioService() {
         binder.attachInterface(this, DESCRIPTOR);
         for (int stream = 0; stream < volume.length; stream++) {
@@ -292,7 +301,7 @@ final class HostAudioService extends IAudioService.Default {
         Focus lost = null;
         synchronized (lock) {
             Focus top = focusStack.isEmpty() ? null : focusStack.get(focusStack.size() - 1);
-            focusStack.removeIf(f -> f.clientId.equals(clientId));
+            removeFocus(clientId);
             if (top != null && !top.clientId.equals(clientId)) {
                 top.lossReceived = lossFor(durationHint);
                 lost = top;
@@ -317,7 +326,7 @@ final class HostAudioService extends IAudioService.Default {
         synchronized (lock) {
             boolean wasTop = !focusStack.isEmpty()
                     && focusStack.get(focusStack.size() - 1).clientId.equals(clientId);
-            focusStack.removeIf(f -> f.clientId.equals(clientId));
+            removeFocus(clientId);
             if (wasTop && !focusStack.isEmpty()) {
                 regained = focusStack.get(focusStack.size() - 1);
                 regained.lossReceived = 0;
@@ -333,7 +342,7 @@ final class HostAudioService extends IAudioService.Default {
     @Override
     public void unregisterAudioFocusClient(String clientId) {
         synchronized (lock) {
-            focusStack.removeIf(f -> f.clientId.equals(clientId));
+            removeFocus(clientId);
         }
     }
 
