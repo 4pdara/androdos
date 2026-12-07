@@ -942,8 +942,10 @@ void send_touch(HWND window,int32_t action,LPARAM position) {
     AndroDosInputSendPointer(entry->touch_target?entry->touch_target:entry->input,kSourceTouchscreen,action,0,0,kToolFinger,entry->down_time,now,x-entry->touch_dx,y-entry->touch_dy);
     if(action==1 || action==3){entry->pressed=false;entry->touch_target=nullptr;entry->touch_dx=entry->touch_dy=0;}
 }
-// The frame each window painted last, for readback comparisons.
-std::mutex painted_lock;std::vector<std::pair<HWND,std::shared_ptr<const Frame>>> painted;
+// The frame each window painted last, for readback comparisons; for a GPU
+// window also its presenter record and how many presents it has queued.
+struct Painted{HWND window;std::shared_ptr<const Frame> frame;AndroDosGpuWindow* gpu=nullptr;uint64_t queued=0;};
+std::mutex painted_lock;std::vector<Painted> painted;
 // Copies the layer's current frame to the device context (top-down 32-bit
 // DIB rows); black before the first frame.
 void paint_layer(HWND window,HDC dc,bool printing=false) {
@@ -955,9 +957,11 @@ void paint_layer(HWND window,HDC dc,bool printing=false) {
     AndroDosGpuWindow* gpu_window=gpu && gpu_entry?gpu_entry->gpu:nullptr;
     if(gpu_window && printing)return;
     {
+        // Every paint of a GPU window with a frame queues exactly one present.
+        const uint64_t queues=gpu_window && frame && !frame->pixels.empty()?1:0;
         std::lock_guard<std::mutex> hold(painted_lock);bool found=false;
-        for(auto& entry:painted)if(entry.first==window){entry.second=frame;found=true;}
-        if(!found)painted.emplace_back(window,frame);
+        for(auto& entry:painted)if(entry.window==window){entry.frame=frame;entry.gpu=gpu_window;entry.queued+=queues;found=true;}
+        if(!found)painted.push_back(Painted{window,frame,gpu_window,queues});
     }
     RECT client{};GetClientRect(window,&client);
     if(!frame || frame->pixels.empty()){if(!gpu_window)FillRect(dc,&client,static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));return;}
@@ -1090,7 +1094,10 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
     case kDestroyMessage:DestroyWindow(window);return 0;
     case WM_DESTROY:
         // The presenter releases the window's EGL surface while the HWND exists.
-        if(auto* entry=entry_of(window);entry && entry->gpu){gpu_bridge.load()->destroy(entry->gpu);entry->gpu=nullptr;}
+        if(auto* entry=entry_of(window);entry && entry->gpu) {
+            {std::lock_guard<std::mutex> hold(painted_lock);for(auto& p:painted)if(p.window==window)p.gpu=nullptr;}
+            gpu_bridge.load()->destroy(entry->gpu);entry->gpu=nullptr;
+        }
         break;
     case kFocusMessage:{
         // The window manager focuses its top window (or takes focus away):
@@ -1124,7 +1131,7 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
             for(auto& child:it->children){child.layer->host=nullptr;AndroDosInputTargetRelease(child.input);}
             it->children.clear();
             {std::lock_guard<std::mutex> hold(painted_lock);
-             for(auto p=painted.begin();p!=painted.end();++p)if(p->first==window){painted.erase(p);break;}}
+             for(auto p=painted.begin();p!=painted.end();++p)if(p->window==window){painted.erase(p);break;}}
             AndroDosInputTargetRelease(it->input);windows.erase(it);live_windows.fetch_sub(1);break;}
         break;}
     }
@@ -1256,12 +1263,23 @@ jintArray compositor_read_window(JNIEnv* env,jclass,jobject surface_control) {
                 const bool gpu=gpu_bridge.load()!=nullptr;
                 for(int attempt=0;attempt<(gpu?180:60) && values[2]!=static_cast<jint>(frame->pixels.size());++attempt) {
                 if(attempt)Sleep(16);
+                // GPU: read only once the presenter has swapped the last
+                // queued frame (and the desktop had time to compose it), and
+                // keep the reading only if no newer frame was queued meanwhile.
+                uint64_t queued=0;
+                if(gpu) {
+                    AndroDosGpuWindow* presenting=nullptr;
+                    {std::lock_guard<std::mutex> hold(painted_lock);for(auto& entry:painted)if(entry.window==window){presenting=entry.gpu;queued=entry.queued;}}
+                    if(!presenting || gpu_bridge.load()->presented(presenting)<queued)continue;
+                    Sleep(50);
+                }
                 if(PrintWindow(window,memory,gpu?(PW_CLIENTONLY|0x2 /*PW_RENDERFULLCONTENT*/):PW_CLIENTONLY)) {
                     GdiFlush();
                     // Compare with the frame this paint used: a newer frame may
                     // have been committed since the snapshot above.
-                    std::shared_ptr<const Frame> shown;
-                    {std::lock_guard<std::mutex> hold(painted_lock);for(auto& entry:painted)if(entry.first==window)shown=entry.second;}
+                    std::shared_ptr<const Frame> shown;uint64_t queued_after=0;
+                    {std::lock_guard<std::mutex> hold(painted_lock);for(auto& entry:painted)if(entry.window==window){shown=entry.frame;queued_after=entry.queued;}}
+                    if(gpu && queued_after!=queued)continue;
                     if(shown && shown->width==frame->width && shown->height==frame->height) {
                         const auto* read=static_cast<const uint32_t*>(bits);jint equal=0;
                         for(size_t i=0;i<shown->pixels.size();++i)if(((read[i]^shown->pixels[i])&0x00ffffff)==0)++equal;
