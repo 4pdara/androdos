@@ -225,7 +225,8 @@ def check_listing(listing, functions):
         return None
     for address, mnemonic, operands, comment in rows:
         start = owner(address)
-        target = re.match(r'(0x[0-9a-f]+)', comment) if '(%rip)' in operands else None
+        # llvm-objdump prints `# 0x4018 <...>`, GNU objdump `# 4018 <...>`.
+        target = re.match(r'(?:0x)?([0-9a-f]+)\b', comment) if '(%rip)' in operands else None
         if start is not None and target:
             value = int(target.group(1), 16)
             if start <= value < start + ends[start]:
