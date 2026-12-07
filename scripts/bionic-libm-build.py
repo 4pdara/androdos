@@ -314,8 +314,8 @@ def main():
                       comparison={'google_prebuilt':EXPECTED,'exported_count_delta':len(exported)-EXPECTED['exported_symbols'],
                                   'imports_missing_vs_google':sorted(set(EXPECTED['imports'])-imported),'imports_extra_vs_google':sorted(imported-set(EXPECTED['imports'])),
                                   'version_script_symbols_not_exported':sorted(set(map_symbols)-exported),'exported_not_in_version_script':sorted(exported-set(map_symbols)),
-                                  'notes':['__cxa_atexit and __register_atfork come from the NDK crtbegin_so.o: its hidden atexit/pthread_atfork helpers share one .text section with __on_dlclose, so --gc-sections cannot drop them. The platform crtbegin_so is built with -ffunction-sections, so Google\'s libm keeps only __cxa_finalize.',
-                                           'memset is emitted by -ftrivial-auto-var-init=zero (Soong default), as in the prebuilt.']})
+                                  'notes':(['__cxa_atexit and __register_atfork come from this NDK\'s crtbegin_so.o: its hidden atexit/pthread_atfork helpers share one .text section with __on_dlclose, so --gc-sections cannot drop them (NDK r30\'s crtbegin_so.o does not have this problem).'] if {'__cxa_atexit','__register_atfork'}&imported else [])+
+                                          ['memset is emitted by -ftrivial-auto-var-init=zero (Soong default), as in the prebuilt.']})
         # 7. License texts travel with the binary.
         lic=out/'licenses';lic.mkdir()
         for name,path in (('bionic-libm-NOTICE','bionic/libm/NOTICE'),('arm-optimized-routines-LICENSE','external/arm-optimized-routines/LICENSE')):
