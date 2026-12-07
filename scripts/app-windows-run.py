@@ -108,7 +108,7 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui):
         'cpu_ms':proof.get('cpu_user_ms',0)+proof.get('cpu_kernel_ms',0),'wall_ms':proof.get('wall_ms'),'window_seconds':record.get('window_seconds')}
     # What the host saw the app do in this run (its own activity launches,
     # documents picked): required and forbidden host calls.
-    calls=[c.strip() for l in record['lines'] if l.startswith('ANDRODOS_ACTIVITY_HOST_CALLS=') for c in l.split('=',1)[1].strip('[]').split(',')]
+    calls=[c.strip() for l in stderr.splitlines() if l.startswith('ANDRODOS_ACTIVITY_HOST_CALLS=') for c in l.split('=',1)[1].strip('[]').split(',')]
     record['host_calls_ok']=all(any(c.startswith(want) for c in calls) for want in spec.get('expect_host_calls',[])) and \
         not any(c.startswith(bad) for c in calls for bad in spec.get('forbid_host_calls',[]))
     record['passed']=bool(record['host_calls_ok'] and not record.get('error') and proc.returncode==0 and proof and proof.get('passed') is True and proof.get('app_ran_and_closed') is True
