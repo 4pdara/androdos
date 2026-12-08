@@ -1,11 +1,11 @@
-# Media host: audio playback (first milestone)
+# Media host: audio playback (milestone 1) and audio decoding (milestone 2)
 
 Goal: an app plays audio through the original Android path to Windows audio.
 First milestone: `android.media.AudioTrack` (PCM, streaming and static
 buffers) and the `AudioManager` basics apps call before and while playing
-(volume, focus, output properties). Compressed media (`MediaPlayer`,
-`MediaCodec`, `SoundPool`) and video are later milestones; what they need is
-at the end.
+(volume, focus, output properties). Milestone 2 (below) decodes compressed
+audio through `MediaExtractor`, `MediaCodec` and `SoundPool`; video and
+`MediaPlayer` are milestone 3, and what they need is at the end.
 
 Status: milestone 1 passes on Windows 2022 and 2025 in run 47890267940 at
 a101748 (branch `ccr-c55602af-jrd5ji-media`,
@@ -223,27 +223,302 @@ unchanged: same rate, unity volume, one track).
 - `AudioRecord`, AAudio and OpenSL ES (NDK) are not served; an NDK library
   that links `libaaudio.so` or `libOpenSLES.so` is still refused at load.
 
-## Next: MediaPlayer, MediaCodec, SoundPool, video
+## Milestone 2: compressed audio through MediaExtractor, MediaCodec and SoundPool
 
-- **SoundPool** (`frameworks/base/media/jni/soundpool`): decodes with the NDK
-  media API (`AMediaExtractor`, `AMediaCodec` from libmediandk) and plays with
-  libaudioclient's `AudioTrack`, which the host now provides; it needs the
-  decoders below.
-- **MediaCodec / MediaExtractor**: `android_media_MediaCodec.cpp` and
-  `android_media_MediaExtractor.cpp` over libstagefright's `MediaCodec`
-  (CCodec) and the Codec2 software components, in process (the platform
-  component store without the HIDL/AIDL service): audio `c2.android.aac`
-  (libFraunhoferAAC), `mp3` (libstagefright_mp3dec), `vorbis`
-  (libvorbisidec), `opus` (libopus), `flac`, `amrnb/amrwb`, `g711`, `raw`;
-  video `avc` (libavc), `hevc` (libhevc), `vp8/vp9` (libvpx), `av1`
-  (libgav1/dav1d), `mpeg4/h263`. Extractors from frameworks/av
-  `media/extractors` (mp4, mkv, ogg, mp3, wav, flac, aac, amr, mpeg2).
-  These are original C/C++ with few OS dependencies; the native Binder and
-  AIDL surface is again what has to be replaced or built.
-- **MediaPlayer**: `android_media_MediaPlayer.cpp` talks to `IMediaPlayerService`
-  in mediaserver; the host would run NuPlayer (libmediaplayerservice) in
-  process with an `AudioSink` over the host AudioTrack, so the same decoders
-  serve it.
-- **Video**: decoded frames go to the app's `Surface`; the host buffer queue
-  (`framework_surface.cpp`) takes CPU YUV frames first (converted to RGBA),
-  later D3D11 textures shared with the GPU presenter (GPU-HOST.md).
+Goal: an app decodes compressed audio through the original Java
+`android.media.MediaExtractor` and `MediaCodec`, over the original JNI and the
+original AOSP extractors and Codec2 software decoders, built from pinned AOSP
+source for Windows x64 and run in process inside the AppContainer; and plays
+a sound through the original SoundPool.
+
+@@STATUS@@
+
+```
+app ──▶ android.media.MediaExtractor / MediaCodec / MediaCodecList / SoundPool    original Java
+          │ natives (System.loadLibrary "media_jni" / "soundpool")
+          ▼
+   android_media_MediaExtractor.cpp  android_media_MediaCodec.cpp                 original JNI
+   android_media_MediaCodecList.cpp  android_media_Streams.cpp
+   android_media_MediaDataSource.cpp soundpool/*.cpp (SoundPool, Sound, Stream…)
+          │                                │ SoundPool decodes with libmediandk
+          │                                ▼
+          │                      NdkMediaExtractor / NdkMediaCodec / NdkMediaDataSource   original
+          ▼                                │
+   NuMediaExtractor ─ MediaExtractorFactory ─ extractors (mp4, ogg, mp3, wav, flac, aac)  original
+          │ (libdatasource FileSource / CallbackDataSource / DataURISource)
+          ▼
+   host MediaCodec (jni/media_codec.cpp): libstagefright's MediaCodec API     host (CCodec's role)
+          │ C2Work, linear blocks, csd as codec config, sync and async modes
+          ▼
+   C2Store platform component store (C2Store.cpp)                              original
+          │ dlopen of libcodec2_soft_*.so → host table (media_modules.cpp)
+          ▼
+   c2.android.aac/mp3/opus/vorbis/flac/raw.decoder (SimpleC2Component)       original
+          │ libFraunhoferAAC, libstagefright_mp3dec, libopus, libvorbisidec (Tremolo), libFLAC
+          ▼
+   PCM ─▶ app (ByteBuffer) ─▶ android.media.AudioTrack ─▶ host audio server (milestone 1)
+   SoundPool's Stream ─▶ host AudioTrack (static buffer) ─▶ host audio server
+```
+
+### Original sources and how they are built
+
+All inputs are pinned by commit and SHA-256 in `media-codec-inputs.lock.json`
+(52 archives, 69 files; fetched and verified by
+`scripts/framework-native-sources.py --profile mediacodec`): frameworks/av
+4b211188 (android-16.0.0_r1), frameworks/base 99b01a65, frameworks/native
+2827a4a1, system/media f01e84b9, hardware/libhardware cd2b68d7, external/aac
+46faeaba, external/libopus 0e4b55f9, external/tremolo bda690e4, external/flac
+600f14f4, external/libyuv 741c3875, external/piex 6d3d1e7d. The test sounds
+are pinned in `media-fixture.lock.json`.
+
+`scripts/media-codec-build.py` reads the modules' own `Android.bp`
+(`scripts/android_bp.py`: defaults, x86_64 arch and SSE blocks) for sources,
+flags and include directories, and builds them with the core build's
+clang-18/MinGW flags (`--target windows`), or with the host compiler
+(`--target linux`) for the CI reference:
+
+- Codec2: `core/C2.cpp`, vndk `C2Store.cpp`, `C2Buffer.cpp`, `C2Config.cpp`,
+  `C2Fence.cpp`, `C2DmaBufAllocator.cpp`, `C2AllocatorIon.cpp`,
+  `C2PlatformStorePluginLoader.cpp`, `util/*`; components base
+  (`SimpleC2Component`, `SimpleC2Interface`), aac, mp3, opus, vorbis, flac,
+  raw; sfplugin utils (`Codec2BufferUtils`, `Codec2CommonUtils`,
+  `Codec2Mapper`).
+- Decoder libraries: FDK-AAC (decoder directories only), mp3dec, libopus,
+  Tremolo (libvorbisidec), libFLAC and the flac decoder wrapper, libyuv
+  (Codec2BufferUtils' converters; no NEON/MSA/RVV/JPEG).
+- Extractors: mp4, ogg, mp3, wav, flac, aac, with ESDS, ID3 and
+  MetaDataUtils; libstagefright `MediaExtractorFactory`, `NuMediaExtractor`,
+  `MediaExtractor`, `MediaTrack`, `MediaSource`, `RemoteMediaExtractor`,
+  `RemoteMediaSource`, `InterfaceUtils`, `CallbackDataSource`,
+  `CallbackMediaSource`, `Utils`, `HevcUtils`; libdatasource; foundation
+  (`AMessage`, `ALooper`, `ABuffer`, …); libmedia `MediaCodecInfo` and the
+  native capabilities, `MediaCodecBuffer`; `MediaCodecListWriter`,
+  `CodecErrorLog`; libmediandk `NdkMediaFormat`, `NdkMediaExtractor`,
+  `NdkMediaCodec`, `NdkMediaDataSource`(`Callbacks`).
+- JNI (frameworks/base `media/jni`): `android_media_MediaCodec.cpp`,
+  `android_media_MediaExtractor.cpp`, `android_media_MediaCodecList.cpp`,
+  `android_media_Streams.cpp`, `android_media_MediaDataSource.cpp`, and
+  `soundpool/` (`SoundPool`, `Sound`, `SoundDecoder`, `SoundManager`,
+  `Stream`, `StreamManager`, `android_media_SoundPool.cpp`).
+- aconfig flag headers are generated from the pinned `.aconfig` files with
+  every flag false (the release's defaults for what these files read).
+
+The Windows output is one archive, `libAndroDosMediaCodec.a`, linked into
+`AndroDosFrameworkResources.dll` (`framework-jni-windows-build.py --media-codec`)
+with the milestone-1 audio code, so the process has one AudioTrack and one
+audio server. `libmedia_jni.so` and `libsoundpool.so` beside the engine are
+stubs that export only `JNI_OnLoad` and forward it to
+`AndroDosMediaJniOnLoad` / `AndroDosSoundPoolOnLoad` in that DLL
+(`mediacodec/stub/media_jni_stub.cpp`; staged by `engine/src/sandbox.cpp`).
+The build also writes `media-codec-reference.exe`, the reference decoder tool
+below.
+
+### What is replaced (host code in `art/framework/windows/mediacodec`)
+
+Only the service and Binder surface, and what Windows lacks:
+
+- **No media.extractor / media.codec services.** `media.stagefright.extractremote`
+  is false (a supported Android configuration: extraction in the app
+  process), and `MediaExtractorFactory::LoadExtractors()` runs once in
+  process over a virtual APEX extractor directory
+  (`extractor-factory/dirent.h`, `media_modules.cpp`): each extractor's
+  `GETEXTRACTORDEF` is linked under its own name. Codec2's
+  `C2PlatformComponentStore` is the original; its `dlopen` of
+  `libcodec2_soft_*.so` resolves to a table of the linked components
+  (`CreateCodec2Factory` renamed per component); the libraries C2Store lists
+  but this build does not link answer with no factory and are skipped, as a
+  device without them.
+- **CCodec's role** (`jni/media_codec.cpp`): libstagefright's `MediaCodec`
+  is not built (CCodec needs the Codec2 HIDL/AIDL client, gralloc, buffer
+  queues, the resource manager). A host class with libstagefright's
+  `MediaCodec` API (the header the JNI includes) drives the C2 component
+  directly: configure maps the format (sample rate, channel count, PCM
+  encoding, ADTS) to C2 parameters, csd buffers are queued as codec-config
+  work, input is copied into C2 linear blocks, output arrives as
+  `MediaCodecBuffer`s after one `INFO_OUTPUT_FORMAT_CHANGED`; synchronous
+  dequeue/queue and asynchronous `setCallback` (flush, stop, release, EOS)
+  as MediaCodec does. Refused (as unsupported): encoders, surfaces, crypto,
+  the block model, tunnelling.
+- **MediaCodecList** (`jni/media_codec_list.cpp`): built from the component
+  store with the original `MediaCodecListWriter` and `MediaCodecInfo`;
+  capabilities from the components' C2 supported values (sample rates,
+  channel counts, bit rates, AAC profiles via `Codec2Mapper`). It reports
+  exactly the six decoders, software only, no encoders.
+- **Linear buffers**: the original `C2DmaBufAllocator` over a host
+  `BufferAllocator` (`dmabuf_heap.cpp`): a pagefile section per buffer, its
+  handle as a C runtime descriptor, mapped by a host `mmap`
+  (`win32/mman.cpp`); Linux uses a memfd. Graphic allocators (gralloc,
+  AHardwareBuffer, BufferQueue) fail cleanly (`c2_graphic.cpp`).
+- **Binder**: in-process `IInterface`/`BnInterface` stand-ins without
+  transactions (`binder_media.cpp`, `art/framework/windows/media/binder`),
+  shared with milestone 1; MediaMetrics items are kept, not sent.
+- **App descriptors**: `MediaExtractor.setDataSource(FileDescriptor)` and
+  `SoundPool.load(FileDescriptor…)` pass the app's libcore descriptors, which
+  are not C runtime descriptors. NuMediaExtractor's `dup` is
+  `AndroDosMediaGuestDup` (`jni/guest_fd.cpp`): a new handle to the same file
+  from libcore (`AndroDosGuestFileHandle`, `owned_files.cpp`) as a C runtime
+  descriptor; Sound's `fcntl(F_DUPFD_CLOEXEC)` the same
+  (`jni/soundpool_fd.h`). `AMediaExtractor_setDataSourceFd` takes a native
+  descriptor, so `jni/ndk_host.cpp` marks its calls as C runtime ones.
+- **Threads**: libutils threads created with `canCallJava` (the JNI's
+  looper threads that call `MediaCodec.Callback`, SoundPool's workers) are
+  attached to the VM as daemons (`androidSetCreateThreadFunc`).
+- **SoundPool's AudioTrack**: the host AudioTrack gains libaudioclient's
+  static-buffer constructor and `EVENT_BUFFER_END` (`audio_track.cpp`).
+- **Variants and static initialization**: the media modules are built as
+  their APEX variants (`__ANDROID_APEX__`), except `C2Store.cpp`, built as
+  libcodec2_vndk's platform variant (also an AOSP build of it): the APEX
+  variant reads system properties from a static initializer, and in one
+  Windows image that ran before libbase's property store existed (the
+  resource provider failed DLL initialization in run 48100628784). The
+  properties it reads are never set on this host.
+- **Binary files**: the Windows C runtime opens files in text mode by
+  default; bionic's `O_LARGEFILE`, which libdatasource's `FileSource` passes
+  to `open()`, stands for `_O_BINARY` (found by running the Windows
+  reference tool under Wine: Ctrl-Z ended the reads).
+- Bionic gaps for the MinGW build (`win32/androdos_media_prelude.h`,
+  `posix_compat.cpp`, `mman.cpp`): `strcasestr`, `memrchr`, `memmem`,
+  `strlcpy`, `getloadavg` (none: -1), `lstat`, `readlink`; FDK-AAC is
+  built with `__LP64__` defined (its 64-bit type selection keys on it, and
+  Windows x64, LLP64, does not define it), libFLAC with `FLAC__NO_DLL` and its own
+  `win_utf8_io.c`; the NDK media units with a 32-bit `off_t`, the NDK ABI
+  (`static_assert` in `NdkMediaCodec.h`).
+
+JNI natives added (all through `MAKE_JNI_NATIVE_METHOD`, checked against
+their signatures at compile time; no `@CriticalNative` among them):
+MediaCodec 52, MediaExtractor 26, MediaCodecList 9, SoundPool 15: **102**.
+`windows-media-jni.patch` converts the four tables and corrects four
+signatures the checker found (`native_init` of MediaExtractor and
+MediaCodecList take `jclass`; `getAttributes` returns `jint`;
+MediaCodec `getName` returns `jstring`).
+
+### Proof
+
+- `scripts/media-fixture-generate.py` synthesizes a 1 s integer chord
+  (stereo) and encodes it with FFmpeg: `tone-aac.m4a` (AAC-LC 48 kHz),
+  `tone-mp3.mp3`, `tone-vorbis.ogg`, `tone-opus.ogg` (48 kHz), `tone-flac.flac`,
+  `tone-flac.mp4` (FLAC in MP4), `tone-pcm.wav`. No recorded or third-party
+  material; the files and their hashes are in `media-fixture.lock.json`, and
+  `framework-apk-fixture.py` verifies them before packing `assets/media`.
+- Linux reference (CI, `art-dex-windows.yml`): the same sources built for
+  Linux x86_64 with the host compiler; `media-codec-reference` decodes each
+  file through the original extractor and C2 component and writes the PCM's
+  size and SHA-256 (`reference.json`).
+  The tool ends with `_Exit` after flushing, as an Android process ends:
+  glibc's `exit()` destroys RemoteMediaExtractor's static condition variable
+  while its detached `mediaCloser` thread waits on it and blocks forever
+  (run 48056202307 timed out there; reproduced locally on one CPU).
+- On Windows, the test first runs `media-codec-reference.exe` (the Windows
+  build of the same tool) on the files: it must equal the Linux reference.
+- The app (`samples/art-resource/MediaProbe.java`, run by ResourceActivity
+  after the audio checks) lists `MediaCodecList.ALL_CODECS`, decodes every
+  file with `MediaExtractor` over a `MediaDataSource` and a synchronous
+  `MediaCodec`, decodes the AAC again from a file descriptor with an
+  asynchronous codec (`setCallback` on a `HandlerThread`), plays the AAC
+  PCM through a streaming `AudioTrack`, then loads `tone-vorbis.ogg` into a
+  `SoundPool` through a file descriptor, waits for `OnLoadComplete`, plays
+  it once and releases the pool; it writes `media.txt`.
+- `framework-windows-tests.py` (`media_check`, every product run) requires:
+  the codec list to be exactly the six decoders, software only; for every
+  file, the decoder named, the output format (2 channels, 16-bit) and the
+  PCM's size and SHA-256 equal to the Linux reference; the played line; the
+  audio server's `ANDRODOS_AUDIO_TRACK` line for the AAC stream
+  (`id=3 … mode=stream frames=49152 sha256=<AAC reference>`) and one static
+  track at 44100 Hz with `frames=44100` and the Vorbis reference SHA-256
+  (SoundPool's decode, received in full by the server).
+
+Stderr lines: `ANDRODOS_MEDIA_JNI library=media_jni|soundpool` when a
+media library loads, `ANDRODOS_MEDIA_CODEC_LIST codecs=N` when the codec list
+is built (once per process). `scripts/app-windows-run.py` records them for
+every real app run (not required either way).
+
+Bit-exactness (PCM SHA-256, Windows app = Windows tool = Linux build):
+
+| File | Extractor | Decoder | PCM bytes | SHA-256 |
+|---|---|---|---|---|
+| tone-aac.m4a | mp4 | c2.android.aac.decoder | 196608 | 95e146c4… |
+| tone-mp3.mp3 | mp3 | c2.android.mp3.decoder | 184320 | 8b93916a… |
+| tone-opus.ogg | ogg | c2.android.opus.decoder | 194592 | a2ac241e… |
+| tone-vorbis.ogg | ogg | c2.android.vorbis.decoder | 176400 | 5abb5b42… |
+| tone-flac.mp4 | mp4 | c2.android.flac.decoder | 176400 | dd32fac6… |
+| tone-flac.flac | flac (decodes to PCM itself) | c2.android.raw.decoder | 176400 | dd32fac6… |
+| tone-pcm.wav | wav | c2.android.raw.decoder | 176400 | dd32fac6… |
+
+`dd32fac6…` is the source PCM itself: the lossless paths are exact against
+the input as well. The lossy decoders are compared with the same code built
+on Linux; against the source chord their SNR is AAC 28 dB, MP3 26 dB, Opus
+31.9 dB, Vorbis 38.1 dB (128 kbit/s encodes of an integer triangle chord).
+Google's prebuilt codecs were not used.
+
+### Licences of the decoders
+
+| Component | Licence | Notes |
+|---|---|---|
+| frameworks/av, frameworks/base, libstagefright, Codec2, extractors, libmediandk, SoundPool | Apache-2.0 | |
+| mp3dec (PacketVideo) | Apache-2.0 | MP3 patents have expired |
+| libopus | BSD-3-Clause | royalty-free; IETF IPR declarations |
+| Tremolo (libvorbisidec) | BSD-style (Xiph.Org) | royalty-free |
+| libFLAC | BSD-3-Clause (Xiph.Org) | only `src/libFLAC`, `win_utf8_io`; the GPL parts of the repository (tools, grabbag) are not built |
+| libyuv | BSD-3-Clause | |
+| piex | Apache-2.0 | |
+| **FDK-AAC** (external/aac) | Fraunhofer FDK AAC licence (AOSP class `legacy_by_exception_only`) | **may block distribution, see below** |
+
+FDK-AAC: the copyright licence allows redistribution without fees, but a
+binary distribution must carry the full licence text in its documentation
+and make the complete FDK source (and any changes) available free of charge;
+no fees may be charged for the codec. The licence grants **no patent
+licence**: AAC patent licences (Via LA) are, by its own words, normally held
+by Android device makers, not by a Windows application. Shipping
+`c2.android.aac.decoder` in a Windows installer therefore needs the owner's
+decision: either obtain AAC patent coverage (or confirm it is not needed in
+the target markets), or build without FDK-AAC (MediaCodecList would then not
+report AAC). The installer (`packaging/androdos.iss`) does not yet carry the
+licence texts; FDK's NOTICE, and the BSD notices of libopus, Tremolo, libFLAC
+and libyuv, have to be added before any release that includes this archive.
+The FSF considers the FDK licence incompatible with the GPL; nothing GPL is
+linked with it here.
+
+### Gaps (second milestone)
+
+- Audio decoders only: no AMR-NB/WB, G.711, MPEG-H, AC-3/E-AC-3 (not in AOSP's
+  software set), no encoders; `MediaCodec.createEncoderByType` fails as on a
+  device without encoders.
+- Extractors mp4, ogg, mp3, wav, flac, aac; not mkv, amr, midi, mpeg2 ts/ps.
+- The host MediaCodec: byte-buffer mode only (no `Surface`, no block model,
+  no crypto/descrambler, no tunnelling, no `setParameters` beyond the
+  configure keys); metrics and `getMetrics` are local.
+- Checked data sources: `MediaDataSource` and file descriptors. File paths
+  and `AssetFileDescriptor` reach the same `FileSource` but are not checked;
+  http(s) URLs need the media HTTP service (not served).
+- SoundPool: tested for one sound, one stream, no loop and rate 1.0;
+  `autoPause`/`setRate`/priorities use the original code but are not checked.
+- Android 16 also has an in-process software codec path
+  (`ApexCodecs`, flag `in_process_sw_audio_codec_support`); it still runs
+  through CCodec, so it does not remove the need for the host MediaCodec
+  above, but a future host could use its `ApexCodec_*` C API instead of
+  driving C2 components itself.
+
+## Milestone 3: what video and MediaPlayer need (not started)
+
+- **Video decoders**: `c2.android.avc.decoder` (libavc), `hevc` (libhevc),
+  `vp8`/`vp9` (libvpx), `av1` (libgav1/dav1d), `mpeg4`/`h263`. They output
+  C2 graphic blocks: a graphic allocator (CPU YUV first: a pagefile section
+  as for linear blocks, then D3D11 textures), `C2GraphicView` mapping,
+  libyuv conversion, and the host MediaCodec's surface mode (frames to the
+  app's `Surface` through the host buffer queue in `framework_surface.cpp`,
+  `releaseOutputBuffer(render, timestamp)`, `setOutputSurface`). libavc/libvpx
+  have x86 SIMD sources (SSSE3/SSE4/AVX2) and need the same per-module
+  Android.bp handling as libopus here; libvpx also needs its generated
+  `vpx_config` for x86_64.
+- **Extractors**: mkv (libwebm), mpeg2 ts/ps; video track metadata.
+- **MediaPlayer**: `android_media_MediaPlayer.cpp` talks to
+  `IMediaPlayerService` in mediaserver; the host would run NuPlayer
+  (libmediaplayerservice `nuplayer/`) in process: `NuPlayerDecoder` over a
+  MediaCodec (the host one, or a host CCodec), `NuPlayerRenderer` with an
+  `AudioSink` over the host AudioTrack and video to the Surface,
+  `GenericSource` over the extractors here; `MediaPlayer.setDataSource(URL)`
+  needs the HTTP data source (`MediaHTTPService` in Java, then
+  `NuCachedSource2`); A/V sync on the audio server's timestamps.
+- **Also**: `MediaMetadataRetriever` (thumbnails: same decoders, one frame),
+  `MediaMuxer`/encoders (`c2.android.aac.encoder`, avc/vp8 encoders),
+  `AudioRecord` for capture, DRM (`MediaDrm`/ClearKey) only if an app needs it.

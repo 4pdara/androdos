@@ -168,6 +168,8 @@ int decode(const char* path, const char* dump) {
 }  // namespace
 
 int main(int argc, char** argv) {
+    std::fprintf(stderr, "media-codec-reference: %d file(s)\n", argc - 1);
+    std::fflush(stderr);
     AndroDosMediaHostInit();
     // media-codec-reference [--dump DIRECTORY] FILE...: --dump also writes
     // each file's PCM to DIRECTORY/NAME.pcm.

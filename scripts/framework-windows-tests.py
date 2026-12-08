@@ -364,12 +364,13 @@ def media_reference_check(exe,media_dir,out):
     every test sound decodes to the Linux reference's PCM, bit for bit."""
     files=sorted(Path(media_dir).iterdir())
     proc=subprocess.run([str(exe),*map(str,files)],capture_output=True,text=True,timeout=300)
-    (out/'media-reference-windows.log').write_text(proc.stdout+proc.stderr,encoding='utf-8')
+    (out/'media-reference-windows.log').write_text('exit=%d (0x%08x)\n'%(proc.returncode,proc.returncode&0xffffffff)+proc.stdout+proc.stderr,encoding='utf-8')
     rows={}
     for line in proc.stdout.splitlines():
         m=re.match(r'^(\S+) mime=(\S+) decoder=(\S+) rate=(\d+) channels=(\d+) bytes=(\d+) sha256=([0-9a-f]{64})$',line)
         if m:rows[Path(m.group(1)).name]={'mime':m.group(2),'decoder':m.group(3),'rate':int(m.group(4)),'channels':int(m.group(5)),'bytes':int(m.group(6)),'sha256':m.group(7)}
-    require(proc.returncode==0 and sorted(rows)==sorted(MEDIA_REFERENCE),'media: the Windows decoders did not decode every sound: %r'%proc.stdout[-3000:])
+    require(proc.returncode==0 and sorted(rows)==sorted(MEDIA_REFERENCE),'media: the Windows decoders did not decode every sound (exit 0x%08x): %r %r'%(
+        proc.returncode&0xffffffff,proc.stdout[-3000:],proc.stderr[-2000:]))
     for name,row in rows.items():
         require(row==MEDIA_REFERENCE[name],'media: %s decodes differently on Windows than on Linux: %r vs %r'%(name,row,MEDIA_REFERENCE[name]))
     return rows
@@ -795,8 +796,12 @@ def main():
                 require(sorted(MEDIA_REFERENCE)==sorted(row['file'] for row in lock['files'])==sorted(MEDIA_FILES),'media: the reference does not cover the test sounds')
                 media_build=Path(a.media_codec).resolve();media_report=json.loads((media_build/'report.json').read_text())
                 exe=media_build/media_report['reference']['file'];require(sha(exe)==media_report['reference']['sha256'],'Changed Windows media reference tool')
-                result['media_reference']={'linux':MEDIA_REFERENCE,'windows_tool':media_reference_check(exe,ROOT/'samples/art-resource/assets/media',out),
-                                           'jni_natives':media_report['jni_natives']};save()
+                # A failure here is required at the end, after the product
+                # runs (as the deferred pixel checks), so one run shows both.
+                try:windows_tool=media_reference_check(exe,ROOT/'samples/art-resource/assets/media',out)
+                except RuntimeError as failure:windows_tool={'error':str(failure)}
+                deferred.append(('error' not in windows_tool,windows_tool.get('error','')))
+                result['media_reference']={'linux':MEDIA_REFERENCE,'windows_tool':windows_tool,'jni_natives':media_report['jni_natives']};save()
         result['apk_sha256']=sha(apk)
         # A5 (art/framework/GPU-HOST.md): ANGLE checked against its build report
         # and the pinned lock, staged beside the resource provider for the GPU runs.
