@@ -43,12 +43,14 @@ def main():
     run([ndks[-1]/'bin/clang','--target=x86_64-linux-android26','-shared','-fPIC','-O2','-Wall','-Werror','-o',native/'libfixturezlib.so',source/'jni/fixturezlib.c','-lz'],'ndk-fixturezlib')
     # The C++ one links libc++_shared.so, shipped beside it as apps do.
     run([ndks[-1]/'bin/clang++','--target=x86_64-linux-android26','-shared','-fPIC','-O2','-Wall','-Werror','-std=c++17','-o',native/'libfixturecpp.so',source/'jni/fixturecpp.cpp'],'ndk-fixturecpp')
+    # A broad slice of the C library, for the original libc.so (A4): API 35 (getrandom, aligned_alloc).
+    run([ndks[-1]/'bin/clang','--target=x86_64-linux-android35','-shared','-fPIC','-O2','-Wall','-Werror','-Wextra','-o',native/'libfixturelibc.so',source/'jni/fixturelibc.c'],'ndk-fixturelibc')
     cxx_shared=ndks[-1]/'sysroot/usr/lib/x86_64-linux-android/libc++_shared.so'
     if not cxx_shared.is_file():raise ValueError('NDK libc++_shared.so required')
     shutil.copyfile(cxx_shared,native/'libc++_shared.so')
     with zipfile.ZipFile(unsigned,'a',zipfile.ZIP_DEFLATED) as z:z.writestr('classes.dex',(dex/'classes.dex').read_bytes())
     with zipfile.ZipFile(unsigned,'a',zipfile.ZIP_STORED) as z:
-        for name in ['libfixturenative.so','libfixturemath.so','libfixturezlib.so','libfixturecpp.so','libc++_shared.so']:z.write(native/name,'lib/x86_64/'+name)
+        for name in ['libfixturenative.so','libfixturemath.so','libfixturezlib.so','libfixturecpp.so','libfixturelibc.so','libc++_shared.so']:z.write(native/name,'lib/x86_64/'+name)
     with zipfile.ZipFile(unsigned) as z:
         if not all(name in z.namelist() for name in ['AndroidManifest.xml','classes.dex','resources.arsc']):raise ValueError('Missing genuine APK payload')
     aligned=out/'aligned.apk';run([tools/'zipalign','-f','-p','4',unsigned,aligned],'zipalign')
@@ -60,7 +62,7 @@ def main():
     if 'Verified using v2 scheme (APK Signature Scheme v2): true' not in verification:raise ValueError('Official APK v2 verification required')
     certs={v.replace(':','').lower() for v in re.findall(r'certificate\s+SHA-256\s+digest:\s*([0-9a-fA-F:]{64,95})',verification,re.I)}
     if len(certs)!=1 or len(next(iter(certs)))!=64:raise ValueError('Unambiguous fixture signer required')
-    report={'official_apk_v2_verified':True,'certificate_sha256':next(iter(certs)),'apk':{'file':apk.name,'bytes':apk.stat().st_size,'sha256':sha(apk)},'package':'com.androdos.resourcefixture','activity':'com.androdos.resourcefixture.ResourceActivity','resources_compiled':True,'art_vm_created':False,'java_executed':False,'lifecycle_called':False,'ui_verified':False,'input_verified':False,'versions':dict(versions,ndk_clang=versions_ndk),'native_libraries':[{'file':'lib/x86_64/'+n,'sha256':sha(native/n)} for n in ['libfixturenative.so','libfixturemath.so','libfixturezlib.so','libfixturecpp.so','libc++_shared.so']],'steps':steps,'sources':[{'file':str(f.relative_to(source)),'sha256':sha(f)} for f in sorted(source.rglob('*')) if f.is_file()]}
+    report={'official_apk_v2_verified':True,'certificate_sha256':next(iter(certs)),'apk':{'file':apk.name,'bytes':apk.stat().st_size,'sha256':sha(apk)},'package':'com.androdos.resourcefixture','activity':'com.androdos.resourcefixture.ResourceActivity','resources_compiled':True,'art_vm_created':False,'java_executed':False,'lifecycle_called':False,'ui_verified':False,'input_verified':False,'versions':dict(versions,ndk_clang=versions_ndk),'native_libraries':[{'file':'lib/x86_64/'+n,'sha256':sha(native/n)} for n in ['libfixturenative.so','libfixturemath.so','libfixturezlib.so','libfixturecpp.so','libfixturelibc.so','libc++_shared.so']],'steps':steps,'sources':[{'file':str(f.relative_to(source)),'sha256':sha(f)} for f in sorted(source.rglob('*')) if f.is_file()]}
     if font_data:report['font_data']=font_data
     report['shared_fixture_sources']=[{'file':str(f.relative_to(ROOT)),'sha256':sha(f)} for f in shared]
     (out/'report.json').write_text(json.dumps(report,indent=2)+'\n');key.unlink();print(json.dumps(report['apk']))

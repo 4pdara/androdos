@@ -1,0 +1,105 @@
+"""A4 original-libc Windows probe: build it (Linux) and run it (Windows).
+
+`build`: compiles the ELF loader and the bionic runtime
+(art/windows/java/app_native.cpp, bionic_runtime.cpp) with the project's MinGW
+toolchain (clang++-18 for x86_64-w64-windows-gnu, as the ART runtime build)
+into tests/bionic/elf-libc-probe.cpp's executable, builds the fixture's C
+library suite (samples/art-resource/jni/fixturelibc.c) with the pinned NDK, and
+puts both beside the pinned libc.so, libdl.so and ld-android.so of a
+bionic-libc-build.py output.
+
+`run`: on Windows, stages those libraries as .\\system\\lib64 of a runtime
+directory, runs the probe with ANDRODOS_BIONIC_LIBC=original (and again under
+full page heap when asked) and requires the suite's result to equal
+FIXTURE_LIBC (what Google's libc.so gives, scripts/bionic-libc-compare.py),
+the same result from a second Windows thread, every %fs access and syscall of
+libc.so rewritten and no FS base restore.
+"""
+import argparse,hashlib,importlib.util,json,os,re,shutil,subprocess,sys,tempfile
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
+LIBS=('libc.so','libdl.so','ld-android.so')
+def require(v,m):
+    if not v:raise RuntimeError(m)
+def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+def expected():
+    m=re.search(r"^FIXTURE_LIBC=\((.*?)\)\n",(ROOT/'scripts/framework-windows-tests.py').read_text(),re.M|re.S)
+    return ''.join(re.findall(r"'([^']*)'",m.group(1)))
+
+def build(a):
+    out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False);libc=Path(a.libc_build).resolve()
+    report=json.loads((libc/'report.json').read_text());require(report.get('built') and report.get('output_pinned'),'Unpinned libc build')
+    spec=importlib.util.spec_from_file_location('b',ROOT/'scripts/bionic-libm-build.py');b=importlib.util.module_from_spec(spec);spec.loader.exec_module(b)
+    ndk=b.ndk_root(a.ndk,json.loads((ROOT/'art/framework/bionic-libc-inputs.lock.json').read_text())['toolchain']['ndk_revision'])
+    tc=ndk/'toolchains/llvm/prebuilt/linux-x86_64'
+    b.run([tc/'bin/clang','--target=x86_64-linux-android35','-shared','-fPIC','-O2','-Wall','-Werror','-Wextra','-o',out/'libfixturelibc.so',ROOT/'samples/art-resource/jni/fixturelibc.c'],log=out/'fixture.log')
+    jni=out/'jni-include';jni.mkdir();shutil.copyfile(tc/'sysroot/usr/include/jni.h',jni/'jni.h')
+    sources=[ROOT/'art/windows/java/app_native.cpp',ROOT/'art/windows/java/bionic_runtime.cpp',ROOT/'tests/bionic/elf-libc-probe.cpp']
+    command=[a.cxx,'--target=x86_64-w64-windows-gnu','-std=c++17','-O2','-femulated-tls','-Wall','-Wextra','-I',jni,'-I',ROOT/'art/windows/java',*sources,
+             '-fuse-ld=lld','-static','-municode','-pthread','-lsynchronization','-o',out/'elf-libc-probe.exe']
+    r=subprocess.run([str(c) for c in command],capture_output=True,text=True);(out/'probe-build.log').write_text(r.stdout+r.stderr)
+    require(r.returncode==0,'Probe build failed: '+r.stderr[-4000:])
+    for n in LIBS:shutil.copyfile(libc/n,out/n)
+    # AddressSanitizer with the same toolchain: tried, recorded (see NDK-HOST.md).
+    asan=[a.cxx,'--target=x86_64-w64-windows-gnu','-std=c++17','-O1','-g','-fsanitize=address','-femulated-tls','-I',jni,'-I',ROOT/'art/windows/java',*sources,
+          '-fuse-ld=lld','-municode','-pthread','-lsynchronization','-o',out/'elf-libc-probe-asan.exe']
+    r=subprocess.run([str(c) for c in asan],capture_output=True,text=True)
+    info={'built':True,'compiler':subprocess.run([a.cxx,'--version'],capture_output=True,text=True).stdout.splitlines()[0],'command':[str(c) for c in command],
+          'libraries':{n:sha(out/n) for n in LIBS},'fixture_sha256':sha(out/'libfixturelibc.so'),'expected':expected(),
+          'asan':{'command':[str(c) for c in asan],'exit':r.returncode,'built':r.returncode==0,'log_tail':(r.stdout+r.stderr)[-3000:]}}
+    (out/'probe.json').write_text(json.dumps(info,indent=2)+'\n');print(json.dumps({k:info[k] for k in ('built','compiler')}|{'asan_built':info['asan']['built']}))
+
+def page_heap(exe,on):
+    import winreg
+    key=r'SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options'+'\\'+exe
+    if on:
+        with winreg.CreateKey(winreg.HKEY_LOCAL_MACHINE,key) as k:
+            winreg.SetValueEx(k,'GlobalFlag',0,winreg.REG_DWORD,0x02000000);winreg.SetValueEx(k,'PageHeapFlags',0,winreg.REG_DWORD,3)
+    else:
+        try:winreg.DeleteKey(winreg.HKEY_LOCAL_MACHINE,key)
+        except OSError:pass
+
+def run(a):
+    probe=Path(a.probe).resolve();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
+    info=json.loads((probe/'probe.json').read_text());want=info['expected']
+    for n in LIBS:require(sha(probe/n)==info['libraries'][n],'Changed '+n)
+    report={'passed':False,'expected':want,'runs':[]}
+    try:
+        for label,heap in (('normal',False),('page-heap',True)):
+            root=Path(tempfile.mkdtemp(prefix='bionic-libc-probe-'));runtime=root/'runtime';lib64=runtime/'system/lib64';lib64.mkdir(parents=True)
+            data=root/'data';(data/'files').mkdir(parents=True)
+            for n in LIBS:shutil.copyfile(probe/n,lib64/n)
+            shutil.copyfile(probe/'libfixturelibc.so',data/'libfixturelibc.so');shutil.copyfile(probe/'elf-libc-probe.exe',root/'elf-libc-probe.exe')
+            env=dict(os.environ,ANDROID_DATA=str(data),ANDRODOS_BIONIC_LIBC='original')
+            if heap:page_heap('elf-libc-probe.exe',True)
+            try:
+                r=subprocess.run([str(root/'elf-libc-probe.exe'),str(data/'libfixturelibc.so'),'/data/files'],cwd=runtime,env=env,capture_output=True,timeout=600)
+            finally:
+                if heap:page_heap('elf-libc-probe.exe',False)
+            stdout=r.stdout.decode('utf-8',errors='replace');stderr=r.stderr.decode('utf-8',errors='replace')
+            (out/('%s.stdout.txt'%label)).write_text(stdout,encoding='utf-8');(out/('%s.stderr.txt'%label)).write_text(stderr,encoding='utf-8')
+            lines=stderr.splitlines();result=stdout.splitlines()[0] if stdout else ''
+            libc=[l for l in lines if l.startswith('ANDRODOS_APP_NATIVE loaded libc.so ')]
+            row={'run':label,'exit':r.returncode,'result':result,'result_equal':result=='RESULT '+want,
+                 'second_thread_identical':'PROBE second thread result identical' in stderr,'libc_loaded':libc,
+                 'selection':[l for l in lines if l.startswith('ANDRODOS_BIONIC_LIBC=')],
+                 'fs_restores':[l for l in lines if l.startswith('ANDRODOS_BIONIC_FS_RESTORE')],
+                 'unimplemented':[l for l in lines if l.startswith('ANDRODOS_BIONIC_SYSCALL_UNIMPLEMENTED')],
+                 'options':[l for l in lines if l.startswith('ANDRODOS_BIONIC_SYSCALL_OPTION')],
+                 'loaded':[l for l in lines if l.startswith('ANDRODOS_APP_NATIVE loaded ')],'stderr_tail':stderr[-3000:]}
+            row['passed']=(r.returncode==0 and row['result_equal'] and row['second_thread_identical'] and len(libc)==1 and ' fs_unrewritten=0 ' in libc[0]
+                           and ' syscall_traps=0 ' in libc[0] and ' stubbed=0' in libc[0] and not row['fs_restores']
+                           and row['selection']==['ANDRODOS_BIONIC_LIBC=original reason=requested'])
+            report['runs'].append(row);shutil.rmtree(root,ignore_errors=True)
+        report['asan']=info['asan']
+        report['passed']=all(r['passed'] for r in report['runs'])
+        require(report['passed'],'Probe failed: '+json.dumps([{k:r[k] for k in ('run','exit','result','second_thread_identical','fs_restores','stderr_tail')} for r in report['runs'] if not r['passed']])[:6000])
+    finally:(out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
+    print(json.dumps([{k:r[k] for k in ('run','passed','result')} for r in report['runs']]))
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__.split('\n')[0]);sub=p.add_subparsers(dest='command',required=True)
+    b=sub.add_parser('build');b.add_argument('--libc-build',required=True);b.add_argument('--output',required=True);b.add_argument('--ndk');b.add_argument('--cxx',default='clang++-18')
+    r=sub.add_parser('run');r.add_argument('--probe',required=True);r.add_argument('--output',required=True)
+    a=p.parse_args();(build if a.command=='build' else run)(a)
+if __name__=='__main__':main()

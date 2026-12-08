@@ -14,6 +14,14 @@
 // JNI: ART's JNIEnv/JavaVM functions use the System V convention on Windows
 // (JNICALL), so the library calls them directly.
 // Imports with no implementation fail the load with their names.
+//
+// Original bionic (art/windows/NDK-HOST.md, "Original libc.so"): with
+// ANDRODOS_BIONIC_LIBC=original the app's libraries run over the original
+// libc.so, libdl.so (built from AOSP source) and the AndroDos ld-android.so
+// glue from /system/lib64 instead of the subset; every %fs access and every
+// syscall instruction of every ELF library is rewritten at load time
+// (elf_rewrite.hpp, bionic_runtime.cpp). The selection is logged once per
+// process: ANDRODOS_BIONIC_LIBC=original|subset reason=...
 #define _CRT_RAND_S
 #include <windows.h>
 #include <jni.h>
@@ -33,6 +41,8 @@
 #include <unordered_map>
 #include <vector>
 #include "guest_system_mount.hpp"
+#include "bionic_runtime.hpp"
+#include "elf_rewrite.hpp"
 
 // ELF64 definitions (the System V gABI; MinGW has no <elf.h>).
 struct Elf64_Ehdr {unsigned char e_ident[16];uint16_t e_type,e_machine;uint32_t e_version;uint64_t e_entry,e_phoff,e_shoff;
@@ -44,7 +54,7 @@ struct Elf64_Rela {uint64_t r_offset,r_info;int64_t r_addend;};
 #define ELFMAG "\177ELF"
 #define SELFMAG 4
 constexpr int EI_CLASS=4,EI_DATA=5,ELFCLASS64=2,ELFDATA2LSB=1,ET_DYN=3,EM_X86_64=62;
-constexpr uint32_t PT_LOAD=1,PT_DYNAMIC=2,PT_TLS=7,PF_X=1,PF_W=2,PF_R=4;
+constexpr uint32_t PT_LOAD=1,PT_DYNAMIC=2,PT_TLS=7,PT_GNU_EH_FRAME=0x6474e550,PF_X=1,PF_W=2,PF_R=4;
 constexpr int64_t DT_NULL=0,DT_NEEDED=1,DT_PLTRELSZ=2,DT_HASH=4,DT_STRTAB=5,DT_SYMTAB=6,DT_RELA=7,DT_RELASZ=8,DT_INIT=12,
     DT_JMPREL=23,DT_INIT_ARRAY=25,DT_INIT_ARRAYSZ=27,DT_GNU_HASH=0x6ffffef5;
 constexpr uint16_t SHN_UNDEF=0;constexpr int STB_GLOBAL=1,STB_WEAK=2;
@@ -792,7 +802,7 @@ SYSV int app_vasprintf(char** out,const char* fmt,SysVaList* ap){const std::stri
 // --------------------------------------------------------------- loader ----
 constexpr uint64_t kPage=4096;
 struct Library;
-std::mutex loader_lock;std::vector<std::unique_ptr<Library>> libraries;
+std::recursive_mutex loader_lock;std::vector<std::unique_ptr<Library>> libraries;
 // Libraries are read by dl_iterate_phdr from any thread; loads hold both.
 std::mutex phdr_lock;
 // Trivially destructible on purpose: with emulated TLS (winpthreads keys)
@@ -809,6 +819,10 @@ struct Library {
     uint64_t* canary=nullptr;
     const Elf64_Phdr* phdr=nullptr;uint16_t phnum=0;  // the program headers in the image (dl_iterate_phdr)
     std::vector<std::string> stubbed;                  // imports bound to the loud stub
+    bool system=false;                                 // from /system/lib64
+    bool tls_in_teb=false;                             // libc.so: its TLS block is a TEB slot
+    struct Ifunc {uint64_t* where;uint64_t resolver;int64_t addend;};
+    std::vector<Ifunc> ifuncs;                         // resolved after the other relocations
 };
 }
 extern "C" {
@@ -908,7 +922,7 @@ bool unavailable_system_library(const std::string& name) {
     return false;
 }
 
-constexpr uint32_t kTypeNone=0,kType64=1,kTypeGlobDat=6,kTypeJumpSlot=7,kTypeRelative=8;
+constexpr uint32_t kTypeNone=0,kType64=1,kTypeGlobDat=6,kTypeJumpSlot=7,kTypeRelative=8,kTypeTpoff64=18,kTypeIrelative=37;
 bool read_file(const std::wstring& path,std::vector<unsigned char>& data) {
     HANDLE file=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
     if(file==INVALID_HANDLE_VALUE)return false;
@@ -991,11 +1005,72 @@ void* missing_stub(const char* name) {
     const uint64_t n=reinterpret_cast<uint64_t>(kept),h=reinterpret_cast<uint64_t>(&adr_missing_called);
     std::memcpy(code+2,&n,8);std::memcpy(code+12,&h,8);return emit_thunk(code,sizeof(code));
 }
+// ------------------------------------------------------- original bionic ----
+// Which C library the process's ELF code runs over: decided on the first ELF
+// load from ANDRODOS_BIONIC_LIBC (exact values) and logged once.
+enum class LibcMode {undecided,subset,original};
+LibcMode libc_mode=LibcMode::undecided;
+bool original_mode(){return libc_mode==LibcMode::original;}
+// The libraries the original mode loads from /system/lib64 (built from AOSP source and pinned
+// by the engine; ld-android.so is the AndroDos glue). liblog.so stays the subset's.
+bool original_system_library(const std::string& name) {
+    for(const char* known:{"libc.so","libdl.so","ld-android.so","libm.so","libz.so"})if(name==known)return true;
+    return false;
+}
+bool system_path(const std::string& name,std::wstring& path) {
+    path=L"/system/lib64/"+std::wstring(name.begin(),name.end());
+    return adr_system_mount::translate(path)==ERROR_SUCCESS && GetFileAttributesW(path.c_str())!=INVALID_FILE_ATTRIBUTES;
+}
+bool decide_libc_mode() {
+    if(libc_mode!=LibcMode::undecided)return true;
+    wchar_t value[16]{};const DWORD n=GetEnvironmentVariableW(L"ANDRODOS_BIONIC_LIBC",value,16);
+    const std::wstring requested=n>0 && n<16?std::wstring(value,n):std::wstring();
+    if(requested==L"original") {
+        std::wstring path;
+        for(const char* name:{"libc.so","libdl.so","ld-android.so"})
+            if(!system_path(name,path)) {
+                std::fprintf(stderr,"ANDRODOS_BIONIC_LIBC=original reason=requested-but-not-staged missing=/system/lib64/%s\n",name);std::fflush(stderr);
+                return fail_load(std::string("the original libc was requested (ANDRODOS_BIONIC_LIBC=original) but /system/lib64/")+name+" is not staged");
+            }
+        std::string error;
+        if(!adr_bionic::initialize(error)){std::fprintf(stderr,"ANDRODOS_BIONIC_LIBC=original reason=runtime-failed %s\n",error.c_str());std::fflush(stderr);return fail_load(error);}
+        libc_mode=LibcMode::original;
+        std::fprintf(stderr,"ANDRODOS_BIONIC_LIBC=original reason=requested\n");
+    } else {
+        libc_mode=LibcMode::subset;
+        std::fprintf(stderr,"ANDRODOS_BIONIC_LIBC=subset reason=%s\n",requested.empty()?"default":"unrecognized-value");
+    }
+    std::fflush(stderr);return true;
+}
+constexpr unsigned char kSttGnuIfunc=10;
+// The value of a symbol defined in `owner`: its address, or for an IFUNC what its resolver
+// returns (the owner is fully relocated when it is another library).
+void* defined_value(Library& owner,const Elf64_Sym& s) {
+    void* address=owner.base+s.st_value-owner.min_vaddr;
+    if((s.st_info&0xf)==kSttGnuIfunc)address=reinterpret_cast<void* (SYSV*)()>(address)();
+    return address;
+}
+// Breadth-first over the library's dependencies (bionic's local group), then the library.
+std::vector<Library*> lookup_order(Library& library) {
+    std::vector<Library*> order(library.dependencies.begin(),library.dependencies.end());
+    for(size_t i=0;i<order.size();++i)
+        for(Library* d:order[i]->dependencies)
+            if(d!=&library && std::find(order.begin(),order.end(),d)==order.end())order.push_back(d);
+    return order;
+}
+bool liblog_symbol(const char* name){return std::strncmp(name,"__android_log_",14)==0;}
 void* resolve(Library& library,const char* name,bool weak,bool& okay) {
+    if(original_mode()) {
+        for(Library* dependency:lookup_order(library))
+            if(const auto* s=find_symbol(*dependency,name))return defined_value(*dependency,*s);
+        if(const auto* s=find_symbol(library,name))return library.base+s->st_value-library.min_vaddr;
+        if(liblog_symbol(name))if(void* address=system_import(name))return address;
+    } else {
     for(Library* dependency:library.dependencies)
         if(const auto* s=find_symbol(*dependency,name))return dependency->base+s->st_value-dependency->min_vaddr;
     if(const auto* s=find_symbol(library,name))return library.base+s->st_value-library.min_vaddr;
     if(void* address=system_import(name))return address;
+    }
     if(!weak) {
         void* stub=missing_stub(name);
         if(!stub){okay=false;set_loader_error("cannot create a stub for "+std::string(name));return nullptr;}
@@ -1017,11 +1092,100 @@ bool relocate(Library& library,uint64_t offset,uint32_t type,uint32_t symbol,int
             resolve(library,library.strtab+s.st_name,ELF64_ST_BIND(s.st_info)==STB_WEAK,okay);
         // A missing import is collected; the load fails after all relocations.
         if(!okay){missing_imports=true;return true;}
+        // An IFUNC of this library (libc.so's memset): its resolver runs once every other
+        // relocation of the library is done.
+        if(s.st_shndx!=SHN_UNDEF && (s.st_info&0xf)==kSttGnuIfunc && original_mode()) {
+            library.ifuncs.push_back({reinterpret_cast<uint64_t*>(where),reinterpret_cast<uint64_t>(address),type==kType64?addend:0});return true;
+        }
         value=reinterpret_cast<uint64_t>(address)+(type==kType64?addend:0);break;}
+    case kTypeTpoff64:  // initial-exec TLS of libc.so: its block is a TEB slot, addressed through %gs
+        if(!library.tls_in_teb)return fail_load(library.name+": a TLS relocation in a library whose TLS is not supported");
+        if(symbol>=library.symbols)return fail_load("relocation symbol out of range");
+        value=adr_bionic::libc_tls_teb_offset()+(symbol?library.symtab[symbol].st_value:0)+addend;break;
+    case kTypeIrelative:
+        if(!original_mode())return fail_load("unsupported relocation type "+std::to_string(type));
+        library.ifuncs.push_back({reinterpret_cast<uint64_t*>(where),reinterpret_cast<uint64_t>(library.base)-library.min_vaddr+addend,0});return true;
     default:return fail_load("unsupported relocation type "+std::to_string(type));
     }
     std::memcpy(where,&value,8);return true;
 }
+// The directory the original-mode system libraries load from (/system/lib64 through the mounts).
+const std::wstring& system_directory() {
+    static const std::wstring directory=[]{std::wstring p;system_path("libc.so",p);const auto slash=p.find_last_of(L'\\');
+        return slash==std::wstring::npos?std::wstring():p.substr(0,slash);}();
+    return directory;
+}
+constexpr size_t kStubArea=256*1024;  // reserved after the canary page for syscall stubs
+// Original mode: every %fs access and syscall instruction the plan finds (elf_rewrite.hpp) is
+// rewritten before the code becomes executable. %fs:0 (bionic's thread pointer) becomes the same
+// instruction on %gs:[TEB slot]; %fs:0x28 (the canary) a RIP-relative read of the library's
+// canary (as in the subset); %fs:(reg) (libc.so's initial-exec TLS) the same on %gs, its GOT
+// offset being a TEB slot (kTypeTpoff64). A syscall jumps to a stub that runs the instructions
+// it displaced and calls the system call layer (bionic_runtime.cpp); one the plan cannot patch
+// becomes ud2, so it can never reach the NT kernel.
+struct RewriteCounts {size_t tp=0,canary=0,tls=0,unrewritten=0,stubs=0,traps=0,instructions=0;bool eh_frame=false;};
+bool rewrite_original(Library& lib,const std::vector<Elf64_Phdr>& phdrs,uint64_t low,RewriteCounts& c) {
+    std::vector<adr_rewrite::Range> exec;uint64_t eh=0,eh_size=0;
+    for(const auto& ph:phdrs) {
+        if(ph.p_type==PT_LOAD && (ph.p_flags&PF_X))exec.push_back({ph.p_vaddr,ph.p_vaddr+ph.p_filesz});
+        if(ph.p_type==PT_GNU_EH_FRAME){eh=ph.p_vaddr;eh_size=ph.p_memsz;}
+    }
+    const auto plan=adr_rewrite::plan(lib.base,low,lib.span,exec,eh,eh_size);
+    c.instructions=plan.instructions;c.eh_frame=plan.eh_frame;
+    auto at=[&](uint64_t v){return lib.base+(v-low);};
+    const uint32_t tp=adr_bionic::thread_pointer_teb_offset();
+    for(const auto& site:plan.fs) {
+        unsigned char* p=at(site.vaddr);const auto& in=site.insn;
+        switch(site.form) {
+        case adr_x86::FsForm::abs_tp:p[site.prefix_index]=0x65;std::memcpy(p+in.disp_offset,&tp,4);++c.tp;break;
+        case adr_x86::FsForm::abs_canary: {
+            if(in.map==adr_x86::Map::vex || in.map==adr_x86::Map::evex){++c.unrewritten;break;}
+            unsigned char out[16];unsigned n=0;out[n++]=0x90;out[n++]=0x90;
+            for(unsigned i=0;i<in.prefix_bytes;++i)if(i!=site.prefix_index)out[n++]=p[i];
+            for(unsigned i=in.prefix_bytes;i<in.modrm_offset;++i)out[n++]=p[i];
+            out[n++]=static_cast<unsigned char>((in.modrm&0x38)|0x05);
+            const unsigned disp_at=n;n+=4;
+            for(unsigned i=0;i<in.imm_size;++i)out[n++]=p[in.imm_offset+i];
+            if(n!=in.length){++c.unrewritten;break;}
+            const int64_t rel=reinterpret_cast<int64_t>(lib.canary)-reinterpret_cast<int64_t>(p+in.length);
+            if(rel<INT32_MIN || rel>INT32_MAX){++c.unrewritten;break;}
+            const int32_t r=static_cast<int32_t>(rel);std::memcpy(out+disp_at,&r,4);std::memcpy(p,out,n);++c.canary;break;
+        }
+        case adr_x86::FsForm::reg_relative:
+            if(lib.tls_in_teb){p[site.prefix_index]=0x65;++c.tls;}else ++c.unrewritten;
+            break;
+        default:++c.unrewritten;break;
+        }
+    }
+    unsigned char* stubs=lib.base+lib.span+kPage;size_t used=8;
+    if(!plan.syscalls.empty()) {
+        size_t need=8;for(const auto& sc:plan.syscalls)need+=sc.displaced+48;
+        if(need>kStubArea)return fail_load(lib.name+": too many system call sites for the stub area");
+        if(!VirtualAlloc(stubs,need,MEM_COMMIT,PAGE_READWRITE))return fail_load(lib.name+": cannot commit the system call stubs");
+        const uint64_t entry=reinterpret_cast<uint64_t>(adr_bionic::syscall_entry());std::memcpy(stubs,&entry,8);
+    }
+    auto rel32=[](const unsigned char* from_end,const void* to){return static_cast<int32_t>(reinterpret_cast<const unsigned char*>(to)-from_end);};
+    for(const auto& sc:plan.syscalls) {
+        unsigned char* site=at(sc.vaddr);
+        if(!sc.patchable){site[0]=0x0f;site[1]=0x0b;++c.traps;continue;}
+        unsigned char* window=at(sc.window);unsigned char* resume=site+2;
+        unsigned char* stub=stubs+used;unsigned char* q=stub;
+        std::memcpy(q,window,sc.displaced);q+=sc.displaced;
+        const unsigned char lea_down[]={0x48,0x8d,0x64,0x24,0x80};std::memcpy(q,lea_down,5);q+=5;
+        q[0]=0x4c;q[1]=0x8d;q[2]=0x1d;{const int32_t r=rel32(q+7,resume);std::memcpy(q+3,&r,4);}q+=7;
+        q[0]=0xff;q[1]=0x15;{const int32_t r=rel32(q+6,stubs);std::memcpy(q+2,&r,4);}q+=6;
+        const unsigned char lea_up[]={0x48,0x8d,0xa4,0x24,0x80,0x00,0x00,0x00};std::memcpy(q,lea_up,8);q+=8;
+        q[0]=0xe9;{const int32_t r=rel32(q+5,resume);std::memcpy(q+1,&r,4);}q+=5;
+        used=(static_cast<size_t>(q-stubs)+15)&~size_t(15);
+        window[0]=0xe9;{const int32_t r=rel32(window+5,stub);std::memcpy(window+1,&r,4);}
+        for(unsigned char* f=window+5;f<resume;++f)*f=0x90;
+        ++c.stubs;
+    }
+    if(!plan.syscalls.empty()){DWORD old=0;VirtualProtect(stubs,used,PAGE_EXECUTE_READ,&old);FlushInstructionCache(GetCurrentProcess(),stubs,used);}
+    for(const auto& r:exec)adr_bionic::register_code(reinterpret_cast<uintptr_t>(at(r.start)),reinterpret_cast<uintptr_t>(at(r.end)));
+    return true;
+}
+const adr_bionic::LoaderHooks& loader_hooks();
 Library* load(const std::wstring& path,const std::wstring& directory,const std::string& name,int depth) {
     for(auto& existing:libraries)if(existing->name==name && existing->directory==directory)return existing.get();
     if(depth>16){fail_load("dependency depth");return nullptr;}
@@ -1038,16 +1202,27 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
         if(ph.p_type==PT_LOAD){low=std::min(low,ph.p_vaddr&~(kPage-1));high=std::max(high,(ph.p_vaddr+ph.p_memsz+kPage-1)&~(kPage-1));
             if(ph.p_offset+ph.p_filesz>file.size() || ph.p_filesz>ph.p_memsz){fail_load("segment outside the file");return nullptr;}}
         if(ph.p_type==PT_DYNAMIC)dynamic=&ph;
-        if(ph.p_type==PT_TLS){fail_load(name+": ELF TLS is not supported yet");return nullptr;}
+        // ELF TLS: only libc.so's own 8-byte block in original mode (it lives in a TEB slot).
+        if(ph.p_type==PT_TLS && !(original_mode() && name=="libc.so" && directory==system_directory() && ph.p_memsz<=8)){fail_load(name+": ELF TLS is not supported yet");return nullptr;}
     }
     if(low>=high || high-low>(1ULL<<31) || !dynamic){fail_load("no loadable image");return nullptr;}
     auto library=std::make_unique<Library>();library->name=name;library->directory=directory;library->min_vaddr=low;library->span=high-low;
-    // One reservation: the image, then one page for the stack canary.
-    library->base=static_cast<unsigned char*>(VirtualAlloc(nullptr,library->span+kPage,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));
+    // One reservation: the image, then one page for the stack canary (original mode: then the
+    // system call stubs, within reach of 32-bit displacements).
+    library->system=directory==system_directory();
+    if(original_mode()) {
+        library->base=static_cast<unsigned char*>(VirtualAlloc(nullptr,library->span+kPage+kStubArea,MEM_RESERVE,PAGE_NOACCESS));
+        if(library->base && !VirtualAlloc(library->base,library->span+kPage,MEM_COMMIT,PAGE_READWRITE)){VirtualFree(library->base,0,MEM_RELEASE);library->base=nullptr;}
+    } else library->base=static_cast<unsigned char*>(VirtualAlloc(nullptr,library->span+kPage,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));
     if(!library->base){fail_load("cannot reserve the image");return nullptr;}
     library->canary=reinterpret_cast<uint64_t*>(library->base+library->span);
     {LARGE_INTEGER c;QueryPerformanceCounter(&c);*library->canary=(static_cast<uint64_t>(c.QuadPart)*0x9e3779b97f4a7c15ULL)&~0xffULL;}
     for(const auto& ph:phdrs)if(ph.p_type==PT_LOAD)std::memcpy(library->base+ph.p_vaddr-low,file.data()+ph.p_offset,ph.p_filesz);
+    for(const auto& ph:phdrs)if(ph.p_type==PT_TLS) {
+        std::string error;
+        if(ph.p_vaddr<low || ph.p_vaddr-low+ph.p_filesz>library->span || !adr_bionic::set_libc_tls(library->base+ph.p_vaddr-low,ph.p_filesz,ph.p_memsz,error)){fail_load(name+": "+error);return nullptr;}
+        library->tls_in_teb=true;
+    }
     // Dynamic section.
     const auto* dyn=reinterpret_cast<const Elf64_Dyn*>(library->base+dynamic->p_vaddr-low);
     const size_t dyn_count=dynamic->p_memsz/sizeof(Elf64_Dyn);
@@ -1080,6 +1255,26 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
     Library* raw=library.get();{std::lock_guard<std::mutex> guard(phdr_lock);libraries.push_back(std::move(library));}
     for(uint64_t offset:needed) {
         const std::string dependency=raw->strtab+offset;raw->needed.push_back(dependency);
+        if(original_mode()) {
+            // The original system libraries; the subset only for liblog.so.
+            if(original_system_library(dependency)) {
+                std::wstring file;
+                if(!system_path(dependency,file)){fail_load(name+" needs "+dependency+", which is not staged in /system/lib64");return nullptr;}
+                Library* loaded=load(file,system_directory(),dependency,depth+1);
+                if(!loaded)return nullptr;
+                raw->dependencies.push_back(loaded);
+                if(dependency=="ld-android.so" && !adr_bionic::glue_started()) {
+                    const auto* init=find_symbol(*loaded,"androdos_bionic_init");const auto* attach=find_symbol(*loaded,"androdos_bionic_attach_thread");
+                    std::string error;
+                    if(!init || !attach){fail_load("ld-android.so is not the AndroDos loader glue");return nullptr;}
+                    if(!adr_bionic::start_glue(loaded->base+init->st_value-loaded->min_vaddr,loaded->base+attach->st_value-loaded->min_vaddr,loader_hooks(),error)){fail_load(error);return nullptr;}
+                    adr_bionic::ensure_thread();
+                }
+                continue;
+            }
+            if(dependency=="liblog.so")continue;
+            if(system_library(dependency) || unavailable_system_library(dependency)){fail_load(name+" needs the Android system library "+dependency+", which the original-libc mode does not provide");return nullptr;}
+        }
         // The original bionic libm.so and Android's libz.so, built from AOSP
         // source, when the runtime ships them under /system/lib64; else libm
         // is this module's subset, and libz is missing (no subset).
@@ -1143,9 +1338,12 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
         if(!okay){if(!loader_error[0])fail_load("bad packed relocations");return nullptr;}
     }
     if(missing_imports)return nullptr;
-    // The canary rewrite, then segment protections.
-    size_t rewritten=0,fs_other=0;
-    for(const auto& ph:phdrs)if(ph.p_type==PT_LOAD && (ph.p_flags&PF_X)) {
+    // The %fs and system call rewrite (original mode) or the canary rewrite (subset), then
+    // segment protections.
+    size_t rewritten=0,fs_other=0;RewriteCounts counts;
+    if(original_mode()) {
+        if(!rewrite_original(*raw,phdrs,low,counts))return nullptr;
+    } else for(const auto& ph:phdrs)if(ph.p_type==PT_LOAD && (ph.p_flags&PF_X)) {
         rewritten+=rewrite_canary(raw->base+ph.p_vaddr-low,ph.p_filesz,raw->canary);
         fs_other+=count_fs_other(raw->base+ph.p_vaddr-low,ph.p_filesz);
     }
@@ -1161,10 +1359,17 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
             raw->phdr=reinterpret_cast<const Elf64_Phdr*>(at(ph.p_vaddr+header.e_phoff-ph.p_offset));
     }
     raw->phnum=header.e_phnum;
+    // IFUNC resolvers (libc.so's memset) run once the code is rewritten and executable.
+    for(const auto& f:raw->ifuncs)*f.where=reinterpret_cast<uint64_t>(reinterpret_cast<void* (SYSV*)()>(f.resolver)())+f.addend;
     std::string stubs;for(const auto& n:raw->stubbed)if(stubs.size()<1500)stubs+=" "+n;
-    std::fprintf(stderr,"ANDRODOS_APP_NATIVE loaded %s symbols=%zu needed=%zu canary_rewrites=%zu fs_other=%zu stubbed=%zu%s\n",name.c_str(),raw->symbols,
+    if(original_mode())
+        std::fprintf(stderr,"ANDRODOS_APP_NATIVE loaded %s symbols=%zu needed=%zu libc=original fs_tp=%zu fs_canary=%zu fs_tls=%zu fs_unrewritten=%zu syscall_stubs=%zu syscall_traps=%zu ifuncs=%zu decoded=%zu eh_frame=%d stubbed=%zu%s\n",
+            name.c_str(),raw->symbols,raw->needed.size(),counts.tp,counts.canary,counts.tls,counts.unrewritten,counts.stubs,counts.traps,raw->ifuncs.size(),
+            counts.instructions,counts.eh_frame?1:0,raw->stubbed.size(),stubs.c_str());
+    else std::fprintf(stderr,"ANDRODOS_APP_NATIVE loaded %s symbols=%zu needed=%zu canary_rewrites=%zu fs_other=%zu stubbed=%zu%s\n",name.c_str(),raw->symbols,
         raw->needed.size(),rewritten,fs_other,raw->stubbed.size(),stubs.c_str());
     std::fflush(stderr);
+    if(original_mode())adr_bionic::ensure_thread();
     // Initializers: DT_INIT, then DT_INIT_ARRAY (bionic passes argc, argv, envp).
     using Init=void (SYSV*)(int,char**,char**);
     if(init)if(auto* f=at(init))reinterpret_cast<Init>(f)(0,nullptr,nullptr);
@@ -1174,6 +1379,98 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
 }
 }
 
+// ------------------------------------------------- libdl (original mode) ----
+// What the original libdl.so asks of the linker (through the glue's __loader_* functions):
+// dlopen of the app's own libraries (by name, from the caller's directory, or by guest path)
+// and of the original system libraries, dlsym over a handle's library and its dependencies
+// (RTLD_DEFAULT: every library in load order; RTLD_NEXT: those after the caller's),
+// dladdr, dlerror. Libraries stay loaded: dlclose succeeds and keeps them.
+namespace {
+thread_local char dl_error[640];thread_local bool dl_error_pending=false;
+void set_dl_error(const std::string& message){std::snprintf(dl_error,sizeof dl_error,"%s",message.c_str());dl_error_pending=true;}
+char global_handle;  // dlopen(nullptr): the whole process
+Library* library_containing(const void* address) {
+    const auto* a=static_cast<const unsigned char*>(address);
+    std::lock_guard<std::mutex> guard(phdr_lock);
+    for(const auto& l:libraries)if(a>=l->base && a<l->base+l->span)return l.get();
+    return nullptr;
+}
+SYSV void* hook_dlopen(const char* name,int,const void* caller) {
+    std::lock_guard<std::recursive_mutex> guard(loader_lock);
+    if(!name)return &global_handle;
+    const std::string request(name);const auto slash=request.find_last_of('/');
+    const std::string base=slash==std::string::npos?request:request.substr(slash+1);
+    if(base.empty() || base.find_first_of("\\:")!=std::string::npos){set_dl_error("dlopen failed: bad library name \""+request+"\"");return nullptr;}
+    {std::lock_guard<std::mutex> g(phdr_lock);for(const auto& l:libraries)if(l->name==base)return l.get();}
+    std::wstring path,directory;
+    if(slash!=std::string::npos) {
+        const int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,request.c_str(),-1,nullptr,0);
+        if(n<=1 || n>32768){set_dl_error("dlopen failed: bad path \""+request+"\"");return nullptr;}
+        path.assign(static_cast<size_t>(n),L'\0');MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,request.c_str(),-1,path.data(),n);path.resize(static_cast<size_t>(n)-1);
+        if(adr_system_mount::translate(path)!=ERROR_SUCCESS){set_dl_error("dlopen failed: \""+request+"\" is outside the guest file system");return nullptr;}
+        for(auto& c:path)if(c==L'/')c=L'\\';
+        directory=path.substr(0,path.find_last_of(L'\\'));
+    } else if(original_system_library(base)) {
+        if(!system_path(base,path)){set_dl_error("dlopen failed: library \""+base+"\" not found");return nullptr;}
+        directory=system_directory();
+    } else {
+        Library* from=library_containing(caller);
+        if(!from || from->system){std::lock_guard<std::mutex> g(phdr_lock);from=nullptr;for(const auto& l:libraries)if(!l->system){from=l.get();break;}}
+        if(!from){set_dl_error("dlopen failed: library \""+base+"\" not found");return nullptr;}
+        directory=from->directory;path=directory+L"\\"+std::wstring(base.begin(),base.end());
+    }
+    if(GetFileAttributesW(path.c_str())==INVALID_FILE_ATTRIBUTES){set_dl_error("dlopen failed: library \""+request+"\" not found");return nullptr;}
+    loader_error[0]=0;const bool outer_missing=missing_imports;missing_imports=false;
+    size_t before;{std::lock_guard<std::mutex> g(phdr_lock);before=libraries.size();}
+    Library* loaded=load(path,directory,base,0);
+    if(!loaded){std::lock_guard<std::mutex> g(phdr_lock);libraries.resize(before);set_dl_error(std::string("dlopen failed: ")+loader_error);}
+    missing_imports=outer_missing;
+    return loaded;
+}
+SYSV void* hook_dlsym(void* handle,const char* symbol,const char*,const void* caller) {
+    std::lock_guard<std::recursive_mutex> guard(loader_lock);
+    if(!symbol){set_dl_error("dlsym failed: no symbol name");return nullptr;}
+    std::vector<Library*> scope;
+    {
+        std::lock_guard<std::mutex> g(phdr_lock);
+        if(!handle || handle==&global_handle){for(const auto& l:libraries)scope.push_back(l.get());}
+        else if(handle==reinterpret_cast<void*>(-1L)) {
+            const auto* a=static_cast<const unsigned char*>(caller);bool after=false;
+            for(const auto& l:libraries){if(after)scope.push_back(l.get());if(a>=l->base && a<l->base+l->span)after=true;}
+        } else {
+            for(const auto& l:libraries)if(l.get()==handle)scope.push_back(l.get());
+            if(scope.empty()){set_dl_error("dlsym failed: invalid handle");return nullptr;}
+        }
+    }
+    if(handle && handle!=&global_handle && handle!=reinterpret_cast<void*>(-1L))for(Library* d:lookup_order(*scope[0]))scope.push_back(d);
+    for(Library* l:scope)if(const auto* s=find_symbol(*l,symbol))return defined_value(*l,*s);
+    set_dl_error(std::string("dlsym failed: undefined symbol: ")+symbol);return nullptr;
+}
+SYSV int hook_dlclose(void*){return 0;}
+SYSV char* hook_dlerror(){if(!dl_error_pending)return nullptr;dl_error_pending=false;return dl_error;}
+struct DlInfo {const char* fname;void* fbase;const char* sname;void* saddr;};
+SYSV int hook_dladdr(const void* address,void* raw) {
+    Library* l=library_containing(address);if(!l || !raw)return 0;
+    auto* info=static_cast<DlInfo*>(raw);
+    info->fname=l->name.c_str();info->fbase=l->base-l->min_vaddr;info->sname=nullptr;info->saddr=nullptr;
+    const auto* a=static_cast<const unsigned char*>(address);const unsigned char* best=nullptr;
+    for(size_t i=1;i<l->symbols;++i) {
+        const auto& s=l->symtab[i];const unsigned type=s.st_info&0xf;
+        if(s.st_shndx==SHN_UNDEF || !s.st_name || (type!=1 && type!=2 && type!=kSttGnuIfunc))continue;
+        const unsigned char* start=l->base+s.st_value-l->min_vaddr;
+        if(start<=a && (s.st_size==0 || a<start+s.st_size) && start>best){best=start;info->sname=l->strtab+s.st_name;info->saddr=const_cast<unsigned char*>(start);}
+    }
+    return 1;
+}
+const adr_bionic::LoaderHooks& loader_hooks() {
+    static const adr_bionic::LoaderHooks hooks{&hook_dlopen,&hook_dlsym,&hook_dlclose,&hook_dlerror,&hook_dladdr,
+        reinterpret_cast<int (SYSV*)(void*,void*)>(&app_dl_iterate_phdr)};
+    return hooks;
+}
+}
+
+// For a thread that enters ELF code other than through JNI (tests): its bionic thread pointer.
+extern "C" void AndroDosAppElfEnterThread() noexcept {if(original_mode())adr_bionic::ensure_thread();}
 // Called by the VM's dlopen for a file that starts with the ELF magic.
 extern "C" void* AndroDosAppElfOpen(const wchar_t* path,char* error,size_t error_size) noexcept {
     try {
@@ -1181,7 +1478,9 @@ extern "C" void* AndroDosAppElfOpen(const wchar_t* path,char* error,size_t error
         const std::wstring directory=slash==std::wstring::npos?L".":full.substr(0,slash);
         const std::wstring file=slash==std::wstring::npos?full:full.substr(slash+1);
         std::string name;for(wchar_t c:file)name.push_back(c<0x80?static_cast<char>(c):'?');
-        std::lock_guard<std::mutex> guard(loader_lock);loader_error[0]=0;missing_imports=false;
+        std::lock_guard<std::recursive_mutex> guard(loader_lock);loader_error[0]=0;missing_imports=false;
+        if(!decide_libc_mode()){if(error && error_size)std::snprintf(error,error_size,"%s",loader_error);
+            std::fprintf(stderr,"ANDRODOS_APP_NATIVE failed %s: %s\n",name.c_str(),loader_error);std::fflush(stderr);return nullptr;}
         const size_t before=libraries.size();
         Library* library=load(full,directory,name,0);
         // A failed load leaves no half-loaded library behind for a later call.
@@ -1209,6 +1508,8 @@ void build_tables();
 JNIEnv* real_env(JNIEnv* shadow){return reinterpret_cast<ShadowEnv*>(shadow)->real;}
 }
 extern "C" SYSV JNIEnv* adr_shadow_env(JNIEnv* real) {
+    // Original mode: a thread entering ELF code needs its bionic thread pointer.
+    if(original_mode())adr_bionic::ensure_thread();
     if(!real)return nullptr;
     thread_local JNIEnv* last_real=nullptr;thread_local JNIEnv* last_shadow=nullptr;
     if(real==last_real)return last_shadow;
@@ -1218,6 +1519,7 @@ extern "C" SYSV JNIEnv* adr_shadow_env(JNIEnv* real) {
     last_real=real;last_shadow=reinterpret_cast<JNIEnv*>(slot);return last_shadow;
 }
 extern "C" SYSV JavaVM* adr_shadow_vm(JavaVM* real) {
+    if(original_mode())adr_bionic::ensure_thread();
     if(!real)return nullptr;
     std::lock_guard<std::mutex> guard(shadow_lock);build_tables();
     auto& slot=shadow_vms[real];
