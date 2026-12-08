@@ -342,7 +342,12 @@ Only the service and Binder surface, and what Windows lacks:
   work, input is copied into C2 linear blocks, output arrives as
   `MediaCodecBuffer`s after one `INFO_OUTPUT_FORMAT_CHANGED`; synchronous
   dequeue/queue and asynchronous `setCallback` (flush, stop, release, EOS)
-  as MediaCodec does. Refused (as unsupported): encoders, surfaces, crypto,
+  as MediaCodec does. The deprecated buffer arrays (`getOutputBuffers`,
+  which libmediandk's synchronous `AMediaCodec_getOutputBuffer` and
+  SoundPool's decoder use) are the slots made so far, as CCodec gives its
+  flexible output buffers as an array; a slot or buffer the client's array
+  lacks is announced with `INFO_OUTPUT_BUFFERS_CHANGED`. Refused (as
+  unsupported): encoders, surfaces, crypto,
   the block model, tunnelling.
 - **MediaCodecList** (`jni/media_codec_list.cpp`): built from the component
   store with the original `MediaCodecListWriter` and `MediaCodecInfo`;
