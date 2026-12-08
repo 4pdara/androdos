@@ -16,7 +16,6 @@
 #include <string>
 #include <thread>
 #include <android/content/AttributionSourceState.h>
-#include <audiomanager/AudioManager.h>
 #include <android/media/IAudioTrackCallback.h>
 #include <binder/IMemory.h>
 #include <media/AudioResamplerPublic.h>
@@ -29,6 +28,11 @@
 #include <utils/RefBase.h>
 #include <utils/String8.h>
 #include <utils/Timers.h>
+
+// frameworks/native audiomanager/AudioManager.h's value (not among the
+// milestone-1 audio sources); SoundPool's Stream passes it as the default
+// player id. The same definition, so including that header too is harmless.
+#define PLAYER_PIID_INVALID -1
 
 namespace androdos::audio {
 struct TrackShared;
