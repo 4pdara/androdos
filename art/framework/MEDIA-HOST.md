@@ -248,7 +248,8 @@ pass unchanged; none of them loads the media JNI or builds MediaCodecList at
 startup (no `ANDRODOS_MEDIA_JNI` line in any run); KeePassDroid makes one
 `media` content-provider call (`scan_file`) through the host services, not
 the media stack. The branch was then merged with the base branch (original
-libc.so) and run again: see the CODEX-HANDOFF entry for the merged head's runs.
+libc.so) and passed again at 9c33ec8 with the same results on both hosts:
+run 48151401709 (all nine probes), compiler run 48151406618.
 
 ```
 app ──▶ android.media.MediaExtractor / MediaCodec / MediaCodecList / SoundPool    original Java

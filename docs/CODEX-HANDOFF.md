@@ -107,7 +107,8 @@ approved this rule:
 - **Media host milestone 2: compressed audio decoding and SoundPool (draft
   for merge; 8 December 2026; branch `ccr-c55602af-jrd5ji-media2`; run
   48133057996 at e2f198c, all nine probes, both hosts, compiler run
-  48133062048; merged head: see the report of this branch;
+  48133062048; merged with bbfe682 and passed again at 9c33ec8: run
+  48151401709, compiler run 48151406618;
   `docs/validation/windows-media-codec-2026-12-08.json`,
   `art/framework/MEDIA-HOST.md`).** The original `MediaExtractor`,
   `MediaCodec` and `MediaCodecList` Java and JNI (102 natives through

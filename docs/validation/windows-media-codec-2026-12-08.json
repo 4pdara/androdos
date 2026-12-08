@@ -1,7 +1,14 @@
 {
- "run": 48133057996,
- "compiler_run": 48133062048,
- "commit": "e2f198c",
+ "run": 48151401709,
+ "compiler_run": 48151406618,
+ "commit": "9c33ec8",
+ "merged_base": "bbfe682 (original libc.so)",
+ "first_passing_run": {
+  "run": 48133057996,
+  "compiler_run": 48133062048,
+  "commit": "e2f198c",
+  "both_hosts_passed": true
+ },
  "date": "2026-12-08",
  "branch": "ccr-c55602af-jrd5ji-media2",
  "step": "Media host milestone 2: compressed audio through the original android.media.MediaExtractor/MediaCodec/MediaCodecList Java and JNI (android_media_MediaCodec/MediaExtractor/MediaCodecList.cpp, MAKE_JNI tables), the original extractors (mp4, ogg, mp3, wav, flac, aac) and Codec2 software decoders (c2.android.aac/mp3/opus/vorbis/flac/raw.decoder) in process with the platform component store, and SoundPool (frameworks/base media/jni/soundpool over libmediandk) to the host audio server",
@@ -97,7 +104,7 @@
  ],
  "hosts": {
   "windows-2022": {
-   "job": 147723581904,
+   "job": 147790683339,
    "windows": "Windows-2022Server-10.0.20348-SP0",
    "framework_tests_passed": true,
    "windows_tool": {
@@ -1075,7 +1082,7 @@
    ]
   },
   "windows-2025": {
-   "job": 147723581818,
+   "job": 147790683427,
    "windows": "Windows-2025Server-10.0.26100-SP0",
    "framework_tests_passed": true,
    "windows_tool": {
