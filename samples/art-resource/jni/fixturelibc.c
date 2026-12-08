@@ -123,7 +123,7 @@ static void section_locale(struct text* t,const char* dir) {
     mbstate_t state;memset(&state,0,sizeof state);wchar_t one;
     add(t,"mbrtowc=%zu U+%04X",mbrtowc(&one,"\xe2\x82\xac",3,&state),(unsigned)one);
     char out[8];memset(&state,0,sizeof state);add(t,"wcrtomb=%zu",wcrtomb(out,0x1F600,&state));
-    add(t,"bad=%zd errno=%d",(ssize_t)mbstowcs(wide,"\xff\xfe",64),errno);
+    {ssize_t bad=(ssize_t)mbstowcs(wide,"\xff\xfe",64);int e=errno;add(t,"bad=%zd errno=%d",bad,e);}
     add(t,"wcslen=%zu wcscmp=%d wcschr=%td",wcslen(L"wide string"),wcscmp(L"abc",L"abd")<0,wcschr(L"wide",L'd')-L"wide");
     wchar_t wbuf[64];swprintf(wbuf,64,L"%d-%ls-%.2f",12,L"אב",1.5);char narrow[128];wcstombs(narrow,wbuf,sizeof narrow);add(t,"swprintf=[%s]",narrow);
     struct lconv* lc=localeconv();add(t,"decimal_point=[%s] thousands=[%s]",lc->decimal_point,lc->thousands_sep);
@@ -149,13 +149,14 @@ static void section_malloc(struct text* t,const char* dir) {
         }
         for(int i=0;i<N;i+=3){size_t ns=sizes[i]*2+1;unsigned char* p=realloc(blocks[i],ns);
             if(!p){ok=0;continue;}for(size_t k=0;k<sizes[i];k+=97)if(p[k]!=(unsigned char)(i+k))ok=0;
-            for(size_t k=sizes[i];k<ns;k+=97)p[k]=(unsigned char)(i+k);blocks[i]=p;sizes[i]=ns;}
+            for(size_t k=(sizes[i]+96)/97*97;k<ns;k+=97)p[k]=(unsigned char)(i+k);blocks[i]=p;sizes[i]=ns;}
     }
     for(int i=0;i<N;++i){free(blocks[i]);blocks[i]=NULL;}
     int zero=1;for(int i=0;i<64;++i){unsigned char* z=calloc(1000+i,3);for(int k=0;k<(1000+i)*3;++k)if(z[k])zero=0;free(z);}
     int aligned=1;for(size_t a=16;a<=65536;a*=4){void* p=NULL;if(posix_memalign(&p,a,1000)||((uintptr_t)p%a))aligned=0;free(p);
         p=aligned_alloc(a,a*2);if(!p||((uintptr_t)p%a))aligned=0;free(p);p=memalign(a,77);if(!p||((uintptr_t)p%a))aligned=0;free(p);}
-    void* huge=malloc((size_t)1<<62);int huge_errno=errno;
+    // Through a volatile pointer: the compiler may not assume the allocation succeeds.
+    void* (*volatile allocate)(size_t)=malloc;errno=0;void* huge=allocate((size_t)1<<62);int huge_errno=errno;free(huge);
     add(t,"malloc ok=%d total=%zu calloc_zero=%d aligned=%d huge=%s errno=%d",ok,total,zero,aligned,huge?"allocated":"null",huge_errno);
     add(t,"realloc0=%s",realloc(NULL,0)?"pointer":"null");
 }
@@ -238,7 +239,7 @@ static void section_files(struct text* t,const char* dir) {
     // A previous run's leftovers.
     for(int i=0;i<8;++i){snprintf(path,sizeof path,"%s/f%d",base,i);unlink(path);}
     snprintf(path,sizeof path,"%s/renamed",base);unlink(path);rmdir(base);
-    add(t,"mkdir=%d exists=%d",mkdir(base,0700),mkdir(base,0700)==-1 && errno==EEXIST);
+    {int made=mkdir(base,0700);int again=mkdir(base,0700)==-1 && errno==EEXIST;add(t,"mkdir=%d exists=%d",made,again);}
     for(int i=0;i<8;++i) {
         snprintf(path,sizeof path,"%s/f%d",base,i);
         int fd=open(path,O_CREAT|O_TRUNC|O_RDWR|O_CLOEXEC,0600);
@@ -253,11 +254,11 @@ static void section_files(struct text* t,const char* dir) {
         close(dupfd);close(fd);
     }
     snprintf(path,sizeof path,"%s/f7",base);snprintf(other,sizeof other,"%s/renamed",base);
-    add(t,"rename=%d access=%d gone=%d",rename(path,other),access(other,F_OK),access(path,F_OK)==-1 && errno==ENOENT);
+    {int renamed=rename(path,other);int there=access(other,F_OK);int gone=access(path,F_OK)==-1 && errno==ENOENT;add(t,"rename=%d access=%d gone=%d",renamed,there,gone);}
     snprintf(path,sizeof path,"%s/f6",base);add(t,"truncate=%d",truncate(path,123));
     struct stat st;stat(path,&st);add(t,"truncated size=%lld",(long long)st.st_size);
-    int fd=open(path,O_RDONLY);add(t,"write_on_readonly=%zd errno=%d",write(fd,"x",1),errno);close(fd);
-    add(t,"missing open=%d errno=%d",open("/data/no/such/file",O_RDONLY),errno);
+    int fd=open(path,O_RDONLY);{ssize_t w=write(fd,"x",1);int e=errno;add(t,"write_on_readonly=%zd errno=%d",w,e);}close(fd);
+    {int m=open("/data/no/such/file",O_RDONLY);int e=errno;add(t,"missing open=%d errno=%d",m,e);}
     add(t,"stat dir=%d",stat(base,&st)==0 && S_ISDIR(st.st_mode));
     DIR* d=opendir(base);char* names[32];int count=0;struct dirent* e;
     while(d && (e=readdir(d)) && count<32)names[count++]=strdup(e->d_name);
@@ -268,7 +269,7 @@ static void section_files(struct text* t,const char* dir) {
     FILE* f=fopen(other,"a");fprintf(f,"appended");fclose(f);stat(other,&st);add(t,"appended size=%lld",(long long)st.st_size);
     int pipefd[2];add(t,"pipe=%d",pipe(pipefd));write(pipefd[1],"through a pipe",14);char got[32]={0};ssize_t pn=read(pipefd[0],got,sizeof got-1);close(pipefd[0]);close(pipefd[1]);
     add(t,"pipe read=%zd [%s]",pn,got);
-    add(t,"rmdir_nonempty=%d errno=%d",rmdir(base),errno);
+    {int r=rmdir(base);int e=errno;add(t,"rmdir_nonempty=%d errno=%d",r,e);}
     for(int i=0;i<7;++i){snprintf(path,sizeof path,"%s/f%d",base,i);unlink(path);}
     unlink(other);add(t,"rmdir=%d",rmdir(base));
     char cwd[64];add(t,"getcwd=%s",getcwd(cwd,sizeof cwd));

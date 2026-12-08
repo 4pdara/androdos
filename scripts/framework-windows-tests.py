@@ -236,7 +236,7 @@ FIXTURE_ZLIB='crc32=ac6e4f06 adler32=8586bebe deflate6=8631 deflate6_crc32=61ce5
 # the original bionic libc.so: what Google's libc.so gives on Android 16 x86_64
 # (its own linker64; the source-built libc.so gives the same on Linux,
 # scripts/bionic-libc-compare.py, which checks this value every run).
-FIXTURE_LIBC=('printf=0d367c3ec41a9e27 strings=41ad36064dc241ce locale=1040b3b63abd2a8d malloc=b4e519b1f95562e5 threads=6f1520137b4d9401 '
+FIXTURE_LIBC=('printf=0d367c3ec41a9e27 strings=41ad36064dc241ce locale=1040b3b63abd2a8d malloc=47292e0710eb6197 threads=6f1520137b4d9401 '
     'time=e1a4f68c10007f9a files=90c19bdb5f90ef2f sort=5b4dc6b38198d87c strtod=d0f0643dbf775ed9 misc=950a636c4859c6e2')
 
 def stage_system_bionic(system,bionic):
