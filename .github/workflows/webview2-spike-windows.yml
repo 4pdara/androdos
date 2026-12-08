@@ -1,0 +1,34 @@
+name: WebView2 in AppContainer spike (WebView milestone 0)
+# Evidence for art/framework/WEBVIEW-HOST.md. Separate from every existing
+# gate: it builds only art/framework/webview/spike and changes nothing the
+# engine runs. The job fails only if the control (the probe outside any
+# AppContainer) cannot render; every AppContainer result is recorded as is.
+on:
+  push:
+    branches: [ccr-c55602af-jrd5ji-webview]
+    paths: ['art/framework/webview/spike/**', 'art/framework/webview2-spike.lock.json', 'scripts/webview2-windows-spike.py', '.github/workflows/webview2-spike-windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: '1'
+jobs:
+  spike:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: WebView2 inside and outside an AppContainer like the engine's
+        run: python scripts/webview2-windows-spike.py --output artifacts/webview2-spike --host-label ${{ matrix.os }} --install-runtime-if-missing
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: webview2-spike-${{ matrix.os }}
+          path: artifacts/webview2-spike
+          if-no-files-found: error
