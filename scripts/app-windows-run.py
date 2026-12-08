@@ -76,6 +76,9 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode='cpu'
     env=dict(os.environ,ANDRODOS_JIT_CODE_DUMP='1')
     for variable in ('ANDRODOS_GPU','ANDRODOS_GPU_TEST'):env.pop(variable,None)
     if mode=='gpu':env['ANDRODOS_GPU']='warp'
+    # A4 experiment (not a gate): the app's native code over the original bionic libc.so.
+    env.pop('ANDRODOS_BIONIC_LIBC',None)
+    if mode=='original-libc':env['ANDRODOS_BIONIC_LIBC']='original'
     composed=mode=='gpu'  # GPU windows are read as the desktop composed them
     proc=subprocess.Popen([str(engine),'run-app',str(runtime),str(apk),str(framework),sha(framework),str(root),app['id']],
         stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8',errors='replace',env=env)
@@ -132,6 +135,9 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode='cpu'
     calls=[c.strip() for l in stderr.splitlines() if l.startswith('ANDRODOS_ACTIVITY_HOST_CALLS=') for c in l.split('=',1)[1].strip('[]').split(',')]
     record['host_calls_ok']=all(any(c.startswith(want) for c in calls) for want in spec.get('expect_host_calls',[])) and \
         not any(c.startswith(bad) for c in calls for bad in spec.get('forbid_host_calls',[]))
+    # A4: the C library the app's native code ran over (logged by the process), and the
+    # system call layer's log in original-libc mode.
+    record['bionic_lines']=[l for l in stderr.splitlines() if l.startswith('ANDRODOS_BIONIC')][:200]
     # A5 milestone 3: the renderer this process selected and what drew its frames.
     record['mode']=mode
     gpu_lines=[l for l in stderr.splitlines() if l.startswith(('ANDRODOS_GPU_SELECT=','ANDRODOS_GPU_HWUI=','ANDRODOS_GPU_HWUI_EGL=','ANDRODOS_GPU_PRESENTER=','ANDRODOS_GPU_LOST','ANDRODOS_GPU_HWUI_READBACK_ERROR','ANDRODOS_GPU_HWUI_EGL_ERROR','ANDRODOS_GPU_SWAP_ERROR','ANDRODOS_GPU_WINDOW_SURFACE_ERROR','ANDRODOS_FRAME_STATS'))]
@@ -247,6 +253,7 @@ def main():
     p.add_argument('--bionic',required=True,help='bionic-libm-build.py output (original libm.so, compared with Google\'s; bionic-libz-build.py\'s libz.so in its libz/)')
     p.add_argument('--lock',default=str(ROOT/'art/framework/app-probes.lock.json'))
     p.add_argument('--angle',help='angle-windows-build.py output: adds the GPU pass (ANDRODOS_GPU=warp) and makes the default pass prove the CPU fallback')
+    p.add_argument('--bionic-libc-experiment',action='store_true',help='A4: also run every app once over the original libc.so (ANDRODOS_BIONIC_LIBC=original); reported, never a gate')
     a=p.parse_args();require(platform.system()=='Windows' and platform.machine().lower() in ['amd64','x86_64'],'Actual Windows x64 required')
     engine=Path(a.engine).resolve();native=Path(a.native_build).resolve();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
     manifest=json.loads((Path(a.framework)/'report.json').read_text());framework=Path(a.framework).resolve()/manifest['output']['file']
@@ -277,6 +284,16 @@ def main():
                 record=run(app,engine,native/'runtime',framework,out,ui,mode,bool(a.angle));result['apps'].append(record);save()
                 print(json.dumps({'app':record},ensure_ascii=False),flush=True)
         if a.angle:result['warp_vs_cpu']=compare_passes(result['apps']);save()
+        if a.bionic_libc_experiment:
+            result['original_libc_experiment']=[]
+            for app in json.loads(Path(a.lock).read_text())['apps']:
+                try:
+                    record=run(app,engine,native/'runtime',framework,out,ui,'original-libc',bool(a.angle))
+                except Exception as error:
+                    record={'id':app['id'],'mode':'original-libc','passed':False,'error':str(error)[-2000:]}
+                record['required']=False;record['experiment']='original libc.so (ANDRODOS_BIONIC_LIBC=original); not a gate'
+                result['original_libc_experiment'].append(record);save()
+                print(json.dumps({'original_libc_experiment':{k:record.get(k) for k in ('id','passed','native_ok','native_failures','error')}},ensure_ascii=False),flush=True)
         # An app still being brought up (required: false) is run and reported
         # but does not decide the gate; every required app must pass, in each pass.
         result['passed']=all(r['passed'] for r in result['apps'] if r['required'])

@@ -104,7 +104,30 @@ approved this rule:
 
 ## Owner decisions and state — later on 5 December 2026
 
-- **WebView milestone 0 (merged; spike evidence checked by the reviewer from both hosts, owner decision pending): architecture and AppContainer
+- **A4 original bionic libc.so, proof of concept (8 December 2026; merged,
+  evidence checked by the reviewer from both hosts; branch
+  `ccr-c55602af-jrd5ji-bionic-libc`).** libc.so and libdl.so
+  built from pinned AOSP source (`scripts/bionic-libc-build.py`,
+  `art/framework/bionic-libc-inputs.lock.json`; NDK 30.0.16248370, Rust
+  1.83.0), exports/imports/DT_NEEDED identical to Google's prebuilt (CI
+  comparison only, never shipped). The loader rewrites every `%fs` access
+  of every ELF library to TEB slots through `%gs` (libc.so: 119 + 865 + 29,
+  0 unrewritten; safety-net restores counted, 0) and every `syscall` to a C++
+  layer (`art/windows/java/bionic_runtime.cpp`) over the guest mounts and
+  owned descriptors; unimplemented numbers return -ENOSYS and are logged.
+  Selection is explicit and logged: `ANDRODOS_BIONIC_LIBC=original|subset
+  reason=...`; the subset stays the default. The fixture's new
+  `libfixturelibc.so` runs a broad libc suite over the original libc.so in
+  every product run and must equal the same code under Google's linker64 and
+  libc.so on Linux. Full gate with all nine probes passed on Windows 2022 and
+  2025 (run 48113886704 at 73c8718), fast-lane probe 48113877984, compiler
+  48113962898. KeePassDroid also passes over the original libc in the
+  experiment (run 48113934943) but is not switched. ASan is not available
+  with the project's clang-18 for MinGW (no Windows compiler-rt ASan
+  runtime). Details and the syscall table: `art/windows/NDK-HOST.md`
+  ("Original libc.so"); evidence:
+  `docs/validation/windows-original-libc-2026-12-08.json`.
+- **WebView milestone 0 (merged; spike evidence checked by the reviewer from both hosts; owner decided 8 December 2026, see below): architecture and AppContainer
   spike** (branch -webview; runs 48039918719 at affce34 and 48041285406 at
   e381aa4, both hosts green; `art/framework/WEBVIEW-HOST.md`,
   `docs/validation/windows-webview2-appcontainer-spike-2026-12-08.json`).
@@ -125,7 +148,7 @@ approved this rule:
   now, the original Android WebView as the long-term target. **Owner to
   decide:** the departure from original code below android.webkit, the job
   change (child processes for WebView apps), machines without the runtime,
-  and a Chromium build machine. Milestone 1 not started (waits for that).
+  and a Chromium build machine. Milestones 1 and 2 in progress (branch -webview2).
 - **Win.apk removed.** It belonged to a third party (israel2176) and is not part of
   this project. The manager now has its own APK verifier
   (`src/AndroDos.Core/ApkVerifier.cs`, APK Signature Scheme v2/v3, binary

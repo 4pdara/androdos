@@ -140,6 +140,22 @@ public final class ResourceActivity extends android.app.Activity {
                 } catch (java.io.IOException e) {
                     // Recorded only when the app can write its own files.
                 }
+                // A broad slice of the C library (stdio, strings, C.UTF-8,
+                // malloc, pthreads, time, files, sorting, number parsing,
+                // getrandom): each section's hash, which must equal Google's
+                // libc.so's (with the original libc.so on Windows).
+                String libc;
+                try {
+                    System.loadLibrary("fixturelibc");
+                    libc = nativeLibc(getFilesDir().getPath());
+                } catch (Throwable t) {
+                    libc = "error=" + t.getClass().getName() + ": " + t.getMessage();
+                }
+                try (java.io.FileOutputStream out = openFileOutput("native-libc.txt", MODE_PRIVATE)) {
+                    out.write(String.valueOf(libc).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                } catch (java.io.IOException e) {
+                    // Recorded only when the app can write its own files.
+                }
             }
         }, "native-check");
         nativeCheck.setDaemon(true);
@@ -310,4 +326,5 @@ public final class ResourceActivity extends android.app.Activity {
     private static native String nativeCpp();
     private static native String nativeMath();
     private static native String nativeZlib();
+    private static native String nativeLibc(String directory);
 }
