@@ -1,0 +1,2221 @@
+{
+  "run": 48041285406,
+  "commit": "e381aa4",
+  "date": "2026-12-08",
+  "branch": "ccr-c55602af-jrd5ji-webview",
+  "earlier_run": {
+    "run": 48039918719,
+    "commit": "affce34",
+    "same_results_except": "the shutdown step (released the environment before waiting for BrowserProcessExited, a probe error fixed in e381aa4) and the other-app variant (run without a job; its hung browser process kept profile c from being deleted)"
+  },
+  "step": "WebView milestone 0 spike: Microsoft Edge WebView2 (runtime already on the image, never shipped by AndroDos) inside an AppContainer set up like the engine's app launch (engine/src/sandbox.cpp: AppContainer profile, internetClient or none, the engine's file ACL, the engine's job flags, the engine's environment)",
+  "design": "art/framework/WEBVIEW-HOST.md",
+  "workflow": ".github/workflows/webview2-spike-windows.yml",
+  "probe": "art/framework/webview/spike/webview2_spike.cpp (launcher + probe), scripts/webview2-windows-spike.py",
+  "sdk_lock": "art/framework/webview2-spike.lock.json (Microsoft.Web.WebView2 1.0.4370.26, sha256 1c0dacac84b70109b3fd42f90c53a0ba942abc3a87590d7a4e0ccd86e4a06cf4, static loader)",
+  "is_engine": false,
+  "answer": "Yes: WebView2 initializes, runs script and renders inside the AppContainer with no added capability; every WebView2 process runs in the app's own AppContainer SID with exactly the app's capabilities (Chromium's sandbox nested inside: renderers and the storage service restricted at untrusted integrity, GPU restricted at low). No: not under the engine's present one-process job (0x80070718 ERROR_NOT_ENOUGH_QUOTA when the browser process starts). Windowed hosting works; composition (DirectComposition) hosting returns 0x8000FFFF inside the AppContainer.",
+  "not_proven": [
+    "the engine itself hosting WebView2 (the probe reproduces its sandbox attributes)",
+    "a Windows 10/11 client edition",
+    "a hardware GPU",
+    "input, IME and accessibility through the child window",
+    "a runtime update while an app runs"
+  ],
+  "hosts": {
+    "windows-2022": {
+      "job": 147390950665,
+      "earlier_job": 147386226881,
+      "runner_image_version": "20261129.381.1",
+      "windows": "Windows Server 2022 Datacenter build 20348.5870",
+      "resources": {
+        "logical_cpus": 4,
+        "memory_gb": 16.0,
+        "disks": {
+          "C:\\": {
+            "total_gb": 255.4,
+            "free_gb": 79.6
+          },
+          "D:\\": {
+            "total_gb": 150.0,
+            "free_gb": 147.0
+          }
+        }
+      },
+      "runtime": {
+        "version": "131.0.2903.86",
+        "installed_by_workflow": false,
+        "edge_browser_version": "158.0.4370.45",
+        "system32_webview_folder_present": false,
+        "runtime_folder_grants_all_application_packages_rx": true
+      },
+      "probe_sha256": "f89e4d1040e1db5a5c09e2f0fd34a861fb7240c90d9ead17f329f9e42a93bdf3",
+      "profiles_deleted": {
+        "a": "0x00000000",
+        "b": "0x00000000",
+        "c": "0x00000000"
+      },
+      "variants": [
+        {
+          "variant": "outside-write",
+          "rendered": true,
+          "exit_code": 0,
+          "steps": {
+            "self": "ok",
+            "runtime_version": "ok",
+            "create_environment": "ok",
+            "create_controller": "ok",
+            "settings": "ok",
+            "navigate_intercepted_origin": "ok",
+            "evaluate_javascript": "ok",
+            "fetch_intercepted_subresource": "ok",
+            "render_capture": "ok",
+            "cookie_manager": "ok",
+            "storage_write": "ok",
+            "second_webview": "ok",
+            "composition_controller": "ok",
+            "network_https": "ok",
+            "snapshot": "ok",
+            "shutdown": "ok"
+          },
+          "runtime_version_seen": "131.0.2903.86",
+          "pixels": {
+            "red_square": {
+              "r": 255,
+              "g": 0,
+              "b": 0
+            },
+            "background": {
+              "r": 0,
+              "g": 128,
+              "b": 255
+            },
+            "size": [
+              804,
+              601
+            ]
+          },
+          "network": {
+            "loaded": true,
+            "web_error_status": 0,
+            "title": "\"Example Domain\""
+          },
+          "shutdown": {
+            "browser_exited": true,
+            "exit_kind": 0,
+            "exit_ms": 673
+          },
+          "composition": {
+            "dcomp_hr": "0x00000000",
+            "create_hr": "0x00000000",
+            "pixel_center": {
+              "r": 0,
+              "g": 192,
+              "b": 0
+            }
+          },
+          "processes": [
+            {
+              "type": "browser",
+              "app_container": false,
+              "same_app_container_as_probe": false,
+              "integrity": "high",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "crashpad-handler",
+              "app_container": false,
+              "same_app_container_as_probe": false,
+              "integrity": "high",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "gpu-process",
+              "app_container": false,
+              "same_app_container_as_probe": false,
+              "integrity": "low",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "probe",
+              "app_container": false,
+              "same_app_container_as_probe": false,
+              "integrity": "high",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "renderer",
+              "app_container": false,
+              "same_app_container_as_probe": false,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "renderer",
+              "app_container": false,
+              "same_app_container_as_probe": false,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "utility",
+              "app_container": false,
+              "same_app_container_as_probe": false,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "utility",
+              "app_container": false,
+              "same_app_container_as_probe": false,
+              "integrity": "high",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            }
+          ]
+        },
+        {
+          "variant": "outside-read",
+          "rendered": true,
+          "exit_code": 0,
+          "steps": {
+            "self": "ok",
+            "runtime_version": "ok",
+            "create_environment": "ok",
+            "create_controller": "ok",
+            "settings": "ok",
+            "navigate_intercepted_origin": "ok",
+            "evaluate_javascript": "ok",
+            "fetch_intercepted_subresource": "ok",
+            "render_capture": "ok",
+            "cookie_manager": "ok",
+            "storage_read": "ok",
+            "second_webview": "ok",
+            "composition_controller": "ok",
+            "snapshot": "ok",
+            "shutdown": "ok"
+          },
+          "runtime_version_seen": "131.0.2903.86",
+          "pixels": {
+            "red_square": {
+              "r": 255,
+              "g": 0,
+              "b": 0
+            },
+            "background": {
+              "r": 0,
+              "g": 128,
+              "b": 255
+            },
+            "size": [
+              804,
+              601
+            ]
+          },
+          "storage_read": "\"{\\\"ls\\\":\\\"persist-1\\\",\\\"cookie\\\":\\\"androdos_host=persist-1; androdos_js=persist-1\\\"}\"",
+          "shutdown": {
+            "browser_exited": true,
+            "exit_kind": 0,
+            "exit_ms": 207
+          },
+          "composition": {
+            "dcomp_hr": "0x00000000",
+            "create_hr": "0x00000000",
+            "pixel_center": {
+              "r": 0,
+              "g": 192,
+              "b": 0
+            }
+          },
+          "processes": [
+            {
+              "type": "browser",
+              "app_container": false,
+              "same_app_container_as_probe": false,
+              "integrity": "high",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "crashpad-handler",
+              "app_container": false,
+              "same_app_container_as_probe": false,
+              "integrity": "high",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "gpu-process",
+              "app_container": false,
+              "same_app_container_as_probe": false,
+              "integrity": "low",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "probe",
+              "app_container": false,
+              "same_app_container_as_probe": false,
+              "integrity": "high",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "renderer",
+              "app_container": false,
+              "same_app_container_as_probe": false,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "renderer",
+              "app_container": false,
+              "same_app_container_as_probe": false,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "utility",
+              "app_container": false,
+              "same_app_container_as_probe": false,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "utility",
+              "app_container": false,
+              "same_app_container_as_probe": false,
+              "integrity": "high",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            }
+          ]
+        },
+        {
+          "variant": "appcontainer-nocaps-write",
+          "rendered": true,
+          "exit_code": 0,
+          "steps": {
+            "self": "ok",
+            "runtime_version": "ok",
+            "create_environment": "ok",
+            "create_controller": "ok",
+            "settings": "ok",
+            "navigate_intercepted_origin": "ok",
+            "evaluate_javascript": "ok",
+            "fetch_intercepted_subresource": "ok",
+            "render_capture": "ok",
+            "cookie_manager": "ok",
+            "storage_write": "ok",
+            "second_webview": "ok",
+            "composition_controller": "fail 0x8000ffff",
+            "network_https": "fail 0x00000000",
+            "snapshot": "ok",
+            "shutdown": "ok"
+          },
+          "runtime_version_seen": "131.0.2903.86",
+          "pixels": {
+            "red_square": {
+              "r": 255,
+              "g": 0,
+              "b": 0
+            },
+            "background": {
+              "r": 0,
+              "g": 128,
+              "b": 255
+            },
+            "size": [
+              804,
+              601
+            ]
+          },
+          "network": {
+            "loaded": false,
+            "web_error_status": 13,
+            "title": ""
+          },
+          "shutdown": {
+            "browser_exited": true,
+            "exit_kind": 0,
+            "exit_ms": 6446
+          },
+          "composition": {
+            "dcomp_hr": "0x00000000",
+            "create_hr": "0x8000ffff",
+            "pixel_center": {
+              "r": -1,
+              "g": -1,
+              "b": -1
+            }
+          },
+          "processes": [
+            {
+              "type": "browser",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "crashpad-handler",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "gpu-process",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "probe",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "renderer",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "renderer",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "utility",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "utility",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            }
+          ]
+        },
+        {
+          "variant": "appcontainer-internet-write",
+          "rendered": true,
+          "exit_code": 0,
+          "steps": {
+            "self": "ok",
+            "runtime_version": "ok",
+            "create_environment": "ok",
+            "create_controller": "ok",
+            "settings": "ok",
+            "navigate_intercepted_origin": "ok",
+            "evaluate_javascript": "ok",
+            "fetch_intercepted_subresource": "ok",
+            "render_capture": "ok",
+            "cookie_manager": "ok",
+            "storage_write": "ok",
+            "second_webview": "ok",
+            "composition_controller": "fail 0x8000ffff",
+            "network_https": "ok",
+            "snapshot": "ok",
+            "shutdown": "ok"
+          },
+          "runtime_version_seen": "131.0.2903.86",
+          "pixels": {
+            "red_square": {
+              "r": 255,
+              "g": 0,
+              "b": 0
+            },
+            "background": {
+              "r": 0,
+              "g": 128,
+              "b": 255
+            },
+            "size": [
+              804,
+              601
+            ]
+          },
+          "network": {
+            "loaded": true,
+            "web_error_status": 0,
+            "title": "\"Example Domain\""
+          },
+          "shutdown": {
+            "browser_exited": true,
+            "exit_kind": 0,
+            "exit_ms": 454
+          },
+          "composition": {
+            "dcomp_hr": "0x00000000",
+            "create_hr": "0x8000ffff",
+            "pixel_center": {
+              "r": -1,
+              "g": -1,
+              "b": -1
+            }
+          },
+          "processes": [
+            {
+              "type": "browser",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "crashpad-handler",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "gpu-process",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "probe",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "renderer",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "renderer",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "utility",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "utility",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            }
+          ]
+        },
+        {
+          "variant": "appcontainer-internet-read",
+          "rendered": true,
+          "exit_code": 0,
+          "steps": {
+            "self": "ok",
+            "runtime_version": "ok",
+            "create_environment": "ok",
+            "create_controller": "ok",
+            "settings": "ok",
+            "navigate_intercepted_origin": "ok",
+            "evaluate_javascript": "ok",
+            "fetch_intercepted_subresource": "ok",
+            "render_capture": "ok",
+            "cookie_manager": "ok",
+            "storage_read": "ok",
+            "second_webview": "ok",
+            "composition_controller": "fail 0x8000ffff",
+            "snapshot": "ok",
+            "shutdown": "ok"
+          },
+          "runtime_version_seen": "131.0.2903.86",
+          "pixels": {
+            "red_square": {
+              "r": 255,
+              "g": 0,
+              "b": 0
+            },
+            "background": {
+              "r": 0,
+              "g": 128,
+              "b": 255
+            },
+            "size": [
+              804,
+              601
+            ]
+          },
+          "storage_read": "\"{\\\"ls\\\":\\\"persist-1\\\",\\\"cookie\\\":\\\"androdos_host=persist-1; androdos_js=persist-1\\\"}\"",
+          "shutdown": {
+            "browser_exited": true,
+            "exit_kind": 0,
+            "exit_ms": 212
+          },
+          "composition": {
+            "dcomp_hr": "0x00000000",
+            "create_hr": "0x8000ffff",
+            "pixel_center": {
+              "r": -1,
+              "g": -1,
+              "b": -1
+            }
+          },
+          "processes": [
+            {
+              "type": "browser",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "crashpad-handler",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "gpu-process",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "probe",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "renderer",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "renderer",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "utility",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "utility",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            }
+          ]
+        },
+        {
+          "variant": "appcontainer-internet-engine-job",
+          "rendered": false,
+          "exit_code": 4,
+          "steps": {
+            "self": "ok",
+            "runtime_version": "ok",
+            "create_environment": "ok",
+            "create_controller": "fail 0x80070718"
+          },
+          "runtime_version_seen": "131.0.2903.86",
+          "job_total_processes": 1
+        },
+        {
+          "variant": "appcontainer-internet-multi-job",
+          "rendered": true,
+          "exit_code": 0,
+          "steps": {
+            "self": "ok",
+            "runtime_version": "ok",
+            "create_environment": "ok",
+            "create_controller": "ok",
+            "settings": "ok",
+            "navigate_intercepted_origin": "ok",
+            "evaluate_javascript": "ok",
+            "fetch_intercepted_subresource": "ok",
+            "render_capture": "ok",
+            "cookie_manager": "ok",
+            "storage_write": "ok",
+            "second_webview": "ok",
+            "composition_controller": "fail 0x8000ffff",
+            "network_https": "ok",
+            "snapshot": "ok",
+            "shutdown": "ok"
+          },
+          "runtime_version_seen": "131.0.2903.86",
+          "pixels": {
+            "red_square": {
+              "r": 255,
+              "g": 0,
+              "b": 0
+            },
+            "background": {
+              "r": 0,
+              "g": 128,
+              "b": 255
+            },
+            "size": [
+              804,
+              601
+            ]
+          },
+          "network": {
+            "loaded": true,
+            "web_error_status": 0,
+            "title": "\"Example Domain\""
+          },
+          "shutdown": {
+            "browser_exited": true,
+            "exit_kind": 0,
+            "exit_ms": 463
+          },
+          "composition": {
+            "dcomp_hr": "0x00000000",
+            "create_hr": "0x8000ffff",
+            "pixel_center": {
+              "r": -1,
+              "g": -1,
+              "b": -1
+            }
+          },
+          "job_total_processes": 9,
+          "processes": [
+            {
+              "type": "browser",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": true
+            },
+            {
+              "type": "crashpad-handler",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": true
+            },
+            {
+              "type": "gpu-process",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": true
+            },
+            {
+              "type": "probe",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": true
+            },
+            {
+              "type": "renderer",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": true
+            },
+            {
+              "type": "renderer",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": true
+            },
+            {
+              "type": "utility",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": true
+            },
+            {
+              "type": "utility",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": true
+            }
+          ]
+        },
+        {
+          "variant": "appcontainer-internet-full-env",
+          "rendered": true,
+          "exit_code": 0,
+          "steps": {
+            "self": "ok",
+            "runtime_version": "ok",
+            "create_environment": "ok",
+            "create_controller": "ok",
+            "settings": "ok",
+            "navigate_intercepted_origin": "ok",
+            "evaluate_javascript": "ok",
+            "fetch_intercepted_subresource": "ok",
+            "render_capture": "ok",
+            "cookie_manager": "ok",
+            "storage_write": "ok",
+            "second_webview": "ok",
+            "composition_controller": "fail 0x8000ffff",
+            "snapshot": "ok",
+            "shutdown": "ok"
+          },
+          "runtime_version_seen": "131.0.2903.86",
+          "pixels": {
+            "red_square": {
+              "r": 255,
+              "g": 0,
+              "b": 0
+            },
+            "background": {
+              "r": 0,
+              "g": 128,
+              "b": 255
+            },
+            "size": [
+              804,
+              601
+            ]
+          },
+          "shutdown": {
+            "browser_exited": true,
+            "exit_kind": 0,
+            "exit_ms": 240
+          },
+          "composition": {
+            "dcomp_hr": "0x00000000",
+            "create_hr": "0x8000ffff",
+            "pixel_center": {
+              "r": -1,
+              "g": -1,
+              "b": -1
+            }
+          },
+          "processes": [
+            {
+              "type": "browser",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "crashpad-handler",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "gpu-process",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "probe",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "renderer",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "renderer",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "utility",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "utility",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            }
+          ]
+        },
+        {
+          "variant": "other-app-reads-b",
+          "rendered": false,
+          "exit_code": 4,
+          "steps": {
+            "self": "ok",
+            "runtime_version": "ok",
+            "create_environment": "ok",
+            "create_controller": "fail 0x800705b4"
+          },
+          "runtime_version_seen": "131.0.2903.86",
+          "job_total_processes": 3
+        }
+      ]
+    },
+    "windows-2025": {
+      "job": 147390950351,
+      "earlier_job": 147386227230,
+      "runner_image_version": "20261129.326.1",
+      "windows": "Windows Server 2025 Datacenter build 26100.33828",
+      "resources": {
+        "logical_cpus": 4,
+        "memory_gb": 16.0,
+        "disks": {
+          "C:\\": {
+            "total_gb": 149.9,
+            "free_gb": 29.7
+          },
+          "D:\\": {
+            "total_gb": 150.0,
+            "free_gb": 147.0
+          }
+        }
+      },
+      "runtime": {
+        "version": "158.0.4370.45",
+        "installed_by_workflow": false,
+        "edge_browser_version": "158.0.4370.45",
+        "system32_webview_folder_present": true,
+        "runtime_folder_grants_all_application_packages_rx": true
+      },
+      "probe_sha256": "dbee248d1237571aedd86ab00f5af2d6d07ceda27f83e52e0d63ceefdcaac8af",
+      "profiles_deleted": {
+        "a": "0x00000000",
+        "b": "0x00000000",
+        "c": "0x00000000"
+      },
+      "variants": [
+        {
+          "variant": "outside-write",
+          "rendered": true,
+          "exit_code": 0,
+          "steps": {
+            "self": "ok",
+            "runtime_version": "ok",
+            "create_environment": "ok",
+            "create_controller": "ok",
+            "settings": "ok",
+            "navigate_intercepted_origin": "ok",
+            "evaluate_javascript": "ok",
+            "fetch_intercepted_subresource": "ok",
+            "render_capture": "ok",
+            "cookie_manager": "ok",
+            "storage_write": "ok",
+            "second_webview": "ok",
+            "composition_controller": "ok",
+            "network_https": "ok",
+            "snapshot": "ok",
+            "shutdown": "ok"
+          },
+          "runtime_version_seen": "158.0.4370.45",
+          "pixels": {
+            "red_square": {
+              "r": 255,
+              "g": 0,
+              "b": 0
+            },
+            "background": {
+              "r": 0,
+              "g": 128,
+              "b": 255
+            },
+            "size": [
+              804,
+              601
+            ]
+          },
+          "network": {
+            "loaded": true,
+            "web_error_status": 0,
+            "title": "\"Example Domain\""
+          },
+          "shutdown": {
+            "browser_exited": true,
+            "exit_kind": 0,
+            "exit_ms": 290
+          },
+          "composition": {
+            "dcomp_hr": "0x00000000",
+            "create_hr": "0x00000000",
+            "pixel_center": {
+              "r": 0,
+              "g": 192,
+              "b": 0
+            }
+          },
+          "processes": [
+            {
+              "type": "browser",
+              "app_container": false,
+              "same_app_container_as_probe": false,
+              "integrity": "high",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "crashpad-handler",
+              "app_container": false,
+              "same_app_container_as_probe": false,
+              "integrity": "high",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "gpu-process",
+              "app_container": false,
+              "same_app_container_as_probe": false,
+              "integrity": "low",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "probe",
+              "app_container": false,
+              "same_app_container_as_probe": false,
+              "integrity": "high",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "renderer",
+              "app_container": false,
+              "same_app_container_as_probe": false,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "renderer",
+              "app_container": false,
+              "same_app_container_as_probe": false,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "utility",
+              "app_container": false,
+              "same_app_container_as_probe": false,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "utility",
+              "app_container": false,
+              "same_app_container_as_probe": false,
+              "integrity": "high",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            }
+          ]
+        },
+        {
+          "variant": "outside-read",
+          "rendered": true,
+          "exit_code": 0,
+          "steps": {
+            "self": "ok",
+            "runtime_version": "ok",
+            "create_environment": "ok",
+            "create_controller": "ok",
+            "settings": "ok",
+            "navigate_intercepted_origin": "ok",
+            "evaluate_javascript": "ok",
+            "fetch_intercepted_subresource": "ok",
+            "render_capture": "ok",
+            "cookie_manager": "ok",
+            "storage_read": "ok",
+            "second_webview": "ok",
+            "composition_controller": "ok",
+            "snapshot": "ok",
+            "shutdown": "ok"
+          },
+          "runtime_version_seen": "158.0.4370.45",
+          "pixels": {
+            "red_square": {
+              "r": 255,
+              "g": 0,
+              "b": 0
+            },
+            "background": {
+              "r": 0,
+              "g": 128,
+              "b": 255
+            },
+            "size": [
+              804,
+              601
+            ]
+          },
+          "storage_read": "\"{\\\"ls\\\":\\\"persist-1\\\",\\\"cookie\\\":\\\"androdos_host=persist-1; androdos_js=persist-1\\\"}\"",
+          "shutdown": {
+            "browser_exited": true,
+            "exit_kind": 0,
+            "exit_ms": 268
+          },
+          "composition": {
+            "dcomp_hr": "0x00000000",
+            "create_hr": "0x00000000",
+            "pixel_center": {
+              "r": 0,
+              "g": 192,
+              "b": 0
+            }
+          },
+          "processes": [
+            {
+              "type": "browser",
+              "app_container": false,
+              "same_app_container_as_probe": false,
+              "integrity": "high",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "crashpad-handler",
+              "app_container": false,
+              "same_app_container_as_probe": false,
+              "integrity": "high",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "gpu-process",
+              "app_container": false,
+              "same_app_container_as_probe": false,
+              "integrity": "low",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "probe",
+              "app_container": false,
+              "same_app_container_as_probe": false,
+              "integrity": "high",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "renderer",
+              "app_container": false,
+              "same_app_container_as_probe": false,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "renderer",
+              "app_container": false,
+              "same_app_container_as_probe": false,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "utility",
+              "app_container": false,
+              "same_app_container_as_probe": false,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "utility",
+              "app_container": false,
+              "same_app_container_as_probe": false,
+              "integrity": "high",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            }
+          ]
+        },
+        {
+          "variant": "appcontainer-nocaps-write",
+          "rendered": true,
+          "exit_code": 0,
+          "steps": {
+            "self": "ok",
+            "runtime_version": "ok",
+            "create_environment": "ok",
+            "create_controller": "ok",
+            "settings": "ok",
+            "navigate_intercepted_origin": "ok",
+            "evaluate_javascript": "ok",
+            "fetch_intercepted_subresource": "ok",
+            "render_capture": "ok",
+            "cookie_manager": "ok",
+            "storage_write": "ok",
+            "second_webview": "ok",
+            "composition_controller": "fail 0x8000ffff",
+            "network_https": "fail 0x00000000",
+            "snapshot": "ok",
+            "shutdown": "ok"
+          },
+          "runtime_version_seen": "158.0.4370.45",
+          "pixels": {
+            "red_square": {
+              "r": 255,
+              "g": 0,
+              "b": 0
+            },
+            "background": {
+              "r": 0,
+              "g": 128,
+              "b": 255
+            },
+            "size": [
+              804,
+              601
+            ]
+          },
+          "network": {
+            "loaded": false,
+            "web_error_status": 13,
+            "title": ""
+          },
+          "shutdown": {
+            "browser_exited": true,
+            "exit_kind": 0,
+            "exit_ms": 252
+          },
+          "composition": {
+            "dcomp_hr": "0x00000000",
+            "create_hr": "0x8000ffff",
+            "pixel_center": {
+              "r": -1,
+              "g": -1,
+              "b": -1
+            }
+          },
+          "processes": [
+            {
+              "type": "browser",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "crashpad-handler",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "gpu-process",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "probe",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "renderer",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "renderer",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "utility",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            },
+            {
+              "type": "utility",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [],
+              "in_probe_job": false
+            }
+          ]
+        },
+        {
+          "variant": "appcontainer-internet-write",
+          "rendered": true,
+          "exit_code": 0,
+          "steps": {
+            "self": "ok",
+            "runtime_version": "ok",
+            "create_environment": "ok",
+            "create_controller": "ok",
+            "settings": "ok",
+            "navigate_intercepted_origin": "ok",
+            "evaluate_javascript": "ok",
+            "fetch_intercepted_subresource": "ok",
+            "render_capture": "ok",
+            "cookie_manager": "ok",
+            "storage_write": "ok",
+            "second_webview": "ok",
+            "composition_controller": "fail 0x8000ffff",
+            "network_https": "ok",
+            "snapshot": "ok",
+            "shutdown": "ok"
+          },
+          "runtime_version_seen": "158.0.4370.45",
+          "pixels": {
+            "red_square": {
+              "r": 255,
+              "g": 0,
+              "b": 0
+            },
+            "background": {
+              "r": 0,
+              "g": 128,
+              "b": 255
+            },
+            "size": [
+              804,
+              601
+            ]
+          },
+          "network": {
+            "loaded": true,
+            "web_error_status": 0,
+            "title": "\"Example Domain\""
+          },
+          "shutdown": {
+            "browser_exited": true,
+            "exit_kind": 0,
+            "exit_ms": 234
+          },
+          "composition": {
+            "dcomp_hr": "0x00000000",
+            "create_hr": "0x8000ffff",
+            "pixel_center": {
+              "r": -1,
+              "g": -1,
+              "b": -1
+            }
+          },
+          "processes": [
+            {
+              "type": "browser",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "crashpad-handler",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "gpu-process",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "probe",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "renderer",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "renderer",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "utility",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "utility",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            }
+          ]
+        },
+        {
+          "variant": "appcontainer-internet-read",
+          "rendered": true,
+          "exit_code": 0,
+          "steps": {
+            "self": "ok",
+            "runtime_version": "ok",
+            "create_environment": "ok",
+            "create_controller": "ok",
+            "settings": "ok",
+            "navigate_intercepted_origin": "ok",
+            "evaluate_javascript": "ok",
+            "fetch_intercepted_subresource": "ok",
+            "render_capture": "ok",
+            "cookie_manager": "ok",
+            "storage_read": "ok",
+            "second_webview": "ok",
+            "composition_controller": "fail 0x8000ffff",
+            "snapshot": "ok",
+            "shutdown": "ok"
+          },
+          "runtime_version_seen": "158.0.4370.45",
+          "pixels": {
+            "red_square": {
+              "r": 255,
+              "g": 0,
+              "b": 0
+            },
+            "background": {
+              "r": 0,
+              "g": 128,
+              "b": 255
+            },
+            "size": [
+              804,
+              601
+            ]
+          },
+          "storage_read": "\"{\\\"ls\\\":\\\"persist-1\\\",\\\"cookie\\\":\\\"androdos_host=persist-1; androdos_js=persist-1\\\"}\"",
+          "shutdown": {
+            "browser_exited": true,
+            "exit_kind": 0,
+            "exit_ms": 222
+          },
+          "composition": {
+            "dcomp_hr": "0x00000000",
+            "create_hr": "0x8000ffff",
+            "pixel_center": {
+              "r": -1,
+              "g": -1,
+              "b": -1
+            }
+          },
+          "processes": [
+            {
+              "type": "browser",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "crashpad-handler",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "gpu-process",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "probe",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "renderer",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "renderer",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "utility",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "utility",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            }
+          ]
+        },
+        {
+          "variant": "appcontainer-internet-engine-job",
+          "rendered": false,
+          "exit_code": 4,
+          "steps": {
+            "self": "ok",
+            "runtime_version": "ok",
+            "create_environment": "ok",
+            "create_controller": "fail 0x80070718"
+          },
+          "runtime_version_seen": "158.0.4370.45",
+          "job_total_processes": 1
+        },
+        {
+          "variant": "appcontainer-internet-multi-job",
+          "rendered": true,
+          "exit_code": 0,
+          "steps": {
+            "self": "ok",
+            "runtime_version": "ok",
+            "create_environment": "ok",
+            "create_controller": "ok",
+            "settings": "ok",
+            "navigate_intercepted_origin": "ok",
+            "evaluate_javascript": "ok",
+            "fetch_intercepted_subresource": "ok",
+            "render_capture": "ok",
+            "cookie_manager": "ok",
+            "storage_write": "ok",
+            "second_webview": "ok",
+            "composition_controller": "fail 0x8000ffff",
+            "network_https": "ok",
+            "snapshot": "ok",
+            "shutdown": "ok"
+          },
+          "runtime_version_seen": "158.0.4370.45",
+          "pixels": {
+            "red_square": {
+              "r": 255,
+              "g": 0,
+              "b": 0
+            },
+            "background": {
+              "r": 0,
+              "g": 128,
+              "b": 255
+            },
+            "size": [
+              804,
+              601
+            ]
+          },
+          "network": {
+            "loaded": true,
+            "web_error_status": 0,
+            "title": "\"Example Domain\""
+          },
+          "shutdown": {
+            "browser_exited": true,
+            "exit_kind": 0,
+            "exit_ms": 237
+          },
+          "composition": {
+            "dcomp_hr": "0x00000000",
+            "create_hr": "0x8000ffff",
+            "pixel_center": {
+              "r": -1,
+              "g": -1,
+              "b": -1
+            }
+          },
+          "job_total_processes": 9,
+          "processes": [
+            {
+              "type": "browser",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": true
+            },
+            {
+              "type": "crashpad-handler",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": true
+            },
+            {
+              "type": "gpu-process",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": true
+            },
+            {
+              "type": "probe",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": true
+            },
+            {
+              "type": "renderer",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": true
+            },
+            {
+              "type": "renderer",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": true
+            },
+            {
+              "type": "utility",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": true
+            },
+            {
+              "type": "utility",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": true
+            }
+          ]
+        },
+        {
+          "variant": "appcontainer-internet-full-env",
+          "rendered": true,
+          "exit_code": 0,
+          "steps": {
+            "self": "ok",
+            "runtime_version": "ok",
+            "create_environment": "ok",
+            "create_controller": "ok",
+            "settings": "ok",
+            "navigate_intercepted_origin": "ok",
+            "evaluate_javascript": "ok",
+            "fetch_intercepted_subresource": "ok",
+            "render_capture": "ok",
+            "cookie_manager": "ok",
+            "storage_write": "ok",
+            "second_webview": "ok",
+            "composition_controller": "fail 0x8000ffff",
+            "snapshot": "ok",
+            "shutdown": "ok"
+          },
+          "runtime_version_seen": "158.0.4370.45",
+          "pixels": {
+            "red_square": {
+              "r": 255,
+              "g": 0,
+              "b": 0
+            },
+            "background": {
+              "r": 0,
+              "g": 128,
+              "b": 255
+            },
+            "size": [
+              804,
+              601
+            ]
+          },
+          "shutdown": {
+            "browser_exited": true,
+            "exit_kind": 0,
+            "exit_ms": 235
+          },
+          "composition": {
+            "dcomp_hr": "0x00000000",
+            "create_hr": "0x8000ffff",
+            "pixel_center": {
+              "r": -1,
+              "g": -1,
+              "b": -1
+            }
+          },
+          "processes": [
+            {
+              "type": "browser",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "crashpad-handler",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "gpu-process",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "probe",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "renderer",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "renderer",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "utility",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "low",
+              "restricted": false,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            },
+            {
+              "type": "utility",
+              "app_container": true,
+              "same_app_container_as_probe": true,
+              "integrity": "untrusted",
+              "restricted": true,
+              "less_privileged_app_container": false,
+              "capabilities": [
+                "internetClient (S-1-15-3-1)"
+              ],
+              "in_probe_job": false
+            }
+          ]
+        },
+        {
+          "variant": "other-app-reads-b",
+          "rendered": false,
+          "exit_code": 4,
+          "steps": {
+            "self": "ok",
+            "runtime_version": "ok",
+            "create_environment": "ok",
+            "create_controller": "fail 0x800705b4"
+          },
+          "runtime_version_seen": "158.0.4370.45",
+          "job_total_processes": 3
+        }
+      ]
+    }
+  }
+}

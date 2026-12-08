@@ -76,6 +76,28 @@ setup. Do not reopen the direction without the owner.
 
 ## Owner decisions and state — later on 5 December 2026
 
+- **(Draft for merge) WebView milestone 0: architecture and AppContainer
+  spike** (branch -webview; runs 48039918719 at affce34 and 48041285406 at
+  e381aa4, both hosts green; `art/framework/WEBVIEW-HOST.md`,
+  `docs/validation/windows-webview2-appcontainer-spike-2026-12-08.json`).
+  Options compared: Chromium's android_webview ported to Windows, the
+  original Android WebView (same source built for Android x86_64) on the
+  engine, a host provider over Microsoft Edge WebView2, CEF. Spike (own
+  workflow `webview2-spike-windows.yml`, no existing gate touched, not the
+  engine): with the engine's AppContainer attributes reproduced, WebView2
+  (131.0.2903.86 on 2022, 158.0.4370.45 on 2025, already on the images)
+  starts, runs script, intercepts requests, keeps cookies and storage per
+  app across processes and renders (pixels checked) with no added
+  capability; all 7 of its processes run in the app's AppContainer SID with
+  the app's capabilities (Chromium's sandbox nested inside); network only
+  with internetClient; another app's SID cannot use the data. It cannot
+  start under the engine's one-process job (0x80070718); composition hosting
+  fails inside the AppContainer (0x8000FFFF), windowed hosting works.
+  Recommended: the WebView2 provider loaded by the original WebViewFactory
+  now, the original Android WebView as the long-term target. **Owner to
+  decide:** the departure from original code below android.webkit, the job
+  change (child processes for WebView apps), machines without the runtime,
+  and a Chromium build machine. Milestone 1 not started (waits for that).
 - **Win.apk removed.** It belonged to a third party (israel2176) and is not part of
   this project. The manager now has its own APK verifier
   (`src/AndroDos.Core/ApkVerifier.cs`, APK Signature Scheme v2/v3, binary
