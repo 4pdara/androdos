@@ -103,8 +103,10 @@ void MediaHostReady(JavaVM* vm) {
 }
 }  // namespace
 
-// android_media_SoundPool.cpp's own JNI_OnLoad (renamed by the build).
-extern "C" jint AndroDosSoundPoolJniOnLoad(JavaVM* vm, void* reserved);
+// android_media_SoundPool.cpp's own JNI_OnLoad (renamed by the build). It is
+// defined with jni.h's JNICALL, which in this engine's nativehelper view is
+// the VM's calling convention (System V), so it is declared the same way.
+extern "C" jint JNICALL AndroDosSoundPoolJniOnLoad(JavaVM* vm, void* reserved);
 
 extern "C" __declspec(dllexport) jint AndroDosMediaJniOnLoad(JavaVM* vm) {
     JNIEnv* env = nullptr;

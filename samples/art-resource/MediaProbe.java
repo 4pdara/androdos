@@ -247,8 +247,16 @@ final class MediaProbe {
                 if (n <= 0) break;
                 written += n;
             }
-            track.stop();   // a stopped streaming track plays out what was written
-            return written / (2 * channels);
+            // Let the track play out what was written before stopping and
+            // releasing it (release ends playback at once): the audio server
+            // must receive every frame.
+            final int frames = written / (2 * channels);
+            final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while (track.getPlaybackHeadPosition() < frames && System.nanoTime() < deadline) {
+                try { Thread.sleep(20); } catch (InterruptedException e) { break; }
+            }
+            track.stop();
+            return frames;
         } finally {
             track.release();
         }

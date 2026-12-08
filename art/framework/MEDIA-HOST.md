@@ -327,7 +327,12 @@ Only the service and Binder surface, and what Windows lacks:
   `libcodec2_soft_*.so` resolves to a table of the linked components
   (`CreateCodec2Factory` renamed per component); the libraries C2Store lists
   but this build does not link answer with no factory and are skipped, as a
-  device without them.
+  device without them. RemoteMediaExtractor closes data sources at once
+  (`debug.mediaextractor.delayedclose=0`, a scheme it supports) instead of
+  on its own "mediaCloser" thread: on Android the app's `MediaDataSource`
+  is released over Binder by the app's VM-attached threads; here that raw
+  pthread would delete the JNI's Java references unattached (it crashed the
+  app in run 48114524378).
 - **CCodec's role** (`jni/media_codec.cpp`): libstagefright's `MediaCodec`
   is not built (CCodec needs the Codec2 HIDL/AIDL client, gralloc, buffer
   queues, the resource manager). A host class with libstagefright's
@@ -342,12 +347,18 @@ Only the service and Binder surface, and what Windows lacks:
 - **MediaCodecList** (`jni/media_codec_list.cpp`): built from the component
   store with the original `MediaCodecListWriter` and `MediaCodecInfo`;
   capabilities from the components' C2 supported values (sample rates,
-  channel counts, bit rates, AAC profiles via `Codec2Mapper`). It reports
-  exactly the six decoders, software only, no encoders.
+  channel counts, bit rates, AAC profiles via `Codec2Mapper`), written as
+  the string details media_codecs.xml would give (the SDK reads them with
+  `getString`), bounds past `INT32_MAX` as `INT32_MAX`. It reports exactly
+  the six decoders, software only, no encoders.
 - **Linear buffers**: the original `C2DmaBufAllocator` over a host
-  `BufferAllocator` (`dmabuf_heap.cpp`): a pagefile section per buffer, its
-  handle as a C runtime descriptor, mapped by a host `mmap`
-  (`win32/mman.cpp`); Linux uses a memfd. Graphic allocators (gralloc,
+  `BufferAllocator` (`dmabuf_heap.cpp`): per buffer a temporary file of the
+  process's TEMP directory (the app's own in the AppContainer), marked
+  temporary and deleted when its last handle closes, as a C runtime
+  descriptor, mapped by a host `mmap` (`win32/mman.cpp`, a section over the
+  file per view); Linux uses a memfd. A pagefile section cannot be a C
+  runtime descriptor on Windows (`_open_osfhandle` refuses it; Wine accepts
+  it, which hid this until run 48121057079). Graphic allocators (gralloc,
   AHardwareBuffer, BufferQueue) fail cleanly (`c2_graphic.cpp`).
 - **Binder**: in-process `IInterface`/`BnInterface` stand-ins without
   transactions (`binder_media.cpp`, `art/framework/windows/media/binder`),
