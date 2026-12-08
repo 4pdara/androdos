@@ -691,14 +691,14 @@ engine's detection (`ANDRODOS_WEBVIEW_TEST=no-runtime`, exact value only).
 
 ## Evidence (milestones 1 and 2)
 
-Run 48111831395 (all nine probes, commit f1b0213) passed on windows-2022
-(Windows Server 2022 20348, image 20261129.381.1) and windows-2025 (Windows
-Server 2025 26100, image 20261129.326.1); run 48111836503 (compiler and
-dex2oat) passed on both. On the docs commit 203505c the WebView gate
-passed again on both hosts (48120633950 windows-2022 and 48128340945
-windows-2025, both fully green on that host; compiler 48120639897 green),
-while each run failed once on the other host for reasons described at the
-end of this section. Every number below was read from the two hosts'
+Run 48151475757 (all nine probes, commit 5a0c69f: the WebView branch with
+main bbfe682 merged) passed on windows-2022 (Windows Server 2022 20348,
+image 20261129.381.1) and windows-2025 (Windows Server 2025 26100, image
+20261129.326.1); the compiler and dex2oat run on that commit is 48151482846
+(its first attempt stopped in the build on an HTTP 503 from the AOSP source
+server and was re-run). Before the merge and the late start of WebView2,
+run 48111831395 (f1b0213) had passed on both hosts with the same WebView
+results. Every number below was read from the two hosts'
 `windows-webview-results/report.json` and run logs and
 `windows-app-results/report.json`;
 `docs/validation/windows-webview-provider-2026-12-08.json` keeps them.
@@ -735,7 +735,7 @@ run 2 with it).**
 | Required by the gate | windows-2022 | windows-2025 |
 |---|---|---|
 | Job widened to 16 on the app's request; WebView2 processes admitted, all in the app's AppContainer | 11 / 10 | 11 / 10 |
-| Foreign child (cmd.exe, run 1): killed by the engine, one kill, no other | pid 5648 | pid 9252 |
+| Foreign child (cmd.exe, run 1): killed by the engine before CreateProcessW returned (error 5), one kill, no other | pid 1040 | pid 3084 |
 | Hebrew asset page (`file:///android_asset/index.html` served at `https://appassets.androdos.test/android_asset/`), title, progress 100 | yes | yes |
 | Pixels of the page (red, blue, green and white points) in the window as composed and as on screen | yes | yes |
 | JS -> Java (`AndroDos.*` on the JavaBridge thread), Java -> JS (`evaluateJavascript` result with Hebrew, on the main thread) | yes | yes |
@@ -749,42 +749,38 @@ run 2 with it).**
 | Back after the network page: back on the asset page, `canGoForward` | yes | yes |
 | WebView2 closed before the app ended (`browser_exited=1`), no process of the job left | yes | yes |
 
-**Jobs of apps without WebView.** Every other `run-app` process of the run
-kept one process (`requested=false`, `widened=false`,
+**The real apps keep one process.** Every other `run-app` process of the
+run kept one process (`requested=false`, `widened=false`,
 `job_process_limit=1`, required): the framework probe's resource fixture
-and KeePassDroid and MetroVault (3 CPU + 3 GPU, 1 CPU + 1 GPU runs) on both
-hosts.
+and Markor, KeePassDroid (3 CPU + 3 GPU runs each) and MetroVault (1 CPU +
+1 GPU) on both hosts. Markor's `ApplicationObject.onCreate` constructs a
+`WebView` (seen in the provider's caller chain): it reaches the provider
+(`create(WebViewDelegate)` once, `ANDRODOS_WEBVIEW=available`) but never
+shows the view, so WebView2 never starts in its process.
 
-**Markor uses WebView.** Its `ApplicationObject.onCreate` constructs a
-`WebView` (seen in the provider's caller chain). With a usable runtime its
-job widens (limit 16) and it never shows the view: no WebView2 process
-starts (`allowed_processes=0`), shutdown does not wait
-(`browser_exited=2`), nothing is killed. All 6 Markor runs passed on each
-host (the 2022 runs after the runtime update).
-
-**Observed and not explained: intermittent GPU-path crashes of the real
-apps.** Four GPU app runs out of about 60 on this branch ended in Skia's GL
-backend on HWUI's RenderThread:
+**Why WebView2 starts late (runs 48090949714 to 48128340945).** While the
+provider still started WebView2 when a `WebView` was constructed, four of
+about 60 GPU app runs ended in Skia's GL backend on HWUI's RenderThread:
 48090949714 windows-2025 Markor GPU run 1 (heap corruption detected in
 `GrProcessor::operator delete` during `GrDrawingManager::flush`);
 48102494396 windows-2025 Markor GPU run 2 (a call to 0x100000000 in
 `GrGLSLProgramBuilder::emitAndInstallXferProc`) and KeePassDroid GPU run 3
 (a call to 0 in `gen_key` under `GrGLGpu::ProgramCache::findOrCreateProgram`);
-48128340945 windows-2022 Markor GPU run 1 (the same signature as the
-second). Three are Markor, whose process holds a WebView2 environment it
-never shows; one is KeePassDroid, which never reaches `WebViewFactory`. CPU
-runs never crashed. The one earlier run with GPU app runs on the base
-branch (48033812453) had none, so whether the base has the same rate is not
-known. A full page heap run (48111895732) could not reach the apps: under
-page heap the framework probe's GPU window host exhausts its 512 MiB job
-memory (`std::bad_alloc` in the presenter thread). Not fixed; an open item
-before merge.
-
-Also seen once on the docs commit (48120633950, windows-2025): the existing
-resource fixture's product run 2 counted its click (`clicks=2`) but its
-capture after the click equalled the one before ("Click not shown"); CPU
-path, no WebView in that process (one-process job). Not reproduced in
-48128340945.
+48128340945 windows-2022 Markor GPU run 1 (the second signature again).
+Three were Markor, whose process then held a WebView2 environment it never
+used; five green runs of the main and libc branches ran the same apps
+without one. Since 878b237 WebView2 starts only for a shown WebView (or
+CookieManager), Markor's process no longer loads it, and 48151475757 ran
+all 14 GPU app runs on both hosts without a crash. The mechanism is not
+known: the KeePassDroid crash (no WebView in its process) is not explained,
+and a WebView shown on the GPU path is not gated (the WebView fixture runs
+on the CPU path). A full page heap run (48111895732) could not reach the
+apps: under page heap the framework probe's GPU window host exhausts its
+512 MiB job memory (`std::bad_alloc` in its presenter thread). Also seen
+once (48120633950, windows-2025): the existing resource fixture's product
+run 2 counted its click (`clicks=2`) but its capture after the click
+equalled the one before ("Click not shown"); CPU path, one-process job, no
+WebView; not seen since.
 
 ## Known gaps (milestone 2)
 
@@ -799,7 +795,8 @@ Honest limits of the provider as gated; none is hidden by a check.
 - **`View.draw(canvas)` into a bitmap** (screenshots, shared-element
   transitions) draws the placeholder, not the page.
 - **GPU path.** The child is parented to the window HWUI presents into; the
-  gate's pixel checks run on the CPU path. With a hardware GPU and ANGLE's
+  gate's pixel checks run on the CPU path, and no gate shows a WebView on
+  the GPU path (see "Why WebView2 starts late"). With a hardware GPU and ANGLE's
   swap chain the child still sits above it (Win32 child windows over a
   D3D swap chain are composed by DWM), but it is not proven on a GPU.
 - **Dialogs.** A WebView in a dialog is placed by the dialog's offset in its

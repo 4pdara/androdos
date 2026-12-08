@@ -1,7 +1,7 @@
 {
-  "run": 48111831395,
-  "commit": "f1b0213",
-  "compiler_run": 48111836503,
+  "run": 48151475757,
+  "commit": "5a0c69f (WebView branch with main bbfe682 merged)",
+  "compiler_run": "48151482846 (first attempt stopped on an HTTP 503 from the AOSP source server; failed jobs re-run)",
   "date": "2026-12-08",
   "branch": "ccr-c55602af-jrd5ji-webview2",
   "step": "A7 WebView milestones 1 and 2: the provider com.androdos.webview over Microsoft Edge WebView2 (Windows' runtime, never shipped) reached through the original WebViewFactory, inside the engine's AppContainer, with the engine's job widened only for the verified runtime",
@@ -34,14 +34,17 @@
     "all_through": "MAKE_JNI_* wrappers (art/windows/java/framework_webview.cpp); none @CriticalNative"
   },
   "earlier_runs": {
-    "48090949714 (88ae8a7)": "framework probe and all milestone checks but four passed on windows-2025; failed: caller-chain separator, the foreign-child test, DOM storage race, Markor (uses WebView) under the one-process check; windows-2022 runtime update refused (PowerShell gave no Authenticode status); Markor GPU run 1 on windows-2025 ended with heap corruption detected in Skia (GrProcessor delete)",
-    "48102494396 (a31aa4f)": "all milestone checks passed on both hosts but the foreign-child test (the engine ends cmd.exe before CreateProcessW returns: error 5); windows-2022 runtime updated to 158.0.4370.61; windows-2025 Markor GPU run 2 and KeePassDroid GPU run 3 crashed in Skia's GL backend on HWUI's RenderThread",
-    "48111895732 (f1b0213, page_heap)": "diagnostic only: under full page heap the framework probe's GPU window host exhausted its 512 MiB job memory (std::bad_alloc in the presenter thread) on windows-2025; the apps were not reached"
+    "48090949714 (88ae8a7)": "four milestone checks failed (caller-chain separator, foreign-child test, DOM storage race, Markor under the one-process check); windows-2022 runtime update refused (PowerShell gave no Authenticode status); windows-2025 Markor GPU run 1: heap corruption detected in Skia (GrProcessor::operator delete)",
+    "48102494396 (a31aa4f)": "all milestone checks but the foreign-child test (the engine ends cmd.exe before CreateProcessW returns: error 5) on both hosts; windows-2022 runtime updated to 158.0.4370.61; windows-2025 Markor GPU run 2 and KeePassDroid GPU run 3 crashed in Skia GL on the RenderThread",
+    "48111831395 (f1b0213)": "all nine probes green on both hosts (compiler 48111836503 green); WebView2 still started on WebView construction (Markor widened, no WebView2 process)",
+    "48111895732 (f1b0213, page_heap)": "diagnostic only: under full page heap the framework probe GPU window host exhausted its 512 MiB job memory (std::bad_alloc in the presenter thread); the apps were not reached",
+    "48120633950 (203505c)": "windows-2022 green; windows-2025 resource fixture product run 2: click counted (clicks=2) but capture unchanged (Click not shown); CPU path, one-process job, no WebView",
+    "48128340945 (203505c)": "windows-2025 green; windows-2022 Markor GPU run 1 crashed (call to 0x100000000 in GrGLSLProgramBuilder::emitAndInstallXferProc); led to starting WebView2 only for a shown WebView (878b237)"
   },
   "not_proven": [
     "a Windows IME composing in the WebView2 child (typed text arrives as WM_CHAR through Android input and DevTools Input.insertText)",
-    "a hardware GPU (WARP on runners) and Windows client editions",
-    "intermittent GPU-path crashes of the real apps in Skia GL on the RenderThread: 4 of about 60 GPU app runs on this branch (Markor 3, KeePassDroid 1; windows-2025 3, windows-2022 1); none in run 48111831395; not explained",
+    "a hardware GPU (WARP on runners), Windows client editions, and a WebView shown on the GPU path",
+    "the mechanism of the earlier Skia GL crashes on the RenderThread (3 Markor while it held an unused WebView2 environment, 1 KeePassDroid without WebView); none in this run",
     "runtime updates while an app runs"
   ],
   "hosts": {
@@ -69,7 +72,7 @@
             "sha256": "10fd2720374297d03886c70bb3ef26dcdf985d55b30ef885da05233037fa0375",
             "authenticode": "Valid|CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US",
             "exit_code": 0,
-            "seconds": 58.4,
+            "seconds": 55.8,
             "after": "158.0.4370.61"
           }
         ],
@@ -89,12 +92,12 @@
       "provider": {
         "apk": {
           "file": "system/app/AndroDosWebView/AndroDosWebView.apk",
-          "sha256": "5f50f150b2684796d9329bc5417090a9deacae3bc1d7f9f8a2729ed5dd45d2c8",
-          "certificate_sha256": "a6107050910c77ffef9c58552c383370efd87009e2182dc35829388ad8680f17"
+          "sha256": "b2535367bc6c058e858948bd5900c644fa4ff944942ba46d1627a4ed63a2edb3",
+          "certificate_sha256": "979da034be6d13ef3626c0067908f8309abdaddee13a8f08141381131ed709b2"
         },
         "library": {
           "file": "system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll",
-          "sha256": "d961d7b20bb6c637c4fe10e632e38f0f69b395db3ed96472b5891e5899e31bb2"
+          "sha256": "d12e8a97c7770f79365c6df3c840d8e11d835784b4b4fbec16e9d697dbcdb5b6"
         },
         "notice": "system/app/AndroDosWebView/NOTICE.WebView2-SDK.txt",
         "sdk": {
@@ -103,7 +106,7 @@
           "sha256": "1c0dacac84b70109b3fd42f90c53a0ba942abc3a87590d7a4e0ccd86e4a06cf4"
         }
       },
-      "fixture_apk_sha256": "759af151ad4ac069b3d8e0e2b21d363c831114c389dbcbe789fbc603c1b36e1f",
+      "fixture_apk_sha256": "2dca5104b0f58bef92e0f2e871a936eef88ed3f819d0d71fdbe9337ad88c2920",
       "runs": {
         "runtime-too-old": {
           "internet_capability": false,
@@ -287,7 +290,7 @@
             "console_hosts": 1,
             "killed": [
               {
-                "pid": 5648,
+                "pid": 1040,
                 "image": "C:\\Windows\\System32\\cmd.exe"
               }
             ]
@@ -298,9 +301,9 @@
             "ANDRODOS_WEBVIEW_LOADER nativeLoadWithRelroFile lib=AndroDosWebView2.dll path=/system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll relro=/data/misc/shared_relro/libwebviewchromium64.relro natives=3 result=0",
             "ANDRODOS_WEBVIEW=available version=158.0.4370.61 folder=C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\158.0.4370.61",
             "ANDRODOS_WEBVIEW_JOB widened limit=16 image=\"C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\158.0.4370.61\\msedgewebview2.exe\"",
-            "ANDRODOS_WEBVIEW_JOB killed pid=5648 image=\"C:\\Windows\\System32\\cmd.exe\" reason=not-webview2",
-            "ANDRODOS_WEBVIEW_TEST spawned=0 error=5 ms=1 image=C:\\Windows\\system32\\cmd.exe",
-            "ANDRODOS_WEBVIEW_SHUTDOWN completed=1 browser_exited=1 ms=281"
+            "ANDRODOS_WEBVIEW_JOB killed pid=1040 image=\"C:\\Windows\\System32\\cmd.exe\" reason=not-webview2",
+            "ANDRODOS_WEBVIEW_TEST spawned=0 error=5 ms=0 image=C:\\Windows\\system32\\cmd.exe",
+            "ANDRODOS_WEBVIEW_SHUTDOWN completed=1 browser_exited=1 ms=219"
           ],
           "provider_create": "ANDRODOS_WEBVIEW_PROVIDER create entry=com.android.webview.chromium.WebViewChromiumFactoryProviderForT delegate=android.webkit.WebViewDelegate package=com.androdos.webview@1 loader=dalvik.system.PathClassLoader multiprocess=true resources=[package_id=0x2 name=AndroDos WebView] caller=com.android.webview.chromium.WebViewChromiumFactoryProviderForT.create <- java.lang.reflect.Method.invoke <- android.webkit.WebViewFactory.getProvider <- android.webkit.WebView.getFactory <- android.webkit.WebView.ensureProviderCreated <- android.webkit.WebView.setOverScrollMode <- android.view.View.<init> <- android.view.View.<init> <- android.view.ViewGroup.<init> <- android.widget.AbsoluteLayout.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- com.androdos.webviewfixture.WebViewActivity.onCreate <- android.app.Activity.performCreate <- android.app.Activity.performCreate <- android.app.Instrumentation.callActivityOnCreate <- android.app.ActivityThread.performLaunchActivity <- android.app.ActivityThread.handleLaunchActivity <- android.app.servertransaction.LaunchActivityItem.execute <- android.app.servertransaction.TransactionExecutor.executeNonLifecycleItem <- android.app.servertransaction.TransactionExecutor.executeTransactionItems <- android.app.servertransaction.TransactionExecutor.execute <- android.app.ActivityThread$H.handleMessage <- android.os.Handler.dispatchMessage <- android.os.Looper.loopOnce",
           "host_calls_webview": [
@@ -661,13 +664,13 @@
               "WebViewIO",
               "WebViewIO"
             ],
-            "console": [
-              "console: hello 42 level=LOG line=36 source=file:///android_asset/index.html",
-              "console: hello 42 level=LOG line=36 source=file:///android_asset/index.html"
-            ],
             "loaded": [
               "https://appassets.androdos.test/android_asset/index.html",
               "https://appassets.androdos.test/android_asset/index.html"
+            ],
+            "console": [
+              "console: hello 42 level=LOG line=36 source=file:///android_asset/index.html",
+              "console: hello 42 level=LOG line=36 source=file:///android_asset/index.html"
             ],
             "loaded_thread": [
               "JavaBridge background",
@@ -762,9 +765,9 @@
           "mode": "cpu",
           "run": 1,
           "passed": true,
-          "webview_requested": true,
-          "webview_widened": true,
-          "job_process_limit": 16,
+          "webview_requested": false,
+          "webview_widened": false,
+          "job_process_limit": 1,
           "webview_processes": 0,
           "killed": []
         },
@@ -773,9 +776,9 @@
           "mode": "cpu",
           "run": 2,
           "passed": true,
-          "webview_requested": true,
-          "webview_widened": true,
-          "job_process_limit": 16,
+          "webview_requested": false,
+          "webview_widened": false,
+          "job_process_limit": 1,
           "webview_processes": 0,
           "killed": []
         },
@@ -784,9 +787,9 @@
           "mode": "cpu",
           "run": 3,
           "passed": true,
-          "webview_requested": true,
-          "webview_widened": true,
-          "job_process_limit": 16,
+          "webview_requested": false,
+          "webview_widened": false,
+          "job_process_limit": 1,
           "webview_processes": 0,
           "killed": []
         },
@@ -795,9 +798,9 @@
           "mode": "gpu",
           "run": 1,
           "passed": true,
-          "webview_requested": true,
-          "webview_widened": true,
-          "job_process_limit": 16,
+          "webview_requested": false,
+          "webview_widened": false,
+          "job_process_limit": 1,
           "webview_processes": 0,
           "killed": []
         },
@@ -806,9 +809,9 @@
           "mode": "gpu",
           "run": 2,
           "passed": true,
-          "webview_requested": true,
-          "webview_widened": true,
-          "job_process_limit": 16,
+          "webview_requested": false,
+          "webview_widened": false,
+          "job_process_limit": 1,
           "webview_processes": 0,
           "killed": []
         },
@@ -817,9 +820,9 @@
           "mode": "gpu",
           "run": 3,
           "passed": true,
-          "webview_requested": true,
-          "webview_widened": true,
-          "job_process_limit": 16,
+          "webview_requested": false,
+          "webview_widened": false,
+          "job_process_limit": 1,
           "webview_processes": 0,
           "killed": []
         },
@@ -924,12 +927,12 @@
       "provider": {
         "apk": {
           "file": "system/app/AndroDosWebView/AndroDosWebView.apk",
-          "sha256": "5f50f150b2684796d9329bc5417090a9deacae3bc1d7f9f8a2729ed5dd45d2c8",
-          "certificate_sha256": "a6107050910c77ffef9c58552c383370efd87009e2182dc35829388ad8680f17"
+          "sha256": "b2535367bc6c058e858948bd5900c644fa4ff944942ba46d1627a4ed63a2edb3",
+          "certificate_sha256": "979da034be6d13ef3626c0067908f8309abdaddee13a8f08141381131ed709b2"
         },
         "library": {
           "file": "system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll",
-          "sha256": "b46b06246fa4f40429b834b5bce76b6f213053f75a7daccfbe694659a9b92c5e"
+          "sha256": "87010001da6480131f837df2f86a9837e83ef3c8354b34f0fe88fcc576012bfd"
         },
         "notice": "system/app/AndroDosWebView/NOTICE.WebView2-SDK.txt",
         "sdk": {
@@ -938,7 +941,7 @@
           "sha256": "1c0dacac84b70109b3fd42f90c53a0ba942abc3a87590d7a4e0ccd86e4a06cf4"
         }
       },
-      "fixture_apk_sha256": "759af151ad4ac069b3d8e0e2b21d363c831114c389dbcbe789fbc603c1b36e1f",
+      "fixture_apk_sha256": "2dca5104b0f58bef92e0f2e871a936eef88ed3f819d0d71fdbe9337ad88c2920",
       "runs": {
         "no-runtime": {
           "internet_capability": false,
@@ -1040,7 +1043,7 @@
             "console_hosts": 1,
             "killed": [
               {
-                "pid": 9252,
+                "pid": 3084,
                 "image": "C:\\Windows\\System32\\cmd.exe"
               }
             ]
@@ -1051,9 +1054,9 @@
             "ANDRODOS_WEBVIEW_LOADER nativeLoadWithRelroFile lib=AndroDosWebView2.dll path=/system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll relro=/data/misc/shared_relro/libwebviewchromium64.relro natives=3 result=0",
             "ANDRODOS_WEBVIEW=available version=158.0.4370.45 folder=C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\158.0.4370.45",
             "ANDRODOS_WEBVIEW_JOB widened limit=16 image=\"C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\158.0.4370.45\\msedgewebview2.exe\"",
-            "ANDRODOS_WEBVIEW_JOB killed pid=9252 image=\"C:\\Windows\\System32\\cmd.exe\" reason=not-webview2",
+            "ANDRODOS_WEBVIEW_JOB killed pid=3084 image=\"C:\\Windows\\System32\\cmd.exe\" reason=not-webview2",
             "ANDRODOS_WEBVIEW_TEST spawned=0 error=5 ms=1 image=C:\\Windows\\system32\\cmd.exe",
-            "ANDRODOS_WEBVIEW_SHUTDOWN completed=1 browser_exited=1 ms=281"
+            "ANDRODOS_WEBVIEW_SHUTDOWN completed=1 browser_exited=1 ms=359"
           ],
           "provider_create": "ANDRODOS_WEBVIEW_PROVIDER create entry=com.android.webview.chromium.WebViewChromiumFactoryProviderForT delegate=android.webkit.WebViewDelegate package=com.androdos.webview@1 loader=dalvik.system.PathClassLoader multiprocess=true resources=[package_id=0x2 name=AndroDos WebView] caller=com.android.webview.chromium.WebViewChromiumFactoryProviderForT.create <- java.lang.reflect.Method.invoke <- android.webkit.WebViewFactory.getProvider <- android.webkit.WebView.getFactory <- android.webkit.WebView.ensureProviderCreated <- android.webkit.WebView.setOverScrollMode <- android.view.View.<init> <- android.view.View.<init> <- android.view.ViewGroup.<init> <- android.widget.AbsoluteLayout.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- com.androdos.webviewfixture.WebViewActivity.onCreate <- android.app.Activity.performCreate <- android.app.Activity.performCreate <- android.app.Instrumentation.callActivityOnCreate <- android.app.ActivityThread.performLaunchActivity <- android.app.ActivityThread.handleLaunchActivity <- android.app.servertransaction.LaunchActivityItem.execute <- android.app.servertransaction.TransactionExecutor.executeNonLifecycleItem <- android.app.servertransaction.TransactionExecutor.executeTransactionItems <- android.app.servertransaction.TransactionExecutor.execute <- android.app.ActivityThread$H.handleMessage <- android.os.Handler.dispatchMessage <- android.os.Looper.loopOnce",
           "host_calls_webview": [
@@ -1295,7 +1298,7 @@
             "ANDRODOS_WEBVIEW_LOADER nativeLoadWithRelroFile lib=AndroDosWebView2.dll path=/system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll relro=/data/misc/shared_relro/libwebviewchromium64.relro natives=3 result=0",
             "ANDRODOS_WEBVIEW=available version=158.0.4370.45 folder=C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\158.0.4370.45",
             "ANDRODOS_WEBVIEW_JOB widened limit=16 image=\"C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\158.0.4370.45\\msedgewebview2.exe\"",
-            "ANDRODOS_WEBVIEW_SHUTDOWN completed=1 browser_exited=1 ms=234"
+            "ANDRODOS_WEBVIEW_SHUTDOWN completed=1 browser_exited=1 ms=265"
           ],
           "provider_create": "ANDRODOS_WEBVIEW_PROVIDER create entry=com.android.webview.chromium.WebViewChromiumFactoryProviderForT delegate=android.webkit.WebViewDelegate package=com.androdos.webview@1 loader=dalvik.system.PathClassLoader multiprocess=true resources=[package_id=0x2 name=AndroDos WebView] caller=com.android.webview.chromium.WebViewChromiumFactoryProviderForT.create <- java.lang.reflect.Method.invoke <- android.webkit.WebViewFactory.getProvider <- android.webkit.WebView.getFactory <- android.webkit.WebView.ensureProviderCreated <- android.webkit.WebView.setOverScrollMode <- android.view.View.<init> <- android.view.View.<init> <- android.view.ViewGroup.<init> <- android.widget.AbsoluteLayout.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- com.androdos.webviewfixture.WebViewActivity.onCreate <- android.app.Activity.performCreate <- android.app.Activity.performCreate <- android.app.Instrumentation.callActivityOnCreate <- android.app.ActivityThread.performLaunchActivity <- android.app.ActivityThread.handleLaunchActivity <- android.app.servertransaction.LaunchActivityItem.execute <- android.app.servertransaction.TransactionExecutor.executeNonLifecycleItem <- android.app.servertransaction.TransactionExecutor.executeTransactionItems <- android.app.servertransaction.TransactionExecutor.execute <- android.app.ActivityThread$H.handleMessage <- android.os.Handler.dispatchMessage <- android.os.Looper.loopOnce",
           "host_calls_webview": [
@@ -1397,11 +1400,6 @@
               "https://example.com/",
               "file:///android_asset/index.html"
             ],
-            "title": [
-              "AndroDos WebView fixture",
-              "Example Domain",
-              "AndroDos WebView fixture"
-            ],
             "storage": [
               "persist-1",
               "persist-2"
@@ -1409,6 +1407,11 @@
             "storage_thread": [
               "JavaBridge background",
               "JavaBridge background"
+            ],
+            "title": [
+              "AndroDos WebView fixture",
+              "Example Domain",
+              "AndroDos WebView fixture"
             ],
             "intercept_asset_thread": [
               "WebViewIO",
@@ -1493,7 +1496,6 @@
               "https://example.com/ main=true main_thread=true"
             ],
             "x_requested_with": [
-              "com.androdos.webviewfixture",
               "com.androdos.webviewfixture"
             ],
             "network_finished": [
@@ -1515,9 +1517,9 @@
           "mode": "cpu",
           "run": 1,
           "passed": true,
-          "webview_requested": true,
-          "webview_widened": true,
-          "job_process_limit": 16,
+          "webview_requested": false,
+          "webview_widened": false,
+          "job_process_limit": 1,
           "webview_processes": 0,
           "killed": []
         },
@@ -1526,9 +1528,9 @@
           "mode": "cpu",
           "run": 2,
           "passed": true,
-          "webview_requested": true,
-          "webview_widened": true,
-          "job_process_limit": 16,
+          "webview_requested": false,
+          "webview_widened": false,
+          "job_process_limit": 1,
           "webview_processes": 0,
           "killed": []
         },
@@ -1537,9 +1539,9 @@
           "mode": "cpu",
           "run": 3,
           "passed": true,
-          "webview_requested": true,
-          "webview_widened": true,
-          "job_process_limit": 16,
+          "webview_requested": false,
+          "webview_widened": false,
+          "job_process_limit": 1,
           "webview_processes": 0,
           "killed": []
         },
@@ -1548,9 +1550,9 @@
           "mode": "gpu",
           "run": 1,
           "passed": true,
-          "webview_requested": true,
-          "webview_widened": true,
-          "job_process_limit": 16,
+          "webview_requested": false,
+          "webview_widened": false,
+          "job_process_limit": 1,
           "webview_processes": 0,
           "killed": []
         },
@@ -1559,9 +1561,9 @@
           "mode": "gpu",
           "run": 2,
           "passed": true,
-          "webview_requested": true,
-          "webview_widened": true,
-          "job_process_limit": 16,
+          "webview_requested": false,
+          "webview_widened": false,
+          "job_process_limit": 1,
           "webview_processes": 0,
           "killed": []
         },
@@ -1570,9 +1572,9 @@
           "mode": "gpu",
           "run": 3,
           "passed": true,
-          "webview_requested": true,
-          "webview_widened": true,
-          "job_process_limit": 16,
+          "webview_requested": false,
+          "webview_widened": false,
+          "job_process_limit": 1,
           "webview_processes": 0,
           "killed": []
         },
@@ -1666,10 +1668,5 @@
         }
       ]
     }
-  },
-  "later_runs_on_docs_commit_203505c": {
-    "48120633950": "windows-2022 green (WebView gate passed, all apps passed); windows-2025 failed in the framework probe: resource fixture product run 2 counted its click (clicks=2) but its capture after the click equalled the capture before (\"Click not shown\"); CPU path, one-process job, no WebView",
-    "48128340945": "windows-2025 green (WebView gate passed, all apps passed); windows-2022 WebView gate passed, Markor GPU run 1 crashed (call to 0x100000000 in GrGLSLProgramBuilder::emitAndInstallXferProc, Skia GL on the RenderThread)",
-    "48120639897": "compiler and dex2oat: green on both hosts"
   }
 }
