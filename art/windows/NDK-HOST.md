@@ -4,6 +4,12 @@ Status: first acceptance passed (run 47710512928 at 062faa3, 6 December 2026). F
 NDK library that uses pthreads, mmap and files runs from a Java APK through
 `System.loadLibrary`, inside the app's AppContainer, on Windows 2022 and 2025.
 
+Language (owner decision, 8 December 2026; docs/CODEX-HANDOFF.md): the
+syscall layer, the bionic subset and the ELF loader stay C++, because they
+run inside the app's AppContainer next to the app's own native code; new
+broker-side code outside the AppContainer that handles app requests is
+written in Rust and fuzzed.
+
 ## Why it comes now
 
 By the owner's priority (banks, WhatsApp, Waze, Chrome), every target app
@@ -62,7 +68,8 @@ compiled for the SysV x86-64 ABI (AArch64 on ARM). It exports JNI functions
    FS-relative absolute accesses (bionic's thread pointer at `%fs:0`) are
    counted and reported in the load log (`fs_other`); they are not rewritten
    yet (the original-bionic research measured their forms). ELF TLS
-   (PT_TLS) is refused for now.
+   (PT_TLS) is refused for now. With the original libc.so (below), every
+   `%fs` access of every library is rewritten to a TEB slot through `%gs`.
 5. **Isolation.** Nothing changes at the boundary: the code runs in the app's
    AppContainer process with its ACLs; files resolve through the guest
    mounts; no new capability.
@@ -146,6 +153,563 @@ at about 1.3 us (2022) to 2.6 us (2025) per restore. Plan for original
 bionic: rewrite `%fs` accesses at load time (all measured forms are
 rewritable to TEB slots through `%gs`; zero runtime cost, no reliance on
 undocumented behaviour), with the restoring handler only as a safety net.
+
+## Original libc.so (proof of concept, 8 December 2026)
+
+Branch `ccr-c55602af-jrd5ji-bionic-libc`. The original bionic `libc.so` and
+`libdl.so`, built from AOSP source, run app native code on Windows inside the
+app's AppContainer process. The hand-written subset stays the default;
+`ANDRODOS_BIONIC_LIBC=original` selects the original (forwarded by the
+engine to app processes with the resource JNI, the fixture's runs and
+`run-app`, exact values `original` and `subset` only). Every app
+process logs its choice once: `ANDRODOS_BIONIC_LIBC=original reason=requested`,
+`ANDRODOS_BIONIC_LIBC=subset reason=default` (or `reason=unrecognized-value`);
+a request for the original when `/system/lib64/libc.so`, `libdl.so` or
+`ld-android.so` is not staged fails the load naming the file (no silent
+fallback). The fixture's product runs use the original; real apps keep the
+subset (see "Real apps" below).
+
+Windows evidence (73c8718, the last code change, both windows-2022 and
+windows-2025): the full gate with all nine probes, run 48113886704, passes
+(before it, run 48102769562 at f09db9c); in each of its nine
+product runs of the fixture (three plain, three self-check-fail, three
+device-lost) every native library loads over the original libc.so and the C
+library suite equals Google's result; KeePassDroid, Markor and MetroVault
+pass over the subset. The fast-lane probe, run 48113877984 at 73c8718 (loader and
+runtime outside ART), passes normally, under full page heap and with the
+relative files directory the engine gives apps. Recorded in
+`docs/validation/windows-original-libc-2026-12-08.json`.
+
+### Build (`scripts/bionic-libc-build.py`)
+
+Pinned in `art/framework/bionic-libc-inputs.lock.json`: tree hashes of
+`bionic/libc`, `bionic/libdl`, `bionic/libstdc++`, `external/scudo`,
+`external/gwp_asan`, `external/llvm-libc`, `system/core` (libcutils headers,
+the property info parser), `system/logging` (liblog headers) and the 30
+`external/rust/android-crates-io` crates of bionic's ICU4X wrapper; single
+files for the Android.bp files, `ld_android.cpp`, `fs_config_generator.py`,
+the release-flag declaration `select()` reads, and the Soong flag sources;
+the NDK (30.0.16248370, as libm and libz) and the Rust toolchain
+(1.83.0, Soong's `RustDefaultVersion`; commit 90b35a6, the same as Google's
+`libc.so` `.comment`); the three outputs by SHA-256 and size.
+
+Nothing is hand-picked: the script parses every Android.bp (with `select()`
+on release flags, evaluated at the pinned declaration's default; no android-16
+release configuration overrides it), resolves `libc` (shared) and its
+`whole_static_libs` closure (26 modules, one of them the Rust
+`libicu4x_bionic`, plus the prebuilt `libunwind-exported`) for the android_x86_64 platform
+APEX variant the way Soong layers properties, and compiles each source with
+Soong's flag composition (`cc/builder.go`: global common, C/C++/assembler,
+local, system-include and no-override flags; `cc/compiler.go`:
+`-nostdlibinc`, `-D__ANDROID_APEX__`, `-DANDROID_STRICT` outside `external/`;
+the libraries' own exported include directories; whole-static re-exports),
+with relative `__FILE__` paths as Soong has them. Generated sources come from
+bionic's own generators (`gensyscalls.py`, `generate-version-script.py`,
+`fs_config_generator.py aidarray`). The Rust crates are compiled with rustc as
+Soong's `rust/` rules do (GlobalRustFlags, device and x86_64 flags,
+editions, features, cfgs; proc macros for the host).
+
+Substitutions, recorded in report.json: the NDK's clang 21 instead of the
+platform clang 20 (one newer warning, `-Wunterminated-string-initialization`,
+is not an error); the NDK's compiler-rt builtins; `libunwind-exported` (a
+platform clang prebuilt of LLVM libunwind with default visibility) is the
+NDK's `libunwind.a` with its hidden symbols set to default visibility
+(`llvm-objcopy --set-symbols-visibility`) under the platform's archive name
+(deviceGlobalLdflags hide an archive called `libunwind.a`); the upstream Rust
+1.83.0 standard library for x86_64-linux-android instead of Android's own
+prebuilt (it brings Rust's backtrace printer for panics: libc.so is 1,513,488
+bytes against Google's 1,145,648, also because ours keeps a larger symbol
+table); no debug information.
+
+`ld-android.so` from AOSP is only a stub the linker shadows; libc.so and
+libdl.so link against it as on Android. What runs instead is the AndroDos
+loader glue `art/windows/bionic/androdos_ld.cpp`, compiled by the same script
+against the same bionic private headers (libc_bionic's include directories
+and flags, hidden visibility, no stack protector, no FORTIFY) and linked with
+no dependency: its view of `libc_shared_globals`, `StaticTlsLayout`,
+`bionic_tcb`, `bionic_tls` and `pthread_internal_t` is libc's own by
+construction.
+
+Against Google's prebuilt (`scripts/bionic-libc-compare.py`, CI only, never
+shipped): libc.so's 1,471 exports are the same names with the same version
+nodes (LIBC ... LIBC_V, LIBC_36, LIBC_37, LIBC_PRIVATE, LIBC_PLATFORM,
+LIBC_DEPRECATED) and the same symbol types (2 IFUNC: memset, __memset_chk);
+its 13 imports (`__loader_*` from ld-android.so, `dl*` and
+`android_dlopen_ext` from libdl.so, the weak `__scudo_default_options`) and
+DT_NEEDED (`ld-android.so`, `libdl.so`) are the same; so are libdl.so's
+exports, imports and DT_NEEDED. The PT_TLS block is the same 8 bytes
+(gwp_asan's `ThreadLocalPackedVariables`), with the same single
+`R_X86_64_TPOFF64`; the syscall and `%fs` site counts match (below).
+
+### `%fs` to TEB rewrite at load time
+
+bionic reaches its thread through `%fs:0` (`__get_tls()`), the compiler reads
+the stack canary at `%fs:0x28`, and libc.so's own initial-exec TLS is read
+through `%fs:(reg)` with a TPOFF from the GOT. Windows x64 keeps no FS base
+across context switches (measured above), so in original mode the loader
+rewrites every such instruction of every ELF library before its pages become
+executable:
+
+| Form | Rewrite | libc.so | Google's libc.so (same forms) |
+|---|---|---|---|
+| `%fs:0x0` absolute (`mov %fs:0,%reg`) | `0x64`→`0x65` and the displacement → `TEB.TlsSlots[tp_slot]`: the thread's bionic TCB (same length) | 119 | 119 |
+| `%fs:0x28` absolute (the canary; `mov/sub/xor/cmp`) | the same operation RIP-relative on the library's canary (prefix and SIB removed, two NOPs in front: same length) | 865 | 867 |
+| `%fs:(reg)`, `%fs:disp8(reg)` (initial-exec TLS: `mov`, `and`, `andb`) | `0x64`→`0x65`; libc.so's TPOFF64 resolves to the TEB offset of a second TLS slot that holds its 8-byte block (initialized from `.tdata` in every thread) | 29 | 29 |
+| other absolute `%fs:disp`, `moffs`, `%fs` on no memory operand | counted (`fs_unrewritten`), never found in code | 0 | 0 |
+
+Sites are found by decoding instructions, not by byte patterns:
+`art/windows/java/x86_decode.hpp` (a table-driven x86-64 length decoder:
+legacy prefixes, REX, VEX, EVEX, 0F/0F38/0F3A maps, ModRM/SIB/displacement,
+immediates, direct branch targets) and `elf_rewrite.hpp` (linear decoding of
+the executable sections inside the executable segments, or of the segments
+when a file has no usable section headers, resynchronized at every function
+start from `.eh_frame_hdr`'s FDEs; branch targets collected first). The
+section limit matters for gold-linked app libraries, which put `.rodata` and
+`.eh_frame` in the R+X segment: decoded as code, KeePassDroid's
+`libfinal-key.so` and `libargon2.so` showed 45 and 14 spurious `%fs` "sites"
+(experiment run 48102793818); limited to `.text` and `.plt` they decode with
+no undecodable byte and their 34 and 44 canary sites are exactly objdump's. Coverage is proven in
+CI by `scripts/bionic-rewrite-coverage.py`, which compiles the same headers
+for Linux (`tests/bionic/x86-decode-check.cpp`) and compares with
+llvm-objdump: inside every FDE range the instruction starts are exactly
+objdump's (216,477 instructions of libc.so; also 180,686 of libc++_shared.so,
+36,566 of libm.so, 16,729 of libz.so checked locally), and the `%fs` and
+`syscall` instruction sets are exactly objdump's. Per library, the load log
+gives `fs_tp`, `fs_canary`, `fs_tls`, `fs_unrewritten` (required 0).
+
+The TEB slots are two `TlsAlloc` indices below 64 (TEB.TlsSlots, read as
+`%gs:0x1480+8*i`; ART keeps slot 63). A vectored handler is only the safety
+net: an access violation at an instruction with a `%fs` prefix inside
+rewritten code sets the FS base to the thread's TCB (`wrfsbase`, when the CPU
+and Windows report FSGSBASE) and retries; each restore is counted and logged
+as `ANDRODOS_BIONIC_FS_RESTORE`, and the product run and the probe require
+none.
+
+### System calls (`art/windows/java/bionic_runtime.cpp`, C++)
+
+Each `syscall` instruction (230 in libc.so, all in the patchable form) is
+replaced by a 5-byte jump into a stub next to the library: the instructions
+the jump displaced (`mov $N,%eax`, or `mov 8(%rsp),%r9` in `syscall()`),
+then the red zone skipped, the resume address in r11, a call of
+`adr_bionic_syscall_entry`, which saves what Linux preserves and the Windows
+convention does not (rdx, r8-r10, xmm0-5) and calls the dispatcher with the
+System V registers. A site the plan cannot patch (a branch target in the
+window, a RIP-relative or branch instruction to move) would become `ud2`
+(`syscall_traps`, required 0), never a jump into the NT kernel with a Linux
+number. Results are `-errno` in rax, as from the kernel.
+
+Implemented over Windows, inside the app process, with the same guest mounts
+as libcore and the subset (`guest_system_mount.hpp`: `/system`, `/data`,
+`/storage/emulated/0`; 8.3 names and CanonicalPath are not involved: the
+mounts translate guest names, Windows ACLs decide): an owned descriptor table
+with Linux numbering (lowest free number, standard streams 0-2, no Windows
+handle exposed); anonymous memory as reservations committed on demand,
+top-down (the low 4 GiB stay ART's), with `MAP_FIXED` inside its own
+mappings, partial `munmap`, `mprotect` committing reserved pages and
+`MADV_DONTNEED` zeroing; futexes over `WaitOnAddress` (private, bitset,
+relative and absolute timeouts, `FUTEX_CLOCK_REALTIME`); threads through
+`clone` (only the thread form `CLONE_VM|FS|FILES|SIGHAND|THREAD`): a Windows
+thread enters bionic's own stack (the TEB's stack bounds set to bionic's
+mapping, as fibers do) at the instruction after the syscall with rax 0, and
+leaves it on `exit` for its own Windows stack before it clears the child tid
+(`CLONE_CHILD_CLEARTID`, honouring `set_tid_address`) and before a deferred
+`munmap` of the stack it ran on (`_exit_with_stack_teardown`); time (realtime,
+monotonic, process and thread CPU time, high-resolution sleeps); signals as
+bookkeeping (`rt_sigaction`, `rt_sigprocmask`, `sigaltstack`); a signal with
+the default action of ending the process ends it with 128+N, logged
+(`abort()`); delivery to an installed handler is not implemented (-ENOSYS,
+logged); `getrandom` (RtlGenRandom). Everything else returns `-ENOSYS` and is
+logged with its number and name (`ANDRODOS_BIONIC_SYSCALL_UNIMPLEMENTED nr=...
+name=...`); an implemented call given an option it refuses answers as a kernel
+without it would and is logged (`ANDRODOS_BIONIC_SYSCALL_OPTION`). Of the 237
+numbers libc.so uses, 100 are handled (including those that refuse with
+-EPERM by design), 137 return -ENOSYS.
+
+The table (generated from the dispatcher; "logged" means each call is
+reported on standard error with its number and name):
+
+| Number | Name | Status | Notes |
+|---|---|---|---|
+| 0 | read | implemented | owned descriptors; fd 0 reads end of file |
+| 1 | write | implemented | owned descriptors; fd 1, 2 to the process standard error |
+| 3 | close | implemented |  |
+| 5 | fstat | implemented | Windows file information; fd 0-2 as character devices |
+| 8 | lseek | implemented | directories: rewind only |
+| 9 | mmap | implemented | anonymous: reserve, commit, MAP_FIXED(_NOREPLACE) inside own mappings, top-down; files: views (MAP_FIXED refused, logged) |
+| 10 | mprotect | implemented | commits reserved pages on demand |
+| 11 | munmap | implemented | partial: decommit; whole: release; own stack: after the thread left it |
+| 12 | brk | -ENOSYS (logged) |  |
+| 13 | rt_sigaction | implemented | bookkeeping only (handlers recorded, never run) |
+| 14 | rt_sigprocmask | implemented | per-thread mask, bookkeeping |
+| 15 | rt_sigreturn | implemented | never delivered |
+| 16 | ioctl | implemented | FIONBIO; TCGETS gives ENOTTY; others ENOTTY (logged) |
+| 17 | pread64 | implemented | position kept |
+| 18 | pwrite64 | implemented | position kept |
+| 19 | readv | implemented |  |
+| 20 | writev | implemented |  |
+| 24 | sched_yield | implemented | SwitchToThread |
+| 25 | mremap | -ENOSYS (logged) |  |
+| 26 | msync | implemented | returns 0 (views are written back by the cache) |
+| 27 | mincore | -ENOSYS (logged) |  |
+| 28 | madvise | implemented | DONTNEED zeroes private pages; hints accepted; others EINVAL (logged) |
+| 29 | shmget | -ENOSYS (logged) |  |
+| 30 | shmat | -ENOSYS (logged) |  |
+| 31 | shmctl | -ENOSYS (logged) |  |
+| 32 | dup | implemented | shares the open file (offset) |
+| 35 | nanosleep | implemented | high-resolution waitable timer |
+| 36 | getitimer | -ENOSYS (logged) |  |
+| 38 | setitimer | -ENOSYS (logged) |  |
+| 39 | getpid | implemented |  |
+| 40 | sendfile | -ENOSYS (logged) |  |
+| 41 | socket | -ENOSYS (logged) |  |
+| 42 | connect | -ENOSYS (logged) |  |
+| 44 | sendto | -ENOSYS (logged) |  |
+| 45 | recvfrom | -ENOSYS (logged) |  |
+| 46 | sendmsg | -ENOSYS (logged) |  |
+| 47 | recvmsg | -ENOSYS (logged) |  |
+| 48 | shutdown | -ENOSYS (logged) |  |
+| 49 | bind | -ENOSYS (logged) |  |
+| 50 | listen | -ENOSYS (logged) |  |
+| 51 | getsockname | -ENOSYS (logged) |  |
+| 52 | getpeername | -ENOSYS (logged) |  |
+| 53 | socketpair | -ENOSYS (logged) |  |
+| 54 | setsockopt | -ENOSYS (logged) |  |
+| 55 | getsockopt | -ENOSYS (logged) |  |
+| 56 | clone | implemented | threads only (CLONE_VM|FS|FILES|SIGHAND|THREAD): a Windows thread on bionic's stack; fork/vfork-style -ENOSYS (logged) |
+| 58 | vfork | -ENOSYS (logged) |  |
+| 59 | execve | -ENOSYS (logged) |  |
+| 60 | exit | implemented | the calling thread ends (clone children leave their stack first; CLONE_CHILD_CLEARTID) |
+| 61 | wait4 | implemented | -ECHILD (no child processes) |
+| 62 | kill | implemented | own process only: default-fatal signals end the process (128+N, logged), ignored ones are dropped, handler delivery -ENOSYS (logged) |
+| 63 | uname | implemented | Linux 6.6.0-androdos x86_64 |
+| 64 | semget | -ENOSYS (logged) |  |
+| 66 | semctl | -ENOSYS (logged) |  |
+| 67 | shmdt | -ENOSYS (logged) |  |
+| 68 | msgget | -ENOSYS (logged) |  |
+| 69 | msgsnd | -ENOSYS (logged) |  |
+| 70 | msgrcv | -ENOSYS (logged) |  |
+| 71 | msgctl | -ENOSYS (logged) |  |
+| 72 | fcntl | implemented | F_DUPFD(_CLOEXEC), F_GETFD/SETFD, F_GETFL/SETFL; locks -ENOSYS (logged) |
+| 73 | flock | -ENOSYS (logged) |  |
+| 74 | fsync | implemented | FlushFileBuffers |
+| 75 | fdatasync | implemented | FlushFileBuffers |
+| 76 | truncate | implemented |  |
+| 77 | ftruncate | implemented |  |
+| 79 | getcwd | implemented | "/" (an app process's working directory) |
+| 80 | chdir | -ENOSYS (logged) |  |
+| 81 | fchdir | -ENOSYS (logged) |  |
+| 91 | fchmod | -ENOSYS (logged) |  |
+| 93 | fchown | -ENOSYS (logged) |  |
+| 95 | umask | implemented |  |
+| 96 | gettimeofday | implemented |  |
+| 97 | getrlimit | implemented | via prlimit64 |
+| 98 | getrusage | implemented | self and thread times |
+| 99 | sysinfo | implemented | GlobalMemoryStatusEx |
+| 100 | times | -ENOSYS (logged) |  |
+| 101 | ptrace | -ENOSYS (logged) |  |
+| 102 | getuid | implemented | 10000 (AID_APP_START) |
+| 103 | syslog | -ENOSYS (logged) |  |
+| 104 | getgid | implemented | 10000 |
+| 105 | setuid | refused (-EPERM, logged) | -EPERM (logged) |
+| 106 | setgid | refused (-EPERM, logged) | -EPERM (logged) |
+| 107 | geteuid | implemented | 10000 |
+| 108 | getegid | implemented | 10000 |
+| 109 | setpgid | refused (-EPERM, logged) | -EPERM (logged) |
+| 110 | getppid | implemented | 1 |
+| 112 | setsid | refused (-EPERM, logged) | -EPERM (logged) |
+| 113 | setreuid | refused (-EPERM, logged) | -EPERM (logged) |
+| 114 | setregid | refused (-EPERM, logged) | -EPERM (logged) |
+| 115 | getgroups | implemented | none |
+| 116 | setgroups | refused (-EPERM, logged) | -EPERM (logged) |
+| 117 | setresuid | refused (-EPERM, logged) | -EPERM (logged) |
+| 118 | getresuid | implemented |  |
+| 119 | setresgid | refused (-EPERM, logged) | -EPERM (logged) |
+| 120 | getresgid | implemented |  |
+| 121 | getpgid | implemented | own pid |
+| 122 | setfsuid | refused (-EPERM, logged) | -EPERM (logged) |
+| 123 | setfsgid | refused (-EPERM, logged) | -EPERM (logged) |
+| 124 | getsid | implemented | own pid |
+| 125 | capget | -ENOSYS (logged) |  |
+| 126 | capset | -ENOSYS (logged) |  |
+| 127 | rt_sigpending | implemented | nothing pending |
+| 128 | rt_sigtimedwait | -ENOSYS (logged) |  |
+| 129 | rt_sigqueueinfo | -ENOSYS (logged) |  |
+| 130 | rt_sigsuspend | -ENOSYS (logged) |  |
+| 131 | sigaltstack | implemented | bookkeeping |
+| 135 | personality | -ENOSYS (logged) |  |
+| 137 | statfs | -ENOSYS (logged) |  |
+| 138 | fstatfs | -ENOSYS (logged) |  |
+| 140 | getpriority | implemented | nice 0 |
+| 141 | setpriority | implemented | -EACCES (logged) |
+| 142 | sched_setparam | implemented | priority 0 only |
+| 143 | sched_getparam | implemented | 0 |
+| 144 | sched_setscheduler | implemented | SCHED_OTHER/0 only; others -EPERM (logged) |
+| 145 | sched_getscheduler | implemented | SCHED_OTHER |
+| 146 | sched_get_priority_max | implemented |  |
+| 147 | sched_get_priority_min | implemented |  |
+| 148 | sched_rr_get_interval | -ENOSYS (logged) |  |
+| 149 | mlock | -ENOSYS (logged) |  |
+| 150 | munlock | -ENOSYS (logged) |  |
+| 151 | mlockall | -ENOSYS (logged) |  |
+| 152 | munlockall | -ENOSYS (logged) |  |
+| 157 | prctl | implemented | PR_SET_NAME/GET_NAME, PR_GET/SET_DUMPABLE; PR_SET_VMA -EINVAL (logged); others -ENOSYS (logged) |
+| 158 | arch_prctl | implemented | ARCH_SET_FS/GET_FS: the thread pointer TEB slot |
+| 159 | adjtimex | -ENOSYS (logged) |  |
+| 160 | setrlimit | refused (-EPERM, logged) | -EPERM (logged) |
+| 161 | chroot | -ENOSYS (logged) |  |
+| 162 | sync | -ENOSYS (logged) |  |
+| 163 | acct | -ENOSYS (logged) |  |
+| 164 | settimeofday | -ENOSYS (logged) |  |
+| 165 | mount | -ENOSYS (logged) |  |
+| 166 | umount2 | -ENOSYS (logged) |  |
+| 167 | swapon | -ENOSYS (logged) |  |
+| 168 | swapoff | -ENOSYS (logged) |  |
+| 169 | reboot | -ENOSYS (logged) |  |
+| 170 | sethostname | -ENOSYS (logged) |  |
+| 171 | setdomainname | -ENOSYS (logged) |  |
+| 175 | init_module | -ENOSYS (logged) |  |
+| 176 | delete_module | -ENOSYS (logged) |  |
+| 179 | quotactl | -ENOSYS (logged) |  |
+| 186 | gettid | implemented | Windows thread id |
+| 187 | readahead | -ENOSYS (logged) |  |
+| 188 | setxattr | -ENOSYS (logged) |  |
+| 189 | lsetxattr | -ENOSYS (logged) |  |
+| 190 | fsetxattr | -ENOSYS (logged) |  |
+| 191 | getxattr | -ENOSYS (logged) |  |
+| 192 | lgetxattr | -ENOSYS (logged) |  |
+| 193 | fgetxattr | -ENOSYS (logged) |  |
+| 194 | listxattr | -ENOSYS (logged) |  |
+| 195 | llistxattr | -ENOSYS (logged) |  |
+| 196 | flistxattr | -ENOSYS (logged) |  |
+| 197 | removexattr | -ENOSYS (logged) |  |
+| 198 | lremovexattr | -ENOSYS (logged) |  |
+| 199 | fremovexattr | -ENOSYS (logged) |  |
+| 202 | futex | implemented | WAIT(_BITSET), WAKE(_BITSET), private, absolute/relative, CLOCK_REALTIME; PI and requeue -ENOSYS (logged) |
+| 203 | sched_setaffinity | refused (-EPERM, logged) | -EPERM (logged) |
+| 204 | sched_getaffinity | implemented | active processors |
+| 217 | getdents64 | implemented | FindFirstFile listing with . and .. |
+| 218 | set_tid_address | implemented | records the clear-tid address of clone children |
+| 220 | semtimedop | -ENOSYS (logged) |  |
+| 221 | fadvise64 | -ENOSYS (logged) |  |
+| 222 | timer_create | -ENOSYS (logged) |  |
+| 223 | timer_settime | -ENOSYS (logged) |  |
+| 224 | timer_gettime | -ENOSYS (logged) |  |
+| 225 | timer_getoverrun | -ENOSYS (logged) |  |
+| 226 | timer_delete | -ENOSYS (logged) |  |
+| 227 | clock_settime | -ENOSYS (logged) |  |
+| 228 | clock_gettime | implemented | REALTIME, MONOTONIC(_RAW/_COARSE), BOOTTIME, process and thread CPU time |
+| 229 | clock_getres | implemented |  |
+| 230 | clock_nanosleep | implemented | relative and TIMER_ABSTIME |
+| 231 | exit_group | implemented | the process ends (logged) |
+| 233 | epoll_ctl | -ENOSYS (logged) |  |
+| 234 | tgkill | implemented | as kill |
+| 247 | waitid | implemented | -ECHILD |
+| 254 | inotify_add_watch | -ENOSYS (logged) |  |
+| 255 | inotify_rm_watch | -ENOSYS (logged) |  |
+| 257 | openat | implemented | guest mounts; O_CREAT/EXCL/TRUNC/APPEND/DIRECTORY/CLOEXEC/PATH |
+| 258 | mkdirat | implemented |  |
+| 259 | mknodat | -ENOSYS (logged) |  |
+| 260 | fchownat | -ENOSYS (logged) |  |
+| 262 | newfstatat | implemented | AT_EMPTY_PATH |
+| 263 | unlinkat | implemented | AT_REMOVEDIR |
+| 265 | linkat | -ENOSYS (logged) |  |
+| 266 | symlinkat | -ENOSYS (logged) |  |
+| 267 | readlinkat | implemented | no symbolic links: -EINVAL for existing paths |
+| 268 | fchmodat | -ENOSYS (logged) |  |
+| 269 | faccessat | implemented | existence, W_OK against read-only |
+| 270 | pselect6 | -ENOSYS (logged) |  |
+| 271 | ppoll | implemented | without descriptors (a sleep) only; others -ENOSYS (logged) |
+| 272 | unshare | -ENOSYS (logged) |  |
+| 275 | splice | -ENOSYS (logged) |  |
+| 276 | tee | -ENOSYS (logged) |  |
+| 277 | sync_file_range | -ENOSYS (logged) |  |
+| 278 | vmsplice | -ENOSYS (logged) |  |
+| 280 | utimensat | -ENOSYS (logged) |  |
+| 281 | epoll_pwait | -ENOSYS (logged) |  |
+| 283 | timerfd_create | -ENOSYS (logged) |  |
+| 285 | fallocate | -ENOSYS (logged) |  |
+| 286 | timerfd_settime | -ENOSYS (logged) |  |
+| 287 | timerfd_gettime | -ENOSYS (logged) |  |
+| 288 | accept4 | -ENOSYS (logged) |  |
+| 289 | signalfd4 | -ENOSYS (logged) |  |
+| 290 | eventfd2 | -ENOSYS (logged) |  |
+| 291 | epoll_create1 | -ENOSYS (logged) |  |
+| 292 | dup3 | implemented |  |
+| 293 | pipe2 | implemented | anonymous pipe |
+| 294 | inotify_init1 | -ENOSYS (logged) |  |
+| 295 | preadv | implemented |  |
+| 296 | pwritev | implemented |  |
+| 297 | rt_tgsigqueueinfo | implemented | as kill |
+| 299 | recvmmsg | -ENOSYS (logged) |  |
+| 302 | prlimit64 | implemented | reads (stack 8 MiB, files 32768, ...); setting -EPERM (logged) |
+| 305 | clock_adjtime | -ENOSYS (logged) |  |
+| 306 | syncfs | -ENOSYS (logged) |  |
+| 307 | sendmmsg | -ENOSYS (logged) |  |
+| 308 | setns | -ENOSYS (logged) |  |
+| 309 | getcpu | implemented | GetCurrentProcessorNumber |
+| 310 | process_vm_readv | -ENOSYS (logged) |  |
+| 311 | process_vm_writev | -ENOSYS (logged) |  |
+| 314 | sched_setattr | -ENOSYS (logged) |  |
+| 315 | sched_getattr | -ENOSYS (logged) |  |
+| 316 | renameat2 | implemented | flags 0 and RENAME_NOREPLACE |
+| 318 | getrandom | implemented | rand_s (RtlGenRandom) |
+| 319 | memfd_create | -ENOSYS (logged) |  |
+| 321 | bpf | -ENOSYS (logged) |  |
+| 325 | mlock2 | -ENOSYS (logged) |  |
+| 326 | copy_file_range | -ENOSYS (logged) |  |
+| 327 | preadv2 | -ENOSYS (logged) |  |
+| 328 | pwritev2 | -ENOSYS (logged) |  |
+| 332 | statx | -ENOSYS (logged) |  |
+| 424 | pidfd_send_signal | -ENOSYS (logged) |  |
+| 434 | pidfd_open | -ENOSYS (logged) |  |
+| 436 | close_range | -ENOSYS (logged) |  |
+| 438 | pidfd_getfd | -ENOSYS (logged) |  |
+| 440 | process_madvise | -ENOSYS (logged) |  |
+| 441 | epoll_pwait2 | -ENOSYS (logged) |  |
+| 462 | mseal | -ENOSYS (logged) |  |
+
+Implemented numbers libc.so does not use itself: 200 tkill, 439 faccessat2
+
+### Initialization (the loader's part)
+
+What bionic's linker does for a process whose executable has no PT_TLS
+(`linker_main.cpp`, `linker_tls.cpp`, `__libc_init_main_thread.cpp`), the
+AndroDos loader and glue do when the first library needs libc.so: load the
+glue as `ld-android.so` and call `androdos_bionic_init` with the host table
+(memory, the thread pointer slot, dlopen and friends, progname
+`/system/bin/app_process64` so libc does not start GWP-ASan, as for an app
+process before the zygote decides, an environment of `ANDROID_DATA`,
+`ANDROID_ROOT`, `PATH`, 16 random bytes); it fills `libc_shared_globals`
+(auxv: AT_PAGESZ, AT_RANDOM, AT_SECURE 0, AT_UID/GID 10000, AT_PLATFORM,
+AT_EXECFN, no AT_SYSINFO_EHDR so time calls are system calls; the static TLS
+layout: bionic_tcb then bionic_tls). Each thread that enters ELF code without
+libc's `pthread_create` (the loading thread, Java threads through the JNI
+entry thunks) gets its static TLS block and `pthread_internal_t`, initialized
+as `__init_tcb`, `__init_tcb_dtv`, `__init_tcb_stack_guard` and
+`__init_bionic_tls_ptrs` do; the first is libc's main thread
+(`__libc_init_common` adds it to the thread list). Then libdl.so and libc.so
+load; their relocations include libc's TPOFF64 (a TEB slot offset) and IFUNC
+memset, whose resolvers run once the code is rewritten and executable;
+`__libc_preinit` runs from libc's `.init_array` first. libdl's `__loader_*`
+calls reach the ELF loader: dlopen of the app's libraries (by name from the
+caller's directory, by guest path) and of the original system libraries,
+dlsym (handle and its dependencies breadth-first, RTLD_DEFAULT, RTLD_NEXT),
+dladdr, dlerror; libraries never unload. Symbol lookup for a library is
+breadth-first over its dependencies (bionic's local group), then itself;
+liblog stays the subset's.
+
+### Evidence
+
+- Linux, every CI run (`scripts/bionic-libc-compare.py`): the fixture's C
+  library suite `samples/art-resource/jni/fixturelibc.c` (stdio formatting and
+  scanning, memory and file streams; strings, `strerror`/`strsignal`;
+  C.UTF-8 with Hebrew, Greek, CJK and emoji through bionic's ICU4X tables;
+  4,000-block malloc/realloc/calloc/aligned stress; pthread create/join,
+  mutexes, condition variables, keys with destructors, once, barriers,
+  semaphores, rwlocks, recursive and error-checking mutexes, timed waits,
+  detached threads, thread names; clocks, sleeps, gmtime/timegm/strftime/
+  strptime; files in app storage: open/read/write/pread/pwrite/lseek/fstat/
+  dup/rename/truncate/readdir/append/pipe/rmdir; qsort/bsearch; strtod/
+  strtof/strtold/strtol families; getrandom, arc4random, environment, dlsym,
+  dladdr) gives the same full text (342 lines) under Google's linker64 with
+  Google's libc.so and with ours, and its result line equals `FIXTURE_LIBC`
+  in `scripts/framework-windows-tests.py`.
+- Windows, every product run of the fixture (three runs, and the
+  self-check-fail and device-lost variants): `ANDRODOS_BIONIC_LIBC=original`,
+  libc.so loaded with `fs_unrewritten=0 syscall_traps=0 stubbed=0`, every
+  library of the fixture (native, math over the original libm, zlib, C++ over
+  libc++_shared, libc) loaded over the original libc with no stub and its
+  existing exact result, no FS base restore, and `native-libc.txt` equal to
+  `FIXTURE_LIBC`.
+  Run 48113886704 (73c8718; also 48102769562 at f09db9c), windows-2022 and windows-2025: all nine product
+  runs on each host meet this; 11 libraries loaded over the original libc in
+  each (ld-android.so glue, libdl, libc, libm, libz, libc++_shared and the
+  fixture's five), `fs_unrewritten=0 syscall_traps=0 stubbed=0` everywhere,
+  0 FS base restores. The only system call the layer did not implement was
+  `socket` (nr 41, once per run: libc's async-safe logging tries
+  `/dev/socket/logdw`; it gets -ENOSYS and the message goes to stderr), and
+  the only refused option `prctl(PR_SET_VMA)` (3 per run: scudo and
+  gwp_asan naming anonymous mappings, -EINVAL as on kernels without
+  CONFIG_ANON_VMA_NAME).
+- Windows probe (`.github/workflows/bionic-libc-windows.yml`,
+  `scripts/bionic-libc-probe.py`, run 48113877984 at 73c8718): the loader
+  and the runtime outside ART run the suite on the main thread and on a
+  second Windows thread, normally, under full page heap, and with a
+  relative files directory, and require Google's result.
+- Two defects the full gate found and fixed on the way: libc passes
+  `AT_FDCWD` in a 32-bit register (the 64-bit argument is `0xffffff9c`), so
+  descriptors and `dirfd` are now read as ints; and the engine gives apps a
+  host-relative files directory (`ANDROID_DATA=../first`), so relative names
+  stay relative as libcore's files and the subset's `open()` treat them
+  (drive letters, streams and UNC/device prefixes are refused). Log lines are
+  written with one `WriteFile` so Java's `System.err` cannot split them.
+
+bionic's own unit tests (`bionic/tests`) were not run: they need gtest,
+libbase and other platform libraries built for the device and an executable
+entry the loader does not offer (it loads shared objects); not attempted in
+this time box.
+
+### AddressSanitizer
+
+Not available with the project's toolchain: clang-18 compiles the loader and
+the runtime with `-fsanitize=address` for `x86_64-w64-windows-gnu`, but the
+link needs compiler-rt's ASan runtime for that target
+(`libclang_rt.asan_dynamic-x86_64.dll.a`,
+`libclang_rt.asan_dynamic_runtime_thunk-x86_64.a` under
+`/usr/lib/llvm-18/lib/clang/18/lib/windows/`), which Ubuntu's LLVM packages
+do not ship (they carry only the Linux runtimes), and GCC's MinGW has no
+libasan for Windows. The probe build tries it every run and records the link
+error (`probe.json`). Getting it means building compiler-rt's ASan for MinGW
+from source in CI or adopting a MinGW LLVM distribution that ships it; until
+then the probe runs under full page heap.
+
+### Real apps
+
+Real apps keep the subset (`ANDRODOS_BIONIC_LIBC` unset; app-windows-run.py
+removes it from their environment). `--bionic-libc-experiment`
+(workflow input `bionic_libc_experiment`) runs each pinned real app once more
+over the original libc.so, reported in the app report and never a gate.
+
+What happened when we tried (experiment run 48113934943 at 73c8718,
+windows-2022 and windows-2025): KeePassDroid, the one pinned app with native
+code, passes its whole flow over the original libc.so on both hosts (create
+a database, wrong password refused, reopen; all three runs):
+`libfinal-key.so` and `libargon2.so` load over the original libc with
+`fs_canary=34` and `44`, `fs_unrewritten=0`, `stubbed=0`, no FS base restore,
+no unimplemented system call; only `prctl(PR_SET_VMA)` is refused. Markor and
+MetroVault have no native libraries, so the setting does not reach them;
+they pass as well. The first attempt (run 48102793818 at f09db9c) also
+passed but showed `fs_unrewritten=45` and `14` in KeePassDroid's libraries:
+data in the R+X segment decoded as code (fixed above). On windows-2025 the
+same experiment run's regular Markor GPU run crashed once in HWUI's
+RenderThread on WARP (`pc=0x100000000`, no ELF code loaded in that process,
+the subset not involved); the rerun of that job is recorded in the
+validation file. KeePassDroid is not switched in this proof of concept: one
+clean pass at the final code is the only evidence, and the general gaps
+below (sockets, readiness, locks, signals) still decide for other apps.
+Switching it is a one-line change in `app-windows-run.py` for the owner to
+decide.
+
+### What remains
+
+- System calls: sockets (bionic's socket functions reach -ENOSYS: native
+  networking needs `owned_sockets.cpp`'s Winsock layer behind the syscall
+  table), `poll`/`ppoll`/`epoll`/`eventfd`/`timerfd`/`pipe` readiness, file
+  record locks (`fcntl` F_SETLK: SQLite in native code), `mremap`, POSIX
+  timers, `inotify`, xattrs, `statfs`, `utimensat`, `fchmod`, `fork`/`exec`.
+- Signals: no delivery to handlers (apps' crash reporters, Chrome's and
+  WebView's sandboxes, ART-style null checks in native code expect SIGSEGV
+  handlers to run); `SIGSEGV` from native code is a Windows exception.
+- ELF TLS in app libraries (PT_TLS) is still refused: the TEB-slot placement
+  fits libc's 8 bytes; app libraries need a general static TLS layout read
+  through a register `%fs` form the rewrite cannot place in the TEB.
+- System properties (`/dev/__properties__`) are absent (reads give empty
+  values); no tzdata (UTC only); `dladdr` names are sonames; libraries never
+  unload; thread exit of Java threads that used libc leaks their bionic TLS
+  block and does not run pthread key destructors.
+- Linker namespaces (`android_create_namespace` and friends stop the process
+  naming the call), CFI (`__loader_cfi_fail`).
+- ASan (above), and the loader itself is not yet fuzzed.
 
 ## Not in this step
 

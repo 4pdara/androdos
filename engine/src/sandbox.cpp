@@ -603,6 +603,15 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         const std::wstring fault_value = fault_length > 0 && fault_length < 24 ? std::wstring(fault, fault_length) : std::wstring();
         if (resources && (fault_value == L"self-check-fail" || fault_value == L"device-lost"))
             entries.push_back(L"ANDRODOS_GPU_TEST=" + fault_value);
+        // A4 (art/windows/NDK-HOST.md): which C library app native code runs over. Unset: the
+        // hand-written subset; only the exact values original and subset are forwarded, to app
+        // processes with the resource JNI (the fixture's probes and run-app). The app
+        // process logs its selection (ANDRODOS_BIONIC_LIBC=original|subset reason=...).
+        wchar_t libc_choice[10]{};
+        const auto libc_length = GetEnvironmentVariableW(L"ANDRODOS_BIONIC_LIBC", libc_choice, 10);
+        const std::wstring libc_value = libc_length > 0 && libc_length < 10 ? std::wstring(libc_choice, libc_length) : std::wstring();
+        if (resources && (libc_value == L"original" || libc_value == L"subset"))
+            entries.push_back(L"ANDRODOS_BIONIC_LIBC=" + libc_value);
     }
     // Only the native positive control receives this synthetic value. Never
     // copy the controller's full environment into a guest process.
@@ -932,9 +941,15 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
     // with Google's): libm.so (art/framework/bionic-libm-inputs.lock.json) and
     // libz.so (bionic-libz-inputs.lock.json). Fixed files, each pinned by
     // hash, where app libraries that need them find them (/system/lib64).
-    static const struct { const wchar_t* file; const char* label; const char* sha256; } bionic_libraries[] = {
-        {L"system/lib64/libm.so", "original libm", "c58dcc43c272fe6cc01b83796a2d4c25792330cdb890fa2af1e9622624d336c2"},
-        {L"system/lib64/libz.so", "original libz", "93ba88ed77a892c13c464e13c687c655a3ad5de159f9e7a424db7b091f47a96a"},
+    // A4 original libc (art/framework/bionic-libc-inputs.lock.json, NDK-HOST.md): libc.so and
+    // libdl.so built from AOSP source, and the AndroDos loader glue ld-android.so
+    // (art/windows/bionic/androdos_ld.cpp); used only with ANDRODOS_BIONIC_LIBC=original.
+    static const struct { const wchar_t* file; const char* label; const char* sha256; size_t maximum; } bionic_libraries[] = {
+        {L"system/lib64/libm.so", "original libm", "c58dcc43c272fe6cc01b83796a2d4c25792330cdb890fa2af1e9622624d336c2", 1024 * 1024},
+        {L"system/lib64/libz.so", "original libz", "93ba88ed77a892c13c464e13c687c655a3ad5de159f9e7a424db7b091f47a96a", 1024 * 1024},
+        {L"system/lib64/libc.so", "original libc", "4d86d48f2195a51721cd12b39cac1ff1075e61316c11e9423b9e2cf0a5ec2cb9", 4 * 1024 * 1024},
+        {L"system/lib64/libdl.so", "original libdl", "61cf5e59d2870865977982c979821724401d3760f0118b6fa3a1a00a862f8689", 1024 * 1024},
+        {L"system/lib64/ld-android.so", "AndroDos loader glue", "a3b2ae155abc232ade209a5c7df1946c566e1004c3596098d65a024c0174f4a8", 1024 * 1024},
     };
     for (const auto& library : bionic_libraries) {
         if (!resource_probe || !fs::is_regular_file(source / library.file)) continue;
@@ -942,7 +957,7 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
         for (const auto& directory : {runtime / L"system", runtime / L"system/lib64"}) {
             fs::create_directories(directory); set_acl(directory, user, {app}, false, true);
         }
-        stage_palette_component(source / library.file, runtime / library.file, library.label, 1024 * 1024, &pinned);
+        stage_palette_component(source / library.file, runtime / library.file, library.label, library.maximum, &pinned);
         set_acl(runtime / library.file, user, {app}, false, false);
     }
     return resource_probe;

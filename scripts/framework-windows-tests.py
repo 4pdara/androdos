@@ -233,6 +233,13 @@ FIXTURE_MATH=('sin=3fc22b9252dc614d cos=3fe87996529f9d93 tan=400cd11b1696e97e ex
 # source-built libz.so gives the same, scripts/bionic-libz-compare.py).
 FIXTURE_ZLIB='crc32=ac6e4f06 adler32=8586bebe deflate6=8631 deflate6_crc32=61ce5577 rc=0,0 roundtrip=ok version=1.3.0.1-motley'
 
+# The fixture's C library suite (samples/art-resource/jni/fixturelibc.c) over
+# the original bionic libc.so: what Google's libc.so gives on Android 16 x86_64
+# (its own linker64; the source-built libc.so gives the same on Linux,
+# scripts/bionic-libc-compare.py, which checks this value every run).
+FIXTURE_LIBC=('printf=0d367c3ec41a9e27 strings=41ad36064dc241ce locale=1040b3b63abd2a8d malloc=47292e0710eb6197 threads=6f1520137b4d9401 '
+    'time=e1a4f68c10007f9a files=90c19bdb5f90ef2f sort=5b4dc6b38198d87c strtod=d0f0643dbf775ed9 misc=950a636c4859c6e2')
+
 def stage_system_bionic(system,bionic):
     """Stages the original bionic system libraries in /system/lib64: libm.so
     (scripts/bionic-libm-build.py, output in `bionic`) and libz.so
@@ -252,6 +259,20 @@ def stage_system_bionic(system,bionic):
         (system/'lib64'/name).write_bytes(data)
         staged.append({'file':'system/lib64/'+name,'bytes':len(data),'sha256':lock['output']['sha256'],
                        'google_comparison':{k:comparison[k] for k in ('passed','functions_tested','cases','lines','differences_count','unexplained_differences') if k in comparison}})
+    # A4 original libc (art/windows/NDK-HOST.md): libc.so and libdl.so built from AOSP source
+    # (scripts/bionic-libc-build.py, output in `bionic`/libc) with the AndroDos loader glue
+    # ld-android.so; the build must be pinned and its comparison with Google's passed
+    # (interface, the fixture's suite on Linux, the rewrite coverage).
+    lock=json.loads((root/'art/framework/bionic-libc-inputs.lock.json').read_text());build=bionic/'libc'
+    report=json.loads((build/'report.json').read_text());comparison=report.get('google_comparison') or {}
+    require(report.get('built') is True and report.get('output_pinned') is True,'libc.so build not pinned')
+    require(comparison.get('passed') is True,'libc.so lacks the passed comparison with Google\'s libc.so')
+    for name,row in sorted(lock['outputs'].items()):
+        data=(build/name).read_bytes();require(hashlib.sha256(data).hexdigest()==row['sha256'] and len(data)==row['bytes'],'Changed '+name)
+        require('"%s"'%row['sha256'] in sandbox,'The engine\'s %s pin differs from the lock'%name)
+        (system/'lib64'/name).write_bytes(data)
+        staged.append({'file':'system/lib64/'+name,'bytes':len(data),'sha256':row['sha256'],
+                       'google_comparison':{k:comparison.get(k) for k in ('passed','interface','suite','rewrite_coverage')} if name!='ld-android.so' else 'AndroDos loader glue'})
     return staged
 
 def jit_record(stderr,data,out,name):
@@ -462,12 +483,15 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
             # its own network check got in network.txt.
             internet=number>1;network=files/'network.txt'
             keystore=files/'keystore.txt';jit_result=files/'jit.txt'
-            for stale in [jit_result,network,files/'paths.txt',files/'network-progress.txt',files/'native.txt',files/'native-cpp.txt',files/'native-math.txt',files/'native-zlib.txt',files/'alarm.txt',files/'rendernode.txt',files/'service.txt',keystore,files/'keystore-progress.txt',files/'audio.txt',files/'media.txt']:
+            for stale in [jit_result,network,files/'paths.txt',files/'network-progress.txt',files/'native.txt',files/'native-cpp.txt',files/'native-math.txt',files/'native-zlib.txt',files/'native-libc.txt',files/'native-libc-full.txt',files/'alarm.txt',files/'rendernode.txt',files/'service.txt',keystore,files/'keystore-progress.txt',files/'audio.txt',files/'media.txt']:
                 if stale.exists():stale.unlink()
             started=time.time()
             # The fixture's runs keep JNI checking on (CheckJNI caught the
             # ELF JNI ABI bug); real-app runs measure the product mode.
-            env=dict(os.environ,ANDRODOS_CHECK_JNI='1',ANDRODOS_JIT_CODE_DUMP='1')
+            # A4: the fixture's native code runs over the original bionic libc.so in every
+            # run (main() sets ANDRODOS_BIONIC_LIBC=original for this whole qualification;
+            # real apps keep the hand-written subset, app-windows-run.py).
+            env=dict(os.environ,ANDRODOS_CHECK_JNI='1',ANDRODOS_JIT_CODE_DUMP='1',ANDRODOS_BIONIC_LIBC='original')
             for name in ('ANDRODOS_GPU','ANDRODOS_GPU_TEST'):env.pop(name,None)
             if variant=='self-check-fail':env['ANDRODOS_GPU_TEST']='self-check-fail'
             if variant=='device-lost':env.update(ANDRODOS_GPU='warp',ANDRODOS_GPU_TEST='device-lost')
@@ -510,6 +534,10 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
                     end=time.time()+120
                     while time.time()<end and not (files/'media.txt').exists():time.sleep(0.5)
                     time.sleep(1)
+                # The C library suite (native-libc.txt): the last of the native checks.
+                end=time.time()+120
+                while time.time()<end and not (files/'native-libc.txt').exists():time.sleep(0.5)
+                time.sleep(0.5)
                 ui.close(h);proc.wait(timeout=180)
             except Exception as error:
                 # Keep what the engine reported (exit status, log) for the
@@ -537,6 +565,10 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
             math_result=files/'native-math.txt';record['native_math']=math_result.read_text(encoding='utf-8',errors='replace') if math_result.exists() else None
             # zlib: Android's original libz.so, exact results.
             zlib_result=files/'native-zlib.txt';record['native_zlib']=zlib_result.read_text(encoding='utf-8',errors='replace') if zlib_result.exists() else None
+            # The C library suite over the original libc.so (and its full text, for a difference).
+            libc_result=files/'native-libc.txt';record['native_libc']=libc_result.read_text(encoding='utf-8',errors='replace') if libc_result.exists() else None
+            libc_full=files/'native-libc-full.txt'
+            if libc_full.exists():shutil.copyfile(libc_full,out/('%s-%d-native-libc-full.txt'%(prefix,number)))
             progress=files/'network-progress.txt';record['network_progress']=progress.read_text(encoding='utf-8',errors='replace') if progress.exists() else None
             # AndroidKeyStore through the original provider and the host keystore.
             record['keystore']=keystore.read_text(encoding='utf-8',errors='replace') if keystore.exists() else None
@@ -552,6 +584,9 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
                 print(json.dumps({'product_run':record},ensure_ascii=False),flush=True)
                 raise RuntimeError('run %d: %s (engine exit %s)'%(number,failure,proc.returncode))
             record['lines']=[l for l in stderr.splitlines() if l.startswith(('ANDRODOS_APP','ANDRODOS_ACTIVITY_STAGE','ANDRODOS_FRAMEWORK_STAGE'))]
+            # A4 original libc: the selection, the system call layer's log (calls it does not
+            # implement, options it refuses) and the %fs safety net (must never fire).
+            record['bionic_lines']=[l for l in stderr.splitlines() if l.startswith('ANDRODOS_BIONIC')]
             # A6 M-b: the compiled boot image the engine verified and staged, and the VM used.
             record['boot_image_lines']=[l for l in stderr.splitlines() if l.startswith('ANDRODOS_BOOT_IMAGE')]
             # A6 M-c: ART's JIT in this run (its report, the app's compiled methods, the code gate).
@@ -678,6 +713,18 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
             require(libz and all(' stubbed=0' in l for l in libz),'run %d: the original libz.so was not loaded cleanly: %r'%(number,libz))
             require(record['native']=='threads=2 files=2 sum0=8355840 sum1=8355840 exit=7 dtor=5 self=1',
                 'run %d: the app\'s NDK library did not run as built: %r'%(number,record['native']))
+            # A4 original libc (art/windows/NDK-HOST.md): explicit selection, libc.so loaded with
+            # every %fs access and syscall rewritten, every library bound with no stub, the
+            # safety net never used, and the C library suite equal to Google's libc.so.
+            bionic=record['bionic_lines']
+            require('ANDRODOS_BIONIC_LIBC=original reason=requested' in bionic,'run %d: the original libc was not selected: %r'%(number,bionic[:5]))
+            libc=[l for l in record['lines'] if l.startswith('ANDRODOS_APP_NATIVE loaded libc.so ')]
+            require(len(libc)==1 and ' fs_unrewritten=0 ' in libc[0] and ' syscall_traps=0 ' in libc[0] and ' stubbed=0' in libc[0] and ' libc=original ' in libc[0],
+                'run %d: libc.so was not loaded with every site rewritten: %r'%(number,libc))
+            loaded=[l for l in record['lines'] if l.startswith('ANDRODOS_APP_NATIVE loaded ')]
+            require(loaded and all(' libc=original ' in l and ' fs_unrewritten=0 ' in l and ' stubbed=0' in l for l in loaded),'run %d: a library was not loaded cleanly over the original libc: %r'%(number,loaded))
+            require(not [l for l in bionic if l.startswith('ANDRODOS_BIONIC_FS_RESTORE')],'run %d: the %%fs safety net restored the FS base: %r'%(number,[l for l in bionic if 'FS_RESTORE' in l][:5]))
+            require(record['native_libc']==FIXTURE_LIBC,'run %d: the C library suite differs from Google\'s libc.so: %r'%(number,record['native_libc']))
             require(record['paths']=='existing=/system/etc/fonts.xml missing=/system/etc/androdos-missing/none.txt',
                 'run %d: canonical /system paths leaked or changed: %r'%(number,record['paths']))
             # Android's connectivity check host: 204 with no body over plain
@@ -718,6 +765,9 @@ def main():
     p.add_argument('--media-codec',help='media-codec-build.py output for Windows (the decoders outside the app: media-codec-reference.exe)')
     p.add_argument('--media-reference',help='media-codec-build.py output for Linux (reference.json: the PCM of the same decoders built for Linux)')
     a=p.parse_args();require(platform.system()=='Windows' and platform.machine().lower() in ['amd64','x86_64'],'Actual Windows x64 required')
+    # A4 (art/windows/NDK-HOST.md): with the original bionic staged (--bionic), every run of the
+    # fixture in this qualification runs its native code over the original libc.so.
+    if a.bionic:os.environ['ANDRODOS_BIONIC_LIBC']='original'
     engine=Path(a.engine).resolve();native=Path(a.native_build).resolve();framework=Path(a.framework).resolve();fixture=Path(a.fixtures).resolve();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
     result={'passed':False,'component_probe':True,'ui_verified':False,'ordinary_apk_supported':False,'windows':platform.platform(),'cases':[]}
     deferred=[]  # pixel requirements checked after the remaining runs

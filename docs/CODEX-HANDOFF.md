@@ -11,14 +11,42 @@ After `docs/STRATEGY-REVIEW-2026-12-05.md`, the owner decided to run **both**:
 The owner wants a light product with smooth app behavior and no complicated
 setup. Do not reopen the direction without the owner.
 
-## Open decision for the owner (raise it when the work reaches it)
+## Owner decision — 8 December 2026: WebView provider
 
-- **Language for the Linux syscall layer and the ELF loader:** when the
-  original-bionic work starts the Windows syscall layer (about 237 syscall
-  numbers, see art/windows/NDK-HOST.md), ask the owner whether to write it in
-  Rust (memory safety for code that parses untrusted app binaries; the ELF
-  loader could move over gradually) or keep C++. The owner asked to be
-  reminded then and has not decided (7 December 2026).
+After WebView milestone 0 (art/framework/WEBVIEW-HOST.md, spike runs
+48039918719 and 48041285406) the owner approved all recommendations:
+1. **Provider (b):** a host `WebViewFactoryProvider` over Microsoft's
+   WebView2 runtime, loaded by the original `WebViewFactory`; the framework
+   above `android.webkit` stays original. The original Android WebView (a')
+   stays the long-term faithful target; milestone 1 is shared by both.
+2. **Job change:** apps that use WebView get a job that allows a small
+   number of child processes; the engine terminates any child whose image is
+   not `msedgewebview2.exe` from the runtime folder, signed by Microsoft. No
+   capability is added to the AppContainer profile.
+3. **No runtime on the machine:** tell the user to install Microsoft's
+   Evergreen WebView2 runtime (we never ship it).
+4. **Minimum runtime version:** required; below it the user is asked to
+   update the runtime.
+
+## Owner decision — 8 December 2026: language by side of the boundary
+
+Asked before the syscall-layer work (reminder of 7 December), the owner
+approved this rule:
+- **Inside the app's AppContainer: C++.** The bionic/syscall layer and the
+  ELF loader run in the app process next to ART
+  (art/windows/NDK-HOST.md); the app's own native code runs in the same
+  address space, so the AppContainer, not this layer, is the security
+  boundary. C++ keeps one toolchain with ART and the original AOSP code.
+  Required with it: CI runs under page heap and AddressSanitizer where the
+  toolchain allows, and the existing strict Windows gates.
+- **Outside the AppContainer, code that handles requests or data coming from
+  an app (broker/controller side): new code in Rust**, each parser fuzzed in
+  CI. A memory bug there could let an app leave its sandbox. Existing C++
+  broker code is not rewritten wholesale; a component moves to Rust when it
+  is substantially reworked, or earlier if review finds risk.
+- Speed and resource use were judged equal for both languages (both compile
+  to native code without a garbage collector); the difference is safety and
+  development pace.
 
 ## Owner decisions — 6 December 2026 (third answers)
 
@@ -76,6 +104,56 @@ setup. Do not reopen the direction without the owner.
 
 ## Owner decisions and state — later on 5 December 2026
 
+- **A4 original bionic libc.so, proof of concept (8 December 2026; merged,
+  evidence checked by the reviewer from both hosts; branch
+  `ccr-c55602af-jrd5ji-bionic-libc`).** libc.so and libdl.so
+  built from pinned AOSP source (`scripts/bionic-libc-build.py`,
+  `art/framework/bionic-libc-inputs.lock.json`; NDK 30.0.16248370, Rust
+  1.83.0), exports/imports/DT_NEEDED identical to Google's prebuilt (CI
+  comparison only, never shipped). The loader rewrites every `%fs` access
+  of every ELF library to TEB slots through `%gs` (libc.so: 119 + 865 + 29,
+  0 unrewritten; safety-net restores counted, 0) and every `syscall` to a C++
+  layer (`art/windows/java/bionic_runtime.cpp`) over the guest mounts and
+  owned descriptors; unimplemented numbers return -ENOSYS and are logged.
+  Selection is explicit and logged: `ANDRODOS_BIONIC_LIBC=original|subset
+  reason=...`; the subset stays the default. The fixture's new
+  `libfixturelibc.so` runs a broad libc suite over the original libc.so in
+  every product run and must equal the same code under Google's linker64 and
+  libc.so on Linux. Full gate with all nine probes passed on Windows 2022 and
+  2025 (run 48113886704 at 73c8718), fast-lane probe 48113877984, compiler
+  48113962898. KeePassDroid also passes over the original libc in the
+  experiment (run 48113934943) but is not switched. ASan is not available
+  with the project's clang-18 for MinGW (no Windows compiler-rt ASan
+  runtime). Details and the syscall table: `art/windows/NDK-HOST.md`
+  ("Original libc.so"); evidence:
+  `docs/validation/windows-original-libc-2026-12-08.json`.
+  Merged head 19112a8 verified on both hosts: full gate run 48133433324
+  (attempt 2; attempt 1 stopped in the build on an HTTP 503 from the AOSP
+  source server), compiler 48133437697, libc probe 48133443263; the
+  reviewer read both hosts' reports (9/9 fixture runs over the original
+  libc, Markor, KeePassDroid and MetroVault in CPU and GPU mode).
+- **WebView milestone 0 (merged; spike evidence checked by the reviewer from both hosts; owner decided 8 December 2026, see below): architecture and AppContainer
+  spike** (branch -webview; runs 48039918719 at affce34 and 48041285406 at
+  e381aa4, both hosts green; `art/framework/WEBVIEW-HOST.md`,
+  `docs/validation/windows-webview2-appcontainer-spike-2026-12-08.json`).
+  Options compared: Chromium's android_webview ported to Windows, the
+  original Android WebView (same source built for Android x86_64) on the
+  engine, a host provider over Microsoft Edge WebView2, CEF. Spike (own
+  workflow `webview2-spike-windows.yml`, no existing gate touched, not the
+  engine): with the engine's AppContainer attributes reproduced, WebView2
+  (131.0.2903.86 on 2022, 158.0.4370.45 on 2025, already on the images)
+  starts, runs script, intercepts requests, keeps cookies and storage per
+  app across processes and renders (pixels checked) with no added
+  capability; all 7 of its processes run in the app's AppContainer SID with
+  the app's capabilities (Chromium's sandbox nested inside); network only
+  with internetClient; another app's SID cannot use the data. It cannot
+  start under the engine's one-process job (0x80070718); composition hosting
+  fails inside the AppContainer (0x8000FFFF), windowed hosting works.
+  Recommended: the WebView2 provider loaded by the original WebViewFactory
+  now, the original Android WebView as the long-term target. **Owner to
+  decide:** the departure from original code below android.webkit, the job
+  change (child processes for WebView apps), machines without the runtime,
+  and a Chromium build machine. Milestones 1 and 2 in progress (branch -webview2).
 - **Win.apk removed.** It belonged to a third party (israel2176) and is not part of
   this project. The manager now has its own APK verifier
   (`src/AndroDos.Core/ApkVerifier.cs`, APK Signature Scheme v2/v3, binary
@@ -238,6 +316,14 @@ setup. Do not reopen the direction without the owner.
   Found in the owner PC logs. Product runs now fail on `performReceive raw`,
   `IntentReceiverLeaked`, or a missing ANDRODOS_CLOCKS/ANDRODOS_FIRST_FRAME
   line (owner follow-ups verified in run 47816324908).
+- **A5 M3 on the main branch** (adca24a; runs 48033812453 all nine probes and
+  48033816608 compiler gate, both hosts green; checked from both hosts'
+  reports): default runs `cpu reason=no-hardware-adapter` with software
+  frames only; self-check-fail and device-lost product runs pass (clicks 1-3
+  saved); GPU window pipeline verified; JIT on in product runs; Markor,
+  KeePassDroid and MetroVault pass both their CPU and GPU (WARP) passes. The
+  owner test bundle of run 48033812453 carries `owner-gpu-auto.ps1` for the
+  Iris Xe run.
 - **A5 milestone 3: automatic GPU selection, CPU fallback, real apps on the
   GPU path** (merged from agent branch -a5-auto at 2592323; code head
   2097305: run 48026068741 all nine probes and compiler gate 48032895460,

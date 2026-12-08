@@ -67,6 +67,11 @@ on:
         required: false
         default: false
         type: boolean
+      bionic_libc_experiment:
+        description: A4 experiment - also run every real app over the original libc.so (reported in the app report, never a gate; requires app_probe)
+        required: false
+        default: false
+        type: boolean
   workflow_call:
 permissions:
   contents: read
@@ -454,6 +459,22 @@ jobs:
       - name: Compare libz.so with Google's prebuilt (CI only, never shipped)
         if: github.event_name == 'workflow_dispatch'
         run: python3 scripts/bionic-libz-compare.py --libz-build artifacts/windows-bionic/libz --cache artifacts/bionic-google-cache --work artifacts/windows-bionic-libz-compare-work
+      # A4 original libc (art/windows/NDK-HOST.md): bionic's ICU4X wrapper is Rust; Soong pins
+      # the compiler by version (RustDefaultVersion), installed here with its Android target.
+      - name: Install the Rust toolchain Soong pins for android-16 (1.83.0, x86_64-linux-android)
+        if: github.event_name == 'workflow_dispatch'
+        run: rustup toolchain install 1.83.0 --profile minimal --target x86_64-linux-android
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          path: artifacts/bionic-libc-cache
+          key: bionic-libc-originals-${{ hashFiles('art/framework/bionic-libc-inputs.lock.json') }}
+      - name: Build the original bionic libc.so and libdl.so for x86_64 Android with the NDK
+        if: github.event_name == 'workflow_dispatch'
+        run: python3 scripts/bionic-libc-build.py --cache artifacts/bionic-libc-cache --output artifacts/windows-bionic/libc --work artifacts/windows-bionic-libc-work --jobs 3
+      - name: Compare libc.so with Google's prebuilt (interface, the fixture's C library suite, rewrite coverage; CI only)
+        if: github.event_name == 'workflow_dispatch'
+        run: python3 scripts/bionic-libc-compare.py --libc-build artifacts/windows-bionic/libc --cache artifacts/bionic-google-cache --work artifacts/windows-bionic-libc-compare-work
       - name: Reject corrupted managed graphics JNI tables
         if: github.event_name == 'workflow_dispatch' && inputs.canvas_probe
         run: python3 scripts/framework-canvas-jni-tests.py --framework artifacts/windows-framework --jni artifacts/windows-framework-resource-jni/geometry-jni ${{ inputs.image_probe && '--images' || '' }} ${{ inputs.font_probe && '--fonts' || '' }}
@@ -754,7 +775,7 @@ jobs:
         run: python scripts/engine-smoke.py --engine build-engine/Release/AndroDos.Engine.exe --fixtures artifacts/engine-fixtures --arch x64 --art-dex --output artifacts/dex-engine-results
       - name: Run real third-party APKs with run-app inside AppContainer
         if: github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.app_probe
-        run: python scripts/app-windows-run.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-app-results ${{ inputs.canvas_probe && '--angle artifacts/windows-angle' || '' }}
+        run: python scripts/app-windows-run.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-app-results ${{ inputs.canvas_probe && '--angle artifacts/windows-angle' || '' }} ${{ inputs.bionic_libc_experiment && '--bionic-libc-experiment' || '' }}
       - name: Assemble the owner's PC test bundle from this qualified job (not a release)
         if: success() && github.event_name == 'workflow_dispatch' && inputs.app_probe && matrix.os == 'windows-2022'
         run: python scripts/owner/make-owner-bundle.py --engine-dir build-engine/Release --runtime artifacts/windows-java-native/runtime --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --angle artifacts/windows-angle --apps-dir artifacts/windows-app-results --app net.gsantner.markor --output artifacts/androdos-owner-test
