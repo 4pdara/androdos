@@ -160,7 +160,8 @@ Branch `ccr-c55602af-jrd5ji-bionic-libc`. The original bionic `libc.so` and
 `libdl.so`, built from AOSP source, run app native code on Windows inside the
 app's AppContainer process. The hand-written subset stays the default;
 `ANDRODOS_BIONIC_LIBC=original` selects the original (forwarded by the
-engine for `run-app`, exact values `original` and `subset` only). Every app
+engine to app processes with the resource JNI, the fixture's runs and
+`run-app`, exact values `original` and `subset` only). Every app
 process logs its choice once: `ANDRODOS_BIONIC_LIBC=original reason=requested`,
 `ANDRODOS_BIONIC_LIBC=subset reason=default` (or `reason=unrecognized-value`);
 a request for the original when `/system/lib64/libc.so`, `libdl.so` or

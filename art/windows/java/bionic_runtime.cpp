@@ -122,13 +122,20 @@ adr_bionic_switch_stack:
 namespace adr_bionic {
 namespace {
 // ------------------------------------------------------------------ logging
+void write_line(const char* text) {
+    std::fflush(stderr);
+    std::string line(text);line+='\n';
+    DWORD written=0;HANDLE err=GetStdHandle(STD_ERROR_HANDLE);
+    if(err==nullptr || err==INVALID_HANDLE_VALUE || !WriteFile(err,line.data(),static_cast<DWORD>(line.size()),&written,nullptr))
+        std::fputs(line.c_str(),stderr);
+}
 void logf(const char* format,...) {
     char line[1024];va_list ap;va_start(ap,format);std::vsnprintf(line,sizeof line,format,ap);va_end(ap);
-    std::fprintf(stderr,"%s\n",line);std::fflush(stderr);
+    write_line(line);
 }
 [[noreturn]] void die(const char* format,...) {
     char line[1024];va_list ap;va_start(ap,format);std::vsnprintf(line,sizeof line,format,ap);va_end(ap);
-    std::fprintf(stderr,"ANDRODOS_BIONIC fatal: %s\n",line);std::fflush(stderr);TerminateProcess(GetCurrentProcess(),134);
+    write_line((std::string("ANDRODOS_BIONIC fatal: ")+line).c_str());TerminateProcess(GetCurrentProcess(),134);
     for(;;)Sleep(INFINITE);
 }
 
@@ -1163,6 +1170,13 @@ void register_code(uintptr_t start,uintptr_t end) {
     g_code_start[n].store(start,std::memory_order_relaxed);g_code_end[n].store(end,std::memory_order_relaxed);g_code_count.store(n+1,std::memory_order_release);
 }
 uint64_t fs_restores(){return g_restores;}
+void log_line(const char* format,...) {
+    va_list ap;va_start(ap,format);va_list copy;va_copy(copy,ap);
+    const int n=std::vsnprintf(nullptr,0,format,copy);va_end(copy);
+    std::string line(n>0?static_cast<size_t>(n):0,'\0');
+    if(n>0)std::vsnprintf(line.data(),line.size()+1,format,ap);
+    va_end(ap);write_line(line.c_str());
+}
 
 }  // namespace adr_bionic
 

@@ -1029,16 +1029,16 @@ bool decide_libc_mode() {
         std::wstring path;
         for(const char* name:{"libc.so","libdl.so","ld-android.so"})
             if(!system_path(name,path)) {
-                std::fprintf(stderr,"ANDRODOS_BIONIC_LIBC=original reason=requested-but-not-staged missing=/system/lib64/%s\n",name);std::fflush(stderr);
+                adr_bionic::log_line("ANDRODOS_BIONIC_LIBC=original reason=requested-but-not-staged missing=/system/lib64/%s",name);
                 return fail_load(std::string("the original libc was requested (ANDRODOS_BIONIC_LIBC=original) but /system/lib64/")+name+" is not staged");
             }
         std::string error;
-        if(!adr_bionic::initialize(error)){std::fprintf(stderr,"ANDRODOS_BIONIC_LIBC=original reason=runtime-failed %s\n",error.c_str());std::fflush(stderr);return fail_load(error);}
+        if(!adr_bionic::initialize(error)){adr_bionic::log_line("ANDRODOS_BIONIC_LIBC=original reason=runtime-failed %s",error.c_str());return fail_load(error);}
         libc_mode=LibcMode::original;
-        std::fprintf(stderr,"ANDRODOS_BIONIC_LIBC=original reason=requested\n");
+        adr_bionic::log_line("ANDRODOS_BIONIC_LIBC=original reason=requested");
     } else {
         libc_mode=LibcMode::subset;
-        std::fprintf(stderr,"ANDRODOS_BIONIC_LIBC=subset reason=%s\n",requested.empty()?"default":"unrecognized-value");
+        adr_bionic::log_line("ANDRODOS_BIONIC_LIBC=subset reason=%s",requested.empty()?"default":"unrecognized-value");
     }
     std::fflush(stderr);return true;
 }
@@ -1363,10 +1363,10 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
     for(const auto& f:raw->ifuncs)*f.where=reinterpret_cast<uint64_t>(reinterpret_cast<void* (SYSV*)()>(f.resolver)())+f.addend;
     std::string stubs;for(const auto& n:raw->stubbed)if(stubs.size()<1500)stubs+=" "+n;
     if(original_mode())
-        std::fprintf(stderr,"ANDRODOS_APP_NATIVE loaded %s symbols=%zu needed=%zu libc=original fs_tp=%zu fs_canary=%zu fs_tls=%zu fs_unrewritten=%zu syscall_stubs=%zu syscall_traps=%zu ifuncs=%zu decoded=%zu eh_frame=%d stubbed=%zu%s\n",
+        adr_bionic::log_line("ANDRODOS_APP_NATIVE loaded %s symbols=%zu needed=%zu libc=original fs_tp=%zu fs_canary=%zu fs_tls=%zu fs_unrewritten=%zu syscall_stubs=%zu syscall_traps=%zu ifuncs=%zu decoded=%zu eh_frame=%d stubbed=%zu%s",
             name.c_str(),raw->symbols,raw->needed.size(),counts.tp,counts.canary,counts.tls,counts.unrewritten,counts.stubs,counts.traps,raw->ifuncs.size(),
             counts.instructions,counts.eh_frame?1:0,raw->stubbed.size(),stubs.c_str());
-    else std::fprintf(stderr,"ANDRODOS_APP_NATIVE loaded %s symbols=%zu needed=%zu canary_rewrites=%zu fs_other=%zu stubbed=%zu%s\n",name.c_str(),raw->symbols,
+    else adr_bionic::log_line("ANDRODOS_APP_NATIVE loaded %s symbols=%zu needed=%zu canary_rewrites=%zu fs_other=%zu stubbed=%zu%s",name.c_str(),raw->symbols,
         raw->needed.size(),rewritten,fs_other,raw->stubbed.size(),stubs.c_str());
     std::fflush(stderr);
     if(original_mode())adr_bionic::ensure_thread();
