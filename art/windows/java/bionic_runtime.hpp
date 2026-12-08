@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 AndroDos contributors
+// A4 (art/windows/NDK-HOST.md, "Original libc.so"): the process side of the
+// original bionic libc.so on Windows: the thread pointer in a TEB slot, the
+// Linux system call layer, threads created through clone, and the host the
+// loader glue (art/windows/bionic/androdos_ld.cpp) calls. The ELF loader
+// (app_native.cpp) uses this interface; everything here runs in the app's
+// AppContainer process, next to the app's own native code.
+#pragma once
+#include <windows.h>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+
+namespace adr_bionic {
+
+#define ADR_SYSV __attribute__((sysv_abi))
+// What the loader provides to the runtime (dlopen and friends for libdl.so), System V: the
+// glue calls them directly.
+struct LoaderHooks {
+    void* (ADR_SYSV* dlopen)(const char* name,int flags,const void* caller);
+    void* (ADR_SYSV* dlsym)(void* handle,const char* symbol,const char* version,const void* caller);
+    int (ADR_SYSV* dlclose)(void* handle);
+    char* (ADR_SYSV* dlerror)();
+    int (ADR_SYSV* dladdr)(const void* address,void* info);
+    int (ADR_SYSV* dl_iterate_phdr)(void* callback,void* data);
+};
+
+// Process setup for the original libc (TEB slots, the safety-net handler). Once per process.
+bool initialize(std::string& error);
+// TEB offsets (from %gs) of the thread pointer slot and of libc.so's TLS block slot.
+uint32_t thread_pointer_teb_offset();
+uint32_t libc_tls_teb_offset();
+// libc.so's PT_TLS image (at most 8 bytes: one TEB slot); copied into every thread's slot.
+bool set_libc_tls(const void* image,size_t filesz,size_t memsz,std::string& error);
+// The glue was loaded: its init and attach entry points (System V).
+bool start_glue(void* init,void* attach,const LoaderHooks& hooks,std::string& error);
+bool glue_started();
+// Attaches the calling thread (TCB, bionic_tls, pthread_internal_t) if it has no thread pointer yet.
+void ensure_thread();
+// The assembler entry every syscall stub calls (System V context, number in eax).
+void* syscall_entry();
+// Executable ranges of rewritten ELF code (the safety net only restores the FS base there).
+void register_code(uintptr_t start,uintptr_t end);
+// Counters for the load log.
+uint64_t fs_restores();
+// One log line (a newline is added) written to stderr with a single write, so a
+// line other threads print at the same time (Java's System.err) cannot split it.
+void log_line(const char* format,...) __attribute__((format(printf,1,2)));
+
+}  // namespace adr_bionic

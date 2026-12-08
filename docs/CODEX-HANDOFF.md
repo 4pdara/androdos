@@ -104,9 +104,9 @@ approved this rule:
 
 ## Owner decisions and state — later on 5 December 2026
 
-- **WebView milestones 1 and 2 (draft for merge; branch -webview2;
-  runs 48111831395 all nine probes and 48111836503 compiler at f1b0213, both hosts green;
-  `art/framework/WEBVIEW-HOST.md`, `docs/validation/windows-webview-provider-2026-12-08.json`).**
+- **WebView milestones 1 and 2 (draft for merge; branch -webview2, merged
+  with main at bbfe682; runs: see `art/framework/WEBVIEW-HOST.md`
+  "Evidence" and `docs/validation/windows-webview-provider-2026-12-08.json`).**
   Provider (b) over Microsoft Edge WebView2 as the owner decided. Milestone 1:
   FEATURE_WEBVIEW, the provider package `com.androdos.webview` preinstalled in
   the runtime's /system, the `webviewupdate` service, the original
@@ -114,10 +114,11 @@ approved this rule:
   registerResourcePaths, WebViewLibraryLoader natives), call log and caller
   chain from the fixture's `new WebView(this)` to `create(WebViewDelegate)`
   required. Milestone 2: one WebView2 environment per app (profile in the
-  app's data dir), windowed controller in the activity window at the view's
-  place, loads, evaluateJavascript, addJavascriptInterface (JavaBridge
-  thread), WebViewClient/WebChromeClient basics, shouldInterceptRequest for
-  assets and content://, CookieManager, WebSettings, `; wv` user agent,
+  app's data dir), started when a WebView is first shown (or CookieManager
+  used), windowed controller in the activity window at the view's place,
+  loads, evaluateJavascript, addJavascriptInterface (JavaBridge thread),
+  WebViewClient/WebChromeClient basics, shouldInterceptRequest for assets and
+  content://, CookieManager, WebSettings, `; wv` user agent,
   X-Requested-With, back/forward. Engine (`engine/src/webview_job.cpp`, C++:
   no app data parsed): the run-app job widens from 1 to 16 processes only
   when the app asks and only for the Authenticode-verified
@@ -127,15 +128,38 @@ approved this rule:
   `ANDRODOS_WEBVIEW=unavailable reason=...` and a placeholder; CI updates
   windows-2022's 131 runtime with Microsoft's signed bootstrapper. 6 JNI
   natives added (all MAKE_JNI_*). Markor constructs a WebView in
-  ApplicationObject.onCreate (marked `uses_webview`; job widens, no WebView2
-  process starts); KeePassDroid and MetroVault keep one process. Docs commit
-  203505c: 48120633950 (2022 green) and 48128340945 (2025 green), compiler
-  48120639897 green. Open before merge: four intermittent GPU-path crashes
-  in Skia (RenderThread) in about 60 GPU app runs (three Markor, one
-  KeePassDroid, which has no WebView; 2025 and 2022), not explained; and one
-  "Click not shown" of the resource fixture's product run on 2025
-  (48120633950). Known gaps listed in the design note.
-- **WebView milestone 0 (merged; spike evidence checked by the reviewer from both hosts, owner decision pending): architecture and AppContainer
+  ApplicationObject.onCreate and never shows it: since WebView2 starts only
+  for a shown view, all three real apps keep the one-process job (required).
+  Known gaps listed in the design note.
+- **A4 original bionic libc.so, proof of concept (8 December 2026; merged,
+  evidence checked by the reviewer from both hosts; branch
+  `ccr-c55602af-jrd5ji-bionic-libc`).** libc.so and libdl.so
+  built from pinned AOSP source (`scripts/bionic-libc-build.py`,
+  `art/framework/bionic-libc-inputs.lock.json`; NDK 30.0.16248370, Rust
+  1.83.0), exports/imports/DT_NEEDED identical to Google's prebuilt (CI
+  comparison only, never shipped). The loader rewrites every `%fs` access
+  of every ELF library to TEB slots through `%gs` (libc.so: 119 + 865 + 29,
+  0 unrewritten; safety-net restores counted, 0) and every `syscall` to a C++
+  layer (`art/windows/java/bionic_runtime.cpp`) over the guest mounts and
+  owned descriptors; unimplemented numbers return -ENOSYS and are logged.
+  Selection is explicit and logged: `ANDRODOS_BIONIC_LIBC=original|subset
+  reason=...`; the subset stays the default. The fixture's new
+  `libfixturelibc.so` runs a broad libc suite over the original libc.so in
+  every product run and must equal the same code under Google's linker64 and
+  libc.so on Linux. Full gate with all nine probes passed on Windows 2022 and
+  2025 (run 48113886704 at 73c8718), fast-lane probe 48113877984, compiler
+  48113962898. KeePassDroid also passes over the original libc in the
+  experiment (run 48113934943) but is not switched. ASan is not available
+  with the project's clang-18 for MinGW (no Windows compiler-rt ASan
+  runtime). Details and the syscall table: `art/windows/NDK-HOST.md`
+  ("Original libc.so"); evidence:
+  `docs/validation/windows-original-libc-2026-12-08.json`.
+  Merged head 19112a8 verified on both hosts: full gate run 48133433324
+  (attempt 2; attempt 1 stopped in the build on an HTTP 503 from the AOSP
+  source server), compiler 48133437697, libc probe 48133443263; the
+  reviewer read both hosts' reports (9/9 fixture runs over the original
+  libc, Markor, KeePassDroid and MetroVault in CPU and GPU mode).
+- **WebView milestone 0 (merged; spike evidence checked by the reviewer from both hosts; owner decided 8 December 2026, see below): architecture and AppContainer
   spike** (branch -webview; runs 48039918719 at affce34 and 48041285406 at
   e381aa4, both hosts green; `art/framework/WEBVIEW-HOST.md`,
   `docs/validation/windows-webview2-appcontainer-spike-2026-12-08.json`).
@@ -156,7 +180,7 @@ approved this rule:
   now, the original Android WebView as the long-term target. **Owner to
   decide:** the departure from original code below android.webkit, the job
   change (child processes for WebView apps), machines without the runtime,
-  and a Chromium build machine. Milestone 1 not started (waits for that).
+  and a Chromium build machine. Milestones 1 and 2 in progress (branch -webview2).
 - **Win.apk removed.** It belonged to a third party (israel2176) and is not part of
   this project. The manager now has its own APK verifier
   (`src/AndroDos.Core/ApkVerifier.cs`, APK Signature Scheme v2/v3, binary

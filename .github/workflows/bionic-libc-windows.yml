@@ -1,0 +1,83 @@
+name: Original bionic libc on Windows (A4 probe)
+# A4 (art/windows/NDK-HOST.md, "Original libc.so"): builds the original libc.so
+# from pinned AOSP source, compares it with Google's on Linux, and runs the ELF
+# loader and the bionic runtime outside ART on Windows 2022 and 2025 (normally
+# and under full page heap). The product evidence is the fixture's product run
+# in art-dex-windows.yml; this is the quick check of the same code.
+on:
+  workflow_dispatch:
+  push:
+    branches: [ccr-c55602af-jrd5ji-bionic-libc]
+    paths: ['art/windows/java/app_native.cpp', 'art/windows/java/bionic_runtime.*', 'art/windows/java/x86_decode.hpp', 'art/windows/java/elf_rewrite.hpp',
+            'art/windows/bionic/**', 'art/framework/bionic-libc-inputs.lock.json', 'scripts/bionic-libc-*.py', 'scripts/bionic-rewrite-coverage.py',
+            'tests/bionic/**', 'samples/art-resource/jni/fixturelibc.c', '.github/workflows/bionic-libc-windows.yml']
+permissions:
+  contents: read
+  actions: read
+env:
+  PYTHONUTF8: '1'
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Install the project's MinGW/LLVM toolchain
+        run: |
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends g++-mingw-w64-x86-64-posix clang-18 lld-18 llvm-18
+      - name: Install the Rust toolchain Soong pins for android-16 (1.83.0, x86_64-linux-android)
+        run: rustup toolchain install 1.83.0 --profile minimal --target x86_64-linux-android
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: artifacts/bionic-libc-cache
+          key: bionic-libc-originals-${{ hashFiles('art/framework/bionic-libc-inputs.lock.json') }}
+      - name: Build the original bionic libc.so and libdl.so for x86_64 Android with the NDK
+        run: python3 scripts/bionic-libc-build.py --cache artifacts/bionic-libc-cache --output artifacts/bionic-libc --work artifacts/bionic-libc-work --jobs 4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: artifacts/bionic-google-cache
+          key: bionic-google-reference-${{ hashFiles('art/framework/bionic-google-reference.lock.json') }}
+      - name: Compare libc.so with Google's prebuilt (CI only, never shipped)
+        run: python3 scripts/bionic-libc-compare.py --libc-build artifacts/bionic-libc --cache artifacts/bionic-google-cache --work artifacts/bionic-libc-compare-work
+      - name: Build the Windows probe (loader and bionic runtime outside ART)
+        run: python3 scripts/bionic-libc-probe.py build --libc-build artifacts/bionic-libc --output artifacts/bionic-libc-probe --cxx clang++-18
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: bionic-libc-build
+          path: |
+            artifacts/bionic-libc/report.json
+            artifacts/bionic-libc/google-comparison.json
+            artifacts/bionic-libc/rewrite-coverage.json
+            artifacts/bionic-libc/libc-suite-google.txt
+            artifacts/bionic-libc/readelf-*.txt
+            artifacts/bionic-libc/*.so
+            artifacts/bionic-libc/licenses
+            artifacts/bionic-libc-work/**/*.log
+            artifacts/bionic-libc-probe
+  windows:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: bionic-libc-build
+          path: artifacts
+      - name: Run the probe (normally and under full page heap)
+        run: python scripts/bionic-libc-probe.py run --probe artifacts/bionic-libc-probe --output artifacts/bionic-libc-probe-results
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: bionic-libc-probe-${{ matrix.os }}
+          path: artifacts/bionic-libc-probe-results

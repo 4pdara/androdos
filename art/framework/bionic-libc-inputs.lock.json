@@ -1,0 +1,716 @@
+{
+  "schema": 1,
+  "purpose": "Original bionic libc.so and libdl.so for x86_64 Android, rebuilt from AOSP source (tag android-16.0.0_r1) with the official NDK clang and Soong's flags, so the AndroDos ELF loader can run app native libraries over the original C library (A4, art/windows/NDK-HOST.md). bionic is BSD/Apache-2.0 (NOTICE); scudo, gwp_asan, llvm-libc and LLVM libunwind are Apache-2.0 with LLVM exceptions; the ICU4X crates are Unicode-3.0. A source snapshot is not build or runtime proof.",
+  "tag": "android-16.0.0_r1",
+  "modules": [
+    "libc",
+    "libdl"
+  ],
+  "toolchain": {
+    "ndk_revision": "30.0.16248370",
+    "why": "The NDK of the original libm.so and libz.so: the compiler changes the code, so another one is a deliberate change that updates this pin and the output hashes."
+  },
+  "rust": {
+    "version": "1.83.0",
+    "commit_hash": "90b35a6239c3d8bdabc530a6a0816f7ff89a0aaf",
+    "target": "x86_64-linux-android",
+    "why": "Soong's RustDefaultVersion (build/soong/rust/config/global.go) for android-16; the upstream release of that version with its x86_64-linux-android standard library."
+  },
+  "outputs": {
+    "libc.so": {
+      "sha256": "4d86d48f2195a51721cd12b39cac1ff1075e61316c11e9423b9e2cf0a5ec2cb9",
+      "bytes": 1513488
+    },
+    "libdl.so": {
+      "sha256": "61cf5e59d2870865977982c979821724401d3760f0118b6fa3a1a00a862f8689",
+      "bytes": 17640
+    },
+    "ld-android.so": {
+      "sha256": "a3b2ae155abc232ade209a5c7df1946c566e1004c3596098d65a024c0174f4a8",
+      "bytes": 15128,
+      "note": "the AndroDos loader glue (art/windows/bionic/androdos_ld.cpp), not AOSP code"
+    }
+  },
+  "licenses": [
+    {
+      "component": "bionic libc",
+      "license_text": "bionic/libc/NOTICE",
+      "file": "bionic-libc-NOTICE"
+    },
+    {
+      "component": "bionic libdl",
+      "license_text": "bionic/libdl/NOTICE",
+      "file": "bionic-libdl-NOTICE"
+    },
+    {
+      "component": "scudo",
+      "license_text": "external/scudo/LICENSE.TXT",
+      "file": "scudo-LICENSE.TXT"
+    },
+    {
+      "component": "gwp_asan",
+      "license_text": "external/gwp_asan/LICENSE.TXT",
+      "file": "gwp_asan-LICENSE.TXT"
+    },
+    {
+      "component": "llvm-libc",
+      "license_text": "external/llvm-libc/LICENSE",
+      "file": "llvm-libc-LICENSE"
+    },
+    {
+      "component": "ICU4X (icu_properties)",
+      "license_text": "external/rust/android-crates-io/crates/icu_properties/LICENSE",
+      "file": "icu4x-LICENSE"
+    }
+  ],
+  "release_flags": [
+    "build/release/flag_declarations/RELEASE_LARGE_SYSTEM_PROPERTY_NODE.textproto"
+  ],
+  "blueprints": [
+    "bionic/libc/Android.bp",
+    "bionic/libc/async_safe/Android.bp",
+    "bionic/libc/system_properties/Android.bp",
+    "bionic/libdl/Android.bp",
+    "bionic/linker/Android.bp",
+    "bionic/libm/Android.bp",
+    "external/scudo/Android.bp",
+    "external/gwp_asan/Android.bp",
+    "external/llvm-libc/Android.bp",
+    "external/arm-optimized-routines/Android.bp",
+    "system/core/property_service/libpropertyinfoparser/Android.bp",
+    "system/core/libcutils/Android.bp",
+    "system/logging/liblog/Android.bp",
+    "external/rust/android-crates-io/crates/icu_casemap/Android.bp",
+    "external/rust/android-crates-io/crates/icu_collections/Android.bp",
+    "external/rust/android-crates-io/crates/icu_properties/Android.bp",
+    "external/rust/android-crates-io/crates/icu_locale_core/Android.bp",
+    "external/rust/android-crates-io/crates/icu_provider/Android.bp",
+    "external/rust/android-crates-io/crates/potential_utf/Android.bp",
+    "external/rust/android-crates-io/crates/icu_casemap_data/Android.bp",
+    "external/rust/android-crates-io/crates/zerovec/Android.bp",
+    "external/rust/android-crates-io/crates/displaydoc/Android.bp",
+    "external/rust/android-crates-io/crates/writeable/Android.bp",
+    "external/rust/android-crates-io/crates/yoke/Android.bp",
+    "external/rust/android-crates-io/crates/zerofrom/Android.bp",
+    "external/rust/android-crates-io/crates/unicode-bidi/Android.bp",
+    "external/rust/android-crates-io/crates/icu_properties_data/Android.bp",
+    "external/rust/android-crates-io/crates/zerotrie/Android.bp",
+    "external/rust/android-crates-io/crates/tinystr/Android.bp",
+    "external/rust/android-crates-io/crates/litemap/Android.bp",
+    "external/rust/android-crates-io/crates/stable_deref_trait/Android.bp",
+    "external/rust/android-crates-io/crates/serde/Android.bp",
+    "external/rust/android-crates-io/crates/icu_provider_baked/Android.bp",
+    "external/rust/android-crates-io/crates/zerovec-derive/Android.bp",
+    "external/rust/android-crates-io/crates/proc-macro2/Android.bp",
+    "external/rust/android-crates-io/crates/quote/Android.bp",
+    "external/rust/android-crates-io/crates/syn/Android.bp",
+    "external/rust/android-crates-io/crates/yoke-derive/Android.bp",
+    "external/rust/android-crates-io/crates/zerofrom-derive/Android.bp",
+    "external/rust/android-crates-io/crates/serde_test/Android.bp",
+    "external/rust/android-crates-io/crates/serde_derive/Android.bp",
+    "external/rust/android-crates-io/crates/unicode-ident/Android.bp",
+    "external/rust/android-crates-io/crates/synstructure/Android.bp"
+  ],
+  "archives": [
+    {
+      "project": "platform/bionic",
+      "commit": "09a271af557444c9a6b3f3146d6d474156fd6cdb",
+      "subdirectory": "libc",
+      "url": "https://android.googlesource.com/platform/bionic/+archive/09a271af557444c9a6b3f3146d6d474156fd6cdb/libc.tar.gz",
+      "tree_sha256": "c04888f5b13bef780ade730463132b71688203e411058ee53b03541e7a91bbb4",
+      "destination": "bionic/libc",
+      "archive": "bionic-libc.tar.gz",
+      "observed_archive_sha256": "ddc15e431198a07282e87f2dd4288d87c7cf6a43485dbcab16a0c600f7bdc703",
+      "max_archive_bytes": 4194304
+    },
+    {
+      "project": "platform/bionic",
+      "commit": "09a271af557444c9a6b3f3146d6d474156fd6cdb",
+      "subdirectory": "libdl",
+      "url": "https://android.googlesource.com/platform/bionic/+archive/09a271af557444c9a6b3f3146d6d474156fd6cdb/libdl.tar.gz",
+      "tree_sha256": "5330916599fe9a81eca2c7a38d211637d568577434bde7250faac8ea1ca7733c",
+      "destination": "bionic/libdl",
+      "archive": "bionic-libdl.tar.gz",
+      "observed_archive_sha256": "02ad31f77912107ce555f92d7dc1112fa75f6d82ed58ef3b255cca3da413ed04",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/bionic",
+      "commit": "09a271af557444c9a6b3f3146d6d474156fd6cdb",
+      "subdirectory": "libstdc++",
+      "url": "https://android.googlesource.com/platform/bionic/+archive/09a271af557444c9a6b3f3146d6d474156fd6cdb/libstdc++.tar.gz",
+      "tree_sha256": "59dd3c0eace07f0549e9eb91988aa612128fa3873d85dc6d3f2129700cc1976b",
+      "destination": "bionic/libstdc++",
+      "archive": "bionic-libstdc++.tar.gz",
+      "observed_archive_sha256": "bcf55f26a161abd06af6e74b1ec9c3778f945ba5a48c6831bc8ca8f3f92ff481",
+      "max_archive_bytes": 1048576,
+      "why": "include_dirs of libc_bionic and libsystemproperties"
+    },
+    {
+      "project": "platform/external/scudo",
+      "commit": "e3a9ec51431e8a7afdba4004c3e4fde3d0ca8544",
+      "subdirectory": "",
+      "url": "https://android.googlesource.com/platform/external/scudo/+archive/e3a9ec51431e8a7afdba4004c3e4fde3d0ca8544.tar.gz",
+      "tree_sha256": "2421f20ddf0ccd50bba4960cede3bffc5554ef179bed41cd14c640570a5df949",
+      "destination": "external/scudo",
+      "archive": "scudo.tar.gz",
+      "observed_archive_sha256": "f4a1aaecd855e003cc66c2dc37a138681be93d93b43cc48f2d904774f8f88e1d",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/external/gwp_asan",
+      "commit": "72d9d3ad94f4a850dbfe7b950b8b6116b1c1fd6b",
+      "subdirectory": "",
+      "url": "https://android.googlesource.com/platform/external/gwp_asan/+archive/72d9d3ad94f4a850dbfe7b950b8b6116b1c1fd6b.tar.gz",
+      "tree_sha256": "5cafc1fdfa42b604a5c86f0953d2f11ea39b8cf597315c351122c37b26c34d08",
+      "destination": "external/gwp_asan",
+      "archive": "gwp_asan.tar.gz",
+      "observed_archive_sha256": "7cb2ac9e7fbc4ae46df678c73bab5628e65b4e4fbead4f484a23de884525de49",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/external/llvm-libc",
+      "commit": "549bb629f8325dc9f5221bb16a3de908a753c304",
+      "subdirectory": "",
+      "url": "https://android.googlesource.com/platform/external/llvm-libc/+archive/549bb629f8325dc9f5221bb16a3de908a753c304.tar.gz",
+      "tree_sha256": "c91f9c4d7c2cf96c05bc9d1166a4ea868748a80551c2d6e4a5383604a2d63694",
+      "destination": "external/llvm-libc",
+      "archive": "llvm-libc.tar.gz",
+      "observed_archive_sha256": "10bee0893860024a10e9a294975b55f103c54cbca6d27617ad67b506bf5e76d0",
+      "max_archive_bytes": 16777216
+    },
+    {
+      "project": "platform/system/core",
+      "commit": "68be0c2c0006a0740d0b1809abe4717308f90d15",
+      "subdirectory": "libcutils/include",
+      "url": "https://android.googlesource.com/platform/system/core/+archive/68be0c2c0006a0740d0b1809abe4717308f90d15/libcutils/include.tar.gz",
+      "tree_sha256": "34fa430e87fcd5a09c00ab908e89ece81774a804202f04674edd73eed4234c0d",
+      "destination": "system/core/libcutils/include",
+      "archive": "core-libcutils-include.tar.gz",
+      "observed_archive_sha256": "9c0807976b3c7aade2279d06c21a014e270dece738144df7d90b175d0834b8b8",
+      "max_archive_bytes": 1048576,
+      "why": "android_filesystem_config.h (libc_defaults include_dirs, generated_android_ids)"
+    },
+    {
+      "project": "platform/system/core",
+      "commit": "68be0c2c0006a0740d0b1809abe4717308f90d15",
+      "subdirectory": "property_service/libpropertyinfoparser",
+      "url": "https://android.googlesource.com/platform/system/core/+archive/68be0c2c0006a0740d0b1809abe4717308f90d15/property_service/libpropertyinfoparser.tar.gz",
+      "tree_sha256": "9eac7997b3f8acaa92558c59a3445c38dbcf51e6670dc742a42511f9372539c9",
+      "destination": "system/core/property_service/libpropertyinfoparser",
+      "archive": "core-property_service-libpropertyinfoparser.tar.gz",
+      "observed_archive_sha256": "43ecf9560f3fef39fcc915a25b11819257bdbe243d190dd8d7ccfc44f23fce77",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/system/logging",
+      "commit": "d78b713380007d3c0dde14712cbcbec27f491ad9",
+      "subdirectory": "liblog/include",
+      "url": "https://android.googlesource.com/platform/system/logging/+archive/d78b713380007d3c0dde14712cbcbec27f491ad9/liblog/include.tar.gz",
+      "tree_sha256": "d8241d98f2b803bedb8dd36d8b2bf840d8f4ca383920e06fbd244f7cce3f90d2",
+      "destination": "system/logging/liblog/include",
+      "archive": "logging-liblog-include.tar.gz",
+      "observed_archive_sha256": "f0b3196060485214ccf3ceda1ebcf20ce5100da0bb0a6113e716b63a836f659d",
+      "max_archive_bytes": 1048576,
+      "why": "liblog_headers (async_safe)"
+    },
+    {
+      "project": "platform/external/rust/android-crates-io",
+      "commit": "c991cad10330f37e93d82926bd6dae7f4f6647f6",
+      "subdirectory": "crates/icu_casemap",
+      "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+archive/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/icu_casemap.tar.gz",
+      "tree_sha256": "0365967228a0cf4489a86fc570945299413ae79299739ccfcf6e87dcb8b75705",
+      "destination": "external/rust/android-crates-io/crates/icu_casemap",
+      "archive": "android-crates-io-crates-icu_casemap.tar.gz",
+      "observed_archive_sha256": "caad7d62b3ca5b7ae43cdde60260e83f04fd78791b008d0f92e5eec587bf30d8",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/external/rust/android-crates-io",
+      "commit": "c991cad10330f37e93d82926bd6dae7f4f6647f6",
+      "subdirectory": "crates/icu_collections",
+      "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+archive/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/icu_collections.tar.gz",
+      "tree_sha256": "62593e081d3c240b097ec1a7908b2bcda47f7d67b5806751807ded125d294ff3",
+      "destination": "external/rust/android-crates-io/crates/icu_collections",
+      "archive": "android-crates-io-crates-icu_collections.tar.gz",
+      "observed_archive_sha256": "0ed10e5d68b01535ab1941844995830f64a73f5cef864523d4c81d591996dba1",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/external/rust/android-crates-io",
+      "commit": "c991cad10330f37e93d82926bd6dae7f4f6647f6",
+      "subdirectory": "crates/icu_properties",
+      "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+archive/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/icu_properties.tar.gz",
+      "tree_sha256": "03d14fb5e753de68e4a17e6d5cd5de060ea8f1023b964a0cf78e71835d3778a0",
+      "destination": "external/rust/android-crates-io/crates/icu_properties",
+      "archive": "android-crates-io-crates-icu_properties.tar.gz",
+      "observed_archive_sha256": "488368e372d314ad31c65654dde289cb9e052facc127147b562c8869c7aba7df",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/external/rust/android-crates-io",
+      "commit": "c991cad10330f37e93d82926bd6dae7f4f6647f6",
+      "subdirectory": "crates/icu_locale_core",
+      "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+archive/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/icu_locale_core.tar.gz",
+      "tree_sha256": "56a0f92b207fff25eac6ecdb0040f8814ab4b81e6827da9ee4ad1303122a5ba2",
+      "destination": "external/rust/android-crates-io/crates/icu_locale_core",
+      "archive": "android-crates-io-crates-icu_locale_core.tar.gz",
+      "observed_archive_sha256": "4ba0074610e8cb24aa9a448b1f83000aba98a0d92e32b099bf95866ca0c5f5da",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/external/rust/android-crates-io",
+      "commit": "c991cad10330f37e93d82926bd6dae7f4f6647f6",
+      "subdirectory": "crates/icu_provider",
+      "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+archive/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/icu_provider.tar.gz",
+      "tree_sha256": "3cfec9cb1918fceb4429dc03c163b6cbb44153ec2df52f90dfb9a7af1b944c93",
+      "destination": "external/rust/android-crates-io/crates/icu_provider",
+      "archive": "android-crates-io-crates-icu_provider.tar.gz",
+      "observed_archive_sha256": "9ae1828947b501d04b45fd6b2e750d8152cf46fc8b33c55338c51c677f8aeb39",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/external/rust/android-crates-io",
+      "commit": "c991cad10330f37e93d82926bd6dae7f4f6647f6",
+      "subdirectory": "crates/potential_utf",
+      "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+archive/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/potential_utf.tar.gz",
+      "tree_sha256": "378f09e9f6363279e98716b44e021c36bb8300a9815e3311c0b65eb3dd6e3edb",
+      "destination": "external/rust/android-crates-io/crates/potential_utf",
+      "archive": "android-crates-io-crates-potential_utf.tar.gz",
+      "observed_archive_sha256": "380b0a7f752d064915c1d5b6fc3e0e0ee823e49c545b53c66f6c99c5aa11f48a",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/external/rust/android-crates-io",
+      "commit": "c991cad10330f37e93d82926bd6dae7f4f6647f6",
+      "subdirectory": "crates/icu_casemap_data",
+      "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+archive/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/icu_casemap_data.tar.gz",
+      "tree_sha256": "b1550b08fa860d3cbcb673216226ab667057049b14cfea1d6e6abe6296d748d2",
+      "destination": "external/rust/android-crates-io/crates/icu_casemap_data",
+      "archive": "android-crates-io-crates-icu_casemap_data.tar.gz",
+      "observed_archive_sha256": "2cdf670123e3835ddd38c711be2c293058b8e1a21f5f49b8e1ce75085f5c863a",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/external/rust/android-crates-io",
+      "commit": "c991cad10330f37e93d82926bd6dae7f4f6647f6",
+      "subdirectory": "crates/zerovec",
+      "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+archive/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/zerovec.tar.gz",
+      "tree_sha256": "c1e57ec805fa01b165c90a6b508c0016da9b0406b190d0af5674320adbdea115",
+      "destination": "external/rust/android-crates-io/crates/zerovec",
+      "archive": "android-crates-io-crates-zerovec.tar.gz",
+      "observed_archive_sha256": "bbd230b8b0336e3b8e0ba81d575a2dfd8bd035cbf2abf342456ab5bd0ef30a27",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/external/rust/android-crates-io",
+      "commit": "c991cad10330f37e93d82926bd6dae7f4f6647f6",
+      "subdirectory": "crates/displaydoc",
+      "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+archive/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/displaydoc.tar.gz",
+      "tree_sha256": "b402a36bc64dcc20eba0af3f6da177c1a50a412b6b683c0077c910022a26fd31",
+      "destination": "external/rust/android-crates-io/crates/displaydoc",
+      "archive": "android-crates-io-crates-displaydoc.tar.gz",
+      "observed_archive_sha256": "a6d45cf3e04564b568a5e943c0606a47dcfc22dcce0a99a555fb34e51a0d0535",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/external/rust/android-crates-io",
+      "commit": "c991cad10330f37e93d82926bd6dae7f4f6647f6",
+      "subdirectory": "crates/writeable",
+      "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+archive/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/writeable.tar.gz",
+      "tree_sha256": "0e0ba2bdcc7433d7eece3e6615e3eabff770aa49d0319d6aa1d4e97a573e99ec",
+      "destination": "external/rust/android-crates-io/crates/writeable",
+      "archive": "android-crates-io-crates-writeable.tar.gz",
+      "observed_archive_sha256": "cec0883ef714610c1155c03aebffe431887152fbae5d036a6fa936558628c43f",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/external/rust/android-crates-io",
+      "commit": "c991cad10330f37e93d82926bd6dae7f4f6647f6",
+      "subdirectory": "crates/yoke",
+      "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+archive/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/yoke.tar.gz",
+      "tree_sha256": "b352621942d7716d65ef724225e8e31fa37e57cee167c671e40861e3fec1f281",
+      "destination": "external/rust/android-crates-io/crates/yoke",
+      "archive": "android-crates-io-crates-yoke.tar.gz",
+      "observed_archive_sha256": "baae3dce415859bdfc00df1c909cb4b2dc2ffd694c654d60eff826c2b09c48e1",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/external/rust/android-crates-io",
+      "commit": "c991cad10330f37e93d82926bd6dae7f4f6647f6",
+      "subdirectory": "crates/zerofrom",
+      "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+archive/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/zerofrom.tar.gz",
+      "tree_sha256": "5690c9f400a9fc010f43df2110bd3412c2e9f75bc8b637858dbaa2d49e1d140f",
+      "destination": "external/rust/android-crates-io/crates/zerofrom",
+      "archive": "android-crates-io-crates-zerofrom.tar.gz",
+      "observed_archive_sha256": "425cd630e61c4832da6f6c0cc0c5fb8c6656d97a8f4e24843283b6b816cb975b",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/external/rust/android-crates-io",
+      "commit": "c991cad10330f37e93d82926bd6dae7f4f6647f6",
+      "subdirectory": "crates/unicode-bidi",
+      "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+archive/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/unicode-bidi.tar.gz",
+      "tree_sha256": "599290d190cdaeabc58da27ad5e8f56daa90edfd2a1d1ec9321c5f2a20ee9b55",
+      "destination": "external/rust/android-crates-io/crates/unicode-bidi",
+      "archive": "android-crates-io-crates-unicode-bidi.tar.gz",
+      "observed_archive_sha256": "88903b6b9619df0fe33e46c64621b2864a13647ae5009e50c75baba3550e6cc1",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/external/rust/android-crates-io",
+      "commit": "c991cad10330f37e93d82926bd6dae7f4f6647f6",
+      "subdirectory": "crates/icu_properties_data",
+      "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+archive/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/icu_properties_data.tar.gz",
+      "tree_sha256": "f39cfddc68ab330301bac997b1d603adcbcbf09b206fe6d58fbd21e0b41f1f5e",
+      "destination": "external/rust/android-crates-io/crates/icu_properties_data",
+      "archive": "android-crates-io-crates-icu_properties_data.tar.gz",
+      "observed_archive_sha256": "816ec735475ba33970fa7082a068b31118b734b4d5ded7bd53a5d638783c5d7c",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/external/rust/android-crates-io",
+      "commit": "c991cad10330f37e93d82926bd6dae7f4f6647f6",
+      "subdirectory": "crates/zerotrie",
+      "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+archive/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/zerotrie.tar.gz",
+      "tree_sha256": "a908a8c7332579b2263f03f7b953cb5cd71b7233a04cd5be8e1d4ac00d9026e6",
+      "destination": "external/rust/android-crates-io/crates/zerotrie",
+      "archive": "android-crates-io-crates-zerotrie.tar.gz",
+      "observed_archive_sha256": "12c0dd54c50e4ba81acd89267b7a4f808813aec6f537ca3ab0fcf3bb0718ff64",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/external/rust/android-crates-io",
+      "commit": "c991cad10330f37e93d82926bd6dae7f4f6647f6",
+      "subdirectory": "crates/tinystr",
+      "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+archive/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/tinystr.tar.gz",
+      "tree_sha256": "d0a72e8a5bcedde52b148fb3d639bcc73e548b09539c88dd144c153aa3826e13",
+      "destination": "external/rust/android-crates-io/crates/tinystr",
+      "archive": "android-crates-io-crates-tinystr.tar.gz",
+      "observed_archive_sha256": "61bb2de4baeb4e2d5ce4233834e51c8f50f4d6b13a4b475c4ca401d6b353082e",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/external/rust/android-crates-io",
+      "commit": "c991cad10330f37e93d82926bd6dae7f4f6647f6",
+      "subdirectory": "crates/litemap",
+      "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+archive/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/litemap.tar.gz",
+      "tree_sha256": "ae56f77fd61d3a71faed7217e744f1249819870375ba45d542118016e677598f",
+      "destination": "external/rust/android-crates-io/crates/litemap",
+      "archive": "android-crates-io-crates-litemap.tar.gz",
+      "observed_archive_sha256": "b5f92662fab76358f15d8150208980b6b839810ac773ca600b197d65e8f3ff9d",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/external/rust/android-crates-io",
+      "commit": "c991cad10330f37e93d82926bd6dae7f4f6647f6",
+      "subdirectory": "crates/stable_deref_trait",
+      "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+archive/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/stable_deref_trait.tar.gz",
+      "tree_sha256": "137513994d9a281a8ff9f8e844a9bf3993adb05b0bdd4bfe0213ea78b74e6508",
+      "destination": "external/rust/android-crates-io/crates/stable_deref_trait",
+      "archive": "android-crates-io-crates-stable_deref_trait.tar.gz",
+      "observed_archive_sha256": "41febc36a89b75ef5621052ebd4a9b616294d16967cdd0e310d51e1245f784d0",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/external/rust/android-crates-io",
+      "commit": "c991cad10330f37e93d82926bd6dae7f4f6647f6",
+      "subdirectory": "crates/serde",
+      "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+archive/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/serde.tar.gz",
+      "tree_sha256": "3e4f20590ba3fd4d784077860b5746a71e10e9fcf357500ed7eec289a27d72cd",
+      "destination": "external/rust/android-crates-io/crates/serde",
+      "archive": "android-crates-io-crates-serde.tar.gz",
+      "observed_archive_sha256": "7de00861b9dbac67fcec9e7a83730c919170fca7339ca3bdc546aa3e55e65e89",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/external/rust/android-crates-io",
+      "commit": "c991cad10330f37e93d82926bd6dae7f4f6647f6",
+      "subdirectory": "crates/icu_provider_baked",
+      "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+archive/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/icu_provider_baked.tar.gz",
+      "tree_sha256": "5255b8748c37cfda444666a501d278a6c59ab2cfe812d95594c8b865078f1772",
+      "destination": "external/rust/android-crates-io/crates/icu_provider_baked",
+      "archive": "android-crates-io-crates-icu_provider_baked.tar.gz",
+      "observed_archive_sha256": "421131320b2a60ca7886d43d61473e892bd383beaee16f777b296023de93f339",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/external/rust/android-crates-io",
+      "commit": "c991cad10330f37e93d82926bd6dae7f4f6647f6",
+      "subdirectory": "crates/zerovec-derive",
+      "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+archive/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/zerovec-derive.tar.gz",
+      "tree_sha256": "5c9d111b2cd9f6ab2b5527a424cdfae2bd658a4b3b8ab3d5e90b3a587632f108",
+      "destination": "external/rust/android-crates-io/crates/zerovec-derive",
+      "archive": "android-crates-io-crates-zerovec-derive.tar.gz",
+      "observed_archive_sha256": "a8ac34547514f2a15adb6a8595b41e7f8ab3aff7f879247d017edab93269b82e",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/external/rust/android-crates-io",
+      "commit": "c991cad10330f37e93d82926bd6dae7f4f6647f6",
+      "subdirectory": "crates/proc-macro2",
+      "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+archive/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/proc-macro2.tar.gz",
+      "tree_sha256": "ca7fa8d6c69a33dcc5aa9fd9a693c7ef0e9916dad2799e4675b4172e57a73e95",
+      "destination": "external/rust/android-crates-io/crates/proc-macro2",
+      "archive": "android-crates-io-crates-proc-macro2.tar.gz",
+      "observed_archive_sha256": "f48242c3872259f31b988bc06fc2dda6d7015705e0eac60d84540ff2c3a5ef9a",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/external/rust/android-crates-io",
+      "commit": "c991cad10330f37e93d82926bd6dae7f4f6647f6",
+      "subdirectory": "crates/quote",
+      "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+archive/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/quote.tar.gz",
+      "tree_sha256": "7f7434d87140dc9cf324f8a625fddf80af9d130bb115b0f376fae3f1a0b1f282",
+      "destination": "external/rust/android-crates-io/crates/quote",
+      "archive": "android-crates-io-crates-quote.tar.gz",
+      "observed_archive_sha256": "f41a3c01e06b4a69a21facf48ee627190b20fff58ab4e097882290fcac66dc58",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/external/rust/android-crates-io",
+      "commit": "c991cad10330f37e93d82926bd6dae7f4f6647f6",
+      "subdirectory": "crates/syn",
+      "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+archive/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/syn.tar.gz",
+      "tree_sha256": "ab8f5232f08333e9d92150a9933343ee761a46b7c2451cb73a1fb84c411414c6",
+      "destination": "external/rust/android-crates-io/crates/syn",
+      "archive": "android-crates-io-crates-syn.tar.gz",
+      "observed_archive_sha256": "f8f854f76603f5f77cbf04011326cd756046046b4858eb86d4516fb9d618a2f1",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/external/rust/android-crates-io",
+      "commit": "c991cad10330f37e93d82926bd6dae7f4f6647f6",
+      "subdirectory": "crates/yoke-derive",
+      "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+archive/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/yoke-derive.tar.gz",
+      "tree_sha256": "7efbd6597534b31736b33c4b4107225a28a69c22f136193ac73c2f614b54f189",
+      "destination": "external/rust/android-crates-io/crates/yoke-derive",
+      "archive": "android-crates-io-crates-yoke-derive.tar.gz",
+      "observed_archive_sha256": "eef9cf6f0c421fc44124d9b922bfacd42b8dc3542c766b0a78123a373e59de16",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/external/rust/android-crates-io",
+      "commit": "c991cad10330f37e93d82926bd6dae7f4f6647f6",
+      "subdirectory": "crates/zerofrom-derive",
+      "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+archive/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/zerofrom-derive.tar.gz",
+      "tree_sha256": "08aa74f58981b8f01eb51c2172374f16720a4788d28fc357920b7b70fee9222b",
+      "destination": "external/rust/android-crates-io/crates/zerofrom-derive",
+      "archive": "android-crates-io-crates-zerofrom-derive.tar.gz",
+      "observed_archive_sha256": "566dc29444f8ada1097d962476b05aa5710935a19c0e8525d9b2729c4556731d",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/external/rust/android-crates-io",
+      "commit": "c991cad10330f37e93d82926bd6dae7f4f6647f6",
+      "subdirectory": "crates/serde_test",
+      "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+archive/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/serde_test.tar.gz",
+      "tree_sha256": "114e3f7ce73ef1f71b144f351b321434a1c265a94f2340aa66e5516c69440a7f",
+      "destination": "external/rust/android-crates-io/crates/serde_test",
+      "archive": "android-crates-io-crates-serde_test.tar.gz",
+      "observed_archive_sha256": "482f63b36df6d8fde142f5c9458a8ca5e85ed2a037cff723b6395b2fe421675c",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/external/rust/android-crates-io",
+      "commit": "c991cad10330f37e93d82926bd6dae7f4f6647f6",
+      "subdirectory": "crates/serde_derive",
+      "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+archive/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/serde_derive.tar.gz",
+      "tree_sha256": "4a94ba008bd0284d81d36de6c3a217642f42ccd7f3f44f8bf623c48d400e2ec2",
+      "destination": "external/rust/android-crates-io/crates/serde_derive",
+      "archive": "android-crates-io-crates-serde_derive.tar.gz",
+      "observed_archive_sha256": "e3d22b1f3701f9bced42339a6ab00f1ec0f8bada3a17b9140eb641d8c09f2ee7",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/external/rust/android-crates-io",
+      "commit": "c991cad10330f37e93d82926bd6dae7f4f6647f6",
+      "subdirectory": "crates/unicode-ident",
+      "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+archive/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/unicode-ident.tar.gz",
+      "tree_sha256": "730b16ba855d04de08ef921ed9a755044aac4a0bf32f085d585d666b8ebc9c7d",
+      "destination": "external/rust/android-crates-io/crates/unicode-ident",
+      "archive": "android-crates-io-crates-unicode-ident.tar.gz",
+      "observed_archive_sha256": "5bc49f4cb304e1f97df9cbb0c5e9f8c263eb025586dd16906e7f4152d9c29b6e",
+      "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/external/rust/android-crates-io",
+      "commit": "c991cad10330f37e93d82926bd6dae7f4f6647f6",
+      "subdirectory": "crates/synstructure",
+      "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+archive/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/synstructure.tar.gz",
+      "tree_sha256": "ffd6840a34f0217cca15a178ca8bbff323d00a1f12e76cc53a7be7d749300062",
+      "destination": "external/rust/android-crates-io/crates/synstructure",
+      "archive": "android-crates-io-crates-synstructure.tar.gz",
+      "observed_archive_sha256": "0b0df4f76658de7759bea96f55559ffdc133c00fc3e86386b548c925c0d0660f",
+      "max_archive_bytes": 1048576
+    }
+  ],
+  "files": [
+    {
+      "project": "platform/bionic",
+      "commit": "09a271af557444c9a6b3f3146d6d474156fd6cdb",
+      "file": "tools/generate-version-script.py",
+      "destination": "bionic/tools/generate-version-script.py",
+      "bytes": 834,
+      "sha256": "e8ea3f358bc83c0bc8e0c49e42369e6d548dd75206894c10a60915fb0648a573"
+    },
+    {
+      "project": "platform/bionic",
+      "commit": "09a271af557444c9a6b3f3146d6d474156fd6cdb",
+      "file": "linker/Android.bp",
+      "destination": "bionic/linker/Android.bp",
+      "bytes": 14066,
+      "sha256": "6ce737a58ff9113218c26907f80afcd0c3bf854c635b370d156934b452e34c87",
+      "why": "ld-android (the link stub libc.so and libdl.so need)"
+    },
+    {
+      "project": "platform/bionic",
+      "commit": "09a271af557444c9a6b3f3146d6d474156fd6cdb",
+      "file": "linker/ld_android.cpp",
+      "destination": "bionic/linker/ld_android.cpp",
+      "bytes": 3387,
+      "sha256": "2dd9a5c41e3130b7bf13d4f4448f0bf9463c334be0b0085c18ce884331c96704"
+    },
+    {
+      "project": "platform/bionic",
+      "commit": "09a271af557444c9a6b3f3146d6d474156fd6cdb",
+      "file": "linker/linker.generic.map",
+      "destination": "bionic/linker/linker.generic.map",
+      "bytes": 903,
+      "sha256": "0e902568f6a4efe799a261b2e594f78149ccc67dec0ff7a6838346898cb3398c"
+    },
+    {
+      "project": "platform/bionic",
+      "commit": "09a271af557444c9a6b3f3146d6d474156fd6cdb",
+      "file": "libm/Android.bp",
+      "destination": "bionic/libm/Android.bp",
+      "bytes": 19861,
+      "sha256": "2dd225fd2408abb482935a1c694e2524ef860acaf6736097d5460a8248e730d2",
+      "why": "the filegroup libc_ldexp_srcs"
+    },
+    {
+      "project": "platform/bionic",
+      "commit": "09a271af557444c9a6b3f3146d6d474156fd6cdb",
+      "file": "libm/upstream-freebsd/lib/msun/src/s_scalbn.c",
+      "destination": "bionic/libm/upstream-freebsd/lib/msun/src/s_scalbn.c",
+      "bytes": 908,
+      "sha256": "3013af22c07c523fe4ce95f8a42c0b4f63f6ae26766f94ff93f673bc14a4e0b2"
+    },
+    {
+      "project": "platform/external/arm-optimized-routines",
+      "commit": "43049f685bc5dae7182a8800e673cab6471f3ac1",
+      "file": "Android.bp",
+      "destination": "external/arm-optimized-routines/Android.bp",
+      "bytes": 7129,
+      "sha256": "0bf2fa69dd2c8b9e82eb6056bf451d5ef4785a3345ff4acae7b1ae92f6fb4aa2",
+      "why": "libarm-optimized-routines-string (no x86_64 sources)"
+    },
+    {
+      "project": "platform/system/core",
+      "commit": "68be0c2c0006a0740d0b1809abe4717308f90d15",
+      "file": "libcutils/Android.bp",
+      "destination": "system/core/libcutils/Android.bp",
+      "bytes": 8369,
+      "sha256": "f67f553961de89e224c9d6435988d6757dac0a16701912dea15f8af61b603e88",
+      "why": "the filegroup android_filesystem_config_header"
+    },
+    {
+      "project": "platform/system/logging",
+      "commit": "d78b713380007d3c0dde14712cbcbec27f491ad9",
+      "file": "liblog/Android.bp",
+      "destination": "system/logging/liblog/Android.bp",
+      "bytes": 6316,
+      "sha256": "cb95bc9f49bd420d1448906541d31ce9f66996668aeee5d14693f64915af8199"
+    },
+    {
+      "project": "platform/build",
+      "commit": "874fa586c48ae230ebfcff0df1b9c1b004fa8f7c",
+      "file": "tools/fs_config/fs_config_generator.py",
+      "destination": "build/make/tools/fs_config/fs_config_generator.py",
+      "bytes": 47521,
+      "sha256": "3792818203f97909b190d457997fdc63f0fd6a4a9d550d728585728752da86f3",
+      "why": "genrule generated_android_ids"
+    },
+    {
+      "project": "platform/build/release",
+      "commit": "5da94f17b7a143d754a3b250c08bff210d3b046b",
+      "file": "flag_declarations/RELEASE_LARGE_SYSTEM_PROPERTY_NODE.textproto",
+      "destination": "build/release/flag_declarations/RELEASE_LARGE_SYSTEM_PROPERTY_NODE.textproto",
+      "bytes": 297,
+      "sha256": "f1d31c4a1fa899f637aee0e4e697f10c4055703225a33968e26aca12b04fe3b3",
+      "why": "select() in libsystemproperties; no android-16 release configuration overrides it"
+    },
+    {
+      "project": "platform/build/soong",
+      "commit": "533c3c2c9166b49caa556518bb547d8f9acf9594",
+      "file": "cc/config/global.go",
+      "destination": "build/soong/cc/config/global.go",
+      "bytes": 20722,
+      "sha256": "e6e3157ec2c03f447926f957e7cf7713c81546b990c470610652bcc6f39b5f8a"
+    },
+    {
+      "project": "platform/build/soong",
+      "commit": "533c3c2c9166b49caa556518bb547d8f9acf9594",
+      "file": "cc/config/x86_64_device.go",
+      "destination": "build/soong/cc/config/x86_64_device.go",
+      "bytes": 5129,
+      "sha256": "d83b2551659ecf0d7d6782b748b8cc092513078e9162b9f92a919530d0f9f6bc"
+    },
+    {
+      "project": "platform/build/soong",
+      "commit": "533c3c2c9166b49caa556518bb547d8f9acf9594",
+      "file": "cc/compiler.go",
+      "destination": "build/soong/cc/compiler.go",
+      "bytes": 32392,
+      "sha256": "e0b637e7ecf0ee3747a656f114638c08719057e84340a555772ffefec275c17d"
+    },
+    {
+      "project": "platform/build/soong",
+      "commit": "533c3c2c9166b49caa556518bb547d8f9acf9594",
+      "file": "cc/library.go",
+      "destination": "build/soong/cc/library.go",
+      "bytes": 101973,
+      "sha256": "c211be0ef9e41e69e044fbfca2c94de4014942e36f3a2e0d0fc4208db61c2915"
+    },
+    {
+      "project": "platform/build/soong",
+      "commit": "533c3c2c9166b49caa556518bb547d8f9acf9594",
+      "file": "cc/linker.go",
+      "destination": "build/soong/cc/linker.go",
+      "bytes": 31728,
+      "sha256": "bc8e51019cc75a58032077403bbe6c47382edede9c2d8db3a76d965e326300f6"
+    },
+    {
+      "project": "platform/build/soong",
+      "commit": "533c3c2c9166b49caa556518bb547d8f9acf9594",
+      "file": "cc/builder.go",
+      "destination": "build/soong/cc/builder.go",
+      "bytes": 43201,
+      "sha256": "b1463bce2a0ae2faccf7827600eca570519c61420d90678279fcbb1360362f59"
+    },
+    {
+      "project": "platform/build/soong",
+      "commit": "533c3c2c9166b49caa556518bb547d8f9acf9594",
+      "file": "cc/stl.go",
+      "destination": "build/soong/cc/stl.go",
+      "bytes": 7160,
+      "sha256": "c26b2d18dca0d8afe7237d1d5d4572d4e39dc3649aef2154a5854f46990809fb"
+    },
+    {
+      "project": "platform/build/soong",
+      "commit": "533c3c2c9166b49caa556518bb547d8f9acf9594",
+      "file": "rust/config/global.go",
+      "destination": "build/soong/rust/config/global.go",
+      "bytes": 4761,
+      "sha256": "34dae45e291123ef7f2ed445055af4b6504ecfbc31ab0c5f61d23798d4a7f201"
+    },
+    {
+      "project": "platform/build/soong",
+      "commit": "533c3c2c9166b49caa556518bb547d8f9acf9594",
+      "file": "rust/config/x86_64_device.go",
+      "destination": "build/soong/rust/config/x86_64_device.go",
+      "bytes": 3553,
+      "sha256": "20c9a2008b5189919bcad6ad6980948c52cb833af971574b5b650c25b5c7f3cc"
+    }
+  ]
+}
