@@ -1007,44 +1007,36 @@ void report_test(std::wstring text) {
     emit(0, ADW_EVENT_TEST, 0, &text);
 }
 void test_spawn() {
-    // cmd.exe first; where the AppContainer may not run it (windows-2025
-    // answers ERROR_ACCESS_DENIED), the app's own image, which it can run.
-    // Suspended: the child does nothing on its own; only the engine ends it.
+    // cmd.exe, suspended: the child does nothing on its own. The engine ends
+    // it as soon as the job reports it, which can be before CreateProcessW
+    // has finished setting it up: CreateProcessW then fails (seen as
+    // ERROR_ACCESS_DENIED on both runner images) and the engine's record of
+    // the kill is the evidence. Either outcome is reported as it came.
     wchar_t system[MAX_PATH]{};
     GetSystemDirectoryW(system, MAX_PATH);
-    wchar_t self[MAX_PATH]{};
-    GetModuleFileNameW(nullptr, self, MAX_PATH);
-    const std::wstring images[2] = {std::wstring(system) + L"\\cmd.exe", self};
-    std::wstring exe, refused;
+    const std::wstring exe = std::wstring(system) + L"\\cmd.exe";
+    std::wstring command = L"\"" + exe + L"\" /d /c ping -n 30 127.0.0.1";
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
     PROCESS_INFORMATION info{};
     const double started = now_ms();
-    for (const auto& image : images) {
-        std::wstring command = L"\"" + image + L"\" /d /c ping -n 30 127.0.0.1";
-        STARTUPINFOW startup{};
-        startup.cb = sizeof(startup);
-        if (CreateProcessW(image.c_str(), command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW | CREATE_SUSPENDED, nullptr, nullptr, &startup, &info)) {
-            exe = image;
-            break;
-        }
-        refused += (refused.empty() ? L"" : L",") + std::to_wstring(GetLastError());
-    }
-    if (exe.empty()) {
-        report_test(L"spawned=0 error=" + refused);
+    if (!CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW | CREATE_SUSPENDED, nullptr, nullptr, &startup, &info)) {
+        const DWORD error = GetLastError();
+        report_test(L"spawned=0 error=" + std::to_wstring(error) + L" ms=" + std::to_wstring(static_cast<long long>(now_ms() - started)) + L" image=" + exe);
         return;
     }
     CloseHandle(info.hThread);
     HWND target = g_message_window;
     const DWORD pid = info.dwProcessId;
     HANDLE process = info.hProcess;
-    std::thread([target, pid, process, started, exe, refused] {
+    std::thread([target, pid, process, started, exe] {
         const DWORD wait = WaitForSingleObject(process, 20000);
         DWORD code = 0;
         GetExitCodeProcess(process, &code);
         CloseHandle(process);
         wchar_t line[2048];
-        swprintf_s(line, L"spawned=1 pid=%lu ended=%d exit=0x%08lx ms=%lld refused=%s image=%s", static_cast<unsigned long>(pid),
-                   wait == WAIT_OBJECT_0 ? 1 : 0, static_cast<unsigned long>(code), static_cast<long long>(now_ms() - started),
-                   refused.empty() ? L"none" : refused.c_str(), exe.c_str());
+        swprintf_s(line, L"spawned=1 pid=%lu ended=%d exit=0x%08lx ms=%lld image=%s", static_cast<unsigned long>(pid),
+                   wait == WAIT_OBJECT_0 ? 1 : 0, static_cast<unsigned long>(code), static_cast<long long>(now_ms() - started), exe.c_str());
         auto* text = new std::wstring(line);
         if (!target || !PostMessageW(target, kTestDone, 0, reinterpret_cast<LPARAM>(text))) delete text;
     }).detach();

@@ -407,22 +407,22 @@ def webview_checks(record, number, runtime_version, failures):
     shutdown = [l for l in lines if l.startswith('ANDRODOS_WEBVIEW_SHUTDOWN ')]
     check(shutdown and shutdown[-1].startswith('ANDRODOS_WEBVIEW_SHUTDOWN completed=1 browser_exited=1'), 'WebView2 did not close before the app ended: %r' % shutdown)
     if record.get('test') == 'spawn-foreign':
-        # The app starts a child that is not WebView2 (cmd.exe, or where the
-        # AppContainer may not run cmd.exe, the app's own image, suspended):
-        # the engine ends it with its exit code and records it.
+        # The app starts cmd.exe (suspended) once its job admits WebView2. The
+        # engine must end it: either CreateProcessW returned and the child
+        # ended with the engine's exit code, or the engine ended it before
+        # CreateProcessW had set it up (CreateProcessW fails with
+        # ERROR_ACCESS_DENIED). Either way the engine recorded exactly one
+        # kill, of cmd.exe, and no other process (no WebView2 one) was killed.
         spawned = [l for l in lines if l.startswith('ANDRODOS_WEBVIEW_TEST spawned=')]
-        spawn = re.match(r'ANDRODOS_WEBVIEW_TEST spawned=1 pid=(\d+) ended=1 exit=0x4144574b ms=\d+ refused=\S+ image=(.+)$', spawned[0]) if spawned else None
-        check(spawn is not None, 'the foreign child was not ended by the engine: %r' % spawned)
-        if spawn:
-            image = spawn.group(2).strip()
-            base = image.replace('/', '\\').rsplit('\\', 1)[-1].lower()
-            check(base in ('cmd.exe', 'androdos.engine.exe'), 'foreign child image %r' % image)
-            killed = [k for k in w.get('killed', []) if k.get('pid') == int(spawn.group(1))]
-            check(len(killed) == 1 and str(killed[0].get('image', '')).lower().endswith('\\' + base)
-                  and any(l.startswith('ANDRODOS_WEBVIEW_JOB killed pid=%s ' % spawn.group(1)) and 'reason=not-webview2' in l for l in lines),
-                  'engine kill of pid %s not recorded: %r' % (spawn.group(1), w.get('killed')))
-            check(all(not str(k.get('image', '')).lower().endswith('\\msedgewebview2.exe') for k in w.get('killed', [])),
-                  'the engine killed a WebView2 process: %r' % w.get('killed'))
+        ok = re.match(r'ANDRODOS_WEBVIEW_TEST spawned=1 pid=(\d+) ended=1 exit=0x4144574b ms=\d+ image=.*\\cmd\.exe$', spawned[0], re.I) if spawned else None
+        early = re.match(r'ANDRODOS_WEBVIEW_TEST spawned=0 error=5 ms=\d+ image=.*\\cmd\.exe$', spawned[0], re.I) if spawned else None
+        check(len(spawned) == 1 and (ok or early), 'the foreign child was not ended by the engine: %r' % spawned)
+        killed = w.get('killed', [])
+        check(len(killed) == 1 and str(killed[0].get('image', '')).lower().endswith('\\cmd.exe')
+              and (not ok or killed[0].get('pid') == int(ok.group(1))), 'engine kill record: %r' % killed)
+        if killed:
+            check(any(l.startswith('ANDRODOS_WEBVIEW_JOB killed pid=%s ' % killed[0].get('pid')) and 'reason=not-webview2' in l for l in lines),
+                  'the engine kill was not logged: %r' % killed)
     else:
         check(not w.get('killed'), 'unexpected kills: %r' % w.get('killed'))
     # Milestone 2: the page, its scripts and the app's clients.
