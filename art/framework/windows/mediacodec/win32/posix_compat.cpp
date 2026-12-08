@@ -38,6 +38,18 @@ extern "C" void* memmem(const void* haystack, size_t haystack_size, const void* 
     return nullptr;
 }
 
+extern "C" size_t strlcpy(char* destination, const char* source, size_t size) {
+    const size_t length = std::strlen(source);
+    if (size) {
+        const size_t copied = length < size - 1 ? length : size - 1;
+        std::memcpy(destination, source, copied);
+        destination[copied] = '\0';
+    }
+    return length;
+}
+
+extern "C" int getloadavg(double*, int) { return -1; }
+
 // Windows paths have no symbolic links the media units look for
 // (FoundationUtils reads /proc/self/fd links for diagnostics only).
 extern "C" int lstat(const char* path, struct stat* out) { return stat(path, out); }

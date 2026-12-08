@@ -20,6 +20,7 @@
 #include <utils/Log.h>
 
 #include <atomic>
+#include <mutex>
 #include <string>
 
 #include <android_util_Binder.h>
@@ -89,14 +90,25 @@ int JavaCreateThread(android_thread_func_t entry, void* data, const char* name, 
     if (!created) delete thread;
     return created;
 }
+// What both media libraries need before their natives run: the VM for
+// canCallJava threads and the host's media configuration (extractors).
+void MediaHostReady(JavaVM* vm) {
+    static std::once_flag once;
+    std::call_once(once, [vm] {
+        java_vm.store(vm, std::memory_order_release);
+        androidSetCreateThreadFunc(JavaCreateThread);
+    });
+    AndroDosMediaHostInit();
+}
 }  // namespace
+
+// android_media_SoundPool.cpp's own JNI_OnLoad (renamed by the build).
+extern "C" jint AndroDosSoundPoolJniOnLoad(JavaVM* vm, void* reserved);
 
 extern "C" __declspec(dllexport) jint AndroDosMediaJniOnLoad(JavaVM* vm) {
     JNIEnv* env = nullptr;
     if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_4) != JNI_OK) return -1;
-    java_vm.store(vm, std::memory_order_release);
-    androidSetCreateThreadFunc(JavaCreateThread);
-    AndroDosMediaHostInit();
+    MediaHostReady(vm);
     if (register_android_media_MediaCodec(env) < 0) {
         ALOGE("MediaCodec native registration failed");
         return -1;
@@ -110,4 +122,10 @@ extern "C" __declspec(dllexport) jint AndroDosMediaJniOnLoad(JavaVM* vm) {
         return -1;
     }
     return JNI_VERSION_1_4;
+}
+
+// libsoundpool.so's JNI_OnLoad (stub/media_jni_stub.cpp) forwards here.
+extern "C" __declspec(dllexport) jint AndroDosSoundPoolOnLoad(JavaVM* vm) {
+    MediaHostReady(vm);
+    return AndroDosSoundPoolJniOnLoad(vm, nullptr);
 }

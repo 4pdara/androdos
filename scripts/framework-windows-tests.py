@@ -407,7 +407,18 @@ def media_check(text,audio_lines):
     require(played==['played=tone-aac.m4a frames=%d rate=48000 channels=2'%frames],'media: playback result %r'%played)
     track='ANDRODOS_AUDIO_TRACK id=3 rate=48000 channels=2 format=0x1 mode=stream frames=%d sha256=%s '%(frames,aac['sha256'])
     require(any(l.startswith(track) for l in audio_lines),'media: the audio server did not receive the decoded AAC exactly: %r'%audio_lines)
-    return {'codecs':sorted(listed),'files':rows,'played_frames':frames}
+    # SoundPool (frameworks/base media/jni/soundpool over libmediandk and the
+    # host AudioTrack): the Vorbis sound loaded through a file descriptor,
+    # decoded natively, and played once as a static track; the audio server
+    # must have received exactly the reference PCM, all of it.
+    vorbis=MEDIA_REFERENCE['tone-vorbis.ogg'];sound_frames=vorbis['bytes']//4
+    pooled=[l for l in lines if l.startswith('soundpool=')]
+    require(len(pooled)==1 and re.fullmatch(r'soundpool=tone-vorbis\.ogg sample=[1-9][0-9]* status=0 stream=[1-9][0-9]*',pooled[0]),'media: SoundPool result %r'%pooled)
+    sound_track=re.compile(r'ANDRODOS_AUDIO_TRACK id=([0-9]+) rate=44100 channels=2 format=0x1 mode=static frames=%d sha256=%s '%(sound_frames,vorbis['sha256']))
+    sound_ids=[int(m.group(1)) for m in map(sound_track.match,audio_lines) if m]
+    require(len(sound_ids)==1 and sound_ids[0]>3,'media: the audio server did not receive the SoundPool sound exactly: %r'%audio_lines)
+    return {'codecs':sorted(listed),'files':rows,'played_frames':frames,
+            'soundpool':{'file':'tone-vorbis.ogg','track':sound_ids[0],'frames':sound_frames,'sha256':vorbis['sha256'],'bit_exact':True}}
 def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
     """A3 product run: run-app runs the signed fixture APK interactively in its
     own persistent AppContainer profile and data directory. Three separate

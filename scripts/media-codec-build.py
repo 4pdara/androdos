@@ -366,8 +366,8 @@ def main():
             shutil.copytree(src / 'frameworks/base/media/jni', jni)
             patch = ROOT / 'art/framework/windows-media-jni.patch'
             members = re.findall(r'^--- a/(.+)$', patch.read_text(), re.M)
-            require(members == ['android_media_MediaCodec.cpp', 'android_media_MediaExtractor.cpp', 'android_media_MediaCodecList.cpp'],
-                    'Unexpected media JNI patch members')
+            require(members == ['android_media_MediaCodec.cpp', 'android_media_MediaExtractor.cpp', 'android_media_MediaCodecList.cpp',
+                                'soundpool/android_media_SoundPool.cpp'], 'Unexpected media JNI patch members')
             changes = [{'file': name, 'original_sha256': sha(jni / name)} for name in members]
             for mode in [['--dry-run'], []]:
                 proc = subprocess.run(['patch', '--batch', '--fuzz=0', '-p1', *mode, '-i', str(patch)], cwd=jni, capture_output=True, text=True)
@@ -399,9 +399,40 @@ def main():
                          'src/tiff_directory/tiff_directory.cc']:
                 selected.append({'name': 'media-jni-lib/piex/' + name.split('/')[-1], 'path': piex / name, 'lang': 'c++',
                                  'flags': [], 'includes': [piex]})
+            # libmediandk's AMediaExtractor/AMediaCodec (what SoundPool decodes with).
+            # The NDK headers mark availability with __INTRODUCED_IN (bionic's
+            # sys/cdefs.h; nothing to mark here). NdkMediaCodec.h requires off_t
+            # to be a long, the NDK ABI; on LLP64 that is the C runtime's 32-bit
+            # off_t, so these units keep it (no _FILE_OFFSET_BITS=64). Their
+            # file offsets are off64_t; off_t is only a codec buffer offset.
+            ndk_flags = ['-D__INTRODUCED_IN(level)=', '-U_FILE_OFFSET_BITS']
+            # (NdkJavaVMHelper.cpp's one function is the host's: jni/ndk_host.cpp.)
+            for name in ['NdkMediaExtractor.cpp', 'NdkMediaCodec.cpp', 'NdkMediaDataSource.cpp', 'NdkMediaDataSourceCallbacks.cpp']:
+                flags = ['-D__ANDROID__', '-DEXPORT='] + ndk_flags
+                # Its descriptor entry is wrapped by jni/ndk_host.cpp: a native
+                # (C runtime) descriptor, not one of the app's (jni/guest_fd.cpp).
+                if name == 'NdkMediaExtractor.cpp': flags.append('-DAMediaExtractor_setDataSourceFd=AndroDosNdkExtractorSetDataSourceFd')
+                selected.append({'name': 'media-jni-lib/' + name, 'path': src / AV / 'ndk' / name, 'lang': 'c++',
+                                 'flags': flags, 'includes': jni_dirs + [src / AV / 'ndk']})
+            # SoundPool (frameworks/base media/jni/soundpool) over AMediaExtractor/
+            # AMediaCodec and the host AudioTrack. Its JNI_OnLoad is reached
+            # through libsoundpool.so (stub/soundpool_stub.cpp); Sound.cpp's
+            # descriptor duplicate (fcntl F_DUPFD_CLOEXEC) goes to jni/guest_fd.cpp.
+            soundpool = jni / 'soundpool'
+            for name in ['SoundPool.cpp', 'Sound.cpp', 'SoundDecoder.cpp', 'SoundManager.cpp', 'Stream.cpp', 'StreamManager.cpp',
+                         'android_media_SoundPool.cpp']:
+                flags = ['-D__ANDROID__', '-DANDRODOS_ART_CRITICAL_JNI'] + ndk_flags
+                if name == 'android_media_SoundPool.cpp': flags.append('-DJNI_OnLoad=AndroDosSoundPoolJniOnLoad')
+                if name == 'Sound.cpp': flags += ['-include', str(HOST / 'jni/soundpool_fd.h')]
+                selected.append({'name': 'media-jni/soundpool/' + name, 'path': soundpool / name, 'lang': 'c++', 'flags': flags,
+                                 'includes': [soundpool] + jni_dirs})
+            selected.append({'name': 'media-jni-lib/roundup.c', 'path': src / 'system/media/audio_utils/roundup.c', 'lang': 'c',
+                             'flags': [], 'includes': []})
             for name in ['media_codec.cpp', 'media_codec_list.cpp', 'media_jni.cpp', 'parcel_forms.cpp']:
                 selected.append({'name': 'media-jni-host/' + name, 'path': HOST / 'jni' / name, 'lang': 'c++',
                                  'flags': ['-D__ANDROID__', '-DANDRODOS_ART_CRITICAL_JNI'], 'includes': jni_dirs})
+            selected.append({'name': 'media-jni-host/ndk_host.cpp', 'path': HOST / 'jni/ndk_host.cpp', 'lang': 'c++',
+                             'flags': ['-D__ANDROID__'] + ndk_flags, 'includes': jni_dirs + [src / AV / 'ndk']})
         archived = len(selected)
         selected += tool_units
         prelude = HOST / ('win32' if a.target == 'windows' else 'glibc') / 'androdos_media_prelude.h'

@@ -9,6 +9,7 @@ import android.media.MediaCodecList;
 import android.media.MediaDataSource;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
+import android.media.SoundPool;
 import android.os.Handler;
 import android.os.HandlerThread;
 
@@ -30,7 +31,10 @@ import java.util.concurrent.TimeUnit;
 // sounds of assets/media (art/framework/media-fixture.lock.json), the decoders
 // MediaCodecList reports, and one decoded stream played through AudioTrack.
 // Each decode writes the SHA-256 of its PCM; the Windows test requires it to
-// equal the PCM the same original decoders give on Linux.
+// equal the PCM the same original decoders give on Linux. Last, SoundPool
+// loads one sound from a file descriptor (decoded natively through
+// AMediaExtractor/AMediaCodec) and plays it: the host audio server's hash of
+// what it received is checked against the same reference PCM.
 final class MediaProbe {
     static final String[] FILES = {
         "tone-aac.m4a", "tone-mp3.mp3", "tone-opus.ogg", "tone-vorbis.ogg", "tone-flac.mp4", "tone-flac.flac", "tone-pcm.wav",
@@ -250,6 +254,59 @@ final class MediaProbe {
         }
     }
 
+    /**
+     * SoundPool: load a sound through a file descriptor, wait for its
+     * OnLoadComplete, play it once and let it play out, then release the pool
+     * (which releases its AudioTrack: the audio server logs the samples it
+     * received).
+     */
+    static String soundPool(android.content.Context context, String name) throws Exception {
+        File copy = new File(context.getFilesDir(), "media-sound-" + name);
+        try (FileOutputStream file = new FileOutputStream(copy)) { file.write(readAsset(context, "media/" + name)); }
+        final SoundPool pool = new SoundPool.Builder().setMaxStreams(1)
+                .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                .build();
+        HandlerThread thread = new HandlerThread("media-probe-soundpool");
+        thread.start();
+        try {
+            // The listener is bound to the looper of the thread that sets it.
+            final CountDownLatch loaded = new CountDownLatch(1);
+            final int[] completion = {0, -1};
+            final CountDownLatch listening = new CountDownLatch(1);
+            new Handler(thread.getLooper()).post(new Runnable() {
+                @Override public void run() {
+                    pool.setOnLoadCompleteListener(new SoundPool.OnLoadCompleteListener() {
+                        @Override public void onLoadComplete(SoundPool soundPool, int sampleId, int status) {
+                            completion[0] = sampleId;
+                            completion[1] = status;
+                            loaded.countDown();
+                        }
+                    });
+                    listening.countDown();
+                }
+            });
+            if (!listening.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("SoundPool listener not set");
+            int sample;
+            try (FileInputStream file = new FileInputStream(copy)) {
+                sample = pool.load(file.getFD(), 0, copy.length(), 1);
+            }
+            if (sample <= 0) throw new IllegalStateException("SoundPool.load failed");
+            if (!loaded.await(30, TimeUnit.SECONDS)) throw new IllegalStateException("SoundPool load timed out");
+            if (completion[0] != sample || completion[1] != 0) {
+                throw new IllegalStateException("SoundPool load completed sample=" + completion[0] + " status=" + completion[1]);
+            }
+            int stream = pool.play(sample, 1f, 1f, 1, 0, 1f);
+            if (stream == 0) throw new IllegalStateException("SoundPool.play failed");
+            Thread.sleep(2500);   // the one-second sound plays out
+            return "soundpool=" + name + " sample=" + sample + " status=" + completion[1] + " stream=" + stream;
+        } finally {
+            pool.release();
+            thread.quitSafely();
+            copy.delete();
+        }
+    }
+
     static String run(android.content.Context context) throws Exception {
         StringBuilder out = new StringBuilder();
         out.append(codecList()).append('\n');
@@ -274,6 +331,7 @@ final class MediaProbe {
         copy.delete();
         out.append("played=tone-aac.m4a frames=").append(play(played.pcm, played.rate, played.channels))
                 .append(" rate=").append(played.rate).append(" channels=").append(played.channels).append('\n');
+        out.append(soundPool(context, "tone-vorbis.ogg")).append('\n');
         return out.toString();
     }
 

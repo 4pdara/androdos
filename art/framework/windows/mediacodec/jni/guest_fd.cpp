@@ -10,12 +10,19 @@
 // to the same file, from libcore (AndroDosGuestFileHandle). As with a POSIX
 // dup, it shares the file position. A descriptor that is a C runtime one
 // already (the host's own) is duplicated by the C library.
+//
+// The two numberings can overlap, so the caller says which one it means:
+// the NDK's AMediaExtractor_setDataSourceFd takes a native descriptor (the C
+// runtime one SoundPool's Sound made with fcntl), and jni/ndk_host.cpp marks
+// its call on this thread as such; everything else (the JNI) passes the
+// app's descriptors.
 #include <windows.h>
 #include <fcntl.h>
 #include <io.h>
 #include <cerrno>
 
 namespace {
+thread_local bool host_descriptors = false;
 using GuestFileHandle = HANDLE (*)(int);
 GuestFileHandle guest_file_handle() {
     static GuestFileHandle function = [] {
@@ -26,7 +33,10 @@ GuestFileHandle guest_file_handle() {
 }
 }  // namespace
 
+extern "C" void AndroDosMediaHostDescriptors(bool host) { host_descriptors = host; }
+
 extern "C" int AndroDosMediaGuestDup(int fd) {
+    if (host_descriptors) return _dup(fd);
     if (GuestFileHandle function = guest_file_handle()) {
         if (HANDLE handle = function(fd)) {
             const int copy = _open_osfhandle(reinterpret_cast<intptr_t>(handle), _O_RDONLY | _O_BINARY);

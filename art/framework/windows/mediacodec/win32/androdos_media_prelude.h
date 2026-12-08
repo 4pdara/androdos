@@ -35,6 +35,7 @@ typedef uint32_t gid_t;
 #ifndef S_IFLNK
 #define S_IFLNK 0120000
 #endif
+#include <assert.h>
 #ifdef __cplusplus
 #include <cstdint>
 #include <cstring>
@@ -51,6 +52,10 @@ void* memrchr(const void* buffer, int c, size_t size);
 void* memmem(const void* haystack, size_t haystack_size, const void* needle, size_t needle_size);
 int lstat(const char* path, struct stat* out);
 ssize_t readlink(const char* path, char* buffer, size_t size);
+size_t strlcpy(char* destination, const char* source, size_t size);
+// No load average on Windows: -1, as bionic returns when /proc/loadavg is
+// unreadable (SoundPool's StreamManager only logs it).
+int getloadavg(double* averages, int count);
 static inline int getpagesize(void) { return 4096; }
 // The app's own identity (android/binder_ibinder.h): an application uid.
 static inline uid_t getuid(void) { return 10000; }

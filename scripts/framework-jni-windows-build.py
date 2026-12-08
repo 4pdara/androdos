@@ -361,9 +361,10 @@ def main():
         if a.hwui:
             cmd.insert(cmd.index('-latomic'),str(native/'runtime/AndroDosIcu.dll.a'))
         if media_codec:
-            # The media archive, its JNI entry (AndroDosMediaJniOnLoad) pulled in.
+            # The media archive, its JNI entries (AndroDosMediaJniOnLoad,
+            # AndroDosSoundPoolOnLoad) pulled in.
             cmd.insert(cmd.index(str(archive)),str(media_codec/'libAndroDosMediaCodec.a'))
-            cmd.insert(3,'-Wl,-u,AndroDosMediaJniOnLoad')
+            cmd[3:3]=['-Wl,-u,AndroDosMediaJniOnLoad','-Wl,-u,AndroDosSoundPoolOnLoad']
         if graphics:
             cmd.insert(3,'-Wl,--gc-sections')
             index=cmd.index(str(archive));cmd[index:index]=['-Wl,--start-group',*map(str,graphics)]
@@ -380,20 +381,23 @@ def main():
         symbol_report=out/'native-symbols.json';symbol_report.write_text(json.dumps({'module':dll.name,'sha256':sha(dll),'image_base':image_base,'code':[{'rva':int(address,16)-image_base,'name':name} for address,name in re.findall(r'^([0-9a-fA-F]+) [Tt] (.+)$',symbols,re.M) if int(address,16)>=image_base]},indent=2)+'\n')
         report['native_symbols_sha256']=sha(symbol_report)
         if media_codec:
-            # libmedia_jni.so: what System.loadLibrary("media_jni") loads; its
-            # JNI_OnLoad forwards to AndroDosMediaJniOnLoad of this DLL.
-            stub=runtime/'libmedia_jni.so';stub_object=objects/'media_jni_stub.o'
-            proc=subprocess.run(flags+['-c',str(ROOT/'art/framework/windows/mediacodec/stub/media_jni_stub.cpp'),'-o',str(stub_object)],capture_output=True,text=True)
-            require(proc.returncode==0,'libmedia_jni stub compile failed: '+proc.stderr[-2000:])
-            proc=subprocess.run(flags[:3]+['-fuse-ld='+lld,'-L'+str(gcc),'-static','-shared','-Wl,--dynamicbase,--high-entropy-va,--nxcompat',str(stub_object),'-o',str(stub)],capture_output=True,text=True)
-            (out/'media-jni-link.log').write_text(proc.stdout+proc.stderr);require(proc.returncode==0,'libmedia_jni link failed: '+proc.stderr[-3000:])
-            stub_headers=subprocess.check_output(['x86_64-w64-mingw32-objdump','-p',str(stub)],text=True);(out/'media-jni-pe-headers.txt').write_text(stub_headers)
-            stub_exports=re.search(r'\[Ordinal/Name Pointer\] Table\n(.*?)\n\n',stub_headers,re.S)
-            names=re.findall(r'\]\s+(\S+)',stub_exports.group(1)) if stub_exports else []
-            require(names==['JNI_OnLoad'],'libmedia_jni.so must export only JNI_OnLoad: '+repr(names))
-            require(all(x.lower() in ['kernel32.dll','msvcrt.dll'] for x in re.findall(r'DLL Name: ([^\r\n]+)',stub_headers)),'Unexpected libmedia_jni import')
-            require('AndroDosMediaJniOnLoad' in headers,'The resource provider does not export the media JNI entry')
-            report['media_jni']={'file':'runtime/'+stub.name,'sha256':sha(stub),'exports':names}
+            # libmedia_jni.so and libsoundpool.so: what System.loadLibrary
+            # ("media_jni") and ("soundpool") load; each JNI_OnLoad forwards to
+            # its entry of this DLL (stub/media_jni_stub.cpp).
+            for key,library,entry in [('media_jni','media_jni','AndroDosMediaJniOnLoad'),('soundpool','soundpool','AndroDosSoundPoolOnLoad')]:
+                stub=runtime/('lib'+library+'.so');stub_object=objects/(library+'_stub.o')
+                proc=subprocess.run(flags+['-DANDRODOS_MEDIA_ENTRY="'+entry+'"','-c',str(ROOT/'art/framework/windows/mediacodec/stub/media_jni_stub.cpp'),'-o',str(stub_object)],capture_output=True,text=True)
+                require(proc.returncode==0,'lib'+library+' stub compile failed: '+proc.stderr[-2000:])
+                proc=subprocess.run(flags[:3]+['-fuse-ld='+lld,'-L'+str(gcc),'-static','-shared','-Wl,--dynamicbase,--high-entropy-va,--nxcompat',str(stub_object),'-o',str(stub)],capture_output=True,text=True)
+                (out/(library.replace('_','-')+'-link.log')).write_text(proc.stdout+proc.stderr);require(proc.returncode==0,'lib'+library+' link failed: '+proc.stderr[-3000:])
+                stub_headers=subprocess.check_output(['x86_64-w64-mingw32-objdump','-p',str(stub)],text=True);(out/(library.replace('_','-')+'-pe-headers.txt')).write_text(stub_headers)
+                stub_exports=re.search(r'\[Ordinal/Name Pointer\] Table\n(.*?)\n\n',stub_headers,re.S)
+                names=re.findall(r'\]\s+(\S+)',stub_exports.group(1)) if stub_exports else []
+                require(names==['JNI_OnLoad'],'lib'+library+'.so must export only JNI_OnLoad: '+repr(names))
+                require(all(x.lower() in ['kernel32.dll','msvcrt.dll'] for x in re.findall(r'DLL Name: ([^\r\n]+)',stub_headers)),'Unexpected lib'+library+' import')
+                require(entry in headers,'The resource provider does not export '+entry)
+                require(entry.encode() in stub.read_bytes(),'lib'+library+'.so does not name '+entry)
+                report[key]={'file':'runtime/'+stub.name,'sha256':sha(stub),'exports':names,'entry':entry}
         report.update(linked=True,resources_report_sha256=sha(resources/'report.json'),core_link_report_sha256=sha(core/'report.json'),java_native_report_sha256=sha(native/'report.json'),imports=imports,output={'file':'runtime/'+dll.name,'bytes':dll.stat().st_size,'sha256':sha(dll)})
     except BaseException as e:report['error']=str(e);raise
     finally:save()

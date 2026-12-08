@@ -904,11 +904,16 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
         set_acl(runtime / L"libjavacrypto.so", user, {app}, false, false);
     }
     // The media JNI (art/framework/MEDIA-HOST.md, milestone 2):
-    // System.loadLibrary("media_jni") resolves to libmedia_jni.so beside the
-    // engine, which forwards to the media code of the resource provider.
+    // System.loadLibrary("media_jni") and ("soundpool") resolve to
+    // libmedia_jni.so and libsoundpool.so beside the engine, which forward to
+    // the media code of the resource provider.
     if (resource_probe && fs::is_regular_file(source / L"libmedia_jni.so")) {
         stage_palette_component(source / L"libmedia_jni.so", runtime / L"libmedia_jni.so", "media JNI", 1024 * 1024);
         set_acl(runtime / L"libmedia_jni.so", user, {app}, false, false);
+    }
+    if (resource_probe && fs::is_regular_file(source / L"libsoundpool.so")) {
+        stage_palette_component(source / L"libsoundpool.so", runtime / L"libsoundpool.so", "SoundPool JNI", 1024 * 1024);
+        set_acl(runtime / L"libsoundpool.so", user, {app}, false, false);
     }
     // Explicit fixed-file mount for the trusted system-font diagnostic. No
     // directory traversal/copy or files chosen by untrusted APK metadata.

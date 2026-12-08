@@ -126,6 +126,16 @@ bool AudioTrack::isDirectOutputSupported(const audio_config_base_t&,const audio_
 
 AudioTrack::AudioTrack(const AttributionSourceState& attributionSource) : mAttributionSource(attributionSource) {}
 
+AudioTrack::AudioTrack(audio_stream_type_t streamType, uint32_t sampleRate, audio_format_t format, audio_channel_mask_t channelMask,
+                       const sp<IMemory>& sharedBuffer, audio_output_flags_t flags, const wp<IAudioTrackCallback>& callback,
+                       int32_t notificationFrames, audio_session_t sessionId, transfer_type transferType,
+                       const audio_offload_info_t* offloadInfo, const AttributionSourceState& attributionSource,
+                       const audio_attributes_t* pAttributes, bool doNotReconnect, float maxRequiredSpeed)
+    : mAttributionSource(attributionSource) {
+    mStatus=set(streamType,sampleRate,format,channelMask,0,flags,callback,notificationFrames,sharedBuffer,false,sessionId,transferType,
+                offloadInfo,attributionSource,pAttributes,doNotReconnect,maxRequiredSpeed);
+}
+
 AudioTrack::~AudioTrack() {
     stopCallbacks();
     if(mShared){
@@ -257,7 +267,16 @@ void AudioTrack::callbackLoop() {
             newPosCount=((position-newPosition)/updatePeriod)+1;
             mNewPosition+=updatePeriod*newPosCount;
         }
+        // A static buffer played to its end (no loop left): EVENT_BUFFER_END,
+        // once per end, as processAudioBuffer() reports it.
+        bool bufferEnd=false;
+        if(mSharedBuffer!=0){
+            std::lock_guard<std::mutex> g(mShared->lock);
+            if(mShared->bufferEnd && !mBufferEndNotified){mBufferEndNotified=bufferEnd=true;}
+            else if(!mShared->bufferEnd)mBufferEndNotified=false;
+        }
         l.unlock();
+        if(bufferEnd)callback->onBufferEnd();
         if(markerReached)callback->onMarker(markerPosition);
         while(newPosCount>0){callback->onNewPos(newPosition);newPosition+=updatePeriod;--newPosCount;}
         callback.clear();  // the last reference may go here: this thread can call Java

@@ -429,3 +429,95 @@
  };
  
  int register_android_media_MediaCodecList(JNIEnv *env) {
+--- a/soundpool/android_media_SoundPool.cpp
++++ b/soundpool/android_media_SoundPool.cpp
+@@ -22,6 +22,7 @@
+ #include <utils/Log.h>
+ #include <audio_utils/string.h>
+ #include <jni.h>
++#include <nativehelper/jni_macros.h>
+ #include <nativehelper/JNIPlatformHelp.h>
+ #include <nativehelper/ScopedUtfChars.h>
+ #include <android_runtime/AndroidRuntime.h>
+@@ -564,66 +565,21 @@
+ 
+ // Dalvik VM type signatures
+ static JNINativeMethod gMethods[] = {
+-    {   "_load",
+-        "(Ljava/io/FileDescriptor;JJI)I",
+-        (void *)android_media_SoundPool_load_FD
+-    },
+-    {   "unload",
+-        "(I)Z",
+-        (void *)android_media_SoundPool_unload
+-    },
+-    {   "_play",
+-        "(IFFIIFI)I",
+-        (void *)android_media_SoundPool_play
+-    },
+-    {   "pause",
+-        "(I)V",
+-        (void *)android_media_SoundPool_pause
+-    },
+-    {   "resume",
+-        "(I)V",
+-        (void *)android_media_SoundPool_resume
+-    },
+-    {   "autoPause",
+-        "()V",
+-        (void *)android_media_SoundPool_autoPause
+-    },
+-    {   "autoResume",
+-        "()V",
+-        (void *)android_media_SoundPool_autoResume
+-    },
+-    {   "stop",
+-        "(I)V",
+-        (void *)android_media_SoundPool_stop
+-    },
+-    {   "_setVolume",
+-        "(IFF)V",
+-        (void *)android_media_SoundPool_setVolume
+-    },
+-    {   "_mute",
+-        "(Z)V",
+-        (void *)android_media_SoundPool_mute
+-    },
+-    {   "setPriority",
+-        "(II)V",
+-        (void *)android_media_SoundPool_setPriority
+-    },
+-    {   "setLoop",
+-        "(II)V",
+-        (void *)android_media_SoundPool_setLoop
+-    },
+-    {   "setRate",
+-        "(IF)V",
+-        (void *)android_media_SoundPool_setRate
+-    },
+-    {   "native_setup",
+-        "(ILjava/lang/Object;Ljava/lang/String;)I",
+-        (void*)android_media_SoundPool_native_setup
+-    },
+-    {   "native_release",
+-        "()V",
+-        (void*)android_media_SoundPool_release
+-    }
++    MAKE_JNI_NATIVE_METHOD("_load", "(Ljava/io/FileDescriptor;JJI)I", android_media_SoundPool_load_FD),
++    MAKE_JNI_NATIVE_METHOD("unload", "(I)Z", android_media_SoundPool_unload),
++    MAKE_JNI_NATIVE_METHOD("_play", "(IFFIIFI)I", android_media_SoundPool_play),
++    MAKE_JNI_NATIVE_METHOD("pause", "(I)V", android_media_SoundPool_pause),
++    MAKE_JNI_NATIVE_METHOD("resume", "(I)V", android_media_SoundPool_resume),
++    MAKE_JNI_NATIVE_METHOD("autoPause", "()V", android_media_SoundPool_autoPause),
++    MAKE_JNI_NATIVE_METHOD("autoResume", "()V", android_media_SoundPool_autoResume),
++    MAKE_JNI_NATIVE_METHOD("stop", "(I)V", android_media_SoundPool_stop),
++    MAKE_JNI_NATIVE_METHOD("_setVolume", "(IFF)V", android_media_SoundPool_setVolume),
++    MAKE_JNI_NATIVE_METHOD("_mute", "(Z)V", android_media_SoundPool_mute),
++    MAKE_JNI_NATIVE_METHOD("setPriority", "(II)V", android_media_SoundPool_setPriority),
++    MAKE_JNI_NATIVE_METHOD("setLoop", "(II)V", android_media_SoundPool_setLoop),
++    MAKE_JNI_NATIVE_METHOD("setRate", "(IF)V", android_media_SoundPool_setRate),
++    MAKE_JNI_NATIVE_METHOD("native_setup", "(ILjava/lang/Object;Ljava/lang/String;)I", android_media_SoundPool_native_setup),
++    MAKE_JNI_NATIVE_METHOD("native_release", "()V", android_media_SoundPool_release)
+ };
+ 
+ static const char* const kClassPathName = "android/media/SoundPool";

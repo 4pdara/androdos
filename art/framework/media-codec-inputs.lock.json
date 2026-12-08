@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "purpose": "Original sources of the Windows media codec host (milestone 2: Codec2 software audio decoders, extractors, MediaCodec/MediaExtractor/MediaCodecList JNI); a source snapshot is not build or runtime proof.",
+  "purpose": "Original sources of the Windows media codec host (milestone 2: Codec2 software audio decoders, extractors, MediaCodec/MediaExtractor/MediaCodecList JNI, SoundPool over libmediandk); a source snapshot is not build or runtime proof.",
   "archives": [
     {
       "project": "platform/frameworks/av",
@@ -951,6 +951,182 @@
       "destination": "frameworks/base/media/jni/android_media_Streams.h",
       "bytes": 2434,
       "sha256": "f14b6aa8bafba811e03a75a414f210852fe475d414aa69a3e6c3a55945fe9fdd"
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "file": "media/ndk/NdkMediaExtractor.cpp",
+      "destination": "frameworks/av/media/ndk/NdkMediaExtractor.cpp",
+      "bytes": 15423,
+      "sha256": "512bf90bc9119a4ba4e5175aedf441bff5f86bc61768900ab7d8eaa4e0eccd5a"
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "file": "media/ndk/NdkMediaCodec.cpp",
+      "destination": "frameworks/av/media/ndk/NdkMediaCodec.cpp",
+      "bytes": 38235,
+      "sha256": "f1e60c0b5dffeb5529097584d449a79fee0d1d32a3e5f19814aede71358f80c5"
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "file": "media/ndk/NdkMediaDataSource.cpp",
+      "destination": "frameworks/av/media/ndk/NdkMediaDataSource.cpp",
+      "bytes": 7498,
+      "sha256": "2eb5e265a615d04aee4ead06daf82e7004e2214da5020aaca281e431d8eb3fde"
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "file": "media/ndk/NdkMediaDataSourceCallbacks.cpp",
+      "destination": "frameworks/av/media/ndk/NdkMediaDataSourceCallbacks.cpp",
+      "bytes": 1566,
+      "sha256": "5cefaf97e430e107361d1b8f1a4dc202247910e42b4383bf970707376d1c7676"
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "file": "media/ndk/NdkJavaVMHelperPriv.h",
+      "destination": "frameworks/av/media/ndk/NdkJavaVMHelperPriv.h",
+      "bytes": 851,
+      "sha256": "f476ed3cffa1c8b765f3927b99e2f7478e75be7ce822b5c0765ef3648a6e6bbc"
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "file": "media/ndk/NdkMediaCryptoPriv.h",
+      "destination": "frameworks/av/media/ndk/NdkMediaCryptoPriv.h",
+      "bytes": 1207,
+      "sha256": "f2637b9d4967ae1f762308bb006f551eba6bd33eeab9822811f876b36bdb2b80"
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "file": "media/ndk/NdkMediaDataSourceCallbacksPriv.h",
+      "destination": "frameworks/av/media/ndk/NdkMediaDataSourceCallbacksPriv.h",
+      "bytes": 1702,
+      "sha256": "57c7b20a21faa25af3db65bae3a865bf13c4fccbe7b5d4d33d450fa3dd6dacdf"
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "file": "media/ndk/NdkMediaDataSourcePriv.h",
+      "destination": "frameworks/av/media/ndk/NdkMediaDataSourcePriv.h",
+      "bytes": 1892,
+      "sha256": "50a954cb62c3a6532d44d95cc26a84be42bb354bbd655a859d700e1c1b6f7fa1"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "media/jni/soundpool/Sound.cpp",
+      "destination": "frameworks/base/media/jni/soundpool/Sound.cpp",
+      "bytes": 11082,
+      "sha256": "2701d7f85304bf710ae2720fb79b18d1d41f43e3d45def38b49c9c0b31be5615"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "media/jni/soundpool/Sound.h",
+      "destination": "frameworks/base/media/jni/soundpool/Sound.h",
+      "bytes": 3765,
+      "sha256": "ca118e67d16e1992eebb9c3cb046d075f852d5b00a772565918c19fc86e1696d"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "media/jni/soundpool/SoundDecoder.cpp",
+      "destination": "frameworks/base/media/jni/soundpool/SoundDecoder.cpp",
+      "bytes": 4148,
+      "sha256": "e12d87cda84e04141426e0f8268186b7f3e0c32e14bf1b8f4867092a327206fc"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "media/jni/soundpool/SoundDecoder.h",
+      "destination": "frameworks/base/media/jni/soundpool/SoundDecoder.h",
+      "bytes": 1640,
+      "sha256": "dfdcf2d82e46ab215066ee315d6be8d38bd39f69a8adfab382d123c2129b5d42"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "media/jni/soundpool/SoundManager.cpp",
+      "destination": "frameworks/base/media/jni/soundpool/SoundManager.cpp",
+      "bytes": 3172,
+      "sha256": "4750fcc47921685237e847e8db43b02df2821656c4b9b52df13fd308595b6560"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "media/jni/soundpool/SoundManager.h",
+      "destination": "frameworks/base/media/jni/soundpool/SoundManager.h",
+      "bytes": 3904,
+      "sha256": "5b64c28c62d52fd3b2d59adec3a68950d5308257572123994c12deff4d42a538"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "media/jni/soundpool/SoundPool.cpp",
+      "destination": "frameworks/base/media/jni/soundpool/SoundPool.cpp",
+      "bytes": 9007,
+      "sha256": "dd0fada20d05c41911911caa0fc4c6765cd5f464cd825b5d8256c041854db0a5"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "media/jni/soundpool/SoundPool.h",
+      "destination": "frameworks/base/media/jni/soundpool/SoundPool.h",
+      "bytes": 2801,
+      "sha256": "868cc8e964cd86e5d1e18363e6c98ce6ec4df76c40d69d808bb7141e88254a8d"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "media/jni/soundpool/Stream.cpp",
+      "destination": "frameworks/base/media/jni/soundpool/Stream.cpp",
+      "bytes": 17096,
+      "sha256": "90cc7904ce3d874e722a6ebf49b76e3b050f40976117d191dd8eadde3c294ff4"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "media/jni/soundpool/Stream.h",
+      "destination": "frameworks/base/media/jni/soundpool/Stream.h",
+      "bytes": 8642,
+      "sha256": "808607d246dff55cb30f3178bb4bcb8bd232aff5675c88caba493e2e7afcb746"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "media/jni/soundpool/StreamManager.cpp",
+      "destination": "frameworks/base/media/jni/soundpool/StreamManager.cpp",
+      "bytes": 17970,
+      "sha256": "c04679325956b73b43a5946ada840f1dea0912cc4f210effb914b5d2cd4629fe"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "media/jni/soundpool/StreamManager.h",
+      "destination": "frameworks/base/media/jni/soundpool/StreamManager.h",
+      "bytes": 20628,
+      "sha256": "628a4fb900f58daa95e36e841bad2204334d91ecfb1b7b47a13270c0f3d0e6f8"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "media/jni/soundpool/android_media_SoundPool.cpp",
+      "destination": "frameworks/base/media/jni/soundpool/android_media_SoundPool.cpp",
+      "bytes": 25444,
+      "sha256": "70ed6174d1b101c9a002b138b63fca6f8590fdd85089c4f319a458e64674df74"
+    },
+    {
+      "project": "platform/system/media",
+      "commit": "f01e84b958fb6a887dc0e74e4b5ebd159f03860a",
+      "file": "audio_utils/roundup.c",
+      "destination": "system/media/audio_utils/roundup.c",
+      "bytes": 1027,
+      "sha256": "3abaf5f044eb94acb12bfba2c5e82ac394eabce88bb3319510365fb6d9c9b713"
     }
   ]
 }
