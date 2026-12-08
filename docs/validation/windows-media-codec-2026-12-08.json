@@ -1,0 +1,2062 @@
+{
+ "run": 48133057996,
+ "compiler_run": 48133062048,
+ "commit": "e2f198c",
+ "date": "2026-12-08",
+ "branch": "ccr-c55602af-jrd5ji-media2",
+ "step": "Media host milestone 2: compressed audio through the original android.media.MediaExtractor/MediaCodec/MediaCodecList Java and JNI (android_media_MediaCodec/MediaExtractor/MediaCodecList.cpp, MAKE_JNI tables), the original extractors (mp4, ogg, mp3, wav, flac, aac) and Codec2 software decoders (c2.android.aac/mp3/opus/vorbis/flac/raw.decoder) in process with the platform component store, and SoundPool (frameworks/base media/jni/soundpool over libmediandk) to the host audio server",
+ "design": "art/framework/MEDIA-HOST.md",
+ "sources": "art/framework/media-codec-inputs.lock.json (52 archives, 69 files); test sounds art/framework/media-fixture.lock.json",
+ "jni_natives_added": {
+  "MediaCodec": 52,
+  "MediaExtractor": 26,
+  "MediaCodecList": 9,
+  "SoundPool": 15,
+  "total": 102
+ },
+ "linux_reference": {
+  "built_by": "scripts/media-codec-build.py --target linux (same sources, host compiler, CI build job)",
+  "files": {
+   "tone-aac.m4a": {
+    "bytes": 196608,
+    "channels": 2,
+    "decoder": "c2.android.aac.decoder",
+    "mime": "audio/mp4a-latm",
+    "rate": 48000,
+    "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80"
+   },
+   "tone-flac.flac": {
+    "bytes": 176400,
+    "channels": 0,
+    "decoder": "c2.android.raw.decoder",
+    "mime": "audio/raw",
+    "rate": 0,
+    "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539"
+   },
+   "tone-flac.mp4": {
+    "bytes": 176400,
+    "channels": 2,
+    "decoder": "c2.android.flac.decoder",
+    "mime": "audio/flac",
+    "rate": 44100,
+    "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539"
+   },
+   "tone-mp3.mp3": {
+    "bytes": 184320,
+    "channels": 2,
+    "decoder": "c2.android.mp3.decoder",
+    "mime": "audio/mpeg",
+    "rate": 44100,
+    "sha256": "8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e"
+   },
+   "tone-opus.ogg": {
+    "bytes": 194592,
+    "channels": 2,
+    "decoder": "c2.android.opus.decoder",
+    "mime": "audio/opus",
+    "rate": 48000,
+    "sha256": "a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a"
+   },
+   "tone-pcm.wav": {
+    "bytes": 176400,
+    "channels": 0,
+    "decoder": "c2.android.raw.decoder",
+    "mime": "audio/raw",
+    "rate": 0,
+    "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539"
+   },
+   "tone-vorbis.ogg": {
+    "bytes": 176400,
+    "channels": 2,
+    "decoder": "c2.android.vorbis.decoder",
+    "mime": "audio/vorbis",
+    "rate": 44100,
+    "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55"
+   }
+  }
+ },
+ "bit_exact": {
+  "tone-aac.m4a": true,
+  "tone-flac.flac": true,
+  "tone-flac.mp4": true,
+  "tone-mp3.mp3": true,
+  "tone-opus.ogg": true,
+  "tone-pcm.wav": true,
+  "tone-vorbis.ogg": true
+ },
+ "lossy_snr_db_vs_source": {
+  "aac": 28.0,
+  "mp3": 26.0,
+  "opus": 31.9,
+  "vorbis": 38.1
+ },
+ "lossless_equal_to_source_pcm": [
+  "tone-flac.mp4",
+  "tone-flac.flac",
+  "tone-pcm.wav"
+ ],
+ "hosts": {
+  "windows-2022": {
+   "job": 147723581904,
+   "windows": "Windows-2022Server-10.0.20348-SP0",
+   "framework_tests_passed": true,
+   "windows_tool": {
+    "tone-aac.m4a": {
+     "mime": "audio/mp4a-latm",
+     "decoder": "c2.android.aac.decoder",
+     "rate": 48000,
+     "channels": 2,
+     "bytes": 196608,
+     "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80"
+    },
+    "tone-flac.flac": {
+     "mime": "audio/raw",
+     "decoder": "c2.android.raw.decoder",
+     "rate": 0,
+     "channels": 0,
+     "bytes": 176400,
+     "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539"
+    },
+    "tone-flac.mp4": {
+     "mime": "audio/flac",
+     "decoder": "c2.android.flac.decoder",
+     "rate": 44100,
+     "channels": 2,
+     "bytes": 176400,
+     "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539"
+    },
+    "tone-mp3.mp3": {
+     "mime": "audio/mpeg",
+     "decoder": "c2.android.mp3.decoder",
+     "rate": 44100,
+     "channels": 2,
+     "bytes": 184320,
+     "sha256": "8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e"
+    },
+    "tone-opus.ogg": {
+     "mime": "audio/opus",
+     "decoder": "c2.android.opus.decoder",
+     "rate": 48000,
+     "channels": 2,
+     "bytes": 194592,
+     "sha256": "a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a"
+    },
+    "tone-pcm.wav": {
+     "mime": "audio/raw",
+     "decoder": "c2.android.raw.decoder",
+     "rate": 0,
+     "channels": 0,
+     "bytes": 176400,
+     "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539"
+    },
+    "tone-vorbis.ogg": {
+     "mime": "audio/vorbis",
+     "decoder": "c2.android.vorbis.decoder",
+     "rate": 44100,
+     "channels": 2,
+     "bytes": 176400,
+     "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55"
+    }
+   },
+   "jni_natives": 102,
+   "product_runs": [
+    {
+     "variant": "cpu",
+     "run": 1,
+     "media_txt": [
+      "codecs=c2.android.aac.decoder:audio/mp4a-latm/8:software,c2.android.flac.decoder:audio/flac/8:software,c2.android.mp3.decoder:audio/mpeg/2:software,c2.android.opus.decoder:audio/opus/8:software,c2.android.raw.decoder:audio/raw/12:software,c2.android.vorbis.decoder:audio/vorbis/8:software",
+      "file=tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "file=tone-mp3.mp3 mime=audio/mpeg codec=c2.android.mp3.decoder rate=44100 channels=2 encoding=2 bytes=184320 sha256=8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+      "file=tone-opus.ogg mime=audio/opus codec=c2.android.opus.decoder rate=48000 channels=2 encoding=2 bytes=194592 sha256=a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+      "file=tone-vorbis.ogg mime=audio/vorbis codec=c2.android.vorbis.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+      "file=tone-flac.mp4 mime=audio/flac codec=c2.android.flac.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-flac.flac mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-pcm.wav mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=fd-async:tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "played=tone-aac.m4a frames=49152 rate=48000 channels=2",
+      "soundpool=tone-vorbis.ogg sample=1 status=0 stream=1"
+     ],
+     "audio_server": [
+      "ANDRODOS_AUDIO_TRACK id=3 rate=48000 channels=2 format=0x1 mode=stream frames=49152 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "ANDRODOS_AUDIO_TRACK id=4 rate=44100 channels=2 format=0x1 mode=static frames=44100 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55"
+     ],
+     "media_check": {
+      "codecs": [
+       "c2.android.aac.decoder",
+       "c2.android.flac.decoder",
+       "c2.android.mp3.decoder",
+       "c2.android.opus.decoder",
+       "c2.android.raw.decoder",
+       "c2.android.vorbis.decoder"
+      ],
+      "files": {
+       "tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "fd-async:tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-mp3.mp3": {
+        "codec": "c2.android.mp3.decoder",
+        "bytes": 184320,
+        "sha256": "8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-opus.ogg": {
+        "codec": "c2.android.opus.decoder",
+        "bytes": 194592,
+        "sha256": "a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-vorbis.ogg": {
+        "codec": "c2.android.vorbis.decoder",
+        "bytes": 176400,
+        "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.mp4": {
+        "codec": "c2.android.flac.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.flac": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-pcm.wav": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       }
+      },
+      "played_frames": 49152,
+      "soundpool": {
+       "file": "tone-vorbis.ogg",
+       "track": 4,
+       "frames": 44100,
+       "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+       "bit_exact": true
+      }
+     }
+    },
+    {
+     "variant": "cpu",
+     "run": 2,
+     "media_txt": [
+      "codecs=c2.android.aac.decoder:audio/mp4a-latm/8:software,c2.android.flac.decoder:audio/flac/8:software,c2.android.mp3.decoder:audio/mpeg/2:software,c2.android.opus.decoder:audio/opus/8:software,c2.android.raw.decoder:audio/raw/12:software,c2.android.vorbis.decoder:audio/vorbis/8:software",
+      "file=tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "file=tone-mp3.mp3 mime=audio/mpeg codec=c2.android.mp3.decoder rate=44100 channels=2 encoding=2 bytes=184320 sha256=8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+      "file=tone-opus.ogg mime=audio/opus codec=c2.android.opus.decoder rate=48000 channels=2 encoding=2 bytes=194592 sha256=a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+      "file=tone-vorbis.ogg mime=audio/vorbis codec=c2.android.vorbis.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+      "file=tone-flac.mp4 mime=audio/flac codec=c2.android.flac.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-flac.flac mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-pcm.wav mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=fd-async:tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "played=tone-aac.m4a frames=49152 rate=48000 channels=2",
+      "soundpool=tone-vorbis.ogg sample=1 status=0 stream=1"
+     ],
+     "audio_server": [
+      "ANDRODOS_AUDIO_TRACK id=3 rate=48000 channels=2 format=0x1 mode=stream frames=49152 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "ANDRODOS_AUDIO_TRACK id=4 rate=44100 channels=2 format=0x1 mode=static frames=44100 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55"
+     ],
+     "media_check": {
+      "codecs": [
+       "c2.android.aac.decoder",
+       "c2.android.flac.decoder",
+       "c2.android.mp3.decoder",
+       "c2.android.opus.decoder",
+       "c2.android.raw.decoder",
+       "c2.android.vorbis.decoder"
+      ],
+      "files": {
+       "tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "fd-async:tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-mp3.mp3": {
+        "codec": "c2.android.mp3.decoder",
+        "bytes": 184320,
+        "sha256": "8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-opus.ogg": {
+        "codec": "c2.android.opus.decoder",
+        "bytes": 194592,
+        "sha256": "a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-vorbis.ogg": {
+        "codec": "c2.android.vorbis.decoder",
+        "bytes": 176400,
+        "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.mp4": {
+        "codec": "c2.android.flac.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.flac": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-pcm.wav": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       }
+      },
+      "played_frames": 49152,
+      "soundpool": {
+       "file": "tone-vorbis.ogg",
+       "track": 4,
+       "frames": 44100,
+       "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+       "bit_exact": true
+      }
+     }
+    },
+    {
+     "variant": "cpu",
+     "run": 3,
+     "media_txt": [
+      "codecs=c2.android.aac.decoder:audio/mp4a-latm/8:software,c2.android.flac.decoder:audio/flac/8:software,c2.android.mp3.decoder:audio/mpeg/2:software,c2.android.opus.decoder:audio/opus/8:software,c2.android.raw.decoder:audio/raw/12:software,c2.android.vorbis.decoder:audio/vorbis/8:software",
+      "file=tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "file=tone-mp3.mp3 mime=audio/mpeg codec=c2.android.mp3.decoder rate=44100 channels=2 encoding=2 bytes=184320 sha256=8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+      "file=tone-opus.ogg mime=audio/opus codec=c2.android.opus.decoder rate=48000 channels=2 encoding=2 bytes=194592 sha256=a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+      "file=tone-vorbis.ogg mime=audio/vorbis codec=c2.android.vorbis.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+      "file=tone-flac.mp4 mime=audio/flac codec=c2.android.flac.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-flac.flac mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-pcm.wav mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=fd-async:tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "played=tone-aac.m4a frames=49152 rate=48000 channels=2",
+      "soundpool=tone-vorbis.ogg sample=1 status=0 stream=1"
+     ],
+     "audio_server": [
+      "ANDRODOS_AUDIO_TRACK id=3 rate=48000 channels=2 format=0x1 mode=stream frames=49152 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "ANDRODOS_AUDIO_TRACK id=4 rate=44100 channels=2 format=0x1 mode=static frames=44100 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55"
+     ],
+     "media_check": {
+      "codecs": [
+       "c2.android.aac.decoder",
+       "c2.android.flac.decoder",
+       "c2.android.mp3.decoder",
+       "c2.android.opus.decoder",
+       "c2.android.raw.decoder",
+       "c2.android.vorbis.decoder"
+      ],
+      "files": {
+       "tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "fd-async:tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-mp3.mp3": {
+        "codec": "c2.android.mp3.decoder",
+        "bytes": 184320,
+        "sha256": "8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-opus.ogg": {
+        "codec": "c2.android.opus.decoder",
+        "bytes": 194592,
+        "sha256": "a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-vorbis.ogg": {
+        "codec": "c2.android.vorbis.decoder",
+        "bytes": 176400,
+        "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.mp4": {
+        "codec": "c2.android.flac.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.flac": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-pcm.wav": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       }
+      },
+      "played_frames": 49152,
+      "soundpool": {
+       "file": "tone-vorbis.ogg",
+       "track": 4,
+       "frames": 44100,
+       "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+       "bit_exact": true
+      }
+     }
+    },
+    {
+     "variant": "gpu-self-check-fail",
+     "run": 1,
+     "media_txt": [
+      "codecs=c2.android.aac.decoder:audio/mp4a-latm/8:software,c2.android.flac.decoder:audio/flac/8:software,c2.android.mp3.decoder:audio/mpeg/2:software,c2.android.opus.decoder:audio/opus/8:software,c2.android.raw.decoder:audio/raw/12:software,c2.android.vorbis.decoder:audio/vorbis/8:software",
+      "file=tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "file=tone-mp3.mp3 mime=audio/mpeg codec=c2.android.mp3.decoder rate=44100 channels=2 encoding=2 bytes=184320 sha256=8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+      "file=tone-opus.ogg mime=audio/opus codec=c2.android.opus.decoder rate=48000 channels=2 encoding=2 bytes=194592 sha256=a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+      "file=tone-vorbis.ogg mime=audio/vorbis codec=c2.android.vorbis.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+      "file=tone-flac.mp4 mime=audio/flac codec=c2.android.flac.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-flac.flac mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-pcm.wav mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=fd-async:tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "played=tone-aac.m4a frames=49152 rate=48000 channels=2",
+      "soundpool=tone-vorbis.ogg sample=1 status=0 stream=1"
+     ],
+     "audio_server": [
+      "ANDRODOS_AUDIO_TRACK id=3 rate=48000 channels=2 format=0x1 mode=stream frames=49152 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "ANDRODOS_AUDIO_TRACK id=4 rate=44100 channels=2 format=0x1 mode=static frames=44100 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55"
+     ],
+     "media_check": {
+      "codecs": [
+       "c2.android.aac.decoder",
+       "c2.android.flac.decoder",
+       "c2.android.mp3.decoder",
+       "c2.android.opus.decoder",
+       "c2.android.raw.decoder",
+       "c2.android.vorbis.decoder"
+      ],
+      "files": {
+       "tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "fd-async:tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-mp3.mp3": {
+        "codec": "c2.android.mp3.decoder",
+        "bytes": 184320,
+        "sha256": "8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-opus.ogg": {
+        "codec": "c2.android.opus.decoder",
+        "bytes": 194592,
+        "sha256": "a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-vorbis.ogg": {
+        "codec": "c2.android.vorbis.decoder",
+        "bytes": 176400,
+        "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.mp4": {
+        "codec": "c2.android.flac.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.flac": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-pcm.wav": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       }
+      },
+      "played_frames": 49152,
+      "soundpool": {
+       "file": "tone-vorbis.ogg",
+       "track": 4,
+       "frames": 44100,
+       "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+       "bit_exact": true
+      }
+     }
+    },
+    {
+     "variant": "gpu-self-check-fail",
+     "run": 2,
+     "media_txt": [
+      "codecs=c2.android.aac.decoder:audio/mp4a-latm/8:software,c2.android.flac.decoder:audio/flac/8:software,c2.android.mp3.decoder:audio/mpeg/2:software,c2.android.opus.decoder:audio/opus/8:software,c2.android.raw.decoder:audio/raw/12:software,c2.android.vorbis.decoder:audio/vorbis/8:software",
+      "file=tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "file=tone-mp3.mp3 mime=audio/mpeg codec=c2.android.mp3.decoder rate=44100 channels=2 encoding=2 bytes=184320 sha256=8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+      "file=tone-opus.ogg mime=audio/opus codec=c2.android.opus.decoder rate=48000 channels=2 encoding=2 bytes=194592 sha256=a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+      "file=tone-vorbis.ogg mime=audio/vorbis codec=c2.android.vorbis.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+      "file=tone-flac.mp4 mime=audio/flac codec=c2.android.flac.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-flac.flac mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-pcm.wav mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=fd-async:tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "played=tone-aac.m4a frames=49152 rate=48000 channels=2",
+      "soundpool=tone-vorbis.ogg sample=1 status=0 stream=1"
+     ],
+     "audio_server": [
+      "ANDRODOS_AUDIO_TRACK id=3 rate=48000 channels=2 format=0x1 mode=stream frames=49152 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "ANDRODOS_AUDIO_TRACK id=4 rate=44100 channels=2 format=0x1 mode=static frames=44100 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55"
+     ],
+     "media_check": {
+      "codecs": [
+       "c2.android.aac.decoder",
+       "c2.android.flac.decoder",
+       "c2.android.mp3.decoder",
+       "c2.android.opus.decoder",
+       "c2.android.raw.decoder",
+       "c2.android.vorbis.decoder"
+      ],
+      "files": {
+       "tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "fd-async:tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-mp3.mp3": {
+        "codec": "c2.android.mp3.decoder",
+        "bytes": 184320,
+        "sha256": "8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-opus.ogg": {
+        "codec": "c2.android.opus.decoder",
+        "bytes": 194592,
+        "sha256": "a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-vorbis.ogg": {
+        "codec": "c2.android.vorbis.decoder",
+        "bytes": 176400,
+        "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.mp4": {
+        "codec": "c2.android.flac.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.flac": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-pcm.wav": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       }
+      },
+      "played_frames": 49152,
+      "soundpool": {
+       "file": "tone-vorbis.ogg",
+       "track": 4,
+       "frames": 44100,
+       "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+       "bit_exact": true
+      }
+     }
+    },
+    {
+     "variant": "gpu-self-check-fail",
+     "run": 3,
+     "media_txt": [
+      "codecs=c2.android.aac.decoder:audio/mp4a-latm/8:software,c2.android.flac.decoder:audio/flac/8:software,c2.android.mp3.decoder:audio/mpeg/2:software,c2.android.opus.decoder:audio/opus/8:software,c2.android.raw.decoder:audio/raw/12:software,c2.android.vorbis.decoder:audio/vorbis/8:software",
+      "file=tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "file=tone-mp3.mp3 mime=audio/mpeg codec=c2.android.mp3.decoder rate=44100 channels=2 encoding=2 bytes=184320 sha256=8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+      "file=tone-opus.ogg mime=audio/opus codec=c2.android.opus.decoder rate=48000 channels=2 encoding=2 bytes=194592 sha256=a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+      "file=tone-vorbis.ogg mime=audio/vorbis codec=c2.android.vorbis.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+      "file=tone-flac.mp4 mime=audio/flac codec=c2.android.flac.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-flac.flac mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-pcm.wav mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=fd-async:tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "played=tone-aac.m4a frames=49152 rate=48000 channels=2",
+      "soundpool=tone-vorbis.ogg sample=1 status=0 stream=1"
+     ],
+     "audio_server": [
+      "ANDRODOS_AUDIO_TRACK id=3 rate=48000 channels=2 format=0x1 mode=stream frames=49152 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "ANDRODOS_AUDIO_TRACK id=4 rate=44100 channels=2 format=0x1 mode=static frames=44100 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55"
+     ],
+     "media_check": {
+      "codecs": [
+       "c2.android.aac.decoder",
+       "c2.android.flac.decoder",
+       "c2.android.mp3.decoder",
+       "c2.android.opus.decoder",
+       "c2.android.raw.decoder",
+       "c2.android.vorbis.decoder"
+      ],
+      "files": {
+       "tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "fd-async:tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-mp3.mp3": {
+        "codec": "c2.android.mp3.decoder",
+        "bytes": 184320,
+        "sha256": "8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-opus.ogg": {
+        "codec": "c2.android.opus.decoder",
+        "bytes": 194592,
+        "sha256": "a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-vorbis.ogg": {
+        "codec": "c2.android.vorbis.decoder",
+        "bytes": 176400,
+        "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.mp4": {
+        "codec": "c2.android.flac.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.flac": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-pcm.wav": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       }
+      },
+      "played_frames": 49152,
+      "soundpool": {
+       "file": "tone-vorbis.ogg",
+       "track": 4,
+       "frames": 44100,
+       "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+       "bit_exact": true
+      }
+     }
+    },
+    {
+     "variant": "gpu-device-lost",
+     "run": 1,
+     "media_txt": [
+      "codecs=c2.android.aac.decoder:audio/mp4a-latm/8:software,c2.android.flac.decoder:audio/flac/8:software,c2.android.mp3.decoder:audio/mpeg/2:software,c2.android.opus.decoder:audio/opus/8:software,c2.android.raw.decoder:audio/raw/12:software,c2.android.vorbis.decoder:audio/vorbis/8:software",
+      "file=tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "file=tone-mp3.mp3 mime=audio/mpeg codec=c2.android.mp3.decoder rate=44100 channels=2 encoding=2 bytes=184320 sha256=8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+      "file=tone-opus.ogg mime=audio/opus codec=c2.android.opus.decoder rate=48000 channels=2 encoding=2 bytes=194592 sha256=a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+      "file=tone-vorbis.ogg mime=audio/vorbis codec=c2.android.vorbis.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+      "file=tone-flac.mp4 mime=audio/flac codec=c2.android.flac.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-flac.flac mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-pcm.wav mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=fd-async:tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "played=tone-aac.m4a frames=49152 rate=48000 channels=2",
+      "soundpool=tone-vorbis.ogg sample=1 status=0 stream=1"
+     ],
+     "audio_server": [
+      "ANDRODOS_AUDIO_TRACK id=3 rate=48000 channels=2 format=0x1 mode=stream frames=49152 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "ANDRODOS_AUDIO_TRACK id=4 rate=44100 channels=2 format=0x1 mode=static frames=44100 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55"
+     ],
+     "media_check": {
+      "codecs": [
+       "c2.android.aac.decoder",
+       "c2.android.flac.decoder",
+       "c2.android.mp3.decoder",
+       "c2.android.opus.decoder",
+       "c2.android.raw.decoder",
+       "c2.android.vorbis.decoder"
+      ],
+      "files": {
+       "tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "fd-async:tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-mp3.mp3": {
+        "codec": "c2.android.mp3.decoder",
+        "bytes": 184320,
+        "sha256": "8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-opus.ogg": {
+        "codec": "c2.android.opus.decoder",
+        "bytes": 194592,
+        "sha256": "a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-vorbis.ogg": {
+        "codec": "c2.android.vorbis.decoder",
+        "bytes": 176400,
+        "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.mp4": {
+        "codec": "c2.android.flac.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.flac": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-pcm.wav": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       }
+      },
+      "played_frames": 49152,
+      "soundpool": {
+       "file": "tone-vorbis.ogg",
+       "track": 4,
+       "frames": 44100,
+       "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+       "bit_exact": true
+      }
+     }
+    },
+    {
+     "variant": "gpu-device-lost",
+     "run": 2,
+     "media_txt": [
+      "codecs=c2.android.aac.decoder:audio/mp4a-latm/8:software,c2.android.flac.decoder:audio/flac/8:software,c2.android.mp3.decoder:audio/mpeg/2:software,c2.android.opus.decoder:audio/opus/8:software,c2.android.raw.decoder:audio/raw/12:software,c2.android.vorbis.decoder:audio/vorbis/8:software",
+      "file=tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "file=tone-mp3.mp3 mime=audio/mpeg codec=c2.android.mp3.decoder rate=44100 channels=2 encoding=2 bytes=184320 sha256=8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+      "file=tone-opus.ogg mime=audio/opus codec=c2.android.opus.decoder rate=48000 channels=2 encoding=2 bytes=194592 sha256=a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+      "file=tone-vorbis.ogg mime=audio/vorbis codec=c2.android.vorbis.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+      "file=tone-flac.mp4 mime=audio/flac codec=c2.android.flac.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-flac.flac mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-pcm.wav mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=fd-async:tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "played=tone-aac.m4a frames=49152 rate=48000 channels=2",
+      "soundpool=tone-vorbis.ogg sample=1 status=0 stream=1"
+     ],
+     "audio_server": [
+      "ANDRODOS_AUDIO_TRACK id=3 rate=48000 channels=2 format=0x1 mode=stream frames=49152 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "ANDRODOS_AUDIO_TRACK id=4 rate=44100 channels=2 format=0x1 mode=static frames=44100 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55"
+     ],
+     "media_check": {
+      "codecs": [
+       "c2.android.aac.decoder",
+       "c2.android.flac.decoder",
+       "c2.android.mp3.decoder",
+       "c2.android.opus.decoder",
+       "c2.android.raw.decoder",
+       "c2.android.vorbis.decoder"
+      ],
+      "files": {
+       "tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "fd-async:tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-mp3.mp3": {
+        "codec": "c2.android.mp3.decoder",
+        "bytes": 184320,
+        "sha256": "8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-opus.ogg": {
+        "codec": "c2.android.opus.decoder",
+        "bytes": 194592,
+        "sha256": "a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-vorbis.ogg": {
+        "codec": "c2.android.vorbis.decoder",
+        "bytes": 176400,
+        "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.mp4": {
+        "codec": "c2.android.flac.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.flac": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-pcm.wav": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       }
+      },
+      "played_frames": 49152,
+      "soundpool": {
+       "file": "tone-vorbis.ogg",
+       "track": 4,
+       "frames": 44100,
+       "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+       "bit_exact": true
+      }
+     }
+    },
+    {
+     "variant": "gpu-device-lost",
+     "run": 3,
+     "media_txt": [
+      "codecs=c2.android.aac.decoder:audio/mp4a-latm/8:software,c2.android.flac.decoder:audio/flac/8:software,c2.android.mp3.decoder:audio/mpeg/2:software,c2.android.opus.decoder:audio/opus/8:software,c2.android.raw.decoder:audio/raw/12:software,c2.android.vorbis.decoder:audio/vorbis/8:software",
+      "file=tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "file=tone-mp3.mp3 mime=audio/mpeg codec=c2.android.mp3.decoder rate=44100 channels=2 encoding=2 bytes=184320 sha256=8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+      "file=tone-opus.ogg mime=audio/opus codec=c2.android.opus.decoder rate=48000 channels=2 encoding=2 bytes=194592 sha256=a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+      "file=tone-vorbis.ogg mime=audio/vorbis codec=c2.android.vorbis.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+      "file=tone-flac.mp4 mime=audio/flac codec=c2.android.flac.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-flac.flac mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-pcm.wav mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=fd-async:tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "played=tone-aac.m4a frames=49152 rate=48000 channels=2",
+      "soundpool=tone-vorbis.ogg sample=1 status=0 stream=1"
+     ],
+     "audio_server": [
+      "ANDRODOS_AUDIO_TRACK id=3 rate=48000 channels=2 format=0x1 mode=stream frames=49152 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "ANDRODOS_AUDIO_TRACK id=4 rate=44100 channels=2 format=0x1 mode=static frames=44100 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55"
+     ],
+     "media_check": {
+      "codecs": [
+       "c2.android.aac.decoder",
+       "c2.android.flac.decoder",
+       "c2.android.mp3.decoder",
+       "c2.android.opus.decoder",
+       "c2.android.raw.decoder",
+       "c2.android.vorbis.decoder"
+      ],
+      "files": {
+       "tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "fd-async:tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-mp3.mp3": {
+        "codec": "c2.android.mp3.decoder",
+        "bytes": 184320,
+        "sha256": "8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-opus.ogg": {
+        "codec": "c2.android.opus.decoder",
+        "bytes": 194592,
+        "sha256": "a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-vorbis.ogg": {
+        "codec": "c2.android.vorbis.decoder",
+        "bytes": 176400,
+        "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.mp4": {
+        "codec": "c2.android.flac.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.flac": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-pcm.wav": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       }
+      },
+      "played_frames": 49152,
+      "soundpool": {
+       "file": "tone-vorbis.ogg",
+       "track": 4,
+       "frames": 44100,
+       "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+       "bit_exact": true
+      }
+     }
+    }
+   ],
+   "real_apps_passed": true,
+   "real_apps": [
+    {
+     "app": "net.gsantner.markor",
+     "passed": true,
+     "runs": 3,
+     "media_lines": []
+    },
+    {
+     "app": "net.gsantner.markor",
+     "passed": true,
+     "runs": 3,
+     "media_lines": []
+    },
+    {
+     "app": "com.android.keepass",
+     "passed": true,
+     "runs": 3,
+     "media_lines": []
+    },
+    {
+     "app": "com.android.keepass",
+     "passed": true,
+     "runs": 3,
+     "media_lines": []
+    },
+    {
+     "app": "com.gorunjinian.metrovault",
+     "passed": true,
+     "runs": 1,
+     "media_lines": []
+    },
+    {
+     "app": "com.gorunjinian.metrovault",
+     "passed": true,
+     "runs": 1,
+     "media_lines": []
+    }
+   ]
+  },
+  "windows-2025": {
+   "job": 147723581818,
+   "windows": "Windows-2025Server-10.0.26100-SP0",
+   "framework_tests_passed": true,
+   "windows_tool": {
+    "tone-aac.m4a": {
+     "mime": "audio/mp4a-latm",
+     "decoder": "c2.android.aac.decoder",
+     "rate": 48000,
+     "channels": 2,
+     "bytes": 196608,
+     "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80"
+    },
+    "tone-flac.flac": {
+     "mime": "audio/raw",
+     "decoder": "c2.android.raw.decoder",
+     "rate": 0,
+     "channels": 0,
+     "bytes": 176400,
+     "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539"
+    },
+    "tone-flac.mp4": {
+     "mime": "audio/flac",
+     "decoder": "c2.android.flac.decoder",
+     "rate": 44100,
+     "channels": 2,
+     "bytes": 176400,
+     "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539"
+    },
+    "tone-mp3.mp3": {
+     "mime": "audio/mpeg",
+     "decoder": "c2.android.mp3.decoder",
+     "rate": 44100,
+     "channels": 2,
+     "bytes": 184320,
+     "sha256": "8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e"
+    },
+    "tone-opus.ogg": {
+     "mime": "audio/opus",
+     "decoder": "c2.android.opus.decoder",
+     "rate": 48000,
+     "channels": 2,
+     "bytes": 194592,
+     "sha256": "a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a"
+    },
+    "tone-pcm.wav": {
+     "mime": "audio/raw",
+     "decoder": "c2.android.raw.decoder",
+     "rate": 0,
+     "channels": 0,
+     "bytes": 176400,
+     "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539"
+    },
+    "tone-vorbis.ogg": {
+     "mime": "audio/vorbis",
+     "decoder": "c2.android.vorbis.decoder",
+     "rate": 44100,
+     "channels": 2,
+     "bytes": 176400,
+     "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55"
+    }
+   },
+   "jni_natives": 102,
+   "product_runs": [
+    {
+     "variant": "cpu",
+     "run": 1,
+     "media_txt": [
+      "codecs=c2.android.aac.decoder:audio/mp4a-latm/8:software,c2.android.flac.decoder:audio/flac/8:software,c2.android.mp3.decoder:audio/mpeg/2:software,c2.android.opus.decoder:audio/opus/8:software,c2.android.raw.decoder:audio/raw/12:software,c2.android.vorbis.decoder:audio/vorbis/8:software",
+      "file=tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "file=tone-mp3.mp3 mime=audio/mpeg codec=c2.android.mp3.decoder rate=44100 channels=2 encoding=2 bytes=184320 sha256=8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+      "file=tone-opus.ogg mime=audio/opus codec=c2.android.opus.decoder rate=48000 channels=2 encoding=2 bytes=194592 sha256=a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+      "file=tone-vorbis.ogg mime=audio/vorbis codec=c2.android.vorbis.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+      "file=tone-flac.mp4 mime=audio/flac codec=c2.android.flac.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-flac.flac mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-pcm.wav mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=fd-async:tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "played=tone-aac.m4a frames=49152 rate=48000 channels=2",
+      "soundpool=tone-vorbis.ogg sample=1 status=0 stream=1"
+     ],
+     "audio_server": [
+      "ANDRODOS_AUDIO_TRACK id=3 rate=48000 channels=2 format=0x1 mode=stream frames=49152 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "ANDRODOS_AUDIO_TRACK id=4 rate=44100 channels=2 format=0x1 mode=static frames=44100 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55"
+     ],
+     "media_check": {
+      "codecs": [
+       "c2.android.aac.decoder",
+       "c2.android.flac.decoder",
+       "c2.android.mp3.decoder",
+       "c2.android.opus.decoder",
+       "c2.android.raw.decoder",
+       "c2.android.vorbis.decoder"
+      ],
+      "files": {
+       "tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "fd-async:tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-mp3.mp3": {
+        "codec": "c2.android.mp3.decoder",
+        "bytes": 184320,
+        "sha256": "8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-opus.ogg": {
+        "codec": "c2.android.opus.decoder",
+        "bytes": 194592,
+        "sha256": "a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-vorbis.ogg": {
+        "codec": "c2.android.vorbis.decoder",
+        "bytes": 176400,
+        "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.mp4": {
+        "codec": "c2.android.flac.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.flac": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-pcm.wav": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       }
+      },
+      "played_frames": 49152,
+      "soundpool": {
+       "file": "tone-vorbis.ogg",
+       "track": 4,
+       "frames": 44100,
+       "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+       "bit_exact": true
+      }
+     }
+    },
+    {
+     "variant": "cpu",
+     "run": 2,
+     "media_txt": [
+      "codecs=c2.android.aac.decoder:audio/mp4a-latm/8:software,c2.android.flac.decoder:audio/flac/8:software,c2.android.mp3.decoder:audio/mpeg/2:software,c2.android.opus.decoder:audio/opus/8:software,c2.android.raw.decoder:audio/raw/12:software,c2.android.vorbis.decoder:audio/vorbis/8:software",
+      "file=tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "file=tone-mp3.mp3 mime=audio/mpeg codec=c2.android.mp3.decoder rate=44100 channels=2 encoding=2 bytes=184320 sha256=8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+      "file=tone-opus.ogg mime=audio/opus codec=c2.android.opus.decoder rate=48000 channels=2 encoding=2 bytes=194592 sha256=a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+      "file=tone-vorbis.ogg mime=audio/vorbis codec=c2.android.vorbis.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+      "file=tone-flac.mp4 mime=audio/flac codec=c2.android.flac.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-flac.flac mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-pcm.wav mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=fd-async:tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "played=tone-aac.m4a frames=49152 rate=48000 channels=2",
+      "soundpool=tone-vorbis.ogg sample=1 status=0 stream=1"
+     ],
+     "audio_server": [
+      "ANDRODOS_AUDIO_TRACK id=3 rate=48000 channels=2 format=0x1 mode=stream frames=49152 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "ANDRODOS_AUDIO_TRACK id=4 rate=44100 channels=2 format=0x1 mode=static frames=44100 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55"
+     ],
+     "media_check": {
+      "codecs": [
+       "c2.android.aac.decoder",
+       "c2.android.flac.decoder",
+       "c2.android.mp3.decoder",
+       "c2.android.opus.decoder",
+       "c2.android.raw.decoder",
+       "c2.android.vorbis.decoder"
+      ],
+      "files": {
+       "tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "fd-async:tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-mp3.mp3": {
+        "codec": "c2.android.mp3.decoder",
+        "bytes": 184320,
+        "sha256": "8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-opus.ogg": {
+        "codec": "c2.android.opus.decoder",
+        "bytes": 194592,
+        "sha256": "a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-vorbis.ogg": {
+        "codec": "c2.android.vorbis.decoder",
+        "bytes": 176400,
+        "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.mp4": {
+        "codec": "c2.android.flac.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.flac": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-pcm.wav": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       }
+      },
+      "played_frames": 49152,
+      "soundpool": {
+       "file": "tone-vorbis.ogg",
+       "track": 4,
+       "frames": 44100,
+       "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+       "bit_exact": true
+      }
+     }
+    },
+    {
+     "variant": "cpu",
+     "run": 3,
+     "media_txt": [
+      "codecs=c2.android.aac.decoder:audio/mp4a-latm/8:software,c2.android.flac.decoder:audio/flac/8:software,c2.android.mp3.decoder:audio/mpeg/2:software,c2.android.opus.decoder:audio/opus/8:software,c2.android.raw.decoder:audio/raw/12:software,c2.android.vorbis.decoder:audio/vorbis/8:software",
+      "file=tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "file=tone-mp3.mp3 mime=audio/mpeg codec=c2.android.mp3.decoder rate=44100 channels=2 encoding=2 bytes=184320 sha256=8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+      "file=tone-opus.ogg mime=audio/opus codec=c2.android.opus.decoder rate=48000 channels=2 encoding=2 bytes=194592 sha256=a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+      "file=tone-vorbis.ogg mime=audio/vorbis codec=c2.android.vorbis.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+      "file=tone-flac.mp4 mime=audio/flac codec=c2.android.flac.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-flac.flac mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-pcm.wav mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=fd-async:tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "played=tone-aac.m4a frames=49152 rate=48000 channels=2",
+      "soundpool=tone-vorbis.ogg sample=1 status=0 stream=1"
+     ],
+     "audio_server": [
+      "ANDRODOS_AUDIO_TRACK id=3 rate=48000 channels=2 format=0x1 mode=stream frames=49152 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "ANDRODOS_AUDIO_TRACK id=4 rate=44100 channels=2 format=0x1 mode=static frames=44100 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55"
+     ],
+     "media_check": {
+      "codecs": [
+       "c2.android.aac.decoder",
+       "c2.android.flac.decoder",
+       "c2.android.mp3.decoder",
+       "c2.android.opus.decoder",
+       "c2.android.raw.decoder",
+       "c2.android.vorbis.decoder"
+      ],
+      "files": {
+       "tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "fd-async:tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-mp3.mp3": {
+        "codec": "c2.android.mp3.decoder",
+        "bytes": 184320,
+        "sha256": "8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-opus.ogg": {
+        "codec": "c2.android.opus.decoder",
+        "bytes": 194592,
+        "sha256": "a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-vorbis.ogg": {
+        "codec": "c2.android.vorbis.decoder",
+        "bytes": 176400,
+        "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.mp4": {
+        "codec": "c2.android.flac.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.flac": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-pcm.wav": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       }
+      },
+      "played_frames": 49152,
+      "soundpool": {
+       "file": "tone-vorbis.ogg",
+       "track": 4,
+       "frames": 44100,
+       "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+       "bit_exact": true
+      }
+     }
+    },
+    {
+     "variant": "gpu-self-check-fail",
+     "run": 1,
+     "media_txt": [
+      "codecs=c2.android.aac.decoder:audio/mp4a-latm/8:software,c2.android.flac.decoder:audio/flac/8:software,c2.android.mp3.decoder:audio/mpeg/2:software,c2.android.opus.decoder:audio/opus/8:software,c2.android.raw.decoder:audio/raw/12:software,c2.android.vorbis.decoder:audio/vorbis/8:software",
+      "file=tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "file=tone-mp3.mp3 mime=audio/mpeg codec=c2.android.mp3.decoder rate=44100 channels=2 encoding=2 bytes=184320 sha256=8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+      "file=tone-opus.ogg mime=audio/opus codec=c2.android.opus.decoder rate=48000 channels=2 encoding=2 bytes=194592 sha256=a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+      "file=tone-vorbis.ogg mime=audio/vorbis codec=c2.android.vorbis.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+      "file=tone-flac.mp4 mime=audio/flac codec=c2.android.flac.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-flac.flac mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-pcm.wav mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=fd-async:tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "played=tone-aac.m4a frames=49152 rate=48000 channels=2",
+      "soundpool=tone-vorbis.ogg sample=1 status=0 stream=1"
+     ],
+     "audio_server": [
+      "ANDRODOS_AUDIO_TRACK id=3 rate=48000 channels=2 format=0x1 mode=stream frames=49152 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "ANDRODOS_AUDIO_TRACK id=4 rate=44100 channels=2 format=0x1 mode=static frames=44100 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55"
+     ],
+     "media_check": {
+      "codecs": [
+       "c2.android.aac.decoder",
+       "c2.android.flac.decoder",
+       "c2.android.mp3.decoder",
+       "c2.android.opus.decoder",
+       "c2.android.raw.decoder",
+       "c2.android.vorbis.decoder"
+      ],
+      "files": {
+       "tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "fd-async:tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-mp3.mp3": {
+        "codec": "c2.android.mp3.decoder",
+        "bytes": 184320,
+        "sha256": "8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-opus.ogg": {
+        "codec": "c2.android.opus.decoder",
+        "bytes": 194592,
+        "sha256": "a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-vorbis.ogg": {
+        "codec": "c2.android.vorbis.decoder",
+        "bytes": 176400,
+        "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.mp4": {
+        "codec": "c2.android.flac.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.flac": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-pcm.wav": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       }
+      },
+      "played_frames": 49152,
+      "soundpool": {
+       "file": "tone-vorbis.ogg",
+       "track": 4,
+       "frames": 44100,
+       "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+       "bit_exact": true
+      }
+     }
+    },
+    {
+     "variant": "gpu-self-check-fail",
+     "run": 2,
+     "media_txt": [
+      "codecs=c2.android.aac.decoder:audio/mp4a-latm/8:software,c2.android.flac.decoder:audio/flac/8:software,c2.android.mp3.decoder:audio/mpeg/2:software,c2.android.opus.decoder:audio/opus/8:software,c2.android.raw.decoder:audio/raw/12:software,c2.android.vorbis.decoder:audio/vorbis/8:software",
+      "file=tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "file=tone-mp3.mp3 mime=audio/mpeg codec=c2.android.mp3.decoder rate=44100 channels=2 encoding=2 bytes=184320 sha256=8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+      "file=tone-opus.ogg mime=audio/opus codec=c2.android.opus.decoder rate=48000 channels=2 encoding=2 bytes=194592 sha256=a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+      "file=tone-vorbis.ogg mime=audio/vorbis codec=c2.android.vorbis.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+      "file=tone-flac.mp4 mime=audio/flac codec=c2.android.flac.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-flac.flac mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-pcm.wav mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=fd-async:tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "played=tone-aac.m4a frames=49152 rate=48000 channels=2",
+      "soundpool=tone-vorbis.ogg sample=1 status=0 stream=1"
+     ],
+     "audio_server": [
+      "ANDRODOS_AUDIO_TRACK id=3 rate=48000 channels=2 format=0x1 mode=stream frames=49152 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "ANDRODOS_AUDIO_TRACK id=4 rate=44100 channels=2 format=0x1 mode=static frames=44100 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55"
+     ],
+     "media_check": {
+      "codecs": [
+       "c2.android.aac.decoder",
+       "c2.android.flac.decoder",
+       "c2.android.mp3.decoder",
+       "c2.android.opus.decoder",
+       "c2.android.raw.decoder",
+       "c2.android.vorbis.decoder"
+      ],
+      "files": {
+       "tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "fd-async:tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-mp3.mp3": {
+        "codec": "c2.android.mp3.decoder",
+        "bytes": 184320,
+        "sha256": "8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-opus.ogg": {
+        "codec": "c2.android.opus.decoder",
+        "bytes": 194592,
+        "sha256": "a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-vorbis.ogg": {
+        "codec": "c2.android.vorbis.decoder",
+        "bytes": 176400,
+        "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.mp4": {
+        "codec": "c2.android.flac.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.flac": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-pcm.wav": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       }
+      },
+      "played_frames": 49152,
+      "soundpool": {
+       "file": "tone-vorbis.ogg",
+       "track": 4,
+       "frames": 44100,
+       "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+       "bit_exact": true
+      }
+     }
+    },
+    {
+     "variant": "gpu-self-check-fail",
+     "run": 3,
+     "media_txt": [
+      "codecs=c2.android.aac.decoder:audio/mp4a-latm/8:software,c2.android.flac.decoder:audio/flac/8:software,c2.android.mp3.decoder:audio/mpeg/2:software,c2.android.opus.decoder:audio/opus/8:software,c2.android.raw.decoder:audio/raw/12:software,c2.android.vorbis.decoder:audio/vorbis/8:software",
+      "file=tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "file=tone-mp3.mp3 mime=audio/mpeg codec=c2.android.mp3.decoder rate=44100 channels=2 encoding=2 bytes=184320 sha256=8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+      "file=tone-opus.ogg mime=audio/opus codec=c2.android.opus.decoder rate=48000 channels=2 encoding=2 bytes=194592 sha256=a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+      "file=tone-vorbis.ogg mime=audio/vorbis codec=c2.android.vorbis.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+      "file=tone-flac.mp4 mime=audio/flac codec=c2.android.flac.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-flac.flac mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-pcm.wav mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=fd-async:tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "played=tone-aac.m4a frames=49152 rate=48000 channels=2",
+      "soundpool=tone-vorbis.ogg sample=1 status=0 stream=1"
+     ],
+     "audio_server": [
+      "ANDRODOS_AUDIO_TRACK id=3 rate=48000 channels=2 format=0x1 mode=stream frames=49152 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "ANDRODOS_AUDIO_TRACK id=4 rate=44100 channels=2 format=0x1 mode=static frames=44100 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55"
+     ],
+     "media_check": {
+      "codecs": [
+       "c2.android.aac.decoder",
+       "c2.android.flac.decoder",
+       "c2.android.mp3.decoder",
+       "c2.android.opus.decoder",
+       "c2.android.raw.decoder",
+       "c2.android.vorbis.decoder"
+      ],
+      "files": {
+       "tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "fd-async:tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-mp3.mp3": {
+        "codec": "c2.android.mp3.decoder",
+        "bytes": 184320,
+        "sha256": "8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-opus.ogg": {
+        "codec": "c2.android.opus.decoder",
+        "bytes": 194592,
+        "sha256": "a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-vorbis.ogg": {
+        "codec": "c2.android.vorbis.decoder",
+        "bytes": 176400,
+        "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.mp4": {
+        "codec": "c2.android.flac.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.flac": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-pcm.wav": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       }
+      },
+      "played_frames": 49152,
+      "soundpool": {
+       "file": "tone-vorbis.ogg",
+       "track": 4,
+       "frames": 44100,
+       "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+       "bit_exact": true
+      }
+     }
+    },
+    {
+     "variant": "gpu-device-lost",
+     "run": 1,
+     "media_txt": [
+      "codecs=c2.android.aac.decoder:audio/mp4a-latm/8:software,c2.android.flac.decoder:audio/flac/8:software,c2.android.mp3.decoder:audio/mpeg/2:software,c2.android.opus.decoder:audio/opus/8:software,c2.android.raw.decoder:audio/raw/12:software,c2.android.vorbis.decoder:audio/vorbis/8:software",
+      "file=tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "file=tone-mp3.mp3 mime=audio/mpeg codec=c2.android.mp3.decoder rate=44100 channels=2 encoding=2 bytes=184320 sha256=8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+      "file=tone-opus.ogg mime=audio/opus codec=c2.android.opus.decoder rate=48000 channels=2 encoding=2 bytes=194592 sha256=a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+      "file=tone-vorbis.ogg mime=audio/vorbis codec=c2.android.vorbis.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+      "file=tone-flac.mp4 mime=audio/flac codec=c2.android.flac.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-flac.flac mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-pcm.wav mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=fd-async:tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "played=tone-aac.m4a frames=49152 rate=48000 channels=2",
+      "soundpool=tone-vorbis.ogg sample=1 status=0 stream=1"
+     ],
+     "audio_server": [
+      "ANDRODOS_AUDIO_TRACK id=3 rate=48000 channels=2 format=0x1 mode=stream frames=49152 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "ANDRODOS_AUDIO_TRACK id=4 rate=44100 channels=2 format=0x1 mode=static frames=44100 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55"
+     ],
+     "media_check": {
+      "codecs": [
+       "c2.android.aac.decoder",
+       "c2.android.flac.decoder",
+       "c2.android.mp3.decoder",
+       "c2.android.opus.decoder",
+       "c2.android.raw.decoder",
+       "c2.android.vorbis.decoder"
+      ],
+      "files": {
+       "tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "fd-async:tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-mp3.mp3": {
+        "codec": "c2.android.mp3.decoder",
+        "bytes": 184320,
+        "sha256": "8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-opus.ogg": {
+        "codec": "c2.android.opus.decoder",
+        "bytes": 194592,
+        "sha256": "a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-vorbis.ogg": {
+        "codec": "c2.android.vorbis.decoder",
+        "bytes": 176400,
+        "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.mp4": {
+        "codec": "c2.android.flac.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.flac": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-pcm.wav": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       }
+      },
+      "played_frames": 49152,
+      "soundpool": {
+       "file": "tone-vorbis.ogg",
+       "track": 4,
+       "frames": 44100,
+       "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+       "bit_exact": true
+      }
+     }
+    },
+    {
+     "variant": "gpu-device-lost",
+     "run": 2,
+     "media_txt": [
+      "codecs=c2.android.aac.decoder:audio/mp4a-latm/8:software,c2.android.flac.decoder:audio/flac/8:software,c2.android.mp3.decoder:audio/mpeg/2:software,c2.android.opus.decoder:audio/opus/8:software,c2.android.raw.decoder:audio/raw/12:software,c2.android.vorbis.decoder:audio/vorbis/8:software",
+      "file=tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "file=tone-mp3.mp3 mime=audio/mpeg codec=c2.android.mp3.decoder rate=44100 channels=2 encoding=2 bytes=184320 sha256=8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+      "file=tone-opus.ogg mime=audio/opus codec=c2.android.opus.decoder rate=48000 channels=2 encoding=2 bytes=194592 sha256=a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+      "file=tone-vorbis.ogg mime=audio/vorbis codec=c2.android.vorbis.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+      "file=tone-flac.mp4 mime=audio/flac codec=c2.android.flac.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-flac.flac mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-pcm.wav mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=fd-async:tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "played=tone-aac.m4a frames=49152 rate=48000 channels=2",
+      "soundpool=tone-vorbis.ogg sample=1 status=0 stream=1"
+     ],
+     "audio_server": [
+      "ANDRODOS_AUDIO_TRACK id=3 rate=48000 channels=2 format=0x1 mode=stream frames=49152 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "ANDRODOS_AUDIO_TRACK id=4 rate=44100 channels=2 format=0x1 mode=static frames=44100 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55"
+     ],
+     "media_check": {
+      "codecs": [
+       "c2.android.aac.decoder",
+       "c2.android.flac.decoder",
+       "c2.android.mp3.decoder",
+       "c2.android.opus.decoder",
+       "c2.android.raw.decoder",
+       "c2.android.vorbis.decoder"
+      ],
+      "files": {
+       "tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "fd-async:tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-mp3.mp3": {
+        "codec": "c2.android.mp3.decoder",
+        "bytes": 184320,
+        "sha256": "8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-opus.ogg": {
+        "codec": "c2.android.opus.decoder",
+        "bytes": 194592,
+        "sha256": "a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-vorbis.ogg": {
+        "codec": "c2.android.vorbis.decoder",
+        "bytes": 176400,
+        "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.mp4": {
+        "codec": "c2.android.flac.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.flac": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-pcm.wav": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       }
+      },
+      "played_frames": 49152,
+      "soundpool": {
+       "file": "tone-vorbis.ogg",
+       "track": 4,
+       "frames": 44100,
+       "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+       "bit_exact": true
+      }
+     }
+    },
+    {
+     "variant": "gpu-device-lost",
+     "run": 3,
+     "media_txt": [
+      "codecs=c2.android.aac.decoder:audio/mp4a-latm/8:software,c2.android.flac.decoder:audio/flac/8:software,c2.android.mp3.decoder:audio/mpeg/2:software,c2.android.opus.decoder:audio/opus/8:software,c2.android.raw.decoder:audio/raw/12:software,c2.android.vorbis.decoder:audio/vorbis/8:software",
+      "file=tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "file=tone-mp3.mp3 mime=audio/mpeg codec=c2.android.mp3.decoder rate=44100 channels=2 encoding=2 bytes=184320 sha256=8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+      "file=tone-opus.ogg mime=audio/opus codec=c2.android.opus.decoder rate=48000 channels=2 encoding=2 bytes=194592 sha256=a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+      "file=tone-vorbis.ogg mime=audio/vorbis codec=c2.android.vorbis.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+      "file=tone-flac.mp4 mime=audio/flac codec=c2.android.flac.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-flac.flac mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=tone-pcm.wav mime=audio/raw codec=c2.android.raw.decoder rate=44100 channels=2 encoding=2 bytes=176400 sha256=dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "file=fd-async:tone-aac.m4a mime=audio/mp4a-latm codec=c2.android.aac.decoder rate=48000 channels=2 encoding=2 bytes=196608 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "played=tone-aac.m4a frames=49152 rate=48000 channels=2",
+      "soundpool=tone-vorbis.ogg sample=1 status=0 stream=1"
+     ],
+     "audio_server": [
+      "ANDRODOS_AUDIO_TRACK id=3 rate=48000 channels=2 format=0x1 mode=stream frames=49152 sha256=95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+      "ANDRODOS_AUDIO_TRACK id=4 rate=44100 channels=2 format=0x1 mode=static frames=44100 sha256=5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55"
+     ],
+     "media_check": {
+      "codecs": [
+       "c2.android.aac.decoder",
+       "c2.android.flac.decoder",
+       "c2.android.mp3.decoder",
+       "c2.android.opus.decoder",
+       "c2.android.raw.decoder",
+       "c2.android.vorbis.decoder"
+      ],
+      "files": {
+       "tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "fd-async:tone-aac.m4a": {
+        "codec": "c2.android.aac.decoder",
+        "bytes": 196608,
+        "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-mp3.mp3": {
+        "codec": "c2.android.mp3.decoder",
+        "bytes": 184320,
+        "sha256": "8b93916a9d49e60cf645a8ab742c27c13b725f838dd98c474160c6a62d7f401e",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-opus.ogg": {
+        "codec": "c2.android.opus.decoder",
+        "bytes": 194592,
+        "sha256": "a2ac241ebd9b8ff81218b3ebdcd495c04d57d12055146af9345f4abfb368595a",
+        "rate": 48000,
+        "bit_exact": true
+       },
+       "tone-vorbis.ogg": {
+        "codec": "c2.android.vorbis.decoder",
+        "bytes": 176400,
+        "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.mp4": {
+        "codec": "c2.android.flac.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-flac.flac": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       },
+       "tone-pcm.wav": {
+        "codec": "c2.android.raw.decoder",
+        "bytes": 176400,
+        "sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+        "rate": 44100,
+        "bit_exact": true
+       }
+      },
+      "played_frames": 49152,
+      "soundpool": {
+       "file": "tone-vorbis.ogg",
+       "track": 4,
+       "frames": 44100,
+       "sha256": "5abb5b42189fb438e1ff3553b4c0555e60c0d434f694c27754e74e1d12206f55",
+       "bit_exact": true
+      }
+     }
+    }
+   ],
+   "real_apps_passed": true,
+   "real_apps": [
+    {
+     "app": "net.gsantner.markor",
+     "passed": true,
+     "runs": 3,
+     "media_lines": []
+    },
+    {
+     "app": "net.gsantner.markor",
+     "passed": true,
+     "runs": 3,
+     "media_lines": []
+    },
+    {
+     "app": "com.android.keepass",
+     "passed": true,
+     "runs": 3,
+     "media_lines": []
+    },
+    {
+     "app": "com.android.keepass",
+     "passed": true,
+     "runs": 3,
+     "media_lines": []
+    },
+    {
+     "app": "com.gorunjinian.metrovault",
+     "passed": true,
+     "runs": 1,
+     "media_lines": []
+    },
+    {
+     "app": "com.gorunjinian.metrovault",
+     "passed": true,
+     "runs": 1,
+     "media_lines": []
+    }
+   ]
+  }
+ },
+ "not_claimed": [
+  "audible output (runners have no audio endpoint; the capture sink received the samples)",
+  "video decoders, MediaPlayer/NuPlayer (milestone 3)",
+  "encoders, surfaces, DRM, http(s) data sources",
+  "Google prebuilt codecs: not used"
+ ]
+}

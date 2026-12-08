@@ -231,7 +231,24 @@ original AOSP extractors and Codec2 software decoders, built from pinned AOSP
 source for Windows x64 and run in process inside the AppContainer; and plays
 a sound through the original SoundPool.
 
-@@STATUS@@
+Status: milestone 2 passes on Windows 2022 and 2025 in run 48133057996 at
+e2f198c (all nine probes; compiler workflow run 48133062048 also green),
+`docs/validation/windows-media-codec-2026-12-08.json`. On both hosts:
+`media-codec-reference.exe` (the Windows build of the decoders, outside the
+app) gives the Linux reference PCM for all seven sounds; in all nine product
+runs (three CPU, three with a failing GPU self-check, three with a lost
+device) the app's `media.txt` lists exactly the six decoders, every
+extractor + decoder path gives the reference PCM bit for bit (eight decodes:
+seven through `MediaDataSource` with a synchronous codec, the AAC again
+through a file descriptor with an asynchronous one), the audio server
+received the decoded AAC stream in full (49152 frames, reference SHA-256),
+and SoundPool's Vorbis sound arrived at the server as a static track of
+44100 frames with the reference SHA-256. Markor, KeePassDroid and MetroVault
+pass unchanged; none of them loads the media JNI or builds MediaCodecList at
+startup (no `ANDRODOS_MEDIA_JNI` line in any run); KeePassDroid makes one
+`media` content-provider call (`scan_file`) through the host services, not
+the media stack. The branch was then merged with the base branch (original
+libc.so) and run again: see the CODEX-HANDOFF entry for the merged head's runs.
 
 ```
 app ──▶ android.media.MediaExtractor / MediaCodec / MediaCodecList / SoundPool    original Java

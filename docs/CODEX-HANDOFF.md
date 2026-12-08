@@ -104,6 +104,34 @@ approved this rule:
 
 ## Owner decisions and state — later on 5 December 2026
 
+- **Media host milestone 2: compressed audio decoding and SoundPool (draft
+  for merge; 8 December 2026; branch `ccr-c55602af-jrd5ji-media2`; run
+  48133057996 at e2f198c, all nine probes, both hosts, compiler run
+  48133062048; merged head: see the report of this branch;
+  `docs/validation/windows-media-codec-2026-12-08.json`,
+  `art/framework/MEDIA-HOST.md`).** The original `MediaExtractor`,
+  `MediaCodec` and `MediaCodecList` Java and JNI (102 natives through
+  `MAKE_JNI_NATIVE_METHOD`, with SoundPool's) over the original extractors
+  (mp4, ogg, mp3, wav, flac, aac) and Codec2 software decoders
+  (`c2.android.aac/mp3/opus/vorbis/flac/raw.decoder`) of the platform
+  component store, in process in the AppContainer, built from pinned AOSP
+  source (`scripts/media-codec-build.py`, `media-codec-inputs.lock.json`)
+  into the resource provider; `libmedia_jni.so`/`libsoundpool.so` beside the
+  engine forward to it. Host parts: CCodec's role (a MediaCodec with
+  libstagefright's API driving the C2 component), the codec list from the
+  store, C2 linear blocks over temporary files, in-process extraction
+  (`extractremote=false`, immediate data-source close), the app's
+  descriptors for the extractor and SoundPool. Proof: generated test sounds
+  (`media-fixture.lock.json`); the same decoders built for Linux in CI are
+  the reference; the Windows tool and the app (eight decodes per run, nine
+  runs per host) give it bit for bit; the server receives the decoded AAC
+  stream (49152 frames) and SoundPool's Vorbis sound (static, 44100 frames)
+  with the reference SHA-256. Markor, KeePassDroid and MetroVault pass and
+  do not load the media JNI at startup. Licences: FDK-AAC (`c2.android.aac`)
+  grants no patent licence and needs its notice and source offer in a
+  binary release: owner decision before shipping (MEDIA-HOST.md). Not yet:
+  video decoders, MediaPlayer/NuPlayer (milestone 3), encoders, surfaces,
+  audible output on the owner's PC.
 - **A4 original bionic libc.so, proof of concept (8 December 2026; merged,
   evidence checked by the reviewer from both hosts; branch
   `ccr-c55602af-jrd5ji-bionic-libc`).** libc.so and libdl.so
