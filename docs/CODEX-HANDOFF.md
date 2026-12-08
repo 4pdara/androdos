@@ -104,8 +104,10 @@ approved this rule:
 
 ## Owner decisions and state — later on 5 December 2026
 
-- **Media host milestone 2: compressed audio decoding and SoundPool (draft
-  for merge; 8 December 2026; branch `ccr-c55602af-jrd5ji-media2`; run
+- **Media host milestone 2: compressed audio decoding and SoundPool (merged
+  into the main branch at 38497ba, fast forward, after the WebView merge;
+  final runs at 38497ba: 48169660704 all nine probes and 48169666325
+  compiler, both hosts green, reports read by the reviewer; 8 December 2026; branch `ccr-c55602af-jrd5ji-media2`; run
   48133057996 at e2f198c, all nine probes, both hosts, compiler run
   48133062048; merged with bbfe682 and passed again at 9c33ec8: run
   48151401709, compiler run 48151406618;
