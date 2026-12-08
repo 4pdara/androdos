@@ -34,15 +34,16 @@ def build(a):
     tc=ndk/'toolchains/llvm/prebuilt/linux-x86_64'
     b.run([tc/'bin/clang','--target=x86_64-linux-android35','-shared','-fPIC','-O2','-Wall','-Werror','-Wextra','-o',out/'libfixturelibc.so',ROOT/'samples/art-resource/jni/fixturelibc.c'],log=out/'fixture.log')
     jni=out/'jni-include';jni.mkdir();shutil.copyfile(tc/'sysroot/usr/include/jni.h',jni/'jni.h')
+    lld=shutil.which('ld.lld-18') or shutil.which('ld.lld');require(lld,'LLD is required (as for the ART runtime build)')
     sources=[ROOT/'art/windows/java/app_native.cpp',ROOT/'art/windows/java/bionic_runtime.cpp',ROOT/'tests/bionic/elf-libc-probe.cpp']
     command=[a.cxx,'--target=x86_64-w64-windows-gnu','-std=c++17','-O2','-femulated-tls','-Wall','-Wextra','-I',jni,'-I',ROOT/'art/windows/java',*sources,
-             '-fuse-ld=lld','-static','-municode','-pthread','-lsynchronization','-o',out/'elf-libc-probe.exe']
+             '-fuse-ld='+lld,'-static','-municode','-pthread','-lsynchronization','-o',out/'elf-libc-probe.exe']
     r=subprocess.run([str(c) for c in command],capture_output=True,text=True);(out/'probe-build.log').write_text(r.stdout+r.stderr)
     require(r.returncode==0,'Probe build failed: '+r.stderr[-4000:])
     for n in LIBS:shutil.copyfile(libc/n,out/n)
     # AddressSanitizer with the same toolchain: tried, recorded (see NDK-HOST.md).
     asan=[a.cxx,'--target=x86_64-w64-windows-gnu','-std=c++17','-O1','-g','-fsanitize=address','-femulated-tls','-I',jni,'-I',ROOT/'art/windows/java',*sources,
-          '-fuse-ld=lld','-municode','-pthread','-lsynchronization','-o',out/'elf-libc-probe-asan.exe']
+          '-fuse-ld='+lld,'-municode','-pthread','-lsynchronization','-o',out/'elf-libc-probe-asan.exe']
     r=subprocess.run([str(c) for c in asan],capture_output=True,text=True)
     info={'built':True,'compiler':subprocess.run([a.cxx,'--version'],capture_output=True,text=True).stdout.splitlines()[0],'command':[str(c) for c in command],
           'libraries':{n:sha(out/n) for n in LIBS},'fixture_sha256':sha(out/'libfixturelibc.so'),'expected':expected(),

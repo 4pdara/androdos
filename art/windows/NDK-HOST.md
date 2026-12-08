@@ -68,7 +68,8 @@ compiled for the SysV x86-64 ABI (AArch64 on ARM). It exports JNI functions
    FS-relative absolute accesses (bionic's thread pointer at `%fs:0`) are
    counted and reported in the load log (`fs_other`); they are not rewritten
    yet (the original-bionic research measured their forms). ELF TLS
-   (PT_TLS) is refused for now.
+   (PT_TLS) is refused for now. With the original libc.so (below), every
+   `%fs` access of every library is rewritten to a TEB slot through `%gs`.
 5. **Isolation.** Nothing changes at the boundary: the code runs in the app's
    AppContainer process with its ACLs; files resolve through the guest
    mounts; no new capability.
