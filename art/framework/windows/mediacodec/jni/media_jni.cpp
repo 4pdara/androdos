@@ -16,7 +16,11 @@
 // (no CAS HAL) and Java Binder objects (no native libbinder).
 #include <jni.h>
 #include <nativehelper/JNIHelp.h>
+#include <utils/AndroidThreads.h>
 #include <utils/Log.h>
+
+#include <atomic>
+#include <string>
 
 #include <android_util_Binder.h>
 #include <android_media_MediaCrypto.h>
@@ -56,9 +60,42 @@ sp<IDescrambler> GetDescrambler(JNIEnv*, jobject) { return nullptr; }
 jint MediaErrorToJavaError(status_t err) { return static_cast<jint>(err); }
 }  // namespace android
 
+namespace {
+// AndroidRuntime's javaCreateThreadEtc: libutils threads made with
+// canCallJava (the media JNI's ALooper threads, which call MediaCodec.Callback
+// and read MediaDataSource) run attached to the VM. Attached as daemons, so a
+// codec the app never released does not hold the VM at exit.
+std::atomic<JavaVM*> java_vm{nullptr};
+struct JavaThread {
+    android_thread_func_t entry;
+    void* data;
+    std::string name;
+};
+int JavaThreadShell(void* argument) {
+    JavaThread* thread = static_cast<JavaThread*>(argument);
+    JavaVM* vm = java_vm.load(std::memory_order_acquire);
+    JNIEnv* env = nullptr;
+    JavaVMAttachArgs args{JNI_VERSION_1_4, const_cast<char*>(thread->name.c_str()), nullptr};
+    const bool attached = vm && vm->AttachCurrentThreadAsDaemon(&env, &args) == JNI_OK;
+    const int result = thread->entry(thread->data);
+    if (attached) vm->DetachCurrentThread();
+    delete thread;
+    return result;
+}
+int JavaCreateThread(android_thread_func_t entry, void* data, const char* name, int32_t priority, size_t stackSize,
+                     android_thread_id_t* id) {
+    auto* thread = new JavaThread{entry, data, name ? name : "media"};
+    const int created = androidCreateRawThreadEtc(JavaThreadShell, thread, name, priority, stackSize, id);
+    if (!created) delete thread;
+    return created;
+}
+}  // namespace
+
 extern "C" __declspec(dllexport) jint AndroDosMediaJniOnLoad(JavaVM* vm) {
     JNIEnv* env = nullptr;
     if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_4) != JNI_OK) return -1;
+    java_vm.store(vm, std::memory_order_release);
+    androidSetCreateThreadFunc(JavaCreateThread);
     AndroDosMediaHostInit();
     if (register_android_media_MediaCodec(env) < 0) {
         ALOGE("MediaCodec native registration failed");
