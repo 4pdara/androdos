@@ -80,7 +80,12 @@ Module* modules(size_t* count) {
     *count = sizeof(kModules) / sizeof(kModules[0]);
     return kModules;
 }
-thread_local std::string last_error;
+// dlerror's message, per thread. Plain character arrays: this engine keeps
+// no thread_local with a destructor (one run at thread exit was the cause of
+// an intermittent heap corruption, CODEX-HANDOFF.md "Owner PC fixes").
+thread_local char last_error[512];
+thread_local char reported[512];
+void set_error(const std::string& message) { std::snprintf(last_error, sizeof(last_error), "%s", message.c_str()); }
 
 const char kApexExtractors64[] = "/apex/com.android.media/lib64/extractors";
 const char kApexExtractors32[] = "/apex/com.android.media/lib/extractors";
@@ -99,7 +104,7 @@ bool in_apex_extractors(const char* path) {
 }  // namespace
 
 extern "C" void* androdos_media_dlopen(const char* name, int) {
-    if (!name) { last_error = "dlopen of the main program is not supported"; return nullptr; }
+    if (!name) { set_error("dlopen of the main program is not supported"); return nullptr; }
     size_t count = 0;
     Module* table = modules(&count);
     // A bare library name (C2Store.cpp) or a path in the media APEX's
@@ -110,7 +115,7 @@ extern "C" void* androdos_media_dlopen(const char* name, int) {
             if (!std::strcmp(base_name(name), table[i].library)) return &table[i];
         }
     }
-    last_error = std::string("library \"") + name + "\" not found (not linked into this image)";
+    set_error(std::string("library \"") + name + "\" not found (not linked into this image)");
     return nullptr;
 }
 
@@ -122,22 +127,21 @@ extern "C" void* androdos_media_android_dlopen_ext(const char* name, int flags, 
 
 extern "C" void* androdos_media_dlsym(void* handle, const char* symbol) {
     auto* module = static_cast<Module*>(handle);
-    if (!module || !symbol) { last_error = "invalid handle"; return nullptr; }
+    if (!module || !symbol) { set_error("invalid handle"); return nullptr; }
     for (int i = 0; i < 2; ++i) {
         if (module->symbols[i] && !std::strcmp(module->symbols[i], symbol)) return module->entries[i];
     }
-    last_error = std::string("undefined symbol: ") + symbol;
+    set_error(std::string("undefined symbol: ") + symbol);
     return nullptr;
 }
 
 extern "C" int androdos_media_dlclose(void*) { return 0; }
 
 extern "C" const char* androdos_media_dlerror(void) {
-    static thread_local std::string reported;
-    if (last_error.empty()) return nullptr;
-    reported.swap(last_error);
-    last_error.clear();
-    return reported.c_str();
+    if (!last_error[0]) return nullptr;
+    std::memcpy(reported, last_error, sizeof(reported));
+    last_error[0] = '\0';
+    return reported;
 }
 
 extern "C" android_namespace_t* androdos_media_get_exported_namespace(const char* name) {

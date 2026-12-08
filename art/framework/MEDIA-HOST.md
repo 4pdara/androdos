@@ -514,6 +514,14 @@ linked with it here.
 
 ### Gaps (second milestone)
 
+- The engine keeps no `thread_local` with a destructor (one run at thread
+  exit caused an intermittent heap corruption). The host code here has none;
+  the original sources have three, on paths this milestone does not run:
+  `android_media_MediaCodec.cpp` (`sp<MemoryDealer>`, secure linear blocks),
+  `NdkMediaCodec.cpp` (frame-rendered times, surface output) and
+  audio_utils' `mutex.h` (not used by these units). They need a decision
+  before those paths are enabled.
+
 - Audio decoders only: no AMR-NB/WB, G.711, MPEG-H, AC-3/E-AC-3 (not in AOSP's
   software set), no encoders; `MediaCodec.createEncoderByType` fails as on a
   device without encoders.
