@@ -467,7 +467,7 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
         // run-app over an app that left threads running: the VM is still up
         // and the process ends right after the report (as Android kills a
         // finished app's process), so its ICU data stays mapped until then.
-        if (report.framework.threads_left == 0) {
+        if (report.framework.threads_left == 0 && report.framework.renderer_threads == 0) {
             cleanup_icu();
             require(UnmapViewOfFile(icu_data) != FALSE, "Release ICU data after VM shutdown");
         } else {
@@ -1128,6 +1128,7 @@ int art_java_test(const std::wstring& runtime_input, const std::wstring& apk_inp
             << ",\"vm_created\":" << (f.vm_created ? "true" : "false") << ",\"activity_class_resolved\":" << (f.activity_class_resolved ? "true" : "false")
             << ",\"apk_class_resolved\":" << (f.apk_class_resolved ? "true" : "false") << ",\"activity_constructed\":" << (f.activity_constructed ? "true" : "false")
             << ",\"vm_destroyed\":" << (f.vm_destroyed ? "true" : "false")
+            << ",\"renderer_threads\":" << f.renderer_threads
             << ",\"resources_checked\":" << (resource_probe ? "true" : "false")
             << ",\"lifecycle_called\":" << (f.lifecycle_called ? "true" : "false")
             << ",\"ui_verified\":" << (f.ui_verified ? "true" : "false")
@@ -1306,6 +1307,7 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
         << ",\"app_ran_and_closed\":" << (f.lifecycle_called ? "true" : "false")
         << ",\"vm_destroyed\":" << (f.vm_destroyed ? "true" : "false")
         << ",\"threads_left\":" << f.threads_left
+        << ",\"renderer_threads\":" << f.renderer_threads
         << ",\"internet_capability\":" << (internet ? "true" : "false")
         << ",\"boot_image\":" << (boot_image ? "true" : "false")
         << ",\"peak_memory_bytes\":" << last_usage.peak_memory << ",\"peak_working_set_bytes\":" << last_usage.peak_working_set

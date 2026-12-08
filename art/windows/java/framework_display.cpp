@@ -13,6 +13,7 @@
 #include <atomic>
 #include <cstdint>
 #include <cstdlib>
+#include <new>
 
 namespace {
 constexpr uint32_t kReceiver=0x56535943;  // 'VSYC'
@@ -71,11 +72,47 @@ JNINativeMethod receiver_methods[]={
     MAKE_JNI_FAST_NATIVE_METHOD("nativeScheduleVsync","(J)V",receiver_schedule),
     MAKE_JNI_NATIVE_METHOD("nativeGetLatestVsyncEventData","(J)Landroid/view/DisplayEventReceiver$VsyncEventData;",receiver_latest)
 };
+// android.hardware.OverlayProperties: the hardware composer's overlay
+// support (HardwareRenderer reads it for its display information). The
+// display has the composer's default, as android_hardware_OverlayProperties'
+// nCreateDefault makes it: RGBA_8888 buffers in BT.709/sRGB/full range, and
+// mixed colour spaces. Parcels and LUTs are not used in this process; those
+// natives stay unregistered.
+constexpr uint32_t kOverlay=0x4f564c59;  // 'OVLY'
+struct Combination{int32_t format,standard,transfer,range;};
+struct Overlay{uint32_t magic=kOverlay;Combination combination;bool mixed_color_spaces;};
+constexpr int32_t kRgba8888=1,kStandardBt709=1<<16,kTransferSrgb=2<<22,kRangeFull=1<<27,
+    kStandardMask=63<<16,kTransferMask=31<<22,kRangeMask=7<<27;
+void overlay_destroy(void* value){auto* overlay=static_cast<Overlay*>(value);if(overlay && overlay->magic==kOverlay){overlay->magic=0;delete overlay;}}
+jlong overlay_destructor(JNIEnv*,jclass){return static_cast<jlong>(reinterpret_cast<uintptr_t>(&overlay_destroy));}
+jlong overlay_create_default(JNIEnv* env,jclass) {
+    auto* overlay=new(std::nothrow) Overlay{kOverlay,{kRgba8888,kStandardBt709,kTransferSrgb,kRangeFull},true};
+    if(!overlay){auto oom=env->FindClass("java/lang/OutOfMemoryError");if(oom)env->ThrowNew(oom,"OverlayProperties");}
+    return static_cast<jlong>(reinterpret_cast<uintptr_t>(overlay));
+}
+Overlay* overlay_of(jlong value){auto* overlay=reinterpret_cast<Overlay*>(static_cast<uintptr_t>(value));return overlay && overlay->magic==kOverlay?overlay:nullptr;}
+jboolean overlay_mixed(JNIEnv*,jclass,jlong value){auto* overlay=overlay_of(value);return overlay && overlay->mixed_color_spaces?JNI_TRUE:JNI_FALSE;}
+jboolean overlay_supported(JNIEnv*,jclass,jlong value,jint dataspace,jint format) {
+    auto* overlay=overlay_of(value);if(!overlay)return JNI_FALSE;
+    const auto& c=overlay->combination;
+    return c.format==format && c.standard==(dataspace&kStandardMask) && c.transfer==(dataspace&kTransferMask) && c.range==(dataspace&kRangeMask)?JNI_TRUE:JNI_FALSE;
+}
+jobjectArray overlay_luts(JNIEnv*,jclass,jlong){return nullptr;}  // no LUT support
+JNINativeMethod overlay_methods[]={
+    MAKE_JNI_NATIVE_METHOD("nGetDestructor","()J",overlay_destructor),
+    MAKE_JNI_NATIVE_METHOD("nCreateDefault","()J",overlay_create_default),
+    MAKE_JNI_NATIVE_METHOD("nSupportMixedColorSpaces","(J)Z",overlay_mixed),
+    MAKE_JNI_NATIVE_METHOD("nIsCombinationSupported","(JII)Z",overlay_supported),
+    MAKE_JNI_NATIVE_METHOD("nGetLutProperties","(J)[Landroid/hardware/LutProperties;",overlay_luts)
+};
 }
 
 bool AndroDosRegisterFrameworkDisplay(JNIEnv* env) {
     if(env->GetJavaVM(&vm)!=JNI_OK || !vm)return false;
     auto type=env->FindClass("android/view/DisplayEventReceiver");if(!type)return false;
     const bool okay=env->RegisterNatives(type,receiver_methods,sizeof(receiver_methods)/sizeof(receiver_methods[0]))==JNI_OK;
-    env->DeleteLocalRef(type);return okay && !env->ExceptionCheck();
+    env->DeleteLocalRef(type);if(!okay || env->ExceptionCheck())return false;
+    auto overlay=env->FindClass("android/hardware/OverlayProperties");if(!overlay)return false;
+    const bool registered=env->RegisterNatives(overlay,overlay_methods,sizeof(overlay_methods)/sizeof(overlay_methods[0]))==JNI_OK;
+    env->DeleteLocalRef(overlay);return registered && !env->ExceptionCheck();
 }

@@ -47,9 +47,9 @@ struct ChildReport {
     AdrCompiledTestStats compiled{};  // A6: art-compiled-test
 };
 static_assert(sizeof(AdrVmTestStats) == 104);
-static_assert(sizeof(AdrFrameworkProbeStats) == 88);
+static_assert(sizeof(AdrFrameworkProbeStats) == 96);
 static_assert(sizeof(AdrCompiledTestStats) == 168);
-static_assert(sizeof(ChildReport) == 1320);
+static_assert(sizeof(ChildReport) == 1328);
 static_assert(sizeof(AdrDexStats) == 112);
 static_assert(sizeof(AdrMemMapStats) == 96);
 std::wstring widen(const std::string& text);

@@ -103,6 +103,17 @@ def main():
                 proc=subprocess.run(['patch','--batch','--fuzz=0','-p1',*mode,'-i',str(patch)],cwd=geometry,capture_output=True,text=True,check=True);(out/('system-font-patch-check.log' if mode else 'system-font-patch.log')).write_text(proc.stdout+proc.stderr)
             report['patches'].append({'patch_sha256':sha(patch),'files':[{'file':'Typeface.cpp','original_sha256':before,'compiled_sha256':sha(geometry/'Typeface.cpp')}]})
             report['system_fonts_requested']=True
+        # A5 milestone 2 (art/framework/GPU-HOST.md): an HWUI build with its GL
+        # pipeline (framework-hwui-windows-build.py --gpu) brings the original
+        # HardwareRenderer JNI (ThreadedRenderer) and its EGL platform.
+        hwui_gpu=bool(a.hwui) and bool(read(Path(a.hwui).resolve()/'report.json').get('gpu_profile'))
+        require(not hwui_gpu or (a.skia_gpu and a.java_graphics),'The HWUI GPU profile requires Skia Ganesh and the checked Canvas profile')
+        if hwui_gpu:
+            patch=ROOT/'art/framework/windows-hardware-renderer-jni.patch';require(re.findall(r'^--- a/(.+)$',patch.read_text(),re.M)==['android_graphics_HardwareRenderer.cpp'],'Unexpected HardwareRenderer patch members')
+            before=sha(geometry/'android_graphics_HardwareRenderer.cpp')
+            for mode in [['--dry-run'],[]]:
+                proc=subprocess.run(['patch','--batch','--fuzz=0','-p1',*mode,'-i',str(patch)],cwd=geometry,capture_output=True,text=True,check=True);(out/('hardware-renderer-patch-check.log' if mode else 'hardware-renderer-patch.log')).write_text(proc.stdout+proc.stderr)
+            report['patches'].append({'patch_sha256':sha(patch),'files':[{'file':'android_graphics_HardwareRenderer.cpp','original_sha256':before,'compiled_sha256':sha(geometry/'android_graphics_HardwareRenderer.cpp')}]})
         if a.hwui and a.java_graphics:
             # Original RenderNode JNI (View display lists); its table is registered
             # through the nativehelper macros with Java's normal/critical kinds.
@@ -139,7 +150,7 @@ def main():
             for mode in [['--dry-run'],[]]:
                 proc=subprocess.run(['patch','--batch','--fuzz=0','-p1',*mode,'-i',str(patch)],cwd=private,capture_output=True,text=True,check=True);(out/('animation-patch-check.log' if mode else 'animation-patch.log')).write_text(proc.stdout+proc.stderr)
             report['patches'].append({'patch_sha256':sha(patch),'files':[{'file':'android_animation_PropertyValuesHolder.cpp','original_sha256':before,'compiled_sha256':sha(private/'android_animation_PropertyValuesHolder.cpp')}]})
-            checked=audit.audit(Path(a.framework).resolve(),geometry,Path(a.javap).resolve(),bool(a.java_images),bool(a.java_fonts),True,True);(out/'canvas-jni-audit.json').write_text(json.dumps(checked,indent=2)+'\n');report['canvas_jni_audit_sha256']=sha(out/'canvas-jni-audit.json')
+            checked=audit.audit(Path(a.framework).resolve(),geometry,Path(a.javap).resolve(),bool(a.java_images),bool(a.java_fonts),True,True,hwui_gpu);(out/'canvas-jni-audit.json').write_text(json.dumps(checked,indent=2)+'\n');report['canvas_jni_audit_sha256']=sha(out/'canvas-jni-audit.json')
             report['render_node_requested']=True
         hwui_flags=[]
         require(all([a.hwui,a.minikin,a.hostgraphics]) or not any([a.hwui,a.minikin,a.hostgraphics]),'HWUI requires Minikin and host graphics together')
@@ -149,7 +160,7 @@ def main():
                 directory=Path(value).resolve();g=read(directory/'report.json')
                 require(g['compiled'] and g['builder_sha256']==sha(ROOT/('scripts/framework-'+name+'-windows-build.py')) and g['core_build_report_sha256']==sha(build/'report.json') and g['graphics_source_report_sha256']==provenance,'Changed HWUI build profile: '+name)
                 if name=='hwui':
-                    require(g['complete_host_target_compiled'] and g['translation_units']==81,'Incomplete HWUI host profile');hwui_flags=g['compiler_flags'];hwui_hash=sha(directory/'report.json')
+                    require(g['complete_host_target_compiled'] and g['translation_units']==81+len(g.get('gpu_units',[])),'Incomplete HWUI host profile');hwui_flags=g['compiler_flags'];hwui_hash=sha(directory/'report.json')
                 if name=='hostgraphics':require(g['hwui_build_report_sha256']==hwui_hash,'Mixed host graphics profile')
                 row=g['static_archive'];file=directory/row['file'];require(file.is_file() and not file.is_symlink() and sha(file)==row['sha256'],'Changed HWUI dependency archive');graphics.append(file)
                 report['hwui_inputs'].append({'component':name,'report_sha256':sha(directory/'report.json'),'archive':row})
@@ -226,6 +237,9 @@ def main():
         if a.java_graphics:
             flags.remove('-DANDRODOS_GEOMETRY_ONLY');flags+=['-DANDRODOS_JAVA_CANVAS']
         if a.skia_gpu:flags+=['-DANDRODOS_GPU']
+        # The HWUI GPU profile's defines for every unit including its headers
+        # (CacheManager's GrContext, Ganesh GL, the EGL declarations of hwui_egl.cpp).
+        if hwui_gpu:flags+=['-DANDRODOS_HWUI_GPU','-DSK_GANESH','-DSK_GL','-DEGL_NO_PLATFORM_SPECIFIC_TYPES','-DEGLAPI=','-DGL_APICALL=','-DGL_API=','-DEGL_EGLEXT_PROTOTYPES','-DGL_GLEXT_PROTOTYPES']
         if a.java_images:flags+=['-DANDRODOS_JAVA_IMAGES']
         if a.java_fonts:flags+=['-DANDRODOS_JAVA_FONTS']
         if a.system_fonts:flags+=['-DANDRODOS_SYSTEM_FONTS']
@@ -268,6 +282,13 @@ def main():
             entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['graphics_check.cpp','geometry_check.cpp']]
             entries += [('geometry/'+name,geometry/name) for name in ['Graphics.cpp','android_graphics_Matrix.cpp']]
         if a.hwui:entries.append(('windows/hwui_check.cpp',ROOT/'art/framework/windows/hwui_check.cpp'))
+        if hwui_gpu:
+            # Picture.cpp: the SkPicture wrapper of its picture-capture callback (no table).
+            entries += [('hwui-jni/'+name,geometry/name) for name in ['android_graphics_HardwareRenderer.cpp','android_graphics_HardwareRendererObserver.cpp','Picture.cpp']]
+            for name in ['hwui_egl.cpp','hwui_window.cpp']:
+                entries.append(('windows/'+name,ROOT/'art/framework/windows'/name))
+                entry_flags['windows/'+name]=flags+['-UNOGDI','-UNOUSER']
+            report['hwui_gpu_requested']=True
         if a.skia_gpu:
             for name in ['gpu_check.cpp','gpu_present.cpp']:
                 entries.append(('windows/'+name,ROOT/'art/framework/windows'/name))

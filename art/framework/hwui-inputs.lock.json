@@ -199,6 +199,30 @@
       "destination": "system/tools/sysprop/sysprop.proto",
       "bytes": 1523,
       "sha256": "21b24fdcafe786328f8e067c800a0efc8d3e3379dbfb08dd4cb3cee1e2495be5"
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "file": "media/ndk/include/media/NdkImage.h",
+      "destination": "frameworks/av/media/ndk/include/media/NdkImage.h",
+      "bytes": 33212,
+      "sha256": "db4b1fffecace1dca8343f433bef0021148f52b8bf4f474fc8a5402e73f1f7a3"
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "file": "media/ndk/include/media/NdkImageReader.h",
+      "destination": "frameworks/av/media/ndk/include/media/NdkImageReader.h",
+      "bytes": 26567,
+      "sha256": "47ecdb0006c3564ca3540dfd64ee663c379b5b84f2d0f346ac6d3a0d151859d4"
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "file": "media/ndk/include/media/NdkMediaError.h",
+      "destination": "frameworks/av/media/ndk/include/media/NdkMediaError.h",
+      "bytes": 4501,
+      "sha256": "385e751ec4030d2206ea803b4101f177e8ddcf23cae62d87b4986683724d90cf"
     }
   ]
 }

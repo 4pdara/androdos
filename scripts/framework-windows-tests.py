@@ -8,6 +8,76 @@ from pathlib import Path
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def require(v,m):
     if not v:raise RuntimeError(m)
+# A5 milestone 2: full window frames (ANDRODOS_WINDOW_FRAME_FULL=WxH:source:
+# base64 of zlib 32-bit BGRA rows, top-down) printed by the compositor in the
+# window gate, and their comparison.
+def full_frames(stderr):
+    import zlib
+    frames=[]
+    for line in stderr.splitlines():
+        if not line.startswith('ANDRODOS_WINDOW_FRAME_FULL='):continue
+        size,source,data=line.split('=',1)[1].split(':',2);width,height=map(int,size.split('x'))
+        pixels=zlib.decompress(base64.b64decode(data,validate=True));require(len(pixels)==width*height*4,'Truncated full frame')
+        frames.append({'width':width,'height':height,'source':source,'pixels':pixels})
+    return frames
+def write_png(path,width,height,bgra):
+    import struct,zlib
+    rows=bytearray()
+    for y in range(height):
+        rows.append(0);row=bgra[y*width*4:(y+1)*width*4]
+        for x in range(0,len(row),4):rows+=bytes((row[x+2],row[x+1],row[x],row[x+3]))
+    chunk=lambda kind,body:struct.pack('>I',len(body))+kind+body+struct.pack('>I',zlib.crc32(kind+body)&0xffffffff)
+    path.write_bytes(b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',width,height,8,6,0,0,0))+chunk(b'IDAT',zlib.compress(bytes(rows),6))+chunk(b'IEND',b''))
+# Compares the GPU run's frame with the CPU run's (RGB, 8 bits per channel).
+# An edge pixel of the CPU frame is one whose colour differs from a 4-neighbour.
+# Differences are only allowed within `margin` pixels of an edge: anti-aliased
+# edges (GPU coverage and the CPU scan converter differ there by design) and
+# elevation shadows, which Android's hardware renderer draws next to raised
+# views and its software Canvas does not.
+def compare_frames(cpu,gpu,width,height,margin=12,regions=()):
+    import array
+    a=array.array('I');a.frombytes(cpu['pixels']);b=array.array('I');b.frombytes(gpu['pixels'])
+    n=width*height;exact=within2=within8=0;diffs=[];largest=0
+    for i in range(n):
+        x=a[i]&0xFFFFFF;y=b[i]&0xFFFFFF
+        if x==y:exact+=1;within2+=1;within8+=1;continue
+        d=max(abs((x&255)-(y&255)),abs(((x>>8)&255)-((y>>8)&255)),abs((x>>16)-(y>>16)))
+        if d<=2:within2+=1
+        if d<=8:within8+=1
+        largest=max(largest,d);diffs.append(i)
+    # Summed-area table of the CPU frame's edge pixels.
+    table=[0]*((width+1)*(height+1))
+    for y in range(height):
+        run=0;base=y*width
+        for x in range(width):
+            c=a[base+x]&0xFFFFFF
+            edge=(x>0 and a[base+x-1]&0xFFFFFF!=c) or (x+1<width and a[base+x+1]&0xFFFFFF!=c) or (y>0 and a[base-width+x]&0xFFFFFF!=c) or (y+1<height and a[base+width+x]&0xFFFFFF!=c)
+            run+=1 if edge else 0
+            table[(y+1)*(width+1)+x+1]=table[y*(width+1)+x+1]+run
+    def edges(x0,y0,x1,y1):
+        x0=max(0,x0);y0=max(0,y0);x1=min(width,x1);y1=min(height,y1)
+        return table[y1*(width+1)+x1]-table[y0*(width+1)+x1]-table[y1*(width+1)+x0]+table[y0*(width+1)+x0]
+    far=[i for i in diffs if edges(i%width-margin,i//width-margin,i%width+margin+1,i//width+margin+1)==0]
+    stats={'pixels':n,'exact':exact,'within_2':within2,'within_8':within8,'differing':len(diffs),'largest_difference':largest,
+            'edge_pixels_cpu':edges(0,0,width,height),'margin':margin,'differing_away_from_edges':len(far),
+            'first_far':[(i%width,i//width) for i in far[:8]]}
+    # Per region the view tree reported (ANDRODOS_GPU_HWUI_REGION, window
+    # coordinates) and outside all of them: pixels, identical, within 8.
+    def inside(i,r):return r['left']<=i%width<r['right'] and r['top']<=i//width<r['bottom']
+    per=[]
+    for r in regions:
+        x0,y0,x1,y1=max(0,r['left']),max(0,r['top']),min(width,r['right']),min(height,r['bottom'])
+        count=max(0,x1-x0)*max(0,y1-y0);d=[i for i in diffs if inside(i,r)]
+        over8=sum(1 for i in d if max(abs(((a[i]>>s)&255)-((b[i]>>s)&255)) for s in (0,8,16))>8)
+        per.append(dict(r,pixels=count,differing=len(d),over_8=over8))
+    def over(i):return max(abs(((a[i]>>s)&255)-((b[i]>>s)&255)) for s in (0,8,16))
+    outside=[i for i in diffs if not any(inside(i,r) for r in regions)]
+    covered=sum(1 for i in range(n) if any(inside(i,r) for r in regions)) if regions else 0
+    stats['regions']=per
+    stats['outside_regions']={'pixels':n-covered,'differing':len(outside),'over_8':sum(1 for i in outside if over(i)>8),
+        'exact':n-covered-len(outside),'within_8':n-covered-sum(1 for i in outside if over(i)>8)}
+    stats['over_8_outside_regions']=stats['outside_regions']['over_8']
+    return stats
 class ProductRunUser:
     """Drives run-app as a user does, from outside the engine: finds the app's
     Win32 window, clicks it, reads it back (PrintWindow) and closes it, with
@@ -333,7 +403,7 @@ def product_run(engine,runtime,apk,framework,out):
                     'run %d: the fixture\'s hot method did not run as JIT code: %r %r'%(number,record['jit_probe'],record['jit']['app_method_sample'][:20]))
             # The fixture leaves no thread behind: the VM is destroyed, so a
             # thread the host leaks still fails here.
-            require(proof['vm_destroyed'] is True and proof.get('threads_left')==0,'run %d: threads left or VM not destroyed'%number)
+            require(proof['vm_destroyed'] is True and proof.get('threads_left')==0 and proof.get('renderer_threads')==0,'run %d: threads left or VM not destroyed'%number)
             # Broadcasts reach run-time receivers through the app thread, and
             # the fixture unregisters its receiver: neither error may return.
             for bad in ('performReceive raw','IntentReceiverLeaked'):
@@ -420,6 +490,7 @@ def main():
     a=p.parse_args();require(platform.system()=='Windows' and platform.machine().lower() in ['amd64','x86_64'],'Actual Windows x64 required')
     engine=Path(a.engine).resolve();native=Path(a.native_build).resolve();framework=Path(a.framework).resolve();fixture=Path(a.fixtures).resolve();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
     result={'passed':False,'component_probe':True,'ui_verified':False,'ordinary_apk_supported':False,'windows':platform.platform(),'cases':[]}
+    deferred=[]  # pixel requirements checked after the remaining runs
     def save():(out/'report.json').write_text(json.dumps(result,indent=2)+'\n')
     save()
     try:
@@ -445,7 +516,7 @@ def main():
             result['java_images_requested']=bool(resource_report.get('java_images_requested'))
             result['java_canvas_requested']=bool(resource_report.get('java_graphics_requested'))
             if result['java_canvas_requested']:
-                audit=json.loads((resources/'canvas-jni-audit.json').read_text());require(sha(resources/'canvas-jni-audit.json')==resource_report['canvas_jni_audit_sha256'] and audit['passed'] and audit['native_methods']==((279 if result['java_images_requested'] else 259)+(48 if result['java_fonts_requested'] else 0)+(102 if resource_report.get('render_node_requested') else 0)+(281 if resource_report.get('view_graphics_requested') else 0)),'Changed or incomplete Canvas native audit')
+                audit=json.loads((resources/'canvas-jni-audit.json').read_text());require(sha(resources/'canvas-jni-audit.json')==resource_report['canvas_jni_audit_sha256'] and audit['passed'] and audit['native_methods']==((279 if result['java_images_requested'] else 259)+(48 if result['java_fonts_requested'] else 0)+(102 if resource_report.get('render_node_requested') else 0)+(281 if resource_report.get('view_graphics_requested') else 0)+(75 if resource_report.get('hwui_gpu_requested') else 0)),'Changed or incomplete Canvas native audit')
                 result['render_node_jni_audited']=bool(resource_report.get('render_node_requested'))
                 require(audit['framework_build_report_sha256']==sha(framework/'report.json'),'Mixed Framework classes and Canvas bridge audit')
             result['native_hwui_raster_requested']=bool(resource_report.get('hwui_inputs'))
@@ -493,13 +564,13 @@ def main():
             result['angle']={'commit':angle_report['angle']['commit'],'build_report_sha256':sha(angle/'report.json'),'libEGL.dll':outputs['libEGL.dll'],'libGLESv2.dll':outputs['libGLESv2.dll']};save()
         else:require(not (native/'runtime/libEGL.dll').exists() and not (native/'runtime/libGLESv2.dll').exists(),'Unverified ANGLE in runtime bundle')
         class Stats(ctypes.Structure):
-            _fields_=[(n,ctypes.c_uint64) for n in ['version','appcontainer','vm_created','activity_class_resolved','apk_class_resolved','activity_constructed','lifecycle_called','ui_verified','vm_destroyed','failure_line','threads_left']]
+            _fields_=[(n,ctypes.c_uint64) for n in ['version','appcontainer','vm_created','activity_class_resolved','apk_class_resolved','activity_constructed','lifecycle_called','ui_verified','vm_destroyed','failure_line','threads_left','renderer_threads']]
         library=ctypes.WinDLL(str(native/'runtime/AndroDosArtVm.dll'),winmode=0x100|0x800)
         entry=library.AndroDosArtVmFrameworkProbe;entry.argtypes=[ctypes.c_char_p,ctypes.c_char_p,ctypes.POINTER(Stats)];entry.restype=ctypes.c_int
-        stats=Stats();stats.version=2;status=entry(b'unused',b'unused',ctypes.byref(stats))
+        stats=Stats();stats.version=3;status=entry(b'unused',b'unused',ctypes.byref(stats))
         require(status!=0 and stats.appcontainer==stats.vm_created==stats.activity_constructed==0,'Ordinary-token Framework entry admitted a VM')
         product=library.AndroDosArtVmRunApp;product.argtypes=[ctypes.c_char_p,ctypes.c_char_p,ctypes.POINTER(Stats)];product.restype=ctypes.c_int
-        stats=Stats();stats.version=2;status=product(b'unused',b'unused',ctypes.byref(stats))
+        stats=Stats();stats.version=3;status=product(b'unused',b'unused',ctypes.byref(stats))
         require(status!=0 and stats.appcontainer==stats.vm_created==0,'Ordinary-token product run entry admitted a VM')
         result['cases'].append({'case':'ordinary-token-dll-rejected','passed':True});save()
         args=[str(engine),'art-activity-probe',str(native/'runtime'),str(apk),sha(apk),str(f),sha(f)]
@@ -590,7 +661,7 @@ def main():
             for marker in ['Original-PackageParser-and-host-services-ready','Original-ActivityThread-constructed','Original-ActivityThread-attached','Main-Looper-finished','Original-lifecycle-and-context-checked']:
                 require('ANDRODOS_ACTIVITY_STAGE='+marker in proc.stderr,'Missing Activity host stage: '+marker)
             activity_proof=json.loads(proc.stdout)
-            require(activity_proof['passed'] is True and activity_proof['lifecycle_called'] is True,'Activity lifecycle not verified')
+            require(activity_proof['passed'] is True and activity_proof['lifecycle_called'] is True and activity_proof['renderer_threads']==0,'Activity lifecycle not verified')
             require(activity_proof['ui_verified'] is False and activity_proof['ordinary_apk_supported'] is False,'Activity host claimed a UI')
             require(activity_proof['appcontainer']==1 and activity_proof['host_read']==activity_proof['peer_read']==-5 and activity_proof['unlisted_handle_exposed']==0,'Activity host isolation failed')
             result['activity_lifecycle_verified']=True;save()
@@ -613,7 +684,8 @@ def main():
             for name,encoded in zip(['window-first-frame.bmp','window-after-click.bmp','window-after-typing.bmp','window-after-keys.bmp'],bitmaps):
                 frame=base64.b64decode(encoded,validate=True)
                 if frame[:2]==b'BM':(out/name).write_bytes(frame);window[name]=hashlib.sha256(frame).hexdigest()
-            (out/'window-host.stderr.log').write_text('\n'.join(l for l in proc.stderr.splitlines() if not l.startswith('ANDRODOS_WINDOW_FRAME_BMP='))+'\n',encoding='utf-8')
+            window_stderr=proc.stderr
+            (out/'window-host.stderr.log').write_text('\n'.join(l for l in proc.stderr.splitlines() if not l.startswith(('ANDRODOS_WINDOW_FRAME_BMP=','ANDRODOS_WINDOW_FRAME_FULL=')))+'\n',encoding='utf-8')
             (out/'window-host.stdout.log').write_text(proc.stdout,encoding='utf-8')
             result['window_host']=window;save()
             print(json.dumps({'window_host':window}),flush=True)
@@ -626,7 +698,7 @@ def main():
             frames=['window-first-frame.bmp','window-after-click.bmp','window-after-typing.bmp','window-after-keys.bmp']
             require(all(name in window for name in frames) and len({window[name] for name in frames})==4,'Missing distinct window frame evidence')
             window_proof=json.loads(proc.stdout)
-            require(window_proof['passed'] is True and window_proof['lifecycle_called'] is True,'Window host lifecycle not verified')
+            require(window_proof['passed'] is True and window_proof['lifecycle_called'] is True and window_proof['renderer_threads']==0,'Window host lifecycle not verified')
             # The fixture's UI is verified (every window check passed); ordinary
             # APKs are not claimed until the product run mode and real apps pass.
             require(window_proof['ui_verified'] is True and window_proof['ordinary_apk_supported'] is False,'Window host UI not verified')
@@ -650,7 +722,7 @@ def main():
                 for name,encoded in zip(['gpu-window-first-frame.bmp','gpu-window-after-click.bmp','gpu-window-after-typing.bmp','gpu-window-after-keys.bmp'],gpu_bitmaps):
                     frame=base64.b64decode(encoded,validate=True)
                     if frame[:2]==b'BM':(out/name).write_bytes(frame);gpu_window[name]=hashlib.sha256(frame).hexdigest()
-                (out/'gpu-window-host.stderr.log').write_text('\n'.join(l for l in proc.stderr.splitlines() if not l.startswith('ANDRODOS_WINDOW_FRAME_BMP='))+'\n',encoding='utf-8')
+                (out/'gpu-window-host.stderr.log').write_text('\n'.join(l for l in proc.stderr.splitlines() if not l.startswith(('ANDRODOS_WINDOW_FRAME_BMP=','ANDRODOS_WINDOW_FRAME_FULL=')))+'\n',encoding='utf-8')
                 (out/'gpu-window-host.stdout.log').write_text(proc.stdout,encoding='utf-8')
                 readbacks=[l.split('=',1)[1] for l in proc.stderr.splitlines() if l.startswith('ANDRODOS_GPU_WINDOW_READBACK=')]
                 gpu_window['readbacks']=readbacks
@@ -673,10 +745,70 @@ def main():
                     return total[0]==total[1] and desktop[0]==desktop[1] and int(desktop[1])>0 and swapchain[0]==swapchain[1]==total[1]
                 require(readbacks and all(complete(r) for r in readbacks),'GPU-presented window pixels differ from the frame')
                 require('ANDRODOS_GPU_SWAP_ERROR' not in proc.stderr and 'ANDRODOS_GPU_WINDOW_SURFACE_ERROR' not in proc.stderr,'EGL presentation error')
-                require(gpu_window.get('gpu-window-first-frame.bmp')==window.get('window-first-frame.bmp'),'The GPU run drew a different first frame than the CPU run')
+                # A5 milestone 2: the frames come from HWUI's own GL pipeline
+                # (ThreadedRenderer, RenderThread, SkiaOpenGLPipeline over
+                # ANGLE on WARP), never from ViewRootImpl.drawSoftware.
+                hwui_lines=[l for l in proc.stderr.splitlines() if l.startswith('ANDRODOS_GPU_HWUI')]
+                gpu_window['hwui']=[l for l in hwui_lines if not l.startswith('ANDRODOS_GPU_HWUI_SWAP=')][:40]
+                swaps=[l for l in hwui_lines if l.startswith('ANDRODOS_GPU_HWUI_SWAP=')];gpu_window['hwui_swaps']=swaps
+                require('ANDRODOS_GPU_HWUI=installed' in proc.stderr and 'ANDRODOS_GPU_HWUI=cpu-fallback' not in proc.stderr,'HWUI GPU renderer not installed')
+                egl=[l.split('=',1)[1] for l in hwui_lines if l.startswith('ANDRODOS_GPU_HWUI_EGL=')]
+                require(egl and egl[0].startswith('d3d11-warp|Microsoft Basic Render Driver') and '|ANGLE (' in egl[0],'HWUI EGL not on ANGLE D3D11 WARP')
+                require('ANDRODOS_GPU_HWUI_VIEW=hardware-accelerated=true renderer=true' in proc.stderr,'The window was not drawn by the hardware renderer')
+                require(any(l.startswith('ANDRODOS_GPU_HWUI_SURFACE=') for l in hwui_lines),'No HWUI EGL window surface')
+                require(swaps and all(l.endswith(' thread=RenderThread') for l in swaps),'Frames were not swapped on the RenderThread')
+                counts=[dict(p.split('=',1) for p in l.split('=',1)[1].split()) for l in hwui_lines if l.startswith('ANDRODOS_GPU_HWUI_FRAMES=')]
+                gpu_window['hwui_frames']=counts
+                require(counts and all(c['software']=='0' and int(c['hwui'])>0 and c['frame']=='hwui' for c in counts),'A window frame came from drawSoftware, not HWUI')
+                require(not any(l.startswith(('ANDRODOS_GPU_HWUI_READBACK_ERROR','ANDRODOS_GPU_HWUI_RESIZE_ERROR','ANDRODOS_GPU_HWUI_EGL_ERROR')) for l in hwui_lines),'HWUI EGL error')
+                # Pixels: the GPU run's first frame against the CPU run's.
+                cpu_frames=full_frames(window_stderr);gpu_frames=full_frames(proc.stderr)
+                require(cpu_frames and gpu_frames and cpu_frames[0]['source']=='software' and gpu_frames[0]['source']=='hwui','Missing full first frames')
+                cpu0,gpu0=cpu_frames[0],gpu_frames[0]
+                require((cpu0['width'],cpu0['height'])==(gpu0['width'],gpu0['height']),'GPU and CPU first frames differ in size')
+                write_png(out/'cpu-first-frame.png',cpu0['width'],cpu0['height'],cpu0['pixels'])
+                write_png(out/'gpu-first-frame.png',gpu0['width'],gpu0['height'],gpu0['pixels'])
+                regions=[]
+                for l in hwui_lines:
+                    if l.startswith('ANDRODOS_GPU_HWUI_REGION='):
+                        kind,view,left,top,right,bottom,z=l.split('=',1)[1].split()
+                        regions.append({'kind':kind,'view':view,'left':int(left),'top':int(top),'right':int(right),'bottom':int(bottom),'z':float(z.split('=')[1])})
+                gpu_window['scrollbar']=[l.split('=',1)[1] for l in hwui_lines if l.startswith('ANDRODOS_GPU_HWUI_SCROLLBAR=')]
+                stats=compare_frames(cpu0,gpu0,cpu0['width'],cpu0['height'],regions=regions);gpu_window['first_frame_vs_cpu']=stats
+                result['gpu_window_host']=gpu_window;save()
+                print(json.dumps({'gpu_first_frame_vs_cpu':stats}),flush=True)
+                # Thresholds: every pixel farther than 12 px from an edge of the
+                # CPU frame identical; at least 99% of all pixels identical and
+                # 99.5% within 8 levels per channel.
+                # The pixel gate (checked after the remaining runs, so one run
+                # records every result):
+                # (a) every pixel more than 12 px from an edge of the CPU frame
+                #     identical;
+                # (b) outside the regions the app's own view tree reported
+                #     (ANDRODOS_GPU_HWUI_REGION) no pixel more than 8 levels
+                #     apart, and at least 99.9% of those pixels identical;
+                # (c) inside EditTexts no pixel more than 8 levels apart;
+                # (d) differences over 8 only in the elevation-shadow and
+                #     scrollbar regions Android's hardware renderer draws
+                #     differently; every region inside the window, and shadow
+                #     plus scrollbar regions together at most 10% of it;
+                # (e) the app reported regions.
+                width,height=cpu0['width'],cpu0['height']
+                kinds={'elevation-shadow','scrollbar','edittext'}
+                deferred.append((bool(regions),'The app reported no renderer regions'))
+                deferred.append((all(r['kind'] in kinds and 0<=r['left']<r['right']<=width and 0<=r['top']<r['bottom']<=height for r in regions),'A renderer region is unknown or outside the window'))
+                allowed=[r for r in regions if r['kind'] in ('elevation-shadow','scrollbar')]
+                covered=sum(1 for y in range(height) for x in range(width) if any(r['left']<=x<r['right'] and r['top']<=y<r['bottom'] for r in allowed)) if allowed else 0
+                stats['shadow_and_scrollbar_pixels']=covered;gpu_window['first_frame_vs_cpu']=stats;save()
+                deferred.append((covered*10<=width*height,'Shadow and scrollbar regions cover more than 10% of the window'))
+                deferred.append((stats['differing_away_from_edges']==0,'GPU frame differs from the CPU frame away from edges'))
+                outside=stats['outside_regions']
+                deferred.append((outside['over_8']==0 and outside['exact']*1000>=outside['pixels']*999,'GPU frame differs from the CPU frame outside the renderer regions'))
+                deferred.append((all(r['over_8']==0 for r in stats['regions'] if r['kind']=='edittext'),'GPU frame differs by more than 8 levels in an EditText'))
                 gpu_proof=json.loads(proc.stdout)
                 require(gpu_proof['ui_verified'] is True and gpu_proof['appcontainer']==1 and gpu_proof['host_read']==gpu_proof['peer_read']==-5,'GPU window run not verified in the AppContainer')
-                result['gpu_window_presentation_verified']=True;save()
+                require(gpu_proof['renderer_threads']==1 and gpu_proof['vm_destroyed'] is True,'GPU window run: renderer threads not reported or VM not destroyed')
+                result['gpu_window_presentation_verified']=True;result['gpu_hwui_pipeline_verified']=True;save()
             # A3: the app runs twice in one AppContainer profile over the same
             # data directory; the first run's click saves state (SharedPreferences
             # and a private file), the second must show it through the app's own
@@ -691,10 +823,28 @@ def main():
             require(proc.returncode==0,'Persistence run failed')
             require('ANDRODOS_PERSISTENCE_FIRST_RUN=passed' in proc.stderr and 'ANDRODOS_ACTIVITY_STAGE=Original-app-state-restored' in proc.stderr,'App state not restored')
             persistence_proof=json.loads(proc.stdout)
-            require(persistence_proof['passed'] is True and persistence_proof['appcontainer']==1 and persistence_proof['host_read']==persistence_proof['peer_read']==-5,'Persistence isolation failed')
+            require(persistence_proof['passed'] is True and persistence_proof['appcontainer']==1 and persistence_proof['host_read']==persistence_proof['peer_read']==-5 and persistence_proof['renderer_threads']==0,'Persistence isolation failed')
             result['app_state_restored']=True;save()
+            if a.angle:
+                # A5 milestone 2: the same two runs with HWUI's GPU renderer. Its
+                # processes end after their report (HWUI's RenderThread never
+                # ends), so the first run's writes must survive that end.
+                env=dict(os.environ,ANDRODOS_ACTIVITY_HOST='3',ANDRODOS_GPU='warp')
+                proc=subprocess.run(args,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=480,env=env)
+                gpu_persistence={'exit':proc.returncode,'lines':[l for l in proc.stderr.splitlines() if l.startswith(('ANDRODOS_ACTIVITY_STAGE','ANDRODOS_ACTIVITY_RESULT','ANDRODOS_PERSISTENCE','ANDRODOS_GPU_HWUI='))]}
+                (out/'gpu-persistence-host.stderr.log').write_text('\n'.join(l for l in proc.stderr.splitlines() if not l.startswith(('ANDRODOS_WINDOW_FRAME_BMP=','ANDRODOS_WINDOW_FRAME_FULL=')))+'\n',encoding='utf-8')
+                (out/'gpu-persistence-host.stdout.log').write_text(proc.stdout,encoding='utf-8')
+                result['gpu_persistence_host']=gpu_persistence;save()
+                print(json.dumps({'gpu_persistence_host':gpu_persistence},ensure_ascii=False),flush=True)
+                require(proc.returncode==0,'GPU persistence run failed')
+                require('ANDRODOS_GPU_HWUI=installed' in proc.stderr and 'ANDRODOS_GPU_HWUI=cpu-fallback' not in proc.stderr,'GPU persistence run without HWUI')
+                require('ANDRODOS_PERSISTENCE_FIRST_RUN=passed' in proc.stderr and 'ANDRODOS_ACTIVITY_STAGE=Original-app-state-restored' in proc.stderr,'App state not restored with the GPU renderer')
+                gpu_persistence_proof=json.loads(proc.stdout)
+                require(gpu_persistence_proof['passed'] is True and gpu_persistence_proof['appcontainer']==1 and gpu_persistence_proof['host_read']==gpu_persistence_proof['peer_read']==-5 and gpu_persistence_proof['renderer_threads']==1,'GPU persistence isolation failed')
+                result['gpu_app_state_restored']=True;save()
             # A3 product run (art/framework/ACTIVITY-HOST.md "Product run"). Required.
             result['product_run']=product_run(engine,native/'runtime',apk,f,out);result['product_run_verified']=True;save()
+        for value,message in deferred:require(value,message)
         result['passed']=True
     except BaseException as e:result['error']=str(e);raise
     finally:

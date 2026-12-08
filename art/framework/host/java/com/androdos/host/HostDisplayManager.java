@@ -59,6 +59,13 @@ final class HostDisplayManager extends IDisplayManager.Default {
         return info;
     }
 
+    /** The composer's overlay support for the display: its default (A5: HardwareRenderer's display info). */
+    @Override
+    public android.hardware.OverlayProperties getOverlaySupport() {
+        HostLog.record("display.getOverlaySupport");
+        return android.hardware.OverlayProperties.getDefault();
+    }
+
     @Override
     public int[] getDisplayIds(boolean includeDisabled) {
         HostLog.record("display.getDisplayIds");

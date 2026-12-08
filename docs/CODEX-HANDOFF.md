@@ -280,6 +280,17 @@ setup. Do not reopen the direction without the owner.
   access denied). Not yet: audible proof on the owner's PC, libaudioclient
   itself (needs native libbinder + AIDL), MediaPlayer/MediaCodec/SoundPool,
   AudioRecord, AAudio/OpenSL ES.
+- **A5 milestone 2: HWUI's own GL pipeline** (agent branch -a5-hwui; run
+  47999920685 at 2294e8f, all nine probes, both hosts;
+  `docs/validation/windows-gpu-hwui-pipeline-2026-12-08.json`,
+  `art/framework/GPU-HOST.md`): with ANDRODOS_GPU the original
+  ThreadedRenderer draws windows on HWUI's RenderThread through
+  SkiaOpenGLPipeline over ANGLE (HWUI GPU build profile and patch, the
+  original HardwareRenderer JNI through MAKE_JNI_*, EGL over ANGLE with
+  pbuffer window surfaces whose frames go to the Surface's buffer queue).
+  Window gate, GPU persistence and a region-based pixel gate against the CPU
+  frame pass; default runs unchanged. Not yet: WebView/TextureView (D3D11
+  shared textures), zero-copy presentation, real APKs under ANDRODOS_GPU.
 - **A5 + A6 M-b together** (b4b5942; runs 47846186088 all nine probes and
   47846192174 compiler gate, both hosts): GPU pbuffer and window
   presentation verified, compiled boot image loaded in all 10 app runs per

@@ -1,5 +1,18 @@
 # A5: the GPU path (ANGLE on Direct3D 11), CPU stays the default
 
+Status: milestone 2 qualified for the fixture. Run
+[47999920685](https://github.com/4pdara/androdos/actions/runs/47999920685) at
+2294e8f passed on Windows 2022 and 2025 with all nine probes
+(`docs/validation/windows-gpu-hwui-pipeline-2026-12-08.json`): with
+`ANDRODOS_GPU=warp` the fixture's window is drawn by HWUI's own GL pipeline
+(original `ThreadedRenderer`, RenderThread, `SkiaOpenGLPipeline`,
+`EglManager`) over ANGLE D3D11 WARP; every committed frame comes from the
+RenderThread (`software=0`), the whole window gate passes (first frame,
+click, Hebrew text, keys, resize with a new EGL surface, hover/wheel, close,
+UI verified), the saved state survives the GPU process's end, and the first
+frame matches the CPU run's under the region gate below. Default runs print
+no GPU line. Milestone 1 (below) stays as it was.
+
 Status: milestone 1 partly qualified. Run
 [47841096888](https://github.com/4pdara/androdos/actions/runs/47841096888) at
 b1f6fb2 passed on Windows 2022 and 2025 with every probe input
@@ -24,9 +37,9 @@ b1f6fb2 passed on Windows 2022 and 2025 with every probe input
   recording, the product run and the real-APK app probes; the default runs
   print no GPU line.
 
-Not done: the frames are still drawn on the CPU by `ViewRootImpl.drawSoftware`;
-HWUI's ThreadedRenderer/RenderThread/`SkiaOpenGLPipeline` is not enabled (see
-the end of this document). The CPU path stays the default.
+Milestone 1 left the frames drawn on the CPU by `ViewRootImpl.drawSoftware`;
+milestone 2 (below) draws them with HWUI's own GL pipeline. The CPU path
+stays the default.
 
 ## The switch
 
@@ -191,28 +204,117 @@ a layer's buffer). The app's frame itself is still drawn on the CPU by
    desktop's composition of the swap chain, and the first frame identical to
    the CPU run's.
 
-## What remains for HWUI's own GL pipeline
+## Milestone 2: HWUI's own GL pipeline (ThreadedRenderer)
 
-`ThreadedRenderer` stays disabled (`HostActivityLauncher`); enabling it per
-window needs, in order:
+With `ANDRODOS_GPU` and the window presenter installed, the activity host
+enables the original `ThreadedRenderer`: every window of the app is drawn by
+HWUI's RenderThread through `SkiaOpenGLPipeline` over ANGLE (D3D11), not by
+`ViewRootImpl.drawSoftware`. Without it, or when its EGL check fails, nothing
+changes: windows are drawn in software (`ANDRODOS_GPU_HWUI=cpu-fallback`).
 
-1. HWUI rebuilt with its GPU units: `renderthread/EglManager.cpp`,
-   `pipeline/skia/SkiaOpenGLPipeline.cpp`, `SkiaGpuPipeline.cpp`,
-   `ShaderCache.cpp`, `LayerDrawable.cpp`, `renderthread/CacheManager.cpp`,
-   `utils/GLUtils.cpp` (Android-target sources), and a Windows RenderThread
-   (the host `platform/host/renderthread/RenderThread.cpp` gives the thread and
-   queue but stubs `requireGlContext`; the Android one needs Looper and
-   AChoreographer). The Android EGL extensions EglManager uses (native fence
-   sync, presentation time, buffer age, swap with damage) must be queried, not
-   assumed, on ANGLE.
-2. An `ANativeWindow` for each compositor layer (query/perform of
-   libnativewindow, `ANativeWindow_fromSurface` for `Surface`), whose HWND
-   EglManager passes to `eglCreateWindowSurface` (`EGLNativeWindowType` is
-   `HWND` on Windows): the presenter's surface creation above is the same call
-   and the same thread rules.
-3. The original `android_graphics_HardwareRenderer.cpp` JNI (about 70
-   natives, through the `MAKE_JNI_*` macros) and its observer; the Android-only
-   paths (AHardwareBuffer, ImageReader, SurfaceControl) refused.
-4. `HostActivityLauncher` enables `ThreadedRenderer.sRendererEnabled` when the
-   engine forwarded `ANDRODOS_GPU`, and the window manager shows a window whose
-   first frame HWUI swapped (no BLAST buffer is committed on that path).
+### HWUI GPU build profile (`framework-hwui-windows-build.py --gpu`)
+
+The CPU host profile (81 units) plus the device GL units of libhwui's
+`android` sources: `renderthread/EglManager.cpp`,
+`pipeline/skia/SkiaGpuPipeline.cpp`, `pipeline/skia/SkiaOpenGLPipeline.cpp`,
+`pipeline/skia/SkiaProfileRenderer.cpp`, `utils/GLUtils.cpp` (86 units),
+compiled with `SK_GANESH`/`SK_GL` against the device pipeline headers
+(`platform/android/pipeline/skia`, staged ahead of the host stubs; the host
+thread base without Looper stays). `art/framework/windows-hwui-gpu.patch`:
+
+- `CanvasContext.cpp`: no Vulkan pipeline on Windows (GL only).
+- `CacheManager.h` / host `CacheManager.cpp`: the GrContext members and the
+  device code for them (cache limits, `configureContext` without the
+  persistent shader cache, trims).
+- host `RenderThread.cpp`: the GL parts of the device RenderThread
+  (`requireGlContext` with the GL interface from `eglGetProcAddress`, as
+  Skia's EGL interface does; `setGrContext`; frame callbacks) with the
+  device's `DummyVsyncSource` (the isolated-process vsync, 16 ms) instead of
+  AChoreographer.
+- `EglManager.cpp`: no GPU-stats telemetry attribute and no sync file
+  descriptors on Windows; one cast for `ANativeWindow_setBuffersDataSpace`.
+- `SkiaGpuPipeline.cpp`: no AHardwareBuffer target; `SkiaOpenGLPipeline.cpp`:
+  no SurfaceTexture (TextureView) layers yet, and the GL_RGBA8 framebuffer
+  wrapped as RGBA_8888 (kN32 is BGRA in the Windows Skia build).
+
+The media NDK image headers the JNI includes are pinned in
+`hwui-inputs.lock.json` (frameworks/av at android-16.0.0_r1).
+
+### JNI
+
+The original `android_graphics_HardwareRenderer.cpp` (73 natives) and
+`android_graphics_HardwareRendererObserver.cpp` (2), registered through
+`MAKE_JNI_NATIVE_METHOD` (`windows-hardware-renderer-jni.patch`: the table, and
+`ANativeWindow_fromSurface` linked in instead of a shared-library lookup) and
+checked by the Canvas JNI audit against the pinned classes (785 natives with
+them). They are registered only by `AndroDosHwuiGpuInstall`, under
+`ANDRODOS_GPU`; default runs keep the host's renderer stubs.
+
+### Windows platform (`art/framework/windows/hwui_*.cpp`)
+
+- `hwui_window.cpp`: `ANativeWindow_fromSurface` gives an `ANativeWindow`
+  over the compositor's buffer queue behind the `Surface`
+  (`framework_surface.cpp`, through `AndroDosNativeWindowBridge`): its size,
+  frame numbers and producer settings.
+- `hwui_egl.cpp`: the EGL/GLES entry points HWUI calls, over ANGLE, the part
+  of Android's libEGL that hands the driver the app's windows. Its own D3D11
+  display (WARP for `warp`); a window surface is an ANGLE pbuffer of the
+  window's buffer size; its swap reads the frame back and queues it to the
+  window's queue as the BLASTBufferQueue producer would, so the compositor's
+  sync and pending-transaction rules (first frame, `finishDrawing`, frame
+  commit callbacks) are the ones software frames follow, and the presenter
+  shows it through the window's swap chain. An ES 2 context request gets ES 3.
+  The display turns on ANGLE's `useSystemMemoryForConstantBuffers` workaround
+  (`EGL_FEATURE_OVERRIDES_ENABLED_ANGLE`): ANGLE's D3D11 `Buffer11` otherwise
+  frees an idle system-memory copy of a buffer and rebuilds it from storage
+  the CPU cannot map, and its index paths then copied from address 0 (Skia's
+  indexed glyph draws faulted on the second frame). After the swap's raw GL
+  readback the active GrDirectContext's render-target and pixel-store state
+  is reset, as HWUI does after WebView functors.
+- Process end: HWUI's RenderThread and CommonPool workers never end (the
+  device RenderThread's destructor aborts; Android kills app processes). After
+  DestroyJavaVM the RenderThread releases its GL as for TRIM_MEMORY_COMPLETE
+  (`AndroDosHwuiGpuShutdown`), and the probe reports `renderer_threads=1`
+  (framework probe ABI 3): the engine ends the child right after its report,
+  as for run-app with threads left. Default runs report 0 and are required to.
+
+### Windows CI (`framework-windows-tests.py`, GPU window gate)
+
+Besides milestone 1's checks, the `ANDRODOS_GPU=warp` window gate requires
+`ANDRODOS_GPU_HWUI=installed`, the HWUI EGL display on WARP, the decor view
+hardware-accelerated through `ViewRootImpl`'s renderer, every swap on the
+RenderThread, every committed window frame from HWUI (`software=0`),
+`renderer_threads=1`, a GPU persistence run (state saved, the process ended,
+state restored), and the first frame compared with the CPU run's (full
+frames, 32-bit). The app reports, from its own view tree at the first frame,
+the regions Android itself draws differently under the hardware renderer
+(`ANDRODOS_GPU_HWUI_REGION`): each raised view's shadow (bounds plus the
+outset from its Z and the theme's light: ambient Z/2, spot
+lightRadius·Z/(lightZ−Z) and the light offset), each EditText, each vertical
+scrollbar track, clipped to the window. Required: (a) every pixel more than
+12 px from an edge of the CPU frame identical; (b) outside the regions none
+more than 8 levels apart and at least 99.9% identical; (c) none more than 8
+apart in EditTexts; (d) larger differences only in shadow and scrollbar
+regions, every region inside the window, shadow plus scrollbar at most 10% of
+it; (e) regions reported. Measured on both hosts (identical): 1,024,000
+pixels, 15,668 differing, none away from edges; outside the regions 893,200
+pixels, 99 differing, none over 8 (99.989% identical); EditText 1,778
+differing, none over 8; button shadow (0,14)-(1280,72) 5,347 over 8 (the
+software Canvas draws no elevation shadows); scrollbar track 109 over 8, its
+state 1 (shown, fade not started) on both hosts, so drawing, not fade
+timing; shadow plus scrollbar 77,208 pixels (7.5%).
+
+## What remains
+
+- WebView: `GLFunctorDrawable`/`WebViewFunctorManager` (the host functor
+  manager is a stub), and TextureView/SurfaceTexture layers
+  (`DeferredLayerUpdater`, AHardwareBuffer import): both want texture
+  sharing between ANGLE contexts, i.e. D3D11 shared textures
+  (`EGL_ANGLE_d3d_texture_client_buffer`).
+- Zero-copy presentation: frames go GPU → CPU (readback) → GPU (presenter);
+  rendering into a D3D11 texture the presenter samples removes both copies.
+- Partial updates (buffer age, swap with damage regions), the persistent
+  shader cache, HardwareBitmapUploader, a hardware GPU run on a real adapter.
+- Real third-party APKs under `ANDRODOS_GPU` (the app probes run on the CPU
+  path), dialogs and popups drawn by HWUI in an app, and GPU resource trims
+  while running.

@@ -1,0 +1,360 @@
+{
+ "run": "https://github.com/4pdara/androdos/actions/runs/47999920685",
+ "qualification_commit": "2294e8f",
+ "branch": "ccr-c55602af-jrd5ji-a5-hwui",
+ "overall_run_conclusion": "success",
+ "probes": [
+  "framework_probe",
+  "resource_probe",
+  "graphics_probe",
+  "hwui_probe",
+  "canvas_probe",
+  "image_probe",
+  "system_font_probe",
+  "font_probe",
+  "app_probe"
+ ],
+ "scope": "A5 milestone 2: with ANDRODOS_GPU=warp the fixture window is drawn by HWUI's own GL pipeline (original ThreadedRenderer, HWUI RenderThread, CanvasContext, SkiaOpenGLPipeline, EglManager) over ANGLE D3D11 WARP inside the AppContainer; finished frames are read back from the EGL surface and queued to the Surface's buffer queue, then presented through the window presenter (milestone 1). ViewRootImpl.drawSoftware is not used (software=0 on every committed frame). The CPU path stays the default and the fallback; default runs print no GPU line and report renderer_threads=0.",
+ "components": {
+  "hwui_gpu_profile_units": [
+   "renderthread/EglManager.cpp",
+   "pipeline/skia/SkiaGpuPipeline.cpp",
+   "pipeline/skia/SkiaOpenGLPipeline.cpp",
+   "pipeline/skia/SkiaProfileRenderer.cpp",
+   "utils/GLUtils.cpp"
+  ],
+  "patches": {
+   "art/framework/windows-hwui-gpu.patch": "f6f4e58c040b16b8a1cfe4994a0d345a3222cee0b9d829025321288800364c0b",
+   "art/framework/windows-hardware-renderer-jni.patch": "e719ef941f66230d04639e2fcbe38530d7c8eb897e6aa8423ee5912f7a4843ef"
+  },
+  "jni": "android_graphics_HardwareRenderer.cpp (73 natives, MAKE_JNI_NATIVE_METHOD) and android_graphics_HardwareRendererObserver.cpp (2, upstream MAKE_JNI_NATIVE_METHOD); Canvas JNI audit 785 natives",
+  "angle_feature_override": "useSystemMemoryForConstantBuffers on the HWUI EGL display (keeps Buffer11 system-memory copies its index paths read)",
+  "new_pins": "frameworks/av media/ndk/include NdkImage.h, NdkImageReader.h, NdkMediaError.h (android-16.0.0_r1, 4b2111885ff934799e70eddae2527a9848c3be29) in hwui-inputs.lock.json"
+ },
+ "pixel_gate": {
+  "compared": "first window frame, full resolution 32-bit, GPU run against the CPU run of the same build",
+  "rules": [
+   "(a) every pixel more than 12 px from an edge of the CPU frame identical",
+   "(b) outside the regions reported by the app view tree: no pixel more than 8 levels apart, at least 99.9% identical",
+   "(c) EditText regions: no pixel more than 8 levels apart",
+   "(d) differences over 8 only in elevation-shadow and scrollbar regions; every region inside the window; shadow plus scrollbar regions at most 10% of the window",
+   "(e) the app must report regions"
+  ],
+  "scrollbar_note": "scrollbar state 1 (visible, fade not started) at the first frame on both hosts: the scrollbar difference is drawing, not fade timing"
+ },
+ "hosts": {
+  "windows-2022": {
+   "windows": "Windows-2022Server-10.0.20348-SP0",
+   "passed": true,
+   "hwui_egl": "d3d11-warp|Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xb100|ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11-10.0.20348.5756)",
+   "presenter": "d3d11-warp|Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xb100",
+   "evidence_lines": [
+    "ANDRODOS_GPU_HWUI=installed",
+    "ANDRODOS_GPU_HWUI_CONTEXT=es3-for-es2",
+    "ANDRODOS_GPU_HWUI_RENDER_THREAD=RenderThread tid=836",
+    "ANDRODOS_GPU_HWUI_SURFACE=1 size=1280x800",
+    "ANDRODOS_GPU_HWUI_SURFACE=2 size=960x600",
+    "ANDRODOS_GPU_HWUI_SWAP=1 surface=1 frame=1 size=1280x800 tid=836 thread=RenderThread",
+    "ANDRODOS_GPU_HWUI_SWAP=12 surface=2 frame=1 size=960x600 tid=836 thread=RenderThread",
+    "ANDRODOS_GPU_HWUI_VIEW=hardware-accelerated=true renderer=true",
+    "ANDRODOS_GPU_HWUI_SHUTDOWN=rendering-context-released",
+    "ANDRODOS_GPU_HWUI_SHUTDOWN=vm-destroyed",
+    "ANDRODOS_GPU_HWUI_SHUTDOWN=windows-closed"
+   ],
+   "committed_frames": [
+    {
+     "hwui": "1",
+     "software": "0",
+     "frame": "hwui"
+    },
+    {
+     "hwui": "5",
+     "software": "0",
+     "frame": "hwui"
+    },
+    {
+     "hwui": "10",
+     "software": "0",
+     "frame": "hwui"
+    },
+    {
+     "hwui": "11",
+     "software": "0",
+     "frame": "hwui"
+    }
+   ],
+   "window_readbacks": [
+    "1024000/1024000 desktop=748792/748792 swapchain=1024000/1024000",
+    "1024000/1024000 desktop=748792/748792 swapchain=1024000/1024000",
+    "1024000/1024000 desktop=748792/748792 swapchain=1024000/1024000",
+    "1024000/1024000 desktop=748792/748792 swapchain=1024000/1024000",
+    "576000/576000 desktop=576000/576000 swapchain=576000/576000"
+   ],
+   "stages": [
+    "Prepare",
+    "Original-PackageParser-and-host-services-ready",
+    "Original-ActivityThread-constructed",
+    "Original-ActivityThread-attached",
+    "Main-Looper-finished",
+    "Original-lifecycle-and-context-checked",
+    "Original-window-first-frame-drawn",
+    "Original-window-click-handled",
+    "Original-window-Hebrew-text-typed",
+    "Original-window-keys-handled",
+    "Original-window-resized",
+    "Original-window-hover-and-wheel",
+    "Original-window-closed",
+    "Original-window-UI-verified",
+    "Framework-threads-quit"
+   ],
+   "first_frame_vs_cpu": {
+    "pixels": 1024000,
+    "exact": 1008332,
+    "within_2": 1016039,
+    "within_8": 1018653,
+    "differing": 15668,
+    "largest_difference": 45,
+    "edge_pixels_cpu": 12257,
+    "margin": 12,
+    "differing_away_from_edges": 0,
+    "regions": [
+     {
+      "kind": "scrollbar",
+      "view": "android.widget.ScrollView",
+      "left": 1276,
+      "top": 0,
+      "right": 1280,
+      "bottom": 800,
+      "z": 0.0,
+      "pixels": 3200,
+      "differing": 992,
+      "over_8": 109
+     },
+     {
+      "kind": "elevation-shadow",
+      "view": "android.widget.Button",
+      "left": 0,
+      "top": 14,
+      "right": 1280,
+      "bottom": 72,
+      "z": 2.0,
+      "pixels": 74240,
+      "differing": 13209,
+      "over_8": 5347
+     },
+     {
+      "kind": "edittext",
+      "view": "android.widget.EditText",
+      "left": 0,
+      "top": 67,
+      "right": 1280,
+      "bottom": 114,
+      "z": 0.0,
+      "pixels": 60160,
+      "differing": 1778,
+      "over_8": 0
+     }
+    ],
+    "outside_regions": {
+     "pixels": 893200,
+     "differing": 99,
+     "over_8": 0,
+     "exact": 893101,
+     "within_8": 893200
+    },
+    "over_8_outside_regions": 0,
+    "shadow_and_scrollbar_pixels": 77208
+   },
+   "scrollbar_state_at_first_frame": [
+    "state=1 fade_start_ms=519100 now_ms=517500 delay_ms=400 fade_ms=250"
+   ],
+   "gpu_persistence": {
+    "app_state_restored": true,
+    "lines": [
+     "ANDRODOS_GPU_HWUI=installed",
+     "ANDRODOS_PERSISTENCE_FIRST_RUN=passed",
+     "ANDRODOS_GPU_HWUI=installed",
+     "ANDRODOS_ACTIVITY_STAGE=Original-app-state-restored"
+    ]
+   },
+   "default_runs": {
+    "cpu_window_first_frame_bmp_sha256": "0308f4760d75d3f4111ae2e2e7a5666ba569b61456d6b5fab9784c0eb7608f7f",
+    "gpu_lines_in_default_logs": 0,
+    "product_runs_renderer_threads": [
+     0,
+     0,
+     0
+    ]
+   },
+   "verified": {
+    "gpu_pbuffer_skia_verified": true,
+    "gpu_window_presentation_verified": true,
+    "gpu_hwui_pipeline_verified": true,
+    "app_state_restored": true,
+    "gpu_app_state_restored": true,
+    "product_run_verified": true,
+    "ui_verified": true
+   }
+  },
+  "windows-2025": {
+   "windows": "Windows-2025Server-10.0.26100-SP0",
+   "passed": true,
+   "hwui_egl": "d3d11-warp|Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xc100|ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11-10.0.26100.33648)",
+   "presenter": "d3d11-warp|Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xc100",
+   "evidence_lines": [
+    "ANDRODOS_GPU_HWUI=installed",
+    "ANDRODOS_GPU_HWUI_CONTEXT=es3-for-es2",
+    "ANDRODOS_GPU_HWUI_RENDER_THREAD=RenderThread tid=1300",
+    "ANDRODOS_GPU_HWUI_SURFACE=1 size=1280x800",
+    "ANDRODOS_GPU_HWUI_SURFACE=2 size=960x600",
+    "ANDRODOS_GPU_HWUI_SWAP=1 surface=1 frame=1 size=1280x800 tid=1300 thread=RenderThread",
+    "ANDRODOS_GPU_HWUI_SWAP=11 surface=2 frame=1 size=960x600 tid=1300 thread=RenderThread",
+    "ANDRODOS_GPU_HWUI_VIEW=hardware-accelerated=true renderer=true",
+    "ANDRODOS_GPU_HWUI_SHUTDOWN=rendering-context-released",
+    "ANDRODOS_GPU_HWUI_SHUTDOWN=vm-destroyed",
+    "ANDRODOS_GPU_HWUI_SHUTDOWN=windows-closed"
+   ],
+   "committed_frames": [
+    {
+     "hwui": "1",
+     "software": "0",
+     "frame": "hwui"
+    },
+    {
+     "hwui": "5",
+     "software": "0",
+     "frame": "hwui"
+    },
+    {
+     "hwui": "8",
+     "software": "0",
+     "frame": "hwui"
+    },
+    {
+     "hwui": "10",
+     "software": "0",
+     "frame": "hwui"
+    }
+   ],
+   "window_readbacks": [
+    "1024000/1024000 desktop=748792/748792 swapchain=1024000/1024000",
+    "1024000/1024000 desktop=748792/748792 swapchain=1024000/1024000",
+    "1024000/1024000 desktop=748792/748792 swapchain=1024000/1024000",
+    "1024000/1024000 desktop=748792/748792 swapchain=1024000/1024000",
+    "576000/576000 desktop=576000/576000 swapchain=576000/576000"
+   ],
+   "stages": [
+    "Prepare",
+    "Original-PackageParser-and-host-services-ready",
+    "Original-ActivityThread-constructed",
+    "Original-ActivityThread-attached",
+    "Main-Looper-finished",
+    "Original-lifecycle-and-context-checked",
+    "Original-window-first-frame-drawn",
+    "Original-window-click-handled",
+    "Original-window-Hebrew-text-typed",
+    "Original-window-keys-handled",
+    "Original-window-resized",
+    "Original-window-hover-and-wheel",
+    "Original-window-closed",
+    "Original-window-UI-verified",
+    "Framework-threads-quit"
+   ],
+   "first_frame_vs_cpu": {
+    "pixels": 1024000,
+    "exact": 1008332,
+    "within_2": 1016039,
+    "within_8": 1018653,
+    "differing": 15668,
+    "largest_difference": 45,
+    "edge_pixels_cpu": 12257,
+    "margin": 12,
+    "differing_away_from_edges": 0,
+    "regions": [
+     {
+      "kind": "scrollbar",
+      "view": "android.widget.ScrollView",
+      "left": 1276,
+      "top": 0,
+      "right": 1280,
+      "bottom": 800,
+      "z": 0.0,
+      "pixels": 3200,
+      "differing": 992,
+      "over_8": 109
+     },
+     {
+      "kind": "elevation-shadow",
+      "view": "android.widget.Button",
+      "left": 0,
+      "top": 14,
+      "right": 1280,
+      "bottom": 72,
+      "z": 2.0,
+      "pixels": 74240,
+      "differing": 13209,
+      "over_8": 5347
+     },
+     {
+      "kind": "edittext",
+      "view": "android.widget.EditText",
+      "left": 0,
+      "top": 67,
+      "right": 1280,
+      "bottom": 114,
+      "z": 0.0,
+      "pixels": 60160,
+      "differing": 1778,
+      "over_8": 0
+     }
+    ],
+    "outside_regions": {
+     "pixels": 893200,
+     "differing": 99,
+     "over_8": 0,
+     "exact": 893101,
+     "within_8": 893200
+    },
+    "over_8_outside_regions": 0,
+    "shadow_and_scrollbar_pixels": 77208
+   },
+   "scrollbar_state_at_first_frame": [
+    "state=1 fade_start_ms=334016 now_ms=332416 delay_ms=400 fade_ms=250"
+   ],
+   "gpu_persistence": {
+    "app_state_restored": true,
+    "lines": [
+     "ANDRODOS_GPU_HWUI=installed",
+     "ANDRODOS_PERSISTENCE_FIRST_RUN=passed",
+     "ANDRODOS_GPU_HWUI=installed",
+     "ANDRODOS_ACTIVITY_STAGE=Original-app-state-restored"
+    ]
+   },
+   "default_runs": {
+    "cpu_window_first_frame_bmp_sha256": "0308f4760d75d3f4111ae2e2e7a5666ba569b61456d6b5fab9784c0eb7608f7f",
+    "gpu_lines_in_default_logs": 0,
+    "product_runs_renderer_threads": [
+     0,
+     0,
+     0
+    ]
+   },
+   "verified": {
+    "gpu_pbuffer_skia_verified": true,
+    "gpu_window_presentation_verified": true,
+    "gpu_hwui_pipeline_verified": true,
+    "app_state_restored": true,
+    "gpu_app_state_restored": true,
+    "product_run_verified": true,
+    "ui_verified": true
+   }
+  }
+ },
+ "not_done": [
+  "WebView (GLFunctorDrawable/WebViewFunctorManager are host stubs) and TextureView/SurfaceTexture layers: need texture sharing between ANGLE contexts (D3D11 shared textures, EGL_ANGLE_d3d_texture_client_buffer)",
+  "zero-copy presentation (frames go GPU->CPU readback->presenter upload)",
+  "partial updates (buffer age, damage), persistent shader cache, HardwareBitmapUploader",
+  "a hardware (non-WARP) GPU run on the owner PC",
+  "real third-party APKs under ANDRODOS_GPU (app probes run on the CPU path)"
+ ]
+}

@@ -24,7 +24,15 @@ void AndroDosShutdownFrameworkWindows();
 // A5: with ANDRODOS_GPU, windows present through the resource module's EGL
 // presenter (gpu_present.cpp); without it, or if the module has none, the
 // compositor keeps its GDI (CPU) presentation.
-static void install_gpu_bridge(HMODULE module) {
+// HWUI's GPU renderer, when installed: released before the presenter stops.
+using HwuiShutdown=void (*)();
+static HwuiShutdown hwui_shutdown=nullptr;
+static void shutdown_hwui_gpu() {
+    if(!hwui_shutdown)return;
+    std::fputs("ANDRODOS_GPU_HWUI_SHUTDOWN=vm-destroyed\n",stderr);std::fflush(stderr);
+    hwui_shutdown();hwui_shutdown=nullptr;
+}
+static void install_gpu_bridge(HMODULE module,JNIEnv* env) {
     char mode[8]{};if(!GetEnvironmentVariableA("ANDRODOS_GPU",mode,sizeof(mode)))return;
     static AndroDosGpuBridge bridge{};
     bridge.create=reinterpret_cast<decltype(bridge.create)>(GetProcAddress(module,"AndroDosGpuWindowCreate"));
@@ -37,6 +45,18 @@ static void install_gpu_bridge(HMODULE module) {
     const bool complete=bridge.create && bridge.present && bridge.repaint && bridge.presented && bridge.destroy && bridge.shutdown && bridge.readback;
     if(complete)AndroDosSetGpuBridge(&bridge);
     std::fputs(complete?"ANDRODOS_GPU_BRIDGE=installed\n":"ANDRODOS_GPU_FALLBACK=cpu-no-presenter\n",stderr);std::fflush(stderr);
+    if(!complete)return;
+    // A5 milestone 2: HWUI's own GL pipeline. The resource module checks its
+    // EGL platform (ANGLE) and registers the original HardwareRenderer JNI;
+    // the activity host then enables ThreadedRenderer. Otherwise windows keep
+    // drawing in software (ViewRootImpl.drawSoftware), presented on the GPU.
+    using InstallHwui=int (*)(JNIEnv*,const AndroDosNativeWindowBridge*);
+    auto install=reinterpret_cast<InstallHwui>(GetProcAddress(module,"AndroDosHwuiGpuInstall"));
+    const bool hwui=install && install(env,AndroDosNativeWindowBridgeGet())==1 && !env->ExceptionCheck();
+    if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();}
+    AndroDosSetHardwareRendererInstalled(hwui);
+    if(hwui)hwui_shutdown=reinterpret_cast<HwuiShutdown>(GetProcAddress(module,"AndroDosHwuiGpuShutdown"));
+    std::fputs(hwui?"ANDRODOS_GPU_HWUI=installed\n":"ANDRODOS_GPU_HWUI=cpu-fallback\n",stderr);std::fflush(stderr);
 }
 
 // A6 M-c: what ART's JIT did in this app process, from ART itself (its code
@@ -151,7 +171,7 @@ extern "C" __declspec(dllexport) int AndroDosArtVmFrameworkProbe(
         AndroDosSetSurfaceCanvasBridge(reinterpret_cast<AndroDosCanvasBind>(GetProcAddress(module,"AndroDosCanvasBindPixels")));
         const auto registered=register_resources(env);REQUIRE_PROBE(!exception() && registered==0);
         const auto checked=check_resources(env,"boot/framework.jar",apk);REQUIRE_PROBE(!exception() && checked==0);
-        install_gpu_bridge(module);
+        install_gpu_bridge(module,env);
         std::fputs("ANDRODOS_FRAMEWORK_STAGE=Original-resource-JNI-checked\n",stderr);std::fflush(stderr);
         // JNI function pointers remain registered until VM shutdown. Retain the
         // provider image for process lifetime, just like the ART native bundle.
@@ -176,7 +196,13 @@ extern "C" __declspec(dllexport) int AndroDosArtVmFrameworkProbe(
     REQUIRE_PROBE(vm->DestroyJavaVM()==JNI_OK);stats->vm_destroyed=1;
     if(clear_resources)clear_resources();
     AndroDosShutdownFrameworkQueues();
+    shutdown_hwui_gpu();
     AndroDosShutdownFrameworkWindows();
+    if(AndroDosHardwareRendererInstalled()) {
+        // HWUI's RenderThread and worker pool stay: the process ends after the report.
+        stats->renderer_threads=1;
+        std::fputs("ANDRODOS_GPU_HWUI_SHUTDOWN=windows-closed\n",stderr);std::fflush(stderr);
+    }
     JavaVM* found=nullptr;jsize count=-1;REQUIRE_PROBE(JNI_GetCreatedJavaVMs(&found,1,&count)==JNI_OK && count==0);
     return 0;
 #undef REQUIRE_PROBE
@@ -263,7 +289,7 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
     REQUIRE_APP(register_resources && prepare_resources && clear_resources && bind_canvas);
     AndroDosSetSurfaceCanvasBridge(bind_canvas);
     REQUIRE_APP(register_resources(env)==0 && !exception());
-    install_gpu_bridge(module);
+    install_gpu_bridge(module,env);
     REQUIRE_APP(prepare_resources(env,"boot/framework.jar")==0 && !exception());
     bool ran=false,ui=false;
     REQUIRE_APP(AndroDosRunActivityHost(env,apk,4,&ran,&ui) && !exception());
@@ -292,7 +318,13 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
     REQUIRE_APP(vm->DestroyJavaVM()==JNI_OK);stats->vm_destroyed=1;
     clear_resources();
     AndroDosShutdownFrameworkQueues();
+    shutdown_hwui_gpu();
     AndroDosShutdownFrameworkWindows();
+    if(AndroDosHardwareRendererInstalled()) {
+        // HWUI's RenderThread and worker pool stay: the process ends after the report.
+        stats->renderer_threads=1;
+        std::fputs("ANDRODOS_GPU_HWUI_SHUTDOWN=windows-closed\n",stderr);std::fflush(stderr);
+    }
     return 0;
 #undef REQUIRE_APP
 }
