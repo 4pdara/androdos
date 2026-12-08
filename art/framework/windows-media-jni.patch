@@ -1,0 +1,523 @@
+--- a/android_media_MediaCodec.cpp
++++ b/android_media_MediaCodec.cpp
+@@ -33,6 +33,7 @@
+ #include "android_runtime/android_view_Surface.h"
+ #include "android_util_Binder.h"
+ #include "jni.h"
++#include <nativehelper/jni_macros.h>
+ #include <nativehelper/JNIHelp.h>
+ #include <nativehelper/ScopedLocalRef.h>
+ 
+@@ -3441,7 +3442,7 @@
+     return NULL;
+ }
+ 
+-static jobject android_media_MediaCodec_getName(
++static jstring android_media_MediaCodec_getName(
+         JNIEnv *env, jobject thiz) {
+     ALOGV("android_media_MediaCodec_getName");
+ 
+@@ -4282,169 +4283,109 @@
+ }
+ 
+ static const JNINativeMethod gMethods[] = {
+-    { "native_release", "()V", (void *)android_media_MediaCodec_release },
++    MAKE_JNI_NATIVE_METHOD("native_release", "()V", android_media_MediaCodec_release),
+ 
+-    { "native_reset", "()V", (void *)android_media_MediaCodec_reset },
++    MAKE_JNI_NATIVE_METHOD("native_reset", "()V", android_media_MediaCodec_reset),
+ 
+-    { "native_releasePersistentInputSurface",
+-      "(Landroid/view/Surface;)V",
+-       (void *)android_media_MediaCodec_releasePersistentInputSurface},
++    MAKE_JNI_NATIVE_METHOD("native_releasePersistentInputSurface", "(Landroid/view/Surface;)V", android_media_MediaCodec_releasePersistentInputSurface),
+ 
+-    { "native_createPersistentInputSurface",
+-      "()Landroid/media/MediaCodec$PersistentSurface;",
+-      (void *)android_media_MediaCodec_createPersistentInputSurface },
++    MAKE_JNI_NATIVE_METHOD("native_createPersistentInputSurface", "()Landroid/media/MediaCodec$PersistentSurface;", android_media_MediaCodec_createPersistentInputSurface),
+ 
+-    { "native_setInputSurface", "(Landroid/view/Surface;)V",
+-      (void *)android_media_MediaCodec_setInputSurface },
++    MAKE_JNI_NATIVE_METHOD("native_setInputSurface", "(Landroid/view/Surface;)V", android_media_MediaCodec_setInputSurface),
+ 
+-    { "native_enableOnFirstTunnelFrameReadyListener", "(Z)V",
+-      (void *)android_media_MediaCodec_native_enableOnFirstTunnelFrameReadyListener },
++    MAKE_JNI_NATIVE_METHOD("native_enableOnFirstTunnelFrameReadyListener", "(Z)V", android_media_MediaCodec_native_enableOnFirstTunnelFrameReadyListener),
+ 
+-    { "native_enableOnFrameRenderedListener", "(Z)V",
+-      (void *)android_media_MediaCodec_native_enableOnFrameRenderedListener },
++    MAKE_JNI_NATIVE_METHOD("native_enableOnFrameRenderedListener", "(Z)V", android_media_MediaCodec_native_enableOnFrameRenderedListener),
+ 
+-    { "native_setCallback",
+-      "(Landroid/media/MediaCodec$Callback;)V",
+-      (void *)android_media_MediaCodec_native_setCallback },
++    MAKE_JNI_NATIVE_METHOD("native_setCallback", "(Landroid/media/MediaCodec$Callback;)V", android_media_MediaCodec_native_setCallback),
+ 
+-    { "native_configure",
+-      "([Ljava/lang/String;[Ljava/lang/Object;Landroid/view/Surface;"
+-      "Landroid/media/MediaCrypto;Landroid/os/IHwBinder;I)V",
+-      (void *)android_media_MediaCodec_native_configure },
++    MAKE_JNI_NATIVE_METHOD("native_configure", "([Ljava/lang/String;[Ljava/lang/Object;Landroid/view/Surface;Landroid/media/MediaCrypto;Landroid/os/IHwBinder;I)V", android_media_MediaCodec_native_configure),
+ 
+-    { "native_setSurface",
+-      "(Landroid/view/Surface;)V",
+-      (void *)android_media_MediaCodec_native_setSurface },
++    MAKE_JNI_NATIVE_METHOD("native_setSurface", "(Landroid/view/Surface;)V", android_media_MediaCodec_native_setSurface),
+ 
+-    { "native_detachOutputSurface",
+-      "()V",
+-      (void *)android_media_MediaCodec_native_detachOutputSurface },
++    MAKE_JNI_NATIVE_METHOD("native_detachOutputSurface", "()V", android_media_MediaCodec_native_detachOutputSurface),
+ 
+-    { "createInputSurface", "()Landroid/view/Surface;",
+-      (void *)android_media_MediaCodec_createInputSurface },
++    MAKE_JNI_NATIVE_METHOD("createInputSurface", "()Landroid/view/Surface;", android_media_MediaCodec_createInputSurface),
+ 
+-    { "native_start", "()V", (void *)android_media_MediaCodec_start },
+-    { "native_stop", "()V", (void *)android_media_MediaCodec_stop },
+-    { "native_flush", "()V", (void *)android_media_MediaCodec_flush },
++    MAKE_JNI_NATIVE_METHOD("native_start", "()V", android_media_MediaCodec_start),
++    MAKE_JNI_NATIVE_METHOD("native_stop", "()V", android_media_MediaCodec_stop),
++    MAKE_JNI_NATIVE_METHOD("native_flush", "()V", android_media_MediaCodec_flush),
+ 
+-    { "native_queueInputBuffer", "(IIIJI)V",
+-      (void *)android_media_MediaCodec_queueInputBuffer },
++    MAKE_JNI_NATIVE_METHOD("native_queueInputBuffer", "(IIIJI)V", android_media_MediaCodec_queueInputBuffer),
+ 
+-    { "native_queueInputBuffers", "(I[Ljava/lang/Object;)V",
+-      (void *)android_media_MediaCodec_queueInputBuffers },
++    MAKE_JNI_NATIVE_METHOD("native_queueInputBuffers", "(I[Ljava/lang/Object;)V", android_media_MediaCodec_queueInputBuffers),
+ 
+-    { "native_queueSecureInputBuffer", "(IILandroid/media/MediaCodec$CryptoInfo;JI)V",
+-      (void *)android_media_MediaCodec_queueSecureInputBuffer },
++    MAKE_JNI_NATIVE_METHOD("native_queueSecureInputBuffer", "(IILandroid/media/MediaCodec$CryptoInfo;JI)V", android_media_MediaCodec_queueSecureInputBuffer),
+ 
+-    { "native_queueSecureInputBuffers", "(I[Ljava/lang/Object;[Ljava/lang/Object;)V",
+-      (void *)android_media_MediaCodec_queueSecureInputBuffers },
++    MAKE_JNI_NATIVE_METHOD("native_queueSecureInputBuffers", "(I[Ljava/lang/Object;[Ljava/lang/Object;)V", android_media_MediaCodec_queueSecureInputBuffers),
+ 
+-    { "native_mapHardwareBuffer",
+-      "(Landroid/hardware/HardwareBuffer;)Landroid/media/Image;",
+-      (void *)android_media_MediaCodec_mapHardwareBuffer },
++    MAKE_JNI_NATIVE_METHOD("native_mapHardwareBuffer", "(Landroid/hardware/HardwareBuffer;)Landroid/media/Image;", android_media_MediaCodec_mapHardwareBuffer),
+ 
+-    { "native_closeMediaImage", "(J)V", (void *)android_media_MediaCodec_closeMediaImage },
++    MAKE_JNI_NATIVE_METHOD("native_closeMediaImage", "(J)V", android_media_MediaCodec_closeMediaImage),
+ 
+-    { "native_queueLinearBlock",
+-      "(ILandroid/media/MediaCodec$LinearBlock;[Ljava/lang/Object;"
+-      "[Ljava/lang/Object;Ljava/util/ArrayList;Ljava/util/ArrayList;)V",
+-      (void *)android_media_MediaCodec_native_queueLinearBlock },
++    MAKE_JNI_NATIVE_METHOD("native_queueLinearBlock", "(ILandroid/media/MediaCodec$LinearBlock;[Ljava/lang/Object;[Ljava/lang/Object;Ljava/util/ArrayList;Ljava/util/ArrayList;)V", android_media_MediaCodec_native_queueLinearBlock),
+ 
+-    { "native_queueHardwareBuffer",
+-      "(ILandroid/hardware/HardwareBuffer;JILjava/util/ArrayList;Ljava/util/ArrayList;)V",
+-      (void *)android_media_MediaCodec_native_queueHardwareBuffer },
++    MAKE_JNI_NATIVE_METHOD("native_queueHardwareBuffer", "(ILandroid/hardware/HardwareBuffer;JILjava/util/ArrayList;Ljava/util/ArrayList;)V", android_media_MediaCodec_native_queueHardwareBuffer),
+ 
+-    { "native_getOutputFrame",
+-      "(Landroid/media/MediaCodec$OutputFrame;I)V",
+-      (void *)android_media_MediaCodec_native_getOutputFrame },
++    MAKE_JNI_NATIVE_METHOD("native_getOutputFrame", "(Landroid/media/MediaCodec$OutputFrame;I)V", android_media_MediaCodec_native_getOutputFrame),
+ 
+-    { "native_dequeueInputBuffer", "(J)I",
+-      (void *)android_media_MediaCodec_dequeueInputBuffer },
++    MAKE_JNI_NATIVE_METHOD("native_dequeueInputBuffer", "(J)I", android_media_MediaCodec_dequeueInputBuffer),
+ 
+-    { "native_dequeueOutputBuffer", "(Landroid/media/MediaCodec$BufferInfo;J)I",
+-      (void *)android_media_MediaCodec_dequeueOutputBuffer },
++    MAKE_JNI_NATIVE_METHOD("native_dequeueOutputBuffer", "(Landroid/media/MediaCodec$BufferInfo;J)I", android_media_MediaCodec_dequeueOutputBuffer),
+ 
+-    { "releaseOutputBuffer", "(IZZJ)V",
+-      (void *)android_media_MediaCodec_releaseOutputBuffer },
++    MAKE_JNI_NATIVE_METHOD("releaseOutputBuffer", "(IZZJ)V", android_media_MediaCodec_releaseOutputBuffer),
+ 
+-    { "signalEndOfInputStream", "()V",
+-      (void *)android_media_MediaCodec_signalEndOfInputStream },
++    MAKE_JNI_NATIVE_METHOD("signalEndOfInputStream", "()V", android_media_MediaCodec_signalEndOfInputStream),
+ 
+-    { "getFormatNative", "(Z)Ljava/util/Map;",
+-      (void *)android_media_MediaCodec_getFormatNative },
++    MAKE_JNI_NATIVE_METHOD("getFormatNative", "(Z)Ljava/util/Map;", android_media_MediaCodec_getFormatNative),
+ 
+-    { "getOutputFormatNative", "(I)Ljava/util/Map;",
+-      (void *)android_media_MediaCodec_getOutputFormatForIndexNative },
++    MAKE_JNI_NATIVE_METHOD("getOutputFormatNative", "(I)Ljava/util/Map;", android_media_MediaCodec_getOutputFormatForIndexNative),
+ 
+-    { "getBuffers", "(Z)[Ljava/nio/ByteBuffer;",
+-      (void *)android_media_MediaCodec_getBuffers },
++    MAKE_JNI_NATIVE_METHOD("getBuffers", "(Z)[Ljava/nio/ByteBuffer;", android_media_MediaCodec_getBuffers),
+ 
+-    { "getBuffer", "(ZI)Ljava/nio/ByteBuffer;",
+-      (void *)android_media_MediaCodec_getBuffer },
++    MAKE_JNI_NATIVE_METHOD("getBuffer", "(ZI)Ljava/nio/ByteBuffer;", android_media_MediaCodec_getBuffer),
+ 
+-    { "getImage", "(ZI)Landroid/media/Image;",
+-      (void *)android_media_MediaCodec_getImage },
++    MAKE_JNI_NATIVE_METHOD("getImage", "(ZI)Landroid/media/Image;", android_media_MediaCodec_getImage),
+ 
+-    { "getCanonicalName", "()Ljava/lang/String;",
+-      (void *)android_media_MediaCodec_getName },
++    MAKE_JNI_NATIVE_METHOD("getCanonicalName", "()Ljava/lang/String;", android_media_MediaCodec_getName),
+ 
+-    { "getOwnCodecInfo", "()Landroid/media/MediaCodecInfo;",
+-        (void *)android_media_MediaCodec_getOwnCodecInfo },
++    MAKE_JNI_NATIVE_METHOD("getOwnCodecInfo", "()Landroid/media/MediaCodecInfo;", android_media_MediaCodec_getOwnCodecInfo),
+ 
+-    { "native_getMetrics", "()Landroid/os/PersistableBundle;",
+-      (void *)android_media_MediaCodec_native_getMetrics},
++    MAKE_JNI_NATIVE_METHOD("native_getMetrics", "()Landroid/os/PersistableBundle;", android_media_MediaCodec_native_getMetrics),
+ 
+-    { "setParameters", "([Ljava/lang/String;[Ljava/lang/Object;)V",
+-      (void *)android_media_MediaCodec_setParameters },
++    MAKE_JNI_NATIVE_METHOD("setParameters", "([Ljava/lang/String;[Ljava/lang/Object;)V", android_media_MediaCodec_setParameters),
+ 
+-    { "setVideoScalingMode", "(I)V",
+-      (void *)android_media_MediaCodec_setVideoScalingMode },
++    MAKE_JNI_NATIVE_METHOD("setVideoScalingMode", "(I)V", android_media_MediaCodec_setVideoScalingMode),
+ 
+-    { "native_setAudioPresentation", "(II)V",
+-      (void *)android_media_MediaCodec_setAudioPresentation },
++    MAKE_JNI_NATIVE_METHOD("native_setAudioPresentation", "(II)V", android_media_MediaCodec_setAudioPresentation),
+ 
+-    { "native_getSupportedVendorParameters", "()Ljava/util/List;",
+-      (void *)android_media_MediaCodec_getSupportedVendorParameters },
++    MAKE_JNI_NATIVE_METHOD("native_getSupportedVendorParameters", "()Ljava/util/List;", android_media_MediaCodec_getSupportedVendorParameters),
+ 
+-    { "native_getParameterDescriptor",
+-      "(Ljava/lang/String;)Landroid/media/MediaCodec$ParameterDescriptor;",
+-      (void *)android_media_MediaCodec_getParameterDescriptor },
++    MAKE_JNI_NATIVE_METHOD("native_getParameterDescriptor", "(Ljava/lang/String;)Landroid/media/MediaCodec$ParameterDescriptor;", android_media_MediaCodec_getParameterDescriptor),
+ 
+-    { "native_subscribeToVendorParameters",
+-      "(Ljava/util/List;)V",
+-      (void *)android_media_MediaCodec_subscribeToVendorParameters},
++    MAKE_JNI_NATIVE_METHOD("native_subscribeToVendorParameters", "(Ljava/util/List;)V", android_media_MediaCodec_subscribeToVendorParameters),
+ 
+-    { "native_unsubscribeFromVendorParameters",
+-      "(Ljava/util/List;)V",
+-      (void *)android_media_MediaCodec_unsubscribeFromVendorParameters},
++    MAKE_JNI_NATIVE_METHOD("native_unsubscribeFromVendorParameters", "(Ljava/util/List;)V", android_media_MediaCodec_unsubscribeFromVendorParameters),
+ 
+-    { "native_init", "()V", (void *)android_media_MediaCodec_native_init },
++    MAKE_JNI_NATIVE_METHOD("native_init", "()V", android_media_MediaCodec_native_init),
+ 
+-    { "native_setup", "(Ljava/lang/String;ZZII)V",
+-      (void *)android_media_MediaCodec_native_setup },
++    MAKE_JNI_NATIVE_METHOD("native_setup", "(Ljava/lang/String;ZZII)V", android_media_MediaCodec_native_setup),
+ 
+-    { "native_finalize", "()V",
+-      (void *)android_media_MediaCodec_native_finalize },
++    MAKE_JNI_NATIVE_METHOD("native_finalize", "()V", android_media_MediaCodec_native_finalize),
+ 
+-    { "native_getGloballyAvailableResources", "()Ljava/util/List;",
+-      (void *)android_media_MediaCodec_getGloballyAvailableResources},
++    MAKE_JNI_NATIVE_METHOD("native_getGloballyAvailableResources", "()Ljava/util/List;", android_media_MediaCodec_getGloballyAvailableResources),
+ 
+-    { "native_getRequiredResources", "()Ljava/util/List;",
+-      (void *)android_media_MediaCodec_getRequiredResources},
++    MAKE_JNI_NATIVE_METHOD("native_getRequiredResources", "()Ljava/util/List;", android_media_MediaCodec_getRequiredResources),
+ };
+ 
+ static const JNINativeMethod gLinearBlockMethods[] = {
+-    { "native_map", "()Ljava/nio/ByteBuffer;",
+-      (void *)android_media_MediaCodec_LinearBlock_native_map },
++    MAKE_JNI_NATIVE_METHOD("native_map", "()Ljava/nio/ByteBuffer;", android_media_MediaCodec_LinearBlock_native_map),
+ 
+-    { "native_recycle", "()V",
+-      (void *)android_media_MediaCodec_LinearBlock_native_recycle },
++    MAKE_JNI_NATIVE_METHOD("native_recycle", "()V", android_media_MediaCodec_LinearBlock_native_recycle),
+ 
+-    { "native_obtain", "(I[Ljava/lang/String;)V",
+-      (void *)android_media_MediaCodec_LinearBlock_native_obtain },
++    MAKE_JNI_NATIVE_METHOD("native_obtain", "(I[Ljava/lang/String;)V", android_media_MediaCodec_LinearBlock_native_obtain),
+ 
+-    { "native_checkCompatible", "([Ljava/lang/String;)Z",
+-      (void *)android_media_MediaCodec_LinearBlock_checkCompatible },
++    MAKE_JNI_NATIVE_METHOD("native_checkCompatible", "([Ljava/lang/String;)Z", android_media_MediaCodec_LinearBlock_checkCompatible),
+ };
+ 
+ int register_android_media_MediaCodec(JNIEnv *env) {
+--- a/android_media_MediaExtractor.cpp
++++ b/android_media_MediaExtractor.cpp
+@@ -28,6 +28,7 @@
+ #include "android_runtime/Log.h"
+ #include "android_util_Binder.h"
+ #include "jni.h"
++#include <nativehelper/jni_macros.h>
+ #include <nativehelper/JNIPlatformHelp.h>
+ 
+ #include <android/hardware/cas/1.0/BpHwCas.h>
+@@ -710,7 +711,7 @@
+     return presentationsJObj;
+ }
+ 
+-static void android_media_MediaExtractor_native_init(JNIEnv *env) {
++static void android_media_MediaExtractor_native_init(JNIEnv *env, jclass) {
+     jclass clazz = env->FindClass("android/media/MediaExtractor");
+     CHECK(clazz != NULL);
+ 
+@@ -953,79 +954,57 @@
+ }
+ 
+ static const JNINativeMethod gMethods[] = {
+-    { "release", "()V", (void *)android_media_MediaExtractor_release },
++    MAKE_JNI_NATIVE_METHOD("release", "()V", android_media_MediaExtractor_release),
+ 
+-    { "getTrackCount", "()I", (void *)android_media_MediaExtractor_getTrackCount },
++    MAKE_JNI_NATIVE_METHOD("getTrackCount", "()I", android_media_MediaExtractor_getTrackCount),
+ 
+-    { "getFileFormatNative", "()Ljava/util/Map;",
+-        (void *)android_media_MediaExtractor_getFileFormatNative },
++    MAKE_JNI_NATIVE_METHOD("getFileFormatNative", "()Ljava/util/Map;", android_media_MediaExtractor_getFileFormatNative),
+ 
+-    { "getTrackFormatNative", "(I)Ljava/util/Map;",
+-        (void *)android_media_MediaExtractor_getTrackFormatNative },
++    MAKE_JNI_NATIVE_METHOD("getTrackFormatNative", "(I)Ljava/util/Map;", android_media_MediaExtractor_getTrackFormatNative),
+ 
+-    { "selectTrack", "(I)V", (void *)android_media_MediaExtractor_selectTrack },
++    MAKE_JNI_NATIVE_METHOD("selectTrack", "(I)V", android_media_MediaExtractor_selectTrack),
+ 
+-    { "unselectTrack", "(I)V",
+-        (void *)android_media_MediaExtractor_unselectTrack },
++    MAKE_JNI_NATIVE_METHOD("unselectTrack", "(I)V", android_media_MediaExtractor_unselectTrack),
+ 
+-    { "seekTo", "(JI)V", (void *)android_media_MediaExtractor_seekTo },
++    MAKE_JNI_NATIVE_METHOD("seekTo", "(JI)V", android_media_MediaExtractor_seekTo),
+ 
+-    { "advance", "()Z", (void *)android_media_MediaExtractor_advance },
++    MAKE_JNI_NATIVE_METHOD("advance", "()Z", android_media_MediaExtractor_advance),
+ 
+-    { "readSampleData", "(Ljava/nio/ByteBuffer;I)I",
+-        (void *)android_media_MediaExtractor_readSampleData },
++    MAKE_JNI_NATIVE_METHOD("readSampleData", "(Ljava/nio/ByteBuffer;I)I", android_media_MediaExtractor_readSampleData),
+ 
+-    { "getSampleTrackIndex", "()I",
+-        (void *)android_media_MediaExtractor_getSampleTrackIndex },
++    MAKE_JNI_NATIVE_METHOD("getSampleTrackIndex", "()I", android_media_MediaExtractor_getSampleTrackIndex),
+ 
+-    { "getSampleTime", "()J",
+-        (void *)android_media_MediaExtractor_getSampleTime },
++    MAKE_JNI_NATIVE_METHOD("getSampleTime", "()J", android_media_MediaExtractor_getSampleTime),
+ 
+-    { "getSampleSize", "()J",
+-        (void *)android_media_MediaExtractor_getSampleSize },
++    MAKE_JNI_NATIVE_METHOD("getSampleSize", "()J", android_media_MediaExtractor_getSampleSize),
+ 
+-    { "getSampleFlags", "()I",
+-        (void *)android_media_MediaExtractor_getSampleFlags },
++    MAKE_JNI_NATIVE_METHOD("getSampleFlags", "()I", android_media_MediaExtractor_getSampleFlags),
+ 
+-    { "getSampleCryptoInfo", "(Landroid/media/MediaCodec$CryptoInfo;)Z",
+-        (void *)android_media_MediaExtractor_getSampleCryptoInfo },
++    MAKE_JNI_NATIVE_METHOD("getSampleCryptoInfo", "(Landroid/media/MediaCodec$CryptoInfo;)Z", android_media_MediaExtractor_getSampleCryptoInfo),
+ 
+-    { "native_init", "()V", (void *)android_media_MediaExtractor_native_init },
++    MAKE_JNI_NATIVE_METHOD("native_init", "()V", android_media_MediaExtractor_native_init),
+ 
+-    { "native_setup", "()V",
+-      (void *)android_media_MediaExtractor_native_setup },
++    MAKE_JNI_NATIVE_METHOD("native_setup", "()V", android_media_MediaExtractor_native_setup),
+ 
+-    { "native_finalize", "()V",
+-      (void *)android_media_MediaExtractor_native_finalize },
++    MAKE_JNI_NATIVE_METHOD("native_finalize", "()V", android_media_MediaExtractor_native_finalize),
+ 
+-    { "nativeSetDataSource",
+-        "(Landroid/os/IBinder;Ljava/lang/String;[Ljava/lang/String;"
+-        "[Ljava/lang/String;)V",
+-      (void *)android_media_MediaExtractor_setDataSource },
++    MAKE_JNI_NATIVE_METHOD("nativeSetDataSource", "(Landroid/os/IBinder;Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;)V", android_media_MediaExtractor_setDataSource),
+ 
+-    { "setDataSource", "(Ljava/io/FileDescriptor;JJ)V",
+-      (void *)android_media_MediaExtractor_setDataSourceFd },
++    MAKE_JNI_NATIVE_METHOD("setDataSource", "(Ljava/io/FileDescriptor;JJ)V", android_media_MediaExtractor_setDataSourceFd),
+ 
+-    { "setDataSource", "(Landroid/media/MediaDataSource;)V",
+-      (void *)android_media_MediaExtractor_setDataSourceCallback },
++    MAKE_JNI_NATIVE_METHOD("setDataSource", "(Landroid/media/MediaDataSource;)V", android_media_MediaExtractor_setDataSourceCallback),
+ 
+-    { "nativeSetMediaCas", "(Landroid/os/IHwBinder;)V",
+-      (void *)android_media_MediaExtractor_setMediaCas },
++    MAKE_JNI_NATIVE_METHOD("nativeSetMediaCas", "(Landroid/os/IHwBinder;)V", android_media_MediaExtractor_setMediaCas),
+ 
+-    { "getCachedDuration", "()J",
+-      (void *)android_media_MediaExtractor_getCachedDurationUs },
++    MAKE_JNI_NATIVE_METHOD("getCachedDuration", "()J", android_media_MediaExtractor_getCachedDurationUs),
+ 
+-    { "hasCacheReachedEndOfStream", "()Z",
+-      (void *)android_media_MediaExtractor_hasCacheReachedEOS },
++    MAKE_JNI_NATIVE_METHOD("hasCacheReachedEndOfStream", "()Z", android_media_MediaExtractor_hasCacheReachedEOS),
+ 
+-    {"native_getMetrics",          "()Landroid/os/PersistableBundle;",
+-      (void *)android_media_MediaExtractor_native_getMetrics},
++    MAKE_JNI_NATIVE_METHOD("native_getMetrics", "()Landroid/os/PersistableBundle;", android_media_MediaExtractor_native_getMetrics),
+ 
+-    { "native_setLogSessionId", "(Ljava/lang/String;)V",
+-      (void *)android_media_MediaExtractor_native_setLogSessionId},
++    MAKE_JNI_NATIVE_METHOD("native_setLogSessionId", "(Ljava/lang/String;)V", android_media_MediaExtractor_native_setLogSessionId),
+ 
+-    { "native_getAudioPresentations", "(I)Ljava/util/List;",
+-      (void *)android_media_MediaExtractor_getAudioPresentations },
++    MAKE_JNI_NATIVE_METHOD("native_getAudioPresentations", "(I)Ljava/util/List;", android_media_MediaExtractor_getAudioPresentations),
+ };
+ 
+ int register_android_media_MediaExtractor(JNIEnv *env) {
+--- a/android_media_MediaCodecList.cpp
++++ b/android_media_MediaCodecList.cpp
+@@ -31,6 +31,7 @@
+ 
+ #include "android_runtime/AndroidRuntime.h"
+ #include "jni.h"
++#include <nativehelper/jni_macros.h>
+ #include <nativehelper/JNIHelp.h>
+ #include "android_media_Streams.h"
+ 
+@@ -188,7 +189,7 @@
+     return ret;
+ }
+ 
+-static jboolean android_media_MediaCodecList_getAttributes(
++static jint android_media_MediaCodecList_getAttributes(
+         JNIEnv *env, jobject /* thiz */, jint index) {
+     JavaMediaCodecListWrapper::Info info = getCodecInfo(env, index);
+     if (info.info == NULL) {
+@@ -359,35 +360,27 @@
+     return settingsObj;
+ }
+ 
+-static void android_media_MediaCodecList_native_init(JNIEnv* /* env */) {
++static void android_media_MediaCodecList_native_init(JNIEnv* /* env */, jclass) {
+ }
+ 
+ static const JNINativeMethod gMethods[] = {
+-    { "native_getCodecCount", "()I", (void *)android_media_MediaCodecList_getCodecCount },
++    MAKE_JNI_NATIVE_METHOD("native_getCodecCount", "()I", android_media_MediaCodecList_getCodecCount),
+ 
+-    { "getCanonicalName", "(I)Ljava/lang/String;",
+-      (void *)android_media_MediaCodecList_getCanonicalName },
++    MAKE_JNI_NATIVE_METHOD("getCanonicalName", "(I)Ljava/lang/String;", android_media_MediaCodecList_getCanonicalName),
+ 
+-    { "getCodecName", "(I)Ljava/lang/String;",
+-      (void *)android_media_MediaCodecList_getCodecName },
++    MAKE_JNI_NATIVE_METHOD("getCodecName", "(I)Ljava/lang/String;", android_media_MediaCodecList_getCodecName),
+ 
+-    { "getAttributes", "(I)I", (void *)android_media_MediaCodecList_getAttributes },
++    MAKE_JNI_NATIVE_METHOD("getAttributes", "(I)I", android_media_MediaCodecList_getAttributes),
+ 
+-    { "getSupportedTypes", "(I)[Ljava/lang/String;",
+-      (void *)android_media_MediaCodecList_getSupportedTypes },
++    MAKE_JNI_NATIVE_METHOD("getSupportedTypes", "(I)[Ljava/lang/String;", android_media_MediaCodecList_getSupportedTypes),
+ 
+-    { "getCodecCapabilities",
+-      "(ILjava/lang/String;)Landroid/media/MediaCodecInfo$CodecCapabilities;",
+-      (void *)android_media_MediaCodecList_getCodecCapabilities },
++    MAKE_JNI_NATIVE_METHOD("getCodecCapabilities", "(ILjava/lang/String;)Landroid/media/MediaCodecInfo$CodecCapabilities;", android_media_MediaCodecList_getCodecCapabilities),
+ 
+-    { "native_getGlobalSettings",
+-      "()Ljava/util/Map;",
+-      (void *)android_media_MediaCodecList_getGlobalSettings },
++    MAKE_JNI_NATIVE_METHOD("native_getGlobalSettings", "()Ljava/util/Map;", android_media_MediaCodecList_getGlobalSettings),
+ 
+-    { "findCodecByName", "(Ljava/lang/String;)I",
+-      (void *)android_media_MediaCodecList_findCodecByName },
++    MAKE_JNI_NATIVE_METHOD("findCodecByName", "(Ljava/lang/String;)I", android_media_MediaCodecList_findCodecByName),
+ 
+-    { "native_init", "()V", (void *)android_media_MediaCodecList_native_init },
++    MAKE_JNI_NATIVE_METHOD("native_init", "()V", android_media_MediaCodecList_native_init),
+ };
+ 
+ int register_android_media_MediaCodecList(JNIEnv *env) {
+--- a/soundpool/android_media_SoundPool.cpp
++++ b/soundpool/android_media_SoundPool.cpp
+@@ -22,6 +22,7 @@
+ #include <utils/Log.h>
+ #include <audio_utils/string.h>
+ #include <jni.h>
++#include <nativehelper/jni_macros.h>
+ #include <nativehelper/JNIPlatformHelp.h>
+ #include <nativehelper/ScopedUtfChars.h>
+ #include <android_runtime/AndroidRuntime.h>
+@@ -564,66 +565,21 @@
+ 
+ // Dalvik VM type signatures
+ static JNINativeMethod gMethods[] = {
+-    {   "_load",
+-        "(Ljava/io/FileDescriptor;JJI)I",
+-        (void *)android_media_SoundPool_load_FD
+-    },
+-    {   "unload",
+-        "(I)Z",
+-        (void *)android_media_SoundPool_unload
+-    },
+-    {   "_play",
+-        "(IFFIIFI)I",
+-        (void *)android_media_SoundPool_play
+-    },
+-    {   "pause",
+-        "(I)V",
+-        (void *)android_media_SoundPool_pause
+-    },
+-    {   "resume",
+-        "(I)V",
+-        (void *)android_media_SoundPool_resume
+-    },
+-    {   "autoPause",
+-        "()V",
+-        (void *)android_media_SoundPool_autoPause
+-    },
+-    {   "autoResume",
+-        "()V",
+-        (void *)android_media_SoundPool_autoResume
+-    },
+-    {   "stop",
+-        "(I)V",
+-        (void *)android_media_SoundPool_stop
+-    },
+-    {   "_setVolume",
+-        "(IFF)V",
+-        (void *)android_media_SoundPool_setVolume
+-    },
+-    {   "_mute",
+-        "(Z)V",
+-        (void *)android_media_SoundPool_mute
+-    },
+-    {   "setPriority",
+-        "(II)V",
+-        (void *)android_media_SoundPool_setPriority
+-    },
+-    {   "setLoop",
+-        "(II)V",
+-        (void *)android_media_SoundPool_setLoop
+-    },
+-    {   "setRate",
+-        "(IF)V",
+-        (void *)android_media_SoundPool_setRate
+-    },
+-    {   "native_setup",
+-        "(ILjava/lang/Object;Ljava/lang/String;)I",
+-        (void*)android_media_SoundPool_native_setup
+-    },
+-    {   "native_release",
+-        "()V",
+-        (void*)android_media_SoundPool_release
+-    }
++    MAKE_JNI_NATIVE_METHOD("_load", "(Ljava/io/FileDescriptor;JJI)I", android_media_SoundPool_load_FD),
++    MAKE_JNI_NATIVE_METHOD("unload", "(I)Z", android_media_SoundPool_unload),
++    MAKE_JNI_NATIVE_METHOD("_play", "(IFFIIFI)I", android_media_SoundPool_play),
++    MAKE_JNI_NATIVE_METHOD("pause", "(I)V", android_media_SoundPool_pause),
++    MAKE_JNI_NATIVE_METHOD("resume", "(I)V", android_media_SoundPool_resume),
++    MAKE_JNI_NATIVE_METHOD("autoPause", "()V", android_media_SoundPool_autoPause),
++    MAKE_JNI_NATIVE_METHOD("autoResume", "()V", android_media_SoundPool_autoResume),
++    MAKE_JNI_NATIVE_METHOD("stop", "(I)V", android_media_SoundPool_stop),
++    MAKE_JNI_NATIVE_METHOD("_setVolume", "(IFF)V", android_media_SoundPool_setVolume),
++    MAKE_JNI_NATIVE_METHOD("_mute", "(Z)V", android_media_SoundPool_mute),
++    MAKE_JNI_NATIVE_METHOD("setPriority", "(II)V", android_media_SoundPool_setPriority),
++    MAKE_JNI_NATIVE_METHOD("setLoop", "(II)V", android_media_SoundPool_setLoop),
++    MAKE_JNI_NATIVE_METHOD("setRate", "(IF)V", android_media_SoundPool_setRate),
++    MAKE_JNI_NATIVE_METHOD("native_setup", "(ILjava/lang/Object;Ljava/lang/String;)I", android_media_SoundPool_native_setup),
++    MAKE_JNI_NATIVE_METHOD("native_release", "()V", android_media_SoundPool_release)
+ };
+ 
+ static const char* const kClassPathName = "android/media/SoundPool";

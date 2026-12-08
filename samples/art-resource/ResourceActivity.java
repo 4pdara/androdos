@@ -195,6 +195,16 @@ public final class ResourceActivity extends android.app.Activity {
                     result = "error=" + t.getClass().getName() + ": " + t.getMessage();
                 }
                 AudioProbe.write(getFilesDir(), result);
+                // Then compressed audio (media.txt): MediaExtractor and MediaCodec
+                // over the original Codec2 decoders, and one decoded stream played
+                // through AudioTrack after the tone and the clip (MEDIA-HOST.md).
+                String media;
+                try {
+                    media = MediaProbe.run(appContext);
+                } catch (Throwable t) {
+                    media = "error=" + t.getClass().getName() + ": " + t.getMessage() + "\n";
+                }
+                MediaProbe.write(getFilesDir(), media);
             }
         }, "audio-check");
         audioCheck.setDaemon(true);

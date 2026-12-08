@@ -378,6 +378,20 @@ jobs:
           python3 scripts/framework-minikin-windows-build.py --sources artifacts/windows-framework-graphics-sources --core-build artifacts/windows-vm --output artifacts/windows-framework-minikin --jobs 3
           python3 scripts/framework-hostgraphics-windows-build.py --sources artifacts/windows-framework-graphics-sources --dependencies artifacts/windows-framework-hwui-sources --hwui artifacts/windows-framework-hwui --output artifacts/windows-framework-hostgraphics --jobs 3
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
+        with:
+          path: artifacts/framework-media-codec-cache
+          key: framework-media-codec-originals-${{ hashFiles('art/framework/media-codec-inputs.lock.json') }}
+      - name: Verify original media codec sources (Codec2 audio decoders, extractors, MediaCodec JNI)
+        if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
+        run: python3 scripts/framework-native-sources.py --profile mediacodec --cache artifacts/framework-media-codec-cache --output artifacts/windows-framework-media-codec-sources
+      - name: Build the original audio decoders for Linux and decode the test sounds (the bit-exactness reference)
+        if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
+        run: python3 scripts/media-codec-build.py --target linux --sources artifacts/windows-framework-media-codec-sources --snapshot artifacts/windows-art-snapshot --output artifacts/windows-media-reference --reference-media samples/art-resource/assets/media --jobs 3
+      - name: Build the original audio decoders, extractors and media JNI for Windows
+        if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
+        run: python3 scripts/media-codec-build.py --target windows --sources artifacts/windows-framework-media-codec-sources --snapshot artifacts/windows-art-snapshot --core-build artifacts/windows-vm --java-native artifacts/windows-java-native --output artifacts/windows-media-codec --jobs 3
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
         with:
           path: artifacts/framework-input-cache
@@ -413,8 +427,11 @@ jobs:
       - name: Link the checked original resource provider
         if: github.event_name == 'workflow_dispatch' && inputs.resource_probe
         run: |
-          python3 scripts/framework-jni-windows-build.py --resources artifacts/windows-framework-resources --sources artifacts/windows-framework-native-sources --core-build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --java-native artifacts/windows-java-native --output artifacts/windows-framework-resource-jni --jobs 3 ${{ inputs.graphics_probe && '--graphics-sources artifacts/windows-framework-graphics-sources --skia artifacts/windows-framework-skia --fonts artifacts/windows-framework-fonts --codecs artifacts/windows-framework-codecs' || '' }} ${{ inputs.hwui_probe && '--hwui artifacts/windows-framework-hwui --minikin artifacts/windows-framework-minikin --hostgraphics artifacts/windows-framework-hostgraphics --sqlite artifacts/windows-framework-sqlite-sources --media artifacts/windows-framework-media-sources' || '' }} ${{ inputs.canvas_probe && '--java-graphics --framework artifacts/windows-framework --skia-gpu artifacts/windows-framework-skia-gpu' || '' }} ${{ inputs.image_probe && '--java-images' || '' }} ${{ inputs.font_probe && '--java-fonts' || '' }} ${{ inputs.system_font_probe && '--system-fonts' || '' }}
+          python3 scripts/framework-jni-windows-build.py --resources artifacts/windows-framework-resources --sources artifacts/windows-framework-native-sources --core-build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --java-native artifacts/windows-java-native --output artifacts/windows-framework-resource-jni --jobs 3 ${{ inputs.graphics_probe && '--graphics-sources artifacts/windows-framework-graphics-sources --skia artifacts/windows-framework-skia --fonts artifacts/windows-framework-fonts --codecs artifacts/windows-framework-codecs' || '' }} ${{ inputs.hwui_probe && '--hwui artifacts/windows-framework-hwui --minikin artifacts/windows-framework-minikin --hostgraphics artifacts/windows-framework-hostgraphics --sqlite artifacts/windows-framework-sqlite-sources --media artifacts/windows-framework-media-sources --media-codec artifacts/windows-media-codec' || '' }} ${{ inputs.canvas_probe && '--java-graphics --framework artifacts/windows-framework --skia-gpu artifacts/windows-framework-skia-gpu' || '' }} ${{ inputs.image_probe && '--java-images' || '' }} ${{ inputs.font_probe && '--java-fonts' || '' }} ${{ inputs.system_font_probe && '--system-fonts' || '' }}
           cp artifacts/windows-framework-resource-jni/runtime/AndroDosFrameworkResources.dll artifacts/windows-java-native/runtime/
+          if [ -f artifacts/windows-framework-resource-jni/runtime/libmedia_jni.so ]; then
+            cp artifacts/windows-framework-resource-jni/runtime/libmedia_jni.so artifacts/windows-framework-resource-jni/runtime/libsoundpool.so artifacts/windows-java-native/runtime/
+          fi
           if [ -d artifacts/windows-framework-conscrypt-sources ]; then
             python3 scripts/conscrypt-windows-build.py --sources artifacts/windows-framework-conscrypt-sources --core-build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --java-native artifacts/windows-java-native --output artifacts/windows-conscrypt --jobs 3
             cp artifacts/windows-conscrypt/runtime/libjavacrypto.so artifacts/windows-java-native/runtime/
@@ -500,6 +517,15 @@ jobs:
             artifacts/windows-bionic/**
             artifacts/windows-framework-hwui-sources/report.json
             artifacts/windows-framework-hwui-sources/source-manifest.json
+            artifacts/windows-framework-media-codec-sources/report.json
+            artifacts/windows-media-reference/report.json
+            artifacts/windows-media-reference/reference.json
+            artifacts/windows-media-reference/*.log
+            artifacts/windows-media-reference/objects/*.log
+            artifacts/windows-media-codec/report.json
+            artifacts/windows-media-codec/*.log
+            artifacts/windows-media-codec/media-codec-reference.exe
+            artifacts/windows-media-codec/objects/*.log
             artifacts/windows-framework-sysprop/report.json
             artifacts/windows-framework-sysprop/*.log
             artifacts/windows-framework-sysprop/hwui
@@ -759,7 +785,7 @@ jobs:
         run: python scripts/webview-bridge-windows-build.py --output artifacts/windows-webview-bridge
       - name: Probe actual Framework Activity construction inside AppContainer
         if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
-        run: python scripts/framework-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-framework-results --host-build artifacts/windows-framework-host ${{ inputs.resource_probe && '--resources-build artifacts/windows-framework-resource-jni --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge' || '' }} ${{ inputs.canvas_probe && '--angle artifacts/windows-angle' || '' }}
+        run: python scripts/framework-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-framework-results --host-build artifacts/windows-framework-host ${{ inputs.resource_probe && '--resources-build artifacts/windows-framework-resource-jni --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge' || '' }} ${{ inputs.canvas_probe && '--angle artifacts/windows-angle' || '' }} ${{ inputs.hwui_probe && '--media-codec artifacts/windows-media-codec --media-reference artifacts/windows-media-reference' || '' }}
       - name: Verify original DEX and signed APK from Android ELF inside AppContainer
         run: python scripts/engine-smoke.py --engine build-engine/Release/AndroDos.Engine.exe --fixtures artifacts/engine-fixtures --arch x64 --art-dex --output artifacts/dex-engine-results
       # A7 WebView (art/framework/WEBVIEW-HOST.md): runs even if an earlier

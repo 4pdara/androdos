@@ -149,6 +149,37 @@ approved this rule:
 
 ## Owner decisions and state — later on 5 December 2026
 
+- **Media host milestone 2: compressed audio decoding and SoundPool (merged
+  into the main branch at 38497ba, fast forward, after the WebView merge;
+  final runs at 38497ba: 48169660704 all nine probes and 48169666325
+  compiler, both hosts green, reports read by the reviewer; 8 December 2026; branch `ccr-c55602af-jrd5ji-media2`; run
+  48133057996 at e2f198c, all nine probes, both hosts, compiler run
+  48133062048; merged with bbfe682 and passed again at 9c33ec8: run
+  48151401709, compiler run 48151406618;
+  `docs/validation/windows-media-codec-2026-12-08.json`,
+  `art/framework/MEDIA-HOST.md`).** The original `MediaExtractor`,
+  `MediaCodec` and `MediaCodecList` Java and JNI (102 natives through
+  `MAKE_JNI_NATIVE_METHOD`, with SoundPool's) over the original extractors
+  (mp4, ogg, mp3, wav, flac, aac) and Codec2 software decoders
+  (`c2.android.aac/mp3/opus/vorbis/flac/raw.decoder`) of the platform
+  component store, in process in the AppContainer, built from pinned AOSP
+  source (`scripts/media-codec-build.py`, `media-codec-inputs.lock.json`)
+  into the resource provider; `libmedia_jni.so`/`libsoundpool.so` beside the
+  engine forward to it. Host parts: CCodec's role (a MediaCodec with
+  libstagefright's API driving the C2 component), the codec list from the
+  store, C2 linear blocks over temporary files, in-process extraction
+  (`extractremote=false`, immediate data-source close), the app's
+  descriptors for the extractor and SoundPool. Proof: generated test sounds
+  (`media-fixture.lock.json`); the same decoders built for Linux in CI are
+  the reference; the Windows tool and the app (eight decodes per run, nine
+  runs per host) give it bit for bit; the server receives the decoded AAC
+  stream (49152 frames) and SoundPool's Vorbis sound (static, 44100 frames)
+  with the reference SHA-256. Markor, KeePassDroid and MetroVault pass and
+  do not load the media JNI at startup. Licences: FDK-AAC (`c2.android.aac`)
+  grants no patent licence and needs its notice and source offer in a
+  binary release: owner decision before shipping (MEDIA-HOST.md). Not yet:
+  video decoders, MediaPlayer/NuPlayer (milestone 3), encoders, surfaces,
+  audible output on the owner's PC.
 - **WebView milestones 1 and 2 (merged into the main branch at d3e3375, fast
   forward; the reviewer read both hosts' reports of runs 48161436257 and
   48161441228 at d3e3375; branch -webview2, merged with main at bbfe682; runs: see `art/framework/WEBVIEW-HOST.md`

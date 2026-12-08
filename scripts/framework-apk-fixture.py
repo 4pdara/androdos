@@ -24,7 +24,13 @@ def main():
     versions={name:run(cmd,'version-'+name) for name,cmd in [('aapt2',[tools/'aapt2','version']),('d8',[tools/'d8','--version']),('apksigner',[tools/'apksigner','version']),('javac',['javac','-version'])]}
     compiled=out/'compiled-res.zip';generated=out/'generated';generated.mkdir();unsigned=out/'unsigned.apk'
     run([tools/'aapt2','compile','--dir',source/'res','-o',compiled],'compile-resources')
-    run([tools/'aapt2','link','-I',android,'--manifest',source/'AndroidManifest.xml','--min-sdk-version','26','--target-sdk-version','35','--java',generated,'-o',unsigned,compiled,*(['-A',font_directory/'assets'] if font_directory else [])],'link-resources')
+    # assets/media: the media host's test sounds (art/framework/media-fixture.lock.json).
+    media_lock=json.loads((ROOT/'art/framework/media-fixture.lock.json').read_text())
+    for row in media_lock['files']:
+        file=source/'assets/media'/row['file']
+        if file.is_symlink() or file.stat().st_size!=row['bytes'] or sha(file)!=row['sha256']:raise ValueError('Changed media fixture asset: '+row['file'])
+    if sorted(f.name for f in (source/'assets/media').iterdir())!=sorted(row['file'] for row in media_lock['files']):raise ValueError('Unexpected media fixture assets')
+    run([tools/'aapt2','link','-I',android,'--manifest',source/'AndroidManifest.xml','--min-sdk-version','26','--target-sdk-version','35','--java',generated,'-o',unsigned,compiled,'-A',source/'assets',*(['-A',font_directory/'assets'] if font_directory else [])],'link-resources')
     run([tools/'aapt2','dump','configurations',unsigned],'resource-configurations')
     classes=out/'classes';classes.mkdir()
     shared=[ROOT/'samples/art-java'/name for name in ['Bootstrap.java','ProbeActivity.java']]

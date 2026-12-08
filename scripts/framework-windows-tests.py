@@ -2,8 +2,9 @@
 
 A passing component probe still does not establish lifecycle, rendering or UI.
 """
-import os,shutil,argparse,base64,ctypes,hashlib,json,platform,struct,subprocess,tempfile,threading,time,zipfile
+import os,re,shutil,argparse,base64,ctypes,hashlib,json,platform,struct,subprocess,tempfile,threading,time,zipfile
 from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
 
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def require(v,m):
@@ -434,6 +435,80 @@ def audio_host_check(lines):
     require(renders and (' track_frames=24000 track_sha256=%s'%tone) in renders[0] and renders[0].startswith('ANDRODOS_AUDIO_RENDER sink=%s '%fields['sink']),
         'audio: the renderer did not receive the tone unchanged: %r'%renders)
     return {'sink':fields['sink'],'output':output[0],'renders':renders,'tone_sha256':tone,'clip_sha256':clip}
+# Media host milestone 2 (art/framework/MEDIA-HOST.md): the decoders the
+# engine must report (MediaCodecList), each with its media type, the decoder
+# each test sound must go through, and the reference PCM (the same original
+# decoders built for Linux, media-codec-build.py --reference-media).
+MEDIA_DECODERS={'c2.android.aac.decoder':'audio/mp4a-latm','c2.android.mp3.decoder':'audio/mpeg','c2.android.opus.decoder':'audio/opus',
+                'c2.android.vorbis.decoder':'audio/vorbis','c2.android.flac.decoder':'audio/flac','c2.android.raw.decoder':'audio/raw'}
+MEDIA_FILES={'tone-aac.m4a':'c2.android.aac.decoder','tone-mp3.mp3':'c2.android.mp3.decoder','tone-opus.ogg':'c2.android.opus.decoder',
+             'tone-vorbis.ogg':'c2.android.vorbis.decoder','tone-flac.mp4':'c2.android.flac.decoder','tone-flac.flac':'c2.android.raw.decoder',
+             'tone-pcm.wav':'c2.android.raw.decoder'}
+MEDIA_REFERENCE={}
+def media_reference_check(exe,media_dir,out):
+    """The Windows build of the decoders, outside the app (media-codec-reference.exe):
+    every test sound decodes to the Linux reference's PCM, bit for bit."""
+    files=sorted(Path(media_dir).iterdir())
+    proc=subprocess.run([str(exe),*map(str,files)],capture_output=True,text=True,timeout=300)
+    (out/'media-reference-windows.log').write_text('exit=%d (0x%08x)\n'%(proc.returncode,proc.returncode&0xffffffff)+proc.stdout+proc.stderr,encoding='utf-8')
+    rows={}
+    for line in proc.stdout.splitlines():
+        m=re.match(r'^(\S+) mime=(\S+) decoder=(\S+) rate=(\d+) channels=(\d+) bytes=(\d+) sha256=([0-9a-f]{64})$',line)
+        if m:rows[Path(m.group(1)).name]={'mime':m.group(2),'decoder':m.group(3),'rate':int(m.group(4)),'channels':int(m.group(5)),'bytes':int(m.group(6)),'sha256':m.group(7)}
+    require(proc.returncode==0 and sorted(rows)==sorted(MEDIA_REFERENCE),'media: the Windows decoders did not decode every sound (exit 0x%08x): %r %r'%(
+        proc.returncode&0xffffffff,proc.stdout[-3000:],proc.stderr[-2000:]))
+    for name,row in rows.items():
+        require(row==MEDIA_REFERENCE[name],'media: %s decodes differently on Windows than on Linux: %r vs %r'%(name,row,MEDIA_REFERENCE[name]))
+    return rows
+def media_check(text,audio_lines):
+    """The app's media.txt (MediaProbe.java) against the Linux reference, and
+    the host audio server's report of the decoded stream the app played."""
+    require(text and not text.startswith('error='),'media: the app failed: %r'%text)
+    lines=text.strip().split('\n')
+    codecs=lines[0]
+    require(codecs.startswith('codecs='),'media: no codec list: %r'%codecs)
+    listed={}
+    for entry in codecs[len('codecs='):].split(','):
+        parts=entry.split(':');listed[parts[0]]=parts[1:]
+    # Exactly the linked decoders, each software-only with its one media type.
+    require(sorted(listed)==sorted(MEDIA_DECODERS),'media: MediaCodecList reports %r'%sorted(listed))
+    for name,parts in listed.items():
+        # TYPE/MAX_INPUT_CHANNELS: the media type itself contains a slash.
+        media_type,_,max_channels=parts[0].rpartition('/')
+        require(media_type==MEDIA_DECODERS[name] and max_channels.isdigit() and int(max_channels)>=2 and parts[-1]=='software' and 'encoder' not in parts,
+            'media: %s listed as %r'%(name,parts))
+    decoded={}
+    for line in lines[1:]:
+        if not line.startswith('file='):continue
+        fields=dict(x.split('=',1) for x in line.split())
+        decoded[fields['file']]=fields
+    rows={}
+    for name,decoder in MEDIA_FILES.items():
+        for label in [name]+(['fd-async:'+name] if name=='tone-aac.m4a' else []):
+            row=decoded.get(label);ref=MEDIA_REFERENCE[name]
+            require(row,'media: %s was not decoded: %r'%(label,text))
+            require(row['codec']==decoder and row['mime']==ref['mime'],'media: %s went through %s (%s)'%(label,row['codec'],row['mime']))
+            require(int(row['bytes'])==ref['bytes'] and row['sha256']==ref['sha256'],
+                'media: %s PCM differs from the Linux reference: %s bytes %s vs %d %s'%(label,row['bytes'],row['sha256'],ref['bytes'],ref['sha256']))
+            require(row['channels']=='2' and row['encoding']=='2' and int(row['rate']) in (44100,48000),'media: %s output format %r'%(label,row))
+            rows[label]={'codec':row['codec'],'bytes':int(row['bytes']),'sha256':row['sha256'],'rate':int(row['rate']),'bit_exact':True}
+    played=[l for l in lines if l.startswith('played=')]
+    aac=MEDIA_REFERENCE['tone-aac.m4a'];frames=aac['bytes']//4
+    require(played==['played=tone-aac.m4a frames=%d rate=48000 channels=2'%frames],'media: playback result %r'%played)
+    track='ANDRODOS_AUDIO_TRACK id=3 rate=48000 channels=2 format=0x1 mode=stream frames=%d sha256=%s '%(frames,aac['sha256'])
+    require(any(l.startswith(track) for l in audio_lines),'media: the audio server did not receive the decoded AAC exactly: %r'%audio_lines)
+    # SoundPool (frameworks/base media/jni/soundpool over libmediandk and the
+    # host AudioTrack): the Vorbis sound loaded through a file descriptor,
+    # decoded natively, and played once as a static track; the audio server
+    # must have received exactly the reference PCM, all of it.
+    vorbis=MEDIA_REFERENCE['tone-vorbis.ogg'];sound_frames=vorbis['bytes']//4
+    pooled=[l for l in lines if l.startswith('soundpool=')]
+    require(len(pooled)==1 and re.fullmatch(r'soundpool=tone-vorbis\.ogg sample=[1-9][0-9]* status=0 stream=[1-9][0-9]*',pooled[0]),'media: SoundPool result %r'%pooled)
+    sound_track=re.compile(r'ANDRODOS_AUDIO_TRACK id=([0-9]+) rate=44100 channels=2 format=0x1 mode=static frames=%d sha256=%s '%(sound_frames,vorbis['sha256']))
+    sound_ids=[int(m.group(1)) for m in map(sound_track.match,audio_lines) if m]
+    require(len(sound_ids)==1 and sound_ids[0]>3,'media: the audio server did not receive the SoundPool sound exactly: %r'%audio_lines)
+    return {'codecs':sorted(listed),'files':rows,'played_frames':frames,
+            'soundpool':{'file':'tone-vorbis.ogg','track':sound_ids[0],'frames':sound_frames,'sha256':vorbis['sha256'],'bit_exact':True}}
 def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
     """A3 product run: run-app runs the signed fixture APK interactively in its
     own persistent AppContainer profile and data directory. Three separate
@@ -474,7 +549,7 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
             # its own network check got in network.txt.
             internet=number>1;network=files/'network.txt'
             keystore=files/'keystore.txt';jit_result=files/'jit.txt'
-            for stale in [jit_result,network,files/'paths.txt',files/'network-progress.txt',files/'native.txt',files/'native-cpp.txt',files/'native-math.txt',files/'native-zlib.txt',files/'native-libc.txt',files/'native-libc-full.txt',files/'alarm.txt',files/'rendernode.txt',files/'service.txt',keystore,files/'keystore-progress.txt',files/'audio.txt']:
+            for stale in [jit_result,network,files/'paths.txt',files/'network-progress.txt',files/'native.txt',files/'native-cpp.txt',files/'native-math.txt',files/'native-zlib.txt',files/'native-libc.txt',files/'native-libc-full.txt',files/'alarm.txt',files/'rendernode.txt',files/'service.txt',keystore,files/'keystore-progress.txt',files/'audio.txt',files/'media.txt']:
                 if stale.exists():stale.unlink()
             started=time.time()
             # The fixture's runs keep JNI checking on (CheckJNI caught the
@@ -520,6 +595,11 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
                 end=time.time()+60
                 while time.time()<end and not (files/'audio.txt').exists():time.sleep(0.5)
                 time.sleep(0.5)
+                # Media (media.txt): written after the decodes and the playback.
+                if MEDIA_REFERENCE:
+                    end=time.time()+120
+                    while time.time()<end and not (files/'media.txt').exists():time.sleep(0.5)
+                    time.sleep(1)
                 # The C library suite (native-libc.txt): the last of the native checks.
                 end=time.time()+120
                 while time.time()<end and not (files/'native-libc.txt').exists():time.sleep(0.5)
@@ -561,6 +641,8 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
             keystore_progress=files/'keystore-progress.txt';record['keystore_progress']=keystore_progress.read_text(encoding='utf-8',errors='replace') if keystore_progress.exists() else None
             # AudioTrack through the original JNI to the host audio server (MEDIA-HOST.md).
             audio_result=files/'audio.txt';record['audio']=audio_result.read_text(encoding='utf-8',errors='replace') if audio_result.exists() else None
+            # MediaExtractor + MediaCodec over the original Codec2 decoders (MEDIA-HOST.md, milestone 2).
+            media_result=files/'media.txt';record['media']=media_result.read_text(encoding='utf-8',errors='replace') if media_result.exists() else None
             stderr=output.get('stderr','');(out/('%s-%d.stderr.log'%(prefix,number))).write_text(stderr,encoding='utf-8')
             record['audio_lines']=[l for l in stderr.splitlines() if l.startswith('ANDRODOS_AUDIO_')]
             if failure:
@@ -687,6 +769,13 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
             # callbacks, states, focus and volume behave as on Android.
             require(record['audio']==expected_audio_line(),'run %d: AudioTrack result differs: %r'%(number,record['audio']))
             record['audio_check']=audio_host_check(record['audio_lines'])
+            # Compressed audio (MEDIA-HOST.md, milestone 2): every test sound
+            # through MediaExtractor and MediaCodec (synchronous; the AAC also
+            # from a file descriptor with an asynchronous codec) gives the PCM
+            # of the same original decoders built for Linux, bit for bit; the
+            # decoders listed are exactly the linked ones; the decoded AAC
+            # played through AudioTrack reaches the audio server unchanged.
+            if MEDIA_REFERENCE:record['media_check']=media_check(record['media'],record['audio_lines'])
             require(record['native_math']==FIXTURE_MATH,'run %d: libm results differ from Google\'s libm.so: %r'%(number,record['native_math']))
             libm=[l for l in record['lines'] if l.startswith('ANDRODOS_APP_NATIVE loaded libm.so ')]
             require(libm and all(' stubbed=0' in l for l in libm),'run %d: the original libm.so was not loaded cleanly: %r'%(number,libm))
@@ -744,6 +833,8 @@ def main():
     p.add_argument('--bionic',help='bionic-libm-build.py output (original libm.so, compared with Google\'s; bionic-libz-build.py\'s libz.so in its libz/)')
     p.add_argument('--host-build',required=True,help='framework-host-build.py output (AndroDos host services jar)')
     p.add_argument('--angle',help='angle-windows-build.py output (A5 GPU path: libEGL/libGLESv2 from the pinned ANGLE source)')
+    p.add_argument('--media-codec',help='media-codec-build.py output for Windows (the decoders outside the app: media-codec-reference.exe)')
+    p.add_argument('--media-reference',help='media-codec-build.py output for Linux (reference.json: the PCM of the same decoders built for Linux)')
     p.add_argument('--webview-provider',help='webview-provider-build.py output: the WebView provider staged in /system (with --webview-bridge)')
     p.add_argument('--webview-bridge',help='webview-bridge-windows-build.py output (AndroDosWebView2.dll)')
     a=p.parse_args();require(platform.system()=='Windows' and platform.machine().lower() in ['amd64','x86_64'],'Actual Windows x64 required')
@@ -824,6 +915,22 @@ def main():
                 # A device with WebView: the provider is preinstalled (the fixture does not use it).
                 if a.webview_provider:result['webview_provider']=stage_webview_provider(native/'runtime/system',Path(a.webview_provider).resolve(),Path(a.webview_bridge).resolve(),framework)
             result['resource_fixture_report_sha256']=sha(fixture/'report.json')
+            if a.media_reference:
+                # Media host milestone 2: the Linux reference of every test
+                # sound, and the Windows build of the same decoders outside
+                # the app must equal it before the app's runs are compared.
+                require(a.media_codec,'The media reference check needs the Windows media build')
+                reference=Path(a.media_reference).resolve();lock=json.loads((ROOT/'art/framework/media-fixture.lock.json').read_text())
+                MEDIA_REFERENCE.update(json.loads((reference/'reference.json').read_text())['files'])
+                require(sorted(MEDIA_REFERENCE)==sorted(row['file'] for row in lock['files'])==sorted(MEDIA_FILES),'media: the reference does not cover the test sounds')
+                media_build=Path(a.media_codec).resolve();media_report=json.loads((media_build/'report.json').read_text())
+                exe=media_build/media_report['reference']['file'];require(sha(exe)==media_report['reference']['sha256'],'Changed Windows media reference tool')
+                # A failure here is required at the end, after the product
+                # runs (as the deferred pixel checks), so one run shows both.
+                try:windows_tool=media_reference_check(exe,ROOT/'samples/art-resource/assets/media',out)
+                except RuntimeError as failure:windows_tool={'error':str(failure)}
+                deferred.append(('error' not in windows_tool,windows_tool.get('error','')))
+                result['media_reference']={'linux':MEDIA_REFERENCE,'windows_tool':windows_tool,'jni_natives':media_report['jni_natives']};save()
         result['apk_sha256']=sha(apk)
         # A5 (art/framework/GPU-HOST.md): ANGLE checked against its build report
         # and the pinned lock, staged beside the resource provider for the GPU runs.

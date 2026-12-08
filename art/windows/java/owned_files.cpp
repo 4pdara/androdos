@@ -420,6 +420,23 @@ JNINativeMethod methods[]={
     NATIVE_METHOD(Linux,close,"(Ljava/io/FileDescriptor;)V")
 };
 }
+// A new Windows handle for the file an owned descriptor names, for native
+// code that receives the descriptor from Java and reads the file itself (the
+// media extractors, art/framework/MEDIA-HOST.md: NuMediaExtractor dups the
+// descriptor an app passes to MediaExtractor or SoundPool). Like a POSIX dup,
+// the handle shares the file position; access is the descriptor's own. Null
+// (ERROR_INVALID_HANDLE) for a descriptor this table does not own or that is
+// closing. The caller owns the handle.
+extern "C" __attribute__((visibility("default"))) HANDLE AndroDosGuestFileHandle(jint descriptor) {
+    std::shared_ptr<Entry> entry;
+    {std::lock_guard<std::mutex> guard(table_lock);auto found=table.find(descriptor);if(found!=table.end())entry=found->second;}
+    if(!entry || entry->closing.load(std::memory_order_acquire) || entry->handle==INVALID_HANDLE_VALUE) {
+        SetLastError(ERROR_INVALID_HANDLE);return nullptr;
+    }
+    HANDLE copy=nullptr;
+    if(!DuplicateHandle(GetCurrentProcess(),entry->handle,GetCurrentProcess(),&copy,0,FALSE,DUPLICATE_SAME_ACCESS))return nullptr;
+    return copy;
+}
 // Writes and syncs on owned descriptors for the standard-stream and
 // FileDescriptor natives registered elsewhere.
 jint AndroDosOwnedWriteBytes(JNIEnv* env,jobject fd,jobject data,jint offset,jint count){return write_file(env,fd,data,offset,count,false,0);}

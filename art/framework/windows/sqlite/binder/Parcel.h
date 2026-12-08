@@ -17,6 +17,9 @@ namespace android {
 class Parcel {
 public:
     explicit Parcel(int64_t native) : mNative(native) {}
+    // A Parcel made by native code for a reply that stays in this process
+    // (the media metrics readers): no Java Parcel behind it, so it holds no data.
+    Parcel() : mNative(0) {}
     status_t writeInt32(int32_t value) { return writeRaw(&value, sizeof(value)); }
     status_t writeUint32(uint32_t value) { return writeRaw(&value, sizeof(value)); }
     status_t writeBool(bool value) { return writeInt32(value ? 1 : 0); }
@@ -44,6 +47,9 @@ public:
         return status;
     }
     status_t readString8(String8* value) const;
+    // libbinder's value-returning reads (0 when nothing is left).
+    int32_t readInt32() const { int32_t value = 0; return readInt32(&value) == OK ? value : 0; }
+    uint32_t readUint32() const { uint32_t value = 0; return readUint32(&value) == OK ? value : 0; }
     int readFileDescriptor() const { return -1; }
 
 private:

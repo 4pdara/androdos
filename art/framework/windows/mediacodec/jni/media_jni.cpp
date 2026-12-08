@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 AndroDos contributors
+// libmedia_jni for this engine (art/framework/MEDIA-HOST.md, milestone 2).
+// android.media.MediaCodec, MediaExtractor and MediaCodecList load
+// "media_jni"; the engine's loader resolves it to libmedia_jni.so beside the
+// engine, whose JNI_OnLoad (media_jni_stub.cpp) calls AndroDosMediaJniOnLoad
+// here, in the resource provider that holds the media code. It registers the
+// original JNI's natives (android_media_MediaPlayer.cpp's JNI_OnLoad does the
+// same for these classes on Android; MediaPlayer, MediaRecorder, MediaDrm,
+// MediaCrypto, MediaMuxer, MediaSync, MediaDescrambler, the tuner and MTP
+// are not served yet).
+//
+// It also gives the media JNI the core/jni bridges it calls for objects this
+// milestone does not serve: Java Surfaces and HardwareBuffers (no codec
+// surfaces or gralloc buffers), MediaCrypto (no DRM HAL), MediaDescrambler
+// (no CAS HAL) and Java Binder objects (no native libbinder).
+#include <jni.h>
+#include <nativehelper/JNIHelp.h>
+#include <utils/AndroidThreads.h>
+#include <utils/Log.h>
+
+#include <atomic>
+#include <cstdio>
+#include <mutex>
+#include <string>
+
+#include <android_util_Binder.h>
+#include <android_media_MediaCrypto.h>
+#include <android_media_MediaDescrambler.h>
+#include <android_runtime/android_hardware_HardwareBuffer.h>
+#include <android_runtime/android_view_Surface.h>
+#include <mediadrm/ICrypto.h>
+#include <android/hardware/cas/native/1.0/IDescrambler.h>
+#include <media/stagefright/PersistentSurface.h>
+
+extern "C" void AndroDosMediaHostInit();
+
+// Defined at global scope by the original JNI files.
+int register_android_media_MediaCodec(JNIEnv* env);
+int register_android_media_MediaExtractor(JNIEnv* env);
+int register_android_media_MediaCodecList(JNIEnv* env);
+
+namespace android {
+
+sp<IBinder> ibinderForJavaObject(JNIEnv*, jobject) { return nullptr; }
+
+sp<Surface> android_view_Surface_getSurface(JNIEnv*, jobject) { return nullptr; }
+jobject android_view_Surface_createFromIGraphicBufferProducer(JNIEnv*, const sp<IGraphicBufferProducer>&) { return nullptr; }
+bool android_view_Surface_isInstanceOf(JNIEnv*, jobject) { return false; }
+
+AHardwareBuffer* android_hardware_HardwareBuffer_getNativeHardwareBuffer(JNIEnv*, jobject) { return nullptr; }
+jobject android_hardware_HardwareBuffer_createFromAHardwareBuffer(JNIEnv*, AHardwareBuffer*) { return nullptr; }
+
+sp<ICrypto> JCrypto::GetCrypto(JNIEnv*, jobject) { return nullptr; }
+bool JCrypto::IsCryptoSchemeSupported(const uint8_t[16]) { return false; }
+
+sp<IDescrambler> GetDescrambler(JNIEnv*, jobject) { return nullptr; }
+
+// MediaDrm's JNI maps DRM HAL errors to MediaDrm's Java error codes; the
+// media JNI reports crypto errors through it. No DRM session exists here, so
+// no DRM error arises: other errors pass through as MediaDrm's does for them.
+jint MediaErrorToJavaError(status_t err) { return static_cast<jint>(err); }
+}  // namespace android
+
+namespace {
+// AndroidRuntime's javaCreateThreadEtc: libutils threads made with
+// canCallJava (the media JNI's ALooper threads, which call MediaCodec.Callback
+// and read MediaDataSource) run attached to the VM. Attached as daemons, so a
+// codec the app never released does not hold the VM at exit.
+std::atomic<JavaVM*> java_vm{nullptr};
+struct JavaThread {
+    android_thread_func_t entry;
+    void* data;
+    std::string name;
+};
+int JavaThreadShell(void* argument) {
+    JavaThread* thread = static_cast<JavaThread*>(argument);
+    JavaVM* vm = java_vm.load(std::memory_order_acquire);
+    JNIEnv* env = nullptr;
+    JavaVMAttachArgs args{JNI_VERSION_1_4, const_cast<char*>(thread->name.c_str()), nullptr};
+    const bool attached = vm && vm->AttachCurrentThreadAsDaemon(&env, &args) == JNI_OK;
+    const int result = thread->entry(thread->data);
+    if (attached) vm->DetachCurrentThread();
+    delete thread;
+    return result;
+}
+int JavaCreateThread(android_thread_func_t entry, void* data, const char* name, int32_t priority, size_t stackSize,
+                     android_thread_id_t* id) {
+    auto* thread = new JavaThread{entry, data, name ? name : "media"};
+    const int created = androidCreateRawThreadEtc(JavaThreadShell, thread, name, priority, stackSize, id);
+    if (!created) delete thread;
+    return created;
+}
+// What both media libraries need before their natives run: the VM for
+// canCallJava threads and the host's media configuration (extractors).
+void MediaHostReady(JavaVM* vm) {
+    static std::once_flag once;
+    std::call_once(once, [vm] {
+        java_vm.store(vm, std::memory_order_release);
+        androidSetCreateThreadFunc(JavaCreateThread);
+    });
+    AndroDosMediaHostInit();
+}
+}  // namespace
+
+// android_media_SoundPool.cpp's own JNI_OnLoad (renamed by the build). It is
+// defined with jni.h's JNICALL, which in this engine's nativehelper view is
+// the VM's calling convention (System V), so it is declared the same way.
+extern "C" jint JNICALL AndroDosSoundPoolJniOnLoad(JavaVM* vm, void* reserved);
+
+extern "C" __declspec(dllexport) jint AndroDosMediaJniOnLoad(JavaVM* vm) {
+    JNIEnv* env = nullptr;
+    if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_4) != JNI_OK) return -1;
+    MediaHostReady(vm);
+    std::fprintf(stderr, "ANDRODOS_MEDIA_JNI library=media_jni\n");
+    std::fflush(stderr);
+    if (register_android_media_MediaCodec(env) < 0) {
+        ALOGE("MediaCodec native registration failed");
+        return -1;
+    }
+    if (register_android_media_MediaExtractor(env) < 0) {
+        ALOGE("MediaExtractor native registration failed");
+        return -1;
+    }
+    if (register_android_media_MediaCodecList(env) < 0) {
+        ALOGE("MediaCodecList native registration failed");
+        return -1;
+    }
+    return JNI_VERSION_1_4;
+}
+
+// libsoundpool.so's JNI_OnLoad (stub/media_jni_stub.cpp) forwards here.
+extern "C" __declspec(dllexport) jint AndroDosSoundPoolOnLoad(JavaVM* vm) {
+    MediaHostReady(vm);
+    std::fprintf(stderr, "ANDRODOS_MEDIA_JNI library=soundpool\n");
+    std::fflush(stderr);
+    return AndroDosSoundPoolJniOnLoad(vm, nullptr);
+}

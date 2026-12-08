@@ -12,7 +12,7 @@ def require(v,m):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     for n in ['resources','sources','core-build','core-link','java-native','output']:p.add_argument('--'+n,required=True)
-    for n in ['skia','fonts','codecs','graphics-sources','hwui','minikin','hostgraphics','sqlite','skia_gpu','media']:p.add_argument('--'+n.replace('_','-'))
+    for n in ['skia','fonts','codecs','graphics-sources','hwui','minikin','hostgraphics','sqlite','skia_gpu','media','media_codec']:p.add_argument('--'+n.replace('_','-'))
     p.add_argument('--system-fonts',action='store_true')
     p.add_argument('--java-fonts',action='store_true')
     p.add_argument('--java-images',action='store_true')
@@ -211,6 +211,18 @@ def main():
             for row in changes:row['compiled_sha256']=sha(media_jni/row['file'])
             report['patches'].append({'patch_sha256':sha(patch),'files':changes});report['media_requested']=True
             report['media_source_report_sha256']=sha(media/'report.json')
+        media_codec=None
+        require(not a.media_codec or a.media,'The media codec host requires the audio host (AudioTrack and the audio server)')
+        if a.media_codec:
+            # Media host milestone 2 (art/framework/MEDIA-HOST.md): the original
+            # Codec2 audio decoders, extractors and the MediaCodec/MediaExtractor/
+            # MediaCodecList JNI, built by scripts/media-codec-build.py into one
+            # archive, linked here with the audio host they play through.
+            media_codec=Path(a.media_codec).resolve();g=read(media_codec/'report.json')
+            require(g['target']=='windows' and g['compiled'] and g['linked'] and g['builder_sha256']==sha(ROOT/'scripts/media-codec-build.py'),'Changed media codec build')
+            require(g['core_build_report_sha256']==sha(build/'report.json'),'The media codec build belongs to another core build')
+            require(sha(media_codec/g['static_archive']['file'])==g['static_archive']['sha256'],'Changed media codec archive')
+            report['media_codec']={'report_sha256':sha(media_codec/'report.json'),'archive_sha256':g['static_archive']['sha256'],'jni_natives':g['jni_natives']}
         dirs=[ROOT/'art/windows/java',ROOT/'art/framework/windows',private,private/'include',resources/'source/androidfw/include',resources/'source/androidfw/include_pathutils',resources/'source/incfs/include',sources/'source/frameworks/native/include',build/'dex/source/libnativehelper/include_jni',native/'source/libnativehelper/include',native/'source/libnativehelper/include_platform_header_only',build/'dex/source/system/core/libutils/binder/include',build/'dex/source/system/core/libutils/include']
         flags=b['compiler_flags']+['-std=gnu++2b','-DSTATIC_ANDROIDFW_FOR_TOOLS','-DANDRODOS_ART_CRITICAL_JNI','-DANDRODOS_ANDROID_LIBCORE']
         # The JNI macros must come from the checked Windows bootstrap patch view.
@@ -348,6 +360,11 @@ def main():
         cmd=flags[:3]+['-fuse-ld='+lld,'-L'+str(gcc),'-static','-pthread','-shared','-Wl,--exclude-all-symbols','-Wl,--dynamicbase,--high-entropy-va,--nxcompat',*[str(objects/(name.replace('/','_')+'.o')) for name,_ in entries],str(archive),*map(str,support),str(helper),str(Path(flags[2].split('=',1)[1])/'lib/libz.a'),'-latomic','-ladvapi32','-lws2_32','-o',str(dll)]
         if a.hwui:
             cmd.insert(cmd.index('-latomic'),str(native/'runtime/AndroDosIcu.dll.a'))
+        if media_codec:
+            # The media archive, its JNI entries (AndroDosMediaJniOnLoad,
+            # AndroDosSoundPoolOnLoad) pulled in.
+            cmd.insert(cmd.index(str(archive)),str(media_codec/'libAndroDosMediaCodec.a'))
+            cmd[3:3]=['-Wl,-u,AndroDosMediaJniOnLoad','-Wl,-u,AndroDosSoundPoolOnLoad']
         if graphics:
             cmd.insert(3,'-Wl,--gc-sections')
             index=cmd.index(str(archive));cmd[index:index]=['-Wl,--start-group',*map(str,graphics)]
@@ -363,6 +380,24 @@ def main():
         symbols=subprocess.check_output(['x86_64-w64-mingw32-nm','-n','-C','--defined-only',str(dll)],text=True)
         symbol_report=out/'native-symbols.json';symbol_report.write_text(json.dumps({'module':dll.name,'sha256':sha(dll),'image_base':image_base,'code':[{'rva':int(address,16)-image_base,'name':name} for address,name in re.findall(r'^([0-9a-fA-F]+) [Tt] (.+)$',symbols,re.M) if int(address,16)>=image_base]},indent=2)+'\n')
         report['native_symbols_sha256']=sha(symbol_report)
+        if media_codec:
+            # libmedia_jni.so and libsoundpool.so: what System.loadLibrary
+            # ("media_jni") and ("soundpool") load; each JNI_OnLoad forwards to
+            # its entry of this DLL (stub/media_jni_stub.cpp).
+            for key,library,entry in [('media_jni','media_jni','AndroDosMediaJniOnLoad'),('soundpool','soundpool','AndroDosSoundPoolOnLoad')]:
+                stub=runtime/('lib'+library+'.so');stub_object=objects/(library+'_stub.o')
+                proc=subprocess.run(flags+['-DANDRODOS_MEDIA_ENTRY="'+entry+'"','-c',str(ROOT/'art/framework/windows/mediacodec/stub/media_jni_stub.cpp'),'-o',str(stub_object)],capture_output=True,text=True)
+                require(proc.returncode==0,'lib'+library+' stub compile failed: '+proc.stderr[-2000:])
+                proc=subprocess.run(flags[:3]+['-fuse-ld='+lld,'-L'+str(gcc),'-static','-shared','-Wl,--dynamicbase,--high-entropy-va,--nxcompat',str(stub_object),'-o',str(stub)],capture_output=True,text=True)
+                (out/(library.replace('_','-')+'-link.log')).write_text(proc.stdout+proc.stderr);require(proc.returncode==0,'lib'+library+' link failed: '+proc.stderr[-3000:])
+                stub_headers=subprocess.check_output(['x86_64-w64-mingw32-objdump','-p',str(stub)],text=True);(out/(library.replace('_','-')+'-pe-headers.txt')).write_text(stub_headers)
+                stub_exports=re.search(r'\[Ordinal/Name Pointer\] Table\n(.*?)\n\n',stub_headers,re.S)
+                names=re.findall(r'\]\s+(\S+)',stub_exports.group(1)) if stub_exports else []
+                require(names==['JNI_OnLoad'],'lib'+library+'.so must export only JNI_OnLoad: '+repr(names))
+                require(all(x.lower() in ['kernel32.dll','msvcrt.dll'] for x in re.findall(r'DLL Name: ([^\r\n]+)',stub_headers)),'Unexpected lib'+library+' import')
+                require(entry in headers,'The resource provider does not export '+entry)
+                require(entry.encode() in stub.read_bytes(),'lib'+library+'.so does not name '+entry)
+                report[key]={'file':'runtime/'+stub.name,'sha256':sha(stub),'exports':names,'entry':entry}
         report.update(linked=True,resources_report_sha256=sha(resources/'report.json'),core_link_report_sha256=sha(core/'report.json'),java_native_report_sha256=sha(native/'report.json'),imports=imports,output={'file':'runtime/'+dll.name,'bytes':dll.stat().st_size,'sha256':sha(dll)})
     except BaseException as e:report['error']=str(e);raise
     finally:save()

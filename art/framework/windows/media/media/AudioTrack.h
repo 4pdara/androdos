@@ -27,6 +27,12 @@
 #include <utils/Errors.h>
 #include <utils/RefBase.h>
 #include <utils/String8.h>
+#include <utils/Timers.h>
+
+// frameworks/native audiomanager/AudioManager.h's value (not among the
+// milestone-1 audio sources); SoundPool's Stream passes it as the default
+// player id. The same definition, so including that header too is harmless.
+#define PLAYER_PIID_INVALID -1
 
 namespace androdos::audio {
 struct TrackShared;
@@ -77,6 +83,15 @@ public:
     static bool isDirectOutputSupported(const audio_config_base_t& config, const audio_attributes_t& attributes);
 
     explicit AudioTrack(const AttributionSourceState& attributionSource = AttributionSourceState());
+    // libaudioclient's static-buffer constructor (SoundPool's Stream): set()
+    // with the shared buffer; initCheck() reports the result.
+    AudioTrack(audio_stream_type_t streamType, uint32_t sampleRate, audio_format_t format, audio_channel_mask_t channelMask,
+               const sp<IMemory>& sharedBuffer, audio_output_flags_t flags = AUDIO_OUTPUT_FLAG_NONE,
+               const wp<IAudioTrackCallback>& callback = nullptr, int32_t notificationFrames = 0,
+               audio_session_t sessionId = AUDIO_SESSION_ALLOCATE, transfer_type transferType = TRANSFER_DEFAULT,
+               const audio_offload_info_t* offloadInfo = nullptr,
+               const AttributionSourceState& attributionSource = AttributionSourceState(),
+               const audio_attributes_t* pAttributes = nullptr, bool doNotReconnect = false, float maxRequiredSpeed = 1.0f);
 
     status_t set(audio_stream_type_t streamType, uint32_t sampleRate, audio_format_t format,
                  audio_channel_mask_t channelMask, size_t frameCount = 0,
@@ -223,6 +238,7 @@ private:
     uint32_t mPosition = 0;
     uint32_t mMarkerPosition = 0;
     bool mMarkerReached = false;
+    bool mBufferEndNotified = false;   // onBufferEnd delivered for the current end of a static buffer
     uint32_t mNewPosition = 0;
     uint32_t mUpdatePeriod = 0;
     uint64_t mFramesWritten = 0;

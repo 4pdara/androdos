@@ -44,6 +44,10 @@ public:
     static audio_unique_id_t newAudioUniqueId(audio_unique_id_use_t use);
     // True while a track of the stream type is playing (AudioSystem.isStreamActive).
     static status_t isStreamActive(audio_stream_type_t stream, bool* state, uint32_t inPastMs);
+    // Offloaded (DSP) playback of compressed audio, which libstagefright's
+    // Utils asks about: the host server has no offload or direct outputs.
+    static audio_offload_mode_t getOffloadSupport(const audio_offload_info_t&) { return AUDIO_OFFLOAD_NOT_SUPPORTED; }
+    static bool isOffloadSupported(const audio_offload_info_t&) { return false; }
 };
 
 }  // namespace android
