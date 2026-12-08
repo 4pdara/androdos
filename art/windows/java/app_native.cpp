@@ -1124,12 +1124,13 @@ constexpr size_t kStubArea=256*1024;  // reserved after the canary page for sysc
 // it displaced and calls the system call layer (bionic_runtime.cpp); one the plan cannot patch
 // becomes ud2, so it can never reach the NT kernel.
 struct RewriteCounts {size_t tp=0,canary=0,tls=0,unrewritten=0,stubs=0,traps=0,instructions=0;bool eh_frame=false;};
-bool rewrite_original(Library& lib,const std::vector<Elf64_Phdr>& phdrs,uint64_t low,RewriteCounts& c) {
+bool rewrite_original(Library& lib,const std::vector<unsigned char>& file,const std::vector<Elf64_Phdr>& phdrs,uint64_t low,RewriteCounts& c) {
     std::vector<adr_rewrite::Range> exec;uint64_t eh=0,eh_size=0;
     for(const auto& ph:phdrs) {
         if(ph.p_type==PT_LOAD && (ph.p_flags&PF_X))exec.push_back({ph.p_vaddr,ph.p_vaddr+ph.p_filesz});
         if(ph.p_type==PT_GNU_EH_FRAME){eh=ph.p_vaddr;eh_size=ph.p_memsz;}
     }
+    exec=adr_rewrite::code_ranges(file.data(),file.size(),exec);
     const auto plan=adr_rewrite::plan(lib.base,low,lib.span,exec,eh,eh_size);
     c.instructions=plan.instructions;c.eh_frame=plan.eh_frame;
     auto at=[&](uint64_t v){return lib.base+(v-low);};
@@ -1342,7 +1343,7 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
     // segment protections.
     size_t rewritten=0,fs_other=0;RewriteCounts counts;
     if(original_mode()) {
-        if(!rewrite_original(*raw,phdrs,low,counts))return nullptr;
+        if(!rewrite_original(*raw,file,phdrs,low,counts))return nullptr;
     } else for(const auto& ph:phdrs)if(ph.p_type==PT_LOAD && (ph.p_flags&PF_X)) {
         rewritten+=rewrite_canary(raw->base+ph.p_vaddr-low,ph.p_filesz,raw->canary);
         fs_other+=count_fs_other(raw->base+ph.p_vaddr-low,ph.p_filesz);

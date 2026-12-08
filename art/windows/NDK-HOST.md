@@ -169,11 +169,14 @@ a request for the original when `/system/lib64/libc.so`, `libdl.so` or
 fallback). The fixture's product runs use the original; real apps keep the
 subset (see "Real apps" below).
 
-Windows evidence so far: the probe (loader and runtime outside ART, run
-48056004880 at 7ff7073) runs the fixture's C library suite over the original
-libc.so on Windows 2022 and 2025, normally and under full page heap, on the
-main thread and on a second Windows thread, with Google's exact result; the
-product-run evidence of the full gate is recorded in
+Windows evidence (f09db9c, both windows-2022 and windows-2025): the full
+gate with all nine probes, run 48102769562, passes; in each of its nine
+product runs of the fixture (three plain, three self-check-fail, three
+device-lost) every native library loads over the original libc.so and the C
+library suite equals Google's result; KeePassDroid, Markor and MetroVault
+pass over the subset. The fast-lane probe, run 48102753447 (loader and
+runtime outside ART), passes normally, under full page heap and with the
+relative files directory the engine gives apps. Recorded in
 `docs/validation/windows-original-libc-2026-12-08.json`.
 
 ### Build (`scripts/bionic-libc-build.py`)
@@ -611,10 +614,28 @@ liblog stays the subset's.
   libc++_shared, libc) loaded over the original libc with no stub and its
   existing exact result, no FS base restore, and `native-libc.txt` equal to
   `FIXTURE_LIBC`.
+  Run 48102769562 (f09db9c), windows-2022 and windows-2025: all nine product
+  runs on each host meet this; 11 libraries loaded over the original libc in
+  each (ld-android.so glue, libdl, libc, libm, libz, libc++_shared and the
+  fixture's five), `fs_unrewritten=0 syscall_traps=0 stubbed=0` everywhere,
+  0 FS base restores. The only system call the layer did not implement was
+  `socket` (nr 41, once per run: libc's async-safe logging tries
+  `/dev/socket/logdw`; it gets -ENOSYS and the message goes to stderr), and
+  the only refused option `prctl(PR_SET_VMA)` (3 per run: scudo and
+  gwp_asan naming anonymous mappings, -EINVAL as on kernels without
+  CONFIG_ANON_VMA_NAME).
 - Windows probe (`.github/workflows/bionic-libc-windows.yml`,
-  `scripts/bionic-libc-probe.py`): the loader and the runtime outside ART run
-  the suite on the main thread and on a second Windows thread, normally and
-  under full page heap, and require Google's result.
+  `scripts/bionic-libc-probe.py`, run 48102753447 at f09db9c): the loader
+  and the runtime outside ART run the suite on the main thread and on a
+  second Windows thread, normally, under full page heap, and with a
+  relative files directory, and require Google's result.
+- Two defects the full gate found and fixed on the way: libc passes
+  `AT_FDCWD` in a 32-bit register (the 64-bit argument is `0xffffff9c`), so
+  descriptors and `dirfd` are now read as ints; and the engine gives apps a
+  host-relative files directory (`ANDROID_DATA=../first`), so relative names
+  stay relative as libcore's files and the subset's `open()` treat them
+  (drive letters, streams and UNC/device prefixes are refused). Log lines are
+  written with one `WriteFile` so Java's `System.err` cannot split them.
 
 bionic's own unit tests (`bionic/tests`) were not run: they need gtest,
 libbase and other platform libraries built for the device and an executable

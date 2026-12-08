@@ -114,6 +114,31 @@ inline bool functions(const uint8_t* image,uint64_t base,uint64_t size,uint64_t 
     return r.ok;
 }
 
+// The code to decode: the executable sections (SHF_ALLOC|SHF_EXECINSTR) inside
+// the executable segments, when the file's section headers are present and
+// sane; else the executable segments whole. Older linkers (gold) put .rodata
+// and .eh_frame in the R+X segment, and decoding data as code finds %fs and
+// syscall byte patterns that are no instructions.
+inline std::vector<Range> code_ranges(const uint8_t* file,size_t size,const std::vector<Range>& segments) {
+    uint64_t shoff;uint16_t shentsize,shnum;
+    if(size<64)return segments;
+    std::memcpy(&shoff,file+40,8);std::memcpy(&shentsize,file+58,2);std::memcpy(&shnum,file+60,2);
+    if(!shoff || shentsize!=64 || !shnum || shoff>size || uint64_t(shnum)*64>size-shoff)return segments;
+    std::vector<Range> out;
+    for(uint16_t i=0;i<shnum;++i) {
+        const uint8_t* s=file+shoff+uint64_t(i)*64;uint32_t type;uint64_t flags,addr,length;
+        std::memcpy(&type,s+4,4);std::memcpy(&flags,s+8,8);std::memcpy(&addr,s+16,8);std::memcpy(&length,s+32,8);
+        if(type!=1 || (flags&0x6)!=0x6 || !length)continue;  // SHT_PROGBITS, SHF_ALLOC|SHF_EXECINSTR
+        for(const auto& seg:segments) {
+            const uint64_t a=std::max(seg.start,addr),b=std::min(seg.end,addr+length);
+            if(a<b)out.push_back({a,b});
+        }
+    }
+    if(out.empty())return segments;
+    std::sort(out.begin(),out.end(),[](const Range& x,const Range& y){return x.start<y.start;});
+    return out;
+}
+
 // ------------------------------------------------------------ the plan
 // exec: the executable segments (virtual address ranges); eh_frame_hdr: PT_GNU_EH_FRAME (0 if none).
 inline Plan plan(const uint8_t* image,uint64_t base,uint64_t size,const std::vector<Range>& exec,uint64_t eh_hdr,uint64_t eh_hdr_size,bool keep_starts=false) {

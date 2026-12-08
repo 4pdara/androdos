@@ -32,6 +32,7 @@ int main(int argc,char** argv) {
             if(p.flags&1)exec.push_back({p.vaddr,p.vaddr+p.filesz});}
         if(p.type==0x6474e550){eh=p.vaddr;eh_size=p.memsz;}
     }
+    exec=adr_rewrite::code_ranges(file.data(),file.size(),exec);
     auto plan=adr_rewrite::plan(image.data(),low,image.size(),exec,eh,eh_size,true);
     std::vector<adr_rewrite::Range> fns;adr_rewrite::functions(image.data(),low,image.size(),eh,eh_size,fns);
     std::printf("{\"file\":\"%s\",\"eh_frame\":%s,\"functions\":%zu,\"instructions\":%zu,\"undecodable\":%zu,\"resyncs\":%zu,\n",
