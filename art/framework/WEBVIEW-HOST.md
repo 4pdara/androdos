@@ -214,6 +214,13 @@ CEF build index: 156.0.34 (Chromium 156.0.8078.129), `windows64_minimal`
 - Single-process mode of (a') as a first step: possible within (a') (see
   above), not a separate option.
 
+## Owner decision (8 December 2026)
+
+The owner approved all recommendations below: provider (b) over WebView2;
+the job change with the image check; ask the user to install the runtime
+when missing; a minimum runtime version (below it, ask to update). See
+docs/CODEX-HANDOFF.md.
+
 ## Recommendation
 
 Summary of the comparison:

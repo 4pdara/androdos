@@ -11,6 +11,23 @@ After `docs/STRATEGY-REVIEW-2026-12-05.md`, the owner decided to run **both**:
 The owner wants a light product with smooth app behavior and no complicated
 setup. Do not reopen the direction without the owner.
 
+## Owner decision — 8 December 2026: WebView provider
+
+After WebView milestone 0 (art/framework/WEBVIEW-HOST.md, spike runs
+48039918719 and 48041285406) the owner approved all recommendations:
+1. **Provider (b):** a host `WebViewFactoryProvider` over Microsoft's
+   WebView2 runtime, loaded by the original `WebViewFactory`; the framework
+   above `android.webkit` stays original. The original Android WebView (a')
+   stays the long-term faithful target; milestone 1 is shared by both.
+2. **Job change:** apps that use WebView get a job that allows a small
+   number of child processes; the engine terminates any child whose image is
+   not `msedgewebview2.exe` from the runtime folder, signed by Microsoft. No
+   capability is added to the AppContainer profile.
+3. **No runtime on the machine:** tell the user to install Microsoft's
+   Evergreen WebView2 runtime (we never ship it).
+4. **Minimum runtime version:** required; below it the user is asked to
+   update the runtime.
+
 ## Owner decision — 8 December 2026: language by side of the boundary
 
 Asked before the syscall-layer work (reminder of 7 December), the owner
