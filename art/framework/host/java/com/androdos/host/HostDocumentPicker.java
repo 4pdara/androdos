@@ -71,6 +71,10 @@ public final class HostDocumentPicker extends Activity {
         info.enabled = true;
         info.theme = android.R.style.Theme_DeviceDefault_NoActionBar;
         info.launchMode = ActivityInfo.LAUNCH_MULTIPLE;
+        // Hardware accelerated as Android's own picker (DocumentsUI, a current
+        // target SDK) is: with HWUI's GPU renderer it draws like the app's
+        // windows (A5 milestone 3; without the renderer nothing changes).
+        info.flags |= ActivityInfo.FLAG_HARDWARE_ACCELERATED;
         info.screenOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
         ResolveInfo resolved = new ResolveInfo();
         resolved.activityInfo = info;
