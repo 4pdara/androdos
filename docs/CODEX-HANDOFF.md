@@ -249,6 +249,14 @@ approved this rule:
   Found in the owner PC logs. Product runs now fail on `performReceive raw`,
   `IntentReceiverLeaked`, or a missing ANDRODOS_CLOCKS/ANDRODOS_FIRST_FRAME
   line (owner follow-ups verified in run 47816324908).
+- **A5 M3 on the main branch** (adca24a; runs 48033812453 all nine probes and
+  48033816608 compiler gate, both hosts green; checked from both hosts'
+  reports): default runs `cpu reason=no-hardware-adapter` with software
+  frames only; self-check-fail and device-lost product runs pass (clicks 1-3
+  saved); GPU window pipeline verified; JIT on in product runs; Markor,
+  KeePassDroid and MetroVault pass both their CPU and GPU (WARP) passes. The
+  owner test bundle of run 48033812453 carries `owner-gpu-auto.ps1` for the
+  Iris Xe run.
 - **A5 milestone 3: automatic GPU selection, CPU fallback, real apps on the
   GPU path** (merged from agent branch -a5-auto at 2592323; code head
   2097305: run 48026068741 all nine probes and compiler gate 48032895460,
