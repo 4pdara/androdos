@@ -139,10 +139,10 @@ class Screen:
     def __init__(self, ui):
         from ctypes import wintypes
         self.ui = ui
-        self.user = ctypes.WinDLL('user32', use_last_error=True)
-        self.gdi = ctypes.WinDLL('gdi32', use_last_error=True)
+        # The same library objects ProductRunUser typed (handles are 64-bit).
+        self.user = ui.user
+        self.gdi = ui.gdi
         self.user.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
-        self.user.SetForegroundWindow.argtypes = [wintypes.HWND]
         self.gdi.BitBlt.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.HDC, ctypes.c_int, ctypes.c_int, wintypes.DWORD]
         self.wintypes = wintypes
 

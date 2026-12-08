@@ -975,6 +975,7 @@ void shutdown(const AdwMessage& m) {
     for (auto& [id, view] : g_views) close_view(*view);
     g_views.clear();
     g_requests.clear();
+    g_cookie_manager.reset();
     const double started = now_ms();
     bool exited = !g_environment;
     if (g_environment) {
@@ -983,7 +984,6 @@ void shutdown(const AdwMessage& m) {
         pump_until([] { return g_browser_exited.load(); }, timeout);
         exited = g_browser_exited.load();
     }
-    g_cookie_manager.reset();
     g_environment.reset();
     if (g_service_window) { DestroyWindow(g_service_window); g_service_window = nullptr; }
     log_line(std::string("shutdown browser_exited=") + (exited ? "1" : "0") + " ms=" + std::to_string(static_cast<long long>(now_ms() - started)));
@@ -1221,6 +1221,8 @@ void run(const AdwMessage& m) {
     }
     case ADW_OP_HISTORY: {
         const int action = m.int_count > 0 ? m.ints[0] : 0;
+        // The app's own history navigations: never put to shouldOverrideUrlLoading.
+        if (action >= 1 && action <= 3) view->own_navigation_pending = true;
         if (action == 1) webview->GoBack();
         else if (action == 2) webview->GoForward();
         else if (action == 3) webview->Reload();
