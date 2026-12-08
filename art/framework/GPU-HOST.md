@@ -1,4 +1,19 @@
-# A5: the GPU path (ANGLE on Direct3D 11), CPU stays the default
+# A5: the GPU path (ANGLE on Direct3D 11), selected automatically, CPU as fallback
+
+Status: milestone 3 qualified on the hosted runners (no hardware GPU). Run
+[48026068741](https://github.com/4pdara/androdos/actions/runs/48026068741)
+at 2097305 passed on Windows 2022 and 2025 with all nine probes, and the
+compiler gate run
+[48032895460](https://github.com/4pdara/androdos/actions/runs/48032895460)
+on both hosts (`docs/validation/windows-gpu-auto-select-2026-12-08.json`):
+every app process selects its renderer itself
+(`ANDRODOS_GPU_SELECT=hardware|warp|cpu reason=... adapter=...`); on the
+GPU-less runners every default run selects CPU drawing for want of a
+hardware adapter and draws every frame in software; a forced self-check
+failure and a lost device both leave the fixture fully passing on the CPU;
+Markor, KeePassDroid and MetroVault (Compose) pass every check of theirs
+with every frame drawn by HWUI over ANGLE WARP. A hardware adapter has not
+yet run this path: that needs the owner's PC (`owner-gpu-auto.ps1`).
 
 Status: milestone 2 qualified for the fixture. Run
 [47999920685](https://github.com/4pdara/androdos/actions/runs/47999920685) at
@@ -195,8 +210,9 @@ a layer's buffer). The app's frame itself is still drawn on the CPU by
 
 ## Windows CI checks (`scripts/framework-windows-tests.py --angle`)
 
-1. The default component and window runs must show no GPU line at all (the
-   CPU path is untouched).
+1. Milestones 1-2: the default component and window runs had to show no GPU
+   line at all. Replaced in milestone 3 by the positive CPU-fallback check
+   (see "CI checks changed in milestone 3").
 2. `gpu-check`: the component run with `ANDRODOS_GPU=warp` must print
    `ANDRODOS_FRAMEWORK_GPU=ANGLE-EGL-D3D11-pbuffer-Skia-Ganesh-GL-pixels-match-CPU`,
    on `d3d11-warp` with the adapter `Microsoft Basic Render Driver`, inside the
@@ -409,6 +425,24 @@ RenderThread stays, as in milestone 2, also for apps that leave their own
 threads). GPU windows are captured as the desktop composed them
 (`PW_RENDERFULLCONTENT`).
 
+Result (run 48026068741, both hosts): all three apps pass both passes.
+Markor (file list, new-file dialog, Hebrew note, its save and reopen after
+the restart simulation), KeePassDroid (database creation through the
+document picker, password dialogs, entry editing, reopening with the
+password; native Argon2) and MetroVault (Jetpack Compose UI) drew every
+frame with HWUI: dialogs and popups are separate `ViewRootImpl`s with their
+own `ThreadedRenderer`, `ANativeWindow` and EGL surface, composited into
+the activity's window by the compositor as software children were; Compose
+draws through `RenderNode`s on the hardware canvas. One fix was needed: the
+host's document picker activity (Android's DocumentsUI stand-in) had no
+`FLAG_HARDWARE_ACCELERATED`, so it drew in software (39 of KeePassDroid's
+245 frames in run 48020197123); it now has it, as DocumentsUI does.
+
+On the runners DXGI lists the Basic Render Driver twice: once as the
+software adapter (WARP) and once without the software flag (the display's
+render adapter on a GPU-less VM); the deny list (vendor 0x1414) is what
+keeps the second one from being taken as hardware.
+
 ### CI checks changed in milestone 3 (`framework-windows-tests.py`)
 
 - The milestone 1-2 rule "default runs print no GPU line" is replaced by a
@@ -433,6 +467,29 @@ threads). GPU windows are captured as the desktop composed them
   loss by the reset status, switch its windows to software, release the swap
   chains, and draw software frames after the HWUI ones.
 
+### Measured: WARP against CPU drawing (run 48026068741)
+
+The same app runs (same scenario, same host, back to back), the app
+process's CPU time from its job (user + kernel, summed over the app's runs),
+the frames and their mean render time:
+
+| Host | App (runs) | CPU time, CPU drawing | CPU time, WARP | Frames CPU / WARP | Mean frame ms CPU / WARP | Peak working set MB CPU / WARP |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2022 | Markor (3) | 3,154 ms | 11,294 ms (3.6x) | 503 / 314 | 0.90 / 12.54 | 635 / 709 |
+| 2022 | KeePassDroid (3) | 2,170 ms | 7,013 ms (3.2x) | 511 / 457 | 0.80 / 8.39 | 622 / 708 |
+| 2022 | MetroVault, Compose (1) | 4,968 ms | 21,499 ms (4.3x) | 219 / 178 | 6.66 / 29.31 | 641 / 766 |
+| 2025 | Markor (3) | 5,123 ms | 19,231 ms (3.8x) | 507 / 296 | 0.74 / 11.81 | 638 / 712 |
+| 2025 | KeePassDroid (3) | 4,246 ms | 19,169 ms (4.5x) | 506 / 443 | 0.74 / 7.69 | 625 / 714 |
+| 2025 | MetroVault, Compose (1) | 5,906 ms | 20,109 ms (3.4x) | 188 / 154 | 8.31 / 28.72 | 645 / 754 |
+
+The fixture's window gate: 1.66 ms (2022) and 1.51 ms (2025) per software
+frame against 28.46 ms and 22.17 ms per HWUI frame on WARP. WARP costs 3.2
+to 4.5 times the CPU time, 4 to 16 times the frame time, fewer frames reach
+the window, and 70 to 125 MB more memory: it is a CPU rasterizer behind
+Direct3D, plus a readback and a second upload per frame. Automatic selection
+therefore never picks WARP; `warp` stays the tests' switch, because it runs
+the whole GPU path where no GPU exists.
+
 ### Owner PC script
 
 `scripts/owner/owner-gpu-auto.ps1` (in the owner bundle with ANGLE and
@@ -453,8 +510,18 @@ driver versions. No user name, computer name, path or app data.
   (`EGL_ANGLE_d3d_texture_client_buffer`).
 - Zero-copy presentation: frames go GPU → CPU (readback) → GPU (presenter);
   rendering into a D3D11 texture the presenter samples removes both copies.
+- A hardware adapter: the automatic path (selection by LUID, self-check,
+  HWUI on that adapter, device loss detected by the GPU itself) has run in CI
+  only with WARP standing in. The owner's PC (Intel Iris Xe) runs
+  `owner-gpu-auto.ps1`; until its report shows `ANDRODOS_GPU_SELECT=hardware`
+  with matching self-check and HWUI frames, hardware drawing is unproven.
+  A real device removal (driver reset) is simulated with
+  `GL_CHROMIUM_lose_context`, not produced.
+- On a hardware adapter, whether the GPU path is faster than CPU drawing
+  for these apps (the readback and second upload per frame stay until
+  zero-copy presentation); if the owner's report shows it slower, the
+  selection should prefer the CPU (one condition in `gpu_select.cpp`).
 - Partial updates (buffer age, swap with damage regions), the persistent
-  shader cache, HardwareBitmapUploader, a hardware GPU run on a real adapter.
-- Real third-party APKs under `ANDRODOS_GPU` (the app probes run on the CPU
-  path), dialogs and popups drawn by HWUI in an app, and GPU resource trims
-  while running.
+  shader cache, HardwareBitmapUploader, GPU resource trims while running.
+- The deny list holds only Microsoft's software and virtual adapters; known
+  bad drivers are to be added from reports.

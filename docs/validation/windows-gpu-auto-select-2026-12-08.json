@@ -1,0 +1,1468 @@
+{
+ "run": "https://github.com/4pdara/androdos/actions/runs/48026068741",
+ "compiler_gate_run": "https://github.com/4pdara/androdos/actions/runs/48032895460",
+ "qualification_commit": "2097305",
+ "branch": "ccr-c55602af-jrd5ji-a5-auto",
+ "overall_run_conclusion": "success",
+ "probes": [
+  "framework_probe",
+  "resource_probe",
+  "graphics_probe",
+  "hwui_probe",
+  "canvas_probe",
+  "image_probe",
+  "system_font_probe",
+  "font_probe",
+  "app_probe"
+ ],
+ "scope": "A5 milestone 3: every app process selects its renderer inside the AppContainer (art/framework/windows/gpu_select.cpp). With ANDRODOS_GPU unset the first hardware Direct3D 11 adapter (not software, not remote, not on the deny list, feature level 11_0 or higher) is self-checked through ANGLE by its LUID and used only if the check passes; every failure selects CPU drawing. ANDRODOS_GPU=0|1|warp stay as test switches. A lost device (GL reset status, D3D removed device) switches every window to software drawing and GDI presentation; the app continues. Real apps (Markor, KeePassDroid, MetroVault) run a GPU pass with ANDRODOS_GPU=warp with all their checks. Hosted runners have no GPU: the hardware path is exercised only up to adapter enumeration; WARP stands in for the self-check and device-loss tests.",
+ "test_changes": {
+  "replaced": "default runs printed no GPU line (milestones 1-2)",
+  "by": "every default app process prints exactly one ANDRODOS_GPU_SELECT=cpu reason=no-hardware-adapter adapter=none (WARP skipped as software, nothing skipped for another reason), runs no GPU code, and ANDRODOS_FRAME_STATS shows software frames only (hwui=0, GDI)",
+  "added": [
+   "ANDRODOS_GPU=0 selects the CPU without enumerating adapters",
+   "explicit warp runs must say ANDRODOS_GPU_SELECT=warp reason=forced and draw every frame of the run with HWUI",
+   "ANDRODOS_GPU_TEST=self-check-fail: the three fixture product runs with every check; the self-check comparison fails (interiors=0), CPU selected (self-check-mismatch), software frames only",
+   "ANDRODOS_GPU_TEST=device-lost with ANDRODOS_GPU=warp: the three fixture product runs with every check; loss found by the reset status, windows switched to software, swap chains released, frames HWUI then software, the windows show the same pixels as the CPU runs",
+   "GPU pass of every real app (ANDRODOS_GPU=warp) with all of the app's checks, software=0, renderer_threads=1"
+  ]
+ },
+ "warp_decision": "automatic selection never picks WARP: in the same app runs WARP used 3.2-4.5x the CPU time, 4-16x the mean frame time, delivered fewer frames and 70-125 MB more working set (see hosts.*.apps)",
+ "hosts": {
+  "windows-2022": {
+   "framework_report_passed": true,
+   "app_report_passed": true,
+   "default_component_selection": "ANDRODOS_GPU_SELECT=cpu reason=no-hardware-adapter skipped=[Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:deny-list-microsoft-software-or-virtual; Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software] adapter=none",
+   "explicit_warp_selection": "ANDRODOS_GPU_SELECT=warp reason=forced adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xb100",
+   "gpu_off_selection": "ANDRODOS_GPU_SELECT=cpu reason=forced-cpu adapter=none",
+   "default_window_frames": {
+    "software": 18,
+    "hwui": 0,
+    "renderer": "software",
+    "presenter": "gdi",
+    "software_ms": {
+     "avg": 1.66,
+     "p50": 1.19,
+     "p95": 2.39,
+     "max": 8.06,
+     "n": 18.0
+    },
+    "hwui_ms": null
+   },
+   "gpu_window_frames": {
+    "software": 0,
+    "hwui": 17,
+    "renderer": "hwui",
+    "presenter": "egl",
+    "software_ms": null,
+    "hwui_ms": {
+     "avg": 28.46,
+     "p50": 7.94,
+     "p95": 68.86,
+     "max": 204.35,
+     "n": 17.0
+    }
+   },
+   "gpu_window_first_frame_outside_regions": {
+    "pixels": 893200,
+    "differing": 99,
+    "over_8": 0,
+    "exact": 893101,
+    "within_8": 893200
+   },
+   "fixture_product_runs_default": [
+    {
+     "run": 1,
+     "select": [
+      "ANDRODOS_GPU_SELECT=cpu reason=no-hardware-adapter skipped=[Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:deny-list-microsoft-software-or-virtual; Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software] adapter=none"
+     ],
+     "frames": {
+      "software": 74,
+      "hwui": 0,
+      "renderer": "software",
+      "presenter": "gdi",
+      "software_ms": {
+       "avg": 0.58,
+       "p50": 0.42,
+       "p95": 1.04,
+       "max": 3.48,
+       "n": 74.0
+      },
+      "hwui_ms": null
+     },
+     "lost": [],
+     "cpu_ms": 717,
+     "start": "23a254d532d2",
+     "after": "1d645cd1f4ca"
+    },
+    {
+     "run": 2,
+     "select": [
+      "ANDRODOS_GPU_SELECT=cpu reason=no-hardware-adapter skipped=[Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:deny-list-microsoft-software-or-virtual; Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software] adapter=none"
+     ],
+     "frames": {
+      "software": 77,
+      "hwui": 0,
+      "renderer": "software",
+      "presenter": "gdi",
+      "software_ms": {
+       "avg": 0.49,
+       "p50": 0.37,
+       "p95": 1.06,
+       "max": 3.34,
+       "n": 77.0
+      },
+      "hwui_ms": null
+     },
+     "lost": [],
+     "cpu_ms": 749,
+     "start": "1d645cd1f4ca",
+     "after": "8246040aadad"
+    },
+    {
+     "run": 3,
+     "select": [
+      "ANDRODOS_GPU_SELECT=cpu reason=no-hardware-adapter skipped=[Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:deny-list-microsoft-software-or-virtual; Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software] adapter=none"
+     ],
+     "frames": {
+      "software": 55,
+      "hwui": 0,
+      "renderer": "software",
+      "presenter": "gdi",
+      "software_ms": {
+       "avg": 0.64,
+       "p50": 0.41,
+       "p95": 1.21,
+       "max": 3.64,
+       "n": 55.0
+      },
+      "hwui_ms": null
+     },
+     "lost": [],
+     "cpu_ms": 593,
+     "start": "8246040aadad",
+     "after": "117171a66468"
+    }
+   ],
+   "fixture_product_runs_self_check_fail": [
+    {
+     "run": 1,
+     "select": [
+      "ANDRODOS_GPU_SELECT=cpu reason=self-check-mismatch test=self-check-fail skipped=[Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:deny-list-microsoft-software-or-virtual; Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software] adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xb100 (test candidate)"
+     ],
+     "frames": {
+      "software": 73,
+      "hwui": 0,
+      "renderer": "software",
+      "presenter": "gdi",
+      "software_ms": {
+       "avg": 0.46,
+       "p50": 0.37,
+       "p95": 0.94,
+       "max": 1.76,
+       "n": 73.0
+      },
+      "hwui_ms": null
+     },
+     "lost": [
+      "ANDRODOS_GPU_COMPARE=pixels=65536 identical=63553 within2=63628 over8=1713 max=200 interiors=0 raw_gl=1"
+     ],
+     "cpu_ms": 999,
+     "start": "23a254d532d2",
+     "after": "1d645cd1f4ca"
+    },
+    {
+     "run": 2,
+     "select": [
+      "ANDRODOS_GPU_SELECT=cpu reason=self-check-mismatch test=self-check-fail skipped=[Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:deny-list-microsoft-software-or-virtual; Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software] adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xb100 (test candidate)"
+     ],
+     "frames": {
+      "software": 77,
+      "hwui": 0,
+      "renderer": "software",
+      "presenter": "gdi",
+      "software_ms": {
+       "avg": 0.55,
+       "p50": 0.42,
+       "p95": 1.17,
+       "max": 1.71,
+       "n": 77.0
+      },
+      "hwui_ms": null
+     },
+     "lost": [
+      "ANDRODOS_GPU_COMPARE=pixels=65536 identical=63553 within2=63628 over8=1713 max=200 interiors=0 raw_gl=1"
+     ],
+     "cpu_ms": 983,
+     "start": "1d645cd1f4ca",
+     "after": "8246040aadad"
+    },
+    {
+     "run": 3,
+     "select": [
+      "ANDRODOS_GPU_SELECT=cpu reason=self-check-mismatch test=self-check-fail skipped=[Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:deny-list-microsoft-software-or-virtual; Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software] adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xb100 (test candidate)"
+     ],
+     "frames": {
+      "software": 77,
+      "hwui": 0,
+      "renderer": "software",
+      "presenter": "gdi",
+      "software_ms": {
+       "avg": 0.51,
+       "p50": 0.4,
+       "p95": 1.04,
+       "max": 2.29,
+       "n": 77.0
+      },
+      "hwui_ms": null
+     },
+     "lost": [
+      "ANDRODOS_GPU_COMPARE=pixels=65536 identical=63553 within2=63628 over8=1713 max=200 interiors=0 raw_gl=1"
+     ],
+     "cpu_ms": 983,
+     "start": "8246040aadad",
+     "after": "117171a66468"
+    }
+   ],
+   "fixture_product_runs_device_lost": [
+    {
+     "run": 1,
+     "select": [
+      "ANDRODOS_GPU_SELECT=warp reason=forced adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xb100"
+     ],
+     "frames": {
+      "software": 70,
+      "hwui": 1,
+      "renderer": "hwui",
+      "presenter": "lost-gdi",
+      "software_ms": {
+       "avg": 0.48,
+       "p50": 0.39,
+       "p95": 0.96,
+       "max": 1.52,
+       "n": 70.0
+      },
+      "hwui_ms": {
+       "avg": 183.39,
+       "p50": 183.39,
+       "p95": 183.39,
+       "max": 183.39,
+       "n": 1.0
+      }
+     },
+     "lost": [
+      "ANDRODOS_GPU_COMPARE=pixels=65536 identical=64353 within2=64428 over8=913 max=79 interiors=1 raw_gl=1",
+      "ANDRODOS_GPU_LOST source=hwui signal=reset-status action=cpu-drawing adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xb100",
+      "ANDRODOS_GPU_PRESENTER_LOST=windows-released 1 signal=reset-status",
+      "ANDRODOS_GPU_LOST_JAVA=renderer-disabled signal=reset-status",
+      "ANDRODOS_GPU_LOST_FALLBACK=software-requested",
+      "ANDRODOS_GPU_LOST_SOFTWARE=windows=1"
+     ],
+     "cpu_ms": 1233,
+     "start": "23a254d532d2",
+     "after": "1d645cd1f4ca"
+    },
+    {
+     "run": 2,
+     "select": [
+      "ANDRODOS_GPU_SELECT=warp reason=forced adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xb100"
+     ],
+     "frames": {
+      "software": 75,
+      "hwui": 1,
+      "renderer": "hwui",
+      "presenter": "lost-gdi",
+      "software_ms": {
+       "avg": 0.5,
+       "p50": 0.39,
+       "p95": 1.01,
+       "max": 1.35,
+       "n": 75.0
+      },
+      "hwui_ms": {
+       "avg": 175.4,
+       "p50": 175.4,
+       "p95": 175.4,
+       "max": 175.4,
+       "n": 1.0
+      }
+     },
+     "lost": [
+      "ANDRODOS_GPU_COMPARE=pixels=65536 identical=64353 within2=64428 over8=913 max=79 interiors=1 raw_gl=1",
+      "ANDRODOS_GPU_LOST source=hwui signal=reset-status action=cpu-drawing adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xb100",
+      "ANDRODOS_GPU_LOST_JAVA=renderer-disabled signal=reset-status",
+      "ANDRODOS_GPU_LOST_FALLBACK=software-requested",
+      "ANDRODOS_GPU_PRESENTER_LOST=windows-released 1 signal=reset-status",
+      "ANDRODOS_GPU_LOST_SOFTWARE=windows=1"
+     ],
+     "cpu_ms": 1265,
+     "start": "1d645cd1f4ca",
+     "after": "8246040aadad"
+    },
+    {
+     "run": 3,
+     "select": [
+      "ANDRODOS_GPU_SELECT=warp reason=forced adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xb100"
+     ],
+     "frames": {
+      "software": 74,
+      "hwui": 1,
+      "renderer": "hwui",
+      "presenter": "lost-gdi",
+      "software_ms": {
+       "avg": 0.47,
+       "p50": 0.36,
+       "p95": 1.02,
+       "max": 1.32,
+       "n": 74.0
+      },
+      "hwui_ms": {
+       "avg": 183.99,
+       "p50": 183.99,
+       "p95": 183.99,
+       "max": 183.99,
+       "n": 1.0
+      }
+     },
+     "lost": [
+      "ANDRODOS_GPU_COMPARE=pixels=65536 identical=64353 within2=64428 over8=913 max=79 interiors=1 raw_gl=1",
+      "ANDRODOS_GPU_LOST source=hwui signal=reset-status action=cpu-drawing adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xb100",
+      "ANDRODOS_GPU_LOST_JAVA=renderer-disabled signal=reset-status",
+      "ANDRODOS_GPU_LOST_FALLBACK=software-requested",
+      "ANDRODOS_GPU_PRESENTER_LOST=windows-released 1 signal=reset-status",
+      "ANDRODOS_GPU_LOST_SOFTWARE=windows=1"
+     ],
+     "cpu_ms": 983,
+     "start": "8246040aadad",
+     "after": "117171a66468"
+    }
+   ],
+   "apps": [
+    {
+     "app": "net.gsantner.markor",
+     "pass": "default (automatic selection)",
+     "passed": true,
+     "required": true,
+     "saved_data_checked": true,
+     "runs": [
+      {
+       "run": 1,
+       "passed": true,
+       "selection": "ANDRODOS_GPU_SELECT=cpu reason=no-hardware-adapter skipped=[Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:deny-list-microsoft-software-or-virtual; Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software] adapter=none",
+       "frames": {
+        "software": 407,
+        "hwui": 0,
+        "presenter": "gdi"
+       },
+       "frame_ms": {
+        "avg": 0.83,
+        "p50": 0.37,
+        "p95": 2.36,
+        "max": 7.11,
+        "n": 407.0
+       },
+       "cpu_ms": 1390,
+       "wall_ms": 95500,
+       "window_seconds": 2.6,
+       "peak_working_set_mb": 631.5,
+       "renderer_threads": 0,
+       "threads_left": 2,
+       "boot_image_loaded": true,
+       "jit_app_methods": 162
+      },
+      {
+       "run": 2,
+       "passed": true,
+       "selection": "ANDRODOS_GPU_SELECT=cpu reason=no-hardware-adapter skipped=[Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:deny-list-microsoft-software-or-virtual; Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software] adapter=none",
+       "frames": {
+        "software": 48,
+        "hwui": 0,
+        "presenter": "gdi"
+       },
+       "frame_ms": {
+        "avg": 1.23,
+        "p50": 1.3,
+        "p95": 2.56,
+        "max": 3.19,
+        "n": 48.0
+       },
+       "cpu_ms": 921,
+       "wall_ms": 58976,
+       "window_seconds": 2.3,
+       "peak_working_set_mb": 635.0,
+       "renderer_threads": 0,
+       "threads_left": 2,
+       "boot_image_loaded": true,
+       "jit_app_methods": 35
+      },
+      {
+       "run": 3,
+       "passed": true,
+       "selection": "ANDRODOS_GPU_SELECT=cpu reason=no-hardware-adapter skipped=[Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:deny-list-microsoft-software-or-virtual; Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software] adapter=none",
+       "frames": {
+        "software": 48,
+        "hwui": 0,
+        "presenter": "gdi"
+       },
+       "frame_ms": {
+        "avg": 1.2,
+        "p50": 1.38,
+        "p95": 2.75,
+        "max": 3.21,
+        "n": 48.0
+       },
+       "cpu_ms": 843,
+       "wall_ms": 58973,
+       "window_seconds": 2.3,
+       "peak_working_set_mb": 635.0,
+       "renderer_threads": 0,
+       "threads_left": 2,
+       "boot_image_loaded": true,
+       "jit_app_methods": 36
+      }
+     ]
+    },
+    {
+     "app": "net.gsantner.markor",
+     "pass": "GPU (ANDRODOS_GPU=warp)",
+     "passed": true,
+     "required": true,
+     "saved_data_checked": true,
+     "runs": [
+      {
+       "run": 1,
+       "passed": true,
+       "selection": "ANDRODOS_GPU_SELECT=warp reason=forced adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xb100",
+       "frames": {
+        "software": 0,
+        "hwui": 222,
+        "presenter": "egl"
+       },
+       "frame_ms": {
+        "avg": 13.87,
+        "p50": 5.97,
+        "p95": 62.93,
+        "max": 176.98,
+        "n": 222.0
+       },
+       "cpu_ms": 8624,
+       "wall_ms": 96134,
+       "window_seconds": 2.8,
+       "peak_working_set_mb": 696.3,
+       "renderer_threads": 1,
+       "threads_left": 2,
+       "boot_image_loaded": true,
+       "jit_app_methods": 151
+      },
+      {
+       "run": 2,
+       "passed": true,
+       "selection": "ANDRODOS_GPU_SELECT=warp reason=forced adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xb100",
+       "frames": {
+        "software": 0,
+        "hwui": 46,
+        "presenter": "egl"
+       },
+       "frame_ms": {
+        "avg": 8.96,
+        "p50": 7.17,
+        "p95": 13.54,
+        "max": 87.69,
+        "n": 46.0
+       },
+       "cpu_ms": 1374,
+       "wall_ms": 59473,
+       "window_seconds": 2.8,
+       "peak_working_set_mb": 708.3,
+       "renderer_threads": 1,
+       "threads_left": 2,
+       "boot_image_loaded": true,
+       "jit_app_methods": 36
+      },
+      {
+       "run": 3,
+       "passed": true,
+       "selection": "ANDRODOS_GPU_SELECT=warp reason=forced adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xb100",
+       "frames": {
+        "software": 0,
+        "hwui": 46,
+        "presenter": "egl"
+       },
+       "frame_ms": {
+        "avg": 9.7,
+        "p50": 7.25,
+        "p95": 20.79,
+        "max": 91.47,
+        "n": 46.0
+       },
+       "cpu_ms": 1296,
+       "wall_ms": 69538,
+       "window_seconds": 2.8,
+       "peak_working_set_mb": 708.5,
+       "renderer_threads": 1,
+       "threads_left": 1,
+       "boot_image_loaded": true,
+       "jit_app_methods": 36
+      }
+     ]
+    },
+    {
+     "app": "com.android.keepass",
+     "pass": "default (automatic selection)",
+     "passed": true,
+     "required": true,
+     "saved_data_checked": true,
+     "runs": [
+      {
+       "run": 1,
+       "passed": true,
+       "selection": "ANDRODOS_GPU_SELECT=cpu reason=no-hardware-adapter skipped=[Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:deny-list-microsoft-software-or-virtual; Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software] adapter=none",
+       "frames": {
+        "software": 252,
+        "hwui": 0,
+        "presenter": "gdi"
+       },
+       "frame_ms": {
+        "avg": 0.66,
+        "p50": 0.31,
+        "p95": 2.2,
+        "max": 3.34,
+        "n": 252.0
+       },
+       "cpu_ms": 968,
+       "wall_ms": 162211,
+       "window_seconds": 2.1,
+       "peak_working_set_mb": 622.3,
+       "renderer_threads": 0,
+       "threads_left": 1,
+       "boot_image_loaded": true,
+       "jit_app_methods": 31
+      },
+      {
+       "run": 2,
+       "passed": true,
+       "selection": "ANDRODOS_GPU_SELECT=cpu reason=no-hardware-adapter skipped=[Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:deny-list-microsoft-software-or-virtual; Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software] adapter=none",
+       "frames": {
+        "software": 167,
+        "hwui": 0,
+        "presenter": "gdi"
+       },
+       "frame_ms": {
+        "avg": 0.76,
+        "p50": 0.3,
+        "p95": 3.59,
+        "max": 4.43,
+        "n": 167.0
+       },
+       "cpu_ms": 593,
+       "wall_ms": 89985,
+       "window_seconds": 2.3,
+       "peak_working_set_mb": 249.5,
+       "renderer_threads": 0,
+       "threads_left": 1,
+       "boot_image_loaded": true,
+       "jit_app_methods": 18
+      },
+      {
+       "run": 3,
+       "passed": true,
+       "selection": "ANDRODOS_GPU_SELECT=cpu reason=no-hardware-adapter skipped=[Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:deny-list-microsoft-software-or-virtual; Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software] adapter=none",
+       "frames": {
+        "software": 92,
+        "hwui": 0,
+        "presenter": "gdi"
+       },
+       "frame_ms": {
+        "avg": 1.28,
+        "p50": 0.86,
+        "p95": 4.09,
+        "max": 4.63,
+        "n": 92.0
+       },
+       "cpu_ms": 609,
+       "wall_ms": 91044,
+       "window_seconds": 2.3,
+       "peak_working_set_mb": 259.7,
+       "renderer_threads": 0,
+       "threads_left": 1,
+       "boot_image_loaded": true,
+       "jit_app_methods": 23
+      }
+     ]
+    },
+    {
+     "app": "com.android.keepass",
+     "pass": "GPU (ANDRODOS_GPU=warp)",
+     "passed": true,
+     "required": true,
+     "saved_data_checked": true,
+     "runs": [
+      {
+       "run": 1,
+       "passed": true,
+       "selection": "ANDRODOS_GPU_SELECT=warp reason=forced adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xb100",
+       "frames": {
+        "software": 0,
+        "hwui": 246,
+        "presenter": "egl"
+       },
+       "frame_ms": {
+        "avg": 7.49,
+        "p50": 4.64,
+        "p95": 13.14,
+        "max": 184.71,
+        "n": 246.0
+       },
+       "cpu_ms": 3281,
+       "wall_ms": 163192,
+       "window_seconds": 2.3,
+       "peak_working_set_mb": 707.8,
+       "renderer_threads": 1,
+       "threads_left": 1,
+       "boot_image_loaded": true,
+       "jit_app_methods": 31
+      },
+      {
+       "run": 2,
+       "passed": true,
+       "selection": "ANDRODOS_GPU_SELECT=warp reason=forced adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xb100",
+       "frames": {
+        "software": 0,
+        "hwui": 124,
+        "presenter": "egl"
+       },
+       "frame_ms": {
+        "avg": 8.12,
+        "p50": 2.88,
+        "p95": 10.03,
+        "max": 186.37,
+        "n": 124.0
+       },
+       "cpu_ms": 1811,
+       "wall_ms": 90356,
+       "window_seconds": 2.3,
+       "peak_working_set_mb": 367.3,
+       "renderer_threads": 1,
+       "threads_left": 1,
+       "boot_image_loaded": true,
+       "jit_app_methods": 16
+      },
+      {
+       "run": 3,
+       "passed": true,
+       "selection": "ANDRODOS_GPU_SELECT=warp reason=forced adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xb100",
+       "frames": {
+        "software": 0,
+        "hwui": 87,
+        "presenter": "egl"
+       },
+       "frame_ms": {
+        "avg": 11.3,
+        "p50": 5.75,
+        "p95": 28.55,
+        "max": 183.75,
+        "n": 87.0
+       },
+       "cpu_ms": 1921,
+       "wall_ms": 91380,
+       "window_seconds": 2.3,
+       "peak_working_set_mb": 381.5,
+       "renderer_threads": 1,
+       "threads_left": 1,
+       "boot_image_loaded": true,
+       "jit_app_methods": 23
+      }
+     ]
+    },
+    {
+     "app": "com.gorunjinian.metrovault",
+     "pass": "default (automatic selection)",
+     "passed": true,
+     "required": false,
+     "saved_data_checked": true,
+     "runs": [
+      {
+       "run": 1,
+       "passed": true,
+       "selection": "ANDRODOS_GPU_SELECT=cpu reason=no-hardware-adapter skipped=[Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:deny-list-microsoft-software-or-virtual; Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software] adapter=none",
+       "frames": {
+        "software": 219,
+        "hwui": 0,
+        "presenter": "gdi"
+       },
+       "frame_ms": {
+        "avg": 6.66,
+        "p50": 4.99,
+        "p95": 10.18,
+        "max": 142.85,
+        "n": 219.0
+       },
+       "cpu_ms": 4968,
+       "wall_ms": 72128,
+       "window_seconds": 2.3,
+       "peak_working_set_mb": 641.3,
+       "renderer_threads": 0,
+       "threads_left": 0,
+       "boot_image_loaded": true,
+       "jit_app_methods": 919
+      }
+     ]
+    },
+    {
+     "app": "com.gorunjinian.metrovault",
+     "pass": "GPU (ANDRODOS_GPU=warp)",
+     "passed": true,
+     "required": false,
+     "saved_data_checked": true,
+     "runs": [
+      {
+       "run": 1,
+       "passed": true,
+       "selection": "ANDRODOS_GPU_SELECT=warp reason=forced adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xb100",
+       "frames": {
+        "software": 0,
+        "hwui": 178,
+        "presenter": "egl"
+       },
+       "frame_ms": {
+        "avg": 29.31,
+        "p50": 28.54,
+        "p95": 33.21,
+        "max": 198.94,
+        "n": 178.0
+       },
+       "cpu_ms": 21499,
+       "wall_ms": 73068,
+       "window_seconds": 2.8,
+       "peak_working_set_mb": 765.8,
+       "renderer_threads": 1,
+       "threads_left": 0,
+       "boot_image_loaded": true,
+       "jit_app_methods": 771
+      }
+     ]
+    }
+   ]
+  },
+  "windows-2025": {
+   "framework_report_passed": true,
+   "app_report_passed": true,
+   "default_component_selection": "ANDRODOS_GPU_SELECT=cpu reason=no-hardware-adapter skipped=[Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:deny-list-microsoft-software-or-virtual; Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software] adapter=none",
+   "explicit_warp_selection": "ANDRODOS_GPU_SELECT=warp reason=forced adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xc100",
+   "gpu_off_selection": "ANDRODOS_GPU_SELECT=cpu reason=forced-cpu adapter=none",
+   "default_window_frames": {
+    "software": 15,
+    "hwui": 0,
+    "renderer": "software",
+    "presenter": "gdi",
+    "software_ms": {
+     "avg": 1.51,
+     "p50": 1.1,
+     "p95": 2.9,
+     "max": 5.36,
+     "n": 15.0
+    },
+    "hwui_ms": null
+   },
+   "gpu_window_frames": {
+    "software": 0,
+    "hwui": 19,
+    "renderer": "hwui",
+    "presenter": "egl",
+    "software_ms": null,
+    "hwui_ms": {
+     "avg": 22.17,
+     "p50": 7.99,
+     "p95": 53.67,
+     "max": 134.55,
+     "n": 19.0
+    }
+   },
+   "gpu_window_first_frame_outside_regions": {
+    "pixels": 893200,
+    "differing": 99,
+    "over_8": 0,
+    "exact": 893101,
+    "within_8": 893200
+   },
+   "fixture_product_runs_default": [
+    {
+     "run": 1,
+     "select": [
+      "ANDRODOS_GPU_SELECT=cpu reason=no-hardware-adapter skipped=[Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:deny-list-microsoft-software-or-virtual; Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software] adapter=none"
+     ],
+     "frames": {
+      "software": 75,
+      "hwui": 0,
+      "renderer": "software",
+      "presenter": "gdi",
+      "software_ms": {
+       "avg": 0.39,
+       "p50": 0.26,
+       "p95": 1.05,
+       "max": 2.87,
+       "n": 75.0
+      },
+      "hwui_ms": null
+     },
+     "lost": [],
+     "cpu_ms": 1015,
+     "start": "23a254d532d2",
+     "after": "1d645cd1f4ca"
+    },
+    {
+     "run": 2,
+     "select": [
+      "ANDRODOS_GPU_SELECT=cpu reason=no-hardware-adapter skipped=[Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:deny-list-microsoft-software-or-virtual; Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software] adapter=none"
+     ],
+     "frames": {
+      "software": 75,
+      "hwui": 0,
+      "renderer": "software",
+      "presenter": "gdi",
+      "software_ms": {
+       "avg": 0.44,
+       "p50": 0.3,
+       "p95": 1.24,
+       "max": 4.18,
+       "n": 75.0
+      },
+      "hwui_ms": null
+     },
+     "lost": [],
+     "cpu_ms": 843,
+     "start": "1d645cd1f4ca",
+     "after": "8246040aadad"
+    },
+    {
+     "run": 3,
+     "select": [
+      "ANDRODOS_GPU_SELECT=cpu reason=no-hardware-adapter skipped=[Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:deny-list-microsoft-software-or-virtual; Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software] adapter=none"
+     ],
+     "frames": {
+      "software": 77,
+      "hwui": 0,
+      "renderer": "software",
+      "presenter": "gdi",
+      "software_ms": {
+       "avg": 0.42,
+       "p50": 0.29,
+       "p95": 1.18,
+       "max": 2.66,
+       "n": 77.0
+      },
+      "hwui_ms": null
+     },
+     "lost": [],
+     "cpu_ms": 1030,
+     "start": "8246040aadad",
+     "after": "117171a66468"
+    }
+   ],
+   "fixture_product_runs_self_check_fail": [
+    {
+     "run": 1,
+     "select": [
+      "ANDRODOS_GPU_SELECT=cpu reason=self-check-mismatch test=self-check-fail skipped=[Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:deny-list-microsoft-software-or-virtual; Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software] adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xc100 (test candidate)"
+     ],
+     "frames": {
+      "software": 79,
+      "hwui": 0,
+      "renderer": "software",
+      "presenter": "gdi",
+      "software_ms": {
+       "avg": 0.36,
+       "p50": 0.27,
+       "p95": 1.15,
+       "max": 1.63,
+       "n": 79.0
+      },
+      "hwui_ms": null
+     },
+     "lost": [
+      "ANDRODOS_GPU_COMPARE=pixels=65536 identical=63553 within2=63628 over8=1713 max=200 interiors=0 raw_gl=1"
+     ],
+     "cpu_ms": 1030,
+     "start": "23a254d532d2",
+     "after": "1d645cd1f4ca"
+    },
+    {
+     "run": 2,
+     "select": [
+      "ANDRODOS_GPU_SELECT=cpu reason=self-check-mismatch test=self-check-fail skipped=[Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:deny-list-microsoft-software-or-virtual; Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software] adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xc100 (test candidate)"
+     ],
+     "frames": {
+      "software": 78,
+      "hwui": 0,
+      "renderer": "software",
+      "presenter": "gdi",
+      "software_ms": {
+       "avg": 0.4,
+       "p50": 0.3,
+       "p95": 1.26,
+       "max": 1.7,
+       "n": 78.0
+      },
+      "hwui_ms": null
+     },
+     "lost": [
+      "ANDRODOS_GPU_COMPARE=pixels=65536 identical=63553 within2=63628 over8=1713 max=200 interiors=0 raw_gl=1"
+     ],
+     "cpu_ms": 1156,
+     "start": "1d645cd1f4ca",
+     "after": "8246040aadad"
+    },
+    {
+     "run": 3,
+     "select": [
+      "ANDRODOS_GPU_SELECT=cpu reason=self-check-mismatch test=self-check-fail skipped=[Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:deny-list-microsoft-software-or-virtual; Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software] adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xc100 (test candidate)"
+     ],
+     "frames": {
+      "software": 77,
+      "hwui": 0,
+      "renderer": "software",
+      "presenter": "gdi",
+      "software_ms": {
+       "avg": 0.45,
+       "p50": 0.34,
+       "p95": 1.28,
+       "max": 2.53,
+       "n": 77.0
+      },
+      "hwui_ms": null
+     },
+     "lost": [
+      "ANDRODOS_GPU_COMPARE=pixels=65536 identical=63553 within2=63628 over8=1713 max=200 interiors=0 raw_gl=1"
+     ],
+     "cpu_ms": 1061,
+     "start": "8246040aadad",
+     "after": "117171a66468"
+    }
+   ],
+   "fixture_product_runs_device_lost": [
+    {
+     "run": 1,
+     "select": [
+      "ANDRODOS_GPU_SELECT=warp reason=forced adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xc100"
+     ],
+     "frames": {
+      "software": 72,
+      "hwui": 1,
+      "renderer": "hwui",
+      "presenter": "lost-gdi",
+      "software_ms": {
+       "avg": 0.36,
+       "p50": 0.28,
+       "p95": 0.57,
+       "max": 1.59,
+       "n": 72.0
+      },
+      "hwui_ms": {
+       "avg": 135.19,
+       "p50": 135.19,
+       "p95": 135.19,
+       "max": 135.19,
+       "n": 1.0
+      }
+     },
+     "lost": [
+      "ANDRODOS_GPU_COMPARE=pixels=65536 identical=64353 within2=64428 over8=913 max=79 interiors=1 raw_gl=1",
+      "ANDRODOS_GPU_LOST source=hwui signal=reset-status action=cpu-drawing adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xc100",
+      "ANDRODOS_GPU_LOST_JAVA=renderer-disabled signal=reset-status",
+      "ANDRODOS_GPU_LOST_FALLBACK=software-requested",
+      "ANDRODOS_GPU_PRESENTER_LOST=windows-released 1 signal=reset-status",
+      "ANDRODOS_GPU_LOST_SOFTWARE=windows=1"
+     ],
+     "cpu_ms": 1717,
+     "start": "23a254d532d2",
+     "after": "1d645cd1f4ca"
+    },
+    {
+     "run": 2,
+     "select": [
+      "ANDRODOS_GPU_SELECT=warp reason=forced adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xc100"
+     ],
+     "frames": {
+      "software": 74,
+      "hwui": 1,
+      "renderer": "hwui",
+      "presenter": "lost-gdi",
+      "software_ms": {
+       "avg": 0.4,
+       "p50": 0.32,
+       "p95": 0.52,
+       "max": 1.94,
+       "n": 74.0
+      },
+      "hwui_ms": {
+       "avg": 141.69,
+       "p50": 141.69,
+       "p95": 141.69,
+       "max": 141.69,
+       "n": 1.0
+      }
+     },
+     "lost": [
+      "ANDRODOS_GPU_COMPARE=pixels=65536 identical=64353 within2=64428 over8=913 max=79 interiors=1 raw_gl=1",
+      "ANDRODOS_GPU_LOST source=hwui signal=reset-status action=cpu-drawing adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xc100",
+      "ANDRODOS_GPU_LOST_JAVA=renderer-disabled signal=reset-status",
+      "ANDRODOS_GPU_PRESENTER_LOST=windows-released 1 signal=reset-status",
+      "ANDRODOS_GPU_LOST_FALLBACK=software-requested",
+      "ANDRODOS_GPU_LOST_SOFTWARE=windows=1"
+     ],
+     "cpu_ms": 1499,
+     "start": "1d645cd1f4ca",
+     "after": "8246040aadad"
+    },
+    {
+     "run": 3,
+     "select": [
+      "ANDRODOS_GPU_SELECT=warp reason=forced adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xc100"
+     ],
+     "frames": {
+      "software": 73,
+      "hwui": 1,
+      "renderer": "hwui",
+      "presenter": "lost-gdi",
+      "software_ms": {
+       "avg": 0.39,
+       "p50": 0.32,
+       "p95": 0.66,
+       "max": 1.59,
+       "n": 73.0
+      },
+      "hwui_ms": {
+       "avg": 142.67,
+       "p50": 142.67,
+       "p95": 142.67,
+       "max": 142.67,
+       "n": 1.0
+      }
+     },
+     "lost": [
+      "ANDRODOS_GPU_COMPARE=pixels=65536 identical=64353 within2=64428 over8=913 max=79 interiors=1 raw_gl=1",
+      "ANDRODOS_GPU_LOST source=hwui signal=reset-status action=cpu-drawing adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xc100",
+      "ANDRODOS_GPU_LOST_JAVA=renderer-disabled signal=reset-status",
+      "ANDRODOS_GPU_PRESENTER_LOST=windows-released 1 signal=reset-status",
+      "ANDRODOS_GPU_LOST_FALLBACK=software-requested",
+      "ANDRODOS_GPU_LOST_SOFTWARE=windows=1"
+     ],
+     "cpu_ms": 1452,
+     "start": "8246040aadad",
+     "after": "117171a66468"
+    }
+   ],
+   "apps": [
+    {
+     "app": "net.gsantner.markor",
+     "pass": "default (automatic selection)",
+     "passed": true,
+     "required": true,
+     "saved_data_checked": true,
+     "runs": [
+      {
+       "run": 1,
+       "passed": true,
+       "selection": "ANDRODOS_GPU_SELECT=cpu reason=no-hardware-adapter skipped=[Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:deny-list-microsoft-software-or-virtual; Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software] adapter=none",
+       "frames": {
+        "software": 409,
+        "hwui": 0,
+        "presenter": "gdi"
+       },
+       "frame_ms": {
+        "avg": 0.68,
+        "p50": 0.27,
+        "p95": 2.38,
+        "max": 5.37,
+        "n": 409.0
+       },
+       "cpu_ms": 2984,
+       "wall_ms": 95215,
+       "window_seconds": 2.6,
+       "peak_working_set_mb": 635.2,
+       "renderer_threads": 0,
+       "threads_left": 2,
+       "boot_image_loaded": true,
+       "jit_app_methods": 162
+      },
+      {
+       "run": 2,
+       "passed": true,
+       "selection": "ANDRODOS_GPU_SELECT=cpu reason=no-hardware-adapter skipped=[Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:deny-list-microsoft-software-or-virtual; Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software] adapter=none",
+       "frames": {
+        "software": 49,
+        "hwui": 0,
+        "presenter": "gdi"
+       },
+       "frame_ms": {
+        "avg": 1.07,
+        "p50": 0.76,
+        "p95": 2.81,
+        "max": 3.58,
+        "n": 49.0
+       },
+       "cpu_ms": 1062,
+       "wall_ms": 58809,
+       "window_seconds": 2.6,
+       "peak_working_set_mb": 638.3,
+       "renderer_threads": 0,
+       "threads_left": 2,
+       "boot_image_loaded": true,
+       "jit_app_methods": 36
+      },
+      {
+       "run": 3,
+       "passed": true,
+       "selection": "ANDRODOS_GPU_SELECT=cpu reason=no-hardware-adapter skipped=[Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:deny-list-microsoft-software-or-virtual; Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software] adapter=none",
+       "frames": {
+        "software": 49,
+        "hwui": 0,
+        "presenter": "gdi"
+       },
+       "frame_ms": {
+        "avg": 0.96,
+        "p50": 0.51,
+        "p95": 2.24,
+        "max": 2.96,
+        "n": 49.0
+       },
+       "cpu_ms": 1077,
+       "wall_ms": 59262,
+       "window_seconds": 3.1,
+       "peak_working_set_mb": 638.4,
+       "renderer_threads": 0,
+       "threads_left": 2,
+       "boot_image_loaded": true,
+       "jit_app_methods": 36
+      }
+     ]
+    },
+    {
+     "app": "net.gsantner.markor",
+     "pass": "GPU (ANDRODOS_GPU=warp)",
+     "passed": true,
+     "required": true,
+     "saved_data_checked": true,
+     "runs": [
+      {
+       "run": 1,
+       "passed": true,
+       "selection": "ANDRODOS_GPU_SELECT=warp reason=forced adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xc100",
+       "frames": {
+        "software": 0,
+        "hwui": 219,
+        "presenter": "egl"
+       },
+       "frame_ms": {
+        "avg": 12.7,
+        "p50": 6.2,
+        "p95": 51.05,
+        "max": 158.72,
+        "n": 219.0
+       },
+       "cpu_ms": 13796,
+       "wall_ms": 96117,
+       "window_seconds": 3.1,
+       "peak_working_set_mb": 698.0,
+       "renderer_threads": 1,
+       "threads_left": 2,
+       "boot_image_loaded": true,
+       "jit_app_methods": 152
+      },
+      {
+       "run": 2,
+       "passed": true,
+       "selection": "ANDRODOS_GPU_SELECT=warp reason=forced adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xc100",
+       "frames": {
+        "software": 0,
+        "hwui": 38,
+        "presenter": "egl"
+       },
+       "frame_ms": {
+        "avg": 9.34,
+        "p50": 6.52,
+        "p95": 17.9,
+        "max": 77.28,
+        "n": 38.0
+       },
+       "cpu_ms": 2593,
+       "wall_ms": 59390,
+       "window_seconds": 2.9,
+       "peak_working_set_mb": 711.7,
+       "renderer_threads": 1,
+       "threads_left": 2,
+       "boot_image_loaded": true,
+       "jit_app_methods": 36
+      },
+      {
+       "run": 3,
+       "passed": true,
+       "selection": "ANDRODOS_GPU_SELECT=warp reason=forced adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xc100",
+       "frames": {
+        "software": 0,
+        "hwui": 39,
+        "presenter": "egl"
+       },
+       "frame_ms": {
+        "avg": 9.2,
+        "p50": 6.68,
+        "p95": 15.11,
+        "max": 69.91,
+        "n": 39.0
+       },
+       "cpu_ms": 2842,
+       "wall_ms": 59211,
+       "window_seconds": 2.8,
+       "peak_working_set_mb": 711.2,
+       "renderer_threads": 1,
+       "threads_left": 2,
+       "boot_image_loaded": true,
+       "jit_app_methods": 36
+      }
+     ]
+    },
+    {
+     "app": "com.android.keepass",
+     "pass": "default (automatic selection)",
+     "passed": true,
+     "required": true,
+     "saved_data_checked": true,
+     "runs": [
+      {
+       "run": 1,
+       "passed": true,
+       "selection": "ANDRODOS_GPU_SELECT=cpu reason=no-hardware-adapter skipped=[Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:deny-list-microsoft-software-or-virtual; Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software] adapter=none",
+       "frames": {
+        "software": 248,
+        "hwui": 0,
+        "presenter": "gdi"
+       },
+       "frame_ms": {
+        "avg": 0.6,
+        "p50": 0.33,
+        "p95": 1.92,
+        "max": 3.46,
+        "n": 248.0
+       },
+       "cpu_ms": 2061,
+       "wall_ms": 162297,
+       "window_seconds": 2.3,
+       "peak_working_set_mb": 625.0,
+       "renderer_threads": 0,
+       "threads_left": 1,
+       "boot_image_loaded": true,
+       "jit_app_methods": 31
+      },
+      {
+       "run": 2,
+       "passed": true,
+       "selection": "ANDRODOS_GPU_SELECT=cpu reason=no-hardware-adapter skipped=[Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:deny-list-microsoft-software-or-virtual; Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software] adapter=none",
+       "frames": {
+        "software": 167,
+        "hwui": 0,
+        "presenter": "gdi"
+       },
+       "frame_ms": {
+        "avg": 0.73,
+        "p50": 0.33,
+        "p95": 2.83,
+        "max": 4.73,
+        "n": 167.0
+       },
+       "cpu_ms": 1155,
+       "wall_ms": 89700,
+       "window_seconds": 2.4,
+       "peak_working_set_mb": 252.2,
+       "renderer_threads": 0,
+       "threads_left": 1,
+       "boot_image_loaded": true,
+       "jit_app_methods": 18
+      },
+      {
+       "run": 3,
+       "passed": true,
+       "selection": "ANDRODOS_GPU_SELECT=cpu reason=no-hardware-adapter skipped=[Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:deny-list-microsoft-software-or-virtual; Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software] adapter=none",
+       "frames": {
+        "software": 91,
+        "hwui": 0,
+        "presenter": "gdi"
+       },
+       "frame_ms": {
+        "avg": 1.13,
+        "p50": 0.55,
+        "p95": 3.44,
+        "max": 4.46,
+        "n": 91.0
+       },
+       "cpu_ms": 1030,
+       "wall_ms": 90779,
+       "window_seconds": 2.6,
+       "peak_working_set_mb": 262.4,
+       "renderer_threads": 0,
+       "threads_left": 1,
+       "boot_image_loaded": true,
+       "jit_app_methods": 23
+      }
+     ]
+    },
+    {
+     "app": "com.android.keepass",
+     "pass": "GPU (ANDRODOS_GPU=warp)",
+     "passed": true,
+     "required": true,
+     "saved_data_checked": true,
+     "runs": [
+      {
+       "run": 1,
+       "passed": true,
+       "selection": "ANDRODOS_GPU_SELECT=warp reason=forced adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xc100",
+       "frames": {
+        "software": 0,
+        "hwui": 235,
+        "presenter": "egl"
+       },
+       "frame_ms": {
+        "avg": 7.02,
+        "p50": 4.6,
+        "p95": 15.46,
+        "max": 130.82,
+        "n": 235.0
+       },
+       "cpu_ms": 10327,
+       "wall_ms": 163401,
+       "window_seconds": 3.1,
+       "peak_working_set_mb": 714.1,
+       "renderer_threads": 1,
+       "threads_left": 1,
+       "boot_image_loaded": true,
+       "jit_app_methods": 31
+      },
+      {
+       "run": 2,
+       "passed": true,
+       "selection": "ANDRODOS_GPU_SELECT=warp reason=forced adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xc100",
+       "frames": {
+        "software": 0,
+        "hwui": 123,
+        "presenter": "egl"
+       },
+       "frame_ms": {
+        "avg": 7.29,
+        "p50": 3.32,
+        "p95": 21.04,
+        "max": 136.53,
+        "n": 123.0
+       },
+       "cpu_ms": 4874,
+       "wall_ms": 90265,
+       "window_seconds": 2.9,
+       "peak_working_set_mb": 362.5,
+       "renderer_threads": 1,
+       "threads_left": 1,
+       "boot_image_loaded": true,
+       "jit_app_methods": 16
+      },
+      {
+       "run": 3,
+       "passed": true,
+       "selection": "ANDRODOS_GPU_SELECT=warp reason=forced adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xc100",
+       "frames": {
+        "software": 0,
+        "hwui": 85,
+        "presenter": "egl"
+       },
+       "frame_ms": {
+        "avg": 10.1,
+        "p50": 5.93,
+        "p95": 30.74,
+        "max": 131.79,
+        "n": 85.0
+       },
+       "cpu_ms": 3968,
+       "wall_ms": 91724,
+       "window_seconds": 3.1,
+       "peak_working_set_mb": 387.3,
+       "renderer_threads": 1,
+       "threads_left": 1,
+       "boot_image_loaded": true,
+       "jit_app_methods": 22
+      }
+     ]
+    },
+    {
+     "app": "com.gorunjinian.metrovault",
+     "pass": "default (automatic selection)",
+     "passed": true,
+     "required": false,
+     "saved_data_checked": true,
+     "runs": [
+      {
+       "run": 1,
+       "passed": true,
+       "selection": "ANDRODOS_GPU_SELECT=cpu reason=no-hardware-adapter skipped=[Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:deny-list-microsoft-software-or-virtual; Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software] adapter=none",
+       "frames": {
+        "software": 188,
+        "hwui": 0,
+        "presenter": "gdi"
+       },
+       "frame_ms": {
+        "avg": 8.31,
+        "p50": 4.48,
+        "p95": 11.5,
+        "max": 164.69,
+        "n": 188.0
+       },
+       "cpu_ms": 5906,
+       "wall_ms": 72239,
+       "window_seconds": 2.3,
+       "peak_working_set_mb": 645.0,
+       "renderer_threads": 0,
+       "threads_left": 0,
+       "boot_image_loaded": true,
+       "jit_app_methods": 914
+      }
+     ]
+    },
+    {
+     "app": "com.gorunjinian.metrovault",
+     "pass": "GPU (ANDRODOS_GPU=warp)",
+     "passed": true,
+     "required": false,
+     "saved_data_checked": true,
+     "runs": [
+      {
+       "run": 1,
+       "passed": true,
+       "selection": "ANDRODOS_GPU_SELECT=warp reason=forced adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xc100",
+       "frames": {
+        "software": 0,
+        "hwui": 154,
+        "presenter": "egl"
+       },
+       "frame_ms": {
+        "avg": 28.72,
+        "p50": 27.27,
+        "p95": 46.57,
+        "max": 131.1,
+        "n": 154.0
+       },
+       "cpu_ms": 20109,
+       "wall_ms": 72831,
+       "window_seconds": 2.6,
+       "peak_working_set_mb": 753.7,
+       "renderer_threads": 1,
+       "threads_left": 0,
+       "boot_image_loaded": true,
+       "jit_app_methods": 754
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "not_done": [
+  "no hardware adapter has run the automatic path (owner PC script scripts/owner/owner-gpu-auto.ps1 pending)",
+  "device removal is simulated with GL_CHROMIUM_lose_context, not produced by a driver reset",
+  "WebView/TextureView, zero-copy presentation, partial updates, shader cache (unchanged from milestone 2)"
+ ]
+}

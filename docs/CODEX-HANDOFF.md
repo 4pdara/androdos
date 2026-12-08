@@ -238,6 +238,28 @@ setup. Do not reopen the direction without the owner.
   Found in the owner PC logs. Product runs now fail on `performReceive raw`,
   `IntentReceiverLeaked`, or a missing ANDRODOS_CLOCKS/ANDRODOS_FIRST_FRAME
   line (owner follow-ups verified in run 47816324908).
+- **A5 milestone 3: automatic GPU selection, CPU fallback, real apps on the
+  GPU path** (draft for merge; agent branch -a5-auto, head 2097305; run
+  48026068741 all nine probes and compiler gate 48032895460, both hosts;
+  `docs/validation/windows-gpu-auto-select-2026-12-08.json`,
+  `art/framework/GPU-HOST.md` "Milestone 3"): every app process selects its
+  renderer inside the AppContainer (`gpu_select.cpp`): with ANDRODOS_GPU
+  unset, the first hardware D3D11 adapter (not software/remote, not on the
+  deny list, FL 11_0+) is self-checked through ANGLE by its LUID and used only
+  if the check passes; any failure draws on the CPU. One line:
+  `ANDRODOS_GPU_SELECT=hardware|warp|cpu reason=... adapter=...`;
+  ANDRODOS_GPU=0|1|warp stay. A lost device (reset status on robust contexts,
+  D3D removed device) switches every window to software and GDI; the app
+  continues. Tests: default runs must prove the fallback (cpu,
+  no-hardware-adapter, software frames only) instead of printing no GPU
+  line; fixture product runs repeated with a failing self-check and with a
+  lost device (test-only ANDRODOS_GPU_TEST), all checks; Markor,
+  KeePassDroid and MetroVault (Compose) pass a GPU (WARP) pass with all
+  their checks and software=0 (fix: host document picker hardware
+  accelerated). WARP vs CPU: 3.2-4.5x CPU time, 4-16x frame time, so auto
+  never picks WARP. Owner script `scripts/owner/owner-gpu-auto.ps1` (in the
+  owner bundle with ANGLE and Markor). Not yet: a hardware adapter (owner's
+  Iris Xe report), a real driver reset, zero-copy, WebView/TextureView.
 - **A5 M2 + A6 M-c + media together on the main branch** (c20a987; runs
   48003862799 all nine probes and 48003865953 compiler gate, both hosts
   green): HWUI GL pipeline frames (software=0) and the region pixel gate
