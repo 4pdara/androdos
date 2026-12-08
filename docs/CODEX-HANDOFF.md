@@ -127,6 +127,11 @@ approved this rule:
   runtime). Details and the syscall table: `art/windows/NDK-HOST.md`
   ("Original libc.so"); evidence:
   `docs/validation/windows-original-libc-2026-12-08.json`.
+  Merged head 19112a8 verified on both hosts: full gate run 48133433324
+  (attempt 2; attempt 1 stopped in the build on an HTTP 503 from the AOSP
+  source server), compiler 48133437697, libc probe 48133443263; the
+  reviewer read both hosts' reports (9/9 fixture runs over the original
+  libc, Markor, KeePassDroid and MetroVault in CPU and GPU mode).
 - **WebView milestone 0 (merged; spike evidence checked by the reviewer from both hosts; owner decided 8 December 2026, see below): architecture and AppContainer
   spike** (branch -webview; runs 48039918719 at affce34 and 48041285406 at
   e381aa4, both hosts green; `art/framework/WEBVIEW-HOST.md`,
