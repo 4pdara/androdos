@@ -104,8 +104,9 @@ approved this rule:
 
 ## Owner decisions and state — later on 5 December 2026
 
-- **WebView milestones 1 and 2 (draft for merge; branch -webview2, merged
-  with main at bbfe682; runs: see `art/framework/WEBVIEW-HOST.md`
+- **WebView milestones 1 and 2 (merged into the main branch at d3e3375, fast
+  forward; the reviewer read both hosts' reports of runs 48161436257 and
+  48161441228 at d3e3375; branch -webview2, merged with main at bbfe682; runs: see `art/framework/WEBVIEW-HOST.md`
   "Evidence" and `docs/validation/windows-webview-provider-2026-12-08.json`).**
   Provider (b) over Microsoft Edge WebView2 as the owner decided. Milestone 1:
   FEATURE_WEBVIEW, the provider package `com.androdos.webview` preinstalled in
