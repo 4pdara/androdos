@@ -1,0 +1,105 @@
+{
+  "schema": 1,
+  "purpose": "Test sounds of the media fixture (samples/art-resource/assets/media): synthesized by scripts/media-fixture-generate.py (an integer chord, 1 s, stereo) and encoded with the FFmpeg build named here. Licence-clean: no recorded or third-party material.",
+  "generator": "scripts/media-fixture-generate.py",
+  "encoder": "ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers",
+  "files": [
+    {
+      "file": "tone-aac.m4a",
+      "bytes": 17174,
+      "sha256": "05f9cd1393283295eb48151101129de449f53894ff2a43893144728d97b0ce6a",
+      "source_pcm_sha256": "17bdff8b30cfb71d0b65bde78b8714f346e7de22000f5bb872b328f8d2503f7b",
+      "source_rate": 48000,
+      "encoder_options": [
+        "-c:a",
+        "aac",
+        "-b:a",
+        "128k",
+        "-movflags",
+        "+faststart"
+      ]
+    },
+    {
+      "file": "tone-mp3.mp3",
+      "bytes": 17135,
+      "sha256": "119e712c5cb3f7085d92585ddda59dfc4615f97ad745a8d3f9ca6f32668e73bd",
+      "source_pcm_sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "source_rate": 44100,
+      "encoder_options": [
+        "-c:a",
+        "libmp3lame",
+        "-b:a",
+        "128k",
+        "-id3v2_version",
+        "0",
+        "-write_xing",
+        "1"
+      ]
+    },
+    {
+      "file": "tone-vorbis.ogg",
+      "bytes": 22562,
+      "sha256": "9307b75ef6c43585371e36db25c7145ff2ce6cc5995f56a5ebb55dda2dbe82ee",
+      "source_pcm_sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "source_rate": 44100,
+      "encoder_options": [
+        "-c:a",
+        "libvorbis",
+        "-q:a",
+        "4"
+      ]
+    },
+    {
+      "file": "tone-opus.ogg",
+      "bytes": 16987,
+      "sha256": "d5a75ec4198be45777611e78d166bff0c8af0fcb05ef6221edc2dd9778594d98",
+      "source_pcm_sha256": "17bdff8b30cfb71d0b65bde78b8714f346e7de22000f5bb872b328f8d2503f7b",
+      "source_rate": 48000,
+      "encoder_options": [
+        "-c:a",
+        "libopus",
+        "-b:a",
+        "96k"
+      ]
+    },
+    {
+      "file": "tone-flac.flac",
+      "bytes": 72644,
+      "sha256": "a9ecaef4a304d24fbaa9281a22c10501600e208d7becdd3dca8bd43d209418ad",
+      "source_pcm_sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "source_rate": 44100,
+      "encoder_options": [
+        "-c:a",
+        "flac",
+        "-compression_level",
+        "5"
+      ]
+    },
+    {
+      "file": "tone-flac.mp4",
+      "bytes": 65160,
+      "sha256": "0701b4d6e27ae28d1c9fb93f89b761efa3a5e6132a953a89ffbc7b56b548ee02",
+      "source_pcm_sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "source_rate": 44100,
+      "encoder_options": [
+        "-c:a",
+        "flac",
+        "-compression_level",
+        "5",
+        "-strict",
+        "-2"
+      ]
+    },
+    {
+      "file": "tone-pcm.wav",
+      "bytes": 176444,
+      "sha256": "fb36f187b4909ee1816a4cfa50289354e0ffa1015a2e2c957de58a1f4e102657",
+      "source_pcm_sha256": "dd32fac68e6122db4138b91b92f4dd2961d3b2010938e699f9012c70de11e539",
+      "source_rate": 44100,
+      "encoder_options": [
+        "-c:a",
+        "pcm_s16le"
+      ]
+    }
+  ]
+}

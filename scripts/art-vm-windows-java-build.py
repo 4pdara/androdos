@@ -238,7 +238,8 @@ def main():
             run(link+['-Wl,--out-implib,'+str(helperlib),*map(str,objects_for('helper/')+support),str(helperdef),'-lws2_32','-o',str(helper)],log)
             for filename,prefix in [('libicu_jni.so','icu_jni/'),('libjavacore.so','javacore/'),('libopenjdk.so','openjdk/')]:
                 inputs=objects_for(prefix)+(objects_for('fdlibm/') if prefix=='openjdk/' else [])
-                exports=export_def(out/(filename+'.def'),inputs,lambda n:n.startswith(('JNI_OnLoad','JNI_OnUnload','Java_')))
+                # AndroDosGuest*: libcore descriptor access for native media code (owned_files.cpp).
+                exports=export_def(out/(filename+'.def'),inputs,lambda n:n.startswith(('JNI_OnLoad','JNI_OnUnload','Java_','AndroDosGuest')))
                 imports=[runtime/'AndroDosArtVm.dll.a'] if prefix=='openjdk/' else []
                 run(link+[*map(str,inputs+support+[helperlib,runtime/'AndroDosIcu.dll.a']+imports+[exports]),
                           str(Path(flags[2].split('=',1)[1])/'lib/libz.a'),'-lws2_32','-o',str(runtime/filename)],log)

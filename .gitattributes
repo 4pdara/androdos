@@ -7,3 +7,5 @@ art/windows/java/managed/** text eol=lf
 # Lockfile digests must be identical in Linux builders and Windows validators.
 art/framework/*.lock.json text eol=lf
 art/framework/system/*.xml text eol=lf
+# The media fixture's test sounds are binary (media-fixture.lock.json pins their bytes).
+samples/art-resource/assets/media/** -text

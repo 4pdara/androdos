@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 AndroDos contributors
+// libmedia_jni for this engine (art/framework/MEDIA-HOST.md, milestone 2).
+// android.media.MediaCodec, MediaExtractor and MediaCodecList load
+// "media_jni"; the engine's loader resolves it to libmedia_jni.so beside the
+// engine, whose JNI_OnLoad (media_jni_stub.cpp) calls AndroDosMediaJniOnLoad
+// here, in the resource provider that holds the media code. It registers the
+// original JNI's natives (android_media_MediaPlayer.cpp's JNI_OnLoad does the
+// same for these classes on Android; MediaPlayer, MediaRecorder, MediaDrm,
+// MediaCrypto, MediaMuxer, MediaSync, MediaDescrambler, the tuner and MTP
+// are not served yet).
+//
+// It also gives the media JNI the core/jni bridges it calls for objects this
+// milestone does not serve: Java Surfaces and HardwareBuffers (no codec
+// surfaces or gralloc buffers), MediaCrypto (no DRM HAL), MediaDescrambler
+// (no CAS HAL) and Java Binder objects (no native libbinder).
+#include <jni.h>
+#include <nativehelper/JNIHelp.h>
+#include <utils/Log.h>
+
+#include <android_util_Binder.h>
+#include <android_media_MediaCrypto.h>
+#include <android_media_MediaDescrambler.h>
+#include <android_runtime/android_hardware_HardwareBuffer.h>
+#include <android_runtime/android_view_Surface.h>
+#include <mediadrm/ICrypto.h>
+#include <android/hardware/cas/native/1.0/IDescrambler.h>
+#include <media/stagefright/PersistentSurface.h>
+
+extern "C" void AndroDosMediaHostInit();
+
+// Defined at global scope by the original JNI files.
+int register_android_media_MediaCodec(JNIEnv* env);
+int register_android_media_MediaExtractor(JNIEnv* env);
+int register_android_media_MediaCodecList(JNIEnv* env);
+
+namespace android {
+
+sp<IBinder> ibinderForJavaObject(JNIEnv*, jobject) { return nullptr; }
+
+sp<Surface> android_view_Surface_getSurface(JNIEnv*, jobject) { return nullptr; }
+jobject android_view_Surface_createFromIGraphicBufferProducer(JNIEnv*, const sp<IGraphicBufferProducer>&) { return nullptr; }
+bool android_view_Surface_isInstanceOf(JNIEnv*, jobject) { return false; }
+
+AHardwareBuffer* android_hardware_HardwareBuffer_getNativeHardwareBuffer(JNIEnv*, jobject) { return nullptr; }
+jobject android_hardware_HardwareBuffer_createFromAHardwareBuffer(JNIEnv*, AHardwareBuffer*) { return nullptr; }
+
+sp<ICrypto> JCrypto::GetCrypto(JNIEnv*, jobject) { return nullptr; }
+bool JCrypto::IsCryptoSchemeSupported(const uint8_t[16]) { return false; }
+
+sp<IDescrambler> GetDescrambler(JNIEnv*, jobject) { return nullptr; }
+
+// MediaDrm's JNI maps DRM HAL errors to MediaDrm's Java error codes; the
+// media JNI reports crypto errors through it. No DRM session exists here, so
+// no DRM error arises: other errors pass through as MediaDrm's does for them.
+jint MediaErrorToJavaError(status_t err) { return static_cast<jint>(err); }
+}  // namespace android
+
+extern "C" __declspec(dllexport) jint AndroDosMediaJniOnLoad(JavaVM* vm) {
+    JNIEnv* env = nullptr;
+    if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_4) != JNI_OK) return -1;
+    AndroDosMediaHostInit();
+    if (register_android_media_MediaCodec(env) < 0) {
+        ALOGE("MediaCodec native registration failed");
+        return -1;
+    }
+    if (register_android_media_MediaExtractor(env) < 0) {
+        ALOGE("MediaExtractor native registration failed");
+        return -1;
+    }
+    if (register_android_media_MediaCodecList(env) < 0) {
+        ALOGE("MediaCodecList native registration failed");
+        return -1;
+    }
+    return JNI_VERSION_1_4;
+}
