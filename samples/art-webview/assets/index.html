@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="he">
+<head>
+<meta charset="utf-8">
+<title>AndroDos WebView fixture</title>
+<style>
+html, body { margin: 0; height: 100%; background: #0080ff; font: 20px sans-serif; color: #ffffff; overflow: hidden; }
+#red { position: fixed; left: 20px; top: 20px; width: 200px; height: 120px; background: #ff0000; }
+#h { position: fixed; left: 240px; top: 40px; font: bold 28px sans-serif; color: #ffffff; }
+#b { position: fixed; left: 20px; top: 160px; width: 200px; height: 60px; background: #00c000; border: 0; padding: 0; font: 20px sans-serif; color: #000000; }
+#t { position: fixed; left: 20px; top: 240px; width: 400px; height: 40px; background: #ffffff; color: #000000; border: 0; padding: 0 0 0 4px; font: 20px sans-serif; }
+</style>
+</head>
+<body>
+<div id="red"></div>
+<div id="h" dir="rtl">שלום WebView</div>
+<button id="b">לחץ כאן</button>
+<input id="t" type="text" dir="rtl" autocomplete="off">
+<script>
+// What the page sees and does, reported to the app through its Java object
+// (addJavascriptInterface) and read back by the Windows gate from the app's files.
+var stored = window.localStorage ? localStorage.getItem('androdos') : 'no-dom-storage';
+AndroDos.storage(String(stored));
+if (window.localStorage) localStorage.setItem('androdos', 'persist-' + AndroDos.run());
+fetch('data.json').then(function (r) { return r.text(); })
+  .then(function (t) { AndroDos.data(t); })
+  .catch(function (e) { AndroDos.data('error:' + e); });
+var image = new Image();
+image.onload = function () { AndroDos.content('loaded ' + image.naturalWidth + 'x' + image.naturalHeight); };
+image.onerror = function () { AndroDos.content('error'); };
+image.src = 'content://com.androdos.webviewfixture.data/pixel.png';
+document.getElementById('b').addEventListener('click', function (e) {
+  AndroDos.clicked('trusted=' + e.isTrusted + ' x=' + Math.round(e.clientX) + ' y=' + Math.round(e.clientY));
+});
+document.getElementById('t').addEventListener('input', function () { AndroDos.typed(this.value); });
+console.log('console: hello', 42);
+AndroDos.loaded(navigator.userAgent, location.href, document.title);
+</script>
+</body>
+</html>

@@ -104,6 +104,34 @@ approved this rule:
 
 ## Owner decisions and state — later on 5 December 2026
 
+- **WebView milestones 1 and 2 (merged into the main branch at d3e3375, fast
+  forward; the reviewer read both hosts' reports of runs 48161436257 and
+  48161441228 at d3e3375; branch -webview2, merged with main at bbfe682; runs: see `art/framework/WEBVIEW-HOST.md`
+  "Evidence" and `docs/validation/windows-webview-provider-2026-12-08.json`).**
+  Provider (b) over Microsoft Edge WebView2 as the owner decided. Milestone 1:
+  FEATURE_WEBVIEW, the provider package `com.androdos.webview` preinstalled in
+  the runtime's /system, the `webviewupdate` service, the original
+  WebViewFactory (createApplicationContext with code and resources,
+  registerResourcePaths, WebViewLibraryLoader natives), call log and caller
+  chain from the fixture's `new WebView(this)` to `create(WebViewDelegate)`
+  required. Milestone 2: one WebView2 environment per app (profile in the
+  app's data dir), started when a WebView is first shown (or CookieManager
+  used), windowed controller in the activity window at the view's place,
+  loads, evaluateJavascript, addJavascriptInterface (JavaBridge thread),
+  WebViewClient/WebChromeClient basics, shouldInterceptRequest for assets and
+  content://, CookieManager, WebSettings, `; wv` user agent,
+  X-Requested-With, back/forward. Engine (`engine/src/webview_job.cpp`, C++:
+  no app data parsed): the run-app job widens from 1 to 16 processes only
+  when the app asks and only for the Authenticode-verified
+  msedgewebview2.exe; any other child is killed (exit 0x4144574B; tested
+  with cmd.exe); Windows' console host admitted once. Minimum runtime
+  156.0.0.0; no runtime or older gives
+  `ANDRODOS_WEBVIEW=unavailable reason=...` and a placeholder; CI updates
+  windows-2022's 131 runtime with Microsoft's signed bootstrapper. 6 JNI
+  natives added (all MAKE_JNI_*). Markor constructs a WebView in
+  ApplicationObject.onCreate and never shows it: since WebView2 starts only
+  for a shown view, all three real apps keep the one-process job (required).
+  Known gaps listed in the design note.
 - **A4 original bionic libc.so, proof of concept (8 December 2026; merged,
   evidence checked by the reviewer from both hosts; branch
   `ccr-c55602af-jrd5ji-bionic-libc`).** libc.so and libdl.so

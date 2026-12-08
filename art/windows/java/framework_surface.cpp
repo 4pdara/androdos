@@ -841,7 +841,10 @@ jintArray compositor_capture(JNIEnv* env,jclass,jobject surface_control) {
 struct WindowThread{HANDLE thread=nullptr;DWORD id=0;HANDLE ready=nullptr;};
 std::mutex window_lock;WindowThread window_thread;std::atomic<int> live_windows{0};
 constexpr UINT kCreateMessage=WM_APP+2,kDestroyMessage=WM_APP+3,kCountsMessage=WM_APP+4,kFocusMessage=WM_APP+5,
-    kAddChildMessage=WM_APP+6,kRemoveChildMessage=WM_APP+7,kMoveChildMessage=WM_APP+8,kChildFocusMessage=WM_APP+9;
+    kAddChildMessage=WM_APP+6,kRemoveChildMessage=WM_APP+7,kMoveChildMessage=WM_APP+8,kChildFocusMessage=WM_APP+9,
+    // WebView (framework_webview.cpp): a function run on this thread in order
+    // with its messages, and a child window's position in its host.
+    kRunMessage=WM_APP+10,kChildOriginMessage=WM_APP+11;
 // A child window of an activity (dialog, popup menu): no Win32 window of its
 // own; composited into its activity's window at x,y as SurfaceFlinger
 // composites it, with its own input channel. WindowManager.LayoutParams
@@ -1224,6 +1227,10 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
         if(wm_focused==window)wm_focused=nullptr;
         return AndroDosInputSendFocus(focused_input(entry),false)?1:0;}
     case kCountsMessage:if(auto* entry=entry_of(window))AndroDosInputCounts(entry->input,reinterpret_cast<uint64_t*>(lparam));return 0;
+    case kChildOriginMessage:{
+        auto* entry=entry_of(window);auto* origin=reinterpret_cast<POINT*>(wparam);if(!entry || !origin)return 0;
+        for(const auto& child:entry->children)if(child.layer.get()==reinterpret_cast<LayerState*>(lparam)){origin->x=child.x;origin->y=child.y;return 1;}
+        return 0;}
     case WM_NCDESTROY:{
         auto& windows=windows_on_thread();
         if(wm_focused==window) {
@@ -1273,6 +1280,9 @@ DWORD WINAPI window_thread_main(void*) {
                 }
             }
             SetEvent(request->done);continue;
+        }
+        if(!message.hwnd && message.message==kRunMessage) {
+            reinterpret_cast<void (*)(void*)>(message.wParam)(reinterpret_cast<void*>(message.lParam));continue;
         }
         TranslateMessage(&message);DispatchMessageW(&message);
     }
@@ -1608,6 +1618,29 @@ bool AndroDosRegisterFrameworkSurface(JNIEnv* env) {
     auto control=env->FindClass("android/view/SurfaceControl");if(!control)return false;
     surface_control_native=env->GetFieldID(control,"mNativeObject","J");env->DeleteLocalRef(control);
     return rect_left && rect_top && rect_right && rect_bottom && surface_control_native && !env->ExceptionCheck();
+}
+
+// The WebView provider's commands run on the window thread, which owns the
+// activity windows its WebView2 controllers are children of (an STA with a
+// message loop, as WebView2 requires); started if needed (CookieManager
+// before any window).
+bool AndroDosWindowThreadPost(void (*fn)(void*),void* arg) {
+    if(!fn || !start_window_thread())return false;
+    return PostThreadMessageW(window_thread.id,kRunMessage,reinterpret_cast<WPARAM>(fn),reinterpret_cast<LPARAM>(arg))!=FALSE;
+}
+// The Win32 window that presents a layer (a view root's SurfaceControl): an
+// activity window's own, or for a dialog its activity's window and the
+// dialog's position in it.
+bool AndroDosWindowOfLayer(JNIEnv* env,jobject surface_control,HWND* window,int* x,int* y) {
+    if(!env || !surface_control || !window || !x || !y || !surface_control_native)return false;
+    auto* layer=as<Layer>(env->GetLongField(surface_control,surface_control_native),kLayer);
+    if(!layer)return false;
+    *x=0;*y=0;
+    if(HWND own=layer->state->window.load()){*window=own;return true;}
+    HWND host=layer->state->host.load();if(!host)return false;
+    POINT origin{0,0};
+    if(!SendMessageW(host,kChildOriginMessage,reinterpret_cast<WPARAM>(&origin),reinterpret_cast<LPARAM>(layer->state.get())))return false;
+    *window=host;*x=origin.x;*y=origin.y;return true;
 }
 
 // Host window manager natives; registered by the activity host (the host jar).

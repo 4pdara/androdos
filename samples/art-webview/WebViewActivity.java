@@ -1,0 +1,289 @@
+package com.androdos.webviewfixture;
+
+import android.app.Activity;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.ViewTreeObserver;
+import android.webkit.ConsoleMessage;
+import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+
+/**
+ * The WebView fixture of the Windows gate (art/framework/WEBVIEW-HOST.md):
+ * an ordinary app's use of android.webkit.WebView through public APIs only.
+ * Everything it observes is appended to files/webview.txt (key=value lines)
+ * and read back from outside the engine by scripts/webview-windows-tests.py,
+ * which clicks and types into the window as a user does.
+ */
+public final class WebViewActivity extends Activity {
+    private static final String PAGE = "file:///android_asset/index.html";
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private WebView web;
+    private int run;
+    private boolean phase2, finished;
+
+    synchronized void record(String key, String value) {
+        try (FileOutputStream out = openFileOutput("webview.txt", MODE_APPEND)) {
+            out.write((key + "=" + (value == null ? "null" : value.replace('\n', ' ')) + "\n").getBytes(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private void writeFile(String name, String text) {
+        try (FileOutputStream out = openFileOutput(name, MODE_PRIVATE)) {
+            out.write(text.getBytes(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        deleteFile("webview.txt");
+        deleteFile("done.txt");
+        deleteFile("geometry.txt");
+        run = getSharedPreferences("fixture", MODE_PRIVATE).getInt("runs", 0) + 1;
+        getSharedPreferences("fixture", MODE_PRIVATE).edit().putInt("runs", run).commit();
+        record("run", String.valueOf(run));
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setBackgroundColor(Color.WHITE);
+        TextView header = new TextView(this);
+        header.setText(R.string.header);
+        header.setTextSize(20);
+        header.setTextColor(Color.BLACK);
+        header.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        header.setPadding(16, 0, 16, 0);
+        layout.addView(header, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 60));
+        web = new WebView(this);
+        record("webview_created", web.getClass().getName());
+        layout.addView(web, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+        setContentView(layout);
+        web.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
+            @Override public void onGlobalLayout() {
+                int[] at = new int[2];
+                web.getLocationInWindow(at);
+                writeFile("geometry.txt", at[0] + " " + at[1] + " " + web.getWidth() + " " + web.getHeight());
+            }
+        });
+        WebSettings settings = web.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        record("user_agent", settings.getUserAgentString());
+        record("default_user_agent", WebSettings.getDefaultUserAgent(this));
+        web.addJavascriptInterface(new Bridge(), "AndroDos");
+        web.setWebViewClient(new Client());
+        web.setWebChromeClient(new Chrome());
+        CookieManager cookies = CookieManager.getInstance();
+        if (run == 1) {
+            cookies.setCookie("https://example.com/", "androdos_cm=persist-1; Max-Age=86400; Path=/; Secure", new ValueCallback<Boolean>() {
+                @Override public void onReceiveValue(Boolean ok) {
+                    record("cookie_set", String.valueOf(ok));
+                }
+            });
+        } else {
+            record("cookie_read", cookies.getCookie("https://example.com/"));
+        }
+        web.loadUrl(PAGE);
+        // Phase 2 also starts if no text arrives (the gate then reports it).
+        main.postDelayed(new Runnable() {
+            @Override public void run() {
+                startPhase2("timeout");
+            }
+        }, 120000);
+    }
+
+    /** Java -> JavaScript, then a navigation the page starts, then back. */
+    void startPhase2(String trigger) {
+        if (phase2 || web == null) {
+            return;
+        }
+        phase2 = true;
+        record("phase2", trigger);
+        web.evaluateJavascript("(function(){return document.title+'|'+(6*7)+'|'+document.getElementById('h').textContent+'|'"
+                + "+document.getElementById('t').value;})()", new ValueCallback<String>() {
+            @Override public void onReceiveValue(String value) {
+                record("evaluate", value);
+                record("evaluate_main_thread", String.valueOf(Looper.myLooper() == Looper.getMainLooper()));
+                // A navigation the page itself starts: shouldOverrideUrlLoading decides.
+                web.evaluateJavascript("location.href='https://example.com/';'navigating'", null);
+            }
+        });
+    }
+
+    private void finishRun() {
+        if (finished) {
+            return;
+        }
+        finished = true;
+        writeFile("done.txt", "done");
+    }
+
+    final class Bridge {
+        private void note(String key, String value) {
+            record(key, value);
+            record(key + "_thread", Thread.currentThread().getName() + (Looper.myLooper() == Looper.getMainLooper() ? " main" : " background"));
+        }
+
+        @JavascriptInterface public int run() { return run; }
+        @JavascriptInterface public void storage(String value) { note("storage", value); }
+        @JavascriptInterface public void data(String value) { note("data", value); }
+        @JavascriptInterface public void content(String value) { note("content", value); }
+        @JavascriptInterface public void loaded(String userAgent, String href, String title) {
+            note("loaded", href);
+            record("page_user_agent", userAgent);
+            record("page_title", title);
+        }
+        @JavascriptInterface public void clicked(String detail) { note("clicked", detail); }
+        @JavascriptInterface public void typed(final String value) {
+            note("typed", value);
+            if ("שלום".equals(value)) {
+                main.post(new Runnable() {
+                    @Override public void run() {
+                        startPhase2("typed");
+                    }
+                });
+            }
+        }
+        // Not annotated: must not be callable from the page.
+        public void hidden() { record("hidden_called", "true"); }
+    }
+
+    final class Client extends WebViewClient {
+        @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
+            record("page_started", url);
+        }
+
+        @Override public void onPageFinished(WebView view, String url) {
+            record("page_finished", url);
+            if (url != null && url.startsWith("https://example.com")) {
+                record("network_finished", "title=" + view.getTitle() + " can_back=" + view.canGoBack());
+                view.goBack();
+                // If there is no entry to go back to, the run still ends.
+                main.postDelayed(new Runnable() {
+                    @Override public void run() {
+                        if (!finished) {
+                            record("back", "none");
+                            finishRun();
+                        }
+                    }
+                }, 30000);
+            } else if (phase2 && PAGE.equals(url) && !finished) {
+                final WebView page = view;
+                final String at = url;
+                main.postDelayed(new Runnable() {
+                    @Override public void run() {
+                        if (!finished) {
+                            record("back", at + " can_forward=" + page.canGoForward() + " can_back=" + page.canGoBack());
+                            finishRun();
+                        }
+                    }
+                }, 1500);
+            }
+        }
+
+        @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+            String url = String.valueOf(request.getUrl());
+            record("error", url + " main=" + request.isForMainFrame() + " code=" + error.getErrorCode() + " description=" + error.getDescription());
+            if (url.startsWith("https://example.com")) {
+                record("network", "error code=" + error.getErrorCode() + " description=" + error.getDescription());
+            } else if (PAGE.equals(url) && !phase2) {
+                // No WebView runtime: the app goes on and ends normally.
+                record("unavailable", String.valueOf(error.getDescription()));
+                main.postDelayed(new Runnable() {
+                    @Override public void run() {
+                        finishRun();
+                    }
+                }, 2000);
+            }
+        }
+
+        @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+            record("override", request.getUrl() + " main=" + request.isForMainFrame() + " main_thread="
+                    + (Looper.myLooper() == Looper.getMainLooper()));
+            return false;
+        }
+
+        @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+            String url = String.valueOf(request.getUrl());
+            if ("file:///android_asset/data.json".equals(url)) {
+                record("intercept_asset_thread", Thread.currentThread().getName());
+                String json = "{\"from\":\"shouldInterceptRequest\",\"run\":" + run + ",\"text\":\"שלום\"}";
+                return new WebResourceResponse("application/json", "utf-8", new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)));
+            }
+            if (url.startsWith("content://com.androdos.webviewfixture.data/")) {
+                record("intercept_content", url);
+                Bitmap pixel = Bitmap.createBitmap(3, 2, Bitmap.Config.ARGB_8888);
+                pixel.eraseColor(Color.MAGENTA);
+                ByteArrayOutputStream png = new ByteArrayOutputStream();
+                pixel.compress(Bitmap.CompressFormat.PNG, 100, png);
+                return new WebResourceResponse("image/png", null, new ByteArrayInputStream(png.toByteArray()));
+            }
+            if (url.startsWith("https://example.com") && request.isForMainFrame()) {
+                Map<String, String> headers = request.getRequestHeaders();
+                String requestedWith = null;
+                for (Map.Entry<String, String> e : headers.entrySet()) {
+                    if ("X-Requested-With".equalsIgnoreCase(e.getKey())) {
+                        requestedWith = e.getValue();
+                    }
+                }
+                record("x_requested_with", requestedWith);
+            }
+            return null;
+        }
+    }
+
+    final class Chrome extends WebChromeClient {
+        private boolean full;
+
+        @Override public void onReceivedTitle(WebView view, String title) {
+            record("title", title);
+        }
+
+        @Override public void onProgressChanged(WebView view, int progress) {
+            if (progress == 100 && !full) {
+                full = true;
+                record("progress", "100");
+            }
+        }
+
+        @Override public boolean onConsoleMessage(ConsoleMessage message) {
+            record("console", message.message() + " level=" + message.messageLevel() + " line=" + message.lineNumber()
+                    + " source=" + message.sourceId());
+            return true;
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (web != null) {
+            web.destroy();
+            record("destroyed", "true");
+            web = null;
+        }
+        super.onDestroy();
+    }
+}

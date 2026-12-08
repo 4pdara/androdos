@@ -38,6 +38,16 @@ public final class HostActivityManager extends IActivityManager.Default {
         return binder;
     }
 
+    /**
+     * The original WebViewFactory registers the app as a dependent of the
+     * WebView provider (a device kills it when the provider is updated); the
+     * runtime's provider is never replaced while an app runs.
+     */
+    @Override
+    public void addPackageDependency(String packageName) {
+        HostLog.record("activity.addPackageDependency " + packageName);
+    }
+
     @Override
     public void attachApplication(IApplicationThread thread, long startSeq) throws RemoteException {
         HostLog.record("activity.attachApplication " + startSeq);

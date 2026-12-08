@@ -274,6 +274,36 @@ def stage_system_bionic(system,bionic):
                        'google_comparison':{k:comparison.get(k) for k in ('passed','interface','suite','rewrite_coverage')} if name!='ld-android.so' else 'AndroDos loader glue'})
     return staged
 
+def stage_webview_provider(system,provider,bridge,framework):
+    """Stages the WebView provider in the runtime's read-only /system, as a
+    system app (art/framework/WEBVIEW-HOST.md): its APK
+    (scripts/webview-provider-build.py, built against this Framework
+    conversion and v2-signed) and its native library AndroDosWebView2.dll with
+    the WebView2 SDK's licence notice (scripts/webview-bridge-windows-build.py,
+    from the pinned SDK). Each file must have its build report's hash."""
+    root=Path(__file__).resolve().parents[1]
+    preport=json.loads((provider/'report.json').read_text());breport=json.loads((bridge/'report.json').read_text())
+    require(preport.get('built') is True and preport.get('official_apk_v2_verified') is True and
+        preport['framework_build_report_sha256']==sha(Path(framework)/'report.json'),'WebView provider not built against this Framework')
+    apk=provider/preport['output']['file'];require(sha(apk)==preport['output']['sha256'],'Changed WebView provider APK')
+    require(breport.get('built') is True and breport['lock_sha256']==sha(root/'art/framework/webview2-sdk.lock.json'),'WebView2 bridge not built from the pinned SDK')
+    dll=bridge/breport['output']['file'];notice=bridge/breport['notice']['file']
+    require(sha(dll)==breport['output']['sha256'] and sha(notice)==breport['notice']['sha256'],'Changed WebView2 bridge')
+    target=system/'app/AndroDosWebView';(target/'lib/x86_64').mkdir(parents=True,exist_ok=False)
+    shutil.copyfile(apk,target/'AndroDosWebView.apk');shutil.copyfile(dll,target/'lib/x86_64/AndroDosWebView2.dll')
+    shutil.copyfile(notice,target/'NOTICE.WebView2-SDK.txt')
+    return {'apk':{'file':'system/app/AndroDosWebView/AndroDosWebView.apk','sha256':preport['output']['sha256'],'certificate_sha256':preport['certificate_sha256']},
+            'library':{'file':'system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll','sha256':breport['output']['sha256']},
+            'notice':'system/app/AndroDosWebView/NOTICE.WebView2-SDK.txt','sdk':breport['sdk']}
+
+def require_one_process_job(proof,what):
+    """An app that does not use WebView keeps the one-process job: it never
+    asked for WebView2 and the engine never widened its job."""
+    w=(proof or {}).get('webview')
+    require(isinstance(w,dict) and w.get('requested') is False and w.get('widened') is False and w.get('job_process_limit')==1
+        and not w.get('killed') and w.get('allowed_processes')==0,'%s: the job did not stay at one process: %r'%(what,w))
+    return w
+
 def jit_record(stderr,data,out,name):
     """A6 M-c: what ART's JIT did in one app process. ART's own code cache report
     (JitCodeCache::Dump, ANDRODOS_JIT_ART lines), the app's methods whose entry
@@ -523,6 +553,8 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
             print(json.dumps({'product_run':record},ensure_ascii=False),flush=True)
             require(proc.returncode==0 and proof and proof['passed'] is True and proof['app_ran_and_closed'] is True,'run %d failed'%number)
             what='%s %d'%(prefix,number)
+            # The fixture uses no WebView: its job keeps one process (WEBVIEW-HOST.md).
+            record['webview_job']=require_one_process_job(proof,what)
             if variant is None:
                 if gpu_built:require_cpu_fallback(stderr,what)
                 else:require(require_single_selection(stderr,what)["reason"]=="no-gpu-build",what+": not on the CPU")
@@ -673,7 +705,10 @@ def main():
     p.add_argument('--bionic',help='bionic-libm-build.py output (original libm.so, compared with Google\'s; bionic-libz-build.py\'s libz.so in its libz/)')
     p.add_argument('--host-build',required=True,help='framework-host-build.py output (AndroDos host services jar)')
     p.add_argument('--angle',help='angle-windows-build.py output (A5 GPU path: libEGL/libGLESv2 from the pinned ANGLE source)')
+    p.add_argument('--webview-provider',help='webview-provider-build.py output: the WebView provider staged in /system (with --webview-bridge)')
+    p.add_argument('--webview-bridge',help='webview-bridge-windows-build.py output (AndroDosWebView2.dll)')
     a=p.parse_args();require(platform.system()=='Windows' and platform.machine().lower() in ['amd64','x86_64'],'Actual Windows x64 required')
+    require(bool(a.webview_provider)==bool(a.webview_bridge),'The WebView provider and its library go together')
     # A4 (art/windows/NDK-HOST.md): with the original bionic staged (--bionic), every run of the
     # fixture in this qualification runs its native code over the original libc.so.
     if a.bionic:os.environ['ANDRODOS_BIONIC_LIBC']='original'
@@ -747,6 +782,8 @@ def main():
                 result['system_font_files']=stage_system_fonts(native/'runtime/system',apk)
                 require(a.bionic,'The product run needs the original libm.so and libz.so (--bionic)')
                 result['system_bionic']=stage_system_bionic(native/'runtime/system',Path(a.bionic).resolve())
+                # A device with WebView: the provider is preinstalled (the fixture does not use it).
+                if a.webview_provider:result['webview_provider']=stage_webview_provider(native/'runtime/system',Path(a.webview_provider).resolve(),Path(a.webview_bridge).resolve(),framework)
             result['resource_fixture_report_sha256']=sha(fixture/'report.json')
         result['apk_sha256']=sha(apk)
         # A5 (art/framework/GPU-HOST.md): ANGLE checked against its build report

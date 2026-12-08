@@ -1,0 +1,565 @@
+"""WebView on Windows (art/framework/WEBVIEW-HOST.md): the provider over
+Microsoft Edge WebView2, loaded by the original WebViewFactory, inside the
+app's AppContainer through run-app, driven from outside as a user does.
+
+Runs of the signed WebView fixture (samples/art-webview), each a separate
+run-app process:
+
+- runtime-too-old (only on a host whose installed runtime is below the
+  engine's minimum, the windows-2022 image): the app runs and ends cleanly,
+  the engine admits no WebView2, and the one user line says to update.
+  The runtime is then updated as a user's Windows would (Microsoft's
+  Evergreen installer, signature checked) and the update is recorded.
+- no-runtime: the same with the engine told that no runtime is installed
+  (ANDRODOS_WEBVIEW_TEST=no-runtime, a test-only fault of the engine's
+  detection).
+- run 1 (no internetClient) and run 2 (internetClient) over one persistent
+  profile and data directory: milestone 1's call log (FEATURE_WEBVIEW, the
+  webviewupdate service, the provider package's code and resources, the
+  library loader's natives, create(WebViewDelegate) reached through the
+  original WebViewFactory), and milestone 2: the page from the app's assets
+  with Hebrew text drawn in the activity's window (its pixels read back from
+  the window), JavaScript to Java on the JavaBridge thread, Java to
+  JavaScript, a click and Hebrew typed into an <input> through the window's
+  input path, shouldInterceptRequest for file:///android_asset and content://,
+  WebViewClient and WebChromeClient callbacks, the "; wv" user agent,
+  X-Requested-With, back navigation, cookies and localStorage surviving the
+  second run, example.com refused without internetClient and loaded with it,
+  and the engine's job: widened to WebView2 only, every WebView2 process in
+  the app's AppContainer, and (run 1, ANDRODOS_WEBVIEW_TEST=spawn-foreign) a
+  child that is not WebView2, started from the app, killed by the engine.
+"""
+import argparse, ctypes, hashlib, importlib.util, json, os, platform, re, shutil, subprocess, tempfile, threading, time, urllib.request, zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location('framework_windows_tests', ROOT / 'scripts/framework-windows-tests.py')
+tests = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tests)
+require, sha = tests.require, tests.sha
+
+APP_ID = 'com.androdos.webviewfixture'
+MINIMUM = (156, 0, 0, 0)
+RUNTIME_GUID = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+BOOTSTRAPPER = 'https://go.microsoft.com/fwlink/p/?LinkId=2124703'
+STANDALONE = 'https://go.microsoft.com/fwlink/?linkid=2124701'
+INSTALL_LINE = 'install=https://go.microsoft.com/fwlink/p/?LinkId=2124703'
+HEBREW = '\u05e9\u05dc\u05d5\u05dd'
+COLORS = {'red': (255, 0, 0), 'blue': (0, 128, 255), 'green': (0, 192, 0), 'white': (255, 255, 255)}
+# Points of the fixture page (assets/index.html), relative to the WebView.
+POINTS = {'red': (120, 80), 'blue': (600, 120), 'green': (30, 175), 'white': (30, 255)}
+
+
+def version_tuple(text):
+    try:
+        parts = tuple(int(x) for x in text.split('.'))
+        return parts if len(parts) == 4 else None
+    except (AttributeError, ValueError):
+        return None
+
+
+def reg_value(root, path, name):
+    import winreg
+    for view in (winreg.KEY_WOW64_32KEY, winreg.KEY_WOW64_64KEY):
+        try:
+            with winreg.OpenKey(root, path, 0, winreg.KEY_READ | view) as key:
+                return str(winreg.QueryValueEx(key, name)[0])
+        except OSError:
+            continue
+    return None
+
+
+def runtime_facts():
+    import winreg
+    base = Path(os.environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)')) / 'Microsoft' / 'EdgeWebView' / 'Application'
+    versions = sorted((p.name for p in base.iterdir() if p.is_dir() and version_tuple(p.name)), key=version_tuple) if base.is_dir() else []
+    facts = {'machine_pv': reg_value(winreg.HKEY_LOCAL_MACHINE, r'SOFTWARE\Microsoft\EdgeUpdate\Clients\%s' % RUNTIME_GUID, 'pv'),
+             'machine_location': reg_value(winreg.HKEY_LOCAL_MACHINE, r'SOFTWARE\Microsoft\EdgeUpdate\Clients\%s' % RUNTIME_GUID, 'location'),
+             'user_pv': reg_value(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\EdgeUpdate\Clients\%s' % RUNTIME_GUID, 'pv'),
+             'folder': str(base), 'folder_versions': versions,
+             'system32_webview_folder_present': (Path(os.environ['SystemRoot']) / 'System32' / 'Microsoft-Edge-WebView').exists()}
+    best = [version_tuple(v) for v in [facts['machine_pv'], facts['user_pv']] + versions if version_tuple(v or '')]
+    facts['best'] = '.'.join(map(str, max(best))) if best else None
+    return facts
+
+
+def authenticode(path):
+    """'Status|Signer subject' from Get-AuthenticodeSignature. PowerShell 7
+    first: Windows PowerShell started from a PowerShell 7 step inherits its
+    PSModulePath and may fail to load Microsoft.PowerShell.Security (the
+    windows-2022 image answered '|'), so it runs without that variable. What
+    each one answered is kept when none gives a status."""
+    script = "$s = Get-AuthenticodeSignature -LiteralPath '%s'; \"$($s.Status)|$($s.SignerCertificate.Subject)\"" % path
+    answers = []
+    for shell in ('pwsh', 'powershell'):
+        env = dict(os.environ)
+        if shell == 'powershell':
+            env.pop('PSModulePath', None)
+        try:
+            result = subprocess.run([shell, '-NoProfile', '-NonInteractive', '-Command', script], capture_output=True, text=True, timeout=120, env=env)
+        except (OSError, subprocess.SubprocessError) as error:
+            answers.append('%s: %s' % (shell, error))
+            continue
+        out = result.stdout.strip()
+        if out and not out.startswith('|'):
+            return out
+        answers.append('%s: %r %s' % (shell, out, ' '.join(result.stderr.split())[:400]))
+    return 'no status: ' + ' ; '.join(answers)
+
+
+def update_runtime(work):
+    """As a user's Windows updates it: Microsoft's Evergreen WebView2 installer
+    (signature checked), first the bootstrapper, then the standalone one."""
+    record = {'before': runtime_facts(), 'attempts': []}
+    for name, url in [('bootstrapper', BOOTSTRAPPER), ('standalone-x64', STANDALONE)]:
+        setup = work / ('MicrosoftEdgeWebView2-%s.exe' % name)
+        attempt = {'installer': name}
+        try:
+            urllib.request.urlretrieve(url, setup)
+            attempt['sha256'] = sha(setup)
+            attempt['authenticode'] = authenticode(setup)
+            if not attempt['authenticode'].startswith('Valid|') or 'O=Microsoft Corporation' not in attempt['authenticode']:
+                attempt['refused'] = 'not a valid Microsoft signature'
+            else:
+                started = time.time()
+                result = subprocess.run([str(setup), '/silent', '/install'], capture_output=True, text=True, timeout=900)
+                attempt.update(exit_code=result.returncode, seconds=round(time.time() - started, 1))
+        except Exception as error:
+            attempt['error'] = '%s: %s' % (type(error).__name__, error)
+        finally:
+            setup.unlink(missing_ok=True)
+        attempt['after'] = runtime_facts()['best']
+        record['attempts'].append(attempt)
+        if version_tuple(attempt['after'] or '') and version_tuple(attempt['after']) >= MINIMUM:
+            break
+    record['after'] = runtime_facts()
+    return record
+
+
+def bmp_pixel(bmp, x, y):
+    width = int.from_bytes(bmp[18:22], 'little', signed=True)
+    height = int.from_bytes(bmp[22:26], 'little', signed=True)
+    if x < 0 or y < 0 or x >= width or y >= abs(height):
+        return None
+    stride = (width * 3 + 3) & ~3
+    row = abs(height) - 1 - y if height > 0 else y
+    at = 54 + row * stride + x * 3
+    b, g, r = bmp[at], bmp[at + 1], bmp[at + 2]
+    return (r, g, b)
+
+
+def close_to(pixel, color, tolerance=10):
+    return pixel is not None and all(abs(a - b) <= tolerance for a, b in zip(pixel, color))
+
+
+class Screen:
+    """The window's client area as the desktop shows it (BitBlt from the screen)."""
+    def __init__(self, ui):
+        from ctypes import wintypes
+        self.ui = ui
+        # The same library objects ProductRunUser typed (handles are 64-bit).
+        self.user = ui.user
+        self.gdi = ui.gdi
+        self.user.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
+        self.gdi.BitBlt.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.HDC, ctypes.c_int, ctypes.c_int, wintypes.DWORD]
+        self.wintypes = wintypes
+
+    def capture(self, h):
+        width, height = self.ui.size(h)
+        origin = self.wintypes.POINT(0, 0)
+        self.user.ClientToScreen(h, ctypes.byref(origin))
+        screen = self.user.GetDC(None)
+        dc = self.gdi.CreateCompatibleDC(screen)
+        bitmap = self.gdi.CreateCompatibleBitmap(screen, width, height)
+        old = self.gdi.SelectObject(dc, bitmap)
+        try:
+            self.gdi.BitBlt(dc, 0, 0, width, height, screen, origin.x, origin.y, 0x00CC0020)
+            stride = (width * 3 + 3) & ~3
+            header = (ctypes.c_uint32 * 10)(40, width, height, 1 | (24 << 16), 0, stride * height, 0, 0, 0, 0)
+            pixels = ctypes.create_string_buffer(stride * height)
+            require(self.gdi.GetDIBits(dc, bitmap, 0, height, pixels, header, 0) == height, 'GetDIBits')
+            data = pixels.raw
+            return b'BM' + (14 + 40 + len(data)).to_bytes(4, 'little') + b'\0\0\0\0' + (54).to_bytes(4, 'little') + bytes(header) + data, (origin.x, origin.y)
+        finally:
+            self.gdi.SelectObject(dc, old)
+            self.gdi.DeleteObject(bitmap)
+            self.gdi.DeleteDC(dc)
+            self.user.ReleaseDC(None, screen)
+
+
+def read_files(files):
+    lines = {}
+    path = files / 'webview.txt'
+    if path.is_file():
+        for line in path.read_text(encoding='utf-8', errors='replace').splitlines():
+            if '=' in line:
+                key, value = line.split('=', 1)
+                lines.setdefault(key, []).append(value)
+    return lines
+
+
+def first(lines, key):
+    values = lines.get(key)
+    return values[0] if values else None
+
+
+def wait_for(condition, timeout, step=0.5):
+    end = time.time() + timeout
+    while time.time() < end:
+        if condition():
+            return True
+        time.sleep(step)
+    return condition()
+
+
+def webview_processes():
+    out = subprocess.run(['powershell', '-NoProfile', '-Command',
+                          "Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | Select-Object ProcessId,ExecutablePath,CommandLine | ConvertTo-Json -Compress"],
+                         capture_output=True, text=True, timeout=120).stdout.strip()
+    if not out:
+        return []
+    value = json.loads(out)
+    return value if isinstance(value, list) else [value]
+
+
+def check_pixels(bmp, gx, gy):
+    found = {}
+    for name, (x, y) in POINTS.items():
+        found[name] = bmp_pixel(bmp, gx + x, gy + y)
+    found['header'] = bmp_pixel(bmp, gx + 5, max(0, gy - 5))
+    ok = all(close_to(found[name], COLORS[name]) for name in POINTS) and found['header'] is not None and not close_to(found['header'], COLORS['blue'])
+    return ok, {k: list(v) if v else None for k, v in found.items()}
+
+
+def run_fixture(name, engine, runtime, apk, framework, root, out, ui, screen, internet=False, test=None, interact=True):
+    """One run-app process of the fixture over its persistent profile and data."""
+    files = root / APP_ID / 'first/app/files'
+    for stale in ['webview.txt', 'done.txt', 'geometry.txt']:
+        (files / stale).unlink(missing_ok=True)
+    env = dict(os.environ)
+    for variable in ('ANDRODOS_GPU', 'ANDRODOS_GPU_TEST', 'ANDRODOS_WEBVIEW_TEST'):
+        env.pop(variable, None)
+    if test:
+        env['ANDRODOS_WEBVIEW_TEST'] = test
+    started = time.time()
+    proc = subprocess.Popen([str(engine), 'run-app', str(runtime), str(apk), str(framework), sha(framework), str(root), APP_ID] + (['--internet'] if internet else []),
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace', env=env)
+    output = {}
+    readers = [threading.Thread(target=lambda key, stream: output.__setitem__(key, stream.read()), args=(key, stream), daemon=True)
+               for key, stream in [('stdout', proc.stdout), ('stderr', proc.stderr)]]
+    for reader in readers:
+        reader.start()
+    record = {'run': name, 'internet': internet, 'test': test}
+    try:
+        h = ui.window(300)
+        require(h, name + ': no app window')
+        record['window_seconds'] = round(time.time() - started, 1)
+        if interact:
+            require(wait_for(lambda: (files / 'geometry.txt').is_file() and first(read_files(files), 'loaded') is not None, 240),
+                    name + ': the page did not report its load: %r' % read_files(files))
+            gx, gy, gw, gh = map(int, (files / 'geometry.txt').read_text().split())
+            record['geometry'] = [gx, gy, gw, gh]
+            time.sleep(3)
+            # The page as the window shows it: as the desktop composed the
+            # window (PrintWindow with PW_RENDERFULLCONTENT) and from the screen.
+            composed = ui.capture(h, True)
+            (out / (name + '-page-composed.bmp')).write_bytes(composed)
+            record['pixels_composed_ok'], record['pixels_composed'] = check_pixels(composed, gx, gy)
+            try:
+                shot, origin = screen.capture(h)
+                (out / (name + '-page-screen.bmp')).write_bytes(shot)
+                record['screen_origin'] = list(origin)
+                record['pixels_screen_ok'], record['pixels_screen'] = check_pixels(shot, gx, gy)
+            except Exception as error:
+                record['pixels_screen_ok'] = False
+                record['pixels_screen_error'] = str(error)
+            record['processes_while_running'] = len(webview_processes())
+            # A click on the page's button through the window (the Android
+            # input path: a touch on the WebView), then the <input> and Hebrew
+            # typed with the keyboard layout's characters (WM_CHAR).
+            ui.click(h, gx + 60, gy + 175)
+            record['clicked_seen'] = wait_for(lambda: first(read_files(files), 'clicked') is not None, 30)
+            ui.click(h, gx + 100, gy + 260)
+            time.sleep(2)
+            ui.type(h, HEBREW)
+            record['typed_seen'] = wait_for(lambda: HEBREW in (read_files(files).get('typed') or []), 30)
+            time.sleep(1)
+            typed = ui.capture(h, True)
+            (out / (name + '-typed-composed.bmp')).write_bytes(typed)
+            record['done'] = wait_for(lambda: (files / 'done.txt').is_file(), 200)
+        else:
+            record['done'] = wait_for(lambda: (files / 'done.txt').is_file(), 180)
+            geometry = files / 'geometry.txt'
+            if geometry.is_file():
+                gx, gy, gw, gh = map(int, geometry.read_text().split())
+                record['geometry'] = [gx, gy, gw, gh]
+                shot = ui.capture(h, True)
+                (out / (name + '-placeholder.bmp')).write_bytes(shot)
+                # The placeholder: the view's light grey, with text drawn on it.
+                inside = [bmp_pixel(shot, gx + x, gy + y) for x in range(10, max(11, gw - 10), 5) for y in range(10, 70, 2)]
+                record['placeholder_grey'] = bmp_pixel(shot, gx + gw // 2, gy + gh - 20)
+                record['placeholder_text_pixels'] = sum(1 for p in inside if p and max(p) < 128)
+        h = ui.window(5) or h
+        if proc.poll() is None:
+            ui.close(h)
+        proc.wait(timeout=180)
+    except Exception as error:
+        record['error'] = '%s: %s' % (type(error).__name__, error)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        for reader in readers:
+            reader.join(30)
+    record['exit'] = proc.returncode
+    stderr = output.get('stderr', '')
+    (out / (name + '.stderr.log')).write_text(stderr, encoding='utf-8')
+    (out / (name + '.stdout.log')).write_text(output.get('stdout', ''), encoding='utf-8')
+    try:
+        record['proof'] = json.loads(output.get('stdout', '') or 'null')
+    except ValueError:
+        record['proof'] = None
+    record['lines'] = [l for l in stderr.splitlines() if l.startswith(('ANDRODOS_WEBVIEW', 'ANDRODOS_APP_END', 'ANDRODOS_APP_FAILURE', 'ANDRODOS_ACTIVITY_RESULT'))]
+    record['host_calls'] = [c.strip() for l in stderr.splitlines() if l.startswith('ANDRODOS_ACTIVITY_HOST_CALLS=') for c in l.split('=', 1)[1].strip('[]').split(',')]
+    record['files'] = read_files(files)
+    time.sleep(3)
+    record['processes_left'] = [p for p in webview_processes() if str(root).lower() in str(p.get('CommandLine') or '').lower()]
+    return record
+
+
+def common_checks(record, failures):
+    """What every run must show, WebView or not."""
+    proof = record.get('proof') or {}
+    def check(ok, what):
+        if not ok:
+            failures.append('%s: %s' % (record['run'], what))
+    check(not record.get('error'), 'driver error %s' % record.get('error'))
+    check(record.get('exit') == 0 and proof.get('passed') is True and proof.get('app_ran_and_closed') is True, 'the app did not run and close cleanly')
+    check(proof.get('appcontainer') == 1 and proof.get('host_read') == -5, 'not isolated in its AppContainer')
+    check(record.get('done') is True, 'the fixture did not finish its run')
+    check(not record.get('processes_left'), 'WebView2 processes left after the app: %r' % record.get('processes_left'))
+    check(first(record['files'], 'webview_created') == 'android.webkit.WebView', 'new WebView(context) did not return a WebView')
+    check(first(record['files'], 'destroyed') == 'true', 'WebView.destroy did not run')
+    return check
+
+
+def unavailable_checks(record, reason, failures, version=None):
+    check = common_checks(record, failures)
+    proof = record.get('proof') or {}
+    w = proof.get('webview') or {}
+    line = 'ANDRODOS_WEBVIEW=unavailable reason=%s%s %s' % (reason, (' version=' + version) if version else '', INSTALL_LINE)
+    check(line in record['lines'], 'the user line %r is missing: %r' % (line, record['lines']))
+    check(w.get('requested') is False and w.get('widened') is False and w.get('job_process_limit') == 1, 'the job left one process: %r' % w)
+    check(w.get('runtime_status') == 'unavailable' and w.get('runtime_reason') == reason, 'engine runtime decision %r' % w)
+    check(not any(l.startswith('ANDRODOS_WEBVIEW_JOB widened') for l in record['lines']), 'job widened without a runtime')
+    unavailable = first(record['files'], 'unavailable') or ''
+    check(('AndroDos WebView unavailable: ' + reason) in unavailable, 'the app was not told through onReceivedError: %r' % unavailable)
+    check(record.get('placeholder_text_pixels', 0) > 20 and record.get('placeholder_grey') and close_to(tuple(record['placeholder_grey']), (244, 244, 244), 6),
+          'the WebView did not show the install message: %r %r' % (record.get('placeholder_grey'), record.get('placeholder_text_pixels')))
+
+
+def subsequence(items, wanted):
+    at = 0
+    for item in items:
+        if at < len(wanted) and item.startswith(wanted[at]):
+            at += 1
+    return at == len(wanted)
+
+
+def webview_checks(record, number, runtime_version, failures):
+    check = common_checks(record, failures)
+    proof = record.get('proof') or {}
+    w = proof.get('webview') or {}
+    files = record['files']
+    lines = record['lines']
+    major = (runtime_version or '0').split('.')[0]
+    # Milestone 1: the original WebViewFactory path, with its call log.
+    check(any(l.startswith('ANDRODOS_WEBVIEW_LOADER nativeReserveAddressSpace bytes=1073741824') for l in lines),
+          'the zygote preparation did not reach nativeReserveAddressSpace')
+    check(any(l.startswith('ANDRODOS_WEBVIEW_LOADER nativeLoadWithRelroFile lib=AndroDosWebView2.dll path=/system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll relro=/data/misc/shared_relro/libwebviewchromium64.relro natives=3 result=0')
+              for l in lines), 'WebViewLibraryLoader did not load the provider library')
+    create = [l for l in lines if l.startswith('ANDRODOS_WEBVIEW_PROVIDER create ')]
+    check(len(create) == 1, 'create(WebViewDelegate) not called exactly once: %r' % create)
+    if create:
+        c = create[0]
+        check(' entry=com.android.webview.chromium.WebViewChromiumFactoryProviderForT ' in c and ' delegate=android.webkit.WebViewDelegate ' in c
+              and ' package=com.androdos.webview@1 ' in c and ' multiprocess=true ' in c, 'provider entry: %s' % c)
+        check(re.search(r' resources=\[package_id=0x[0-9a-f]+ name=AndroDos WebView\] ', c) is not None, 'provider resources not in the app\'s AssetManager: %s' % c)
+        chain = c.split(' caller=', 1)[1].split(' <- ') if ' caller=' in c else []
+        check(subsequence(chain, ['com.android.webview.chromium.WebViewChromiumFactoryProviderForT.create', 'java.lang.reflect.Method.invoke',
+                                  'android.webkit.WebViewFactory.getProvider', 'android.webkit.WebView.getFactory',
+                                  'android.webkit.WebView.ensureProviderCreated', 'android.webkit.WebView.<init>',
+                                  'com.androdos.webviewfixture.WebViewActivity.onCreate']),
+              'create was not reached through the original WebViewFactory: %r' % chain)
+    check(subsequence(record['host_calls'], ['package.hasSystemFeature android.software.webview -> true',
+                                             'webviewupdate.waitForAndGetProvider -> com.androdos.webview status=success',
+                                             'activity.addPackageDependency com.androdos.webview',
+                                             'package.getPackageInfo com.androdos.webview flags=0x']),
+          'host call log: %r' % [c for c in record['host_calls'] if 'webview' in c.lower()])
+    check(any(l.startswith('ANDRODOS_WEBVIEW_PROVIDER package=com.androdos.webview apk=system/app/AndroDosWebView/AndroDosWebView.apk signatures=') for l in lines),
+          'the host did not read the provider package')
+    # The engine's job: widened for WebView2 only; every admitted process in the app's AppContainer.
+    check(any(l.startswith('ANDRODOS_WEBVIEW_RUNTIME status=ok ') for l in lines), 'engine runtime line')
+    check(('ANDRODOS_WEBVIEW=available version=' + str(runtime_version)) in ' '.join(lines), 'available line')
+    check('ANDRODOS_WEBVIEW_JOB_REQUEST granted=1' in ' '.join(lines), 'job request not granted')
+    check(w.get('requested') is True and w.get('widened') is True and w.get('job_process_limit') == 16, 'job not widened to 16: %r' % w)
+    check(w.get('allowed_processes', 0) >= 3 and w.get('allowed_in_app_container') == w.get('allowed_processes'), 'WebView2 processes not all in the AppContainer: %r' % w)
+    shutdown = [l for l in lines if l.startswith('ANDRODOS_WEBVIEW_SHUTDOWN ')]
+    check(shutdown and shutdown[-1].startswith('ANDRODOS_WEBVIEW_SHUTDOWN completed=1 browser_exited=1'), 'WebView2 did not close before the app ended: %r' % shutdown)
+    if record.get('test') == 'spawn-foreign':
+        # The app starts cmd.exe (suspended) once its job admits WebView2. The
+        # engine must end it: either CreateProcessW returned and the child
+        # ended with the engine's exit code, or the engine ended it before
+        # CreateProcessW had set it up (CreateProcessW fails with
+        # ERROR_ACCESS_DENIED). Either way the engine recorded exactly one
+        # kill, of cmd.exe, and no other process (no WebView2 one) was killed.
+        spawned = [l for l in lines if l.startswith('ANDRODOS_WEBVIEW_TEST spawned=')]
+        ok = re.match(r'ANDRODOS_WEBVIEW_TEST spawned=1 pid=(\d+) ended=1 exit=0x4144574b ms=\d+ image=.*\\cmd\.exe$', spawned[0], re.I) if spawned else None
+        early = re.match(r'ANDRODOS_WEBVIEW_TEST spawned=0 error=5 ms=\d+ image=.*\\cmd\.exe$', spawned[0], re.I) if spawned else None
+        check(len(spawned) == 1 and (ok or early), 'the foreign child was not ended by the engine: %r' % spawned)
+        killed = w.get('killed', [])
+        check(len(killed) == 1 and str(killed[0].get('image', '')).lower().endswith('\\cmd.exe')
+              and (not ok or killed[0].get('pid') == int(ok.group(1))), 'engine kill record: %r' % killed)
+        if killed:
+            check(any(l.startswith('ANDRODOS_WEBVIEW_JOB killed pid=%s ' % killed[0].get('pid')) and 'reason=not-webview2' in l for l in lines),
+                  'the engine kill was not logged: %r' % killed)
+    else:
+        check(not w.get('killed'), 'unexpected kills: %r' % w.get('killed'))
+    # Milestone 2: the page, its scripts and the app's clients.
+    check(first(files, 'loaded') == 'https://appassets.androdos.test/android_asset/index.html', 'page location %r' % first(files, 'loaded'))
+    check((first(files, 'loaded_thread') or '').startswith('JavaBridge background'), 'JavaScript interface not on the JavaBridge thread: %r' % first(files, 'loaded_thread'))
+    ua = first(files, 'page_user_agent') or ''
+    check('; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/%s.0.0.0' % major in ua and 'Linux; Android 16;' in ua, 'user agent %r' % ua)
+    check(first(files, 'user_agent') == ua and first(files, 'default_user_agent') == ua, 'WebSettings user agent differs from the page\'s')
+    check(first(files, 'page_title') == 'AndroDos WebView fixture' and 'AndroDos WebView fixture' in (files.get('title') or []), 'title')
+    check(first(files, 'progress') == '100', 'onProgressChanged never reached 100')
+    console = first(files, 'console') or ''
+    check(console.startswith('console: hello 42 level=LOG line=') and 'source=file:///android_asset/index.html' in console, 'console %r' % console)
+    check(first(files, 'page_started') == 'file:///android_asset/index.html' and first(files, 'page_finished') == 'file:///android_asset/index.html',
+          'page callbacks with the Android URL: %r %r' % (first(files, 'page_started'), first(files, 'page_finished')))
+    check(first(files, 'storage') == ('null' if number == 1 else 'persist-%d' % (number - 1)), 'localStorage across runs: %r' % first(files, 'storage'))
+    data = first(files, 'data') or ''
+    check(data == '{"from":"shouldInterceptRequest","run":%d,"text":"%s"}' % (number, HEBREW), 'asset intercepted by the app: %r' % data)
+    check(first(files, 'intercept_asset_thread') == 'WebViewIO', 'shouldInterceptRequest thread %r' % first(files, 'intercept_asset_thread'))
+    check(first(files, 'content') == 'loaded 3x2' and (first(files, 'intercept_content') or '').startswith('content://com.androdos.webviewfixture.data/pixel.png'),
+          'content:// through shouldInterceptRequest: %r' % first(files, 'content'))
+    check((first(files, 'clicked') or '').startswith('trusted=true '), 'click in the page: %r' % first(files, 'clicked'))
+    check(HEBREW in (files.get('typed') or []), 'Hebrew typed into the page: %r' % files.get('typed'))
+    check(first(files, 'phase2') == 'typed', 'phase 2 trigger %r' % first(files, 'phase2'))
+    check(first(files, 'evaluate') == '"AndroDos WebView fixture|42|%s WebView|%s"' % (HEBREW, HEBREW) and first(files, 'evaluate_main_thread') == 'true',
+          'evaluateJavascript %r' % first(files, 'evaluate'))
+    check(first(files, 'override') == 'https://example.com/ main=true main_thread=true', 'shouldOverrideUrlLoading %r' % first(files, 'override'))
+    check(first(files, 'x_requested_with') == APP_ID, 'X-Requested-With %r' % first(files, 'x_requested_with'))
+    if number == 1:
+        check(first(files, 'network') == 'error code=-2 description=net::ERR_NAME_NOT_RESOLVED', 'example.com without internetClient: %r' % first(files, 'network'))
+        check(first(files, 'cookie_set') == 'true', 'CookieManager.setCookie %r' % first(files, 'cookie_set'))
+    else:
+        check(first(files, 'network') is None and 'Example Domain' in (files.get('title') or []), 'example.com with internetClient: %r %r' % (files.get('network'), files.get('title')))
+        check('androdos_cm=persist-1' in (first(files, 'cookie_read') or ''), 'cookie across runs: %r' % first(files, 'cookie_read'))
+    check((first(files, 'back') or '').startswith('file:///android_asset/index.html can_forward=true'), 'back navigation (goBack, then canGoForward): %r' % first(files, 'back'))
+    check('hidden_called' not in files, 'a method without @JavascriptInterface was callable')
+    check(record.get('pixels_composed_ok') or record.get('pixels_screen_ok'), 'page pixels not in the window: %r %r' % (record.get('pixels_composed'), record.get('pixels_screen')))
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    for n in ['engine', 'native-build', 'framework', 'resource-fixture', 'bionic', 'webview-provider', 'webview-bridge', 'output']:
+        p.add_argument('--' + n, required=True)
+    a = p.parse_args()
+    require(platform.system() == 'Windows' and platform.machine().lower() in ['amd64', 'x86_64'], 'Actual Windows x64 required')
+    engine = Path(a.engine).resolve()
+    native = Path(a.native_build).resolve()
+    out = Path(a.output).resolve()
+    out.mkdir(parents=True, exist_ok=False)
+    framework_dir = Path(a.framework).resolve()
+    manifest = json.loads((framework_dir / 'report.json').read_text())
+    framework = framework_dir / manifest['output']['file']
+    require(sha(framework) == manifest['output']['sha256'], 'Changed Framework candidate')
+    fixture = Path(a.resource_fixture).resolve()
+    fixture_report = json.loads((fixture / 'report.json').read_text())
+    font_apk = fixture / 'resource-fixture.apk'
+    require(fixture_report['official_apk_v2_verified'] and fixture_report['apk']['sha256'] == sha(font_apk), 'Changed signed resource APK')
+    webview_dir = fixture / 'webview'
+    webview_report = json.loads((webview_dir / 'report.json').read_text())
+    apk = webview_dir / 'webview-fixture.apk'
+    require(webview_report['official_apk_v2_verified'] and webview_report['apk']['sha256'] == sha(apk), 'Changed signed WebView fixture APK')
+    source = ROOT / 'samples/art-webview'
+    require(sorted(webview_report['sources'], key=lambda r: r['file']) == sorted([{'file': f.relative_to(source).as_posix(), 'sha256': sha(f)} for f in source.rglob('*') if f.is_file()], key=lambda r: r['file']),
+            'Changed WebView fixture sources')
+    system = native / 'runtime/system'
+    result = {'passed': False, 'windows': platform.platform(), 'image': os.environ.get('ImageOS'), 'image_version': os.environ.get('ImageVersion'),
+              'fixture_apk_sha256': webview_report['apk']['sha256'], 'minimum_runtime': '.'.join(map(str, MINIMUM)), 'runs': [], 'failures': []}
+    def save():
+        (out / 'report.json').write_text(json.dumps(result, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+    ui = tests.ProductRunUser()
+    screen = Screen(ui)
+    root = Path(tempfile.gettempdir()) / 'AndroDos webview שלום'
+    profile = 'AndroDos.App.' + APP_ID
+    work = out / 'work'
+    work.mkdir()
+    try:
+        result['system_font_files'] = tests.stage_system_fonts(system, font_apk)
+        result['system_bionic'] = tests.stage_system_bionic(system, Path(a.bionic).resolve())
+        result['webview_provider'] = tests.stage_webview_provider(system, Path(a.webview_provider).resolve(), Path(a.webview_bridge).resolve(), framework_dir)
+        result['runtime_initial'] = runtime_facts()
+        save()
+
+        def fresh():
+            shutil.rmtree(root, ignore_errors=True)
+            tests.delete_app_profile(profile)
+
+        failures = result['failures']
+        initial = version_tuple(result['runtime_initial']['best'] or '')
+        if initial and initial < MINIMUM:
+            # The image's runtime is below the minimum: the clean path, then
+            # the update a user's Windows would install.
+            fresh()
+            record = run_fixture('runtime-too-old', engine, native / 'runtime', apk, framework, root, out, ui, screen, interact=False)
+            unavailable_checks(record, 'runtime-too-old', failures, version=(record.get('proof') or {}).get('webview', {}).get('runtime_version'))
+            result['runs'].append(record)
+            save()
+            result['runtime_update'] = update_runtime(work)
+            save()
+        fresh()
+        record = run_fixture('no-runtime', engine, native / 'runtime', apk, framework, root, out, ui, screen, test='no-runtime', interact=False)
+        unavailable_checks(record, 'no-runtime', failures)
+        if not (record.get('proof') or {}).get('webview', {}).get('runtime_simulated_missing'):
+            failures.append('no-runtime: not the engine\'s simulated detection')
+        result['runs'].append(record)
+        save()
+        result['runtime'] = runtime_facts()
+        installed = version_tuple(result['runtime']['best'] or '')
+        if not installed or installed < MINIMUM:
+            failures.append('the runtime is below the minimum after the update: %r' % result['runtime'])
+        fresh()
+        sids = set()
+        for number, internet, test in [(1, False, 'spawn-foreign'), (2, True, None)]:
+            record = run_fixture('run%d' % number, engine, native / 'runtime', apk, framework, root, out, ui, screen, internet=internet, test=test)
+            runtime_version = ((record.get('proof') or {}).get('webview') or {}).get('runtime_version')
+            webview_checks(record, number, runtime_version, failures)
+            sids.add((record.get('proof') or {}).get('profile_sid'))
+            result['runs'].append(record)
+            save()
+        if len(sids) != 1:
+            failures.append('the app SID changed between runs: %r' % sids)
+        # The user data folder is under the app's data and carries only its ACL.
+        data = root / APP_ID / 'first/app/app_webview'
+        result['user_data_folder'] = {'exists': data.is_dir(), 'ebwebview': (data / 'EBWebView').is_dir(),
+                                      'acl': subprocess.run(['icacls', str(data)], capture_output=True, text=True).stdout.strip().splitlines()[:6]}
+        if not result['user_data_folder']['ebwebview']:
+            failures.append('WebView2 user data folder not under the app data directory')
+        result['passed'] = not failures
+    except Exception as error:
+        result['failures'].append('%s: %s' % (type(error).__name__, error))
+        raise
+    finally:
+        tests.delete_app_profile(profile)
+        shutil.rmtree(root, ignore_errors=True)
+        shutil.rmtree(system, ignore_errors=True)
+        shutil.rmtree(work, ignore_errors=True)
+        save()
+    require(result['passed'], 'WebView gate failed:\n' + '\n'.join(result['failures']))
+
+
+if __name__ == '__main__':
+    main()

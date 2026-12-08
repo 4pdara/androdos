@@ -1,4 +1,4 @@
-# WebView on Windows (A7): architecture decision, milestone 0
+# WebView on Windows (A7): the WebView2 provider (milestones 0-2)
 
 Goal: `android.webkit.WebView` works for ordinary apps (bank sign-in pages,
 help pages, hybrid apps) inside the app's AppContainer, with Android's
@@ -7,10 +7,12 @@ behaviour: `WebViewClient`/`WebChromeClient` callbacks,
 `WebSettings`, `file:///android_asset`, `content://` through
 `shouldInterceptRequest`, several WebViews per app, and web data kept per app.
 
-Status: milestone 0 (this document and a spike). The decision between the
-options below belongs to the owner where it departs from the rule
-"everything in original Android code"; this document recommends and gives the
-evidence. Nothing here changes the engine.
+Status: milestone 0 (design and spike) merged; the owner chose provider (b)
+on 8 December 2026. Milestones 1 and 2 are implemented on branch
+`ccr-c55602af-jrd5ji-webview2`: see "Milestone 1", "Milestone 2", "The job
+and the image check", "Minimum runtime version", "Evidence" and "Known gaps"
+below. The options, the spike and the security discussion of milestone 0
+are kept as they were written.
 
 Spike result (runs 48039918719 and 48041285406, windows-2022 and windows-2025):
 WebView2, the runtime already on both images, initializes, runs script and
@@ -369,48 +371,474 @@ Facts read from the artifacts:
   more than one, code in the app (including native code) could start other
   executables readable by AppContainers (System32 tools), still confined to
   the same AppContainer, capabilities, job memory limit and kill-on-close.
-  Compensating control proposed for milestone 2 (not yet built): the engine
-  listens to the job's new-process notifications and terminates any process
-  whose image is not `msedgewebview2.exe` from the runtime folder (signed by
-  Microsoft), and keeps the limit small (e.g. 16).
+  Compensating control (built in milestone 2, "The job and the image check"
+  below): the engine listens to the job's new-process notifications and
+  terminates any process whose image is not the verified
+  `msedgewebview2.exe` of the admitted runtime folder (signed by Microsoft),
+  and keeps the limit at 16; only apps that ask for WebView get more than one
+  process.
 - No new capability is added to the app AppContainer profile. The runtime
   folder's ACL is Windows' own.
 - WebView2 writes crash reports under the app's data folder
   (`EBWebView\Crashpad`); they stay in the app's data.
 
-## Milestone 1
+## Milestone 1 (implemented): the original WebViewFactory path
 
-Shared by (b) and (a') (all original framework code, host services only):
+Shared by (b) and (a'): all original framework code, host services only. No
+framework patch and no reflection shortcut: the app's `new WebView(context)`
+goes through the original `WebView.ensureProviderCreated` ->
+`WebViewFactory.getProvider()`.
 
-1. `HostPackageManager` reports `FEATURE_WEBVIEW` and knows one provider
-   package (`com.androdos.webview` for (b); the built WebView APK for (a'))
-   with the meta-data `com.android.webview.WebViewLibrary`.
-2. A host `webviewupdate` service (`IWebViewUpdateService.Default`;
-   `waitForAndGetProvider` returns `LIBLOAD_SUCCESS` and that package),
-   registered in `HostServiceManager`; `addPackageDependency` accepted.
-3. `createApplicationContext(providerInfo, CONTEXT_INCLUDE_CODE |
-   CONTEXT_IGNORE_SECURITY)` working for a second package: its dex on the
-   app's class loader, its resources added as a shared library
-   (`addAssetPathAsSharedLibrary` / `registerResourcePaths`).
-4. `WebViewLibraryLoader`'s natives (`nativeLoadWithRelroFile`,
-   `nativeReserveAddressSpace`) through `MAKE_JNI_*`, loading the provider's
-   library (an ELF for (a'), our JNI bridge for (b)).
-5. Acceptance: a fixture app creates `new WebView(context)`; the original
-   `WebViewFactory.getProvider()` runs steps 1-5 and calls the provider's
-   `create(WebViewDelegate)`; the gate requires the call log (no reflection
-   shortcut, no framework patch).
+1. **The zygote step.** `HostActivityLauncher.prepare` calls the original
+   `WebViewFactory.prepareWebViewInZygote()`, as `ZygoteInit.preload` does.
+   It runs `System.loadLibrary("webviewchromium_loader")` (bound to the
+   engine module by the Windows loader, `art/windows/vm/loader_platform.cpp`,
+   as `libstats_jni.so` is) and `nativeReserveAddressSpace(1 GiB)`, which
+   answers true and reserves nothing: there is no RELRO sharing between apps
+   (one app per process).
+2. **`FEATURE_WEBVIEW` and the provider package.** `HostPackageManager`
+   answers `hasSystemFeature("android.software.webview")` with true when the
+   runtime carries the provider, and knows a second package,
+   `com.androdos.webview` (`HostWebViewProvider`): a system app in the
+   runtime's read-only `/system` (`system/app/AndroDosWebView/AndroDosWebView.apk`
+   beside the app's `app.apk`, its library in
+   `/system/app/AndroDosWebView/lib/x86_64`), its own UID, read by the
+   original `PackageParser` (its meta-data
+   `com.android.webview.WebViewLibrary` = `AndroDosWebView2.dll`) with its
+   signing certificates collected as the package manager does for system
+   APKs (`collectCertificates(pkg, true)`; the APK's v2 signature is verified
+   by the official apksigner when it is built and its SHA-256 is checked
+   before it is staged).
+3. **`webviewupdate`.** `HostWebViewUpdateService` (an
+   `IWebViewUpdateService.Default`, registered in `HostServiceManager`):
+   `waitForAndGetProvider` answers `STATUS_SUCCESS` with that package (or
+   `STATUS_FAILED_LISTING_WEBVIEW_PACKAGES` without a staged provider);
+   `addPackageDependency` is accepted and recorded. The pinned framework has
+   `update_service_ipc_wrapper` off, so the original
+   `WebViewFactory.getUpdateService()` path is the one taken.
+4. **A second package with code and resources.** The original
+   `getWebViewContextAndSetProvider` fetches the package with signatures and
+   meta-data, verifies it against the service's answer and calls
+   `createApplicationContext(ai, CONTEXT_INCLUDE_CODE |
+   CONTEXT_IGNORE_SECURITY)`; the original `LoadedApk` makes the provider's
+   class loader. Its resources are a shared library
+   (`aapt2 link --shared-lib`, as Android's WebView APK) and the pinned
+   framework has `register_resource_paths` on: the original
+   `Resources.registerResourcePaths` adds them to every `Resources` of the
+   app. The provider proves it by finding its package id in the app's
+   AssetManager (`WebViewDelegate.getPackageId`) and reading its own string
+   through it.
+5. **`WebViewLibraryLoader`'s natives** (`art/windows/java/framework_webview.cpp`,
+   all three through `MAKE_JNI_NATIVE_METHOD`): `nativeLoadWithRelroFile`
+   finds the library named by the meta-data in the provider class loader's
+   library directories (`BaseDexClassLoader.getLdLibraryPath()`, its linker
+   namespace on Android), loads it, and binds the provider's own natives
+   (`com.androdos.webview.WebView2Native`, three, through `MAKE_JNI_*`) on
+   the provider's class, as Chromium binds its natives when its library loads
+   into that namespace. `nativeCreateRelroFile` (the system server's RELRO
+   creator) answers false.
+6. **The provider's factory.** The pinned framework has `use_b_entry_point`
+   off: `WebViewFactory` loads
+   `com.android.webview.chromium.WebViewChromiumFactoryProviderForT` (the
+   name is the framework's contract; the class is ours) and calls
+   `create(WebViewDelegate)` by reflection, as on a phone.
 
-Then, for (b) only (milestone 2): the provider's `WebViewProvider` over one
-WebView2 environment per app (user data folder under the app's data
-directory, `setDataDirectorySuffix` honoured), a windowed controller parented
-to the activity's window at the WebView's position (the engine's window
-thread), `loadUrl`/`loadData`, `evaluateJavascript`, `WebViewClient`
-navigation callbacks, `shouldInterceptRequest` for `file:///android_asset`
-and `content://`, `CookieManager`, the Android user agent ("; wv") and
-`X-Requested-With` header, the job change with the image check, and a
-fixture page drawn and clicked in the window gate on both hosts. Known gaps
-to measure then: views drawn over the WebView, transforms/alpha, `View.draw`
-into a bitmap, IME and accessibility through the child window.
+Acceptance (in `scripts/webview-windows-tests.py`, both hosts): the host
+call log contains, in order, `package.hasSystemFeature android.software.webview -> true`,
+`webviewupdate.waitForAndGetProvider -> com.androdos.webview status=success`,
+`activity.addPackageDependency com.androdos.webview`,
+`package.getPackageInfo com.androdos.webview flags=...`; the engine reports
+`nativeReserveAddressSpace` and `nativeLoadWithRelroFile lib=AndroDosWebView2.dll
+path=/system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll ... natives=3
+result=0`; the provider's `create` runs exactly once, with an
+`android.webkit.WebViewDelegate`, the loaded package
+`com.androdos.webview@1`, its resources found in the app's AssetManager, and
+a call stack that contains, in order,
+`WebViewChromiumFactoryProviderForT.create` <- `Method.invoke` <-
+`WebViewFactory.getProvider` <- `WebView.getFactory` <-
+`WebView.ensureProviderCreated` <- `WebView.<init>`.
 
-Not started here: the decision above is the owner's, and milestone 1 is
-worth doing only once the provider shape is chosen.
+Natives added: 6, all through `MAKE_JNI_NATIVE_METHOD` (3 of
+`android.webkit.WebViewLibraryLoader`, 3 of `com.androdos.webview.WebView2Native`);
+none is `@CriticalNative`.
+
+## Milestone 2 (implemented): the provider over WebView2
+
+Pieces:
+
+- **Provider package** (`art/framework/webview/provider`, built by
+  `scripts/webview-provider-build.py` against the source-built boot jars and
+  the audited framework class jar, converted with the pinned D8): Java only.
+  `Provider` (`WebViewFactoryProvider`, statics, `CookieManager`, the other
+  singletons), `View2` (one per `WebView`: `WebViewProvider`, its
+  `ViewDelegate` and `ScrollDelegate`), `Settings` (`WebSettings` with
+  Android WebView's defaults), `Engine` (process-wide state, threads).
+- **Its library** `AndroDosWebView2.dll` (`art/framework/webview/bridge`,
+  MSVC on the Windows runner, `scripts/webview-bridge-windows-build.py`):
+  the public WebView2 API with the SDK's static loader
+  (`art/framework/webview2-sdk.lock.json`, the spike's package and hash; the
+  SDK's licence is shipped beside the library as `NOTICE.WebView2-SDK.txt`).
+  It talks to the engine only through a C interface
+  (`androdos_webview2_abi.h`): JNI on Windows ART uses the System V
+  convention and every native must go through `MAKE_JNI_*`, which only the
+  engine's clang build has, so the JNI side lives in
+  `framework_webview.cpp` and the WebView2 side in the DLL.
+- **The engine's part** outside the AppContainer: `engine/src/webview_job.cpp`
+  ("The job and the image check").
+
+How it works:
+
+- **One environment per app**, created when a `WebView` first has a place in
+  an attached window (or on the first `CookieManager` call), not when it is
+  constructed: an app that only constructs a WebView (Markor does, in
+  `Application.onCreate`) never loads WebView2 into its process and keeps
+  its one-process job. The runtime folder the engine admitted (passed as
+  `ANDRODOS_WEBVIEW_RUNTIME`, used as WebView2's browser executable folder,
+  so the process the app starts is the one the engine checks), the user data
+  folder `<dataDir>/app_webview` (`app_webview_<suffix>` with
+  `WebView.setDataDirectorySuffix`), the app's locale as WebView2's language,
+  the custom scheme `content` (secure, any origin) for `content://` URLs.
+- **One windowed controller per `WebView`**, created on the engine's window
+  thread (an STA with a message loop that owns the activity windows) as a
+  child of the activity's Win32 window: a host child window placed on the
+  view's visible part (its `getGlobalVisibleRect`, so scrolling containers
+  clip it) with the controller at the view's position in it (its
+  `getLocationInWindow`; for a dialog, the dialog's position in its
+  activity's window). A pre-draw, scroll and layout listener moves, resizes,
+  shows and hides it with the view; the activity's window gets
+  `WS_CLIPCHILDREN` so its own GDI frame does not paint over the page.
+- **Threads, as Android documents them:** every `WebView` call and every
+  `WebViewClient`/`WebChromeClient` callback on the `WebView`'s thread; the
+  methods of `addJavascriptInterface` objects on one "JavaBridge" thread
+  while the page waits for their result; `shouldInterceptRequest` on a
+  "WebViewIO" thread. WebView2 events arrive on the window thread, which
+  only hands them to these threads (it never waits for a Java thread, so the
+  UI thread can wait for it, as `CookieManager.getCookie` does).
+- **The app's files** (`file:///android_asset`, `file:///android_res`,
+  `file://` when `setAllowFileAccess`) are served under
+  `https://appassets.androdos.test/` (WebView2 offers no `file://` hook,
+  the spike served this origin with no network): `loadUrl` maps the Android
+  URL to it and every URL the app sees (`onPageStarted`, `onPageFinished`,
+  `getUrl`, `shouldInterceptRequest`, `shouldOverrideUrlLoading`, console
+  sources) is mapped back. Every request to that origin and every
+  `content://` request asks the app's `shouldInterceptRequest` first (with
+  the Android URL), then the provider serves the asset, resource, file or
+  `ContentResolver` stream itself. A page of another origin cannot load
+  them (Referer/Origin check), as Android's WebView refuses `file://` and
+  `content://` to web pages. When the app's client overrides
+  `shouldInterceptRequest`, every request asks it (WebView2 defers the
+  request until the app answers).
+- **Navigation:** `loadUrl` (with extra headers through
+  `NavigateWithWebResourceRequest`), `postUrl`, `loadData` (Chromium's
+  `data:` URL form), `loadDataWithBaseURL` (the document is answered with the
+  data under the base URL, so it gets the base URL's origin), `javascript:`
+  URLs, `reload`, `stopLoading`, `goBack`, `goForward`. When the app's client
+  overrides `shouldOverrideUrlLoading`, a navigation the page starts (and a
+  redirect) is stopped in WebView2's `NavigationStarting`, the app decides
+  on its thread, and the provider starts it again if the app lets it go; the
+  app's own loads and history navigations are never asked, as on Android.
+- **Callbacks:** `onPageStarted` (content loading), `onPageFinished`,
+  `onReceivedError` (WebView2's error status mapped to `ERROR_*` codes and
+  Chromium's `net::ERR_*` descriptions), `onReceivedHttpError`,
+  `onReceivedTitle`, `onProgressChanged` (10/40/80/100 from the navigation
+  events), `onConsoleMessage` (DevTools `Runtime.consoleAPICalled` and
+  `exceptionThrown`; when the client does not take it, it is logged as
+  Chromium's "chromium" lines), `DownloadListener` (the download is
+  cancelled in WebView2 and handed to the app).
+- **JavaScript:** `evaluateJavascript` (`ExecuteScript`, the JSON result on
+  the app's thread). `addJavascriptInterface`: from the next page load, a
+  script in every frame defines `window.<name>` with the object's
+  `@JavascriptInterface` methods (all public methods below API 17); each
+  call is a synchronous request the provider answers after running the
+  method on the JavaBridge thread (arguments converted to the parameter
+  types, results as JavaScript values, a Java exception becomes a
+  JavaScript `Error`). `removeJavascriptInterface` takes the script away.
+- **Input:** a click or a touch the window's input path gives the
+  `WebView` (the engine's Android `MotionEvent`s) reaches the page as
+  trusted mouse input through the DevTools protocol
+  (`Input.dispatchMouseEvent`); the wheel as `mouseWheel`. The view is
+  focusable (also in touch mode) and is a text editor: the host input
+  method binds its `InputConnection`, and committed text (Hebrew from the
+  Windows keyboard layout included) goes to the focused element as an IME
+  commit (`Input.insertText`, composing text as `Input.imeSetComposition`);
+  Backspace, Delete, Enter, Tab, arrows, Home, End and page keys as DOM key
+  events. While the view has focus the page behaves as focused
+  (`Emulation.setFocusEmulationEnabled`) without taking Windows' focus from
+  the app's window. A real mouse and keyboard on the WebView2 child window
+  reach Chromium directly, with Windows' own IME.
+- **`WebSettings`:** JavaScript on/off, the user agent, DOM storage (without
+  it `window.localStorage` and `sessionStorage` are null, Android's default),
+  zoom controls, file and content access; the others are kept and reported
+  back. **User agent:** Android WebView's form,
+  `Mozilla/5.0 (Linux; Android 16; <model> Build/<id>; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/<major>.0.0.0 [Mobile ]Safari/537.36`,
+  with the runtime's Chromium major version and "Mobile" below a 600 dp
+  smallest width, for `WebSettings.getDefaultUserAgent`,
+  `getUserAgentString`, `navigator.userAgent` and the HTTP header.
+- **`X-Requested-With`:** the app's package name on the app's main
+  documents (document requests to the network), as Android's WebView sent it
+  before Chromium's 2023 deprecation; today's Android WebView sends it only
+  to origins an app allow-lists through AndroidX, which this provider does
+  not offer, so this is a deliberate choice for sites that look for it.
+- **`CookieManager`:** the WebView2 profile's cookie manager
+  (`setCookie` with Set-Cookie syntax, `getCookie` synchronous, removals,
+  `hasCookies`); before the app's first `WebView` it is reached through a
+  never-shown controller.
+- **Pop-ups and permissions:** `target=_blank` and `window.open` load in
+  the same view (Android without `setSupportMultipleWindows`); camera,
+  microphone, location and notification requests are denied (Android's
+  default `WebChromeClient`).
+- **The end of the app:** after its activities ended and before the VM
+  goes, the engine closes every controller and waits (at most 20 s) until
+  WebView2's browser process has exited, so cookies and web storage are on
+  disk (`ANDRODOS_WEBVIEW_SHUTDOWN`). An app that started WebView2 without
+  ever asking for a controller (only `CookieManager`, say) holds nothing in
+  a page: no wait (`browser_exited=2`), and the engine ends the browser with
+  the app's job.
+
+## The job and the image check
+
+Owner decision 2 of 8 December 2026, in `engine/src/webview_job.cpp` with a
+few lines in `run_child` (`engine/src/sandbox.cpp`):
+
+- Every `run-app` process starts in its job with **one** active process, as
+  before. The engine gives it two events (inherited handles: one it may only
+  signal, one it may only wait on; `ANDRODOS_WEBVIEW_JOB`).
+- The provider signals the first when the app starts its WebView2
+  environment (a WebView shown, or CookieManager used). Only then, and only if the engine admitted a runtime, the
+  engine raises the job's limit to **16** active processes (the app and
+  WebView2's browser, GPU, network, storage, crashpad and renderer processes;
+  the spike saw 8 WebView2 processes for one page) and answers. An app that
+  never uses WebView keeps one process for its whole run; the run's proof
+  says so (`webview.requested=false`, `widened=false`,
+  `job_process_limit=1`), and the existing gates require it for the resource
+  fixture and all three real apps (`require_one_process_job`). Markor
+  constructs a `WebView` and never shows it, so it reaches the provider but
+  not WebView2; KeePassDroid and MetroVault never reach `WebViewFactory`.
+- From the start, the engine reads the job's completion port. Every process
+  that joins the job other than the app itself (`JOB_OBJECT_MSG_NEW_PROCESS`)
+  is inspected: its image must be the very `msedgewebview2.exe` the engine
+  verified (same volume, file id, size and last-write time), and the job must
+  have been widened. Any other process is terminated (exit code
+  `0x4144574B`); a process the engine cannot open is fought for (as its
+  owner the engine resets its DACL) and, if it still cannot be ended or
+  inspected, the whole job ends (fail closed). Each admitted process's token
+  is checked to be in the app's AppContainer (`allowed_in_app_container`).
+  Every process created by a process of the job starts in the job (no
+  breakaway), so nested jobs (Chromium's sandbox makes them) cannot hide one.
+- The runtime is verified once per launch: found through EdgeUpdate's
+  registration (`pv`, `location`, machine-wide and per user) and the
+  standard folders, `msedgewebview2.exe`'s file version equal to its version
+  folder, a valid Authenticode signature (`WinVerifyTrust`, no network),
+  signer organisation "Microsoft Corporation" and a chain ending in a
+  Microsoft root.
+- Limits of the check: a process runs until the engine has seen its
+  notification (milliseconds), still inside the app's AppContainer, job and
+  capabilities. `msedgewebview2.exe` started by app code with its own command
+  line runs Microsoft's code with the app's rights only (anything it would
+  start is checked in turn).
+- After the app ends, whatever remains of its job is ended before its
+  output streams are drained.
+
+**Language (owner decision of 8 December 2026).** This component is C++ in
+the existing engine, not new Rust, because it parses nothing an app
+supplies: its inputs are kernel job notifications (a process id), the
+kernel's image path for that process, file identities and Authenticode
+results computed by Windows, registry values written by Microsoft's
+installer, and one event signal. The app decides which executable it starts,
+but the engine only compares that file's identity with the verified one; it
+never reads the file's content or any data the app wrote. The data path of
+the WebView itself (pages, requests, cookies) stays inside the AppContainer.
+
+## Minimum runtime version
+
+**156.0.0.0** (`kWebViewMinimumVersion`; also the environment's
+`TargetCompatibleBrowserVersion`). Reason: security. WebView2 is Microsoft's
+Chromium build and is patched only in current releases: on 8 December 2026
+stable is 158 (both runner images' Edge and the 2025 image's runtime are
+158.0.4370.45) and the oldest major still receiving Microsoft's security
+fixes is the previous Extended Stable, 156. A runtime below it has known,
+unpatched Chromium vulnerabilities, so the engine refuses it rather than put
+an app's sign-in pages on it. The APIs the provider uses exist in every
+runtime from 101 on, so the floor is set by security, not features. The
+floor has to follow Edge's releases: it is to be raised with every Extended
+Stable (every 8 weeks), in `webview_job.cpp` and in the lock's note.
+
+Below it, and without a runtime, the app keeps running and never crashes
+(on a phone without WebView, `new WebView` would throw): the provider still
+loads (milestone 1 is independent of the runtime), each `WebView` draws a
+message in the app's language (Hebrew,
+English, French) asking to install or update Microsoft Edge WebView2
+Runtime, `loadUrl` and friends report `onPageStarted`, `onReceivedError`
+(`ERROR_UNKNOWN`, "net::ERR_FAILED (AndroDos WebView unavailable: <reason>)")
+and `onPageFinished`, `evaluateJavascript` answers null, `CookieManager`
+answers nothing, and the engine never widens the job. The user gets one line
+on the engine's error stream (for the manager to show):
+
+```
+ANDRODOS_WEBVIEW=unavailable reason=no-runtime install=https://go.microsoft.com/fwlink/p/?LinkId=2124703
+ANDRODOS_WEBVIEW=unavailable reason=runtime-too-old version=131.0.2903.86 install=https://go.microsoft.com/fwlink/p/?LinkId=2124703
+```
+
+**CI and the windows-2022 image.** That image carries runtime 131.0.2903.86,
+about two years older than 156. The gate first runs the fixture on it as
+shipped (the `runtime-too-old` path above, required), then updates the
+runtime as a user's Windows would: Microsoft's Evergreen bootstrapper (and,
+if that leaves it old, the Evergreen standalone installer), each checked to
+carry a valid Microsoft Authenticode signature before it runs, then records
+the version before and after. The windows-2025 image already carries 158.
+The `no-runtime` path is run on both hosts with a test-only fault of the
+engine's detection (`ANDRODOS_WEBVIEW_TEST=no-runtime`, exact value only).
+
+## Evidence (milestones 1 and 2)
+
+Run 48151475757 (all nine probes, commit 5a0c69f: the WebView branch with
+main bbfe682 merged) passed on windows-2022 (Windows Server 2022 20348,
+image 20261129.381.1) and windows-2025 (Windows Server 2025 26100, image
+20261129.326.1); the compiler and dex2oat run on that commit is 48151482846
+(its first attempt stopped in the build on an HTTP 503 from the AOSP source
+server and was re-run). Before the merge and the late start of WebView2,
+run 48111831395 (f1b0213) had passed on both hosts with the same WebView
+results. Every number below was read from the two hosts'
+`windows-webview-results/report.json` and run logs and
+`windows-app-results/report.json`;
+`docs/validation/windows-webview-provider-2026-12-08.json` keeps them.
+The gate is `scripts/webview-windows-tests.py`, run by the workflow step
+"Run the WebView fixture with run-app inside AppContainer"; the fixture is
+`samples/art-webview` (a real signed APK whose activity calls
+`new WebView(this)`).
+
+**Runtime.** windows-2025 carries 158.0.4370.45. windows-2022 carries
+131.0.2903.86: the gate runs the fixture on it first (required:
+`ANDRODOS_WEBVIEW=unavailable reason=runtime-too-old version=131.0.2903.86`,
+the placeholder drawn, `onReceivedError`, the job at one process), then
+updates it with Microsoft's Evergreen bootstrapper (SHA-256 10fd2720...,
+Authenticode `Valid`, signer Microsoft Corporation; 58 s) to
+158.0.4370.61. On both hosts a test-only fault of the engine's detection
+gives `reason=no-runtime` with the same required behaviour.
+
+**Milestone 1 (both hosts).** The call log of the original path:
+`package.hasSystemFeature android.software.webview -> true`,
+`webviewupdate.waitForAndGetProvider -> com.androdos.webview status=success`,
+`activity.addPackageDependency com.androdos.webview`,
+`package.getPackageInfo com.androdos.webview flags=0x...`;
+`nativeReserveAddressSpace bytes=1073741824` (zygote step);
+`nativeLoadWithRelroFile lib=AndroDosWebView2.dll path=/system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll ... natives=3 result=0`;
+`create(WebViewDelegate)` once, entry
+`WebViewChromiumFactoryProviderForT`, the provider package's resources in
+the app's AssetManager (`package_id=0x2 name=AndroDos WebView`), and its
+callers, required in this order:
+`WebViewChromiumFactoryProviderForT.create <- Method.invoke <- WebViewFactory.getProvider <- WebView.getFactory <- WebView.ensureProviderCreated <- WebView.setOverScrollMode <- View.<init> ... WebView.<init> <- com.androdos.webviewfixture.WebViewActivity.onCreate <- Activity.performCreate <- ...`.
+
+**Milestone 2 (both hosts, runs 1 and 2; run 1 without internetClient,
+run 2 with it).**
+
+| Required by the gate | windows-2022 | windows-2025 |
+|---|---|---|
+| Job widened to 16 on the app's request; WebView2 processes admitted, all in the app's AppContainer | 11 / 10 | 11 / 10 |
+| Foreign child (cmd.exe, run 1): killed by the engine before CreateProcessW returned (error 5), one kill, no other | pid 1040 | pid 3084 |
+| Hebrew asset page (`file:///android_asset/index.html` served at `https://appassets.androdos.test/android_asset/`), title, progress 100 | yes | yes |
+| Pixels of the page (red, blue, green and white points) in the window as composed and as on screen | yes | yes |
+| JS -> Java (`AndroDos.*` on the JavaBridge thread), Java -> JS (`evaluateJavascript` result with Hebrew, on the main thread) | yes | yes |
+| Click on a page button reported by the page (trusted) | yes | yes |
+| Hebrew typed into the page's `<input>` (שלום, reported per letter) | yes | yes |
+| `shouldInterceptRequest` for the asset (WebViewIO thread) and `content://` (an image 3x2) | yes | yes |
+| `shouldOverrideUrlLoading` (main thread), `onPageStarted`/`onPageFinished`, `onReceivedTitle`, console message | yes | yes |
+| Network: run 1 `net::ERR_NAME_NOT_RESOLVED` for example.com; run 2 "Example Domain" | yes | yes |
+| Cookie set in run 1, read in run 2 (`androdos_cm=persist-1`); `localStorage` empty in run 1 (fresh profile), which stores `persist-1`; run 2 reads it and stores `persist-2` | yes | yes |
+| User agent `...; wv) ... Chrome/158.0.0.0 ...` (page and header), `X-Requested-With: com.androdos.webviewfixture` | yes | yes |
+| Back after the network page: back on the asset page, `canGoForward` | yes | yes |
+| WebView2 closed before the app ended (`browser_exited=1`), no process of the job left | yes | yes |
+
+**The real apps keep one process.** Every other `run-app` process of the
+run kept one process (`requested=false`, `widened=false`,
+`job_process_limit=1`, required): the framework probe's resource fixture
+and Markor, KeePassDroid (3 CPU + 3 GPU runs each) and MetroVault (1 CPU +
+1 GPU) on both hosts. Markor's `ApplicationObject.onCreate` constructs a
+`WebView` (seen in the provider's caller chain): it reaches the provider
+(`create(WebViewDelegate)` once, `ANDRODOS_WEBVIEW=available`) but never
+shows the view, so WebView2 never starts in its process.
+
+**Why WebView2 starts late (runs 48090949714 to 48128340945).** While the
+provider still started WebView2 when a `WebView` was constructed, four of
+about 60 GPU app runs ended in Skia's GL backend on HWUI's RenderThread:
+48090949714 windows-2025 Markor GPU run 1 (heap corruption detected in
+`GrProcessor::operator delete` during `GrDrawingManager::flush`);
+48102494396 windows-2025 Markor GPU run 2 (a call to 0x100000000 in
+`GrGLSLProgramBuilder::emitAndInstallXferProc`) and KeePassDroid GPU run 3
+(a call to 0 in `gen_key` under `GrGLGpu::ProgramCache::findOrCreateProgram`);
+48128340945 windows-2022 Markor GPU run 1 (the second signature again).
+Three were Markor, whose process then held a WebView2 environment it never
+used; five green runs of the main and libc branches ran the same apps
+without one. Since 878b237 WebView2 starts only for a shown WebView (or
+CookieManager), Markor's process no longer loads it, and 48151475757 ran
+all 14 GPU app runs on both hosts without a crash. The mechanism is not
+known: the KeePassDroid crash (no WebView in its process) is not explained,
+and a WebView shown on the GPU path is not gated (the WebView fixture runs
+on the CPU path). A full page heap run (48111895732) could not reach the
+apps: under page heap the framework probe's GPU window host exhausts its
+512 MiB job memory (`std::bad_alloc` in its presenter thread). Also seen
+once (48120633950, windows-2025): the existing resource fixture's product
+run 2 counted its click (`clicks=2`) but its capture after the click
+equalled the one before ("Click not shown"); CPU path, one-process job, no
+WebView; not seen since.
+
+## Known gaps (milestone 2)
+
+Honest limits of the provider as gated; none is hidden by a check.
+
+- **Drawing order.** The page is a Win32 child window over the activity's
+  window: Android views drawn over a WebView (a floating button, a snackbar,
+  a dialog's dim layer) are under the page, not over it. View transforms
+  (`setTranslationX`, scale, rotation), `setAlpha` and clipping by a
+  scrolling parent are not applied to the page; the child follows the view's
+  position, size and visibility only.
+- **`View.draw(canvas)` into a bitmap** (screenshots, shared-element
+  transitions) draws the placeholder, not the page.
+- **GPU path.** The child is parented to the window HWUI presents into; the
+  gate's pixel checks run on the CPU path, and no gate shows a WebView on
+  the GPU path (see "Why WebView2 starts late"). With a hardware GPU and ANGLE's
+  swap chain the child still sits above it (Win32 child windows over a
+  D3D swap chain are composed by DWM), but it is not proven on a GPU.
+- **Dialogs.** A WebView in a dialog is placed by the dialog's offset in its
+  activity's window; a dialog outside that window's area clips it.
+- **`shouldOverrideUrlLoading`** is asked for main-frame navigations only;
+  iframe navigations are not offered to the app (Android offers them).
+- **Not implemented:** `clearHistory`, `findAllAsync`, printing
+  (`createPrintDocumentAdapter`), web messages and `WebMessagePort`,
+  `WebViewCompat`/AndroidX features, Safe Browsing APIs, `saveWebArchive`,
+  downloads (WebView2's download is cancelled and the app's
+  `DownloadListener.onDownloadStart` is called, as on Android; the app has
+  no `DownloadManager` to hand it to), file choosers (`onShowFileChooser`),
+  full-screen video (`onShowCustomView`), geolocation prompts (denied).
+- **Identity.** `navigator.userAgent` and the User-Agent header are
+  Android WebView's, but User-Agent Client Hints (`Sec-CH-UA*`,
+  `navigator.userAgentData`) still name Microsoft Edge and Windows.
+  `Accept-Language` follows the app's locale at environment creation only.
+- **Accessibility.** UI Automation reaches the page through WebView2's own
+  provider on the child window; Android's accessibility tree does not
+  include the page.
+- **Input.** A real mouse and keyboard reach Chromium directly with Windows'
+  IME; touch is translated to mouse events (no multi-touch, no pinch). The
+  gate's click and Hebrew text are posted to the activity's window (WM_
+  messages, as the other gates do) and travel through Android's input, the
+  view's `InputConnection` and DevTools input to the page; a Windows IME
+  composing inside the WebView2 child window (TSF) was not exercised: the
+  runners have no Hebrew IME. The IME composition path
+  (`setComposingText` -> `Input.imeSetComposition`) is implemented but not
+  gated.
+- **One profile per app.** WebView2 user data lives in the app's data
+  directory (`app_webview`, or `app_webview_<suffix>` after
+  `WebView.setDataDirectorySuffix`), as Android's. AndroDos runs one process
+  per app, so the profile is never shared.
+- **Runtime updates while an app runs** are not tested: WebView2 keeps the
+  running version until the app's last environment closes.
+- **Provider signatures.** `PackageParser.collectCertificates` for the
+  provider APK fails (`IncrementalManager.nativeUnsafeGetFileSignature` has
+  no native in the engine): `getPackageInfo(GET_SIGNATURES)` answers no
+  signatures, so `WebViewFactory.verifyPackageInfo` compares no signatures
+  with no signatures (null and null, both from the host's package manager, which also
+  serves the update service's answer). The provider is trusted because it is
+  part of the runtime's read-only `/system`, not by its signature. Recorded
+  in each run (`signatures=unavailable`).
+- **Windows client editions, ARM64 and a hardware GPU** are not proven
+  (runners: Windows Server 2022 and 2025 x64, WARP).
