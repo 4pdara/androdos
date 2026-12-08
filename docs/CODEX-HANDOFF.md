@@ -11,14 +11,25 @@ After `docs/STRATEGY-REVIEW-2026-12-05.md`, the owner decided to run **both**:
 The owner wants a light product with smooth app behavior and no complicated
 setup. Do not reopen the direction without the owner.
 
-## Open decision for the owner (raise it when the work reaches it)
+## Owner decision — 8 December 2026: language by side of the boundary
 
-- **Language for the Linux syscall layer and the ELF loader:** when the
-  original-bionic work starts the Windows syscall layer (about 237 syscall
-  numbers, see art/windows/NDK-HOST.md), ask the owner whether to write it in
-  Rust (memory safety for code that parses untrusted app binaries; the ELF
-  loader could move over gradually) or keep C++. The owner asked to be
-  reminded then and has not decided (7 December 2026).
+Asked before the syscall-layer work (reminder of 7 December), the owner
+approved this rule:
+- **Inside the app's AppContainer: C++.** The bionic/syscall layer and the
+  ELF loader run in the app process next to ART
+  (art/windows/NDK-HOST.md); the app's own native code runs in the same
+  address space, so the AppContainer, not this layer, is the security
+  boundary. C++ keeps one toolchain with ART and the original AOSP code.
+  Required with it: CI runs under page heap and AddressSanitizer where the
+  toolchain allows, and the existing strict Windows gates.
+- **Outside the AppContainer, code that handles requests or data coming from
+  an app (broker/controller side): new code in Rust**, each parser fuzzed in
+  CI. A memory bug there could let an app leave its sandbox. Existing C++
+  broker code is not rewritten wholesale; a component moves to Rust when it
+  is substantially reworked, or earlier if review finds risk.
+- Speed and resource use were judged equal for both languages (both compile
+  to native code without a garbage collector); the difference is safety and
+  development pace.
 
 ## Owner decisions — 6 December 2026 (third answers)
 

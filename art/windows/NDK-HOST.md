@@ -4,6 +4,12 @@ Status: first acceptance passed (run 47710512928 at 062faa3, 6 December 2026). F
 NDK library that uses pthreads, mmap and files runs from a Java APK through
 `System.loadLibrary`, inside the app's AppContainer, on Windows 2022 and 2025.
 
+Language (owner decision, 8 December 2026; docs/CODEX-HANDOFF.md): the
+syscall layer, the bionic subset and the ELF loader stay C++, because they
+run inside the app's AppContainer next to the app's own native code; new
+broker-side code outside the AppContainer that handles app requests is
+written in Rust and fuzzed.
+
 ## Why it comes now
 
 By the owner's priority (banks, WhatsApp, Waze, Chrome), every target app
