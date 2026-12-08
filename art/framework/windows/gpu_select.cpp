@@ -15,7 +15,9 @@
 #include "gpu_select.h"
 #include <d3d11.h>
 #include <dxgi.h>
+#include <algorithm>
 #include <atomic>
+#include <cstdarg>
 #include <cstdio>
 #include <mutex>
 
@@ -114,7 +116,7 @@ void commit(const Choice& choice) {
     if(choice.test_candidate)line+=" test=self-check-fail";
     if(!choice.skipped.empty()){line+=" skipped=[";line+=choice.skipped;line+="]";}
     line+=" adapter=";line+=choice.adapter;line+="\n";
-    std::fputs(line.c_str(),stderr);std::fflush(stderr);
+    emit("%s",line.c_str());
 }
 const Choice& selected() {
     static const Choice cpu;
@@ -130,11 +132,21 @@ void platform_attributes(const Choice& choice,bool warp,std::vector<intptr_t>& o
     if(!use_warp && choice.device==Device::Hardware && choice.has_luid)
         out.insert(out.end(),{kLuidHigh,static_cast<intptr_t>(choice.luid.HighPart),kLuidLow,static_cast<intptr_t>(choice.luid.LowPart)});
 }
+void emit(const char* format,...) {
+    char line[1024];
+    va_list args;va_start(args,format);
+    const int length=std::vsnprintf(line,sizeof(line)-1,format,args);
+    va_end(args);
+    if(length<=0)return;
+    size_t size=std::min<size_t>(static_cast<size_t>(length),sizeof(line)-2);
+    if(line[size-1]!='\n')line[size++]='\n';
+    std::fflush(stderr);
+    DWORD written=0;WriteFile(GetStdHandle(STD_ERROR_HANDLE),line,static_cast<DWORD>(size),&written,nullptr);
+}
 bool mark_lost(const char* source,const char* signal) {
     bool expected=false;
     if(!device_lost.compare_exchange_strong(expected,true))return false;
-    std::fprintf(stderr,"ANDRODOS_GPU_LOST source=%s signal=%s action=cpu-drawing adapter=%s\n",source?source:"unknown",signal?signal:"unknown",selected().adapter.c_str());
-    std::fflush(stderr);
+    emit("ANDRODOS_GPU_LOST source=%s signal=%s action=cpu-drawing adapter=%s\n",source?source:"unknown",signal?signal:"unknown",selected().adapter.c_str());
     return true;
 }
 bool lost(){return device_lost.load();}

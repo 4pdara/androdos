@@ -1436,7 +1436,7 @@ public final class HostActivityLauncher {
      */
     public static void gpuLost(String signal) {
         android.view.ThreadedRenderer.sRendererEnabled = false;
-        System.err.println("ANDRODOS_GPU_LOST_JAVA=renderer-disabled signal=" + signal);
+        System.err.print("ANDRODOS_GPU_LOST_JAVA=renderer-disabled signal=" + signal + "\n");  // one write: native lines go to the same stream
         Handler handler;
         synchronized (LOCK) {
             handler = main;
@@ -1453,7 +1453,7 @@ public final class HostActivityLauncher {
                 } catch (ReflectiveOperationException | RuntimeException e) {
                     failure = e.toString();
                 }
-                System.err.println("ANDRODOS_GPU_LOST_SOFTWARE=" + (failure == null ? "windows=" + switched : "failed " + failure));
+                System.err.print("ANDRODOS_GPU_LOST_SOFTWARE=" + (failure == null ? "windows=" + switched : "failed " + failure) + "\n");
                 if (failure != null) {
                     // At minimum the app ends cleanly, saying why.
                     HostLog.record("launcher.gpuLostFinish");
@@ -1507,7 +1507,7 @@ public final class HostActivityLauncher {
 
     /** The windows could not be switched to software: the app closes as when its window is closed. */
     private static void finishAfterGpuLoss() {
-        System.err.println("ANDRODOS_APP_END=gpu-lost-without-software-fallback");
+        System.err.print("ANDRODOS_APP_END=gpu-lost-without-software-fallback\n");
         windowCloseRequested();
     }
 

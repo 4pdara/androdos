@@ -30,6 +30,7 @@
 #include <string>
 #include "framework_gpu.h"
 #include "hwui_gpu.h"
+#include "gpu_select.h"
 #include "renderthread/RenderProxy.h"
 #include "renderthread/RenderThread.h"
 
@@ -142,7 +143,7 @@ bool window_post(ANativeWindow* window,const uint32_t* pixels,int width,int heig
 void notify_lost(const char* signal) {
     JNIEnv* env=nullptr;
     if(!java_vm || java_vm->GetEnv(reinterpret_cast<void**>(&env),JNI_VERSION_1_6)!=JNI_OK || !env) {
-        std::fputs("ANDRODOS_GPU_LOST_FALLBACK=no-java-thread\n",stderr);std::fflush(stderr);return;
+        androdos_gpu::emit("ANDRODOS_GPU_LOST_FALLBACK=no-java-thread\n");return;
     }
     jclass host=env->FindClass("com/androdos/host/HostActivityLauncher");
     jmethodID lost=host?env->GetStaticMethodID(host,"gpuLost","(Ljava/lang/String;)V"):nullptr;
@@ -152,7 +153,7 @@ void notify_lost(const char* signal) {
     if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();}
     if(reason)env->DeleteLocalRef(reason);
     if(host)env->DeleteLocalRef(host);
-    std::fprintf(stderr,"ANDRODOS_GPU_LOST_FALLBACK=%s\n",failed?"java-call-failed":"software-requested");std::fflush(stderr);
+    androdos_gpu::emit("ANDRODOS_GPU_LOST_FALLBACK=%s\n",failed?"java-call-failed":"software-requested");
 }
 bool on_render_thread(){return render_thread_id.load()==GetCurrentThreadId();}
 HANDLE display_released=nullptr;  // set by AndroDosHwuiGpuShutdown

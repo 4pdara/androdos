@@ -43,12 +43,16 @@ stays the default.
 
 ## The switch
 
-`ANDRODOS_GPU` in the controller's environment. The engine forwards only the
-exact values `1` (the default D3D11 adapter, WARP if it cannot start) and
-`warp` (D3D11 WARP, the software rasterizer every Windows has; hosted CI
-runners have no GPU), and only to a worker that has the resource JNI
-(`engine/src/sandbox.cpp`, `environment`). Any other value is dropped; the
-worker then stays on the CPU path. The engine stages `libEGL.dll` and
+Since milestone 3 the renderer is chosen automatically (see "Milestone 3"
+below); `ANDRODOS_GPU` in the controller's environment overrides it. The
+engine forwards only the exact values `auto`, `0` (CPU drawing), `1` (the
+default D3D11 adapter, WARP if it cannot start) and `warp` (D3D11 WARP, the
+software rasterizer every Windows has; hosted CI runners have no GPU), and
+only to a worker that has the resource JNI (`engine/src/sandbox.cpp`,
+`environment`). Unset, or any other value (dropped), means automatic
+selection. `1` and `warp` are the tests' switches: if they cannot be met the
+run fails. The test-only `ANDRODOS_GPU_TEST` (`self-check-fail`,
+`device-lost`, exact values only) can only take the GPU away. The engine stages `libEGL.dll` and
 `libGLESv2.dll` beside `AndroDosFrameworkResources.dll` when the runtime bundle
 has them (`stage_art_runtime`, read-only for the AppContainer SID, like every
 other runtime file).
@@ -303,6 +307,142 @@ differing, none over 8; button shadow (0,14)-(1280,72) 5,347 over 8 (the
 software Canvas draws no elevation shadows); scrollbar track 109 over 8, its
 state 1 (shown, fade not started) on both hosts, so drawing, not fade
 timing; shadow plus scrollbar 77,208 pixels (7.5%).
+
+## Milestone 3: automatic selection, CPU fallback, real apps on the GPU path
+
+### Automatic selection (`art/framework/windows/gpu_select.*`, `gpu_check.cpp`)
+
+The app process decides its renderer once, inside the AppContainer, when the
+resource module registers (`AndroDosRegisterFrameworkResources` ->
+`AndroDosCheckGpu`). With `ANDRODOS_GPU` unset (or `auto`):
+
+1. DXGI adapters are enumerated (`CreateDXGIFactory1`, `EnumAdapters1`, from
+   System32; no AppContainer capability is needed). The first eligible
+   adapter in DXGI order is the candidate (adapter 0 drives the primary
+   display, so a laptop's integrated GPU, for example Intel Iris Xe, is taken
+   before a discrete GPU without outputs, and windows are presented without a
+   cross-adapter copy). Eligible: not `DXGI_ADAPTER_FLAG_SOFTWARE` (so neither
+   WARP nor the Basic Render Driver, which `D3D_DRIVER_TYPE_HARDWARE` falls
+   back to on a PC without a GPU driver), not remote, not on the deny list
+   (vendor 0x1414: Microsoft's software and virtual adapters, Basic Render,
+   Basic Display, RemoteFX, Hyper-V), and `D3D11CreateDevice` on it gives
+   feature level 11_0 or higher.
+2. The GPU self-check (the milestone 1 Skia Ganesh picture against Skia's CPU
+   raster, plus a raw `glReadPixels`) runs on exactly that adapter: ANGLE's
+   display is opened by the adapter's LUID
+   (`EGL_PLATFORM_ANGLE_D3D_LUID_HIGH/LOW_ANGLE`).
+3. Only if it passes, the presenter and HWUI's EGL open their displays on the
+   same LUID and the process draws with HWUI's GL pipeline. Any failure
+   selects CPU drawing: no adapter, no Direct3D 11, ANGLE not loadable, EGL
+   initialisation, config, context or Skia failure, or a pixel mismatch.
+
+One line says what was chosen and why, in every app process with the
+resource JNI:
+
+    ANDRODOS_GPU_SELECT=hardware reason=self-check-passed adapter=<name>|vendor=..|device=..|feature_level=..
+    ANDRODOS_GPU_SELECT=cpu reason=no-hardware-adapter skipped=[Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software] adapter=none
+    ANDRODOS_GPU_SELECT=cpu reason=self-check-mismatch test=self-check-fail adapter=... (test candidate)
+    ANDRODOS_GPU_SELECT=warp reason=forced adapter=Microsoft Basic Render Driver|...   (ANDRODOS_GPU=warp)
+    ANDRODOS_GPU_SELECT=cpu reason=forced-cpu adapter=none                             (ANDRODOS_GPU=0)
+
+The worker installs the presenter and HWUI only when the module reports a GPU
+selection (`AndroDosGpuSelected`, replacing milestone 2's environment check).
+A resource module built without the GPU profile prints
+`ANDRODOS_GPU_SELECT=cpu reason=no-gpu-build`.
+
+Automatic selection never picks WARP (measurements below): WARP is the CPU
+running Direct3D's rasterizer, plus a GPU-to-CPU readback and a second copy
+into the presenter's swap chain per frame.
+
+### Device loss
+
+Every context the GPU path makes is robust when ANGLE offers
+`EGL_EXT_create_context_robustness` (reset notification
+`LOSE_CONTEXT_ON_RESET`): HWUI's (our `eglCreateContext` adds it), the
+presenter's. A loss is found by `glGetGraphicsResetStatusEXT` or the D3D11
+device's `GetDeviceRemovedReason`, by whichever of HWUI's swap and the
+presenter's present meets it first, and reported once:
+
+    ANDRODOS_GPU_LOST source=hwui signal=reset-status action=cpu-drawing adapter=...
+
+Then:
+- HWUI's EGL (`hwui_egl.cpp`) answers that swap with `EGL_BAD_SURFACE`, which
+  HWUI's `EglManager` treats as "halt rendering on this surface" (any other
+  error aborts the process); later `eglMakeCurrent` calls succeed without
+  drawing and new window surfaces fail, so HWUI never aborts.
+- The activity host is called on the RenderThread
+  (`HostActivityLauncher.gpuLost`, which only flips switches and posts): new
+  windows get no hardware renderer (`ThreadedRenderer.sRendererEnabled`), and
+  on the main thread every `ViewRootImpl`'s renderer is switched off (neither
+  enabled nor requested, `AttachInfo.mHardwareAccelerated` false) and the
+  window is redrawn in full, so `ViewRootImpl.draw` takes `drawSoftware`. If
+  that fails the app is closed as by its window's close button
+  (`ANDRODOS_APP_END=gpu-lost-without-software-fallback`).
+- The presenter releases every window surface (a flip-model swap chain would
+  keep covering the window), invalidates the windows, and from then on the
+  compositor paints all windows with GDI (`AndroDosGpuPresenterLost`).
+
+The app continues on the CPU; `ANDRODOS_FRAME_STATS` shows HWUI frames before
+the loss and software frames after it, `presenter=lost-gdi`.
+
+### Frame statistics
+
+Every activity host prints, when its windows are gone,
+
+    ANDRODOS_FRAME_STATS software=N hwui=M renderer=software|hwui presenter=gdi|egl|lost-gdi software_ms=avg=..,p50=..,p95=..,max=..,n=.. hwui_ms=...
+
+Software render time is `Surface.lockCanvas` to `unlockCanvasAndPost` (the UI
+thread's drawing); HWUI render time is the RenderThread's start of the frame
+(its `EGL_WIDTH` query) to the frame queued after the swap (GPU drawing, the
+wait for it and the readback).
+
+### Real apps under the GPU path
+
+`scripts/app-windows-run.py --angle` runs every pinned app twice over fresh
+profiles: the default pass (automatic selection) and a GPU pass with
+`ANDRODOS_GPU=warp`. Both must meet every check of the app (window, each
+scenario step, saved data reopened after the restart simulation, native
+libraries, boot image, JIT and its code gate); in the GPU pass additionally
+`ANDRODOS_GPU_SELECT=warp`, HWUI and the presenter installed, every frame
+from HWUI (`software=0`), no EGL error, `renderer_threads=1` (HWUI's
+RenderThread stays, as in milestone 2, also for apps that leave their own
+threads). GPU windows are captured as the desktop composed them
+(`PW_RENDERFULLCONTENT`).
+
+### CI checks changed in milestone 3 (`framework-windows-tests.py`)
+
+- The milestone 1-2 rule "default runs print no GPU line" is replaced by a
+  positive check in every default run (component, lifecycle, window,
+  persistence, the three product runs, every app's default pass): exactly one
+  `ANDRODOS_GPU_SELECT=cpu reason=no-hardware-adapter adapter=none` per app
+  process, WARP listed as skipped for being software and nothing skipped for
+  another reason, no other GPU line (no self-check, presenter or HWUI), and
+  `ANDRODOS_FRAME_STATS` with software frames only (`hwui=0`, GDI).
+- `ANDRODOS_GPU=0`: CPU selected without enumerating adapters.
+- The explicit `warp` runs (GPU check, GPU window gate, GPU persistence) must
+  say `ANDRODOS_GPU_SELECT=warp reason=forced` on WARP and, besides the
+  milestone 2 checks, have every frame of the run from HWUI.
+- Forced self-check failure (`ANDRODOS_GPU_TEST=self-check-fail`, automatic
+  selection): the three product runs of the fixture with all their checks;
+  each must show the self-check's comparison failing on the candidate (WARP
+  stands in for the missing hardware adapter), `ANDRODOS_GPU_SELECT=cpu
+  reason=self-check-mismatch`, no GPU drawing, software frames only.
+- Device loss (`ANDRODOS_GPU=warp ANDRODOS_GPU_TEST=device-lost`: both
+  contexts lost with ANGLE's `GL_CHROMIUM_lose_context` at HWUI's second
+  swap): the three product runs with all their checks; each must find the
+  loss by the reset status, switch its windows to software, release the swap
+  chains, and draw software frames after the HWUI ones.
+
+### Owner PC script
+
+`scripts/owner/owner-gpu-auto.ps1` (in the owner bundle with ANGLE and
+Markor's pinned APK) runs the fixture and Markor with automatic selection and
+with `ANDRODOS_GPU=0`, closes each window after about 25 s, and writes
+`owner-gpu-report.json`: the selection line and adapter, the HWUI EGL and
+presenter identity, the self-check comparison, frame statistics, the first
+frame time, CPU time and memory from the engine's proof (no SID, profile or
+path), Windows version, processor, memory size and display adapter names and
+driver versions. No user name, computer name, path or app data.
 
 ## What remains
 

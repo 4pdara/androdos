@@ -507,12 +507,15 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
                 require(s['select']=='warp' and s['reason']=='forced' and s['adapter'].startswith(WARP_ADAPTER),'%s: %s'%(what,s['line']))
                 require('ANDRODOS_GPU_HWUI=installed' in stderr and 'ANDRODOS_GPU_TEST_LOSE=hwui context-lost' in stderr and 'ANDRODOS_GPU_TEST_LOSE=presenter context-lost' in stderr,
                     '%s: the contexts were not lost as the test asked'%what)
-                lost=[l for l in stderr.splitlines() if l.startswith('ANDRODOS_GPU_LOST ')]
+                # (Each of these lines is one write; another thread's line may still
+                # have been split around it, so it is found anywhere in a line.)
+                marked=lambda key:[l[l.index(key):] for l in stderr.splitlines() if key in l]
+                lost=marked('ANDRODOS_GPU_LOST ')
                 require(len(lost)==1 and lost[0].startswith('ANDRODOS_GPU_LOST source=hwui signal=reset-status action=cpu-drawing'),'%s: device loss not found by the reset status: %r'%(what,lost))
                 require('ANDRODOS_GPU_LOST_FALLBACK=software-requested' in stderr and 'ANDRODOS_GPU_LOST_JAVA=renderer-disabled' in stderr,'%s: the activity host was not told'%what)
-                switched=[l for l in stderr.splitlines() if l.startswith('ANDRODOS_GPU_LOST_SOFTWARE=')]
+                switched=marked('ANDRODOS_GPU_LOST_SOFTWARE=')
                 require(len(switched)==1 and switched[0].startswith('ANDRODOS_GPU_LOST_SOFTWARE=windows=') and int(switched[0].rsplit('=',1)[1])>=1,'%s: windows not switched to software: %r'%(what,switched))
-                require(any(l.startswith('ANDRODOS_GPU_PRESENTER_LOST=windows-released ') for l in stderr.splitlines()),'%s: the presenter kept its swap chains'%what)
+                require(marked('ANDRODOS_GPU_PRESENTER_LOST=windows-released '),'%s: the presenter kept its swap chains'%what)
                 require('ANDRODOS_APP_END=gpu-lost' not in stderr,'%s: the app ended instead of drawing in software'%what)
                 stats=frame_stats(stderr)
                 require(stats and stats['hwui']>=1 and stats['software']>=1 and stats['renderer']=='hwui' and stats['presenter']=='lost-gdi',

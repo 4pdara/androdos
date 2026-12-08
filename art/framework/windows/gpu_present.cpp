@@ -103,7 +103,7 @@ void release_all(Presenter& p,const char* signal) {
         w->failed=true;
         InvalidateRect(w->window,nullptr,FALSE);  // posts WM_PAINT; sends nothing
     }
-    std::fprintf(stderr,"ANDRODOS_GPU_PRESENTER_LOST=windows-released %zu signal=%s\n",p.windows.size(),signal);std::fflush(stderr);
+    emit("ANDRODOS_GPU_PRESENTER_LOST=windows-released %zu signal=%s\n",p.windows.size(),signal);
 }
 // After an EGL or Skia call on a window: a lost device releases everything.
 bool check_lost(Presenter& p) {
@@ -203,7 +203,7 @@ DWORD WINAPI presenter_main(void*) {
             // by a GPU reset; the next present finds it lost.
             if(p.usable && !p.lost.load() && p.egl.makeCurrent(p.display,p.idle,p.idle,p.context)) {
                 const bool done=lose_current_context(p.egl);
-                std::fprintf(stderr,"ANDRODOS_GPU_TEST_LOSE=presenter %s\n",done?"context-lost":"unsupported");std::fflush(stderr);
+                emit("ANDRODOS_GPU_TEST_LOSE=presenter %s\n",done?"context-lost":"unsupported");
                 if(!done)release_all(p,"test-fault");
             }
             break;

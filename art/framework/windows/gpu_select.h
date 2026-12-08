@@ -54,6 +54,9 @@ bool gpu_selected();               // hardware or WARP drawing in this process
 void platform_attributes(const Choice&,bool warp,std::vector<intptr_t>& out);
 // Device loss (any thread): logged once with what reported it; true the first time.
 bool mark_lost(const char* source,const char* signal);
+// One diagnostic line written with a single write to stderr, so that lines
+// from the RenderThread, the presenter and Java's System.err never interleave.
+void emit(const char* format,...);
 bool lost();
 // gpu_present.cpp, test only (device-lost): the presenter's context is lost too.
 void presenter_lose_for_test();

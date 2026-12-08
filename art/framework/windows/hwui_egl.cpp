@@ -192,7 +192,7 @@ EGLBoolean swap(Angle& a,WindowSurface& w) {
     static const bool lose_for_test=test_fault()==TestFault::DeviceLost;
     if(lose_for_test && total_swaps.load()==1) {
         const bool done=lose_current_context(a.egl);
-        std::fprintf(stderr,"ANDRODOS_GPU_TEST_LOSE=hwui %s\n",done?"context-lost":"unsupported");std::fflush(stderr);
+        emit("ANDRODOS_GPU_TEST_LOSE=hwui %s\n",done?"context-lost":"unsupported");
         const char* signal=done?loss_signal(a.egl,a.display):nullptr;
         if(!signal)signal=done?"test-fault-unreported":"test-fault";
         mark_lost("hwui",signal);       // found here first ...
