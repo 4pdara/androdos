@@ -1,0 +1,840 @@
+{
+ "run": "https://github.com/4pdara/androdos/actions/runs/48113886704",
+ "qualification_commit": "73c8718",
+ "branch": "ccr-c55602af-jrd5ji-bionic-libc",
+ "draft_for_merge": true,
+ "scope": "A4 proof of concept: the original bionic libc.so and libdl.so, built from pinned AOSP source (art/framework/bionic-libc-inputs.lock.json), run the signed fixture's native code on Windows in the AppContainer. Every %fs access is rewritten at load time to TEB slots through %gs (safety net counted, must stay 0); every syscall instruction goes to a C++ layer over the guest mounts and owned descriptors. The fixture library libfixturelibc.so exercises a broad slice of libc over the original libc.so in every product run, and its result must equal the same code under Google's linker64 and libc.so on Linux. Real apps keep the hand-written subset.",
+ "experiment_run": "https://github.com/4pdara/androdos/actions/runs/48113934943",
+ "probe_run": "https://github.com/4pdara/androdos/actions/runs/48113877984",
+ "hosts": {
+  "windows-2022": {
+   "framework_passed": true,
+   "framework_report_sha256": "6ff8c97286c17d618945c6ad2a636079ab114af3054f8a0518bcb55095c623e3",
+   "product_runs": [
+    {
+     "variant": "product_run",
+     "run": 1,
+     "native_libc": "printf=0d367c3ec41a9e27 strings=41ad36064dc241ce locale=1040b3b63abd2a8d malloc=47292e0710eb6197 threads=6f1520137b4d9401 time=e1a4f68c10007f9a files=90c19bdb5f90ef2f sort=5b4dc6b38198d87c strtod=d0f0643dbf775ed9 misc=950a636c4859c6e2",
+     "selection": [
+      "ANDRODOS_BIONIC_LIBC=original reason=requested"
+     ],
+     "libc_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libc.so symbols=1485 needed=2 libc=original fs_tp=119 fs_canary=865 fs_tls=29 fs_unrewritten=0 syscall_stubs=230 syscall_traps=0 ifuncs=3 decoded=236958 eh_frame=1 stubbed=0"
+     ],
+     "libraries_over_original_libc": [
+      "ld-android.so",
+      "libdl.so",
+      "libc.so",
+      "libfixturenative.so",
+      "libm.so",
+      "libfixturemath.so",
+      "libz.so",
+      "libfixturezlib.so",
+      "libc++_shared.so",
+      "libfixturecpp.so",
+      "libfixturelibc.so"
+     ],
+     "fs_restores": 0,
+     "unimplemented_syscalls": {
+      "socket": 1
+     },
+     "refused_options": {
+      "prctl PR_SET_VMA": 3
+     }
+    },
+    {
+     "variant": "product_run",
+     "run": 2,
+     "native_libc": "printf=0d367c3ec41a9e27 strings=41ad36064dc241ce locale=1040b3b63abd2a8d malloc=47292e0710eb6197 threads=6f1520137b4d9401 time=e1a4f68c10007f9a files=90c19bdb5f90ef2f sort=5b4dc6b38198d87c strtod=d0f0643dbf775ed9 misc=950a636c4859c6e2",
+     "selection": [
+      "ANDRODOS_BIONIC_LIBC=original reason=requested"
+     ],
+     "libc_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libc.so symbols=1485 needed=2 libc=original fs_tp=119 fs_canary=865 fs_tls=29 fs_unrewritten=0 syscall_stubs=230 syscall_traps=0 ifuncs=3 decoded=236958 eh_frame=1 stubbed=0"
+     ],
+     "libraries_over_original_libc": [
+      "ld-android.so",
+      "libdl.so",
+      "libc.so",
+      "libfixturenative.so",
+      "libm.so",
+      "libfixturemath.so",
+      "libz.so",
+      "libfixturezlib.so",
+      "libc++_shared.so",
+      "libfixturecpp.so",
+      "libfixturelibc.so"
+     ],
+     "fs_restores": 0,
+     "unimplemented_syscalls": {
+      "socket": 1
+     },
+     "refused_options": {
+      "prctl PR_SET_VMA": 3
+     }
+    },
+    {
+     "variant": "product_run",
+     "run": 3,
+     "native_libc": "printf=0d367c3ec41a9e27 strings=41ad36064dc241ce locale=1040b3b63abd2a8d malloc=47292e0710eb6197 threads=6f1520137b4d9401 time=e1a4f68c10007f9a files=90c19bdb5f90ef2f sort=5b4dc6b38198d87c strtod=d0f0643dbf775ed9 misc=950a636c4859c6e2",
+     "selection": [
+      "ANDRODOS_BIONIC_LIBC=original reason=requested"
+     ],
+     "libc_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libc.so symbols=1485 needed=2 libc=original fs_tp=119 fs_canary=865 fs_tls=29 fs_unrewritten=0 syscall_stubs=230 syscall_traps=0 ifuncs=3 decoded=236958 eh_frame=1 stubbed=0"
+     ],
+     "libraries_over_original_libc": [
+      "ld-android.so",
+      "libdl.so",
+      "libc.so",
+      "libfixturenative.so",
+      "libm.so",
+      "libfixturemath.so",
+      "libz.so",
+      "libfixturezlib.so",
+      "libc++_shared.so",
+      "libfixturecpp.so",
+      "libfixturelibc.so"
+     ],
+     "fs_restores": 0,
+     "unimplemented_syscalls": {
+      "socket": 1
+     },
+     "refused_options": {
+      "prctl PR_SET_VMA": 3
+     }
+    },
+    {
+     "variant": "product_run_self_check_fail",
+     "run": 1,
+     "native_libc": "printf=0d367c3ec41a9e27 strings=41ad36064dc241ce locale=1040b3b63abd2a8d malloc=47292e0710eb6197 threads=6f1520137b4d9401 time=e1a4f68c10007f9a files=90c19bdb5f90ef2f sort=5b4dc6b38198d87c strtod=d0f0643dbf775ed9 misc=950a636c4859c6e2",
+     "selection": [
+      "ANDRODOS_BIONIC_LIBC=original reason=requested"
+     ],
+     "libc_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libc.so symbols=1485 needed=2 libc=original fs_tp=119 fs_canary=865 fs_tls=29 fs_unrewritten=0 syscall_stubs=230 syscall_traps=0 ifuncs=3 decoded=236958 eh_frame=1 stubbed=0"
+     ],
+     "libraries_over_original_libc": [
+      "ld-android.so",
+      "libdl.so",
+      "libc.so",
+      "libfixturenative.so",
+      "libm.so",
+      "libfixturemath.so",
+      "libz.so",
+      "libfixturezlib.so",
+      "libc++_shared.so",
+      "libfixturecpp.so",
+      "libfixturelibc.so"
+     ],
+     "fs_restores": 0,
+     "unimplemented_syscalls": {
+      "socket": 1
+     },
+     "refused_options": {
+      "prctl PR_SET_VMA": 3
+     }
+    },
+    {
+     "variant": "product_run_self_check_fail",
+     "run": 2,
+     "native_libc": "printf=0d367c3ec41a9e27 strings=41ad36064dc241ce locale=1040b3b63abd2a8d malloc=47292e0710eb6197 threads=6f1520137b4d9401 time=e1a4f68c10007f9a files=90c19bdb5f90ef2f sort=5b4dc6b38198d87c strtod=d0f0643dbf775ed9 misc=950a636c4859c6e2",
+     "selection": [
+      "ANDRODOS_BIONIC_LIBC=original reason=requested"
+     ],
+     "libc_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libc.so symbols=1485 needed=2 libc=original fs_tp=119 fs_canary=865 fs_tls=29 fs_unrewritten=0 syscall_stubs=230 syscall_traps=0 ifuncs=3 decoded=236958 eh_frame=1 stubbed=0"
+     ],
+     "libraries_over_original_libc": [
+      "ld-android.so",
+      "libdl.so",
+      "libc.so",
+      "libfixturenative.so",
+      "libm.so",
+      "libfixturemath.so",
+      "libz.so",
+      "libfixturezlib.so",
+      "libc++_shared.so",
+      "libfixturecpp.so",
+      "libfixturelibc.so"
+     ],
+     "fs_restores": 0,
+     "unimplemented_syscalls": {
+      "socket": 1
+     },
+     "refused_options": {
+      "prctl PR_SET_VMA": 3
+     }
+    },
+    {
+     "variant": "product_run_self_check_fail",
+     "run": 3,
+     "native_libc": "printf=0d367c3ec41a9e27 strings=41ad36064dc241ce locale=1040b3b63abd2a8d malloc=47292e0710eb6197 threads=6f1520137b4d9401 time=e1a4f68c10007f9a files=90c19bdb5f90ef2f sort=5b4dc6b38198d87c strtod=d0f0643dbf775ed9 misc=950a636c4859c6e2",
+     "selection": [
+      "ANDRODOS_BIONIC_LIBC=original reason=requested"
+     ],
+     "libc_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libc.so symbols=1485 needed=2 libc=original fs_tp=119 fs_canary=865 fs_tls=29 fs_unrewritten=0 syscall_stubs=230 syscall_traps=0 ifuncs=3 decoded=236958 eh_frame=1 stubbed=0"
+     ],
+     "libraries_over_original_libc": [
+      "ld-android.so",
+      "libdl.so",
+      "libc.so",
+      "libfixturenative.so",
+      "libm.so",
+      "libfixturemath.so",
+      "libz.so",
+      "libfixturezlib.so",
+      "libc++_shared.so",
+      "libfixturecpp.so",
+      "libfixturelibc.so"
+     ],
+     "fs_restores": 0,
+     "unimplemented_syscalls": {
+      "socket": 1
+     },
+     "refused_options": {
+      "prctl PR_SET_VMA": 3
+     }
+    },
+    {
+     "variant": "product_run_device_lost",
+     "run": 1,
+     "native_libc": "printf=0d367c3ec41a9e27 strings=41ad36064dc241ce locale=1040b3b63abd2a8d malloc=47292e0710eb6197 threads=6f1520137b4d9401 time=e1a4f68c10007f9a files=90c19bdb5f90ef2f sort=5b4dc6b38198d87c strtod=d0f0643dbf775ed9 misc=950a636c4859c6e2",
+     "selection": [
+      "ANDRODOS_BIONIC_LIBC=original reason=requested"
+     ],
+     "libc_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libc.so symbols=1485 needed=2 libc=original fs_tp=119 fs_canary=865 fs_tls=29 fs_unrewritten=0 syscall_stubs=230 syscall_traps=0 ifuncs=3 decoded=236958 eh_frame=1 stubbed=0"
+     ],
+     "libraries_over_original_libc": [
+      "ld-android.so",
+      "libdl.so",
+      "libc.so",
+      "libfixturenative.so",
+      "libm.so",
+      "libfixturemath.so",
+      "libz.so",
+      "libfixturezlib.so",
+      "libc++_shared.so",
+      "libfixturecpp.so",
+      "libfixturelibc.so"
+     ],
+     "fs_restores": 0,
+     "unimplemented_syscalls": {
+      "socket": 1
+     },
+     "refused_options": {
+      "prctl PR_SET_VMA": 3
+     }
+    },
+    {
+     "variant": "product_run_device_lost",
+     "run": 2,
+     "native_libc": "printf=0d367c3ec41a9e27 strings=41ad36064dc241ce locale=1040b3b63abd2a8d malloc=47292e0710eb6197 threads=6f1520137b4d9401 time=e1a4f68c10007f9a files=90c19bdb5f90ef2f sort=5b4dc6b38198d87c strtod=d0f0643dbf775ed9 misc=950a636c4859c6e2",
+     "selection": [
+      "ANDRODOS_BIONIC_LIBC=original reason=requested"
+     ],
+     "libc_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libc.so symbols=1485 needed=2 libc=original fs_tp=119 fs_canary=865 fs_tls=29 fs_unrewritten=0 syscall_stubs=230 syscall_traps=0 ifuncs=3 decoded=236958 eh_frame=1 stubbed=0"
+     ],
+     "libraries_over_original_libc": [
+      "ld-android.so",
+      "libdl.so",
+      "libc.so",
+      "libfixturenative.so",
+      "libm.so",
+      "libfixturemath.so",
+      "libz.so",
+      "libfixturezlib.so",
+      "libc++_shared.so",
+      "libfixturecpp.so",
+      "libfixturelibc.so"
+     ],
+     "fs_restores": 0,
+     "unimplemented_syscalls": {
+      "socket": 1
+     },
+     "refused_options": {
+      "prctl PR_SET_VMA": 3
+     }
+    },
+    {
+     "variant": "product_run_device_lost",
+     "run": 3,
+     "native_libc": "printf=0d367c3ec41a9e27 strings=41ad36064dc241ce locale=1040b3b63abd2a8d malloc=47292e0710eb6197 threads=6f1520137b4d9401 time=e1a4f68c10007f9a files=90c19bdb5f90ef2f sort=5b4dc6b38198d87c strtod=d0f0643dbf775ed9 misc=950a636c4859c6e2",
+     "selection": [
+      "ANDRODOS_BIONIC_LIBC=original reason=requested"
+     ],
+     "libc_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libc.so symbols=1485 needed=2 libc=original fs_tp=119 fs_canary=865 fs_tls=29 fs_unrewritten=0 syscall_stubs=230 syscall_traps=0 ifuncs=3 decoded=236958 eh_frame=1 stubbed=0"
+     ],
+     "libraries_over_original_libc": [
+      "ld-android.so",
+      "libdl.so",
+      "libc.so",
+      "libfixturenative.so",
+      "libm.so",
+      "libfixturemath.so",
+      "libz.so",
+      "libfixturezlib.so",
+      "libc++_shared.so",
+      "libfixturecpp.so",
+      "libfixturelibc.so"
+     ],
+     "fs_restores": 0,
+     "unimplemented_syscalls": {
+      "socket": 1
+     },
+     "refused_options": {
+      "prctl PR_SET_VMA": 3
+     }
+    }
+   ],
+   "apps_passed": true,
+   "apps": [
+    {
+     "id": "net.gsantner.markor",
+     "mode": "cpu",
+     "passed": true,
+     "libc_selection": []
+    },
+    {
+     "id": "net.gsantner.markor",
+     "mode": "gpu",
+     "passed": true,
+     "libc_selection": []
+    },
+    {
+     "id": "com.android.keepass",
+     "mode": "cpu",
+     "passed": true,
+     "libc_selection": [
+      "ANDRODOS_BIONIC_LIBC=subset reason=default"
+     ]
+    },
+    {
+     "id": "com.android.keepass",
+     "mode": "gpu",
+     "passed": true,
+     "libc_selection": [
+      "ANDRODOS_BIONIC_LIBC=subset reason=default"
+     ]
+    },
+    {
+     "id": "com.gorunjinian.metrovault",
+     "mode": "cpu",
+     "passed": true,
+     "libc_selection": []
+    },
+    {
+     "id": "com.gorunjinian.metrovault",
+     "mode": "gpu",
+     "passed": true,
+     "libc_selection": []
+    }
+   ],
+   "original_libc_experiment": [
+    {
+     "id": "net.gsantner.markor",
+     "passed": true,
+     "native_ok": true,
+     "native_failures": [],
+     "error": "",
+     "bionic": []
+    },
+    {
+     "id": "com.android.keepass",
+     "passed": true,
+     "native_ok": true,
+     "native_failures": [],
+     "error": "",
+     "bionic": [
+      "ANDRODOS_BIONIC_LIBC=original reason=requested",
+      "ANDRODOS_BIONIC_RUNTIME tp_slot=15 tls_slot=17 fsgsbase=1",
+      "ANDRODOS_BIONIC_SYSCALL_OPTION nr=157 name=prctl PR_SET_VMA=0 result=-22"
+     ]
+    },
+    {
+     "id": "com.gorunjinian.metrovault",
+     "passed": true,
+     "native_ok": true,
+     "native_failures": [],
+     "error": "",
+     "bionic": []
+    }
+   ],
+   "probe": [
+    {
+     "run": "normal",
+     "passed": true,
+     "result_equal": true,
+     "second_thread_identical": true,
+     "fs_restores": 0
+    },
+    {
+     "run": "page-heap",
+     "passed": true,
+     "result_equal": true,
+     "second_thread_identical": true,
+     "fs_restores": 0
+    },
+    {
+     "run": "relative",
+     "passed": true,
+     "result_equal": true,
+     "second_thread_identical": true,
+     "fs_restores": 0
+    }
+   ]
+  },
+  "windows-2025": {
+   "framework_passed": true,
+   "framework_report_sha256": "eb1d0ce6227533493675f58193ee660c4be8519dcd034cbf40101685b476cbd8",
+   "product_runs": [
+    {
+     "variant": "product_run",
+     "run": 1,
+     "native_libc": "printf=0d367c3ec41a9e27 strings=41ad36064dc241ce locale=1040b3b63abd2a8d malloc=47292e0710eb6197 threads=6f1520137b4d9401 time=e1a4f68c10007f9a files=90c19bdb5f90ef2f sort=5b4dc6b38198d87c strtod=d0f0643dbf775ed9 misc=950a636c4859c6e2",
+     "selection": [
+      "ANDRODOS_BIONIC_LIBC=original reason=requested"
+     ],
+     "libc_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libc.so symbols=1485 needed=2 libc=original fs_tp=119 fs_canary=865 fs_tls=29 fs_unrewritten=0 syscall_stubs=230 syscall_traps=0 ifuncs=3 decoded=236958 eh_frame=1 stubbed=0"
+     ],
+     "libraries_over_original_libc": [
+      "ld-android.so",
+      "libdl.so",
+      "libc.so",
+      "libfixturenative.so",
+      "libm.so",
+      "libfixturemath.so",
+      "libz.so",
+      "libfixturezlib.so",
+      "libc++_shared.so",
+      "libfixturecpp.so",
+      "libfixturelibc.so"
+     ],
+     "fs_restores": 0,
+     "unimplemented_syscalls": {
+      "socket": 1
+     },
+     "refused_options": {
+      "prctl PR_SET_VMA": 3
+     }
+    },
+    {
+     "variant": "product_run",
+     "run": 2,
+     "native_libc": "printf=0d367c3ec41a9e27 strings=41ad36064dc241ce locale=1040b3b63abd2a8d malloc=47292e0710eb6197 threads=6f1520137b4d9401 time=e1a4f68c10007f9a files=90c19bdb5f90ef2f sort=5b4dc6b38198d87c strtod=d0f0643dbf775ed9 misc=950a636c4859c6e2",
+     "selection": [
+      "ANDRODOS_BIONIC_LIBC=original reason=requested"
+     ],
+     "libc_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libc.so symbols=1485 needed=2 libc=original fs_tp=119 fs_canary=865 fs_tls=29 fs_unrewritten=0 syscall_stubs=230 syscall_traps=0 ifuncs=3 decoded=236958 eh_frame=1 stubbed=0"
+     ],
+     "libraries_over_original_libc": [
+      "ld-android.so",
+      "libdl.so",
+      "libc.so",
+      "libfixturenative.so",
+      "libm.so",
+      "libfixturemath.so",
+      "libz.so",
+      "libfixturezlib.so",
+      "libc++_shared.so",
+      "libfixturecpp.so",
+      "libfixturelibc.so"
+     ],
+     "fs_restores": 0,
+     "unimplemented_syscalls": {
+      "socket": 1
+     },
+     "refused_options": {
+      "prctl PR_SET_VMA": 3
+     }
+    },
+    {
+     "variant": "product_run",
+     "run": 3,
+     "native_libc": "printf=0d367c3ec41a9e27 strings=41ad36064dc241ce locale=1040b3b63abd2a8d malloc=47292e0710eb6197 threads=6f1520137b4d9401 time=e1a4f68c10007f9a files=90c19bdb5f90ef2f sort=5b4dc6b38198d87c strtod=d0f0643dbf775ed9 misc=950a636c4859c6e2",
+     "selection": [
+      "ANDRODOS_BIONIC_LIBC=original reason=requested"
+     ],
+     "libc_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libc.so symbols=1485 needed=2 libc=original fs_tp=119 fs_canary=865 fs_tls=29 fs_unrewritten=0 syscall_stubs=230 syscall_traps=0 ifuncs=3 decoded=236958 eh_frame=1 stubbed=0"
+     ],
+     "libraries_over_original_libc": [
+      "ld-android.so",
+      "libdl.so",
+      "libc.so",
+      "libfixturenative.so",
+      "libm.so",
+      "libfixturemath.so",
+      "libz.so",
+      "libfixturezlib.so",
+      "libc++_shared.so",
+      "libfixturecpp.so",
+      "libfixturelibc.so"
+     ],
+     "fs_restores": 0,
+     "unimplemented_syscalls": {
+      "socket": 1
+     },
+     "refused_options": {
+      "prctl PR_SET_VMA": 3
+     }
+    },
+    {
+     "variant": "product_run_self_check_fail",
+     "run": 1,
+     "native_libc": "printf=0d367c3ec41a9e27 strings=41ad36064dc241ce locale=1040b3b63abd2a8d malloc=47292e0710eb6197 threads=6f1520137b4d9401 time=e1a4f68c10007f9a files=90c19bdb5f90ef2f sort=5b4dc6b38198d87c strtod=d0f0643dbf775ed9 misc=950a636c4859c6e2",
+     "selection": [
+      "ANDRODOS_BIONIC_LIBC=original reason=requested"
+     ],
+     "libc_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libc.so symbols=1485 needed=2 libc=original fs_tp=119 fs_canary=865 fs_tls=29 fs_unrewritten=0 syscall_stubs=230 syscall_traps=0 ifuncs=3 decoded=236958 eh_frame=1 stubbed=0"
+     ],
+     "libraries_over_original_libc": [
+      "ld-android.so",
+      "libdl.so",
+      "libc.so",
+      "libfixturenative.so",
+      "libm.so",
+      "libfixturemath.so",
+      "libz.so",
+      "libfixturezlib.so",
+      "libc++_shared.so",
+      "libfixturecpp.so",
+      "libfixturelibc.so"
+     ],
+     "fs_restores": 0,
+     "unimplemented_syscalls": {
+      "socket": 1
+     },
+     "refused_options": {
+      "prctl PR_SET_VMA": 3
+     }
+    },
+    {
+     "variant": "product_run_self_check_fail",
+     "run": 2,
+     "native_libc": "printf=0d367c3ec41a9e27 strings=41ad36064dc241ce locale=1040b3b63abd2a8d malloc=47292e0710eb6197 threads=6f1520137b4d9401 time=e1a4f68c10007f9a files=90c19bdb5f90ef2f sort=5b4dc6b38198d87c strtod=d0f0643dbf775ed9 misc=950a636c4859c6e2",
+     "selection": [
+      "ANDRODOS_BIONIC_LIBC=original reason=requested"
+     ],
+     "libc_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libc.so symbols=1485 needed=2 libc=original fs_tp=119 fs_canary=865 fs_tls=29 fs_unrewritten=0 syscall_stubs=230 syscall_traps=0 ifuncs=3 decoded=236958 eh_frame=1 stubbed=0"
+     ],
+     "libraries_over_original_libc": [
+      "ld-android.so",
+      "libdl.so",
+      "libc.so",
+      "libfixturenative.so",
+      "libm.so",
+      "libfixturemath.so",
+      "libz.so",
+      "libfixturezlib.so",
+      "libc++_shared.so",
+      "libfixturecpp.so",
+      "libfixturelibc.so"
+     ],
+     "fs_restores": 0,
+     "unimplemented_syscalls": {
+      "socket": 1
+     },
+     "refused_options": {
+      "prctl PR_SET_VMA": 3
+     }
+    },
+    {
+     "variant": "product_run_self_check_fail",
+     "run": 3,
+     "native_libc": "printf=0d367c3ec41a9e27 strings=41ad36064dc241ce locale=1040b3b63abd2a8d malloc=47292e0710eb6197 threads=6f1520137b4d9401 time=e1a4f68c10007f9a files=90c19bdb5f90ef2f sort=5b4dc6b38198d87c strtod=d0f0643dbf775ed9 misc=950a636c4859c6e2",
+     "selection": [
+      "ANDRODOS_BIONIC_LIBC=original reason=requested"
+     ],
+     "libc_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libc.so symbols=1485 needed=2 libc=original fs_tp=119 fs_canary=865 fs_tls=29 fs_unrewritten=0 syscall_stubs=230 syscall_traps=0 ifuncs=3 decoded=236958 eh_frame=1 stubbed=0"
+     ],
+     "libraries_over_original_libc": [
+      "ld-android.so",
+      "libdl.so",
+      "libc.so",
+      "libfixturenative.so",
+      "libm.so",
+      "libfixturemath.so",
+      "libz.so",
+      "libfixturezlib.so",
+      "libc++_shared.so",
+      "libfixturecpp.so",
+      "libfixturelibc.so"
+     ],
+     "fs_restores": 0,
+     "unimplemented_syscalls": {
+      "socket": 1
+     },
+     "refused_options": {
+      "prctl PR_SET_VMA": 3
+     }
+    },
+    {
+     "variant": "product_run_device_lost",
+     "run": 1,
+     "native_libc": "printf=0d367c3ec41a9e27 strings=41ad36064dc241ce locale=1040b3b63abd2a8d malloc=47292e0710eb6197 threads=6f1520137b4d9401 time=e1a4f68c10007f9a files=90c19bdb5f90ef2f sort=5b4dc6b38198d87c strtod=d0f0643dbf775ed9 misc=950a636c4859c6e2",
+     "selection": [
+      "ANDRODOS_BIONIC_LIBC=original reason=requested"
+     ],
+     "libc_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libc.so symbols=1485 needed=2 libc=original fs_tp=119 fs_canary=865 fs_tls=29 fs_unrewritten=0 syscall_stubs=230 syscall_traps=0 ifuncs=3 decoded=236958 eh_frame=1 stubbed=0"
+     ],
+     "libraries_over_original_libc": [
+      "ld-android.so",
+      "libdl.so",
+      "libc.so",
+      "libfixturenative.so",
+      "libm.so",
+      "libfixturemath.so",
+      "libz.so",
+      "libfixturezlib.so",
+      "libc++_shared.so",
+      "libfixturecpp.so",
+      "libfixturelibc.so"
+     ],
+     "fs_restores": 0,
+     "unimplemented_syscalls": {
+      "socket": 1
+     },
+     "refused_options": {
+      "prctl PR_SET_VMA": 3
+     }
+    },
+    {
+     "variant": "product_run_device_lost",
+     "run": 2,
+     "native_libc": "printf=0d367c3ec41a9e27 strings=41ad36064dc241ce locale=1040b3b63abd2a8d malloc=47292e0710eb6197 threads=6f1520137b4d9401 time=e1a4f68c10007f9a files=90c19bdb5f90ef2f sort=5b4dc6b38198d87c strtod=d0f0643dbf775ed9 misc=950a636c4859c6e2",
+     "selection": [
+      "ANDRODOS_BIONIC_LIBC=original reason=requested"
+     ],
+     "libc_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libc.so symbols=1485 needed=2 libc=original fs_tp=119 fs_canary=865 fs_tls=29 fs_unrewritten=0 syscall_stubs=230 syscall_traps=0 ifuncs=3 decoded=236958 eh_frame=1 stubbed=0"
+     ],
+     "libraries_over_original_libc": [
+      "ld-android.so",
+      "libdl.so",
+      "libc.so",
+      "libfixturenative.so",
+      "libm.so",
+      "libfixturemath.so",
+      "libz.so",
+      "libfixturezlib.so",
+      "libc++_shared.so",
+      "libfixturecpp.so",
+      "libfixturelibc.so"
+     ],
+     "fs_restores": 0,
+     "unimplemented_syscalls": {
+      "socket": 1
+     },
+     "refused_options": {
+      "prctl PR_SET_VMA": 3
+     }
+    },
+    {
+     "variant": "product_run_device_lost",
+     "run": 3,
+     "native_libc": "printf=0d367c3ec41a9e27 strings=41ad36064dc241ce locale=1040b3b63abd2a8d malloc=47292e0710eb6197 threads=6f1520137b4d9401 time=e1a4f68c10007f9a files=90c19bdb5f90ef2f sort=5b4dc6b38198d87c strtod=d0f0643dbf775ed9 misc=950a636c4859c6e2",
+     "selection": [
+      "ANDRODOS_BIONIC_LIBC=original reason=requested"
+     ],
+     "libc_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libc.so symbols=1485 needed=2 libc=original fs_tp=119 fs_canary=865 fs_tls=29 fs_unrewritten=0 syscall_stubs=230 syscall_traps=0 ifuncs=3 decoded=236958 eh_frame=1 stubbed=0"
+     ],
+     "libraries_over_original_libc": [
+      "ld-android.so",
+      "libdl.so",
+      "libc.so",
+      "libfixturenative.so",
+      "libm.so",
+      "libfixturemath.so",
+      "libz.so",
+      "libfixturezlib.so",
+      "libc++_shared.so",
+      "libfixturecpp.so",
+      "libfixturelibc.so"
+     ],
+     "fs_restores": 0,
+     "unimplemented_syscalls": {
+      "socket": 1
+     },
+     "refused_options": {
+      "prctl PR_SET_VMA": 3
+     }
+    }
+   ],
+   "apps_passed": true,
+   "apps": [
+    {
+     "id": "net.gsantner.markor",
+     "mode": "cpu",
+     "passed": true,
+     "libc_selection": []
+    },
+    {
+     "id": "net.gsantner.markor",
+     "mode": "gpu",
+     "passed": true,
+     "libc_selection": []
+    },
+    {
+     "id": "com.android.keepass",
+     "mode": "cpu",
+     "passed": true,
+     "libc_selection": [
+      "ANDRODOS_BIONIC_LIBC=subset reason=default"
+     ]
+    },
+    {
+     "id": "com.android.keepass",
+     "mode": "gpu",
+     "passed": true,
+     "libc_selection": [
+      "ANDRODOS_BIONIC_LIBC=subset reason=default"
+     ]
+    },
+    {
+     "id": "com.gorunjinian.metrovault",
+     "mode": "cpu",
+     "passed": true,
+     "libc_selection": []
+    },
+    {
+     "id": "com.gorunjinian.metrovault",
+     "mode": "gpu",
+     "passed": true,
+     "libc_selection": []
+    }
+   ],
+   "original_libc_experiment": [
+    {
+     "id": "net.gsantner.markor",
+     "passed": true,
+     "native_ok": true,
+     "native_failures": [],
+     "error": "",
+     "bionic": []
+    },
+    {
+     "id": "com.android.keepass",
+     "passed": true,
+     "native_ok": true,
+     "native_failures": [],
+     "error": "",
+     "bionic": [
+      "ANDRODOS_BIONIC_LIBC=original reason=requested",
+      "ANDRODOS_BIONIC_RUNTIME tp_slot=14 tls_slot=15 fsgsbase=1",
+      "ANDRODOS_BIONIC_SYSCALL_OPTION nr=157 name=prctl PR_SET_VMA=0 result=-22"
+     ]
+    },
+    {
+     "id": "com.gorunjinian.metrovault",
+     "passed": true,
+     "native_ok": true,
+     "native_failures": [],
+     "error": "",
+     "bionic": []
+    }
+   ],
+   "probe": [
+    {
+     "run": "normal",
+     "passed": true,
+     "result_equal": true,
+     "second_thread_identical": true,
+     "fs_restores": 0
+    },
+    {
+     "run": "page-heap",
+     "passed": true,
+     "result_equal": true,
+     "second_thread_identical": true,
+     "fs_restores": 0
+    },
+    {
+     "run": "relative",
+     "passed": true,
+     "result_equal": true,
+     "second_thread_identical": true,
+     "fs_restores": 0
+    }
+   ]
+  }
+ },
+ "overall_run_conclusion": "success",
+ "compiler_run": "https://github.com/4pdara/androdos/actions/runs/48113962898",
+ "experiment_note": "Attempt 1 of run 48113934943: every experiment entry passed on both hosts, but on windows-2025 the regular (subset, not experimental) Markor GPU run crashed once in HWUI RenderThread on WARP (pc=0x100000000, no ELF code loaded in that process); attempt 2 of the failed job passed. Values here: attempt 2 for windows-2025, attempt 1 for windows-2022.",
+ "earlier_runs": {
+  "48090897346": "5b4f64c: activity host aborted in the fixture files section (AT_FDCWD read as 64-bit; relative files directory); fixed in 9d3b7f0",
+  "48094364735": "9d3b7f0: windows-2022 passed; windows-2025 failed because a Java System.err line split a loader log line; fixed in f09db9c",
+  "48102769562": "f09db9c: full gate passed on both hosts",
+  "48102793818": "f09db9c: experiment passed; KeePassDroid libraries showed fs_unrewritten=45/14 from data decoded as code; fixed in 73c8718"
+ },
+ "outputs": {
+  "libc.so": {
+   "sha256": "4d86d48f2195a51721cd12b39cac1ff1075e61316c11e9423b9e2cf0a5ec2cb9",
+   "bytes": 1513488
+  },
+  "libdl.so": {
+   "sha256": "61cf5e59d2870865977982c979821724401d3760f0118b6fa3a1a00a862f8689",
+   "bytes": 17640
+  },
+  "ld-android.so": {
+   "sha256": "a3b2ae155abc232ade209a5c7df1946c566e1004c3596098d65a024c0174f4a8",
+   "bytes": 15128,
+   "note": "the AndroDos loader glue (art/windows/bionic/androdos_ld.cpp), not AOSP code"
+  }
+ },
+ "google_comparison": {
+  "passed": true,
+  "reference": "system-images;android-36;default;x86_64",
+  "reference_sha256": "e1b9d9fb665001ef27b16e57d8762a2d54aec6bff617e17506edb8676667b9da",
+  "libc_exports_google_ours": [
+   1471,
+   1471
+  ],
+  "libc_interface_equal": true,
+  "libdl_interface_equal": true,
+  "suite": {
+   "program_sha256": "ecc81c6c18ae3c235bde733e5b25566c4b6255f863f55b0d2fdd3fc6c828bf81",
+   "target": "x86_64-linux-android35",
+   "google_result": "RESULT printf=0d367c3ec41a9e27 strings=41ad36064dc241ce locale=1040b3b63abd2a8d malloc=47292e0710eb6197 threads=6f1520137b4d9401 time=e1a4f68c10007f9a files=90c19bdb5f90ef2f sort=5b4dc6b38198d87c strtod=d0f0643dbf775ed9 misc=950a636c4859c6e2",
+   "ours_result": "RESULT printf=0d367c3ec41a9e27 strings=41ad36064dc241ce locale=1040b3b63abd2a8d malloc=47292e0710eb6197 threads=6f1520137b4d9401 time=e1a4f68c10007f9a files=90c19bdb5f90ef2f sort=5b4dc6b38198d87c strtod=d0f0643dbf775ed9 misc=950a636c4859c6e2",
+   "lines": 342,
+   "identical": true,
+   "differences": []
+  },
+  "read_from": "art-dex-windows-build of run 48102769562 (f09db9c; same libc pins and fixture source as 73c8718, whose build job runs the same comparison and passed)"
+ },
+ "rewrite_coverage_libc": {
+  "fs_by_form": {
+   "abs_canary": 865,
+   "abs_tp": 119,
+   "reg_relative": 29
+  },
+  "fs_total": 1013,
+  "objdump_fs": 1013,
+  "syscalls": 230,
+  "syscalls_patchable": 230,
+  "objdump_syscalls": 230,
+  "starts_compared": 216477,
+  "undecodable": 0,
+  "complete": true
+ },
+ "syscall_table": {
+  "numbers_libc_uses": 237,
+  "implemented": 87,
+  "refused_eperm_logged": 13,
+  "enosys_logged": 137
+ },
+ "asan": "not available: clang-18 for x86_64-w64-windows-gnu has no ASan runtime on the Ubuntu runner (libclang_rt.asan_dynamic-x86_64.dll.a missing); the probe build records the link error every run"
+}

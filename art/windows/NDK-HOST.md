@@ -169,12 +169,13 @@ a request for the original when `/system/lib64/libc.so`, `libdl.so` or
 fallback). The fixture's product runs use the original; real apps keep the
 subset (see "Real apps" below).
 
-Windows evidence (f09db9c, both windows-2022 and windows-2025): the full
-gate with all nine probes, run 48102769562, passes; in each of its nine
+Windows evidence (73c8718, the last code change, both windows-2022 and
+windows-2025): the full gate with all nine probes, run 48113886704, passes
+(before it, run 48102769562 at f09db9c); in each of its nine
 product runs of the fixture (three plain, three self-check-fail, three
 device-lost) every native library loads over the original libc.so and the C
 library suite equals Google's result; KeePassDroid, Markor and MetroVault
-pass over the subset. The fast-lane probe, run 48102753447 (loader and
+pass over the subset. The fast-lane probe, run 48113877984 at 73c8718 (loader and
 runtime outside ART), passes normally, under full page heap and with the
 relative files directory the engine gives apps. Recorded in
 `docs/validation/windows-original-libc-2026-12-08.json`.
@@ -254,14 +255,20 @@ executable:
 | `%fs:0x0` absolute (`mov %fs:0,%reg`) | `0x64`→`0x65` and the displacement → `TEB.TlsSlots[tp_slot]`: the thread's bionic TCB (same length) | 119 | 119 |
 | `%fs:0x28` absolute (the canary; `mov/sub/xor/cmp`) | the same operation RIP-relative on the library's canary (prefix and SIB removed, two NOPs in front: same length) | 865 | 867 |
 | `%fs:(reg)`, `%fs:disp8(reg)` (initial-exec TLS: `mov`, `and`, `andb`) | `0x64`→`0x65`; libc.so's TPOFF64 resolves to the TEB offset of a second TLS slot that holds its 8-byte block (initialized from `.tdata` in every thread) | 29 | 29 |
-| other absolute `%fs:disp`, `moffs`, `%fs` on no memory operand | counted (`fs_unrewritten`), never found | 0 | 0 |
+| other absolute `%fs:disp`, `moffs`, `%fs` on no memory operand | counted (`fs_unrewritten`), never found in code | 0 | 0 |
 
 Sites are found by decoding instructions, not by byte patterns:
 `art/windows/java/x86_decode.hpp` (a table-driven x86-64 length decoder:
 legacy prefixes, REX, VEX, EVEX, 0F/0F38/0F3A maps, ModRM/SIB/displacement,
 immediates, direct branch targets) and `elf_rewrite.hpp` (linear decoding of
-the executable segments, resynchronized at every function start from
-`.eh_frame_hdr`'s FDEs; branch targets collected first). Coverage is proven in
+the executable sections inside the executable segments, or of the segments
+when a file has no usable section headers, resynchronized at every function
+start from `.eh_frame_hdr`'s FDEs; branch targets collected first). The
+section limit matters for gold-linked app libraries, which put `.rodata` and
+`.eh_frame` in the R+X segment: decoded as code, KeePassDroid's
+`libfinal-key.so` and `libargon2.so` showed 45 and 14 spurious `%fs` "sites"
+(experiment run 48102793818); limited to `.text` and `.plt` they decode with
+no undecodable byte and their 34 and 44 canary sites are exactly objdump's. Coverage is proven in
 CI by `scripts/bionic-rewrite-coverage.py`, which compiles the same headers
 for Linux (`tests/bionic/x86-decode-check.cpp`) and compares with
 llvm-objdump: inside every FDE range the instruction starts are exactly
@@ -614,7 +621,7 @@ liblog stays the subset's.
   libc++_shared, libc) loaded over the original libc with no stub and its
   existing exact result, no FS base restore, and `native-libc.txt` equal to
   `FIXTURE_LIBC`.
-  Run 48102769562 (f09db9c), windows-2022 and windows-2025: all nine product
+  Run 48113886704 (73c8718; also 48102769562 at f09db9c), windows-2022 and windows-2025: all nine product
   runs on each host meet this; 11 libraries loaded over the original libc in
   each (ld-android.so glue, libdl, libc, libm, libz, libc++_shared and the
   fixture's five), `fs_unrewritten=0 syscall_traps=0 stubbed=0` everywhere,
@@ -625,7 +632,7 @@ liblog stays the subset's.
   gwp_asan naming anonymous mappings, -EINVAL as on kernels without
   CONFIG_ANON_VMA_NAME).
 - Windows probe (`.github/workflows/bionic-libc-windows.yml`,
-  `scripts/bionic-libc-probe.py`, run 48102753447 at f09db9c): the loader
+  `scripts/bionic-libc-probe.py`, run 48113877984 at 73c8718): the loader
   and the runtime outside ART run the suite on the main thread and on a
   second Windows thread, normally, under full page heap, and with a
   relative files directory, and require Google's result.
@@ -662,6 +669,26 @@ Real apps keep the subset (`ANDRODOS_BIONIC_LIBC` unset; app-windows-run.py
 removes it from their environment). `--bionic-libc-experiment`
 (workflow input `bionic_libc_experiment`) runs each pinned real app once more
 over the original libc.so, reported in the app report and never a gate.
+
+What happened when we tried (experiment run 48113934943 at 73c8718,
+windows-2022 and windows-2025): KeePassDroid, the one pinned app with native
+code, passes its whole flow over the original libc.so on both hosts (create
+a database, wrong password refused, reopen; all three runs):
+`libfinal-key.so` and `libargon2.so` load over the original libc with
+`fs_canary=34` and `44`, `fs_unrewritten=0`, `stubbed=0`, no FS base restore,
+no unimplemented system call; only `prctl(PR_SET_VMA)` is refused. Markor and
+MetroVault have no native libraries, so the setting does not reach them;
+they pass as well. The first attempt (run 48102793818 at f09db9c) also
+passed but showed `fs_unrewritten=45` and `14` in KeePassDroid's libraries:
+data in the R+X segment decoded as code (fixed above). On windows-2025 the
+same experiment run's regular Markor GPU run crashed once in HWUI's
+RenderThread on WARP (`pc=0x100000000`, no ELF code loaded in that process,
+the subset not involved); the rerun of that job is recorded in the
+validation file. KeePassDroid is not switched in this proof of concept: one
+clean pass at the final code is the only evidence, and the general gaps
+below (sockets, readiness, locks, signals) still decide for other apps.
+Switching it is a one-line change in `app-windows-run.py` for the owner to
+decide.
 
 ### What remains
 
