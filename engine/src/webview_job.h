@@ -68,6 +68,13 @@ private:
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits_;
     std::wstring app_sid_;
     WebViewRuntime runtime_;
+    // Windows' console host (System32\conhost.exe), which Windows starts for
+    // the app's console in its job (identity: volume, file id, size, write time).
+    bool conhost_valid_ = false;
+    ULONGLONG conhost_volume_ = 0;
+    FILE_ID_128 conhost_id_{};
+    LONGLONG conhost_size_ = 0, conhost_written_ = 0;
+    int console_hosts_ = 0;
     HANDLE port_ = nullptr, request_ = nullptr, granted_ = nullptr;
     HANDLE child_request_ = nullptr, child_granted_ = nullptr;
     std::thread thread_;

@@ -37,6 +37,7 @@
 #include <softpub.h>
 #include <wincrypt.h>
 #include <wintrust.h>
+#include <tlhelp32.h>
 #include <winver.h>
 
 #include <algorithm>
@@ -187,6 +188,19 @@ Identity identity(const std::wstring& path) {
     return result;
 }
 
+// The parent process id of a process (0 if it is gone).
+DWORD parent_of(DWORD pid) {
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) return 0;
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof(entry);
+    DWORD parent = 0;
+    for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry))
+        if (entry.th32ProcessID == pid) { parent = entry.th32ParentProcessID; break; }
+    CloseHandle(snapshot);
+    return parent;
+}
+
 std::wstring hex_text(const BYTE* bytes, size_t n) {
     std::wstring text;
     for (size_t i = 0; i < n; ++i) { text += L"0123456789abcdef"[bytes[i] >> 4]; text += L"0123456789abcdef"[bytes[i] & 15]; }
@@ -299,6 +313,15 @@ WebViewJob::WebViewJob(HANDLE job, const JOBOBJECT_EXTENDED_LIMIT_INFORMATION& l
     : job_(job), limits_(limits), app_sid_(std::move(app_sid)) {
     const std::wstring test = environment_value(L"ANDRODOS_WEBVIEW_TEST");
     runtime_ = detect_webview_runtime(test == L"no-runtime");
+    wchar_t system_directory[MAX_PATH]{};
+    if (GetSystemDirectoryW(system_directory, MAX_PATH)) {
+        const Identity conhost = identity(std::wstring(system_directory) + L"\\conhost.exe");
+        conhost_valid_ = conhost.valid;
+        conhost_volume_ = conhost.volume;
+        conhost_id_ = conhost.id;
+        conhost_size_ = conhost.size;
+        conhost_written_ = conhost.written;
+    }
     wchar_t minimum[32];
     swprintf_s(minimum, L"%u.%u.%u.%u", kWebViewMinimumVersion[0], kWebViewMinimumVersion[1], kWebViewMinimumVersion[2], kWebViewMinimumVersion[3]);
     std::cerr << "ANDRODOS_WEBVIEW_RUNTIME status=" << (runtime_.ok ? "ok" : "unavailable")
@@ -400,6 +423,20 @@ void WebViewJob::admit(DWORD pid) {
     const bool webview2 = widened && runtime_.ok && id.valid && id.volume == runtime_.volume &&
         std::equal(std::begin(id.id.Identifier), std::end(id.id.Identifier), std::begin(runtime_.file_id.Identifier)) &&
         id.size == runtime_.size && id.written == runtime_.written;
+    // The app is a console program: Windows starts its console host
+    // (System32\conhost.exe, a child of the app) in the job, with or without
+    // WebView. Exactly one, that file, whose parent is the app.
+    if (!webview2 && conhost_valid_ && id.valid && id.volume == conhost_volume_ &&
+        std::equal(std::begin(id.id.Identifier), std::end(id.id.Identifier), std::begin(conhost_id_.Identifier)) &&
+        id.size == conhost_size_ && id.written == conhost_written_) {
+        const DWORD parent = parent_of(pid);
+        std::lock_guard<std::mutex> hold(lock_);
+        if (console_hosts_ == 0 && parent == app_pid_) {
+            ++console_hosts_;
+            CloseHandle(process);
+            return;
+        }
+    }
     if (!webview2) {
         CloseHandle(process);
         HANDLE target = OpenProcess(PROCESS_TERMINATE, FALSE, pid);
@@ -503,7 +540,7 @@ std::string WebViewJob::report_json() const {
         << ",\"requested\":" << (requested_ ? "true" : "false") << ",\"widened\":" << (widened_ ? "true" : "false")
         << ",\"job_process_limit\":" << limit_at_exit_ << ",\"allowed_processes\":" << allowed_
         << ",\"allowed_in_app_container\":" << allowed_in_app_container_ << ",\"unverifiable\":" << unverifiable_
-        << ",\"limit_reached\":" << limit_reached_ << ",\"ended_at_exit\":" << ended_at_exit_ << ",\"killed\":[";
+        << ",\"console_hosts\":" << console_hosts_ << ",\"limit_reached\":" << limit_reached_ << ",\"ended_at_exit\":" << ended_at_exit_ << ",\"killed\":[";
     for (size_t i = 0; i < killed_.size(); ++i)
         out << (i ? "," : "") << "{\"pid\":" << killed_[i].first << ",\"image\":" << json_string(killed_[i].second) << "}";
     out << "]}";
