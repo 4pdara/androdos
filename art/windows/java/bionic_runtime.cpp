@@ -244,29 +244,10 @@ bool in_code(uintptr_t pc) {
     for(size_t i=0;i<n;++i)if(pc>=g_code_start[i].load(std::memory_order_relaxed) && pc<g_code_end[i].load(std::memory_order_relaxed))return true;
     return false;
 }
-std::atomic<uint64_t> g_stack_grows{0};
-// Stack growth for code built for Linux: it never probes its stack page by page (no __chkstk),
-// so a frame larger than a page can skip a Windows thread's guard page and fault in the reserved
-// part of the stack. A fault there, from ELF code, commits the stack down to the faulting page
-// (as Linux grows a stack on demand), keeps a guard page below it for Windows code's own probes,
-// moves the TEB's limit and retries; the last pages stay reserved, so an overflow still faults.
-bool grow_stack(uintptr_t address) {
-    auto* tib=reinterpret_cast<NT_TIB*>(NtCurrentTeb());
-    ULONG_PTR low=0,high=0;GetCurrentThreadStackLimits(&low,&high);
-    const uintptr_t limit=reinterpret_cast<uintptr_t>(tib->StackLimit);
-    const uintptr_t page=address&~(kPage-1);
-    if(address<low+4*kPage || address>=limit || limit>high)return false;
-    if(!VirtualAlloc(reinterpret_cast<void*>(page),limit-page,MEM_COMMIT,PAGE_READWRITE))return false;
-    if(page-kPage>=low+3*kPage)VirtualAlloc(reinterpret_cast<void*>(page-kPage),kPage,MEM_COMMIT,PAGE_READWRITE|PAGE_GUARD);
-    tib->StackLimit=reinterpret_cast<void*>(page);
-    ++g_stack_grows;return true;
-}
 LONG CALLBACK fs_safety_net(EXCEPTION_POINTERS* info) {
     if(info->ExceptionRecord->ExceptionCode!=EXCEPTION_ACCESS_VIOLATION)return EXCEPTION_CONTINUE_SEARCH;
     const uintptr_t pc=info->ContextRecord->Rip;
     if(!in_code(pc))return EXCEPTION_CONTINUE_SEARCH;
-    if(info->ExceptionRecord->NumberParameters>1 && grow_stack(static_cast<uintptr_t>(info->ExceptionRecord->ExceptionInformation[1])))
-        return EXCEPTION_CONTINUE_EXECUTION;
     // A %fs segment override among the instruction's prefixes.
     const auto* code=reinterpret_cast<const uint8_t*>(pc);bool fs=false;
     for(int i=0;i<15;++i){const uint8_t b=code[i];if(b==0x64){fs=true;break;}
@@ -1139,8 +1120,26 @@ bool start_glue(void* init,void* attach,const LoaderHooks& hooks,std::string& er
     return true;
 }
 bool glue_started(){return g_attach!=nullptr;}
+// Code built for Linux never probes its stack page by page (no __chkstk): a frame larger than a
+// page moves rsp past a Windows thread's guard page into reserved memory, where not even the
+// exception dispatcher can run (the process ends). A thread that runs ELF code therefore gets its
+// stack committed down to 64 KiB above its reserved bottom (kept reserved, with a guard page
+// above it, so an overflow still faults), as a Linux thread's stack mapping is all usable.
+void commit_thread_stack() {
+    auto* tib=reinterpret_cast<NT_TIB*>(NtCurrentTeb());
+    ULONG_PTR low=0,high=0;GetCurrentThreadStackLimits(&low,&high);
+    const uintptr_t limit=reinterpret_cast<uintptr_t>(tib->StackLimit),bottom=low+16*kPage;
+    if(limit<=bottom+kPage || limit>high)return;
+    each_run(bottom,limit,[](uintptr_t at,size_t n,const MEMORY_BASIC_INFORMATION& mbi){
+        if(mbi.State==MEM_RESERVE)VirtualAlloc(reinterpret_cast<void*>(at),n,MEM_COMMIT,PAGE_READWRITE);
+        else if(mbi.State==MEM_COMMIT && (mbi.Protect&PAGE_GUARD)){DWORD old=0;VirtualProtect(reinterpret_cast<void*>(at),n,mbi.Protect&~PAGE_GUARD,&old);}
+        return true;});
+    VirtualAlloc(reinterpret_cast<void*>(bottom-kPage),kPage,MEM_COMMIT,PAGE_READWRITE|PAGE_GUARD);
+    tib->StackLimit=reinterpret_cast<void*>(bottom);
+}
 void ensure_thread() {
     if(!g_attach || thread_pointer())return;
+    commit_thread_stack();
     ULONG_PTR low=0,high=0;GetCurrentThreadStackLimits(&low,&high);
     g_attach(low,high);
     init_thread_tls_slot();
