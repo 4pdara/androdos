@@ -87,7 +87,7 @@ approved this rule:
 
 ## Owner decisions and state — later on 5 December 2026
 
-- **(Draft for merge) WebView milestone 0: architecture and AppContainer
+- **WebView milestone 0 (merged; spike evidence checked by the reviewer from both hosts, owner decision pending): architecture and AppContainer
   spike** (branch -webview; runs 48039918719 at affce34 and 48041285406 at
   e381aa4, both hosts green; `art/framework/WEBVIEW-HOST.md`,
   `docs/validation/windows-webview2-appcontainer-spike-2026-12-08.json`).
