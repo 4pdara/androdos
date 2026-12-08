@@ -202,7 +202,7 @@ def units(src, target='windows'):
             [src / 'external/flac/include'] if directory == 'flac' else
             [av / 'module/codecs/mp3dec/src', av / 'module/codecs/mp3dec/include'] if directory == 'mp3' else [])
     for u in out:
-        if u['name'].startswith(('c2-flacdec/', 'extractor-flac/')): u['flags'].append('-DFLAC__NO_DLL')
+        if u['name'].startswith('c2-flacdec/'): u['flags'].append('-DFLAC__NO_DLL')
     # Extractors and the libraries they link statically.
     add('extractor-support', av / 'module/esds', ['ESDS.cpp'], 'c++', [])
     add('extractor-support', av / 'module/id3', ['ID3.cpp'], 'c++', [])
@@ -213,7 +213,10 @@ def units(src, target='windows'):
         name = [n for n, v in table.items() if v.get('@type') == 'cc_library' or v.get('@type') == 'cc_library_shared'][0]
         m = android_bp.merged(table, name)
         tag = directory
-        add('extractor-' + tag, root, m['srcs'], 'c++', defines(m.get('cflags', [])) + ['-DGETEXTRACTORDEF=AndroDosGetExtractorDef_' + tag],
+        # FLACExtractor links libFLAC statically, as libFLAC is built here
+        # (FLAC__NO_DLL; without it its calls go through dllimport thunks).
+        add('extractor-' + tag, root, m['srcs'], 'c++', defines(m.get('cflags', [])) + ['-DGETEXTRACTORDEF=AndroDosGetExtractorDef_' + tag]
+            + (['-DFLAC__NO_DLL'] if tag == 'flac' else []),
             [root / d for d in m.get('local_include_dirs', [])] + [root / 'include', src / 'external/flac/include', tremolo])
     # libstagefright's extractor front end (what MediaExtractor's JNI and
     # libmediandk's AMediaExtractor use) and libdatasource.

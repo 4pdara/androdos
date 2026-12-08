@@ -30,6 +30,10 @@
 #include <vector>
 #include "sha256.h"
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 extern "C" void AndroDosMediaHostInit();
 
 using namespace android;
@@ -165,9 +169,44 @@ int decode(const char* path, const char* dump) {
                 static_cast<unsigned long long>(bytes), digest.hex().c_str());
     return 0;
 }
+
+#ifdef _WIN32
+// A fault is reported with its stack (image-relative addresses, resolved
+// against the tool's symbols); the process then ends as it would have.
+LONG WINAPI ReportFault(EXCEPTION_POINTERS* info) {
+    CONTEXT context = *info->ContextRecord;
+    std::fprintf(stderr, "media-codec-reference: exception 0x%08lx\n", info->ExceptionRecord->ExceptionCode);
+    for (int frame = 0; frame < 48 && context.Rip; ++frame) {
+        HMODULE module = nullptr;
+        GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCSTR>(context.Rip), &module);
+        char name[MAX_PATH] = "?";
+        if (module) GetModuleFileNameA(module, name, MAX_PATH);
+        const char* base = std::strrchr(name, '\\');
+        std::fprintf(stderr, "media-codec-reference: frame %d rva=0x%llx %s\n", frame,
+                     static_cast<unsigned long long>(module ? context.Rip - reinterpret_cast<DWORD64>(module) : context.Rip),
+                     base ? base + 1 : name);
+        DWORD64 image = 0;
+        PRUNTIME_FUNCTION function = RtlLookupFunctionEntry(context.Rip, &image, nullptr);
+        if (!function) {
+            context.Rip = *reinterpret_cast<DWORD64*>(context.Rsp);
+            context.Rsp += 8;
+            continue;
+        }
+        PVOID data = nullptr;
+        DWORD64 establisher = 0;
+        RtlVirtualUnwind(UNW_FLAG_NHANDLER, image, context.Rip, function, &context, &data, &establisher, nullptr);
+    }
+    std::fflush(stderr);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+#endif
 }  // namespace
 
 int main(int argc, char** argv) {
+#ifdef _WIN32
+    SetUnhandledExceptionFilter(ReportFault);
+#endif
     std::fprintf(stderr, "media-codec-reference: %d file(s)\n", argc - 1);
     std::fflush(stderr);
     AndroDosMediaHostInit();

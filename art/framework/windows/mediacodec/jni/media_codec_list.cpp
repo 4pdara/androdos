@@ -77,6 +77,13 @@ bool Supported(const std::shared_ptr<C2ComponentInterface>& intf, const C2ParamF
     return true;
 }
 
+// A supported value as the SDK reads it: Java int ranges (Utils.parseIntRange)
+// and native int32 ones; a C2 bound past INT32_MAX (UINT32_MAX: no limit)
+// is INT32_MAX, as Integer.MAX_VALUE bounds the SDK's ranges.
+std::string Int(uint32_t value) {
+    return std::to_string(std::min<uint32_t>(value, static_cast<uint32_t>(INT32_MAX)));
+}
+
 void DescribeAudio(const std::shared_ptr<C2ComponentInterface>& intf, MediaCodecInfo::CapabilitiesWriter* caps, bool encoder) {
     C2StreamSampleRateInfo::output rate(0u);
     C2StreamChannelCountInfo::output channels(0u);
@@ -89,14 +96,17 @@ void DescribeAudio(const std::shared_ptr<C2ComponentInterface>& intf, MediaCodec
             std::sort(list.begin(), list.end());
             caps->addDetail("sample-rate-ranges", Join(list).c_str());
         } else if (values.type == C2FieldSupportedValues::RANGE) {
-            caps->addDetail("sample-rate-ranges", (std::to_string(values.range.min.u32) + "-" + std::to_string(values.range.max.u32)).c_str());
+            caps->addDetail("sample-rate-ranges", (Int(values.range.min.u32) + "-" + Int(values.range.max.u32)).c_str());
         }
     }
     if (Supported(intf, C2ParamField(&channels, &channels.value), &values) && values.type == C2FieldSupportedValues::RANGE) {
-        caps->addDetail("max-channel-count", static_cast<int32_t>(values.range.max.u32));
+        // A string, as every capability detail from media_codecs.xml is
+        // (MediaCodecInfo.AudioCapabilities and libmedia's native capabilities
+        // read it with getString/findString).
+        caps->addDetail("max-channel-count", Int(values.range.max.u32).c_str());
     }
     if (!encoder && Supported(intf, C2ParamField(&bitrate, &bitrate.value), &values) && values.type == C2FieldSupportedValues::RANGE) {
-        caps->addDetail("bitrate-range", (std::to_string(values.range.min.u32) + "-" + std::to_string(values.range.max.u32)).c_str());
+        caps->addDetail("bitrate-range", (Int(values.range.min.u32) + "-" + Int(values.range.max.u32)).c_str());
     }
     // Profiles and levels (AAC), mapped to the SDK's values as Codec2InfoBuilder does.
     C2StreamProfileLevelInfo::input profileLevel(0u);
