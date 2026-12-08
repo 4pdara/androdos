@@ -387,7 +387,10 @@ def media_check(text,audio_lines):
     # Exactly the linked decoders, each software-only with its one media type.
     require(sorted(listed)==sorted(MEDIA_DECODERS),'media: MediaCodecList reports %r'%sorted(listed))
     for name,parts in listed.items():
-        require(parts[0].split('/')[0]==MEDIA_DECODERS[name] and parts[-1]=='software' and 'encoder' not in parts,'media: %s listed as %r'%(name,parts))
+        # TYPE/MAX_INPUT_CHANNELS: the media type itself contains a slash.
+        media_type,_,max_channels=parts[0].rpartition('/')
+        require(media_type==MEDIA_DECODERS[name] and max_channels.isdigit() and int(max_channels)>=2 and parts[-1]=='software' and 'encoder' not in parts,
+            'media: %s listed as %r'%(name,parts))
     decoded={}
     for line in lines[1:]:
         if not line.startswith('file='):continue

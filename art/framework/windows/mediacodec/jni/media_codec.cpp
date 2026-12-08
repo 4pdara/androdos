@@ -101,6 +101,11 @@ struct MediaCodec::Host : public C2Component::Listener, public std::enable_share
     std::deque<size_t> freeInputs;
     std::map<uint64_t, ssize_t> inFlight;   // frame index -> input slot (-1: none)
     std::vector<Output> outputs;
+    // The output array last given by getOutputBuffers (the deprecated array
+    // API the NDK's synchronous AMediaCodec uses): while it is current, a
+    // buffer it does not hold is announced with INFO_OUTPUT_BUFFERS_CHANGED.
+    std::vector<const MediaCodecBuffer*> outputArray;
+    bool outputArrayGiven = false;
     std::deque<Ready> ready;
     uint64_t frameIndex = 0;
     status_t stickyError = OK;
@@ -686,6 +691,12 @@ status_t MediaCodec::dequeueOutputBuffer(size_t* index, size_t* offset, size_t* 
         if (host.state != Host::STARTED) return INVALID_OPERATION;
         if (!host.ready.empty()) {
             Host::Ready next = host.ready.front();
+            if (!next.format && host.outputArrayGiven &&
+                (next.index >= host.outputArray.size() || host.outputArray[next.index] != host.outputs[next.index].buffer.get())) {
+                // The client's array lacks this buffer: it fetches a new one.
+                host.outputArrayGiven = false;
+                return INFO_OUTPUT_BUFFERS_CHANGED;
+            }
             host.ready.pop_front();
             if (next.format) {
                 host.pendingFormat = next.newFormat;
@@ -753,11 +764,23 @@ status_t MediaCodec::getInputBuffers(Vector<sp<MediaCodecBuffer>>* buffers) cons
     return OK;
 }
 
-status_t MediaCodec::getOutputBuffers(Vector<sp<MediaCodecBuffer>>*) const {
-    // Output buffers are made as the component produces output (any number):
-    // the deprecated array API has none to give, as with CCodec's flexible
-    // output buffers; getOutputBuffer(index) serves each one.
-    return INVALID_OPERATION;
+status_t MediaCodec::getOutputBuffers(Vector<sp<MediaCodecBuffer>>* buffers) const {
+    // Output buffers are made as the component produces output. As CCodec
+    // turns its flexible output buffers into an array when a client asks for
+    // one, the array is the output slots made so far (an entry for every
+    // index dequeueOutputBuffer has returned); a later slot or a reallocated
+    // buffer is announced with INFO_OUTPUT_BUFFERS_CHANGED.
+    if (!mHost) return NO_INIT;
+    std::lock_guard<std::mutex> guard(mHost->lock);
+    if (mHost->state != Host::STARTED || mHost->callback) return INVALID_OPERATION;
+    buffers->clear();
+    mHost->outputArray.clear();
+    for (const auto& output : mHost->outputs) {
+        buffers->push_back(output.buffer);
+        mHost->outputArray.push_back(output.buffer.get());
+    }
+    mHost->outputArrayGiven = true;
+    return OK;
 }
 
 status_t MediaCodec::getOutputBuffer(size_t index, sp<MediaCodecBuffer>* buffer) {
