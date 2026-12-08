@@ -239,8 +239,12 @@ setup. Do not reopen the direction without the owner.
   `IntentReceiverLeaked`, or a missing ANDRODOS_CLOCKS/ANDRODOS_FIRST_FRAME
   line (owner follow-ups verified in run 47816324908).
 - **A5 milestone 3: automatic GPU selection, CPU fallback, real apps on the
-  GPU path** (draft for merge; agent branch -a5-auto, head 2097305; run
-  48026068741 all nine probes and compiler gate 48032895460, both hosts;
+  GPU path** (merged from agent branch -a5-auto at 2592323; code head
+  2097305: run 48026068741 all nine probes and compiler gate 48032895460,
+  both hosts green; checked by the reviewer from both hosts' reports: default
+  runs cpu/no-hardware-adapter with software frames only, self-check-fail and
+  device-lost product runs pass with the CPU run's exact window hashes, every
+  real app's GPU pass software=0;
   `docs/validation/windows-gpu-auto-select-2026-12-08.json`,
   `art/framework/GPU-HOST.md` "Milestone 3"): every app process selects its
   renderer inside the AppContainer (`gpu_select.cpp`): with ANDRODOS_GPU
