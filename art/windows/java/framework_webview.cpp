@@ -277,7 +277,12 @@ jint native_start(JNIEnv* env,jclass,jstring runtime,jstring user_data,jstring p
     command->s1=wide(env,runtime);command->has1=runtime!=nullptr;
     command->s2=data;command->has2=true;
     command->s3=wide(env,package_and_language);command->has3=package_and_language!=nullptr;
-    std::fprintf(stderr,"ANDRODOS_WEBVIEW_START runtime=%s user_data=%s\n",narrow(command->s1).c_str(),narrow(data).c_str());std::fflush(stderr);
+    // Logged as the app names it (a guest path): the host path of the app's
+    // data names the Windows user. A runtime installed for the user alone
+    // (under the profile) is not named either.
+    std::wstring shown_runtime=command->s1;
+    for(const wchar_t* marker:{L"\\Users\\",L"/Users/"})if(shown_runtime.find(marker)!=std::wstring::npos)shown_runtime=L"(per-user installation)";
+    std::fprintf(stderr,"ANDRODOS_WEBVIEW_START runtime=%s user_data=%s\n",narrow(shown_runtime).c_str(),narrow(wide(env,user_data)).c_str());std::fflush(stderr);
     if(!post(command)){started=false;return -3;}
     // Tests only: a child that is not WebView2, started from this process
     // once the job admits WebView2 (the engine must end it).

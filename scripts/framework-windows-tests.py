@@ -102,6 +102,41 @@ def frame_stats_all(stderr):
     return found
 def frame_stats(stderr):
     found=frame_stats_all(stderr);return found[-1] if found else None
+def host_private_strings(*roots):
+    """Every spelling of the Windows user's profile, its name and the given
+    host directories (the data root) a log line or a Java path could hold:
+    long and 8.3 forms, with and without the drive, with either separator."""
+    import ctypes
+    values=set()
+    for name in ('USERNAME',):
+        v=os.environ.get(name)
+        if v and len(v)>=3:values.add(v)
+    paths=[os.environ.get('USERPROFILE')]+[str(r) for r in roots]
+    for path in [p for p in paths if p]:
+        buffer=ctypes.create_unicode_buffer(32768);n=ctypes.windll.kernel32.GetShortPathNameW(path,buffer,32768)
+        for form in {path,buffer.value if 0<n<32768 else path}:
+            for spelling in (form,form.replace('\\','/')):
+                values.add(spelling)
+                if len(spelling)>2 and spelling[1]==':':values.add(spelling[2:])
+    return sorted(values,key=len,reverse=True)
+def require_guest_paths(stderr,what,private,app_id):
+    """Guest paths (art/framework/ACTIVITY-HOST.md): no stderr line names the
+    user or the host data root, and the paths the app sees for itself
+    (ANDRODOS_APP_PATHS: ApplicationInfo and its context's directories,
+    absolute and canonical) are the guest paths /data/app/<id>/base.apk and
+    /data/user/0/<id>/..."""
+    low=[s.lower() for s in private]
+    leaked=[l for l in stderr.splitlines() if any(s in l.lower() for s in low)]
+    require(not leaked,'%s: host paths or the user name in the log: %r'%(what,leaked[:5]))
+    lines=[l for l in stderr.splitlines() if l.startswith('ANDRODOS_APP_PATHS ')]
+    require(len(lines)==1,'%s: expected one ANDRODOS_APP_PATHS line, got %r'%(what,lines))
+    paths=dict(p.split('=',1) for p in lines[0].split(' ')[1:])
+    expected={'sourceDir':'/data/app/%s/base.apk'%app_id,'publicSourceDir':'/data/app/%s/base.apk'%app_id,'dataDir':'/data/user/0/'+app_id,
+        'nativeLibraryDir':'/data/user/0/%s/lib'%app_id,'filesDir':'/data/user/0/%s/files'%app_id,'cacheDir':'/data/user/0/%s/cache'%app_id,
+        'codeCacheDir':'/data/user/0/%s/code_cache'%app_id,'contextDataDir':'/data/user/0/'+app_id}
+    for key in ('filesDir','cacheDir','codeCacheDir','contextDataDir'):expected[key+'Canonical']=expected[key]
+    require(paths==expected,'%s: the app sees other paths than its guest paths: %r'%(what,{k:paths.get(k) for k in expected if paths.get(k)!=expected[k]}))
+    return paths
 WARP_ADAPTER='Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|'
 WARP_SKIPPED='Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software'
 def require_single_selection(stderr,what,processes=1):
@@ -429,7 +464,8 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
     composed=False
     root=Path(tempfile.gettempdir())/('AndroDos product שלום'+('' if not variant else ' '+variant));shutil.rmtree(root,ignore_errors=True)
     delete_app_profile(profile)
-    files=root/app_id/'first/app/files';ui=ProductRunUser();runs=[]
+    # The app's data directory: /data/user/0/<id> in the app (guest paths).
+    files=root/app_id/'first/user/0'/app_id/'files';ui=ProductRunUser();runs=[]
     try:
         for number in [1,2,3]:
             if number==3:require(delete_app_profile(profile)==0,'Cannot delete the app profile registration')
@@ -621,6 +657,9 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
             require(proof.get('internet_capability') is internet,'run %d: unexpected network capability'%number)
             paths=files/'paths.txt';record['paths']=paths.read_text(encoding='utf-8',errors='replace') if paths.exists() else None
             record['runtime_directory']=str(root/app_id/'runtime');record['short_name_spelling']='~' in str(root)
+            # Guest paths: the app's own paths and every log line are free of
+            # the user's profile and the host data root (ACTIVITY-HOST.md).
+            record['app_paths']=require_guest_paths(stderr,'run %d'%number,host_private_strings(root),app_id)
             require(record['native_cpp']=='sorted=19 total=60 caught=\u05e9\u05dc\u05d5\u05dd',
                 'run %d: the app\'s C++ library did not run as built: %r'%(number,record['native_cpp']))
             require(record['service']=='create=1 start=1 startId=1 stopSelf=true bind=1 unbind=1 destroy=1 main=true','run %d: the service lifecycle differs: %r'%(number,record['service']))
@@ -684,12 +723,12 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
         # differs from the first run's (the plain greeting).
         require(runs[1]['start_bmp']!=runs[0]['start_bmp'] and runs[2]['start_bmp']!=runs[0]['start_bmp'],'Restored state not shown')
         require(all(r['after_click_bmp']!=r['start_bmp'] for r in runs),'Click not shown')
-        prefs=(root/app_id/'first/app/shared_prefs/state.xml').read_text(errors='replace')
+        prefs=(root/app_id/'first/user/0'/app_id/'shared_prefs/state.xml').read_text(errors='replace')
         require('name="clicks" value="3"' in prefs,'SharedPreferences file does not hold the count')
         # The app's SQLite database, read independently (Python's own SQLite):
         # one row per click across the three runs, Hebrew labels intact.
         import sqlite3
-        with sqlite3.connect('file:'+str(root/app_id/'first/app/databases/state.db')+'?mode=ro',uri=True) as connection:
+        with sqlite3.connect('file:'+str(root/app_id/'first/user/0'/app_id/'databases/state.db')+'?mode=ro',uri=True) as connection:
             database=connection.execute('SELECT clicks,label FROM clicks ORDER BY id').fetchall()
         runs.append({'database_rows':database})
         require(database==[(n,'לחיצה %d'%n) for n in [1,2,3]],'SQLite rows not kept across runs: '+repr(database))

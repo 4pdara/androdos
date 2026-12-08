@@ -552,6 +552,9 @@ static wchar_t activity_mode_override = 0;
 static bool compiled_test_mode = false;
 // A6 M-b: the next run-app child finds a verified boot image in its runtime copy.
 static bool boot_image_mode = false;
+// run-app: the app id (a checked package-like name, never a path) the app
+// process names its guest paths with (ANDRODOS_APP_ID).
+static std::wstring app_id_mode;
 static std::vector<wchar_t> environment(const fs::path& temporary, bool positive_control, bool java = false, bool resources = false, bool app = false,
                                         const std::vector<std::wstring>& extra = {}) {
     std::vector<std::wstring> entries;
@@ -571,6 +574,7 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         if (resources) entries.push_back(L"ANDRODOS_FRAMEWORK_RESOURCES=1");
         if (compiled_test_mode) entries.push_back(L"ANDRODOS_COMPILED_TEST=1");
         if (app && boot_image_mode) entries.push_back(L"ANDRODOS_BOOT_IMAGE=1");
+        if (app && !app_id_mode.empty()) entries.push_back(L"ANDRODOS_APP_ID=" + app_id_mode);
         // Activity host (A1/A2/A3): only the exact values 1 or 2 from the
         // controller, or the runner's explicit 2 or 3, are forwarded, and only
         // together with the resource JNI. 1 runs the lifecycle gate; 2 also
@@ -599,7 +603,7 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         if (resources && (gpu_value == L"0" || gpu_value == L"1" || gpu_value == L"warp" || gpu_value == L"auto"))
             entries.push_back(L"ANDRODOS_GPU=" + gpu_value);
         // Tests only: faults that take the GPU away (a failing self-check, a
-        // lost device); exact values only. They can only lead to CPU drawing.
+        // lost device, the LUID request on a software adapter); exact values only. They can only lead to CPU drawing.
         wchar_t fault[24]{};
         const auto fault_length = GetEnvironmentVariableW(L"ANDRODOS_GPU_TEST", fault, 24);
         const std::wstring fault_value = fault_length > 0 && fault_length < 24 ? std::wstring(fault, fault_length) : std::wstring();
@@ -1339,12 +1343,39 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
     if (removed) throw std::runtime_error("Cannot replace the previous runtime copy");
     if (!existing) fs::create_directory(data);
     set_acl(data, user, {sid}, true, true);
+    // Guest paths (art/framework/ACTIVITY-HOST.md "Guest paths"): the app sees
+    // its data directory as /data/user/0/<id> (first/user/0/<id>) and its APK
+    // as /data/app/<id>/base.apk (first/app/<id>/base.apk, read-only), never a
+    // host path that names the Windows user. Data an engine before 2026-12-08
+    // kept in first/app (the app's data directory then) moves there once.
+    const auto app_data = data / L"user" / L"0" / app_id, installed = data / L"app";
+    if (!fs::exists(app_data)) {
+        fs::create_directories(app_data.parent_path());
+        if (fs::is_directory(installed) && !fs::is_symlink(installed)) {
+            fs::rename(installed, app_data);
+            std::cerr << "ANDRODOS_APP_DATA_MOVED=first/app to /data/user/0\n";
+        } else fs::create_directory(app_data);
+    }
+    fs::create_directories(installed);
+    std::error_code stale;
+    fs::remove_all(installed / app_id, stale);
+    if (stale) throw std::runtime_error("Cannot replace the previous APK copy");
+    fs::create_directory(installed / app_id);
+    set_acl(installed, user, {sid}, false, true);
+    set_acl(installed / app_id, user, {sid}, false, true);
     struct RuntimeCopy { fs::path path; ~RuntimeCopy() { std::error_code error; fs::remove_all(path, error); } } copy{runtime};
     stage_art_runtime(source, runtime, user, sid, framework_input, framework_sha256);
     const bool boot_image = stage_boot_image(source, runtime, user, sid, framework_sha256);
     const auto apk = runtime / L"app.apk";
     stage_palette_component(apk_input, apk, "app APK", 512 * 1024 * 1024);
     set_acl(apk, user, {sid}, false, false);
+    // The same file at the app's guest APK path: a hard link (no second copy),
+    // or a read-only copy where the volume has no hard links.
+    const auto base = installed / app_id / L"base.apk";
+    if (!CreateHardLinkW(base.c_str(), apk.c_str(), nullptr)) {
+        stage_palette_component(apk_input, base, "app APK", 512 * 1024 * 1024);
+        set_acl(base, user, {sid}, false, false);
+    }
     // An isolation control: a file of the user's next to the app's data.
     const auto host = root / L"host-canary.txt";
     { std::ofstream file(host); file << "AndroDos host canary"; }
@@ -1352,7 +1383,8 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
     std::cerr << "ANDRODOS_APP_PROFILE=" << (profile.created ? "created" : "existing")
         << "\nANDRODOS_APP_DATA=" << (existing ? "existing" : "new") << "\n";
     boot_image_mode = boot_image;
-    struct BootImageMode { ~BootImageMode() { boot_image_mode = false; } } reset_boot_image_mode;
+    struct BootImageMode { ~BootImageMode() { boot_image_mode = false; app_id_mode.clear(); } } reset_boot_image_mode;
+    app_id_mode = app_id;
     const auto report = run_child(runtime / L"AndroDos.Engine.exe", apk, data / L"own.txt", host, host, &profile, nullptr, false, true, true);
     const auto& f = report.framework;
     const bool passed = report.appcontainer == 1 && report.sid_match == 1 && report.secret_environment_exposed == 0 &&

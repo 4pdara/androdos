@@ -14,6 +14,7 @@
 #include <windows.h>
 #include <jni.h>
 #include <cstdio>
+#include <cstring>
 #include <string>
 
 namespace {
@@ -76,8 +77,19 @@ bool AndroDosRunActivityHost(JNIEnv* env,const char* apk,int mode,bool* lifecycl
     }
     auto prepare=env->GetStaticMethodID(launcher,"prepare","(Ljava/lang/String;Ljava/lang/String;Z)V");ACTIVITY_CHECK(prepare);
     auto finished=env->GetStaticMethodID(launcher,"finished","()Z");ACTIVITY_CHECK(finished);
-    // ANDROID_DATA (../first) is the engine's per-app writable directory.
-    jvalue prepare_args[3]{};prepare_args[0].l=env->NewStringUTF(apk);prepare_args[1].l=env->NewStringUTF("../first/app");
+    // ANDROID_DATA (../first) is the engine's per-app writable directory. The
+    // product run names the app's APK and data directory with guest paths
+    // under /data (ACTIVITY-HOST.md "Guest paths"): the engine stages the APK
+    // at ANDROID_DATA/app/<id>/base.apk and keeps the data in
+    // ANDROID_DATA/user/0/<id>, so no path the app sees names the host.
+    std::string apk_path=apk,data_path="../first/app";
+    {
+        char id[64]{};const DWORD length=GetEnvironmentVariableA("ANDRODOS_APP_ID",id,sizeof(id));
+        bool valid=mode==4 && length>0 && length<=50 && id[0]!='.' && id[length-1]!='.' && !std::strstr(id,"..");
+        for(DWORD i=0;valid && i<length;++i){const char c=id[i];valid=(c>='a' && c<='z') || (c>='A' && c<='Z') || (c>='0' && c<='9') || c=='.' || c=='_';}
+        if(valid){apk_path=std::string("/data/app/")+id+"/base.apk";data_path=std::string("/data/user/0/")+id;}
+    }
+    jvalue prepare_args[3]{};prepare_args[0].l=env->NewStringUTF(apk_path.c_str());prepare_args[1].l=env->NewStringUTF(data_path.c_str());
     prepare_args[2].z=present_windows?JNI_TRUE:JNI_FALSE;
     ACTIVITY_CHECK(prepare_args[0].l && prepare_args[1].l);
     env->CallStaticVoidMethodA(launcher,prepare,prepare_args);ACTIVITY_CHECK(!env->ExceptionCheck());
