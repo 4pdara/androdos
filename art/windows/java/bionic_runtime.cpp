@@ -330,6 +330,7 @@ constexpr size_t kMaxFds=32768;
 void init_fds(){if(g_fds.empty()){g_fds.resize(3);for(int i=0;i<3;++i)g_fds[i].standard=i;}}
 Slot slot_of(int64_t fd) {
     std::lock_guard<std::mutex> guard(g_files_lock);init_fds();
+    fd=static_cast<int32_t>(fd);  // a descriptor is an int to the kernel
     if(fd<0 || static_cast<size_t>(fd)>=g_fds.size())return {};
     return g_fds[fd];
 }
@@ -342,12 +343,18 @@ int64_t install(std::shared_ptr<File> file,bool cloexec,int64_t minimum=0) {
     }
     return -kEMFILE;
 }
-// A guest path (absolute, or relative to a directory descriptor or to the working directory "/").
+// A guest path: absolute, relative to a directory descriptor, or relative to
+// the working directory. A relative name with AT_FDCWD stays relative, exactly
+// as libcore's files and the subset's open() treat it: the engine hands the
+// app host-relative directories (ANDROID_DATA=../first, so getFilesDir() is
+// "../first/app/files"), and native code must reach the same files as Java.
 int64_t guest_name(int64_t dirfd,const char* path,std::string& guest) {
     if(!path)return -kEFAULT;
     if(!*path)return -kENOENT;
-    if(path[0]=='/')guest=path;
-    else if(dirfd==kATFdcwd)guest=std::string("/")+path;
+    // The kernel reads dirfd as an int: libc passes AT_FDCWD in a 32-bit
+    // register, so the upper half of the 64-bit argument is zero.
+    dirfd=static_cast<int32_t>(dirfd);
+    if(path[0]=='/' || dirfd==kATFdcwd)guest=path;
     else {
         Slot s=slot_of(dirfd);if(!valid(s))return -kEBADF;
         if(!s.file || !s.file->directory)return -kENOTDIR;
@@ -362,6 +369,11 @@ int64_t host_name(const std::string& guest,std::wstring& out) {
     out.assign(static_cast<size_t>(n),L'\0');
     if(!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,guest.c_str(),-1,out.data(),n))return -kEINVAL;
     out.resize(static_cast<size_t>(n)-1);
+    // No Windows namespace may be named from a guest path: drive letters and
+    // streams (':') and UNC or device prefixes (two leading separators), as
+    // libcore's adr_java::path refuses them.
+    const auto separator=[](wchar_t c){return c==L'/' || c==L'\\';};
+    if(out.find(L':')!=std::wstring::npos || (out.size()>1 && separator(out[0]) && separator(out[1])))return -kENOENT;
     // The same guest mounts as libcore's files and the subset's (/system, /data, /storage/emulated/0).
     if(adr_system_mount::translate(out)!=ERROR_SUCCESS)return -kENOENT;
     for(auto& c:out)if(c==L'/')c=L'\\';

@@ -266,7 +266,9 @@ static void section_files(struct text* t,const char* dir) {
     qsort(names,count,sizeof names[0],compare_names);
     char listing[512]="";for(int i=0;i<count;++i){strcat(listing,names[i]);strcat(listing," ");free(names[i]);}
     add(t,"readdir=%d [%s]",count,listing);
-    FILE* f=fopen(other,"a");fprintf(f,"appended");fclose(f);stat(other,&st);add(t,"appended size=%lld",(long long)st.st_size);
+    FILE* f=fopen(other,"a");
+    if(f){fprintf(f,"appended");fclose(f);stat(other,&st);add(t,"appended size=%lld",(long long)st.st_size);}
+    else{int e=errno;add(t,"append fopen failed errno=%d",e);}
     int pipefd[2];add(t,"pipe=%d",pipe(pipefd));write(pipefd[1],"through a pipe",14);char got[32]={0};ssize_t pn=read(pipefd[0],got,sizeof got-1);close(pipefd[0]);close(pipefd[1]);
     add(t,"pipe read=%zd [%s]",pn,got);
     {int r=rmdir(base);int e=errno;add(t,"rmdir_nonempty=%d errno=%d",r,e);}
