@@ -1469,6 +1469,26 @@ const adr_bionic::LoaderHooks& loader_hooks() {
 }
 }
 
+// Where an address lies in the loaded ELF libraries ("libc.so+0x1234 (memset+0x10)",
+// "libc.so syscall stubs+0x40"), for fault reports. Returns 0 if no library holds it.
+extern "C" int AndroDosAppElfAddressInfo(const void* address,char* out,size_t size) noexcept {
+    if(!out || !size)return 0;
+    out[0]=0;const auto* a=static_cast<const unsigned char*>(address);
+    std::lock_guard<std::mutex> guard(phdr_lock);
+    for(const auto& l:libraries) {
+        if(a>=l->base && a<l->base+l->span) {
+            const uint64_t vaddr=static_cast<uint64_t>(a-l->base)+l->min_vaddr;const char* best_name=nullptr;uint64_t best=0;
+            for(size_t i=1;i<l->symbols;++i){const auto& s=l->symtab[i];
+                if(s.st_shndx==SHN_UNDEF || !s.st_name || s.st_value>vaddr || s.st_value<best)continue;
+                if(s.st_size && vaddr>=s.st_value+s.st_size)continue;best=s.st_value;best_name=l->strtab+s.st_name;}
+            if(best_name)std::snprintf(out,size,"%s+0x%llx (%s+0x%llx)",l->name.c_str(),static_cast<unsigned long long>(vaddr),best_name,static_cast<unsigned long long>(vaddr-best));
+            else std::snprintf(out,size,"%s+0x%llx",l->name.c_str(),static_cast<unsigned long long>(vaddr));
+            return 1;
+        }
+        if(a>=l->base+l->span && a<l->base+l->span+kPage+kStubArea){std::snprintf(out,size,"%s canary/syscall stubs+0x%llx",l->name.c_str(),static_cast<unsigned long long>(a-l->base-l->span));return 1;}
+    }
+    return 0;
+}
 // For a thread that enters ELF code other than through JNI (tests): its bionic thread pointer.
 extern "C" void AndroDosAppElfEnterThread() noexcept {if(original_mode())adr_bionic::ensure_thread();}
 // Called by the VM's dlopen for a file that starts with the ELF magic.

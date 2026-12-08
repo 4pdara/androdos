@@ -66,12 +66,14 @@ def run(a):
     for n in LIBS:require(sha(probe/n)==info['libraries'][n],'Changed '+n)
     report={'passed':False,'expected':want,'runs':[]}
     try:
-        for label,heap in (('normal',False),('page-heap',True)):
+        runs=[('normal',False,False),('page-heap',True,False)]
+        for label,heap,trace in runs:
             root=Path(tempfile.mkdtemp(prefix='bionic-libc-probe-'));runtime=root/'runtime';lib64=runtime/'system/lib64';lib64.mkdir(parents=True)
             data=root/'data';(data/'files').mkdir(parents=True)
             for n in LIBS:shutil.copyfile(probe/n,lib64/n)
             shutil.copyfile(probe/'libfixturelibc.so',data/'libfixturelibc.so');shutil.copyfile(probe/'elf-libc-probe.exe',root/'elf-libc-probe.exe')
             env=dict(os.environ,ANDROID_DATA=str(data),ANDRODOS_BIONIC_LIBC='original')
+            if trace:env['ANDRODOS_BIONIC_TRACE']='1'
             if heap:page_heap('elf-libc-probe.exe',True)
             try:
                 r=subprocess.run([str(root/'elf-libc-probe.exe'),str(data/'libfixturelibc.so'),'/data/files'],cwd=runtime,env=env,capture_output=True,timeout=600)
@@ -92,6 +94,8 @@ def run(a):
                            and ' syscall_traps=0 ' in libc[0] and ' stubbed=0' in libc[0] and not row['fs_restores']
                            and row['selection']==['ANDRODOS_BIONIC_LIBC=original reason=requested'])
             report['runs'].append(row);shutil.rmtree(root,ignore_errors=True)
+            # A failed normal run is repeated with every system call traced (diagnostics only).
+            if label=='normal' and not row['passed']:runs.append(('trace',False,True))
         report['asan']=info['asan']
         report['passed']=all(r['passed'] for r in report['runs'])
         require(report['passed'],'Probe failed: '+json.dumps([{k:r[k] for k in ('run','exit','result','second_thread_identical','fs_restores','stderr_tail')} for r in report['runs'] if not r['passed']])[:6000])

@@ -244,10 +244,29 @@ bool in_code(uintptr_t pc) {
     for(size_t i=0;i<n;++i)if(pc>=g_code_start[i].load(std::memory_order_relaxed) && pc<g_code_end[i].load(std::memory_order_relaxed))return true;
     return false;
 }
+std::atomic<uint64_t> g_stack_grows{0};
+// Stack growth for code built for Linux: it never probes its stack page by page (no __chkstk),
+// so a frame larger than a page can skip a Windows thread's guard page and fault in the reserved
+// part of the stack. A fault there, from ELF code, commits the stack down to the faulting page
+// (as Linux grows a stack on demand), keeps a guard page below it for Windows code's own probes,
+// moves the TEB's limit and retries; the last pages stay reserved, so an overflow still faults.
+bool grow_stack(uintptr_t address) {
+    auto* tib=reinterpret_cast<NT_TIB*>(NtCurrentTeb());
+    ULONG_PTR low=0,high=0;GetCurrentThreadStackLimits(&low,&high);
+    const uintptr_t limit=reinterpret_cast<uintptr_t>(tib->StackLimit);
+    const uintptr_t page=address&~(kPage-1);
+    if(address<low+4*kPage || address>=limit || limit>high)return false;
+    if(!VirtualAlloc(reinterpret_cast<void*>(page),limit-page,MEM_COMMIT,PAGE_READWRITE))return false;
+    if(page-kPage>=low+3*kPage)VirtualAlloc(reinterpret_cast<void*>(page-kPage),kPage,MEM_COMMIT,PAGE_READWRITE|PAGE_GUARD);
+    tib->StackLimit=reinterpret_cast<void*>(page);
+    ++g_stack_grows;return true;
+}
 LONG CALLBACK fs_safety_net(EXCEPTION_POINTERS* info) {
     if(info->ExceptionRecord->ExceptionCode!=EXCEPTION_ACCESS_VIOLATION)return EXCEPTION_CONTINUE_SEARCH;
     const uintptr_t pc=info->ContextRecord->Rip;
     if(!in_code(pc))return EXCEPTION_CONTINUE_SEARCH;
+    if(info->ExceptionRecord->NumberParameters>1 && grow_stack(static_cast<uintptr_t>(info->ExceptionRecord->ExceptionInformation[1])))
+        return EXCEPTION_CONTINUE_EXECUTION;
     // A %fs segment override among the instruction's prefixes.
     const auto* code=reinterpret_cast<const uint8_t*>(pc);bool fs=false;
     for(int i=0;i<15;++i){const uint8_t b=code[i];if(b==0x64){fs=true;break;}
@@ -1137,6 +1156,14 @@ uint64_t fs_restores(){return g_restores;}
 }  // namespace adr_bionic
 
 extern "C" int64_t adr_bionic_syscall(void* frame) noexcept {
-    try {return adr_bionic::dispatch(static_cast<adr_bionic::SyscallFrame*>(frame));}
-    catch(...) {return -adr_bionic::kENOMEM;}
+    // ANDRODOS_BIONIC_TRACE=1 (tests, diagnostics): every call with its result.
+    static const bool trace=[]{wchar_t v[4]{};return GetEnvironmentVariableW(L"ANDRODOS_BIONIC_TRACE",v,4)==1 && v[0]==L'1';}();
+    auto* f=static_cast<adr_bionic::SyscallFrame*>(frame);
+    int64_t result;
+    try {result=adr_bionic::dispatch(f);}
+    catch(...) {result=-adr_bionic::kENOMEM;}
+    if(trace)std::fprintf(stderr,"ANDRODOS_BIONIC_TRACE tid=%lu %s(0x%llx, 0x%llx, 0x%llx, 0x%llx) = %lld\n",GetCurrentThreadId(),adr_bionic::syscall_name(f->nr),
+        static_cast<unsigned long long>(f->rdi),static_cast<unsigned long long>(f->rsi),static_cast<unsigned long long>(f->rdx),static_cast<unsigned long long>(f->r10),
+        static_cast<long long>(result));
+    return result;
 }

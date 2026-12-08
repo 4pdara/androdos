@@ -18,9 +18,31 @@
 extern "C" void* AndroDosAppElfOpen(const wchar_t* path,char* error,size_t error_size) noexcept;
 extern "C" void* AndroDosAppElfSymbol(void* handle,const char* name) noexcept;
 extern "C" void AndroDosAppElfEnterThread() noexcept;
+extern "C" int AndroDosAppElfAddressInfo(const void* address,char* out,size_t size) noexcept;
+
+// A fault report (the probe has no engine around it): where, in which ELF library.
+static LONG CALLBACK report_fault(EXCEPTION_POINTERS* e) {
+    const DWORD code=e->ExceptionRecord->ExceptionCode;
+    if(code!=EXCEPTION_ACCESS_VIOLATION && code!=EXCEPTION_ILLEGAL_INSTRUCTION && code!=EXCEPTION_PRIV_INSTRUCTION && code!=EXCEPTION_STACK_OVERFLOW &&
+       code!=EXCEPTION_INT_DIVIDE_BY_ZERO && code!=EXCEPTION_BREAKPOINT)return EXCEPTION_CONTINUE_SEARCH;
+    const CONTEXT* c=e->ContextRecord;char where[256]="";AndroDosAppElfAddressInfo(reinterpret_cast<void*>(c->Rip),where,sizeof where);
+    std::fprintf(stderr,"PROBE fault code=0x%lx rip=0x%llx [%s] address=0x%llx tid=%lu\n",code,(unsigned long long)c->Rip,where,
+        (unsigned long long)(e->ExceptionRecord->NumberParameters>1?e->ExceptionRecord->ExceptionInformation[1]:0),GetCurrentThreadId());
+    std::fprintf(stderr,"PROBE regs rax=%llx rbx=%llx rcx=%llx rdx=%llx rsi=%llx rdi=%llx rbp=%llx rsp=%llx r8=%llx r9=%llx r10=%llx r11=%llx r12=%llx r13=%llx r14=%llx r15=%llx\n",
+        (unsigned long long)c->Rax,(unsigned long long)c->Rbx,(unsigned long long)c->Rcx,(unsigned long long)c->Rdx,(unsigned long long)c->Rsi,(unsigned long long)c->Rdi,
+        (unsigned long long)c->Rbp,(unsigned long long)c->Rsp,(unsigned long long)c->R8,(unsigned long long)c->R9,(unsigned long long)c->R10,(unsigned long long)c->R11,
+        (unsigned long long)c->R12,(unsigned long long)c->R13,(unsigned long long)c->R14,(unsigned long long)c->R15);
+    // The return addresses on the stack that point into ELF code: a rough backtrace.
+    const auto* sp=reinterpret_cast<const unsigned long long*>(c->Rsp);
+    for(int i=0,shown=0;i<2048 && shown<24;++i){MEMORY_BASIC_INFORMATION m{};if(!VirtualQuery(sp+i,&m,sizeof m) || m.State!=MEM_COMMIT || (m.Protect&(PAGE_NOACCESS|PAGE_GUARD)))break;
+        char w[256]="";if(AndroDosAppElfAddressInfo(reinterpret_cast<void*>(sp[i]),w,sizeof w)){std::fprintf(stderr,"PROBE stack[%d] %s\n",i,w);++shown;}}
+    std::fflush(stderr);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
 
 int wmain(int argc,wchar_t** argv) {
     if(argc!=3){std::fprintf(stderr,"usage: elf-libc-probe LIBRARY GUEST_DIRECTORY\n");return 2;}
+    AddVectoredExceptionHandler(0,&report_fault);
     char error[1024]="";
     void* library=AndroDosAppElfOpen(argv[1],error,sizeof error);
     if(!library){std::fprintf(stderr,"PROBE load failed: %s\n",error);return 1;}
