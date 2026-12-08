@@ -8,6 +8,15 @@ app's Win32 window, captures it (PrintWindow), and closes it. A pass requires
 a window whose content is not blank, and an engine exit that reports the
 Activity ran and closed inside AppContainer. Nothing here is mocked: the APK
 is the published build, run by original ART and the Android Framework.
+
+A5 milestone 3 (art/framework/GPU-HOST.md): with --angle every app runs twice
+over a fresh profile and data directory: the default pass (ANDRODOS_GPU unset:
+automatic selection, which on the GPU-less runner must select CPU drawing and
+draw every frame in software) and a GPU pass (ANDRODOS_GPU=warp: every frame
+drawn by HWUI's own GL pipeline over ANGLE D3D11 WARP). Both passes must meet
+every check of the app (window, steps, saved data reopened after the restart
+simulation, native libraries, boot image and JIT). The report compares their
+CPU time, run time and frame times.
 """
 import argparse,hashlib,importlib.util,json,os,platform,shutil,subprocess,tempfile,threading,time,urllib.request
 from pathlib import Path
@@ -32,7 +41,7 @@ def distinct_colors(bmp):
     """Number of distinct 24-bit colours in a BMP from ProductRunUser.capture (sampled)."""
     data=bmp[54:];return len({data[i:i+3] for i in range(0,len(data)-2,3*7)})
 
-def scenario(steps_in,name,ui,proc,out):
+def scenario(steps_in,name,ui,proc,out,composed=False):
     """User steps (clicks, typed text, keys, waits), each followed by a
     capture of the top app window, found again each time (every activity
     has its own desktop window; dialogs are composited into it)."""
@@ -47,15 +56,16 @@ def scenario(steps_in,name,ui,proc,out):
         time.sleep(step.get('wait',3))
         h=ui.window(10)
         if not h:steps.append({'step':number,'name':step.get('name'),'error':'no window after the step'});continue
-        frame=ui.capture(h);bmp='%s-step%02d-%s.bmp'%(name,number,step.get('name','step'))
+        frame=ui.capture(h,composed);bmp='%s-step%02d-%s.bmp'%(name,number,step.get('name','step'))
         (out/bmp).write_bytes(frame)
         steps.append({'step':number,'name':step.get('name'),'bmp':bmp,'sha256':hashlib.sha256(frame).hexdigest(),'colors':distinct_colors(frame),'size':list(ui.size(h))})
         print(json.dumps({'step':steps[-1]},ensure_ascii=False),flush=True)
     return steps
 
-def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui):
-    """One engine process of the app over its persistent profile and data."""
-    profile='AndroDos.App.'+app['id'];name='%s-run%d'%(app['id'],number)
+def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode='cpu',gpu_built=False):
+    """One engine process of the app over its persistent profile and data.
+    mode cpu: the default (automatic selection); gpu: ANDRODOS_GPU=warp."""
+    profile='AndroDos.App.'+app['id'];name='%s-%srun%d'%(app['id'],'gpu-' if mode=='gpu' else '',number)
     if spec.get('restart'):
         # As after a Windows restart: only the data on disk and the name the
         # profile's SID derives from remain.
@@ -63,8 +73,12 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui):
     record={'run':number,'restart':bool(spec.get('restart'))};started=time.time()
     # ANDRODOS_JIT_CODE_DUMP=1: the app process writes its JIT code to its data
     # directory after its window closed, for the TEB-slot code gate (A6 M-c).
+    env=dict(os.environ,ANDRODOS_JIT_CODE_DUMP='1')
+    for variable in ('ANDRODOS_GPU','ANDRODOS_GPU_TEST'):env.pop(variable,None)
+    if mode=='gpu':env['ANDRODOS_GPU']='warp'
+    composed=mode=='gpu'  # GPU windows are read as the desktop composed them
     proc=subprocess.Popen([str(engine),'run-app',str(runtime),str(apk),str(framework),sha(framework),str(root),app['id']],
-        stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8',errors='replace',env=dict(os.environ,ANDRODOS_JIT_CODE_DUMP='1'))
+        stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8',errors='replace',env=env)
     output={}
     readers=[threading.Thread(target=lambda key,stream:output.__setitem__(key,stream.read()),args=(key,stream),daemon=True) for key,stream in [('stdout',proc.stdout),('stderr',proc.stderr)]]
     for reader in readers:reader.start()
@@ -80,12 +94,12 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui):
                 # window): capture the app's current top window each time.
                 time.sleep(10);h=ui.window(10)
                 if not h:break
-                frame=ui.capture(h);frames.append(frame)
+                frame=ui.capture(h,composed);frames.append(frame)
                 if len(frames)>=2 and frames[-1]==frames[-2] and distinct_colors(frame)>2:break
             if frames:
                 (out/(name+'-window.bmp')).write_bytes(frames[-1])
                 record['frames']=len(frames);record['window_bmp']=hashlib.sha256(frames[-1]).hexdigest();record['colors']=distinct_colors(frames[-1])
-            record['steps']=scenario(spec.get('scenario',[]),name,ui,proc,out)
+            record['steps']=scenario(spec.get('scenario',[]),name,ui,proc,out,composed)
             h=ui.window(5) or h
             if proc.poll() is None:ui.close(h)
         proc.wait(timeout=120)
@@ -118,25 +132,43 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui):
     calls=[c.strip() for l in stderr.splitlines() if l.startswith('ANDRODOS_ACTIVITY_HOST_CALLS=') for c in l.split('=',1)[1].strip('[]').split(',')]
     record['host_calls_ok']=all(any(c.startswith(want) for c in calls) for want in spec.get('expect_host_calls',[])) and \
         not any(c.startswith(bad) for c in calls for bad in spec.get('forbid_host_calls',[]))
+    # A5 milestone 3: the renderer this process selected and what drew its frames.
+    record['mode']=mode
+    gpu_lines=[l for l in stderr.splitlines() if l.startswith(('ANDRODOS_GPU_SELECT=','ANDRODOS_GPU_HWUI=','ANDRODOS_GPU_HWUI_EGL=','ANDRODOS_GPU_PRESENTER=','ANDRODOS_GPU_LOST','ANDRODOS_GPU_HWUI_READBACK_ERROR','ANDRODOS_GPU_HWUI_EGL_ERROR','ANDRODOS_GPU_SWAP_ERROR','ANDRODOS_GPU_WINDOW_SURFACE_ERROR','ANDRODOS_FRAME_STATS'))]
+    record['gpu']={'lines':gpu_lines[:20],'selection':tests.gpu_selections(stderr),'frame_stats':tests.frame_stats(stderr)}
+    try:
+        if mode=='gpu':
+            tests.require_forced_warp(stderr,name);tests.require_hwui_frames(stderr,name)
+            tests.require('ANDRODOS_GPU_HWUI=installed' in stderr and 'ANDRODOS_GPU_BRIDGE=installed' in stderr,name+': HWUI or the presenter not installed')
+            tests.require(not any(l.startswith(('ANDRODOS_GPU_HWUI_READBACK_ERROR','ANDRODOS_GPU_HWUI_EGL_ERROR','ANDRODOS_GPU_SWAP_ERROR','ANDRODOS_GPU_WINDOW_SURFACE_ERROR','ANDRODOS_GPU_HWUI_RESIZE_ERROR')) for l in stderr.splitlines()),name+': EGL error')
+            # HWUI's RenderThread stays after the app closed (milestone 2).
+            tests.require(proof and proof.get('renderer_threads')==1,name+': renderer threads not reported')
+        elif gpu_built:
+            tests.require_cpu_fallback(stderr,name);tests.require_software_frames(stderr,name)
+            tests.require(proof and proof.get('renderer_threads')==0,name+': renderer threads on the CPU path')
+        record['gpu']['passed']=True
+    except RuntimeError as error:
+        record['gpu']['passed']=False;record['gpu']['error']=str(error)
     image_expected=(Path(runtime)/'boot/boot-image.sha256').is_file()
-    record['passed']=bool(record['host_calls_ok'] and not record.get('error') and proc.returncode==0 and proof and proof.get('passed') is True and proof.get('app_ran_and_closed') is True
+    record['passed']=bool(record['host_calls_ok'] and record['gpu']['passed'] and not record.get('error') and proc.returncode==0 and proof and proof.get('passed') is True and proof.get('app_ran_and_closed') is True
         and (not image_expected or (proof.get('boot_image') is True and record['boot_image_used'] and record['jit']['passed']))
         and proof.get('appcontainer')==1 and proof.get('host_read')==-5 and record.get('colors',0)>2
         and proof.get('data_existing') is (number>1) and proof.get('profile_created') is (number==1 or bool(spec.get('restart'))))
-    print(json.dumps({'run':{k:record.get(k) for k in ['run','restart','passed','exit','window_seconds','resources','boot_image_used']},
+    print(json.dumps({'run':{k:record.get(k) for k in ['run','mode','restart','passed','exit','window_seconds','resources','boot_image_used']},'gpu':record['gpu'],
         'jit':{k:record['jit'].get(k) for k in ['passed','status','art','app_method_sample']}},ensure_ascii=False),flush=True)
     return record
 
-def run(app,engine,runtime,framework,out,ui):
+def run(app,engine,runtime,framework,out,ui,mode='cpu',gpu_built=False):
     """The app's runs over one persistent profile and data directory, then the
     files it must have stored, read from outside the engine."""
-    apk=out/app['file'];source=fetch(app,apk)
+    apk=out/app['file'];source=fetch(app,apk) if not apk.is_file() else 'checked copy'
+    require(apk.stat().st_size==app['bytes'] and sha(apk)==app['sha256'],'Pinned APK mismatch')
     root=Path(tempfile.gettempdir())/'AndroDos apps שלום';shutil.rmtree(root,ignore_errors=True)
     profile='AndroDos.App.'+app['id'];tests.delete_app_profile(profile)
-    record={'id':app['id'],'version_code':app['version_code'],'apk_sha256':app['sha256'],'source':source,'runs':[]}
+    record={'id':app['id'],'mode':mode,'version_code':app['version_code'],'apk_sha256':app['sha256'],'source':source,'runs':[]}
     try:
         for number,spec in enumerate(app.get('runs',[{'scenario':app.get('scenario',[])}]),1):
-            record['runs'].append(run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui))
+            record['runs'].append(run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode,gpu_built))
             if not record['runs'][-1]['passed']:break
         # What the app stored in its own storage (ANDROID_DATA/media/0).
         media=root/app['id']/'first/media/0'
@@ -176,12 +208,45 @@ def run(app,engine,runtime,framework,out,ui):
     record['required']=app.get('required',True)
     return record
 
+def stage_angle(angle,runtime):
+    """ANGLE checked against its build report and the pinned lock (as the
+    framework qualification checks it), staged beside the resource provider."""
+    report=json.loads((angle/'report.json').read_text());lock=ROOT/'art/framework/angle-inputs.lock.json'
+    require(report['built'] and report['lock_sha256']==sha(lock) and report['angle']==json.loads(lock.read_text())['angle'],'ANGLE must be built from the pinned lock')
+    outputs={row['file']:row['sha256'] for row in report['outputs']}
+    for name in ['libEGL.dll','libGLESv2.dll']:
+        require(sha(angle/name)==outputs[name],'Changed ANGLE output: '+name);shutil.copyfile(angle/name,runtime/name)
+    return {'commit':report['angle']['commit'],'libEGL.dll':outputs['libEGL.dll'],'libGLESv2.dll':outputs['libGLESv2.dll']}
+
+def compare_passes(apps):
+    """Per app: the default (CPU drawing) pass against the WARP pass, run by
+    run: the app process's CPU time (its job's user+kernel time), the run's
+    length, the time to the window and the frame render times."""
+    rows=[]
+    by={(r['id'],r['mode']):r for r in apps}
+    for (app_id,mode),cpu in by.items():
+        if mode!='cpu' or (app_id,'gpu') not in by:continue
+        gpu=by[(app_id,'gpu')]
+        for c,g in zip(cpu['runs'],gpu['runs']):
+            def side(r,key):
+                stats=(r.get('gpu') or {}).get('frame_stats') or {}
+                return {'cpu_ms':(r.get('resources') or {}).get('cpu_ms'),'wall_ms':(r.get('resources') or {}).get('wall_ms'),
+                    'window_seconds':r.get('window_seconds'),'peak_working_set_mb':(r.get('resources') or {}).get('peak_working_set_mb'),
+                    'frames':stats.get(key),'frame_ms':stats.get(key+'_ms')}
+            rows.append({'app':app_id,'run':c['run'],'cpu_drawing':side(c,'software'),'warp':side(g,'hwui'),'both_passed':c['passed'] and g['passed']})
+    def total(rows,side,key):
+        values=[r[side][key] for r in rows if isinstance(r[side].get(key),(int,float))]
+        return sum(values) if values else None
+    return {'runs':rows,'cpu_ms_total':{'cpu_drawing':total(rows,'cpu_drawing','cpu_ms'),'warp':total(rows,'warp','cpu_ms')},
+            'frames_total':{'cpu_drawing':total(rows,'cpu_drawing','frames'),'warp':total(rows,'warp','frames')}}
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     for n in ['engine','native-build','framework','output']:p.add_argument('--'+n,required=True)
     p.add_argument('--resource-fixture',required=True,help='The signed resource APK build (system fonts)')
     p.add_argument('--bionic',required=True,help='bionic-libm-build.py output (original libm.so, compared with Google\'s; bionic-libz-build.py\'s libz.so in its libz/)')
     p.add_argument('--lock',default=str(ROOT/'art/framework/app-probes.lock.json'))
+    p.add_argument('--angle',help='angle-windows-build.py output: adds the GPU pass (ANDRODOS_GPU=warp) and makes the default pass prove the CPU fallback')
     a=p.parse_args();require(platform.system()=='Windows' and platform.machine().lower() in ['amd64','x86_64'],'Actual Windows x64 required')
     engine=Path(a.engine).resolve();native=Path(a.native_build).resolve();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
     manifest=json.loads((Path(a.framework)/'report.json').read_text());framework=Path(a.framework).resolve()/manifest['output']['file']
@@ -205,14 +270,20 @@ def main():
         result['system_font_files']=tests.stage_system_fonts(system,font_apk)
         require(a.bionic,'Real apps need the original libm.so and libz.so (--bionic)')
         result['system_bionic']=tests.stage_system_bionic(system,Path(a.bionic).resolve())
+        if a.angle:result['angle']=stage_angle(Path(a.angle).resolve(),native/'runtime')
+        else:require(not (native/'runtime/libEGL.dll').exists() and not (native/'runtime/libGLESv2.dll').exists(),'Unverified ANGLE in runtime bundle')
         for app in json.loads(Path(a.lock).read_text())['apps']:
-            record=run(app,engine,native/'runtime',framework,out,ui);result['apps'].append(record);save()
-            print(json.dumps({'app':record},ensure_ascii=False),flush=True)
+            for mode in (['cpu','gpu'] if a.angle else ['cpu']):
+                record=run(app,engine,native/'runtime',framework,out,ui,mode,bool(a.angle));result['apps'].append(record);save()
+                print(json.dumps({'app':record},ensure_ascii=False),flush=True)
+        if a.angle:result['warp_vs_cpu']=compare_passes(result['apps']);save()
         # An app still being brought up (required: false) is run and reported
-        # but does not decide the gate; every required app must pass.
+        # but does not decide the gate; every required app must pass, in each pass.
         result['passed']=all(r['passed'] for r in result['apps'] if r['required'])
     finally:
-        shutil.rmtree(system,ignore_errors=True);save()
-    require(result['passed'],'Real app run failed: '+', '.join(r['id'] for r in result['apps'] if r['required'] and not r['passed']))
+        shutil.rmtree(system,ignore_errors=True)
+        for name in ['libEGL.dll','libGLESv2.dll']:(native/'runtime'/name).unlink(missing_ok=True)
+        save()
+    require(result['passed'],'Real app run failed: '+', '.join('%s (%s)'%(r['id'],r['mode']) for r in result['apps'] if r['required'] and not r['passed']))
 
 if __name__=='__main__':main()

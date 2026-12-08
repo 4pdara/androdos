@@ -1,8 +1,11 @@
 """Assembles the owner's test bundle from a qualified Windows CI job: the
 engine, the staged runtime (with /system fonts and the original libm.so and libz.so),
 the audited Framework, the signed resource fixture APK and the reboot test
-script. Only files the job just tested are copied; a manifest lists each
-with its SHA-256. Not a release: a test package for the owner's own PC."""
+script; with --angle also ANGLE (libEGL/libGLESv2, checked against its build
+report and lock, with its license), one real app's pinned APK and the GPU
+selection script (A5 milestone 3: owner-gpu-auto.ps1). Only files the job just
+tested are copied; a manifest lists each with its SHA-256. Not a release: a
+test package for the owner's own PC."""
 import argparse,hashlib,importlib.util,json,shutil
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
@@ -16,6 +19,9 @@ def sha(p):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     for n in ['engine-dir','runtime','framework','resource-fixture','bionic','output']:p.add_argument('--'+n,required=True)
+    p.add_argument('--angle',help='angle-windows-build.py output (the GPU path)')
+    p.add_argument('--apps-dir',help='app-windows-run.py output holding the pinned APKs it ran')
+    p.add_argument('--app',help='The id of the real app (art/framework/app-probes.lock.json) the GPU script runs')
     a=p.parse_args();out=Path(a.output);require(not out.exists(),'Output exists');out.mkdir(parents=True)
     engine=Path(a.engine_dir);(out/'engine').mkdir()
     for f in sorted(engine.iterdir()):
@@ -36,6 +42,21 @@ def main():
     shutil.copy2(ROOT/'scripts/owner/owner-reboot-test.ps1',out/'owner-reboot-test.ps1')
     require((out/'owner-reboot-test.ps1').read_bytes().startswith(b'\xef\xbb\xbf'),'The PowerShell script needs its UTF-8 byte-order mark (Windows PowerShell 5.1)')
     shutil.copy2(ROOT/'docs/OWNER-PC-TEST.md',out/'OWNER-PC-TEST.md')
+    if a.angle:
+        # A5 milestone 3: the GPU path as the job tested it, and a real app.
+        require(a.apps_dir and a.app,'The GPU script needs a real app (--apps-dir, --app)')
+        angle=Path(a.angle);report=json.loads((angle/'report.json').read_text());lock=ROOT/'art/framework/angle-inputs.lock.json'
+        require(report['built'] and report['lock_sha256']==sha(lock) and report['angle']==json.loads(lock.read_text())['angle'],'ANGLE must be built from the pinned lock')
+        outputs={row['file']:row['sha256'] for row in report['outputs']}
+        for name in ['libEGL.dll','libGLESv2.dll']:
+            require(sha(angle/name)==outputs[name],'Changed ANGLE output: '+name);shutil.copy2(angle/name,out/'runtime'/name)
+        shutil.copy2(angle/'LICENSE',out/'runtime/ANGLE-LICENSE.txt')
+        app=[x for x in json.loads((ROOT/'art/framework/app-probes.lock.json').read_text())['apps'] if x['id']==a.app]
+        require(len(app)==1,'Unknown app '+str(a.app));app=app[0];apk=Path(a.apps_dir)/app['file']
+        require(apk.is_file() and apk.stat().st_size==app['bytes'] and sha(apk)==app['sha256'],'The pinned APK of '+app['id']+' is missing or changed')
+        shutil.copy2(apk,out/'apps'/apk.name)
+        shutil.copy2(ROOT/'scripts/owner/owner-gpu-auto.ps1',out/'owner-gpu-auto.ps1')
+        require((out/'owner-gpu-auto.ps1').read_bytes().startswith(b'\xef\xbb\xbf'),'The PowerShell script needs its UTF-8 byte-order mark (Windows PowerShell 5.1)')
     files=[{'file':f.relative_to(out).as_posix(),'bytes':f.stat().st_size,'sha256':sha(f)} for f in sorted(out.rglob('*')) if f.is_file()]
     (out/'bundle-manifest.json').write_text(json.dumps({'purpose':'AndroDos owner PC test bundle (not a release)','files':files},indent=2)+'\n')
     print(json.dumps({'bundle':str(out),'files':len(files),'megabytes':round(sum(f['bytes'] for f in files)/1048576,1)}))

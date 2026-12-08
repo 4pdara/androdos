@@ -33,7 +33,12 @@ static void shutdown_hwui_gpu() {
     hwui_shutdown();hwui_shutdown=nullptr;
 }
 static void install_gpu_bridge(HMODULE module,JNIEnv* env) {
-    char mode[8]{};if(!GetEnvironmentVariableA("ANDRODOS_GPU",mode,sizeof(mode)))return;
+    // A5 milestone 3: the resource module selected the renderer when it
+    // registered (automatic selection with its self-check, or ANDRODOS_GPU)
+    // and printed ANDRODOS_GPU_SELECT; CPU drawing installs nothing here.
+    using Selected=int (*)();
+    const auto gpu_selected=reinterpret_cast<Selected>(GetProcAddress(module,"AndroDosGpuSelected"));
+    if(!gpu_selected || gpu_selected()!=1)return;
     static AndroDosGpuBridge bridge{};
     bridge.create=reinterpret_cast<decltype(bridge.create)>(GetProcAddress(module,"AndroDosGpuWindowCreate"));
     bridge.present=reinterpret_cast<decltype(bridge.present)>(GetProcAddress(module,"AndroDosGpuWindowPresent"));
@@ -42,7 +47,8 @@ static void install_gpu_bridge(HMODULE module,JNIEnv* env) {
     bridge.destroy=reinterpret_cast<decltype(bridge.destroy)>(GetProcAddress(module,"AndroDosGpuWindowDestroy"));
     bridge.shutdown=reinterpret_cast<decltype(bridge.shutdown)>(GetProcAddress(module,"AndroDosGpuPresenterShutdown"));
     bridge.readback=reinterpret_cast<decltype(bridge.readback)>(GetProcAddress(module,"AndroDosGpuWindowReadback"));
-    const bool complete=bridge.create && bridge.present && bridge.repaint && bridge.presented && bridge.destroy && bridge.shutdown && bridge.readback;
+    bridge.lost=reinterpret_cast<decltype(bridge.lost)>(GetProcAddress(module,"AndroDosGpuPresenterLost"));
+    const bool complete=bridge.create && bridge.present && bridge.repaint && bridge.presented && bridge.destroy && bridge.shutdown && bridge.readback && bridge.lost;
     if(complete)AndroDosSetGpuBridge(&bridge);
     std::fputs(complete?"ANDRODOS_GPU_BRIDGE=installed\n":"ANDRODOS_GPU_FALLBACK=cpu-no-presenter\n",stderr);std::fflush(stderr);
     if(!complete)return;
@@ -187,6 +193,7 @@ extern "C" __declspec(dllexport) int AndroDosArtVmFrameworkProbe(
         bool lifecycle=false;
         bool ui=false;
         const bool ran=AndroDosRunActivityHost(env,apk,static_cast<int>(activity_mode[0]-L'0'),&lifecycle,&ui);REQUIRE_PROBE(!exception() && ran);
+        AndroDosPrintFrameStats();
         stats->ui_verified=ui?1:0;
         stats->lifecycle_called=lifecycle?1:0;
     }
@@ -293,6 +300,7 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
     REQUIRE_APP(prepare_resources(env,"boot/framework.jar")==0 && !exception());
     bool ran=false,ui=false;
     REQUIRE_APP(AndroDosRunActivityHost(env,apk,4,&ran,&ui) && !exception());
+    AndroDosPrintFrameStats();
     stats->lifecycle_called=ran?1:0;
     if(boot_image)report_jit();
     // The activity host reports app failures (an uncaught exception, a
@@ -311,6 +319,9 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
         env->DeleteLocalRef(launcher);
         if(left>0) {
             stats->threads_left=static_cast<uint64_t>(left);
+            // HWUI's RenderThread and workers stay as well (reported as for a
+            // process whose VM was destroyed).
+            if(AndroDosHardwareRendererInstalled())stats->renderer_threads=1;
             std::fprintf(stderr,"ANDRODOS_APP_PROCESS_END=threads-left %d\n",static_cast<int>(left));std::fflush(stderr);
             return 0;
         }

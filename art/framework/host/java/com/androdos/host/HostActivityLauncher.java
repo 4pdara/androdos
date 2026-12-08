@@ -1425,6 +1425,93 @@ public final class HostActivityLauncher {
     private static int threadsLeft;
 
     /**
+     * A5 milestone 3 (art/framework/GPU-HOST.md "Device loss"): the GPU was
+     * lost while HWUI drew the app's windows (called once, on HWUI's
+     * RenderThread, which this must not block). As on a device without
+     * accelerated rendering, from now on every window draws in software:
+     * new windows get no hardware renderer, and each existing window's
+     * renderer is switched off (neither enabled nor requested, so
+     * ViewRootImpl.draw takes drawSoftware and does not initialize it again)
+     * and the window is redrawn in full on the main thread.
+     */
+    public static void gpuLost(String signal) {
+        android.view.ThreadedRenderer.sRendererEnabled = false;
+        System.err.println("ANDRODOS_GPU_LOST_JAVA=renderer-disabled signal=" + signal);
+        Handler handler;
+        synchronized (LOCK) {
+            handler = main;
+        }
+        if (handler == null) {
+            return;
+        }
+        handler.post(new Runnable() {
+            @Override public void run() {
+                int switched = 0;
+                String failure = null;
+                try {
+                    switched = drawWindowsInSoftware();
+                } catch (ReflectiveOperationException | RuntimeException e) {
+                    failure = e.toString();
+                }
+                System.err.println("ANDRODOS_GPU_LOST_SOFTWARE=" + (failure == null ? "windows=" + switched : "failed " + failure));
+                if (failure != null) {
+                    // At minimum the app ends cleanly, saying why.
+                    HostLog.record("launcher.gpuLostFinish");
+                    finishAfterGpuLoss();
+                }
+            }
+        });
+    }
+
+    private static int drawWindowsInSoftware() throws ReflectiveOperationException {
+        android.view.WindowManagerGlobal global = android.view.WindowManagerGlobal.getInstance();
+        java.lang.reflect.Field rootsField = android.view.WindowManagerGlobal.class.getDeclaredField("mRoots");
+        java.lang.reflect.Field lockField = android.view.WindowManagerGlobal.class.getDeclaredField("mLock");
+        rootsField.setAccessible(true);
+        lockField.setAccessible(true);
+        java.util.List<android.view.ViewRootImpl> roots;
+        synchronized (lockField.get(global)) {
+            @SuppressWarnings("unchecked")
+            java.util.List<android.view.ViewRootImpl> all = (java.util.List<android.view.ViewRootImpl>) rootsField.get(global);
+            roots = new ArrayList<>(all);
+        }
+        java.lang.reflect.Field attachInfoField = android.view.ViewRootImpl.class.getDeclaredField("mAttachInfo");
+        java.lang.reflect.Field fullRedrawField = android.view.ViewRootImpl.class.getDeclaredField("mFullRedrawNeeded");
+        Class<?> attachInfoClass = Class.forName("android.view.View$AttachInfo");
+        java.lang.reflect.Field rendererField = attachInfoClass.getDeclaredField("mThreadedRenderer");
+        java.lang.reflect.Field acceleratedField = attachInfoClass.getDeclaredField("mHardwareAccelerated");
+        java.lang.reflect.Method setEnabled = android.view.ThreadedRenderer.class.getDeclaredMethod("setEnabled", boolean.class);
+        java.lang.reflect.Method setRequested = android.view.ThreadedRenderer.class.getDeclaredMethod("setRequested", boolean.class);
+        for (java.lang.reflect.AccessibleObject member : new java.lang.reflect.AccessibleObject[] {
+                attachInfoField, fullRedrawField, rendererField, acceleratedField, setEnabled, setRequested}) {
+            member.setAccessible(true);
+        }
+        int switched = 0;
+        for (android.view.ViewRootImpl root : roots) {
+            Object info = attachInfoField.get(root);
+            Object renderer = rendererField.get(info);
+            if (renderer != null) {
+                setEnabled.invoke(renderer, false);
+                setRequested.invoke(renderer, false);
+            }
+            acceleratedField.setBoolean(info, false);
+            fullRedrawField.setBoolean(root, true);
+            android.view.View view = root.getView();
+            if (view != null) {
+                view.invalidate();
+            }
+            switched++;
+        }
+        return switched;
+    }
+
+    /** The windows could not be switched to software: the app closes as when its window is closed. */
+    private static void finishAfterGpuLoss() {
+        System.err.println("ANDRODOS_APP_END=gpu-lost-without-software-fallback");
+        windowCloseRequested();
+    }
+
+    /**
      * Non-daemon threads still running now (after the app closed and the
      * Framework's and host's threads were ended), each reported by name.
      * Android kills a finished app's process without waiting for its

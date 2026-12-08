@@ -4,8 +4,9 @@
 // GLUtils), implemented over ANGLE's EGL on Direct3D 11 - the part of
 // Android's libEGL that loads the driver and gives it the app's windows.
 //
-// - eglGetDisplay(EGL_DEFAULT_DISPLAY) is ANGLE's D3D11 platform display
-//   (WARP when ANDRODOS_GPU=warp; the default adapter, else WARP, for 1). It
+// - eglGetDisplay(EGL_DEFAULT_DISPLAY) is ANGLE's D3D11 platform display on
+//   the adapter this process selected (gpu_select.h: the hardware adapter
+//   the automatic selection self-checked, or WARP for ANDRODOS_GPU=warp). It
 //   is a display of its own, apart from the window presenter's
 //   (gpu_present.cpp), so either can terminate without the other.
 // - A window surface (eglCreateWindowSurface over HWUI's ANativeWindow,
@@ -19,6 +20,12 @@
 //   layer implements or passes through unchanged; Android-only ones (native
 //   fence fds, buffer age, partial update, colour spaces) are not offered, so
 //   HWUI takes its paths without them.
+// - Device loss (A5 milestone 3): contexts are robust (reset notification).
+//   A swap that finds the device lost (GL reset status, Direct3D removed
+//   device) reports it once (ANDRODOS_GPU_LOST), tells the activity host to
+//   draw every window in software from then on (HostActivityLauncher.gpuLost),
+//   and answers EGL_BAD_SURFACE, which HWUI takes as "halt rendering on this
+//   surface" instead of aborting; later EGL calls succeed without drawing.
 #include "gpu_egl.h"
 #include "hwui_gpu.h"
 #include <EGL/egl.h>
@@ -65,6 +72,7 @@ struct Angle {
     decltype(&glGetIntegerv) getIntegerv=nullptr;decltype(&glGetString) getString=nullptr;decltype(&glReadBuffer) readBuffer=nullptr;
     decltype(&glReadPixels) readPixels=nullptr;decltype(&glPixelStorei) pixelStorei=nullptr;
     std::string extensions;
+    bool robust=false;  // EGL_EXT_create_context_robustness: contexts report a reset
 };
 std::mutex angle_lock;
 Angle& angle(){static Angle* instance=new Angle;return *instance;}  // process lifetime
@@ -75,9 +83,7 @@ Angle* ready() {
     auto& a=angle();std::lock_guard<std::mutex> hold(angle_lock);
     if(a.loaded)return a.usable?&a:nullptr;
     a.loaded=true;
-    char mode[8]{};const DWORD length=GetEnvironmentVariableA("ANDRODOS_GPU",mode,sizeof(mode));
-    const std::string requested(mode,length);
-    if(requested!="1" && requested!="warp")return nullptr;
+    if(!gpu_selected() || lost())return nullptr;
     if(!load_egl(a.egl))return nullptr;
     if(!(from_egl(a,"eglGetConfigAttrib",a.getConfigAttrib) && from_egl(a,"eglGetCurrentContext",a.getCurrentContext) &&
          from_egl(a,"eglGetCurrentDisplay",a.getCurrentDisplay) && from_egl(a,"eglGetCurrentSurface",a.getCurrentSurface) &&
@@ -96,16 +102,15 @@ Angle* ready() {
     using GetPlatformDisplay=EGLDisplay (EGLAPIENTRY*)(EGLenum,void*,const EGLAttrib*);
     auto get_platform_display=reinterpret_cast<GetPlatformDisplay>(GetProcAddress(a.egl.egl,"eglGetPlatformDisplay"));
     if(!get_platform_display)return nullptr;
-    for(int attempt=0;attempt<2 && a.display==EGL_NO_DISPLAY;++attempt) {
-        const bool warp=requested=="warp" || attempt==1;
-        const EGLAttrib attributes[]={kPlatformAngleType,kPlatformAngleTypeD3D11,kPlatformAngleDeviceType,
-            warp?kPlatformAngleDeviceTypeWarp:kPlatformAngleDeviceTypeHardware,kDebugLayersEnabled,EGL_FALSE,
-            kFeatureOverridesEnabled,reinterpret_cast<EGLAttrib>(kAngleFeatures),EGL_NONE};
-        EGLDisplay display=get_platform_display(kPlatformAngle,EGL_DEFAULT_DISPLAY,attributes);
+    {
+        // The adapter the selection self-checked (by LUID for hardware).
+        const auto& choice=selected();const bool warp=choice.device==Device::Warp;
+        std::vector<EGLAttrib> attributes;platform_attributes(choice,warp,attributes);
+        attributes.insert(attributes.end(),{kDebugLayersEnabled,EGL_FALSE,kFeatureOverridesEnabled,reinterpret_cast<EGLAttrib>(kAngleFeatures),EGL_NONE});
+        EGLDisplay display=get_platform_display(kPlatformAngle,EGL_DEFAULT_DISPLAY,attributes.data());
         EGLint major=0,minor=0;
         if(display!=EGL_NO_DISPLAY && a.egl.initialize(display,&major,&minor)){a.display=display;a.warp=warp;}
         else std::fprintf(stderr,"ANDRODOS_GPU_HWUI_EGL_ERROR=%s 0x%x\n",warp?"warp":"hardware",a.egl.getError());
-        if(requested=="warp")break;
     }
     if(a.display==EGL_NO_DISPLAY)return nullptr;
     a.adapter=adapter_of(a.egl,a.display);
@@ -116,13 +121,15 @@ Angle* ready() {
     for(const char* name:{"EGL_KHR_no_config_context","EGL_KHR_surfaceless_context","EGL_KHR_fence_sync","EGL_KHR_wait_sync",
                           "EGL_KHR_create_context","EGL_KHR_get_all_proc_addresses"})
         if(has(name)){a.extensions+=' ';a.extensions+=name;}
+    a.robust=has("EGL_EXT_create_context_robustness");
     a.usable=true;
     return &a;
 }
 // A window surface: an ANGLE pbuffer of the window's buffer size.
 constexpr uint32_t kWindowSurface=0x57534631;  // 'WSF1'
 struct WindowSurface{uint32_t magic=kWindowSurface;EGLDisplay display=EGL_NO_DISPLAY;EGLConfig config=nullptr;EGLSurface pbuffer=EGL_NO_SURFACE;
-    ANativeWindow* window=nullptr;int width=0,height=0;uint64_t swaps=0;int id=0;std::vector<uint32_t> rgba,bgra;};
+    ANativeWindow* window=nullptr;int width=0,height=0;uint64_t swaps=0;int id=0;std::vector<uint32_t> rgba,bgra;
+    LARGE_INTEGER frame_start{};};  // when HWUI began the frame (its EGL_WIDTH query)
 std::mutex surfaces_lock;std::set<WindowSurface*> surfaces;std::atomic<int> next_surface{1};std::atomic<uint64_t> total_swaps{0};
 WindowSurface* window_surface(EGLSurface surface) {
     auto* w=static_cast<WindowSurface*>(surface);
@@ -140,6 +147,7 @@ EGLSurface make_pbuffer(Angle& a,EGLDisplay display,EGLConfig config,int width,i
 // The queue's buffer size: a new pbuffer when it changed (contents are new,
 // as in a newly dequeued buffer of another size; HWUI then draws all of it).
 void sync_size(Angle& a,WindowSurface& w) {
+    if(lost())return;
     int width=0,height=0;
     if(!androdos_hwui::window_size(w.window,&width,&height) || (width==w.width && height==w.height))return;
     EGLSurface replacement=make_pbuffer(a,w.display,w.config,width,height);
@@ -164,10 +172,34 @@ void log_bindings(Angle& a,WindowSurface& w,const char* when) {
         when,w.id,static_cast<unsigned long long>(w.swaps+1),vao,element,array,program,read,draw,a.getError(),GetCurrentThreadId());
     std::fflush(stderr);
 }
+// The device is lost (reported once): the activity host draws in software
+// from now on, and HWUI halts rendering on this surface (EGL_BAD_SURFACE).
+// (Whichever of HWUI and the presenter finds the loss first reports it; the
+// activity host and the presenter are told once, from here.)
+std::atomic<bool> loss_handled{false};
+EGLBoolean device_lost(Angle&,const char* signal) {
+    mark_lost("hwui",signal);
+    if(!loss_handled.exchange(true)){presenter_device_lost();androdos_hwui::notify_lost(signal);}
+    set_error(EGL_BAD_SURFACE);return EGL_FALSE;
+}
 // The swap: the frame HWUI finished, read back from framebuffer 0 (rows
 // bottom-up, RGBA) and queued to the window as top-down 32-bit BGRA.
 EGLBoolean swap(Angle& a,WindowSurface& w) {
+    if(lost())return device_lost(a,"reported-by-presenter");
     if(a.getCurrentSurface(EGL_DRAW)!=w.pbuffer){set_error(EGL_BAD_SURFACE);return EGL_FALSE;}
+    // Test only (ANDRODOS_GPU_TEST=device-lost): at the second swap the
+    // context is lost as a GPU reset loses it, and so is the presenter's.
+    static const bool lose_for_test=test_fault()==TestFault::DeviceLost;
+    if(lose_for_test && total_swaps.load()==1) {
+        const bool done=lose_current_context(a.egl);
+        std::fprintf(stderr,"ANDRODOS_GPU_TEST_LOSE=hwui %s\n",done?"context-lost":"unsupported");std::fflush(stderr);
+        const char* signal=done?loss_signal(a.egl,a.display):nullptr;
+        if(!signal)signal=done?"test-fault-unreported":"test-fault";
+        mark_lost("hwui",signal);       // found here first ...
+        presenter_lose_for_test();      // ... then the presenter's context goes too
+        return device_lost(a,signal);
+    }
+    if(const char* signal=loss_signal(a.egl,a.display))return device_lost(a,signal);
     log_bindings(a,w,"swap");
     const size_t count=static_cast<size_t>(w.width)*w.height;
     w.rgba.resize(count);w.bgra.resize(count);
@@ -180,12 +212,20 @@ EGLBoolean swap(Angle& a,WindowSurface& w) {
     // state is marked dirty, as HWUI does after a WebView functor's GL.
     if(auto* context=android::uirenderer::renderthread::CanvasContext::getActiveContext())
         if(auto* gr=context->getGrContext())gr->resetContext(kRenderTarget_GrGLBackendState|kPixelStore_GrGLBackendState);
-    if(error!=GL_NO_ERROR){std::fprintf(stderr,"ANDRODOS_GPU_HWUI_READBACK_ERROR=0x%x\n",error);set_error(EGL_BAD_SURFACE);return EGL_FALSE;}
+    if(error!=GL_NO_ERROR) {
+        if(const char* signal=loss_signal(a.egl,a.display))return device_lost(a,signal);
+        if(error==0x0507 /*GL_CONTEXT_LOST*/)return device_lost(a,"gl-context-lost");
+        std::fprintf(stderr,"ANDRODOS_GPU_HWUI_READBACK_ERROR=0x%x\n",error);set_error(EGL_BAD_SURFACE);return EGL_FALSE;
+    }
     for(int row=0;row<w.height;++row) {
         const uint32_t* from=w.rgba.data()+static_cast<size_t>(w.height-1-row)*w.width;uint32_t* to=w.bgra.data()+static_cast<size_t>(row)*w.width;
         for(int col=0;col<w.width;++col){const uint32_t c=from[col];to[col]=(c&0xFF00FF00u)|((c&0xFF)<<16)|((c>>16)&0xFF);}
     }
-    if(!androdos_hwui::window_post(w.window,w.bgra.data(),w.width,w.height)){set_error(EGL_BAD_NATIVE_WINDOW);return EGL_FALSE;}
+    // Render time: from HWUI's start of the frame to the frame being queued.
+    LARGE_INTEGER now{},frequency{};QueryPerformanceCounter(&now);QueryPerformanceFrequency(&frequency);
+    const int64_t render_us=w.frame_start.QuadPart && frequency.QuadPart?(now.QuadPart-w.frame_start.QuadPart)*1000000/frequency.QuadPart:-1;
+    w.frame_start.QuadPart=0;
+    if(!androdos_hwui::window_post(w.window,w.bgra.data(),w.width,w.height,render_us)){set_error(EGL_BAD_NATIVE_WINDOW);return EGL_FALSE;}
     const uint64_t swaps=++w.swaps,total=total_swaps.fetch_add(1)+1;
     if(swaps==1 || total%25==0) {
         std::fprintf(stderr,"ANDRODOS_GPU_HWUI_SWAP=%llu surface=%d frame=%llu size=%dx%d tid=%lu thread=%s\n",static_cast<unsigned long long>(total),w.id,
@@ -253,6 +293,7 @@ EGLBoolean EGLAPIENTRY eglChooseConfig(EGLDisplay dpy,const EGLint* attrib_list,
 EGLBoolean EGLAPIENTRY eglGetConfigAttrib(EGLDisplay dpy,EGLConfig config,EGLint attribute,EGLint* value){auto* a=ready();return a?a->getConfigAttrib(dpy,config,attribute,value):EGL_FALSE;}
 EGLSurface EGLAPIENTRY eglCreateWindowSurface(EGLDisplay dpy,EGLConfig config,EGLNativeWindowType win,const EGLint*) {
     auto* a=ready();if(!a)return EGL_NO_SURFACE;
+    if(lost()){set_error(EGL_BAD_ALLOC);return EGL_NO_SURFACE;}
     auto* window=static_cast<ANativeWindow*>(win);int width=0,height=0;
     if(!androdos_hwui::is_window(window) || !androdos_hwui::window_size(window,&width,&height)){set_error(EGL_BAD_NATIVE_WINDOW);return EGL_NO_SURFACE;}
     auto* w=new WindowSurface;w->display=dpy;w->config=config;w->window=window;w->width=width;w->height=height;w->id=next_surface.fetch_add(1);
@@ -278,7 +319,10 @@ EGLBoolean EGLAPIENTRY eglQuerySurface(EGLDisplay dpy,EGLSurface surface,EGLint 
     if(auto* w=window_surface(surface)) {
         // Before a frame (HWUI's beginFrame asks for the width first): the
         // size of the buffer the next frame is drawn into.
-        if(attribute==EGL_WIDTH){sync_size(*a,*w);if(a->getCurrentSurface(EGL_DRAW)==w->pbuffer)log_bindings(*a,*w,"begin");}
+        if(attribute==EGL_WIDTH) {
+            sync_size(*a,*w);
+            if(a->getCurrentSurface(EGL_DRAW)==w->pbuffer){log_bindings(*a,*w,"begin");QueryPerformanceCounter(&w->frame_start);}
+        }
         return a->egl.querySurface(dpy,w->pbuffer,attribute,value);
     }
     return a->egl.querySurface(dpy,surface,attribute,value);
@@ -298,20 +342,30 @@ EGLContext EGLAPIENTRY eglCreateContext(EGLDisplay dpy,EGLConfig config,EGLConte
     // it (EGL_KHR_create_context allows it, and Android's drivers do it):
     // HWUI asks for 2, and Skia's Ganesh runs ES 3 paths on ANGLE (an ES 2
     // context faulted in ANGLE's indexed draws of glyph quads).
-    std::vector<EGLint> attributes;bool upgraded=false;
+    std::vector<EGLint> attributes;bool upgraded=false,reset=false;
     for(const EGLint* p=attrib_list;p && *p!=EGL_NONE;p+=2) {
         const bool version=p[0]==EGL_CONTEXT_CLIENT_VERSION && p[1]==2;
-        attributes.push_back(p[0]);attributes.push_back(version?3:p[1]);upgraded|=version;
+        attributes.push_back(p[0]);attributes.push_back(version?3:p[1]);upgraded|=version;reset|=p[0]==kResetNotificationStrategy;
     }
+    // A robust context: a lost device is reported (glGetGraphicsResetStatusEXT).
+    const bool robust=a->robust && !reset && dpy==a->display;
+    if(robust){attributes.push_back(kResetNotificationStrategy);attributes.push_back(kLoseContextOnReset);}
     attributes.push_back(EGL_NONE);
     EGLContext context=a->egl.createContext(dpy,config,share,attributes.data());
+    if(context==EGL_NO_CONTEXT && robust) {
+        attributes.resize(attributes.size()-3);attributes.push_back(EGL_NONE);
+        context=a->egl.createContext(dpy,config,share,attributes.data());
+    }
     if(context==EGL_NO_CONTEXT && upgraded)context=a->egl.createContext(dpy,config,share,attrib_list);
-    std::fprintf(stderr,"ANDRODOS_GPU_HWUI_CONTEXT=%s\n",context==EGL_NO_CONTEXT?"failed":upgraded?"es3-for-es2":"as-requested");std::fflush(stderr);
+    std::fprintf(stderr,"ANDRODOS_GPU_HWUI_CONTEXT=%s%s\n",context==EGL_NO_CONTEXT?"failed":upgraded?"es3-for-es2":"as-requested",robust?" robust":"");std::fflush(stderr);
     return context;
 }
 EGLBoolean EGLAPIENTRY eglDestroyContext(EGLDisplay dpy,EGLContext ctx){auto* a=ready();return a?a->egl.destroyContext(dpy,ctx):EGL_FALSE;}
 EGLBoolean EGLAPIENTRY eglMakeCurrent(EGLDisplay dpy,EGLSurface draw,EGLSurface read,EGLContext ctx) {
     auto* a=ready();if(!a)return EGL_FALSE;
+    // After a device loss HWUI's EglManager still makes its surfaces current
+    // (and aborts if that fails): it succeeds, and nothing is drawn.
+    if(lost() && ctx!=EGL_NO_CONTEXT){a->egl.makeCurrent(dpy,angle_surface(draw),angle_surface(read),ctx);set_error(EGL_SUCCESS);return EGL_TRUE;}
     return a->egl.makeCurrent(dpy,angle_surface(draw),angle_surface(read),ctx);
 }
 EGLContext EGLAPIENTRY eglGetCurrentContext(void){auto* a=ready();return a?a->getCurrentContext():EGL_NO_CONTEXT;}

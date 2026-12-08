@@ -75,6 +75,21 @@ struct Frame{jint width=0,height=0;uint64_t number=0;std::vector<uint32_t> pixel
 // by HWUI's RenderThread (GPU, AndroDosNativeWindowBridge.post).
 std::atomic<uint64_t> software_frames{0},hwui_frames{0};
 std::atomic<bool> hardware_renderer{false};
+// A5 milestone 3: render time per frame, in microseconds. Software: from
+// Surface.lockCanvas to unlockCanvasAndPost (ViewRootImpl.drawSoftware's
+// drawing on the UI thread); HWUI: from the RenderThread's start of the frame
+// to its swap (GPU drawing, the wait for it and the readback). Kept for the
+// first 20000 frames of each.
+std::mutex frame_times_lock;std::vector<uint32_t> software_frame_us,hwui_frame_us;
+void record_frame_time(std::vector<uint32_t>& times,int64_t us) {
+    if(us<0)return;
+    std::lock_guard<std::mutex> hold(frame_times_lock);
+    if(times.size()<20000)times.push_back(static_cast<uint32_t>(std::min<int64_t>(us,0xFFFFFFFFll)));
+}
+int64_t microseconds_since(const LARGE_INTEGER& start) {
+    LARGE_INTEGER now{},frequency{};QueryPerformanceCounter(&now);QueryPerformanceFrequency(&frequency);
+    return start.QuadPart && frequency.QuadPart?(now.QuadPart-start.QuadPart)*1000000/frequency.QuadPart:-1;
+}
 struct Crop{bool set=false;jint left=0,top=0,right=0,bottom=0;};
 // SurfaceFlinger's layer_state_t flags (SurfaceControl.Transaction.setFlags).
 constexpr jint kHidden=0x01,kOpaque=0x02;
@@ -418,6 +433,7 @@ struct Queue {
     std::mutex lock;std::string name;bool update_destination=false;
     std::shared_ptr<LayerState> layer;jint width=0,height=0,format=0;
     std::vector<uint32_t> back;jint back_width=0,back_height=0;bool locked=false;bool abandoned=false;
+    LARGE_INTEGER locked_at{};  // Surface.lockCanvas, for the frame's render time
     uint64_t next_frame=1,last_acquired=0;
     std::vector<std::pair<uint64_t,Transaction*>> pending;  // mergeWithNextTransaction
     jobject sync=nullptr;bool sync_single=true;
@@ -604,7 +620,7 @@ jlong surface_lock(JNIEnv* env,jclass,jlong value,jobject canvas,jobject dirty) 
             right=std::min<jint>(width,env->GetIntField(dirty,rect_right));bottom=std::min<jint>(height,env->GetIntField(dirty,rect_bottom));
             if(right<=left || bottom<=top){left=0;top=0;right=width;bottom=height;}
         }
-        queue.locked=true;pixels=queue.back.data();
+        queue.locked=true;pixels=queue.back.data();QueryPerformanceCounter(&queue.locked_at);
     }
     if(bind(env,canvas,pixels,width,height,width*4,left,top,right,bottom)!=0 || env->ExceptionCheck()) {
         std::lock_guard<std::mutex> hold(queue.lock);queue.locked=false;
@@ -657,15 +673,15 @@ void surface_unlock_post(JNIEnv* env,jclass,jlong value,jobject canvas) {
     if(auto bind=canvas_bind.load())bind(env,canvas,nullptr,0,0,0,0,0,0,0);
     if(env->ExceptionCheck())return;
     auto frame=std::make_shared<Frame>();
-    Transaction* transaction=nullptr;jobject sync=nullptr;
+    Transaction* transaction=nullptr;jobject sync=nullptr;int64_t render_us=-1;
     {
-        std::lock_guard<std::mutex> hold(queue.lock);queue.locked=false;
+        std::lock_guard<std::mutex> hold(queue.lock);queue.locked=false;render_us=microseconds_since(queue.locked_at);
         if(queue.abandoned || !queue.layer)return;
         frame->width=queue.back_width;frame->height=queue.back_height;
         try{frame->pixels=queue.back;}catch(const std::bad_alloc&){throw_new(env,"java/lang/OutOfMemoryError","Frame");return;}
         if(!number_frame(env,queue,frame,transaction,sync))return;
     }
-    software_frames.fetch_add(1);
+    software_frames.fetch_add(1);record_frame_time(software_frame_us,render_us);
     deliver_frame(env,transaction,sync);
 }
 jint surface_width(JNIEnv*,jclass,jlong value){auto* s=surface_or_null(value);if(!s)return 0;std::lock_guard<std::mutex> hold(s->queue->lock);return s->queue->width;}
@@ -729,7 +745,7 @@ uint64_t native_window_next_frame(void* value) {
     auto* ref=static_cast<NativeWindowRef*>(value);if(!ref)return 0;
     std::lock_guard<std::mutex> hold(ref->queue->lock);return ref->queue->next_frame;
 }
-int native_window_post(void* value,const uint32_t* pixels,int width,int height) {
+int native_window_post(void* value,const uint32_t* pixels,int width,int height,int64_t render_us) {
     auto* ref=static_cast<NativeWindowRef*>(value);JNIEnv* env=current_env();
     if(!ref || !env || !pixels || width<=0 || height<=0 || width>16384 || height>16384)return 0;
     auto frame=std::make_shared<Frame>();frame->width=width;frame->height=height;frame->hwui=true;
@@ -740,7 +756,7 @@ int native_window_post(void* value,const uint32_t* pixels,int width,int height) 
         if(queue.abandoned || !queue.layer)return 0;
         if(!number_frame(env,queue,frame,transaction,sync)){env->ExceptionClear();return 0;}
     }
-    hwui_frames.fetch_add(1);
+    hwui_frames.fetch_add(1);record_frame_time(hwui_frame_us,render_us);
     deliver_frame(env,transaction,sync);
     if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();return 0;}
     return 1;
@@ -1043,8 +1059,10 @@ void paint_layer(HWND window,HDC dc,bool printing=false) {
     if(layer){std::lock_guard<std::mutex> hold(compositor);frame=layer->buffer;}
     // A GPU window's pixels are only those its swap chain presents: GDI
     // neither paints nor prints them.
+    // After the presenter lost its device (A5 milestone 3) every window is
+    // painted with GDI, as on the CPU path.
     auto* gpu_entry=entry_of(window);const auto* gpu=gpu_bridge.load();
-    AndroDosGpuWindow* gpu_window=gpu && gpu_entry?gpu_entry->gpu:nullptr;
+    AndroDosGpuWindow* gpu_window=gpu && gpu_entry && !gpu->lost()?gpu_entry->gpu:nullptr;
     if(gpu_window && printing)return;
     {
         // Every paint of a GPU window with a frame queues exactly one present.
@@ -1350,7 +1368,7 @@ jintArray compositor_read_window(JNIEnv* env,jclass,jobject surface_control) {
                 // A GPU window is read from what the desktop composed (its swap
                 // chain), which its own print path does not paint, after the
                 // presenter thread has presented.
-                const bool gpu=gpu_bridge.load()!=nullptr;jint gpu_detail[3]{0,0,0};
+                const bool gpu=gpu_bridge.load()!=nullptr && !gpu_bridge.load()->lost();jint gpu_detail[3]{0,0,0};
                 for(int attempt=0;attempt<(gpu?180:60) && values[2]!=static_cast<jint>(frame->pixels.size());++attempt) {
                 if(attempt)Sleep(16);
                 // GPU: read only once the presenter has swapped every present
@@ -1541,6 +1559,27 @@ jclass global_class(JNIEnv* env,const char* name) {
 void AndroDosSetSurfaceCanvasBridge(AndroDosCanvasBind bind){canvas_bind.store(bind);}
 // ... and, with ANDRODOS_GPU, the GPU window presenter (set before any window).
 void AndroDosSetGpuBridge(const AndroDosGpuBridge* bridge){gpu_bridge.store(bridge);}
+// A5 milestone 3: which renderer drew the app's frames, and how long a frame
+// took (average and percentiles, milliseconds). One line per process, printed
+// when the activity host returns (its windows are gone).
+void AndroDosPrintFrameStats() {
+    auto summary=[](std::vector<uint32_t> times) {
+        char text[160]="none";
+        if(!times.empty()) {
+            std::sort(times.begin(),times.end());uint64_t sum=0;for(const auto t:times)sum+=t;
+            auto at=[&](double q){return times[std::min(times.size()-1,static_cast<size_t>(q*(times.size()-1)+0.5))]/1000.0;};
+            std::snprintf(text,sizeof(text),"avg=%.2f,p50=%.2f,p95=%.2f,max=%.2f,n=%zu",static_cast<double>(sum)/times.size()/1000.0,at(0.5),at(0.95),at(1.0),times.size());
+        }
+        return std::string(text);
+    };
+    std::vector<uint32_t> software,hwui;
+    {std::lock_guard<std::mutex> hold(frame_times_lock);software=software_frame_us;hwui=hwui_frame_us;}
+    const auto* gpu=gpu_bridge.load();
+    std::fprintf(stderr,"ANDRODOS_FRAME_STATS software=%llu hwui=%llu renderer=%s presenter=%s software_ms=%s hwui_ms=%s\n",
+        static_cast<unsigned long long>(software_frames.load()),static_cast<unsigned long long>(hwui_frames.load()),
+        hardware_renderer.load()?"hwui":"software",gpu?(gpu->lost()?"lost-gdi":"egl"):"gdi",summary(software).c_str(),summary(hwui).c_str());
+    std::fflush(stderr);
+}
 // ... and, with ANDRODOS_GPU, HWUI's ANativeWindow over the queues (A5 milestone 2).
 const AndroDosNativeWindowBridge* AndroDosNativeWindowBridgeGet(){return &native_window_bridge;}
 void AndroDosSetHardwareRendererInstalled(bool installed){hardware_renderer.store(installed);}

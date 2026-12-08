@@ -78,6 +78,70 @@ def compare_frames(cpu,gpu,width,height,margin=12,regions=()):
         'exact':n-covered-len(outside),'within_8':n-covered-sum(1 for i in outside if over(i)>8)}
     stats['over_8_outside_regions']=stats['outside_regions']['over_8']
     return stats
+# A5 milestone 3 (art/framework/GPU-HOST.md "Automatic selection"): every app
+# process with the resource JNI prints one ANDRODOS_GPU_SELECT line, and every
+# activity host one ANDRODOS_FRAME_STATS line when its windows are gone.
+def gpu_selections(stderr):
+    import re
+    found=[]
+    for line in stderr.splitlines():
+        if not line.startswith('ANDRODOS_GPU_SELECT='):continue
+        m=re.fullmatch(r'ANDRODOS_GPU_SELECT=(hardware|warp|cpu|none) reason=(\S+)( test=(\S+))?( skipped=\[(.*)\])? adapter=(.*)',line)
+        require(m,'Malformed selection line: '+line)
+        found.append({'select':m.group(1),'reason':m.group(2),'test':m.group(4),'skipped':m.group(6),'adapter':m.group(7),'line':line})
+    return found
+def frame_stats_all(stderr):
+    found=[]
+    for line in stderr.splitlines():
+        if not line.startswith('ANDRODOS_FRAME_STATS '):continue
+        record={k:v for k,v in (p.split('=',1) for p in line.split()[1:])}
+        for key in ('software','hwui'):record[key]=int(record[key])
+        for key in ('software_ms','hwui_ms'):
+            record[key]=None if record[key]=='none' else {k:float(v) for k,v in (p.split('=',1) for p in record[key].split(','))}
+        found.append(record)
+    return found
+def frame_stats(stderr):
+    found=frame_stats_all(stderr);return found[-1] if found else None
+WARP_ADAPTER='Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|'
+WARP_SKIPPED='Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software'
+def require_single_selection(stderr,what,processes=1):
+    """One selection line per app process, all the same selection."""
+    selections=gpu_selections(stderr)
+    require(len(selections)==processes and len({(s['select'],s['reason'],s['adapter']) for s in selections})==1,
+        '%s: expected %d identical ANDRODOS_GPU_SELECT lines, got %r'%(what,processes,[s['line'] for s in selections]))
+    return selections[0]
+def require_cpu_fallback(stderr,what,processes=1):
+    """The default run (ANDRODOS_GPU unset: automatic selection) on a host
+    without a GPU: the selection says CPU and why (no hardware adapter; the
+    only adapters are software ones, WARP among them), and nothing of the GPU
+    path ran: no self-check, presenter, HWUI or device loss. This replaces the
+    milestone 1-2 rule "no GPU line at all" with a positive proof."""
+    s=require_single_selection(stderr,what,processes)
+    require(s['select']=='cpu' and s['reason']=='no-hardware-adapter' and s['adapter']=='none' and s['test'] is None,
+        '%s: automatic selection did not fall back to the CPU for want of a hardware adapter: %s'%(what,s['line']))
+    skipped=[x.strip() for x in (s['skipped'] or '').split(';') if x.strip()]
+    require(WARP_SKIPPED in skipped and all(x.endswith((':software',':remote',':deny-list-microsoft-software-or-virtual')) for x in skipped),
+        '%s: an adapter was skipped for another reason than being software or virtual: %r'%(what,skipped))
+    other=[l for l in stderr.splitlines() if (l.startswith('ANDRODOS_GPU') and not l.startswith('ANDRODOS_GPU_SELECT=')) or l.startswith('ANDRODOS_FRAMEWORK_GPU')]
+    require(not other,'%s: the CPU path ran GPU code: %r'%(what,other[:5]))
+    return s
+def require_software_frames(stderr,what,processes=1):
+    """Every frame of the run drawn by software (ViewRootImpl.drawSoftware), presented with GDI."""
+    found=frame_stats_all(stderr)
+    require(len(found)==processes and all(f['software']>0 and f['hwui']==0 and f['renderer']=='software' and f['presenter']=='gdi' for f in found),
+        '%s: frames not drawn by software: %r'%(what,found))
+    return found[-1]
+def require_hwui_frames(stderr,what,processes=1):
+    """Every frame of the run drawn by HWUI's GL pipeline on its RenderThread, presented through EGL."""
+    found=frame_stats_all(stderr)
+    require(len(found)==processes and all(f['hwui']>0 and f['software']==0 and f['renderer']=='hwui' and f['presenter']=='egl' for f in found),
+        '%s: frames not all drawn by HWUI: %r'%(what,found))
+    return found[-1]
+def require_forced_warp(stderr,what,processes=1):
+    s=require_single_selection(stderr,what,processes)
+    require(s['select']=='warp' and s['reason']=='forced' and s['adapter'].startswith(WARP_ADAPTER),'%s: ANDRODOS_GPU=warp not selected: %s'%(what,s['line']))
+    require('ANDRODOS_GPU_LOST' not in stderr,'%s: unexpected GPU device loss'%what)
+    return s
 class ProductRunUser:
     """Drives run-app as a user does, from outside the engine: finds the app's
     Win32 window, clicks it, reads it back (PrintWindow) and closes it, with
@@ -118,12 +182,15 @@ class ProductRunUser:
     def key(self,h,vk):
         """A key press and release (WM_KEYDOWN/WM_KEYUP) of a virtual-key code."""
         require(self.user.PostMessageW(h,0x100,vk,1) and self.user.PostMessageW(h,0x101,vk,0xC0000001),'Post key')
-    def capture(self,h):
-        """The window's client area as a 24-bit BMP (PrintWindow, client only)."""
+    def capture(self,h,composed=False):
+        """The window's client area as a 24-bit BMP (PrintWindow, client only).
+        composed: as the desktop composed it (PW_RENDERFULLCONTENT), for
+        windows whose frames reach the desktop through a GPU swap chain (GDI
+        neither paints nor prints those)."""
         width,height=self.size(h);screen=self.user.GetDC(None);dc=self.gdi.CreateCompatibleDC(screen)
         bitmap=self.gdi.CreateCompatibleBitmap(screen,width,height);old=self.gdi.SelectObject(dc,bitmap)
         try:
-            require(self.user.PrintWindow(h,dc,1),'PrintWindow')
+            require(self.user.PrintWindow(h,dc,1|(2 if composed else 0)),'PrintWindow')
             stride=(width*3+3)&~3;header=(ctypes.c_uint32*10)(40,width,height,1|(24<<16),0,stride*height,0,0,0,0)
             pixels=ctypes.create_string_buffer(stride*height)
             require(self.gdi.GetDIBits(dc,bitmap,0,height,pixels,header,0)==height,'GetDIBits')
@@ -281,7 +348,7 @@ def audio_host_check(lines):
     require(renders and (' track_frames=24000 track_sha256=%s'%tone) in renders[0] and renders[0].startswith('ANDRODOS_AUDIO_RENDER sink=%s '%fields['sink']),
         'audio: the renderer did not receive the tone unchanged: %r'%renders)
     return {'sink':fields['sink'],'output':output[0],'renders':renders,'tone_sha256':tone,'clip_sha256':clip}
-def product_run(engine,runtime,apk,framework,out):
+def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
     """A3 product run: run-app runs the signed fixture APK interactively in its
     own persistent AppContainer profile and data directory. Three separate
     engine processes, each driven by this process as a user: click the button
@@ -289,9 +356,23 @@ def product_run(engine,runtime,apk,framework,out):
     the window. Run 2 must start showing the saved count and save count+1; run
     3 starts after the profile registration was deleted (all that remains is
     the data on disk and the name the SID is derived from, as after a Windows
-    restart) and must do the same with count+2."""
+    restart) and must do the same with count+2.
+
+    A5 milestone 3 (art/framework/GPU-HOST.md): the default runs (ANDRODOS_GPU
+    unset, automatic selection) must select CPU drawing for want of a hardware
+    adapter and draw every frame in software. The same three runs, with every
+    check, are repeated for two test-only faults:
+      variant self-check-fail: automatic selection with the GPU self-check
+        made to fail (WARP standing in for the missing hardware adapter):
+        CPU drawing must be selected because of the mismatch;
+      variant device-lost: ANDRODOS_GPU=warp and both GL contexts (HWUI's and
+        the presenter's) lost at HWUI's second swap: the app must go on
+        drawing in software and pass every check."""
     app_id='com.androdos.resourcefixture';profile='AndroDos.App.'+app_id
-    root=Path(tempfile.gettempdir())/'AndroDos product שלום';shutil.rmtree(root,ignore_errors=True)
+    require(variant in (None,'self-check-fail','device-lost'),'Unknown product run variant')
+    prefix='product-run' if not variant else 'product-run-'+variant
+    composed=variant=='device-lost'  # windows start on a GPU swap chain
+    root=Path(tempfile.gettempdir())/('AndroDos product שלום'+('' if not variant else ' '+variant));shutil.rmtree(root,ignore_errors=True)
     delete_app_profile(profile)
     files=root/app_id/'first/app/files';ui=ProductRunUser();runs=[]
     try:
@@ -307,8 +388,12 @@ def product_run(engine,runtime,apk,framework,out):
             started=time.time()
             # The fixture's runs keep JNI checking on (CheckJNI caught the
             # ELF JNI ABI bug); real-app runs measure the product mode.
+            env=dict(os.environ,ANDRODOS_CHECK_JNI='1',ANDRODOS_JIT_CODE_DUMP='1')
+            for name in ('ANDRODOS_GPU','ANDRODOS_GPU_TEST'):env.pop(name,None)
+            if variant=='self-check-fail':env['ANDRODOS_GPU_TEST']='self-check-fail'
+            if variant=='device-lost':env.update(ANDRODOS_GPU='warp',ANDRODOS_GPU_TEST='device-lost')
             proc=subprocess.Popen([str(engine),'run-app',str(runtime),str(apk),str(framework),sha(framework),str(root),app_id]+(['--internet'] if internet else []),
-                stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8',errors='replace',env=dict(os.environ,ANDRODOS_CHECK_JNI='1',ANDRODOS_JIT_CODE_DUMP='1'))
+                stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8',errors='replace',env=env)
             output={}
             readers=[threading.Thread(target=lambda key,stream:output.__setitem__(key,stream.read()),args=(key,stream),daemon=True) for key,stream in [('stdout',proc.stdout),('stderr',proc.stderr)]]
             for reader in readers:reader.start()
@@ -317,15 +402,15 @@ def product_run(engine,runtime,apk,framework,out):
                 h=ui.window(240);require(h,'run %d: no app window'%number)
                 record['window_seconds']=round(time.time()-started,1)
                 time.sleep(3);record['window_size']=list(ui.size(h))
-                first=ui.capture(h);(out/('product-run-%d-start.bmp'%number)).write_bytes(first);record['start_bmp']=hashlib.sha256(first).hexdigest()
+                first=ui.capture(h,composed);(out/('%s-%d-start.bmp'%(prefix,number))).write_bytes(first);record['start_bmp']=hashlib.sha256(first).hexdigest()
                 ui.click(h,640,43)
                 end=time.time()+60
                 while time.time()<end and not ((files/'clicks.txt').exists() and (files/'clicks.txt').read_text(errors='replace')=='clicks=%d'%number):time.sleep(0.25)
                 record['saved']=(files/'clicks.txt').read_text(errors='replace') if (files/'clicks.txt').exists() else None
                 # The redraw after the click: up to 10 s for the window to show it.
-                time.sleep(1);after=ui.capture(h);deadline=time.time()+10
-                while after==first and time.time()<deadline:time.sleep(0.5);after=ui.capture(h)
-                (out/('product-run-%d-after-click.bmp'%number)).write_bytes(after);record['after_click_bmp']=hashlib.sha256(after).hexdigest()
+                time.sleep(1);after=ui.capture(h,composed);deadline=time.time()+10
+                while after==first and time.time()<deadline:time.sleep(0.5);after=ui.capture(h,composed)
+                (out/('%s-%d-after-click.bmp'%(prefix,number))).write_bytes(after);record['after_click_bmp']=hashlib.sha256(after).hexdigest()
                 end=time.time()+90
                 while time.time()<end and not network.exists():time.sleep(0.5)
                 time.sleep(0.5);record['network']=network.read_text(encoding='utf-8',errors='replace') if network.exists() else None
@@ -370,7 +455,7 @@ def product_run(engine,runtime,apk,framework,out):
             keystore_progress=files/'keystore-progress.txt';record['keystore_progress']=keystore_progress.read_text(encoding='utf-8',errors='replace') if keystore_progress.exists() else None
             # AudioTrack through the original JNI to the host audio server (MEDIA-HOST.md).
             audio_result=files/'audio.txt';record['audio']=audio_result.read_text(encoding='utf-8',errors='replace') if audio_result.exists() else None
-            stderr=output.get('stderr','');(out/('product-run-%d.stderr.log'%number)).write_text(stderr,encoding='utf-8')
+            stderr=output.get('stderr','');(out/('%s-%d.stderr.log'%(prefix,number))).write_text(stderr,encoding='utf-8')
             record['audio_lines']=[l for l in stderr.splitlines() if l.startswith('ANDRODOS_AUDIO_')]
             if failure:
                 record['failure']=str(failure);record['stdout']=output.get('stdout','')[-4000:];record['stderr_tail']=stderr[-6000:]
@@ -380,7 +465,7 @@ def product_run(engine,runtime,apk,framework,out):
             # A6 M-b: the compiled boot image the engine verified and staged, and the VM used.
             record['boot_image_lines']=[l for l in stderr.splitlines() if l.startswith('ANDRODOS_BOOT_IMAGE')]
             # A6 M-c: ART's JIT in this run (its report, the app's compiled methods, the code gate).
-            record['jit']=jit_record(stderr,root/app_id/'first',out,'product-run-%d'%number)
+            record['jit']=jit_record(stderr,root/app_id/'first',out,'%s-%d'%(prefix,number))
             # The fixture's own hot method (JitProbe.mix): its exact result, whichever code ran.
             record['jit_probe']=jit_result.read_text(encoding='utf-8',errors='replace') if jit_result.exists() else None
             proof=json.loads(output.get('stdout','') or 'null');record['proof']=proof;runs.append(record)
@@ -388,8 +473,50 @@ def product_run(engine,runtime,apk,framework,out):
             # CPU time from its job, the run's length, the time to the window.
             if proof:record['resources']={'peak_memory_mb':round(proof.get('peak_memory_bytes',0)/1048576,1),'peak_working_set_mb':round(proof.get('peak_working_set_bytes',0)/1048576,1),'cpu_ms':proof.get('cpu_user_ms',0)+proof.get('cpu_kernel_ms',0),
                 'wall_ms':proof.get('wall_ms'),'window_seconds':record.get('window_seconds')}
+            # A5 milestone 3: the renderer this run selected and what drew its frames.
+            record['gpu']={'selection':gpu_selections(stderr),'frame_stats':frame_stats(stderr),
+                'lines':[l for l in stderr.splitlines() if l.startswith(('ANDRODOS_GPU_TEST','ANDRODOS_GPU_LOST','ANDRODOS_GPU_PRESENTER_LOST','ANDRODOS_GPU_COMPARE','ANDRODOS_GPU_HWUI=','ANDRODOS_APP_END'))]}
+            record['variant']=variant
             print(json.dumps({'product_run':record},ensure_ascii=False),flush=True)
             require(proc.returncode==0 and proof and proof['passed'] is True and proof['app_ran_and_closed'] is True,'run %d failed'%number)
+            what='%s %d'%(prefix,number)
+            if variant is None:
+                if gpu_built:require_cpu_fallback(stderr,what)
+                else:require(require_single_selection(stderr,what)["reason"]=="no-gpu-build",what+": not on the CPU")
+                require_software_frames(stderr,what)
+            elif variant=='self-check-fail':
+                # The self-check ran on the candidate (its comparison line) and
+                # failed; automatic selection then drew on the CPU, and nothing
+                # else of the GPU path ran.
+                s=require_single_selection(stderr,what)
+                require(s['select']=='cpu' and s['reason']=='self-check-mismatch' and s['test']=='self-check-fail'
+                    and s['adapter'].startswith(WARP_ADAPTER) and s['adapter'].endswith(' (test candidate)'),'%s: the failed self-check did not select the CPU: %s'%(what,s['line']))
+                compare=[l for l in stderr.splitlines() if l.startswith('ANDRODOS_GPU_COMPARE=')]
+                require(len(compare)==1 and ' interiors=0 ' in compare[0],'%s: the self-check comparison did not run or did not fail: %r'%(what,compare))
+                require('ANDRODOS_FRAMEWORK_GPU=' not in stderr,'%s: the failed self-check was reported as passed'%what)
+                allowed=('ANDRODOS_GPU_SELECT=','ANDRODOS_GPU_EGL=','ANDRODOS_GPU_ADAPTER=','ANDRODOS_GPU_RENDERER=','ANDRODOS_GPU_GL=','ANDRODOS_GPU_COMPARE=')
+                other=[l for l in stderr.splitlines() if l.startswith('ANDRODOS_GPU') and not l.startswith(allowed)]
+                require(not other,'%s: GPU drawing started after the failed self-check: %r'%(what,other[:5]))
+                require_software_frames(stderr,what)
+            else:
+                # Both contexts lost (ANGLE's GL_CHROMIUM_lose_context), found by
+                # the GL reset status, reported once; the activity host switched
+                # every window to software and the presenter released its swap
+                # chains; frames before the loss by HWUI, after it by software.
+                s=require_single_selection(stderr,what)
+                require(s['select']=='warp' and s['reason']=='forced' and s['adapter'].startswith(WARP_ADAPTER),'%s: %s'%(what,s['line']))
+                require('ANDRODOS_GPU_HWUI=installed' in stderr and 'ANDRODOS_GPU_TEST_LOSE=hwui context-lost' in stderr and 'ANDRODOS_GPU_TEST_LOSE=presenter context-lost' in stderr,
+                    '%s: the contexts were not lost as the test asked'%what)
+                lost=[l for l in stderr.splitlines() if l.startswith('ANDRODOS_GPU_LOST ')]
+                require(len(lost)==1 and lost[0].startswith('ANDRODOS_GPU_LOST source=hwui signal=reset-status action=cpu-drawing'),'%s: device loss not found by the reset status: %r'%(what,lost))
+                require('ANDRODOS_GPU_LOST_FALLBACK=software-requested' in stderr and 'ANDRODOS_GPU_LOST_JAVA=renderer-disabled' in stderr,'%s: the activity host was not told'%what)
+                switched=[l for l in stderr.splitlines() if l.startswith('ANDRODOS_GPU_LOST_SOFTWARE=')]
+                require(len(switched)==1 and switched[0].startswith('ANDRODOS_GPU_LOST_SOFTWARE=windows=') and int(switched[0].rsplit('=',1)[1])>=1,'%s: windows not switched to software: %r'%(what,switched))
+                require(any(l.startswith('ANDRODOS_GPU_PRESENTER_LOST=windows-released ') for l in stderr.splitlines()),'%s: the presenter kept its swap chains'%what)
+                require('ANDRODOS_APP_END=gpu-lost' not in stderr,'%s: the app ended instead of drawing in software'%what)
+                stats=frame_stats(stderr)
+                require(stats and stats['hwui']>=1 and stats['software']>=1 and stats['renderer']=='hwui' and stats['presenter']=='lost-gdi',
+                    '%s: frames after the loss not drawn in software: %r'%(what,stats))
             # With a boot image in the runtime, the run must have staged and used it.
             if (Path(runtime)/'boot/boot-image.sha256').is_file():
                 require(proof.get('boot_image') is True and any(l.startswith('ANDRODOS_BOOT_IMAGE loaded=1 ') for l in record['boot_image_lines']),
@@ -403,7 +530,8 @@ def product_run(engine,runtime,apk,framework,out):
                     'run %d: the fixture\'s hot method did not run as JIT code: %r %r'%(number,record['jit_probe'],record['jit']['app_method_sample'][:20]))
             # The fixture leaves no thread behind: the VM is destroyed, so a
             # thread the host leaks still fails here.
-            require(proof['vm_destroyed'] is True and proof.get('threads_left')==0 and proof.get('renderer_threads')==0,'run %d: threads left or VM not destroyed'%number)
+            # (With HWUI installed its RenderThread stays, as in milestone 2.)
+            require(proof['vm_destroyed'] is True and proof.get('threads_left')==0 and proof.get('renderer_threads')==(1 if variant=='device-lost' else 0),'run %d: threads left or VM not destroyed'%number)
             # Broadcasts reach run-time receivers through the app thread, and
             # the fixture unregisters its receiver: neither error may return.
             for bad in ('performReceive raw','IntentReceiverLeaked'):
@@ -491,6 +619,14 @@ def main():
     engine=Path(a.engine).resolve();native=Path(a.native_build).resolve();framework=Path(a.framework).resolve();fixture=Path(a.fixtures).resolve();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
     result={'passed':False,'component_probe':True,'ui_verified':False,'ordinary_apk_supported':False,'windows':platform.platform(),'cases':[]}
     deferred=[]  # pixel requirements checked after the remaining runs
+    def default_cpu(stderr,what,processes=1):
+        """A default run (ANDRODOS_GPU unset) with the resource JNI: with the
+        GPU profile, automatic selection falls back to the CPU on this GPU-less
+        host (require_cpu_fallback); without it, the module draws on the CPU."""
+        if a.angle:return require_cpu_fallback(stderr,what,processes)
+        s=require_single_selection(stderr,what,processes)
+        require(s['select']=='cpu' and s['reason']=='no-gpu-build','%s: %s'%(what,s['line']))
+        return s
     def save():(out/'report.json').write_text(json.dumps(result,indent=2)+'\n')
     save()
     try:
@@ -624,7 +760,14 @@ def main():
                     require('ANDRODOS_FRAMEWORK_RESOURCE=original-binary-XML-launcher-manifest' in proc.stderr,'Missing actual binary-XML manifest parsing proof')
                     require('ANDRODOS_FRAMEWORK_RESOURCE=Resources-English-Hebrew-format-and-theme' in proc.stderr,'Missing actual managed Resources locale/format/theme proof')
                 result['proof']=proof
-                require('ANDRODOS_FRAMEWORK_GPU=' not in proc.stderr and 'ANDRODOS_GPU_' not in proc.stderr,'The default run must stay on the CPU path')
+                # A5 milestone 3: the default run selects automatically; on the
+                # GPU-less runner it must say CPU drawing and why, and run no
+                # GPU code (formerly: no GPU line at all).
+                if a.angle:result['default_gpu_selection']=require_cpu_fallback(proc.stderr,'Default component run')
+                elif a.resources_build:
+                    s=require_single_selection(proc.stderr,'Default component run')
+                    require(s['select']=='cpu' and s['reason']=='no-gpu-build','The resource module without the GPU profile must draw on the CPU')
+                else:require('ANDRODOS_FRAMEWORK_GPU=' not in proc.stderr and 'ANDRODOS_GPU_' not in proc.stderr,'The run without resources must stay on the CPU path')
         if a.angle:
             # The same contained component run with the GPU switch on (WARP):
             # EGL on ANGLE's D3D11 backend and Skia Ganesh GL pixels compared
@@ -642,7 +785,17 @@ def main():
             require(proc.returncode==0 and 'ANDRODOS_FRAMEWORK_GPU=ANGLE-EGL-D3D11-pbuffer-Skia-Ganesh-GL-pixels-match-CPU' in proc.stderr,'GPU check failed in the AppContainer')
             require(gpu.get('egl','').startswith('d3d11-warp|') and 'Microsoft Basic Render Driver' in gpu.get('adapter',''),'GPU check did not run on D3D11 WARP')
             require(json.loads(proc.stdout)['appcontainer']==1,'GPU check left the AppContainer')
+            gpu['selection']=require_forced_warp(proc.stderr,'GPU check');save()
             result['gpu_pbuffer_skia_verified']=True;save()
+            # A5 milestone 3: ANDRODOS_GPU=0 asks for CPU drawing: selected
+            # without enumerating adapters or running any GPU code.
+            env=dict(os.environ,ANDRODOS_GPU='0');env.pop('ANDRODOS_GPU_TEST',None)
+            proc=subprocess.run(args,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=240,env=env)
+            (out/'gpu-off.stderr.log').write_text(proc.stderr,encoding='utf-8')
+            s=require_single_selection(proc.stderr,'ANDRODOS_GPU=0 run')
+            require(proc.returncode==0 and s['select']=='cpu' and s['reason']=='forced-cpu' and s['adapter']=='none' and not s['skipped'],'ANDRODOS_GPU=0 did not select the CPU: '+s['line'])
+            require(not [l for l in proc.stderr.splitlines() if (l.startswith('ANDRODOS_GPU') and not l.startswith('ANDRODOS_GPU_SELECT=')) or l.startswith('ANDRODOS_FRAMEWORK_GPU')],'ANDRODOS_GPU=0 ran GPU code')
+            result['gpu_off_selection']=s;save()
         if a.resources_build:
             # A1 steps 3-4 (art/framework/ACTIVITY-HOST.md): the original
             # ActivityThread launches the signed ResourceActivity through the host
@@ -662,6 +815,7 @@ def main():
                 require('ANDRODOS_ACTIVITY_STAGE='+marker in proc.stderr,'Missing Activity host stage: '+marker)
             activity_proof=json.loads(proc.stdout)
             require(activity_proof['passed'] is True and activity_proof['lifecycle_called'] is True and activity_proof['renderer_threads']==0,'Activity lifecycle not verified')
+            default_cpu(proc.stderr,'Activity host run')
             require(activity_proof['ui_verified'] is False and activity_proof['ordinary_apk_supported'] is False,'Activity host claimed a UI')
             require(activity_proof['appcontainer']==1 and activity_proof['host_read']==activity_proof['peer_read']==-5 and activity_proof['unlisted_handle_exposed']==0,'Activity host isolation failed')
             result['activity_lifecycle_verified']=True;save()
@@ -690,7 +844,10 @@ def main():
             result['window_host']=window;save()
             print(json.dumps({'window_host':window}),flush=True)
             require(proc.returncode==0,'Window host run failed')
-            require('ANDRODOS_GPU' not in proc.stderr,'The default window run must stay on the CPU path')
+            # A5 milestone 3 (formerly: no GPU line at all): CPU drawing selected
+            # for want of a hardware adapter, every frame drawn by software.
+            window['gpu_selection']=default_cpu(proc.stderr,'Default window run')
+            window['frame_stats']=require_software_frames(proc.stderr,'Default window run')
             for marker in ['Original-ActivityThread-attached','Main-Looper-finished','Original-lifecycle-and-context-checked','Original-window-first-frame-drawn','Original-window-click-handled','Original-window-Hebrew-text-typed',
                            'Original-window-keys-handled','Original-window-resized','Original-window-hover-and-wheel',
                            'Original-window-closed','Original-window-UI-verified','Framework-threads-quit']:
@@ -760,6 +917,10 @@ def main():
                 counts=[dict(p.split('=',1) for p in l.split('=',1)[1].split()) for l in hwui_lines if l.startswith('ANDRODOS_GPU_HWUI_FRAMES=')]
                 gpu_window['hwui_frames']=counts
                 require(counts and all(c['software']=='0' and int(c['hwui'])>0 and c['frame']=='hwui' for c in counts),'A window frame came from drawSoftware, not HWUI')
+                # A5 milestone 3: the explicit switch selects WARP, and the whole
+                # run's frames (not only those read back) came from HWUI.
+                gpu_window['selection']=require_forced_warp(proc.stderr,'GPU window run')
+                gpu_window['frame_stats']=require_hwui_frames(proc.stderr,'GPU window run')
                 require(not any(l.startswith(('ANDRODOS_GPU_HWUI_READBACK_ERROR','ANDRODOS_GPU_HWUI_RESIZE_ERROR','ANDRODOS_GPU_HWUI_EGL_ERROR')) for l in hwui_lines),'HWUI EGL error')
                 # Pixels: the GPU run's first frame against the CPU run's.
                 cpu_frames=full_frames(window_stderr);gpu_frames=full_frames(proc.stderr)
@@ -824,6 +985,9 @@ def main():
             require('ANDRODOS_PERSISTENCE_FIRST_RUN=passed' in proc.stderr and 'ANDRODOS_ACTIVITY_STAGE=Original-app-state-restored' in proc.stderr,'App state not restored')
             persistence_proof=json.loads(proc.stdout)
             require(persistence_proof['passed'] is True and persistence_proof['appcontainer']==1 and persistence_proof['host_read']==persistence_proof['peer_read']==-5 and persistence_proof['renderer_threads']==0,'Persistence isolation failed')
+            # Two app processes (saving, then restoring), each on the CPU.
+            persistence['gpu_selection']=default_cpu(proc.stderr,'Default persistence runs',processes=2)
+            persistence['frame_stats']=require_software_frames(proc.stderr,'Default persistence runs',processes=2)
             result['app_state_restored']=True;save()
             if a.angle:
                 # A5 milestone 2: the same two runs with HWUI's GPU renderer. Its
@@ -841,9 +1005,20 @@ def main():
                 require('ANDRODOS_PERSISTENCE_FIRST_RUN=passed' in proc.stderr and 'ANDRODOS_ACTIVITY_STAGE=Original-app-state-restored' in proc.stderr,'App state not restored with the GPU renderer')
                 gpu_persistence_proof=json.loads(proc.stdout)
                 require(gpu_persistence_proof['passed'] is True and gpu_persistence_proof['appcontainer']==1 and gpu_persistence_proof['host_read']==gpu_persistence_proof['peer_read']==-5 and gpu_persistence_proof['renderer_threads']==1,'GPU persistence isolation failed')
+                gpu_persistence['selection']=require_forced_warp(proc.stderr,'GPU persistence runs',processes=2)
+                gpu_persistence['frame_stats']=require_hwui_frames(proc.stderr,'GPU persistence runs',processes=2)
                 result['gpu_app_state_restored']=True;save()
             # A3 product run (art/framework/ACTIVITY-HOST.md "Product run"). Required.
-            result['product_run']=product_run(engine,native/'runtime',apk,f,out);result['product_run_verified']=True;save()
+            result['product_run']=product_run(engine,native/'runtime',apk,f,out,gpu_built=bool(a.angle));result['product_run_verified']=True;save()
+            if a.angle:
+                # A5 milestone 3, test-only faults (gpu_select.h): the same three
+                # product runs with every check. A failing GPU self-check under
+                # automatic selection must leave the app on the CPU; a device
+                # lost while HWUI draws must leave it drawing in software.
+                result['product_run_self_check_fail']=product_run(engine,native/'runtime',apk,f,out,'self-check-fail')
+                result['gpu_self_check_failure_falls_back']=True;save()
+                result['product_run_device_lost']=product_run(engine,native/'runtime',apk,f,out,'device-lost')
+                result['gpu_device_loss_falls_back']=True;save()
         for value,message in deferred:require(value,message)
         result['passed']=True
     except BaseException as e:result['error']=str(e);raise

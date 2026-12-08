@@ -1,5 +1,6 @@
 #include <windows.h>
 #include <atomic>
+#include <cstdio>
 #include <jni.h>
 #include <nativehelper/jni_macros.h>
 #include <cutils/trace.h>
@@ -64,7 +65,11 @@ extern "C" __declspec(dllexport) int AndroDosRegisterFrameworkResources(JNIEnv* 
     if(!AndroDosCheckHwuiRaster())return 1;
 #endif
 #if defined(ANDRODOS_GPU)
-    if(!AndroDosCheckGpu())return 1;  // only when the engine forwards ANDRODOS_GPU
+    // A5 milestone 3: selects the renderer (automatic, or ANDRODOS_GPU=0|1|warp)
+    // and prints ANDRODOS_GPU_SELECT; false only for an explicit request it cannot meet.
+    if(!AndroDosCheckGpu())return 1;
+#else
+    std::fputs("ANDRODOS_GPU_SELECT=cpu reason=no-gpu-build adapter=none\n",stderr);std::fflush(stderr);
 #endif
     JavaVM* vm=nullptr;if(env->GetJavaVM(&vm)!=JNI_OK || !vm)return 1;
     JavaVM* expected=nullptr;

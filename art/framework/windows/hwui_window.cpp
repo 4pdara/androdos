@@ -9,8 +9,8 @@
 // BLASTBufferQueue producer queues buffers, so the compositor's commit,
 // sync and presentation rules are the ones software frames follow.
 //
-// AndroDosHwuiGpuInstall (called with ANDRODOS_GPU, after the window
-// presenter is installed) checks EGL and registers the original
+// AndroDosHwuiGpuInstall (called when the process draws on the GPU, after the
+// window presenter is installed) checks EGL and registers the original
 // HardwareRenderer and HardwareRendererObserver JNI; the activity host then
 // enables ThreadedRenderer. Without it nothing here runs.
 #include <jni.h>
@@ -39,6 +39,7 @@ int register_android_graphics_HardwareRendererObserver(JNIEnv*);
 }
 namespace {
 const AndroDosNativeWindowBridge* bridge=nullptr;
+JavaVM* java_vm=nullptr;  // for the device-loss notice from the RenderThread
 std::atomic<DWORD> render_thread_id{0};
 android::uirenderer::renderthread::JVMAttachHook render_thread_hook=nullptr;
 // HWUI's start hook, run first on the RenderThread and on its CommonPool
@@ -132,8 +133,26 @@ bool is_window(ANativeWindow* window){return host_window(window)!=nullptr;}
 bool window_size(ANativeWindow* window,int* width,int* height) {
     auto* w=host_window(window);return w && bridge->size(w->queue(),width,height)!=0;
 }
-bool window_post(ANativeWindow* window,const uint32_t* pixels,int width,int height) {
-    auto* w=host_window(window);return w && bridge->post(w->queue(),pixels,width,height)!=0;
+bool window_post(ANativeWindow* window,const uint32_t* pixels,int width,int height,int64_t render_us) {
+    auto* w=host_window(window);return w && bridge->post(w->queue(),pixels,width,height,render_us)!=0;
+}
+// The RenderThread is attached to the VM (HWUI's start hook); the activity
+// host only flips its switches and posts to the main thread, so this never
+// waits for the UI thread (which may be waiting for this frame).
+void notify_lost(const char* signal) {
+    JNIEnv* env=nullptr;
+    if(!java_vm || java_vm->GetEnv(reinterpret_cast<void**>(&env),JNI_VERSION_1_6)!=JNI_OK || !env) {
+        std::fputs("ANDRODOS_GPU_LOST_FALLBACK=no-java-thread\n",stderr);std::fflush(stderr);return;
+    }
+    jclass host=env->FindClass("com/androdos/host/HostActivityLauncher");
+    jmethodID lost=host?env->GetStaticMethodID(host,"gpuLost","(Ljava/lang/String;)V"):nullptr;
+    jstring reason=lost?env->NewStringUTF(signal?signal:"unknown"):nullptr;
+    if(reason)env->CallStaticVoidMethod(host,lost,reason);
+    const bool failed=env->ExceptionCheck() || !reason;
+    if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();}
+    if(reason)env->DeleteLocalRef(reason);
+    if(host)env->DeleteLocalRef(host);
+    std::fprintf(stderr,"ANDRODOS_GPU_LOST_FALLBACK=%s\n",failed?"java-call-failed":"software-requested");std::fflush(stderr);
 }
 bool on_render_thread(){return render_thread_id.load()==GetCurrentThreadId();}
 HANDLE display_released=nullptr;  // set by AndroDosHwuiGpuShutdown
@@ -172,6 +191,7 @@ extern "C" __declspec(dllexport) int AndroDosHwuiGpuInstall(JNIEnv* env,const An
     std::string identity;
     if(!androdos_hwui::egl_check(identity)){std::fputs("ANDRODOS_GPU_HWUI_EGL=unavailable\n",stderr);std::fflush(stderr);return 0;}
     bridge=windows_bridge;
+    if(env->GetJavaVM(&java_vm)!=JNI_OK)java_vm=nullptr;
     if(android::register_android_view_ThreadedRenderer(env)<0 || env->ExceptionCheck())return 0;
     if(android::register_android_graphics_HardwareRendererObserver(env)<0 || env->ExceptionCheck())return 0;
     using android::uirenderer::renderthread::RenderThread;

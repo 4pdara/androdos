@@ -10,6 +10,8 @@
 #include <EGL/eglext.h>
 #include <cstdio>
 #include <string>
+#include <vector>
+#include "gpu_select.h"
 #include "include/gpu/ganesh/gl/GrGLInterface.h"
 namespace androdos_gpu {
 // EGL_ANGLE_platform_angle(_d3d) and EGL_ANGLE_device_d3d (ANGLE's eglext_angle.h).
@@ -76,21 +78,52 @@ inline bool load_egl(Egl& egl) {
     egl.queryDeviceAttrib=reinterpret_cast<PFNEGLQUERYDEVICEATTRIBEXTPROC>(egl.getProcAddress("eglQueryDeviceAttribEXT"));
     return egl.getPlatformDisplay && egl.queryDisplayAttrib && egl.queryDeviceAttrib;
 }
-// ANDRODOS_GPU: 1 asks for the default D3D11 adapter (WARP if it fails),
-// warp for WARP. Returns the initialized display; warp tells which one.
-inline EGLDisplay open_display(Egl& egl,bool warp_only,bool& warp) {
-    EGLDisplay display=EGL_NO_DISPLAY;EGLint major=0,minor=0;warp=warp_only;
+// The display for a choice (gpu_select.h): WARP, the hardware adapter by its
+// LUID, or for ANDRODOS_GPU=1 the default hardware adapter and WARP if it
+// fails. Returns the initialized display; warp tells which one.
+inline EGLDisplay open_display(Egl& egl,const Choice& choice,bool& warp) {
+    EGLDisplay display=EGL_NO_DISPLAY;EGLint major=0,minor=0;warp=choice.device==Device::Warp;
     for(int attempt=0;attempt<2 && display==EGL_NO_DISPLAY;++attempt) {
-        const EGLint attributes[]={kPlatformAngleType,kPlatformAngleTypeD3D11,kPlatformAngleDeviceType,
-            warp?kPlatformAngleDeviceTypeWarp:kPlatformAngleDeviceTypeHardware,EGL_NONE};
-        display=egl.getPlatformDisplay(kPlatformAngle,EGL_DEFAULT_DISPLAY,attributes);
+        std::vector<intptr_t> list;platform_attributes(choice,warp,list);
+        std::vector<EGLint> attributes;for(const auto value:list)attributes.push_back(static_cast<EGLint>(value));
+        attributes.push_back(EGL_NONE);
+        display=egl.getPlatformDisplay(kPlatformAngle,EGL_DEFAULT_DISPLAY,attributes.data());
         if(display!=EGL_NO_DISPLAY && !egl.initialize(display,&major,&minor)) {
             std::fprintf(stderr,"ANDRODOS_GPU_INITIALIZE_ERROR=%s 0x%x\n",warp?"warp":"hardware",egl.getError());
             display=EGL_NO_DISPLAY;
         }
-        if(display==EGL_NO_DISPLAY){if(warp)break;warp=true;}
+        if(display==EGL_NO_DISPLAY){if(warp || choice.device!=Device::DefaultAdapter)break;warp=true;}
     }
     return display;
+}
+// EGL_EXT_create_context_robustness: contexts that report a reset (device
+// removed, driver reset, or GL_CHROMIUM_lose_context in the tests) through
+// glGetGraphicsResetStatusEXT instead of only dropping their work.
+inline constexpr EGLint kResetNotificationStrategy=0x3138,kLoseContextOnReset=0x31BF;
+inline bool has_extension(const char* list,const char* name) {
+    if(!list)return false;const std::string padded=std::string(" ")+list+" ";
+    return padded.find(std::string(" ")+name+" ")!=std::string::npos;
+}
+// What reports a lost device for the current context of the display, or
+// null: the GL reset status (robust contexts), or Direct3D's removed-device
+// reason for the display's device.
+inline const char* loss_signal(Egl& egl,EGLDisplay display) {
+    using ResetStatus=unsigned (*)();
+    static const auto status=reinterpret_cast<ResetStatus>(egl.getProcAddress("glGetGraphicsResetStatusEXT"));
+    if(status && status()!=0)return "reset-status";
+    EGLAttrib device=0,d3d=0;
+    if(display!=EGL_NO_DISPLAY && egl.queryDisplayAttrib(display,kDeviceExt,&device) && device &&
+       egl.queryDeviceAttrib(reinterpret_cast<EGLDeviceEXT>(device),kD3D11DeviceAngle,&d3d) && d3d &&
+       reinterpret_cast<ID3D11Device*>(d3d)->GetDeviceRemovedReason()!=S_OK)return "device-removed";
+    return nullptr;
+}
+// Test only (ANDRODOS_GPU_TEST=device-lost): the current context becomes lost
+// as a GPU reset makes it lost (ANGLE's GL_CHROMIUM_lose_context).
+inline bool lose_current_context(Egl& egl) {
+    using LoseContext=void (*)(unsigned,unsigned);
+    static const auto lose=reinterpret_cast<LoseContext>(egl.getProcAddress("glLoseContextCHROMIUM"));
+    if(!lose)return false;
+    lose(0x8253 /*GL_GUILTY_CONTEXT_RESET*/,0x8254 /*GL_INNOCENT_CONTEXT_RESET*/);return true;
 }
 // The D3D adapter behind the display (EGL_EXT_device_query, EGL_ANGLE_device_d3d).
 inline std::string adapter_of(Egl& egl,EGLDisplay display) {

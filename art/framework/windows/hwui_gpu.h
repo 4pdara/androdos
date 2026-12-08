@@ -10,8 +10,12 @@ namespace androdos_hwui {
 // hwui_window.cpp: windows made by ANativeWindow_fromSurface.
 bool is_window(ANativeWindow*);
 bool window_size(ANativeWindow*,int* width,int* height);  // the queue's buffer size
-bool window_post(ANativeWindow*,const uint32_t* top_down_bgra,int width,int height);
+// render_us: HWUI's time from the start of the frame to its swap (-1 unknown).
+bool window_post(ANativeWindow*,const uint32_t* top_down_bgra,int width,int height,int64_t render_us);
 bool on_render_thread();  // the calling thread is HWUI's RenderThread
+// The device was lost (hwui_egl.cpp, RenderThread): the activity host draws
+// every window in software from now on (HostActivityLauncher.gpuLost).
+void notify_lost(const char* signal);
 // hwui_egl.cpp: the EGL display, a context and a surface work (identity: the
 // D3D11 device, adapter and GL renderer).
 bool egl_check(std::string& identity);

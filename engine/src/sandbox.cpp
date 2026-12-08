@@ -586,12 +586,23 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         wchar_t jit_dump[2]{};
         if (app && GetEnvironmentVariableW(L"ANDRODOS_JIT_CODE_DUMP", jit_dump, 2) == 1 && jit_dump[0] == L'1')
             entries.push_back(L"ANDRODOS_JIT_CODE_DUMP=1");
-        // A5 GPU path: only the exact values 1 (default adapter, WARP
-        // fallback) or warp, and only with the resource JNI that uses them.
+        // A5 GPU path (art/framework/GPU-HOST.md): the renderer is selected in
+        // the app process (resource module). Unset means automatic selection;
+        // only the exact values auto, 0 (CPU), 1 (default adapter, WARP
+        // fallback) and warp are forwarded, and only with the resource JNI
+        // that uses them. Any other value is dropped (automatic selection).
         wchar_t gpu[8]{};
         const auto gpu_length = GetEnvironmentVariableW(L"ANDRODOS_GPU", gpu, 8);
-        if (resources && gpu_length == 1 && gpu[0] == L'1') entries.push_back(L"ANDRODOS_GPU=1");
-        else if (resources && gpu_length == 4 && std::wstring(gpu, 4) == L"warp") entries.push_back(L"ANDRODOS_GPU=warp");
+        const std::wstring gpu_value = gpu_length > 0 && gpu_length < 8 ? std::wstring(gpu, gpu_length) : std::wstring();
+        if (resources && (gpu_value == L"0" || gpu_value == L"1" || gpu_value == L"warp" || gpu_value == L"auto"))
+            entries.push_back(L"ANDRODOS_GPU=" + gpu_value);
+        // Tests only: faults that take the GPU away (a failing self-check, a
+        // lost device); exact values only. They can only lead to CPU drawing.
+        wchar_t fault[24]{};
+        const auto fault_length = GetEnvironmentVariableW(L"ANDRODOS_GPU_TEST", fault, 24);
+        const std::wstring fault_value = fault_length > 0 && fault_length < 24 ? std::wstring(fault, fault_length) : std::wstring();
+        if (resources && (fault_value == L"self-check-fail" || fault_value == L"device-lost"))
+            entries.push_back(L"ANDRODOS_GPU_TEST=" + fault_value);
     }
     // Only the native positive control receives this synthetic value. Never
     // copy the controller's full environment into a guest process.

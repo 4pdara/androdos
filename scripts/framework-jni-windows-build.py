@@ -290,7 +290,7 @@ def main():
                 entry_flags['windows/'+name]=flags+['-UNOGDI','-UNOUSER']
             report['hwui_gpu_requested']=True
         if a.skia_gpu:
-            for name in ['gpu_check.cpp','gpu_present.cpp']:
+            for name in ['gpu_select.cpp','gpu_check.cpp','gpu_present.cpp']:
                 entries.append(('windows/'+name,ROOT/'art/framework/windows'/name))
                 entry_flags['windows/'+name]=flags+['-DSK_GANESH','-DSK_GL','-UNOGDI','-UNOUSER']
         if a.java_graphics:
