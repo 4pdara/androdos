@@ -227,7 +227,11 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
         webView.setFocusable(true);
         webView.setFocusableInTouchMode(true);
         webView.setWillNotDraw(false);
-        if (!Engine.start(context)) {
+        // WebView2 itself starts when a view first has a place in a window (or
+        // CookieManager is used): an app that only constructs a WebView (Markor
+        // does, in Application.onCreate) never loads WebView2 into its process
+        // and keeps its one-process job.
+        if (!Engine.available()) {
             becameUnavailable();
         }
         if (javaScriptInterfaces != null) {
@@ -262,6 +266,10 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
             return;
         }
         if (window == null || window[0] == 0) {
+            return;
+        }
+        if (!created && !Engine.start(context)) {
+            becameUnavailable();
             return;
         }
         int[] location = new int[2];

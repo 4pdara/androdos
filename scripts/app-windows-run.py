@@ -150,21 +150,13 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode='cpu'
     except RuntimeError as error:
         record['gpu']['passed']=False;record['gpu']['error']=str(error)
     image_expected=(Path(runtime)/'boot/boot-image.sha256').is_file()
-    # WebView (art/framework/WEBVIEW-HOST.md): an app that does not use it keeps
-    # the one-process job; one that does (uses_webview in the lock) had its job
-    # widened only for the verified WebView2 runtime.
+    # WebView (art/framework/WEBVIEW-HOST.md): WebView2 starts only when a
+    # WebView is shown (or CookieManager is used). None of the pinned apps
+    # shows one (Markor constructs one in Application.onCreate), so every run
+    # keeps the one-process job.
     record['webview']=(proof or {}).get('webview')
     try:
-        w=record['webview']
-        if app.get('uses_webview') and isinstance(w,dict) and w.get('runtime_status')=='ok':
-            # A usable runtime: the job widened for WebView2 alone, every admitted
-            # process in the app's AppContainer, nothing killed.
-            tests.require(w.get('requested') is True and w.get('widened') is True and w.get('job_process_limit')==16 and not w.get('killed')
-                and w.get('allowed_in_app_container')==w.get('allowed_processes'),'%s: WebView job %r'%(name,w))
-            record['webview_ok']=True
-        else:
-            # No WebView in the app, or no usable runtime: one process.
-            tests.require_one_process_job(proof,name);record['webview_ok']=True
+        tests.require_one_process_job(proof,name);record['webview_ok']=True
     except RuntimeError as error:
         record['webview_ok']=False;record['webview_error']=str(error)
     record['passed']=bool(record['webview_ok'] and record['host_calls_ok'] and record['gpu']['passed'] and not record.get('error') and proc.returncode==0 and proof and proof.get('passed') is True and proof.get('app_ran_and_closed') is True

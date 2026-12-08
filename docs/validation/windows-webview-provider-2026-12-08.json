@@ -41,7 +41,7 @@
   "not_proven": [
     "a Windows IME composing in the WebView2 child (typed text arrives as WM_CHAR through Android input and DevTools Input.insertText)",
     "a hardware GPU (WARP on runners) and Windows client editions",
-    "the three windows-2025 GPU-path crashes of the earlier runs are not explained (not seen in this run)",
+    "intermittent GPU-path crashes of the real apps in Skia GL on the RenderThread: 4 of about 60 GPU app runs on this branch (Markor 3, KeePassDroid 1; windows-2025 3, windows-2022 1); none in run 48111831395; not explained",
     "runtime updates while an app runs"
   ],
   "hosts": {
@@ -1666,5 +1666,10 @@
         }
       ]
     }
+  },
+  "later_runs_on_docs_commit_203505c": {
+    "48120633950": "windows-2022 green (WebView gate passed, all apps passed); windows-2025 failed in the framework probe: resource fixture product run 2 counted its click (clicks=2) but its capture after the click equalled the capture before (\"Click not shown\"); CPU path, one-process job, no WebView",
+    "48128340945": "windows-2025 green (WebView gate passed, all apps passed); windows-2022 WebView gate passed, Markor GPU run 1 crashed (call to 0x100000000 in GrGLSLProgramBuilder::emitAndInstallXferProc, Skia GL on the RenderThread)",
+    "48120639897": "compiler and dex2oat: green on both hosts"
   }
 }

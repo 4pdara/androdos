@@ -488,8 +488,11 @@ Pieces:
 
 How it works:
 
-- **One environment per app**, created on the first `WebView` (or the first
-  `CookieManager` call): the runtime folder the engine admitted (passed as
+- **One environment per app**, created when a `WebView` first has a place in
+  an attached window (or on the first `CookieManager` call), not when it is
+  constructed: an app that only constructs a WebView (Markor does, in
+  `Application.onCreate`) never loads WebView2 into its process and keeps
+  its one-process job. The runtime folder the engine admitted (passed as
   `ANDRODOS_WEBVIEW_RUNTIME`, used as WebView2's browser executable folder,
   so the process the app starts is the one the engine checks), the user data
   folder `<dataDir>/app_webview` (`app_webview_<suffix>` with
@@ -587,10 +590,10 @@ How it works:
 - **The end of the app:** after its activities ended and before the VM
   goes, the engine closes every controller and waits (at most 20 s) until
   WebView2's browser process has exited, so cookies and web storage are on
-  disk (`ANDRODOS_WEBVIEW_SHUTDOWN`). An app that made a `WebView` it never
-  showed (no controller was ever asked for; Markor does this) holds nothing
-  in the browser: no wait (`browser_exited=2`), and the engine ends the
-  browser with the app's job.
+  disk (`ANDRODOS_WEBVIEW_SHUTDOWN`). An app that started WebView2 without
+  ever asking for a controller (only `CookieManager`, say) holds nothing in
+  a page: no wait (`browser_exited=2`), and the engine ends the browser with
+  the app's job.
 
 ## The job and the image check
 
@@ -600,21 +603,17 @@ few lines in `run_child` (`engine/src/sandbox.cpp`):
 - Every `run-app` process starts in its job with **one** active process, as
   before. The engine gives it two events (inherited handles: one it may only
   signal, one it may only wait on; `ANDRODOS_WEBVIEW_JOB`).
-- The provider signals the first when the app creates its first WebView
-  environment. Only then, and only if the engine admitted a runtime, the
+- The provider signals the first when the app starts its WebView2
+  environment (a WebView shown, or CookieManager used). Only then, and only if the engine admitted a runtime, the
   engine raises the job's limit to **16** active processes (the app and
   WebView2's browser, GPU, network, storage, crashpad and renderer processes;
   the spike saw 8 WebView2 processes for one page) and answers. An app that
   never uses WebView keeps one process for its whole run; the run's proof
   says so (`webview.requested=false`, `widened=false`,
   `job_process_limit=1`), and the existing gates require it for the resource
-  fixture and the real apps (`require_one_process_job`). Of the three real
-  apps, Markor constructs a `WebView` (marked `uses_webview` in
-  `art/framework/app-probes.lock.json`): with a usable runtime its job widens
-  for WebView2 alone (limit 16, every admitted process in its AppContainer,
-  nothing killed, required); without one it keeps one process (required).
-  KeePassDroid and MetroVault never reach `WebViewFactory` and keep one
-  process on both hosts (required).
+  fixture and all three real apps (`require_one_process_job`). Markor
+  constructs a `WebView` and never shows it, so it reaches the provider but
+  not WebView2; KeePassDroid and MetroVault never reach `WebViewFactory`.
 - From the start, the engine reads the job's completion port. Every process
   that joins the job other than the app itself (`JOB_OBJECT_MSG_NEW_PROCESS`)
   is inspected: its image must be the very `msedgewebview2.exe` the engine
@@ -695,7 +694,11 @@ engine's detection (`ANDRODOS_WEBVIEW_TEST=no-runtime`, exact value only).
 Run 48111831395 (all nine probes, commit f1b0213) passed on windows-2022
 (Windows Server 2022 20348, image 20261129.381.1) and windows-2025 (Windows
 Server 2025 26100, image 20261129.326.1); run 48111836503 (compiler and
-dex2oat) passed on both. Every number below was read from the two hosts'
+dex2oat) passed on both. On the docs commit 203505c the WebView gate
+passed again on both hosts (48120633950 windows-2022 and 48128340945
+windows-2025, both fully green on that host; compiler 48120639897 green),
+while each run failed once on the other host for reasons described at the
+end of this section. Every number below was read from the two hosts'
 `windows-webview-results/report.json` and run logs and
 `windows-app-results/report.json`;
 `docs/validation/windows-webview-provider-2026-12-08.json` keeps them.
@@ -759,20 +762,29 @@ starts (`allowed_processes=0`), shutdown does not wait
 (`browser_exited=2`), nothing is killed. All 6 Markor runs passed on each
 host (the 2022 runs after the runtime update).
 
-**Observed and not explained: three GPU-path crashes on windows-2025** in
-the two runs before 48111831395 (48090949714: Markor GPU run 1, heap
-corruption detected in `GrProcessor::operator delete` during
-`GrDrawingManager::flush`; 48102494396: Markor GPU run 2, a call to
-0x100000000 in `GrGLSLProgramBuilder::emitAndInstallXferProc`, and
-KeePassDroid GPU run 3, a call to 0 in `gen_key` under
-`GrGLGpu::ProgramCache::findOrCreateProgram`). All are in Skia's GL backend
-on HWUI's RenderThread; KeePassDroid never reaches `WebViewFactory`, and
-none happened on windows-2022 (21 GPU app runs over the three runs) or in
-48111831395 on windows-2025 (7 GPU app runs). The one earlier run with GPU app runs on the
-base branch (48033812453) had none. A full page heap run (48111895732)
-could not reach the apps: under page heap the framework probe's GPU window
-host exhausts its 512 MiB job memory (`std::bad_alloc` in the presenter
-thread). Not fixed; to be watched.
+**Observed and not explained: intermittent GPU-path crashes of the real
+apps.** Four GPU app runs out of about 60 on this branch ended in Skia's GL
+backend on HWUI's RenderThread:
+48090949714 windows-2025 Markor GPU run 1 (heap corruption detected in
+`GrProcessor::operator delete` during `GrDrawingManager::flush`);
+48102494396 windows-2025 Markor GPU run 2 (a call to 0x100000000 in
+`GrGLSLProgramBuilder::emitAndInstallXferProc`) and KeePassDroid GPU run 3
+(a call to 0 in `gen_key` under `GrGLGpu::ProgramCache::findOrCreateProgram`);
+48128340945 windows-2022 Markor GPU run 1 (the same signature as the
+second). Three are Markor, whose process holds a WebView2 environment it
+never shows; one is KeePassDroid, which never reaches `WebViewFactory`. CPU
+runs never crashed. The one earlier run with GPU app runs on the base
+branch (48033812453) had none, so whether the base has the same rate is not
+known. A full page heap run (48111895732) could not reach the apps: under
+page heap the framework probe's GPU window host exhausts its 512 MiB job
+memory (`std::bad_alloc` in the presenter thread). Not fixed; an open item
+before merge.
+
+Also seen once on the docs commit (48120633950, windows-2025): the existing
+resource fixture's product run 2 counted its click (`clicks=2`) but its
+capture after the click equalled the one before ("Click not shown"); CPU
+path, no WebView in that process (one-process job). Not reproduced in
+48128340945.
 
 ## Known gaps (milestone 2)
 

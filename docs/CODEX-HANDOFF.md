@@ -104,7 +104,7 @@ approved this rule:
 
 ## Owner decisions and state — later on 5 December 2026
 
-- **WebView milestones 1 and 2 (draft for merge; branch -webview2, head after the docs commit;
+- **WebView milestones 1 and 2 (draft for merge; branch -webview2;
   runs 48111831395 all nine probes and 48111836503 compiler at f1b0213, both hosts green;
   `art/framework/WEBVIEW-HOST.md`, `docs/validation/windows-webview-provider-2026-12-08.json`).**
   Provider (b) over Microsoft Edge WebView2 as the owner decided. Milestone 1:
@@ -128,10 +128,13 @@ approved this rule:
   windows-2022's 131 runtime with Microsoft's signed bootstrapper. 6 JNI
   natives added (all MAKE_JNI_*). Markor constructs a WebView in
   ApplicationObject.onCreate (marked `uses_webview`; job widens, no WebView2
-  process starts); KeePassDroid and MetroVault keep one process. Watch: three
-  windows-2025 GPU-path crashes in Skia (RenderThread) in the two runs before,
-  one of them KeePassDroid's (no WebView), not seen in 48111831395 and not
-  explained; known gaps listed in the design note.
+  process starts); KeePassDroid and MetroVault keep one process. Docs commit
+  203505c: 48120633950 (2022 green) and 48128340945 (2025 green), compiler
+  48120639897 green. Open before merge: four intermittent GPU-path crashes
+  in Skia (RenderThread) in about 60 GPU app runs (three Markor, one
+  KeePassDroid, which has no WebView; 2025 and 2022), not explained; and one
+  "Click not shown" of the resource fixture's product run on 2025
+  (48120633950). Known gaps listed in the design note.
 - **WebView milestone 0 (merged; spike evidence checked by the reviewer from both hosts, owner decision pending): architecture and AppContainer
   spike** (branch -webview; runs 48039918719 at affce34 and 48041285406 at
   e381aa4, both hosts green; `art/framework/WEBVIEW-HOST.md`,

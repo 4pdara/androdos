@@ -15,7 +15,6 @@
       "bytes": 11849016,
       "sha256": "c29412e02d03e4f0511746a1bcef48c6b73fc1f70c1024fbf04903b0b3f4c485",
       "native_libraries": [],
-      "uses_webview": true,
       "runs": [
         {
           "scenario": [
