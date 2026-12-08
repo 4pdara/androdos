@@ -87,8 +87,12 @@ void sink(void*,const AdwMessage* event) {
         std::fprintf(stderr,"ANDRODOS_WEBVIEW_TEST %s\n",narrow(event->s1).c_str());std::fflush(stderr);
     }
     if(!java_open.load() || !vm || !native_class || !on_event)return;
+    // A thread already attached (an event raised while this thread is inside
+    // Java) keeps its attachment: detaching it here would pull the VM's
+    // thread out from under the caller.
     JNIEnv* env=nullptr;JavaVMAttachArgs args{JNI_VERSION_1_6,const_cast<char*>("AndroDosWebView2"),nullptr};
-    if(vm->AttachCurrentThreadAsDaemon(&env,&args)!=JNI_OK || !env)return;
+    const bool attached=vm->GetEnv(reinterpret_cast<void**>(&env),JNI_VERSION_1_6)==JNI_OK && env;
+    if(!attached && (vm->AttachCurrentThreadAsDaemon(&env,&args)!=JNI_OK || !env))return;
     jstring s1=java_string(env,event->s1),s2=java_string(env,event->s2),s3=java_string(env,event->s3);
     jintArray ints=nullptr;jbyteArray bytes=nullptr;
     if(event->ints && event->int_count>0) {
@@ -105,7 +109,7 @@ void sink(void*,const AdwMessage* event) {
     if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();}
     for(jobject local:{static_cast<jobject>(s1),static_cast<jobject>(s2),static_cast<jobject>(s3),static_cast<jobject>(ints),static_cast<jobject>(bytes)})
         if(local)env->DeleteLocalRef(local);
-    vm->DetachCurrentThread();
+    if(!attached)vm->DetachCurrentThread();
 }
 
 // ------------------------------------------------ Java -> bridge commands

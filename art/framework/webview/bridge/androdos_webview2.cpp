@@ -309,6 +309,7 @@ std::wstring g_runtime, g_user_data, g_package, g_language;
 Com<ICoreWebView2Environment> g_environment;
 bool g_environment_creating = false, g_environment_failed = false, g_shutting_down = false;
 std::atomic<bool> g_browser_exited{false};
+int g_controllers_requested = 0;  // controllers asked of the environment (window thread)
 std::vector<Owned> g_waiting;  // view creations before the environment exists
 std::map<int32_t, std::unique_ptr<View>> g_views;
 std::map<int64_t, PendingRequest> g_requests;
@@ -777,6 +778,7 @@ void create_view(const AdwMessage& m) {
         });
     const HRESULT hr = g_environment->CreateCoreWebView2Controller(view.host, handler);
     handler->Release();
+    if (SUCCEEDED(hr)) ++g_controllers_requested;
     if (FAILED(hr)) {
         view.creating = false;
         emit(view.id, ADW_EVENT_CREATED, 0, nullptr, nullptr, nullptr, {static_cast<int32_t>(hr)});
@@ -977,17 +979,24 @@ void shutdown(const AdwMessage& m) {
     g_requests.clear();
     g_cookie_manager.reset();
     const double started = now_ms();
-    bool exited = !g_environment;
-    if (g_environment) {
+    // browser_exited: 1 the browser process exited, 0 it did not in time,
+    // 2 no controller was ever asked for (an app that made a WebView it
+    // never showed): nothing of the app's is in the browser, and it lives
+    // as long as the environment, so nothing to wait for; the engine ends it
+    // with the app's job.
+    int exited = g_environment ? 0 : 1;
+    if (g_environment && g_controllers_requested == 0) {
+        exited = 2;
+    } else if (g_environment) {
         // Cookies and storage are on disk once the browser process is gone.
-        exited = false;
         pump_until([] { return g_browser_exited.load(); }, timeout);
-        exited = g_browser_exited.load();
+        exited = g_browser_exited.load() ? 1 : 0;
     }
     g_environment.reset();
     if (g_service_window) { DestroyWindow(g_service_window); g_service_window = nullptr; }
-    log_line(std::string("shutdown browser_exited=") + (exited ? "1" : "0") + " ms=" + std::to_string(static_cast<long long>(now_ms() - started)));
-    emit(0, ADW_EVENT_SHUTDOWN, 0, nullptr, nullptr, nullptr, {exited ? 1 : 0, static_cast<int32_t>(now_ms() - started)});
+    log_line("shutdown browser_exited=" + std::to_string(exited) + " controllers=" + std::to_string(g_controllers_requested) +
+             " ms=" + std::to_string(static_cast<long long>(now_ms() - started)));
+    emit(0, ADW_EVENT_SHUTDOWN, 0, nullptr, nullptr, nullptr, {exited, static_cast<int32_t>(now_ms() - started)});
 }
 
 // ------------------------------------------------------- engine job test
@@ -998,30 +1007,44 @@ void report_test(std::wstring text) {
     emit(0, ADW_EVENT_TEST, 0, &text);
 }
 void test_spawn() {
+    // cmd.exe first; where the AppContainer may not run it (windows-2025
+    // answers ERROR_ACCESS_DENIED), the app's own image, which it can run.
+    // Suspended: the child does nothing on its own; only the engine ends it.
     wchar_t system[MAX_PATH]{};
     GetSystemDirectoryW(system, MAX_PATH);
-    const std::wstring exe = std::wstring(system) + L"\\cmd.exe";
-    std::wstring command = L"\"" + exe + L"\" /d /c ping -n 30 127.0.0.1";
-    STARTUPINFOW startup{};
-    startup.cb = sizeof(startup);
+    wchar_t self[MAX_PATH]{};
+    GetModuleFileNameW(nullptr, self, MAX_PATH);
+    const std::wstring images[2] = {std::wstring(system) + L"\\cmd.exe", self};
+    std::wstring exe, refused;
     PROCESS_INFORMATION info{};
     const double started = now_ms();
-    if (!CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &startup, &info)) {
-        report_test(L"spawned=0 error=" + std::to_wstring(GetLastError()));
+    for (const auto& image : images) {
+        std::wstring command = L"\"" + image + L"\" /d /c ping -n 30 127.0.0.1";
+        STARTUPINFOW startup{};
+        startup.cb = sizeof(startup);
+        if (CreateProcessW(image.c_str(), command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW | CREATE_SUSPENDED, nullptr, nullptr, &startup, &info)) {
+            exe = image;
+            break;
+        }
+        refused += (refused.empty() ? L"" : L",") + std::to_wstring(GetLastError());
+    }
+    if (exe.empty()) {
+        report_test(L"spawned=0 error=" + refused);
         return;
     }
     CloseHandle(info.hThread);
     HWND target = g_message_window;
     const DWORD pid = info.dwProcessId;
     HANDLE process = info.hProcess;
-    std::thread([target, pid, process, started, exe] {
+    std::thread([target, pid, process, started, exe, refused] {
         const DWORD wait = WaitForSingleObject(process, 20000);
         DWORD code = 0;
         GetExitCodeProcess(process, &code);
         CloseHandle(process);
-        wchar_t line[512];
-        swprintf_s(line, L"spawned=1 image=%s pid=%lu ended=%d exit=0x%08lx ms=%lld", exe.c_str(), static_cast<unsigned long>(pid),
-                   wait == WAIT_OBJECT_0 ? 1 : 0, static_cast<unsigned long>(code), static_cast<long long>(now_ms() - started));
+        wchar_t line[2048];
+        swprintf_s(line, L"spawned=1 pid=%lu ended=%d exit=0x%08lx ms=%lld refused=%s image=%s", static_cast<unsigned long>(pid),
+                   wait == WAIT_OBJECT_0 ? 1 : 0, static_cast<unsigned long>(code), static_cast<long long>(now_ms() - started),
+                   refused.empty() ? L"none" : refused.c_str(), exe.c_str());
         auto* text = new std::wstring(line);
         if (!target || !PostMessageW(target, kTestDone, 0, reinterpret_cast<LPARAM>(text))) delete text;
     }).detach();

@@ -101,6 +101,9 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
     private static final String FILES = Engine.ORIGIN + "file/";
     private static final String BRIDGE = Engine.ORIGIN + "__androdos_bridge__/";
     private static final long DOM_STORAGE_SCRIPT = -1;
+    /** Without DOM storage, Android's window.localStorage and sessionStorage are null. */
+    private static final String NO_DOM_STORAGE = "(function(){try{Object.defineProperty(window,'localStorage',{value:null,configurable:true});"
+            + "Object.defineProperty(window,'sessionStorage',{value:null,configurable:true});}catch(e){}})();";
 
     private final WebView webView;
     private final WebView.PrivateAccess access;
@@ -179,15 +182,15 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
                 new int[] {settings.javaScript() ? 1 : 0, 1, zoom ? 1 : 0}, null);
         boolean storage = settings.domStorage();
         synchronized (this) {
-            if (storage == !domScriptAdded) {
+            // Before the controller exists only the state at creation counts
+            // (updateBounds): an add and its removal both queued would race
+            // the first navigation, which could keep the script.
+            if (!created || storage == !domScriptAdded) {
                 return;
             }
             domScriptAdded = !storage;
         }
-        // Without DOM storage, Android's window.localStorage and sessionStorage are null.
-        send(WebView2Native.OP_DOCUMENT_SCRIPT, DOM_STORAGE_SCRIPT, storage ? null
-                : "(function(){try{Object.defineProperty(window,'localStorage',{value:null,configurable:true});"
-                + "Object.defineProperty(window,'sessionStorage',{value:null,configurable:true});}catch(e){}})();", null, null, null, null);
+        send(WebView2Native.OP_DOCUMENT_SCRIPT, DOM_STORAGE_SCRIPT, storage ? null : NO_DOM_STORAGE, null, null, null, null);
     }
 
     private void clientChanged() {
@@ -271,6 +274,7 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
         int[] g = {location[0] + ox, location[1] + oy, webView.getWidth(), webView.getHeight(),
             visible.left + ox, visible.top + oy, visible.right + ox, visible.bottom + oy, shown ? 1 : 0};
         List<Object[]> flush = null;
+        boolean storage = settings.domStorage();
         synchronized (this) {
             if (!created) {
                 created = true;
@@ -278,8 +282,13 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
                 queued.clear();
                 geometry = g;
                 System.err.println("ANDRODOS_WEBVIEW_VIEW id=" + id + " create window=0x" + Long.toHexString(window[0])
-                        + " geometry=" + Arrays.toString(g));
+                        + " geometry=" + Arrays.toString(g) + " dom_storage=" + storage);
                 WebView2Native.command(id, WebView2Native.OP_CREATE, 0, null, null, null, g, null, window[0]);
+                // DOM storage as set when the controller is created, before any queued navigation.
+                domScriptAdded = !storage;
+                if (!storage) {
+                    WebView2Native.command(id, WebView2Native.OP_DOCUMENT_SCRIPT, DOM_STORAGE_SCRIPT, NO_DOM_STORAGE, null, null, null, null, 0);
+                }
             } else if (!Arrays.equals(g, geometry)) {
                 geometry = g;
                 WebView2Native.command(id, WebView2Native.OP_BOUNDS, 0, null, null, null, g, null, window[0]);

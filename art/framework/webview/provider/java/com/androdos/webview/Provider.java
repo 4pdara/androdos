@@ -56,9 +56,10 @@ public final class Provider implements WebViewFactoryProvider {
         Engine.init(application);
         StringBuilder caller = new StringBuilder();
         StackTraceElement[] stack = new Throwable().getStackTrace();
-        for (int i = 1; i < stack.length && i < 16; i++) {
+        // Frames joined by " <- " (a method name such as <init> holds '<').
+        for (int i = 1; i < stack.length && i < 40; i++) {
             if (caller.length() > 0) {
-                caller.append('<');
+                caller.append(" <- ");
             }
             caller.append(stack[i].getClassName()).append('.').append(stack[i].getMethodName());
         }

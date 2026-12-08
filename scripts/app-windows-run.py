@@ -155,8 +155,16 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode='cpu'
     # widened only for the verified WebView2 runtime.
     record['webview']=(proof or {}).get('webview')
     try:
-        if app.get('uses_webview'):record['webview_ok']=bool(record['webview'] and record['webview'].get('widened') is True and not record['webview'].get('killed'))
-        else:tests.require_one_process_job(proof,name);record['webview_ok']=True
+        w=record['webview']
+        if app.get('uses_webview') and isinstance(w,dict) and w.get('runtime_status')=='ok':
+            # A usable runtime: the job widened for WebView2 alone, every admitted
+            # process in the app's AppContainer, nothing killed.
+            tests.require(w.get('requested') is True and w.get('widened') is True and w.get('job_process_limit')==16 and not w.get('killed')
+                and w.get('allowed_in_app_container')==w.get('allowed_processes'),'%s: WebView job %r'%(name,w))
+            record['webview_ok']=True
+        else:
+            # No WebView in the app, or no usable runtime: one process.
+            tests.require_one_process_job(proof,name);record['webview_ok']=True
     except RuntimeError as error:
         record['webview_ok']=False;record['webview_error']=str(error)
     record['passed']=bool(record['webview_ok'] and record['host_calls_ok'] and record['gpu']['passed'] and not record.get('error') and proc.returncode==0 and proof and proof.get('passed') is True and proof.get('app_ran_and_closed') is True

@@ -84,9 +84,27 @@ def runtime_facts():
 
 
 def authenticode(path):
-    return subprocess.run(['powershell', '-NoProfile', '-Command',
-                           "$s = Get-AuthenticodeSignature -LiteralPath '%s'; \"$($s.Status)|$($s.SignerCertificate.Subject)\"" % path],
-                          capture_output=True, text=True, timeout=120).stdout.strip()
+    """'Status|Signer subject' from Get-AuthenticodeSignature. PowerShell 7
+    first: Windows PowerShell started from a PowerShell 7 step inherits its
+    PSModulePath and may fail to load Microsoft.PowerShell.Security (the
+    windows-2022 image answered '|'), so it runs without that variable. What
+    each one answered is kept when none gives a status."""
+    script = "$s = Get-AuthenticodeSignature -LiteralPath '%s'; \"$($s.Status)|$($s.SignerCertificate.Subject)\"" % path
+    answers = []
+    for shell in ('pwsh', 'powershell'):
+        env = dict(os.environ)
+        if shell == 'powershell':
+            env.pop('PSModulePath', None)
+        try:
+            result = subprocess.run([shell, '-NoProfile', '-NonInteractive', '-Command', script], capture_output=True, text=True, timeout=120, env=env)
+        except (OSError, subprocess.SubprocessError) as error:
+            answers.append('%s: %s' % (shell, error))
+            continue
+        out = result.stdout.strip()
+        if out and not out.startswith('|'):
+            return out
+        answers.append('%s: %r %s' % (shell, out, ' '.join(result.stderr.split())[:400]))
+    return 'no status: ' + ' ; '.join(answers)
 
 
 def update_runtime(work):
@@ -367,10 +385,11 @@ def webview_checks(record, number, runtime_version, failures):
         check(' entry=com.android.webview.chromium.WebViewChromiumFactoryProviderForT ' in c and ' delegate=android.webkit.WebViewDelegate ' in c
               and ' package=com.androdos.webview@1 ' in c and ' multiprocess=true ' in c, 'provider entry: %s' % c)
         check(re.search(r' resources=\[package_id=0x[0-9a-f]+ name=AndroDos WebView\] ', c) is not None, 'provider resources not in the app\'s AssetManager: %s' % c)
-        chain = c.split(' caller=', 1)[1].split('<') if ' caller=' in c else []
+        chain = c.split(' caller=', 1)[1].split(' <- ') if ' caller=' in c else []
         check(subsequence(chain, ['com.android.webview.chromium.WebViewChromiumFactoryProviderForT.create', 'java.lang.reflect.Method.invoke',
                                   'android.webkit.WebViewFactory.getProvider', 'android.webkit.WebView.getFactory',
-                                  'android.webkit.WebView.ensureProviderCreated', 'android.webkit.WebView.<init>']),
+                                  'android.webkit.WebView.ensureProviderCreated', 'android.webkit.WebView.<init>',
+                                  'com.androdos.webviewfixture.WebViewActivity.onCreate']),
               'create was not reached through the original WebViewFactory: %r' % chain)
     check(subsequence(record['host_calls'], ['package.hasSystemFeature android.software.webview -> true',
                                              'webviewupdate.waitForAndGetProvider -> com.androdos.webview status=success',
@@ -388,11 +407,22 @@ def webview_checks(record, number, runtime_version, failures):
     shutdown = [l for l in lines if l.startswith('ANDRODOS_WEBVIEW_SHUTDOWN ')]
     check(shutdown and shutdown[-1].startswith('ANDRODOS_WEBVIEW_SHUTDOWN completed=1 browser_exited=1'), 'WebView2 did not close before the app ended: %r' % shutdown)
     if record.get('test') == 'spawn-foreign':
+        # The app starts a child that is not WebView2 (cmd.exe, or where the
+        # AppContainer may not run cmd.exe, the app's own image, suspended):
+        # the engine ends it with its exit code and records it.
         spawned = [l for l in lines if l.startswith('ANDRODOS_WEBVIEW_TEST spawned=')]
-        check(spawned and 'spawned=1' in spawned[0] and 'cmd.exe' in spawned[0].lower() and 'ended=1' in spawned[0] and 'exit=0x4144574b' in spawned[0],
-              'the foreign child was not ended by the engine: %r' % spawned)
-        killed = [k for k in w.get('killed', []) if str(k.get('image', '')).lower().endswith('\\cmd.exe')]
-        check(killed and any(l.startswith('ANDRODOS_WEBVIEW_JOB killed pid=%d ' % killed[0]['pid']) for l in lines), 'engine kill not recorded: %r' % w.get('killed'))
+        spawn = re.match(r'ANDRODOS_WEBVIEW_TEST spawned=1 pid=(\d+) ended=1 exit=0x4144574b ms=\d+ refused=\S+ image=(.+)$', spawned[0]) if spawned else None
+        check(spawn is not None, 'the foreign child was not ended by the engine: %r' % spawned)
+        if spawn:
+            image = spawn.group(2).strip()
+            base = image.replace('/', '\\').rsplit('\\', 1)[-1].lower()
+            check(base in ('cmd.exe', 'androdos.engine.exe'), 'foreign child image %r' % image)
+            killed = [k for k in w.get('killed', []) if k.get('pid') == int(spawn.group(1))]
+            check(len(killed) == 1 and str(killed[0].get('image', '')).lower().endswith('\\' + base)
+                  and any(l.startswith('ANDRODOS_WEBVIEW_JOB killed pid=%s ' % spawn.group(1)) and 'reason=not-webview2' in l for l in lines),
+                  'engine kill of pid %s not recorded: %r' % (spawn.group(1), w.get('killed')))
+            check(all(not str(k.get('image', '')).lower().endswith('\\msedgewebview2.exe') for k in w.get('killed', [])),
+                  'the engine killed a WebView2 process: %r' % w.get('killed'))
     else:
         check(not w.get('killed'), 'unexpected kills: %r' % w.get('killed'))
     # Milestone 2: the page, its scripts and the app's clients.
