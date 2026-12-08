@@ -1,0 +1,157 @@
+"""Runs the owner's scripts from the assembled owner test bundle exactly as the
+owner does: Windows PowerShell 5.1 (powershell.exe, not pwsh), -ExecutionPolicy
+Bypass -File, from a copy of the bundle in a fresh directory whose path has a
+space and Hebrew letters. Until 2026-12-08 these scripts never ran in CI, and
+owner-gpu-auto.ps1 never found its window on the owner's PC.
+
+Requires for every run of owner-gpu-auto.ps1 (two apps, automatic and CPU
+selection): the app window was found (among the windows of the engine's own
+processes), the run ended by itself with exit 0 after the script closed it,
+and the report holds frame_stats and the engine's proof fields (CPU time,
+memory). The GPU diagnosis (-Diagnose, and the one embedded in the report)
+must list the adapters and the ANGLE display attempts outside and inside the
+AppContainer, with WARP initialized on both sides.
+
+Runs owner-reboot-test.ps1 before and after (with -AutoClick: CI cannot click
+or restart): both runs find their window and exit 0, the count grows by one
+and the app profile is the same. Only `restarted` (a real Windows restart)
+cannot hold in CI.
+
+Every report and log the owner would send must hold no user name, computer
+name, user profile path or data root path."""
+import argparse,ctypes,json,os,platform,re,shutil,subprocess,sys,time
+from pathlib import Path
+
+def require(ok,message):
+    if not ok:raise RuntimeError(message)
+
+def short_path(path):
+    buffer=ctypes.create_unicode_buffer(32768)
+    n=ctypes.windll.kernel32.GetShortPathNameW(str(path),buffer,32768)
+    return buffer.value if 0<n<32768 else str(path)
+
+def private_strings():
+    """Strings that identify this user or machine, in every spelling a log could use."""
+    values=set()
+    for name in ('USERNAME','COMPUTERNAME'):
+        v=os.environ.get(name)
+        if v and len(v)>=3:values.add(v)
+    for name in ('USERPROFILE','LOCALAPPDATA','APPDATA','TEMP'):
+        v=os.environ.get(name)
+        if not v:continue
+        for form in {v,short_path(v)}:
+            values.add(form);values.add(form.replace('\\','/'))
+            if len(form)>2 and form[1]==':':values.add(form[2:]);values.add(form[2:].replace('\\','/'))
+    return sorted(values,key=len,reverse=True)
+
+def leaks(text,secrets):
+    low=text.lower()
+    return sorted({s for s in secrets if s.lower() in low})
+
+def powershell(script,args,timeout):
+    command=['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File',str(script)]+args
+    started=time.time()
+    proc=subprocess.run(command,capture_output=True,timeout=timeout,cwd=str(script.parent))
+    out=proc.stdout.decode('utf-8','replace');err=proc.stderr.decode('utf-8','replace')
+    return {'args':args,'exit':proc.returncode,'seconds':round(time.time()-started,1),'stdout_tail':out[-3000:],'stderr_tail':err[-3000:]}
+
+def read_json(path):
+    return json.loads(Path(path).read_text(encoding='utf-8-sig'))
+
+def check_diagnosis(d,what):
+    require(isinstance(d,dict) and d.get('schema')==1,'%s: no GPU diagnosis: %r'%(what,d))
+    for side in ('outside','inside'):
+        s=d.get(side) or {}
+        require('error' not in s,'%s: the %s diagnosis failed: %r'%(what,side,s))
+        require(s.get('appcontainer') is (side=='inside'),'%s: the %s diagnosis ran in the wrong token: %r'%(what,side,s.get('appcontainer')))
+        require(s.get('adapters'),'%s: no adapter listed %s'%(what,side))
+        require((s.get('angle') or {}).get('load')=='ok','%s: ANGLE did not load %s: %r'%(what,side,s.get('angle')))
+        attempts={a['attempt']:a for a in s.get('attempts',[])}
+        require(attempts.get('warp',{}).get('result')=='ok' and attempts['warp'].get('context')=='ok','%s: WARP did not open %s: %r'%(what,side,attempts.get('warp')))
+        # The LUID request on the Basic Render Driver (CI has no hardware
+        # adapter): the owner's hardware request, which must open the adapter it names.
+        luid=attempts.get('luid') or attempts.get('luid-basic-render')
+        require(luid and luid.get('result')=='ok' and luid.get('luid_match') is True,'%s: the display request by LUID failed %s: %r'%(what,side,luid))
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--bundle',required=True);p.add_argument('--output',required=True)
+    a=p.parse_args();require(platform.system()=='Windows','Windows required')
+    bundle=Path(a.bundle).resolve();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
+    work=Path(os.environ.get('RUNNER_TEMP') or os.environ['TEMP'])/'AndroDos owner bundle שלום'
+    shutil.rmtree(work,ignore_errors=True);shutil.copytree(bundle,work)
+    secrets=private_strings()
+    report={'passed':False,'bundle_files':len([f for f in work.rglob('*') if f.is_file()])}
+    def save():(out/'report.json').write_text(json.dumps(report,indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
+    try:
+        version=subprocess.run(['powershell.exe','-NoProfile','-Command','$PSVersionTable.PSVersion.ToString()'],capture_output=True,text=True,timeout=120)
+        report['windows_powershell']=version.stdout.strip();save()
+        require(report['windows_powershell'].startswith('5.1'),'Windows PowerShell 5.1 required, got %r'%report['windows_powershell'])
+        # 1. The GPU diagnosis alone (-Diagnose).
+        report['diagnose']=powershell(work/'owner-gpu-auto.ps1',['-Diagnose'],600);save()
+        diagnosis_file=work/'owner-gpu-diagnose.json'
+        require(report['diagnose']['exit']==0 and diagnosis_file.is_file(),'owner-gpu-auto.ps1 -Diagnose failed: %r'%report['diagnose'])
+        diagnosis=read_json(diagnosis_file);shutil.copyfile(diagnosis_file,out/'owner-gpu-diagnose.json')
+        check_diagnosis(diagnosis.get('gpu_diagnose'),'-Diagnose')
+        report['diagnosis_summary']={side:[{k:x.get(k) for k in ('attempt','result','adapter','luid_match','context')} for x in diagnosis['gpu_diagnose'][side]['attempts']] for side in ('outside','inside')}
+        save()
+        # 2. The GPU run as the owner runs it (short runs).
+        report['gpu_auto']=powershell(work/'owner-gpu-auto.ps1',['-Seconds','5'],2400);save()
+        report_file=work/'owner-gpu-report.json'
+        require(report_file.is_file(),'owner-gpu-auto.ps1 wrote no report: %r'%report['gpu_auto'])
+        gpu=read_json(report_file);shutil.copyfile(report_file,out/'owner-gpu-report.json')
+        for f in work.glob('gpu-test-*.log'):shutil.copyfile(f,out/f.name)
+        runs=gpu.get('runs') or []
+        report['runs']=[{k:r.get(k) for k in ('app','mode','exit','ended_by_itself','window_found','window_seconds','clicks_sent','close_sent','selection_line','frame_stats','passed','cpu_user_ms','peak_working_set_bytes')} for r in runs]
+        save()
+        require(len(runs)==4 and {(r['app'],r['mode']) for r in runs}=={(x,m) for x in ('com.androdos.resourcefixture','net.gsantner.markor') for m in ('auto','cpu')},'Unexpected runs: %r'%report['runs'])
+        for r in runs:
+            what='%s %s'%(r['app'],r['mode'])
+            require(r.get('window_found') is True and r.get('window_seconds') is not None,'%s: the script did not find the app window'%what)
+            require(r.get('close_sent') is True and r.get('ended_by_itself') is True and r.get('exit')==0,'%s: the run did not end by itself with exit 0: %r'%(what,{k:r.get(k) for k in ('close_sent','ended_by_itself','exit')}))
+            require(r.get('clicks_sent')==(3 if r['app']=='com.androdos.resourcefixture' else 0),'%s: clicks not sent'%what)
+            require(r.get('frame_stats') and re.match(r'ANDRODOS_FRAME_STATS ',r['frame_stats']),'%s: no frame_stats'%what)
+            for k in ('passed','app_ran_and_closed','appcontainer','cpu_user_ms','cpu_kernel_ms','wall_ms','peak_working_set_bytes','peak_memory_bytes'):
+                require(r.get(k) is not None,'%s: proof field %s missing'%(what,k))
+            require(r['passed'] is True and r['app_ran_and_closed'] is True and r['appcontainer']==1,'%s: the engine proof did not pass'%what)
+            s=r.get('selection') or {}
+            if r['mode']=='cpu':require(s.get('select')=='cpu' and s.get('reason')=='forced-cpu','%s: %r'%(what,r.get('selection_line')))
+            else:require(s.get('select')=='cpu' and s.get('reason')=='no-hardware-adapter','%s: CI has no hardware adapter: %r'%(what,r.get('selection_line')))
+            require(not r.get('display_errors'),'%s: display errors on CI: %r'%(what,r.get('display_errors')))
+        check_diagnosis(gpu.get('gpu_diagnose'),'owner-gpu-report.json')
+        # 3. The reboot test's two phases (no restart in CI).
+        state=Path(os.environ['LOCALAPPDATA'])/'AndroDos owner test';shutil.rmtree(state,ignore_errors=True)
+        report['reboot_before']=powershell(work/'owner-reboot-test.ps1',['before','-AutoClick'],900);save()
+        require(report['reboot_before']['exit']==0,'owner-reboot-test.ps1 before failed: %r'%report['reboot_before'])
+        report['reboot_after']=powershell(work/'owner-reboot-test.ps1',['after','-AutoClick'],900);save()
+        reboot_file=work/'owner-reboot-report.json'
+        require(report['reboot_after']['exit']==0 and reboot_file.is_file(),'owner-reboot-test.ps1 after failed: %r'%report['reboot_after'])
+        reboot=read_json(reboot_file);shutil.copyfile(reboot_file,out/'owner-reboot-report.json')
+        for f in work.glob('engine-*.log'):shutil.copyfile(f,out/('reboot-'+f.name))
+        before=reboot['before'];after=reboot['after_run']
+        report['reboot']={'restarted':reboot.get('restarted'),'before_window':before['run'].get('window_found'),'after_window':after.get('window_found'),
+            'clicks_saved_before':before.get('clicks_saved'),'clicks_after_restart':reboot.get('clicks_after_restart'),'clicks_saved_after':reboot.get('clicks_saved_after')}
+        save()
+        require(before['run'].get('window_found') is True and after.get('window_found') is True,'The reboot script did not find the app window')
+        require(before['run']['exit']==0 and after['exit']==0,'A reboot-test run failed')
+        require(before.get('clicks_saved')=='clicks=1' and reboot.get('clicks_after_restart')=='clicks=1' and reboot.get('clicks_saved_after')=='clicks=2','The count did not carry over: %r'%report['reboot'])
+        require(after['proof']['appcontainer']==1 and after['proof']['data_existing'] is True and after['proof']['profile_sid']==before['run']['proof']['profile_sid'],'The reboot test lost the app profile or data')
+        require(reboot.get('restarted') is False and reboot.get('passed') is False,'CI cannot restart: the report must say so')
+        shutil.rmtree(state,ignore_errors=True)
+        # 4. Privacy: what the owner sends holds no user name, computer name or path.
+        found={}
+        for f in sorted(list(work.glob('owner-*.json'))+list(work.glob('gpu-test-*.log'))+list(work.glob('gpu-diagnose.*.log'))+list(work.glob('engine-*.log'))):
+            hit=leaks(f.read_text(encoding='utf-8-sig',errors='replace'),secrets)
+            if hit:found[f.name]=hit
+        report['private_strings_checked']=len(secrets);report['private_strings_found']=found;save()
+        require(not found,'Private data in what the owner sends: %r'%found)
+        report['passed']=True;save()
+        print(json.dumps({k:report[k] for k in ('passed','windows_powershell','runs','reboot','diagnosis_summary')},indent=1,ensure_ascii=False))
+    except Exception as error:
+        report['error']=str(error);save()
+        print(json.dumps(report,indent=1,ensure_ascii=False)[-12000:])
+        raise
+    finally:
+        shutil.rmtree(work,ignore_errors=True)
+
+if __name__=='__main__':main()

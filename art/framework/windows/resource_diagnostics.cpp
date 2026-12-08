@@ -18,8 +18,35 @@ void location(const char* label,uint64_t pc) {
     }
     *cursor++='\n';write(line,cursor);
 }
+// ART's implicit null check (compiled code reads or writes through a null reference;
+// art/runtime/fault_handler.cc NullPointerHandler): a read below the first
+// page from executable code outside every loaded module (region mapped or
+// private), as the boot image's
+// compiled code (mapped from its .oat) or the JIT code cache. ART turns it
+// into a NullPointerException that Java code catches like any other. These
+// are named as what they are and printed on one line. Every other fault keeps
+// the full report below; one that ART does not handle still reaches the
+// engine's fatal record (ANDRODOS_ENGINE_FAULT), so nothing is hidden.
+bool implicit_null_check(EXCEPTION_POINTERS* error,const char*& region) {
+    const auto* record=error->ExceptionRecord;
+    if(record->NumberParameters<2 || record->ExceptionInformation[0]==8 /* execute (DEP) */ || record->ExceptionInformation[1]>=4096)return false;
+    MEMORY_BASIC_INFORMATION memory{};
+    if(VirtualQuery(reinterpret_cast<const void*>(error->ContextRecord->Rip),&memory,sizeof(memory))!=sizeof(memory))return false;
+    const bool executable=memory.Protect==PAGE_EXECUTE_READ || memory.Protect==PAGE_EXECUTE || memory.Protect==PAGE_EXECUTE_READWRITE;
+    if(memory.State!=MEM_COMMIT || !executable || memory.Type==MEM_IMAGE)return false;
+    region=memory.Type==MEM_MAPPED?"mapped":"private";
+    return true;
+}
 LONG CALLBACK observe(EXCEPTION_POINTERS* error) {
     if(error->ExceptionRecord->ExceptionCode!=EXCEPTION_ACCESS_VIOLATION)return EXCEPTION_CONTINUE_SEARCH;
+    const char* region=nullptr;
+    if(implicit_null_check(error,region)) {
+        char line[200]{};char* cursor=append(line,"ANDRODOS_IMPLICIT_NULL_CHECK pc=");cursor=hex(cursor,error->ContextRecord->Rip);
+        cursor=append(cursor," fault_address=");cursor=hex(cursor,error->ExceptionRecord->ExceptionInformation[1]);
+        cursor=append(cursor," region=");cursor=append(cursor,region);cursor=append(cursor," handler=art-null-pointer\n");
+        write(line,cursor);
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
     location("ANDRODOS_RESOURCE_NATIVE_FAULT",error->ContextRecord->Rip);
     const uint64_t values[]={error->ContextRecord->Rcx,error->ContextRecord->Rdx,error->ContextRecord->R8,error->ContextRecord->R9,error->ContextRecord->Rdi,error->ContextRecord->Rsi,error->ContextRecord->Rsp,error->ExceptionRecord->NumberParameters>1?error->ExceptionRecord->ExceptionInformation[1]:0};
     const char* names[]={"rcx","rdx","r8","r9","rdi","rsi","rsp","fault_address"};

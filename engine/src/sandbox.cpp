@@ -601,7 +601,7 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         wchar_t fault[24]{};
         const auto fault_length = GetEnvironmentVariableW(L"ANDRODOS_GPU_TEST", fault, 24);
         const std::wstring fault_value = fault_length > 0 && fault_length < 24 ? std::wstring(fault, fault_length) : std::wstring();
-        if (resources && (fault_value == L"self-check-fail" || fault_value == L"device-lost"))
+        if (resources && (fault_value == L"self-check-fail" || fault_value == L"device-lost" || fault_value == L"luid-candidate"))
             entries.push_back(L"ANDRODOS_GPU_TEST=" + fault_value);
         // A4 (art/windows/NDK-HOST.md): which C library app native code runs over. Unset: the
         // hand-written subset; only the exact values original and subset are forwarded, to app
@@ -1616,6 +1616,100 @@ int native_activity_main(const std::wstring& fixture, const std::wstring& destin
         << ",\"relocations\":" << report.relocations << ",\"symbol_relocations\":" << report.symbol_relocations
         << ",\"api_errors\":" << report.result.resource_errors
         << ",\"profiles_removed\":true,\"workspace_removed\":true,\"passed\":true}\n";
+    return 0;
+}
+// gpu-diagnose RUNTIME (gpu_diagnose.cpp, art/framework/GPU-HOST.md "Owner
+// diagnosis"): the probe in this process (outside), then the same probe in a
+// disposable AppContainer profile over a read-only copy of the engine and of
+// the runtime's ANGLE (inside), where an app's GPU selection runs. One JSON
+// object on stdout; nothing in it names the user, the computer or a path.
+int gpu_diagnose_child(int argc, wchar_t** argv) {
+    const auto sid = process_sid(GetCurrentProcess());
+    if (sid.empty() || sid != option(argc, argv, L"--sid")) throw std::runtime_error("The GPU diagnosis child must run in its AppContainer");
+    std::cout << gpu_diagnose_probe(fs::path(executable_path()).parent_path().wstring()) << "\n";
+    std::cout.flush();
+    return 0;
+}
+int gpu_diagnose(const std::wstring& runtime_input) {
+    const auto source = fs::absolute(runtime_input);
+    for (const auto* name : {L"libEGL.dll", L"libGLESv2.dll"})
+        if (!fs::is_regular_file(source / name)) throw std::runtime_error("The runtime has no ANGLE (libEGL.dll and libGLESv2.dll)");
+    const auto outside = gpu_diagnose_probe(source.wstring());
+    Profile profile;
+    const auto user = user_sid(), sid = sid_text(profile.sid);
+    const auto root = fs::temp_directory_path() / (L"AndroDos gpu diagnose " + random_id());
+    fs::create_directories(root);
+    struct Workspace { fs::path root; ~Workspace() { std::error_code e; fs::remove_all(root, e); } } workspace{root};
+    set_acl(root, user, {sid}, false, true);
+    const auto exe = root / L"AndroDos.Engine.exe";
+    fs::copy_file(executable_path(), exe); set_acl(exe, user, {sid}, false, false);
+    for (const auto* name : {L"libEGL.dll", L"libGLESv2.dll"}) {
+        stage_palette_component(source / name, root / name, "ANGLE", 32 * 1024 * 1024);
+        set_acl(root / name, user, {sid}, false, false);
+    }
+    SECURITY_ATTRIBUTES inheritable{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
+    HANDLE raw_read = nullptr, raw_write = nullptr;
+    require(CreatePipe(&raw_read, &raw_write, &inheritable, 65536) != FALSE, "Create diagnosis pipe");
+    Handle read(raw_read), write(raw_write);
+    require(SetHandleInformation(read.get(), HANDLE_FLAG_INHERIT, 0) != FALSE, "Protect diagnosis pipe");
+    Handle input(CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &inheritable, OPEN_EXISTING, 0, nullptr));
+    require(static_cast<bool>(input), "Open diagnosis stdin");
+    Handle job(CreateJobObjectW(nullptr, nullptr)); require(static_cast<bool>(job), "Create diagnosis job");
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_ACTIVE_PROCESS | JOB_OBJECT_LIMIT_PROCESS_MEMORY;
+    limits.BasicLimitInformation.ActiveProcessLimit = 1;
+    limits.ProcessMemoryLimit = static_cast<SIZE_T>(1024) * 1024 * 1024;
+    require(SetInformationJobObject(job.get(), JobObjectExtendedLimitInformation, &limits, sizeof(limits)) != FALSE, "Set diagnosis job limits");
+    SIZE_T size = 0;
+    InitializeProcThreadAttributeList(nullptr, 2, 0, &size);
+    std::vector<uint8_t> storage(size);
+    auto* attributes = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
+    require(InitializeProcThreadAttributeList(attributes, 2, 0, &size) != FALSE, "Initialize diagnosis attributes");
+    struct AttributeCleanup { LPPROC_THREAD_ATTRIBUTE_LIST value; ~AttributeCleanup() { DeleteProcThreadAttributeList(value); } } cleanup{attributes};
+    std::vector<HANDLE> inherited = {write.get(), input.get()};
+    require(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited.data(), inherited.size() * sizeof(HANDLE), nullptr, nullptr) != FALSE,
+        "Set diagnosis handle list");
+    SECURITY_CAPABILITIES capabilities{}; capabilities.AppContainerSid = profile.sid;
+    require(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, &capabilities, sizeof(capabilities), nullptr, nullptr) != FALSE,
+        "Set diagnosis AppContainer");
+    std::wstring command = quote(exe.wstring()) + L" --internal-gpu-diagnose --sid " + quote(sid);
+    auto env = environment(root, false);
+    STARTUPINFOEXW startup{}; startup.StartupInfo.cb = sizeof(startup);
+    startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    startup.StartupInfo.hStdInput = input.get(); startup.StartupInfo.hStdOutput = write.get(); startup.StartupInfo.hStdError = write.get();
+    startup.lpAttributeList = attributes;
+    PROCESS_INFORMATION info{};
+    require(CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, TRUE,
+        EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
+        env.data(), root.c_str(), &startup.StartupInfo, &info) != FALSE, "Create the diagnosis AppContainer process");
+    Handle process(info.hProcess), thread(info.hThread);
+    write.reset(); input.reset();
+    std::string inside;
+    std::unique_ptr<ReportDrain<262144>> drain;
+    try {
+        require(AssignProcessToJobObject(job.get(), process.get()) != FALSE, "Assign diagnosis job");
+        if (process_sid(process.get()) != sid) throw std::runtime_error("The diagnosis child is not in its AppContainer");
+        drain = std::make_unique<ReportDrain<262144>>(read.get());
+        require(ResumeThread(thread.get()) != DWORD(-1), "Resume diagnosis child");
+        if (WaitForSingleObject(process.get(), 120000) != WAIT_OBJECT_0) throw std::runtime_error("The diagnosis child timed out");
+        drain->finish();
+        DWORD exit_code = 1;
+        if (!GetExitCodeProcess(process.get(), &exit_code)) exit_code = 1;
+        inside.assign(drain->bytes.data(), drain->received);
+        while (!inside.empty() && (inside.back() == '\n' || inside.back() == '\r')) inside.pop_back();
+        // One JSON object, or the child's exit code (its error text is not
+        // copied: it is not checked for paths).
+        if (exit_code != 0 || drain->overflow || inside.empty() || inside.front() != '{' || inside.back() != '}' ||
+            inside.find('\n') != std::string::npos)
+            inside = "{\"error\":\"child-exit-" + std::to_string(exit_code) + "\"}";
+    } catch (...) {
+        TerminateProcess(process.get(), 1); WaitForSingleObject(process.get(), 1000);
+        if (drain) drain->finish();
+        throw;
+    }
+    process.reset(); thread.reset(); job.reset();
+    profile.remove();
+    std::cout << "{\"schema\":1,\"purpose\":\"AndroDos GPU diagnosis\",\"outside\":" << outside << ",\"inside\":" << inside << "}\n";
     return 0;
 }
 }

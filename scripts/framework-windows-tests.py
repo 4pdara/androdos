@@ -857,6 +857,41 @@ def main():
             require(proc.returncode==0 and s['select']=='cpu' and s['reason']=='forced-cpu' and s['adapter']=='none' and not s['skipped'],'ANDRODOS_GPU=0 did not select the CPU: '+s['line'])
             require(not [l for l in proc.stderr.splitlines() if (l.startswith('ANDRODOS_GPU') and not l.startswith('ANDRODOS_GPU_SELECT=')) or l.startswith('ANDRODOS_FRAMEWORK_GPU')],'ANDRODOS_GPU=0 ran GPU code')
             result['gpu_off_selection']=s;save()
+            # The ANGLE attribute values of the GPU path (gpu_select.h) are the
+            # built ANGLE's own (include/EGL/eglext_angle.h). The hardware device
+            # type was written 0x322A until 2026-12-08: ANGLE rejected every
+            # hardware display request (EGL_BAD_ATTRIBUTE), on the owner's Intel
+            # Iris Xe; CI only ever asked for WARP.
+            import re
+            header=Path(a.angle).resolve()/'include/EGL/eglext_angle.h';require(header.is_file(),'The built ANGLE headers are missing')
+            defined={m.group(1):int(m.group(2),16) for m in re.finditer(r'#define\s+(EGL_\w+)\s+0x([0-9A-Fa-f]+)\b',header.read_text())}
+            ours=Path(__file__).resolve().parents[1]/'art/framework/windows/gpu_select.h'
+            values={m.group(1):int(m.group(2),16) for m in re.finditer(r'(kAngle\w+)=0x([0-9A-Fa-f]+)',ours.read_text())}
+            names={'kAnglePlatform':'EGL_PLATFORM_ANGLE_ANGLE','kAnglePlatformType':'EGL_PLATFORM_ANGLE_TYPE_ANGLE','kAnglePlatformTypeD3D11':'EGL_PLATFORM_ANGLE_TYPE_D3D11_ANGLE',
+                'kAngleDeviceType':'EGL_PLATFORM_ANGLE_DEVICE_TYPE_ANGLE','kAngleDeviceTypeHardware':'EGL_PLATFORM_ANGLE_DEVICE_TYPE_HARDWARE_ANGLE',
+                'kAngleDeviceTypeWarp':'EGL_PLATFORM_ANGLE_DEVICE_TYPE_D3D_WARP_ANGLE','kAngleLuidHigh':'EGL_PLATFORM_ANGLE_D3D_LUID_HIGH_ANGLE','kAngleLuidLow':'EGL_PLATFORM_ANGLE_D3D_LUID_LOW_ANGLE'}
+            compared={k:{'ours':hex(values.get(k,-1)),'angle':hex(defined.get(v,-1))} for k,v in names.items()}
+            result['angle_attribute_values']=compared;save()
+            require(all(values.get(k) is not None and values.get(k)==defined.get(v) for k,v in names.items()),'GPU path attribute values differ from ANGLE\'s: %r'%compared)
+            # The owner's code path on a GPU-less host (ANDRODOS_GPU_TEST=luid-candidate):
+            # automatic selection asks ANGLE for a hardware display by LUID (here the
+            # Basic Render Driver's, the only adapter), self-checks it, and then draws
+            # on the CPU (a software adapter is never used automatically).
+            env=dict(os.environ,ANDRODOS_GPU_TEST='luid-candidate');env.pop('ANDRODOS_GPU',None)
+            proc=subprocess.run(args,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=240,env=env)
+            (out/'gpu-luid-candidate.stderr.log').write_text(proc.stderr,encoding='utf-8')
+            s=require_single_selection(proc.stderr,'LUID candidate run')
+            lines=[l for l in proc.stderr.splitlines() if l.startswith(('ANDRODOS_GPU','ANDRODOS_FRAMEWORK_GPU'))]
+            result['gpu_luid_candidate']={'exit':proc.returncode,'selection':s,'lines':lines};save()
+            print(json.dumps({'gpu_luid_candidate':result['gpu_luid_candidate']}),flush=True)
+            require(proc.returncode==0 and json.loads(proc.stdout)['appcontainer']==1,'The LUID candidate run failed or left the AppContainer')
+            require(s['select']=='cpu' and s['reason']=='luid-candidate-checked' and s['test']=='luid-candidate' and s['adapter'].startswith(WARP_ADAPTER) and s['adapter'].endswith(' (test candidate)'),
+                'The hardware display request by LUID did not open and pass the self-check: %s'%s['line'])
+            display=[l for l in lines if l.startswith('ANDRODOS_GPU_DISPLAY=')]
+            require(len(display)==1 and re.fullmatch(r'ANDRODOS_GPU_DISPLAY=attempt=luid luid=0x[0-9a-f]{8}:0x[0-9a-f]{8} luid_match=1',display[0]),'No display opened by LUID: %r'%display)
+            require(any(l.startswith('ANDRODOS_GPU_EGL=d3d11-hardware|') for l in lines) and any(l.startswith('ANDRODOS_GPU_COMPARE=') for l in lines),'The LUID display was not self-checked: %r'%lines)
+            require(not [l for l in lines if l.startswith(('ANDRODOS_GPU_DISPLAY_ERROR','ANDRODOS_GPU_ANGLE_DEBUG','ANDRODOS_GPU_LOAD_ERROR','ANDRODOS_FRAMEWORK_GPU'))],'Unexpected GPU lines in the LUID candidate run: %r'%lines)
+            require('ANDRODOS_GPU_HWUI' not in proc.stderr and 'ANDRODOS_GPU_PRESENTER' not in proc.stderr,'The LUID candidate run drew on the GPU')
         if a.resources_build:
             # A1 steps 3-4 (art/framework/ACTIVITY-HOST.md): the original
             # ActivityThread launches the signed ResourceActivity through the host

@@ -15,6 +15,10 @@ struct Root {
     // directory inside the AppContainer), resolved once like /system. Absent
     // when ANDROID_DATA is not set; Windows ACLs decide every access below it.
     std::wstring data;
+    // The same directory in the canonical handle namespace (long names, as
+    // GetFinalPathNameByHandle gives them), for restore(): a canonical path
+    // below it is the app's /data path, never the host's.
+    std::wstring canonical_data;
     Root() {
         const DWORD count=GetCurrentDirectoryW(0,nullptr);
         if(!count){error=GetLastError();return;}
@@ -52,6 +56,21 @@ struct Root {
                 if(written && written<full)data.assign(absolute.data(),written);
             }
         }
+        if(!data.empty()) {
+            HANDLE directory=CreateFileW(data.c_str(),FILE_READ_ATTRIBUTES,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
+                nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS,nullptr);
+            if(directory!=INVALID_HANDLE_VALUE) {
+                const auto size=GetFinalPathNameByHandleW(directory,nullptr,0,FILE_NAME_NORMALIZED|VOLUME_NAME_NONE);
+                if(size) {
+                    std::vector<wchar_t> name(size+1);
+                    const auto length=GetFinalPathNameByHandleW(directory,name.data(),static_cast<DWORD>(name.size()),FILE_NAME_NORMALIZED|VOLUME_NAME_NONE);
+                    if(length && length<name.size())canonical_data=drive+std::wstring(name.data(),length);
+                }
+                CloseHandle(directory);
+            }
+            while(canonical_data.size()>3 && canonical_data.back()==L'\\')canonical_data.pop_back();
+            while(data.size()>3 && data.back()==L'\\')data.pop_back();
+        }
     }
 };
 inline const Root& root() {static const Root value;return value;}
@@ -69,9 +88,18 @@ inline DWORD translate(std::wstring& path) {
     if(resolved.kind==adr_system_path::Mapping::mapped)path=std::move(resolved.path);
     return ERROR_SUCCESS;
 }
+// A host path below a mount, as the guest names it: /system, the app's
+// emulated storage (/storage/emulated/0, ANDROID_DATA/media/0) and /data.
+// Without this, a canonical path inside the app's data (File.getCanonicalPath,
+// realpath) would name the Windows user's profile.
 inline bool restore(std::wstring& canonical_disk_path) {
     const auto& mount=root();if(mount.error)return false;
     auto resolved=adr_system_path::to_guest(canonical_disk_path,mount.canonical_disk);
+    for(const auto* directory:{&mount.canonical_data,&mount.data}) {
+        if(resolved || directory->empty())continue;
+        resolved=adr_system_path::to_guest_named(canonical_disk_path,*directory+L"\\media\\0",L"/storage/emulated/0");
+        if(!resolved)resolved=adr_system_path::to_guest_named(canonical_disk_path,*directory,L"/data");
+    }
     if(!resolved)return false;
     canonical_disk_path=std::move(*resolved);return true;
 }
