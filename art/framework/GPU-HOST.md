@@ -501,6 +501,97 @@ frame time, CPU time and memory from the engine's proof (no SID, profile or
 path), Windows version, processor, memory size and display adapter names and
 driver versions. No user name, computer name, path or app data.
 
+### Owner PC run on Intel Iris Xe (2026-12-08) and what changed
+
+The owner ran `owner-gpu-auto.ps1` (bundle of run 48133433324) on Windows 11
+Pro 10.0.26300, i7-1260P, one Intel Iris Xe adapter (`VEN_8086&DEV_46A6`,
+driver 31.0.101.4255), Windows PowerShell 5.1. Two defects showed:
+
+1. **The script never found its window.** `FindWindow('AndroDosWindow',
+   $null)` was declared with a .NET `string` title; PowerShell passes `$null`
+   to a string parameter as `""`, so it searched for a window with an empty
+   title. No click and no `WM_CLOSE` were sent, every run was killed after
+   five minutes, and the report had no frame statistics or proof. The script
+   now enumerates the top-level windows of class `AndroDosWindow` and takes
+   only one that belongs to the engine it started or to a process below it
+   (the app's AppContainer process), so a window of another run is never
+   used. `owner-reboot-test.ps1` (which did not look for its window) uses the
+   same lookup, records when the window appeared, and has `-AutoClick` for
+   CI. The scripts had never run in CI: they now do, on both hosts, from the
+   assembled bundle, with Windows PowerShell 5.1 and `-ExecutionPolicy Bypass
+   -File` (`scripts/owner/owner-scripts-ci.py`). Every run must find its
+   window, end by itself with exit 0, and report frame statistics and the
+   engine's proof fields; the reboot script's two phases must carry the count
+   over (only the restart itself cannot happen in CI); nothing the owner
+   sends may hold the user name, the computer name or a profile path.
+2. **No hardware display ever opened.** The log said
+   `ANDRODOS_GPU_SELECT=cpu reason=egl-initialize-failed` for the Iris Xe
+   (feature level 11_1) with no `ANDRODOS_GPU_INITIALIZE_ERROR` line: the
+   display request itself failed. ANGLE's source at the pinned commit
+   (`src/libANGLE/validationEGL.cpp`, `ValidateGetPlatformDisplayCommon`;
+   `include/EGL/eglext_angle.h`) shows why: our value for
+   `EGL_PLATFORM_ANGLE_DEVICE_TYPE_HARDWARE_ANGLE` was `0x322A`; the
+   constant is `0x320A`. ANGLE rejects any other device type with
+   `EGL_BAD_ATTRIBUTE` ("Invalid value for EGL_PLATFORM_ANGLE_DEVICE_TYPE_ANGLE
+   attrib") and `eglGetPlatformDisplayEXT` returns `EGL_NO_DISPLAY`. CI only
+   ever asked for WARP (`0x320B`, correct), and `ANDRODOS_GPU=1` silently
+   fell back to WARP, so the defect never showed. The values now live in
+   `gpu_select.h` and CI compares them with the built ANGLE's header.
+   The rest of the request is as ANGLE wants it (`Renderer11.cpp`,
+   `initializeDXGIAdapter`): the LUID attributes need the D3D11 platform type
+   and a hardware device type (with WARP ANGLE ignores them), at least one
+   half non-zero, and the client extension
+   `EGL_ANGLE_platform_angle_d3d_luid`, which this ANGLE always reports.
+   ANGLE then finds the adapter by `HighPart` (signed) and `LowPart`
+   (unsigned) and creates the device with `D3D_DRIVER_TYPE_UNKNOWN` on it;
+   with no match it takes the first adapter that is not Microsoft's. Passing
+   the LUID as `EGLint` to `eglGetPlatformDisplayEXT` is correct: ANGLE
+   widens each value with its sign and narrows it back to 32 bits, so every
+   LUID survives (the HWUI display uses `eglGetPlatformDisplay` with
+   `EGLAttrib`, also correct).
+
+What else changed:
+
+- **Every display failure on one line**, from `open_display` (self-check,
+  presenter) and HWUI's display:
+  `ANDRODOS_GPU_DISPLAY_ERROR=step=getPlatformDisplay|initialize attempt=luid|default-hardware|warp egl_error=0x.... attributes=[EGL_PLATFORM_ANGLE_TYPE_ANGLE=EGL_PLATFORM_ANGLE_TYPE_D3D11_ANGLE,...] luid=HIGH:LOW libEGL=<file version> libGLESv2=<file version> client=<client EGL_VERSION>`.
+  While a display is opened, ANGLE's own messages arrive through
+  `EGL_KHR_debug` (`eglDebugMessageControlKHR`, supported by chromium/8127)
+  as `ANDRODOS_GPU_ANGLE_DEBUG=type=... command=... error=0x... message=...`
+  (bounded, anything path-like dropped).
+- **Fallback.** A hardware request by LUID that fails is followed by
+  ANGLE's default hardware request (no LUID). `ANDRODOS_GPU_DISPLAY=attempt=luid|default-hardware luid=... luid_match=0|1`
+  says which opened and whether ANGLE's adapter is the chosen one; the
+  presenter and HWUI then make the same request. If ANGLE's adapter is
+  Microsoft's (the Basic Render Driver behind a default request), automatic
+  selection refuses it (`display-not-on-the-chosen-hardware`) and draws on
+  the CPU. The self-check still compares pixels before any GPU is trusted;
+  the deny list and WARP never being chosen automatically are unchanged.
+- **The LUID path in CI** (`ANDRODOS_GPU_TEST=luid-candidate`, component
+  run `gpu-luid-candidate`): where no hardware adapter exists, the Basic
+  Render Driver is the candidate by its LUID with the hardware device type,
+  exactly the owner's request. It must open by LUID (`luid_match=1`), pass
+  the self-check, and the process must still draw on the CPU
+  (`reason=luid-candidate-checked`).
+- **Inside the AppContainer.** The adapter enumeration and the D3D11
+  feature-level probe of `gpu_select.cpp` run in the app process, inside the
+  AppContainer, as ANGLE's device creation does. A failed probe now names
+  its HRESULT (`d3d11-device-failed-0x...`). `load_egl` reports every load
+  failure with its Windows error (`ANDRODOS_GPU_LOAD_ERROR=libGLESv2|libEGL|d3dcompiler_47 <error>`);
+  `d3dcompiler_47.dll` (System32), which ANGLE loads only on first shader
+  compile, is loaded up front so that its failure is named.
+- **Owner diagnosis** (`AndroDos.Engine.exe gpu-diagnose RUNTIME`,
+  `owner-gpu-auto.ps1 -Diagnose`, also embedded in the GPU report): one JSON
+  object with, outside (the engine's process) and inside (a disposable
+  AppContainer over read-only copies of the engine and ANGLE): every DXGI
+  adapter (name, PCI ids, software/remote, LUID) with its D3D11 device
+  creation (HRESULT, feature level); whether `d3dcompiler_47.dll` loads;
+  ANGLE's load result, file versions, client version and the client
+  extensions the path needs; and each display request (the chosen adapter
+  by LUID, ANGLE's default hardware, WARP) with `eglGetPlatformDisplayEXT`
+  and `eglInitialize` errors, the adapter ANGLE opened, an ES 3 context made
+  current, and ANGLE's messages. No user name, computer name or path.
+
 ## What remains
 
 - WebView: `GLFunctorDrawable`/`WebViewFunctorManager` (the host functor

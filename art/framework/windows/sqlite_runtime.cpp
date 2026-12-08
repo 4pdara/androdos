@@ -79,9 +79,11 @@ int register_android_database_SQLiteRawStatement(JNIEnv*);
 // its journal or its WAL, so the Windows VFS gets the host name from this one
 // step; any other name is unchanged and a Windows alias of a mount is refused.
 namespace {
-sqlite3_vfs guest_vfs{};
+// The Windows VFS keeps its own pAppData (its I/O methods read it), so the
+// original is remembered here.
+sqlite3_vfs guest_vfs{};sqlite3_vfs* windows_vfs=nullptr;
 int guest_full_pathname(sqlite3_vfs* vfs,const char* name,int size,char* out) {
-    auto* original=static_cast<sqlite3_vfs*>(vfs->pAppData);
+    (void)vfs;sqlite3_vfs* original=windows_vfs;
     if(!name || (name[0]!='/' && name[0]!='\\'))return original->xFullPathname(original,name,size,out);
     const int wide_size=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,name,-1,nullptr,0);
     if(wide_size<=0)return SQLITE_CANTOPEN;
@@ -101,7 +103,7 @@ bool register_guest_vfs() {
     if(guest_vfs.zName)return true;
     sqlite3_vfs* original=sqlite3_vfs_find(nullptr);
     if(!original || !original->xFullPathname)return false;
-    guest_vfs=*original;guest_vfs.zName="androdos-guest";guest_vfs.pAppData=original;guest_vfs.xFullPathname=guest_full_pathname;
+    windows_vfs=original;guest_vfs=*original;guest_vfs.zName="androdos-guest";guest_vfs.xFullPathname=guest_full_pathname;
     return sqlite3_vfs_register(&guest_vfs,1)==SQLITE_OK;
 }
 }

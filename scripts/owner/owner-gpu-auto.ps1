@@ -126,7 +126,7 @@ if ($Diagnose) {
     $report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $out -Encoding UTF8
     if ($report.gpu_diagnose) {
         foreach ($side in @('outside', 'inside')) {
-            foreach ($a in @($report.gpu_diagnose.$side.angle)) { Write-Host "$side $($a.attempt): $($a.result) $($a.adapter)" }
+            foreach ($a in @($report.gpu_diagnose.$side.attempts)) { Write-Host "$side $($a.attempt): $($a.result) $($a.adapter)" }
         }
     }
     Write-Host 'Done. Send owner-gpu-diagnose.json to Claude.' -ForegroundColor Green

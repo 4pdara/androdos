@@ -1,5 +1,50 @@
 # AndroDos — handoff to Codex
 
+## Owner PC GPU run fixes — 8 December 2026 (draft for merge)
+
+Branch `ccr-c55602af-jrd5ji-ownergpu` (from `ccr-c55602af-jrd5ji`, with main
+at c4ba993 merged). The owner ran `owner-gpu-auto.ps1` from the bundle of run
+48133433324 on an i7-1260P with one Intel Iris Xe (`VEN_8086&DEV_46A6`,
+driver 31.0.101.4255), Windows 11 Pro 10.0.26300, Windows PowerShell 5.1.
+Evidence: `docs/validation/windows-owner-gpu-fixes-2026-12-08.json`.
+- **Window never found.** `FindWindow(class, $null)` got `""` as the title
+  from PowerShell. The owner scripts now enumerate `AndroDosWindow` windows of
+  the engine's own process tree, and run in CI on both hosts from the
+  assembled bundle (Windows PowerShell 5.1, `-ExecutionPolicy Bypass -File`,
+  `scripts/owner/owner-scripts-ci.py`): window found, ended by itself, exit 0,
+  frame statistics and proof in every run; the reboot script's two phases
+  (`-AutoClick`); no private data in anything the owner sends.
+- **No hardware display ever opened** (art/framework/GPU-HOST.md "Owner PC
+  run on Intel Iris Xe"): `EGL_PLATFORM_ANGLE_DEVICE_TYPE_HARDWARE_ANGLE` was
+  written `0x322A`; ANGLE (validationEGL.cpp) rejects it, the value is
+  `0x320A`. CI compares our values with the built ANGLE's header and opens
+  the hardware request by LUID on the Basic Render Driver
+  (`ANDRODOS_GPU_TEST=luid-candidate`). Failures log
+  `ANDRODOS_GPU_DISPLAY_ERROR` (step, EGL error, attributes by name, LUID,
+  ANGLE versions) and ANGLE's own `EGL_KHR_debug` messages; a failed LUID
+  request falls back to ANGLE's default hardware adapter (never a Microsoft
+  one). `gpu-diagnose` / `owner-gpu-auto.ps1 -Diagnose`: adapters, D3D11 and
+  ANGLE displays inside and outside the AppContainer as JSON.
+- **Host paths seen by apps** (art/framework/ACTIVITY-HOST.md "Guest
+  paths"): run-app apps now see `/data/app/<id>/base.apk` and
+  `/data/user/0/<id>`; libbase (ART dex/oat, libziparchive), SQLite and
+  canonical paths resolve the guest mounts. Data in `first/app` moves once.
+  CI requires guest paths (`ANDRODOS_APP_PATHS`) and no stderr line with the
+  user's profile or the data root for the fixture and every real app. Still
+  host-shaped: `user.dir`, `Environment`'s relative directories and the
+  profile environment variables passed to the app process.
+- **Markor's `ANDRODOS_RESOURCE_NATIVE_FAULT`** (pc in the boot image's
+  compiled code, fault address 0, receiver register `rsi` 0, frames
+  `art_quick_invoke_stub` and `ArtMethod::Invoke`): ART's implicit null check
+  in AOT boot-image code (A6 M1), turned into a NullPointerException that Java
+  catches. Such faults (below the first page, from executable memory outside
+  any module) are now one line, `ANDRODOS_IMPLICIT_NULL_CHECK`; every other
+  fault keeps the full report, and an unhandled one still reaches
+  `ANDRODOS_ENGINE_FAULT`.
+- Next for the owner: download `androdos-owner-test-bundle` from the green
+  run, run `owner-gpu-auto.ps1 -Diagnose`, then `owner-gpu-auto.ps1`, and
+  send both JSON files.
+
 ## Owner decision — 5 December 2026: two tracks in parallel
 
 After `docs/STRATEGY-REVIEW-2026-12-05.md`, the owner decided to run **both**:
