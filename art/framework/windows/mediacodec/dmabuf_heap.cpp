@@ -4,8 +4,14 @@
 // (BufferAllocator/BufferAllocator.h): Alloc returns the descriptor of a new
 // zero-filled shareable memory object of the requested size, which the
 // allocator maps with mmap and releases with native_handle_close, as with a
-// kernel dma-buf. Windows: a pagefile-backed section owned by a C runtime
-// descriptor (mapped by win32/mman.cpp). Linux reference: a memfd.
+// kernel dma-buf. Windows: a temporary file of the process's TEMP directory
+// (the app's own under the AppContainer), deleted when its last handle
+// closes, owned by a C runtime descriptor and mapped by win32/mman.cpp. A
+// pagefile-backed section cannot be the descriptor: the C runtime's
+// _open_osfhandle refuses handles that are not files, pipes or devices (it
+// worked under Wine only; Windows answered every allocation with an error,
+// run 48121057079). Marked temporary, its pages stay in the cache.
+// Linux reference: a memfd.
 #include <BufferAllocator/BufferAllocator.h>
 #include <cerrno>
 #include <cstdint>
@@ -25,13 +31,25 @@ int BufferAllocator::Alloc(const std::string& heap_name, size_t len, unsigned in
     if (heap_name != "system" && heap_name != "system-uncached") return -ENOENT;
     if (len == 0) return -EINVAL;
 #ifdef _WIN32
-    const uint64_t size = len;
-    HANDLE section = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE,
-                                        static_cast<DWORD>(size >> 32), static_cast<DWORD>(size), nullptr);
-    if (!section) return -ENOMEM;
-    const int fd = _open_osfhandle(reinterpret_cast<intptr_t>(section), _O_RDWR | _O_BINARY);
+    wchar_t directory[MAX_PATH + 1];
+    wchar_t path[MAX_PATH + 1];
+    const DWORD length = GetTempPathW(MAX_PATH + 1, directory);
+    if (length == 0 || length > MAX_PATH || !GetTempFileNameW(directory, L"c2b", 0, path)) return -EACCES;
+    HANDLE file = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                              OPEN_EXISTING, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        DeleteFileW(path);
+        return -EACCES;
+    }
+    LARGE_INTEGER size;
+    size.QuadPart = static_cast<LONGLONG>(len);
+    if (!SetFilePointerEx(file, size, nullptr, FILE_BEGIN) || !SetEndOfFile(file)) {
+        CloseHandle(file);
+        return -ENOMEM;
+    }
+    const int fd = _open_osfhandle(reinterpret_cast<intptr_t>(file), _O_RDWR | _O_BINARY);
     if (fd < 0) {
-        CloseHandle(section);
+        CloseHandle(file);
         return -EMFILE;
     }
     return fd;

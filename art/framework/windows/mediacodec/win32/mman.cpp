@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 AndroDos contributors
 // mmap/munmap (win32/sys/mman.h) for descriptors of the host dma-buf heap
-// (dmabuf_heap.cpp): views of the section a descriptor owns. A view starts at
+// (dmabuf_heap.cpp): views of a section over the file a descriptor owns (the
+// view keeps the section alive after its handle is closed). A view starts at
 // the allocation granularity, so an offset inside a granule is mapped from
 // the granule's start and the address returned points at the offset; munmap
 // takes that address and unmaps the whole view, as one mmap call made it.
@@ -38,9 +39,15 @@ extern "C" void* mmap(void* address, size_t length, int protection, int flags, i
     }
     const uint64_t start = static_cast<uint64_t>(offset) - static_cast<uint64_t>(offset) % granularity();
     const size_t delta = static_cast<size_t>(static_cast<uint64_t>(offset) - start);
-    const DWORD access = (protection & PROT_WRITE) ? FILE_MAP_WRITE : (protection & PROT_READ) ? FILE_MAP_READ : FILE_MAP_READ;
-    void* view = MapViewOfFile(reinterpret_cast<HANDLE>(handle), access, static_cast<DWORD>(start >> 32),
+    const bool write = (protection & PROT_WRITE) != 0;
+    HANDLE section = CreateFileMappingW(reinterpret_cast<HANDLE>(handle), nullptr, write ? PAGE_READWRITE : PAGE_READONLY, 0, 0, nullptr);
+    if (!section) {
+        errno = GetLastError() == ERROR_INVALID_HANDLE ? EBADF : EACCES;
+        return MAP_FAILED;
+    }
+    void* view = MapViewOfFile(section, write ? FILE_MAP_WRITE : FILE_MAP_READ, static_cast<DWORD>(start >> 32),
                                static_cast<DWORD>(start), length + delta);
+    CloseHandle(section);
     if (!view) {
         errno = GetLastError() == ERROR_INVALID_HANDLE ? EBADF : ENOMEM;
         return MAP_FAILED;
