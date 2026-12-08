@@ -456,7 +456,16 @@ def main():
             # the core's include closure.
             # The media modules are APEX modules on Android (com.android.media,
             # com.android.media.swcodec): Soong defines __ANDROID_APEX__ for them.
-            apex = ['-D__ANDROID_APEX__'] if u['name'].split('/')[0] in APEX_GROUPS or u['name'].startswith(('c2-', 'extractor')) else []
+            # Except C2Store.cpp: libcodec2_vndk is also built for the platform
+            # ("//apex_available:platform"), and that variant is the one used
+            # here. Its APEX variant reads system properties from a static
+            # initializer (_C2BlockPoolCache), which in one Windows image can run
+            # before libbase's property store is constructed (it crashed the
+            # resource provider's DLL initialization, run 48100628784); the
+            # properties it reads (debug.codec2.*, ro.com.android.media.swcodec.ion.*)
+            # are never set on this host, so both variants behave the same.
+            apex = ['-D__ANDROID_APEX__'] if (u['name'].split('/')[0] in APEX_GROUPS or u['name'].startswith(('c2-', 'extractor'))) \
+                and u['name'] != 'codec2/C2Store.cpp' else []
             android = ['-D__ANDROID__'] if u['name'].startswith(ANDROID_GROUPS) else []
             platform = u['name'].split('/')[0] in PLATFORM_GROUPS
             forced = [] if platform else ['-include', str(prelude)]

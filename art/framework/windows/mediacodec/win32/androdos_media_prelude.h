@@ -30,8 +30,12 @@ typedef uint64_t u_int64_t;
 typedef uint32_t id_t;
 typedef uint32_t uid_t;
 typedef uint32_t gid_t;
-// bionic's open() flag; the Windows C runtime has no such distinction.
-#define O_LARGEFILE 0
+// bionic's open() flag. The Windows C runtime has no large-file distinction
+// (its descriptors are 64-bit capable), but it opens files in text mode by
+// default: CR LF folded and Ctrl-Z read as end of file. The one open() of
+// these sources that passes O_LARGEFILE is libdatasource's FileSource, which
+// reads a media file, so the flag stands for _O_BINARY (0x8000) here.
+#define O_LARGEFILE 0x8000
 #ifndef S_IFLNK
 #define S_IFLNK 0120000
 #endif
