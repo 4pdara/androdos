@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- Read back by the provider from the app's AssetManager, where the
+       original WebViewFactory added this package's resources as a shared
+       library (milestone 1). -->
+  <string name="androdos_webview_name">AndroDos WebView</string>
+</resources>

@@ -30,7 +30,10 @@ import java.util.List;
  * package, activity (aliases included), receiver, service and provider infos
  * with the caller's flags (meta-data, URI patterns, ...), intent resolution
  * against the package's own intent filters ({@code IntentFilter.match}) and
- * content provider lookup by authority. Other packages are unknown.
+ * content provider lookup by authority. The one other package is the WebView
+ * provider preinstalled in the runtime's /system ({@link HostWebViewProvider},
+ * art/framework/WEBVIEW-HOST.md); with it the device reports
+ * {@code FEATURE_WEBVIEW}. Other packages are unknown.
  *
  * <p>Every generated {@code ApplicationInfo} carries the paths the engine
  * placed the app at (APK, data directory, UID): the parser's own
@@ -46,12 +49,32 @@ final class HostPackageManager extends IPackageManager.Default {
     private final Binder binder = new Binder(DESCRIPTOR);
     private final PackageParser.Package parsed;
     private final ApplicationInfo placed;
+    private final HostWebViewProvider webview;
 
-    /** {@code placed} is the launcher's ApplicationInfo with the engine's paths and UID. */
-    HostPackageManager(PackageParser.Package parsed, ApplicationInfo placed) {
+    /**
+     * {@code placed} is the launcher's ApplicationInfo with the engine's paths
+     * and UID; {@code webview} the staged WebView provider, or null.
+     */
+    HostPackageManager(PackageParser.Package parsed, ApplicationInfo placed, HostWebViewProvider webview) {
         this.parsed = parsed;
         this.placed = new ApplicationInfo(placed);
+        this.webview = webview;
         binder.attachInterface(this, DESCRIPTOR);
+    }
+
+    private boolean provider(String packageName) {
+        return webview != null && webview.is(packageName);
+    }
+
+    @Override
+    public boolean hasSystemFeature(String name, int version) {
+        // android.software.webview: a WebView provider is installed.
+        if (PackageManager.FEATURE_WEBVIEW.equals(name)) {
+            boolean has = webview != null;
+            HostLog.record("package.hasSystemFeature " + name + " -> " + has);
+            return has;
+        }
+        return false;
     }
 
     @Override
@@ -131,12 +154,18 @@ final class HostPackageManager extends IPackageManager.Default {
     @Override
     public ApplicationInfo getApplicationInfo(String packageName, long flags, int userId) {
         HostLog.record("package.getApplicationInfo " + packageName);
+        if (provider(packageName)) {
+            return webview.applicationInfo(flags);
+        }
         return ours(packageName) ? applicationInfo(flags) : null;
     }
 
     @Override
     public PackageInfo getPackageInfo(String packageName, long flags, int userId) {
         HostLog.record("package.getPackageInfo " + packageName + " flags=0x" + Long.toHexString(flags));
+        if (provider(packageName)) {
+            return webview.packageInfo(flags);
+        }
         if (!ours(packageName)) {
             return null;
         }
@@ -159,22 +188,31 @@ final class HostPackageManager extends IPackageManager.Default {
 
     @Override
     public int getPackageUid(String packageName, long flags, int userId) {
+        if (provider(packageName)) {
+            return webview.uid;
+        }
         return ours(packageName) ? placed.uid : -1;
     }
 
     @Override
     public String[] getPackagesForUid(int uid) {
+        if (webview != null && uid == webview.uid) {
+            return new String[] {HostWebViewProvider.PACKAGE};
+        }
         return uid == placed.uid ? new String[] {placed.packageName} : null;
     }
 
     @Override
     public String getNameForUid(int uid) {
+        if (webview != null && uid == webview.uid) {
+            return HostWebViewProvider.PACKAGE;
+        }
         return uid == placed.uid ? placed.packageName : null;
     }
 
     @Override
     public boolean isPackageAvailable(String packageName, int userId) {
-        return ours(packageName);
+        return ours(packageName) || provider(packageName);
     }
 
     @Override

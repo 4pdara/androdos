@@ -22,6 +22,8 @@ def main():
     p.add_argument('--angle',help='angle-windows-build.py output (the GPU path)')
     p.add_argument('--apps-dir',help='app-windows-run.py output holding the pinned APKs it ran')
     p.add_argument('--app',help='The id of the real app (art/framework/app-probes.lock.json) the GPU script runs')
+    p.add_argument('--webview-provider',help='webview-provider-build.py output: the WebView provider in /system (with --webview-bridge)')
+    p.add_argument('--webview-bridge',help='webview-bridge-windows-build.py output (AndroDosWebView2.dll and its SDK notice)')
     a=p.parse_args();out=Path(a.output);require(not out.exists(),'Output exists');out.mkdir(parents=True)
     engine=Path(a.engine_dir);(out/'engine').mkdir()
     for f in sorted(engine.iterdir()):
@@ -39,6 +41,13 @@ def main():
     require(report['official_apk_v2_verified'] and sha(apk)==report['apk']['sha256'],'Changed signed resource APK')
     (out/'apps').mkdir();shutil.copy2(apk,out/'apps/resource-fixture.apk')
     tests.stage_system_fonts(out/'runtime/system',apk);tests.stage_system_bionic(out/'runtime/system',Path(a.bionic).resolve())
+    if a.webview_provider:
+        # WebView (art/framework/WEBVIEW-HOST.md): the provider as the job tested
+        # it, and the WebView fixture APK. The WebView2 runtime is Windows'.
+        tests.stage_webview_provider(out/'runtime/system',Path(a.webview_provider),Path(a.webview_bridge),framework)
+        webview=fixture/'webview';wreport=json.loads((webview/'report.json').read_text());wapk=webview/wreport['apk']['file']
+        require(wreport['official_apk_v2_verified'] and sha(wapk)==wreport['apk']['sha256'],'Changed signed WebView fixture APK')
+        shutil.copy2(wapk,out/'apps/webview-fixture.apk')
     shutil.copy2(ROOT/'scripts/owner/owner-reboot-test.ps1',out/'owner-reboot-test.ps1')
     require((out/'owner-reboot-test.ps1').read_bytes().startswith(b'\xef\xbb\xbf'),'The PowerShell script needs its UTF-8 byte-order mark (Windows PowerShell 5.1)')
     shutil.copy2(ROOT/'docs/OWNER-PC-TEST.md',out/'OWNER-PC-TEST.md')

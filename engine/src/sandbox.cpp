@@ -22,6 +22,7 @@
 #include <sstream>
 #include <tuple>
 #include <vector>
+#include "webview_job.h"
 
 namespace fs = std::filesystem;
 namespace androdos {
@@ -551,7 +552,8 @@ static wchar_t activity_mode_override = 0;
 static bool compiled_test_mode = false;
 // A6 M-b: the next run-app child finds a verified boot image in its runtime copy.
 static bool boot_image_mode = false;
-static std::vector<wchar_t> environment(const fs::path& temporary, bool positive_control, bool java = false, bool resources = false, bool app = false) {
+static std::vector<wchar_t> environment(const fs::path& temporary, bool positive_control, bool java = false, bool resources = false, bool app = false,
+                                        const std::vector<std::wstring>& extra = {}) {
     std::vector<std::wstring> entries;
     for (const auto name : {L"SystemRoot", L"windir", L"SystemDrive", L"USERPROFILE", L"LOCALAPPDATA", L"APPDATA"}) {
         const auto n = GetEnvironmentVariableW(name, nullptr, 0);
@@ -616,6 +618,8 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
     // Only the native positive control receives this synthetic value. Never
     // copy the controller's full environment into a guest process.
     if (positive_control) entries.push_back(L"ANDRODOS_TEST_SECRET=synthetic-test-value");
+    // run-app: the WebView runtime the engine admitted and the app's job request channel (webview_job.cpp).
+    entries.insert(entries.end(), extra.begin(), extra.end());
     std::sort(entries.begin(), entries.end());
     std::vector<wchar_t> result;
     for (const auto& entry : entries) { result.insert(result.end(), entry.begin(), entry.end()); result.push_back(0); }
@@ -672,6 +676,8 @@ public:
 // process, CPU time, and how long it ran. Recorded by run-app's proof.
 struct ChildUsage { uint64_t peak_memory = 0, peak_working_set = 0, cpu_user_ms = 0, cpu_kernel_ms = 0, wall_ms = 0; };
 static ChildUsage last_usage;
+// The last run-app child's WebView job (webview_job.cpp), as JSON for the proof.
+static std::string last_webview = "null";
 static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, const fs::path& own,
                              const fs::path& host, const fs::path& peer, const Profile* profile, HANDLE unlisted,
                              bool native_activity = false, bool java = false, bool app = false) {
@@ -703,6 +709,10 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     const bool resources = framework_probe && fs::is_regular_file(guest_file.parent_path() / L"AndroDosFrameworkResources.dll");
     limits.ProcessMemoryLimit = static_cast<SIZE_T>(app ? 2048 : (framework_probe ? 512 : 256)) * 1024 * 1024;
     require(SetInformationJobObject(job.get(), JobObjectExtendedLimitInformation, &limits, sizeof(limits)) != FALSE, "Set job limits");
+    // run-app: one process until the app asks for WebView; then only the
+    // verified WebView2 runtime may join its job (art/framework/WEBVIEW-HOST.md).
+    std::unique_ptr<WebViewJob> webview;
+    if (app) { last_webview = "null"; webview = std::make_unique<WebViewJob>(job.get(), limits, profile ? sid_text(profile->sid) : std::wstring()); }
     SIZE_T size = 0;
     InitializeProcThreadAttributeList(nullptr, profile ? 2 : 1, 0, &size);
     std::vector<uint8_t> storage(size);
@@ -712,6 +722,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     std::vector<HANDLE> inherited = {write.get(), input.get()};
     if (java) { inherited.push_back(error_write.get()); inherited.push_back(output_write.get()); }
     else if (!profile) inherited.push_back(unlisted);
+    if (webview) { inherited.push_back(webview->request_for_child()); inherited.push_back(webview->granted_for_child()); }
     require(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited.data(), inherited.size() * sizeof(HANDLE), nullptr, nullptr) != FALSE, "Set explicit handle list");
     SECURITY_CAPABILITIES capabilities{};
     BYTE internet_sid[SECURITY_MAX_SID_SIZE]{};SID_AND_ATTRIBUTES internet_capability{};
@@ -732,7 +743,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         {L"--unlisted-handle", std::to_wstring(reinterpret_cast<uintptr_t>(unlisted))}};
     for (const auto& [key, value] : values) command += L" " + key + L" " + quote(value);
     if (java) command += L" --report-handle " + std::to_wstring(reinterpret_cast<uintptr_t>(write.get()));
-    auto env = environment(own.parent_path(), profile == nullptr, java, resources, app);
+    auto env = environment(own.parent_path(), profile == nullptr, java, resources, app, webview ? webview->environment() : std::vector<std::wstring>{});
     STARTUPINFOEXW startup{}; startup.StartupInfo.cb = sizeof(startup);
     startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
     startup.StartupInfo.hStdInput = input.get(); startup.StartupInfo.hStdOutput = java ? output_write.get() : write.get(); startup.StartupInfo.hStdError = java ? error_write.get() : write.get();
@@ -748,6 +759,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     std::unique_ptr<StreamDrain> stream;
     try {
         require(AssignProcessToJobObject(job.get(), process.get()) != FALSE, "Assign child job");
+        if (webview) webview->start(info.dwProcessId);
         if (process_sid(process.get()) != expected) throw std::runtime_error("Parent token inspection rejected child identity");
         drain = std::make_unique<ReportDrain<>>(read.get());
         if (app) stream = std::make_unique<StreamDrain>(error_read.get());
@@ -756,6 +768,8 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         // The product run has no time limit: the user closes the app.
         const auto wait = WaitForSingleObject(process.get(), app ? INFINITE : (java ? 120000 : 15000));
         if (wait != WAIT_OBJECT_0) throw std::runtime_error("Native engine child timed out");
+        // WebView2 processes the app left end with it, before its streams are drained.
+        if (webview) { webview->finish(); last_webview = webview->report_json(); }
         DWORD exit_code = 0; require(GetExitCodeProcess(process.get(), &exit_code) != FALSE, "Read child exit");
         {
             last_usage = {};
@@ -934,6 +948,25 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
                 L"system/fonts/Roboto.ttf", L"system/fonts/Roboto-OFL.txt",
                 L"system/fonts/NotoSansHebrew.ttf", L"system/fonts/NotoSansHebrew-OFL.txt"}) {
             stage_palette_component(source / relative, runtime / relative, "system font profile", 2 * 1024 * 1024);
+            set_acl(runtime / relative, user, {app}, false, false);
+        }
+    }
+    // The WebView provider (art/framework/WEBVIEW-HOST.md), preinstalled as a
+    // system app: its APK (built from art/framework/webview/provider) and its
+    // native library (the WebView2 bridge, built with the pinned SDK) with the
+    // SDK's licence notice. Fixed files, read-only for the app; their hashes
+    // are checked against their build reports before they reach the runtime
+    // folder. The WebView2 runtime itself is Windows', never staged.
+    if (resource_probe && fs::is_regular_file(source / L"system/app/AndroDosWebView/AndroDosWebView.apk") &&
+        fs::is_regular_file(source / L"system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll")) {
+        for (const auto& directory : {runtime / L"system", runtime / L"system/app", runtime / L"system/app/AndroDosWebView",
+                runtime / L"system/app/AndroDosWebView/lib", runtime / L"system/app/AndroDosWebView/lib/x86_64"}) {
+            fs::create_directories(directory); set_acl(directory, user, {app}, false, true);
+        }
+        for (const auto& relative : {L"system/app/AndroDosWebView/AndroDosWebView.apk", L"system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll",
+                L"system/app/AndroDosWebView/NOTICE.WebView2-SDK.txt"}) {
+            if (!fs::is_regular_file(source / relative)) continue;
+            stage_palette_component(source / relative, runtime / relative, "WebView provider", 16 * 1024 * 1024);
             set_acl(runtime / relative, user, {app}, false, false);
         }
     }
@@ -1347,6 +1380,7 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
         << ",\"threads_left\":" << f.threads_left
         << ",\"renderer_threads\":" << f.renderer_threads
         << ",\"internet_capability\":" << (internet ? "true" : "false")
+        << ",\"webview\":" << last_webview
         << ",\"boot_image\":" << (boot_image ? "true" : "false")
         << ",\"peak_memory_bytes\":" << last_usage.peak_memory << ",\"peak_working_set_bytes\":" << last_usage.peak_working_set
         << ",\"cpu_user_ms\":" << last_usage.cpu_user_ms

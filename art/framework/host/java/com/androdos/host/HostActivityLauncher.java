@@ -309,8 +309,17 @@ public final class HostActivityLauncher {
             configuration = configuration();
             main = new Handler(Looper.getMainLooper());
             HostPermissions.install(parsed, app.uid);
-            packages = new HostPackageManager(parsed, app);
+            // WebView (art/framework/WEBVIEW-HOST.md): the provider package the
+            // runtime preinstalls, the webviewupdate service the original
+            // WebViewFactory asks, and the zygote's preparation of the
+            // provider's library loader (WebViewFactory.prepareWebViewInZygote).
+            HostWebViewProvider webview = HostWebViewProvider.load(app);
+            packages = new HostPackageManager(parsed, app, webview);
             HostServiceManager.register("package", packages.asBinder());
+            HostServiceManager.register(HostWebViewUpdateService.SERVICE, new HostWebViewUpdateService(webview).asBinder());
+            if (webview != null) {
+                android.webkit.WebViewFactory.prepareWebViewInZygote();
+            }
             HostServiceManager.register("activity_task", new HostActivityTaskManager().asBinder());
             HostServiceManager.register("display", new HostDisplayManager().asBinder());
             HostServiceManager.register("user", new HostUserManager().asBinder());

@@ -159,11 +159,20 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode='cpu'
     except RuntimeError as error:
         record['gpu']['passed']=False;record['gpu']['error']=str(error)
     image_expected=(Path(runtime)/'boot/boot-image.sha256').is_file()
-    record['passed']=bool(record['host_calls_ok'] and record['gpu']['passed'] and not record.get('error') and proc.returncode==0 and proof and proof.get('passed') is True and proof.get('app_ran_and_closed') is True
+    # WebView (art/framework/WEBVIEW-HOST.md): WebView2 starts only when a
+    # WebView is shown (or CookieManager is used). None of the pinned apps
+    # shows one (Markor constructs one in Application.onCreate), so every run
+    # keeps the one-process job.
+    record['webview']=(proof or {}).get('webview')
+    try:
+        tests.require_one_process_job(proof,name);record['webview_ok']=True
+    except RuntimeError as error:
+        record['webview_ok']=False;record['webview_error']=str(error)
+    record['passed']=bool(record['webview_ok'] and record['host_calls_ok'] and record['gpu']['passed'] and not record.get('error') and proc.returncode==0 and proof and proof.get('passed') is True and proof.get('app_ran_and_closed') is True
         and (not image_expected or (proof.get('boot_image') is True and record['boot_image_used'] and record['jit']['passed']))
         and proof.get('appcontainer')==1 and proof.get('host_read')==-5 and record.get('colors',0)>2
         and proof.get('data_existing') is (number>1) and proof.get('profile_created') is (number==1 or bool(spec.get('restart'))))
-    print(json.dumps({'run':{k:record.get(k) for k in ['run','mode','restart','passed','exit','window_seconds','resources','boot_image_used']},'gpu':record['gpu'],
+    print(json.dumps({'run':{k:record.get(k) for k in ['run','mode','restart','passed','exit','window_seconds','resources','boot_image_used','webview_ok']},'gpu':record['gpu'],
         'jit':{k:record['jit'].get(k) for k in ['passed','status','art','app_method_sample']}},ensure_ascii=False),flush=True)
     return record
 
@@ -256,8 +265,11 @@ def main():
     p.add_argument('--bionic',required=True,help='bionic-libm-build.py output (original libm.so, compared with Google\'s; bionic-libz-build.py\'s libz.so in its libz/)')
     p.add_argument('--lock',default=str(ROOT/'art/framework/app-probes.lock.json'))
     p.add_argument('--angle',help='angle-windows-build.py output: adds the GPU pass (ANDRODOS_GPU=warp) and makes the default pass prove the CPU fallback')
+    p.add_argument('--webview-provider',help='webview-provider-build.py output: the WebView provider staged in /system (with --webview-bridge)')
+    p.add_argument('--webview-bridge',help='webview-bridge-windows-build.py output (AndroDosWebView2.dll)')
     p.add_argument('--bionic-libc-experiment',action='store_true',help='A4: also run every app once over the original libc.so (ANDRODOS_BIONIC_LIBC=original); reported, never a gate')
     a=p.parse_args();require(platform.system()=='Windows' and platform.machine().lower() in ['amd64','x86_64'],'Actual Windows x64 required')
+    require(bool(a.webview_provider)==bool(a.webview_bridge),'The WebView provider and its library go together')
     engine=Path(a.engine).resolve();native=Path(a.native_build).resolve();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
     manifest=json.loads((Path(a.framework)/'report.json').read_text());framework=Path(a.framework).resolve()/manifest['output']['file']
     require(sha(framework)==manifest['output']['sha256'],'Changed Framework candidate')
@@ -280,6 +292,8 @@ def main():
         result['system_font_files']=tests.stage_system_fonts(system,font_apk)
         require(a.bionic,'Real apps need the original libm.so and libz.so (--bionic)')
         result['system_bionic']=tests.stage_system_bionic(system,Path(a.bionic).resolve())
+        # A device with WebView: the provider is preinstalled for every app.
+        if a.webview_provider:result['webview_provider']=tests.stage_webview_provider(system,Path(a.webview_provider).resolve(),Path(a.webview_bridge).resolve(),Path(a.framework).resolve())
         if a.angle:result['angle']=stage_angle(Path(a.angle).resolve(),native/'runtime')
         else:require(not (native/'runtime/libEGL.dll').exists() and not (native/'runtime/libGLESv2.dll').exists(),'Unverified ANGLE in runtime bundle')
         for app in json.loads(Path(a.lock).read_text())['apps']:

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The AndroDos WebView provider (art/framework/WEBVIEW-HOST.md): a system
+     app of the runtime, chosen by the host webviewupdate service and loaded
+     into apps by the original android.webkit.WebViewFactory. Its library
+     (the meta-data below) is the WebView2 bridge, found in the package's
+     native library directory. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.androdos.webview"
+    android:versionCode="1"
+    android:versionName="1.0-webview2">
+  <application android:label="@string/androdos_webview_name" android:multiArch="true" android:extractNativeLibs="false">
+    <meta-data android:name="com.android.webview.WebViewLibrary" android:value="AndroDosWebView2.dll" />
+  </application>
+</manifest>

@@ -1,0 +1,24 @@
+{
+ "schema": 1,
+ "purpose": "WebView provider (art/framework/WEBVIEW-HOST.md, milestone 2): the public Microsoft WebView2 SDK headers and its static loader, linked into the provider's native library AndroDosWebView2.dll (art/framework/webview/bridge) by scripts/webview-bridge-windows-build.py. The same package and hash as the milestone 0 spike (webview2-spike.lock.json). The SDK licence permits redistribution in binary form with its notice, which is staged beside the library (NOTICE.WebView2-SDK.txt). The WebView2 runtime is Microsoft's, part of Windows, and never shipped by AndroDos.",
+ "sdk": {
+  "package": "Microsoft.Web.WebView2",
+  "version": "1.0.4370.26",
+  "url": "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4370.26/microsoft.web.webview2.1.0.4370.26.nupkg",
+  "bytes": 9829410,
+  "sha256": "1c0dacac84b70109b3fd42f90c53a0ba942abc3a87590d7a4e0ccd86e4a06cf4",
+  "license": "LICENSE.txt in the package: BSD-3-Clause-style (Copyright Microsoft Corporation; redistribution with notice, no endorsement)",
+  "files": {
+   "build/native/include/WebView2.h": "4e47763725f507235e8a12f35b9f41d7e348586153414c39fc1e9108875c181f",
+   "build/native/include/WebView2EnvironmentOptions.h": "f422e264f7c73e65f5ca5013e032e4d3f97cd588eb7c69e1b84a3dd6b07a442a",
+   "build/native/x64/WebView2LoaderStatic.lib": "4548e52f78e651651b96b42640b1c75c22e66568c7ac2966bddda2be9d23e45e",
+   "LICENSE.txt": "0af8f1b807512aae39c2ac1aa4d0cae65cabecb6fd554b8439a5162a0d6eca55"
+  }
+ },
+ "runtime": {
+  "kind": "Evergreen WebView2 Runtime, per-machine or per-user, product code {F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}",
+  "shipped_by_androdos": false,
+  "minimum_version": "156.0.0.0",
+  "minimum_rationale": "engine/src/webview_job.cpp kWebViewMinimumVersion; see art/framework/WEBVIEW-HOST.md 'Minimum runtime version'"
+ }
+}
