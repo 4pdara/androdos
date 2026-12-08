@@ -1,5 +1,18 @@
 # A5: the GPU path (ANGLE on Direct3D 11), CPU stays the default
 
+Status: milestone 2 qualified for the fixture. Run
+[47999920685](https://github.com/4pdara/androdos/actions/runs/47999920685) at
+2294e8f passed on Windows 2022 and 2025 with all nine probes
+(`docs/validation/windows-gpu-hwui-pipeline-2026-12-08.json`): with
+`ANDRODOS_GPU=warp` the fixture's window is drawn by HWUI's own GL pipeline
+(original `ThreadedRenderer`, RenderThread, `SkiaOpenGLPipeline`,
+`EglManager`) over ANGLE D3D11 WARP; every committed frame comes from the
+RenderThread (`software=0`), the whole window gate passes (first frame,
+click, Hebrew text, keys, resize with a new EGL surface, hover/wheel, close,
+UI verified), the saved state survives the GPU process's end, and the first
+frame matches the CPU run's under the region gate below. Default runs print
+no GPU line. Milestone 1 (below) stays as it was.
+
 Status: milestone 1 partly qualified. Run
 [47841096888](https://github.com/4pdara/androdos/actions/runs/47841096888) at
 b1f6fb2 passed on Windows 2022 and 2025 with every probe input
@@ -24,9 +37,9 @@ b1f6fb2 passed on Windows 2022 and 2025 with every probe input
   recording, the product run and the real-APK app probes; the default runs
   print no GPU line.
 
-Not done: the frames are still drawn on the CPU by `ViewRootImpl.drawSoftware`;
-HWUI's ThreadedRenderer/RenderThread/`SkiaOpenGLPipeline` is not enabled (see
-the end of this document). The CPU path stays the default.
+Milestone 1 left the frames drawn on the CPU by `ViewRootImpl.drawSoftware`;
+milestone 2 (below) draws them with HWUI's own GL pipeline. The CPU path
+stays the default.
 
 ## The switch
 
@@ -251,16 +264,45 @@ them). They are registered only by `AndroDosHwuiGpuInstall`, under
   sync and pending-transaction rules (first frame, `finishDrawing`, frame
   commit callbacks) are the ones software frames follow, and the presenter
   shows it through the window's swap chain. An ES 2 context request gets ES 3.
+  The display turns on ANGLE's `useSystemMemoryForConstantBuffers` workaround
+  (`EGL_FEATURE_OVERRIDES_ENABLED_ANGLE`): ANGLE's D3D11 `Buffer11` otherwise
+  frees an idle system-memory copy of a buffer and rebuilds it from storage
+  the CPU cannot map, and its index paths then copied from address 0 (Skia's
+  indexed glyph draws faulted on the second frame). After the swap's raw GL
+  readback the active GrDirectContext's render-target and pixel-store state
+  is reset, as HWUI does after WebView functors.
+- Process end: HWUI's RenderThread and CommonPool workers never end (the
+  device RenderThread's destructor aborts; Android kills app processes). After
+  DestroyJavaVM the RenderThread releases its GL as for TRIM_MEMORY_COMPLETE
+  (`AndroDosHwuiGpuShutdown`), and the probe reports `renderer_threads=1`
+  (framework probe ABI 3): the engine ends the child right after its report,
+  as for run-app with threads left. Default runs report 0 and are required to.
 
 ### Windows CI (`framework-windows-tests.py`, GPU window gate)
 
 Besides milestone 1's checks, the `ANDRODOS_GPU=warp` window gate requires
 `ANDRODOS_GPU_HWUI=installed`, the HWUI EGL display on WARP, the decor view
 hardware-accelerated through `ViewRootImpl`'s renderer, every swap on the
-RenderThread, every committed window frame from HWUI (`software=0`), and the
-first frame compared with the CPU run's (full frames, 32-bit): every pixel
-farther than 12 px from an edge of the CPU frame identical, at least 99% of
-all pixels identical and 99.5% within 8 levels per channel.
+RenderThread, every committed window frame from HWUI (`software=0`),
+`renderer_threads=1`, a GPU persistence run (state saved, the process ended,
+state restored), and the first frame compared with the CPU run's (full
+frames, 32-bit). The app reports, from its own view tree at the first frame,
+the regions Android itself draws differently under the hardware renderer
+(`ANDRODOS_GPU_HWUI_REGION`): each raised view's shadow (bounds plus the
+outset from its Z and the theme's light: ambient Z/2, spot
+lightRadius·Z/(lightZ−Z) and the light offset), each EditText, each vertical
+scrollbar track, clipped to the window. Required: (a) every pixel more than
+12 px from an edge of the CPU frame identical; (b) outside the regions none
+more than 8 levels apart and at least 99.9% identical; (c) none more than 8
+apart in EditTexts; (d) larger differences only in shadow and scrollbar
+regions, every region inside the window, shadow plus scrollbar at most 10% of
+it; (e) regions reported. Measured on both hosts (identical): 1,024,000
+pixels, 15,668 differing, none away from edges; outside the regions 893,200
+pixels, 99 differing, none over 8 (99.989% identical); EditText 1,778
+differing, none over 8; button shadow (0,14)-(1280,72) 5,347 over 8 (the
+software Canvas draws no elevation shadows); scrollbar track 109 over 8, its
+state 1 (shown, fade not started) on both hosts, so drawing, not fade
+timing; shadow plus scrollbar 77,208 pixels (7.5%).
 
 ## What remains
 
@@ -273,3 +315,6 @@ all pixels identical and 99.5% within 8 levels per channel.
   rendering into a D3D11 texture the presenter samples removes both copies.
 - Partial updates (buffer age, swap with damage regions), the persistent
   shader cache, HardwareBitmapUploader, a hardware GPU run on a real adapter.
+- Real third-party APKs under `ANDRODOS_GPU` (the app probes run on the CPU
+  path), dialogs and popups drawn by HWUI in an app, and GPU resource trims
+  while running.
