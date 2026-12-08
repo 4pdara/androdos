@@ -527,10 +527,12 @@ def main():
             # on Linux for each test sound (MEDIA-HOST.md).
             require(a.target == 'linux', 'The reference runs on Linux')
             media = sorted(Path(a.reference_media).resolve().iterdir())
-            proc = subprocess.run([str(tool), *map(str, media)], capture_output=True, text=True, timeout=600)
-            (out / 'reference.log').write_text(proc.stdout + proc.stderr)
-            require(proc.returncode == 0, 'Reference decode failed: ' + proc.stdout[-3000:])
-            reference = parse_reference(proc.stdout)
+            # Output straight to files, so what was decoded survives a timeout.
+            with open(out / 'reference.out', 'w') as stdout, open(out / 'reference.log', 'w') as stderr:
+                proc = subprocess.run([str(tool), *map(str, media)], stdout=stdout, stderr=stderr, text=True, timeout=600)
+            decoded = (out / 'reference.out').read_text()
+            require(proc.returncode == 0, 'Reference decode failed: ' + decoded[-3000:])
+            reference = parse_reference(decoded)
             require(sorted(reference) == [m.name for m in media], 'The reference did not decode every file')
             (out / 'reference.json').write_text(json.dumps({'files': reference}, indent=2, sort_keys=True) + '\n')
             report['reference_sha256'] = sha(out / 'reference.json')

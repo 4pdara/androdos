@@ -21,6 +21,7 @@
 #include <C2Work.h>
 #include <condition_variable>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <list>
 #include <map>
@@ -175,6 +176,13 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--dump") && i + 1 < argc) { dump = argv[++i]; continue; }
         failures += decode(argv[i], dump);
+        std::fflush(stdout);
     }
-    return failures ? 1 : 0;
+    // Leave as an Android process does: without running static destructors.
+    // Detached framework threads are still waiting on static objects
+    // (RemoteMediaExtractor's "mediaCloser" thread on its condition
+    // variable); glibc's exit() would destroy that condition variable under
+    // the waiting thread and block forever (seen on one CPU and on CI).
+    std::fflush(nullptr);
+    std::_Exit(failures ? 1 : 0);
 }
