@@ -371,7 +371,11 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
     app_id='com.androdos.resourcefixture';profile='AndroDos.App.'+app_id
     require(variant in (None,'self-check-fail','device-lost'),'Unknown product run variant')
     prefix='product-run' if not variant else 'product-run-'+variant
-    composed=variant=='device-lost'  # windows start on a GPU swap chain
+    # After a device loss the compositor paints every window with GDI, as on
+    # the CPU path: the device-lost runs are read back through GDI's print
+    # path too (PrintWindow without PW_RENDERFULLCONTENT), which paints nothing
+    # for a window still on its GPU swap chain.
+    composed=False
     root=Path(tempfile.gettempdir())/('AndroDos product שלום'+('' if not variant else ' '+variant));shutil.rmtree(root,ignore_errors=True)
     delete_app_profile(profile)
     files=root/app_id/'first/app/files';ui=ProductRunUser();runs=[]
@@ -402,6 +406,10 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
                 h=ui.window(240);require(h,'run %d: no app window'%number)
                 record['window_seconds']=round(time.time()-started,1)
                 time.sleep(3);record['window_size']=list(ui.size(h))
+                if variant=='device-lost':
+                    # The loss comes at HWUI's second frame: wait until GDI paints the window.
+                    deadline=time.time()+15
+                    while time.time()<deadline and len({b for b in ui.capture(h)[54::97]})<3:time.sleep(0.5)
                 first=ui.capture(h,composed);(out/('%s-%d-start.bmp'%(prefix,number))).write_bytes(first);record['start_bmp']=hashlib.sha256(first).hexdigest()
                 ui.click(h,640,43)
                 end=time.time()+60
@@ -1021,6 +1029,11 @@ def main():
                 result['product_run_self_check_fail']=product_run(engine,native/'runtime',apk,f,out,'self-check-fail')
                 result['gpu_self_check_failure_falls_back']=True;save()
                 result['product_run_device_lost']=product_run(engine,native/'runtime',apk,f,out,'device-lost')
+                # After the loss the windows are drawn in software and painted
+                # with GDI: what they show is what the CPU path's runs showed.
+                for cpu_run,lost_run in zip(result['product_run'][:3],result['product_run_device_lost'][:3]):
+                    require(lost_run['start_bmp']==cpu_run['start_bmp'] and lost_run['after_click_bmp']==cpu_run['after_click_bmp'],
+                        'run %d: the window after the device loss differs from the CPU path\'s'%cpu_run['run'])
                 result['gpu_device_loss_falls_back']=True;save()
         for value,message in deferred:require(value,message)
         result['passed']=True
