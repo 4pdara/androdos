@@ -20,6 +20,7 @@
 #include <utils/Log.h>
 
 #include <atomic>
+#include <cstdio>
 #include <mutex>
 #include <string>
 
@@ -109,6 +110,8 @@ extern "C" __declspec(dllexport) jint AndroDosMediaJniOnLoad(JavaVM* vm) {
     JNIEnv* env = nullptr;
     if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_4) != JNI_OK) return -1;
     MediaHostReady(vm);
+    std::fprintf(stderr, "ANDRODOS_MEDIA_JNI library=media_jni\n");
+    std::fflush(stderr);
     if (register_android_media_MediaCodec(env) < 0) {
         ALOGE("MediaCodec native registration failed");
         return -1;
@@ -127,5 +130,7 @@ extern "C" __declspec(dllexport) jint AndroDosMediaJniOnLoad(JavaVM* vm) {
 // libsoundpool.so's JNI_OnLoad (stub/media_jni_stub.cpp) forwards here.
 extern "C" __declspec(dllexport) jint AndroDosSoundPoolOnLoad(JavaVM* vm) {
     MediaHostReady(vm);
+    std::fprintf(stderr, "ANDRODOS_MEDIA_JNI library=soundpool\n");
+    std::fflush(stderr);
     return AndroDosSoundPoolJniOnLoad(vm, nullptr);
 }

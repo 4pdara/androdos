@@ -12,6 +12,7 @@
 // bitrate-range), taken from the component's own supported values, and its
 // profile/levels (Codec2Mapper, as Codec2InfoBuilder maps them).
 #include <media/stagefright/MediaCodecList.h>
+#include <cstdio>
 
 #include <C2Component.h>
 #include <C2Config.h>
@@ -142,6 +143,10 @@ sp<IMediaCodecList> MediaCodecList::getInstance() {
         writer.writeCodecInfos(&infos);
         sp<AMessage> settings = new AMessage;
         writer.writeGlobalSettings(settings);
+        // One line per process: which apps build the codec list (the test
+        // records it for every app run).
+        std::fprintf(stderr, "ANDRODOS_MEDIA_CODEC_LIST codecs=%zu\n", infos.size());
+        std::fflush(stderr);
         list = new HostCodecList(std::move(infos), settings);
     });
     return list;

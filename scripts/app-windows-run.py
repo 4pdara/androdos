@@ -118,6 +118,9 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode='cpu'
     record['lines']=[l for l in stderr.splitlines() if l.startswith(('ANDRODOS_APP','ANDRODOS_ACTIVITY_STAGE','ANDRODOS_FRAMEWORK_STAGE'))]
     # A6 M-b: the compiled boot image the engine verified and staged, and the VM used.
     record['boot_image_lines']=[l for l in stderr.splitlines() if l.startswith('ANDRODOS_BOOT_IMAGE')]
+    # Media (art/framework/MEDIA-HOST.md): whether the app loaded the media JNI
+    # or built MediaCodecList in this run (recorded, not required either way).
+    record['media_lines']=[l for l in stderr.splitlines() if l.startswith(('ANDRODOS_MEDIA_JNI','ANDRODOS_MEDIA_CODEC_LIST','ANDRODOS_AUDIO_TRACK'))]
     record['boot_image_used']=any(l.startswith('ANDRODOS_BOOT_IMAGE loaded=1 ') for l in record['boot_image_lines'])
     # A6 M-c: ART's JIT in this run (its own report, the app's methods with JIT code, the code gate).
     record['jit']=tests.jit_record(stderr,Path(root)/app['id']/'first',out,name)
