@@ -1,0 +1,1670 @@
+{
+  "run": 48111831395,
+  "commit": "f1b0213",
+  "compiler_run": 48111836503,
+  "date": "2026-12-08",
+  "branch": "ccr-c55602af-jrd5ji-webview2",
+  "step": "A7 WebView milestones 1 and 2: the provider com.androdos.webview over Microsoft Edge WebView2 (Windows' runtime, never shipped) reached through the original WebViewFactory, inside the engine's AppContainer, with the engine's job widened only for the verified runtime",
+  "design": "art/framework/WEBVIEW-HOST.md",
+  "gate": "scripts/webview-windows-tests.py (workflow step: Run the WebView fixture with run-app inside AppContainer)",
+  "fixture": "samples/art-webview",
+  "probes": [
+    "framework_probe",
+    "resource_probe",
+    "graphics_probe",
+    "hwui_probe",
+    "canvas_probe",
+    "image_probe",
+    "system_font_probe",
+    "font_probe",
+    "app_probe"
+  ],
+  "minimum_runtime": "156.0.0.0",
+  "jni_natives_added": {
+    "android.webkit.WebViewLibraryLoader": [
+      "nativeReserveAddressSpace",
+      "nativeCreateRelroFile",
+      "nativeLoadWithRelroFile"
+    ],
+    "com.androdos.webview.WebView2Native": [
+      "nativeStart",
+      "nativeCommand",
+      "nativeWindow"
+    ],
+    "all_through": "MAKE_JNI_* wrappers (art/windows/java/framework_webview.cpp); none @CriticalNative"
+  },
+  "earlier_runs": {
+    "48090949714 (88ae8a7)": "framework probe and all milestone checks but four passed on windows-2025; failed: caller-chain separator, the foreign-child test, DOM storage race, Markor (uses WebView) under the one-process check; windows-2022 runtime update refused (PowerShell gave no Authenticode status); Markor GPU run 1 on windows-2025 ended with heap corruption detected in Skia (GrProcessor delete)",
+    "48102494396 (a31aa4f)": "all milestone checks passed on both hosts but the foreign-child test (the engine ends cmd.exe before CreateProcessW returns: error 5); windows-2022 runtime updated to 158.0.4370.61; windows-2025 Markor GPU run 2 and KeePassDroid GPU run 3 crashed in Skia's GL backend on HWUI's RenderThread",
+    "48111895732 (f1b0213, page_heap)": "diagnostic only: under full page heap the framework probe's GPU window host exhausted its 512 MiB job memory (std::bad_alloc in the presenter thread) on windows-2025; the apps were not reached"
+  },
+  "not_proven": [
+    "a Windows IME composing in the WebView2 child (typed text arrives as WM_CHAR through Android input and DevTools Input.insertText)",
+    "a hardware GPU (WARP on runners) and Windows client editions",
+    "the three windows-2025 GPU-path crashes of the earlier runs are not explained (not seen in this run)",
+    "runtime updates while an app runs"
+  ],
+  "hosts": {
+    "windows-2022": {
+      "windows": "Windows-2022Server-10.0.20348-SP0",
+      "runner_image_version": "20261129.381.1",
+      "webview_gate_passed": true,
+      "failures": [],
+      "runtime_initial": "131.0.2903.86",
+      "runtime_update": {
+        "before": {
+          "machine_pv": "131.0.2903.86",
+          "machine_location": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application",
+          "user_pv": null,
+          "folder": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application",
+          "folder_versions": [
+            "131.0.2903.86"
+          ],
+          "system32_webview_folder_present": false,
+          "best": "131.0.2903.86"
+        },
+        "attempts": [
+          {
+            "installer": "bootstrapper",
+            "sha256": "10fd2720374297d03886c70bb3ef26dcdf985d55b30ef885da05233037fa0375",
+            "authenticode": "Valid|CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US",
+            "exit_code": 0,
+            "seconds": 58.4,
+            "after": "158.0.4370.61"
+          }
+        ],
+        "after": {
+          "machine_pv": "158.0.4370.61",
+          "machine_location": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application",
+          "user_pv": null,
+          "folder": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application",
+          "folder_versions": [
+            "158.0.4370.61"
+          ],
+          "system32_webview_folder_present": false,
+          "best": "158.0.4370.61"
+        }
+      },
+      "runtime_used": "158.0.4370.61",
+      "provider": {
+        "apk": {
+          "file": "system/app/AndroDosWebView/AndroDosWebView.apk",
+          "sha256": "5f50f150b2684796d9329bc5417090a9deacae3bc1d7f9f8a2729ed5dd45d2c8",
+          "certificate_sha256": "a6107050910c77ffef9c58552c383370efd87009e2182dc35829388ad8680f17"
+        },
+        "library": {
+          "file": "system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll",
+          "sha256": "d961d7b20bb6c637c4fe10e632e38f0f69b395db3ed96472b5891e5899e31bb2"
+        },
+        "notice": "system/app/AndroDosWebView/NOTICE.WebView2-SDK.txt",
+        "sdk": {
+          "package": "Microsoft.Web.WebView2",
+          "version": "1.0.4370.26",
+          "sha256": "1c0dacac84b70109b3fd42f90c53a0ba942abc3a87590d7a4e0ccd86e4a06cf4"
+        }
+      },
+      "fixture_apk_sha256": "759af151ad4ac069b3d8e0e2b21d363c831114c389dbcbe789fbc603c1b36e1f",
+      "runs": {
+        "runtime-too-old": {
+          "internet_capability": false,
+          "test": null,
+          "exit": 0,
+          "job": {
+            "runtime_status": "unavailable",
+            "runtime_reason": "runtime-too-old",
+            "runtime_version": "131.0.2903.86",
+            "runtime_signer": "Microsoft Corporation / Microsoft Root Certificate Authority 2011",
+            "minimum_version": "156.0.0.0",
+            "requested": false,
+            "widened": false,
+            "job_process_limit": 1,
+            "allowed_processes": 0,
+            "allowed_in_app_container": 0,
+            "console_hosts": 1,
+            "killed": []
+          },
+          "processes_left": [],
+          "lines": [
+            "ANDRODOS_WEBVIEW_LOADER nativeReserveAddressSpace bytes=1073741824 reserved=0 shared_relro=none",
+            "ANDRODOS_WEBVIEW_LOADER nativeLoadWithRelroFile lib=AndroDosWebView2.dll path=/system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll relro=/data/misc/shared_relro/libwebviewchromium64.relro natives=3 result=0",
+            "ANDRODOS_WEBVIEW=unavailable reason=runtime-too-old version=131.0.2903.86 install=https://go.microsoft.com/fwlink/p/?LinkId=2124703"
+          ],
+          "provider_create": "ANDRODOS_WEBVIEW_PROVIDER create entry=com.android.webview.chromium.WebViewChromiumFactoryProviderForT delegate=android.webkit.WebViewDelegate package=com.androdos.webview@1 loader=dalvik.system.PathClassLoader multiprocess=true resources=[package_id=0x2 name=AndroDos WebView] caller=com.android.webview.chromium.WebViewChromiumFactoryProviderForT.create <- java.lang.reflect.Method.invoke <- android.webkit.WebViewFactory.getProvider <- android.webkit.WebView.getFactory <- android.webkit.WebView.ensureProviderCreated <- android.webkit.WebView.setOverScrollMode <- android.view.View.<init> <- android.view.View.<init> <- android.view.ViewGroup.<init> <- android.widget.AbsoluteLayout.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- com.androdos.webviewfixture.WebViewActivity.onCreate <- android.app.Activity.performCreate <- android.app.Activity.performCreate <- android.app.Instrumentation.callActivityOnCreate <- android.app.ActivityThread.performLaunchActivity <- android.app.ActivityThread.handleLaunchActivity <- android.app.servertransaction.LaunchActivityItem.execute <- android.app.servertransaction.TransactionExecutor.executeNonLifecycleItem <- android.app.servertransaction.TransactionExecutor.executeTransactionItems <- android.app.servertransaction.TransactionExecutor.execute <- android.app.ActivityThread$H.handleMessage <- android.os.Handler.dispatchMessage <- android.os.Looper.loopOnce",
+          "host_calls_webview": [
+            "webview.provider com.androdos.webview version=1 signatures=unavailable error=java.lang.UnsatisfiedLinkError: No implementation found for byte[] android.os.incremental.IncrementalManager.nativeUnsafeGetFileSignature(java.lang.String) (tried Java_android_os_incremental_IncrementalManager_nativeUnsafeGetFileSignature and Java_android_os_incremental_IncrementalManager_nativeUnsafeGetFileSignature__Ljava_lang_String_2) - is the library loaded",
+            "package.getApplicationInfo com.androdos.webviewfixture",
+            "package.getPackageInfo com.androdos.webviewfixture flags=0x10000000",
+            "package.getApplicationInfo com.androdos.webviewfixture",
+            "task.launch WebViewActivity",
+            "package.hasSystemFeature android.software.webview -> true",
+            "webviewupdate.waitForAndGetProvider -> com.androdos.webview status=success",
+            "activity.addPackageDependency com.androdos.webview",
+            "package.getPackageInfo com.androdos.webview flags=0x24c0",
+            "activity.addPackageDependency com.androdos.webview",
+            "session.addToDisplayAsUser com.androdos.webviewfixture/com.androdos.webviewfixture.WebViewActivity display=0",
+            "task.resumed WebViewActivity",
+            "task.paused WebViewActivity",
+            "task.destroyed WebViewActivity"
+          ],
+          "placeholder": {
+            "grey": [
+              244,
+              244,
+              244
+            ],
+            "text_pixels": 272
+          },
+          "fixture_records": {
+            "run": [
+              "1"
+            ],
+            "webview_created": [
+              "android.webkit.WebView"
+            ],
+            "user_agent": [
+              "Mozilla/5.0 (Linux; Android 16; unknown Build/unknown; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Safari/537.36"
+            ],
+            "default_user_agent": [
+              "Mozilla/5.0 (Linux; Android 16; unknown Build/unknown; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Safari/537.36"
+            ],
+            "cookie_set": [
+              "false"
+            ],
+            "page_started": [
+              "file:///android_asset/index.html"
+            ],
+            "error": [
+              "file:///android_asset/index.html main=true code=-1 description=net::ERR_FAILED (AndroDos WebView unavailable: runtime-too-old)"
+            ],
+            "unavailable": [
+              "net::ERR_FAILED (AndroDos WebView unavailable: runtime-too-old)"
+            ],
+            "page_finished": [
+              "file:///android_asset/index.html"
+            ],
+            "destroyed": [
+              "true"
+            ]
+          }
+        },
+        "no-runtime": {
+          "internet_capability": false,
+          "test": "no-runtime",
+          "exit": 0,
+          "job": {
+            "runtime_status": "unavailable",
+            "runtime_reason": "no-runtime",
+            "runtime_version": "",
+            "runtime_signer": "",
+            "minimum_version": "156.0.0.0",
+            "requested": false,
+            "widened": false,
+            "job_process_limit": 1,
+            "allowed_processes": 0,
+            "allowed_in_app_container": 0,
+            "console_hosts": 1,
+            "killed": []
+          },
+          "processes_left": [],
+          "lines": [
+            "ANDRODOS_WEBVIEW_LOADER nativeReserveAddressSpace bytes=1073741824 reserved=0 shared_relro=none",
+            "ANDRODOS_WEBVIEW_LOADER nativeLoadWithRelroFile lib=AndroDosWebView2.dll path=/system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll relro=/data/misc/shared_relro/libwebviewchromium64.relro natives=3 result=0",
+            "ANDRODOS_WEBVIEW=unavailable reason=no-runtime install=https://go.microsoft.com/fwlink/p/?LinkId=2124703"
+          ],
+          "provider_create": "ANDRODOS_WEBVIEW_PROVIDER create entry=com.android.webview.chromium.WebViewChromiumFactoryProviderForT delegate=android.webkit.WebViewDelegate package=com.androdos.webview@1 loader=dalvik.system.PathClassLoader multiprocess=true resources=[package_id=0x2 name=AndroDos WebView] caller=com.android.webview.chromium.WebViewChromiumFactoryProviderForT.create <- java.lang.reflect.Method.invoke <- android.webkit.WebViewFactory.getProvider <- android.webkit.WebView.getFactory <- android.webkit.WebView.ensureProviderCreated <- android.webkit.WebView.setOverScrollMode <- android.view.View.<init> <- android.view.View.<init> <- android.view.ViewGroup.<init> <- android.widget.AbsoluteLayout.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- com.androdos.webviewfixture.WebViewActivity.onCreate <- android.app.Activity.performCreate <- android.app.Activity.performCreate <- android.app.Instrumentation.callActivityOnCreate <- android.app.ActivityThread.performLaunchActivity <- android.app.ActivityThread.handleLaunchActivity <- android.app.servertransaction.LaunchActivityItem.execute <- android.app.servertransaction.TransactionExecutor.executeNonLifecycleItem <- android.app.servertransaction.TransactionExecutor.executeTransactionItems <- android.app.servertransaction.TransactionExecutor.execute <- android.app.ActivityThread$H.handleMessage <- android.os.Handler.dispatchMessage <- android.os.Looper.loopOnce",
+          "host_calls_webview": [
+            "webview.provider com.androdos.webview version=1 signatures=unavailable error=java.lang.UnsatisfiedLinkError: No implementation found for byte[] android.os.incremental.IncrementalManager.nativeUnsafeGetFileSignature(java.lang.String) (tried Java_android_os_incremental_IncrementalManager_nativeUnsafeGetFileSignature and Java_android_os_incremental_IncrementalManager_nativeUnsafeGetFileSignature__Ljava_lang_String_2) - is the library loaded",
+            "package.getApplicationInfo com.androdos.webviewfixture",
+            "package.getPackageInfo com.androdos.webviewfixture flags=0x10000000",
+            "package.getApplicationInfo com.androdos.webviewfixture",
+            "task.launch WebViewActivity",
+            "package.hasSystemFeature android.software.webview -> true",
+            "webviewupdate.waitForAndGetProvider -> com.androdos.webview status=success",
+            "activity.addPackageDependency com.androdos.webview",
+            "package.getPackageInfo com.androdos.webview flags=0x24c0",
+            "activity.addPackageDependency com.androdos.webview",
+            "session.addToDisplayAsUser com.androdos.webviewfixture/com.androdos.webviewfixture.WebViewActivity display=0",
+            "task.resumed WebViewActivity",
+            "task.paused WebViewActivity",
+            "task.destroyed WebViewActivity"
+          ],
+          "placeholder": {
+            "grey": [
+              244,
+              244,
+              244
+            ],
+            "text_pixels": 272
+          },
+          "fixture_records": {
+            "run": [
+              "1"
+            ],
+            "webview_created": [
+              "android.webkit.WebView"
+            ],
+            "user_agent": [
+              "Mozilla/5.0 (Linux; Android 16; unknown Build/unknown; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/0.0.0.0 Safari/537.36"
+            ],
+            "default_user_agent": [
+              "Mozilla/5.0 (Linux; Android 16; unknown Build/unknown; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/0.0.0.0 Safari/537.36"
+            ],
+            "cookie_set": [
+              "false"
+            ],
+            "page_started": [
+              "file:///android_asset/index.html"
+            ],
+            "error": [
+              "file:///android_asset/index.html main=true code=-1 description=net::ERR_FAILED (AndroDos WebView unavailable: no-runtime)"
+            ],
+            "unavailable": [
+              "net::ERR_FAILED (AndroDos WebView unavailable: no-runtime)"
+            ],
+            "page_finished": [
+              "file:///android_asset/index.html"
+            ],
+            "destroyed": [
+              "true"
+            ]
+          }
+        },
+        "run1": {
+          "internet_capability": false,
+          "test": "spawn-foreign",
+          "exit": 0,
+          "job": {
+            "runtime_status": "ok",
+            "runtime_reason": "",
+            "runtime_version": "158.0.4370.61",
+            "runtime_signer": "Microsoft Corporation / Microsoft Root Certificate Authority 2011",
+            "minimum_version": "156.0.0.0",
+            "requested": true,
+            "widened": true,
+            "job_process_limit": 16,
+            "allowed_processes": 11,
+            "allowed_in_app_container": 11,
+            "console_hosts": 1,
+            "killed": [
+              {
+                "pid": 5648,
+                "image": "C:\\Windows\\System32\\cmd.exe"
+              }
+            ]
+          },
+          "processes_left": [],
+          "lines": [
+            "ANDRODOS_WEBVIEW_LOADER nativeReserveAddressSpace bytes=1073741824 reserved=0 shared_relro=none",
+            "ANDRODOS_WEBVIEW_LOADER nativeLoadWithRelroFile lib=AndroDosWebView2.dll path=/system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll relro=/data/misc/shared_relro/libwebviewchromium64.relro natives=3 result=0",
+            "ANDRODOS_WEBVIEW=available version=158.0.4370.61 folder=C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\158.0.4370.61",
+            "ANDRODOS_WEBVIEW_JOB widened limit=16 image=\"C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\158.0.4370.61\\msedgewebview2.exe\"",
+            "ANDRODOS_WEBVIEW_JOB killed pid=5648 image=\"C:\\Windows\\System32\\cmd.exe\" reason=not-webview2",
+            "ANDRODOS_WEBVIEW_TEST spawned=0 error=5 ms=1 image=C:\\Windows\\system32\\cmd.exe",
+            "ANDRODOS_WEBVIEW_SHUTDOWN completed=1 browser_exited=1 ms=281"
+          ],
+          "provider_create": "ANDRODOS_WEBVIEW_PROVIDER create entry=com.android.webview.chromium.WebViewChromiumFactoryProviderForT delegate=android.webkit.WebViewDelegate package=com.androdos.webview@1 loader=dalvik.system.PathClassLoader multiprocess=true resources=[package_id=0x2 name=AndroDos WebView] caller=com.android.webview.chromium.WebViewChromiumFactoryProviderForT.create <- java.lang.reflect.Method.invoke <- android.webkit.WebViewFactory.getProvider <- android.webkit.WebView.getFactory <- android.webkit.WebView.ensureProviderCreated <- android.webkit.WebView.setOverScrollMode <- android.view.View.<init> <- android.view.View.<init> <- android.view.ViewGroup.<init> <- android.widget.AbsoluteLayout.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- com.androdos.webviewfixture.WebViewActivity.onCreate <- android.app.Activity.performCreate <- android.app.Activity.performCreate <- android.app.Instrumentation.callActivityOnCreate <- android.app.ActivityThread.performLaunchActivity <- android.app.ActivityThread.handleLaunchActivity <- android.app.servertransaction.LaunchActivityItem.execute <- android.app.servertransaction.TransactionExecutor.executeNonLifecycleItem <- android.app.servertransaction.TransactionExecutor.executeTransactionItems <- android.app.servertransaction.TransactionExecutor.execute <- android.app.ActivityThread$H.handleMessage <- android.os.Handler.dispatchMessage <- android.os.Looper.loopOnce",
+          "host_calls_webview": [
+            "webview.provider com.androdos.webview version=1 signatures=unavailable error=java.lang.UnsatisfiedLinkError: No implementation found for byte[] android.os.incremental.IncrementalManager.nativeUnsafeGetFileSignature(java.lang.String) (tried Java_android_os_incremental_IncrementalManager_nativeUnsafeGetFileSignature and Java_android_os_incremental_IncrementalManager_nativeUnsafeGetFileSignature__Ljava_lang_String_2) - is the library loaded",
+            "package.getApplicationInfo com.androdos.webviewfixture",
+            "package.getPackageInfo com.androdos.webviewfixture flags=0x10000000",
+            "package.getApplicationInfo com.androdos.webviewfixture",
+            "task.launch WebViewActivity",
+            "package.hasSystemFeature android.software.webview -> true",
+            "webviewupdate.waitForAndGetProvider -> com.androdos.webview status=success",
+            "activity.addPackageDependency com.androdos.webview",
+            "package.getPackageInfo com.androdos.webview flags=0x24c0",
+            "activity.addPackageDependency com.androdos.webview",
+            "session.addToDisplayAsUser com.androdos.webviewfixture/com.androdos.webviewfixture.WebViewActivity display=0",
+            "task.resumed WebViewActivity",
+            "input_method.startInput reason=3 editor=com.androdos.webviewfixture type=1",
+            "task.paused WebViewActivity",
+            "task.destroyed WebViewActivity"
+          ],
+          "pixels": {
+            "composed_ok": true,
+            "composed": {
+              "red": [
+                255,
+                0,
+                0
+              ],
+              "blue": [
+                0,
+                128,
+                255
+              ],
+              "green": [
+                0,
+                192,
+                0
+              ],
+              "white": [
+                255,
+                255,
+                255
+              ],
+              "header": [
+                255,
+                255,
+                255
+              ]
+            },
+            "screen_ok": true,
+            "screen": {
+              "red": [
+                255,
+                0,
+                0
+              ],
+              "blue": [
+                0,
+                128,
+                255
+              ],
+              "green": [
+                0,
+                192,
+                0
+              ],
+              "white": [
+                255,
+                255,
+                255
+              ],
+              "header": [
+                255,
+                255,
+                255
+              ]
+            }
+          },
+          "webview2_processes_while_running": 7,
+          "clicked_seen": true,
+          "typed_seen": true,
+          "fixture_records": {
+            "run": [
+              "1"
+            ],
+            "webview_created": [
+              "android.webkit.WebView"
+            ],
+            "user_agent": [
+              "Mozilla/5.0 (Linux; Android 16; unknown Build/unknown; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/158.0.0.0 Safari/537.36"
+            ],
+            "default_user_agent": [
+              "Mozilla/5.0 (Linux; Android 16; unknown Build/unknown; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/158.0.0.0 Safari/537.36"
+            ],
+            "cookie_set": [
+              "true"
+            ],
+            "page_started": [
+              "file:///android_asset/index.html",
+              "https://example.com/",
+              "file:///android_asset/index.html"
+            ],
+            "title": [
+              "AndroDos WebView fixture",
+              "example.com",
+              "AndroDos WebView fixture"
+            ],
+            "storage": [
+              "null",
+              "persist-1"
+            ],
+            "storage_thread": [
+              "JavaBridge background",
+              "JavaBridge background"
+            ],
+            "intercept_asset_thread": [
+              "WebViewIO",
+              "WebViewIO"
+            ],
+            "console": [
+              "console: hello 42 level=LOG line=36 source=file:///android_asset/index.html",
+              "console: hello 42 level=LOG line=36 source=file:///android_asset/index.html"
+            ],
+            "loaded": [
+              "https://appassets.androdos.test/android_asset/index.html",
+              "https://appassets.androdos.test/android_asset/index.html"
+            ],
+            "loaded_thread": [
+              "JavaBridge background",
+              "JavaBridge background"
+            ],
+            "page_user_agent": [
+              "Mozilla/5.0 (Linux; Android 16; unknown Build/unknown; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/158.0.0.0 Safari/537.36",
+              "Mozilla/5.0 (Linux; Android 16; unknown Build/unknown; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/158.0.0.0 Safari/537.36"
+            ],
+            "page_title": [
+              "AndroDos WebView fixture",
+              "AndroDos WebView fixture"
+            ],
+            "intercept_content": [
+              "content://com.androdos.webviewfixture.data/pixel.png",
+              "content://com.androdos.webviewfixture.data/pixel.png"
+            ],
+            "content": [
+              "loaded 3x2",
+              "loaded 3x2"
+            ],
+            "content_thread": [
+              "JavaBridge background",
+              "JavaBridge background"
+            ],
+            "progress": [
+              "100"
+            ],
+            "page_finished": [
+              "file:///android_asset/index.html",
+              "https://example.com/",
+              "file:///android_asset/index.html"
+            ],
+            "data": [
+              "{\"from\":\"shouldInterceptRequest\",\"run\":1,\"text\":\"שלום\"}",
+              "{\"from\":\"shouldInterceptRequest\",\"run\":1,\"text\":\"שלום\"}"
+            ],
+            "data_thread": [
+              "JavaBridge background",
+              "JavaBridge background"
+            ],
+            "clicked": [
+              "trusted=true x=60 y=175"
+            ],
+            "clicked_thread": [
+              "JavaBridge background"
+            ],
+            "typed": [
+              "ש",
+              "של",
+              "שלו",
+              "שלום"
+            ],
+            "typed_thread": [
+              "JavaBridge background",
+              "JavaBridge background",
+              "JavaBridge background",
+              "JavaBridge background"
+            ],
+            "phase2": [
+              "typed"
+            ],
+            "evaluate": [
+              "\"AndroDos WebView fixture|42|שלום WebView|שלום\""
+            ],
+            "evaluate_main_thread": [
+              "true"
+            ],
+            "override": [
+              "https://example.com/ main=true main_thread=true"
+            ],
+            "x_requested_with": [
+              "com.androdos.webviewfixture",
+              "com.androdos.webviewfixture"
+            ],
+            "error": [
+              "https://example.com/ main=true code=-2 description=net::ERR_NAME_NOT_RESOLVED"
+            ],
+            "network": [
+              "error code=-2 description=net::ERR_NAME_NOT_RESOLVED"
+            ],
+            "network_finished": [
+              "title=example.com can_back=true"
+            ],
+            "back": [
+              "file:///android_asset/index.html can_forward=true can_back=false"
+            ],
+            "destroyed": [
+              "true"
+            ]
+          }
+        },
+        "run2": {
+          "internet_capability": true,
+          "test": null,
+          "exit": 0,
+          "job": {
+            "runtime_status": "ok",
+            "runtime_reason": "",
+            "runtime_version": "158.0.4370.61",
+            "runtime_signer": "Microsoft Corporation / Microsoft Root Certificate Authority 2011",
+            "minimum_version": "156.0.0.0",
+            "requested": true,
+            "widened": true,
+            "job_process_limit": 16,
+            "allowed_processes": 10,
+            "allowed_in_app_container": 10,
+            "console_hosts": 1,
+            "killed": []
+          },
+          "processes_left": [],
+          "lines": [
+            "ANDRODOS_WEBVIEW_LOADER nativeReserveAddressSpace bytes=1073741824 reserved=0 shared_relro=none",
+            "ANDRODOS_WEBVIEW_LOADER nativeLoadWithRelroFile lib=AndroDosWebView2.dll path=/system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll relro=/data/misc/shared_relro/libwebviewchromium64.relro natives=3 result=0",
+            "ANDRODOS_WEBVIEW=available version=158.0.4370.61 folder=C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\158.0.4370.61",
+            "ANDRODOS_WEBVIEW_JOB widened limit=16 image=\"C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\158.0.4370.61\\msedgewebview2.exe\"",
+            "ANDRODOS_WEBVIEW_SHUTDOWN completed=1 browser_exited=1 ms=219"
+          ],
+          "provider_create": "ANDRODOS_WEBVIEW_PROVIDER create entry=com.android.webview.chromium.WebViewChromiumFactoryProviderForT delegate=android.webkit.WebViewDelegate package=com.androdos.webview@1 loader=dalvik.system.PathClassLoader multiprocess=true resources=[package_id=0x2 name=AndroDos WebView] caller=com.android.webview.chromium.WebViewChromiumFactoryProviderForT.create <- java.lang.reflect.Method.invoke <- android.webkit.WebViewFactory.getProvider <- android.webkit.WebView.getFactory <- android.webkit.WebView.ensureProviderCreated <- android.webkit.WebView.setOverScrollMode <- android.view.View.<init> <- android.view.View.<init> <- android.view.ViewGroup.<init> <- android.widget.AbsoluteLayout.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- com.androdos.webviewfixture.WebViewActivity.onCreate <- android.app.Activity.performCreate <- android.app.Activity.performCreate <- android.app.Instrumentation.callActivityOnCreate <- android.app.ActivityThread.performLaunchActivity <- android.app.ActivityThread.handleLaunchActivity <- android.app.servertransaction.LaunchActivityItem.execute <- android.app.servertransaction.TransactionExecutor.executeNonLifecycleItem <- android.app.servertransaction.TransactionExecutor.executeTransactionItems <- android.app.servertransaction.TransactionExecutor.execute <- android.app.ActivityThread$H.handleMessage <- android.os.Handler.dispatchMessage <- android.os.Looper.loopOnce",
+          "host_calls_webview": [
+            "webview.provider com.androdos.webview version=1 signatures=unavailable error=java.lang.UnsatisfiedLinkError: No implementation found for byte[] android.os.incremental.IncrementalManager.nativeUnsafeGetFileSignature(java.lang.String) (tried Java_android_os_incremental_IncrementalManager_nativeUnsafeGetFileSignature and Java_android_os_incremental_IncrementalManager_nativeUnsafeGetFileSignature__Ljava_lang_String_2) - is the library loaded",
+            "package.getApplicationInfo com.androdos.webviewfixture",
+            "package.getPackageInfo com.androdos.webviewfixture flags=0x10000000",
+            "package.getApplicationInfo com.androdos.webviewfixture",
+            "task.launch WebViewActivity",
+            "package.hasSystemFeature android.software.webview -> true",
+            "webviewupdate.waitForAndGetProvider -> com.androdos.webview status=success",
+            "activity.addPackageDependency com.androdos.webview",
+            "package.getPackageInfo com.androdos.webview flags=0x24c0",
+            "activity.addPackageDependency com.androdos.webview",
+            "session.addToDisplayAsUser com.androdos.webviewfixture/com.androdos.webviewfixture.WebViewActivity display=0",
+            "task.resumed WebViewActivity",
+            "input_method.startInput reason=3 editor=com.androdos.webviewfixture type=1",
+            "task.paused WebViewActivity",
+            "task.destroyed WebViewActivity"
+          ],
+          "pixels": {
+            "composed_ok": true,
+            "composed": {
+              "red": [
+                255,
+                0,
+                0
+              ],
+              "blue": [
+                0,
+                128,
+                255
+              ],
+              "green": [
+                0,
+                192,
+                0
+              ],
+              "white": [
+                255,
+                255,
+                255
+              ],
+              "header": [
+                255,
+                255,
+                255
+              ]
+            },
+            "screen_ok": true,
+            "screen": {
+              "red": [
+                255,
+                0,
+                0
+              ],
+              "blue": [
+                0,
+                128,
+                255
+              ],
+              "green": [
+                0,
+                192,
+                0
+              ],
+              "white": [
+                255,
+                255,
+                255
+              ],
+              "header": [
+                255,
+                255,
+                255
+              ]
+            }
+          },
+          "webview2_processes_while_running": 7,
+          "clicked_seen": true,
+          "typed_seen": true,
+          "fixture_records": {
+            "run": [
+              "2"
+            ],
+            "webview_created": [
+              "android.webkit.WebView"
+            ],
+            "user_agent": [
+              "Mozilla/5.0 (Linux; Android 16; unknown Build/unknown; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/158.0.0.0 Safari/537.36"
+            ],
+            "default_user_agent": [
+              "Mozilla/5.0 (Linux; Android 16; unknown Build/unknown; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/158.0.0.0 Safari/537.36"
+            ],
+            "cookie_read": [
+              "androdos_cm=persist-1"
+            ],
+            "page_started": [
+              "file:///android_asset/index.html",
+              "https://example.com/",
+              "file:///android_asset/index.html"
+            ],
+            "title": [
+              "AndroDos WebView fixture",
+              "Example Domain",
+              "AndroDos WebView fixture"
+            ],
+            "storage": [
+              "persist-1",
+              "persist-2"
+            ],
+            "storage_thread": [
+              "JavaBridge background",
+              "JavaBridge background"
+            ],
+            "intercept_asset_thread": [
+              "WebViewIO",
+              "WebViewIO"
+            ],
+            "console": [
+              "console: hello 42 level=LOG line=36 source=file:///android_asset/index.html",
+              "console: hello 42 level=LOG line=36 source=file:///android_asset/index.html"
+            ],
+            "loaded": [
+              "https://appassets.androdos.test/android_asset/index.html",
+              "https://appassets.androdos.test/android_asset/index.html"
+            ],
+            "loaded_thread": [
+              "JavaBridge background",
+              "JavaBridge background"
+            ],
+            "page_user_agent": [
+              "Mozilla/5.0 (Linux; Android 16; unknown Build/unknown; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/158.0.0.0 Safari/537.36",
+              "Mozilla/5.0 (Linux; Android 16; unknown Build/unknown; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/158.0.0.0 Safari/537.36"
+            ],
+            "page_title": [
+              "AndroDos WebView fixture",
+              "AndroDos WebView fixture"
+            ],
+            "intercept_content": [
+              "content://com.androdos.webviewfixture.data/pixel.png",
+              "content://com.androdos.webviewfixture.data/pixel.png"
+            ],
+            "content": [
+              "loaded 3x2",
+              "loaded 3x2"
+            ],
+            "content_thread": [
+              "JavaBridge background",
+              "JavaBridge background"
+            ],
+            "progress": [
+              "100"
+            ],
+            "page_finished": [
+              "file:///android_asset/index.html",
+              "https://example.com/",
+              "file:///android_asset/index.html"
+            ],
+            "data": [
+              "{\"from\":\"shouldInterceptRequest\",\"run\":2,\"text\":\"שלום\"}",
+              "{\"from\":\"shouldInterceptRequest\",\"run\":2,\"text\":\"שלום\"}"
+            ],
+            "data_thread": [
+              "JavaBridge background",
+              "JavaBridge background"
+            ],
+            "clicked": [
+              "trusted=true x=60 y=175"
+            ],
+            "clicked_thread": [
+              "JavaBridge background"
+            ],
+            "typed": [
+              "ש",
+              "של",
+              "שלו",
+              "שלום"
+            ],
+            "typed_thread": [
+              "JavaBridge background",
+              "JavaBridge background",
+              "JavaBridge background",
+              "JavaBridge background"
+            ],
+            "phase2": [
+              "typed"
+            ],
+            "evaluate": [
+              "\"AndroDos WebView fixture|42|שלום WebView|שלום\""
+            ],
+            "evaluate_main_thread": [
+              "true"
+            ],
+            "override": [
+              "https://example.com/ main=true main_thread=true"
+            ],
+            "x_requested_with": [
+              "com.androdos.webviewfixture",
+              "com.androdos.webviewfixture"
+            ],
+            "network_finished": [
+              "title=Example Domain can_back=true"
+            ],
+            "back": [
+              "file:///android_asset/index.html can_forward=true can_back=false"
+            ],
+            "destroyed": [
+              "true"
+            ]
+          }
+        }
+      },
+      "apps_passed": true,
+      "app_runs": [
+        {
+          "app": "net.gsantner.markor",
+          "mode": "cpu",
+          "run": 1,
+          "passed": true,
+          "webview_requested": true,
+          "webview_widened": true,
+          "job_process_limit": 16,
+          "webview_processes": 0,
+          "killed": []
+        },
+        {
+          "app": "net.gsantner.markor",
+          "mode": "cpu",
+          "run": 2,
+          "passed": true,
+          "webview_requested": true,
+          "webview_widened": true,
+          "job_process_limit": 16,
+          "webview_processes": 0,
+          "killed": []
+        },
+        {
+          "app": "net.gsantner.markor",
+          "mode": "cpu",
+          "run": 3,
+          "passed": true,
+          "webview_requested": true,
+          "webview_widened": true,
+          "job_process_limit": 16,
+          "webview_processes": 0,
+          "killed": []
+        },
+        {
+          "app": "net.gsantner.markor",
+          "mode": "gpu",
+          "run": 1,
+          "passed": true,
+          "webview_requested": true,
+          "webview_widened": true,
+          "job_process_limit": 16,
+          "webview_processes": 0,
+          "killed": []
+        },
+        {
+          "app": "net.gsantner.markor",
+          "mode": "gpu",
+          "run": 2,
+          "passed": true,
+          "webview_requested": true,
+          "webview_widened": true,
+          "job_process_limit": 16,
+          "webview_processes": 0,
+          "killed": []
+        },
+        {
+          "app": "net.gsantner.markor",
+          "mode": "gpu",
+          "run": 3,
+          "passed": true,
+          "webview_requested": true,
+          "webview_widened": true,
+          "job_process_limit": 16,
+          "webview_processes": 0,
+          "killed": []
+        },
+        {
+          "app": "com.android.keepass",
+          "mode": "cpu",
+          "run": 1,
+          "passed": true,
+          "webview_requested": false,
+          "webview_widened": false,
+          "job_process_limit": 1,
+          "webview_processes": 0,
+          "killed": []
+        },
+        {
+          "app": "com.android.keepass",
+          "mode": "cpu",
+          "run": 2,
+          "passed": true,
+          "webview_requested": false,
+          "webview_widened": false,
+          "job_process_limit": 1,
+          "webview_processes": 0,
+          "killed": []
+        },
+        {
+          "app": "com.android.keepass",
+          "mode": "cpu",
+          "run": 3,
+          "passed": true,
+          "webview_requested": false,
+          "webview_widened": false,
+          "job_process_limit": 1,
+          "webview_processes": 0,
+          "killed": []
+        },
+        {
+          "app": "com.android.keepass",
+          "mode": "gpu",
+          "run": 1,
+          "passed": true,
+          "webview_requested": false,
+          "webview_widened": false,
+          "job_process_limit": 1,
+          "webview_processes": 0,
+          "killed": []
+        },
+        {
+          "app": "com.android.keepass",
+          "mode": "gpu",
+          "run": 2,
+          "passed": true,
+          "webview_requested": false,
+          "webview_widened": false,
+          "job_process_limit": 1,
+          "webview_processes": 0,
+          "killed": []
+        },
+        {
+          "app": "com.android.keepass",
+          "mode": "gpu",
+          "run": 3,
+          "passed": true,
+          "webview_requested": false,
+          "webview_widened": false,
+          "job_process_limit": 1,
+          "webview_processes": 0,
+          "killed": []
+        },
+        {
+          "app": "com.gorunjinian.metrovault",
+          "mode": "cpu",
+          "run": 1,
+          "passed": true,
+          "webview_requested": false,
+          "webview_widened": false,
+          "job_process_limit": 1,
+          "webview_processes": 0,
+          "killed": []
+        },
+        {
+          "app": "com.gorunjinian.metrovault",
+          "mode": "gpu",
+          "run": 1,
+          "passed": true,
+          "webview_requested": false,
+          "webview_widened": false,
+          "job_process_limit": 1,
+          "webview_processes": 0,
+          "killed": []
+        }
+      ]
+    },
+    "windows-2025": {
+      "windows": "Windows-2025Server-10.0.26100-SP0",
+      "runner_image_version": "20261129.326.1",
+      "webview_gate_passed": true,
+      "failures": [],
+      "runtime_initial": "158.0.4370.45",
+      "runtime_update": null,
+      "runtime_used": "158.0.4370.45",
+      "provider": {
+        "apk": {
+          "file": "system/app/AndroDosWebView/AndroDosWebView.apk",
+          "sha256": "5f50f150b2684796d9329bc5417090a9deacae3bc1d7f9f8a2729ed5dd45d2c8",
+          "certificate_sha256": "a6107050910c77ffef9c58552c383370efd87009e2182dc35829388ad8680f17"
+        },
+        "library": {
+          "file": "system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll",
+          "sha256": "b46b06246fa4f40429b834b5bce76b6f213053f75a7daccfbe694659a9b92c5e"
+        },
+        "notice": "system/app/AndroDosWebView/NOTICE.WebView2-SDK.txt",
+        "sdk": {
+          "package": "Microsoft.Web.WebView2",
+          "version": "1.0.4370.26",
+          "sha256": "1c0dacac84b70109b3fd42f90c53a0ba942abc3a87590d7a4e0ccd86e4a06cf4"
+        }
+      },
+      "fixture_apk_sha256": "759af151ad4ac069b3d8e0e2b21d363c831114c389dbcbe789fbc603c1b36e1f",
+      "runs": {
+        "no-runtime": {
+          "internet_capability": false,
+          "test": "no-runtime",
+          "exit": 0,
+          "job": {
+            "runtime_status": "unavailable",
+            "runtime_reason": "no-runtime",
+            "runtime_version": "",
+            "runtime_signer": "",
+            "minimum_version": "156.0.0.0",
+            "requested": false,
+            "widened": false,
+            "job_process_limit": 1,
+            "allowed_processes": 0,
+            "allowed_in_app_container": 0,
+            "console_hosts": 1,
+            "killed": []
+          },
+          "processes_left": [],
+          "lines": [
+            "ANDRODOS_WEBVIEW_LOADER nativeReserveAddressSpace bytes=1073741824 reserved=0 shared_relro=none",
+            "ANDRODOS_WEBVIEW_LOADER nativeLoadWithRelroFile lib=AndroDosWebView2.dll path=/system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll relro=/data/misc/shared_relro/libwebviewchromium64.relro natives=3 result=0",
+            "ANDRODOS_WEBVIEW=unavailable reason=no-runtime install=https://go.microsoft.com/fwlink/p/?LinkId=2124703"
+          ],
+          "provider_create": "ANDRODOS_WEBVIEW_PROVIDER create entry=com.android.webview.chromium.WebViewChromiumFactoryProviderForT delegate=android.webkit.WebViewDelegate package=com.androdos.webview@1 loader=dalvik.system.PathClassLoader multiprocess=true resources=[package_id=0x2 name=AndroDos WebView] caller=com.android.webview.chromium.WebViewChromiumFactoryProviderForT.create <- java.lang.reflect.Method.invoke <- android.webkit.WebViewFactory.getProvider <- android.webkit.WebView.getFactory <- android.webkit.WebView.ensureProviderCreated <- android.webkit.WebView.setOverScrollMode <- android.view.View.<init> <- android.view.View.<init> <- android.view.ViewGroup.<init> <- android.widget.AbsoluteLayout.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- com.androdos.webviewfixture.WebViewActivity.onCreate <- android.app.Activity.performCreate <- android.app.Activity.performCreate <- android.app.Instrumentation.callActivityOnCreate <- android.app.ActivityThread.performLaunchActivity <- android.app.ActivityThread.handleLaunchActivity <- android.app.servertransaction.LaunchActivityItem.execute <- android.app.servertransaction.TransactionExecutor.executeNonLifecycleItem <- android.app.servertransaction.TransactionExecutor.executeTransactionItems <- android.app.servertransaction.TransactionExecutor.execute <- android.app.ActivityThread$H.handleMessage <- android.os.Handler.dispatchMessage <- android.os.Looper.loopOnce",
+          "host_calls_webview": [
+            "webview.provider com.androdos.webview version=1 signatures=unavailable error=java.lang.UnsatisfiedLinkError: No implementation found for byte[] android.os.incremental.IncrementalManager.nativeUnsafeGetFileSignature(java.lang.String) (tried Java_android_os_incremental_IncrementalManager_nativeUnsafeGetFileSignature and Java_android_os_incremental_IncrementalManager_nativeUnsafeGetFileSignature__Ljava_lang_String_2) - is the library loaded",
+            "package.getApplicationInfo com.androdos.webviewfixture",
+            "package.getPackageInfo com.androdos.webviewfixture flags=0x10000000",
+            "package.getApplicationInfo com.androdos.webviewfixture",
+            "task.launch WebViewActivity",
+            "package.hasSystemFeature android.software.webview -> true",
+            "webviewupdate.waitForAndGetProvider -> com.androdos.webview status=success",
+            "activity.addPackageDependency com.androdos.webview",
+            "package.getPackageInfo com.androdos.webview flags=0x24c0",
+            "activity.addPackageDependency com.androdos.webview",
+            "session.addToDisplayAsUser com.androdos.webviewfixture/com.androdos.webviewfixture.WebViewActivity display=0",
+            "task.resumed WebViewActivity",
+            "task.paused WebViewActivity",
+            "task.destroyed WebViewActivity"
+          ],
+          "placeholder": {
+            "grey": [
+              244,
+              244,
+              244
+            ],
+            "text_pixels": 272
+          },
+          "fixture_records": {
+            "run": [
+              "1"
+            ],
+            "webview_created": [
+              "android.webkit.WebView"
+            ],
+            "user_agent": [
+              "Mozilla/5.0 (Linux; Android 16; unknown Build/unknown; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/0.0.0.0 Safari/537.36"
+            ],
+            "default_user_agent": [
+              "Mozilla/5.0 (Linux; Android 16; unknown Build/unknown; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/0.0.0.0 Safari/537.36"
+            ],
+            "cookie_set": [
+              "false"
+            ],
+            "page_started": [
+              "file:///android_asset/index.html"
+            ],
+            "error": [
+              "file:///android_asset/index.html main=true code=-1 description=net::ERR_FAILED (AndroDos WebView unavailable: no-runtime)"
+            ],
+            "unavailable": [
+              "net::ERR_FAILED (AndroDos WebView unavailable: no-runtime)"
+            ],
+            "page_finished": [
+              "file:///android_asset/index.html"
+            ],
+            "destroyed": [
+              "true"
+            ]
+          }
+        },
+        "run1": {
+          "internet_capability": false,
+          "test": "spawn-foreign",
+          "exit": 0,
+          "job": {
+            "runtime_status": "ok",
+            "runtime_reason": "",
+            "runtime_version": "158.0.4370.45",
+            "runtime_signer": "Microsoft Corporation / Microsoft Root Certificate Authority 2011",
+            "minimum_version": "156.0.0.0",
+            "requested": true,
+            "widened": true,
+            "job_process_limit": 16,
+            "allowed_processes": 11,
+            "allowed_in_app_container": 11,
+            "console_hosts": 1,
+            "killed": [
+              {
+                "pid": 9252,
+                "image": "C:\\Windows\\System32\\cmd.exe"
+              }
+            ]
+          },
+          "processes_left": [],
+          "lines": [
+            "ANDRODOS_WEBVIEW_LOADER nativeReserveAddressSpace bytes=1073741824 reserved=0 shared_relro=none",
+            "ANDRODOS_WEBVIEW_LOADER nativeLoadWithRelroFile lib=AndroDosWebView2.dll path=/system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll relro=/data/misc/shared_relro/libwebviewchromium64.relro natives=3 result=0",
+            "ANDRODOS_WEBVIEW=available version=158.0.4370.45 folder=C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\158.0.4370.45",
+            "ANDRODOS_WEBVIEW_JOB widened limit=16 image=\"C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\158.0.4370.45\\msedgewebview2.exe\"",
+            "ANDRODOS_WEBVIEW_JOB killed pid=9252 image=\"C:\\Windows\\System32\\cmd.exe\" reason=not-webview2",
+            "ANDRODOS_WEBVIEW_TEST spawned=0 error=5 ms=1 image=C:\\Windows\\system32\\cmd.exe",
+            "ANDRODOS_WEBVIEW_SHUTDOWN completed=1 browser_exited=1 ms=281"
+          ],
+          "provider_create": "ANDRODOS_WEBVIEW_PROVIDER create entry=com.android.webview.chromium.WebViewChromiumFactoryProviderForT delegate=android.webkit.WebViewDelegate package=com.androdos.webview@1 loader=dalvik.system.PathClassLoader multiprocess=true resources=[package_id=0x2 name=AndroDos WebView] caller=com.android.webview.chromium.WebViewChromiumFactoryProviderForT.create <- java.lang.reflect.Method.invoke <- android.webkit.WebViewFactory.getProvider <- android.webkit.WebView.getFactory <- android.webkit.WebView.ensureProviderCreated <- android.webkit.WebView.setOverScrollMode <- android.view.View.<init> <- android.view.View.<init> <- android.view.ViewGroup.<init> <- android.widget.AbsoluteLayout.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- com.androdos.webviewfixture.WebViewActivity.onCreate <- android.app.Activity.performCreate <- android.app.Activity.performCreate <- android.app.Instrumentation.callActivityOnCreate <- android.app.ActivityThread.performLaunchActivity <- android.app.ActivityThread.handleLaunchActivity <- android.app.servertransaction.LaunchActivityItem.execute <- android.app.servertransaction.TransactionExecutor.executeNonLifecycleItem <- android.app.servertransaction.TransactionExecutor.executeTransactionItems <- android.app.servertransaction.TransactionExecutor.execute <- android.app.ActivityThread$H.handleMessage <- android.os.Handler.dispatchMessage <- android.os.Looper.loopOnce",
+          "host_calls_webview": [
+            "webview.provider com.androdos.webview version=1 signatures=unavailable error=java.lang.UnsatisfiedLinkError: No implementation found for byte[] android.os.incremental.IncrementalManager.nativeUnsafeGetFileSignature(java.lang.String) (tried Java_android_os_incremental_IncrementalManager_nativeUnsafeGetFileSignature and Java_android_os_incremental_IncrementalManager_nativeUnsafeGetFileSignature__Ljava_lang_String_2) - is the library loaded",
+            "package.getApplicationInfo com.androdos.webviewfixture",
+            "package.getPackageInfo com.androdos.webviewfixture flags=0x10000000",
+            "package.getApplicationInfo com.androdos.webviewfixture",
+            "task.launch WebViewActivity",
+            "package.hasSystemFeature android.software.webview -> true",
+            "webviewupdate.waitForAndGetProvider -> com.androdos.webview status=success",
+            "activity.addPackageDependency com.androdos.webview",
+            "package.getPackageInfo com.androdos.webview flags=0x24c0",
+            "activity.addPackageDependency com.androdos.webview",
+            "session.addToDisplayAsUser com.androdos.webviewfixture/com.androdos.webviewfixture.WebViewActivity display=0",
+            "task.resumed WebViewActivity",
+            "input_method.startInput reason=3 editor=com.androdos.webviewfixture type=1",
+            "task.paused WebViewActivity",
+            "task.destroyed WebViewActivity"
+          ],
+          "pixels": {
+            "composed_ok": true,
+            "composed": {
+              "red": [
+                255,
+                0,
+                0
+              ],
+              "blue": [
+                0,
+                128,
+                255
+              ],
+              "green": [
+                0,
+                192,
+                0
+              ],
+              "white": [
+                255,
+                255,
+                255
+              ],
+              "header": [
+                255,
+                255,
+                255
+              ]
+            },
+            "screen_ok": true,
+            "screen": {
+              "red": [
+                255,
+                0,
+                0
+              ],
+              "blue": [
+                0,
+                128,
+                255
+              ],
+              "green": [
+                0,
+                192,
+                0
+              ],
+              "white": [
+                255,
+                255,
+                255
+              ],
+              "header": [
+                255,
+                255,
+                255
+              ]
+            }
+          },
+          "webview2_processes_while_running": 7,
+          "clicked_seen": true,
+          "typed_seen": true,
+          "fixture_records": {
+            "run": [
+              "1"
+            ],
+            "webview_created": [
+              "android.webkit.WebView"
+            ],
+            "user_agent": [
+              "Mozilla/5.0 (Linux; Android 16; unknown Build/unknown; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/158.0.0.0 Safari/537.36"
+            ],
+            "default_user_agent": [
+              "Mozilla/5.0 (Linux; Android 16; unknown Build/unknown; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/158.0.0.0 Safari/537.36"
+            ],
+            "cookie_set": [
+              "true"
+            ],
+            "page_started": [
+              "file:///android_asset/index.html",
+              "https://example.com/",
+              "file:///android_asset/index.html"
+            ],
+            "title": [
+              "AndroDos WebView fixture",
+              "example.com",
+              "AndroDos WebView fixture"
+            ],
+            "storage": [
+              "null",
+              "persist-1"
+            ],
+            "storage_thread": [
+              "JavaBridge background",
+              "JavaBridge background"
+            ],
+            "intercept_asset_thread": [
+              "WebViewIO",
+              "WebViewIO"
+            ],
+            "console": [
+              "console: hello 42 level=LOG line=36 source=file:///android_asset/index.html",
+              "console: hello 42 level=LOG line=36 source=file:///android_asset/index.html"
+            ],
+            "loaded": [
+              "https://appassets.androdos.test/android_asset/index.html",
+              "https://appassets.androdos.test/android_asset/index.html"
+            ],
+            "loaded_thread": [
+              "JavaBridge background",
+              "JavaBridge background"
+            ],
+            "page_user_agent": [
+              "Mozilla/5.0 (Linux; Android 16; unknown Build/unknown; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/158.0.0.0 Safari/537.36",
+              "Mozilla/5.0 (Linux; Android 16; unknown Build/unknown; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/158.0.0.0 Safari/537.36"
+            ],
+            "page_title": [
+              "AndroDos WebView fixture",
+              "AndroDos WebView fixture"
+            ],
+            "intercept_content": [
+              "content://com.androdos.webviewfixture.data/pixel.png",
+              "content://com.androdos.webviewfixture.data/pixel.png"
+            ],
+            "content": [
+              "loaded 3x2",
+              "loaded 3x2"
+            ],
+            "content_thread": [
+              "JavaBridge background",
+              "JavaBridge background"
+            ],
+            "progress": [
+              "100"
+            ],
+            "page_finished": [
+              "file:///android_asset/index.html",
+              "https://example.com/",
+              "file:///android_asset/index.html"
+            ],
+            "data": [
+              "{\"from\":\"shouldInterceptRequest\",\"run\":1,\"text\":\"שלום\"}",
+              "{\"from\":\"shouldInterceptRequest\",\"run\":1,\"text\":\"שלום\"}"
+            ],
+            "data_thread": [
+              "JavaBridge background",
+              "JavaBridge background"
+            ],
+            "clicked": [
+              "trusted=true x=60 y=175"
+            ],
+            "clicked_thread": [
+              "JavaBridge background"
+            ],
+            "typed": [
+              "ש",
+              "של",
+              "שלו",
+              "שלום"
+            ],
+            "typed_thread": [
+              "JavaBridge background",
+              "JavaBridge background",
+              "JavaBridge background",
+              "JavaBridge background"
+            ],
+            "phase2": [
+              "typed"
+            ],
+            "evaluate": [
+              "\"AndroDos WebView fixture|42|שלום WebView|שלום\""
+            ],
+            "evaluate_main_thread": [
+              "true"
+            ],
+            "override": [
+              "https://example.com/ main=true main_thread=true"
+            ],
+            "x_requested_with": [
+              "com.androdos.webviewfixture",
+              "com.androdos.webviewfixture"
+            ],
+            "error": [
+              "https://example.com/ main=true code=-2 description=net::ERR_NAME_NOT_RESOLVED"
+            ],
+            "network": [
+              "error code=-2 description=net::ERR_NAME_NOT_RESOLVED"
+            ],
+            "network_finished": [
+              "title=example.com can_back=true"
+            ],
+            "back": [
+              "file:///android_asset/index.html can_forward=true can_back=false"
+            ],
+            "destroyed": [
+              "true"
+            ]
+          }
+        },
+        "run2": {
+          "internet_capability": true,
+          "test": null,
+          "exit": 0,
+          "job": {
+            "runtime_status": "ok",
+            "runtime_reason": "",
+            "runtime_version": "158.0.4370.45",
+            "runtime_signer": "Microsoft Corporation / Microsoft Root Certificate Authority 2011",
+            "minimum_version": "156.0.0.0",
+            "requested": true,
+            "widened": true,
+            "job_process_limit": 16,
+            "allowed_processes": 10,
+            "allowed_in_app_container": 10,
+            "console_hosts": 1,
+            "killed": []
+          },
+          "processes_left": [],
+          "lines": [
+            "ANDRODOS_WEBVIEW_LOADER nativeReserveAddressSpace bytes=1073741824 reserved=0 shared_relro=none",
+            "ANDRODOS_WEBVIEW_LOADER nativeLoadWithRelroFile lib=AndroDosWebView2.dll path=/system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll relro=/data/misc/shared_relro/libwebviewchromium64.relro natives=3 result=0",
+            "ANDRODOS_WEBVIEW=available version=158.0.4370.45 folder=C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\158.0.4370.45",
+            "ANDRODOS_WEBVIEW_JOB widened limit=16 image=\"C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\158.0.4370.45\\msedgewebview2.exe\"",
+            "ANDRODOS_WEBVIEW_SHUTDOWN completed=1 browser_exited=1 ms=234"
+          ],
+          "provider_create": "ANDRODOS_WEBVIEW_PROVIDER create entry=com.android.webview.chromium.WebViewChromiumFactoryProviderForT delegate=android.webkit.WebViewDelegate package=com.androdos.webview@1 loader=dalvik.system.PathClassLoader multiprocess=true resources=[package_id=0x2 name=AndroDos WebView] caller=com.android.webview.chromium.WebViewChromiumFactoryProviderForT.create <- java.lang.reflect.Method.invoke <- android.webkit.WebViewFactory.getProvider <- android.webkit.WebView.getFactory <- android.webkit.WebView.ensureProviderCreated <- android.webkit.WebView.setOverScrollMode <- android.view.View.<init> <- android.view.View.<init> <- android.view.ViewGroup.<init> <- android.widget.AbsoluteLayout.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- android.webkit.WebView.<init> <- com.androdos.webviewfixture.WebViewActivity.onCreate <- android.app.Activity.performCreate <- android.app.Activity.performCreate <- android.app.Instrumentation.callActivityOnCreate <- android.app.ActivityThread.performLaunchActivity <- android.app.ActivityThread.handleLaunchActivity <- android.app.servertransaction.LaunchActivityItem.execute <- android.app.servertransaction.TransactionExecutor.executeNonLifecycleItem <- android.app.servertransaction.TransactionExecutor.executeTransactionItems <- android.app.servertransaction.TransactionExecutor.execute <- android.app.ActivityThread$H.handleMessage <- android.os.Handler.dispatchMessage <- android.os.Looper.loopOnce",
+          "host_calls_webview": [
+            "webview.provider com.androdos.webview version=1 signatures=unavailable error=java.lang.UnsatisfiedLinkError: No implementation found for byte[] android.os.incremental.IncrementalManager.nativeUnsafeGetFileSignature(java.lang.String) (tried Java_android_os_incremental_IncrementalManager_nativeUnsafeGetFileSignature and Java_android_os_incremental_IncrementalManager_nativeUnsafeGetFileSignature__Ljava_lang_String_2) - is the library loaded",
+            "package.getApplicationInfo com.androdos.webviewfixture",
+            "package.getPackageInfo com.androdos.webviewfixture flags=0x10000000",
+            "package.getApplicationInfo com.androdos.webviewfixture",
+            "task.launch WebViewActivity",
+            "package.hasSystemFeature android.software.webview -> true",
+            "webviewupdate.waitForAndGetProvider -> com.androdos.webview status=success",
+            "activity.addPackageDependency com.androdos.webview",
+            "package.getPackageInfo com.androdos.webview flags=0x24c0",
+            "activity.addPackageDependency com.androdos.webview",
+            "session.addToDisplayAsUser com.androdos.webviewfixture/com.androdos.webviewfixture.WebViewActivity display=0",
+            "task.resumed WebViewActivity",
+            "input_method.startInput reason=3 editor=com.androdos.webviewfixture type=1",
+            "task.paused WebViewActivity",
+            "task.destroyed WebViewActivity"
+          ],
+          "pixels": {
+            "composed_ok": true,
+            "composed": {
+              "red": [
+                255,
+                0,
+                0
+              ],
+              "blue": [
+                0,
+                128,
+                255
+              ],
+              "green": [
+                0,
+                192,
+                0
+              ],
+              "white": [
+                255,
+                255,
+                255
+              ],
+              "header": [
+                255,
+                255,
+                255
+              ]
+            },
+            "screen_ok": true,
+            "screen": {
+              "red": [
+                255,
+                0,
+                0
+              ],
+              "blue": [
+                0,
+                128,
+                255
+              ],
+              "green": [
+                0,
+                192,
+                0
+              ],
+              "white": [
+                255,
+                255,
+                255
+              ],
+              "header": [
+                255,
+                255,
+                255
+              ]
+            }
+          },
+          "webview2_processes_while_running": 7,
+          "clicked_seen": true,
+          "typed_seen": true,
+          "fixture_records": {
+            "run": [
+              "2"
+            ],
+            "webview_created": [
+              "android.webkit.WebView"
+            ],
+            "user_agent": [
+              "Mozilla/5.0 (Linux; Android 16; unknown Build/unknown; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/158.0.0.0 Safari/537.36"
+            ],
+            "default_user_agent": [
+              "Mozilla/5.0 (Linux; Android 16; unknown Build/unknown; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/158.0.0.0 Safari/537.36"
+            ],
+            "cookie_read": [
+              "androdos_cm=persist-1"
+            ],
+            "page_started": [
+              "file:///android_asset/index.html",
+              "https://example.com/",
+              "file:///android_asset/index.html"
+            ],
+            "title": [
+              "AndroDos WebView fixture",
+              "Example Domain",
+              "AndroDos WebView fixture"
+            ],
+            "storage": [
+              "persist-1",
+              "persist-2"
+            ],
+            "storage_thread": [
+              "JavaBridge background",
+              "JavaBridge background"
+            ],
+            "intercept_asset_thread": [
+              "WebViewIO",
+              "WebViewIO"
+            ],
+            "console": [
+              "console: hello 42 level=LOG line=36 source=file:///android_asset/index.html",
+              "console: hello 42 level=LOG line=36 source=file:///android_asset/index.html"
+            ],
+            "loaded": [
+              "https://appassets.androdos.test/android_asset/index.html",
+              "https://appassets.androdos.test/android_asset/index.html"
+            ],
+            "loaded_thread": [
+              "JavaBridge background",
+              "JavaBridge background"
+            ],
+            "page_user_agent": [
+              "Mozilla/5.0 (Linux; Android 16; unknown Build/unknown; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/158.0.0.0 Safari/537.36",
+              "Mozilla/5.0 (Linux; Android 16; unknown Build/unknown; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/158.0.0.0 Safari/537.36"
+            ],
+            "page_title": [
+              "AndroDos WebView fixture",
+              "AndroDos WebView fixture"
+            ],
+            "intercept_content": [
+              "content://com.androdos.webviewfixture.data/pixel.png",
+              "content://com.androdos.webviewfixture.data/pixel.png"
+            ],
+            "content": [
+              "loaded 3x2",
+              "loaded 3x2"
+            ],
+            "content_thread": [
+              "JavaBridge background",
+              "JavaBridge background"
+            ],
+            "progress": [
+              "100"
+            ],
+            "page_finished": [
+              "file:///android_asset/index.html",
+              "https://example.com/",
+              "file:///android_asset/index.html"
+            ],
+            "data": [
+              "{\"from\":\"shouldInterceptRequest\",\"run\":2,\"text\":\"שלום\"}",
+              "{\"from\":\"shouldInterceptRequest\",\"run\":2,\"text\":\"שלום\"}"
+            ],
+            "data_thread": [
+              "JavaBridge background",
+              "JavaBridge background"
+            ],
+            "clicked": [
+              "trusted=true x=60 y=175"
+            ],
+            "clicked_thread": [
+              "JavaBridge background"
+            ],
+            "typed": [
+              "ש",
+              "של",
+              "שלו",
+              "שלום"
+            ],
+            "typed_thread": [
+              "JavaBridge background",
+              "JavaBridge background",
+              "JavaBridge background",
+              "JavaBridge background"
+            ],
+            "phase2": [
+              "typed"
+            ],
+            "evaluate": [
+              "\"AndroDos WebView fixture|42|שלום WebView|שלום\""
+            ],
+            "evaluate_main_thread": [
+              "true"
+            ],
+            "override": [
+              "https://example.com/ main=true main_thread=true"
+            ],
+            "x_requested_with": [
+              "com.androdos.webviewfixture",
+              "com.androdos.webviewfixture"
+            ],
+            "network_finished": [
+              "title=Example Domain can_back=true"
+            ],
+            "back": [
+              "file:///android_asset/index.html can_forward=true can_back=false"
+            ],
+            "destroyed": [
+              "true"
+            ]
+          }
+        }
+      },
+      "apps_passed": true,
+      "app_runs": [
+        {
+          "app": "net.gsantner.markor",
+          "mode": "cpu",
+          "run": 1,
+          "passed": true,
+          "webview_requested": true,
+          "webview_widened": true,
+          "job_process_limit": 16,
+          "webview_processes": 0,
+          "killed": []
+        },
+        {
+          "app": "net.gsantner.markor",
+          "mode": "cpu",
+          "run": 2,
+          "passed": true,
+          "webview_requested": true,
+          "webview_widened": true,
+          "job_process_limit": 16,
+          "webview_processes": 0,
+          "killed": []
+        },
+        {
+          "app": "net.gsantner.markor",
+          "mode": "cpu",
+          "run": 3,
+          "passed": true,
+          "webview_requested": true,
+          "webview_widened": true,
+          "job_process_limit": 16,
+          "webview_processes": 0,
+          "killed": []
+        },
+        {
+          "app": "net.gsantner.markor",
+          "mode": "gpu",
+          "run": 1,
+          "passed": true,
+          "webview_requested": true,
+          "webview_widened": true,
+          "job_process_limit": 16,
+          "webview_processes": 0,
+          "killed": []
+        },
+        {
+          "app": "net.gsantner.markor",
+          "mode": "gpu",
+          "run": 2,
+          "passed": true,
+          "webview_requested": true,
+          "webview_widened": true,
+          "job_process_limit": 16,
+          "webview_processes": 0,
+          "killed": []
+        },
+        {
+          "app": "net.gsantner.markor",
+          "mode": "gpu",
+          "run": 3,
+          "passed": true,
+          "webview_requested": true,
+          "webview_widened": true,
+          "job_process_limit": 16,
+          "webview_processes": 0,
+          "killed": []
+        },
+        {
+          "app": "com.android.keepass",
+          "mode": "cpu",
+          "run": 1,
+          "passed": true,
+          "webview_requested": false,
+          "webview_widened": false,
+          "job_process_limit": 1,
+          "webview_processes": 0,
+          "killed": []
+        },
+        {
+          "app": "com.android.keepass",
+          "mode": "cpu",
+          "run": 2,
+          "passed": true,
+          "webview_requested": false,
+          "webview_widened": false,
+          "job_process_limit": 1,
+          "webview_processes": 0,
+          "killed": []
+        },
+        {
+          "app": "com.android.keepass",
+          "mode": "cpu",
+          "run": 3,
+          "passed": true,
+          "webview_requested": false,
+          "webview_widened": false,
+          "job_process_limit": 1,
+          "webview_processes": 0,
+          "killed": []
+        },
+        {
+          "app": "com.android.keepass",
+          "mode": "gpu",
+          "run": 1,
+          "passed": true,
+          "webview_requested": false,
+          "webview_widened": false,
+          "job_process_limit": 1,
+          "webview_processes": 0,
+          "killed": []
+        },
+        {
+          "app": "com.android.keepass",
+          "mode": "gpu",
+          "run": 2,
+          "passed": true,
+          "webview_requested": false,
+          "webview_widened": false,
+          "job_process_limit": 1,
+          "webview_processes": 0,
+          "killed": []
+        },
+        {
+          "app": "com.android.keepass",
+          "mode": "gpu",
+          "run": 3,
+          "passed": true,
+          "webview_requested": false,
+          "webview_widened": false,
+          "job_process_limit": 1,
+          "webview_processes": 0,
+          "killed": []
+        },
+        {
+          "app": "com.gorunjinian.metrovault",
+          "mode": "cpu",
+          "run": 1,
+          "passed": true,
+          "webview_requested": false,
+          "webview_widened": false,
+          "job_process_limit": 1,
+          "webview_processes": 0,
+          "killed": []
+        },
+        {
+          "app": "com.gorunjinian.metrovault",
+          "mode": "gpu",
+          "run": 1,
+          "passed": true,
+          "webview_requested": false,
+          "webview_widened": false,
+          "job_process_limit": 1,
+          "webview_processes": 0,
+          "killed": []
+        }
+      ]
+    }
+  }
+}

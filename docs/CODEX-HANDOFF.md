@@ -104,6 +104,34 @@ approved this rule:
 
 ## Owner decisions and state — later on 5 December 2026
 
+- **WebView milestones 1 and 2 (draft for merge; branch -webview2, head after the docs commit;
+  runs 48111831395 all nine probes and 48111836503 compiler at f1b0213, both hosts green;
+  `art/framework/WEBVIEW-HOST.md`, `docs/validation/windows-webview-provider-2026-12-08.json`).**
+  Provider (b) over Microsoft Edge WebView2 as the owner decided. Milestone 1:
+  FEATURE_WEBVIEW, the provider package `com.androdos.webview` preinstalled in
+  the runtime's /system, the `webviewupdate` service, the original
+  WebViewFactory (createApplicationContext with code and resources,
+  registerResourcePaths, WebViewLibraryLoader natives), call log and caller
+  chain from the fixture's `new WebView(this)` to `create(WebViewDelegate)`
+  required. Milestone 2: one WebView2 environment per app (profile in the
+  app's data dir), windowed controller in the activity window at the view's
+  place, loads, evaluateJavascript, addJavascriptInterface (JavaBridge
+  thread), WebViewClient/WebChromeClient basics, shouldInterceptRequest for
+  assets and content://, CookieManager, WebSettings, `; wv` user agent,
+  X-Requested-With, back/forward. Engine (`engine/src/webview_job.cpp`, C++:
+  no app data parsed): the run-app job widens from 1 to 16 processes only
+  when the app asks and only for the Authenticode-verified
+  msedgewebview2.exe; any other child is killed (exit 0x4144574B; tested
+  with cmd.exe); Windows' console host admitted once. Minimum runtime
+  156.0.0.0; no runtime or older gives
+  `ANDRODOS_WEBVIEW=unavailable reason=...` and a placeholder; CI updates
+  windows-2022's 131 runtime with Microsoft's signed bootstrapper. 6 JNI
+  natives added (all MAKE_JNI_*). Markor constructs a WebView in
+  ApplicationObject.onCreate (marked `uses_webview`; job widens, no WebView2
+  process starts); KeePassDroid and MetroVault keep one process. Watch: three
+  windows-2025 GPU-path crashes in Skia (RenderThread) in the two runs before,
+  one of them KeePassDroid's (no WebView), not seen in 48111831395 and not
+  explained; known gaps listed in the design note.
 - **WebView milestone 0 (merged; spike evidence checked by the reviewer from both hosts, owner decision pending): architecture and AppContainer
   spike** (branch -webview; runs 48039918719 at affce34 and 48041285406 at
   e381aa4, both hosts green; `art/framework/WEBVIEW-HOST.md`,
