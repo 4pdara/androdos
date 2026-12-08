@@ -253,8 +253,9 @@ def main():
         ('appcontainer-internet-multi-job', 'b', 'internet', 'multi', 'engine', 'b-multi-job', 'write', True, []),
         ('appcontainer-internet-full-env', 'b', 'internet', 'none', 'full', 'b-full-env', 'write', False, []),
         # Another app (profile c) pointed at app b's user data folder, which
-        # is ACL'd for b only: per-app isolation of cookies and storage.
-        ('other-app-reads-b', 'c', 'internet', 'none', 'engine', 'b', 'read', False, ['--no-udf-acl']),
+        # is ACL'd for b only: per-app isolation of cookies and storage. In a
+        # job, so that whatever it starts ends with it.
+        ('other-app-reads-b', 'c', 'internet', 'multi', 'engine', 'b', 'read', False, ['--no-udf-acl']),
     ]
     results = work / 'results'; results.mkdir()
     rows, full = [], {}

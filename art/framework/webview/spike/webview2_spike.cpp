@@ -724,9 +724,15 @@ int probe_main(const ProbeOptions& options) {
         Step step("shutdown");
         if (second.controller) second.controller->Close();
         if (first.controller) first.controller->Close();
-        second = View(); first = View(); environment.reset();
+        second = View(); first = View();
+        // Keep the environment (and its BrowserProcessExited handler) until
+        // the runtime reports that its processes are gone and the user data
+        // folder is released: this is when cookies and storage are on disk.
+        const double closing = now_ms();
         const bool exited = pump_until([&] { return browser_exited.load(); }, 20000);
-        step.json.boolean("browser_exited", exited).integer("exit_kind", exit_kind).integer("browser_pid", exited_pid);
+        step.json.boolean("browser_exited", exited).integer("exit_kind", exit_kind).integer("browser_pid", exited_pid)
+            .num("exit_ms", now_ms() - closing);
+        environment.reset();
         step.finish(exited);
     }
     DestroyWindow(hwnd);
