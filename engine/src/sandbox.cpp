@@ -604,12 +604,13 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         if (resources && (fault_value == L"self-check-fail" || fault_value == L"device-lost"))
             entries.push_back(L"ANDRODOS_GPU_TEST=" + fault_value);
         // A4 (art/windows/NDK-HOST.md): which C library app native code runs over. Unset: the
-        // hand-written subset; only the exact values original and subset are forwarded. The app
+        // hand-written subset; only the exact values original and subset are forwarded, to app
+        // processes with the resource JNI (the fixture's probes and run-app). The app
         // process logs its selection (ANDRODOS_BIONIC_LIBC=original|subset reason=...).
         wchar_t libc_choice[10]{};
         const auto libc_length = GetEnvironmentVariableW(L"ANDRODOS_BIONIC_LIBC", libc_choice, 10);
         const std::wstring libc_value = libc_length > 0 && libc_length < 10 ? std::wstring(libc_choice, libc_length) : std::wstring();
-        if (app && (libc_value == L"original" || libc_value == L"subset"))
+        if (resources && (libc_value == L"original" || libc_value == L"subset"))
             entries.push_back(L"ANDRODOS_BIONIC_LIBC=" + libc_value);
     }
     // Only the native positive control receives this synthetic value. Never

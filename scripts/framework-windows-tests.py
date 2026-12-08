@@ -414,7 +414,8 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
             # The fixture's runs keep JNI checking on (CheckJNI caught the
             # ELF JNI ABI bug); real-app runs measure the product mode.
             # A4: the fixture's native code runs over the original bionic libc.so in every
-            # product run (real apps keep the hand-written subset, app-windows-run.py).
+            # run (main() sets ANDRODOS_BIONIC_LIBC=original for this whole qualification;
+            # real apps keep the hand-written subset, app-windows-run.py).
             env=dict(os.environ,ANDRODOS_CHECK_JNI='1',ANDRODOS_JIT_CODE_DUMP='1',ANDRODOS_BIONIC_LIBC='original')
             for name in ('ANDRODOS_GPU','ANDRODOS_GPU_TEST'):env.pop(name,None)
             if variant=='self-check-fail':env['ANDRODOS_GPU_TEST']='self-check-fail'
@@ -673,6 +674,9 @@ def main():
     p.add_argument('--host-build',required=True,help='framework-host-build.py output (AndroDos host services jar)')
     p.add_argument('--angle',help='angle-windows-build.py output (A5 GPU path: libEGL/libGLESv2 from the pinned ANGLE source)')
     a=p.parse_args();require(platform.system()=='Windows' and platform.machine().lower() in ['amd64','x86_64'],'Actual Windows x64 required')
+    # A4 (art/windows/NDK-HOST.md): with the original bionic staged (--bionic), every run of the
+    # fixture in this qualification runs its native code over the original libc.so.
+    if a.bionic:os.environ['ANDRODOS_BIONIC_LIBC']='original'
     engine=Path(a.engine).resolve();native=Path(a.native_build).resolve();framework=Path(a.framework).resolve();fixture=Path(a.fixtures).resolve();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
     result={'passed':False,'component_probe':True,'ui_verified':False,'ordinary_apk_supported':False,'windows':platform.platform(),'cases':[]}
     deferred=[]  # pixel requirements checked after the remaining runs
