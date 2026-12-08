@@ -1,0 +1,1277 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 AndroDos contributors
+//
+// AndroDosWebView2.dll: the native library of the AndroDos WebView provider
+// (com.androdos.webview, art/framework/WEBVIEW-HOST.md milestone 2). The
+// original WebViewFactory loads it through WebViewLibraryLoader (the
+// provider's meta-data com.android.webview.WebViewLibrary); its JNI side is
+// in the engine (art/windows/java/framework_webview.cpp), which calls this
+// library through androdos_webview2_abi.h on the engine's window thread.
+//
+// It hosts Microsoft Edge WebView2 (the Evergreen runtime that is part of
+// Windows; never shipped by AndroDos) with the public WebView2 API only (SDK
+// and static loader pinned in art/framework/webview2-sdk.lock.json): one
+// environment per app (user data folder under the app's data directory, in
+// the runtime folder the engine verified), one windowed controller per
+// android.webkit.WebView, parented to the activity's window at the view's
+// position and clipped to its visible part. Everything runs in the app's
+// AppContainer; the engine's job admits only msedgewebview2.exe children.
+#ifndef UNICODE
+#define UNICODE
+#endif
+#ifndef _UNICODE
+#define _UNICODE
+#endif
+#include <windows.h>
+#include <objbase.h>
+#include <shlwapi.h>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <ctime>
+#include <cwchar>
+#include <cwctype>
+#include <exception>
+#include <functional>
+#include <map>
+#include <memory>
+#include <set>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "WebView2.h"
+#include "androdos_webview2_abi.h"
+
+namespace {
+
+// ------------------------------------------------------------------ helpers
+template <class T> class Com {
+    T* p_ = nullptr;
+public:
+    Com() = default;
+    Com(const Com& other) : p_(other.p_) { if (p_) p_->AddRef(); }
+    Com& operator=(const Com& other) { if (this != &other) { reset(); p_ = other.p_; if (p_) p_->AddRef(); } return *this; }
+    ~Com() { reset(); }
+    void reset() { if (p_) { p_->Release(); p_ = nullptr; } }
+    void attach(T* p) { if (p) p->AddRef(); reset(); p_ = p; }
+    T** out() { reset(); return &p_; }
+    void** out_void() { reset(); return reinterpret_cast<void**>(&p_); }
+    T* get() const { return p_; }
+    T* operator->() const { return p_; }
+    explicit operator bool() const { return p_ != nullptr; }
+};
+
+// A COM callback object for any single-method WebView2 handler interface.
+template <class I, class Signature> class Handler;
+template <class I, class... Args> class Handler<I, HRESULT (STDMETHODCALLTYPE I::*)(Args...)> : public I {
+    std::atomic<ULONG> refs_{1};
+    IID iid_;
+    std::function<HRESULT(Args...)> fn_;
+public:
+    Handler(const IID& iid, std::function<HRESULT(Args...)> fn) : iid_(iid), fn_(std::move(fn)) {}
+    virtual ~Handler() = default;
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** object) override {
+        if (!object) return E_POINTER;
+        if (IsEqualIID(riid, IID_IUnknown) || IsEqualIID(riid, iid_)) { *object = static_cast<I*>(this); AddRef(); return S_OK; }
+        *object = nullptr; return E_NOINTERFACE;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++refs_; }
+    ULONG STDMETHODCALLTYPE Release() override { const ULONG left = --refs_; if (!left) delete this; return left; }
+    HRESULT STDMETHODCALLTYPE Invoke(Args... args) override { return fn_(args...); }
+};
+template <class I, class F> I* callback(const IID& iid, F fn) {
+    return new Handler<I, decltype(&I::Invoke)>(iid, fn);
+}
+
+std::wstring take(LPWSTR text) {
+    std::wstring value = text ? text : L"";
+    if (text) CoTaskMemFree(text);
+    return value;
+}
+double now_ms() {
+    using namespace std::chrono;
+    return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
+}
+std::string utf8(const std::wstring& text) {
+    if (text.empty()) return {};
+    const int n = WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0, nullptr, nullptr);
+    std::string out(static_cast<size_t>(n), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), out.data(), n, nullptr, nullptr);
+    return out;
+}
+// Diagnostics go to the process's standard error (the engine's stream).
+void log_line(const std::string& line) {
+    const std::string text = "ANDRODOS_WEBVIEW_BRIDGE " + line + "\n";
+    DWORD written = 0;
+    WriteFile(GetStdHandle(STD_ERROR_HANDLE), text.data(), static_cast<DWORD>(text.size()), &written, nullptr);
+}
+std::string hex(HRESULT hr) {
+    char buffer[16];
+    std::snprintf(buffer, sizeof(buffer), "0x%08lx", static_cast<unsigned long>(hr));
+    return buffer;
+}
+bool starts_with(const std::wstring& text, const wchar_t* prefix) {
+    const size_t n = wcslen(prefix);
+    return text.size() >= n && _wcsnicmp(text.c_str(), prefix, n) == 0;
+}
+
+// An owned copy of a message (commands queued until their view exists).
+struct Owned {
+    int32_t view = 0, kind = 0;
+    int64_t id = 0;
+    bool has1 = false, has2 = false, has3 = false;
+    std::wstring s1, s2, s3;
+    std::vector<int32_t> ints;
+    std::vector<uint8_t> bytes;
+    void* window = nullptr;
+    static Owned of(const AdwMessage& m) {
+        Owned o;
+        o.view = m.view; o.kind = m.kind; o.id = m.id; o.window = m.window;
+        if (m.s1) { o.has1 = true; o.s1 = m.s1; }
+        if (m.s2) { o.has2 = true; o.s2 = m.s2; }
+        if (m.s3) { o.has3 = true; o.s3 = m.s3; }
+        if (m.ints && m.int_count > 0) o.ints.assign(m.ints, m.ints + m.int_count);
+        if (m.bytes && m.byte_count) o.bytes.assign(m.bytes, m.bytes + m.byte_count);
+        return o;
+    }
+    AdwMessage message() const {
+        AdwMessage m{};
+        m.view = view; m.kind = kind; m.id = id; m.window = window;
+        m.s1 = has1 ? s1.c_str() : nullptr; m.s2 = has2 ? s2.c_str() : nullptr; m.s3 = has3 ? s3.c_str() : nullptr;
+        m.ints = ints.empty() ? nullptr : ints.data(); m.int_count = static_cast<int32_t>(ints.size());
+        m.bytes = bytes.empty() ? nullptr : bytes.data(); m.byte_count = static_cast<uint32_t>(bytes.size());
+        return m;
+    }
+};
+
+// ------------------------------------------------------------- event sink
+AdwEventSink g_sink = nullptr;
+void* g_context = nullptr;
+void emit(int32_t view, int32_t kind, int64_t id, const std::wstring* s1 = nullptr, const std::wstring* s2 = nullptr,
+          const std::wstring* s3 = nullptr, const std::vector<int32_t>& ints = {}, const std::vector<uint8_t>* bytes = nullptr) {
+    if (!g_sink) return;
+    AdwMessage m{};
+    m.view = view; m.kind = kind; m.id = id;
+    m.s1 = s1 ? s1->c_str() : nullptr; m.s2 = s2 ? s2->c_str() : nullptr; m.s3 = s3 ? s3->c_str() : nullptr;
+    m.ints = ints.empty() ? nullptr : ints.data(); m.int_count = static_cast<int32_t>(ints.size());
+    m.bytes = bytes && !bytes->empty() ? bytes->data() : nullptr; m.byte_count = bytes ? static_cast<uint32_t>(bytes->size()) : 0;
+    g_sink(g_context, &m);
+}
+
+// ------------------------------------------------- environment options
+// The environment options the loader reads: the minimum runtime the engine
+// admits, no single sign-on, the app's language, and the custom scheme
+// "content" (Android's content:// URIs reach the app's shouldInterceptRequest).
+class SchemeRegistration : public ICoreWebView2CustomSchemeRegistration {
+    std::atomic<ULONG> refs_{1};
+    std::wstring name_;
+    BOOL secure_ = TRUE, authority_ = TRUE;
+    std::vector<std::wstring> origins_{L"*"};
+public:
+    explicit SchemeRegistration(std::wstring name) : name_(std::move(name)) {}
+    virtual ~SchemeRegistration() = default;
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** object) override {
+        if (!object) return E_POINTER;
+        if (IsEqualIID(riid, IID_IUnknown) || IsEqualIID(riid, IID_ICoreWebView2CustomSchemeRegistration)) {
+            *object = static_cast<ICoreWebView2CustomSchemeRegistration*>(this); AddRef(); return S_OK;
+        }
+        *object = nullptr; return E_NOINTERFACE;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++refs_; }
+    ULONG STDMETHODCALLTYPE Release() override { const ULONG left = --refs_; if (!left) delete this; return left; }
+    HRESULT STDMETHODCALLTYPE get_SchemeName(LPWSTR* value) override {
+        if (!value) return E_POINTER;
+        const size_t bytes = (name_.size() + 1) * sizeof(wchar_t);
+        *value = static_cast<LPWSTR>(CoTaskMemAlloc(bytes));
+        if (!*value) return E_OUTOFMEMORY;
+        memcpy(*value, name_.c_str(), bytes);
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE get_TreatAsSecure(BOOL* value) override { if (!value) return E_POINTER; *value = secure_; return S_OK; }
+    HRESULT STDMETHODCALLTYPE put_TreatAsSecure(BOOL value) override { secure_ = value; return S_OK; }
+    HRESULT STDMETHODCALLTYPE GetAllowedOrigins(UINT32* count, LPWSTR** origins) override {
+        if (!count || !origins) return E_POINTER;
+        *count = static_cast<UINT32>(origins_.size());
+        *origins = static_cast<LPWSTR*>(CoTaskMemAlloc(sizeof(LPWSTR) * origins_.size()));
+        if (!*origins) return E_OUTOFMEMORY;
+        for (size_t i = 0; i < origins_.size(); ++i) {
+            const size_t bytes = (origins_[i].size() + 1) * sizeof(wchar_t);
+            (*origins)[i] = static_cast<LPWSTR>(CoTaskMemAlloc(bytes));
+            if ((*origins)[i]) memcpy((*origins)[i], origins_[i].c_str(), bytes);
+        }
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE SetAllowedOrigins(UINT32 count, LPCWSTR* origins) override {
+        origins_.clear();
+        for (UINT32 i = 0; i < count; ++i) origins_.push_back(origins[i] ? origins[i] : L"");
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE get_HasAuthorityComponent(BOOL* value) override { if (!value) return E_POINTER; *value = authority_; return S_OK; }
+    HRESULT STDMETHODCALLTYPE put_HasAuthorityComponent(BOOL value) override { authority_ = value; return S_OK; }
+};
+
+class EnvironmentOptions : public ICoreWebView2EnvironmentOptions, public ICoreWebView2EnvironmentOptions4 {
+    std::atomic<ULONG> refs_{1};
+    std::wstring arguments_, language_, target_;
+    BOOL single_sign_on_ = FALSE;
+    std::vector<ICoreWebView2CustomSchemeRegistration*> schemes_;
+    static HRESULT copy(const std::wstring& text, LPWSTR* value) {
+        if (!value) return E_POINTER;
+        const size_t bytes = (text.size() + 1) * sizeof(wchar_t);
+        *value = static_cast<LPWSTR>(CoTaskMemAlloc(bytes));
+        if (!*value) return E_OUTOFMEMORY;
+        memcpy(*value, text.c_str(), bytes);
+        return S_OK;
+    }
+public:
+    EnvironmentOptions(std::wstring language, std::wstring target) : language_(std::move(language)), target_(std::move(target)) {}
+    virtual ~EnvironmentOptions() { for (auto* scheme : schemes_) scheme->Release(); }
+    void add_scheme(ICoreWebView2CustomSchemeRegistration* scheme) { scheme->AddRef(); schemes_.push_back(scheme); }
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** object) override {
+        if (!object) return E_POINTER;
+        if (IsEqualIID(riid, IID_IUnknown) || IsEqualIID(riid, IID_ICoreWebView2EnvironmentOptions)) {
+            *object = static_cast<ICoreWebView2EnvironmentOptions*>(this); AddRef(); return S_OK;
+        }
+        if (IsEqualIID(riid, IID_ICoreWebView2EnvironmentOptions4)) {
+            *object = static_cast<ICoreWebView2EnvironmentOptions4*>(this); AddRef(); return S_OK;
+        }
+        *object = nullptr; return E_NOINTERFACE;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++refs_; }
+    ULONG STDMETHODCALLTYPE Release() override { const ULONG left = --refs_; if (!left) delete this; return left; }
+    HRESULT STDMETHODCALLTYPE get_AdditionalBrowserArguments(LPWSTR* value) override { return copy(arguments_, value); }
+    HRESULT STDMETHODCALLTYPE put_AdditionalBrowserArguments(LPCWSTR value) override { arguments_ = value ? value : L""; return S_OK; }
+    HRESULT STDMETHODCALLTYPE get_Language(LPWSTR* value) override { return copy(language_, value); }
+    HRESULT STDMETHODCALLTYPE put_Language(LPCWSTR value) override { language_ = value ? value : L""; return S_OK; }
+    HRESULT STDMETHODCALLTYPE get_TargetCompatibleBrowserVersion(LPWSTR* value) override { return copy(target_, value); }
+    HRESULT STDMETHODCALLTYPE put_TargetCompatibleBrowserVersion(LPCWSTR value) override { target_ = value ? value : L""; return S_OK; }
+    HRESULT STDMETHODCALLTYPE get_AllowSingleSignOnUsingOSPrimaryAccount(BOOL* value) override {
+        if (!value) return E_POINTER;
+        *value = single_sign_on_;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE put_AllowSingleSignOnUsingOSPrimaryAccount(BOOL value) override { single_sign_on_ = value; return S_OK; }
+    HRESULT STDMETHODCALLTYPE GetCustomSchemeRegistrations(UINT32* count, ICoreWebView2CustomSchemeRegistration*** schemes) override {
+        if (!count || !schemes) return E_POINTER;
+        *count = static_cast<UINT32>(schemes_.size());
+        *schemes = static_cast<ICoreWebView2CustomSchemeRegistration**>(CoTaskMemAlloc(sizeof(void*) * schemes_.size()));
+        if (!*schemes) return E_OUTOFMEMORY;
+        for (size_t i = 0; i < schemes_.size(); ++i) { schemes_[i]->AddRef(); (*schemes)[i] = schemes_[i]; }
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE SetCustomSchemeRegistrations(UINT32 count, ICoreWebView2CustomSchemeRegistration** schemes) override {
+        for (auto* scheme : schemes_) scheme->Release();
+        schemes_.clear();
+        for (UINT32 i = 0; i < count; ++i) if (schemes[i]) add_scheme(schemes[i]);
+        return S_OK;
+    }
+};
+
+// ------------------------------------------------------------------- state
+// The origin under which the provider serves file:///android_asset (and the
+// app's other files), its intercepted requests and the JavaScript bridge.
+const wchar_t kOrigin[] = L"https://appassets.androdos.test/";
+const wchar_t kHostClass[] = L"AndroDosWebViewHost";
+const wchar_t kMessageClass[] = L"AndroDosWebView2Bridge";
+constexpr UINT kTestDone = WM_APP + 40;
+
+struct PendingRequest {
+    int32_t view = 0;
+    Com<ICoreWebView2WebResourceRequestedEventArgs> args;
+    Com<ICoreWebView2Deferral> deferral;
+};
+
+struct View {
+    int32_t id = 0;
+    HWND parent = nullptr, host = nullptr;
+    bool hidden_service = false;  // a never-shown view that only gives the profile's cookie manager
+    Com<ICoreWebView2Controller> controller;
+    Com<ICoreWebView2> webview;
+    bool creating = false, ready = false, closed = false;
+    std::vector<Owned> queued;  // commands before the controller exists
+    int x = 0, y = 0, width = 0, height = 0;
+    RECT clip{};
+    bool visible = false;
+    bool intercept_all = false, ask_navigation = false;
+    bool own_navigation_pending = false;
+    std::set<UINT64> cancelled;
+    std::map<int64_t, std::wstring> scripts;  // provider id -> WebView2 script id
+    std::vector<int64_t> scripts_waiting_removal;
+    Com<ICoreWebView2DevToolsProtocolEventReceiver> console_receiver, exception_receiver;
+    double scale = 1.0;
+};
+
+std::wstring g_runtime, g_user_data, g_package, g_language;
+Com<ICoreWebView2Environment> g_environment;
+bool g_environment_creating = false, g_environment_failed = false, g_shutting_down = false;
+std::atomic<bool> g_browser_exited{false};
+std::vector<Owned> g_waiting;  // view creations before the environment exists
+std::map<int32_t, std::unique_ptr<View>> g_views;
+std::map<int64_t, PendingRequest> g_requests;
+int64_t g_next_request = 1;
+std::vector<Owned> g_cookie_waiting;
+HWND g_message_window = nullptr;
+HWND g_service_window = nullptr;
+constexpr int32_t kServiceView = -1;
+
+View* view_of(int32_t id) {
+    const auto at = g_views.find(id);
+    return at == g_views.end() ? nullptr : at->second.get();
+}
+
+LRESULT CALLBACK host_procedure(HWND window, UINT message, WPARAM w, LPARAM l) {
+    if (message == WM_ERASEBKGND) return 1;
+    return DefWindowProcW(window, message, w, l);
+}
+void report_test(std::wstring text);
+LRESULT CALLBACK message_procedure(HWND window, UINT message, WPARAM w, LPARAM l) {
+    if (message == kTestDone) {
+        std::unique_ptr<std::wstring> text(reinterpret_cast<std::wstring*>(l));
+        if (text) report_test(*text);
+        return 0;
+    }
+    return DefWindowProcW(window, message, w, l);
+}
+bool register_classes() {
+    static bool done = false;
+    if (done) return true;
+    WNDCLASSEXW host{};
+    host.cbSize = sizeof(host); host.lpfnWndProc = host_procedure; host.hInstance = GetModuleHandleW(nullptr);
+    host.lpszClassName = kHostClass; host.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    WNDCLASSEXW messages{};
+    messages.cbSize = sizeof(messages); messages.lpfnWndProc = message_procedure; messages.hInstance = GetModuleHandleW(nullptr);
+    messages.lpszClassName = kMessageClass;
+    if (!RegisterClassExW(&host) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) return false;
+    if (!RegisterClassExW(&messages) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) return false;
+    done = true;
+    return true;
+}
+
+// ------------------------------------------------------------ requests
+std::wstring headers_text(ICoreWebView2HttpRequestHeaders* headers) {
+    std::wstring text;
+    Com<ICoreWebView2HttpHeadersCollectionIterator> it;
+    if (!headers || FAILED(headers->GetIterator(it.out()))) return text;
+    BOOL has = FALSE;
+    while (SUCCEEDED(it->get_HasCurrentHeader(&has)) && has) {
+        LPWSTR name = nullptr, value = nullptr;
+        if (SUCCEEDED(it->GetCurrentHeader(&name, &value))) text += take(name) + L": " + take(value) + L"\n";
+        BOOL more = FALSE;
+        if (FAILED(it->MoveNext(&more)) || !more) break;
+    }
+    return text;
+}
+std::vector<uint8_t> read_stream(IStream* stream, size_t limit) {
+    std::vector<uint8_t> data;
+    if (!stream) return data;
+    uint8_t chunk[16384];
+    for (;;) {
+        ULONG n = 0;
+        const HRESULT hr = stream->Read(chunk, sizeof(chunk), &n);
+        if (n) data.insert(data.end(), chunk, chunk + n);
+        if (FAILED(hr) || hr == S_FALSE || n == 0 || data.size() > limit) break;
+    }
+    return data;
+}
+// "Name: value\r\n" lines.
+void each_header(const std::wstring& text, const std::function<void(const std::wstring&, const std::wstring&)>& fn) {
+    size_t at = 0;
+    while (at < text.size()) {
+        size_t end = text.find(L'\n', at);
+        if (end == std::wstring::npos) end = text.size();
+        std::wstring line = text.substr(at, end - at);
+        at = end + 1;
+        if (!line.empty() && line.back() == L'\r') line.pop_back();
+        const size_t colon = line.find(L':');
+        if (colon == std::wstring::npos || colon == 0) continue;
+        std::wstring value = line.substr(colon + 1);
+        while (!value.empty() && value.front() == L' ') value.erase(value.begin());
+        fn(line.substr(0, colon), value);
+    }
+}
+
+HRESULT on_request(View& view, ICoreWebView2WebResourceRequestedEventArgs* args) {
+    Com<ICoreWebView2WebResourceRequest> request;
+    if (FAILED(args->get_Request(request.out()))) return S_OK;
+    LPWSTR raw = nullptr;
+    request->get_Uri(&raw);
+    const std::wstring uri = take(raw);
+    COREWEBVIEW2_WEB_RESOURCE_CONTEXT context = COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL;
+    args->get_ResourceContext(&context);
+    const bool ours = starts_with(uri, kOrigin) || starts_with(uri, L"content:");
+    const bool document = context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT;
+    Com<ICoreWebView2HttpRequestHeaders> headers;
+    request->get_Headers(headers.out());
+    if (!ours && !view.intercept_all) {
+        // The app's package name on its main documents, as Android's WebView
+        // has sent it (X-Requested-With).
+        if (document && headers && !g_package.empty()) headers->SetHeader(L"X-Requested-With", g_package.c_str());
+        return S_OK;
+    }
+    if (document && headers && !g_package.empty() && !ours) headers->SetHeader(L"X-Requested-With", g_package.c_str());
+    PendingRequest pending;
+    pending.view = view.id;
+    pending.args.attach(args);
+    if (FAILED(args->GetDeferral(pending.deferral.out()))) return S_OK;
+    LPWSTR method_raw = nullptr;
+    request->get_Method(&method_raw);
+    const std::wstring method = take(method_raw);
+    const std::wstring header_lines = headers_text(headers.get());
+    Com<IStream> content;
+    std::vector<uint8_t> body;
+    if (SUCCEEDED(request->get_Content(content.out())) && content) body = read_stream(content.get(), 8u << 20);
+    const int64_t id = g_next_request++;
+    g_requests[id] = pending;
+    emit(view.id, ADW_EVENT_REQUEST, id, &uri, &method, &header_lines, {static_cast<int32_t>(context), document ? 1 : 0}, &body);
+    return S_OK;
+}
+
+void respond(const AdwMessage& m) {
+    const auto at = g_requests.find(m.id);
+    if (at == g_requests.end()) return;
+    PendingRequest pending = at->second;
+    g_requests.erase(at);
+    const int status = m.int_count > 0 ? m.ints[0] : 0;
+    if (status == 0) {
+        // No response from the app: the request continues, with the headers it adds.
+        if (m.s2) {
+            Com<ICoreWebView2WebResourceRequest> request;
+            Com<ICoreWebView2HttpRequestHeaders> headers;
+            if (SUCCEEDED(pending.args->get_Request(request.out())) && SUCCEEDED(request->get_Headers(headers.out())) && headers)
+                each_header(m.s2, [&](const std::wstring& name, const std::wstring& value) { headers->SetHeader(name.c_str(), value.c_str()); });
+        }
+    } else if (g_environment) {
+        IStream* stream = SHCreateMemStream(m.bytes, m.byte_count);
+        Com<ICoreWebView2WebResourceResponse> response;
+        const std::wstring headers = m.s2 ? m.s2 : L"";
+        const HRESULT made = g_environment->CreateWebResourceResponse(stream, status, m.s1 ? m.s1 : L"OK", headers.c_str(), response.out());
+        if (stream) stream->Release();
+        if (SUCCEEDED(made)) pending.args->put_Response(response.get());
+        else log_line("response failed " + hex(made));
+    }
+    if (pending.deferral) pending.deferral->Complete();
+}
+
+// ------------------------------------------------------------------ views
+void apply_bounds(View& view) {
+    if (!view.host) return;
+    const int cw = std::max<LONG>(0, view.clip.right - view.clip.left), ch = std::max<LONG>(0, view.clip.bottom - view.clip.top);
+    const bool shown = view.visible && cw > 0 && ch > 0;
+    if (shown) {
+        SetWindowPos(view.host, HWND_TOP, view.clip.left, view.clip.top, cw, ch, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    } else {
+        ShowWindow(view.host, SW_HIDE);
+    }
+    if (view.controller) {
+        RECT bounds{view.x - view.clip.left, view.y - view.clip.top, view.x - view.clip.left + view.width, view.y - view.clip.top + view.height};
+        view.controller->put_Bounds(bounds);
+        view.controller->put_IsVisible(shown ? TRUE : FALSE);
+    }
+}
+void read_geometry(View& view, const AdwMessage& m) {
+    if (m.int_count >= 9) {
+        view.x = m.ints[0]; view.y = m.ints[1]; view.width = m.ints[2]; view.height = m.ints[3];
+        view.clip = RECT{m.ints[4], m.ints[5], m.ints[6], m.ints[7]};
+        view.visible = m.ints[8] != 0;
+    }
+}
+
+void run(const AdwMessage& m);
+void flush_queue(View& view) {
+    std::vector<Owned> queued;
+    queued.swap(view.queued);
+    for (const auto& item : queued) { const auto message = item.message(); run(message); }
+}
+
+void devtools(View& view, const wchar_t* method, const wchar_t* json) {
+    if (!view.webview) return;
+    auto* handler = callback<ICoreWebView2CallDevToolsProtocolMethodCompletedHandler>(IID_ICoreWebView2CallDevToolsProtocolMethodCompletedHandler,
+        [](HRESULT, LPCWSTR) -> HRESULT { return S_OK; });
+    view.webview->CallDevToolsProtocolMethod(method, json, handler);
+    handler->Release();
+}
+
+void subscribe_console(View& view) {
+    // Console messages and uncaught errors (WebChromeClient.onConsoleMessage).
+    for (const wchar_t* event : {L"Runtime.consoleAPICalled", L"Runtime.exceptionThrown"}) {
+        Com<ICoreWebView2DevToolsProtocolEventReceiver> receiver;
+        if (FAILED(view.webview->GetDevToolsProtocolEventReceiver(event, receiver.out())) || !receiver) continue;
+        const int32_t id = view.id;
+        const std::wstring name = event;
+        EventRegistrationToken token{};
+        auto* handler = callback<ICoreWebView2DevToolsProtocolEventReceivedEventHandler>(IID_ICoreWebView2DevToolsProtocolEventReceivedEventHandler,
+            [id, name](ICoreWebView2*, ICoreWebView2DevToolsProtocolEventReceivedEventArgs* args) -> HRESULT {
+                LPWSTR json = nullptr;
+                if (SUCCEEDED(args->get_ParameterObjectAsJson(&json))) { const std::wstring text = take(json); emit(id, ADW_EVENT_CONSOLE, 0, &text, &name); }
+                return S_OK;
+            });
+        receiver->add_DevToolsProtocolEventReceived(handler, &token);
+        handler->Release();
+        if (name == L"Runtime.consoleAPICalled") view.console_receiver = receiver; else view.exception_receiver = receiver;
+    }
+    devtools(view, L"Runtime.enable", L"{}");
+}
+
+void hook(View& view) {
+    EventRegistrationToken token{};
+    const int32_t id = view.id;
+    auto* starting = callback<ICoreWebView2NavigationStartingEventHandler>(IID_ICoreWebView2NavigationStartingEventHandler,
+        [id](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* args) -> HRESULT {
+            View* v = view_of(id);
+            if (!v) return S_OK;
+            LPWSTR raw = nullptr;
+            args->get_Uri(&raw);
+            const std::wstring uri = take(raw);
+            BOOL redirected = FALSE, user = FALSE;
+            args->get_IsRedirected(&redirected);
+            args->get_IsUserInitiated(&user);
+            UINT64 navigation = 0;
+            args->get_NavigationId(&navigation);
+            const bool own = v->own_navigation_pending && !redirected;
+            if (own) v->own_navigation_pending = false;
+            if (v->ask_navigation && !own) {
+                // The app decides (shouldOverrideUrlLoading on its thread):
+                // this navigation stops here and the provider starts it again
+                // if the app lets it proceed.
+                args->put_Cancel(TRUE);
+                v->cancelled.insert(navigation);
+                emit(id, ADW_EVENT_NAVIGATION_ASK, static_cast<int64_t>(navigation), &uri, nullptr, nullptr, {redirected ? 1 : 0, user ? 1 : 0});
+                return S_OK;
+            }
+            emit(id, ADW_EVENT_NAVIGATION_STARTING, static_cast<int64_t>(navigation), &uri, nullptr, nullptr, {redirected ? 1 : 0, user ? 1 : 0});
+            emit(id, ADW_EVENT_LOADING, 0, nullptr, nullptr, nullptr, {10});
+            return S_OK;
+        });
+    view.webview->add_NavigationStarting(starting, &token); starting->Release();
+    auto* loading = callback<ICoreWebView2ContentLoadingEventHandler>(IID_ICoreWebView2ContentLoadingEventHandler,
+        [id](ICoreWebView2* sender, ICoreWebView2ContentLoadingEventArgs*) -> HRESULT {
+            LPWSTR raw = nullptr;
+            sender->get_Source(&raw);
+            const std::wstring uri = take(raw);
+            emit(id, ADW_EVENT_PAGE_STARTED, 0, &uri);
+            emit(id, ADW_EVENT_LOADING, 0, nullptr, nullptr, nullptr, {40});
+            return S_OK;
+        });
+    view.webview->add_ContentLoading(loading, &token); loading->Release();
+    Com<ICoreWebView2_2> webview2;
+    if (SUCCEEDED(view.webview->QueryInterface(IID_ICoreWebView2_2, webview2.out_void()))) {
+        auto* dom = callback<ICoreWebView2DOMContentLoadedEventHandler>(IID_ICoreWebView2DOMContentLoadedEventHandler,
+            [id](ICoreWebView2*, ICoreWebView2DOMContentLoadedEventArgs*) -> HRESULT {
+                emit(id, ADW_EVENT_LOADING, 0, nullptr, nullptr, nullptr, {80});
+                return S_OK;
+            });
+        webview2->add_DOMContentLoaded(dom, &token); dom->Release();
+    }
+    auto* completed = callback<ICoreWebView2NavigationCompletedEventHandler>(IID_ICoreWebView2NavigationCompletedEventHandler,
+        [id](ICoreWebView2* sender, ICoreWebView2NavigationCompletedEventArgs* args) -> HRESULT {
+            View* v = view_of(id);
+            if (!v) return S_OK;
+            UINT64 navigation = 0;
+            args->get_NavigationId(&navigation);
+            if (v->cancelled.erase(navigation)) return S_OK;  // stopped for the app's decision
+            BOOL success = FALSE;
+            args->get_IsSuccess(&success);
+            COREWEBVIEW2_WEB_ERROR_STATUS status{};
+            args->get_WebErrorStatus(&status);
+            int http = 0;
+            Com<ICoreWebView2NavigationCompletedEventArgs2> args2;
+            if (SUCCEEDED(args->QueryInterface(IID_ICoreWebView2NavigationCompletedEventArgs2, args2.out_void()))) args2->get_HttpStatusCode(&http);
+            LPWSTR raw = nullptr;
+            sender->get_Source(&raw);
+            const std::wstring uri = take(raw);
+            emit(id, ADW_EVENT_LOADING, 0, nullptr, nullptr, nullptr, {100});
+            emit(id, ADW_EVENT_PAGE_FINISHED, static_cast<int64_t>(navigation), &uri, nullptr, nullptr, {success ? 1 : 0, static_cast<int32_t>(status), http});
+            return S_OK;
+        });
+    view.webview->add_NavigationCompleted(completed, &token); completed->Release();
+    // A link with target=_blank or window.open: Android's WebView (without
+    // setSupportMultipleWindows) loads it in the same view; never a popup window.
+    auto* popup = callback<ICoreWebView2NewWindowRequestedEventHandler>(IID_ICoreWebView2NewWindowRequestedEventHandler,
+        [](ICoreWebView2* sender, ICoreWebView2NewWindowRequestedEventArgs* args) -> HRESULT {
+            LPWSTR raw = nullptr;
+            args->get_Uri(&raw);
+            const std::wstring uri = take(raw);
+            args->put_Handled(TRUE);
+            if (!uri.empty()) sender->Navigate(uri.c_str());
+            return S_OK;
+        });
+    view.webview->add_NewWindowRequested(popup, &token); popup->Release();
+    // Camera, microphone, location, notifications...: denied, as Android's
+    // WebChromeClient does by default (the app's AppContainer has none of them).
+    auto* permission = callback<ICoreWebView2PermissionRequestedEventHandler>(IID_ICoreWebView2PermissionRequestedEventHandler,
+        [](ICoreWebView2*, ICoreWebView2PermissionRequestedEventArgs* args) -> HRESULT {
+            args->put_State(COREWEBVIEW2_PERMISSION_STATE_DENY);
+            return S_OK;
+        });
+    view.webview->add_PermissionRequested(permission, &token); permission->Release();
+    // Downloads go to the app's DownloadListener, never to the user's folders.
+    Com<ICoreWebView2_4> webview4;
+    if (SUCCEEDED(view.webview->QueryInterface(IID_ICoreWebView2_4, webview4.out_void()))) {
+        auto* download = callback<ICoreWebView2DownloadStartingEventHandler>(IID_ICoreWebView2DownloadStartingEventHandler,
+            [id](ICoreWebView2*, ICoreWebView2DownloadStartingEventArgs* args) -> HRESULT {
+                args->put_Cancel(TRUE);
+                Com<ICoreWebView2DownloadOperation> operation;
+                std::wstring uri, mime, disposition;
+                INT64 length = -1;
+                if (SUCCEEDED(args->get_DownloadOperation(operation.out())) && operation) {
+                    LPWSTR raw = nullptr;
+                    if (SUCCEEDED(operation->get_Uri(&raw))) uri = take(raw);
+                    raw = nullptr;
+                    if (SUCCEEDED(operation->get_MimeType(&raw))) mime = take(raw);
+                    raw = nullptr;
+                    if (SUCCEEDED(operation->get_ContentDisposition(&raw))) disposition = take(raw);
+                    operation->get_TotalBytesToReceive(&length);
+                }
+                const std::wstring detail = mime + L"\n" + disposition;
+                emit(id, ADW_EVENT_DOWNLOAD, 0, &uri, &detail, nullptr, {static_cast<int32_t>(std::min<INT64>(length, 0x7fffffff))});
+                return S_OK;
+            });
+        webview4->add_DownloadStarting(download, &token); download->Release();
+    }
+    auto* title = callback<ICoreWebView2DocumentTitleChangedEventHandler>(IID_ICoreWebView2DocumentTitleChangedEventHandler,
+        [id](ICoreWebView2* sender, IUnknown*) -> HRESULT {
+            LPWSTR raw = nullptr;
+            sender->get_DocumentTitle(&raw);
+            const std::wstring text = take(raw);
+            emit(id, ADW_EVENT_TITLE, 0, &text);
+            return S_OK;
+        });
+    view.webview->add_DocumentTitleChanged(title, &token); title->Release();
+    auto* history = callback<ICoreWebView2HistoryChangedEventHandler>(IID_ICoreWebView2HistoryChangedEventHandler,
+        [id](ICoreWebView2* sender, IUnknown*) -> HRESULT {
+            BOOL back = FALSE, forward = FALSE;
+            sender->get_CanGoBack(&back);
+            sender->get_CanGoForward(&forward);
+            emit(id, ADW_EVENT_HISTORY, 0, nullptr, nullptr, nullptr, {back ? 1 : 0, forward ? 1 : 0});
+            return S_OK;
+        });
+    view.webview->add_HistoryChanged(history, &token); history->Release();
+    auto* source = callback<ICoreWebView2SourceChangedEventHandler>(IID_ICoreWebView2SourceChangedEventHandler,
+        [id](ICoreWebView2* sender, ICoreWebView2SourceChangedEventArgs*) -> HRESULT {
+            LPWSTR raw = nullptr;
+            sender->get_Source(&raw);
+            const std::wstring uri = take(raw);
+            emit(id, ADW_EVENT_SOURCE, 0, &uri);
+            return S_OK;
+        });
+    view.webview->add_SourceChanged(source, &token); source->Release();
+    auto* failed = callback<ICoreWebView2ProcessFailedEventHandler>(IID_ICoreWebView2ProcessFailedEventHandler,
+        [id](ICoreWebView2*, ICoreWebView2ProcessFailedEventArgs* args) -> HRESULT {
+            COREWEBVIEW2_PROCESS_FAILED_KIND kind{};
+            args->get_ProcessFailedKind(&kind);
+            int reason = 0;
+            Com<ICoreWebView2ProcessFailedEventArgs2> args2;
+            if (SUCCEEDED(args->QueryInterface(IID_ICoreWebView2ProcessFailedEventArgs2, args2.out_void()))) {
+                COREWEBVIEW2_PROCESS_FAILED_REASON r{};
+                args2->get_Reason(&r);
+                reason = static_cast<int>(r);
+            }
+            log_line("process-failed view=" + std::to_string(id) + " kind=" + std::to_string(static_cast<int>(kind)) + " reason=" + std::to_string(reason));
+            emit(id, ADW_EVENT_PROCESS_FAILED, 0, nullptr, nullptr, nullptr, {static_cast<int32_t>(kind), reason});
+            return S_OK;
+        });
+    view.webview->add_ProcessFailed(failed, &token); failed->Release();
+    // Every request passes here: the provider's own origin, content:// and,
+    // when the app's client intercepts, every other request too.
+    view.webview->AddWebResourceRequestedFilter(L"*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
+    view.webview->AddWebResourceRequestedFilter(L"content://*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
+    auto* requested = callback<ICoreWebView2WebResourceRequestedEventHandler>(IID_ICoreWebView2WebResourceRequestedEventHandler,
+        [id](ICoreWebView2*, ICoreWebView2WebResourceRequestedEventArgs* args) -> HRESULT {
+            View* v = view_of(id);
+            return v ? on_request(*v, args) : S_OK;
+        });
+    view.webview->add_WebResourceRequested(requested, &token); requested->Release();
+    Com<ICoreWebView2Settings> settings;
+    if (SUCCEEDED(view.webview->get_Settings(settings.out()))) {
+        // No window.chrome.webview on Android pages; no Edge status bar or
+        // developer tools; Android WebView has no browser autofill prompts.
+        settings->put_IsWebMessageEnabled(FALSE);
+        settings->put_IsStatusBarEnabled(FALSE);
+        settings->put_AreDevToolsEnabled(FALSE);
+        Com<ICoreWebView2Settings4> settings4;
+        if (SUCCEEDED(settings->QueryInterface(IID_ICoreWebView2Settings4, settings4.out_void()))) {
+            settings4->put_IsGeneralAutofillEnabled(FALSE);
+            settings4->put_IsPasswordAutosaveEnabled(FALSE);
+        }
+    }
+    Com<ICoreWebView2Controller3> controller3;
+    if (SUCCEEDED(view.controller->QueryInterface(IID_ICoreWebView2Controller3, controller3.out_void()))) {
+        double scale = 1.0;
+        if (SUCCEEDED(controller3->get_RasterizationScale(&scale)) && scale > 0) view.scale = scale;
+    }
+    subscribe_console(view);
+}
+
+void create_view(const AdwMessage& m) {
+    auto& slot = g_views[m.view];
+    if (!slot) slot = std::make_unique<View>();
+    View& view = *slot;
+    view.id = m.view;
+    if (view.creating || view.ready) return;
+    view.creating = true;
+    view.hidden_service = m.view == kServiceView;
+    read_geometry(view, m);
+    HWND parent = static_cast<HWND>(m.window);
+    if (view.hidden_service) {
+        if (!g_service_window)
+            g_service_window = CreateWindowExW(WS_EX_TOOLWINDOW, kHostClass, L"AndroDos WebView service", WS_POPUP, 0, 0, 16, 16,
+                                               nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+        view.host = g_service_window;
+    } else {
+        if (!parent || !IsWindow(parent)) {
+            const std::vector<int32_t> result{static_cast<int32_t>(E_INVALIDARG)};
+            emit(view.id, ADW_EVENT_CREATED, 0, nullptr, nullptr, nullptr, result);
+            view.creating = false;
+            return;
+        }
+        view.parent = parent;
+        // The activity's window paints its own frame with GDI: it must not
+        // paint over the web content's child window.
+        const LONG_PTR style = GetWindowLongPtrW(parent, GWL_STYLE);
+        if (!(style & WS_CLIPCHILDREN)) SetWindowLongPtrW(parent, GWL_STYLE, style | WS_CLIPCHILDREN);
+        view.host = CreateWindowExW(0, kHostClass, L"", WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS, 0, 0, 1, 1,
+                                    parent, nullptr, GetModuleHandleW(nullptr), nullptr);
+    }
+    if (!view.host) {
+        const std::vector<int32_t> result{static_cast<int32_t>(HRESULT_FROM_WIN32(GetLastError()))};
+        emit(view.id, ADW_EVENT_CREATED, 0, nullptr, nullptr, nullptr, result);
+        view.creating = false;
+        return;
+    }
+    if (!view.hidden_service) apply_bounds(view);
+    const int32_t id = view.id;
+    const double started = now_ms();
+    auto* handler = callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(IID_ICoreWebView2CreateCoreWebView2ControllerCompletedHandler,
+        [id, started](HRESULT error, ICoreWebView2Controller* controller) -> HRESULT {
+            View* v = view_of(id);
+            if (!v) { if (controller) controller->Close(); return S_OK; }
+            v->creating = false;
+            if (FAILED(error) || !controller || v->closed) {
+                if (controller) controller->Close();
+                log_line("controller view=" + std::to_string(id) + " hr=" + hex(error));
+                emit(id, ADW_EVENT_CREATED, 0, nullptr, nullptr, nullptr, {static_cast<int32_t>(FAILED(error) ? error : E_ABORT)});
+                return S_OK;
+            }
+            v->controller.attach(controller);
+            v->controller->get_CoreWebView2(v->webview.out());
+            v->ready = true;
+            hook(*v);
+            if (!v->hidden_service) apply_bounds(*v);
+            else v->controller->put_IsVisible(FALSE);
+            log_line("controller view=" + std::to_string(id) + " ready ms=" + std::to_string(static_cast<long long>(now_ms() - started)));
+            // ints[1]: the controller's rasterization scale (thousandths): page
+            // coordinates are the view's pixels divided by it.
+            emit(id, ADW_EVENT_CREATED, 0, nullptr, nullptr, nullptr, {0, static_cast<int32_t>(v->scale * 1000.0 + 0.5)});
+            flush_queue(*v);
+            // Cookie operations waiting for the profile's cookie manager.
+            if (!g_cookie_waiting.empty()) {
+                std::vector<Owned> waiting;
+                waiting.swap(g_cookie_waiting);
+                for (const auto& item : waiting) { const auto message = item.message(); run(message); }
+            }
+            return S_OK;
+        });
+    const HRESULT hr = g_environment->CreateCoreWebView2Controller(view.host, handler);
+    handler->Release();
+    if (FAILED(hr)) {
+        view.creating = false;
+        emit(view.id, ADW_EVENT_CREATED, 0, nullptr, nullptr, nullptr, {static_cast<int32_t>(hr)});
+    }
+}
+
+void close_view(View& view) {
+    view.closed = true;
+    if (view.controller) view.controller->Close();
+    view.controller.reset();
+    view.webview.reset();
+    view.console_receiver.reset();
+    view.exception_receiver.reset();
+    if (view.host && view.host != g_service_window) DestroyWindow(view.host);
+    view.host = nullptr;
+    for (auto it = g_requests.begin(); it != g_requests.end();) {
+        if (it->second.view == view.id) { if (it->second.deferral) it->second.deferral->Complete(); it = g_requests.erase(it); }
+        else ++it;
+    }
+}
+
+// --------------------------------------------------------------- cookies
+Com<ICoreWebView2CookieManager> g_cookie_manager;
+ICoreWebView2CookieManager* cookie_manager() {
+    Com<ICoreWebView2CookieManager>& manager = g_cookie_manager;
+    if (manager) return manager.get();
+    for (auto& [id, view] : g_views) {
+        if (!view->ready || !view->webview) continue;
+        Com<ICoreWebView2_2> webview2;
+        if (SUCCEEDED(view->webview->QueryInterface(IID_ICoreWebView2_2, webview2.out_void())) && SUCCEEDED(webview2->get_CookieManager(manager.out())))
+            return manager.get();
+    }
+    return nullptr;
+}
+// Days since 1970-01-01 for a civil date (Howard Hinnant's algorithm).
+long long days_from_civil(long long y, int m, int d) {
+    y -= m <= 2 ? 1 : 0;
+    const long long era = (y >= 0 ? y : y - 399) / 400;
+    const long long yoe = y - era * 400;
+    const long long doy = (153LL * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+    const long long doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + doe - 719468;
+}
+// "Wdy, DD Mon YYYY HH:MM:SS GMT" (and the dashed variant) -> seconds.
+bool http_date(const std::wstring& text, double& seconds) {
+    static const wchar_t* months[] = {L"jan", L"feb", L"mar", L"apr", L"may", L"jun", L"jul", L"aug", L"sep", L"oct", L"nov", L"dec"};
+    std::wstring t = text;
+    for (auto& c : t) if (c == L'-' || c == L',') c = L' ';
+    int day = 0, year = 0, hour = 0, minute = 0, second = 0;
+    wchar_t weekday[16]{}, month[16]{};
+    if (swscanf_s(t.c_str(), L"%15s %d %15s %d %d:%d:%d", weekday, 16, &day, month, 16, &year, &hour, &minute, &second) != 7) return false;
+    int m = -1;
+    for (int i = 0; i < 12; ++i) if (_wcsnicmp(month, months[i], 3) == 0) m = i + 1;
+    if (m < 0) return false;
+    if (year < 100) year += year < 70 ? 2000 : 1900;
+    seconds = static_cast<double>(days_from_civil(year, m, day) * 86400LL + hour * 3600 + minute * 60 + second);
+    return true;
+}
+std::wstring host_of(const std::wstring& url) {
+    const size_t scheme = url.find(L"://");
+    if (scheme == std::wstring::npos) return {};
+    size_t begin = scheme + 3;
+    size_t end = url.find_first_of(L"/?#", begin);
+    std::wstring authority = url.substr(begin, end == std::wstring::npos ? std::wstring::npos : end - begin);
+    const size_t at = authority.rfind(L'@');
+    if (at != std::wstring::npos) authority = authority.substr(at + 1);
+    const size_t colon = authority.rfind(L':');
+    if (colon != std::wstring::npos && authority.find(L']') == std::wstring::npos) authority = authority.substr(0, colon);
+    return authority;
+}
+std::wstring lower(std::wstring text) { for (auto& c : text) c = static_cast<wchar_t>(towlower(c)); return text; }
+std::wstring trim(std::wstring text) {
+    while (!text.empty() && iswspace(text.front())) text.erase(text.begin());
+    while (!text.empty() && iswspace(text.back())) text.pop_back();
+    return text;
+}
+
+void cookie_result(int64_t id, bool ok, const std::wstring& text) {
+    emit(0, ADW_EVENT_COOKIE, id, &text, nullptr, nullptr, {ok ? 1 : 0});
+}
+void cookie(const AdwMessage& m) {
+    ICoreWebView2CookieManager* manager = cookie_manager();
+    if (!manager) {
+        // The profile's cookie manager comes from a WebView: a never-shown
+        // one is made for cookie calls before the app's first WebView.
+        g_cookie_waiting.push_back(Owned::of(m));
+        if (!view_of(kServiceView)) {
+            AdwMessage create{};
+            create.view = kServiceView; create.kind = ADW_OP_CREATE;
+            run(create);
+        }
+        return;
+    }
+    const int op = m.int_count > 0 ? m.ints[0] : 0;
+    const int64_t id = m.id;
+    const std::wstring url = m.s1 ? m.s1 : L"";
+    if (op == 1) {
+        // Set-Cookie syntax, as android.webkit.CookieManager.setCookie takes it.
+        const std::wstring text = m.s2 ? m.s2 : L"";
+        std::vector<std::wstring> parts;
+        size_t at = 0;
+        while (at <= text.size()) {
+            size_t end = text.find(L';', at);
+            if (end == std::wstring::npos) end = text.size();
+            parts.push_back(trim(text.substr(at, end - at)));
+            at = end + 1;
+        }
+        if (parts.empty() || parts[0].find(L'=') == std::wstring::npos) { cookie_result(id, false, L"malformed"); return; }
+        const std::wstring name = trim(parts[0].substr(0, parts[0].find(L'='))), value = trim(parts[0].substr(parts[0].find(L'=') + 1));
+        std::wstring domain = host_of(url), path = L"/";
+        double expires = -1;
+        bool secure = false, http_only = false;
+        COREWEBVIEW2_COOKIE_SAME_SITE_KIND same_site = COREWEBVIEW2_COOKIE_SAME_SITE_KIND_LAX;
+        for (size_t i = 1; i < parts.size(); ++i) {
+            const size_t eq = parts[i].find(L'=');
+            const std::wstring key = lower(trim(parts[i].substr(0, eq)));
+            const std::wstring val = eq == std::wstring::npos ? L"" : trim(parts[i].substr(eq + 1));
+            if (key == L"domain" && !val.empty()) domain = val.front() == L'.' ? val : L"." + val;
+            else if (key == L"path" && !val.empty()) path = val;
+            else if (key == L"max-age") expires = static_cast<double>(std::time(nullptr)) + _wtof(val.c_str());
+            else if (key == L"expires" && expires < 0) { double s = 0; if (http_date(val, s)) expires = s; }
+            else if (key == L"secure") secure = true;
+            else if (key == L"httponly") http_only = true;
+            else if (key == L"samesite") {
+                const std::wstring v = lower(val);
+                same_site = v == L"none" ? COREWEBVIEW2_COOKIE_SAME_SITE_KIND_NONE : v == L"strict" ? COREWEBVIEW2_COOKIE_SAME_SITE_KIND_STRICT
+                                                                                  : COREWEBVIEW2_COOKIE_SAME_SITE_KIND_LAX;
+            }
+        }
+        Com<ICoreWebView2Cookie> made;
+        HRESULT hr = manager->CreateCookie(name.c_str(), value.c_str(), domain.c_str(), path.c_str(), made.out());
+        if (SUCCEEDED(hr)) {
+            if (expires >= 0) made->put_Expires(expires);
+            made->put_IsSecure(secure ? TRUE : FALSE);
+            made->put_IsHttpOnly(http_only ? TRUE : FALSE);
+            made->put_SameSite(same_site);
+            hr = manager->AddOrUpdateCookie(made.get());
+        }
+        cookie_result(id, SUCCEEDED(hr), SUCCEEDED(hr) ? std::wstring() : L"error " + std::to_wstring(static_cast<long>(hr)));
+        return;
+    }
+    if (op == 3) { const HRESULT hr = manager->DeleteAllCookies(); cookie_result(id, SUCCEEDED(hr), L""); return; }
+    // get (2), remove session (4), has (5), remove expired (6): through the list.
+    auto* handler = callback<ICoreWebView2GetCookiesCompletedHandler>(IID_ICoreWebView2GetCookiesCompletedHandler,
+        [id, op](HRESULT error, ICoreWebView2CookieList* list) -> HRESULT {
+            ICoreWebView2CookieManager* current = cookie_manager();
+            std::wstring text;
+            UINT count = 0;
+            if (SUCCEEDED(error) && list && SUCCEEDED(list->get_Count(&count))) {
+                for (UINT i = 0; i < count; ++i) {
+                    Com<ICoreWebView2Cookie> item;
+                    if (FAILED(list->GetValueAtIndex(i, item.out()))) continue;
+                    if (op == 2) {
+                        LPWSTR name = nullptr, value = nullptr;
+                        item->get_Name(&name); item->get_Value(&value);
+                        if (!text.empty()) text += L"; ";
+                        text += take(name) + L"=" + take(value);
+                    } else if (op == 4 && current) {
+                        BOOL session = FALSE;
+                        if (SUCCEEDED(item->get_IsSession(&session)) && session) current->DeleteCookie(item.get());
+                    }
+                }
+            }
+            if (op == 5) text = count ? L"1" : L"0";
+            cookie_result(id, SUCCEEDED(error), text);
+            return S_OK;
+        });
+    const HRESULT hr = manager->GetCookies(op == 2 ? url.c_str() : L"", handler);
+    handler->Release();
+    if (FAILED(hr)) cookie_result(id, false, L"");
+}
+
+// --------------------------------------------------------------- shutdown
+// Messages for the engine's own window-thread loop (no window) are kept and
+// posted again: the nested wait below must not lose them.
+void pump_until(const std::function<bool()>& done, DWORD timeout_ms) {
+    const double deadline = now_ms() + timeout_ms;
+    std::vector<MSG> thread_messages;
+    while (!done() && now_ms() < deadline) {
+        MsgWaitForMultipleObjectsEx(0, nullptr, 50, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+        MSG message;
+        while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
+            if (message.message == WM_QUIT) { PostQuitMessage(static_cast<int>(message.wParam)); goto done; }
+            if (!message.hwnd) { thread_messages.push_back(message); continue; }
+            TranslateMessage(&message);
+            DispatchMessageW(&message);
+        }
+    }
+done:
+    for (const auto& m : thread_messages) PostThreadMessageW(GetCurrentThreadId(), m.message, m.wParam, m.lParam);
+}
+
+void shutdown(const AdwMessage& m) {
+    const DWORD timeout = m.int_count > 0 && m.ints[0] > 0 ? static_cast<DWORD>(m.ints[0]) : 20000;
+    g_shutting_down = true;
+    for (auto& [id, view] : g_views) close_view(*view);
+    g_views.clear();
+    g_requests.clear();
+    const double started = now_ms();
+    bool exited = !g_environment;
+    if (g_environment) {
+        // Cookies and storage are on disk once the browser process is gone.
+        exited = false;
+        pump_until([] { return g_browser_exited.load(); }, timeout);
+        exited = g_browser_exited.load();
+    }
+    g_cookie_manager.reset();
+    g_environment.reset();
+    if (g_service_window) { DestroyWindow(g_service_window); g_service_window = nullptr; }
+    log_line(std::string("shutdown browser_exited=") + (exited ? "1" : "0") + " ms=" + std::to_string(static_cast<long long>(now_ms() - started)));
+    emit(0, ADW_EVENT_SHUTDOWN, 0, nullptr, nullptr, nullptr, {exited ? 1 : 0, static_cast<int32_t>(now_ms() - started)});
+}
+
+// ------------------------------------------------------- engine job test
+// Tests only (ANDRODOS_WEBVIEW_TEST=spawn-foreign): a child that is not the
+// WebView2 runtime, started from inside the app once its job admits
+// WebView2. The engine must end it.
+void report_test(std::wstring text) {
+    emit(0, ADW_EVENT_TEST, 0, &text);
+}
+void test_spawn() {
+    wchar_t system[MAX_PATH]{};
+    GetSystemDirectoryW(system, MAX_PATH);
+    const std::wstring exe = std::wstring(system) + L"\\cmd.exe";
+    std::wstring command = L"\"" + exe + L"\" /d /c ping -n 30 127.0.0.1";
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION info{};
+    const double started = now_ms();
+    if (!CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &startup, &info)) {
+        report_test(L"spawned=0 error=" + std::to_wstring(GetLastError()));
+        return;
+    }
+    CloseHandle(info.hThread);
+    HWND target = g_message_window;
+    const DWORD pid = info.dwProcessId;
+    HANDLE process = info.hProcess;
+    std::thread([target, pid, process, started, exe] {
+        const DWORD wait = WaitForSingleObject(process, 20000);
+        DWORD code = 0;
+        GetExitCodeProcess(process, &code);
+        CloseHandle(process);
+        wchar_t line[512];
+        swprintf_s(line, L"spawned=1 image=%s pid=%lu ended=%d exit=0x%08lx ms=%lld", exe.c_str(), static_cast<unsigned long>(pid),
+                   wait == WAIT_OBJECT_0 ? 1 : 0, static_cast<unsigned long>(code), static_cast<long long>(now_ms() - started));
+        auto* text = new std::wstring(line);
+        if (!target || !PostMessageW(target, kTestDone, 0, reinterpret_cast<LPARAM>(text))) delete text;
+    }).detach();
+}
+
+// ------------------------------------------------------------ environment
+void init(const AdwMessage& m) {
+    if (g_environment || g_environment_creating) return;
+    if (!register_classes()) { emit(0, ADW_EVENT_READY, 0, nullptr, nullptr, nullptr, {static_cast<int32_t>(HRESULT_FROM_WIN32(GetLastError()))}); return; }
+    if (!g_message_window)
+        g_message_window = CreateWindowExW(0, kMessageClass, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, GetModuleHandleW(nullptr), nullptr);
+    // The window thread is the engine's; WebView2 needs it to be an STA.
+    const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    if (FAILED(com) && com != RPC_E_CHANGED_MODE) log_line("CoInitializeEx " + hex(com));
+    g_runtime = m.s1 ? m.s1 : L"";
+    g_user_data = m.s2 ? m.s2 : L"";
+    std::wstring third = m.s3 ? m.s3 : L"";
+    const size_t split = third.find(L'\n');
+    g_package = third.substr(0, split);
+    g_language = split == std::wstring::npos ? L"" : third.substr(split + 1);
+    CreateDirectoryW(g_user_data.c_str(), nullptr);
+    auto* options = new EnvironmentOptions(g_language, L"156.0.0.0");
+    auto* content = new SchemeRegistration(L"content");
+    options->add_scheme(content);
+    content->Release();
+    g_environment_creating = true;
+    const double started = now_ms();
+    auto* handler = callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(IID_ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler,
+        [started](HRESULT error, ICoreWebView2Environment* created) -> HRESULT {
+            g_environment_creating = false;
+            std::wstring version;
+            if (SUCCEEDED(error) && created) {
+                g_environment.attach(created);
+                LPWSTR raw = nullptr;
+                if (SUCCEEDED(created->get_BrowserVersionString(&raw))) version = take(raw);
+                Com<ICoreWebView2Environment5> env5;
+                if (SUCCEEDED(created->QueryInterface(IID_ICoreWebView2Environment5, env5.out_void()))) {
+                    EventRegistrationToken token{};
+                    auto* exited = callback<ICoreWebView2BrowserProcessExitedEventHandler>(IID_ICoreWebView2BrowserProcessExitedEventHandler,
+                        [](ICoreWebView2Environment*, ICoreWebView2BrowserProcessExitedEventArgs* args) -> HRESULT {
+                            COREWEBVIEW2_BROWSER_PROCESS_EXIT_KIND kind{};
+                            args->get_BrowserProcessExitKind(&kind);
+                            g_browser_exited = true;
+                            log_line("browser-exited kind=" + std::to_string(static_cast<int>(kind)));
+                            return S_OK;
+                        });
+                    env5->add_BrowserProcessExited(exited, &token);
+                    exited->Release();
+                }
+            } else {
+                g_environment_failed = true;
+            }
+            log_line("environment hr=" + hex(FAILED(error) ? error : (created ? S_OK : E_POINTER)) + " version=" + utf8(version) +
+                     " ms=" + std::to_string(static_cast<long long>(now_ms() - started)));
+            emit(0, ADW_EVENT_READY, 0, &version, nullptr, nullptr, {static_cast<int32_t>(FAILED(error) ? error : (created ? S_OK : E_POINTER))});
+            std::vector<Owned> waiting;
+            waiting.swap(g_waiting);
+            for (const auto& item : waiting) {
+                const auto message = item.message();
+                if (g_environment) run(message);
+                else emit(item.view, ADW_EVENT_CREATED, 0, nullptr, nullptr, nullptr, {static_cast<int32_t>(FAILED(error) ? error : E_FAIL)});
+            }
+            return S_OK;
+        });
+    const HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(g_runtime.empty() ? nullptr : g_runtime.c_str(), g_user_data.c_str(),
+                                                                 static_cast<ICoreWebView2EnvironmentOptions*>(options), handler);
+    handler->Release();
+    options->Release();
+    if (FAILED(hr)) {
+        g_environment_creating = false;
+        g_environment_failed = true;
+        log_line("environment call hr=" + hex(hr));
+        emit(0, ADW_EVENT_READY, 0, nullptr, nullptr, nullptr, {static_cast<int32_t>(hr)});
+    }
+}
+
+// ----------------------------------------------------------------- dispatch
+void run(const AdwMessage& m) {
+    if (g_shutting_down && m.kind != ADW_OP_SHUTDOWN) return;
+    switch (m.kind) {
+    case ADW_OP_INIT: init(m); return;
+    case ADW_OP_SHUTDOWN: shutdown(m); return;
+    case ADW_OP_RESPOND: respond(m); return;
+    case ADW_OP_COOKIE: cookie(m); return;
+    case ADW_OP_TEST_SPAWN: test_spawn(); return;
+    case ADW_OP_CREATE:
+        if (!g_environment) {
+            if (g_environment_failed) emit(m.view, ADW_EVENT_CREATED, 0, nullptr, nullptr, nullptr, {static_cast<int32_t>(E_FAIL)});
+            else g_waiting.push_back(Owned::of(m));
+            return;
+        }
+        create_view(m);
+        return;
+    default: break;
+    }
+    View* view = view_of(m.view);
+    if (!view) {
+        // Commands for a view whose creation is still waiting for the environment.
+        for (auto& waiting : g_waiting) if (waiting.view == m.view && waiting.kind == ADW_OP_CREATE) {
+            auto& slot = g_views[m.view];
+            if (!slot) { slot = std::make_unique<View>(); slot->id = m.view; }
+            slot->queued.push_back(Owned::of(m));
+            return;
+        }
+        return;
+    }
+    if (m.kind == ADW_OP_CLOSE) { close_view(*view); g_views.erase(m.view); return; }
+    if (m.kind == ADW_OP_BOUNDS) {
+        read_geometry(*view, m);
+        if (m.window && !view->parent) view->parent = static_cast<HWND>(m.window);
+        apply_bounds(*view);
+        return;
+    }
+    if (m.kind == ADW_OP_CLIENT) {
+        view->intercept_all = m.int_count > 0 && m.ints[0] != 0;
+        view->ask_navigation = m.int_count > 1 && m.ints[1] != 0;
+        return;
+    }
+    if (!view->ready) { view->queued.push_back(Owned::of(m)); return; }
+    ICoreWebView2* webview = view->webview.get();
+    switch (m.kind) {
+    case ADW_OP_NAVIGATE: {
+        view->own_navigation_pending = true;
+        const std::wstring method = m.s3 ? m.s3 : L"GET";
+        if ((m.s2 && *m.s2) || m.byte_count || method != L"GET") {
+            Com<ICoreWebView2_2> webview2;
+            Com<ICoreWebView2Environment2> env2;
+            Com<ICoreWebView2WebResourceRequest> request;
+            IStream* body = m.byte_count ? SHCreateMemStream(m.bytes, m.byte_count) : nullptr;
+            HRESULT hr = webview->QueryInterface(IID_ICoreWebView2_2, webview2.out_void());
+            if (SUCCEEDED(hr)) hr = g_environment->QueryInterface(IID_ICoreWebView2Environment2, env2.out_void());
+            if (SUCCEEDED(hr)) hr = env2->CreateWebResourceRequest(m.s1, method.c_str(), body, m.s2 ? m.s2 : L"", request.out());
+            if (SUCCEEDED(hr)) hr = webview2->NavigateWithWebResourceRequest(request.get());
+            if (body) body->Release();
+            if (FAILED(hr)) { log_line("navigate-request hr=" + hex(hr)); webview->Navigate(m.s1); }
+        } else {
+            const HRESULT hr = webview->Navigate(m.s1 ? m.s1 : L"about:blank");
+            if (FAILED(hr)) log_line("navigate hr=" + hex(hr));
+        }
+        return;
+    }
+    case ADW_OP_NAVIGATE_STRING:
+        view->own_navigation_pending = true;
+        webview->NavigateToString(m.s1 ? m.s1 : L"");
+        return;
+    case ADW_OP_SCRIPT: {
+        const int32_t id = view->id;
+        const int64_t request = m.id;
+        auto* handler = callback<ICoreWebView2ExecuteScriptCompletedHandler>(IID_ICoreWebView2ExecuteScriptCompletedHandler,
+            [id, request](HRESULT error, LPCWSTR result) -> HRESULT {
+                const std::wstring text = result ? result : L"null";
+                emit(id, ADW_EVENT_SCRIPT_RESULT, request, &text, nullptr, nullptr, {static_cast<int32_t>(error)});
+                return S_OK;
+            });
+        const HRESULT hr = webview->ExecuteScript(m.s1 ? m.s1 : L"", handler);
+        handler->Release();
+        if (FAILED(hr)) { const std::wstring null_text = L"null"; emit(view->id, ADW_EVENT_SCRIPT_RESULT, m.id, &null_text, nullptr, nullptr, {static_cast<int32_t>(hr)}); }
+        return;
+    }
+    case ADW_OP_DOCUMENT_SCRIPT: {
+        const int32_t id = view->id;
+        const int64_t key = m.id;
+        if (!m.s1) {
+            const auto at = view->scripts.find(key);
+            if (at != view->scripts.end()) { webview->RemoveScriptToExecuteOnDocumentCreated(at->second.c_str()); view->scripts.erase(at); }
+            else view->scripts_waiting_removal.push_back(key);
+            return;
+        }
+        auto* handler = callback<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>(IID_ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler,
+            [id, key](HRESULT error, LPCWSTR script_id) -> HRESULT {
+                View* v = view_of(id);
+                if (!v || FAILED(error) || !script_id) return S_OK;
+                auto removed = std::find(v->scripts_waiting_removal.begin(), v->scripts_waiting_removal.end(), key);
+                if (removed != v->scripts_waiting_removal.end()) {
+                    v->scripts_waiting_removal.erase(removed);
+                    if (v->webview) v->webview->RemoveScriptToExecuteOnDocumentCreated(script_id);
+                    return S_OK;
+                }
+                v->scripts[key] = script_id;
+                return S_OK;
+            });
+        webview->AddScriptToExecuteOnDocumentCreated(m.s1, handler);
+        handler->Release();
+        return;
+    }
+    case ADW_OP_SETTINGS: {
+        Com<ICoreWebView2Settings> settings;
+        if (FAILED(webview->get_Settings(settings.out()))) return;
+        if (m.int_count > 0) settings->put_IsScriptEnabled(m.ints[0] ? TRUE : FALSE);
+        if (m.int_count > 1) settings->put_AreDefaultContextMenusEnabled(m.ints[1] ? TRUE : FALSE);
+        if (m.int_count > 2) settings->put_IsZoomControlEnabled(m.ints[2] ? TRUE : FALSE);
+        if (m.s1) {
+            Com<ICoreWebView2Settings2> settings2;
+            if (SUCCEEDED(settings->QueryInterface(IID_ICoreWebView2Settings2, settings2.out_void()))) settings2->put_UserAgent(m.s1);
+        }
+        return;
+    }
+    case ADW_OP_HISTORY: {
+        const int action = m.int_count > 0 ? m.ints[0] : 0;
+        if (action == 1) webview->GoBack();
+        else if (action == 2) webview->GoForward();
+        else if (action == 3) webview->Reload();
+        else if (action == 4) webview->Stop();
+        return;
+    }
+    case ADW_OP_INPUT:
+        if (m.s1) devtools(*view, m.s1, m.s2 ? m.s2 : L"{}");
+        return;
+    case ADW_OP_FOCUS:
+        // The page behaves as focused while the Android view has focus,
+        // without taking Windows' keyboard focus from the app's window
+        // (text reaches it through the Android input method).
+        devtools(*view, L"Emulation.setFocusEmulationEnabled", m.int_count > 0 && m.ints[0] ? L"{\"enabled\":true}" : L"{\"enabled\":false}");
+        return;
+    case ADW_OP_BACKGROUND: {
+        Com<ICoreWebView2Controller2> controller2;
+        if (m.int_count > 0 && SUCCEEDED(view->controller->QueryInterface(IID_ICoreWebView2Controller2, controller2.out_void()))) {
+            const uint32_t argb = static_cast<uint32_t>(m.ints[0]);
+            COREWEBVIEW2_COLOR color{static_cast<BYTE>(argb >> 24), static_cast<BYTE>(argb >> 16), static_cast<BYTE>(argb >> 8), static_cast<BYTE>(argb)};
+            // WebView2 accepts only opaque or fully transparent backgrounds.
+            if (color.A != 0) color.A = 255;
+            controller2->put_DefaultBackgroundColor(color);
+        }
+        return;
+    }
+    default:
+        return;
+    }
+}
+
+// No C++ exception crosses the C boundary into the engine.
+const AdwBridge g_bridge = {ADW_ABI_VERSION, [](const AdwMessage* m) -> int32_t {
+    if (!m) return -1;
+    try {
+        run(*m);
+    } catch (const std::exception& e) {
+        log_line(std::string("command ") + std::to_string(m->kind) + " failed: " + e.what());
+        return -2;
+    } catch (...) {
+        log_line("command " + std::to_string(m->kind) + " failed");
+        return -2;
+    }
+    return 0;
+}};
+
+}  // namespace
+
+extern "C" __declspec(dllexport) const AdwBridge* AndroDosWebView2Bridge(uint32_t abi_version, AdwEventSink sink, void* context) {
+    if (abi_version != ADW_ABI_VERSION || !sink) return nullptr;
+    g_sink = sink;
+    g_context = context;
+    return &g_bridge;
+}

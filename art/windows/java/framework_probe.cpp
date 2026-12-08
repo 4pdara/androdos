@@ -222,6 +222,7 @@ extern "C" __declspec(dllexport) int AndroDosArtVmFrameworkProbe(
 // steps: the launcher Activity runs until the user closes its window.
 // stats->lifecycle_called reports that the app started, ran and was closed.
 void AndroDosShutdownFileObservers();
+void AndroDosShutdownWebView();
 extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
         const char* boot,const char* apk,AdrFrameworkProbeStats* stats) {
     if(!stats || stats->version!=ADR_FRAMEWORK_PROBE_VERSION || !boot || !apk)return 64;
@@ -300,6 +301,9 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
     REQUIRE_APP(prepare_resources(env,"boot/framework.jar")==0 && !exception());
     bool ran=false,ui=false;
     REQUIRE_APP(AndroDosRunActivityHost(env,apk,4,&ran,&ui) && !exception());
+    // WebView2 closes before the process ends, so the app's cookies and web
+    // storage are written (only if the app used a WebView).
+    AndroDosShutdownWebView();
     AndroDosPrintFrameStats();
     stats->lifecycle_called=ran?1:0;
     if(boot_image)report_jit();

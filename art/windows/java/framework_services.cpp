@@ -302,6 +302,7 @@ bool AndroDosRegisterFrameworkMotion(JNIEnv*);
 bool AndroDosRegisterFrameworkKeys(JNIEnv*);
 bool AndroDosRegisterFrameworkVelocity(JNIEnv*);
 bool AndroDosRegisterFrameworkFileObserver(JNIEnv*);
+bool AndroDosRegisterFrameworkWebView(JNIEnv*);
 // SystemClock.uptimeNanos for engine components (input event times).
 int64_t AndroDosUptimeNanos(){return uptime_nanos();}
 
@@ -321,6 +322,7 @@ bool AndroDosRegisterFrameworkServices(JNIEnv* env) {
            AndroDosRegisterFrameworkKeys(env) &&
            AndroDosRegisterFrameworkVelocity(env) &&
            AndroDosRegisterFrameworkFileObserver(env) &&
+           AndroDosRegisterFrameworkWebView(env) &&
            AndroDosRegisterFrameworkInput(env);
 }
 
