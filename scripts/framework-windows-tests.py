@@ -686,9 +686,31 @@ def main():
                 # Thresholds: every pixel farther than 12 px from an edge of the
                 # CPU frame identical; at least 99% of all pixels identical and
                 # 99.5% within 8 levels per channel.
-                # Checked after the remaining runs, so one run records them all.
+                # The pixel gate (checked after the remaining runs, so one run
+                # records every result):
+                # (a) every pixel more than 12 px from an edge of the CPU frame
+                #     identical;
+                # (b) outside the regions the app's own view tree reported
+                #     (ANDRODOS_GPU_HWUI_REGION) no pixel more than 8 levels
+                #     apart, and at least 99.9% of those pixels identical;
+                # (c) inside EditTexts no pixel more than 8 levels apart;
+                # (d) differences over 8 only in the elevation-shadow and
+                #     scrollbar regions Android's hardware renderer draws
+                #     differently; every region inside the window, and shadow
+                #     plus scrollbar regions together at most 10% of it;
+                # (e) the app reported regions.
+                width,height=cpu0['width'],cpu0['height']
+                kinds={'elevation-shadow','scrollbar','edittext'}
+                deferred.append((bool(regions),'The app reported no renderer regions'))
+                deferred.append((all(r['kind'] in kinds and 0<=r['left']<r['right']<=width and 0<=r['top']<r['bottom']<=height for r in regions),'A renderer region is unknown or outside the window'))
+                allowed=[r for r in regions if r['kind'] in ('elevation-shadow','scrollbar')]
+                covered=sum(1 for y in range(height) for x in range(width) if any(r['left']<=x<r['right'] and r['top']<=y<r['bottom'] for r in allowed)) if allowed else 0
+                stats['shadow_and_scrollbar_pixels']=covered;gpu_window['first_frame_vs_cpu']=stats;save()
+                deferred.append((covered*10<=width*height,'Shadow and scrollbar regions cover more than 10% of the window'))
                 deferred.append((stats['differing_away_from_edges']==0,'GPU frame differs from the CPU frame away from edges'))
-                deferred.append((stats['exact']*100>=stats['pixels']*99 and stats['within_8']*1000>=stats['pixels']*995,'GPU frame differs from the CPU frame beyond the thresholds'))
+                outside=stats['outside_regions']
+                deferred.append((outside['over_8']==0 and outside['exact']*1000>=outside['pixels']*999,'GPU frame differs from the CPU frame outside the renderer regions'))
+                deferred.append((all(r['over_8']==0 for r in stats['regions'] if r['kind']=='edittext'),'GPU frame differs by more than 8 levels in an EditText'))
                 gpu_proof=json.loads(proc.stdout)
                 require(gpu_proof['ui_verified'] is True and gpu_proof['appcontainer']==1 and gpu_proof['host_read']==gpu_proof['peer_read']==-5,'GPU window run not verified in the AppContainer')
                 require(gpu_proof['renderer_threads']==1 and gpu_proof['vm_destroyed'] is True,'GPU window run: renderer threads not reported or VM not destroyed')

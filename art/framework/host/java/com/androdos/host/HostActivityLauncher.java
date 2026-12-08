@@ -670,6 +670,16 @@ public final class HostActivityLauncher {
     }
 
     private static void printRegion(String kind, android.view.View view, int left, int top, int right, int bottom, float z) {
+        // Only the part inside the window is drawn (a full-width view's shadow
+        // reaches past the window's sides).
+        android.view.View root = view.getRootView();
+        left = Math.max(0, left);
+        top = Math.max(0, top);
+        right = Math.min(root.getWidth(), right);
+        bottom = Math.min(root.getHeight(), bottom);
+        if (right <= left || bottom <= top) {
+            return;
+        }
         System.err.println("ANDRODOS_GPU_HWUI_REGION=" + kind + " " + view.getClass().getName() + " " + left + " " + top + " "
                 + right + " " + bottom + " z=" + z);
     }
