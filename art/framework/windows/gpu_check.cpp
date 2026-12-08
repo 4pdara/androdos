@@ -56,7 +56,7 @@ void draw_scene(SkCanvas* canvas) {
 std::string self_check(Choice& choice) {
     if(!AndroDosResourceIsContained())return "not-contained";
     Egl egl;if(!load_egl(egl))return "angle-load-failed";
-    bool warp=false;DisplayAttempt used;EGLDisplay display=open_display(egl,choice,warp,&used);
+    bool warp=false;DisplayAttempt used;EGLDisplay display=open_display(egl,choice,warp,&used,true);
     if(display==EGL_NO_DISPLAY)return "egl-initialize-failed";
     choice.attempt=used.name;
     // The presenter and HWUI open the same display as this check: without

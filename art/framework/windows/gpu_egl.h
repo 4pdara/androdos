@@ -184,7 +184,12 @@ struct DisplayAttempt {const char* name="none";bool warp=false,luid=false;};
 //     egl_error=0x... attributes=[NAME=VALUE,...] luid=HIGH:LOW
 //     libEGL=... libGLESv2=... client=...
 // with ANGLE's own messages (ANDRODOS_GPU_ANGLE_DEBUG) before it.
-inline EGLDisplay open_display(Egl& egl,const Choice& choice,bool& warp,DisplayAttempt* used=nullptr) {
+// debug: ANGLE's EGL_KHR_debug messages while the display opens. Only the
+// self-check asks for them: it runs when the resource module registers,
+// before HWUI's RenderThread or the presenter exist, and ANGLE's debug
+// callback is process-wide (it would run on whichever thread raised an EGL
+// error). The presenter opens its display without it.
+inline EGLDisplay open_display(Egl& egl,const Choice& choice,bool& warp,DisplayAttempt* used=nullptr,bool debug=false) {
     std::vector<DisplayAttempt> attempts;
     if(choice.device==Device::Warp)attempts.push_back({"warp",true,false});
     else if(choice.device==Device::DefaultAdapter){attempts.push_back({"default-hardware",false,false});attempts.push_back({"warp",true,false});}
@@ -192,7 +197,7 @@ inline EGLDisplay open_display(Egl& egl,const Choice& choice,bool& warp,DisplayA
         if(choice.has_luid)attempts.push_back({"luid",false,true});
         if(!choice.has_luid || !choice.test_candidate)attempts.push_back({"default-hardware",false,false});
     }
-    angle_debug(egl,true);
+    if(debug)angle_debug(egl,true);
     EGLDisplay display=EGL_NO_DISPLAY;
     for(const auto& attempt:attempts) {
         std::vector<intptr_t> list;
@@ -209,7 +214,7 @@ inline EGLDisplay open_display(Egl& egl,const Choice& choice,bool& warp,DisplayA
         emit("ANDRODOS_GPU_DISPLAY_ERROR=step=%s attempt=%s egl_error=0x%04x attributes=[%s] luid=%s %s",step,attempt.name,static_cast<unsigned>(error),
             attribute_names(list).c_str(),choice.has_luid && attempt.luid?luid_text(choice.luid).c_str():"none",angle_versions(egl).c_str());
     }
-    angle_debug(egl,false);
+    if(debug)angle_debug(egl,false);
     return display;
 }
 // EGL_EXT_create_context_robustness: contexts that report a reset (device
