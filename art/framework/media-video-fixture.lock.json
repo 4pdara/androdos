@@ -74,8 +74,8 @@
     },
     {
       "file": "clip-vp9.webm",
-      "bytes": 23116,
-      "sha256": "96b6a36583d9fe3afdf05c344f8851362b6cc7ff0801c3c3e099166b60c3d55c",
+      "bytes": 5844,
+      "sha256": "0d888c9f16e8fe593f007b18ca8a291dea978fd7d0dbbe22b134ce96caeda996",
       "video_options": [
         "-c:v",
         "libvpx-vp9",
@@ -98,7 +98,7 @@
         "-lag-in-frames",
         "8"
       ],
-      "audio": "opus"
+      "audio": null
     },
     {
       "file": "clip-av1.mp4",

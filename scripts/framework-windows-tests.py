@@ -464,7 +464,7 @@ VIDEO_DECODERS={'c2.android.avc.decoder':'video/avc','c2.android.vp8.decoder':'v
                 'c2.android.vp9.decoder':'video/x-vnd.on2.vp9','c2.android.av1.decoder':'video/av01'}
 VIDEO_FILES={'clip-avc.mp4':'c2.android.avc.decoder','clip-vp8.webm':'c2.android.vp8.decoder','clip-vp9.webm':'c2.android.vp9.decoder',
              'clip-av1.mp4':'c2.android.av1.decoder'}
-VIDEO_SOUNDS={'clip-avc.mp4#audio':'c2.android.aac.decoder','clip-vp9.webm#audio':'c2.android.opus.decoder'}
+VIDEO_SOUNDS={'clip-avc.mp4#audio':'c2.android.aac.decoder'}
 VIDEO_KEYS=('mime','decoder','width','height','frames','first_us','last_us','ordered','buffer_bytes','buffer_sha256','image_bytes','image_sha256','times_sha256')
 def reference_rows(text):
     """media-codec-reference's lines (media-codec-build.py parse_reference): sounds and video clips."""

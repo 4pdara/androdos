@@ -14,6 +14,8 @@ extern "C" {
 androdos_media_DIR* androdos_media_opendir(const char* path);
 struct androdos_media_dirent* androdos_media_readdir(androdos_media_DIR* directory);
 int androdos_media_closedir(androdos_media_DIR* directory);
+// Declared for libbase's unique_fd.h (Fdopendir, which no unit here calls).
+androdos_media_DIR* androdos_media_fdopendir(int fd);
 #ifdef __cplusplus
 }
 #endif
@@ -22,3 +24,4 @@ int androdos_media_closedir(androdos_media_DIR* directory);
 #define opendir androdos_media_opendir
 #define readdir androdos_media_readdir
 #define closedir androdos_media_closedir
+#define fdopendir androdos_media_fdopendir

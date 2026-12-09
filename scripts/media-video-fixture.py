@@ -9,7 +9,7 @@ YUV 4:2:0 (no recording, no third-party material): 30 frames of 320x240 at
     (which frame is shown),
   - a white 32x32 square moving 8 pixels to the right per frame,
   - a horizontal luma ramp that moves with the frame number.
-The sound of the AVC and VP9 files is the milestone 2 test chord
+The sound of the AVC file is the milestone 2 test chord
 (scripts/media-fixture-generate.py, 1 s, stereo, 48 kHz).
 
 The FFmpeg build is pinned: the CI's Linux job runs this script with the
@@ -19,7 +19,7 @@ SHA-256 (--check), so the files the tests use are reproduced from source in
 every run. Encoders run single-threaded with bit-exact flags.
 
 Files: clip-avc.mp4 (H.264 High profile with B-frames + AAC-LC),
-clip-vp8.webm (VP8), clip-vp9.webm (VP9 profile 0 + Opus), clip-av1.mp4 (AV1
+clip-vp8.webm (VP8), clip-vp9.webm (VP9 profile 0), clip-av1.mp4 (AV1
 main profile, libaom).
 """
 import argparse, hashlib, importlib.util, json, subprocess, sys, tempfile
@@ -39,11 +39,13 @@ OUTPUTS = [
                       '-x264-params', 'threads=1:lookahead-threads=1:sliced-threads=0', '-movflags', '+faststart'], 'aac'),
     ('clip-vp8.webm', ['-c:v', 'libvpx', '-deadline', 'good', '-cpu-used', '4', '-b:v', '600k', '-g', '15', '-auto-alt-ref', '0'], None),
     ('clip-vp9.webm', ['-c:v', 'libvpx-vp9', '-deadline', 'good', '-cpu-used', '4', '-b:v', '500k', '-g', '15', '-row-mt', '0',
-                       '-tile-columns', '0', '-frame-parallel', '0', '-auto-alt-ref', '1', '-lag-in-frames', '8'], 'opus'),
+                       '-tile-columns', '0', '-frame-parallel', '0', '-auto-alt-ref', '1', '-lag-in-frames', '8'], None),
     ('clip-av1.mp4', ['-c:v', 'libaom-av1', '-cpu-used', '8', '-b:v', '400k', '-g', '15', '-row-mt', '0', '-tiles', '1x1',
                       '-lag-in-frames', '8'], None),
 ]
-AUDIO = {'aac': ['-c:a', 'aac', '-b:a', '128k'], 'opus': ['-c:a', 'libopus', '-b:a', '96k']}
+# The AAC encoder is FFmpeg's own (integer-exact across CPUs); libopus picks
+# SIMD paths by CPU and gave a different encode on a CI runner, so no Opus.
+AUDIO = {'aac': ['-c:a', 'aac', '-b:a', '128k']}
 
 
 def frame(index):

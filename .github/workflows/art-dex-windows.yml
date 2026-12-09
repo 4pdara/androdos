@@ -101,6 +101,8 @@ jobs:
         run: python3 scripts/framework-apk-fixture.py --output artifacts/windows-resource-apk --sqlite-sources artifacts/fixture-sqlite-sources --video-fixtures artifacts/media-video ${{ inputs.font_probe && '--font-data artifacts/windows-font-data' || '' }}
       - name: Build and officially sign the WebView fixture APK (A7 WebView)
         run: python3 scripts/webview-fixture-apk.py --output artifacts/windows-resource-apk/webview
+      - name: Build and officially sign the MediaPlayer fixture APK (media milestone 3)
+        run: python3 scripts/media-player-fixture-apk.py --output artifacts/windows-resource-apk/player --video-fixtures artifacts/media-video
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -112,6 +114,9 @@ jobs:
             artifacts/windows-resource-apk/webview/report.json
             artifacts/windows-resource-apk/webview/*.log
             artifacts/windows-resource-apk/webview/webview-fixture.apk
+            artifacts/windows-resource-apk/player/report.json
+            artifacts/windows-resource-apk/player/*.log
+            artifacts/windows-resource-apk/player/media-player-fixture.apk
           if-no-files-found: error
   replay:
     if: github.event_name == 'workflow_dispatch' && inputs.replay_build != ''
@@ -809,6 +814,11 @@ jobs:
       - name: Run the WebView fixture with run-app inside AppContainer (A7 WebView, Microsoft Edge WebView2)
         if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.app_probe && steps.webview-bridge.outcome == 'success'
         run: python scripts/webview-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge --output artifacts/windows-webview-results
+      # Media milestone 3 (art/framework/MEDIA-HOST.md): MediaPlayer into a
+      # SurfaceView, on the CPU fallback and on HWUI over ANGLE WARP.
+      - name: Run the MediaPlayer fixture with run-app inside AppContainer (media milestone 3)
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.hwui_probe
+        run: python scripts/media-player-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --media-reference artifacts/windows-media-reference --output artifacts/windows-media-player-results ${{ inputs.canvas_probe && '--angle artifacts/windows-angle' || '' }}
       - name: Run real third-party APKs with run-app inside AppContainer
         if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.app_probe
         run: python scripts/app-windows-run.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-app-results ${{ steps.webview-bridge.outcome == 'success' && '--webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge' || '' }} ${{ inputs.canvas_probe && '--angle artifacts/windows-angle' || '' }} ${{ inputs.bionic_libc_experiment && '--bionic-libc-experiment' || '' }}
@@ -840,6 +850,7 @@ jobs:
             artifacts/windows-framework-results
             artifacts/windows-app-results
             artifacts/windows-webview-results
+            artifacts/windows-media-player-results
             artifacts/windows-webview-bridge/report.json
             artifacts/windows-webview-bridge/*.log
             artifacts/windows-webview-bridge/AndroDosWebView2.dll

@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 AndroDos contributors
+// The AudioSink NuPlayer plays its sound into (art/framework/MEDIA-HOST.md,
+// milestone 3): MediaPlayerService::AudioOutput's role, over the host
+// AudioTrack (art/framework/windows/audio_track.cpp, libaudioclient's
+// AudioTrack API) and so into the host audio server of milestone 1. As
+// AudioOutput for a non-offloaded player without a callback (NuPlayer's
+// renderer writes PCM from its own thread): a streaming track opened with
+// the stream's rate and channel mask, positions and timestamps from the
+// track (NuPlayer's MediaClock anchors A/V sync on them), blocking writes.
+// Offload, direct outputs, volume shapers and playback rates other than 1
+// are refused, as the host AudioTrack refuses them.
+//
+// Each run of sound between flushes (a seek flushes; the renderer may close
+// and reopen the track within a run when the decoder's format settles) is
+// reported as one ANDRODOS_PLAYER_AUDIO line when it ends or the sink is
+// destroyed: its frames and the SHA-256 of the PCM NuPlayer wrote (the
+// Windows test compares the first run with the decoders' reference decode
+// of the stream).
+#include <media/AudioTrack.h>
+#include <media/MediaPlayerInterface.h>
+#include <utils/Log.h>
+#include <utils/Mutex.h>
+#include <utils/Timers.h>
+
+#include <cstdio>
+#include "../sha256.h"
+
+namespace android {
+
+namespace {
+class HostAudioOutput : public MediaPlayerBase::AudioSink {
+public:
+    explicit HostAudioOutput(audio_session_t session) : mSession(session) {}
+    ~HostAudioOutput() override {
+        close();
+        endSegment();
+    }
+
+    bool ready() const override { return mTrack != nullptr; }
+    ssize_t bufferSize() const override { return mTrack != nullptr ? mTrack->frameCount() * frameSize() : NO_INIT; }
+    ssize_t frameCount() const override { return mTrack != nullptr ? static_cast<ssize_t>(mTrack->frameCount()) : NO_INIT; }
+    ssize_t channelCount() const override { return mTrack != nullptr ? static_cast<ssize_t>(mTrack->channelCount()) : NO_INIT; }
+    ssize_t frameSize() const override { return mTrack != nullptr ? static_cast<ssize_t>(mTrack->channelCount()) * 2 : NO_INIT; }
+    uint32_t latency() const override { return mTrack != nullptr ? mTrack->latency() : 0; }
+    float msecsPerFrame() const override { return mSampleRate ? 1000.0f / mSampleRate : 0; }
+    status_t getPosition(uint32_t* position) const override {
+        return mTrack != nullptr ? mTrack->getPosition(position) : NO_INIT;
+    }
+    status_t getTimestamp(AudioTimestamp& ts) const override {
+        return mTrack != nullptr ? mTrack->getTimestamp(ts) : NO_INIT;
+    }
+    // MediaPlayerService::AudioOutput::getPlayedOutDurationUs: the frames the
+    // track has played at nowUs, from its last timestamp.
+    int64_t getPlayedOutDurationUs(int64_t nowUs) const override {
+        if (mTrack == nullptr || !mSampleRate) return 0;
+        AudioTimestamp ts;
+        uint32_t frames = 0;
+        if (mTrack->getTimestamp(ts) == OK) {
+            const int64_t at = ts.mTime.tv_sec * 1000000LL + ts.mTime.tv_nsec / 1000;
+            int64_t played = static_cast<int64_t>(ts.mPosition) * 1000000LL / mSampleRate + (nowUs - at);
+            if (played < 0) played = 0;
+            const int64_t written = static_cast<int64_t>(mFramesWritten) * 1000000LL / mSampleRate;
+            return played < written ? played : written;
+        }
+        if (mTrack->getPosition(&frames) != OK) return 0;
+        return static_cast<int64_t>(frames) * 1000000LL / mSampleRate;
+    }
+    status_t getFramesWritten(uint32_t* written) const override {
+        if (mTrack == nullptr) return NO_INIT;
+        *written = static_cast<uint32_t>(mFramesWritten);
+        return OK;
+    }
+    audio_session_t getSessionId() const override { return mSession; }
+    audio_stream_type_t getAudioStreamType() const override { return AUDIO_STREAM_MUSIC; }
+    uint32_t getSampleRate() const override { return mSampleRate; }
+    int64_t getBufferDurationInUs() const override {
+        return mTrack != nullptr && mSampleRate ? static_cast<int64_t>(mTrack->frameCount()) * 1000000LL / mSampleRate : 0;
+    }
+    audio_output_flags_t getFlags() const override { return AUDIO_OUTPUT_FLAG_NONE; }
+
+    status_t open(uint32_t sampleRate, int channelCount, audio_channel_mask_t channelMask, audio_format_t format, int bufferCount,
+                  AudioCallback cb, const wp<RefBase>&, audio_output_flags_t flags, const audio_offload_info_t* offloadInfo, bool,
+                  uint32_t suggestedFrameCount) override {
+        close();
+        // NuPlayer writes PCM itself (no callback); offload is not available.
+        if (cb || offloadInfo || (flags & AUDIO_OUTPUT_FLAG_COMPRESS_OFFLOAD) || format != AUDIO_FORMAT_PCM_16_BIT) {
+            return BAD_VALUE;
+        }
+        if (channelMask == CHANNEL_MASK_USE_CHANNEL_ORDER) channelMask = audio_channel_out_mask_from_count(channelCount);
+        // AudioOutput's frame count: bufferCount periods of the output, or the suggestion.
+        size_t frameCount = suggestedFrameCount;
+        if (!frameCount) {
+            size_t minimum = 0;
+            if (AudioTrack::getMinFrameCount(&minimum, AUDIO_STREAM_MUSIC, sampleRate) == OK) {
+                frameCount = minimum * (bufferCount > 0 ? static_cast<size_t>(bufferCount) : 4) / 2;
+            }
+        }
+        sp<AudioTrack> track = new AudioTrack();
+        status_t err = track->set(AUDIO_STREAM_MUSIC, sampleRate, format, channelMask, frameCount, AUDIO_OUTPUT_FLAG_NONE,
+                                  nullptr, 0, nullptr, false, mSession);
+        if (err != OK || track->initCheck() != OK) return err != OK ? err : track->initCheck();
+        track->setVolume(mLeft, mRight);
+        mTrack = track;
+        mSampleRate = sampleRate;
+        mChannels = channelCount;
+        mFramesWritten = 0;
+        return OK;
+    }
+    void setPlayerIId(int32_t) override {}
+    status_t start() override { return mTrack != nullptr ? mTrack->start() : NO_INIT; }
+    ssize_t write(const void* buffer, size_t size, bool blocking) override {
+        if (mTrack == nullptr) return NO_INIT;
+        const ssize_t written = mTrack->write(buffer, size, blocking);
+        if (written > 0) {
+            mFramesWritten += static_cast<uint64_t>(written) / static_cast<uint64_t>(frameSize());
+            mSegmentDigest.update(buffer, static_cast<size_t>(written));
+            mSegmentBytes += static_cast<uint64_t>(written);
+        }
+        return written;
+    }
+    void stop() override { if (mTrack != nullptr) mTrack->stop(); }
+    void flush() override {
+        if (mTrack == nullptr) return;
+        mTrack->flush();
+        mFramesWritten = 0;
+        endSegment();
+    }
+    void pause() override { if (mTrack != nullptr) mTrack->pause(); }
+    void close() override { mTrack.clear(); }
+    status_t setPlaybackRate(const AudioPlaybackRate& rate) override {
+        return rate.mSpeed == 1.0f && rate.mPitch == 1.0f ? OK : BAD_VALUE;
+    }
+    status_t getPlaybackRate(AudioPlaybackRate* rate) override {
+        *rate = AUDIO_PLAYBACK_RATE_DEFAULT;
+        return OK;
+    }
+    media::VolumeShaper::Status applyVolumeShaper(const sp<media::VolumeShaper::Configuration>&,
+                                                  const sp<media::VolumeShaper::Operation>&) override { return INVALID_OPERATION; }
+    sp<media::VolumeShaper::State> getVolumeShaperState(int) override { return nullptr; }
+    status_t setOutputDevice(audio_port_handle_t) override { return OK; }
+    status_t getRoutedDeviceIds(DeviceIdVector& deviceIds) override {
+        deviceIds.clear();
+        return OK;
+    }
+    status_t enableAudioDeviceCallback(bool) override { return OK; }
+
+private:
+    void endSegment() {
+        if (!mSegmentBytes) return;
+        ++mSegments;
+        std::fprintf(stderr, "ANDRODOS_PLAYER_AUDIO session=%d segment=%u rate=%u channels=%d frames=%llu sha256=%s\n",
+                     static_cast<int>(mSession), mSegments, mSampleRate, mChannels,
+                     static_cast<unsigned long long>(mSegmentBytes / (2u * static_cast<unsigned>(mChannels > 0 ? mChannels : 1))),
+                     mSegmentDigest.hex().c_str());
+        std::fflush(stderr);
+        mSegmentDigest = Sha256();
+        mSegmentBytes = 0;
+    }
+
+    audio_session_t mSession;
+    sp<AudioTrack> mTrack;
+    uint32_t mSampleRate = 0;
+    int mChannels = 2;
+    Sha256 mSegmentDigest;
+    uint64_t mSegmentBytes = 0;
+    unsigned mSegments = 0;
+    uint64_t mFramesWritten = 0;
+    float mLeft = 1.0f, mRight = 1.0f;
+};
+}  // namespace
+
+sp<MediaPlayerBase::AudioSink> AndroDosCreateAudioSink(audio_session_t session) { return new HostAudioOutput(session); }
+
+}  // namespace android

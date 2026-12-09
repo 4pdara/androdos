@@ -8,7 +8,7 @@
 #include <system/window.h>
 #include <utils/RefBase.h>
 namespace android {
-class Surface : public ANativeWindow, public virtual RefBase {
+class Surface : public ANativeWindow, public RefBase {
 public:
     explicit Surface(const sp<IGraphicBufferProducer>& producer, bool controlledByApp = false)
         : mProducer(producer) {

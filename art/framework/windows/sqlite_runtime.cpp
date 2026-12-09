@@ -56,7 +56,9 @@ Parcel* parcelForJavaObject(JNIEnv* env,jobject obj) {
         native_ptr=env->GetFieldID(type,"mNativePtr","J");env->DeleteLocalRef(type);
         if(!native_ptr)return nullptr;
     }
-    thread_local Parcel parcel(0);
+    // A few at a time: MediaPlayer's invoke holds the request and the reply.
+    thread_local Parcel parcels[4]={Parcel(0),Parcel(0),Parcel(0),Parcel(0)};thread_local unsigned next=0;
+    Parcel& parcel=parcels[next++%4];
     parcel=Parcel(env->GetLongField(obj,native_ptr));
     return &parcel;
 }

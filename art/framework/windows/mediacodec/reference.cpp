@@ -37,6 +37,14 @@
 #include <media/stagefright/MediaMuxer.h>
 #include <media/stagefright/MediaSource.h>
 #include <media/stagefright/MetaData.h>
+#ifdef ANDRODOS_REFERENCE_PLAYER
+#include <media/mediaplayer.h>
+#include <media/AudioSystem.h>
+#include <media/MediaPlayerInterface.h>
+#include <atomic>
+#include <time.h>
+#include "host_surface.h"
+#endif
 
 #ifdef _WIN32
 #include <windows.h>
@@ -393,6 +401,209 @@ LONG WINAPI ReportFault(EXCEPTION_POINTERS* info) {
 #endif
 }  // namespace
 
+#ifdef ANDRODOS_REFERENCE_PLAYER
+// --play FILE (milestone 3, Linux): the clip through the original MediaPlayer
+// client (libmedia mediaplayer.cpp) over the in-process player service and
+// NuPlayer, as android.media.MediaPlayer drives them: setDataSource on a
+// descriptor, prepare, start, the completion event, a seek, and the sound
+// the player wrote to its AudioSink (a real-time sink here, standing in for
+// the host audio server: it consumes frames at the wall clock).
+
+extern "C" JavaVM* AndroDosMediaJavaVm() { return nullptr; }
+
+namespace android {
+// No compositor in the tool: a codec's Surface has no queue.
+sp<HostSurfaceProducer> HostSurfaceProducer::FromJava(JNIEnv*, jobject) { return nullptr; }
+HostSurfaceProducer::~HostSurfaceProducer() {}
+bool HostSurfaceProducer::size(int*, int*) const { return false; }
+bool HostSurfaceProducer::post(const uint32_t*, int, int) const { return false; }
+
+// The parts of the app runtime the player reaches (art/framework/windows:
+// the Parcel bridge to a Java Parcel, the host audio server's ids). The
+// tool has no Java Parcel (native Parcels hold no data) and allocates ids
+// as AudioFlinger does: unique, increasing.
+void* Parcel::writeInplace(size_t) { return nullptr; }
+status_t Parcel::read(void*, size_t) const { return NO_INIT; }
+audio_unique_id_t AudioSystem::newAudioUniqueId(audio_unique_id_use_t use) {
+    static std::atomic<int> next{1};
+    return static_cast<audio_unique_id_t>((next.fetch_add(1) * AUDIO_UNIQUE_ID_USE_MAX) | use);
+}
+
+namespace {
+class ReferenceSink : public MediaPlayerBase::AudioSink {
+public:
+    explicit ReferenceSink(audio_session_t session) : mSession(session) {}
+    bool ready() const override { return mOpen; }
+    ssize_t bufferSize() const override { return frameCount() * frameSize(); }
+    ssize_t frameCount() const override { return kFrames; }
+    ssize_t channelCount() const override { return mChannels; }
+    ssize_t frameSize() const override { return mChannels * 2; }
+    uint32_t latency() const override { return 40; }
+    float msecsPerFrame() const override { return mRate ? 1000.0f / mRate : 0; }
+    status_t getPosition(uint32_t* position) const override {
+        *position = static_cast<uint32_t>(played());
+        return OK;
+    }
+    status_t getTimestamp(AudioTimestamp& ts) const override {
+        ts.mPosition = static_cast<uint32_t>(played());
+        clock_gettime(CLOCK_MONOTONIC, &ts.mTime);
+        return OK;
+    }
+    int64_t getPlayedOutDurationUs(int64_t) const override { return mRate ? played() * 1000000LL / mRate : 0; }
+    status_t getFramesWritten(uint32_t* written) const override {
+        *written = static_cast<uint32_t>(mWritten);
+        return OK;
+    }
+    audio_session_t getSessionId() const override { return mSession; }
+    audio_stream_type_t getAudioStreamType() const override { return AUDIO_STREAM_MUSIC; }
+    uint32_t getSampleRate() const override { return mRate; }
+    int64_t getBufferDurationInUs() const override { return mRate ? kFrames * 1000000LL / mRate : 0; }
+    audio_output_flags_t getFlags() const override { return AUDIO_OUTPUT_FLAG_NONE; }
+    status_t open(uint32_t sampleRate, int channelCount, audio_channel_mask_t, audio_format_t format, int, AudioCallback cb,
+                  const wp<RefBase>&, audio_output_flags_t, const audio_offload_info_t*, bool, uint32_t) override {
+        if (format != AUDIO_FORMAT_PCM_16_BIT || cb) return BAD_VALUE;
+        mRate = sampleRate;
+        mChannels = channelCount;
+        mOpen = true;
+        // A new track (AudioOutput::open makes one): its counts start at 0.
+        mWritten = 0;
+        mPlayedBeforeNs = 0;
+        mRunning = false;
+        return OK;
+    }
+    void setPlayerIId(int32_t) override {}
+    status_t start() override {
+        if (!mRunning) { mStartNs = now() - static_cast<int64_t>(mPlayedBeforeNs); mRunning = true; }
+        return OK;
+    }
+    ssize_t write(const void* buffer, size_t size, bool) override {
+        const size_t frames = size / frameSize();
+        // Real time: no more than the buffer ahead of what has played.
+        while (mRunning && mWritten - played() + frames > static_cast<uint64_t>(kFrames)) usleep(2000);
+        digest.update(static_cast<const uint8_t*>(buffer), frames * frameSize());
+        mWritten += frames;
+        mTotal += frames;
+        return frames * frameSize();
+    }
+    void stop() override { pause(); }
+    void flush() override {
+        // AudioTrack::flush (stopped or paused): written and played restart at 0.
+        if (!mRunning) { mWritten = 0; mPlayedBeforeNs = 0; }
+    }
+    void pause() override {
+        if (mRunning) { mPlayedBeforeNs = static_cast<uint64_t>(now() - mStartNs); mRunning = false; }
+    }
+    void close() override { mOpen = false; }
+    status_t setPlaybackRate(const AudioPlaybackRate& rate) override { return rate.mSpeed == 1.0f ? OK : BAD_VALUE; }
+    status_t getPlaybackRate(AudioPlaybackRate* rate) override { *rate = AUDIO_PLAYBACK_RATE_DEFAULT; return OK; }
+    media::VolumeShaper::Status applyVolumeShaper(const sp<media::VolumeShaper::Configuration>&,
+                                                  const sp<media::VolumeShaper::Operation>&) override { return INVALID_OPERATION; }
+    sp<media::VolumeShaper::State> getVolumeShaperState(int) override { return nullptr; }
+    status_t setOutputDevice(audio_port_handle_t) override { return OK; }
+    status_t getRoutedDeviceIds(DeviceIdVector& ids) override { ids.clear(); return OK; }
+    status_t enableAudioDeviceCallback(bool) override { return OK; }
+
+    uint64_t total() const { return mTotal; }
+    Sha256 digest;
+
+private:
+    static constexpr int kFrames = 4096;
+    static int64_t now() {
+        timespec t{};
+        clock_gettime(CLOCK_MONOTONIC, &t);
+        return t.tv_sec * 1000000000LL + t.tv_nsec;
+    }
+    uint64_t played() const {
+        const uint64_t ns = mRunning ? static_cast<uint64_t>(now() - mStartNs) : mPlayedBeforeNs;
+        return std::min<uint64_t>(mWritten, ns * mRate / 1000000000ULL);
+    }
+    audio_session_t mSession;
+    bool mOpen = false, mRunning = false;
+    uint32_t mRate = 0;
+    int mChannels = 2;
+    uint64_t mWritten = 0, mPlayedBeforeNs = 0, mTotal = 0;
+    int64_t mStartNs = 0;
+};
+sp<ReferenceSink> gSink;
+}  // namespace
+
+sp<MediaPlayerBase::AudioSink> AndroDosCreateAudioSink(audio_session_t session) {
+    gSink = new ReferenceSink(session);
+    return gSink;
+}
+}  // namespace android
+
+namespace {
+struct PlayerEvents : public MediaPlayerListener {
+    std::mutex lock;
+    std::condition_variable changed;
+    std::vector<std::string> events;
+    void notify(int msg, int ext1, int ext2, const Parcel*) override {
+        std::lock_guard<std::mutex> guard(lock);
+        events.push_back(std::to_string(msg) + ":" + std::to_string(ext1) + ":" + std::to_string(ext2));
+        changed.notify_all();
+    }
+    bool wait(int msg, int seconds) {
+        std::unique_lock<std::mutex> guard(lock);
+        const std::string prefix = std::to_string(msg) + ":";
+        return changed.wait_for(guard, std::chrono::seconds(seconds), [&] {
+            for (auto& e : events) if (!e.compare(0, prefix.size(), prefix)) return true;
+            return false;
+        });
+    }
+    void clear() { std::lock_guard<std::mutex> guard(lock); events.clear(); }
+    std::string list() {
+        std::lock_guard<std::mutex> guard(lock);
+        std::string out;
+        for (auto& e : events) out += (out.empty() ? "" : ",") + e;
+        return out;
+    }
+};
+
+int play(const char* path) {
+    AndroDosMediaHostInit();
+    const int fd = ::open(path, O_RDONLY | O_LARGEFILE);
+    if (fd < 0) { std::printf("play=%s error=open\n", path); return 1; }
+    const off_t size = lseek(fd, 0, SEEK_END);
+    sp<MediaPlayer> player = new MediaPlayer();
+    sp<PlayerEvents> events = new PlayerEvents();
+    player->setListener(events);
+    status_t err = player->setDataSource(fd, 0, size);
+    ::close(fd);
+    if (err == OK) err = player->prepare();
+    int duration = -1, width = 0, height = 0;
+    player->getDuration(&duration);
+    player->getVideoWidth(&width);
+    player->getVideoHeight(&height);
+    const std::string prepared = events->list();
+    events->clear();
+    const auto started = std::chrono::steady_clock::now();
+    if (err == OK) err = player->start();
+    const bool completed = err == OK && events->wait(MEDIA_PLAYBACK_COMPLETE, 15);
+    const long long playedMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
+    int position = -1;
+    player->getCurrentPosition(&position);
+    const std::string played = events->list();
+    const uint64_t frames = gSink != nullptr ? gSink->total() : 0;
+    const std::string sound = gSink != nullptr ? gSink->digest.hex() : "";
+    // A seek back to 500 ms and playback to the end again.
+    events->clear();
+    bool seeked = player->seekTo(500) == OK && events->wait(MEDIA_SEEK_COMPLETE, 10);
+    int afterSeek = -1;
+    player->getCurrentPosition(&afterSeek);
+    const bool replayed = seeked && player->start() == OK && events->wait(MEDIA_PLAYBACK_COMPLETE, 15);
+    player->stop();
+    player->reset();
+    player->disconnect();
+    std::printf("play=%s err=%d duration_ms=%d video=%dx%d prepared_events=%s completed=%d played_ms=%lld position_ms=%d "
+                "events=%s audio_frames=%llu audio_sha256=%s seek=%d position_after_seek_ms=%d replayed=%d\n",
+                path, err, duration, width, height, prepared.c_str(), completed ? 1 : 0, playedMs, position, played.c_str(),
+                static_cast<unsigned long long>(frames), sound.c_str(), seeked ? 1 : 0, afterSeek, replayed ? 1 : 0);
+    return err == OK && completed ? 0 : 1;
+}
+}  // namespace
+#endif  // ANDRODOS_REFERENCE_PLAYER
+
 int main(int argc, char** argv) {
 #ifdef _WIN32
     SetUnhandledExceptionFilter(ReportFault);
@@ -407,6 +618,9 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--dump") && i + 1 < argc) { dump = argv[++i]; continue; }
         if (!std::strcmp(argv[i], "--remux") && i + 2 < argc) { failures += remux(argv[i + 1], argv[i + 2]); i += 2; continue; }
+#ifdef ANDRODOS_REFERENCE_PLAYER
+        if (!std::strcmp(argv[i], "--play") && i + 1 < argc) { failures += play(argv[++i]); continue; }
+#endif
         failures += decodeFile(argv[i], dump);
         std::fflush(stdout);
     }

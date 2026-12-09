@@ -104,13 +104,20 @@ public:
         }
         mChanged.notify_all();
         if (mThread.joinable()) mThread.join();
-        if (mFrames) {
-            std::fprintf(stderr, "ANDRODOS_VIDEO_RENDER codec=%s frames=%llu first_pts_us=%lld last_pts_us=%lld late_frames=%llu "
-                         "skew_spread_us=%lld\n", mCodec.c_str(), static_cast<unsigned long long>(mFrames), static_cast<long long>(mFirstPtsUs),
-                         static_cast<long long>(mLastPtsUs), static_cast<unsigned long long>(mLate),
-                         static_cast<long long>(mMaxSkewUs - mMinSkewUs));
-            std::fflush(stderr);
+        // One line per run of increasing presentation times (a seek or a
+        // flush back starts the next): the pictures shown, those shown more
+        // than 50 ms after their presentation time, and how far the time a
+        // picture was shown drifted from its media time across the run after
+        // its first picture (constant for pictures paced by the player's
+        // clock, which NuPlayer anchors on the sound's played position).
+        for (size_t i = 0; i < mSegments.size(); ++i) {
+            const Segment& g = mSegments[i];
+            std::fprintf(stderr, "ANDRODOS_VIDEO_RENDER codec=%s segment=%zu frames=%llu first_pts_us=%lld last_pts_us=%lld late_frames=%llu "
+                         "skew_spread_us=%lld\n", mCodec.c_str(), i + 1, static_cast<unsigned long long>(g.frames),
+                         static_cast<long long>(g.firstPtsUs), static_cast<long long>(g.lastPtsUs), static_cast<unsigned long long>(g.late),
+                         static_cast<long long>(g.maxSkewUs - g.minSkewUs));
         }
+        std::fflush(stderr);
     }
     void render(std::shared_ptr<C2Buffer> buffer, int64_t ptsUs, int64_t presentNs) {
         {
@@ -146,12 +153,19 @@ private:
             if (attached && draw(*job.buffer)) {
                 const int64_t postedUs = systemTime(SYSTEM_TIME_MONOTONIC) / 1000;
                 const int64_t skew = postedUs - job.ptsUs;
-                if (!mFrames) { mFirstPtsUs = job.ptsUs; mMinSkewUs = mMaxSkewUs = skew; }
-                mMinSkewUs = std::min(mMinSkewUs, skew);
-                mMaxSkewUs = std::max(mMaxSkewUs, skew);
-                if (job.presentNs > 0 && postedUs * 1000 - job.presentNs > 50000000LL) ++mLate;
-                mLastPtsUs = job.ptsUs;
-                ++mFrames;
+                if (mSegments.empty() || job.ptsUs < mSegments.back().lastPtsUs) {
+                    mSegments.push_back(Segment{0, 0, job.ptsUs, job.ptsUs, skew, skew});
+                }
+                Segment& g = mSegments.back();
+                // The drift from the second picture on: the player shows a
+                // run's first picture as soon as it is decoded (NuPlayer's
+                // renderer, before its clock is anchored to the sound).
+                if (g.frames == 1) g.minSkewUs = g.maxSkewUs = skew;
+                g.minSkewUs = std::min(g.minSkewUs, skew);
+                g.maxSkewUs = std::max(g.maxSkewUs, skew);
+                if (job.presentNs > 0 && postedUs * 1000 - job.presentNs > 50000000LL) ++g.late;
+                g.lastPtsUs = job.ptsUs;
+                ++g.frames;
             }
         }
         if (attached) vm->DetachCurrentThread();
@@ -214,8 +228,11 @@ private:
     std::thread mThread;
     std::vector<uint8_t> mScaled;
     std::vector<uint32_t> mPixels;
-    uint64_t mFrames = 0, mLate = 0;
-    int64_t mFirstPtsUs = 0, mLastPtsUs = 0, mMinSkewUs = 0, mMaxSkewUs = 0;
+    struct Segment {
+        uint64_t frames, late;
+        int64_t firstPtsUs, lastPtsUs, minSkewUs, maxSkewUs;
+    };
+    std::vector<Segment> mSegments;
 };
 
 struct MediaCodec::Host : public C2Component::Listener, public std::enable_shared_from_this<MediaCodec::Host> {
@@ -866,7 +883,13 @@ status_t MediaCodec::queueInputBuffer(size_t index, size_t offset, size_t size, 
     }
     const sp<MediaCodecBuffer>& buffer = host.inputs[index];
     if (offset > buffer->capacity() || size > buffer->capacity() - offset) return BAD_VALUE;
-    if (host.inputEnded) return INVALID_OPERATION;
+    if (host.inputEnded) {
+        // CCodecBufferChannel::queueInputBufferInternal: "buffers after EOS
+        // ignored" (accepted, not queued; a flush gives them back). NuPlayer's
+        // decoder queues an end of stream on every input buffer it holds.
+        host.inputWithClient[index] = false;
+        return OK;
+    }
     host.inputWithClient[index] = false;
     status_t err = host.queueWork(static_cast<ssize_t>(index), buffer->base() + offset, size, presentationTimeUs, flags);
     if (err != OK) {
