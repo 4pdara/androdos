@@ -68,7 +68,7 @@ on:
         default: false
         type: boolean
       bionic_libc_experiment:
-        description: A4 experiment - also run every real app over the original libc.so (reported in the app report, never a gate; requires app_probe)
+        description: A4 experiment - also run every real app over the fallback, the hand-written bionic subset (the original libc.so is the default; reported in the app report, never a gate; requires app_probe)
         required: false
         default: false
         type: boolean

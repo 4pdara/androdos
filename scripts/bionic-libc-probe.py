@@ -118,7 +118,7 @@ def run(a):
                  'tls_loaded':[l for l in rt.stderr.decode('utf-8',errors='replace').splitlines() if l.startswith('ANDRODOS_APP_NATIVE loaded libfixturetls.so ')],
                  'tls_second_thread_identical':'PROBE second thread result identical' in rt.stderr.decode('utf-8',errors='replace'),
                  'tls_stderr_tail':rt.stderr.decode('utf-8',errors='replace')[-3000:]}
-            row['passed']=(r.returncode==0 and row['result_equal'] and row['second_thread_identical'] and len(libc)==1 and ' fs_unrewritten=0 ' in libc[0]
+            row['passed']=bool(r.returncode==0 and row['result_equal'] and row['second_thread_identical'] and len(libc)==1 and ' fs_unrewritten=0 ' in libc[0]
                            and ' syscall_traps=0 ' in libc[0] and ' stubbed=0' in libc[0] and not row['fs_restores']
                            and row['selection']==['ANDRODOS_BIONIC_LIBC=original reason=requested']
                            and rs.returncode==0 and row['sys_result_equal'] and row['sys_second_thread_identical'] and not row['sys_fs_restores']

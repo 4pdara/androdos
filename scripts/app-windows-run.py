@@ -76,9 +76,10 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode='cpu'
     env=dict(os.environ,ANDRODOS_JIT_CODE_DUMP='1')
     for variable in ('ANDRODOS_GPU','ANDRODOS_GPU_TEST'):env.pop(variable,None)
     if mode=='gpu':env['ANDRODOS_GPU']='warp'
-    # A4 experiment (not a gate): the app's native code over the original bionic libc.so.
+    # A4: the app's native code runs over the original bionic libc.so by default (the gate);
+    # the experiment (not a gate) runs it over the fallback, the hand-written subset.
     env.pop('ANDRODOS_BIONIC_LIBC',None)
-    if mode=='original-libc':env['ANDRODOS_BIONIC_LIBC']='original'
+    if mode=='subset-libc':env['ANDRODOS_BIONIC_LIBC']='subset'
     composed=mode=='gpu'  # GPU windows are read as the desktop composed them
     proc=subprocess.Popen([str(engine),'run-app',str(runtime),str(apk),str(framework),sha(framework),str(root),app['id']],
         stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8',errors='replace',env=env)
@@ -225,6 +226,14 @@ def run(app,engine,runtime,framework,out,ui,mode='cpu',gpu_built=False):
     record['native_failures']=[l for l in lines if l.startswith(('ANDRODOS_APP_NATIVE unimplemented function called','ANDRODOS_APP_NATIVE FORTIFY','ANDRODOS_APP_NATIVE abort','ANDRODOS_APP_NATIVE stack corruption'))]
     record['native_ok']=not record['native_failures'] and all(any(l.startswith('ANDRODOS_APP_NATIVE loaded %s '%name) and ' stubbed=0' in l for l in record['native_loaded'])
         for name in app.get('native_expect',[]))
+    # A4 (NDK-HOST.md, "Default C library"): an app with native code runs over the original
+    # libc.so by default, the subset only when asked (the experiment's fallback runs).
+    if app.get('native_expect'):
+        selections=[l for r in record['runs'] for l in r.get('bionic_lines',[]) if l.startswith('ANDRODOS_BIONIC_LIBC=')]
+        want='ANDRODOS_BIONIC_LIBC=subset reason=requested' if mode=='subset-libc' else 'ANDRODOS_BIONIC_LIBC=original reason=default'
+        record['libc_selection']=sorted(set(selections))
+        record['native_ok']=record['native_ok'] and record['libc_selection']==[want] and len(selections)==len(record['runs']) and \
+            all((' libc=original ' in l)==(mode!='subset-libc') for l in record['native_loaded'])
     # A6 M-c: with the boot image, ART's JIT compiled the app's own methods (their
     # entry point is JIT code) in every run; how many per run.
     record['jit_app_methods']=[(r.get('jit') or {}).get('app_methods',0) for r in record['runs']]
@@ -274,7 +283,7 @@ def main():
     p.add_argument('--angle',help='angle-windows-build.py output: adds the GPU pass (ANDRODOS_GPU=warp) and makes the default pass prove the CPU fallback')
     p.add_argument('--webview-provider',help='webview-provider-build.py output: the WebView provider staged in /system (with --webview-bridge)')
     p.add_argument('--webview-bridge',help='webview-bridge-windows-build.py output (AndroDosWebView2.dll)')
-    p.add_argument('--bionic-libc-experiment',action='store_true',help='A4: also run every app once over the original libc.so (ANDRODOS_BIONIC_LIBC=original); reported, never a gate')
+    p.add_argument('--bionic-libc-experiment',action='store_true',help='A4: also run every app once over the fallback, the hand-written bionic subset (ANDRODOS_BIONIC_LIBC=subset; the original libc.so is the default); reported, never a gate')
     a=p.parse_args();require(platform.system()=='Windows' and platform.machine().lower() in ['amd64','x86_64'],'Actual Windows x64 required')
     require(bool(a.webview_provider)==bool(a.webview_bridge),'The WebView provider and its library go together')
     engine=Path(a.engine).resolve();native=Path(a.native_build).resolve();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
@@ -309,15 +318,15 @@ def main():
                 print(json.dumps({'app':record},ensure_ascii=False),flush=True)
         if a.angle:result['warp_vs_cpu']=compare_passes(result['apps']);save()
         if a.bionic_libc_experiment:
-            result['original_libc_experiment']=[]
+            result['subset_libc_experiment']=[]
             for app in json.loads(Path(a.lock).read_text())['apps']:
                 try:
-                    record=run(app,engine,native/'runtime',framework,out,ui,'original-libc',bool(a.angle))
+                    record=run(app,engine,native/'runtime',framework,out,ui,'subset-libc',bool(a.angle))
                 except Exception as error:
-                    record={'id':app['id'],'mode':'original-libc','passed':False,'error':str(error)[-2000:]}
-                record['required']=False;record['experiment']='original libc.so (ANDRODOS_BIONIC_LIBC=original); not a gate'
-                result['original_libc_experiment'].append(record);save()
-                print(json.dumps({'original_libc_experiment':{k:record.get(k) for k in ('id','passed','native_ok','native_failures','error')}},ensure_ascii=False),flush=True)
+                    record={'id':app['id'],'mode':'subset-libc','passed':False,'error':str(error)[-2000:]}
+                record['required']=False;record['experiment']='the fallback bionic subset (ANDRODOS_BIONIC_LIBC=subset); not a gate'
+                result['subset_libc_experiment'].append(record);save()
+                print(json.dumps({'subset_libc_experiment':{k:record.get(k) for k in ('id','passed','native_ok','native_failures','error')}},ensure_ascii=False),flush=True)
         # An app still being brought up (required: false) is run and reported
         # but does not decide the gate; every required app must pass, in each pass.
         result['passed']=all(r['passed'] for r in result['apps'] if r['required'])

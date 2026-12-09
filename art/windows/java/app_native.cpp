@@ -15,8 +15,8 @@
 // (JNICALL), so the library calls them directly.
 // Imports with no implementation fail the load with their names.
 //
-// Original bionic (art/windows/NDK-HOST.md, "Original libc.so"): with
-// ANDRODOS_BIONIC_LIBC=original the app's libraries run over the original
+// Original bionic (art/windows/NDK-HOST.md, "Original libc.so"): by default
+// (ANDRODOS_BIONIC_LIBC unset or original; "subset" is the fallback) the app's libraries run over the original
 // libc.so, libdl.so (built from AOSP source) and the AndroDos ld-android.so
 // glue from /system/lib64 instead of the subset; every %fs access and every
 // syscall instruction of every ELF library is rewritten at load time
@@ -1028,20 +1028,31 @@ bool decide_libc_mode() {
     if(libc_mode!=LibcMode::undecided)return true;
     wchar_t value[16]{};const DWORD n=GetEnvironmentVariableW(L"ANDRODOS_BIONIC_LIBC",value,16);
     const std::wstring requested=n>0 && n<16?std::wstring(value,n):std::wstring();
-    if(requested==L"original") {
+    // The original libc is the default for apps with native code (native gaps, 9 December
+    // 2026: every check green on both hosts over it); ANDRODOS_BIONIC_LIBC=subset keeps the
+    // hand-written subset as the fallback. A runtime that does not stage the original libraries
+    // runs the subset, logged; an explicit request for the original fails the load instead.
+    const bool explicit_original=requested==L"original";
+    if(requested==L"subset") {
+        libc_mode=LibcMode::subset;
+        adr_bionic::log_line("ANDRODOS_BIONIC_LIBC=subset reason=requested");
+    } else {
+        const char* reason=explicit_original?"requested":requested.empty()?"default":"default-for-unrecognized-value";
         std::wstring path;
         for(const char* name:{"libc.so","libdl.so","ld-android.so"})
             if(!system_path(name,path)) {
+                if(!explicit_original) {
+                    libc_mode=LibcMode::subset;
+                    adr_bionic::log_line("ANDRODOS_BIONIC_LIBC=subset reason=original-not-staged missing=/system/lib64/%s",name);
+                    std::fflush(stderr);return true;
+                }
                 adr_bionic::log_line("ANDRODOS_BIONIC_LIBC=original reason=requested-but-not-staged missing=/system/lib64/%s",name);
                 return fail_load(std::string("the original libc was requested (ANDRODOS_BIONIC_LIBC=original) but /system/lib64/")+name+" is not staged");
             }
         std::string error;
         if(!adr_bionic::initialize(error)){adr_bionic::log_line("ANDRODOS_BIONIC_LIBC=original reason=runtime-failed %s",error.c_str());return fail_load(error);}
         libc_mode=LibcMode::original;
-        adr_bionic::log_line("ANDRODOS_BIONIC_LIBC=original reason=requested");
-    } else {
-        libc_mode=LibcMode::subset;
-        adr_bionic::log_line("ANDRODOS_BIONIC_LIBC=subset reason=%s",requested.empty()?"default":"unrecognized-value");
+        adr_bionic::log_line("ANDRODOS_BIONIC_LIBC=original reason=%s",reason);
     }
     std::fflush(stderr);return true;
 }
