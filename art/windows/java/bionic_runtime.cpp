@@ -299,7 +299,7 @@ thread_local char t_name[16]="";
 // reserved for PROT_NONE; munmap of part of a reservation decommits (Windows cannot release
 // part of a reservation), of all of it releases it.
 struct Region {size_t size;bool view;HANDLE section;uintptr_t view_base=0;uintptr_t beyond_eof=0,tail_reserve=0;};  // beyond_eof: first page past the file (SIGBUS)
-std::mutex g_memory_lock;std::map<uintptr_t,Region> g_regions;
+std::mutex g_memory_lock;std::map<uintptr_t,Region>& g_regions=*new std::map<uintptr_t,Region>;
 DWORD protection(int prot) {
     const bool r=prot&kPROT_READ,w=prot&kPROT_WRITE,x=prot&kPROT_EXEC;
     if(x)return w?PAGE_EXECUTE_READWRITE:(r?PAGE_EXECUTE_READ:PAGE_EXECUTE);
@@ -360,7 +360,10 @@ struct File {
     ~File();
 };
 struct Slot {std::shared_ptr<File> file;bool cloexec=false;int standard=-1;};
-std::mutex g_files_lock;std::vector<Slot> g_fds;
+// Process-wide state that other threads (Java daemon threads still in native code) may use while
+// the process exits: never destroyed, so no static destructor runs under them (an open socket or
+// channel in the table would otherwise be closed against already-destroyed state).
+std::mutex g_files_lock;std::vector<Slot>& g_fds=*new std::vector<Slot>;
 constexpr size_t kMaxFds=32768;
 void init_fds(){if(g_fds.empty()){g_fds.resize(3);for(int i=0;i<3;++i)g_fds[i].standard=i;}}
 Slot slot_of(int64_t fd) {
@@ -482,7 +485,7 @@ void sleep_ns(int64_t ns) {
 // process-wide generation and wakes the waiters; a waiter re-evaluates what it waits for.
 // Winsock sockets are waited for with WSAPoll (in slices of at most 5 ms when in-process
 // objects are waited for at the same time).
-std::mutex g_ready_lock;std::condition_variable g_ready_cv;uint64_t g_ready_gen=0;
+std::mutex g_ready_lock;std::condition_variable& g_ready_cv=*new std::condition_variable;uint64_t g_ready_gen=0;  // (never destroyed, as g_fds)
 void notify_ready(){{std::lock_guard<std::mutex> guard(g_ready_lock);++g_ready_gen;}g_ready_cv.notify_all();}
 uint64_t ready_generation(){std::lock_guard<std::mutex> guard(g_ready_lock);return g_ready_gen;}
 // Waits until the generation moves past `seen` or the deadline (monotonic ns; <0: none) passes.
@@ -790,7 +793,7 @@ uint32_t socket_bits(const File& f,short revents,uint32_t want) {
 // the process (abstract names and paths; no socket file is created). connect to
 // /dev/socket/dnsproxyd reaches the in-process netd DNS proxy.
 struct UnixListener {std::mutex lock;std::deque<std::shared_ptr<File>> pending;int backlog=128;bool closed=false;std::string name;uint64_t arrivals=0;};
-std::mutex g_unix_lock;std::map<std::string,std::weak_ptr<UnixListener>> g_unix_names;
+std::mutex g_unix_lock;std::map<std::string,std::weak_ptr<UnixListener>>& g_unix_names=*new std::map<std::string,std::weak_ptr<UnixListener>>;
 // A sockaddr_un as a registry name: "@name" for abstract names, the path otherwise.
 int64_t unix_name(const void* address,uint64_t length,std::string& name) {
     if(!address)return -kEFAULT;
@@ -934,9 +937,9 @@ struct Epoll {std::mutex lock;std::map<int,Interest> interests;};
 constexpr uint64_t kLockBase=1ULL<<62,kLockEnd=~0ULL;
 struct LockRange {uint64_t start,end;int type;};  // [start, end), type 0 read, 1 write
 struct LockOwner {HANDLE handle=INVALID_HANDLE_VALUE;bool posix=false;std::string id;std::vector<LockRange> ranges;};
-std::mutex g_lock_mutex;std::condition_variable g_lock_cv;
-std::map<std::string,std::unique_ptr<LockOwner>> g_posix_locks;          // by file identity
-std::multimap<std::string,LockOwner*> g_lock_owners;                       // every owner, by file identity
+std::mutex g_lock_mutex;std::condition_variable& g_lock_cv=*new std::condition_variable;
+std::map<std::string,std::unique_ptr<LockOwner>>& g_posix_locks=*new std::map<std::string,std::unique_ptr<LockOwner>>;          // by file identity
+std::multimap<std::string,LockOwner*>& g_lock_owners=*new std::multimap<std::string,LockOwner*>;                       // every owner, by file identity
 bool win_range(uint64_t start,uint64_t end,OVERLAPPED& o,DWORD& low,DWORD& high) {
     if(start>=kLockBase-1)return false;
     const uint64_t e=std::min<uint64_t>(end,kLockBase-1);const uint64_t at=kLockBase+start,length=e-start;

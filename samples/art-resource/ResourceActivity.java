@@ -156,6 +156,14 @@ public final class ResourceActivity extends android.app.Activity {
                 } catch (java.io.IOException e) {
                     // Recorded only when the app can write its own files.
                 }
+            }
+        }, "native-check");
+        nativeCheck.setDaemon(true);
+        nativeCheck.start();
+        // The native gaps (sockets, readiness, locks with SQLite, signals; native DNS and TCP;
+        // ELF TLS) on a thread of their own, alongside the other native checks.
+        Thread nativeGaps = new Thread(new Runnable() {
+            @Override public void run() {
                 // What real apps' native code needs from the kernel (NDK-HOST.md, "Native
                 // gaps"): sockets, poll/epoll/eventfd, record locks with SQLite in WAL mode,
                 // signal handlers; each section's hash must equal Google's libc.so's.
@@ -198,9 +206,9 @@ public final class ResourceActivity extends android.app.Activity {
                     // Recorded only when the app can write its own files.
                 }
             }
-        }, "native-check");
-        nativeCheck.setDaemon(true);
-        nativeCheck.start();
+        }, "native-gaps");
+        nativeGaps.setDaemon(true);
+        nativeGaps.start();
         // A6 M-c: app code hot enough for ART's JIT; its exact result (jit.txt).
         Thread jitProbe = new Thread(new Runnable() {
             @Override public void run() {

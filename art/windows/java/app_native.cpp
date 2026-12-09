@@ -1569,6 +1569,14 @@ extern "C" int AndroDosAppElfAddressInfo(const void* address,char* out,size_t si
 extern "C" void AndroDosAppElfEnterThread() noexcept {if(original_mode())adr_bionic::ensure_thread();}
 // Called by the VM's dlopen for a file that starts with the ELF magic.
 extern "C" void* AndroDosAppElfOpen(const wchar_t* path,char* error,size_t error_size) noexcept {
+    // ELF code calls into this module (the subset, the system call layer) from any thread and at
+    // any time, also from daemon threads still blocked in a call while the VM shuts down: the
+    // module stays loaded for the life of the process, as the ELF libraries do (an unload under
+    // such a thread ended an app with an access violation at exit).
+    static const bool pinned=[]{HMODULE self=nullptr;
+        return GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,
+            reinterpret_cast<LPCWSTR>(reinterpret_cast<void*>(&AndroDosAppElfOpen)),&self)!=0;}();
+    (void)pinned;
     try {
         std::wstring full(path);const auto slash=full.find_last_of(L"\\/");
         const std::wstring directory=slash==std::wstring::npos?L".":full.substr(0,slash);
