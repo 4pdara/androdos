@@ -209,6 +209,22 @@ public final class ResourceActivity extends android.app.Activity {
         }, "native-gaps");
         nativeGaps.setDaemon(true);
         nativeGaps.start();
+        // What the app can learn about the host (hostenv.txt): its Java and native
+        // environment, system properties, working directory, uname, canonical
+        // paths and names that would leave the guest file system (8.3 short names).
+        Thread hostEnvironment = new Thread(new Runnable() {
+            @Override public void run() {
+                String result;
+                try {
+                    result = HostEnvProbe.run(ResourceActivity.this);
+                } catch (Throwable t) {
+                    result = "probe\t" + HostEnvProbe.value(HostEnvProbe.error(t)) + "\n";
+                }
+                HostEnvProbe.write(getFilesDir(), result);
+            }
+        }, "hostenv-check");
+        hostEnvironment.setDaemon(true);
+        hostEnvironment.start();
         // A6 M-c: app code hot enough for ART's JIT; its exact result (jit.txt).
         Thread jitProbe = new Thread(new Runnable() {
             @Override public void run() {
