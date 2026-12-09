@@ -171,6 +171,44 @@ EXPORT void* androdos_bionic_attach_thread(uintptr_t stack_low, uintptr_t stack_
 
 EXPORT uintptr_t androdos_bionic_stack_guard() { return g_stack_guard; }
 
+// An app library with a PT_TLS segment (ELF TLS, native-gaps item 5): registered as a dynamic
+// TLS module the way bionic's linker registers a dlopened library (linker_tls.cpp,
+// register_tls_module with static_offset SIZE_MAX), so libc's own __tls_get_addr allocates and
+// initializes each thread's block on first use and frees it at thread exit. The table lock is
+// libc's pthread_rwlock (the loader passes libc.so's functions). Returns the module ID.
+namespace {
+size_t g_module_capacity;
+}
+EXPORT size_t androdos_bionic_register_tls(const void* init_ptr, size_t init_size, size_t size, size_t align,
+                                           int (*wrlock)(pthread_rwlock_t*), int (*unlock)(pthread_rwlock_t*)) {
+    TlsModules& modules = g_globals.tls_modules;
+    wrlock(&modules.rwlock);
+    const size_t index = modules.module_count;
+    if (index == g_module_capacity) {
+        // A larger table; the old one is kept (readers hold the lock, and it is small).
+        const size_t capacity = g_module_capacity ? g_module_capacity * 2 : 16;
+        auto* table = static_cast<TlsModule*>(g_host->map(capacity * sizeof(TlsModule)));
+        if (!table) fatal("cannot allocate the TLS module table");
+        for (size_t i = 0; i < index; ++i) memcpy(&table[i], &modules.module_table[i], sizeof(TlsModule));
+        modules.module_table = table;
+        g_module_capacity = capacity;
+    }
+    TlsModule& module = modules.module_table[index];
+    module.segment.aligned_size.size = size;
+    module.segment.aligned_size.align.value = align ? align : 1;
+    module.segment.aligned_size.align.skew = 0;
+    module.segment.init_ptr = init_ptr ? init_ptr : "";
+    module.segment.init_size = init_size;
+    module.static_offset = SIZE_MAX;
+    module.soinfo_ptr = nullptr;
+    const size_t generation = ++modules.generation;
+    module.first_generation = generation;
+    modules.module_count = index + 1;
+    if (modules.generation_libc_so != nullptr) *modules.generation_libc_so = generation;
+    unlock(&modules.rwlock);
+    return index + 1;
+}
+
 // ------------------------------------------------------------ ld-android.so's interface
 EXPORT libc_shared_globals* __loader_shared_globals() { return &g_globals; }
 EXPORT void* __loader_dlopen(const char* filename, int flags, const void* caller_addr) {

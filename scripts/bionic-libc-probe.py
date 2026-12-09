@@ -37,6 +37,7 @@ def build(a):
     b.run([tc/'bin/clang','--target=x86_64-linux-android35','-shared','-fPIC','-O2','-Wall','-Werror','-Wextra','-o',out/'libfixturelibc.so',ROOT/'samples/art-resource/jni/fixturelibc.c'],log=out/'fixture.log')
     spec=importlib.util.spec_from_file_location('c',ROOT/'scripts/bionic-libc-compare.py');c=importlib.util.module_from_spec(spec);spec.loader.exec_module(c)
     work=out/'sys-build';work.mkdir();shutil.copyfile(c.build_sys_suite(tc/'bin/clang',a.sqlite_sources,work),out/'libfixturesys.so')
+    b.run([tc/'bin/clang','--target=x86_64-linux-android35','-shared','-fPIC','-O2','-Wall','-Werror','-Wextra','-o',out/'libfixturetls.so',ROOT/'samples/art-resource/jni/fixturetls.c'],log=out/'tls.log')
     jni=out/'jni-include';jni.mkdir();shutil.copyfile(tc/'sysroot/usr/include/jni.h',jni/'jni.h')
     lld=shutil.which('ld.lld-18') or shutil.which('ld.lld');require(lld,'LLD is required (as for the ART runtime build)')
     sources=[ROOT/'art/windows/java/app_native.cpp',ROOT/'art/windows/java/bionic_runtime.cpp',ROOT/'tests/bionic/elf-libc-probe.cpp']
@@ -51,7 +52,7 @@ def build(a):
     r=subprocess.run([str(c) for c in asan],capture_output=True,text=True)
     info={'built':True,'compiler':subprocess.run([a.cxx,'--version'],capture_output=True,text=True).stdout.splitlines()[0],'command':[str(c) for c in command],
           'libraries':{n:sha(out/n) for n in LIBS},'fixture_sha256':sha(out/'libfixturelibc.so'),'expected':expected(),
-          'sys_fixture_sha256':sha(out/'libfixturesys.so'),'sys_expected':expected('FIXTURE_SYS'),
+          'sys_fixture_sha256':sha(out/'libfixturesys.so'),'sys_expected':expected('FIXTURE_SYS'),'tls_expected':expected('FIXTURE_TLS'),
           'asan':{'command':[str(c) for c in asan],'exit':r.returncode,'built':r.returncode==0,'log_tail':(r.stdout+r.stderr)[-3000:]}}
     (out/'probe.json').write_text(json.dumps(info,indent=2)+'\n');print(json.dumps({k:info[k] for k in ('built','compiler')}|{'asan_built':info['asan']['built']}))
 
@@ -79,7 +80,7 @@ def run(a):
             data=root/'data';(data/'files').mkdir(parents=True)
             for n in LIBS:shutil.copyfile(probe/n,lib64/n)
             shutil.copyfile(probe/'libfixturelibc.so',data/'libfixturelibc.so');shutil.copyfile(probe/'elf-libc-probe.exe',root/'elf-libc-probe.exe')
-            shutil.copyfile(probe/'libfixturesys.so',data/'libfixturesys.so')
+            shutil.copyfile(probe/'libfixturesys.so',data/'libfixturesys.so');shutil.copyfile(probe/'libfixturetls.so',data/'libfixturetls.so')
             env=dict(os.environ,ANDROID_DATA=str(data),ANDRODOS_BIONIC_LIBC='original')
             if trace:env['ANDRODOS_BIONIC_TRACE']='1'
             if heap:page_heap('elf-libc-probe.exe',True)
@@ -88,6 +89,8 @@ def run(a):
                 # The native-gaps suite in a process of its own (sockets, readiness, locks, SQLite, signals).
                 rs=subprocess.run([str(root/'elf-libc-probe.exe'),str(data/'libfixturesys.so'),directory,'fixture_sys_text'],cwd=runtime,env=dict(env,FIXTURE_SYS_TRACE='1'),
                                   stdin=subprocess.DEVNULL,capture_output=True,timeout=900)
+                rt=subprocess.run([str(root/'elf-libc-probe.exe'),str(data/'libfixturetls.so'),directory,'fixture_tls_text'],cwd=runtime,env=env,
+                                  stdin=subprocess.DEVNULL,capture_output=True,timeout=300)
             finally:
                 if heap:page_heap('elf-libc-probe.exe',False)
             sys_stdout=rs.stdout.decode('utf-8',errors='replace');sys_stderr=rs.stderr.decode('utf-8',errors='replace')
@@ -110,20 +113,25 @@ def run(a):
                  'sys_unimplemented':[l for l in sys_lines if l.startswith('ANDRODOS_BIONIC_SYSCALL_UNIMPLEMENTED')],
                  'sys_options':[l for l in sys_lines if l.startswith('ANDRODOS_BIONIC_SYSCALL_OPTION')],
                  'sys_signals':[l for l in sys_lines if l.startswith('ANDRODOS_BIONIC_SIGNAL')],
-                 'sys_fs_restores':[l for l in sys_lines if l.startswith('ANDRODOS_BIONIC_FS_RESTORE')],'sys_stderr_tail':sys_stderr[-3000:]}
+                 'sys_fs_restores':[l for l in sys_lines if l.startswith('ANDRODOS_BIONIC_FS_RESTORE')],'sys_stderr_tail':sys_stderr[-3000:],
+                 'tls_exit':rt.returncode,'tls_result':(rt.stdout.decode('utf-8',errors='replace').splitlines() or [''])[0],
+                 'tls_loaded':[l for l in rt.stderr.decode('utf-8',errors='replace').splitlines() if l.startswith('ANDRODOS_APP_NATIVE loaded libfixturetls.so ')],
+                 'tls_second_thread_identical':'PROBE second thread result identical' in rt.stderr.decode('utf-8',errors='replace'),
+                 'tls_stderr_tail':rt.stderr.decode('utf-8',errors='replace')[-3000:]}
             row['passed']=(r.returncode==0 and row['result_equal'] and row['second_thread_identical'] and len(libc)==1 and ' fs_unrewritten=0 ' in libc[0]
                            and ' syscall_traps=0 ' in libc[0] and ' stubbed=0' in libc[0] and not row['fs_restores']
                            and row['selection']==['ANDRODOS_BIONIC_LIBC=original reason=requested']
                            and rs.returncode==0 and row['sys_result_equal'] and row['sys_second_thread_identical'] and not row['sys_fs_restores']
-                           and row['sys_loaded'] and all(' fs_unrewritten=0 ' in l and ' stubbed=0' in l for l in row['sys_loaded']))
+                           and row['sys_loaded'] and all(' fs_unrewritten=0 ' in l and ' stubbed=0' in l for l in row['sys_loaded'])
+                           and rt.returncode==0 and row['tls_result']=='RESULT '+info['tls_expected'] and row['tls_second_thread_identical'] and row['tls_loaded'])
             report['runs'].append(row);shutil.rmtree(root,ignore_errors=True)
             # A failed normal run is repeated with every system call traced (diagnostics only).
             if label=='normal' and not row['passed']:runs.append(('trace',False,True,'/data/files'))
         report['asan']=info['asan']
         report['passed']=all(r['passed'] for r in report['runs'])
-        require(report['passed'],'Probe failed: '+json.dumps([{k:r[k] for k in ('run','exit','result','second_thread_identical','fs_restores','stderr_tail','sys_exit','sys_result','sys_stderr_tail')} for r in report['runs'] if not r['passed']])[:8000])
+        require(report['passed'],'Probe failed: '+json.dumps([{k:r[k] for k in ('run','exit','result','second_thread_identical','fs_restores','stderr_tail','sys_exit','sys_result','sys_stderr_tail','tls_exit','tls_result','tls_stderr_tail')} for r in report['runs'] if not r['passed']])[:8000])
     finally:(out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
-    print(json.dumps([{k:r[k] for k in ('run','passed','result','sys_result')} for r in report['runs']]))
+    print(json.dumps([{k:r[k] for k in ('run','passed','result','sys_result','tls_result')} for r in report['runs']]))
 
 def main():
     p=argparse.ArgumentParser(description=__doc__.split('\n')[0]);sub=p.add_subparsers(dest='command',required=True)

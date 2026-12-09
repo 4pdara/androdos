@@ -244,7 +244,13 @@ FIXTURE_LIBC=('printf=0d367c3ec41a9e27 strings=41ad36064dc241ce locale=1040b3b63
 # record locks with SQLite in WAL mode, signal handlers) over the original libc.so: what Google's
 # libc.so gives on Android 16 x86_64 under the Linux kernel (its own linker64; the source-built
 # libc.so gives the same there, scripts/bionic-libc-compare.py, which checks this value every run).
-FIXTURE_SYS=('net=0000000000000000 poll=0000000000000000 locks=0000000000000000 sqlite=0000000000000000 signals=0000000000000000')
+FIXTURE_SYS=('net=50719af03cf0a65a poll=c116cd443fbb8264 locks=692a4a89ef2b620b sqlite=4559458018d81ce9 signals=da01850aae8aac16')
+
+# The fixture's ELF TLS library (samples/art-resource/jni/fixturetls.c: general- and
+# local-dynamic thread-local variables through libc's __tls_get_addr, four threads): its exact
+# text, as Google's linker64 and libc.so give it on Linux (scripts/bionic-libc-compare.py).
+FIXTURE_TLS=('main_initial=1 workers=1:1042:499500:worker-0,1:2042:999000:worker-1,1:3042:1498500:worker-2,1:4042:1998000:worker-3 '
+    'aligned=1111 distinct=1 caller_kept=7,-1,caller')
 
 def stage_system_bionic(system,bionic):
     """Stages the original bionic system libraries in /system/lib64: libm.so
@@ -519,7 +525,7 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
             # its own network check got in network.txt.
             internet=number>1;network=files/'network.txt'
             keystore=files/'keystore.txt';jit_result=files/'jit.txt'
-            for stale in [jit_result,network,files/'paths.txt',files/'network-progress.txt',files/'native.txt',files/'native-cpp.txt',files/'native-math.txt',files/'native-zlib.txt',files/'native-libc.txt',files/'native-libc-full.txt',files/'native-sys.txt',files/'native-sys-full.txt',files/'native-net.txt',files/'alarm.txt',files/'rendernode.txt',files/'service.txt',keystore,files/'keystore-progress.txt',files/'audio.txt',files/'media.txt']:
+            for stale in [jit_result,network,files/'paths.txt',files/'network-progress.txt',files/'native.txt',files/'native-cpp.txt',files/'native-math.txt',files/'native-zlib.txt',files/'native-libc.txt',files/'native-libc-full.txt',files/'native-sys.txt',files/'native-sys-full.txt',files/'native-net.txt',files/'native-tls.txt',files/'alarm.txt',files/'rendernode.txt',files/'service.txt',keystore,files/'keystore-progress.txt',files/'audio.txt',files/'media.txt']:
                 if stale.exists():stale.unlink()
             started=time.time()
             # The fixture's runs keep JNI checking on (CheckJNI caught the
@@ -575,7 +581,7 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
                 end=time.time()+120
                 while time.time()<end and not (files/'native-libc.txt').exists():time.sleep(0.5)
                 end=time.time()+180
-                while time.time()<end and not (files/'native-net.txt').exists():time.sleep(0.5)
+                while time.time()<end and not (files/'native-tls.txt').exists():time.sleep(0.5)
                 time.sleep(0.5)
                 ui.close(h);proc.wait(timeout=180)
             except Exception as error:
@@ -613,6 +619,7 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
             sys_full=files/'native-sys-full.txt'
             if sys_full.exists():shutil.copyfile(sys_full,out/('%s-%d-native-sys-full.txt'%(prefix,number)))
             net_result=files/'native-net.txt';record['native_net']=net_result.read_text(encoding='utf-8',errors='replace') if net_result.exists() else None
+            tls_result=files/'native-tls.txt';record['native_tls']=tls_result.read_text(encoding='utf-8',errors='replace') if tls_result.exists() else None
             progress=files/'network-progress.txt';record['network_progress']=progress.read_text(encoding='utf-8',errors='replace') if progress.exists() else None
             # AndroidKeyStore through the original provider and the host keystore.
             record['keystore']=keystore.read_text(encoding='utf-8',errors='replace') if keystore.exists() else None
@@ -781,6 +788,10 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
             if internet:require(record['native_net'] and record['native_net'].startswith('dns=') and ' tcp=HTTP/1.1 204' in record['native_net'],
                 'run %d: native code could not reach the network: %r'%(number,record['native_net']))
             else:require(record['native_net']=='dns-error=7','run %d: native code reached the network without the capability: %r'%(number,record['native_net']))
+            # ELF TLS in an app library (PT_TLS, a dynamic module of the original libc).
+            require(record['native_tls']==FIXTURE_TLS,'run %d: the app library\'s thread-local variables differ: %r'%(number,record['native_tls']))
+            tls_loaded=[l for l in record['lines'] if l.startswith('ANDRODOS_APP_NATIVE loaded libfixturetls.so ')]
+            require(len(tls_loaded)==1 and ' tls_module=0 ' not in tls_loaded[0],'run %d: libfixturetls.so was not loaded with a TLS module: %r'%(number,tls_loaded))
             require(record['paths']=='existing=/system/etc/fonts.xml missing=/system/etc/androdos-missing/none.txt',
                 'run %d: canonical /system paths leaked or changed: %r'%(number,record['paths']))
             # Android's connectivity check host: 204 with no body over plain

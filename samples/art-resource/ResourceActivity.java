@@ -184,6 +184,19 @@ public final class ResourceActivity extends android.app.Activity {
                 } catch (java.io.IOException e) {
                     // Recorded only when the app can write its own files.
                 }
+                // ELF TLS (thread-local variables) in an app library, from four threads.
+                String tls;
+                try {
+                    System.loadLibrary("fixturetls");
+                    tls = nativeTls();
+                } catch (Throwable t) {
+                    tls = "error=" + t.getClass().getName() + ": " + t.getMessage();
+                }
+                try (java.io.FileOutputStream out = openFileOutput("native-tls.txt", MODE_PRIVATE)) {
+                    out.write(String.valueOf(tls).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                } catch (java.io.IOException e) {
+                    // Recorded only when the app can write its own files.
+                }
             }
         }, "native-check");
         nativeCheck.setDaemon(true);
@@ -367,4 +380,5 @@ public final class ResourceActivity extends android.app.Activity {
     private static native String nativeLibc(String directory);
     private static native String nativeSys(String directory);
     private static native String nativeNet();
+    private static native String nativeTls();
 }

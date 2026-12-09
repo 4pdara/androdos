@@ -821,6 +821,7 @@ struct Library {
     std::vector<std::string> stubbed;                  // imports bound to the loud stub
     bool system=false;                                 // from /system/lib64
     bool tls_in_teb=false;                             // libc.so: its TLS block is a TEB slot
+    size_t tls_module=0;                               // an app library's ELF TLS: its dynamic TLS module ID (original mode)
     struct Ifunc {uint64_t* where;uint64_t resolver;int64_t addend;};
     std::vector<Ifunc> ifuncs;                         // resolved after the other relocations
 };
@@ -838,7 +839,7 @@ SYSV int app_dl_iterate_phdr(PhdrCallback callback,void* data) {
     std::vector<DlPhdrInfo> infos;
     {std::lock_guard<std::mutex> guard(phdr_lock);
      for(const auto& library:libraries)if(library->phdr)
-        infos.push_back({reinterpret_cast<uint64_t>(library->base)-library->min_vaddr,library->name.c_str(),library->phdr,library->phnum,1,0,0,nullptr});}
+        infos.push_back({reinterpret_cast<uint64_t>(library->base)-library->min_vaddr,library->name.c_str(),library->phdr,library->phnum,1,0,library->tls_module,nullptr});}
     for(auto& info:infos)if(const int r=callback(&info,sizeof(info),data))return r;
     return 0;
 }
@@ -922,7 +923,9 @@ bool unavailable_system_library(const std::string& name) {
     return false;
 }
 
-constexpr uint32_t kTypeNone=0,kType64=1,kTypeGlobDat=6,kTypeJumpSlot=7,kTypeRelative=8,kTypeTpoff64=18,kTypeIrelative=37;
+constexpr uint32_t kTypeNone=0,kType64=1,kTypeGlobDat=6,kTypeJumpSlot=7,kTypeRelative=8,kTypeDtpmod64=16,kTypeDtpoff64=17,kTypeTpoff64=18,
+    kTypeTlsdesc=36,kTypeIrelative=37;
+constexpr unsigned kSttTls=6;
 bool read_file(const std::wstring& path,std::vector<unsigned char>& data) {
     HANDLE file=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
     if(file==INVALID_HANDLE_VALUE)return false;
@@ -1098,8 +1101,35 @@ bool relocate(Library& library,uint64_t offset,uint32_t type,uint32_t symbol,int
             library.ifuncs.push_back({reinterpret_cast<uint64_t*>(where),reinterpret_cast<uint64_t>(address),type==kType64?addend:0});return true;
         }
         value=reinterpret_cast<uint64_t>(address)+(type==kType64?addend:0);break;}
+    case kTypeDtpmod64:case kTypeDtpoff64: {
+        // General- and local-dynamic ELF TLS (__tls_get_addr), as bionic's linker resolves them
+        // for a dlopened library: the module ID of the library that defines the variable, and the
+        // variable's offset in that module's TLS block.
+        if(!original_mode())return fail_load(library.name+": ELF TLS needs the original libc (ANDRODOS_BIONIC_LIBC=original)");
+        if(symbol>=library.symbols)return fail_load("relocation symbol out of range");
+        Library* owner=&library;uint64_t offset=0;
+        if(symbol) {
+            const auto& s=library.symtab[symbol];const char* name=library.strtab+s.st_name;
+            if(s.st_shndx!=SHN_UNDEF)offset=s.st_value;
+            else {
+                owner=nullptr;
+                for(Library* d:lookup_order(library))if(const auto* found=find_symbol(*d,name)){owner=d;offset=found->st_value;break;}
+                if(!owner)return fail_load(library.name+": cannot locate the TLS symbol \""+name+"\"");
+            }
+            if(owner->symtab && (s.st_shndx!=SHN_UNDEF?s.st_info:find_symbol(*owner,name)->st_info)%16!=kSttTls)
+                return fail_load(library.name+": a TLS relocation names \""+name+"\", which is not a TLS symbol");
+        }
+        if(!owner->tls_module)return fail_load(library.name+": a TLS relocation against "+owner->name+", which has no TLS segment");
+        value=type==kTypeDtpmod64?owner->tls_module:offset+addend;break;
+    }
+    case kTypeTlsdesc:  // as bionic's linker on x86_64: TLSDESC is implemented on arm64 and riscv64 only
+        return fail_load(library.name+": unsupported relocation type 36 (R_X86_64_TLSDESC; bionic implements TLSDESC on arm64 and riscv64 only)");
     case kTypeTpoff64:  // initial-exec TLS of libc.so: its block is a TEB slot, addressed through %gs
-        if(!library.tls_in_teb)return fail_load(library.name+": a TLS relocation in a library whose TLS is not supported");
+        if(!library.tls_in_teb) {
+            const char* name=symbol && symbol<library.symbols?library.strtab+library.symtab[symbol].st_name:"";
+            // bionic's linker: a dlopened library's TLS is dynamic, so the IE model cannot reach it.
+            return fail_load(std::string("TLS symbol \"")+name+"\" in dlopened \""+library.name+"\" referenced from \""+library.name+"\" using IE access model");
+        }
         if(symbol>=library.symbols)return fail_load("relocation symbol out of range");
         value=adr_bionic::libc_tls_teb_offset()+(symbol?library.symtab[symbol].st_value:0)+addend;break;
     case kTypeIrelative:
@@ -1187,6 +1217,19 @@ bool rewrite_original(Library& lib,const std::vector<unsigned char>& file,const 
     return true;
 }
 const adr_bionic::LoaderHooks& loader_hooks();
+// The glue's androdos_bionic_register_tls, with libc.so's rwlock functions for the table's lock.
+bool register_tls(Library& library,const void* image,size_t filesz,size_t memsz,size_t align) {
+    Library* glue=nullptr;Library* libc=nullptr;
+    {std::lock_guard<std::mutex> g(phdr_lock);
+     for(const auto& l:libraries)if(l->system){if(l->name=="ld-android.so")glue=l.get();if(l->name=="libc.so")libc=l.get();}}
+    const auto* reg=glue?find_symbol(*glue,"androdos_bionic_register_tls"):nullptr;
+    const auto* wr=libc?find_symbol(*libc,"pthread_rwlock_wrlock"):nullptr;const auto* un=libc?find_symbol(*libc,"pthread_rwlock_unlock"):nullptr;
+    if(!reg || !wr || !un)return fail_load(library.name+": ELF TLS needs libc.so and the loader glue loaded first (as its dependencies)");
+    if(align & (align-1))return fail_load(library.name+": TLS alignment is not a power of two");
+    using Register=size_t (SYSV*)(const void*,size_t,size_t,size_t,void*,void*);
+    library.tls_module=reinterpret_cast<Register>(defined_value(*glue,*reg))(image,filesz,memsz,align,defined_value(*libc,*wr),defined_value(*libc,*un));
+    return library.tls_module!=0 || fail_load(library.name+": the TLS module was not registered");
+}
 Library* load(const std::wstring& path,const std::wstring& directory,const std::string& name,int depth) {
     for(auto& existing:libraries)if(existing->name==name && existing->directory==directory)return existing.get();
     if(depth>16){fail_load("dependency depth");return nullptr;}
@@ -1203,8 +1246,9 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
         if(ph.p_type==PT_LOAD){low=std::min(low,ph.p_vaddr&~(kPage-1));high=std::max(high,(ph.p_vaddr+ph.p_memsz+kPage-1)&~(kPage-1));
             if(ph.p_offset+ph.p_filesz>file.size() || ph.p_filesz>ph.p_memsz){fail_load("segment outside the file");return nullptr;}}
         if(ph.p_type==PT_DYNAMIC)dynamic=&ph;
-        // ELF TLS: only libc.so's own 8-byte block in original mode (it lives in a TEB slot).
-        if(ph.p_type==PT_TLS && !(original_mode() && name=="libc.so" && directory==system_directory() && ph.p_memsz<=8)){fail_load(name+": ELF TLS is not supported yet");return nullptr;}
+        // ELF TLS: libc.so's own 8-byte block lives in a TEB slot; an app library's segment is a
+        // dynamic TLS module of libc's (original mode only; the subset has no ELF TLS).
+        if(ph.p_type==PT_TLS && !original_mode()){fail_load(name+": ELF TLS needs the original libc (ANDRODOS_BIONIC_LIBC=original)");return nullptr;}
     }
     if(low>=high || high-low>(1ULL<<31) || !dynamic){fail_load("no loadable image");return nullptr;}
     auto library=std::make_unique<Library>();library->name=name;library->directory=directory;library->min_vaddr=low;library->span=high-low;
@@ -1219,10 +1263,14 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
     library->canary=reinterpret_cast<uint64_t*>(library->base+library->span);
     {LARGE_INTEGER c;QueryPerformanceCounter(&c);*library->canary=(static_cast<uint64_t>(c.QuadPart)*0x9e3779b97f4a7c15ULL)&~0xffULL;}
     for(const auto& ph:phdrs)if(ph.p_type==PT_LOAD)std::memcpy(library->base+ph.p_vaddr-low,file.data()+ph.p_offset,ph.p_filesz);
+    const Elf64_Phdr* tls_segment=nullptr;
     for(const auto& ph:phdrs)if(ph.p_type==PT_TLS) {
-        std::string error;
-        if(ph.p_vaddr<low || ph.p_vaddr-low+ph.p_filesz>library->span || !adr_bionic::set_libc_tls(library->base+ph.p_vaddr-low,ph.p_filesz,ph.p_memsz,error)){fail_load(name+": "+error);return nullptr;}
-        library->tls_in_teb=true;
+        if(ph.p_vaddr<low || ph.p_vaddr-low+ph.p_filesz>library->span || ph.p_filesz>ph.p_memsz){fail_load(name+": bad TLS segment");return nullptr;}
+        if(name=="libc.so" && library->system) {
+            std::string error;
+            if(!adr_bionic::set_libc_tls(library->base+ph.p_vaddr-low,ph.p_filesz,ph.p_memsz,error)){fail_load(name+": "+error);return nullptr;}
+            library->tls_in_teb=true;
+        } else tls_segment=&ph;
     }
     // Dynamic section.
     const auto* dyn=reinterpret_cast<const Elf64_Dyn*>(library->base+dynamic->p_vaddr-low);
@@ -1297,6 +1345,9 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
         if(!loaded)return nullptr;
         raw->dependencies.push_back(loaded);
     }
+    // An app library's TLS segment becomes a dynamic TLS module (libc.so and the glue are loaded:
+    // they are its dependencies). The initialization image is the segment inside the image.
+    if(tls_segment && !register_tls(*raw,raw->base+tls_segment->p_vaddr-low,tls_segment->p_filesz,tls_segment->p_memsz,tls_segment->p_align))return nullptr;
     // Relocations: RELR, then RELA (or Android packed RELA), then PLT.
     if(relr && relrsz) {
         const auto* entries=reinterpret_cast<const uint64_t*>(at(relr));if(!entries){fail_load("bad RELR");return nullptr;}
@@ -1364,9 +1415,9 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
     for(const auto& f:raw->ifuncs)*f.where=reinterpret_cast<uint64_t>(reinterpret_cast<void* (SYSV*)()>(f.resolver)())+f.addend;
     std::string stubs;for(const auto& n:raw->stubbed)if(stubs.size()<1500)stubs+=" "+n;
     if(original_mode())
-        adr_bionic::log_line("ANDRODOS_APP_NATIVE loaded %s symbols=%zu needed=%zu libc=original fs_tp=%zu fs_canary=%zu fs_tls=%zu fs_unrewritten=%zu syscall_stubs=%zu syscall_traps=%zu ifuncs=%zu decoded=%zu eh_frame=%d stubbed=%zu%s",
+        adr_bionic::log_line("ANDRODOS_APP_NATIVE loaded %s symbols=%zu needed=%zu libc=original fs_tp=%zu fs_canary=%zu fs_tls=%zu fs_unrewritten=%zu syscall_stubs=%zu syscall_traps=%zu ifuncs=%zu decoded=%zu eh_frame=%d tls_module=%zu stubbed=%zu%s",
             name.c_str(),raw->symbols,raw->needed.size(),counts.tp,counts.canary,counts.tls,counts.unrewritten,counts.stubs,counts.traps,raw->ifuncs.size(),
-            counts.instructions,counts.eh_frame?1:0,raw->stubbed.size(),stubs.c_str());
+            counts.instructions,counts.eh_frame?1:0,raw->tls_module,raw->stubbed.size(),stubs.c_str());
     else adr_bionic::log_line("ANDRODOS_APP_NATIVE loaded %s symbols=%zu needed=%zu canary_rewrites=%zu fs_other=%zu stubbed=%zu%s",name.c_str(),raw->symbols,
         raw->needed.size(),rewritten,fs_other,raw->stubbed.size(),stubs.c_str());
     std::fflush(stderr);

@@ -73,7 +73,7 @@ def main():
     def save():
         out.write_text(json.dumps(result,indent=2)+'\n')
         r=json.loads((built/'report.json').read_text())
-        r['google_comparison']={k:result.get(k) for k in ('passed','reference_source','interface','suite','sys_suite','rewrite_coverage','error')}
+        r['google_comparison']={k:result.get(k) for k in ('passed','reference_source','interface','suite','sys_suite','tls','rewrite_coverage','error')}
         r['google_comparison']['details']='google-comparison.json';(built/'report.json').write_text(json.dumps(r,indent=2)+'\n')
     try:
         require(report.get('built') is True,'Unbuilt libc.so')
@@ -97,7 +97,9 @@ def main():
         build.run([tc/'bin/clang','--target=x86_64-linux-android%d'%SUITE_API,'-shared','-fPIC','-O2','-Wall','-Werror','-Wextra','-o',lib,SUITE],log=work/'suite-compile.log')
         build.run([tc/'bin/clang','--target=x86_64-linux-android%d'%SUITE_API,'-O1','-Wall','-Werror','-fPIE','-pie','-o',runner,RUNNER,'-ldl'],log=work/'runner-compile.log')
         sys_lib=build_sys_suite(tc/'bin/clang',a.sqlite_sources,work)
-        outputs={};sys_outputs={}
+        tls_lib=work/'libfixturetls.so'
+        build.run([tc/'bin/clang','--target=x86_64-linux-android%d'%SUITE_API,'-shared','-fPIC','-O2','-Wall','-Werror','-Wextra','-o',tls_lib,ROOT/'samples/art-resource/jni/fixturetls.c'],log=work/'tls-compile.log')
+        outputs={};sys_outputs={};tls_outputs={}
         for label in ('google','ours'):
             d=work/('run-'+label);d.mkdir()
             for n in RUNTIME:shutil.copyfile(cache/n,d/n)
@@ -116,6 +118,10 @@ def main():
             (work/('sys-suite-%s.stderr'%label)).write_bytes(r.stderr);(work/('sys-suite-%s.txt'%label)).write_bytes(r.stdout)
             require(r.returncode==0,'%s native-gaps run failed (%d): %s'%(label,r.returncode,r.stderr.decode(errors='replace')[-2000:]))
             sys_outputs[label]=r.stdout.decode('utf-8',errors='replace')
+            r=subprocess.run([str(d/'linker64'),str(runner),str(tls_lib),str(storage),'fixture_tls_text'],env={'LD_LIBRARY_PATH':str(d),'PATH':'/usr/bin:/bin'},
+                             stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=600)
+            require(r.returncode==0,'%s TLS run failed (%d): %s'%(label,r.returncode,r.stderr.decode(errors='replace')[-2000:]))
+            tls_outputs[label]=r.stdout.decode('utf-8',errors='replace')
         g,o=outputs['google'],outputs['ours'];expected=fixture_expected()
         first=lambda t:t.splitlines()[0] if t else ''
         result['suite']={'program':str(SUITE.relative_to(ROOT)),'program_sha256':sha(SUITE),'runner_sha256':sha(RUNNER),'target':'x86_64-linux-android%d'%SUITE_API,
@@ -130,12 +136,14 @@ def main():
         (built/'sys-suite-google.txt').write_text(sg)
         require(g==o,'The suite differs between Google\'s libc.so and ours: %r'%result['suite']['differences'][:5])
         require(first(g)=='RESULT '+expected,'Google\'s libc.so gives %r, not the pinned FIXTURE_LIBC %r'%(first(g),expected))
+        result['tls']={'google':first(tls_outputs['google']),'ours':first(tls_outputs['ours']),'expected':'RESULT '+fixture_expected('FIXTURE_TLS')}
         require(sg==so,'The native-gaps suite differs between Google\'s libc.so and ours: %r'%result['sys_suite']['differences'][:5])
+        require(result['tls']['google']==result['tls']['ours']==result['tls']['expected'],'The ELF TLS fixture differs: %r'%result['tls'])
         require(first(sg)=='RESULT '+sys_expected,'Google\'s libc.so gives %r for the native-gaps suite, not the pinned FIXTURE_SYS %r'%(first(sg),sys_expected))
         # 3. The rewrite plan covers every %fs and syscall site.
         cov=work/'rewrite-coverage.json'
         build.run([sys.executable,ROOT/'scripts/bionic-rewrite-coverage.py','--objdump',tc/'bin/llvm-objdump','--output',cov,'--work',work/'coverage',
-                   built/'libc.so',built/'libdl.so',built/'ld-android.so',lib,sys_lib])
+                   built/'libc.so',built/'libdl.so',built/'ld-android.so',lib,sys_lib,tls_lib])
         coverage=json.loads(cov.read_text());shutil.copyfile(cov,built/'rewrite-coverage.json')
         result['rewrite_coverage']={'passed':coverage['passed'],'libraries':[{k:r[k] for k in ('library','fs_by_form','fs_total','objdump_fs','syscalls','syscalls_patchable','objdump_syscalls','starts_compared','complete')} for r in coverage['libraries']]}
         require(coverage['passed'],'Rewrite coverage incomplete')
