@@ -894,6 +894,13 @@ waited in GetAddrInfoW, and the process ended with an access violation at an
 unmapped address when the call returned. The probe now also exits the process
 while the native-gaps suite runs on another thread and requires status 0.
 
+With the native-gaps checks on their own thread (ca48b27), two threads entered
+ELF code at once and exposed an older loader bug: `emit_thunk` re-protected the
+thunk page read-write (not executable) to add a thunk while another thread ran
+one on it (an execute fault at the thunk; gate 48248959009, windows-2025).
+Thunks now live in sections mapped twice, written through a read-write view and
+run through a read-execute view that never changes (70ff2e5).
+
 ### Native gaps: evidence
 
 The fixture gains two libraries, built with the NDK at API 35:
@@ -948,8 +955,12 @@ ca48b27), where the Java check fails at the lookup
 (UnknownHostException), and `dns=1 tcp=HTTP/1.1 204 No Content` with the
 capability; no system call was unimplemented, no FS base was restored; the
 only refused option is `prctl(PR_SET_VMA)`. Probe run 48223671391 and compiler
-run 48223674207 at the same commit passed. The runs at the final commit are
-in the validation file.
+run 48223674207 at the same commit passed. At the final code commit 70ff2e5
+(after the default switch and the two exit and thunk fixes below): full gate
+48257646586, probe 48257650350 and compiler 48257654365 passed on both hosts,
+with the same results in all 18 product runs, the real-app gate over the
+original libc by default, the subset fallback in the experiment and the
+owner-scripts check; details in the validation file.
 
 ### Default C library (9 December 2026)
 

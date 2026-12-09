@@ -166,9 +166,15 @@ approved this rule:
   TLS, and the original libc.so as the default for apps with native code
   (draft for merge; 9 December 2026; branch `ccr-c55602af-jrd5ji-native-gaps`,
   from main at ad3d86d, merged with main at a794dbc; final code commit
-  54bbd8f: full gate 48239961768 (all nine probes, experiment on), probe
-  48239964377, compiler 48239967454, both hosts; before the default switch,
-  at 9369ae3: 48223668647, 48223671391, 48223674207;
+  70ff2e5: full gate 48257646586 (all nine probes, experiment on), probe
+  48257650350, compiler 48257654365, both hosts; earlier: at 9369ae3 (before
+  the default switch) 48223668647, 48223671391, 48223674207, all green; at
+  54bbd8f (switch) gate 48239961768 failed only in the owner-scripts check on
+  windows-2022 (a daemon thread inside the layer at VM shutdown; fixed in
+  ca48b27); at ca48b27 gate 48248959009 passed on windows-2022 and failed on
+  windows-2025 in the GPU persistence run (the loader's thunk page re-protected
+  while another thread ran a thunk: a bug older than this branch, exposed
+  once the native-gaps checks ran on their own thread; fixed in 70ff2e5);
   `docs/validation/windows-native-gaps-2026-12-09.json`,
   `art/windows/NDK-HOST.md` "Native gaps").** In the original-libc system
   call layer (C++, inside the AppContainer): AF_INET/AF_INET6 TCP and UDP
@@ -200,7 +206,11 @@ approved this rule:
   it, as the Java check. Default switch: KeePassDroid passed every run over
   the original libc.so on both hosts, so `ANDRODOS_BIONIC_LIBC` unset now
   selects the original for apps with native code and `subset` is the fallback
-  flag; the real-app gate requires the default selection. Not yet: signals to
+  flag; the real-app gate requires the default selection. The layer's
+  module is pinned and its tables never destroyed, so a daemon thread still
+  in native code when the VM shuts down cannot crash the exit; the loader's
+  JNI and stub thunks live in dual-mapped sections whose executable view is
+  never re-protected. Not yet: signals to
   other threads, timerfd/signalfd/POSIX timers, AF_NETLINK (getifaddrs),
   SCM_RIGHTS, deadlock detection in F_SETLKW, the faulting function's red
   zone when a handler returns, a getcwd other than "/".

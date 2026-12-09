@@ -1,0 +1,944 @@
+{
+ "run": "https://github.com/4pdara/androdos/actions/runs/48257646586",
+ "qualification_commit": "70ff2e5",
+ "branch": "ccr-c55602af-jrd5ji-native-gaps",
+ "base": "ad3d86d (main), merged with main at a794dbc (9369ae3)",
+ "draft_for_merge": true,
+ "scope": "A4 native gaps in the original-libc system call layer and loader (C++, inside the AppContainer): sockets (AF_INET/AF_INET6 TCP and UDP over Winsock, AF_UNIX in process), name resolution through an in-process netd DNS proxy (libnetd_client.so dnsOpenProxy, answered with GetAddrInfoW), poll/ppoll/select/pselect6/epoll/eventfd/pipe2 readiness, fcntl POSIX and OFD record locks over LockFileEx (at 2^62 + offset), SIGBUS past the end of file mappings, delivery of synchronous faults and self-directed signals to app handlers (rt_sigframe, rt_sigreturn, sigaltstack), ELF TLS in app libraries as dynamic modules of libc, and the original libc.so as the default for apps with native code (ANDRODOS_BIONIC_LIBC=subset is the fallback).",
+ "probe_run": "https://github.com/4pdara/androdos/actions/runs/48257650350",
+ "compiler_run": "https://github.com/4pdara/androdos/actions/runs/48257654365",
+ "overall_run_conclusion": "success",
+ "hosts": {
+  "windows-2022": {
+   "framework_passed": true,
+   "framework_report_sha256": "9824d00ac6a19e23fa9995bd390768662aa505fa7362d794fd463b2505420bd0",
+   "product_runs": [
+    {
+     "variant": "plain",
+     "run": 1,
+     "internet": false,
+     "native_sys": "net=50719af03cf0a65a poll=c116cd443fbb8264 locks=692a4a89ef2b620b sqlite=4559458018d81ce9 signals=da01850aae8aac16",
+     "native_tls": "main_initial=1 workers=1:1042:499500:worker-0,1:2042:999000:worker-1,1:3042:1498500:worker-2,1:4042:1998000:worker-3 aligned=1111 distinct=1 caller_kept=7,-1,caller",
+     "native_net": "dns-error=7",
+     "java_network": "error=java.net.UnknownHostException: Unable to resolve host \"connectivitycheck.gstatic.com\": hostname nor servname provi",
+     "native_libc_equal": true,
+     "libfixturesys_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturesys.so symbols=393 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=246305 eh_frame=1 tls_module=0 stubbed=0"
+     ],
+     "libfixturetls_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturetls.so symbols=21 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=500 eh_frame=1 tls_module=1 stubbed=0"
+     ],
+     "unimplemented_syscalls": [],
+     "refused_options": [
+      "ANDRODOS_BIONIC_SYSCALL_OPTION nr=157 name=prctl PR_SET_VMA=0 result=-22"
+     ],
+     "signal_deliveries_logged": 15,
+     "dns_lines": [
+      "ANDRODOS_BIONIC_DNS getaddrinfo family=0 result=failed"
+     ],
+     "fs_restores": 0
+    },
+    {
+     "variant": "plain",
+     "run": 2,
+     "internet": true,
+     "native_sys": "net=50719af03cf0a65a poll=c116cd443fbb8264 locks=692a4a89ef2b620b sqlite=4559458018d81ce9 signals=da01850aae8aac16",
+     "native_tls": "main_initial=1 workers=1:1042:499500:worker-0,1:2042:999000:worker-1,1:3042:1498500:worker-2,1:4042:1998000:worker-3 aligned=1111 distinct=1 caller_kept=7,-1,caller",
+     "native_net": "dns=1 tcp=HTTP/1.1 204 No Content",
+     "java_network": "dns=1 tcp=HTTP/1.1 204 No Content https=204 body=empty cipher=TLS_CHACHA20_POLY1305_SHA256",
+     "native_libc_equal": true,
+     "libfixturesys_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturesys.so symbols=393 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=246305 eh_frame=1 tls_module=0 stubbed=0"
+     ],
+     "libfixturetls_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturetls.so symbols=21 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=500 eh_frame=1 tls_module=1 stubbed=0"
+     ],
+     "unimplemented_syscalls": [],
+     "refused_options": [
+      "ANDRODOS_BIONIC_SYSCALL_OPTION nr=157 name=prctl PR_SET_VMA=0 result=-22"
+     ],
+     "signal_deliveries_logged": 15,
+     "dns_lines": [
+      "ANDRODOS_BIONIC_DNS getaddrinfo family=0 result=answered"
+     ],
+     "fs_restores": 0
+    },
+    {
+     "variant": "plain",
+     "run": 3,
+     "internet": true,
+     "native_sys": "net=50719af03cf0a65a poll=c116cd443fbb8264 locks=692a4a89ef2b620b sqlite=4559458018d81ce9 signals=da01850aae8aac16",
+     "native_tls": "main_initial=1 workers=1:1042:499500:worker-0,1:2042:999000:worker-1,1:3042:1498500:worker-2,1:4042:1998000:worker-3 aligned=1111 distinct=1 caller_kept=7,-1,caller",
+     "native_net": "dns=1 tcp=HTTP/1.1 204 No Content",
+     "java_network": "dns=1 tcp=HTTP/1.1 204 No Content https=204 body=empty cipher=TLS_CHACHA20_POLY1305_SHA256",
+     "native_libc_equal": true,
+     "libfixturesys_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturesys.so symbols=393 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=246305 eh_frame=1 tls_module=0 stubbed=0"
+     ],
+     "libfixturetls_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturetls.so symbols=21 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=500 eh_frame=1 tls_module=1 stubbed=0"
+     ],
+     "unimplemented_syscalls": [],
+     "refused_options": [
+      "ANDRODOS_BIONIC_SYSCALL_OPTION nr=157 name=prctl PR_SET_VMA=0 result=-22"
+     ],
+     "signal_deliveries_logged": 15,
+     "dns_lines": [
+      "ANDRODOS_BIONIC_DNS getaddrinfo family=0 result=answered"
+     ],
+     "fs_restores": 0
+    },
+    {
+     "variant": "self-check-fail",
+     "run": 1,
+     "internet": false,
+     "native_sys": "net=50719af03cf0a65a poll=c116cd443fbb8264 locks=692a4a89ef2b620b sqlite=4559458018d81ce9 signals=da01850aae8aac16",
+     "native_tls": "main_initial=1 workers=1:1042:499500:worker-0,1:2042:999000:worker-1,1:3042:1498500:worker-2,1:4042:1998000:worker-3 aligned=1111 distinct=1 caller_kept=7,-1,caller",
+     "native_net": "dns-error=7",
+     "java_network": "error=java.net.UnknownHostException: Unable to resolve host \"connectivitycheck.gstatic.com\": hostname nor servname provi",
+     "native_libc_equal": true,
+     "libfixturesys_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturesys.so symbols=393 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=246305 eh_frame=1 tls_module=0 stubbed=0"
+     ],
+     "libfixturetls_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturetls.so symbols=21 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=500 eh_frame=1 tls_module=1 stubbed=0"
+     ],
+     "unimplemented_syscalls": [],
+     "refused_options": [
+      "ANDRODOS_BIONIC_SYSCALL_OPTION nr=157 name=prctl PR_SET_VMA=0 result=-22"
+     ],
+     "signal_deliveries_logged": 15,
+     "dns_lines": [
+      "ANDRODOS_BIONIC_DNS getaddrinfo family=0 result=failed"
+     ],
+     "fs_restores": 0
+    },
+    {
+     "variant": "self-check-fail",
+     "run": 2,
+     "internet": true,
+     "native_sys": "net=50719af03cf0a65a poll=c116cd443fbb8264 locks=692a4a89ef2b620b sqlite=4559458018d81ce9 signals=da01850aae8aac16",
+     "native_tls": "main_initial=1 workers=1:1042:499500:worker-0,1:2042:999000:worker-1,1:3042:1498500:worker-2,1:4042:1998000:worker-3 aligned=1111 distinct=1 caller_kept=7,-1,caller",
+     "native_net": "dns=1 tcp=HTTP/1.1 204 No Content",
+     "java_network": "dns=1 tcp=HTTP/1.1 204 No Content https=204 body=empty cipher=TLS_CHACHA20_POLY1305_SHA256",
+     "native_libc_equal": true,
+     "libfixturesys_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturesys.so symbols=393 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=246305 eh_frame=1 tls_module=0 stubbed=0"
+     ],
+     "libfixturetls_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturetls.so symbols=21 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=500 eh_frame=1 tls_module=1 stubbed=0"
+     ],
+     "unimplemented_syscalls": [],
+     "refused_options": [
+      "ANDRODOS_BIONIC_SYSCALL_OPTION nr=157 name=prctl PR_SET_VMA=0 result=-22"
+     ],
+     "signal_deliveries_logged": 15,
+     "dns_lines": [
+      "ANDRODOS_BIONIC_DNS getaddrinfo family=0 result=answered"
+     ],
+     "fs_restores": 0
+    },
+    {
+     "variant": "self-check-fail",
+     "run": 3,
+     "internet": true,
+     "native_sys": "net=50719af03cf0a65a poll=c116cd443fbb8264 locks=692a4a89ef2b620b sqlite=4559458018d81ce9 signals=da01850aae8aac16",
+     "native_tls": "main_initial=1 workers=1:1042:499500:worker-0,1:2042:999000:worker-1,1:3042:1498500:worker-2,1:4042:1998000:worker-3 aligned=1111 distinct=1 caller_kept=7,-1,caller",
+     "native_net": "dns=1 tcp=HTTP/1.1 204 No Content",
+     "java_network": "dns=1 tcp=HTTP/1.1 204 No Content https=204 body=empty cipher=TLS_CHACHA20_POLY1305_SHA256",
+     "native_libc_equal": true,
+     "libfixturesys_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturesys.so symbols=393 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=246305 eh_frame=1 tls_module=0 stubbed=0"
+     ],
+     "libfixturetls_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturetls.so symbols=21 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=500 eh_frame=1 tls_module=1 stubbed=0"
+     ],
+     "unimplemented_syscalls": [],
+     "refused_options": [
+      "ANDRODOS_BIONIC_SYSCALL_OPTION nr=157 name=prctl PR_SET_VMA=0 result=-22"
+     ],
+     "signal_deliveries_logged": 15,
+     "dns_lines": [
+      "ANDRODOS_BIONIC_DNS getaddrinfo family=0 result=answered"
+     ],
+     "fs_restores": 0
+    },
+    {
+     "variant": "device-lost",
+     "run": 1,
+     "internet": false,
+     "native_sys": "net=50719af03cf0a65a poll=c116cd443fbb8264 locks=692a4a89ef2b620b sqlite=4559458018d81ce9 signals=da01850aae8aac16",
+     "native_tls": "main_initial=1 workers=1:1042:499500:worker-0,1:2042:999000:worker-1,1:3042:1498500:worker-2,1:4042:1998000:worker-3 aligned=1111 distinct=1 caller_kept=7,-1,caller",
+     "native_net": "dns-error=7",
+     "java_network": "error=java.net.UnknownHostException: Unable to resolve host \"connectivitycheck.gstatic.com\": hostname nor servname provi",
+     "native_libc_equal": true,
+     "libfixturesys_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturesys.so symbols=393 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=246305 eh_frame=1 tls_module=0 stubbed=0"
+     ],
+     "libfixturetls_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturetls.so symbols=21 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=500 eh_frame=1 tls_module=1 stubbed=0"
+     ],
+     "unimplemented_syscalls": [],
+     "refused_options": [
+      "ANDRODOS_BIONIC_SYSCALL_OPTION nr=157 name=prctl PR_SET_VMA=0 result=-22"
+     ],
+     "signal_deliveries_logged": 15,
+     "dns_lines": [
+      "ANDRODOS_BIONIC_DNS getaddrinfo family=0 result=failed"
+     ],
+     "fs_restores": 0
+    },
+    {
+     "variant": "device-lost",
+     "run": 2,
+     "internet": true,
+     "native_sys": "net=50719af03cf0a65a poll=c116cd443fbb8264 locks=692a4a89ef2b620b sqlite=4559458018d81ce9 signals=da01850aae8aac16",
+     "native_tls": "main_initial=1 workers=1:1042:499500:worker-0,1:2042:999000:worker-1,1:3042:1498500:worker-2,1:4042:1998000:worker-3 aligned=1111 distinct=1 caller_kept=7,-1,caller",
+     "native_net": "dns=1 tcp=HTTP/1.1 204 No Content",
+     "java_network": "dns=1 tcp=HTTP/1.1 204 No Content https=204 body=empty cipher=TLS_CHACHA20_POLY1305_SHA256",
+     "native_libc_equal": true,
+     "libfixturesys_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturesys.so symbols=393 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=246305 eh_frame=1 tls_module=0 stubbed=0"
+     ],
+     "libfixturetls_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturetls.so symbols=21 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=500 eh_frame=1 tls_module=1 stubbed=0"
+     ],
+     "unimplemented_syscalls": [],
+     "refused_options": [
+      "ANDRODOS_BIONIC_SYSCALL_OPTION nr=157 name=prctl PR_SET_VMA=0 result=-22"
+     ],
+     "signal_deliveries_logged": 15,
+     "dns_lines": [
+      "ANDRODOS_BIONIC_DNS getaddrinfo family=0 result=answered"
+     ],
+     "fs_restores": 0
+    },
+    {
+     "variant": "device-lost",
+     "run": 3,
+     "internet": true,
+     "native_sys": "net=50719af03cf0a65a poll=c116cd443fbb8264 locks=692a4a89ef2b620b sqlite=4559458018d81ce9 signals=da01850aae8aac16",
+     "native_tls": "main_initial=1 workers=1:1042:499500:worker-0,1:2042:999000:worker-1,1:3042:1498500:worker-2,1:4042:1998000:worker-3 aligned=1111 distinct=1 caller_kept=7,-1,caller",
+     "native_net": "dns=1 tcp=HTTP/1.1 204 No Content",
+     "java_network": "dns=1 tcp=HTTP/1.1 204 No Content https=204 body=empty cipher=TLS_CHACHA20_POLY1305_SHA256",
+     "native_libc_equal": true,
+     "libfixturesys_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturesys.so symbols=393 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=246305 eh_frame=1 tls_module=0 stubbed=0"
+     ],
+     "libfixturetls_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturetls.so symbols=21 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=500 eh_frame=1 tls_module=1 stubbed=0"
+     ],
+     "unimplemented_syscalls": [],
+     "refused_options": [
+      "ANDRODOS_BIONIC_SYSCALL_OPTION nr=157 name=prctl PR_SET_VMA=0 result=-22"
+     ],
+     "signal_deliveries_logged": 15,
+     "dns_lines": [
+      "ANDRODOS_BIONIC_DNS getaddrinfo family=0 result=answered"
+     ],
+     "fs_restores": 0
+    }
+   ],
+   "apps_passed": true,
+   "apps": [
+    {
+     "id": "net.gsantner.markor",
+     "mode": "cpu",
+     "passed": true,
+     "native_ok": true,
+     "libc_selection": null,
+     "native_loaded": []
+    },
+    {
+     "id": "net.gsantner.markor",
+     "mode": "gpu",
+     "passed": true,
+     "native_ok": true,
+     "libc_selection": null,
+     "native_loaded": []
+    },
+    {
+     "id": "com.android.keepass",
+     "mode": "cpu",
+     "passed": true,
+     "native_ok": true,
+     "libc_selection": [
+      "ANDRODOS_BIONIC_LIBC=original reason=default"
+     ],
+     "native_loaded": [
+      "ld-android.so libc=original stubbed=0",
+      "libargon2.so libc=original stubbed=0",
+      "libc.so libc=original stubbed=0",
+      "libdl.so libc=original stubbed=0",
+      "libfinal-key.so libc=original stubbed=0",
+      "libm.so libc=original stubbed=0"
+     ]
+    },
+    {
+     "id": "com.android.keepass",
+     "mode": "gpu",
+     "passed": true,
+     "native_ok": true,
+     "libc_selection": [
+      "ANDRODOS_BIONIC_LIBC=original reason=default"
+     ],
+     "native_loaded": [
+      "ld-android.so libc=original stubbed=0",
+      "libargon2.so libc=original stubbed=0",
+      "libc.so libc=original stubbed=0",
+      "libdl.so libc=original stubbed=0",
+      "libfinal-key.so libc=original stubbed=0",
+      "libm.so libc=original stubbed=0"
+     ]
+    },
+    {
+     "id": "com.gorunjinian.metrovault",
+     "mode": "cpu",
+     "passed": true,
+     "native_ok": true,
+     "libc_selection": null,
+     "native_loaded": []
+    },
+    {
+     "id": "com.gorunjinian.metrovault",
+     "mode": "gpu",
+     "passed": true,
+     "native_ok": true,
+     "libc_selection": null,
+     "native_loaded": []
+    }
+   ],
+   "subset_libc_experiment": [
+    {
+     "id": "net.gsantner.markor",
+     "passed": true,
+     "runs": [
+      true,
+      true,
+      true
+     ],
+     "native_ok": true,
+     "libc_selection": null,
+     "native_failures": []
+    },
+    {
+     "id": "com.android.keepass",
+     "passed": true,
+     "runs": [
+      true,
+      true,
+      true
+     ],
+     "native_ok": true,
+     "libc_selection": [
+      "ANDRODOS_BIONIC_LIBC=subset reason=requested"
+     ],
+     "native_failures": []
+    },
+    {
+     "id": "com.gorunjinian.metrovault",
+     "passed": true,
+     "runs": [
+      true
+     ],
+     "native_ok": true,
+     "libc_selection": null,
+     "native_failures": []
+    }
+   ],
+   "probe_passed": true,
+   "probe": [
+    {
+     "run": "normal",
+     "passed": true,
+     "libc_suite_equal": true,
+     "sys_suite_equal": true,
+     "sys_second_thread_identical": true,
+     "tls_equal": true,
+     "unimplemented": [],
+     "fs_restores": 0,
+     "signal_deliveries_logged": 16
+    },
+    {
+     "run": "page-heap",
+     "passed": true,
+     "libc_suite_equal": true,
+     "sys_suite_equal": true,
+     "sys_second_thread_identical": true,
+     "tls_equal": true,
+     "unimplemented": [],
+     "fs_restores": 0,
+     "signal_deliveries_logged": 16
+    },
+    {
+     "run": "relative",
+     "passed": true,
+     "libc_suite_equal": true,
+     "sys_suite_equal": true,
+     "sys_second_thread_identical": true,
+     "tls_equal": true,
+     "unimplemented": [],
+     "fs_restores": 0,
+     "signal_deliveries_logged": 16
+    }
+   ]
+  },
+  "windows-2025": {
+   "framework_passed": true,
+   "framework_report_sha256": "9d9633ea54c85025827cd0b9415820a9710e343d3c7dd4abf036dd7a80339c99",
+   "product_runs": [
+    {
+     "variant": "plain",
+     "run": 1,
+     "internet": false,
+     "native_sys": "net=50719af03cf0a65a poll=c116cd443fbb8264 locks=692a4a89ef2b620b sqlite=4559458018d81ce9 signals=da01850aae8aac16",
+     "native_tls": "main_initial=1 workers=1:1042:499500:worker-0,1:2042:999000:worker-1,1:3042:1498500:worker-2,1:4042:1998000:worker-3 aligned=1111 distinct=1 caller_kept=7,-1,caller",
+     "native_net": "dns-error=7",
+     "java_network": "error=java.net.UnknownHostException: Unable to resolve host \"connectivitycheck.gstatic.com\": hostname nor servname provi",
+     "native_libc_equal": true,
+     "libfixturesys_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturesys.so symbols=393 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=246305 eh_frame=1 tls_module=0 stubbed=0"
+     ],
+     "libfixturetls_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturetls.so symbols=21 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=500 eh_frame=1 tls_module=1 stubbed=0"
+     ],
+     "unimplemented_syscalls": [],
+     "refused_options": [
+      "ANDRODOS_BIONIC_SYSCALL_OPTION nr=157 name=prctl PR_SET_VMA=0 result=-22"
+     ],
+     "signal_deliveries_logged": 15,
+     "dns_lines": [
+      "ANDRODOS_BIONIC_DNS getaddrinfo family=0 result=failed"
+     ],
+     "fs_restores": 0
+    },
+    {
+     "variant": "plain",
+     "run": 2,
+     "internet": true,
+     "native_sys": "net=50719af03cf0a65a poll=c116cd443fbb8264 locks=692a4a89ef2b620b sqlite=4559458018d81ce9 signals=da01850aae8aac16",
+     "native_tls": "main_initial=1 workers=1:1042:499500:worker-0,1:2042:999000:worker-1,1:3042:1498500:worker-2,1:4042:1998000:worker-3 aligned=1111 distinct=1 caller_kept=7,-1,caller",
+     "native_net": "dns=1 tcp=HTTP/1.1 204 No Content",
+     "java_network": "dns=1 tcp=HTTP/1.1 204 No Content https=204 body=empty cipher=TLS_CHACHA20_POLY1305_SHA256",
+     "native_libc_equal": true,
+     "libfixturesys_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturesys.so symbols=393 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=246305 eh_frame=1 tls_module=0 stubbed=0"
+     ],
+     "libfixturetls_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturetls.so symbols=21 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=500 eh_frame=1 tls_module=1 stubbed=0"
+     ],
+     "unimplemented_syscalls": [],
+     "refused_options": [
+      "ANDRODOS_BIONIC_SYSCALL_OPTION nr=157 name=prctl PR_SET_VMA=0 result=-22"
+     ],
+     "signal_deliveries_logged": 15,
+     "dns_lines": [
+      "ANDRODOS_BIONIC_DNS getaddrinfo family=0 result=answered"
+     ],
+     "fs_restores": 0
+    },
+    {
+     "variant": "plain",
+     "run": 3,
+     "internet": true,
+     "native_sys": "net=50719af03cf0a65a poll=c116cd443fbb8264 locks=692a4a89ef2b620b sqlite=4559458018d81ce9 signals=da01850aae8aac16",
+     "native_tls": "main_initial=1 workers=1:1042:499500:worker-0,1:2042:999000:worker-1,1:3042:1498500:worker-2,1:4042:1998000:worker-3 aligned=1111 distinct=1 caller_kept=7,-1,caller",
+     "native_net": "dns=1 tcp=HTTP/1.1 204 No Content",
+     "java_network": "dns=1 tcp=HTTP/1.1 204 No Content https=204 body=empty cipher=TLS_CHACHA20_POLY1305_SHA256",
+     "native_libc_equal": true,
+     "libfixturesys_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturesys.so symbols=393 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=246305 eh_frame=1 tls_module=0 stubbed=0"
+     ],
+     "libfixturetls_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturetls.so symbols=21 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=500 eh_frame=1 tls_module=1 stubbed=0"
+     ],
+     "unimplemented_syscalls": [],
+     "refused_options": [
+      "ANDRODOS_BIONIC_SYSCALL_OPTION nr=157 name=prctl PR_SET_VMA=0 result=-22"
+     ],
+     "signal_deliveries_logged": 15,
+     "dns_lines": [
+      "ANDRODOS_BIONIC_DNS getaddrinfo family=0 result=answered"
+     ],
+     "fs_restores": 0
+    },
+    {
+     "variant": "self-check-fail",
+     "run": 1,
+     "internet": false,
+     "native_sys": "net=50719af03cf0a65a poll=c116cd443fbb8264 locks=692a4a89ef2b620b sqlite=4559458018d81ce9 signals=da01850aae8aac16",
+     "native_tls": "main_initial=1 workers=1:1042:499500:worker-0,1:2042:999000:worker-1,1:3042:1498500:worker-2,1:4042:1998000:worker-3 aligned=1111 distinct=1 caller_kept=7,-1,caller",
+     "native_net": "dns-error=7",
+     "java_network": "error=java.net.UnknownHostException: Unable to resolve host \"connectivitycheck.gstatic.com\": hostname nor servname provi",
+     "native_libc_equal": true,
+     "libfixturesys_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturesys.so symbols=393 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=246305 eh_frame=1 tls_module=0 stubbed=0"
+     ],
+     "libfixturetls_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturetls.so symbols=21 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=500 eh_frame=1 tls_module=1 stubbed=0"
+     ],
+     "unimplemented_syscalls": [],
+     "refused_options": [
+      "ANDRODOS_BIONIC_SYSCALL_OPTION nr=157 name=prctl PR_SET_VMA=0 result=-22"
+     ],
+     "signal_deliveries_logged": 15,
+     "dns_lines": [
+      "ANDRODOS_BIONIC_DNS getaddrinfo family=0 result=failed"
+     ],
+     "fs_restores": 0
+    },
+    {
+     "variant": "self-check-fail",
+     "run": 2,
+     "internet": true,
+     "native_sys": "net=50719af03cf0a65a poll=c116cd443fbb8264 locks=692a4a89ef2b620b sqlite=4559458018d81ce9 signals=da01850aae8aac16",
+     "native_tls": "main_initial=1 workers=1:1042:499500:worker-0,1:2042:999000:worker-1,1:3042:1498500:worker-2,1:4042:1998000:worker-3 aligned=1111 distinct=1 caller_kept=7,-1,caller",
+     "native_net": "dns=1 tcp=HTTP/1.1 204 No Content",
+     "java_network": "dns=1 tcp=HTTP/1.1 204 No Content https=204 body=empty cipher=TLS_CHACHA20_POLY1305_SHA256",
+     "native_libc_equal": true,
+     "libfixturesys_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturesys.so symbols=393 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=246305 eh_frame=1 tls_module=0 stubbed=0"
+     ],
+     "libfixturetls_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturetls.so symbols=21 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=500 eh_frame=1 tls_module=1 stubbed=0"
+     ],
+     "unimplemented_syscalls": [],
+     "refused_options": [
+      "ANDRODOS_BIONIC_SYSCALL_OPTION nr=157 name=prctl PR_SET_VMA=0 result=-22"
+     ],
+     "signal_deliveries_logged": 15,
+     "dns_lines": [
+      "ANDRODOS_BIONIC_DNS getaddrinfo family=0 result=answered"
+     ],
+     "fs_restores": 0
+    },
+    {
+     "variant": "self-check-fail",
+     "run": 3,
+     "internet": true,
+     "native_sys": "net=50719af03cf0a65a poll=c116cd443fbb8264 locks=692a4a89ef2b620b sqlite=4559458018d81ce9 signals=da01850aae8aac16",
+     "native_tls": "main_initial=1 workers=1:1042:499500:worker-0,1:2042:999000:worker-1,1:3042:1498500:worker-2,1:4042:1998000:worker-3 aligned=1111 distinct=1 caller_kept=7,-1,caller",
+     "native_net": "dns=1 tcp=HTTP/1.1 204 No Content",
+     "java_network": "dns=1 tcp=HTTP/1.1 204 No Content https=204 body=empty cipher=TLS_CHACHA20_POLY1305_SHA256",
+     "native_libc_equal": true,
+     "libfixturesys_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturesys.so symbols=393 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=246305 eh_frame=1 tls_module=0 stubbed=0"
+     ],
+     "libfixturetls_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturetls.so symbols=21 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=500 eh_frame=1 tls_module=1 stubbed=0"
+     ],
+     "unimplemented_syscalls": [],
+     "refused_options": [
+      "ANDRODOS_BIONIC_SYSCALL_OPTION nr=157 name=prctl PR_SET_VMA=0 result=-22"
+     ],
+     "signal_deliveries_logged": 15,
+     "dns_lines": [
+      "ANDRODOS_BIONIC_DNS getaddrinfo family=0 result=answered"
+     ],
+     "fs_restores": 0
+    },
+    {
+     "variant": "device-lost",
+     "run": 1,
+     "internet": false,
+     "native_sys": "net=50719af03cf0a65a poll=c116cd443fbb8264 locks=692a4a89ef2b620b sqlite=4559458018d81ce9 signals=da01850aae8aac16",
+     "native_tls": "main_initial=1 workers=1:1042:499500:worker-0,1:2042:999000:worker-1,1:3042:1498500:worker-2,1:4042:1998000:worker-3 aligned=1111 distinct=1 caller_kept=7,-1,caller",
+     "native_net": "dns-error=7",
+     "java_network": "error=java.net.UnknownHostException: Unable to resolve host \"connectivitycheck.gstatic.com\": hostname nor servname provi",
+     "native_libc_equal": true,
+     "libfixturesys_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturesys.so symbols=393 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=246305 eh_frame=1 tls_module=0 stubbed=0"
+     ],
+     "libfixturetls_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturetls.so symbols=21 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=500 eh_frame=1 tls_module=1 stubbed=0"
+     ],
+     "unimplemented_syscalls": [],
+     "refused_options": [
+      "ANDRODOS_BIONIC_SYSCALL_OPTION nr=157 name=prctl PR_SET_VMA=0 result=-22"
+     ],
+     "signal_deliveries_logged": 15,
+     "dns_lines": [
+      "ANDRODOS_BIONIC_DNS getaddrinfo family=0 result=failed"
+     ],
+     "fs_restores": 0
+    },
+    {
+     "variant": "device-lost",
+     "run": 2,
+     "internet": true,
+     "native_sys": "net=50719af03cf0a65a poll=c116cd443fbb8264 locks=692a4a89ef2b620b sqlite=4559458018d81ce9 signals=da01850aae8aac16",
+     "native_tls": "main_initial=1 workers=1:1042:499500:worker-0,1:2042:999000:worker-1,1:3042:1498500:worker-2,1:4042:1998000:worker-3 aligned=1111 distinct=1 caller_kept=7,-1,caller",
+     "native_net": "dns=1 tcp=HTTP/1.1 204 No Content",
+     "java_network": "dns=1 tcp=HTTP/1.1 204 No Content https=204 body=empty cipher=TLS_CHACHA20_POLY1305_SHA256",
+     "native_libc_equal": true,
+     "libfixturesys_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturesys.so symbols=393 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=246305 eh_frame=1 tls_module=0 stubbed=0"
+     ],
+     "libfixturetls_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturetls.so symbols=21 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=500 eh_frame=1 tls_module=1 stubbed=0"
+     ],
+     "unimplemented_syscalls": [],
+     "refused_options": [
+      "ANDRODOS_BIONIC_SYSCALL_OPTION nr=157 name=prctl PR_SET_VMA=0 result=-22"
+     ],
+     "signal_deliveries_logged": 15,
+     "dns_lines": [
+      "ANDRODOS_BIONIC_DNS getaddrinfo family=0 result=answered"
+     ],
+     "fs_restores": 0
+    },
+    {
+     "variant": "device-lost",
+     "run": 3,
+     "internet": true,
+     "native_sys": "net=50719af03cf0a65a poll=c116cd443fbb8264 locks=692a4a89ef2b620b sqlite=4559458018d81ce9 signals=da01850aae8aac16",
+     "native_tls": "main_initial=1 workers=1:1042:499500:worker-0,1:2042:999000:worker-1,1:3042:1498500:worker-2,1:4042:1998000:worker-3 aligned=1111 distinct=1 caller_kept=7,-1,caller",
+     "native_net": "dns=1 tcp=HTTP/1.1 204 No Content",
+     "java_network": "dns=1 tcp=HTTP/1.1 204 No Content https=204 body=empty cipher=TLS_CHACHA20_POLY1305_SHA256",
+     "native_libc_equal": true,
+     "libfixturesys_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturesys.so symbols=393 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=246305 eh_frame=1 tls_module=0 stubbed=0"
+     ],
+     "libfixturetls_loaded": [
+      "ANDRODOS_APP_NATIVE loaded libfixturetls.so symbols=21 needed=2 libc=original fs_tp=0 fs_canary=0 fs_tls=0 fs_unrewritten=0 syscall_stubs=0 syscall_traps=0 ifuncs=0 decoded=500 eh_frame=1 tls_module=1 stubbed=0"
+     ],
+     "unimplemented_syscalls": [],
+     "refused_options": [
+      "ANDRODOS_BIONIC_SYSCALL_OPTION nr=157 name=prctl PR_SET_VMA=0 result=-22"
+     ],
+     "signal_deliveries_logged": 15,
+     "dns_lines": [
+      "ANDRODOS_BIONIC_DNS getaddrinfo family=0 result=answered"
+     ],
+     "fs_restores": 0
+    }
+   ],
+   "apps_passed": true,
+   "apps": [
+    {
+     "id": "net.gsantner.markor",
+     "mode": "cpu",
+     "passed": true,
+     "native_ok": true,
+     "libc_selection": null,
+     "native_loaded": []
+    },
+    {
+     "id": "net.gsantner.markor",
+     "mode": "gpu",
+     "passed": true,
+     "native_ok": true,
+     "libc_selection": null,
+     "native_loaded": []
+    },
+    {
+     "id": "com.android.keepass",
+     "mode": "cpu",
+     "passed": true,
+     "native_ok": true,
+     "libc_selection": [
+      "ANDRODOS_BIONIC_LIBC=original reason=default"
+     ],
+     "native_loaded": [
+      "ld-android.so libc=original stubbed=0",
+      "libargon2.so libc=original stubbed=0",
+      "libc.so libc=original stubbed=0",
+      "libdl.so libc=original stubbed=0",
+      "libfinal-key.so libc=original stubbed=0",
+      "libm.so libc=original stubbed=0"
+     ]
+    },
+    {
+     "id": "com.android.keepass",
+     "mode": "gpu",
+     "passed": true,
+     "native_ok": true,
+     "libc_selection": [
+      "ANDRODOS_BIONIC_LIBC=original reason=default"
+     ],
+     "native_loaded": [
+      "ld-android.so libc=original stubbed=0",
+      "libargon2.so libc=original stubbed=0",
+      "libc.so libc=original stubbed=0",
+      "libdl.so libc=original stubbed=0",
+      "libfinal-key.so libc=original stubbed=0",
+      "libm.so libc=original stubbed=0"
+     ]
+    },
+    {
+     "id": "com.gorunjinian.metrovault",
+     "mode": "cpu",
+     "passed": true,
+     "native_ok": true,
+     "libc_selection": null,
+     "native_loaded": []
+    },
+    {
+     "id": "com.gorunjinian.metrovault",
+     "mode": "gpu",
+     "passed": true,
+     "native_ok": true,
+     "libc_selection": null,
+     "native_loaded": []
+    }
+   ],
+   "subset_libc_experiment": [
+    {
+     "id": "net.gsantner.markor",
+     "passed": true,
+     "runs": [
+      true,
+      true,
+      true
+     ],
+     "native_ok": true,
+     "libc_selection": null,
+     "native_failures": []
+    },
+    {
+     "id": "com.android.keepass",
+     "passed": true,
+     "runs": [
+      true,
+      true,
+      true
+     ],
+     "native_ok": true,
+     "libc_selection": [
+      "ANDRODOS_BIONIC_LIBC=subset reason=requested"
+     ],
+     "native_failures": []
+    },
+    {
+     "id": "com.gorunjinian.metrovault",
+     "passed": true,
+     "runs": [
+      true
+     ],
+     "native_ok": true,
+     "libc_selection": null,
+     "native_failures": []
+    }
+   ],
+   "probe_passed": true,
+   "probe": [
+    {
+     "run": "normal",
+     "passed": true,
+     "libc_suite_equal": true,
+     "sys_suite_equal": true,
+     "sys_second_thread_identical": true,
+     "tls_equal": true,
+     "unimplemented": [],
+     "fs_restores": 0,
+     "signal_deliveries_logged": 16
+    },
+    {
+     "run": "page-heap",
+     "passed": true,
+     "libc_suite_equal": true,
+     "sys_suite_equal": true,
+     "sys_second_thread_identical": true,
+     "tls_equal": true,
+     "unimplemented": [],
+     "fs_restores": 0,
+     "signal_deliveries_logged": 16
+    },
+    {
+     "run": "relative",
+     "passed": true,
+     "libc_suite_equal": true,
+     "sys_suite_equal": true,
+     "sys_second_thread_identical": true,
+     "tls_equal": true,
+     "unimplemented": [],
+     "fs_restores": 0,
+     "signal_deliveries_logged": 16
+    }
+   ]
+  }
+ },
+ "linux_reference": {
+  "run": "https://github.com/4pdara/androdos/actions/runs/48208434320",
+  "note": "bionic-libc-compare.py: the native-gaps suite (fixturesys.c with Android's SQLite 3.44.3 from art/framework/sqlite-inputs.lock.json) and fixturetls.c under Google's linker64 with Google's libc.so and with ours, on the Linux kernel of the runner: identical full text; the result lines are FIXTURE_SYS and FIXTURE_TLS in scripts/framework-windows-tests.py. Checked again in every later bionic-libc-windows and art-dex-windows build.",
+  "fixture_sys": "net=50719af03cf0a65a poll=c116cd443fbb8264 locks=692a4a89ef2b620b sqlite=4559458018d81ce9 signals=da01850aae8aac16",
+  "fixture_tls": "main_initial=1 workers=1:1042:499500:worker-0,1:2042:999000:worker-1,1:3042:1498500:worker-2,1:4042:1998000:worker-3 aligned=1111 distinct=1 caller_kept=7,-1,caller"
+ },
+ "outputs": {
+  "ld-android.so": {
+   "sha256": "85b2166ddf89c8d9f0289700d1746203f97ce6a21196e0eaf9a9925a2ded5070",
+   "bytes": 15128,
+   "note": "the AndroDos loader glue; changed by androdos_bionic_register_tls (app libraries' ELF TLS); libc.so and libdl.so unchanged"
+  }
+ },
+ "syscall_table": {
+  "numbers_libc_uses": 237,
+  "handled": 125,
+  "enosys_logged": 112,
+  "before": {
+   "handled": 100,
+   "enosys_logged": 137
+  },
+  "newly_handled_libc_numbers": [
+   41,
+   42,
+   44,
+   45,
+   46,
+   47,
+   48,
+   49,
+   50,
+   51,
+   52,
+   53,
+   54,
+   55,
+   91,
+   233,
+   268,
+   270,
+   281,
+   288,
+   290,
+   291,
+   299,
+   307,
+   441
+  ],
+  "newly_handled_other_numbers": [
+   7,
+   22,
+   23,
+   43,
+   213,
+   232,
+   284
+  ],
+  "extended": [
+   "13 rt_sigaction (delivery)",
+   "14 rt_sigprocmask (pending delivery)",
+   "15 rt_sigreturn",
+   "16 ioctl FIONREAD",
+   "62/200/234/297 delivery to the calling thread",
+   "72 fcntl locks and pipe sizes",
+   "127 rt_sigpending",
+   "131 sigaltstack",
+   "9 mmap (any page offset, SIGBUS past EOF)",
+   "257 openat (/dev/null, /dev/zero, /dev/urandom)",
+   "271 ppoll (all descriptors)",
+   "293 pipe2 (in-process channel)"
+  ]
+ },
+ "default_switch": {
+  "decision": "switched",
+  "evidence": "KeePassDroid (the pinned real app with native code) passed all three runs over the original libc.so on windows-2022 and windows-2025 in gate 48223668647 at 9369ae3 (and before in 48113934943); at 70ff2e5 the real-app gate requires the default selection (ANDRODOS_BIONIC_LIBC=original reason=default, every library loaded with libc=original) and passes, and the subset fallback (ANDRODOS_BIONIC_LIBC=subset) passes in the experiment; Markor and MetroVault have no native code.",
+  "fallback_flag": "ANDRODOS_BIONIC_LIBC=subset"
+ },
+ "before_switch": {
+  "run": "https://github.com/4pdara/androdos/actions/runs/48223668647",
+  "commit": "9369ae3",
+  "probe_run": "https://github.com/4pdara/androdos/actions/runs/48223671391",
+  "compiler_run": "https://github.com/4pdara/androdos/actions/runs/48223674207",
+  "conclusion": "success (attempt 2; attempt 1 failed on HTTP 429 from android.googlesource.com while fetching media codec sources)",
+  "hosts": {
+   "windows-2022": {
+    "framework_passed": true,
+    "apps_passed": true,
+    "original_libc_experiment": [
+     {
+      "id": "net.gsantner.markor",
+      "passed": true,
+      "runs": [
+       true,
+       true,
+       true
+      ],
+      "native_ok": true,
+      "libc_selection": null,
+      "native_failures": []
+     },
+     {
+      "id": "com.android.keepass",
+      "passed": true,
+      "runs": [
+       true,
+       true,
+       true
+      ],
+      "native_ok": true,
+      "libc_selection": null,
+      "native_failures": []
+     },
+     {
+      "id": "com.gorunjinian.metrovault",
+      "passed": true,
+      "runs": [
+       true
+      ],
+      "native_ok": true,
+      "libc_selection": null,
+      "native_failures": []
+     }
+    ]
+   },
+   "windows-2025": {
+    "framework_passed": true,
+    "apps_passed": true,
+    "original_libc_experiment": [
+     {
+      "id": "net.gsantner.markor",
+      "passed": true,
+      "runs": [
+       true,
+       true,
+       true
+      ],
+      "native_ok": true,
+      "libc_selection": null,
+      "native_failures": []
+     },
+     {
+      "id": "com.android.keepass",
+      "passed": true,
+      "runs": [
+       true,
+       true,
+       true
+      ],
+      "native_ok": true,
+      "libc_selection": null,
+      "native_failures": []
+     },
+     {
+      "id": "com.gorunjinian.metrovault",
+      "passed": true,
+      "runs": [
+       true
+      ],
+      "native_ok": true,
+      "libc_selection": null,
+      "native_failures": []
+     }
+    ]
+   }
+  }
+ },
+ "earlier_runs": {
+  "48208434320 30b3324": "bionic-libc-windows: Linux reference taken (FIXTURE_SYS was a placeholder); the source-built libc.so gave the same full text as Google's",
+  "48209001104 a342af4": "bionic-libc-windows: the glue's new export not yet allowed by the build",
+  "48209457051 4088b85": "bionic-libc-windows: ld-android.so output hash changed (pinned in d0a7d0f)",
+  "48209860966 d0a7d0f": "bionic-libc-windows passed on both hosts (first Windows run of the suites)",
+  "48209888976 d0a7d0f": "full gate cancelled: the build job's libc comparison lacked the SQLite sources (fixed in 709c689)",
+  "48216318084 709c689": "full gate: three attempts failed on HTTP 429 from android.googlesource.com (source fetches), not reached the Windows jobs",
+  "48217634654 709c689": "compiler passed",
+  "48239961768 54bbd8f": "full gate (default switch): windows-2025 passed; windows-2022 passed every product run and the real apps but failed the owner-scripts check: the fixture was closed while its native thread waited in GetAddrInfoW, called from the layer, and the app ended with an access violation at an unmapped address (pc = fault address) after the VM shut down (fixed in ca48b27: the module is pinned, the layer's tables never destroyed)",
+  "48239964377 54bbd8f": "bionic-libc-windows passed",
+  "48239967454 54bbd8f": "compiler passed",
+  "48247944237 5152c0f": "bionic-libc-windows passed with the new exit-midway probe case (exit while the suite runs: status 0)",
+  "48248959009 ca48b27": "full gate: windows-2022 passed (owner scripts included); windows-2025 failed in the GPU persistence run: an execute fault at a loader thunk, because emit_thunk re-protected the thunk page while another thread ran a thunk (older than this branch; exposed by the native-gaps checks on their own thread; fixed in 70ff2e5)",
+  "48248962520 ca48b27": "bionic-libc-windows passed",
+  "48248966337 ca48b27": "compiler passed"
+ },
+ "gpu_heap_corruption_note": "No 0xC0000374 heap corruption (the known WARP/Skia RenderThread flake) and no engine crash appeared in the logs of the final gate on either host."
+}
