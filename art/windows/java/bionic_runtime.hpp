@@ -42,6 +42,9 @@ void ensure_thread();
 void* syscall_entry();
 // Executable ranges of rewritten ELF code (the safety net only restores the FS base there).
 void register_code(uintptr_t start,uintptr_t end);
+// The netd DNS proxy client (libnetd_client.so's dnsOpenProxy, which the loader gives libc): a
+// descriptor of the app's native code connected to the in-process proxy, or -1.
+int dns_open_proxy();
 // Counters for the load log.
 uint64_t fs_restores();
 // One log line (a newline is added) written to stderr with a single write, so a

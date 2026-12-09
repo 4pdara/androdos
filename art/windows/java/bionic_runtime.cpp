@@ -21,15 +21,20 @@
 //    the platform: memory for thread blocks, setting the thread pointer,
 //    dlopen and friends (forwarded to the ELF loader).
 #define _CRT_RAND_S
+#include <winsock2.h>
+#include <ws2tcpip.h>
 #include <windows.h>
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
+#include <chrono>
+#include <condition_variable>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -69,6 +74,10 @@ adr_bionic_syscall_entry:
     pushq %r11
     pushq %rax
     pushq %rbx
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
     subq $104, %rsp
     andq $-16, %rsp
     movdqa %xmm0, 0(%rsp)
@@ -78,7 +87,7 @@ adr_bionic_syscall_entry:
     movdqa %xmm4, 64(%rsp)
     movdqa %xmm5, 80(%rsp)
     cld
-    leaq -64(%rbp), %rcx
+    leaq -104(%rbp), %rcx
     subq $32, %rsp
     call adr_bionic_syscall
     addq $32, %rsp
@@ -142,7 +151,10 @@ void logf(const char* format,...) {
 // ------------------------------------------------------------------ Linux constants
 enum : int64_t {kEPERM=1,kENOENT=2,kESRCH=3,kEINTR=4,kEIO=5,kEBADF=9,kECHILD=10,kEAGAIN=11,kENOMEM=12,kEACCES=13,kEFAULT=14,kEBUSY=16,
     kEEXIST=17,kEXDEV=18,kENOTDIR=20,kEISDIR=21,kEINVAL=22,kEMFILE=24,kENOTTY=25,kENOSPC=28,kESPIPE=29,kEROFS=30,kEPIPE=32,kERANGE=34,
-    kENAMETOOLONG=36,kENOSYS=38,kENOTEMPTY=39,kETIMEDOUT=110};
+    kEDOM=33,kEDEADLK=35,kENAMETOOLONG=36,kENOLCK=37,kENOSYS=38,kENOTEMPTY=39,kEOVERFLOW=75,kENOTSOCK=88,kEDESTADDRREQ=89,kEMSGSIZE=90,kEPROTOTYPE=91,
+    kENOPROTOOPT=92,kEPROTONOSUPPORT=93,kESOCKTNOSUPPORT=94,kEOPNOTSUPP=95,kEAFNOSUPPORT=97,kEADDRINUSE=98,kEADDRNOTAVAIL=99,kENETDOWN=100,
+    kENETUNREACH=101,kENETRESET=102,kECONNABORTED=103,kECONNRESET=104,kENOBUFS=105,kEISCONN=106,kENOTCONN=107,kESHUTDOWN=108,kETIMEDOUT=110,
+    kECONNREFUSED=111,kEHOSTDOWN=112,kEHOSTUNREACH=113,kEALREADY=114,kEINPROGRESS=115};
 int64_t linux_error(DWORD error) {
     switch(error) {
     case ERROR_FILE_NOT_FOUND:case ERROR_PATH_NOT_FOUND:case ERROR_INVALID_DRIVE:case ERROR_BAD_NETPATH:case ERROR_BAD_PATHNAME:return kENOENT;
@@ -286,7 +298,7 @@ thread_local char t_name[16]="";
 // (file). Pages inside a reservation are committed with the requested protection, or only
 // reserved for PROT_NONE; munmap of part of a reservation decommits (Windows cannot release
 // part of a reservation), of all of it releases it.
-struct Region {size_t size;bool view;HANDLE section;};
+struct Region {size_t size;bool view;HANDLE section;uintptr_t view_base=0;};
 std::mutex g_memory_lock;std::map<uintptr_t,Region> g_regions;
 DWORD protection(int prot) {
     const bool r=prot&kPROT_READ,w=prot&kPROT_WRITE,x=prot&kPROT_EXEC;
@@ -325,11 +337,27 @@ bool fresh_pages(uintptr_t start,size_t size,int prot) {
 // Windows handles never exposed, names resolved through the guest mounts as libcore's and the
 // subset's (guest_system_mount.hpp). 0-2 are the standard streams (stdin reads end of file,
 // stdout and stderr go to the process's standard error, as with the subset).
+// Besides files and directories, a descriptor can be (net_io section below): one end of an
+// in-process byte channel (pipe2, AF_UNIX socketpair and connections, the netd DNS proxy), a
+// Winsock socket (AF_INET/AF_INET6), an eventfd counter, an epoll instance or a device
+// (/dev/null, /dev/zero, /dev/urandom).
+struct Channel;struct Counter;struct Epoll;struct UnixListener;struct LockOwner;
+enum class Kind : uint8_t {file,channel,socket,unix_socket,counter,epoll,device};
 struct File {
+    Kind kind=Kind::file;
     HANDLE handle=INVALID_HANDLE_VALUE;bool directory=false,pipe=false;int status=0;  // O_ACCMODE|O_APPEND|O_NONBLOCK
     std::string guest;std::mutex position;
     std::vector<std::pair<std::string,uint8_t>> listing;size_t next=0;bool listed=false;
-    ~File(){if(handle!=INVALID_HANDLE_VALUE)CloseHandle(handle);}
+    // Channel ends (pipes, AF_UNIX stream/seqpacket/datagram pairs and connections).
+    std::shared_ptr<Channel> channel;int side=0;
+    // Sockets: Winsock (always non-blocking underneath; blocking is emulated) or AF_UNIX.
+    SOCKET sock=INVALID_SOCKET;int family=0,type=0,protocol=0;bool bound=false;
+    int64_t rcv_timeout_ns=0,snd_timeout_ns=0;int reuseaddr=0,reuseport=0;
+    std::string unix_name,peer_name;std::shared_ptr<UnixListener> listener;
+    std::shared_ptr<Counter> counter;std::shared_ptr<Epoll> epoll;int device=0;
+    // Record locks: the file's identity, and this open file description's OFD locks.
+    std::string lock_id;std::unique_ptr<LockOwner> ofd;
+    ~File();
 };
 struct Slot {std::shared_ptr<File> file;bool cloexec=false;int standard=-1;};
 std::mutex g_files_lock;std::vector<Slot> g_fds;
@@ -449,6 +477,1235 @@ void sleep_ns(int64_t ns) {
     CloseHandle(timer);
 }
 
+// ------------------------------------------------------------------ readiness
+// Every in-process object (channel, counter, listener, lock) that changes state bumps one
+// process-wide generation and wakes the waiters; a waiter re-evaluates what it waits for.
+// Winsock sockets are waited for with WSAPoll (in slices of at most 5 ms when in-process
+// objects are waited for at the same time).
+std::mutex g_ready_lock;std::condition_variable g_ready_cv;uint64_t g_ready_gen=0;
+void notify_ready(){{std::lock_guard<std::mutex> guard(g_ready_lock);++g_ready_gen;}g_ready_cv.notify_all();}
+uint64_t ready_generation(){std::lock_guard<std::mutex> guard(g_ready_lock);return g_ready_gen;}
+// Waits until the generation moves past `seen` or the deadline (monotonic ns; <0: none) passes.
+// Returns false on timeout.
+bool wait_change(uint64_t seen,int64_t deadline_ns) {
+    std::unique_lock<std::mutex> lock(g_ready_lock);
+    while(g_ready_gen==seen) {
+        if(deadline_ns<0){g_ready_cv.wait_for(lock,std::chrono::seconds(1));continue;}
+        const int64_t left=deadline_ns-to_ns(monotonic());
+        if(left<=0)return false;
+        g_ready_cv.wait_for(lock,std::chrono::nanoseconds(std::min<int64_t>(left,1000000000)));
+    }
+    return true;
+}
+int64_t deadline_after(int64_t ns){return ns<0?-1:to_ns(monotonic())+ns;}
+int remaining_ms(int64_t deadline_ns,int cap) {
+    if(deadline_ns<0)return cap;
+    const int64_t left=deadline_ns-to_ns(monotonic());
+    if(left<=0)return 0;
+    return static_cast<int>(std::min<int64_t>((left+999999)/1000000,cap));
+}
+// Linux poll bits.
+constexpr uint32_t kPOLLIN=0x1,kPOLLPRI=0x2,kPOLLOUT=0x4,kPOLLERR=0x8,kPOLLHUP=0x10,kPOLLNVAL=0x20,kPOLLRDNORM=0x40,
+    kPOLLWRNORM=0x100,kPOLLRDHUP=0x2000;
+constexpr uint32_t kEPOLLET=1u<<31,kEPOLLONESHOT=1u<<30,kEPOLLEXCLUSIVE=1u<<28;
+
+// ------------------------------------------------------------------ channels
+// An in-process byte channel with two ends (side 0 and side 1). Side s reads queue[s] and writes
+// into queue[1-s]. Pipes (side 0 reads, side 1 writes, 64 KiB as Linux), AF_UNIX socket pairs and
+// connections (stream, or one message per entry for SOCK_DGRAM/SOCK_SEQPACKET), and the netd DNS
+// proxy (side 1 is served in process, see dns_service).
+struct Channel {
+    std::mutex lock;bool datagram=false;size_t capacity=65536;
+    std::deque<std::string> queue[2];size_t bytes[2]{};size_t head[2]{};  // head: bytes consumed of queue[s].front() (stream)
+    bool closed[2]{},shut_rd[2]{},shut_wr[2]{};
+    bool dns=false;  // side 1 is the in-process netd DNS proxy
+};
+void dns_service(Channel& c);
+bool channel_eof(const Channel& c,int s){return c.closed[1-s] || c.shut_wr[1-s] || c.shut_rd[s];}
+bool channel_broken(const Channel& c,int s){return c.closed[1-s] || c.shut_rd[1-s] || c.shut_wr[s];}
+uint32_t channel_readiness(Channel& c,int s,bool pipe,bool socket) {
+    std::lock_guard<std::mutex> guard(c.lock);
+    uint32_t m=0;
+    const bool readable=c.bytes[s]>0 || (c.datagram && !c.queue[s].empty());
+    if(pipe) {
+        if(s==0){if(readable)m|=kPOLLIN|kPOLLRDNORM;if(c.closed[1])m|=kPOLLHUP;}
+        else{if(c.closed[0])m|=kPOLLERR;else if(c.bytes[0]<c.capacity)m|=kPOLLOUT|kPOLLWRNORM;}
+        return m;
+    }
+    (void)socket;
+    // As Linux's unix_poll: a peer that is gone shuts both directions (POLLHUP); a read side shut
+    // reads end of file (POLLIN, POLLRDHUP); writable while the peer accepts data.
+    const bool rd_shut=c.shut_rd[s] || c.shut_wr[1-s] || c.closed[1-s];
+    const bool wr_shut=c.shut_wr[s] || c.shut_rd[1-s] || c.closed[1-s];
+    if(readable || rd_shut)m|=kPOLLIN|kPOLLRDNORM;
+    if(rd_shut)m|=kPOLLRDHUP;
+    if(rd_shut && wr_shut)m|=kPOLLHUP;
+    if(!c.closed[1-s] && c.bytes[1-s]<c.capacity)m|=kPOLLOUT|kPOLLWRNORM;
+    return m;
+}
+// Reads from side s. peek: leave the data. Returns bytes, 0 at end of file, -EAGAIN when empty.
+int64_t channel_read_once(Channel& c,int s,uint8_t* out,size_t n,bool peek,bool& truncated) {
+    std::lock_guard<std::mutex> guard(c.lock);
+    truncated=false;
+    if(c.datagram) {
+        if(c.queue[s].empty())return channel_eof(c,s)?0:-kEAGAIN;
+        const std::string& m=c.queue[s].front();const size_t k=std::min(n,m.size());
+        std::memcpy(out,m.data(),k);truncated=k<m.size();
+        if(!peek){c.bytes[s]-=m.size();c.queue[s].pop_front();}
+        return static_cast<int64_t>(k);
+    }
+    if(!c.bytes[s])return channel_eof(c,s)?0:-kEAGAIN;
+    size_t done=0;size_t head=c.head[s];
+    for(size_t i=0;i<c.queue[s].size() && done<n;++i) {
+        const std::string& chunk=c.queue[s][i];const size_t from=i==0?head:0;const size_t k=std::min(n-done,chunk.size()-from);
+        std::memcpy(out+done,chunk.data()+from,k);done+=k;
+    }
+    if(!peek) {
+        size_t left=done;
+        while(left) {
+            std::string& chunk=c.queue[s].front();const size_t k=std::min(left,chunk.size()-c.head[s]);
+            c.head[s]+=k;left-=k;if(c.head[s]==chunk.size()){c.queue[s].pop_front();c.head[s]=0;}
+        }
+        c.bytes[s]-=done;
+    }
+    return static_cast<int64_t>(done);
+}
+// Writes from side s. Returns bytes written (all, or what fits when non-blocking), -EAGAIN,
+// -EPIPE, -EMSGSIZE.
+int64_t channel_write(File& f,Channel& c,int s,const uint8_t* data,size_t n,bool nonblocking) {
+    size_t done=0;
+    for(;;) {
+        const uint64_t seen=ready_generation();
+        bool served=false;
+        {
+            std::lock_guard<std::mutex> guard(c.lock);
+            if(channel_broken(c,s))return done?static_cast<int64_t>(done):-kEPIPE;
+            const size_t space=c.bytes[1-s]<c.capacity?c.capacity-c.bytes[1-s]:0;
+            if(c.datagram) {
+                if(n>c.capacity)return -kEMSGSIZE;
+                if(space>=n || c.bytes[1-s]==0){c.queue[1-s].emplace_back(reinterpret_cast<const char*>(data),n);c.bytes[1-s]+=n;done=n;}
+            } else if(space>0) {
+                // Writes of at most PIPE_BUF bytes are atomic: all or (non-blocking) none.
+                const bool atomic=n-done<=4096;
+                if(!(atomic && space<n-done && f.pipe)) {
+                    const size_t k=std::min(space,n-done);
+                    c.queue[1-s].emplace_back(reinterpret_cast<const char*>(data+done),k);c.bytes[1-s]+=k;done+=k;
+                }
+            }
+            served=c.dns && s==0;
+        }
+        if(done)notify_ready();
+        if(served)dns_service(c);
+        if(done==n)return static_cast<int64_t>(n);
+        if(nonblocking)return done?static_cast<int64_t>(done):-kEAGAIN;
+        wait_change(seen,-1);
+    }
+}
+void channel_close(Channel& c,int s){{std::lock_guard<std::mutex> guard(c.lock);c.closed[s]=true;}notify_ready();}
+
+// ------------------------------------------------------------------ eventfd
+struct Counter {std::mutex lock;uint64_t value=0;bool semaphore=false;};
+constexpr uint64_t kCounterMax=0xfffffffffffffffeULL;
+uint32_t counter_readiness(Counter& c) {
+    std::lock_guard<std::mutex> guard(c.lock);uint32_t m=0;
+    if(c.value>0)m|=kPOLLIN|kPOLLRDNORM;
+    if(c.value<kCounterMax)m|=kPOLLOUT|kPOLLWRNORM;
+    return m;
+}
+int64_t counter_rw(File& f,uint8_t* buffer,size_t n,bool write) {
+    if(n<8)return -kEINVAL;
+    Counter& c=*f.counter;uint64_t v=0;
+    if(write){std::memcpy(&v,buffer,8);if(v==~0ULL)return -kEINVAL;}
+    for(;;) {
+        const uint64_t seen=ready_generation();
+        {
+            std::lock_guard<std::mutex> guard(c.lock);
+            if(write) {
+                if(kCounterMax-c.value>=v){c.value+=v;break;}
+            } else if(c.value>0) {
+                v=c.semaphore?1:c.value;c.value-=v;std::memcpy(buffer,&v,8);break;
+            }
+        }
+        if(f.status&kO_NONBLOCK)return -kEAGAIN;
+        wait_change(seen,-1);
+    }
+    notify_ready();return 8;
+}
+
+// ------------------------------------------------------------------ Winsock sockets
+// AF_INET and AF_INET6 sockets of the app's native code are Winsock sockets, kept non-blocking
+// underneath: a blocking call waits with WSAPoll (honouring SO_RCVTIMEO/SO_SNDTIMEO), so
+// O_NONBLOCK, MSG_DONTWAIT and blocking all behave as on Linux. Addresses, options and errors
+// are translated between Linux and Winsock values. The AppContainer decides what the network
+// allows: without the internetClient capability Windows refuses the connections and the DNS
+// queries, as for the Java path (owned_sockets.cpp).
+constexpr int kAF_UNIX=1,kAF_INET=2,kAF_INET6=10;
+constexpr int kSOCK_STREAM=1,kSOCK_DGRAM=2,kSOCK_SEQPACKET=5,kSOCK_NONBLOCK=0x800,kSOCK_CLOEXEC=0x80000;
+constexpr int kMSG_OOB=1,kMSG_PEEK=2,kMSG_DONTROUTE=4,kMSG_TRUNC=0x20,kMSG_DONTWAIT=0x40,kMSG_WAITALL=0x100,
+    kMSG_NOSIGNAL=0x4000;
+std::once_flag g_winsock_once;bool g_winsock=false;
+bool winsock(){std::call_once(g_winsock_once,[]{WSADATA d;g_winsock=WSAStartup(MAKEWORD(2,2),&d)==0;});return g_winsock;}
+int64_t wsa_errno(int e) {
+    switch(e) {
+    case WSAEWOULDBLOCK:return kEAGAIN;case WSAEINPROGRESS:return kEINPROGRESS;case WSAEALREADY:return kEALREADY;
+    case WSAENOTSOCK:return kENOTSOCK;case WSAEDESTADDRREQ:return kEDESTADDRREQ;case WSAEMSGSIZE:return kEMSGSIZE;
+    case WSAEPROTOTYPE:return kEPROTOTYPE;case WSAENOPROTOOPT:return kENOPROTOOPT;case WSAEPROTONOSUPPORT:return kEPROTONOSUPPORT;
+    case WSAESOCKTNOSUPPORT:return kESOCKTNOSUPPORT;case WSAEOPNOTSUPP:return kEOPNOTSUPP;case WSAEAFNOSUPPORT:case WSAEPFNOSUPPORT:return kEAFNOSUPPORT;
+    case WSAEADDRINUSE:return kEADDRINUSE;case WSAEADDRNOTAVAIL:return kEADDRNOTAVAIL;case WSAENETDOWN:return kENETDOWN;
+    case WSAENETUNREACH:return kENETUNREACH;case WSAENETRESET:return kENETRESET;case WSAECONNABORTED:return kECONNABORTED;
+    case WSAECONNRESET:return kECONNRESET;case WSAENOBUFS:return kENOBUFS;case WSAEISCONN:return kEISCONN;case WSAENOTCONN:return kENOTCONN;
+    case WSAESHUTDOWN:return kEPIPE;case WSAETIMEDOUT:return kETIMEDOUT;case WSAECONNREFUSED:return kECONNREFUSED;
+    case WSAEHOSTDOWN:return kEHOSTDOWN;case WSAEHOSTUNREACH:return kEHOSTUNREACH;case WSAEACCES:return kEACCES;
+    case WSAEFAULT:return kEFAULT;case WSAEINVAL:return kEINVAL;case WSAEMFILE:return kEMFILE;case WSAEINTR:return kEINTR;
+    case WSA_NOT_ENOUGH_MEMORY:return kENOMEM;
+    default:return kEIO;
+    }
+}
+// A Linux sockaddr (AF_INET or AF_INET6) as a Winsock one.
+int64_t to_win_address(const void* address,uint64_t length,sockaddr_storage& out,int& out_length) {
+    if(!address)return -kEFAULT;
+    if(length<2 || length>128)return -kEINVAL;
+    uint16_t family;std::memcpy(&family,address,2);
+    std::memset(&out,0,sizeof out);
+    if(family==kAF_INET) {
+        if(length<16)return -kEINVAL;
+        std::memcpy(&out,address,16);out.ss_family=AF_INET;out_length=sizeof(sockaddr_in);return 0;
+    }
+    if(family==kAF_INET6) {
+        if(length<24)return -kEINVAL;  // SIN6_LEN_RFC2133: no scope id
+        std::memcpy(&out,address,std::min<uint64_t>(length,28));out.ss_family=AF_INET6;out_length=sizeof(sockaddr_in6);return 0;
+    }
+    return -kEAFNOSUPPORT;
+}
+// A Winsock address as a Linux one into (address, *length): copied up to *length, which then
+// holds the full size (as the kernel does).
+void from_win_address(const sockaddr* a,int a_length,void* address,uint32_t* length) {
+    uint8_t buffer[28]{};size_t size=0;
+    if(a && a->sa_family==AF_INET && a_length>=static_cast<int>(sizeof(sockaddr_in))){std::memcpy(buffer,a,16);const uint16_t f=kAF_INET;std::memcpy(buffer,&f,2);size=16;}
+    else if(a && a->sa_family==AF_INET6 && a_length>=static_cast<int>(sizeof(sockaddr_in6))){std::memcpy(buffer,a,28);const uint16_t f=kAF_INET6;std::memcpy(buffer,&f,2);size=28;}
+    else {const uint16_t f=0;std::memcpy(buffer,&f,2);size=2;}
+    if(length) {
+        if(address)std::memcpy(address,buffer,std::min<size_t>(*length,size));
+        *length=static_cast<uint32_t>(size);
+    }
+}
+// Waits until the socket reports one of `events` (Winsock POLL bits), an error or hang-up, or the
+// deadline. Returns the Winsock revents, 0 on timeout.
+short wait_socket(SOCKET s,short events,int64_t deadline_ns) {
+    for(;;) {
+        WSAPOLLFD p{};p.fd=s;p.events=events;
+        const int ms=remaining_ms(deadline_ns,1000);
+        const int r=WSAPoll(&p,1,ms);
+        if(r>0)return p.revents;
+        if(r<0)return POLLERR;
+        if(deadline_ns>=0 && remaining_ms(deadline_ns,1)==0)return 0;
+    }
+}
+int64_t socket_deadline(const File& f,bool send){const int64_t t=send?f.snd_timeout_ns:f.rcv_timeout_ns;return t>0?deadline_after(t):-1;}
+int win_msg_flags(int flags){return (flags&kMSG_OOB?MSG_OOB:0)|(flags&kMSG_PEEK?MSG_PEEK:0)|(flags&kMSG_DONTROUTE?MSG_DONTROUTE:0);}
+struct IoVecL {void* base;size_t length;};
+struct LinuxMsghdr {void* name;uint32_t namelen;uint32_t pad0;IoVecL* iov;uint64_t iovlen;void* control;uint64_t controllen;int32_t flags;int32_t pad1;};
+// Receives into iov from a Winsock socket. from/from_length: the sender (datagrams).
+int64_t socket_recv(File& f,const IoVecL* iov,size_t count,int flags,void* from,uint32_t* from_length,int* out_flags) {
+    if(out_flags)*out_flags=0;
+    std::vector<WSABUF> buffers;size_t total=0;
+    for(size_t i=0;i<count;++i){if(!iov[i].length)continue;WSABUF b;b.buf=static_cast<char*>(iov[i].base);b.len=static_cast<ULONG>(std::min<size_t>(iov[i].length,0x7ffff000));buffers.push_back(b);total+=b.len;}
+    const bool nonblocking=(f.status&kO_NONBLOCK) || (flags&kMSG_DONTWAIT);
+    const int64_t deadline=socket_deadline(f,false);
+    if((flags&kMSG_WAITALL) && f.type==kSOCK_STREAM && !(flags&kMSG_PEEK) && buffers.size()==1) {
+        // MSG_WAITALL: until the whole buffer is filled, end of stream or an error.
+        size_t got=0;
+        while(got<total) {
+            WSABUF b{static_cast<ULONG>(total-got),buffers[0].buf+got};DWORD n=0,wf=static_cast<DWORD>(win_msg_flags(flags));
+            if(WSARecv(f.sock,&b,1,&n,&wf,nullptr,nullptr)==0){if(n==0)break;got+=n;continue;}
+            const int e=WSAGetLastError();
+            if(e!=WSAEWOULDBLOCK)return got?static_cast<int64_t>(got):-wsa_errno(e);
+            if(nonblocking)return got?static_cast<int64_t>(got):-kEAGAIN;
+            if(!(wait_socket(f.sock,POLLRDNORM,deadline)))return got?static_cast<int64_t>(got):-kEAGAIN;
+        }
+        return static_cast<int64_t>(got);
+    }
+    WSABUF none{0,nullptr};
+    for(;;) {
+        DWORD n=0,wf=static_cast<DWORD>(win_msg_flags(flags));sockaddr_storage a{};int a_length=sizeof a;
+        const int r=from?WSARecvFrom(f.sock,buffers.empty()?&none:buffers.data(),buffers.empty()?1:static_cast<DWORD>(buffers.size()),&n,&wf,reinterpret_cast<sockaddr*>(&a),&a_length,nullptr,nullptr)
+                        :WSARecv(f.sock,buffers.empty()?&none:buffers.data(),buffers.empty()?1:static_cast<DWORD>(buffers.size()),&n,&wf,nullptr,nullptr);
+        if(r==0) {
+            if(from && from_length){if(f.type==kSOCK_STREAM)*from_length=0;else from_win_address(reinterpret_cast<sockaddr*>(&a),a_length,from,from_length);}
+            return n;
+        }
+        const int e=WSAGetLastError();
+        if(e==WSAEMSGSIZE) {  // a datagram larger than the buffer: Linux returns the truncated part (MSG_TRUNC)
+            if(out_flags)*out_flags|=kMSG_TRUNC;
+            if(from && from_length)from_win_address(reinterpret_cast<sockaddr*>(&a),a_length,from,from_length);
+            return static_cast<int64_t>(total);
+        }
+        if(e==WSAECONNRESET && f.type==kSOCK_DGRAM)return -kECONNREFUSED;  // an ICMP port unreachable, as Linux reports it
+        if(e!=WSAEWOULDBLOCK)return -wsa_errno(e);
+        if(nonblocking)return -kEAGAIN;
+        if(!wait_socket(f.sock,POLLRDNORM,deadline))return -kEAGAIN;
+    }
+}
+int64_t socket_send(File& f,const IoVecL* iov,size_t count,int flags,const void* to,uint64_t to_length) {
+    std::vector<WSABUF> buffers;
+    for(size_t i=0;i<count;++i){if(!iov[i].length)continue;WSABUF b;b.buf=static_cast<char*>(iov[i].base);b.len=static_cast<ULONG>(std::min<size_t>(iov[i].length,0x7ffff000));buffers.push_back(b);}
+    sockaddr_storage a{};int a_length=0;
+    if(to && f.type!=kSOCK_STREAM){if(int64_t r=to_win_address(to,to_length,a,a_length))return r;}
+    const bool nonblocking=(f.status&kO_NONBLOCK) || (flags&kMSG_DONTWAIT);
+    const int64_t deadline=socket_deadline(f,true);
+    WSABUF none{0,nullptr};
+    for(;;) {
+        DWORD n=0;
+        const int r=a_length?WSASendTo(f.sock,buffers.empty()?&none:buffers.data(),buffers.empty()?1:static_cast<DWORD>(buffers.size()),&n,static_cast<DWORD>(win_msg_flags(flags)),reinterpret_cast<sockaddr*>(&a),a_length,nullptr,nullptr)
+                            :WSASend(f.sock,buffers.empty()?&none:buffers.data(),buffers.empty()?1:static_cast<DWORD>(buffers.size()),&n,static_cast<DWORD>(win_msg_flags(flags)),nullptr,nullptr);
+        if(r==0)return n;
+        const int e=WSAGetLastError();
+        if(e!=WSAEWOULDBLOCK)return -wsa_errno(e);
+        if(nonblocking)return -kEAGAIN;
+        if(!wait_socket(f.sock,POLLWRNORM,deadline))return -kEAGAIN;
+    }
+}
+// Readiness of a Winsock socket from WSAPoll's revents, in Linux bits.
+uint32_t socket_bits(const File& f,short revents,uint32_t want) {
+    uint32_t m=0;
+    if(revents&(POLLRDNORM|POLLRDBAND))m|=kPOLLIN|kPOLLRDNORM;
+    if(revents&POLLWRNORM)m|=kPOLLOUT|kPOLLWRNORM;
+    if(revents&POLLERR)m|=kPOLLERR;
+    if(revents&POLLHUP)m|=kPOLLHUP|kPOLLIN|kPOLLRDNORM;
+    if(revents&POLLNVAL)m|=kPOLLNVAL;
+    // POLLRDHUP: the peer ended its stream (a zero-length peek).
+    if((want&kPOLLRDHUP) && (m&kPOLLIN) && f.type==kSOCK_STREAM) {
+        char b;WSABUF wb{1,&b};DWORD n=0,flags=MSG_PEEK;
+        if(WSARecv(f.sock,&wb,1,&n,&flags,nullptr,nullptr)==0 && n==0)m|=kPOLLRDHUP;
+    }
+    return m;
+}
+
+// ------------------------------------------------------------------ AF_UNIX
+// AF_UNIX sockets live in the process (Windows' AF_UNIX has other semantics and no AppContainer
+// path namespace for apps): socketpair, and bind/listen/connect/accept over names registered in
+// the process (abstract names and paths; no socket file is created). connect to
+// /dev/socket/dnsproxyd reaches the in-process netd DNS proxy.
+struct UnixListener {std::mutex lock;std::deque<std::shared_ptr<File>> pending;int backlog=128;bool closed=false;std::string name;};
+std::mutex g_unix_lock;std::map<std::string,std::weak_ptr<UnixListener>> g_unix_names;
+// A sockaddr_un as a registry name: "@name" for abstract names, the path otherwise.
+int64_t unix_name(const void* address,uint64_t length,std::string& name) {
+    if(!address)return -kEFAULT;
+    if(length<=2 || length>110)return -kEINVAL;
+    const char* path=static_cast<const char*>(address)+2;const size_t n=static_cast<size_t>(length-2);
+    if(path[0]==0){name="@"+std::string(path+1,n-1);return 0;}
+    name.assign(path,strnlen(path,n));
+    return name.empty()?-kEINVAL:0;
+}
+std::shared_ptr<File> new_unix_end(int type,int status) {
+    auto f=std::make_shared<File>();f->kind=Kind::unix_socket;f->family=kAF_UNIX;f->type=type;f->status=kO_RDWR|status;return f;
+}
+std::shared_ptr<Channel> new_channel(int type) {
+    auto c=std::make_shared<Channel>();c->datagram=type!=kSOCK_STREAM;c->capacity=212992;return c;  // net.core.wmem_default
+}
+
+// ------------------------------------------------------------------ the netd DNS proxy
+// On Android, bionic's getaddrinfo, gethostbyname and gethostbyaddr ask netd through
+// /dev/socket/dnsproxyd (libnetd_client.so's dnsOpenProxy); netd resolves for the app's network.
+// Here the host plays netd's part, in process: the loader gives libc a libnetd_client.so whose
+// dnsOpenProxy connects to this service (app_native.cpp), and each query is answered with
+// Windows' resolver (GetAddrInfoW, GetNameInfoW): the same resolver, hosts file and policy as the
+// Java path's InetAddress (owned_sockets.cpp), and the same AppContainer rule (without
+// internetClient Windows fails the query, and the app gets EAI_NODATA, as from netd without the
+// INTERNET permission). The protocol is netd's DnsProxyListener: the command line, NUL-ended;
+// the answer "222" + NUL then the records, or another code + NUL and 4 bytes on failure.
+void put_be32(std::string& out,uint32_t v){const char b[4]={static_cast<char>(v>>24),static_cast<char>(v>>16),static_cast<char>(v>>8),static_cast<char>(v)};out.append(b,4);}
+std::wstring wide(const std::string& s) {
+    const int n=MultiByteToWideChar(CP_UTF8,0,s.c_str(),-1,nullptr,0);if(n<=0)return {};
+    std::wstring w(static_cast<size_t>(n),L'\0');MultiByteToWideChar(CP_UTF8,0,s.c_str(),-1,w.data(),n);w.resize(static_cast<size_t>(n)-1);return w;
+}
+std::string narrow(const wchar_t* w) {
+    const int n=WideCharToMultiByte(CP_UTF8,0,w,-1,nullptr,0,nullptr,nullptr);if(n<=0)return {};
+    std::string s(static_cast<size_t>(n),'\0');WideCharToMultiByte(CP_UTF8,0,w,-1,s.data(),n,nullptr,nullptr);s.resize(static_cast<size_t>(n)-1);return s;
+}
+std::atomic<uint32_t> g_dns_queries{0};
+std::string dns_failure(){std::string r("401",4);put_be32(r,4);r.append(4,'\0');return r;}  // DnsProxyOperationFailed
+std::string dns_answer(const std::string& command) {
+    std::vector<std::string> word;size_t at=0;
+    while(at<command.size()){const size_t sp=command.find(' ',at);word.push_back(command.substr(at,sp==std::string::npos?std::string::npos:sp-at));if(sp==std::string::npos)break;at=sp+1;}
+    if(word.empty())return dns_failure();
+    const uint32_t n=++g_dns_queries;
+    if(!winsock())return dns_failure();
+    if(word[0]=="getaddrinfo" && word.size()==8) {
+        ADDRINFOW hints{};const int flags=std::atoi(word[3].c_str()),family=std::atoi(word[4].c_str());
+        hints.ai_flags=flags==-1?0:flags;hints.ai_family=family==kAF_INET?AF_INET:family==kAF_INET6?AF_INET6:AF_UNSPEC;
+        hints.ai_socktype=std::atoi(word[5].c_str())==-1?0:std::atoi(word[5].c_str());hints.ai_protocol=std::atoi(word[6].c_str())==-1?0:std::atoi(word[6].c_str());
+        const std::wstring host=wide(word[1]),service=wide(word[2]);
+        ADDRINFOW* result=nullptr;
+        const int r=GetAddrInfoW(word[1]=="^"?nullptr:host.c_str(),word[2]=="^"?nullptr:service.c_str(),&hints,&result);
+        if(n<=16)logf("ANDRODOS_BIONIC_DNS getaddrinfo family=%d result=%s",family,r==0?"answered":"failed");
+        if(r!=0)return dns_failure();
+        std::string out("222",4);
+        for(ADDRINFOW* a=result;a;a=a->ai_next) {
+            if(a->ai_family!=AF_INET && a->ai_family!=AF_INET6)continue;
+            uint8_t address[28];uint32_t length=sizeof address;from_win_address(a->ai_addr,static_cast<int>(a->ai_addrlen),address,&length);
+            put_be32(out,1);put_be32(out,static_cast<uint32_t>(a->ai_flags));put_be32(out,a->ai_family==AF_INET?kAF_INET:kAF_INET6);
+            put_be32(out,static_cast<uint32_t>(a->ai_socktype));put_be32(out,static_cast<uint32_t>(a->ai_protocol));put_be32(out,length);
+            out.append(reinterpret_cast<const char*>(address),length);
+            if(a->ai_canonname){const std::string name=narrow(a->ai_canonname);put_be32(out,static_cast<uint32_t>(name.size()+1));out.append(name.c_str(),name.size()+1);}
+            else put_be32(out,0);
+        }
+        put_be32(out,0);FreeAddrInfoW(result);return out;
+    }
+    // gethostbyname NETID NAME AF; gethostbyaddr ADDRESS LENGTH AF NETID: a hostent.
+    auto hostent=[](const std::string& name,int af,const std::vector<std::string>& addresses) {
+        std::string out("222",4);put_be32(out,static_cast<uint32_t>(name.size()+1));out.append(name.c_str(),name.size()+1);
+        put_be32(out,0);  // no aliases
+        put_be32(out,static_cast<uint32_t>(af));put_be32(out,af==kAF_INET?4:16);
+        for(const auto& a:addresses){put_be32(out,static_cast<uint32_t>(a.size()));out+=a;}
+        put_be32(out,0);return out;
+    };
+    if(word[0]=="gethostbyname" && word.size()==4) {
+        const int af=std::atoi(word[3].c_str());if(af!=kAF_INET && af!=kAF_INET6)return dns_failure();
+        ADDRINFOW hints{};hints.ai_family=af==kAF_INET?AF_INET:AF_INET6;hints.ai_flags=AI_CANONNAME;hints.ai_socktype=SOCK_STREAM;
+        ADDRINFOW* result=nullptr;const std::wstring host=wide(word[2]);
+        const int r=GetAddrInfoW(host.c_str(),nullptr,&hints,&result);
+        if(n<=16)logf("ANDRODOS_BIONIC_DNS gethostbyname af=%d result=%s",af,r==0?"answered":"failed");
+        if(r!=0)return dns_failure();
+        std::vector<std::string> addresses;std::string canonical=word[2];
+        for(ADDRINFOW* a=result;a;a=a->ai_next) {
+            if(a->ai_canonname && canonical==word[2])canonical=narrow(a->ai_canonname);
+            if(a->ai_family==AF_INET)addresses.emplace_back(reinterpret_cast<const char*>(&reinterpret_cast<sockaddr_in*>(a->ai_addr)->sin_addr),4);
+            else if(a->ai_family==AF_INET6)addresses.emplace_back(reinterpret_cast<const char*>(&reinterpret_cast<sockaddr_in6*>(a->ai_addr)->sin6_addr),16);
+        }
+        FreeAddrInfoW(result);
+        if(addresses.empty())return dns_failure();
+        return hostent(canonical,af,addresses);
+    }
+    if(word[0]=="gethostbyaddr" && word.size()==5) {
+        const int af=std::atoi(word[3].c_str());sockaddr_storage a{};int length=0;std::string raw;
+        if(af==kAF_INET){auto* v=reinterpret_cast<sockaddr_in*>(&a);v->sin_family=AF_INET;if(InetPtonA(AF_INET,word[1].c_str(),&v->sin_addr)!=1)return dns_failure();length=sizeof(sockaddr_in);raw.assign(reinterpret_cast<char*>(&v->sin_addr),4);}
+        else if(af==kAF_INET6){auto* v=reinterpret_cast<sockaddr_in6*>(&a);v->sin6_family=AF_INET6;if(InetPtonA(AF_INET6,word[1].c_str(),&v->sin6_addr)!=1)return dns_failure();length=sizeof(sockaddr_in6);raw.assign(reinterpret_cast<char*>(&v->sin6_addr),16);}
+        else return dns_failure();
+        wchar_t host[1025];
+        const int r=GetNameInfoW(reinterpret_cast<sockaddr*>(&a),length,host,1025,nullptr,0,NI_NAMEREQD);
+        if(n<=16)logf("ANDRODOS_BIONIC_DNS gethostbyaddr af=%d result=%s",af,r==0?"answered":"failed");
+        if(r!=0)return dns_failure();
+        return hostent(narrow(host),af,{raw});
+    }
+    logf("ANDRODOS_BIONIC_DNS unsupported proxy command %s (answered as a failure)",word[0].c_str());
+    std::string r("500",4);put_be32(r,4);r.append(4,'\0');return r;
+}
+// Called after the client (side 0) wrote: once a whole command (NUL-ended) is there, answer it,
+// then end the connection as netd does.
+void dns_service(Channel& c) {
+    std::string command;
+    {
+        std::lock_guard<std::mutex> guard(c.lock);
+        if(c.closed[1])return;
+        std::string all;
+        for(size_t i=0;i<c.queue[1].size();++i)all.append(c.queue[1][i],i==0?c.head[1]:0,std::string::npos);
+        const size_t end=all.find('\0');
+        if(end==std::string::npos)return;
+        command=all.substr(0,end);c.queue[1].clear();c.bytes[1]=0;c.head[1]=0;
+    }
+    const std::string answer=dns_answer(command);
+    {std::lock_guard<std::mutex> guard(c.lock);c.queue[0].push_back(answer);c.bytes[0]+=answer.size();c.closed[1]=true;}
+    notify_ready();
+}
+// libnetd_client.so's dnsOpenProxy (the netd client the loader gives libc): a descriptor
+// connected to the proxy, or -1 with errno as netd's client sets it.
+int64_t open_dns_proxy() {
+    auto f=new_unix_end(kSOCK_STREAM,0);f->channel=new_channel(kSOCK_STREAM);f->channel->dns=true;f->side=0;
+    return install(f,true,0);
+}
+
+// ------------------------------------------------------------------ epoll
+struct Interest {int fd;std::weak_ptr<File> file;uint32_t events;uint64_t data;bool disabled=false;uint32_t last=0;uint64_t last_drained=0;};
+struct Epoll {std::mutex lock;std::map<int,Interest> interests;};
+
+// ------------------------------------------------------------------ record locks
+// fcntl F_SETLK/F_SETLKW/F_GETLK (POSIX locks: owned by the process, released when any of its
+// descriptors of the file is closed) and F_OFD_* (owned by the open file description). Linux
+// semantics are kept in process (each owner's locks as non-overlapping ranges, merged and split
+// as the kernel does); each owner holds the same ranges as Windows byte-range locks
+// (LockFileEx) on its own handle of the file, so owners exclude each other, in this process
+// and across processes, through Windows. Windows locks are mandatory: they are placed at
+// 2^62 + the Linux offset, where no data is read or written, so the app's own I/O is never
+// refused because of a lock (Linux locks are advisory).
+constexpr uint64_t kLockBase=1ULL<<62,kLockEnd=~0ULL;
+struct LockRange {uint64_t start,end;int type;};  // [start, end), type 0 read, 1 write
+struct LockOwner {HANDLE handle=INVALID_HANDLE_VALUE;bool posix=false;std::string id;std::vector<LockRange> ranges;};
+std::mutex g_lock_mutex;std::condition_variable g_lock_cv;
+std::map<std::string,std::unique_ptr<LockOwner>> g_posix_locks;          // by file identity
+std::multimap<std::string,LockOwner*> g_lock_owners;                       // every owner, by file identity
+bool win_range(uint64_t start,uint64_t end,OVERLAPPED& o,DWORD& low,DWORD& high) {
+    if(start>=kLockBase-1)return false;
+    const uint64_t e=std::min<uint64_t>(end,kLockBase-1);const uint64_t at=kLockBase+start,length=e-start;
+    std::memset(&o,0,sizeof o);o.Offset=static_cast<DWORD>(at);o.OffsetHigh=static_cast<DWORD>(at>>32);
+    low=static_cast<DWORD>(length);high=static_cast<DWORD>(length>>32);return length>0;
+}
+bool win_lock(HANDLE h,const LockRange& r) {
+    OVERLAPPED o;DWORD low,high;if(!win_range(r.start,r.end,o,low,high))return true;
+    return LockFileEx(h,(r.type?LOCKFILE_EXCLUSIVE_LOCK:0)|LOCKFILE_FAIL_IMMEDIATELY,0,low,high,&o)!=0;
+}
+void win_unlock(HANDLE h,const LockRange& r) {
+    OVERLAPPED o;DWORD low,high;if(!win_range(r.start,r.end,o,low,high))return;
+    UnlockFileEx(h,0,low,high,&o);
+}
+// The owner's ranges with [start, end) set to `type` (-1: unlocked), merged as Linux does.
+std::vector<LockRange> lock_result(const std::vector<LockRange>& old,uint64_t start,uint64_t end,int type) {
+    std::vector<LockRange> out;
+    for(const auto& r:old) {
+        if(r.end<=start || r.start>=end){out.push_back(r);continue;}
+        if(r.start<start)out.push_back({r.start,start,r.type});
+        if(r.end>end)out.push_back({end,r.end,r.type});
+    }
+    if(type>=0)out.push_back({start,end,type});
+    std::sort(out.begin(),out.end(),[](const LockRange& a,const LockRange& b){return a.start<b.start;});
+    std::vector<LockRange> merged;
+    for(const auto& r:out){if(!merged.empty() && merged.back().end==r.start && merged.back().type==r.type)merged.back().end=r.end;else merged.push_back(r);}
+    return merged;
+}
+bool same_range(const LockRange& a,const LockRange& b){return a.start==b.start && a.end==b.end && a.type==b.type;}
+// Applies a request to an owner (g_lock_mutex held): -EAGAIN if another owner holds a conflicting lock.
+int64_t lock_apply(LockOwner& owner,uint64_t start,uint64_t end,int type) {
+    const std::vector<LockRange> next=lock_result(owner.ranges,start,end,type);
+    std::vector<LockRange> removed,added;
+    for(const auto& r:owner.ranges)if(std::none_of(next.begin(),next.end(),[&](const LockRange& n){return same_range(n,r);}))removed.push_back(r);
+    for(const auto& r:next)if(std::none_of(owner.ranges.begin(),owner.ranges.end(),[&](const LockRange& o){return same_range(o,r);}))added.push_back(r);
+    for(const auto& r:removed)win_unlock(owner.handle,r);
+    for(size_t i=0;i<added.size();++i) {
+        if(win_lock(owner.handle,added[i]))continue;
+        for(size_t j=0;j<i;++j)win_unlock(owner.handle,added[j]);
+        bool kept=true;for(const auto& r:removed)kept&=win_lock(owner.handle,r);
+        if(!kept)logf("ANDRODOS_BIONIC_LOCK a lock was lost while a conflicting request was refused (another process took the range)");
+        return -kEAGAIN;
+    }
+    owner.ranges=next;
+    if(!removed.empty())g_lock_cv.notify_all();
+    return 0;
+}
+void release_owner(LockOwner& owner) {
+    for(const auto& r:owner.ranges)win_unlock(owner.handle,r);
+    owner.ranges.clear();
+    if(owner.handle!=INVALID_HANDLE_VALUE){CloseHandle(owner.handle);owner.handle=INVALID_HANDLE_VALUE;}
+    g_lock_cv.notify_all();
+}
+void forget_owner(LockOwner* owner) {
+    for(auto it=g_lock_owners.begin();it!=g_lock_owners.end();)if(it->second==owner)it=g_lock_owners.erase(it);else ++it;
+}
+// Closing any descriptor of a file releases the process's POSIX locks on it.
+void release_posix_locks(File& f) {
+    if(f.lock_id.empty())return;
+    std::lock_guard<std::mutex> guard(g_lock_mutex);
+    auto it=g_posix_locks.find(f.lock_id);if(it==g_posix_locks.end())return;
+    release_owner(*it->second);forget_owner(it->second.get());g_posix_locks.erase(it);
+}
+struct LinuxFlock {int16_t type,whence;int32_t pad0;int64_t start,len;int32_t pid,pad1;};
+static_assert(sizeof(LinuxFlock)==32,"struct flock (x86_64)");
+constexpr int16_t kF_RDLCK=0,kF_WRLCK=1,kF_UNLCK=2;
+int64_t do_lock(int64_t fd,int64_t cmd,LinuxFlock* l);
+
+File::~File() {
+    if(channel)channel_close(*channel,side);
+    if(sock!=INVALID_SOCKET)closesocket(sock);
+    if(listener) {
+        std::deque<std::shared_ptr<File>> pending;
+        {std::lock_guard<std::mutex> guard(listener->lock);listener->closed=true;pending.swap(listener->pending);}
+        {std::lock_guard<std::mutex> guard(g_unix_lock);auto it=g_unix_names.find(listener->name);if(it!=g_unix_names.end() && it->second.lock()==listener)g_unix_names.erase(it);}
+        pending.clear();notify_ready();
+    }
+    if(ofd){std::lock_guard<std::mutex> guard(g_lock_mutex);release_owner(*ofd);forget_owner(ofd.get());}
+    if(handle!=INVALID_HANDLE_VALUE)CloseHandle(handle);
+}
+
+// ------------------------------------------------------------------ poll, select, epoll
+struct LinuxTimeval {int64_t sec,usec;};
+// One readiness engine for every descriptor kind: in-process objects are evaluated directly,
+// Winsock sockets with WSAPoll; a blocked caller sleeps on the readiness generation, or in
+// WSAPoll when sockets are involved (5 ms slices when in-process objects are waited for too).
+void broken_pipe(int64_t nr,bool nosignal);
+uint32_t epoll_ready_bits(Epoll& e);
+uint32_t file_bits(File& f) {
+    switch(f.kind) {
+    case Kind::channel:return channel_readiness(*f.channel,f.side,true,false);
+    case Kind::unix_socket:
+        if(f.channel)return channel_readiness(*f.channel,f.side,false,true);
+        if(f.listener){std::lock_guard<std::mutex> guard(f.listener->lock);return f.listener->pending.empty()?0:kPOLLIN|kPOLLRDNORM;}
+        return kPOLLOUT|kPOLLWRNORM;
+    case Kind::counter:return counter_readiness(*f.counter);
+    case Kind::epoll:return epoll_ready_bits(*f.epoll);
+    default:return kPOLLIN|kPOLLOUT|kPOLLRDNORM|kPOLLWRNORM;  // files, directories, devices: always ready (DEFAULT_POLLMASK)
+    }
+}
+struct PollItem {int fd;uint32_t want;Slot slot;uint32_t got=0;};
+struct PollRound {std::vector<WSAPOLLFD> sockets;std::vector<size_t> which;bool inprocess=false;};
+// Evaluates every item once (no waiting): the number with events.
+int64_t poll_evaluate(std::vector<PollItem>& items,PollRound& round) {
+    round=PollRound{};int64_t ready=0;
+    for(size_t i=0;i<items.size();++i) {
+        auto& it=items[i];it.got=0;
+        if(it.fd<0)continue;
+        if(!valid(it.slot)){it.got=kPOLLNVAL;++ready;continue;}
+        const uint32_t mask=it.want|kPOLLERR|kPOLLHUP;
+        if(it.slot.standard>=0){it.got=(it.slot.standard==0?kPOLLIN|kPOLLRDNORM:kPOLLOUT|kPOLLWRNORM)&mask;if(it.got)++ready;continue;}
+        File& f=*it.slot.file;
+        if(f.kind==Kind::socket){WSAPOLLFD p{};p.fd=f.sock;p.events=POLLRDNORM|POLLWRNORM;round.sockets.push_back(p);round.which.push_back(i);continue;}
+        round.inprocess=true;
+        it.got=file_bits(f)&mask;if(it.got)++ready;
+    }
+    if(!round.sockets.empty() && WSAPoll(round.sockets.data(),static_cast<ULONG>(round.sockets.size()),0)>0)
+        for(size_t k=0;k<round.sockets.size();++k) {
+            auto& it=items[round.which[k]];
+            it.got=socket_bits(*it.slot.file,round.sockets[k].revents,it.want)&(it.want|kPOLLERR|kPOLLHUP|kPOLLNVAL);
+            if(it.got)++ready;
+        }
+    return ready;
+}
+// Sleeps until something may have changed or the deadline passed. False: the deadline passed.
+bool poll_block(PollRound& round,uint64_t seen,int64_t deadline) {
+    if(deadline>=0 && to_ns(monotonic())>=deadline)return false;
+    if(!round.sockets.empty()) {
+        const int ms=round.inprocess?std::min(5,remaining_ms(deadline,5)):remaining_ms(deadline,1000);
+        for(auto& p:round.sockets)p.revents=0;
+        WSAPoll(round.sockets.data(),static_cast<ULONG>(round.sockets.size()),ms);
+        return true;
+    }
+    return wait_change(seen,deadline) || true;
+}
+int64_t poll_wait(std::vector<PollItem>& items,int64_t timeout_ns) {
+    const int64_t deadline=deadline_after(timeout_ns);
+    for(;;) {
+        const uint64_t seen=ready_generation();PollRound round;
+        const int64_t ready=poll_evaluate(items,round);
+        if(ready || timeout_ns==0)return ready;
+        if(deadline>=0 && to_ns(monotonic())>=deadline)return 0;
+        poll_block(round,seen,deadline);
+    }
+}
+struct LinuxPollfd {int32_t fd;int16_t events,revents;};
+int64_t timeout_of(const LinuxTimespec* t) {
+    if(!t)return -1;
+    if(t->sec<0 || t->nsec<0 || t->nsec>=1000000000)return -kEINVAL-1000000;  // marker, checked by callers
+    return to_ns(*t);
+}
+// A temporary signal mask for the call (ppoll, pselect6, epoll_pwait).
+struct MaskScope {
+    uint64_t saved;bool active;
+    MaskScope(const uint64_t* mask):saved(t_sigmask),active(mask!=nullptr){if(active)t_sigmask=*mask&~((1ull<<8)|(1ull<<18));}
+    ~MaskScope(){if(active)t_sigmask=saved;}
+};
+int64_t do_ppoll(LinuxPollfd* fds,uint64_t count,const LinuxTimespec* timeout,const uint64_t* mask) {
+    if(count>kMaxFds)return -kEINVAL;
+    if(count && !fds)return -kEFAULT;
+    const int64_t ns=timeout_of(timeout);if(ns==-kEINVAL-1000000)return -kEINVAL;
+    std::vector<PollItem> items(count);
+    for(uint64_t i=0;i<count;++i){items[i].fd=fds[i].fd;items[i].want=static_cast<uint16_t>(fds[i].events);if(fds[i].fd>=0)items[i].slot=slot_of(fds[i].fd);}
+    MaskScope scope(mask);
+    const int64_t n=poll_wait(items,ns);
+    for(uint64_t i=0;i<count;++i)fds[i].revents=static_cast<int16_t>(items[i].got);
+    return n;
+}
+int64_t do_pselect(int64_t nfds,uint64_t* rd,uint64_t* wr,uint64_t* ex,const LinuxTimespec* timeout,const uint64_t* mask) {
+    if(nfds<0 || nfds>1024*1024)return -kEINVAL;
+    const int64_t ns=timeout_of(timeout);if(ns==-kEINVAL-1000000)return -kEINVAL;
+    auto bit=[](const uint64_t* set,int64_t fd){return set && (set[fd/64]>>(fd%64)&1);};
+    std::vector<PollItem> items;
+    for(int64_t fd=0;fd<nfds;++fd) {
+        const uint32_t want=(bit(rd,fd)?kPOLLIN|kPOLLRDNORM:0)|(bit(wr,fd)?kPOLLOUT|kPOLLWRNORM:0)|(bit(ex,fd)?kPOLLPRI:0);
+        if(!want)continue;
+        PollItem it;it.fd=static_cast<int>(fd);it.want=want;it.slot=slot_of(fd);
+        if(!valid(it.slot))return -kEBADF;
+        items.push_back(it);
+    }
+    MaskScope scope(mask);
+    poll_wait(items,ns);
+    for(uint64_t* set:{rd,wr,ex})if(set)std::memset(set,0,static_cast<size_t>((nfds+63)/64)*8);
+    int64_t count=0;
+    for(const auto& it:items) {
+        // As Linux's select: errors and hang-ups make a descriptor readable and writable.
+        const bool r=(it.want&kPOLLIN) && (it.got&(kPOLLIN|kPOLLHUP|kPOLLERR));
+        const bool w=(it.want&kPOLLOUT) && (it.got&(kPOLLOUT|kPOLLERR));
+        const bool x=(it.want&kPOLLPRI) && (it.got&kPOLLPRI);
+        if(r){rd[it.fd/64]|=1ull<<(it.fd%64);++count;}
+        if(w){wr[it.fd/64]|=1ull<<(it.fd%64);++count;}
+        if(x){ex[it.fd/64]|=1ull<<(it.fd%64);++count;}
+    }
+    return count;
+}
+struct LinuxEpollEvent {uint32_t events;uint64_t data;} __attribute__((packed));
+static_assert(sizeof(LinuxEpollEvent)==12,"struct epoll_event (x86_64, packed)");
+int64_t do_epoll_create(int64_t flags) {
+    if(flags&~kO_CLOEXEC)return -kEINVAL;
+    auto f=std::make_shared<File>();f->kind=Kind::epoll;f->status=kO_RDWR;f->epoll=std::make_shared<Epoll>();
+    return install(f,flags&kO_CLOEXEC);
+}
+int64_t do_epoll_ctl(int64_t epfd,int64_t op,int64_t fd,const LinuxEpollEvent* event) {
+    Slot e=slot_of(epfd);if(!valid(e))return -kEBADF;
+    Slot t=slot_of(fd);if(!valid(t))return -kEBADF;
+    if(!e.file || e.file->kind!=Kind::epoll || epfd==fd)return -kEINVAL;
+    if(t.file && (t.file->kind==Kind::file || t.file->kind==Kind::device))return -kEPERM;  // regular files cannot be polled by epoll
+    if(t.file && t.file->epoll==e.file->epoll)return -kEINVAL;
+    if(op!=2 && !event)return -kEFAULT;
+    Epoll& ep=*e.file->epoll;std::lock_guard<std::mutex> guard(ep.lock);
+    auto it=ep.interests.find(static_cast<int>(fd));
+    switch(op) {
+    case 1:  // EPOLL_CTL_ADD
+        if(it!=ep.interests.end() && !it->second.file.expired() && it->second.file.lock()==t.file)return -kEEXIST;
+        ep.interests[static_cast<int>(fd)]=Interest{static_cast<int>(fd),t.file,event->events,event->data};break;
+    case 2:  // EPOLL_CTL_DEL
+        if(it==ep.interests.end())return -kENOENT;
+        ep.interests.erase(it);break;
+    case 3:  // EPOLL_CTL_MOD
+        if(it==ep.interests.end())return -kENOENT;
+        if(event->events&kEPOLLEXCLUSIVE)return -kEINVAL;
+        it->second.events=event->events;it->second.data=event->data;it->second.disabled=false;it->second.last=0;break;
+    default:return -kEINVAL;
+    }
+    notify_ready();return 0;
+}
+// The interests of an epoll instance as poll items (standard streams have no File: a slot).
+std::vector<PollItem> epoll_items(Epoll& ep,std::vector<int>& keys) {
+    std::vector<PollItem> items;keys.clear();
+    for(auto it=ep.interests.begin();it!=ep.interests.end();) {
+        auto file=it->second.file.lock();
+        Slot slot=slot_of(it->first);
+        // A registration whose descriptor was closed (and not replaced by the same file) is gone.
+        if((it->second.file.expired() && !(slot.standard>=0 && !slot.file)) || (file && slot.file!=file)){it=ep.interests.erase(it);continue;}
+        if(!it->second.disabled) {
+            PollItem p;p.fd=it->first;p.want=it->second.events&0xffff;p.want|=it->second.events&kPOLLRDHUP;p.slot=slot;
+            items.push_back(p);keys.push_back(it->first);
+        }
+        ++it;
+    }
+    return items;
+}
+uint32_t epoll_ready_bits(Epoll& ep) {
+    std::vector<int> keys;std::vector<PollItem> items;
+    {std::lock_guard<std::mutex> guard(ep.lock);items=epoll_items(ep,keys);}
+    PollRound round;return poll_evaluate(items,round)?kPOLLIN|kPOLLRDNORM:0;
+}
+std::atomic<uint64_t> g_drained{0};  // bumped whenever a read or write of the app's descriptors ends with EAGAIN
+int64_t do_epoll_wait(int64_t epfd,LinuxEpollEvent* events,int64_t max,int64_t timeout_ns,const uint64_t* mask) {
+    if(max<=0 || max>(INT32_MAX/12))return -kEINVAL;
+    if(!events)return -kEFAULT;
+    Slot e=slot_of(epfd);if(!valid(e))return -kEBADF;
+    if(!e.file || e.file->kind!=Kind::epoll)return -kEINVAL;
+    Epoll& ep=*e.file->epoll;
+    MaskScope scope(mask);
+    const int64_t deadline=deadline_after(timeout_ns);
+    for(;;) {
+        const uint64_t seen=ready_generation();const uint64_t drained=g_drained.load();
+        std::vector<int> keys;std::vector<PollItem> items;
+        {std::lock_guard<std::mutex> guard(ep.lock);items=epoll_items(ep,keys);}
+        PollRound round;poll_evaluate(items,round);
+        int64_t n=0;
+        {
+            std::lock_guard<std::mutex> guard(ep.lock);
+            for(size_t i=0;i<items.size() && n<max;++i) {
+                auto it=ep.interests.find(keys[i]);if(it==ep.interests.end() || it->second.disabled)continue;
+                Interest& in=it->second;const uint32_t got=items[i].got;
+                if(!got){in.last=0;continue;}
+                // Edge-triggered: reported again only on new readiness bits, or once the app has
+                // since seen EAGAIN (drained what was there).
+                if((in.events&kEPOLLET) && !(got&~in.last) && in.last_drained==drained)continue;
+                in.last=got;in.last_drained=drained;
+                events[n].events=got;events[n].data=in.data;++n;
+                if(in.events&kEPOLLONESHOT)in.disabled=true;
+            }
+        }
+        if(n || timeout_ns==0)return n;
+        if(!poll_block(round,seen,deadline))return 0;
+    }
+}
+
+// ------------------------------------------------------------------ socket calls
+int64_t socket_options_error(int64_t nr,const char* what,int64_t value,int64_t result){return unsupported_option(nr,what,value,result);}
+int64_t do_socket(int64_t domain,int64_t type,int64_t protocol) {
+    const int base=static_cast<int>(type&0xf);
+    if(type&~static_cast<int64_t>(0xf|kSOCK_NONBLOCK|kSOCK_CLOEXEC))return -kEINVAL;
+    const int status=kO_RDWR|((type&kSOCK_NONBLOCK)?kO_NONBLOCK:0);const bool cloexec=type&kSOCK_CLOEXEC;
+    if(domain==kAF_UNIX) {
+        if(base!=kSOCK_STREAM && base!=kSOCK_DGRAM && base!=kSOCK_SEQPACKET)return -kESOCKTNOSUPPORT;
+        if(protocol!=0)return -kEPROTONOSUPPORT;
+        return install(new_unix_end(base,status&kO_NONBLOCK),cloexec);
+    }
+    if(domain!=kAF_INET && domain!=kAF_INET6)return socket_options_error(41,"domain (only AF_UNIX, AF_INET, AF_INET6)",domain,-kEAFNOSUPPORT);
+    if(base!=kSOCK_STREAM && base!=kSOCK_DGRAM)return socket_options_error(41,"type (only SOCK_STREAM, SOCK_DGRAM)",base,-kEPROTONOSUPPORT);
+    if(protocol!=0 && !(base==kSOCK_STREAM && protocol==6) && !(base==kSOCK_DGRAM && protocol==17))
+        return socket_options_error(41,"protocol",protocol,-kEPROTONOSUPPORT);
+    if(!winsock())return -kENOBUFS;
+    SOCKET s=WSASocketW(domain==kAF_INET?AF_INET:AF_INET6,base,base==kSOCK_STREAM?IPPROTO_TCP:IPPROTO_UDP,nullptr,0,WSA_FLAG_NO_HANDLE_INHERIT);
+    if(s==INVALID_SOCKET)return -wsa_errno(WSAGetLastError());
+    u_long on=1;ioctlsocket(s,FIONBIO,&on);
+    if(domain==kAF_INET6){DWORD off=0;setsockopt(s,IPPROTO_IPV6,IPV6_V6ONLY,reinterpret_cast<const char*>(&off),sizeof off);}  // dual stack, as Linux
+    if(base==kSOCK_DGRAM){BOOL no=FALSE;DWORD n=0;WSAIoctl(s,_WSAIOW(IOC_VENDOR,12),&no,sizeof no,nullptr,0,&n,nullptr,nullptr);}  // SIO_UDP_CONNRESET off
+    auto f=std::make_shared<File>();f->kind=Kind::socket;f->sock=s;f->family=static_cast<int>(domain);f->type=base;f->protocol=base==kSOCK_STREAM?6:17;f->status=status;
+    return install(f,cloexec);
+}
+Slot socket_slot(int64_t fd,int64_t& error) {
+    Slot s=slot_of(fd);
+    if(!valid(s)){error=-kEBADF;return s;}
+    if(!s.file || (s.file->kind!=Kind::socket && s.file->kind!=Kind::unix_socket)){error=-kENOTSOCK;return s;}
+    error=0;return s;
+}
+int64_t unix_connect(File& f,const void* address,uint64_t length) {
+    std::string name;if(int64_t r=unix_name(address,length,name))return r;
+    if(f.channel)return -kEISCONN;
+    if(f.listener)return -kEINVAL;
+    if(name=="/dev/socket/dnsproxyd") {
+        if(f.type!=kSOCK_STREAM)return -kEPROTOTYPE;
+        f.channel=new_channel(kSOCK_STREAM);f.channel->dns=true;f.side=0;return 0;
+    }
+    std::shared_ptr<UnixListener> l;
+    {std::lock_guard<std::mutex> guard(g_unix_lock);auto it=g_unix_names.find(name);if(it!=g_unix_names.end())l=it->second.lock();}
+    if(!l)return name[0]=='@'?-kECONNREFUSED:-kENOENT;  // no such socket (a path) / nobody listening (abstract)
+    auto server=new_unix_end(f.type,0);auto c=new_channel(f.type);
+    {
+        std::lock_guard<std::mutex> guard(l->lock);
+        if(l->closed)return -kECONNREFUSED;
+        if(static_cast<int>(l->pending.size())>=l->backlog)return (f.status&kO_NONBLOCK)?-kEAGAIN:-kECONNREFUSED;
+        server->channel=c;server->side=1;server->unix_name=name;
+        l->pending.push_back(server);
+    }
+    f.channel=c;f.side=0;f.peer_name=name;notify_ready();return 0;
+}
+int64_t do_connect(int64_t fd,const void* address,uint64_t length) {
+    int64_t error;Slot s=socket_slot(fd,error);if(error)return error;
+    File& f=*s.file;
+    if(f.kind==Kind::unix_socket)return unix_connect(f,address,length);
+    sockaddr_storage a;int a_length;if(int64_t r=to_win_address(address,length,a,a_length))return r;
+    if(f.family==kAF_INET && a.ss_family!=AF_INET)return -kEAFNOSUPPORT;
+    if(::connect(f.sock,reinterpret_cast<sockaddr*>(&a),a_length)==0)return 0;
+    const int e=WSAGetLastError();
+    if(e!=WSAEWOULDBLOCK)return e==WSAEINVAL?-kEALREADY:-wsa_errno(e);
+    if(f.status&kO_NONBLOCK)return -kEINPROGRESS;
+    const short got=wait_socket(f.sock,POLLWRNORM,socket_deadline(f,true));
+    if(!got)return -kEINPROGRESS;  // SO_SNDTIMEO passed, as Linux reports it
+    int err=0;int n=sizeof err;getsockopt(f.sock,SOL_SOCKET,SO_ERROR,reinterpret_cast<char*>(&err),&n);
+    if(err)return -wsa_errno(err);
+    if(got&(POLLERR|POLLHUP))return -kECONNREFUSED;
+    return 0;
+}
+int64_t do_bind(int64_t fd,const void* address,uint64_t length) {
+    int64_t error;Slot s=socket_slot(fd,error);if(error)return error;
+    File& f=*s.file;
+    if(f.kind==Kind::unix_socket) {
+        std::string name;if(int64_t r=unix_name(address,length,name))return r;
+        if(f.bound)return -kEINVAL;
+        {std::lock_guard<std::mutex> guard(g_unix_lock);auto it=g_unix_names.find(name);if(it!=g_unix_names.end() && !it->second.expired())return -kEADDRINUSE;}
+        f.unix_name=name;f.bound=true;return 0;
+    }
+    sockaddr_storage a;int a_length;if(int64_t r=to_win_address(address,length,a,a_length))return r;
+    // An app is not privileged: ports below 1024 need CAP_NET_BIND_SERVICE (ip_unprivileged_port_start).
+    const uint16_t port=ntohs(reinterpret_cast<sockaddr_in*>(&a)->sin_port);
+    if(port>0 && port<1024)return -kEACCES;
+    if(::bind(f.sock,reinterpret_cast<sockaddr*>(&a),a_length)!=0)return -wsa_errno(WSAGetLastError());
+    f.bound=true;return 0;
+}
+int64_t do_listen(int64_t fd,int64_t backlog) {
+    int64_t error;Slot s=socket_slot(fd,error);if(error)return error;
+    File& f=*s.file;
+    if(f.kind==Kind::unix_socket) {
+        if(f.type==kSOCK_DGRAM)return -kEOPNOTSUPP;
+        if(!f.bound || f.channel)return -kEINVAL;
+        if(f.listener){f.listener->backlog=static_cast<int>(std::max<int64_t>(1,std::min<int64_t>(backlog,4096)));return 0;}
+        auto l=std::make_shared<UnixListener>();l->name=f.unix_name;l->backlog=static_cast<int>(std::max<int64_t>(1,std::min<int64_t>(backlog,4096)));
+        {std::lock_guard<std::mutex> guard(g_unix_lock);auto it=g_unix_names.find(f.unix_name);if(it!=g_unix_names.end() && !it->second.expired())return -kEADDRINUSE;g_unix_names[f.unix_name]=l;}
+        f.listener=l;return 0;
+    }
+    if(f.type!=kSOCK_STREAM)return -kEOPNOTSUPP;
+    if(!f.bound) {  // Linux binds an unbound socket to an ephemeral port
+        sockaddr_storage a{};a.ss_family=static_cast<ADDRESS_FAMILY>(f.family==kAF_INET?AF_INET:AF_INET6);
+        if(::bind(f.sock,reinterpret_cast<sockaddr*>(&a),f.family==kAF_INET?sizeof(sockaddr_in):sizeof(sockaddr_in6))!=0)return -wsa_errno(WSAGetLastError());
+        f.bound=true;
+    }
+    if(::listen(f.sock,static_cast<int>(std::max<int64_t>(0,std::min<int64_t>(backlog,SOMAXCONN))))!=0)return -wsa_errno(WSAGetLastError());
+    return 0;
+}
+int64_t do_accept(int64_t fd,void* address,uint32_t* length,int64_t flags) {
+    if(flags&~static_cast<int64_t>(kSOCK_NONBLOCK|kSOCK_CLOEXEC))return -kEINVAL;
+    int64_t error;Slot s=socket_slot(fd,error);if(error)return error;
+    File& f=*s.file;const int status=kO_RDWR|((flags&kSOCK_NONBLOCK)?kO_NONBLOCK:0);
+    if(f.kind==Kind::unix_socket) {
+        if(!f.listener)return -kEINVAL;
+        for(;;) {
+            const uint64_t seen=ready_generation();std::shared_ptr<File> next;
+            {std::lock_guard<std::mutex> guard(f.listener->lock);if(!f.listener->pending.empty()){next=f.listener->pending.front();f.listener->pending.pop_front();}}
+            if(next) {
+                next->status=status;
+                if(length){const uint16_t family=kAF_UNIX;if(address && *length>=2)std::memcpy(address,&family,2);*length=2;}
+                notify_ready();return install(next,flags&kSOCK_CLOEXEC);
+            }
+            if(f.status&kO_NONBLOCK){++g_drained;return -kEAGAIN;}
+            wait_change(seen,-1);
+        }
+    }
+    const int64_t deadline=socket_deadline(f,false);
+    for(;;) {
+        sockaddr_storage a{};int a_length=sizeof a;
+        SOCKET c=::accept(f.sock,reinterpret_cast<sockaddr*>(&a),&a_length);
+        if(c!=INVALID_SOCKET) {
+            u_long on=1;ioctlsocket(c,FIONBIO,&on);
+            auto n=std::make_shared<File>();n->kind=Kind::socket;n->sock=c;n->family=f.family;n->type=kSOCK_STREAM;n->protocol=6;n->status=status;n->bound=true;
+            if(length)from_win_address(reinterpret_cast<sockaddr*>(&a),a_length,address,length);
+            return install(n,flags&kSOCK_CLOEXEC);
+        }
+        const int e=WSAGetLastError();
+        if(e!=WSAEWOULDBLOCK)return e==WSAEINVAL?-kEINVAL:-wsa_errno(e);
+        if(f.status&kO_NONBLOCK){++g_drained;return -kEAGAIN;}
+        if(!wait_socket(f.sock,POLLRDNORM,deadline))return -kEAGAIN;
+    }
+}
+// recv*/send* on AF_UNIX channel sockets.
+int64_t unix_recv(File& f,const IoVecL* iov,size_t count,int flags,int* out_flags) {
+    if(out_flags)*out_flags=0;
+    if(!f.channel)return f.type==kSOCK_STREAM?-kENOTCONN:-kEAGAIN;
+    const bool nonblocking=(f.status&kO_NONBLOCK) || (flags&kMSG_DONTWAIT);
+    const int64_t deadline=f.rcv_timeout_ns>0?deadline_after(f.rcv_timeout_ns):-1;
+    size_t total=0;for(size_t i=0;i<count;++i)total+=iov[i].length;
+    std::string buffer(total,'\0');size_t got=0;
+    for(;;) {
+        const uint64_t seen=ready_generation();bool truncated=false;
+        const int64_t r=channel_read_once(*f.channel,f.side,reinterpret_cast<uint8_t*>(buffer.data())+got,total-got,flags&kMSG_PEEK,truncated);
+        if(r>0) {
+            got+=static_cast<size_t>(r);
+            if(truncated && out_flags)*out_flags|=kMSG_TRUNC;
+            if(!(flags&kMSG_WAITALL) || f.channel->datagram || got==total || (flags&kMSG_PEEK))break;
+            continue;
+        }
+        if(r==0 || got)break;
+        if(nonblocking){++g_drained;return -kEAGAIN;}
+        if(!wait_change(seen,deadline))return -kEAGAIN;
+    }
+    size_t at=0;for(size_t i=0;i<count && at<got;++i){const size_t k=std::min(iov[i].length,got-at);std::memcpy(iov[i].base,buffer.data()+at,k);at+=k;}
+    return static_cast<int64_t>(got);
+}
+int64_t unix_send(File& f,const IoVecL* iov,size_t count,int flags,int64_t nr) {
+    if(!f.channel)return f.type==kSOCK_STREAM?-kENOTCONN:-kEDESTADDRREQ;
+    std::string data;for(size_t i=0;i<count;++i)data.append(static_cast<const char*>(iov[i].base),iov[i].length);
+    const int64_t r=channel_write(f,*f.channel,f.side,reinterpret_cast<const uint8_t*>(data.data()),data.size(),(f.status&kO_NONBLOCK) || (flags&kMSG_DONTWAIT));
+    if(r==-kEPIPE)broken_pipe(nr,flags&kMSG_NOSIGNAL);
+    if(r==-kEAGAIN)++g_drained;
+    return r;
+}
+int64_t do_sendmsg(int64_t fd,const LinuxMsghdr* m,int64_t flags,int64_t nr) {
+    int64_t error;Slot s=socket_slot(fd,error);if(error)return error;
+    if(!m)return -kEFAULT;
+    if(m->iovlen>1024)return -kEMSGSIZE;
+    File& f=*s.file;
+    if(m->control && m->controllen)return unsupported_option(nr,"control messages (sendmsg)",static_cast<int64_t>(m->controllen),-kEINVAL);
+    if(f.kind==Kind::unix_socket) {
+        if(m->name && m->namelen)return f.channel?-kEISCONN:unsupported_option(nr,"AF_UNIX datagrams to an address",0,-kEOPNOTSUPP);
+        return unix_send(f,m->iov,m->iovlen,static_cast<int>(flags),nr);
+    }
+    const int64_t r=socket_send(f,m->iov,m->iovlen,static_cast<int>(flags),m->namelen?m->name:nullptr,m->namelen);
+    if(r==-kEPIPE)broken_pipe(nr,flags&kMSG_NOSIGNAL);
+    if(r==-kEAGAIN)++g_drained;
+    return r;
+}
+int64_t do_recvmsg(int64_t fd,LinuxMsghdr* m,int64_t flags) {
+    int64_t error;Slot s=socket_slot(fd,error);if(error)return error;
+    if(!m)return -kEFAULT;
+    if(m->iovlen>1024)return -kEMSGSIZE;
+    File& f=*s.file;int out=0;int64_t r;
+    if(f.kind==Kind::unix_socket) {
+        r=unix_recv(f,m->iov,m->iovlen,static_cast<int>(flags),&out);
+        if(r>=0 && m->name){const uint16_t family=kAF_UNIX;if(m->namelen>=2)std::memcpy(m->name,&family,2);m->namelen=f.type==kSOCK_STREAM?0:2;}
+    } else {
+        uint32_t length=m->name?m->namelen:0;
+        r=socket_recv(f,m->iov,m->iovlen,static_cast<int>(flags),m->name?m->name:nullptr,m->name?&length:nullptr,&out);
+        if(r>=0 && m->name)m->namelen=length;
+    }
+    if(r==-kEAGAIN)++g_drained;
+    if(r>=0){m->controllen=0;m->flags=out;}
+    return r;
+}
+int64_t do_sendto(int64_t fd,const void* buffer,uint64_t length,int64_t flags,const void* to,uint64_t to_length,int64_t nr) {
+    IoVecL v{const_cast<void*>(buffer),length};LinuxMsghdr m{};m.iov=&v;m.iovlen=1;m.name=const_cast<void*>(to);m.namelen=to?static_cast<uint32_t>(to_length):0;
+    return do_sendmsg(fd,&m,flags,nr);
+}
+int64_t do_recvfrom(int64_t fd,void* buffer,uint64_t length,int64_t flags,void* from,uint32_t* from_length) {
+    IoVecL v{buffer,length};LinuxMsghdr m{};m.iov=&v;m.iovlen=1;m.name=from;m.namelen=from&&from_length?*from_length:0;
+    const int64_t r=do_recvmsg(fd,&m,flags);
+    if(r>=0 && from && from_length)*from_length=m.namelen;
+    return r;
+}
+struct LinuxMmsghdr {LinuxMsghdr hdr;uint32_t len;uint32_t pad;};
+int64_t do_sendmmsg(int64_t fd,LinuxMmsghdr* v,uint64_t count,int64_t flags) {
+    if(count>1024)count=1024;
+    uint64_t i=0;
+    for(;i<count;++i){const int64_t r=do_sendmsg(fd,&v[i].hdr,flags,307);if(r<0)return i?static_cast<int64_t>(i):r;v[i].len=static_cast<uint32_t>(r);}
+    return static_cast<int64_t>(i);
+}
+int64_t do_recvmmsg(int64_t fd,LinuxMmsghdr* v,uint64_t count,int64_t flags,const LinuxTimespec* timeout) {
+    if(timeout)return unsupported_option(299,"timeout",1,-kEINVAL);
+    if(count>1024)count=1024;
+    uint64_t i=0;
+    for(;i<count;++i) {
+        const int64_t r=do_recvmsg(fd,&v[i].hdr,i?(flags|kMSG_DONTWAIT):flags);
+        if(r<0)return i?static_cast<int64_t>(i):r;
+        v[i].len=static_cast<uint32_t>(r);
+        if(flags&0x10000)flags|=kMSG_DONTWAIT;  // MSG_WAITFORONE
+    }
+    return static_cast<int64_t>(i);
+}
+int64_t do_shutdown(int64_t fd,int64_t how) {
+    int64_t error;Slot s=socket_slot(fd,error);if(error)return error;
+    if(how<0 || how>2)return -kEINVAL;
+    File& f=*s.file;
+    if(f.kind==Kind::unix_socket) {
+        if(!f.channel)return -kENOTCONN;
+        {std::lock_guard<std::mutex> guard(f.channel->lock);if(how!=1)f.channel->shut_rd[f.side]=true;if(how!=0)f.channel->shut_wr[f.side]=true;}
+        notify_ready();return 0;
+    }
+    return ::shutdown(f.sock,static_cast<int>(how))==0?0:-wsa_errno(WSAGetLastError());
+}
+int64_t do_socketpair(int64_t domain,int64_t type,int64_t protocol,int* out) {
+    const int base=static_cast<int>(type&0xf);
+    if(type&~static_cast<int64_t>(0xf|kSOCK_NONBLOCK|kSOCK_CLOEXEC))return -kEINVAL;
+    if(domain!=kAF_UNIX)return domain==kAF_INET || domain==kAF_INET6?-kEOPNOTSUPP:-kEAFNOSUPPORT;
+    if(base!=kSOCK_STREAM && base!=kSOCK_DGRAM && base!=kSOCK_SEQPACKET)return -kESOCKTNOSUPPORT;
+    if(protocol!=0)return -kEPROTONOSUPPORT;
+    if(!out)return -kEFAULT;
+    const int status=(type&kSOCK_NONBLOCK)?kO_NONBLOCK:0;
+    auto c=new_channel(base);auto a=new_unix_end(base,status),b=new_unix_end(base,status);
+    a->channel=c;a->side=0;b->channel=c;b->side=1;
+    const int64_t x=install(a,type&kSOCK_CLOEXEC);if(x<0)return x;
+    const int64_t y=install(b,type&kSOCK_CLOEXEC);if(y<0){std::lock_guard<std::mutex> g(g_files_lock);g_fds[x]=Slot{};return y;}
+    out[0]=static_cast<int>(x);out[1]=static_cast<int>(y);return 0;
+}
+int64_t do_name(int64_t fd,void* address,uint32_t* length,bool peer) {
+    int64_t error;Slot s=socket_slot(fd,error);if(error)return error;
+    if(!length)return -kEFAULT;
+    File& f=*s.file;
+    if(f.kind==Kind::unix_socket) {
+        if(peer && !f.channel)return -kENOTCONN;
+        uint8_t buffer[110]{};const uint16_t family=kAF_UNIX;std::memcpy(buffer,&family,2);size_t size=2;
+        const std::string name=peer?f.peer_name:(f.bound || f.side==1?f.unix_name:std::string());
+        if(!name.empty()) {
+            if(name[0]=='@'){std::memcpy(buffer+3,name.data()+1,std::min<size_t>(name.size()-1,105));size=std::min<size_t>(2+name.size(),108);}
+            else{std::memcpy(buffer+2,name.data(),std::min<size_t>(name.size(),107));size=std::min<size_t>(2+name.size()+1,110);}
+        }
+        if(address)std::memcpy(address,buffer,std::min<size_t>(*length,size));
+        *length=static_cast<uint32_t>(size);return 0;
+    }
+    sockaddr_storage a{};int a_length=sizeof a;
+    const int r=peer?getpeername(f.sock,reinterpret_cast<sockaddr*>(&a),&a_length):getsockname(f.sock,reinterpret_cast<sockaddr*>(&a),&a_length);
+    if(r!=0) {
+        const int e=WSAGetLastError();
+        if(!peer && e==WSAEINVAL) {  // not bound yet: Linux reports the wildcard address and port 0
+            a.ss_family=static_cast<ADDRESS_FAMILY>(f.family==kAF_INET?AF_INET:AF_INET6);a_length=f.family==kAF_INET?sizeof(sockaddr_in):sizeof(sockaddr_in6);
+        } else return e==WSAENOTCONN?-kENOTCONN:-wsa_errno(e);
+    }
+    from_win_address(reinterpret_cast<sockaddr*>(&a),a_length,address,length);return 0;
+}
+// Socket options: Linux (level, name) to Winsock; the values are ints unless noted.
+struct OptionMap {int level,name,win_level,win_name;};
+constexpr int kSOL_SOCKET=1,kIPPROTO_IP=0,kIPPROTO_TCP=6,kIPPROTO_IPV6=41;
+const OptionMap kOptions[]={
+    {kSOL_SOCKET,6,SOL_SOCKET,SO_BROADCAST},{kSOL_SOCKET,7,SOL_SOCKET,SO_SNDBUF},{kSOL_SOCKET,8,SOL_SOCKET,SO_RCVBUF},
+    {kSOL_SOCKET,9,SOL_SOCKET,SO_KEEPALIVE},{kSOL_SOCKET,10,SOL_SOCKET,SO_OOBINLINE},{kSOL_SOCKET,5,SOL_SOCKET,SO_DONTROUTE},
+    {kIPPROTO_TCP,1,IPPROTO_TCP,TCP_NODELAY},{kIPPROTO_TCP,4,IPPROTO_TCP,3 /*TCP_KEEPALIVE: idle seconds*/},
+    {kIPPROTO_TCP,5,IPPROTO_TCP,17 /*TCP_KEEPINTVL*/},{kIPPROTO_TCP,6,IPPROTO_TCP,16 /*TCP_KEEPCNT*/},
+    {kIPPROTO_IP,1,IPPROTO_IP,IP_TOS},{kIPPROTO_IP,2,IPPROTO_IP,IP_TTL},{kIPPROTO_IP,32,IPPROTO_IP,IP_MULTICAST_IF},
+    {kIPPROTO_IP,33,IPPROTO_IP,IP_MULTICAST_TTL},{kIPPROTO_IP,34,IPPROTO_IP,IP_MULTICAST_LOOP},{kIPPROTO_IP,35,IPPROTO_IP,IP_ADD_MEMBERSHIP},
+    {kIPPROTO_IP,36,IPPROTO_IP,IP_DROP_MEMBERSHIP},
+    {kIPPROTO_IPV6,26,IPPROTO_IPV6,IPV6_V6ONLY},{kIPPROTO_IPV6,16,IPPROTO_IPV6,IPV6_UNICAST_HOPS},{kIPPROTO_IPV6,17,IPPROTO_IPV6,IPV6_MULTICAST_IF},
+    {kIPPROTO_IPV6,18,IPPROTO_IPV6,IPV6_MULTICAST_HOPS},{kIPPROTO_IPV6,19,IPPROTO_IPV6,IPV6_MULTICAST_LOOP},{kIPPROTO_IPV6,20,IPPROTO_IPV6,IPV6_ADD_MEMBERSHIP},
+    {kIPPROTO_IPV6,21,IPPROTO_IPV6,IPV6_DROP_MEMBERSHIP},
+};
+const OptionMap* option_of(int64_t level,int64_t name){for(const auto& o:kOptions)if(o.level==level && o.name==name)return &o;return nullptr;}
+int64_t put_int(void* value,uint32_t* length,int v) {
+    if(!length || !value)return -kEFAULT;
+    const uint32_t n=std::min<uint32_t>(*length,4);std::memcpy(value,&v,n);*length=n;return 0;
+}
+int64_t do_setsockopt(int64_t fd,int64_t level,int64_t name,const void* value,uint64_t length) {
+    int64_t error;Slot s=socket_slot(fd,error);if(error)return error;
+    File& f=*s.file;
+    if(!value && length)return -kEFAULT;
+    int v=0;if(length>=4)std::memcpy(&v,value,4);
+    if(level==kSOL_SOCKET) {
+        switch(name) {
+        case 2:if(length<4)return -kEINVAL;f.reuseaddr=v!=0;return 0;   // SO_REUSEADDR: Winsock binds as Linux with it by default; recorded
+        case 15:if(length<4)return -kEINVAL;f.reuseport=v!=0;return 0;  // SO_REUSEPORT: recorded
+        case 20:case 21: {  // SO_RCVTIMEO, SO_SNDTIMEO: a struct timeval
+            if(length<16)return -kEINVAL;
+            LinuxTimeval t;std::memcpy(&t,value,16);if(t.usec<0 || t.usec>=1000000)return -kEDOM;
+            (name==20?f.rcv_timeout_ns:f.snd_timeout_ns)=t.sec*1000000000LL+t.usec*1000;return 0;
+        }
+        case 13: {  // SO_LINGER: struct linger {int onoff, linger}
+            if(length<8 || f.kind!=Kind::socket)return f.kind!=Kind::socket?0:-kEINVAL;
+            int l[2];std::memcpy(l,value,8);LINGER w{static_cast<u_short>(l[0]?1:0),static_cast<u_short>(std::min(l[1],65535))};
+            return setsockopt(f.sock,SOL_SOCKET,SO_LINGER,reinterpret_cast<const char*>(&w),sizeof w)==0?0:-wsa_errno(WSAGetLastError());
+        }
+        default:break;
+        }
+    }
+    if(f.kind==Kind::unix_socket) {
+        if(level==kSOL_SOCKET && (name==7 || name==8 || name==9 || name==32 /*SO_SNDBUFFORCE*/ || name==33 || name==16 /*SO_PASSCRED*/))return 0;  // buffers are fixed in process
+        return unsupported_option(54,"AF_UNIX option",level*1000+name,-kENOPROTOOPT);
+    }
+    const OptionMap* o=option_of(level,name);
+    if(!o)return unsupported_option(54,"option (level*1000+name)",level*1000+name,-kENOPROTOOPT);
+    if(length<4)return -kEINVAL;
+    const char* data=static_cast<const char*>(value);int win_length=static_cast<int>(length);
+    if(level==kSOL_SOCKET && (name==7 || name==8)){v=std::max(v,0);data=reinterpret_cast<const char*>(&v);win_length=4;}
+    return setsockopt(f.sock,o->win_level,o->win_name,data,win_length)==0?0:-wsa_errno(WSAGetLastError());
+}
+int64_t do_getsockopt(int64_t fd,int64_t level,int64_t name,void* value,uint32_t* length) {
+    int64_t error;Slot s=socket_slot(fd,error);if(error)return error;
+    File& f=*s.file;
+    if(!length)return -kEFAULT;
+    if(level==kSOL_SOCKET) {
+        switch(name) {
+        case 3:return put_int(value,length,f.type);                       // SO_TYPE
+        case 39:return put_int(value,length,f.family);                    // SO_DOMAIN
+        case 38:return put_int(value,length,f.kind==Kind::socket?f.protocol:0);  // SO_PROTOCOL
+        case 2:return put_int(value,length,f.reuseaddr);
+        case 15:return put_int(value,length,f.reuseport);
+        case 30:  // SO_ACCEPTCONN
+            if(f.kind==Kind::unix_socket)return put_int(value,length,f.listener?1:0);
+            {BOOL b=FALSE;int n=sizeof b;getsockopt(f.sock,SOL_SOCKET,SO_ACCEPTCONN,reinterpret_cast<char*>(&b),&n);return put_int(value,length,b?1:0);}
+        case 4: {  // SO_ERROR (read and cleared)
+            if(f.kind==Kind::unix_socket)return put_int(value,length,0);
+            int e=0;int n=sizeof e;getsockopt(f.sock,SOL_SOCKET,SO_ERROR,reinterpret_cast<char*>(&e),&n);
+            return put_int(value,length,e?static_cast<int>(wsa_errno(e)):0);
+        }
+        case 20:case 21: {
+            if(!value)return -kEFAULT;
+            const int64_t ns=name==20?f.rcv_timeout_ns:f.snd_timeout_ns;LinuxTimeval t{ns/1000000000,(ns%1000000000)/1000};
+            const uint32_t n=std::min<uint32_t>(*length,16);std::memcpy(value,&t,n);*length=n;return 0;
+        }
+        case 17: {  // SO_PEERCRED (AF_UNIX): this process, the app's uid
+            if(f.kind!=Kind::unix_socket)return -kENOPROTOOPT;
+            if(!value)return -kEFAULT;
+            int32_t cred[3]={static_cast<int32_t>(GetCurrentProcessId()),static_cast<int32_t>(kAppUid),static_cast<int32_t>(kAppUid)};
+            const uint32_t n=std::min<uint32_t>(*length,12);std::memcpy(value,cred,n);*length=n;return 0;
+        }
+        case 13: {
+            if(f.kind!=Kind::socket)return -kENOPROTOOPT;
+            LINGER w{};int n=sizeof w;if(getsockopt(f.sock,SOL_SOCKET,SO_LINGER,reinterpret_cast<char*>(&w),&n)!=0)return -wsa_errno(WSAGetLastError());
+            int l[2]={w.l_onoff?1:0,w.l_linger};if(!value)return -kEFAULT;const uint32_t k=std::min<uint32_t>(*length,8);std::memcpy(value,l,k);*length=k;return 0;
+        }
+        default:break;
+        }
+    }
+    if(f.kind==Kind::unix_socket) {
+        if(level==kSOL_SOCKET && (name==7 || name==8))return put_int(value,length,static_cast<int>(f.channel?f.channel->capacity:212992));
+        return unsupported_option(55,"AF_UNIX option",level*1000+name,-kENOPROTOOPT);
+    }
+    const OptionMap* o=option_of(level,name);
+    if(!o)return unsupported_option(55,"option (level*1000+name)",level*1000+name,-kENOPROTOOPT);
+    int v=0;int n=sizeof v;
+    if(getsockopt(f.sock,o->win_level,o->win_name,reinterpret_cast<char*>(&v),&n)!=0)return -wsa_errno(WSAGetLastError());
+    if(n==1)v=static_cast<unsigned char>(v);  // some IP options are single bytes on Windows
+    if(level==kSOL_SOCKET && (name==9 || name==6 || name==10))v=v?1:0;
+    if(level==kIPPROTO_TCP && name==1)v=v?1:0;
+    return put_int(value,length,v);
+}
+
+// ------------------------------------------------------------------ record locks (fcntl)
+int64_t do_lock(int64_t fd,int64_t cmd,LinuxFlock* l) {
+    if(!l)return -kEFAULT;
+    Slot s=slot_of(fd);if(!valid(s))return -kEBADF;
+    if(!s.file || s.file->kind!=Kind::file)return unsupported_option(72,"record lock on a descriptor that is not a file, cmd",cmd,-kEINVAL);
+    File& f=*s.file;
+    const bool ofd=cmd>=36,get=cmd==5 || cmd==36,wait=cmd==7 || cmd==38;
+    const int16_t type=l->type;
+    if(type!=kF_RDLCK && type!=kF_WRLCK && type!=kF_UNLCK)return -kEINVAL;
+    if(ofd && l->pid!=0)return -kEINVAL;
+    int64_t base=0;
+    switch(l->whence) {
+    case 0:break;
+    case 1:{std::lock_guard<std::mutex> guard(f.position);LARGE_INTEGER zero{},at{};SetFilePointerEx(f.handle,zero,&at,FILE_CURRENT);base=at.QuadPart;break;}
+    case 2:{LARGE_INTEGER size{};if(!GetFileSizeEx(f.handle,&size))return -linux_error(GetLastError());base=size.QuadPart;break;}
+    default:return -kEINVAL;
+    }
+    const int64_t start=base+l->start;
+    uint64_t begin,end;
+    if(l->len>0){if(start<0)return -kEINVAL;begin=static_cast<uint64_t>(start);end=begin+static_cast<uint64_t>(l->len);if(end<begin)return -kEOVERFLOW;}
+    else if(l->len==0){if(start<0)return -kEINVAL;begin=static_cast<uint64_t>(start);end=kLockEnd;}
+    else{if(start+l->len<0)return -kEINVAL;begin=static_cast<uint64_t>(start+l->len);end=static_cast<uint64_t>(start);}
+    if(f.lock_id.empty()) {
+        BY_HANDLE_FILE_INFORMATION i{};if(!GetFileInformationByHandle(f.handle,&i))return -linux_error(GetLastError());
+        char id[64];std::snprintf(id,sizeof id,"%08lx:%08lx%08lx",i.dwVolumeSerialNumber,i.nFileIndexHigh,i.nFileIndexLow);f.lock_id=id;
+    }
+    const int access=f.status&kO_ACCMODE;
+    const DWORD handle_access=access==kO_WRONLY?GENERIC_WRITE:GENERIC_READ;
+    auto reopen=[&](){return ReOpenFile(f.handle,handle_access,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,0);};
+    std::unique_lock<std::mutex> lock(g_lock_mutex);
+    LockOwner* me=nullptr;
+    if(ofd)me=f.ofd.get();
+    else{auto it=g_posix_locks.find(f.lock_id);if(it!=g_posix_locks.end())me=it->second.get();}
+    if(get) {
+        if(type==kF_UNLCK)return -kEINVAL;
+        // Another owner in this process.
+        auto range=g_lock_owners.equal_range(f.lock_id);
+        for(auto it=range.first;it!=range.second;++it) {
+            LockOwner* o=it->second;if(o==me)continue;
+            for(const auto& r:o->ranges)if(r.start<end && begin<r.end && (type==kF_WRLCK || r.type==1)) {
+                l->type=r.type?kF_WRLCK:kF_RDLCK;l->whence=0;l->start=static_cast<int64_t>(r.start);l->len=r.end==kLockEnd?0:static_cast<int64_t>(r.end-r.start);
+                l->pid=o->posix?static_cast<int32_t>(GetCurrentProcessId()):-1;return 0;
+            }
+        }
+        // Another process: a probe lock on a handle of our own (only where this process holds
+        // nothing in the range, since our own locks would answer the probe).
+        bool ours=false;for(auto it=range.first;it!=range.second;++it)for(const auto& r:it->second->ranges)ours|=r.start<end && begin<r.end;
+        if(!ours) {
+            HANDLE probe=reopen();
+            if(probe!=INVALID_HANDLE_VALUE) {
+                const LockRange want{begin,end,type==kF_WRLCK?1:0};
+                if(win_lock(probe,want))win_unlock(probe,want);
+                else {
+                    const LockRange shared{begin,end,0};const bool shared_ok=type==kF_WRLCK && win_lock(probe,shared);
+                    if(shared_ok)win_unlock(probe,shared);
+                    CloseHandle(probe);
+                    l->type=shared_ok?kF_RDLCK:kF_WRLCK;l->whence=0;l->start=static_cast<int64_t>(begin);l->len=end==kLockEnd?0:static_cast<int64_t>(end-begin);
+                    l->pid=-1;  // the owner is in another process: its pid is not known here
+                    return 0;
+                }
+                CloseHandle(probe);
+            }
+        }
+        l->type=kF_UNLCK;return 0;
+    }
+    if(type==kF_RDLCK && access==kO_WRONLY)return -kEBADF;
+    if(type==kF_WRLCK && access==0)return -kEBADF;
+    if(!me) {
+        if(type==kF_UNLCK)return 0;
+        auto owner=std::make_unique<LockOwner>();owner->posix=!ofd;owner->id=f.lock_id;owner->handle=reopen();
+        if(owner->handle==INVALID_HANDLE_VALUE)return -linux_error(GetLastError());
+        me=owner.get();g_lock_owners.emplace(f.lock_id,me);
+        if(ofd)f.ofd=std::move(owner);else g_posix_locks[f.lock_id]=std::move(owner);
+    }
+    int64_t r;
+    for(;;) {
+        r=lock_apply(*me,begin,end,type==kF_UNLCK?-1:(type==kF_WRLCK?1:0));
+        if(r!=-kEAGAIN || !wait)break;
+        // F_SETLKW: woken by any unlock in this process; owners in other processes are polled.
+        g_lock_cv.wait_for(lock,std::chrono::milliseconds(10));
+    }
+    if(me->ranges.empty() && !ofd) {
+        release_owner(*me);forget_owner(me);g_posix_locks.erase(f.lock_id);
+    }
+    return r;
+}
+
+// ------------------------------------------------------------------ devices
+// /dev/null, /dev/zero, /dev/urandom and /dev/random (the getrandom source).
+int device_of(const char* path) {
+    if(!path)return 0;
+    if(!std::strcmp(path,"/dev/null"))return 1;
+    if(!std::strcmp(path,"/dev/zero"))return 2;
+    if(!std::strcmp(path,"/dev/urandom") || !std::strcmp(path,"/dev/random"))return 3;
+    return 0;
+}
+int64_t device_rw(File& f,void* buffer,size_t count,bool write) {
+    if(write)return static_cast<int64_t>(count);
+    if(f.device==1)return 0;
+    if(f.device==2){std::memset(buffer,0,count);return static_cast<int64_t>(count);}
+    auto* p=static_cast<uint8_t*>(buffer);
+    for(size_t i=0;i<count;){unsigned v=0;if(rand_s(&v))return i?static_cast<int64_t>(i):-kEIO;const size_t k=std::min<size_t>(4,count-i);std::memcpy(p+i,&v,k);i+=k;}
+    return static_cast<int64_t>(count);
+}
+
 // ------------------------------------------------------------------ futex
 // FUTEX_WAIT/WAKE (with the private flag, bitset forms and absolute timeouts) over
 // WaitOnAddress/WakeByAddress*. Waking returns 0 (Windows does not count woken waiters;
@@ -545,31 +1802,210 @@ int64_t do_clone(uint64_t flags,uint64_t child_stack,int* parent_tid,int* child_
 }
 
 // ------------------------------------------------------------------ signals
+// Delivery to the app's handlers (sigaction), as the Linux kernel does it:
+//  - Synchronous faults in ELF code (an access violation, an illegal or privileged instruction,
+//    an integer or floating-point trap, a breakpoint, a misaligned access) whose signal has a
+//    handler installed and not blocked: the vectored handler builds the kernel's rt_sigframe
+//    (return address = sa_restorer, ucontext with every register, the FXSAVE state and the
+//    signal mask, siginfo with si_code and si_addr as Linux sets them) on the thread's stack
+//    below the red zone, or on its sigaltstack with SA_ONSTACK, and resumes the thread in the
+//    handler. The handler may return (bionic's __restore_rt calls rt_sigreturn, which restores
+//    the ucontext, changes included) or leave with siglongjmp. Faults outside ELF code, and
+//    signals with no handler, go on to the other handlers (ART's, the engine's) unchanged.
+//  - Signals a thread sends itself (raise, tgkill/tkill to its own thread, kill of its own
+//    process): queued, and delivered when the system call ends (at once, or when it unblocks
+//    the signal), with the ucontext of the system call's return. Default actions end the
+//    process (128+N, logged) or are ignored, as Linux's defaults. SIGPIPE starts ignored, as in
+//    every Android app process (inherited from the zygote).
+//  - Signals to other threads of the process are not delivered (-ENOSYS, logged).
 const char* signal_name(int64_t s) {
     static const char* names[]={"0","SIGHUP","SIGINT","SIGQUIT","SIGILL","SIGTRAP","SIGABRT","SIGBUS","SIGFPE","SIGKILL","SIGUSR1","SIGSEGV",
         "SIGUSR2","SIGPIPE","SIGALRM","SIGTERM","SIGSTKFLT","SIGCHLD","SIGCONT","SIGSTOP","SIGTSTP","SIGTTIN","SIGTTOU","SIGURG","SIGXCPU",
         "SIGXFSZ","SIGVTALRM","SIGPROF","SIGWINCH","SIGIO","SIGPWR","SIGSYS"};
     return s>=0 && s<32?names[s]:"SIGRT";
 }
-// A signal sent to this process. With the default action of ending the process, it ends with
-// 128+signal as Linux would (logged); ignored signals are dropped; delivery to an installed
-// handler is not implemented (-ENOSYS, logged), so abort() falls back to its default action.
-int64_t send_signal(int64_t nr,int64_t sig) {
+constexpr uint64_t kSA_SIGINFO=4,kSA_ONSTACK=0x08000000,kSA_NODEFER=0x40000000,kSA_RESETHAND=0x80000000ULL;
+constexpr int kSS_ONSTACK=1,kSS_DISABLE=2;
+uint64_t sigbit(int64_t sig){return 1ull<<(sig-1);}
+struct LinuxSiginfo {int32_t signo,error,code,pad;union {uint64_t addr;struct {int32_t pid;uint32_t uid;} kill;uint8_t raw[112];} u;};
+static_assert(sizeof(LinuxSiginfo)==128,"siginfo_t");
+struct LinuxSigcontext {uint64_t r8,r9,r10,r11,r12,r13,r14,r15,rdi,rsi,rbp,rbx,rdx,rax,rcx,rsp,rip,eflags;uint16_t cs,gs,fs,ss;
+    uint64_t err,trapno,oldmask,cr2,fpstate,reserved[8];};
+static_assert(sizeof(LinuxSigcontext)==256,"struct sigcontext (x86_64)");
+struct LinuxUcontext {uint64_t flags,link;LinuxStackT stack;LinuxSigcontext mc;uint64_t sigmask;};
+static_assert(sizeof(LinuxUcontext)==304,"the kernel's struct ucontext (x86_64)");
+thread_local uint64_t t_pending=0;thread_local int32_t t_pending_code[65];thread_local int32_t t_pending_pid[65];
+std::atomic<uint32_t> g_delivered{0};
+bool default_ignored(int64_t sig){return sig==17 || sig==18 || sig==23 || sig==28;}  // SIGCHLD, SIGCONT, SIGURG, SIGWINCH
+[[noreturn]] void default_fatal(int64_t sig,const char* how) {
+    logf("ANDRODOS_BIONIC_SIGNAL fatal signal %lld (%s) %s: the process ends",static_cast<long long>(sig),signal_name(sig),how);
+    TerminateProcess(GetCurrentProcess(),static_cast<UINT>(128+sig));for(;;)Sleep(INFINITE);
+}
+KernelSigaction action_of(int64_t sig){std::lock_guard<std::mutex> guard(g_signal_lock);return g_actions[sig];}
+// The mask while a handler runs, and SA_RESETHAND.
+uint64_t enter_handler(int64_t sig,const KernelSigaction& a) {
+    const uint64_t old=t_sigmask;
+    t_sigmask|=(a.mask|((a.flags&kSA_NODEFER)?0:sigbit(sig)))&~(sigbit(9)|sigbit(19));
+    if(a.flags&kSA_RESETHAND){std::lock_guard<std::mutex> guard(g_signal_lock);g_actions[sig].handler=0;g_actions[sig].flags&=~kSA_SIGINFO;}
+    return old;
+}
+bool on_altstack(uint64_t sp){return !(t_altstack.flags&kSS_DISABLE) && sp>t_altstack.sp && sp<=t_altstack.sp+t_altstack.size;}
+LinuxStackT altstack_state(uint64_t sp){LinuxStackT s=t_altstack;if(!(s.flags&kSS_DISABLE) && on_altstack(sp))s.flags=kSS_ONSTACK;return s;}
+void log_delivery(int64_t sig,int32_t code,const char* how) {
+    const uint32_t n=++g_delivered;
+    if(n<=16 || n%1000==0)logf("ANDRODOS_BIONIC_SIGNAL delivered %s code=%d to the app's handler (%s) count=%u",signal_name(sig),code,how,n);
+}
+// A synchronous fault as Linux reports it: the signal, si_code, si_addr, trapno and err.
+struct FaultSignal {int sig=0;int32_t code=0;uint64_t addr=0,trapno=0,err=0,cr2=0;bool after_insn=false;};
+FaultSignal fault_signal(const EXCEPTION_RECORD& r,const CONTEXT& c) {
+    FaultSignal s;const uint64_t pc=c.Rip;
+    switch(r.ExceptionCode) {
+    case EXCEPTION_ACCESS_VIOLATION: {
+        const uint64_t kind=r.NumberParameters>0?r.ExceptionInformation[0]:0,a=r.NumberParameters>1?r.ExceptionInformation[1]:0;
+        s.sig=11;
+        if(a==~0ULL){s.code=0x80;s.trapno=13;break;}  // a general protection fault (non-canonical address): SI_KERNEL, si_addr 0
+        MEMORY_BASIC_INFORMATION m{};const bool known=VirtualQuery(reinterpret_cast<void*>(a),&m,sizeof m)!=0;
+        bool mapped=known && m.State==MEM_COMMIT;
+        if(known && m.State==MEM_RESERVE && g_memory_lock.try_lock()){mapped=region_of(a)!=g_regions.end();g_memory_lock.unlock();}  // PROT_NONE pages of a mapping
+        s.code=mapped?2:1;  // SEGV_ACCERR, SEGV_MAPERR
+        s.addr=a;s.cr2=a;s.trapno=14;s.err=(mapped?1:0)|(kind==1?2:0)|4|(kind==8?16:0);
+        break;
+    }
+    case EXCEPTION_IN_PAGE_ERROR:s.sig=7;s.code=2;s.addr=r.NumberParameters>1?r.ExceptionInformation[1]:0;s.trapno=14;s.cr2=s.addr;break;  // BUS_ADRERR
+    case EXCEPTION_DATATYPE_MISALIGNMENT:s.sig=7;s.code=1;s.addr=pc;s.trapno=17;break;  // BUS_ADRALN
+    case EXCEPTION_ILLEGAL_INSTRUCTION:s.sig=4;s.code=2;s.addr=pc;s.trapno=6;break;     // ILL_ILLOPN (#UD)
+    case EXCEPTION_PRIV_INSTRUCTION:s.sig=11;s.code=0x80;s.trapno=13;break;             // #GP in user mode: SIGSEGV, SI_KERNEL
+    case EXCEPTION_INT_DIVIDE_BY_ZERO:case EXCEPTION_INT_OVERFLOW:s.sig=8;s.code=1;s.addr=pc;s.trapno=0;break;  // #DE: FPE_INTDIV
+    case EXCEPTION_FLT_DIVIDE_BY_ZERO:s.sig=8;s.code=3;s.addr=pc;s.trapno=16;break;
+    case EXCEPTION_FLT_OVERFLOW:s.sig=8;s.code=4;s.addr=pc;s.trapno=16;break;
+    case EXCEPTION_FLT_UNDERFLOW:s.sig=8;s.code=5;s.addr=pc;s.trapno=16;break;
+    case EXCEPTION_FLT_INEXACT_RESULT:s.sig=8;s.code=6;s.addr=pc;s.trapno=16;break;
+    case EXCEPTION_FLT_INVALID_OPERATION:case EXCEPTION_FLT_DENORMAL_OPERAND:case EXCEPTION_FLT_STACK_CHECK:s.sig=8;s.code=7;s.addr=pc;s.trapno=16;break;
+    case 0xC00002B5:case 0xC00002B4: {  // STATUS_FLOAT_MULTIPLE_TRAPS/FAULTS (SSE): from MXCSR, as the kernel's #XM handler
+        const uint32_t mx=c.MxCsr;const uint32_t raised=mx&0x3f&~((mx>>7)&0x3f);
+        s.sig=8;s.addr=pc;s.trapno=19;
+        s.code=(raised&1)?7:(raised&4)?3:(raised&8)?4:(raised&16)?5:(raised&32)?6:(raised&2)?7:0;
+        break;
+    }
+    case EXCEPTION_BREAKPOINT:s.sig=5;s.code=0x80;s.trapno=3;s.after_insn=reinterpret_cast<const uint8_t*>(pc)[0]==0xcc;break;  // int3: SIGTRAP, after the instruction
+    case EXCEPTION_STACK_OVERFLOW:s.sig=11;s.code=1;s.addr=r.NumberParameters>1?r.ExceptionInformation[1]:c.Rsp;s.cr2=s.addr;s.trapno=14;s.err=6;break;
+    default:break;
+    }
+    return s;
+}
+void fill_mcontext(LinuxSigcontext& m,const CONTEXT& c) {
+    m.r8=c.R8;m.r9=c.R9;m.r10=c.R10;m.r11=c.R11;m.r12=c.R12;m.r13=c.R13;m.r14=c.R14;m.r15=c.R15;m.rdi=c.Rdi;m.rsi=c.Rsi;m.rbp=c.Rbp;m.rbx=c.Rbx;
+    m.rdx=c.Rdx;m.rax=c.Rax;m.rcx=c.Rcx;m.rsp=c.Rsp;m.rip=c.Rip;m.eflags=c.EFlags;m.cs=0x33;m.ss=0x2b;
+}
+// The vectored handler's part: a fault in ELF code with a handler installed becomes a signal frame.
+LONG deliver_fault(EXCEPTION_POINTERS* info) {
+    CONTEXT& c=*info->ContextRecord;
+    if(!in_code(c.Rip))return EXCEPTION_CONTINUE_SEARCH;
+    const FaultSignal s=fault_signal(*info->ExceptionRecord,c);
+    if(!s.sig)return EXCEPTION_CONTINUE_SEARCH;
+    KernelSigaction a=action_of(s.sig);
+    // No handler, an ignored or blocked synchronous signal: Linux ends the process; here the
+    // fault goes on to the process's other handlers, as before.
+    if(a.handler<=1 || (t_sigmask&sigbit(s.sig)))return EXCEPTION_CONTINUE_SEARCH;
+    const bool altstack=(a.flags&kSA_ONSTACK) && !(t_altstack.flags&kSS_DISABLE) && !on_altstack(c.Rsp);
+    if(info->ExceptionRecord->ExceptionCode==EXCEPTION_STACK_OVERFLOW && !altstack)return EXCEPTION_CONTINUE_SEARCH;
+    uint64_t top=altstack?t_altstack.sp+t_altstack.size:c.Rsp-128;
+    const uint64_t fp=(top-512)&~63ULL;
+    const uint64_t frame=((fp-sizeof(LinuxSiginfo)-sizeof(LinuxUcontext)-8)&~15ULL)-8;
+    auto* uc=reinterpret_cast<LinuxUcontext*>(frame+8);auto* si=reinterpret_cast<LinuxSiginfo*>(frame+8+sizeof(LinuxUcontext));
+    std::memcpy(reinterpret_cast<void*>(fp),&c.FltSave,512);std::memset(reinterpret_cast<uint8_t*>(fp)+464,0,48);  // no xstate magic: the legacy FXSAVE layout
+    std::memset(uc,0,sizeof *uc);std::memset(si,0,sizeof *si);
+    uc->flags=6;uc->stack=altstack_state(c.Rsp);fill_mcontext(uc->mc,c);
+    if(s.after_insn)uc->mc.rip+=1;
+    uc->mc.err=s.err;uc->mc.trapno=s.trapno;uc->mc.cr2=s.cr2;uc->mc.fpstate=fp;
+    uc->sigmask=enter_handler(s.sig,a);uc->mc.oldmask=uc->sigmask;
+    si->signo=s.sig;si->code=s.code;si->u.addr=s.addr;
+    *reinterpret_cast<uint64_t*>(frame)=a.restorer;
+    log_delivery(s.sig,s.code,altstack?"fault, sigaltstack":"fault");
+    c.Rsp=frame;c.Rip=a.handler;c.Rdi=static_cast<uint64_t>(s.sig);c.Rsi=reinterpret_cast<uint64_t>(si);c.Rdx=reinterpret_cast<uint64_t>(uc);c.Rax=0;
+    c.EFlags&=~0x400u;  // DF clear, as at any function entry
+    return EXCEPTION_CONTINUE_EXECUTION;
+}
+// A self-directed signal: queued for delivery when the system call ends. 0, or what the call returns.
+int64_t send_self(int64_t nr,int64_t sig,int32_t code) {
     if(sig==0)return 0;
     if(sig<1 || sig>64)return -kEINVAL;
-    KernelSigaction action;{std::lock_guard<std::mutex> guard(g_signal_lock);action=g_actions[sig];}
-    const bool ignore_default=sig==17 || sig==18 || sig==23 || sig==28;  // SIGCHLD, SIGCONT, SIGURG, SIGWINCH
-    if(action.handler==1 || (action.handler==0 && ignore_default))return 0;  // SIG_IGN / ignored by default
-    if(action.handler==0) {
-        logf("ANDRODOS_BIONIC_SIGNAL fatal signal %lld (%s) raised by app native code (%s): the process ends",sig,signal_name(sig),syscall_name(nr));
-        TerminateProcess(GetCurrentProcess(),static_cast<UINT>(128+sig));for(;;)Sleep(INFINITE);
+    const KernelSigaction a=action_of(sig);
+    if(a.handler==1 || (a.handler==0 && default_ignored(sig)))return 0;
+    if(a.handler==0 && !(t_sigmask&sigbit(sig))) {
+        char how[64];std::snprintf(how,sizeof how,"raised by app native code (%s)",syscall_name(nr));default_fatal(sig,how);
     }
-    char what[64];std::snprintf(what,sizeof what,"signal=%lld (%s) to an installed handler",sig,signal_name(sig));return unimplemented(nr,what);
+    t_pending|=sigbit(sig);t_pending_code[sig]=code;t_pending_pid[sig]=static_cast<int32_t>(GetCurrentProcessId());
+    return 0;
 }
+// A write to a pipe or socket whose reader is gone: SIGPIPE to the thread (unless MSG_NOSIGNAL).
+void broken_pipe(int64_t nr,bool nosignal){if(!nosignal)send_self(nr,13,-6);}
+extern "C" void adr_bionic_call_handler(uint64_t handler,int64_t sig,void* info,void* uc,uint64_t stack_top) __attribute__((sysv_abi));
+asm(R"(
+    .text
+    .globl adr_bionic_call_handler
+    .p2align 4
+adr_bionic_call_handler:
+    pushq %rbp
+    movq %rsp, %rbp
+    testq %r8, %r8
+    jz 1f
+    movq %r8, %rsp
+1:  andq $-16, %rsp
+    movq %rdi, %rax
+    movq %rsi, %rdi
+    movq %rdx, %rsi
+    movq %rcx, %rdx
+    callq *%rax
+    movq %rbp, %rsp
+    popq %rbp
+    ret
+)");
 
 // ------------------------------------------------------------------ the dispatcher
-struct SyscallFrame {int64_t nr;uint64_t resume;int64_t r9,r8,r10,rdx,rsi,rdi;uint64_t rbp,ret;};
+LONG CALLBACK vectored_handler(EXCEPTION_POINTERS* info) {
+    const LONG r=fs_safety_net(info);
+    return r==EXCEPTION_CONTINUE_EXECUTION?r:deliver_fault(info);
+}
+struct SyscallFrame {uint64_t r15,r14,r13,r12,rbx;int64_t nr;uint64_t resume;int64_t r9,r8,r10,rdx,rsi,rdi;uint64_t rbp,ret;};
 template<class T> T* ptr(int64_t v){return reinterpret_cast<T*>(v);}
+uint64_t user_rsp_of(SyscallFrame* f){return reinterpret_cast<uint64_t>(&f->ret)+8+128;}
+void deliver_pending(SyscallFrame* f,int64_t result) {
+    while(uint64_t ready=t_pending&~t_sigmask) {
+        const int64_t sig=__builtin_ctzll(ready)+1;t_pending&=~sigbit(sig);
+        const KernelSigaction a=action_of(sig);
+        if(a.handler==1 || (a.handler==0 && default_ignored(sig)))continue;
+        if(a.handler==0)default_fatal(sig,"raised by app native code");
+        LinuxSiginfo si{};si.signo=static_cast<int32_t>(sig);si.code=t_pending_code[sig];si.u.kill.pid=t_pending_pid[sig];si.u.kill.uid=kAppUid;
+        LinuxUcontext uc{};const uint64_t rsp=user_rsp_of(f);
+        uc.flags=6;uc.stack=altstack_state(rsp);
+        auto& m=uc.mc;m.r8=f->r8;m.r9=f->r9;m.r10=f->r10;m.r12=f->r12;m.r13=f->r13;m.r14=f->r14;m.r15=f->r15;m.rdi=f->rdi;m.rsi=f->rsi;
+        m.rbp=f->rbp;m.rbx=f->rbx;m.rdx=f->rdx;m.rax=static_cast<uint64_t>(result);m.rcx=f->resume;m.r11=0x202;m.rsp=rsp;m.rip=f->resume;m.eflags=0x202;
+        m.cs=0x33;m.ss=0x2b;
+        alignas(64) uint8_t fx[512];asm volatile("fxsave %0":"=m"(fx));std::memset(fx+464,0,48);m.fpstate=reinterpret_cast<uint64_t>(fx);
+        const bool altstack=(a.flags&kSA_ONSTACK) && !(t_altstack.flags&kSS_DISABLE) && !on_altstack(rsp);
+        uc.sigmask=enter_handler(sig,a);m.oldmask=uc.sigmask;
+        log_delivery(sig,si.code,altstack?"self, sigaltstack":"self");
+        adr_bionic_call_handler(a.handler,sig,&si,&uc,altstack?t_altstack.sp+t_altstack.size:0);
+        t_sigmask=uc.sigmask&~(sigbit(9)|sigbit(19));  // as rt_sigreturn: the mask of the ucontext
+    }
+}
+// rt_sigreturn: the frame of a delivered fault (deliver_fault) is at the caller's stack: the
+// handler returned to sa_restorer, which made this call; every register comes from the ucontext.
+[[noreturn]] void sigreturn(SyscallFrame* f) {
+    const auto* uc=reinterpret_cast<const LinuxUcontext*>(user_rsp_of(f));
+    const LinuxSigcontext& m=uc->mc;
+    CONTEXT c;std::memset(&c,0,sizeof c);RtlCaptureContext(&c);
+    c.ContextFlags=CONTEXT_CONTROL|CONTEXT_INTEGER|CONTEXT_FLOATING_POINT;
+    c.R8=m.r8;c.R9=m.r9;c.R10=m.r10;c.R11=m.r11;c.R12=m.r12;c.R13=m.r13;c.R14=m.r14;c.R15=m.r15;c.Rdi=m.rdi;c.Rsi=m.rsi;c.Rbp=m.rbp;c.Rbx=m.rbx;
+    c.Rdx=m.rdx;c.Rax=m.rax;c.Rcx=m.rcx;c.Rsp=m.rsp;c.Rip=m.rip;
+    constexpr uint32_t kFix=0x40000|0x800|0x400|0x80|0x40|0x10|0x4|0x1;  // AC OF DF SF ZF AF PF CF (not TF, not RF)
+    c.EFlags=(c.EFlags&~kFix)|(static_cast<uint32_t>(m.eflags)&kFix);
+    if(m.fpstate){std::memcpy(&c.FltSave,reinterpret_cast<const void*>(m.fpstate),512);c.MxCsr=c.FltSave.MxCsr&0xffff;c.FltSave.MxCsr=c.MxCsr;}
+    t_sigmask=uc->sigmask&~(sigbit(9)|sigbit(19));
+    RtlRestoreContext(&c,nullptr);
+    die("rt_sigreturn: the context could not be restored");
+}
 int64_t rw(int64_t fd,void* buffer,size_t count,bool write,const int64_t* offset) {
     Slot s=slot_of(fd);if(!valid(s))return -kEBADF;
     if(count>0x7ffff000)count=0x7ffff000;
@@ -581,6 +2017,29 @@ int64_t rw(int64_t fd,void* buffer,size_t count,bool write,const int64_t* offset
     }
     File& f=*s.file;
     if(f.directory)return -kEISDIR;
+    if(f.kind!=Kind::file) {
+        if(offset && f.kind!=Kind::device)return -kESPIPE;
+        const int mode=f.status&kO_ACCMODE;
+        if(f.kind==Kind::channel) {  // pipe ends
+            if(write?mode==0:mode==kO_WRONLY)return -kEBADF;
+            if(write){const int64_t r=channel_write(f,*f.channel,f.side,static_cast<const uint8_t*>(buffer),count,f.status&kO_NONBLOCK);
+                if(r==-kEPIPE)broken_pipe(1,false);if(r==-kEAGAIN)++g_drained;return r;}
+            for(;;) {
+                const uint64_t seen=ready_generation();bool truncated=false;
+                const int64_t r=channel_read_once(*f.channel,f.side,static_cast<uint8_t*>(buffer),count,false,truncated);
+                if(r!=-kEAGAIN)return r;
+                if(f.status&kO_NONBLOCK){++g_drained;return r;}
+                wait_change(seen,-1);
+            }
+        }
+        if(f.kind==Kind::socket || f.kind==Kind::unix_socket) {
+            IoVecL v{buffer,count};LinuxMsghdr m{};m.iov=&v;m.iovlen=1;
+            return write?do_sendmsg(fd,&m,0,1):do_recvmsg(fd,&m,0);
+        }
+        if(f.kind==Kind::counter)return counter_rw(f,static_cast<uint8_t*>(buffer),count,write);
+        if(f.kind==Kind::device)return device_rw(f,buffer,count,write);
+        return -kEINVAL;  // epoll
+    }
     const int access=f.status&kO_ACCMODE;
     if(write && access==0)return -kEBADF;
     if(!write && access==kO_WRONLY)return -kEBADF;
@@ -602,6 +2061,12 @@ int64_t rw(int64_t fd,void* buffer,size_t count,bool write,const int64_t* offset
 struct IoVec {void* base;size_t length;};
 int64_t vector_rw(int64_t fd,const IoVec* iov,int64_t count,bool write,const int64_t* offset) {
     if(count<0 || count>1024)return -kEINVAL;
+    {Slot s=slot_of(fd);
+     if(s.file && (s.file->kind==Kind::socket || s.file->kind==Kind::unix_socket)) {
+        if(offset)return -kESPIPE;
+        LinuxMsghdr m{};m.iov=reinterpret_cast<IoVecL*>(const_cast<IoVec*>(iov));m.iovlen=static_cast<uint64_t>(count);
+        return write?do_sendmsg(fd,&m,0,20):do_recvmsg(fd,&m,0);
+     }}
     int64_t total=0;int64_t at=offset?*offset:0;
     for(int64_t i=0;i<count;++i) {
         if(!iov[i].length)continue;
@@ -613,6 +2078,10 @@ int64_t vector_rw(int64_t fd,const IoVec* iov,int64_t count,bool write,const int
     return total;
 }
 int64_t do_openat(int64_t dirfd,const char* path,int64_t flags,int64_t mode) {
+    if(const int device=device_of(path)) {
+        auto file=std::make_shared<File>();file->kind=Kind::device;file->device=device;file->status=static_cast<int>(flags&(kO_ACCMODE|kO_APPEND|kO_NONBLOCK));
+        file->guest=path;return install(std::move(file),flags&kO_CLOEXEC);
+    }
     std::wstring host;std::string guest;if(int64_t r=resolve(dirfd,path,host,&guest))return r;
     const int access=flags&kO_ACCMODE;
     DWORD desired=access==kO_WRONLY?GENERIC_WRITE:access==kO_RDWR?GENERIC_READ|GENERIC_WRITE:GENERIC_READ;
@@ -641,6 +2110,18 @@ int64_t do_stat_path(int64_t dirfd,const char* path,LinuxStat* out,int64_t flags
     if(path && !*path && (flags&0x1000)) {  // AT_EMPTY_PATH
         Slot s=slot_of(dirfd);if(!valid(s))return -kEBADF;
         if(s.standard>=0){fill_standard_stat(out);return 0;}
+        if(s.file->kind!=Kind::file) {
+            // Sockets, pipes, devices and anonymous inodes (eventfd, epoll), as Linux reports them.
+            std::memset(out,0,sizeof *out);out->uid=kAppUid;out->gid=kAppUid;out->nlink=1;out->blksize=4096;
+            out->ino=reinterpret_cast<uintptr_t>(s.file.get())>>4;const LinuxTimespec now=realtime();out->atime=out->mtime=out->ctime=now;
+            switch(s.file->kind) {
+            case Kind::channel:out->mode=010000|0600;out->dev=0xd;break;                               // S_IFIFO (pipefs)
+            case Kind::socket:case Kind::unix_socket:out->mode=0140000|0777;out->dev=0x8;break;          // S_IFSOCK (sockfs)
+            case Kind::device:out->mode=020000|0666;out->rdev=s.file->device==1?0x103:s.file->device==2?0x105:0x109;out->dev=0x6;break;  // 1:3, 1:5, 1:9
+            default:out->mode=0600;out->dev=0xe;break;                                                  // anon_inode
+            }
+            return 0;
+        }
         BY_HANDLE_FILE_INFORMATION info;if(!GetFileInformationByHandle(s.file->handle,&info))return -linux_error(GetLastError());
         fill_stat(info,out);return 0;
     }
@@ -713,10 +2194,15 @@ int64_t do_mmap(uintptr_t address,size_t length,int prot,int flags,int64_t fd,in
     if(!section)return -linux_error(GetLastError());
     DWORD access=write?(shared?FILE_MAP_WRITE:FILE_MAP_COPY):FILE_MAP_READ;
     if(prot&kPROT_EXEC)access|=FILE_MAP_EXECUTE;
-    void* p=MapViewOfFile(section,access,static_cast<DWORD>(static_cast<uint64_t>(offset)>>32),static_cast<DWORD>(offset),length);
-    if(!p){const DWORD e=GetLastError();CloseHandle(section);return -linux_error(e);}
-    std::lock_guard<std::mutex> guard(g_memory_lock);g_regions[reinterpret_cast<uintptr_t>(p)]={size,true,section};
-    return reinterpret_cast<int64_t>(p);
+    // Views start at the allocation granularity (64 KiB); Linux only needs page-aligned offsets
+    // (SQLite maps its -shm file in 32 KiB regions): the view starts below and the address
+    // returned is inside it.
+    const uint64_t aligned=static_cast<uint64_t>(offset)&~0xffffULL,delta=static_cast<uint64_t>(offset)-aligned;
+    void* view=MapViewOfFile(section,access,static_cast<DWORD>(aligned>>32),static_cast<DWORD>(aligned),length+delta);
+    if(!view){const DWORD e=GetLastError();CloseHandle(section);return -linux_error(e);}
+    const uintptr_t p=reinterpret_cast<uintptr_t>(view)+delta;
+    std::lock_guard<std::mutex> guard(g_memory_lock);g_regions[p]={size,true,section,reinterpret_cast<uintptr_t>(view)};
+    return static_cast<int64_t>(p);
 }
 int64_t do_munmap(uintptr_t address,size_t length,uint64_t user_rsp) {
     if((address&(kPage-1)) || !length)return -kEINVAL;
@@ -733,7 +2219,7 @@ int64_t do_munmap(uintptr_t address,size_t length,uint64_t user_rsp) {
         const uintptr_t from=std::max(address,base),to=std::min<uintptr_t>(end,base+region.size);
         if(region.view) {
             if(from!=base || to!=base+region.size)return unsupported_option(11,"partial unmap of a file mapping at",static_cast<int64_t>(address),-kEINVAL);
-            UnmapViewOfFile(reinterpret_cast<void*>(base));CloseHandle(region.section);it=g_regions.erase(it);continue;
+            UnmapViewOfFile(reinterpret_cast<void*>(region.view_base?region.view_base:base));CloseHandle(region.section);it=g_regions.erase(it);continue;
         }
         if(from==base && to==base+region.size){VirtualFree(reinterpret_cast<void*>(base),0,MEM_RELEASE);it=g_regions.erase(it);continue;}
         each_run(from,to,[](uintptr_t at,size_t n,const MEMORY_BASIC_INFORMATION& mbi){
@@ -782,14 +2268,25 @@ int64_t do_fcntl(int64_t fd,int64_t cmd,int64_t arg) {
     case 1:return s.cloexec?1:0;  // F_GETFD
     case 2:{std::lock_guard<std::mutex> guard(g_files_lock);if(static_cast<size_t>(fd)<g_fds.size())g_fds[fd].cloexec=arg&1;return 0;}  // F_SETFD
     case 3:return s.standard>=0?(s.standard==0?0:kO_WRONLY):s.file->status;  // F_GETFL
-    case 4:if(s.file)s.file->status=(s.file->status&kO_ACCMODE)|static_cast<int>(arg&(kO_APPEND|kO_NONBLOCK));return 0;  // F_SETFL
+    case 4:if(s.file){s.file->status=(s.file->status&kO_ACCMODE)|static_cast<int>(arg&(kO_APPEND|kO_NONBLOCK));notify_ready();}return 0;  // F_SETFL
+    case 5:case 6:case 7:case 36:case 37:case 38:return do_lock(fd,cmd,ptr<LinuxFlock>(arg));  // F_GETLK/SETLK/SETLKW, F_OFD_*
+    case 1032:  // F_GETPIPE_SZ
+        if(!s.file || s.file->kind!=Kind::channel)return -kEBADF;
+        return static_cast<int64_t>(s.file->channel->capacity);
+    case 1031: {  // F_SETPIPE_SZ: rounded up to a power of two pages, at most /proc/sys/fs/pipe-max-size (1 MiB)
+        if(!s.file || s.file->kind!=Kind::channel)return -kEBADF;
+        if(arg<=0 || arg>(1<<20))return arg>(1<<20)?-kEPERM:-kEINVAL;
+        size_t size=4096;while(size<static_cast<size_t>(arg))size*=2;
+        std::lock_guard<std::mutex> guard(s.file->channel->lock);
+        if(s.file->channel->bytes[0]>size)return -kEBUSY;
+        s.file->channel->capacity=size;return static_cast<int64_t>(size);
+    }
     default:{char what[32];std::snprintf(what,sizeof what,"cmd=%lld",cmd);return unimplemented(72,what);}
     }
 }
 struct LinuxUtsname {char sysname[65],nodename[65],release[65],version[65],machine[65],domainname[65];};
 struct LinuxSysinfo {int64_t uptime;uint64_t loads[3],totalram,freeram,sharedram,bufferram,totalswap,freeswap;uint16_t procs,pad;uint64_t totalhigh,freehigh;uint32_t mem_unit;char f[4];};
 struct LinuxRlimit {uint64_t cur,max;};
-struct LinuxTimeval {int64_t sec,usec;};
 struct LinuxRusage {LinuxTimeval utime,stime;int64_t rest[14];};
 int64_t do_prlimit(int64_t pid,int64_t resource,const LinuxRlimit* set,LinuxRlimit* old) {
     if(pid!=0 && pid!=static_cast<int64_t>(GetCurrentProcessId()))return -kEPERM;
@@ -842,11 +2339,14 @@ int64_t dispatch(SyscallFrame* f) {
         {std::lock_guard<std::mutex> guard(g_files_lock);init_fds();
          if(a1<0 || static_cast<size_t>(a1)>=g_fds.size() || !valid(g_fds[a1]))return -kEBADF;
          held=std::move(g_fds[a1].file);g_fds[a1]=Slot{};}
+        if(held)release_posix_locks(*held);
         return 0;
     }
     case 8: {  // lseek
         Slot s=slot_of(a1);if(!valid(s))return -kEBADF;
         if(s.standard>=0 || s.file->pipe)return -kESPIPE;
+        if(s.file->kind==Kind::device)return 0;
+        if(s.file->kind!=Kind::file)return -kESPIPE;
         const DWORD method=a3==0?FILE_BEGIN:a3==1?FILE_CURRENT:a3==2?FILE_END:0xffffffff;
         if(method==0xffffffff)return -kEINVAL;
         if(s.file->directory){if(a2==0 && a3==0){std::lock_guard<std::mutex> g(s.file->position);s.file->next=0;s.file->listed=false;s.file->listing.clear();return 0;}return -kEINVAL;}
@@ -867,8 +2367,11 @@ int64_t dispatch(SyscallFrame* f) {
         if(a1==a2)return -kEINVAL;
         Slot s=slot_of(a1);if(!valid(s))return -kEBADF;
         if(a2<0 || static_cast<size_t>(a2)>=kMaxFds)return -kEBADF;
-        std::lock_guard<std::mutex> guard(g_files_lock);if(static_cast<size_t>(a2)>=g_fds.size())g_fds.resize(a2+1);
-        g_fds[a2]=s;g_fds[a2].cloexec=a3&kO_CLOEXEC;return a2;
+        std::shared_ptr<File> replaced;
+        {std::lock_guard<std::mutex> guard(g_files_lock);if(static_cast<size_t>(a2)>=g_fds.size())g_fds.resize(a2+1);
+         replaced=g_fds[a2].file;g_fds[a2]=s;g_fds[a2].cloexec=a3&kO_CLOEXEC;}
+        if(replaced && replaced!=s.file)release_posix_locks(*replaced);
+        return a2;
     }
     case 258: {  // mkdirat
         std::wstring host;if(int64_t r=resolve(a1,ptr<const char>(a2),host))return r;
@@ -912,12 +2415,21 @@ int64_t dispatch(SyscallFrame* f) {
         FILE_END_OF_FILE_INFO eof;eof.EndOfFile.QuadPart=a2;const BOOL ok=SetFileInformationByHandle(h,FileEndOfFileInfo,&eof,sizeof eof);const DWORD e=GetLastError();CloseHandle(h);
         return ok?0:-linux_error(e);
     }
-    case 74:case 75:{Slot s=slot_of(a1);if(!valid(s))return -kEBADF;if(s.standard>=0)return -kEINVAL;
+    case 74:case 75:{Slot s=slot_of(a1);if(!valid(s))return -kEBADF;if(s.standard>=0 || s.file->kind!=Kind::file)return -kEINVAL;
         return FlushFileBuffers(s.file->handle)||s.file->directory?0:-linux_error(GetLastError());}
     case 16: {  // ioctl
         Slot s=slot_of(a1);if(!valid(s))return -kEBADF;
         if(a2==0x5421){if(s.file){int v=0;std::memcpy(&v,ptr<int>(a3),4);s.file->status=v?(s.file->status|kO_NONBLOCK):(s.file->status&~kO_NONBLOCK);}return 0;}  // FIONBIO
         if(a2==0x5401)return -kENOTTY;  // TCGETS: nothing here is a terminal
+        if(a2==0x541b && s.file) {  // FIONREAD: bytes ready to read
+            int v=0;File& f=*s.file;
+            if(f.channel){std::lock_guard<std::mutex> g(f.channel->lock);v=static_cast<int>(std::min<size_t>(f.channel->datagram && !f.channel->queue[f.side].empty()?f.channel->queue[f.side].front().size():f.channel->bytes[f.side],INT32_MAX));}
+            else if(f.kind==Kind::socket){u_long n=0;if(ioctlsocket(f.sock,FIONREAD,&n)!=0)return -wsa_errno(WSAGetLastError());v=static_cast<int>(n);}
+            else if(f.kind==Kind::file && !f.directory){LARGE_INTEGER size{},at{},zero{};std::lock_guard<std::mutex> g(f.position);GetFileSizeEx(f.handle,&size);SetFilePointerEx(f.handle,zero,&at,FILE_CURRENT);v=static_cast<int>(std::max<int64_t>(0,std::min<int64_t>(size.QuadPart-at.QuadPart,INT32_MAX)));}
+            else if(f.kind!=Kind::unix_socket)return -kENOTTY;
+            if(!a3)return -kEFAULT;
+            std::memcpy(ptr<int>(a3),&v,4);return 0;
+        }
         return unsupported_option(16,"request",a2,-kENOTTY);
     }
     case 79: {  // getcwd: the working directory of an app process is "/"
@@ -926,13 +2438,92 @@ int64_t dispatch(SyscallFrame* f) {
         std::memcpy(ptr<char>(a1),"/",2);return 2;
     }
     case 95:return g_umask.exchange(static_cast<uint32_t>(a1&0777));
-    case 293: {  // pipe2
-        HANDLE r=nullptr,w=nullptr;if(!CreatePipe(&r,&w,nullptr,0))return -linux_error(GetLastError());
-        auto fr=std::make_shared<File>();fr->handle=r;fr->pipe=true;fr->status=0|static_cast<int>(a2&kO_NONBLOCK);
-        auto fw=std::make_shared<File>();fw->handle=w;fw->pipe=true;fw->status=kO_WRONLY|static_cast<int>(a2&kO_NONBLOCK);
-        const int64_t x=install(fr,a2&kO_CLOEXEC);if(x<0)return x;
-        const int64_t y=install(fw,a2&kO_CLOEXEC);if(y<0){std::lock_guard<std::mutex> g(g_files_lock);g_fds[x]=Slot{};return y;}
+    case 293:case 22: {  // pipe2, pipe: an in-process channel (64 KiB, as Linux's default pipe)
+        const int64_t flags=nr==22?0:a2;
+        if(flags&~static_cast<int64_t>(kO_NONBLOCK|kO_CLOEXEC|0x4000 /*O_DIRECT*/))return -kEINVAL;
+        if(flags&0x4000)return unsupported_option(293,"O_DIRECT (packet pipes)",flags,-kEINVAL);
+        if(!a1)return -kEFAULT;
+        auto c=std::make_shared<Channel>();
+        auto fr=std::make_shared<File>();fr->kind=Kind::channel;fr->channel=c;fr->side=0;fr->pipe=true;fr->status=0|static_cast<int>(flags&kO_NONBLOCK);
+        auto fw=std::make_shared<File>();fw->kind=Kind::channel;fw->channel=c;fw->side=1;fw->pipe=true;fw->status=kO_WRONLY|static_cast<int>(flags&kO_NONBLOCK);
+        const int64_t x=install(fr,flags&kO_CLOEXEC);if(x<0)return x;
+        const int64_t y=install(fw,flags&kO_CLOEXEC);if(y<0){std::lock_guard<std::mutex> g(g_files_lock);g_fds[x]=Slot{};return y;}
         int* out=ptr<int>(a1);out[0]=static_cast<int>(x);out[1]=static_cast<int>(y);return 0;
+    }
+    case 290:case 284: {  // eventfd2, eventfd
+        const int64_t flags=nr==284?0:a2;
+        if(flags&~static_cast<int64_t>(kO_NONBLOCK|kO_CLOEXEC|1 /*EFD_SEMAPHORE*/))return -kEINVAL;
+        auto f=std::make_shared<File>();f->kind=Kind::counter;f->status=kO_RDWR|static_cast<int>(flags&kO_NONBLOCK);
+        f->counter=std::make_shared<Counter>();f->counter->value=static_cast<uint32_t>(a1);f->counter->semaphore=flags&1;
+        return install(f,flags&kO_CLOEXEC);
+    }
+    // ---- sockets
+    case 41:return do_socket(a1,a2,a3);
+    case 42:return do_connect(a1,ptr<const void>(a2),static_cast<uint64_t>(static_cast<uint32_t>(a3)));
+    case 43:return do_accept(a1,ptr<void>(a2),ptr<uint32_t>(a3),0);
+    case 288:return do_accept(a1,ptr<void>(a2),ptr<uint32_t>(a3),a4);
+    case 44:return do_sendto(a1,ptr<const void>(a2),static_cast<uint64_t>(a3),a4,ptr<const void>(a5),static_cast<uint64_t>(static_cast<uint32_t>(a6)),44);
+    case 45:return do_recvfrom(a1,ptr<void>(a2),static_cast<uint64_t>(a3),a4,ptr<void>(a5),ptr<uint32_t>(a6));
+    case 46:return do_sendmsg(a1,ptr<const LinuxMsghdr>(a2),a3,46);
+    case 47:return do_recvmsg(a1,ptr<LinuxMsghdr>(a2),a3);
+    case 307:return do_sendmmsg(a1,ptr<LinuxMmsghdr>(a2),static_cast<uint32_t>(a3),a4);
+    case 299:return do_recvmmsg(a1,ptr<LinuxMmsghdr>(a2),static_cast<uint32_t>(a3),a4,ptr<const LinuxTimespec>(a5));
+    case 48:return do_shutdown(a1,a2);
+    case 49:return do_bind(a1,ptr<const void>(a2),static_cast<uint64_t>(static_cast<uint32_t>(a3)));
+    case 50:return do_listen(a1,static_cast<int32_t>(a2));
+    case 51:return do_name(a1,ptr<void>(a2),ptr<uint32_t>(a3),false);
+    case 52:return do_name(a1,ptr<void>(a2),ptr<uint32_t>(a3),true);
+    case 53:return do_socketpair(a1,a2,a3,ptr<int>(a4));
+    case 54:return do_setsockopt(a1,a2,a3,ptr<const void>(a4),static_cast<uint64_t>(static_cast<uint32_t>(a5)));
+    case 55:return do_getsockopt(a1,a2,a3,ptr<void>(a4),ptr<uint32_t>(a5));
+    // ---- readiness
+    case 7: {  // poll
+        LinuxTimespec t{a3/1000,(a3%1000)*1000000};
+        return do_ppoll(ptr<LinuxPollfd>(a1),static_cast<uint64_t>(a2),static_cast<int32_t>(a3)<0?nullptr:&t,nullptr);
+    }
+    case 271: {  // ppoll (the kernel checks the size of the signal mask)
+        if(a4 && a5!=8)return -kEINVAL;
+        return do_ppoll(ptr<LinuxPollfd>(a1),static_cast<uint64_t>(a2),ptr<const LinuxTimespec>(a3),ptr<const uint64_t>(a4));
+    }
+    case 23: {  // select: a struct timeval
+        const auto* tv=ptr<LinuxTimeval>(a5);LinuxTimespec t{};
+        if(tv){if(tv->sec<0 || tv->usec<0 || tv->usec>=1000000)return -kEINVAL;t={tv->sec,tv->usec*1000};}
+        return do_pselect(a1,ptr<uint64_t>(a2),ptr<uint64_t>(a3),ptr<uint64_t>(a4),tv?&t:nullptr,nullptr);
+    }
+    case 270: {  // pselect6: the last argument is {const sigset_t*, size_t}
+        const uint64_t* mask=nullptr;
+        if(a6){const auto* pair=ptr<const uint64_t>(a6);if(pair[0]){if(pair[1]!=8)return -kEINVAL;mask=reinterpret_cast<const uint64_t*>(pair[0]);}}
+        return do_pselect(a1,ptr<uint64_t>(a2),ptr<uint64_t>(a3),ptr<uint64_t>(a4),ptr<const LinuxTimespec>(a5),mask);
+    }
+    case 291:return do_epoll_create(a1);
+    case 213:return a1<=0?-kEINVAL:do_epoll_create(0);  // epoll_create (the size is a hint above 0)
+    case 233:return do_epoll_ctl(a1,a2,a3,ptr<const LinuxEpollEvent>(a4));
+    case 232:return do_epoll_wait(a1,ptr<LinuxEpollEvent>(a2),static_cast<int32_t>(a3),static_cast<int32_t>(a4)<0?-1:static_cast<int64_t>(static_cast<int32_t>(a4))*1000000,nullptr);
+    case 281: {  // epoll_pwait
+        if(a5 && a6!=8)return -kEINVAL;
+        return do_epoll_wait(a1,ptr<LinuxEpollEvent>(a2),static_cast<int32_t>(a3),static_cast<int32_t>(a4)<0?-1:static_cast<int64_t>(static_cast<int32_t>(a4))*1000000,ptr<const uint64_t>(a5));
+    }
+    case 441: {  // epoll_pwait2: a timespec
+        if(a5 && a6!=8)return -kEINVAL;
+        const auto* t=ptr<const LinuxTimespec>(a4);
+        if(t && (t->sec<0 || t->nsec<0 || t->nsec>=1000000000))return -kEINVAL;
+        return do_epoll_wait(a1,ptr<LinuxEpollEvent>(a2),static_cast<int32_t>(a3),t?to_ns(*t):-1,ptr<const uint64_t>(a5));
+    }
+    // ---- permissions: the write bit is Windows' read-only attribute (as at open with O_CREAT)
+    case 91: {  // fchmod
+        Slot s=slot_of(a1);if(!valid(s))return -kEBADF;
+        if(!s.file || s.file->kind!=Kind::file)return 0;
+        std::wstring host;if(int64_t r=host_name(s.file->guest,host))return r;
+        const DWORD attributes=GetFileAttributesW(host.c_str());if(attributes==INVALID_FILE_ATTRIBUTES)return -linux_error(GetLastError());
+        if(attributes&FILE_ATTRIBUTE_DIRECTORY)return 0;
+        return SetFileAttributesW(host.c_str(),(a2&0222)?(attributes&~FILE_ATTRIBUTE_READONLY):(attributes|FILE_ATTRIBUTE_READONLY))?0:-linux_error(GetLastError());
+    }
+    case 268: {  // fchmodat
+        if(a4&~0x100L)return -kEINVAL;
+        std::wstring host;if(int64_t r=resolve(a1,ptr<const char>(a2),host))return r;
+        const DWORD attributes=GetFileAttributesW(host.c_str());if(attributes==INVALID_FILE_ATTRIBUTES)return -linux_error(GetLastError());
+        if(attributes&FILE_ATTRIBUTE_DIRECTORY)return 0;
+        return SetFileAttributesW(host.c_str(),(a3&0222)?(attributes&~FILE_ATTRIBUTE_READONLY):(attributes|FILE_ATTRIBUTE_READONLY))?0:-linux_error(GetLastError());
     }
     // ---- memory
     case 9:return do_mmap(static_cast<uintptr_t>(a1),static_cast<size_t>(a2),static_cast<int>(a3),static_cast<int>(a4),a5,a6);
@@ -1000,12 +2591,6 @@ int64_t dispatch(SyscallFrame* f) {
             u->utime=tv(us);u->stime=tv(k);}
         return 0;
     }
-    case 271: {  // ppoll: as a sleep when no descriptor is given
-        if(a2!=0)return unimplemented(271,"with descriptors");
-        const auto* t=ptr<const LinuxTimespec>(a3);
-        if(!t)return unimplemented(271,"without descriptors and without a timeout");
-        sleep_ns(to_ns(*t));return 0;
-    }
     // ---- identity, process, system
     case 39:return static_cast<int64_t>(GetCurrentProcessId());
     case 110:return 1;  // getppid: the zygote's place is taken by the engine; Android reports the zygote's pid
@@ -1043,35 +2628,54 @@ int64_t dispatch(SyscallFrame* f) {
     case 13: {  // rt_sigaction
         if(a1<1 || a1>64 || a4!=8)return -kEINVAL;
         if((a1==9 || a1==19) && a2)return -kEINVAL;  // SIGKILL, SIGSTOP
+        KernelSigaction next{};if(a2)next=*ptr<const KernelSigaction>(a2);
         std::lock_guard<std::mutex> guard(g_signal_lock);
         if(a3)*ptr<KernelSigaction>(a3)=g_actions[a1];
-        if(a2)g_actions[a1]=*ptr<const KernelSigaction>(a2);
+        if(a2){g_actions[a1]=next;if(next.handler==1)t_pending&=~sigbit(a1);}  // setting SIG_IGN discards a pending signal
         return 0;
     }
-    case 14: {  // rt_sigprocmask
+    case 14: {  // rt_sigprocmask (pending signals it unblocks are delivered as the call ends)
         if(a4!=8)return -kEINVAL;
         const uint64_t old=t_sigmask;
         if(a2) {
-            const uint64_t set=*ptr<const uint64_t>(a2)&~((1ull<<8)|(1ull<<18));  // SIGKILL, SIGSTOP cannot be blocked
+            const uint64_t set=*ptr<const uint64_t>(a2)&~(sigbit(9)|sigbit(19));  // SIGKILL, SIGSTOP cannot be blocked
             if(a1==0)t_sigmask|=set;else if(a1==1)t_sigmask&=~set;else if(a1==2)t_sigmask=set;else return -kEINVAL;
         }
         if(a3)*ptr<uint64_t>(a3)=old;
         return 0;
     }
-    case 127:if(a1)*ptr<uint64_t>(a1)=0;return 0;  // rt_sigpending: nothing is ever pending
+    case 127:if(a2!=8)return -kEINVAL;if(a1)*ptr<uint64_t>(a1)=t_pending;return 0;  // rt_sigpending: this thread's (nothing is pending process-wide)
     case 131: {  // sigaltstack
-        if(a2)*ptr<LinuxStackT>(a2)=t_altstack;
-        if(a1){const auto* s=ptr<const LinuxStackT>(a1);if(s->flags&~2)return -kEINVAL;if(!(s->flags&2) && s->size<2048)return -kENOMEM;t_altstack=*s;}
+        const uint64_t rsp=user_rsp_of(f);
+        if(a2)*ptr<LinuxStackT>(a2)=altstack_state(rsp);
+        if(a1) {
+            if(on_altstack(rsp))return -kEPERM;
+            const auto* st=ptr<const LinuxStackT>(a1);if(st->flags&~kSS_DISABLE)return -kEINVAL;
+            if(!(st->flags&kSS_DISABLE) && st->size<2048)return -kENOMEM;
+            t_altstack=*st;if(st->flags&kSS_DISABLE)t_altstack={0,kSS_DISABLE,0,0};
+        }
         return 0;
     }
-    case 62:  // kill
-        if(a1!=0 && a1!=static_cast<int64_t>(GetCurrentProcessId()))return -kESRCH;
-        return send_signal(nr,a2);
-    case 234:case 297:  // tgkill, rt_tgsigqueueinfo
+    case 62:  // kill: this process only; a handled signal goes to the calling thread
+        if(a1!=0 && a1!=-1 && a1!=static_cast<int64_t>(GetCurrentProcessId()))return -kESRCH;
+        return send_self(nr,a2,0);  // SI_USER
+    case 234:case 297: {  // tgkill, rt_tgsigqueueinfo
         if(a1!=static_cast<int64_t>(GetCurrentProcessId()))return -kESRCH;
-        return send_signal(nr,a3);
-    case 200:return send_signal(nr,a2);  // tkill
-    case 15:return unimplemented(15,"(signal frames are never delivered)");
+        if(a2==static_cast<int64_t>(GetCurrentThreadId()))return send_self(nr,a3,nr==234?-6:(a4?ptr<const LinuxSiginfo>(a4)->code:-1));  // SI_TKILL / the caller's code
+        goto other_thread;
+    }
+    case 200:  // tkill
+        if(a1==static_cast<int64_t>(GetCurrentThreadId()))return send_self(nr,a2,-6);
+        {other_thread:
+         const int64_t sig=nr==200?a2:a3;
+         if(sig==0)return 0;
+         if(sig<1 || sig>64)return -kEINVAL;
+         const KernelSigaction a=action_of(sig);
+         if(a.handler==1 || (a.handler==0 && default_ignored(sig)))return 0;
+         if(a.handler==0)default_fatal(sig,"sent to another thread by app native code");
+         char what[80];std::snprintf(what,sizeof what,"signal=%lld (%s) to another thread's handler",static_cast<long long>(sig),signal_name(sig));
+         return unimplemented(nr,what);}
+    case 15:sigreturn(f);
     default:return unimplemented(nr);
     }
 }
@@ -1111,8 +2715,9 @@ bool initialize(std::string& error) {
     g_tp_slot=TlsAlloc();g_tls_slot=TlsAlloc();
     // The rewritten code reads TEB.TlsSlots[slot] directly: only the 64 inline slots qualify.
     if(g_tp_slot>=64 || g_tls_slot>=64){error="no inline TEB TLS slot is free for the bionic thread pointer";return false;}
-    AddVectoredExceptionHandler(1,&fs_safety_net);
+    AddVectoredExceptionHandler(1,&vectored_handler);
     for(auto& b:g_random16){unsigned v=0;rand_s(&v);b=static_cast<uint8_t>(v);}
+    g_actions[13].handler=1;  // SIGPIPE: ignored in an Android app process (inherited from the zygote)
     g_initialized=true;
     logf("ANDRODOS_BIONIC_RUNTIME tp_slot=%lu tls_slot=%lu fsgsbase=%d",g_tp_slot,g_tls_slot,IsProcessorFeaturePresent(PF_RDWRFSGSBASE_AVAILABLE)?1:0);
     return true;
@@ -1170,6 +2775,7 @@ void register_code(uintptr_t start,uintptr_t end) {
     g_code_start[n].store(start,std::memory_order_relaxed);g_code_end[n].store(end,std::memory_order_relaxed);g_code_count.store(n+1,std::memory_order_release);
 }
 uint64_t fs_restores(){return g_restores;}
+int dns_open_proxy(){const int64_t fd=open_dns_proxy();return fd<0?-1:static_cast<int>(fd);}
 void log_line(const char* format,...) {
     va_list ap;va_start(ap,format);va_list copy;va_copy(copy,ap);
     const int n=std::vsnprintf(nullptr,0,format,copy);va_end(copy);
@@ -1187,6 +2793,7 @@ extern "C" int64_t adr_bionic_syscall(void* frame) noexcept {
     int64_t result;
     try {result=adr_bionic::dispatch(f);}
     catch(...) {result=-adr_bionic::kENOMEM;}
+    if(adr_bionic::t_pending & ~adr_bionic::t_sigmask)adr_bionic::deliver_pending(f,result);
     if(trace)std::fprintf(stderr,"ANDRODOS_BIONIC_TRACE tid=%lu %s(0x%llx, 0x%llx, 0x%llx, 0x%llx) = %lld\n",GetCurrentThreadId(),adr_bionic::syscall_name(f->nr),
         static_cast<unsigned long long>(f->rdi),static_cast<unsigned long long>(f->rsi),static_cast<unsigned long long>(f->rdx),static_cast<unsigned long long>(f->r10),
         static_cast<long long>(result));

@@ -1390,6 +1390,14 @@ namespace {
 thread_local char dl_error[640];thread_local bool dl_error_pending=false;
 void set_dl_error(const std::string& message){std::snprintf(dl_error,sizeof dl_error,"%s",message.c_str());dl_error_pending=true;}
 char global_handle;  // dlopen(nullptr): the whole process
+// libnetd_client.so: on Android, libc dlopens it at start-up and takes the netd client's
+// functions from it; here the host gives only its DNS proxy (dnsOpenProxy, connected to the
+// in-process netd DNS proxy of bionic_runtime.cpp), so getaddrinfo, gethostbyname and
+// gethostbyaddr resolve as netd resolves for an app (NDK-HOST.md, "Name resolution"). Its
+// socket, connect, accept4, send* and netIdForResolv stay libc's own.
+char netd_client_handle;
+SYSV int netd_dns_open_proxy(){return adr_bionic::dns_open_proxy();}
+SYSV void netd_init_dns_open_proxy(void* slot){if(slot)*static_cast<void**>(slot)=reinterpret_cast<void*>(&netd_dns_open_proxy);}
 Library* library_containing(const void* address) {
     const auto* a=static_cast<const unsigned char*>(address);
     std::lock_guard<std::mutex> guard(phdr_lock);
@@ -1403,6 +1411,7 @@ SYSV void* hook_dlopen(const char* name,int,const void* caller) {
     const std::string base=slash==std::string::npos?request:request.substr(slash+1);
     if(base.empty() || base.find_first_of("\\:")!=std::string::npos){set_dl_error("dlopen failed: bad library name \""+request+"\"");return nullptr;}
     {std::lock_guard<std::mutex> g(phdr_lock);for(const auto& l:libraries)if(l->name==base)return l.get();}
+    if(request=="libnetd_client.so" && original_mode())return &netd_client_handle;
     std::wstring path,directory;
     if(slash!=std::string::npos) {
         const int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,request.c_str(),-1,nullptr,0);
@@ -1431,6 +1440,10 @@ SYSV void* hook_dlopen(const char* name,int,const void* caller) {
 SYSV void* hook_dlsym(void* handle,const char* symbol,const char*,const void* caller) {
     std::lock_guard<std::recursive_mutex> guard(loader_lock);
     if(!symbol){set_dl_error("dlsym failed: no symbol name");return nullptr;}
+    if(handle==&netd_client_handle) {
+        if(!std::strcmp(symbol,"netdClientInitDnsOpenProxy"))return reinterpret_cast<void*>(&netd_init_dns_open_proxy);
+        set_dl_error(std::string("dlsym failed: undefined symbol: ")+symbol);return nullptr;
+    }
     std::vector<Library*> scope;
     {
         std::lock_guard<std::mutex> g(phdr_lock);
