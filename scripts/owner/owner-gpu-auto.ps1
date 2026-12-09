@@ -1,4 +1,4 @@
-﻿﻿# SPDX-License-Identifier: Apache-2.0
+﻿# SPDX-License-Identifier: Apache-2.0
 # AndroDos owner test (A5 milestone 3): which renderer the engine selects on
 # this PC by itself, and how fast frames are drawn.
 # Saved as UTF-8 with a byte-order mark (Windows PowerShell 5.1).

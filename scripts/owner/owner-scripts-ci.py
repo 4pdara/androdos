@@ -48,10 +48,17 @@ def leaks(text,secrets):
     low=text.lower()
     return sorted({s for s in secrets if s.lower() in low})
 
+def owner_environment():
+    """The environment a user's Windows PowerShell starts with. CI steps run
+    under PowerShell 7, whose PSModulePath (inherited by this process) makes
+    Windows PowerShell 5.1 fail to load its own modules (Get-FileHash not
+    found); a user's console has no such variable from PowerShell 7."""
+    env=dict(os.environ);env.pop('PSModulePath',None);return env
+
 def powershell(script,args,timeout):
     command=['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File',str(script)]+args
     started=time.time()
-    proc=subprocess.run(command,capture_output=True,timeout=timeout,cwd=str(script.parent))
+    proc=subprocess.run(command,capture_output=True,timeout=timeout,cwd=str(script.parent),env=owner_environment())
     out=proc.stdout.decode('utf-8','replace');err=proc.stderr.decode('utf-8','replace')
     return {'args':args,'exit':proc.returncode,'seconds':round(time.time()-started,1),'stdout_tail':out[-3000:],'stderr_tail':err[-3000:]}
 
@@ -84,7 +91,7 @@ def main():
     report={'passed':False,'bundle_files':len([f for f in work.rglob('*') if f.is_file()])}
     def save():(out/'report.json').write_text(json.dumps(report,indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
     try:
-        version=subprocess.run(['powershell.exe','-NoProfile','-Command','$PSVersionTable.PSVersion.ToString()'],capture_output=True,text=True,timeout=120)
+        version=subprocess.run(['powershell.exe','-NoProfile','-Command','$PSVersionTable.PSVersion.ToString()'],capture_output=True,text=True,timeout=120,env=owner_environment())
         report['windows_powershell']=version.stdout.strip();save()
         require(report['windows_powershell'].startswith('5.1'),'Windows PowerShell 5.1 required, got %r'%report['windows_powershell'])
         # 1. The GPU diagnosis alone (-Diagnose).
