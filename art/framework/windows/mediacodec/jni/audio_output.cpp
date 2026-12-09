@@ -113,7 +113,24 @@ public:
         if (mTrack == nullptr) return NO_INIT;
         const ssize_t written = mTrack->write(buffer, size, blocking);
         if (written > 0) {
+            const uint64_t before = mFramesWritten;
             mFramesWritten += static_cast<uint64_t>(written) / static_cast<uint64_t>(frameSize());
+            // The clock NuPlayer anchors A/V sync on, every 0.25 s of sound
+            // written (the first 40 samples; for the media tests).
+            if (mSampleRate && mClockLines < 40 && before / (mSampleRate / 4) != mFramesWritten / (mSampleRate / 4)) {
+                ++mClockLines;
+                AudioTimestamp ts;
+                uint32_t position = 0;
+                const status_t tsResult = mTrack->getTimestamp(ts);
+                mTrack->getPosition(&position);
+                const int64_t nowUs = systemTime(SYSTEM_TIME_MONOTONIC) / 1000;
+                const int64_t atUs = ts.mTime.tv_sec * 1000000LL + ts.mTime.tv_nsec / 1000;
+                std::fprintf(stderr, "ANDRODOS_PLAYER_AUDIO_CLOCK written=%llu position=%u timestamp=%d ts_position=%u ts_age_us=%lld played_us=%lld\n",
+                             static_cast<unsigned long long>(mFramesWritten), position, tsResult, tsResult == OK ? ts.mPosition : 0,
+                             tsResult == OK ? static_cast<long long>(nowUs - atUs) : -1LL,
+                             static_cast<long long>(getPlayedOutDurationUs(nowUs)));
+                std::fflush(stderr);
+            }
             mSegmentDigest.update(buffer, static_cast<size_t>(written));
             mSegmentBytes += static_cast<uint64_t>(written);
         }
@@ -165,6 +182,7 @@ private:
     Sha256 mSegmentDigest;
     uint64_t mSegmentBytes = 0;
     unsigned mSegments = 0;
+    int mClockLines = 0;
     uint64_t mFramesWritten = 0;
     float mLeft = 1.0f, mRight = 1.0f;
 };

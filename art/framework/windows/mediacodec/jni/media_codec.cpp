@@ -293,6 +293,8 @@ struct MediaCodec::Host : public C2Component::Listener, public std::enable_share
     // The output Surface (video): its compositor queue and the renderer.
     sp<HostSurfaceProducer> surface;
     bool imageLogged = false;
+    // What went through the codec (one line at release, for the media tests).
+    struct Stats { uint64_t inputs = 0, inputEos = 0, outputs = 0, outputEos = 0, rendered = 0, released = 0; } stats;
     std::shared_ptr<SurfaceRenderer> renderer;
 
     // C2Component::Listener (component threads).
@@ -434,11 +436,8 @@ struct MediaCodec::Host : public C2Component::Listener, public std::enable_share
             // CCodecBuffers::handleImageData: the range starts at the first plane.
             offset = image->mNumPlanes > 1 ? image->mPlane[0].mOffset : 0;
             size = picture->data->size() - offset;
-            output.buffer->meta()->setBuffer("image-data", picture->imageData);
-            // MediaCodec::dequeuePortBuffer: the format's crop as the buffer's crop-rect.
-            output.buffer->meta()->setRect("crop-rect", static_cast<int32_t>(picture->crop.left), static_cast<int32_t>(picture->crop.top),
-                                           static_cast<int32_t>(picture->crop.left + picture->crop.width - 1),
-                                           static_cast<int32_t>(picture->crop.top + picture->crop.height - 1));
+            // Its image-data and crop-rect (MediaCodec::dequeuePortBuffer: the
+            // format's crop as the buffer's crop-rect) are set below.
         } else {
             if (!output.buffer || output.buffer->capacity() < size || output.picture || !output.buffer->base()) {
                 output.buffer = new MediaCodecBuffer(outputFormat, new ABuffer(std::max<size_t>(size, 1)));
@@ -447,8 +446,19 @@ struct MediaCodec::Host : public C2Component::Listener, public std::enable_share
         }
         output.picture = std::move(picture);
         output.buffer->setRange(offset, size);
+        // MediaCodecBuffer::setFormat clears the buffer's meta: the format
+        // first, then the picture's image-data and crop-rect and the time.
         output.buffer->setFormat(outputFormat);
+        if (output.picture) {
+            const VideoOutput& p = *output.picture;
+            output.buffer->meta()->setBuffer("image-data", p.imageData);
+            output.buffer->meta()->setRect("crop-rect", static_cast<int32_t>(p.crop.left), static_cast<int32_t>(p.crop.top),
+                                           static_cast<int32_t>(p.crop.left + p.crop.width - 1),
+                                           static_cast<int32_t>(p.crop.top + p.crop.height - 1));
+        }
         output.buffer->meta()->setInt64("timeUs", timeUs);
+        ++stats.outputs;
+        if (flags & BUFFER_FLAG_EOS) ++stats.outputEos;
         output.timeUs = timeUs;
         output.flags = flags;
         output.used = true;
@@ -609,6 +619,8 @@ struct MediaCodec::Host : public C2Component::Listener, public std::enable_share
             return err == C2_BAD_STATE ? INVALID_OPERATION : UNKNOWN_ERROR;
         }
         if (flags & BUFFER_FLAG_EOS) inputEnded = true;
+        ++stats.inputs;
+        if (flags & BUFFER_FLAG_EOS) ++stats.inputEos;
         if (slot >= 0 && notifications && inFlight.size() <= kPipelineDepth) {
             inFlight[frameIndex - 1] = -1;
             releaseInput(static_cast<size_t>(slot), notifications);
@@ -854,6 +866,11 @@ status_t MediaCodec::release() {
     host.component->release();
     host.renderer.reset();   // renders what was queued, then reports
     guard.lock();
+    std::fprintf(stderr, "ANDRODOS_MEDIA_CODEC_STATS codec=%s inputs=%llu input_eos=%llu outputs=%llu output_eos=%llu rendered=%llu released=%llu\n",
+                 host.name.c_str(), (unsigned long long)host.stats.inputs, (unsigned long long)host.stats.inputEos,
+                 (unsigned long long)host.stats.outputs, (unsigned long long)host.stats.outputEos, (unsigned long long)host.stats.rendered,
+                 (unsigned long long)host.stats.released);
+    std::fflush(stderr);
     host.changed.notify_all();
     return OK;
 }
@@ -1062,6 +1079,7 @@ status_t MediaCodec::renderOutputBufferAndRelease(size_t index, int64_t timestam
         graphic = host.outputs[index].graphic;
         timeUs = host.outputs[index].timeUs;
         renderer = host.renderer;
+        ++host.stats.rendered;
     }
     if (graphic && renderer) renderer->render(graphic, timeUs, timestampNs);
     return releaseOutputBuffer(index);
@@ -1075,6 +1093,7 @@ status_t MediaCodec::releaseOutputBuffer(size_t index) {
     if (host.state != Host::STARTED) return INVALID_OPERATION;
     if (index >= host.outputs.size() || !host.outputs[index].used || !host.outputs[index].client) return BAD_INDEX;
     host.outputs[index].used = false;
+    ++host.stats.released;   // every buffer the client gave back, rendered or not
     host.outputs[index].picture.reset();   // the decoded picture returns to its pool
     host.outputs[index].graphic.reset();
     host.outputs[index].client = false;

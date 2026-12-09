@@ -21,9 +21,10 @@ import java.io.InputStream;
 // SurfaceView, through android.media.MediaPlayer: prepareAsync, start, the
 // video size, the first rendered frame, the completion callback, then a seek
 // to 500 ms and playback to the end again. It writes player.txt with what the
-// callbacks reported and the SurfaceView's place in the window (the Windows
-// test samples the window's pixels there), then done.txt. The player is
-// released only when the window closes, so the last frame stays shown.
+// callbacks reported (as they come) and the SurfaceView's place in the
+// window (the Windows test samples the window's pixels there), then
+// done.txt. The player is released only when the window closes, so the last
+// frame stays shown.
 public class PlayerActivity extends Activity implements SurfaceHolder.Callback {
     static final int VIEW_LEFT = 40, VIEW_TOP = 100, VIEW_WIDTH = 640, VIEW_HEIGHT = 480;
 
@@ -54,8 +55,11 @@ public class PlayerActivity extends Activity implements SurfaceHolder.Callback {
         view.getHolder().addCallback(this);
     }
 
+    // Each line is also written at once (player.txt), so a run that stops
+    // early still shows how far it got; done.txt marks the end.
     synchronized void record(String line) {
         log.append(line).append('\n');
+        write("player.txt", log.toString());
     }
 
     void write(String name, String text) {
@@ -126,9 +130,6 @@ public class PlayerActivity extends Activity implements SurfaceHolder.Callback {
         int[] at = new int[2];
         view.getLocationInWindow(at);
         record("geometry=" + at[0] + "," + at[1] + "," + view.getWidth() + "," + view.getHeight());
-        String text;
-        synchronized (this) { text = log.toString(); }
-        write("player.txt", text);
         write("done.txt", "done");
     }
 
