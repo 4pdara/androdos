@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Windows backing for the explicit read-only /system mount. Capture while the
-// trusted worker is in its staged runtime directory, before application code.
+// Windows backing for the guest file system: the guest's "/" is the trusted
+// worker's staged runtime directory, with the read-only /system mount, the
+// app's /data and shared storage, and the i18n and tzdata modules
+// (/apex/com.android.i18n, /apex/com.android.tzdata) over it. Capture while
+// the trusted worker is in its staged runtime directory, before application
+// code. No guest name reaches another host directory: a name outside every
+// mount resolves below the runtime directory, never on the drive's root.
 #pragma once
 #include <windows.h>
 #include <string>
@@ -8,8 +13,41 @@
 #include "guest_system_path.hpp"
 
 namespace adr_system_mount {
+inline void upper_drive(std::wstring& path) {
+    if(path.size()>1 && path[1]==L':' && path[0]>=L'a' && path[0]<=L'z')path[0]=static_cast<wchar_t>(path[0]-32);
+}
+// A handle's final name in one namespace (VOLUME_NAME_NT or VOLUME_NAME_NONE:
+// an AppContainer process may not ask for the DOS drive name).
+inline bool final_name(HANDLE handle,DWORD volume,std::wstring& result) {
+    const auto size=GetFinalPathNameByHandleW(handle,nullptr,0,FILE_NAME_NORMALIZED|volume);
+    if(!size)return false;
+    std::vector<wchar_t> name(size+1);
+    const auto length=GetFinalPathNameByHandleW(handle,name.data(),static_cast<DWORD>(name.size()),FILE_NAME_NORMALIZED|volume);
+    if(!length || length>=name.size())return false;
+    result.assign(name.data(),length);return true;
+}
+// The long, canonical name of an existing directory (as GetFinalPathNameByHandle
+// gives it, with `drive`), or empty.
+inline std::wstring canonical_directory(const std::wstring& directory,const std::wstring& drive) {
+    HANDLE handle=CreateFileW(directory.c_str(),FILE_READ_ATTRIBUTES,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
+        nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS,nullptr);
+    if(handle==INVALID_HANDLE_VALUE)return {};
+    std::wstring result;
+    const auto size=GetFinalPathNameByHandleW(handle,nullptr,0,FILE_NAME_NORMALIZED|VOLUME_NAME_NONE);
+    if(size) {
+        std::vector<wchar_t> name(size+1);
+        const auto length=GetFinalPathNameByHandleW(handle,name.data(),static_cast<DWORD>(name.size()),FILE_NAME_NORMALIZED|VOLUME_NAME_NONE);
+        if(length && length<name.size())result=drive+std::wstring(name.data(),length);
+    }
+    CloseHandle(handle);
+    while(result.size()>3 && result.back()==L'\\')result.pop_back();
+    return result;
+}
 struct Root {
     DWORD error=ERROR_SUCCESS;
+    // The guest's "/": the worker's runtime directory, as the working
+    // directory names it and in the canonical handle namespace.
+    std::wstring root,canonical_root;
     std::wstring disk,canonical_disk,drive;
     // /data: the app's ANDROID_DATA directory (the engine's per-app writable
     // directory inside the AppContainer), resolved once like /system. Absent
@@ -19,6 +57,11 @@ struct Root {
     // GetFinalPathNameByHandle gives them), for restore(): a canonical path
     // below it is the app's /data path, never the host's.
     std::wstring canonical_data;
+    // Every mount over the root, by guest name.
+    std::vector<adr_system_path::Mount> mounts;
+    // The NT name of the runtime directory's volume (\Device\HarddiskVolumeN),
+    // to name an open handle with this drive letter (restore_handle).
+    std::wstring volume_nt;
     Root() {
         const DWORD count=GetCurrentDirectoryW(0,nullptr);
         if(!count){error=GetLastError();return;}
@@ -27,24 +70,24 @@ struct Root {
         if(!written || written>=count){error=written?ERROR_FILENAME_EXCED_RANGE:GetLastError();return;}
         std::wstring directory(current.data(),written);
         if(directory.size()<3 || directory[1]!=L':' || directory[2]!=L'\\') {error=ERROR_NOT_SUPPORTED;return;}
+        upper_drive(directory);
         drive=directory.substr(0,2);
+        root=directory;while(root.size()>3 && root.back()==L'\\')root.pop_back();
         if(directory.back()!=L'\\')directory+=L'\\';
         disk=directory+L"system";
-        HANDLE handle=CreateFileW(L".",FILE_READ_ATTRIBUTES,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
-            nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS,nullptr);
-        if(handle==INVALID_HANDLE_VALUE){error=GetLastError();return;}
-        const auto needed=GetFinalPathNameByHandleW(handle,nullptr,0,FILE_NAME_NORMALIZED|VOLUME_NAME_NONE);
-        if(!needed){error=GetLastError();CloseHandle(handle);return;}
-        std::vector<wchar_t> canonical(needed+1);
-        const auto length=GetFinalPathNameByHandleW(handle,canonical.data(),static_cast<DWORD>(canonical.size()),FILE_NAME_NORMALIZED|VOLUME_NAME_NONE);
-        if(!length || length>=canonical.size())error=length?ERROR_FILENAME_EXCED_RANGE:GetLastError();
-        else {
-            canonical_disk=drive+std::wstring(canonical.data(),length);
-            if(canonical_disk.back()!=L'\\')canonical_disk+=L'\\';
-            canonical_disk+=L"system";
+        canonical_root=canonical_directory(L".",drive);
+        if(canonical_root.empty()){error=GetLastError()?GetLastError():ERROR_PATH_NOT_FOUND;return;}
+        canonical_disk=canonical_root+(canonical_root.back()==L'\\'?L"":L"\\")+L"system";
+        {
+            HANDLE handle=CreateFileW(L".",FILE_READ_ATTRIBUTES,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
+                nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS,nullptr);
+            std::wstring nt,none;
+            if(handle!=INVALID_HANDLE_VALUE) {
+                if(final_name(handle,VOLUME_NAME_NT,nt) && final_name(handle,VOLUME_NAME_NONE,none) && !none.empty() &&
+                   nt.size()>none.size() && nt.compare(nt.size()-none.size(),none.size(),none)==0)volume_nt=nt.substr(0,nt.size()-none.size());
+                CloseHandle(handle);
+            }
         }
-        CloseHandle(handle);
-        if(error)return;
         wchar_t value[1024];
         const auto chars=GetEnvironmentVariableW(L"ANDROID_DATA",value,1024);
         if(chars && chars<1024) {
@@ -57,51 +100,94 @@ struct Root {
             }
         }
         if(!data.empty()) {
-            HANDLE directory=CreateFileW(data.c_str(),FILE_READ_ATTRIBUTES,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
-                nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS,nullptr);
-            if(directory!=INVALID_HANDLE_VALUE) {
-                const auto size=GetFinalPathNameByHandleW(directory,nullptr,0,FILE_NAME_NORMALIZED|VOLUME_NAME_NONE);
-                if(size) {
-                    std::vector<wchar_t> name(size+1);
-                    const auto length=GetFinalPathNameByHandleW(directory,name.data(),static_cast<DWORD>(name.size()),FILE_NAME_NORMALIZED|VOLUME_NAME_NONE);
-                    if(length && length<name.size())canonical_data=drive+std::wstring(name.data(),length);
-                }
-                CloseHandle(directory);
-            }
-            while(canonical_data.size()>3 && canonical_data.back()==L'\\')canonical_data.pop_back();
+            upper_drive(data);
+            canonical_data=canonical_directory(data,drive);
             while(data.size()>3 && data.back()==L'\\')data.pop_back();
         }
+        mounts.push_back({L"system",disk});
+        // The app's emulated shared storage (/storage/emulated/0) is its own
+        // ANDROID_DATA/media/0, as /data/media/0 backs it on a device.
+        if(!data.empty()){mounts.push_back({L"data",data});mounts.push_back({L"storage/emulated/0",data+L"\\media\\0"});}
+        // The i18n and time zone modules, where ANDROID_I18N_ROOT and
+        // ANDROID_TZDATA_ROOT name them for the app (ICU and tz data).
+        mounts.push_back({L"apex/com.android.i18n",directory+L"i18n"});
+        mounts.push_back({L"apex/com.android.tzdata",directory+L"tzdata"});
     }
 };
 inline const Root& root() {static const Root value;return value;}
 inline DWORD initialize() {return root().error;}
-inline DWORD translate(std::wstring& path) {
+// An absolute guest name used by the engine's own code (libbase, ART's
+// loaders, SQLite): resolved in the guest file system. Relative names, and
+// names already in a Windows namespace (a drive, "\\?\"), are the engine's
+// own and stay as they are. `mounted` tells a name inside a mount from one
+// only below the guest root.
+inline DWORD translate(std::wstring& path,bool* mounted=nullptr) {
+    if(mounted)*mounted=false;
     const auto& mount=root();if(mount.error)return mount.error;
-    auto resolved=adr_system_path::translate(path,mount.disk);
-    if(resolved.kind==adr_system_path::Mapping::unmapped && !mount.data.empty())
-        resolved=adr_system_path::translate_named(path,L"data",mount.data);
-    // The app's emulated shared storage (/storage/emulated/0) is its own
-    // ANDROID_DATA/media/0, as /data/media/0 backs it on a device.
-    if(resolved.kind==adr_system_path::Mapping::unmapped && !mount.data.empty())
-        resolved=adr_system_path::translate_named(path,L"storage/emulated/0",mount.data+L"\\media\\0");
+    const bool rooted=!path.empty() && adr_system_path::separator(path[0]) && !(path.size()>1 && adr_system_path::separator(path[1]));
+    if(!rooted)return ERROR_SUCCESS;
+    auto resolved=adr_system_path::translate_guest(path,mount.mounts,mount.root);
     if(resolved.kind==adr_system_path::Mapping::rejected)return ERROR_INVALID_NAME;
-    if(resolved.kind==adr_system_path::Mapping::mapped)path=std::move(resolved.path);
+    if(resolved.kind!=adr_system_path::Mapping::mapped)return ERROR_FILE_NOT_FOUND;
+    if(mounted)*mounted=resolved.mounted;
+    path=std::move(resolved.path);
     return ERROR_SUCCESS;
 }
-// A host path below a mount, as the guest names it: /system, the app's
-// emulated storage (/storage/emulated/0, ANDROID_DATA/media/0) and /data.
-// Without this, a canonical path inside the app's data (File.getCanonicalPath,
-// realpath) would name the Windows user's profile.
+// A name as the app gives it (libcore's files, the C library's system
+// calls): absolute, or relative to the app's working directory "/". The
+// result is always a disk path inside the guest file system; a name that
+// would leave it (a drive, a stream, a device, a Windows alias) is refused
+// with ERROR_INVALID_NAME, an empty one with ERROR_FILE_NOT_FOUND.
+inline DWORD guest(std::wstring& path) {
+    const auto& mount=root();if(mount.error)return mount.error;
+    auto resolved=adr_system_path::translate_guest(path,mount.mounts,mount.root);
+    if(resolved.kind==adr_system_path::Mapping::rejected)return ERROR_INVALID_NAME;
+    if(resolved.kind!=adr_system_path::Mapping::mapped)return ERROR_FILE_NOT_FOUND;
+    path=std::move(resolved.path);
+    return ERROR_SUCCESS;
+}
+// A canonical host path inside the guest file system, as the guest names it:
+// the modules, /system, the app's emulated storage (/storage/emulated/0,
+// ANDROID_DATA/media/0), /data, and "/" for the rest of the runtime directory.
+// Without this, a canonical path (File.getCanonicalPath, realpath, readlink of
+// /proc/self/fd) would name the Windows user's profile. False for a path
+// outside the guest file system.
 inline bool restore(std::wstring& canonical_disk_path) {
     const auto& mount=root();if(mount.error)return false;
-    auto resolved=adr_system_path::to_guest(canonical_disk_path,mount.canonical_disk);
+    std::wstring host=canonical_disk_path;upper_drive(host);
+    std::optional<std::wstring> resolved;
+    for(const auto* base:{&mount.canonical_root,&mount.root}) {
+        if(resolved)break;
+        const std::wstring prefix=*base+(base->back()==L'\\'?L"":L"\\");
+        resolved=adr_system_path::to_guest_named(host,prefix+L"i18n",L"/apex/com.android.i18n");
+        if(!resolved)resolved=adr_system_path::to_guest_named(host,prefix+L"tzdata",L"/apex/com.android.tzdata");
+        if(!resolved)resolved=adr_system_path::to_guest_named(host,prefix+L"system",L"/system");
+    }
     for(const auto* directory:{&mount.canonical_data,&mount.data}) {
         if(resolved || directory->empty())continue;
-        resolved=adr_system_path::to_guest_named(canonical_disk_path,*directory+L"\\media\\0",L"/storage/emulated/0");
-        if(!resolved)resolved=adr_system_path::to_guest_named(canonical_disk_path,*directory,L"/data");
+        resolved=adr_system_path::to_guest_named(host,*directory+L"\\media\\0",L"/storage/emulated/0");
+        if(!resolved)resolved=adr_system_path::to_guest_named(host,*directory,L"/data");
+    }
+    for(const auto* base:{&mount.canonical_root,&mount.root}) {
+        if(resolved)break;
+        resolved=adr_system_path::to_guest_named(host,*base,L"");
+        if(resolved && resolved->empty())*resolved=L"/";
     }
     if(!resolved)return false;
     canonical_disk_path=std::move(*resolved);return true;
+}
+// The guest name of an open file or directory: its final name on the runtime
+// directory's volume, from the NT and volume-relative names (VOLUME_NAME_DOS is
+// refused inside an AppContainer), then as the guest names it (restore). False
+// for another volume or a file outside the guest file system.
+inline bool restore_handle(HANDLE file,std::wstring& guest) {
+    const auto& mount=root();if(mount.error || mount.volume_nt.empty())return false;
+    std::wstring nt,none;
+    if(!final_name(file,VOLUME_NAME_NT,nt) || !final_name(file,VOLUME_NAME_NONE,none))return false;
+    if(none.empty() || none[0]!=L'\\' || nt!=mount.volume_nt+none)return false;
+    std::wstring host=mount.drive+none;
+    if(!restore(host))return false;
+    guest=std::move(host);return true;
 }
 inline DWORD font_filename(std::string_view input,std::string& output) {
     if(input.empty() || input.size()>32767 || input.find('\0')!=input.npos)return ERROR_INVALID_NAME;

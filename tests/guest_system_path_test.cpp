@@ -2,6 +2,7 @@
 #include "../art/windows/java/guest_system_path.hpp"
 #include <iostream>
 #include <stdexcept>
+#include <vector>
 int main() {
     int checks=0;
     auto require=[&](bool okay){++checks;if(!okay)throw std::runtime_error("Guest system path control failed");};
@@ -49,5 +50,44 @@ int main() {
     require(to_guest(root,root)==L"/system");
     require(!to_guest(std::wstring(root)+L"atic\\private-canary",root));
     bool rejected=false;try{adr_system_path::checked_root(L"relative/system");}catch(const std::invalid_argument&){rejected=true;}require(rejected);
+    // The guest file system: the mounts over the guest root (the runtime
+    // directory). Every name, absolute or relative to "/", stays inside it:
+    // 8.3 short names of host directories, the host's own directories and
+    // parents of "/" resolve below the root, never on the drive.
+    constexpr auto guest_root=L"C:\\AndroDos שלום\\app\\runtime";
+    const std::vector<adr_system_path::Mount> mounts={{L"system",root},{L"data",data},{L"storage/emulated/0",media},
+        {L"apex/com.android.i18n",std::wstring(guest_root)+L"\\i18n"},{L"apex/com.android.tzdata",std::wstring(guest_root)+L"\\tzdata"}};
+    using adr_system_path::translate_guest;
+    auto guest=[&](const wchar_t* path){return translate_guest(path,mounts,guest_root);};
+    auto at=[&](const wchar_t* path,const std::wstring& expected,bool mounted) {
+        const auto value=guest(path);return value.kind==Mapping::mapped && value.path==expected && value.mounted==mounted;
+    };
+    const std::wstring top(guest_root);
+    for(auto name:{L"/",L".",L"..",L"../../..",L"/data/..",L"/data/../..",L"/system/../..",L"./"})require(at(name,top,false));
+    require(at(L"/PROGRA~1",top+L"\\PROGRA~1",false));
+    require(at(L"PROGRA~1",top+L"\\PROGRA~1",false));
+    require(at(L"../../../../PROGRA~1",top+L"\\PROGRA~1",false));
+    require(at(L"/data/../../PROGRA~1",top+L"\\PROGRA~1",false));
+    require(at(L"/Users/Public",top+L"\\Users\\Public",false));
+    require(at(L"../../../../Windows/System32",top+L"\\Windows\\System32",false));
+    require(at(L"app.apk",top+L"\\app.apk",false));
+    require(at(L"boot/framework.jar",top+L"\\boot\\framework.jar",false));
+    require(at(L"/systematic/x",top+L"\\systematic\\x",false));
+    require(at(L"/system/etc/fonts.xml",std::wstring(root)+L"\\etc\\fonts.xml",true));
+    require(at(L"/data/user/0/COMAND~1.RES",std::wstring(data)+L"\\user\\0\\COMAND~1.RES",true));
+    require(at(L"/data",data,true));
+    require(at(L"../data/files",std::wstring(data)+L"\\files",true));
+    require(at(L"/storage/emulated/0/Download",std::wstring(media)+L"\\Download",true));
+    require(at(L"/storage/emulated",top+L"\\storage\\emulated",false));
+    require(at(L"/apex/com.android.i18n/etc/icu/icudt76l.dat",top+L"\\i18n\\etc\\icu\\icudt76l.dat",true));
+    require(at(L"/apex/com.android.tzdata/etc/tz/tzdata",top+L"\\tzdata\\etc\\tz\\tzdata",true));
+    require(at(L"/apex/com.android.art/bin",top+L"\\apex\\com.android.art\\bin",false));
+    for(auto name:{L"C:/Windows",L"C:\\Users",L"/C:/x",L"//server/share",L"\\\\?\\C:\\Windows",L"\\\\.\\PhysicalDrive0",L"/data/x:stream",
+            L"/System/etc",L"/Data/user",L"/storage/Emulated/0",L"/NUL",L"/data/con.txt",L"COM1",L"/x/LPT9.log",L"/AUX",L"/prn ",
+            L"CONIN$",L"/conout$",L"/LPT\u00b9",L"/x./y",L"/x /y",L"/data/a*",L"/data/a?b"})
+        require(guest(name).kind==Mapping::rejected);
+    require(guest(L"").kind==Mapping::unmapped);
+    require(!adr_system_path::device_component(L"console") && !adr_system_path::device_component(L"COM10") && !adr_system_path::device_component(L"nul1"));
+    require(adr_system_path::to_guest_named(top+L"\\PROGRA~1",top,L"")==L"/PROGRA~1");
     std::cout<<"Guest system lexical controls="<<checks<<"; Windows/ACL execution not asserted\n";
 }

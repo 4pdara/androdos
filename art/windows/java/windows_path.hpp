@@ -17,9 +17,12 @@ inline bool path(JNIEnv* env,jstring value,std::wstring& result) {
        result.rfind(L"//",0)==0 || result.rfind(L"\\\\",0)==0) {
         jniThrowException(env,"java/lang/IllegalArgumentException","Unsupported Windows path namespace");return false;
     }
-    // Java's hosted Unix path vocabulary uses / on the worker's current volume.
-    for(auto& c:result)if(c==L'/')c=L'\\';
-    const auto mount_error=adr_system_mount::translate(result);
+    // The app's names are guest names: absolute, or relative to its working
+    // directory "/" (user.dir). They resolve in the guest file system (the
+    // mounts over the runtime directory) and never name another host
+    // directory, whatever the spelling (8.3 short names, "..").
+    if(result.empty())return true;
+    const auto mount_error=adr_system_mount::guest(result);
     if(mount_error==ERROR_INVALID_NAME){jniThrowException(env,"java/lang/IllegalArgumentException","Ambiguous guest system path");return false;}
     if(mount_error){jniThrowException(env,"java/io/IOException","Cannot resolve the guest system mount");return false;}
     return true;

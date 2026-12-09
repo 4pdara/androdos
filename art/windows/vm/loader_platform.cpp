@@ -128,10 +128,11 @@ extern "C" void* androdos_vm_dlopen(const char* name,int flags) noexcept {
                 if(!native.value){fail("find owner module",GetLastError());return nullptr;}
             } else if(!path.empty() && (path[0]==L'/' || path[0]==L'\\') && !(path.size()>1 && (path[1]==L'/' || path[1]==L'\\'))) {
                 // A guest path (the app's nativeLibraryDir under /data):
-                // resolved through the same mounts as the app's files; an
-                // unmapped rooted path never names the drive's root.
-                const auto before=path;
-                if(adr_system_mount::translate(path)!=ERROR_SUCCESS || path==before) {
+                // resolved through the same mounts as the app's files; a
+                // rooted path outside every mount (the runtime's own files,
+                // the drive's root) is never loaded.
+                bool mounted=false;
+                if(adr_system_mount::translate(path,&mounted)!=ERROR_SUCCESS || !mounted) {
                     fail("guest module path outside the mounts",ERROR_INVALID_NAME);return nullptr;
                 }
             } else if(!absolute(path)) {

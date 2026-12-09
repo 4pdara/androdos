@@ -3,7 +3,7 @@ import argparse,atexit,hashlib,json,os,re,shutil,subprocess,zipfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
-NATIVE=['libfixturenative.so','libfixturemath.so','libfixturezlib.so','libfixturecpp.so','libfixturelibc.so','libfixturesys.so','libfixturetls.so','libc++_shared.so']
+NATIVE=['libfixturenative.so','libfixturemath.so','libfixturezlib.so','libfixturecpp.so','libfixturelibc.so','libfixturesys.so','libfixturetls.so','libfixtureenv.so','libc++_shared.so']
 # SQLite as an app bundles it: the amalgamation's defaults, threads, usleep for busy waits.
 SQLITE_DEFINES=['-DSQLITE_THREADSAFE=1','-DHAVE_USLEEP=1','-DSQLITE_OMIT_LOAD_EXTENSION']
 def sqlite_amalgamation(sources):
@@ -86,6 +86,9 @@ def main():
     run([ndks[-1]/'bin/clang','--target=x86_64-linux-android35','-shared','-fPIC','-O2','-Wall','-Werror','-Wextra','-I',sqlite,'-o',native/'libfixturesys.so',source/'jni/fixturesys.c',out/'sqlite3.o'],'ndk-fixturesys')
     # ELF TLS in an app library (API 35: native TLS, general and local dynamic).
     run([ndks[-1]/'bin/clang','--target=x86_64-linux-android35','-shared','-fPIC','-O2','-Wall','-Werror','-Wextra','-o',native/'libfixturetls.so',source/'jni/fixturetls.c'],'ndk-fixturetls')
+    # What native code learns about the host (environ, getenv, getcwd, realpath, readlink of
+    # /proc/self/fd, uname, 8.3 short names): HostEnvProbe.java's native half.
+    run([ndks[-1]/'bin/clang','--target=x86_64-linux-android35','-shared','-fPIC','-O2','-Wall','-Werror','-Wextra','-o',native/'libfixtureenv.so',source/'jni/fixtureenv.c'],'ndk-fixtureenv')
     cxx_shared=ndks[-1]/'sysroot/usr/lib/x86_64-linux-android/libc++_shared.so'
     if not cxx_shared.is_file():raise ValueError('NDK libc++_shared.so required')
     shutil.copyfile(cxx_shared,native/'libc++_shared.so')

@@ -212,7 +212,7 @@ diff --git a/libcore/ojluni/src/main/native/System.c b/libcore/ojluni/src/main/n
  #include "jni_util.h"
  #include "jvm.h"
  
-@@ -169,12 +172,31 @@
+@@ -169,12 +172,22 @@
      return (*env)->NewString(env, chars, len);
  }
  
@@ -223,21 +223,12 @@ diff --git a/libcore/ojluni/src/main/native/System.c b/libcore/ojluni/src/main/n
  
      char path[PATH_MAX];
 +#ifdef _WIN32
-+    wchar_t wide[32768];
-+    DWORD chars = GetCurrentDirectoryW(32768, wide);
-+    if (chars < 3 || chars >= 32768 || wide[1] != L':') {
-+        JNU_ThrowIOException(env, "Windows bootstrap requires a current-volume rooted directory");
-+        return NULL;
-+    }
-+    // libcore's UnixFileSystem uses a rooted path on the current Windows
-+    // volume. Retain UTF-8 and actual Windows resolution, without a drive
-+    // colon inside Android's colon-separated class path representation.
-+    int encoded = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide + 2,
-+        (int)chars - 2, path, sizeof(path) - 1, NULL, NULL);
-+    if (encoded <= 0) { JNU_ThrowIOException(env, "Cannot encode the Windows current directory as UTF-8"); return NULL; }
-+    path[encoded] = 0;
-+    for (int i = 0; i < encoded; ++i) if (path[i] == '\\') path[i] = '/';
-+    char* process_path = path;
++    // An app process's working directory is "/", the root of the guest file
++    // system (art/windows/java/guest_system_mount.hpp), where libcore's file
++    // natives resolve relative names. The Windows directory of this process
++    // names the user's profile and never reaches the app (user.dir).
++    (void)path;
++    const char* process_path = "/";
 +#else
      char* process_path = getcwd(path, sizeof(path));
 +    if (process_path == NULL) { JNU_ThrowIOExceptionWithLastError(env, "Cannot read the current directory"); return NULL; }
@@ -245,7 +236,7 @@ diff --git a/libcore/ojluni/src/main/native/System.c b/libcore/ojluni/src/main/n
      char user_dir[PATH_MAX + 10] = "user.dir=";
      strncat(user_dir, process_path, PATH_MAX);
      jstring user_dir_str = (*env)->NewStringUTF(env, user_dir);
-@@ -229,7 +251,7 @@
+@@ -229,7 +242,7 @@
      return result;
  }
  
@@ -254,7 +245,7 @@ diff --git a/libcore/ojluni/src/main/native/System.c b/libcore/ojluni/src/main/n
      int priority;
      switch (type) {
      case 'D': case 'd': priority = ANDROID_LOG_DEBUG;   break;
-@@ -251,13 +273,13 @@
+@@ -251,13 +264,13 @@
      }
  }
  
@@ -269,6 +260,33 @@ diff --git a/libcore/ojluni/src/main/native/System.c b/libcore/ojluni/src/main/n
 +static jlong ART_RUNTIME_ABI System_currentTimeMillis() {
    return JVM_CurrentTimeMillis(NULL, NULL);
  }
+ 
+diff --git a/libcore/ojluni/src/main/native/ProcessEnvironment_md.c b/libcore/ojluni/src/main/native/ProcessEnvironment_md.c
+--- a/libcore/ojluni/src/main/native/ProcessEnvironment_md.c
++++ b/libcore/ojluni/src/main/native/ProcessEnvironment_md.c
+@@ -33,6 +33,14 @@
+ #define environ (*_NSGetEnviron())
+ #endif
+ #include <nativehelper/JNIHelp.h>
++#ifdef _WIN32
++/* An app sees the environment of an Android app process, kept by the VM
++ * module (art/windows/java/guest_environment.hpp), never this process's
++ * Windows environment block, which holds the engine's host values. */
++extern char** AndroDosArtVmGuestEnviron(void);
++#undef environ
++#define environ (AndroDosArtVmGuestEnviron())
++#endif
+ 
+ #define NATIVE_METHOD(className, functionName, signature) \
+ { #functionName, signature, (void*)(className ## _ ## functionName) }
+@@ -46,7 +54,7 @@
+      * no standard (not even de-facto) header file where the
+      * declaration is to be found.  See:
+      * http://www.opengroup.org/onlinepubs/007908799/xbd/envvar.html */
+-#ifndef __APPLE__
++#if !defined(__APPLE__) && !defined(_WIN32)
+     extern char ** environ; /* environ[i] looks like: VAR=VALUE\0 */
+ #endif
  
 diff --git a/libcore/ojluni/src/main/native/jni_util.c b/libcore/ojluni/src/main/native/jni_util.c
 --- a/libcore/ojluni/src/main/native/jni_util.c

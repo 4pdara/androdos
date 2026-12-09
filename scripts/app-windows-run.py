@@ -171,9 +171,12 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode='cpu'
         record['webview_ok']=False;record['webview_error']=str(error)
     # Guest paths (art/framework/ACTIVITY-HOST.md): the paths the app sees
     # for itself and every log line are free of the user's profile and the
-    # host data root.
+    # host data root; its environment is an Android app process's.
     try:
-        record['app_paths']=tests.require_guest_paths(stderr,name,tests.host_private_strings(root),app['id']);record['guest_paths_ok']=True
+        record['app_paths']=tests.require_guest_paths(stderr,name,tests.host_private_strings(root),app['id'])
+        # The environment, working directory and identity the app sees
+        # (ANDRODOS_APP_ENV): an Android 16 app process's, no host value.
+        record['app_environment']=tests.require_guest_environment_line(stderr,name,app['id']);record['guest_paths_ok']=True
     except RuntimeError as error:
         record['guest_paths_ok']=False;record['guest_paths_error']=str(error)
     record['passed']=bool(record['guest_paths_ok'] and record['webview_ok'] and record['host_calls_ok'] and record['gpu']['passed'] and not record.get('error') and proc.returncode==0 and proof and proof.get('passed') is True and proof.get('app_ran_and_closed') is True

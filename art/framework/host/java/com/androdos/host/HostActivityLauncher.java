@@ -1594,7 +1594,32 @@ public final class HostActivityLauncher {
             line.append(' ').append(names[i]).append("Canonical=").append(canonical);
         }
         System.err.println(line);
+        // The environment, working directory and identity the app sees (the
+        // product run requires an Android app process's, never a host value).
+        StringBuilder environment = new StringBuilder("ANDRODOS_APP_ENV");
+        for (java.util.Map.Entry<String, String> e : new java.util.TreeMap<>(System.getenv()).entrySet()) {
+            environment.append(" env.").append(encode(e.getKey())).append('=').append(encode(e.getValue()));
+        }
+        for (String name : new String[] {"user.dir", "user.home", "user.name", "java.io.tmpdir", "java.home", "os.name"}) {
+            environment.append(' ').append(name).append('=').append(encode(System.getProperty(name)));
+        }
+        String nodename;
+        try {
+            nodename = android.system.Os.uname().nodename;
+        } catch (Throwable t) {
+            nodename = "error";
+        }
+        environment.append(" nodename=").append(encode(nodename));
+        System.err.println(environment);
         System.err.flush();
+    }
+
+    private static String encode(String value) {
+        try {
+            return value == null ? "null" : java.net.URLEncoder.encode(value, "UTF-8");
+        } catch (java.io.UnsupportedEncodingException e) {
+            throw new AssertionError(e);
+        }
     }
 
     /** Records the original Activity callbacks as the original Application dispatches them. */

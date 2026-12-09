@@ -61,12 +61,27 @@ final class Engine {
         }
     }
 
-    /** What the engine decided at launch: "ok|<version>|<folder>" or "unavailable|<reason>|<version>". */
+    /**
+     * What the engine decided at launch, from the host services
+     * (com.androdos.host.HostWebViewRuntime): "ok|<version>|" or
+     * "unavailable|<reason>|<version>"; null for a process the engine did not
+     * prepare. It is not in the app's environment, and the runtime's folder
+     * (a host path) stays with the engine.
+     */
+    private static String admitted() {
+        try {
+            return (String) Class.forName("com.androdos.host.HostWebViewRuntime").getMethod("admitted").invoke(null);
+        } catch (ReflectiveOperationException | LinkageError e) {
+            return null;
+        }
+    }
+
+    /** What the engine decided at launch: "ok|<version>|" or "unavailable|<reason>|<version>". */
     private static void readRuntime() {
         if (status != null) {
             return;
         }
-        String value = System.getenv("ANDRODOS_WEBVIEW_RUNTIME");
+        String value = admitted();
         String[] parts = value == null ? new String[0] : value.split("\\|", -1);
         if (parts.length >= 3 && "ok".equals(parts[0])) {
             status = "available";
@@ -90,7 +105,7 @@ final class Engine {
             if (!announced) {
                 announced = true;
                 if ("available".equals(status)) {
-                    System.err.println("ANDRODOS_WEBVIEW=available version=" + runtimeVersion + " folder=" + runtimeFolder);
+                    System.err.println("ANDRODOS_WEBVIEW=available version=" + runtimeVersion);
                 } else {
                     announce();
                 }

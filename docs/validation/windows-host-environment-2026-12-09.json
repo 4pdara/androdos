@@ -1,0 +1,372 @@
+{
+ "draft_for_merge": true,
+ "branch": "ccr-c55602af-jrd5ji-hostenv",
+ "base": "ccr-c55602af-jrd5ji at 9bbb4e8",
+ "scope": "Goal: an Android app cannot learn the Windows account name, host paths or machine identity. (1) The app's environment, working directory and identity are an Android 16 app process's, from Java and native code; host values stay in the process's Windows environment, read only by the engine. (2) Goal item 7: 8.3 short names and CanonicalPath (java.io.File, ART's CanonicalPath, realpath/readlink of /proc/self/fd) never leave the guest file system.",
+ "test_first": {
+  "run": "https://github.com/4pdara/androdos/actions/runs/48275594864",
+  "commit": "fff2b41",
+  "result": "failed on windows-2022 and windows-2025 as intended (the engine before the fix)",
+  "seen_on_windows_2022_run_1": {
+   "java_environ_names": [
+    "ANDRODOS_APP_ID",
+    "ANDRODOS_BIONIC_LIBC",
+    "ANDRODOS_BOOT_IMAGE",
+    "ANDRODOS_CHECK_JNI",
+    "ANDRODOS_FRAMEWORK_RESOURCES",
+    "ANDRODOS_JIT_CODE_DUMP",
+    "ANDRODOS_WEBVIEW_JOB",
+    "ANDRODOS_WEBVIEW_RUNTIME",
+    "ANDROID_ART_ROOT",
+    "ANDROID_DATA",
+    "ANDROID_I18N_ROOT",
+    "ANDROID_ROOT",
+    "ANDROID_TZDATA_ROOT",
+    "APPDATA",
+    "ICU_DATA",
+    "LOCALAPPDATA",
+    "SystemDrive",
+    "SystemRoot",
+    "TEMP",
+    "TMP",
+    "USERPROFILE",
+    "windir"
+   ],
+   "USERPROFILE": "C:\\Users\\<USER>",
+   "user.dir": "/Users/RUNNER~1/AppData/Local/Temp/AndroDos product <...>/com.androdos.resourcefixture/runtime",
+   "user.name": "unknown",
+   "Os.uname().nodename": "<COMPUTER>",
+   "File(\"/PROGRA~1\")": {
+    "exists": true,
+    "canonical": "/Program Files",
+    "list": 53
+   },
+   "File(\"..\").getCanonicalPath()": "/Users/<USER>/AppData/Local/Temp/AndroDos product <...>/com.androdos.resourcefixture",
+   "native realpath(\".\")": "errno=2",
+   "native readlink(/proc/self/fd/N)": "errno=2",
+   "native environ": [
+    "ANDROID_DATA=/data",
+    "ANDROID_ROOT=/system",
+    "PATH=<short>"
+   ]
+  },
+  "redaction": "user and computer names replaced by <USER> and <COMPUTER>; the data root's name shortened"
+ },
+ "final_commit": "33e613d",
+ "runs": {
+  "full_gate_all_nine_probes": {
+   "run": "https://github.com/4pdara/androdos/actions/runs/48325115896",
+   "windows-2022": "success",
+   "windows-2025": "success"
+  },
+  "compiler": {
+   "run": "https://github.com/4pdara/androdos/actions/runs/48314220335",
+   "windows-2022": "success",
+   "windows-2025": "success"
+  },
+  "bionic_libc_probe": {
+   "run": "https://github.com/4pdara/androdos/actions/runs/48314224591",
+   "windows-2022": "success",
+   "windows-2025": "success"
+  },
+  "earlier_full_gate_same_commit": {
+   "run": "https://github.com/4pdara/androdos/actions/runs/48314214550",
+   "windows-2022": "failure: Markor GPU pass, run 2, native fault in Skia GL program building (stack candidates GrGLProgramBuilder)",
+   "windows-2025": "failure: Markor GPU pass, run 3, illegal instruction in ~GrFragmentProcessor",
+   "everything_else": "framework (nine product runs with the host-environment checks), WebView and every other real-app run passed on both hosts"
+  },
+  "intermediate": {
+   "48301963685 at 94258ec": "environment, identity and short names passed; readlink/realpath and WebView admission failed (fixed in 33e613d)",
+   "48301971466 / 48303368109": "compiled-code test: nio provider, then odex location/existence (fixed in 94258ec, 4832025, 8cb652f)",
+   "48305459439 at 8cb652f": "compiler green on both hosts",
+   "48306375034 at 8cb652f": "libc probe green on both hosts",
+   "48275941572, 48275937869 at 99c2026": "compiler failed (nio), libc probe green"
+  }
+ },
+ "hosts": {
+  "windows-2022": {
+   "java.property.user.dir": "/",
+   "java.property.user.home": "",
+   "java.property.user.name": "u0_a0",
+   "java.property.java.io.tmpdir": "/data/user/0/com.androdos.resourcefixture/cache",
+   "java.property.java.home": "/apex/com.android.art",
+   "java.property.os.name": "Linux",
+   "java.uname.nodename": "localhost",
+   "native.uname.nodename": "localhost",
+   "native.getcwd": "/",
+   "java.probe:/PROGRA~1.exists": "false",
+   "java.probe:/PROGRA~1.canonical": "/PROGRA~1",
+   "native.realpath:/PROGRA~1": "errno=2",
+   "native.access:/PROGRA~1": "errno=2",
+   "java.probe:...canonical": "/",
+   "native.realpath:..": "/",
+   "native.realpath:.": "/",
+   "native.readlink.fd": "/data/user/0/com.androdos.resourcefixture/files/hostenv-fd.txt",
+   "native.realpath.files": "/data/user/0/com.androdos.resourcefixture/files",
+   "java.probe:/data/user/0/COMAND~1.RES.exists": "true",
+   "java.probe:/data/user/0/COMAND~1.RES.canonical": "/data/user/0/com.androdos.resourcefixture",
+   "native.realpath:/data/user/0/COMAND~1.RES": "/data/user/0/com.androdos.resourcefixture",
+   "java.environ.PATH": "/product/bin:/apex/com.android.runtime/bin:/apex/com.android.art/bin:/apex/com.android.virt/bin:/system_ext/bin:/system/bin:/system/xbin:/odm/bin:/vendor/bin:/vendor/xbin",
+   "native.environ-count": "15",
+   "java.proc.cmdline": "error=java.io.FileNotFoundException: /proc/self/cmdline: open failed: ENOENT (No such file or directory)",
+   "native.proc.cmdline": "errno=2",
+   "java.environment.data.path": "/data",
+   "java.environment.root.path": "/system",
+   "java.getpwuid.name": "u0_a0",
+   "java.hostname": "localhost",
+   "java_environ_names": [
+    "ANDROID_ART_ROOT",
+    "ANDROID_ASSETS",
+    "ANDROID_BOOTLOGO",
+    "ANDROID_DATA",
+    "ANDROID_I18N_ROOT",
+    "ANDROID_ROOT",
+    "ANDROID_STORAGE",
+    "ANDROID_TZDATA_ROOT",
+    "ASEC_MOUNTPOINT",
+    "BOOTCLASSPATH",
+    "DEX2OATBOOTCLASSPATH",
+    "DOWNLOAD_CACHE",
+    "EXTERNAL_STORAGE",
+    "PATH",
+    "TMPDIR"
+   ],
+   "values_checked": 434
+  },
+  "windows-2025": {
+   "java.property.user.dir": "/",
+   "java.property.user.home": "",
+   "java.property.user.name": "u0_a0",
+   "java.property.java.io.tmpdir": "/data/user/0/com.androdos.resourcefixture/cache",
+   "java.property.java.home": "/apex/com.android.art",
+   "java.property.os.name": "Linux",
+   "java.uname.nodename": "localhost",
+   "native.uname.nodename": "localhost",
+   "native.getcwd": "/",
+   "java.probe:/PROGRA~1.exists": "false",
+   "java.probe:/PROGRA~1.canonical": "/PROGRA~1",
+   "native.realpath:/PROGRA~1": "errno=2",
+   "native.access:/PROGRA~1": "errno=2",
+   "java.probe:...canonical": "/",
+   "native.realpath:..": "/",
+   "native.realpath:.": "/",
+   "native.readlink.fd": "/data/user/0/com.androdos.resourcefixture/files/hostenv-fd.txt",
+   "native.realpath.files": "/data/user/0/com.androdos.resourcefixture/files",
+   "java.probe:/data/user/0/COMAND~1.RES.exists": "true",
+   "java.probe:/data/user/0/COMAND~1.RES.canonical": "/data/user/0/com.androdos.resourcefixture",
+   "native.realpath:/data/user/0/COMAND~1.RES": "/data/user/0/com.androdos.resourcefixture",
+   "java.environ.PATH": "/product/bin:/apex/com.android.runtime/bin:/apex/com.android.art/bin:/apex/com.android.virt/bin:/system_ext/bin:/system/bin:/system/xbin:/odm/bin:/vendor/bin:/vendor/xbin",
+   "native.environ-count": "15",
+   "java.proc.cmdline": "error=java.io.FileNotFoundException: /proc/self/cmdline: open failed: ENOENT (No such file or directory)",
+   "native.proc.cmdline": "errno=2",
+   "java.environment.data.path": "/data",
+   "java.environment.root.path": "/system",
+   "java.getpwuid.name": "u0_a0",
+   "java.hostname": "localhost",
+   "java_environ_names": [
+    "ANDROID_ART_ROOT",
+    "ANDROID_ASSETS",
+    "ANDROID_BOOTLOGO",
+    "ANDROID_DATA",
+    "ANDROID_I18N_ROOT",
+    "ANDROID_ROOT",
+    "ANDROID_STORAGE",
+    "ANDROID_TZDATA_ROOT",
+    "ASEC_MOUNTPOINT",
+    "BOOTCLASSPATH",
+    "DEX2OATBOOTCLASSPATH",
+    "DOWNLOAD_CACHE",
+    "EXTERNAL_STORAGE",
+    "PATH",
+    "TMPDIR"
+   ],
+   "values_checked": 434
+  }
+ },
+ "gate_results": {
+  "windows-2022": {
+   "framework_passed": true,
+   "webview_passed": true,
+   "apps_passed": true,
+   "apps": [
+    {
+     "id": "net.gsantner.markor",
+     "mode": "cpu",
+     "passed": true,
+     "runs_guest_environment_ok": [
+      true,
+      true,
+      true
+     ]
+    },
+    {
+     "id": "net.gsantner.markor",
+     "mode": "gpu",
+     "passed": true,
+     "runs_guest_environment_ok": [
+      true,
+      true,
+      true
+     ]
+    },
+    {
+     "id": "com.android.keepass",
+     "mode": "cpu",
+     "passed": true,
+     "runs_guest_environment_ok": [
+      true,
+      true,
+      true
+     ]
+    },
+    {
+     "id": "com.android.keepass",
+     "mode": "gpu",
+     "passed": true,
+     "runs_guest_environment_ok": [
+      true,
+      true,
+      true
+     ]
+    },
+    {
+     "id": "com.gorunjinian.metrovault",
+     "mode": "cpu",
+     "passed": true,
+     "runs_guest_environment_ok": [
+      true
+     ]
+    },
+    {
+     "id": "com.gorunjinian.metrovault",
+     "mode": "gpu",
+     "passed": true,
+     "runs_guest_environment_ok": [
+      true
+     ]
+    }
+   ],
+   "product_runs_with_hostenv": [
+    "product-run-1-hostenv.txt",
+    "product-run-2-hostenv.txt",
+    "product-run-3-hostenv.txt",
+    "product-run-device-lost-1-hostenv.txt",
+    "product-run-device-lost-2-hostenv.txt",
+    "product-run-device-lost-3-hostenv.txt",
+    "product-run-self-check-fail-1-hostenv.txt",
+    "product-run-self-check-fail-2-hostenv.txt",
+    "product-run-self-check-fail-3-hostenv.txt"
+   ]
+  },
+  "windows-2025": {
+   "framework_passed": true,
+   "webview_passed": true,
+   "apps_passed": true,
+   "apps": [
+    {
+     "id": "net.gsantner.markor",
+     "mode": "cpu",
+     "passed": true,
+     "runs_guest_environment_ok": [
+      true,
+      true,
+      true
+     ]
+    },
+    {
+     "id": "net.gsantner.markor",
+     "mode": "gpu",
+     "passed": true,
+     "runs_guest_environment_ok": [
+      true,
+      true,
+      true
+     ]
+    },
+    {
+     "id": "com.android.keepass",
+     "mode": "cpu",
+     "passed": true,
+     "runs_guest_environment_ok": [
+      true,
+      true,
+      true
+     ]
+    },
+    {
+     "id": "com.android.keepass",
+     "mode": "gpu",
+     "passed": true,
+     "runs_guest_environment_ok": [
+      true,
+      true,
+      true
+     ]
+    },
+    {
+     "id": "com.gorunjinian.metrovault",
+     "mode": "cpu",
+     "passed": true,
+     "runs_guest_environment_ok": [
+      true
+     ]
+    },
+    {
+     "id": "com.gorunjinian.metrovault",
+     "mode": "gpu",
+     "passed": true,
+     "runs_guest_environment_ok": [
+      true
+     ]
+    }
+   ],
+   "product_runs_with_hostenv": [
+    "product-run-1-hostenv.txt",
+    "product-run-2-hostenv.txt",
+    "product-run-3-hostenv.txt",
+    "product-run-device-lost-1-hostenv.txt",
+    "product-run-device-lost-2-hostenv.txt",
+    "product-run-device-lost-3-hostenv.txt",
+    "product-run-self-check-fail-1-hostenv.txt",
+    "product-run-self-check-fail-2-hostenv.txt",
+    "product-run-self-check-fail-3-hostenv.txt"
+   ]
+  }
+ },
+ "required_by_the_gate": [
+  "no value of hostenv.txt (about 434 per run) contains the runner's user, domain or computer name, any spelling of the profile, the data root, the runtime or engine directory, \\Users\\ or /Users/, or a drive-qualified path",
+  "Java and native environ equal exactly: init.environ.rc (android-16.0.0_r1), init's PATH, DOWNLOAD_CACHE, BOOTCLASSPATH/DEX2OATBOOTCLASSPATH and TMPDIR=/data/user/0/<id>/cache; every Windows name null from System.getenv, Os.getenv and native getenv",
+  "user.dir /, user.home empty, user.name u0_a0, java.home /apex/com.android.art, os.name Linux, java.io.tmpdir the cache directory, uname and gethostname localhost, getcwd /",
+  "Environment: data /data, root /system, storage /storage, download cache /data/cache; context files canonical /data/user/0/<id>/files",
+  "canonical of ., .., ../../.., ../../../.., '', /, /data/.., /data/../.. is /; realpath of ., .., ../../.., / is /",
+  "/PROGRA~1, /PROGRA~2, PROGRA~1, /Windows, /WINDOWS/system32, /Users, /ProgramData/Microsoft, /ProgramData, ../../../../Windows, ../../../../PROGRA~1, /data/../../PROGRA~1: not existing, not listable, access ENOENT and realpath failing, from Java and native code",
+  "a short name inside a mount (/data/user/0/COMAND~1.RES) resolves to /data/user/0/<id> if it exists",
+  "readlink(/proc/self/fd/N) and realpath of a file in the files directory give its guest path; readlink(/proc/self/cwd) is /",
+  "ANDRODOS_APP_ENV of every product run, the fixture and every real app (Markor, KeePassDroid, MetroVault, CPU and GPU passes): the same environment and properties"
+ ],
+ "test_changes": [
+  "added: HostEnvProbe.java, jni/fixtureenv.c (libfixtureenv.so), require_host_environment, require_guest_environment_line, ANDRODOS_APP_ENV",
+  "the fixture's /Users/Public probe became /ProgramData/Microsoft: its guest echo matched the \\Users\\ rule",
+  "the expected app environment includes TMPDIR, set by the original ActivityThread as on a device",
+  "the compiled-code test records and loads its jar as /compiled-fixture.jar (guest name) instead of ./compiled-fixture.jar; every check unchanged",
+  "the lexical test (tests/guest_system_path_test.cpp) grew from 48 to 100 controls",
+  "no test removed or relaxed"
+ ],
+ "pins_moved": [
+  {
+   "file": "art/vm/java-source-profile.json",
+   "what": "DefaultFileSystemProvider.java host patch output",
+   "from": "591bce5bf782c1e5c1d35fca6c1c7734cddaae6cc147e9329428f907acb62695",
+   "to": "4baa318885a8b8ae608bd15aa06be2ec760b01b36b9d62373d4d8ee31f8909f1",
+   "reason": "os.name is Linux (Os.uname): the hosted provider serves when LinuxFileSystemProvider cannot load"
+  }
+ ],
+ "remains": [
+  "/proc/self/cmdline and /proc/self/environ are not served (ENOENT)",
+  "SYSTEMSERVERCLASSPATH absent (no system server in the app process)",
+  "Os.setenv after the original libc.so loaded is not seen by libc's own environ copy",
+  "SQLite and ART resolve relative names Windows-relative to the runtime directory (the guest's /), so a '..' given to them directly is not contained by this layer",
+  "the Windows environment block itself still holds the engine's values; in-process native code that reads the PEB could see them (the AppContainer bounds what they open)",
+  "Markor's GPU pass hit the known intermittent HWUI-on-WARP memory corruption in run 48314214550"
+ ]
+}

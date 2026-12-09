@@ -167,7 +167,8 @@ def main():
                     ('vm/framework_input.cpp',REPO/'art/windows/java/framework_input.cpp',native_flags),
                     ('vm/framework_webview.cpp',REPO/'art/windows/java/framework_webview.cpp',native_flags),  # A7 WebView loader and provider natives
                     ('vm/app_native.cpp',REPO/'art/windows/java/app_native.cpp',native_flags),  # A4: app ELF libraries
-                    ('vm/bionic_runtime.cpp',REPO/'art/windows/java/bionic_runtime.cpp',native_flags)]  # A4: the original libc's system call layer
+                    ('vm/bionic_runtime.cpp',REPO/'art/windows/java/bionic_runtime.cpp',native_flags),  # A4: the original libc's system call layer
+                    ('vm/guest_environment.cpp',REPO/'art/windows/java/guest_environment.cpp',native_flags)]  # the app's environment (Java and native)
         require(len(entries)==len({name for name,_,_ in entries}),'Duplicate native compilation unit')
         def compile_one(entry):
             name,path,options=entry

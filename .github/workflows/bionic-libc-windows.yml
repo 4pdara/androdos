@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
   push:
     branches: [ccr-c55602af-jrd5ji-bionic-libc]
-    paths: ['art/windows/java/app_native.cpp', 'art/windows/java/bionic_runtime.*', 'art/windows/java/x86_decode.hpp', 'art/windows/java/elf_rewrite.hpp',
+    paths: ['art/windows/java/app_native.cpp', 'art/windows/java/bionic_runtime.*', 'art/windows/java/guest_*', 'art/windows/java/x86_decode.hpp', 'art/windows/java/elf_rewrite.hpp',
             'art/windows/bionic/**', 'art/framework/bionic-libc-inputs.lock.json', 'scripts/bionic-libc-*.py', 'scripts/bionic-rewrite-coverage.py',
             'tests/bionic/**', 'samples/art-resource/jni/fixturelibc.c', 'samples/art-resource/jni/fixturesys.c', 'samples/art-resource/jni/fixturetls.c', '.github/workflows/bionic-libc-windows.yml']
 permissions:

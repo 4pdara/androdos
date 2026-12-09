@@ -171,10 +171,12 @@ jstring UnixFileSystem_canonicalize0(JNIEnv* env,jobject,jstring name,jboolean) 
         if(error){path_error(env,operation,error);return nullptr;}
         if(!missing.empty()){if(resolved.back()!=L'\\')resolved+=L'\\';resolved+=missing.front()==L'\\'?missing.substr(1):missing;}
         full=std::move(resolved);
-        if(!adr_system_mount::restore(full))full.erase(0,2);
-    } else {
-        if(!adr_system_mount::restore(full))full.erase(0,2);
     }
+    // The canonical name is the guest's (/system, /data, ..., "/" for the
+    // runtime directory): a host path, with or without its drive, never
+    // reaches the app. A name the guest file system cannot express is an
+    // error, as for a file the app may not see.
+    if(!adr_system_mount::restore(full)){path_error(env,"canonical guest path",ERROR_PATH_NOT_FOUND);return nullptr;}
     for(auto& c:full)if(c==L'\\')c=L'/';
     return env->NewString(reinterpret_cast<const jchar*>(full.data()),static_cast<jsize>(full.size()));
 }

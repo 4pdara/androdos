@@ -187,6 +187,8 @@ def run(mode, engine, runtime, apk, framework, out, ui, gpu_built):
         record['gpu']['error'] = str(error)
     try:
         record['app_paths'] = tests.require_guest_paths(stderr, name, tests.host_private_strings(root), APP_ID)
+        # The environment the app sees (ANDRODOS_APP_ENV): an Android app process's.
+        record['app_environment'] = tests.require_guest_environment_line(stderr, name, APP_ID)
         record['guest_paths_ok'] = True
     except RuntimeError as error:
         record['guest_paths_ok'] = False

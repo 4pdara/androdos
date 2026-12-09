@@ -41,6 +41,7 @@
 #include <string>
 #include <vector>
 #include "bionic_runtime.hpp"
+#include "guest_environment.hpp"
 #include "guest_system_mount.hpp"
 
 #define SYSV __attribute__((sysv_abi))
@@ -382,10 +383,9 @@ int64_t install(std::shared_ptr<File> file,bool cloexec,int64_t minimum=0) {
     return -kEMFILE;
 }
 // A guest path: absolute, relative to a directory descriptor, or relative to
-// the working directory. A relative name with AT_FDCWD stays relative, exactly
-// as libcore's files and the subset's open() treat it: the engine hands the
-// app host-relative directories (ANDROID_DATA=../first, so getFilesDir() is
-// "../first/app/files"), and native code must reach the same files as Java.
+// the working directory "/". A relative name with AT_FDCWD stays relative
+// here; host_name resolves it from "/", as libcore's files and the subset's
+// open() do, so native code reaches the same files as Java.
 int64_t guest_name(int64_t dirfd,const char* path,std::string& guest) {
     if(!path)return -kEFAULT;
     if(!*path)return -kENOENT;
@@ -412,9 +412,10 @@ int64_t host_name(const std::string& guest,std::wstring& out) {
     // libcore's adr_java::path refuses them.
     const auto separator=[](wchar_t c){return c==L'/' || c==L'\\';};
     if(out.find(L':')!=std::wstring::npos || (out.size()>1 && separator(out[0]) && separator(out[1])))return -kENOENT;
-    // The same guest mounts as libcore's files and the subset's (/system, /data, /storage/emulated/0).
-    if(adr_system_mount::translate(out)!=ERROR_SUCCESS)return -kENOENT;
-    for(auto& c:out)if(c==L'/')c=L'\\';
+    // The same guest file system as libcore's files and the subset's (/system, /data,
+    // /storage/emulated/0, the rest below the runtime directory): no name, 8.3 short
+    // names and ".." included, reaches another host directory.
+    if(adr_system_mount::guest(out)!=ERROR_SUCCESS)return -kENOENT;
     return 0;
 }
 int64_t resolve(int64_t dirfd,const char* path,std::wstring& host,std::string* guest_out=nullptr) {
@@ -2144,6 +2145,43 @@ int64_t vector_rw(int64_t fd,const IoVec* iov,int64_t count,bool write,const int
     }
     return total;
 }
+// /proc/self's symbolic links (also /proc/<this pid>/): fd/N names the open
+// file in the guest file system (realpath in bionic reads it), as Linux names
+// pipes, sockets and anonymous inodes; cwd and root are "/", exe the app
+// process's executable. 1 with the target, 0 for another name, or -errno.
+int64_t proc_link(const std::string& name,std::string& target) {
+    const std::string guest=!name.empty() && name[0]=='/'?name:"/"+name;
+    std::string rest;
+    const std::string self="/proc/self/",pid="/proc/"+std::to_string(GetCurrentProcessId())+"/";
+    if(guest.compare(0,self.size(),self)==0)rest=guest.substr(self.size());
+    else if(guest.compare(0,pid.size(),pid)==0)rest=guest.substr(pid.size());
+    else return 0;
+    if(rest=="cwd" || rest=="root"){target="/";return 1;}
+    if(rest=="exe"){target="/system/bin/app_process64";return 1;}
+    if(rest.compare(0,3,"fd/")!=0 || rest.size()==3 || rest.size()>13)return -kENOENT;
+    int64_t fd=0;
+    for(size_t i=3;i<rest.size();++i){if(rest[i]<'0' || rest[i]>'9')return -kENOENT;fd=fd*10+(rest[i]-'0');}
+    Slot s=slot_of(fd);if(!valid(s))return -kENOENT;
+    if(s.standard>=0){target="/dev/null";return 1;}  // an app process's standard streams
+    File& f=*s.file;
+    const auto inode=std::to_string(reinterpret_cast<uintptr_t>(s.file.get())>>4);
+    switch(f.kind) {
+    case Kind::channel:target="pipe:["+inode+"]";return 1;
+    case Kind::socket:case Kind::unix_socket:target="socket:["+inode+"]";return 1;
+    case Kind::counter:target="anon_inode:[eventfd]";return 1;
+    case Kind::epoll:target="anon_inode:[eventpoll]";return 1;
+    case Kind::device:target=f.guest;return 1;
+    case Kind::file:break;
+    }
+    // Only a guest name: a file outside the guest file system has none to give.
+    std::wstring host;
+    if(!adr_system_mount::restore_handle(f.handle,host))return -kENOENT;
+    const int bytes=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,host.data(),static_cast<int>(host.size()),nullptr,0,nullptr,nullptr);
+    if(bytes<=0)return -kENOENT;
+    target.assign(static_cast<size_t>(bytes),'\0');
+    WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,host.data(),static_cast<int>(host.size()),target.data(),bytes,nullptr,nullptr);
+    return 1;
+}
 int64_t do_openat(int64_t dirfd,const char* path,int64_t flags,int64_t mode) {
     if(const int device=device_of(path)) {
         auto file=std::make_shared<File>();file->kind=Kind::device;file->device=device;file->status=static_cast<int>(flags&(kO_ACCMODE|kO_APPEND|kO_NONBLOCK));
@@ -2501,8 +2539,18 @@ int64_t dispatch(SyscallFrame* f) {
         if((a3&2) && (attributes&FILE_ATTRIBUTE_READONLY))return -kEACCES;
         return 0;
     }
-    case 267: {  // readlinkat: no symbolic links in the guest file system
-        std::wstring host;if(int64_t r=resolve(a1,ptr<const char>(a2),host))return r;
+    case 267: {  // readlinkat: /proc/self's links as Linux gives them, in guest names; no other symbolic links
+        std::string guest;if(int64_t r=guest_name(a1,ptr<const char>(a2),guest))return r;
+        std::string target;
+        const int64_t link=proc_link(guest,target);
+        if(link<0)return link;
+        if(link>0) {
+            if(a4<=0)return -kEINVAL;
+            if(!a3)return -kEFAULT;
+            const size_t n=std::min<size_t>(target.size(),static_cast<size_t>(a4));
+            std::memcpy(ptr<char>(a3),target.data(),n);return static_cast<int64_t>(n);
+        }
+        std::wstring host;if(int64_t r=host_name(guest,host))return r;
         return GetFileAttributesW(host.c_str())==INVALID_FILE_ATTRIBUTES?-linux_error(GetLastError()):-kEINVAL;
     }
     case 77: {  // ftruncate
@@ -2808,8 +2856,6 @@ SYSV int host_getpid(){return static_cast<int>(GetCurrentProcessId());}
 SYSV void host_log(const char* m){logf("ANDRODOS_BIONIC glue: %s",m);}
 SYSV void host_fatal(const char* m){die("%s",m);}
 uint8_t g_random16[16];
-char g_env0[]="ANDROID_DATA=/data",g_env1[]="ANDROID_ROOT=/system",g_env2[]="PATH=/product/bin:/apex/com.android.runtime/bin:/system/bin:/system/xbin";
-char* g_environ[]={g_env0,g_env1,g_env2,nullptr};
 Host g_host{};
 }  // namespace
 
@@ -2840,7 +2886,9 @@ bool start_glue(void* init,void* attach,const LoaderHooks& hooks,std::string& er
     g_host.log=&host_log;g_host.fatal=&host_fatal;
     g_host.dlopen=hooks.dlopen;g_host.dlsym=hooks.dlsym;g_host.dlclose=hooks.dlclose;g_host.dlerror=hooks.dlerror;
     g_host.dladdr=hooks.dladdr;g_host.dl_iterate_phdr=hooks.dl_iterate_phdr;
-    g_host.progname="/system/bin/app_process64";g_host.environment=g_environ;g_host.random16=g_random16;
+    g_host.progname="/system/bin/app_process64";
+    // The app's environment (guest_environment.hpp), never the Windows process's.
+    g_host.environment=AndroDosArtVmGuestEnviron();g_host.random16=g_random16;
     g_host.uid=kAppUid;g_host.gid=kAppUid;g_host.target_sdk_version=35;
     using Init=int (SYSV*)(const Host*);
     if(reinterpret_cast<Init>(init)(&g_host)!=0){error="the loader glue refused its host table";return false;}

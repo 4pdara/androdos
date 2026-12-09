@@ -494,7 +494,12 @@ How it works:
   `Application.onCreate`) never loads WebView2 into its process and keeps
   its one-process job. The runtime folder the engine admitted (passed as
   `ANDRODOS_WEBVIEW_RUNTIME`, used as WebView2's browser executable folder,
-  so the process the app starts is the one the engine checks), the user data
+  so the process the app starts is the one the engine checks; draft for
+  merge, 9 December: that variable is in the process's Windows environment
+  only, never in the app's `System.getenv`; the provider asks
+  `com.androdos.host.HostWebViewRuntime.admitted()`, an engine native that
+  gives the decision and version without the folder, and the engine starts
+  WebView2 from the folder it admitted), the user data
   folder `<dataDir>/app_webview` (`app_webview_<suffix>` with
   `WebView.setDataDirectorySuffix`), the app's locale as WebView2's language,
   the custom scheme `content` (secure, any origin) for `content://` URLs.

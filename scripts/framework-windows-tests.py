@@ -138,6 +138,117 @@ def require_guest_paths(stderr,what,private,app_id):
     for key in ('filesDir','cacheDir','codeCacheDir','contextDataDir'):expected[key+'Canonical']=expected[key]
     require(paths==expected,'%s: the app sees other paths than its guest paths: %r'%(what,{k:paths.get(k) for k in expected if paths.get(k)!=expected[k]}))
     return paths
+# The environment of an Android 16 app process, as the app must see it from Java
+# (System.getenv) and from native code (environ, getenv): system/core's
+# rootdir/init.environ.rc.in at android-16.0.0_r1 (68be0c2), init's PATH
+# (_PATH_DEFPATH, bionic libc/include/paths.h at 09a271a), init.rc's
+# DOWNLOAD_CACHE, and the class paths derive_classpath exports, naming the boot
+# jars this engine runs where a device has them. No Windows variable.
+GUEST_BOOTCLASSPATH=':'.join(['/apex/com.android.art/javalib/core-oj.jar','/apex/com.android.art/javalib/core-libart.jar',
+    '/apex/com.android.art/javalib/okhttp.jar','/apex/com.android.art/javalib/bouncycastle.jar','/apex/com.android.art/javalib/apache-xml.jar',
+    '/system/framework/framework.jar','/apex/com.android.i18n/javalib/core-icu4j.jar','/apex/com.android.conscrypt/javalib/conscrypt.jar'])
+GUEST_ENVIRONMENT={
+    'PATH':'/product/bin:/apex/com.android.runtime/bin:/apex/com.android.art/bin:/apex/com.android.virt/bin:/system_ext/bin:/system/bin:/system/xbin:/odm/bin:/vendor/bin:/vendor/xbin',
+    'ANDROID_BOOTLOGO':'1','ANDROID_ROOT':'/system','ANDROID_ASSETS':'/system/app','ANDROID_DATA':'/data','ANDROID_STORAGE':'/storage',
+    'ANDROID_ART_ROOT':'/apex/com.android.art','ANDROID_I18N_ROOT':'/apex/com.android.i18n','ANDROID_TZDATA_ROOT':'/apex/com.android.tzdata',
+    'EXTERNAL_STORAGE':'/sdcard','ASEC_MOUNTPOINT':'/mnt/asec','DOWNLOAD_CACHE':'/data/cache',
+    'BOOTCLASSPATH':GUEST_BOOTCLASSPATH,'DEX2OATBOOTCLASSPATH':GUEST_BOOTCLASSPATH}
+def guest_app_environment(app_id):
+    """An app process's environment once the original ActivityThread bound the
+    app: init's, plus TMPDIR, which handleBindApplication sets to the app's
+    cache directory (Os.setenv), as on a device."""
+    return dict(GUEST_ENVIRONMENT,TMPDIR='/data/user/0/%s/cache'%app_id)
+# A drive-qualified path (C:\..., d:/...) in any value; "http://" does not match.
+HOST_DRIVE=re.compile(r'(?<![A-Za-z])[A-Za-z]:[\\/]')
+def host_identity_strings(*roots):
+    """What must never reach an app (lower case): every spelling of the user's
+    profile and the given host directories (host_private_strings), the
+    account, domain and computer names, and any \\Users\\ directory."""
+    values={s.lower() for s in host_private_strings(*roots)}
+    for name in ('USERNAME','COMPUTERNAME','USERDOMAIN'):
+        v=os.environ.get(name)
+        if v and len(v)>=3:values.add(v.lower())
+    values.update(['\\users\\','/users/'])
+    return sorted(values,key=len,reverse=True)
+def host_leaks(value,identity):
+    low=value.lower();found=[s for s in identity if s in low]
+    if HOST_DRIVE.search(value):found.append('drive path')
+    return found
+def require_host_environment(text,what,identity,app_id):
+    """The fixture's hostenv.txt (HostEnvProbe.java, jni/fixtureenv.c): no value
+    names the Windows user, the computer, a drive or a host directory, and the
+    app sees an Android 16 app process's environment, working directory,
+    identity and file system from Java and from native code: 8.3 short names
+    and ".." never leave the guest file system, canonical paths and
+    readlink(/proc/self/fd) are guest paths."""
+    import urllib.parse
+    require(text,'%s: hostenv.txt was not written'%what)
+    rows={}
+    for line in text.splitlines():
+        if '\t' in line:
+            key,value=line.split('\t',1);rows[key]=urllib.parse.unquote(value,errors='replace')
+    problems=[]
+    def want(key,expected):
+        if rows.get(key)!=expected:problems.append('%s=%r, expected %r'%(key,rows.get(key),expected))
+    want('end','done')
+    leaked={k:v for k,v in rows.items() if host_leaks(v,identity)}
+    if leaked:problems.append('host values reach the app: %r'%{k:leaked[k] for k in sorted(leaked)[:40]})
+    environment=guest_app_environment(app_id)
+    for side in ('java.environ.','native.environ.'):
+        seen={k[len(side):]:v for k,v in rows.items() if k.startswith(side)}
+        if seen!=environment:problems.append('%s differs from an Android app process: extra %r missing %r changed %r'%(side,
+            sorted(set(seen)-set(environment)),sorted(set(environment)-set(seen)),{k:seen[k] for k in seen if k in environment and seen[k]!=environment[k]}))
+    for key in [k for k in rows if k.startswith(('java.getenv.','java.osgetenv.','native.getenv.'))]:
+        want(key,environment.get(key.split('.',2)[2],'null'))
+    for key,expected in {'java.property.user.dir':'/','java.property.user.home':'','java.property.user.name':'u0_a0',
+            'java.property.java.home':'/apex/com.android.art','java.property.os.name':'Linux','java.uname.sysname':'Linux',
+            'java.uname.nodename':'localhost','native.uname.sysname':'Linux','native.uname.nodename':'localhost','native.gethostname':'localhost',
+            'java.getpwuid.name':'u0_a0','java.getpwuid.dir':'/data','native.getcwd':'/',
+            'java.environment.data.path':'/data','java.environment.root.path':'/system','java.environment.storage.path':'/storage',
+            'java.environment.downloadCache.path':'/data/cache','java.context.files.canonical':'/data/user/0/%s/files'%app_id,
+            'native.realpath.files':'/data/user/0/%s/files'%app_id,'native.readlink.fd':'/data/user/0/%s/files/hostenv-fd.txt'%app_id,
+            'native.realpath.fdfile':'/data/user/0/%s/files/hostenv-fd.txt'%app_id,'native.realpath:.':'/','native.realpath:/':'/',
+            'native.realpath:..':'/','native.realpath:../../..':'/','native.readlink:/proc/self/cwd':'/'}.items():
+        want(key,expected)
+    tmpdir=rows.get('java.property.java.io.tmpdir')
+    if tmpdir not in ('/tmp','/data/user/0/%s/cache'%app_id):problems.append('java.io.tmpdir=%r is not an app process\'s'%tmpdir)
+    # The guest working directory is "/": "." and every parent of it is "/".
+    for probe in ('.','..','../../..','../../../..','','/','/data/..','/data/../..'):
+        want('java.probe:%s.canonical'%probe,'/')
+    # Relative names resolve against user.dir, "/".
+    # (keys are java.probe:<name>.absolute: "", "." and "..").
+    want('java.probe:.absolute','/');want('java.probe:..absolute','/.');want('java.probe:...absolute','/..')
+    # Names that would leave the guest file system: 8.3 short names of host
+    # directories, the host's own directories, parents of the root. None of
+    # them exists for the app, from Java or from native code.
+    for probe in ('/PROGRA~1','/PROGRA~2','PROGRA~1','/Windows','/WINDOWS/system32','/Users','/ProgramData/Microsoft','/ProgramData',
+                  '../../../../Windows','../../../../PROGRA~1','/data/../../PROGRA~1'):
+        want('java.probe:%s.exists'%probe,'false');want('java.probe:%s.list'%probe,'null')
+        want('native.access:%s'%probe,'errno=2')
+        if not (rows.get('native.realpath:'+probe) or '').startswith('errno='):problems.append('native realpath(%s) resolved: %r'%(probe,rows.get('native.realpath:'+probe)))
+    # A short name of a directory inside a mount stays inside it.
+    short='/data/user/0/COMAND~1.RES'
+    if rows.get('java.probe:%s.exists'%short)=='true':want('java.probe:%s.canonical'%short,'/data/user/0/'+app_id)
+    if not (rows.get('native.realpath:'+short) or '').startswith('errno='):want('native.realpath:'+short,'/data/user/0/'+app_id)
+    require(not problems,'%s: the app learns about its host or leaves the guest file system:\n  %s'%(what,'\n  '.join(problems)))
+    return {k:rows[k] for k in sorted(rows) if not k.startswith(('java.property.','java.getenv.','java.osgetenv.','native.getenv.'))}
+def require_guest_environment_line(stderr,what,app_id):
+    """ANDRODOS_APP_ENV (HostActivityLauncher.reportPaths): the environment,
+    working directory and identity every app sees in a product run (real
+    apps too) are an Android 16 app process's, never the host's."""
+    import urllib.parse
+    lines=[l for l in stderr.splitlines() if l.startswith('ANDRODOS_APP_ENV ')]
+    require(len(lines)==1,'%s: expected one ANDRODOS_APP_ENV line, got %d'%(what,len(lines)))
+    values={k:urllib.parse.unquote_plus(v) for k,v in (p.split('=',1) for p in lines[0].split(' ')[1:])}
+    environment={k[4:]:v for k,v in values.items() if k.startswith('env.')};expected=guest_app_environment(app_id)
+    require(environment==expected,'%s: the app\'s environment is not an Android app process\'s: extra %r missing %r changed %r'%(what,
+        sorted(set(environment)-set(expected)),sorted(set(expected)-set(environment)),
+        {k:environment[k] for k in environment if k in expected and environment[k]!=expected[k]}))
+    other={k:v for k,v in values.items() if not k.startswith('env.')}
+    expected={'user.dir':'/','user.home':'','user.name':'u0_a0','java.home':'/apex/com.android.art','os.name':'Linux','nodename':'localhost'}
+    require({k:other.get(k) for k in expected}==expected and other.get('java.io.tmpdir') in ('/tmp','/data/user/0/%s/cache'%app_id),
+        '%s: the app\'s properties are not an Android app process\'s: %r'%(what,other))
+    return values
 WARP_ADAPTER='Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|'
 WARP_SKIPPED='Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software'
 def require_single_selection(stderr,what,processes=1):
@@ -641,7 +752,7 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
             # its own network check got in network.txt.
             internet=number>1;network=files/'network.txt'
             keystore=files/'keystore.txt';jit_result=files/'jit.txt'
-            for stale in [jit_result,network,files/'paths.txt',files/'network-progress.txt',files/'native.txt',files/'native-cpp.txt',files/'native-math.txt',files/'native-zlib.txt',files/'native-libc.txt',files/'native-libc-full.txt',files/'native-sys.txt',files/'native-sys-full.txt',files/'native-net.txt',files/'native-tls.txt',files/'alarm.txt',files/'rendernode.txt',files/'service.txt',keystore,files/'keystore-progress.txt',files/'audio.txt',files/'media.txt',files/'video.txt']:
+            for stale in [jit_result,network,files/'paths.txt',files/'network-progress.txt',files/'native.txt',files/'native-cpp.txt',files/'native-math.txt',files/'native-zlib.txt',files/'native-libc.txt',files/'native-libc-full.txt',files/'native-sys.txt',files/'native-sys-full.txt',files/'native-net.txt',files/'native-tls.txt',files/'hostenv.txt',files/'alarm.txt',files/'rendernode.txt',files/'service.txt',keystore,files/'keystore-progress.txt',files/'audio.txt',files/'media.txt',files/'video.txt']:
                 if stale.exists():stale.unlink()
             started=time.time()
             # The fixture's runs keep JNI checking on (CheckJNI caught the
@@ -703,6 +814,10 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
                 end=time.time()+180
                 while time.time()<end and not (files/'native-tls.txt').exists():time.sleep(0.5)
                 time.sleep(0.5)
+                # What the app can learn about its host (hostenv.txt, HostEnvProbe.java).
+                end=time.time()+120
+                while time.time()<end and not (files/'hostenv.txt').exists():time.sleep(0.5)
+                time.sleep(0.5)
                 ui.close(h);proc.wait(timeout=180)
             except Exception as error:
                 # Keep what the engine reported (exit status, log) for the
@@ -740,6 +855,9 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
             if sys_full.exists():shutil.copyfile(sys_full,out/('%s-%d-native-sys-full.txt'%(prefix,number)))
             net_result=files/'native-net.txt';record['native_net']=net_result.read_text(encoding='utf-8',errors='replace') if net_result.exists() else None
             tls_result=files/'native-tls.txt';record['native_tls']=tls_result.read_text(encoding='utf-8',errors='replace') if tls_result.exists() else None
+            hostenv_result=files/'hostenv.txt';hostenv=hostenv_result.read_text(encoding='utf-8',errors='replace') if hostenv_result.exists() else None
+            record['hostenv']=None if hostenv is None else '%s-%d-hostenv.txt'%(prefix,number)
+            if hostenv is not None:(out/record['hostenv']).write_text(hostenv,encoding='utf-8')
             progress=files/'network-progress.txt';record['network_progress']=progress.read_text(encoding='utf-8',errors='replace') if progress.exists() else None
             # AndroidKeyStore through the original provider and the host keystore.
             record['keystore']=keystore.read_text(encoding='utf-8',errors='replace') if keystore.exists() else None
@@ -849,6 +967,12 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
             # Guest paths: the app's own paths and every log line are free of
             # the user's profile and the host data root (ACTIVITY-HOST.md).
             record['app_paths']=require_guest_paths(stderr,'run %d'%number,host_private_strings(root),app_id)
+            # The host environment (art/windows/java/guest_environment.cpp, guest_system_mount.hpp):
+            # the app's Java and native environment, properties, working directory, identity,
+            # canonical paths and 8.3 short names name no host value and never leave the guest
+            # file system; the environment is an Android 16 app process's.
+            record['host_environment']=require_host_environment(hostenv,'run %d'%number,host_identity_strings(root,runtime,Path(engine).parent),app_id)
+            record['app_environment']=require_guest_environment_line(stderr,'run %d'%number,app_id)
             require(record['native_cpp']=='sorted=19 total=60 caught=\u05e9\u05dc\u05d5\u05dd',
                 'run %d: the app\'s C++ library did not run as built: %r'%(number,record['native_cpp']))
             require(record['service']=='create=1 start=1 startId=1 stopSelf=true bind=1 unbind=1 destroy=1 main=true','run %d: the service lifecycle differs: %r'%(number,record['service']))
