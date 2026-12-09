@@ -881,6 +881,19 @@ x86_64). `dl_iterate_phdr` reports the module ID. The load log gives
 `tls_module=N`. Not yet: Java threads that leave do not free their dynamic
 TLS blocks (as their bionic TLS, above).
 
+### Process exit
+
+A daemon thread can still be inside the layer (a socket wait, a DNS query)
+when the app's window closes and the VM shuts down. The first ELF load pins
+the module that holds the loader, the subset and the layer
+(GetModuleHandleEx with the PIN flag: the ELF libraries never unload either),
+and the layer's process-wide tables are never destroyed, so no static
+destructor runs under such a thread. Found by the owner-scripts check of run
+48239961768 on windows-2022: the fixture was closed while its native thread
+waited in GetAddrInfoW, and the process ended with an access violation at an
+unmapped address when the call returned. The probe now also exits the process
+while the native-gaps suite runs on another thread and requires status 0.
+
 ### Native gaps: evidence
 
 The fixture gains two libraries, built with the NDK at API 35:
@@ -930,7 +943,8 @@ plain, three self-check-fail, three device-lost on each host)
 `native-sys.txt` equals `FIXTURE_SYS` and `native-tls.txt` equals
 `FIXTURE_TLS`, including the runs without internetClient (loopback inside the
 app's process works without the capability); `native-net.txt` is
-`dns-error=7` in those runs, where the Java check fails at the lookup
+`dns-error=7` in those runs (the native checks run on their own thread since
+ca48b27), where the Java check fails at the lookup
 (UnknownHostException), and `dns=1 tcp=HTTP/1.1 204 No Content` with the
 capability; no system call was unimplemented, no FS base was restored; the
 only refused option is `prctl(PR_SET_VMA)`. Probe run 48223671391 and compiler

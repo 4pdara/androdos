@@ -1660,16 +1660,24 @@ extern "C" void adr_jni_generic();
 namespace {
 // Executable thunks: per table slot (mov eax, slot; jmp generic) and per
 // native entry point (r11 = target; jmp swap entry).
-std::mutex thunk_lock;unsigned char* thunk_page=nullptr;size_t thunk_used=0;constexpr size_t kThunkPage=65536;
+// Thunks live in 64 KiB sections mapped twice: written through a read-write view, executed
+// through a read-execute view whose protection never changes, so a thread running a thunk
+// (a JNI entry, a stub) never meets a page another thread made writable to add one.
+std::mutex thunk_lock;unsigned char* thunk_write=nullptr;unsigned char* thunk_exec=nullptr;size_t thunk_used=0;constexpr size_t kThunkPage=65536;
 void* emit_thunk(const unsigned char* code,size_t size) {
     std::lock_guard<std::mutex> guard(thunk_lock);
-    DWORD old=0;
-    if(!thunk_page || thunk_used+size>kThunkPage) {
-        thunk_page=static_cast<unsigned char*>(VirtualAlloc(nullptr,kThunkPage,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));
-        if(!thunk_page)return nullptr;thunk_used=0;
-    } else VirtualProtect(thunk_page,kThunkPage,PAGE_READWRITE,&old);
-    unsigned char* at=thunk_page+thunk_used;std::memcpy(at,code,size);thunk_used+=(size+15)&~size_t(15);
-    VirtualProtect(thunk_page,kThunkPage,PAGE_EXECUTE_READ,&old);FlushInstructionCache(GetCurrentProcess(),at,size);
+    if(!thunk_exec || thunk_used+size>kThunkPage) {
+        HANDLE section=CreateFileMappingW(INVALID_HANDLE_VALUE,nullptr,PAGE_EXECUTE_READWRITE|SEC_COMMIT,0,kThunkPage,nullptr);
+        if(!section)return nullptr;
+        void* w=MapViewOfFile(section,FILE_MAP_WRITE,0,0,kThunkPage);
+        void* x=MapViewOfFile(section,FILE_MAP_READ|FILE_MAP_EXECUTE,0,0,kThunkPage);
+        CloseHandle(section);
+        if(!w || !x){if(w)UnmapViewOfFile(w);if(x)UnmapViewOfFile(x);return nullptr;}
+        thunk_write=static_cast<unsigned char*>(w);thunk_exec=static_cast<unsigned char*>(x);thunk_used=0;
+    }
+    std::memcpy(thunk_write+thunk_used,code,size);
+    unsigned char* at=thunk_exec+thunk_used;thunk_used+=(size+15)&~size_t(15);
+    FlushInstructionCache(GetCurrentProcess(),at,size);
     return at;
 }
 void* slot_thunk(uint32_t slot) {
