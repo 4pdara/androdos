@@ -165,7 +165,7 @@ extern "C" JavaVM* AndroDosMediaJavaVm() { return java_vm.load(std::memory_order
 // Android: MediaPlayer, MediaCodec, MediaExtractor, MediaMuxer and
 // MediaCodecList here. The classes this engine does not serve register
 // nothing (the functions below): their natives stay absent and fail loudly.
-extern "C" jint AndroDosMediaPlayerJniOnLoad(JavaVM* vm, void* reserved);
+extern "C" jint JNICALL AndroDosMediaPlayerJniOnLoad(JavaVM* vm, void* reserved);
 int register_android_media_JetPlayer(JNIEnv*) { return 0; }
 int register_android_media_MediaRecorder(JNIEnv*) { return 0; }
 int register_android_media_MediaMetadataRetriever(JNIEnv*) { return 0; }
