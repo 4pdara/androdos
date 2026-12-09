@@ -62,6 +62,11 @@ on:
         required: false
         default: false
         type: boolean
+      gpu_stress:
+        description: A5 stability - GPU runs per app (each real app's GPU pass reaches this many engine runs, the fixture's GPU window gate runs this many more times); 0 keeps the gate's own short stress (requires app_probe and canvas_probe)
+        required: false
+        default: 0
+        type: number
       app_probe:
         description: Run the pinned real third-party APKs (art/framework/app-probes.lock.json) with run-app (requires resource_probe)
         required: false
@@ -619,7 +624,7 @@ jobs:
       matrix:
         os: [windows-2022, windows-2025]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ inputs.app_probe && 105 || 8 }}  # A5 M3: every real app also runs its GPU (WARP) pass; A7: the WebView runs; the owner's scripts run from the bundle
+    timeout-minutes: ${{ inputs.gpu_stress > 0 && 330 || inputs.app_probe && 115 || 8 }}  # A5 M3: every real app also runs its GPU (WARP) pass; A7: the WebView runs; the owner's scripts run from the bundle; A5 stability: the GPU stress
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -767,6 +772,31 @@ jobs:
           New-ItemProperty -Path $key -Name GlobalFlag -PropertyType DWord -Value 0x02000000 -Force | Out-Null
           New-ItemProperty -Path $key -Name PageHeapFlags -PropertyType DWord -Value 3 -Force | Out-Null
           Get-ItemProperty -Path $key | Format-List GlobalFlag,PageHeapFlags
+      # A5 stability: a native crash of the engine leaves a minidump (Windows
+      # Error Reporting LocalDumps: every thread's registers and stack, the
+      # modules, data sections and memory the stacks point to), uploaded with
+      # the results and read by scripts/crash-symbolize.py.
+      - name: Keep a minidump of every engine crash (Windows Error Reporting LocalDumps)
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: |
+          $dumps = Join-Path $PWD 'artifacts/crash-dumps'
+          New-Item -ItemType Directory -Force -Path $dumps | Out-Null
+          icacls $dumps /grant '*S-1-1-0:(OI)(CI)F' '*S-1-15-2-1:(OI)(CI)F' | Out-Null
+          $wer = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting'
+          New-ItemProperty -Path $wer -Name Disabled -PropertyType DWord -Value 0 -Force | Out-Null
+          New-ItemProperty -Path $wer -Name DontShowUI -PropertyType DWord -Value 1 -Force | Out-Null
+          $key = "$wer\LocalDumps\AndroDos.Engine.exe"
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpFolder -PropertyType ExpandString -Value $dumps -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpCount -PropertyType DWord -Value 12 -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpType -PropertyType DWord -Value 0 -Force | Out-Null
+          # MiniDumpWithDataSegs | WithHandleData | WithUnloadedModules | WithIndirectlyReferencedMemory | WithProcessThreadData | WithThreadInfo
+          New-ItemProperty -Path $key -Name CustomDumpFlags -PropertyType DWord -Value 0x1165 -Force | Out-Null
+          Set-Service -Name WerSvc -StartupType Manual -ErrorAction SilentlyContinue
+          Start-Service -Name WerSvc -ErrorAction SilentlyContinue
+          Get-Service -Name WerSvc | Format-Table Name,Status,StartType
+          Get-ItemProperty -Path $key | Format-List DumpFolder,DumpCount,DumpType,CustomDumpFlags
       - name: Compile the boot image with dex2oat.exe on this host (A6 M-b)
         if: github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe
         run: python scripts/art-boot-image-windows.py --compiler artifacts/windows-compiler --inputs artifacts/boot-image-inputs --runtime artifacts/windows-java-native/runtime --framework artifacts/windows-framework --output artifacts/windows-boot-image
@@ -790,7 +820,7 @@ jobs:
         run: python scripts/webview-bridge-windows-build.py --output artifacts/windows-webview-bridge
       - name: Probe actual Framework Activity construction inside AppContainer
         if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
-        run: python scripts/framework-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-framework-results --host-build artifacts/windows-framework-host ${{ inputs.resource_probe && '--resources-build artifacts/windows-framework-resource-jni --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge' || '' }} ${{ inputs.canvas_probe && '--angle artifacts/windows-angle' || '' }} ${{ inputs.hwui_probe && '--media-codec artifacts/windows-media-codec --media-reference artifacts/windows-media-reference' || '' }}
+        run: python scripts/framework-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-framework-results --host-build artifacts/windows-framework-host ${{ inputs.resource_probe && '--resources-build artifacts/windows-framework-resource-jni --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge' || '' }} ${{ inputs.canvas_probe && '--angle artifacts/windows-angle' || '' }} ${{ inputs.hwui_probe && '--media-codec artifacts/windows-media-codec --media-reference artifacts/windows-media-reference' || '' }} ${{ inputs.canvas_probe && format('--gpu-stress {0}', inputs.gpu_stress > 0 && inputs.gpu_stress || 4) || '' }} --symbols artifacts/windows-framework-resource-jni/native-symbols.json artifacts/windows-java-native/native-symbols.json
       - name: Verify original DEX and signed APK from Android ELF inside AppContainer
         run: python scripts/engine-smoke.py --engine build-engine/Release/AndroDos.Engine.exe --fixtures artifacts/engine-fixtures --arch x64 --art-dex --output artifacts/dex-engine-results
       # A7 WebView (art/framework/WEBVIEW-HOST.md): runs even if an earlier
@@ -800,7 +830,7 @@ jobs:
         run: python scripts/webview-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge --output artifacts/windows-webview-results
       - name: Run real third-party APKs with run-app inside AppContainer
         if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.app_probe
-        run: python scripts/app-windows-run.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-app-results ${{ steps.webview-bridge.outcome == 'success' && '--webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge' || '' }} ${{ inputs.canvas_probe && '--angle artifacts/windows-angle' || '' }} ${{ inputs.bionic_libc_experiment && '--bionic-libc-experiment' || '' }}
+        run: python scripts/app-windows-run.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-app-results ${{ steps.webview-bridge.outcome == 'success' && '--webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge' || '' }} ${{ inputs.canvas_probe && '--angle artifacts/windows-angle' || '' }} ${{ inputs.bionic_libc_experiment && '--bionic-libc-experiment' || '' }} ${{ inputs.canvas_probe && (inputs.gpu_stress > 0 && format('--gpu-stress {0}', inputs.gpu_stress) || '--gpu-stress 5 --gpu-stress-apps net.gsantner.markor') || '' }} --symbols artifacts/windows-framework-resource-jni/native-symbols.json artifacts/windows-java-native/native-symbols.json
       - name: Assemble the owner's PC test bundle from this qualified job (not a release)
         if: success() && github.event_name == 'workflow_dispatch' && inputs.app_probe
         run: python scripts/owner/make-owner-bundle.py --engine-dir build-engine/Release --runtime artifacts/windows-java-native/runtime --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --angle artifacts/windows-angle --apps-dir artifacts/windows-app-results --app net.gsantner.markor --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge --output artifacts/androdos-owner-test
@@ -849,4 +879,5 @@ jobs:
             artifacts/windows-dex-results
             artifacts/dex-engine-results
             artifacts/owner-scripts
+            artifacts/crash-dumps
           if-no-files-found: error

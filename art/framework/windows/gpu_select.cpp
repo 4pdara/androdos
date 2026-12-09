@@ -50,6 +50,7 @@ TestFault test_fault() {
     if(value=="self-check-fail")return TestFault::SelfCheckFail;
     if(value=="device-lost")return TestFault::DeviceLost;
     if(value=="luid-candidate")return TestFault::LuidCandidate;
+    if(value=="concurrent-contexts")return TestFault::ConcurrentContexts;
     return TestFault::None;
 }
 
