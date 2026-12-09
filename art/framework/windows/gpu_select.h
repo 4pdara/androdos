@@ -27,7 +27,13 @@
 //                    draws on the CPU whatever its outcome (a software
 //                    adapter is never used automatically);
 //   device-lost      HWUI's context and the presenter's are lost (ANGLE's
-//                    GL_CHROMIUM_lose_context) at HWUI's second swap.
+//                    GL_CHROMIUM_lose_context) at HWUI's second swap;
+//   concurrent-contexts  with ANDRODOS_GPU=warp|1, after the self-check:
+//                    Skia's processor pool from four threads at once, then
+//                    three GrContexts on three threads drawing at once (as
+//                    HWUI's RenderThread and the window presenter do), each
+//                    compared with the CPU raster (gpu_check.cpp). A failure
+//                    fails the self-check, so the GPU is not used.
 #pragma once
 #include <windows.h>
 #include <cstdint>
@@ -61,7 +67,7 @@ struct Choice {
     std::string skipped;           // adapters not eligible, and why
     std::string reason;
 };
-enum class TestFault{None,SelfCheckFail,DeviceLost,LuidCandidate};
+enum class TestFault{None,SelfCheckFail,DeviceLost,LuidCandidate,ConcurrentContexts};
 TestFault test_fault();
 // The candidate (reads the environment, enumerates DXGI adapters): Cpu when
 // none is eligible or CPU drawing was asked for, with the reason.

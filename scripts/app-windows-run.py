@@ -17,6 +17,14 @@ drawn by HWUI's own GL pipeline over ANGLE D3D11 WARP). Both passes must meet
 every check of the app (window, steps, saved data reopened after the restart
 simulation, native libraries, boot image and JIT). The report compares their
 CPU time, run time and frame times.
+
+A5 stability (docs/validation/windows-gpu-processor-pool-2026-12-09.json): with
+--gpu-stress N the GPU pass of each app named (--gpu-stress-apps, default all)
+reaches N engine runs: an app with several runs repeats its last one (it
+reopens the data the first made), an app with one run repeats its whole pass
+over fresh data. Every one of them is a run like the others (every check
+applies), and none may end in a native fault; a fault is named with the
+builds' code symbols (--symbols, scripts/crash-symbolize.py).
 """
 import argparse,hashlib,importlib.util,json,os,platform,shutil,subprocess,tempfile,threading,time,urllib.request
 from pathlib import Path
@@ -25,6 +33,7 @@ ROOT=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location('framework_windows_tests',ROOT/'scripts/framework-windows-tests.py')
 tests=importlib.util.module_from_spec(spec);spec.loader.exec_module(tests)
 require,sha=tests.require,tests.sha
+SYMBOLIZER=tests.crash_symbols([])  # replaced in main with the builds' symbols
 
 def fetch(app,target):
     last=None
@@ -62,10 +71,10 @@ def scenario(steps_in,name,ui,proc,out,composed=False):
         print(json.dumps({'step':steps[-1]},ensure_ascii=False),flush=True)
     return steps
 
-def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode='cpu',gpu_built=False):
+def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode='cpu',gpu_built=False,label=''):
     """One engine process of the app over its persistent profile and data.
     mode cpu: the default (automatic selection); gpu: ANDRODOS_GPU=warp."""
-    profile='AndroDos.App.'+app['id'];name='%s-%srun%d'%(app['id'],'gpu-' if mode=='gpu' else '',number)
+    profile='AndroDos.App.'+app['id'];name='%s-%s%srun%d'%(app['id'],label+'-' if label else '','gpu-' if mode=='gpu' else '',number)
     if spec.get('restart'):
         # As after a Windows restart: only the data on disk and the name the
         # profile's SID derives from remain.
@@ -118,6 +127,8 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode='cpu'
         for reader in readers:reader.join(30)
     record['exit']=proc.returncode
     stderr=output.get('stderr','');(out/(name+'.stderr.log')).write_text(stderr,encoding='utf-8')
+    # A native fault in this run, named (A5 stability).
+    record['crash']=SYMBOLIZER[0].crash_report(stderr,SYMBOLIZER[1])
     (out/(name+'.stdout.log')).write_text(output.get('stdout',''),encoding='utf-8')
     record['lines']=[l for l in stderr.splitlines() if l.startswith(('ANDRODOS_APP','ANDRODOS_ACTIVITY_STAGE','ANDRODOS_FRAMEWORK_STAGE'))]
     # A6 M-b: the compiled boot image the engine verified and staged, and the VM used.
@@ -183,22 +194,29 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode='cpu'
         and (not image_expected or (proof.get('boot_image') is True and record['boot_image_used'] and record['jit']['passed']))
         and proof.get('appcontainer')==1 and proof.get('host_read')==-5 and record.get('colors',0)>2
         and proof.get('data_existing') is (number>1) and proof.get('profile_created') is (number==1 or bool(spec.get('restart'))))
-    print(json.dumps({'run':{k:record.get(k) for k in ['run','mode','restart','passed','exit','window_seconds','resources','boot_image_used','webview_ok','guest_paths_ok','guest_paths_error']},'gpu':record['gpu'],
+    print(json.dumps({'run':{k:record.get(k) for k in ['run','mode','restart','passed','exit','window_seconds','resources','boot_image_used','webview_ok','guest_paths_ok','guest_paths_error']},'gpu':record['gpu'],'crash':record['crash'],
         'jit':{k:record['jit'].get(k) for k in ['passed','status','art','app_method_sample']}},ensure_ascii=False),flush=True)
     return record
 
-def run(app,engine,runtime,framework,out,ui,mode='cpu',gpu_built=False):
+def run(app,engine,runtime,framework,out,ui,mode='cpu',gpu_built=False,total_runs=0,label=''):
     """The app's runs over one persistent profile and data directory, then the
-    files it must have stored, read from outside the engine."""
+    files it must have stored, read from outside the engine. total_runs (A5
+    stability): an app with several runs repeats its last run until it has
+    that many, and every run is made even after a failed one."""
     apk=out/app['file'];source=fetch(app,apk) if not apk.is_file() else 'checked copy'
     require(apk.stat().st_size==app['bytes'] and sha(apk)==app['sha256'],'Pinned APK mismatch')
     root=Path(tempfile.gettempdir())/'AndroDos apps שלום';shutil.rmtree(root,ignore_errors=True)
     profile='AndroDos.App.'+app['id'];tests.delete_app_profile(profile)
     record={'id':app['id'],'mode':mode,'version_code':app['version_code'],'apk_sha256':app['sha256'],'source':source,'runs':[]}
+    if label:record['label']=label
+    specs=app.get('runs',[{'scenario':app.get('scenario',[])}]);repeat=len(specs)>1 and total_runs>len(specs)
     try:
-        for number,spec in enumerate(app.get('runs',[{'scenario':app.get('scenario',[])}]),1):
-            record['runs'].append(run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode,gpu_built))
-            if not record['runs'][-1]['passed']:break
+        for number,spec in enumerate(specs,1):
+            record['runs'].append(run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode,gpu_built,label))
+            if not record['runs'][-1]['passed'] and not repeat:break
+        # A5 stability: the app's last run (it reopens the data) again.
+        for number in range(len(specs)+1,total_runs+1) if repeat else []:
+            record['runs'].append(run_once(app,number,specs[-1],engine,runtime,apk,framework,root,out,ui,mode,gpu_built,label))
         # What the app stored in its own storage (ANDROID_DATA/media/0).
         media=root/app['id']/'first/media/0'
         record['storage_files']=sorted([{'file':f.relative_to(media).as_posix(),'bytes':f.stat().st_size} for f in media.rglob('*') if f.is_file()],key=lambda r:r['file']) if media.is_dir() else None
@@ -286,10 +304,15 @@ def main():
     p.add_argument('--angle',help='angle-windows-build.py output: adds the GPU pass (ANDRODOS_GPU=warp) and makes the default pass prove the CPU fallback')
     p.add_argument('--webview-provider',help='webview-provider-build.py output: the WebView provider staged in /system (with --webview-bridge)')
     p.add_argument('--webview-bridge',help='webview-bridge-windows-build.py output (AndroDosWebView2.dll)')
+    p.add_argument('--gpu-stress',type=int,default=0,help='A5 stability: the GPU pass of each stress app reaches this many engine runs (see above); every run must pass and none may fault')
+    p.add_argument('--gpu-stress-apps',nargs='*',help='The apps --gpu-stress applies to (default: every app)')
+    p.add_argument('--symbols',nargs='*',default=[],help='native-symbols.json files that name the frames of a native fault (scripts/crash-symbolize.py)')
     p.add_argument('--bionic-libc-experiment',action='store_true',help='A4: also run every app once over the fallback, the hand-written bionic subset (ANDRODOS_BIONIC_LIBC=subset; the original libc.so is the default); reported, never a gate')
     a=p.parse_args();require(platform.system()=='Windows' and platform.machine().lower() in ['amd64','x86_64'],'Actual Windows x64 required')
     require(bool(a.webview_provider)==bool(a.webview_bridge),'The WebView provider and its library go together')
     engine=Path(a.engine).resolve();native=Path(a.native_build).resolve();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
+    global SYMBOLIZER;SYMBOLIZER=tests.crash_symbols(a.symbols)
+    require(not a.gpu_stress or a.angle,'--gpu-stress needs the GPU pass (--angle)')
     manifest=json.loads((Path(a.framework)/'report.json').read_text());framework=Path(a.framework).resolve()/manifest['output']['file']
     require(sha(framework)==manifest['output']['sha256'],'Changed Framework candidate')
     require((native/'runtime/AndroDosFrameworkResources.dll').exists(),'run-app needs the resource provider (resource_probe)')
@@ -315,11 +338,31 @@ def main():
         if a.webview_provider:result['webview_provider']=tests.stage_webview_provider(system,Path(a.webview_provider).resolve(),Path(a.webview_bridge).resolve(),Path(a.framework).resolve())
         if a.angle:result['angle']=stage_angle(Path(a.angle).resolve(),native/'runtime')
         else:require(not (native/'runtime/libEGL.dll').exists() and not (native/'runtime/libGLESv2.dll').exists(),'Unverified ANGLE in runtime bundle')
+        stress_apps=set(a.gpu_stress_apps) if a.gpu_stress_apps else None;extra_passes=[]
         for app in json.loads(Path(a.lock).read_text())['apps']:
+            stressed=a.gpu_stress>0 and (stress_apps is None or app['id'] in stress_apps)
             for mode in (['cpu','gpu'] if a.angle else ['cpu']):
-                record=run(app,engine,native/'runtime',framework,out,ui,mode,bool(a.angle));result['apps'].append(record);save()
+                total=a.gpu_stress if stressed and mode=='gpu' else 0
+                record=run(app,engine,native/'runtime',framework,out,ui,mode,bool(a.angle),total);result['apps'].append(record);save()
                 print(json.dumps({'app':record},ensure_ascii=False),flush=True)
+            # A5 stability: an app with one run repeats its whole GPU pass.
+            if stressed and len(app.get('runs',[None]))==1:
+                for number in range(2,a.gpu_stress+1):
+                    record=run(app,engine,native/'runtime',framework,out,ui,'gpu',True,0,'stress%02d'%number);extra_passes.append(record);save()
+                    print(json.dumps({'stress_pass':{k:record.get(k) for k in ('id','label','passed')}},ensure_ascii=False),flush=True)
         if a.angle:result['warp_vs_cpu']=compare_passes(result['apps']);save()
+        if a.gpu_stress>0:
+            # Every GPU run of each stress app: how many, how many passed, and
+            # every native fault (none allowed, required apps or not).
+            result['gpu_stress']={'runs_per_app':a.gpu_stress,'apps':{}}
+            for app in json.loads(Path(a.lock).read_text())['apps']:
+                if stress_apps is not None and app['id'] not in stress_apps:continue
+                passes=[r for r in result['apps']+extra_passes if r['id']==app['id'] and r['mode']=='gpu']
+                runs=[(r.get('label',''),x) for r in passes for x in r['runs']]
+                result['gpu_stress']['apps'][app['id']]={'runs':len(runs),'passed':sum(1 for _,x in runs if x['passed']),'passes':len(passes),
+                    'passes_passed':sum(1 for r in passes if r['passed']),'required':app.get('required',True),
+                    'faults':[{'pass':label,'run':x['run'],'crash':x['crash']} for label,x in runs if x.get('crash')]}
+            result['gpu_stress_extra_passes']=extra_passes;save()
         if a.bionic_libc_experiment:
             result['subset_libc_experiment']=[]
             for app in json.loads(Path(a.lock).read_text())['apps']:
@@ -333,10 +376,18 @@ def main():
         # An app still being brought up (required: false) is run and reported
         # but does not decide the gate; every required app must pass, in each pass.
         result['passed']=all(r['passed'] for r in result['apps'] if r['required'])
+        if a.gpu_stress>0:
+            # Each stress app reached its runs and no run faulted; a required
+            # app's extra passes must pass like its first.
+            stress=result['gpu_stress']['apps']
+            result['gpu_stress']['passed']=all(s['runs']>=a.gpu_stress and not s['faults'] for s in stress.values()) and \
+                all(r['passed'] for r in extra_passes if r.get('required',True))
+            result['passed']=result['passed'] and result['gpu_stress']['passed']
     finally:
         shutil.rmtree(system,ignore_errors=True)
         for name in ['libEGL.dll','libGLESv2.dll']:(native/'runtime'/name).unlink(missing_ok=True)
         save()
-    require(result['passed'],'Real app run failed: '+', '.join('%s (%s)'%(r['id'],r['mode']) for r in result['apps'] if r['required'] and not r['passed']))
+    require(result['passed'],'Real app run failed: '+', '.join('%s (%s)'%(r['id'],r['mode']) for r in result['apps'] if r['required'] and not r['passed'])+
+        ('' if result.get('gpu_stress',{}).get('passed',True) else '; GPU stress: '+json.dumps({k:{'runs':v['runs'],'passed':v['passed'],'faults':len(v['faults'])} for k,v in result['gpu_stress']['apps'].items()})))
 
 if __name__=='__main__':main()

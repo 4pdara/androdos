@@ -1,0 +1,363 @@
+{
+ "date": "2026-12-09",
+ "status": "draft for merge",
+ "branch": "ccr-c55602af-jrd5ji-gpucrash",
+ "base": "ccr-c55602af-jrd5ji at 18a2cf6",
+ "fix_commit": "f6ece2d",
+ "last_code_commit": "f42e097",
+ "purpose": "Root cause and fix of the intermittent crash on the GPU path (HWUI RenderThread / window presenter, Skia Ganesh GL flush): heap corruption 0xC0000374 under WARP, other signatures on other hosts and runs (A5 stability, M5).",
+ "root_cause": {
+  "summary": "Skia allocates every GrProcessor (fragment and transfer processors) from one process-wide GrMemoryPool (src/gpu/ganesh/GrProcessor.cpp). Skia's Android configuration (SkUserConfigManual.h through win/include/config/SkUserConfig.h) defines SK_BUILD_FOR_ANDROID_FRAMEWORK, under which the pool takes no lock ('in the Android framework there is only one GrContext'); the built AndroDosFrameworkResources.dll's GrProcessor::operator new/delete call GrMemoryPool::allocate/release with no spinlock. An AndroDos GPU app process has two GrDirectContexts drawing at the same time: HWUI's RenderThread and the window presenter thread (gpu_present.cpp). Their processor allocations and frees raced in the unlocked pool and corrupted it.",
+  "suspects_cleared": {
+   "buffer_queue_surface_egl": "native_window_post copies each frame into a Frame of its own size; eglDestroySurface/HostWindow references are balanced; no use-after-free found",
+   "egl_thread_safety": "HWUI's context is current only on the RenderThread (GL_STATE tid lines), the presenter's only on its thread; HWUI's and the presenter's ANGLE displays are distinct (ANGLE keys displays by feature overrides), so no shared D3D11 immediate context",
+   "context_lifetime": "setGrContext(nullptr) (releaseResourcesAndAbandonContext) precedes EglManager::destroy; the presenter abandons before destroying its context",
+   "gralloc_ahardwarebuffer": "not used on Windows (SkiaGpuPipeline patch)",
+   "shader_blob_cache": "EGL_ANDROID_blob_cache is not offered; configureContext sets no persistent cache",
+   "allocator_mismatch": "Skia's allocations and frees are all in AndroDosFrameworkResources.dll over one CRT (msvcrt)"
+  },
+  "symbolized_stacks": {
+   "symbols": "each build's windows-framework-resource-jni/native-symbols.json and windows-java-native/native-symbols.json (scripts/crash-symbolize.py)",
+   "earlier_instances": [
+    {
+     "run": 48314214550,
+     "host": "windows-2025",
+     "app": "net.gsantner.markor gpu run 3",
+     "thread": "RenderThread",
+     "code": "0xc000001d",
+     "frames": [
+      "GrFragmentProcessor::~GrFragmentProcessor() [D0, ud2: abstract class; the child processor had already been destroyed]+0x0",
+      "BlendFragmentProcessor::~BlendFragmentProcessor()+0x4e",
+      "GrFragmentProcessor::DeviceSpace(...)::DeviceSpace::~DeviceSpace()+0x4e",
+      "GrPipeline::~GrPipeline()+0x40",
+      "SkArenaAlloc::NextBlock(char*)+0x27",
+      "SkArenaAllocWithReset::reset()+0x28",
+      "GrOpFlushState::reset()+0x32",
+      "GrDrawingManager::executeRenderTasks(GrOpFlushState*)+0x108",
+      "GrDrawingManager::flush(...)+0x604",
+      "GrDrawingManager::flushSurfaces(...)+0x90",
+      "GrDirectContextPriv::flushSurfaces(...)+0xb5",
+      "GrDirectContext::flushAndSubmit(SkSurface*, GrSyncCpu)+0xa9",
+      "android::uirenderer::skiapipeline::SkiaOpenGLPipeline::draw(...)+0x465",
+      "android::uirenderer::renderthread::CanvasContext::draw(bool)+0x259",
+      "android::uirenderer::renderthread::DrawFrameTask::run()+0x3d3",
+      "android::uirenderer::WorkQueue::process()+0x30e",
+      "android::uirenderer::renderthread::RenderThread::threadLoop()+0x7c",
+      "android::Thread::_threadLoop(void*)+0x14a"
+     ]
+    },
+    {
+     "run": 48314214550,
+     "host": "windows-2022",
+     "app": "net.gsantner.markor gpu run 2",
+     "code": "0xc0000005 at 0x100000000",
+     "frames": [
+      "(jump through a corrupted vtable)",
+      "GrGLSLProgramBuilder::emitAndInstallXferProc(SkString const&, SkString const&)+0xa0",
+      "GrGLSLProgramBuilder::emitAndInstallProcs()+0x79",
+      "GrGLProgramBuilder::CreateProgram(GrDirectContext*, GrProgramDesc const&, GrProgramInfo const&, GrGLPrecompiledProgram const*)+0x182"
+     ]
+    },
+    {
+     "run": 48128340945,
+     "host": "windows-2022",
+     "app": "net.gsantner.markor gpu run 1",
+     "code": "0xc0000005 at 0x100000000",
+     "frames": [
+      "GrGLSLProgramBuilder::emitAndInstallXferProc+0xa0",
+      "GrGLSLProgramBuilder::emitAndInstallProcs()+0x79",
+      "GrGLProgramBuilder::CreateProgram+0x182"
+     ]
+    },
+    {
+     "run": 48160656630,
+     "host": "windows-2022",
+     "app": "net.gsantner.markor gpu run 1",
+     "code": "0xc0000374",
+     "frames": [
+      "SkBlockAllocator::releaseBlock(SkBlockAllocator::Block*)+0x74",
+      "GrProcessor::operator delete(void*)+0x23",
+      "GrPipeline::~GrPipeline()+0x40",
+      "SkArenaAlloc::NextBlock(char*)+0x27",
+      "SkArenaAllocWithReset::reset()+0x28",
+      "GrOpFlushState::reset()+0x32",
+      "GrDrawingManager::executeRenderTasks+0x108",
+      "GrDrawingManager::flush+0x604",
+      "GrDirectContext::flushAndSubmit+0xa9",
+      "SkiaOpenGLPipeline::draw+0x465",
+      "CanvasContext::draw(bool)+0x259",
+      "DrawFrameTask::run()+0x3d3",
+      "RenderThread::threadLoop()+0x7c"
+     ]
+    },
+    {
+     "run": 48182949658,
+     "host": "windows-2025",
+     "app": "net.gsantner.markor gpu run 3",
+     "code": "0xc0000374",
+     "frames": [
+      "SkBlockAllocator::releaseBlock+0x74",
+      "GrProcessor::operator delete(void*)+0x23",
+      "GrPipeline::~GrPipeline()+0x40",
+      "... GrOpFlushState::reset ... SkiaOpenGLPipeline::draw ... RenderThread::threadLoop"
+     ]
+    }
+   ],
+   "before_fix_reproducer": [
+    {
+     "run": 48339843876,
+     "commit": "e1291d8",
+     "page_heap": true,
+     "hosts": [
+      "windows-2022",
+      "windows-2025"
+     ],
+     "check": "ANDRODOS_GPU_TEST=concurrent-contexts",
+     "result": "crash every time: 4 (2022) and 2 (2025) pool threads fault at once at the same pc",
+     "frames": [
+      "GrMemoryPool::release(void*)+0x15",
+      "GrProcessor::operator delete(void*)+0x23",
+      "(anonymous namespace)::pool_thread(...)+0x13e",
+      "std::thread::_State_impl<...pool_thread...>::_M_run",
+      "pthread_create_wrapper+0x9b"
+     ]
+    },
+    {
+     "run": 48339817611,
+     "commit": "e1291d8",
+     "page_heap": false,
+     "hosts": [
+      "windows-2022",
+      "windows-2025"
+     ],
+     "check": "ANDRODOS_GPU_TEST=concurrent-contexts",
+     "result": "crash every time",
+     "frames": [
+      "GrMemoryPool::release(void*)+0x15",
+      "GrProcessor::operator delete(void*)+0x23"
+     ]
+    },
+    {
+     "run": 48339817611,
+     "host": "windows-2025",
+     "app": "net.gsantner.markor gpu run 5",
+     "thread": "window presenter",
+     "code": "0xc0000005",
+     "frames": [
+      "GrFragmentProcessor::asTextureEffect() const+0x2",
+      "GrMatrixEffect::onMakeProgramImpl()::Impl::onSetData(...)+0x29",
+      "GrFragmentProcessor::visitWithImpls(...)",
+      "GrGLProgram::updateUniforms(GrRenderTarget const*, GrProgramInfo const&)+0xb4",
+      "GrGLGpu::flushGLState(...)+0x15a",
+      "GrOpsRenderPass::bindPipeline(...)+0x81",
+      "FillRectOpImpl::onExecute(...)+0x105",
+      "skgpu::ganesh::OpsTask::onExecute(GrOpFlushState*)+0x4d4",
+      "GrDrawingManager::executeRenderTasks+0xd9",
+      "GrDrawingManager::flush",
+      "GrDirectContext::flushAndSubmit(SkSurface*, GrSyncCpu)+0xa9",
+      "(anonymous namespace)::presenter_main(void*)+0xe6d"
+     ]
+    },
+    {
+     "run": 48339817611,
+     "host": "windows-2022",
+     "app": "com.gorunjinian.metrovault gpu pass stress04 run 1",
+     "thread": "RenderThread",
+     "code": "0xc0000005",
+     "frames": [
+      "GrFragmentProcessor::visitTextureEffects(...) const+0x49",
+      "GrFragmentProcessor::visitProxies(...) const+0x39",
+      "skgpu::ganesh::OpsTask::gatherProxyIntervals(GrResourceAllocator*) const+0x1fd",
+      "GrDrawingManager::reorderTasks(GrResourceAllocator*)+0x19c",
+      "GrDrawingManager::flush",
+      "GrDirectContext::flushAndSubmit+0xa9",
+      "SkiaOpenGLPipeline::draw",
+      "CanvasContext::draw(bool)+0x259"
+     ]
+    },
+    {
+     "run": 48339817611,
+     "host": "windows-2025",
+     "app": "fixture GPU window gate, stress run 10",
+     "thread": "RenderThread",
+     "code": "0xc0000005",
+     "frames": [
+      "GrProcessorSet::~GrProcessorSet()+0x1f",
+      "GrSimpleMeshDrawOpHelperWithStencil::createProgramInfoWithStencil(...)",
+      "FillRectOpImpl::onCreateProgramInfo(...)",
+      "GrMeshDrawOp::createProgramInfo(GrMeshDrawTarget*)+0xbf",
+      "FillRectOpImpl::onExecute(...)+0xdc",
+      "OpsTask::onExecute+0x4d4",
+      "GrDrawingManager::flush",
+      "GrDirectContext::flushAndSubmit+0xa9",
+      "SkiaOpenGLPipeline::draw",
+      "CanvasContext::draw(bool)+0x259",
+      "DrawFrameTask::run()+0x3d3",
+      "RenderThread::threadLoop()+0x7c"
+     ]
+    }
+   ]
+  }
+ },
+ "fix": {
+  "patch": "art/framework/windows-skia-gpu.patch (src/gpu/ganesh/GrProcessor.cpp: the spinlock is kept when _WIN32, as for every Skia client but the Android framework)",
+  "builder": "scripts/framework-skia-gpu-windows-build.py applies it to a private copy (dry run, --fuzz=0; patch and compiled hashes in its report); the Skia GPU cache key includes the patch",
+  "gpu_egl_glue_changed": false
+ },
+ "tests_added": {
+  "concurrency_check": "ANDRODOS_GPU_TEST=concurrent-contexts (engine forwards the exact value; gpu_check.cpp after the self-check): 4 threads x 5000 rounds x 48 blocks = 960000 processor-pool blocks, none may change under its thread; then 3 GrDirectContexts on 3 threads, each on its own ANGLE display (EGL_PLATFORM_ANGLE_DISPLAY_KEY_ANGLE), 40 frames of 48 clipped gradients each at once, then the self-check picture compared with the CPU raster under the self-check rules. Required in framework-windows-tests.py (checked after the other runs).",
+  "fixture_gpu_window_stress": "the GPU window gate (stages, HWUI frames on the RenderThread, presenter on WARP, every readback complete, no EGL error, no fault) 4 more times in every gate; N with the gpu_stress input",
+  "real_app_gpu_stress": "Markor's GPU pass to 5 runs in every gate (its reopen run repeated); with gpu_stress=N every real app's GPU runs reach N (several-run apps repeat their last run, MetroVault repeats its pass); no run may fault",
+  "gate_cost": "about 1 minute (framework) and 3 minutes (apps) per host (run 48357484623 against 48314214550 on windows-2022)",
+  "weakened": "none"
+ },
+ "runs": {
+  "before_fix": [
+   {
+    "id": 48339817611,
+    "commit": "e1291d8",
+    "inputs": "all nine probes, gpu_stress=10",
+    "reruns": "two rerun-failed-jobs: HTTP 503 (art-vm-sources.py) and HTTP 429 (framework-native-sources.py) from android.googlesource.com in the build job",
+    "windows-2022": {
+     "concurrency_check": "crash (GrMemoryPool::release)",
+     "fixture_gpu_window_stress": "10/10",
+     "markor_gpu": "10/10",
+     "keepass_gpu": "10/10",
+     "metrovault_gpu": "9/10 (1 fault)"
+    },
+    "windows-2025": {
+     "concurrency_check": "crash (GrMemoryPool::release)",
+     "fixture_gpu_window_stress": "9/10 (1 fault)",
+     "markor_gpu": "9/10 (1 fault, presenter thread)",
+     "keepass_gpu": "10/10",
+     "metrovault_gpu": "10/10"
+    },
+    "conclusion": "failure (as expected before the fix)"
+   },
+   {
+    "id": 48339843876,
+    "commit": "e1291d8",
+    "inputs": "all nine probes, page_heap=true",
+    "windows-2022": {
+     "concurrency_check": "crash, 4 pool threads at once in GrMemoryPool::release+0x15 <- GrProcessor::operator delete"
+    },
+    "windows-2025": {
+     "concurrency_check": "crash, GrMemoryPool::release+0x15 <- GrProcessor::operator delete"
+    },
+    "note": "under full page heap the GPU window gate itself failed on both hosts: bad_alloc thrown through the SysV bridge in compositor_capture (the app job's memory limit with page heap), not this bug; the gate stopped there",
+    "conclusion": "failure"
+   }
+  ],
+  "after_fix": [
+   {
+    "id": 48340151848,
+    "commit": "f6ece2d",
+    "inputs": "all nine probes",
+    "result": "every check passed on both hosts (concurrency check: pool corrupt=0, 3 contexts passed; fixture stress 4/4; Markor GPU 5/5; all real apps) except the test script's filter, which dropped the ANDRODOS_GPU_CONCURRENCY= summary line (fixed in 90069c2)",
+    "conclusion": "failure (test script)"
+   },
+   {
+    "id": 48340161001,
+    "workflow": "art-compiler-windows.yml",
+    "commit": "f6ece2d",
+    "reruns": "one rerun-failed-jobs: HTTP 503 from android.googlesource.com (art-vm-sources.py)",
+    "windows-2022": "success",
+    "windows-2025": "success",
+    "conclusion": "success"
+   },
+   {
+    "id": 48357484623,
+    "commit": "90069c2",
+    "inputs": "all nine probes",
+    "windows-2022": {
+     "job": "success",
+     "concurrency_check": "passed",
+     "fixture_gpu_window_stress": "4/4",
+     "markor_gpu": "5/5",
+     "apps": "all passed"
+    },
+    "windows-2025": {
+     "job": "success",
+     "concurrency_check": "passed",
+     "fixture_gpu_window_stress": "4/4",
+     "markor_gpu": "5/5",
+     "apps": "all passed"
+    },
+    "conclusion": "success"
+   },
+   {
+    "id": 48357517603,
+    "commit": "90069c2",
+    "inputs": "all nine probes, gpu_stress=20",
+    "windows-2022": {
+     "job": "success",
+     "concurrency_check": "passed",
+     "fixture_gpu_window_stress": "20/20",
+     "markor_gpu": "20/20",
+     "keepass_gpu": "20/20",
+     "metrovault_gpu": "20/20 (20 passes)",
+     "faults": 0
+    },
+    "windows-2025": {
+     "job": "success",
+     "concurrency_check": "passed",
+     "fixture_gpu_window_stress": "20/20",
+     "markor_gpu": "20/20",
+     "keepass_gpu": "20/20",
+     "metrovault_gpu": "20/20 (20 passes)",
+     "faults": 0
+    },
+    "conclusion": "success"
+   },
+   {
+    "id": 48384896282,
+    "commit": "2501db5 (code as f42e097)",
+    "inputs": "all nine probes",
+    "windows-2022": {
+     "job": "success",
+     "concurrency_check": "passed",
+     "fixture_gpu_window_stress": "4/4",
+     "markor_gpu": "5/5",
+     "apps": "all passed"
+    },
+    "windows-2025": {
+     "job": "success",
+     "concurrency_check": "passed",
+     "fixture_gpu_window_stress": "4/4",
+     "markor_gpu": "5/5",
+     "apps": "all passed"
+    },
+    "conclusion": "success"
+   },
+   {
+    "id": 48384901920,
+    "workflow": "art-compiler-windows.yml",
+    "commit": "2501db5",
+    "windows-2022": "success",
+    "windows-2025": "success",
+    "conclusion": "success"
+   }
+  ]
+ },
+ "stress_numbers": {
+  "before_fix_gpu_stress_10": {
+   "windows-2022": "1 fault in 40 GPU runs (30 real-app, 10 fixture) + concurrency check crashed",
+   "windows-2025": "2 faults in 40 GPU runs + concurrency check crashed"
+  },
+  "after_fix_gpu_stress_20": {
+   "windows-2022": "0 faults in 80 GPU runs (60 real-app, 20 fixture) + concurrency check passed",
+   "windows-2025": "0 faults in 80 GPU runs + concurrency check passed"
+  }
+ },
+ "remains": [
+  "No minidump: the app process's job object ends it on an unhandled exception (JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION) before Windows Error Reporting runs, so WER LocalDumps writes nothing (tried in runs 48339817611 and 48339843876; the step was then removed). An in-process MiniDumpWriteDump into the app's data directory would need an engine change.",
+  "Full page heap cannot carry the GPU window gate (the app job's memory limit); it is useful for the concurrency check only.",
+  "The owner's hardware run (Intel Iris Xe) crashed in GPU mode before; it has the same two contexts and is expected to be this bug, not yet confirmed on that machine."
+ ],
+ "code_commits": {
+  "e1291d8": "reproducer: concurrency check, stress loops, crash symbolizer, WER LocalDumps step",
+  "f6ece2d": "the fix (windows-skia-gpu.patch)",
+  "90069c2": "test script: the concurrency summary line was filtered out",
+  "f42e097": "WER LocalDumps step removed (it cannot capture app processes)"
+ }
+}
