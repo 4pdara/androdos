@@ -30,6 +30,15 @@ enum AndroDosFrameStage : int {
     AndroDosStageToScreen,        // the frame's start until the vertical blank that shows it
     AndroDosStageCount};
 using AndroDosStageSink=void (*)(int stage,int64_t nanoseconds);
+// A6 shared frames (art/framework/GPU-HOST.md "Shared frames"): a frame HWUI
+// drew, held as a Direct3D 11 texture shared with the presenter (the resource
+// module's gpu_frame.h); its pixels reach the CPU only when asked for.
+struct AndroDosGpuFrame;
+enum AndroDosFrameRead : int {AndroDosReadCapture=0,AndroDosReadWindow=1,AndroDosReadCompose=2};
+// One layer of a window's presentation, bottom first: a shared frame or
+// pixels (top-down 32-bit BGRA, premultiplied), at x,y of the window's
+// client area; dim_behind dims what is below it by dim first.
+struct AndroDosGpuLayer{AndroDosGpuFrame* frame;const uint32_t* pixels;int width,height,x,y;int dim_behind;float dim;};
 struct AndroDosGpuBridge{AndroDosGpuWindow* (*create)(HWND);int (*present)(AndroDosGpuWindow*,const uint32_t*,int,int,int);
     void (*repaint)(AndroDosGpuWindow*);uint64_t (*presented)(AndroDosGpuWindow*);void (*destroy)(AndroDosGpuWindow*);void (*shutdown)();
     int (*readback)(AndroDosGpuWindow*,uint32_t*,int,int);
@@ -37,7 +46,16 @@ struct AndroDosGpuBridge{AndroDosGpuWindow* (*create)(HWND);int (*present)(Andro
     // A6: present with the frame's start (0: a repaint, not timed), and where
     // the presenter records its stages.
     int (*present_frame)(AndroDosGpuWindow*,const uint32_t*,int,int,int,int64_t frame_start_ns);
-    void (*set_stage_sink)(AndroDosStageSink);};
+    void (*set_stage_sink)(AndroDosStageSink);
+    // A6 shared frames: present layers composited by the presenter on a white
+    // canvas of the given size (shared frames are retained, pixels copied);
+    // read a shared frame's pixels (any thread; 0 if it cannot be read);
+    // release a reference; and read the swap chain back at each present
+    // while asked to (readWindow's check of what the GPU drew).
+    int (*present_layers)(AndroDosGpuWindow*,const AndroDosGpuLayer*,int count,int canvas_width,int canvas_height,int64_t frame_start_ns);
+    int (*frame_read)(AndroDosGpuFrame*,uint32_t* top_down_bgra,int width,int height,int reason);
+    void (*frame_release)(AndroDosGpuFrame*);
+    void (*want_readback)(AndroDosGpuWindow*,int on);};
 void AndroDosSetGpuBridge(const AndroDosGpuBridge*);
 // A5 milestone 2: the compositor side of HWUI's ANativeWindow (the resource
 // module's hwui_window.cpp), handed to the resource module. A reference names
@@ -55,6 +73,9 @@ struct AndroDosNativeWindowBridge{
     // stage measured by the resource module (HWUI's EGL).
     int (*post_frame)(void*,const uint32_t* top_down_bgra,int width,int height,int64_t render_us,int64_t frame_start_ns);
     void (*stage)(int stage,int64_t nanoseconds);
+    // A6 shared frames: post a shared frame (takes the reference; released
+    // if the queue refuses it).
+    int (*post_gpu)(void*,AndroDosGpuFrame* frame,int width,int height,int64_t render_us,int64_t frame_start_ns);
 };
 const AndroDosNativeWindowBridge* AndroDosNativeWindowBridgeGet();
 // Set once the resource module registered HWUI's HardwareRenderer natives

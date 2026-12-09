@@ -1,6 +1,6 @@
 --- a/android_graphics_HardwareRenderer.cpp
 +++ b/android_graphics_HardwareRenderer.cpp
-@@ -39,6 +39,9 @@
+@@ -39,12 +39,19 @@
  #include <include/encode/SkPngEncoder.h>
  #include <inttypes.h>
  #include <log/log.h>
@@ -10,7 +10,30 @@
  #include <media/NdkImage.h>
  #include <media/NdkImageReader.h>
  #include <nativehelper/JNIPlatformHelp.h>
-@@ -966,113 +969,79 @@
+ #ifdef __ANDROID__
+ #include <pipeline/skia/ShaderCache.h>
+ #include <private/EGL/cache.h>
++#elif defined(_WIN32)
++namespace android {
++void egl_set_cache_filename(const char* filename);  // hwui_egl.cpp
++}
+ #endif
+ #include <renderthread/CanvasContext.h>
+ #include <renderthread/RenderProxy.h>
+@@ -951,6 +958,12 @@
+     const char* skiaCacheArray = env->GetStringUTFChars(skiaDiskCachePath, NULL);
+     uirenderer::skiapipeline::ShaderCache::get().setFilename(skiaCacheArray);
+     env->ReleaseStringUTFChars(skiaDiskCachePath, skiaCacheArray);
++#elif defined(_WIN32)
++    // AndroDos (art/framework/GPU-HOST.md "Shader cache"): the EGL blob cache
++    // of the resource module's EGL (hwui_egl.cpp), in the app's cache directory.
++    const char* cacheArray = env->GetStringUTFChars(diskCachePath, NULL);
++    android::egl_set_cache_filename(cacheArray);
++    env->ReleaseStringUTFChars(diskCachePath, cacheArray);
+ #endif
+ }
+ 
+@@ -966,113 +979,79 @@
  const char* const kClassPathName = "android/graphics/HardwareRenderer";
  
  static const JNINativeMethod gMethods[] = {
@@ -197,7 +220,7 @@
  };
  
  static JavaVM* mJvm = nullptr;
-@@ -1130,12 +1099,18 @@
+@@ -1130,12 +1109,18 @@
      gCopyRequest.getDestinationBitmap =
              GetMethodIDOrDie(env, copyRequest, "getDestinationBitmap", "(II)J");
  

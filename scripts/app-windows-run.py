@@ -155,8 +155,8 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode='cpu'
     record['bionic_lines']=[l for l in stderr.splitlines() if l.startswith('ANDRODOS_BIONIC')][:200]
     # A5 milestone 3: the renderer this process selected and what drew its frames.
     record['mode']=mode
-    gpu_lines=[l for l in stderr.splitlines() if l.startswith(('ANDRODOS_GPU_SELECT=','ANDRODOS_GPU_HWUI=','ANDRODOS_GPU_HWUI_EGL=','ANDRODOS_GPU_PRESENTER=','ANDRODOS_GPU_LOST','ANDRODOS_GPU_HWUI_READBACK_ERROR','ANDRODOS_GPU_HWUI_EGL_ERROR','ANDRODOS_GPU_SWAP_ERROR','ANDRODOS_GPU_WINDOW_SURFACE_ERROR','ANDRODOS_FRAME_STATS','ANDRODOS_FRAME_STAGES','ANDRODOS_GPU_SHADERS='))]
-    record['gpu']={'lines':gpu_lines[:20],'selection':tests.gpu_selections(stderr),'frame_stats':tests.frame_stats(stderr)}
+    gpu_lines=[l for l in stderr.splitlines() if l.startswith(('ANDRODOS_GPU_SELECT=','ANDRODOS_GPU_HWUI=','ANDRODOS_GPU_HWUI_EGL=','ANDRODOS_GPU_PRESENTER=','ANDRODOS_GPU_LOST','ANDRODOS_GPU_HWUI_READBACK_ERROR','ANDRODOS_GPU_HWUI_EGL_ERROR','ANDRODOS_GPU_SWAP_ERROR','ANDRODOS_GPU_WINDOW_SURFACE_ERROR','ANDRODOS_FRAME_STATS','ANDRODOS_FRAME_STAGES','ANDRODOS_GPU_SHADERS=','ANDRODOS_GPU_SHADER_CACHE=','ANDRODOS_GPU_FRAMES=','ANDRODOS_GPU_FRAME_PATH'))]
+    record['gpu']={'lines':gpu_lines[:30],'selection':tests.gpu_selections(stderr),'frame_stats':tests.frame_stats(stderr)}
     try:
         if mode=='gpu':
             tests.require_forced_warp(stderr,name);tests.require_hwui_frames(stderr,name)
@@ -164,6 +164,13 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode='cpu'
             tests.require(not any(l.startswith(('ANDRODOS_GPU_HWUI_READBACK_ERROR','ANDRODOS_GPU_HWUI_EGL_ERROR','ANDRODOS_GPU_SWAP_ERROR','ANDRODOS_GPU_WINDOW_SURFACE_ERROR','ANDRODOS_GPU_HWUI_RESIZE_ERROR')) for l in stderr.splitlines()),name+': EGL error')
             # HWUI's RenderThread stays after the app closed (milestone 2).
             tests.require(proof and proof.get('renderer_threads')==1,name+': renderer threads not reported')
+            # A6 shader cache (art/framework/GPU-HOST.md "Shader cache"): the app's
+            # EGL blob cache is its own file in its cache directory; a later run on
+            # the same data takes the programs an earlier run compiled from it.
+            cache=tests.shader_cache_stats(stderr);record['gpu']['shader_cache']=cache
+            tests.require(len(cache)==1 and cache[0]['file'].startswith('/data/user/0/%s/'%app['id']) and cache[0]['save_errors']==0,
+                name+': no shader cache in the app\'s cache directory: %r'%cache)
+            if number>1:tests.require(cache[0]['loaded']>0 and cache[0]['hits']>0,name+': the shader cache was not hit on a later run: %r'%cache)
         elif gpu_built:
             tests.require_cpu_fallback(stderr,name);tests.require_software_frames(stderr,name)
             tests.require(proof and proof.get('renderer_threads')==0,name+': renderer threads on the CPU path')

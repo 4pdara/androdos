@@ -46,6 +46,8 @@
 #include "include/gpu/ganesh/GrTypes.h"
 #include "renderthread/CanvasContext.h"
 #include "FrameInfo.h"
+#include "gpu_frame.h"
+#include "shader_cache.h"
 
 namespace {
 using namespace androdos_gpu;
@@ -133,6 +135,9 @@ Angle* ready() {
                           "EGL_KHR_create_context","EGL_KHR_get_all_proc_addresses"})
         if(has(name)){a.extensions+=' ';a.extensions+=name;}
     a.robust=has("EGL_EXT_create_context_robustness");
+    // A6 shader cache: Android's EGL blob cache for this display (shader_cache.h).
+    ShaderCache::get().attach(a.display,offered.c_str(),a.egl.getProcAddress("eglSetBlobCacheFuncsANDROID"));
+    ShaderCache::get().set_file_from_app_id();
     a.usable=true;
     hwui_shader_report.store(&report_shader_times);
     return &a;
@@ -147,7 +152,8 @@ thread_local FrameMarks marks;
 constexpr uint32_t kWindowSurface=0x57534631;  // 'WSF1'
 struct WindowSurface{uint32_t magic=kWindowSurface;EGLDisplay display=EGL_NO_DISPLAY;EGLConfig config=nullptr;EGLSurface pbuffer=EGL_NO_SURFACE;
     ANativeWindow* window=nullptr;int width=0,height=0;uint64_t swaps=0;int id=0;std::vector<uint32_t> rgba,bgra;
-    LARGE_INTEGER frame_start{};};  // when HWUI began the frame (its EGL_WIDTH query)
+    LARGE_INTEGER frame_start{};  // when HWUI began the frame (its EGL_WIDTH query)
+    ID3D11Texture2D* target=nullptr;};  // A6: the texture the pbuffer draws into (shared frames)
 std::mutex surfaces_lock;std::set<WindowSurface*> surfaces;std::atomic<int> next_surface{1};std::atomic<uint64_t> total_swaps{0};
 WindowSurface* window_surface(EGLSurface surface) {
     auto* w=static_cast<WindowSurface*>(surface);
@@ -162,20 +168,147 @@ EGLSurface make_pbuffer(Angle& a,EGLDisplay display,EGLConfig config,int width,i
     const EGLint attributes[]={EGL_WIDTH,width,EGL_HEIGHT,height,EGL_NONE};
     return a.egl.createPbufferSurface(display,config,attributes);
 }
+// A6 shared frames (gpu_frame.h; art/framework/GPU-HOST.md "Shared frames").
+// HWUI's window surfaces draw into textures of this display's Direct3D 11
+// device (pbuffers from client buffers, EGL_ANGLE_d3d_texture_client_buffer);
+// at the swap the frame is copied on the GPU into a slot shared with the
+// presenter, and the slot is queued to the window instead of pixels.
+constexpr EGLenum kD3DTextureAngle=0x33A3;  // EGL_D3D_TEXTURE_ANGLE
+constexpr GUID kIidKeyedMutex={0x9d8e1289,0xd7b3,0x465f,{0x81,0x26,0x25,0x0e,0x34,0x9a,0xf8,0x5d}};
+constexpr GUID kIidDxgiResource={0x035f3ab4,0x482e,0x4e50,{0xb4,0x1f,0x8a,0x7f,0x8b,0xd8,0x96,0x0b}};
+constexpr size_t kMaxSlots=8;  // frames held by layers and the presenter at once, all windows
+struct Slot{ID3D11Texture2D* texture=nullptr;IDXGIKeyedMutex* mutex=nullptr;HANDLE share=nullptr;int width=0,height=0;uint64_t id=0;bool in_use=false;};
+struct Shared {
+    bool usable=false,bottom_up=true;std::string reason="not-checked";
+    ID3D11Device* device=nullptr;ID3D11DeviceContext* context=nullptr;  // the display's (ANGLE's) device
+    using FromClientBuffer=EGLSurface (EGLAPIENTRY*)(EGLDisplay,EGLenum,EGLClientBuffer,EGLConfig,const EGLint*);
+    FromClientBuffer from_client_buffer=nullptr;
+    std::mutex lock;std::vector<Slot*> slots;uint64_t next_slot=1;  // slots: made and destroyed on the RenderThread
+};
+Shared& shared(){static Shared* instance=new Shared;return *instance;}  // process lifetime
+ID3D11Texture2D* make_texture(ID3D11Device* device,int width,int height,bool keyed) {
+    D3D11_TEXTURE2D_DESC desc{};desc.Width=static_cast<UINT>(width);desc.Height=static_cast<UINT>(height);desc.MipLevels=1;desc.ArraySize=1;
+    desc.Format=DXGI_FORMAT_R8G8B8A8_UNORM;desc.SampleDesc.Count=1;desc.Usage=D3D11_USAGE_DEFAULT;
+    desc.BindFlags=D3D11_BIND_RENDER_TARGET|D3D11_BIND_SHADER_RESOURCE;desc.MiscFlags=keyed?D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX:0;
+    ID3D11Texture2D* texture=nullptr;
+    return SUCCEEDED(device->CreateTexture2D(&desc,nullptr,&texture))?texture:nullptr;
+}
+void destroy_slot(Slot* slot){if(slot->mutex)slot->mutex->Release();if(slot->texture)slot->texture->Release();delete slot;}
+Slot* make_slot(Shared& s,int width,int height) {
+    auto* slot=new Slot;slot->width=width;slot->height=height;slot->texture=make_texture(s.device,width,height,true);
+    IDXGIResource* resource=nullptr;
+    if(slot->texture && SUCCEEDED(slot->texture->QueryInterface(kIidDxgiResource,reinterpret_cast<void**>(&resource))) && resource){resource->GetSharedHandle(&slot->share);resource->Release();}
+    if(slot->texture)slot->texture->QueryInterface(kIidKeyedMutex,reinterpret_cast<void**>(&slot->mutex));
+    if(!slot->texture || !slot->mutex || !slot->share){destroy_slot(slot);return nullptr;}
+    slot->id=s.next_slot++;return slot;
+}
+// RenderThread: a free slot of the frame's size (free ones of another size
+// go: the window was resized), or null when too many frames are held.
+Slot* take_slot(Shared& s,int width,int height) {
+    std::lock_guard<std::mutex> hold(s.lock);
+    for(auto* slot:s.slots)if(!slot->in_use && slot->width==width && slot->height==height){slot->in_use=true;return slot;}
+    for(auto it=s.slots.begin();it!=s.slots.end();) {
+        if(!(*it)->in_use && ((*it)->width!=width || (*it)->height!=height)){destroy_slot(*it);it=s.slots.erase(it);}else ++it;
+    }
+    if(s.slots.size()>=kMaxSlots)return nullptr;
+    Slot* slot=make_slot(s,width,height);if(!slot)return nullptr;
+    slot->in_use=true;s.slots.push_back(slot);return slot;
+}
+void give_back(Slot* slot){auto& s=shared();std::lock_guard<std::mutex> hold(s.lock);slot->in_use=false;}
+// Any thread: the frame's last reference is gone; its slot can take another.
+void recycle_frame(AndroDosGpuFrame* frame){give_back(static_cast<Slot*>(frame->owner));delete frame;}
+// A window surface's pbuffer: over a texture of its own when frames are
+// shared, else a plain pbuffer (frames read back).
+EGLSurface make_window_pbuffer(Angle& a,WindowSurface& w,int width,int height,ID3D11Texture2D** target) {
+    *target=nullptr;auto& s=shared();
+    if(s.usable) {
+        if(ID3D11Texture2D* texture=make_texture(s.device,width,height,false)) {
+            const EGLint attributes[]={EGL_NONE};
+            EGLSurface pbuffer=s.from_client_buffer(w.display,kD3DTextureAngle,reinterpret_cast<EGLClientBuffer>(texture),w.config,attributes);
+            if(pbuffer!=EGL_NO_SURFACE){*target=texture;return pbuffer;}
+            static std::atomic<bool> reported{false};
+            if(!reported.exchange(true))emit("ANDRODOS_GPU_FRAME_PATH_ERROR=client-buffer-pbuffer 0x%x",static_cast<unsigned>(a.egl.getError()));
+            texture->Release();
+        }
+    }
+    return make_pbuffer(a,w.display,w.config,width,height);
+}
+// The install check (main thread, a context of this display current on
+// `current`): whether frames can be shared, and which way up a client-buffer
+// texture holds a frame (a frame cleared blue with its bottom half red: is
+// the texture's first row red?).
+void check_shared(Angle& a,EGLConfig config,EGLContext context,EGLSurface current) {
+    auto& s=shared();
+    const std::string offered=text(a.egl.queryString(a.display,EGL_EXTENSIONS));
+    if(!has_extension(offered.c_str(),"EGL_ANGLE_d3d_texture_client_buffer")){s.reason="no-client-buffer-extension";return;}
+    EGLAttrib device=0,d3d=0;
+    if(!(a.egl.queryDisplayAttrib(a.display,kDeviceExt,&device) && device && a.egl.queryDeviceAttrib(reinterpret_cast<EGLDeviceEXT>(device),kD3D11DeviceAngle,&d3d) && d3d)){s.reason="no-d3d11-device";return;}
+    s.device=reinterpret_cast<ID3D11Device*>(d3d);s.device->GetImmediateContext(&s.context);
+    s.from_client_buffer=reinterpret_cast<Shared::FromClientBuffer>(GetProcAddress(a.egl.egl,"eglCreatePbufferFromClientBuffer"));
+    if(!s.context || !s.from_client_buffer){s.reason="no-client-buffer-entry";return;}
+    if(Slot* probe=make_slot(s,4,4))destroy_slot(probe);else{s.reason="no-shared-keyed-mutex-texture";return;}
+    using ClearColor=void (*)(float,float,float,float);using Clear=void (*)(unsigned);using Enable=void (*)(unsigned);
+    using Scissor=void (*)(int,int,int,int);using Finish=void (*)();
+    auto clear_color=reinterpret_cast<ClearColor>(a.egl.getProcAddress("glClearColor"));auto clear=reinterpret_cast<Clear>(a.egl.getProcAddress("glClear"));
+    auto enable=reinterpret_cast<Enable>(a.egl.getProcAddress("glEnable"));auto disable=reinterpret_cast<Enable>(a.egl.getProcAddress("glDisable"));
+    auto scissor=reinterpret_cast<Scissor>(a.egl.getProcAddress("glScissor"));auto finish=reinterpret_cast<Finish>(a.egl.getProcAddress("glFinish"));
+    if(!clear_color || !clear || !enable || !disable || !scissor || !finish){s.reason="no-gl-entry";return;}
+    ID3D11Texture2D* texture=make_texture(s.device,4,4,false);
+    const EGLint attributes[]={EGL_NONE};
+    EGLSurface pbuffer=texture?s.from_client_buffer(a.display,kD3DTextureAngle,reinterpret_cast<EGLClientBuffer>(texture),config,attributes):EGL_NO_SURFACE;
+    D3D11_TEXTURE2D_DESC desc{};desc.Width=4;desc.Height=4;desc.MipLevels=1;desc.ArraySize=1;desc.Format=DXGI_FORMAT_R8G8B8A8_UNORM;
+    desc.SampleDesc.Count=1;desc.Usage=D3D11_USAGE_STAGING;desc.CPUAccessFlags=D3D11_CPU_ACCESS_READ;
+    ID3D11Texture2D* staging=nullptr;if(texture)s.device->CreateTexture2D(&desc,nullptr,&staging);
+    int first_row=-1;  // 1 red (GL's bottom row), 0 blue (its top row)
+    if(pbuffer!=EGL_NO_SURFACE && staging && a.egl.makeCurrent(a.display,pbuffer,pbuffer,context)) {
+        clear_color(0,0,1,1);clear(0x4000 /*GL_COLOR_BUFFER_BIT*/);
+        enable(0x0C11 /*GL_SCISSOR_TEST*/);scissor(0,0,4,2);clear_color(1,0,0,1);clear(0x4000);disable(0x0C11);finish();
+        s.context->CopyResource(staging,texture);
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        if(SUCCEEDED(s.context->Map(staging,0,D3D11_MAP_READ,0,&mapped))) {
+            const auto* row=static_cast<const unsigned char*>(mapped.pData);
+            first_row=row[0]==255 && row[2]==0?1:row[0]==0 && row[2]==255?0:-1;
+            s.context->Unmap(staging,0);
+        }
+        a.egl.makeCurrent(a.display,current,current,context);
+    }
+    if(pbuffer!=EGL_NO_SURFACE)a.egl.destroySurface(a.display,pbuffer);
+    if(staging)staging->Release();
+    if(texture)texture->Release();
+    if(first_row<0){s.reason=pbuffer==EGL_NO_SURFACE?"client-buffer-pbuffer-failed":"orientation-unknown";return;}
+    s.bottom_up=first_row==1;s.usable=true;s.reason.clear();
+}
+// RenderThread, at the swap: the frame (in w.target) copied into a slot and
+// queued to the window. 1 queued, 0 not shared (read back instead), -1 the
+// window refused it.
+int share_frame(Angle& a,WindowSurface& w,int64_t render_us,int64_t start) {
+    auto& s=shared();
+    Slot* slot=take_slot(s,w.width,w.height);if(!slot)return 0;
+    a.flush();  // the frame's drawing reaches the device before the copy
+    if(slot->mutex->AcquireSync(0,1000)!=S_OK){give_back(slot);return 0;}
+    s.context->CopyResource(slot->texture,w.target);
+    s.context->Flush();
+    slot->mutex->ReleaseSync(0);
+    auto* frame=new AndroDosGpuFrame;frame->share=slot->share;frame->slot=slot->id;frame->width=w.width;frame->height=w.height;
+    frame->bottom_up=s.bottom_up;frame->recycle=recycle_frame;frame->owner=slot;
+    return androdos_hwui::window_post_gpu(w.window,frame,w.width,w.height,render_us,start)?1:-1;  // the window took the reference
+}
 // The queue's buffer size: a new pbuffer when it changed (contents are new,
 // as in a newly dequeued buffer of another size; HWUI then draws all of it).
 void sync_size(Angle& a,WindowSurface& w) {
     if(lost())return;
     int width=0,height=0;
     if(!androdos_hwui::window_size(w.window,&width,&height) || (width==w.width && height==w.height))return;
-    EGLSurface replacement=make_pbuffer(a,w.display,w.config,width,height);
+    ID3D11Texture2D* target=nullptr;
+    EGLSurface replacement=make_window_pbuffer(a,w,width,height,&target);
     if(replacement==EGL_NO_SURFACE){std::fprintf(stderr,"ANDRODOS_GPU_HWUI_RESIZE_ERROR=0x%x\n",a.egl.getError());return;}
     if(a.getCurrentSurface(EGL_DRAW)==w.pbuffer) {
         EGLContext context=a.getCurrentContext();
-        if(!a.egl.makeCurrent(w.display,replacement,replacement,context)){a.egl.destroySurface(w.display,replacement);return;}
+        if(!a.egl.makeCurrent(w.display,replacement,replacement,context)){a.egl.destroySurface(w.display,replacement);if(target)target->Release();return;}
     }
     a.egl.destroySurface(w.display,w.pbuffer);
-    w.pbuffer=replacement;w.width=width;w.height=height;
+    if(w.target)w.target->Release();
+    w.pbuffer=replacement;w.target=target;w.width=width;w.height=height;
     std::fprintf(stderr,"ANDRODOS_GPU_HWUI_RESIZE=%d size=%dx%d\n",w.id,width,height);std::fflush(stderr);
 }
 // Diagnostics for the first frames of a surface: the GL bindings Skia's
@@ -221,6 +354,27 @@ EGLBoolean swap(Angle& a,WindowSurface& w) {
     }
     if(const char* signal=loss_signal(a.egl,a.display))return device_lost(a,signal);
     log_bindings(a,w,"swap");
+    // Render time: from HWUI's start of the frame to the frame being queued.
+    auto render_time=[&]{
+        LARGE_INTEGER now{},frequency{};QueryPerformanceCounter(&now);QueryPerformanceFrequency(&frequency);
+        const int64_t us=w.frame_start.QuadPart && frequency.QuadPart?(now.QuadPart-w.frame_start.QuadPart)*1000000/frequency.QuadPart:-1;
+        w.frame_start.QuadPart=0;return us;
+    };
+    // A6: the frame starts when the UI thread began recording it (FrameInfo
+    // DrawStart); a frame the RenderThread drew by itself (an animation)
+    // starts at its sync.
+    const bool recorded=frame.ui_start>0 && frame.ui_end>=frame.ui_start && frame.ui_end-frame.ui_start<INT64_C(60000000000);
+    const int64_t start=recorded?frame.ui_start:frame.sync_start>0?frame.sync_start:swap_entered;
+    // A6 shared frames: the frame goes to the window as a texture; read back
+    // only when it cannot (no free slot, or the presenter cannot draw them).
+    const bool sharing=w.target && shared().usable && presenter_takes_shared_frames.load();
+    const int shared_result=sharing?share_frame(a,w,render_time(),start):0;
+    if(shared_result<0){set_error(EGL_BAD_NATIVE_WINDOW);return EGL_FALSE;}
+    int64_t readback_ns=-1;
+    if(shared_result>0)frame_counts().shared.fetch_add(1);
+    else {
+    if(sharing)frame_counts().fallback.fetch_add(1);
+    frame_counts().readback.fetch_add(1);
     const size_t count=static_cast<size_t>(w.width)*w.height;
     w.rgba.resize(count);w.bgra.resize(count);
     const int64_t readback_started=androdos_frame::now_ns();
@@ -242,26 +396,19 @@ EGLBoolean swap(Angle& a,WindowSurface& w) {
         const uint32_t* from=w.rgba.data()+static_cast<size_t>(w.height-1-row)*w.width;uint32_t* to=w.bgra.data()+static_cast<size_t>(row)*w.width;
         for(int col=0;col<w.width;++col){const uint32_t c=from[col];to[col]=(c&0xFF00FF00u)|((c&0xFF)<<16)|((c>>16)&0xFF);}
     }
-    const int64_t readback_done=androdos_frame::now_ns();
-    // Render time: from HWUI's start of the frame to the frame being queued.
-    LARGE_INTEGER now{},frequency{};QueryPerformanceCounter(&now);QueryPerformanceFrequency(&frequency);
-    const int64_t render_us=w.frame_start.QuadPart && frequency.QuadPart?(now.QuadPart-w.frame_start.QuadPart)*1000000/frequency.QuadPart:-1;
-    w.frame_start.QuadPart=0;
-    // A6: the frame starts when the UI thread began recording it (FrameInfo
-    // DrawStart); a frame the RenderThread drew by itself (an animation)
-    // starts at its sync.
-    const bool recorded=frame.ui_start>0 && frame.ui_end>=frame.ui_start && frame.ui_end-frame.ui_start<INT64_C(60000000000);
-    const int64_t start=recorded?frame.ui_start:frame.sync_start>0?frame.sync_start:swap_entered;
-    if(!androdos_hwui::window_post(w.window,w.bgra.data(),w.width,w.height,render_us,start)){set_error(EGL_BAD_NATIVE_WINDOW);return EGL_FALSE;}
+    readback_ns=androdos_frame::now_ns()-readback_started;
+    if(!androdos_hwui::window_post(w.window,w.bgra.data(),w.width,w.height,render_time(),start)){set_error(EGL_BAD_NATIVE_WINDOW);return EGL_FALSE;}
+    }
     {
         using androdos_hwui::record_stage;
         if(recorded)record_stage(AndroDosStageUi,frame.ui_end-frame.ui_start);
         if(frame.sync_start>0 && frame.draw_start>=frame.sync_start)record_stage(AndroDosStageSync,frame.draw_start-frame.sync_start);
         if(frame.draw_start>0 && frame.flush>=frame.draw_start)record_stage(AndroDosStageDraw,frame.flush-frame.draw_start);
         if(frame.flush>0 && frame.swap>=frame.flush)record_stage(AndroDosStageFlush,frame.swap-frame.flush);
-        record_stage(AndroDosStageReadback,readback_done-readback_started);
+        if(readback_ns>=0)record_stage(AndroDosStageReadback,readback_ns);
         record_stage(AndroDosStageSwap,androdos_frame::now_ns()-(frame.swap>0?frame.swap:swap_entered));
     }
+    ShaderCache::get().maybe_save();
     const uint64_t swaps=++w.swaps,total=total_swaps.fetch_add(1)+1;
     if(swaps==1 || total%25==0) {
         std::fprintf(stderr,"ANDRODOS_GPU_HWUI_SWAP=%llu surface=%d frame=%llu size=%dx%d tid=%lu thread=%s\n",static_cast<unsigned long long>(total),w.id,
@@ -273,6 +420,7 @@ EGLBoolean swap(Angle& a,WindowSurface& w) {
 }
 }
 
+extern "C" int AndroDosGpuPresenterStart();  // gpu_present.cpp
 namespace androdos_hwui {
 // The install check (main thread): the display, a context and a pbuffer of the
 // configuration HWUI chooses, and the GL renderer behind them.
@@ -287,6 +435,13 @@ bool egl_check(std::string& identity) {
     EGLSurface surface=make_pbuffer(*a,a->display,config,1,1);
     bool okay=surface!=EGL_NO_SURFACE && a->egl.makeCurrent(a->display,surface,surface,context);
     std::string renderer=okay?text(reinterpret_cast<const char*>(a->getString(GL_RENDERER))):"";
+    // A6 shared frames: whether HWUI's frames can reach the presenter as textures.
+    if(okay)check_shared(*a,config,context,surface);
+    // The presenter starts now (else with the first window), so that HWUI's
+    // first frame already knows whether it takes shared frames.
+    if(shared().usable)AndroDosGpuPresenterStart();
+    if(shared().usable)emit("ANDRODOS_GPU_FRAME_PATH=hwui-shared rows=%s",shared().bottom_up?"bottom-up":"top-down");
+    else emit("ANDRODOS_GPU_FRAME_PATH=hwui-readback reason=%s",shared().reason.c_str());
     a->egl.makeCurrent(a->display,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT);
     if(surface!=EGL_NO_SURFACE)a->egl.destroySurface(a->display,surface);
     a->egl.destroyContext(a->display,context);a->egl.releaseThread();
@@ -309,6 +464,11 @@ EGLDisplay EGLAPIENTRY eglGetDisplay(EGLNativeDisplayType display) {
 EGLBoolean EGLAPIENTRY eglInitialize(EGLDisplay dpy,EGLint* major,EGLint* minor){auto* a=ready();return a?a->egl.initialize(dpy,major,minor):EGL_FALSE;}
 EGLBoolean EGLAPIENTRY eglTerminate(EGLDisplay dpy) {
     auto* a=ready();if(!a)return EGL_FALSE;
+    // A6 shared frames: the display's device goes with it (a display
+    // initialized again has another): later frames are read back. HWUI
+    // terminates its display only when it releases its rendering context
+    // (TRIM_MEMORY_COMPLETE, the end of the process).
+    if(dpy==a->display){std::lock_guard<std::mutex> hold(shared().lock);shared().usable=false;}
     const EGLBoolean result=a->egl.terminate(dpy);
     if(dpy==a->display)androdos_hwui::display_terminated();
     return result;
@@ -333,7 +493,7 @@ EGLSurface EGLAPIENTRY eglCreateWindowSurface(EGLDisplay dpy,EGLConfig config,EG
     auto* window=static_cast<ANativeWindow*>(win);int width=0,height=0;
     if(!androdos_hwui::is_window(window) || !androdos_hwui::window_size(window,&width,&height)){set_error(EGL_BAD_NATIVE_WINDOW);return EGL_NO_SURFACE;}
     auto* w=new WindowSurface;w->display=dpy;w->config=config;w->window=window;w->width=width;w->height=height;w->id=next_surface.fetch_add(1);
-    w->pbuffer=make_pbuffer(*a,dpy,config,width,height);
+    w->pbuffer=make_window_pbuffer(*a,*w,width,height,&w->target);
     if(w->pbuffer==EGL_NO_SURFACE){delete w;return EGL_NO_SURFACE;}
     window->incStrong(nullptr);
     {std::lock_guard<std::mutex> hold(surfaces_lock);surfaces.insert(w);}
@@ -346,6 +506,7 @@ EGLBoolean EGLAPIENTRY eglDestroySurface(EGLDisplay dpy,EGLSurface surface) {
     if(auto* w=window_surface(surface)) {
         {std::lock_guard<std::mutex> hold(surfaces_lock);surfaces.erase(w);}
         const EGLBoolean result=a->egl.destroySurface(dpy,w->pbuffer);
+        if(w->target)w->target->Release();
         w->window->decStrong(nullptr);w->magic=0;delete w;return result;
     }
     return a->egl.destroySurface(dpy,surface);
@@ -467,3 +628,8 @@ void AndroDosHwuiSwapStart(const android::uirenderer::FrameInfo* info) {
 // Android's libEGL marks the start of a frame for systrace (declared by HWUI's
 // EglManager.cpp); there is no systrace here.
 void EGLAPIENTRY eglBeginFrame(EGLDisplay,EGLSurface){}
+// A6 shader cache: libEGL's egl_cache file, named by HardwareRenderer.setupDiskCache
+// (windows-hardware-renderer-jni.patch).
+namespace android {
+void egl_set_cache_filename(const char* filename){if(filename)androdos_gpu::ShaderCache::get().set_file(filename);}
+}

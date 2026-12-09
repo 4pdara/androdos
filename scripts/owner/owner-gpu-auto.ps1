@@ -243,7 +243,8 @@ function Run-App($app, $mode) {
         frame_stages = ConvertFrom-Stages (Read-Line $log 'ANDRODOS_FRAME_STAGES ')
         shaders = Read-Lines $log 'ANDRODOS_GPU_SHADERS='
         shader_cache = Read-Lines $log 'ANDRODOS_GPU_SHADER_CACHE='
-        frame_path = Read-Line $log 'ANDRODOS_GPU_FRAME_PATH='
+        frame_path = Read-Lines $log 'ANDRODOS_GPU_FRAME_PATH='
+        gpu_frames = Read-Line $log 'ANDRODOS_GPU_FRAMES='
         boot_image = Read-Line $log 'ANDRODOS_BOOT_IMAGE loaded='
     }
     if ($proof) {

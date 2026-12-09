@@ -10,6 +10,7 @@
 // with Skia's CPU raster of the same picture. The adapter is trusted only
 // when they match; otherwise automatic selection draws on the CPU.
 #include "gpu_egl.h"
+#include "shader_cache.h"
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
@@ -67,6 +68,10 @@ std::string self_check(Choice& choice) {
     Egl egl;if(!load_egl(egl))return "angle-load-failed";
     bool warp=false;DisplayAttempt used;EGLDisplay display=open_display(egl,choice,warp,&used,true);
     const int64_t display_ns=steady_ns()-check_started;int64_t draw_ns=0;
+    // A6 shader cache (shader_cache.h): the app's EGL blob cache, when the
+    // engine named the app (run-app), so a second launch's check compiles nothing.
+    ShaderCache::get().set_file_from_app_id();
+    ShaderCache::get().attach(display,egl.queryString(display,EGL_EXTENSIONS),egl.getProcAddress("eglSetBlobCacheFuncsANDROID"));
     if(display==EGL_NO_DISPLAY)return "egl-initialize-failed";
     choice.attempt=used.name;
     // The presenter and HWUI open the same display as this check: without
