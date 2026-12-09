@@ -61,6 +61,9 @@ f42e097: the WER LocalDumps step removed again). Evidence:
   window gate 20 of 20, the concurrency check passed, no fault (before the
   fix, gpu_stress=10: 1 fault in 40 GPU runs on 2022, 2 in 40 on 2025, and the
   concurrency check crashed on both).
+  At the docs head 2501db5 (code as f42e097): full gate 48384896282 and compiler
+  gate 48384901920 green on windows-2022 and windows-2025 (concurrency check
+  passed, fixture stress 4 of 4, Markor GPU 5 of 5, every app passed, no fault).
 - **Test changes, none weaker:** new required concurrency check and stress
   runs; the real apps' and fixture's checks are unchanged.
 - **Remains:** WER cannot keep a minidump of an app process; tried with WER

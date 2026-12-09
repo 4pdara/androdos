@@ -308,6 +308,34 @@
      "faults": 0
     },
     "conclusion": "success"
+   },
+   {
+    "id": 48384896282,
+    "commit": "2501db5 (code as f42e097)",
+    "inputs": "all nine probes",
+    "windows-2022": {
+     "job": "success",
+     "concurrency_check": "passed",
+     "fixture_gpu_window_stress": "4/4",
+     "markor_gpu": "5/5",
+     "apps": "all passed"
+    },
+    "windows-2025": {
+     "job": "success",
+     "concurrency_check": "passed",
+     "fixture_gpu_window_stress": "4/4",
+     "markor_gpu": "5/5",
+     "apps": "all passed"
+    },
+    "conclusion": "success"
+   },
+   {
+    "id": 48384901920,
+    "workflow": "art-compiler-windows.yml",
+    "commit": "2501db5",
+    "windows-2022": "success",
+    "windows-2025": "success",
+    "conclusion": "success"
    }
   ]
  },
