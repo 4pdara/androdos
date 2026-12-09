@@ -1,5 +1,26 @@
 # AndroDos — handoff to Codex
 
+## Owner PC: hardware GPU confirmed on Intel Iris Xe — 9 December 2026
+
+The owner ran `owner-gpu-auto.ps1 -Diagnose` and the full run from the bundle
+of run 48216612179 (main at 697650d) on their PC (Windows 11 Pro 26300,
+i7-1260P, Intel Iris Xe, driver 31.0.101.4255). Record:
+`docs/validation/owner-pc-gpu-hardware-2026-12-09.json` (summary only; the
+owner's files are not in the repo and held no user name, computer name or path).
+
+- Diagnosis: inside and outside the AppContainer, ANGLE initializes on the
+  Iris Xe by LUID (`luid_match=1`), by the default hardware path and on WARP;
+  no ANGLE debug messages. The 0x320A fix of 697650d is confirmed on hardware.
+- Full run: `ANDRODOS_GPU_SELECT=hardware reason=self-check-passed` for the
+  fixture and Markor (WARP skipped as software); self-check 64,879 of 65,536
+  pixels identical, max difference 67; all four runs (auto and forced CPU)
+  exit 0, close by themselves, no display/load errors, no device loss.
+- Follow-ups (A6): GPU frames cost more than CPU frames on this PC (hwui avg
+  6.7-10.4 ms, p95 up to 49 ms, vs software avg 0.5 ms); the two counters do not
+  measure the same span, so first make the measurement like-for-like, then work
+  on GPU frame time. The first GPU run took 9.4 s to show its window (shader
+  compile, likely): measure and consider a shader cache.
+
 ## Host environment and goal item 7 — 9 December 2026 (merged at a0216a3, fast forward; the reviewer read both hosts' reports of run 48325115896, compiler 48314220335, libc probe 48314224591)
 
 Branch `ccr-c55602af-jrd5ji-hostenv` (from `ccr-c55602af-jrd5ji` at
