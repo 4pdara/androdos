@@ -57,10 +57,16 @@ void draw_scene(SkCanvas* canvas) {
 // The self-check on the choice's adapter: empty when the GPU's pixels match
 // the CPU raster, else why not. A DefaultAdapter choice becomes Hardware or
 // Warp (what the display opened on), and the adapter description is ANGLE's.
+// A6 startup time (art/framework/GPU-HOST.md "Shader cache"): the adapter
+// enumeration before the self-check, and its phases, on its COMPARE line.
+int64_t select_ns=0;
 std::string self_check(Choice& choice) {
+    const int64_t check_started=steady_ns();
+    struct Scope{int previous=shader_scope;Scope(){shader_scope=kScopeCheck;}~Scope(){shader_scope=previous;}} scope;
     if(!AndroDosResourceIsContained())return "not-contained";
     Egl egl;if(!load_egl(egl))return "angle-load-failed";
     bool warp=false;DisplayAttempt used;EGLDisplay display=open_display(egl,choice,warp,&used,true);
+    const int64_t display_ns=steady_ns()-check_started;int64_t draw_ns=0;
     if(display==EGL_NO_DISPLAY)return "egl-initialize-failed";
     choice.attempt=used.name;
     // The presenter and HWUI open the same display as this check: without
@@ -120,7 +126,9 @@ std::string self_check(Choice& choice) {
         SkBitmap from_gpu,from_cpu;auto cpu=SkSurfaces::Raster(info);
         if(!gpu || !cpu)failure="skia-surface-failed";
         if(failure.empty()) {
+            const int64_t drawing=steady_ns();
             draw_scene(gpu->getCanvas());gr->flushAndSubmit(gpu.get(),GrSyncCpu::kYes);
+            draw_ns=steady_ns()-drawing;
             draw_scene(cpu->getCanvas());
             // Test only (ANDRODOS_GPU_TEST=self-check-fail): the reference
             // differs from what the GPU was asked to draw, so the comparison
@@ -159,8 +167,11 @@ std::string self_check(Choice& choice) {
             for(const auto& p:exact)interiors=interiors && difference_at(p.fX,p.fY)==0;
             for(const auto& p:blended)interiors=interiors && difference_at(p.fX,p.fY)<=1;
             const int total=kSize*kSize;
-            std::fprintf(stderr,"ANDRODOS_GPU_COMPARE=pixels=%d identical=%d within2=%d over8=%d max=%d interiors=%d raw_gl=%d\n",
-                total,identical,within2,over8,max_difference,interiors?1:0,raw_ok?1:0);
+            auto& shaders=shader_times(kScopeCheck);
+            std::fprintf(stderr,"ANDRODOS_GPU_COMPARE=pixels=%d identical=%d within2=%d over8=%d max=%d interiors=%d raw_gl=%d"
+                " select_ms=%.1f check_ms=%.1f display_ms=%.1f draw_ms=%.1f programs=%u compile_ms=%.1f link_ms=%.1f\n",
+                total,identical,within2,over8,max_difference,interiors?1:0,raw_ok?1:0,select_ns/1e6,(steady_ns()-check_started)/1e6,display_ns/1e6,draw_ns/1e6,
+                shaders.programs.load(),shaders.compile_ns.load()/1e6,(shaders.link_ns.load()+shaders.wait_ns.load())/1e6);
             // Tolerance: anti-aliased edges are rasterized differently by the GPU
             // (MSAA-free analytic coverage) and the CPU; at most 2% of the pixels
             // may differ by more than 8 levels, and 97% must be within 2.
@@ -337,7 +348,9 @@ std::string concurrency_check(const Choice& choice) {
 // ANDRODOS_GPU_SELECT. False only when an explicit ANDRODOS_GPU=1|warp
 // request cannot be met (the tests' switches; the run then fails).
 bool AndroDosCheckGpu() {
+    const int64_t selecting=steady_ns();
     Choice choice=candidate();
+    select_ns=steady_ns()-selecting;
     if(choice.device==Device::Cpu){commit(choice);return true;}
     auto failure=self_check(choice);
     // Test only: the concurrency check after a passed self-check.

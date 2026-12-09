@@ -28,6 +28,8 @@
 //   surface" instead of aborting; later EGL calls succeed without drawing.
 #include "gpu_egl.h"
 #include "hwui_gpu.h"
+#include "frame_clock.h"
+#include "framework_gpu.h"
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <GLES2/gl2.h>
@@ -43,6 +45,7 @@
 #include "include/gpu/ganesh/GrDirectContext.h"
 #include "include/gpu/ganesh/GrTypes.h"
 #include "renderthread/CanvasContext.h"
+#include "FrameInfo.h"
 
 namespace {
 using namespace androdos_gpu;
@@ -73,9 +76,12 @@ struct Angle {
     decltype(&glReadPixels) readPixels=nullptr;decltype(&glPixelStorei) pixelStorei=nullptr;
     std::string extensions;
     bool robust=false;  // EGL_EXT_create_context_robustness: contexts report a reset
+    int64_t display_ns=0;  // A6: opening the display
 };
 std::mutex angle_lock;
 Angle& angle(){static Angle* instance=new Angle;return *instance;}  // process lifetime
+// A6 shader time: HWUI's scope, printed with the presenter's at process end.
+void report_shader_times(){print_shader_times("hwui",kScopeHwui,angle().display_ns);}
 template<typename T> bool from_egl(Angle& a,const char* name,T& slot){slot=reinterpret_cast<T>(GetProcAddress(a.egl.egl,name));return slot!=nullptr;}
 template<typename T> bool from_gles(Angle& a,const char* name,T& slot){slot=reinterpret_cast<T>(GetProcAddress(a.egl.gles,name));return slot!=nullptr;}
 // Loads ANGLE once (the staged copies beside this module) and opens the display.
@@ -107,9 +113,10 @@ Angle* ready() {
         const auto& choice=selected();const bool warp=choice.device==Device::Warp;
         std::vector<EGLAttrib> attributes;platform_attributes(choice,warp,attributes);
         attributes.insert(attributes.end(),{kDebugLayersEnabled,EGL_FALSE,kFeatureOverridesEnabled,reinterpret_cast<EGLAttrib>(kAngleFeatures),EGL_NONE});
+        const int64_t opening=steady_ns();
         EGLDisplay display=get_platform_display(kPlatformAngle,EGL_DEFAULT_DISPLAY,attributes.data());
         EGLint major=0,minor=0;
-        if(display!=EGL_NO_DISPLAY && a.egl.initialize(display,&major,&minor)){a.display=display;a.warp=warp;}
+        if(display!=EGL_NO_DISPLAY && a.egl.initialize(display,&major,&minor)){a.display=display;a.warp=warp;a.display_ns=steady_ns()-opening;}
         else {
             const EGLint error=a.egl.getError();
             std::vector<intptr_t> named(attributes.begin(),attributes.begin()+(attributes.size()-5));  // without the debug and feature attributes
@@ -127,8 +134,15 @@ Angle* ready() {
         if(has(name)){a.extensions+=' ';a.extensions+=name;}
     a.robust=has("EGL_EXT_create_context_robustness");
     a.usable=true;
+    hwui_shader_report.store(&report_shader_times);
     return &a;
 }
+// A6 frame stages (art/framework/GPU-HOST.md "Frame stages"): the times of
+// the frame being swapped on this thread, marked by HWUI's GL pipeline
+// (windows-hwui-gpu.patch: before Skia's flush, and at the swap with the
+// frame's FrameInfo).
+struct FrameMarks{int64_t flush=0,swap=0,ui_start=0,ui_end=0,sync_start=0,draw_start=0;};
+thread_local FrameMarks marks;
 // A window surface: an ANGLE pbuffer of the window's buffer size.
 constexpr uint32_t kWindowSurface=0x57534631;  // 'WSF1'
 struct WindowSurface{uint32_t magic=kWindowSurface;EGLDisplay display=EGL_NO_DISPLAY;EGLConfig config=nullptr;EGLSurface pbuffer=EGL_NO_SURFACE;
@@ -189,6 +203,8 @@ EGLBoolean device_lost(Angle&,const char* signal) {
 // The swap: the frame HWUI finished, read back from framebuffer 0 (rows
 // bottom-up, RGBA) and queued to the window as top-down 32-bit BGRA.
 EGLBoolean swap(Angle& a,WindowSurface& w) {
+    const int64_t swap_entered=androdos_frame::now_ns();
+    const FrameMarks frame=marks;marks=FrameMarks{};
     if(lost())return device_lost(a,"reported-by-presenter");
     if(a.getCurrentSurface(EGL_DRAW)!=w.pbuffer){set_error(EGL_BAD_SURFACE);return EGL_FALSE;}
     // Test only (ANDRODOS_GPU_TEST=device-lost): at the second swap the
@@ -207,6 +223,7 @@ EGLBoolean swap(Angle& a,WindowSurface& w) {
     log_bindings(a,w,"swap");
     const size_t count=static_cast<size_t>(w.width)*w.height;
     w.rgba.resize(count);w.bgra.resize(count);
+    const int64_t readback_started=androdos_frame::now_ns();
     GLint framebuffer=0,alignment=4;a.getIntegerv(GL_FRAMEBUFFER_BINDING,&framebuffer);a.getIntegerv(GL_PACK_ALIGNMENT,&alignment);
     a.bindFramebuffer(GL_FRAMEBUFFER,0);a.pixelStorei(GL_PACK_ALIGNMENT,4);
     a.readPixels(0,0,w.width,w.height,GL_RGBA,GL_UNSIGNED_BYTE,w.rgba.data());
@@ -225,11 +242,26 @@ EGLBoolean swap(Angle& a,WindowSurface& w) {
         const uint32_t* from=w.rgba.data()+static_cast<size_t>(w.height-1-row)*w.width;uint32_t* to=w.bgra.data()+static_cast<size_t>(row)*w.width;
         for(int col=0;col<w.width;++col){const uint32_t c=from[col];to[col]=(c&0xFF00FF00u)|((c&0xFF)<<16)|((c>>16)&0xFF);}
     }
+    const int64_t readback_done=androdos_frame::now_ns();
     // Render time: from HWUI's start of the frame to the frame being queued.
     LARGE_INTEGER now{},frequency{};QueryPerformanceCounter(&now);QueryPerformanceFrequency(&frequency);
     const int64_t render_us=w.frame_start.QuadPart && frequency.QuadPart?(now.QuadPart-w.frame_start.QuadPart)*1000000/frequency.QuadPart:-1;
     w.frame_start.QuadPart=0;
-    if(!androdos_hwui::window_post(w.window,w.bgra.data(),w.width,w.height,render_us)){set_error(EGL_BAD_NATIVE_WINDOW);return EGL_FALSE;}
+    // A6: the frame starts when the UI thread began recording it (FrameInfo
+    // DrawStart); a frame the RenderThread drew by itself (an animation)
+    // starts at its sync.
+    const bool recorded=frame.ui_start>0 && frame.ui_end>=frame.ui_start && frame.ui_end-frame.ui_start<INT64_C(60000000000);
+    const int64_t start=recorded?frame.ui_start:frame.sync_start>0?frame.sync_start:swap_entered;
+    if(!androdos_hwui::window_post(w.window,w.bgra.data(),w.width,w.height,render_us,start)){set_error(EGL_BAD_NATIVE_WINDOW);return EGL_FALSE;}
+    {
+        using androdos_hwui::record_stage;
+        if(recorded)record_stage(AndroDosStageUi,frame.ui_end-frame.ui_start);
+        if(frame.sync_start>0 && frame.draw_start>=frame.sync_start)record_stage(AndroDosStageSync,frame.draw_start-frame.sync_start);
+        if(frame.draw_start>0 && frame.flush>=frame.draw_start)record_stage(AndroDosStageDraw,frame.flush-frame.draw_start);
+        if(frame.flush>0 && frame.swap>=frame.flush)record_stage(AndroDosStageFlush,frame.swap-frame.flush);
+        record_stage(AndroDosStageReadback,readback_done-readback_started);
+        record_stage(AndroDosStageSwap,androdos_frame::now_ns()-(frame.swap>0?frame.swap:swap_entered));
+    }
     const uint64_t swaps=++w.swaps,total=total_swaps.fetch_add(1)+1;
     if(swaps==1 || total%25==0) {
         std::fprintf(stderr,"ANDRODOS_GPU_HWUI_SWAP=%llu surface=%d frame=%llu size=%dx%d tid=%lu thread=%s\n",static_cast<unsigned long long>(total),w.id,
@@ -386,8 +418,9 @@ EGLBoolean EGLAPIENTRY eglSwapBuffersWithDamageKHR(EGLDisplay dpy,EGLSurface sur
 }
 __eglMustCastToProperFunctionPointerType EGLAPIENTRY eglGetProcAddress(const char* name) {
     auto* a=ready();if(!a || !name)return nullptr;
-    if(auto proc=a->egl.getProcAddress(name))return proc;
-    return reinterpret_cast<__eglMustCastToProperFunctionPointerType>(GetProcAddress(a->egl.gles,name));
+    // A6 shader time: the compile and link calls Skia makes are timed (gpu_egl.h).
+    if(auto proc=a->egl.getProcAddress(name))return timed_gl::wrap(name,proc);
+    return timed_gl::wrap(name,reinterpret_cast<__eglMustCastToProperFunctionPointerType>(GetProcAddress(a->egl.gles,name)));
 }
 // EGL_KHR_fence_sync / EGL_KHR_wait_sync when ANGLE offers them.
 EGLSyncKHR EGLAPIENTRY eglCreateSyncKHR(EGLDisplay dpy,EGLenum type,const EGLint* attrib_list) {
@@ -420,6 +453,16 @@ GLenum GL_APIENTRY glGetError(void){return angle().getError();}
 void GL_APIENTRY glGetIntegerv(GLenum pname,GLint* data){angle().getIntegerv(pname,data);}
 const GLubyte* GL_APIENTRY glGetString(GLenum name){return angle().getString(name);}
 void GL_APIENTRY glReadBuffer(GLenum src){angle().readBuffer(src);}
+}
+// A6 frame stages: HWUI's GL pipeline marks its flush and its swap
+// (windows-hwui-gpu.patch, SkiaOpenGLPipeline.cpp), on the RenderThread.
+void AndroDosHwuiFlushStart(){marks.flush=androdos_frame::now_ns();}
+void AndroDosHwuiSwapStart(const android::uirenderer::FrameInfo* info) {
+    using android::uirenderer::FrameInfoIndex;
+    marks.swap=androdos_frame::now_ns();
+    if(!info)return;
+    marks.ui_start=info->get(FrameInfoIndex::DrawStart);marks.ui_end=info->get(FrameInfoIndex::SyncQueued);
+    marks.sync_start=info->get(FrameInfoIndex::SyncStart);marks.draw_start=info->get(FrameInfoIndex::IssueDrawCommandsStart);
 }
 // Android's libEGL marks the start of a frame for systrace (declared by HWUI's
 // EglManager.cpp); there is no systrace here.

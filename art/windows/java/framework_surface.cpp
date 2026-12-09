@@ -22,6 +22,7 @@
 #include <windows.h>
 #include <jni.h>
 #include "framework_gpu.h"
+#include "frame_clock.h"
 #include <nativehelper/jni_macros.h>
 #include <algorithm>
 #include <atomic>
@@ -70,7 +71,10 @@ void delete_global(jobject& ref){if(ref){if(auto* env=current_env())env->DeleteG
 
 // One posted buffer: 32-bit BGRA, premultiplied, stride == width. hwui: drawn
 // by HWUI's RenderThread on the GPU (A5 milestone 2), else by a software Canvas.
-struct Frame{jint width=0,height=0;uint64_t number=0;std::vector<uint32_t> pixels;bool hwui=false;};
+struct Frame{jint width=0,height=0;uint64_t number=0;std::vector<uint32_t> pixels;bool hwui=false;
+    // A6 frame stages: when the UI thread began the frame (frame_clock.h, 0
+    // unknown), and whether a paint presented it already (window thread).
+    int64_t start_ns=0;mutable bool presented=false;};
 // Frames queued by Surface.unlockCanvasAndPost (ViewRootImpl.drawSoftware) and
 // by HWUI's RenderThread (GPU, AndroDosNativeWindowBridge.post).
 std::atomic<uint64_t> software_frames{0},hwui_frames{0};
@@ -86,6 +90,19 @@ void record_frame_time(std::vector<uint32_t>& times,int64_t us) {
     std::lock_guard<std::mutex> hold(frame_times_lock);
     if(times.size()<20000)times.push_back(static_cast<uint32_t>(std::min<int64_t>(us,0xFFFFFFFFll)));
 }
+// A6 frame stages (art/framework/GPU-HOST.md "Frame stages"): each stage's
+// duration per frame, in microseconds, the same stages for both renderers
+// (framework_gpu.h); the first 20000 of each, printed as ANDRODOS_FRAME_STAGES.
+const char* const kStageNames[AndroDosStageCount]={"ui","sync","draw","flush","swap","readback","post","compose",
+    "present_wait","present","present_readback","display","total","to_screen"};
+std::mutex stage_lock;std::vector<uint32_t> stage_us[AndroDosStageCount];
+void record_stage(int stage,int64_t ns) {
+    if(stage<0 || stage>=AndroDosStageCount || ns<0 || ns>INT64_C(600000000000))return;
+    std::lock_guard<std::mutex> hold(stage_lock);
+    if(stage_us[stage].size()<20000)stage_us[stage].push_back(static_cast<uint32_t>(ns/1000));
+}
+// The start of the frame being posted on this thread (number_frame takes it).
+thread_local int64_t posting_start_ns=0;
 int64_t microseconds_since(const LARGE_INTEGER& start) {
     LARGE_INTEGER now{},frequency{};QueryPerformanceCounter(&now);QueryPerformanceFrequency(&frequency);
     return start.QuadPart && frequency.QuadPart?(now.QuadPart-start.QuadPart)*1000000/frequency.QuadPart:-1;
@@ -642,6 +659,7 @@ jlong surface_lock(JNIEnv* env,jclass,jlong value,jobject canvas,jobject dirty) 
 // exception if no transaction could be made.
 bool number_frame(JNIEnv* env,Queue& queue,const std::shared_ptr<Frame>& frame,Transaction*& transaction,jobject& sync) {
     frame->number=queue.next_frame++;
+    if(!frame->start_ns)frame->start_ns=posting_start_ns;
     queue.last_acquired=frame->number;
     transaction=take_pending(queue,frame->number);
     if(!transaction){throw_new(env,"java/lang/OutOfMemoryError","Transaction");return false;}
@@ -672,6 +690,12 @@ void surface_unlock_post(JNIEnv* env,jclass,jlong value,jobject canvas) {
     {std::lock_guard<std::mutex> hold(queue.lock);if(!queue.locked){throw_new(env,"java/lang/IllegalStateException","Surface was not locked");return;}}
     if(auto bind=canvas_bind.load())bind(env,canvas,nullptr,0,0,0,0,0,0,0);
     if(env->ExceptionCheck())return;
+    // A6 frame stages: the UI thread's drawing ends here; then the post.
+    struct PostStages{int64_t start=0,drawn=0;bool posted=false;
+        ~PostStages(){posting_start_ns=0;if(posted && start>0){record_stage(AndroDosStageUi,drawn-start);record_stage(AndroDosStagePost,androdos_frame::now_ns()-drawn);}}} stages;
+    stages.drawn=androdos_frame::now_ns();
+    {std::lock_guard<std::mutex> hold(queue.lock);stages.start=queue.locked?androdos_frame::qpc_ns(queue.locked_at.QuadPart):0;}
+    posting_start_ns=stages.start;
     auto frame=std::make_shared<Frame>();
     Transaction* transaction=nullptr;jobject sync=nullptr;int64_t render_us=-1;
     {
@@ -683,6 +707,7 @@ void surface_unlock_post(JNIEnv* env,jclass,jlong value,jobject canvas) {
     }
     software_frames.fetch_add(1);record_frame_time(software_frame_us,render_us);
     deliver_frame(env,transaction,sync);
+    stages.posted=true;
 }
 jint surface_width(JNIEnv*,jclass,jlong value){auto* s=surface_or_null(value);if(!s)return 0;std::lock_guard<std::mutex> hold(s->queue->lock);return s->queue->width;}
 jint surface_height(JNIEnv*,jclass,jlong value){auto* s=surface_or_null(value);if(!s)return 0;std::lock_guard<std::mutex> hold(s->queue->lock);return s->queue->height;}
@@ -761,8 +786,16 @@ int native_window_post(void* value,const uint32_t* pixels,int width,int height,i
     if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();return 0;}
     return 1;
 }
+// A6 frame stages: HWUI's frame with its start; the post stage is the queue,
+// copy and commit (the RenderThread's other stages come from hwui_egl.cpp).
+int native_window_post_frame(void* value,const uint32_t* pixels,int width,int height,int64_t render_us,int64_t start_ns) {
+    const int64_t posted_at=androdos_frame::now_ns();
+    posting_start_ns=start_ns;const int result=native_window_post(value,pixels,width,height,render_us);posting_start_ns=0;
+    if(result)record_stage(AndroDosStagePost,androdos_frame::now_ns()-posted_at);
+    return result;
+}
 const AndroDosNativeWindowBridge native_window_bridge{native_window_acquire,native_window_release,native_window_size,
-    native_window_next_frame,native_window_post};
+    native_window_next_frame,native_window_post,native_window_post_frame,record_stage};
 // Window-gate evidence (ANDRODOS_ACTIVITY_HOST=2): the first two captured
 // frames in full (32-bit BGRA, zlib, base64), to compare a GPU run's frames
 // with the CPU run's pixel by pixel.
@@ -1123,6 +1156,34 @@ void paint_layer(HWND window,HDC dc,bool printing=false) {
     if(client.right>frame->width){RECT r{frame->width,0,client.right,client.bottom};FillRect(dc,&r,static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH)));}
     if(client.bottom>frame->height){RECT r{0,frame->height,std::min<LONG>(client.right,frame->width),client.bottom};FillRect(dc,&r,static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH)));}
 }
+// A6 frame stages: a paint of a frame not presented before is its
+// presentation. GPU windows: compose is this paint (children composited, the
+// frame copied to the presenter's queue); the presenter records the rest.
+// GDI: the paint is the present (composite and copy to the window), then the
+// desktop's next vertical blank.
+thread_local int64_t painting_start_ns=0;
+const AndroDosGpuBridge* gpu_module=nullptr;  // the resource module's presenter (wrapped below)
+int present_painted(AndroDosGpuWindow* w,const uint32_t* pixels,int width,int height,int stride) {
+    return gpu_module->present_frame(w,pixels,width,height,stride,painting_start_ns);
+}
+void timed_paint(HWND window,HDC dc) {
+    auto layer=layer_of(window);std::shared_ptr<const Frame> frame;
+    if(layer){std::lock_guard<std::mutex> hold(compositor);frame=layer->buffer;}
+    const bool first=frame && !frame->presented && frame->start_ns>0;
+    auto* entry=entry_of(window);const auto* gpu=gpu_bridge.load();
+    const bool on_gpu=gpu && entry && entry->gpu && !gpu->lost();
+    painting_start_ns=first?frame->start_ns:0;
+    const int64_t begin=androdos_frame::now_ns();
+    paint_layer(window,dc);
+    const int64_t end=androdos_frame::now_ns();painting_start_ns=0;
+    if(!first)return;
+    frame->presented=true;
+    if(on_gpu){record_stage(AndroDosStageCompose,end-begin);return;}
+    record_stage(AndroDosStagePresent,end-begin);record_stage(AndroDosStageTotal,end-frame->start_ns);
+    if(const int64_t vblank=androdos_frame::next_vblank_ns(end)) {
+        record_stage(AndroDosStageDisplay,vblank-end);record_stage(AndroDosStageToScreen,vblank-frame->start_ns);
+    }
+}
 LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM lparam) {
     switch(message) {
     case kFrameMessage:{
@@ -1194,7 +1255,7 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
     case WM_MOUSEMOVE:if(wparam&MK_LBUTTON)send_touch(window,2,lparam);else hover_move(window,lparam);return 0;
     case WM_LBUTTONUP:send_touch(window,1,lparam);if(GetCapture()==window)ReleaseCapture();return 0;
     case WM_CAPTURECHANGED:if(auto* entry=entry_of(window);entry && entry->pressed)send_touch(window,3,0);return 0;
-    case WM_PAINT:{PAINTSTRUCT paint{};HDC dc=BeginPaint(window,&paint);if(dc)paint_layer(window,dc);EndPaint(window,&paint);return 0;}
+    case WM_PAINT:{PAINTSTRUCT paint{};HDC dc=BeginPaint(window,&paint);if(dc)timed_paint(window,dc);EndPaint(window,&paint);return 0;}
     case WM_PRINTCLIENT:paint_layer(window,reinterpret_cast<HDC>(wparam),true);return 0;
     case WM_ERASEBKGND:return 1;
     case WM_CLOSE:request_close();return 0;  // the window goes when the activity is destroyed
@@ -1568,7 +1629,16 @@ jclass global_class(JNIEnv* env,const char* name) {
 // The resource module provides the software Canvas binding (HWUI lives there).
 void AndroDosSetSurfaceCanvasBridge(AndroDosCanvasBind bind){canvas_bind.store(bind);}
 // ... and, with ANDRODOS_GPU, the GPU window presenter (set before any window).
-void AndroDosSetGpuBridge(const AndroDosGpuBridge* bridge){gpu_bridge.store(bridge);}
+// A6 frame stages: the compositor's presents carry the painted frame's start,
+// and the presenter records its stages here.
+void AndroDosSetGpuBridge(const AndroDosGpuBridge* bridge) {
+    if(bridge && bridge->present_frame && bridge->set_stage_sink) {
+        static AndroDosGpuBridge wrapped{};
+        gpu_module=bridge;wrapped=*bridge;wrapped.present=present_painted;
+        bridge->set_stage_sink(record_stage);bridge=&wrapped;
+    }
+    gpu_bridge.store(bridge);
+}
 // A5 milestone 3: which renderer drew the app's frames, and how long a frame
 // took (average and percentiles, milliseconds). One line per process, printed
 // when the activity host returns (its windows are gone).
@@ -1588,6 +1658,15 @@ void AndroDosPrintFrameStats() {
     std::fprintf(stderr,"ANDRODOS_FRAME_STATS software=%llu hwui=%llu renderer=%s presenter=%s software_ms=%s hwui_ms=%s\n",
         static_cast<unsigned long long>(software_frames.load()),static_cast<unsigned long long>(hwui_frames.load()),
         hardware_renderer.load()?"hwui":"software",gpu?(gpu->lost()?"lost-gdi":"egl"):"gdi",summary(software).c_str(),summary(hwui).c_str());
+    // A6: the same stages for either renderer (art/framework/GPU-HOST.md
+    // "Frame stages"), in milliseconds; a stage with no sample is "none".
+    std::string stages="ANDRODOS_FRAME_STAGES renderer=";stages+=hardware_renderer.load()?"hwui":"software";
+    stages+=" presenter=";stages+=gpu?(gpu->lost()?"lost-gdi":"egl"):"gdi";
+    {
+        std::lock_guard<std::mutex> hold(stage_lock);
+        for(int i=0;i<AndroDosStageCount;++i){stages+=' ';stages+=kStageNames[i];stages+='=';stages+=summary(stage_us[i]);}
+    }
+    std::fprintf(stderr,"%s\n",stages.c_str());
     std::fflush(stderr);
 }
 // ... and, with ANDRODOS_GPU, HWUI's ANativeWindow over the queues (A5 milestone 2).

@@ -10,7 +10,9 @@
 #include <EGL/eglext.h>
 #include <atomic>
 #include <cstdio>
+#include <cstring>
 #include <string>
+#include <type_traits>
 #include <vector>
 #include "gpu_select.h"
 #include "include/gpu/ganesh/gl/GrGLInterface.h"
@@ -49,6 +51,55 @@ struct Egl {
     DebugMessageControl debugMessageControl=nullptr;  // optional (EGL_KHR_debug)
 };
 template<typename T> inline bool load(HMODULE module,const char* name,T& slot){slot=reinterpret_cast<T>(GetProcAddress(module,name));return slot!=nullptr;}
+// A6 shader time (art/framework/GPU-HOST.md "Shader cache"): the time each
+// GL context spends compiling and linking shaders through ANGLE (the GLSL
+// translation, ANGLE's HLSL compile and the driver's), and how many programs
+// came from program binaries. Skia's GL interface and HWUI's
+// eglGetProcAddress return these timed entry points for the five calls that
+// compile, link, wait for a link or load a binary; each counts for the scope
+// of the calling thread (HWUI's RenderThread, the presenter, the self-check).
+enum ShaderScope : int {kScopeHwui=0,kScopePresenter=1,kScopeCheck=2,kScopeCount=3};
+struct ShaderTimes {
+    std::atomic<int64_t> compile_ns{0},link_ns{0},wait_ns{0},binary_ns{0};
+    std::atomic<uint32_t> shaders{0},programs{0},binaries{0};
+};
+inline ShaderTimes& shader_times(int scope){static ShaderTimes times[kScopeCount];return times[scope>=0 && scope<kScopeCount?scope:0];}
+inline thread_local int shader_scope=kScopeHwui;
+inline int64_t steady_ns(){LARGE_INTEGER now{},frequency{};QueryPerformanceCounter(&now);QueryPerformanceFrequency(&frequency);
+    return frequency.QuadPart>0?static_cast<int64_t>(static_cast<double>(now.QuadPart)*1e9/static_cast<double>(frequency.QuadPart)):0;}
+namespace timed_gl {
+using Compile=void (*)(unsigned);using Link=void (*)(unsigned);
+using GetIv=void (*)(unsigned,unsigned,int*);using Binary=void (*)(unsigned,unsigned,const void*,int);
+inline std::atomic<Compile> compile{nullptr};inline std::atomic<Link> link{nullptr};
+inline std::atomic<GetIv> program_iv{nullptr},shader_iv{nullptr};inline std::atomic<Binary> binary{nullptr};
+struct Span{std::atomic<int64_t>& total;int64_t from=steady_ns();~Span(){total.fetch_add(steady_ns()-from);}};
+inline void compile_shader(unsigned shader){auto& t=shader_times(shader_scope);Span s{t.compile_ns};t.shaders.fetch_add(1);compile.load()(shader);}
+inline void link_program(unsigned program){auto& t=shader_times(shader_scope);Span s{t.link_ns};t.programs.fetch_add(1);link.load()(program);}
+inline void get_program_iv(unsigned program,unsigned name,int* value){Span s{shader_times(shader_scope).wait_ns};program_iv.load()(program,name,value);}
+inline void get_shader_iv(unsigned shader,unsigned name,int* value){Span s{shader_times(shader_scope).wait_ns};shader_iv.load()(shader,name,value);}
+inline void program_binary(unsigned program,unsigned format,const void* data,int length){
+    auto& t=shader_times(shader_scope);Span s{t.binary_ns};t.binaries.fetch_add(1);binary.load()(program,format,data,length);}
+// The timed entry point for `name`, or `real` itself.
+template<typename F> inline F wrap(const char* name,F real) {
+    if(!real || !name)return real;
+    auto take=[&](auto& slot,auto timed){slot.store(reinterpret_cast<std::remove_reference_t<decltype(slot.load())>>(real));return reinterpret_cast<F>(timed);};
+    if(!std::strcmp(name,"glCompileShader"))return take(compile,&compile_shader);
+    if(!std::strcmp(name,"glLinkProgram"))return take(link,&link_program);
+    if(!std::strcmp(name,"glGetProgramiv"))return take(program_iv,&get_program_iv);
+    if(!std::strcmp(name,"glGetShaderiv"))return take(shader_iv,&get_shader_iv);
+    if(!std::strcmp(name,"glProgramBinary") || !std::strcmp(name,"glProgramBinaryOES"))return take(binary,&program_binary);
+    return real;
+}
+}
+// HWUI's EGL (hwui_egl.cpp) reports its scope with the presenter's.
+inline std::atomic<void (*)()> hwui_shader_report{nullptr};
+// One line per scope (process end, GPU runs only).
+inline void print_shader_times(const char* scope_name,int scope,int64_t display_ns) {
+    auto& t=shader_times(scope);
+    std::fprintf(stderr,"ANDRODOS_GPU_SHADERS=%s display_ms=%.1f programs=%u shaders=%u binaries=%u compile_ms=%.1f link_ms=%.1f wait_ms=%.1f binary_ms=%.1f\n",
+        scope_name,display_ns/1e6,t.programs.load(),t.shaders.load(),t.binaries.load(),t.compile_ns.load()/1e6,t.link_ns.load()/1e6,t.wait_ns.load()/1e6,t.binary_ns.load()/1e6);
+    std::fflush(stderr);
+}
 inline std::wstring beside_this_module(const wchar_t* name) {
     HMODULE self=nullptr;
     if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,reinterpret_cast<LPCWSTR>(&beside_this_module),&self))return {};
@@ -59,8 +110,8 @@ inline std::wstring beside_this_module(const wchar_t* name) {
 }
 inline GrGLFuncPtr gl_proc(void* context,const char name[]) {
     auto* egl=static_cast<Egl*>(context);
-    if(auto proc=egl->getProcAddress(name))return reinterpret_cast<GrGLFuncPtr>(proc);
-    return reinterpret_cast<GrGLFuncPtr>(GetProcAddress(egl->gles,name));
+    if(auto proc=egl->getProcAddress(name))return timed_gl::wrap(name,reinterpret_cast<GrGLFuncPtr>(proc));
+    return timed_gl::wrap(name,reinterpret_cast<GrGLFuncPtr>(GetProcAddress(egl->gles,name)));
 }
 // Loads ANGLE (only the staged copies and System32: D3D11, DXGI and the D3D
 // compiler) and its entry points; false with a diagnostic line on failure.

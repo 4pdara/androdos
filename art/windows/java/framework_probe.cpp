@@ -48,7 +48,11 @@ static void install_gpu_bridge(HMODULE module,JNIEnv* env) {
     bridge.shutdown=reinterpret_cast<decltype(bridge.shutdown)>(GetProcAddress(module,"AndroDosGpuPresenterShutdown"));
     bridge.readback=reinterpret_cast<decltype(bridge.readback)>(GetProcAddress(module,"AndroDosGpuWindowReadback"));
     bridge.lost=reinterpret_cast<decltype(bridge.lost)>(GetProcAddress(module,"AndroDosGpuPresenterLost"));
-    const bool complete=bridge.create && bridge.present && bridge.repaint && bridge.presented && bridge.destroy && bridge.shutdown && bridge.readback && bridge.lost;
+    // A6 frame stages: presents with the frame's start; the presenter's stages.
+    bridge.present_frame=reinterpret_cast<decltype(bridge.present_frame)>(GetProcAddress(module,"AndroDosGpuWindowPresentFrame"));
+    bridge.set_stage_sink=reinterpret_cast<decltype(bridge.set_stage_sink)>(GetProcAddress(module,"AndroDosGpuSetStageSink"));
+    const bool complete=bridge.create && bridge.present && bridge.repaint && bridge.presented && bridge.destroy && bridge.shutdown && bridge.readback && bridge.lost &&
+        bridge.present_frame && bridge.set_stage_sink;
     if(complete)AndroDosSetGpuBridge(&bridge);
     std::fputs(complete?"ANDRODOS_GPU_BRIDGE=installed\n":"ANDRODOS_GPU_FALLBACK=cpu-no-presenter\n",stderr);std::fflush(stderr);
     if(!complete)return;

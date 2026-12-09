@@ -155,7 +155,7 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode='cpu'
     record['bionic_lines']=[l for l in stderr.splitlines() if l.startswith('ANDRODOS_BIONIC')][:200]
     # A5 milestone 3: the renderer this process selected and what drew its frames.
     record['mode']=mode
-    gpu_lines=[l for l in stderr.splitlines() if l.startswith(('ANDRODOS_GPU_SELECT=','ANDRODOS_GPU_HWUI=','ANDRODOS_GPU_HWUI_EGL=','ANDRODOS_GPU_PRESENTER=','ANDRODOS_GPU_LOST','ANDRODOS_GPU_HWUI_READBACK_ERROR','ANDRODOS_GPU_HWUI_EGL_ERROR','ANDRODOS_GPU_SWAP_ERROR','ANDRODOS_GPU_WINDOW_SURFACE_ERROR','ANDRODOS_FRAME_STATS'))]
+    gpu_lines=[l for l in stderr.splitlines() if l.startswith(('ANDRODOS_GPU_SELECT=','ANDRODOS_GPU_HWUI=','ANDRODOS_GPU_HWUI_EGL=','ANDRODOS_GPU_PRESENTER=','ANDRODOS_GPU_LOST','ANDRODOS_GPU_HWUI_READBACK_ERROR','ANDRODOS_GPU_HWUI_EGL_ERROR','ANDRODOS_GPU_SWAP_ERROR','ANDRODOS_GPU_WINDOW_SURFACE_ERROR','ANDRODOS_FRAME_STATS','ANDRODOS_FRAME_STAGES','ANDRODOS_GPU_SHADERS='))]
     record['gpu']={'lines':gpu_lines[:20],'selection':tests.gpu_selections(stderr),'frame_stats':tests.frame_stats(stderr)}
     try:
         if mode=='gpu':
@@ -287,7 +287,7 @@ def compare_passes(apps):
                 stats=(r.get('gpu') or {}).get('frame_stats') or {}
                 return {'cpu_ms':(r.get('resources') or {}).get('cpu_ms'),'wall_ms':(r.get('resources') or {}).get('wall_ms'),
                     'window_seconds':r.get('window_seconds'),'peak_working_set_mb':(r.get('resources') or {}).get('peak_working_set_mb'),
-                    'frames':stats.get(key),'frame_ms':stats.get(key+'_ms')}
+                    'frames':stats.get(key),'frame_ms':stats.get(key+'_ms'),'stages':stats.get('stages')}
             rows.append({'app':app_id,'run':c['run'],'cpu_drawing':side(c,'software'),'warp':side(g,'hwui'),'both_passed':c['passed'] and g['passed']})
     def total(rows,side,key):
         values=[r[side][key] for r in rows if isinstance(r[side].get(key),(int,float))]

@@ -20,6 +20,8 @@
 // compositor then paints them with GDI (AndroDosGpuPresenterLost), as on the
 // CPU path, and new windows get no surface.
 #include "gpu_egl.h"
+#include "frame_clock.h"
+#include "framework_gpu.h"
 #include <algorithm>
 #include <atomic>
 #include <condition_variable>
@@ -60,7 +62,12 @@ struct Task {
     AndroDosGpuWindow* window=nullptr;
     std::vector<uint32_t> pixels;int width=0,height=0;
     HANDLE done=nullptr;
+    // A6 frame stages: when it was queued, and the frame's start (0: a
+    // repaint or an untimed present, which records no stage).
+    int64_t queued_ns=0,frame_start_ns=0;
 };
+std::atomic<AndroDosStageSink> stage_sink{nullptr};
+void stage(int which,int64_t ns){if(auto sink=stage_sink.load())sink(which,ns);}
 struct Presenter {
     std::mutex lock;std::condition_variable wake;std::deque<Task> tasks;bool quit=false;
     HANDLE thread=nullptr;HANDLE ready=nullptr;bool started=false,usable=false;
@@ -68,6 +75,7 @@ struct Presenter {
     sk_sp<GrDirectContext> gr;
     std::vector<AndroDosGpuWindow*> windows;  // with a surface request (presenter thread)
     std::atomic<bool> lost{false};
+    int64_t display_ns=0;  // A6: the presenter's display, context and Skia start
 };
 Presenter& presenter(){static Presenter* instance=new Presenter;return *instance;}  // process lifetime
 bool initialize(Presenter& p) {
@@ -112,7 +120,10 @@ bool check_lost(Presenter& p) {
 }
 // Draws the window's frame 1:1 into the default framebuffer of its window
 // surface (top-left aligned, the rest white as in the GDI path) and swaps.
-bool present(Presenter& p,AndroDosGpuWindow& w) {
+// A6 frame stages: timed (the frame's first present) records the presenter's
+// stages for it.
+bool present(Presenter& p,AndroDosGpuWindow& w,const Task* timed=nullptr) {
+    const int64_t started=androdos_frame::now_ns();
     if(p.lost.load() || w.failed || w.surface==EGL_NO_SURFACE || w.last.empty())return false;
     if(!p.egl.makeCurrent(p.display,w.surface,w.surface,p.context)){if(!check_lost(p))w.failed=true;return false;}
     if(check_lost(p))return false;
@@ -150,6 +161,9 @@ bool present(Presenter& p,AndroDosGpuWindow& w) {
         static const auto bind=reinterpret_cast<BindFramebuffer>(gl_proc(&p.egl,"glBindFramebuffer"));
         static const auto store=reinterpret_cast<PixelStore>(gl_proc(&p.egl,"glPixelStorei"));
         static const auto read=reinterpret_cast<ReadPixels>(gl_proc(&p.egl,"glReadPixels"));
+        const int64_t read_started=androdos_frame::now_ns();
+        struct ReadbackStage{int64_t from;bool timed;~ReadbackStage(){if(timed)stage(AndroDosStagePresentReadback,androdos_frame::now_ns()-from);}}
+            readback_stage{read_started,timed!=nullptr};
         std::vector<uint32_t> rgba(static_cast<size_t>(width)*height),bgra(rgba.size());
         bind(0x8D40,0);store(0x0D02,0);store(0x0D05,4);read(0,0,width,height,0x1908,0x1401,rgba.data());
         p.gr->resetContext();
@@ -169,11 +183,22 @@ bool present(Presenter& p,AndroDosGpuWindow& w) {
         std::fprintf(stderr,"ANDRODOS_GPU_WINDOW_PRESENT_SIZE=%dx%d frame=%dx%d\n",width,height,w.last_width,w.last_height);std::fflush(stderr);
         w.presented_width=width;w.presented_height=height;
     }
+    if(timed && timed->frame_start_ns>0) {
+        const int64_t swapped=androdos_frame::now_ns();
+        stage(AndroDosStagePresentWait,started-timed->queued_ns);stage(AndroDosStagePresent,swapped-started);
+        stage(AndroDosStageTotal,swapped-timed->frame_start_ns);
+        if(const int64_t vblank=androdos_frame::next_vblank_ns(swapped)) {
+            stage(AndroDosStageDisplay,vblank-swapped);stage(AndroDosStageToScreen,vblank-timed->frame_start_ns);
+        }
+    }
     return true;
 }
 DWORD WINAPI presenter_main(void*) {
     auto& p=presenter();
+    shader_scope=kScopePresenter;
+    const int64_t opening=steady_ns();
     p.usable=initialize(p);
+    p.display_ns=steady_ns()-opening;
     SetEvent(p.ready);
     for(;;) {
         Task task;
@@ -194,7 +219,8 @@ DWORD WINAPI presenter_main(void*) {
             std::fflush(stderr);break;}
         case Task::Present:
             w->last=std::move(task.pixels);w->last_width=task.width;w->last_height=task.height;
-            [[fallthrough]];
+            if(p.usable)present(p,*w,task.frame_start_ns>0?&task:nullptr);
+            break;
         case Task::Repaint:
             if(p.usable)present(p,*w);
             break;
@@ -256,13 +282,22 @@ extern "C" __declspec(dllexport) AndroDosGpuWindow* AndroDosGpuWindowCreate(HWND
     return w;
 }
 // Window thread: queues a copy of a top-down 32-bit BGRA frame for the window.
-extern "C" __declspec(dllexport) int AndroDosGpuWindowPresent(AndroDosGpuWindow* w,const uint32_t* pixels,int width,int height,int stride) {
+// (A6 frame stages: frame_start_ns is the frame's start (frame_clock.h) for its
+// first present, 0 for a repaint of it.)
+extern "C" __declspec(dllexport) int AndroDosGpuWindowPresentFrame(AndroDosGpuWindow* w,const uint32_t* pixels,int width,int height,int stride,int64_t frame_start_ns) {
     if(!w || !pixels || width<=0 || height<=0 || stride<width*4 || width>16384 || height>16384)return 0;
     Task task;task.kind=Task::Present;task.window=w;task.width=width;task.height=height;
+    task.frame_start_ns=frame_start_ns;task.queued_ns=androdos_frame::now_ns();
     task.pixels.resize(static_cast<size_t>(width)*height);
     for(int row=0;row<height;++row)std::memcpy(task.pixels.data()+static_cast<size_t>(row)*width,reinterpret_cast<const uint8_t*>(pixels)+static_cast<size_t>(row)*stride,static_cast<size_t>(width)*4);
     queue(std::move(task));return 1;
 }
+// The same, untimed.
+extern "C" __declspec(dllexport) int AndroDosGpuWindowPresent(AndroDosGpuWindow* w,const uint32_t* pixels,int width,int height,int stride) {
+    return AndroDosGpuWindowPresentFrame(w,pixels,width,height,stride,0);
+}
+// A6 frame stages: where the presenter records its stages (the compositor's).
+extern "C" __declspec(dllexport) void AndroDosGpuSetStageSink(AndroDosStageSink sink){stage_sink.store(sink);}
 // Window thread: present the last frame again (WM_PAINT).
 extern "C" __declspec(dllexport) void AndroDosGpuWindowRepaint(AndroDosGpuWindow* w) {
     if(!w)return;Task task;task.kind=Task::Repaint;task.window=w;queue(std::move(task));
@@ -313,5 +348,8 @@ extern "C" __declspec(dllexport) void AndroDosGpuPresenterShutdown() {
     {std::lock_guard<std::mutex> hold(p.lock);thread=p.thread;p.quit=true;}
     p.wake.notify_one();
     if(thread){WaitForSingleObject(thread,INFINITE);CloseHandle(thread);}
-    std::lock_guard<std::mutex> hold(p.lock);p.thread=nullptr;
+    std::lock_guard<std::mutex> hold(p.lock);
+    // A6 shader time: what the presenter and HWUI's RenderThread compiled.
+    if(p.thread && p.usable){print_shader_times("presenter",kScopePresenter,p.display_ns);if(auto hwui=hwui_shader_report.load())hwui();}
+    p.thread=nullptr;
 }

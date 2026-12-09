@@ -134,9 +134,10 @@ bool is_window(ANativeWindow* window){return host_window(window)!=nullptr;}
 bool window_size(ANativeWindow* window,int* width,int* height) {
     auto* w=host_window(window);return w && bridge->size(w->queue(),width,height)!=0;
 }
-bool window_post(ANativeWindow* window,const uint32_t* pixels,int width,int height,int64_t render_us) {
-    auto* w=host_window(window);return w && bridge->post(w->queue(),pixels,width,height,render_us)!=0;
+bool window_post(ANativeWindow* window,const uint32_t* pixels,int width,int height,int64_t render_us,int64_t start_ns) {
+    auto* w=host_window(window);return w && bridge->post_frame(w->queue(),pixels,width,height,render_us,start_ns)!=0;
 }
+void record_stage(int stage,int64_t ns){if(bridge && bridge->stage)bridge->stage(stage,ns);}
 // The RenderThread is attached to the VM (HWUI's start hook); the activity
 // host only flips its switches and posts to the main thread, so this never
 // waits for the UI thread (which may be waiting for this frame).
@@ -188,7 +189,7 @@ extern "C" __declspec(dllexport) void AndroDosHwuiGpuShutdown() {
     std::fprintf(stderr,"ANDRODOS_GPU_HWUI_SHUTDOWN=%s\n",released?"rendering-context-released":"rendering-context-kept");std::fflush(stderr);
 }
 extern "C" __declspec(dllexport) int AndroDosHwuiGpuInstall(JNIEnv* env,const AndroDosNativeWindowBridge* windows_bridge) {
-    if(!env || !windows_bridge || bridge)return 0;
+    if(!env || !windows_bridge || bridge || !windows_bridge->post_frame || !windows_bridge->stage)return 0;
     std::string identity;
     if(!androdos_hwui::egl_check(identity)){std::fputs("ANDRODOS_GPU_HWUI_EGL=unavailable\n",stderr);std::fflush(stderr);return 0;}
     bridge=windows_bridge;

@@ -6,11 +6,15 @@
 #   powershell -ExecutionPolicy Bypass -File .\owner-gpu-auto.ps1
 #   powershell -ExecutionPolicy Bypass -File .\owner-gpu-auto.ps1 -Diagnose
 #
-# Runs the test app and one real app (Markor) twice each: with automatic GPU
-# selection (ANDRODOS_GPU unset) and with CPU drawing (ANDRODOS_GPU=0), about
-# 30 seconds per run; each window closes by itself. Writes
+# Runs the test app and one real app (Markor) three times each: with automatic
+# GPU selection (ANDRODOS_GPU unset) on a fresh app profile, again with
+# automatic selection keeping that profile (A6: the second launch, with the
+# app's shader cache from the first), and with CPU drawing (ANDRODOS_GPU=0),
+# about 30 seconds per run; each window closes by itself. Writes
 # owner-gpu-report.json next to this script: the selection line, the adapter,
-# frame counts and frame times, CPU time and memory per run, the GPU
+# frame counts and frame times, the time of each stage of a frame (A6: the
+# same stages for GPU and CPU drawing), the self-check's and each GPU
+# context's shader compile time, CPU time and memory per run, the GPU
 # diagnosis (below), and the PC's Windows version, processor, memory size and
 # display adapters. It records no user name, computer name, file path or app
 # data.
@@ -93,6 +97,29 @@ function Read-Line($log, $prefix) {
     $line = $log | Where-Object { $_.StartsWith($prefix) } | Select-Object -Last 1
     if ($line) { return [string]$line } else { return $null }
 }
+function Read-Lines($log, $prefix) {
+    return @($log | Where-Object { $_.StartsWith($prefix) } | ForEach-Object { [string]$_ })
+}
+# A6: ANDRODOS_FRAME_STAGES renderer=.. presenter=.. ui=avg=..,p50=..,p95=..,max=..,n=.. sync=none ...
+# as { renderer, presenter, stages = { ui = { avg, p50, p95, max, n } or $null, ... } }.
+function ConvertFrom-Stages([string]$line) {
+    if (-not $line) { return $null }
+    $result = [ordered]@{ renderer = $null; presenter = $null; stages = [ordered]@{} }
+    foreach ($part in ($line -split ' ' | Select-Object -Skip 1)) {
+        $at = $part.IndexOf('=')
+        if ($at -lt 1) { continue }
+        $name = $part.Substring(0, $at); $value = $part.Substring($at + 1)
+        if ($name -eq 'renderer' -or $name -eq 'presenter') { $result[$name] = $value; continue }
+        if ($value -eq 'none') { $result.stages[$name] = $null; continue }
+        $stage = [ordered]@{}
+        foreach ($field in ($value -split ',')) {
+            $pair = $field -split '=', 2
+            if ($pair.Count -eq 2) { $stage[$pair[0]] = [double]::Parse($pair[1], [System.Globalization.CultureInfo]::InvariantCulture) }
+        }
+        $result.stages[$name] = $stage
+    }
+    return $result
+}
 function Get-PcInfo {
     $os = Get-CimInstance Win32_OperatingSystem
     return [ordered]@{
@@ -157,10 +184,11 @@ $dataRoot = Join-Path $env:LOCALAPPDATA 'AndroDos gpu test'
 function Run-App($app, $mode) {
     $stdout = Join-Path $here "gpu-test-$($app.id)-$mode.stdout.log"
     $stderr = Join-Path $here "gpu-test-$($app.id)-$mode.stderr.log"
-    if ($mode -eq 'auto') { Remove-Item Env:ANDRODOS_GPU -ErrorAction SilentlyContinue } else { $env:ANDRODOS_GPU = '0' }
+    if ($mode -eq 'cpu') { $env:ANDRODOS_GPU = '0' } else { Remove-Item Env:ANDRODOS_GPU -ErrorAction SilentlyContinue }
     Remove-Item Env:ANDRODOS_GPU_TEST -ErrorAction SilentlyContinue
     if ($app.libc) { $env:ANDRODOS_BIONIC_LIBC = $app.libc } else { Remove-Item Env:ANDRODOS_BIONIC_LIBC -ErrorAction SilentlyContinue }
-    Remove-Item -LiteralPath (Join-Path $dataRoot $app.id) -Recurse -Force -ErrorAction SilentlyContinue
+    # auto-warm keeps the profile of the auto run before it (its shader cache).
+    if ($mode -ne 'auto-warm') { Remove-Item -LiteralPath (Join-Path $dataRoot $app.id) -Recurse -Force -ErrorAction SilentlyContinue }
     New-Item -ItemType Directory -Force -Path $dataRoot | Out-Null
     $apk = Join-Path $here "apps\$($app.apk)"
     $started = Get-Date
@@ -211,6 +239,11 @@ function Run-App($app, $mode) {
         hwui_egl = Read-Line $log 'ANDRODOS_GPU_HWUI_EGL='; presenter = Read-Line $log 'ANDRODOS_GPU_PRESENTER='
         self_check = Read-Line $log 'ANDRODOS_GPU_COMPARE='; device_lost = Read-Line $log 'ANDRODOS_GPU_LOST '
         frame_stats = Read-Line $log 'ANDRODOS_FRAME_STATS '
+        frame_stages_line = Read-Line $log 'ANDRODOS_FRAME_STAGES '
+        frame_stages = ConvertFrom-Stages (Read-Line $log 'ANDRODOS_FRAME_STAGES ')
+        shaders = Read-Lines $log 'ANDRODOS_GPU_SHADERS='
+        shader_cache = Read-Lines $log 'ANDRODOS_GPU_SHADER_CACHE='
+        frame_path = Read-Line $log 'ANDRODOS_GPU_FRAME_PATH='
         boot_image = Read-Line $log 'ANDRODOS_BOOT_IMAGE loaded='
     }
     if ($proof) {
@@ -224,11 +257,22 @@ function Run-App($app, $mode) {
     return $result
 }
 
-Write-Host 'Two apps open and close by themselves, twice each (about 3 minutes). Please do not close them.' -ForegroundColor Cyan
-Write-Host 'שתי אפליקציות נפתחות ונסגרות לבד, פעמיים כל אחת (כ-3 דקות). נא לא לסגור אותן.' -ForegroundColor Cyan
+Write-Host 'Two apps open and close by themselves, three times each (about 4 minutes). Please do not close them.' -ForegroundColor Cyan
+Write-Host 'שתי אפליקציות נפתחות ונסגרות לבד, שלוש פעמים כל אחת (כ-4 דקות). נא לא לסגור אותן.' -ForegroundColor Cyan
 $diagnosis = Invoke-GpuDiagnose
 $runs = @()
-foreach ($app in $apps) { foreach ($mode in @('auto', 'cpu')) { $runs += Run-App $app $mode } }
+foreach ($app in $apps) { foreach ($mode in @('auto', 'auto-warm', 'cpu')) { $runs += Run-App $app $mode } }
+# A6: per run, the stages of a frame (median and 95th percentile, ms).
+foreach ($run in $runs) {
+    $text = "$($run.app) $($run.mode): window $($run.window_seconds) s"
+    if ($run.frame_stages) {
+        foreach ($name in @('ui', 'sync', 'draw', 'flush', 'swap', 'readback', 'post', 'compose', 'present', 'total', 'to_screen')) {
+            $s = $run.frame_stages.stages[$name]
+            if ($s) { $text += " $name=$($s.p50)/$($s.p95)" }
+        }
+    }
+    Write-Host $text
+}
 Remove-Item -LiteralPath $dataRoot -Recurse -Force -ErrorAction SilentlyContinue
 $report = Get-PcInfo
 $report.purpose = 'AndroDos automatic GPU selection on the owner PC (A5 milestone 3)'
