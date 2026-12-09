@@ -1926,7 +1926,15 @@ void fill_mcontext(LinuxSigcontext& m,const CONTEXT& c) {
     m.r8=c.R8;m.r9=c.R9;m.r10=c.R10;m.r11=c.R11;m.r12=c.R12;m.r13=c.R13;m.r14=c.R14;m.r15=c.R15;m.rdi=c.Rdi;m.rsi=c.Rsi;m.rbp=c.Rbp;m.rbx=c.Rbx;
     m.rdx=c.Rdx;m.rax=c.Rax;m.rcx=c.Rcx;m.rsp=c.Rsp;m.rip=c.Rip;m.eflags=c.EFlags;m.cs=0x33;m.ss=0x2b;
 }
-// The vectored handler's part: a fault in ELF code with a handler installed becomes a signal frame.
+// The vectored handler's part: a fault in ELF code with a handler installed becomes a signal
+// frame. The handler runs inside Windows' exception dispatch, whose frames (and the CONTEXT it
+// will continue from) lie just below the faulting rsp, where Linux puts the signal frame: so it
+// only records the fault (thread-local) and continues the thread at a trampoline with rsp below
+// the frame's place; the dispatcher's frames are dead by then, and the trampoline writes the
+// frame (adr_bionic_fill_signal_frame) and enters the app's handler on it.
+struct PendingFault {CONTEXT context;FaultSignal signal;KernelSigaction action;bool altstack;uint64_t frame,fp;};
+thread_local PendingFault t_fault;
+extern "C" void adr_bionic_signal_trampoline();
 LONG deliver_fault(EXCEPTION_POINTERS* info) {
     CONTEXT& c=*info->ContextRecord;
     if(!in_code(c.Rip))return EXCEPTION_CONTINUE_SEARCH;
@@ -1938,23 +1946,50 @@ LONG deliver_fault(EXCEPTION_POINTERS* info) {
     if(a.handler<=1 || (t_sigmask&sigbit(s.sig)))return EXCEPTION_CONTINUE_SEARCH;
     const bool altstack=(a.flags&kSA_ONSTACK) && !(t_altstack.flags&kSS_DISABLE) && !on_altstack(c.Rsp);
     if(info->ExceptionRecord->ExceptionCode==EXCEPTION_STACK_OVERFLOW && !altstack)return EXCEPTION_CONTINUE_SEARCH;
-    uint64_t top=altstack?t_altstack.sp+t_altstack.size:c.Rsp-128;
+    const uint64_t top=altstack?t_altstack.sp+t_altstack.size:c.Rsp-128;
     const uint64_t fp=(top-512)&~63ULL;
-    const uint64_t frame=((fp-sizeof(LinuxSiginfo)-sizeof(LinuxUcontext)-8)&~15ULL)-8;
+    const uint64_t frame=((fp-sizeof(LinuxSiginfo)-sizeof(LinuxUcontext)-8)&~15ULL)-8;  // rsp at the handler's entry: 8 mod 16
+    PendingFault& p=t_fault;
+    p.context=c;p.signal=s;p.action=a;p.altstack=altstack;p.frame=frame;p.fp=fp;
+    c.Rsp=frame-72;  // 16-aligned; [frame-72, frame) is the trampoline's, the frame above it
+    c.Rip=reinterpret_cast<uint64_t>(&adr_bionic_signal_trampoline);
+    c.EFlags&=~0x400u;  // DF clear, as at any function entry
+    return EXCEPTION_CONTINUE_EXECUTION;
+}
+// Called by the trampoline on the thread's own stack: writes the rt_sigframe (FXSAVE state,
+// ucontext, siginfo, return address sa_restorer) and, below it, what the trampoline loads.
+extern "C" void adr_bionic_fill_signal_frame() {
+    PendingFault& p=t_fault;const CONTEXT& c=p.context;const FaultSignal& s=p.signal;
+    const uint64_t frame=p.frame,fp=p.fp;
     auto* uc=reinterpret_cast<LinuxUcontext*>(frame+8);auto* si=reinterpret_cast<LinuxSiginfo*>(frame+8+sizeof(LinuxUcontext));
     std::memcpy(reinterpret_cast<void*>(fp),&c.FltSave,512);std::memset(reinterpret_cast<uint8_t*>(fp)+464,0,48);  // no xstate magic: the legacy FXSAVE layout
     std::memset(uc,0,sizeof *uc);std::memset(si,0,sizeof *si);
     uc->flags=6;uc->stack=altstack_state(c.Rsp);fill_mcontext(uc->mc,c);
     if(s.after_insn)uc->mc.rip+=1;
     uc->mc.err=s.err;uc->mc.trapno=s.trapno;uc->mc.cr2=s.cr2;uc->mc.fpstate=fp;
-    uc->sigmask=enter_handler(s.sig,a);uc->mc.oldmask=uc->sigmask;
+    uc->sigmask=enter_handler(s.sig,p.action);uc->mc.oldmask=uc->sigmask;
     si->signo=s.sig;si->code=s.code;si->u.addr=s.addr;
-    *reinterpret_cast<uint64_t*>(frame)=a.restorer;
-    log_delivery(s.sig,s.code,altstack?"fault, sigaltstack":"fault");
-    c.Rsp=frame;c.Rip=a.handler;c.Rdi=static_cast<uint64_t>(s.sig);c.Rsi=reinterpret_cast<uint64_t>(si);c.Rdx=reinterpret_cast<uint64_t>(uc);c.Rax=0;
-    c.EFlags&=~0x400u;  // DF clear, as at any function entry
-    return EXCEPTION_CONTINUE_EXECUTION;
+    *reinterpret_cast<uint64_t*>(frame)=p.action.restorer;
+    auto* load=reinterpret_cast<uint64_t*>(frame-32);
+    load[0]=p.action.handler;load[1]=static_cast<uint64_t>(s.sig);load[2]=reinterpret_cast<uint64_t>(si);load[3]=reinterpret_cast<uint64_t>(uc);
+    log_delivery(s.sig,s.code,p.altstack?"fault, sigaltstack":"fault");
 }
+asm(R"(
+    .text
+    .globl adr_bionic_signal_trampoline
+    .p2align 4
+adr_bionic_signal_trampoline:
+    subq $32, %rsp
+    callq adr_bionic_fill_signal_frame
+    addq $32, %rsp
+    movq 40(%rsp), %r11
+    movq 48(%rsp), %rdi
+    movq 56(%rsp), %rsi
+    movq 64(%rsp), %rdx
+    leaq 72(%rsp), %rsp
+    xorl %eax, %eax
+    jmpq *%r11
+)");
 // A self-directed signal: queued for delivery when the system call ends. 0, or what the call returns.
 int64_t send_self(int64_t nr,int64_t sig,int32_t code) {
     if(sig==0)return 0;
