@@ -44,7 +44,7 @@ public:
     static audio_unique_id_t newAudioUniqueId(audio_unique_id_use_t use);
     // Session references (AudioFlinger counts them per client process to free
     // a session's effects; no effects exist here): accepted, nothing kept.
-    static void acquireAudioSessionId(audio_session_t, pid_t, uid_t) {}
+    static void acquireAudioSessionId(audio_session_t, pid_t, uint32_t /* uid_t */) {}
     static void releaseAudioSessionId(audio_session_t, pid_t) {}
     // True while a track of the stream type is playing (AudioSystem.isStreamActive).
     static status_t isStreamActive(audio_stream_type_t stream, bool* state, uint32_t inPastMs);
