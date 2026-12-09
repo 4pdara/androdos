@@ -1777,6 +1777,7 @@ void AndroDosPrintFrameStats() {
     }
     std::fprintf(stderr,"%s\n",stages.c_str());
     std::fflush(stderr);
+    if(gpu_module && gpu_module->report)gpu_module->report();
 }
 // ... and, with ANDRODOS_GPU, HWUI's ANativeWindow over the queues (A5 milestone 2).
 const AndroDosNativeWindowBridge* AndroDosNativeWindowBridgeGet(){return &native_window_bridge;}

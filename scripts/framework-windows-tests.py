@@ -1603,6 +1603,11 @@ def main():
                 require(gpu_persistence_proof['passed'] is True and gpu_persistence_proof['appcontainer']==1 and gpu_persistence_proof['host_read']==gpu_persistence_proof['peer_read']==-5 and gpu_persistence_proof['renderer_threads']==1,'GPU persistence isolation failed')
                 gpu_persistence['selection']=require_forced_warp(proc.stderr,'GPU persistence runs',processes=2)
                 gpu_persistence['frame_stats']=require_hwui_frames(proc.stderr,'GPU persistence runs',processes=2)
+                # A6 shader cache: the second process (the same app data) takes the
+                # programs the first compiled from the app's EGL blob cache file.
+                cache=shader_cache_stats(proc.stderr);gpu_persistence['shader_cache']=cache
+                require(len(cache)==2 and all(c['file']!='none' and c['save_errors']==0 for c in cache) and cache[0]['stores']>0 and cache[1]['loaded']>0 and cache[1]['hits']>0,
+                    'GPU persistence runs: the shader cache was not hit by the second process: %r'%cache)
                 gpu_persistence['shaders']=[l for l in proc.stderr.splitlines() if l.startswith(('ANDRODOS_GPU_SHADERS=','ANDRODOS_GPU_COMPARE=','ANDRODOS_GPU_SHADER_CACHE=','ANDRODOS_GPU_FRAMES=','ANDRODOS_GPU_FRAME_PATH'))]
                 result['gpu_app_state_restored']=True;save()
             # A3 product run (art/framework/ACTIVITY-HOST.md "Product run"). Required.

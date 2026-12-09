@@ -55,7 +55,10 @@ struct AndroDosGpuBridge{AndroDosGpuWindow* (*create)(HWND);int (*present)(Andro
     int (*present_layers)(AndroDosGpuWindow*,const AndroDosGpuLayer*,int count,int canvas_width,int canvas_height,int64_t frame_start_ns);
     int (*frame_read)(AndroDosGpuFrame*,uint32_t* top_down_bgra,int width,int height,int reason);
     void (*frame_release)(AndroDosGpuFrame*);
-    void (*want_readback)(AndroDosGpuWindow*,int on);};
+    void (*want_readback)(AndroDosGpuWindow*,int on);
+    // A6: the GPU path's own report (shader time, shader cache, frame paths),
+    // printed with ANDRODOS_FRAME_STATS.
+    void (*report)();};
 void AndroDosSetGpuBridge(const AndroDosGpuBridge*);
 // A5 milestone 2: the compositor side of HWUI's ANativeWindow (the resource
 // module's hwui_window.cpp), handed to the resource module. A reference names

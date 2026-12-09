@@ -577,6 +577,29 @@ void presenter_device_lost() {
     Task task;task.kind=Task::Lost;queue(std::move(task));
 }
 }
+namespace {
+// A6: what the presenter and HWUI's RenderThread compiled, the shader cache
+// (saved), and how frames reached the screen; once per process, when the
+// activity host returns (with ANDRODOS_FRAME_STATS: an app process can end
+// right after it, with its threads left) or at the presenter's shutdown.
+std::atomic<bool> reported{false};
+void report(Presenter& p) {
+    if(reported.exchange(true))return;
+    print_shader_times("presenter",kScopePresenter,p.display_ns);if(auto hwui=hwui_shader_report.load())hwui();
+    ShaderCache::get().finish();
+    auto& c=frame_counts();
+    std::fprintf(stderr,"ANDRODOS_GPU_FRAMES=shared=%llu readback=%llu fallback=%llu reads=capture:%llu,window:%llu,compose:%llu presenter_readbacks=%llu\n",
+        static_cast<unsigned long long>(c.shared.load()),static_cast<unsigned long long>(c.readback.load()),static_cast<unsigned long long>(c.fallback.load()),
+        static_cast<unsigned long long>(c.reads[kReadCapture].load()),static_cast<unsigned long long>(c.reads[kReadWindow].load()),
+        static_cast<unsigned long long>(c.reads[kReadCompose].load()),static_cast<unsigned long long>(c.presenter_readbacks.load()));
+    std::fflush(stderr);
+}
+}
+extern "C" __declspec(dllexport) void AndroDosGpuReport() {
+    auto& p=presenter();bool running=false;
+    {std::lock_guard<std::mutex> hold(p.lock);running=p.thread && p.usable;}
+    if(running)report(p);
+}
 // After the window thread ended: the presenter releases EGL and stops.
 extern "C" __declspec(dllexport) void AndroDosGpuPresenterShutdown() {
     auto& p=presenter();HANDLE thread=nullptr;
@@ -584,17 +607,6 @@ extern "C" __declspec(dllexport) void AndroDosGpuPresenterShutdown() {
     p.wake.notify_one();
     if(thread){WaitForSingleObject(thread,INFINITE);CloseHandle(thread);}
     std::lock_guard<std::mutex> hold(p.lock);
-    if(p.thread && p.usable) {
-        // A6: what the presenter and HWUI's RenderThread compiled, the shader
-        // cache, and how frames reached the screen.
-        print_shader_times("presenter",kScopePresenter,p.display_ns);if(auto hwui=hwui_shader_report.load())hwui();
-        ShaderCache::get().finish();
-        auto& c=frame_counts();
-        std::fprintf(stderr,"ANDRODOS_GPU_FRAMES=shared=%llu readback=%llu fallback=%llu reads=capture:%llu,window:%llu,compose:%llu presenter_readbacks=%llu\n",
-            static_cast<unsigned long long>(c.shared.load()),static_cast<unsigned long long>(c.readback.load()),static_cast<unsigned long long>(c.fallback.load()),
-            static_cast<unsigned long long>(c.reads[kReadCapture].load()),static_cast<unsigned long long>(c.reads[kReadWindow].load()),
-            static_cast<unsigned long long>(c.reads[kReadCompose].load()),static_cast<unsigned long long>(c.presenter_readbacks.load()));
-        std::fflush(stderr);
-    }
+    if(p.thread && p.usable)report(p);
     p.thread=nullptr;
 }
