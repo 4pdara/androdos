@@ -164,7 +164,7 @@ approved this rule:
 
 - **A4 native gaps: sockets, readiness, record locks, signal delivery, ELF
   TLS, and the original libc.so as the default for apps with native code
-  (draft for merge; 9 December 2026; branch `ccr-c55602af-jrd5ji-native-gaps`,
+  (merged at 48ae0cb, fast forward, reviewer checked both hosts of run 48257646586; 9 December 2026; branch `ccr-c55602af-jrd5ji-native-gaps`,
   from main at ad3d86d, merged with main at a794dbc; final code commit
   70ff2e5: full gate 48257646586 (all nine probes, experiment on), probe
   48257650350, compiler 48257654365, both hosts; earlier: at 9369ae3 (before
