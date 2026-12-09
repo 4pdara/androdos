@@ -261,7 +261,7 @@ those runs this section read "implemented, not yet qualified on Windows".
   relative `ANDROID_DATA`/`ANDROID_ROOT` behind `Environment`'s directories,
   and the `USERPROFILE`/`LOCALAPPDATA`/`APPDATA`/`TEMP` variables the engine
   passes to the app process; closed by the next item.
-- **Host environment (2026-12-09, draft for merge).** The fixture's first
+- **Host environment (2026-12-09, merged at a0216a3).** The fixture's first
   run of `HostEnvProbe` on the old engine (run 48275594864) showed what an
   app could learn: `System.getenv()` held `USERPROFILE`, `APPDATA`,
   `LOCALAPPDATA`/`TEMP` (the AppContainer's folder under the user's

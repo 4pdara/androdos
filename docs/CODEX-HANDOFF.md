@@ -1,6 +1,6 @@
 # AndroDos — handoff to Codex
 
-## Host environment and goal item 7 — 9 December 2026 (draft for merge)
+## Host environment and goal item 7 — 9 December 2026 (merged at a0216a3, fast forward; the reviewer read both hosts' reports of run 48325115896, compiler 48314220335, libc probe 48314224591)
 
 Branch `ccr-c55602af-jrd5ji-hostenv` (from `ccr-c55602af-jrd5ji` at
 9bbb4e8; last code commit 33e613d). Evidence: `docs/validation/windows-host-environment-2026-12-09.json`.

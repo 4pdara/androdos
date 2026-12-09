@@ -307,7 +307,7 @@ system as libcore and the subset (`guest_system_mount.hpp`: the runtime
 directory as `/`, with `/system`, `/data`, `/storage/emulated/0` and the
 i18n/tzdata modules mounted over it; a name relative to the working
 directory `/`, an 8.3 short name or `..` never reaches another host
-directory, Windows ACLs decide inside; draft for merge, 9 December:
+directory, Windows ACLs decide inside; merged at a0216a3, 9 December:
 `readlink` of `/proc/self/fd/N` gives the open file's guest path, pipes,
 sockets and anonymous inodes as Linux names them, and `/proc/self/cwd` and
 `root` are `/`, so the original libc.so's `realpath` works; the libc's
@@ -594,7 +594,7 @@ glue as `ld-android.so` and call `androdos_bionic_init` with the host table
 `/system/bin/app_process64` so libc does not start GWP-ASan, as for an app
 process before the zygote decides, the app's environment: an Android 16
 app process's, the same table Java's `System.getenv` reads, from
-`guest_environment.cpp` (draft for merge, 9 December; it held only
+`guest_environment.cpp` (merged at a0216a3, 9 December; it held only
 `ANDROID_DATA`, `ANDROID_ROOT` and a short `PATH` before), 16 random bytes); it fills `libc_shared_globals`
 (auxv: AT_PAGESZ, AT_RANDOM, AT_SECURE 0, AT_UID/GID 10000, AT_PLATFORM,
 AT_EXECFN, no AT_SYSINFO_EHDR so time calls are system calls; the static TLS
