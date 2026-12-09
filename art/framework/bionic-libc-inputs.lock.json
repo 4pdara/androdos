@@ -26,9 +26,9 @@
       "bytes": 17640
     },
     "ld-android.so": {
-      "sha256": "a3b2ae155abc232ade209a5c7df1946c566e1004c3596098d65a024c0174f4a8",
+      "sha256": "85b2166ddf89c8d9f0289700d1746203f97ce6a21196e0eaf9a9925a2ded5070",
       "bytes": 15128,
-      "note": "the AndroDos loader glue (art/windows/bionic/androdos_ld.cpp), not AOSP code"
+      "note": "the AndroDos loader glue (art/windows/bionic/androdos_ld.cpp), not AOSP code; changed 9 December 2026 (native gaps): androdos_bionic_register_tls registers app libraries' ELF TLS as dynamic modules"
     }
   },
   "licenses": [
