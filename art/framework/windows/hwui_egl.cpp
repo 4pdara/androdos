@@ -110,7 +110,11 @@ Angle* ready() {
         EGLDisplay display=get_platform_display(kPlatformAngle,EGL_DEFAULT_DISPLAY,attributes.data());
         EGLint major=0,minor=0;
         if(display!=EGL_NO_DISPLAY && a.egl.initialize(display,&major,&minor)){a.display=display;a.warp=warp;}
-        else std::fprintf(stderr,"ANDRODOS_GPU_HWUI_EGL_ERROR=%s 0x%x\n",warp?"warp":"hardware",a.egl.getError());
+        else {
+            const EGLint error=a.egl.getError();
+            std::vector<intptr_t> named(attributes.begin(),attributes.begin()+(attributes.size()-5));  // without the debug and feature attributes
+            emit("ANDRODOS_GPU_HWUI_EGL_ERROR=%s 0x%x attributes=[%s] %s",warp?"warp":"hardware",static_cast<unsigned>(error),attribute_names(named).c_str(),angle_versions(a.egl).c_str());
+        }
     }
     if(a.display==EGL_NO_DISPLAY)return nullptr;
     a.adapter=adapter_of(a.egl,a.display);

@@ -19,6 +19,13 @@
 //   self-check-fail  the self-check's reference picture is altered so its
 //                    comparison fails; where no hardware adapter exists
 //                    (CI), WARP is the candidate so that the check runs;
+//   luid-candidate   where no hardware adapter exists (CI), the Microsoft
+//                    Basic Render Driver is the candidate by its LUID with
+//                    the hardware device type: the same display request as
+//                    an automatic hardware choice (the owner's Intel Iris Xe
+//                    path). The self-check runs unchanged; the process then
+//                    draws on the CPU whatever its outcome (a software
+//                    adapter is never used automatically);
 //   device-lost      HWUI's context and the presenter's are lost (ANGLE's
 //                    GL_CHROMIUM_lose_context) at HWUI's second swap.
 #pragma once
@@ -27,17 +34,34 @@
 #include <string>
 #include <vector>
 namespace androdos_gpu {
+// EGL_ANGLE_platform_angle, EGL_ANGLE_platform_angle_d3d and
+// EGL_ANGLE_platform_angle_d3d_luid: the values of ANGLE's
+// include/EGL/eglext_angle.h at the pinned commit (angle-inputs.lock.json);
+// scripts/framework-windows-tests.py compares them with the built ANGLE's
+// header. The hardware device type is 0x320A. Until the owner's run on an
+// Intel Iris Xe (2026-12-08) it was written 0x322A here: ANGLE's
+// eglGetPlatformDisplayEXT rejects that value (EGL_BAD_ATTRIBUTE, "Invalid
+// value for EGL_PLATFORM_ANGLE_DEVICE_TYPE_ANGLE attrib"), so no hardware
+// display ever opened. CI never asked for one (WARP is 0x320B).
+inline constexpr intptr_t kAnglePlatform=0x3202,kAnglePlatformType=0x3203,kAnglePlatformTypeD3D11=0x3208,
+    kAngleDeviceType=0x3209,kAngleDeviceTypeHardware=0x320A,kAngleDeviceTypeWarp=0x320B,
+    kAngleLuidHigh=0x34A0,kAngleLuidLow=0x34A1;
 enum class Device{Cpu,Hardware,Warp,DefaultAdapter};
 struct Choice {
     Device device=Device::Cpu;
     bool explicit_request=false;   // ANDRODOS_GPU=0|1|warp
-    bool test_candidate=false;     // WARP standing in for a hardware adapter (self-check-fail)
+    bool test_candidate=false;     // a software adapter standing in for a hardware one (tests)
+    std::string test;              // the ANDRODOS_GPU_TEST value behind a test candidate
+    // The adapter by its LUID (Hardware). has_luid is cleared when ANGLE's
+    // display opened only without it (its default hardware adapter), so that
+    // the presenter and HWUI ask for the display that worked.
     bool has_luid=false;LUID luid{};
+    std::string attempt;           // the display request that worked: luid, default-hardware, warp
     std::string adapter="none";    // description|vendor|device|feature level
     std::string skipped;           // adapters not eligible, and why
     std::string reason;
 };
-enum class TestFault{None,SelfCheckFail,DeviceLost};
+enum class TestFault{None,SelfCheckFail,DeviceLost,LuidCandidate};
 TestFault test_fault();
 // The candidate (reads the environment, enumerates DXGI adapters): Cpu when
 // none is eligible or CPU drawing was asked for, with the reason.
@@ -52,6 +76,13 @@ bool gpu_selected();               // hardware or WARP drawing in this process
 // D3D11, the adapter by LUID for Hardware; `warp` picks WARP for
 // DefaultAdapter's second attempt. Appended to out without EGL_NONE.
 void platform_attributes(const Choice&,bool warp,std::vector<intptr_t>& out);
+// The same request without a LUID: ANGLE's default hardware adapter (the
+// first that is not Microsoft's), the fallback when the LUID request fails.
+void default_hardware_attributes(std::vector<intptr_t>& out);
+// An attribute list by name, for diagnostics:
+// EGL_PLATFORM_ANGLE_TYPE_ANGLE=EGL_PLATFORM_ANGLE_TYPE_D3D11_ANGLE,...
+std::string attribute_names(const std::vector<intptr_t>& list);
+std::string luid_text(const LUID&);
 // Device loss (any thread): logged once with what reported it; true the first time.
 bool mark_lost(const char* source,const char* signal);
 // One diagnostic line written with a single write to stderr, so that lines

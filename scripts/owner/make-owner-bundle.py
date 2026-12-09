@@ -49,7 +49,7 @@ def main():
         require(wreport['official_apk_v2_verified'] and sha(wapk)==wreport['apk']['sha256'],'Changed signed WebView fixture APK')
         shutil.copy2(wapk,out/'apps/webview-fixture.apk')
     shutil.copy2(ROOT/'scripts/owner/owner-reboot-test.ps1',out/'owner-reboot-test.ps1')
-    require((out/'owner-reboot-test.ps1').read_bytes().startswith(b'\xef\xbb\xbf'),'The PowerShell script needs its UTF-8 byte-order mark (Windows PowerShell 5.1)')
+    require((out/'owner-reboot-test.ps1').read_bytes()[:6].startswith(b'\xef\xbb\xbf') and not (out/'owner-reboot-test.ps1').read_bytes()[3:6]==b'\xef\xbb\xbf','The PowerShell script needs exactly one UTF-8 byte-order mark (Windows PowerShell 5.1; a second one is read as a command)')
     shutil.copy2(ROOT/'docs/OWNER-PC-TEST.md',out/'OWNER-PC-TEST.md')
     if a.angle:
         # A5 milestone 3: the GPU path as the job tested it, and a real app.
@@ -65,7 +65,7 @@ def main():
         require(apk.is_file() and apk.stat().st_size==app['bytes'] and sha(apk)==app['sha256'],'The pinned APK of '+app['id']+' is missing or changed')
         shutil.copy2(apk,out/'apps'/apk.name)
         shutil.copy2(ROOT/'scripts/owner/owner-gpu-auto.ps1',out/'owner-gpu-auto.ps1')
-        require((out/'owner-gpu-auto.ps1').read_bytes().startswith(b'\xef\xbb\xbf'),'The PowerShell script needs its UTF-8 byte-order mark (Windows PowerShell 5.1)')
+        require((out/'owner-gpu-auto.ps1').read_bytes()[:6].startswith(b'\xef\xbb\xbf') and not (out/'owner-gpu-auto.ps1').read_bytes()[3:6]==b'\xef\xbb\xbf','The PowerShell script needs exactly one UTF-8 byte-order mark (Windows PowerShell 5.1; a second one is read as a command)')
     files=[{'file':f.relative_to(out).as_posix(),'bytes':f.stat().st_size,'sha256':sha(f)} for f in sorted(out.rglob('*')) if f.is_file()]
     (out/'bundle-manifest.json').write_text(json.dumps({'purpose':'AndroDos owner PC test bundle (not a release)','files':files},indent=2)+'\n')
     print(json.dumps({'bundle':str(out),'files':len(files),'megabytes':round(sum(f['bytes'] for f in files)/1048576,1)}))

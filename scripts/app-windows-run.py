@@ -168,11 +168,18 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode='cpu'
         tests.require_one_process_job(proof,name);record['webview_ok']=True
     except RuntimeError as error:
         record['webview_ok']=False;record['webview_error']=str(error)
-    record['passed']=bool(record['webview_ok'] and record['host_calls_ok'] and record['gpu']['passed'] and not record.get('error') and proc.returncode==0 and proof and proof.get('passed') is True and proof.get('app_ran_and_closed') is True
+    # Guest paths (art/framework/ACTIVITY-HOST.md): the paths the app sees
+    # for itself and every log line are free of the user's profile and the
+    # host data root.
+    try:
+        record['app_paths']=tests.require_guest_paths(stderr,name,tests.host_private_strings(root),app['id']);record['guest_paths_ok']=True
+    except RuntimeError as error:
+        record['guest_paths_ok']=False;record['guest_paths_error']=str(error)
+    record['passed']=bool(record['guest_paths_ok'] and record['webview_ok'] and record['host_calls_ok'] and record['gpu']['passed'] and not record.get('error') and proc.returncode==0 and proof and proof.get('passed') is True and proof.get('app_ran_and_closed') is True
         and (not image_expected or (proof.get('boot_image') is True and record['boot_image_used'] and record['jit']['passed']))
         and proof.get('appcontainer')==1 and proof.get('host_read')==-5 and record.get('colors',0)>2
         and proof.get('data_existing') is (number>1) and proof.get('profile_created') is (number==1 or bool(spec.get('restart'))))
-    print(json.dumps({'run':{k:record.get(k) for k in ['run','mode','restart','passed','exit','window_seconds','resources','boot_image_used','webview_ok']},'gpu':record['gpu'],
+    print(json.dumps({'run':{k:record.get(k) for k in ['run','mode','restart','passed','exit','window_seconds','resources','boot_image_used','webview_ok','guest_paths_ok','guest_paths_error']},'gpu':record['gpu'],
         'jit':{k:record['jit'].get(k) for k in ['passed','status','art','app_method_sample']}},ensure_ascii=False),flush=True)
     return record
 

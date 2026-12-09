@@ -619,7 +619,7 @@ jobs:
       matrix:
         os: [windows-2022, windows-2025]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ inputs.app_probe && 90 || 8 }}  # A5 M3: every real app also runs its GPU (WARP) pass; A7: the WebView runs
+    timeout-minutes: ${{ inputs.app_probe && 105 || 8 }}  # A5 M3: every real app also runs its GPU (WARP) pass; A7: the WebView runs; the owner's scripts run from the bundle
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -802,8 +802,15 @@ jobs:
         if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.app_probe
         run: python scripts/app-windows-run.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-app-results ${{ steps.webview-bridge.outcome == 'success' && '--webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge' || '' }} ${{ inputs.canvas_probe && '--angle artifacts/windows-angle' || '' }} ${{ inputs.bionic_libc_experiment && '--bionic-libc-experiment' || '' }}
       - name: Assemble the owner's PC test bundle from this qualified job (not a release)
-        if: success() && github.event_name == 'workflow_dispatch' && inputs.app_probe && matrix.os == 'windows-2022'
+        if: success() && github.event_name == 'workflow_dispatch' && inputs.app_probe
         run: python scripts/owner/make-owner-bundle.py --engine-dir build-engine/Release --runtime artifacts/windows-java-native/runtime --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --angle artifacts/windows-angle --apps-dir artifacts/windows-app-results --app net.gsantner.markor --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge --output artifacts/androdos-owner-test
+      # The owner's scripts never ran in CI before 2026-12-08, and the GPU script
+      # never found its window on the owner's PC. They run here from a copy of
+      # the bundle exactly as the owner runs them: Windows PowerShell 5.1,
+      # -ExecutionPolicy Bypass -File (scripts/owner/owner-scripts-ci.py).
+      - name: Run the owner's scripts from the bundle as the owner does (Windows PowerShell 5.1)
+        if: success() && github.event_name == 'workflow_dispatch' && inputs.app_probe
+        run: python scripts/owner/owner-scripts-ci.py --bundle artifacts/androdos-owner-test --output artifacts/owner-scripts
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: success() && github.event_name == 'workflow_dispatch' && inputs.app_probe && matrix.os == 'windows-2022'
         with:
@@ -841,4 +848,5 @@ jobs:
             artifacts/fault-platform-stderr.log
             artifacts/windows-dex-results
             artifacts/dex-engine-results
+            artifacts/owner-scripts
           if-no-files-found: error

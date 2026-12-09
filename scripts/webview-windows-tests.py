@@ -233,7 +233,7 @@ def check_pixels(bmp, gx, gy):
 
 def run_fixture(name, engine, runtime, apk, framework, root, out, ui, screen, internet=False, test=None, interact=True):
     """One run-app process of the fixture over its persistent profile and data."""
-    files = root / APP_ID / 'first/app/files'
+    files = root / APP_ID / 'first/user/0' / APP_ID / 'files'  # /data/user/0/<id> in the app
     for stale in ['webview.txt', 'done.txt', 'geometry.txt']:
         (files / stale).unlink(missing_ok=True)
     env = dict(os.environ)
@@ -543,7 +543,7 @@ def main():
         if len(sids) != 1:
             failures.append('the app SID changed between runs: %r' % sids)
         # The user data folder is under the app's data and carries only its ACL.
-        data = root / APP_ID / 'first/app/app_webview'
+        data = root / APP_ID / 'first/user/0' / APP_ID / 'app_webview'
         result['user_data_folder'] = {'exists': data.is_dir(), 'ebwebview': (data / 'EBWebView').is_dir(),
                                       'acl': subprocess.run(['icacls', str(data)], capture_output=True, text=True).stdout.strip().splitlines()[:6]}
         if not result['user_data_folder']['ebwebview']:

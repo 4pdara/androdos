@@ -79,6 +79,32 @@ def main():
             ('#include <android-base/file.h>', '#include <android-base/file.h>\n#include <android-base/utf8.h>', 1),
             ('  fd_ = TEMP_FAILURE_RETRY(open(path.c_str(), flags, mode));',
              '#ifdef _WIN32\n  fd_ = TEMP_FAILURE_RETRY(android::base::utf8::open(path.c_str(), flags | O_BINARY, mode));\n#else\n  fd_ = TEMP_FAILURE_RETRY(open(path.c_str(), flags, mode));\n#endif', 1)])
+        # Guest names (/system, /data, /storage/emulated/0) resolve through the
+        # app's guest mounts (art/windows/java/guest_system_mount.hpp) wherever
+        # libbase opens a file by name: ART's dex and oat files (FdFile above),
+        # libziparchive's archives (ApkAssets, class loaders) and libbase's own
+        # file helpers. The app's APK and data directories are guest paths
+        # (/data/app/<id>/base.apk, /data/user/0/<id>), never host paths that
+        # name the Windows user (art/framework/ACTIVITY-HOST.md "Guest paths").
+        # A Windows alias of a mount name is refused; any other name is unchanged.
+        mount_header = (repo / 'art/windows/java/guest_system_mount.hpp').as_posix()
+        patch('system/libbase/utf8.cpp', [
+            ('#include "android-base/logging.h"\n',
+             '#include "android-base/logging.h"\n#include "' + mount_header + '"\n', 1),
+            ('bool UTF8PathToWindowsLongPath(const char* utf8, std::wstring* utf16) {\n  if (!UTF8ToWide(utf8, utf16)) {\n    return false;\n  }\n',
+             'bool UTF8PathToWindowsLongPath(const char* utf8, std::wstring* utf16) {\n  if (!UTF8ToWide(utf8, utf16)) {\n    return false;\n  }\n'
+             '  // AndroDos: a guest name resolves through the guest mounts first.\n'
+             '  if (!utf16->empty() && (utf16->front() == L\'/\' || utf16->front() == L\'\\\\\')) {\n'
+             '    try {\n'
+             '      if (adr_system_mount::translate(*utf16) == ERROR_INVALID_NAME) {\n'
+             '        errno = EINVAL;\n'
+             '        return false;\n'
+             '      }\n'
+             '    } catch (const std::exception&) {\n'
+             '      errno = EINVAL;\n'
+             '      return false;\n'
+             '    }\n'
+             '  }\n', 1)])
         # The foundation object must be compiled from the cache adaptation;
         # patching the source later in the VM layer would retain the old object.
         cache_patch = repo / 'art/windows/dex/file-cache.patch'

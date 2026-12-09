@@ -77,14 +77,19 @@ inline std::optional<std::wstring> to_host(std::wstring_view path,std::wstring_v
     if(value.kind!=Mapping::mapped)return {};
     return std::move(value.path);
 }
-inline std::optional<std::wstring> to_guest(std::wstring_view canonical_host,std::wstring_view canonical_system_directory) {
+// A host path at or below `canonical_directory`, named below the guest
+// mount `guest` ("/system", "/data", "/storage/emulated/0").
+inline std::optional<std::wstring> to_guest_named(std::wstring_view canonical_host,std::wstring_view canonical_directory,std::wstring_view guest) {
     // Callers supply paths in the same canonical Windows handle namespace.
     // No case folding, drive aliases or string-prefix identity is invented.
-    auto root=checked_root(canonical_system_directory);
+    auto root=checked_root(canonical_directory);
     if(canonical_host.size()<root.size() || canonical_host.substr(0,root.size())!=root ||
        (canonical_host.size()>root.size() && !separator(canonical_host[root.size()])))return {};
-    std::wstring result=L"/system";result+=canonical_host.substr(root.size());
+    std::wstring result(guest);result+=canonical_host.substr(root.size());
     for(auto& c:result)if(c==L'\\')c=L'/';
     return result;
+}
+inline std::optional<std::wstring> to_guest(std::wstring_view canonical_host,std::wstring_view canonical_system_directory) {
+    return to_guest_named(canonical_host,canonical_system_directory,L"/system");
 }
 }

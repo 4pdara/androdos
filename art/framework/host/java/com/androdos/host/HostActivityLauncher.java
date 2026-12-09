@@ -283,7 +283,10 @@ public final class HostActivityLauncher {
             // installd's part: the app's private data directory exists before
             // the app starts; vold's: the emulated storage behind
             // /storage/emulated/0 (ANDROID_DATA/media/0, the app's own).
-            File media = new File(new File(dataDirectory).getParentFile(), "media/0");
+            // With guest paths (the product run: /data/user/0/<id>) the storage
+            // is /data/media/0, as on a device.
+            File media = dataDirectory.startsWith("/data/") ? new File("/data/media/0")
+                    : new File(new File(dataDirectory).getParentFile(), "media/0");
             for (File directory : new File[] {new File(dataDirectory), media.getParentFile(), media}) {
                 try {
                     android.system.Os.mkdir(directory.getPath(), 0700);
@@ -1555,6 +1558,45 @@ public final class HostActivityLauncher {
         }
     }
 
+    private static boolean pathsReported;
+    /**
+     * The paths the app sees for itself (art/framework/ACTIVITY-HOST.md "Guest
+     * paths"), once per product run: its ApplicationInfo directories and its
+     * context's directories, absolute and canonical. The product run requires
+     * them to be guest paths that name neither the Windows user nor the host
+     * data root (scripts/framework-windows-tests.py, app-windows-run.py).
+     */
+    private static void reportPaths(Activity a) {
+        synchronized (LOCK) {
+            if (pathsReported || !interactive) {
+                return;
+            }
+            pathsReported = true;
+        }
+        StringBuilder line = new StringBuilder("ANDRODOS_APP_PATHS");
+        android.content.pm.ApplicationInfo info = a.getApplicationInfo();
+        String[][] values = {{"sourceDir", info.sourceDir}, {"publicSourceDir", info.publicSourceDir},
+                {"dataDir", info.dataDir}, {"nativeLibraryDir", info.nativeLibraryDir}};
+        for (String[] value : values) {
+            line.append(' ').append(value[0]).append('=').append(value[1]);
+        }
+        java.io.File[] directories = {a.getFilesDir(), a.getCacheDir(), a.getCodeCacheDir(), a.getDataDir()};
+        String[] names = {"filesDir", "cacheDir", "codeCacheDir", "contextDataDir"};
+        for (int i = 0; i < directories.length; i++) {
+            java.io.File directory = directories[i];
+            line.append(' ').append(names[i]).append('=').append(directory == null ? "null" : directory.getAbsolutePath());
+            String canonical;
+            try {
+                canonical = directory == null ? "null" : directory.getCanonicalPath();
+            } catch (java.io.IOException e) {
+                canonical = "error";
+            }
+            line.append(' ').append(names[i]).append("Canonical=").append(canonical);
+        }
+        System.err.println(line);
+        System.err.flush();
+    }
+
     /** Records the original Activity callbacks as the original Application dispatches them. */
     private static final class Recorder implements Application.ActivityLifecycleCallbacks {
         private static void add(String name, Activity a) {
@@ -1579,6 +1621,7 @@ public final class HostActivityLauncher {
                 contextFacts.clear();
                 contextFacts.addAll(facts);
             }
+            reportPaths(a);
         }
         @Override public void onActivityStarted(Activity a) { add("onStart", a); }
         @Override public void onActivityResumed(Activity a) {

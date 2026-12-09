@@ -66,4 +66,9 @@ int art_java_test(const std::wstring& runtime, const std::wstring& apk, const st
 int run_app(const std::wstring& runtime, const std::wstring& apk, const std::wstring& framework,
             const std::string& framework_sha256, const std::wstring& data_root, const std::wstring& app_id,
             bool internet = false);
+// gpu-diagnose RUNTIME: adapters, Direct3D 11 and ANGLE displays outside and
+// inside an AppContainer, as one JSON object (gpu_diagnose.cpp).
+int gpu_diagnose(const std::wstring& runtime);
+int gpu_diagnose_child(int argc, wchar_t** argv);
+std::string gpu_diagnose_probe(const std::wstring& angle_directory);
 }

@@ -56,14 +56,26 @@ void draw_scene(SkCanvas* canvas) {
 std::string self_check(Choice& choice) {
     if(!AndroDosResourceIsContained())return "not-contained";
     Egl egl;if(!load_egl(egl))return "angle-load-failed";
-    bool warp=false;EGLDisplay display=open_display(egl,choice,warp);
+    bool warp=false;DisplayAttempt used;EGLDisplay display=open_display(egl,choice,warp,&used,true);
     if(display==EGL_NO_DISPLAY)return "egl-initialize-failed";
-    if(choice.device==Device::DefaultAdapter)choice.device=warp?Device::Warp:Device::Hardware;
+    choice.attempt=used.name;
+    // The presenter and HWUI open the same display as this check: without
+    // the LUID when only ANGLE's default hardware adapter opened.
+    if(choice.device==Device::Hardware && !used.luid)choice.has_luid=false;
     std::fprintf(stderr,"ANDRODOS_GPU_EGL=%s|%s|%s\n",warp?"d3d11-warp":"d3d11-hardware",text(egl.queryString(display,EGL_VENDOR)),text(egl.queryString(display,EGL_VERSION)));
+    DXGI_ADAPTER_DESC desc{};unsigned level=0;const bool described=adapter_desc(egl,display,desc,level);
     const auto adapter=adapter_of(egl,display);
     if(!adapter.empty()) {
         std::fprintf(stderr,"ANDRODOS_GPU_ADAPTER=%s\n",adapter.c_str());
         choice.adapter=adapter+(choice.test_candidate?" (test candidate)":"");
+    }
+    if(choice.device==Device::DefaultAdapter)choice.device=warp || (described && desc.VendorId==0x1414)?Device::Warp:Device::Hardware;
+    // Which request opened a hardware display, and whether ANGLE's adapter is
+    // the one the selection chose (by LUID).
+    if(choice.device==Device::Hardware) {
+        const bool chosen=choice.luid.HighPart!=0 || choice.luid.LowPart!=0;
+        emit("ANDRODOS_GPU_DISPLAY=attempt=%s luid=%s luid_match=%d",used.name,chosen?luid_text(choice.luid).c_str():"none",
+            chosen && described && desc.AdapterLuid.HighPart==choice.luid.HighPart && desc.AdapterLuid.LowPart==choice.luid.LowPart?1:0);
     }
     EGLSurface surface=EGL_NO_SURFACE;EGLContext context=EGL_NO_CONTEXT;
     auto release=[&](const std::string& failure) {
@@ -73,6 +85,10 @@ std::string self_check(Choice& choice) {
         egl.terminate(display);egl.releaseThread();
         return failure;
     };
+    // An automatic choice never draws on Microsoft's software or virtual
+    // adapters (the deny list), also not when ANGLE's default hardware
+    // request (no LUID) fell back to one.
+    if(choice.device==Device::Hardware && !choice.test_candidate && (!described || desc.VendorId==0x1414))return release("display-not-on-the-chosen-hardware");
     const EGLint config_attributes[]={EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_ALPHA_SIZE,8,EGL_STENCIL_SIZE,8,
         EGL_SURFACE_TYPE,EGL_PBUFFER_BIT|EGL_WINDOW_BIT,EGL_RENDERABLE_TYPE,EGL_OPENGL_ES3_BIT,EGL_NONE};
     EGLConfig config=nullptr;EGLint configs=0;
@@ -160,6 +176,13 @@ bool AndroDosCheckGpu() {
     Choice choice=candidate();
     if(choice.device==Device::Cpu){commit(choice);return true;}
     const auto failure=self_check(choice);
+    if(choice.test_candidate && choice.test=="luid-candidate") {
+        // Test only: the hardware display request by LUID on the Basic Render
+        // Driver opened and was self-checked; a software adapter is never
+        // used automatically, so the process draws on the CPU either way.
+        choice.device=Device::Cpu;choice.reason=failure.empty()?"luid-candidate-checked":failure;commit(choice);
+        return true;
+    }
     if(failure.empty()) {
         if(!choice.explicit_request)choice.reason="self-check-passed";
         std::fputs("ANDRODOS_FRAMEWORK_GPU=ANGLE-EGL-D3D11-pbuffer-Skia-Ganesh-GL-pixels-match-CPU\n",stderr);std::fflush(stderr);

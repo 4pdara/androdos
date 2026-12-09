@@ -23,9 +23,6 @@
 
 namespace androdos_gpu {
 namespace {
-// EGL_ANGLE_platform_angle(_d3d), EGL_ANGLE_platform_angle_d3d_luid (ANGLE's eglext_angle.h).
-constexpr intptr_t kPlatformAngleType=0x3203,kPlatformAngleTypeD3D11=0x3208,kPlatformAngleDeviceType=0x3209,
-    kDeviceTypeHardware=0x322A,kDeviceTypeWarp=0x320B,kLuidHigh=0x34A0,kLuidLow=0x34A1;
 // {770aae78-f26f-4dba-a829-253c83d1b387}
 constexpr GUID kIidDxgiFactory1={0x770aae78,0xf26f,0x4dba,{0xa8,0x29,0x25,0x3c,0x83,0xd1,0xb3,0x87}};
 // Adapters never chosen automatically (vendor, device or 0 for every device).
@@ -52,6 +49,7 @@ TestFault test_fault() {
     const auto value=variable("ANDRODOS_GPU_TEST");
     if(value=="self-check-fail")return TestFault::SelfCheckFail;
     if(value=="device-lost")return TestFault::DeviceLost;
+    if(value=="luid-candidate")return TestFault::LuidCandidate;
     return TestFault::None;
 }
 
@@ -63,6 +61,7 @@ Choice candidate() {
     if(!mode.empty() && mode!="auto"){c.reason="unknown-switch";return c;}  // the engine forwards no other value
     HMODULE dxgi=LoadLibraryExW(L"dxgi.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
     HMODULE d3d11=LoadLibraryExW(L"d3d11.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if(!dxgi || !d3d11)emit("ANDRODOS_GPU_LOAD_ERROR=%s %lu",!dxgi?"dxgi":"d3d11",GetLastError());
     using CreateFactory=HRESULT (WINAPI*)(const GUID&,void**);
     auto create_factory=dxgi?reinterpret_cast<CreateFactory>(GetProcAddress(dxgi,"CreateDXGIFactory1")):nullptr;
     auto create_device=d3d11?reinterpret_cast<PFN_D3D11_CREATE_DEVICE>(GetProcAddress(d3d11,"D3D11CreateDevice")):nullptr;
@@ -70,6 +69,8 @@ Choice candidate() {
     if(!create_factory || !create_device || FAILED(create_factory(kIidDxgiFactory1,reinterpret_cast<void**>(&factory))) || !factory) {
         c.reason="no-direct3d11";return c;
     }
+    // Tests only (luid-candidate): the Basic Render Driver's LUID.
+    bool basic_render=false;LUID basic_render_luid{};std::string basic_render_name;
     for(UINT index=0;index<64;++index) {
         IDXGIAdapter1* adapter=nullptr;
         if(factory->EnumAdapters1(index,&adapter)!=S_OK || !adapter)break;
@@ -78,15 +79,18 @@ Choice candidate() {
         else if(desc.Flags&DXGI_ADAPTER_FLAG_SOFTWARE)why="software";
         else if(desc.Flags&DXGI_ADAPTER_FLAG_REMOTE)why="remote";
         else for(const auto& denied:kDenied)if(desc.VendorId==denied.vendor && (!denied.device || desc.DeviceId==denied.device)){why=denied.why;break;}
+        if(!basic_render && desc.VendorId==0x1414 && desc.DeviceId==0x008c){basic_render=true;basic_render_luid=desc.AdapterLuid;basic_render_name=describe(desc,0);}
         if(why.empty() && c.device==Device::Cpu) {
             // Feature level 11_0 or higher on this adapter (a device of its own,
-            // released at once; ANGLE makes the one it draws with).
+            // released at once; ANGLE makes the one it draws with). This runs
+            // inside the AppContainer, as ANGLE's device creation does.
             const D3D_FEATURE_LEVEL levels[]={D3D_FEATURE_LEVEL_11_1,D3D_FEATURE_LEVEL_11_0};
             D3D_FEATURE_LEVEL got{};ID3D11Device* device=nullptr;
             HRESULT result=create_device(adapter,D3D_DRIVER_TYPE_UNKNOWN,nullptr,0,levels,2,D3D11_SDK_VERSION,&device,&got,nullptr);
             if(result==E_INVALIDARG)result=create_device(adapter,D3D_DRIVER_TYPE_UNKNOWN,nullptr,0,levels+1,1,D3D11_SDK_VERSION,&device,&got,nullptr);
-            if(FAILED(result) || !device)why="feature-level-below-11_0";
-            else{level=static_cast<unsigned>(got);if(got<D3D_FEATURE_LEVEL_11_0)why="feature-level-below-11_0";}
+            if(FAILED(result) || !device) {
+                char failed[48]{};std::snprintf(failed,sizeof(failed),"d3d11-device-failed-0x%08lx",static_cast<unsigned long>(result));why=failed;
+            } else{level=static_cast<unsigned>(got);if(got<D3D_FEATURE_LEVEL_11_0)why="feature-level-below-11_0";}
             if(device)device->Release();
         }
         if(why.empty() && c.device==Device::Cpu) {
@@ -100,9 +104,16 @@ Choice candidate() {
     factory->Release();
     if(c.device==Device::Cpu) {
         c.reason=c.skipped.empty()?"no-adapter":"no-hardware-adapter";
-        // Test only: where no hardware adapter exists (hosted CI), WARP stands
-        // in as the candidate so that the self-check (made to fail) runs.
-        if(test_fault()==TestFault::SelfCheckFail){c.device=Device::Warp;c.test_candidate=true;c.reason.clear();}
+        // Tests only: where no hardware adapter exists (hosted CI), a software
+        // adapter stands in as the candidate so that the self-check runs:
+        // WARP to be failed (self-check-fail), or the Basic Render Driver by
+        // its LUID with the hardware device type (luid-candidate).
+        const auto fault=test_fault();
+        if(fault==TestFault::SelfCheckFail){c.device=Device::Warp;c.test_candidate=true;c.test="self-check-fail";c.reason.clear();}
+        if(fault==TestFault::LuidCandidate && basic_render) {
+            c.device=Device::Hardware;c.test_candidate=true;c.test="luid-candidate";c.has_luid=true;c.luid=basic_render_luid;
+            c.adapter=basic_render_name;c.reason.clear();
+        }
     }
     return c;
 }
@@ -113,7 +124,7 @@ void commit(const Choice& choice) {
     committed=choice;is_committed.store(true);
     const char* kind=choice.device==Device::Warp?"warp":choice.device==Device::Cpu?(choice.explicit_request && choice.reason!="forced-cpu"?"none":"cpu"):"hardware";
     std::string line="ANDRODOS_GPU_SELECT=";line+=kind;line+=" reason=";line+=choice.reason.empty()?"unspecified":choice.reason;
-    if(choice.test_candidate)line+=" test=self-check-fail";
+    if(choice.test_candidate){line+=" test=";line+=choice.test;}
     if(!choice.skipped.empty()){line+=" skipped=[";line+=choice.skipped;line+="]";}
     line+=" adapter=";line+=choice.adapter;line+="\n";
     emit("%s",line.c_str());
@@ -128,9 +139,43 @@ bool gpu_selected() {
 }
 void platform_attributes(const Choice& choice,bool warp,std::vector<intptr_t>& out) {
     const bool use_warp=warp || choice.device==Device::Warp;
-    out.insert(out.end(),{kPlatformAngleType,kPlatformAngleTypeD3D11,kPlatformAngleDeviceType,use_warp?kDeviceTypeWarp:kDeviceTypeHardware});
+    out.insert(out.end(),{kAnglePlatformType,kAnglePlatformTypeD3D11,kAngleDeviceType,use_warp?kAngleDeviceTypeWarp:kAngleDeviceTypeHardware});
+    // The LUID as ANGLE compares it (Renderer11::initializeDXGIAdapter):
+    // HighPart as a signed long, LowPart as an unsigned long. Through
+    // eglGetPlatformDisplayEXT each value travels as an EGLint and is widened
+    // with its sign; ANGLE narrows it back to 32 bits, so every LUID survives.
     if(!use_warp && choice.device==Device::Hardware && choice.has_luid)
-        out.insert(out.end(),{kLuidHigh,static_cast<intptr_t>(choice.luid.HighPart),kLuidLow,static_cast<intptr_t>(choice.luid.LowPart)});
+        out.insert(out.end(),{kAngleLuidHigh,static_cast<intptr_t>(choice.luid.HighPart),kAngleLuidLow,static_cast<intptr_t>(choice.luid.LowPart)});
+}
+void default_hardware_attributes(std::vector<intptr_t>& out) {
+    out.insert(out.end(),{kAnglePlatformType,kAnglePlatformTypeD3D11,kAngleDeviceType,kAngleDeviceTypeHardware});
+}
+std::string attribute_names(const std::vector<intptr_t>& list) {
+    auto name=[](intptr_t value)->std::string {
+        switch(value) {
+            case kAnglePlatformType:return "EGL_PLATFORM_ANGLE_TYPE_ANGLE";
+            case kAnglePlatformTypeD3D11:return "EGL_PLATFORM_ANGLE_TYPE_D3D11_ANGLE";
+            case kAngleDeviceType:return "EGL_PLATFORM_ANGLE_DEVICE_TYPE_ANGLE";
+            case kAngleDeviceTypeHardware:return "EGL_PLATFORM_ANGLE_DEVICE_TYPE_HARDWARE_ANGLE";
+            case kAngleDeviceTypeWarp:return "EGL_PLATFORM_ANGLE_DEVICE_TYPE_D3D_WARP_ANGLE";
+            case kAngleLuidHigh:return "EGL_PLATFORM_ANGLE_D3D_LUID_HIGH_ANGLE";
+            case kAngleLuidLow:return "EGL_PLATFORM_ANGLE_D3D_LUID_LOW_ANGLE";
+            default:{char hex[24]{};std::snprintf(hex,sizeof(hex),"0x%llx",static_cast<unsigned long long>(value));return hex;}
+        }
+    };
+    std::string text;
+    for(size_t i=0;i+1<list.size();i+=2) {
+        if(!text.empty())text+=',';
+        text+=name(list[i]);text+='=';
+        if(list[i]==kAngleLuidHigh || list[i]==kAngleLuidLow) {
+            char hex[24]{};std::snprintf(hex,sizeof(hex),"0x%08lx",static_cast<unsigned long>(list[i+1]&0xffffffff));text+=hex;
+        } else text+=name(list[i+1]);
+    }
+    return text;
+}
+std::string luid_text(const LUID& luid) {
+    char text[32]{};std::snprintf(text,sizeof(text),"0x%08lx:0x%08lx",static_cast<unsigned long>(luid.HighPart),static_cast<unsigned long>(luid.LowPart));
+    return text;
 }
 void emit(const char* format,...) {
     char line[1024];

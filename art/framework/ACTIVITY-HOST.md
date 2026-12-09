@@ -161,7 +161,8 @@ AndroDos.Engine.exe run-app RUNTIME APK FRAMEWORK.jar FRAMEWORK_SHA256 DATA_ROOT
   is the same in every run, after a Windows restart, and even if the profile
   registration is deleted and created again.
 - **Data.** `DATA_ROOT/<APP_ID>/first` is the app's data directory
-  (`ANDROID_DATA`; the app's `dataDir` is `first/app`). It is created once and
+  (`ANDROID_DATA`; the app's `dataDir` is `/data/user/0/<APP_ID>`, kept in
+  `first/user/0/<APP_ID>`; see "Guest paths"). It is created once and
   writable only by the user and the app's SID. Files, SharedPreferences and
   SQLite databases there survive the app's exit, later runs and restarts.
 - **Runtime.** The ART runtime, `framework.jar`, the host services and the APK
@@ -231,6 +232,36 @@ those runs this section read "implemented, not yet qualified on Windows".
 - **`/data`.** It is a guest mount like `/system`, mapped to `ANDROID_DATA`
   with the same lexical rules. `Os.statvfs` reads the file system of a path
   from its handle. SQLite needs both (`StatFs("/data")`).
+- **Guest paths (2026-12-08).** Until then the app's `sourceDir` was
+  `app.apk` and its `dataDir` `../first/app`, relative to the runtime
+  directory, so every absolute form (`PackageParser`'s archive path,
+  `getFilesDir().getAbsolutePath()`, `getCanonicalPath()`) was the host path,
+  with the Windows user's name in it (Markor's log on the owner's PC showed
+  it). Now the app sees only guest paths: `sourceDir` and `publicSourceDir`
+  are `/data/app/<APP_ID>/base.apk` (the engine hard-links the staged APK to
+  `first/app/<APP_ID>/base.apk`, read-only for the app), `dataDir` is
+  `/data/user/0/<APP_ID>` and `nativeLibraryDir` `/data/user/0/<APP_ID>/lib`;
+  the shared storage stays `/storage/emulated/0` (`/data/media/0`). The
+  engine passes the checked app id as `ANDRODOS_APP_ID`. Data an earlier
+  engine kept in `first/app` moves to `first/user/0/<APP_ID>` on the next run
+  (`ANDRODOS_APP_DATA_MOVED`). Every layer that opens a file by name resolves
+  the guest mounts: libcore's natives (before), libbase's
+  `UTF8PathToWindowsLongPath` (ART's dex and oat files, libziparchive for
+  `ApkAssets` and class loaders; `scripts/art-dex-windows-build.py`), SQLite
+  (a VFS over Windows' that translates in `xFullPathname`,
+  `sqlite_runtime.cpp`), app native code and its loader (before); and a
+  canonical path below `ANDROID_DATA` is named back as `/data/...` or
+  `/storage/emulated/0/...` (`guest_system_mount.hpp` `restore`). Each product
+  run prints `ANDRODOS_APP_PATHS` once (ApplicationInfo's directories and the
+  context's files, cache, code cache and data directories, absolute and
+  canonical); CI requires exactly the guest paths, for the fixture and every
+  real app on both hosts, and no stderr line with the user's name, profile
+  or the host data root in any spelling (long, 8.3, with or without the
+  drive). Still host-shaped: `user.dir` (the runtime directory), the
+  relative `ANDROID_DATA`/`ANDROID_ROOT` behind `Environment`'s directories,
+  and the `USERPROFILE`/`LOCALAPPDATA`/`APPDATA`/`TEMP` variables the engine
+  passes to the app process; an app that reads those can still learn the
+  account name.
 - **Conscrypt.** `libjavacrypto.so` is built from the pinned original
   BoringSSL and Conscrypt JNI (`conscrypt-inputs.lock.json`,
   `scripts/conscrypt-windows-build.py`, `windows-conscrypt-jni.patch`). All
