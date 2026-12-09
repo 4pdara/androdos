@@ -1250,7 +1250,7 @@ def main():
             env=dict(os.environ,ANDRODOS_GPU='warp',ANDRODOS_GPU_TEST='concurrent-contexts')
             proc=subprocess.run(args,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=240,env=env)
             (out/'gpu-concurrency.stderr.log').write_text(proc.stderr,encoding='utf-8');(out/'gpu-concurrency.stdout.log').write_text(proc.stdout,encoding='utf-8')
-            lines=[l for l in proc.stderr.splitlines() if l.startswith(('ANDRODOS_GPU_SELECT','ANDRODOS_GPU_CONCURRENT','ANDRODOS_FRAMEWORK_GPU','ANDRODOS_ENGINE_FAULT','ANDRODOS_ART_CRASH'))]
+            lines=[l for l in proc.stderr.splitlines() if l.startswith(('ANDRODOS_GPU_SELECT','ANDRODOS_GPU_CONCURRENT_','ANDRODOS_GPU_CONCURRENCY=','ANDRODOS_FRAMEWORK_GPU','ANDRODOS_ENGINE_FAULT','ANDRODOS_ART_CRASH'))]
             module,symbols=crash_symbols(a.symbols)
             concurrency={'exit':proc.returncode,'lines':lines,'crash':module.crash_report(proc.stderr,symbols)}
             contexts=[l for l in lines if l.startswith('ANDRODOS_GPU_CONCURRENT_CONTEXT=')]
