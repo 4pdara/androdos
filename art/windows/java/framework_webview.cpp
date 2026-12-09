@@ -185,8 +185,8 @@ jint load_with_relro_file(JNIEnv* env,jclass,jstring lib,jstring relro,jobject l
         const std::string directory=search.substr(at,end-at);at=end+1;
         if(directory.empty() || directory[0]!='/')continue;
         std::wstring path=widen(directory+"/"+name);
-        const auto before=path;
-        if(adr_system_mount::translate(path)!=ERROR_SUCCESS || path==before)continue;
+        bool mounted=false;
+        if(adr_system_mount::translate(path,&mounted)!=ERROR_SUCCESS || !mounted)continue;
         const DWORD attributes=GetFileAttributesW(path.c_str());
         if(attributes==INVALID_FILE_ATTRIBUTES || (attributes&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT)))continue;
         module=LoadLibraryExW(path.c_str(),nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);

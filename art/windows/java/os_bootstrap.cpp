@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 #include "windows_path.hpp"
+#include "guest_environment.hpp"
 #include <nativehelper/ScopedPrimitiveArray.h>
 #include "ScopedBytes.h"
 #include <algorithm>
@@ -241,57 +242,79 @@ constexpr jint kApplicationUid=10000;
 jint Linux_nativeGetuid() {return kApplicationUid;}
 jint Linux_nativeGettid() {return static_cast<jint>(GetCurrentThreadId());}
 jint Linux_nativeGetpid() {return static_cast<jint>(GetCurrentProcessId());}
-jobject Linux_getpwuid(JNIEnv* env,jobject,jint) {
-    unsupported(env,"Windows has no POSIX passwd/UID service in this profile");return nullptr;
+// The app's passwd entry, as bionic's getpwuid gives it for an app id
+// (grp_pwd.cpp, app_id_to_passwd): user 0's u0_a<n>, home /data, shell
+// /bin/sh. No Windows account name reaches the app (user.name).
+jobject Linux_getpwuid(JNIEnv* env,jobject,jint uid) {
+    if(uid!=kApplicationUid){adr_java::errno_exception(env,"getpwuid",kENOENT);return nullptr;}
+    auto type=env->FindClass("android/system/StructPasswd");if(!type)return nullptr;
+    auto constructor=env->GetMethodID(type,"<init>","(Ljava/lang/String;IILjava/lang/String;Ljava/lang/String;)V");
+    if(!constructor)return nullptr;
+    char name[32]{};std::snprintf(name,sizeof(name),"u0_a%d",static_cast<int>(kApplicationUid-10000));
+    jstring values[]={env->NewStringUTF(name),env->NewStringUTF("/data"),env->NewStringUTF("/bin/sh")};
+    if(env->ExceptionCheck())return nullptr;
+    auto result=env->NewObject(type,constructor,values[0],kApplicationUid,kApplicationUid,values[1],values[2]);
+    for(auto value:values)env->DeleteLocalRef(value);env->DeleteLocalRef(type);return result;
+}
+// UTF-8 to and from Java strings, for the app's environment.
+bool utf8(JNIEnv* env,jstring value,std::string& result) {
+    const auto* data=env->GetStringChars(value,nullptr);if(!data)return false;
+    const std::wstring wide(reinterpret_cast<const wchar_t*>(data),env->GetStringLength(value));env->ReleaseStringChars(value,data);
+    if(wide.empty()){result.clear();return true;}
+    const int bytes=WideCharToMultiByte(CP_UTF8,0,wide.data(),static_cast<int>(wide.size()),nullptr,0,nullptr,nullptr);
+    if(bytes<=0){jniThrowException(env,"java/lang/IllegalArgumentException","Invalid environment text");return false;}
+    result.assign(static_cast<size_t>(bytes),'\0');
+    WideCharToMultiByte(CP_UTF8,0,wide.data(),static_cast<int>(wide.size()),result.data(),bytes,nullptr,nullptr);
+    return true;
+}
+jstring java_string(JNIEnv* env,const char* text) {
+    const int count=MultiByteToWideChar(CP_UTF8,0,text,-1,nullptr,0);
+    if(count<=1)return env->NewString(nullptr,0);
+    std::vector<wchar_t> wide(static_cast<size_t>(count));MultiByteToWideChar(CP_UTF8,0,text,-1,wide.data(),count);
+    return env->NewString(reinterpret_cast<const jchar*>(wide.data()),static_cast<jsize>(count-1));
+}
+// getenv, setenv and unsetenv act on the app's environment
+// (guest_environment.hpp: an Android app process's, kept by the VM module),
+// never on this process's Windows environment block, which holds the
+// engine's host values. As POSIX: EINVAL for an empty name or one with '=',
+// and an existing value is kept when overwrite is false.
+bool environment_name(JNIEnv* env,jstring name,std::string& key) {
+    if(!name){jniThrowNullPointerException(env,"environment name");return false;}
+    if(!utf8(env,name,key))return false;
+    if(key.find('\0')!=std::string::npos){jniThrowException(env,"java/lang/IllegalArgumentException","Invalid environment name");return false;}
+    return true;
 }
 jstring Linux_getenv(JNIEnv* env,jobject,jstring name) {
-    if(!name){jniThrowNullPointerException(env,"environment name");return nullptr;}
-    const auto length=env->GetStringLength(name);
-    const auto* data=env->GetStringChars(name,nullptr);
-    if(!data)return nullptr;
-    std::wstring key(reinterpret_cast<const wchar_t*>(data),length);env->ReleaseStringChars(name,data);
-    if(key.empty() || key.find(L'\0')!=std::wstring::npos || key.find(L'=')!=std::wstring::npos) {
-        jniThrowException(env,"java/lang/IllegalArgumentException","Invalid environment name");return nullptr;
-    }
-    DWORD size=GetEnvironmentVariableW(key.c_str(),nullptr,0);
-    if(size==0)return GetLastError()==ERROR_ENVVAR_NOT_FOUND ? nullptr : env->NewString(nullptr,0);
-    std::vector<wchar_t> value(size);
-    DWORD received=GetEnvironmentVariableW(key.c_str(),value.data(),size);
-    if(received>=size){jniThrowIOException(env,EAGAIN);return nullptr;}
-    return env->NewString(reinterpret_cast<const jchar*>(value.data()),static_cast<jsize>(received));
+    std::string key;if(!environment_name(env,name,key))return nullptr;
+    if(key.empty() || key.find('=')!=std::string::npos){jniThrowException(env,"java/lang/IllegalArgumentException","Invalid environment name");return nullptr;}
+    const auto& api=adr_guest_environment::api();
+    const char* value=api.table?adr_guest_environment::find(api.table(),key.c_str()):nullptr;
+    return value?java_string(env,value):nullptr;
 }
-// setenv changes this process's Win32 environment block, the same one getenv
-// reads. As POSIX: EINVAL for an empty name or one containing '=', and an
-// existing value is kept when overwrite is false.
 void Linux_setenv(JNIEnv* env,jobject,jstring name,jstring value,jboolean overwrite) {
     if(!name || !value){jniThrowNullPointerException(env,"environment");return;}
-    auto text=[&](jstring source,std::wstring& result){
-        const auto* data=env->GetStringChars(source,nullptr);if(!data)return false;
-        result.assign(reinterpret_cast<const wchar_t*>(data),env->GetStringLength(source));
-        env->ReleaseStringChars(source,data);return true;
-    };
-    std::wstring key,content;if(!text(name,key) || !text(value,content))return;
-    if(key.empty() || key.find(L'=')!=std::wstring::npos || key.find(L'\0')!=std::wstring::npos ||
-       content.find(L'\0')!=std::wstring::npos){adr_java::errno_exception(env,"setenv",kEINVAL);return;}
-    if(!overwrite && (GetEnvironmentVariableW(key.c_str(),nullptr,0)!=0 || GetLastError()!=ERROR_ENVVAR_NOT_FOUND))return;
-    if(!SetEnvironmentVariableW(key.c_str(),content.c_str()))adr_java::errno_exception(env,"setenv",kENOMEM);
+    std::string key,content;if(!environment_name(env,name,key) || !utf8(env,value,content))return;
+    if(key.empty() || key.find('=')!=std::string::npos || content.find('\0')!=std::string::npos){adr_java::errno_exception(env,"setenv",kEINVAL);return;}
+    const auto& api=adr_guest_environment::api();
+    if(!api.set){adr_java::errno_exception(env,"setenv",kENOMEM);return;}
+    if(const int error=api.set(key.c_str(),content.c_str(),overwrite?1:0))adr_java::errno_exception(env,"setenv",error==EINVAL?kEINVAL:kENOMEM);
 }
+void Linux_unsetenv(JNIEnv* env,jobject,jstring name) {
+    std::string key;if(!environment_name(env,name,key))return;
+    if(key.empty() || key.find('=')!=std::string::npos){adr_java::errno_exception(env,"unsetenv",kEINVAL);return;}
+    const auto& api=adr_guest_environment::api();
+    if(!api.set){adr_java::errno_exception(env,"unsetenv",kENOMEM);return;}
+    if(const int error=api.set(key.c_str(),nullptr,0))adr_java::errno_exception(env,"unsetenv",error==EINVAL?kEINVAL:kENOMEM);
+}
+// The kernel identity an app sees, as the C library's uname gives it
+// (bionic_runtime.cpp): Linux, host name "localhost" as on a device. Neither
+// the computer's name nor its Windows version reaches the app.
 jobject Linux_uname(JNIEnv* env,jobject) {
-    using Version=LONG(WINAPI*)(PRTL_OSVERSIONINFOW);
-    auto version=reinterpret_cast<Version>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"),"RtlGetVersion"));
-    RTL_OSVERSIONINFOW info{};info.dwOSVersionInfoSize=sizeof(info);
-    wchar_t computer[256]{};DWORD size=256;
-    if(!version || version(&info)!=0 || !GetComputerNameW(computer,&size)) {
-        jniThrowIOException(env,EIO);return nullptr;
-    }
-    char release[64]{},build[64]{};
-    std::snprintf(release,sizeof(release),"%lu.%lu.%lu",info.dwMajorVersion,info.dwMinorVersion,info.dwBuildNumber);
-    std::snprintf(build,sizeof(build),"Windows build %lu",info.dwBuildNumber);
     auto type=env->FindClass("android/system/StructUtsname");if(!type)return nullptr;
     auto constructor=env->GetMethodID(type,"<init>","(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
     if(!constructor)return nullptr;
-    jstring values[]={env->NewStringUTF("Windows"),env->NewString(reinterpret_cast<const jchar*>(computer),size),
-        env->NewStringUTF(release),env->NewStringUTF(build),env->NewStringUTF("x86_64")};
+    jstring values[]={env->NewStringUTF("Linux"),env->NewStringUTF("localhost"),
+        env->NewStringUTF("6.6.0-androdos"),env->NewStringUTF("#1 SMP PREEMPT"),env->NewStringUTF("x86_64")};
     if(env->ExceptionCheck())return nullptr;
     auto result=env->NewObject(type,constructor,values[0],values[1],values[2],values[3],values[4]);
     for(auto value:values)env->DeleteLocalRef(value);env->DeleteLocalRef(type);return result;
@@ -316,6 +339,7 @@ JNINativeMethod methods[]={
     NATIVE_METHOD(Linux,getpwuid,"(I)Landroid/system/StructPasswd;"),
     NATIVE_METHOD(Linux,getenv,"(Ljava/lang/String;)Ljava/lang/String;"),
     NATIVE_METHOD(Linux,setenv,"(Ljava/lang/String;Ljava/lang/String;Z)V"),
+    NATIVE_METHOD(Linux,unsetenv,"(Ljava/lang/String;)V"),
     NATIVE_METHOD(Linux,uname,"()Landroid/system/StructUtsname;")
 };
 }

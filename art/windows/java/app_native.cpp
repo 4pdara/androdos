@@ -40,6 +40,7 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include "guest_environment.hpp"
 #include "guest_system_mount.hpp"
 #include "bionic_runtime.hpp"
 #include "elf_rewrite.hpp"
@@ -100,10 +101,9 @@ bool guest_path(const char* path,std::wstring& out) {
     out.assign(static_cast<size_t>(n),L'\0');
     if(!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,path,-1,out.data(),n))return false;
     out.resize(static_cast<size_t>(n)-1);
-    // Guest names resolve through the same mounts as libcore's files.
-    if(adr_system_mount::translate(out)!=ERROR_SUCCESS)return false;
-    for(auto& c:out)if(c==L'/')c=L'\\';
-    return true;
+    // Guest names resolve in the same guest file system as libcore's files
+    // (relative ones from the working directory "/").
+    return adr_system_mount::guest(out)==ERROR_SUCCESS;
 }
 constexpr int kO_WRONLY=1,kO_RDWR=2,kO_CREAT=0x40,kO_EXCL=0x80,kO_TRUNC=0x200,kO_APPEND=0x400;
 SYSV int app_open(const char* path,int flags,int mode) {
@@ -546,7 +546,9 @@ SYSV int app_nanosleep(const LinuxTimespec* ts,LinuxTimespec*){if(ts)Sleep(stati
 SYSV int app_usleep(unsigned us){Sleep(us/1000);return 0;}
 SYSV unsigned app_sleep(unsigned s){Sleep(s*1000);return 0;}
 SYSV long app_time(long* out){LinuxTimespec ts{};app_clock_gettime(0,&ts);if(out)*out=ts.tv_sec;return ts.tv_sec;}
-SYSV char* app_getenv(const char*){return nullptr;}
+// The app's environment (guest_environment.hpp), never the Windows process's.
+SYSV char* app_getenv(const char* name){return const_cast<char*>(adr_guest_environment::find(AndroDosArtVmGuestEnviron(),name));}
+char** app_environ=AndroDosArtVmGuestEnviron();
 SYSV int app_sched_yield(){SwitchToThread();return 0;}
 
 // ---------------------------------------------------------------- stdio ----
@@ -878,7 +880,7 @@ const ImportEntry kImports[]={
     ENTRY("__cxa_atexit",app_cxa_atexit),ENTRY("__register_atfork",app_register_atfork),ENTRY("pthread_atfork",app_register_atfork),ENTRY("__cxa_finalize",app_cxa_finalize),
     ENTRY("getpid",app_getpid),ENTRY("gettid",app_gettid),ENTRY("sysconf",app_sysconf),ENTRY("clock_gettime",app_clock_gettime),
     ENTRY("nanosleep",app_nanosleep),ENTRY("usleep",app_usleep),ENTRY("sleep",app_sleep),ENTRY("time",app_time),
-    ENTRY("getenv",app_getenv),ENTRY("sched_yield",app_sched_yield),
+    ENTRY("getenv",app_getenv),ENTRY("environ",app_environ),ENTRY("sched_yield",app_sched_yield),
     ENTRY("__sF",adr_sF),ENTRY("fwrite",app_fwrite),ENTRY("fputc",app_fputc),ENTRY("fputs",app_fputs),ENTRY("fflush",app_fflush),
     ENTRY("fread",app_fread),ENTRY("getc",app_getc),ENTRY("ungetc",app_ungetc),ENTRY("fopen",app_fopen),ENTRY("fdopen",app_fdopen),
     ENTRY("fclose",app_fclose),ENTRY("fileno",app_fileno),ENTRY("fseek",app_fseeko),ENTRY("fseeko",app_fseeko),ENTRY("ftello",app_ftello),
@@ -1479,8 +1481,7 @@ SYSV void* hook_dlopen(const char* name,int,const void* caller) {
         const int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,request.c_str(),-1,nullptr,0);
         if(n<=1 || n>32768){set_dl_error("dlopen failed: bad path \""+request+"\"");return nullptr;}
         path.assign(static_cast<size_t>(n),L'\0');MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,request.c_str(),-1,path.data(),n);path.resize(static_cast<size_t>(n)-1);
-        if(adr_system_mount::translate(path)!=ERROR_SUCCESS){set_dl_error("dlopen failed: \""+request+"\" is outside the guest file system");return nullptr;}
-        for(auto& c:path)if(c==L'/')c=L'\\';
+        if(adr_system_mount::guest(path)!=ERROR_SUCCESS){set_dl_error("dlopen failed: \""+request+"\" is outside the guest file system");return nullptr;}
         directory=path.substr(0,path.find_last_of(L'\\'));
     } else if(original_system_library(base)) {
         if(!system_path(base,path)){set_dl_error("dlopen failed: library \""+base+"\" not found");return nullptr;}

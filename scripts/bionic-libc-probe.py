@@ -40,7 +40,7 @@ def build(a):
     b.run([tc/'bin/clang','--target=x86_64-linux-android35','-shared','-fPIC','-O2','-Wall','-Werror','-Wextra','-o',out/'libfixturetls.so',ROOT/'samples/art-resource/jni/fixturetls.c'],log=out/'tls.log')
     jni=out/'jni-include';jni.mkdir();shutil.copyfile(tc/'sysroot/usr/include/jni.h',jni/'jni.h')
     lld=shutil.which('ld.lld-18') or shutil.which('ld.lld');require(lld,'LLD is required (as for the ART runtime build)')
-    sources=[ROOT/'art/windows/java/app_native.cpp',ROOT/'art/windows/java/bionic_runtime.cpp',ROOT/'tests/bionic/elf-libc-probe.cpp']
+    sources=[ROOT/'art/windows/java/app_native.cpp',ROOT/'art/windows/java/bionic_runtime.cpp',ROOT/'art/windows/java/guest_environment.cpp',ROOT/'tests/bionic/elf-libc-probe.cpp']
     command=[a.cxx,'--target=x86_64-w64-windows-gnu','-std=c++17','-O2','-femulated-tls','-Wall','-Wextra','-I',jni,'-I',ROOT/'art/windows/java',*sources,
              '-fuse-ld='+lld,'-static','-municode','-pthread','-lsynchronization','-lws2_32','-o',out/'elf-libc-probe.exe']
     r=subprocess.run([str(c) for c in command],capture_output=True,text=True);(out/'probe-build.log').write_text(r.stdout+r.stderr)

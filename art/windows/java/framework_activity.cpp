@@ -77,12 +77,14 @@ bool AndroDosRunActivityHost(JNIEnv* env,const char* apk,int mode,bool* lifecycl
     }
     auto prepare=env->GetStaticMethodID(launcher,"prepare","(Ljava/lang/String;Ljava/lang/String;Z)V");ACTIVITY_CHECK(prepare);
     auto finished=env->GetStaticMethodID(launcher,"finished","()Z");ACTIVITY_CHECK(finished);
-    // ANDROID_DATA (../first) is the engine's per-app writable directory. The
-    // product run names the app's APK and data directory with guest paths
-    // under /data (ACTIVITY-HOST.md "Guest paths"): the engine stages the APK
-    // at ANDROID_DATA/app/<id>/base.apk and keeps the data in
-    // ANDROID_DATA/user/0/<id>, so no path the app sees names the host.
-    std::string apk_path=apk,data_path="../first/app";
+    // ANDROID_DATA (../first) is the engine's per-app writable directory, the
+    // app's /data. The product run names the app's APK and data directory with
+    // guest paths under /data (ACTIVITY-HOST.md "Guest paths"): the engine
+    // stages the APK at ANDROID_DATA/app/<id>/base.apk and keeps the data in
+    // ANDROID_DATA/user/0/<id>, so no path the app sees names the host. The
+    // probes keep their data in ANDROID_DATA/app, named /data/app (a guest
+    // name: relative names resolve from "/", never to the host's parent).
+    std::string apk_path=apk,data_path="/data/app";
     {
         char id[64]{};const DWORD length=GetEnvironmentVariableA("ANDRODOS_APP_ID",id,sizeof(id));
         bool valid=mode==4 && length>0 && length<=50 && id[0]!='.' && id[length-1]!='.' && !std::strstr(id,"..");

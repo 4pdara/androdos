@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Lexical model for the guest mounts (read-only /system, the app's /data). Windows ACLs and admitted
-// handles remain the security boundary. This is not a general guest VFS.
+// Lexical model of the guest file system: the mounts (read-only /system, the app's /data and
+// shared storage, the i18n and tzdata modules) over the guest root, the engine's runtime directory.
+// Windows ACLs and admitted handles remain the security boundary; this model keeps every guest
+// name inside the guest file system, so no name an app gives reaches another host directory.
 #pragma once
+#include <algorithm>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -30,13 +33,26 @@ inline std::wstring_view win32_trimmed(std::wstring_view part) {
     while(!part.empty() && (part.back()==L'.' || part.back()==L' '))part.remove_suffix(1);
     return part;
 }
+// Win32 opens a DOS device for these names in any directory, with or without
+// an extension ("NUL", "con.txt", "COM1", "LPT¹"): never a file of the guest.
+inline bool device_component(std::wstring_view part) {
+    auto stem=part.substr(0,std::min(part.find(L'.'),part.size()));
+    while(!stem.empty() && stem.back()==L' ')stem.remove_suffix(1);
+    for(auto name:{L"CON",L"PRN",L"AUX",L"NUL",L"CONIN$",L"CONOUT$"})if(ascii_iequal(stem,name))return true;
+    if(stem.size()==4 && (ascii_iequal(stem.substr(0,3),L"COM") || ascii_iequal(stem.substr(0,3),L"LPT"))) {
+        const auto digit=stem[3];
+        return (digit>=L'0' && digit<=L'9') || digit==L'¹' || digit==L'²' || digit==L'³';
+    }
+    return false;
+}
 inline bool ambiguous_component(std::wstring_view part) {
     if(part==L"." || part==L"..")return false;
     for(auto c:part)if(c<0x20)return true;
-    return part.back()==L'.' || part.back()==L' ' || part.find_first_of(L"*?\"<>|")!=part.npos;
+    return part.back()==L'.' || part.back()==L' ' || part.find_first_of(L"*?\"<>|")!=part.npos || device_component(part);
 }
 enum class Mapping {unmapped,mapped,rejected};
-struct Translation {Mapping kind=Mapping::unmapped;std::wstring path;};
+// mounted: the path is inside a mount, not only below the guest root.
+struct Translation {Mapping kind=Mapping::unmapped;std::wstring path;bool mounted=false;};
 // A path under the mount named `name` ("/<name>/..."), lexically resolved,
 // mapped below `directory`. The same rules hold for every mount: only the
 // exact spelling of the name maps, Windows aliases and ambiguous components
@@ -67,10 +83,55 @@ inline Translation translate_named(std::wstring_view path,std::wstring_view name
     if(ambiguous)return {Mapping::rejected,{}};
     auto result=checked_root(directory);
     for(size_t i=names.size();i<pieces.size();++i){if(result.back()!=L'\\')result+=L'\\';result+=pieces[i];}
-    return {Mapping::mapped,std::move(result)};
+    return {Mapping::mapped,std::move(result),true};
 }
 inline Translation translate(std::wstring_view path,std::wstring_view system_directory) {
     return translate_named(path,L"system",system_directory);
+}
+// A guest mount: its guest name ("system", "storage/emulated/0") and the
+// trusted disk directory behind it.
+struct Mount {std::wstring name;std::wstring directory;};
+// The guest file system as an app names it: a path absolute, or relative to
+// the app's working directory "/", lexically resolved, so ".." never leaves
+// "/". The mount with the longest matching name maps it; every other name
+// maps below `root`, the directory that is the guest's "/". No guest name
+// reaches the host's drive, a device, a stream or another volume: drive
+// letters and streams (':'), UNC and device prefixes, and Windows aliases of
+// names (case variants of a mount name, trailing dots or spaces, wildcards,
+// DOS device names) are refused. An 8.3 short name is only ever looked up
+// inside a mount or inside `root`, so it cannot name a host directory either.
+inline Translation translate_guest(std::wstring_view path,const std::vector<Mount>& mounts,std::wstring_view root) {
+    if(path.empty())return {};
+    if(path.find(L'\0')!=path.npos || path.find(L':')!=path.npos)return {Mapping::rejected,{}};
+    if(path.size()>1 && separator(path[0]) && separator(path[1]))return {Mapping::rejected,{}};
+    std::vector<std::wstring_view> pieces;bool ambiguous=false;
+    for(size_t start=0;start<path.size();) {
+        size_t end=start;while(end<path.size() && !separator(path[end]))++end;
+        const auto part=path.substr(start,end-start);
+        if(!part.empty() && ambiguous_component(part))ambiguous=true;
+        if(part==L"..") {if(!pieces.empty())pieces.pop_back();}
+        else if(!part.empty() && part!=L".")pieces.push_back(part);
+        start=end+1;
+    }
+    const Mount* best=nullptr;size_t best_size=0;
+    for(const auto& mount:mounts) {
+        std::vector<std::wstring_view> names;
+        for(size_t start=0;start<=mount.name.size();) {
+            size_t end=mount.name.find(L'/',start);if(end==mount.name.npos)end=mount.name.size();
+            names.push_back(std::wstring_view(mount.name).substr(start,end-start));start=end+1;
+        }
+        if(pieces.size()<names.size() || names.size()<=best_size)continue;
+        bool matches=true;
+        for(size_t i=0;i<names.size() && matches;++i)matches=ascii_iequal(win32_trimmed(pieces[i]),names[i]);
+        if(!matches)continue;
+        // Only the exact spelling names the mount.
+        for(size_t i=0;i<names.size();++i)if(pieces[i]!=names[i])return {Mapping::rejected,{}};
+        best=&mount;best_size=names.size();
+    }
+    if(ambiguous)return {Mapping::rejected,{}};
+    auto result=checked_root(best?std::wstring_view(best->directory):root);
+    for(size_t i=best_size;i<pieces.size();++i){if(result.back()!=L'\\')result+=L'\\';result+=pieces[i];}
+    return {Mapping::mapped,std::move(result),best!=nullptr};
 }
 inline std::optional<std::wstring> to_host(std::wstring_view path,std::wstring_view system_directory) {
     auto value=translate(path,system_directory);

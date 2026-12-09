@@ -896,10 +896,12 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
     }
     // Android's trusted CA certificates (system/ca-certificates, pinned by
     // cacerts-inputs.lock.json), where Conscrypt reads them
-    // (ANDROID_ROOT/etc/security/cacerts): fixed-form names, bounded sizes,
-    // read-only for the app. No other files of that directory are staged.
+    // (ANDROID_ROOT/etc/security/cacerts, the app's ANDROID_ROOT being
+    // /system: runtime/system/etc/security/cacerts): fixed-form names, bounded
+    // sizes, read-only for the app. No other files of that directory are staged.
     if (fs::is_directory(source / L"etc/security/cacerts")) {
-        for (const auto& directory : {runtime / L"etc", runtime / L"etc/security", runtime / L"etc/security/cacerts"}) {
+        for (const auto& directory : {runtime / L"system", runtime / L"system/etc", runtime / L"system/etc/security",
+                runtime / L"system/etc/security/cacerts"}) {
             fs::create_directories(directory); set_acl(directory, user, {app}, false, true);
         }
         size_t count = 0;
@@ -909,7 +911,7 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
                 std::all_of(name.begin(), name.begin() + 8, [](wchar_t c) { return (c >= L'0' && c <= L'9') || (c >= L'a' && c <= L'f'); });
             if (!form || !item.is_regular_file() || item.is_symlink() || ++count > 512)
                 throw std::runtime_error("Unexpected CA certificate store entry");
-            const auto target = runtime / L"etc/security/cacerts" / name;
+            const auto target = runtime / L"system/etc/security/cacerts" / name;
             stage_palette_component(item.path(), target, "CA certificate", 64 * 1024);
             set_acl(target, user, {app}, false, false);
         }
