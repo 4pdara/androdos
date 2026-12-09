@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "purpose": "Original sources of the Windows media codec host (milestone 2: Codec2 software audio decoders, extractors, MediaCodec/MediaExtractor/MediaCodecList JNI, SoundPool over libmediandk); a source snapshot is not build or runtime proof.",
+  "purpose": "Original sources of the Windows media codec host (milestone 2: Codec2 software audio decoders, extractors, MediaCodec/MediaExtractor/MediaCodecList JNI, SoundPool over libmediandk; milestone 3: Codec2 software video decoders (AVC/libavc, VP8 and VP9/libvpx, AV1/libgav1), the Matroska/WebM extractor (libwebm), MediaMuxer with its MPEG-4, WebM and Ogg writers (libogg) and its JNI); a source snapshot is not build or runtime proof.",
   "archives": [
     {
       "project": "platform/frameworks/av",
@@ -573,6 +573,116 @@
       "archive": "external-piex.tar.gz",
       "observed_archive_sha256": "a190468c4c7aabaddae5944b9f1ba5ce339e89f78dff43082c43a42fadbb9095",
       "max_archive_bytes": 4194304
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "subdirectory": "media/codec2/components/avc",
+      "url": "https://android.googlesource.com/platform/frameworks/av/+archive/4b2111885ff934799e70eddae2527a9848c3be29/media/codec2/components/avc.tar.gz",
+      "tree_sha256": "1e38d594ee4a6b8a0e30cfdd5a56cfa3543f45a99974e94f73ba02af756b95df",
+      "destination": "frameworks/av/media/codec2/components/avc",
+      "archive": "frameworks-av-media-codec2-components-avc.tar.gz",
+      "observed_archive_sha256": "a013b10e2beff4584fc7b7f350d0f2b5176b8b39abff3b532b9084c43bd96013",
+      "max_archive_bytes": 4194304
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "subdirectory": "media/codec2/components/vpx",
+      "url": "https://android.googlesource.com/platform/frameworks/av/+archive/4b2111885ff934799e70eddae2527a9848c3be29/media/codec2/components/vpx.tar.gz",
+      "tree_sha256": "87438573afc70c086d89cb2bda65570c06b8aae489cc936cc85af81f1c908cef",
+      "destination": "frameworks/av/media/codec2/components/vpx",
+      "archive": "frameworks-av-media-codec2-components-vpx.tar.gz",
+      "observed_archive_sha256": "997dc06460bd5ac396bf2f2292793f3e3a3fc92457b377d7746ad38ee08a00e5",
+      "max_archive_bytes": 4194304
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "subdirectory": "media/codec2/components/gav1",
+      "url": "https://android.googlesource.com/platform/frameworks/av/+archive/4b2111885ff934799e70eddae2527a9848c3be29/media/codec2/components/gav1.tar.gz",
+      "tree_sha256": "9e23395766ea6cd95e69b4bd4ff5d6e9bbc574fd0e734119685f969aa33336ed",
+      "destination": "frameworks/av/media/codec2/components/gav1",
+      "archive": "frameworks-av-media-codec2-components-gav1.tar.gz",
+      "observed_archive_sha256": "e211b9a245f22328c65756f2c7dc72d4359cf3c7313eb4c0a9eaa4bfa9eed98e",
+      "max_archive_bytes": 4194304
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "subdirectory": "media/module/extractors/mkv",
+      "url": "https://android.googlesource.com/platform/frameworks/av/+archive/4b2111885ff934799e70eddae2527a9848c3be29/media/module/extractors/mkv.tar.gz",
+      "tree_sha256": "ef2fc2c28958442cafe0b584ef14c338e9d15f4b4bcb318bc175d47ae1077070",
+      "destination": "frameworks/av/media/module/extractors/mkv",
+      "archive": "frameworks-av-media-module-extractors-mkv.tar.gz",
+      "observed_archive_sha256": "33de8bcfcbb9e5d5f2b8e722eee189027ad5016b42ebda04ea3fb4d1a593277a",
+      "max_archive_bytes": 4194304
+    },
+    {
+      "project": "platform/external/libavc",
+      "commit": "82092580f1dafe88defd88f873016b585bbd9e52",
+      "subdirectory": "",
+      "url": "https://android.googlesource.com/platform/external/libavc/+archive/82092580f1dafe88defd88f873016b585bbd9e52.tar.gz",
+      "tree_sha256": "f05eebc3e23d4d96bf61ea5663c277546478340891bc1a01590c9b228a81e7e7",
+      "destination": "external/libavc",
+      "archive": "external-libavc.tar.gz",
+      "observed_archive_sha256": "2f98671157aec7605f6b111e8cca532826151152dfbb86fbb97543466edb7399",
+      "max_archive_bytes": 4194304
+    },
+    {
+      "project": "platform/external/libvpx",
+      "commit": "718dd469f67964d8f5fd4c8ebf09513bbfa50146",
+      "subdirectory": "",
+      "url": "https://android.googlesource.com/platform/external/libvpx/+archive/718dd469f67964d8f5fd4c8ebf09513bbfa50146.tar.gz",
+      "tree_sha256": "e974b85c96b54151bd289d0b5edfacc0f49ee1019a9be6a49c5fea3754d9df49",
+      "destination": "external/libvpx",
+      "archive": "external-libvpx.tar.gz",
+      "observed_archive_sha256": "55909153d8bbde90eeba64ced9694318fc8b1994b9d43aabf4a3d93d3483bfe7",
+      "max_archive_bytes": 7340032
+    },
+    {
+      "project": "platform/external/libgav1",
+      "commit": "63efc7830e71ccc328546118ba67e33a2efa3151",
+      "subdirectory": "",
+      "url": "https://android.googlesource.com/platform/external/libgav1/+archive/63efc7830e71ccc328546118ba67e33a2efa3151.tar.gz",
+      "tree_sha256": "c50806f33e0a670b3f22bf69ed1db0b473979cc39eeb01edad1cf06ef08e51cf",
+      "destination": "external/libgav1",
+      "archive": "external-libgav1.tar.gz",
+      "observed_archive_sha256": "b1487be2ac0dd68396073f756b960e1fa682f30712455260bb7bdaaa5acbd3ef",
+      "max_archive_bytes": 4194304
+    },
+    {
+      "project": "platform/external/libwebm",
+      "commit": "103e46e4cd4b6efcf6001f23fa8665fb110abf8d",
+      "subdirectory": "",
+      "url": "https://android.googlesource.com/platform/external/libwebm/+archive/103e46e4cd4b6efcf6001f23fa8665fb110abf8d.tar.gz",
+      "tree_sha256": "e7c0203038f3f29ad4177062bf540b56d95bb03fb6906e75a3ee4d6b5a09ebb3",
+      "destination": "external/libwebm",
+      "archive": "external-libwebm.tar.gz",
+      "observed_archive_sha256": "05cedf4ea1d11708a14390ded5bd9c4c528fbad00818c4a5a74e099d69360411",
+      "max_archive_bytes": 4194304
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "subdirectory": "media/libstagefright/webm",
+      "url": "https://android.googlesource.com/platform/frameworks/av/+archive/4b2111885ff934799e70eddae2527a9848c3be29/media/libstagefright/webm.tar.gz",
+      "tree_sha256": "1667befc6a77a2edd765de2c76164d22a758f8dae56d27bc74bb335f59477a62",
+      "destination": "frameworks/av/media/libstagefright/webm",
+      "archive": "frameworks-av-media-libstagefright-webm.tar.gz",
+      "observed_archive_sha256": "ff1d63c3929987d54f6c1aef8d1eac254e17571a8c5d44243cfe11b9485fc8e2",
+      "max_archive_bytes": 4194304
+    },
+    {
+      "project": "platform/external/libogg",
+      "commit": "44061a68e8a9b41bd2cfc32a0a2bf2a5caea2478",
+      "subdirectory": "",
+      "url": "https://android.googlesource.com/platform/external/libogg/+archive/44061a68e8a9b41bd2cfc32a0a2bf2a5caea2478.tar.gz",
+      "tree_sha256": "09354ab5e235b41bf1169b66575cbbffce5c82cd6af9f1cf21db5e1b04ac817b",
+      "destination": "external/libogg",
+      "archive": "external-libogg.tar.gz",
+      "observed_archive_sha256": "bd22bc7e0d860036446093795e13c688dd71dbd20355a7f077d2884c69f870cd",
+      "max_archive_bytes": 4194304
     }
   ],
   "files": [
@@ -1127,6 +1237,62 @@
       "destination": "system/media/audio_utils/roundup.c",
       "bytes": 1027,
       "sha256": "3abaf5f044eb94acb12bfba2c5e82ac394eabce88bb3319510365fb6d9c9b713"
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "file": "media/libstagefright/MediaMuxer.cpp",
+      "destination": "frameworks/av/media/libstagefright/MediaMuxer.cpp",
+      "bytes": 10772,
+      "sha256": "953abc908f0f6a1bac8154ff210e99f33f52d8c8e18ad90c14af2b5e584742a9"
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "file": "media/libstagefright/MPEG4Writer.cpp",
+      "destination": "frameworks/av/media/libstagefright/MPEG4Writer.cpp",
+      "bytes": 215834,
+      "sha256": "e53430094e54347caf30808d02f2e96d40d2fcd4942cfc66fe155f4455816e7c"
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "file": "media/libstagefright/MediaAdapter.cpp",
+      "destination": "frameworks/av/media/libstagefright/MediaAdapter.cpp",
+      "bytes": 4035,
+      "sha256": "4573be4dea904d04f0dccdc75b653f8c677a85f07e97f5c77d5c29afb81a2324"
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "file": "media/libstagefright/OggWriter.cpp",
+      "destination": "frameworks/av/media/libstagefright/OggWriter.cpp",
+      "bytes": 12404,
+      "sha256": "58002b92bc1cb6e3175d1f4e3cb594bc60cc2a01557d2edd16f314feedcbec3f"
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "file": "camera/camera_platform.aconfig",
+      "destination": "frameworks/av/camera/camera_platform.aconfig",
+      "bytes": 7069,
+      "sha256": "5b35f056b13fb469efbde49bb39137d2009a5fb2fd877b6a8373db19ff72ac5b"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "media/java/android/media/flags/editing.aconfig",
+      "destination": "frameworks/base/media/java/android/media/flags/editing.aconfig",
+      "bytes": 553,
+      "sha256": "54e48ffb2f9aa449d9042db0aa4eb72fbe6f2c95d42b0c992b0834d343bbe160"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "media/jni/android_media_MediaMuxer.cpp",
+      "destination": "frameworks/base/media/jni/android_media_MediaMuxer.cpp",
+      "bytes": 9846,
+      "sha256": "d4856d2078b0d2c31a550fa674dbf679b60bf19ddb226884924b6cc97e6a6395"
     }
   ]
 }

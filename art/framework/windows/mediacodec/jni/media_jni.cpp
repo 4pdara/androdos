@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 AndroDos contributors
-// libmedia_jni for this engine (art/framework/MEDIA-HOST.md, milestone 2).
-// android.media.MediaCodec, MediaExtractor and MediaCodecList load
+// libmedia_jni for this engine (art/framework/MEDIA-HOST.md, milestones 2 and 3).
+// android.media.MediaCodec, MediaExtractor, MediaCodecList and MediaMuxer load
 // "media_jni"; the engine's loader resolves it to libmedia_jni.so beside the
 // engine, whose JNI_OnLoad (media_jni_stub.cpp) calls AndroDosMediaJniOnLoad
 // here, in the resource provider that holds the media code. It registers the
 // original JNI's natives (android_media_MediaPlayer.cpp's JNI_OnLoad does the
 // same for these classes on Android; MediaPlayer, MediaRecorder, MediaDrm,
-// MediaCrypto, MediaMuxer, MediaSync, MediaDescrambler, the tuner and MTP
+// MediaCrypto, MediaSync, MediaDescrambler, the tuner and MTP
 // are not served yet).
 //
-// It also gives the media JNI the core/jni bridges it calls for objects this
-// milestone does not serve: Java Surfaces and HardwareBuffers (no codec
-// surfaces or gralloc buffers), MediaCrypto (no DRM HAL), MediaDescrambler
-// (no CAS HAL) and Java Binder objects (no native libbinder).
+// It also gives the media JNI the core/jni bridges it calls: Java Surfaces
+// over the compositor's queues as codec output Surfaces (milestone 3); and,
+// for objects not served, HardwareBuffers (no gralloc buffers), MediaCrypto
+// (no DRM HAL), MediaDescrambler (no CAS HAL) and Java Binder objects (no
+// native libbinder).
 #include <jni.h>
 #include <nativehelper/JNIHelp.h>
 #include <utils/AndroidThreads.h>
@@ -32,6 +33,9 @@
 #include <mediadrm/ICrypto.h>
 #include <android/hardware/cas/native/1.0/IDescrambler.h>
 #include <media/stagefright/PersistentSurface.h>
+#include <windows.h>
+#include "framework_gpu.h"
+#include "host_surface.h"
 
 extern "C" void AndroDosMediaHostInit();
 
@@ -39,12 +43,48 @@ extern "C" void AndroDosMediaHostInit();
 int register_android_media_MediaCodec(JNIEnv* env);
 int register_android_media_MediaExtractor(JNIEnv* env);
 int register_android_media_MediaCodecList(JNIEnv* env);
+int register_android_media_MediaMuxer(JNIEnv* env);
 
 namespace android {
 
 sp<IBinder> ibinderForJavaObject(JNIEnv*, jobject) { return nullptr; }
 
-sp<Surface> android_view_Surface_getSurface(JNIEnv*, jobject) { return nullptr; }
+// Media milestone 3: a Java Surface over a compositor queue (a SurfaceView's,
+// a window's) as a native Surface a codec renders into (jni/host_surface.h).
+// The compositor's bridge is AndroDosArtVm.dll's (framework_surface.cpp).
+namespace {
+const AndroDosNativeWindowBridge* WindowBridge() {
+    static const AndroDosNativeWindowBridge* bridge = [] {
+        HMODULE vm = GetModuleHandleW(L"AndroDosArtVm.dll");
+        using Get = const AndroDosNativeWindowBridge* (*)();
+        auto get = vm ? reinterpret_cast<Get>(GetProcAddress(vm, "AndroDosArtVmNativeWindowBridge")) : nullptr;
+        return get ? get() : nullptr;
+    }();
+    return bridge;
+}
+}  // namespace
+
+sp<HostSurfaceProducer> HostSurfaceProducer::FromJava(JNIEnv* env, jobject surface) {
+    const AndroDosNativeWindowBridge* bridge = WindowBridge();
+    if (!bridge || !env || !surface) return nullptr;
+    void* window = bridge->acquire(env, surface);
+    if (!window) return nullptr;
+    return sp<HostSurfaceProducer>(new HostSurfaceProducer(bridge, window));
+}
+HostSurfaceProducer::~HostSurfaceProducer() {
+    static_cast<const AndroDosNativeWindowBridge*>(mBridge)->release(mWindow);
+}
+bool HostSurfaceProducer::size(int* width, int* height) const {
+    return static_cast<const AndroDosNativeWindowBridge*>(mBridge)->size(mWindow, width, height) == 1;
+}
+bool HostSurfaceProducer::post(const uint32_t* bgra, int width, int height) const {
+    return static_cast<const AndroDosNativeWindowBridge*>(mBridge)->post(mWindow, bgra, width, height, -1) == 1;
+}
+
+sp<Surface> android_view_Surface_getSurface(JNIEnv* env, jobject surface) {
+    sp<HostSurfaceProducer> producer = HostSurfaceProducer::FromJava(env, surface);
+    return producer != nullptr ? sp<Surface>::make(producer, true) : nullptr;
+}
 jobject android_view_Surface_createFromIGraphicBufferProducer(JNIEnv*, const sp<IGraphicBufferProducer>&) { return nullptr; }
 bool android_view_Surface_isInstanceOf(JNIEnv*, jobject) { return false; }
 
@@ -108,6 +148,8 @@ void MediaHostReady(JavaVM* vm) {
 // the VM's calling convention (System V), so it is declared the same way.
 extern "C" jint JNICALL AndroDosSoundPoolJniOnLoad(JavaVM* vm, void* reserved);
 
+extern "C" JavaVM* AndroDosMediaJavaVm() { return java_vm.load(std::memory_order_acquire); }
+
 extern "C" __declspec(dllexport) jint AndroDosMediaJniOnLoad(JavaVM* vm) {
     JNIEnv* env = nullptr;
     if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_4) != JNI_OK) return -1;
@@ -124,6 +166,10 @@ extern "C" __declspec(dllexport) jint AndroDosMediaJniOnLoad(JavaVM* vm) {
     }
     if (register_android_media_MediaCodecList(env) < 0) {
         ALOGE("MediaCodecList native registration failed");
+        return -1;
+    }
+    if (register_android_media_MediaMuxer(env) < 0) {
+        ALOGE("MediaMuxer native registration failed");
         return -1;
     }
     return JNI_VERSION_1_4;

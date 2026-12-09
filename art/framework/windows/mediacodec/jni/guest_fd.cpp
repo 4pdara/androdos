@@ -33,13 +33,34 @@ GuestFileHandle guest_file_handle() {
 }
 }  // namespace
 
+extern "C" int AndroDosMediaHandleAccess(void* handle);   // win32/posix_compat.cpp
+
 extern "C" void AndroDosMediaHostDescriptors(bool host) { host_descriptors = host; }
+
+// fcntl(F_GETFL) of an app descriptor: MediaMuxer's JNI and WebmWriter check
+// that the descriptor the app passed was opened for writing (milestone 3).
+extern "C" int fcntl(int fd, int command, ...);   // win32/posix_compat.cpp
+extern "C" int AndroDosMediaGuestFcntl(int fd, int command, ...) {
+    if (command != 3 /* F_GETFL */ || host_descriptors) return fcntl(fd, command);
+    if (GuestFileHandle function = guest_file_handle()) {
+        if (HANDLE handle = function(fd)) {
+            const int access = AndroDosMediaHandleAccess(handle);
+            CloseHandle(handle);
+            if (access >= 0) return access == 2 ? O_RDWR : access == 1 ? O_WRONLY : O_RDONLY;
+        }
+    }
+    errno = EBADF;
+    return -1;
+}
 
 extern "C" int AndroDosMediaGuestDup(int fd) {
     if (host_descriptors) return _dup(fd);
     if (GuestFileHandle function = guest_file_handle()) {
         if (HANDLE handle = function(fd)) {
-            const int copy = _open_osfhandle(reinterpret_cast<intptr_t>(handle), _O_RDONLY | _O_BINARY);
+            // The access the app's descriptor has (MediaMuxer writes through its duplicate).
+            const int access = AndroDosMediaHandleAccess(handle);
+            const int mode = access == 2 ? _O_RDWR : access == 1 ? _O_WRONLY : _O_RDONLY;
+            const int copy = _open_osfhandle(reinterpret_cast<intptr_t>(handle), mode | _O_BINARY);
             if (copy < 0) CloseHandle(handle);
             return copy;
         }

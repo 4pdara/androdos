@@ -254,6 +254,15 @@ public final class ResourceActivity extends android.app.Activity {
                     media = "error=" + t.getClass().getName() + ": " + t.getMessage() + "\n";
                 }
                 MediaProbe.write(getFilesDir(), media);
+                // Then video (video.txt, MEDIA-HOST.md milestone 3): the video
+                // decoders, every clip decoded to byte buffers, MediaMuxer.
+                String video;
+                try {
+                    video = VideoProbe.run(appContext);
+                } catch (Throwable t) {
+                    video = "error=" + t.getClass().getName() + ": " + t.getMessage() + "\n";
+                }
+                VideoProbe.write(getFilesDir(), video);
             }
         }, "audio-check");
         audioCheck.setDaemon(true);

@@ -1,4 +1,4 @@
-"""Build Android's original audio decoding stack for Windows x64 (and Linux, for reference).
+"""Build Android's original audio and video decoding stack for Windows x64 (and Linux, for reference).
 
 Media host milestone 2 (art/framework/MEDIA-HOST.md): the original Codec2
 software audio decoders (c2.android.aac/mp3/opus/vorbis/flac/raw.decoder with
@@ -9,6 +9,13 @@ libstagefright_foundation, the NDK media format, the original extractors
 (NuMediaExtractor, MediaExtractorFactory, Utils), from the tree-locked snapshot
 of art/framework/media-codec-inputs.lock.json. Source lists and flags are read
 from the original Android.bp files (scripts/android_bp.py).
+
+Milestone 3 adds the Codec2 software video decoders (c2.android.avc, vp8,
+vp9 and av1 decoders over libavc, libvpx and libgav1), the Matroska/WebM
+extractor (libwebm's parser), and MediaMuxer with its MPEG-4, WebM and Ogg
+writers (libogg) and its JNI; the reference tool also decodes video (the
+pictures' SHA-256, checked against FFmpeg's own decoders with --ffmpeg) and
+remuxes clips through MediaMuxer.
 
 Original code is compiled unchanged. Host code (art/framework/windows/mediacodec)
 stands in only for what is a service, a HAL or the kernel on Android: the
@@ -49,17 +56,31 @@ COMPONENTS = [
     ('libcodec2_soft_rawdec.so', 'raw', ['C2SoftRawDec.cpp']),
 ]
 # Extractor plugins: (directory, plugin library name).
+# Milestone 3: the software video decoders, (library name in C2Store.cpp,
+# directory, module of the component's Android.bp, sources); their cflags
+# (CODECNAME, VP9, KEEP_THREADS_ACTIVE) come from that Android.bp.
+VIDEO_COMPONENTS = [
+    ('libcodec2_soft_avcdec.so', 'avc', 'libcodec2_soft_avcdec', ['C2SoftAvcDec.cpp']),
+    ('libcodec2_soft_vp8dec.so', 'vpx', 'libcodec2_soft_vp8dec', ['C2SoftVpxDec.cpp']),
+    ('libcodec2_soft_vp9dec.so', 'vpx', 'libcodec2_soft_vp9dec', ['C2SoftVpxDec.cpp']),
+    ('libcodec2_soft_av1dec_gav1.so', 'gav1', 'libcodec2_soft_av1dec_gav1', ['C2SoftGav1Dec.cpp']),
+]
 EXTRACTORS = [('mp4', 'libmp4extractor.so'), ('ogg', 'liboggextractor.so'), ('mp3', 'libmp3extractor.so'),
-              ('wav', 'libwavextractor.so'), ('flac', 'libflacextractor.so'), ('aac', 'libaacextractor.so')]
+              ('wav', 'libwavextractor.so'), ('flac', 'libflacextractor.so'), ('aac', 'libaacextractor.so'),
+              ('mkv', 'libmkvextractor.so')]
 
 
-APEX_GROUPS = {'foundation', 'codec2', 'ndk', 'audio-utils', 'stagefright', 'datasource', 'mediahelper'}
+APEX_GROUPS = {'foundation', 'codec2', 'ndk', 'audio-utils', 'stagefright', 'datasource', 'mediahelper', 'muxer'}
 # Codec2 is built only for Android (its core headers select native handles
 # with __ANDROID__); the extractors are built with it on the device too.
 # Only these units get __ANDROID__: none of them defines or constructs the
 # libutils classes whose layout depends on it (utils/Thread.h).
-ANDROID_GROUPS = ('codec2', 'c2-', 'extractor')
+ANDROID_GROUPS = ('codec2', 'c2-', 'extractor', 'muxer')
 PLATFORM_GROUPS = {'base', 'log', 'utils', 'cutils', 'fmt'}
+# Portable decoder libraries (milestone 3): built as their own projects build
+# them, without the bionic stand-ins of the prelude (libvpx sets _GNU_SOURCE
+# itself before its first system header).
+PORTABLE_GROUPS = {'avcdec', 'vpx', 'gav1', 'webm'}
 
 
 # aconfig flag declarations whose C++ libraries the media code includes
@@ -69,6 +90,9 @@ ACONFIG = [
     ('frameworks/av/media/aconfig/mediacodec_flags.aconfig', 'com_android_media_codec_flags.h'),
     ('frameworks/av/media/module/extractors/extractor.aconfig', 'com_android_media_extractor_flags.h'),
     ('frameworks/base/media/java/android/media/tv/flags/media_tv.aconfig', 'android_media_tv_flags.h'),
+    # Milestone 3: MediaMuxer's writers (MPEG4Writer, MediaMuxer).
+    ('frameworks/av/camera/camera_platform.aconfig', 'com_android_internal_camera_flags.h'),
+    ('frameworks/base/media/java/android/media/flags/editing.aconfig', 'com_android_media_editing_flags.h'),
 ]
 
 
@@ -203,10 +227,52 @@ def units(src, target='windows'):
             [av / 'module/codecs/mp3dec/src', av / 'module/codecs/mp3dec/include'] if directory == 'mp3' else [])
     for u in out:
         if u['name'].startswith('c2-flacdec/'): u['flags'].append('-DFLAC__NO_DLL')
+    # Milestone 3: the video decoder libraries, as their Android.bp files build
+    # them for x86_64. libavcdec: its SSSE3/SSE4.2 intrinsics (the x86_64
+    # block: -DX86 -msse4.2, DEFAULT_ARCH=D_ARCH_X86_SSE42).
+    avc = src / 'external/libavc'; m = bp(src, 'external/libavc/Android.bp', 'libavcdec')
+    add('avcdec', avc, m['srcs'], 'c', defines(m['cflags']), [avc / d for d in m['export_include_dirs'] + m.get('local_include_dirs', [])])
+    # libvpx (decoders and the encoders' shared code, as one library): the
+    # generic C configuration of its Android.bp (config/generic, the riscv64
+    # build). The x86_64 build adds yasm assembly; the C build decodes the
+    # same pictures (VP8/VP9 decoding is exact), without a host assembler.
+    vpx = src / 'external/libvpx'
+    m = android_bp.merged(android_bp.modules((vpx / 'Android.bp').read_text()), 'libvpx', arch='riscv64')
+    add('vpx', vpx, m['srcs'], 'c', defines(m.get('cflags', [])), [vpx, vpx / 'config/generic'])
+    # libgav1 (AV1): its sources and flags; the SSE4.1/AVX2 units select
+    # themselves at run time from the CPU (libgav1's dsp init).
+    gav1 = src / 'external/libgav1'; m = bp(src, 'external/libgav1/Android.bp', 'libgav1')
+    add('gav1', gav1, m['srcs'], 'c++', defines(m['cflags']), [gav1 / d for d in m['export_include_dirs']] + [gav1])
+    for library, directory, module, names in VIDEO_COMPONENTS:
+        tag = re.sub(r'^libcodec2_soft_|\.so$', '', library)
+        m = bp(src, AV + '/codec2/components/' + directory + '/Android.bp', module)
+        # One image holds what are separate libraries on Android: the external
+        # names two of them define alike are renamed per library (the VP8 and
+        # VP9 decoders are one class built twice; the VPX and AV1 components
+        # each define a non-static fillEmptyWork).
+        renames = ['-DfillEmptyWork=AndroDosFillEmptyWork_' + tag]
+        if directory == 'vpx':
+            # Their inline factory class too: two definitions of one inline class would leave one of them in the image.
+            renames += ['-DC2SoftVpxDec=AndroDosC2Soft%sDec' % tag[:3].capitalize(), '-DC2SoftVpxFactory=AndroDosC2Soft%sFactory' % tag[:3].capitalize()]
+        add('c2-' + tag, av / 'codec2/components' / directory, names, 'c++',
+            defines(m.get('cflags', [])) + renames + ['-DCreateCodec2Factory=AndroDosCreateCodec2Factory_' + tag,
+                                                      '-DDestroyCodec2Factory=AndroDosDestroyCodec2Factory_' + tag],
+            {'avc': [avc / 'common', avc / 'decoder'], 'vpx': [vpx, vpx / 'config/generic'],
+             'gav1': [gav1 / 'src', gav1]}[directory])
+    if target == 'windows':
+        # memalign()/free() of C2SoftAvcDec.cpp as the CRT's aligned pair (win32/aligned_memory.h).
+        for u in out:
+            if u['name'] == 'c2-avcdec/C2SoftAvcDec.cpp': u['flags'] += ['-include', str(HOST / 'win32/aligned_memory.h')]
+    # libwebm's Matroska parser (the mkv extractor links it statically).
+    webm = src / 'external/libwebm'
+    add('webm', webm, bp(src, 'external/libwebm/Android.bp', 'libwebm_mkvparser')['srcs'], 'c++', [], [webm])
     # Extractors and the libraries they link statically.
     add('extractor-support', av / 'module/esds', ['ESDS.cpp'], 'c++', [])
     add('extractor-support', av / 'module/id3', ['ID3.cpp'], 'c++', [])
     add('extractor-support', av / 'module/metadatautils', ['MetaDataUtils.cpp'], 'c++', [])
+    # libstagefright_foundation_colorutils_ndk (the mkv extractor's colour aspects through AMediaFormat).
+    add('extractor-support', av / 'module/foundation', ['ColorUtils_ndk.cpp'], 'c++', [],
+        [av / 'module/foundation/include/media/stagefright/foundation'])
     for directory, library in EXTRACTORS:
         root = av / 'module/extractors' / directory
         table = android_bp.modules((root / 'Android.bp').read_text())
@@ -217,7 +283,7 @@ def units(src, target='windows'):
         # (FLAC__NO_DLL; without it its calls go through dllimport thunks).
         add('extractor-' + tag, root, m['srcs'], 'c++', defines(m.get('cflags', [])) + ['-DGETEXTRACTORDEF=AndroDosGetExtractorDef_' + tag]
             + (['-DFLAC__NO_DLL'] if tag == 'flac' else []),
-            [root / d for d in m.get('local_include_dirs', [])] + [root / 'include', src / 'external/flac/include', tremolo])
+            [root / d for d in m.get('local_include_dirs', [])] + [root / 'include', src / 'external/flac/include', tremolo, webm])
     # libstagefright's extractor front end (what MediaExtractor's JNI and
     # libmediandk's AMediaExtractor use) and libdatasource.
     stagefright = av / 'libstagefright'
@@ -233,17 +299,30 @@ def units(src, target='windows'):
     add('datasource', av / 'libdatasource', ['DataURISource.cpp'], 'c++', ['-include', 'utils/Log.h'])
     # libmediahelper's AudioParameter (libstagefright's Utils builds HAL parameters with it).
     add('mediahelper', av / 'libmediahelper', ['AudioParameter.cpp'], 'c++', [])
+    # Milestone 3: MediaMuxer and its writers (MPEG-4, WebM, Ogg) from
+    # libstagefright, and libogg (the Ogg writer's page framing).
+    ogg = src / 'external/libogg'
+    add('ogg', ogg, bp(src, 'external/libogg/Android.bp', 'libogg')['srcs'], 'c', [], [ogg / 'include'])
+    # The host stand-ins of the JNI's headers first (jni/: MediaCodec, gui), as the JNI units see them.
+    add('muxer', stagefright, ['MediaMuxer.cpp', 'MPEG4Writer.cpp', 'MediaAdapter.cpp', 'OggWriter.cpp'], 'c++', [],
+        [HOST / 'jni', stagefright, stagefright / 'include', stagefright / 'webm/include', ogg / 'include', av / 'module/esds/include'])
+    webm_writer = stagefright / 'webm'
+    add('muxer', webm_writer, bp(src, AV + '/libstagefright/webm/Android.bp', 'libstagefright_webm')['srcs'], 'c++', [],
+        [HOST / 'jni', webm_writer / 'include/webm', webm_writer / 'include', stagefright / 'include'])
     # NDK media format (libmediandk_format and libmedia_ndkformatpriv)
     add('ndk', av / 'ndk', ['NdkMediaFormat.cpp'], 'c++', ['-DEXPORT='])
     add('ndk', av / 'libmedia', ['NdkMediaErrorPriv.cpp', 'NdkMediaFormatPriv.cpp'], 'c++', ['-DEXPORT='])
     # Host code standing in for services, HALs and kernel interfaces (see the header).
-    add('host', HOST, ['media_modules.cpp', 'dmabuf_heap.cpp', 'binder_media.cpp', 'media_host.cpp', 'c2_graphic.cpp'], 'c++', ['-D__ANDROID__'])
+    add('host', HOST, ['media_modules.cpp', 'dmabuf_heap.cpp', 'binder_media.cpp', 'media_host.cpp', 'c2_graphic.cpp', 'video_output.cpp'], 'c++', ['-D__ANDROID__'])
     if target == 'windows':
         add('host', HOST / 'win32', ['posix_compat.cpp', 'mman.cpp'], 'c++', [])
         add('host', HOST / 'jni', ['guest_fd.cpp'], 'c++', [])
         # NuMediaExtractor duplicates an app's descriptor: a libcore one here (jni/guest_fd.cpp).
         for u in out:
             if u['name'] == 'stagefright/NuMediaExtractor.cpp': u['flags'].append('-Ddup=AndroDosMediaGuestDup')
+            # MediaMuxer's writers duplicate the app's descriptor too; WebmWriter first checks its access mode.
+            if u['name'] in ('muxer/MPEG4Writer.cpp', 'muxer/OggWriter.cpp', 'muxer/WebmWriter.cpp'): u['flags'].append('-Ddup=AndroDosMediaGuestDup')
+            if u['name'] == 'muxer/WebmWriter.cpp': u['flags'].append('-Dfcntl=AndroDosMediaGuestFcntl')
     return out
 
 
@@ -284,14 +363,36 @@ def platform_units(snapshot, target, complete):
 
 
 def parse_reference(text):
-    """media-codec-reference's lines: PATH mime=... decoder=... rate=... channels=... bytes=... sha256=..."""
+    """media-codec-reference's lines. Audio: PATH mime=... decoder=... rate=...
+    channels=... bytes=... sha256=... (PATH#audio: the sound of a video file).
+    Video (milestone 3): PATH mime=... decoder=... width=... height=...
+    frames=... first_us=... last_us=... ordered=0|1 buffer_bytes=...
+    buffer_sha256=... image_bytes=... image_sha256=... times_sha256=..."""
     rows = {}
     for line in text.splitlines():
         match = re.match(r'^(\S+) mime=(\S+) decoder=(\S+) rate=(\d+) channels=(\d+) bytes=(\d+) sha256=([0-9a-f]{64})$', line)
         if match:
             rows[Path(match.group(1)).name] = {'mime': match.group(2), 'decoder': match.group(3), 'rate': int(match.group(4)),
                                                'channels': int(match.group(5)), 'bytes': int(match.group(6)), 'sha256': match.group(7)}
+        match = re.match(r'^(\S+) mime=(\S+) decoder=(\S+) width=(\d+) height=(\d+) frames=(\d+) first_us=(-?\d+) last_us=(-?\d+) '
+                         r'ordered=([01]) buffer_bytes=(\d+) buffer_sha256=([0-9a-f]{64}) image_bytes=(\d+) image_sha256=([0-9a-f]{64}) '
+                         r'times_sha256=([0-9a-f]{64})$', line)
+        if match:
+            g = match.groups()
+            rows[Path(g[0]).name] = {'mime': g[1], 'decoder': g[2], 'width': int(g[3]), 'height': int(g[4]), 'frames': int(g[5]),
+                                     'first_us': int(g[6]), 'last_us': int(g[7]), 'ordered': g[8] == '1', 'buffer_bytes': int(g[9]),
+                                     'buffer_sha256': g[10], 'image_bytes': int(g[11]), 'image_sha256': g[12], 'times_sha256': g[13]}
     return rows
+
+
+def ffmpeg_pictures(ffmpeg, path):
+    """FFmpeg's own decode of a clip's first video track as yuv420p raw video:
+    an implementation independent of Android's (H.264, VP8, VP9 and AV1
+    decoding is exact by their specifications), (bytes, SHA-256)."""
+    proc = subprocess.run([ffmpeg, '-v', 'error', '-threads', '1', '-i', str(path), '-map', '0:v:0', '-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-'],
+                          capture_output=True, timeout=300)
+    require(proc.returncode == 0, 'FFmpeg could not decode %s: %s' % (path, proc.stderr[-2000:]))
+    return len(proc.stdout), hashlib.sha256(proc.stdout).hexdigest()
 
 
 def main():
@@ -302,7 +403,8 @@ def main():
     p.add_argument('--snapshot', help='The ART source snapshot (system/core, libbase, liblog of the core build)')
     p.add_argument('--java-native', help='Windows: the Java native build (its checked nativehelper headers: MAKE_JNI_* over the SysV bridge)')
     p.add_argument('--only', help='Regular expression of unit names to compile (development)')
-    p.add_argument('--reference-media', help='Linux: decode these media files with the reference tool into reference.json')
+    p.add_argument('--reference-media', nargs='+', help='Linux: decode the media files of these directories with the reference tool into reference.json')
+    p.add_argument('--ffmpeg', help='Linux: also decode the video files with this FFmpeg; its pictures must equal the reference')
     p.add_argument('--reuse', action='store_true', help='Reuse unchanged objects of an earlier run (development only)')
     p.add_argument('--jobs', type=int, default=3); a = p.parse_args()
     sources = Path(a.sources).resolve(); src = sources / 'source'
@@ -351,6 +453,18 @@ def main():
             report['aconfig'].append({'declarations': declarations, 'sha256': sha(src / declarations), 'header': header,
                                       'header_sha256': sha(generated / header)})
         selected = units(src, a.target)
+        # libogg (the Ogg writer's) and Tremolo's own copy of Ogg framing (the
+        # Vorbis decoder's) are separate libraries on Android and define the
+        # same names; in this one image libogg's public functions are renamed
+        # for the units that build or call them (ogg.h's own declarations).
+        ogg_functions = re.findall(r'^extern\s+[^(;]*?\b(\w+)\s*\(', (src / 'external/libogg/include/ogg/ogg.h').read_text(), re.M)
+        require(len(ogg_functions) > 50, 'Unexpected libogg header')
+        (generated / 'libogg_rename.h').write_text('#pragma once\n// Generated by scripts/media-codec-build.py from libogg\'s ogg.h.\n' +
+                                                    ''.join('#define %s AndroDosLibogg_%s\n' % (f, f) for f in ogg_functions))
+        report['libogg_renamed'] = len(ogg_functions)
+        for u in selected:
+            if u['name'].startswith('ogg/') or u['name'] == 'muxer/OggWriter.cpp':
+                u['flags'] += ['-include', str(generated / 'libogg_rename.h')]
         snapshot_root = Path(a.snapshot).resolve() / 'source'
         selected += platform_units(snapshot_root, a.target, False)
         # The reference tool: a standalone program, for Linux (the
@@ -378,11 +492,26 @@ def main():
                 require(proc.returncode == 0, 'Media JNI patch failed: ' + proc.stdout + proc.stderr)
             for row in changes: row['compiled_sha256'] = sha(jni / row['file'])
             report['jni_patch'] = {'patch_sha256': sha(patch), 'files': changes}
-            report['jni_natives'] = sum(len(re.findall(r'MAKE_JNI_NATIVE_METHOD\(', (jni / name).read_text())) for name in members)
+            # Milestone 3: MediaMuxer's JNI, its table through MAKE_JNI_NATIVE_METHOD
+            # (windows-media-muxer-jni.patch, made by jni-table-convert.py; nothing else changes).
+            muxer_patch = ROOT / 'art/framework/windows-media-muxer-jni.patch'
+            muxer_members = re.findall(r'^--- a/(.+)$', muxer_patch.read_text(), re.M)
+            require(muxer_members == ['android_media_MediaMuxer.cpp'], 'Unexpected MediaMuxer JNI patch members')
+            muxer_changes = [{'file': name, 'original_sha256': sha(jni / name)} for name in muxer_members]
+            for mode in [['--dry-run'], []]:
+                proc = subprocess.run(['patch', '--batch', '--fuzz=0', '-p1', *mode, '-i', str(muxer_patch)], cwd=jni, capture_output=True, text=True)
+                (out / ('jni-muxer-patch-check.log' if mode else 'jni-muxer-patch.log')).write_text(proc.stdout + proc.stderr)
+                require(proc.returncode == 0, 'MediaMuxer JNI patch failed: ' + proc.stdout + proc.stderr)
+            for row in muxer_changes: row['compiled_sha256'] = sha(jni / row['file'])
+            report['jni_muxer_patch'] = {'patch_sha256': sha(muxer_patch), 'files': muxer_changes}
+            report['jni_natives'] = sum(len(re.findall(r'MAKE_JNI_NATIVE_METHOD\(', (jni / name).read_text())) for name in members + muxer_members)
             jni_dirs = [HOST / 'jni', jni, ROOT / 'art/framework/windows', ROOT / 'art/windows/java', src / 'external/piex', src / 'frameworks/base/core/jni/include']
             for name in ['android_media_MediaCodec.cpp', 'android_media_MediaExtractor.cpp', 'android_media_MediaCodecList.cpp',
-                         'android_media_Streams.cpp', 'android_media_MediaDataSource.cpp']:
-                selected.append({'name': 'media-jni/' + name, 'path': jni / name, 'lang': 'c++', 'flags': ['-D__ANDROID__', '-DANDRODOS_ART_CRITICAL_JNI'],
+                         'android_media_Streams.cpp', 'android_media_MediaDataSource.cpp', 'android_media_MediaMuxer.cpp']:
+                flags = ['-D__ANDROID__', '-DANDRODOS_ART_CRITICAL_JNI']
+                # Its access check of the app's descriptor (jni/guest_fd.cpp).
+                if name == 'android_media_MediaMuxer.cpp': flags.append('-Dfcntl=AndroDosMediaGuestFcntl')
+                selected.append({'name': 'media-jni/' + name, 'path': jni / name, 'lang': 'c++', 'flags': flags,
                                  'includes': jni_dirs})
             # libmedia's codec information (MediaCodecInfo and the native
             # capabilities) and libstagefright's list writer, as the platform
@@ -471,7 +600,7 @@ def main():
                 and u['name'] != 'codec2/C2Store.cpp' else []
             android = ['-D__ANDROID__'] if u['name'].startswith(ANDROID_GROUPS) else []
             platform = u['name'].split('/')[0] in PLATFORM_GROUPS
-            forced = [] if platform else ['-include', str(prelude)]
+            forced = [] if platform or u['name'].split('/')[0] in PORTABLE_GROUPS else ['-include', str(prelude)]
             return flags + inc + rest + forced + ['-Wno-unused-parameter', '-Wno-#warnings'] + apex + android + u['flags']
         derived = out / 'derived'; derived.mkdir(exist_ok=True)
         for u in selected:
@@ -538,15 +667,46 @@ def main():
             # The bit-exactness reference: the PCM the original decoders give
             # on Linux for each test sound (MEDIA-HOST.md).
             require(a.target == 'linux', 'The reference runs on Linux')
-            media = sorted(Path(a.reference_media).resolve().iterdir())
+            media = sorted((f for d in a.reference_media for f in Path(d).resolve().iterdir()), key=lambda f: f.name)
             # Output straight to files, so what was decoded survives a timeout.
             with open(out / 'reference.out', 'w') as stdout, open(out / 'reference.log', 'w') as stderr:
-                proc = subprocess.run([str(tool), *map(str, media)], stdout=stdout, stderr=stderr, text=True, timeout=600)
+                proc = subprocess.run([str(tool), *map(str, media)], stdout=stdout, stderr=stderr, text=True, timeout=900)
             decoded = (out / 'reference.out').read_text()
             require(proc.returncode == 0, 'Reference decode failed: ' + decoded[-3000:])
             reference = parse_reference(decoded)
-            require(sorted(reference) == [m.name for m in media], 'The reference did not decode every file')
-            (out / 'reference.json').write_text(json.dumps({'files': reference}, indent=2, sort_keys=True) + '\n')
+            # Every file decodes; a video file also gives its pictures, and its sound as NAME#audio.
+            names = {r.split('#')[0] for r in reference}
+            require(sorted(names) == [m.name for m in media], 'The reference did not decode every file')
+            videos = sorted(r for r in reference if 'image_sha256' in reference[r])
+            report['video_files'] = videos
+            if a.ffmpeg:
+                # Milestone 3: the pictures Android's decoders give must also be
+                # FFmpeg's, an independent decoder, frame for frame.
+                for name in videos:
+                    size, digest = ffmpeg_pictures(a.ffmpeg, next(m for m in media if m.name == name))
+                    row = reference[name]
+                    require(size == row['image_bytes'] and digest == row['image_sha256'],
+                            '%s: Android decodes %d bytes %s, FFmpeg %d bytes %s' % (name, row['image_bytes'], row['image_sha256'], size, digest))
+                    row['ffmpeg_image_sha256'] = digest
+                version = subprocess.run([a.ffmpeg, '-version'], capture_output=True, text=True).stdout.splitlines()[0]
+                report['ffmpeg'] = {'version': version, 'files': videos, 'equal': True}
+            # MediaMuxer (milestone 3): the AVC clip to MP4 and the VP9 clip to
+            # WebM through the original writers; what the app's remux must give.
+            remuxed = {}
+            clips = {m.name: m for m in media}
+            if 'clip-avc.mp4' in clips and 'clip-vp9.webm' in clips:
+                (out / 'remux').mkdir(exist_ok=True)
+                proc = subprocess.run([str(tool), '--remux', str(out / 'remux/avc.mp4'), str(clips['clip-avc.mp4']),
+                                       '--remux', str(out / 'remux/vp9.webm'), str(clips['clip-vp9.webm'])],
+                                      capture_output=True, text=True, timeout=300)
+                (out / 'remux.log').write_text(proc.stdout + proc.stderr)
+                for line in proc.stdout.splitlines():
+                    if line.startswith('remux='):
+                        fields = dict(f.split('=', 1) for f in line.split())
+                        remuxed[fields.pop('remux')] = fields
+                require(proc.returncode == 0 and sorted(remuxed) == ['avc.mp4', 'vp9.webm'] and
+                        all(r['same_data'] == '1' for r in remuxed.values()), 'MediaMuxer reference failed: ' + proc.stdout[-2000:])
+            (out / 'reference.json').write_text(json.dumps({'files': reference, 'remux': remuxed}, indent=2, sort_keys=True) + '\n')
             report['reference_sha256'] = sha(out / 'reference.json')
     except BaseException as e:
         report['error'] = str(e); raise

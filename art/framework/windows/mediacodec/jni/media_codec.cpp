@@ -18,10 +18,17 @@
 // - an input slot returns to the client when its work completes (back
 //   pressure like CCodec's pipeline watcher);
 // - synchronous (dequeue) and asynchronous (setCallback) modes.
-// Not served here: surfaces (video, milestone 3), encoders and input surfaces
-// (no encoder components are linked), crypto and descramblers (no DRM/CAS
-// HAL), the block model (queueBuffer/queueLinearBlock), vendor parameters,
-// codec resources.
+// Milestone 3 (video decoders): the picture size from the format, decoded
+// pictures (graphic blocks of the host gralloc, c2_graphic.cpp) given to a
+// byte-buffer client as CCodec's RawGraphicOutputBuffers give them
+// (video_output.h: the mapped block or a copy, with its MediaImage2, stride,
+// slice height and crop in the output format), or rendered to an output
+// Surface (SurfaceRenderer: the compositor queue of a SurfaceView or window,
+// at the picture's presentation time).
+// Not served here: encoders and input surfaces (no encoder components are
+// linked), crypto and descramblers (no DRM/CAS HAL), the block model
+// (queueBuffer/queueLinearBlock), tunnelling, vendor parameters, codec
+// resources.
 #include <media/stagefright/MediaCodec.h>
 
 #include <C2Buffer.h>
@@ -30,6 +37,12 @@
 #include <C2PlatformSupport.h>
 #include <C2Work.h>
 #include <media/MediaCodecBuffer.h>
+#include <media/hardware/VideoAPI.h>
+#include "video_output.h"
+#include "host_surface.h"
+#include <libyuv.h>
+#include <utils/Timers.h>
+#include <thread>
 #include <media/MediaMetricsItem.h>
 #include <media/stagefright/foundation/MediaDefs.h>
 #include <media/stagefright/PersistentSurface.h>
@@ -71,6 +84,140 @@ int64_t elapsed(std::chrono::steady_clock::time_point since) {
 }
 }  // namespace
 
+// Milestone 3: pictures rendered to an output Surface. The thread is the
+// codec's BufferQueue producer: it waits until a picture's presentation time
+// (renderOutputBufferAndRelease's timestamp, CLOCK_MONOTONIC as System.nanoTime
+// and ALooper::GetNowUs read it; SurfaceFlinger presents a buffer no earlier
+// than its desired present time), converts it to the queue's BGRA at the
+// queue's size (libyuv: the stream's colour matrix and range, scaled to fit,
+// as SurfaceFlinger scales a buffer to its layer) and queues it to the
+// compositor. It is attached to the VM, as the compositor's commit calls Java.
+class SurfaceRenderer {
+public:
+    SurfaceRenderer(sp<HostSurfaceProducer> producer, std::string codec) : mProducer(std::move(producer)), mCodec(std::move(codec)) {
+        mThread = std::thread([this] { run(); });
+    }
+    ~SurfaceRenderer() {
+        {
+            std::lock_guard<std::mutex> guard(mLock);
+            mStop = true;
+        }
+        mChanged.notify_all();
+        if (mThread.joinable()) mThread.join();
+        if (mFrames) {
+            std::fprintf(stderr, "ANDRODOS_VIDEO_RENDER codec=%s frames=%llu first_pts_us=%lld last_pts_us=%lld late_frames=%llu "
+                         "skew_spread_us=%lld\n", mCodec.c_str(), static_cast<unsigned long long>(mFrames), static_cast<long long>(mFirstPtsUs),
+                         static_cast<long long>(mLastPtsUs), static_cast<unsigned long long>(mLate),
+                         static_cast<long long>(mMaxSkewUs - mMinSkewUs));
+            std::fflush(stderr);
+        }
+    }
+    void render(std::shared_ptr<C2Buffer> buffer, int64_t ptsUs, int64_t presentNs) {
+        {
+            std::lock_guard<std::mutex> guard(mLock);
+            mQueue.push_back(Job{std::move(buffer), ptsUs, presentNs});
+        }
+        mChanged.notify_all();
+    }
+
+private:
+    struct Job {
+        std::shared_ptr<C2Buffer> buffer;
+        int64_t ptsUs;
+        int64_t presentNs;
+    };
+    void run() {
+        JavaVM* vm = AndroDosMediaJavaVm();
+        JNIEnv* env = nullptr;
+        JavaVMAttachArgs args{JNI_VERSION_1_4, const_cast<char*>("media-render"), nullptr};
+        const bool attached = vm && vm->AttachCurrentThreadAsDaemon(&env, &args) == JNI_OK;
+        for (;;) {
+            Job job;
+            {
+                std::unique_lock<std::mutex> guard(mLock);
+                mChanged.wait(guard, [this] { return mStop || !mQueue.empty(); });
+                if (mQueue.empty()) break;
+                job = std::move(mQueue.front());
+                mQueue.pop_front();
+            }
+            // Not before its presentation time (at most 1 s ahead).
+            const int64_t wait = job.presentNs - systemTime(SYSTEM_TIME_MONOTONIC);
+            if (wait > 0 && wait < 1000000000LL) std::this_thread::sleep_for(std::chrono::nanoseconds(wait));
+            if (attached && draw(*job.buffer)) {
+                const int64_t postedUs = systemTime(SYSTEM_TIME_MONOTONIC) / 1000;
+                const int64_t skew = postedUs - job.ptsUs;
+                if (!mFrames) { mFirstPtsUs = job.ptsUs; mMinSkewUs = mMaxSkewUs = skew; }
+                mMinSkewUs = std::min(mMinSkewUs, skew);
+                mMaxSkewUs = std::max(mMaxSkewUs, skew);
+                if (job.presentNs > 0 && postedUs * 1000 - job.presentNs > 50000000LL) ++mLate;
+                mLastPtsUs = job.ptsUs;
+                ++mFrames;
+            }
+        }
+        if (attached) vm->DetachCurrentThread();
+    }
+    bool draw(const C2Buffer& buffer) {
+        if (buffer.data().type() != C2BufferData::GRAPHIC || buffer.data().graphicBlocks().size() != 1u) return false;
+        const C2ConstGraphicBlock block = buffer.data().graphicBlocks()[0];
+        const C2GraphicView view = block.map().get();
+        if (view.error() != C2_OK) return false;
+        const C2PlanarLayout& layout = view.layout();
+        if (layout.type != C2PlanarLayout::TYPE_YUV || layout.numPlanes != 3) return false;
+        const C2PlaneInfo& yp = layout.planes[C2PlanarLayout::PLANE_Y];
+        const C2PlaneInfo& up = layout.planes[C2PlanarLayout::PLANE_U];
+        const C2PlaneInfo& vp = layout.planes[C2PlanarLayout::PLANE_V];
+        // 8-bit planar 4:2:0 (the software decoders' YV12 blocks).
+        if (yp.allocatedDepth != 8 || yp.colInc != 1 || up.colInc != 1 || vp.colInc != 1 || up.colSampling != 2 || up.rowSampling != 2) return false;
+        const C2Rect crop = view.crop();
+        const uint8_t* y = view.data()[C2PlanarLayout::PLANE_Y] + static_cast<size_t>(crop.top) * yp.rowInc + crop.left;
+        const uint8_t* u = view.data()[C2PlanarLayout::PLANE_U] + static_cast<size_t>(crop.top / 2) * up.rowInc + crop.left / 2;
+        const uint8_t* v = view.data()[C2PlanarLayout::PLANE_V] + static_cast<size_t>(crop.top / 2) * vp.rowInc + crop.left / 2;
+        int width = static_cast<int>(crop.width), height = static_cast<int>(crop.height);
+        int outWidth = width, outHeight = height;
+        if (!mProducer->size(&outWidth, &outHeight) || outWidth <= 0 || outHeight <= 0) { outWidth = width; outHeight = height; }
+        int yStride = yp.rowInc, uStride = up.rowInc, vStride = vp.rowInc;
+        if (outWidth != width || outHeight != height) {
+            const int cw = (outWidth + 1) / 2, ch = (outHeight + 1) / 2;
+            mScaled.resize(static_cast<size_t>(outWidth) * outHeight + 2 * static_cast<size_t>(cw) * ch);
+            uint8_t* sy = mScaled.data();
+            uint8_t* su = sy + static_cast<size_t>(outWidth) * outHeight;
+            uint8_t* sv = su + static_cast<size_t>(cw) * ch;
+            if (libyuv::I420Scale(y, yStride, u, uStride, v, vStride, width, height, sy, outWidth, su, cw, sv, cw, outWidth, outHeight,
+                                  libyuv::kFilterBilinear) != 0) return false;
+            y = sy; u = su; v = sv; yStride = outWidth; uStride = vStride = cw; width = outWidth; height = outHeight;
+        }
+        // The stream's colour aspects (the decoders attach them to each picture).
+        C2Color::matrix_t matrix = C2Color::MATRIX_BT601;
+        C2Color::range_t range = C2Color::RANGE_LIMITED;
+        if (std::shared_ptr<const C2Info> info = buffer.getInfo(C2StreamColorAspectsInfo::output::PARAM_TYPE)) {
+            const auto* aspects = static_cast<const C2StreamColorAspectsInfo::output*>(info.get());
+            matrix = aspects->matrix;
+            range = aspects->range;
+        }
+        const libyuv::YuvConstants* constants =
+                matrix == C2Color::MATRIX_BT709 ? (range == C2Color::RANGE_FULL ? &libyuv::kYuvF709Constants : &libyuv::kYuvH709Constants) :
+                matrix == C2Color::MATRIX_BT2020 ? (range == C2Color::RANGE_FULL ? &libyuv::kYuvV2020Constants : &libyuv::kYuv2020Constants) :
+                (range == C2Color::RANGE_FULL ? &libyuv::kYuvJPEGConstants : &libyuv::kYuvI601Constants);
+        mPixels.resize(static_cast<size_t>(width) * height);
+        // libyuv's ARGB is B, G, R, A in memory: the compositor's BGRA.
+        if (libyuv::I420ToARGBMatrix(y, yStride, u, uStride, v, vStride, reinterpret_cast<uint8_t*>(mPixels.data()), width * 4, constants,
+                                     width, height) != 0) return false;
+        return mProducer->post(mPixels.data(), width, height);
+    }
+
+    sp<HostSurfaceProducer> mProducer;
+    std::string mCodec;
+    std::mutex mLock;
+    std::condition_variable mChanged;
+    std::deque<Job> mQueue;
+    bool mStop = false;
+    std::thread mThread;
+    std::vector<uint8_t> mScaled;
+    std::vector<uint32_t> mPixels;
+    uint64_t mFrames = 0, mLate = 0;
+    int64_t mFirstPtsUs = 0, mLastPtsUs = 0, mMinSkewUs = 0, mMaxSkewUs = 0;
+};
+
 struct MediaCodec::Host : public C2Component::Listener, public std::enable_shared_from_this<MediaCodec::Host> {
     enum State { CREATED, CONFIGURED, STARTED, RELEASED };
     struct Output {
@@ -79,6 +226,11 @@ struct MediaCodec::Host : public C2Component::Listener, public std::enable_share
         uint32_t flags = 0;
         bool client = false;   // dequeued by the client, not yet released
         bool used = false;
+        // Video (milestone 3): the decoded picture the buffer shows or
+        // copies, kept until the client releases the buffer; with an output
+        // Surface, the picture itself (rendered or dropped on release).
+        std::shared_ptr<VideoOutput> picture;
+        std::shared_ptr<C2Buffer> graphic;
     };
     struct Ready {
         bool format = false;   // a format change, or an output buffer
@@ -114,6 +266,15 @@ struct MediaCodec::Host : public C2Component::Listener, public std::enable_share
     sp<AMessage> callback;
     uint32_t sampleRate = 0, channelCount = 0;
     int32_t pcmEncoding = kAudioEncodingPcm16bit;
+    // Video decoders (milestone 3).
+    bool video = false;
+    uint32_t width = 0, height = 0;
+    int32_t clientColorFormat = COLOR_FormatYUV420Flexible;
+    sp<ABuffer> imageData;   // the MediaImage2 of the last picture given to the client
+    C2Rect crop;
+    // The output Surface (video): its compositor queue and the renderer.
+    sp<HostSurfaceProducer> surface;
+    std::shared_ptr<SurfaceRenderer> renderer;
 
     // C2Component::Listener (component threads).
     void onWorkDone_nb(std::weak_ptr<C2Component>, std::list<std::unique_ptr<C2Work>> works) override {
@@ -170,6 +331,38 @@ struct MediaCodec::Host : public C2Component::Listener, public std::enable_share
     // The format a decoder's PCM output has now (CCodecConfig's raw port keys).
     sp<AMessage> currentOutputFormat() {
         sp<AMessage> format = new AMessage;
+        if (video) {
+            // CCodecConfig's raw video port keys, with what CCodecBuffers'
+            // handleImageData adds from the picture's MediaImage2: image-data,
+            // stride, slice-height, and the picture's own width and height.
+            format->setString(KEY_MIME, MIMETYPE_VIDEO_RAW);
+            format->setInt32(KEY_COLOR_FORMAT, clientColorFormat);
+            if (width && height) {
+                format->setInt32(KEY_WIDTH, static_cast<int32_t>(width));
+                format->setInt32(KEY_HEIGHT, static_cast<int32_t>(height));
+            }
+            if (crop.width && crop.height) {
+                format->setRect("crop", static_cast<int32_t>(crop.left), static_cast<int32_t>(crop.top),
+                                static_cast<int32_t>(crop.left + crop.width - 1), static_cast<int32_t>(crop.top + crop.height - 1));
+            } else if (width && height) {
+                format->setRect("crop", 0, 0, static_cast<int32_t>(width) - 1, static_cast<int32_t>(height) - 1);
+            }
+            if (imageData != nullptr) {
+                format->setBuffer("image-data", imageData);
+                const MediaImage2* image = reinterpret_cast<const MediaImage2*>(imageData->data());
+                if (image->mNumPlanes > 0 && image->mType != MediaImage2::MEDIA_IMAGE_TYPE_UNKNOWN) {
+                    const int32_t stride = static_cast<int32_t>(image->mPlane[0].mRowInc);
+                    format->setInt32(KEY_STRIDE, stride);
+                    format->setInt32(KEY_WIDTH, static_cast<int32_t>(image->mWidth));
+                    format->setInt32(KEY_HEIGHT, static_cast<int32_t>(image->mHeight));
+                    if (image->mNumPlanes > 1 && stride > 0) {
+                        const int64_t delta = static_cast<int64_t>(image->mPlane[1].mOffset) - image->mPlane[0].mOffset;
+                        format->setInt32(KEY_SLICE_HEIGHT, static_cast<int32_t>(delta / stride));
+                    }
+                }
+            }
+            return format;
+        }
         format->setString(KEY_MIME, MIMETYPE_AUDIO_RAW);
         if (sampleRate) format->setInt32(KEY_SAMPLE_RATE, static_cast<int32_t>(sampleRate));
         if (channelCount) format->setInt32(KEY_CHANNEL_COUNT, static_cast<int32_t>(channelCount));
@@ -178,6 +371,13 @@ struct MediaCodec::Host : public C2Component::Listener, public std::enable_share
     }
 
     void queryOutputParameters() {
+        if (video) {
+            C2StreamPictureSizeInfo::output size(0u, 0u, 0u);
+            std::vector<std::unique_ptr<C2Param>> heap;
+            component->intf()->query_vb({&size}, {}, C2_MAY_BLOCK, &heap);
+            if (size) { width = size.width; height = size.height; }
+            return;
+        }
         C2StreamSampleRateInfo::output rate(0u);
         C2StreamChannelCountInfo::output channels(0u);
         C2StreamPcmEncodingInfo::output encoding(0u);
@@ -197,14 +397,37 @@ struct MediaCodec::Host : public C2Component::Listener, public std::enable_share
         return outputs.size() - 1;
     }
 
-    void addOutput(const uint8_t* data, size_t size, int64_t timeUs, uint32_t flags, std::vector<sp<AMessage>>* notifications) {
+    // An output buffer for the client: a copy of PCM (audio), or a decoded
+    // picture (video), which the client buffer shows (or holds a copy of) as
+    // CCodec's RawGraphicOutputBuffers give it.
+    void addOutput(const uint8_t* data, size_t size, int64_t timeUs, uint32_t flags, std::vector<sp<AMessage>>* notifications,
+                   std::shared_ptr<VideoOutput> picture = nullptr, std::shared_ptr<C2Buffer> graphic = nullptr) {
         const size_t index = outputSlot();
         Output& output = outputs[index];
-        if (!output.buffer || output.buffer->capacity() < size) {
-            output.buffer = new MediaCodecBuffer(outputFormat, new ABuffer(std::max<size_t>(size, 1)));
+        size_t offset = 0;
+        output.graphic = std::move(graphic);
+        if (output.graphic) {
+            output.buffer = new MediaCodecBuffer(outputFormat, new ABuffer(nullptr, 1));
+            size = 1;
+        } else if (picture) {
+            output.buffer = new MediaCodecBuffer(outputFormat, picture->data);
+            const MediaImage2* image = reinterpret_cast<const MediaImage2*>(picture->imageData->data());
+            // CCodecBuffers::handleImageData: the range starts at the first plane.
+            offset = image->mNumPlanes > 1 ? image->mPlane[0].mOffset : 0;
+            size = picture->data->size() - offset;
+            output.buffer->meta()->setBuffer("image-data", picture->imageData);
+            // MediaCodec::dequeuePortBuffer: the format's crop as the buffer's crop-rect.
+            output.buffer->meta()->setRect("crop-rect", static_cast<int32_t>(picture->crop.left), static_cast<int32_t>(picture->crop.top),
+                                           static_cast<int32_t>(picture->crop.left + picture->crop.width - 1),
+                                           static_cast<int32_t>(picture->crop.top + picture->crop.height - 1));
+        } else {
+            if (!output.buffer || output.buffer->capacity() < size || output.picture || !output.buffer->base()) {
+                output.buffer = new MediaCodecBuffer(outputFormat, new ABuffer(std::max<size_t>(size, 1)));
+            }
+            if (size) std::memcpy(output.buffer->base(), data, size);
         }
-        if (size) std::memcpy(output.buffer->base(), data, size);
-        output.buffer->setRange(0, size);
+        output.picture = std::move(picture);
+        output.buffer->setRange(offset, size);
         output.buffer->setFormat(outputFormat);
         output.buffer->meta()->setInt64("timeUs", timeUs);
         output.timeUs = timeUs;
@@ -216,7 +439,7 @@ struct MediaCodec::Host : public C2Component::Listener, public std::enable_share
             sp<AMessage> message = callback->dup();
             message->setInt32("callbackID", CB_OUTPUT_AVAILABLE);
             message->setInt32("index", static_cast<int32_t>(index));
-            message->setSize("offset", 0);
+            message->setSize("offset", offset);
             message->setSize("size", size);
             message->setInt64("timeUs", timeUs);
             message->setInt32("flags", static_cast<int32_t>(flags));
@@ -231,10 +454,14 @@ struct MediaCodec::Host : public C2Component::Listener, public std::enable_share
         if (formatAnnounced && outputFormat && format->countEntries() == outputFormat->countEntries()) {
             int32_t a = 0, b = 0;
             bool same = true;
-            for (const char* key : {KEY_SAMPLE_RATE, KEY_CHANNEL_COUNT, KEY_PCM_ENCODING}) {
+            for (const char* key : {KEY_SAMPLE_RATE, KEY_CHANNEL_COUNT, KEY_PCM_ENCODING, KEY_WIDTH, KEY_HEIGHT, KEY_STRIDE,
+                                    KEY_SLICE_HEIGHT, KEY_COLOR_FORMAT}) {
                 const bool x = format->findInt32(key, &a), y = outputFormat->findInt32(key, &b);
                 same = same && x == y && a == b;
             }
+            int32_t l1 = 0, t1 = 0, r1 = 0, b1 = 0, l2 = 0, t2 = 0, r2 = 0, b2 = 0;
+            const bool x = format->findRect("crop", &l1, &t1, &r1, &b1), y = outputFormat->findRect("crop", &l2, &t2, &r2, &b2);
+            same = same && x == y && l1 == l2 && t1 == t2 && r1 == r2 && b1 == b2;
             if (same) return;
         }
         formatAnnounced = true;
@@ -272,12 +499,42 @@ struct MediaCodec::Host : public C2Component::Listener, public std::enable_share
                     sampleRate = static_cast<C2StreamSampleRateInfo::output*>(update.get())->value;
                 else if (update->index() == C2StreamChannelCountInfo::output::PARAM_TYPE)
                     channelCount = static_cast<C2StreamChannelCountInfo::output*>(update.get())->value;
+                else if (update->index() == C2StreamPictureSizeInfo::output::PARAM_TYPE) {
+                    width = static_cast<C2StreamPictureSizeInfo::output*>(update.get())->width;
+                    height = static_cast<C2StreamPictureSizeInfo::output*>(update.get())->height;
+                }
             }
             const bool eos = worklet->output.flags & C2FrameData::FLAG_END_OF_STREAM;
             const int64_t timeUs = static_cast<int64_t>(worklet->output.ordinal.timestamp.peekull());
             bool produced = false;
             for (auto& buffer : worklet->output.buffers) {
                 if (!buffer) continue;
+                if (buffer->data().type() == C2BufferData::GRAPHIC && surface != nullptr) {
+                    // With an output Surface the client gets no bytes (its
+                    // ByteBuffer is null), only the index to render or drop:
+                    // CCodec's DummyContainerBuffer, of size 1.
+                    crop = buffer->data().graphicBlocks()[0].crop();
+                    announceFormat(notifications);
+                    addOutput(nullptr, 0, timeUs, eos ? BUFFER_FLAG_EOS : 0, notifications, nullptr, buffer);
+                    produced = true;
+                    continue;
+                }
+                if (buffer->data().type() == C2BufferData::GRAPHIC) {
+                    auto picture = std::make_shared<VideoOutput>();
+                    sp<AMessage> client = new AMessage;
+                    client->setInt32(KEY_COLOR_FORMAT, clientColorFormat);
+                    const status_t err = WrapGraphicOutput(buffer, client, picture.get());
+                    if (err != OK) {
+                        ALOGE("component %s: picture not convertible to the client's format (%d)", name.c_str(), err);
+                        continue;
+                    }
+                    imageData = picture->imageData;
+                    crop = picture->crop;
+                    announceFormat(notifications);
+                    addOutput(nullptr, 0, timeUs, eos ? BUFFER_FLAG_EOS : 0, notifications, std::move(picture));
+                    produced = true;
+                    continue;
+                }
                 for (const C2ConstLinearBlock& block : buffer->data().linearBlocks()) {
                     C2ReadView view = block.map().get();
                     if (view.error() != C2_OK) continue;
@@ -393,7 +650,7 @@ status_t MediaCodec::configure(const sp<AMessage>& format, const sp<Surface>& na
     return configure(format, nativeWindow, crypto, nullptr, flags);
 }
 
-status_t MediaCodec::configure(const sp<AMessage>& format, const sp<Surface>&, const sp<ICrypto>& crypto,
+status_t MediaCodec::configure(const sp<AMessage>& format, const sp<Surface>& nativeWindow, const sp<ICrypto>& crypto,
                                const sp<IDescrambler>& descrambler, uint32_t flags) {
     if (!mHost) return NO_INIT;
     Host& host = *mHost;
@@ -424,6 +681,23 @@ status_t MediaCodec::configure(const sp<AMessage>& format, const sp<Surface>&, c
     if (format->findInt32(KEY_IS_ADTS, &value)) {
         params.emplace_back(new C2StreamAacFormatInfo::input(0u, value ? C2Config::AAC_PACKAGING_ADTS : C2Config::AAC_PACKAGING_RAW));
     }
+    // Video decoders (milestone 3): the coded picture size (KEY_WIDTH,
+    // KEY_HEIGHT), and the colour format the client asks for its byte
+    // buffers (KEY_COLOR_FORMAT; flexible YUV 4:2:0 by default, as CCodec).
+    host.video = !strncasecmp(host.mediaType.c_str(), "video/", 6);
+    int32_t width = 0, height = 0;
+    if (host.video && format->findInt32(KEY_WIDTH, &width) && format->findInt32(KEY_HEIGHT, &height) && width > 0 && height > 0) {
+        params.emplace_back(new C2StreamPictureSizeInfo::input(0u, static_cast<uint32_t>(width), static_cast<uint32_t>(height)));
+    }
+    host.clientColorFormat = COLOR_FormatYUV420Flexible;
+    if (host.video && format->findInt32(KEY_COLOR_FORMAT, &value)) host.clientColorFormat = value;
+    host.imageData.clear();
+    host.crop = C2Rect();
+    // An output Surface (video decoders): pictures go to its compositor queue.
+    host.renderer.reset();
+    host.surface = host.video ? HostProducerOf(nativeWindow) : nullptr;
+    if (nativeWindow != nullptr && host.surface == nullptr) return ERROR_UNSUPPORTED;
+    if (host.surface != nullptr) host.renderer = std::make_shared<SurfaceRenderer>(host.surface, host.name.c_str());
     std::vector<C2Param*> pointers;
     for (auto& param : params) pointers.push_back(param.get());
     std::vector<std::unique_ptr<C2SettingResult>> failures;
@@ -540,6 +814,7 @@ status_t MediaCodec::release() {
     guard.unlock();
     if (started) host.component->stop();
     host.component->release();
+    host.renderer.reset();   // renders what was queued, then reports
     guard.lock();
     host.changed.notify_all();
     return OK;
@@ -723,8 +998,27 @@ status_t MediaCodec::dequeueOutputBuffer(size_t* index, size_t* offset, size_t* 
     }
 }
 
-status_t MediaCodec::renderOutputBufferAndRelease(size_t index, int64_t) { return releaseOutputBuffer(index); }
-status_t MediaCodec::renderOutputBufferAndRelease(size_t index) { return releaseOutputBuffer(index); }
+// Milestone 3: a picture to the output Surface, presented no earlier than
+// timestampNs (CLOCK_MONOTONIC; 0: at once), as BufferQueue's desired present
+// time. Without a Surface the buffer is released, as on Android.
+status_t MediaCodec::renderOutputBufferAndRelease(size_t index, int64_t timestampNs) {
+    if (!mHost) return NO_INIT;
+    Host& host = *mHost;
+    std::shared_ptr<C2Buffer> graphic;
+    std::shared_ptr<SurfaceRenderer> renderer;
+    int64_t timeUs = 0;
+    {
+        std::lock_guard<std::mutex> guard(host.lock);
+        if (host.state != Host::STARTED) return INVALID_OPERATION;
+        if (index >= host.outputs.size() || !host.outputs[index].used || !host.outputs[index].client) return BAD_INDEX;
+        graphic = host.outputs[index].graphic;
+        timeUs = host.outputs[index].timeUs;
+        renderer = host.renderer;
+    }
+    if (graphic && renderer) renderer->render(graphic, timeUs, timestampNs);
+    return releaseOutputBuffer(index);
+}
+status_t MediaCodec::renderOutputBufferAndRelease(size_t index) { return renderOutputBufferAndRelease(index, 0); }
 
 status_t MediaCodec::releaseOutputBuffer(size_t index) {
     if (!mHost) return NO_INIT;
@@ -733,6 +1027,8 @@ status_t MediaCodec::releaseOutputBuffer(size_t index) {
     if (host.state != Host::STARTED) return INVALID_OPERATION;
     if (index >= host.outputs.size() || !host.outputs[index].used || !host.outputs[index].client) return BAD_INDEX;
     host.outputs[index].used = false;
+    host.outputs[index].picture.reset();   // the decoded picture returns to its pool
+    host.outputs[index].graphic.reset();
     host.outputs[index].client = false;
     return OK;
 }
@@ -808,7 +1104,21 @@ status_t MediaCodec::getInputBuffer(size_t index, sp<MediaCodecBuffer>* buffer) 
     return OK;
 }
 
-status_t MediaCodec::setSurface(const sp<Surface>&) { return ERROR_UNSUPPORTED; }
+// Milestone 3: MediaCodec.setOutputSurface, to another compositor queue.
+status_t MediaCodec::setSurface(const sp<Surface>& surface) {
+    if (!mHost) return NO_INIT;
+    Host& host = *mHost;
+    sp<HostSurfaceProducer> producer = HostProducerOf(surface);
+    if (!host.video || host.surface == nullptr || producer == nullptr) return ERROR_UNSUPPORTED;
+    std::shared_ptr<SurfaceRenderer> previous;
+    {
+        std::lock_guard<std::mutex> guard(host.lock);
+        previous = std::move(host.renderer);
+        host.surface = producer;
+        host.renderer = std::make_shared<SurfaceRenderer>(producer, host.name.c_str());
+    }
+    return OK;
+}
 status_t MediaCodec::detachOutputSurface() { return ERROR_UNSUPPORTED; }
 status_t MediaCodec::requestIDRFrame() { return ERROR_UNSUPPORTED; }
 void MediaCodec::requestActivityNotification(const sp<AMessage>&) {}
@@ -835,7 +1145,9 @@ status_t MediaCodec::getMetrics(mediametrics_handle_t& reply) {
     if (mHost) {
         item->setCString("android.media.mediacodec.codec", mHost->name.c_str());
         item->setCString("android.media.mediacodec.mime", mHost->mediaType.c_str());
-        item->setCString("android.media.mediacodec.mode", "audio");
+        item->setCString("android.media.mediacodec.mode", mHost->video ? "video" : "audio");
+        if (mHost->video && mHost->width) item->setInt32("android.media.mediacodec.width", static_cast<int32_t>(mHost->width));
+        if (mHost->video && mHost->height) item->setInt32("android.media.mediacodec.height", static_cast<int32_t>(mHost->height));
         item->setInt32("android.media.mediacodec.encoder", 0);
         item->setInt32("android.media.mediacodec.secure", 0);
         if (mHost->sampleRate) item->setInt32("android.media.mediacodec.sampleRate", static_cast<int32_t>(mHost->sampleRate));

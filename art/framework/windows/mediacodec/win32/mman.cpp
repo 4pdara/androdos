@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 AndroDos contributors
 // mmap/munmap (win32/sys/mman.h) for descriptors of the host dma-buf heap
-// (dmabuf_heap.cpp): views of a section over the file a descriptor owns (the
+// (dmabuf_heap.cpp), and of the files MediaMuxer's WebM writer maps (milestone 3): views of a section over the file a descriptor owns (the
 // view keeps the section alive after its handle is closed). A view starts at
 // the allocation granularity, so an offset inside a granule is mapped from
 // the granule's start and the address returned points at the offset; munmap
@@ -27,7 +27,8 @@ DWORD granularity() {
 }
 }  // namespace
 
-extern "C" void* mmap(void* address, size_t length, int protection, int flags, int fd, off_t offset) {
+namespace {
+void* map_view(void* address, size_t length, int protection, int flags, int fd, long long offset) {
     if (address || length == 0 || offset < 0 || !(flags & MAP_SHARED) || (protection & PROT_EXEC)) {
         errno = EINVAL;
         return MAP_FAILED;
@@ -56,6 +57,25 @@ extern "C" void* mmap(void* address, size_t length, int protection, int flags, i
     std::lock_guard<std::mutex> guard(views_lock);
     views()[reinterpret_cast<uintptr_t>(result)] = view;
     return result;
+}
+}  // namespace
+
+extern "C" void* mmap(void* address, size_t length, int protection, int flags, int fd, off_t offset) {
+    return map_view(address, length, protection, flags, fd, offset);
+}
+
+extern "C" void* mmap64(void* address, size_t length, int protection, int flags, int fd, long long offset) {
+    return map_view(address, length, protection, flags, fd, offset);
+}
+
+// msync: the view's dirty pages written to the file (MS_SYNC: and to disk).
+extern "C" int msync(void* address, size_t length, int flags) {
+    if (!FlushViewOfFile(address, length)) {
+        errno = EINVAL;
+        return -1;
+    }
+    (void)flags;
+    return 0;
 }
 
 extern "C" int munmap(void* address, size_t) {

@@ -25,6 +25,7 @@
 #include <nativehelper/jni_macros.h>
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <mutex>
@@ -103,14 +104,25 @@ struct LayerState{jint id=0;std::string name;jint width=0,height=0,format=0,flag
         frame_rate_selection_strategy=0,default_frame_rate_compatibility=0;
     float current_headroom=1,desired_headroom=1;bool color_space_agnostic=false;jint blur_regions=0;
     std::atomic<HWND> window{nullptr};  // the Win32 window presenting this layer, if any
-    std::atomic<HWND> host{nullptr};};  // a child window's layer: the window it is composited into
+    std::atomic<HWND> host{nullptr};  // a child window's layer: the window it is composited into
+    // Geometry of a layer composed into its window (media milestone 3: a
+    // SurfaceView's layers): position and 2x2 matrix in the parent's space,
+    // z-order (relative to another layer if set), alpha, a colour layer's
+    // colour, a buffer crop and the destination frame its buffer is scaled to.
+    float x=0,y=0,alpha=1,matrix[4]={1,0,0,1},color[3]={0,0,0},buffer_crop[4]={0,0,0,0},corner_radius=0;jint z=0;
+    std::weak_ptr<LayerState> relative;bool relative_set=false,color_set=false,destination_set=false,buffer_crop_set=false;
+    jint destination[4]={0,0,0,0},buffer_transform=0,dataspace=0;};
 struct Layer{uint32_t magic=kLayer;std::shared_ptr<LayerState> state;};
 // The pending change to one layer in a transaction (layer_state_t's what mask).
 enum : uint32_t {kFlags=1u<<0,kCrop=1u<<1,kParent=1u<<2,kBuffer=1u<<3,kFrameRate=1u<<4,kFrameRateCategory=1u<<5,
-    kFrameRateSelection=1u<<6,kDefaultFrameRate=1u<<7,kBrightness=1u<<8,kColorSpace=1u<<9,kBlur=1u<<10,kTransparent=1u<<11};
+    kFrameRateSelection=1u<<6,kDefaultFrameRate=1u<<7,kBrightness=1u<<8,kColorSpace=1u<<9,kBlur=1u<<10,kTransparent=1u<<11,
+    kPosition=1u<<12,kZ=1u<<13,kAlpha=1u<<14,kMatrix=1u<<15,kColor=1u<<16,kDestination=1u<<17,kBufferCrop=1u<<18,
+    kBufferTransform=1u<<19,kDataspace=1u<<20,kCorner=1u<<21,kHint=1u<<22};
 struct Change{std::shared_ptr<LayerState> layer;uint32_t what=0;jint flags=0,mask=0;Crop crop;std::shared_ptr<LayerState> parent;
     std::shared_ptr<const Frame> buffer;float frame_rate=0;jint compatibility=0,strategy=0,category=0,selection=0,default_compatibility=0;
-    float current_headroom=1,desired_headroom=1;bool agnostic=false;jint blur_regions=0;};
+    float current_headroom=1,desired_headroom=1;bool agnostic=false;jint blur_regions=0;
+    float x=0,y=0,alpha=1,matrix[4]={1,0,0,1},color[3]={0,0,0},buffer_crop[4]={0,0,0,0},corner_radius=0;jint z=0;
+    std::shared_ptr<LayerState> relative;jint destination[4]={0,0,0,0},buffer_transform=0,dataspace=0;};
 struct Transaction{uint32_t magic=kTransaction;uint64_t id=0;uint64_t merged=0;jlong frame_vsync_id=-1;
     std::vector<Change> changes;std::vector<jobject> committed;  // TransactionCommittedListener global refs
     std::vector<jobject> completed;  // Consumer<TransactionStats> global refs
@@ -147,6 +159,16 @@ void merge_change(Change& into,const Change& from) {
     if(from.what&kBrightness){into.current_headroom=from.current_headroom;into.desired_headroom=from.desired_headroom;}
     if(from.what&kColorSpace)into.agnostic=from.agnostic;
     if(from.what&kBlur)into.blur_regions=from.blur_regions;
+    if(from.what&kPosition){into.x=from.x;into.y=from.y;}
+    if(from.what&kZ){into.z=from.z;into.relative=from.relative;}
+    if(from.what&kAlpha)into.alpha=from.alpha;
+    if(from.what&kMatrix)std::copy_n(from.matrix,4,into.matrix);
+    if(from.what&kColor)std::copy_n(from.color,3,into.color);
+    if(from.what&kDestination)std::copy_n(from.destination,4,into.destination);
+    if(from.what&kBufferCrop)std::copy_n(from.buffer_crop,4,into.buffer_crop);
+    if(from.what&kBufferTransform)into.buffer_transform=from.buffer_transform;
+    if(from.what&kDataspace)into.dataspace=from.dataspace;
+    if(from.what&kCorner)into.corner_radius=from.corner_radius;
     into.what|=from.what;
 }
 void merge_into(Transaction& target,Transaction& source) {
@@ -184,12 +206,36 @@ Fence* signaled_fence(jlong time) {
 }
 jclass stats_class=nullptr;jmethodID stats_ctor=nullptr;jclass system_class=nullptr;jmethodID nano_time=nullptr;
 constexpr UINT kFrameMessage=WM_APP+1;
+// The window a layer is composed into (compositor held): its own, its
+// host's, or its nearest ancestor's, through parents and relative z-order.
+HWND composing_window(const LayerState& start) {
+    const LayerState* layer=&start;
+    for(int depth=0;layer && depth<64;++depth) {
+        if(HWND w=layer->window.load())return w;
+        if(HWND h=layer->host.load())return h;
+        layer=layer->parent.get();
+    }
+    return nullptr;
+}
 void commit(JNIEnv* env,Transaction& transaction) {
     std::vector<HWND> repaint;
     {
         std::lock_guard<std::mutex> hold(compositor);
         for(auto& change:transaction.changes) {
             auto& layer=*change.layer;
+            // Media milestone 3: geometry of layers composed into a window.
+            if(change.what&kPosition){layer.x=change.x;layer.y=change.y;}
+            if(change.what&kZ){layer.z=change.z;layer.relative=change.relative;layer.relative_set=change.relative!=nullptr;}
+            if(change.what&kAlpha)layer.alpha=change.alpha;
+            if(change.what&kMatrix)std::copy_n(change.matrix,4,layer.matrix);
+            if(change.what&kColor){std::copy_n(change.color,3,layer.color);layer.color_set=true;}
+            if(change.what&kDestination){std::copy_n(change.destination,4,layer.destination);layer.destination_set=change.destination[2]>change.destination[0] && change.destination[3]>change.destination[1];}
+            if(change.what&kBufferCrop){std::copy_n(change.buffer_crop,4,layer.buffer_crop);layer.buffer_crop_set=change.buffer_crop[2]>change.buffer_crop[0] && change.buffer_crop[3]>change.buffer_crop[1];}
+            if(change.what&kBufferTransform)layer.buffer_transform=change.buffer_transform;
+            if(change.what&kDataspace)layer.dataspace=change.dataspace;
+            if(change.what&kCorner)layer.corner_radius=change.corner_radius;
+            if(change.what&(kPosition|kZ|kAlpha|kMatrix|kColor|kDestination|kBufferCrop|kParent|kCrop|kFlags|kBuffer))
+                if(!layer.window.load() && !layer.host.load())if(HWND w=composing_window(layer))repaint.push_back(w);
             if(change.what&kFlags){layer.state_flags=(layer.state_flags&~change.mask)|(change.flags&change.mask);if(HWND w=layer.window.load())repaint.push_back(w);if(HWND h=layer.host.load())repaint.push_back(h);}
             if(change.what&kCrop)layer.crop=change.crop;
             if(change.what&kParent)layer.parent=change.parent;
@@ -239,6 +285,9 @@ void commit(JNIEnv* env,Transaction& transaction) {
     }
 }
 
+// Every layer made in this process, for the window paint to find the layers
+// composed into a window (compositor held); expired entries are dropped.
+std::vector<std::weak_ptr<LayerState>> layer_registry;
 jlong layer_create(JNIEnv* env,jclass,jobject,jstring name,jint width,jint height,jint format,jint flags,jlong parent,jobject) {
     auto* parent_layer=parent?as<Layer>(parent,kLayer):nullptr;
     if(parent && !parent_layer){throw_new(env,"java/lang/IllegalArgumentException","Unknown parent SurfaceControl");return 0;}
@@ -251,6 +300,11 @@ jlong layer_create(JNIEnv* env,jclass,jobject,jstring name,jint width,jint heigh
     // eHidden (0x4) at creation: the layer starts hidden until shown.
     if(flags&0x4)state.state_flags=kHidden;
     if(parent_layer)state.parent=parent_layer->state;
+    {
+        std::lock_guard<std::mutex> hold(compositor);
+        layer_registry.erase(std::remove_if(layer_registry.begin(),layer_registry.end(),[](const std::weak_ptr<LayerState>& l){return l.expired();}),layer_registry.end());
+        layer_registry.push_back(layer->state);
+    }
     return handle(layer);
 }
 jlong layer_copy(JNIEnv* env,jclass,jlong value) {
@@ -348,6 +402,53 @@ void set_blur_regions(JNIEnv* env,jclass,jlong t,jlong l,jobjectArray regions,ji
     if(count<0 || (regions && count>env->GetArrayLength(regions))){throw_new(env,"java/lang/IllegalArgumentException","Blur region count");return;}
     set_property(env,t,l,kBlur,[&](Change& c){c.blur_regions=count;});
 }
+// Media milestone 3: the geometry SurfaceView gives its layers (position,
+// matrix, z-order relative to the window, alpha, colour, crop, destination
+// frame), composed by the window paint (paint_layer). The other properties a
+// SurfaceView or a window sets (corner radii, stretch and edge effects, HDR
+// headroom, dataspace, trusted overlay, input drop mode, priorities,
+// metadata, shadows, blur, damage, transform hints, caching and dimming
+// hints) are recorded as taken and not drawn: this compositor composes in
+// sRGB without effects.
+void set_position(JNIEnv* env,jclass,jlong t,jlong l,jfloat x,jfloat y){set_property(env,t,l,kPosition,[&](Change& c){c.x=x;c.y=y;});}
+void set_layer(JNIEnv* env,jclass,jlong t,jlong l,jint z){set_property(env,t,l,kZ,[&](Change& c){c.z=z;c.relative=nullptr;});}
+void set_relative_layer(JNIEnv* env,jclass,jlong t,jlong l,jlong relative,jint z) {
+    auto* relative_layer=relative?as<Layer>(relative,kLayer):nullptr;
+    if(relative && !relative_layer){throw_new(env,"java/lang/IllegalArgumentException","Unknown relative SurfaceControl");return;}
+    set_property(env,t,l,kZ,[&](Change& c){c.z=z;c.relative=relative_layer?relative_layer->state:nullptr;});
+}
+void set_alpha(JNIEnv* env,jclass,jlong t,jlong l,jfloat alpha){set_property(env,t,l,kAlpha,[&](Change& c){c.alpha=std::clamp(alpha,0.0f,1.0f);});}
+void set_matrix(JNIEnv* env,jclass,jlong t,jlong l,jfloat dsdx,jfloat dtdx,jfloat dtdy,jfloat dsdy) {
+    set_property(env,t,l,kMatrix,[&](Change& c){c.matrix[0]=dsdx;c.matrix[1]=dtdx;c.matrix[2]=dtdy;c.matrix[3]=dsdy;});
+}
+void set_scale(JNIEnv* env,jclass,jlong t,jlong l,jfloat x,jfloat y) {
+    set_property(env,t,l,kMatrix,[&](Change& c){c.matrix[0]=x;c.matrix[1]=0;c.matrix[2]=0;c.matrix[3]=y;});
+}
+void set_color(JNIEnv* env,jclass,jlong t,jlong l,jfloatArray color) {
+    if(!color || env->GetArrayLength(color)<3){throw_new(env,"java/lang/IllegalArgumentException","Color");return;}
+    jfloat rgb[3]{};env->GetFloatArrayRegion(color,0,3,rgb);
+    set_property(env,t,l,kColor,[&](Change& c){std::copy_n(rgb,3,c.color);});
+}
+void set_crop(JNIEnv* env,jclass,jlong t,jlong l,jfloat left,jfloat top,jfloat right,jfloat bottom) {
+    set_property(env,t,l,kBufferCrop,[&](Change& c){c.buffer_crop[0]=left;c.buffer_crop[1]=top;c.buffer_crop[2]=right;c.buffer_crop[3]=bottom;});
+}
+void set_destination_frame(JNIEnv* env,jclass,jlong t,jlong l,jint left,jint top,jint right,jint bottom) {
+    set_property(env,t,l,kDestination,[&](Change& c){c.destination[0]=left;c.destination[1]=top;c.destination[2]=right;c.destination[3]=bottom;});
+}
+void set_buffer_transform(JNIEnv* env,jclass,jlong t,jlong l,jint transform){set_property(env,t,l,kBufferTransform,[&](Change& c){c.buffer_transform=transform;});}
+void set_dataspace(JNIEnv* env,jclass,jlong t,jlong l,jint dataspace){set_property(env,t,l,kDataspace,[&](Change& c){c.dataspace=dataspace;});}
+void set_corner_radius(JNIEnv* env,jclass,jlong t,jlong l,jfloat radius){set_property(env,t,l,kCorner,[&](Change& c){c.corner_radius=radius;});}
+void set_hint_float(JNIEnv* env,jclass,jlong t,jlong l,jfloat){set_property(env,t,l,kHint,[](Change&){});}
+void set_hint_int(JNIEnv* env,jclass,jlong t,jlong l,jint){set_property(env,t,l,kHint,[](Change&){});}
+void set_hint_bool(JNIEnv* env,jclass,jlong t,jlong l,jboolean){set_property(env,t,l,kHint,[](Change&){});}
+void set_hint_object(JNIEnv* env,jclass,jlong t,jlong l,jobject){set_property(env,t,l,kHint,[](Change&){});}
+void set_hint_metadata(JNIEnv* env,jclass,jlong t,jlong l,jint,jobject){set_property(env,t,l,kHint,[](Change&){});}
+void set_hint_edges(JNIEnv* env,jclass,jlong t,jlong l,jboolean,jboolean,jboolean,jboolean){set_property(env,t,l,kHint,[](Change&){});}
+void set_stretch_effect(JNIEnv* env,jclass,jlong t,jlong l,jfloat,jfloat,jfloat,jfloat,jfloat,jfloat,jfloat,jfloat,jfloat,jfloat) {
+    set_property(env,t,l,kHint,[](Change&){});
+}
+void transaction_hint(JNIEnv* env,jclass,jlong t){transaction_or_throw(env,t);}
+void transaction_present_time(JNIEnv* env,jclass,jlong t,jlong){transaction_or_throw(env,t);}
 // Transactions from this process carry no privileged state to strip.
 void transaction_sanitize(JNIEnv* env,jclass,jlong t,jint,jint){transaction_or_throw(env,t);}
 void transaction_debug_call_points(JNIEnv* env,jclass,jlong t){transaction_or_throw(env,t);}
@@ -423,7 +524,41 @@ JNINativeMethod surface_control_methods[]={
     MAKE_JNI_NATIVE_METHOD("nativeSanitize","(JII)V",transaction_sanitize),
     MAKE_JNI_NATIVE_METHOD("nativeEnableDebugLogCallPoints","(J)V",transaction_debug_call_points),
     MAKE_JNI_NATIVE_METHOD("nativeAddTransactionCommittedListener","(JLandroid/view/SurfaceControl$TransactionCommittedListener;)V",add_committed_listener),
-    MAKE_JNI_NATIVE_METHOD("nativeAddTransactionCompletedListener","(JLjava/util/function/Consumer;)V",add_completed_listener)
+    MAKE_JNI_NATIVE_METHOD("nativeAddTransactionCompletedListener","(JLjava/util/function/Consumer;)V",add_completed_listener),
+    // Media milestone 3: SurfaceView's layers.
+    MAKE_JNI_NATIVE_METHOD("nativeSetPosition","(JJFF)V",set_position),
+    MAKE_JNI_NATIVE_METHOD("nativeSetLayer","(JJI)V",set_layer),
+    MAKE_JNI_NATIVE_METHOD("nativeSetRelativeLayer","(JJJI)V",set_relative_layer),
+    MAKE_JNI_NATIVE_METHOD("nativeSetAlpha","(JJF)V",set_alpha),
+    MAKE_JNI_NATIVE_METHOD("nativeSetMatrix","(JJFFFF)V",set_matrix),
+    MAKE_JNI_NATIVE_METHOD("nativeSetScale","(JJFF)V",set_scale),
+    MAKE_JNI_NATIVE_METHOD("nativeSetColor","(JJ[F)V",set_color),
+    MAKE_JNI_NATIVE_METHOD("nativeSetCrop","(JJFFFF)V",set_crop),
+    MAKE_JNI_NATIVE_METHOD("nativeSetDestinationFrame","(JJIIII)V",set_destination_frame),
+    MAKE_JNI_NATIVE_METHOD("nativeSetBufferTransform","(JJI)V",set_buffer_transform),
+    MAKE_JNI_NATIVE_METHOD("nativeSetDataSpace","(JJI)V",set_dataspace),
+    MAKE_JNI_NATIVE_METHOD("nativeSetCornerRadius","(JJF)V",set_corner_radius),
+    MAKE_JNI_NATIVE_METHOD("nativeSetClientDrawnCornerRadius","(JJF)V",set_hint_float),
+    MAKE_JNI_NATIVE_METHOD("nativeSetShadowRadius","(JJF)V",set_hint_float),
+    MAKE_JNI_NATIVE_METHOD("nativeSetDesiredHdrHeadroom","(JJF)V",set_hint_float),
+    MAKE_JNI_NATIVE_METHOD("nativeSetBackgroundBlurRadius","(JJI)V",set_hint_int),
+    MAKE_JNI_NATIVE_METHOD("nativeSetTrustedOverlay","(JJI)V",set_hint_int),
+    MAKE_JNI_NATIVE_METHOD("nativeSetDropInputMode","(JJI)V",set_hint_int),
+    MAKE_JNI_NATIVE_METHOD("nativeSetFrameRateSelectionPriority","(JJI)V",set_hint_int),
+    MAKE_JNI_NATIVE_METHOD("nativeSetFixedTransformHint","(JJI)V",set_hint_int),
+    MAKE_JNI_NATIVE_METHOD("nativeSetCachingHint","(JJI)V",set_hint_int),
+    MAKE_JNI_NATIVE_METHOD("nativeSetContentPriority","(JJI)V",set_hint_int),
+    MAKE_JNI_NATIVE_METHOD("nativeSetCanOccludePresentation","(JJZ)V",set_hint_bool),
+    MAKE_JNI_NATIVE_METHOD("nativeSetDimmingEnabled","(JJZ)V",set_hint_bool),
+    MAKE_JNI_NATIVE_METHOD("nativeSetDamageRegion","(JJLandroid/graphics/Region;)V",set_hint_object),
+    MAKE_JNI_NATIVE_METHOD("nativeSetBorderSettings","(JJLandroid/os/Parcel;)V",set_hint_object),
+    MAKE_JNI_NATIVE_METHOD("nativeSetMetadata","(JJILandroid/os/Parcel;)V",set_hint_metadata),
+    MAKE_JNI_NATIVE_METHOD("nativeSetEdgeExtensionEffect","(JJZZZZ)V",set_hint_edges),
+    MAKE_JNI_NATIVE_METHOD("nativeSetStretchEffect","(JJFFFFFFFFFF)V",set_stretch_effect),
+    MAKE_JNI_NATIVE_METHOD("nativeSetAnimationTransaction","(J)V",transaction_hint),
+    MAKE_JNI_NATIVE_METHOD("nativeSetEarlyWakeupStart","(J)V",transaction_hint),
+    MAKE_JNI_NATIVE_METHOD("nativeSetEarlyWakeupEnd","(J)V",transaction_hint),
+    MAKE_JNI_NATIVE_METHOD("nativeSetDesiredPresentTimeNanos","(JJ)V",transaction_present_time)
 };
 
 // BLASTBufferQueue: the app-side queue that turns each posted buffer into a
@@ -1057,6 +1192,115 @@ struct Painted{HWND window;std::shared_ptr<const Frame> frame;AndroDosGpuWindow*
 std::mutex painted_lock;std::vector<Painted> painted;
 // Copies the layer's current frame to the device context (top-down 32-bit
 // DIB rows); black before the first frame.
+// Media milestone 3 (art/framework/MEDIA-HOST.md): the layers composed into a
+// window besides its own buffer and its child windows. A SurfaceView gives
+// its surface a layer below the window (setRelativeLayer to the window's
+// layer, z < 0) and clears its rectangle of the window's buffer, so the
+// video shows through; a colour layer (setColorLayer) fills its crop. Each
+// layer's rectangle in the window comes from the positions, 2x2 matrices'
+// scale and window crops of the layers from the window's layer down to it,
+// and its destination frame (else its buffer's size); alpha multiplies down
+// the chain; z-order is the first relative z-order to the window's layer on
+// the way down, else the window's child's own.
+struct Composed{std::shared_ptr<const Frame> frame;uint32_t color=0;float alpha=1;double left=0,top=0,width=0,height=0;
+    double clip_left=-1e9,clip_top=-1e9,clip_right=1e9,clip_bottom=1e9;jint z=0;jint id=0;uint64_t frames=0;std::string name;};
+// The composed layers of a window's layer (compositor held), lowest first.
+std::vector<Composed> composed_layers(const std::shared_ptr<LayerState>& root) {
+    std::vector<Composed> out;
+    if(!root)return out;
+    for(auto& weak:layer_registry) {
+        auto layer=weak.lock();if(!layer || layer==root)continue;
+        const bool buffer=layer->buffer && !layer->buffer->pixels.empty();
+        const bool color=!buffer && layer->color_set && (layer->flags&0x00020000);  // FX_SURFACE_EFFECT
+        if(!buffer && !color)continue;
+        std::vector<LayerState*> chain;bool reached=false;
+        for(LayerState* l=layer.get();l && chain.size()<64;l=l->parent.get()){if(l==root.get()){reached=true;break;}chain.push_back(l);}
+        if(!reached || chain.empty())continue;
+        Composed c;bool hidden=false,z_set=false;double ox=0,oy=0,sx=1,sy=1;
+        for(auto it=chain.rbegin();it!=chain.rend();++it) {
+            LayerState* l=*it;
+            if(l->state_flags&kHidden)hidden=true;
+            ox+=l->x*sx;oy+=l->y*sy;
+            if(l->crop.set) {
+                c.clip_left=std::max(c.clip_left,ox+l->crop.left*sx);c.clip_top=std::max(c.clip_top,oy+l->crop.top*sy);
+                c.clip_right=std::min(c.clip_right,ox+l->crop.right*sx);c.clip_bottom=std::min(c.clip_bottom,oy+l->crop.bottom*sy);
+            }
+            sx*=l->matrix[0];sy*=l->matrix[3];c.alpha*=l->alpha;
+            if(!z_set && l->relative_set && l->relative.lock()==root){c.z=l->z;z_set=true;}
+        }
+        if(!z_set)c.z=chain.back()->z;
+        if(hidden || c.alpha<=0)continue;
+        c.id=layer->id;c.frames=layer->frames;c.name=layer->name;
+        if(buffer) {
+            c.frame=layer->buffer;
+            double w=c.frame->width,h=c.frame->height,dx=0,dy=0;
+            if(layer->destination_set){dx=layer->destination[0];dy=layer->destination[1];w=layer->destination[2]-layer->destination[0];h=layer->destination[3]-layer->destination[1];}
+            c.left=ox+dx*sx;c.top=oy+dy*sy;c.width=w*sx;c.height=h*sy;
+        } else {
+            if(c.clip_right>=1e9 || c.clip_bottom>=1e9)continue;   // a colour layer without bounds
+            c.left=c.clip_left;c.top=c.clip_top;c.width=c.clip_right-c.clip_left;c.height=c.clip_bottom-c.clip_top;
+            auto unit=[](float v){return static_cast<uint32_t>(std::clamp(v,0.0f,1.0f)*255.0f+0.5f);};
+            c.color=0xFF000000u|(unit(layer->color[0])<<16)|(unit(layer->color[1])<<8)|unit(layer->color[2]);
+        }
+        if(c.width<=0 || c.height<=0)continue;
+        out.push_back(std::move(c));
+    }
+    std::stable_sort(out.begin(),out.end(),[](const Composed& a,const Composed& b){return a.z<b.z;});
+    return out;
+}
+// Draws one composed layer into the window's canvas: its buffer scaled to
+// its rectangle (nearest sample) or its colour, clipped, with its alpha;
+// buffers are premultiplied BGRA (a decoder's pictures are opaque).
+void draw_composed(std::vector<uint32_t>& canvas,int width,int height,const Composed& c) {
+    const int x0=std::max(0,static_cast<int>(std::ceil(std::max(c.left,c.clip_left)))),y0=std::max(0,static_cast<int>(std::ceil(std::max(c.top,c.clip_top))));
+    const int x1=std::min(width,static_cast<int>(std::ceil(std::min(c.left+c.width,c.clip_right))));
+    const int y1=std::min(height,static_cast<int>(std::ceil(std::min(c.top+c.height,c.clip_bottom))));
+    const uint32_t layer_alpha=static_cast<uint32_t>(std::clamp(c.alpha,0.0f,1.0f)*255.0f+0.5f);
+    for(int y=y0;y<y1;++y) {
+        uint32_t* row=canvas.data()+static_cast<size_t>(y)*width;
+        const Frame* f=c.frame.get();
+        const uint32_t* source=nullptr;
+        if(f) {
+            const int sy=std::clamp(static_cast<int>((y+0.5-c.top)*f->height/c.height),0,f->height-1);
+            source=f->pixels.data()+static_cast<size_t>(sy)*f->width;
+        }
+        for(int x=x0;x<x1;++x) {
+            uint32_t src=c.color;
+            if(f){const int sx=std::clamp(static_cast<int>((x+0.5-c.left)*f->width/c.width),0,f->width-1);src=source[sx];}
+            uint32_t alpha=(src>>24)*layer_alpha/255;
+            if(alpha==255){row[x]=src;continue;}
+            if(!alpha)continue;
+            auto scaled=[&](int shift){return ((src>>shift)&0xFF)*layer_alpha/255;};
+            const uint32_t inverse=255-alpha,dst=row[x];
+            auto channel=[&](int shift){return std::min<uint32_t>(255,scaled(shift)+(((dst>>shift)&0xFF)*inverse+127)/255);};
+            row[x]=0xFF000000u|(channel(16)<<16)|(channel(8)<<8)|channel(0);
+        }
+    }
+}
+// One stderr line per new frame of a composed buffer layer (the first 600):
+// its rectangle and five samples of the composed result (20%/80% of its
+// width and height, and its centre), for the media tests.
+std::mutex composed_log_lock;std::vector<std::pair<jint,uint64_t>> composed_logged;std::atomic<int> composed_lines{0};
+void log_composed(const std::vector<uint32_t>& canvas,int width,int height,const Composed& c) {
+    if(!c.frame)return;
+    {
+        std::lock_guard<std::mutex> hold(composed_log_lock);
+        for(auto& entry:composed_logged)if(entry.first==c.id){if(entry.second==c.frames)return;entry.second=c.frames;goto log;}
+        composed_logged.emplace_back(c.id,c.frames);
+    }
+log:
+    if(composed_lines.fetch_add(1)>=600)return;
+    char line[512];int at=std::snprintf(line,sizeof(line),"ANDRODOS_SURFACE_FRAME layer=%d frames=%llu size=%dx%d rect=%d,%d,%d,%d z=%d samples=",
+        c.id,static_cast<unsigned long long>(c.frames),c.frame->width,c.frame->height,static_cast<int>(c.left),static_cast<int>(c.top),
+        static_cast<int>(c.width),static_cast<int>(c.height),c.z);
+    const double fx[5]={0.2,0.8,0.5,0.2,0.8},fy[5]={0.2,0.2,0.5,0.8,0.8};
+    for(int i=0;i<5 && at>0 && at<static_cast<int>(sizeof(line))-16;++i) {
+        const int x=static_cast<int>(c.left+c.width*fx[i]),y=static_cast<int>(c.top+c.height*fy[i]);
+        const uint32_t px=x>=0 && y>=0 && x<width && y<height?canvas[static_cast<size_t>(y)*width+x]:0;
+        at+=std::snprintf(line+at,sizeof(line)-at,"%s%06x",i?",":"",px&0xFFFFFFu);
+    }
+    std::fprintf(stderr,"%s\n",line);std::fflush(stderr);
+}
 void paint_layer(HWND window,HDC dc,bool printing=false) {
     auto layer=layer_of(window);std::shared_ptr<const Frame> frame;
     if(layer){std::lock_guard<std::mutex> hold(compositor);frame=layer->buffer;}
@@ -1079,16 +1323,31 @@ void paint_layer(HWND window,HDC dc,bool printing=false) {
     // Child windows (dialogs, popups) are composited over the activity's
     // frame, in order: dim behind, then their premultiplied pixels.
     struct Shown{std::shared_ptr<const Frame> frame;int x,y;jint flags;float dim;};std::vector<Shown> shown;
+    std::vector<Composed> surfaces;
     if(auto* entry=entry_of(window)) {
         std::lock_guard<std::mutex> hold(compositor);
         for(const auto& child:entry->children)
             if(child.layer->buffer && !(child.layer->state_flags&kHidden))shown.push_back({child.layer->buffer,child.x-child.inset_left,child.y-child.inset_top,child.flags,child.dim});
+        surfaces=composed_layers(layer);
     }
-    if(!shown.empty()) {
+    if(!shown.empty() || !surfaces.empty()) {
         const int width=std::max<int>(frame->width,client.right),height=std::max<int>(frame->height,client.bottom);
-        std::vector<uint32_t> canvas(static_cast<size_t>(width)*height,0xFFFFFFFFu);
-        for(int row=0;row<frame->height;++row)
-            std::copy_n(frame->pixels.data()+static_cast<size_t>(row)*frame->width,frame->width,canvas.data()+static_cast<size_t>(row)*width);
+        // Layers below the window (a SurfaceView's) start from black, as
+        // SurfaceFlinger's empty display; otherwise the window's background.
+        const bool below=!surfaces.empty() && surfaces.front().z<0;
+        std::vector<uint32_t> canvas(static_cast<size_t>(width)*height,below?0xFF000000u:0xFFFFFFFFu);
+        for(const auto& s:surfaces)if(s.z<0)draw_composed(canvas,width,height,s);
+        if(below) {
+            // The window's premultiplied pixels over what is below it (the
+            // SurfaceView cleared its rectangle to transparent).
+            Composed window_frame;window_frame.frame=frame;window_frame.width=frame->width;window_frame.height=frame->height;
+            draw_composed(canvas,width,height,window_frame);
+        } else {
+            for(int row=0;row<frame->height;++row)
+                std::copy_n(frame->pixels.data()+static_cast<size_t>(row)*frame->width,frame->width,canvas.data()+static_cast<size_t>(row)*width);
+        }
+        for(const auto& s:surfaces)if(s.z>=0)draw_composed(canvas,width,height,s);
+        for(const auto& s:surfaces)log_composed(canvas,width,height,s);
         for(const auto& child:shown) {
             if(child.flags&kFlagDimBehind) {
                 const uint32_t keep=static_cast<uint32_t>(std::clamp(1.0f-child.dim,0.0f,1.0f)*256.0f);
@@ -1592,6 +1851,10 @@ void AndroDosPrintFrameStats() {
 }
 // ... and, with ANDRODOS_GPU, HWUI's ANativeWindow over the queues (A5 milestone 2).
 const AndroDosNativeWindowBridge* AndroDosNativeWindowBridgeGet(){return &native_window_bridge;}
+// Media milestone 3: the same bridge for the media code of the resource
+// module (a codec's output Surface, jni/media_codec.cpp), which finds it by
+// name in this DLL (AndroDosArtVm*: exported, scripts/art-vm-windows-java-build.py).
+extern "C" __attribute__((visibility("default"))) const AndroDosNativeWindowBridge* AndroDosArtVmNativeWindowBridge(){return &native_window_bridge;}
 void AndroDosSetHardwareRendererInstalled(bool installed){hardware_renderer.store(installed);}
 bool AndroDosHardwareRendererInstalled(){return hardware_renderer.load();}
 

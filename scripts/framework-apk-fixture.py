@@ -22,6 +22,7 @@ def sqlite_amalgamation(sources):
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',required=True);p.add_argument('--font-data')
     p.add_argument('--sqlite-sources',required=True,help='framework-native-sources.py --profile sqlite output: Android\'s own SQLite amalgamation (external/sqlite, pinned), compiled into the fixture\'s native suite')
+    p.add_argument('--video-fixtures',required=True,help='media-video-fixture.py --check output: the video clips of media milestone 3 (art/framework/media-video-fixture.lock.json), packed as assets/video')
     a=p.parse_args();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
     sdk=Path(os.environ.get('ANDROID_HOME','/usr/local/lib/android/sdk'));candidates=sorted((sdk/'build-tools').glob('*/aapt2'))
     if not candidates:raise ValueError('Official Android build tools required')
@@ -48,7 +49,15 @@ def main():
         file=source/'assets/media'/row['file']
         if file.is_symlink() or file.stat().st_size!=row['bytes'] or sha(file)!=row['sha256']:raise ValueError('Changed media fixture asset: '+row['file'])
     if sorted(f.name for f in (source/'assets/media').iterdir())!=sorted(row['file'] for row in media_lock['files']):raise ValueError('Unexpected media fixture assets')
-    run([tools/'aapt2','link','-I',android,'--manifest',source/'AndroidManifest.xml','--min-sdk-version','26','--target-sdk-version','35','--java',generated,'-o',unsigned,compiled,'-A',source/'assets',*(['-A',font_directory/'assets'] if font_directory else [])],'link-resources')
+    # assets/video: the clips of media milestone 3, generated in this CI job from
+    # synthesized frames by the pinned FFmpeg (art/framework/media-video-fixture.lock.json).
+    video_lock=json.loads((ROOT/'art/framework/media-video-fixture.lock.json').read_text());video_dir=Path(a.video_fixtures).resolve()
+    video_assets=out/'video-assets';(video_assets/'video').mkdir(parents=True)
+    for row in video_lock['files']:
+        file=video_dir/row['file']
+        if file.is_symlink() or not file.is_file() or file.stat().st_size!=row['bytes'] or sha(file)!=row['sha256']:raise ValueError('Changed video fixture: '+row['file'])
+        shutil.copyfile(file,video_assets/'video'/row['file'])
+    run([tools/'aapt2','link','-I',android,'--manifest',source/'AndroidManifest.xml','--min-sdk-version','26','--target-sdk-version','35','--java',generated,'-o',unsigned,compiled,'-A',source/'assets','-A',video_assets,*(['-A',font_directory/'assets'] if font_directory else [])],'link-resources')
     run([tools/'aapt2','dump','configurations',unsigned],'resource-configurations')
     classes=out/'classes';classes.mkdir()
     shared=[ROOT/'samples/art-java'/name for name in ['Bootstrap.java','ProbeActivity.java']]

@@ -457,21 +457,96 @@ MEDIA_FILES={'tone-aac.m4a':'c2.android.aac.decoder','tone-mp3.mp3':'c2.android.
              'tone-vorbis.ogg':'c2.android.vorbis.decoder','tone-flac.mp4':'c2.android.flac.decoder','tone-flac.flac':'c2.android.raw.decoder',
              'tone-pcm.wav':'c2.android.raw.decoder'}
 MEDIA_REFERENCE={}
-def media_reference_check(exe,media_dir,out):
-    """The Windows build of the decoders, outside the app (media-codec-reference.exe):
-    every test sound decodes to the Linux reference's PCM, bit for bit."""
-    files=sorted(Path(media_dir).iterdir())
-    proc=subprocess.run([str(exe),*map(str,files)],capture_output=True,text=True,timeout=300)
-    (out/'media-reference-windows.log').write_text('exit=%d (0x%08x)\n'%(proc.returncode,proc.returncode&0xffffffff)+proc.stdout+proc.stderr,encoding='utf-8')
+# Media host milestone 3: the video decoders (MediaCodecList), the decoder of
+# each video clip (art/framework/media-video-fixture.lock.json), and the clips
+# with a sound track (the reference also decodes it, as NAME#audio).
+VIDEO_DECODERS={'c2.android.avc.decoder':'video/avc','c2.android.vp8.decoder':'video/x-vnd.on2.vp8',
+                'c2.android.vp9.decoder':'video/x-vnd.on2.vp9','c2.android.av1.decoder':'video/av01'}
+VIDEO_FILES={'clip-avc.mp4':'c2.android.avc.decoder','clip-vp8.webm':'c2.android.vp8.decoder','clip-vp9.webm':'c2.android.vp9.decoder',
+             'clip-av1.mp4':'c2.android.av1.decoder'}
+VIDEO_SOUNDS={'clip-avc.mp4#audio':'c2.android.aac.decoder','clip-vp9.webm#audio':'c2.android.opus.decoder'}
+VIDEO_KEYS=('mime','decoder','width','height','frames','first_us','last_us','ordered','buffer_bytes','buffer_sha256','image_bytes','image_sha256','times_sha256')
+def reference_rows(text):
+    """media-codec-reference's lines (media-codec-build.py parse_reference): sounds and video clips."""
     rows={}
-    for line in proc.stdout.splitlines():
+    for line in text.splitlines():
         m=re.match(r'^(\S+) mime=(\S+) decoder=(\S+) rate=(\d+) channels=(\d+) bytes=(\d+) sha256=([0-9a-f]{64})$',line)
         if m:rows[Path(m.group(1)).name]={'mime':m.group(2),'decoder':m.group(3),'rate':int(m.group(4)),'channels':int(m.group(5)),'bytes':int(m.group(6)),'sha256':m.group(7)}
-    require(proc.returncode==0 and sorted(rows)==sorted(MEDIA_REFERENCE),'media: the Windows decoders did not decode every sound (exit 0x%08x): %r %r'%(
+        m=re.match(r'^(\S+) mime=(\S+) decoder=(\S+) width=(\d+) height=(\d+) frames=(\d+) first_us=(-?\d+) last_us=(-?\d+) ordered=([01]) '
+                   r'buffer_bytes=(\d+) buffer_sha256=([0-9a-f]{64}) image_bytes=(\d+) image_sha256=([0-9a-f]{64}) times_sha256=([0-9a-f]{64})$',line)
+        if m:
+            g=m.groups()
+            rows[Path(g[0]).name]={'mime':g[1],'decoder':g[2],'width':int(g[3]),'height':int(g[4]),'frames':int(g[5]),'first_us':int(g[6]),'last_us':int(g[7]),
+                                   'ordered':g[8]=='1','buffer_bytes':int(g[9]),'buffer_sha256':g[10],'image_bytes':int(g[11]),'image_sha256':g[12],'times_sha256':g[13]}
+    return rows
+def media_reference_check(exe,media_dirs,out):
+    """The Windows build of the decoders, outside the app (media-codec-reference.exe):
+    every test sound decodes to the Linux reference's PCM, and every video clip
+    to the Linux reference's pictures (milestone 3), bit for bit."""
+    files=sorted((f for d in media_dirs for f in Path(d).iterdir()),key=lambda f:f.name)
+    proc=subprocess.run([str(exe),*map(str,files)],capture_output=True,text=True,timeout=600)
+    (out/'media-reference-windows.log').write_text('exit=%d (0x%08x)\n'%(proc.returncode,proc.returncode&0xffffffff)+proc.stdout+proc.stderr,encoding='utf-8')
+    rows=reference_rows(proc.stdout)
+    require(proc.returncode==0 and sorted(rows)==sorted(MEDIA_REFERENCE),'media: the Windows decoders did not decode every sound and clip (exit 0x%08x): %r %r'%(
         proc.returncode&0xffffffff,proc.stdout[-3000:],proc.stderr[-2000:]))
     for name,row in rows.items():
-        require(row==MEDIA_REFERENCE[name],'media: %s decodes differently on Windows than on Linux: %r vs %r'%(name,row,MEDIA_REFERENCE[name]))
+        # ffmpeg_image_sha256: FFmpeg's own decode, recorded by the Linux job (equal to image_sha256 there).
+        want={k:v for k,v in MEDIA_REFERENCE[name].items() if k!='ffmpeg_image_sha256'}
+        require(row==want,'media: %s decodes differently on Windows than on Linux: %r vs %r'%(name,row,want))
     return rows
+MEDIA_REMUX={}
+def video_check(text):
+    """The app's video.txt (VideoProbe.java, MEDIA-HOST.md milestone 3) against
+    the Linux reference: the video decoders MediaCodecList reports; every clip
+    decoded through MediaExtractor and MediaCodec to byte buffers gives the
+    reference's client buffers, pictures (read through Image planes; FFmpeg's
+    own decoders give the same pictures, checked by the Linux job) and
+    presentation times, bit for bit; MediaMuxer remuxes the AVC clip to MP4 and
+    the VP9 clip to WebM with every sample's data unchanged and the times the
+    Linux build of the same writers stores, and the remuxed AVC decodes to the
+    original's pictures."""
+    require(text and not text.startswith('error='),'video: the app failed: %r'%text)
+    lines=text.strip().split('\n')
+    require(lines[0].startswith('video-codecs='),'video: no codec list: %r'%lines[0])
+    listed={}
+    for entry in lines[0][len('video-codecs='):].split(','):
+        parts=entry.split(':');listed[parts[0]]=parts[1:]
+    require(sorted(listed)==sorted(VIDEO_DECODERS),'video: MediaCodecList reports %r'%sorted(listed))
+    for name,parts in listed.items():
+        media_type,_,size=parts[0].rpartition('/')
+        width,_,height=size.partition('x')
+        require(media_type==VIDEO_DECODERS[name] and int(width)>=320 and int(height)>=240 and '320x240=true' in parts and
+                'flexible=true' in parts and parts[-1]=='software' and 'encoder' not in parts and
+                any(p.startswith('profiles=') and int(p[len('profiles='):])>0 for p in parts),'video: %s listed as %r'%(name,parts))
+    decoded={}
+    for line in lines[1:]:
+        if line.startswith('video='):
+            fields=dict(x.split('=',1) for x in line.split());decoded[fields['video']]=fields
+    rows={}
+    for label,name in [(n,n) for n in VIDEO_FILES]+[('remux:avc.mp4','clip-avc.mp4')]:
+        row=decoded.get(label);ref=MEDIA_REFERENCE[name]
+        require(row,'video: %s was not decoded: %r'%(label,text))
+        require(row['codec']==VIDEO_FILES[name]==ref['decoder'] and row['mime']==ref['mime'],'video: %s went through %s (%s)'%(label,row['codec'],row['mime']))
+        for key in ('width','height','frames','first_us','last_us','buffer_bytes','image_bytes'):
+            require(int(row[key])==ref[key],'video: %s %s=%s, reference %s'%(label,key,row[key],ref[key]))
+        for key in ('buffer_sha256','image_sha256','times_sha256'):
+            require(row[key]==ref[key],'video: %s %s differs from the Linux reference: %s vs %s'%(label,key,row[key],ref[key]))
+        require(row['ordered']=='1' and ref['ordered'],'video: %s pictures not in presentation order'%label)
+        require(ref.get('ffmpeg_image_sha256')==ref['image_sha256'],'video: %s reference not checked against FFmpeg'%name)
+        # The output format: raw video, flexible YUV 4:2:0, the clip's size, a stride and the crop rectangle.
+        require(row['format'].startswith('video/raw/%d/%dx%d/stride='%(0x7F420888,ref['width'],ref['height'])) and
+                row['format'].endswith('/crop=0,0,%d,%d'%(ref['width']-1,ref['height']-1)),'video: %s output format %r'%(label,row['format']))
+        rows[label]={'codec':row['codec'],'frames':int(row['frames']),'image_sha256':row['image_sha256'],'buffer_sha256':row['buffer_sha256'],'bit_exact':True}
+    muxed={}
+    for line in lines[1:]:
+        if line.startswith('remux='):
+            fields=dict(x.split('=',1) for x in line.split());muxed[fields.pop('remux')]=fields
+    require(sorted(muxed)==sorted(MEDIA_REMUX)==['avc.mp4','vp9.webm'],'video: MediaMuxer results %r'%sorted(muxed))
+    for label,fields in muxed.items():
+        ref=MEDIA_REMUX[label]
+        require(fields['same_data']=='1' and fields==ref,'video: MediaMuxer %s differs from the Linux reference: %r vs %r'%(label,fields,ref))
+        require(0<=int(fields['max_time_delta_us'])<=1000,'video: MediaMuxer %s moved sample times by %s us'%(label,fields['max_time_delta_us']))
+    return {'codecs':sorted(listed),'clips':rows,'remux':muxed}
 def media_check(text,audio_lines):
     """The app's media.txt (MediaProbe.java) against the Linux reference, and
     the host audio server's report of the decoded stream the app played."""
@@ -482,9 +557,14 @@ def media_check(text,audio_lines):
     listed={}
     for entry in codecs[len('codecs='):].split(','):
         parts=entry.split(':');listed[parts[0]]=parts[1:]
-    # Exactly the linked decoders, each software-only with its one media type.
-    require(sorted(listed)==sorted(MEDIA_DECODERS),'media: MediaCodecList reports %r'%sorted(listed))
+    # Exactly the linked decoders, each software-only with its one media type
+    # (milestone 3 adds the video decoders: their capabilities are checked by
+    # video_check; here only their media type, software-only, no encoder).
+    require(sorted(listed)==sorted({**MEDIA_DECODERS,**VIDEO_DECODERS}),'media: MediaCodecList reports %r'%sorted(listed))
     for name,parts in listed.items():
+        if name in VIDEO_DECODERS:
+            require(parts[0]==VIDEO_DECODERS[name] and parts[-1]=='software' and 'encoder' not in parts,'media: %s listed as %r'%(name,parts))
+            continue
         # TYPE/MAX_INPUT_CHANNELS: the media type itself contains a slash.
         media_type,_,max_channels=parts[0].rpartition('/')
         require(media_type==MEDIA_DECODERS[name] and max_channels.isdigit() and int(max_channels)>=2 and parts[-1]=='software' and 'encoder' not in parts,
@@ -561,7 +641,7 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
             # its own network check got in network.txt.
             internet=number>1;network=files/'network.txt'
             keystore=files/'keystore.txt';jit_result=files/'jit.txt'
-            for stale in [jit_result,network,files/'paths.txt',files/'network-progress.txt',files/'native.txt',files/'native-cpp.txt',files/'native-math.txt',files/'native-zlib.txt',files/'native-libc.txt',files/'native-libc-full.txt',files/'native-sys.txt',files/'native-sys-full.txt',files/'native-net.txt',files/'native-tls.txt',files/'alarm.txt',files/'rendernode.txt',files/'service.txt',keystore,files/'keystore-progress.txt',files/'audio.txt',files/'media.txt']:
+            for stale in [jit_result,network,files/'paths.txt',files/'network-progress.txt',files/'native.txt',files/'native-cpp.txt',files/'native-math.txt',files/'native-zlib.txt',files/'native-libc.txt',files/'native-libc-full.txt',files/'native-sys.txt',files/'native-sys-full.txt',files/'native-net.txt',files/'native-tls.txt',files/'alarm.txt',files/'rendernode.txt',files/'service.txt',keystore,files/'keystore-progress.txt',files/'audio.txt',files/'media.txt',files/'video.txt']:
                 if stale.exists():stale.unlink()
             started=time.time()
             # The fixture's runs keep JNI checking on (CheckJNI caught the
@@ -611,6 +691,10 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
                 if MEDIA_REFERENCE:
                     end=time.time()+120
                     while time.time()<end and not (files/'media.txt').exists():time.sleep(0.5)
+                    time.sleep(1)
+                    # Video (video.txt, milestone 3): written after the clips and the remuxes.
+                    end=time.time()+240
+                    while time.time()<end and not (files/'video.txt').exists():time.sleep(0.5)
                     time.sleep(1)
                 # The C library suite (native-libc.txt), then the native-gaps suite
                 # (native-sys.txt) and the native network check (native-net.txt): the last.
@@ -664,6 +748,8 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
             audio_result=files/'audio.txt';record['audio']=audio_result.read_text(encoding='utf-8',errors='replace') if audio_result.exists() else None
             # MediaExtractor + MediaCodec over the original Codec2 decoders (MEDIA-HOST.md, milestone 2).
             media_result=files/'media.txt';record['media']=media_result.read_text(encoding='utf-8',errors='replace') if media_result.exists() else None
+            # Video decoding and MediaMuxer (MEDIA-HOST.md, milestone 3).
+            video_result=files/'video.txt';record['video']=video_result.read_text(encoding='utf-8',errors='replace') if video_result.exists() else None
             stderr=output.get('stderr','');(out/('%s-%d.stderr.log'%(prefix,number))).write_text(stderr,encoding='utf-8')
             record['audio_lines']=[l for l in stderr.splitlines() if l.startswith('ANDRODOS_AUDIO_')]
             if failure:
@@ -797,6 +883,11 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
             # decoders listed are exactly the linked ones; the decoded AAC
             # played through AudioTrack reaches the audio server unchanged.
             if MEDIA_REFERENCE:record['media_check']=media_check(record['media'],record['audio_lines'])
+            # Video (milestone 3): every clip decoded to byte buffers gives the
+            # Linux reference's pictures (FFmpeg's too) and buffers; the video
+            # decoders listed are exactly the linked ones; MediaMuxer keeps
+            # every sample.
+            if MEDIA_REFERENCE:record['video_check']=video_check(record['video'])
             require(record['native_math']==FIXTURE_MATH,'run %d: libm results differ from Google\'s libm.so: %r'%(number,record['native_math']))
             libm=[l for l in record['lines'] if l.startswith('ANDRODOS_APP_NATIVE loaded libm.so ')]
             require(libm and all(' stubbed=0' in l for l in libm),'run %d: the original libm.so was not loaded cleanly: %r'%(number,libm))
@@ -870,6 +961,7 @@ def main():
     p.add_argument('--angle',help='angle-windows-build.py output (A5 GPU path: libEGL/libGLESv2 from the pinned ANGLE source)')
     p.add_argument('--media-codec',help='media-codec-build.py output for Windows (the decoders outside the app: media-codec-reference.exe)')
     p.add_argument('--media-reference',help='media-codec-build.py output for Linux (reference.json: the PCM of the same decoders built for Linux)')
+    p.add_argument('--media-video',help='The video clips of media milestone 3 (media-video-fixture.py --check output of the Linux job)')
     p.add_argument('--webview-provider',help='webview-provider-build.py output: the WebView provider staged in /system (with --webview-bridge)')
     p.add_argument('--webview-bridge',help='webview-bridge-windows-build.py output (AndroDosWebView2.dll)')
     a=p.parse_args();require(platform.system()=='Windows' and platform.machine().lower() in ['amd64','x86_64'],'Actual Windows x64 required')
@@ -956,16 +1048,27 @@ def main():
                 # the app must equal it before the app's runs are compared.
                 require(a.media_codec,'The media reference check needs the Windows media build')
                 reference=Path(a.media_reference).resolve();lock=json.loads((ROOT/'art/framework/media-fixture.lock.json').read_text())
-                MEDIA_REFERENCE.update(json.loads((reference/'reference.json').read_text())['files'])
-                require(sorted(MEDIA_REFERENCE)==sorted(row['file'] for row in lock['files'])==sorted(MEDIA_FILES),'media: the reference does not cover the test sounds')
+                reference_json=json.loads((reference/'reference.json').read_text())
+                MEDIA_REFERENCE.update(reference_json['files']);MEDIA_REMUX.update(reference_json['remux'])
+                # Milestone 3: the video clips (and the sound of two of them), generated by the Linux job.
+                require(a.media_video,'The media reference check needs the video clips (--media-video)')
+                video_dir=Path(a.media_video).resolve();video_lock=json.loads((ROOT/'art/framework/media-video-fixture.lock.json').read_text())
+                for row in video_lock['files']:
+                    clip=video_dir/row['file'];require(clip.is_file() and sha(clip)==row['sha256'],'video: changed clip '+row['file'])
+                require(sorted(f.name for f in video_dir.iterdir())==sorted(row['file'] for row in video_lock['files'])==sorted(VIDEO_FILES),'video: unexpected clips')
+                require(sorted(MEDIA_REFERENCE)==sorted([row['file'] for row in lock['files']]+list(VIDEO_FILES)+list(VIDEO_SOUNDS)),
+                    'media: the reference does not cover the test sounds and clips: %r'%sorted(MEDIA_REFERENCE))
+                require(sorted(r for r in MEDIA_REFERENCE if '#' not in r and r in MEDIA_FILES)==sorted(MEDIA_FILES),'media: the reference does not cover the test sounds')
+                for name,decoder in {**VIDEO_FILES,**VIDEO_SOUNDS}.items():
+                    require(MEDIA_REFERENCE[name]['decoder']==decoder,'media: %s decoded by %s in the reference'%(name,MEDIA_REFERENCE[name]['decoder']))
                 media_build=Path(a.media_codec).resolve();media_report=json.loads((media_build/'report.json').read_text())
                 exe=media_build/media_report['reference']['file'];require(sha(exe)==media_report['reference']['sha256'],'Changed Windows media reference tool')
                 # A failure here is required at the end, after the product
                 # runs (as the deferred pixel checks), so one run shows both.
-                try:windows_tool=media_reference_check(exe,ROOT/'samples/art-resource/assets/media',out)
+                try:windows_tool=media_reference_check(exe,[ROOT/'samples/art-resource/assets/media',video_dir],out)
                 except RuntimeError as failure:windows_tool={'error':str(failure)}
                 deferred.append(('error' not in windows_tool,windows_tool.get('error','')))
-                result['media_reference']={'linux':MEDIA_REFERENCE,'windows_tool':windows_tool,'jni_natives':media_report['jni_natives']};save()
+                result['media_reference']={'linux':MEDIA_REFERENCE,'remux':MEDIA_REMUX,'windows_tool':windows_tool,'jni_natives':media_report['jni_natives']};save()
         result['apk_sha256']=sha(apk)
         # A5 (art/framework/GPU-HOST.md): ANGLE checked against its build report
         # and the pinned lock, staged beside the resource provider for the GPU runs.

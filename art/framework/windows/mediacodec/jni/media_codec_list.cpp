@@ -10,7 +10,8 @@
 // each with its aliases, rank, the software-only attribute, and the limits a
 // media_codecs.xml <Limit> would give (sample-rate-ranges, max-channel-count,
 // bitrate-range), taken from the component's own supported values, and its
-// profile/levels (Codec2Mapper, as Codec2InfoBuilder maps them).
+// profile/levels (Codec2Mapper, as Codec2InfoBuilder maps them); for video
+// decoders (milestone 3) see DescribeVideo.
 #include <media/stagefright/MediaCodecList.h>
 #include <cstdio>
 
@@ -24,6 +25,7 @@
 #include <media/stagefright/foundation/AString.h>
 #include <media/stagefright/MediaCodecConstants.h>
 #include <utils/Log.h>
+#include <system/graphics.h>
 
 #include <algorithm>
 #include <mutex>
@@ -121,6 +123,69 @@ void DescribeAudio(const std::shared_ptr<C2ComponentInterface>& intf, MediaCodec
     }
 }
 
+// Milestone 3: a video decoder's capabilities, as Codec2InfoBuilder.cpp
+// gives them: its profiles, each with the highest level the component
+// accepts for it (addSupportedProfileLevels: the profile set, then the
+// level's current supported values), also as 10-bit profiles for AV1; the
+// colour formats in Codec2InfoBuilder's order for c2.android codecs
+// (flexible and planar YUV 4:2:0 forms first, then Surface, then the
+// component's other pixel formats); and the picture limits a
+// media_codecs.xml <Limit> would give, from the component's own picture
+// size range: size-range, alignment and the 16x16 block size.
+void DescribeVideo(const std::shared_ptr<C2ComponentInterface>& intf, MediaCodecInfo::CapabilitiesWriter* caps,
+                   const std::string& mediaType) {
+    C2StreamPictureSizeInfo::output size(0u, 0u, 0u);
+    C2FieldSupportedValues widths, heights;
+    if (Supported(intf, C2ParamField(&size, &size.width), &widths) && Supported(intf, C2ParamField(&size, &size.height), &heights) &&
+        widths.type == C2FieldSupportedValues::RANGE && heights.type == C2FieldSupportedValues::RANGE) {
+        caps->addDetail("size-range", (Int(widths.range.min.u32) + "x" + Int(heights.range.min.u32) + "-" +
+                                       Int(widths.range.max.u32) + "x" + Int(heights.range.max.u32)).c_str());
+        caps->addDetail("alignment", (Int(std::max(widths.range.step.u32, 1u)) + "x" + Int(std::max(heights.range.step.u32, 1u))).c_str());
+    }
+    caps->addDetail("block-size", "16x16");
+    caps->addDetail("feature-adaptive-playback", 0);
+    // Profiles and levels.
+    std::shared_ptr<C2Mapper::ProfileLevelMapper> mapper = C2Mapper::GetProfileLevelMapper(mediaType);
+    std::shared_ptr<C2Mapper::ProfileLevelMapper> tenBit =
+            mediaType == MIMETYPE_VIDEO_AV1 ? C2Mapper::GetBitDepthProfileLevelMapper(mediaType, 10) : nullptr;
+    C2StreamProfileLevelInfo::input pl(0u);
+    C2FieldSupportedValues profiles;
+    if (Supported(intf, C2ParamField(&pl, &pl.profile), &profiles) && profiles.type == C2FieldSupportedValues::VALUES) {
+        for (const auto& value : profiles.values) {
+            pl.profile = static_cast<C2Config::profile_t>(value.u32);
+            std::vector<std::unique_ptr<C2SettingResult>> failures;
+            intf->config_vb({&pl}, C2_DONT_BLOCK, &failures);
+            std::vector<C2FieldSupportedValuesQuery> levels = {C2FieldSupportedValuesQuery::Current(C2ParamField(&pl, &pl.level))};
+            if (intf->querySupportedValues_vb(levels, C2_DONT_BLOCK) != C2_OK || levels[0].status != C2_OK ||
+                levels[0].values.type != C2FieldSupportedValues::VALUES || levels[0].values.values.empty()) {
+                continue;
+            }
+            pl.level = static_cast<C2Config::level_t>(levels[0].values.values.back().u32);
+            int32_t sdkProfile = 0, sdkLevel = 0;
+            if (mapper && mapper->mapProfile(pl.profile, &sdkProfile) && mapper->mapLevel(pl.level, &sdkLevel)) {
+                caps->addProfileLevel(static_cast<uint32_t>(sdkProfile), static_cast<uint32_t>(sdkLevel));
+                if (tenBit && tenBit->mapProfile(pl.profile, &sdkProfile)) {
+                    caps->addProfileLevel(static_cast<uint32_t>(sdkProfile), static_cast<uint32_t>(sdkLevel));
+                }
+            }
+        }
+    }
+    // Colour formats.
+    std::vector<int32_t> formats = {COLOR_FormatYUV420Flexible, COLOR_FormatYUV420Planar, COLOR_FormatYUV420SemiPlanar,
+                                    COLOR_FormatYUV420PackedPlanar, COLOR_FormatYUV420PackedSemiPlanar, COLOR_FormatSurface};
+    C2StreamPixelFormatInfo::output pixel(0u, 0u);
+    C2FieldSupportedValues pixels;
+    if (Supported(intf, C2ParamField(&pixel, &pixel.value), &pixels) && pixels.type == C2FieldSupportedValues::VALUES) {
+        for (const auto& value : pixels.values) {
+            if (value.u32 == HAL_PIXEL_FORMAT_YCBCR_P010 &&
+                std::find(formats.begin(), formats.end(), COLOR_FormatYUVP010) == formats.end()) {
+                formats.push_back(COLOR_FormatYUVP010);
+            }
+        }
+    }
+    for (int32_t format : formats) caps->addColorFormat(static_cast<uint32_t>(format));
+}
+
 }  // namespace
 
 // static
@@ -148,6 +213,7 @@ sp<IMediaCodecList> MediaCodecList::getInstance() {
             info->setRank(component->rank);
             std::unique_ptr<MediaCodecInfo::CapabilitiesWriter> caps = info->addMediaType(component->mediaType.c_str());
             if (component->domain == C2Component::DOMAIN_AUDIO) DescribeAudio(intf, caps.get(), encoder);
+            if (component->domain == C2Component::DOMAIN_VIDEO && !encoder) DescribeVideo(intf, caps.get(), component->mediaType);
         }
         std::vector<sp<MediaCodecInfo>> infos;
         writer.writeCodecInfos(&infos);

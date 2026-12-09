@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 AndroDos contributors
-// The media modules of this image (art/framework/MEDIA-HOST.md, milestone 2).
+// The media modules of this image (art/framework/MEDIA-HOST.md, milestones 2 and 3).
 // On Android the Codec2 component libraries (libcodec2_soft_*.so of the
 // swcodec APEX) and the extractors (lib*extractor.so of the media APEX) are
 // separate shared libraries that C2Store.cpp and MediaExtractorFactory.cpp
@@ -31,6 +31,10 @@ ANDRODOS_COMPONENT(opusdec)
 ANDRODOS_COMPONENT(vorbisdec)
 ANDRODOS_COMPONENT(flacdec)
 ANDRODOS_COMPONENT(rawdec)
+ANDRODOS_COMPONENT(avcdec)
+ANDRODOS_COMPONENT(vp8dec)
+ANDRODOS_COMPONENT(vp9dec)
+ANDRODOS_COMPONENT(av1dec_gav1)
 #undef ANDRODOS_COMPONENT
 #define ANDRODOS_EXTRACTOR(tag) extern "C" android::ExtractorDef AndroDosGetExtractorDef_##tag();
 ANDRODOS_EXTRACTOR(mp4)
@@ -39,13 +43,14 @@ ANDRODOS_EXTRACTOR(mp3)
 ANDRODOS_EXTRACTOR(wav)
 ANDRODOS_EXTRACTOR(flac)
 ANDRODOS_EXTRACTOR(aac)
+ANDRODOS_EXTRACTOR(mkv)
 #undef ANDRODOS_EXTRACTOR
 
 namespace {
 // C2Store.cpp lists every component library of the swcodec APEX and treats a
 // library that does not load as fatal (the APEX always ships them all). The
-// libraries of components not built for this engine (encoders, video, AMR,
-// G.711, GSM, AV1, APV, xHE-AAC, IAMF) therefore load, and their factory
+// libraries of components not built for this engine (encoders, HEVC, MPEG-2,
+// MPEG-4/H.263, dav1d, AMR, G.711, GSM, APV, xHE-AAC, IAMF) therefore load, and their factory
 // entry point makes no factory, which C2Store answers by leaving the
 // component out of the store ("could not create factory"): the store lists
 // exactly the linked components.
@@ -65,13 +70,15 @@ struct Module {
 // The library names are those of the original Android.bp modules.
 Module kModules[] = {
     COMPONENT(aacdec), COMPONENT(mp3dec), COMPONENT(opusdec), COMPONENT(vorbisdec), COMPONENT(flacdec), COMPONENT(rawdec),
+    COMPONENT(avcdec), COMPONENT(vp8dec), COMPONENT(vp9dec), COMPONENT(av1dec_gav1),
     EXTRACTOR("libmp4extractor.so", mp4), EXTRACTOR("liboggextractor.so", ogg), EXTRACTOR("libmp3extractor.so", mp3),
     EXTRACTOR("libwavextractor.so", wav), EXTRACTOR("libflacextractor.so", flac), EXTRACTOR("libaacextractor.so", aac),
+    EXTRACTOR("libmkvextractor.so", mkv),
     ABSENT(aacenc), ABSENT(amrnbdec), ABSENT(amrnbenc), ABSENT(amrwbdec), ABSENT(amrwbenc), ABSENT(av1dec_aom),
-    ABSENT(av1dec_gav1), ABSENT(av1dec_dav1d), ABSENT(av1enc), ABSENT(avcdec), ABSENT(avcenc), ABSENT(flacenc),
+    ABSENT(av1dec_dav1d), ABSENT(av1enc), ABSENT(avcenc), ABSENT(flacenc),
     ABSENT(g711alawdec), ABSENT(g711mlawdec), ABSENT(gsmdec), ABSENT(h263dec), ABSENT(h263enc), ABSENT(hevcdec),
-    ABSENT(hevcenc), ABSENT(mpeg2dec), ABSENT(mpeg4dec), ABSENT(mpeg4enc), ABSENT(opusenc), ABSENT(vp8dec),
-    ABSENT(vp8enc), ABSENT(vp9dec), ABSENT(vp9enc), ABSENT(apvenc), ABSENT(apvdec), ABSENT(xaacdec), ABSENT(iamfdec),
+    ABSENT(hevcenc), ABSENT(mpeg2dec), ABSENT(mpeg4dec), ABSENT(mpeg4enc), ABSENT(opusenc),
+    ABSENT(vp8enc), ABSENT(vp9enc), ABSENT(apvenc), ABSENT(apvdec), ABSENT(xaacdec), ABSENT(iamfdec),
 };
 #undef COMPONENT
 #undef EXTRACTOR

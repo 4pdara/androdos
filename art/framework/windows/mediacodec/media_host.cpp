@@ -31,3 +31,27 @@ extern "C" void AndroDosMediaHostInit() {
         android::MediaExtractorFactory::LoadExtractors();
     });
 }
+
+// libutils' androidSetThreadPriority is Android-only (Threads.cpp, under
+// __ANDROID__); MPEG4Writer (milestone 3) raises or lowers its writer
+// threads with it. The Windows build gives the thread the matching Windows
+// priority (tid 0 is the calling thread, as the writer passes); Linux, for
+// the reference tool, leaves priorities as they are.
+#include <utils/ThreadDefs.h>
+#ifdef _WIN32
+#include <windows.h>
+#endif
+extern "C" int androidSetThreadPriority(pid_t tid, int priority) {
+#ifdef _WIN32
+    if (tid != 0) return -1;
+    const int level = priority <= android::PRIORITY_URGENT_AUDIO ? THREAD_PRIORITY_TIME_CRITICAL :
+                      priority <= android::PRIORITY_AUDIO ? THREAD_PRIORITY_HIGHEST :
+                      priority <= android::PRIORITY_DISPLAY ? THREAD_PRIORITY_ABOVE_NORMAL :
+                      priority < android::PRIORITY_BACKGROUND ? THREAD_PRIORITY_NORMAL : THREAD_PRIORITY_BELOW_NORMAL;
+    return SetThreadPriority(GetCurrentThread(), level) ? 0 : -1;
+#else
+    (void)tid;
+    (void)priority;
+    return 0;
+#endif
+}

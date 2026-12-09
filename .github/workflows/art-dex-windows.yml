@@ -92,8 +92,13 @@ jobs:
         run: python3 scripts/framework-font-data.py --output artifacts/windows-font-data
       - name: Fetch Android's pinned SQLite sources (the fixture's native suite bundles SQLite, as apps do)
         run: python3 scripts/framework-native-sources.py --profile sqlite --cache artifacts/fixture-sqlite-cache --output artifacts/fixture-sqlite-sources
+      - name: Generate the video clips from synthesized frames with the pinned FFmpeg (media milestone 3)
+        run: |
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update -qq
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends ffmpeg
+          python3 scripts/media-video-fixture.py --output artifacts/media-video --check
       - name: Build and officially sign the resource-bearing Activity APK
-        run: python3 scripts/framework-apk-fixture.py --output artifacts/windows-resource-apk --sqlite-sources artifacts/fixture-sqlite-sources ${{ inputs.font_probe && '--font-data artifacts/windows-font-data' || '' }}
+        run: python3 scripts/framework-apk-fixture.py --output artifacts/windows-resource-apk --sqlite-sources artifacts/fixture-sqlite-sources --video-fixtures artifacts/media-video ${{ inputs.font_probe && '--font-data artifacts/windows-font-data' || '' }}
       - name: Build and officially sign the WebView fixture APK (A7 WebView)
         run: python3 scripts/webview-fixture-apk.py --output artifacts/windows-resource-apk/webview
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -384,13 +389,18 @@ jobs:
         with:
           path: artifacts/framework-media-codec-cache
           key: framework-media-codec-originals-${{ hashFiles('art/framework/media-codec-inputs.lock.json') }}
-      - name: Verify original media codec sources (Codec2 audio decoders, extractors, MediaCodec JNI)
+      - name: Verify original media codec sources (Codec2 audio and video decoders, extractors, MediaCodec and MediaMuxer JNI)
         if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
         run: python3 scripts/framework-native-sources.py --profile mediacodec --cache artifacts/framework-media-codec-cache --output artifacts/windows-framework-media-codec-sources
-      - name: Build the original audio decoders for Linux and decode the test sounds (the bit-exactness reference)
+      - name: Generate the video clips from synthesized frames with the pinned FFmpeg (media milestone 3)
         if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
-        run: python3 scripts/media-codec-build.py --target linux --sources artifacts/windows-framework-media-codec-sources --snapshot artifacts/windows-art-snapshot --output artifacts/windows-media-reference --reference-media samples/art-resource/assets/media --jobs 3
-      - name: Build the original audio decoders, extractors and media JNI for Windows
+        run: |
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends ffmpeg
+          python3 scripts/media-video-fixture.py --output artifacts/media-video --check
+      - name: Build the original audio and video decoders for Linux, decode the test sounds and clips (the bit-exactness reference; FFmpeg's decode of each clip must equal it)
+        if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
+        run: python3 scripts/media-codec-build.py --target linux --sources artifacts/windows-framework-media-codec-sources --snapshot artifacts/windows-art-snapshot --output artifacts/windows-media-reference --reference-media samples/art-resource/assets/media artifacts/media-video --ffmpeg ffmpeg --jobs 3
+      - name: Build the original audio and video decoders, extractors, MediaMuxer and media JNI for Windows
         if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
         run: python3 scripts/media-codec-build.py --target windows --sources artifacts/windows-framework-media-codec-sources --snapshot artifacts/windows-art-snapshot --core-build artifacts/windows-vm --java-native artifacts/windows-java-native --output artifacts/windows-media-codec --jobs 3
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
@@ -526,6 +536,7 @@ jobs:
             artifacts/windows-media-reference/report.json
             artifacts/windows-media-reference/reference.json
             artifacts/windows-media-reference/*.log
+            artifacts/media-video
             artifacts/windows-media-reference/objects/*.log
             artifacts/windows-media-codec/report.json
             artifacts/windows-media-codec/*.log
@@ -790,7 +801,7 @@ jobs:
         run: python scripts/webview-bridge-windows-build.py --output artifacts/windows-webview-bridge
       - name: Probe actual Framework Activity construction inside AppContainer
         if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
-        run: python scripts/framework-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-framework-results --host-build artifacts/windows-framework-host ${{ inputs.resource_probe && '--resources-build artifacts/windows-framework-resource-jni --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge' || '' }} ${{ inputs.canvas_probe && '--angle artifacts/windows-angle' || '' }} ${{ inputs.hwui_probe && '--media-codec artifacts/windows-media-codec --media-reference artifacts/windows-media-reference' || '' }}
+        run: python scripts/framework-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-framework-results --host-build artifacts/windows-framework-host ${{ inputs.resource_probe && '--resources-build artifacts/windows-framework-resource-jni --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge' || '' }} ${{ inputs.canvas_probe && '--angle artifacts/windows-angle' || '' }} ${{ inputs.hwui_probe && '--media-codec artifacts/windows-media-codec --media-reference artifacts/windows-media-reference --media-video artifacts/media-video' || '' }}
       - name: Verify original DEX and signed APK from Android ELF inside AppContainer
         run: python scripts/engine-smoke.py --engine build-engine/Release/AndroDos.Engine.exe --fixtures artifacts/engine-fixtures --arch x64 --art-dex --output artifacts/dex-engine-results
       # A7 WebView (art/framework/WEBVIEW-HOST.md): runs even if an earlier
