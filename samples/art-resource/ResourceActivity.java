@@ -156,6 +156,34 @@ public final class ResourceActivity extends android.app.Activity {
                 } catch (java.io.IOException e) {
                     // Recorded only when the app can write its own files.
                 }
+                // What real apps' native code needs from the kernel (NDK-HOST.md, "Native
+                // gaps"): sockets, poll/epoll/eventfd, record locks with SQLite in WAL mode,
+                // signal handlers; each section's hash must equal Google's libc.so's.
+                String sys;
+                try {
+                    System.loadLibrary("fixturesys");
+                    sys = nativeSys(getFilesDir().getPath());
+                } catch (Throwable t) {
+                    sys = "error=" + t.getClass().getName() + ": " + t.getMessage();
+                }
+                try (java.io.FileOutputStream out = openFileOutput("native-sys.txt", MODE_PRIVATE)) {
+                    out.write(String.valueOf(sys).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                } catch (java.io.IOException e) {
+                    // Recorded only when the app can write its own files.
+                }
+                // The network from native code: getaddrinfo (netd's DNS proxy) and TCP to the
+                // connectivity check host; without network access it must fail as Java's does.
+                String net;
+                try {
+                    net = nativeNet();
+                } catch (Throwable t) {
+                    net = "error=" + t.getClass().getName() + ": " + t.getMessage();
+                }
+                try (java.io.FileOutputStream out = openFileOutput("native-net.txt", MODE_PRIVATE)) {
+                    out.write(String.valueOf(net).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                } catch (java.io.IOException e) {
+                    // Recorded only when the app can write its own files.
+                }
             }
         }, "native-check");
         nativeCheck.setDaemon(true);
@@ -337,4 +365,6 @@ public final class ResourceActivity extends android.app.Activity {
     private static native String nativeMath();
     private static native String nativeZlib();
     private static native String nativeLibc(String directory);
+    private static native String nativeSys(String directory);
+    private static native String nativeNet();
 }

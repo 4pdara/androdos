@@ -3,8 +3,26 @@ import argparse,atexit,hashlib,json,os,re,shutil,subprocess,zipfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+NATIVE=['libfixturenative.so','libfixturemath.so','libfixturezlib.so','libfixturecpp.so','libfixturelibc.so','libfixturesys.so','libc++_shared.so']
+# SQLite as an app bundles it: the amalgamation's defaults, threads, usleep for busy waits.
+SQLITE_DEFINES=['-DSQLITE_THREADSAFE=1','-DHAVE_USLEEP=1','-DSQLITE_OMIT_LOAD_EXTENSION']
+def sqlite_amalgamation(sources):
+    """The directory of sqlite3.c and sqlite3.h in a verified framework-native-sources.py
+    --profile sqlite output (art/framework/sqlite-inputs.lock.json: tree hash checked there)."""
+    report=json.loads((sources/'report.json').read_text())
+    lock=ROOT/'art/framework/sqlite-inputs.lock.json'
+    if report.get('verified') is not True or report.get('lock_sha256')!=sha(lock):raise ValueError('Unverified SQLite sources')
+    item=next(i for i in json.loads(lock.read_text())['archives'] if i['subdirectory'].startswith('dist/'))
+    directory=sources/'source'/item['destination']
+    manifest={row['file']:row['sha256'] for row in json.loads((sources/'source-manifest.json').read_text())}
+    for name in ('sqlite3.c','sqlite3.h'):
+        f=directory/name
+        if f.is_symlink() or not f.is_file() or manifest.get(('source/'+item['destination']+'/'+name))!=sha(f):raise ValueError('Changed SQLite amalgamation: '+name)
+    return directory
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',required=True);p.add_argument('--font-data');a=p.parse_args();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',required=True);p.add_argument('--font-data')
+    p.add_argument('--sqlite-sources',required=True,help='framework-native-sources.py --profile sqlite output: Android\'s own SQLite amalgamation (external/sqlite, pinned), compiled into the fixture\'s native suite')
+    a=p.parse_args();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
     sdk=Path(os.environ.get('ANDROID_HOME','/usr/local/lib/android/sdk'));candidates=sorted((sdk/'build-tools').glob('*/aapt2'))
     if not candidates:raise ValueError('Official Android build tools required')
     tools=candidates[-1].parent;android=sdk/'platforms/android-35/android.jar'
@@ -51,12 +69,18 @@ def main():
     run([ndks[-1]/'bin/clang++','--target=x86_64-linux-android26','-shared','-fPIC','-O2','-Wall','-Werror','-std=c++17','-o',native/'libfixturecpp.so',source/'jni/fixturecpp.cpp'],'ndk-fixturecpp')
     # A broad slice of the C library, for the original libc.so (A4): API 35 (getrandom, aligned_alloc).
     run([ndks[-1]/'bin/clang','--target=x86_64-linux-android35','-shared','-fPIC','-O2','-Wall','-Werror','-Wextra','-o',native/'libfixturelibc.so',source/'jni/fixturelibc.c'],'ndk-fixturelibc')
+    # The kernel interfaces real apps' native code needs (NDK-HOST.md, "Native gaps"): sockets,
+    # readiness, record locks with SQLite in WAL mode (Android's own amalgamation, as an app
+    # bundles it: default options, threads, usleep), signal handlers. API 35, as the C library suite.
+    sqlite=sqlite_amalgamation(Path(a.sqlite_sources).resolve())
+    run([ndks[-1]/'bin/clang','--target=x86_64-linux-android35','-c','-fPIC','-O2',*SQLITE_DEFINES,'-o',out/'sqlite3.o',sqlite/'sqlite3.c'],'ndk-sqlite3')
+    run([ndks[-1]/'bin/clang','--target=x86_64-linux-android35','-shared','-fPIC','-O2','-Wall','-Werror','-Wextra','-I',sqlite,'-o',native/'libfixturesys.so',source/'jni/fixturesys.c',out/'sqlite3.o'],'ndk-fixturesys')
     cxx_shared=ndks[-1]/'sysroot/usr/lib/x86_64-linux-android/libc++_shared.so'
     if not cxx_shared.is_file():raise ValueError('NDK libc++_shared.so required')
     shutil.copyfile(cxx_shared,native/'libc++_shared.so')
     with zipfile.ZipFile(unsigned,'a',zipfile.ZIP_DEFLATED) as z:z.writestr('classes.dex',(dex/'classes.dex').read_bytes())
     with zipfile.ZipFile(unsigned,'a',zipfile.ZIP_STORED) as z:
-        for name in ['libfixturenative.so','libfixturemath.so','libfixturezlib.so','libfixturecpp.so','libfixturelibc.so','libc++_shared.so']:z.write(native/name,'lib/x86_64/'+name)
+        for name in NATIVE:z.write(native/name,'lib/x86_64/'+name)
     with zipfile.ZipFile(unsigned) as z:
         if not all(name in z.namelist() for name in ['AndroidManifest.xml','classes.dex','resources.arsc']):raise ValueError('Missing genuine APK payload')
     aligned=out/'aligned.apk';run([tools/'zipalign','-f','-p','4',unsigned,aligned],'zipalign')
@@ -68,7 +92,7 @@ def main():
     if 'Verified using v2 scheme (APK Signature Scheme v2): true' not in verification:raise ValueError('Official APK v2 verification required')
     certs={v.replace(':','').lower() for v in re.findall(r'certificate\s+SHA-256\s+digest:\s*([0-9a-fA-F:]{64,95})',verification,re.I)}
     if len(certs)!=1 or len(next(iter(certs)))!=64:raise ValueError('Unambiguous fixture signer required')
-    report={'official_apk_v2_verified':True,'certificate_sha256':next(iter(certs)),'apk':{'file':apk.name,'bytes':apk.stat().st_size,'sha256':sha(apk)},'package':'com.androdos.resourcefixture','activity':'com.androdos.resourcefixture.ResourceActivity','resources_compiled':True,'art_vm_created':False,'java_executed':False,'lifecycle_called':False,'ui_verified':False,'input_verified':False,'versions':dict(versions,ndk_clang=versions_ndk),'native_libraries':[{'file':'lib/x86_64/'+n,'sha256':sha(native/n)} for n in ['libfixturenative.so','libfixturemath.so','libfixturezlib.so','libfixturecpp.so','libfixturelibc.so','libc++_shared.so']],'steps':steps,'sources':[{'file':str(f.relative_to(source)),'sha256':sha(f)} for f in sorted(source.rglob('*')) if f.is_file()]}
+    report={'official_apk_v2_verified':True,'certificate_sha256':next(iter(certs)),'apk':{'file':apk.name,'bytes':apk.stat().st_size,'sha256':sha(apk)},'package':'com.androdos.resourcefixture','activity':'com.androdos.resourcefixture.ResourceActivity','resources_compiled':True,'art_vm_created':False,'java_executed':False,'lifecycle_called':False,'ui_verified':False,'input_verified':False,'versions':dict(versions,ndk_clang=versions_ndk),'native_libraries':[{'file':'lib/x86_64/'+n,'sha256':sha(native/n)} for n in NATIVE],'sqlite_amalgamation':{'file':'sqlite3.c','sha256':sha(sqlite/'sqlite3.c'),'defines':SQLITE_DEFINES},'steps':steps,'sources':[{'file':str(f.relative_to(source)),'sha256':sha(f)} for f in sorted(source.rglob('*')) if f.is_file()]}
     if font_data:report['font_data']=font_data
     report['shared_fixture_sources']=[{'file':str(f.relative_to(ROOT)),'sha256':sha(f)} for f in shared]
     (out/'report.json').write_text(json.dumps(report,indent=2)+'\n');key.unlink();print(json.dumps(report['apk']))

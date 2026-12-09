@@ -240,6 +240,12 @@ FIXTURE_ZLIB='crc32=ac6e4f06 adler32=8586bebe deflate6=8631 deflate6_crc32=61ce5
 FIXTURE_LIBC=('printf=0d367c3ec41a9e27 strings=41ad36064dc241ce locale=1040b3b63abd2a8d malloc=47292e0710eb6197 threads=6f1520137b4d9401 '
     'time=e1a4f68c10007f9a files=90c19bdb5f90ef2f sort=5b4dc6b38198d87c strtod=d0f0643dbf775ed9 misc=950a636c4859c6e2')
 
+# The fixture's native-gaps suite (samples/art-resource/jni/fixturesys.c: sockets, readiness,
+# record locks with SQLite in WAL mode, signal handlers) over the original libc.so: what Google's
+# libc.so gives on Android 16 x86_64 under the Linux kernel (its own linker64; the source-built
+# libc.so gives the same there, scripts/bionic-libc-compare.py, which checks this value every run).
+FIXTURE_SYS=('net=0000000000000000 poll=0000000000000000 locks=0000000000000000 sqlite=0000000000000000 signals=0000000000000000')
+
 def stage_system_bionic(system,bionic):
     """Stages the original bionic system libraries in /system/lib64: libm.so
     (scripts/bionic-libm-build.py, output in `bionic`) and libz.so
@@ -513,7 +519,7 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
             # its own network check got in network.txt.
             internet=number>1;network=files/'network.txt'
             keystore=files/'keystore.txt';jit_result=files/'jit.txt'
-            for stale in [jit_result,network,files/'paths.txt',files/'network-progress.txt',files/'native.txt',files/'native-cpp.txt',files/'native-math.txt',files/'native-zlib.txt',files/'native-libc.txt',files/'native-libc-full.txt',files/'alarm.txt',files/'rendernode.txt',files/'service.txt',keystore,files/'keystore-progress.txt',files/'audio.txt',files/'media.txt']:
+            for stale in [jit_result,network,files/'paths.txt',files/'network-progress.txt',files/'native.txt',files/'native-cpp.txt',files/'native-math.txt',files/'native-zlib.txt',files/'native-libc.txt',files/'native-libc-full.txt',files/'native-sys.txt',files/'native-sys-full.txt',files/'native-net.txt',files/'alarm.txt',files/'rendernode.txt',files/'service.txt',keystore,files/'keystore-progress.txt',files/'audio.txt',files/'media.txt']:
                 if stale.exists():stale.unlink()
             started=time.time()
             # The fixture's runs keep JNI checking on (CheckJNI caught the
@@ -564,9 +570,12 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
                     end=time.time()+120
                     while time.time()<end and not (files/'media.txt').exists():time.sleep(0.5)
                     time.sleep(1)
-                # The C library suite (native-libc.txt): the last of the native checks.
+                # The C library suite (native-libc.txt), then the native-gaps suite
+                # (native-sys.txt) and the native network check (native-net.txt): the last.
                 end=time.time()+120
                 while time.time()<end and not (files/'native-libc.txt').exists():time.sleep(0.5)
+                end=time.time()+180
+                while time.time()<end and not (files/'native-net.txt').exists():time.sleep(0.5)
                 time.sleep(0.5)
                 ui.close(h);proc.wait(timeout=180)
             except Exception as error:
@@ -599,6 +608,11 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
             libc_result=files/'native-libc.txt';record['native_libc']=libc_result.read_text(encoding='utf-8',errors='replace') if libc_result.exists() else None
             libc_full=files/'native-libc-full.txt'
             if libc_full.exists():shutil.copyfile(libc_full,out/('%s-%d-native-libc-full.txt'%(prefix,number)))
+            # The native-gaps suite (and its full text) and the native network check.
+            sys_result=files/'native-sys.txt';record['native_sys']=sys_result.read_text(encoding='utf-8',errors='replace') if sys_result.exists() else None
+            sys_full=files/'native-sys-full.txt'
+            if sys_full.exists():shutil.copyfile(sys_full,out/('%s-%d-native-sys-full.txt'%(prefix,number)))
+            net_result=files/'native-net.txt';record['native_net']=net_result.read_text(encoding='utf-8',errors='replace') if net_result.exists() else None
             progress=files/'network-progress.txt';record['network_progress']=progress.read_text(encoding='utf-8',errors='replace') if progress.exists() else None
             # AndroidKeyStore through the original provider and the host keystore.
             record['keystore']=keystore.read_text(encoding='utf-8',errors='replace') if keystore.exists() else None
@@ -757,6 +771,16 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
             require(loaded and all(' libc=original ' in l and ' fs_unrewritten=0 ' in l and ' stubbed=0' in l for l in loaded),'run %d: a library was not loaded cleanly over the original libc: %r'%(number,loaded))
             require(not [l for l in bionic if l.startswith('ANDRODOS_BIONIC_FS_RESTORE')],'run %d: the %%fs safety net restored the FS base: %r'%(number,[l for l in bionic if 'FS_RESTORE' in l][:5]))
             require(record['native_libc']==FIXTURE_LIBC,'run %d: the C library suite differs from Google\'s libc.so: %r'%(number,record['native_libc']))
+            # Native gaps (NDK-HOST.md): sockets over loopback, readiness, record locks, SQLite in
+            # WAL mode and signal delivery give Google's libc.so's result under Linux, in every run
+            # (with and without the internetClient capability: loopback inside the app's process).
+            require(record['native_sys']==FIXTURE_SYS,'run %d: the native-gaps suite differs from Google\'s libc.so: %r'%(number,record['native_sys']))
+            # Native name resolution and TCP to Android's connectivity check host: as the Java
+            # path, it reaches the host only with the capability; without it the lookup fails
+            # (netd's answer to an app without network access: EAI_NODATA, 7).
+            if internet:require(record['native_net'] and record['native_net'].startswith('dns=') and ' tcp=HTTP/1.1 204' in record['native_net'],
+                'run %d: native code could not reach the network: %r'%(number,record['native_net']))
+            else:require(record['native_net']=='dns-error=7','run %d: native code reached the network without the capability: %r'%(number,record['native_net']))
             require(record['paths']=='existing=/system/etc/fonts.xml missing=/system/etc/androdos-missing/none.txt',
                 'run %d: canonical /system paths leaked or changed: %r'%(number,record['paths']))
             # Android's connectivity check host: 204 with no body over plain

@@ -10,7 +10,7 @@ on:
     branches: [ccr-c55602af-jrd5ji-bionic-libc]
     paths: ['art/windows/java/app_native.cpp', 'art/windows/java/bionic_runtime.*', 'art/windows/java/x86_decode.hpp', 'art/windows/java/elf_rewrite.hpp',
             'art/windows/bionic/**', 'art/framework/bionic-libc-inputs.lock.json', 'scripts/bionic-libc-*.py', 'scripts/bionic-rewrite-coverage.py',
-            'tests/bionic/**', 'samples/art-resource/jni/fixturelibc.c', '.github/workflows/bionic-libc-windows.yml']
+            'tests/bionic/**', 'samples/art-resource/jni/fixturelibc.c', 'samples/art-resource/jni/fixturesys.c', '.github/workflows/bionic-libc-windows.yml']
 permissions:
   contents: read
   actions: read
@@ -40,10 +40,12 @@ jobs:
         with:
           path: artifacts/bionic-google-cache
           key: bionic-google-reference-${{ hashFiles('art/framework/bionic-google-reference.lock.json') }}
+      - name: Fetch Android's pinned SQLite sources (the native-gaps suite bundles SQLite, as apps do)
+        run: python3 scripts/framework-native-sources.py --profile sqlite --cache artifacts/fixture-sqlite-cache --output artifacts/fixture-sqlite-sources
       - name: Compare libc.so with Google's prebuilt (CI only, never shipped)
-        run: python3 scripts/bionic-libc-compare.py --libc-build artifacts/bionic-libc --cache artifacts/bionic-google-cache --work artifacts/bionic-libc-compare-work
+        run: python3 scripts/bionic-libc-compare.py --libc-build artifacts/bionic-libc --cache artifacts/bionic-google-cache --work artifacts/bionic-libc-compare-work --sqlite-sources artifacts/fixture-sqlite-sources
       - name: Build the Windows probe (loader and bionic runtime outside ART)
-        run: python3 scripts/bionic-libc-probe.py build --libc-build artifacts/bionic-libc --output artifacts/bionic-libc-probe --cxx clang++-18
+        run: python3 scripts/bionic-libc-probe.py build --libc-build artifacts/bionic-libc --output artifacts/bionic-libc-probe --cxx clang++-18 --sqlite-sources artifacts/fixture-sqlite-sources
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -53,6 +55,9 @@ jobs:
             artifacts/bionic-libc/google-comparison.json
             artifacts/bionic-libc/rewrite-coverage.json
             artifacts/bionic-libc/libc-suite-google.txt
+            artifacts/bionic-libc/sys-suite-google.txt
+            artifacts/bionic-libc-compare-work/sys-suite-*.txt
+            artifacts/bionic-libc-compare-work/sys-suite-*.stderr
             artifacts/bionic-libc/readelf-*.txt
             artifacts/bionic-libc/*.so
             artifacts/bionic-libc/licenses

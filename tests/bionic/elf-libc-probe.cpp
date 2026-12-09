@@ -8,7 +8,8 @@
 // C library suite and prints the result line and the full text. CI runs it on
 // Windows 2022 and 2025, under full page heap and, built with AddressSanitizer,
 // once more (.github/workflows/bionic-libc-windows.yml).
-// Usage: elf-libc-probe LIBRARY GUEST_DIRECTORY
+// Usage: elf-libc-probe LIBRARY GUEST_DIRECTORY [SYMBOL] (default fixture_libc_text;
+// fixture_sys_text runs the native-gaps suite of libfixturesys.so)
 #include <windows.h>
 #include <cstdio>
 #include <cstdlib>
@@ -41,14 +42,16 @@ static LONG CALLBACK report_fault(EXCEPTION_POINTERS* e) {
 }
 
 int wmain(int argc,wchar_t** argv) {
-    if(argc!=3){std::fprintf(stderr,"usage: elf-libc-probe LIBRARY GUEST_DIRECTORY\n");return 2;}
+    if(argc!=3 && argc!=4){std::fprintf(stderr,"usage: elf-libc-probe LIBRARY GUEST_DIRECTORY [SYMBOL]\n");return 2;}
     AddVectoredExceptionHandler(0,&report_fault);
     char error[1024]="";
     void* library=AndroDosAppElfOpen(argv[1],error,sizeof error);
     if(!library){std::fprintf(stderr,"PROBE load failed: %s\n",error);return 1;}
     using Suite=char* (__attribute__((sysv_abi))*)(const char*,char**);
-    auto suite=reinterpret_cast<Suite>(AndroDosAppElfSymbol(library,"fixture_libc_text"));
-    if(!suite){std::fprintf(stderr,"PROBE fixture_libc_text not found\n");return 1;}
+    char symbol[128]="fixture_libc_text";
+    if(argc==4 && !WideCharToMultiByte(CP_UTF8,0,argv[3],-1,symbol,sizeof symbol,nullptr,nullptr))return 1;
+    auto suite=reinterpret_cast<Suite>(AndroDosAppElfSymbol(library,symbol));
+    if(!suite){std::fprintf(stderr,"PROBE %s not found\n",symbol);return 1;}
     char directory[1024];
     if(!WideCharToMultiByte(CP_UTF8,0,argv[2],-1,directory,sizeof directory,nullptr,nullptr))return 1;
     // A second thread runs it as well, as a Java thread would (attached on entry).

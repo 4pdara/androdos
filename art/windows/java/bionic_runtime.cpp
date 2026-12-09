@@ -298,7 +298,7 @@ thread_local char t_name[16]="";
 // (file). Pages inside a reservation are committed with the requested protection, or only
 // reserved for PROT_NONE; munmap of part of a reservation decommits (Windows cannot release
 // part of a reservation), of all of it releases it.
-struct Region {size_t size;bool view;HANDLE section;uintptr_t view_base=0;};
+struct Region {size_t size;bool view;HANDLE section;uintptr_t view_base=0;uintptr_t beyond_eof=0,tail_reserve=0;};  // beyond_eof: first page past the file (SIGBUS)
 std::mutex g_memory_lock;std::map<uintptr_t,Region> g_regions;
 DWORD protection(int prot) {
     const bool r=prot&kPROT_READ,w=prot&kPROT_WRITE,x=prot&kPROT_EXEC;
@@ -351,7 +351,7 @@ struct File {
     // Channel ends (pipes, AF_UNIX stream/seqpacket/datagram pairs and connections).
     std::shared_ptr<Channel> channel;int side=0;
     // Sockets: Winsock (always non-blocking underneath; blocking is emulated) or AF_UNIX.
-    SOCKET sock=INVALID_SOCKET;int family=0,type=0,protocol=0;bool bound=false;
+    SOCKET sock=INVALID_SOCKET;int family=0,type=0,protocol=0;bool bound=false,shut_wr=false,connect_pending=false;
     int64_t rcv_timeout_ns=0,snd_timeout_ns=0;int reuseaddr=0,reuseport=0;
     std::string unix_name,peer_name;std::shared_ptr<UnixListener> listener;
     std::shared_ptr<Counter> counter;std::shared_ptr<Epoll> epoll;int device=0;
@@ -518,6 +518,7 @@ struct Channel {
     std::mutex lock;bool datagram=false;size_t capacity=65536;
     std::deque<std::string> queue[2];size_t bytes[2]{};size_t head[2]{};  // head: bytes consumed of queue[s].front() (stream)
     bool closed[2]{},shut_rd[2]{},shut_wr[2]{};
+    uint64_t arrivals[2]{};  // data or a state change reached side s (edge-triggered epoll)
     bool dns=false;  // side 1 is the in-process netd DNS proxy
 };
 void dns_service(Channel& c);
@@ -529,7 +530,7 @@ uint32_t channel_readiness(Channel& c,int s,bool pipe,bool socket) {
     const bool readable=c.bytes[s]>0 || (c.datagram && !c.queue[s].empty());
     if(pipe) {
         if(s==0){if(readable)m|=kPOLLIN|kPOLLRDNORM;if(c.closed[1])m|=kPOLLHUP;}
-        else{if(c.closed[0])m|=kPOLLERR;else if(c.bytes[0]<c.capacity)m|=kPOLLOUT|kPOLLWRNORM;}
+        else{if(c.closed[0])m|=kPOLLERR;if(c.bytes[0]<c.capacity)m|=kPOLLOUT|kPOLLWRNORM;}  // as pipe_poll: writable while not full
         return m;
     }
     (void)socket;
@@ -540,7 +541,7 @@ uint32_t channel_readiness(Channel& c,int s,bool pipe,bool socket) {
     if(readable || rd_shut)m|=kPOLLIN|kPOLLRDNORM;
     if(rd_shut)m|=kPOLLRDHUP;
     if(rd_shut && wr_shut)m|=kPOLLHUP;
-    if(!c.closed[1-s] && c.bytes[1-s]<c.capacity)m|=kPOLLOUT|kPOLLWRNORM;
+    if(c.bytes[1-s]<c.capacity)m|=kPOLLOUT|kPOLLWRNORM;  // as unix_writable: a write then reports EPIPE
     return m;
 }
 // Reads from side s. peek: leave the data. Returns bytes, 0 at end of file, -EAGAIN when empty.
@@ -583,13 +584,13 @@ int64_t channel_write(File& f,Channel& c,int s,const uint8_t* data,size_t n,bool
             const size_t space=c.bytes[1-s]<c.capacity?c.capacity-c.bytes[1-s]:0;
             if(c.datagram) {
                 if(n>c.capacity)return -kEMSGSIZE;
-                if(space>=n || c.bytes[1-s]==0){c.queue[1-s].emplace_back(reinterpret_cast<const char*>(data),n);c.bytes[1-s]+=n;done=n;}
+                if(space>=n || c.bytes[1-s]==0){c.queue[1-s].emplace_back(reinterpret_cast<const char*>(data),n);c.bytes[1-s]+=n;done=n;++c.arrivals[1-s];}
             } else if(space>0) {
                 // Writes of at most PIPE_BUF bytes are atomic: all or (non-blocking) none.
                 const bool atomic=n-done<=4096;
                 if(!(atomic && space<n-done && f.pipe)) {
                     const size_t k=std::min(space,n-done);
-                    c.queue[1-s].emplace_back(reinterpret_cast<const char*>(data+done),k);c.bytes[1-s]+=k;done+=k;
+                    c.queue[1-s].emplace_back(reinterpret_cast<const char*>(data+done),k);c.bytes[1-s]+=k;done+=k;++c.arrivals[1-s];
                 }
             }
             served=c.dns && s==0;
@@ -601,10 +602,10 @@ int64_t channel_write(File& f,Channel& c,int s,const uint8_t* data,size_t n,bool
         wait_change(seen,-1);
     }
 }
-void channel_close(Channel& c,int s){{std::lock_guard<std::mutex> guard(c.lock);c.closed[s]=true;}notify_ready();}
+void channel_close(Channel& c,int s){{std::lock_guard<std::mutex> guard(c.lock);c.closed[s]=true;++c.arrivals[0];++c.arrivals[1];}notify_ready();}
 
 // ------------------------------------------------------------------ eventfd
-struct Counter {std::mutex lock;uint64_t value=0;bool semaphore=false;};
+struct Counter {std::mutex lock;uint64_t value=0;bool semaphore=false;uint64_t arrivals=0;};
 constexpr uint64_t kCounterMax=0xfffffffffffffffeULL;
 uint32_t counter_readiness(Counter& c) {
     std::lock_guard<std::mutex> guard(c.lock);uint32_t m=0;
@@ -621,7 +622,7 @@ int64_t counter_rw(File& f,uint8_t* buffer,size_t n,bool write) {
         {
             std::lock_guard<std::mutex> guard(c.lock);
             if(write) {
-                if(kCounterMax-c.value>=v){c.value+=v;break;}
+                if(kCounterMax-c.value>=v){c.value+=v;++c.arrivals;break;}
             } else if(c.value>0) {
                 v=c.semaphore?1:c.value;c.value-=v;std::memcpy(buffer,&v,8);break;
             }
@@ -771,7 +772,9 @@ uint32_t socket_bits(const File& f,short revents,uint32_t want) {
     if(revents&(POLLRDNORM|POLLRDBAND))m|=kPOLLIN|kPOLLRDNORM;
     if(revents&POLLWRNORM)m|=kPOLLOUT|kPOLLWRNORM;
     if(revents&POLLERR)m|=kPOLLERR;
-    if(revents&POLLHUP)m|=kPOLLHUP|kPOLLIN|kPOLLRDNORM;
+    // Winsock reports POLLHUP once the peer ended its stream; Linux reports that as POLLIN and
+    // POLLRDHUP, and POLLHUP only once both directions are closed (or on a reset).
+    if(revents&POLLHUP){m|=kPOLLIN|kPOLLRDNORM|kPOLLRDHUP;if(f.type!=kSOCK_STREAM || f.shut_wr || (revents&POLLERR))m|=kPOLLHUP;}
     if(revents&POLLNVAL)m|=kPOLLNVAL;
     // POLLRDHUP: the peer ended its stream (a zero-length peek).
     if((want&kPOLLRDHUP) && (m&kPOLLIN) && f.type==kSOCK_STREAM) {
@@ -786,7 +789,7 @@ uint32_t socket_bits(const File& f,short revents,uint32_t want) {
 // path namespace for apps): socketpair, and bind/listen/connect/accept over names registered in
 // the process (abstract names and paths; no socket file is created). connect to
 // /dev/socket/dnsproxyd reaches the in-process netd DNS proxy.
-struct UnixListener {std::mutex lock;std::deque<std::shared_ptr<File>> pending;int backlog=128;bool closed=false;std::string name;};
+struct UnixListener {std::mutex lock;std::deque<std::shared_ptr<File>> pending;int backlog=128;bool closed=false;std::string name;uint64_t arrivals=0;};
 std::mutex g_unix_lock;std::map<std::string,std::weak_ptr<UnixListener>> g_unix_names;
 // A sockaddr_un as a registry name: "@name" for abstract names, the path otherwise.
 int64_t unix_name(const void* address,uint64_t length,std::string& name) {
@@ -905,7 +908,7 @@ void dns_service(Channel& c) {
         command=all.substr(0,end);c.queue[1].clear();c.bytes[1]=0;c.head[1]=0;
     }
     const std::string answer=dns_answer(command);
-    {std::lock_guard<std::mutex> guard(c.lock);c.queue[0].push_back(answer);c.bytes[0]+=answer.size();c.closed[1]=true;}
+    {std::lock_guard<std::mutex> guard(c.lock);c.queue[0].push_back(answer);c.bytes[0]+=answer.size();c.closed[1]=true;++c.arrivals[0];}
     notify_ready();
 }
 // libnetd_client.so's dnsOpenProxy (the netd client the loader gives libc): a descriptor
@@ -916,7 +919,7 @@ int64_t open_dns_proxy() {
 }
 
 // ------------------------------------------------------------------ epoll
-struct Interest {int fd;std::weak_ptr<File> file;uint32_t events;uint64_t data;bool disabled=false;uint32_t last=0;uint64_t last_drained=0;};
+struct Interest {int fd;std::weak_ptr<File> file;uint32_t events;uint64_t data;bool disabled=false;uint32_t last=0;uint64_t last_drained=0,last_seq=0;};
 struct Epoll {std::mutex lock;std::map<int,Interest> interests;};
 
 // ------------------------------------------------------------------ record locks
@@ -1181,7 +1184,13 @@ uint32_t epoll_ready_bits(Epoll& ep) {
     {std::lock_guard<std::mutex> guard(ep.lock);items=epoll_items(ep,keys);}
     PollRound round;return poll_evaluate(items,round)?kPOLLIN|kPOLLRDNORM:0;
 }
-std::atomic<uint64_t> g_drained{0};  // bumped whenever a read or write of the app's descriptors ends with EAGAIN
+std::atomic<uint64_t> g_drained{0};
+uint64_t arrivals_of(const File& f) {
+    if(f.channel){std::lock_guard<std::mutex> guard(f.channel->lock);return f.channel->arrivals[f.side];}
+    if(f.listener){std::lock_guard<std::mutex> guard(f.listener->lock);return f.listener->arrivals;}
+    if(f.counter){std::lock_guard<std::mutex> guard(f.counter->lock);return f.counter->arrivals;}
+    return 0;
+}  // bumped whenever a read or write of the app's descriptors ends with EAGAIN
 int64_t do_epoll_wait(int64_t epfd,LinuxEpollEvent* events,int64_t max,int64_t timeout_ns,const uint64_t* mask) {
     if(max<=0 || max>(INT32_MAX/12))return -kEINVAL;
     if(!events)return -kEFAULT;
@@ -1202,10 +1211,13 @@ int64_t do_epoll_wait(int64_t epfd,LinuxEpollEvent* events,int64_t max,int64_t t
                 auto it=ep.interests.find(keys[i]);if(it==ep.interests.end() || it->second.disabled)continue;
                 Interest& in=it->second;const uint32_t got=items[i].got;
                 if(!got){in.last=0;continue;}
-                // Edge-triggered: reported again only on new readiness bits, or once the app has
-                // since seen EAGAIN (drained what was there).
-                if((in.events&kEPOLLET) && !(got&~in.last) && in.last_drained==drained)continue;
-                in.last=got;in.last_drained=drained;
+                // Edge-triggered: reported again on new readiness bits, or on a new arrival (data or
+                // a state change) for in-process objects; for Winsock sockets, once the app has since
+                // seen EAGAIN (drained what was there), as Winsock gives no arrival events here.
+                const File* file=items[i].slot.file.get();const uint64_t seq=file?arrivals_of(*file):0;
+                const bool socket=file && file->kind==Kind::socket;
+                if((in.events&kEPOLLET) && !(got&~in.last) && (socket?in.last_drained==drained:in.last_seq==seq))continue;
+                in.last=got;in.last_drained=drained;in.last_seq=seq;
                 events[n].events=got;events[n].data=in.data;++n;
                 if(in.events&kEPOLLONESHOT)in.disabled=true;
             }
@@ -1262,7 +1274,7 @@ int64_t unix_connect(File& f,const void* address,uint64_t length) {
         if(l->closed)return -kECONNREFUSED;
         if(static_cast<int>(l->pending.size())>=l->backlog)return (f.status&kO_NONBLOCK)?-kEAGAIN:-kECONNREFUSED;
         server->channel=c;server->side=1;server->unix_name=name;
-        l->pending.push_back(server);
+        l->pending.push_back(server);++l->arrivals;
     }
     f.channel=c;f.side=0;f.peer_name=name;notify_ready();return 0;
 }
@@ -1272,10 +1284,20 @@ int64_t do_connect(int64_t fd,const void* address,uint64_t length) {
     if(f.kind==Kind::unix_socket)return unix_connect(f,address,length);
     sockaddr_storage a;int a_length;if(int64_t r=to_win_address(address,length,a,a_length))return r;
     if(f.family==kAF_INET && a.ss_family!=AF_INET)return -kEAFNOSUPPORT;
+    if(f.connect_pending) {
+        // As Linux: the first connect after a non-blocking one reports its outcome (0 or the
+        // error), EALREADY while it is still in progress; later calls give EISCONN.
+        const short got=wait_socket(f.sock,POLLWRNORM,deadline_after(0));
+        if(!got)return -kEALREADY;
+        f.connect_pending=false;
+        int err=0;int n=sizeof err;getsockopt(f.sock,SOL_SOCKET,SO_ERROR,reinterpret_cast<char*>(&err),&n);
+        if(err)return -wsa_errno(err);
+        return (got&(POLLERR|POLLHUP)) && !(got&POLLWRNORM)?-kECONNREFUSED:0;
+    }
     if(::connect(f.sock,reinterpret_cast<sockaddr*>(&a),a_length)==0)return 0;
     const int e=WSAGetLastError();
     if(e!=WSAEWOULDBLOCK)return e==WSAEINVAL?-kEALREADY:-wsa_errno(e);
-    if(f.status&kO_NONBLOCK)return -kEINPROGRESS;
+    if(f.status&kO_NONBLOCK){f.connect_pending=true;return -kEINPROGRESS;}
     const short got=wait_socket(f.sock,POLLWRNORM,socket_deadline(f,true));
     if(!got)return -kEINPROGRESS;  // SO_SNDTIMEO passed, as Linux reports it
     int err=0;int n=sizeof err;getsockopt(f.sock,SOL_SOCKET,SO_ERROR,reinterpret_cast<char*>(&err),&n);
@@ -1452,10 +1474,12 @@ int64_t do_shutdown(int64_t fd,int64_t how) {
     File& f=*s.file;
     if(f.kind==Kind::unix_socket) {
         if(!f.channel)return -kENOTCONN;
-        {std::lock_guard<std::mutex> guard(f.channel->lock);if(how!=1)f.channel->shut_rd[f.side]=true;if(how!=0)f.channel->shut_wr[f.side]=true;}
+        {std::lock_guard<std::mutex> guard(f.channel->lock);if(how!=1)f.channel->shut_rd[f.side]=true;if(how!=0)f.channel->shut_wr[f.side]=true;++f.channel->arrivals[0];++f.channel->arrivals[1];}
         notify_ready();return 0;
     }
-    return ::shutdown(f.sock,static_cast<int>(how))==0?0:-wsa_errno(WSAGetLastError());
+    if(::shutdown(f.sock,static_cast<int>(how))!=0)return -wsa_errno(WSAGetLastError());
+    if(how!=0)f.shut_wr=true;
+    return 0;
 }
 int64_t do_socketpair(int64_t domain,int64_t type,int64_t protocol,int* out) {
     const int base=static_cast<int>(type&0xf);
@@ -1864,6 +1888,11 @@ FaultSignal fault_signal(const EXCEPTION_RECORD& r,const CONTEXT& c) {
         const uint64_t kind=r.NumberParameters>0?r.ExceptionInformation[0]:0,a=r.NumberParameters>1?r.ExceptionInformation[1]:0;
         s.sig=11;
         if(a==~0ULL){s.code=0x80;s.trapno=13;break;}  // a general protection fault (non-canonical address): SI_KERNEL, si_addr 0
+        if(g_memory_lock.try_lock()) {  // a file mapping's pages past the end of the file: SIGBUS, BUS_ADRERR
+            auto it=region_of(a);const bool beyond=it!=g_regions.end() && it->second.view && it->second.beyond_eof && a>=it->second.beyond_eof;
+            g_memory_lock.unlock();
+            if(beyond){s.sig=7;s.code=2;s.addr=a;s.cr2=a;s.trapno=14;s.err=4|(kind==1?2:0);break;}
+        }
         MEMORY_BASIC_INFORMATION m{};const bool known=VirtualQuery(reinterpret_cast<void*>(a),&m,sizeof m)!=0;
         bool mapped=known && m.State==MEM_COMMIT;
         if(known && m.State==MEM_RESERVE && g_memory_lock.try_lock()){mapped=region_of(a)!=g_regions.end();g_memory_lock.unlock();}  // PROT_NONE pages of a mapping
@@ -2190,19 +2219,55 @@ int64_t do_mmap(uintptr_t address,size_t length,int prot,int flags,int64_t fd,in
     Slot s=slot_of(fd);if(!s.file || s.file->directory)return -kEBADF;
     const bool write=prot&kPROT_WRITE,shared=flags&kMAP_SHARED;
     if(write && shared && (s.file->status&kO_ACCMODE)==0)return -kEACCES;
-    HANDLE section=CreateFileMappingW(s.file->handle,nullptr,write&&shared?PAGE_READWRITE:(prot&kPROT_EXEC?PAGE_EXECUTE_READ:PAGE_READONLY),0,0,nullptr);
-    if(!section)return -linux_error(GetLastError());
     DWORD access=write?(shared?FILE_MAP_WRITE:FILE_MAP_COPY):FILE_MAP_READ;
     if(prot&kPROT_EXEC)access|=FILE_MAP_EXECUTE;
     // Views start at the allocation granularity (64 KiB); Linux only needs page-aligned offsets
     // (SQLite maps its -shm file in 32 KiB regions): the view starts below and the address
     // returned is inside it.
     const uint64_t aligned=static_cast<uint64_t>(offset)&~0xffffULL,delta=static_cast<uint64_t>(offset)-aligned;
-    void* view=MapViewOfFile(section,access,static_cast<DWORD>(aligned>>32),static_cast<DWORD>(aligned),length+delta);
-    if(!view){const DWORD e=GetLastError();CloseHandle(section);return -linux_error(e);}
-    const uintptr_t p=reinterpret_cast<uintptr_t>(view)+delta;
-    std::lock_guard<std::mutex> guard(g_memory_lock);g_regions[p]={size,true,section,reinterpret_cast<uintptr_t>(view)};
-    return static_cast<int64_t>(p);
+    LARGE_INTEGER file_size{};if(!GetFileSizeEx(s.file->handle,&file_size))return -linux_error(GetLastError());
+    // Linux maps past the end of the file: the pages wholly beyond it raise SIGBUS when touched.
+    // The view covers the file's part; the rest of the range stays inaccessible (reserved where
+    // Windows lets it be), and a fault there is SIGBUS (BUS_ADRERR, deliver_fault).
+    const uint64_t want=delta+length,in_file=static_cast<uint64_t>(file_size.QuadPart)>aligned?static_cast<uint64_t>(file_size.QuadPart)-aligned:0;
+    const uint64_t view_size=std::min(want,in_file);
+    HANDLE section=nullptr;
+    if(view_size) {
+        section=CreateFileMappingW(s.file->handle,nullptr,write&&shared?PAGE_READWRITE:(prot&kPROT_EXEC?PAGE_EXECUTE_READ:PAGE_READONLY),0,0,nullptr);
+        if(!section)return -linux_error(GetLastError());
+    }
+    for(int attempt=0;attempt<16;++attempt) {
+        void* base=VirtualAlloc(nullptr,round_up(want,0x10000),MEM_RESERVE|MEM_TOP_DOWN,PAGE_NOACCESS);
+        if(!base){if(section)CloseHandle(section);return -kENOMEM;}
+        const uintptr_t b=reinterpret_cast<uintptr_t>(base);
+        if(view_size==want) {  // all of it inside the file: a plain view
+            VirtualFree(base,0,MEM_RELEASE);
+            void* view=MapViewOfFile(section,access,static_cast<DWORD>(aligned>>32),static_cast<DWORD>(aligned),want);
+            if(!view){const DWORD e=GetLastError();CloseHandle(section);return -linux_error(e);}
+            const uintptr_t p=reinterpret_cast<uintptr_t>(view)+delta;
+            std::lock_guard<std::mutex> guard(g_memory_lock);g_regions[p]={size,true,section,reinterpret_cast<uintptr_t>(view)};
+            return static_cast<int64_t>(p);
+        }
+        if(!view_size) {  // nothing of the file: the whole range is beyond its end
+            const uintptr_t p=b+delta;
+            std::lock_guard<std::mutex> guard(g_memory_lock);g_regions[p]={size,true,nullptr,0,p,b};
+            return static_cast<int64_t>(p);
+        }
+        VirtualFree(base,0,MEM_RELEASE);
+        void* view=MapViewOfFileEx(section,access,static_cast<DWORD>(aligned>>32),static_cast<DWORD>(aligned),view_size,base);
+        if(!view)continue;  // another thread took the range: again
+        const uintptr_t eof_page=b+round_up(view_size,kPage),tail=b+round_up(view_size,0x10000),end=b+round_up(want,kPage);
+        uintptr_t reserved=0;
+        if(end>tail) {
+            if(!VirtualAlloc(reinterpret_cast<void*>(tail),end-tail,MEM_RESERVE,PAGE_NOACCESS)){UnmapViewOfFile(view);continue;}
+            reserved=tail;
+        }
+        const uintptr_t p=b+delta;
+        std::lock_guard<std::mutex> guard(g_memory_lock);g_regions[p]={size,true,section,b,eof_page,reserved};
+        return static_cast<int64_t>(p);
+    }
+    if(section)CloseHandle(section);
+    return -kENOMEM;
 }
 int64_t do_munmap(uintptr_t address,size_t length,uint64_t user_rsp) {
     if((address&(kPage-1)) || !length)return -kEINVAL;
@@ -2219,7 +2284,8 @@ int64_t do_munmap(uintptr_t address,size_t length,uint64_t user_rsp) {
         const uintptr_t from=std::max(address,base),to=std::min<uintptr_t>(end,base+region.size);
         if(region.view) {
             if(from!=base || to!=base+region.size)return unsupported_option(11,"partial unmap of a file mapping at",static_cast<int64_t>(address),-kEINVAL);
-            UnmapViewOfFile(reinterpret_cast<void*>(region.view_base?region.view_base:base));CloseHandle(region.section);it=g_regions.erase(it);continue;
+            if(region.section){UnmapViewOfFile(reinterpret_cast<void*>(region.view_base?region.view_base:base));CloseHandle(region.section);}
+            if(region.tail_reserve)VirtualFree(reinterpret_cast<void*>(region.tail_reserve),0,MEM_RELEASE);it=g_regions.erase(it);continue;
         }
         if(from==base && to==base+region.size){VirtualFree(reinterpret_cast<void*>(base),0,MEM_RELEASE);it=g_regions.erase(it);continue;}
         each_run(from,to,[](uintptr_t at,size_t n,const MEMORY_BASIC_INFORMATION& mbi){

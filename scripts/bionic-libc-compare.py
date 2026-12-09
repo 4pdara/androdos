@@ -16,8 +16,12 @@ uploaded or committed.
    result line and every section's full text) must be identical, and the
    result line must equal FIXTURE_LIBC in scripts/framework-windows-tests.py,
    the value the Windows product run requires.
+   The same for the native-gaps suite (samples/art-resource/jni/fixturesys.c
+   with Android's SQLite: sockets, readiness, record locks, SQLite in WAL mode,
+   signal handlers, run by the real Linux kernel): identical under both, and
+   equal to FIXTURE_SYS.
 3. The %fs and syscall rewrite plan covers every site of libc.so, libdl.so,
-   the loader glue and the fixture library (scripts/bionic-rewrite-coverage.py).
+   the loader glue and the fixture libraries (scripts/bionic-rewrite-coverage.py).
 Results go to google-comparison.json and the build's report.json.
 """
 import argparse,hashlib,importlib.util,json,re,shutil,subprocess,sys
@@ -31,9 +35,17 @@ RUNTIME=('linker64','libc.so','libm.so','libdl.so','libdl_android.so','ld-androi
 SUITE=ROOT/'samples/art-resource/jni/fixturelibc.c';RUNNER=ROOT/'tests/bionic/libc-suite-runner.c'
 SUITE_API=35  # the fixture library's target (getrandom, aligned_alloc)
 
-def fixture_expected():
-    m=re.search(r"^FIXTURE_LIBC=\((.*?)\)\n",(ROOT/'scripts/framework-windows-tests.py').read_text(),re.M|re.S)
-    require(m,'FIXTURE_LIBC not found in scripts/framework-windows-tests.py');return ''.join(re.findall(r"'([^']*)'",m.group(1)))
+def fixture_expected(name='FIXTURE_LIBC'):
+    m=re.search(r"^"+name+r"=\((.*?)\)\n",(ROOT/'scripts/framework-windows-tests.py').read_text(),re.M|re.S)
+    require(m,name+' not found in scripts/framework-windows-tests.py');return ''.join(re.findall(r"'([^']*)'",m.group(1)))
+SYS_SUITE=ROOT/'samples/art-resource/jni/fixturesys.c'
+def build_sys_suite(clang,sqlite_sources,work):
+    """libfixturesys.so as the fixture APK builds it (scripts/framework-apk-fixture.py)."""
+    spec=importlib.util.spec_from_file_location('apk_fixture',ROOT/'scripts/framework-apk-fixture.py');apk=importlib.util.module_from_spec(spec);spec.loader.exec_module(apk)
+    sqlite=apk.sqlite_amalgamation(Path(sqlite_sources).resolve());lib=work/'libfixturesys.so'
+    build.run([clang,'--target=x86_64-linux-android%d'%SUITE_API,'-c','-fPIC','-O2',*apk.SQLITE_DEFINES,'-o',work/'sqlite3.o',sqlite/'sqlite3.c'],log=work/'sqlite-compile.log')
+    build.run([clang,'--target=x86_64-linux-android%d'%SUITE_API,'-shared','-fPIC','-O2','-Wall','-Werror','-Wextra','-I',sqlite,'-o',lib,SYS_SUITE,work/'sqlite3.o'],log=work/'sys-suite-compile.log')
+    return lib
 def interface(readelf,path):
     exports={};imports=set()
     for line in build.run([readelf,'--dyn-syms','-W',path]).splitlines():
@@ -49,7 +61,9 @@ def main():
     p.add_argument('--libc-build',required=True,help='Output directory of bionic-libc-build.py')
     p.add_argument('--cache',required=True,help='Cache for the extracted, SHA-256 verified reference files (never uploaded)')
     p.add_argument('--work',required=True,help='Scratch directory outside any uploaded directory (it holds copies of Google\'s binaries)')
-    p.add_argument('--ndk');a=p.parse_args()
+    p.add_argument('--ndk')
+    p.add_argument('--sqlite-sources',required=True,help='framework-native-sources.py --profile sqlite output (the native-gaps suite bundles Android\'s SQLite)')
+    a=p.parse_args()
     built=Path(a.libc_build).resolve();cache=Path(a.cache).resolve();work=Path(a.work).resolve()
     require(not work.exists(),'Work directory exists: '+str(work));require(built not in work.parents and work!=built,'The work directory must be outside the build output')
     work.mkdir(parents=True)
@@ -59,7 +73,7 @@ def main():
     def save():
         out.write_text(json.dumps(result,indent=2)+'\n')
         r=json.loads((built/'report.json').read_text())
-        r['google_comparison']={k:result.get(k) for k in ('passed','reference_source','interface','suite','rewrite_coverage','error')}
+        r['google_comparison']={k:result.get(k) for k in ('passed','reference_source','interface','suite','sys_suite','rewrite_coverage','error')}
         r['google_comparison']['details']='google-comparison.json';(built/'report.json').write_text(json.dumps(r,indent=2)+'\n')
     try:
         require(report.get('built') is True,'Unbuilt libc.so')
@@ -82,7 +96,8 @@ def main():
         lib=work/'libfixturelibc.so';runner=work/'libc-suite-runner'
         build.run([tc/'bin/clang','--target=x86_64-linux-android%d'%SUITE_API,'-shared','-fPIC','-O2','-Wall','-Werror','-Wextra','-o',lib,SUITE],log=work/'suite-compile.log')
         build.run([tc/'bin/clang','--target=x86_64-linux-android%d'%SUITE_API,'-O1','-Wall','-Werror','-fPIE','-pie','-o',runner,RUNNER,'-ldl'],log=work/'runner-compile.log')
-        outputs={}
+        sys_lib=build_sys_suite(tc/'bin/clang',a.sqlite_sources,work)
+        outputs={};sys_outputs={}
         for label in ('google','ours'):
             d=work/('run-'+label);d.mkdir()
             for n in RUNTIME:shutil.copyfile(cache/n,d/n)
@@ -94,6 +109,13 @@ def main():
             (work/('suite-%s.stderr'%label)).write_bytes(r.stderr);(work/('suite-%s.txt'%label)).write_bytes(r.stdout)
             require(r.returncode==0,'%s run failed (%d): %s'%(label,r.returncode,r.stderr.decode(errors='replace')[-2000:]))
             outputs[label]=r.stdout.decode('utf-8',errors='replace')
+            # The native-gaps suite, from its own storage directory.
+            storage=work/('sys-storage-'+label);storage.mkdir()
+            r=subprocess.run([str(d/'linker64'),str(runner),str(sys_lib),str(storage),'fixture_sys_text'],env={'LD_LIBRARY_PATH':str(d),'PATH':'/usr/bin:/bin'},
+                             stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=600)
+            (work/('sys-suite-%s.stderr'%label)).write_bytes(r.stderr);(work/('sys-suite-%s.txt'%label)).write_bytes(r.stdout)
+            require(r.returncode==0,'%s native-gaps run failed (%d): %s'%(label,r.returncode,r.stderr.decode(errors='replace')[-2000:]))
+            sys_outputs[label]=r.stdout.decode('utf-8',errors='replace')
         g,o=outputs['google'],outputs['ours'];expected=fixture_expected()
         first=lambda t:t.splitlines()[0] if t else ''
         result['suite']={'program':str(SUITE.relative_to(ROOT)),'program_sha256':sha(SUITE),'runner_sha256':sha(RUNNER),'target':'x86_64-linux-android%d'%SUITE_API,
@@ -101,12 +123,19 @@ def main():
                          'google_output_sha256':hashlib.sha256(g.encode()).hexdigest(),
                          'differences':[{'line':i,'google':x,'ours':y} for i,(x,y) in enumerate(zip(g.splitlines(),o.splitlines())) if x!=y][:50]}
         (built/'libc-suite-google.txt').write_text(g)
+        sg,so=sys_outputs['google'],sys_outputs['ours'];sys_expected=fixture_expected('FIXTURE_SYS')
+        result['sys_suite']={'program':str(SYS_SUITE.relative_to(ROOT)),'program_sha256':sha(SYS_SUITE),'google_result':first(sg),'ours_result':first(so),
+                             'lines':len(sg.splitlines()),'identical':sg==so,'expected':'RESULT '+sys_expected,'google_output_sha256':hashlib.sha256(sg.encode()).hexdigest(),
+                             'differences':[{'line':i,'google':x,'ours':y} for i,(x,y) in enumerate(zip(sg.splitlines(),so.splitlines())) if x!=y][:50]}
+        (built/'sys-suite-google.txt').write_text(sg)
         require(g==o,'The suite differs between Google\'s libc.so and ours: %r'%result['suite']['differences'][:5])
         require(first(g)=='RESULT '+expected,'Google\'s libc.so gives %r, not the pinned FIXTURE_LIBC %r'%(first(g),expected))
+        require(sg==so,'The native-gaps suite differs between Google\'s libc.so and ours: %r'%result['sys_suite']['differences'][:5])
+        require(first(sg)=='RESULT '+sys_expected,'Google\'s libc.so gives %r for the native-gaps suite, not the pinned FIXTURE_SYS %r'%(first(sg),sys_expected))
         # 3. The rewrite plan covers every %fs and syscall site.
         cov=work/'rewrite-coverage.json'
         build.run([sys.executable,ROOT/'scripts/bionic-rewrite-coverage.py','--objdump',tc/'bin/llvm-objdump','--output',cov,'--work',work/'coverage',
-                   built/'libc.so',built/'libdl.so',built/'ld-android.so',lib])
+                   built/'libc.so',built/'libdl.so',built/'ld-android.so',lib,sys_lib])
         coverage=json.loads(cov.read_text());shutil.copyfile(cov,built/'rewrite-coverage.json')
         result['rewrite_coverage']={'passed':coverage['passed'],'libraries':[{k:r[k] for k in ('library','fs_by_form','fs_total','objdump_fs','syscalls','syscalls_patchable','objdump_syscalls','starts_compared','complete')} for r in coverage['libraries']]}
         require(coverage['passed'],'Rewrite coverage incomplete')

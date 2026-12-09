@@ -82,7 +82,7 @@ jobs:
   resource-apk:
     if: github.event_name == 'workflow_dispatch' && (inputs.resource_probe || inputs.fixture_only)
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -90,8 +90,10 @@ jobs:
       - name: Fetch pinned unmodified font data and license notices
         if: inputs.font_probe
         run: python3 scripts/framework-font-data.py --output artifacts/windows-font-data
+      - name: Fetch Android's pinned SQLite sources (the fixture's native suite bundles SQLite, as apps do)
+        run: python3 scripts/framework-native-sources.py --profile sqlite --cache artifacts/fixture-sqlite-cache --output artifacts/fixture-sqlite-sources
       - name: Build and officially sign the resource-bearing Activity APK
-        run: python3 scripts/framework-apk-fixture.py --output artifacts/windows-resource-apk ${{ inputs.font_probe && '--font-data artifacts/windows-font-data' || '' }}
+        run: python3 scripts/framework-apk-fixture.py --output artifacts/windows-resource-apk --sqlite-sources artifacts/fixture-sqlite-sources ${{ inputs.font_probe && '--font-data artifacts/windows-font-data' || '' }}
       - name: Build and officially sign the WebView fixture APK (A7 WebView)
         run: python3 scripts/webview-fixture-apk.py --output artifacts/windows-resource-apk/webview
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
