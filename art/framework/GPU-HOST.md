@@ -183,8 +183,11 @@ at once and then the self-check's picture, compared with the CPU raster under
 the self-check's rules. The fixture's GPU window gate runs four more times and
 Markor's GPU pass reaches five runs (the `gpu_stress` input raises both to N
 per app); no run may fault. A fault is named with the build's
-`native-symbols.json` (`scripts/crash-symbolize.py`, which also reads the
-WER minidumps the Windows job keeps).
+`native-symbols.json` (`scripts/crash-symbolize.py`). Windows Error Reporting
+cannot keep a minidump of an app process: its job object ends it on an
+unhandled exception (`JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION`) before WER
+runs; the engine's own fault record (registers, unwound frames, stack
+candidates) is what CI keeps.
 
 ## The window path: an EGLSurface per window
 

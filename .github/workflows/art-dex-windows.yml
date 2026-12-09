@@ -772,31 +772,6 @@ jobs:
           New-ItemProperty -Path $key -Name GlobalFlag -PropertyType DWord -Value 0x02000000 -Force | Out-Null
           New-ItemProperty -Path $key -Name PageHeapFlags -PropertyType DWord -Value 3 -Force | Out-Null
           Get-ItemProperty -Path $key | Format-List GlobalFlag,PageHeapFlags
-      # A5 stability: a native crash of the engine leaves a minidump (Windows
-      # Error Reporting LocalDumps: every thread's registers and stack, the
-      # modules, data sections and memory the stacks point to), uploaded with
-      # the results and read by scripts/crash-symbolize.py.
-      - name: Keep a minidump of every engine crash (Windows Error Reporting LocalDumps)
-        if: github.event_name == 'workflow_dispatch'
-        shell: pwsh
-        run: |
-          $dumps = Join-Path $PWD 'artifacts/crash-dumps'
-          New-Item -ItemType Directory -Force -Path $dumps | Out-Null
-          icacls $dumps /grant '*S-1-1-0:(OI)(CI)F' '*S-1-15-2-1:(OI)(CI)F' | Out-Null
-          $wer = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting'
-          New-ItemProperty -Path $wer -Name Disabled -PropertyType DWord -Value 0 -Force | Out-Null
-          New-ItemProperty -Path $wer -Name DontShowUI -PropertyType DWord -Value 1 -Force | Out-Null
-          $key = "$wer\LocalDumps\AndroDos.Engine.exe"
-          New-Item -Path $key -Force | Out-Null
-          New-ItemProperty -Path $key -Name DumpFolder -PropertyType ExpandString -Value $dumps -Force | Out-Null
-          New-ItemProperty -Path $key -Name DumpCount -PropertyType DWord -Value 12 -Force | Out-Null
-          New-ItemProperty -Path $key -Name DumpType -PropertyType DWord -Value 0 -Force | Out-Null
-          # MiniDumpWithDataSegs | WithHandleData | WithUnloadedModules | WithIndirectlyReferencedMemory | WithProcessThreadData | WithThreadInfo
-          New-ItemProperty -Path $key -Name CustomDumpFlags -PropertyType DWord -Value 0x1165 -Force | Out-Null
-          Set-Service -Name WerSvc -StartupType Manual -ErrorAction SilentlyContinue
-          Start-Service -Name WerSvc -ErrorAction SilentlyContinue
-          Get-Service -Name WerSvc | Format-Table Name,Status,StartType
-          Get-ItemProperty -Path $key | Format-List DumpFolder,DumpCount,DumpType,CustomDumpFlags
       - name: Compile the boot image with dex2oat.exe on this host (A6 M-b)
         if: github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe
         run: python scripts/art-boot-image-windows.py --compiler artifacts/windows-compiler --inputs artifacts/boot-image-inputs --runtime artifacts/windows-java-native/runtime --framework artifacts/windows-framework --output artifacts/windows-boot-image
@@ -879,5 +854,4 @@ jobs:
             artifacts/windows-dex-results
             artifacts/dex-engine-results
             artifacts/owner-scripts
-            artifacts/crash-dumps
           if-no-files-found: error
