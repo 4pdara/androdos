@@ -398,7 +398,7 @@ def link_shared(builder,name,soname,objects,whole_archives,static_archives,share
     run(argv,log=builder.work/(name+'.link.log'));return lib,[str(v) for v in argv]
 
 GLUE=ROOT/'art/windows/bionic/androdos_ld.cpp'
-GLUE_EXPORTS=['androdos_bionic_init','androdos_bionic_attach_thread','androdos_bionic_stack_guard']
+GLUE_EXPORTS=['androdos_bionic_init','androdos_bionic_attach_thread','androdos_bionic_stack_guard','androdos_bionic_register_tls']
 def build_glue(builder,out):
     """The AndroDos loader glue (art/windows/bionic/androdos_ld.cpp), compiled as a source of
     libc_bionic would be (its include directories, its dependencies' exported headers, its flags)
