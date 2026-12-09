@@ -1,5 +1,82 @@
 # AndroDos — handoff to Codex
 
+## Host environment and goal item 7 — 9 December 2026 (draft for merge)
+
+Branch `ccr-c55602af-jrd5ji-hostenv` (from `ccr-c55602af-jrd5ji` at
+9bbb4e8; last code commit 33e613d). Evidence: `docs/validation/windows-host-environment-2026-12-09.json`.
+- **Test first.** The fixture's `HostEnvProbe.java` and `jni/fixtureenv.c`
+  dump everything an app can learn about its machine (the whole Java
+  environment, every system property, `Os.getenv` and native
+  `environ`/`getenv` for Windows and Android names, uname, getpwuid,
+  `Environment`'s directories, getcwd, canonical paths, realpath,
+  `readlink(/proc/self/fd/N)`, `/proc/self/cmdline` and `environ`, 8.3 and
+  `..` probes); `require_host_environment` and
+  `require_guest_environment_line` (framework-windows-tests.py, also for the
+  real apps in app-windows-run.py through `ANDRODOS_APP_ENV`) require no value
+  with the runner's user, computer, a drive path, `\Users\` or a host
+  directory, and an Android 16 app process's values. On the old engine (run
+  48275594864 at fff2b41, both hosts) it failed as it should: `USERPROFILE`,
+  `APPDATA`, `LOCALAPPDATA`/`TEMP`, `SystemRoot` and the engine's
+  `ANDROID_*`/`ANDRODOS_*` values in `System.getenv()`, `user.dir` and the
+  canonical `..` under the user's profile, the computer's name from
+  `Os.uname()`, `user.name` unknown, and `/PROGRA~1` existing (canonical
+  `/Program Files`, 53 entries).
+- **Environment.** One table for Java and native code
+  (`art/windows/java/guest_environment.cpp`, exported by the VM module):
+  init.environ.rc at android-16.0.0_r1, init's `PATH`, `DOWNLOAD_CACHE`,
+  `BOOTCLASSPATH`/`DEX2OATBOOTCLASSPATH` naming the engine's boot jars where a
+  device has them; the original `ActivityThread` adds `TMPDIR` (the cache
+  directory), as on a device. `ProcessEnvironment` (native-bootstrap.patch),
+  `Os.getenv/setenv/unsetenv`, the original libc.so's host table and the
+  subset's `getenv`/`environ` read it. The process's Windows block keeps the
+  engine's host values; the WebView provider gets the engine's admission
+  from `HostWebViewRuntime.admitted()` (no folder), not from `getenv`.
+  `user.dir` `/`, `user.name` `u0_a0`, `Os.uname()` Linux/localhost.
+  `os.name` is now Linux, so libcore's `DefaultFileSystemProvider` falls back
+  to the hosted provider when `LinuxFileSystemProvider` cannot load (pinned
+  host patch moved 591bce5b... -> 4baa3188..., `art/vm/java-source-profile.json`).
+  Conscrypt's CA store is staged at `system/etc/security/cacerts`.
+- **Goal item 7 (a), 8.3 short names: was open, closed.** The guest's `/` is
+  the runtime directory with the mounts over it (`translate_guest`); every
+  name, absolute or relative to `/`, resolves inside it, so `/PROGRA~1`,
+  `/Users` or `../../..` never reach the drive; DOS device names are refused;
+  a short name inside a mount (`/data/user/0/COMAND~1.RES`) resolves to the
+  same guest directory. libbase (ART's opens) and now ART's
+  `OS::FileExists`/`DirectoryExists` (`scripts/art-dex-windows-build.py`) use
+  the same resolution for rooted names.
+- **Goal item 7 (b), CanonicalPath: was partly open, closed.** The earlier
+  fix covered `/system` only; `java.io.File` canonical names of anything else
+  were host paths without the drive, ART's `CanonicalPath` asked Windows for
+  the DOS drive name (refused in an AppContainer: the engine's own
+  `ANDRODOS_FINAL_PATH_APIS flags_0=5`) and `readlink(/proc/self/fd)` failed,
+  so the original libc.so's `realpath` failed for every path. Now
+  `restore_handle` names a handle from its NT and volume-relative names, and
+  all three give guest names or an error in the app's process.
+- **Test changes, none weaker:** the fixture's `/Users/Public` probe became
+  `/ProgramData/Microsoft` (the probe's own text, a guest name, matched the
+  `\Users\` rule); the expected app environment includes `TMPDIR`, which the
+  original `ActivityThread` sets; the compiled-code test's dex location is
+  the guest name `/compiled-fixture.jar` (with `user.dir` `/`, ART's
+  relative-location match no longer applied).
+- Runs at 33e613d: compiler 48314220335 and libc probe 48314224591 green on
+  both hosts; full gate 48314214550: framework (all nine product runs with
+  the host-environment checks), WebView and every real-app run passed except
+  Markor's GPU pass (2022: a jump to 0x100000000 in Skia's
+  `GrGLProgramBuilder`, run 2; 2025: an illegal instruction in
+  `~GrFragmentProcessor`, run 3), the known intermittent HWUI-on-WARP memory
+  corruption. The fresh full gate at the same commit, run 48325115896, is
+  green on both hosts: framework (nine product runs, each with
+  `require_host_environment`), WebView, and Markor, KeePassDroid and
+  MetroVault in both passes with `ANDRODOS_APP_ENV` checked in every run.
+- Remains: `/proc/self/cmdline` and `/proc/self/environ` are not served
+  (ENOENT); `SYSTEMSERVERCLASSPATH` is absent (no system server); `Os.setenv`
+  after the original libc.so loaded is not seen by its `environ` (libc keeps
+  its own copy); SQLite's and ART's relative names (no `..` from the app in
+  practice) still resolve Windows-relative to the runtime directory; the
+  Windows environment block itself (readable by in-process native code that
+  walks the PEB) still holds the engine's values, which the AppContainer, not
+  this layer, bounds.
+
 ## Owner PC GPU run fixes — 8 December 2026 (merged at 697650d, fast forward; the reviewer read both hosts' owner-script, framework and real-app reports of run 48216612179 and the compiler run 48216615175 at e6dcbd8)
 
 Branch `ccr-c55602af-jrd5ji-ownergpu` (from `ccr-c55602af-jrd5ji`, with main

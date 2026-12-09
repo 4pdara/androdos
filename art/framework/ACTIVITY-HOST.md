@@ -284,11 +284,15 @@ those runs this section read "implemented, not yet qualified on Windows".
     `DOWNLOAD_CACHE`, and `BOOTCLASSPATH`/`DEX2OATBOOTCLASSPATH` naming the
     boot jars this engine runs where a device has them
     (`art/windows/java/guest_environment.cpp`; no `SYSTEMSERVERCLASSPATH`:
-    there is no system server). The Windows environment block of the app
+    there is no system server); the original `ActivityThread` then sets
+    `TMPDIR` to the cache directory, as on a device. The Windows environment block of the app
     process keeps the engine's own host values (ART's `ANDROID_ROOT=.`,
     `ANDROID_DATA=../first`, `ICU_DATA`, the profile and temporary
     directories Windows and WebView2 use, the `ANDRODOS_*` switches); no
-    Android API reads it.
+    Android API reads it (the WebView provider asks the engine's
+    `HostWebViewRuntime.admitted()` for its decision).
+    Evidence: full gate 48325115896 at 33e613d, both hosts
+    (`docs/validation/windows-host-environment-2026-12-09.json`).
   - `user.dir` is `/` and native `getcwd` gives `/`; `user.name` is `u0_a0`
     (`Os.getpwuid`, as bionic's `app_id_to_passwd`); `Os.uname()` and the C
     library's `uname` both give `Linux`, `localhost`; `user.home` stays
