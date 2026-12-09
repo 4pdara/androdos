@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "date": "2026-12-09",
+  "purpose": "A5 on real GPU hardware: the owner ran owner-gpu-auto.ps1 (-Diagnose, then the full run) from the bundle of run 48216612179 (main at 697650d/a794dbc) on their own PC",
+  "source": "summary written by the reviewer from the owner's owner-gpu-diagnose.json and owner-gpu-report.json; the owner's files are not copied; they contain no user name, computer name or path",
+  "host": {
+    "windows": "Windows 11 Pro 10.0.26300",
+    "powershell": "5.1",
+    "cpu": "Intel Core i7-1260P (12th gen)",
+    "memory_gb": 15.7,
+    "gpu": "Intel Iris Xe Graphics VEN_8086 DEV_46A6",
+    "driver": "31.0.101.4255",
+    "angle": "2.1.1 (97d92c69a273)"
+  },
+  "diagnose": {
+    "outside_and_inside_appcontainer": "identical",
+    "d3d11": "hardware adapter and WARP both create devices (feature level 11_0 probe, 12_1 through ANGLE)",
+    "egl_attempts": {
+      "luid": "ok, luid_match=1, Iris Xe, feature level 0xc100",
+      "default-hardware": "ok, Iris Xe",
+      "warp": "ok"
+    },
+    "angle_debug_messages": 0
+  },
+  "previous_owner_run": "egl-initialize-failed and CPU fallback, because the engine asked ANGLE for device type 0x322A instead of EGL_PLATFORM_ANGLE_DEVICE_TYPE_HARDWARE_ANGLE (0x320A); fixed in 697650d",
+  "runs": [
+    {
+      "app": "com.androdos.resourcefixture",
+      "mode": "auto",
+      "select": "hardware reason=self-check-passed (WARP skipped as software)",
+      "display": "attempt=luid luid_match=1",
+      "self_check": "pixels=65536 identical=64879 within2=64915 over8=532 max=67",
+      "first_frame_ms": 713,
+      "window_seconds": 9.4,
+      "frames": "hwui=55 avg=10.41 p50=3.80 p95=48.94 max=153.60 ms",
+      "cpu_ms": 4999,
+      "peak_working_set_mb": 819,
+      "exit": 0,
+      "passed": true
+    },
+    {
+      "app": "com.androdos.resourcefixture",
+      "mode": "cpu",
+      "select": "cpu reason=forced-cpu",
+      "first_frame_ms": 430,
+      "window_seconds": 2.7,
+      "frames": "software=181 avg=0.47 p50=0.41 p95=0.82 max=3.19 ms",
+      "cpu_ms": 2046,
+      "peak_working_set_mb": 647,
+      "exit": 0,
+      "passed": true
+    },
+    {
+      "app": "net.gsantner.markor",
+      "mode": "auto",
+      "select": "hardware reason=self-check-passed",
+      "display": "attempt=luid luid_match=1",
+      "first_frame_ms": 829,
+      "window_seconds": 3.2,
+      "frames": "hwui=26 avg=6.65 p50=3.75 p95=6.91 max=77.17 ms",
+      "cpu_ms": 2186,
+      "peak_working_set_mb": 441,
+      "exit": 0,
+      "passed": true
+    },
+    {
+      "app": "net.gsantner.markor",
+      "mode": "cpu",
+      "select": "cpu reason=forced-cpu",
+      "first_frame_ms": 468,
+      "window_seconds": 2.7,
+      "frames": "software=25 avg=0.58 p50=0.45 p95=2.01 max=2.05 ms",
+      "cpu_ms": 733,
+      "peak_working_set_mb": 260,
+      "exit": 0,
+      "passed": true
+    }
+  ],
+  "result": "PASSED: hardware GPU selected on real Intel Iris Xe inside the AppContainer, self-check passed, all four runs exited 0 and closed by themselves, no display or load errors, no device loss, threads_left=0",
+  "follow_ups": [
+    "GPU frames cost more than CPU frames here (hwui avg 6.7-10.4 ms, p95 up to 49 ms, vs software avg 0.5 ms); the two numbers do not measure the same span (hwui_ms includes the GPU flush and present, software_ms only the raster), so A6 needs a like-for-like frame measurement and then GPU frame-time work",
+    "the fixture's first GPU run took 9.4 s to show its window (others about 3 s): likely the first ANGLE/D3D shader compile; measure and consider a shader cache",
+    "GPU mode uses more CPU time and memory than CPU mode (ANGLE/D3D11 runtime)"
+  ]
+}

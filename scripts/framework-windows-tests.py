@@ -2,7 +2,7 @@
 
 A passing component probe still does not establish lifecycle, rendering or UI.
 """
-import os,re,shutil,argparse,base64,ctypes,hashlib,json,platform,struct,subprocess,tempfile,threading,time,zipfile
+import os,re,shutil,argparse,base64,ctypes,hashlib,importlib.util,json,platform,struct,subprocess,tempfile,threading,time,zipfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -284,6 +284,54 @@ def require_hwui_frames(stderr,what,processes=1):
     require(len(found)==processes and all(f['hwui']>0 and f['software']==0 and f['renderer']=='hwui' and f['presenter']=='egl' for f in found),
         '%s: frames not all drawn by HWUI: %r'%(what,found))
     return found[-1]
+# A5 stability (docs/validation/windows-gpu-processor-pool-2026-12-09.json):
+# crash reports named with the builds' code symbols (scripts/crash-symbolize.py).
+def crash_symbols(paths):
+    spec=importlib.util.spec_from_file_location('crash_symbolize',ROOT/'scripts/crash-symbolize.py')
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    return module,module.Symbols([p for p in paths or [] if Path(p).is_file()])
+WINDOW_STAGES=['Original-window-first-frame-drawn','Original-window-click-handled','Original-window-Hebrew-text-typed','Original-window-keys-handled',
+               'Original-window-resized','Original-window-hover-and-wheel','Original-window-closed','Original-window-UI-verified','Framework-threads-quit']
+def gpu_window_stress(args,out,count,symbolizer):
+    """The fixture's GPU window gate (ANDRODOS_ACTIVITY_HOST=2, ANDRODOS_GPU=warp)
+    run count more times. Every run must pass the gate's own checks (every
+    stage, HWUI's frames on its RenderThread, the presenter on WARP, every
+    readback equal, no EGL error) and none may fault. Each run's log is kept;
+    a fault is named with the build's symbols."""
+    module,symbols=symbolizer;runs=[]
+    for number in range(1,count+1):
+        env=dict(os.environ,ANDRODOS_ACTIVITY_HOST='2',ANDRODOS_GPU='warp');env.pop('ANDRODOS_GPU_TEST',None)
+        started=time.time();record={'run':number}
+        try:
+            proc=subprocess.run(args,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=300,env=env)
+            stderr,record['exit']=proc.stderr,proc.returncode
+        except subprocess.TimeoutExpired as error:
+            stderr=error.stderr.decode('utf-8','replace') if isinstance(error.stderr,bytes) else (error.stderr or '');record['exit']='timeout'
+        record['seconds']=round(time.time()-started,1)
+        (out/('gpu-window-stress-%02d.stderr.log'%number)).write_text('\n'.join(l for l in stderr.splitlines() if not l.startswith(('ANDRODOS_WINDOW_FRAME_BMP=','ANDRODOS_WINDOW_FRAME_FULL=')))+'\n',encoding='utf-8')
+        record['crash']=module.crash_report(stderr,symbols)
+        problems=[]
+        if record['exit']!=0:problems.append('exit %s'%record['exit'])
+        problems+=['missing stage '+m for m in WINDOW_STAGES if 'ANDRODOS_ACTIVITY_STAGE='+m not in stderr]
+        if not ('ANDRODOS_GPU_BRIDGE=installed' in stderr and 'ANDRODOS_GPU_HWUI=installed' in stderr):problems.append('GPU presenter or HWUI not installed')
+        if any(x in stderr for x in ('ANDRODOS_GPU_FALLBACK','ANDRODOS_GPU_WINDOW=cpu-fallback','ANDRODOS_GPU_HWUI=cpu-fallback','ANDRODOS_GPU_LOST')):problems.append('fell back to the CPU')
+        if any(l.startswith(('ANDRODOS_GPU_SWAP_ERROR','ANDRODOS_GPU_WINDOW_SURFACE_ERROR','ANDRODOS_GPU_HWUI_READBACK_ERROR','ANDRODOS_GPU_HWUI_RESIZE_ERROR','ANDRODOS_GPU_HWUI_EGL_ERROR')) for l in stderr.splitlines()):problems.append('EGL error')
+        swaps=[l for l in stderr.splitlines() if l.startswith('ANDRODOS_GPU_HWUI_SWAP=')]
+        if not swaps or not all(l.endswith(' thread=RenderThread') for l in swaps):problems.append('frames not swapped on the RenderThread')
+        readbacks=[l.split('=',1)[1] for l in stderr.splitlines() if l.startswith('ANDRODOS_GPU_WINDOW_READBACK=')]
+        def complete(reading):
+            try:
+                parts=dict(p.split('=',1) for p in reading.split()[1:]);total=reading.split()[0].split('/')
+                desktop=parts['desktop'].split('/');swapchain=parts['swapchain'].split('/')
+                return total[0]==total[1] and desktop[0]==desktop[1] and int(desktop[1])>0 and swapchain[0]==swapchain[1]==total[1]
+            except (KeyError,ValueError,IndexError):return False
+        if not readbacks or not all(complete(r) for r in readbacks):problems.append('GPU-presented pixels differ from the frame')
+        try:record['frame_stats']=require_hwui_frames(stderr,'GPU window stress run %d'%number);require_forced_warp(stderr,'GPU window stress run %d'%number)
+        except RuntimeError as error:problems.append(str(error))
+        if record['crash']:problems.append('native fault')
+        record['problems']=problems;record['passed']=not problems;runs.append(record)
+        print(json.dumps({'gpu_window_stress':{k:record.get(k) for k in ('run','exit','seconds','passed','problems')},'crash':record['crash'] and record['crash']['summary']}),flush=True)
+    return {'count':count,'passed':sum(1 for r in runs if r['passed']),'faulted':sum(1 for r in runs if r['crash']),'runs':runs}
 def require_forced_warp(stderr,what,processes=1):
     s=require_single_selection(stderr,what,processes)
     require(s['select']=='warp' and s['reason']=='forced' and s['adapter'].startswith(WARP_ADAPTER),'%s: ANDRODOS_GPU=warp not selected: %s'%(what,s['line']))
@@ -1088,6 +1136,8 @@ def main():
     p.add_argument('--media-video',help='The video clips of media milestone 3 (media-video-fixture.py --check output of the Linux job)')
     p.add_argument('--webview-provider',help='webview-provider-build.py output: the WebView provider staged in /system (with --webview-bridge)')
     p.add_argument('--webview-bridge',help='webview-bridge-windows-build.py output (AndroDosWebView2.dll)')
+    p.add_argument('--gpu-stress',type=int,default=0,help='A5 stability: run the fixture\'s GPU window gate this many more times (with --angle); every run must pass and none may fault')
+    p.add_argument('--symbols',nargs='*',default=[],help='native-symbols.json files that name the frames of a native fault (scripts/crash-symbolize.py)')
     a=p.parse_args();require(platform.system()=='Windows' and platform.machine().lower() in ['amd64','x86_64'],'Actual Windows x64 required')
     require(bool(a.webview_provider)==bool(a.webview_bridge),'The WebView provider and its library go together')
     # A4 (art/windows/NDK-HOST.md): with the original bionic staged (--bionic), every run of the
@@ -1293,6 +1343,28 @@ def main():
             require(json.loads(proc.stdout)['appcontainer']==1,'GPU check left the AppContainer')
             gpu['selection']=require_forced_warp(proc.stderr,'GPU check');save()
             result['gpu_pbuffer_skia_verified']=True;save()
+            # A5 stability: the GPU concurrency check (ANDRODOS_GPU_TEST=
+            # concurrent-contexts, gpu_check.cpp): Skia's processor pool from
+            # four threads, then three GrContexts drawing on three threads at
+            # once, as HWUI's RenderThread and the window presenter do in every
+            # GPU app process. Without a lock on that pool (windows-skia-gpu.patch)
+            # it corrupted the heap. Required; checked after the remaining runs
+            # so one run records everything.
+            env=dict(os.environ,ANDRODOS_GPU='warp',ANDRODOS_GPU_TEST='concurrent-contexts')
+            proc=subprocess.run(args,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=240,env=env)
+            (out/'gpu-concurrency.stderr.log').write_text(proc.stderr,encoding='utf-8');(out/'gpu-concurrency.stdout.log').write_text(proc.stdout,encoding='utf-8')
+            lines=[l for l in proc.stderr.splitlines() if l.startswith(('ANDRODOS_GPU_SELECT','ANDRODOS_GPU_CONCURRENT_','ANDRODOS_GPU_CONCURRENCY=','ANDRODOS_FRAMEWORK_GPU','ANDRODOS_ENGINE_FAULT','ANDRODOS_ART_CRASH'))]
+            module,symbols=crash_symbols(a.symbols)
+            concurrency={'exit':proc.returncode,'lines':lines,'crash':module.crash_report(proc.stderr,symbols)}
+            contexts=[l for l in lines if l.startswith('ANDRODOS_GPU_CONCURRENT_CONTEXT=')]
+            concurrency['passed']=bool(proc.returncode==0 and 'ANDRODOS_FRAMEWORK_GPU=ANGLE-EGL-D3D11-pbuffer-Skia-Ganesh-GL-pixels-match-CPU' in proc.stderr
+                and 'ANDRODOS_GPU_CONCURRENT_POOL=threads=4 blocks=960000 corrupt=0' in lines
+                and len(contexts)==3 and all(' frames=40 ' in l and l.endswith(' result=passed') for l in contexts)
+                and any(l.startswith('ANDRODOS_GPU_CONCURRENCY=passed ') for l in lines) and not concurrency['crash'])
+            if concurrency['passed']:concurrency['selection']=require_forced_warp(proc.stderr,'GPU concurrency check')
+            result['gpu_concurrency']=concurrency;save()
+            print(json.dumps({'gpu_concurrency':concurrency}),flush=True)
+            deferred.append((concurrency['passed'],'GPU concurrency check failed: %r'%(concurrency['crash'] or lines[-4:])))
             # A5 milestone 3: ANDRODOS_GPU=0 asks for CPU drawing: selected
             # without enumerating adapters or running any GPU code.
             env=dict(os.environ,ANDRODOS_GPU='0');env.pop('ANDRODOS_GPU_TEST',None)
@@ -1511,6 +1583,13 @@ def main():
                 require(gpu_proof['ui_verified'] is True and gpu_proof['appcontainer']==1 and gpu_proof['host_read']==gpu_proof['peer_read']==-5,'GPU window run not verified in the AppContainer')
                 require(gpu_proof['renderer_threads']==1 and gpu_proof['vm_destroyed'] is True,'GPU window run: renderer threads not reported or VM not destroyed')
                 result['gpu_window_presentation_verified']=True;result['gpu_hwui_pipeline_verified']=True;save()
+                if a.gpu_stress>0:
+                    # A5 stability: the same GPU window gate again and again
+                    # (the intermittent crash in HWUI's flush); checked after
+                    # the remaining runs.
+                    stress=gpu_window_stress(args,out,a.gpu_stress,crash_symbols(a.symbols))
+                    result['gpu_window_stress']=stress;save()
+                    deferred.append((stress['passed']==stress['count'],'GPU window stress: %d of %d runs passed, %d faulted'%(stress['passed'],stress['count'],stress['faulted'])))
             # A3: the app runs twice in one AppContainer profile over the same
             # data directory; the first run's click saves state (SharedPreferences
             # and a private file), the second must show it through the app's own

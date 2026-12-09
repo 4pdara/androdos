@@ -1,5 +1,103 @@
 # AndroDos — handoff to Codex
 
+## GPU crash root cause: Skia's processor pool — 9 December 2026 (merged at 21716fa; the reviewer read both hosts of full gates 48357484623 and 48384896282, stress 48357517603 and compiler 48384901920)
+
+Branch `ccr-c55602af-jrd5ji-gpucrash` (from `ccr-c55602af-jrd5ji` at
+18a2cf6; fix commit f6ece2d, test-script fix 90069c2, last code commit
+f42e097: the WER LocalDumps step removed again). Evidence:
+`docs/validation/windows-gpu-processor-pool-2026-12-09.json`.
+- **Root cause.** Skia allocates every `GrProcessor` (fragment and transfer
+  processors) from one `GrMemoryPool` per process (`GrProcessor.cpp`).
+  Skia's Android configuration (`SkUserConfigManual.h`, reached through
+  `win/include/config/SkUserConfig.h`) defines `SK_BUILD_FOR_ANDROID_FRAMEWORK`,
+  and under it the pool takes no lock ("in the Android framework there is
+  only one GrContext"; the built DLL's `GrProcessor::operator new/delete`
+  call `GrMemoryPool` with no spinlock). An AndroDos GPU app process has two
+  contexts drawing at once: HWUI's RenderThread and the window presenter
+  (`gpu_present.cpp`). Their processors raced in the unlocked pool. Every
+  earlier crash is one of its signatures, on either thread: `0xC0000374` in
+  `SkBlockAllocator::releaseBlock` <- `GrProcessor::operator delete` <-
+  `GrPipeline::~GrPipeline` (runs 48160656630, 48182949658); `ud2` in the
+  abstract `GrFragmentProcessor` deleting destructor reached from
+  `BlendFragmentProcessor` <- `DeviceSpace` <- `GrPipeline` (a processor
+  destroyed twice, 48314214550 on 2025); a jump to `0x100000000` from
+  `GrGLSLProgramBuilder::emitAndInstallXferProc` (a corrupted vtable,
+  48314214550 on 2022, 48128340945). The other suspects were checked and
+  cleared: the buffer queue copies each frame and keeps its own size; each
+  EGL context is current on one thread only (HWUI's on the RenderThread, the
+  presenter's on its thread, ANGLE displays distinct by their feature
+  overrides); `GrDirectContext`s are abandoned before their EGL contexts go;
+  no AHardwareBuffer, no blob cache (`EGL_ANDROID_blob_cache` not offered);
+  one CRT heap (msvcrt) for every Skia allocation.
+- **Fix.** `art/framework/windows-skia-gpu.patch` keeps the pool's
+  spinlock on Windows (what every Skia client but the Android framework
+  has); `framework-skia-gpu-windows-build.py` applies it to a private copy of
+  `GrProcessor.cpp` (patch and compiled hashes in its report; the cache key
+  includes the patch). No GPU/EGL glue change, no change near the media
+  path.
+- **Reproducer and required checks.** `ANDRODOS_GPU_TEST=concurrent-contexts`
+  (forwarded by the engine as an exact value; `gpu_check.cpp`, after the
+  self-check): four threads allocate, fill, check and free 960000 blocks
+  through `GrProcessor::operator new/delete`, then three `GrDirectContext`s
+  on three threads, each on its own ANGLE display
+  (`EGL_PLATFORM_ANGLE_DISPLAY_KEY_ANGLE`), draw 40 frames of clipped
+  gradients at once and the self-check picture, compared with the CPU
+  raster. Before the fix it crashed every time on both hosts (runs 48339817611
+  and 48339843876 at e1291d8): under full page heap four pool threads faulted
+  at once in `GrMemoryPool::release+0x15` <- `GrProcessor::operator delete`.
+  The gate now also runs the fixture's GPU window gate 4 more times and
+  Markor's GPU pass to 5 runs (about 3 minutes per host); the `gpu_stress`
+  input raises both to N runs per app. No run may fault; faults are named with
+  the build's `native-symbols.json` (`scripts/crash-symbolize.py`).
+- **Runs.** Before the fix, run 48339817611 (gpu_stress=10, e1291d8): besides
+  the concurrency check, 2022 MetroVault (RenderThread,
+  `visitTextureEffects` in `gatherProxyIntervals`), 2025 Markor run 5 (on the
+  presenter thread: `asTextureEffect` from `GrMatrixEffect` uniforms) and the
+  2025 fixture stress run 10 (RenderThread, `~GrProcessorSet`) faulted.
+  After it: full gate 48357484623 at 90069c2 green on windows-2022 and
+  windows-2025; compiler gate 48340161001 at f6ece2d green on both; stress run
+  48357517603 at 90069c2 (gpu_stress=20) green on both hosts: per host Markor,
+  KeePassDroid and MetroVault 20 of 20 GPU runs each, the fixture's GPU
+  window gate 20 of 20, the concurrency check passed, no fault (before the
+  fix, gpu_stress=10: 1 fault in 40 GPU runs on 2022, 2 in 40 on 2025, and the
+  concurrency check crashed on both).
+  At the docs head 2501db5 (code as f42e097): full gate 48384896282 and compiler
+  gate 48384901920 green on windows-2022 and windows-2025 (concurrency check
+  passed, fixture stress 4 of 4, Markor GPU 5 of 5, every app passed, no fault).
+- **Test changes, none weaker:** new required concurrency check and stress
+  runs; the real apps' and fixture's checks are unchanged.
+- **Remains:** WER cannot keep a minidump of an app process; tried with WER
+  LocalDumps in runs 48339817611 and 48339843876 and removed again: its job ends it
+  on an unhandled exception (`JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION`);
+  an in-process `MiniDumpWriteDump` into the app's data would need an engine
+  change. Under full page heap the GPU window gate cannot finish (the job's
+  memory limit: `bad_alloc` thrown through the SysV bridge in
+  `compositor_capture`), so page heap is useful only for the concurrency
+  check. The owner's hardware run (Intel Iris Xe), which also crashed in GPU mode,
+  has the same two contexts; expected to be this bug, still to be repeated
+  with this fix.
+
+## Owner PC: hardware GPU confirmed on Intel Iris Xe — 9 December 2026
+
+The owner ran `owner-gpu-auto.ps1 -Diagnose` and the full run from the bundle
+of run 48216612179 (main at 697650d) on their PC (Windows 11 Pro 26300,
+i7-1260P, Intel Iris Xe, driver 31.0.101.4255). Record:
+`docs/validation/owner-pc-gpu-hardware-2026-12-09.json` (summary only; the
+owner's files are not in the repo and held no user name, computer name or path).
+
+- Diagnosis: inside and outside the AppContainer, ANGLE initializes on the
+  Iris Xe by LUID (`luid_match=1`), by the default hardware path and on WARP;
+  no ANGLE debug messages. The 0x320A fix of 697650d is confirmed on hardware.
+- Full run: `ANDRODOS_GPU_SELECT=hardware reason=self-check-passed` for the
+  fixture and Markor (WARP skipped as software); self-check 64,879 of 65,536
+  pixels identical, max difference 67; all four runs (auto and forced CPU)
+  exit 0, close by themselves, no display/load errors, no device loss.
+- Follow-ups (A6): GPU frames cost more than CPU frames on this PC (hwui avg
+  6.7-10.4 ms, p95 up to 49 ms, vs software avg 0.5 ms); the two counters do not
+  measure the same span, so first make the measurement like-for-like, then work
+  on GPU frame time. The first GPU run took 9.4 s to show its window (shader
+  compile, likely): measure and consider a shader cache.
+
 ## Host environment and goal item 7 — 9 December 2026 (merged at a0216a3, fast forward; the reviewer read both hosts' reports of run 48325115896, compiler 48314220335, libc probe 48314224591)
 
 Branch `ccr-c55602af-jrd5ji-hostenv` (from `ccr-c55602af-jrd5ji` at

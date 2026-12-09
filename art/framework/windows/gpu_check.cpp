@@ -11,9 +11,12 @@
 // when they match; otherwise automatic selection draws on the CPU.
 #include "gpu_egl.h"
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <thread>
+#include <vector>
 #include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkColorSpace.h"
@@ -29,6 +32,7 @@
 #include "include/gpu/ganesh/gl/GrGLBackendSurface.h"
 #include "include/gpu/ganesh/gl/GrGLDirectContext.h"
 #include "include/gpu/ganesh/gl/GrGLInterface.h"
+#include "src/gpu/ganesh/GrProcessor.h"
 
 bool AndroDosResourceIsContained();
 namespace {
@@ -168,6 +172,166 @@ std::string self_check(Choice& choice) {
     release(failure);
     return failure;
 }
+// Test only (ANDRODOS_GPU_TEST=concurrent-contexts, gpu_select.h): what an
+// app process does when HWUI's RenderThread and the window presenter draw at
+// the same time, each with a GrContext of its own.
+//
+// Skia allocates its fragment and transfer processors (every GrProcessor)
+// from one pool for the whole process. Built for the Android framework
+// (SK_BUILD_FOR_ANDROID_FRAMEWORK, which Skia's Android configuration
+// defines) the pool takes no lock, because a device process has one
+// GrContext. Here the window presenter has one too, so the processors of two
+// threads came from the unlocked pool at once: the intermittent crashes in
+// HWUI's flush (heap corruption 0xC0000374 freeing a processor, a processor
+// destroyed twice, a call through a corrupted vtable while building a
+// program) until windows-skia-gpu.patch locked it.
+//
+// 1. The pool: four threads allocate, fill, check and free processor-sized
+//    blocks through GrProcessor's own operator new/delete. Every block must
+//    still hold what its thread wrote when that thread frees it.
+// 2. Three GrContexts, each on its own thread with its own ANGLE display
+//    (as HWUI's and the presenter's are distinct), draw frames with clipped
+//    gradients (fragment processors on every draw) at the same time; the last
+//    frame of each is the self-check's picture, compared with the CPU raster
+//    under the self-check's rules.
+struct PoolCount{std::atomic<uint64_t> blocks{0},corrupt{0};};
+uint64_t pool_tag(int index,int round,int block){return (static_cast<uint64_t>(index+1)<<56)|(static_cast<uint64_t>(round)<<16)|static_cast<uint64_t>(block);}
+void pool_thread(int index,int rounds,int threads,std::atomic<int>& started,PoolCount& count) {
+    constexpr int kBlocks=48;constexpr uint64_t kStep=0x9E3779B97F4A7C15ull;
+    void* live[kBlocks]{};size_t sizes[kBlocks]{};uint64_t blocks=0,corrupt=0;
+    started.fetch_add(1);
+    while(started.load()<threads)std::this_thread::yield();
+    for(int round=0;round<rounds;++round) {
+        for(int i=0;i<kBlocks;++i) {
+            sizes[i]=16+8*static_cast<size_t>((i*7+round+index)%30);
+            live[i]=GrProcessor::operator new(sizes[i]);
+            auto* words=static_cast<uint64_t*>(live[i]);
+            for(size_t w=0;w<sizes[i]/8;++w)words[w]=pool_tag(index,round,i)^(w*kStep);
+        }
+        for(int i=0;i<kBlocks;++i) {
+            const auto* words=static_cast<const uint64_t*>(live[i]);
+            for(size_t w=0;w<sizes[i]/8;++w)if(words[w]!=(pool_tag(index,round,i)^(w*kStep))){++corrupt;break;}
+        }
+        for(int i=0;i<kBlocks;i+=2)GrProcessor::operator delete(live[i]);
+        for(int i=kBlocks-1;i>0;i-=2)GrProcessor::operator delete(live[i]);
+        blocks+=kBlocks;
+    }
+    count.blocks.fetch_add(blocks);count.corrupt.fetch_add(corrupt);
+}
+struct ContextRun{std::string failure;int frames=0,identical=0,within2=0,over8=0,max_difference=0;bool interiors=false;};
+// One GrContext on this thread, on an ANGLE display of its own
+// (EGL_PLATFORM_ANGLE_DISPLAY_KEY_ANGLE), as HWUI's and the presenter's are.
+void context_thread(Egl* egl_pointer,const Choice* choice,int index,int frames,int threads,std::atomic<int>* started,ContextRun* result) {
+    Egl& egl=*egl_pointer;ContextRun& run=*result;
+    constexpr EGLint kDisplayKey=0x34DC;  // EGL_PLATFORM_ANGLE_DISPLAY_KEY_ANGLE
+    constexpr int kSize=256;
+    std::vector<intptr_t> list;platform_attributes(*choice,choice->device==Device::Warp,list);
+    std::vector<EGLint> attributes;for(const auto value:list)attributes.push_back(static_cast<EGLint>(value));
+    attributes.insert(attributes.end(),{kDisplayKey,0x41440100+index,EGL_NONE});
+    EGLDisplay display=egl.getPlatformDisplay(kPlatformAngle,EGL_DEFAULT_DISPLAY,attributes.data());
+    EGLint major=0,minor=0;EGLSurface surface=EGL_NO_SURFACE;EGLContext context=EGL_NO_CONTEXT;
+    bool waiting=true;
+    auto finish=[&](const char* failure) {
+        if(failure)run.failure=failure;
+        if(waiting){started->fetch_add(threads);waiting=false;}  // never leaves the others waiting
+        if(display!=EGL_NO_DISPLAY) {
+            egl.makeCurrent(display,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT);
+            if(context!=EGL_NO_CONTEXT)egl.destroyContext(display,context);
+            if(surface!=EGL_NO_SURFACE)egl.destroySurface(display,surface);
+            egl.terminate(display);
+        }
+        egl.releaseThread();
+    };
+    if(display==EGL_NO_DISPLAY || !egl.initialize(display,&major,&minor)){display=EGL_NO_DISPLAY;return finish("egl-display-failed");}
+    const EGLint config_attributes[]={EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_ALPHA_SIZE,8,EGL_STENCIL_SIZE,8,
+        EGL_SURFACE_TYPE,EGL_PBUFFER_BIT,EGL_RENDERABLE_TYPE,EGL_OPENGL_ES3_BIT,EGL_NONE};
+    EGLConfig config=nullptr;EGLint configs=0;
+    if(!egl.chooseConfig(display,config_attributes,&config,1,&configs) || configs!=1)return finish("egl-config-unavailable");
+    const EGLint surface_attributes[]={EGL_WIDTH,kSize,EGL_HEIGHT,kSize,EGL_NONE};
+    surface=egl.createPbufferSurface(display,config,surface_attributes);if(surface==EGL_NO_SURFACE)return finish("egl-pbuffer-failed");
+    const EGLint context_attributes[]={EGL_CONTEXT_CLIENT_VERSION,3,EGL_NONE};
+    context=egl.createContext(display,config,EGL_NO_CONTEXT,context_attributes);if(context==EGL_NO_CONTEXT)return finish("egl-context-failed");
+    if(!egl.makeCurrent(display,surface,surface,context))return finish("egl-make-current-failed");
+    {
+        auto gl=GrGLMakeAssembledInterface(&egl,gl_proc);if(!gl)return finish("gl-interface-failed");
+        auto gr=GrDirectContexts::MakeGL(gl);if(!gr)return finish("skia-gl-context-failed");
+        const GrGLFramebufferInfo framebuffer{0,0x8058 /*GL_RGBA8*/};
+        auto target=GrBackendRenderTargets::MakeGL(kSize,kSize,0,8,framebuffer);
+        auto info=SkImageInfo::Make(kSize,kSize,kRGBA_8888_SkColorType,kPremul_SkAlphaType,SkColorSpace::MakeSRGB());
+        auto gpu=SkSurfaces::WrapBackendRenderTarget(gr.get(),target,kBottomLeft_GrSurfaceOrigin,kRGBA_8888_SkColorType,SkColorSpace::MakeSRGB(),nullptr);
+        auto cpu=SkSurfaces::Raster(info);
+        if(!gpu || !cpu){gpu.reset();gr->releaseResourcesAndAbandonContext();return finish("skia-surface-failed");}
+        // All contexts start drawing together.
+        started->fetch_add(1);waiting=false;
+        while(started->load()<threads)std::this_thread::yield();
+        for(int frame=0;frame<frames;++frame) {
+            // Every draw: an anti-aliased rounded clip and a gradient (a
+            // fragment processor each), as a list of rounded cards has.
+            auto* canvas=gpu->getCanvas();canvas->clear(SK_ColorWHITE);
+            for(int k=0;k<48;++k) {
+                const float x=static_cast<float>((k%8)*32),y=static_cast<float>((k/8)*40+(frame%5));
+                const SkPoint points[2]={{x,y},{x+30,y+36}};
+                const SkColor colors[2]={SkColorSetARGB(255,(k*37+frame)&0xff,(index*80)&0xff,(k*11)&0xff),SkColorSetARGB(200,20,(frame*9)&0xff,200)};
+                SkPaint paint;paint.setAntiAlias(true);paint.setShader(SkGradientShader::MakeLinear(points,colors,nullptr,2,SkTileMode::kClamp));
+                canvas->save();canvas->clipRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x+1,y+1,28,34),6,6),true);
+                canvas->drawRect(SkRect::MakeXYWH(x,y,30,36),paint);canvas->restore();
+            }
+            gr->flushAndSubmit(gpu.get(),GrSyncCpu::kNo);
+            ++run.frames;
+        }
+        draw_scene(gpu->getCanvas());gr->flushAndSubmit(gpu.get(),GrSyncCpu::kYes);
+        draw_scene(cpu->getCanvas());
+        SkBitmap from_gpu,from_cpu;
+        if(!from_gpu.tryAllocPixels(info) || !gpu->readPixels(from_gpu,0,0) || !from_cpu.tryAllocPixels(info) || !cpu->readPixels(from_cpu,0,0))run.failure="readback-failed";
+        else {
+            auto difference_at=[&](int x,int y){const auto a=*from_gpu.getAddr32(x,y),b=*from_cpu.getAddr32(x,y);int d=0;
+                for(int shift=0;shift<32;shift+=8)d=std::max(d,std::abs(static_cast<int>((a>>shift)&0xff)-static_cast<int>((b>>shift)&0xff)));return d;};
+            for(int y=0;y<kSize;++y)for(int x=0;x<kSize;++x) {
+                const int difference=difference_at(x,y);run.max_difference=std::max(run.max_difference,difference);
+                if(!difference)++run.identical;
+                if(difference<=2)++run.within2;
+                if(difference>8)++run.over8;
+            }
+            // The self-check's rules (above).
+            const SkIPoint exact[]={{40,20},{20,20},{150,20},{250,5},{64,170},{180,170}},blended[]={{60,40},{100,45}};
+            run.interiors=true;
+            for(const auto& p:exact)run.interiors=run.interiors && difference_at(p.fX,p.fY)==0;
+            for(const auto& p:blended)run.interiors=run.interiors && difference_at(p.fX,p.fY)<=1;
+            const int total=kSize*kSize;
+            if(!(run.interiors && run.within2*100>=total*97 && run.over8*100<=total*2))run.failure="pixels-differ";
+        }
+        gpu.reset();gr->flushAndSubmit(GrSyncCpu::kYes);gr->releaseResourcesAndAbandonContext();
+    }
+    finish(nullptr);
+}
+std::string concurrency_check(const Choice& choice) {
+    Egl egl;if(!load_egl(egl))return "concurrency-angle-load-failed";
+    constexpr int kPoolThreads=4,kPoolRounds=5000,kContexts=3,kFrames=40;
+    PoolCount pool;
+    {
+        std::atomic<int> started{0};std::vector<std::thread> threads;
+        for(int index=0;index<kPoolThreads;++index)threads.emplace_back(pool_thread,index,kPoolRounds,kPoolThreads,std::ref(started),std::ref(pool));
+        for(auto& thread:threads)thread.join();
+    }
+    emit("ANDRODOS_GPU_CONCURRENT_POOL=threads=%d blocks=%llu corrupt=%llu",kPoolThreads,static_cast<unsigned long long>(pool.blocks.load()),
+        static_cast<unsigned long long>(pool.corrupt.load()));
+    std::vector<ContextRun> runs(kContexts);
+    {
+        std::atomic<int> started{0};std::vector<std::thread> threads;
+        for(int index=0;index<kContexts;++index)threads.emplace_back(context_thread,&egl,&choice,index,kFrames,kContexts,&started,&runs[index]);
+        for(auto& thread:threads)thread.join();
+    }
+    std::string failure=pool.corrupt.load()?"concurrency-pool-corrupt":"";
+    for(size_t index=0;index<runs.size();++index) {
+        const auto& run=runs[index];
+        emit("ANDRODOS_GPU_CONCURRENT_CONTEXT=%zu frames=%d identical=%d within2=%d over8=%d max=%d interiors=%d result=%s",index,run.frames,run.identical,
+            run.within2,run.over8,run.max_difference,run.interiors?1:0,run.failure.empty()?"passed":run.failure.c_str());
+        if(failure.empty() && !run.failure.empty())failure="concurrency-context-"+run.failure;
+    }
+    emit("ANDRODOS_GPU_CONCURRENCY=%s pool_threads=%d pool_blocks=%llu contexts=%d frames=%d",failure.empty()?"passed":failure.c_str(),kPoolThreads,
+        static_cast<unsigned long long>(pool.blocks.load()),kContexts,kFrames);
+    return failure;
+}
 }
 // Called when the resource module registers: selects the renderer and prints
 // ANDRODOS_GPU_SELECT. False only when an explicit ANDRODOS_GPU=1|warp
@@ -175,7 +339,10 @@ std::string self_check(Choice& choice) {
 bool AndroDosCheckGpu() {
     Choice choice=candidate();
     if(choice.device==Device::Cpu){commit(choice);return true;}
-    const auto failure=self_check(choice);
+    auto failure=self_check(choice);
+    // Test only: the concurrency check after a passed self-check.
+    if(failure.empty() && test_fault()==TestFault::ConcurrentContexts && (choice.device==Device::Warp || choice.device==Device::Hardware))
+        failure=concurrency_check(choice);
     if(choice.test_candidate && choice.test=="luid-candidate") {
         // Test only: the hardware display request by LUID on the Basic Render
         // Driver opened and was self-checked; a software adapter is never

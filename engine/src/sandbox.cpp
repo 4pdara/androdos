@@ -603,11 +603,14 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         if (resources && (gpu_value == L"0" || gpu_value == L"1" || gpu_value == L"warp" || gpu_value == L"auto"))
             entries.push_back(L"ANDRODOS_GPU=" + gpu_value);
         // Tests only: faults that take the GPU away (a failing self-check, a
-        // lost device, the LUID request on a software adapter); exact values only. They can only lead to CPU drawing.
+        // lost device, the LUID request on a software adapter) and the GPU
+        // concurrency check (a failure fails the self-check); exact values
+        // only. They can only lead to CPU drawing.
         wchar_t fault[24]{};
         const auto fault_length = GetEnvironmentVariableW(L"ANDRODOS_GPU_TEST", fault, 24);
         const std::wstring fault_value = fault_length > 0 && fault_length < 24 ? std::wstring(fault, fault_length) : std::wstring();
-        if (resources && (fault_value == L"self-check-fail" || fault_value == L"device-lost" || fault_value == L"luid-candidate"))
+        if (resources && (fault_value == L"self-check-fail" || fault_value == L"device-lost" || fault_value == L"luid-candidate" ||
+                          fault_value == L"concurrent-contexts"))
             entries.push_back(L"ANDRODOS_GPU_TEST=" + fault_value);
         // A4 (art/windows/NDK-HOST.md): which C library app native code runs over. Unset: the
         // hand-written subset; only the exact values original and subset are forwarded, to app
