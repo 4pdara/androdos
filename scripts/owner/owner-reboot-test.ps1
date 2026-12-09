@@ -122,6 +122,9 @@ function Run-App {
     $stdout = Join-Path $here "engine-$Phase.stdout.log"
     $stderr = Join-Path $here "engine-$Phase.stderr.log"
     $clicksBefore = Read-Clicks
+    # The test app's native code runs over the original bionic libc.so, as CI
+    # qualifies it (its C library suite needs more than the engine's own subset).
+    $env:ANDRODOS_BIONIC_LIBC = 'original'
     $started = Get-Date
     $p = Start-Process -FilePath $engine -ArgumentList @('run-app', "`"$runtime`"", "`"$apk`"", "`"$($framework.FullName)`"", $frameworkSha, "`"$dataRoot`"", $appId) `
         -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru -NoNewWindow
@@ -151,6 +154,7 @@ function Run-App {
         Start-Sleep -Milliseconds 500
     }
     $p.WaitForExit()
+    Remove-Item Env:ANDRODOS_BIONIC_LIBC -ErrorAction SilentlyContinue
     $proof = $null
     try { $proof = Get-Content -LiteralPath $stdout -Raw | ConvertFrom-Json } catch { }
     # Time to the first frame from the engine log (ANDRODOS_CLOCKS at app start,

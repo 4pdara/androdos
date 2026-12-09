@@ -111,7 +111,7 @@ def main():
         gpu=read_json(report_file);shutil.copyfile(report_file,out/'owner-gpu-report.json')
         for f in work.glob('gpu-test-*.log'):shutil.copyfile(f,out/f.name)
         runs=gpu.get('runs') or []
-        report['runs']=[{k:r.get(k) for k in ('app','mode','exit','ended_by_itself','window_found','window_seconds','clicks_sent','close_sent','selection_line','frame_stats','passed','cpu_user_ms','peak_working_set_bytes')} for r in runs]
+        report['runs']=[{k:r.get(k) for k in ('app','mode','libc','exit','ended_by_itself','window_found','window_seconds','clicks_sent','close_sent','selection_line','frame_stats','passed','cpu_user_ms','peak_working_set_bytes')} for r in runs]
         save()
         require(len(runs)==4 and {(r['app'],r['mode']) for r in runs}=={(x,m) for x in ('com.androdos.resourcefixture','net.gsantner.markor') for m in ('auto','cpu')},'Unexpected runs: %r'%report['runs'])
         for r in runs:
@@ -119,6 +119,8 @@ def main():
             require(r.get('window_found') is True and r.get('window_seconds') is not None,'%s: the script did not find the app window'%what)
             require(r.get('close_sent') is True and r.get('ended_by_itself') is True and r.get('exit')==0,'%s: the run did not end by itself with exit 0: %r'%(what,{k:r.get(k) for k in ('close_sent','ended_by_itself','exit')}))
             require(r.get('clicks_sent')==(3 if r['app']=='com.androdos.resourcefixture' else 0),'%s: clicks not sent'%what)
+            # The test app over the original libc.so, as CI qualifies it; Markor as CI runs real apps.
+            require(r.get('libc')==('original' if r['app']=='com.androdos.resourcefixture' else 'subset'),'%s: unexpected C library %r'%(what,r.get('libc')))
             require(r.get('frame_stats') and re.match(r'ANDRODOS_FRAME_STATS ',r['frame_stats']),'%s: no frame_stats'%what)
             for k in ('passed','app_ran_and_closed','appcontainer','cpu_user_ms','cpu_kernel_ms','wall_ms','peak_working_set_bytes','peak_memory_bytes'):
                 require(r.get(k) is not None,'%s: proof field %s missing'%(what,k))

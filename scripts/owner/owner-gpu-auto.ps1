@@ -146,9 +146,12 @@ function Get-Sha256([string]$Path) {
     } finally { $stream.Dispose() }
 }
 $frameworkSha = Get-Sha256 $framework.FullName
+# The test app's native code runs over the original bionic libc.so, as CI
+# qualifies it (its C library suite needs functions the engine's own subset
+# does not have); Markor runs as CI runs real apps.
 $apps = @(
-    @{ id = 'com.androdos.resourcefixture'; apk = 'resource-fixture.apk'; click = $true },
-    @{ id = 'net.gsantner.markor'; apk = 'net.gsantner.markor_164.apk'; click = $false })
+    @{ id = 'com.androdos.resourcefixture'; apk = 'resource-fixture.apk'; click = $true; libc = 'original' },
+    @{ id = 'net.gsantner.markor'; apk = 'net.gsantner.markor_164.apk'; click = $false; libc = $null })
 $dataRoot = Join-Path $env:LOCALAPPDATA 'AndroDos gpu test'
 
 function Run-App($app, $mode) {
@@ -156,6 +159,7 @@ function Run-App($app, $mode) {
     $stderr = Join-Path $here "gpu-test-$($app.id)-$mode.stderr.log"
     if ($mode -eq 'auto') { Remove-Item Env:ANDRODOS_GPU -ErrorAction SilentlyContinue } else { $env:ANDRODOS_GPU = '0' }
     Remove-Item Env:ANDRODOS_GPU_TEST -ErrorAction SilentlyContinue
+    if ($app.libc) { $env:ANDRODOS_BIONIC_LIBC = $app.libc } else { Remove-Item Env:ANDRODOS_BIONIC_LIBC -ErrorAction SilentlyContinue }
     Remove-Item -LiteralPath (Join-Path $dataRoot $app.id) -Recurse -Force -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force -Path $dataRoot | Out-Null
     $apk = Join-Path $here "apps\$($app.apk)"
@@ -196,7 +200,7 @@ function Run-App($app, $mode) {
     $frame = $log | Select-String -Pattern 'ANDRODOS_FIRST_FRAME uptime_ms=(\d+)' | Select-Object -First 1
     $firstFrameMs = if ($start -and $frame) { [int64]$frame.Matches[0].Groups[1].Value - [int64]$start.Matches[0].Groups[1].Value } else { $null }
     $result = [ordered]@{
-        app = $app.id; mode = $mode; exit = $p.ExitCode; ended_by_itself = $ended
+        app = $app.id; mode = $mode; libc = $(if ($app.libc) { $app.libc } else { 'subset' }); exit = $p.ExitCode; ended_by_itself = $ended
         window_found = ($null -ne $windowSeconds); window_seconds = $windowSeconds; clicks_sent = $clicksSent; close_sent = $closeSent
         first_frame_ms_after_app_start = $firstFrameMs
         selection = $parsed; selection_line = $select
@@ -216,6 +220,7 @@ function Run-App($app, $mode) {
         }
     }
     Remove-Item Env:ANDRODOS_GPU -ErrorAction SilentlyContinue
+    Remove-Item Env:ANDRODOS_BIONIC_LIBC -ErrorAction SilentlyContinue
     return $result
 }
 
