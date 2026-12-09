@@ -105,6 +105,26 @@ def main():
              '      return false;\n'
              '    }\n'
              '  }\n', 1)])
+        # ART's existence checks (OS::FileExists, OS::DirectoryExists: a vdex beside an odex,
+        # an oat directory) resolve a name as libbase's opens above do: guest names in the
+        # guest file system (the runtime directory as "/", the mounts), so a file ART opens
+        # by its guest name is also found by them. The CRT's stat would look on the drive.
+        patch('art/libartbase/base/os_linux.cc', [
+            ('#include "os.h"\n', '#include "os.h"\n#ifdef _WIN32\n#include <android-base/utf8.h>\n#endif\n', 1),
+            ('namespace art {\n',
+             'namespace art {\n\n#ifdef _WIN32\n'
+             '// AndroDos: stat through libbase\'s name resolution (the guest file system).\n'
+             'static int AdrStat(const char* name, struct _stat64* st) {\n'
+             '  std::wstring wide;\n'
+             '  if (!android::base::UTF8PathToWindowsLongPath(name, &wide)) return -1;\n'
+             '  return _wstat64(wide.c_str(), st);\n'
+             '}\n#endif\n', 1),
+            ('bool OS::FileExists(const char* name, bool check_file_type) {\n  struct stat st;\n  if (stat(name, &st) == 0) {',
+             'bool OS::FileExists(const char* name, bool check_file_type) {\n#ifdef _WIN32\n  struct _stat64 st;\n  if (AdrStat(name, &st) == 0) {\n#else\n'
+             '  struct stat st;\n  if (stat(name, &st) == 0) {\n#endif', 1),
+            ('bool OS::DirectoryExists(const char* name) {\n  struct stat st;\n  if (stat(name, &st) == 0) {',
+             'bool OS::DirectoryExists(const char* name) {\n#ifdef _WIN32\n  struct _stat64 st;\n  if (AdrStat(name, &st) == 0) {\n#else\n'
+             '  struct stat st;\n  if (stat(name, &st) == 0) {\n#endif', 1)])
         # The foundation object must be compiled from the cache adaptation;
         # patching the source later in the VM layer would retain the old object.
         cache_patch = repo / 'art/windows/dex/file-cache.patch'
