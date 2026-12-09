@@ -67,9 +67,11 @@ compiled for the SysV x86-64 ABI (AArch64 on ARM). It exports JNI functions
    RIP-relative canary next to the image (same length, NOP padded). Other
    FS-relative absolute accesses (bionic's thread pointer at `%fs:0`) are
    counted and reported in the load log (`fs_other`); they are not rewritten
-   yet (the original-bionic research measured their forms). ELF TLS
-   (PT_TLS) is refused for now. With the original libc.so (below), every
-   `%fs` access of every library is rewritten to a TEB slot through `%gs`.
+   yet (the original-bionic research measured their forms). With the
+   original libc.so (below), every `%fs` access of every library is
+   rewritten to a TEB slot through `%gs`, and an app library's ELF TLS
+   (PT_TLS) is a dynamic TLS module of libc ("Native gaps" below); the
+   subset refuses PT_TLS.
 5. **Isolation.** Nothing changes at the boundary: the code runs in the app's
    AppContainer process with its ACLs; files resolve through the guest
    mounts; no new capability.
@@ -314,16 +316,17 @@ mapping, as fibers do) at the instruction after the syscall with rax 0, and
 leaves it on `exit` for its own Windows stack before it clears the child tid
 (`CLONE_CHILD_CLEARTID`, honouring `set_tid_address`) and before a deferred
 `munmap` of the stack it ran on (`_exit_with_stack_teardown`); time (realtime,
-monotonic, process and thread CPU time, high-resolution sleeps); signals as
-bookkeeping (`rt_sigaction`, `rt_sigprocmask`, `sigaltstack`); a signal with
-the default action of ending the process ends it with 128+N, logged
-(`abort()`); delivery to an installed handler is not implemented (-ENOSYS,
-logged); `getrandom` (RtlGenRandom). Everything else returns `-ENOSYS` and is
+monotonic, process and thread CPU time, high-resolution sleeps); signals
+(`rt_sigaction`, `rt_sigprocmask`, `sigaltstack`, delivery to handlers of
+synchronous faults and of signals a thread sends itself, `rt_sigreturn`; a
+signal with the default action of ending the process ends it with 128+N,
+logged, as `abort()`); sockets, readiness, record locks and devices ("Native
+gaps" below); `getrandom` (RtlGenRandom). Everything else returns `-ENOSYS` and is
 logged with its number and name (`ANDRODOS_BIONIC_SYSCALL_UNIMPLEMENTED nr=...
 name=...`); an implemented call given an option it refuses answers as a kernel
 without it would and is logged (`ANDRODOS_BIONIC_SYSCALL_OPTION`). Of the 237
-numbers libc.so uses, 100 are handled (including those that refuse with
--EPERM by design), 137 return -ENOSYS.
+numbers libc.so uses, 125 are handled (including those that refuse with
+-EPERM by design), 112 return -ENOSYS (before the native gaps: 100 and 137).
 
 The table (generated from the dispatcher; "logged" means each call is
 reported on standard error with its number and name):
@@ -335,14 +338,14 @@ reported on standard error with its number and name):
 | 3 | close | implemented |  |
 | 5 | fstat | implemented | Windows file information; fd 0-2 as character devices |
 | 8 | lseek | implemented | directories: rewind only |
-| 9 | mmap | implemented | anonymous: reserve, commit, MAP_FIXED(_NOREPLACE) inside own mappings, top-down; files: views (MAP_FIXED refused, logged) |
+| 9 | mmap | implemented | anonymous: reserve, commit, MAP_FIXED(_NOREPLACE) inside own mappings, top-down; files: views at any page-aligned offset, pages past the end of the file raise SIGBUS (MAP_FIXED refused, logged) |
 | 10 | mprotect | implemented | commits reserved pages on demand |
 | 11 | munmap | implemented | partial: decommit; whole: release; own stack: after the thread left it |
 | 12 | brk | -ENOSYS (logged) |  |
-| 13 | rt_sigaction | implemented | bookkeeping only (handlers recorded, never run) |
-| 14 | rt_sigprocmask | implemented | per-thread mask, bookkeeping |
-| 15 | rt_sigreturn | implemented | never delivered |
-| 16 | ioctl | implemented | FIONBIO; TCGETS gives ENOTTY; others ENOTTY (logged) |
+| 13 | rt_sigaction | implemented | handlers recorded; synchronous faults in ELF code and self-directed signals delivered (see "Signals"); SIGPIPE starts ignored as in an app process |
+| 14 | rt_sigprocmask | implemented | per-thread mask; unblocking delivers pending self-directed signals as the call ends |
+| 15 | rt_sigreturn | implemented | restores the full ucontext (registers, FXSAVE state, mask) of a delivered fault frame |
+| 16 | ioctl | implemented | FIONBIO, FIONREAD (files, pipes, sockets); TCGETS gives ENOTTY; others ENOTTY (logged) |
 | 17 | pread64 | implemented | position kept |
 | 18 | pwrite64 | implemented | position kept |
 | 19 | readv | implemented |  |
@@ -361,26 +364,26 @@ reported on standard error with its number and name):
 | 38 | setitimer | -ENOSYS (logged) |  |
 | 39 | getpid | implemented |  |
 | 40 | sendfile | -ENOSYS (logged) |  |
-| 41 | socket | -ENOSYS (logged) |  |
-| 42 | connect | -ENOSYS (logged) |  |
-| 44 | sendto | -ENOSYS (logged) |  |
-| 45 | recvfrom | -ENOSYS (logged) |  |
-| 46 | sendmsg | -ENOSYS (logged) |  |
-| 47 | recvmsg | -ENOSYS (logged) |  |
-| 48 | shutdown | -ENOSYS (logged) |  |
-| 49 | bind | -ENOSYS (logged) |  |
-| 50 | listen | -ENOSYS (logged) |  |
-| 51 | getsockname | -ENOSYS (logged) |  |
-| 52 | getpeername | -ENOSYS (logged) |  |
-| 53 | socketpair | -ENOSYS (logged) |  |
-| 54 | setsockopt | -ENOSYS (logged) |  |
-| 55 | getsockopt | -ENOSYS (logged) |  |
+| 41 | socket | implemented | AF_INET/AF_INET6 TCP and UDP over Winsock (non-blocking underneath); AF_UNIX in process; other families -EAFNOSUPPORT, raw/other types -EPROTONOSUPPORT (logged) |
+| 42 | connect | implemented | blocking and non-blocking (EINPROGRESS, then the outcome, EALREADY, EISCONN as Linux); AF_UNIX to in-process names and /dev/socket/dnsproxyd (the netd DNS proxy) |
+| 44 | sendto | implemented | with or without an address; MSG_DONTWAIT, MSG_NOSIGNAL (else SIGPIPE on EPIPE) |
+| 45 | recvfrom | implemented | sender address; MSG_PEEK, MSG_WAITALL, MSG_DONTWAIT; datagram truncation |
+| 46 | sendmsg | implemented | iovec gather; control messages -EINVAL (logged) |
+| 47 | recvmsg | implemented | iovec scatter; MSG_TRUNC in msg_flags; no control messages |
+| 48 | shutdown | implemented | SHUT_RD/WR/RDWR |
+| 49 | bind | implemented | ports below 1024 -EACCES (an unprivileged app); AF_UNIX abstract names and paths in process (no socket file) |
+| 50 | listen | implemented | an unbound TCP socket gets an ephemeral port, as Linux |
+| 51 | getsockname | implemented | unbound: the wildcard address, as Linux |
+| 52 | getpeername | implemented |  |
+| 53 | socketpair | implemented | AF_UNIX stream, seqpacket and datagram pairs in process; AF_INET -EOPNOTSUPP |
+| 54 | setsockopt | implemented | SOL_SOCKET, IPPROTO_TCP/IP/IPV6 options translated (timeouts, linger, buffers, keepalive, nodelay, TTL, multicast, V6ONLY); others -ENOPROTOOPT (logged) |
+| 55 | getsockopt | implemented | as setsockopt, and SO_TYPE, SO_DOMAIN, SO_PROTOCOL, SO_ERROR, SO_ACCEPTCONN, SO_PEERCRED |
 | 56 | clone | implemented | threads only (CLONE_VM|FS|FILES|SIGHAND|THREAD): a Windows thread on bionic's stack; fork/vfork-style -ENOSYS (logged) |
 | 58 | vfork | -ENOSYS (logged) |  |
 | 59 | execve | -ENOSYS (logged) |  |
 | 60 | exit | implemented | the calling thread ends (clone children leave their stack first; CLONE_CHILD_CLEARTID) |
 | 61 | wait4 | implemented | -ECHILD (no child processes) |
-| 62 | kill | implemented | own process only: default-fatal signals end the process (128+N, logged), ignored ones are dropped, handler delivery -ENOSYS (logged) |
+| 62 | kill | implemented | own process: a handled signal goes to the calling thread (SI_USER); default actions as Linux (fatal ones end the process, 128+N, logged) |
 | 63 | uname | implemented | Linux 6.6.0-androdos x86_64 |
 | 64 | semget | -ENOSYS (logged) |  |
 | 66 | semctl | -ENOSYS (logged) |  |
@@ -389,7 +392,7 @@ reported on standard error with its number and name):
 | 69 | msgsnd | -ENOSYS (logged) |  |
 | 70 | msgrcv | -ENOSYS (logged) |  |
 | 71 | msgctl | -ENOSYS (logged) |  |
-| 72 | fcntl | implemented | F_DUPFD(_CLOEXEC), F_GETFD/SETFD, F_GETFL/SETFL; locks -ENOSYS (logged) |
+| 72 | fcntl | implemented | F_DUPFD(_CLOEXEC), F_GETFD/SETFD, F_GETFL/SETFL, F_GETLK/SETLK/SETLKW and F_OFD_GETLK/SETLK/SETLKW (Linux semantics in process, mirrored to LockFileEx at 2^62 + offset), F_GETPIPE_SZ/SETPIPE_SZ |
 | 73 | flock | -ENOSYS (logged) |  |
 | 74 | fsync | implemented | FlushFileBuffers |
 | 75 | fdatasync | implemented | FlushFileBuffers |
@@ -398,7 +401,7 @@ reported on standard error with its number and name):
 | 79 | getcwd | implemented | "/" (an app process's working directory) |
 | 80 | chdir | -ENOSYS (logged) |  |
 | 81 | fchdir | -ENOSYS (logged) |  |
-| 91 | fchmod | -ENOSYS (logged) |  |
+| 91 | fchmod | implemented | the owner write bit as the read-only attribute |
 | 93 | fchown | -ENOSYS (logged) |  |
 | 95 | umask | implemented |  |
 | 96 | gettimeofday | implemented |  |
@@ -431,11 +434,11 @@ reported on standard error with its number and name):
 | 124 | getsid | implemented | own pid |
 | 125 | capget | -ENOSYS (logged) |  |
 | 126 | capset | -ENOSYS (logged) |  |
-| 127 | rt_sigpending | implemented | nothing pending |
+| 127 | rt_sigpending | implemented | this thread's pending self-directed signals |
 | 128 | rt_sigtimedwait | -ENOSYS (logged) |  |
 | 129 | rt_sigqueueinfo | -ENOSYS (logged) |  |
 | 130 | rt_sigsuspend | -ENOSYS (logged) |  |
-| 131 | sigaltstack | implemented | bookkeeping |
+| 131 | sigaltstack | implemented | used by SA_ONSTACK delivery; EPERM while on it |
 | 135 | personality | -ENOSYS (logged) |  |
 | 137 | statfs | -ENOSYS (logged) |  |
 | 138 | fstatfs | -ENOSYS (logged) |  |
@@ -501,12 +504,12 @@ reported on standard error with its number and name):
 | 229 | clock_getres | implemented |  |
 | 230 | clock_nanosleep | implemented | relative and TIMER_ABSTIME |
 | 231 | exit_group | implemented | the process ends (logged) |
-| 233 | epoll_ctl | -ENOSYS (logged) |  |
-| 234 | tgkill | implemented | as kill |
+| 233 | epoll_ctl | implemented | ADD/MOD/DEL; regular files -EPERM; EPOLLET, EPOLLONESHOT, EPOLLRDHUP |
+| 234 | tgkill | implemented | as tkill |
 | 247 | waitid | implemented | -ECHILD |
 | 254 | inotify_add_watch | -ENOSYS (logged) |  |
 | 255 | inotify_rm_watch | -ENOSYS (logged) |  |
-| 257 | openat | implemented | guest mounts; O_CREAT/EXCL/TRUNC/APPEND/DIRECTORY/CLOEXEC/PATH |
+| 257 | openat | implemented | guest mounts; O_CREAT/EXCL/TRUNC/APPEND/DIRECTORY/CLOEXEC/PATH; /dev/null, /dev/zero, /dev/urandom, /dev/random |
 | 258 | mkdirat | implemented |  |
 | 259 | mknodat | -ENOSYS (logged) |  |
 | 260 | fchownat | -ENOSYS (logged) |  |
@@ -515,36 +518,36 @@ reported on standard error with its number and name):
 | 265 | linkat | -ENOSYS (logged) |  |
 | 266 | symlinkat | -ENOSYS (logged) |  |
 | 267 | readlinkat | implemented | no symbolic links: -EINVAL for existing paths |
-| 268 | fchmodat | -ENOSYS (logged) |  |
+| 268 | fchmodat | implemented | as fchmod |
 | 269 | faccessat | implemented | existence, W_OK against read-only |
-| 270 | pselect6 | -ENOSYS (logged) |  |
-| 271 | ppoll | implemented | without descriptors (a sleep) only; others -ENOSYS (logged) |
+| 270 | pselect6 | implemented | pipes, sockets, eventfds, files; the temporary signal mask |
+| 271 | ppoll | implemented | every descriptor kind (one readiness engine; Winsock sockets through WSAPoll), timeouts, the temporary signal mask |
 | 272 | unshare | -ENOSYS (logged) |  |
 | 275 | splice | -ENOSYS (logged) |  |
 | 276 | tee | -ENOSYS (logged) |  |
 | 277 | sync_file_range | -ENOSYS (logged) |  |
 | 278 | vmsplice | -ENOSYS (logged) |  |
 | 280 | utimensat | -ENOSYS (logged) |  |
-| 281 | epoll_pwait | -ENOSYS (logged) |  |
+| 281 | epoll_pwait | implemented | level- and edge-triggered, one-shot, the temporary signal mask |
 | 283 | timerfd_create | -ENOSYS (logged) |  |
 | 285 | fallocate | -ENOSYS (logged) |  |
 | 286 | timerfd_settime | -ENOSYS (logged) |  |
 | 287 | timerfd_gettime | -ENOSYS (logged) |  |
-| 288 | accept4 | -ENOSYS (logged) |  |
+| 288 | accept4 | implemented | SOCK_NONBLOCK, SOCK_CLOEXEC |
 | 289 | signalfd4 | -ENOSYS (logged) |  |
-| 290 | eventfd2 | -ENOSYS (logged) |  |
-| 291 | epoll_create1 | -ENOSYS (logged) |  |
+| 290 | eventfd2 | implemented | counter and EFD_SEMAPHORE modes, EFD_NONBLOCK, EFD_CLOEXEC |
+| 291 | epoll_create1 | implemented | EPOLL_CLOEXEC |
 | 292 | dup3 | implemented |  |
-| 293 | pipe2 | implemented | anonymous pipe |
+| 293 | pipe2 | implemented | an in-process channel (64 KiB, F_SETPIPE_SZ): readiness, O_NONBLOCK, atomic writes up to PIPE_BUF, EPIPE/SIGPIPE |
 | 294 | inotify_init1 | -ENOSYS (logged) |  |
 | 295 | preadv | implemented |  |
 | 296 | pwritev | implemented |  |
-| 297 | rt_tgsigqueueinfo | implemented | as kill |
-| 299 | recvmmsg | -ENOSYS (logged) |  |
+| 297 | rt_tgsigqueueinfo | implemented | as tgkill |
+| 299 | recvmmsg | implemented | MSG_WAITFORONE; a timeout -EINVAL (logged) |
 | 302 | prlimit64 | implemented | reads (stack 8 MiB, files 32768, ...); setting -EPERM (logged) |
 | 305 | clock_adjtime | -ENOSYS (logged) |  |
 | 306 | syncfs | -ENOSYS (logged) |  |
-| 307 | sendmmsg | -ENOSYS (logged) |  |
+| 307 | sendmmsg | implemented |  |
 | 308 | setns | -ENOSYS (logged) |  |
 | 309 | getcpu | implemented | GetCurrentProcessorNumber |
 | 310 | process_vm_readv | -ENOSYS (logged) |  |
@@ -565,10 +568,12 @@ reported on standard error with its number and name):
 | 436 | close_range | -ENOSYS (logged) |  |
 | 438 | pidfd_getfd | -ENOSYS (logged) |  |
 | 440 | process_madvise | -ENOSYS (logged) |  |
-| 441 | epoll_pwait2 | -ENOSYS (logged) |  |
+| 441 | epoll_pwait2 | implemented | as epoll_pwait, with a timespec |
 | 462 | mseal | -ENOSYS (logged) |  |
 
-Implemented numbers libc.so does not use itself: 200 tkill, 439 faccessat2
+Implemented numbers libc.so does not use itself: 7 poll, 22 pipe, 23 select,
+43 accept, 200 tkill, 213 epoll_create, 232 epoll_wait, 284 eventfd,
+439 faccessat2
 
 ### Initialization (the loader's part)
 
@@ -692,17 +697,10 @@ decide.
 
 ### What remains
 
-- System calls: sockets (bionic's socket functions reach -ENOSYS: native
-  networking needs `owned_sockets.cpp`'s Winsock layer behind the syscall
-  table), `poll`/`ppoll`/`epoll`/`eventfd`/`timerfd`/`pipe` readiness, file
-  record locks (`fcntl` F_SETLK: SQLite in native code), `mremap`, POSIX
-  timers, `inotify`, xattrs, `statfs`, `utimensat`, `fchmod`, `fork`/`exec`.
-- Signals: no delivery to handlers (apps' crash reporters, Chrome's and
-  WebView's sandboxes, ART-style null checks in native code expect SIGSEGV
-  handlers to run); `SIGSEGV` from native code is a Windows exception.
-- ELF TLS in app libraries (PT_TLS) is still refused: the TEB-slot placement
-  fits libc's 8 bytes; app libraries need a general static TLS layout read
-  through a register `%fs` form the rewrite cannot place in the TEB.
+- Sockets, readiness, record locks, signal delivery and ELF TLS: done for
+  the original libc ("Native gaps" below), with what remains of each there.
+- System calls: `timerfd`, `signalfd`, `mremap`, POSIX timers, `inotify`,
+  xattrs, `statfs`, `utimensat`, `fork`/`exec`, `memfd_create`, `close_range`.
 - System properties (`/dev/__properties__`) are absent (reads give empty
   values); no tzdata (UTC only); `dladdr` names are sonames; libraries never
   unload; thread exit of Java threads that used libc leaks their bionic TLS
@@ -710,6 +708,221 @@ decide.
 - Linker namespaces (`android_create_namespace` and friends stop the process
   naming the call), CFI (`__loader_cfi_fail`).
 - ASan (above), and the loader itself is not yet fuzzed.
+
+## Native gaps (9 December 2026)
+
+Branch `ccr-c55602af-jrd5ji-native-gaps`. What real apps' native code needs
+from the kernel beyond files and threads (WhatsApp's and banks' networking and
+crash reporters, SQLite bundled in native code, thread-local variables), in
+the original-libc system call layer (`bionic_runtime.cpp`, C++, inside the
+AppContainer) and the loader (`app_native.cpp`); the subset is unchanged.
+Evidence: "Native gaps: evidence" below and
+`docs/validation/windows-native-gaps-2026-12-09.json`.
+
+### Descriptors
+
+The owned descriptor table holds, besides files and directories: in-process
+byte channels (pipes, AF_UNIX connections and pairs, the DNS proxy), Winsock
+sockets, eventfd counters, epoll instances and devices (`/dev/null`,
+`/dev/zero`, `/dev/urandom`, `/dev/random`). `pipe2` is now an in-process
+channel (64 KiB as Linux, `F_GETPIPE_SZ`/`F_SETPIPE_SZ`, writes of at most
+PIPE_BUF atomic, `O_NONBLOCK`, EPIPE) instead of a Windows anonymous pipe,
+so its readiness is exact. `fstat` reports S_IFIFO, S_IFSOCK, character
+devices (1:3, 1:5, 1:9) and anonymous inodes as Linux does.
+
+### Sockets
+
+- AF_INET and AF_INET6, TCP and UDP, are Winsock sockets kept non-blocking
+  underneath; a blocking call waits in WSAPoll, honouring SO_RCVTIMEO and
+  SO_SNDTIMEO. Calls: socket, connect (EINPROGRESS, then the outcome once,
+  EALREADY, EISCONN, as Linux), bind (ports below 1024 refused with EACCES:
+  an app has no CAP_NET_BIND_SERVICE), listen (an unbound socket gets an
+  ephemeral port), accept/accept4 (SOCK_NONBLOCK, SOCK_CLOEXEC), send,
+  sendto, sendmsg, sendmmsg, recv, recvfrom, recvmsg (MSG_TRUNC), recvmmsg,
+  shutdown, getsockname (the wildcard address before bind), getpeername,
+  getsockopt and setsockopt (SOL_SOCKET, IPPROTO_TCP/IP/IPV6 translated;
+  others ENOPROTOOPT, logged), MSG_PEEK, MSG_WAITALL, MSG_DONTWAIT,
+  MSG_NOSIGNAL, FIONREAD, FIONBIO. Addresses, option values, poll bits and
+  errno values are translated between Linux and Winsock. IPv6 sockets are
+  dual stack (IPV6_V6ONLY off), as on Linux. Winsock's end-of-stream POLLHUP
+  becomes POLLIN|POLLRDHUP, and POLLHUP only once both directions are shut,
+  as Linux reports it.
+- AF_UNIX lives in the process (Windows' AF_UNIX has other semantics and no
+  path namespace inside an app's AppContainer): socketpair (stream,
+  seqpacket and datagram with message boundaries), and bind/listen/connect/
+  accept over names registered in the process (abstract names and paths; no
+  socket file is created), SO_PEERCRED. Connecting to a missing path gives
+  ENOENT, to a missing abstract name ECONNREFUSED; libc's async-safe log
+  (`/dev/socket/logdw`) therefore falls back to standard error as before,
+  without the former `socket` -ENOSYS line.
+- Network access is the AppContainer's: without the internetClient
+  capability Windows refuses the connections and the queries, as for the
+  Java path (`owned_sockets.cpp`). Loopback inside the app's own process
+  works with and without the capability (the product run's three runs).
+- Not yet: other families (AF_NETLINK, which bionic's `getifaddrs` uses,
+  AF_PACKET: EAFNOSUPPORT, logged), raw and ICMP sockets, control messages
+  (SCM_RIGHTS: EINVAL, logged), AF_UNIX datagrams to an address,
+  IP_PKTINFO-style ancillary data, edge-triggered epoll on Winsock sockets
+  only re-arms after the app has seen EAGAIN.
+
+### Name resolution
+
+On Android, bionic's `getaddrinfo`, `gethostbyname` and `gethostbyaddr` ask
+netd through `/dev/socket/dnsproxyd`, reached through `libnetd_client.so`'s
+`dnsOpenProxy` that libc loads at start-up (`NetdClient.cpp`); netd resolves
+for the app's network and refuses apps without network access. AndroDos keeps
+bionic's code path unchanged and plays netd's part in process: the loader
+gives libc a `libnetd_client.so` (a handle the loader owns) whose only
+function is `netdClientInitDnsOpenProxy`; its `dnsOpenProxy` returns a
+descriptor connected to the in-process proxy, which speaks netd's
+DnsProxyListener protocol (`getaddrinfo`, `gethostbyname`, `gethostbyaddr`;
+code 222 and the records, or 401 on failure) and answers with Windows'
+resolver (GetAddrInfoW, GetNameInfoW): the same resolver, hosts file and
+policy as the Java path's InetAddress, under the same AppContainer rule.
+Without internetClient the query fails and the app gets EAI_NODATA (7), as an
+app without the INTERNET permission gets from netd. libc's other netd hooks
+(socket, connect, accept4, send* for fwmark, netIdForResolv) stay libc's own.
+Each query is logged (`ANDRODOS_BIONIC_DNS getaddrinfo family=... result=...`,
+without the name).
+
+### Readiness
+
+poll, ppoll, select, pselect6, epoll_create/epoll_create1, epoll_ctl,
+epoll_wait/epoll_pwait/epoll_pwait2, eventfd/eventfd2 and pipe/pipe2 share one
+readiness engine: in-process objects (channels, counters, AF_UNIX listeners,
+epoll instances) are evaluated directly and wake waiters through one
+process-wide generation; Winsock sockets are waited for with WSAPoll (in 5 ms
+slices when in-process objects are waited for in the same call). Level and
+edge triggering (EPOLLET: again on new readiness bits or a new arrival),
+EPOLLONESHOT, EPOLLRDHUP, POLLNVAL for closed descriptors, regular files always
+ready (EPERM in epoll, as Linux), and the temporary signal mask of ppoll,
+pselect6 and epoll_pwait. Timeouts are monotonic.
+
+### Record locks
+
+fcntl F_GETLK/F_SETLK/F_SETLKW (POSIX locks: owned by the process, never
+conflicting with its own, all released when any of its descriptors of the
+file is closed) and F_OFD_GETLK/F_OFD_SETLK/F_OFD_SETLKW (owned by the open
+file description; bionic's fcntl passes them through). Linux semantics are
+kept in process: each owner's locks are non-overlapping ranges, split and
+merged as the kernel does (upgrade, downgrade, unlock of a middle part,
+`l_len` 0 to the end and beyond, SEEK_CUR and SEEK_END, negative lengths,
+EBADF for a lock the descriptor's mode does not allow, EINVAL for an OFD
+request with `l_pid`). Each owner holds the same ranges as Windows byte-range
+locks (LockFileEx) on a handle of its own (ReOpenFile), so owners exclude each
+other through Windows, in this process and across processes. Windows locks
+are mandatory: they are placed at 2^62 + the Linux offset, where nothing is
+read or written, so I/O is never refused because of a lock (Linux locks are
+advisory). F_GETLK reports an owner in this process exactly (POSIX: the
+process's pid; OFD: -1) and one in another process from a probe lock (the
+type, the requested range, pid -1). F_SETLKW waits on unlocks in this process
+and polls every 10 ms for other processes. Not yet: deadlock detection
+(EDEADLK), F_SETLKW interrupted by signals.
+
+File mappings needed for SQLite's WAL index: MAP_SHARED views at any
+page-aligned offset (the view starts at the 64 KiB granularity below), and
+pages past the end of the file raise SIGBUS (BUS_ADRERR) as on Linux.
+
+### Signals
+
+Delivery to the app's handlers, as the kernel does it:
+- A synchronous fault in ELF code (access violation: SIGSEGV with
+  SEGV_MAPERR or SEGV_ACCERR; a page of a file mapping past the end of the
+  file: SIGBUS BUS_ADRERR; misalignment: SIGBUS BUS_ADRALN; illegal
+  instruction: SIGILL ILL_ILLOPN; privileged instruction or non-canonical
+  address: SIGSEGV SI_KERNEL; integer division and overflow: SIGFPE
+  FPE_INTDIV; x87 and SSE traps: SIGFPE by MXCSR; int3: SIGTRAP after the
+  instruction) whose signal has a handler and is not blocked. The vectored
+  handler (the same one as the FS safety net, registered first) records the
+  fault and resumes the thread at a trampoline below the frame's place,
+  because Windows' exception dispatcher still lives there; the trampoline
+  writes the kernel's rt_sigframe (return address `sa_restorer`; ucontext
+  with every register, err, trapno, cr2, the FXSAVE state and the mask;
+  siginfo with si_code and si_addr), below the red zone or on the
+  sigaltstack (SA_ONSTACK), and enters the handler. The handler may leave with
+  siglongjmp, or return: bionic's `__restore_rt` calls `rt_sigreturn`, which
+  restores the whole ucontext, changes included. sa_mask, SA_NODEFER and
+  SA_RESETHAND apply. A stack overflow is delivered only to a SA_ONSTACK
+  handler with a sigaltstack.
+- Faults outside ELF code (ART's implicit null checks and stack overflow
+  checks in managed code, ART's own faults), faults with no handler, and
+  blocked synchronous signals go on to the process's other vectored handlers
+  unchanged; the registration order is the same as before (the runtime's
+  handler first, installed when the first ELF library loads).
+- Signals a thread sends itself (raise, `tgkill`/`tkill` to its own thread,
+  kill of its own process: SI_TKILL or SI_USER, the pid and uid) are queued
+  and delivered as the system call ends, or when `rt_sigprocmask` unblocks
+  them; `rt_sigpending` reports them. A broken pipe raises SIGPIPE (not with
+  MSG_NOSIGNAL). SIGPIPE starts ignored, as in every Android app process.
+- Not yet: signals to another thread of the process (-ENOSYS, logged),
+  sigsuspend, sigtimedwait, signalfd, timers; the red zone of the faulting
+  function is not kept when the handler returns (Windows' dispatcher has
+  written below rsp by then), and AVX state above the FXSAVE area is not part
+  of the ucontext.
+
+### ELF TLS in app libraries
+
+The NDK compiles `thread_local`/`__thread` at API 29 and later to ELF TLS: on
+x86_64, general dynamic (exported variables) and local dynamic (static ones),
+both through `__tls_get_addr` (R_X86_64_DTPMOD64, R_X86_64_DTPOFF64). The
+loader gives an app library's PT_TLS segment to the glue
+(`androdos_bionic_register_tls`), which registers it as bionic's linker
+registers a dlopened library's (a dynamic module: `static_offset` SIZE_MAX,
+the next generation, libc's copy of the generation updated, under libc's own
+TLS table lock); libc's own `__tls_get_addr` then allocates and initializes
+each thread's block on first use and frees it at thread exit, exactly as on
+Android. The initial-exec model in an app library (R_X86_64_TPOFF64) is
+refused with bionic's message ("TLS symbol ... in dlopened ... using IE access
+model"), and R_X86_64_TLSDESC as bionic's x86_64 linker refuses it (bionic
+implements TLSDESC on arm64 and riscv64 only; the NDK does not emit it for
+x86_64). `dl_iterate_phdr` reports the module ID. The load log gives
+`tls_module=N`. Not yet: Java threads that leave do not free their dynamic
+TLS blocks (as their bionic TLS, above).
+
+### Native gaps: evidence
+
+The fixture gains two libraries, built with the NDK at API 35:
+- `libfixturesys.so` (`samples/art-resource/jni/fixturesys.c`, with Android's
+  own SQLite amalgamation from the pinned `external/sqlite`, 3.44.3, compiled
+  as an app bundles it): TCP round trips over IPv4 and IPv6 loopback (a
+  non-blocking connect, accept4, 256 KiB from a second thread, MSG_PEEK and
+  MSG_WAITALL, half-close and POLLRDHUP), UDP datagrams (sender address,
+  truncation, a connected socket), a refused connection, numeric
+  getaddrinfo, AF_UNIX pairs and an abstract-name server; pipes, eventfd,
+  poll/ppoll/select timeouts, epoll level/edge/one-shot and a native event
+  loop over an eventfd, a pipe and an AF_UNIX socket fed by another thread,
+  then a TCP listener, a TCP connection and a pipe in one epoll; POSIX and OFD
+  locks (merging, splitting, close semantics, I/O under a lock, errors) and
+  two threads contending in F_OFD_SETLKW; SQLite in WAL mode (the -wal and
+  -shm files, a reader's snapshot during a commit, two writer threads with
+  their own connections, checkpoint, integrity check, reopen); SIGSEGV
+  (unmapped, read-only, PROT_NONE), SIGBUS (past the end of a file mapping),
+  SIGFPE (division by zero, INT_MIN / -1), SIGILL with SA_SIGINFO, a ucontext
+  whose rip dladdr names, siglongjmp out, a handler that returns after moving
+  rip past ud2 and changing rbx, SA_RESETHAND, SA_NODEFER, SA_ONSTACK on a
+  sigaltstack, raise, pthread_kill and kill to the calling thread, a blocked
+  signal delivered on unblock, SIGPIPE and MSG_NOSIGNAL. Each section's
+  FNV-1a hash is `FIXTURE_SYS` in `scripts/framework-windows-tests.py`.
+- `libfixturetls.so` (`fixturetls.c`): general- and local-dynamic
+  thread-local variables (`.tdata` and `.tbss`, a 64-byte aligned one) from
+  the calling thread and four threads alive at the same time; its exact text
+  is `FIXTURE_TLS`.
+- `nativeNet`: getaddrinfo of Android's connectivity check host and an HTTP
+  request over TCP from native code.
+
+The references come from Linux: `scripts/bionic-libc-compare.py` runs both
+libraries under Google's linker64 with Google's libc.so and with ours (the
+real kernel underneath) and requires identical full text equal to the pinned
+values (run 48208434320 gave `FIXTURE_SYS`; the source-built libc.so gave the
+same text). Windows: the probe (`scripts/bionic-libc-probe.py`, outside ART)
+runs both suites normally, under full page heap and with a relative files
+directory, each also from a second Windows thread, on windows-2022 and
+windows-2025 (run 48209860966: all equal, no unimplemented system call, no
+FS base restore). The product run requires `FIXTURE_SYS` and `FIXTURE_TLS`
+in every run of the fixture, and the native network check: with the
+internetClient capability, `dns=N tcp=HTTP/1.1 204`; without it,
+`dns-error=7` (the Java check fails at the lookup in the same run). The
+results of the full gate are in the validation file.
 
 ## Not in this step
 
