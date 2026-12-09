@@ -113,10 +113,12 @@ final class HostEnvProbe {
             line(out, "java.uname", error(t));
         }
         try {
-            android.system.StructPasswd passwd = android.system.Os.getpwuid(android.system.Os.getuid());
-            line(out, "java.getpwuid.name", passwd.pw_name);
-            line(out, "java.getpwuid.dir", passwd.pw_dir);
-            line(out, "java.getpwuid.shell", passwd.pw_shell);
+            // Os.getpwuid is not in the public SDK: called as libcore has it.
+            Object passwd = android.system.Os.class.getMethod("getpwuid", int.class)
+                    .invoke(null, android.system.Os.getuid());
+            for (String field : new String[] {"pw_name", "pw_dir", "pw_shell"}) {
+                line(out, "java.getpwuid." + field.substring(3), passwd.getClass().getField(field).get(passwd));
+            }
         } catch (Throwable t) {
             line(out, "java.getpwuid", error(t));
         }
