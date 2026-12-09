@@ -482,9 +482,12 @@ jobs:
       - name: Build the original bionic libc.so and libdl.so for x86_64 Android with the NDK
         if: github.event_name == 'workflow_dispatch'
         run: python3 scripts/bionic-libc-build.py --cache artifacts/bionic-libc-cache --output artifacts/windows-bionic/libc --work artifacts/windows-bionic-libc-work --jobs 3
-      - name: Compare libc.so with Google's prebuilt (interface, the fixture's C library suite, rewrite coverage; CI only)
+      - name: Fetch Android's pinned SQLite sources (the fixture's native-gaps suite bundles SQLite, as apps do)
         if: github.event_name == 'workflow_dispatch'
-        run: python3 scripts/bionic-libc-compare.py --libc-build artifacts/windows-bionic/libc --cache artifacts/bionic-google-cache --work artifacts/windows-bionic-libc-compare-work
+        run: python3 scripts/framework-native-sources.py --profile sqlite --cache artifacts/fixture-sqlite-cache --output artifacts/fixture-sqlite-sources
+      - name: Compare libc.so with Google's prebuilt (interface, the fixture's C library and native-gaps suites, rewrite coverage; CI only)
+        if: github.event_name == 'workflow_dispatch'
+        run: python3 scripts/bionic-libc-compare.py --libc-build artifacts/windows-bionic/libc --cache artifacts/bionic-google-cache --work artifacts/windows-bionic-libc-compare-work --sqlite-sources artifacts/fixture-sqlite-sources
       - name: Reject corrupted managed graphics JNI tables
         if: github.event_name == 'workflow_dispatch' && inputs.canvas_probe
         run: python3 scripts/framework-canvas-jni-tests.py --framework artifacts/windows-framework --jni artifacts/windows-framework-resource-jni/geometry-jni ${{ inputs.image_probe && '--images' || '' }} ${{ inputs.font_probe && '--fonts' || '' }}
