@@ -332,7 +332,7 @@ jobs:
         id: skia-gpu-library
         with:
           path: artifacts/windows-framework-skia-gpu
-          key: framework-skia-gpu-${{ steps.native-toolchain.outputs.fingerprint }}-${{ hashFiles('artifacts/windows-framework-skia/report.json', 'scripts/framework-skia-gpu-windows-build.py') }}
+          key: framework-skia-gpu-${{ steps.native-toolchain.outputs.fingerprint }}-${{ hashFiles('artifacts/windows-framework-skia/report.json', 'scripts/framework-skia-gpu-windows-build.py', 'art/framework/windows-skia-gpu.patch') }}
       - name: Compile original Skia Ganesh and its OpenGL ES backend (A5 GPU path)
         if: github.event_name == 'workflow_dispatch' && inputs.canvas_probe && steps.skia-gpu-library.outputs.cache-hit != 'true'
         run: python3 scripts/framework-skia-gpu-windows-build.py --sources artifacts/windows-framework-graphics-sources --skia artifacts/windows-framework-skia --output artifacts/windows-framework-skia-gpu --jobs 3

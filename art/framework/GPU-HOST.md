@@ -154,6 +154,38 @@ GPU units with `SK_GANESH`/`SK_GL`:
   device) and the comparison counts.
 - `art/framework/windows/gpu_present.cpp`: the window presenter below.
 
+### Processor pool (the intermittent GPU crash, 9 December 2026, draft for merge)
+
+Skia allocates every `GrProcessor` (fragment and transfer processors) from
+one `GrMemoryPool` for the whole process (`src/gpu/ganesh/GrProcessor.cpp`).
+Skia's Android configuration (`SkUserConfigManual.h`, reached through
+`win/include/config/SkUserConfig.h`) defines `SK_BUILD_FOR_ANDROID_FRAMEWORK`,
+and under it the pool takes no lock: "in the Android framework there is only
+one GrContext". An AndroDos app process on the GPU path has two drawing at the
+same time: HWUI's RenderThread and the window presenter (each with its own
+ANGLE display and `GrDirectContext`). Their processors came from the unlocked
+pool at once, which corrupted it: heap corruption `0xC0000374` in
+`GrProcessor::operator delete` from `GrPipeline::~GrPipeline` during HWUI's
+flush, a processor destroyed twice (`ud2` in the abstract
+`GrFragmentProcessor` deleting destructor), and calls through corrupted
+vtables in `GrGLSLProgramBuilder::emitAndInstallXferProc` (a jump to
+`0x100000000`). `art/framework/windows-skia-gpu.patch` keeps the lock on
+Windows (what every Skia client but the Android framework has); the Skia GPU
+builder applies it to a private copy of `GrProcessor.cpp`.
+
+CI: `ANDRODOS_GPU_TEST=concurrent-contexts` (gpu_check.cpp) runs after the
+self-check in the framework component run: four threads allocate, fill, check
+and free processor blocks through `GrProcessor::operator new/delete`
+(960000 blocks, none may change under its thread), then three
+`GrDirectContext`s on three threads, each on an ANGLE display of its own
+(`EGL_PLATFORM_ANGLE_DISPLAY_KEY_ANGLE`), draw 40 frames of clipped gradients
+at once and then the self-check's picture, compared with the CPU raster under
+the self-check's rules. The fixture's GPU window gate runs four more times and
+Markor's GPU pass reaches five runs (the `gpu_stress` input raises both to N
+per app); no run may fault. A fault is named with the build's
+`native-symbols.json` (`scripts/crash-symbolize.py`, which also reads the
+WER minidumps the Windows job keeps).
+
 ## The window path: an EGLSurface per window
 
 The compositor (`art/windows/java/framework_surface.cpp`) creates every
