@@ -49,10 +49,12 @@ def leaks(text,secrets):
     return sorted({s for s in secrets if s.lower() in low})
 
 def owner_environment():
-    """The environment a user's Windows PowerShell starts with. CI steps run
-    under PowerShell 7, whose PSModulePath (inherited by this process) makes
-    Windows PowerShell 5.1 fail to load its own modules (Get-FileHash not
-    found); a user's console has no such variable from PowerShell 7."""
+    """Closer to the environment a user's Windows PowerShell starts with:
+    CI steps run under PowerShell 7, whose PSModulePath this process
+    inherits; a console opened from Explorer has none from PowerShell 7.
+    (The scripts themselves no longer depend on it: they hash with .NET,
+    since Get-FileHash, a script function of Windows PowerShell's Utility
+    module, was still not found in CI, run 48203439243.)"""
     env=dict(os.environ);env.pop('PSModulePath',None);return env
 
 def powershell(script,args,timeout):

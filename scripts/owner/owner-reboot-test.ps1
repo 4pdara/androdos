@@ -67,7 +67,17 @@ public static class AndroDosOwnerWindow3 {
 }
 
 $boot = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().ToString('o')
-$frameworkSha = (Get-FileHash -LiteralPath $framework.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+# SHA-256 through .NET: Get-FileHash is a script function of Windows
+# PowerShell's Utility module, which is not found when PowerShell 7's module
+# path is inherited (powershell.exe started from a PowerShell 7 console, as in CI).
+function Get-Sha256([string]$Path) {
+    $stream = [System.IO.File]::OpenRead($Path)
+    try {
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        try { return ([System.BitConverter]::ToString($sha.ComputeHash($stream)) -replace '-', '').ToLowerInvariant() } finally { $sha.Dispose() }
+    } finally { $stream.Dispose() }
+}
+$frameworkSha = Get-Sha256 $framework.FullName
 
 function Read-Clicks {
     foreach ($directory in @($files, $oldFiles)) {
