@@ -75,6 +75,9 @@ struct Frame{jint width=0,height=0;uint64_t number=0;std::vector<uint32_t> pixel
 // Frames queued by Surface.unlockCanvasAndPost (ViewRootImpl.drawSoftware) and
 // by HWUI's RenderThread (GPU, AndroDosNativeWindowBridge.post).
 std::atomic<uint64_t> software_frames{0},hwui_frames{0};
+// Frames a media producer queued (a video decoder's output Surface, media
+// milestone 3): neither the view hierarchy's software nor HWUI frames.
+std::atomic<uint64_t> producer_frames{0};
 std::atomic<bool> hardware_renderer{false};
 // A5 milestone 3: render time per frame, in microseconds. Software: from
 // Surface.lockCanvas to unlockCanvasAndPost (ViewRootImpl.drawSoftware's
@@ -883,7 +886,10 @@ uint64_t native_window_next_frame(void* value) {
 int native_window_post(void* value,const uint32_t* pixels,int width,int height,int64_t render_us) {
     auto* ref=static_cast<NativeWindowRef*>(value);JNIEnv* env=current_env();
     if(!ref || !env || !pixels || width<=0 || height<=0 || width>16384 || height>16384)return 0;
-    auto frame=std::make_shared<Frame>();frame->width=width;frame->height=height;frame->hwui=true;
+    // render_us -2: a media producer's picture (a codec's output Surface,
+    // mediacodec/jni/host_surface.h), not an HWUI frame.
+    const bool producer=render_us==-2;
+    auto frame=std::make_shared<Frame>();frame->width=width;frame->height=height;frame->hwui=!producer;
     try{frame->pixels.assign(pixels,pixels+static_cast<size_t>(width)*height);}catch(const std::bad_alloc&){return 0;}
     Transaction* transaction=nullptr;jobject sync=nullptr;auto& queue=*ref->queue;
     {
@@ -891,7 +897,8 @@ int native_window_post(void* value,const uint32_t* pixels,int width,int height,i
         if(queue.abandoned || !queue.layer)return 0;
         if(!number_frame(env,queue,frame,transaction,sync)){env->ExceptionClear();return 0;}
     }
-    hwui_frames.fetch_add(1);record_frame_time(hwui_frame_us,render_us);
+    if(producer)producer_frames.fetch_add(1);
+    else{hwui_frames.fetch_add(1);record_frame_time(hwui_frame_us,render_us);}
     deliver_frame(env,transaction,sync);
     if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();return 0;}
     return 1;
@@ -1844,9 +1851,10 @@ void AndroDosPrintFrameStats() {
     std::vector<uint32_t> software,hwui;
     {std::lock_guard<std::mutex> hold(frame_times_lock);software=software_frame_us;hwui=hwui_frame_us;}
     const auto* gpu=gpu_bridge.load();
-    std::fprintf(stderr,"ANDRODOS_FRAME_STATS software=%llu hwui=%llu renderer=%s presenter=%s software_ms=%s hwui_ms=%s\n",
+    std::fprintf(stderr,"ANDRODOS_FRAME_STATS software=%llu hwui=%llu renderer=%s presenter=%s software_ms=%s hwui_ms=%s producer=%llu\n",
         static_cast<unsigned long long>(software_frames.load()),static_cast<unsigned long long>(hwui_frames.load()),
-        hardware_renderer.load()?"hwui":"software",gpu?(gpu->lost()?"lost-gdi":"egl"):"gdi",summary(software).c_str(),summary(hwui).c_str());
+        hardware_renderer.load()?"hwui":"software",gpu?(gpu->lost()?"lost-gdi":"egl"):"gdi",summary(software).c_str(),summary(hwui).c_str(),
+        static_cast<unsigned long long>(producer_frames.load()));
     std::fflush(stderr);
 }
 // ... and, with ANDRODOS_GPU, HWUI's ANativeWindow over the queues (A5 milestone 2).

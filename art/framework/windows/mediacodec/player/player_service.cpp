@@ -34,8 +34,10 @@
 #include <utils/Log.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <atomic>
 #include <condition_variable>
 #include <cstdio>
+#include <cstring>
 #include <deque>
 #include <memory>
 #include <mutex>
@@ -79,6 +81,12 @@ public:
         return events;
     }
     void post(const sp<IMediaPlayerClient>& client, int msg, int ext1, int ext2) {
+        // The player's events, as the service sends them (the media tests read them).
+        if (mLogged < 400) {
+            ++mLogged;
+            std::fprintf(stderr, "ANDRODOS_MEDIA_PLAYER event=%d ext1=%d ext2=%d\n", msg, ext1, ext2);
+            std::fflush(stderr);
+        }
         std::lock_guard<std::mutex> guard(mLock);
         mQueue.push_back(Event{client, msg, ext1, ext2});
         mChanged.notify_all();
@@ -118,6 +126,7 @@ private:
     std::condition_variable mChanged;
     std::deque<Event> mQueue;
     bool mFinished = false;
+    std::atomic<int> mLogged{0};
 };
 
 // MediaPlayerService::Client's role for one NuPlayer.
@@ -190,7 +199,11 @@ public:
 
     status_t setVideoSurfaceTexture(const sp<IGraphicBufferProducer>& producer) override {
         sp<MediaPlayerBase> player = current();
-        return player != nullptr ? player->setVideoSurfaceTexture(producer) : UNKNOWN_ERROR;
+        const status_t result = player != nullptr ? player->setVideoSurfaceTexture(producer) : UNKNOWN_ERROR;
+        std::fprintf(stderr, "ANDRODOS_MEDIA_PLAYER call=setVideoSurfaceTexture producer=%d host_queue=%d result=%d\n",
+                     producer != nullptr ? 1 : 0, producer != nullptr && producer->isHostQueue() ? 1 : 0, result);
+        std::fflush(stderr);
+        return result;
     }
     status_t getBufferingSettings(BufferingSettings* buffering) override {
         sp<MediaPlayerBase> player = current();
@@ -302,7 +315,13 @@ public:
     }
     status_t invoke(const Parcel& request, Parcel* reply) override {
         sp<MediaPlayerBase> player = current();
-        return player != nullptr ? player->invoke(request, reply) : UNKNOWN_ERROR;
+        if (player == nullptr) return UNKNOWN_ERROR;
+        // BnMediaPlayer::onTransact(INVOKE)'s CHECK_INTERFACE: the request
+        // starts with the interface token MediaPlayer.java wrote
+        // (newRequest), which the transaction would consume before the
+        // player reads the method id.
+        if (!EnforceInterface(request)) return PERMISSION_DENIED;
+        return player->invoke(request, reply);
     }
     status_t setMetadataFilter(const Parcel&) override { return OK; }
     status_t getMetadata(bool, bool, Parcel*) override { return OK; }
@@ -334,6 +353,23 @@ private:
     private:
         wp<Client> mClient;
     };
+
+    // Parcel::enforceInterface for IMediaPlayer, in libbinder's layout (the
+    // engine's Java Parcel writes the token so): strict mode policy, work
+    // source, the 'SYST' header, then the descriptor as a String16.
+    static bool EnforceInterface(const Parcel& request) {
+        static const char16_t kDescriptor[] = u"android.media.IMediaPlayer";
+        constexpr int32_t kHeader = ('S' << 24) | ('Y' << 16) | ('S' << 8) | 'T';
+        int32_t policy = 0, workSource = 0, header = 0, length = 0;
+        if (request.readInt32(&policy) != OK || request.readInt32(&workSource) != OK || request.readInt32(&header) != OK ||
+            header != kHeader || request.readInt32(&length) != OK) {
+            return false;
+        }
+        const int32_t expected = static_cast<int32_t>(sizeof(kDescriptor) / sizeof(char16_t)) - 1;
+        if (length != expected) return false;
+        char16_t text[sizeof(kDescriptor) / sizeof(char16_t)];
+        return request.read(text, sizeof(text)) == OK && std::memcmp(text, kDescriptor, sizeof(text)) == 0;
+    }
 
     sp<MediaPlayerBase> current() {
         Mutex::Autolock lock(mLock);

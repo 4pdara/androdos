@@ -172,6 +172,7 @@ def run(mode, engine, runtime, apk, framework, out, ui, gpu_built):
     surface = [fields(l) for l in lines if l.startswith('ANDRODOS_SURFACE_FRAME ')]
     record['surface_frames'] = [s for s in surface if s.get('size') == '%dx%d' % VIEW]
     record['surface_lines'] = len(surface)
+    record['player_lines'] = [l for l in lines if l.startswith(('ANDRODOS_MEDIA_PLAYER ', 'ANDRODOS_MEDIA_SURFACE ', 'ANDRODOS_MEDIA_CODEC_CONFIGURE '))][:200]
     record['gpu'] = {'lines': [l for l in lines if l.startswith(('ANDRODOS_GPU_SELECT=', 'ANDRODOS_GPU_HWUI=', 'ANDRODOS_GPU_PRESENTER='))][:20],
                      'selection': tests.gpu_selections(stderr), 'frame_stats': tests.frame_stats(stderr)}
     try:
@@ -248,6 +249,12 @@ def check(record, audio, failures):
              int(second['frames']) == 30 - FRAME_US.index(start), 'second playback pictures %r' % second)
         for run in render:
             need(int(run['skew_spread_us']) <= 50000 and run['late_frames'] == '0', 'A/V sync (drift after the first picture, late pictures): %r' % run)
+    # The codec's pictures reached the compositor as a producer's frames
+    # (counted apart from the view hierarchy's software and HWUI frames).
+    producer = int((record['gpu'].get('frame_stats') or {}).get('producer', '0'))
+    need(producer >= 45, 'pictures queued to the compositor: %d' % producer)
+    need(any(l == 'ANDRODOS_MEDIA_CODEC_CONFIGURE codec=c2.android.avc.decoder surface=1 host_queue=1' for l in record['player_lines']),
+         'the AVC decoder was not configured with the SurfaceView\'s queue: %r' % record['player_lines'][:20])
     # The sound of the first playback: the decoders' reference PCM.
     segments = record['player_audio']
     need(segments and segments[0].get('frames') == str(audio['bytes'] // 4) and segments[0].get('sha256') == audio['sha256'] and

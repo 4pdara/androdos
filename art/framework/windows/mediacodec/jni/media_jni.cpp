@@ -66,8 +66,10 @@ const AndroDosNativeWindowBridge* WindowBridge() {
 
 sp<HostSurfaceProducer> HostSurfaceProducer::FromJava(JNIEnv* env, jobject surface) {
     const AndroDosNativeWindowBridge* bridge = WindowBridge();
-    if (!bridge || !env || !surface) return nullptr;
-    void* window = bridge->acquire(env, surface);
+    void* window = bridge && env && surface ? bridge->acquire(env, surface) : nullptr;
+    // One line per Surface a codec or a player is given (the media tests read it).
+    std::fprintf(stderr, "ANDRODOS_MEDIA_SURFACE bridge=%d acquired=%d\n", bridge ? 1 : 0, window ? 1 : 0);
+    std::fflush(stderr);
     if (!window) return nullptr;
     return sp<HostSurfaceProducer>(new HostSurfaceProducer(bridge, window));
 }
@@ -78,7 +80,7 @@ bool HostSurfaceProducer::size(int* width, int* height) const {
     return static_cast<const AndroDosNativeWindowBridge*>(mBridge)->size(mWindow, width, height) == 1;
 }
 bool HostSurfaceProducer::post(const uint32_t* bgra, int width, int height) const {
-    return static_cast<const AndroDosNativeWindowBridge*>(mBridge)->post(mWindow, bgra, width, height, -1) == 1;
+    return static_cast<const AndroDosNativeWindowBridge*>(mBridge)->post(mWindow, bgra, width, height, -2) == 1;   // -2: a media producer's picture
 }
 
 sp<Surface> android_view_Surface_getSurface(JNIEnv* env, jobject surface) {

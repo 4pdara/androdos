@@ -769,10 +769,12 @@ def main():
                 require(proc.returncode == 0 and sorted(remuxed) == ['avc.mp4', 'vp9.webm'] and
                         all(r['same_data'] == '1' for r in remuxed.values()), 'MediaMuxer reference failed: ' + proc.stdout[-2000:])
             # MediaPlayer (milestone 3): the AVC + AAC clip played through
-            # libmedia's MediaPlayer and NuPlayer in the tool (no Surface: the
-            # sound only, into a real-time sink): prepared with the clip's
-            # duration and size, completion, a seek to 500 ms and playback to
-            # the end again; the PCM NuPlayer wrote must be the decoders' own.
+            # libmedia's MediaPlayer and NuPlayer in the tool, the sound into a
+            # real-time sink, the video to a counting queue (the codec's
+            # Surface path without a compositor): prepared with the clip's
+            # duration and size, every picture rendered (30), completion, a
+            # seek to 500 ms and the 15 pictures from there to the end again;
+            # the PCM NuPlayer wrote must be the decoders' own.
             player = {}
             if 'clip-avc.mp4' in clips:
                 proc = subprocess.run([str(tool), '--play', str(clips['clip-avc.mp4'])], capture_output=True, text=True, timeout=120)
@@ -783,7 +785,8 @@ def main():
                 audio = reference.get('clip-avc.mp4#audio', {})
                 require(proc.returncode == 0 and player.get('err') == '0' and player.get('completed') == '1' and player.get('seek') == '1'
                         and player.get('replayed') == '1' and player.get('video') == '320x240' and player.get('duration_ms') == '1000'
-                        and player.get('position_after_seek_ms') == '500'
+                        and player.get('position_after_seek_ms') == '500' and player.get('pictures') == '30'
+                        and player.get('pictures_after_seek') == '15'
                         and player.get('audio_sha256') == audio.get('sha256') and int(player.get('audio_frames', '0')) * 4 == audio.get('bytes'),
                         'MediaPlayer reference failed: %r (decoded sound %r)' % (player, audio))
                 player.pop('play', None)

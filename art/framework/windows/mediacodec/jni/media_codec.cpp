@@ -150,7 +150,8 @@ private:
             // Not before its presentation time (at most 1 s ahead).
             const int64_t wait = job.presentNs - systemTime(SYSTEM_TIME_MONOTONIC);
             if (wait > 0 && wait < 1000000000LL) std::this_thread::sleep_for(std::chrono::nanoseconds(wait));
-            if (attached && draw(*job.buffer)) {
+            // Without a VM (the reference tool) the queue is not the compositor's: drawn all the same.
+            if ((attached || vm == nullptr) && draw(*job.buffer)) {
                 const int64_t postedUs = systemTime(SYSTEM_TIME_MONOTONIC) / 1000;
                 const int64_t skew = postedUs - job.ptsUs;
                 if (mSegments.empty() || job.ptsUs < mSegments.back().lastPtsUs) {
@@ -567,7 +568,17 @@ struct MediaCodec::Host : public C2Component::Listener, public std::enable_share
         }
     }
 
-    status_t queueWork(ssize_t slot, const uint8_t* data, size_t size, int64_t timeUs, uint32_t flags) {
+    // Input slots and the component's queue. The client's bytes are copied
+    // into a block of the component's own (below), so a slot is free as soon
+    // as its work is queued, as CCodec frees an input buffer once the
+    // component let go of it (SimpleC2Component drops a work's input when it
+    // keeps the work pending: a video decoder holds several works until it
+    // can output in display order, more than there are slots here). The slot
+    // goes back at once while fewer than kPipelineDepth works are in the
+    // component, else when its work is done, which bounds the queue.
+    static constexpr size_t kPipelineDepth = 32;
+    status_t queueWork(ssize_t slot, const uint8_t* data, size_t size, int64_t timeUs, uint32_t flags,
+                       std::vector<sp<AMessage>>* notifications = nullptr) {
         auto work = std::make_unique<C2Work>();
         uint32_t c2flags = 0;
         if (flags & BUFFER_FLAG_EOS) c2flags |= C2FrameData::FLAG_END_OF_STREAM;
@@ -597,6 +608,10 @@ struct MediaCodec::Host : public C2Component::Listener, public std::enable_share
             return err == C2_BAD_STATE ? INVALID_OPERATION : UNKNOWN_ERROR;
         }
         if (flags & BUFFER_FLAG_EOS) inputEnded = true;
+        if (slot >= 0 && notifications && inFlight.size() <= kPipelineDepth) {
+            inFlight[frameIndex - 1] = -1;
+            releaseInput(static_cast<size_t>(slot), notifications);
+        }
         return OK;
     }
 };
@@ -713,6 +728,11 @@ status_t MediaCodec::configure(const sp<AMessage>& format, const sp<Surface>& na
     // An output Surface (video decoders): pictures go to its compositor queue.
     host.renderer.reset();
     host.surface = host.video ? HostProducerOf(nativeWindow) : nullptr;
+    if (host.video) {
+        std::fprintf(stderr, "ANDRODOS_MEDIA_CODEC_CONFIGURE codec=%s surface=%d host_queue=%d\n", host.name.c_str(),
+                     nativeWindow != nullptr ? 1 : 0, host.surface != nullptr ? 1 : 0);
+        std::fflush(stderr);
+    }
     if (nativeWindow != nullptr && host.surface == nullptr) return ERROR_UNSUPPORTED;
     if (host.surface != nullptr) host.renderer = std::make_shared<SurfaceRenderer>(host.surface, host.name.c_str());
     std::vector<C2Param*> pointers;
@@ -874,7 +894,8 @@ status_t MediaCodec::queueInputBuffer(size_t index, size_t offset, size_t size, 
                                       AString* errorDetailMsg) {
     if (!mHost) return NO_INIT;
     Host& host = *mHost;
-    std::lock_guard<std::mutex> guard(host.lock);
+    std::vector<sp<AMessage>> notifications;
+    std::unique_lock<std::mutex> guard(host.lock);
     if (host.state != Host::STARTED) return INVALID_OPERATION;
     if (host.stickyError != OK) return host.stickyError;
     if (index >= host.inputs.size() || !host.inputWithClient[index]) {
@@ -891,11 +912,14 @@ status_t MediaCodec::queueInputBuffer(size_t index, size_t offset, size_t size, 
         return OK;
     }
     host.inputWithClient[index] = false;
-    status_t err = host.queueWork(static_cast<ssize_t>(index), buffer->base() + offset, size, presentationTimeUs, flags);
+    status_t err = host.queueWork(static_cast<ssize_t>(index), buffer->base() + offset, size, presentationTimeUs, flags, &notifications);
     if (err != OK) {
         host.inputWithClient[index] = true;
         if (errorDetailMsg) *errorDetailMsg = "the component refused the input";
     }
+    host.changed.notify_all();
+    guard.unlock();
+    for (auto& message : notifications) message->post();
     return err;
 }
 

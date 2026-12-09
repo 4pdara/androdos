@@ -413,10 +413,19 @@ extern "C" JavaVM* AndroDosMediaJavaVm() { return nullptr; }
 
 namespace android {
 // No compositor in the tool: a codec's Surface has no queue.
-sp<HostSurfaceProducer> HostSurfaceProducer::FromJava(JNIEnv*, jobject) { return nullptr; }
+// No compositor in the tool: --play gives the player a counting queue of
+// the picture's size (FromJava with no Surface), which keeps the number of
+// pictures the decoder's renderer queued and a digest of each run of them.
+std::atomic<uint64_t> gPosted{0};
+sp<HostSurfaceProducer> HostSurfaceProducer::FromJava(JNIEnv*, jobject surface) {
+    return surface == nullptr ? sp<HostSurfaceProducer>(new HostSurfaceProducer(nullptr, nullptr)) : nullptr;
+}
 HostSurfaceProducer::~HostSurfaceProducer() {}
 bool HostSurfaceProducer::size(int*, int*) const { return false; }
-bool HostSurfaceProducer::post(const uint32_t*, int, int) const { return false; }
+bool HostSurfaceProducer::post(const uint32_t*, int, int) const {
+    gPosted.fetch_add(1);
+    return true;
+}
 
 // The parts of the app runtime the player reaches (art/framework/windows:
 // the Parcel bridge to a Java Parcel, the host audio server's ids). The
@@ -476,10 +485,16 @@ public:
         if (!mRunning) { mStartNs = now() - static_cast<int64_t>(mPlayedBeforeNs); mRunning = true; }
         return OK;
     }
-    ssize_t write(const void* buffer, size_t size, bool) override {
-        const size_t frames = size / frameSize();
-        // Real time: no more than the buffer ahead of what has played.
-        while (mRunning && mWritten - played() + frames > static_cast<uint64_t>(kFrames)) usleep(2000);
+    ssize_t write(const void* buffer, size_t size, bool blocking) override {
+        size_t frames = size / frameSize();
+        // Real time: no more than the buffer ahead of what has played. A
+        // non-blocking write (NuPlayer's renderer) takes what fits.
+        if (blocking) {
+            while (mRunning && mWritten - played() + frames > static_cast<uint64_t>(kFrames)) usleep(2000);
+        } else if (mRunning) {
+            const uint64_t ahead = mWritten - played();
+            frames = std::min<uint64_t>(frames, ahead >= static_cast<uint64_t>(kFrames) ? 0 : kFrames - ahead);
+        }
         digest.update(static_cast<const uint8_t*>(buffer), frames * frameSize());
         mWritten += frames;
         mTotal += frames;
@@ -568,8 +583,11 @@ int play(const char* path) {
     sp<MediaPlayer> player = new MediaPlayer();
     sp<PlayerEvents> events = new PlayerEvents();
     player->setListener(events);
+    // The video to a queue (MediaPlayer.setDisplay's path: the producer of a Surface).
+    sp<IGraphicBufferProducer> queue = HostSurfaceProducer::FromJava(nullptr, nullptr);
     status_t err = player->setDataSource(fd, 0, size);
     ::close(fd);
+    if (err == OK) err = player->setVideoSurfaceTexture(queue);
     if (err == OK) err = player->prepare();
     int duration = -1, width = 0, height = 0;
     player->getDuration(&duration);
@@ -586,6 +604,10 @@ int play(const char* path) {
     const std::string played = events->list();
     const uint64_t frames = gSink != nullptr ? gSink->total() : 0;
     const std::string sound = gSink != nullptr ? gSink->digest.hex() : "";
+    // The last picture is shown at its presentation time, which the
+    // completion event can precede by up to a frame: counted a little later.
+    usleep(300000);
+    const uint64_t pictures = gPosted.load();
     // A seek back to 500 ms and playback to the end again.
     events->clear();
     bool seeked = player->seekTo(500) == OK && events->wait(MEDIA_SEEK_COMPLETE, 10);
@@ -593,12 +615,15 @@ int play(const char* path) {
     player->getCurrentPosition(&afterSeek);
     const bool replayed = seeked && player->start() == OK && events->wait(MEDIA_PLAYBACK_COMPLETE, 15);
     player->stop();
-    player->reset();
+    player->reset();   // releases the decoders: their renderers have shown what they were given
     player->disconnect();
+    const uint64_t allPictures = gPosted.load();
     std::printf("play=%s err=%d duration_ms=%d video=%dx%d prepared_events=%s completed=%d played_ms=%lld position_ms=%d "
-                "events=%s audio_frames=%llu audio_sha256=%s seek=%d position_after_seek_ms=%d replayed=%d\n",
+                "events=%s audio_frames=%llu audio_sha256=%s pictures=%llu seek=%d position_after_seek_ms=%d replayed=%d "
+                "pictures_after_seek=%llu\n",
                 path, err, duration, width, height, prepared.c_str(), completed ? 1 : 0, playedMs, position, played.c_str(),
-                static_cast<unsigned long long>(frames), sound.c_str(), seeked ? 1 : 0, afterSeek, replayed ? 1 : 0);
+                static_cast<unsigned long long>(frames), sound.c_str(), static_cast<unsigned long long>(pictures), seeked ? 1 : 0,
+                afterSeek, replayed ? 1 : 0, static_cast<unsigned long long>(allPictures - pictures));
     return err == OK && completed ? 0 : 1;
 }
 }  // namespace
