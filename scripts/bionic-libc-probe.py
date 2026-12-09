@@ -91,6 +91,10 @@ def run(a):
                                   stdin=subprocess.DEVNULL,capture_output=True,timeout=900)
                 rt=subprocess.run([str(root/'elf-libc-probe.exe'),str(data/'libfixturetls.so'),directory,'fixture_tls_text'],cwd=runtime,env=env,
                                   stdin=subprocess.DEVNULL,capture_output=True,timeout=300)
+                # The process exits while the native-gaps suite still runs on another thread
+                # (sockets, channels and locks open): the exit must be clean.
+                rx=subprocess.run([str(root/'elf-libc-probe.exe'),str(data/'libfixturesys.so'),directory,'exit-midway:fixture_sys_text'],cwd=runtime,env=env,
+                                  stdin=subprocess.DEVNULL,capture_output=True,timeout=300)
             finally:
                 if heap:page_heap('elf-libc-probe.exe',False)
             sys_stdout=rs.stdout.decode('utf-8',errors='replace');sys_stderr=rs.stderr.decode('utf-8',errors='replace')
@@ -117,19 +121,21 @@ def run(a):
                  'tls_exit':rt.returncode,'tls_result':(rt.stdout.decode('utf-8',errors='replace').splitlines() or [''])[0],
                  'tls_loaded':[l for l in rt.stderr.decode('utf-8',errors='replace').splitlines() if l.startswith('ANDRODOS_APP_NATIVE loaded libfixturetls.so ')],
                  'tls_second_thread_identical':'PROBE second thread result identical' in rt.stderr.decode('utf-8',errors='replace'),
-                 'tls_stderr_tail':rt.stderr.decode('utf-8',errors='replace')[-3000:]}
+                 'tls_stderr_tail':rt.stderr.decode('utf-8',errors='replace')[-3000:],
+                 'exit_midway':{'exit':rx.returncode,'reached':'PROBE exit midway' in rx.stderr.decode('utf-8',errors='replace'),'stderr_tail':rx.stderr.decode('utf-8',errors='replace')[-1500:]}}
             row['passed']=bool(r.returncode==0 and row['result_equal'] and row['second_thread_identical'] and len(libc)==1 and ' fs_unrewritten=0 ' in libc[0]
                            and ' syscall_traps=0 ' in libc[0] and ' stubbed=0' in libc[0] and not row['fs_restores']
                            and row['selection']==['ANDRODOS_BIONIC_LIBC=original reason=requested']
                            and rs.returncode==0 and row['sys_result_equal'] and row['sys_second_thread_identical'] and not row['sys_fs_restores']
                            and row['sys_loaded'] and all(' fs_unrewritten=0 ' in l and ' stubbed=0' in l for l in row['sys_loaded'])
-                           and rt.returncode==0 and row['tls_result']=='RESULT '+info['tls_expected'] and row['tls_second_thread_identical'] and row['tls_loaded'])
+                           and rt.returncode==0 and row['tls_result']=='RESULT '+info['tls_expected'] and row['tls_second_thread_identical'] and row['tls_loaded']
+                           and rx.returncode==0 and row['exit_midway']['reached'])
             report['runs'].append(row);shutil.rmtree(root,ignore_errors=True)
             # A failed normal run is repeated with every system call traced (diagnostics only).
             if label=='normal' and not row['passed']:runs.append(('trace',False,True,'/data/files'))
         report['asan']=info['asan']
         report['passed']=all(r['passed'] for r in report['runs'])
-        require(report['passed'],'Probe failed: '+json.dumps([{k:r[k] for k in ('run','exit','result','second_thread_identical','fs_restores','stderr_tail','sys_exit','sys_result','sys_stderr_tail','tls_exit','tls_result','tls_stderr_tail')} for r in report['runs'] if not r['passed']])[:8000])
+        require(report['passed'],'Probe failed: '+json.dumps([{k:r[k] for k in ('run','exit','result','second_thread_identical','fs_restores','stderr_tail','sys_exit','sys_result','sys_stderr_tail','tls_exit','tls_result','tls_stderr_tail','exit_midway')} for r in report['runs'] if not r['passed']])[:8000])
     finally:(out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
     print(json.dumps([{k:r[k] for k in ('run','passed','result','sys_result','tls_result')} for r in report['runs']]))
 

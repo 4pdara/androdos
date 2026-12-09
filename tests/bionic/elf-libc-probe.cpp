@@ -50,10 +50,23 @@ int wmain(int argc,wchar_t** argv) {
     using Suite=char* (__attribute__((sysv_abi))*)(const char*,char**);
     char symbol[128]="fixture_libc_text";
     if(argc==4 && !WideCharToMultiByte(CP_UTF8,0,argv[3],-1,symbol,sizeof symbol,nullptr,nullptr))return 1;
+    // "exit-midway:SYMBOL": the suite runs on another thread and the process exits (CRT exit,
+    // static destructors) while it is still in native code, as an app closed while its
+    // native work runs: the exit must be clean (status 0).
+    const bool exit_midway=std::strncmp(symbol,"exit-midway:",12)==0;
+    if(exit_midway)std::memmove(symbol,symbol+12,std::strlen(symbol+12)+1);
     auto suite=reinterpret_cast<Suite>(AndroDosAppElfSymbol(library,symbol));
     if(!suite){std::fprintf(stderr,"PROBE %s not found\n",symbol);return 1;}
     char directory[1024];
     if(!WideCharToMultiByte(CP_UTF8,0,argv[2],-1,directory,sizeof directory,nullptr,nullptr))return 1;
+    if(exit_midway) {
+        struct Midway {Suite suite;const char* dir;} m{suite,directory};
+        HANDLE t=CreateThread(nullptr,0,[](void* p)->DWORD{AndroDosAppElfEnterThread();auto* r=static_cast<Midway*>(p);char* result=nullptr;r->suite(r->dir,&result);return 0;},&m,0,nullptr);
+        if(!t)return 1;
+        Sleep(3000);
+        std::fprintf(stderr,"PROBE exit midway\n");std::fflush(stderr);
+        std::exit(0);
+    }
     // A second thread runs it as well, as a Java thread would (attached on entry).
     struct Run {Suite suite;const char* dir;char* result=nullptr;char* full=nullptr;} second{suite,directory};
     char* result=nullptr;char* full=suite(directory,&result);
