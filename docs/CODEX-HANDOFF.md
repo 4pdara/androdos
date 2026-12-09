@@ -1,6 +1,6 @@
 # AndroDos — handoff to Codex
 
-## Owner PC GPU run fixes — 8 December 2026 (draft for merge)
+## Owner PC GPU run fixes — 8 December 2026 (merged at 697650d, fast forward; the reviewer read both hosts' owner-script, framework and real-app reports of run 48216612179 and the compiler run 48216615175 at e6dcbd8)
 
 Branch `ccr-c55602af-jrd5ji-ownergpu` (from `ccr-c55602af-jrd5ji`, with main
 at c4ba993 merged). The owner ran `owner-gpu-auto.ps1` from the bundle of run
