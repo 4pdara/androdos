@@ -1,0 +1,369 @@
+{
+ "date": "2026-12-08",
+ "branch": "ccr-c55602af-jrd5ji-ownergpu",
+ "code_commit": "e6dcbd8",
+ "main_merged": "ad3d86d",
+ "purpose": "Fixes for the owner PC GPU run on an Intel Iris Xe (Windows 11 Pro 10.0.26300, i7-1260P, VEN_8086&DEV_46A6, driver 31.0.101.4255, Windows PowerShell 5.1; bundle of run 48133433324): the owner script never found its window; no hardware display opened (EGL_PLATFORM_ANGLE_DEVICE_TYPE_HARDWARE_ANGLE written 0x322A, ANGLE value 0x320A); apps saw host paths with the Windows user name; an implicit null check reported as a native fault.",
+ "runs": {
+  "art-dex-windows": {
+   "id": 48216612179,
+   "commit": "e6dcbd8",
+   "conclusion": "success",
+   "all_nine_probes": true,
+   "owner_bundle_artifact": "androdos-owner-test-bundle (assembled on windows-2022 and run on both hosts before upload)"
+  },
+  "art-compiler-windows": {
+   "id": 48216615175,
+   "commit": "e6dcbd8",
+   "conclusion": "success"
+  }
+ },
+ "earlier_runs": [
+  {
+   "id": 48170417502,
+   "commit": "94701a4",
+   "result": "failure: SQLite guest VFS replaced the Windows VFS pAppData (sqlite3BtreeOpen fault in the window host run); real apps and guest paths passed"
+  },
+  {
+   "id": 48182949658,
+   "commit": "5e92afb",
+   "result": "failure: one WARP real-app run per host (heap corruption c0000374 in Skia flush on HWUI RenderThread; pure virtual call), the intermittent crash also seen on media2 run 48160656630 and webview2 run 48128340945"
+  },
+  {
+   "id": 48190217096,
+   "commit": "7aa1bf4",
+   "result": "failure only in the owner-script step: both scripts carried two UTF-8 byte-order marks"
+  },
+  {
+   "id": 48203439243,
+   "commit": "8fb167b",
+   "result": "failure only in the owner-script step: Get-FileHash not found by powershell.exe started from CI PowerShell 7; -Diagnose passed"
+  },
+  {
+   "id": 48210081069,
+   "commit": "f8a2f7b",
+   "result": "failure only in the owner-script step: the test app aborted (asprintf) without ANDRODOS_BIONIC_LIBC=original; Markor runs passed"
+  }
+ ],
+ "hosts": {
+  "windows-2022": {
+   "windows_powershell": "5.1.20348.5773",
+   "owner_gpu_auto_runs": [
+    {
+     "app": "com.androdos.resourcefixture",
+     "mode": "auto",
+     "libc": "original",
+     "exit": 0,
+     "ended_by_itself": true,
+     "window_found": true,
+     "window_seconds": 2.6,
+     "close_sent": true,
+     "frame_stats": "ANDRODOS_FRAME_STATS software=175 hwui=0 renderer=software presenter=gdi software_ms=avg=0.44,p50=0.35,p95=0.91,max=3.46,n=175 hwui_ms=none",
+     "cpu_user_ms": 640,
+     "peak_working_set_bytes": 679395328
+    },
+    {
+     "app": "com.androdos.resourcefixture",
+     "mode": "cpu",
+     "libc": "original",
+     "exit": 0,
+     "ended_by_itself": true,
+     "window_found": true,
+     "window_seconds": 2.5,
+     "close_sent": true,
+     "frame_stats": "ANDRODOS_FRAME_STATS software=178 hwui=0 renderer=software presenter=gdi software_ms=avg=0.43,p50=0.34,p95=0.91,max=3.23,n=178 hwui_ms=none",
+     "cpu_user_ms": 765,
+     "peak_working_set_bytes": 678518784
+    },
+    {
+     "app": "net.gsantner.markor",
+     "mode": "auto",
+     "libc": "subset",
+     "exit": 0,
+     "ended_by_itself": true,
+     "window_found": true,
+     "window_seconds": 2.6,
+     "close_sent": true,
+     "frame_stats": "ANDRODOS_FRAME_STATS software=25 hwui=0 renderer=software presenter=gdi software_ms=avg=0.64,p50=0.32,p95=1.22,max=5.52,n=25 hwui_ms=none",
+     "cpu_user_ms": 515,
+     "peak_working_set_bytes": 275386368
+    },
+    {
+     "app": "net.gsantner.markor",
+     "mode": "cpu",
+     "libc": "subset",
+     "exit": 0,
+     "ended_by_itself": true,
+     "window_found": true,
+     "window_seconds": 2.6,
+     "close_sent": true,
+     "frame_stats": "ANDRODOS_FRAME_STATS software=26 hwui=0 renderer=software presenter=gdi software_ms=avg=0.62,p50=0.37,p95=1.97,max=4.69,n=26 hwui_ms=none",
+     "cpu_user_ms": 515,
+     "peak_working_set_bytes": 274243584
+    }
+   ],
+   "owner_reboot_test": {
+    "restarted": false,
+    "before_window": true,
+    "after_window": true,
+    "clicks_saved_before": "clicks=1",
+    "clicks_after_restart": "clicks=1",
+    "clicks_saved_after": "clicks=2"
+   },
+   "gpu_diagnose_attempts": {
+    "outside": [
+     {
+      "attempt": "luid-basic-render",
+      "result": "ok",
+      "adapter": "Microsoft Basic Render Driver",
+      "luid_match": true,
+      "context": "ok"
+     },
+     {
+      "attempt": "default-hardware",
+      "result": "ok",
+      "adapter": "Microsoft Basic Render Driver",
+      "luid_match": null,
+      "context": "ok"
+     },
+     {
+      "attempt": "warp",
+      "result": "ok",
+      "adapter": "Microsoft Basic Render Driver",
+      "luid_match": null,
+      "context": "ok"
+     }
+    ],
+    "inside": [
+     {
+      "attempt": "luid-basic-render",
+      "result": "ok",
+      "adapter": "Microsoft Basic Render Driver",
+      "luid_match": true,
+      "context": "ok"
+     },
+     {
+      "attempt": "default-hardware",
+      "result": "ok",
+      "adapter": "Microsoft Basic Render Driver",
+      "luid_match": null,
+      "context": "ok"
+     },
+     {
+      "attempt": "warp",
+      "result": "ok",
+      "adapter": "Microsoft Basic Render Driver",
+      "luid_match": null,
+      "context": "ok"
+     }
+    ]
+   },
+   "private_strings_checked": 30,
+   "private_strings_found": {},
+   "real_apps_passed": true,
+   "real_app_runs_with_guest_paths": 14,
+   "real_app_runs": 14,
+   "framework_gate_passed": true,
+   "angle_attribute_values": {
+    "kAnglePlatform": {
+     "ours": "0x3202",
+     "angle": "0x3202"
+    },
+    "kAnglePlatformType": {
+     "ours": "0x3203",
+     "angle": "0x3203"
+    },
+    "kAnglePlatformTypeD3D11": {
+     "ours": "0x3208",
+     "angle": "0x3208"
+    },
+    "kAngleDeviceType": {
+     "ours": "0x3209",
+     "angle": "0x3209"
+    },
+    "kAngleDeviceTypeHardware": {
+     "ours": "0x320a",
+     "angle": "0x320a"
+    },
+    "kAngleDeviceTypeWarp": {
+     "ours": "0x320b",
+     "angle": "0x320b"
+    },
+    "kAngleLuidHigh": {
+     "ours": "0x34a0",
+     "angle": "0x34a0"
+    },
+    "kAngleLuidLow": {
+     "ours": "0x34a1",
+     "angle": "0x34a1"
+    }
+   },
+   "luid_candidate": {
+    "selection": "ANDRODOS_GPU_SELECT=cpu reason=luid-candidate-checked test=luid-candidate skipped=[Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:deny-list-microsoft-software-or-virtual; Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software] adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xc100 (test candidate)",
+    "display": [
+     "ANDRODOS_GPU_DISPLAY=attempt=luid luid=0x00000000:0x00006441 luid_match=1"
+    ]
+   }
+  },
+  "windows-2025": {
+   "windows_powershell": "5.1.26100.33822",
+   "owner_gpu_auto_runs": [
+    {
+     "app": "com.androdos.resourcefixture",
+     "mode": "auto",
+     "libc": "original",
+     "exit": 0,
+     "ended_by_itself": true,
+     "window_found": true,
+     "window_seconds": 2.7,
+     "close_sent": true,
+     "frame_stats": "ANDRODOS_FRAME_STATS software=169 hwui=0 renderer=software presenter=gdi software_ms=avg=0.31,p50=0.24,p95=0.74,max=2.62,n=169 hwui_ms=none",
+     "cpu_user_ms": 750,
+     "peak_working_set_bytes": 683524096
+    },
+    {
+     "app": "com.androdos.resourcefixture",
+     "mode": "cpu",
+     "libc": "original",
+     "exit": 0,
+     "ended_by_itself": true,
+     "window_found": true,
+     "window_seconds": 2.6,
+     "close_sent": true,
+     "frame_stats": "ANDRODOS_FRAME_STATS software=160 hwui=0 renderer=software presenter=gdi software_ms=avg=1.34,p50=0.24,p95=0.77,max=165.49,n=160 hwui_ms=none",
+     "cpu_user_ms": 578,
+     "peak_working_set_bytes": 680861696
+    },
+    {
+     "app": "net.gsantner.markor",
+     "mode": "auto",
+     "libc": "subset",
+     "exit": 0,
+     "ended_by_itself": true,
+     "window_found": true,
+     "window_seconds": 3,
+     "close_sent": true,
+     "frame_stats": "ANDRODOS_FRAME_STATS software=20 hwui=0 renderer=software presenter=gdi software_ms=avg=0.53,p50=0.34,p95=1.14,max=2.54,n=20 hwui_ms=none",
+     "cpu_user_ms": 453,
+     "peak_working_set_bytes": 278589440
+    },
+    {
+     "app": "net.gsantner.markor",
+     "mode": "cpu",
+     "libc": "subset",
+     "exit": 0,
+     "ended_by_itself": true,
+     "window_found": true,
+     "window_seconds": 2.5,
+     "close_sent": true,
+     "frame_stats": "ANDRODOS_FRAME_STATS software=19 hwui=0 renderer=software presenter=gdi software_ms=avg=0.52,p50=0.34,p95=1.13,max=2.71,n=19 hwui_ms=none",
+     "cpu_user_ms": 359,
+     "peak_working_set_bytes": 275169280
+    }
+   ],
+   "owner_reboot_test": {
+    "restarted": false,
+    "before_window": true,
+    "after_window": true,
+    "clicks_saved_before": "clicks=1",
+    "clicks_after_restart": "clicks=1",
+    "clicks_saved_after": "clicks=2"
+   },
+   "gpu_diagnose_attempts": {
+    "outside": [
+     {
+      "attempt": "luid-basic-render",
+      "result": "ok",
+      "adapter": "Microsoft Basic Render Driver",
+      "luid_match": true,
+      "context": "ok"
+     },
+     {
+      "attempt": "default-hardware",
+      "result": "ok",
+      "adapter": "Microsoft Basic Render Driver",
+      "luid_match": null,
+      "context": "ok"
+     },
+     {
+      "attempt": "warp",
+      "result": "ok",
+      "adapter": "Microsoft Basic Render Driver",
+      "luid_match": null,
+      "context": "ok"
+     }
+    ],
+    "inside": [
+     {
+      "attempt": "luid-basic-render",
+      "result": "ok",
+      "adapter": "Microsoft Basic Render Driver",
+      "luid_match": true,
+      "context": "ok"
+     },
+     {
+      "attempt": "default-hardware",
+      "result": "ok",
+      "adapter": "Microsoft Basic Render Driver",
+      "luid_match": null,
+      "context": "ok"
+     },
+     {
+      "attempt": "warp",
+      "result": "ok",
+      "adapter": "Microsoft Basic Render Driver",
+      "luid_match": null,
+      "context": "ok"
+     }
+    ]
+   },
+   "private_strings_checked": 30,
+   "private_strings_found": {},
+   "real_apps_passed": true,
+   "real_app_runs_with_guest_paths": 14,
+   "real_app_runs": 14,
+   "framework_gate_passed": true,
+   "angle_attribute_values": {
+    "kAnglePlatform": {
+     "ours": "0x3202",
+     "angle": "0x3202"
+    },
+    "kAnglePlatformType": {
+     "ours": "0x3203",
+     "angle": "0x3203"
+    },
+    "kAnglePlatformTypeD3D11": {
+     "ours": "0x3208",
+     "angle": "0x3208"
+    },
+    "kAngleDeviceType": {
+     "ours": "0x3209",
+     "angle": "0x3209"
+    },
+    "kAngleDeviceTypeHardware": {
+     "ours": "0x320a",
+     "angle": "0x320a"
+    },
+    "kAngleDeviceTypeWarp": {
+     "ours": "0x320b",
+     "angle": "0x320b"
+    },
+    "kAngleLuidHigh": {
+     "ours": "0x34a0",
+     "angle": "0x34a0"
+    },
+    "kAngleLuidLow": {
+     "ours": "0x34a1",
+     "angle": "0x34a1"
+    }
+   },
+   "luid_candidate": {
+    "selection": "ANDRODOS_GPU_SELECT=cpu reason=luid-candidate-checked test=luid-candidate skipped=[Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:deny-list-microsoft-software-or-virtual; Microsoft Basic Render Driver|vendor=0x1414|device=0x008c:software] adapter=Microsoft Basic Render Driver|vendor=0x1414|device=0x008c|feature_level=0xc100 (test candidate)",
+    "display": [
+     "ANDRODOS_GPU_DISPLAY=attempt=luid luid=0x00000000:0x00006969 luid_match=1"
+    ]
+   }
+  }
+ },
+ "owner_next": "Download androdos-owner-test-bundle from run 48216612179; run owner-gpu-auto.ps1 -Diagnose, then owner-gpu-auto.ps1; send owner-gpu-diagnose.json and owner-gpu-report.json."
+}

@@ -524,6 +524,17 @@ driver 31.0.101.4255), Windows PowerShell 5.1. Two defects showed:
    engine's proof fields; the reboot script's two phases must carry the count
    over (only the restart itself cannot happen in CI); nothing the owner
    sends may hold the user name, the computer name or a profile path.
+   Running them in CI found three more defects: both scripts carried two
+   UTF-8 byte-order marks (Windows PowerShell 5.1 read the second as a
+   command, so `param()` no longer bound; `make-owner-bundle.py` now refuses
+   a second mark), `Get-FileHash` (a script function of Windows PowerShell's
+   Utility module) is not found when `powershell.exe` starts from a
+   PowerShell 7 console (the scripts hash with .NET), and the test app
+   aborts at start over the engine's own libc subset (its C library suite
+   calls `asprintf`; the scripts run it with `ANDRODOS_BIONIC_LIBC=original`,
+   as CI qualifies it, and Markor with the subset, as CI runs real apps).
+   Run 48216612179 (2022 and 2025): every run found its window in about
+   2.5 s and ended by itself with exit 0.
 2. **No hardware display ever opened.** The log said
    `ANDRODOS_GPU_SELECT=cpu reason=egl-initialize-failed` for the Iris Xe
    (feature level 11_1) with no `ANDRODOS_GPU_INITIALIZE_ERROR` line: the
@@ -581,7 +592,9 @@ What else changed:
   `d3dcompiler_47.dll` (System32), which ANGLE loads only on first shader
   compile, is loaded up front so that its failure is named.
 - **Owner diagnosis** (`AndroDos.Engine.exe gpu-diagnose RUNTIME`,
-  `owner-gpu-auto.ps1 -Diagnose`, also embedded in the GPU report): one JSON
+  `owner-gpu-auto.ps1 -Diagnose`, also embedded in the GPU report; in CI the
+  LUID, default-hardware and WARP requests all open inside and outside the
+  AppContainer, the LUID one on the adapter it names): one JSON
   object with, outside (the engine's process) and inside (a disposable
   AppContainer over read-only copies of the engine and ANGLE): every DXGI
   adapter (name, PCI ids, software/remote, LUID) with its D3D11 device

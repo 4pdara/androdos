@@ -6,14 +6,22 @@ Branch `ccr-c55602af-jrd5ji-ownergpu` (from `ccr-c55602af-jrd5ji`, with main
 at c4ba993 merged). The owner ran `owner-gpu-auto.ps1` from the bundle of run
 48133433324 on an i7-1260P with one Intel Iris Xe (`VEN_8086&DEV_46A6`,
 driver 31.0.101.4255), Windows 11 Pro 10.0.26300, Windows PowerShell 5.1.
-Evidence: `docs/validation/windows-owner-gpu-fixes-2026-12-08.json`.
+Evidence: `docs/validation/windows-owner-gpu-fixes-2026-12-08.json`; full
+gate run 48216612179 and compiler run 48216615175 at e6dcbd8, green on
+windows-2022 and windows-2025.
 - **Window never found.** `FindWindow(class, $null)` got `""` as the title
   from PowerShell. The owner scripts now enumerate `AndroDosWindow` windows of
   the engine's own process tree, and run in CI on both hosts from the
   assembled bundle (Windows PowerShell 5.1, `-ExecutionPolicy Bypass -File`,
   `scripts/owner/owner-scripts-ci.py`): window found, ended by itself, exit 0,
   frame statistics and proof in every run; the reboot script's two phases
-  (`-AutoClick`); no private data in anything the owner sends.
+  (`-AutoClick`); no private data in anything the owner sends. Running them
+  in CI found three more defects the owner would have hit: both scripts
+  carried two UTF-8 byte-order marks (Windows PowerShell read the second as a
+  command; the bundle builder now refuses it), Get-FileHash is not found when
+  powershell.exe starts from a PowerShell 7 console (the scripts hash with
+  .NET), and the test app aborts over the engine's own libc subset (the
+  scripts run it over the original libc.so, as CI qualifies it).
 - **No hardware display ever opened** (art/framework/GPU-HOST.md "Owner PC
   run on Intel Iris Xe"): `EGL_PLATFORM_ANGLE_DEVICE_TYPE_HARDWARE_ANGLE` was
   written `0x322A`; ANGLE (validationEGL.cpp) rejects it, the value is
@@ -41,9 +49,14 @@ Evidence: `docs/validation/windows-owner-gpu-fixes-2026-12-08.json`.
   any module) are now one line, `ANDRODOS_IMPLICIT_NULL_CHECK`; every other
   fault keeps the full report, and an unhandled one still reaches
   `ANDRODOS_ENGINE_FAULT`.
-- Next for the owner: download `androdos-owner-test-bundle` from the green
-  run, run `owner-gpu-auto.ps1 -Diagnose`, then `owner-gpu-auto.ps1`, and
-  send both JSON files.
+- The intermittent WARP crash (heap corruption `c0000374` in Skia's flush
+  on HWUI's RenderThread) hit one real-app GPU run per host in run
+  48182949658; it is the crash also seen without these changes (media2
+  48160656630, webview2 48128340945). ANGLE's debug callback is now enabled
+  only for the self-check's display (it never fired in those runs).
+- Next for the owner: download `androdos-owner-test-bundle` from run
+  48216612179, run `owner-gpu-auto.ps1 -Diagnose`, then `owner-gpu-auto.ps1`,
+  and send both JSON files.
 
 ## Owner decision — 5 December 2026: two tracks in parallel
 
