@@ -2173,13 +2173,9 @@ int64_t proc_link(const std::string& name,std::string& target) {
     case Kind::device:target=f.guest;return 1;
     case Kind::file:break;
     }
-    std::vector<wchar_t> final_name(32768);
-    const DWORD length=GetFinalPathNameByHandleW(f.handle,final_name.data(),static_cast<DWORD>(final_name.size()),FILE_NAME_NORMALIZED|VOLUME_NAME_DOS);
-    if(!length || length>=final_name.size())return -kENOENT;
-    std::wstring host(final_name.data(),length);
-    if(host.rfind(L"\\\\?\\",0)==0)host.erase(0,4);
     // Only a guest name: a file outside the guest file system has none to give.
-    if(!adr_system_mount::restore(host))return -kENOENT;
+    std::wstring host;
+    if(!adr_system_mount::restore_handle(f.handle,host))return -kENOENT;
     const int bytes=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,host.data(),static_cast<int>(host.size()),nullptr,0,nullptr,nullptr);
     if(bytes<=0)return -kENOENT;
     target.assign(static_cast<size_t>(bytes),'\0');

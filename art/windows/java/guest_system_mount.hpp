@@ -16,6 +16,16 @@ namespace adr_system_mount {
 inline void upper_drive(std::wstring& path) {
     if(path.size()>1 && path[1]==L':' && path[0]>=L'a' && path[0]<=L'z')path[0]=static_cast<wchar_t>(path[0]-32);
 }
+// A handle's final name in one namespace (VOLUME_NAME_NT or VOLUME_NAME_NONE:
+// an AppContainer process may not ask for the DOS drive name).
+inline bool final_name(HANDLE handle,DWORD volume,std::wstring& result) {
+    const auto size=GetFinalPathNameByHandleW(handle,nullptr,0,FILE_NAME_NORMALIZED|volume);
+    if(!size)return false;
+    std::vector<wchar_t> name(size+1);
+    const auto length=GetFinalPathNameByHandleW(handle,name.data(),static_cast<DWORD>(name.size()),FILE_NAME_NORMALIZED|volume);
+    if(!length || length>=name.size())return false;
+    result.assign(name.data(),length);return true;
+}
 // The long, canonical name of an existing directory (as GetFinalPathNameByHandle
 // gives it, with `drive`), or empty.
 inline std::wstring canonical_directory(const std::wstring& directory,const std::wstring& drive) {
@@ -49,6 +59,9 @@ struct Root {
     std::wstring canonical_data;
     // Every mount over the root, by guest name.
     std::vector<adr_system_path::Mount> mounts;
+    // The NT name of the runtime directory's volume (\Device\HarddiskVolumeN),
+    // to name an open handle with this drive letter (restore_handle).
+    std::wstring volume_nt;
     Root() {
         const DWORD count=GetCurrentDirectoryW(0,nullptr);
         if(!count){error=GetLastError();return;}
@@ -65,6 +78,16 @@ struct Root {
         canonical_root=canonical_directory(L".",drive);
         if(canonical_root.empty()){error=GetLastError()?GetLastError():ERROR_PATH_NOT_FOUND;return;}
         canonical_disk=canonical_root+(canonical_root.back()==L'\\'?L"":L"\\")+L"system";
+        {
+            HANDLE handle=CreateFileW(L".",FILE_READ_ATTRIBUTES,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
+                nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS,nullptr);
+            std::wstring nt,none;
+            if(handle!=INVALID_HANDLE_VALUE) {
+                if(final_name(handle,VOLUME_NAME_NT,nt) && final_name(handle,VOLUME_NAME_NONE,none) && !none.empty() &&
+                   nt.size()>none.size() && nt.compare(nt.size()-none.size(),none.size(),none)==0)volume_nt=nt.substr(0,nt.size()-none.size());
+                CloseHandle(handle);
+            }
+        }
         wchar_t value[1024];
         const auto chars=GetEnvironmentVariableW(L"ANDROID_DATA",value,1024);
         if(chars && chars<1024) {
@@ -152,6 +175,19 @@ inline bool restore(std::wstring& canonical_disk_path) {
     }
     if(!resolved)return false;
     canonical_disk_path=std::move(*resolved);return true;
+}
+// The guest name of an open file or directory: its final name on the runtime
+// directory's volume, from the NT and volume-relative names (VOLUME_NAME_DOS is
+// refused inside an AppContainer), then as the guest names it (restore). False
+// for another volume or a file outside the guest file system.
+inline bool restore_handle(HANDLE file,std::wstring& guest) {
+    const auto& mount=root();if(mount.error || mount.volume_nt.empty())return false;
+    std::wstring nt,none;
+    if(!final_name(file,VOLUME_NAME_NT,nt) || !final_name(file,VOLUME_NAME_NONE,none))return false;
+    if(none.empty() || none[0]!=L'\\' || nt!=mount.volume_nt+none)return false;
+    std::wstring host=mount.drive+none;
+    if(!restore(host))return false;
+    guest=std::move(host);return true;
 }
 inline DWORD font_filename(std::string_view input,std::string& output) {
     if(input.empty() || input.size()>32767 || input.find('\0')!=input.npos)return ERROR_INVALID_NAME;

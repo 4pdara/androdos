@@ -41,6 +41,18 @@ bool CanonicalPath(const std::string& path,std::string* result) {
         OwnedHandle handle{CreateFileW(name.c_str(),FILE_READ_ATTRIBUTES,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
                                       nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS,nullptr)};
         if(handle.value==INVALID_HANDLE_VALUE){errno=GetLastError()==ERROR_FILE_NOT_FOUND ? ENOENT : EACCES;return false;}
+        // Inside the app's AppContainer the DOS drive name of a handle is refused
+        // (VOLUME_NAME_DOS: access denied): the guest name comes from the NT and
+        // volume-relative names on the runtime directory's volume.
+        if(app_container()) {
+            std::wstring guest;
+            if(!adr_system_mount::restore_handle(handle.value,guest)){errno=ENOENT;return false;}
+            const int size=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,guest.data(),static_cast<int>(guest.size()),nullptr,0,nullptr,nullptr);
+            if(size<=0){errno=EINVAL;return false;}
+            std::string text(static_cast<size_t>(size),'\0');
+            WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,guest.data(),static_cast<int>(guest.size()),text.data(),size,nullptr,nullptr);
+            *result=std::move(text);return true;
+        }
         std::vector<wchar_t> final_path(32768);
         const auto length=GetFinalPathNameByHandleW(handle.value,final_path.data(),static_cast<DWORD>(final_path.size()),
                                                   FILE_NAME_NORMALIZED|VOLUME_NAME_DOS);

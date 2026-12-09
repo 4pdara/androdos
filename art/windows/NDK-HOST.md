@@ -302,10 +302,17 @@ window, a RIP-relative or branch instruction to move) would become `ud2`
 (`syscall_traps`, required 0), never a jump into the NT kernel with a Linux
 number. Results are `-errno` in rax, as from the kernel.
 
-Implemented over Windows, inside the app process, with the same guest mounts
-as libcore and the subset (`guest_system_mount.hpp`: `/system`, `/data`,
-`/storage/emulated/0`; 8.3 names and CanonicalPath are not involved: the
-mounts translate guest names, Windows ACLs decide): an owned descriptor table
+Implemented over Windows, inside the app process, in the same guest file
+system as libcore and the subset (`guest_system_mount.hpp`: the runtime
+directory as `/`, with `/system`, `/data`, `/storage/emulated/0` and the
+i18n/tzdata modules mounted over it; a name relative to the working
+directory `/`, an 8.3 short name or `..` never reaches another host
+directory, Windows ACLs decide inside; draft for merge, 9 December:
+`readlink` of `/proc/self/fd/N` gives the open file's guest path, pipes,
+sockets and anonymous inodes as Linux names them, and `/proc/self/cwd` and
+`root` are `/`, so the original libc.so's `realpath` works; the libc's
+`environ` is the app's Android environment, `guest_environment.hpp`, never
+the Windows process block): an owned descriptor table
 with Linux numbering (lowest free number, standard streams 0-2, no Windows
 handle exposed); anonymous memory as reservations committed on demand,
 top-down (the low 4 GiB stay ART's), with `MAP_FIXED` inside its own
@@ -585,8 +592,10 @@ AndroDos loader and glue do when the first library needs libc.so: load the
 glue as `ld-android.so` and call `androdos_bionic_init` with the host table
 (memory, the thread pointer slot, dlopen and friends, progname
 `/system/bin/app_process64` so libc does not start GWP-ASan, as for an app
-process before the zygote decides, an environment of `ANDROID_DATA`,
-`ANDROID_ROOT`, `PATH`, 16 random bytes); it fills `libc_shared_globals`
+process before the zygote decides, the app's environment: an Android 16
+app process's, the same table Java's `System.getenv` reads, from
+`guest_environment.cpp` (draft for merge, 9 December; it held only
+`ANDROID_DATA`, `ANDROID_ROOT` and a short `PATH` before), 16 random bytes); it fills `libc_shared_globals`
 (auxv: AT_PAGESZ, AT_RANDOM, AT_SECURE 0, AT_UID/GID 10000, AT_PLATFORM,
 AT_EXECFN, no AT_SYSINFO_EHDR so time calls are system calls; the static TLS
 layout: bionic_tcb then bionic_tls). Each thread that enters ELF code without

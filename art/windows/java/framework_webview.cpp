@@ -227,6 +227,33 @@ JNINativeMethod loader_methods[]={
 };
 
 // ----------------------------------------------------- provider natives
+// The engine's decision on WebView2 for this process (ANDRODOS_WEBVIEW_RUNTIME
+// in the Windows environment: "ok|<version>|<folder>" or
+// "unavailable|<reason>|<version>"), empty when there is none.
+std::wstring admitted_runtime() {
+    const DWORD size=GetEnvironmentVariableW(L"ANDRODOS_WEBVIEW_RUNTIME",nullptr,0);
+    if(!size || size>32768)return {};
+    std::wstring value(size,L'\0');
+    const DWORD length=GetEnvironmentVariableW(L"ANDRODOS_WEBVIEW_RUNTIME",value.data(),size);
+    if(!length || length>=size)return {};
+    value.resize(length);return value;
+}
+// static String HostWebViewRuntime.admitted(): the decision as the provider
+// reads it, without the runtime's folder, a host path that stays here
+// (native_start starts WebView2 from it). The app's environment never holds
+// it (art/windows/java/guest_environment.hpp).
+jstring webview_admitted(JNIEnv* env,jclass) {
+    std::wstring value=admitted_runtime();
+    if(value.empty())return nullptr;
+    if(value.rfind(L"ok|",0)==0) {
+        const size_t bar=value.find(L'|',3);
+        value=value.substr(0,bar==std::wstring::npos?value.size():bar)+L"|";
+    }
+    return java_string(env,value.c_str());
+}
+JNINativeMethod runtime_methods[]={
+    MAKE_JNI_NATIVE_METHOD("admitted","()Ljava/lang/String;",webview_admitted),
+};
 // The engine's answer to the job request (ANDRODOS_WEBVIEW_JOB=request,granted:
 // two event handles it gave this process).
 bool request_job(DWORD& waited_ms) {
@@ -274,7 +301,13 @@ jint native_start(JNIEnv* env,jclass,jstring runtime,jstring user_data,jstring p
     const DWORD n=GetFullPathNameW(data.c_str(),MAX_PATH*2,full,nullptr);
     if(n>0 && n<MAX_PATH*2)data.assign(full,n);
     auto* command=simple(0,ADW_OP_INIT);
-    command->s1=wide(env,runtime);command->has1=runtime!=nullptr;
+    // The runtime's folder as the engine admitted it (never from the app).
+    (void)runtime;
+    const std::wstring admitted=admitted_runtime();
+    if(admitted.rfind(L"ok|",0)==0) {
+        const size_t bar=admitted.find(L'|',3);
+        if(bar!=std::wstring::npos){command->s1=admitted.substr(bar+1);command->has1=true;}
+    }
     command->s2=data;command->has2=true;
     command->s3=wide(env,package_and_language);command->has3=package_and_language!=nullptr;
     // Logged as the app names it (a guest path): the host path of the app's
@@ -328,7 +361,11 @@ bool AndroDosRegisterFrameworkWebView(JNIEnv* env) {
     if(env->GetJavaVM(&vm)!=JNI_OK || !vm)return false;
     auto type=env->FindClass("android/webkit/WebViewLibraryLoader");if(!type)return false;
     const bool okay=env->RegisterNatives(type,loader_methods,sizeof(loader_methods)/sizeof(loader_methods[0]))==JNI_OK;
-    env->DeleteLocalRef(type);return okay && !env->ExceptionCheck();
+    env->DeleteLocalRef(type);if(!okay || env->ExceptionCheck())return false;
+    // The admitted runtime, for the provider (host services jar).
+    auto host=env->FindClass("com/androdos/host/HostWebViewRuntime");if(!host)return false;
+    const bool registered=env->RegisterNatives(host,runtime_methods,sizeof(runtime_methods)/sizeof(runtime_methods[0]))==JNI_OK;
+    env->DeleteLocalRef(host);return registered && !env->ExceptionCheck();
 }
 
 // After the app's activities ended (run-app), before the VM goes: every

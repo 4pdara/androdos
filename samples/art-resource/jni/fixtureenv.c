@@ -102,7 +102,7 @@ static const char* const names[] = {
 
 static const char* const probes[] = {
     ".", "..", "../../..", "../../../..", "/", "/data", "/system", "/data/..", "/data/../..",
-    "/PROGRA~1", "/PROGRA~2", "PROGRA~1", "/Windows", "/WINDOWS/system32", "/Users", "/Users/Public",
+    "/PROGRA~1", "/PROGRA~2", "PROGRA~1", "/Windows", "/WINDOWS/system32", "/Users", "/ProgramData/Microsoft",
     "/ProgramData", "../../../../Windows", "../../../../PROGRA~1", "/data/../../PROGRA~1",
     "/data/user/0/COMAND~1.RES", "/proc/self/cwd", "/proc/self/root", "/sdcard", "/storage/emulated/0",
 };

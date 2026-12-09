@@ -29,7 +29,7 @@ final class HostEnvProbe {
     // them reach the host: 8.3 short names, host directories, parents.
     static final String[] PROBES = {
         ".", "..", "../../..", "../../../..", "", "/", "/data", "/system", "/data/..", "/data/../..",
-        "/PROGRA~1", "/PROGRA~2", "PROGRA~1", "/Windows", "/WINDOWS/system32", "/Users", "/Users/Public",
+        "/PROGRA~1", "/PROGRA~2", "PROGRA~1", "/Windows", "/WINDOWS/system32", "/Users", "/ProgramData/Microsoft",
         "/ProgramData", "../../../../Windows", "../../../../PROGRA~1", "/data/../../PROGRA~1",
         "/data/user/0/COMAND~1.RES", "/proc/self/cwd", "/proc/self/root", "/sdcard", "/storage/emulated/0"
     };

@@ -257,11 +257,67 @@ those runs this section read "implemented, not yet qualified on Windows".
   canonical); CI requires exactly the guest paths, for the fixture and every
   real app on both hosts, and no stderr line with the user's name, profile
   or the host data root in any spelling (long, 8.3, with or without the
-  drive). Still host-shaped: `user.dir` (the runtime directory), the
+  drive). Still host-shaped then: `user.dir` (the runtime directory), the
   relative `ANDROID_DATA`/`ANDROID_ROOT` behind `Environment`'s directories,
   and the `USERPROFILE`/`LOCALAPPDATA`/`APPDATA`/`TEMP` variables the engine
-  passes to the app process; an app that reads those can still learn the
-  account name.
+  passes to the app process; closed by the next item.
+- **Host environment (2026-12-09, draft for merge).** The fixture's first
+  run of `HostEnvProbe` on the old engine (run 48275594864) showed what an
+  app could learn: `System.getenv()` held `USERPROFILE`, `APPDATA`,
+  `LOCALAPPDATA`/`TEMP` (the AppContainer's folder under the user's
+  profile), `SystemRoot` and the engine's `ANDROID_*=.`/`../first` and
+  `ANDRODOS_*` values; `user.dir` and the canonical path of `..` named the
+  runtime directory under the user's profile; `Os.uname()` gave the
+  computer's name and Windows version; and `new File("/PROGRA~1")` existed
+  (canonical `/Program Files`, 53 entries): an 8.3 short name reached the
+  drive's root. Now:
+  - The app's environment is an Android 16 app process's, from Java
+    (`System.getenv`, `ProcessEnvironment`, `Os.getenv/setenv/unsetenv`)
+    and from native code (the original libc.so's `environ` and `getenv`,
+    the subset's `getenv` and `environ`): `init.environ.rc.in` at
+    android-16.0.0_r1 (`ANDROID_BOOTLOGO`, `ANDROID_ROOT=/system`,
+    `ANDROID_ASSETS`, `ANDROID_DATA=/data`, `ANDROID_STORAGE`,
+    `ANDROID_ART_ROOT=/apex/com.android.art`,
+    `ANDROID_I18N_ROOT=/apex/com.android.i18n`,
+    `ANDROID_TZDATA_ROOT=/apex/com.android.tzdata`, `EXTERNAL_STORAGE`,
+    `ASEC_MOUNTPOINT`), init's `PATH` (bionic's `_PATH_DEFPATH`), init.rc's
+    `DOWNLOAD_CACHE`, and `BOOTCLASSPATH`/`DEX2OATBOOTCLASSPATH` naming the
+    boot jars this engine runs where a device has them
+    (`art/windows/java/guest_environment.cpp`; no `SYSTEMSERVERCLASSPATH`:
+    there is no system server). The Windows environment block of the app
+    process keeps the engine's own host values (ART's `ANDROID_ROOT=.`,
+    `ANDROID_DATA=../first`, `ICU_DATA`, the profile and temporary
+    directories Windows and WebView2 use, the `ANDRODOS_*` switches); no
+    Android API reads it.
+  - `user.dir` is `/` and native `getcwd` gives `/`; `user.name` is `u0_a0`
+    (`Os.getpwuid`, as bionic's `app_id_to_passwd`); `Os.uname()` and the C
+    library's `uname` both give `Linux`, `localhost`; `user.home` stays
+    empty and `java.io.tmpdir` is the app's cache directory.
+  - The guest's `/` is the runtime directory, with the mounts over it
+    (`/system`, `/data`, `/storage/emulated/0`, and
+    `/apex/com.android.i18n` and `/apex/com.android.tzdata` for ICU and tz
+    data). Every name an app gives, absolute or relative to `/`, resolves
+    in it (`guest_system_path.hpp` `translate_guest`): a name outside every
+    mount (`/PROGRA~1`, `/Users`, `../../..`) resolves below the runtime
+    directory, never on the drive, so an 8.3 short name is only looked up
+    inside the guest; drive letters, streams, UNC/device prefixes, DOS
+    device names and Windows aliases of a mount name are refused.
+    Canonical paths (`File.getCanonicalPath`, ART's `CanonicalPath`) are
+    guest names, or an error in the app's process, never a host path.
+  - Conscrypt's CA store is staged at `system/etc/security/cacerts` (the
+    app's `ANDROID_ROOT/etc/security/cacerts`).
+  - The probe-mode data directory is `/data/app` (it was `../first/app`).
+  `HostEnvProbe.java` and `jni/fixtureenv.c` dump the whole Java
+  environment, every system property, native `environ`/`getenv`, `getcwd`,
+  uname, `Environment`'s directories, canonical paths, `realpath` and
+  `readlink(/proc/self/fd/N)` and short-name probes in every product run;
+  `require_host_environment` (framework-windows-tests.py) requires no value
+  with the runner's user, the computer, a drive path, `\Users\` or a host
+  directory, and the Android values above. Every product run, the real
+  apps' included, prints `ANDRODOS_APP_ENV` (environment, `user.dir`,
+  `user.home`, `user.name`, `java.io.tmpdir`, `java.home`, `os.name`,
+  nodename), required to be an Android app process's
+  (`require_guest_environment_line`).
 - **Conscrypt.** `libjavacrypto.so` is built from the pinned original
   BoringSSL and Conscrypt JNI (`conscrypt-inputs.lock.json`,
   `scripts/conscrypt-windows-build.py`, `windows-conscrypt-jni.patch`). All

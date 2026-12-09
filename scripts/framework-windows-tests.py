@@ -153,6 +153,11 @@ GUEST_ENVIRONMENT={
     'ANDROID_ART_ROOT':'/apex/com.android.art','ANDROID_I18N_ROOT':'/apex/com.android.i18n','ANDROID_TZDATA_ROOT':'/apex/com.android.tzdata',
     'EXTERNAL_STORAGE':'/sdcard','ASEC_MOUNTPOINT':'/mnt/asec','DOWNLOAD_CACHE':'/data/cache',
     'BOOTCLASSPATH':GUEST_BOOTCLASSPATH,'DEX2OATBOOTCLASSPATH':GUEST_BOOTCLASSPATH}
+def guest_app_environment(app_id):
+    """An app process's environment once the original ActivityThread bound the
+    app: init's, plus TMPDIR, which handleBindApplication sets to the app's
+    cache directory (Os.setenv), as on a device."""
+    return dict(GUEST_ENVIRONMENT,TMPDIR='/data/user/0/%s/cache'%app_id)
 # A drive-qualified path (C:\..., d:/...) in any value; "http://" does not match.
 HOST_DRIVE=re.compile(r'(?<![A-Za-z])[A-Za-z]:[\\/]')
 def host_identity_strings(*roots):
@@ -188,12 +193,13 @@ def require_host_environment(text,what,identity,app_id):
     want('end','done')
     leaked={k:v for k,v in rows.items() if host_leaks(v,identity)}
     if leaked:problems.append('host values reach the app: %r'%{k:leaked[k] for k in sorted(leaked)[:40]})
+    environment=guest_app_environment(app_id)
     for side in ('java.environ.','native.environ.'):
         seen={k[len(side):]:v for k,v in rows.items() if k.startswith(side)}
-        if seen!=GUEST_ENVIRONMENT:problems.append('%s differs from an Android app process: extra %r missing %r changed %r'%(side,
-            sorted(set(seen)-set(GUEST_ENVIRONMENT)),sorted(set(GUEST_ENVIRONMENT)-set(seen)),{k:seen[k] for k in seen if k in GUEST_ENVIRONMENT and seen[k]!=GUEST_ENVIRONMENT[k]}))
+        if seen!=environment:problems.append('%s differs from an Android app process: extra %r missing %r changed %r'%(side,
+            sorted(set(seen)-set(environment)),sorted(set(environment)-set(seen)),{k:seen[k] for k in seen if k in environment and seen[k]!=environment[k]}))
     for key in [k for k in rows if k.startswith(('java.getenv.','java.osgetenv.','native.getenv.'))]:
-        want(key,GUEST_ENVIRONMENT.get(key.split('.',2)[2],'null'))
+        want(key,environment.get(key.split('.',2)[2],'null'))
     for key,expected in {'java.property.user.dir':'/','java.property.user.home':'','java.property.user.name':'u0_a0',
             'java.property.java.home':'/apex/com.android.art','java.property.os.name':'Linux','java.uname.sysname':'Linux',
             'java.uname.nodename':'localhost','native.uname.sysname':'Linux','native.uname.nodename':'localhost','native.gethostname':'localhost',
@@ -215,7 +221,7 @@ def require_host_environment(text,what,identity,app_id):
     # Names that would leave the guest file system: 8.3 short names of host
     # directories, the host's own directories, parents of the root. None of
     # them exists for the app, from Java or from native code.
-    for probe in ('/PROGRA~1','/PROGRA~2','PROGRA~1','/Windows','/WINDOWS/system32','/Users','/Users/Public','/ProgramData',
+    for probe in ('/PROGRA~1','/PROGRA~2','PROGRA~1','/Windows','/WINDOWS/system32','/Users','/ProgramData/Microsoft','/ProgramData',
                   '../../../../Windows','../../../../PROGRA~1','/data/../../PROGRA~1'):
         want('java.probe:%s.exists'%probe,'false');want('java.probe:%s.list'%probe,'null')
         want('native.access:%s'%probe,'errno=2')
@@ -234,10 +240,10 @@ def require_guest_environment_line(stderr,what,app_id):
     lines=[l for l in stderr.splitlines() if l.startswith('ANDRODOS_APP_ENV ')]
     require(len(lines)==1,'%s: expected one ANDRODOS_APP_ENV line, got %d'%(what,len(lines)))
     values={k:urllib.parse.unquote_plus(v) for k,v in (p.split('=',1) for p in lines[0].split(' ')[1:])}
-    environment={k[4:]:v for k,v in values.items() if k.startswith('env.')}
-    require(environment==GUEST_ENVIRONMENT,'%s: the app\'s environment is not an Android app process\'s: extra %r missing %r changed %r'%(what,
-        sorted(set(environment)-set(GUEST_ENVIRONMENT)),sorted(set(GUEST_ENVIRONMENT)-set(environment)),
-        {k:environment[k] for k in environment if k in GUEST_ENVIRONMENT and environment[k]!=GUEST_ENVIRONMENT[k]}))
+    environment={k[4:]:v for k,v in values.items() if k.startswith('env.')};expected=guest_app_environment(app_id)
+    require(environment==expected,'%s: the app\'s environment is not an Android app process\'s: extra %r missing %r changed %r'%(what,
+        sorted(set(environment)-set(expected)),sorted(set(expected)-set(environment)),
+        {k:environment[k] for k in environment if k in expected and environment[k]!=expected[k]}))
     other={k:v for k,v in values.items() if not k.startswith('env.')}
     expected={'user.dir':'/','user.home':'','user.name':'u0_a0','java.home':'/apex/com.android.art','os.name':'Linux','nodename':'localhost'}
     require({k:other.get(k) for k in expected}==expected and other.get('java.io.tmpdir') in ('/tmp','/data/user/0/%s/cache'%app_id),
