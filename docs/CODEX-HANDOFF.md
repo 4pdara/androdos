@@ -162,6 +162,49 @@ approved this rule:
 
 ## Owner decisions and state — later on 5 December 2026
 
+- **A4 native gaps: sockets, readiness, record locks, signal delivery, ELF
+  TLS, and the original libc.so as the default for apps with native code
+  (draft for merge; 9 December 2026; branch `ccr-c55602af-jrd5ji-native-gaps`,
+  from main at ad3d86d, merged with main at a794dbc; final code commit
+  54bbd8f: full gate 48239961768 (all nine probes, experiment on), probe
+  48239964377, compiler 48239967454, both hosts; before the default switch,
+  at 9369ae3: 48223668647, 48223671391, 48223674207;
+  `docs/validation/windows-native-gaps-2026-12-09.json`,
+  `art/windows/NDK-HOST.md` "Native gaps").** In the original-libc system
+  call layer (C++, inside the AppContainer): AF_INET/AF_INET6 TCP and UDP
+  over Winsock (non-blocking underneath, Linux errno, options, poll bits and
+  connect states), AF_UNIX in process, name resolution as bionic does it
+  (the loader gives libc a `libnetd_client.so` whose `dnsOpenProxy` reaches
+  an in-process netd DNS proxy answering with GetAddrInfoW, so the
+  AppContainer's internetClient rule applies as for Java: EAI_NODATA
+  without it), pipes as in-process channels, eventfd, poll/ppoll/select/
+  pselect6/epoll on one readiness engine, fcntl POSIX and OFD record locks
+  (Linux semantics, mirrored to LockFileEx at 2^62 + offset so I/O is never
+  refused), file mappings at any page offset with SIGBUS past the end of the
+  file, /dev/null, /dev/zero, /dev/urandom, and delivery to app signal
+  handlers of synchronous faults in ELF code (SIGSEGV/SIGBUS/SIGFPE/SIGILL/
+  SIGTRAP with SA_SIGINFO and a full ucontext, sigaltstack, rt_sigreturn,
+  siglongjmp) and of signals a thread sends itself (raise, pthread_kill,
+  kill; pending while blocked); faults outside ELF code still reach ART's
+  handlers unchanged. App libraries' ELF TLS (general and local dynamic) is a
+  dynamic TLS module of libc, registered by the loader glue as bionic's
+  linker does (the glue's pinned hash moves: 85b2166d...); initial-exec and
+  x86_64 TLSDESC are refused as bionic refuses them. Of the 237 system call
+  numbers libc.so uses, 125 are handled (was 100). Tests: the fixture's
+  `libfixturesys.so` (sockets, readiness with a native event loop, locks with
+  two threads contending, Android's own SQLite in WAL mode, fault and
+  self-signal handlers) and `libfixturetls.so`, whose results are pinned from
+  Google's linker64 and libc.so on Linux (`FIXTURE_SYS`, `FIXTURE_TLS`) and
+  required in every fixture product run and in the probe; `nativeNet`
+  requires native DNS and TCP to fail without internetClient and to work with
+  it, as the Java check. Default switch: KeePassDroid passed every run over
+  the original libc.so on both hosts, so `ANDRODOS_BIONIC_LIBC` unset now
+  selects the original for apps with native code and `subset` is the fallback
+  flag; the real-app gate requires the default selection. Not yet: signals to
+  other threads, timerfd/signalfd/POSIX timers, AF_NETLINK (getifaddrs),
+  SCM_RIGHTS, deadlock detection in F_SETLKW, the faulting function's red
+  zone when a handler returns, a getcwd other than "/".
+
 - **Media host milestone 2: compressed audio decoding and SoundPool (merged
   into the main branch at 38497ba, fast forward, after the WebView merge;
   final runs at 38497ba: 48169660704 all nine probes and 48169666325

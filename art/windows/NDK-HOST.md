@@ -160,7 +160,9 @@ undocumented behaviour), with the restoring handler only as a safety net.
 
 Branch `ccr-c55602af-jrd5ji-bionic-libc`. The original bionic `libc.so` and
 `libdl.so`, built from AOSP source, run app native code on Windows inside the
-app's AppContainer process. The hand-written subset stays the default;
+app's AppContainer process. (Since the native gaps, 9 December 2026, the
+original is the default and the subset the fallback: "Default C library"
+below. What follows describes the proof of concept.) The hand-written subset stayed the default;
 `ANDRODOS_BIONIC_LIBC=original` selects the original (forwarded by the
 engine to app processes with the resource JNI, the fixture's runs and
 `run-app`, exact values `original` and `subset` only). Every app
@@ -693,7 +695,7 @@ validation file. KeePassDroid is not switched in this proof of concept: one
 clean pass at the final code is the only evidence, and the general gaps
 below (sockets, readiness, locks, signals) still decide for other apps.
 Switching it is a one-line change in `app-windows-run.py` for the owner to
-decide.
+decide. (Done with the native gaps: "Default C library" below.)
 
 ### What remains
 
@@ -922,7 +924,37 @@ FS base restore). The product run requires `FIXTURE_SYS` and `FIXTURE_TLS`
 in every run of the fixture, and the native network check: with the
 internetClient capability, `dns=N tcp=HTTP/1.1 204`; without it,
 `dns-error=7` (the Java check fails at the lookup in the same run). The
-results of the full gate are in the validation file.
+results of the full gate: run 48223668647 at 9369ae3 (all nine probes) passed
+on windows-2022 and windows-2025; in all 18 fixture product runs (three
+plain, three self-check-fail, three device-lost on each host)
+`native-sys.txt` equals `FIXTURE_SYS` and `native-tls.txt` equals
+`FIXTURE_TLS`, including the runs without internetClient (loopback inside the
+app's process works without the capability); `native-net.txt` is
+`dns-error=7` in those runs, where the Java check fails at the lookup
+(UnknownHostException), and `dns=1 tcp=HTTP/1.1 204 No Content` with the
+capability; no system call was unimplemented, no FS base was restored; the
+only refused option is `prctl(PR_SET_VMA)`. Probe run 48223671391 and compiler
+run 48223674207 at the same commit passed. The runs at the final commit are
+in the validation file.
+
+### Default C library (9 December 2026)
+
+The evidence the proof of concept lacked is there: in run 48223668647
+(9369ae3) KeePassDroid, the pinned real app with native code
+(`app-probes.lock.json`), passed its whole flow over the original libc.so in
+all three runs on windows-2022 and windows-2025 (no unimplemented system
+call, no stub, no FS base restore), as it did in run 48113934943; Markor and
+MetroVault have no native code. So the original libc.so is now the default
+for apps with native code: `ANDRODOS_BIONIC_LIBC` unset selects it (logged
+`ANDRODOS_BIONIC_LIBC=original reason=default`); `subset` is the fallback
+flag (`reason=requested`); `original` still fails the load when the libraries
+are not staged, while the default then runs the subset and says so
+(`ANDRODOS_BIONIC_LIBC=subset reason=original-not-staged missing=...`).
+Apps without native code never load an ELF library and are not affected. The
+real-app gate requires, for an app with native code, the default selection in
+every run and every library loaded over the original libc; the workflow input
+`bionic_libc_experiment` now runs each app once more over the subset fallback
+(reported, never a gate).
 
 ## Not in this step
 
