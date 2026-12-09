@@ -1,7 +1,8 @@
 // A6 M1/M-a acceptance: compiled code from a Windows dex2oat odex, inside the AppContainer.
 //
 // The engine stages two copies of the same fixture jar beside the runtime (read-only,
-// engine-owned): compiled-fixture.jar with the odex dex2oat.exe wrote, and
+// engine-owned; the app process's "/", so /compiled-fixture.jar, the location dex2oat.exe
+// recorded): compiled-fixture.jar with the odex dex2oat.exe wrote, and
 // keyless-fixture.jar whose odex lacks the thread-register key. Each is loaded through
 // its own PathClassLoader under the boot class loader. The first must run compiled
 // (entry point is optimized code inside the executable odex), the second must be refused
@@ -78,12 +79,12 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunCompiledTest(const char* bo
 
     // The thread-register key: the runtime refuses the key-less odex, admits the other.
     char reason[512]{};
-    CHECK_TEST(!AndroDosOpenOat("./oat/x86_64/keyless-fixture.odex", "./keyless-fixture.jar", reason, sizeof(reason)));
+    CHECK_TEST(!AndroDosOpenOat("/oat/x86_64/keyless-fixture.odex", "/keyless-fixture.jar", reason, sizeof(reason)));
     std::fprintf(stderr, "ANDRODOS_COMPILED_KEYLESS_REFUSAL=%s\n", reason);
     CHECK_TEST(std::strstr(reason, "not compiled for the Windows TEB thread slot") != nullptr);
     stats->keyless_refused = 1;
     reason[0] = '\0';
-    CHECK_TEST(AndroDosOpenOat("./oat/x86_64/compiled-fixture.odex", "./compiled-fixture.jar", reason, sizeof(reason)));
+    CHECK_TEST(AndroDosOpenOat("/oat/x86_64/compiled-fixture.odex", "/compiled-fixture.jar", reason, sizeof(reason)));
     stats->compiled_odex_opened = 1;
 
     std::fputs("ANDRODOS_COMPILED_STAGE=class-loaders\n", stderr);
@@ -117,8 +118,8 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunCompiledTest(const char* bo
                fixture->suspend;
     };
     Fixture compiled, reference;
-    CHECK_TEST(load("./compiled-fixture.jar", &compiled));
-    CHECK_TEST(load("./keyless-fixture.jar", &reference));
+    CHECK_TEST(load("/compiled-fixture.jar", &compiled));
+    CHECK_TEST(load("/keyless-fixture.jar", &reference));
     CHECK_TEST(!env->IsSameObject(compiled.type, reference.type));
 
     // Values: compiled == interpreted == C++.

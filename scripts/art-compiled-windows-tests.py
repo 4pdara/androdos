@@ -103,7 +103,9 @@ def main():
         classpath = ':'.join('boot/' + name for name in BOOT)
         for name in ('compiled-fixture', 'keyless-fixture'):
             shutil.copyfile(jar, work / (name + '.jar'))
-            command = [work / 'dex2oat.exe', f'--dex-file={name}.jar', f'--dex-location=./{name}.jar',
+            # The jar's location as the app process names it: the guest's "/" is the runtime
+            # directory where the engine stages it (art/windows/java/guest_system_mount.hpp).
+            command = [work / 'dex2oat.exe', f'--dex-file={name}.jar', f'--dex-location=/{name}.jar',
                        f'--oat-file=oat/x86_64/{name}.odex', '--instruction-set=x86_64', '--compiler-filter=speed',
                        '--class-loader-context=PCL[]', '--android-root=.', '-j2', '--dump-stats', '--base=0x70000000',
                        '--runtime-arg', '-Xbootclasspath:' + classpath,
