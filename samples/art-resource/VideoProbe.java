@@ -138,6 +138,10 @@ final class VideoProbe {
                     if (info.size > 0) {
                         // The picture through its Image, then the buffer's bytes.
                         try (Image image = codec.getOutputImage(out)) {
+                            if (image == null) {
+                                throw new IllegalStateException("no Image for output " + out + " of " + label + ": offset=" + info.offset
+                                        + " size=" + info.size + " format=" + codec.getOutputFormat(out));
+                            }
                             byte[] compact = planes(image);
                             pictures.update(compact);
                             imageBytes += compact.length;

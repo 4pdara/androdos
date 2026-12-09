@@ -525,6 +525,12 @@ extern "C" __declspec(dllexport) void* AndroDosParcelWriteInplace(jlong value,si
 extern "C" __declspec(dllexport) const void* AndroDosParcelReadInplace(jlong value,size_t length) {
     auto* p=parcel(value);return p?p->read_inplace(length):nullptr;
 }
+// Parcel::setDataPosition (Parcel.setDataPosition's native): a request handed
+// to an in-process service is read from its start, as a transaction's is.
+extern "C" __declspec(dllexport) int AndroDosParcelSetDataPosition(jlong value,size_t position) {
+    auto* p=parcel(value);if(!p || position>p->size)return 0;
+    p->position=position;return 1;
+}
 
 bool AndroDosRegisterFrameworkParcel(JNIEnv* env) {
     if(env->GetJavaVM(&vm)!=JNI_OK || !vm)return false;

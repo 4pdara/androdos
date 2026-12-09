@@ -1210,7 +1210,12 @@ std::mutex painted_lock;std::vector<Painted> painted;
 // the chain; z-order is the first relative z-order to the window's layer on
 // the way down, else the window's child's own.
 struct Composed{std::shared_ptr<const Frame> frame;uint32_t color=0;float alpha=1;double left=0,top=0,width=0,height=0;
-    double clip_left=-1e9,clip_top=-1e9,clip_right=1e9,clip_bottom=1e9;jint z=0;jint id=0;uint64_t frames=0;std::string name;};
+    double clip_left=-1e9,clip_top=-1e9,clip_right=1e9,clip_bottom=1e9;jint z=0;jint id=0;uint64_t frames=0;std::string name;
+    // The z-order of each layer on the way down (the first: z): siblings are
+    // ordered by their own z under their parent, as SurfaceFlinger does (a
+    // SurfaceView's black background layer, Integer.MIN_VALUE under the
+    // SurfaceView's layer, stays below its BLAST layer).
+    std::vector<jint> z_path;};
 // The composed layers of a window's layer (compositor held), lowest first.
 std::vector<Composed> composed_layers(const std::shared_ptr<LayerState>& root) {
     std::vector<Composed> out;
@@ -1234,8 +1239,10 @@ std::vector<Composed> composed_layers(const std::shared_ptr<LayerState>& root) {
             }
             sx*=l->matrix[0];sy*=l->matrix[3];c.alpha*=l->alpha;
             if(!z_set && l->relative_set && l->relative.lock()==root){c.z=l->z;z_set=true;}
+            c.z_path.push_back(l->z);
         }
         if(!z_set)c.z=chain.back()->z;
+        c.z_path.front()=c.z;
         if(hidden || c.alpha<=0)continue;
         c.id=layer->id;c.frames=layer->frames;c.name=layer->name;
         if(buffer) {
@@ -1252,7 +1259,7 @@ std::vector<Composed> composed_layers(const std::shared_ptr<LayerState>& root) {
         if(c.width<=0 || c.height<=0)continue;
         out.push_back(std::move(c));
     }
-    std::stable_sort(out.begin(),out.end(),[](const Composed& a,const Composed& b){return a.z<b.z;});
+    std::stable_sort(out.begin(),out.end(),[](const Composed& a,const Composed& b){return a.z_path<b.z_path;});
     return out;
 }
 // Draws one composed layer into the window's canvas: its buffer scaled to

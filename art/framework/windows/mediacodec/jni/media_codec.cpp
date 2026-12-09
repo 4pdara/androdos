@@ -292,6 +292,7 @@ struct MediaCodec::Host : public C2Component::Listener, public std::enable_share
     C2Rect crop;
     // The output Surface (video): its compositor queue and the renderer.
     sp<HostSurfaceProducer> surface;
+    bool imageLogged = false;
     std::shared_ptr<SurfaceRenderer> renderer;
 
     // C2Component::Listener (component threads).
@@ -1132,6 +1133,27 @@ status_t MediaCodec::getOutputBuffer(size_t index, sp<MediaCodecBuffer>* buffer)
     if (mHost->state != Host::STARTED) return INVALID_OPERATION;
     if (index >= mHost->outputs.size() || !mHost->outputs[index].used || !mHost->outputs[index].client) return BAD_INDEX;
     *buffer = mHost->outputs[index].buffer;
+    // The first picture a byte-buffer client reads: what Image and
+    // ByteBuffer are made of (the media tests record it).
+    sp<ABuffer> image;
+    if (mHost->video && !mHost->imageLogged && *buffer != nullptr && (*buffer)->size() > 0) {
+        mHost->imageLogged = true;
+        const bool hasImage = (*buffer)->meta()->findBuffer("image-data", &image) && image != nullptr;
+        std::fprintf(stderr, "ANDRODOS_MEDIA_CODEC_IMAGE codec=%s base=%d offset=%zu size=%zu capacity=%zu image_data=%zu",
+                     mHost->name.c_str(), (*buffer)->base() != nullptr ? 1 : 0, (*buffer)->offset(), (*buffer)->size(),
+                     (*buffer)->capacity(), hasImage ? image->size() : 0);
+        if (hasImage && image->size() >= sizeof(MediaImage2)) {
+            const auto* m = reinterpret_cast<const MediaImage2*>(image->data());
+            std::fprintf(stderr, " type=%d planes=%u size=%ux%u depth=%u/%u", m->mType, m->mNumPlanes, m->mWidth, m->mHeight, m->mBitDepth,
+                         m->mBitDepthAllocated);
+            for (uint32_t i = 0; i < m->mNumPlanes && i < MediaImage2::MAX_NUM_PLANES; ++i) {
+                std::fprintf(stderr, " p%u=%u/%d/%d/%u/%u", i, m->mPlane[i].mOffset, m->mPlane[i].mColInc, m->mPlane[i].mRowInc,
+                             m->mPlane[i].mHorizSubsampling, m->mPlane[i].mVertSubsampling);
+            }
+        }
+        std::fprintf(stderr, "\n");
+        std::fflush(stderr);
+    }
     return OK;
 }
 

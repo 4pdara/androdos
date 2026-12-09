@@ -56,7 +56,9 @@ public:
     status_t setData(const uint8_t*, size_t) { return mNative ? INVALID_OPERATION : NO_MEMORY; }
     void freeData() {}
     size_t dataPosition() const { return 0; }
-    void setDataPosition(size_t) const {}
+    // Moves the read and write position of the Java Parcel behind this one
+    // (the engine's Parcel; a native Parcel has none).
+    void setDataPosition(size_t position) const;
     size_t objectsCount() const { return 0; }
     const uint8_t* data() const { return nullptr; }
     status_t writeInt32(int32_t value) { return writeRaw(&value, sizeof(value)); }

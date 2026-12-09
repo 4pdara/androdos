@@ -433,6 +433,7 @@ bool HostSurfaceProducer::post(const uint32_t*, int, int) const {
 // as AudioFlinger does: unique, increasing.
 void* Parcel::writeInplace(size_t) { return nullptr; }
 status_t Parcel::read(void*, size_t) const { return NO_INIT; }
+void Parcel::setDataPosition(size_t) const {}
 audio_unique_id_t AudioSystem::newAudioUniqueId(audio_unique_id_use_t use) {
     static std::atomic<int> next{1};
     return static_cast<audio_unique_id_t>((next.fetch_add(1) * AUDIO_UNIQUE_ID_USE_MAX) | use);

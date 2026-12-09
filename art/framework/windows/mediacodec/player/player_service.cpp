@@ -319,7 +319,9 @@ public:
         // BnMediaPlayer::onTransact(INVOKE)'s CHECK_INTERFACE: the request
         // starts with the interface token MediaPlayer.java wrote
         // (newRequest), which the transaction would consume before the
-        // player reads the method id.
+        // player reads the method id. A transaction is read from its start;
+        // the app's Parcel is handed over as written (at its end).
+        request.setDataPosition(0);
         if (!EnforceInterface(request)) return PERMISSION_DENIED;
         return player->invoke(request, reply);
     }
