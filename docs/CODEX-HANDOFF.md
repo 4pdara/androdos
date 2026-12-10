@@ -52,6 +52,9 @@ design: `art/framework/GPU-HOST.md` "A6: GPU frame time".
   windows-2025. The builds of 48402779828 and 48409090487 were each rerun
   twice after HTTP 429 from android.googlesource.com (the media source
   fetch); nothing else was rerun.
+  At the docs head 3362f22 (code as f04621f): full gate 48436901280 and
+  compiler gate 48436905146 green on windows-2022 and windows-2025 (every
+  HWUI run shared, readback=0; Markor's later runs 18/18 cache hits).
 - **Test changes, none weaker:** the frame stages required in every window
   gate; every HWUI run on WARP must share every frame with no readback on
   the way to the screen; the shader cache must be hit by the fixture's

@@ -31,6 +31,17 @@
    "id": 48431614329,
    "windows-2022": "success",
    "windows-2025": "success"
+  },
+  "docs_head_full_gate_3362f22": {
+   "id": 48436901280,
+   "windows-2022": "success",
+   "windows-2025": "success",
+   "note": "code as f04621f; the same results (shared frames readback=0, cache hits on later runs)"
+  },
+  "docs_head_compiler_gate_3362f22": {
+   "id": 48436905146,
+   "windows-2022": "success",
+   "windows-2025": "success"
   }
  },
  "stage_definitions": "ms, p50/p95 per frame; ui: UI thread record (HWUI: FrameInfo DrawStart to SyncQueued) or draw (software: lockCanvas to unlockCanvasAndPost); sync, draw, flush, swap: RenderThread (HWUI only); readback: GPU to CPU inside the swap; post: queue, copy and commit; compose: window thread hand-off (GPU windows); present_wait/present: presenter thread (GPU) or the GDI paint (software); present_readback: the swap chain read back; display: presented to the desktop's next vertical blank (DwmGetCompositionTimingInfo); total: frame start to presented; to_screen: frame start to that vertical blank",
