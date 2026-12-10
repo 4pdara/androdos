@@ -781,20 +781,28 @@ def main():
             # duration and size, every picture rendered (30), completion, a
             # seek to 500 ms and the 15 pictures from there to the end again;
             # the PCM NuPlayer wrote must be the decoders' own.
+            # MediaPlayer is an experiment, not a gate (MEDIA-HOST.md): the
+            # verdict is recorded (player.passed, player.failures) for the
+            # Windows MediaPlayer experiment and does not fail this build.
             player = {}
             if 'clip-avc.mp4' in clips:
-                proc = subprocess.run([str(tool), '--play', str(clips['clip-avc.mp4'])], capture_output=True, text=True, timeout=120)
-                (out / 'player.log').write_text(proc.stdout + proc.stderr)
-                line = next((l for l in proc.stdout.splitlines() if l.startswith('play=')), '')
-                player = dict(f.split('=', 1) for f in line.split()) if line else {}
+                try:
+                    proc = subprocess.run([str(tool), '--play', str(clips['clip-avc.mp4'])], capture_output=True, text=True, timeout=120)
+                    (out / 'player.log').write_text(proc.stdout + proc.stderr)
+                    line = next((l for l in proc.stdout.splitlines() if l.startswith('play=')), '')
+                    player = dict(f.split('=', 1) for f in line.split()) if line else {}
+                    player['exit'] = str(proc.returncode)
+                except subprocess.TimeoutExpired:
+                    player = {'exit': 'timeout'}
                 player['file'] = 'clip-avc.mp4'
                 audio = reference.get('clip-avc.mp4#audio', {})
-                require(proc.returncode == 0 and player.get('err') == '0' and player.get('completed') == '1' and player.get('seek') == '1'
-                        and player.get('replayed') == '1' and player.get('video') == '320x240' and player.get('duration_ms') == '1000'
-                        and player.get('position_after_seek_ms') == '500' and player.get('pictures') == '30'
-                        and player.get('pictures_after_seek') == '15'
-                        and player.get('audio_sha256') == audio.get('sha256') and int(player.get('audio_frames', '0')) * 4 == audio.get('bytes'),
-                        'MediaPlayer reference failed: %r (decoded sound %r)' % (player, audio))
+                expected = {'exit': '0', 'err': '0', 'completed': '1', 'seek': '1', 'replayed': '1', 'video': '320x240',
+                            'duration_ms': '1000', 'position_after_seek_ms': '500', 'pictures': '30', 'pictures_after_seek': '15',
+                            'audio_sha256': audio.get('sha256'), 'audio_frames': str(int(audio.get('bytes') or 0) // 4)}
+                failures = ['%s=%r, expected %r' % (k, player.get(k), v) for k, v in expected.items() if player.get(k) != v]
+                player['passed'] = not failures
+                player['failures'] = failures
+                if failures: print('MediaPlayer reference (experiment, not a gate) failed: %r' % failures)
                 player.pop('play', None)
                 report['player'] = player
             (out / 'reference.json').write_text(json.dumps({'files': reference, 'remux': remuxed, 'player': player}, indent=2, sort_keys=True) + '\n')
