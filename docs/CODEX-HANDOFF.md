@@ -1,5 +1,71 @@
 # AndroDos — handoff to Codex
 
+## A6 GPU frame time: frame stages, shared frames, app shader cache — 10 December 2026 (draft for merge)
+
+Branch `ccr-c55602af-jrd5ji-gpuperf` (from `ccr-c55602af-jrd5ji` at 5d8519d;
+instrumentation ef42c4b, shared frames and cache 2751c07, last code commit
+f04621f). Evidence: `docs/validation/windows-gpu-frame-stages-2026-12-10.json`;
+design: `art/framework/GPU-HOST.md` "A6: GPU frame time".
+- **Like-for-like measurement.** `software_ms` was only the UI thread's
+  Canvas drawing, `hwui_ms` HWUI's whole RenderThread frame with the GPU
+  wait and the readback. New `ANDRODOS_FRAME_STAGES` (one clock,
+  `frame_clock.h`): ui, sync, draw, flush, swap, readback, post, compose,
+  present_wait, present, present_readback, display (DWM vertical blank),
+  total, to_screen, p50/p95/avg/max/n each, the same for both renderers.
+  HWUI's flush and swap are marked in `SkiaOpenGLPipeline.cpp`
+  (`windows-hwui-gpu.patch`). Shader time per context
+  (`ANDRODOS_GPU_SHADERS`) and on the self-check's COMPARE line.
+- **Costs found (WARP, before):** two full-frame `glReadPixels` per frame
+  (HWUI's swap, and the presenter's swap chain at every present, only
+  needed by readWindow), three CPU copies, two swizzle loops, an upload,
+  and `GrSyncCpu::kYes` (a glFinish) in the presenter. Fixture GPU window:
+  swap 7.6 ms (readback 6.5), present 14.5 ms, total 37 / 115 ms p50/p95;
+  MetroVault total 278 ms (presenter queue 200 ms).
+- **Shared frames.** HWUI draws into D3D11 textures (client-buffer
+  pbuffers); the swap copies the frame on the GPU into a keyed-mutex slot
+  shared with the presenter's device and queues the slot, no pixels. The
+  presenter composites the window's frame and children on the GPU (as the
+  CPU compositor did), submits without waiting, swaps with interval 0, reads
+  its swap chain back only while readWindow asks. CPU readers (capture,
+  readWindow, GDI after a device loss) read a frame on demand. After:
+  fixture swap 0.4 ms, present 8.5 ms, total 14 / 92 ms (2025), 11 / 94
+  ms (2022); Markor total p50 33-53 → 10-23 ms, KeePassDroid 21-38 → 6-9,
+  MetroVault 278 → 60 (2025). The two-context design and the processor-pool
+  lock are unchanged.
+- **Shader cache.** Android's EGL blob cache (`EGL_ANDROID_blob_cache`) for
+  the self-check's, presenter's and HWUI's displays, in the app's own cache
+  directory (`com.android.opengl.shaders_cache`, from
+  `HardwareRenderer.setupDiskCache` through the original JNI, or from
+  `ANDRODOS_APP_ID` in run-app). Markor's HWUI shader wait 316-335 ms →
+  10-11 ms on every later run (18/18 hits); fixture second process 244-257
+  → 17 ms.
+- **CPU and memory (WARP):** GPU-pass CPU Markor 27.2 → 22.7 s, KeePassDroid
+  21.4 → 18.1 s (2025), 6.9 → 5.3 s (2022); peak working set 15-45 MB lower.
+  MetroVault's CPU is unchanged on 2025 and higher on 2022 (21.8 → 23.8 s):
+  it now presents every frame. The rest is WARP rasterizing on the CPU.
+- **Runs:** baseline full gate 48402779828 (ef42c4b) green on both hosts;
+  48409090487 (2751c07) failed on both: real apps' GPU passes printed no
+  `ANDRODOS_GPU_FRAMES` (a run-app process ends after its report with
+  threads left, before the presenter shutdown that printed it); fixed in
+  f04621f by reporting with `ANDRODOS_FRAME_STATS`. Full gate 48427896784
+  and compiler gate 48431614329 (f04621f) green on windows-2022 and
+  windows-2025. Each full gate's build was rerun after HTTP 429 from
+  android.googlesource.com (media source fetch), nothing else rerun.
+- **Test changes, none weaker:** the frame stages required in every window
+  gate; every HWUI run on WARP must share every frame with no readback on
+  the way to the screen; the shader cache must be hit by the fixture's
+  second GPU persistence process and every later run of a real app's GPU
+  pass; the owner scripts' CI runs six runs (auto, auto-warm, cpu) with the
+  parsed stages.
+- **Owner:** rerun `owner-gpu-auto.ps1` (and `-Diagnose`) on the Iris Xe
+  from the next bundle; send `owner-gpu-report.json`. It has the stages per
+  run, `auto` and `auto-warm` (second launch with the cache), the frame
+  path (`hwui-shared`/`presenter-shared` expected) and shader times.
+- **Remains:** hardware numbers; one GPU copy per frame stays (HWUI's
+  texture into the slot); a SurfaceView's layers (media milestone 3) take
+  the CPU composition path until the presenter composes them (merge note in
+  GPU-HOST.md); a terminated HWUI display falls back to readback.
+
 ## GPU crash root cause: Skia's processor pool — 9 December 2026 (merged at 21716fa; the reviewer read both hosts of full gates 48357484623 and 48384896282, stress 48357517603 and compiler 48384901920)
 
 Branch `ccr-c55602af-jrd5ji-gpucrash` (from `ccr-c55602af-jrd5ji` at

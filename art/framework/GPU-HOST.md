@@ -1,5 +1,13 @@
 # A5: the GPU path (ANGLE on Direct3D 11), selected automatically, CPU as fallback
 
+Status (A6, draft for merge): GPU frame time. The same frame stages are
+measured for GPU and CPU drawing; HWUI's frames reach the window as shared
+Direct3D 11 textures (no GPU-to-CPU readback on the way to the screen, no
+GPU wait in the presenter); ANGLE's program cache is kept in the app's own
+cache directory. Full gate 48427896784 and compiler gate 48431614329 green
+on windows-2022 and windows-2025; see "A6: GPU frame time" below and
+`docs/validation/windows-gpu-frame-stages-2026-12-10.json`.
+
 Status: milestone 3 qualified on the hosted runners (no hardware GPU). Run
 [48026068741](https://github.com/4pdara/androdos/actions/runs/48026068741)
 at 2097305 passed on Windows 2022 and 2025 with all nine probes, and the
@@ -640,6 +648,189 @@ What else changed:
   and `eglInitialize` errors, the adapter ANGLE opened, an ES 3 context made
   current, and ANGLE's messages. No user name, computer name or path.
 
+## A6: GPU frame time — frame stages, shared frames, shader cache (draft for merge)
+
+Branch `ccr-c55602af-jrd5ji-gpuperf`. Evidence:
+`docs/validation/windows-gpu-frame-stages-2026-12-10.json`. Full gate
+48427896784 (f04621f) and compiler gate 48431614329 green on windows-2022
+and windows-2025; the "before" numbers are from 48402779828 (ef42c4b: the
+same measurement on the old path), green on both hosts.
+
+The owner's Iris Xe run (2026-12-09) showed HWUI frames at 6.7-10.4 ms
+(`hwui_ms`) against 0.5 ms (`software_ms`). The two did not measure the
+same span: `software_ms` is only the UI thread's Canvas drawing
+(`lockCanvas` to `unlockCanvasAndPost`), `hwui_ms` the RenderThread's
+whole frame including the GPU wait and the readback. Both counters stay as
+they were (`ANDRODOS_FRAME_STATS`); a second line measures the same
+stages for both renderers.
+
+### Frame stages (`ANDRODOS_FRAME_STAGES`)
+
+One line per app process, next to `ANDRODOS_FRAME_STATS`; per stage
+`avg,p50,p95,max,n` in ms, or `none` where the renderer has no such stage.
+Every time is taken on one clock, the C runtime's `CLOCK_MONOTONIC`
+(`art/windows/java/frame_clock.h`), which `System.nanoTime` and HWUI's
+`systemTime` read too, so HWUI's `FrameInfo` times compare with ours.
+
+| Stage | HWUI (GPU) | Software Canvas (CPU) |
+| --- | --- | --- |
+| `ui` | `FrameInfo` DrawStart to SyncQueued (the UI thread's recording) | `lockCanvas` to `unlockCanvasAndPost` (the UI thread's drawing) |
+| `sync` | RenderThread: SyncStart to IssueDrawCommandsStart | none |
+| `draw` | IssueDrawCommandsStart to Skia's flush (renderFrame) | none |
+| `flush` | Skia's `FlushAndSubmit` to the swap (marked in `SkiaOpenGLPipeline.cpp`, `windows-hwui-gpu.patch`) | none |
+| `swap` | `eglSwapBuffers` until the frame is queued | none |
+| `readback` | GPU to CPU readback of the frame (inside the swap; or a shared frame read back to be painted) | none |
+| `post` | queue, copy and commit to the layer | the same |
+| `compose` | window thread: children composited, frame handed to the presenter | none (part of the GDI paint) |
+| `present_wait` | presenter queue | none |
+| `present` | presenter thread until `eglSwapBuffers` returned | the GDI paint (`SetDIBitsToDevice`) |
+| `present_readback` | the swap chain read back (only while readWindow asks) | none |
+| `display` | presented to the desktop's next vertical blank (`DwmGetCompositionTimingInfo`, when the desktop reports it) | the same |
+| `total` | frame start (`ui` start) to presented | the same |
+| `to_screen` | frame start to that vertical blank | the same |
+
+Each frame counts once (its first present; repaints are not stages).
+Shader time: the self-check's `ANDRODOS_GPU_COMPARE` line adds its
+adapter enumeration, display, draw and compile/link times; at the end each
+context prints `ANDRODOS_GPU_SHADERS=hwui|presenter display_ms= programs=
+shaders= compile_ms= link_ms= wait_ms=` (timed `glCompileShader`,
+`glLinkProgram`, `glGetProgramiv`/`glGetShaderiv`, `glProgramBinary`;
+ANGLE's Direct3D compile shows up in `wait_ms`, where Skia asks for the
+link status).
+
+### Where the GPU frame's time went (WARP, before)
+
+Per HWUI frame the old path did: Skia's flush; `glReadPixels` of the whole
+frame on the RenderThread (a GPU stall), an RGBA-to-BGRA loop, a copy into
+the queue; on the window thread a copy into the presenter's task; on the
+presenter thread an upload of the frame, `flushAndSubmit(GrSyncCpu::kYes)`
+(a `glFinish`), a second `glReadPixels` of the swap chain and another loop
+(kept for readWindow, done at every present), then the swap with
+interval 1. The fixture's GPU window gate on windows-2025: `swap` p50
+7.6 ms of which `readback` 6.5 ms, `present` 14.5 ms of which
+`present_readback` 4.5 ms, `total` 37.2 / 114.7 ms (p50/p95). MetroVault
+(Compose): the presenter could not keep up, `present_wait` 200 ms, `total`
+278 ms.
+
+### Shared frames (`gpu_frame.h`, `hwui_egl.cpp`, `gpu_present.cpp`)
+
+- HWUI's window surfaces draw into Direct3D 11 textures of HWUI's display
+  (pbuffers from client buffers, `EGL_ANGLE_d3d_texture_client_buffer`),
+  so their contents stay between frames as HWUI expects.
+- At the swap the frame is copied on the GPU (`CopyResource`) into a slot:
+  a texture with a keyed mutex, shared (DXGI handle) with the presenter's
+  device. The slot goes to the compositor as the frame (`post_gpu`); no
+  pixels. A slot is used again only when every reference to its frame is
+  gone (the layer's buffer, the presenter's last frame); at most eight.
+- The presenter opens a slot once (`OpenSharedResource`, a pbuffer over it
+  bound to a GL texture with `eglBindTexImage`) and composites a window's
+  layers with Skia, as the compositor composited them on the CPU: a white
+  canvas of the client size, the window's frame, then each child window
+  after dimming what is below it. Shared frames and pixels (a software
+  child) mix. It submits without waiting (`GrSyncCpu::kNo`), swaps with
+  interval 0 (the desktop composes the last frame presented at its next
+  composition), and reads its swap chain back only while readWindow asks
+  (`AndroDosGpuWindowWantReadback`). Keyed mutex key 0 on both devices
+  orders the GPU work.
+- Pixels of a shared frame reach the CPU only when asked: the window
+  manager's capture and readWindow, and a GDI paint (after a device loss)
+  or a CPU composition; the presenter copies the slot into a staging
+  texture of its device and maps it (`AndroDosGpuFrameRead`). Which way up
+  a client-buffer texture holds a frame is measured at install (a frame
+  cleared blue with its bottom half red: `rows=bottom-up`).
+- If the extension, the device or keyed-mutex textures are missing, or no
+  slot is free, the old readback path draws the frame
+  (`ANDRODOS_GPU_FRAME_PATH=hwui-readback reason=...`); a terminated HWUI
+  display (TRIM_MEMORY_COMPLETE, process end) also falls back, since a
+  display initialized again has another device.
+- The presenter starts at HWUI's install check, so the first frame already
+  knows whether it is shared.
+- `ANDRODOS_GPU_FRAMES=shared= readback= fallback= reads=capture:,window:,compose:
+  presenter_readbacks=` at the end (printed with `ANDRODOS_FRAME_STATS`,
+  `AndroDosGpuReport`: an app process can end right after its report).
+- Merge note (media milestone 3): `present_shared` in
+  `framework_surface.cpp` composites a window's frame and its child
+  windows on the GPU; a window with layers of its own below or above it
+  (a SurfaceView's) must take `paint_layer`'s CPU path until the presenter
+  composes those too (`cpu_paint` reads its shared frames back).
+
+After (windows-2025, the fixture's GPU window gate): `swap` 0.39 ms,
+no `readback`, `present` 8.5 ms, `total` 14.4 / 92.0 ms. Real apps
+(p50 `total`, first run / later runs): Markor 33-53 → 10-23 ms, KeePassDroid
+21-38 → 6-9 ms, MetroVault 278 → 60 ms (2025); on 2022 Markor 50-65 → 7-22
+ms, KeePassDroid 22-49 → 6-7 ms, MetroVault 201 → 56 ms. Remaining GPU time
+on WARP is WARP rasterizing on the CPU (`flush`, `present`); CPU drawing
+stays at `total` about 2 ms.
+
+### Shader cache (`shader_cache.h`)
+
+Android's EGL blob cache: ANGLE (`EGL_ANDROID_blob_cache`) keeps each
+program it linked, with the Direct3D shaders it compiled, in the cache and
+takes it from there the next time. One cache per process, attached to the
+self-check's, the presenter's and HWUI's displays. The file is the app's
+own: `HardwareRenderer.setupDiskCache` names
+`<cache dir>/com.android.opengl.shaders_cache` through the original
+HardwareRenderer JNI (`windows-hardware-renderer-jni.patch` calls
+`egl_set_cache_filename`, defined in `hwui_egl.cpp`); in a run-app process
+the engine names the app (`ANDRODOS_APP_ID`), so
+`/data/user/0/<app>/cache/com.android.opengl.shaders_cache` is known before
+the app binds and the self-check uses it too. The guest path resolves in
+the app's guest file system, inside the app's own data directory in its
+AppContainer: no other app reads or writes it. Format: magic, version,
+entries, FNV-1a hash (a file that does not check out is ignored and
+replaced); at most 32 MB; written at most once a second while it changes
+and at the end. `ANDRODOS_GPU_SHADER_CACHE=stats file= loaded= lookups=
+hits= stores= save_errors=` at the end.
+
+Measured (WARP): Markor's HWUI shader wait 316-335 ms in its first run,
+10.4-11.1 ms in each later run (18 of 18 lookups hit); KeePassDroid
+288-309 → 37-87 ms; the fixture's GPU persistence second process 244-257 →
+16.7-16.8 ms (15 of 21 hit; before the cache the second process took
+142-164 ms). On hardware the Direct3D compiler is the same, and the
+driver's own compile follows; the owner script's `auto-warm` run shows it.
+
+### CPU and memory
+
+Per HWUI frame the old path made six full-frame CPU passes (two readbacks,
+two swizzles, two copies) and an upload, and kept about 32 MB of CPU
+buffers per window (HWUI's two readback buffers, the frame, the present
+task, the presenter's last frame, its two readback buffers and the kept
+readback). Now none on the way to the screen; frames live in slot textures.
+Measured on WARP (all runs of an app's GPU pass, before → after): CPU time
+Markor 27.2 → 22.7 s, KeePassDroid 21.4 → 18.1 s, MetroVault 24.4 → 24.2 s
+(2025; it now presents every frame instead of falling behind); 2022 Markor
+14.4 → 13.9 s, KeePassDroid 6.9 → 5.3 s, MetroVault 21.8 → 23.8 s (more frames reach the window); peak working set 15-45 MB lower
+(Markor 708 → 691 MB, KeePassDroid 720 → 700 MB, MetroVault 758 → 713 MB on
+2025). What remains on WARP is WARP's own rasterizer (the CPU drawing for
+the GPU); the presenter's own ANGLE display (a second D3D11 device and
+Skia context) stays, as the two-context design wants (the processor pool
+keeps its lock). No polling thread was found: the presenter waits on its
+queue, HWUI's vsync source only on request.
+
+### CI checks (A6)
+
+- Every window gate (software and HWUI; fixture and the three real apps):
+  `ANDRODOS_FRAME_STAGES` per process with `ui`, `post`, `present` and
+  `total` measured; HWUI frames also `sync`, `draw`, `flush`, `swap`,
+  `compose` and `present_wait`; software frames none of those.
+- Every HWUI run on WARP (window gate, its stress runs, GPU persistence,
+  each real app's GPU pass): `ANDRODOS_GPU_FRAME_PATH=hwui-shared` and
+  `presenter-shared`, `ANDRODOS_GPU_FRAMES` with shared frames,
+  `readback=0`, `fallback=0`, `compose:0`, and no `readback` stage.
+- Shader cache: the fixture's second GPU persistence process loads and
+  hits what the first stored; in each real app's GPU pass the file is in
+  `/data/user/0/<app>/` with no save error and every later run hits it.
+- No time thresholds (WARP times are not the hardware's).
+
+### Owner script
+
+`owner-gpu-auto.ps1` runs each app three times: `auto` on a fresh
+profile, `auto-warm` on the same profile (the shader cache of the first),
+`cpu`. The report adds the parsed frame stages (`frame_stages`), the raw
+line, `shaders`, `shader_cache`, `frame_path` and `gpu_frames`; the console
+prints each run's stages (p50/p95). `owner-scripts-ci.py` requires the six
+runs and the parsed stages.
+
 ## What remains
 
 - WebView: `GLFunctorDrawable`/`WebViewFunctorManager` (the host functor
@@ -647,8 +838,10 @@ What else changed:
   (`DeferredLayerUpdater`, AHardwareBuffer import): both want texture
   sharing between ANGLE contexts, i.e. D3D11 shared textures
   (`EGL_ANGLE_d3d_texture_client_buffer`).
-- Zero-copy presentation: frames go GPU → CPU (readback) → GPU (presenter);
-  rendering into a D3D11 texture the presenter samples removes both copies.
+- Zero-copy presentation: done in A6 (shared frames, above); one GPU copy
+  per frame remains (HWUI's texture into a slot), which keeps HWUI's
+  preserved contents. Rendering into the slots directly would need buffer
+  age (partial updates) or a full redraw per frame.
 - A hardware adapter: the automatic path (selection by LUID, self-check,
   HWUI on that adapter, device loss detected by the GPU itself) has run in CI
   only with WARP standing in. The owner's PC (Intel Iris Xe) runs
@@ -656,11 +849,19 @@ What else changed:
   with matching self-check and HWUI frames, hardware drawing is unproven.
   A real device removal (driver reset) is simulated with
   `GL_CHROMIUM_lose_context`, not produced.
-- On a hardware adapter, whether the GPU path is faster than CPU drawing
-  for these apps (the readback and second upload per frame stay until
-  zero-copy presentation); if the owner's report shows it slower, the
-  selection should prefer the CPU (one condition in `gpu_select.cpp`).
-- Partial updates (buffer age, swap with damage regions), the persistent
-  shader cache, HardwareBitmapUploader, GPU resource trims while running.
+- On a hardware adapter, whether the GPU path is now faster than CPU
+  drawing for these apps (A6 removed the readbacks and copies): the owner's
+  rerun of `owner-gpu-auto.ps1` on the Iris Xe reports the frame stages
+  and the warm launch; if it is still slower, the selection should prefer
+  the CPU (one condition in `gpu_select.cpp`). Of the first GPU launch's
+  9.4 s there, only 713 ms lay between the app's start and its first frame
+  (`first_frame_ms`): the rest came before (engine and process start, ANGLE
+  loading, the self-check); the self-check's times on its COMPARE line and
+  the warm run separate it.
+- Partial updates (buffer age, swap with damage regions), Skia's own
+  persistent shader cache (SkSL; ANGLE's program cache is in place),
+  HardwareBitmapUploader, GPU resource trims while running. A SurfaceView's
+  layers (media milestone 3) composited by the presenter instead of on the
+  CPU.
 - The deny list holds only Microsoft's software and virtual adapters; known
   bad drivers are to be added from reports.
