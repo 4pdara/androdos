@@ -49,8 +49,9 @@ design: `art/framework/GPU-HOST.md` "A6: GPU frame time".
   threads left, before the presenter shutdown that printed it); fixed in
   f04621f by reporting with `ANDRODOS_FRAME_STATS`. Full gate 48427896784
   and compiler gate 48431614329 (f04621f) green on windows-2022 and
-  windows-2025. Each full gate's build was rerun after HTTP 429 from
-  android.googlesource.com (media source fetch), nothing else rerun.
+  windows-2025. The builds of 48402779828 and 48409090487 were each rerun
+  twice after HTTP 429 from android.googlesource.com (the media source
+  fetch); nothing else was rerun.
 - **Test changes, none weaker:** the frame stages required in every window
   gate; every HWUI run on WARP must share every frame with no readback on
   the way to the screen; the shader cache must be hit by the fixture's
