@@ -1,6 +1,6 @@
 # A5: the GPU path (ANGLE on Direct3D 11), selected automatically, CPU as fallback
 
-Status (A6, draft for merge): GPU frame time. The same frame stages are
+Status (A6, merged at 9909d00): GPU frame time. The same frame stages are
 measured for GPU and CPU drawing; HWUI's frames reach the window as shared
 Direct3D 11 textures (no GPU-to-CPU readback on the way to the screen, no
 GPU wait in the presenter); ANGLE's program cache is kept in the app's own
@@ -648,7 +648,7 @@ What else changed:
   and `eglInitialize` errors, the adapter ANGLE opened, an ES 3 context made
   current, and ANGLE's messages. No user name, computer name or path.
 
-## A6: GPU frame time — frame stages, shared frames, shader cache (draft for merge)
+## A6: GPU frame time — frame stages, shared frames, shader cache (merged at 9909d00)
 
 Branch `ccr-c55602af-jrd5ji-gpuperf`. Evidence:
 `docs/validation/windows-gpu-frame-stages-2026-12-10.json`. Full gate

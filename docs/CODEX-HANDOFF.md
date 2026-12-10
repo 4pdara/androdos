@@ -1,6 +1,6 @@
 # AndroDos — handoff to Codex
 
-## A6 GPU frame time: frame stages, shared frames, app shader cache — 10 December 2026 (draft for merge)
+## A6 GPU frame time: frame stages, shared frames, app shader cache — 10 December 2026 (merged at 9909d00, fast forward; the reviewer read both hosts of full gate 48436901280 and compiler 48436905146)
 
 Branch `ccr-c55602af-jrd5ji-gpuperf` (from `ccr-c55602af-jrd5ji` at 5d8519d;
 instrumentation ef42c4b, shared frames and cache 2751c07, last code commit
