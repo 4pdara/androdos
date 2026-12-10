@@ -348,6 +348,12 @@ def units(src, target='windows'):
             # MediaMuxer's writers duplicate the app's descriptor too; WebmWriter first checks its access mode.
             if u['name'] in ('muxer/MPEG4Writer.cpp', 'muxer/OggWriter.cpp', 'muxer/WebmWriter.cpp'): u['flags'].append('-Ddup=AndroDosMediaGuestDup')
             if u['name'] == 'muxer/WebmWriter.cpp': u['flags'].append('-Dfcntl=AndroDosMediaGuestFcntl')
+            # MediaWriter::isFdOpenModeValid (inline in MediaWriter.h) checks the app's
+            # descriptor: its access mode and that it seeks. The two units that
+            # use it, MediaMuxer::create and WebmWriter's own check, use fcntl and
+            # lseek64 for nothing else (WebmWriter's writes seek in WebmElement.cpp).
+            if u['name'] == 'muxer/MediaMuxer.cpp': u['flags'] += ['-Dfcntl=AndroDosMediaGuestFcntl', '-Dlseek64=AndroDosMediaGuestLseek64']
+            if u['name'] == 'muxer/WebmWriter.cpp': u['flags'].append('-Dlseek64=AndroDosMediaGuestLseek64')
     return out
 
 

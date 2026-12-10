@@ -20,6 +20,7 @@
 #include <fcntl.h>
 #include <io.h>
 #include <cerrno>
+#include <cstdio>
 
 namespace {
 thread_local bool host_descriptors = false;
@@ -47,6 +48,32 @@ extern "C" int AndroDosMediaGuestFcntl(int fd, int command, ...) {
             const int access = AndroDosMediaHandleAccess(handle);
             CloseHandle(handle);
             if (access >= 0) return access == 2 ? O_RDWR : access == 1 ? O_WRONLY : O_RDONLY;
+        }
+    }
+    errno = EBADF;
+    return -1;
+}
+
+// lseek64 of an app descriptor: MediaWriter::isFdOpenModeValid (MediaMuxer
+// creating its writer, and WebmWriter's own check) seeks the descriptor the
+// app passed to its start to verify it is seekable (milestone 3). As with
+// POSIX, the position is the file's, which the handle copy shares.
+extern "C" long long AndroDosMediaGuestLseek64(int fd, long long offset, int whence) {
+    if (host_descriptors) return _lseeki64(fd, offset, whence);
+    if (whence != SEEK_SET && whence != SEEK_CUR && whence != SEEK_END) {
+        errno = EINVAL;
+        return -1;
+    }
+    if (GuestFileHandle function = guest_file_handle()) {
+        if (HANDLE handle = function(fd)) {
+            LARGE_INTEGER distance, position;
+            distance.QuadPart = offset;
+            const DWORD method = whence == SEEK_SET ? FILE_BEGIN : whence == SEEK_CUR ? FILE_CURRENT : FILE_END;
+            const BOOL moved = SetFilePointerEx(handle, distance, &position, method);
+            CloseHandle(handle);
+            if (moved) return position.QuadPart;
+            errno = EINVAL;
+            return -1;
         }
     }
     errno = EBADF;

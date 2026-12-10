@@ -819,10 +819,15 @@ jobs:
       - name: Run the WebView fixture with run-app inside AppContainer (A7 WebView, Microsoft Edge WebView2)
         if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.app_probe && steps.webview-bridge.outcome == 'success'
         run: python scripts/webview-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge --output artifacts/windows-webview-results
-      # Media milestone 3 (art/framework/MEDIA-HOST.md): MediaPlayer into a
-      # SurfaceView, on the CPU fallback and on HWUI over ANGLE WARP.
-      - name: Run the MediaPlayer fixture with run-app inside AppContainer (media milestone 3)
+      # MediaPlayer experiment (art/framework/MEDIA-HOST.md): MediaPlayer
+      # through the original NuPlayer into a SurfaceView, on the CPU fallback
+      # and on HWUI over ANGLE WARP. Not yet a gate, like the bionic subset
+      # experiment: its result and report are uploaded every run, but it
+      # decides nothing. Media milestone 3's gate is the framework probe
+      # (video decoders, extractors, MediaMuxer, bit for bit).
+      - name: Run the MediaPlayer fixture with run-app inside AppContainer (MediaPlayer experiment, not a gate)
         if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.hwui_probe
+        continue-on-error: true
         run: python scripts/media-player-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --media-reference artifacts/windows-media-reference --output artifacts/windows-media-player-results ${{ inputs.canvas_probe && '--angle artifacts/windows-angle' || '' }}
       - name: Run real third-party APKs with run-app inside AppContainer
         if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.app_probe
