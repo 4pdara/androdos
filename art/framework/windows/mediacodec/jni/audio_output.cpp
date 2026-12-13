@@ -23,6 +23,7 @@
 #include <utils/Mutex.h>
 #include <utils/Timers.h>
 
+#include <atomic>
 #include <cstdio>
 #include "../sha256.h"
 
@@ -48,7 +49,16 @@ public:
         return mTrack != nullptr ? mTrack->getPosition(position) : NO_INIT;
     }
     status_t getTimestamp(AudioTimestamp& ts) const override {
-        return mTrack != nullptr ? mTrack->getTimestamp(ts) : NO_INIT;
+        const status_t result = mTrack != nullptr ? mTrack->getTimestamp(ts) : NO_INIT;
+        // The first timestamp with a played position (NuPlayer starts its
+        // clock updates on it), once per run of sound.
+        if (result == OK && ts.mPosition > 0 && !mTimestampSeen) {
+            mTimestampSeen = true;
+            // When the server took the first frame: the timestamp's time less its position.
+            event("timestamp", ts.mPosition, ts.mTime.tv_sec * 1000000LL + ts.mTime.tv_nsec / 1000 -
+                                                  (mSampleRate ? static_cast<int64_t>(ts.mPosition) * 1000000LL / mSampleRate : 0));
+        }
+        return result;
     }
     // MediaPlayerService::AudioOutput::getPlayedOutDurationUs: the frames the
     // track has played at nowUs, from its last timestamp.
@@ -105,15 +115,21 @@ public:
         mSampleRate = sampleRate;
         mChannels = channelCount;
         mFramesWritten = 0;
+        mTimestampSeen = false;
+        event("open");
         return OK;
     }
     void setPlayerIId(int32_t) override {}
-    status_t start() override { return mTrack != nullptr ? mTrack->start() : NO_INIT; }
+    status_t start() override {
+        event("start");
+        return mTrack != nullptr ? mTrack->start() : NO_INIT;
+    }
     ssize_t write(const void* buffer, size_t size, bool blocking) override {
         if (mTrack == nullptr) return NO_INIT;
         const ssize_t written = mTrack->write(buffer, size, blocking);
         if (written > 0) {
             const uint64_t before = mFramesWritten;
+            if (!before) event("first_write");
             mFramesWritten += static_cast<uint64_t>(written) / static_cast<uint64_t>(frameSize());
             // The clock NuPlayer anchors A/V sync on, every 0.25 s of sound
             // written (the first 40 samples; for the media tests).
@@ -125,10 +141,10 @@ public:
                 mTrack->getPosition(&position);
                 const int64_t nowUs = systemTime(SYSTEM_TIME_MONOTONIC) / 1000;
                 const int64_t atUs = ts.mTime.tv_sec * 1000000LL + ts.mTime.tv_nsec / 1000;
-                std::fprintf(stderr, "ANDRODOS_PLAYER_AUDIO_CLOCK written=%llu position=%u timestamp=%d ts_position=%u ts_age_us=%lld played_us=%lld\n",
+                std::fprintf(stderr, "ANDRODOS_PLAYER_AUDIO_CLOCK written=%llu position=%u timestamp=%d ts_position=%u ts_age_us=%lld played_us=%lld at_us=%lld\n",
                              static_cast<unsigned long long>(mFramesWritten), position, tsResult, tsResult == OK ? ts.mPosition : 0,
                              tsResult == OK ? static_cast<long long>(nowUs - atUs) : -1LL,
-                             static_cast<long long>(getPlayedOutDurationUs(nowUs)));
+                             static_cast<long long>(getPlayedOutDurationUs(nowUs)), static_cast<long long>(nowUs));
                 std::fflush(stderr);
             }
             mSegmentDigest.update(buffer, static_cast<size_t>(written));
@@ -136,14 +152,22 @@ public:
         }
         return written;
     }
-    void stop() override { if (mTrack != nullptr) mTrack->stop(); }
+    void stop() override {
+        event("stop");
+        if (mTrack != nullptr) mTrack->stop();
+    }
     void flush() override {
         if (mTrack == nullptr) return;
+        event("flush");
         mTrack->flush();
         mFramesWritten = 0;
+        mTimestampSeen = false;
         endSegment();
     }
-    void pause() override { if (mTrack != nullptr) mTrack->pause(); }
+    void pause() override {
+        event("pause");
+        if (mTrack != nullptr) mTrack->pause();
+    }
     void close() override { mTrack.clear(); }
     status_t setPlaybackRate(const AudioPlaybackRate& rate) override {
         return rate.mSpeed == 1.0f && rate.mPitch == 1.0f ? OK : BAD_VALUE;
@@ -163,6 +187,15 @@ public:
     status_t enableAudioDeviceCallback(bool) override { return OK; }
 
 private:
+    // Sink calls and start-up points with their time (CLOCK_MONOTONIC us),
+    // the first 40 (for the media tests).
+    void event(const char* what, uint32_t position = 0, int64_t serverStartUs = 0) const {
+        if (mEventLines.fetch_add(1) >= 40) return;
+        std::fprintf(stderr, "ANDRODOS_PLAYER_AUDIO_CLOCK event=%s written=%llu ts_position=%u server_start_us=%lld at_us=%lld\n", what,
+                     static_cast<unsigned long long>(mFramesWritten), position, static_cast<long long>(serverStartUs),
+                     static_cast<long long>(systemTime(SYSTEM_TIME_MONOTONIC) / 1000));
+        std::fflush(stderr);
+    }
     void endSegment() {
         if (!mSegmentBytes) return;
         ++mSegments;
@@ -183,6 +216,8 @@ private:
     uint64_t mSegmentBytes = 0;
     unsigned mSegments = 0;
     int mClockLines = 0;
+    mutable std::atomic<int> mEventLines{0};
+    mutable bool mTimestampSeen = false;
     uint64_t mFramesWritten = 0;
     float mLeft = 1.0f, mRight = 1.0f;
 };

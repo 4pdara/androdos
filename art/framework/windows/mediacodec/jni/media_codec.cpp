@@ -57,6 +57,7 @@
 #include <media/stagefright/foundation/AString.h>
 #include <utils/Log.h>
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <deque>
@@ -120,11 +121,24 @@ public:
         std::fflush(stderr);
     }
     void render(std::shared_ptr<C2Buffer> buffer, int64_t ptsUs, int64_t presentNs) {
+        note(ptsUs, true, presentNs);
         {
             std::lock_guard<std::mutex> guard(mLock);
             mQueue.push_back(Job{std::move(buffer), ptsUs, presentNs});
         }
         mChanged.notify_all();
+    }
+    // The client's decision for each picture (NuPlayer's renderer renders a
+    // picture with its presentation time or drops it as too late), the
+    // first 64 of the codec: when, and for a rendered one how far ahead of
+    // its presentation time (negative: late). For the media tests.
+    void note(int64_t ptsUs, bool rendered, int64_t presentNs) {
+        if (mNotes.fetch_add(1) >= 64) return;
+        const int64_t nowNs = systemTime(SYSTEM_TIME_MONOTONIC);
+        std::fprintf(stderr, "ANDRODOS_VIDEO_FRAME codec=%s pts_us=%lld render=%d at_us=%lld ahead_us=%lld\n", mCodec.c_str(),
+                     static_cast<long long>(ptsUs), rendered ? 1 : 0, static_cast<long long>(nowNs / 1000),
+                     rendered && presentNs > 0 ? static_cast<long long>((presentNs - nowNs) / 1000) : 0LL);
+        std::fflush(stderr);
     }
 
 private:
@@ -234,6 +248,7 @@ private:
         int64_t firstPtsUs, lastPtsUs, minSkewUs, maxSkewUs;
     };
     std::vector<Segment> mSegments;
+    std::atomic<int> mNotes{0};
 };
 
 struct MediaCodec::Host : public C2Component::Listener, public std::enable_shared_from_this<MediaCodec::Host> {
@@ -249,6 +264,7 @@ struct MediaCodec::Host : public C2Component::Listener, public std::enable_share
         // Surface, the picture itself (rendered or dropped on release).
         std::shared_ptr<VideoOutput> picture;
         std::shared_ptr<C2Buffer> graphic;
+        bool rendering = false;   // released by renderOutputBufferAndRelease
     };
     struct Ready {
         bool format = false;   // a format change, or an output buffer
@@ -1079,6 +1095,7 @@ status_t MediaCodec::renderOutputBufferAndRelease(size_t index, int64_t timestam
         graphic = host.outputs[index].graphic;
         timeUs = host.outputs[index].timeUs;
         renderer = host.renderer;
+        host.outputs[index].rendering = true;
         ++host.stats.rendered;
     }
     if (graphic && renderer) renderer->render(graphic, timeUs, timestampNs);
@@ -1092,6 +1109,11 @@ status_t MediaCodec::releaseOutputBuffer(size_t index) {
     std::lock_guard<std::mutex> guard(host.lock);
     if (host.state != Host::STARTED) return INVALID_OPERATION;
     if (index >= host.outputs.size() || !host.outputs[index].used || !host.outputs[index].client) return BAD_INDEX;
+    // A picture given back without rendering it (dropped).
+    if (host.outputs[index].graphic && host.renderer && !host.outputs[index].rendering) {
+        host.renderer->note(host.outputs[index].timeUs, false, 0);
+    }
+    host.outputs[index].rendering = false;
     host.outputs[index].used = false;
     ++host.stats.released;   // every buffer the client gave back, rendered or not
     host.outputs[index].picture.reset();   // the decoded picture returns to its pool
