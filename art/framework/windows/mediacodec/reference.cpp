@@ -557,7 +557,7 @@ public:
         mGridNs = t;
         mGridConsumed = mConsumed;
         mTicks = 0;
-        if (mServer == Server::Active || ready()) activate(t);
+        if (mServer == Server::Active || thresholdFilled()) activate(t);
         return OK;
     }
     ssize_t write(const void* buffer, size_t size, bool blocking) override {
@@ -580,7 +580,7 @@ public:
         digest.update(static_cast<const uint8_t*>(buffer), frames * frameSize());
         mWritten += frames;
         mTotal += frames;
-        if (mClient == Client::Active && mServer == Server::Filling && ready()) activate(now());
+        if (mClient == Client::Active && mServer == Server::Filling && thresholdFilled()) activate(now());
         return static_cast<ssize_t>(frames * frameSize());
     }
     void stop() override {
@@ -642,7 +642,7 @@ private:
         clock_gettime(CLOCK_MONOTONIC, &t);
         return t.tv_sec * 1000000000LL + t.tv_nsec;
     }
-    bool ready() const { return mWritten - mConsumed >= mThreshold; }
+    bool thresholdFilled() const { return mWritten - mConsumed >= mThreshold; }
     // The track can play (its start threshold is filled, or it was resumed
     // or stopped): the server takes a period at once and the next ones on
     // a 10 ms grid from now.
