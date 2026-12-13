@@ -12,7 +12,10 @@ A class names what must change for the app to pass, not a guess at a fix:
                       missing on the host
   missing-jni         a Framework or libcore native method has no
                       registered implementation
-  native-loader       the app's own x86_64 library did not load
+  missing-ndk-library the app's x86_64 library needs an Android system
+                      library AndroDos does not provide yet (libandroid,
+                      libEGL/libGLESv2, libOpenSLES, libmediandk, ...)
+  native-loader       the app's own x86_64 library did not load otherwise
   missing-syscall     a system call or bionic function the app's native code
                       needs is not implemented (-ENOSYS, unimplemented)
   crash-native        a native fault (access violation, abort) in the app
@@ -31,7 +34,7 @@ A class names what must change for the app to pass, not a guess at a fix:
 """
 import re
 
-CLASSES = ['abi-arm-only', 'gms-required', 'missing-service', 'missing-jni', 'native-loader', 'missing-syscall',
+CLASSES = ['abi-arm-only', 'gms-required', 'missing-service', 'missing-jni', 'missing-ndk-library', 'native-loader', 'missing-syscall',
            'crash-native', 'crash-java', 'no-launcher', 'timeout', 'blank-window', 'input', 'guest-environment',
            'gpu-path', 'jit', 'other', 'infrastructure']
 
@@ -42,6 +45,7 @@ SYSCALL = re.compile(r'ANDRODOS_BIONIC_SYSCALL_UNIMPLEMENTED nr=(\d+) name=(\S+)
 UNIMPLEMENTED_NATIVE = re.compile(r'ANDRODOS_APP_NATIVE (?:unimplemented function called|FORTIFY|abort|stack corruption)(?::\s*(.*))?')
 GMS = re.compile(r'com\.google\.android\.gms|GooglePlayServices|Google Play services|FirebaseApp|com\.google\.firebase|com\.android\.vending')
 HOST_FRAME = re.compile(r'\bat (?:com\.androdos\.host\.|android\.app\.SystemServiceRegistry|android\.os\.ServiceManager)')
+NDK_LIBRARY = re.compile(r'needs the Android system library (lib[\w+.-]+\.so)')
 LOG_PREFIX = re.compile(r'^\d\d-\d\d \d\d:\d\d:\d\d\.\d+\s+\d+\s+\d+\s+[VDIWEF]\s+')
 
 
@@ -91,13 +95,25 @@ def fatal_exception(lines):
     return None
 
 
+def summary_from_checks(record):
+    """A run record rebuilt from a pass's stored checks (reports without run_summary)."""
+    checks = record.get('checks') or {}
+    if not checks:
+        return {}
+    return {'window_seconds': record.get('window_seconds'), 'colors': record.get('colors'), 'exit': record.get('exit'),
+            'crash': {'summary': record['crash'], 'frames': []} if record.get('crash') else None,
+            'timeout': None if checks.get('no_harness_error', True) else 'harness error or no exit',
+            'guest_paths_ok': checks.get('guest_paths_ok'), 'gpu': {'passed': checks.get('gpu_checks')},
+            'jit': {'passed': checks.get('boot_image_and_jit')}}
+
+
 def classify(record, stderr, abis, limits=None):
     """record: the smoke verdict of one pass (app-matrix-run.py smoke()), with
     the run record of scripts/app-windows-run.py in record['run'].
     Returns {'class', 'reason', 'lines'}; class None when the pass passed."""
     limits = limits or {}
     lines = stderr.splitlines()
-    run = record.get('run') or {}
+    run = record.get('run') or record.get('run_summary') or summary_from_checks(record)
     warnings = sorted(set(NO_SERVICE.findall(stderr)))
     syscalls = sorted(set('%s(%s)' % (name, nr) for nr, name in SYSCALL.findall(stderr)))
     if record.get('passed'):
@@ -114,6 +130,10 @@ def classify(record, stderr, abis, limits=None):
     native_lines = [strip(l) for l in lines if 'UnsatisfiedLinkError' in l or 'dlopen failed' in l or "couldn't find \"lib" in l]
     if abi in ('arm-only', 'no-x86_64'):
         return result('abi-arm-only', 'the APK has native code only for %s; x86_64 needs a native build or binary translation' % ','.join(abis), native_lines[:6])
+    ndk = [l for l in lines if NDK_LIBRARY.search(l)]
+    if ndk:
+        names = sorted(set(m for l in ndk for m in NDK_LIBRARY.findall(l)))
+        return result('missing-ndk-library', 'needs the Android system library %s (not provided yet)' % ', '.join(names), [strip(l) for l in ndk][:4] + native_lines[:3])
     if any('APK has no launcher Activity' in l for l in lines):
         return result('no-launcher', 'no MAIN/LAUNCHER activity in the manifest', [strip(l) for l in lines if 'APK has no launcher Activity' in l][:2])
     fatal = fatal_exception(lines)

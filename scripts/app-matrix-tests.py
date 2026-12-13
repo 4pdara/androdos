@@ -48,6 +48,7 @@ CASES = [
     ('native-loader', passing(run={'exit': 1}), 'java.lang.UnsatisfiedLinkError: dlopen failed: cannot locate symbol "foo"\n' + TRACE, ['x86_64']),
     ('missing-service', passing(run={'exit': 1}), "W SystemServiceRegistry: No service published for: shortcut\njava.lang.NullPointerException: Attempt to invoke virtual method 'boolean android.content.pm.ShortcutManager.setDynamicShortcuts(java.util.List)' on a null object reference\n" + TRACE, []),
     ('missing-service', passing(run={'exit': 1}), 'android.os.ServiceManager$ServiceNotFoundException: No service published for: clipboard\n' + TRACE, []),
+    ('missing-ndk-library', passing(run={'exit': 1}), 'ANDRODOS_APP_NATIVE failed libgame.so: libgame.so needs the Android system library libGLESv2.so, which AndroDos does not provide yet\njava.lang.UnsatisfiedLinkError: dlopen failed\n' + TRACE, ['x86_64']),
     ('missing-syscall', passing(run={'exit': 1}), 'ANDRODOS_APP_NATIVE unimplemented function called: timerfd_create\n', ['x86_64']),
     ('crash-native', passing(run={'exit': -1, 'crash': {'summary': ['ANDRODOS_ENGINE_FAULT code=0xc0000005'], 'frames': []}}), '', ['x86_64']),
     ('crash-java', passing(run={'exit': 1}), 'ANDRODOS_ACTIVITY_RESULT=failed: java.lang.IllegalStateException\njava.lang.IllegalStateException: boom\n' + TRACE, []),

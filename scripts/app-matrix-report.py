@@ -43,7 +43,8 @@ def table(hosts, rows):
     head = ['App', 'Version', 'ABI'] + ['%s %s' % (h.replace('windows-', 'win'), m.upper()) for h in hosts for m in ('cpu', 'gpu')] + ['Failure class', 'First failure']
     out = ['| ' + ' | '.join(head) + ' |', '|' + '---|' * len(head)]
     for r in rows:
-        cells = [('%s (`%s`)' % (r.get('name') or r['id'], r['id'])), '%s (%s)' % (r.get('version_name'), r.get('version_code')), r.get('abi_class') or '']
+        esc = lambda text: str(text).replace('|', '\\|')
+        cells = [('%s (`%s`)' % (esc(r.get('name') or r['id']), r['id'])), esc('%s (%s)' % (r.get('version_name'), r.get('version_code'))), r.get('abi_class') or '']
         for h in hosts:
             for m in ('cpu', 'gpu'):
                 p = r['hosts'].get(h, {}).get(m)
@@ -65,11 +66,23 @@ def main():
     p.add_argument('--lock', default=str(ROOT / 'art/framework/app-matrix.lock.json'))
     p.add_argument('--history', nargs='*', default=[], help='Earlier app-matrix.json files')
     p.add_argument('--run-id', default='')
+    p.add_argument('--reclassify', action='store_true', help='Classify every pass again from its log with this classifier')
     p.add_argument('--output', required=True)
     a = p.parse_args()
     lock = json.loads(Path(a.lock).read_text())
-    reports = [json.loads(f.read_text(encoding='utf-8')) for f in sorted(Path(a.shards).rglob('report.json'))]
-    reports = [r for r in reports if 'shard' in r and not r.get('regression')]
+    files = [(f, json.loads(f.read_text(encoding='utf-8'))) for f in sorted(Path(a.shards).rglob('report.json'))]
+    files = [(f, r) for f, r in files if 'shard' in r and not r.get('regression')]
+    reports = [r for _, r in files]
+    if a.reclassify:
+        # The classes again from each pass's own log (beside its shard report), with this classifier.
+        for f, report in files:
+            for app in report['apps']:
+                for p in app['passes'].values():
+                    log = f.parent / (p.get('log') or 'none')
+                    if not log.is_file() or p.get('infrastructure') or p.get('error'):
+                        continue
+                    found = classifier.classify(dict(p, run=None), log.read_text(encoding='utf-8', errors='replace'), app.get('abis') or [], report.get('limits'))
+                    p.update({k: found[k] for k in ('class', 'reason', 'lines', 'missing_services_seen', 'unimplemented_syscalls_seen')})
     hosts, rows = merge(reports, lock)
     rank = ranking(rows)
     shards = sorted((r['host'], r['shard']) for r in reports)
