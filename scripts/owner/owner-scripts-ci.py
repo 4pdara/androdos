@@ -4,11 +4,13 @@ Bypass -File, from a copy of the bundle in a fresh directory whose path has a
 space and Hebrew letters. Until 2026-12-08 these scripts never ran in CI, and
 owner-gpu-auto.ps1 never found its window on the owner's PC.
 
-Requires for every run of owner-gpu-auto.ps1 (two apps, automatic and CPU
+Requires for every run of owner-gpu-auto.ps1 (two apps; automatic selection
+on a fresh profile, automatic selection again on that profile, and CPU
 selection): the app window was found (among the windows of the engine's own
 processes), the run ended by itself with exit 0 after the script closed it,
-and the report holds frame_stats and the engine's proof fields (CPU time,
-memory). The GPU diagnosis (-Diagnose, and the one embedded in the report)
+and the report holds frame_stats, the frame stages (A6, parsed, with the UI
+thread, post, present and total measured) and the engine's proof fields (CPU
+time, memory). The GPU diagnosis (-Diagnose, and the one embedded in the report)
 must list the adapters and the ANGLE display attempts outside and inside the
 AppContainer, with WARP initialized on both sides.
 
@@ -111,9 +113,9 @@ def main():
         gpu=read_json(report_file);shutil.copyfile(report_file,out/'owner-gpu-report.json')
         for f in work.glob('gpu-test-*.log'):shutil.copyfile(f,out/f.name)
         runs=gpu.get('runs') or []
-        report['runs']=[{k:r.get(k) for k in ('app','mode','libc','exit','ended_by_itself','window_found','window_seconds','clicks_sent','close_sent','selection_line','frame_stats','passed','cpu_user_ms','peak_working_set_bytes')} for r in runs]
+        report['runs']=[{k:r.get(k) for k in ('app','mode','libc','exit','ended_by_itself','window_found','window_seconds','clicks_sent','close_sent','selection_line','frame_stats','frame_stages','passed','cpu_user_ms','peak_working_set_bytes')} for r in runs]
         save()
-        require(len(runs)==4 and {(r['app'],r['mode']) for r in runs}=={(x,m) for x in ('com.androdos.resourcefixture','net.gsantner.markor') for m in ('auto','cpu')},'Unexpected runs: %r'%report['runs'])
+        require(len(runs)==6 and {(r['app'],r['mode']) for r in runs}=={(x,m) for x in ('com.androdos.resourcefixture','net.gsantner.markor') for m in ('auto','auto-warm','cpu')},'Unexpected runs: %r'%report['runs'])
         for r in runs:
             what='%s %s'%(r['app'],r['mode'])
             require(r.get('window_found') is True and r.get('window_seconds') is not None,'%s: the script did not find the app window'%what)
@@ -122,6 +124,10 @@ def main():
             # The test app over the original libc.so, as CI qualifies it; Markor as CI runs real apps.
             require(r.get('libc')==('original' if r['app']=='com.androdos.resourcefixture' else 'subset'),'%s: unexpected C library %r'%(what,r.get('libc')))
             require(r.get('frame_stats') and re.match(r'ANDRODOS_FRAME_STATS ',r['frame_stats']),'%s: no frame_stats'%what)
+            # A6: the frame stages, as the script parsed them (CI draws on the CPU).
+            stages=(r.get('frame_stages') or {})
+            measured=lambda k:isinstance((stages.get('stages') or {}).get(k),dict) and stages['stages'][k].get('n',0)>0
+            require(stages.get('renderer')=='software' and all(measured(k) for k in ('ui','post','present','total')),'%s: frame stages missing: %r'%(what,stages))
             for k in ('passed','app_ran_and_closed','appcontainer','cpu_user_ms','cpu_kernel_ms','wall_ms','peak_working_set_bytes','peak_memory_bytes'):
                 require(r.get(k) is not None,'%s: proof field %s missing'%(what,k))
             require(r['passed'] is True and r['app_ran_and_closed'] is True and r['appcontainer']==1,'%s: the engine proof did not pass'%what)

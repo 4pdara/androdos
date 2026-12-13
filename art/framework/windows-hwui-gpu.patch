@@ -31,7 +31,21 @@
          mHardwareBuffer = nullptr;
 --- a/pipeline/skia/SkiaOpenGLPipeline.cpp
 +++ b/pipeline/skia/SkiaOpenGLPipeline.cpp
-@@ -133,6 +133,11 @@
+@@ -42,6 +42,13 @@
+ 
+ using namespace android::uirenderer::renderthread;
+ 
++#ifdef _WIN32
++// A6 frame stages (art/framework/GPU-HOST.md): the resource module's EGL
++// (hwui_egl.cpp) times Skia's flush and the swap of each frame.
++void AndroDosHwuiFlushStart();
++void AndroDosHwuiSwapStart(const android::uirenderer::FrameInfo* frameInfo);
++#endif
++
+ namespace android {
+ namespace uirenderer {
+ namespace skiapipeline {
+@@ -133,6 +140,11 @@
          // Note: The default preference of pixel format is RGBA_8888, when other
          // pixel format is available, we should branch out and do more check.
          fboInfo.fFormat = GL_RGBA8;
@@ -43,7 +57,27 @@
      } else if (colorType == kRGBA_1010102_SkColorType) {
          fboInfo.fFormat = GL_RGB10_A2;
      } else if (colorType == kAlpha_8_SkColorType) {
-@@ -214,8 +219,13 @@
+@@ -179,6 +191,9 @@
+ 
+     {
+         ATRACE_NAME("flush commands");
++#ifdef _WIN32
++        AndroDosHwuiFlushStart();
++#endif
+         skgpu::ganesh::FlushAndSubmit(surface);
+     }
+     layerUpdateQueue->clear();
+@@ -199,6 +214,9 @@
+     // Even if we decided to cancel the frame, from the perspective of jank
+     // metrics the frame was swapped at this point
+     currentFrameInfo->markSwapBuffers();
++#ifdef _WIN32
++    AndroDosHwuiSwapStart(currentFrameInfo);
++#endif
+ 
+     if (mHardwareBuffer) {
+         return false;
+@@ -214,8 +232,13 @@
  }
  
  DeferredLayerUpdater* SkiaOpenGLPipeline::createTextureLayer() {

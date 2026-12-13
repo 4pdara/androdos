@@ -102,7 +102,46 @@ def frame_stats_all(stderr):
         found.append(record)
     return found
 def frame_stats(stderr):
-    found=frame_stats_all(stderr);return found[-1] if found else None
+    found=frame_stats_all(stderr)
+    if not found:return None
+    # A6: the same process's frame stages (one ANDRODOS_FRAME_STAGES line
+    # after each ANDRODOS_FRAME_STATS line).
+    stages=frame_stages_all(stderr)
+    if len(stages)==len(found):found[-1]['stages']=stages[-1]
+    return found[-1]
+# A6 frame stages (art/framework/GPU-HOST.md "Frame stages"): the same stages
+# for software and HWUI frames, each "none" or avg/p50/p95/max/n in ms.
+FRAME_STAGES=['ui','sync','draw','flush','swap','readback','post','compose','present_wait','present','present_readback','display','total','to_screen']
+def frame_stages_all(stderr):
+    found=[]
+    for line in stderr.splitlines():
+        if not line.startswith('ANDRODOS_FRAME_STAGES '):continue
+        record={k:v for k,v in (p.split('=',1) for p in line.split()[1:])}
+        stages={}
+        for key in FRAME_STAGES:
+            value=record.pop(key,None)
+            require(value is not None,'Frame stage %s missing: %s'%(key,line))
+            stages[key]=None if value=='none' else {k:float(v) for k,v in (p.split('=',1) for p in value.split(','))}
+        found.append({'renderer':record.get('renderer'),'presenter':record.get('presenter'),'stages':stages})
+    return found
+def require_frame_stages(stderr,what,renderer,processes=1):
+    """A6: every process printed its frame stages, measured the same way for
+    both renderers: the UI thread, the post and the present of its frames and
+    their total; HWUI frames also the RenderThread's sync, draw, flush and
+    swap, and the presenter's queue; software frames none of those."""
+    found=frame_stages_all(stderr)
+    require(len(found)==processes,'%s: %d frame stage lines for %d processes'%(what,len(found),processes))
+    measured=lambda s,k:s[k] is not None and s[k]['n']>0
+    for f in found:
+        s=f['stages']
+        require(f['renderer']==renderer,'%s: frame stages of renderer %r, expected %r'%(what,f['renderer'],renderer))
+        require(all(measured(s,k) for k in ('ui','post','present','total')),'%s: frame stages not measured: %r'%(what,s))
+        if renderer=='hwui':
+            require(all(measured(s,k) for k in ('sync','draw','flush','swap','compose','present_wait')),'%s: HWUI frame stages not measured: %r'%(what,s))
+        else:
+            require(all(s[k] is None for k in ('sync','draw','flush','swap','readback','compose','present_wait','present_readback')),
+                '%s: RenderThread or presenter stages for software frames: %r'%(what,s))
+    return found
 def host_private_strings(*roots):
     """Every spelling of the Windows user's profile, its name and the given
     host directories (the data root) a log line or a Java path could hold:
@@ -277,13 +316,51 @@ def require_software_frames(stderr,what,processes=1):
     found=frame_stats_all(stderr)
     require(len(found)==processes and all(f['software']>0 and f['hwui']==0 and f['renderer']=='software' and f['presenter']=='gdi' for f in found),
         '%s: frames not drawn by software: %r'%(what,found))
+    found[-1]['stages']=require_frame_stages(stderr,what,'software',processes)[-1]
     return found[-1]
 def require_hwui_frames(stderr,what,processes=1):
     """Every frame of the run drawn by HWUI's GL pipeline on its RenderThread, presented through EGL."""
     found=frame_stats_all(stderr)
     require(len(found)==processes and all(f['hwui']>0 and f['software']==0 and f['renderer']=='hwui' and f['presenter']=='egl' for f in found),
         '%s: frames not all drawn by HWUI: %r'%(what,found))
+    found[-1]['stages']=require_frame_stages(stderr,what,'hwui',processes)[-1]
+    found[-1]['shared_frames']=require_shared_frames(stderr,what,processes)
     return found[-1]
+def key_values(text):
+    return {k:v for k,v in (p.split('=',1) for p in text.split() if '=' in p)}
+def gpu_frame_counts(stderr):
+    """A6 shared frames: one ANDRODOS_GPU_FRAMES line per GPU process (process end)."""
+    found=[]
+    for line in stderr.splitlines():
+        if not line.startswith('ANDRODOS_GPU_FRAMES='):continue
+        v=key_values(line[len('ANDRODOS_GPU_FRAMES='):])
+        reads=dict(p.split(':',1) for p in v.get('reads','').split(',') if ':' in p)
+        found.append({'shared':int(v.get('shared',-1)),'readback':int(v.get('readback',-1)),'fallback':int(v.get('fallback',-1)),
+            'reads':{k:int(x) for k,x in reads.items()},'presenter_readbacks':int(v.get('presenter_readbacks',-1)),'line':line})
+    return found
+def require_shared_frames(stderr,what,processes=1):
+    """A6 (art/framework/GPU-HOST.md "Shared frames"): HWUI's frames reach the
+    presenter as shared textures, never read back to the CPU on the way to
+    the screen: every swap shared (none read back, none fell back for want of
+    a slot), nothing read back to composite or paint (only the window
+    manager's capture and readWindow, which ask for pixels), and no readback
+    stage in the frame stages. On WARP as on hardware."""
+    lines=stderr.splitlines()
+    require(sum(1 for l in lines if l.startswith('ANDRODOS_GPU_FRAME_PATH=hwui-shared rows='))>=processes and
+        sum(1 for l in lines if l=='ANDRODOS_GPU_FRAME_PATH=presenter-shared')>=processes,
+        '%s: frames not shared: %r'%(what,[l for l in lines if l.startswith('ANDRODOS_GPU_FRAME_PATH')][:6]))
+    counts=gpu_frame_counts(stderr)
+    require(len(counts)==processes and all(c['shared']>0 and c['readback']==0 and c['fallback']==0 and c['reads'].get('compose',-1)==0 for c in counts),
+        '%s: a frame was read back on its way to the screen: %r'%(what,counts))
+    require(all(s['stages']['readback'] is None for s in frame_stages_all(stderr)),'%s: a readback stage in the frame stages'%what)
+    return counts
+def shader_cache_stats(stderr):
+    """A6 shader cache: the ANDRODOS_GPU_SHADER_CACHE=stats line of each GPU process."""
+    found=[]
+    for line in stderr.splitlines():
+        if line.startswith('ANDRODOS_GPU_SHADER_CACHE=stats '):
+            v=key_values(line.split(' ',1)[1]);found.append({k:(v[k] if k=='file' else int(v[k])) for k in v})
+    return found
 # A5 stability (docs/validation/windows-gpu-processor-pool-2026-12-09.json):
 # crash reports named with the builds' code symbols (scripts/crash-symbolize.py).
 def crash_symbols(paths):
@@ -1541,6 +1618,8 @@ def main():
                 # run's frames (not only those read back) came from HWUI.
                 gpu_window['selection']=require_forced_warp(proc.stderr,'GPU window run')
                 gpu_window['frame_stats']=require_hwui_frames(proc.stderr,'GPU window run')
+                # A6: the self-check's and each GPU context's shader time (startup).
+                gpu_window['shaders']=[l for l in proc.stderr.splitlines() if l.startswith(('ANDRODOS_GPU_SHADERS=','ANDRODOS_GPU_COMPARE=','ANDRODOS_GPU_SHADER_CACHE=','ANDRODOS_GPU_FRAMES=','ANDRODOS_GPU_FRAME_PATH'))]
                 require(not any(l.startswith(('ANDRODOS_GPU_HWUI_READBACK_ERROR','ANDRODOS_GPU_HWUI_RESIZE_ERROR','ANDRODOS_GPU_HWUI_EGL_ERROR')) for l in hwui_lines),'HWUI EGL error')
                 # Pixels: the GPU run's first frame against the CPU run's.
                 cpu_frames=full_frames(window_stderr);gpu_frames=full_frames(proc.stderr)
@@ -1634,6 +1713,12 @@ def main():
                 require(gpu_persistence_proof['passed'] is True and gpu_persistence_proof['appcontainer']==1 and gpu_persistence_proof['host_read']==gpu_persistence_proof['peer_read']==-5 and gpu_persistence_proof['renderer_threads']==1,'GPU persistence isolation failed')
                 gpu_persistence['selection']=require_forced_warp(proc.stderr,'GPU persistence runs',processes=2)
                 gpu_persistence['frame_stats']=require_hwui_frames(proc.stderr,'GPU persistence runs',processes=2)
+                # A6 shader cache: the second process (the same app data) takes the
+                # programs the first compiled from the app's EGL blob cache file.
+                cache=shader_cache_stats(proc.stderr);gpu_persistence['shader_cache']=cache
+                require(len(cache)==2 and all(c['file']!='none' and c['save_errors']==0 for c in cache) and cache[0]['stores']>0 and cache[1]['loaded']>0 and cache[1]['hits']>0,
+                    'GPU persistence runs: the shader cache was not hit by the second process: %r'%cache)
+                gpu_persistence['shaders']=[l for l in proc.stderr.splitlines() if l.startswith(('ANDRODOS_GPU_SHADERS=','ANDRODOS_GPU_COMPARE=','ANDRODOS_GPU_SHADER_CACHE=','ANDRODOS_GPU_FRAMES=','ANDRODOS_GPU_FRAME_PATH'))]
                 result['gpu_app_state_restored']=True;save()
             # A3 product run (art/framework/ACTIVITY-HOST.md "Product run"). Required.
             result['product_run']=product_run(engine,native/'runtime',apk,f,out,gpu_built=bool(a.angle));result['product_run_verified']=True;save()
