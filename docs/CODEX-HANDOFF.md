@@ -959,7 +959,7 @@ approved this rule:
   36 Thread sites on the TEB slot with a disassembly gate, OAT key refused
   by the runtime when absent. Next: M1 and loading compiled code (M-a).
 - **A6 plan** (`art/windows/A6-PERFORMANCE.md`, research branch
-  `ccr-c55602af-jrd5ji-research-a6`): Thread* in TEB TLS slot 63
+  `ccr-c55602af-jrd5ji-research-a6`, probes archived in `tools/research/a6/`): Thread* in TEB TLS slot 63
   (`%gs:0x1678`, measured as cheap as a reserved register and 30x cheaper
   than today's expansion), then faults/stacks, the compiler for Windows,
   dex2oat AOT, a boot image, JIT. First step done: product runs no longer

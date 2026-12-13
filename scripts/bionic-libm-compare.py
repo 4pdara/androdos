@@ -5,7 +5,7 @@ Google's x86_64 bionic (linker64, libc.so, libm.so, libdl.so, ...) and
 from the official Android 16 emulator system image pinned in
 art/framework/bionic-google-reference.lock.json (SHA-1 from the SDK
 repository XML, plus SHA-256 of the zip and of every extracted file), the same
-path as tools/research/bionic/fetch_bionic.sh on the research branch:
+path as tools/research/bionic/fetch_bionic.sh (archived research probe):
 system.img (GPT) -> super (liblp) -> system (ext4) -> com.android.runtime.apex
 -> apex_payload.img (ext4).  Only the extracted files are cached; they are
 never copied into the output directory or any uploaded artifact.

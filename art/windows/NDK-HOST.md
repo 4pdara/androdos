@@ -144,7 +144,7 @@ product run.
 
 ## FS base on Windows (measured, 7 December 2026)
 
-Branch `ccr-c55602af-jrd5ji-research-fsbase`, run 47718794297, Windows 2022
+Branch `ccr-c55602af-jrd5ji-research-fsbase` (probe archived in `tools/research/fsbase/`), run 47718794297, Windows 2022
 (Intel) and 2025 (AMD), normal and in an AppContainer: the CPU and Windows
 report FSGSBASE; `wrfsbase`/`rdfsbase` work in user mode and `%fs:0`/`%fs:0x28`
 read what was written; but every real context switch resets the FS base to

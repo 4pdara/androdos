@@ -1,0 +1,47 @@
+name: Research - original bionic requirements
+on:
+  push:
+    branches: [ccr-c55602af-jrd5ji-research-bionic]
+    paths: ['tools/research/bionic/**', '.github/workflows/research-bionic.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: '1'
+jobs:
+  analyze:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: |
+          ndk="${ANDROID_NDK_LATEST_HOME:-$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)}"
+          echo "NDK=$ndk" >> "$GITHUB_ENV"
+          echo "LLVM_BIN=$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_ENV"
+          which debugfs unzip curl
+          "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objdump" --version | head -2
+      - name: Fetch the original bionic from the official API 36 x86_64 system image
+        run: tools/research/bionic/fetch_bionic.sh "$RUNNER_TEMP/work" artifacts/bionic/lib
+      - name: Analyze
+        run: |
+          lib=artifacts/bionic/lib
+          python3 -I tools/research/bionic/analyze.py artifacts/bionic/analysis \
+            $lib/libc.so $lib/libm.so $lib/libdl.so $lib/libdl_android.so $lib/ld-android.so $lib/linker64 > /dev/null
+          api=$(ls "$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/x86_64-linux-android" | grep -E '^[0-9]+$' | sort -n | tail -1)
+          READELF="$LLVM_BIN/llvm-readelf" python3 -I tools/research/bionic/coverage.py art/windows/java/app_native.cpp \
+            artifacts/bionic/analysis "$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/x86_64-linux-android/$api" \
+            | tee artifacts/bionic/analysis/coverage-ndk-api$api.txt
+          for f in libc.so libm.so libdl.so; do
+            echo "$f size=$(stat -c%s $lib/$f) gzip9=$(gzip -9c $lib/$f | wc -c) xz9=$(xz -9c $lib/$f | wc -c)"
+          done | tee artifacts/bionic/analysis/sizes.txt
+          cp $lib/*.sha256 $lib/build.prop $lib/source.properties $lib/system_lib64_libc_link.txt artifacts/bionic/analysis/
+          head -c 60000 artifacts/bionic/analysis/report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: bionic-analysis
+          path: artifacts/bionic/analysis
+          if-no-files-found: error
+          retention-days: 30
