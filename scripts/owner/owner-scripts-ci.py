@@ -19,6 +19,12 @@ or restart): both runs find their window and exit 0, the count grows by one
 and the app profile is the same. Only `restarted` (a real Windows restart)
 cannot hold in CI.
 
+Runs owner-run-apk.ps1 (M3: an APK the owner extracted from their phone) on
+the bundle's Markor APK with -AutoClose: the report names the package,
+version and hash, the window was found, clicked, keyed and closed, the run
+ended cleanly in the AppContainer without network; the script itself holds
+no network call.
+
 Every report and log the owner would send must hold no user name, computer
 name, user profile path or data root path."""
 import argparse,ctypes,json,os,platform,re,shutil,subprocess,sys,time
@@ -155,6 +161,29 @@ def main():
         require(after['proof']['appcontainer']==1 and after['proof']['data_existing'] is True and after['proof']['profile_sid']==before['run']['proof']['profile_sid'],'The reboot test lost the app profile or data')
         require(reboot.get('restarted') is False and reboot.get('passed') is False,'CI cannot restart: the report must say so')
         shutil.rmtree(state,ignore_errors=True)
+        # 5. M3: an APK the owner extracted from their own phone, run with
+        # owner-run-apk.ps1 (here the bundle's pinned Markor APK, as if extracted).
+        # The script must open no network connection itself and grant the app none.
+        script=work/'owner-run-apk.ps1';text=script.read_text(encoding='utf-8-sig').lower()
+        network=[w for w in ('invoke-webrequest','invoke-restmethod','webclient','httpclient','webrequest','bitstransfer','net.sockets','tcpclient','curl','wget','iwr ','irm ','upload') if w in text.replace('never uploads anything','').replace('uploaded = $false','')]
+        require(not network,'owner-run-apk.ps1 must not reach the network: %r'%network)
+        apks=sorted(work.glob('apps/net.gsantner.markor_*.apk'));require(len(apks)==1,'The bundle has no Markor APK')
+        shutil.rmtree(Path(os.environ['LOCALAPPDATA'])/'AndroDos owner apps',ignore_errors=True)
+        report['owner_apk']=powershell(script,['-Apk',str(apks[0]),'-AutoClose','15','-Fresh'],900);save()
+        apk_file=work/'owner-apk-report.json'
+        require(report['owner_apk']['exit']==0 and apk_file.is_file(),'owner-run-apk.ps1 failed: %r'%report['owner_apk'])
+        apk_report=read_json(apk_file);shutil.copyfile(apk_file,out/'owner-apk-report.json')
+        import hashlib
+        report['owner_apk_summary']={k:apk_report.get(k) for k in ('passed','package','version_code','abi_class','window_found','window_seconds','first_frame_ms','input_sent','close_sent','exit','internet','uploaded','activity_result','gpu_selection')}
+        save()
+        require(apk_report.get('package')=='net.gsantner.markor' and str(apk_report.get('version_code'))=='164' and apk_report.get('abi_class')=='java','owner-run-apk.ps1 misread the APK: %r'%report['owner_apk_summary'])
+        require(apk_report.get('apk_sha256')==hashlib.sha256(apks[0].read_bytes()).hexdigest(),'owner-run-apk.ps1 reported another APK hash')
+        require(apk_report.get('passed') is True and apk_report.get('window_found') is True and apk_report.get('input_sent') is True and apk_report.get('close_sent') is True and apk_report.get('exit')==0,
+            'owner-run-apk.ps1 did not run the app to a clean close: %r'%report['owner_apk_summary'])
+        proof=apk_report.get('proof') or {}
+        require(proof.get('appcontainer')==1 and proof.get('internet_capability') is False and apk_report.get('internet') is False and apk_report.get('uploaded') is False,'owner-run-apk.ps1: AppContainer or network state wrong: %r'%proof)
+        require(apk_report.get('first_frame_ms') is not None and isinstance(apk_report.get('dex_markers'),dict),'owner-run-apk.ps1: report incomplete')
+        shutil.rmtree(Path(os.environ['LOCALAPPDATA'])/'AndroDos owner apps',ignore_errors=True)
         # 4. Privacy: what the owner sends holds no user name, computer name or path.
         found={}
         for f in sorted(list(work.glob('owner-*.json'))+list(work.glob('gpu-test-*.log'))+list(work.glob('gpu-diagnose.*.log'))+list(work.glob('engine-*.log'))):
