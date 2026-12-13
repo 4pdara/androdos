@@ -70,12 +70,14 @@ def main():
             if cached.exists():
                 require(cached.is_file() and not cached.is_symlink() and cached.stat().st_size==item['bytes'],'Invalid cached JNI source');body=cached.read_bytes()
             else:
-                for attempt in range(3):
+                # As for the archives: googlesource answers bursts with 429/503, back off.
+                for attempt in range(6):
                     try:
                         with urllib.request.urlopen(url,timeout=30) as response:encoded=response.read(item['bytes']*2+1024)
                         body=base64.b64decode(encoded);break
                     except OSError:
-                        if attempt==2:raise
+                        if attempt==5:raise
+                        time.sleep(15*2**attempt)
             require(len(body)==item['bytes'] and hashlib.sha256(body).hexdigest()==item['sha256'],'Changed original JNI source')
             target=out/'source'/destination;require(not target.exists(),'Overlapping JNI source');target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(body)
             if not cached.exists():
