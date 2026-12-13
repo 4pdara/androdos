@@ -70,7 +70,8 @@ struct AndroDosNativeWindowBridge{
     void (*release)(void*);
     int (*size)(void*,int* width,int* height);   // the queue's buffer size; 0 if abandoned
     uint64_t (*next_frame)(void*);               // number the next queued frame gets
-    // RenderThread (VM-attached); render_us: HWUI's time for the frame, -1 unknown.
+    // RenderThread (VM-attached); render_us: HWUI's time for the frame, -1 unknown,
+    // -2 a media producer's picture (a codec's output Surface; counted apart).
     int (*post)(void*,const uint32_t* top_down_bgra,int width,int height,int64_t render_us);
     // A6 frame stages: post with the frame's start (frame_clock.h), and a
     // stage measured by the resource module (HWUI's EGL).

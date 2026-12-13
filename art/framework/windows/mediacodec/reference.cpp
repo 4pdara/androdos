@@ -3,7 +3,9 @@
 // media-codec-reference (Linux, scripts/media-codec-build.py --target linux):
 // decodes each file through the original extractors (NuMediaExtractor, the
 // extractor plugins) and the original Codec2 software decoders of the
-// platform component store, and prints the decoded PCM's SHA-256. This is
+// platform component store, and prints the SHA-256 of the decoded PCM, and
+// for video (milestone 3) of the pictures as a byte-buffer client receives
+// them and as compact YUV planes. This is
 // the bit-exactness reference for the Windows product runs, built from the
 // same sources with the host compiler. The codec is driven directly through
 // the Codec2 API, as CCodec drives it: codec-specific data first as
@@ -29,6 +31,20 @@
 #include <string>
 #include <vector>
 #include "sha256.h"
+#include "video_output.h"
+#include <fcntl.h>
+#include <unistd.h>
+#include <media/stagefright/MediaMuxer.h>
+#include <media/stagefright/MediaSource.h>
+#include <media/stagefright/MetaData.h>
+#ifdef ANDRODOS_REFERENCE_PLAYER
+#include <media/mediaplayer.h>
+#include <media/AudioSystem.h>
+#include <media/MediaPlayerInterface.h>
+#include <atomic>
+#include <time.h>
+#include "host_surface.h"
+#endif
 
 #ifdef _WIN32
 #include <windows.h>
@@ -62,37 +78,52 @@ std::string decoder_for(const char* mime) {
     return {};
 }
 
-int decode(const char* path, const char* dump) {
+// Decodes the first track of |kind| ("audio/" or "video/") of |path| and
+// prints one line under |label|. Audio: the PCM's size and SHA-256. Video
+// (milestone 3): the pictures in the order the component returns them, as a
+// byte-buffer client gets them (video_output.h): the client buffers' bytes,
+// and the pictures as compact YUV 4:2:0 planes (what Image.getPlanes() reads
+// and what FFmpeg's yuv420p decode gives), and the presentation times.
+int decode(const char* path, const char* kind, const std::string& label, const char* dump) {
     sp<NuMediaExtractor> extractor = new NuMediaExtractor(NuMediaExtractor::EntryPoint::OTHER);
     status_t err = extractor->setDataSource(nullptr, path);
-    if (err != OK) { std::printf("%s error=setDataSource:%d\n", path, err); return 1; }
+    if (err != OK) { std::printf("%s error=setDataSource:%d\n", label.c_str(), err); return 1; }
     size_t track = SIZE_MAX;
     sp<AMessage> format;
     AString mime;
     for (size_t i = 0; i < extractor->countTracks(); ++i) {
         sp<AMessage> f;
-        if (extractor->getTrackFormat(i, &f) == OK && f->findString("mime", &mime) && !strncmp(mime.c_str(), "audio/", 6)) {
+        if (extractor->getTrackFormat(i, &f) == OK && f->findString("mime", &mime) && !strncmp(mime.c_str(), kind, 6)) {
             track = i; format = f; break;
         }
     }
-    if (track == SIZE_MAX) { std::printf("%s error=no-audio-track\n", path); return 1; }
+    if (track == SIZE_MAX) { std::printf("%s error=no-track\n", label.c_str()); return 1; }
+    const bool video = !std::strcmp(kind, "video/");
     extractor->selectTrack(track);
     const std::string name = decoder_for(mime.c_str());
-    if (name.empty()) { std::printf("%s error=no-decoder mime=%s\n", path, mime.c_str()); return 1; }
+    if (name.empty()) { std::printf("%s error=no-decoder mime=%s\n", label.c_str(), mime.c_str()); return 1; }
     std::shared_ptr<C2ComponentStore> store = GetCodec2PlatformComponentStore();
     std::shared_ptr<C2Component> component;
-    if (store->createComponent(name, &component) != C2_OK) { std::printf("%s error=create\n", path); return 1; }
+    if (store->createComponent(name, &component) != C2_OK) { std::printf("%s error=create\n", label.c_str()); return 1; }
     auto listener = std::make_shared<Listener>();
     component->setListener_vb(listener, C2_MAY_BLOCK);
+    int32_t width = 0, height = 0;
+    if (video && format->findInt32("width", &width) && format->findInt32("height", &height)) {
+        // The picture size CCodecConfig gives a decoder from the track format.
+        C2StreamPictureSizeInfo::input size(0u, static_cast<uint32_t>(width), static_cast<uint32_t>(height));
+        std::vector<std::unique_ptr<C2SettingResult>> failures;
+        component->intf()->config_vb({&size}, C2_MAY_BLOCK, &failures);
+    }
     std::shared_ptr<C2BlockPool> pool;
     GetCodec2BlockPool(C2BlockPool::BASIC_LINEAR, nullptr, &pool);
-    if (component->start() != C2_OK) { std::printf("%s error=start\n", path); return 1; }
+    if (component->start() != C2_OK) { std::printf("%s error=start\n", label.c_str()); return 1; }
     uint64_t index = 0;
     auto queue = [&](const uint8_t* data, size_t size, int64_t timeUs, uint32_t flags) {
         auto work = std::make_unique<C2Work>();
         work->input.flags = static_cast<C2FrameData::flags_t>(flags);
         work->input.ordinal.timestamp = static_cast<uint64_t>(timeUs);
         work->input.ordinal.frameIndex = index++;
+        work->input.ordinal.customOrdinal = static_cast<uint64_t>(timeUs);
         if (size) {
             std::shared_ptr<C2LinearBlock> block;
             pool->fetchLinearBlock(static_cast<uint32_t>(size), {C2MemoryUsage::CPU_READ, C2MemoryUsage::CPU_WRITE}, &block);
@@ -110,7 +141,7 @@ int decode(const char* path, const char* dump) {
         if (!format->findBuffer(("csd-" + std::to_string(i)).c_str(), &csd) || csd == nullptr) break;
         queue(csd->data(), csd->size(), 0, C2FrameData::FLAG_CODEC_CONFIG);
     }
-    sp<ABuffer> sample = new ABuffer(1 << 20);
+    sp<ABuffer> sample = new ABuffer(4 << 20);
     for (;;) {
         sample->setRange(0, 0);
         if (extractor->readSampleData(sample) != OK) break;
@@ -120,7 +151,8 @@ int decode(const char* path, const char* dump) {
         extractor->advance();
     }
     queue(nullptr, 0, 0, C2FrameData::FLAG_END_OF_STREAM);
-    std::map<uint64_t, std::unique_ptr<C2Work>> results;
+    // Completed works in the order the component returned them.
+    std::vector<std::unique_ptr<C2Work>> results;
     bool ended = false;
     {
         std::unique_lock<std::mutex> guard(listener->lock);
@@ -130,44 +162,210 @@ int decode(const char* path, const char* dump) {
                 auto work = std::move(listener->done.front());
                 listener->done.pop_front();
                 if (!work->worklets.empty() && (work->worklets.front()->output.flags & C2FrameData::FLAG_END_OF_STREAM)) ended = true;
-                const uint64_t key = work->input.ordinal.frameIndex.peeku();
-                results[key] = std::move(work);
+                results.push_back(std::move(work));
             }
         }
     }
-    component->stop();
-    component->release();
-    Sha256 digest;
-    uint64_t bytes = 0;
-    FILE* pcm = nullptr;
+    Sha256 digest, image, times;
+    uint64_t bytes = 0, imageBytes = 0, frames = 0;
+    FILE* raw = nullptr;
     if (dump) {
         const char* slash = std::strrchr(path, '/');
-        pcm = std::fopen((std::string(dump) + "/" + (slash ? slash + 1 : path) + ".pcm").c_str(), "wb");
+        raw = std::fopen((std::string(dump) + "/" + (slash ? slash + 1 : path) + (video ? ".yuv" : ".pcm")).c_str(), "wb");
     }
-    uint32_t rate = 0, channels = 0;
-    for (auto& [key, work] : results) {
-        if (work->result != C2_OK && work->result != C2_NOT_FOUND) { std::printf("%s error=work:%d\n", path, work->result); return 1; }
+    uint32_t rate = 0, channels = 0, outWidth = 0, outHeight = 0;
+    int64_t firstUs = -1, lastUs = -1;
+    bool ordered = true;
+    // The client's colour format: flexible YUV, MediaCodec's default for a decoder's byte buffers.
+    sp<AMessage> clientFormat = new AMessage;
+    clientFormat->setInt32("color-format", 0x7F420888 /* COLOR_FormatYUV420Flexible */);
+    int failures = 0;
+    for (auto& work : results) {
+        if (work->result != C2_OK && work->result != C2_NOT_FOUND) { std::printf("%s error=work:%d\n", label.c_str(), work->result); ++failures; break; }
         for (auto& worklet : work->worklets) {
             for (auto& update : worklet->output.configUpdate) {
                 if (update->index() == C2StreamSampleRateInfo::output::PARAM_TYPE) rate = static_cast<C2StreamSampleRateInfo::output*>(update.get())->value;
                 if (update->index() == C2StreamChannelCountInfo::output::PARAM_TYPE) channels = static_cast<C2StreamChannelCountInfo::output*>(update.get())->value;
             }
+            const int64_t timeUs = static_cast<int64_t>(worklet->output.ordinal.timestamp.peekull());
             for (auto& buffer : worklet->output.buffers) {
                 if (!buffer) continue;
-                for (const C2ConstLinearBlock& block : buffer->data().linearBlocks()) {
-                    C2ReadView view = block.map().get();
-                    digest.update(view.data(), view.capacity());
-                    if (pcm) std::fwrite(view.data(), 1, view.capacity(), pcm);
-                    bytes += view.capacity();
+                if (!video) {
+                    for (const C2ConstLinearBlock& block : buffer->data().linearBlocks()) {
+                        C2ReadView view = block.map().get();
+                        digest.update(view.data(), view.capacity());
+                        if (raw) std::fwrite(view.data(), 1, view.capacity(), raw);
+                        bytes += view.capacity();
+                    }
+                    continue;
                 }
+                VideoOutput output;
+                if (WrapGraphicOutput(buffer, clientFormat, &output) != OK) {
+                    std::printf("%s error=graphic-output\n", label.c_str()); ++failures; continue;
+                }
+                digest.update(output.data->data(), output.data->size());
+                bytes += output.data->size();
+                const MediaImage2& picture = *reinterpret_cast<const MediaImage2*>(output.imageData->data());
+                std::vector<uint8_t> planes = CompactImage(output.data->data(), picture);
+                image.update(planes.data(), planes.size());
+                if (raw) std::fwrite(planes.data(), 1, planes.size(), raw);
+                imageBytes += planes.size();
+                outWidth = picture.mWidth; outHeight = picture.mHeight;
+                const std::string stamp = std::to_string(timeUs) + "\n";
+                times.update(reinterpret_cast<const uint8_t*>(stamp.data()), stamp.size());
+                if (lastUs >= 0 && timeUs <= lastUs) ordered = false;
+                if (firstUs < 0) firstUs = timeUs;
+                lastUs = timeUs;
+                ++frames;
             }
         }
     }
-    if (pcm) std::fclose(pcm);
-    if (!ended) { std::printf("%s error=no-end-of-stream\n", path); return 1; }
-    std::printf("%s mime=%s decoder=%s rate=%u channels=%u bytes=%llu sha256=%s\n", path, mime.c_str(), name.c_str(), rate, channels,
-                static_cast<unsigned long long>(bytes), digest.hex().c_str());
+    component->stop();
+    component->release();
+    if (raw) std::fclose(raw);
+    if (failures) return 1;
+    if (!ended) { std::printf("%s error=no-end-of-stream\n", label.c_str()); return 1; }
+    if (!video) {
+        std::printf("%s mime=%s decoder=%s rate=%u channels=%u bytes=%llu sha256=%s\n", label.c_str(), mime.c_str(), name.c_str(),
+                    rate, channels, static_cast<unsigned long long>(bytes), digest.hex().c_str());
+        return 0;
+    }
+    std::printf("%s mime=%s decoder=%s width=%u height=%u frames=%llu first_us=%lld last_us=%lld ordered=%d "
+                "buffer_bytes=%llu buffer_sha256=%s image_bytes=%llu image_sha256=%s times_sha256=%s\n",
+                label.c_str(), mime.c_str(), name.c_str(), outWidth, outHeight, static_cast<unsigned long long>(frames),
+                static_cast<long long>(firstUs), static_cast<long long>(lastUs), ordered ? 1 : 0,
+                static_cast<unsigned long long>(bytes), digest.hex().c_str(), static_cast<unsigned long long>(imageBytes),
+                image.hex().c_str(), times.hex().c_str());
     return 0;
+}
+
+// Every sample of every track of a file, track by track, as VideoProbe.java
+// (samples) reads them through MediaExtractor: the samples' data ("MIME SYNC
+// SIZE\n" and the bytes) and their times ("MIME TIME\n") hashed apart, the
+// times kept, the track types.
+struct Samples {
+    std::string kinds;
+    std::string data;
+    std::string times;
+    std::vector<int64_t> timesUs;
+    size_t tracks = 0;
+};
+Samples sampleDigest(const char* path) {
+    Samples out;
+    sp<NuMediaExtractor> extractor = new NuMediaExtractor(NuMediaExtractor::EntryPoint::OTHER);
+    if (extractor->setDataSource(nullptr, path) != OK) { out.kinds = "error"; return out; }
+    Sha256 data, times;
+    out.tracks = extractor->countTracks();
+    sp<ABuffer> sample = new ABuffer(4 << 20);
+    for (size_t t = 0; t < extractor->countTracks(); ++t) {
+        sp<AMessage> format;
+        AString mime;
+        extractor->getTrackFormat(t, &format);
+        format->findString("mime", &mime);
+        out.kinds += (t ? "+" : "") + std::string(mime.c_str());
+        for (size_t i = 0; i < extractor->countTracks(); ++i) extractor->unselectTrack(i);
+        extractor->selectTrack(t);
+        extractor->seekTo(0, MediaSource::ReadOptions::SEEK_PREVIOUS_SYNC);
+        for (;;) {
+            sample->setRange(0, 0);
+            if (extractor->readSampleData(sample) != OK) break;
+            int64_t timeUs = 0;
+            extractor->getSampleTime(&timeUs);
+            sp<MetaData> meta;
+            int32_t sync = 0;
+            if (extractor->getSampleMeta(&meta) == OK) meta->findInt32(kKeyIsSyncFrame, &sync);
+            const std::string head = std::string(mime.c_str()) + " " + std::to_string(sync ? 1 : 0) + " " + std::to_string(sample->size()) + "\n";
+            data.update(reinterpret_cast<const uint8_t*>(head.data()), head.size());
+            data.update(sample->data(), sample->size());
+            const std::string time = std::string(mime.c_str()) + " " + std::to_string(timeUs) + "\n";
+            times.update(reinterpret_cast<const uint8_t*>(time.data()), time.size());
+            out.timesUs.push_back(timeUs);
+            extractor->advance();
+        }
+    }
+    out.data = data.hex();
+    out.times = times.hex();
+    return out;
+}
+
+// --remux OUTPUT INPUT (milestone 3): every sample of every track of INPUT
+// through the original MediaMuxer (MPEG-4 for .mp4, WebM for .webm) into
+// OUTPUT, as VideoProbe.java remuxes with android.media.MediaMuxer. Prints
+// both files' samples: the data must be the original's; the times are what
+// the writer stores (MPEG4Writer rounds B-frame times to its 90 kHz video
+// timescale and composition offsets), checked against this reference.
+int remux(const char* output, const char* input) {
+    const bool webm = std::strstr(output, ".webm") != nullptr;
+    const int fd = ::open(output, O_CREAT | O_TRUNC | O_RDWR | O_LARGEFILE, 0644);
+    if (fd < 0) { std::printf("%s error=open\n", output); return 1; }
+    sp<NuMediaExtractor> extractor = new NuMediaExtractor(NuMediaExtractor::EntryPoint::OTHER);
+    if (extractor->setDataSource(nullptr, input) != OK) { std::printf("%s error=setDataSource\n", input); return 1; }
+    MediaMuxer* muxer = MediaMuxer::create(fd, webm ? MediaMuxer::OUTPUT_FORMAT_WEBM : MediaMuxer::OUTPUT_FORMAT_MPEG_4);
+    if (!muxer) { std::printf("%s error=create\n", output); return 1; }
+    std::vector<ssize_t> map;
+    for (size_t t = 0; t < extractor->countTracks(); ++t) {
+        sp<AMessage> format;
+        extractor->getTrackFormat(t, &format);
+        map.push_back(muxer->addTrack(format));
+        extractor->selectTrack(t);
+    }
+    if (muxer->start() != OK) { std::printf("%s error=start\n", output); return 1; }
+    size_t written = 0;
+    for (;;) {
+        sp<ABuffer> sample = new ABuffer(4 << 20);
+        sample->setRange(0, 0);
+        if (extractor->readSampleData(sample) != OK) break;
+        size_t track = 0;
+        int64_t timeUs = 0;
+        extractor->getSampleTrackIndex(&track);
+        extractor->getSampleTime(&timeUs);
+        sp<MetaData> meta;
+        int32_t sync = 0;
+        if (extractor->getSampleMeta(&meta) == OK) meta->findInt32(kKeyIsSyncFrame, &sync);
+        // MediaCodec.BUFFER_FLAG_KEY_FRAME, as the app passes it.
+        if (muxer->writeSampleData(sample, static_cast<size_t>(map[track]), timeUs, sync ? 1 : 0) != OK) {
+            std::printf("%s error=write\n", output);
+            return 1;
+        }
+        ++written;
+        extractor->advance();
+    }
+    const status_t stopped = muxer->stop();
+    delete muxer;
+    ::close(fd);
+    extractor.clear();
+    const Samples before = sampleDigest(input), after = sampleDigest(output);
+    int64_t delta = before.timesUs.size() == after.timesUs.size() ? 0 : -1;
+    for (size_t i = 0; delta >= 0 && i < before.timesUs.size(); ++i) {
+        delta = std::max<int64_t>(delta, std::llabs(before.timesUs[i] - after.timesUs[i]));
+    }
+    const char* slash = std::strrchr(output, '/');
+    std::printf("remux=%s written=%zu stop=%d tracks=%zu samples=%zu same_data=%d max_time_delta_us=%lld data=%s:%s "
+                "original_times=%s remuxed_times=%s\n", slash ? slash + 1 : output, written, stopped, after.tracks, after.timesUs.size(),
+                before.kinds == after.kinds && before.data == after.data ? 1 : 0, static_cast<long long>(delta), after.kinds.c_str(),
+                after.data.c_str(), before.times.c_str(), after.times.c_str());
+    return stopped == OK && before.data == after.data ? 0 : 1;
+}
+
+// Every track kind a file has: its video first, then its audio (labelled
+// PATH#audio when the file also has video).
+int decodeFile(const char* path, const char* dump) {
+    sp<NuMediaExtractor> extractor = new NuMediaExtractor(NuMediaExtractor::EntryPoint::OTHER);
+    if (extractor->setDataSource(nullptr, path) != OK) { std::printf("%s error=setDataSource\n", path); return 1; }
+    bool hasVideo = false, hasAudio = false;
+    for (size_t i = 0; i < extractor->countTracks(); ++i) {
+        sp<AMessage> f;
+        AString mime;
+        if (extractor->getTrackFormat(i, &f) != OK || !f->findString("mime", &mime)) continue;
+        hasVideo = hasVideo || !strncmp(mime.c_str(), "video/", 6);
+        hasAudio = hasAudio || !strncmp(mime.c_str(), "audio/", 6);
+    }
+    extractor.clear();
+    int failures = 0;
+    if (hasVideo) failures += decode(path, "video/", path, dump);
+    if (hasAudio) failures += decode(path, "audio/", hasVideo ? std::string(path) + "#audio" : std::string(path), dump);
+    if (!hasVideo && !hasAudio) { std::printf("%s error=no-track\n", path); ++failures; }
+    return failures;
 }
 
 #ifdef _WIN32
@@ -203,6 +401,235 @@ LONG WINAPI ReportFault(EXCEPTION_POINTERS* info) {
 #endif
 }  // namespace
 
+#ifdef ANDRODOS_REFERENCE_PLAYER
+// --play FILE (milestone 3, Linux): the clip through the original MediaPlayer
+// client (libmedia mediaplayer.cpp) over the in-process player service and
+// NuPlayer, as android.media.MediaPlayer drives them: setDataSource on a
+// descriptor, prepare, start, the completion event, a seek, and the sound
+// the player wrote to its AudioSink (a real-time sink here, standing in for
+// the host audio server: it consumes frames at the wall clock).
+
+extern "C" JavaVM* AndroDosMediaJavaVm() { return nullptr; }
+
+namespace android {
+// No compositor in the tool: a codec's Surface has no queue.
+// No compositor in the tool: --play gives the player a counting queue of
+// the picture's size (FromJava with no Surface), which keeps the number of
+// pictures the decoder's renderer queued and a digest of each run of them.
+std::atomic<uint64_t> gPosted{0};
+sp<HostSurfaceProducer> HostSurfaceProducer::FromJava(JNIEnv*, jobject surface) {
+    return surface == nullptr ? sp<HostSurfaceProducer>(new HostSurfaceProducer(nullptr, nullptr)) : nullptr;
+}
+HostSurfaceProducer::~HostSurfaceProducer() {}
+bool HostSurfaceProducer::size(int*, int*) const { return false; }
+bool HostSurfaceProducer::post(const uint32_t*, int, int) const {
+    gPosted.fetch_add(1);
+    return true;
+}
+
+// The parts of the app runtime the player reaches (art/framework/windows:
+// the Parcel bridge to a Java Parcel, the host audio server's ids). The
+// tool has no Java Parcel (native Parcels hold no data) and allocates ids
+// as AudioFlinger does: unique, increasing.
+void* Parcel::writeInplace(size_t) { return nullptr; }
+status_t Parcel::read(void*, size_t) const { return NO_INIT; }
+void Parcel::setDataPosition(size_t) const {}
+audio_unique_id_t AudioSystem::newAudioUniqueId(audio_unique_id_use_t use) {
+    static std::atomic<int> next{1};
+    return static_cast<audio_unique_id_t>((next.fetch_add(1) * AUDIO_UNIQUE_ID_USE_MAX) | use);
+}
+
+namespace {
+class ReferenceSink : public MediaPlayerBase::AudioSink {
+public:
+    explicit ReferenceSink(audio_session_t session) : mSession(session) {}
+    bool ready() const override { return mOpen; }
+    ssize_t bufferSize() const override { return frameCount() * frameSize(); }
+    ssize_t frameCount() const override { return kFrames; }
+    ssize_t channelCount() const override { return mChannels; }
+    ssize_t frameSize() const override { return mChannels * 2; }
+    uint32_t latency() const override { return 40; }
+    float msecsPerFrame() const override { return mRate ? 1000.0f / mRate : 0; }
+    status_t getPosition(uint32_t* position) const override {
+        *position = static_cast<uint32_t>(played());
+        return OK;
+    }
+    status_t getTimestamp(AudioTimestamp& ts) const override {
+        ts.mPosition = static_cast<uint32_t>(played());
+        clock_gettime(CLOCK_MONOTONIC, &ts.mTime);
+        return OK;
+    }
+    int64_t getPlayedOutDurationUs(int64_t) const override { return mRate ? played() * 1000000LL / mRate : 0; }
+    status_t getFramesWritten(uint32_t* written) const override {
+        *written = static_cast<uint32_t>(mWritten);
+        return OK;
+    }
+    audio_session_t getSessionId() const override { return mSession; }
+    audio_stream_type_t getAudioStreamType() const override { return AUDIO_STREAM_MUSIC; }
+    uint32_t getSampleRate() const override { return mRate; }
+    int64_t getBufferDurationInUs() const override { return mRate ? kFrames * 1000000LL / mRate : 0; }
+    audio_output_flags_t getFlags() const override { return AUDIO_OUTPUT_FLAG_NONE; }
+    status_t open(uint32_t sampleRate, int channelCount, audio_channel_mask_t, audio_format_t format, int, AudioCallback cb,
+                  const wp<RefBase>&, audio_output_flags_t, const audio_offload_info_t*, bool, uint32_t) override {
+        if (format != AUDIO_FORMAT_PCM_16_BIT || cb) return BAD_VALUE;
+        mRate = sampleRate;
+        mChannels = channelCount;
+        mOpen = true;
+        // A new track (AudioOutput::open makes one): its counts start at 0.
+        mWritten = 0;
+        mPlayedBeforeNs = 0;
+        mRunning = false;
+        return OK;
+    }
+    void setPlayerIId(int32_t) override {}
+    status_t start() override {
+        if (!mRunning) { mStartNs = now() - static_cast<int64_t>(mPlayedBeforeNs); mRunning = true; }
+        return OK;
+    }
+    ssize_t write(const void* buffer, size_t size, bool blocking) override {
+        size_t frames = size / frameSize();
+        // Real time: no more than the buffer ahead of what has played. A
+        // non-blocking write (NuPlayer's renderer) takes what fits.
+        if (blocking) {
+            while (mRunning && mWritten - played() + frames > static_cast<uint64_t>(kFrames)) usleep(2000);
+        } else if (mRunning) {
+            const uint64_t ahead = mWritten - played();
+            frames = std::min<uint64_t>(frames, ahead >= static_cast<uint64_t>(kFrames) ? 0 : kFrames - ahead);
+        }
+        digest.update(static_cast<const uint8_t*>(buffer), frames * frameSize());
+        mWritten += frames;
+        mTotal += frames;
+        return frames * frameSize();
+    }
+    void stop() override { pause(); }
+    void flush() override {
+        // AudioTrack::flush (stopped or paused): written and played restart at 0.
+        if (!mRunning) { mWritten = 0; mPlayedBeforeNs = 0; }
+    }
+    void pause() override {
+        if (mRunning) { mPlayedBeforeNs = static_cast<uint64_t>(now() - mStartNs); mRunning = false; }
+    }
+    void close() override { mOpen = false; }
+    status_t setPlaybackRate(const AudioPlaybackRate& rate) override { return rate.mSpeed == 1.0f ? OK : BAD_VALUE; }
+    status_t getPlaybackRate(AudioPlaybackRate* rate) override { *rate = AUDIO_PLAYBACK_RATE_DEFAULT; return OK; }
+    media::VolumeShaper::Status applyVolumeShaper(const sp<media::VolumeShaper::Configuration>&,
+                                                  const sp<media::VolumeShaper::Operation>&) override { return INVALID_OPERATION; }
+    sp<media::VolumeShaper::State> getVolumeShaperState(int) override { return nullptr; }
+    status_t setOutputDevice(audio_port_handle_t) override { return OK; }
+    status_t getRoutedDeviceIds(DeviceIdVector& ids) override { ids.clear(); return OK; }
+    status_t enableAudioDeviceCallback(bool) override { return OK; }
+
+    uint64_t total() const { return mTotal; }
+    Sha256 digest;
+
+private:
+    static constexpr int kFrames = 4096;
+    static int64_t now() {
+        timespec t{};
+        clock_gettime(CLOCK_MONOTONIC, &t);
+        return t.tv_sec * 1000000000LL + t.tv_nsec;
+    }
+    uint64_t played() const {
+        const uint64_t ns = mRunning ? static_cast<uint64_t>(now() - mStartNs) : mPlayedBeforeNs;
+        return std::min<uint64_t>(mWritten, ns * mRate / 1000000000ULL);
+    }
+    audio_session_t mSession;
+    bool mOpen = false, mRunning = false;
+    uint32_t mRate = 0;
+    int mChannels = 2;
+    uint64_t mWritten = 0, mPlayedBeforeNs = 0, mTotal = 0;
+    int64_t mStartNs = 0;
+};
+sp<ReferenceSink> gSink;
+}  // namespace
+
+sp<MediaPlayerBase::AudioSink> AndroDosCreateAudioSink(audio_session_t session) {
+    gSink = new ReferenceSink(session);
+    return gSink;
+}
+}  // namespace android
+
+namespace {
+struct PlayerEvents : public MediaPlayerListener {
+    std::mutex lock;
+    std::condition_variable changed;
+    std::vector<std::string> events;
+    void notify(int msg, int ext1, int ext2, const Parcel*) override {
+        std::lock_guard<std::mutex> guard(lock);
+        events.push_back(std::to_string(msg) + ":" + std::to_string(ext1) + ":" + std::to_string(ext2));
+        changed.notify_all();
+    }
+    bool wait(int msg, int seconds) {
+        std::unique_lock<std::mutex> guard(lock);
+        const std::string prefix = std::to_string(msg) + ":";
+        return changed.wait_for(guard, std::chrono::seconds(seconds), [&] {
+            for (auto& e : events) if (!e.compare(0, prefix.size(), prefix)) return true;
+            return false;
+        });
+    }
+    void clear() { std::lock_guard<std::mutex> guard(lock); events.clear(); }
+    std::string list() {
+        std::lock_guard<std::mutex> guard(lock);
+        std::string out;
+        for (auto& e : events) out += (out.empty() ? "" : ",") + e;
+        return out;
+    }
+};
+
+int play(const char* path) {
+    AndroDosMediaHostInit();
+    const int fd = ::open(path, O_RDONLY | O_LARGEFILE);
+    if (fd < 0) { std::printf("play=%s error=open\n", path); return 1; }
+    const off_t size = lseek(fd, 0, SEEK_END);
+    sp<MediaPlayer> player = new MediaPlayer();
+    sp<PlayerEvents> events = new PlayerEvents();
+    player->setListener(events);
+    // The video to a queue (MediaPlayer.setDisplay's path: the producer of a Surface).
+    sp<IGraphicBufferProducer> queue = HostSurfaceProducer::FromJava(nullptr, nullptr);
+    status_t err = player->setDataSource(fd, 0, size);
+    ::close(fd);
+    if (err == OK) err = player->setVideoSurfaceTexture(queue);
+    if (err == OK) err = player->prepare();
+    int duration = -1, width = 0, height = 0;
+    player->getDuration(&duration);
+    player->getVideoWidth(&width);
+    player->getVideoHeight(&height);
+    const std::string prepared = events->list();
+    events->clear();
+    const auto started = std::chrono::steady_clock::now();
+    if (err == OK) err = player->start();
+    const bool completed = err == OK && events->wait(MEDIA_PLAYBACK_COMPLETE, 15);
+    const long long playedMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
+    int position = -1;
+    player->getCurrentPosition(&position);
+    const std::string played = events->list();
+    const uint64_t frames = gSink != nullptr ? gSink->total() : 0;
+    const std::string sound = gSink != nullptr ? gSink->digest.hex() : "";
+    // The last picture is shown at its presentation time, which the
+    // completion event can precede by up to a frame: counted a little later.
+    usleep(300000);
+    const uint64_t pictures = gPosted.load();
+    // A seek back to 500 ms and playback to the end again.
+    events->clear();
+    bool seeked = player->seekTo(500) == OK && events->wait(MEDIA_SEEK_COMPLETE, 10);
+    int afterSeek = -1;
+    player->getCurrentPosition(&afterSeek);
+    const bool replayed = seeked && player->start() == OK && events->wait(MEDIA_PLAYBACK_COMPLETE, 15);
+    player->stop();
+    player->reset();   // releases the decoders: their renderers have shown what they were given
+    player->disconnect();
+    const uint64_t allPictures = gPosted.load();
+    std::printf("play=%s err=%d duration_ms=%d video=%dx%d prepared_events=%s completed=%d played_ms=%lld position_ms=%d "
+                "events=%s audio_frames=%llu audio_sha256=%s pictures=%llu seek=%d position_after_seek_ms=%d replayed=%d "
+                "pictures_after_seek=%llu\n",
+                path, err, duration, width, height, prepared.c_str(), completed ? 1 : 0, playedMs, position, played.c_str(),
+                static_cast<unsigned long long>(frames), sound.c_str(), static_cast<unsigned long long>(pictures), seeked ? 1 : 0,
+                afterSeek, replayed ? 1 : 0, static_cast<unsigned long long>(allPictures - pictures));
+    return err == OK && completed ? 0 : 1;
+}
+}  // namespace
+#endif  // ANDRODOS_REFERENCE_PLAYER
+
 int main(int argc, char** argv) {
 #ifdef _WIN32
     SetUnhandledExceptionFilter(ReportFault);
@@ -216,7 +643,11 @@ int main(int argc, char** argv) {
     const char* dump = nullptr;
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--dump") && i + 1 < argc) { dump = argv[++i]; continue; }
-        failures += decode(argv[i], dump);
+        if (!std::strcmp(argv[i], "--remux") && i + 2 < argc) { failures += remux(argv[i + 1], argv[i + 2]); i += 2; continue; }
+#ifdef ANDRODOS_REFERENCE_PLAYER
+        if (!std::strcmp(argv[i], "--play") && i + 1 < argc) { failures += play(argv[++i]); continue; }
+#endif
+        failures += decodeFile(argv[i], dump);
         std::fflush(stdout);
     }
     // Leave as an Android process does: without running static destructors.

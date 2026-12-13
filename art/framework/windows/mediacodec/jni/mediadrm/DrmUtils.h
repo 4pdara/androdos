@@ -1,10 +1,16 @@
 #pragma once
-// libmediadrmservice's DrmUtils as the media JNI uses it: the message of a
-// DRM error. No DRM session exists here (mediadrm/ICrypto.h).
+// libmediadrmservice's DrmUtils as the media JNI and NuPlayer's DRM helper
+// use it: the message of a DRM error, and the factories of DRM and crypto
+// sessions. No DRM HAL is served here (mediadrm/ICrypto.h): no session can
+// be made.
 #include <string>
 #include <mediadrm/ICrypto.h>
+#include <mediadrm/IDrm.h>
+#include <media/stagefright/MediaErrors.h>
 #include <utils/Errors.h>
 namespace android {
+// The DRM frontends DrmUtils::MakeDrm names (libmediadrm).
+enum IDrmFrontend : uint32_t { IDRM_JNI = 0, IDRM_NUPLAYER = 1, IDRM_NDK = 2 };
 // libmediadrm's DrmStatus: a status_t with the DRM HAL's error message.
 struct DrmStatus {
     DrmStatus(status_t status, const char* message = nullptr) : mStatus(status), mMessage(message ? message : "") {}
@@ -20,6 +26,14 @@ private:
 namespace DrmUtils {
 inline std::string GetExceptionMessage(const DrmStatus& status, const char* message, const sp<ICrypto>&) {
     return std::string(message ? message : "") + " (" + std::to_string(static_cast<status_t>(status)) + ")";
+}
+inline sp<IDrm> MakeDrm(IDrmFrontend, status_t* status) {
+    if (status) *status = ERROR_UNSUPPORTED;
+    return nullptr;
+}
+inline sp<ICrypto> MakeCrypto(status_t* status) {
+    if (status) *status = ERROR_UNSUPPORTED;
+    return nullptr;
 }
 }  // namespace DrmUtils
 }  // namespace android

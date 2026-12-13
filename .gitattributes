@@ -4,6 +4,7 @@ samples/art-java/*.java text eol=lf
 samples/art-java/*.xml text eol=lf
 samples/art-resource/** text eol=lf
 samples/art-webview/** text eol=lf
+samples/art-media-player/** text eol=lf
 art/windows/java/managed/** text eol=lf
 # Lockfile digests must be identical in Linux builders and Windows validators.
 art/framework/*.lock.json text eol=lf

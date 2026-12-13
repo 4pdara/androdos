@@ -9,6 +9,10 @@
 #endif
 // bionic's <sys/cdefs.h> includes <android/api-level.h> everywhere.
 #include <android/api-level.h>
+// bionic's <stdlib.h> declares memalign (<malloc.h>); C2SoftAvcDec.cpp calls it.
+#include <malloc.h>
+// MediaMuxer and its writers test a descriptor's access mode (fcntl F_GETFL).
+#include <fcntl.h>
 #include <stdint.h>
 #include <string.h>
 #ifdef __cplusplus

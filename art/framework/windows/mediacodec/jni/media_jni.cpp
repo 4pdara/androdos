@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 AndroDos contributors
-// libmedia_jni for this engine (art/framework/MEDIA-HOST.md, milestone 2).
-// android.media.MediaCodec, MediaExtractor and MediaCodecList load
-// "media_jni"; the engine's loader resolves it to libmedia_jni.so beside the
-// engine, whose JNI_OnLoad (media_jni_stub.cpp) calls AndroDosMediaJniOnLoad
-// here, in the resource provider that holds the media code. It registers the
-// original JNI's natives (android_media_MediaPlayer.cpp's JNI_OnLoad does the
-// same for these classes on Android; MediaPlayer, MediaRecorder, MediaDrm,
-// MediaCrypto, MediaMuxer, MediaSync, MediaDescrambler, the tuner and MTP
-// are not served yet).
+// libmedia_jni for this engine (art/framework/MEDIA-HOST.md, milestones 2 and 3).
+// android.media.MediaCodec, MediaExtractor, MediaCodecList, MediaMuxer and
+// MediaPlayer load "media_jni"; the engine's loader resolves it to
+// libmedia_jni.so beside the engine, whose JNI_OnLoad (media_jni_stub.cpp)
+// calls AndroDosMediaJniOnLoad here, in the resource provider that holds the
+// media code. It runs libmedia_jni's original JNI_OnLoad
+// (android_media_MediaPlayer.cpp), which registers the media classes as on
+// Android; MediaRecorder, MediaDrm, MediaCrypto, MediaSync, MediaDescrambler,
+// the tuner and MTP are not served yet.
 //
-// It also gives the media JNI the core/jni bridges it calls for objects this
-// milestone does not serve: Java Surfaces and HardwareBuffers (no codec
-// surfaces or gralloc buffers), MediaCrypto (no DRM HAL), MediaDescrambler
-// (no CAS HAL) and Java Binder objects (no native libbinder).
+// It also gives the media JNI the core/jni bridges it calls: Java Surfaces
+// over the compositor's queues as codec output Surfaces (milestone 3); and,
+// for objects not served, HardwareBuffers (no gralloc buffers), MediaCrypto
+// (no DRM HAL), MediaDescrambler (no CAS HAL) and Java Binder objects (no
+// native libbinder).
 #include <jni.h>
 #include <nativehelper/JNIHelp.h>
 #include <utils/AndroidThreads.h>
@@ -32,6 +33,9 @@
 #include <mediadrm/ICrypto.h>
 #include <android/hardware/cas/native/1.0/IDescrambler.h>
 #include <media/stagefright/PersistentSurface.h>
+#include <windows.h>
+#include "framework_gpu.h"
+#include "host_surface.h"
 
 extern "C" void AndroDosMediaHostInit();
 
@@ -39,12 +43,50 @@ extern "C" void AndroDosMediaHostInit();
 int register_android_media_MediaCodec(JNIEnv* env);
 int register_android_media_MediaExtractor(JNIEnv* env);
 int register_android_media_MediaCodecList(JNIEnv* env);
+int register_android_media_MediaMuxer(JNIEnv* env);
 
 namespace android {
 
 sp<IBinder> ibinderForJavaObject(JNIEnv*, jobject) { return nullptr; }
 
-sp<Surface> android_view_Surface_getSurface(JNIEnv*, jobject) { return nullptr; }
+// Media milestone 3: a Java Surface over a compositor queue (a SurfaceView's,
+// a window's) as a native Surface a codec renders into (jni/host_surface.h).
+// The compositor's bridge is AndroDosArtVm.dll's (framework_surface.cpp).
+namespace {
+const AndroDosNativeWindowBridge* WindowBridge() {
+    static const AndroDosNativeWindowBridge* bridge = [] {
+        HMODULE vm = GetModuleHandleW(L"AndroDosArtVm.dll");
+        using Get = const AndroDosNativeWindowBridge* (*)();
+        auto get = vm ? reinterpret_cast<Get>(GetProcAddress(vm, "AndroDosArtVmNativeWindowBridge")) : nullptr;
+        return get ? get() : nullptr;
+    }();
+    return bridge;
+}
+}  // namespace
+
+sp<HostSurfaceProducer> HostSurfaceProducer::FromJava(JNIEnv* env, jobject surface) {
+    const AndroDosNativeWindowBridge* bridge = WindowBridge();
+    void* window = bridge && env && surface ? bridge->acquire(env, surface) : nullptr;
+    // One line per Surface a codec or a player is given (the media tests read it).
+    std::fprintf(stderr, "ANDRODOS_MEDIA_SURFACE bridge=%d acquired=%d\n", bridge ? 1 : 0, window ? 1 : 0);
+    std::fflush(stderr);
+    if (!window) return nullptr;
+    return sp<HostSurfaceProducer>(new HostSurfaceProducer(bridge, window));
+}
+HostSurfaceProducer::~HostSurfaceProducer() {
+    static_cast<const AndroDosNativeWindowBridge*>(mBridge)->release(mWindow);
+}
+bool HostSurfaceProducer::size(int* width, int* height) const {
+    return static_cast<const AndroDosNativeWindowBridge*>(mBridge)->size(mWindow, width, height) == 1;
+}
+bool HostSurfaceProducer::post(const uint32_t* bgra, int width, int height) const {
+    return static_cast<const AndroDosNativeWindowBridge*>(mBridge)->post(mWindow, bgra, width, height, -2) == 1;   // -2: a media producer's picture
+}
+
+sp<Surface> android_view_Surface_getSurface(JNIEnv* env, jobject surface) {
+    sp<HostSurfaceProducer> producer = HostSurfaceProducer::FromJava(env, surface);
+    return producer != nullptr ? sp<Surface>::make(producer, true) : nullptr;
+}
 jobject android_view_Surface_createFromIGraphicBufferProducer(JNIEnv*, const sp<IGraphicBufferProducer>&) { return nullptr; }
 bool android_view_Surface_isInstanceOf(JNIEnv*, jobject) { return false; }
 
@@ -60,6 +102,16 @@ sp<IDescrambler> GetDescrambler(JNIEnv*, jobject) { return nullptr; }
 // media JNI reports crypto errors through it. No DRM session exists here, so
 // no DRM error arises: other errors pass through as MediaDrm's does for them.
 jint MediaErrorToJavaError(status_t err) { return static_cast<jint>(err); }
+
+// core/jni's createJavaParcelObject: Parcel.obtain().
+jobject createJavaParcelObject(JNIEnv* env) {
+    jclass type = env->FindClass("android/os/Parcel");
+    if (!type) return nullptr;
+    jmethodID obtain = env->GetStaticMethodID(type, "obtain", "()Landroid/os/Parcel;");
+    jobject parcel = obtain ? env->CallStaticObjectMethod(type, obtain) : nullptr;
+    env->DeleteLocalRef(type);
+    return parcel;
+}
 }  // namespace android
 
 namespace {
@@ -108,25 +160,37 @@ void MediaHostReady(JavaVM* vm) {
 // the VM's calling convention (System V), so it is declared the same way.
 extern "C" jint JNICALL AndroDosSoundPoolJniOnLoad(JavaVM* vm, void* reserved);
 
+extern "C" JavaVM* AndroDosMediaJavaVm() { return java_vm.load(std::memory_order_acquire); }
+
+// Milestone 3: libmedia_jni's own JNI_OnLoad (android_media_MediaPlayer.cpp,
+// renamed AndroDosMediaPlayerJniOnLoad) registers the media classes, as on
+// Android: MediaPlayer, MediaCodec, MediaExtractor, MediaMuxer and
+// MediaCodecList here. The classes this engine does not serve register
+// nothing (the functions below): their natives stay absent and fail loudly.
+extern "C" jint JNICALL AndroDosMediaPlayerJniOnLoad(JavaVM* vm, void* reserved);
+int register_android_media_JetPlayer(JNIEnv*) { return 0; }
+int register_android_media_MediaRecorder(JNIEnv*) { return 0; }
+int register_android_media_MediaMetadataRetriever(JNIEnv*) { return 0; }
+int register_android_media_ResampleInputStream(JNIEnv*) { return 0; }
+int register_android_media_MediaProfiles(JNIEnv*) { return 0; }
+int register_android_mtp_MtpDatabase(JNIEnv*) { return 0; }
+int register_android_mtp_MtpDevice(JNIEnv*) { return 0; }
+int register_android_mtp_MtpServer(JNIEnv*) { return 0; }
+int register_android_media_MediaSync(JNIEnv*) { return 0; }
+int register_android_media_Crypto(JNIEnv*) { return 0; }
+int register_android_media_Drm(JNIEnv*) { return 0; }
+int register_android_media_Descrambler(JNIEnv*) { return 0; }
+int register_android_media_MediaHTTPConnection(JNIEnv*) { return 0; }
+
 extern "C" __declspec(dllexport) jint AndroDosMediaJniOnLoad(JavaVM* vm) {
     JNIEnv* env = nullptr;
     if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_4) != JNI_OK) return -1;
     MediaHostReady(vm);
     std::fprintf(stderr, "ANDRODOS_MEDIA_JNI library=media_jni\n");
     std::fflush(stderr);
-    if (register_android_media_MediaCodec(env) < 0) {
-        ALOGE("MediaCodec native registration failed");
-        return -1;
-    }
-    if (register_android_media_MediaExtractor(env) < 0) {
-        ALOGE("MediaExtractor native registration failed");
-        return -1;
-    }
-    if (register_android_media_MediaCodecList(env) < 0) {
-        ALOGE("MediaCodecList native registration failed");
-        return -1;
-    }
-    return JNI_VERSION_1_4;
+    const jint version = AndroDosMediaPlayerJniOnLoad(vm, nullptr);
+    if (version < 0) ALOGE("media JNI registration failed");
+    return version;
 }
 
 // libsoundpool.so's JNI_OnLoad (stub/media_jni_stub.cpp) forwards here.

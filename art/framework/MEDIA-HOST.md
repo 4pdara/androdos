@@ -1,11 +1,12 @@
-# Media host: audio playback (milestone 1) and audio decoding (milestone 2)
+# Media host: audio playback (milestone 1), audio decoding (milestone 2), video (milestone 3)
 
 Goal: an app plays audio through the original Android path to Windows audio.
 First milestone: `android.media.AudioTrack` (PCM, streaming and static
 buffers) and the `AudioManager` basics apps call before and while playing
 (volume, focus, output properties). Milestone 2 (below) decodes compressed
-audio through `MediaExtractor`, `MediaCodec` and `SoundPool`; video and
-`MediaPlayer` are milestone 3, and what they need is at the end.
+audio through `MediaExtractor`, `MediaCodec` and `SoundPool`; milestone 3
+(at the end) decodes video, extracts WebM and writes with `MediaMuxer`, and
+runs `MediaPlayer` as an experiment.
 
 Status: milestone 1 passes on Windows 2022 and 2025 in run 47890267940 at
 a101748 (branch `ccr-c55602af-jrd5ji-media`,
@@ -540,27 +541,189 @@ linked with it here.
   above, but a future host could use its `ApexCodec_*` C API instead of
   driving C2 components itself.
 
-## Milestone 3: what video and MediaPlayer need (not started)
+## Milestone 3: video decoding, WebM, MediaMuxer; MediaPlayer as an experiment (merged at 22e900a)
 
-- **Video decoders**: `c2.android.avc.decoder` (libavc), `hevc` (libhevc),
-  `vp8`/`vp9` (libvpx), `av1` (libgav1/dav1d), `mpeg4`/`h263`. They output
-  C2 graphic blocks: a graphic allocator (CPU YUV first: a pagefile section
-  as for linear blocks, then D3D11 textures), `C2GraphicView` mapping,
-  libyuv conversion, and the host MediaCodec's surface mode (frames to the
-  app's `Surface` through the host buffer queue in `framework_surface.cpp`,
-  `releaseOutputBuffer(render, timestamp)`, `setOutputSurface`). libavc/libvpx
-  have x86 SIMD sources (SSSE3/SSE4/AVX2) and need the same per-module
-  Android.bp handling as libopus here; libvpx also needs its generated
-  `vpx_config` for x86_64.
-- **Extractors**: mkv (libwebm), mpeg2 ts/ps; video track metadata.
-- **MediaPlayer**: `android_media_MediaPlayer.cpp` talks to
-  `IMediaPlayerService` in mediaserver; the host would run NuPlayer
-  (libmediaplayerservice `nuplayer/`) in process: `NuPlayerDecoder` over a
-  MediaCodec (the host one, or a host CCodec), `NuPlayerRenderer` with an
-  `AudioSink` over the host AudioTrack and video to the Surface,
-  `GenericSource` over the extractors here; `MediaPlayer.setDataSource(URL)`
-  needs the HTTP data source (`MediaHTTPService` in Java, then
-  `NuCachedSource2`); A/V sync on the audio server's timestamps.
-- **Also**: `MediaMetadataRetriever` (thumbnails: same decoders, one frame),
-  `MediaMuxer`/encoders (`c2.android.aac.encoder`, avc/vp8 encoders),
-  `AudioRecord` for capture, DRM (`MediaDrm`/ClearKey) only if an app needs it.
+Goal: video through the original Android code paths. An app decodes video
+with `MediaExtractor` + `MediaCodec` (byte buffers and an output `Surface`)
+and writes MP4/WebM with `MediaMuxer`; and, as an experiment that is not
+yet a gate, plays a file with `android.media.MediaPlayer` into a
+`SurfaceView` with its sound on the host AudioTrack.
+
+Status: the gate passes on Windows 2022 and 2025 in run 49142769600
+at c0328ba (all nine probes; compiler workflow run 49142771670 also
+green; branch `ccr-c55602af-jrd5ji-media3`, main e5a4635 merged;
+`docs/validation/windows-media-video-2026-12-13.json`). On both hosts, in
+all nine product runs (three CPU, three with a failing GPU self-check,
+three with a lost device) the app's `video.txt` is identical and exact:
+MediaCodecList lists the four video decoders; the AVC, VP8, VP9 and AV1
+clips decode through MediaExtractor + MediaCodec to the Linux reference's
+client buffers, pictures and times, which equal FFmpeg's own decode;
+MediaMuxer's MP4 and WebM remuxes are the Linux writers' (every sample's
+data unchanged; MP4 times 100 us at most from the original's), and the
+remuxed MP4 decodes to the original pictures. `media-codec-reference.exe`
+gives the Linux reference for every clip and sound outside the app.
+Markor, KeePassDroid and MetroVault pass unchanged on CPU and GPU.
+MediaPlayer is a reported experiment, not a gate (below).
+
+### What is added
+
+- **Video decoders** (Codec2 software components from pinned AOSP source):
+  `c2.android.avc.decoder` (external/libavc), `c2.android.vp8.decoder` and
+  `c2.android.vp9.decoder` (external/libvpx, its generic C configuration),
+  `c2.android.av1.decoder` (external/libgav1; dav1d is not built). A host
+  gralloc allocator (`c2_graphic.cpp`) gives C2AllocatorGralloc's layouts
+  (YV12 with Android's stride alignment, P010, RGBA). Byte-buffer output is
+  what CCodec's RawGraphicOutputBuffers give an app (the original
+  `GraphicView2MediaImageConverter`, `image-data`, stride, slice height,
+  crop), so `getOutputImage` and `getOutputBuffer` see Android's bytes.
+  MediaCodecList reports profiles, levels, size ranges and colour formats as
+  Codec2InfoBuilder does.
+- **Extractor**: Matroska/WebM (`libmkvextractor` over libwebm's parser).
+- **MediaMuxer** with its MPEG-4, WebM and Ogg writers (libogg) and its JNI
+  (8 natives, `MAKE_JNI_NATIVE_METHOD`). The writers and the JNI's
+  descriptor checks (`fcntl(F_GETFL)`, `lseek64` in
+  `MediaWriter::isFdOpenModeValid`) go through the app's libcore descriptor
+  (`jni/guest_fd.cpp`), the writers then write through a C runtime
+  duplicate of it.
+- **Output Surface**: `MediaCodec.configure(surface)`,
+  `releaseOutputBuffer(index, render/timestamp)` and `setOutputSurface` on
+  the host MediaCodec. A picture is shown no earlier than its timestamp,
+  converted with the stream's colour aspects (libyuv), scaled to the
+  queue's size as SurfaceFlinger scales a buffer, and queued to the
+  compositor (`ANDRODOS_FRAME_STATS producer=` counts these apart from the
+  view hierarchy's frames). The compositor composes SurfaceView layers
+  below the window (the window's punched hole) with the geometry
+  SurfaceControl transactions set (position, crop, z order and relative
+  layer, ordered as SurfaceFlinger orders siblings, alpha, matrix; 33
+  natives). With A6's GPU presenter, a window with such layers is composed
+  on the CPU (`paint_layer`; GPU-HOST.md).
+
+### Proof (the gate)
+
+- Linux (CI build job, `media-codec-build.py --target linux`): the
+  reference decode of every clip equals FFmpeg's own decode, picture for
+  picture; MediaMuxer remuxes the AVC clip to MP4 and the VP9 clip to WebM
+  with every sample's data unchanged, and the remuxed MP4 decodes to the
+  original's client buffers and pictures (its sample times are
+  MPEG4Writer's, rounded to its timescale: up to 100 us apart).
+- Windows, outside the app: `media-codec-reference.exe` decodes every clip
+  to the Linux reference's pictures, bit for bit.
+- Windows, in the app (the resource fixture's `VideoProbe.java`,
+  `video.txt`, checked by `framework-windows-tests.py`'s `video_check` in
+  every product run): MediaCodecList lists exactly the four video decoders
+  with their capabilities; every clip decoded through MediaExtractor +
+  MediaCodec to byte buffers equals the Linux reference (client buffers,
+  pictures through `Image` planes, presentation times); MediaMuxer remuxes
+  AVC to MP4 and VP9 to WebM exactly as the Linux build of the same writers
+  does, and the app's remuxed MP4 decodes to the original's buffers and
+  pictures with the Linux remux's times.
+
+### MediaPlayer: in process, as an experiment
+
+`android.media.MediaPlayer` runs over the original MediaPlayer JNI (49
+natives), libmedia's MediaPlayer client and libmediaplayerservice's
+NuPlayer (GenericSource, the decoders over the host MediaCodec, the
+renderer, MediaClock), with an in-process media.player service
+(`player/player_service.cpp`). The CI step "Run the MediaPlayer fixture
+... (MediaPlayer experiment, not a gate)" runs the signed fixture
+(`samples/art-media-player`) on the CPU fallback and on HWUI over WARP
+with `continue-on-error`; its report is uploaded with the results. The
+Linux reference tool plays the same clip through the same code
+(`--play`) and records its verdict in `reference.json` (`player`).
+
+Design choice: **in process, not a separate media process.** On Android
+the player runs in mediaserver: the app's MediaPlayer is a Binder client
+of `IMediaPlayerService`, and `MediaPlayerService::Client` owns the
+NuPlayer. Here NuPlayer runs in the app's process, inside its AppContainer,
+behind an in-process `IMediaPlayerService` whose `Client` plays
+`MediaPlayerService::Client`'s role.
+
+- Why: the engine has no Binder between processes (A1 keeps Binder in
+  process), and the decoders, extractors, host MediaCodec, compositor queue
+  and AudioTrack all run in the app's process already (milestones 1 and 2).
+  A separate media process would need a Binder transport, a second process
+  the job admits (as WebView2 needs), shared memory for buffers and a
+  cross-process Surface; it would buy isolation of a crashing decoder from
+  the app, at the cost of all of that.
+- What stays as on Android: `android.media.MediaPlayer`, its JNI,
+  libmedia's MediaPlayer client (state machine, listener) and NuPlayer.
+  Player events reach the client as Binder's oneway
+  `IMediaPlayerClient::notify` would: in order, on a separate thread
+  attached to the VM, never from inside a call the client makes with its
+  lock held.
+- The `Client` is the seam: moving NuPlayer out later puts a Binder proxy
+  where the direct calls are, without touching the original code on either
+  side. A decoder fault is an app fault (as for MediaCodec in milestone 2);
+  the AppContainer still confines it to the app.
+
+Host parts of the player (`art/framework/windows/mediacodec/player/`):
+network and stream sources (HTTP live streaming, RTSP, RTP, MPEG-2 TS)
+fail `prepare` with `MEDIA_ERROR_UNSUPPORTED`; the DRM framework client
+opens no session; the wake lock holds nothing; the video frame scheduler
+takes the host display's refresh rate as the vsync period (no phase);
+`MediaPlayer.getMetadata` writes no records. The AudioSink
+(`jni/audio_output.cpp`) is `MediaPlayerService::AudioOutput`'s role over
+the host AudioTrack.
+
+PLAYER_the gate passes on Windows 2022 and 2025 in run 49142769600
+at c0328ba (all nine probes; compiler workflow run 49142771670 also
+green; branch `ccr-c55602af-jrd5ji-media3`, main e5a4635 merged;
+`docs/validation/windows-media-video-2026-12-13.json`). On both hosts, in
+all nine product runs (three CPU, three with a failing GPU self-check,
+three with a lost device) the app's `video.txt` is identical and exact:
+MediaCodecList lists the four video decoders; the AVC, VP8, VP9 and AV1
+clips decode through MediaExtractor + MediaCodec to the Linux reference's
+client buffers, pictures and times, which equal FFmpeg's own decode;
+MediaMuxer's MP4 and WebM remuxes are the Linux writers' (every sample's
+data unchanged; MP4 times 100 us at most from the original's), and the
+remuxed MP4 decodes to the original pictures. `media-codec-reference.exe`
+gives the Linux reference for every clip and sound outside the app.
+Markor, KeePassDroid and MetroVault pass unchanged on CPU and GPU.
+MediaPlayer is a reported experiment, not a gate (below).
+
+### Fixtures
+
+`scripts/media-video-fixture.py` synthesizes 30 frames of 320x240 in YUV
+4:2:0 with integer arithmetic (no recording, no third-party material) and
+encodes them with the distribution's FFmpeg, pinned by its version line
+(6.1.1-3ubuntu5) and every output's SHA-256
+(`art/framework/media-video-fixture.lock.json`), in the CI jobs that use
+them. FFmpeg is used in CI only, never built into or shipped with
+AndroDos. The VP9 clip was first made with an Opus track: CI's libopus gave
+a different encode of the same chord than the local build (same size,
+other bytes; run 48301622455), so the VP9 clip is now video only and its
+pin moved with that change (the AVC clip keeps its AAC track, which CI
+reproduces).
+
+### Licences of the milestone 3 sources
+
+| Component | Licence | Notes |
+|---|---|---|
+| libavc (H.264 decoder) | Apache-2.0 | **H.264 is patent-encumbered** (Via LA AVC pool): like AAC, shipping `c2.android.avc.decoder` in a Windows installer needs the owner's decision |
+| libvpx (VP8, VP9) | BSD-3-Clause | with Google's patent grant (PATENTS file) |
+| libgav1 (AV1) | Apache-2.0 | AV1 royalty-free (AOMedia patent licence) |
+| libwebm | BSD-3-Clause | |
+| libogg | BSD-3-Clause (Xiph.Org) | |
+| libmediaplayerservice (NuPlayer), libmedia, libstagefright, frameworks/base media JNI | Apache-2.0 | |
+| FFmpeg | LGPL/GPL | CI only, to make and check the fixtures; never built into or shipped |
+
+No source with an unclear licence was added; the FDK-AAC question
+(milestone 2) is unchanged and still open. The installer does not carry
+the new notices yet (libvpx's and libwebm's BSD notices, libvpx's PATENTS).
+
+### Gaps (third milestone)
+
+- MediaPlayer is not a gate (above).
+- Video pictures reach the window through a CPU conversion (libyuv) and
+  the compositor's CPU composition (also with the GPU presenter): no
+  zero-copy path (YUV textures, a D3D11 video processor) yet.
+  `TextureView`/`SurfaceTexture` consumers and `ImageReader` on a codec are
+  not served.
+- Decoders: no HEVC, MPEG-4/H.263; no encoders (`MediaCodec` video
+  encoding, `MediaRecorder`). Extractors: no MPEG-2 TS/PS.
+- MediaPlayer: files and descriptors (and `MediaDataSource`) only; http(s),
+  HLS and RTSP fail `prepare`; timed text events carry no data across the
+  in-process service; `MediaSync`, `MediaMetadataRetriever` and
+  `JetPlayer` are absent; a playback speed other than 1 is refused.
+- ExoPlayer/Media3 was not run (it uses MediaCodec with a Surface, the
+  path the gate covers, but no Media3 app is in the gate).

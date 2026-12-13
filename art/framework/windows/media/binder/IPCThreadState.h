@@ -13,5 +13,7 @@ public:
     pid_t getCallingPid() const { return getpid(); }
     int64_t clearCallingIdentity() { return 0; }
     void restoreCallingIdentity(int64_t) {}
+    // Pending commands of this thread to the Binder driver (none in process).
+    void flushCommands() {}
 };
 }  // namespace android

@@ -1,5 +1,43 @@
 # AndroDos — handoff to Codex
 
+## Media milestone 3: video decoders, WebM, MediaMuxer; MediaPlayer an experiment — 13 December 2026 (merged at 22e900a, fast forward; the reviewer read both hosts of full gate 49142769600 and compiler 49142771670 at c0328ba)
+
+Branch `ccr-c55602af-jrd5ji-media3` (from `ccr-c55602af-jrd5ji` at 9bbb4e8;
+main merged at 18a2cf6, 5d8519d and e5a4635; head c0328ba, last code commit
+8bd2214). Evidence: full gate 49142769600 (all nine probes) and compiler
+49142771670 at c0328ba, green on windows-2022 and windows-2025;
+`docs/validation/windows-media-video-2026-12-13.json`; design and gaps in
+art/framework/MEDIA-HOST.md ("Milestone 3").
+- **Gate (required).** Codec2 software video decoders from pinned AOSP
+  source: AVC (libavc, Apache-2.0), VP8/VP9 (libvpx, BSD-3), AV1 (libgav1,
+  Apache-2.0); the WebM extractor (libwebm, BSD-3); MediaMuxer with its
+  MPEG-4, WebM and Ogg writers (libogg, BSD-3) and its JNI (8 natives,
+  MAKE_JNI). Four clips are synthesized and encoded in CI by the pinned
+  FFmpeg (CI only, never shipped). The Linux build's decode equals FFmpeg's
+  picture for picture; on both hosts, in all nine product runs, the app's
+  decodes (client buffers, Image pictures, times) and its MP4/WebM remuxes
+  equal the Linux reference, and media-codec-reference.exe gives the same
+  outside the app. Codec output to a Surface reaches a SurfaceView through
+  the compositor (also under A6's GPU presenter: a window with SurfaceView
+  layers is composed on the CPU, `present_shared` declines it).
+- **Pin moved:** clip-vp9.webm is video-only (CI's libopus encoded the
+  chord differently, run 48301622455); the lock records it.
+- **MediaPlayer (experiment, not a gate):** original MediaPlayer JNI (49
+  natives), libmedia client and NuPlayer in process behind an in-process
+  media.player service (design choice and reasons in MEDIA-HOST.md). The CI
+  step runs with continue-on-error and uploads its report; the Linux
+  reference records its verdict without failing the build. On both hosts
+  it prepares, plays, seeks, completes twice, writes the reference PCM and
+  shows the clip in the window (CPU and GPU), but drops 5-6 of the first
+  30 pictures and once reported a stale position at the second completion.
+  Best diagnosis: the host AudioTrack returns no timestamp (WOULD_BLOCK)
+  until its track is active, about 0.5 s of written sound, so NuPlayer's
+  MediaClock is anchored late and early pictures are judged late; fix the
+  start-up timestamps in art/framework/windows/audio_track.cpp, then make
+  the step a gate.
+- Open: H.264 patent coverage (owner decision, like FDK-AAC); installer
+  notices for libvpx/libwebm; zero-copy video; HEVC, encoders; ExoPlayer.
+
 ## A6 GPU frame time: frame stages, shared frames, app shader cache — 10 December 2026 (merged at 9909d00, fast forward; the reviewer read both hosts of full gate 48436901280 and compiler 48436905146)
 
 Branch `ccr-c55602af-jrd5ji-gpuperf` (from `ccr-c55602af-jrd5ji` at 5d8519d;

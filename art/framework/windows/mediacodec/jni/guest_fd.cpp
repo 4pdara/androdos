@@ -20,6 +20,7 @@
 #include <fcntl.h>
 #include <io.h>
 #include <cerrno>
+#include <cstdio>
 
 namespace {
 thread_local bool host_descriptors = false;
@@ -33,13 +34,60 @@ GuestFileHandle guest_file_handle() {
 }
 }  // namespace
 
+extern "C" int AndroDosMediaHandleAccess(void* handle);   // win32/posix_compat.cpp
+
 extern "C" void AndroDosMediaHostDescriptors(bool host) { host_descriptors = host; }
+
+// fcntl(F_GETFL) of an app descriptor: MediaMuxer's JNI and WebmWriter check
+// that the descriptor the app passed was opened for writing (milestone 3).
+extern "C" int fcntl(int fd, int command, ...);   // win32/posix_compat.cpp
+extern "C" int AndroDosMediaGuestFcntl(int fd, int command, ...) {
+    if (command != 3 /* F_GETFL */ || host_descriptors) return fcntl(fd, command);
+    if (GuestFileHandle function = guest_file_handle()) {
+        if (HANDLE handle = function(fd)) {
+            const int access = AndroDosMediaHandleAccess(handle);
+            CloseHandle(handle);
+            if (access >= 0) return access == 2 ? O_RDWR : access == 1 ? O_WRONLY : O_RDONLY;
+        }
+    }
+    errno = EBADF;
+    return -1;
+}
+
+// lseek64 of an app descriptor: MediaWriter::isFdOpenModeValid (MediaMuxer
+// creating its writer, and WebmWriter's own check) seeks the descriptor the
+// app passed to its start to verify it is seekable (milestone 3). As with
+// POSIX, the position is the file's, which the handle copy shares.
+extern "C" long long AndroDosMediaGuestLseek64(int fd, long long offset, int whence) {
+    if (host_descriptors) return _lseeki64(fd, offset, whence);
+    if (whence != SEEK_SET && whence != SEEK_CUR && whence != SEEK_END) {
+        errno = EINVAL;
+        return -1;
+    }
+    if (GuestFileHandle function = guest_file_handle()) {
+        if (HANDLE handle = function(fd)) {
+            LARGE_INTEGER distance, position;
+            distance.QuadPart = offset;
+            const DWORD method = whence == SEEK_SET ? FILE_BEGIN : whence == SEEK_CUR ? FILE_CURRENT : FILE_END;
+            const BOOL moved = SetFilePointerEx(handle, distance, &position, method);
+            CloseHandle(handle);
+            if (moved) return position.QuadPart;
+            errno = EINVAL;
+            return -1;
+        }
+    }
+    errno = EBADF;
+    return -1;
+}
 
 extern "C" int AndroDosMediaGuestDup(int fd) {
     if (host_descriptors) return _dup(fd);
     if (GuestFileHandle function = guest_file_handle()) {
         if (HANDLE handle = function(fd)) {
-            const int copy = _open_osfhandle(reinterpret_cast<intptr_t>(handle), _O_RDONLY | _O_BINARY);
+            // The access the app's descriptor has (MediaMuxer writes through its duplicate).
+            const int access = AndroDosMediaHandleAccess(handle);
+            const int mode = access == 2 ? _O_RDWR : access == 1 ? _O_WRONLY : _O_RDONLY;
+            const int copy = _open_osfhandle(reinterpret_cast<intptr_t>(handle), mode | _O_BINARY);
             if (copy < 0) CloseHandle(handle);
             return copy;
         }

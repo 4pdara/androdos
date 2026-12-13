@@ -748,11 +748,13 @@ interval 1. The fixture's GPU window gate on windows-2025: `swap` p50
 - `ANDRODOS_GPU_FRAMES=shared= readback= fallback= reads=capture:,window:,compose:
   presenter_readbacks=` at the end (printed with `ANDRODOS_FRAME_STATS`,
   `AndroDosGpuReport`: an app process can end right after its report).
-- Merge note (media milestone 3): `present_shared` in
+- Media milestone 3 (merged with it): `present_shared` in
   `framework_surface.cpp` composites a window's frame and its child
   windows on the GPU; a window with layers of its own below or above it
-  (a SurfaceView's) must take `paint_layer`'s CPU path until the presenter
-  composes those too (`cpu_paint` reads its shared frames back).
+  (a SurfaceView's, with a codec's pictures) takes `paint_layer`'s CPU
+  path (`present_shared` returns false when `composed_layers` is not
+  empty; `cpu_paint` reads the shared window frame back) until the
+  presenter composes those layers too.
 
 After (windows-2025, the fixture's GPU window gate): `swap` 0.39 ms,
 no `readback`, `present` 8.5 ms, `total` 14.4 / 92.0 ms. Real apps

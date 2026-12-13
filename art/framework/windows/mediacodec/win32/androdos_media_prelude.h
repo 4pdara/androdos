@@ -16,6 +16,7 @@
 #include <strings.h>
 #include <sys/types.h>
 #include <sys/stat.h>
+#include <fcntl.h>
 #ifndef __unused
 #define __unused __attribute__((__unused__))
 #endif
@@ -61,6 +62,24 @@ size_t strlcpy(char* destination, const char* source, size_t size);
 // unreadable (SoundPool's StreamManager only logs it).
 int getloadavg(double* averages, int count);
 static inline int getpagesize(void) { return 4096; }
+// sysconf (posix_compat.cpp): the CPU count and page size, with glibc's names.
+#define _SC_PAGESIZE 30
+#define _SC_PAGE_SIZE _SC_PAGESIZE
+#define _SC_NPROCESSORS_CONF 83
+#define _SC_NPROCESSORS_ONLN 84
+long sysconf(int name);
+// fcntl (posix_compat.cpp): F_GETFL, the access mode of a C runtime
+// descriptor (MediaMuxer's writers check it).
+#define F_GETFL 3
+int fcntl(int fd, int command, ...);
+// No fallocate on Windows (posix_compat.cpp: EOPNOTSUPP, MPEG4Writer then
+// writes without preallocation).
+#define FALLOC_FL_KEEP_SIZE 0x01
+int fallocate64(int fd, int mode, long long offset, long long length);
+// fsync and fpathconf(_PC_FILESIZEBITS) for MPEG4Writer (posix_compat.cpp).
+#define _PC_FILESIZEBITS 18
+int fsync(int fd);
+long fpathconf(int fd, int name);
 // The app's own identity (android/binder_ibinder.h): an application uid.
 static inline uid_t getuid(void) { return 10000; }
 static inline uid_t geteuid(void) { return 10000; }

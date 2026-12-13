@@ -18,14 +18,17 @@
 namespace {
 using WriteInplace=void* (*)(jlong,size_t,int32_t*);
 using ReadInplace=const void* (*)(jlong,size_t);
+using SetDataPosition=int (*)(jlong,size_t);
 WriteInplace write_inplace=nullptr;
 ReadInplace read_inplace=nullptr;
+SetDataPosition set_data_position=nullptr;
 // The engine's Parcel lives in the ART VM module that loaded this provider.
 bool resolve() {
     if(write_inplace && read_inplace)return true;
     HMODULE vm=GetModuleHandleW(L"AndroDosArtVm.dll");if(!vm)return false;
     write_inplace=reinterpret_cast<WriteInplace>(GetProcAddress(vm,"AndroDosParcelWriteInplace"));
     read_inplace=reinterpret_cast<ReadInplace>(GetProcAddress(vm,"AndroDosParcelReadInplace"));
+    set_data_position=reinterpret_cast<SetDataPosition>(GetProcAddress(vm,"AndroDosParcelSetDataPosition"));
     return write_inplace && read_inplace;
 }
 jfieldID native_ptr=nullptr;
@@ -35,6 +38,9 @@ namespace android {
 void* Parcel::writeInplace(size_t length) {
     if(!resolve() || !mNative)return nullptr;
     int32_t status=OK;return write_inplace(static_cast<jlong>(mNative),length,&status);
+}
+void Parcel::setDataPosition(size_t position) const {
+    if(resolve() && mNative && set_data_position)set_data_position(static_cast<jlong>(mNative),position);
 }
 status_t Parcel::read(void* out,size_t length) const {
     if(!resolve() || !mNative)return NO_INIT;
@@ -56,7 +62,9 @@ Parcel* parcelForJavaObject(JNIEnv* env,jobject obj) {
         native_ptr=env->GetFieldID(type,"mNativePtr","J");env->DeleteLocalRef(type);
         if(!native_ptr)return nullptr;
     }
-    thread_local Parcel parcel(0);
+    // A few at a time: MediaPlayer's invoke holds the request and the reply.
+    thread_local Parcel parcels[4]={Parcel(0),Parcel(0),Parcel(0),Parcel(0)};thread_local unsigned next=0;
+    Parcel& parcel=parcels[next++%4];
     parcel=Parcel(env->GetLongField(obj,native_ptr));
     return &parcel;
 }

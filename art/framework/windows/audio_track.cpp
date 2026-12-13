@@ -582,6 +582,10 @@ ssize_t AudioTrack::write(const void* buffer,size_t userSize,bool blocking) {
     std::shared_ptr<TrackShared> shared;
     {std::lock_guard<std::mutex> l(mLock);shared=mShared;}
     if(!shared)return NO_INIT;
+    // Less than a frame: nothing to write, 0 (AudioTrack::write's loop does
+    // not run; WOULD_BLOCK is only for a full buffer). NuPlayer's renderer
+    // writes its end of stream as an empty buffer and waits for this 0.
+    if(userSize<mFrameSize)return 0;
     const auto* in=static_cast<const uint8_t*>(buffer);
     size_t written=0;
     std::unique_lock<std::mutex> g(shared->lock);

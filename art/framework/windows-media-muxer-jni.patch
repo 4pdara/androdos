@@ -1,0 +1,53 @@
+--- a/android_media_MediaMuxer.cpp
++++ b/android_media_MediaMuxer.cpp
+@@ -21,6 +21,7 @@
+ #include "android_media_Streams.h"
+ #include "android_runtime/AndroidRuntime.h"
+ #include "jni.h"
++#include <nativehelper/jni_macros.h>
+ #include <nativehelper/JNIPlatformHelp.h>
+ 
+ #include <unistd.h>
+@@ -251,27 +252,21 @@
+ 
+ static const JNINativeMethod gMethods[] = {
+ 
+-    { "nativeAddTrack", "(J[Ljava/lang/String;[Ljava/lang/Object;)I",
+-        (void *)android_media_MediaMuxer_addTrack },
+-
+-    { "nativeSetOrientationHint", "(JI)V",
+-        (void *)android_media_MediaMuxer_setOrientationHint},
+-
+-    { "nativeSetLocation", "(JII)V",
+-        (void *)android_media_MediaMuxer_setLocation},
+-
+-    { "nativeStart", "(J)V", (void *)android_media_MediaMuxer_start},
+-
+-    { "nativeWriteSampleData", "(JILjava/nio/ByteBuffer;IIJI)V",
+-        (void *)android_media_MediaMuxer_writeSampleData },
+-
+-    { "nativeStop", "(J)V", (void *)android_media_MediaMuxer_stop},
+-
+-    { "nativeSetup", "(Ljava/io/FileDescriptor;I)J",
+-        (void *)android_media_MediaMuxer_native_setup },
+-
+-    { "nativeRelease", "(J)V",
+-        (void *)android_media_MediaMuxer_native_release },
++    MAKE_JNI_NATIVE_METHOD("nativeAddTrack", "(J[Ljava/lang/String;[Ljava/lang/Object;)I", android_media_MediaMuxer_addTrack),
++
++    MAKE_JNI_NATIVE_METHOD("nativeSetOrientationHint", "(JI)V", android_media_MediaMuxer_setOrientationHint),
++
++    MAKE_JNI_NATIVE_METHOD("nativeSetLocation", "(JII)V", android_media_MediaMuxer_setLocation),
++
++    MAKE_JNI_NATIVE_METHOD("nativeStart", "(J)V", android_media_MediaMuxer_start),
++
++    MAKE_JNI_NATIVE_METHOD("nativeWriteSampleData", "(JILjava/nio/ByteBuffer;IIJI)V", android_media_MediaMuxer_writeSampleData),
++
++    MAKE_JNI_NATIVE_METHOD("nativeStop", "(J)V", android_media_MediaMuxer_stop),
++
++    MAKE_JNI_NATIVE_METHOD("nativeSetup", "(Ljava/io/FileDescriptor;I)J", android_media_MediaMuxer_native_setup),
++
++    MAKE_JNI_NATIVE_METHOD("nativeRelease", "(J)V", android_media_MediaMuxer_native_release),
+ 
+ };
+ 
