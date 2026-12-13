@@ -1,8 +1,5 @@
 name: ART bring-up compilation diagnostics
 on:
-  push:
-    branches: [main]
-    paths: ['art/**', 'scripts/art-*.py', '.github/workflows/art-bringup.yml']
   workflow_dispatch:
 permissions:
   contents: read

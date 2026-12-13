@@ -1,8 +1,5 @@
 name: Independent native engine
 on:
-  push:
-    branches: [main, codex/native-apk-bootstrap]
-    paths: ['engine/**', 'scripts/*engine*', 'art/windows/palette/**', '.gitattributes', '.github/workflows/native-engine.yml']
   pull_request:
     paths: ['engine/**', 'scripts/*engine*', 'art/windows/palette/**', '.gitattributes', '.github/workflows/native-engine.yml']
   workflow_dispatch:

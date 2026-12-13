@@ -1,8 +1,5 @@
 name: ART VM genuine Java execution
 on:
-  push:
-    branches: [main, codex/art-vm-bootstrap]
-    paths: ['art/vm/**', 'art/link/**', 'art/source-inputs.lock.json', 'art/generator-tool.lock.json', 'samples/art-java/**', 'samples/art-vm/**', 'scripts/art-vm-*.py', 'scripts/art-generate-flags.py', 'scripts/art-link-foundation.py', '.github/workflows/art-vm.yml']
   workflow_dispatch:
 permissions:
   contents: read
