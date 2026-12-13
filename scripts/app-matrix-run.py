@@ -282,6 +282,7 @@ def main():
     appwin = load('app_windows_run', 'scripts/app-windows-run.py')
     tests = appwin.tests
     appwin.SYMBOLIZER = tests.crash_symbols(a.symbols)
+    appwin.WINDOW_SECONDS = json.loads(Path(a.lock).read_text())['smoke']['window_seconds']
     lock = json.loads(Path(a.lock).read_text())
     limits = lock['smoke']
     verified_report = json.loads(Path(a.verified).read_text())

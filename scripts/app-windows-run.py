@@ -34,6 +34,7 @@ spec=importlib.util.spec_from_file_location('framework_windows_tests',ROOT/'scri
 tests=importlib.util.module_from_spec(spec);spec.loader.exec_module(tests)
 require,sha=tests.require,tests.sha
 SYMBOLIZER=tests.crash_symbols([])  # replaced in main with the builds' symbols
+WINDOW_SECONDS=420  # how long a run waits for the app's first window (the M3 matrix sets its own limit)
 
 def fetch(app,target):
     last=None
@@ -96,7 +97,13 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode='cpu'
     readers=[threading.Thread(target=lambda key,stream:output.__setitem__(key,stream.read()),args=(key,stream),daemon=True) for key,stream in [('stdout',proc.stdout),('stderr',proc.stderr)]]
     for reader in readers:reader.start()
     try:
-        h=ui.window(420)
+        # The app's window, for up to WINDOW_SECONDS, but not after the engine
+        # ended: a run whose app died before showing a window fails at once, naming it.
+        h=None;deadline=time.time()+WINDOW_SECONDS
+        while not h and time.time()<deadline:
+            h=ui.window(min(5,max(1,deadline-time.time())))
+            if not h and proc.poll() is not None:
+                record['error']='%s: the engine ended (exit %s) before the app showed a window'%(name,proc.returncode);break
         if h:
             record['window_seconds']=round(time.time()-started,1);record['window_size']=list(ui.size(h))
             # The first frame can be a splash or the theme background: keep
