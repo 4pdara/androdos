@@ -65,6 +65,7 @@
 #include <mutex>
 
 extern "C" void AndroDosMediaHostInit();
+extern "C" void AndroDosMediaWaitUntil(int64_t monotonicNs);   // media_host.cpp
 
 namespace android {
 
@@ -162,8 +163,7 @@ private:
                 mQueue.pop_front();
             }
             // Not before its presentation time (at most 1 s ahead).
-            const int64_t wait = job.presentNs - systemTime(SYSTEM_TIME_MONOTONIC);
-            if (wait > 0 && wait < 1000000000LL) std::this_thread::sleep_for(std::chrono::nanoseconds(wait));
+            AndroDosMediaWaitUntil(job.presentNs);
             // Without a VM (the reference tool) the queue is not the compositor's: drawn all the same.
             if ((attached || vm == nullptr) && draw(*job.buffer)) {
                 const int64_t postedUs = systemTime(SYSTEM_TIME_MONOTONIC) / 1000;
