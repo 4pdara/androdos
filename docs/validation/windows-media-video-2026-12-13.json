@@ -1,0 +1,600 @@
+{
+ "status": "draft for merge",
+ "date": "2026-12-13",
+ "branch": "ccr-c55602af-jrd5ji-media3",
+ "base": "ccr-c55602af-jrd5ji at 9bbb4e8; main merged at 18a2cf6, 5d8519d and e5a4635",
+ "commit": "c0328ba",
+ "run": 49142769600,
+ "compiler_run": 49142771670,
+ "both_hosts_passed": true,
+ "step": "Media milestone 3: Codec2 software video decoders (AVC/libavc, VP8 and VP9/libvpx, AV1/libgav1) through the original MediaExtractor/MediaCodec/MediaCodecList Java and JNI, byte-buffer and Surface output, the Matroska/WebM extractor, and MediaMuxer (MPEG-4, WebM, Ogg writers) with its JNI, bit-exact against the same code built for Linux and against FFmpeg; MediaPlayer through the original client and NuPlayer in process, reported as an experiment (not a gate).",
+ "design": "art/framework/MEDIA-HOST.md (Milestone 3)",
+ "sources": "art/framework/media-codec-inputs.lock.json (67 archives, 86 files); fixtures art/framework/media-video-fixture.lock.json (FFmpeg 6.1.1-3ubuntu5, CI only)",
+ "gate": {
+  "required": "framework-windows-tests.py video_check in every product run, media-codec-reference.exe against the Linux reference, the Linux reference against FFmpeg",
+  "per_host": {
+   "2022": {
+    "product_runs_with_video_check": 9,
+    "all_identical": true,
+    "framework_probe_passed": true
+   },
+   "2025": {
+    "product_runs_with_video_check": 9,
+    "all_identical": true,
+    "framework_probe_passed": true
+   }
+  },
+  "video_check": {
+   "codecs": [
+    "c2.android.av1.decoder",
+    "c2.android.avc.decoder",
+    "c2.android.vp8.decoder",
+    "c2.android.vp9.decoder"
+   ],
+   "clips": {
+    "clip-avc.mp4": {
+     "codec": "c2.android.avc.decoder",
+     "frames": 30,
+     "image_sha256": "09fe3dba18e73fbeafbed82d09d4ea322247385feea07a137153ea0744064d90",
+     "buffer_sha256": "90d31dc7beb4ff0446e97bed54581b1599be284163df05413714c1b59a96f2cc",
+     "bit_exact": true
+    },
+    "clip-vp8.webm": {
+     "codec": "c2.android.vp8.decoder",
+     "frames": 30,
+     "image_sha256": "fc4deff6af7134fa46a4239be3b8844c0d6551f4ad683bfdc3638e9a3fd8d32a",
+     "buffer_sha256": "2c624e1bb0014b332737d7faa03e0663d858e585f6679bbe343b1a769a1ae2d3",
+     "bit_exact": true
+    },
+    "clip-vp9.webm": {
+     "codec": "c2.android.vp9.decoder",
+     "frames": 30,
+     "image_sha256": "fca06ad687450536774e35b4ef2aebaf5aeb61013040dd3179c1474980165dc0",
+     "buffer_sha256": "5ebe38632d949c4156244572aee4c5e84268c88a6ea84f3ab5851d0d20f71802",
+     "bit_exact": true
+    },
+    "clip-av1.mp4": {
+     "codec": "c2.android.av1.decoder",
+     "frames": 30,
+     "image_sha256": "645b21a3b4f744537f0b11662a1dcf61044fb03ee46f153aabc4f39617d21659",
+     "buffer_sha256": "c806fe0128c96639f2ce2c679f1f1265ada0978fe4f5a86034a3d779cc71cc29",
+     "bit_exact": true
+    },
+    "remux:avc.mp4": {
+     "codec": "c2.android.avc.decoder",
+     "frames": 30,
+     "image_sha256": "09fe3dba18e73fbeafbed82d09d4ea322247385feea07a137153ea0744064d90",
+     "buffer_sha256": "90d31dc7beb4ff0446e97bed54581b1599be284163df05413714c1b59a96f2cc",
+     "bit_exact": true
+    }
+   },
+   "remux": {
+    "avc.mp4": {
+     "written": "78",
+     "stop": "0",
+     "tracks": "2",
+     "samples": "77",
+     "same_data": "1",
+     "max_time_delta_us": "100",
+     "data": "video/avc+audio/mp4a-latm:5cc03aec624cfd527fa75e642d751dc8e378c9e5e226c3d46ed948ba14304bf1",
+     "original_times": "ca0163537368aaf2facff0bb342fb66c73ed23c9330e4a808f9e222a7e1587f6",
+     "remuxed_times": "73f7475a7fd217cecef1d50b6c400e1811e7f8b29d8e8ce6f960a5a0d3a9e1f5"
+    },
+    "vp9.webm": {
+     "written": "30",
+     "stop": "0",
+     "tracks": "1",
+     "samples": "30",
+     "same_data": "1",
+     "max_time_delta_us": "0",
+     "data": "video/x-vnd.on2.vp9:0f1d8ca7156d942bc9e0894a896c98fb7afbe0633b2d24ebf3a6c42acc9176b6",
+     "original_times": "85f182d0d2f7d45d8938ba6aab9cab74d1191b15cded89c465ad613366e2d33c",
+     "remuxed_times": "85f182d0d2f7d45d8938ba6aab9cab74d1191b15cded89c465ad613366e2d33c"
+    }
+   }
+  },
+  "windows_tool_files": [
+   "clip-av1.mp4",
+   "clip-avc.mp4",
+   "clip-avc.mp4#audio",
+   "clip-vp8.webm",
+   "clip-vp9.webm",
+   "tone-aac.m4a",
+   "tone-flac.flac",
+   "tone-flac.mp4",
+   "tone-mp3.mp3",
+   "tone-opus.ogg",
+   "tone-pcm.wav",
+   "tone-vorbis.ogg"
+  ],
+  "real_apps": "Markor, KeePassDroid, MetroVault pass on CPU and GPU on both hosts"
+ },
+ "pin_changes": {
+  "clip-vp9.webm": "made video-only: CI's libopus encoded the chord differently from the local build (run 48301622455, same size, other bytes); the lock records the new hash with that reason"
+ },
+ "mediaplayer_experiment": {
+  "2022": {
+   "passed": false,
+   "failures": [
+    "player-cpu: first playback pictures {'codec': 'c2.android.avc.decoder', 'segment': '1', 'frames': '24', 'first_pts_us': '0', 'last_pts_us': '966666', 'late_frames': '0', 'skew_spread_us': '24408'}",
+    "player-cpu: second playback pictures {'codec': 'c2.android.avc.decoder', 'segment': '2', 'frames': '15', 'first_pts_us': '500000', 'last_pts_us': '966666', 'late_frames': '0', 'skew_spread_us': '26900'}",
+    "player-cpu: pictures queued to the compositor: 39",
+    "player-gpu: first playback pictures {'codec': 'c2.android.avc.decoder', 'segment': '1', 'frames': '24', 'first_pts_us': '0', 'last_pts_us': '966666', 'late_frames': '0', 'skew_spread_us': '32260'}",
+    "player-gpu: second playback pictures {'codec': 'c2.android.avc.decoder', 'segment': '2', 'frames': '15', 'first_pts_us': '500000', 'last_pts_us': '966666', 'late_frames': '0', 'skew_spread_us': '18417'}",
+    "player-gpu: pictures queued to the compositor: 39"
+   ],
+   "runs": [
+    {
+     "mode": "cpu",
+     "callbacks": {
+      "prepare_async": [
+       "1"
+      ],
+      "surface": [
+       "640x480"
+      ],
+      "video_size": [
+       "320x240",
+       "320x240"
+      ],
+      "prepared": [
+       "1"
+      ],
+      "duration_ms": [
+       "1000"
+      ],
+      "video": [
+       "320x240"
+      ],
+      "playing": [
+       "true"
+      ],
+      "rendering_start": [
+       "1"
+      ],
+      "completion": [
+       "1",
+       "2"
+      ],
+      "position_ms": [
+       "1003",
+       "500",
+       "1011"
+      ],
+      "elapsed_ms": [
+       "1101",
+       "481"
+      ],
+      "seek_complete": [
+       "1"
+      ],
+      "geometry": [
+       "40,100,640,480"
+      ]
+     },
+     "video_render": [
+      {
+       "codec": "c2.android.avc.decoder",
+       "segment": "1",
+       "frames": "24",
+       "first_pts_us": "0",
+       "last_pts_us": "966666",
+       "late_frames": "0",
+       "skew_spread_us": "24408"
+      },
+      {
+       "codec": "c2.android.avc.decoder",
+       "segment": "2",
+       "frames": "15",
+       "first_pts_us": "500000",
+       "last_pts_us": "966666",
+       "late_frames": "0",
+       "skew_spread_us": "26900"
+      }
+     ],
+     "player_audio": [
+      {
+       "session": "9",
+       "segment": "1",
+       "rate": "48000",
+       "channels": "2",
+       "frames": "49152",
+       "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80"
+      },
+      {
+       "session": "9",
+       "segment": "2",
+       "rate": "48000",
+       "channels": "2",
+       "frames": "23552",
+       "sha256": "adf16328eb45a75bf3061829500cec22541790198eb7e6675e7a4345782832fb"
+      }
+     ],
+     "window_red": [
+      254,
+      0,
+      0
+     ],
+     "window_grey": [
+      236,
+      236,
+      236
+     ],
+     "producer_frames": "39",
+     "presenter": "gdi"
+    },
+    {
+     "mode": "gpu",
+     "callbacks": {
+      "prepare_async": [
+       "1"
+      ],
+      "surface": [
+       "640x480"
+      ],
+      "video_size": [
+       "320x240",
+       "320x240"
+      ],
+      "prepared": [
+       "1"
+      ],
+      "duration_ms": [
+       "1000"
+      ],
+      "video": [
+       "320x240"
+      ],
+      "playing": [
+       "true"
+      ],
+      "rendering_start": [
+       "1"
+      ],
+      "completion": [
+       "1",
+       "2"
+      ],
+      "position_ms": [
+       "1003",
+       "500",
+       "1017"
+      ],
+      "elapsed_ms": [
+       "1103",
+       "485"
+      ],
+      "seek_complete": [
+       "1"
+      ],
+      "geometry": [
+       "40,100,640,480"
+      ]
+     },
+     "video_render": [
+      {
+       "codec": "c2.android.avc.decoder",
+       "segment": "1",
+       "frames": "24",
+       "first_pts_us": "0",
+       "last_pts_us": "966666",
+       "late_frames": "0",
+       "skew_spread_us": "32260"
+      },
+      {
+       "codec": "c2.android.avc.decoder",
+       "segment": "2",
+       "frames": "15",
+       "first_pts_us": "500000",
+       "last_pts_us": "966666",
+       "late_frames": "0",
+       "skew_spread_us": "18417"
+      }
+     ],
+     "player_audio": [
+      {
+       "session": "9",
+       "segment": "1",
+       "rate": "48000",
+       "channels": "2",
+       "frames": "49152",
+       "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80"
+      },
+      {
+       "session": "9",
+       "segment": "2",
+       "rate": "48000",
+       "channels": "2",
+       "frames": "23552",
+       "sha256": "adf16328eb45a75bf3061829500cec22541790198eb7e6675e7a4345782832fb"
+      }
+     ],
+     "window_red": [
+      254,
+      0,
+      0
+     ],
+     "window_grey": [
+      236,
+      236,
+      236
+     ],
+     "producer_frames": "39",
+     "presenter": "egl"
+    }
+   ],
+   "linux_player_reference": {
+    "audio_frames": "49152",
+    "audio_sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+    "completed": "1",
+    "duration_ms": "1000",
+    "err": "0",
+    "events": "6:0:0,5:320:240,200:3:0,211:0:0,2:0:0",
+    "exit": "0",
+    "failures": [],
+    "file": "clip-avc.mp4",
+    "passed": true,
+    "pictures": "30",
+    "pictures_after_seek": "15",
+    "played_ms": "1026",
+    "position_after_seek_ms": "500",
+    "position_ms": "1003",
+    "prepared_events": "5:320:240,1:0:0",
+    "replayed": "1",
+    "seek": "1",
+    "video": "320x240"
+   }
+  },
+  "2025": {
+   "passed": false,
+   "failures": [
+    "player-cpu: positions at completion, seek, completion: ['1000', '500', '512']",
+    "player-cpu: first playback pictures {'codec': 'c2.android.avc.decoder', 'segment': '1', 'frames': '24', 'first_pts_us': '0', 'last_pts_us': '966666', 'late_frames': '0', 'skew_spread_us': '28563'}",
+    "player-cpu: second playback pictures {'codec': 'c2.android.avc.decoder', 'segment': '2', 'frames': '15', 'first_pts_us': '500000', 'last_pts_us': '966666', 'late_frames': '0', 'skew_spread_us': '46195'}",
+    "player-cpu: pictures queued to the compositor: 39",
+    "player-gpu: first playback pictures {'codec': 'c2.android.avc.decoder', 'segment': '1', 'frames': '25', 'first_pts_us': '0', 'last_pts_us': '966666', 'late_frames': '0', 'skew_spread_us': '47816'}",
+    "player-gpu: second playback pictures {'codec': 'c2.android.avc.decoder', 'segment': '2', 'frames': '15', 'first_pts_us': '500000', 'last_pts_us': '966666', 'late_frames': '0', 'skew_spread_us': '23974'}",
+    "player-gpu: pictures queued to the compositor: 40"
+   ],
+   "runs": [
+    {
+     "mode": "cpu",
+     "callbacks": {
+      "prepare_async": [
+       "1"
+      ],
+      "surface": [
+       "640x480"
+      ],
+      "video_size": [
+       "320x240",
+       "320x240"
+      ],
+      "prepared": [
+       "1"
+      ],
+      "duration_ms": [
+       "1000"
+      ],
+      "video": [
+       "320x240"
+      ],
+      "playing": [
+       "true"
+      ],
+      "rendering_start": [
+       "1"
+      ],
+      "completion": [
+       "1",
+       "2"
+      ],
+      "position_ms": [
+       "1000",
+       "500",
+       "512"
+      ],
+      "elapsed_ms": [
+       "1139",
+       "861"
+      ],
+      "seek_complete": [
+       "1"
+      ],
+      "geometry": [
+       "40,100,640,480"
+      ]
+     },
+     "video_render": [
+      {
+       "codec": "c2.android.avc.decoder",
+       "segment": "1",
+       "frames": "24",
+       "first_pts_us": "0",
+       "last_pts_us": "966666",
+       "late_frames": "0",
+       "skew_spread_us": "28563"
+      },
+      {
+       "codec": "c2.android.avc.decoder",
+       "segment": "2",
+       "frames": "15",
+       "first_pts_us": "500000",
+       "last_pts_us": "966666",
+       "late_frames": "0",
+       "skew_spread_us": "46195"
+      }
+     ],
+     "player_audio": [
+      {
+       "session": "9",
+       "segment": "1",
+       "rate": "48000",
+       "channels": "2",
+       "frames": "49152",
+       "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80"
+      },
+      {
+       "session": "9",
+       "segment": "2",
+       "rate": "48000",
+       "channels": "2",
+       "frames": "23552",
+       "sha256": "adf16328eb45a75bf3061829500cec22541790198eb7e6675e7a4345782832fb"
+      }
+     ],
+     "window_red": [
+      254,
+      0,
+      0
+     ],
+     "window_grey": [
+      236,
+      236,
+      236
+     ],
+     "producer_frames": "39",
+     "presenter": "gdi"
+    },
+    {
+     "mode": "gpu",
+     "callbacks": {
+      "prepare_async": [
+       "1"
+      ],
+      "surface": [
+       "640x480"
+      ],
+      "video_size": [
+       "320x240",
+       "320x240"
+      ],
+      "prepared": [
+       "1"
+      ],
+      "duration_ms": [
+       "1000"
+      ],
+      "video": [
+       "320x240"
+      ],
+      "playing": [
+       "true"
+      ],
+      "rendering_start": [
+       "1"
+      ],
+      "completion": [
+       "1",
+       "2"
+      ],
+      "position_ms": [
+       "1003",
+       "500",
+       "1003"
+      ],
+      "elapsed_ms": [
+       "1097",
+       "475"
+      ],
+      "seek_complete": [
+       "1"
+      ],
+      "geometry": [
+       "40,100,640,480"
+      ]
+     },
+     "video_render": [
+      {
+       "codec": "c2.android.avc.decoder",
+       "segment": "1",
+       "frames": "25",
+       "first_pts_us": "0",
+       "last_pts_us": "966666",
+       "late_frames": "0",
+       "skew_spread_us": "47816"
+      },
+      {
+       "codec": "c2.android.avc.decoder",
+       "segment": "2",
+       "frames": "15",
+       "first_pts_us": "500000",
+       "last_pts_us": "966666",
+       "late_frames": "0",
+       "skew_spread_us": "23974"
+      }
+     ],
+     "player_audio": [
+      {
+       "session": "9",
+       "segment": "1",
+       "rate": "48000",
+       "channels": "2",
+       "frames": "49152",
+       "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80"
+      },
+      {
+       "session": "9",
+       "segment": "2",
+       "rate": "48000",
+       "channels": "2",
+       "frames": "23552",
+       "sha256": "adf16328eb45a75bf3061829500cec22541790198eb7e6675e7a4345782832fb"
+      }
+     ],
+     "window_red": [
+      254,
+      0,
+      0
+     ],
+     "window_grey": [
+      236,
+      236,
+      236
+     ],
+     "producer_frames": "40",
+     "presenter": "egl"
+    }
+   ],
+   "linux_player_reference": {
+    "audio_frames": "49152",
+    "audio_sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+    "completed": "1",
+    "duration_ms": "1000",
+    "err": "0",
+    "events": "6:0:0,5:320:240,200:3:0,211:0:0,2:0:0",
+    "exit": "0",
+    "failures": [],
+    "file": "clip-avc.mp4",
+    "passed": true,
+    "pictures": "30",
+    "pictures_after_seek": "15",
+    "played_ms": "1026",
+    "position_after_seek_ms": "500",
+    "position_ms": "1003",
+    "prepared_events": "5:320:240,1:0:0",
+    "replayed": "1",
+    "seek": "1",
+    "video": "320x240"
+   }
+  }
+ },
+ "mediaplayer_diagnosis": "See MEDIA-HOST.md: NuPlayer drops 5-6 early pictures because the host AudioTrack returns no timestamp until its track is active (WOULD_BLOCK for the first ~0.5 s written), anchoring MediaClock late; once (2025 CPU) the second completion reported 512 ms for the same reason.",
+ "licences": {
+  "libavc": "Apache-2.0 (H.264 patents: owner decision before shipping)",
+  "libvpx": "BSD-3-Clause + patent grant",
+  "libgav1": "Apache-2.0",
+  "libwebm": "BSD-3-Clause",
+  "libogg": "BSD-3-Clause",
+  "NuPlayer/libmedia/libstagefright/media JNI": "Apache-2.0",
+  "FFmpeg": "CI only, not shipped"
+ },
+ "not_claimed": [
+  "MediaPlayer as a gate",
+  "zero-copy video presentation",
+  "HEVC, MPEG-4/H.263, encoders",
+  "network data sources for MediaPlayer",
+  "ExoPlayer/Media3 apps",
+  "audible output (runners have no audio endpoint)"
+ ]
+}
