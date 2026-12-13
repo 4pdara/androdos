@@ -16,6 +16,8 @@ A class names what must change for the app to pass, not a guess at a fix:
                       library AndroDos does not provide yet (libandroid,
                       libEGL/libGLESv2, libOpenSLES, libmediandk, ...)
   native-loader       the app's own x86_64 library did not load otherwise
+  unsupported-feature a platform feature the engine refuses by name (asset
+                      file descriptors, a WebView method, a path namespace)
   missing-syscall     a system call or bionic function the app's native code
                       needs is not implemented (-ENOSYS, unimplemented)
   crash-native        a native fault (access violation, abort) in the app
@@ -34,7 +36,7 @@ A class names what must change for the app to pass, not a guess at a fix:
 """
 import re
 
-CLASSES = ['abi-arm-only', 'gms-required', 'missing-service', 'missing-jni', 'missing-ndk-library', 'native-loader', 'missing-syscall',
+CLASSES = ['abi-arm-only', 'gms-required', 'missing-service', 'missing-jni', 'missing-ndk-library', 'native-loader', 'unsupported-feature', 'missing-syscall',
            'crash-native', 'crash-java', 'no-launcher', 'timeout', 'blank-window', 'input', 'guest-environment',
            'gpu-path', 'jit', 'other', 'infrastructure']
 
@@ -46,6 +48,11 @@ UNIMPLEMENTED_NATIVE = re.compile(r'ANDRODOS_APP_NATIVE (?:unimplemented functio
 GMS = re.compile(r'com\.google\.android\.gms|GooglePlayServices|Google Play services|FirebaseApp|com\.google\.firebase|com\.android\.vending')
 HOST_FRAME = re.compile(r'\bat (?:com\.androdos\.host\.|android\.app\.SystemServiceRegistry|android\.os\.ServiceManager)')
 NDK_LIBRARY = re.compile(r'needs the Android system library (lib[\w+.-]+\.so)')
+# UnsatisfiedLinkErrors every run logs and survives (class initialisers the
+# Framework catches): not evidence about the app.
+NOISE = re.compile(r'UnixNativeDispatcher|IncrementalManager\.nativeUnsafeGetFileSignature')
+NULL_MANAGER = re.compile(r"(?:null cannot be cast to non-null type|on a null object reference).*?\bandroid\.[a-z.]+\.[A-Z]\w*(?:Manager|Service)\b|\bandroid\.[a-z.]+\.[A-Z]\w*(?:Manager|Service)\.\w+\(.*on a null object reference|null cannot be cast to non-null type android\.[a-z.]+\.[A-Z]\w*(?:Manager|Service)")
+UNSUPPORTED = re.compile(r'UnsupportedOperationException: (?:.*(?:Windows|not supported by the current version of the framework|AndroDos).*)|Unsupported Windows path')
 LOG_PREFIX = re.compile(r'^\d\d-\d\d \d\d:\d\d:\d\d\.\d+\s+\d+\s+\d+\s+[VDIWEF]\s+')
 
 
@@ -68,8 +75,16 @@ def first_exception(lines):
         if not frames or not frames[0].lstrip().startswith('at '):
             continue
         block = [line] + [f for f in frames if f.lstrip().startswith(('at ', 'Caused by:'))][:12]
-        causes = [f for f in frames if f.startswith('Caused by:')]
-        return i, block + causes[:3]
+        # The whole cause chain: every 'Caused by' up to the end of the trace
+        # (the root cause is the last one).
+        causes = []
+        for raw2 in lines[i + 1:i + 600]:
+            l2 = strip(raw2)
+            if l2.startswith('Caused by:'):
+                causes.append(l2)
+            elif not (l2.lstrip().startswith(('at ', '... ')) or l2.startswith('Suppressed:') or not l2.strip()):
+                break
+        return i, block + [c for c in causes if c not in block][-4:]
     return None
 
 
@@ -128,7 +143,8 @@ def classify(record, stderr, abis, limits=None):
         return result('infrastructure', record['infrastructure'], [])
     abi = static_abi(abis)
     native_lines = [strip(l) for l in lines if 'UnsatisfiedLinkError' in l or 'dlopen failed' in l or "couldn't find \"lib" in l]
-    if abi in ('arm-only', 'no-x86_64'):
+    native_lines = [l for l in native_lines if not NOISE.search(l)]
+    if abi in ('arm-only', 'no-x86_64') and (native_lines or run.get('crash') or not any(l.lstrip().startswith('at ') for l in lines)):
         return result('abi-arm-only', 'the APK has native code only for %s; x86_64 needs a native build or binary translation' % ','.join(abis), native_lines[:6])
     ndk = [l for l in lines if NDK_LIBRARY.search(l)]
     if ndk:
@@ -139,7 +155,20 @@ def classify(record, stderr, abis, limits=None):
     fatal = fatal_exception(lines)
     exception = (fatal[2] if fatal and fatal[2] else None)
     if exception is None:
-        found = first_exception(lines)
+        # ActivityThread's own fatal wrapper ("Unable to create application /
+        # start activity / create service / start receiver ...") is the
+        # exception that ended the app; exceptions logged before it were handled.
+        found, start, first = None, 0, None
+        while start < len(lines):
+            found = first_exception(lines[start:])
+            if not found:
+                break
+            first = first or found
+            if found[1][0].startswith('java.lang.RuntimeException: Unable to '):
+                break
+            start += found[0] + 1
+            found = None
+        found = found or first
         exception = found[1] if found else None
     head = '\n'.join(exception or [])
     result_lines = [strip(l) for l in lines if l.startswith(('ANDRODOS_ACTIVITY_RESULT=failed', 'ANDRODOS_ACTIVITY_FAILURE_LINE', 'ANDRODOS_APP_FAILURE_LINE'))][:3]
@@ -151,8 +180,14 @@ def classify(record, stderr, abis, limits=None):
         if 'No implementation found' in head:
             return result('missing-jni', exception[0], exception + result_lines)
         return result('native-loader', exception[0], exception + native_lines[:4] + result_lines)
-    if SERVICE_NOT_FOUND.search(head) or (exception and HOST_FRAME.search(head)) or \
-            (exception and 'NullPointerException' in exception[0] and re.search(r"\bandroid\.[a-z.]+\.[A-Z]\w*(?:Manager|Service)\b", exception[0])):
+    if exception and UNSUPPORTED.search(head):
+        return result('unsupported-feature', next((l for l in exception if UNSUPPORTED.search(l)), exception[0]), exception + result_lines)
+    # A null manager behind a plain NullPointerException (Objects.requireNonNull,
+    # Kotlin's !!): a service the host did not publish was asked for first.
+    # netstats is asked for (and missing) in every run, passing ones included.
+    asked = [n for n in warnings if n not in ('netstats',)]
+    null_npe = bool(exception) and 'NullPointerException' in head and bool(asked)
+    if SERVICE_NOT_FOUND.search(head) or (exception and HOST_FRAME.search(head)) or (exception and NULL_MANAGER.search(head)) or null_npe:
         names = SERVICE_NOT_FOUND.findall(head) or warnings
         return result('missing-service', '%s (services not published: %s)' % (exception[0], ', '.join(names) or 'none'), exception + result_lines)
     if any(l.startswith('ANDRODOS_HOST_UNSUPPORTED') for l in lines) and not exception:
@@ -167,6 +202,11 @@ def classify(record, stderr, abis, limits=None):
         return result('crash-native', (summary or ['native fault'])[0], summary[:6] + [f.get('name', str(f)) if isinstance(f, dict) else str(f) for f in (crash.get('frames') or [])[:8]])
     if exception and (fatal or result_lines or run.get('exit') not in (0, None)):
         return result('crash-java', exception[0], exception + result_lines)
+    # A missing native method that ended the app before any trace was printed
+    # (the exception left the main looper): the first one the log names.
+    jni = [strip(l) for l in lines if 'UnsatisfiedLinkError: No implementation found for' in l and not NOISE.search(l)]
+    if not exception and jni:
+        return result('missing-jni', jni[0][jni[0].find('java.lang.'):][:300], jni[:4] + result_lines)
     if not run.get('window_seconds'):
         return result('timeout', 'no app window within %s s' % limits.get('window_seconds', '?'), result_lines + [strip(l) for l in lines[-6:]])
     if record.get('first_frame_ms') is None or record.get('first_frame_over_limit'):

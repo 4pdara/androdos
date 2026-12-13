@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.androdos.host;
 
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.IntentSender;
@@ -40,10 +41,12 @@ final class HostShortcutService extends IShortcutService.Default {
     static final int MAX_ICON_DIMENSION_DP = 48;
     private final Binder binder = new Binder(DESCRIPTOR);
     private final String packageName;
+    private final ComponentName mainActivity;
     private final Map<String, ShortcutInfo> dynamic = new LinkedHashMap<>();
 
-    HostShortcutService(String packageName) {
+    HostShortcutService(String packageName, ComponentName mainActivity) {
         this.packageName = packageName;
+        this.mainActivity = mainActivity;
         binder.attachInterface(this, DESCRIPTOR);
     }
 
@@ -66,6 +69,11 @@ final class HostShortcutService extends IShortcutService.Default {
     /** As ShortcutService: id and short label required; the per-activity limit. */
     private void verifyAndAdd(List<ShortcutInfo> shortcuts, boolean replace) {
         for (ShortcutInfo s : shortcuts) {
+            // ShortcutService.fillInDefaultActivity: a shortcut without an
+            // activity belongs to the app's main (launcher) activity.
+            if (s.getActivity() == null) {
+                s.setActivity(mainActivity);
+            }
             s.enforceMandatoryFields(false);
         }
         Map<String, ShortcutInfo> next = new LinkedHashMap<>(replace ? new LinkedHashMap<String, ShortcutInfo>() : dynamic);
@@ -112,6 +120,9 @@ final class HostShortcutService extends IShortcutService.Default {
         List<ShortcutInfo> l = new ArrayList<>();
         l.add(shortcut);
         // pushDynamicShortcut drops the lowest-ranked shortcut instead of throwing.
+        if (shortcut.getActivity() == null) {
+            shortcut.setActivity(mainActivity);
+        }
         shortcut.enforceMandatoryFields(false);
         if (!dynamic.containsKey(shortcut.getId()) && dynamic.size() >= MAX_SHORTCUTS_PER_ACTIVITY) {
             Iterator<String> it = dynamic.keySet().iterator();
