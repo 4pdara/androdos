@@ -717,11 +717,28 @@ struct PlayerEvents : public MediaPlayerListener {
     }
     bool wait(int msg, int seconds) {
         std::unique_lock<std::mutex> guard(lock);
+        return changed.wait_for(guard, std::chrono::seconds(seconds), [&] { return has(msg); });
+    }
+    // Playing, as an app with a progress bar: the position asked for every
+    // 10 ms until the event. NuPlayer's renderer starts its clock from the
+    // sink's timestamp when a client asks before the sound has anchored it
+    // (Renderer::getCurrentPosition).
+    bool play(const sp<MediaPlayer>& player, int msg, int seconds) {
+        const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(seconds);
+        for (;;) {
+            {
+                std::unique_lock<std::mutex> guard(lock);
+                if (changed.wait_for(guard, std::chrono::milliseconds(10), [&] { return has(msg); })) return true;
+            }
+            if (std::chrono::steady_clock::now() >= end) return false;
+            int position = 0;
+            player->getCurrentPosition(&position);
+        }
+    }
+    bool has(int msg) const {
         const std::string prefix = std::to_string(msg) + ":";
-        return changed.wait_for(guard, std::chrono::seconds(seconds), [&] {
-            for (auto& e : events) if (!e.compare(0, prefix.size(), prefix)) return true;
-            return false;
-        });
+        for (auto& e : events) if (!e.compare(0, prefix.size(), prefix)) return true;
+        return false;
     }
     void clear() { std::lock_guard<std::mutex> guard(lock); events.clear(); }
     std::string list() {
@@ -762,7 +779,7 @@ int play(const char* path) {
     const auto started = std::chrono::steady_clock::now();
     mark("start");
     if (err == OK) err = player->start();
-    const bool completed = err == OK && events->wait(MEDIA_PLAYBACK_COMPLETE, 15);
+    const bool completed = err == OK && events->play(player, MEDIA_PLAYBACK_COMPLETE, 15);
     const long long playedMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
     int position = -1;
     player->getCurrentPosition(&position);
@@ -781,7 +798,7 @@ int play(const char* path) {
     int afterSeek = -1;
     player->getCurrentPosition(&afterSeek);
     mark("start");
-    const bool replayed = seeked && player->start() == OK && events->wait(MEDIA_PLAYBACK_COMPLETE, 15);
+    const bool replayed = seeked && player->start() == OK && events->play(player, MEDIA_PLAYBACK_COMPLETE, 15);
     player->stop();
     player->reset();   // releases the decoders: their renderers have shown what they were given
     player->disconnect();
