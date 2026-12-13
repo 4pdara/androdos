@@ -1,8 +1,5 @@
 name: ART DEX and profile production linking
 on:
-  push:
-    branches: [main, codex/art-dex-bootstrap]
-    paths: ['art/link/**', 'art/source-inputs.lock.json', 'art/generator-tool.lock.json', 'samples/art-java/**', 'scripts/art-*.py', '.github/workflows/art-dex.yml']
   workflow_dispatch:
 permissions:
   contents: read

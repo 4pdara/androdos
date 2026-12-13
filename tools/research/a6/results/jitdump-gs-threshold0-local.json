@@ -1,0 +1,36 @@
+{
+  "source": "ART JIT x86-64 code (jitdump)",
+  "methods": 230,
+  "code_bytes": 83412,
+  "instructions": 19799,
+  "gs_instructions": 1712,
+  "gs_per_method_avg": 7.44,
+  "gs_per_kib_code": 21.02,
+  "gs_share_of_instructions_percent": 8.65,
+  "code_size_delta_teb_slot_percent": 15.44,
+  "code_size_delta_reserved_register_percent": -3.03,
+  "methods_without_gs": 37,
+  "gs_by_mnemonic": {
+    "call": 1020,
+    "mov": 375,
+    "testl": 258,
+    "cmpl": 26,
+    "lock": 14,
+    "movl": 12,
+    "movq": 7
+  },
+  "gs_by_thread_offset_top": {
+    "0x0": 272,
+    "0x90": 248,
+    "0x4e8": 245,
+    "0x4f8": 148,
+    "0x520": 110,
+    "0x4f0": 108,
+    "0x1c8": 95,
+    "0x1d0": 83,
+    "0x98": 76,
+    "0x238": 74,
+    "0x208": 56,
+    "0xa8": 35
+  }
+}
