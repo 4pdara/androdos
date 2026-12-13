@@ -448,8 +448,9 @@ namespace {
 //   its start threshold (the minimum frame count: 4 mixer periods of 482
 //   frames at 48 kHz, 1928), or once stopped (a stopped track plays out what
 //   was written; a paused one is reset);
-// - the server takes 10 ms periods (480 frames at 48 kHz) on a grid that
-//   starts with the track, as the capture sink's clock does;
+// - the server takes 10 ms periods (480 frames at 48 kHz): the first as
+//   soon as the track can play (its output starts with an empty buffer),
+//   the next on a 10 ms grid from there, as the capture sink's clock does;
 // - position: the frames taken since the start (0 once stopped or flushed);
 //   timestamp: the frames taken at the last period and its time, none
 //   (WOULD_BLOCK) before the first period after a start or once stopped;
@@ -527,7 +528,7 @@ public:
         mOpen = true;
         // A new track (AudioOutput::open makes one): its counts start at 0.
         mFrameCount = mIdeal || !suggestedFrameCount ? 4096 : suggestedFrameCount;
-        mThreshold = 4 * ((480ULL * sampleRate + 47999) / 48000 + 2);
+        mThreshold = mIdeal ? 1 : 4 * ((480ULL * sampleRate + 47999) / 48000 + 2);
         mWritten = mConsumed = mBase = mStampPosition = mGridConsumed = 0;
         mStampNs = 0;
         mClient = Client::Stopped;
@@ -556,6 +557,7 @@ public:
         mGridNs = t;
         mGridConsumed = mConsumed;
         mTicks = 0;
+        if (mServer == Server::Active || ready()) activate(t);
         return OK;
     }
     ssize_t write(const void* buffer, size_t size, bool blocking) override {
@@ -578,6 +580,7 @@ public:
         digest.update(static_cast<const uint8_t*>(buffer), frames * frameSize());
         mWritten += frames;
         mTotal += frames;
+        if (mClient == Client::Active && mServer == Server::Filling && ready()) activate(now());
         return static_cast<ssize_t>(frames * frameSize());
     }
     void stop() override {
@@ -588,7 +591,10 @@ public:
         if (mServer == Server::Paused) {
             mConsumed = mWritten;
             mServer = Server::Stopped;
-        } else if (mServer == Server::Filling || mServer == Server::Active) {
+        } else if (mServer == Server::Filling) {
+            mServer = Server::Stopping;
+            if (mWritten > mConsumed) activate(now());
+        } else if (mServer == Server::Active) {
             mServer = Server::Stopping;
         }
         mClient = Client::Stopped;
@@ -636,6 +642,23 @@ private:
         clock_gettime(CLOCK_MONOTONIC, &t);
         return t.tv_sec * 1000000000LL + t.tv_nsec;
     }
+    bool ready() const { return mWritten - mConsumed >= mThreshold; }
+    // The track can play (its start threshold is filled, or it was resumed
+    // or stopped): the server takes a period at once and the next ones on
+    // a 10 ms grid from now.
+    void activate(int64_t t) const {
+        if (mServer == Server::Filling) mServer = Server::Active;
+        mGridNs = t;
+        mGridConsumed = mConsumed;
+        mTicks = 0;
+        if (!mIdeal) take(t);
+    }
+    void take(int64_t t) const {
+        mConsumed += std::min<uint64_t>((480ULL * mRate + 47999) / 48000, mWritten - mConsumed);
+        mStampPosition = mConsumed;
+        mStampNs = t;
+        if (mServer == Server::Stopping && mConsumed == mWritten) mServer = Server::Stopped;
+    }
     // The server up to `t`, lazily: the sink is only observed through its calls.
     void advance(int64_t t) const {
         const bool clocked = mClient == Client::Active || mServer == Server::Stopping;
@@ -645,16 +668,11 @@ private:
             mConsumed = std::max(mConsumed, std::min(mWritten, due));
             return;
         }
+        if (mServer != Server::Active && mServer != Server::Stopping) return;
         const int64_t ticks = (t - mGridNs) / kPeriodNs;
-        const uint64_t period = (480ULL * mRate + 47999) / 48000;
-        while (mTicks < ticks) {
+        while (mTicks < ticks && mServer != Server::Stopped) {
             ++mTicks;
-            if (mServer == Server::Filling && mWritten - mConsumed >= mThreshold) mServer = Server::Active;
-            if (mServer != Server::Active && mServer != Server::Stopping) continue;
-            mConsumed += std::min<uint64_t>(period, mWritten - mConsumed);
-            mStampPosition = mConsumed;
-            mStampNs = mGridNs + mTicks * kPeriodNs;
-            if (mServer == Server::Stopping && mConsumed == mWritten) mServer = Server::Stopped;
+            take(mGridNs + mTicks * kPeriodNs);
         }
     }
     void event(const char* what, uint32_t value = 0) const {
@@ -668,10 +686,11 @@ private:
     bool mOpen = false, mIdeal = false;
     uint32_t mRate = 0;
     int mChannels = 2;
-    uint64_t mFrameCount = 4096, mThreshold = 0, mWritten = 0, mTotal = 0, mBase = 0, mGridConsumed = 0;
+    uint64_t mFrameCount = 4096, mThreshold = 0, mWritten = 0, mTotal = 0, mBase = 0;
+    mutable uint64_t mGridConsumed = 0;
     mutable uint64_t mConsumed = 0, mStampPosition = 0;
     mutable int64_t mStampNs = 0, mTicks = 0;
-    int64_t mGridNs = 0;
+    mutable int64_t mGridNs = 0;
     Client mClient = Client::Stopped;
     mutable Server mServer = Server::Idle;
     mutable bool mStampSeen = false;
