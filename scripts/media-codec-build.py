@@ -760,7 +760,7 @@ def main():
                 report['ffmpeg'] = {'version': version, 'files': videos, 'equal': True}
             # MediaMuxer (milestone 3): the AVC clip to MP4 and the VP9 clip to
             # WebM through the original writers; what the app's remux must give.
-            remuxed = {}
+            remuxed, remuxed_decode = {}, {}
             clips = {m.name: m for m in media}
             if 'clip-avc.mp4' in clips and 'clip-vp9.webm' in clips:
                 (out / 'remux').mkdir(exist_ok=True)
@@ -774,6 +774,21 @@ def main():
                         remuxed[fields.pop('remux')] = fields
                 require(proc.returncode == 0 and sorted(remuxed) == ['avc.mp4', 'vp9.webm'] and
                         all(r['same_data'] == '1' for r in remuxed.values()), 'MediaMuxer reference failed: ' + proc.stdout[-2000:])
+                # The remuxed AVC file decoded again: its client buffers and
+                # pictures must be the original clip's, bit for bit. Its
+                # presentation times are what MPEG4Writer stored (it rounds
+                # them to its 90 kHz-derived timescale: up to 100 us apart from
+                # the original's), so they are the reference for the app's
+                # decode of its own remux (remux_decode).
+                proc = subprocess.run([str(tool), str(out / 'remux/avc.mp4')], capture_output=True, text=True, timeout=300)
+                (out / 'remux-decode.log').write_text(proc.stdout + proc.stderr)
+                again = parse_reference(proc.stdout).get('avc.mp4')
+                original = reference['clip-avc.mp4']
+                require(proc.returncode == 0 and again is not None and
+                        all(again[k] == original[k] for k in ('decoder', 'mime', 'width', 'height', 'frames', 'first_us', 'last_us',
+                                                               'buffer_bytes', 'buffer_sha256', 'image_bytes', 'image_sha256')),
+                        'The remuxed AVC clip does not decode to the original pictures: %r vs %r' % (again, original))
+                remuxed_decode = {'avc.mp4': again}
             # MediaPlayer (milestone 3): the AVC + AAC clip played through
             # libmedia's MediaPlayer and NuPlayer in the tool, the sound into a
             # real-time sink, the video to a counting queue (the codec's
@@ -805,7 +820,7 @@ def main():
                 if failures: print('MediaPlayer reference (experiment, not a gate) failed: %r' % failures)
                 player.pop('play', None)
                 report['player'] = player
-            (out / 'reference.json').write_text(json.dumps({'files': reference, 'remux': remuxed, 'player': player}, indent=2, sort_keys=True) + '\n')
+            (out / 'reference.json').write_text(json.dumps({'files': reference, 'remux': remuxed, 'remux_decode': remuxed_decode, 'player': player}, indent=2, sort_keys=True) + '\n')
             report['reference_sha256'] = sha(out / 'reference.json')
     except BaseException as e:
         report['error'] = str(e); raise
