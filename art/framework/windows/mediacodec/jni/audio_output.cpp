@@ -60,21 +60,27 @@ public:
         }
         return result;
     }
-    // MediaPlayerService::AudioOutput::getPlayedOutDurationUs: the frames the
-    // track has played at nowUs, from its last timestamp.
+    // MediaPlayerService::AudioOutput::getPlayedOutDurationUs: the sound the
+    // track has played at nowUs. From its timestamp; WOULD_BLOCK (a track
+    // started from stopped or flushed, before its first presented frame)
+    // means none; otherwise (no timestamp issued yet, or a stopping track)
+    // its position, taken as played half the track's latency from now.
     int64_t getPlayedOutDurationUs(int64_t nowUs) const override {
         if (mTrack == nullptr || !mSampleRate) return 0;
+        uint32_t numFramesPlayed = 0;
+        int64_t numFramesPlayedAtUs = nowUs;
         AudioTimestamp ts;
-        uint32_t frames = 0;
-        if (mTrack->getTimestamp(ts) == OK) {
-            const int64_t at = ts.mTime.tv_sec * 1000000LL + ts.mTime.tv_nsec / 1000;
-            int64_t played = static_cast<int64_t>(ts.mPosition) * 1000000LL / mSampleRate + (nowUs - at);
-            if (played < 0) played = 0;
-            const int64_t written = static_cast<int64_t>(mFramesWritten) * 1000000LL / mSampleRate;
-            return played < written ? played : written;
+        const status_t res = mTrack->getTimestamp(ts);
+        if (res == OK) {
+            numFramesPlayed = ts.mPosition;
+            numFramesPlayedAtUs = ts.mTime.tv_sec * 1000000LL + ts.mTime.tv_nsec / 1000;
+        } else if (res != WOULD_BLOCK) {
+            if (mTrack->getPosition(&numFramesPlayed) != OK) numFramesPlayed = 0;
+            numFramesPlayedAtUs = nowUs + 1000LL * mTrack->latency() / 2;
         }
-        if (mTrack->getPosition(&frames) != OK) return 0;
-        return static_cast<int64_t>(frames) * 1000000LL / mSampleRate;
+        int64_t durationUs = static_cast<int64_t>(static_cast<int32_t>(numFramesPlayed)) * 1000000LL / mSampleRate + nowUs - numFramesPlayedAtUs;
+        if (durationUs < 0) durationUs = 0;
+        return durationUs;
     }
     status_t getFramesWritten(uint32_t* written) const override {
         if (mTrack == nullptr) return NO_INIT;
@@ -110,13 +116,31 @@ public:
         status_t err = track->set(AUDIO_STREAM_MUSIC, sampleRate, format, channelMask, frameCount, AUDIO_OUTPUT_FLAG_NONE,
                                   nullptr, 0, nullptr, false, mSession);
         if (err != OK || track->initCheck() != OK) return err != OK ? err : track->initCheck();
+        // The start threshold (host choice; AOSP's AudioOutput leaves it at
+        // the track's buffer, as AudioFlinger sets it). NuPlayer asks for a
+        // 500 ms buffer, fills it at once and then drains again only after
+        // half of it: with the default threshold the track presents nothing,
+        // and NuPlayer's MediaClock has no audio anchor, until about 250 ms
+        // after the buffer is full, and NuPlayer drops the pictures due before
+        // (onDrainVideoQueue: more than 40 ms late); a device does the same.
+        // Here the track starts once it holds what a track of the minimum
+        // size holds (AudioTrack::getMinFrameCount, two or more mixer periods
+        // covering the output latency, the least a track plays from without
+        // underrun), as a client may ask with setStartThresholdInFrames (API
+        // 31): its position counts from the first frames written and its
+        // timestamps start as soon as the server consumes them. NuPlayer's
+        // own thresholds and buffer are unchanged. MEDIA-HOST.md, milestone 3.
+        size_t startFrames = 0;
+        if (AudioTrack::getMinFrameCount(&startFrames, AUDIO_STREAM_MUSIC, sampleRate) == OK && startFrames > 0) {
+            track->setStartThresholdInFrames(startFrames);
+        }
         track->setVolume(mLeft, mRight);
         mTrack = track;
         mSampleRate = sampleRate;
         mChannels = channelCount;
         mFramesWritten = 0;
         mTimestampSeen = false;
-        event("open");
+        event("open", 0, 0, track->getStartThresholdInFrames());
         return OK;
     }
     void setPlayerIId(int32_t) override {}
@@ -189,11 +213,11 @@ public:
 private:
     // Sink calls and start-up points with their time (CLOCK_MONOTONIC us),
     // the first 40 (for the media tests).
-    void event(const char* what, uint32_t position = 0, int64_t serverStartUs = 0) const {
+    void event(const char* what, uint32_t position = 0, int64_t serverStartUs = 0, ssize_t startThreshold = 0) const {
         if (mEventLines.fetch_add(1) >= 40) return;
-        std::fprintf(stderr, "ANDRODOS_PLAYER_AUDIO_CLOCK event=%s written=%llu ts_position=%u server_start_us=%lld at_us=%lld\n", what,
-                     static_cast<unsigned long long>(mFramesWritten), position, static_cast<long long>(serverStartUs),
-                     static_cast<long long>(systemTime(SYSTEM_TIME_MONOTONIC) / 1000));
+        std::fprintf(stderr, "ANDRODOS_PLAYER_AUDIO_CLOCK event=%s written=%llu ts_position=%u server_start_us=%lld start_threshold=%lld at_us=%lld\n",
+                     what, static_cast<unsigned long long>(mFramesWritten), position, static_cast<long long>(serverStartUs),
+                     static_cast<long long>(startThreshold), static_cast<long long>(systemTime(SYSTEM_TIME_MONOTONIC) / 1000));
         std::fflush(stderr);
     }
     void endSegment() {

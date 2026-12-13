@@ -295,6 +295,7 @@ status_t AudioTrack::start() {
         if(previousState==STATE_STOPPED || previousState==STATE_FLUSHED){
             // reset current position as seen by client to 0
             mPositionBase=mShared->consumed;mPosition=0;mFramesWritten=0;mMarkerReached=false;
+            mTimestampAfterNs=androdos::audio::monotonicNanos();  // need new server push for valid timestamp
             mShared->state=TrackShared::FILLING;
             mShared->bufferEnd=false;
         }else if(mShared->state==TrackShared::PAUSED)mShared->state=TrackShared::ACTIVE;
@@ -316,11 +317,15 @@ void AudioTrack::stop() {
             // clear buffer position and loop count.
             mShared->state=TrackShared::STOPPED;mShared->staticPosition=0;
             mShared->loopStart=mShared->loopEnd=0;mShared->loopCount=0;mShared->fifo.clear();mShared->phase=0;
-        }else if(mShared->state==TrackShared::PAUSED || mShared->state==TrackShared::FILLING){
-            // Not playing: AudioFlinger resets the track; nothing more is played.
+        }else if(mShared->state==TrackShared::PAUSED){
+            // Not on the active list (a paused track leaves it): AudioFlinger
+            // resets the track; nothing more is played.
             mShared->state=TrackShared::STOPPED;mShared->consumed=mShared->written;mShared->fifo.clear();mShared->phase=0;
         }else{
-            mShared->state=TrackShared::STOPPING;  // the server plays what was written, then stops
+            // Still on the active list, playing or still filling to its start
+            // threshold: a stopped mixer track is ready (Track::isReady()) and
+            // prepareTracks_l() mixes what was written until none is left.
+            mShared->state=TrackShared::STOPPING;
         }
         ++mShared->interrupts;
     }
@@ -617,11 +622,13 @@ ssize_t AudioTrack::write(const void* buffer,size_t userSize,bool blocking) {
 status_t AudioTrack::getTimestamp(AudioTimestamp& timestamp) {
     std::lock_guard<std::mutex> l(mLock);
     if(!mShared)return NO_INIT;
-    // Like a device before the first presentation: no timestamp unless playing.
+    // As getTimestamp_l(): stopped or flushed, the position is known to be 0
+    // (WOULD_BLOCK, "zero" for NuPlayer); a stopping mixer track has none.
+    if(mState==STATE_STOPPING || mState==STATE_PAUSED_STOPPING)return INVALID_OPERATION;
     if(mState!=STATE_ACTIVE && mState!=STATE_PAUSED)return WOULD_BLOCK;
     uint64_t position;int64_t nanos;
     {std::lock_guard<std::mutex> g(mShared->lock);position=mShared->timestampPosition;nanos=mShared->timestampNanos;}
-    if(nanos==0 || position<mPositionBase)return WOULD_BLOCK;
+    if(nanos==0 || nanos<mTimestampAfterNs || position<mPositionBase)return WOULD_BLOCK;
     timestamp.mPosition=static_cast<uint32_t>(position-mPositionBase);
     timestamp.mTime.tv_sec=static_cast<time_t>(nanos/1000000000);
     timestamp.mTime.tv_nsec=static_cast<long>(nanos%1000000000);
