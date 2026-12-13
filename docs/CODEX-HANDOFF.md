@@ -1,6 +1,6 @@
 # AndroDos — handoff to Codex
 
-## Media milestone 3: video decoders, WebM, MediaMuxer; MediaPlayer an experiment — 13 December 2026 (draft for merge)
+## Media milestone 3: video decoders, WebM, MediaMuxer; MediaPlayer an experiment — 13 December 2026 (merged at 22e900a, fast forward; the reviewer read both hosts of full gate 49142769600 and compiler 49142771670 at c0328ba)
 
 Branch `ccr-c55602af-jrd5ji-media3` (from `ccr-c55602af-jrd5ji` at 9bbb4e8;
 main merged at 18a2cf6, 5d8519d and e5a4635; head c0328ba, last code commit

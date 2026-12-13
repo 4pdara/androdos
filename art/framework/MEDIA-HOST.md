@@ -541,7 +541,7 @@ linked with it here.
   above, but a future host could use its `ApexCodec_*` C API instead of
   driving C2 components itself.
 
-## Milestone 3: video decoding, WebM, MediaMuxer; MediaPlayer as an experiment (draft for merge)
+## Milestone 3: video decoding, WebM, MediaMuxer; MediaPlayer as an experiment (merged at 22e900a)
 
 Goal: video through the original Android code paths. An app decodes video
 with `MediaExtractor` + `MediaCodec` (byte buffers and an output `Surface`)
