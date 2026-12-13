@@ -342,6 +342,11 @@ public final class HostActivityLauncher {
             HostServiceManager.register("uri_grants", new HostUriGrants().asBinder());
             HostServiceManager.register("alarm", new HostAlarmManager().asBinder());
             HostServiceManager.register("notification", new HostNotificationManager().asBinder());
+            // M3 app matrix (docs/APP-COMPATIBILITY.md): services real apps ask
+            // for at start whose manager is null without them.
+            HostServiceManager.register(HostShortcutService.SERVICE, new HostShortcutService(app.packageName).asBinder());
+            HostServiceManager.register(HostClipboard.SERVICE, new HostClipboard(app.packageName).asBinder());
+            HostServiceManager.register(HostTextServices.SERVICE, new HostTextServices().asBinder());
             // Apps see the volume where Android has it; the guest mount
             // /storage/emulated/0 resolves to the directory created above.
             HostServiceManager.register("mount", new HostStorageManager(new File("/storage/emulated/0")).asBinder());
