@@ -407,7 +407,8 @@ LONG WINAPI ReportFault(EXCEPTION_POINTERS* info) {
 // NuPlayer, as android.media.MediaPlayer drives them: setDataSource on a
 // descriptor, prepare, start, the completion event, a seek, and the sound
 // the player wrote to its AudioSink (a real-time sink here, standing in for
-// the host audio server: it consumes frames at the wall clock).
+// the host audio server: it consumes frames at the wall clock and reports
+// them presented after its output latency).
 
 extern "C" JavaVM* AndroDosMediaJavaVm() { return nullptr; }
 
@@ -529,9 +530,16 @@ private:
         clock_gettime(CLOCK_MONOTONIC, &t);
         return t.tv_sec * 1000000000LL + t.tv_nsec;
     }
+    // The frames presented: counted from the start at the wall clock, less
+    // the output latency the sink reports (latency(): a device presents a
+    // frame that long after it took it; AudioTrack::getTimestamp reports
+    // presented frames, and a server-side position less the output latency,
+    // getTimestamp_l). At most what was written.
     uint64_t played() const {
         const uint64_t ns = mRunning ? static_cast<uint64_t>(now() - mStartNs) : mPlayedBeforeNs;
-        return std::min<uint64_t>(mWritten, ns * mRate / 1000000000ULL);
+        const uint64_t elapsed = ns * mRate / 1000000000ULL;
+        const uint64_t pipeline = static_cast<uint64_t>(mRate) * latency() / 1000;
+        return std::min<uint64_t>(mWritten, elapsed > pipeline ? elapsed - pipeline : 0);
     }
     audio_session_t mSession;
     bool mOpen = false, mRunning = false;
