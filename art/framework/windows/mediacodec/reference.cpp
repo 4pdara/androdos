@@ -441,76 +441,180 @@ audio_unique_id_t AudioSystem::newAudioUniqueId(audio_unique_id_use_t use) {
 }
 
 namespace {
+// The reference sink: what the Windows player's AudioSink (jni/audio_output.cpp)
+// gives NuPlayer over the host AudioTrack and the host audio server with its
+// capture sink (audio_track.cpp, audio_flinger.cpp), at the wall clock:
+// - a track of NuPlayer's suggested size that starts playing once it holds
+//   its start threshold (the minimum frame count: 4 mixer periods of 482
+//   frames at 48 kHz, 1928), or once stopped (a stopped track plays out what
+//   was written; a paused one is reset);
+// - the server takes 10 ms periods (480 frames at 48 kHz) on a grid that
+//   starts with the track, as the capture sink's clock does;
+// - position: the frames taken since the start (0 once stopped or flushed);
+//   timestamp: the frames taken at the last period and its time, none
+//   (WOULD_BLOCK) before the first period after a start or once stopped;
+// - getPlayedOutDurationUs as MediaPlayerService::AudioOutput's.
+// ANDRODOS_REFERENCE_SINK=ideal (for experiments) gives the earlier sink:
+// a 4096-frame buffer whose every frame is presented the moment the wall
+// clock passes it.
 class ReferenceSink : public MediaPlayerBase::AudioSink {
 public:
-    explicit ReferenceSink(audio_session_t session) : mSession(session) {}
+    explicit ReferenceSink(audio_session_t session) : mSession(session) {
+        const char* mode = getenv("ANDRODOS_REFERENCE_SINK");
+        mIdeal = mode != nullptr && !strcmp(mode, "ideal");
+    }
     bool ready() const override { return mOpen; }
     ssize_t bufferSize() const override { return frameCount() * frameSize(); }
-    ssize_t frameCount() const override { return kFrames; }
+    ssize_t frameCount() const override { return static_cast<ssize_t>(mFrameCount); }
     ssize_t channelCount() const override { return mChannels; }
     ssize_t frameSize() const override { return mChannels * 2; }
-    uint32_t latency() const override { return 40; }
+    uint32_t latency() const override { return mRate ? 40 + static_cast<uint32_t>(1000ULL * mFrameCount / mRate) : 40; }
     float msecsPerFrame() const override { return mRate ? 1000.0f / mRate : 0; }
     status_t getPosition(uint32_t* position) const override {
-        *position = static_cast<uint32_t>(played());
+        std::lock_guard<std::mutex> guard(mLock);
+        advance(now());
+        *position = mClient == Client::Stopped && !mIdeal ? 0 : static_cast<uint32_t>(mConsumed - mBase);
         return OK;
     }
     status_t getTimestamp(AudioTimestamp& ts) const override {
-        ts.mPosition = static_cast<uint32_t>(played());
-        clock_gettime(CLOCK_MONOTONIC, &ts.mTime);
+        std::lock_guard<std::mutex> guard(mLock);
+        const int64_t t = now();
+        advance(t);
+        int64_t at = t;
+        if (mIdeal) {
+            ts.mPosition = static_cast<uint32_t>(mConsumed - mBase);
+        } else {
+            if (mClient == Client::Stopped || mStampNs == 0) return WOULD_BLOCK;
+            ts.mPosition = static_cast<uint32_t>(mStampPosition - mBase);
+            at = mStampNs;
+        }
+        ts.mTime.tv_sec = static_cast<time_t>(at / 1000000000LL);
+        ts.mTime.tv_nsec = static_cast<long>(at % 1000000000LL);
+        if (ts.mPosition > 0 && !mStampSeen) {
+            mStampSeen = true;
+            event("timestamp", ts.mPosition);
+        }
         return OK;
     }
-    int64_t getPlayedOutDurationUs(int64_t) const override { return mRate ? played() * 1000000LL / mRate : 0; }
+    int64_t getPlayedOutDurationUs(int64_t nowUs) const override {
+        if (!mRate) return 0;
+        AudioTimestamp ts;
+        uint32_t played = 0;
+        int64_t atUs = nowUs;
+        if (getTimestamp(ts) == OK) {
+            played = ts.mPosition;
+            atUs = ts.mTime.tv_sec * 1000000LL + ts.mTime.tv_nsec / 1000;
+        }
+        const int64_t us = static_cast<int64_t>(played) * 1000000LL / mRate + nowUs - atUs;
+        return us > 0 ? us : 0;
+    }
     status_t getFramesWritten(uint32_t* written) const override {
-        *written = static_cast<uint32_t>(mWritten);
+        std::lock_guard<std::mutex> guard(mLock);
+        *written = static_cast<uint32_t>(mWritten - mBase);
         return OK;
     }
     audio_session_t getSessionId() const override { return mSession; }
     audio_stream_type_t getAudioStreamType() const override { return AUDIO_STREAM_MUSIC; }
     uint32_t getSampleRate() const override { return mRate; }
-    int64_t getBufferDurationInUs() const override { return mRate ? kFrames * 1000000LL / mRate : 0; }
+    int64_t getBufferDurationInUs() const override { return mRate ? static_cast<int64_t>(mFrameCount) * 1000000LL / mRate : 0; }
     audio_output_flags_t getFlags() const override { return AUDIO_OUTPUT_FLAG_NONE; }
     status_t open(uint32_t sampleRate, int channelCount, audio_channel_mask_t, audio_format_t format, int, AudioCallback cb,
-                  const wp<RefBase>&, audio_output_flags_t, const audio_offload_info_t*, bool, uint32_t) override {
+                  const wp<RefBase>&, audio_output_flags_t, const audio_offload_info_t*, bool, uint32_t suggestedFrameCount) override {
         if (format != AUDIO_FORMAT_PCM_16_BIT || cb) return BAD_VALUE;
+        std::lock_guard<std::mutex> guard(mLock);
         mRate = sampleRate;
         mChannels = channelCount;
         mOpen = true;
         // A new track (AudioOutput::open makes one): its counts start at 0.
-        mWritten = 0;
-        mPlayedBeforeNs = 0;
-        mRunning = false;
+        mFrameCount = mIdeal || !suggestedFrameCount ? 4096 : suggestedFrameCount;
+        mThreshold = 4 * ((480ULL * sampleRate + 47999) / 48000 + 2);
+        mWritten = mConsumed = mBase = mStampPosition = mGridConsumed = 0;
+        mStampNs = 0;
+        mClient = Client::Stopped;
+        mServer = Server::Idle;
+        mStampSeen = false;
+        event("open", static_cast<uint32_t>(mThreshold));
         return OK;
     }
     void setPlayerIId(int32_t) override {}
     status_t start() override {
-        if (!mRunning) { mStartNs = now() - static_cast<int64_t>(mPlayedBeforeNs); mRunning = true; }
+        std::lock_guard<std::mutex> guard(mLock);
+        const int64_t t = now();
+        advance(t);
+        event("start");
+        if (mClient == Client::Active) return OK;
+        if (mClient == Client::Stopped) {
+            // From stopped or flushed: position 0, and a new timestamp is needed.
+            mBase = mConsumed;
+            mStampNs = 0;
+            mStampSeen = false;
+            mServer = Server::Filling;
+        } else if (mServer == Server::Paused) {
+            mServer = Server::Active;
+        }
+        mClient = Client::Active;
+        mGridNs = t;
+        mGridConsumed = mConsumed;
+        mTicks = 0;
         return OK;
     }
     ssize_t write(const void* buffer, size_t size, bool blocking) override {
         size_t frames = size / frameSize();
-        // Real time: no more than the buffer ahead of what has played. A
-        // non-blocking write (NuPlayer's renderer) takes what fits.
-        if (blocking) {
-            while (mRunning && mWritten - played() + frames > static_cast<uint64_t>(kFrames)) usleep(2000);
-        } else if (mRunning) {
-            const uint64_t ahead = mWritten - played();
-            frames = std::min<uint64_t>(frames, ahead >= static_cast<uint64_t>(kFrames) ? 0 : kFrames - ahead);
+        if (!frames) return 0;   // less than a frame: nothing to write (AudioTrack::write)
+        std::unique_lock<std::mutex> guard(mLock);
+        for (;;) {
+            advance(now());
+            const uint64_t room = mFrameCount - std::min<uint64_t>(mFrameCount, mWritten - mConsumed);
+            if (frames <= room || !blocking || mClient != Client::Active) {
+                frames = static_cast<size_t>(std::min<uint64_t>(frames, room));
+                break;
+            }
+            guard.unlock();
+            usleep(2000);
+            guard.lock();
         }
+        if (!frames) return blocking ? 0 : WOULD_BLOCK;
+        if (mWritten == mBase) event("first_write");
         digest.update(static_cast<const uint8_t*>(buffer), frames * frameSize());
         mWritten += frames;
         mTotal += frames;
-        return frames * frameSize();
+        return static_cast<ssize_t>(frames * frameSize());
     }
-    void stop() override { pause(); }
+    void stop() override {
+        std::lock_guard<std::mutex> guard(mLock);
+        advance(now());
+        event("stop");
+        if (mClient == Client::Stopped) return;
+        if (mServer == Server::Paused) {
+            mConsumed = mWritten;
+            mServer = Server::Stopped;
+        } else if (mServer == Server::Filling || mServer == Server::Active) {
+            mServer = Server::Stopping;
+        }
+        mClient = Client::Stopped;
+    }
     void flush() override {
-        // AudioTrack::flush (stopped or paused): written and played restart at 0.
-        if (!mRunning) { mWritten = 0; mPlayedBeforeNs = 0; }
+        std::lock_guard<std::mutex> guard(mLock);
+        event("flush");
+        if (mClient == Client::Active) return;
+        mConsumed = mWritten;
+        mBase = mConsumed;
+        mServer = Server::Stopped;
+        mClient = Client::Stopped;
+        mStampNs = 0;
     }
     void pause() override {
-        if (mRunning) { mPlayedBeforeNs = static_cast<uint64_t>(now() - mStartNs); mRunning = false; }
+        std::lock_guard<std::mutex> guard(mLock);
+        advance(now());
+        event("pause");
+        if (mClient != Client::Active) return;
+        mClient = Client::Paused;
+        if (mServer == Server::Active || mServer == Server::Filling) mServer = Server::Paused;
     }
-    void close() override { mOpen = false; }
+    void close() override {
+        std::lock_guard<std::mutex> guard(mLock);
+        mOpen = false;
+    }
     status_t setPlaybackRate(const AudioPlaybackRate& rate) override { return rate.mSpeed == 1.0f ? OK : BAD_VALUE; }
     status_t getPlaybackRate(AudioPlaybackRate* rate) override { *rate = AUDIO_PLAYBACK_RATE_DEFAULT; return OK; }
     media::VolumeShaper::Status applyVolumeShaper(const sp<media::VolumeShaper::Configuration>&,
@@ -524,29 +628,54 @@ public:
     Sha256 digest;
 
 private:
-    static constexpr int kFrames = 4096;
+    enum class Client { Stopped, Active, Paused };
+    enum class Server { Idle, Filling, Active, Paused, Stopping, Stopped };
+    static constexpr int64_t kPeriodNs = 10000000;   // the host mixer's period
     static int64_t now() {
         timespec t{};
         clock_gettime(CLOCK_MONOTONIC, &t);
         return t.tv_sec * 1000000000LL + t.tv_nsec;
     }
-    // The frames presented: counted from the start at the wall clock, less
-    // the output latency the sink reports (latency(): a device presents a
-    // frame that long after it took it; AudioTrack::getTimestamp reports
-    // presented frames, and a server-side position less the output latency,
-    // getTimestamp_l). At most what was written.
-    uint64_t played() const {
-        const uint64_t ns = mRunning ? static_cast<uint64_t>(now() - mStartNs) : mPlayedBeforeNs;
-        const uint64_t elapsed = ns * mRate / 1000000000ULL;
-        const uint64_t pipeline = static_cast<uint64_t>(mRate) * latency() / 1000;
-        return std::min<uint64_t>(mWritten, elapsed > pipeline ? elapsed - pipeline : 0);
+    // The server up to `t`, lazily: the sink is only observed through its calls.
+    void advance(int64_t t) const {
+        const bool clocked = mClient == Client::Active || mServer == Server::Stopping;
+        if (!clocked) return;
+        if (mIdeal) {
+            const uint64_t due = mGridConsumed + static_cast<uint64_t>(t - mGridNs) * mRate / 1000000000ULL;
+            mConsumed = std::max(mConsumed, std::min(mWritten, due));
+            return;
+        }
+        const int64_t ticks = (t - mGridNs) / kPeriodNs;
+        const uint64_t period = (480ULL * mRate + 47999) / 48000;
+        while (mTicks < ticks) {
+            ++mTicks;
+            if (mServer == Server::Filling && mWritten - mConsumed >= mThreshold) mServer = Server::Active;
+            if (mServer != Server::Active && mServer != Server::Stopping) continue;
+            mConsumed += std::min<uint64_t>(period, mWritten - mConsumed);
+            mStampPosition = mConsumed;
+            mStampNs = mGridNs + mTicks * kPeriodNs;
+            if (mServer == Server::Stopping && mConsumed == mWritten) mServer = Server::Stopped;
+        }
+    }
+    void event(const char* what, uint32_t value = 0) const {
+        if (mEvents >= 60) return;
+        ++mEvents;
+        std::fprintf(stderr, "ANDRODOS_PLAYER_AUDIO_CLOCK event=%s written=%llu ts_position=%u at_us=%lld\n", what,
+                     static_cast<unsigned long long>(mWritten - mBase), value, static_cast<long long>(now() / 1000));
     }
     audio_session_t mSession;
-    bool mOpen = false, mRunning = false;
+    mutable std::mutex mLock;
+    bool mOpen = false, mIdeal = false;
     uint32_t mRate = 0;
     int mChannels = 2;
-    uint64_t mWritten = 0, mPlayedBeforeNs = 0, mTotal = 0;
-    int64_t mStartNs = 0;
+    uint64_t mFrameCount = 4096, mThreshold = 0, mWritten = 0, mTotal = 0, mBase = 0, mGridConsumed = 0;
+    mutable uint64_t mConsumed = 0, mStampPosition = 0;
+    mutable int64_t mStampNs = 0, mTicks = 0;
+    int64_t mGridNs = 0;
+    Client mClient = Client::Stopped;
+    mutable Server mServer = Server::Idle;
+    mutable bool mStampSeen = false;
+    mutable int mEvents = 0;
 };
 sp<ReferenceSink> gSink;
 }  // namespace
@@ -584,6 +713,13 @@ struct PlayerEvents : public MediaPlayerListener {
     }
 };
 
+// The tool's own calls, timed as the sink's (CLOCK_MONOTONIC us), on stderr.
+void mark(const char* what) {
+    timespec t{};
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    std::fprintf(stderr, "ANDRODOS_REFERENCE_PLAYER call=%s at_us=%lld\n", what, static_cast<long long>(t.tv_sec * 1000000LL + t.tv_nsec / 1000));
+}
+
 int play(const char* path) {
     AndroDosMediaHostInit();
     const int fd = ::open(path, O_RDONLY | O_LARGEFILE);
@@ -605,6 +741,7 @@ int play(const char* path) {
     const std::string prepared = events->list();
     events->clear();
     const auto started = std::chrono::steady_clock::now();
+    mark("start");
     if (err == OK) err = player->start();
     const bool completed = err == OK && events->wait(MEDIA_PLAYBACK_COMPLETE, 15);
     const long long playedMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
@@ -619,9 +756,12 @@ int play(const char* path) {
     const uint64_t pictures = gPosted.load();
     // A seek back to 500 ms and playback to the end again.
     events->clear();
+    mark("seek");
     bool seeked = player->seekTo(500) == OK && events->wait(MEDIA_SEEK_COMPLETE, 10);
+    mark("seek_complete");
     int afterSeek = -1;
     player->getCurrentPosition(&afterSeek);
+    mark("start");
     const bool replayed = seeked && player->start() == OK && events->wait(MEDIA_PLAYBACK_COMPLETE, 15);
     player->stop();
     player->reset();   // releases the decoders: their renderers have shown what they were given

@@ -546,6 +546,7 @@ jobs:
             artifacts/windows-media-reference/report.json
             artifacts/windows-media-reference/reference.json
             artifacts/windows-media-reference/*.log
+            artifacts/windows-media-reference/media-codec-reference
             artifacts/media-video
             artifacts/windows-media-reference/objects/*.log
             artifacts/windows-media-codec/report.json
