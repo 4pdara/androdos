@@ -18,7 +18,7 @@
     "close": "WM_CLOSE",
     "internet": false
   },
-  "regression": ["org.billthefarmer.editor", "com.omgodse.notally", "org.wikipedia", "org.fossify.filemanager", "com.geeksville.mesh", "helium314.keyboard", "rkr.simplekeyboard.inputmethod", "dev.patrickgold.florisboard", "org.schabi.newpipe", "org.fossify.gallery", "com.nononsenseapps.feeder", "de.danoeh.antennapod", "com.beemdevelopment.aegis", "org.solovyev.android.calculator", "org.fossify.math", "eu.siacs.conversations", "org.fossify.clock", "org.tasks", "ws.xsoh.etar", "org.isoron.uhabits", "com.trianguloy.urlchecker", "com.fsck.k9"],
+  "regression": ["org.billthefarmer.editor", "com.omgodse.notally", "org.wikipedia", "me.zhanghai.android.files", "org.fossify.filemanager", "com.geeksville.mesh", "helium314.keyboard", "rkr.simplekeyboard.inputmethod", "dev.patrickgold.florisboard", "org.oxycblt.auxio", "org.schabi.newpipe", "org.y20k.transistor", "org.fossify.gallery", "com.nononsenseapps.feeder", "de.danoeh.antennapod", "com.beemdevelopment.aegis", "org.solovyev.android.calculator", "org.fossify.math", "eu.siacs.conversations", "com.shatteredpixel.shatteredpixeldungeon", "org.fossify.clock", "org.tasks", "ws.xsoh.etar", "org.isoron.uhabits", "com.trianguloy.urlchecker", "com.fsck.k9"],
   "regression_rule": "An app joins the regression list only after it passed every pass (CPU and GPU) on windows-2022 and windows-2025 in three separate matrix runs; the list is then a required check of the gate (app-matrix-run.py --regression). Removing an app from it needs a recorded reason.",
   "closed_source": {
     "whatsapp": {
