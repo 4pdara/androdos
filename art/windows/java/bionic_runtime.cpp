@@ -150,7 +150,7 @@ void logf(const char* format,...) {
 }
 
 // ------------------------------------------------------------------ Linux constants
-enum : int64_t {kEPERM=1,kENOENT=2,kESRCH=3,kEINTR=4,kEIO=5,kEBADF=9,kECHILD=10,kEAGAIN=11,kENOMEM=12,kEACCES=13,kEFAULT=14,kEBUSY=16,
+enum : int64_t {kEPERM=1,kENOENT=2,kESRCH=3,kEINTR=4,kEIO=5,kENXIO=6,kEBADF=9,kECHILD=10,kEAGAIN=11,kENOMEM=12,kEACCES=13,kEFAULT=14,kEBUSY=16,
     kEEXIST=17,kEXDEV=18,kENOTDIR=20,kEISDIR=21,kEINVAL=22,kEMFILE=24,kENOTTY=25,kENOSPC=28,kESPIPE=29,kEROFS=30,kEPIPE=32,kERANGE=34,
     kEDOM=33,kEDEADLK=35,kENAMETOOLONG=36,kENOLCK=37,kENOSYS=38,kENOTEMPTY=39,kEOVERFLOW=75,kENOTSOCK=88,kEDESTADDRREQ=89,kEMSGSIZE=90,kEPROTOTYPE=91,
     kENOPROTOOPT=92,kEPROTONOSUPPORT=93,kESOCKTNOSUPPORT=94,kEOPNOTSUPP=95,kEAFNOSUPPORT=97,kEADDRINUSE=98,kEADDRNOTAVAIL=99,kENETDOWN=100,
@@ -407,11 +407,13 @@ int64_t host_name(const std::string& guest,std::wstring& out) {
     out.assign(static_cast<size_t>(n),L'\0');
     if(!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,guest.c_str(),-1,out.data(),n))return -kEINVAL;
     out.resize(static_cast<size_t>(n)-1);
-    // No Windows namespace may be named from a guest path: drive letters and
-    // streams (':') and UNC or device prefixes (two leading separators), as
-    // libcore's adr_java::path refuses them.
+    // No Windows namespace may be named from a guest path: UNC or device
+    // prefixes (two leading separators) are refused here, as libcore's
+    // adr_java::path refuses them; drive-like components are refused and ':'
+    // inside a component is stored as U+F03A by the guest path model
+    // (guest_system_path.hpp), so no ':' reaches Windows (no drive, no stream).
     const auto separator=[](wchar_t c){return c==L'/' || c==L'\\';};
-    if(out.find(L':')!=std::wstring::npos || (out.size()>1 && separator(out[0]) && separator(out[1])))return -kENOENT;
+    if(out.size()>1 && separator(out[0]) && separator(out[1]))return -kENOENT;
     // The same guest file system as libcore's files and the subset's (/system, /data,
     // /storage/emulated/0, the rest below the runtime directory): no name, 8.3 short
     // names and ".." included, reaches another host directory.
@@ -524,10 +526,27 @@ struct Channel {
     bool closed[2]{},shut_rd[2]{},shut_wr[2]{};
     uint64_t arrivals[2]{};  // data or a state change reached side s (edge-triggered epoll)
     bool dns=false;  // side 1 is the in-process netd DNS proxy
+    // A FIFO (mkfifo): every opener reads queue[0] and writes into queue[0]; readers and writers
+    // count the open file descriptions that may read or write (O_RDWR counts as both, as Linux).
+    bool fifo=false;int readers=0,writers=0;
 };
 void dns_service(Channel& c);
-bool channel_eof(const Channel& c,int s){return c.closed[1-s] || c.shut_wr[1-s] || c.shut_rd[s];}
-bool channel_broken(const Channel& c,int s){return c.closed[1-s] || c.shut_rd[1-s] || c.shut_wr[s];}
+bool channel_eof(const Channel& c,int s){return c.fifo?c.writers==0:(c.closed[1-s] || c.shut_wr[1-s] || c.shut_rd[s]);}
+bool channel_broken(const Channel& c,int s){return c.fifo?c.readers==0:(c.closed[1-s] || c.shut_rd[1-s] || c.shut_wr[s]);}
+// A FIFO's readiness for an open file description with access mode `access` (as pipe_poll for a
+// FIFO: readable with data, POLLHUP with no writer; writable while not full, POLLERR with no reader).
+uint32_t fifo_readiness(Channel& c,int access) {
+    std::lock_guard<std::mutex> guard(c.lock);uint32_t m=0;
+    if(access!=1) {  // O_RDONLY or O_RDWR
+        if(c.bytes[0]>0)m|=kPOLLIN|kPOLLRDNORM;
+        if(c.writers==0)m|=kPOLLHUP;
+    }
+    if(access!=0) {  // O_WRONLY or O_RDWR
+        if(c.bytes[0]<c.capacity)m|=kPOLLOUT|kPOLLWRNORM;
+        if(c.readers==0)m|=kPOLLERR;
+    }
+    return m;
+}
 uint32_t channel_readiness(Channel& c,int s,bool pipe,bool socket) {
     std::lock_guard<std::mutex> guard(c.lock);
     uint32_t m=0;
@@ -607,6 +626,10 @@ int64_t channel_write(File& f,Channel& c,int s,const uint8_t* data,size_t n,bool
     }
 }
 void channel_close(Channel& c,int s){{std::lock_guard<std::mutex> guard(c.lock);c.closed[s]=true;++c.arrivals[0];++c.arrivals[1];}notify_ready();}
+void fifo_close(Channel& c,int access) {
+    {std::lock_guard<std::mutex> guard(c.lock);if(access!=1)--c.readers;if(access!=0)--c.writers;++c.arrivals[0];++c.arrivals[1];}
+    notify_ready();
+}
 
 // ------------------------------------------------------------------ eventfd
 struct Counter {std::mutex lock;uint64_t value=0;bool semaphore=false;uint64_t arrivals=0;};
@@ -1010,7 +1033,7 @@ constexpr int16_t kF_RDLCK=0,kF_WRLCK=1,kF_UNLCK=2;
 int64_t do_lock(int64_t fd,int64_t cmd,LinuxFlock* l);
 
 File::~File() {
-    if(channel)channel_close(*channel,side);
+    if(channel){if(channel->fifo)fifo_close(*channel,status&3);else channel_close(*channel,side);}
     if(sock!=INVALID_SOCKET)closesocket(sock);
     if(listener) {
         std::deque<std::shared_ptr<File>> pending;
@@ -1031,7 +1054,7 @@ void broken_pipe(int64_t nr,bool nosignal);
 uint32_t epoll_ready_bits(Epoll& e);
 uint32_t file_bits(File& f) {
     switch(f.kind) {
-    case Kind::channel:return channel_readiness(*f.channel,f.side,true,false);
+    case Kind::channel:return f.channel->fifo?fifo_readiness(*f.channel,f.status&3):channel_readiness(*f.channel,f.side,true,false);
     case Kind::unix_socket:
         if(f.channel)return channel_readiness(*f.channel,f.side,false,true);
         if(f.listener){std::lock_guard<std::mutex> guard(f.listener->lock);return f.listener->pending.empty()?0:kPOLLIN|kPOLLRDNORM;}
@@ -2107,11 +2130,12 @@ int64_t rw(int64_t fd,void* buffer,size_t count,bool write,const int64_t* offset
         const int mode=f.status&kO_ACCMODE;
         if(f.kind==Kind::channel) {  // pipe ends
             if(write?mode==0:mode==kO_WRONLY)return -kEBADF;
-            if(write){const int64_t r=channel_write(f,*f.channel,f.side,static_cast<const uint8_t*>(buffer),count,f.status&kO_NONBLOCK);
+            // A FIFO's openers all write into side 0's queue and read from it.
+            if(write){const int64_t r=channel_write(f,*f.channel,f.channel->fifo?1:f.side,static_cast<const uint8_t*>(buffer),count,f.status&kO_NONBLOCK);
                 if(r==-kEPIPE)broken_pipe(1,false);if(r==-kEAGAIN)++g_drained;return r;}
             for(;;) {
                 const uint64_t seen=ready_generation();bool truncated=false;
-                const int64_t r=channel_read_once(*f.channel,f.side,static_cast<uint8_t*>(buffer),count,false,truncated);
+                const int64_t r=channel_read_once(*f.channel,f.channel->fifo?0:f.side,static_cast<uint8_t*>(buffer),count,false,truncated);
                 if(r!=-kEAGAIN)return r;
                 if(f.status&kO_NONBLOCK){++g_drained;return r;}
                 wait_change(seen,-1);
@@ -2199,6 +2223,67 @@ int64_t proc_link(const std::string& name,std::string& target) {
     WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,host.data(),static_cast<int>(host.size()),target.data(),bytes,nullptr,nullptr);
     return 1;
 }
+// ------------------------------------------------------------------ FIFOs
+// mkfifo (mknodat with S_IFIFO). Windows has no FIFO file type, and a named pipe is no file of a
+// directory, so a FIFO is a regular file of the guest directory holding a 16-byte marker: it is
+// created where Linux creates the FIFO, exists for stat (S_IFIFO) and unlink as one, and every
+// open of it in this process joins one in-process channel with a pipe's semantics (64 KiB, reads
+// wait for data and end at no writer, writes fail with EPIPE at no reader, open of one end waits
+// for the other unless O_NONBLOCK, O_RDWR never waits, O_WRONLY|O_NONBLOCK without a reader is
+// ENXIO). Its data is never written to the file. An app runs as one process here, so every user
+// of the FIFO (Realm's commit notifications, Element: matrix run 49369399500) is in it.
+constexpr char kFifoMarker[16]={'\x7f','A','N','D','R','O','D','O','S','-','F','I','F','O','\n','\0'};
+bool fifo_marker(HANDLE h,const BY_HANDLE_FILE_INFORMATION& info) {
+    if((info.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY) || info.nFileSizeHigh || info.nFileSizeLow!=sizeof kFifoMarker)return false;
+    char bytes[sizeof kFifoMarker]{};DWORD got=0;OVERLAPPED at{};
+    if(!ReadFile(h,bytes,sizeof bytes,&got,&at) || got!=sizeof bytes)return false;
+    LARGE_INTEGER zero{};SetFilePointerEx(h,zero,nullptr,FILE_BEGIN);
+    return std::memcmp(bytes,kFifoMarker,sizeof bytes)==0;
+}
+// True when the host file is a FIFO's marker (opened for reading to look).
+bool fifo_path(const std::wstring& host,BY_HANDLE_FILE_INFORMATION* info_out=nullptr) {
+    HANDLE h=open_host(host,GENERIC_READ,OPEN_EXISTING);if(h==INVALID_HANDLE_VALUE)return false;
+    BY_HANDLE_FILE_INFORMATION info{};const bool fifo=GetFileInformationByHandle(h,&info) && fifo_marker(h,info);
+    CloseHandle(h);if(fifo && info_out)*info_out=info;
+    return fifo;
+}
+std::mutex g_fifo_lock;std::map<std::string,std::weak_ptr<Channel>>& g_fifos=*new std::map<std::string,std::weak_ptr<Channel>>;
+int64_t fifo_open(const BY_HANDLE_FILE_INFORMATION& info,int64_t flags,const std::string& guest) {
+    const int access=static_cast<int>(flags&kO_ACCMODE);if(access==3)return -kEINVAL;
+    const std::string key=std::to_string(info.dwVolumeSerialNumber)+":"+std::to_string((static_cast<uint64_t>(info.nFileIndexHigh)<<32)|info.nFileIndexLow);
+    std::shared_ptr<Channel> c;
+    {std::lock_guard<std::mutex> guard(g_fifo_lock);auto& known=g_fifos[key];c=known.lock();
+     if(!c){c=std::make_shared<Channel>();c->fifo=true;known=c;}}
+    {std::lock_guard<std::mutex> guard(c->lock);if(access!=1)++c->readers;if(access!=0)++c->writers;++c->arrivals[0];++c->arrivals[1];}
+    notify_ready();
+    // From here the file's destructor (fifo_close) gives the counts back on every early return.
+    auto file=std::make_shared<File>();file->kind=Kind::channel;file->channel=c;file->side=access==1?1:0;file->pipe=true;
+    file->status=static_cast<int>(flags&(kO_ACCMODE|kO_NONBLOCK));file->guest=guest;
+    const bool nonblocking=flags&kO_NONBLOCK;
+    if(access==1 && nonblocking){std::lock_guard<std::mutex> guard(c->lock);if(c->readers==0)return -kENXIO;}
+    if(access!=2 && !nonblocking) {
+        for(;;) {
+            const uint64_t seen=ready_generation();
+            {std::lock_guard<std::mutex> guard(c->lock);if(access==0?c->writers>0:c->readers>0)break;}
+            wait_change(seen,-1);
+        }
+    }
+    return install(std::move(file),flags&kO_CLOEXEC);
+}
+int64_t do_mknodat(int64_t dirfd,const char* path,int64_t mode) {
+    const uint32_t type=static_cast<uint32_t>(mode)&0170000;
+    // Device nodes need CAP_MKNOD (an app has none); sockets are made by bind.
+    if(type!=0010000 && type!=0100000 && type!=0)return unsupported_option(259,"file type (an app may make FIFOs and regular files)",type,-kEPERM);
+    std::wstring host;if(int64_t r=resolve(dirfd,path,host))return r;
+    HANDLE h=CreateFileW(host.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
+    if(h==INVALID_HANDLE_VALUE){const DWORD e=GetLastError();return e==ERROR_FILE_EXISTS || e==ERROR_ALREADY_EXISTS?-kEEXIST:-linux_error(e);}
+    bool written=true;
+    if(type==0010000){DWORD done=0;written=WriteFile(h,kFifoMarker,sizeof kFifoMarker,&done,nullptr) && done==sizeof kFifoMarker;}
+    CloseHandle(h);
+    if(!written){DeleteFileW(host.c_str());return -kEIO;}
+    if(type!=0010000 && !(mode&0222))SetFileAttributesW(host.c_str(),FILE_ATTRIBUTE_READONLY);  // as openat's O_CREAT
+    return 0;
+}
 int64_t do_openat(int64_t dirfd,const char* path,int64_t flags,int64_t mode) {
     if(const int device=device_of(path)) {
         auto file=std::make_shared<File>();file->kind=Kind::device;file->device=device;file->status=static_cast<int>(flags&(kO_ACCMODE|kO_APPEND|kO_NONBLOCK));
@@ -2212,6 +2297,8 @@ int64_t do_openat(int64_t dirfd,const char* path,int64_t flags,int64_t mode) {
     if(flags&kO_CREAT)disposition=(flags&kO_EXCL)?CREATE_NEW:(flags&kO_TRUNC)?CREATE_ALWAYS:OPEN_ALWAYS;
     else if(flags&kO_TRUNC)disposition=TRUNCATE_EXISTING;
     if((flags&kO_TRUNC) && access==0)desired|=GENERIC_WRITE;
+    // A FIFO ignores O_TRUNC: look before a truncating open could empty its marker.
+    {BY_HANDLE_FILE_INFORMATION fifo{};if((flags&kO_TRUNC) && !(flags&kO_PATH) && fifo_path(host,&fifo))return fifo_open(fifo,flags,guest);}
     HANDLE h=open_host(host,desired,disposition);
     if(h==INVALID_HANDLE_VALUE && GetLastError()==ERROR_ACCESS_DENIED && access==0 && !(flags&(kO_CREAT|kO_TRUNC))) {
         // A directory opened for reading (opendir) needs only listing rights.
@@ -2222,6 +2309,8 @@ int64_t do_openat(int64_t dirfd,const char* path,int64_t flags,int64_t mode) {
     const bool dir=info.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY;
     if((flags&kO_DIRECTORY) && !dir){CloseHandle(h);return -kENOTDIR;}
     if(dir && access!=0){CloseHandle(h);return -kEISDIR;}
+    if(!dir && !(flags&kO_PATH) && info.nFileSizeLow==sizeof kFifoMarker && !info.nFileSizeHigh &&
+       (access==kO_WRONLY?fifo_path(host):fifo_marker(h,info))){CloseHandle(h);return fifo_open(info,flags,guest);}
     if((flags&kO_CREAT) && !(mode&0222))SetFileAttributesW(host.c_str(),FILE_ATTRIBUTE_READONLY);
     auto file=std::make_shared<File>();file->handle=h;file->directory=dir;file->status=static_cast<int>(flags&(kO_ACCMODE|kO_APPEND|kO_NONBLOCK));
     file->guest=guest;while(file->guest.size()>1 && file->guest.back()=='/')file->guest.pop_back();
@@ -2280,7 +2369,11 @@ int64_t do_stat_path(int64_t dirfd,const char* path,LinuxStat* out,int64_t flags
     if(h==INVALID_HANDLE_VALUE)return -linux_error(GetLastError());
     BY_HANDLE_FILE_INFORMATION info;const BOOL ok=GetFileInformationByHandle(h,&info);const DWORD e=GetLastError();CloseHandle(h);
     if(!ok)return -linux_error(e);
-    fill_stat(info,out);return 0;
+    fill_stat(info,out);
+    // A FIFO's marker file (mknodat): a FIFO, of no size, as Linux reports it.
+    if(!(info.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY) && !info.nFileSizeHigh && info.nFileSizeLow==sizeof kFifoMarker && fifo_path(host))
+        {out->mode=010000|0600;out->size=0;out->blocks=0;}
+    return 0;
 }
 int64_t do_getdents(int64_t fd,uint8_t* buffer,size_t size) {
     Slot s=slot_of(fd);if(!valid(s))return -kEBADF;
@@ -2291,6 +2384,7 @@ int64_t do_getdents(int64_t fd,uint8_t* buffer,size_t size) {
         WIN32_FIND_DATAW data;HANDLE find=FindFirstFileW((host+L"\\*").c_str(),&data);
         if(find!=INVALID_HANDLE_VALUE) {
             do {
+                adr_system_path::guest_colons_in(data.cFileName);  // U+F03A is a guest ':'
                 char name[1024];const int n=WideCharToMultiByte(CP_UTF8,0,data.cFileName,-1,name,sizeof name,nullptr,nullptr);
                 if(n>0)f.listing.emplace_back(name,(data.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)?4:8);  // DT_DIR, DT_REG
             } while(FindNextFileW(find,&data));
@@ -2594,6 +2688,7 @@ int64_t dispatch(SyscallFrame* f) {
         if(replaced && replaced!=s.file)release_posix_locks(*replaced);
         return a2;
     }
+    case 259:return do_mknodat(a1,ptr<const char>(a2),a3);  // mknodat: FIFOs and regular files
     case 258: {  // mkdirat
         std::wstring host;if(int64_t r=resolve(a1,ptr<const char>(a2),host))return r;
         return CreateDirectoryW(host.c_str(),nullptr)?0:-linux_error(GetLastError());

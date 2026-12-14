@@ -13,7 +13,9 @@ inline bool path(JNIEnv* env,jstring value,std::wstring& result) {
     auto chars=env->GetStringChars(value,nullptr);if(!chars)return false;
     result.assign(reinterpret_cast<const wchar_t*>(chars),env->GetStringLength(value));
     env->ReleaseStringChars(value,chars);
-    if(result.find(L'\0')!=std::wstring::npos || result.find(L':')!=std::wstring::npos ||
+    // ':' is the guest path model's to decide (guest_system_path.hpp): inside a
+    // component it is stored as U+F03A; drive-like components are refused.
+    if(result.find(L'\0')!=std::wstring::npos ||
        result.rfind(L"//",0)==0 || result.rfind(L"\\\\",0)==0) {
         jniThrowException(env,"java/lang/IllegalArgumentException","Unsupported Windows path namespace");return false;
     }

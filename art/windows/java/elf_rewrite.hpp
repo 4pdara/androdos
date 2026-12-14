@@ -146,27 +146,38 @@ inline Plan plan(const uint8_t* image,uint64_t base,uint64_t size,const std::vec
     if(eh_hdr && functions(image,base,size,eh_hdr,eh_hdr_size,fns))p.eh_frame=true;else fns.clear();
     std::sort(fns.begin(),fns.end(),[](const Range& a,const Range& b){return a.start<b.start;});
     p.functions=fns.size();
-    struct Item {uint64_t vaddr;adr_x86::Insn insn;};
-    std::vector<Item> items;std::vector<uint64_t> targets;
-    for(const auto& seg:exec) {
-        if(seg.start<base || seg.end>base+size || seg.start>=seg.end)continue;
-        auto next=std::lower_bound(fns.begin(),fns.end(),seg.start,[](const Range& f,uint64_t v){return f.start<v;});
-        uint64_t at=seg.start;
-        while(at<seg.end) {
-            // Resynchronize at the next function start this instruction would overlap or reach.
-            while(next!=fns.end() && next->start<at)++next;
-            adr_x86::Insn in;const unsigned n=adr_x86::decode(image+(at-base),seg.end-at,in);
-            if(next!=fns.end() && next->start>at && (n==0 || at+n>next->start)){at=next->start;++p.resyncs;continue;}
-            if(n==0){++p.undecodable;++at;continue;}
-            items.push_back({at,in});++p.instructions;
-            if(in.branch!=adr_x86::Insn::none)targets.push_back(at+n+uint64_t(in.branch_disp));
-            at+=n;
+    // The code is walked twice, decoding the same instructions both times: the first walk
+    // collects the targets of direct branches, the second plans the rewrites. No list of every
+    // decoded instruction is kept (about 90 bytes each: VLC's libvlc.so and OsmAnd's core
+    // library needed more than the app process's 2 GiB commit limit, and the load failed with
+    // "allocation failed", matrix run 49369399500); only the last few instructions are, which is
+    // all a syscall's window needs (it moves at most 3 bytes of instructions before the syscall).
+    auto walk=[&](bool count,auto&& visit) {
+        for(const auto& seg:exec) {
+            if(seg.start<base || seg.end>base+size || seg.start>=seg.end)continue;
+            auto next=std::lower_bound(fns.begin(),fns.end(),seg.start,[](const Range& f,uint64_t v){return f.start<v;});
+            uint64_t at=seg.start;
+            while(at<seg.end) {
+                // Resynchronize at the next function start this instruction would overlap or reach.
+                while(next!=fns.end() && next->start<at)++next;
+                adr_x86::Insn in;const unsigned n=adr_x86::decode(image+(at-base),seg.end-at,in);
+                if(next!=fns.end() && next->start>at && (n==0 || at+n>next->start)){at=next->start;if(count)++p.resyncs;continue;}
+                if(n==0){if(count)++p.undecodable;++at;continue;}
+                if(count)++p.instructions;
+                visit(at,in,n);
+                at+=n;
+            }
         }
-    }
+    };
+    std::vector<uint64_t> targets;
+    walk(true,[&](uint64_t at,const adr_x86::Insn& in,unsigned n){if(in.branch!=adr_x86::Insn::none)targets.push_back(at+n+uint64_t(in.branch_disp));});
     std::sort(targets.begin(),targets.end());
+    targets.erase(std::unique(targets.begin(),targets.end()),targets.end());
     auto is_target=[&](uint64_t v){return std::binary_search(targets.begin(),targets.end(),v);};
-    for(size_t k=0;k<items.size();++k) {
-        const auto& it=items[k];const uint8_t* code=image+(it.vaddr-base);
+    struct Item {uint64_t vaddr;adr_x86::Insn insn;};
+    constexpr size_t kRecent=8;Item recent[kRecent];size_t seen=0;  // the last instructions, in walk order
+    walk(false,[&](uint64_t vaddr,const adr_x86::Insn& insn,unsigned) {
+        const Item it{vaddr,insn};const uint8_t* code=image+(it.vaddr-base);
         if(keep_starts)p.instruction_starts.push_back(it.vaddr);
         const auto form=adr_x86::fs_form(code,it.insn);
         if(form!=adr_x86::FsForm::none) {
@@ -175,21 +186,25 @@ inline Plan plan(const uint8_t* image,uint64_t base,uint64_t size,const std::vec
         }
         if(it.insn.syscall() && it.insn.length==2) {
             SyscallSite s{it.vaddr,it.vaddr,0,false,"no room"};
-            if(is_target(it.vaddr)){s.reason="the syscall is a branch target";p.syscalls.push_back(s);continue;}
-            // Move the instructions just before the syscall (contiguous, same run) into the stub.
-            size_t j=k;uint64_t window=it.vaddr;bool ok=true;
-            while(it.vaddr+2-window<5) {
-                if(j==0 || items[j-1].vaddr+items[j-1].insn.length!=window){ok=false;s.reason="no contiguous instruction before the syscall";break;}
-                --j;const auto& prev=items[j];
-                if(prev.insn.rip_relative || prev.insn.branch!=adr_x86::Insn::none){ok=false;s.reason="a RIP-relative or branch instruction before the syscall";break;}
-                if(prev.insn.map==adr_x86::Map::primary && (prev.insn.opcode==0xc3 || prev.insn.opcode==0xc2 || prev.insn.opcode==0xff)){ok=false;s.reason="a control transfer before the syscall";break;}
-                if(window!=it.vaddr && is_target(window)){ok=false;s.reason="a moved instruction is a branch target";break;}
-                window=prev.vaddr;
+            if(is_target(it.vaddr))s.reason="the syscall is a branch target";
+            else {
+                // Move the instructions just before the syscall (contiguous, same run) into the stub.
+                size_t back=0;uint64_t window=it.vaddr;bool ok=true;
+                while(it.vaddr+2-window<5) {
+                    const Item* prev=back<seen && back<kRecent?&recent[(seen-1-back)%kRecent]:nullptr;
+                    if(!prev || prev->vaddr+prev->insn.length!=window){ok=false;s.reason="no contiguous instruction before the syscall";break;}
+                    ++back;
+                    if(prev->insn.rip_relative || prev->insn.branch!=adr_x86::Insn::none){ok=false;s.reason="a RIP-relative or branch instruction before the syscall";break;}
+                    if(prev->insn.map==adr_x86::Map::primary && (prev->insn.opcode==0xc3 || prev->insn.opcode==0xc2 || prev->insn.opcode==0xff)){ok=false;s.reason="a control transfer before the syscall";break;}
+                    if(window!=it.vaddr && is_target(window)){ok=false;s.reason="a moved instruction is a branch target";break;}
+                    window=prev->vaddr;
+                }
+                if(ok){s.window=window;s.displaced=unsigned(it.vaddr-window);s.patchable=true;s.reason="";}
             }
-            if(ok){s.window=window;s.displaced=unsigned(it.vaddr-window);s.patchable=true;s.reason="";}
             p.syscalls.push_back(s);
         }
-    }
+        recent[seen%kRecent]=it;++seen;
+    });
     return p;
 }
 

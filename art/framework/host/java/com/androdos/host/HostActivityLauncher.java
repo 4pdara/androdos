@@ -399,6 +399,8 @@ public final class HostActivityLauncher {
             HostServiceManager.register(HostMediaSessionService.SERVICE, new HostMediaSessionService().asBinder());
             // LocationManager (Organic Maps' application, matrix run 49305481314): no location source.
             HostServiceManager.register(HostLocationManager.SERVICE, new HostLocationManager().asBinder());
+            // WifiManager (ConnectBot's terminal service, matrix run 49369399500): Wi-Fi turned off.
+            HostServiceManager.register(HostWifiManager.SERVICE, new HostWifiManager().asBinder());
             // Apps see the volume where Android has it; the guest mount
             // /storage/emulated/0 resolves to the directory created above.
             HostServiceManager.register("mount", new HostStorageManager(new File("/storage/emulated/0")).asBinder());

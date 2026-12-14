@@ -82,11 +82,20 @@ int main() {
     require(at(L"/apex/com.android.i18n/etc/icu/icudt76l.dat",top+L"\\i18n\\etc\\icu\\icudt76l.dat",true));
     require(at(L"/apex/com.android.tzdata/etc/tz/tzdata",top+L"\\tzdata\\etc\\tz\\tzdata",true));
     require(at(L"/apex/com.android.art/bin",top+L"\\apex\\com.android.art\\bin",false));
-    for(auto name:{L"C:/Windows",L"C:\\Users",L"/C:/x",L"//server/share",L"\\\\?\\C:\\Windows",L"\\\\.\\PhysicalDrive0",L"/data/x:stream",
+    for(auto name:{L"C:/Windows",L"C:\\Users",L"/C:/x",L"//server/share",L"\\\\?\\C:\\Windows",L"\\\\.\\PhysicalDrive0",L"c:x",L"/data/d:/x",L"/data/nul:x",L"/data/COM1:",L"/data/x\uF03Astream",L"/data/x:stream",
             L"/System/etc",L"/Data/user",L"/storage/Emulated/0",L"/NUL",L"/data/con.txt",L"COM1",L"/x/LPT9.log",L"/AUX",L"/prn ",
             L"CONIN$",L"/conout$",L"/LPT\u00b9",L"/x./y",L"/x /y",L"/data/a*",L"/data/a?b"})
         require(guest(name).kind==Mapping::rejected);
     require(guest(L"").kind==Mapping::unmapped);
+    // ':' inside a component is a regular name of the same directory, stored as U+F03A: never
+    // a stream, a drive or a device, and the name reads back with ':'.
+    require(at(L"/data/file:stream",std::wstring(data)+L"\\file\uF03Astream",true));
+    require(at(L"/data/user/0/app/shared_prefs/ab:b:c.xml",std::wstring(data)+L"\\user\\0\\app\\shared_prefs\\ab\uF03Ab\uF03Ac.xml",true));
+    require(at(L"xy::z",top+L"\\xy\uF03A\uF03Az",false));
+    for(auto name:{L"/data/file:stream",L"/data/ab:b:c.xml",L"xy::z",L"/storage/emulated/0/:x"}) {
+        const auto value=guest(name);require(value.kind==Mapping::mapped && value.path.find(L':',2)==std::wstring::npos);
+    }
+    require(adr_system_path::to_guest_named(std::wstring(data)+L"\\files\\ab\uF03Ab",data,L"/data")==L"/data/files/ab:b");
     require(!adr_system_path::device_component(L"console") && !adr_system_path::device_component(L"COM10") && !adr_system_path::device_component(L"nul1"));
     require(adr_system_path::to_guest_named(top+L"\\PROGRA~1",top,L"")==L"/PROGRA~1");
     std::cout<<"Guest system lexical controls="<<checks<<"; Windows/ACL execution not asserted\n";

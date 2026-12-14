@@ -74,6 +74,11 @@ final class HostPackageManager extends IPackageManager.Default {
             HostLog.record("package.hasSystemFeature " + name + " -> " + has);
             return has;
         }
+        // android.hardware.wifi: the device has Wi-Fi, turned off ({@link HostWifiManager}).
+        if (PackageManager.FEATURE_WIFI.equals(name)) {
+            HostLog.record("package.hasSystemFeature " + name + " -> true");
+            return true;
+        }
         return false;
     }
 

@@ -10,8 +10,8 @@
 // session ids, master volume/mute and the AudioFlinger check. Answers come
 // from the host audio server (audio_flinger.cpp). AudioProductStrategy's list
 // and AudioPortEventHandler's callback answer as without an audio policy
-// service (below). The other AudioSystem
-// natives (device ports, policy, effects, recording) are not registered:
+// service (below), and so do its device port and patch lists. The other
+// AudioSystem natives (policy, effects, recording) are not registered:
 // calling one fails loudly with UnsatisfiedLinkError. See
 // art/framework/MEDIA-HOST.md.
 #include <windows.h>
@@ -94,6 +94,33 @@ jint list_audio_product_strategies(JNIEnv* env,jclass,jobject strategies) {
     if(!logged.exchange(true)){std::fprintf(stderr,"ANDRODOS_AUDIO_POLICY listAudioProductStrategies=no-init (no audio policy service)\n");std::fflush(stderr);}
     return kAudioJavaNoInit;
 }
+// android_media_AudioSystem.cpp listAudioPorts and listAudioPatches: the same
+// argument checks, then the status of AudioSystem::listAudioPorts (or
+// listAudioPatches) without a policy service (NO_INIT), with generation 0
+// written back as the original's exit path writes it. AudioManager's port
+// cache then logs the failure and keeps no device ports (an app's
+// AudioDeviceCallback sees none; Luanti registers one through SDL, matrix run
+// 49369399500).
+jint list_without_policy(JNIEnv* env,jobject list,jintArray generation,const char* what) {
+    constexpr jint kAudioJavaBadValue=-2,kAudioJavaError=-1,kAudioJavaNoInit=-5;
+    if(!list)return kAudioJavaBadValue;
+    jclass type=env->FindClass("java/util/ArrayList");if(!type)return kAudioJavaBadValue;
+    const bool is_list=env->IsInstanceOf(list,type);env->DeleteLocalRef(type);
+    if(!is_list)return kAudioJavaBadValue;
+    if(!generation || env->GetArrayLength(generation)!=1)return kAudioJavaBadValue;
+    static std::atomic<bool> logged{false};
+    if(!logged.exchange(true)){std::fprintf(stderr,"ANDRODOS_AUDIO_POLICY %s=no-init (no audio policy service)\n",what);std::fflush(stderr);}
+    jint* value=env->GetIntArrayElements(generation,nullptr);
+    if(!value)return kAudioJavaError;
+    value[0]=0;env->ReleaseIntArrayElements(generation,value,0);
+    return kAudioJavaNoInit;
+}
+jint list_audio_ports(JNIEnv* env,jclass,jobject ports,jintArray generation){return list_without_policy(env,ports,generation,"listAudioPorts");}
+jint list_audio_patches(JNIEnv* env,jclass,jobject patches,jintArray generation){return list_without_policy(env,patches,generation,"listAudioPatches");}
+JNINativeMethod audio_system_policy_methods[]={
+    MAKE_JNI_NATIVE_METHOD("listAudioPorts","(Ljava/util/ArrayList;[I)I",list_audio_ports),
+    MAKE_JNI_NATIVE_METHOD("listAudioPatches","(Ljava/util/ArrayList;[I)I",list_audio_patches),
+};
 JNINativeMethod audio_product_strategy_methods[]={
     MAKE_JNI_NATIVE_METHOD("native_list_audio_product_strategies","(Ljava/util/ArrayList;)I",list_audio_product_strategies),
 };
@@ -127,7 +154,9 @@ bool AndroDosRegisterAudio(JNIEnv* env) {
     const bool bound=env->RegisterNatives(type,audio_system_methods,sizeof(audio_system_methods)/sizeof(audio_system_methods[0]))==JNI_OK;
     env->DeleteLocalRef(type);
     if(!bound || env->ExceptionCheck())return false;
-    if(!register_class(env,"android/media/audiopolicy/AudioProductStrategy",audio_product_strategy_methods,
+    if(!register_class(env,"android/media/AudioSystem",audio_system_policy_methods,
+                       sizeof(audio_system_policy_methods)/sizeof(audio_system_policy_methods[0])) ||
+       !register_class(env,"android/media/audiopolicy/AudioProductStrategy",audio_product_strategy_methods,
                        sizeof(audio_product_strategy_methods)/sizeof(audio_product_strategy_methods[0])) ||
        !register_class(env,"android/media/AudioPortEventHandler",audio_port_event_handler_methods,
                        sizeof(audio_port_event_handler_methods)/sizeof(audio_port_event_handler_methods[0])))return false;

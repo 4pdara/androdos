@@ -23,6 +23,9 @@ jobject AndroDosStatFileHandle(JNIEnv*,HANDLE);
 bool AndroDosCloseSocket(jint);
 bool AndroDosSocketExchangeOwner(jint,jlong,jlong,bool*);
 bool AndroDosSocketOwner(jint,jlong*);
+long long AndroDosSocketTransfer(jint,char*,int,bool);
+long long AndroDosSocketTransferVector(jint,jlong,jint,bool);
+bool AndroDosSocketPreClose(jint);
 namespace {
 #define ADR_OS_CONSTANT(name,value) constexpr jint k##name=value;
 #include "os-constants.inc"
@@ -552,6 +555,133 @@ jlong channel_thread(JNIEnv*,jclass){return -1;}
 void channel_signal(JNIEnv* env,jclass,jlong token) {
     if(token!=-1)jniThrowException(env,"java/lang/UnsupportedOperationException","POSIX native-thread signals are unavailable on Windows");
 }
+// sun.nio.ch.FileDispatcherImpl's I/O natives (ojluni FileDispatcherImpl.c,
+// not registered on Windows) and FileChannelImpl.position0/transferTo0:
+// FileChannel reads and writes at native addresses (IOUtil's direct
+// buffers), positioned or at the file's position, scatter/gather, force,
+// truncate, close. WhatsApp's SoLoader reads its compressed libraries with
+// FileChannel.read(buffer, position) (pread0; matrix run 49369399500). A
+// socket or pipe number (SocketDispatcher and the pipe channels use the same
+// natives) goes to owned_sockets.cpp. Results are IOStatus values as
+// IOUtil.c's convertReturnVal gives them (EOF -1, UNAVAILABLE -2,
+// INTERRUPTED -3, THROWN -5); errors are IOException, as
+// JNU_ThrowIOExceptionWithLastError throws them.
+constexpr jint kIosEof=-1,kIosUnavailable=-2,kIosInterrupted=-3,kIosUnsupported=-4,kIosThrown=-5;
+jint descriptor_number(JNIEnv* env,jobject fd) {
+    auto field=descriptor_field(env,fd);return field?env->GetIntField(fd,field):-1;
+}
+std::shared_ptr<Entry> owned_entry(jint id) {
+    std::lock_guard<std::mutex> guard(table_lock);auto found=table.find(id);return found==table.end()?nullptr:found->second;
+}
+void dispatch_error(JNIEnv* env,const char* message,int code) {
+    char text[160]{};std::snprintf(text,sizeof(text),"%s (errno %d)",message,code);
+    jniThrowException(env,"java/io/IOException",text);
+}
+// One transfer on an owned file at `position` (or the file's own position when null);
+// Windows' error code, ERROR_SUCCESS with `done` bytes.
+DWORD file_transfer(Entry& entry,char* data,DWORD count,bool write,const jlong* position,DWORD& done) {
+    done=0;
+    std::lock_guard<std::mutex> guard(entry.position);
+    if(entry.closing.load(std::memory_order_acquire))return ERROR_INVALID_HANDLE;
+    LARGE_INTEGER zero{},saved{},target{};
+    if(position) {
+        target.QuadPart=*position;
+        if(!SetFilePointerEx(entry.handle,zero,&saved,FILE_CURRENT) || !SetFilePointerEx(entry.handle,target,nullptr,FILE_BEGIN))return GetLastError();
+    } else if(write && entry.append && !SetFilePointerEx(entry.handle,zero,nullptr,FILE_END))return GetLastError();
+    const BOOL okay=write?WriteFile(entry.handle,data,count,&done,nullptr):ReadFile(entry.handle,data,count,&done,nullptr);
+    const DWORD error=okay?ERROR_SUCCESS:GetLastError();
+    if(position && !SetFilePointerEx(entry.handle,saved,nullptr,FILE_BEGIN) && error==ERROR_SUCCESS)return GetLastError();
+    return error==ERROR_HANDLE_EOF?ERROR_SUCCESS:error;
+}
+jlong dispatch(JNIEnv* env,jobject fd,jlong address,jint length,bool write,bool vector,const jlong* position) {
+    const jint id=descriptor_number(env,fd);if(env->ExceptionCheck())return kIosThrown;
+    if(length<0 || (position && *position<0)){jniThrowException(env,"java/lang/IllegalArgumentException","Negative length or position");return kIosThrown;}
+    auto entry=owned_entry(id);
+    if(!entry) {
+        long long n;
+        if(position)n=-kESPIPE;  // positioned I/O on a socket or pipe
+        else n=vector?AndroDosSocketTransferVector(id,address,length,write)
+                     :AndroDosSocketTransfer(id,reinterpret_cast<char*>(static_cast<uintptr_t>(address)),length,write);
+        if(n>0)return n;
+        if(n==0)return write?0:kIosEof;
+        if(n==-kEAGAIN)return kIosUnavailable;
+        if(n==-kEINTR)return kIosInterrupted;
+        dispatch_error(env,write?"Write failed":"Read failed",static_cast<int>(-n));return kIosThrown;
+    }
+    if(write && !entry->writable){dispatch_error(env,"Write failed",kEBADF);return kIosThrown;}
+    struct Piece {char* base;size_t length;};
+    std::vector<Piece> pieces;
+    if(vector) {
+        auto* v=reinterpret_cast<const Piece*>(static_cast<uintptr_t>(address));
+        pieces.assign(v,v+length);
+    } else pieces.push_back({reinterpret_cast<char*>(static_cast<uintptr_t>(address)),static_cast<size_t>(length)});
+    jlong total=0;jlong at=position?*position:0;
+    for(const auto& piece:pieces) {
+        size_t offset=0;
+        while(offset<piece.length) {
+            const DWORD count=static_cast<DWORD>(std::min<size_t>(piece.length-offset,1u<<30));DWORD done=0;
+            const jlong where=at+total;
+            const DWORD error=file_transfer(*entry,piece.base+offset,count,write,position?&where:nullptr,done);
+            if(error) {
+                if(total)return total;
+                if(error==ERROR_OPERATION_ABORTED){jniThrowException(env,"java/nio/channels/AsynchronousCloseException",nullptr);return kIosThrown;}
+                dispatch_error(env,write?"Write failed":"Read failed",adr_java::error(error));return kIosThrown;
+            }
+            total+=done;offset+=done;
+            if(done<count)return total?total:(write?0:kIosEof);  // end of file (a short read) or a short write
+        }
+    }
+    return total?total:(write?0:kIosEof);
+}
+jint FileDispatcherImpl_read0(JNIEnv* env,jclass,jobject fd,jlong address,jint length){return length?static_cast<jint>(dispatch(env,fd,address,length,false,false,nullptr)):0;}
+jint FileDispatcherImpl_pread0(JNIEnv* env,jclass,jobject fd,jlong address,jint length,jlong position){return length?static_cast<jint>(dispatch(env,fd,address,length,false,false,&position)):0;}
+jlong FileDispatcherImpl_readv0(JNIEnv* env,jclass,jobject fd,jlong address,jint length){return dispatch(env,fd,address,length,false,true,nullptr);}
+jint FileDispatcherImpl_write0(JNIEnv* env,jclass,jobject fd,jlong address,jint length){return static_cast<jint>(dispatch(env,fd,address,length,true,false,nullptr));}
+jint FileDispatcherImpl_pwrite0(JNIEnv* env,jclass,jobject fd,jlong address,jint length,jlong position){return static_cast<jint>(dispatch(env,fd,address,length,true,false,&position));}
+jlong FileDispatcherImpl_writev0(JNIEnv* env,jclass,jobject fd,jlong address,jint length){return dispatch(env,fd,address,length,true,true,nullptr);}
+jint FileDispatcherImpl_force0(JNIEnv* env,jclass,jobject fd,jboolean) {
+    auto entry=lookup(env,fd,"force",true);if(!entry)return kIosThrown;
+    // fsync of a descriptor open only for reading succeeds on Linux; Windows needs write access.
+    if(entry->writable && !FlushFileBuffers(entry->handle)){dispatch_error(env,"Force failed",adr_java::error(GetLastError()));return kIosThrown;}
+    return 0;
+}
+jint FileDispatcherImpl_truncate0(JNIEnv* env,jclass,jobject fd,jlong size) {
+    auto entry=lookup(env,fd,"truncate",true);if(!entry)return kIosThrown;
+    if(size<0 || !entry->writable){dispatch_error(env,"Truncation failed",kEINVAL);return kIosThrown;}
+    FILE_END_OF_FILE_INFO end{};end.EndOfFile.QuadPart=size;
+    if(!SetFileInformationByHandle(entry->handle,FileEndOfFileInfo,&end,sizeof(end))){dispatch_error(env,"Truncation failed",adr_java::error(GetLastError()));return kIosThrown;}
+    return 0;
+}
+// close0 closes as libcore's close does (fdsan's owner tag checked); preClose0 makes blocked
+// operations return before the close (the original dup2s /dev/null over the number).
+void FileDispatcherImpl_close0(JNIEnv* env,jclass,jobject fd) {
+    if(descriptor_number(env,fd)==-1 || env->ExceptionCheck())return;
+    Linux_close(env,nullptr,fd);
+    if(env->ExceptionCheck()){env->ExceptionClear();dispatch_error(env,"Close failed",kEBADF);}
+}
+void FileDispatcherImpl_preClose0(JNIEnv* env,jclass,jobject fd) {
+    const jint id=descriptor_number(env,fd);if(env->ExceptionCheck())return;
+    if(auto entry=owned_entry(id)){entry->closing.store(true,std::memory_order_release);CancelIoEx(entry->handle,nullptr);return;}
+    AndroDosSocketPreClose(id);
+}
+void FileDispatcherImpl_closeIntFD(JNIEnv* env,jclass,jint id) {
+    if(id==-1)return;
+    std::shared_ptr<Entry> entry;
+    {std::lock_guard<std::mutex> guard(table_lock);auto found=table.find(id);if(found!=table.end()){entry=found->second;table.erase(found);}}
+    if(entry){entry->closing.store(true,std::memory_order_release);CancelIoEx(entry->handle,nullptr);return;}
+    if(!AndroDosCloseSocket(id))dispatch_error(env,"Close failed",kEBADF);
+}
+// FileChannelImpl.position0: the file's position (offset -1) or a new one.
+jlong FileChannelImpl_position0(JNIEnv* env,jobject,jobject fd,jlong offset) {
+    auto entry=lookup(env,fd,"position",true);if(!entry)return kIosThrown;
+    std::lock_guard<std::mutex> guard(entry->position);
+    LARGE_INTEGER move{},actual{};move.QuadPart=offset<0?0:offset;
+    if(!SetFilePointerEx(entry->handle,move,&actual,offset<0?FILE_CURRENT:FILE_BEGIN)){dispatch_error(env,"Seek failed",adr_java::error(GetLastError()));return kIosThrown;}
+    return actual.QuadPart;
+}
+// transferTo0: no sendfile here; IOS_UNSUPPORTED makes FileChannel copy through buffers, as
+// on a platform without it.
+jlong FileChannelImpl_transferTo0(JNIEnv*,jobject,jobject,jlong,jlong,jobject){return kIosUnsupported;}
 JNINativeMethod methods[]={
     NATIVE_METHOD(Linux,strerror,"(I)Ljava/lang/String;"),
     NATIVE_METHOD(Linux,android_fdsan_exchange_owner_tag,"(Ljava/io/FileDescriptor;JJ)V"),
@@ -628,12 +758,25 @@ void AndroDosRegisterOwnedFiles(JNIEnv* env) {
     JNINativeMethod channels[]={
         MAKE_JNI_NATIVE_METHOD("initIDs","()J",channel_init),
         MAKE_JNI_NATIVE_METHOD("map0","(IJJ)J",channel_map),
-        MAKE_JNI_NATIVE_METHOD("unmap0","(JJ)I",channel_unmap)
+        MAKE_JNI_NATIVE_METHOD("unmap0","(JJ)I",channel_unmap),
+        MAKE_JNI_NATIVE_METHOD("position0","(Ljava/io/FileDescriptor;J)J",FileChannelImpl_position0),
+        MAKE_JNI_NATIVE_METHOD("transferTo0","(Ljava/io/FileDescriptor;JJLjava/io/FileDescriptor;)J",FileChannelImpl_transferTo0)
     };
     jniRegisterNativeMethods(env,"sun/nio/ch/FileChannelImpl",channels,NELEM(channels));
     JNINativeMethod dispatcher[]={MAKE_JNI_NATIVE_METHOD("size0","(Ljava/io/FileDescriptor;)J",channel_size),
         MAKE_JNI_NATIVE_METHOD("lock0","(Ljava/io/FileDescriptor;ZJJZ)I",channel_lock),
-        MAKE_JNI_NATIVE_METHOD("release0","(Ljava/io/FileDescriptor;JJ)V",channel_release)};
+        MAKE_JNI_NATIVE_METHOD("release0","(Ljava/io/FileDescriptor;JJ)V",channel_release),
+        MAKE_JNI_NATIVE_METHOD("read0","(Ljava/io/FileDescriptor;JI)I",FileDispatcherImpl_read0),
+        MAKE_JNI_NATIVE_METHOD("pread0","(Ljava/io/FileDescriptor;JIJ)I",FileDispatcherImpl_pread0),
+        MAKE_JNI_NATIVE_METHOD("readv0","(Ljava/io/FileDescriptor;JI)J",FileDispatcherImpl_readv0),
+        MAKE_JNI_NATIVE_METHOD("write0","(Ljava/io/FileDescriptor;JI)I",FileDispatcherImpl_write0),
+        MAKE_JNI_NATIVE_METHOD("pwrite0","(Ljava/io/FileDescriptor;JIJ)I",FileDispatcherImpl_pwrite0),
+        MAKE_JNI_NATIVE_METHOD("writev0","(Ljava/io/FileDescriptor;JI)J",FileDispatcherImpl_writev0),
+        MAKE_JNI_NATIVE_METHOD("force0","(Ljava/io/FileDescriptor;Z)I",FileDispatcherImpl_force0),
+        MAKE_JNI_NATIVE_METHOD("truncate0","(Ljava/io/FileDescriptor;J)I",FileDispatcherImpl_truncate0),
+        MAKE_JNI_NATIVE_METHOD("close0","(Ljava/io/FileDescriptor;)V",FileDispatcherImpl_close0),
+        MAKE_JNI_NATIVE_METHOD("preClose0","(Ljava/io/FileDescriptor;)V",FileDispatcherImpl_preClose0),
+        MAKE_JNI_NATIVE_METHOD("closeIntFD","(I)V",FileDispatcherImpl_closeIntFD)};
     jniRegisterNativeMethods(env,"sun/nio/ch/FileDispatcherImpl",dispatcher,NELEM(dispatcher));
     JNINativeMethod io[]={MAKE_JNI_NATIVE_METHOD("iovMax","()I",ioutil_iov_max),MAKE_JNI_NATIVE_METHOD("fdLimit","()I",ioutil_fd_limit),
         MAKE_JNI_NATIVE_METHOD("randomBytes","([B)Z",ioutil_random_bytes),MAKE_JNI_NATIVE_METHOD("fdVal","(Ljava/io/FileDescriptor;)I",ioutil_fd_val),

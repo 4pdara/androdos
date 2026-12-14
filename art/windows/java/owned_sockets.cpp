@@ -741,6 +741,413 @@ jobject Linux_dup2(JNIEnv* env,jobject,jobject old_fd,jint new_fd) {
 }
 jboolean FileDescriptor_isSocket(JNIEnv*,jclass,jint descriptor){return find(descriptor)?JNI_TRUE:JNI_FALSE;}
 
+// ------------------------------------------------------------------ sun.nio.ch
+// The NIO natives of ojluni (Net.c, IOUtil.c's pipe and blocking natives,
+// PollArrayWrapper.c, SocketChannelImpl.c, ServerSocketChannelImpl.c,
+// DatagramChannelImpl.c, DatagramDispatcher.c; OnLoad.cpp registers none of
+// them on Windows) over this table, with the original's results: byte
+// counts, IOStatus values (EOF -1, UNAVAILABLE -2, INTERRUPTED -3, THROWN
+// -5) and its exceptions (Net.c's handleSocketError). A pipe (IOUtil.makePipe:
+// Pipe.open, the poll selector's wakeup pipe) is an in-process stream pair of
+// this table, read at one end and written at the other. Mindustry's Arc
+// networking opens selectors at start (matrix run 49369399500).
+constexpr jint kIosEof=-1,kIosUnavailable=-2,kIosInterrupted=-3,kIosThrown=-5;
+// Bytes moved (0: end of stream for a read), or -errno.
+int transfer(Socket& s,SOCKET handle,char* data,int count,bool write,bool datagram=false) {
+    if(s.local)return write?local_write(s,data,count,s.nonblocking):local_read(s,data,count,s.nonblocking,false);
+    const int n=write?send(handle,data,count,0):recv(handle,data,count,0);
+    if(n!=SOCKET_ERROR)return n;
+    const int error=WSAGetLastError();
+    // A datagram's ICMP port unreachable is WSAECONNRESET on Windows, ECONNREFUSED on Linux.
+    if(datagram && error==WSAECONNRESET)return -kECONNREFUSED;
+    return -linux_errno(error);
+}
+const char* errno_text(int code) {
+    if(code==kEAGAIN)return "Resource temporarily unavailable";if(code==kECONNREFUSED)return "Connection refused";
+    if(code==kECONNRESET)return "Connection reset by peer";if(code==kETIMEDOUT)return "Connection timed out";
+    if(code==kEHOSTUNREACH)return "No route to host";if(code==kENETUNREACH)return "Network is unreachable";
+    if(code==kEADDRINUSE)return "Address already in use";if(code==kEADDRNOTAVAIL)return "Cannot assign requested address";
+    if(code==kEACCES)return "Permission denied";if(code==kEPIPE)return "Broken pipe";if(code==kENOTCONN)return "Transport endpoint is not connected";
+    if(code==kEBADF)return "Bad file descriptor";if(code==kEINVAL)return "Invalid argument";if(code==kEISCONN)return "Transport endpoint is already connected";
+    if(code==kEOPNOTSUPP)return "Operation not supported";if(code==kENOPROTOOPT)return "Protocol not available";
+    if(code==kEAFNOSUPPORT)return "Address family not supported by protocol";if(code==kEMSGSIZE)return "Message too long";
+    return "I/O error";
+}
+void io_exception(JNIEnv* env,const char* type,int code) {
+    auto c=env->FindClass(type);if(c){env->ThrowNew(c,errno_text(code));env->DeleteLocalRef(c);}
+}
+// Net.c's handleSocketError: the exception class the errno calls for.
+jint socket_error(JNIEnv* env,int code) {
+    const char* type="java/net/SocketException";
+    if(code==kEINPROGRESS)return 0;
+    if(code==kEPROTO)type="java/net/ProtocolException";
+    else if(code==kECONNREFUSED || code==kETIMEDOUT || code==kENOTCONN)type="java/net/ConnectException";
+    else if(code==kEHOSTUNREACH)type="java/net/NoRouteToHostException";
+    else if(code==kEADDRINUSE || code==kEADDRNOTAVAIL || code==kEACCES)type="java/net/BindException";
+    io_exception(env,type,code);return kIosThrown;
+}
+// The socket of a FileDescriptor for an NIO native: null with IOException (EBADF) thrown.
+std::shared_ptr<Socket> channel_socket(JNIEnv* env,jobject fd,SOCKET& handle) {
+    const jint id=descriptor_of(env,fd);if(env->ExceptionCheck())return nullptr;
+    auto s=find(id);handle=s?s->handle.load():INVALID_SOCKET;
+    if(!s || (handle==INVALID_SOCKET && !s->local)){io_exception(env,"java/io/IOException",kEBADF);return nullptr;}
+    return s;
+}
+// IOUtil.c's convertReturnVal.
+jlong io_result(JNIEnv* env,jlong n,bool reading) {
+    if(n>0)return n;
+    if(n==0)return reading?kIosEof:0;
+    if(n==-kEAGAIN)return kIosUnavailable;
+    if(n==-kEINTR)return kIosInterrupted;
+    io_exception(env,"java/io/IOException",static_cast<int>(-n));return kIosThrown;
+}
+struct IoVecNative {void* base;size_t length;};
+jlong vector_transfer(Socket& s,SOCKET handle,jlong address,jint count,bool write,bool datagram) {
+    if(count<0)return -kEINVAL;
+    auto* v=reinterpret_cast<IoVecNative*>(static_cast<uintptr_t>(address));jlong total=0;
+    for(jint i=0;i<count;++i) {
+        if(!v[i].length)continue;
+        const int want=static_cast<int>(std::min<size_t>(v[i].length,0x40000000));
+        const int n=transfer(s,handle,static_cast<char*>(v[i].base),want,write,datagram);
+        if(n<0)return total?total:n;
+        total+=n;
+        if(n<want || datagram)break;
+    }
+    return total;
+}
+// IOUtil
+jlong IOUtil_makePipe(JNIEnv* env,jclass,jboolean blocking) {
+    auto pair=std::make_shared<Local>();std::shared_ptr<Socket> ends[2];
+    for(int i=0;i<2;++i){ends[i]=std::make_shared<Socket>();ends[i]->family=AF_UNIX;ends[i]->local=pair;ends[i]->side=i;ends[i]->nonblocking=!blocking;}
+    // A pipe reads at end 0 and writes at end 1: the other directions are shut, as a pipe has none.
+    pair->write_shut[0]=true;pair->read_shut[1]=true;
+    jint ids[2]{};
+    {std::lock_guard<std::mutex> guard(table_lock);
+     if(table.size()+2>kMaxSockets){io_exception(env,"java/io/IOException",kEMFILE);return 0;}
+     for(int i=0;i<2;++i){ids[i]=next_id++;table.emplace(ids[i],ends[i]);}}
+    return (static_cast<jlong>(ids[0])<<32)|static_cast<jlong>(static_cast<uint32_t>(ids[1]));
+}
+jboolean IOUtil_drain(JNIEnv* env,jclass,jint fd) {
+    auto s=find(fd);if(!s || !s->local){io_exception(env,"java/io/IOException",kEBADF);return JNI_FALSE;}
+    char buffer[128];int total=0;
+    for(;;) {
+        const int n=local_read(*s,buffer,sizeof(buffer),true,false);
+        if(n<0 && n!=-kEAGAIN){io_exception(env,"java/io/IOException",-n);return JNI_FALSE;}
+        if(n>0)total+=n;
+        if(n==static_cast<int>(sizeof(buffer)))continue;
+        return total>0?JNI_TRUE:JNI_FALSE;
+    }
+}
+void IOUtil_configureBlocking(JNIEnv* env,jclass,jobject fd,jboolean blocking) {
+    const jint id=descriptor_of(env,fd);if(env->ExceptionCheck())return;
+    auto s=find(id);if(!s)return;  // an owned file: regular files never block
+    const SOCKET handle=s->handle.load();
+    if(!s->local && handle!=INVALID_SOCKET){u_long on=blocking?0:1;if(ioctlsocket(handle,FIONBIO,&on)!=0){io_exception(env,"java/io/IOException",linux_errno(WSAGetLastError()));return;}}
+    s->nonblocking=!blocking;
+}
+// poll(2) over this table's numbers (struct pollfd: int fd; short events, revents), Linux
+// event bits. In-process ends are checked between Winsock polls of at most 20 ms.
+int poll_numbers(int32_t* entries,int count,jlong timeout) {
+    struct Item {int index;std::shared_ptr<Socket> socket;short events;};
+    std::vector<WSAPOLLFD> polled;std::vector<int> index;std::vector<Item> locals;std::vector<std::shared_ptr<Socket>> held;int invalid=0;
+    auto events_of=[&](int i)->short&{return reinterpret_cast<short*>(entries+2*i+1)[0];};
+    auto revents_of=[&](int i)->short&{return reinterpret_cast<short*>(entries+2*i+1)[1];};
+    for(int i=0;i<count;++i) {
+        revents_of(i)=0;const int32_t id=entries[2*i];if(id<0)continue;
+        auto s=find(id);SOCKET handle=s?s->handle.load():INVALID_SOCKET;const short events=events_of(i);
+        if(s && s->local)locals.push_back({i,s,events});
+        else if(handle==INVALID_SOCKET){revents_of(i)=static_cast<short>(kPOLLNVAL);++invalid;}
+        else {
+            SHORT wanted=0;
+            if(events&kPOLLIN)wanted|=POLLRDNORM;
+            if(events&kPOLLPRI)wanted|=POLLRDBAND;
+            if(events&kPOLLOUT)wanted|=POLLWRNORM;
+            polled.push_back({handle,wanted,0});index.push_back(i);held.push_back(s);
+        }
+    }
+    if(invalid)return invalid;
+    const int limit=timeout<0?-1:static_cast<int>(std::min<jlong>(timeout,0x7fffffff));
+    const auto deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(limit>0?limit:0);
+    int ready=0;
+    for(;;) {
+        int local_ready=0;
+        for(auto& item:locals) {
+            const jshort out=local_events(*item.socket,item.events);
+            revents_of(item.index)=out;if(out)++local_ready;
+        }
+        int slice;
+        if(local_ready)slice=0;
+        else if(locals.empty())slice=limit;
+        else if(limit<0)slice=20;
+        else slice=static_cast<int>(std::clamp<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(deadline-std::chrono::steady_clock::now()).count(),0,20));
+        int polled_ready=0;
+        if(!polled.empty()) {
+            for(auto& p:polled)p.revents=0;
+            polled_ready=WSAPoll(polled.data(),static_cast<ULONG>(polled.size()),slice);
+            if(polled_ready==SOCKET_ERROR)return -linux_errno(WSAGetLastError());
+        } else if(slice>0)Sleep(static_cast<DWORD>(slice));
+        if(polled_ready || local_ready || (locals.empty() && !polled.empty()) || (limit>=0 && std::chrono::steady_clock::now()>=deadline) ||
+           (locals.empty() && polled.empty() && limit>=0)) {ready=polled_ready+local_ready;break;}
+        if(locals.empty() && polled.empty())Sleep(20);  // nothing to wait for and no deadline: as poll with no descriptors
+    }
+    for(size_t k=0;k<polled.size();++k) {
+        const SHORT r=polled[k].revents;short out=0;
+        if(r&(POLLRDNORM|POLLRDBAND))out|=static_cast<short>(kPOLLIN);
+        if(r&POLLWRNORM)out|=static_cast<short>(kPOLLOUT);
+        if(r&POLLERR)out|=static_cast<short>(kPOLLERR);
+        if(r&POLLHUP)out|=static_cast<short>(kPOLLHUP);
+        if(r&POLLNVAL)out|=static_cast<short>(kPOLLNVAL);
+        revents_of(index[k])=out;
+    }
+    return ready;
+}
+// PollArrayWrapper (PollSelectorImpl)
+jint PollArrayWrapper_poll0(JNIEnv* env,jobject,jlong address,jint count,jlong timeout) {
+    const int n=poll_numbers(reinterpret_cast<int32_t*>(static_cast<uintptr_t>(address)),count,timeout);
+    if(n==-kEINTR)return 0;
+    if(n<0){io_exception(env,"java/io/IOException",-n);return -1;}
+    return n;
+}
+void PollArrayWrapper_interrupt(JNIEnv* env,jclass,jint fd) {
+    auto s=find(fd);char one=1;
+    const int n=s && s->local?local_write(*s,&one,1,true):-kEBADF;
+    if(n<0 && n!=-kEAGAIN)io_exception(env,"java/io/IOException",-n);  // a full pipe already wakes the selector
+}
+// Net
+jboolean Net_isIPv6Available0(JNIEnv*,jclass){return JNI_TRUE;}  // dual-stack Winsock sockets
+jint Net_isExclusiveBindAvailable(JNIEnv*,jclass){return -1;}     // as on Linux: no exclusive bind option
+jboolean Net_canIPv6SocketJoinIPv4Group0(JNIEnv*,jclass){return JNI_FALSE;}  // no multicast groups in this profile
+jboolean Net_canJoin6WithIPv4Group0(JNIEnv*,jclass){return JNI_FALSE;}
+jint Net_socket0(JNIEnv* env,jclass,jboolean prefer_ipv6,jboolean stream,jboolean,jboolean) {
+    // SO_REUSEADDR (reuse) is not set: Winsock's SO_REUSEADDR would let another socket take a
+    // bound port, which Linux's never does; Winsock already binds as Linux does with it.
+    const int family=prefer_ipv6?AF_INET6:AF_INET;
+    SOCKET handle=WSASocketW(family,stream?SOCK_STREAM:SOCK_DGRAM,0,nullptr,0,WSA_FLAG_OVERLAPPED|WSA_FLAG_NO_HANDLE_INHERIT);
+    if(handle==INVALID_SOCKET){io_exception(env,"java/net/SocketException",linux_errno(WSAGetLastError()));return -1;}
+    if(family==AF_INET6){DWORD off=0;setsockopt(handle,IPPROTO_IPV6,IPV6_V6ONLY,reinterpret_cast<const char*>(&off),sizeof(off));}
+    auto s=std::make_shared<Socket>();s->handle=handle;s->family=family;
+    std::lock_guard<std::mutex> guard(table_lock);
+    if(table.size()>=kMaxSockets){closesocket(s->handle.exchange(INVALID_SOCKET));io_exception(env,"java/net/SocketException",kEMFILE);return -1;}
+    const jint id=next_id++;table.emplace(id,std::move(s));return id;
+}
+void Net_bind0(JNIEnv* env,jclass,jobject fd,jboolean,jboolean,jobject address,jint port) {
+    SOCKET handle;auto s=channel_socket(env,fd,handle);if(!s)return;
+    sockaddr_storage ss;int length=0;
+    if(!to_sockaddr(env,address,port,s->family,ss,length)){if(!env->ExceptionCheck())socket_error(env,kEAFNOSUPPORT);return;}
+    if(bind(handle,reinterpret_cast<const sockaddr*>(&ss),length)!=0)socket_error(env,linux_errno(WSAGetLastError()));
+}
+void Net_listen(JNIEnv* env,jclass,jobject fd,jint backlog) {
+    SOCKET handle;auto s=channel_socket(env,fd,handle);if(!s)return;
+    if(listen(handle,backlog)!=0)socket_error(env,linux_errno(WSAGetLastError()));
+}
+jint Net_connect0(JNIEnv* env,jclass,jboolean,jobject fd,jobject address,jint port) {
+    SOCKET handle;auto s=channel_socket(env,fd,handle);if(!s)return kIosThrown;
+    sockaddr_storage ss;int length=0;
+    if(!to_sockaddr(env,address,port,s->family,ss,length)){if(!env->ExceptionCheck())socket_error(env,kEAFNOSUPPORT);return kIosThrown;}
+    if(connect(handle,reinterpret_cast<const sockaddr*>(&ss),length)==0)return 1;
+    const int error=WSAGetLastError();
+    if(error==WSAEWOULDBLOCK || error==WSAEINPROGRESS)return kIosUnavailable;
+    if(error==WSAEINTR)return kIosInterrupted;
+    return socket_error(env,linux_errno(error));
+}
+void Net_shutdown(JNIEnv* env,jclass,jobject fd,jint how) {
+    SOCKET handle;auto s=channel_socket(env,fd,handle);if(!s)return;
+    if(s->local) {
+        {std::lock_guard<std::mutex> guard(s->local->lock);
+         if(how!=1)s->local->read_shut[s->side]=true;
+         if(how!=0)s->local->write_shut[s->side]=true;}
+        s->local->changed.notify_all();return;
+    }
+    const int windows=how==0?SD_RECEIVE:how==1?SD_SEND:SD_BOTH;
+    if(shutdown(handle,windows)!=0 && WSAGetLastError()!=WSAENOTCONN)socket_error(env,linux_errno(WSAGetLastError()));
+}
+bool local_name(JNIEnv* env,jobject fd,sockaddr_storage& ss) {
+    SOCKET handle;auto s=channel_socket(env,fd,handle);if(!s)return false;
+    int length=sizeof(ss);std::memset(&ss,0,sizeof(ss));
+    if(s->local || getsockname(handle,reinterpret_cast<sockaddr*>(&ss),&length)!=0) {
+        io_exception(env,"java/io/IOException",s->local?kEOPNOTSUPP:linux_errno(WSAGetLastError()));return false;
+    }
+    return true;
+}
+jint Net_localPort(JNIEnv* env,jclass,jobject fd) {
+    sockaddr_storage ss;if(!local_name(env,fd,ss))return -1;
+    return ss.ss_family==AF_INET6?ntohs(reinterpret_cast<sockaddr_in6*>(&ss)->sin6_port):ntohs(reinterpret_cast<sockaddr_in*>(&ss)->sin_port);
+}
+jobject Net_localInetAddress(JNIEnv* env,jclass,jobject fd) {
+    sockaddr_storage ss;if(!local_name(env,fd,ss))return nullptr;
+    return to_inet_address(env,reinterpret_cast<const sockaddr*>(&ss),nullptr);
+}
+// Linux option levels and names (SocketOptionRegistry's values) as Winsock ones; the single-byte
+// multicast options and SO_LINGER as Net.c gives them.
+jint Net_getIntOption0(JNIEnv* env,jclass,jobject fd,jboolean,jint level,jint option) {
+    SOCKET handle;auto s=channel_socket(env,fd,handle);if(!s)return -1;
+    int wl,wo;
+    if(s->local || !windows_option(level,option,wl,wo)){io_exception(env,"java/net/SocketException",kENOPROTOOPT);return -1;}
+    if(wl==SOL_SOCKET && wo==SO_LINGER) {
+        linger l{};int length=sizeof(l);
+        if(getsockopt(handle,SOL_SOCKET,SO_LINGER,reinterpret_cast<char*>(&l),&length)!=0){io_exception(env,"java/net/SocketException",linux_errno(WSAGetLastError()));return -1;}
+        return l.l_onoff?static_cast<jint>(l.l_linger):-1;
+    }
+    int value=0;int length=sizeof(value);
+    if(getsockopt(handle,wl,wo,reinterpret_cast<char*>(&value),&length)!=0){io_exception(env,"java/net/SocketException",linux_errno(WSAGetLastError()));return -1;}
+    if(wl==SOL_SOCKET && wo==SO_ERROR)return value?linux_errno(value):0;
+    if(wl==SOL_SOCKET && wo==SO_TYPE)return value==SOCK_STREAM?kSOCK_STREAM:value==SOCK_DGRAM?kSOCK_DGRAM:value;
+    return value;
+}
+void Net_setIntOption0(JNIEnv* env,jclass,jobject fd,jboolean,jint level,jint option,jint argument,jboolean) {
+    SOCKET handle;auto s=channel_socket(env,fd,handle);if(!s)return;
+    int wl,wo;
+    if(s->local || !windows_option(level,option,wl,wo)){io_exception(env,"java/net/SocketException",kENOPROTOOPT);return;}
+    int result;
+    if(wl==SOL_SOCKET && wo==SO_LINGER) {
+        linger l{static_cast<u_short>(argument>=0),static_cast<u_short>(argument>=0?argument:0)};
+        result=setsockopt(handle,SOL_SOCKET,SO_LINGER,reinterpret_cast<const char*>(&l),sizeof(l));
+    } else if(wl==SOL_SOCKET && wo==SO_REUSEADDR)result=0;  // as Net_socket0: Linux's meaning is Winsock's default
+    else result=setsockopt(handle,wl,wo,reinterpret_cast<const char*>(&argument),sizeof(argument));
+    if(result!=0)io_exception(env,"java/net/SocketException",linux_errno(WSAGetLastError()));
+}
+// Multicast membership and interfaces are not part of this profile: the calls fail as on a
+// kernel without multicast routing (ENOPROTOOPT; blockOrUnblock answers IOS_UNAVAILABLE as Net.c does).
+jint Net_joinOrDrop4(JNIEnv* env,jclass,jboolean,jobject,jint,jint,jint){return socket_error(env,kENOPROTOOPT);}
+jint Net_blockOrUnblock4(JNIEnv*,jclass,jboolean,jobject,jint,jint,jint){return kIosUnavailable;}
+jint Net_joinOrDrop6(JNIEnv* env,jclass,jboolean,jobject,jbyteArray,jint,jbyteArray){return socket_error(env,kENOPROTOOPT);}
+jint Net_blockOrUnblock6(JNIEnv*,jclass,jboolean,jobject,jbyteArray,jint,jbyteArray){return kIosUnavailable;}
+void Net_setInterface4(JNIEnv* env,jclass,jobject,jint){io_exception(env,"java/net/SocketException",kENOPROTOOPT);}
+jint Net_getInterface4(JNIEnv*,jclass,jobject){return 0;}  // INADDR_ANY: the default interface
+void Net_setInterface6(JNIEnv* env,jclass,jobject,jint){io_exception(env,"java/net/SocketException",kENOPROTOOPT);}
+jint Net_getInterface6(JNIEnv*,jclass,jobject){return 0;}
+jint Net_poll(JNIEnv* env,jclass,jobject fd,jint events,jlong timeout) {
+    const jint id=descriptor_of(env,fd);if(env->ExceptionCheck())return kIosThrown;
+    int32_t entry[2]{id,0};reinterpret_cast<short*>(entry+1)[0]=static_cast<short>(events);
+    const int n=poll_numbers(entry,1,timeout<-1?-1:timeout);
+    if(n>=0)return reinterpret_cast<short*>(entry+1)[1];
+    if(n==-kEINTR)return kIosInterrupted;
+    return socket_error(env,-n);
+}
+jshort Net_pollinValue(JNIEnv*,jclass){return static_cast<jshort>(kPOLLIN);}
+jshort Net_polloutValue(JNIEnv*,jclass){return static_cast<jshort>(kPOLLOUT);}
+jshort Net_pollerrValue(JNIEnv*,jclass){return static_cast<jshort>(kPOLLERR);}
+jshort Net_pollhupValue(JNIEnv*,jclass){return static_cast<jshort>(kPOLLHUP);}
+jshort Net_pollnvalValue(JNIEnv*,jclass){return static_cast<jshort>(kPOLLNVAL);}
+jshort Net_pollconnValue(JNIEnv*,jclass){return static_cast<jshort>(kPOLLOUT);}
+// SocketChannelImpl
+jint SocketChannelImpl_checkConnect(JNIEnv* env,jclass,jobject fd,jboolean block,jboolean ready) {
+    SOCKET handle;auto s=channel_socket(env,fd,handle);if(!s)return kIosThrown;
+    if(s->local)return 1;
+    bool happened=true;
+    if(!ready) {
+        // A failed connect is POLLERR/POLLHUP to WSAPoll (Linux reports POLLOUT); either ends the wait.
+        WSAPOLLFD p{handle,POLLWRNORM,0};const int result=WSAPoll(&p,1,block?-1:0);
+        if(result==SOCKET_ERROR){io_exception(env,"java/io/IOException",linux_errno(WSAGetLastError()));return kIosThrown;}
+        if(!block && result==0)return kIosUnavailable;
+        happened=p.revents!=0;
+    }
+    if(!happened)return 0;
+    int error=0;int length=sizeof(error);
+    if(getsockopt(handle,SOL_SOCKET,SO_ERROR,reinterpret_cast<char*>(&error),&length)!=0){socket_error(env,linux_errno(WSAGetLastError()));return JNI_FALSE;}
+    if(error){socket_error(env,linux_errno(error));return JNI_FALSE;}
+    return 1;
+}
+jint SocketChannelImpl_sendOutOfBandData(JNIEnv* env,jclass,jobject fd,jbyte data) {
+    SOCKET handle;auto s=channel_socket(env,fd,handle);if(!s)return kIosThrown;
+    if(s->local){io_exception(env,"java/io/IOException",kEOPNOTSUPP);return kIosThrown;}
+    const char byte=static_cast<char>(data);
+    if(send(handle,&byte,1,MSG_OOB)==1)return 1;
+    return static_cast<jint>(io_result(env,-linux_errno(WSAGetLastError()),false));
+}
+// ServerSocketChannelImpl
+void ServerSocketChannelImpl_initIDs(JNIEnv*,jclass){}
+jint ServerSocketChannelImpl_accept0(JNIEnv* env,jobject,jobject server,jobject accepted_fd,jobjectArray address_out) {
+    SOCKET handle;auto s=channel_socket(env,server,handle);if(!s)return kIosThrown;
+    sockaddr_storage ss{};int length=sizeof(ss);
+    SOCKET accepted=accept(handle,reinterpret_cast<sockaddr*>(&ss),&length);
+    if(accepted==INVALID_SOCKET) {
+        const int error=WSAGetLastError();
+        if(error==WSAEWOULDBLOCK)return kIosUnavailable;
+        if(error==WSAEINTR)return kIosInterrupted;
+        io_exception(env,"java/io/IOException",linux_errno(error));return kIosThrown;
+    }
+    // A new connection blocks, as Linux's accept gives it (Winsock would inherit FIONBIO).
+    u_long off=0;ioctlsocket(accepted,FIONBIO,&off);
+    auto child=std::make_shared<Socket>();child->handle=accepted;child->family=s->family;
+    jint id=0;
+    {std::lock_guard<std::mutex> guard(table_lock);if(table.size()<kMaxSockets){id=next_id++;table.emplace(id,child);}}
+    if(!id){io_exception(env,"java/io/IOException",kEMFILE);return kIosThrown;}  // child's destructor closes the connection
+    auto type=env->GetObjectClass(accepted_fd);auto field=env->GetFieldID(type,"descriptor","I");env->DeleteLocalRef(type);
+    if(!field)return kIosThrown;
+    env->SetIntField(accepted_fd,field,id);
+    auto address=to_socket_address(env,reinterpret_cast<const sockaddr*>(&ss));if(!address)return kIosThrown;
+    env->SetObjectArrayElement(address_out,0,address);env->DeleteLocalRef(address);
+    return 1;
+}
+// DatagramChannelImpl and DatagramDispatcher
+void DatagramChannelImpl_initIDs(JNIEnv*,jclass){}
+void DatagramChannelImpl_disconnect0(JNIEnv* env,jclass,jobject fd,jboolean) {
+    SOCKET handle;auto s=channel_socket(env,fd,handle);if(!s)return;
+    if(s->local){io_exception(env,"java/io/IOException",kEOPNOTSUPP);return;}
+    // Winsock dissolves a datagram socket's association with a connect to the zero address
+    // (Linux: AF_UNSPEC).
+    sockaddr_storage none{};none.ss_family=static_cast<ADDRESS_FAMILY>(s->family);
+    if(connect(handle,reinterpret_cast<const sockaddr*>(&none),s->family==AF_INET6?sizeof(sockaddr_in6):sizeof(sockaddr_in))!=0)
+        socket_error(env,linux_errno(WSAGetLastError()));
+}
+jint DatagramChannelImpl_receive0(JNIEnv* env,jobject channel,jobject fd,jlong address,jint length,jboolean connected) {
+    SOCKET handle;auto s=channel_socket(env,fd,handle);if(!s)return kIosThrown;
+    if(s->local){io_exception(env,"java/io/IOException",kEOPNOTSUPP);return kIosThrown;}
+    sockaddr_storage ss{};int n;
+    for(;;) {
+        int ss_length=sizeof(ss);
+        n=recvfrom(handle,reinterpret_cast<char*>(static_cast<uintptr_t>(address)),length,0,reinterpret_cast<sockaddr*>(&ss),&ss_length);
+        if(n!=SOCKET_ERROR)break;
+        const int error=WSAGetLastError();
+        if(error==WSAEWOULDBLOCK)return kIosUnavailable;
+        if(error==WSAEINTR)return kIosInterrupted;
+        if(error==WSAEMSGSIZE){n=length;break;}  // truncated, as Linux's recvfrom returns the part that fits
+        if(error==WSAECONNRESET) {
+            if(!connected)continue;  // an earlier send's ICMP port unreachable: retried, as Net.c does
+            io_exception(env,"java/net/PortUnreachableException",kECONNREFUSED);return kIosThrown;
+        }
+        return socket_error(env,linux_errno(error));
+    }
+    jint port=0;auto sender=to_inet_address(env,reinterpret_cast<const sockaddr*>(&ss),&port);if(!sender)return kIosThrown;
+    auto type=env->GetObjectClass(channel);
+    auto sender_field=env->GetFieldID(type,"sender","Ljava/net/SocketAddress;");
+    auto address_field=env->GetFieldID(type,"cachedSenderInetAddress","Ljava/net/InetAddress;");
+    auto port_field=env->GetFieldID(type,"cachedSenderPort","I");env->DeleteLocalRef(type);
+    if(!sender_field || !address_field || !port_field)return kIosThrown;
+    auto isa=env->FindClass("java/net/InetSocketAddress");auto constructor=env->GetMethodID(isa,"<init>","(Ljava/net/InetAddress;I)V");
+    jobject socket_address=constructor?env->NewObject(isa,constructor,sender,port):nullptr;env->DeleteLocalRef(isa);
+    if(!socket_address)return kIosThrown;
+    env->SetObjectField(channel,address_field,sender);env->SetIntField(channel,port_field,port);env->SetObjectField(channel,sender_field,socket_address);
+    env->DeleteLocalRef(socket_address);env->DeleteLocalRef(sender);
+    return n;
+}
+jint DatagramChannelImpl_send0(JNIEnv* env,jobject,jboolean,jobject fd,jlong address,jint length,jobject target,jint port) {
+    SOCKET handle;auto s=channel_socket(env,fd,handle);if(!s)return kIosThrown;
+    if(s->local){io_exception(env,"java/io/IOException",kEOPNOTSUPP);return kIosThrown;}
+    sockaddr_storage ss;int ss_length=0;
+    if(!to_sockaddr(env,target,port,s->family,ss,ss_length)){if(!env->ExceptionCheck())socket_error(env,kEAFNOSUPPORT);return kIosThrown;}
+    const int n=sendto(handle,reinterpret_cast<const char*>(static_cast<uintptr_t>(address)),length,0,reinterpret_cast<const sockaddr*>(&ss),ss_length);
+    if(n!=SOCKET_ERROR)return n;
+    const int error=WSAGetLastError();
+    if(error==WSAEWOULDBLOCK)return kIosUnavailable;
+    if(error==WSAEINTR)return kIosInterrupted;
+    if(error==WSAECONNRESET){io_exception(env,"java/net/PortUnreachableException",kECONNREFUSED);return kIosThrown;}
+    return socket_error(env,linux_errno(error));
+}
+jlong datagram_io(JNIEnv* env,jobject fd,jlong address,jint length,bool write,bool vector) {
+    SOCKET handle;auto s=channel_socket(env,fd,handle);if(!s)return kIosThrown;
+    const jlong n=vector?vector_transfer(*s,handle,address,length,write,true)
+                        :transfer(*s,handle,reinterpret_cast<char*>(static_cast<uintptr_t>(address)),length,write,true);
+    if(n==-kECONNREFUSED){io_exception(env,"java/net/PortUnreachableException",kECONNREFUSED);return kIosThrown;}
+    if(n==0 && !write)return 0;  // a datagram of no bytes, not end of stream
+    return io_result(env,n,!write);
+}
+jint DatagramDispatcher_read0(JNIEnv* env,jclass,jobject fd,jlong address,jint length){return static_cast<jint>(datagram_io(env,fd,address,length,false,false));}
+jlong DatagramDispatcher_readv0(JNIEnv* env,jclass,jobject fd,jlong address,jint length){return datagram_io(env,fd,address,length,false,true);}
+jint DatagramDispatcher_write0(JNIEnv* env,jclass,jobject fd,jlong address,jint length){return static_cast<jint>(datagram_io(env,fd,address,length,true,false));}
+jlong DatagramDispatcher_writev0(JNIEnv* env,jclass,jobject fd,jlong address,jint length){return datagram_io(env,fd,address,length,true,true);}
+
 JNINativeMethod linux_methods[]={
     MAKE_JNI_NATIVE_METHOD("socket","(III)Ljava/io/FileDescriptor;",Linux_socket),
     MAKE_JNI_NATIVE_METHOD("connect","(Ljava/io/FileDescriptor;Ljava/net/InetAddress;I)V",Linux_connect),
@@ -794,6 +1201,31 @@ bool AndroDosSocketOwner(jint id,jlong* owner) {
     auto it=owners.find(id);*owner=it==owners.end()?0:it->second;return true;
 }
 
+// FileDispatcherImpl's I/O natives (owned_files.cpp) on a number that is not an owned file:
+// a socket or pipe end of this table. Returns bytes, 0 at end of stream, -errno; -EBADF when
+// the number is not one of this table's.
+long long AndroDosSocketTransfer(jint id,char* data,int count,bool write) {
+    auto s=find(id);SOCKET handle=s?s->handle.load():INVALID_SOCKET;
+    if(!s || (handle==INVALID_SOCKET && !s->local))return -kEBADF;
+    return transfer(*s,handle,data,count,write);
+}
+long long AndroDosSocketTransferVector(jint id,jlong address,jint count,bool write) {
+    auto s=find(id);SOCKET handle=s?s->handle.load():INVALID_SOCKET;
+    if(!s || (handle==INVALID_SOCKET && !s->local))return -kEBADF;
+    return vector_transfer(*s,handle,address,count,write,false);
+}
+// FileDispatcherImpl.preClose0 for a socket number: the number then names a closed stream end
+// (as the original dup2s /dev/null over it) until close0, and the socket closes, so threads
+// blocked on it return. False when the number is not a socket.
+bool AndroDosSocketPreClose(jint id) {
+    auto marker=std::make_shared<Socket>();marker->family=AF_UNIX;marker->local=std::make_shared<Local>();
+    marker->local->closed[1]=true;marker->local->write_shut[0]=true;
+    std::shared_ptr<Socket> replaced;
+    {std::lock_guard<std::mutex> guard(table_lock);auto it=table.find(id);if(it==table.end())return false;replaced=it->second;it->second=marker;}
+    release_unreferenced(replaced);
+    return true;
+}
+
 void AndroDosRegisterOwnedSockets(JNIEnv* env) {
     WSADATA data{};WSAStartup(MAKEWORD(2,2),&data);
     jniRegisterNativeMethods(env,"libcore/io/Linux",linux_methods,NELEM(linux_methods));
@@ -803,4 +1235,55 @@ void AndroDosRegisterOwnedSockets(JNIEnv* env) {
     jniRegisterNativeMethods(env,"java/net/SocketOutputStream",output,NELEM(output));
     JNINativeMethod descriptor[]={MAKE_JNI_NATIVE_METHOD("isSocket","(I)Z",FileDescriptor_isSocket)};
     jniRegisterNativeMethods(env,"java/io/FileDescriptor",descriptor,NELEM(descriptor));
+    JNINativeMethod io[]={MAKE_JNI_NATIVE_METHOD("makePipe","(Z)J",IOUtil_makePipe),MAKE_JNI_NATIVE_METHOD("drain","(I)Z",IOUtil_drain),
+        MAKE_JNI_NATIVE_METHOD("configureBlocking","(Ljava/io/FileDescriptor;Z)V",IOUtil_configureBlocking)};
+    jniRegisterNativeMethods(env,"sun/nio/ch/IOUtil",io,NELEM(io));
+    JNINativeMethod poll[]={MAKE_JNI_NATIVE_METHOD("poll0","(JIJ)I",PollArrayWrapper_poll0),MAKE_JNI_NATIVE_METHOD("interrupt","(I)V",PollArrayWrapper_interrupt)};
+    jniRegisterNativeMethods(env,"sun/nio/ch/PollArrayWrapper",poll,NELEM(poll));
+    JNINativeMethod net[]={
+        MAKE_JNI_NATIVE_METHOD("isIPv6Available0","()Z",Net_isIPv6Available0),
+        MAKE_JNI_NATIVE_METHOD("isExclusiveBindAvailable","()I",Net_isExclusiveBindAvailable),
+        MAKE_JNI_NATIVE_METHOD("canIPv6SocketJoinIPv4Group0","()Z",Net_canIPv6SocketJoinIPv4Group0),
+        MAKE_JNI_NATIVE_METHOD("canJoin6WithIPv4Group0","()Z",Net_canJoin6WithIPv4Group0),
+        MAKE_JNI_NATIVE_METHOD("socket0","(ZZZZ)I",Net_socket0),
+        MAKE_JNI_NATIVE_METHOD("bind0","(Ljava/io/FileDescriptor;ZZLjava/net/InetAddress;I)V",Net_bind0),
+        MAKE_JNI_NATIVE_METHOD("listen","(Ljava/io/FileDescriptor;I)V",Net_listen),
+        MAKE_JNI_NATIVE_METHOD("connect0","(ZLjava/io/FileDescriptor;Ljava/net/InetAddress;I)I",Net_connect0),
+        MAKE_JNI_NATIVE_METHOD("shutdown","(Ljava/io/FileDescriptor;I)V",Net_shutdown),
+        MAKE_JNI_NATIVE_METHOD("localPort","(Ljava/io/FileDescriptor;)I",Net_localPort),
+        MAKE_JNI_NATIVE_METHOD("localInetAddress","(Ljava/io/FileDescriptor;)Ljava/net/InetAddress;",Net_localInetAddress),
+        MAKE_JNI_NATIVE_METHOD("getIntOption0","(Ljava/io/FileDescriptor;ZII)I",Net_getIntOption0),
+        MAKE_JNI_NATIVE_METHOD("setIntOption0","(Ljava/io/FileDescriptor;ZIIIZ)V",Net_setIntOption0),
+        MAKE_JNI_NATIVE_METHOD("joinOrDrop4","(ZLjava/io/FileDescriptor;III)I",Net_joinOrDrop4),
+        MAKE_JNI_NATIVE_METHOD("blockOrUnblock4","(ZLjava/io/FileDescriptor;III)I",Net_blockOrUnblock4),
+        MAKE_JNI_NATIVE_METHOD("joinOrDrop6","(ZLjava/io/FileDescriptor;[BI[B)I",Net_joinOrDrop6),
+        MAKE_JNI_NATIVE_METHOD("blockOrUnblock6","(ZLjava/io/FileDescriptor;[BI[B)I",Net_blockOrUnblock6),
+        MAKE_JNI_NATIVE_METHOD("setInterface4","(Ljava/io/FileDescriptor;I)V",Net_setInterface4),
+        MAKE_JNI_NATIVE_METHOD("getInterface4","(Ljava/io/FileDescriptor;)I",Net_getInterface4),
+        MAKE_JNI_NATIVE_METHOD("setInterface6","(Ljava/io/FileDescriptor;I)V",Net_setInterface6),
+        MAKE_JNI_NATIVE_METHOD("getInterface6","(Ljava/io/FileDescriptor;)I",Net_getInterface6),
+        MAKE_JNI_NATIVE_METHOD("poll","(Ljava/io/FileDescriptor;IJ)I",Net_poll),
+        MAKE_JNI_NATIVE_METHOD("pollinValue","()S",Net_pollinValue),
+        MAKE_JNI_NATIVE_METHOD("polloutValue","()S",Net_polloutValue),
+        MAKE_JNI_NATIVE_METHOD("pollhupValue","()S",Net_pollhupValue),
+        MAKE_JNI_NATIVE_METHOD("pollerrValue","()S",Net_pollerrValue),
+        MAKE_JNI_NATIVE_METHOD("pollnvalValue","()S",Net_pollnvalValue),
+        MAKE_JNI_NATIVE_METHOD("pollconnValue","()S",Net_pollconnValue)};
+    jniRegisterNativeMethods(env,"sun/nio/ch/Net",net,NELEM(net));
+    JNINativeMethod channel[]={MAKE_JNI_NATIVE_METHOD("checkConnect","(Ljava/io/FileDescriptor;ZZ)I",SocketChannelImpl_checkConnect),
+        MAKE_JNI_NATIVE_METHOD("sendOutOfBandData","(Ljava/io/FileDescriptor;B)I",SocketChannelImpl_sendOutOfBandData)};
+    jniRegisterNativeMethods(env,"sun/nio/ch/SocketChannelImpl",channel,NELEM(channel));
+    JNINativeMethod server[]={MAKE_JNI_NATIVE_METHOD("initIDs","()V",ServerSocketChannelImpl_initIDs),
+        MAKE_JNI_NATIVE_METHOD("accept0","(Ljava/io/FileDescriptor;Ljava/io/FileDescriptor;[Ljava/net/InetSocketAddress;)I",ServerSocketChannelImpl_accept0)};
+    jniRegisterNativeMethods(env,"sun/nio/ch/ServerSocketChannelImpl",server,NELEM(server));
+    JNINativeMethod datagram[]={MAKE_JNI_NATIVE_METHOD("initIDs","()V",DatagramChannelImpl_initIDs),
+        MAKE_JNI_NATIVE_METHOD("disconnect0","(Ljava/io/FileDescriptor;Z)V",DatagramChannelImpl_disconnect0),
+        MAKE_JNI_NATIVE_METHOD("receive0","(Ljava/io/FileDescriptor;JIZ)I",DatagramChannelImpl_receive0),
+        MAKE_JNI_NATIVE_METHOD("send0","(ZLjava/io/FileDescriptor;JILjava/net/InetAddress;I)I",DatagramChannelImpl_send0)};
+    jniRegisterNativeMethods(env,"sun/nio/ch/DatagramChannelImpl",datagram,NELEM(datagram));
+    JNINativeMethod dispatcher[]={MAKE_JNI_NATIVE_METHOD("read0","(Ljava/io/FileDescriptor;JI)I",DatagramDispatcher_read0),
+        MAKE_JNI_NATIVE_METHOD("readv0","(Ljava/io/FileDescriptor;JI)J",DatagramDispatcher_readv0),
+        MAKE_JNI_NATIVE_METHOD("write0","(Ljava/io/FileDescriptor;JI)I",DatagramDispatcher_write0),
+        MAKE_JNI_NATIVE_METHOD("writev0","(Ljava/io/FileDescriptor;JI)J",DatagramDispatcher_writev0)};
+    jniRegisterNativeMethods(env,"sun/nio/ch/DatagramDispatcher",dispatcher,NELEM(dispatcher));
 }
