@@ -362,6 +362,7 @@ public final class HostActivityLauncher {
             HostServiceManager.register(HostThermalService.SERVICE, new HostThermalService().asBinder());
             HostServiceManager.register(HostLauncherApps.SERVICE, new HostLauncherApps(app.packageName).asBinder());
             HostServiceManager.register(HostBatteryStats.SERVICE, new HostBatteryStats().asBinder());
+            HostServiceManager.register(HostAccountManager.SERVICE, new HostAccountManager().asBinder());
             // With a non-null ConnectivityManager the Framework's proxy lookup loads
             // framework-connectivity-jni (NetworkUtils): the original JNI, built by
             // scripts/connectivity-windows-build.py (matrix run 49169219781 had no
