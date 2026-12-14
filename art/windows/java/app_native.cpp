@@ -1020,9 +1020,11 @@ enum class LibcMode {undecided,subset,original};
 LibcMode libc_mode=LibcMode::undecided;
 bool original_mode(){return libc_mode==LibcMode::original;}
 // The libraries the original mode loads from /system/lib64 (built from AOSP source and pinned
-// by the engine; ld-android.so is the AndroDos glue). liblog.so stays the subset's.
+// by the engine; ld-android.so is the AndroDos glue). liblog.so stays the subset's. libstdc++.so
+// is bionic's own small C++ runtime (operator new/delete, the static-local guards), which
+// libraries built for the NDK's "system" STL link (libGDX's libgdx.so).
 bool original_system_library(const std::string& name) {
-    for(const char* known:{"libc.so","libdl.so","ld-android.so","libm.so","libz.so"})if(name==known)return true;
+    for(const char* known:{"libc.so","libdl.so","ld-android.so","libm.so","libz.so","libstdc++.so"})if(name==known)return true;
     return false;
 }
 bool system_path(const std::string& name,std::wstring& path) {

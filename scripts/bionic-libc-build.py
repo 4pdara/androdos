@@ -1,4 +1,4 @@
-"""Build the original bionic libc.so and libdl.so for x86_64 Android from pinned AOSP source.
+"""Build the original bionic libc.so, libdl.so and libstdc++.so for x86_64 Android from pinned AOSP source.
 
 A4 (art/windows/NDK-HOST.md, "Original libc.so"): the sources (bionic/libc,
 bionic/libdl, bionic/linker's ld_android.cpp, external/scudo, gwp_asan,
@@ -54,7 +54,8 @@ GOOGLE={'libc.so':{'dt_needed':['ld-android.so','libdl.so'],'exported_symbols':1
                    'imports':['__loader_add_thread_local_dtor','__loader_android_get_exported_namespace','__loader_remove_thread_local_dtor',
                               '__loader_shared_globals','__scudo_default_options','android_dlopen_ext','android_get_application_target_sdk_version',
                               'dl_iterate_phdr','dladdr','dlclose','dlerror','dlopen','dlsym']},
-        'libdl.so':{'dt_needed':['ld-android.so'],'exported_symbols':14}}
+        'libdl.so':{'dt_needed':['ld-android.so'],'exported_symbols':14},
+        'libstdc++.so':{'dt_needed':['libc.so'],'exported_symbols':13}}
 # Modules that are prebuilts of the platform clang (prebuilts/clang/host/linux-x86/Android.bp), outside
 # the pinned source tree: the NDK's build of the same component stands in (report.json substitutions).
 PREBUILT_SUBSTITUTES={'libunwind-exported':'the NDK\'s LLVM libunwind.a for x86_64 Android (default visibility, as libunwind-exported)'}
@@ -129,7 +130,7 @@ def parse_blueprint(text,release_flags,selects):
     return variables,modules
 merge=build.merge
 # Module types that only describe stubs, headers for the NDK, tests or packaging.
-IGNORED_KINDS={'ndk_library','ndk_headers','license','package','cc_test','cc_test_host','cc_benchmark','cc_fuzz','cc_genrule','cc_object',
+IGNORED_KINDS={'ndk_library','ndk_headers','license','package','cc_test','cc_test_host','cc_benchmark','cc_fuzz','cc_genrule',
                'cc_library_host_static','cc_binary','cc_binary_host','rust_test','rust_test_host','rust_bindgen','rust_ffi',
                'cc_rustlibs_for_make','cc_prebuilt_library_static','llvm_prebuilt_library_static','sh_binary_host','python_binary_host',
                'cc_defaults_host','java_library','prebuilt_etc','rust_fuzz','rust_benchmark','cc_library_host_shared','rust_library_rlib',
@@ -387,14 +388,16 @@ def rust_build(tree,lock,work,report):
     return lib['file']
 
 # ---------------------------------------------------------------- link and inspect
-def link_shared(builder,name,soname,objects,whole_archives,static_archives,shared_libs,version_script,pack,out,extra_ldflags=()):
+def link_shared(builder,name,soname,objects,whole_archives,static_archives,shared_libs,version_script,pack,out,extra_ldflags=(),crt=None):
+    """crt: (crtbegin_so objects, crtend_so objects) for a library Soong links with its CRT objects
+    (cc/linker.go: crtbegin first, crtend last); libc, libdl and ld-android are nocrt."""
     tc=builder.tc;f=builder.flags;lib=builder.work/(name+'.unstripped')
     argv=[tc['clang'],tc['target'],'-nostdlib']+f.ldflags+['-Wl,--gc-sections','-shared','-Wl,-soname,'+soname,'-Wl,--no-undefined',
           '-Wl,--pack-dyn-relocs='+('android+relr' if pack else 'none'),'-Wl,--exclude-libs,'+tc['builtins'].name]+list(extra_ldflags)
     if version_script:argv.append('-Wl,--version-script,'+str(version_script))
-    argv+=objects
+    argv+=(list(crt[0]) if crt else [])+objects
     if whole_archives:argv+=['-Wl,--whole-archive']+whole_archives+['-Wl,--no-whole-archive']
-    argv+=static_archives+[tc['builtins']]+shared_libs+['-o',lib]
+    argv+=static_archives+[tc['builtins']]+shared_libs+(list(crt[1]) if crt else [])+['-o',lib]
     run(argv,log=builder.work/(name+'.link.log'));return lib,[str(v) for v in argv]
 
 GLUE=ROOT/'art/windows/bionic/androdos_ld.cpp'
@@ -491,7 +494,21 @@ def main():
         # 4. libc.so.
         vs=builder.genrule(lp['version_script'].lstrip(':'))
         libc_lib,libc_cmd=link_shared(builder,'libc.so','libc.so',objects,[rust_lib,tc['unwind']],[dl_android],[ld_lib,dl_lib],vs,False,out)
-        report['link_commands']={'libc.so':libc_cmd,'libdl.so':dl_cmd,'ld-android.so (AOSP link stub, not shipped)':ld_cmd}
+        # 4b. libstdc++.so: bionic's own small C++ runtime (operator new/delete, the static-local
+        # guards, __cxa_pure_virtual; bionic/libc/Android.bp "libstdc++"), which NDK libraries built
+        # for the "system" STL link (libGDX's libgdx.so). Linked as Soong links a cc_library with the
+        # default CRT objects against the libc.so above (its system_shared_libs), with its static
+        # libasync_safe and its x86_64 version script.
+        sp=builder.closure('libstdc++','shared');spp=sp[0]['properties']
+        require(len(sp)==1 and spp.get('static_libs')==['libasync_safe'] and spp.get('stl')=='none' and spp.get('system_shared_libs')==['libc']
+                and not spp.get('nocrt') and not spp.get('shared_libs'),'Unexpected libstdc++ module: %r'%{k:spp.get(k) for k in ('static_libs','stl','system_shared_libs','nocrt','shared_libs')})
+        require([tree.kind(n) for n in ('crtbegin_so','crtbrand','crtend_so')]==['cc_object']*3,'Unexpected CRT object modules')
+        safe=builder.archive('libasync_safe',builder.compile(builder.closure('libasync_safe','static')))
+        crt_begin=builder.compile([tree.resolve('crtbegin_so','shared')])+builder.compile([tree.resolve('crtbrand','shared')])
+        crt_end=builder.compile([tree.resolve('crtend_so','shared')])
+        sp_vs=builder.genrule(spp['version_script'].lstrip(':'))
+        std_lib,std_cmd=link_shared(builder,'libstdc++.so','libstdc++.so',builder.compile(sp),[],[safe],[libc_lib],sp_vs,spp.get('pack_relocations',True) is not False,out,crt=(crt_begin,crt_end))
+        report['link_commands']={'libc.so':libc_cmd,'libdl.so':dl_cmd,'libstdc++.so':std_cmd,'ld-android.so (AOSP link stub, not shipped)':ld_cmd}
         report['loader_glue']=build_glue(builder,out)
         report['substitutions']={'compiler':'NDK clang (pinned revision) for the platform clang',
                                  'libunwind-exported':{'source':str(tc['unwind_source'].relative_to(tc['ndk'])),'sha256':sha(tc['unwind_source']),'made_default_visibility':tc['unwind_made_default'],
@@ -500,7 +517,7 @@ def main():
 
         # 5. Strip as Soong does for keep_symbols (libc) and for the others (strip all); inspect.
         results={}
-        for name,lib,keep in (('libc.so',libc_lib,True),('libdl.so',dl_lib,False)):
+        for name,lib,keep in (('libc.so',libc_lib,True),('libdl.so',dl_lib,False),('libstdc++.so',std_lib,False)):
             final=out/name;run([tc['strip'],'--strip-debug' if keep else '--strip-all','-o',final,lib])
             d=build.inspect_library(final,tc['readelf'],out);(out/('readelf-%s.txt'%name)).write_text((out/'readelf.txt').read_text());(out/'readelf.txt').unlink()
             results[name]=d
