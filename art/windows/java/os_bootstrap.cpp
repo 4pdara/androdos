@@ -47,7 +47,7 @@ jlong epoch(FILETIME time) {
     ULARGE_INTEGER ticks{};ticks.LowPart=time.dwLowDateTime;ticks.HighPart=time.dwHighDateTime;
     return static_cast<jlong>(ticks.QuadPart/10000000ULL)-11644473600LL;
 }
-jobject file_metadata(JNIEnv* env,HANDLE handle) {
+jobject file_metadata(JNIEnv* env,HANDLE handle,bool link=false) {
     BY_HANDLE_FILE_INFORMATION info{};FILE_BASIC_INFO basic{};FILE_STANDARD_INFO standard{};
     FILE_STORAGE_INFO storage{};
     if(!GetFileInformationByHandle(handle,&info) ||
@@ -64,7 +64,7 @@ jobject file_metadata(JNIEnv* env,HANDLE handle) {
     auto constructor=env->GetMethodID(type,"<init>","(JJIJIIJJJJJJJ)V");if(!constructor)return nullptr;
     const bool directory=(info.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)!=0;
     // POSIX mode is a projection; Windows ACL checks remain authoritative.
-    jint mode=(directory?kS_IFDIR:kS_IFREG)|kS_IRUSR|kS_IRGRP|kS_IROTH;
+    jint mode=(link?kS_IFLNK:directory?kS_IFDIR:kS_IFREG)|kS_IRUSR|kS_IRGRP|kS_IROTH;
     if(directory)mode|=kS_IXUSR|kS_IXGRP|kS_IXOTH;
     if(!(info.dwFileAttributes&FILE_ATTRIBUTE_READONLY))mode|=kS_IWUSR;
     ULARGE_INTEGER inode{};inode.HighPart=info.nFileIndexHigh;inode.LowPart=info.nFileIndexLow;
@@ -87,6 +87,22 @@ jobject Linux_stat(JNIEnv* env,jobject,jstring name) {
     return file_metadata(env,file.handle);
 }
 
+// lstat: stat of the name itself. A Windows symbolic link (a reparse point
+// with the symlink tag) is reported as a link; anything else as stat reports
+// it (guest mounts hold no links of their own). Termux called it at start
+// (matrix run 49181225572).
+jobject Linux_lstat(JNIEnv* env,jobject,jstring name) {
+    std::wstring path;if(!adr_java::path(env,name,path))return nullptr;
+    const auto path_error=adr_java::absolute_path(path);
+    if(path_error){adr_java::errno_exception(env,"lstat",adr_java::error(path_error));return nullptr;}
+    adr_java::File file;file.handle=CreateFileW(path.c_str(),FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS|FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
+    if(file.handle==INVALID_HANDLE_VALUE){adr_java::errno_exception(env,"lstat",adr_java::error(GetLastError()));return nullptr;}
+    FILE_ATTRIBUTE_TAG_INFO tag{};
+    const bool link=GetFileInformationByHandleEx(file.handle,FileAttributeTagInfo,&tag,sizeof(tag)) &&
+        (tag.FileAttributes&FILE_ATTRIBUTE_REPARSE_POINT) && tag.ReparseTag==IO_REPARSE_TAG_SYMLINK;
+    return file_metadata(env,file.handle,link);
+}
 // statvfs over the admitted handle of the path, as stat does: sizes of the
 // file system that holds it (NtQueryVolumeInformationFile with
 // FileFsFullSizeInformation needs no volume-wide rights), the block size is
@@ -323,6 +339,7 @@ JNINativeMethod methods[]={
     NATIVE_METHOD(Linux,writeBytes,"(Ljava/io/FileDescriptor;Ljava/lang/Object;II)I"),
     NATIVE_METHOD(Linux,sysconf,"(I)J"),
     NATIVE_METHOD(Linux,stat,"(Ljava/lang/String;)Landroid/system/StructStat;"),
+    NATIVE_METHOD(Linux,lstat,"(Ljava/lang/String;)Landroid/system/StructStat;"),
     NATIVE_METHOD(Linux,statvfs,"(Ljava/lang/String;)Landroid/system/StructStatVfs;"),
     NATIVE_METHOD(Linux,access,"(Ljava/lang/String;I)Z"),
     NATIVE_METHOD(Linux,mkdir,"(Ljava/lang/String;I)V"),
