@@ -15,6 +15,7 @@
 #include <set>
 #include <exception>
 #include <cstring>
+#include <cwctype>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -1339,10 +1340,54 @@ int art_compiled_test(const std::wstring& runtime_input, const std::wstring& com
 // its own data directory DATA_ROOT/APP_ID/first, which survives the app's
 // exit, later runs and Windows restarts. The runtime is staged read-only for
 // the run and removed after it; the data directory and the profile stay.
+// The APKs of one run-app install (art/framework/SPLIT-APK.md): the source
+// file and the name it gets in /data/app/<id>/. An APK file is base.apk;
+// a folder gives every *.apk in it under its own name (as a phone stores an
+// app installed from Google Play: base.apk, split_config.x86_64.apk, ...),
+// and each --split file its own name. Names are plain (letters, digits,
+// '.', '_', '-'), unique and end in ".apk", as the original parser lists
+// them; which APK is the base and whether the set belongs together is
+// decided in the app process by the original PackageManager code.
+#if !defined(ANDRODOS_ARM64)
+static std::vector<std::pair<fs::path, std::wstring>> app_apks(const std::wstring& apk_input, const std::vector<std::wstring>& splits) {
+    std::vector<std::pair<fs::path, std::wstring>> apks;
+    const auto apk = fs::absolute(apk_input);
+    if (fs::is_directory(apk)) {
+        if (!splits.empty()) throw ElfError("Give split APKs in the folder or with --split, not both");
+        for (const auto& entry : fs::directory_iterator(apk)) {
+            const auto name = entry.path().filename().wstring();
+            if (name.size() > 4 && name.compare(name.size() - 4, 4, L".apk") == 0 && !entry.is_directory())
+                apks.emplace_back(entry.path(), name);
+        }
+        if (apks.empty()) throw ElfError("The folder holds no APK");
+    } else {
+        apks.emplace_back(apk, L"base.apk");
+        for (const auto& split : splits) apks.emplace_back(fs::absolute(split), fs::path(split).filename().wstring());
+    }
+    if (apks.size() > 64) throw ElfError("Too many split APKs (at most 63)");
+    std::set<std::wstring> seen;
+    for (const auto& item : apks) {
+        const auto& name = item.second;
+        const bool plain = name.size() > 4 && name.size() <= 120 && name.front() != L'.' && name.compare(name.size() - 4, 4, L".apk") == 0 &&
+            std::all_of(name.begin(), name.end(), [](wchar_t c) {
+                return (c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z') || (c >= L'0' && c <= L'9') || c == L'.' || c == L'_' || c == L'-'; });
+        if (!plain) throw ElfError("Unusable APK file name: " + narrow(name));
+        std::wstring folded(name);
+        std::transform(folded.begin(), folded.end(), folded.begin(), [](wchar_t c) { return static_cast<wchar_t>(std::towlower(c)); });
+        if (!seen.insert(folded).second) throw ElfError("Two APKs named " + narrow(name));
+    }
+    std::sort(apks.begin(), apks.end(), [](const auto& a, const auto& b) {
+        return (a.second == L"base.apk") != (b.second == L"base.apk") ? a.second == L"base.apk" : a.second < b.second; });
+    return apks;
+}
+#endif
+
 int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, const std::wstring& framework_input,
-            const std::string& framework_sha256, const std::wstring& data_root_input, const std::wstring& app_id, bool internet) {
+            const std::string& framework_sha256, const std::wstring& data_root_input, const std::wstring& app_id, bool internet,
+            const std::vector<std::wstring>& splits) {
 #if defined(ANDRODOS_ARM64)
     (void)runtime_input; (void)apk_input; (void)framework_input; (void)framework_sha256; (void)data_root_input; (void)app_id; (void)internet;
+    (void)splits;
     throw ElfError("The product run requires Windows x64");
 #else
     // The app id names the profile and the data directory: a package-like
@@ -1355,6 +1400,7 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
             [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); }))
         throw ElfError("Expected the SHA256 of the audited Framework");
     const auto source = fs::absolute(runtime_input), data_root = fs::absolute(data_root_input);
+    const auto apks = app_apks(apk_input, splits);
     fs::create_directories(data_root);
     Profile profile(Profile::Persistent{}, app_id);
     profile.internet = internet;
@@ -1391,16 +1437,21 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
     struct RuntimeCopy { fs::path path; ~RuntimeCopy() { std::error_code error; fs::remove_all(path, error); } } copy{runtime};
     stage_art_runtime(source, runtime, user, sid, framework_input, framework_sha256);
     const bool boot_image = stage_boot_image(source, runtime, user, sid, framework_sha256);
+    // The app's class path APK: base.apk (with no base.apk, the first APK:
+    // the original PackageManager refuses such a set before any app code runs).
     const auto apk = runtime / L"app.apk";
-    stage_palette_component(apk_input, apk, "app APK", 512 * 1024 * 1024);
+    stage_palette_component(apks.front().first, apk, "app APK", 512 * 1024 * 1024);
     set_acl(apk, user, {sid}, false, false);
     // The same file at the app's guest APK path: a hard link (no second copy),
-    // or a read-only copy where the volume has no hard links.
-    const auto base = installed / app_id / L"base.apk";
-    if (!CreateHardLinkW(base.c_str(), apk.c_str(), nullptr)) {
-        stage_palette_component(apk_input, base, "app APK", 512 * 1024 * 1024);
-        set_acl(base, user, {sid}, false, false);
+    // or a read-only copy where the volume has no hard links. Split APKs
+    // beside it, read-only (/data/app/<id>/split_*.apk).
+    for (size_t i = 0; i < apks.size(); ++i) {
+        const auto placed = installed / app_id / apks[i].second;
+        if (i == 0 && CreateHardLinkW(placed.c_str(), apk.c_str(), nullptr)) continue;
+        stage_palette_component(apks[i].first, placed, i == 0 ? "app APK" : "split APK", 512 * 1024 * 1024);
+        set_acl(placed, user, {sid}, false, false);
     }
+    if (apks.size() > 1) std::cerr << "ANDRODOS_APP_APKS=" << apks.size() << "\n";
     // An isolation control: a file of the user's next to the app's data.
     const auto host = root / L"host-canary.txt";
     { std::ofstream file(host); file << "AndroDos host canary"; }
@@ -1425,6 +1476,7 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
         << ",\"threads_left\":" << f.threads_left
         << ",\"renderer_threads\":" << f.renderer_threads
         << ",\"internet_capability\":" << (internet ? "true" : "false")
+        << ",\"apks\":" << apks.size()
         << ",\"webview\":" << last_webview
         << ",\"boot_image\":" << (boot_image ? "true" : "false")
         << ",\"peak_memory_bytes\":" << last_usage.peak_memory << ",\"peak_working_set_bytes\":" << last_usage.peak_working_set

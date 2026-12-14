@@ -651,8 +651,8 @@ facts for the copy on his phone):
   path), location from GPS through Play services' fused location, sign-in
   with a Google account, push through FCM, Android Auto, speech for voice
   commands.
-- What AndroDos needs: the x86_64 split (or translation), split APK install,
-  GLES through ANGLE, a location provider fed from Windows location, network,
+- What AndroDos needs: the x86_64 split (or translation), split APK install
+  (available since 14 December 2026, see below), GLES through ANGLE, a location provider fed from Windows location, network,
   TextToSpeech, audio focus; Play services for sign-in, fused location and
   push (licensed only to Google-certified devices: a Google decision).
 - Integrity: no public report of Waze requiring Play Integrity device
@@ -687,12 +687,14 @@ From the owner test bundle, under Windows PowerShell 5.1:
 
     powershell -ExecutionPolicy Bypass -File .\owner-run-apk.ps1 -Apk C:\path\base.apk
     powershell -ExecutionPolicy Bypass -File .\owner-run-apk.ps1 -Apk C:\path\folder-with-base-and-splits
+    powershell -ExecutionPolicy Bypass -File .\owner-run-apk.ps1 -Apk C:\path\base.apk C:\path\split_config.x86_64.apk ...
 
 It reads the package and version from the binary manifest, lists the native
 ABIs (of `base.apk` and every split), the Google parts the manifest names and
 the dex markers above (FCM, location, Maps, sign-in, SafetyNet, Play
-Integrity, key attestation, root and emulator strings), runs `base.apk` with
-run-app in its own AppContainer (no network unless `-Internet`), and writes
+Integrity, key attestation, root and emulator strings), runs the app with
+run-app in its own AppContainer (no network unless `-Internet`): `base.apk`,
+or `base.apk` with its split APKs installed together (below), and writes
 `owner-apk-report.json`: the engine's proof, window and first frame times,
 exception class names and code frames only (no message text: it can hold the
 owner's data), services the app asked for that the host does not publish,
@@ -700,6 +702,27 @@ unimplemented system calls and native functions. It opens no network
 connection and uploads nothing; the engine's full logs stay beside it. CI runs
 it from the bundle on the pinned Markor APK, as the owner would, and checks
 the report and that it holds no user name, computer name or path.
+
+### Split APK install (merged at 7ec0839)
+
+An app installed from Google Play is stored on the phone as `base.apk` plus
+split APKs (density, language, ABI and feature splits). Since 14 December
+2026 run-app installs such a set from a folder, or `base.apk` with `--split`
+files, the way PackageManager does (art/framework/SPLIT-APK.md): the
+original parsers check one package and versionCode, matching verified
+signatures, unique split names and the splits the base requires; the splits'
+resources (density and language), code (feature splits) and native
+libraries (the ABI split) are the app's, and `ApplicationInfo.splitNames`,
+`splitSourceDirs` and `splitPublicSourceDirs` are set. A set PackageManager
+refuses is refused with its status and message, before any app code runs.
+`owner-run-apk.ps1` passes the folder or the split files and reports the
+splits installed (`installed_splits`) or the refusal (`install_refused`).
+Evidence: the split APK gate (`windows-split-apk-results`, both hosts) and
+the owner script on the split fixture (`owner-scripts`); run ids in
+art/framework/SPLIT-APK.md and
+[validation](validation/windows-split-apk-2026-12-14.json). For Waze and the
+bank apps this removes the split install blocker; an x86_64 split (or
+binary translation) and Play services remain.
 
 ## Earlier notes (3 December 2026)
 

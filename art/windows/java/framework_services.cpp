@@ -296,6 +296,24 @@ JNINativeMethod classloader_methods[]={
         "(Ljava/lang/ClassLoader;ILjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
         classloader_namespace)
 };
+// android.os.incremental.IncrementalManager, as on a device whose files are
+// not on IncFS (frameworks/base core/jni android_os_incremental: the incfs
+// queries fail, so no path or fd is incremental and no file has a v4
+// signature). Windows has no IncFS. ApkSignatureVerifier asks for an APK's
+// v4 signature first and, finding none, verifies its v3/v2 signing block
+// (art/framework/SPLIT-APK.md: split APK sets are verified).
+jboolean incremental_enabled(JNIEnv*,jclass){return JNI_FALSE;}
+jboolean incremental_v2(JNIEnv*,jclass){return JNI_FALSE;}
+jboolean incremental_path(JNIEnv*,jclass,jstring){return JNI_FALSE;}
+jboolean incremental_fd(JNIEnv*,jclass,jint){return JNI_FALSE;}
+jbyteArray incremental_signature(JNIEnv*,jclass,jstring){return nullptr;}
+JNINativeMethod incremental_methods[]={
+    MAKE_JNI_NATIVE_METHOD("nativeIsEnabled","()Z",incremental_enabled),
+    MAKE_JNI_NATIVE_METHOD("nativeIsV2Available","()Z",incremental_v2),
+    MAKE_JNI_NATIVE_METHOD("nativeIsIncrementalPath","(Ljava/lang/String;)Z",incremental_path),
+    MAKE_JNI_NATIVE_METHOD("nativeIsIncrementalFd","(I)Z",incremental_fd),
+    MAKE_JNI_NATIVE_METHOD("nativeUnsafeGetFileSignature","(Ljava/lang/String;)[B",incremental_signature)
+};
 template<size_t N>bool bind(JNIEnv* env,const char* name,const JNINativeMethod (&methods)[N]) {
     auto type=env->FindClass(name);if(!type)return false;
     const bool okay=env->RegisterNatives(type,methods,N)==JNI_OK;
@@ -323,6 +341,7 @@ bool AndroDosRegisterFrameworkServices(JNIEnv* env) {
            bind(env,"android/util/EventLog",event_methods) &&
            bind(env,"android/os/Process",process_methods) &&
            bind(env,"com/android/internal/os/ClassLoaderFactory",classloader_methods) &&
+           bind(env,"android/os/incremental/IncrementalManager",incremental_methods) &&
            AndroDosRegisterFrameworkTrace(env) &&
            AndroDosRegisterFrameworkSharedMemory(env) &&
            AndroDosRegisterFrameworkDisplay(env) &&

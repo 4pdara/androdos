@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">AndroDos split fixture</string>
+  <!-- The base's default; the language split (config.iw) holds the Hebrew. -->
+  <string name="split_greeting">Hello from the base APK</string>
+</resources>

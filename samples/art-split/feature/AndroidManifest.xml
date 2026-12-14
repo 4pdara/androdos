@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A feature split with code (a dynamic feature module installed with the app). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.androdos.splitfixture"
+    split="feature" android:isFeatureSplit="true" android:versionCode="@VERSION_CODE@">
+  <application android:hasCode="true" />
+</manifest>

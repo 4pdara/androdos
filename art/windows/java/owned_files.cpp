@@ -431,6 +431,67 @@ jint channel_unmap(JNIEnv* env,jclass,jlong address,jlong length) {
     if(error){channel_error(env,"unmap view",error);return -1;}
     return 0;
 }
+// libcore.io.Linux.mmap and munmap (Os.mmap) for owned regular files, read
+// only: a file view at a page-aligned offset, as the original verifier of
+// APK signatures (APK Signature Scheme v2/v3, ApkSigningBlockUtils via
+// MemoryMappedFileDataSource) maps each 1 MB chunk it digests
+// (art/framework/SPLIT-APK.md). Windows maps from allocation-granularity
+// offsets, so the view starts at the granule holding the offset and the
+// address returned is the offset's byte in it. The views share
+// FileChannel.map's quota. A request outside this profile (an address hint,
+// writable or executable protection, other flags, a range past the end of the
+// file) fails with EINVAL, as no file mapping is made; munmap takes exactly a
+// mapping this table made, with its length.
+std::unordered_map<void*,std::pair<std::shared_ptr<View>,uint64_t>> linux_maps;
+jlong Linux_mmap(JNIEnv* env,jobject,jlong address,jlong length,jint protection,jint flags,jobject fd,jlong offset) {
+    SYSTEM_INFO info{};GetSystemInfo(&info);
+    const jint shared_or_private=kMAP_SHARED|kMAP_PRIVATE;
+    if(address!=0 || length<=0 || offset<0 || protection!=kPROT_READ || (flags&~(shared_or_private|kMAP_POPULATE))!=0 ||
+       (flags&shared_or_private)==0 || (flags&shared_or_private)==shared_or_private || offset%info.dwPageSize!=0) {
+        adr_java::errno_exception(env,"mmap",kEINVAL);return 0;
+    }
+    auto entry=lookup(env,fd,"mmap");if(!entry)return 0;
+    LARGE_INTEGER file_size{};
+    if(!GetFileSizeEx(entry->handle,&file_size) || offset>file_size.QuadPart || length>file_size.QuadPart-offset) {
+        adr_java::errno_exception(env,"mmap",kEINVAL);return 0;
+    }
+    const uint64_t base=static_cast<uint64_t>(offset)/info.dwAllocationGranularity*info.dwAllocationGranularity;
+    const uint64_t delta=static_cast<uint64_t>(offset)-base;
+    auto view=std::make_shared<View>();view->length=static_cast<uint64_t>(length)+delta;
+    view->charged=(view->length+info.dwPageSize-1)/info.dwPageSize*info.dwPageSize;
+    bool quota=false;void* result=nullptr;
+    {
+        std::lock_guard<std::mutex> guard(view_lock);
+        quota=views.size()>=maximum_views || view->charged>maximum_mapped_bytes-mapped_bytes;
+        if(!quota) {
+            view->section=CreateFileMappingW(entry->handle,nullptr,PAGE_READONLY,0,0,nullptr);
+            if(view->section)view->address=MapViewOfFile(view->section,FILE_MAP_READ,static_cast<DWORD>(base>>32),static_cast<DWORD>(base),
+                                                         static_cast<SIZE_T>(view->length));
+            if(view->address) {
+                result=static_cast<char*>(view->address)+delta;
+                views.emplace(view->address,view);linux_maps.emplace(result,std::make_pair(view,static_cast<uint64_t>(length)));
+                mapped_bytes+=view->charged;
+            }
+        }
+    }
+    // Java exceptions only after the view-table lock is released (see channel_map).
+    if(!result){adr_java::errno_exception(env,"mmap",kENOMEM);return 0;}
+    return static_cast<jlong>(reinterpret_cast<uintptr_t>(result));
+}
+void Linux_munmap(JNIEnv* env,jobject,jlong address,jlong length) {
+    bool admitted=false,unmapped=false;
+    {
+        std::lock_guard<std::mutex> guard(view_lock);
+        auto found=linux_maps.find(reinterpret_cast<void*>(static_cast<uintptr_t>(address)));
+        if(found!=linux_maps.end() && length>0 && found->second.second==static_cast<uint64_t>(length)) {
+            admitted=true;auto view=found->second.first;
+            if(UnmapViewOfFile(view->address)) {
+                unmapped=true;views.erase(view->address);view->address=nullptr;mapped_bytes-=view->charged;linux_maps.erase(found);
+            }
+        }
+    }
+    if(!admitted || !unmapped)adr_java::errno_exception(env,"munmap",kEINVAL);
+}
 // Original java.io.FileInputStream natives (libcore FileInputStream.c) for
 // owned regular files. Android opens these streams through IoBridge, so the
 // stream's FileDescriptor already names an owned-table entry. Standard streams
@@ -505,7 +566,9 @@ JNINativeMethod methods[]={
     NATIVE_METHOD(Linux,fsync,"(Ljava/io/FileDescriptor;)V"),
     NATIVE_METHOD(Linux,fdatasync,"(Ljava/io/FileDescriptor;)V"),
     NATIVE_METHOD(Linux,ftruncate,"(Ljava/io/FileDescriptor;J)V"),
-    NATIVE_METHOD(Linux,close,"(Ljava/io/FileDescriptor;)V")
+    NATIVE_METHOD(Linux,close,"(Ljava/io/FileDescriptor;)V"),
+    NATIVE_METHOD(Linux,mmap,"(JJIILjava/io/FileDescriptor;J)J"),
+    NATIVE_METHOD(Linux,munmap,"(JJ)V")
 };
 }
 // A new Windows handle for the file an owned descriptor names, for native

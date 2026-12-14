@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The x86_64 ABI split, as bundletool writes one: no code of its own, the
+     native library under lib/x86_64, and the split type the base requires.
+     The fixture builder sets the version code. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.androdos.splitfixture"
+    split="config.x86_64" android:splitTypes="base__abi" android:versionCode="@VERSION_CODE@">
+  <application android:hasCode="false" />
+</manifest>

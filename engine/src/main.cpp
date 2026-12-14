@@ -2,6 +2,7 @@
 #include "sandbox.hpp"
 #include "native_activity.hpp"
 #include <iostream>
+#include <vector>
 
 int wmain(int argc, wchar_t** argv) {
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
@@ -27,8 +28,19 @@ int wmain(int argc, wchar_t** argv) {
                                                androdos::narrow(argv[6]));
         if (argc == 5 && std::wstring(argv[1]) == L"art-java-test")
             return androdos::art_java_test(argv[2], argv[3], androdos::narrow(argv[4]));
-        if ((argc == 8 || (argc == 9 && std::wstring(argv[8]) == L"--internet")) && std::wstring(argv[1]) == L"run-app")
-            return androdos::run_app(argv[2], argv[3], argv[4], androdos::narrow(argv[5]), argv[6], argv[7], argc == 9);
+        if (argc >= 8 && std::wstring(argv[1]) == L"run-app") {
+            // Options after the six operands: --internet, and --split SPLIT.apk
+            // (repeatable) for split APKs of a base APK file.
+            bool internet = false, valid = true;
+            std::vector<std::wstring> splits;
+            for (int i = 8; i < argc && valid; ++i) {
+                const std::wstring option(argv[i]);
+                if (option == L"--internet" && !internet) internet = true;
+                else if (option == L"--split" && i + 1 < argc) splits.push_back(argv[++i]);
+                else valid = false;
+            }
+            if (valid) return androdos::run_app(argv[2], argv[3], argv[4], androdos::narrow(argv[5]), argv[6], argv[7], internet, splits);
+        }
         if (argc == 3 && std::wstring(argv[1]) == L"gpu-diagnose") return androdos::gpu_diagnose(argv[2]);
         if (argc > 2 && std::wstring(argv[1]) == L"--internal-gpu-diagnose") return androdos::gpu_diagnose_child(argc, argv);
         if (argc > 2 && std::wstring(argv[1]) == L"--internal-java") return androdos::internal_child(argc, argv, true);
@@ -36,7 +48,7 @@ int wmain(int argc, wchar_t** argv) {
         if (argc > 2 && std::wstring(argv[1]) == L"--internal-native") return androdos::internal_child(argc, argv, true, true);
         if (argc > 2 && std::wstring(argv[1]) == L"--internal-guest") return androdos::internal_child(argc, argv, true);
         if (argc > 2 && std::wstring(argv[1]) == L"--internal-control") return androdos::internal_child(argc, argv, false);
-        std::cerr << "AndroDos.Engine doctor | inspect-elf FILE | self-test PROBE.so | native-activity ELF FRESH_OUTPUT\nNativeActivity supports a finite native-only subset. Use the separate signed-fixture APK launcher. art-java-test and art-activity-probe are trusted-fixture diagnostics.\nrun-app RUNTIME APK FRAMEWORK.jar FRAMEWORK_SHA256 DATA_ROOT APP_ID [--internet] runs an APK in its own persistent AppContainer (product run, in qualification); --internet grants network access (internetClient).\ngpu-diagnose RUNTIME prints the GPU path's view of this PC (adapters, Direct3D 11, ANGLE displays) outside and inside an AppContainer as JSON.\n";
+        std::cerr << "AndroDos.Engine doctor | inspect-elf FILE | self-test PROBE.so | native-activity ELF FRESH_OUTPUT\nNativeActivity supports a finite native-only subset. Use the separate signed-fixture APK launcher. art-java-test and art-activity-probe are trusted-fixture diagnostics.\nrun-app RUNTIME APK|FOLDER FRAMEWORK.jar FRAMEWORK_SHA256 DATA_ROOT APP_ID [--internet] [--split SPLIT.apk ...] runs an APK in its own persistent AppContainer (product run, in qualification); a FOLDER holds base.apk and its split APKs, as a phone stores an app installed from Google Play, and --split adds a split APK to an APK file; --internet grants network access (internetClient).\ngpu-diagnose RUNTIME prints the GPU path's view of this PC (adapters, Direct3D 11, ANGLE displays) outside and inside an AppContainer as JSON.\n";
         return 2;
     } catch (const std::exception& error) { std::cerr << error.what() << "\n"; return 1; }
 }

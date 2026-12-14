@@ -1,0 +1,770 @@
+{
+ "status": "merged at 7ec0839",
+ "date": "2026-12-14",
+ "branch": "ccr-c55602af-jrd5ji-splitapk",
+ "base": "origin/main ab2422d; main bdda4fb (M3 app fixes) merged at 88ced9d",
+ "last_code_commit": "89bfc08",
+ "step": "Split APK install (owner decision of 14 December 2026): run-app installs base.apk with its density, language, ABI and feature splits as PackageManager does, and refuses the sets PackageManager refuses.",
+ "design": "art/framework/SPLIT-APK.md",
+ "implemented": [
+  "engine/src/main.cpp, sandbox.cpp (app_apks): run-app takes a folder (every *.apk) or an APK with --split files; the APKs are placed read-only in /data/app/<id>/ under their own names (plain names, unique, at most 64); proof field apks",
+  "HostPackageInstaller.java: ApkLiteParseUtils.parseClusterPackageLite (package, versionCode, split names, base), PackageInstallerSession's required split types condition (INSTALL_FAILED_MISSING_SPLIT), PackageParser.parsePackage of the directory, PackageParser.collectCertificates(pkg, false); ANDRODOS_PACKAGE_INSTALL_REFUSED / ANDRODOS_PACKAGE_INSTALLED lines; splitSourceDirs and splitPublicSourceDirs set on the parsed package as PackageManagerService's scan sets them",
+  "HostActivityLauncher.java: the installer's parse; sourceDir from the parsed base; native libraries of one ABI from every APK of the set (NativeLibraryHelper's choice)",
+  "framework_services.cpp: IncrementalManager natives as on a device without IncFS (MAKE_JNI_NATIVE_METHOD)",
+  "owned_files.cpp: libcore.io.Linux.mmap/munmap for owned files, read-only (NATIVE_METHOD), used by the APK v2/v3 verifier",
+  "owner-run-apk.ps1: a folder or base.apk followed by split paths is installed together; report fields split_install, installed_splits, install_refused"
+ ],
+ "fixture": {
+  "sources": "samples/art-split",
+  "builder": "scripts/split-apk-fixture.py (aapt2 --split for config.mdpi and config.iw, d8, NDK clang++ with the pinned libnativehelper jni_macros.h, zipalign, apksigner v2); no APK committed",
+  "set": [
+   "base.apk",
+   "split_config.iw.apk",
+   "split_config.mdpi.apk",
+   "split_config.x86_64.apk",
+   "split_feature.apk"
+  ],
+  "negative": {
+   "negative-signature": "split_config.mdpi.apk signed with another key",
+   "negative-version": "split_config.x86_64.apk with versionCode 8",
+   "negative-missing-base": "the four splits",
+   "negative-missing-abi": "no split_config.x86_64.apk (the base requires base__abi)"
+  }
+ },
+ "gate": "scripts/split-apk-windows-tests.py, a required step of art-dex-windows.yml (report windows-split-apk-results); owner-scripts-ci.py runs owner-run-apk.ps1 on the split folder and on base.apk with splits but no ABI split",
+ "test_changes": [
+  "New checks only. No existing check removed or loosened; no pin changed."
+ ],
+ "runs": [
+  49353819104,
+  49353889171
+ ],
+ "compiler_run": 49326642357,
+ "all_green_both_hosts": true,
+ "required_reports_passed_both_hosts": [
+  "windows-framework-results (ui_verified)",
+  "windows-app-results",
+  "windows-webview-results",
+  "windows-media-player-results",
+  "owner-scripts",
+  "windows-java-results",
+  "windows-boot-image",
+  "windows-split-apk-results",
+  "app-regression (both shards)"
+ ],
+ "heap_corruption_c0000374": "none in any job log or artifact log of 49353819104 and 49353889171 (and 49326638514, 49340140146 job logs)",
+ "results": {
+  "49353819104-windows-2022": {
+   "passed": true,
+   "image_version": "20261207.389.1",
+   "accepted": {
+    "exit": 0,
+    "window_seconds": 2.6,
+    "install_line": "ANDRODOS_PACKAGE_INSTALLED package=com.androdos.splitfixture versionCode=7 base=/data/app/com.androdos.splitfixture/base.apk splits=config.iw,config.mdpi,config.x86_64,feature certificates=1",
+    "app_report": {
+     "greeting": "שלום מפיצול השפה",
+     "drawable_size": "48x48",
+     "drawable_pixel": "ff129a6b",
+     "native": "libsplitnative x86_64 sum=5050",
+     "feature": "feature split class FeatureGreeter",
+     "split_names": "[config.iw, config.mdpi, config.x86_64, feature]",
+     "split_source_dirs": "[/data/app/com.androdos.splitfixture/split_config.iw.apk, /data/app/com.androdos.splitfixture/split_config.mdpi.apk, /data/app/com.androdos.splitfixture/split_config.x86_64.apk, /data/app/com.androdos.splitfixture/split_feature.apk]",
+     "split_public_source_dirs": "[/data/app/com.androdos.splitfixture/split_config.iw.apk, /data/app/com.androdos.splitfixture/split_config.mdpi.apk, /data/app/com.androdos.splitfixture/split_config.x86_64.apk, /data/app/com.androdos.splitfixture/split_feature.apk]",
+     "pm_split_source_dirs": "[/data/app/com.androdos.splitfixture/split_config.iw.apk, /data/app/com.androdos.splitfixture/split_config.mdpi.apk, /data/app/com.androdos.splitfixture/split_config.x86_64.apk, /data/app/com.androdos.splitfixture/split_feature.apk]",
+     "pm_package_split_names": "[config.iw, config.mdpi, config.x86_64, feature]",
+     "native_library_dir": "/data/user/0/com.androdos.splitfixture/lib [libsplitnative.so]"
+    },
+    "window": {
+     "greeting": {
+      "rect": [
+       24,
+       24,
+       263,
+       57
+      ],
+      "color_pixels": 1864,
+      "other_color_pixels": 0
+     },
+     "swatch": {
+      "rect": [
+       24,
+       81,
+       120,
+       120
+      ],
+      "centre": [
+       18,
+       154,
+       107
+      ],
+      "corners": [
+       [
+        18,
+        154,
+        107
+       ],
+       [
+        18,
+        154,
+        107
+       ]
+      ]
+     },
+     "native": {
+      "rect": [
+       24,
+       201,
+       426,
+       57
+      ],
+      "color_pixels": 3449,
+      "other_color_pixels": 0
+     },
+     "feature": {
+      "rect": [
+       24,
+       258,
+       447,
+       57
+      ],
+      "color_pixels": 3348,
+      "other_color_pixels": 0
+     },
+     "background": [
+      255,
+      255,
+      255
+     ]
+    },
+    "native_loaded": [
+     "ld-android.so",
+     "libc.so",
+     "libdl.so",
+     "libm.so",
+     "libsplitnative.so"
+    ],
+    "proof": {
+     "passed": true,
+     "appcontainer": 1,
+     "app_ran_and_closed": true,
+     "apks": 5,
+     "host_read": -5
+    }
+   },
+   "refused": {
+    "negative-signature": {
+     "exit": 1,
+     "window_appeared": false,
+     "seconds": 2.6,
+     "line": "ANDRODOS_PACKAGE_INSTALL_REFUSED error=INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES message=/data/app/com.androdos.splitfixture/split_config.mdpi.apk has mismatched certificates"
+    },
+    "negative-version": {
+     "exit": 1,
+     "window_appeared": false,
+     "seconds": 2.6,
+     "line": "ANDRODOS_PACKAGE_INSTALL_REFUSED error=INSTALL_PARSE_FAILED_BAD_MANIFEST message=Inconsistent version 8 in /data/app/com.androdos.splitfixture/split_config.x86_64.apk; expected 7"
+    },
+    "negative-missing-base": {
+     "exit": 1,
+     "window_appeared": false,
+     "seconds": 2.6,
+     "line": "ANDRODOS_PACKAGE_INSTALL_REFUSED error=INSTALL_PARSE_FAILED_BAD_MANIFEST message=Missing base APK in /data/app/com.androdos.splitfixture"
+    },
+    "negative-missing-abi": {
+     "exit": 1,
+     "window_appeared": false,
+     "seconds": 2.6,
+     "line": "ANDRODOS_PACKAGE_INSTALL_REFUSED error=INSTALL_FAILED_MISSING_SPLIT message=Missing split for com.androdos.splitfixture"
+    }
+   },
+   "owner_split": {
+    "passed": true,
+    "package": "com.androdos.splitfixture",
+    "version_code": "7",
+    "splits": [
+     "split_config.iw.apk",
+     "split_config.mdpi.apk",
+     "split_config.x86_64.apk",
+     "split_feature.apk"
+    ],
+    "split_install": true,
+    "installed_splits": [
+     "config.iw",
+     "config.mdpi",
+     "config.x86_64",
+     "feature"
+    ],
+    "install_refused": null,
+    "split_abis": [
+     "x86_64"
+    ],
+    "abi_class": "x86_64",
+    "window_found": true,
+    "input_sent": true,
+    "close_sent": true,
+    "exit": 0,
+    "native_libraries_loaded": [
+     "ld-android.so",
+     "libc.so",
+     "libdl.so",
+     "libm.so",
+     "libsplitnative.so"
+    ]
+   },
+   "owner_split_refused": {
+    "passed": false,
+    "splits": [
+     "split_config.iw.apk",
+     "split_config.mdpi.apk",
+     "split_feature.apk"
+    ],
+    "split_install": true,
+    "install_refused": {
+     "error": "INSTALL_FAILED_MISSING_SPLIT",
+     "message": "Missing split for com.androdos.splitfixture"
+    },
+    "window_found": false,
+    "exit": 1
+   }
+  },
+  "49353819104-windows-2025": {
+   "passed": true,
+   "image_version": "20261207.335.1",
+   "accepted": {
+    "exit": 0,
+    "window_seconds": 2.3,
+    "install_line": "ANDRODOS_PACKAGE_INSTALLED package=com.androdos.splitfixture versionCode=7 base=/data/app/com.androdos.splitfixture/base.apk splits=config.iw,config.mdpi,config.x86_64,feature certificates=1",
+    "app_report": {
+     "greeting": "שלום מפיצול השפה",
+     "drawable_size": "48x48",
+     "drawable_pixel": "ff129a6b",
+     "native": "libsplitnative x86_64 sum=5050",
+     "feature": "feature split class FeatureGreeter",
+     "split_names": "[config.iw, config.mdpi, config.x86_64, feature]",
+     "split_source_dirs": "[/data/app/com.androdos.splitfixture/split_config.iw.apk, /data/app/com.androdos.splitfixture/split_config.mdpi.apk, /data/app/com.androdos.splitfixture/split_config.x86_64.apk, /data/app/com.androdos.splitfixture/split_feature.apk]",
+     "split_public_source_dirs": "[/data/app/com.androdos.splitfixture/split_config.iw.apk, /data/app/com.androdos.splitfixture/split_config.mdpi.apk, /data/app/com.androdos.splitfixture/split_config.x86_64.apk, /data/app/com.androdos.splitfixture/split_feature.apk]",
+     "pm_split_source_dirs": "[/data/app/com.androdos.splitfixture/split_config.iw.apk, /data/app/com.androdos.splitfixture/split_config.mdpi.apk, /data/app/com.androdos.splitfixture/split_config.x86_64.apk, /data/app/com.androdos.splitfixture/split_feature.apk]",
+     "pm_package_split_names": "[config.iw, config.mdpi, config.x86_64, feature]",
+     "native_library_dir": "/data/user/0/com.androdos.splitfixture/lib [libsplitnative.so]"
+    },
+    "window": {
+     "greeting": {
+      "rect": [
+       24,
+       24,
+       263,
+       57
+      ],
+      "color_pixels": 1864,
+      "other_color_pixels": 0
+     },
+     "swatch": {
+      "rect": [
+       24,
+       81,
+       120,
+       120
+      ],
+      "centre": [
+       18,
+       154,
+       107
+      ],
+      "corners": [
+       [
+        18,
+        154,
+        107
+       ],
+       [
+        18,
+        154,
+        107
+       ]
+      ]
+     },
+     "native": {
+      "rect": [
+       24,
+       201,
+       426,
+       57
+      ],
+      "color_pixels": 3449,
+      "other_color_pixels": 0
+     },
+     "feature": {
+      "rect": [
+       24,
+       258,
+       447,
+       57
+      ],
+      "color_pixels": 3348,
+      "other_color_pixels": 0
+     },
+     "background": [
+      255,
+      255,
+      255
+     ]
+    },
+    "native_loaded": [
+     "ld-android.so",
+     "libc.so",
+     "libdl.so",
+     "libm.so",
+     "libsplitnative.so"
+    ],
+    "proof": {
+     "passed": true,
+     "appcontainer": 1,
+     "app_ran_and_closed": true,
+     "apks": 5,
+     "host_read": -5
+    }
+   },
+   "refused": {
+    "negative-signature": {
+     "exit": 1,
+     "window_appeared": false,
+     "seconds": 3.1,
+     "line": "ANDRODOS_PACKAGE_INSTALL_REFUSED error=INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES message=/data/app/com.androdos.splitfixture/split_config.mdpi.apk has mismatched certificates"
+    },
+    "negative-version": {
+     "exit": 1,
+     "window_appeared": false,
+     "seconds": 2.1,
+     "line": "ANDRODOS_PACKAGE_INSTALL_REFUSED error=INSTALL_PARSE_FAILED_BAD_MANIFEST message=Inconsistent version 8 in /data/app/com.androdos.splitfixture/split_config.x86_64.apk; expected 7"
+    },
+    "negative-missing-base": {
+     "exit": 1,
+     "window_appeared": false,
+     "seconds": 2.6,
+     "line": "ANDRODOS_PACKAGE_INSTALL_REFUSED error=INSTALL_PARSE_FAILED_BAD_MANIFEST message=Missing base APK in /data/app/com.androdos.splitfixture"
+    },
+    "negative-missing-abi": {
+     "exit": 1,
+     "window_appeared": false,
+     "seconds": 2.1,
+     "line": "ANDRODOS_PACKAGE_INSTALL_REFUSED error=INSTALL_FAILED_MISSING_SPLIT message=Missing split for com.androdos.splitfixture"
+    }
+   },
+   "owner_split": {
+    "passed": true,
+    "package": "com.androdos.splitfixture",
+    "version_code": "7",
+    "splits": [
+     "split_config.iw.apk",
+     "split_config.mdpi.apk",
+     "split_config.x86_64.apk",
+     "split_feature.apk"
+    ],
+    "split_install": true,
+    "installed_splits": [
+     "config.iw",
+     "config.mdpi",
+     "config.x86_64",
+     "feature"
+    ],
+    "install_refused": null,
+    "split_abis": [
+     "x86_64"
+    ],
+    "abi_class": "x86_64",
+    "window_found": true,
+    "input_sent": true,
+    "close_sent": true,
+    "exit": 0,
+    "native_libraries_loaded": [
+     "ld-android.so",
+     "libc.so",
+     "libdl.so",
+     "libm.so",
+     "libsplitnative.so"
+    ]
+   },
+   "owner_split_refused": {
+    "passed": false,
+    "splits": [
+     "split_config.iw.apk",
+     "split_config.mdpi.apk",
+     "split_feature.apk"
+    ],
+    "split_install": true,
+    "install_refused": {
+     "error": "INSTALL_FAILED_MISSING_SPLIT",
+     "message": "Missing split for com.androdos.splitfixture"
+    },
+    "window_found": false,
+    "exit": 1
+   }
+  },
+  "49353889171-windows-2022": {
+   "passed": true,
+   "image_version": "20261207.389.1",
+   "accepted": {
+    "exit": 0,
+    "window_seconds": 1.8,
+    "install_line": "ANDRODOS_PACKAGE_INSTALLED package=com.androdos.splitfixture versionCode=7 base=/data/app/com.androdos.splitfixture/base.apk splits=config.iw,config.mdpi,config.x86_64,feature certificates=1",
+    "app_report": {
+     "greeting": "שלום מפיצול השפה",
+     "drawable_size": "48x48",
+     "drawable_pixel": "ff129a6b",
+     "native": "libsplitnative x86_64 sum=5050",
+     "feature": "feature split class FeatureGreeter",
+     "split_names": "[config.iw, config.mdpi, config.x86_64, feature]",
+     "split_source_dirs": "[/data/app/com.androdos.splitfixture/split_config.iw.apk, /data/app/com.androdos.splitfixture/split_config.mdpi.apk, /data/app/com.androdos.splitfixture/split_config.x86_64.apk, /data/app/com.androdos.splitfixture/split_feature.apk]",
+     "split_public_source_dirs": "[/data/app/com.androdos.splitfixture/split_config.iw.apk, /data/app/com.androdos.splitfixture/split_config.mdpi.apk, /data/app/com.androdos.splitfixture/split_config.x86_64.apk, /data/app/com.androdos.splitfixture/split_feature.apk]",
+     "pm_split_source_dirs": "[/data/app/com.androdos.splitfixture/split_config.iw.apk, /data/app/com.androdos.splitfixture/split_config.mdpi.apk, /data/app/com.androdos.splitfixture/split_config.x86_64.apk, /data/app/com.androdos.splitfixture/split_feature.apk]",
+     "pm_package_split_names": "[config.iw, config.mdpi, config.x86_64, feature]",
+     "native_library_dir": "/data/user/0/com.androdos.splitfixture/lib [libsplitnative.so]"
+    },
+    "window": {
+     "greeting": {
+      "rect": [
+       24,
+       24,
+       263,
+       57
+      ],
+      "color_pixels": 1864,
+      "other_color_pixels": 0
+     },
+     "swatch": {
+      "rect": [
+       24,
+       81,
+       120,
+       120
+      ],
+      "centre": [
+       18,
+       154,
+       107
+      ],
+      "corners": [
+       [
+        18,
+        154,
+        107
+       ],
+       [
+        18,
+        154,
+        107
+       ]
+      ]
+     },
+     "native": {
+      "rect": [
+       24,
+       201,
+       426,
+       57
+      ],
+      "color_pixels": 3449,
+      "other_color_pixels": 0
+     },
+     "feature": {
+      "rect": [
+       24,
+       258,
+       447,
+       57
+      ],
+      "color_pixels": 3348,
+      "other_color_pixels": 0
+     },
+     "background": [
+      255,
+      255,
+      255
+     ]
+    },
+    "native_loaded": [
+     "ld-android.so",
+     "libc.so",
+     "libdl.so",
+     "libm.so",
+     "libsplitnative.so"
+    ],
+    "proof": {
+     "passed": true,
+     "appcontainer": 1,
+     "app_ran_and_closed": true,
+     "apks": 5,
+     "host_read": -5
+    }
+   },
+   "refused": {
+    "negative-signature": {
+     "exit": 1,
+     "window_appeared": false,
+     "seconds": 2.1,
+     "line": "ANDRODOS_PACKAGE_INSTALL_REFUSED error=INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES message=/data/app/com.androdos.splitfixture/split_config.mdpi.apk has mismatched certificates"
+    },
+    "negative-version": {
+     "exit": 1,
+     "window_appeared": false,
+     "seconds": 2.1,
+     "line": "ANDRODOS_PACKAGE_INSTALL_REFUSED error=INSTALL_PARSE_FAILED_BAD_MANIFEST message=Inconsistent version 8 in /data/app/com.androdos.splitfixture/split_config.x86_64.apk; expected 7"
+    },
+    "negative-missing-base": {
+     "exit": 1,
+     "window_appeared": false,
+     "seconds": 2.1,
+     "line": "ANDRODOS_PACKAGE_INSTALL_REFUSED error=INSTALL_PARSE_FAILED_BAD_MANIFEST message=Missing base APK in /data/app/com.androdos.splitfixture"
+    },
+    "negative-missing-abi": {
+     "exit": 1,
+     "window_appeared": false,
+     "seconds": 2.1,
+     "line": "ANDRODOS_PACKAGE_INSTALL_REFUSED error=INSTALL_FAILED_MISSING_SPLIT message=Missing split for com.androdos.splitfixture"
+    }
+   },
+   "owner_split": {
+    "passed": true,
+    "package": "com.androdos.splitfixture",
+    "version_code": "7",
+    "splits": [
+     "split_config.iw.apk",
+     "split_config.mdpi.apk",
+     "split_config.x86_64.apk",
+     "split_feature.apk"
+    ],
+    "split_install": true,
+    "installed_splits": [
+     "config.iw",
+     "config.mdpi",
+     "config.x86_64",
+     "feature"
+    ],
+    "install_refused": null,
+    "split_abis": [
+     "x86_64"
+    ],
+    "abi_class": "x86_64",
+    "window_found": true,
+    "input_sent": true,
+    "close_sent": true,
+    "exit": 0,
+    "native_libraries_loaded": [
+     "ld-android.so",
+     "libc.so",
+     "libdl.so",
+     "libm.so",
+     "libsplitnative.so"
+    ]
+   },
+   "owner_split_refused": {
+    "passed": false,
+    "splits": [
+     "split_config.iw.apk",
+     "split_config.mdpi.apk",
+     "split_feature.apk"
+    ],
+    "split_install": true,
+    "install_refused": {
+     "error": "INSTALL_FAILED_MISSING_SPLIT",
+     "message": "Missing split for com.androdos.splitfixture"
+    },
+    "window_found": false,
+    "exit": 1
+   }
+  },
+  "49353889171-windows-2025": {
+   "passed": true,
+   "image_version": "20261207.335.1",
+   "accepted": {
+    "exit": 0,
+    "window_seconds": 2.8,
+    "install_line": "ANDRODOS_PACKAGE_INSTALLED package=com.androdos.splitfixture versionCode=7 base=/data/app/com.androdos.splitfixture/base.apk splits=config.iw,config.mdpi,config.x86_64,feature certificates=1",
+    "app_report": {
+     "greeting": "שלום מפיצול השפה",
+     "drawable_size": "48x48",
+     "drawable_pixel": "ff129a6b",
+     "native": "libsplitnative x86_64 sum=5050",
+     "feature": "feature split class FeatureGreeter",
+     "split_names": "[config.iw, config.mdpi, config.x86_64, feature]",
+     "split_source_dirs": "[/data/app/com.androdos.splitfixture/split_config.iw.apk, /data/app/com.androdos.splitfixture/split_config.mdpi.apk, /data/app/com.androdos.splitfixture/split_config.x86_64.apk, /data/app/com.androdos.splitfixture/split_feature.apk]",
+     "split_public_source_dirs": "[/data/app/com.androdos.splitfixture/split_config.iw.apk, /data/app/com.androdos.splitfixture/split_config.mdpi.apk, /data/app/com.androdos.splitfixture/split_config.x86_64.apk, /data/app/com.androdos.splitfixture/split_feature.apk]",
+     "pm_split_source_dirs": "[/data/app/com.androdos.splitfixture/split_config.iw.apk, /data/app/com.androdos.splitfixture/split_config.mdpi.apk, /data/app/com.androdos.splitfixture/split_config.x86_64.apk, /data/app/com.androdos.splitfixture/split_feature.apk]",
+     "pm_package_split_names": "[config.iw, config.mdpi, config.x86_64, feature]",
+     "native_library_dir": "/data/user/0/com.androdos.splitfixture/lib [libsplitnative.so]"
+    },
+    "window": {
+     "greeting": {
+      "rect": [
+       24,
+       24,
+       263,
+       57
+      ],
+      "color_pixels": 1864,
+      "other_color_pixels": 0
+     },
+     "swatch": {
+      "rect": [
+       24,
+       81,
+       120,
+       120
+      ],
+      "centre": [
+       18,
+       154,
+       107
+      ],
+      "corners": [
+       [
+        18,
+        154,
+        107
+       ],
+       [
+        18,
+        154,
+        107
+       ]
+      ]
+     },
+     "native": {
+      "rect": [
+       24,
+       201,
+       426,
+       57
+      ],
+      "color_pixels": 3449,
+      "other_color_pixels": 0
+     },
+     "feature": {
+      "rect": [
+       24,
+       258,
+       447,
+       57
+      ],
+      "color_pixels": 3348,
+      "other_color_pixels": 0
+     },
+     "background": [
+      255,
+      255,
+      255
+     ]
+    },
+    "native_loaded": [
+     "ld-android.so",
+     "libc.so",
+     "libdl.so",
+     "libm.so",
+     "libsplitnative.so"
+    ],
+    "proof": {
+     "passed": true,
+     "appcontainer": 1,
+     "app_ran_and_closed": true,
+     "apks": 5,
+     "host_read": -5
+    }
+   },
+   "refused": {
+    "negative-signature": {
+     "exit": 1,
+     "window_appeared": false,
+     "seconds": 3.1,
+     "line": "ANDRODOS_PACKAGE_INSTALL_REFUSED error=INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES message=/data/app/com.androdos.splitfixture/split_config.mdpi.apk has mismatched certificates"
+    },
+    "negative-version": {
+     "exit": 1,
+     "window_appeared": false,
+     "seconds": 2.6,
+     "line": "ANDRODOS_PACKAGE_INSTALL_REFUSED error=INSTALL_PARSE_FAILED_BAD_MANIFEST message=Inconsistent version 8 in /data/app/com.androdos.splitfixture/split_config.x86_64.apk; expected 7"
+    },
+    "negative-missing-base": {
+     "exit": 1,
+     "window_appeared": false,
+     "seconds": 2.6,
+     "line": "ANDRODOS_PACKAGE_INSTALL_REFUSED error=INSTALL_PARSE_FAILED_BAD_MANIFEST message=Missing base APK in /data/app/com.androdos.splitfixture"
+    },
+    "negative-missing-abi": {
+     "exit": 1,
+     "window_appeared": false,
+     "seconds": 2.6,
+     "line": "ANDRODOS_PACKAGE_INSTALL_REFUSED error=INSTALL_FAILED_MISSING_SPLIT message=Missing split for com.androdos.splitfixture"
+    }
+   },
+   "owner_split": {
+    "passed": true,
+    "package": "com.androdos.splitfixture",
+    "version_code": "7",
+    "splits": [
+     "split_config.iw.apk",
+     "split_config.mdpi.apk",
+     "split_config.x86_64.apk",
+     "split_feature.apk"
+    ],
+    "split_install": true,
+    "installed_splits": [
+     "config.iw",
+     "config.mdpi",
+     "config.x86_64",
+     "feature"
+    ],
+    "install_refused": null,
+    "split_abis": [
+     "x86_64"
+    ],
+    "abi_class": "x86_64",
+    "window_found": true,
+    "input_sent": true,
+    "close_sent": true,
+    "exit": 0,
+    "native_libraries_loaded": [
+     "ld-android.so",
+     "libc.so",
+     "libdl.so",
+     "libm.so",
+     "libsplitnative.so"
+    ]
+   },
+   "owner_split_refused": {
+    "passed": false,
+    "splits": [
+     "split_config.iw.apk",
+     "split_config.mdpi.apk",
+     "split_feature.apk"
+    ],
+    "split_install": true,
+    "install_refused": {
+     "error": "INSTALL_FAILED_MISSING_SPLIT",
+     "message": "Missing split for com.androdos.splitfixture"
+    },
+    "window_found": false,
+    "exit": 1
+   }
+  }
+ },
+ "history": {
+  "49280237896 (47a17c3, before main bdda4fb)": "fixture built in CI; the split gate stopped on its source hashes (CRLF checkout): .gitattributes eol=lf for samples/art-split. MediaPlayer GPU dropped one picture on windows-2025.",
+  "49292241722 (8cc859c)": "collectCertificates stopped at the missing IncrementalManager.nativeUnsafeGetFileSignature (accepted set and signature case); the other three refusals printed PackageManager's messages; refused launches end as failed app starts (no JSON proof), which the gate now accepts.",
+  "49310518665 (246943c)": "v2 verification stopped at the missing libcore.io.Linux.mmap; three refusals passed on both hosts. MediaPlayer CPU dropped pictures on windows-2025.",
+  "49326638514 (89bfc08)": "windows-2022 all green; windows-2025: split gate passed, MediaPlayer GPU dropped 2 of 30 first pictures.",
+  "49340082446 (89bfc08)": "resource-apk's artifact upload was cancelled (infrastructure); no Windows job ran.",
+  "49340140146 (89bfc08)": "windows-2025 all green; windows-2022: owner-gpu-auto's resource fixture auto-warm run hit an access violation (c0000005, pc in unmapped code) at process end just after a failed getaddrinfo of the fixture's network probe (no internet); app-regression windows-2025: org.fossify.clock drew but its first-frame marker was missing (timeout class).",
+  "49353819104, 49353889171 (89bfc08)": "all green on both hosts"
+ },
+ "flakes_outside_this_change": [
+  "MediaPlayer gate on windows-2025 drops first pictures (23-29 of 30) in some runs: 3 of 7 runs here, and in ccr-c55602af-jrd5ji-ndkapps run 49305481314 at e7d2ecc (without this change); same image 20261207.648.",
+  "A shutdown access violation after a failed DNS lookup in the resource fixture (owner-gpu-auto, 1 of 6 owner runs).",
+  "org.fossify.clock first-frame marker missing once in the regression shard."
+ ],
+ "not_claimed": [
+  "isolated split loading (android:isolatedSplits) has no fixture",
+  "a single APK is not checked against isSplitRequired and its signature is not verified by the engine (unchanged)",
+  "installing a split into an installed app, incremental installs, pm",
+  "the owner's own Play-installed apps (owner-run-apk.ps1 on his phone's folders)"
+ ]
+}
