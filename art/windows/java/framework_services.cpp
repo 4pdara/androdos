@@ -267,12 +267,22 @@ jint process_get_priority(JNIEnv* env,jclass,jint tid) {
     std::lock_guard<std::mutex> guard(nice_lock);
     const auto found=nice_values.find(static_cast<DWORD>(tid));return found==nice_values.end()?0:found->second;
 }
+// Process.getElapsedCpuTime: the process's CPU time (user and kernel) in
+// milliseconds, as android_util_Process.cpp reads CLOCK_PROCESS_CPUTIME_ID
+// (Element's startup asks for it, matrix run 49305481314).
+jlong process_elapsed_cpu_time(JNIEnv*,jclass) {
+    FILETIME created{},exited{},kernel{},user{};
+    if(!GetProcessTimes(GetCurrentProcess(),&created,&exited,&kernel,&user))return 0;
+    auto ticks=[](const FILETIME& t){return (static_cast<uint64_t>(t.dwHighDateTime)<<32)|t.dwLowDateTime;};
+    return static_cast<jlong>((ticks(kernel)+ticks(user))/10000);  // 100 ns units to milliseconds
+}
 JNINativeMethod process_methods[]={
     MAKE_JNI_NATIVE_METHOD("setArgV0Native","(Ljava/lang/String;)V",process_set_argv0),
     MAKE_JNI_NATIVE_METHOD("getProcessGroup","(I)I",process_get_group),
     MAKE_JNI_NATIVE_METHOD("setThreadPriority","(II)V",process_set_priority),
     MAKE_JNI_NATIVE_METHOD("setThreadPriority","(I)V",process_set_own_priority),
-    MAKE_JNI_NATIVE_METHOD("getThreadPriority","(I)I",process_get_priority)
+    MAKE_JNI_NATIVE_METHOD("getThreadPriority","(I)I",process_get_priority),
+    MAKE_JNI_NATIVE_METHOD("getElapsedCpuTime","()J",process_elapsed_cpu_time)
 };
 // com.android.internal.os.ClassLoaderFactory: on a device libnativeloader
 // creates a linker namespace that limits which .so files an app class loader

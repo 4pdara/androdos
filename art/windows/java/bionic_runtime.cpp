@@ -2554,6 +2554,16 @@ int64_t dispatch(SyscallFrame* f) {
     case 257:return do_openat(a1,ptr<const char>(a2),a3,a4);
     case 217:return do_getdents(a1,ptr<uint8_t>(a2),static_cast<size_t>(a3));
     case 72:return do_fcntl(a1,a2,a3);
+    case 73: {  // flock: a whole-file lock of the open file description, as an OFD record lock
+        // of the whole file (F_OFD_SETLK(W), start 0, length 0) with the same owner rules;
+        // LOCK_SH 1, LOCK_EX 2, LOCK_NB 4, LOCK_UN 8. Delta Chat's core locks its
+        // account directory this way (matrix run 49305481314: 2000 ENOSYS retries).
+        const int64_t op=a2&~4LL;const bool nonblocking=(a2&4)!=0;
+        if(op!=1 && op!=2 && op!=8)return -kEINVAL;
+        LinuxFlock l{};l.type=op==1?kF_RDLCK:op==2?kF_WRLCK:kF_UNLCK;l.whence=0;l.start=0;l.len=0;l.pid=0;
+        const int64_t r=do_lock(a1,nonblocking?37:38,&l);
+        return r==-kEACCES?-kEAGAIN:r;  // a held lock: EWOULDBLOCK (EAGAIN)
+    }
     case 32:{Slot s=slot_of(a1);if(!valid(s))return -kEBADF;std::lock_guard<std::mutex> guard(g_files_lock);
         for(size_t i=0;i<kMaxFds;++i){if(i>=g_fds.size())g_fds.resize(i+1);if(!valid(g_fds[i])){g_fds[i]=s;g_fds[i].cloexec=false;return static_cast<int64_t>(i);}}
         return -kEMFILE;}
