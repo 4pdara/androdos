@@ -534,7 +534,7 @@ connection and uploads nothing; the engine's full logs stay beside it. CI runs
 it from the bundle on the pinned Markor APK, as the owner would, and checks
 the report and that it holds no user name, computer name or path.
 
-### Split APK install (draft for merge)
+### Split APK install (merged at 7ec0839)
 
 An app installed from Google Play is stored on the phone as `base.apk` plus
 split APKs (density, language, ABI and feature splits). Since 14 December

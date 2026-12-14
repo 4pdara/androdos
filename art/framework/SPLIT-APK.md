@@ -1,4 +1,4 @@
-# Split APK install (draft for merge)
+# Split APK install (merged at 7ec0839)
 
 Status: implemented on branch `ccr-c55602af-jrd5ji-splitapk` (last code
 commit 89bfc08, main bdda4fb merged). Evidence: full gates 49353819104 and

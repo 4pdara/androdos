@@ -1,6 +1,6 @@
 # AndroDos — handoff to Codex
 
-## Split APK install (draft for merge) — 14 December 2026 (gates 49353819104, 49353889171, compiler 49326642357, both hosts)
+## Split APK install (merged at 7ec0839) — 14 December 2026 (gates 49353819104, 49353889171, compiler 49326642357, both hosts)
 
 Branch `ccr-c55602af-jrd5ji-splitapk` (from main ab2422d; main bdda4fb
 merged at 88ced9d; last code commit 89bfc08). Owner decision of 14 December
@@ -181,7 +181,7 @@ The owner answered yes to every open decision listed after M3:
 - **Split APK install.** Approved. Next: install `base.apk` with its splits
   (ABI, density, language and feature splits) through the original package
   parser, with resources and native code from the splits. Implemented on
-  `ccr-c55602af-jrd5ji-splitapk` (draft for merge; first entry above).
+  `ccr-c55602af-jrd5ji-splitapk` (merged at 7ec0839; first entry above).
 
 ## M3 app matrix: 50 F-Droid apps, WhatsApp, Waze and banks — 14 December 2026 (merged at 42c4f92, verified on both hosts)
 
