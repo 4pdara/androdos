@@ -59,8 +59,13 @@ status and message, file names only).
      certificates"). The verifier first asks IncFS for a v4 signature:
      `IncrementalManager`'s natives answer as on a device whose files are
      not on IncFS (Windows has none; `art/windows/java/framework_services.cpp`),
-     so it verifies the v3/v2 signing block. Run 49292241722 failed there
-     before these natives were registered.
+     so it verifies the v3/v2 signing block. That check digests the APK in
+     1 MB chunks mapped with `Os.mmap`: `libcore.io.Linux.mmap`/`munmap`
+     are implemented for owned files, read-only
+     (`art/windows/java/owned_files.cpp`; Windows maps from 64 KB
+     granules, so the view starts at the granule and the address returned
+     is the requested byte; FileChannel.map's quota). Runs 49292241722 and
+     49310518665 failed at these two natives before they were registered.
 
    A refusal prints `ANDRODOS_PACKAGE_INSTALL_REFUSED error=<status>
    message=<message>` (guest paths only) and the launch ends before any app
