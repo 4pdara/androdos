@@ -445,9 +445,9 @@ namespace {
 // gives NuPlayer over the host AudioTrack and the host audio server with its
 // capture sink (audio_track.cpp, audio_flinger.cpp), at the wall clock:
 // - a track of NuPlayer's suggested size that starts playing once it holds
-//   its start threshold (the minimum frame count: 4 mixer periods of 482
-//   frames at 48 kHz, 1928), or once stopped (a stopped track plays out what
-//   was written; a paused one is reset);
+//   its start threshold (one mixer period at its rate: 480 frames at 48 kHz),
+//   or once stopped (a stopped track plays out what was written; a paused
+//   one is reset);
 // - the server takes 10 ms periods (480 frames at 48 kHz): the first as
 //   soon as the track can play (its output starts with an empty buffer),
 //   the next on a 10 ms grid from there, as the capture sink's clock does;
@@ -528,7 +528,7 @@ public:
         mOpen = true;
         // A new track (AudioOutput::open makes one): its counts start at 0.
         mFrameCount = mIdeal || !suggestedFrameCount ? 4096 : suggestedFrameCount;
-        mThreshold = mIdeal ? 1 : 4 * ((480ULL * sampleRate + 47999) / 48000 + 2);
+        mThreshold = mIdeal ? 1 : (480ULL * sampleRate + 47999) / 48000;
         mWritten = mConsumed = mBase = mStampPosition = mGridConsumed = 0;
         mStampNs = 0;
         mClient = Client::Stopped;

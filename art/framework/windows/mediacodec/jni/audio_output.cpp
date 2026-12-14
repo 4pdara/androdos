@@ -123,16 +123,22 @@ public:
         // and NuPlayer's MediaClock has no audio anchor, until about 250 ms
         // after the buffer is full, and NuPlayer drops the pictures due before
         // (onDrainVideoQueue: more than 40 ms late); a device does the same.
-        // Here the track starts once it holds what a track of the minimum
-        // size holds (AudioTrack::getMinFrameCount, two or more mixer periods
-        // covering the output latency, the least a track plays from without
-        // underrun), as a client may ask with setStartThresholdInFrames (API
-        // 31): its position counts from the first frames written and its
-        // timestamps start as soon as the server consumes them. NuPlayer's
-        // own thresholds and buffer are unchanged. MEDIA-HOST.md, milestone 3.
-        size_t startFrames = 0;
-        if (AudioTrack::getMinFrameCount(&startFrames, AUDIO_STREAM_MUSIC, sampleRate) == OK && startFrames > 0) {
-            track->setStartThresholdInFrames(startFrames);
+        // Here the track starts once it holds one mixer period at its rate
+        // (the output's frame count: what AudioFlinger's prepareTracks_l
+        // asks of a ready track each cycle), as a client may ask with
+        // setStartThresholdInFrames (API 31): its position counts from the
+        // first frames written and its timestamps start as soon as the
+        // server consumes them. NuPlayer's buffer and thresholds are
+        // unchanged. A threshold of the minimum frame count (1928 frames)
+        // started the track only with NuPlayer's second AAC buffer, which
+        // the windows-2025 runner decoded 15-20 ms after the first (run
+        // 49181223673): pictures shown before the sound anchored the clock
+        // then drifted 53 ms from the rest. MEDIA-HOST.md, milestone 3.
+        uint32_t afRate = 0;
+        size_t afFrames = 0;
+        if (AudioSystem::getOutputSamplingRate(&afRate, AUDIO_STREAM_MUSIC) == OK &&
+            AudioSystem::getOutputFrameCount(&afFrames, AUDIO_STREAM_MUSIC) == OK && afRate > 0 && afFrames > 0) {
+            track->setStartThresholdInFrames((afFrames * sampleRate + afRate - 1) / afRate);
         }
         track->setVolume(mLeft, mRight);
         mTrack = track;
