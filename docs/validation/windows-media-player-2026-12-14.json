@@ -2,15 +2,9 @@
  "status": "draft for merge",
  "date": "2026-12-14",
  "branch": "ccr-c55602af-jrd5ji-mediaplayer",
- "base": "ccr-c55602af-jrd5ji at c82f16c; ccr-c55602af-jrd5ji df0aea9 (equal to main) merged at 63e6c68",
- "commit": "63e6c68",
- "last_code_commit": "d28a265",
- "runs": [
-  49230529298,
-  49234391147,
-  49234405973
- ],
- "compiler_run": 49230532042,
+ "base": "ccr-c55602af-jrd5ji at c82f16c; df0aea9 merged at 63e6c68; main 178cab2 (M3 app matrix) merged at 8a75172",
+ "commit": "92ee655",
+ "last_code_commit": "92ee655",
  "step": "MediaPlayer (media milestone 3) made a required gate: the CI step without continue-on-error, the Linux --play reference required again.",
  "design": "art/framework/MEDIA-HOST.md (Milestone 3, \"The player's start-up; MediaPlayer as a gate\")",
  "cause": {
@@ -34,14 +28,37 @@
   "audio_flinger.cpp: the output starts with the first ready track and takes a period at once; no lost mixer wake-ups",
   "jni/media_codec.cpp, media_host.cpp: pictures held until their present time on a high-resolution waitable timer",
   "reference.cpp: the Linux reference sink models the Windows sink; the tool polls the position while playing",
-  "workflow: MediaPlayer step without continue-on-error; media-codec-build.py: the Linux --play verdict is required"
+  "workflow: MediaPlayer step without continue-on-error; media-codec-build.py: the Linux --play verdict is required",
+  "HostActivityLauncher.java: the window click, typing and keys checks take the frame of the first traversal that drew the new state, once committed (DrawnFrame: frame commit callback with hardware rendering, a message after the traversal in software)"
  ],
  "test_changes": [
   "media-player-windows-tests.py: expected picture times truncated as the clip's (966666 us), checked against the reference decode; the earlier rounded times (966667) could never match. No check removed or loosened."
  ],
+ "not_claimed": [
+  "audible output (runners have no audio endpoint: capture sink)",
+  "WASAPI timestamps (queued frames not subtracted)",
+  "http(s)/HLS/RTSP sources",
+  "a device's own start threshold (the sink's threshold is a host choice)"
+ ],
+ "runs": [
+  49245547741,
+  49245562989,
+  49245578300
+ ],
+ "compiler_run": 49245592299,
+ "all_green_both_hosts": true,
+ "window_input_race": {
+  "seen_in": "49234391147 windows-2025 gpu_window_stress run 1 (exit 0, no crash): missing click, Hebrew typing, keys and UI stages",
+  "evidence": "the click frame taken was frame 3, hash 01b21f2c = the first frame; in 19 other stress runs read (49169805756 and 49181225572 on main, 49234391147) the click frame was the 4th or 5th",
+  "cause": "the check took the first frame committed after the poll that saw the listener's text; with HWUI the release frame recorded before the listener ran was committed by the RenderThread after that poll",
+  "predates_this_branch": true,
+  "fix_commit": "92ee655",
+  "after_fix": "gpu_window_stress 4/4 on both hosts in 49245547741, 49245562989, 49245578300; typed frames taken two frames after the traversal count were seen (frame 9 drawnAfter=7)"
+ },
  "runs_detail": {
-  "49230529298": {
-   "commit": "63e6c68",
+  "49245547741": {
+   "commit": "92ee655",
+   "conclusion": "success",
    "hosts": {
     "2022": {
      "image": "win22",
@@ -49,8 +66,12 @@
      "mediaplayer_passed": true,
      "failures": [],
      "framework_probe_passed": true,
-     "framework_probe_error": null,
      "apps_passed": true,
+     "gpu_window_stress": {
+      "passed": 4,
+      "count": 4,
+      "faulted": 0
+     },
      "runs": [
       {
        "mode": "cpu",
@@ -62,7 +83,7 @@
          "first_pts_us": "0",
          "last_pts_us": "966666",
          "late_frames": "0",
-         "skew_spread_us": "19420"
+         "skew_spread_us": "18770"
         },
         {
          "codec": "c2.android.avc.decoder",
@@ -71,261 +92,16 @@
          "first_pts_us": "500000",
          "last_pts_us": "966666",
          "late_frames": "0",
-         "skew_spread_us": "16340"
+         "skew_spread_us": "13591"
         }
        ],
        "positions_ms": [
         "1003",
         "500",
-        "1014"
+        "1016"
        ],
        "elapsed_ms": [
-        "1056",
-        "492"
-       ],
-       "sound": [
-        {
-         "frames": "49152",
-         "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80"
-        },
-        {
-         "frames": "23552",
-         "sha256": "adf16328eb45a75bf3061829500cec22541790198eb7e6675e7a4345782832fb"
-        }
-       ],
-       "window_red": [
-        254,
-        0,
-        0
-       ],
-       "window_grey": [
-        236,
-        236,
-        236
-       ]
-      },
-      {
-       "mode": "gpu",
-       "video_render": [
-        {
-         "codec": "c2.android.avc.decoder",
-         "segment": "1",
-         "frames": "30",
-         "first_pts_us": "0",
-         "last_pts_us": "966666",
-         "late_frames": "0",
-         "skew_spread_us": "18625"
-        },
-        {
-         "codec": "c2.android.avc.decoder",
-         "segment": "2",
-         "frames": "15",
-         "first_pts_us": "500000",
-         "last_pts_us": "966666",
-         "late_frames": "0",
-         "skew_spread_us": "14241"
-        }
-       ],
-       "positions_ms": [
-        "1003",
-        "500",
-        "1010"
-       ],
-       "elapsed_ms": [
-        "1048",
-        "488"
-       ],
-       "sound": [
-        {
-         "frames": "49152",
-         "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80"
-        },
-        {
-         "frames": "23552",
-         "sha256": "adf16328eb45a75bf3061829500cec22541790198eb7e6675e7a4345782832fb"
-        }
-       ],
-       "window_red": [
-        254,
-        0,
-        0
-       ],
-       "window_grey": [
-        236,
-        236,
-        236
-       ]
-      }
-     ]
-    },
-    "2025": {
-     "image": "win25-vs2026",
-     "image_version": "20261207.335.1",
-     "mediaplayer_passed": true,
-     "failures": [],
-     "framework_probe_passed": true,
-     "framework_probe_error": null,
-     "apps_passed": true,
-     "runs": [
-      {
-       "mode": "cpu",
-       "video_render": [
-        {
-         "codec": "c2.android.avc.decoder",
-         "segment": "1",
-         "frames": "30",
-         "first_pts_us": "0",
-         "last_pts_us": "966666",
-         "late_frames": "0",
-         "skew_spread_us": "17607"
-        },
-        {
-         "codec": "c2.android.avc.decoder",
-         "segment": "2",
-         "frames": "15",
-         "first_pts_us": "500000",
-         "last_pts_us": "966666",
-         "late_frames": "0",
-         "skew_spread_us": "18148"
-        }
-       ],
-       "positions_ms": [
-        "1003",
-        "500",
-        "1006"
-       ],
-       "elapsed_ms": [
-        "1065",
-        "484"
-       ],
-       "sound": [
-        {
-         "frames": "49152",
-         "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80"
-        },
-        {
-         "frames": "23552",
-         "sha256": "adf16328eb45a75bf3061829500cec22541790198eb7e6675e7a4345782832fb"
-        }
-       ],
-       "window_red": [
-        254,
-        0,
-        0
-       ],
-       "window_grey": [
-        236,
-        236,
-        236
-       ]
-      },
-      {
-       "mode": "gpu",
-       "video_render": [
-        {
-         "codec": "c2.android.avc.decoder",
-         "segment": "1",
-         "frames": "30",
-         "first_pts_us": "0",
-         "last_pts_us": "966666",
-         "late_frames": "0",
-         "skew_spread_us": "16947"
-        },
-        {
-         "codec": "c2.android.avc.decoder",
-         "segment": "2",
-         "frames": "15",
-         "first_pts_us": "500000",
-         "last_pts_us": "966666",
-         "late_frames": "0",
-         "skew_spread_us": "16540"
-        }
-       ],
-       "positions_ms": [
-        "1003",
-        "500",
-        "1018"
-       ],
-       "elapsed_ms": [
-        "1063",
-        "497"
-       ],
-       "sound": [
-        {
-         "frames": "49152",
-         "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80"
-        },
-        {
-         "frames": "23552",
-         "sha256": "adf16328eb45a75bf3061829500cec22541790198eb7e6675e7a4345782832fb"
-        }
-       ],
-       "window_red": [
-        254,
-        0,
-        0
-       ],
-       "window_grey": [
-        236,
-        236,
-        236
-       ]
-      }
-     ]
-    }
-   },
-   "linux_reference": {
-    "passed": true,
-    "pictures": "30",
-    "pictures_after_seek": "15",
-    "position_ms": "1003",
-    "position_after_seek_ms": "500",
-    "audio_sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
-    "audio_frames": "49152",
-    "failures": []
-   }
-  },
-  "49234391147": {
-   "commit": "63e6c68",
-   "hosts": {
-    "2022": {
-     "image": "win22",
-     "image_version": "20261207.389.1",
-     "mediaplayer_passed": true,
-     "failures": [],
-     "framework_probe_passed": true,
-     "framework_probe_error": null,
-     "apps_passed": true,
-     "runs": [
-      {
-       "mode": "cpu",
-       "video_render": [
-        {
-         "codec": "c2.android.avc.decoder",
-         "segment": "1",
-         "frames": "30",
-         "first_pts_us": "0",
-         "last_pts_us": "966666",
-         "late_frames": "0",
-         "skew_spread_us": "21328"
-        },
-        {
-         "codec": "c2.android.avc.decoder",
-         "segment": "2",
-         "frames": "15",
-         "first_pts_us": "500000",
-         "last_pts_us": "966666",
-         "late_frames": "0",
-         "skew_spread_us": "18864"
-        }
-       ],
-       "positions_ms": [
-        "1003",
-        "500",
-        "1015"
-       ],
-       "elapsed_ms": [
-        "1056",
+        "1044",
         "494"
        ],
        "sound": [
@@ -359,7 +135,7 @@
          "first_pts_us": "0",
          "last_pts_us": "966666",
          "late_frames": "0",
-         "skew_spread_us": "22898"
+         "skew_spread_us": "16753"
         },
         {
          "codec": "c2.android.avc.decoder",
@@ -368,17 +144,17 @@
          "first_pts_us": "500000",
          "last_pts_us": "966666",
          "late_frames": "0",
-         "skew_spread_us": "14695"
+         "skew_spread_us": "14413"
         }
        ],
        "positions_ms": [
         "1003",
         "500",
-        "1012"
+        "1007"
        ],
        "elapsed_ms": [
-        "1060",
-        "491"
+        "1036",
+        "479"
        ],
        "sound": [
         {
@@ -408,9 +184,13 @@
      "image_version": "20261207.335.1",
      "mediaplayer_passed": true,
      "failures": [],
-     "framework_probe_passed": false,
-     "framework_probe_error": "GPU window stress: 3 of 4 runs passed, 0 faulted",
+     "framework_probe_passed": true,
      "apps_passed": true,
+     "gpu_window_stress": {
+      "passed": 4,
+      "count": 4,
+      "faulted": 0
+     },
      "runs": [
       {
        "mode": "cpu",
@@ -422,7 +202,7 @@
          "first_pts_us": "0",
          "last_pts_us": "966666",
          "late_frames": "0",
-         "skew_spread_us": "41615"
+         "skew_spread_us": "16324"
         },
         {
          "codec": "c2.android.avc.decoder",
@@ -431,17 +211,17 @@
          "first_pts_us": "500000",
          "last_pts_us": "966666",
          "late_frames": "0",
-         "skew_spread_us": "16104"
+         "skew_spread_us": "21049"
         }
        ],
        "positions_ms": [
         "1003",
         "500",
-        "1006"
+        "1017"
        ],
        "elapsed_ms": [
-        "1065",
-        "485"
+        "1047",
+        "495"
        ],
        "sound": [
         {
@@ -474,7 +254,7 @@
          "first_pts_us": "0",
          "last_pts_us": "966666",
          "late_frames": "0",
-         "skew_spread_us": "16950"
+         "skew_spread_us": "17088"
         },
         {
          "codec": "c2.android.avc.decoder",
@@ -483,17 +263,17 @@
          "first_pts_us": "500000",
          "last_pts_us": "966666",
          "late_frames": "0",
-         "skew_spread_us": "16770"
+         "skew_spread_us": "14499"
         }
        ],
        "positions_ms": [
-        "999",
+        "1003",
         "500",
-        "1011"
+        "1008"
        ],
        "elapsed_ms": [
-        "1193",
-        "489"
+        "1584",
+        "487"
        ],
        "sound": [
         {
@@ -530,8 +310,9 @@
     "failures": []
    }
   },
-  "49234405973": {
-   "commit": "63e6c68",
+  "49245562989": {
+   "commit": "92ee655",
+   "conclusion": "success",
    "hosts": {
     "2022": {
      "image": "win22",
@@ -539,8 +320,12 @@
      "mediaplayer_passed": true,
      "failures": [],
      "framework_probe_passed": true,
-     "framework_probe_error": null,
      "apps_passed": true,
+     "gpu_window_stress": {
+      "passed": 4,
+      "count": 4,
+      "faulted": 0
+     },
      "runs": [
       {
        "mode": "cpu",
@@ -552,7 +337,7 @@
          "first_pts_us": "0",
          "last_pts_us": "966666",
          "late_frames": "0",
-         "skew_spread_us": "16568"
+         "skew_spread_us": "18797"
         },
         {
          "codec": "c2.android.avc.decoder",
@@ -561,17 +346,17 @@
          "first_pts_us": "500000",
          "last_pts_us": "966666",
          "late_frames": "0",
-         "skew_spread_us": "14255"
+         "skew_spread_us": "16197"
         }
        ],
        "positions_ms": [
         "1003",
         "500",
-        "1013"
+        "1017"
        ],
        "elapsed_ms": [
-        "1050",
-        "492"
+        "1052",
+        "496"
        ],
        "sound": [
         {
@@ -604,7 +389,7 @@
          "first_pts_us": "0",
          "last_pts_us": "966666",
          "late_frames": "0",
-         "skew_spread_us": "20713"
+         "skew_spread_us": "17581"
         },
         {
          "codec": "c2.android.avc.decoder",
@@ -613,17 +398,17 @@
          "first_pts_us": "500000",
          "last_pts_us": "966666",
          "late_frames": "0",
-         "skew_spread_us": "14783"
+         "skew_spread_us": "14832"
         }
        ],
        "positions_ms": [
         "1003",
         "500",
-        "1013"
+        "1004"
        ],
        "elapsed_ms": [
-        "1048",
-        "491"
+        "1057",
+        "486"
        ],
        "sound": [
         {
@@ -654,8 +439,12 @@
      "mediaplayer_passed": true,
      "failures": [],
      "framework_probe_passed": true,
-     "framework_probe_error": null,
      "apps_passed": true,
+     "gpu_window_stress": {
+      "passed": 4,
+      "count": 4,
+      "faulted": 0
+     },
      "runs": [
       {
        "mode": "cpu",
@@ -667,7 +456,7 @@
          "first_pts_us": "0",
          "last_pts_us": "966666",
          "late_frames": "0",
-         "skew_spread_us": "20920"
+         "skew_spread_us": "44063"
         },
         {
          "codec": "c2.android.avc.decoder",
@@ -676,17 +465,17 @@
          "first_pts_us": "500000",
          "last_pts_us": "966666",
          "late_frames": "0",
-         "skew_spread_us": "16816"
+         "skew_spread_us": "14924"
         }
        ],
        "positions_ms": [
         "1003",
         "500",
-        "1010"
+        "1009"
        ],
        "elapsed_ms": [
-        "1054",
-        "489"
+        "1070",
+        "488"
        ],
        "sound": [
         {
@@ -719,7 +508,7 @@
          "first_pts_us": "0",
          "last_pts_us": "966666",
          "late_frames": "0",
-         "skew_spread_us": "17465"
+         "skew_spread_us": "18778"
         },
         {
          "codec": "c2.android.avc.decoder",
@@ -728,7 +517,261 @@
          "first_pts_us": "500000",
          "last_pts_us": "966666",
          "late_frames": "0",
-         "skew_spread_us": "16582"
+         "skew_spread_us": "14270"
+        }
+       ],
+       "positions_ms": [
+        "1003",
+        "500",
+        "1011"
+       ],
+       "elapsed_ms": [
+        "1249",
+        "490"
+       ],
+       "sound": [
+        {
+         "frames": "49152",
+         "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80"
+        },
+        {
+         "frames": "23552",
+         "sha256": "adf16328eb45a75bf3061829500cec22541790198eb7e6675e7a4345782832fb"
+        }
+       ],
+       "window_red": [
+        254,
+        0,
+        0
+       ],
+       "window_grey": [
+        236,
+        236,
+        236
+       ]
+      }
+     ]
+    }
+   },
+   "linux_reference": {
+    "passed": true,
+    "pictures": "30",
+    "pictures_after_seek": "15",
+    "position_ms": "1003",
+    "position_after_seek_ms": "500",
+    "audio_sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+    "audio_frames": "49152",
+    "failures": []
+   }
+  },
+  "49245578300": {
+   "commit": "92ee655",
+   "conclusion": "success",
+   "hosts": {
+    "2022": {
+     "image": "win22",
+     "image_version": "20261207.389.1",
+     "mediaplayer_passed": true,
+     "failures": [],
+     "framework_probe_passed": true,
+     "apps_passed": true,
+     "gpu_window_stress": {
+      "passed": 4,
+      "count": 4,
+      "faulted": 0
+     },
+     "runs": [
+      {
+       "mode": "cpu",
+       "video_render": [
+        {
+         "codec": "c2.android.avc.decoder",
+         "segment": "1",
+         "frames": "30",
+         "first_pts_us": "0",
+         "last_pts_us": "966666",
+         "late_frames": "0",
+         "skew_spread_us": "27290"
+        },
+        {
+         "codec": "c2.android.avc.decoder",
+         "segment": "2",
+         "frames": "15",
+         "first_pts_us": "500000",
+         "last_pts_us": "966666",
+         "late_frames": "0",
+         "skew_spread_us": "18831"
+        }
+       ],
+       "positions_ms": [
+        "1003",
+        "500",
+        "1013"
+       ],
+       "elapsed_ms": [
+        "1053",
+        "491"
+       ],
+       "sound": [
+        {
+         "frames": "49152",
+         "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80"
+        },
+        {
+         "frames": "23552",
+         "sha256": "adf16328eb45a75bf3061829500cec22541790198eb7e6675e7a4345782832fb"
+        }
+       ],
+       "window_red": [
+        254,
+        0,
+        0
+       ],
+       "window_grey": [
+        236,
+        236,
+        236
+       ]
+      },
+      {
+       "mode": "gpu",
+       "video_render": [
+        {
+         "codec": "c2.android.avc.decoder",
+         "segment": "1",
+         "frames": "30",
+         "first_pts_us": "0",
+         "last_pts_us": "966666",
+         "late_frames": "0",
+         "skew_spread_us": "19152"
+        },
+        {
+         "codec": "c2.android.avc.decoder",
+         "segment": "2",
+         "frames": "15",
+         "first_pts_us": "500000",
+         "last_pts_us": "966666",
+         "late_frames": "0",
+         "skew_spread_us": "14728"
+        }
+       ],
+       "positions_ms": [
+        "1003",
+        "500",
+        "1015"
+       ],
+       "elapsed_ms": [
+        "1049",
+        "493"
+       ],
+       "sound": [
+        {
+         "frames": "49152",
+         "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80"
+        },
+        {
+         "frames": "23552",
+         "sha256": "adf16328eb45a75bf3061829500cec22541790198eb7e6675e7a4345782832fb"
+        }
+       ],
+       "window_red": [
+        254,
+        0,
+        0
+       ],
+       "window_grey": [
+        236,
+        236,
+        236
+       ]
+      }
+     ]
+    },
+    "2025": {
+     "image": "win25-vs2026",
+     "image_version": "20261207.335.1",
+     "mediaplayer_passed": true,
+     "failures": [],
+     "framework_probe_passed": true,
+     "apps_passed": true,
+     "gpu_window_stress": {
+      "passed": 4,
+      "count": 4,
+      "faulted": 0
+     },
+     "runs": [
+      {
+       "mode": "cpu",
+       "video_render": [
+        {
+         "codec": "c2.android.avc.decoder",
+         "segment": "1",
+         "frames": "30",
+         "first_pts_us": "0",
+         "last_pts_us": "966666",
+         "late_frames": "0",
+         "skew_spread_us": "19025"
+        },
+        {
+         "codec": "c2.android.avc.decoder",
+         "segment": "2",
+         "frames": "15",
+         "first_pts_us": "500000",
+         "last_pts_us": "966666",
+         "late_frames": "0",
+         "skew_spread_us": "23878"
+        }
+       ],
+       "positions_ms": [
+        "1003",
+        "500",
+        "1011"
+       ],
+       "elapsed_ms": [
+        "1067",
+        "490"
+       ],
+       "sound": [
+        {
+         "frames": "49152",
+         "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80"
+        },
+        {
+         "frames": "23552",
+         "sha256": "adf16328eb45a75bf3061829500cec22541790198eb7e6675e7a4345782832fb"
+        }
+       ],
+       "window_red": [
+        254,
+        0,
+        0
+       ],
+       "window_grey": [
+        236,
+        236,
+        236
+       ]
+      },
+      {
+       "mode": "gpu",
+       "video_render": [
+        {
+         "codec": "c2.android.avc.decoder",
+         "segment": "1",
+         "frames": "30",
+         "first_pts_us": "0",
+         "last_pts_us": "966666",
+         "late_frames": "0",
+         "skew_spread_us": "18890"
+        },
+        {
+         "codec": "c2.android.avc.decoder",
+         "segment": "2",
+         "frames": "15",
+         "first_pts_us": "500000",
+         "last_pts_us": "966666",
+         "late_frames": "0",
+         "skew_spread_us": "28188"
         }
        ],
        "positions_ms": [
@@ -737,8 +780,8 @@
         "1007"
        ],
        "elapsed_ms": [
-        "1048",
-        "486"
+        "1584",
+        "475"
        ],
        "sound": [
         {
@@ -776,14 +819,753 @@
    }
   }
  },
- "both_hosts_mediaplayer_passed_all_three": true,
- "other_failures": {
-  "49234391147": "windows-2025 framework probe: GPU window stress 3 of 4 (run 1 missed its click, Hebrew typing, keys and UI stages); unrelated to media; not rerun"
- },
- "not_claimed": [
-  "audible output (runners have no audio endpoint: capture sink)",
-  "WASAPI timestamps (queued frames not subtracted)",
-  "http(s)/HLS/RTSP sources",
-  "a device's own start threshold (the sink's threshold is a host choice)"
- ]
+ "earlier_gates": {
+  "commit": "63e6c68",
+  "runs": [
+   49230529298,
+   49234391147,
+   49234405973
+  ],
+  "compiler_run": 49230532042,
+  "detail": {
+   "49230529298": {
+    "commit": "63e6c68",
+    "hosts": {
+     "2022": {
+      "image": "win22",
+      "image_version": "20261207.389.1",
+      "mediaplayer_passed": true,
+      "failures": [],
+      "framework_probe_passed": true,
+      "framework_probe_error": null,
+      "apps_passed": true,
+      "runs": [
+       {
+        "mode": "cpu",
+        "video_render": [
+         {
+          "codec": "c2.android.avc.decoder",
+          "segment": "1",
+          "frames": "30",
+          "first_pts_us": "0",
+          "last_pts_us": "966666",
+          "late_frames": "0",
+          "skew_spread_us": "19420"
+         },
+         {
+          "codec": "c2.android.avc.decoder",
+          "segment": "2",
+          "frames": "15",
+          "first_pts_us": "500000",
+          "last_pts_us": "966666",
+          "late_frames": "0",
+          "skew_spread_us": "16340"
+         }
+        ],
+        "positions_ms": [
+         "1003",
+         "500",
+         "1014"
+        ],
+        "elapsed_ms": [
+         "1056",
+         "492"
+        ],
+        "sound": [
+         {
+          "frames": "49152",
+          "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80"
+         },
+         {
+          "frames": "23552",
+          "sha256": "adf16328eb45a75bf3061829500cec22541790198eb7e6675e7a4345782832fb"
+         }
+        ],
+        "window_red": [
+         254,
+         0,
+         0
+        ],
+        "window_grey": [
+         236,
+         236,
+         236
+        ]
+       },
+       {
+        "mode": "gpu",
+        "video_render": [
+         {
+          "codec": "c2.android.avc.decoder",
+          "segment": "1",
+          "frames": "30",
+          "first_pts_us": "0",
+          "last_pts_us": "966666",
+          "late_frames": "0",
+          "skew_spread_us": "18625"
+         },
+         {
+          "codec": "c2.android.avc.decoder",
+          "segment": "2",
+          "frames": "15",
+          "first_pts_us": "500000",
+          "last_pts_us": "966666",
+          "late_frames": "0",
+          "skew_spread_us": "14241"
+         }
+        ],
+        "positions_ms": [
+         "1003",
+         "500",
+         "1010"
+        ],
+        "elapsed_ms": [
+         "1048",
+         "488"
+        ],
+        "sound": [
+         {
+          "frames": "49152",
+          "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80"
+         },
+         {
+          "frames": "23552",
+          "sha256": "adf16328eb45a75bf3061829500cec22541790198eb7e6675e7a4345782832fb"
+         }
+        ],
+        "window_red": [
+         254,
+         0,
+         0
+        ],
+        "window_grey": [
+         236,
+         236,
+         236
+        ]
+       }
+      ]
+     },
+     "2025": {
+      "image": "win25-vs2026",
+      "image_version": "20261207.335.1",
+      "mediaplayer_passed": true,
+      "failures": [],
+      "framework_probe_passed": true,
+      "framework_probe_error": null,
+      "apps_passed": true,
+      "runs": [
+       {
+        "mode": "cpu",
+        "video_render": [
+         {
+          "codec": "c2.android.avc.decoder",
+          "segment": "1",
+          "frames": "30",
+          "first_pts_us": "0",
+          "last_pts_us": "966666",
+          "late_frames": "0",
+          "skew_spread_us": "17607"
+         },
+         {
+          "codec": "c2.android.avc.decoder",
+          "segment": "2",
+          "frames": "15",
+          "first_pts_us": "500000",
+          "last_pts_us": "966666",
+          "late_frames": "0",
+          "skew_spread_us": "18148"
+         }
+        ],
+        "positions_ms": [
+         "1003",
+         "500",
+         "1006"
+        ],
+        "elapsed_ms": [
+         "1065",
+         "484"
+        ],
+        "sound": [
+         {
+          "frames": "49152",
+          "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80"
+         },
+         {
+          "frames": "23552",
+          "sha256": "adf16328eb45a75bf3061829500cec22541790198eb7e6675e7a4345782832fb"
+         }
+        ],
+        "window_red": [
+         254,
+         0,
+         0
+        ],
+        "window_grey": [
+         236,
+         236,
+         236
+        ]
+       },
+       {
+        "mode": "gpu",
+        "video_render": [
+         {
+          "codec": "c2.android.avc.decoder",
+          "segment": "1",
+          "frames": "30",
+          "first_pts_us": "0",
+          "last_pts_us": "966666",
+          "late_frames": "0",
+          "skew_spread_us": "16947"
+         },
+         {
+          "codec": "c2.android.avc.decoder",
+          "segment": "2",
+          "frames": "15",
+          "first_pts_us": "500000",
+          "last_pts_us": "966666",
+          "late_frames": "0",
+          "skew_spread_us": "16540"
+         }
+        ],
+        "positions_ms": [
+         "1003",
+         "500",
+         "1018"
+        ],
+        "elapsed_ms": [
+         "1063",
+         "497"
+        ],
+        "sound": [
+         {
+          "frames": "49152",
+          "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80"
+         },
+         {
+          "frames": "23552",
+          "sha256": "adf16328eb45a75bf3061829500cec22541790198eb7e6675e7a4345782832fb"
+         }
+        ],
+        "window_red": [
+         254,
+         0,
+         0
+        ],
+        "window_grey": [
+         236,
+         236,
+         236
+        ]
+       }
+      ]
+     }
+    },
+    "linux_reference": {
+     "passed": true,
+     "pictures": "30",
+     "pictures_after_seek": "15",
+     "position_ms": "1003",
+     "position_after_seek_ms": "500",
+     "audio_sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+     "audio_frames": "49152",
+     "failures": []
+    }
+   },
+   "49234391147": {
+    "commit": "63e6c68",
+    "hosts": {
+     "2022": {
+      "image": "win22",
+      "image_version": "20261207.389.1",
+      "mediaplayer_passed": true,
+      "failures": [],
+      "framework_probe_passed": true,
+      "framework_probe_error": null,
+      "apps_passed": true,
+      "runs": [
+       {
+        "mode": "cpu",
+        "video_render": [
+         {
+          "codec": "c2.android.avc.decoder",
+          "segment": "1",
+          "frames": "30",
+          "first_pts_us": "0",
+          "last_pts_us": "966666",
+          "late_frames": "0",
+          "skew_spread_us": "21328"
+         },
+         {
+          "codec": "c2.android.avc.decoder",
+          "segment": "2",
+          "frames": "15",
+          "first_pts_us": "500000",
+          "last_pts_us": "966666",
+          "late_frames": "0",
+          "skew_spread_us": "18864"
+         }
+        ],
+        "positions_ms": [
+         "1003",
+         "500",
+         "1015"
+        ],
+        "elapsed_ms": [
+         "1056",
+         "494"
+        ],
+        "sound": [
+         {
+          "frames": "49152",
+          "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80"
+         },
+         {
+          "frames": "23552",
+          "sha256": "adf16328eb45a75bf3061829500cec22541790198eb7e6675e7a4345782832fb"
+         }
+        ],
+        "window_red": [
+         254,
+         0,
+         0
+        ],
+        "window_grey": [
+         236,
+         236,
+         236
+        ]
+       },
+       {
+        "mode": "gpu",
+        "video_render": [
+         {
+          "codec": "c2.android.avc.decoder",
+          "segment": "1",
+          "frames": "30",
+          "first_pts_us": "0",
+          "last_pts_us": "966666",
+          "late_frames": "0",
+          "skew_spread_us": "22898"
+         },
+         {
+          "codec": "c2.android.avc.decoder",
+          "segment": "2",
+          "frames": "15",
+          "first_pts_us": "500000",
+          "last_pts_us": "966666",
+          "late_frames": "0",
+          "skew_spread_us": "14695"
+         }
+        ],
+        "positions_ms": [
+         "1003",
+         "500",
+         "1012"
+        ],
+        "elapsed_ms": [
+         "1060",
+         "491"
+        ],
+        "sound": [
+         {
+          "frames": "49152",
+          "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80"
+         },
+         {
+          "frames": "23552",
+          "sha256": "adf16328eb45a75bf3061829500cec22541790198eb7e6675e7a4345782832fb"
+         }
+        ],
+        "window_red": [
+         254,
+         0,
+         0
+        ],
+        "window_grey": [
+         236,
+         236,
+         236
+        ]
+       }
+      ]
+     },
+     "2025": {
+      "image": "win25-vs2026",
+      "image_version": "20261207.335.1",
+      "mediaplayer_passed": true,
+      "failures": [],
+      "framework_probe_passed": false,
+      "framework_probe_error": "GPU window stress: 3 of 4 runs passed, 0 faulted",
+      "apps_passed": true,
+      "runs": [
+       {
+        "mode": "cpu",
+        "video_render": [
+         {
+          "codec": "c2.android.avc.decoder",
+          "segment": "1",
+          "frames": "30",
+          "first_pts_us": "0",
+          "last_pts_us": "966666",
+          "late_frames": "0",
+          "skew_spread_us": "41615"
+         },
+         {
+          "codec": "c2.android.avc.decoder",
+          "segment": "2",
+          "frames": "15",
+          "first_pts_us": "500000",
+          "last_pts_us": "966666",
+          "late_frames": "0",
+          "skew_spread_us": "16104"
+         }
+        ],
+        "positions_ms": [
+         "1003",
+         "500",
+         "1006"
+        ],
+        "elapsed_ms": [
+         "1065",
+         "485"
+        ],
+        "sound": [
+         {
+          "frames": "49152",
+          "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80"
+         },
+         {
+          "frames": "23552",
+          "sha256": "adf16328eb45a75bf3061829500cec22541790198eb7e6675e7a4345782832fb"
+         }
+        ],
+        "window_red": [
+         254,
+         0,
+         0
+        ],
+        "window_grey": [
+         236,
+         236,
+         236
+        ]
+       },
+       {
+        "mode": "gpu",
+        "video_render": [
+         {
+          "codec": "c2.android.avc.decoder",
+          "segment": "1",
+          "frames": "30",
+          "first_pts_us": "0",
+          "last_pts_us": "966666",
+          "late_frames": "0",
+          "skew_spread_us": "16950"
+         },
+         {
+          "codec": "c2.android.avc.decoder",
+          "segment": "2",
+          "frames": "15",
+          "first_pts_us": "500000",
+          "last_pts_us": "966666",
+          "late_frames": "0",
+          "skew_spread_us": "16770"
+         }
+        ],
+        "positions_ms": [
+         "999",
+         "500",
+         "1011"
+        ],
+        "elapsed_ms": [
+         "1193",
+         "489"
+        ],
+        "sound": [
+         {
+          "frames": "49152",
+          "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80"
+         },
+         {
+          "frames": "23552",
+          "sha256": "adf16328eb45a75bf3061829500cec22541790198eb7e6675e7a4345782832fb"
+         }
+        ],
+        "window_red": [
+         254,
+         0,
+         0
+        ],
+        "window_grey": [
+         236,
+         236,
+         236
+        ]
+       }
+      ]
+     }
+    },
+    "linux_reference": {
+     "passed": true,
+     "pictures": "30",
+     "pictures_after_seek": "15",
+     "position_ms": "1003",
+     "position_after_seek_ms": "500",
+     "audio_sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+     "audio_frames": "49152",
+     "failures": []
+    }
+   },
+   "49234405973": {
+    "commit": "63e6c68",
+    "hosts": {
+     "2022": {
+      "image": "win22",
+      "image_version": "20261207.389.1",
+      "mediaplayer_passed": true,
+      "failures": [],
+      "framework_probe_passed": true,
+      "framework_probe_error": null,
+      "apps_passed": true,
+      "runs": [
+       {
+        "mode": "cpu",
+        "video_render": [
+         {
+          "codec": "c2.android.avc.decoder",
+          "segment": "1",
+          "frames": "30",
+          "first_pts_us": "0",
+          "last_pts_us": "966666",
+          "late_frames": "0",
+          "skew_spread_us": "16568"
+         },
+         {
+          "codec": "c2.android.avc.decoder",
+          "segment": "2",
+          "frames": "15",
+          "first_pts_us": "500000",
+          "last_pts_us": "966666",
+          "late_frames": "0",
+          "skew_spread_us": "14255"
+         }
+        ],
+        "positions_ms": [
+         "1003",
+         "500",
+         "1013"
+        ],
+        "elapsed_ms": [
+         "1050",
+         "492"
+        ],
+        "sound": [
+         {
+          "frames": "49152",
+          "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80"
+         },
+         {
+          "frames": "23552",
+          "sha256": "adf16328eb45a75bf3061829500cec22541790198eb7e6675e7a4345782832fb"
+         }
+        ],
+        "window_red": [
+         254,
+         0,
+         0
+        ],
+        "window_grey": [
+         236,
+         236,
+         236
+        ]
+       },
+       {
+        "mode": "gpu",
+        "video_render": [
+         {
+          "codec": "c2.android.avc.decoder",
+          "segment": "1",
+          "frames": "30",
+          "first_pts_us": "0",
+          "last_pts_us": "966666",
+          "late_frames": "0",
+          "skew_spread_us": "20713"
+         },
+         {
+          "codec": "c2.android.avc.decoder",
+          "segment": "2",
+          "frames": "15",
+          "first_pts_us": "500000",
+          "last_pts_us": "966666",
+          "late_frames": "0",
+          "skew_spread_us": "14783"
+         }
+        ],
+        "positions_ms": [
+         "1003",
+         "500",
+         "1013"
+        ],
+        "elapsed_ms": [
+         "1048",
+         "491"
+        ],
+        "sound": [
+         {
+          "frames": "49152",
+          "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80"
+         },
+         {
+          "frames": "23552",
+          "sha256": "adf16328eb45a75bf3061829500cec22541790198eb7e6675e7a4345782832fb"
+         }
+        ],
+        "window_red": [
+         254,
+         0,
+         0
+        ],
+        "window_grey": [
+         236,
+         236,
+         236
+        ]
+       }
+      ]
+     },
+     "2025": {
+      "image": "win25-vs2026",
+      "image_version": "20261207.335.1",
+      "mediaplayer_passed": true,
+      "failures": [],
+      "framework_probe_passed": true,
+      "framework_probe_error": null,
+      "apps_passed": true,
+      "runs": [
+       {
+        "mode": "cpu",
+        "video_render": [
+         {
+          "codec": "c2.android.avc.decoder",
+          "segment": "1",
+          "frames": "30",
+          "first_pts_us": "0",
+          "last_pts_us": "966666",
+          "late_frames": "0",
+          "skew_spread_us": "20920"
+         },
+         {
+          "codec": "c2.android.avc.decoder",
+          "segment": "2",
+          "frames": "15",
+          "first_pts_us": "500000",
+          "last_pts_us": "966666",
+          "late_frames": "0",
+          "skew_spread_us": "16816"
+         }
+        ],
+        "positions_ms": [
+         "1003",
+         "500",
+         "1010"
+        ],
+        "elapsed_ms": [
+         "1054",
+         "489"
+        ],
+        "sound": [
+         {
+          "frames": "49152",
+          "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80"
+         },
+         {
+          "frames": "23552",
+          "sha256": "adf16328eb45a75bf3061829500cec22541790198eb7e6675e7a4345782832fb"
+         }
+        ],
+        "window_red": [
+         254,
+         0,
+         0
+        ],
+        "window_grey": [
+         236,
+         236,
+         236
+        ]
+       },
+       {
+        "mode": "gpu",
+        "video_render": [
+         {
+          "codec": "c2.android.avc.decoder",
+          "segment": "1",
+          "frames": "30",
+          "first_pts_us": "0",
+          "last_pts_us": "966666",
+          "late_frames": "0",
+          "skew_spread_us": "17465"
+         },
+         {
+          "codec": "c2.android.avc.decoder",
+          "segment": "2",
+          "frames": "15",
+          "first_pts_us": "500000",
+          "last_pts_us": "966666",
+          "late_frames": "0",
+          "skew_spread_us": "16582"
+         }
+        ],
+        "positions_ms": [
+         "1003",
+         "500",
+         "1007"
+        ],
+        "elapsed_ms": [
+         "1048",
+         "486"
+        ],
+        "sound": [
+         {
+          "frames": "49152",
+          "sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80"
+         },
+         {
+          "frames": "23552",
+          "sha256": "adf16328eb45a75bf3061829500cec22541790198eb7e6675e7a4345782832fb"
+         }
+        ],
+        "window_red": [
+         254,
+         0,
+         0
+        ],
+        "window_grey": [
+         236,
+         236,
+         236
+        ]
+       }
+      ]
+     }
+    },
+    "linux_reference": {
+     "passed": true,
+     "pictures": "30",
+     "pictures_after_seek": "15",
+     "position_ms": "1003",
+     "position_after_seek_ms": "500",
+     "audio_sha256": "95e146c40e8633186f254e779589e1099c91ff43c1f4212d9276ab4a0c68df80",
+     "audio_frames": "49152",
+     "failures": []
+    }
+   }
+  },
+  "other_failures": {
+   "49234391147": "windows-2025 framework probe: GPU window stress 3 of 4 (run 1 missed its click, Hebrew typing, keys and UI stages); unrelated to media; not rerun"
+  }
+ }
 }

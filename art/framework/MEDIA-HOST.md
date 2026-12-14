@@ -670,7 +670,7 @@ the host AudioTrack.
 #### The player's start-up; MediaPlayer as a gate (draft for merge)
 
 Branch `ccr-c55602af-jrd5ji-mediaplayer` (from `ccr-c55602af-jrd5ji` at
-c82f16c). At the merge the fixture showed 24-25 of the first 30 pictures
+c82f16c; main 178cab2 merged). At the merge the fixture showed 24-25 of the first 30 pictures
 (all 15 after the seek) and once reported 512 ms at the second completion.
 
 **Cause, measured.** Run 49161459976 timed the sink's calls
@@ -753,22 +753,42 @@ from them (512 ms and 1054 ms were reported at the second completion).
 
 **Gate.** The CI step decides the job (no `continue-on-error`), and the
 Linux reference's MediaPlayer verdict fails the build again. Evidence:
-three full gates (all nine probes) at 63e6c68 (code d28a265 with
-`ccr-c55602af-jrd5ji` df0aea9, equal to main, merged): 49230529298,
-49234391147 and 49234405973; compiler workflow 49230532042 green. In all
-three, on windows-2022 and windows-2025, CPU and GPU, the MediaPlayer step
-passed: 30 pictures (0 to 966666 us) in the first playback and 15 (500000
-to 966666 us) after the seek, none late, drift 14-42 ms (limit 50); the
-first playback's PCM equals the reference decode (49152 frames, SHA-256
-95e146c4...), the 23552 frames after the seek are played; positions at
-completion, seek, completion 999-1003, 500, 1006-1018 ms; the window shows
-the red patch and the last picture's grey (236). The Linux reference
-passed each time (30 and 15 pictures, position 1003 ms). Runs 49230529298
-and 49234405973 are green on both hosts; in 49234391147 windows-2025 failed
-outside the MediaPlayer step, in the framework probe's GPU window stress (3
-of 4 runs: the first run's click, Hebrew typing and key stages were not
-reported; A6's window input, no media; not rerun). Validation record:
+three full gates (all nine probes) at 92ee655 (main 178cab2 merged; last
+code commit 92ee655): 49245547741, 49245562989 and 49245578300, green on
+windows-2022 and windows-2025; compiler workflow 49245592299 green. In
+each, on both hosts, CPU and GPU, the MediaPlayer step passed: 30 pictures
+(0 to 966666 us) in the first playback and 15 (500000 to 966666 us) after
+the seek, none late, drift 13-44 ms (limit 50); the first playback's PCM
+equals the reference decode (49152 frames, SHA-256 95e146c4...), the 23552
+frames after the seek are played; positions at completion, seek,
+completion 1003, 500, 1004-1017 ms; the window shows the red patch and
+the last picture's grey (236). The Linux reference passed each time (30
+and 15 pictures, position 1003 ms); the GPU window stress passed 4 of 4 on
+both hosts in all three. Before (at 63e6c68, gates 49230529298,
+49234391147, 49234405973) the MediaPlayer step was also green everywhere,
+but 49234391147's windows-2025 GPU window stress failed 3 of 4: a race in
+the window input checks, fixed in 92ee655 (below). Validation record:
 `docs/validation/windows-media-player-2026-12-14.json`.
+
+**The window input checks (GPU window stress).** Stress run 1 on
+windows-2025 in 49234391147 exited 0 without the click, Hebrew typing, keys
+and UI stages: the launcher took frame 3 as the click's frame and frame 3
+was the first frame's picture (hash 01b21f2c). `HostActivityLauncher` took
+the first frame committed after the poll that saw the listener's new text,
+but with HWUI a frame is drawn on the RenderThread after the UI thread has
+moved on, and the frame recorded for the button's release, before the
+listener ran, was committed after that poll. In the 19 other stress runs
+read (49169805756 and 49181225572 on main, and that run, both hosts) the
+click's frame was the 4th or 5th: the race was won, not absent; the typed
+and keys checks had the same race (a stale frame there shows part of the
+edit and passed). `DrawnFrame` now marks the first traversal whose
+pre-draw sees the new state and waits until that traversal's frame is
+committed (the frame commit callback, run after the swap, which commits
+the frame to the layer here; with software rendering a message after the
+traversal). In the three gates the typed frame came two frames after that
+traversal's count more than once (frame 9, drawn after 7): the stale frame
+in between is now never taken. The checks on the frames, the stress count
+and the timeouts are unchanged; nothing is retried.
 
 ### Fixtures
 

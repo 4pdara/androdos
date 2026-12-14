@@ -3,9 +3,10 @@
 ## MediaPlayer is a required gate (media milestone 3, follow-up) — 14 December 2026 (draft for merge)
 
 Branch `ccr-c55602af-jrd5ji-mediaplayer` (from `ccr-c55602af-jrd5ji` at
-c82f16c; df0aea9, equal to main, merged at 63e6c68; last code commit
-d28a265). Evidence: full gates 49230529298, 49234391147, 49234405973 and
-compiler 49230532042 at 63e6c68; `docs/validation/windows-media-player-2026-12-14.json`;
+c82f16c; main 178cab2 merged at 8a75172; head and last code commit
+92ee655 before these docs). Evidence: full gates 49245547741, 49245562989,
+49245578300 and compiler 49245592299 at 92ee655, all green on windows-2022
+and windows-2025; `docs/validation/windows-media-player-2026-12-14.json`;
 design and cause in art/framework/MEDIA-HOST.md ("The player's start-up").
 - **Cause (measured, run 49161459976).** NuPlayer asks its AudioSink for
   500 ms, fills it in ~35 ms and drains again only after half of it; the
@@ -28,19 +29,30 @@ design and cause in art/framework/MEDIA-HOST.md ("The player's start-up").
 - **Gate.** The CI step has no `continue-on-error`; the Linux `--play`
   reference fails the build again (its sink now models the Windows sink,
   and the tool polls the position while playing, as an app does).
+- **Window input race (GPU window stress).** At 63e6c68 gate 49234391147
+  failed on windows-2025: stress run 1 lost its click, typing, keys and UI
+  stages because `HostActivityLauncher` took a frame recorded before the
+  click listener ran (HWUI commits it from the RenderThread after the UI
+  thread's poll saw the new text). The race predates this branch (the
+  click's frame was the 4th or 5th in the 19 other runs read, including
+  main's 49169805756 and 49181225572); the audio and timer changes only
+  move timing. Fix (92ee655): `DrawnFrame` waits for the frame of the first
+  traversal that drew the new state (frame commit callback; a message after
+  the traversal in software). Checks, stress count and timeouts unchanged.
 - **Test fix (none weaker):** the test's expected picture times were
   rounded (966667 us) while the clip's are truncated (966666 us), so the
   picture checks could never pass; they now equal, and are checked
   against, the reference decode's times.
-- **Results.** All three gates: MediaPlayer step green on 2022 and 2025,
-  CPU and GPU (30 + 15 pictures, none late, drift 14-42 ms, reference PCM,
-  completions 999-1018 ms). 49230529298 and 49234405973 fully green; in
-  49234391147 windows-2025 failed in the framework probe's GPU window
-  stress (one of 4 runs lost its click/typing stages; no media; not rerun).
-- Open: WASAPI's queued frames are not subtracted from the timestamp and
-  the renderer reset at the end of a burst cuts its last queued
-  milliseconds (owner PC only; CI uses the capture sink); the GPU window
-  stress input flake above; the earlier milestone 3 gaps.
+- **Results at 92ee655.** All three gates green on both hosts: MediaPlayer
+  CPU and GPU (30 + 15 pictures, none late, drift 13-44 ms, reference PCM,
+  completions 1004-1017 ms), GPU window stress 4/4, apps and framework
+  probe passed, Linux reference passed.
+- Open: the windows-2025 CPU drift reached 44 ms (limit 50) once: pictures
+  shown before the sound's first timestamp anchors the clock; WASAPI's
+  queued frames are not subtracted from the timestamp and the renderer
+  reset at the end of a burst cuts its last queued milliseconds (owner PC
+  only); the earlier milestone 3 gaps.
+
 ## Owner decisions — 14 December 2026
 
 The owner answered yes to every open decision listed after M3:
