@@ -1,5 +1,18 @@
 # AndroDos — handoff to Codex
 
+## Owner decision: MediaPlayer gate deferred to before production — 14 December 2026
+
+The owner decided not to hold other work on the MediaPlayer gate's
+intermittent picture drops (1-7 of the first 30 pictures; seen on windows-2025
+in 49326638514 and 49305481314 and on windows-2022 in 49393741511). The step in
+`.github/workflows/art-dex-windows.yml` now has `continue-on-error: true`: it
+still runs with unchanged checks and writes
+`windows-media-player-results/report.json`, but its result no longer decides
+the job. Merges record the MediaPlayer result as it is. Before production it is
+a release blocker (docs/RELEASE-X64.md, M7): `continue-on-error` is removed and
+the gate must pass on both hosts. Every other required report still decides
+the job.
+
 ## M3 NDK apps: EGL/GLES for apps, libOpenSLES.so, libstdc++.so — 14 December 2026 (merged at a50a85f)
 
 Branch `ccr-c55602af-jrd5ji-ndkapps` (from main at bdda4fb; main 02175c6,
