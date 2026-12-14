@@ -826,6 +826,7 @@ struct Library {
     bool android=false;                                // DT_NEEDED libandroid.so (this module's subset)
     bool jnigraphics=false;                            // DT_NEEDED libjnigraphics.so (this module's subset)
     bool gl=false;                                     // DT_NEEDED libEGL.so or libGLESv*.so (the resource module's app GL layer)
+    bool sles=false;                                   // DT_NEEDED libOpenSLES.so (the resource module's subset)
     size_t tls_module=0;                               // an app library's ELF TLS: its dynamic TLS module ID (original mode)
     struct Ifunc {uint64_t* where;uint64_t resolver;int64_t addend;};
     std::vector<Ifunc> ifuncs;                         // resolved after the other relocations
@@ -929,13 +930,15 @@ bool gl_system_library(const std::string& name) {
     return false;
 }
 bool app_gl_available();
+bool opensles_available();
 // libmediandk.so loads with no function yet: every import of it is the loud
 // stub and dlsym finds none of its symbols, as on an Android release before
 // them (VLC's libvlc.so links it and looks its functions up with dlsym).
 bool empty_system_library(const std::string& name){return name=="libmediandk.so";}
 bool unavailable_system_library(const std::string& name) {
     if(gl_system_library(name))return !app_gl_available();
-    for(const char* known:{"libOpenSLES.so","libOpenMAXAL.so","libaaudio.so","libamidi.so","libcamera2ndk.so","libnativewindow.so",
+    if(name=="libOpenSLES.so")return !opensles_available();
+    for(const char* known:{"libOpenMAXAL.so","libaaudio.so","libamidi.so","libcamera2ndk.so","libnativewindow.so",
             "libvulkan.so","libsync.so","libbinder_ndk.so","libneuralnetworks.so","libicu.so"})if(name==known)return true;
     return false;
 }
@@ -1107,6 +1110,13 @@ bool links_gl(Library& library) {
     for(Library* d:lookup_order(library))if(d->gl)return true;
     return false;
 }
+// libOpenSLES.so: the resource module's subset (art/framework/windows/opensles.cpp).
+void* opensles_import(const char* name);
+bool links_opensles(Library& library) {
+    if(library.sles)return true;
+    for(Library* d:lookup_order(library))if(d->sles)return true;
+    return false;
+}
 void* resolve(Library& library,const char* name,bool weak,bool& okay) {
     if(original_mode()) {
         for(Library* dependency:lookup_order(library))
@@ -1115,6 +1125,7 @@ void* resolve(Library& library,const char* name,bool weak,bool& okay) {
         if(liblog_symbol(name))if(void* address=system_import(name))return address;
         if(links_android(library))if(void* address=android_import(name))return address;
         if(links_gl(library))if(void* address=gl_import(name))return address;
+        if(links_opensles(library))if(void* address=opensles_import(name))return address;
     } else {
     for(Library* dependency:library.dependencies)
         if(const auto* s=find_symbol(*dependency,name))return dependency->base+s->st_value-dependency->min_vaddr;
@@ -1122,6 +1133,7 @@ void* resolve(Library& library,const char* name,bool weak,bool& okay) {
     if(void* address=system_import(name))return address;
     if(links_android(library))if(void* address=android_import(name))return address;
     if(links_gl(library))if(void* address=gl_import(name))return address;
+    if(links_opensles(library))if(void* address=opensles_import(name))return address;
     }
     if(!weak) {
         void* stub=missing_stub(name);
@@ -1374,6 +1386,7 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
             if(dependency=="libandroid.so"){raw->android=true;continue;}
             if(dependency=="libjnigraphics.so"){raw->jnigraphics=true;continue;}
             if(gl_system_library(dependency) && app_gl_available()){raw->gl=true;continue;}
+            if(dependency=="libOpenSLES.so" && opensles_available()){raw->sles=true;continue;}
             if(empty_system_library(dependency))continue;
             if(system_library(dependency) || unavailable_system_library(dependency)){fail_load(name+" needs the Android system library "+dependency+", which the original-libc mode does not provide");return nullptr;}
         }
@@ -1394,6 +1407,7 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
         if(dependency=="libandroid.so"){raw->android=true;continue;}
         if(dependency=="libjnigraphics.so"){raw->jnigraphics=true;continue;}
         if(gl_system_library(dependency) && app_gl_available()){raw->gl=true;continue;}
+        if(dependency=="libOpenSLES.so" && opensles_available()){raw->sles=true;continue;}
         if(empty_system_library(dependency))continue;
         if(unavailable_system_library(dependency)){fail_load(name+" needs the Android system library "+dependency+", which AndroDos does not provide yet");return nullptr;}
         if(dependency.find_first_of("/\\:")!=std::string::npos){fail_load("bad dependency name "+dependency);return nullptr;}
@@ -1507,7 +1521,7 @@ char netd_client_handle;
 // libEGL.so and libGLESv*.so (the app GL layer), libandroid.so and
 // libjnigraphics.so (this module's subset) and libmediandk.so (no function
 // yet) by name: dlsym gives what an import of them would bind to, or fails.
-char gl_handle,android_handle,empty_handle;
+char gl_handle,android_handle,empty_handle,sles_handle;
 SYSV int netd_dns_open_proxy(){return adr_bionic::dns_open_proxy();}
 SYSV void netd_init_dns_open_proxy(void* slot){if(slot)*static_cast<void**>(slot)=reinterpret_cast<void*>(&netd_dns_open_proxy);}
 Library* library_containing(const void* address) {
@@ -1525,6 +1539,7 @@ SYSV void* hook_dlopen(const char* name,int,const void* caller) {
     {std::lock_guard<std::mutex> g(phdr_lock);for(const auto& l:libraries)if(l->name==base)return l.get();}
     if(request=="libnetd_client.so" && original_mode())return &netd_client_handle;
     if(gl_system_library(base) && app_gl_available())return &gl_handle;
+    if(base=="libOpenSLES.so" && opensles_available())return &sles_handle;
     if(base=="libandroid.so" || base=="libjnigraphics.so")return &android_handle;
     if(empty_system_library(base))return &empty_handle;
     std::wstring path,directory;
@@ -1558,8 +1573,8 @@ SYSV void* hook_dlsym(void* handle,const char* symbol,const char*,const void* ca
         if(!std::strcmp(symbol,"netdClientInitDnsOpenProxy"))return reinterpret_cast<void*>(&netd_init_dns_open_proxy);
         set_dl_error(std::string("dlsym failed: undefined symbol: ")+symbol);return nullptr;
     }
-    if(handle==&gl_handle || handle==&android_handle || handle==&empty_handle) {
-        void* address=handle==&gl_handle?gl_import(symbol):handle==&android_handle?android_import(symbol):nullptr;
+    if(handle==&gl_handle || handle==&android_handle || handle==&empty_handle || handle==&sles_handle) {
+        void* address=handle==&gl_handle?gl_import(symbol):handle==&android_handle?android_import(symbol):handle==&sles_handle?opensles_import(symbol):nullptr;
         if(!address)set_dl_error(std::string("dlsym failed: undefined symbol: ")+symbol);
         return address;
     }
@@ -1624,6 +1639,9 @@ extern "C" int AndroDosAppElfAddressInfo(const void* address,char* out,size_t si
 }
 // For a thread that enters ELF code other than through JNI (tests): its bionic thread pointer.
 extern "C" void AndroDosAppElfEnterThread() noexcept {if(original_mode())adr_bionic::ensure_thread();}
+// The same, exported for the resource module's threads that call apps' ELF
+// callbacks (OpenSL ES buffer queues, art/framework/windows/opensles.cpp).
+extern "C" __attribute__((visibility("default"))) void AndroDosArtVmEnterElfThread() noexcept {if(original_mode())adr_bionic::ensure_thread();}
 // Called by the VM's dlopen for a file that starts with the ELF magic.
 extern "C" void* AndroDosAppElfOpen(const wchar_t* path,char* error,size_t error_size) noexcept {
     // ELF code calls into this module (the subset, the system call layer) from any thread and at
@@ -2041,6 +2059,15 @@ AppGlSymbol app_gl_symbol() {
     return symbol;
 }
 bool app_gl_available(){return app_gl_symbol()!=nullptr;}
+AppGlSymbol opensles_symbol() {
+    static const AppGlSymbol symbol=[]()->AppGlSymbol {
+        HMODULE resources=GetModuleHandleW(L"AndroDosFrameworkResources.dll");
+        return resources?reinterpret_cast<AppGlSymbol>(GetProcAddress(resources,"AndroDosOpenSlesSymbol")):nullptr;
+    }();
+    return symbol;
+}
+bool opensles_available(){return opensles_symbol()!=nullptr;}
+void* opensles_import(const char* name){auto symbol=opensles_symbol();return symbol && name?symbol(name):nullptr;}
 void* gl_import(const char* name){auto symbol=app_gl_symbol();return symbol && name?symbol(name):nullptr;}
 }
 

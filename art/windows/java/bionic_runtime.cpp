@@ -155,7 +155,7 @@ enum : int64_t {kEPERM=1,kENOENT=2,kESRCH=3,kEINTR=4,kEIO=5,kEBADF=9,kECHILD=10,
     kEDOM=33,kEDEADLK=35,kENAMETOOLONG=36,kENOLCK=37,kENOSYS=38,kENOTEMPTY=39,kEOVERFLOW=75,kENOTSOCK=88,kEDESTADDRREQ=89,kEMSGSIZE=90,kEPROTOTYPE=91,
     kENOPROTOOPT=92,kEPROTONOSUPPORT=93,kESOCKTNOSUPPORT=94,kEOPNOTSUPP=95,kEAFNOSUPPORT=97,kEADDRINUSE=98,kEADDRNOTAVAIL=99,kENETDOWN=100,
     kENETUNREACH=101,kENETRESET=102,kECONNABORTED=103,kECONNRESET=104,kENOBUFS=105,kEISCONN=106,kENOTCONN=107,kESHUTDOWN=108,kETIMEDOUT=110,
-    kECONNREFUSED=111,kEHOSTDOWN=112,kEHOSTUNREACH=113,kEALREADY=114,kEINPROGRESS=115};
+    kECONNREFUSED=111,kEHOSTDOWN=112,kEHOSTUNREACH=113,kEALREADY=114,kEINPROGRESS=115,kENODATA=61};
 int64_t linux_error(DWORD error) {
     switch(error) {
     case ERROR_FILE_NOT_FOUND:case ERROR_PATH_NOT_FOUND:case ERROR_INVALID_DRIVE:case ERROR_BAD_NETPATH:case ERROR_BAD_PATHNAME:return kENOENT;
@@ -2210,6 +2210,34 @@ int64_t do_openat(int64_t dirfd,const char* path,int64_t flags,int64_t mode) {
     file->guest=guest;while(file->guest.size()>1 && file->guest.back()=='/')file->guest.pop_back();
     return install(std::move(file),flags&kO_CLOEXEC);
 }
+// statfs and fstatfs: the file system that holds the file, from its
+// handle (NtQueryVolumeInformationFile, FileFsFullSizeInformation, needs no
+// volume-wide rights, as libcore's statvfs takes it). The guest's file
+// systems report as ext4 (f_type 0xEF53, as /data on many devices); Windows
+// keeps no inode counts (f_files and f_ffree 0); a read-only volume is
+// ST_RDONLY. Material Files asks for both (matrix run 49278704350).
+struct LinuxStatfs {int64_t type,bsize;uint64_t blocks,bfree,bavail,files,ffree;int32_t fsid[2];int64_t namelen,frsize,flags,spare[4];};
+static_assert(sizeof(LinuxStatfs)==120,"struct statfs (x86_64)");
+struct FsFullSizeInformation {LARGE_INTEGER total,caller_available,actual_available;ULONG sectors_per_unit,bytes_per_sector;};
+struct IoStatus {union {LONG status;void* pointer;};ULONG_PTR information;};
+int64_t statfs_handle(HANDLE handle,LinuxStatfs* out) {
+    if(!out)return -kEFAULT;
+    using Query=LONG (WINAPI*)(HANDLE,IoStatus*,void*,ULONG,ULONG);
+    static const auto query=reinterpret_cast<Query>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"),"NtQueryVolumeInformationFile"));
+    FsFullSizeInformation size{};IoStatus status{};
+    constexpr ULONG kFileFsFullSizeInformation=7;
+    if(!query || query(handle,&status,&size,sizeof(size),kFileFsFullSizeInformation)<0 || !size.sectors_per_unit || !size.bytes_per_sector)return -kEIO;
+    DWORD serial=0,component=0,flags=0;
+    if(!GetVolumeInformationByHandleW(handle,nullptr,0,&serial,&component,&flags,nullptr,0))return -linux_error(GetLastError());
+    const int64_t unit=static_cast<int64_t>(size.sectors_per_unit)*size.bytes_per_sector;
+    std::memset(out,0,sizeof(*out));
+    out->type=0xEF53;out->bsize=unit;out->frsize=unit;
+    out->blocks=static_cast<uint64_t>(size.total.QuadPart);out->bfree=static_cast<uint64_t>(size.actual_available.QuadPart);
+    out->bavail=static_cast<uint64_t>(size.caller_available.QuadPart);
+    out->fsid[0]=static_cast<int32_t>(serial);out->namelen=component?component:255;
+    out->flags=(flags&FILE_READ_ONLY_VOLUME)?1:0;  // ST_RDONLY
+    return 0;
+}
 int64_t do_stat_path(int64_t dirfd,const char* path,LinuxStat* out,int64_t flags) {
     if(!out)return -kEFAULT;
     if(path && !*path && (flags&0x1000)) {  // AT_EMPTY_PATH
@@ -2498,6 +2526,30 @@ int64_t dispatch(SyscallFrame* f) {
         return static_cast<int64_t>(at.QuadPart);
     }
     case 5:return do_stat_path(a1,"",ptr<LinuxStat>(a2),0x1000);  // fstat
+    case 137: {  // statfs
+        std::wstring host;if(int64_t r=resolve(-100,ptr<const char>(a1),host))return r;
+        HANDLE handle=CreateFileW(host.c_str(),FILE_READ_ATTRIBUTES,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS,nullptr);
+        if(handle==INVALID_HANDLE_VALUE)return -linux_error(GetLastError());
+        const int64_t result=statfs_handle(handle,ptr<LinuxStatfs>(a2));CloseHandle(handle);return result;
+    }
+    case 138: {  // fstatfs
+        Slot s=slot_of(a1);if(!valid(s))return -kEBADF;
+        if(!s.file || s.file->kind!=Kind::file)return unsupported_option(138,"descriptor kind",0,-kEINVAL);
+        return statfs_handle(s.file->handle,ptr<LinuxStatfs>(a2));
+    }
+    // Extended attributes: the guest's file systems keep none. A name is
+    // looked up (ENOENT for a missing file), then reading an attribute finds
+    // none (ENODATA), listing gives an empty list, and setting or removing
+    // one is not supported (EOPNOTSUPP), as on a file system without them.
+    case 191:case 192:case 194:case 195:case 188:case 189:case 197:case 198: {  // getxattr lgetxattr listxattr llistxattr setxattr lsetxattr removexattr lremovexattr
+        std::wstring host;if(int64_t r=resolve(-100,ptr<const char>(a1),host))return r;
+        if(GetFileAttributesW(host.c_str())==INVALID_FILE_ATTRIBUTES)return -linux_error(GetLastError());
+        return nr==191 || nr==192?-kENODATA:nr==194 || nr==195?0:-kEOPNOTSUPP;
+    }
+    case 193:case 196:case 190:case 199: {  // fgetxattr flistxattr fsetxattr fremovexattr
+        Slot s=slot_of(a1);if(!valid(s))return -kEBADF;
+        return nr==193?-kENODATA:nr==196?0:-kEOPNOTSUPP;
+    }
     case 262:return do_stat_path(a1,ptr<const char>(a2),ptr<LinuxStat>(a3),a4);  // newfstatat
     case 257:return do_openat(a1,ptr<const char>(a2),a3,a4);
     case 217:return do_getdents(a1,ptr<uint8_t>(a2),static_cast<size_t>(a3));

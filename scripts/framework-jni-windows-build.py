@@ -14,6 +14,7 @@ def main():
     for n in ['resources','sources','core-build','core-link','java-native','output']:p.add_argument('--'+n,required=True)
     for n in ['skia','fonts','codecs','graphics-sources','hwui','minikin','hostgraphics','sqlite','skia_gpu','media','media_codec']:p.add_argument('--'+n.replace('_','-'))
     p.add_argument('--app-gl',help='framework-native-sources.py --profile appgl output: the original GL JNI over the app GL layer (EGL and OpenGL ES for apps)')
+    p.add_argument('--opensles',help='framework-native-sources.py --profile opensles output: libOpenSLES.so for apps over the host AudioTrack')
     p.add_argument('--system-fonts',action='store_true')
     p.add_argument('--java-fonts',action='store_true')
     p.add_argument('--java-images',action='store_true')
@@ -243,6 +244,18 @@ def main():
             generated=out/'app-gl-generated';found=names.generate(opengl[0],generated)
             report['app_gl']={'source_report_sha256':sha(app_gl/'report.json'),'functions':len(found),'egl':sum(n.startswith('egl') for n in found),
                               'gles':sum(n.startswith('gl') for n in found),'names_sha256':sha(generated/'app_gl_names.inc')}
+        opensles=None
+        require(not a.opensles or a.media,'OpenSL ES for apps requires the audio host (the host AudioTrack)')
+        if a.opensles:
+            # libOpenSLES.so for apps (art/windows/NDK-HOST.md, "libOpenSLES.so"): the
+            # original headers and interface ID table of frameworks/wilhelm, and the
+            # subset opensles.cpp implements over the host AudioTrack.
+            opensles=Path(a.opensles).resolve();g=read(opensles/'report.json')
+            require(g['verified'] and g['lock_sha256']==sha(ROOT/'art/framework/opensles-inputs.lock.json'),'Changed original OpenSL ES sources')
+            for row in read(opensles/'source-manifest.json'):
+                file=opensles/row['file'];require(file.is_file() and not file.is_symlink() and sha(file)==row['sha256'],'Changed original OpenSL ES input')
+            wilhelm=opensles/'source/frameworks/wilhelm'
+            report['opensles']={'source_report_sha256':sha(opensles/'report.json')}
         media_codec=None
         require(not a.media_codec or a.media,'The media codec host requires the audio host (AudioTrack and the audio server)')
         if a.media_codec:
@@ -337,6 +350,13 @@ def main():
                 entries.append(('windows/'+name,ROOT/'art/framework/windows'/name))
                 entry_flags['windows/'+name]=flags+['-UNOGDI','-UNOUSER']
             report['hwui_gpu_requested']=True
+        if opensles:
+            sles_dirs=['-I',str(wilhelm/'include'),'-I',str(wilhelm/'src')]
+            # The table as wilhelm's libOpenSLES compiles it (Android.bp: ANDROID, LI_API).
+            entries.append(('opensles/OpenSLES_IID.cpp',wilhelm/'src/OpenSLES_IID.cpp'))
+            entry_flags['opensles/OpenSLES_IID.cpp']=flags[:3]+sles_dirs+flags[3:]+['-DANDROID','-DLI_API=']
+            entries.append(('windows/opensles.cpp',ROOT/'art/framework/windows/opensles.cpp'))
+            entry_flags['windows/opensles.cpp']=media_flags[:3]+sles_dirs+media_flags[3:]
         if app_gl:
             # Stand-in headers (art/framework/windows/appgl) and the generated slots come first.
             gl_dirs=['-I',str(ROOT/'art/framework/windows/appgl'),'-I',str(generated)]
@@ -445,6 +465,7 @@ def main():
                 report[key]={'file':'runtime/'+stub.name,'sha256':sha(stub),'exports':names,'entry':entry}
         if app_gl:
             for entry in ['AndroDosAppGlSysvSymbol','AndroDosNdkWindowFunctions','AndroDosAppGlAvailable']:require(entry in headers,'The resource provider does not export '+entry)
+        if opensles:require('AndroDosOpenSlesSymbol' in headers,'The resource provider does not export AndroDosOpenSlesSymbol')
         report.update(linked=True,resources_report_sha256=sha(resources/'report.json'),core_link_report_sha256=sha(core/'report.json'),java_native_report_sha256=sha(native/'report.json'),imports=imports,output={'file':'runtime/'+dll.name,'bytes':dll.stat().st_size,'sha256':sha(dll)})
     except BaseException as e:report['error']=str(e);raise
     finally:save()

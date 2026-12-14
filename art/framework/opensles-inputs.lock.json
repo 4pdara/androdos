@@ -1,0 +1,108 @@
+{
+ "schema": 1,
+ "purpose": "OpenSL ES for apps' ELF libraries (libOpenSLES.so): the original OpenSL ES and OpenMAX AL headers and the interface ID table (OpenSLES_IID.cpp, with MPH.h) of frameworks/wilhelm at android-16.0.0_r1, built into the resource module beside the subset art/framework/windows/opensles.cpp implements (art/windows/NDK-HOST.md, \"libOpenSLES.so\") by scripts/framework-jni-windows-build.py --opensles. A source snapshot is not build or runtime proof.",
+ "upstream_reference": {
+  "project": "platform/frameworks/wilhelm",
+  "tag": "android-16.0.0_r1",
+  "commit": "529601b3e1df4cbbf6065bc66a4c30246ffdbe1b"
+ },
+ "archives": [],
+ "files": [
+  {
+   "project": "platform/frameworks/wilhelm",
+   "commit": "529601b3e1df4cbbf6065bc66a4c30246ffdbe1b",
+   "file": "include/SLES/NOTICE",
+   "destination": "frameworks/wilhelm/include/SLES/NOTICE",
+   "bytes": 1086,
+   "sha256": "00f3dbedd2f08fc982809b248b4c0f725d3bb6c6d1a2201c0638fe9422287d52"
+  },
+  {
+   "project": "platform/frameworks/wilhelm",
+   "commit": "529601b3e1df4cbbf6065bc66a4c30246ffdbe1b",
+   "file": "include/SLES/OpenSLES.h",
+   "destination": "frameworks/wilhelm/include/SLES/OpenSLES.h",
+   "bytes": 81942,
+   "sha256": "580dca493bdf75a0541ed18b7d05b9e087e1bf95fe5e8d52695584670de03e20"
+  },
+  {
+   "project": "platform/frameworks/wilhelm",
+   "commit": "529601b3e1df4cbbf6065bc66a4c30246ffdbe1b",
+   "file": "include/SLES/OpenSLES_Android.h",
+   "destination": "frameworks/wilhelm/include/SLES/OpenSLES_Android.h",
+   "bytes": 16388,
+   "sha256": "284ad1666c8951068a5d544ab842a4a47410aa2f3a5b9579ca4008e914bf92d7"
+  },
+  {
+   "project": "platform/frameworks/wilhelm",
+   "commit": "529601b3e1df4cbbf6065bc66a4c30246ffdbe1b",
+   "file": "include/SLES/OpenSLES_AndroidConfiguration.h",
+   "destination": "frameworks/wilhelm/include/SLES/OpenSLES_AndroidConfiguration.h",
+   "bytes": 5008,
+   "sha256": "3b3e5e81dc1120448c2f890480c5ccdac68f27b703c20af72e2da311f249c5a9"
+  },
+  {
+   "project": "platform/frameworks/wilhelm",
+   "commit": "529601b3e1df4cbbf6065bc66a4c30246ffdbe1b",
+   "file": "include/SLES/OpenSLES_AndroidMetadata.h",
+   "destination": "frameworks/wilhelm/include/SLES/OpenSLES_AndroidMetadata.h",
+   "bytes": 1929,
+   "sha256": "d159a419fcfeaedc471355f4e00269c055d8ba05bc1785db32b77d6bfcd1da4a"
+  },
+  {
+   "project": "platform/frameworks/wilhelm",
+   "commit": "529601b3e1df4cbbf6065bc66a4c30246ffdbe1b",
+   "file": "include/SLES/OpenSLES_Platform.h",
+   "destination": "frameworks/wilhelm/include/SLES/OpenSLES_Platform.h",
+   "bytes": 2400,
+   "sha256": "993bd76a087fd99e12205b9872c19567b0a17098f124ff71800bb1a3e5fef28a"
+  },
+  {
+   "project": "platform/frameworks/wilhelm",
+   "commit": "529601b3e1df4cbbf6065bc66a4c30246ffdbe1b",
+   "file": "include/OMXAL/NOTICE",
+   "destination": "frameworks/wilhelm/include/OMXAL/NOTICE",
+   "bytes": 1085,
+   "sha256": "cb4d10ea4b0e6f3924b245a1cc6364e6f8875234d3c7d8baf3e0e270015e03c6"
+  },
+  {
+   "project": "platform/frameworks/wilhelm",
+   "commit": "529601b3e1df4cbbf6065bc66a4c30246ffdbe1b",
+   "file": "include/OMXAL/OpenMAXAL.h",
+   "destination": "frameworks/wilhelm/include/OMXAL/OpenMAXAL.h",
+   "bytes": 109679,
+   "sha256": "9cce239111069946a48d8c6851eb4b289921ed69e6ac9fa1537adc54ff15cf2d"
+  },
+  {
+   "project": "platform/frameworks/wilhelm",
+   "commit": "529601b3e1df4cbbf6065bc66a4c30246ffdbe1b",
+   "file": "include/OMXAL/OpenMAXAL_Android.h",
+   "destination": "frameworks/wilhelm/include/OMXAL/OpenMAXAL_Android.h",
+   "bytes": 6680,
+   "sha256": "9d2fee01fc36793e25fa73462cb66bc3cc32b747ab57b7a400f9530c232c4e12"
+  },
+  {
+   "project": "platform/frameworks/wilhelm",
+   "commit": "529601b3e1df4cbbf6065bc66a4c30246ffdbe1b",
+   "file": "include/OMXAL/OpenMAXAL_Platform.h",
+   "destination": "frameworks/wilhelm/include/OMXAL/OpenMAXAL_Platform.h",
+   "bytes": 2547,
+   "sha256": "c59a27cda619277d744482c9ba01fe62dbfbb6419b09cc358965dd294b7c2b4b"
+  },
+  {
+   "project": "platform/frameworks/wilhelm",
+   "commit": "529601b3e1df4cbbf6065bc66a4c30246ffdbe1b",
+   "file": "src/MPH.h",
+   "destination": "frameworks/wilhelm/src/MPH.h",
+   "bytes": 5353,
+   "sha256": "2284f666abb09e41c100c79c1f5cd802dba868e4e85998ae86fd8632585b8834"
+  },
+  {
+   "project": "platform/frameworks/wilhelm",
+   "commit": "529601b3e1df4cbbf6065bc66a4c30246ffdbe1b",
+   "file": "src/OpenSLES_IID.cpp",
+   "destination": "frameworks/wilhelm/src/OpenSLES_IID.cpp",
+   "bytes": 13324,
+   "sha256": "400f0242db40ac5f30710f56ae5dae50372c1c922895bbe0a2f21e8672d6cc07"
+  }
+ ]
+}
