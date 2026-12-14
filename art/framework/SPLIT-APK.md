@@ -1,7 +1,11 @@
 # Split APK install (draft for merge)
 
-Status: implemented on branch `ccr-c55602af-jrd5ji-splitapk`; evidence runs
-are listed under "Evidence" below. Owner decision of 14 December 2026
+Status: implemented on branch `ccr-c55602af-jrd5ji-splitapk` (last code
+commit 89bfc08, main bdda4fb merged). Evidence: full gates 49353819104 and
+49353889171 and compiler 49326642357 at 89bfc08, green on windows-2022 and
+windows-2025: the split APK gate (`windows-split-apk-results`), the owner
+scripts with the split folder, and every other required report; no
+0xC0000374 in any log (`docs/validation/windows-split-apk-2026-12-14.json`). Owner decision of 14 December 2026
 (docs/CODEX-HANDOFF.md, "Owner decisions"): split APK install is approved.
 
 An app installed from Google Play is stored on a phone as `base.apk` and
@@ -129,6 +133,27 @@ Each must end with no window, a failed launch and exactly that refusal.
 `scripts/owner/owner-scripts-ci.py` runs `owner-run-apk.ps1` on the bundle's
 split folder (clean run, four installed splits) and on `base.apk` with the
 splits but not the ABI split (refused, reported).
+
+## Results (runs 49353819104 and 49353889171, both hosts)
+
+- Accepted set: `ANDRODOS_PACKAGE_INSTALLED ... splits=config.iw,config.mdpi,config.x86_64,feature certificates=1`;
+  the window within 1.8-2.8 s; the app's report: `שלום מפיצול השפה`, the
+  swatch 48x48 `ff129a6b`, `libsplitnative x86_64 sum=5050`, `feature split
+  class FeatureGreeter`, `splitNames`, `splitSourceDirs` and
+  `splitPublicSourceDirs` (`/data/app/com.androdos.splitfixture/split_*.apk`)
+  from the context and from PackageManager, `nativeLibraryDir` holding
+  `libsplitnative.so`; read back from the window: the swatch's centre and
+  corners (18,154,107), and each text row in its own colour where the app
+  laid it out.
+- Refused sets: each with exactly the status and message in the table
+  above, no window, in 2-3 s.
+- `owner-run-apk.ps1`: the split folder ran to a clean close
+  (`installed_splits` the four names, `libsplitnative.so` loaded); base.apk
+  with the splits but no ABI split reported `install_refused`
+  `INSTALL_FAILED_MISSING_SPLIT`.
+- Fixes found on the way: IncrementalManager natives (v4 lookup) and
+  `Os.mmap` for owned files (v2/v3 digests) were missing; the sample's
+  sources keep LF on Windows checkouts (their hashes are checked).
 
 ## Limits
 

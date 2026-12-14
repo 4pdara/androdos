@@ -1,5 +1,48 @@
 # AndroDos — handoff to Codex
 
+## Split APK install (draft for merge) — 14 December 2026 (gates 49353819104, 49353889171, compiler 49326642357, both hosts)
+
+Branch `ccr-c55602af-jrd5ji-splitapk` (from main ab2422d; main bdda4fb
+merged at 88ced9d; last code commit 89bfc08). Owner decision of 14 December
+("Owner decisions" below). Design and results: art/framework/SPLIT-APK.md;
+evidence: `docs/validation/windows-split-apk-2026-12-14.json`.
+- **What.** `run-app RUNTIME FOLDER ...` (every `*.apk` of the folder) or
+  `run-app RUNTIME base.apk ... --split X.apk` places the APKs read-only in
+  `/data/app/<id>/`. In the app process `HostPackageInstaller` validates the
+  set with original code: `ApkLiteParseUtils.parseClusterPackageLite`
+  (package, versionCode, split names, base), PackageInstallerSession's
+  required-split-type condition, `PackageParser.parsePackage` of the
+  directory and `collectCertificates(pkg, false)` (verified, matching
+  signers). Accepted: `splitSourceDirs`/`splitPublicSourceDirs` on the
+  parsed package, so the original LoadedApk/ResourcesManager load every
+  split's resources and code; native libraries of one ABI from every APK.
+  Refused: `ANDRODOS_PACKAGE_INSTALL_REFUSED error=<status> message=...`,
+  no app code runs. `owner-run-apk.ps1` takes a folder or base.apk plus
+  split paths and reports `installed_splits` / `install_refused`.
+- **Platform gaps closed.** IncrementalManager natives (no IncFS: no v4
+  signature) and `libcore.io.Linux.mmap`/`munmap` for owned files,
+  read-only (the v2/v3 verifier maps 1 MB chunks).
+- **Gate.** `scripts/split-apk-windows-tests.py` is a required step: the
+  CI-built fixture (density, Hebrew language, x86_64 ABI split with a
+  MAKE_JNI_NATIVE_METHOD library, feature split with code) shows each
+  split's item in its window, checked from outside, and four sets are
+  refused (other signer, other versionCode, no base, no ABI split).
+  owner-scripts-ci runs the owner script on the split folder and on a set
+  without its ABI split.
+- **Results at 89bfc08.** 49353819104 and 49353889171: every required report
+  passed on windows-2022 and windows-2025 (framework with ui_verified, apps,
+  WebView, MediaPlayer, owner scripts, Java, boot image, split APK,
+  app-regression); no 0xC0000374. Compiler 49326642357 green.
+- **Flakes seen, not from this change (details in the validation JSON).**
+  MediaPlayer on windows-2025 dropped 1-7 of its first 30 pictures in 3 of 7
+  runs (also in ccr-c55602af-jrd5ji-ndkapps 49305481314); one access
+  violation at process end after a failed DNS lookup in owner-gpu-auto's
+  resource fixture run (49340140146, windows-2022); org.fossify.clock's
+  first-frame marker missing once in the regression shard.
+- Open: isolated split loading has no fixture; a lone base APK is not checked
+  against isSplitRequired or verified (unchanged); no install into an
+  installed app; the owner's own Play-installed apps not yet run.
+
 ## M3 app fixes: connectivity JNI, asset descriptors, libandroid, host services — 14 December 2026 (merged at ffb7c09, verified on both hosts)
 
 Branch `ccr-c55602af-jrd5ji-appfix` (from main at d3ce30f; main ab2422d
@@ -137,7 +180,8 @@ The owner answered yes to every open decision listed after M3:
   already grants the AppContainer the internetClient capability.
 - **Split APK install.** Approved. Next: install `base.apk` with its splits
   (ABI, density, language and feature splits) through the original package
-  parser, with resources and native code from the splits.
+  parser, with resources and native code from the splits. Implemented on
+  `ccr-c55602af-jrd5ji-splitapk` (draft for merge; first entry above).
 
 ## M3 app matrix: 50 F-Droid apps, WhatsApp, Waze and banks — 14 December 2026 (merged at 42c4f92, verified on both hosts)
 
