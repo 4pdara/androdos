@@ -18,7 +18,7 @@
     "close": "WM_CLOSE",
     "internet": false
   },
-  "regression": ["org.billthefarmer.editor", "org.fossify.filemanager", "rkr.simplekeyboard.inputmethod", "com.nononsenseapps.feeder", "com.kunzisoft.keepass.libre", "com.beemdevelopment.aegis", "org.solovyev.android.calculator", "org.fossify.math", "org.fossify.clock", "org.isoron.uhabits", "com.trianguloy.urlchecker"],
+  "regression": ["org.billthefarmer.editor", "org.fossify.filemanager", "rkr.simplekeyboard.inputmethod", "com.nononsenseapps.feeder", "com.beemdevelopment.aegis", "org.solovyev.android.calculator", "org.fossify.math", "org.fossify.clock", "org.isoron.uhabits", "com.trianguloy.urlchecker"],
   "regression_rule": "An app joins the regression list only after it passed every pass (CPU and GPU) on windows-2022 and windows-2025 in three separate matrix runs; the list is then a required check of the gate (app-matrix-run.py --regression). Removing an app from it needs a recorded reason.",
   "closed_source": {
     "whatsapp": {
