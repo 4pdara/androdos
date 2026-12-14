@@ -8,7 +8,9 @@
 // (static initializer), the output's rate, period and
 // latency (AudioManager.getProperty), stream activity (isMusicActive),
 // session ids, master volume/mute and the AudioFlinger check. Answers come
-// from the host audio server (audio_flinger.cpp). The other AudioSystem
+// from the host audio server (audio_flinger.cpp). AudioProductStrategy's list
+// and AudioPortEventHandler's callback answer as without an audio policy
+// service (below). The other AudioSystem
 // natives (device ports, policy, effects, recording) are not registered:
 // calling one fails loudly with UnsatisfiedLinkError. See
 // art/framework/MEDIA-HOST.md.
@@ -74,6 +76,44 @@ JNINativeMethod audio_system_methods[]={
     MAKE_JNI_NATIVE_METHOD("checkAudioFlinger","()I",check_audio_flinger),
     MAKE_JNI_NATIVE_METHOD("getDirectPlaybackSupport","(Landroid/media/AudioFormat;Landroid/media/AudioAttributes;)I",direct_playback_support),
 };
+// No audio policy service runs in the host (devices, routing and volume are
+// Windows'): the natives that ask it answer as the original JNI does when
+// the service does not answer.
+// android_media_AudioProductStrategies.cpp
+// listAudioProductStrategies: the same argument checks, then the status of
+// AudioSystem::listAudioProductStrategies without a policy service (NO_INIT),
+// so AudioProductStrategy logs the failure and keeps an empty list
+// (AudioAttributes then maps legacy stream types itself).
+jint list_audio_product_strategies(JNIEnv* env,jclass,jobject strategies) {
+    constexpr jint kAudioJavaBadValue=-2,kAudioJavaNoInit=-5;
+    if(!strategies)return kAudioJavaBadValue;
+    jclass list=env->FindClass("java/util/ArrayList");if(!list)return kAudioJavaBadValue;
+    const bool is_list=env->IsInstanceOf(strategies,list);env->DeleteLocalRef(list);
+    if(!is_list)return kAudioJavaBadValue;
+    static std::atomic<bool> logged{false};
+    if(!logged.exchange(true)){std::fprintf(stderr,"ANDRODOS_AUDIO_POLICY listAudioProductStrategies=no-init (no audio policy service)\n");std::fflush(stderr);}
+    return kAudioJavaNoInit;
+}
+JNINativeMethod audio_product_strategy_methods[]={
+    MAKE_JNI_NATIVE_METHOD("native_list_audio_product_strategies","(Ljava/util/ArrayList;)I",list_audio_product_strategies),
+};
+// android_media_AudioSystem.cpp eventHandlerSetup/Finalize: the port
+// callback is kept only when AudioSystem::addAudioPortCallback succeeds;
+// without a policy service it does not, so no callback is set and
+// finalizing has none to remove. AudioPortEventHandler's thread and handler
+// stay as the Java code made them.
+void event_handler_setup(JNIEnv*,jobject,jobject){}
+void event_handler_finalize(JNIEnv*,jobject){}
+JNINativeMethod audio_port_event_handler_methods[]={
+    MAKE_JNI_NATIVE_METHOD("native_setup","(Ljava/lang/Object;)V",event_handler_setup),
+    MAKE_JNI_NATIVE_METHOD("native_finalize","()V",event_handler_finalize),
+};
+bool register_class(JNIEnv* env,const char* name,const JNINativeMethod* methods,jint count) {
+    jclass type=env->FindClass(name);if(!type)return false;
+    const bool bound=env->RegisterNatives(type,methods,count)==JNI_OK;
+    env->DeleteLocalRef(type);
+    return bound && !env->ExceptionCheck();
+}
 }  // namespace
 
 // For the host AudioTrack's callback thread (it may call Java).
@@ -87,6 +127,10 @@ bool AndroDosRegisterAudio(JNIEnv* env) {
     const bool bound=env->RegisterNatives(type,audio_system_methods,sizeof(audio_system_methods)/sizeof(audio_system_methods[0]))==JNI_OK;
     env->DeleteLocalRef(type);
     if(!bound || env->ExceptionCheck())return false;
+    if(!register_class(env,"android/media/audiopolicy/AudioProductStrategy",audio_product_strategy_methods,
+                       sizeof(audio_product_strategy_methods)/sizeof(audio_product_strategy_methods[0])) ||
+       !register_class(env,"android/media/AudioPortEventHandler",audio_port_event_handler_methods,
+                       sizeof(audio_port_event_handler_methods)/sizeof(audio_port_event_handler_methods[0])))return false;
     if(register_android_media_AudioAttributes(env)<0 || env->ExceptionCheck())return false;
     return register_android_media_AudioTrack(env)>=0 && !env->ExceptionCheck();
 }
