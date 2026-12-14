@@ -990,7 +990,7 @@ every run and every library loaded over the original libc; the workflow input
 `bionic_libc_experiment` now runs each app once more over the subset fallback
 (reported, never a gate).
 
-## libandroid.so (14 December 2026, draft for merge)
+## libandroid.so (14 December 2026, merged at ffb7c09)
 
 The M3 app matrix (run 49181225572) stopped four apps at load because their
 libraries link `libandroid.so`: FlorisBoard (`libfl_native.so`, which imports

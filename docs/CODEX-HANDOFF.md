@@ -1,6 +1,6 @@
 # AndroDos — handoff to Codex
 
-## M3 app fixes: connectivity JNI, asset descriptors, libandroid, host services — 14 December 2026 (draft for merge)
+## M3 app fixes: connectivity JNI, asset descriptors, libandroid, host services — 14 December 2026 (merged at ffb7c09, verified on both hosts)
 
 Branch `ccr-c55602af-jrd5ji-appfix` (from main at d3ce30f; main ab2422d
 merged at 8bff7c0; evidence at 33be2e6, the docs commit after it changes

@@ -1,6 +1,6 @@
 # Windows x64 application compatibility
 
-## M3 app fixes: connectivity JNI, asset descriptors, libandroid and more (draft for merge)
+## M3 app fixes: connectivity JNI, asset descriptors, libandroid and more (merged at ffb7c09, verified on both hosts)
 
 Added 14 December 2026 (branch `ccr-c55602af-jrd5ji-appfix`, from main at
 d3ce30f; main ab2422d merged at 8bff7c0). Same matrix, same smoke scenario
