@@ -179,8 +179,13 @@ final class HostMediaSessionService extends ISessionManager.Default {
             ratingType = type;
         }
 
+        // (A loop, not a lambda: the host jar's DEX must hold exactly the compiled classes.)
         synchronized void unregister(ISessionControllerCallback cb) {
-            callbacks.removeIf(c -> c.asBinder() == cb.asBinder());
+            for (int i = callbacks.size() - 1; i >= 0; i--) {
+                if (callbacks.get(i).asBinder() == cb.asBinder()) {
+                    callbacks.remove(i);
+                }
+            }
         }
     }
 
