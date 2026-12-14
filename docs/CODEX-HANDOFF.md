@@ -38,8 +38,12 @@ results: `docs/APP-COMPATIBILITY.md` ("M3 NDK apps"); design:
   device-lost suite and MediaPlayer CPU, not seen again; 49322216182
   (3b6e6b0) windows-2022 owner-scripts auto-warm crash at process end (fixed
   at 458d5cc); 49344282023 (458d5cc) green, 28 of 50; 49345502943 cancelled
-  for 1069b70; 49346088875 (1069b70) green, 30 of 50. Compiler green at each
-  head (49301186880, 49322222726, 49344287934, 49346093836).
+  for 1069b70; 49346088875 (1069b70) green, 30 of 50; 49365875062 cancelled
+  for the main merge; final 49369399500 (729ba05, main 02175c6 merged) green
+  on both hosts, 30 of 50, app-regression (26 apps) and split APK gate
+  included. Compiler green at each head (49301186880, 49322222726,
+  49344287934, 49346093836, 49369404656). MediaPlayer on windows-2025 dropped
+  first pictures once (49305481314: 23 of 30); not seen in later runs.
 - **Next:** a native Looper (Aves/Flutter also needs timerfd), mknodat/mkfifo
   (Element's Realm), sun.nio.ch pipes/Net/FileDispatcherImpl I/O (Mindustry,
   WhatsApp), AudioSystem.listAudioPorts (Luanti), VLC's loader allocation,

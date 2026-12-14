@@ -1056,7 +1056,8 @@ x86_64 libraries: FlorisBoard none; Aves `AAssetManager_fromJava`,
 went from 8 to 0, and F-Droid apps passing every pass on both hosts from 24
 to 30 of 50 (full gate with the matrix 49346088875 and compiler 49346093836
 at 1069b70, green on windows-2022 and windows-2025, app-regression
-included; earlier runs 49305481314, 49322216182, 49344282023). Organic Maps
+included; earlier runs 49305481314, 49322216182, 49344282023; after the
+merge of main 02175c6: 49369399500 and 49369404656 at 729ba05, green, 30 of 50). Organic Maps
 (liborganicmaps.so: EGL, GLES and a native thread that attaches to the VM),
 Delta Chat, Shattered Pixel Dungeon and Unciv (libGDX over EGL10/GLES20 and
 libstdc++.so) pass every pass now. Per app: docs/APP-COMPATIBILITY.md ("M3

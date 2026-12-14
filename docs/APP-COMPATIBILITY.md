@@ -18,6 +18,10 @@ Transistor, Organic Maps, Delta Chat, Shattered Pixel Dungeon, Unciv. Lost:
 MuPDF viewer (no x86_64 code; its GPU pass failed in most runs before this
 work as well, see below). Apps whose system libraries were missing
 (missing-ndk-library): 8 → 0.
+Final evidence after the merge of main 02175c6: full gate with the matrix
+49369399500 and compiler 49369404656 at 729ba05, green on windows-2022 and
+windows-2025 (app-regression with the 26 apps and the split APK gate
+included), 30 of 50 again, no app gained or lost.
 
 | App | Run 49278704350 | Run 49346088875 | First failure now |
 |---|---|---|---|

@@ -9,7 +9,7 @@
   "main": "02175c6",
   "merge": "3e925a2"
  },
- "evidence_head": "1069b70",
+ "evidence_head": "729ba05",
  "commits": {
   "libstdcxx": [
    "de4ba5e",
@@ -89,6 +89,19 @@
    "commit": "1069b70",
    "result": "green on windows-2022 and windows-2025, app-regression included; compiler green on both hosts",
    "passed_everywhere": 30
+  },
+  {
+   "gate_and_matrix": 49365875062,
+   "compiler": 49365880730,
+   "commit": "ddb08f0",
+   "result": "cancelled for the merge of main 02175c6"
+  },
+  {
+   "gate_and_matrix": 49369399500,
+   "compiler": 49369404656,
+   "commit": "729ba05",
+   "result": "green on windows-2022 and windows-2025, app-regression (26 apps) and the split APK gate included; compiler green on both hosts",
+   "passed_everywhere": 30
   }
  ],
  "final_required_reports": {
@@ -99,7 +112,8 @@
    "owner-scripts": "passed",
    "windows-java-results": "passed",
    "windows-boot-image": "passed",
-   "windows-media-player-results": "passed"
+   "windows-media-player-results": "passed",
+   "windows-split-apk-results": "passed"
   },
   "windows-2025": {
    "windows-framework-results": "passed, ui_verified",
@@ -108,10 +122,11 @@
    "owner-scripts": "passed",
    "windows-java-results": "passed",
    "windows-boot-image": "passed",
-   "windows-media-player-results": "passed"
+   "windows-media-player-results": "passed",
+   "windows-split-apk-results": "passed"
   }
  },
- "heap_corruption_0xC0000374": "none in any log of run 49346088875 (results, matrix and regression artifacts)",
+ "heap_corruption_0xC0000374": "none in any log of runs 49346088875 and 49369399500 (results, matrix and regression artifacts; one text match in 49369399500 is a JIT disassembly immediate, 0x1ac00003748, not a status)",
  "before": {
   "run": 49278704350,
   "passed_everywhere": [
@@ -228,5 +243,7 @@
  "not_done": {
   "native_looper": "not built: see art/windows/NDK-HOST.md (A native Looper); Aves (Flutter) also needs timerfd",
   "wilhelm": "the original libOpenSLES.so is not buildable without libaudioclient over binder, the media player service and stagefright; a subset over the host AudioTrack instead"
- }
+ },
+ "final_run": 49369399500,
+ "mediaplayer_windows_2025": "first-playback pictures dropped once, run 49305481314 (23 of 30, CPU); the MediaPlayer check passed on both hosts in 49322216182, 49344282023, 49346088875 and 49369399500 (30 of 30 first pictures in every pass of 49369399500)"
 }
