@@ -84,7 +84,7 @@ public final class HostActivityLauncher {
     private static android.view.SurfaceControl firstLayer;
     private static String expectedCounter;
     private static long framesBeforeClick;
-    private static long framesAtTextChange = -1;
+    private static DrawnFrame clickDrawn;
     private static int clickPolls;
     private static int[] clickFrame;
     private static int[] clickWindow;
@@ -92,7 +92,7 @@ public final class HostActivityLauncher {
     private static String clickText;
     // A2 text: Hebrew typed into the activity's EditText through the window.
     static final String TYPED = "\u05e9\u05dc\u05d5\u05dd AndroDos";  // "שלום AndroDos"
-    private static long framesAtTyped = -1;
+    private static DrawnFrame typedDrawn;
     private static int typePolls;
     private static boolean typeSent;
     private static String typedText;
@@ -828,9 +828,18 @@ public final class HostActivityLauncher {
         button.getLocationInWindow(at);
         int x = at[0] + button.getWidth() / 2;
         int y = at[1] + button.getHeight() / 2;
+        int greetingId = a.getResources().getIdentifier("greeting", "id", pkg);
+        final android.view.View greeting = greetingId != 0 ? a.findViewById(greetingId) : null;
+        final String counter = a.getString(counterId, 1);
         synchronized (LOCK) {
-            expectedCounter = a.getString(counterId, 1);
+            expectedCounter = counter;
             framesBeforeClick = HostCompositor.frames(layer);
+            clickDrawn = new DrawnFrame(button.getRootView(), layer, new java.util.function.BooleanSupplier() {
+                @Override public boolean getAsBoolean() {
+                    return greeting instanceof android.widget.TextView
+                            && counter.equals(String.valueOf(((android.widget.TextView) greeting).getText()));
+                }
+            });
         }
         HostLog.record("launcher.click " + x + "," + y);
         if (!HostCompositor.click(layer, x, y)) {
@@ -862,15 +871,13 @@ public final class HostActivityLauncher {
         String text = view instanceof android.widget.TextView
                 ? String.valueOf(((android.widget.TextView) view).getText()) : null;
         long frames = HostCompositor.frames(layer);
-        long changedAt;
+        DrawnFrame drawn;
         synchronized (LOCK) {
-            if (expected.equals(text) && framesAtTextChange < 0) {
-                framesAtTextChange = frames;
-            }
-            changedAt = framesAtTextChange;
+            drawn = clickDrawn;
         }
-        // A frame committed after the listener changed the text shows it.
-        if (changedAt >= 0 && frames > Math.max(before, changedAt)) {
+        // The frame of the first traversal after the listener changed the
+        // text, committed (DrawnFrame): it shows the counter.
+        if (expected.equals(text) && drawn.shown(frames) && frames > before) {
             int[] frame = HostCompositor.capture(layer);
             int[] shown = HostCompositor.readWindow(layer);
             long[] input = HostCompositor.inputCounts(layer);
@@ -880,7 +887,7 @@ public final class HostActivityLauncher {
                 clickWindow = shown;
                 clickInput = input;
             }
-            HostLog.record("launcher.clicked text=" + text + " frame=" + (frame != null ? frame[2] : -1)
+            HostLog.record("launcher.clicked text=" + text + " frame=" + (frame != null ? frame[2] : -1) + " drawnAfter=" + drawn.framesAtDraw()
                     + " input=" + java.util.Arrays.toString(input) + " window=" + java.util.Arrays.toString(shown));
             type(layer);
             return;
@@ -890,6 +897,65 @@ public final class HostActivityLauncher {
                     + " input=" + java.util.Arrays.toString(HostCompositor.inputCounts(layer)));
         }
         main.postDelayed(again, 16);
+    }
+
+    /**
+     * The window's frame drawn from a state the condition holds in: the first
+     * traversal whose pre-draw finds it true draws that state; once its frame
+     * is committed to the window's layer, the layer's latest frame shows it.
+     * With HWUI the frame is drawn on the RenderThread after the UI thread
+     * has moved on, and a frame recorded before the change can still be
+     * committed after it (GPU window stress, run 49234391147: the frame taken
+     * after a click was the one drawn before the listener, identical to the
+     * first frame), so the frame counter alone does not say which state a
+     * frame shows. Hardware: the traversal's frame commit callback
+     * (ViewTreeObserver.registerFrameCommitCallback, invoked after the swap,
+     * which commits the frame to the layer here); software: a message after
+     * the traversal (unlockCanvasAndPost committed it during the draw).
+     * Used on the main thread.
+     */
+    private static final class DrawnFrame implements android.view.ViewTreeObserver.OnPreDrawListener {
+        private final android.view.View root;
+        private final android.view.SurfaceControl layer;
+        private final java.util.function.BooleanSupplier condition;
+        private long framesAtDraw = -1;
+        private boolean committed;
+
+        DrawnFrame(android.view.View root, android.view.SurfaceControl layer, java.util.function.BooleanSupplier condition) {
+            this.root = root;
+            this.layer = layer;
+            this.condition = condition;
+            root.getViewTreeObserver().addOnPreDrawListener(this);
+        }
+
+        @Override public boolean onPreDraw() {
+            if (framesAtDraw >= 0 || !condition.getAsBoolean()) {
+                return true;
+            }
+            framesAtDraw = HostCompositor.frames(layer);
+            Runnable done = new Runnable() {
+                @Override public void run() {
+                    committed = true;
+                }
+            };
+            android.view.ViewTreeObserver observer = root.getViewTreeObserver();
+            if (root.isHardwareAccelerated()) {
+                observer.registerFrameCommitCallback(done);
+            } else {
+                main.post(done);
+            }
+            observer.removeOnPreDrawListener(this);
+            return true;
+        }
+
+        /** The frame drawn from the state is committed and is the layer's latest or older. */
+        boolean shown(long frames) {
+            return committed && frames > framesAtDraw;
+        }
+
+        long framesAtDraw() {
+            return framesAtDraw;
+        }
     }
 
     static boolean windowWasDrawn() {
@@ -1058,6 +1124,14 @@ public final class HostActivityLauncher {
         entry.getLocationInWindow(at);
         int x = at[0] + entry.getWidth() / 2;
         int y = at[1] + entry.getHeight() / 2;
+        final android.widget.EditText editor = (android.widget.EditText) entry;
+        synchronized (LOCK) {
+            typedDrawn = new DrawnFrame(entry.getRootView(), layer, new java.util.function.BooleanSupplier() {
+                @Override public boolean getAsBoolean() {
+                    return TYPED.equals(String.valueOf(editor.getText()));
+                }
+            });
+        }
         HostLog.record("launcher.focusEntry " + x + "," + y);
         if (!HostCompositor.click(layer, x, y)) {
             fail("type: the window did not take the input");
@@ -1091,14 +1165,11 @@ public final class HostActivityLauncher {
         }
         String text = String.valueOf(entry.getText());
         long frames = HostCompositor.frames(layer);
-        long changedAt;
+        DrawnFrame drawn;
         synchronized (LOCK) {
-            if (TYPED.equals(text) && framesAtTyped < 0) {
-                framesAtTyped = frames;
-            }
-            changedAt = framesAtTyped;
+            drawn = typedDrawn;
         }
-        if (changedAt >= 0 && frames > changedAt) {
+        if (TYPED.equals(text) && drawn.shown(frames)) {
             int[] frame = HostCompositor.capture(layer);
             int[] shown = HostCompositor.readWindow(layer);
             synchronized (LOCK) {
@@ -1106,7 +1177,8 @@ public final class HostActivityLauncher {
                 typedFrame = frame;
                 typedWindow = shown;
             }
-            HostLog.record("launcher.typed text=" + text + " frame=" + (frame != null ? frame[2] : -1) + " window=" + java.util.Arrays.toString(shown));
+            HostLog.record("launcher.typed text=" + text + " frame=" + (frame != null ? frame[2] : -1) + " drawnAfter=" + drawn.framesAtDraw()
+                    + " window=" + java.util.Arrays.toString(shown));
             keys(layer, entry);
             return;
         }
@@ -1128,7 +1200,7 @@ public final class HostActivityLauncher {
     // A2 keys: Backspace from the window, as key events.
     static final String AFTER_KEYS = "\u05e9\u05dc\u05d5\u05dd";  // "שלום"
     private static final int VK_BACK = 0x08;
-    private static long framesAtKeys = -1;
+    private static DrawnFrame keysDrawn;
     private static int keyPolls;
     private static String keyedText;
     private static int[] keyedFrame;
@@ -1141,6 +1213,13 @@ public final class HostActivityLauncher {
      */
     private static void keys(final android.view.SurfaceControl layer, final android.widget.EditText entry) {
         int presses = TYPED.length() - AFTER_KEYS.length();
+        synchronized (LOCK) {
+            keysDrawn = new DrawnFrame(entry.getRootView(), layer, new java.util.function.BooleanSupplier() {
+                @Override public boolean getAsBoolean() {
+                    return AFTER_KEYS.equals(String.valueOf(entry.getText()));
+                }
+            });
+        }
         HostLog.record("launcher.keys " + presses);
         for (int i = 0; i < presses; i++) {
             if (!HostCompositor.key(layer, VK_BACK)) {
@@ -1164,14 +1243,11 @@ public final class HostActivityLauncher {
         }
         String text = String.valueOf(entry.getText());
         long frames = HostCompositor.frames(layer);
-        long changedAt;
+        DrawnFrame drawn;
         synchronized (LOCK) {
-            if (AFTER_KEYS.equals(text) && framesAtKeys < 0) {
-                framesAtKeys = frames;
-            }
-            changedAt = framesAtKeys;
+            drawn = keysDrawn;
         }
-        if (changedAt >= 0 && frames > changedAt) {
+        if (AFTER_KEYS.equals(text) && drawn.shown(frames)) {
             int[] frame = HostCompositor.capture(layer);
             int[] shown = HostCompositor.readWindow(layer);
             synchronized (LOCK) {
@@ -1179,7 +1255,8 @@ public final class HostActivityLauncher {
                 keyedFrame = frame;
                 keyedWindow = shown;
             }
-            HostLog.record("launcher.keyed text=" + text + " frame=" + (frame != null ? frame[2] : -1) + " window=" + java.util.Arrays.toString(shown));
+            HostLog.record("launcher.keyed text=" + text + " frame=" + (frame != null ? frame[2] : -1) + " drawnAfter=" + drawn.framesAtDraw()
+                    + " window=" + java.util.Arrays.toString(shown));
             resize(layer);
             return;
         }
