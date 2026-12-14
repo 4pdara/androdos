@@ -1,0 +1,642 @@
+{
+ "schema": 1,
+ "date": "2026-12-14",
+ "status": "draft for merge",
+ "purpose": "M3 app fixes: the top blockers of the app matrix (framework-connectivity JNI, asset file descriptors, libandroid.so, permission and role requests, thermalservice, launcherapps and other host services, the frame-report harness error) fixed and measured in full gates with the matrix on both hosts.",
+ "branch": "ccr-c55602af-jrd5ji-appfix",
+ "base": "d3ce30f",
+ "main_merged": {
+  "main": "ab2422d",
+  "merge": "8bff7c0"
+ },
+ "evidence_head": "33be2e6",
+ "commits": {
+  "harness": "ae56b1e",
+  "asset_descriptors": "b999305",
+  "connectivity_jni": "c9e1e4f",
+  "libandroid": "8a7fb72",
+  "libjnigraphics": "3bf382f",
+  "host_services": [
+   "74c4970",
+   "f4f27e9",
+   "dce4977",
+   "92b0358",
+   "258c53c"
+  ],
+  "natives": [
+   "5029365",
+   "f492069",
+   "36c98a6",
+   "fd4dfe1"
+  ],
+  "regression_list": [
+   "6983e49",
+   "33be2e6"
+  ]
+ },
+ "runs": [
+  {
+   "gate_and_matrix": 49233299806,
+   "compiler": 49233302517,
+   "commit": "c9e1e4f",
+   "result": "green on windows-2022 and windows-2025",
+   "passed_everywhere": 11
+  },
+  {
+   "gate_and_matrix": 49236705704,
+   "compiler": 49236708603,
+   "commit": "36c98a6",
+   "result": "windows-2022 gate failed in the fixture device-lost product run (Restored state not shown), windows-2025 green; not seen in later runs; compiler green",
+   "passed_everywhere": 16
+  },
+  {
+   "gate_and_matrix": 49243186415,
+   "commit": "92b0358",
+   "result": "build stopped installing packages (packages.microsoft.com 403); dispatched again"
+  },
+  {
+   "gate_and_matrix": 49243540840,
+   "compiler": 49243190140,
+   "commit": "92b0358",
+   "result": "green on both hosts",
+   "passed_everywhere": 16
+  },
+  {
+   "gate_and_matrix": 49247466544,
+   "compiler": 49247470229,
+   "commit": "fd4dfe1",
+   "result": "green on both hosts",
+   "passed_everywhere": 24
+  },
+  {
+   "gate_and_matrix": 49251679783,
+   "commit": "6983e49",
+   "result": "cancelled for the main merge"
+  },
+  {
+   "gate_and_matrix": 49257037738,
+   "compiler": 49257041597,
+   "commit": "8bff7c0",
+   "result": "gate steps green on both hosts; app-regression failed on KeePassDX windows-2025 GPU (a frame read back); compiler green",
+   "passed_everywhere": 23
+  },
+  {
+   "gate_and_matrix": 49278704350,
+   "compiler": 49278708781,
+   "commit": "33be2e6",
+   "result": "green on windows-2022 and windows-2025, app-regression included; compiler green on both hosts",
+   "passed_everywhere": 24
+  }
+ ],
+ "final_required_reports": {
+  "windows-2022": {
+   "windows-framework-results": "passed, ui_verified",
+   "windows-app-results": "passed",
+   "windows-webview-results": "passed",
+   "owner-scripts": "passed",
+   "windows-java-results": "passed",
+   "windows-boot-image": "passed",
+   "windows-media-player-results": "passed"
+  },
+  "windows-2025": {
+   "windows-framework-results": "passed, ui_verified",
+   "windows-app-results": "passed",
+   "windows-webview-results": "passed",
+   "owner-scripts": "passed",
+   "windows-java-results": "passed",
+   "windows-boot-image": "passed",
+   "windows-media-player-results": "passed"
+  }
+ },
+ "heap_corruption_0xC0000374": "none in any log of the final run",
+ "before": {
+  "run": 49181225572,
+  "passed_everywhere": [
+   "org.billthefarmer.editor",
+   "org.fossify.filemanager",
+   "rkr.simplekeyboard.inputmethod",
+   "com.nononsenseapps.feeder",
+   "com.kunzisoft.keepass.libre",
+   "com.beemdevelopment.aegis",
+   "org.fossify.math",
+   "com.artifex.mupdf.viewer.app",
+   "org.fossify.clock",
+   "com.trianguloy.urlchecker"
+  ],
+  "classes_ranked": [
+   {
+    "class": "crash-java",
+    "apps": 9
+   },
+   {
+    "class": "missing-service",
+    "apps": 9
+   },
+   {
+    "class": "missing-ndk-library",
+    "apps": 9
+   },
+   {
+    "class": "unsupported-feature",
+    "apps": 5
+   },
+   {
+    "class": "missing-jni",
+    "apps": 4
+   },
+   {
+    "class": "abi-arm-only",
+    "apps": 2
+   },
+   {
+    "class": "other",
+    "apps": 1
+   },
+   {
+    "class": "blank-window",
+    "apps": 1
+   },
+   {
+    "class": "timeout",
+    "apps": 1
+   }
+  ]
+ },
+ "after": {
+  "run": 49278704350,
+  "passed_everywhere": [
+   "org.billthefarmer.editor",
+   "com.omgodse.notally",
+   "org.wikipedia",
+   "org.fossify.filemanager",
+   "com.geeksville.mesh",
+   "helium314.keyboard",
+   "rkr.simplekeyboard.inputmethod",
+   "dev.patrickgold.florisboard",
+   "org.schabi.newpipe",
+   "org.fossify.gallery",
+   "com.nononsenseapps.feeder",
+   "de.danoeh.antennapod",
+   "com.kunzisoft.keepass.libre",
+   "com.beemdevelopment.aegis",
+   "org.solovyev.android.calculator",
+   "org.fossify.math",
+   "eu.siacs.conversations",
+   "com.artifex.mupdf.viewer.app",
+   "org.fossify.clock",
+   "org.tasks",
+   "ws.xsoh.etar",
+   "org.isoron.uhabits",
+   "com.trianguloy.urlchecker",
+   "com.fsck.k9"
+  ],
+  "classes_ranked": [
+   {
+    "class": "missing-ndk-library",
+    "apps": 8,
+    "ids": [
+     "org.videolan.vlc",
+     "deckers.thibault.aves.libre",
+     "app.organicmaps",
+     "net.osmand.plus",
+     "com.shatteredpixel.shatteredpixeldungeon",
+     "io.anuke.mindustry",
+     "com.unciv.app",
+     "net.minetest.minetest"
+    ]
+   },
+   {
+    "class": "missing-jni",
+    "apps": 5,
+    "ids": [
+     "fr.neamar.kiss",
+     "net.sourceforge.opencamera",
+     "im.vector.app",
+     "com.b44t.messenger",
+     "com.whatsapp"
+    ]
+   },
+   {
+    "class": "crash-java",
+    "apps": 4,
+    "ids": [
+     "app.olauncher",
+     "com.brouken.player",
+     "me.ash.reader",
+     "com.foobnix.pro.pdf.reader"
+    ]
+   },
+   {
+    "class": "missing-service",
+    "apps": 3,
+    "ids": [
+     "org.oxycblt.auxio",
+     "org.y20k.transistor",
+     "org.connectbot"
+    ]
+   },
+   {
+    "class": "unsupported-feature",
+    "apps": 2,
+    "ids": [
+     "de.baumann.browser",
+     "com.stoutner.privacybrowser.standard"
+    ]
+   },
+   {
+    "class": "timeout",
+    "apps": 2,
+    "ids": [
+     "com.termux",
+     "de.markusfisch.android.binaryeye"
+    ]
+   },
+   {
+    "class": "missing-syscall",
+    "apps": 1,
+    "ids": [
+     "me.zhanghai.android.files"
+    ]
+   },
+   {
+    "class": "blank-window",
+    "apps": 1,
+    "ids": [
+     "org.fossify.home"
+    ]
+   },
+   {
+    "class": "abi-arm-only",
+    "apps": 1,
+    "ids": [
+     "chat.simplex.app"
+    ]
+   }
+  ]
+ },
+ "apps_after": {
+  "org.billthefarmer.editor": {
+   "passed_everywhere": true,
+   "classes": [],
+   "first_failure": null
+  },
+  "com.omgodse.notally": {
+   "passed_everywhere": true,
+   "classes": [],
+   "first_failure": null
+  },
+  "org.wikipedia": {
+   "passed_everywhere": true,
+   "classes": [],
+   "first_failure": null
+  },
+  "me.zhanghai.android.files": {
+   "passed_everywhere": false,
+   "classes": [
+    "missing-syscall"
+   ],
+   "first_failure": "native fault after unimplemented system calls: getxattr(191), statfs(137)"
+  },
+  "org.fossify.filemanager": {
+   "passed_everywhere": true,
+   "classes": [],
+   "first_failure": null
+  },
+  "com.geeksville.mesh": {
+   "passed_everywhere": true,
+   "classes": [],
+   "first_failure": null
+  },
+  "fr.neamar.kiss": {
+   "passed_everywhere": false,
+   "classes": [
+    "missing-jni"
+   ],
+   "first_failure": "java.lang.UnsatisfiedLinkError: No implementation found for java.io.FileDescriptor libcore.io.Linux.memfd_create(java.lang.String, int) (tried Java_libcore_io_Linux_memfd_1create and Java_libcore_io_Linux_memfd_1create__Ljava_lang_String_2I"
+  },
+  "app.olauncher": {
+   "passed_everywhere": false,
+   "classes": [
+    "crash-java"
+   ],
+   "first_failure": "java.util.NoSuchElementException"
+  },
+  "org.fossify.home": {
+   "passed_everywhere": false,
+   "classes": [
+    "blank-window"
+   ],
+   "first_failure": "the window showed 1 colours"
+  },
+  "helium314.keyboard": {
+   "passed_everywhere": true,
+   "classes": [],
+   "first_failure": null
+  },
+  "rkr.simplekeyboard.inputmethod": {
+   "passed_everywhere": true,
+   "classes": [],
+   "first_failure": null
+  },
+  "dev.patrickgold.florisboard": {
+   "passed_everywhere": true,
+   "classes": [],
+   "first_failure": null
+  },
+  "org.videolan.vlc": {
+   "passed_everywhere": false,
+   "classes": [
+    "missing-ndk-library"
+   ],
+   "first_failure": "needs the Android system library libEGL.so (not provided yet)"
+  },
+  "org.oxycblt.auxio": {
+   "passed_everywhere": false,
+   "classes": [
+    "missing-service"
+   ],
+   "first_failure": "java.lang.RuntimeException: Unable to create service org.oxycblt.auxio.AuxioService: java.lang.NullPointerException: Attempt to invoke interface method 'android.media.session.ISession android.media.session.ISessionManager.createSession(java"
+  },
+  "com.brouken.player": {
+   "passed_everywhere": false,
+   "classes": [
+    "crash-java"
+   ],
+   "first_failure": "java.io.FileNotFoundException: /data/user/0/com.brouken.player/files/positions: open failed: ENOENT (No such file or directory)"
+  },
+  "org.schabi.newpipe": {
+   "passed_everywhere": true,
+   "classes": [],
+   "first_failure": null
+  },
+  "org.y20k.transistor": {
+   "passed_everywhere": false,
+   "classes": [
+    "missing-service"
+   ],
+   "first_failure": "java.lang.RuntimeException: Unable to create service org.y20k.transistor.PlayerService: java.lang.NullPointerException: Attempt to invoke interface method 'android.media.session.ISession android.media.session.ISessionManager.createSession(j"
+  },
+  "net.sourceforge.opencamera": {
+   "passed_everywhere": false,
+   "classes": [
+    "missing-jni"
+   ],
+   "first_failure": "java.lang.UnsatisfiedLinkError: No implementation found for int android.hardware.Camera._getNumberOfCameras(android.os.Parcel, int) (tried Java_android_hardware_Camera__1getNumberOfCameras and Java_android_hardware_Camera__1getNumberOfCamer"
+  },
+  "org.fossify.gallery": {
+   "passed_everywhere": true,
+   "classes": [],
+   "first_failure": null
+  },
+  "deckers.thibault.aves.libre": {
+   "passed_everywhere": false,
+   "classes": [
+    "missing-ndk-library"
+   ],
+   "first_failure": "needs the Android system library libEGL.so (not provided yet)"
+  },
+  "app.organicmaps": {
+   "passed_everywhere": false,
+   "classes": [
+    "missing-ndk-library"
+   ],
+   "first_failure": "needs the Android system library libEGL.so (not provided yet)"
+  },
+  "net.osmand.plus": {
+   "passed_everywhere": false,
+   "classes": [
+    "missing-ndk-library"
+   ],
+   "first_failure": "needs the Android system library libstdc++.so (not provided yet)"
+  },
+  "de.baumann.browser": {
+   "passed_everywhere": false,
+   "classes": [
+    "unsupported-feature"
+   ],
+   "first_failure": "java.lang.RuntimeException: Unable to resume activity {de.baumann.browser/de.baumann.browser.activity.BrowserActivity}: java.lang.UnsupportedOperationException: This method is not supported by the current version of the framework and the cu"
+  },
+  "com.stoutner.privacybrowser.standard": {
+   "passed_everywhere": false,
+   "classes": [
+    "unsupported-feature"
+   ],
+   "first_failure": "java.lang.UnsupportedOperationException: This method is not supported by the current version of the framework and the current WebView APK"
+  },
+  "com.nononsenseapps.feeder": {
+   "passed_everywhere": true,
+   "classes": [],
+   "first_failure": null
+  },
+  "me.ash.reader": {
+   "passed_everywhere": false,
+   "classes": [
+    "crash-java"
+   ],
+   "first_failure": "java.lang.IllegalArgumentException: Must provide Qz or Jz."
+  },
+  "de.danoeh.antennapod": {
+   "passed_everywhere": true,
+   "classes": [],
+   "first_failure": null
+  },
+  "com.kunzisoft.keepass.libre": {
+   "passed_everywhere": true,
+   "classes": [],
+   "first_failure": null
+  },
+  "com.beemdevelopment.aegis": {
+   "passed_everywhere": true,
+   "classes": [],
+   "first_failure": null
+  },
+  "org.solovyev.android.calculator": {
+   "passed_everywhere": true,
+   "classes": [],
+   "first_failure": null
+  },
+  "org.fossify.math": {
+   "passed_everywhere": true,
+   "classes": [],
+   "first_failure": null
+  },
+  "eu.siacs.conversations": {
+   "passed_everywhere": true,
+   "classes": [],
+   "first_failure": null
+  },
+  "im.vector.app": {
+   "passed_everywhere": false,
+   "classes": [
+    "missing-jni"
+   ],
+   "first_failure": "java.lang.RuntimeException: Unable to get provider androidx.startup.InitializationProvider: androidx.startup.StartupException: java.lang.UnsatisfiedLinkError: No implementation found for void android.opengl.EGL14._nativeClassInit() (tried J"
+  },
+  "com.b44t.messenger": {
+   "passed_everywhere": false,
+   "classes": [
+    "missing-jni"
+   ],
+   "first_failure": "java.lang.UnsatisfiedLinkError: No implementation found for void android.opengl.EGL14._nativeClassInit() (tried Java_android_opengl_EGL14__1nativeClassInit and Java_android_opengl_EGL14__1nativeClassInit__) - is the library loaded, e.g. Sys"
+  },
+  "com.shatteredpixel.shatteredpixeldungeon": {
+   "passed_everywhere": false,
+   "classes": [
+    "missing-ndk-library"
+   ],
+   "first_failure": "needs the Android system library libstdc++.so (not provided yet)"
+  },
+  "io.anuke.mindustry": {
+   "passed_everywhere": false,
+   "classes": [
+    "missing-ndk-library"
+   ],
+   "first_failure": "needs the Android system library libOpenSLES.so (not provided yet)"
+  },
+  "com.unciv.app": {
+   "passed_everywhere": false,
+   "classes": [
+    "missing-ndk-library"
+   ],
+   "first_failure": "needs the Android system library libstdc++.so (not provided yet)"
+  },
+  "net.minetest.minetest": {
+   "passed_everywhere": false,
+   "classes": [
+    "missing-ndk-library"
+   ],
+   "first_failure": "needs the Android system library libOpenSLES.so (not provided yet)"
+  },
+  "com.foobnix.pro.pdf.reader": {
+   "passed_everywhere": false,
+   "classes": [
+    "crash-java"
+   ],
+   "first_failure": "java.lang.RuntimeException: Unable to create application com.foobnix.LibreraApp: java.lang.NullPointerException: Attempt to invoke virtual method 'byte[] java.lang.String.getBytes()' on a null object reference"
+  },
+  "com.artifex.mupdf.viewer.app": {
+   "passed_everywhere": true,
+   "classes": [],
+   "first_failure": null
+  },
+  "com.termux": {
+   "passed_everywhere": false,
+   "classes": [
+    "timeout"
+   ],
+   "first_failure": "no app window within 150 s"
+  },
+  "org.connectbot": {
+   "passed_everywhere": false,
+   "classes": [
+    "missing-service"
+   ],
+   "first_failure": "java.lang.RuntimeException: Unable to create service org.connectbot.service.TerminalManager: java.lang.NullPointerException: Attempt to invoke virtual method 'java.lang.Class java.lang.Object.getClass()' on a null object reference (services"
+  },
+  "org.fossify.clock": {
+   "passed_everywhere": true,
+   "classes": [],
+   "first_failure": null
+  },
+  "org.tasks": {
+   "passed_everywhere": true,
+   "classes": [],
+   "first_failure": null
+  },
+  "ws.xsoh.etar": {
+   "passed_everywhere": true,
+   "classes": [],
+   "first_failure": null
+  },
+  "org.isoron.uhabits": {
+   "passed_everywhere": true,
+   "classes": [],
+   "first_failure": null
+  },
+  "de.markusfisch.android.binaryeye": {
+   "passed_everywhere": false,
+   "classes": [
+    "timeout"
+   ],
+   "first_failure": "no app window within 150 s"
+  },
+  "com.trianguloy.urlchecker": {
+   "passed_everywhere": true,
+   "classes": [],
+   "first_failure": null
+  },
+  "com.fsck.k9": {
+   "passed_everywhere": true,
+   "classes": [],
+   "first_failure": null
+  },
+  "chat.simplex.app": {
+   "passed_everywhere": false,
+   "classes": [
+    "abi-arm-only"
+   ],
+   "first_failure": "the APK has native code only for arm64-v8a; x86_64 needs a native build or binary translation"
+  },
+  "com.whatsapp": {
+   "passed_everywhere": false,
+   "classes": [
+    "missing-jni"
+   ],
+   "first_failure": "java.lang.UnsatisfiedLinkError: No implementation found for int sun.nio.ch.FileDispatcherImpl.pread0(java.io.FileDescriptor, long, int, long) (tried Java_sun_nio_ch_FileDispatcherImpl_pread0 and Java_sun_nio_ch_FileDispatcherImpl_pread0__Lj"
+  }
+ },
+ "fixes": {
+  "connectivity": "original framework/jni/android_net_NetworkUtils.cpp and onload.cpp (Connectivity android-16.0.0_r1, 627eb3c; connectivity-inputs.lock.json) built into libframework-connectivity-jni.so beside the engine (exports only JNI_OnLoad; 16 natives through MAKE_JNI_NATIVE_METHOD); netd answers for a process with no published network (connectivity_host.cpp); HostConnectivityManager registered",
+  "asset_file_descriptors": "androidfw descriptor adopted read-only into libcore owned files (AndroDosGuestAdoptReadOnlyFile); APK opened by guest name (base::utf8::open)",
+  "libandroid": "engine-provided: original native/android/asset_manager.cpp in the resource module behind System V forwarders, ALooper_forThread NULL, rest loud stub (NDK-HOST.md)",
+  "libjnigraphics": "AndroidBitmap_getInfo, lockPixels, unlockPixels over the original Bitmap JNI",
+  "host_services": [
+   "permission and role requests answered by the host (no activity in the app process)",
+   "thermalservice",
+   "launcherapps",
+   "user profiles",
+   "batterystats",
+   "batteryproperties",
+   "account",
+   "deviceidle",
+   "wallpaper",
+   "input method lists",
+   "media service manager",
+   "components default to the application process (content providers installed)"
+  ],
+  "natives": [
+   "FileKey.init and FileChannel lock0/release0",
+   "Linux.lstat",
+   "SystemSensorManager (no sensors)",
+   "SELinux (disabled)",
+   "IOUtil iovMax/fdLimit/fdVal/setfdVal/randomBytes"
+  ],
+  "harness": "frame report lines in one WriteFile; malformed line is a named RuntimeError of the GPU checks"
+ },
+ "regression_list": [
+  "org.billthefarmer.editor",
+  "org.fossify.filemanager",
+  "rkr.simplekeyboard.inputmethod",
+  "com.nononsenseapps.feeder",
+  "com.beemdevelopment.aegis",
+  "org.solovyev.android.calculator",
+  "org.fossify.math",
+  "org.fossify.clock",
+  "org.isoron.uhabits",
+  "com.trianguloy.urlchecker"
+ ],
+ "regression_rule_status": "ten apps passed every pass on both hosts in at least three matrix runs (49151414925, 49181225572, 49233299806, 49236705704, 49243540840, 49247466544, 49257037738) and in the app-regression job of 49278704350; KeePassDX met the rule but its windows-2025 GPU pass read a frame back in 49243540840 and in the regression job of 49257037738, so it is not added; MuPDF viewer failed a pass in five of the six runs of this branch",
+ "test_changes_none_weaker": [
+  "app-matrix-tests.py checks the frame report parser",
+  "the regression list (ten apps) became a required check",
+  "app-windows-run.py parses frame reports inside the GPU checks; a malformed line fails the run"
+ ],
+ "not_shown": [
+  "libEGL.so, libstdc++.so (original-libc mode), libOpenSLES.so for app libraries",
+  "EGL14 JNI",
+  "a native Looper",
+  "ANativeWindow",
+  "a permission prompt",
+  "any app with network (no --internet in the matrix)"
+ ]
+}

@@ -1,5 +1,184 @@
 # Windows x64 application compatibility
 
+## M3 app fixes: connectivity JNI, asset descriptors, libandroid and more (draft for merge)
+
+Added 14 December 2026 (branch `ccr-c55602af-jrd5ji-appfix`, from main at
+d3ce30f; main ab2422d merged at 8bff7c0). Same matrix, same smoke scenario
+and the same checks as the M3 app matrix below; every run below is a full gate with the
+matrix (all nine probes, `app_matrix=true`) plus the compiler gate.
+
+### Results
+
+**F-Droid apps that pass every pass (CPU and GPU WARP) on both hosts:
+10 of 50 before (run 49181225572), 24 of 50 after (run
+49278704350 at 33be2e6).** Along the way: 11 (49233299806, c9e1e4f),
+16 (49236705704, 36c98a6), 16 (49243540840, 92b0358), 24 (49247466544,
+fd4dfe1), 23 (49257037738, 8bff7c0, main merged). Meshtastic and MuPDF
+viewer have no x86_64 code and load none at start; MuPDF viewer
+failed a pass in five of these six runs.
+
+| App | Run 49181225572 | Run 49278704350 | First failure now |
+|---|---|---|---|
+| Editor | pass | pass |  |
+| Notally \| Minimalist Notes | crash-java | pass |  |
+| Wikipedia | missing-service | pass |  |
+| Material Files | crash-java | missing-syscall | native fault after unimplemented system calls: getxattr(191), statfs(137) |
+| Fossify File Manager | pass | pass |  |
+| Meshtastic | abi-arm-only | pass |  |
+| KISS Launcher | crash-java | missing-jni | java.lang.UnsatisfiedLinkError: No implementation found for java.io.FileDescriptor libcore.io.Linux.memfd_create(java.lang.String, int) (tried Java... |
+| Olauncher | other/crash-java | crash-java | java.util.NoSuchElementException |
+| Fossify Launcher Beta | crash-java | blank-window | the window showed 1 colours |
+| HeliBoard | missing-jni | pass |  |
+| Simple Keyboard | pass | pass |  |
+| FlorisBoard | missing-ndk-library | pass |  |
+| VLC | missing-ndk-library | missing-ndk-library | needs the Android system library libEGL.so (not provided yet) |
+| Auxio | missing-service | missing-service | java.lang.RuntimeException: Unable to create service org.oxycblt.auxio.AuxioService: java.lang.NullPointerException: Attempt to invoke interface me... |
+| Just (Video) Player | crash-java | crash-java | java.io.FileNotFoundException: /data/user/0/com.brouken.player/files/positions: open failed: ENOENT (No such file or directory) |
+| NewPipe | missing-service | pass |  |
+| Transistor - Simple Radio App | missing-service | missing-service | java.lang.RuntimeException: Unable to create service org.y20k.transistor.PlayerService: java.lang.NullPointerException: Attempt to invoke interface... |
+| Open Camera | missing-jni | missing-jni | java.lang.UnsatisfiedLinkError: No implementation found for int android.hardware.Camera._getNumberOfCameras(android.os.Parcel, int) (tried Java_and... |
+| Fossify Gallery | crash-java | pass |  |
+| Aves Libre | missing-ndk-library | missing-ndk-library | needs the Android system library libEGL.so (not provided yet) |
+| Organic Maps・Offline Map & GPS | missing-ndk-library | missing-ndk-library | needs the Android system library libEGL.so (not provided yet) |
+| OsmAnd~ | unsupported-feature | missing-ndk-library | needs the Android system library libstdc++.so (not provided yet) |
+| FOSS Browser | unsupported-feature | unsupported-feature | java.lang.RuntimeException: Unable to resume activity {de.baumann.browser/de.baumann.browser.activity.BrowserActivity}: java.lang.UnsupportedOperat... |
+| Privacy Browser | blank-window/unsupported-feature | unsupported-feature | java.lang.UnsupportedOperationException: This method is not supported by the current version of the framework and the current WebView APK |
+| Feeder | pass | pass |  |
+| Read You | missing-service | crash-java | java.lang.IllegalArgumentException: Must provide Qz or Jz. |
+| AntennaPod - Podcast Player | crash-java | pass |  |
+| KeePassDX Passkey Vault | pass | pass |  |
+| Aegis Authenticator | pass | pass |  |
+| Calculator++ | unsupported-feature | pass |  |
+| Fossify Calculator Beta | pass | pass |  |
+| Conversations | missing-service | pass |  |
+| Element Classic | missing-ndk-library | missing-jni | java.lang.RuntimeException: Unable to get provider androidx.startup.InitializationProvider: androidx.startup.StartupException: java.lang.Unsatisfie... |
+| Delta Chat | missing-service | missing-jni | java.lang.UnsatisfiedLinkError: No implementation found for void android.opengl.EGL14._nativeClassInit() (tried Java_android_opengl_EGL14__1nativeC... |
+| Shattered Pixel Dungeon | missing-ndk-library | missing-ndk-library | needs the Android system library libstdc++.so (not provided yet) |
+| Mindustry | missing-ndk-library | missing-ndk-library | needs the Android system library libOpenSLES.so (not provided yet) |
+| Unciv | missing-ndk-library | missing-ndk-library | needs the Android system library libstdc++.so (not provided yet) |
+| Luanti | missing-ndk-library | missing-ndk-library | needs the Android system library libOpenSLES.so (not provided yet) |
+| Librera Reader | missing-service | crash-java | java.lang.RuntimeException: Unable to create application com.foobnix.LibreraApp: java.lang.NullPointerException: Attempt to invoke virtual method '... |
+| MuPDF viewer | pass | pass |  |
+| Termux | missing-jni | timeout | no app window within 150 s |
+| ConnectBot | unsupported-feature | missing-service | java.lang.RuntimeException: Unable to create service org.connectbot.service.TerminalManager: java.lang.NullPointerException: Attempt to invoke virt... |
+| Fossify Clock Beta | pass | pass |  |
+| Tasks.org: Open-source To-Do Lists & Reminders | missing-service | pass |  |
+| Etar - OpenSource Calendar | crash-java | pass |  |
+| Loop Habit Tracker | unsupported-feature | pass |  |
+| Binary Eye | timeout | timeout | no app window within 150 s |
+| URLCheck | pass | pass |  |
+| K-9 Mail | crash-java/missing-service | pass |  |
+| SimpleX Chat | abi-arm-only | abi-arm-only | the APK has native code only for arm64-v8a; x86_64 needs a native build or binary translation |
+| WhatsApp (official APK, CI comparison only) | missing-jni | missing-jni | java.lang.UnsatisfiedLinkError: No implementation found for int sun.nio.ch.FileDispatcherImpl.pread0(java.io.FileDescriptor, long, int, long) (trie... |
+
+Failure classes (apps), before → after: crash-java 9 → 4, missing-service 9 → 3, missing-ndk-library 9 → 8, unsupported-feature 5 → 2, missing-jni 4 → 5, abi-arm-only 2 → 1, other 1 → 0, blank-window 1 → 1, timeout 1 → 2, missing-syscall 0 → 1.
+
+### Fixes, by apps unblocked
+
+1. **framework-connectivity JNI** (Wikipedia, Read You, Delta Chat, Tasks,
+   Librera; the connectivity service could not be published without it,
+   run 49169219781). The original `framework/jni/android_net_NetworkUtils.cpp`
+   and `onload.cpp` of the Connectivity module (android-16.0.0_r1, 627eb3c,
+   pinned with the library's `Android.bp` in
+   `art/framework/connectivity-inputs.lock.json`) are built by
+   `scripts/connectivity-windows-build.py` into
+   `libframework-connectivity-jni.so` beside the engine (a PE DLL exporting
+   only JNI_OnLoad, as libjavacrypto), with
+   `art/framework/windows-connectivity-jni.patch` (MAKE_JNI_NATIVE_METHOD for
+   the 16 natives; `bindProcessToNetworkForHostResolution` takes the one
+   argument its Java method passes) and stand-in headers with the original
+   names for the Linux, bionic, NDK multinetwork, DnsProxyd and bpf headers
+   (`art/framework/windows/connectivity`). `connectivity_host.cpp` answers as
+   libandroid's multinetwork API and netd do for a process to which no
+   network is published: binding to the default succeeds, to another network
+   ENONET; raw resolver queries ENOSYS; socket filters, TCP repair and socket
+   cookies ENOPROTOOPT (Linux errnos). HostConnectivityManager is registered
+   again. Wikipedia and Tasks pass; Read You, Delta Chat and Librera got past it
+   to later failures (below).
+2. **Asset file descriptors** (OsmAnd, ConnectBot, Calculator++, Loop; also
+   Just Player's fonts). `AssetManager.openFd/openNonAssetFd` keep the
+   original flow (androidfw's `Asset::openFileDescriptor`, now opening the
+   APK by name with `base::utf8::open` so guest paths resolve); the C runtime
+   descriptor's file becomes a read-only descriptor of libcore's own table
+   (`AndroDosGuestAdoptReadOnlyFile`, owned_files.cpp), so FileInputStream and
+   FileChannel.map read it. Calculator++ and Loop pass.
+3. **libandroid.so** (FlorisBoard, Aves, Organic Maps, Element). The whole
+   original `frameworks/base/native/android` is not feasible here (libbinder,
+   libgui, libinput, sensor and thermal services, a native Looper). The
+   engine provides libandroid.so in both C library modes: the original
+   `native/android/asset_manager.cpp` compiled into the resource module
+   (AAssetManager_fromJava, _open, _openDir, AAssetDir_*, AAsset_read, _seek,
+   _seek64, _close, _getBuffer, _getLength(64), _getRemainingLength(64),
+   _isAllocated) behind System V forwarders, ALooper_forThread NULL (no native
+   Looper on AndroDos threads), every other function the loud stub. The
+   imports of the four apps are listed in art/windows/NDK-HOST.md
+   ("libandroid.so"). FlorisBoard passes; Aves and Organic Maps now stop on
+   libEGL.so, Element on EGL14's JNI. `libjnigraphics.so` the same way
+   (AndroidBitmap_getInfo, _lockPixels, _unlockPixels, Librera's libraries).
+4. **Permission and role requests, thermalservice, launcherapps and more
+   services** (host services, measured in the matrix):
+   - Permission and role requests (Fossify Gallery, Etar, Fossify Launcher,
+     Read You): answered by the host with its policy, as the permission
+     controller's own process answers (no activity runs in the app's
+     process: Material Files requires its own base class for every
+     activity); the result reaches onRequestPermissionsResult.
+   - thermalservice (a PowerManager needs it with power: Conversations,
+     K-9 Mail), launcherapps (KISS, Olauncher), user profiles,
+     batterystats and batteryproperties (NewPipe), account (Wikipedia, Tasks),
+     deviceidle (Etar), wallpaper (Read You), input method lists (HeliBoard),
+     the media module's service manager (Auxio, Transistor, Just Player).
+   - The package manager now reports a component without android:process in
+     the application's process (the parser leaves it null). Before, no app
+     ever installed its content providers: androidx.startup never ran
+     (Notally and AntennaPod's WorkManager, Tasks' Compose resources).
+   - libcore and framework natives: FileKey.init and FileChannel locks over
+     LockFileEx (ConnectBot, WhatsApp), Linux.lstat (Termux),
+     SystemSensorManager with no sensors (HeliBoard, Open Camera), SELinux
+     disabled (Termux), IOUtil's descriptor natives (WhatsApp).
+5. **Harness parse error** (Olauncher, windows-2022). The engine writes
+   ANDRODOS_FRAME_STATS and ANDRODOS_FRAME_STAGES each with one WriteFile, so
+   another thread's output cannot land inside them; a malformed report line
+   is a named RuntimeError of the run's GPU checks (app-windows-run.py), not
+   a harness exception, so the run is classified by its first failure.
+   Olauncher is now crash-java (NoSuchElementException).
+
+### Regression list
+
+Filled by the three-run rule with real results: Editor, Fossify File
+Manager, Simple Keyboard, Feeder, Aegis, Calculator++, Fossify Calculator,
+Fossify Clock, Loop Habit Tracker, URLCheck (ten apps; each passed every pass
+on both hosts in at least three matrix runs: 49151414925, 49181225572,
+49233299806, 49236705704, 49243540840, 49247466544, 49257037738, and in the
+app-regression job). KeePassDX met the rule but is not added: its
+windows-2025 GPU pass read one frame back (`readback=1 fallback=1`, the
+shared-frame check) in matrix run 49243540840 and in the regression job of
+49257037738; it animates without pause in that pass (about 10,800 frames in
+195 s on WARP, as in every run since the baseline). The check is unchanged.
+MuPDF viewer (no x86_64 code) failed a pass in five of the six runs and is not added.
+
+### What remains, by apps blocked (run 49278704350)
+
+- **missing-ndk-library (8):** libEGL.so (VLC, Aves, Organic Maps), libstdc++.so
+  in original-libc mode (OsmAnd, now past its asset descriptor; Shattered
+  Pixel Dungeon, Unciv), libOpenSLES.so (Mindustry, Luanti).
+- **missing-jni (5):** android.opengl.EGL14 (Delta Chat's WebRTC, Element's
+  initializer), Linux.memfd_create (KISS), android.hardware.Camera (Open
+  Camera), FileDispatcherImpl.pread0 (WhatsApp, now past FileKey and IOUtil).
+- **crash-java (4):** Olauncher (NoSuchElementException), Just Player (the
+  classifier names a handled FileNotFoundException; the app stops later),
+  Read You ("Must provide Qz or Jz", its own check), Librera (null string in
+  LibreraApp.onCreate).
+- **missing-service (3):** media_session (Auxio, Transistor: MediaSessionManager
+  now exists, its service does not), wifi (ConnectBot; WifiManager also needs
+  FEATURE_WIFI, which the host does not report).
+- **unsupported-feature (2):** WebView methods the provider does not implement
+  (FOSS Browser, Privacy Browser). **timeout (2):** Termux, Binary Eye (no
+  window in 150 s). **missing-syscall (1, partial):** Material Files
+  (getxattr, statfs from its own Linux file provider). **blank-window (1):**
+  Fossify Launcher (a launcher with no other app to show). **abi-arm-only
+  (1):** SimpleX Chat (Meshtastic and MuPDF viewer start without loading
+  native code; MuPDF viewer's GPU pass is not stable).
+
 ## M3 app matrix (merged 14 December 2026 at 42c4f92)
 
 Added 13 December 2026 (branch `ccr-c55602af-jrd5ji-appmatrix`). The owner's
@@ -245,7 +424,7 @@ file descriptors (4), sensor JNI (2).
 
 #### Regression list
 
-Empty. The rule (every pass on both hosts in three matrix runs) is not met
+(Superseded: ten apps since the M3 app fixes above.) Empty. The rule (every pass on both hosts in three matrix runs) is not met
 yet: Editor, Fossify File Manager, Feeder, KeePassDX, Fossify Calculator and
 Fossify Clock passed everywhere in both matrix runs (two runs); Simple
 Keyboard, Aegis and URLCheck in one. A third matrix run decides.
