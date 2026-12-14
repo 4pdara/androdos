@@ -7,7 +7,7 @@ buffers) and the `AudioManager` basics apps call before and while playing
 audio through `MediaExtractor`, `MediaCodec` and `SoundPool`; milestone 3
 (at the end) decodes video, extracts WebM and writes with `MediaMuxer`, and
 plays files with `MediaPlayer` (a required gate since the MediaPlayer step,
-draft for merge, at the end of milestone 3).
+merged at 89550ed, at the end of milestone 3).
 
 Status: milestone 1 passes on Windows 2022 and 2025 in run 47890267940 at
 a101748 (branch `ccr-c55602af-jrd5ji-media`,
@@ -542,7 +542,7 @@ linked with it here.
   above, but a future host could use its `ApexCodec_*` C API instead of
   driving C2 components itself.
 
-## Milestone 3: video decoding, WebM, MediaMuxer; MediaPlayer (merged at 22e900a; MediaPlayer a gate: draft for merge)
+## Milestone 3: video decoding, WebM, MediaMuxer; MediaPlayer (merged at 22e900a; MediaPlayer a gate: merged at 89550ed)
 
 Goal: video through the original Android code paths. An app decodes video
 with `MediaExtractor` + `MediaCodec` (byte buffers and an output `Surface`)
@@ -565,7 +565,7 @@ remuxed MP4 decodes to the original pictures. `media-codec-reference.exe`
 gives the Linux reference for every clip and sound outside the app.
 Markor, KeePassDroid and MetroVault pass unchanged on CPU and GPU.
 MediaPlayer was a reported experiment at the merge; it is a required gate
-since the MediaPlayer step (below, draft for merge).
+since the MediaPlayer step (below, merged at 89550ed).
 
 ### What is added
 
@@ -667,7 +667,7 @@ takes the host display's refresh rate as the vsync period (no phase);
 (`jni/audio_output.cpp`) is `MediaPlayerService::AudioOutput`'s role over
 the host AudioTrack.
 
-#### The player's start-up; MediaPlayer as a gate (draft for merge)
+#### The player's start-up; MediaPlayer as a gate (merged at 89550ed)
 
 Branch `ccr-c55602af-jrd5ji-mediaplayer` (from `ccr-c55602af-jrd5ji` at
 c82f16c; main 178cab2 merged). At the merge the fixture showed 24-25 of the first 30 pictures

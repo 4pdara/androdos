@@ -1,6 +1,6 @@
 # AndroDos — handoff to Codex
 
-## MediaPlayer is a required gate (media milestone 3, follow-up) — 14 December 2026 (draft for merge)
+## MediaPlayer is a required gate (media milestone 3, follow-up) — 14 December 2026 (merged at 89550ed; gates 49245547741, 49245562989, 49245578300, compiler 49245592299, both hosts)
 
 Branch `ccr-c55602af-jrd5ji-mediaplayer` (from `ccr-c55602af-jrd5ji` at
 c82f16c; main 178cab2 merged at 8a75172; head and last code commit
