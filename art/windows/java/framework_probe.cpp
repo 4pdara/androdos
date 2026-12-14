@@ -110,9 +110,10 @@ extern "C" __declspec(dllexport) int AndroDosArtVmFrameworkProbe(
         const char* boot,const char* apk,AdrFrameworkProbeStats* stats) {
     if(!stats || stats->version!=ADR_FRAMEWORK_PROBE_VERSION || !boot || !apk)return 64;
     *stats={ADR_FRAMEWORK_PROBE_VERSION};
-    // Framework logs share stderr with the stage markers; unbuffered, a killed
-    // or timed-out child keeps every line written before it stopped.
-    std::setvbuf(stderr,nullptr,_IONBF,0);
+    // Framework logs share stderr with the stage markers: buffered, each line
+    // written whole, and flushed within 20 ms (whole_line_log.hpp).
+    androdos_log::BufferStandardError();
+    const androdos_log::FlushStandardErrorOnReturn flush_on_return;
 #define REQUIRE_PROBE(value) do {if(!(value)){stats->failure_line=__LINE__;return 1;}}while(false)
     HANDLE token=nullptr;REQUIRE_PROBE(OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token));
     DWORD contained=0,received=0;
@@ -240,7 +241,9 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
         const char* boot,const char* apk,AdrFrameworkProbeStats* stats) {
     if(!stats || stats->version!=ADR_FRAMEWORK_PROBE_VERSION || !boot || !apk)return 64;
     *stats={ADR_FRAMEWORK_PROBE_VERSION};
-    std::setvbuf(stderr,nullptr,_IONBF,0);
+    // Each stderr line written whole, flushed within 20 ms (whole_line_log.hpp).
+    androdos_log::BufferStandardError();
+    const androdos_log::FlushStandardErrorOnReturn flush_on_return;
     // An app that fails once its VM runs ends like a crashed Android app: the
     // process is killed. Returning would wait for the app's own threads.
 #define REQUIRE_APP(value) do {if(!(value)){stats->failure_line=__LINE__;std::fprintf(stderr,"ANDRODOS_APP_FAILURE_LINE=%d\n",__LINE__); \

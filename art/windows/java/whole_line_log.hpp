@@ -69,6 +69,35 @@ inline void WholeLineLogger(const struct __android_log_message* message) {
     }
 }
 
+// The C runtime's stderr, fully buffered (every module of the app process
+// shares msvcrt's stream). Unbuffered and not a console, the stream is
+// written as the formatter produces it: one fprintf of a line became several
+// writes ("ANDRODOS_INPUT=dispatch channe" + "l=..." in run 49388725635), and a
+// line another thread wrote in between (a Java System.err marker, written
+// whole) landed inside it. Buffered, a line and the fflush the host code does
+// after it are one write. A writer that does not flush is written out, still
+// as whole lines (fprintf holds the stream's lock for its whole call), by the
+// next fflush or by a flusher thread within 20 ms: a killed or timed-out child
+// keeps every line but its last 20 ms, where the unbuffered stream kept all
+// (framework_probe.cpp unbuffered it for that, 6101d18).
+inline void BufferStandardError() {
+    static char buffer[1 << 16];
+    std::setvbuf(stderr, buffer, _IOFBF, sizeof(buffer));
+    static const HANDLE flusher = CreateThread(nullptr, 0, [](void*) -> DWORD {
+        for (;;) {
+            Sleep(20);
+            std::fflush(stderr);
+        }
+    }, nullptr, 0, nullptr);
+    (void)flusher;
+}
+
+// Flushes stderr when it leaves scope: an entry point's lines are all written
+// before it returns to the engine, which may end the process at once.
+struct FlushStandardErrorOnReturn {
+    ~FlushStandardErrorOnReturn() { std::fflush(stderr); }
+};
+
 // Installs WholeLineLogger as this module's liblog logger.
 inline void InstallWholeLineLogger() { __android_log_set_logger(WholeLineLogger); }
 
