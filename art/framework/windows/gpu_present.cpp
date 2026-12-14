@@ -40,6 +40,7 @@
 #include <cstdint>
 #include <cstring>
 #include <deque>
+#include <list>
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -118,7 +119,11 @@ struct Presenter {
     using FromClientBuffer=EGLSurface (EGLAPIENTRY*)(EGLDisplay,EGLenum,EGLClientBuffer,EGLConfig,const EGLint*);
     using TexImage=EGLBoolean (EGLAPIENTRY*)(EGLDisplay,EGLSurface,EGLint);
     FromClientBuffer from_client_buffer=nullptr;TexImage bind_tex_image=nullptr,release_tex_image=nullptr;
-    std::vector<Opened> opened;uint64_t uses=0;
+    // A list: present() keeps the Opened* of each layer while it opens the
+    // next layer's slot. A vector moved its elements when that opening grew
+    // it, and the pointers kept went stale (Material Files' GPU run, two
+    // shared frames in one window, ended in present() reading address 0).
+    std::list<Opened> opened;uint64_t uses=0;
     ID3D11Texture2D* staging=nullptr;int staging_width=0,staging_height=0;
 };
 Presenter& presenter(){static Presenter* instance=new Presenter;return *instance;}  // process lifetime
