@@ -55,3 +55,37 @@ extern "C" int androidSetThreadPriority(pid_t tid, int priority) {
     return 0;
 #endif
 }
+
+// The codec's Surface renderer (jni/media_codec.cpp) holds a picture until
+// its present time, as SurfaceFlinger latches a buffer at the first vsync on
+// or after its desired present time. A plain sleep on Windows wakes at the
+// system timer's tick (up to 15.6 ms late), which moved the shown time of
+// pictures by that much from their present time; a high-resolution waitable
+// timer (as bionic_runtime.cpp's nanosleep) wakes within a fraction of a
+// millisecond. Linux (the reference tool) sleeps to the absolute time.
+#include <utils/Timers.h>
+#include <cerrno>
+#include <time.h>
+extern "C" void AndroDosMediaWaitUntil(int64_t monotonicNs) {
+    const int64_t wait = monotonicNs - systemTime(SYSTEM_TIME_MONOTONIC);
+    if (wait <= 0 || wait >= 1000000000LL) return;   // due, or not within a second (as before)
+#ifdef _WIN32
+#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
+#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
+#endif
+    // One timer per renderer thread, closed when the thread ends.
+    struct Timer {
+        HANDLE handle = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+        ~Timer() { if (handle) CloseHandle(handle); }
+    };
+    static thread_local Timer owned;
+    const HANDLE timer = owned.handle;
+    LARGE_INTEGER due;
+    due.QuadPart = -((wait + 99) / 100);
+    if (timer && SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE) && WaitForSingleObject(timer, INFINITE) == WAIT_OBJECT_0) return;
+    Sleep(static_cast<DWORD>((wait + 999999) / 1000000));
+#else
+    timespec until{static_cast<time_t>(monotonicNs / 1000000000LL), static_cast<long>(monotonicNs % 1000000000LL)};
+    while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &until, nullptr) == EINTR) {}
+#endif
+}

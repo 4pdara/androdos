@@ -6,7 +6,8 @@ buffers) and the `AudioManager` basics apps call before and while playing
 (volume, focus, output properties). Milestone 2 (below) decodes compressed
 audio through `MediaExtractor`, `MediaCodec` and `SoundPool`; milestone 3
 (at the end) decodes video, extracts WebM and writes with `MediaMuxer`, and
-runs `MediaPlayer` as an experiment.
+plays files with `MediaPlayer` (a required gate since the MediaPlayer step,
+merged at 89550ed, at the end of milestone 3).
 
 Status: milestone 1 passes on Windows 2022 and 2025 in run 47890267940 at
 a101748 (branch `ccr-c55602af-jrd5ji-media`,
@@ -541,7 +542,7 @@ linked with it here.
   above, but a future host could use its `ApexCodec_*` C API instead of
   driving C2 components itself.
 
-## Milestone 3: video decoding, WebM, MediaMuxer; MediaPlayer as an experiment (merged at 22e900a)
+## Milestone 3: video decoding, WebM, MediaMuxer; MediaPlayer (merged at 22e900a; MediaPlayer a gate: merged at 89550ed)
 
 Goal: video through the original Android code paths. An app decodes video
 with `MediaExtractor` + `MediaCodec` (byte buffers and an output `Surface`)
@@ -563,7 +564,8 @@ data unchanged; MP4 times 100 us at most from the original's), and the
 remuxed MP4 decodes to the original pictures. `media-codec-reference.exe`
 gives the Linux reference for every clip and sound outside the app.
 Markor, KeePassDroid and MetroVault pass unchanged on CPU and GPU.
-MediaPlayer is a reported experiment, not a gate (below).
+MediaPlayer was a reported experiment at the merge; it is a required gate
+since the MediaPlayer step (below, merged at 89550ed).
 
 ### What is added
 
@@ -618,18 +620,18 @@ MediaPlayer is a reported experiment, not a gate (below).
   does, and the app's remuxed MP4 decodes to the original's buffers and
   pictures with the Linux remux's times.
 
-### MediaPlayer: in process, as an experiment
+### MediaPlayer: in process, a required gate
 
 `android.media.MediaPlayer` runs over the original MediaPlayer JNI (49
 natives), libmedia's MediaPlayer client and libmediaplayerservice's
 NuPlayer (GenericSource, the decoders over the host MediaCodec, the
 renderer, MediaClock), with an in-process media.player service
 (`player/player_service.cpp`). The CI step "Run the MediaPlayer fixture
-... (MediaPlayer experiment, not a gate)" runs the signed fixture
-(`samples/art-media-player`) on the CPU fallback and on HWUI over WARP
-with `continue-on-error`; its report is uploaded with the results. The
-Linux reference tool plays the same clip through the same code
-(`--play`) and records its verdict in `reference.json` (`player`).
+... (MediaPlayer gate)" runs the signed fixture (`samples/art-media-player`)
+on the CPU fallback and on HWUI over WARP and decides the job (it ran with
+`continue-on-error` until the MediaPlayer step, below). The Linux
+reference tool plays the same clip through the same code (`--play`); its
+verdict (`reference.json`, `player`) fails the build again.
 
 Design choice: **in process, not a separate media process.** On Android
 the player runs in mediaserver: the app's MediaPlayer is a Binder client
@@ -665,21 +667,128 @@ takes the host display's refresh rate as the vsync period (no phase);
 (`jni/audio_output.cpp`) is `MediaPlayerService::AudioOutput`'s role over
 the host AudioTrack.
 
-PLAYER_the gate passes on Windows 2022 and 2025 in run 49142769600
-at c0328ba (all nine probes; compiler workflow run 49142771670 also
-green; branch `ccr-c55602af-jrd5ji-media3`, main e5a4635 merged;
-`docs/validation/windows-media-video-2026-12-13.json`). On both hosts, in
-all nine product runs (three CPU, three with a failing GPU self-check,
-three with a lost device) the app's `video.txt` is identical and exact:
-MediaCodecList lists the four video decoders; the AVC, VP8, VP9 and AV1
-clips decode through MediaExtractor + MediaCodec to the Linux reference's
-client buffers, pictures and times, which equal FFmpeg's own decode;
-MediaMuxer's MP4 and WebM remuxes are the Linux writers' (every sample's
-data unchanged; MP4 times 100 us at most from the original's), and the
-remuxed MP4 decodes to the original pictures. `media-codec-reference.exe`
-gives the Linux reference for every clip and sound outside the app.
-Markor, KeePassDroid and MetroVault pass unchanged on CPU and GPU.
-MediaPlayer is a reported experiment, not a gate (below).
+#### The player's start-up; MediaPlayer as a gate (merged at 89550ed)
+
+Branch `ccr-c55602af-jrd5ji-mediaplayer` (from `ccr-c55602af-jrd5ji` at
+c82f16c; main 178cab2 merged). At the merge the fixture showed 24-25 of the first 30 pictures
+(all 15 after the seek) and once reported 512 ms at the second completion.
+
+**Cause, measured.** Run 49161459976 timed the sink's calls
+(`ANDRODOS_PLAYER_AUDIO_CLOCK event=`) and each picture's render decision
+(`ANDRODOS_VIDEO_FRAME`). On windows-2025 (CPU; GPU alike): the sink opens,
+starts and takes its first frames at 0 ms, the first picture is shown at
+7.7 ms, the sink's 24000 frames are written by 36.7 ms, the first
+timestamp with a position reaches NuPlayer at 300.7 ms (270 ms played),
+and pictures 1-6 (33-200 ms) are dropped together at 301.3-301.9 ms
+(`render=0`), picture 7 shown 29 ms late. NuPlayer asks its AudioSink for
+500 ms (`media.stagefright.audio.sink`), writes until it is full and then
+drains again only after half of what is pending (250 ms); a streaming
+track presents nothing until its start threshold is filled, by default its
+whole buffer (AudioFlinger: `ServerProxy` sets it to the frame count,
+`Track::isReady()`; the host server does the same, milestone 1); its
+`getTimestamp` has no position before (`getTimestamp_l`: WOULD_BLOCK after
+a start from stopped or flushed); and NuPlayer's renderer starts its clock
+updates only on a timestamp with a position above 0, read when it drains
+(`onNewAudioMediaTime`). So MediaClock had no anchor for 300 ms; the
+pictures waited on its timers and were judged more than 40 ms late
+(`onDrainVideoQueue`) the moment it got one. The earlier diagnosis was
+right about this mechanism, not about a device: at the pinned source a
+device's track behaves as the host's did, and NuPlayer drops the same
+pictures there whenever the sound reaches its renderer before the first
+picture (here 0.3 ms against 7.7 ms). After the seek only 23552 frames
+were left, under the threshold: the track never started, NuPlayer's
+`stop()` at the end discarded them (host fault: a stopped mixer track that
+is still on AudioFlinger's active list is mixed until empty), and the clock
+was driven by the pictures alone, whose maximum media time NuPlayer sets
+from them (512 ms and 1054 ms were reported at the second completion).
+
+**Fix.**
+- `jni/audio_output.cpp` (the AudioSink, `MediaPlayerService::AudioOutput`'s
+  role): the track's start threshold is one mixer period at the track's
+  rate (the output's frame count, 480 frames at 48 kHz: what
+  `prepareTracks_l` asks of a ready track each cycle), set with
+  `setStartThresholdInFrames` (API 31). Host choice: AOSP's AudioOutput
+  leaves the whole buffer. NuPlayer's first 1024-frame AAC buffer starts the
+  track, its position counts from the first frames and its timestamps start
+  as soon as the server consumes; NuPlayer's buffer and thresholds are
+  unchanged. (A threshold of the minimum frame count, 1928 frames, waited
+  for NuPlayer's second buffer, 15-20 ms later on windows-2025: the two
+  pictures shown before the sound anchored the clock then drifted 53 ms
+  from the rest, run 49181223673.) `getPlayedOutDurationUs` is
+  AudioOutput's (WOULD_BLOCK: none played; another failure: the position,
+  half the latency ahead; no cap at what was written).
+- `audio_track.cpp`, as libaudioclient and AudioFlinger: `stop()` of a
+  started streaming track still filling plays out what was written; a track
+  started from stopped or flushed has no timestamp until the server takes
+  a new one (`clearTimestamp()`; the previous run's was returned with
+  position 0); a stopping track's `getTimestamp` is INVALID_OPERATION.
+- `audio_flinger.cpp`: tracks still filling below their threshold keep the
+  output idle (AudioFlinger's mixer has no ready track); the output starts
+  when one is ready, empty, and takes its first period at once (WASAPI its
+  buffer, the capture sink one period: its clock starts a period back), so
+  a ready track has a position at once. Client state changes are counted
+  under their own lock, so an idle mixer misses no wake-up.
+- `jni/media_codec.cpp`, `media_host.cpp`: the Surface renderer waits for a
+  picture's present time on a high-resolution waitable timer (a sleep woke
+  at the system timer's tick, up to 15.6 ms late).
+- `reference.cpp` (Linux `--play`, required again): its sink was idealised
+  (4096 frames, every frame presented the moment the wall clock passed it);
+  it now gives NuPlayer what the Windows sink, host AudioTrack and server
+  give it (NuPlayer's buffer, the one-period threshold, 10 ms periods from
+  the start, positions and timestamps from the frames taken, stop and pause
+  as above; `ANDRODOS_REFERENCE_SINK=ideal` keeps the old sink for
+  comparison), and the tool asks for the position every 10 ms while it
+  plays, as an app with a progress bar does (NuPlayer's renderer starts its
+  clock from the sink's timestamp when asked before the sound anchored it,
+  `Renderer::getCurrentPosition`). Locally, with the tool CI built, the
+  old sink under CPU load lost the 533 ms picture after the seek in 9 of
+  20 runs (NuPlayer resumed with a half-written buffer and drained again
+  43 ms later); with the modelled sink and no position requests the first
+  run lost 5 pictures as Windows did (runs 49177559527, 49179523860).
+- `media-player-windows-tests.py`: the expected presentation times are the
+  clip's (truncated, 966666 us for the last picture, as the reference decode
+  records; rounding gave 966667, so the picture checks could never pass);
+  `main()` requires them to equal the reference decode's. No check removed
+  or loosened.
+
+**Gate.** The CI step decides the job (no `continue-on-error`), and the
+Linux reference's MediaPlayer verdict fails the build again. Evidence:
+three full gates (all nine probes) at 92ee655 (main 178cab2 merged; last
+code commit 92ee655): 49245547741, 49245562989 and 49245578300, green on
+windows-2022 and windows-2025; compiler workflow 49245592299 green. In
+each, on both hosts, CPU and GPU, the MediaPlayer step passed: 30 pictures
+(0 to 966666 us) in the first playback and 15 (500000 to 966666 us) after
+the seek, none late, drift 13-44 ms (limit 50); the first playback's PCM
+equals the reference decode (49152 frames, SHA-256 95e146c4...), the 23552
+frames after the seek are played; positions at completion, seek,
+completion 1003, 500, 1004-1017 ms; the window shows the red patch and
+the last picture's grey (236). The Linux reference passed each time (30
+and 15 pictures, position 1003 ms); the GPU window stress passed 4 of 4 on
+both hosts in all three. Before (at 63e6c68, gates 49230529298,
+49234391147, 49234405973) the MediaPlayer step was also green everywhere,
+but 49234391147's windows-2025 GPU window stress failed 3 of 4: a race in
+the window input checks, fixed in 92ee655 (below). Validation record:
+`docs/validation/windows-media-player-2026-12-14.json`.
+
+**The window input checks (GPU window stress).** Stress run 1 on
+windows-2025 in 49234391147 exited 0 without the click, Hebrew typing, keys
+and UI stages: the launcher took frame 3 as the click's frame and frame 3
+was the first frame's picture (hash 01b21f2c). `HostActivityLauncher` took
+the first frame committed after the poll that saw the listener's new text,
+but with HWUI a frame is drawn on the RenderThread after the UI thread has
+moved on, and the frame recorded for the button's release, before the
+listener ran, was committed after that poll. In the 19 other stress runs
+read (49169805756 and 49181225572 on main, and that run, both hosts) the
+click's frame was the 4th or 5th: the race was won, not absent; the typed
+and keys checks had the same race (a stale frame there shows part of the
+edit and passed). `DrawnFrame` now marks the first traversal whose
+pre-draw sees the new state and waits until that traversal's frame is
+committed (the frame commit callback, run after the swap, which commits
+the frame to the layer here; with software rendering a message after the
+traversal). In the three gates the typed frame came two frames after that
+traversal's count more than once (frame 9, drawn after 7): the stale frame
+in between is now never taken. The checks on the frames, the stress count
+and the timeouts are unchanged; nothing is retried.
 
 ### Fixtures
 
@@ -713,7 +822,11 @@ the new notices yet (libvpx's and libwebm's BSD notices, libvpx's PATENTS).
 
 ### Gaps (third milestone)
 
-- MediaPlayer is not a gate (above).
+- MediaPlayer's sink starts its track from the minimum buffer, not from
+  its whole buffer as AOSP's AudioOutput does (host choice, below); the
+  host track's timestamps are the server's (the capture sink presents what
+  it takes; WASAPI's queued frames are not subtracted, and the renderer is
+  reset when no track plays, which cuts the last queued milliseconds).
 - Video pictures reach the window through a CPU conversion (libyuv) and
   the compositor's CPU composition (also with the GPU presenter): no
   zero-copy path (YUV textures, a D3D11 video processor) yet.

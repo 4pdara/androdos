@@ -1,5 +1,86 @@
 # AndroDos — handoff to Codex
 
+## MediaPlayer is a required gate (media milestone 3, follow-up) — 14 December 2026 (merged at 89550ed; gates 49245547741, 49245562989, 49245578300, compiler 49245592299, both hosts)
+
+Branch `ccr-c55602af-jrd5ji-mediaplayer` (from `ccr-c55602af-jrd5ji` at
+c82f16c; main 178cab2 merged at 8a75172; head and last code commit
+92ee655 before these docs). Evidence: full gates 49245547741, 49245562989,
+49245578300 and compiler 49245592299 at 92ee655, all green on windows-2022
+and windows-2025; `docs/validation/windows-media-player-2026-12-14.json`;
+design and cause in art/framework/MEDIA-HOST.md ("The player's start-up").
+- **Cause (measured, run 49161459976).** NuPlayer asks its AudioSink for
+  500 ms, fills it in ~35 ms and drains again only after half of it; the
+  host track, like AudioFlinger's (start threshold = buffer), presented
+  nothing until full, so NuPlayer's first timestamp with a position came at
+  ~300 ms, MediaClock had no anchor until then, and pictures 1-6 were
+  dropped together as >40 ms late (`render=0` at 301 ms). The earlier
+  diagnosis had the mechanism right but not the device: a device's track
+  at the pinned source also starts only with a full buffer. After the seek
+  the 23552 frames never reached the threshold and the host discarded them
+  at `stop()` (host fault), leaving the clock to the pictures (the 512 ms).
+- **Fix.** The player's sink sets its track's start threshold to one mixer
+  period (host choice, `setStartThresholdInFrames`; AOSP's AudioOutput
+  leaves the buffer); AudioOutput's `getPlayedOutDurationUs`; host
+  AudioTrack as libaudioclient/AudioFlinger (`stop()` of a filling track
+  plays out, no stale timestamp after a restart, INVALID_OPERATION while
+  stopping); the audio server starts its output with the first ready track
+  and takes a period at once; the Surface renderer waits on a
+  high-resolution timer. NuPlayer and its thresholds are unchanged.
+- **Gate.** The CI step has no `continue-on-error`; the Linux `--play`
+  reference fails the build again (its sink now models the Windows sink,
+  and the tool polls the position while playing, as an app does).
+- **Window input race (GPU window stress).** At 63e6c68 gate 49234391147
+  failed on windows-2025: stress run 1 lost its click, typing, keys and UI
+  stages because `HostActivityLauncher` took a frame recorded before the
+  click listener ran (HWUI commits it from the RenderThread after the UI
+  thread's poll saw the new text). The race predates this branch (the
+  click's frame was the 4th or 5th in the 19 other runs read, including
+  main's 49169805756 and 49181225572); the audio and timer changes only
+  move timing. Fix (92ee655): `DrawnFrame` waits for the frame of the first
+  traversal that drew the new state (frame commit callback; a message after
+  the traversal in software). Checks, stress count and timeouts unchanged.
+- **Test fix (none weaker):** the test's expected picture times were
+  rounded (966667 us) while the clip's are truncated (966666 us), so the
+  picture checks could never pass; they now equal, and are checked
+  against, the reference decode's times.
+- **Results at 92ee655.** All three gates green on both hosts: MediaPlayer
+  CPU and GPU (30 + 15 pictures, none late, drift 13-44 ms, reference PCM,
+  completions 1004-1017 ms), GPU window stress 4/4, apps and framework
+  probe passed, Linux reference passed.
+- Open: the windows-2025 CPU drift reached 44 ms (limit 50) once: pictures
+  shown before the sound's first timestamp anchors the clock; WASAPI's
+  queued frames are not subtracted from the timestamp and the renderer
+  reset at the end of a burst cuts its last queued milliseconds (owner PC
+  only); the earlier milestone 3 gaps.
+
+## Owner decisions — 14 December 2026
+
+The owner answered yes to every open decision listed after M3:
+- **Google.** The owner states that Google has approved and licensed Play
+  services for AndroDos. What this changes:
+  - Work on running Google Play services in the engine may start.
+  - The licensed Google packages are needed for that work. They come from
+    Google's partner channel, through the owner, and are never fetched from a
+    mirror or copied off a phone.
+  - The repository is public, so Google binaries are never committed to it,
+    and they are not shipped until the terms that allow redistribution are on
+    record.
+  - Until then, Google prebuilts stay CI-comparison only.
+  - Certification (CTS/GTS and Google's device attestation) is Google's
+    process. Its integrity verdicts come only from Google.
+- **WhatsApp's and the banks' integrity policies.** These are the apps'
+  decisions, not ours. AndroDos never forges or spoofs Play Integrity,
+  SafetyNet or key attestation:
+  - With real Google certification, an app that needs MEETS_DEVICE_INTEGRITY
+    can pass.
+  - An app that needs MEETS_STRONG_INTEGRITY or hardware key attestation can
+    pass only if that app's owner lifts the requirement.
+- **Network in the owner's tests.** Allowed. `owner-run-apk.ps1 -Internet`
+  already grants the AppContainer the internetClient capability.
+- **Split APK install.** Approved. Next: install `base.apk` with its splits
+  (ABI, density, language and feature splits) through the original package
+  parser, with resources and native code from the splits.
+
 ## M3 app matrix: 50 F-Droid apps, WhatsApp, Waze and banks — 14 December 2026 (merged at 42c4f92, verified on both hosts)
 
 Branch `ccr-c55602af-jrd5ji-appmatrix` (from `ccr-c55602af-jrd5ji` at e5a4635;

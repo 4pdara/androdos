@@ -795,10 +795,9 @@ def main():
             # Surface path without a compositor): prepared with the clip's
             # duration and size, every picture rendered (30), completion, a
             # seek to 500 ms and the 15 pictures from there to the end again;
-            # the PCM NuPlayer wrote must be the decoders' own.
-            # MediaPlayer is an experiment, not a gate (MEDIA-HOST.md): the
-            # verdict is recorded (player.passed, player.failures) for the
-            # Windows MediaPlayer experiment and does not fail this build.
+            # the PCM NuPlayer wrote must be the decoders' own. Required, as
+            # the Windows MediaPlayer gate is (MEDIA-HOST.md, milestone 3); the
+            # verdict is also recorded (player.passed, player.failures).
             player = {}
             if 'clip-avc.mp4' in clips:
                 try:
@@ -817,11 +816,12 @@ def main():
                 failures = ['%s=%r, expected %r' % (k, player.get(k), v) for k, v in expected.items() if player.get(k) != v]
                 player['passed'] = not failures
                 player['failures'] = failures
-                if failures: print('MediaPlayer reference (experiment, not a gate) failed: %r' % failures)
                 player.pop('play', None)
                 report['player'] = player
             (out / 'reference.json').write_text(json.dumps({'files': reference, 'remux': remuxed, 'remux_decode': remuxed_decode, 'player': player}, indent=2, sort_keys=True) + '\n')
             report['reference_sha256'] = sha(out / 'reference.json')
+            require(not player or player.get('passed'), 'MediaPlayer reference failed: %r (decoded sound %r)' %
+                    (player.get('failures'), reference.get('clip-avc.mp4#audio')))
     except BaseException as e:
         report['error'] = str(e); raise
     finally:

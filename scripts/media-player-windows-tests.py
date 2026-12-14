@@ -45,7 +45,10 @@ spec.loader.exec_module(apps)
 
 APP_ID = 'com.androdos.mediaplayerfixture'
 CLIP = 'clip-avc.mp4'
-FRAME_US = [round(i * 1000000 / 30) for i in range(30)]
+# The clip's presentation times: frame i at i/30 s, truncated to the
+# microsecond as the MPEG-4 extractor gives them (the Linux reference decode's
+# first_us and last_us; main() checks them against it).
+FRAME_US = [i * 1000000 // 30 for i in range(30)]
 # The fixture's SurfaceView is 640x480, the clip 320x240 (scaled by 2): its
 # red patch (16,16)-(112,80) and grey patch (208,16)-(304,80) have their
 # centres at (128,96) and (512,96) in the view, the compositor's samples at
@@ -314,6 +317,9 @@ def main():
     require(reference_report.get('target') == 'linux' and reference_report.get('reference_sha256') == sha(reference_dir / 'reference.json'), 'Changed media reference')
     reference = json.loads((reference_dir / 'reference.json').read_text())
     audio = reference['files'][CLIP + '#audio']
+    video = reference['files'][CLIP]
+    require(video.get('frames') == len(FRAME_US) and video.get('first_us') == FRAME_US[0] and video.get('last_us') == FRAME_US[-1],
+            'The clip\'s presentation times are not the reference decode\'s: %r' % {k: video.get(k) for k in ('frames', 'first_us', 'last_us')})
     require((reference.get('player') or {}).get('audio_sha256') == audio['sha256'], 'The Linux MediaPlayer reference did not play the decoded sound')
     system = native / 'runtime/system'
     result = {'passed': False, 'windows': platform.platform(), 'image': os.environ.get('ImageOS'), 'image_version': os.environ.get('ImageVersion'),

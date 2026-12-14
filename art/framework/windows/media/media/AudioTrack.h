@@ -242,6 +242,9 @@ private:
     uint32_t mNewPosition = 0;
     uint32_t mUpdatePeriod = 0;
     uint64_t mFramesWritten = 0;
+    // Started from stopped or flushed: timestamps the server took before this
+    // (CLOCK_MONOTONIC ns) are the previous run's (mProxy->clearTimestamp()).
+    int64_t mTimestampAfterNs = 0;
     int mLoopCount = 0;
     uint32_t mLoopStart = 0;
     uint32_t mLoopEnd = 0;

@@ -195,11 +195,14 @@ struct Renderer {
         if(render){render->Release();render=nullptr;}
         client->Release();client=nullptr;
     }
+    // The output starts empty: WASAPI takes its whole buffer at once, and the
+    // capture sink one period at once (its clock starts a period back), so a
+    // track that becomes ready is played, and has a position, at once.
     void start() {
         if(started)return;
         started=true;
         if(wasapi)client->Start();
-        else{clockStart=monotonicNanos();clockFrames=0;}
+        else{clockStart=monotonicNanos()-static_cast<int64_t>(kOutputPeriodFrames)*INT64_C(1000000000)/kOutputRate;clockFrames=0;}
     }
     void stop() {
         if(!started)return;
@@ -231,6 +234,10 @@ struct Renderer {
 struct Server {
     std::mutex lock;
     std::condition_variable wake;
+    // Client state changes counted (under wakeLock, never held with a track's
+    // lock taken after it): an idle mixer misses none of them.
+    std::mutex wakeLock;
+    uint64_t wakes=0;
     std::vector<std::shared_ptr<TrackShared>> tracks;
     bool running=false;
     int nextId=1;
@@ -239,6 +246,15 @@ Server& server(){static Server* s=new Server();return *s;}  // never destroyed: 
 
 bool activeState(TrackShared::ServerState state) {
     return state==TrackShared::FILLING || state==TrackShared::ACTIVE || state==TrackShared::STOPPING;
+}
+// A track the mixer plays now: active, stopping, or filling with its start
+// threshold reached (AudioFlinger's isReady()). Tracks that are only filling
+// keep the output idle (AudioFlinger's mixer stays in standby without a ready
+// track), so the output starts, empty, when the first one is ready.
+bool playable(const TrackShared& t) {
+    if(t.state==TrackShared::ACTIVE || t.state==TrackShared::STOPPING)return true;
+    if(t.state!=TrackShared::FILLING)return false;
+    return t.isStatic || t.written-t.consumed>=std::max<size_t>(1,std::min(t.startThreshold,t.bufferSize));
 }
 
 // Moves up to `want` source frames from the track into its float FIFO (under the track lock).
@@ -329,12 +345,14 @@ DWORD WINAPI mixerMain(void*) {
     auto& s=server();
     for(;;){
         std::vector<std::shared_ptr<TrackShared>> tracks;
+        uint64_t seen;
+        {std::lock_guard<std::mutex> w(s.wakeLock);seen=s.wakes;}
         {
             std::unique_lock<std::mutex> l(s.lock);
             tracks=s.tracks;
         }
         bool active=false;
-        for(auto& t:tracks){std::lock_guard<std::mutex> g(t->lock);if(!t->released && activeState(t->state))active=true;}
+        for(auto& t:tracks){std::lock_guard<std::mutex> g(t->lock);if(!t->released && playable(*t))active=true;}
         if(!active){
             if(burst){
                 std::fprintf(stderr,"ANDRODOS_AUDIO_RENDER sink=%s frames=%llu track_frames=%llu track_sha256=%s\n",sinkName(renderer),
@@ -342,8 +360,8 @@ DWORD WINAPI mixerMain(void*) {
                 std::fflush(stderr);burst=false;burstFrames=burstCarried=0;
             }
             renderer.stop();
-            std::unique_lock<std::mutex> l(s.lock);
-            s.wake.wait_for(l,std::chrono::milliseconds(100));
+            std::unique_lock<std::mutex> w(s.wakeLock);
+            s.wake.wait_for(w,std::chrono::milliseconds(100),[&]{return s.wakes!=seen;});
             continue;
         }
         burst=true;renderer.start();
@@ -404,10 +422,14 @@ void releaseTrack(const std::shared_ptr<TrackShared>& track) {
         static_cast<unsigned long long>(track->consumed),track->consumedHash.hex().c_str(),track->underruns);
     std::fflush(stderr);
     track->space.notify_all();
-    s.wake.notify_all();
+    wakeMixer();
 }
 
-void wakeMixer(){server().wake.notify_all();}
+void wakeMixer(){
+    auto& s=server();
+    {std::lock_guard<std::mutex> w(s.wakeLock);++s.wakes;}
+    s.wake.notify_all();
+}
 
 bool streamActive(audio_stream_type_t stream) {
     auto& s=server();
