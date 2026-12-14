@@ -16,11 +16,13 @@
 #include <media/stagefright/foundation/ABuffer.h>
 #include <media/stagefright/foundation/AMessage.h>
 #include <media/stagefright/foundation/AString.h>
+#include <media/stagefright/SkipCutBuffer.h>
 #include <C2Buffer.h>
 #include <C2Component.h>
 #include <C2Config.h>
 #include <C2PlatformSupport.h>
 #include <C2Work.h>
+#include <algorithm>
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
@@ -179,6 +181,26 @@ int decode(const char* path, const char* kind, const std::string& label, const c
     // The client's colour format: flexible YUV, MediaCodec's default for a decoder's byte buffers.
     sp<AMessage> clientFormat = new AMessage;
     clientFormat->setInt32("color-format", 0x7F420888 /* COLOR_FormatYUV420Flexible */);
+    // Audio: the PCM a MediaCodec client gets. CCodec removes the encoder
+    // delay and padding the track's format names (the MPEG-4 extractor's edit
+    // list, MP3's LAME tag) with the original SkipCutBuffer, set up with the
+    // configured rate and channel count and replaced, scaled, when the
+    // decoder reports others (jni/media_codec.cpp does the same).
+    sp<SkipCutBuffer> skipCut;
+    int32_t skipDelay = 0, skipPadding = 0;
+    uint32_t skipRate = 0, skipChannels = 0;
+    {
+        int32_t delay = 0, padding = 0, formatRate = 0, formatChannels = 0;
+        const bool hasDelay = format->findInt32("encoder-delay", &delay), hasPadding = format->findInt32("encoder-padding", &padding);
+        if (!video && (hasDelay || hasPadding) && (delay > 0 || padding > 0) && format->findInt32("sample-rate", &formatRate) &&
+            format->findInt32("channel-count", &formatChannels) && formatRate > 0 && formatChannels > 0) {
+            skipDelay = std::max(delay, 0);
+            skipPadding = std::max(padding, 0);
+            skipRate = static_cast<uint32_t>(formatRate);
+            skipChannels = static_cast<uint32_t>(formatChannels);
+            skipCut = new SkipCutBuffer(skipDelay, skipPadding, skipChannels);
+        }
+    }
     int failures = 0;
     for (auto& work : results) {
         if (work->result != C2_OK && work->result != C2_NOT_FOUND) { std::printf("%s error=work:%d\n", label.c_str(), work->result); ++failures; break; }
@@ -193,9 +215,31 @@ int decode(const char* path, const char* kind, const std::string& label, const c
                 if (!video) {
                     for (const C2ConstLinearBlock& block : buffer->data().linearBlocks()) {
                         C2ReadView view = block.map().get();
-                        digest.update(view.data(), view.capacity());
-                        if (raw) std::fwrite(view.data(), 1, view.capacity(), raw);
-                        bytes += view.capacity();
+                        const uint8_t* pcm = view.data();
+                        size_t size = view.capacity();
+                        sp<ABuffer> trimmed;
+                        if (skipCut != nullptr) {
+                            const uint32_t nowRate = rate ? rate : skipRate, nowChannels = channels ? channels : skipChannels;
+                            if (nowRate != skipRate || nowChannels != skipChannels) {
+                                int32_t delay = skipDelay, padding = skipPadding;
+                                if (nowRate != skipRate) {
+                                    delay = static_cast<int32_t>(static_cast<int64_t>(delay) * nowRate / skipRate);
+                                    padding = static_cast<int32_t>(static_cast<int64_t>(padding) * nowRate / skipRate);
+                                }
+                                skipRate = nowRate;
+                                skipChannels = nowChannels;
+                                skipCut = new SkipCutBuffer(delay, padding, skipChannels);
+                            }
+                            trimmed = new ABuffer(std::max<size_t>(size, 1));
+                            if (size) std::memcpy(trimmed->data(), pcm, size);
+                            trimmed->setRange(0, size);
+                            skipCut->submit(trimmed);
+                            pcm = trimmed->data();
+                            size = trimmed->size();
+                        }
+                        digest.update(pcm, size);
+                        if (raw && size) std::fwrite(pcm, 1, size, raw);
+                        bytes += size;
                     }
                     continue;
                 }

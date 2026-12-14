@@ -52,6 +52,7 @@
 #include <media/stagefright/MediaCodecConstants.h>
 #include <media/stagefright/MediaCodecList.h>
 #include <media/stagefright/MediaErrors.h>
+#include <media/stagefright/SkipCutBuffer.h>
 #include <media/stagefright/foundation/ABuffer.h>
 #include <media/stagefright/foundation/ALooper.h>
 #include <media/stagefright/foundation/AString.h>
@@ -299,6 +300,21 @@ struct MediaCodec::Host : public C2Component::Listener, public std::enable_share
     bool resumePending = false;   // flushed in asynchronous mode: start() resumes
     sp<AMessage> callback;
     uint32_t sampleRate = 0, channelCount = 0;
+    // An audio decoder's encoder delay and padding (the configured format's
+    // "encoder-delay" and "encoder-padding", in frames; the MPEG-4 extractor
+    // gives them from the track's edit list, MP3's from its LAME tag). As
+    // CCodec: they are propagated to the output format, and the PCM the
+    // client gets goes through the original SkipCutBuffer
+    // (CCodecBufferChannel::start's initSkipCutBuffer with the output
+    // format's rate and channel count; OutputBuffers::updateSkipCutBuffer
+    // when the decoder's rate or channel count changes; cleared, its front
+    // padding skipped again, on a flush). An AAC stream's priming samples
+    // (1024 frames, before media time 0) never reach the client.
+    int32_t encoderDelay = 0, encoderPadding = 0;
+    bool hasEncoderDelay = false, hasEncoderPadding = false;
+    sp<SkipCutBuffer> skipCut;
+    int32_t skipDelay = 0, skipPadding = 0;
+    uint32_t skipRate = 0, skipChannels = 0;
     int32_t pcmEncoding = kAudioEncodingPcm16bit;
     // Video decoders (milestone 3).
     bool video = false;
@@ -404,7 +420,37 @@ struct MediaCodec::Host : public C2Component::Listener, public std::enable_share
         if (sampleRate) format->setInt32(KEY_SAMPLE_RATE, static_cast<int32_t>(sampleRate));
         if (channelCount) format->setInt32(KEY_CHANNEL_COUNT, static_cast<int32_t>(channelCount));
         format->setInt32(KEY_PCM_ENCODING, pcmEncoding);
+        // CCodec::configure propagates a decoder's encoder delay and padding to its output format.
+        if (hasEncoderDelay) format->setInt32("encoder-delay", encoderDelay);
+        if (hasEncoderPadding) format->setInt32("encoder-padding", encoderPadding);
         return format;
+    }
+
+    // CCodecBufferChannel::start: a SkipCutBuffer for an audio decoder whose
+    // format names an encoder delay or padding, with the output format's rate
+    // and channel count (OutputBuffers::initSkipCutBuffer).
+    void initSkipCut(uint32_t rate, uint32_t channels) {
+        skipCut.clear();
+        if (video || !(encoderDelay || encoderPadding) || !rate || !channels) return;
+        skipDelay = encoderDelay;
+        skipPadding = encoderPadding;
+        skipRate = rate;
+        skipChannels = channels;
+        skipCut = new SkipCutBuffer(skipDelay, skipPadding, skipChannels);
+    }
+    // OutputBuffers::updateSkipCutBuffer(sampleRate, channelCount): a new
+    // SkipCutBuffer when the decoder's rate or channel count changes, the
+    // delay and padding scaled from the configured ones to the new rate.
+    void updateSkipCut(uint32_t rate, uint32_t channels) {
+        if (skipCut == nullptr || !rate || !channels || (rate == skipRate && channels == skipChannels)) return;
+        int32_t delay = skipDelay, padding = skipPadding;
+        if (rate != skipRate) {
+            delay = static_cast<int32_t>(static_cast<int64_t>(delay) * rate / skipRate);
+            padding = static_cast<int32_t>(static_cast<int64_t>(padding) * rate / skipRate);
+        }
+        skipRate = rate;
+        skipChannels = channels;
+        skipCut = new SkipCutBuffer(delay, padding, skipChannels);
     }
 
     void queryOutputParameters() {
@@ -462,6 +508,12 @@ struct MediaCodec::Host : public C2Component::Listener, public std::enable_share
         }
         output.picture = std::move(picture);
         output.buffer->setRange(offset, size);
+        if (skipCut != nullptr && !output.picture && !output.graphic) {
+            // CCodec's OutputBuffers::submit: the delay skipped, the padding held back.
+            skipCut->submit(output.buffer);
+            offset = output.buffer->offset();
+            size = output.buffer->size();
+        }
         // MediaCodecBuffer::setFormat clears the buffer's meta: the format
         // first, then the picture's image-data and crop-rect and the time.
         output.buffer->setFormat(outputFormat);
@@ -511,6 +563,7 @@ struct MediaCodec::Host : public C2Component::Listener, public std::enable_share
         }
         formatAnnounced = true;
         outputFormat = format;
+        if (!video) updateSkipCut(sampleRate, channelCount);
         if (callback) {
             sp<AMessage> message = callback->dup();
             message->setInt32("callbackID", CB_OUTPUT_FORMAT_CHANGED);
@@ -750,6 +803,16 @@ status_t MediaCodec::configure(const sp<AMessage>& format, const sp<Surface>& na
     if (host.video && format->findInt32(KEY_WIDTH, &width) && format->findInt32(KEY_HEIGHT, &height) && width > 0 && height > 0) {
         params.emplace_back(new C2StreamPictureSizeInfo::input(0u, static_cast<uint32_t>(width), static_cast<uint32_t>(height)));
     }
+    // An audio decoder's encoder delay and padding (CCodec::configure: to the output format, then SkipCutBuffer).
+    host.encoderDelay = host.encoderPadding = 0;
+    host.hasEncoderDelay = host.hasEncoderPadding = false;
+    host.skipCut.clear();
+    if (!host.video) {
+        host.hasEncoderDelay = format->findInt32("encoder-delay", &host.encoderDelay);
+        host.hasEncoderPadding = format->findInt32("encoder-padding", &host.encoderPadding);
+        if (host.encoderDelay < 0) host.encoderDelay = 0;
+        if (host.encoderPadding < 0) host.encoderPadding = 0;
+    }
     host.clientColorFormat = COLOR_FormatYUV420Flexible;
     if (host.video && format->findInt32(KEY_COLOR_FORMAT, &value)) host.clientColorFormat = value;
     host.imageData.clear();
@@ -828,6 +891,13 @@ status_t MediaCodec::start() {
         host.ready.clear();
         for (auto& output : host.outputs) output = Host::Output();
         host.freeInputs.clear();
+        {
+            // The configured output format's rate and channel count (CCodecConfig's raw port).
+            int32_t rate = 0, channels = 0;
+            if (!host.inputFormat->findInt32(KEY_SAMPLE_RATE, &rate) || rate <= 0) rate = static_cast<int32_t>(host.sampleRate);
+            if (!host.inputFormat->findInt32(KEY_CHANNEL_COUNT, &channels) || channels <= 0) channels = static_cast<int32_t>(host.channelCount);
+            host.initSkipCut(static_cast<uint32_t>(rate), static_cast<uint32_t>(channels));
+        }
         // The codec-specific data of the format, ahead of any client input.
         for (const sp<ABuffer>& buffer : host.csd) {
             status_t err = host.queueWork(-1, buffer->data(), buffer->size(), 0, BUFFER_FLAG_CODECCONFIG);
@@ -912,6 +982,7 @@ status_t MediaCodec::flush() {
     host.freeInputs.clear();
     host.inputEnded = false;
     host.formatAnnounced = true;   // the format stays; MediaCodec does not announce it again after a flush
+    if (host.skipCut != nullptr) host.skipCut->clear();   // CCodec's OutputBuffers flush: clearAll
     std::fill(host.inputWithClient.begin(), host.inputWithClient.end(), false);
     if (!host.callback) {
         for (size_t i = 0; i < host.inputs.size(); ++i) host.freeInputs.push_back(i);

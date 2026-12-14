@@ -1360,6 +1360,14 @@
     {
       "project": "platform/frameworks/av",
       "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "file": "media/libstagefright/SkipCutBuffer.cpp",
+      "destination": "frameworks/av/media/libstagefright/SkipCutBuffer.cpp",
+      "bytes": 6588,
+      "sha256": "25a96e71d21592e435e9551b2837e261c2276052b5fa631ad0c5ead43753c7c2"
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
       "file": "media/libstagefright/VideoFrameSchedulerBase.cpp",
       "destination": "frameworks/av/media/libstagefright/VideoFrameSchedulerBase.cpp",
       "bytes": 16454,

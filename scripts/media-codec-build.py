@@ -293,6 +293,10 @@ def units(src, target='windows'):
                                      'MediaSource.cpp', 'RemoteMediaExtractor.cpp', 'RemoteMediaSource.cpp', 'InterfaceUtils.cpp',
                                      'CallbackDataSource.cpp', 'CallbackMediaSource.cpp', 'Utils.cpp', 'HevcUtils.cpp'], 'c++', [],
         [stagefright, stagefright / 'include'])
+    # SkipCutBuffer: an audio decoder's encoder delay and padding removed from
+    # the PCM a MediaCodec client gets, as CCodec does (jni/media_codec.cpp;
+    # the reference tool applies it to the decoders' output the same way).
+    add('stagefright', stagefright, ['SkipCutBuffer.cpp'], 'c++', [], [stagefright, stagefright / 'include'])
     add('datasource', av / 'libdatasource', ['DataSourceFactory.cpp', 'FileSource.cpp', 'HTTPBase.cpp',
                                              'MediaHTTP.cpp', 'NuCachedSource2.cpp'], 'c++', [])
     # DataURISource.cpp reaches ALOGE through headers Android's libraries include transitively.

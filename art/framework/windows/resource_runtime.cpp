@@ -8,6 +8,7 @@
 #include <cutils/trace.h>
 #include "android_runtime/AndroidRuntime.h"
 #include "guest_system_mount.hpp"
+#include "whole_line_log.hpp"
 
 namespace {
 std::atomic<JavaVM*> resource_vm{nullptr};
@@ -82,6 +83,9 @@ bool AndroDosRegisterAudio(JNIEnv*);
 #endif
 extern "C" __declspec(dllexport) int AndroDosRegisterFrameworkResources(JNIEnv* env) {
     if(!env || !contained())return 64;
+    // This module's liblog (the framework JNI's and the media code's log
+    // lines): each line written whole, as the runtime's (whole_line_log.hpp).
+    androdos_log::InstallWholeLineLogger();
     if(adr_system_mount::initialize())return 1;
     if(!AndroDosInstallResourceDiagnostics())return 1;
 #if defined(ANDRODOS_CPU_GRAPHICS)
