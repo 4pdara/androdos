@@ -244,6 +244,13 @@ public final class HostActivityLauncher {
             if (!"new".equals(state)) {
                 throw new IllegalStateException("AndroDos activity host already prepared");
             }
+            // The media service wrappers (MediaSessionManager, MediaCommunicationManager)
+            // need the media module's service manager, which ActivityThread.main sets in
+            // initializeMainlineModules on a device before the process attaches; the host
+            // drives ActivityThread itself, so it sets these two (Auxio and Transistor got a
+            // null MediaServiceManager, matrix run 49181225572).
+            android.media.MediaFrameworkPlatformInitializer.setMediaServiceManager(new android.media.MediaServiceManager());
+            android.media.MediaFrameworkInitializer.setMediaServiceManager(new android.media.MediaServiceManager());
             // The original PackageParser consults permissionmgr while it reads the manifest.
             HostServiceManager.register("permissionmgr", new HostPermissionManager().asBinder());
             PackageParser.Package parsed = new PackageParser().parsePackage(new File(apkPath), 0);
@@ -354,6 +361,7 @@ public final class HostActivityLauncher {
             // PowerManager exists only when thermalservice is published too (SystemServiceRegistry).
             HostServiceManager.register(HostThermalService.SERVICE, new HostThermalService().asBinder());
             HostServiceManager.register(HostLauncherApps.SERVICE, new HostLauncherApps(app.packageName).asBinder());
+            HostServiceManager.register(HostBatteryStats.SERVICE, new HostBatteryStats().asBinder());
             // With a non-null ConnectivityManager the Framework's proxy lookup loads
             // framework-connectivity-jni (NetworkUtils): the original JNI, built by
             // scripts/connectivity-windows-build.py (matrix run 49169219781 had no
