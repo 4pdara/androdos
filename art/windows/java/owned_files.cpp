@@ -437,6 +437,24 @@ extern "C" __attribute__((visibility("default"))) HANDLE AndroDosGuestFileHandle
     if(!DuplicateHandle(GetCurrentProcess(),entry->handle,GetCurrentProcess(),&copy,0,FALSE,DUPLICATE_SAME_ACCESS))return nullptr;
     return copy;
 }
+// The reverse, for the resource JNI's asset file descriptors
+// (AssetManager.openFd and openNonAssetFd, Resources.openRawResourceFd;
+// art/framework/windows-resource-jni.patch): the APK file the asset is stored
+// in, uncompressed, opened by androidfw, becomes a read-only descriptor of this
+// table, so the app reads it (FileInputStream, FileChannel.map) as on a device.
+// The table takes the handle in every case (closed on failure). -1 for a
+// handle that is not a regular disk file, or when the quota is reached.
+extern "C" __attribute__((visibility("default"))) jint AndroDosGuestAdoptReadOnlyFile(HANDLE handle) {
+    if(!handle || handle==INVALID_HANDLE_VALUE)return -1;
+    auto entry=std::make_shared<Entry>();entry->handle=handle;entry->writable=false;
+    BY_HANDLE_FILE_INFORMATION info{};
+    if(GetFileType(handle)!=FILE_TYPE_DISK || !GetFileInformationByHandle(handle,&info) || (info.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY))return -1;
+    LARGE_INTEGER start{};
+    if(!SetFilePointerEx(handle,start,nullptr,FILE_BEGIN))return -1;
+    std::lock_guard<std::mutex> guard(table_lock);
+    if(table.size()>=maximum_files || next_descriptor>static_cast<uint64_t>(std::numeric_limits<jint>::max()))return -1;
+    const jint id=static_cast<jint>(next_descriptor++);table.emplace(id,entry);return id;
+}
 // Writes and syncs on owned descriptors for the standard-stream and
 // FileDescriptor natives registered elsewhere.
 jint AndroDosOwnedWriteBytes(JNIEnv* env,jobject fd,jobject data,jint offset,jint count){return write_file(env,fd,data,offset,count,false,0);}

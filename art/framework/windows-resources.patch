@@ -68,3 +68,30 @@
    return utf8;
  }
  
+--- a/Asset.cpp
++++ b/Asset.cpp
+@@ -22,6 +22,7 @@
+ //#define NDEBUG 0
+ 
+ #include <androidfw/Asset.h>
++#include <android-base/utf8.h>
+ #include <androidfw/StreamingZipInflater.h>
+ #include <androidfw/Util.h>
+ #include <androidfw/ZipFileRO.h>
+@@ -685,14 +686,14 @@
+         }
+         *outStart = mMap->offset();
+         *outLength = mMap->length();
+-        return open(fname, O_RDONLY | O_BINARY);
++        return base::utf8::open(fname, O_RDONLY | O_BINARY);
+     }
+     if (mFileName == NULL) {
+         return -1;
+     }
+     *outStart = mStart;
+     *outLength = mLength;
+-    return open(mFileName, O_RDONLY | O_BINARY);
++    return base::utf8::open(mFileName, O_RDONLY | O_BINARY);
+ }
+ 
+ incfs::map_ptr<void> _FileAsset::ensureAlignment(const incfs::IncFsFileMap& map)
