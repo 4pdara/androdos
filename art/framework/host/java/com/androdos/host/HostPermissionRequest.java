@@ -8,7 +8,6 @@ import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
-import android.os.Bundle;
 import android.os.Process;
 
 /**
@@ -24,19 +23,30 @@ import android.os.Process;
  * permission whose state is already decided. Each requested permission gets
  * the result {@link HostPermissions#check} gives the app (granted for the
  * policy's permissions it requested, denied for every other); a role request
- * is cancelled (the host offers no role, {@link HostRoleManager}). It runs in
- * the app's process as one of its activities with a theme that draws nothing,
- * finishing in onCreate, so the app's own activity gets
- * onRequestPermissionsResult / onActivityResult as on a device.
+ * is cancelled (the host offers no role, {@link HostRoleManager}). On a device
+ * the controller runs in its own process, so no activity of it ever runs in
+ * the app's process (an app may require every activity of its process to be
+ * its own: Material Files, run 49236705704); the host answers the same way,
+ * without an activity: {@link HostTask} resolves the request to this
+ * component, never launches it, and delivers {@link #answer} to the caller
+ * (onRequestPermissionsResult / onActivityResult) as the result of the
+ * request.
  */
-public final class HostPermissionRequest extends Activity {
+final class HostPermissionRequest {
+    private HostPermissionRequest() {}
+
     /** Whether the host answers this intent (only when the app has no activity for it). */
     static boolean handles(Intent intent) {
         String action = intent == null ? null : intent.getAction();
         return PackageManager.ACTION_REQUEST_PERMISSIONS.equals(action) || RoleManager.ACTION_REQUEST_ROLE.equals(action);
     }
 
-    /** The request as one of the app's activities (same package and process), drawing nothing. */
+    /** Whether an activity this component resolves to is the host's answer. */
+    static boolean is(ActivityInfo info) {
+        return info != null && HostPermissionRequest.class.getName().equals(info.name);
+    }
+
+    /** The request as a component of the app (resolved, never launched). */
     static ResolveInfo resolveInfo(ApplicationInfo app) {
         ActivityInfo info = new ActivityInfo();
         info.name = HostPermissionRequest.class.getName();
@@ -54,10 +64,8 @@ public final class HostPermissionRequest extends Activity {
         return resolved;
     }
 
-    @Override
-    protected void onCreate(Bundle state) {
-        super.onCreate(state);
-        Intent intent = getIntent();
+    /** The result code and data of the request. */
+    static Object[] answer(Intent intent) {
         if (PackageManager.ACTION_REQUEST_PERMISSIONS.equals(intent.getAction())) {
             String[] names = intent.getStringArrayExtra(PackageManager.EXTRA_REQUEST_PERMISSIONS_NAMES);
             if (names == null) {
@@ -73,11 +81,9 @@ public final class HostPermissionRequest extends Activity {
             Intent result = new Intent(PackageManager.ACTION_REQUEST_PERMISSIONS);
             result.putExtra(PackageManager.EXTRA_REQUEST_PERMISSIONS_NAMES, names);
             result.putExtra(PackageManager.EXTRA_REQUEST_PERMISSIONS_RESULTS, results);
-            setResult(RESULT_OK, result);
-        } else {
-            HostLog.record("role.request " + intent.getStringExtra(Intent.EXTRA_ROLE_NAME) + " -> not granted");
-            setResult(RESULT_CANCELED);
+            return new Object[] {Activity.RESULT_OK, result};
         }
-        finish();
+        HostLog.record("role.request " + intent.getStringExtra(Intent.EXTRA_ROLE_NAME) + " -> not granted");
+        return new Object[] {Activity.RESULT_CANCELED, null};
     }
 }
