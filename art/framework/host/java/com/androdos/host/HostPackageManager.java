@@ -106,6 +106,16 @@ final class HostPackageManager extends IPackageManager.Default {
     private <T extends ComponentInfo> T place(T info) {
         if (info != null) {
             info.applicationInfo = place(info.applicationInfo);
+            // A component without android:process runs in the application's
+            // process, as the package manager reports it on a device. The
+            // original PackageParser leaves it null when the application names
+            // no process, so processProviders() matched no provider and no app
+            // ever installed its content providers (androidx.startup's
+            // InitializationProvider: WorkManager was never initialized for
+            // Notally and AntennaPod, matrix run 49181225572).
+            if (info.processName == null) {
+                info.processName = placed.processName;
+            }
         }
         return info;
     }
