@@ -155,7 +155,7 @@ enum : int64_t {kEPERM=1,kENOENT=2,kESRCH=3,kEINTR=4,kEIO=5,kEBADF=9,kECHILD=10,
     kEDOM=33,kEDEADLK=35,kENAMETOOLONG=36,kENOLCK=37,kENOSYS=38,kENOTEMPTY=39,kEOVERFLOW=75,kENOTSOCK=88,kEDESTADDRREQ=89,kEMSGSIZE=90,kEPROTOTYPE=91,
     kENOPROTOOPT=92,kEPROTONOSUPPORT=93,kESOCKTNOSUPPORT=94,kEOPNOTSUPP=95,kEAFNOSUPPORT=97,kEADDRINUSE=98,kEADDRNOTAVAIL=99,kENETDOWN=100,
     kENETUNREACH=101,kENETRESET=102,kECONNABORTED=103,kECONNRESET=104,kENOBUFS=105,kEISCONN=106,kENOTCONN=107,kESHUTDOWN=108,kETIMEDOUT=110,
-    kECONNREFUSED=111,kEHOSTDOWN=112,kEHOSTUNREACH=113,kEALREADY=114,kEINPROGRESS=115,kENODATA=61};
+    kECONNREFUSED=111,kEHOSTDOWN=112,kEHOSTUNREACH=113,kEALREADY=114,kEINPROGRESS=115,kENODATA=61,kENODEV=19,kEFBIG=27};
 int64_t linux_error(DWORD error) {
     switch(error) {
     case ERROR_FILE_NOT_FOUND:case ERROR_PATH_NOT_FOUND:case ERROR_INVALID_DRIVE:case ERROR_BAD_NETPATH:case ERROR_BAD_PATHNAME:return kENOENT;
@@ -282,7 +282,7 @@ LONG CALLBACK fs_safety_net(EXCEPTION_POINTERS* info) {
 
 // ------------------------------------------------------------------ clone children
 struct ThreadRecord {
-    void* windows_rsp=nullptr;ULONG_PTR stack_base=0,stack_limit=0;
+    void* windows_rsp=nullptr;ULONG_PTR stack_base=0,stack_limit=0,deallocation_stack=0;
     int* clear_tid=nullptr;uintptr_t deferred_unmap=0;size_t deferred_size=0;int exit_status=0;
 };
 thread_local ThreadRecord* t_record=nullptr;
@@ -1767,6 +1767,10 @@ int64_t futex(uint32_t* address,int64_t op,uint32_t value,const LinuxTimespec* t
 }
 
 // ------------------------------------------------------------------ clone
+// The TEB's DeallocationStack (x64 layout): the bottom of the thread's stack reservation, which
+// GetCurrentThreadStackLimits, SetThreadStackGuarantee and the kernel's stack guard handling
+// read with StackBase and StackLimit. A fiber switch changes the three together.
+ULONG_PTR& teb_deallocation_stack(){return *reinterpret_cast<ULONG_PTR*>(reinterpret_cast<char*>(NtCurrentTeb())+0x1478);}
 struct CloneStart {uint64_t child_rsp,resume;void* tls;int* child_tid;uint64_t flags;HANDLE ready;};
 constexpr uint64_t kCLONE_VM=0x100,kCLONE_FS=0x200,kCLONE_FILES=0x400,kCLONE_SIGHAND=0x800,kCLONE_THREAD=0x10000,kCLONE_SETTLS=0x80000,
     kCLONE_PARENT_SETTID=0x100000,kCLONE_CHILD_CLEARTID=0x200000,kCLONE_CHILD_SETTID=0x1000000,kCLONE_VFORK=0x4000;
@@ -1776,6 +1780,7 @@ constexpr uint64_t kCLONE_VM=0x100,kCLONE_FS=0x200,kCLONE_FILES=0x400,kCLONE_SIG
     // stack (if the thread asked to unmap it) and tell joiners (CLONE_CHILD_CLEARTID).
     auto* tib=reinterpret_cast<NT_TIB*>(NtCurrentTeb());
     tib->StackBase=reinterpret_cast<void*>(record->stack_base);tib->StackLimit=reinterpret_cast<void*>(record->stack_limit);
+    teb_deallocation_stack()=record->deallocation_stack;
     // As the kernel's CLONE_CHILD_CLEARTID: a tid field inside memory the thread just unmapped
     // is not written (bionic's detached threads also turn it off with set_tid_address(NULL)).
     const auto tid=reinterpret_cast<uintptr_t>(record->clear_tid);
@@ -1798,6 +1803,7 @@ DWORD WINAPI child_main(void* raw) {
     auto* record=new ThreadRecord;t_record=record;
     auto* tib=reinterpret_cast<NT_TIB*>(NtCurrentTeb());
     record->stack_base=reinterpret_cast<ULONG_PTR>(tib->StackBase);record->stack_limit=reinterpret_cast<ULONG_PTR>(tib->StackLimit);
+    record->deallocation_stack=teb_deallocation_stack();
     if(start.flags&kCLONE_SETTLS)set_thread_pointer(start.tls);
     init_thread_tls_slot();
     const int tid=static_cast<int>(GetCurrentThreadId());
@@ -1805,10 +1811,21 @@ DWORD WINAPI child_main(void* raw) {
     if(start.flags&kCLONE_CHILD_CLEARTID)record->clear_tid=start.child_tid;
     // The child runs on the stack bionic allocated for it: tell Windows its bounds (the
     // reservation that holds it), as fibers do, so stack checks and exception dispatch accept it.
+    // DeallocationStack is the mapping's bottom; StackLimit stays a few pages above it, as on a
+    // Windows stack, so SetThreadStackGuarantee can place its guard pages inside the mapping
+    // (ART asks for 32 KiB of exception headroom when such a thread attaches to the VM; below
+    // the mapping there is nothing to commit, and the guarantee failed with
+    // ERROR_INVALID_ADDRESS). The pages below StackLimit stay bionic's committed stack; once
+    // guard pages are there, reaching them moves StackLimit down as on a Windows stack.
     {
         std::lock_guard<std::mutex> guard(g_memory_lock);
         auto it=region_of(start.child_rsp-1);
-        if(it!=g_regions.end()){tib->StackLimit=reinterpret_cast<void*>(it->first);tib->StackBase=reinterpret_cast<void*>(it->first+it->second.size);}
+        if(it!=g_regions.end()) {
+            const uintptr_t base=it->first,top=it->first+it->second.size;
+            const uintptr_t room=std::min<uintptr_t>(48*1024,(top-base)/4)&~static_cast<uintptr_t>(kPage-1);
+            teb_deallocation_stack()=base;
+            tib->StackLimit=reinterpret_cast<void*>(base+room);tib->StackBase=reinterpret_cast<void*>(top);
+        }
     }
     SetEvent(start.ready);
     adr_bionic_enter_child(start.child_rsp,start.resume,&record->windows_rsp);
@@ -2621,6 +2638,30 @@ int64_t dispatch(SyscallFrame* f) {
         std::lock_guard<std::mutex> guard(s.file->position);
         FILE_END_OF_FILE_INFO eof;eof.EndOfFile.QuadPart=a2;
         return SetFileInformationByHandle(s.file->handle,FileEndOfFileInfo,&eof,sizeof eof)?0:-linux_error(GetLastError());
+    }
+    case 285: {  // fallocate(fd, mode, offset, len)
+        // Mode 0 reserves the range and extends the size to its end;
+        // FALLOC_FL_KEEP_SIZE (1) only reserves (NTFS allocation beyond the
+        // end of file). Hole punching, zeroing, collapsing and inserting
+        // ranges are refused with EOPNOTSUPP, as by a file system without them.
+        Slot s=slot_of(a1);if(!valid(s))return -kEBADF;
+        if(s.standard>=0 || s.file->pipe)return -kESPIPE;
+        if(s.file->kind!=Kind::file || s.file->directory)return s.file->directory?-kEISDIR:-kENODEV;
+        if(a3<0 || a4<=0)return -kEINVAL;
+        if(a2&~int64_t{1})return -kEOPNOTSUPP;
+        if(a3>INT64_MAX-a4)return -kEFBIG;
+        const int64_t end=a3+a4;
+        std::lock_guard<std::mutex> guard(s.file->position);
+        FILE_STANDARD_INFO now{};
+        if(!GetFileInformationByHandleEx(s.file->handle,FileStandardInfo,&now,sizeof now))return -linux_error(GetLastError());
+        if(a2==0) {
+            if(end<=now.EndOfFile.QuadPart)return 0;
+            FILE_END_OF_FILE_INFO eof;eof.EndOfFile.QuadPart=end;
+            return SetFileInformationByHandle(s.file->handle,FileEndOfFileInfo,&eof,sizeof eof)?0:-linux_error(GetLastError());
+        }
+        if(end<=now.AllocationSize.QuadPart)return 0;
+        FILE_ALLOCATION_INFO reserve;reserve.AllocationSize.QuadPart=end;
+        return SetFileInformationByHandle(s.file->handle,FileAllocationInfo,&reserve,sizeof reserve)?0:-linux_error(GetLastError());
     }
     case 76: {  // truncate
         std::wstring host;if(int64_t r=resolve(kATFdcwd,ptr<const char>(a1),host))return r;
