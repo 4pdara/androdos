@@ -130,6 +130,14 @@
       "destination": "frameworks/base/core/jni/android_animation_PropertyValuesHolder.cpp",
       "bytes": 7553,
       "sha256": "f4db2f60123ca99e2ed2128f8cf397f38336e9ee86edce488dbbd1fd9c15e9f1"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "native/android/asset_manager.cpp",
+      "destination": "frameworks/base/native/android/asset_manager.cpp",
+      "bytes": 5679,
+      "sha256": "5c19f96fd7b95aa521942300de7f3a09a02caadc37fd9a65a4eb6d2faa3d0bbc"
     }
   ]
 }

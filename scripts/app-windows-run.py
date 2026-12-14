@@ -163,8 +163,10 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode='cpu'
     # A5 milestone 3: the renderer this process selected and what drew its frames.
     record['mode']=mode
     gpu_lines=[l for l in stderr.splitlines() if l.startswith(('ANDRODOS_GPU_SELECT=','ANDRODOS_GPU_HWUI=','ANDRODOS_GPU_HWUI_EGL=','ANDRODOS_GPU_PRESENTER=','ANDRODOS_GPU_LOST','ANDRODOS_GPU_HWUI_READBACK_ERROR','ANDRODOS_GPU_HWUI_EGL_ERROR','ANDRODOS_GPU_SWAP_ERROR','ANDRODOS_GPU_WINDOW_SURFACE_ERROR','ANDRODOS_FRAME_STATS','ANDRODOS_FRAME_STAGES','ANDRODOS_GPU_SHADERS=','ANDRODOS_GPU_SHADER_CACHE=','ANDRODOS_GPU_FRAMES=','ANDRODOS_GPU_FRAME_PATH'))]
-    record['gpu']={'lines':gpu_lines[:30],'selection':tests.gpu_selections(stderr),'frame_stats':tests.frame_stats(stderr)}
+    record['gpu']={'lines':gpu_lines[:30],'selection':tests.gpu_selections(stderr),'frame_stats':None}
     try:
+        # A malformed frame report fails this run's GPU checks (named), as any check does.
+        record['gpu']['frame_stats']=tests.frame_stats(stderr)
         if mode=='gpu':
             tests.require_forced_warp(stderr,name);tests.require_hwui_frames(stderr,name)
             tests.require('ANDRODOS_GPU_HWUI=installed' in stderr and 'ANDRODOS_GPU_BRIDGE=installed' in stderr,name+': HWUI or the presenter not installed')

@@ -1,5 +1,7 @@
 #include <windows.h>
+#include <io.h>
 #include <atomic>
+#include <cstdint>
 #include <cstdio>
 #include <jni.h>
 #include <nativehelper/jni_macros.h>
@@ -26,6 +28,30 @@ bool contained() {
 }
 }
 bool AndroDosResourceIsContained() { return contained(); }
+// Asset file descriptors (AssetManager.openFd, openNonAssetFd; the
+// ReturnParcelFileDescriptor of android_util_AssetManager.cpp,
+// windows-resource-jni.patch): androidfw opens the APK with the C runtime, as
+// on a device; a FileDescriptor holds libcore's numbers
+// (art/windows/java/owned_files.cpp), so the C runtime descriptor's file is
+// given to that table, read-only. The C runtime descriptor is closed in every
+// case; -1 when libcore cannot take the file. (In namespace android, where
+// the patched JNI declares it.)
+namespace android {
+int AndroDosAdoptAssetDescriptor(int descriptor) {
+    using Adopt=jint (*)(HANDLE);
+    static const Adopt adopt=[] {
+        HMODULE javacore=GetModuleHandleW(L"libjavacore.so");
+        return javacore?reinterpret_cast<Adopt>(GetProcAddress(javacore,"AndroDosGuestAdoptReadOnlyFile")):nullptr;
+    }();
+    const intptr_t handle=_get_osfhandle(descriptor);
+    HANDLE copy=nullptr;
+    const bool duplicated=handle!=-1 && DuplicateHandle(GetCurrentProcess(),reinterpret_cast<HANDLE>(handle),GetCurrentProcess(),&copy,0,FALSE,DUPLICATE_SAME_ACCESS);
+    _close(descriptor);
+    if(!duplicated)return -1;
+    if(!adopt){CloseHandle(copy);return -1;}
+    return adopt(copy);
+}
+}  // namespace android
 bool AndroDosInstallResourceDiagnostics();
 #if defined(ANDRODOS_CPU_GRAPHICS)
 bool AndroDosCheckCpuRaster();

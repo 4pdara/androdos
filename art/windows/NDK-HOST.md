@@ -990,6 +990,60 @@ every run and every library loaded over the original libc; the workflow input
 `bionic_libc_experiment` now runs each app once more over the subset fallback
 (reported, never a gate).
 
+## libandroid.so (14 December 2026, merged at ffb7c09)
+
+The M3 app matrix (run 49181225572) stopped four apps at load because their
+libraries link `libandroid.so`: FlorisBoard (`libfl_native.so`, which imports
+nothing from it), Aves (`libflutter.so`, `libmediakitandroidhelper.so`,
+`libmpv.so`), Organic Maps (`liborganicmaps.so`) and Element
+(`librealm-jni.so` first, then React Native and MapLibre libraries).
+Building the whole original `frameworks/base/native/android` is not feasible
+here: it needs libbinder, libgui, libinput, the sensor and thermal services
+and a native Looper. So `libandroid.so` is a library this module provides,
+in both C library modes: a library that links it loads, its imports from it
+bind to the subset below in the System V convention, and every other
+libandroid function is the loud stub (`ANDRODOS_APP_NATIVE unimplemented
+function called: <name>`), as for any import without an implementation.
+
+| Function | Implementation |
+| --- | --- |
+| `AAssetManager_fromJava`, `AAssetManager_open`, `AAssetManager_openDir`, `AAssetDir_getNextFileName`, `AAssetDir_rewind`, `AAssetDir_close`, `AAsset_read`, `AAsset_seek`, `AAsset_seek64`, `AAsset_close`, `AAsset_getBuffer`, `AAsset_getLength`, `AAsset_getLength64`, `AAsset_getRemainingLength`, `AAsset_getRemainingLength64`, `AAsset_isAllocated` | The original `native/android/asset_manager.cpp` (frameworks/base 99b01a65, pinned in `art/framework/native-inputs.lock.json`), compiled into the resource module beside the original AssetManager JNI and androidfw it uses; `art/framework/windows/ndk_assets.cpp` hands its functions to the forwarders in `app_native.cpp` (the app's System V JNIEnv is replaced by the real one for `AAssetManager_fromJava`; offsets and lengths are the 64-bit variants, as Android x86_64's `off_t`) |
+| `ALooper_forThread` | NULL, as for a thread without a Looper: no AndroDos thread has a native Looper (the Java MessageQueue waits on Windows events, `framework_queue.cpp`); logged once as `ANDRODOS_APP_NATIVE libandroid ALooper_forThread=null` |
+
+`libjnigraphics.so` is provided the same way (Librera's `libdjvu.so`,
+`libtiff.so`, `libpdfiumandroid.so` and `libmupdf.so` link it; run 49233299806):
+`AndroidBitmap_getInfo`, `AndroidBitmap_lockPixels` and
+`AndroidBitmap_unlockPixels`, with the rules of the original
+`native/graphics/jni/bitmap.cpp` over hwui's `apex/android_bitmap.cpp`
+(formats and alpha flags from the Skia image info, a locked bitmap keeps a
+reference until it is unlocked, unlocking notifies the pixel change of a
+mutable bitmap, a hardware bitmap has no pixels to lock), implemented in
+`ndk_assets.cpp` over the original Bitmap JNI's `GraphicsJNI`. The rest of
+libjnigraphics (`AndroidBitmap_compress`, `_getDataSpace`,
+`_getHardwareBuffer`, `AImageDecoder_*`) is the loud stub.
+
+Not given (loud stub when called): `AAsset_openFileDescriptor(64)` (its
+descriptor would be the resource module's C runtime one, not one the app's C
+library knows), the other `ALooper_*` functions (Flutter's and Realm's message
+loops add descriptors to a Looper), `ANativeWindow_*` (Organic Maps, Aves'
+Flutter and mpv, Element's MapLibre draw into a Surface; they also link
+`libEGL.so`, which is not provided), `AConfiguration_*`, `AInputQueue_*`,
+`ASensor*`, `AChoreographer_*`, `AThermal_*`, `APerformanceHint_*`,
+`AStorageManager_*`, `AHardwareBuffer_*`. The imports seen in the four apps'
+x86_64 libraries: FlorisBoard none; Aves `AAssetManager_fromJava`,
+`AAssetManager_open`, `AAsset_close`, `AAsset_getBuffer`, `AAsset_getLength`,
+`AAsset_isAllocated`, `AAsset_read`, `ALooper_acquire`, `ALooper_addFd`,
+`ALooper_forThread`, `ALooper_pollOnce`, `ALooper_prepare`, `ALooper_release`,
+`ALooper_removeFd`, `ALooper_wake`, `ANativeWindow_acquire`, `_fromSurface`,
+`_getFormat`, `_getHeight`, `_getWidth`, `_lock`, `_release`,
+`_setBuffersGeometry`, `_unlockAndPost`; Organic Maps `ANativeWindow_fromSurface`,
+`_release`, `_setBuffersGeometry`; Element `AAssetManager_fromJava`,
+`AAssetManager_open`, `AAsset_close`, `AAsset_getBuffer`, `AAsset_getLength`,
+`AAsset_getLength64`, `AAsset_read`, `ALooper_acquire`, `ALooper_addFd`,
+`ALooper_forThread`, `ALooper_pollOnce`, `ALooper_prepare`, `ALooper_release`,
+`ALooper_removeFd`, `ALooper_wake`, `ANativeWindow_fromSurface`,
+`ANativeWindow_release`.
+
 ## Not in this step
 
 AArch64 libraries on x64 (binary translation), `libandroid` window/input

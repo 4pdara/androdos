@@ -823,6 +823,8 @@ struct Library {
     std::vector<std::string> stubbed;                  // imports bound to the loud stub
     bool system=false;                                 // from /system/lib64
     bool tls_in_teb=false;                             // libc.so: its TLS block is a TEB slot
+    bool android=false;                                // DT_NEEDED libandroid.so (this module's subset)
+    bool jnigraphics=false;                            // DT_NEEDED libjnigraphics.so (this module's subset)
     size_t tls_module=0;                               // an app library's ELF TLS: its dynamic TLS module ID (original mode)
     struct Ifunc {uint64_t* where;uint64_t resolver;int64_t addend;};
     std::vector<Ifunc> ifuncs;                         // resolved after the other relocations
@@ -917,9 +919,10 @@ bool system_library(const std::string& name) {
 }
 // Android system libraries apps link (the NDK's stable ones) that AndroDos
 // does not implement yet: a library that needs one fails to load, naming it,
-// rather than binding its imports to stubs.
+// rather than binding its imports to stubs. libandroid.so is this module's
+// subset (android_import, "libandroid.so" below).
 bool unavailable_system_library(const std::string& name) {
-    for(const char* known:{"libandroid.so","libjnigraphics.so","libEGL.so","libGLESv1_CM.so","libGLESv2.so","libGLESv3.so",
+    for(const char* known:{"libEGL.so","libGLESv1_CM.so","libGLESv2.so","libGLESv3.so",
             "libOpenSLES.so","libOpenMAXAL.so","libmediandk.so","libaaudio.so","libamidi.so","libcamera2ndk.so","libnativewindow.so",
             "libvulkan.so","libsync.so","libbinder_ndk.so","libneuralnetworks.so","libicu.so"})if(name==known)return true;
     return false;
@@ -1075,17 +1078,27 @@ std::vector<Library*> lookup_order(Library& library) {
     return order;
 }
 bool liblog_symbol(const char* name){return std::strncmp(name,"__android_log_",14)==0;}
+// libandroid.so: a library whose local group (itself and its dependencies, as
+// bionic's linker searches) links it gets the subset this module implements.
+void* android_import(const char* name);
+bool links_android(Library& library) {
+    if(library.android || library.jnigraphics)return true;
+    for(Library* d:lookup_order(library))if(d->android || d->jnigraphics)return true;
+    return false;
+}
 void* resolve(Library& library,const char* name,bool weak,bool& okay) {
     if(original_mode()) {
         for(Library* dependency:lookup_order(library))
             if(const auto* s=find_symbol(*dependency,name))return defined_value(*dependency,*s);
         if(const auto* s=find_symbol(library,name))return library.base+s->st_value-library.min_vaddr;
         if(liblog_symbol(name))if(void* address=system_import(name))return address;
+        if(links_android(library))if(void* address=android_import(name))return address;
     } else {
     for(Library* dependency:library.dependencies)
         if(const auto* s=find_symbol(*dependency,name))return dependency->base+s->st_value-dependency->min_vaddr;
     if(const auto* s=find_symbol(library,name))return library.base+s->st_value-library.min_vaddr;
     if(void* address=system_import(name))return address;
+    if(links_android(library))if(void* address=android_import(name))return address;
     }
     if(!weak) {
         void* stub=missing_stub(name);
@@ -1335,6 +1348,8 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
                 continue;
             }
             if(dependency=="liblog.so")continue;
+            if(dependency=="libandroid.so"){raw->android=true;continue;}
+            if(dependency=="libjnigraphics.so"){raw->jnigraphics=true;continue;}
             if(system_library(dependency) || unavailable_system_library(dependency)){fail_load(name+" needs the Android system library "+dependency+", which the original-libc mode does not provide");return nullptr;}
         }
         // The original bionic libm.so and Android's libz.so, built from AOSP
@@ -1351,6 +1366,8 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
             if(dependency=="libz.so"){fail_load(name+" needs the system library libz.so, which this runtime does not provide (/system/lib64/libz.so is not staged)");return nullptr;}
         }
         if(system_library(dependency))continue;
+        if(dependency=="libandroid.so"){raw->android=true;continue;}
+        if(dependency=="libjnigraphics.so"){raw->jnigraphics=true;continue;}
         if(unavailable_system_library(dependency)){fail_load(name+" needs the Android system library "+dependency+", which AndroDos does not provide yet");return nullptr;}
         if(dependency.find_first_of("/\\:")!=std::string::npos){fail_load("bad dependency name "+dependency);return nullptr;}
         std::wstring wide(dependency.begin(),dependency.end());
@@ -1845,6 +1862,99 @@ void build_tables() {
     ADR_SET(AttachCurrentThreadAsDaemon,adr_AttachCurrentThreadAsDaemon)
 #undef ADR_SET
     sysv_vm_table=vm;
+}
+}
+
+// --------------------------------------------------------- libandroid.so ----
+// The subset of the NDK's libandroid.so this module gives apps' ELF libraries
+// (art/windows/NDK-HOST.md, "libandroid.so"). A library that links it loads;
+// its imports from it bind to these System V forwarders, and every other
+// libandroid function is the loud stub (the process stops naming it), as for
+// any import with no implementation.
+// - The asset API (AAssetManager_fromJava, _open, _openDir, AAssetDir_*,
+//   AAsset_read, _seek, _seek64, _close, _getBuffer, _getLength(64),
+//   _getRemainingLength(64), _isAllocated): the original
+//   frameworks/base native/android/asset_manager.cpp, compiled into the resource
+//   module beside the AssetManager JNI (art/framework/windows/ndk_assets.cpp).
+//   AAsset_openFileDescriptor is not given: its descriptor would be the
+//   resource module's, not one the app's C library knows.
+// - libjnigraphics.so: AndroidBitmap_getInfo, _lockPixels, _unlockPixels
+//   (the resource module's ndk_assets.cpp over the original Bitmap JNI).
+// - ALooper_forThread: NULL, as for a thread without a Looper. No AndroDos
+//   thread has a native Looper: the Java MessageQueue waits on Windows events
+//   (framework_queue.cpp), so there is no ALooper to return or to add a
+//   descriptor to; the other ALooper functions are not given.
+#include "../../framework/windows/ndk_assets.h"
+namespace {
+const AndroDosNdkAssets* ndk_assets() {
+    static const AndroDosNdkAssets* table=[]()->const AndroDosNdkAssets* {
+        HMODULE resources=GetModuleHandleW(L"AndroDosFrameworkResources.dll");
+        using Get=const AndroDosNdkAssets* (*)();
+        auto get=resources?reinterpret_cast<Get>(GetProcAddress(resources,"AndroDosNdkAssetFunctions")):nullptr;
+        const AndroDosNdkAssets* found=get?get():nullptr;
+        if(!found || found->size!=sizeof(AndroDosNdkAssets)) {
+            std::fputs("ANDRODOS_APP_NATIVE libandroid assets unavailable (no resource module)\n",stderr);std::fflush(stderr);return nullptr;
+        }
+        return found;
+    }();
+    return table;
+}
+// The library passes its System V JNIEnv (the shadow); the resource module calls the real one.
+JNIEnv* unshadowed(JNIEnv* env) {
+    if(env && sysv_env_table && *reinterpret_cast<void* const*>(env)==static_cast<const void*>(sysv_env_table))return real_env(env);
+    return env;
+}
+SYSV void* a_manager_from_java(JNIEnv* env,jobject manager){auto* t=ndk_assets();return t && manager?t->manager_from_java(unshadowed(env),manager):nullptr;}
+SYSV void* a_manager_open(void* m,const char* name,int mode){auto* t=ndk_assets();return t && m && name?t->manager_open(m,name,mode):nullptr;}
+SYSV void* a_manager_open_dir(void* m,const char* name){auto* t=ndk_assets();return t && m && name?t->manager_open_dir(m,name):nullptr;}
+SYSV const char* a_dir_next(void* d){return ndk_assets()->dir_next_file_name(d);}
+SYSV void a_dir_rewind(void* d){ndk_assets()->dir_rewind(d);}
+SYSV void a_dir_close(void* d){ndk_assets()->dir_close(d);}
+SYSV int a_read(void* a,void* buffer,size_t count){return ndk_assets()->read(a,buffer,count);}
+SYSV int64_t a_seek(void* a,int64_t offset,int whence){return ndk_assets()->seek64(a,offset,whence);}
+SYSV void a_close(void* a){ndk_assets()->close(a);}
+SYSV const void* a_buffer(void* a){return ndk_assets()->buffer(a);}
+SYSV int64_t a_length(void* a){return ndk_assets()->length64(a);}
+SYSV int64_t a_remaining(void* a){return ndk_assets()->remaining64(a);}
+SYSV int a_allocated(void* a){return ndk_assets()->is_allocated(a);}
+// libjnigraphics.so: AndroidBitmap_getInfo, _lockPixels, _unlockPixels, over the
+// original Bitmap JNI of the resource module (art/framework/windows/ndk_assets.cpp).
+const AndroDosNdkBitmaps* ndk_bitmaps() {
+    static const AndroDosNdkBitmaps* table=[]()->const AndroDosNdkBitmaps* {
+        HMODULE resources=GetModuleHandleW(L"AndroDosFrameworkResources.dll");
+        using Get=const AndroDosNdkBitmaps* (*)();
+        auto get=resources?reinterpret_cast<Get>(GetProcAddress(resources,"AndroDosNdkBitmapFunctions")):nullptr;
+        const AndroDosNdkBitmaps* found=get?get():nullptr;
+        if(!found || found->size!=sizeof(AndroDosNdkBitmaps)) {
+            std::fputs("ANDRODOS_APP_NATIVE libjnigraphics unavailable (no Canvas profile in the resource module)\n",stderr);std::fflush(stderr);return nullptr;
+        }
+        return found;
+    }();
+    return table;
+}
+constexpr int kBitmapJniException=-2;  // ANDROID_BITMAP_RESULT_JNI_EXCEPTION
+SYSV int bitmap_get_info(JNIEnv* env,jobject bitmap,AndroDosBitmapInfo* info){auto* t=ndk_bitmaps();return t?t->get_info(unshadowed(env),bitmap,info):kBitmapJniException;}
+SYSV int bitmap_lock(JNIEnv* env,jobject bitmap,void** address){auto* t=ndk_bitmaps();return t?t->lock_pixels(unshadowed(env),bitmap,address):kBitmapJniException;}
+SYSV int bitmap_unlock(JNIEnv* env,jobject bitmap){auto* t=ndk_bitmaps();return t?t->unlock_pixels(unshadowed(env),bitmap):kBitmapJniException;}
+SYSV void* looper_for_thread() {
+    static std::atomic<bool> logged{false};
+    if(!logged.exchange(true)){std::fputs("ANDRODOS_APP_NATIVE libandroid ALooper_forThread=null (no native Looper)\n",stderr);std::fflush(stderr);}
+    return nullptr;
+}
+#define ENTRY(name,function) {name,reinterpret_cast<void*>(&function)}
+const ImportEntry kAndroidImports[]={
+    ENTRY("AAssetManager_fromJava",a_manager_from_java),ENTRY("AAssetManager_open",a_manager_open),ENTRY("AAssetManager_openDir",a_manager_open_dir),
+    ENTRY("AAssetDir_getNextFileName",a_dir_next),ENTRY("AAssetDir_rewind",a_dir_rewind),ENTRY("AAssetDir_close",a_dir_close),
+    ENTRY("AAsset_read",a_read),ENTRY("AAsset_seek",a_seek),ENTRY("AAsset_seek64",a_seek),ENTRY("AAsset_close",a_close),
+    ENTRY("AAsset_getBuffer",a_buffer),ENTRY("AAsset_getLength",a_length),ENTRY("AAsset_getLength64",a_length),
+    ENTRY("AAsset_getRemainingLength",a_remaining),ENTRY("AAsset_getRemainingLength64",a_remaining),ENTRY("AAsset_isAllocated",a_allocated),
+    ENTRY("ALooper_forThread",looper_for_thread),
+    ENTRY("AndroidBitmap_getInfo",bitmap_get_info),ENTRY("AndroidBitmap_lockPixels",bitmap_lock),ENTRY("AndroidBitmap_unlockPixels",bitmap_unlock),
+};
+#undef ENTRY
+void* android_import(const char* name) {
+    for(const auto& entry:kAndroidImports)if(std::strcmp(entry.name,name)==0)return entry.address;
+    return nullptr;
 }
 }
 

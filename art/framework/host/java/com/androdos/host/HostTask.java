@@ -143,6 +143,18 @@ final class HostTask {
             if (ended || closing) {
                 return ActivityManager.START_CANCELED;
             }
+            if (HostPermissionRequest.is(info)) {
+                // A permission or role request: answered by the host, as by the
+                // controller's own process on a device; no activity of it runs here.
+                Record caller = resultTo != null ? find(resultTo) : null;
+                Object[] answer = HostPermissionRequest.answer(intent);
+                if (caller != null && requestCode >= 0) {
+                    caller.results.add(new ResultInfo(resultWho, requestCode, (Integer) answer[0], (Intent) answer[1]));
+                }
+                HostLog.record("task.answered " + intent.getAction() + " request=" + requestCode);
+                post();
+                return ActivityManager.START_SUCCESS;
+            }
             Record caller = resultTo != null ? find(resultTo) : null;
             Record record = new Record(info, launch, requestCode >= 0 ? caller : null, resultWho, requestCode);
             int flags = intent.getFlags();
@@ -301,6 +313,12 @@ final class HostTask {
                     top.results.clear();
                 }
                 items.add(new ResumeActivityItem(top.token, false, false));
+            } else if (top != null && !top.results.isEmpty()) {
+                // A result for the resumed top (a request the host answered):
+                // ActivityThread pauses it, delivers and resumes it, as on a device.
+                items.add(new ActivityResultItem(top.token, new ArrayList<>(top.results)));
+                top.results.clear();
+                again = true;
             } else if (top != null) {
                 // The top is resumed: below it, finished activities are
                 // destroyed and covered ones stop.

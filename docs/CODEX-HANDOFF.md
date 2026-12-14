@@ -1,5 +1,63 @@
 # AndroDos — handoff to Codex
 
+## M3 app fixes: connectivity JNI, asset descriptors, libandroid, host services — 14 December 2026 (merged at ffb7c09, verified on both hosts)
+
+Branch `ccr-c55602af-jrd5ji-appfix` (from main at d3ce30f; main ab2422d
+merged at 8bff7c0; evidence at 33be2e6, the docs commit after it changes
+no code). Evidence:
+`docs/validation/windows-app-fixes-2026-12-14.json`; results and analysis:
+`docs/APP-COMPATIBILITY.md` ("M3 app fixes").
+- **Result.** F-Droid apps passing every pass on both hosts: 10 of 50
+  (49181225572) → 24 of 50 (full gate with the matrix
+  49278704350 at 33be2e6, green on windows-2022 and windows-2025 (app-regression included); compiler 49278708781
+  green on both hosts). New passes: Notally, Wikipedia, Meshtastic (no native code at start), HeliBoard, FlorisBoard, NewPipe, Fossify Gallery, AntennaPod, Calculator++, Conversations, Tasks, Etar, Loop, K-9 Mail; none lost.
+- **framework-connectivity JNI.** The original
+  `android_net_NetworkUtils.cpp`/`onload.cpp` (Connectivity android-16.0.0_r1,
+  pinned in `art/framework/connectivity-inputs.lock.json`) built by
+  `scripts/connectivity-windows-build.py` into
+  `libframework-connectivity-jni.so` beside the engine (exports only
+  JNI_OnLoad; 16 natives through MAKE_JNI_NATIVE_METHOD,
+  `windows-connectivity-jni.patch`); stand-in headers and
+  `connectivity_host.cpp` give netd's answers for a process with no
+  published network. The connectivity service is published again.
+- **Asset file descriptors.** androidfw's descriptor becomes a read-only
+  libcore descriptor (`AndroDosGuestAdoptReadOnlyFile`); the APK is opened by
+  guest name (`windows-resources.patch`, Asset.cpp).
+- **libandroid.so / libjnigraphics.so.** Provided by the engine: the original
+  `native/android/asset_manager.cpp` in the resource module behind System V
+  forwarders, ALooper_forThread NULL, AndroidBitmap_getInfo/lockPixels/
+  unlockPixels; everything else the loud stub (list in
+  art/windows/NDK-HOST.md).
+- **Host services and natives.** Permission and role requests answered by
+  the host (no activity in the app's process), thermalservice, launcherapps,
+  user profiles, batterystats/batteryproperties, account, deviceidle,
+  wallpaper, IME lists, the media service manager; components default to the
+  application's process (content providers were never installed:
+  androidx.startup now runs); FileKey/FileChannel locks, lstat, sensors (none),
+  SELinux (disabled), IOUtil descriptors.
+- **Harness.** Frame report lines are written in one WriteFile; a malformed
+  line fails the run's GPU check by name (Olauncher's harness error is gone).
+- **Regression list** (lock, three-run rule, real results): Editor, Fossify
+  File Manager, Simple Keyboard, Feeder, Aegis, Calculator++, Fossify
+  Calculator, Fossify Clock, Loop, URLCheck. KeePassDX met the rule but its
+  windows-2025 GPU pass read a frame back in 49243540840 and in the
+  regression job of 49257037738, so it is not added (reason in the lock's
+  commit and APP-COMPATIBILITY.md).
+- **Runs.** 49233299806 (c9e1e4f) green both hosts; 49236705704 (36c98a6)
+  windows-2022 gate failed once in the fixture's device-lost product run
+  ("Restored state not shown"; windows-2025 green; not seen in any later run);
+  49243186415 (92b0358) build stopped on apt (packages.microsoft.com 403),
+  dispatched again as 49243540840, green; 49247466544 (fd4dfe1) green;
+  49251679783 cancelled for the main merge; 49257037738 (8bff7c0) all gate
+  steps green, app-regression failed on KeePassDX's GPU pass (see above);
+  49278704350 (33be2e6) green on windows-2022 and windows-2025 (app-regression included). Compilers 49233302517,
+  49236708603, 49243190140, 49247470229, 49257041597, 49278708781:
+  green on both hosts. No 0xC0000374 in any log read.
+- **Test changes, none weaker:** app-matrix-tests.py checks the frame report
+  parser (a good line parses, the Olauncher line is a RuntimeError); the
+  regression list became a required check with ten apps.
+- **Remains:** libEGL.so (VLC, Aves, Organic Maps), libstdc++.so in original-libc mode (OsmAnd, Shattered Pixel Dungeon, Unciv), libOpenSLES.so (Mindustry, Luanti), EGL14's JNI (Delta Chat, Element), media_session (Auxio, Transistor), memfd_create (KISS), Camera JNI (Open Camera), FileDispatcherImpl.pread0 (WhatsApp), wifi and FEATURE_WIFI (ConnectBot), WebView methods (two browsers), Termux and Binary Eye (no window), Material Files (getxattr, statfs), app crashes (Olauncher, Read You, Librera, Just Player). Not done: a native Looper (ALooper_addFd/pollOnce), ANativeWindow, AAsset_openFileDescriptor, a permission prompt.
+
 ## MediaPlayer is a required gate (media milestone 3, follow-up) — 14 December 2026 (merged at 89550ed; gates 49245547741, 49245562989, 49245578300, compiler 49245592299, both hosts)
 
 Branch `ccr-c55602af-jrd5ji-mediaplayer` (from `ccr-c55602af-jrd5ji` at

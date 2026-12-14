@@ -75,5 +75,30 @@ def check_classifier():
     return len(CASES)
 
 
+def check_frame_reports():
+    """The engine's frame report lines are parsed by the gate's parser: a line
+    another thread's output was written into (Olauncher dying before its first
+    frame, run 49181225572 on windows-2022) is a named RuntimeError, which
+    app-windows-run.py records as a failed GPU check, never a harness error."""
+    spec = importlib.util.spec_from_file_location('framework_windows_tests', ROOT / 'scripts/framework-windows-tests.py')
+    tests = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tests)
+    stages = ' '.join('%s=none' % k for k in tests.FRAME_STAGES)
+    good = ('ANDRODOS_FRAME_STATS software=0 hwui=0 renderer=software presenter=gdi software_ms=none hwui_ms=none producer=0\n'
+            'ANDRODOS_FRAME_STAGES renderer=software presenter=gdi ' + stages + '\n')
+    stats = tests.frame_stats(good)
+    require(stats['software'] == 0 and stats['stages']['renderer'] == 'software' and stats['stages']['stages']['total'] is None, 'Frame report parse: %r' % stats)
+    interleaved = ('ANDRODOS_FRAME_STATS software=0 hwui=0 renderer=software presenter=gdi software_ms=none hwui_ms=none producer=0\n'
+                   'ANDRODOS_FRAME_STAGES renderer=software java.lang.NullPointerException: Attempt to get length of null array\n'
+                   'presenter=gdi ui=none sync=none\tat android.os.UserManager.convertUserIdsToUserHandles(UserManager.java:5632)\n')
+    try:
+        tests.frame_stats(interleaved)
+    except RuntimeError as error:
+        require('Malformed report line' in str(error), 'Unexpected error: %s' % error)
+    else:
+        raise RuntimeError('An interleaved frame report line was accepted')
+    return 2
+
+
 if __name__ == '__main__':
-    print(json.dumps({'lock_apps': check_lock(), 'classifier_cases': check_classifier(), 'passed': True}))
+    print(json.dumps({'lock_apps': check_lock(), 'classifier_cases': check_classifier(), 'frame_report_cases': check_frame_reports(), 'passed': True}))

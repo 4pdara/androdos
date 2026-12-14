@@ -180,4 +180,24 @@ final class HostInputMethodManager extends IInputMethodManager.Default {
         HostLog.record("input_method.typed " + text.length());
         return true;
     }
+
+    // No Android input method is installed: text input comes from the Windows
+    // keyboard through the host (HostKeyboard). The lists are empty, as
+    // InputMethodManagerService gives them with no IME (HeliBoard read a null
+    // list, matrix run 49236705704).
+    @Override
+    public com.android.internal.inputmethod.InputMethodInfoSafeList getInputMethodList(int userId, int directBootAwareness) {
+        return com.android.internal.inputmethod.InputMethodInfoSafeList.empty();
+    }
+
+    @Override
+    public com.android.internal.inputmethod.InputMethodInfoSafeList getEnabledInputMethodList(int userId) {
+        return com.android.internal.inputmethod.InputMethodInfoSafeList.empty();
+    }
+
+    @Override
+    public java.util.List<android.view.inputmethod.InputMethodSubtype> getEnabledInputMethodSubtypeList(String imiId,
+            boolean allowsImplicitlyEnabledSubtypes, int userId) {
+        return new java.util.ArrayList<>();
+    }
 }

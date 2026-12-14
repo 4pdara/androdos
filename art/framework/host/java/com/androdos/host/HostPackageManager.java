@@ -106,6 +106,16 @@ final class HostPackageManager extends IPackageManager.Default {
     private <T extends ComponentInfo> T place(T info) {
         if (info != null) {
             info.applicationInfo = place(info.applicationInfo);
+            // A component without android:process runs in the application's
+            // process, as the package manager reports it on a device. The
+            // original PackageParser leaves it null when the application names
+            // no process, so processProviders() matched no provider and no app
+            // ever installed its content providers (androidx.startup's
+            // InitializationProvider: WorkManager was never initialized for
+            // Notally and AntennaPod, matrix run 49181225572).
+            if (info.processName == null) {
+                info.processName = placed.processName;
+            }
         }
         return info;
     }
@@ -361,13 +371,19 @@ final class HostPackageManager extends IPackageManager.Default {
 
     /**
      * The app's activities for an intent; when it has none for a document
-     * request, the host's document picker (DocumentsUI's role).
+     * request, the host's document picker (DocumentsUI's role), and for a
+     * permission or role request the host's answer (HostPermissionRequest).
      */
     private List<ResolveInfo> activities(Intent intent, String resolvedType, long flags) {
         List<ResolveInfo> found = resolve(parsed.activities, intent, resolvedType, flags, 0);
         if (found.isEmpty() && intent != null && intent.getComponent() == null && HostDocumentPicker.handles(intent)) {
             found = new ArrayList<>();
             found.add(HostDocumentPicker.resolveInfo(applicationInfo(0)));
+        }
+        // The permission and role requests (PermissionController's role on a device).
+        if (found.isEmpty() && intent != null && intent.getComponent() == null && HostPermissionRequest.handles(intent)) {
+            found = new ArrayList<>();
+            found.add(HostPermissionRequest.resolveInfo(applicationInfo(0)));
         }
         return found;
     }

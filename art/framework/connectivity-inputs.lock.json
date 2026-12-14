@@ -1,0 +1,36 @@
+{
+ "schema": 1,
+ "purpose": "The original framework-connectivity JNI (libframework-connectivity-jni: android.net.NetworkUtils, which ConnectivityManager loads) of the Connectivity module at tag android-16.0.0_r1 (commit 627eb3c63e7c7cb3cb9f8ea319e4bb1676079c3a), built for Windows by scripts/connectivity-windows-build.py. A source snapshot is not build or runtime proof.",
+ "upstream_reference": {
+  "project": "platform/packages/modules/Connectivity",
+  "tag": "android-16.0.0_r1",
+  "commit": "627eb3c63e7c7cb3cb9f8ea319e4bb1676079c3a"
+ },
+ "archives": [],
+ "files": [
+  {
+   "project": "platform/packages/modules/Connectivity",
+   "commit": "627eb3c63e7c7cb3cb9f8ea319e4bb1676079c3a",
+   "file": "framework/Android.bp",
+   "destination": "packages/modules/Connectivity/framework/Android.bp",
+   "bytes": 11965,
+   "sha256": "be388d2f86427a001796b469898a6baa1ef4f221f1cd668b3dcdabbc4fa98b42"
+  },
+  {
+   "project": "platform/packages/modules/Connectivity",
+   "commit": "627eb3c63e7c7cb3cb9f8ea319e4bb1676079c3a",
+   "file": "framework/jni/android_net_NetworkUtils.cpp",
+   "destination": "packages/modules/Connectivity/framework/jni/android_net_NetworkUtils.cpp",
+   "bytes": 12125,
+   "sha256": "2805866f2e06245d8de9672ee6854dc5dc8b740a1e97d99091039d65173ab14b"
+  },
+  {
+   "project": "platform/packages/modules/Connectivity",
+   "commit": "627eb3c63e7c7cb3cb9f8ea319e4bb1676079c3a",
+   "file": "framework/jni/onload.cpp",
+   "destination": "packages/modules/Connectivity/framework/jni/onload.cpp",
+   "bytes": 1078,
+   "sha256": "917e588160b5baac42a43ec0e496201598ec2276c48816e135a241e0db51f360"
+  }
+ ]
+}

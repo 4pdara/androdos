@@ -63,6 +63,23 @@ final class HostUserManager extends IUserManager.Default {
                 UserInfo.FLAG_PRIMARY | UserInfo.FLAG_ADMIN | UserInfo.FLAG_FULL | UserInfo.FLAG_SYSTEM);
     }
 
+    // The user's profiles are the user itself (no work or private profile).
+    @Override
+    public int[] getProfileIds(int userId, boolean enabledOnly) {
+        HostLog.record("user.getProfileIds " + userId);
+        return owner(userId) ? new int[] {UserHandle.USER_SYSTEM} : new int[0];
+    }
+
+    @Override
+    public java.util.List<UserInfo> getProfiles(int userId, boolean enabledOnly) {
+        HostLog.record("user.getProfiles " + userId);
+        java.util.List<UserInfo> profiles = new java.util.ArrayList<>();
+        if (owner(userId)) {
+            profiles.add(getUserInfo(userId));
+        }
+        return profiles;
+    }
+
     @Override
     public UserInfo getProfileParent(int userId) {
         HostLog.record("user.getProfileParent " + userId);
