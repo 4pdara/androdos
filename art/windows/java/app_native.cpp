@@ -334,6 +334,13 @@ SYSV int app_android_log_write(int priority,const char* tag,const char* text) {
     std::fprintf(stderr,"ANDRODOS_APP_LOG %d %s: %s\n",priority,tag?tag:"",text?text:"");std::fflush(stderr);return 1;
 }
 SYSV int app_puts(const char* s){std::fprintf(stderr,"%s\n",s);return 1;}
+// liblog's __android_log_assert: the message (or the failed condition) at the fatal priority,
+// then the process ends as abort() ends it (SIGABRT's default action, 128+6).
+[[noreturn]] SYSV void app_android_log_assert_v(const char* condition,const char* tag,const char* fmt,SysVaList* ap) {
+    std::string text=fmt?format(fmt,ap):(condition?std::string("Assertion failed: ")+condition:std::string("Unspecified assertion failed"));
+    std::fprintf(stderr,"ANDRODOS_APP_LOG 7 %s: %s\nANDRODOS_APP_NATIVE __android_log_assert: the app aborts\n",tag?tag:"",text.c_str());std::fflush(stderr);
+    TerminateProcess(GetCurrentProcess(),128+6);for(;;)Sleep(INFINITE);
+}
 }
 
 // Variadic entry points in the System V convention: save the six argument
@@ -357,17 +364,20 @@ SYSV int adr_sprintf_v(char* b,const char* f,SysVaList* ap){return app_vsprintf(
 SYSV int adr_printf_v(const char* f,SysVaList* ap){return app_vprintf(f,ap);}
 SYSV int adr_fprintf_v(void* s,const char* f,SysVaList* ap){return app_vfprintf(s,f,ap);}
 SYSV int adr_log_print_v(int p,const char* t,const char* f,SysVaList* ap){return app_android_log_vprint(p,t,f,ap);}
+SYSV void adr_log_assert_v(const char* c,const char* t,const char* f,SysVaList* ap){app_android_log_assert_v(c,t,f,ap);}
 SYSV int adr_snprintf(char*,size_t,const char*,...);
 SYSV int adr_sprintf(char*,const char*,...);
 SYSV int adr_printf(const char*,...);
 SYSV int adr_fprintf(void*,const char*,...);
 SYSV int adr_log_print(int,const char*,const char*,...);
+SYSV void adr_log_assert(const char*,const char*,const char*,...);
 }
 ADR_SYSV_VARIADIC(adr_snprintf,adr_snprintf_v,3,rcx)
 ADR_SYSV_VARIADIC(adr_sprintf,adr_sprintf_v,2,rdx)
 ADR_SYSV_VARIADIC(adr_printf,adr_printf_v,1,rsi)
 ADR_SYSV_VARIADIC(adr_fprintf,adr_fprintf_v,2,rdx)
 ADR_SYSV_VARIADIC(adr_log_print,adr_log_print_v,3,rcx)
+ADR_SYSV_VARIADIC(adr_log_assert,adr_log_assert_v,3,rcx)
 
 namespace {
 // -------------------------------------------------------------- threads ----
@@ -827,6 +837,7 @@ struct Library {
     bool jnigraphics=false;                            // DT_NEEDED libjnigraphics.so (this module's subset)
     bool gl=false;                                     // DT_NEEDED libEGL.so or libGLESv*.so (the resource module's app GL layer)
     bool sles=false;                                   // DT_NEEDED libOpenSLES.so (the resource module's subset)
+    bool vulkan=false;                                 // DT_NEEDED libvulkan.so (the loader without a driver, below)
     size_t tls_module=0;                               // an app library's ELF TLS: its dynamic TLS module ID (original mode)
     struct Ifunc {uint64_t* where;uint64_t resolver;int64_t addend;};
     std::vector<Ifunc> ifuncs;                         // resolved after the other relocations
@@ -869,7 +880,7 @@ const ImportEntry kImports[]={
     ENTRY("vprintf",app_vprintf),ENTRY("vfprintf",app_vfprintf),ENTRY("puts",app_puts),
     ENTRY("snprintf",adr_snprintf),ENTRY("sprintf",adr_sprintf),ENTRY("printf",adr_printf),ENTRY("fprintf",adr_fprintf),
     ENTRY("__android_log_print",adr_log_print),ENTRY("__android_log_vprint",app_android_log_vprint),
-    ENTRY("__android_log_write",app_android_log_write),
+    ENTRY("__android_log_write",app_android_log_write),ENTRY("__android_log_assert",adr_log_assert),
     ENTRY("pthread_create",app_pthread_create),ENTRY("pthread_join",app_pthread_join),ENTRY("pthread_detach",app_pthread_detach),
     ENTRY("pthread_self",app_pthread_self),ENTRY("pthread_exit",app_pthread_exit),ENTRY("pthread_equal",app_pthread_equal),
     ENTRY("pthread_attr_init",app_pthread_attr_init),ENTRY("pthread_attr_destroy",app_pthread_attr_ok),
@@ -939,7 +950,7 @@ bool unavailable_system_library(const std::string& name) {
     if(gl_system_library(name))return !app_gl_available();
     if(name=="libOpenSLES.so")return !opensles_available();
     for(const char* known:{"libOpenMAXAL.so","libaaudio.so","libamidi.so","libcamera2ndk.so","libnativewindow.so",
-            "libvulkan.so","libsync.so","libbinder_ndk.so","libneuralnetworks.so","libicu.so"})if(name==known)return true;
+            "libsync.so","libbinder_ndk.so","libneuralnetworks.so","libicu.so"})if(name==known)return true;
     return false;
 }
 
@@ -1112,6 +1123,13 @@ bool links_gl(Library& library) {
 }
 // libOpenSLES.so: the resource module's subset (art/framework/windows/opensles.cpp).
 void* opensles_import(const char* name);
+// libvulkan.so: the Vulkan loader of a device with no Vulkan driver (vulkan_import below).
+void* vulkan_import(const char* name);
+bool links_vulkan(Library& library) {
+    if(library.vulkan)return true;
+    for(Library* d:lookup_order(library))if(d->vulkan)return true;
+    return false;
+}
 bool links_opensles(Library& library) {
     if(library.sles)return true;
     for(Library* d:lookup_order(library))if(d->sles)return true;
@@ -1126,6 +1144,7 @@ void* resolve(Library& library,const char* name,bool weak,bool& okay) {
         if(links_android(library))if(void* address=android_import(name))return address;
         if(links_gl(library))if(void* address=gl_import(name))return address;
         if(links_opensles(library))if(void* address=opensles_import(name))return address;
+        if(links_vulkan(library))if(void* address=vulkan_import(name))return address;
     } else {
     for(Library* dependency:library.dependencies)
         if(const auto* s=find_symbol(*dependency,name))return dependency->base+s->st_value-dependency->min_vaddr;
@@ -1134,6 +1153,7 @@ void* resolve(Library& library,const char* name,bool weak,bool& okay) {
     if(links_android(library))if(void* address=android_import(name))return address;
     if(links_gl(library))if(void* address=gl_import(name))return address;
     if(links_opensles(library))if(void* address=opensles_import(name))return address;
+    if(links_vulkan(library))if(void* address=vulkan_import(name))return address;
     }
     if(!weak) {
         void* stub=missing_stub(name);
@@ -1387,6 +1407,7 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
             if(dependency=="libjnigraphics.so"){raw->jnigraphics=true;continue;}
             if(gl_system_library(dependency) && app_gl_available()){raw->gl=true;continue;}
             if(dependency=="libOpenSLES.so" && opensles_available()){raw->sles=true;continue;}
+            if(dependency=="libvulkan.so"){raw->vulkan=true;continue;}
             if(empty_system_library(dependency))continue;
             if(system_library(dependency) || unavailable_system_library(dependency)){fail_load(name+" needs the Android system library "+dependency+", which the original-libc mode does not provide");return nullptr;}
         }
@@ -1408,6 +1429,7 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
         if(dependency=="libjnigraphics.so"){raw->jnigraphics=true;continue;}
         if(gl_system_library(dependency) && app_gl_available()){raw->gl=true;continue;}
         if(dependency=="libOpenSLES.so" && opensles_available()){raw->sles=true;continue;}
+        if(dependency=="libvulkan.so"){raw->vulkan=true;continue;}
         if(empty_system_library(dependency))continue;
         if(unavailable_system_library(dependency)){fail_load(name+" needs the Android system library "+dependency+", which AndroDos does not provide yet");return nullptr;}
         if(dependency.find_first_of("/\\:")!=std::string::npos){fail_load("bad dependency name "+dependency);return nullptr;}
@@ -1521,7 +1543,7 @@ char netd_client_handle;
 // libEGL.so and libGLESv*.so (the app GL layer), libandroid.so and
 // libjnigraphics.so (this module's subset) and libmediandk.so (no function
 // yet) by name: dlsym gives what an import of them would bind to, or fails.
-char gl_handle,android_handle,empty_handle,sles_handle;
+char gl_handle,android_handle,empty_handle,sles_handle,vulkan_handle;
 SYSV int netd_dns_open_proxy(){return adr_bionic::dns_open_proxy();}
 SYSV void netd_init_dns_open_proxy(void* slot){if(slot)*static_cast<void**>(slot)=reinterpret_cast<void*>(&netd_dns_open_proxy);}
 Library* library_containing(const void* address) {
@@ -1540,6 +1562,7 @@ SYSV void* hook_dlopen(const char* name,int,const void* caller) {
     if(request=="libnetd_client.so" && original_mode())return &netd_client_handle;
     if(gl_system_library(base) && app_gl_available())return &gl_handle;
     if(base=="libOpenSLES.so" && opensles_available())return &sles_handle;
+    if(base=="libvulkan.so")return &vulkan_handle;
     if(base=="libandroid.so" || base=="libjnigraphics.so")return &android_handle;
     if(empty_system_library(base))return &empty_handle;
     std::wstring path,directory;
@@ -1573,8 +1596,9 @@ SYSV void* hook_dlsym(void* handle,const char* symbol,const char*,const void* ca
         if(!std::strcmp(symbol,"netdClientInitDnsOpenProxy"))return reinterpret_cast<void*>(&netd_init_dns_open_proxy);
         set_dl_error(std::string("dlsym failed: undefined symbol: ")+symbol);return nullptr;
     }
-    if(handle==&gl_handle || handle==&android_handle || handle==&empty_handle || handle==&sles_handle) {
-        void* address=handle==&gl_handle?gl_import(symbol):handle==&android_handle?android_import(symbol):handle==&sles_handle?opensles_import(symbol):nullptr;
+    if(handle==&gl_handle || handle==&android_handle || handle==&empty_handle || handle==&sles_handle || handle==&vulkan_handle) {
+        void* address=handle==&gl_handle?gl_import(symbol):handle==&android_handle?android_import(symbol):handle==&sles_handle?opensles_import(symbol):
+            handle==&vulkan_handle?vulkan_import(symbol):nullptr;
         if(!address)set_dl_error(std::string("dlsym failed: undefined symbol: ")+symbol);
         return address;
     }
@@ -1636,6 +1660,25 @@ extern "C" int AndroDosAppElfAddressInfo(const void* address,char* out,size_t si
         if(a>=l->base+l->span && a<l->base+l->span+kPage+kStubArea){std::snprintf(out,size,"%s canary/syscall stubs+0x%llx",l->name.c_str(),static_cast<unsigned long long>(a-l->base-l->span));return 1;}
     }
     return 0;
+}
+// android.os.Debug's native heap (framework_services.cpp): the original libc.so's mallinfo
+// (usmblks, uordblks, fordblks), when the app's ELF code has loaded it.
+bool AndroDosAppNativeHeap(uint64_t out[3]) {
+    struct Mallinfo {size_t arena,ordblks,smblks,hblks,hblkhd,usmblks,fsmblks,uordblks,fordblks,keepcost;};
+    void* address=nullptr;
+    {
+        std::lock_guard<std::recursive_mutex> guard(loader_lock);
+        if(!original_mode() || !adr_bionic::glue_started())return false;
+        Library* libc=nullptr;
+        {std::lock_guard<std::mutex> g(phdr_lock);for(const auto& l:libraries)if(l->system && l->name=="libc.so")libc=l.get();}
+        const auto* symbol=libc?find_symbol(*libc,"mallinfo"):nullptr;
+        if(!symbol)return false;
+        address=defined_value(*libc,*symbol);
+    }
+    adr_bionic::ensure_thread();
+    const Mallinfo info=reinterpret_cast<Mallinfo (SYSV*)()>(address)();
+    out[0]=info.usmblks;out[1]=info.uordblks;out[2]=info.fordblks;
+    return true;
 }
 // For a thread that enters ELF code other than through JNI (tests): its bionic thread pointer.
 extern "C" void AndroDosAppElfEnterThread() noexcept {if(original_mode())adr_bionic::ensure_thread();}
@@ -2185,6 +2228,47 @@ const ImportEntry kAndroidImports[]={
     ENTRY("AndroidBitmap_getInfo",bitmap_get_info),ENTRY("AndroidBitmap_lockPixels",bitmap_lock),ENTRY("AndroidBitmap_unlockPixels",bitmap_unlock),
 };
 #undef ENTRY
+// libvulkan.so: Android's Vulkan loader on a device without a Vulkan driver
+// (AndroDos has no Vulkan: art/windows/NDK-HOST.md). The global commands
+// answer as that loader does: instance version 1.3, no instance layers or
+// extensions (a named layer is not present), and vkCreateInstance fails with
+// VK_ERROR_INCOMPATIBLE_DRIVER; vkGetInstanceProcAddr gives the global
+// commands and nothing else. Commands that need an instance are never
+// reached; an import of one is the loud stub. Aves' libmpv.so links the
+// library (matrix run 49393741511); Flutter falls back to OpenGL ES.
+constexpr int32_t kVkSuccess=0,kVkErrorLayerNotPresent=-6,kVkErrorIncompatibleDriver=-9;
+SYSV int32_t vk_enumerate_instance_version(uint32_t* version){if(version)*version=(1u<<22)|(3u<<12);return kVkSuccess;}
+SYSV int32_t vk_enumerate_instance_extensions(const char* layer,uint32_t* count,void*) {
+    if(layer){if(count)*count=0;return kVkErrorLayerNotPresent;}
+    if(count)*count=0;return kVkSuccess;
+}
+SYSV int32_t vk_enumerate_instance_layers(uint32_t* count,void*){if(count)*count=0;return kVkSuccess;}
+SYSV int32_t vk_create_instance(const void*,const void*,void** instance) {
+    if(instance)*instance=nullptr;
+    static std::atomic<bool> logged{false};
+    if(!logged.exchange(true)){std::fputs("ANDRODOS_APP_NATIVE libvulkan vkCreateInstance=VK_ERROR_INCOMPATIBLE_DRIVER (no Vulkan driver)\n",stderr);std::fflush(stderr);}
+    return kVkErrorIncompatibleDriver;
+}
+SYSV void vk_destroy_instance(void*,const void*){}  // only VK_NULL_HANDLE can reach it
+SYSV void* vk_get_instance_proc_addr(void* instance,const char* name);
+const ImportEntry kVulkanImports[]={
+    {"vkEnumerateInstanceVersion",reinterpret_cast<void*>(&vk_enumerate_instance_version)},
+    {"vkEnumerateInstanceExtensionProperties",reinterpret_cast<void*>(&vk_enumerate_instance_extensions)},
+    {"vkEnumerateInstanceLayerProperties",reinterpret_cast<void*>(&vk_enumerate_instance_layers)},
+    {"vkCreateInstance",reinterpret_cast<void*>(&vk_create_instance)},
+    {"vkDestroyInstance",reinterpret_cast<void*>(&vk_destroy_instance)},
+    {"vkGetInstanceProcAddr",reinterpret_cast<void*>(&vk_get_instance_proc_addr)},
+};
+SYSV void* vk_get_instance_proc_addr(void* instance,const char* name) {
+    if(!name || instance)return nullptr;  // no instance can exist
+    for(const auto& entry:kVulkanImports)if(std::strcmp(entry.name,name)==0 && std::strcmp(name,"vkDestroyInstance")!=0)return entry.address;
+    return nullptr;
+}
+void* vulkan_import(const char* name) {
+    if(!name)return nullptr;
+    for(const auto& entry:kVulkanImports)if(std::strcmp(entry.name,name)==0)return entry.address;
+    return nullptr;
+}
 void* android_import(const char* name) {
     if(!name)return nullptr;
     for(const auto& entry:kAndroidImports)if(std::strcmp(entry.name,name)==0) {

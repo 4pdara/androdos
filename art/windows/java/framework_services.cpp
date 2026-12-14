@@ -276,6 +276,23 @@ jlong process_elapsed_cpu_time(JNIEnv*,jclass) {
     auto ticks=[](const FILETIME& t){return (static_cast<uint64_t>(t.dwHighDateTime)<<32)|t.dwLowDateTime;};
     return static_cast<jlong>((ticks(kernel)+ticks(user))/10000);  // 100 ns units to milliseconds
 }
+// android.os.Debug's native heap figures (android_os_Debug.cpp: mallinfo's
+// usmblks, uordblks and fordblks): the native heap of an app process is its
+// C library's malloc, so they come from the original libc.so's mallinfo when
+// the app's ELF code has loaded it (app_native.cpp), else 0 (no native heap
+// in use by app code). Mindustry shows them in its HUD (matrix run 49393741511).
+}  // namespace
+bool AndroDosAppNativeHeap(uint64_t out[3]);
+namespace {
+jlong debug_native_heap(int which) {uint64_t values[3]{};return AndroDosAppNativeHeap(values)?static_cast<jlong>(values[which]):0;}
+jlong debug_heap_size(JNIEnv*,jclass){return debug_native_heap(0);}
+jlong debug_heap_allocated(JNIEnv*,jclass){return debug_native_heap(1);}
+jlong debug_heap_free(JNIEnv*,jclass){return debug_native_heap(2);}
+JNINativeMethod debug_methods[]={
+    MAKE_JNI_NATIVE_METHOD("getNativeHeapSize","()J",debug_heap_size),
+    MAKE_JNI_NATIVE_METHOD("getNativeHeapAllocatedSize","()J",debug_heap_allocated),
+    MAKE_JNI_NATIVE_METHOD("getNativeHeapFreeSize","()J",debug_heap_free)
+};
 JNINativeMethod process_methods[]={
     MAKE_JNI_NATIVE_METHOD("setArgV0Native","(Ljava/lang/String;)V",process_set_argv0),
     MAKE_JNI_NATIVE_METHOD("getProcessGroup","(I)I",process_get_group),
@@ -340,6 +357,7 @@ bool AndroDosRegisterFrameworkServices(JNIEnv* env) {
            bind(env,"android/util/Log",log_methods) &&
            bind(env,"android/util/EventLog",event_methods) &&
            bind(env,"android/os/Process",process_methods) &&
+           bind(env,"android/os/Debug",debug_methods) &&
            bind(env,"com/android/internal/os/ClassLoaderFactory",classloader_methods) &&
            bind(env,"android/os/incremental/IncrementalManager",incremental_methods) &&
            AndroDosRegisterFrameworkTrace(env) &&

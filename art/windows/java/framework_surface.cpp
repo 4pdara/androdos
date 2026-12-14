@@ -2085,8 +2085,12 @@ static void write_report_line(const std::string& line) {
 }
 // A5 milestone 3: which renderer drew the app's frames, and how long a frame
 // took (average and percentiles, milliseconds). One line per process, printed
-// when the activity host returns (its windows are gone).
+// when the activity host returns (its windows are gone), or when the app's
+// native code ends the process (exit_group, bionic_runtime.cpp: an SDL app
+// such as Luanti exits from its own code when its window closes); once.
 void AndroDosPrintFrameStats() {
+    static std::atomic<bool> printed{false};
+    if(printed.exchange(true))return;
     auto summary=[](std::vector<uint32_t> times) {
         char text[160]="none";
         if(!times.empty()) {
@@ -2118,6 +2122,11 @@ void AndroDosPrintFrameStats() {
     std::fflush(stderr);
     write_report_line(head);write_report_line(stages+"\n");
     if(gpu_module && gpu_module->report)gpu_module->report();
+}
+// The process ends from the app's native code (exit_group): the report, if
+// the app drew a frame (a process with no window prints none, as before).
+void AndroDosPrintFrameStatsAtExit() {
+    if(software_frames.load()+hwui_frames.load()+producer_frames.load())AndroDosPrintFrameStats();
 }
 // ... and, with ANDRODOS_GPU, HWUI's ANativeWindow over the queues (A5 milestone 2).
 const AndroDosNativeWindowBridge* AndroDosNativeWindowBridgeGet(){return &native_window_bridge;}

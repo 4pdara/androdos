@@ -47,6 +47,7 @@
 #define SYSV __attribute__((sysv_abi))
 
 extern "C" int64_t adr_bionic_syscall(void* frame) noexcept;
+void AndroDosPrintFrameStatsAtExit();  // framework_surface.cpp
 extern "C" void adr_bionic_syscall_entry();
 extern "C" void adr_bionic_enter_child(uint64_t child_rsp,uint64_t resume,void** save_rsp);
 extern "C" [[noreturn]] void adr_bionic_switch_stack(void* rsp,void (*fn)(void*),void* arg);
@@ -3048,6 +3049,7 @@ int64_t dispatch(SyscallFrame* f) {
     }
     case 231:  // exit_group: the process ends
         logf("ANDRODOS_BIONIC exit_group(%lld): the app process ends",a1);
+        AndroDosPrintFrameStatsAtExit();  // the activity host's end-of-run report, which it never reaches now
         TerminateProcess(GetCurrentProcess(),static_cast<UINT>(a1&0xff));for(;;)Sleep(INFINITE);
     case 61:case 247:return -kECHILD;  // wait4, waitid: an app process has no children here
     // ---- time

@@ -682,6 +682,36 @@ jlong FileChannelImpl_position0(JNIEnv* env,jobject,jobject fd,jlong offset) {
 // transferTo0: no sendfile here; IOS_UNSUPPORTED makes FileChannel copy through buffers, as
 // on a platform without it.
 jlong FileChannelImpl_transferTo0(JNIEnv*,jobject,jobject,jlong,jlong,jobject){return kIosUnsupported;}
+// java.lang.UNIXProcess (ojluni UNIXProcess_md.c, not registered on
+// Windows): Runtime.exec and ProcessBuilder.start. An app process here
+// cannot start another process (the AppContainer's job admits one process)
+// and the guest file system holds no programs to run, so forkAndExec fails
+// as exec of a missing program does on Linux: IOException "error=2, No such
+// file or directory" (EACCES, error=13, for a guest path that exists), which
+// ProcessBuilder reports as "Cannot run program". Privacy Browser runs a
+// command when a page finishes loading (matrix run 49393741511).
+void UNIXProcess_initIDs(JNIEnv*,jclass){}
+jint UNIXProcess_forkAndExec(JNIEnv* env,jobject,jbyteArray program,jbyteArray,jint,jbyteArray,jint,jbyteArray,jintArray,jboolean) {
+    int code=kENOENT;
+    if(program) {
+        const jsize length=env->GetArrayLength(program);std::string name(static_cast<size_t>(std::max<jsize>(length,0)),'\0');
+        if(length>0)env->GetByteArrayRegion(program,0,length,reinterpret_cast<jbyte*>(name.data()));
+        while(!name.empty() && name.back()=='\0')name.pop_back();
+        if(!name.empty() && name[0]=='/') {
+            const int n=MultiByteToWideChar(CP_UTF8,0,name.c_str(),-1,nullptr,0);
+            std::wstring wide(static_cast<size_t>(std::max(n,1)),L'\0');
+            if(n>0)MultiByteToWideChar(CP_UTF8,0,name.c_str(),-1,wide.data(),n);
+            wide.resize(wcslen(wide.c_str()));
+            if(adr_system_mount::guest(wide)==ERROR_SUCCESS && GetFileAttributesW(wide.c_str())!=INVALID_FILE_ATTRIBUTES)code=kEACCES;
+        }
+        std::fprintf(stderr,"ANDRODOS_PROCESS exec refused program=%s error=%d (an app process starts no other process here)\n",name.c_str(),code);std::fflush(stderr);
+    }
+    char message[96];std::snprintf(message,sizeof(message),"error=%d, %s",code,code==kEACCES?"Permission denied":"No such file or directory");
+    jniThrowException(env,"java/io/IOException",message);
+    return -1;
+}
+jint UNIXProcess_waitForProcessExit(JNIEnv*,jobject,jint){return -1;}  // no process was started
+void UNIXProcess_destroyProcess(JNIEnv*,jclass,jint){}
 JNINativeMethod methods[]={
     NATIVE_METHOD(Linux,strerror,"(I)Ljava/lang/String;"),
     NATIVE_METHOD(Linux,android_fdsan_exchange_owner_tag,"(Ljava/io/FileDescriptor;JJ)V"),
@@ -796,6 +826,11 @@ void AndroDosRegisterOwnedFiles(JNIEnv* env) {
         NATIVE_METHOD(FileInputStream,available0,"()I")
     };
     jniRegisterNativeMethods(env,"java/io/FileInputStream",streams,NELEM(streams));
+    JNINativeMethod processes[]={MAKE_JNI_NATIVE_METHOD("initIDs","()V",UNIXProcess_initIDs),
+        MAKE_JNI_NATIVE_METHOD("forkAndExec","([B[BI[BI[B[IZ)I",UNIXProcess_forkAndExec),
+        MAKE_JNI_NATIVE_METHOD("waitForProcessExit","(I)I",UNIXProcess_waitForProcessExit),
+        MAKE_JNI_NATIVE_METHOD("destroyProcess","(I)V",UNIXProcess_destroyProcess)};
+    jniRegisterNativeMethods(env,"java/lang/UNIXProcess",processes,NELEM(processes));
     JNINativeMethod descriptors[]={NATIVE_METHOD(FileDescriptor,sync,"()V")};
     jniRegisterNativeMethods(env,"java/io/FileDescriptor",descriptors,NELEM(descriptors));
 }
