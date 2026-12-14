@@ -79,6 +79,21 @@ bool engine_library(const std::wstring& name) {
     for(const auto* library:kEngineLibraries)if(name==library)return true;
     return false;
 }
+// The runtime's own JNI libraries, which the boot class loader loads by bare
+// name from the runtime directory (Runtime::InitNativeMethods). ART closes
+// them when the VM is destroyed (JavaVMExt::~JavaVMExt ->
+// UnloadBootNativeLibraries), but daemon threads may still be running inside
+// their natives then: ThreadList::SuspendAllDaemonThreadsForShutdown leaves a
+// thread in native code running (for example a daemon blocked in
+// getaddrinfo), and it returns into the library's code afterwards. On
+// Android an app process never unloads them (it is killed); here they stay
+// loaded for the process, as RTLD_NODELETE images do. Other libraries keep
+// ordinary dlclose semantics.
+constexpr const wchar_t* kRuntimeLibraries[]={L"libjavacore.so",L"libopenjdk.so",L"libicu_jni.so"};
+bool runtime_library(const std::wstring& name) {
+    for(const auto* library:kRuntimeLibraries)if(name==library)return true;
+    return false;
+}
 bool absolute(const std::wstring& path) {
     return (path.size()>=3 && ((path[0]>=L'A' && path[0]<=L'Z') || (path[0]>=L'a' && path[0]<=L'z')) &&
             path[1]==L':' && (path[2]==L'\\' || path[2]==L'/')) ||
@@ -119,6 +134,7 @@ extern "C" void* androdos_vm_dlopen(const char* name,int flags) noexcept {
     }
     try {
         NativeReference native(nullptr);
+        bool keep=false;  // a runtime library: stays loaded for the process
         if(name==nullptr)native.value=owner_reference();
         else {
             auto path=widen(name);
@@ -140,6 +156,7 @@ extern "C" void* androdos_vm_dlopen(const char* name,int flags) noexcept {
                     std::snprintf(error_text.data(),error_text.size(),"Windows ART loader: relative module paths are unsupported: %s",name);
                     error_pending=true;return nullptr;
                 }
+                keep=runtime_library(path);
                 NativeReference owner(owner_reference());
                 if(!owner.value){fail("find owner module",GetLastError());return nullptr;}
                 auto directory=module_path(owner.value);
@@ -185,12 +202,13 @@ extern "C" void* androdos_vm_dlopen(const char* name,int flags) noexcept {
             auto& weak=state.images[module];
             image=weak.lock();
             if(!image){image=loaded;weak=image;}
-            if((flags&RTLD_NODELETE) && !image->pinned && state.retained.size()>=512) {
+            const bool nodelete=(flags&RTLD_NODELETE) || keep;
+            if(nodelete && !image->pinned && state.retained.size()>=512) {
                 fail("retained image limit",ERROR_NOT_ENOUGH_MEMORY);return nullptr;
             }
             handle->image=image;handle->scope=name==nullptr;
             const bool promote=(flags&RTLD_GLOBAL) && !image->global;
-            const bool retain=(flags&RTLD_NODELETE) && !image->pinned;
+            const bool retain=nodelete && !image->pinned;
             if(promote)state.globals.reserve(state.globals.size()+1);
             if(retain)state.retained.reserve(state.retained.size()+1);
             state.handles.emplace(handle.get(),handle);
