@@ -57,4 +57,32 @@ final class HostActivityTaskManager extends IActivityTaskManager.Default {
         }
         return HostTask.startActivity(intent, resolvedType, resultTo, resultWho, requestCode);
     }
+
+    /**
+     * ActivityTaskManagerService.getDeviceConfigurationInfo (ActivityManager calls it here on Android 16) over the host's
+     * configuration: touch screen, keyboard and navigation as the
+     * Configuration gives them, and OpenGL ES 3.0, what the app GL layer gives
+     * apps (an ES 2 request gets an ES 3 context; art/windows/NDK-HOST.md).
+     * OsmAnd reads reqGlEsVersion while its application starts (null before,
+     * matrix run 49393741511).
+     */
+    @Override
+    public android.content.pm.ConfigurationInfo getDeviceConfigurationInfo() {
+        android.content.res.Configuration config = HostActivityLauncher.currentConfiguration();
+        android.content.pm.ConfigurationInfo info = new android.content.pm.ConfigurationInfo();
+        info.reqTouchScreen = config.touchscreen;
+        info.reqKeyboardType = config.keyboard;
+        info.reqNavigation = config.navigation;
+        if (config.navigation == android.content.res.Configuration.NAVIGATION_DPAD
+                || config.navigation == android.content.res.Configuration.NAVIGATION_TRACKBALL) {
+            info.reqInputFeatures |= android.content.pm.ConfigurationInfo.INPUT_FEATURE_FIVE_WAY_NAV;
+        }
+        if (config.keyboard != android.content.res.Configuration.KEYBOARD_UNDEFINED
+                && config.keyboard != android.content.res.Configuration.KEYBOARD_NOKEYS) {
+            info.reqInputFeatures |= android.content.pm.ConfigurationInfo.INPUT_FEATURE_HARD_KEYBOARD;
+        }
+        info.reqGlEsVersion = 0x00030000;
+        HostLog.record("activity.getDeviceConfigurationInfo");
+        return info;
+    }
 }
