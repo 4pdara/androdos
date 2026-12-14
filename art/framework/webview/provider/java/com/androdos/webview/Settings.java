@@ -21,7 +21,7 @@ final class Settings extends WebSettings {
             universalFromFiles, fileFromFiles, loadImages = true, blockNetworkImage, blockNetwork,
             supportZoom = true, builtInZoom, displayZoom = true, overview, smooth, overscrollBackground, saveForm = true,
             savePassword, thirdPartyCookies, lightTouch, wideViewPort, multipleWindows, openWindows, needFocus = true,
-            mediaGesture = true, offscreen, safeBrowsing = true, videoOverlay, navDump, plugins;
+            mediaGesture = true, offscreen, safeBrowsing = true, videoOverlay, navDump, plugins, algorithmicDarkening;
     private int textZoom = 100, cacheMode = LOAD_DEFAULT, mixedContent = MIXED_CONTENT_NEVER_ALLOW, minFont = 8, minLogical = 8,
             defaultFont = 16, defaultFixed = 13, userAgentKind, disabledActionModes;
     private String userAgent, standard = "sans-serif", fixed = "monospace", sans = "sans-serif", serif = "serif",
@@ -154,6 +154,10 @@ final class Settings extends WebSettings {
     @Override public synchronized boolean getVideoOverlayForEmbeddedEncryptedVideoEnabled() { return videoOverlay; }
     @Override public synchronized void setOffscreenPreRaster(boolean enabled) { offscreen = enabled; }
     @Override public synchronized boolean getOffscreenPreRaster() { return offscreen; }
+    // Algorithmic darkening (WebSettings and AndroidX's WebSettingsCompat, SupportLib): kept and
+    // reported; WebView2 has no switch for it (pages keep their own colour schemes).
+    @Override public synchronized void setAlgorithmicDarkeningAllowed(boolean allow) { algorithmicDarkening = allow; }
+    @Override public synchronized boolean isAlgorithmicDarkeningAllowed() { return algorithmicDarkening; }
     @Override public synchronized void setSafeBrowsingEnabled(boolean enabled) { safeBrowsing = enabled; }
     @Override public synchronized boolean getSafeBrowsingEnabled() { return safeBrowsing; }
     @Override public synchronized void setDisabledActionModeMenuItems(int menuItems) { disabledActionModes = menuItems; }

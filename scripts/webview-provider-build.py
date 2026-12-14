@@ -26,7 +26,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'art/framework/webview/provider'
-PACKAGES = ('com/androdos/webview/', 'com/android/webview/chromium/')
+# org/chromium/support_lib_glue: the class AndroidX WebKit loads from the provider (SupportLib.java).
+PACKAGES = ('com/androdos/webview/', 'com/android/webview/chromium/', 'org/chromium/support_lib_glue/')
 
 
 def sha(path):

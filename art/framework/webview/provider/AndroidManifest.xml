@@ -3,11 +3,15 @@
      app of the runtime, chosen by the host webviewupdate service and loaded
      into apps by the original android.webkit.WebViewFactory. Its library
      (the meta-data below) is the WebView2 bridge, found in the package's
-     native library directory. -->
+     native library directory. Its version name begins with the minimum
+     WebView2 (Chromium) version the engine runs on, 156.0.0.0
+     (kWebViewMinimumVersion, WEBVIEW-HOST.md "Minimum runtime version"):
+     apps and AndroidX WebKit read that number as the WebView's Chromium
+     major version. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.androdos.webview"
     android:versionCode="1"
-    android:versionName="1.0-webview2">
+    android:versionName="156.0.0.0-webview2">
   <application android:label="@string/androdos_webview_name" android:multiArch="true" android:extractNativeLibs="false">
     <meta-data android:name="com.android.webview.WebViewLibrary" android:value="AndroDosWebView2.dll" />
   </application>
