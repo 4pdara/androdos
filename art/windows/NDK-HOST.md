@@ -1112,7 +1112,10 @@ both ways apps draw with OpenGL ES:
   selected for its GPU path, or on WARP (Direct3D's software rasterizer) when
   the process draws its windows in software: apps' own GL always runs, as on
   Android. eglInitialize and eglTerminate are counted per display as
-  Android's libEGL counts them (EGLImpl.getInitCount reads the count).
+  Android's libEGL counts them (EGLImpl.getInitCount reads the count). A
+  request for an OpenGL ES 2 context gets ES 3 (backward compatible;
+  EGL_KHR_create_context allows it and Android's drivers do it), as HWUI's
+  contexts do, or the request as made when ES 3 cannot be had.
 - **Windows.** ANativeWindow_fromSurface (libandroid.so) and the JNI's
   android_view_Surface_getNativeWindow give an ANativeWindow over the buffer
   queue behind the android.view.Surface (the compositor's bridge,

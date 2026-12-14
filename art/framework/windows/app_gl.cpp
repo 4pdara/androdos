@@ -149,6 +149,7 @@ struct Angle {
     decltype(&::eglQuerySurface) querySurface=nullptr;decltype(&::eglSurfaceAttrib) surfaceAttrib=nullptr;
     decltype(&::eglSwapBuffers) swapBuffers=nullptr;decltype(&::eglBindTexImage) bindTexImage=nullptr;
     decltype(&::eglReleaseTexImage) releaseTexImage=nullptr;decltype(&::eglSwapInterval) swapInterval=nullptr;
+    decltype(&::eglCreateContext) createContext=nullptr;
     // GLES for the readback.
     decltype(&::glGetString) getString=nullptr;decltype(&::glGetIntegerv) getIntegerv=nullptr;
     decltype(&::glBindFramebuffer) bindFramebuffer=nullptr;decltype(&::glBindBuffer) bindBuffer=nullptr;
@@ -204,12 +205,13 @@ void load() {
             real("eglGetCurrentContext",angle.getCurrentContext);real("eglGetCurrentDisplay",angle.getCurrentDisplay);
             real("eglQuerySurface",angle.querySurface);real("eglSurfaceAttrib",angle.surfaceAttrib);real("eglSwapBuffers",angle.swapBuffers);
             real("eglBindTexImage",angle.bindTexImage);real("eglReleaseTexImage",angle.releaseTexImage);real("eglSwapInterval",angle.swapInterval);
+            real("eglCreateContext",angle.createContext);
             real("glGetString",angle.getString);real("glGetIntegerv",angle.getIntegerv);real("glBindFramebuffer",angle.bindFramebuffer);
             real("glBindBuffer",angle.bindBuffer);real("glPixelStorei",angle.pixelStorei);real("glReadPixels",angle.readPixels);
             const bool complete=angle.getPlatformDisplay && angle.initialize && angle.terminate && angle.queryString && angle.getError && angle.chooseConfig &&
                 angle.getConfigAttrib && angle.createPbufferSurface && angle.destroySurface && angle.makeCurrent && angle.getCurrentSurface &&
                 angle.getCurrentContext && angle.getCurrentDisplay && angle.querySurface && angle.surfaceAttrib && angle.swapBuffers &&
-                angle.bindTexImage && angle.releaseTexImage && angle.swapInterval && angle.getString && angle.getIntegerv && angle.bindFramebuffer &&
+                angle.bindTexImage && angle.releaseTexImage && angle.swapInterval && angle.createContext && angle.getString && angle.getIntegerv && angle.bindFramebuffer &&
                 angle.bindBuffer && angle.pixelStorei && angle.readPixels;
             if(!complete){angle.loaded=false;line("ANDRODOS_APP_GL=unavailable error=entry-points");}
         }
@@ -684,6 +686,23 @@ EGLBoolean EGLAPIENTRY app_eglPresentationTimeANDROID(EGLDisplay,EGLSurface surf
     set_error(EGL_SUCCESS);return EGL_TRUE;
 }
 EGLBoolean EGLAPIENTRY app_eglSwapInterval(EGLDisplay dpy,EGLint interval){return angle.swapInterval(dpy,interval);}
+// A request for OpenGL ES 2 gets ES 3, which is backward compatible with it
+// (EGL_KHR_create_context allows it, and Android's drivers do it), as HWUI's
+// contexts do (hwui_egl.cpp: an ES 2 context of ANGLE's D3D11 back end faulted
+// in indexed draws); the request as made if ES 3 cannot be had.
+EGLContext EGLAPIENTRY app_eglCreateContext(EGLDisplay dpy,EGLConfig config,EGLContext share,const EGLint* attrib_list) {
+    std::vector<EGLint> attributes;bool upgraded=false;
+    for(const EGLint* p=attrib_list;p && *p!=EGL_NONE;p+=2) {
+        const bool version=p[0]==EGL_CONTEXT_CLIENT_VERSION && p[1]==2;
+        attributes.push_back(p[0]);attributes.push_back(version?3:p[1]);upgraded|=version;
+    }
+    attributes.push_back(EGL_NONE);
+    EGLContext context=upgraded?angle.createContext(dpy,config,share,attributes.data()):EGL_NO_CONTEXT;
+    if(context==EGL_NO_CONTEXT)context=angle.createContext(dpy,config,share,attrib_list);
+    static std::atomic<int> logged{0};
+    if(logged.fetch_add(1)<4)line("ANDRODOS_APP_GL_CONTEXT=%s",context==EGL_NO_CONTEXT?"failed":upgraded?"es3-for-es2":"as-requested");
+    return context;
+}
 
 void install_overrides() {
 #define OVERRIDE(name,function) (androdos_app_gl.name=&function,available[k_##name]=true)
@@ -703,7 +722,7 @@ void install_overrides() {
     OVERRIDE(eglBindTexImage,app_eglBindTexImage);OVERRIDE(eglReleaseTexImage,app_eglReleaseTexImage);
     OVERRIDE(eglSwapBuffers,app_eglSwapBuffers);OVERRIDE(eglSwapBuffersWithDamageKHR,app_eglSwapBuffersWithDamage);
     OVERRIDE(eglSwapBuffersWithDamageEXT,app_eglSwapBuffersWithDamage);OVERRIDE(eglPresentationTimeANDROID,app_eglPresentationTimeANDROID);
-    OVERRIDE(eglSwapInterval,app_eglSwapInterval);
+    OVERRIDE(eglSwapInterval,app_eglSwapInterval);OVERRIDE(eglCreateContext,app_eglCreateContext);
 #undef OVERRIDE
 }
 
