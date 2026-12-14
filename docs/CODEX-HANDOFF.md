@@ -2,8 +2,8 @@
 
 ## M3 NDK apps: EGL/GLES for apps, libOpenSLES.so, libstdc++.so — 14 December 2026 (draft for merge)
 
-Branch `ccr-c55602af-jrd5ji-ndkapps` (from main at bdda4fb; main had not
-moved). Evidence: `docs/validation/windows-ndk-apps-2026-12-14.json`;
+Branch `ccr-c55602af-jrd5ji-ndkapps` (from main at bdda4fb; main 02175c6,
+the split APK install, merged at 3e925a2). Evidence: `docs/validation/windows-ndk-apps-2026-12-14.json`;
 results: `docs/APP-COMPATIBILITY.md` ("M3 NDK apps"); design:
 `art/windows/NDK-HOST.md` ("NDK apps").
 - **Result.** F-Droid apps passing every pass on both hosts: 24 of 50
