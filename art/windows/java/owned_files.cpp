@@ -321,6 +321,20 @@ void channel_release(JNIEnv* env,jclass,jobject fd,jlong position,jlong size) {
     DWORD low=0,high=0;OVERLAPPED at=lock_range(position,size,low,high);
     if(!UnlockFileEx(entry->handle,0,low,high,&at))channel_error(env,"release",GetLastError());
 }
+// sun.nio.ch.IOUtil's natives that need no pipe or socket (ojluni's IOUtil.c,
+// not registered on Windows): IOUtil's class initializer reads iovMax
+// (WhatsApp stopped there, run 49236705704). IOV_MAX is bionic's 1024, the
+// descriptor limit is this table's quota, randomBytes is unsupported (false),
+// as in OpenJDK's Unix IOUtil.c.
+jint ioutil_iov_max(JNIEnv*,jclass){return 1024;}
+jint ioutil_fd_limit(JNIEnv*,jclass){return static_cast<jint>(maximum_files);}
+jboolean ioutil_random_bytes(JNIEnv*,jclass,jbyteArray){return JNI_FALSE;}
+jint ioutil_fd_val(JNIEnv* env,jclass,jobject fd) {
+    auto field=descriptor_field(env,fd);return field?env->GetIntField(fd,field):-1;
+}
+void ioutil_set_fd_val(JNIEnv* env,jclass,jobject fd,jint value) {
+    if(auto field=descriptor_field(env,fd))env->SetIntField(fd,field,value);
+}
 jlong channel_position(JNIEnv* env,jclass,jobject fd,jlong position,jboolean set) {
     if(set && position<0){jniThrowException(env,"java/lang/IllegalArgumentException","Negative channel position");return -1;}
     auto entry=lookup(env,fd,"channel position",true);if(!entry)return -1;
@@ -525,6 +539,10 @@ void AndroDosRegisterOwnedFiles(JNIEnv* env) {
         MAKE_JNI_NATIVE_METHOD("lock0","(Ljava/io/FileDescriptor;ZJJZ)I",channel_lock),
         MAKE_JNI_NATIVE_METHOD("release0","(Ljava/io/FileDescriptor;JJ)V",channel_release)};
     jniRegisterNativeMethods(env,"sun/nio/ch/FileDispatcherImpl",dispatcher,NELEM(dispatcher));
+    JNINativeMethod io[]={MAKE_JNI_NATIVE_METHOD("iovMax","()I",ioutil_iov_max),MAKE_JNI_NATIVE_METHOD("fdLimit","()I",ioutil_fd_limit),
+        MAKE_JNI_NATIVE_METHOD("randomBytes","([B)Z",ioutil_random_bytes),MAKE_JNI_NATIVE_METHOD("fdVal","(Ljava/io/FileDescriptor;)I",ioutil_fd_val),
+        MAKE_JNI_NATIVE_METHOD("setfdVal","(Ljava/io/FileDescriptor;I)V",ioutil_set_fd_val)};
+    jniRegisterNativeMethods(env,"sun/nio/ch/IOUtil",io,NELEM(io));
     JNINativeMethod keys[]={MAKE_JNI_NATIVE_METHOD("init","(Ljava/io/FileDescriptor;)V",file_key_init)};
     jniRegisterNativeMethods(env,"sun/nio/ch/FileKey",keys,NELEM(keys));
     JNINativeMethod provider[]={MAKE_JNI_NATIVE_METHOD("position0","(Ljava/io/FileDescriptor;JZ)J",channel_position),

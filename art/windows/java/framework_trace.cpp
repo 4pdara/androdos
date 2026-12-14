@@ -355,6 +355,37 @@ JNINativeMethod sensor_queue_methods[]={
     MAKE_JNI_NATIVE_METHOD("nativeFlushSensor","(J)I",sensor_flush),
     MAKE_JNI_NATIVE_METHOD("nativeInjectSensorData","(JI[FIJ)I",sensor_inject)
 };
+// android.os.SELinux (core/jni android_os_SELinux.cpp): Windows has no
+// SELinux, so the answers are the original's when SELinux is disabled: not
+// enabled or enforced, no contexts (null), labels cannot be set, access
+// checks and restorecon succeed. Termux asked for its context at start (run
+// 49236705704).
+jboolean selinux_false(JNIEnv*,jclass){return JNI_FALSE;}
+jstring selinux_lookup(JNIEnv*,jclass,jstring){return nullptr;}
+jboolean selinux_set_create(JNIEnv*,jclass,jstring){return JNI_FALSE;}
+jboolean selinux_set_file(JNIEnv*,jclass,jstring,jstring){return JNI_FALSE;}
+jstring selinux_file_context(JNIEnv*,jclass,jstring){return nullptr;}
+jstring selinux_fd_context(JNIEnv*,jclass,jobject){return nullptr;}
+jstring selinux_context(JNIEnv*,jclass){return nullptr;}
+jstring selinux_pid_context(JNIEnv*,jclass,jint){return nullptr;}
+jboolean selinux_access(JNIEnv*,jclass,jstring,jstring,jstring,jstring){return JNI_TRUE;}
+jboolean selinux_restorecon(JNIEnv*,jclass,jstring,jint){return JNI_TRUE;}
+jint selinux_genfs_version(JNIEnv*,jclass){return 0;}
+JNINativeMethod selinux_methods[]={
+    MAKE_JNI_NATIVE_METHOD("fileSelabelLookup","(Ljava/lang/String;)Ljava/lang/String;",selinux_lookup),
+    MAKE_JNI_NATIVE_METHOD("isSELinuxEnabled","()Z",selinux_false),
+    MAKE_JNI_NATIVE_METHOD("isSELinuxEnforced","()Z",selinux_false),
+    MAKE_JNI_NATIVE_METHOD("setFSCreateContext","(Ljava/lang/String;)Z",selinux_set_create),
+    MAKE_JNI_NATIVE_METHOD("setFileContext","(Ljava/lang/String;Ljava/lang/String;)Z",selinux_set_file),
+    MAKE_JNI_NATIVE_METHOD("getFileContext","(Ljava/lang/String;)Ljava/lang/String;",selinux_file_context),
+    MAKE_JNI_NATIVE_METHOD("getPeerContext","(Ljava/io/FileDescriptor;)Ljava/lang/String;",selinux_fd_context),
+    MAKE_JNI_NATIVE_METHOD("getFileContext","(Ljava/io/FileDescriptor;)Ljava/lang/String;",selinux_fd_context),
+    MAKE_JNI_NATIVE_METHOD("getContext","()Ljava/lang/String;",selinux_context),
+    MAKE_JNI_NATIVE_METHOD("getPidContext","(I)Ljava/lang/String;",selinux_pid_context),
+    MAKE_JNI_NATIVE_METHOD("checkSELinuxAccess","(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z",selinux_access),
+    MAKE_JNI_NATIVE_METHOD("native_restorecon","(Ljava/lang/String;I)Z",selinux_restorecon),
+    MAKE_JNI_NATIVE_METHOD("getGenfsLabelsVersion","()I",selinux_genfs_version)
+};
 template<size_t N>bool bind(JNIEnv* env,const char* name,JNINativeMethod (&methods)[N]) {
     auto type=env->FindClass(name);if(!type)return false;
     const bool okay=env->RegisterNatives(type,methods,N)==JNI_OK;
@@ -379,5 +410,6 @@ bool AndroDosRegisterFrameworkTrace(JNIEnv* env) {
            bind(env,"android/tracing/perfetto/DataSource",data_source_methods) &&
            bind(env,"android/tracing/perfetto/TracingContext",tracing_context_methods) &&
            bind(env,"android/hardware/SystemSensorManager",sensor_manager_methods) &&
-           bind(env,"android/hardware/SystemSensorManager$BaseEventQueue",sensor_queue_methods);
+           bind(env,"android/hardware/SystemSensorManager$BaseEventQueue",sensor_queue_methods) &&
+           bind(env,"android/os/SELinux",selinux_methods);
 }
