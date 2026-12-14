@@ -2,7 +2,7 @@
 
 Status: M0, M2, M1, M-a, M-b and M-c (JIT) done (7 December 2026). Research on branch
 `ccr-c55602af-jrd5ji-research-a6` (probes and evidence in
-`art/windows/research/a6/` there; Windows CI runs 47721474714, 47721783406).
+`art/windows/research/a6/` there, now archived in `tools/research/a6/`; Windows CI runs 47721474714, 47721783406).
 
 ## Baseline
 
