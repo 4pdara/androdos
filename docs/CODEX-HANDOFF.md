@@ -1,5 +1,33 @@
 # AndroDos — handoff to Codex
 
+## Owner decisions — 14 December 2026
+
+The owner answered yes to every open decision listed after M3:
+- **Google.** The owner states that Google has approved and licensed Play
+  services for AndroDos. What this changes:
+  - Work on running Google Play services in the engine may start.
+  - The licensed Google packages are needed for that work. They come from
+    Google's partner channel, through the owner, and are never fetched from a
+    mirror or copied off a phone.
+  - The repository is public, so Google binaries are never committed to it,
+    and they are not shipped until the terms that allow redistribution are on
+    record.
+  - Until then, Google prebuilts stay CI-comparison only.
+  - Certification (CTS/GTS and Google's device attestation) is Google's
+    process. Its integrity verdicts come only from Google.
+- **WhatsApp's and the banks' integrity policies.** These are the apps'
+  decisions, not ours. AndroDos never forges or spoofs Play Integrity,
+  SafetyNet or key attestation:
+  - With real Google certification, an app that needs MEETS_DEVICE_INTEGRITY
+    can pass.
+  - An app that needs MEETS_STRONG_INTEGRITY or hardware key attestation can
+    pass only if that app's owner lifts the requirement.
+- **Network in the owner's tests.** Allowed. `owner-run-apk.ps1 -Internet`
+  already grants the AppContainer the internetClient capability.
+- **Split APK install.** Approved. Next: install `base.apk` with its splits
+  (ABI, density, language and feature splits) through the original package
+  parser, with resources and native code from the splits.
+
 ## M3 app matrix: 50 F-Droid apps, WhatsApp, Waze and banks — 14 December 2026 (merged at 42c4f92, verified on both hosts)
 
 Branch `ccr-c55602af-jrd5ji-appmatrix` (from `ccr-c55602af-jrd5ji` at e5a4635;
