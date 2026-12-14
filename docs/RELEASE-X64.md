@@ -27,7 +27,7 @@ Windows-native path as the research track.
 | M4: Google | Investigate immediately; integration target 7 December | Agreed account sign-in/out, persistence, push, Maps and Play install/update scenarios pass as applicable; an eligible distribution/licensing path is documented | Missing; platform compatibility and external approval unresolved |
 | M5: compatibility and stability | 6-8 December | Every named application completes its workflows on reference x64 hardware, including restart/recovery and diagnostics | Owner's priorities and a 20-30 app matrix set (6 December; see CODEX-HANDOFF); the closed list is not yet recorded |
 | M6: release candidate | 8 December | Clean-machine installer, signing, upgrade/rollback, uninstall/data choice and full isolation verification pass | Independent-engine release candidate does not exist |
-| M7: distribution | 9 December | All required gates above pass with exact artifact hashes and recorded evidence | Blocked by M0-M6 |
+| M7: distribution | 9 December | All required gates above pass with exact artifact hashes and recorded evidence | Blocked by M0-M6. Release blocker (owner decision, 14 December 2026): the MediaPlayer gate is recorded but not blocking while its intermittent picture drops on the Windows runners are open (e.g. 49326638514 windows-2025, 49393741511 windows-2022); before production it must be blocking again (remove `continue-on-error` from its step in art-dex-windows.yml) and pass on windows-2022 and windows-2025 |
 
 If M1 has no real Windows Java execution by 4 December, revise the forecast
 immediately. Additional platform-service probes do not satisfy M1.
