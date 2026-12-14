@@ -775,6 +775,20 @@ const AndroDosNdkWindows kNdkWindows{sizeof(AndroDosNdkWindows),ndk_from_surface
     ndk_geometry,ndk_lock,ndk_unlock_post};
 }  // namespace
 
+// libGLESv1_CM's array functions with a bounds argument, which the GLES10,
+// GLES11 and GLImpl JNI calls for its Buffer arguments: as Android's
+// libGLESv1_CM gives them (frameworks/native opengl/libs/GLES_CM/gl.cpp), the
+// array function itself; the count is not checked there either.
+extern "C" {
+void GL_APIENTRY glColorPointerBounds(GLint size,GLenum type,GLsizei stride,const GLvoid* pointer,GLsizei){androdos_app_gl.glColorPointer(size,type,stride,pointer);}
+void GL_APIENTRY glNormalPointerBounds(GLenum type,GLsizei stride,const GLvoid* pointer,GLsizei){androdos_app_gl.glNormalPointer(type,stride,pointer);}
+void GL_APIENTRY glTexCoordPointerBounds(GLint size,GLenum type,GLsizei stride,const GLvoid* pointer,GLsizei){androdos_app_gl.glTexCoordPointer(size,type,stride,pointer);}
+void GL_APIENTRY glVertexPointerBounds(GLint size,GLenum type,GLsizei stride,const GLvoid* pointer,GLsizei){androdos_app_gl.glVertexPointer(size,type,stride,pointer);}
+void GL_APIENTRY glPointSizePointerOESBounds(GLenum type,GLsizei stride,const GLvoid* pointer,GLsizei){androdos_app_gl.glPointSizePointerOES(type,stride,pointer);}
+void GL_APIENTRY glMatrixIndexPointerOESBounds(GLint size,GLenum type,GLsizei stride,const GLvoid* pointer,GLsizei){androdos_app_gl.glMatrixIndexPointerOES(size,type,stride,pointer);}
+void GL_APIENTRY glWeightPointerOESBounds(GLint size,GLenum type,GLsizei stride,const GLvoid* pointer,GLsizei){androdos_app_gl.glWeightPointerOES(size,type,stride,pointer);}
+}
+
 // The JNI's windows (EGL14, EGL15, EGLImpl: eglCreateWindowSurface of a Surface).
 namespace android {
 sp<ANativeWindow> android_view_Surface_getNativeWindow(JNIEnv* env,jobject surface) {
