@@ -80,6 +80,9 @@ bool AndroDosRegisterSqlite(JNIEnv*);
 #if defined(ANDRODOS_MEDIA)
 bool AndroDosRegisterAudio(JNIEnv*);
 #endif
+#if defined(ANDRODOS_APP_GL)
+bool AndroDosRegisterAppGl(JNIEnv*);
+#endif
 extern "C" __declspec(dllexport) int AndroDosRegisterFrameworkResources(JNIEnv* env) {
     if(!env || !contained())return 64;
     if(adr_system_mount::initialize())return 1;
@@ -117,6 +120,10 @@ extern "C" __declspec(dllexport) int AndroDosRegisterFrameworkResources(JNIEnv* 
 #if defined(ANDRODOS_MEDIA)
     // Media host: the original AudioTrack JNI over the host audio server (audio_runtime.cpp).
     if(!AndroDosRegisterAudio(env))return 1;
+#endif
+#if defined(ANDRODOS_APP_GL)
+    // EGL and OpenGL ES for apps: the original GL JNI over the app GL layer (app_gl.cpp).
+    if(!AndroDosRegisterAppGl(env))return 1;
 #endif
     return 0;
 }

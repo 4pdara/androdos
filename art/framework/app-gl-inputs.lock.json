@@ -1,0 +1,124 @@
+{
+ "schema": 1,
+ "purpose": "The original GL JNI of libandroid_runtime (android.opengl EGL14, EGL15, EGLExt, GLES10 to GLES32 and their extensions; com.google.android.gles_jni EGLImpl and GLImpl for EGL10/GL10) at frameworks/base android-16.0.0_r1, the framework this runtime converts (inputs.lock.json), built into the resource module over the app GL layer (art/framework/windows/app_gl.cpp) by scripts/framework-jni-windows-build.py --app-gl. A source snapshot is not build or runtime proof.",
+ "upstream_reference": {
+  "project": "platform/frameworks/base",
+  "tag": "android-16.0.0_r1",
+  "commit": "99b01a65cc4c104933788b3143285ab6bae65827"
+ },
+ "archives": [],
+ "files": [
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "core/jni/android_opengl_EGL14.cpp",
+   "destination": "frameworks/base/core/jni/android_opengl_EGL14.cpp",
+   "bytes": 48235,
+   "sha256": "5dba92b15ad3b3ecca00968f64d6474f5e2eec991c62d2f0929c436029f64013"
+  },
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "core/jni/android_opengl_EGL15.cpp",
+   "destination": "frameworks/base/core/jni/android_opengl_EGL15.cpp",
+   "bytes": 21562,
+   "sha256": "5fba0ccd34a4c595271a0811103f17c102a513e40f0af680dc6529264d4fb0d1"
+  },
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "core/jni/android_opengl_EGLExt.cpp",
+   "destination": "frameworks/base/core/jni/android_opengl_EGLExt.cpp",
+   "bytes": 4384,
+   "sha256": "118727e16e82a74c1fdee2c0e7d71364eed1741daaf6997663a43a07021713aa"
+  },
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "core/jni/android_opengl_GLES10.cpp",
+   "destination": "frameworks/base/core/jni/android_opengl_GLES10.cpp",
+   "bytes": 106361,
+   "sha256": "85388cd533a775411a68e54325ab2b1745914fd0d17bb33c88e6c7107507f105"
+  },
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "core/jni/android_opengl_GLES10Ext.cpp",
+   "destination": "frameworks/base/core/jni/android_opengl_GLES10Ext.cpp",
+   "bytes": 19686,
+   "sha256": "a69444b2410a4c850c7e12edd8873d9fa6bc7c16f52d18e368d0d6895120bfe9"
+  },
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "core/jni/android_opengl_GLES11.cpp",
+   "destination": "frameworks/base/core/jni/android_opengl_GLES11.cpp",
+   "bytes": 104476,
+   "sha256": "e06cbcca4dc28a18555c79f2690e27e7996d1dbbf6c2336961cf9bd5246c5106"
+  },
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "core/jni/android_opengl_GLES11Ext.cpp",
+   "destination": "frameworks/base/core/jni/android_opengl_GLES11Ext.cpp",
+   "bytes": 132578,
+   "sha256": "c246e1b448d71fb97d7da57a14fdf384b9acb2b8676d9a49e253dfa65a7d5971"
+  },
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "core/jni/android_opengl_GLES20.cpp",
+   "destination": "frameworks/base/core/jni/android_opengl_GLES20.cpp",
+   "bytes": 218597,
+   "sha256": "d12069805e6c9df4fef2104830ec2eb74f4545b7226bdc1582b0a817302a4287"
+  },
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "core/jni/android_opengl_GLES30.cpp",
+   "destination": "frameworks/base/core/jni/android_opengl_GLES30.cpp",
+   "bytes": 205968,
+   "sha256": "26dd2fafd99eb8f8b0917ff7509ffdeabcf7e702236638e342fb070792e30c11"
+  },
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "core/jni/android_opengl_GLES31.cpp",
+   "destination": "frameworks/base/core/jni/android_opengl_GLES31.cpp",
+   "bytes": 128554,
+   "sha256": "fbc1a34bf625a696a451d303c1aaf88d0a5adb2fb34feb38988dc82a512054e0"
+  },
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "core/jni/android_opengl_GLES31Ext.cpp",
+   "destination": "frameworks/base/core/jni/android_opengl_GLES31Ext.cpp",
+   "bytes": 55799,
+   "sha256": "4f552fc623a2626398a57aed68c4b329919bda6e8ee5cca85e2227ad75cc2ae1"
+  },
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "core/jni/android_opengl_GLES32.cpp",
+   "destination": "frameworks/base/core/jni/android_opengl_GLES32.cpp",
+   "bytes": 73791,
+   "sha256": "68e5801fc17ca1e00b5a683187ec53859f7364f603620e3be7749a3437a23b5f"
+  },
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "core/jni/com_google_android_gles_jni_EGLImpl.cpp",
+   "destination": "frameworks/base/core/jni/com_google_android_gles_jni_EGLImpl.cpp",
+   "bytes": 20478,
+   "sha256": "643cc325f9cc8206282d9ae92b35c78073832cfa5c6fde96fa44c3d6657878fd"
+  },
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "core/jni/com_google_android_gles_jni_GLImpl.cpp",
+   "destination": "frameworks/base/core/jni/com_google_android_gles_jni_GLImpl.cpp",
+   "bytes": 298243,
+   "sha256": "35ea3d95447b9cddcf4708ad27e8985c5e5822541a29918793bb9568972983fa"
+  }
+ ]
+}

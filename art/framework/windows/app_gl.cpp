@@ -1,0 +1,821 @@
+// SPDX-License-Identifier: Apache-2.0
+// App GL (art/windows/NDK-HOST.md, "EGL and OpenGL ES for apps"): the EGL and
+// OpenGL ES an app's own code draws with, over ANGLE on Direct3D 11 (the A5
+// path HWUI draws through), for the original GL JNI (android.opengl.EGL14 to
+// GLES32, EGL10's EGLImpl and GLImpl) and for apps' ELF libraries (libEGL.so,
+// libGLESv1_CM/v2/v3.so: app_native.cpp binds their imports to the System V
+// entry points below).
+//
+// - Every GLES function and most EGL functions are ANGLE's own entry points
+//   (app_gl.h's table, filled when the first one is called).
+// - The display: eglGetDisplay(EGL_DEFAULT_DISPLAY) is an ANGLE display of
+//   its own (EGL_ANGLE_platform_angle_display_key), apart from HWUI's and the
+//   presenter's, on the adapter the process selected for its GPU path
+//   (gpu_select.h), or on WARP (Direct3D's software rasterizer) when the
+//   process draws its windows in software. Initialize and terminate are
+//   counted per display, as Android's libEGL counts them (egl_display_t).
+// - A window: ANativeWindow_fromSurface (NDK) and
+//   android_view_Surface_getNativeWindow (the JNI) give an ANativeWindow over
+//   the buffer queue behind the android.view.Surface (the compositor's
+//   bridge, framework_surface.cpp), as media codecs render into it. Its CPU
+//   path (ANativeWindow_setBuffersGeometry, _lock, _unlockAndPost) queues the
+//   locked buffer; its GPU path is an EGL window surface.
+// - An EGL window surface is an ANGLE pbuffer of the window's buffer size.
+//   eglSwapBuffers reads the frame back (the default framebuffer of the
+//   current context, the app's GL state saved and restored) and queues it to
+//   the window as a producer's frame (counted apart from the app's View
+//   frames, as a video's pictures are), at most one per display refresh
+//   (16.6 ms), as Android's queue paces a producer. A window resized by its
+//   app or its view gets a new pbuffer at the next frame.
+// - Diagnostics are ANDRODOS_APP_GL lines.
+#include "app_gl.h"
+#include <windows.h>
+#include <android/native_window.h>
+#include <system/window.h>
+#include <ui/ANativeObjectBase.h>
+#include <utils/Errors.h>
+#include <utils/RefBase.h>
+#include <android_runtime/android_view_Surface.h>
+#include <android_runtime/android_graphics_SurfaceTexture.h>
+#include <private/EGL/display.h>
+#include <algorithm>
+#include <atomic>
+#include <cerrno>
+#include <cstdarg>
+#include <cstdio>
+#include <cstring>
+#include <mutex>
+#include <set>
+#include <string>
+#include <type_traits>
+#include <unordered_map>
+#include <vector>
+#include "framework_gpu.h"
+#include "gpu_select.h"
+
+#define SYSV __attribute__((sysv_abi))
+
+// The original GL JNI (compiled with app_gl_rename.h).
+int register_android_opengl_jni_EGL14(JNIEnv*);
+int register_android_opengl_jni_EGL15(JNIEnv*);
+int register_android_opengl_jni_EGLExt(JNIEnv*);
+int register_android_opengl_jni_GLES10(JNIEnv*);
+int register_android_opengl_jni_GLES10Ext(JNIEnv*);
+int register_android_opengl_jni_GLES11(JNIEnv*);
+int register_android_opengl_jni_GLES11Ext(JNIEnv*);
+int register_android_opengl_jni_GLES20(JNIEnv*);
+int register_android_opengl_jni_GLES30(JNIEnv*);
+int register_android_opengl_jni_GLES31(JNIEnv*);
+int register_android_opengl_jni_GLES31Ext(JNIEnv*);
+int register_android_opengl_jni_GLES32(JNIEnv*);
+int register_com_google_android_gles_jni_EGLImpl(JNIEnv*);
+int register_com_google_android_gles_jni_GLImpl(JNIEnv*);
+
+namespace {
+void line(const char* format,...) {
+    char text[1024];va_list args;va_start(args,format);std::vsnprintf(text,sizeof text,format,args);va_end(args);
+    std::string out=text;out+='\n';
+    HANDLE error=GetStdHandle(STD_ERROR_HANDLE);DWORD written=0;
+    if(error && error!=INVALID_HANDLE_VALUE)WriteFile(error,out.data(),static_cast<DWORD>(out.size()),&written,nullptr);
+}
+JavaVM* java_vm=nullptr;
+
+// ------------------------------------------------------------- the table ---
+enum Index : size_t {
+#define ANDRODOS_APP_GL(name) k_##name,
+#include "app_gl_names.inc"
+#undef ANDRODOS_APP_GL
+    kCount};
+const char* const kNames[]={
+#define ANDRODOS_APP_GL(name) #name,
+#include "app_gl_names.inc"
+#undef ANDRODOS_APP_GL
+};
+bool available[kCount];  // ANGLE has it, or this layer implements it (set by load())
+void load();
+[[noreturn]] void missing_called(size_t index) {
+    line("ANDRODOS_APP_GL unimplemented function called: %s",kNames[index]);
+    TerminateProcess(GetCurrentProcess(),134);
+    for(;;)Sleep(INFINITE);
+}
+template<auto M,size_t I> struct Entry;
+template<typename R,typename... A,R (*AndroDosAppGlTable::*M)(A...),size_t I>
+struct Entry<M,I> {
+    using Fn=R (*)(A...);
+    // The first call of any slot loads ANGLE and fills the table.
+    static R lazy(A... a){load();return (androdos_app_gl.*M)(a...);}
+    // A function ANGLE does not have: the loud stub.
+    static R missing(A...){missing_called(I);}
+    // apps' ELF code calls in the System V convention.
+    static SYSV R sysv(A... a){return (androdos_app_gl.*M)(a...);}
+    static void fill(void* real){androdos_app_gl.*M=real?reinterpret_cast<Fn>(real):&missing;available[I]=real!=nullptr;}
+};
+constexpr void (*kFill[])(void*)={
+#define ANDRODOS_APP_GL(name) &Entry<&AndroDosAppGlTable::name,k_##name>::fill,
+#include "app_gl_names.inc"
+#undef ANDRODOS_APP_GL
+};
+void* const kSysv[]={
+#define ANDRODOS_APP_GL(name) reinterpret_cast<void*>(&Entry<&AndroDosAppGlTable::name,k_##name>::sysv),
+#include "app_gl_names.inc"
+#undef ANDRODOS_APP_GL
+};
+size_t index_of(const char* name) {
+    static const std::unordered_map<std::string,size_t> map=[]{std::unordered_map<std::string,size_t> m;for(size_t i=0;i<kCount;++i)m.emplace(kNames[i],i);return m;}();
+    if(!name)return kCount;
+    const auto found=map.find(name);return found==map.end()?kCount:found->second;
+}
+}  // namespace
+
+AndroDosAppGlTable androdos_app_gl={
+#define ANDRODOS_APP_GL(name) &Entry<&AndroDosAppGlTable::name,k_##name>::lazy,
+#include "app_gl_names.inc"
+#undef ANDRODOS_APP_GL
+};
+
+namespace {
+// -------------------------------------------------------------- ANGLE ---
+struct Angle {
+    HMODULE egl=nullptr,gles=nullptr;bool loaded=false;
+    PFNEGLGETPROCADDRESSPROC getProcAddress=nullptr;
+    // The real entry points this layer wraps.
+    decltype(&::eglGetPlatformDisplay) getPlatformDisplay=nullptr;
+    decltype(&::eglInitialize) initialize=nullptr;decltype(&::eglTerminate) terminate=nullptr;
+    decltype(&::eglQueryString) queryString=nullptr;decltype(&::eglGetError) getError=nullptr;
+    decltype(&::eglChooseConfig) chooseConfig=nullptr;decltype(&::eglGetConfigAttrib) getConfigAttrib=nullptr;
+    decltype(&::eglCreatePbufferSurface) createPbufferSurface=nullptr;decltype(&::eglDestroySurface) destroySurface=nullptr;
+    decltype(&::eglMakeCurrent) makeCurrent=nullptr;decltype(&::eglGetCurrentSurface) getCurrentSurface=nullptr;
+    decltype(&::eglGetCurrentContext) getCurrentContext=nullptr;decltype(&::eglGetCurrentDisplay) getCurrentDisplay=nullptr;
+    decltype(&::eglQuerySurface) querySurface=nullptr;decltype(&::eglSurfaceAttrib) surfaceAttrib=nullptr;
+    decltype(&::eglSwapBuffers) swapBuffers=nullptr;decltype(&::eglBindTexImage) bindTexImage=nullptr;
+    decltype(&::eglReleaseTexImage) releaseTexImage=nullptr;decltype(&::eglSwapInterval) swapInterval=nullptr;
+    // GLES for the readback.
+    decltype(&::glGetString) getString=nullptr;decltype(&::glGetIntegerv) getIntegerv=nullptr;
+    decltype(&::glBindFramebuffer) bindFramebuffer=nullptr;decltype(&::glBindBuffer) bindBuffer=nullptr;
+    decltype(&::glPixelStorei) pixelStorei=nullptr;decltype(&::glReadPixels) readPixels=nullptr;
+};
+Angle angle;
+std::once_flag load_once;
+std::wstring beside_this_module(const wchar_t* name) {
+    HMODULE self=nullptr;
+    if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,reinterpret_cast<LPCWSTR>(&beside_this_module),&self))return {};
+    wchar_t path[32768]{};const DWORD length=GetModuleFileNameW(self,path,32768);
+    if(!length || length>=32768)return {};
+    std::wstring directory(path,length);directory.resize(directory.find_last_of(L'\\')+1);
+    return directory+name;
+}
+template<typename T> void real(const char* name,T& slot) {
+    void* address=angle.egl?reinterpret_cast<void*>(GetProcAddress(angle.egl,name)):nullptr;
+    if(!address && angle.gles)address=reinterpret_cast<void*>(GetProcAddress(angle.gles,name));
+    if(!address && angle.getProcAddress)address=reinterpret_cast<void*>(angle.getProcAddress(name));
+    slot=reinterpret_cast<T>(address);
+}
+void install_overrides();
+// ANGLE (the copies staged beside this module, as HWUI loads them) and the
+// table: each slot gets ANGLE's entry point (libGLESv2's or libEGL's export,
+// else eglGetProcAddress), or the loud stub; then this layer's EGL functions.
+void load() {
+    std::call_once(load_once,[]{
+        const auto egl_path=beside_this_module(L"libEGL.dll"),gles_path=beside_this_module(L"libGLESv2.dll");
+        if(!egl_path.empty() && !gles_path.empty()) {
+            angle.gles=LoadLibraryExW(gles_path.c_str(),nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);
+            if(angle.gles)angle.egl=LoadLibraryExW(egl_path.c_str(),nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);
+            // ANGLE's D3D11 backend compiles shaders with System32's HLSL compiler (loaded on first use).
+            if(angle.egl)LoadLibraryExW(L"d3dcompiler_47.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
+        }
+        if(angle.egl)angle.getProcAddress=reinterpret_cast<PFNEGLGETPROCADDRESSPROC>(GetProcAddress(angle.egl,"eglGetProcAddress"));
+        angle.loaded=angle.egl && angle.gles && angle.getProcAddress;
+        if(!angle.loaded)line("ANDRODOS_APP_GL=unavailable error=%lu libEGL=%d libGLESv2=%d",GetLastError(),angle.egl?1:0,angle.gles?1:0);
+        size_t found=0;
+        for(size_t i=0;i<kCount;++i) {
+            void* address=nullptr;
+            if(angle.loaded) {
+                address=reinterpret_cast<void*>(GetProcAddress(angle.gles,kNames[i]));
+                if(!address)address=reinterpret_cast<void*>(GetProcAddress(angle.egl,kNames[i]));
+                if(!address)address=reinterpret_cast<void*>(angle.getProcAddress(kNames[i]));
+            }
+            kFill[i](address);found+=address!=nullptr;
+        }
+        if(angle.loaded) {
+            real("eglGetPlatformDisplay",angle.getPlatformDisplay);real("eglInitialize",angle.initialize);real("eglTerminate",angle.terminate);
+            real("eglQueryString",angle.queryString);real("eglGetError",angle.getError);real("eglChooseConfig",angle.chooseConfig);
+            real("eglGetConfigAttrib",angle.getConfigAttrib);real("eglCreatePbufferSurface",angle.createPbufferSurface);
+            real("eglDestroySurface",angle.destroySurface);real("eglMakeCurrent",angle.makeCurrent);real("eglGetCurrentSurface",angle.getCurrentSurface);
+            real("eglGetCurrentContext",angle.getCurrentContext);real("eglGetCurrentDisplay",angle.getCurrentDisplay);
+            real("eglQuerySurface",angle.querySurface);real("eglSurfaceAttrib",angle.surfaceAttrib);real("eglSwapBuffers",angle.swapBuffers);
+            real("eglBindTexImage",angle.bindTexImage);real("eglReleaseTexImage",angle.releaseTexImage);real("eglSwapInterval",angle.swapInterval);
+            real("glGetString",angle.getString);real("glGetIntegerv",angle.getIntegerv);real("glBindFramebuffer",angle.bindFramebuffer);
+            real("glBindBuffer",angle.bindBuffer);real("glPixelStorei",angle.pixelStorei);real("glReadPixels",angle.readPixels);
+            const bool complete=angle.getPlatformDisplay && angle.initialize && angle.terminate && angle.queryString && angle.getError && angle.chooseConfig &&
+                angle.getConfigAttrib && angle.createPbufferSurface && angle.destroySurface && angle.makeCurrent && angle.getCurrentSurface &&
+                angle.getCurrentContext && angle.getCurrentDisplay && angle.querySurface && angle.surfaceAttrib && angle.swapBuffers &&
+                angle.bindTexImage && angle.releaseTexImage && angle.swapInterval && angle.getString && angle.getIntegerv && angle.bindFramebuffer &&
+                angle.bindBuffer && angle.pixelStorei && angle.readPixels;
+            if(!complete){angle.loaded=false;line("ANDRODOS_APP_GL=unavailable error=entry-points");}
+        }
+        install_overrides();
+        line("ANDRODOS_APP_GL=loaded angle=%d functions=%zu of=%zu",angle.loaded?1:0,found,static_cast<size_t>(kCount));
+    });
+}
+
+// Errors this layer reports itself (eglGetError returns and clears them).
+thread_local EGLint own_error=EGL_SUCCESS;thread_local bool own_error_set=false;
+void set_error(EGLint error){own_error=error;own_error_set=true;}
+
+// ------------------------------------------------------------ the display ---
+// EGL_ANGLE_platform_angle_display_key: a display of its own; EGL 1.5's
+// feature list (EGL_FEATURE_OVERRIDES_ENABLED_ANGLE) as HWUI's display has it
+// (hwui_egl.cpp: ANGLE's D3D11 index data kept in system memory).
+constexpr EGLAttrib kDisplayKey=0x34DC,kAppDisplayKey=0x41505047;  // 'APPG'
+constexpr EGLAttrib kFeatureOverridesEnabled=0x3466;
+const char* const kAngleFeatures[]={"useSystemMemoryForConstantBuffers",nullptr};
+std::mutex display_lock;
+EGLDisplay app_display=EGL_NO_DISPLAY;int initialized=0;bool display_warp=false;
+EGLDisplay default_display() {
+    std::lock_guard<std::mutex> hold(display_lock);
+    if(app_display!=EGL_NO_DISPLAY || !angle.loaded)return app_display;
+    using namespace androdos_gpu;
+    Choice software;software.device=Device::Warp;
+    const Choice& choice=gpu_selected()?selected():software;
+    const bool warp=choice.device==Device::Warp;
+    std::vector<intptr_t> list;platform_attributes(choice,warp,list);
+    std::vector<EGLAttrib> attributes(list.begin(),list.end());
+    attributes.insert(attributes.end(),{kDisplayKey,kAppDisplayKey,kFeatureOverridesEnabled,reinterpret_cast<EGLAttrib>(kAngleFeatures),EGL_NONE});
+    app_display=angle.getPlatformDisplay(static_cast<EGLenum>(kAnglePlatform),EGL_DEFAULT_DISPLAY,attributes.data());display_warp=warp;
+    line("ANDRODOS_APP_GL_DISPLAY=%s adapter=%s egl_error=0x%x",app_display==EGL_NO_DISPLAY?"failed":warp?"warp":"selected",
+        warp?"warp":selected().adapter.c_str(),app_display==EGL_NO_DISPLAY?static_cast<unsigned>(angle.getError()):0u);
+    return app_display;
+}
+
+// ------------------------------------------------------------- windows ---
+const AndroDosNativeWindowBridge* window_bridge() {
+    static const AndroDosNativeWindowBridge* bridge=[]()->const AndroDosNativeWindowBridge* {
+        HMODULE vm=GetModuleHandleW(L"AndroDosArtVm.dll");
+        using Get=const AndroDosNativeWindowBridge* (*)();
+        auto get=vm?reinterpret_cast<Get>(GetProcAddress(vm,"AndroDosArtVmNativeWindowBridge")):nullptr;
+        return get?get():nullptr;
+    }();
+    return bridge;
+}
+// A thread that is not attached to the VM (an app's native thread) is
+// attached while it queues a frame, as the compositor's queue is Java's.
+struct AttachedThread {
+    JNIEnv* env=nullptr;bool attached=false;
+    AttachedThread() {
+        if(!java_vm)return;
+        if(java_vm->GetEnv(reinterpret_cast<void**>(&env),JNI_VERSION_1_6)==JNI_OK)return;
+        JavaVMAttachArgs args{JNI_VERSION_1_6,const_cast<char*>("AndroDosAppGl"),nullptr};
+        attached=java_vm->AttachCurrentThreadAsDaemon(&env,&args)==JNI_OK;
+        if(!attached)env=nullptr;
+    }
+    ~AttachedThread(){if(attached)java_vm->DetachCurrentThread();}
+};
+int post_frame(void* queue,const uint32_t* bgra,int width,int height) {
+    const auto* bridge=window_bridge();if(!bridge || !queue)return 0;
+    AttachedThread thread;if(!thread.env)return 0;
+    return bridge->post(queue,bgra,width,height,-2);  // -2: a producer's frame, counted apart from the app's View frames
+}
+
+class AppWindow;
+std::mutex windows_lock;std::set<const ANativeWindow*> windows;
+std::atomic<int> next_window{1};
+// An ANativeWindow over one Surface's queue: its CPU buffer (lock and
+// unlockAndPost), the buffer geometry its producer set, and whether EGL is
+// connected (then the CPU cannot lock it, as Surface::lock refuses).
+class AppWindow : public android::ANativeObjectBase<ANativeWindow,AppWindow,android::RefBase> {
+public:
+    AppWindow(const AndroDosNativeWindowBridge* bridge,void* queue):mBridge(bridge),mQueue(queue),mId(next_window.fetch_add(1)) {
+        ANativeWindow::setSwapInterval=hook_setSwapInterval;ANativeWindow::query=hook_query;ANativeWindow::perform=hook_perform;
+        ANativeWindow::dequeueBuffer=hook_dequeueBuffer;ANativeWindow::queueBuffer=hook_queueBuffer;ANativeWindow::cancelBuffer=hook_cancelBuffer;
+        ANativeWindow::dequeueBuffer_DEPRECATED=nullptr;ANativeWindow::lockBuffer_DEPRECATED=nullptr;
+        ANativeWindow::queueBuffer_DEPRECATED=nullptr;ANativeWindow::cancelBuffer_DEPRECATED=nullptr;
+        std::lock_guard<std::mutex> hold(windows_lock);windows.insert(static_cast<ANativeWindow*>(this));
+    }
+    void* queue() const {return mQueue;}
+    int id() const {return mId;}
+    // The queue's size (the view's), 0x0 when abandoned.
+    bool queue_size(int* width,int* height) const {*width=0;*height=0;return mBridge->size(mQueue,width,height)!=0;}
+    // The size of the buffers the producer draws: the geometry it set, else the queue's.
+    bool buffer_size(int* width,int* height) {
+        std::lock_guard<std::mutex> hold(mLock);
+        if(mWidth>0 && mHeight>0){*width=mWidth;*height=mHeight;int w=0,h=0;return queue_size(&w,&h);}
+        return queue_size(width,height);
+    }
+    int32_t format() {std::lock_guard<std::mutex> hold(mLock);return mFormat?mFormat:WINDOW_FORMAT_RGBA_8888;}
+    int32_t set_geometry(int32_t width,int32_t height,int32_t format) {
+        if(width<0 || height<0 || (width==0)!=(height==0))return -EINVAL;
+        if(format && format!=WINDOW_FORMAT_RGBA_8888 && format!=WINDOW_FORMAT_RGBX_8888 && format!=WINDOW_FORMAT_RGB_565)return -EINVAL;
+        std::lock_guard<std::mutex> hold(mLock);mWidth=width;mHeight=height;mFormat=format;return 0;
+    }
+    void set_egl(bool connected){std::lock_guard<std::mutex> hold(mLock);mEgl=connected;}
+    int32_t lock(ANativeWindow_Buffer* out,ARect* dirty) {
+        int width=0,height=0;
+        if(!out || !buffer_size(&width,&height) || width<=0 || height<=0 || width>16384 || height>16384)return -EINVAL;
+        std::lock_guard<std::mutex> hold(mLock);
+        if(mEgl || mLocked)return -EINVAL;  // connected to EGL, or already locked (Surface::lock)
+        const int32_t fmt=mFormat?mFormat:WINDOW_FORMAT_RGBA_8888;const size_t bytes=fmt==WINDOW_FORMAT_RGB_565?2:4;
+        // The buffer keeps its contents between frames (Android copies the
+        // previous frame back into the region outside the dirty rectangle).
+        if(mBufferWidth!=width || mBufferHeight!=height || mBufferFormat!=fmt) {
+            mBuffer.assign(static_cast<size_t>(width)*height*bytes,0);mBufferWidth=width;mBufferHeight=height;mBufferFormat=fmt;
+        }
+        std::memset(out,0,sizeof(*out));
+        out->width=width;out->height=height;out->stride=width;out->format=fmt;out->bits=mBuffer.data();
+        if(dirty){dirty->left=0;dirty->top=0;dirty->right=width;dirty->bottom=height;}
+        mLocked=true;return 0;
+    }
+    int32_t unlock_and_post() {
+        std::vector<uint32_t> bgra;int width=0,height=0;
+        {
+            std::lock_guard<std::mutex> hold(mLock);
+            if(!mLocked)return -EINVAL;
+            mLocked=false;width=mBufferWidth;height=mBufferHeight;bgra.resize(static_cast<size_t>(width)*height);
+            const uint8_t* p=mBuffer.data();
+            for(size_t i=0;i<bgra.size();++i) {
+                if(mBufferFormat==WINDOW_FORMAT_RGB_565) {
+                    const uint16_t v=static_cast<uint16_t>(p[2*i]|(p[2*i+1]<<8));
+                    const uint32_t r=(v>>11)&31,g=(v>>5)&63,b=v&31;
+                    bgra[i]=0xFF000000u|(((r<<3)|(r>>2))<<16)|(((g<<2)|(g>>4))<<8)|((b<<3)|(b>>2));
+                } else {
+                    const uint32_t a=mBufferFormat==WINDOW_FORMAT_RGBX_8888?255u:p[4*i+3];
+                    bgra[i]=(a<<24)|(static_cast<uint32_t>(p[4*i])<<16)|(static_cast<uint32_t>(p[4*i+1])<<8)|p[4*i+2];
+                }
+            }
+        }
+        const int posted=post_frame(mQueue,bgra.data(),width,height);
+        const uint64_t count=++mPosted;
+        if(count==1 || count%100==0)line("ANDRODOS_APP_GL_WINDOW_POST=%d frame=%llu size=%dx%d posted=%d",mId,static_cast<unsigned long long>(count),width,height,posted);
+        return posted?0:-EINVAL;
+    }
+protected:
+    ~AppWindow() override {
+        {std::lock_guard<std::mutex> hold(windows_lock);windows.erase(static_cast<ANativeWindow*>(this));}
+        mBridge->release(mQueue);
+    }
+private:
+    static int hook_setSwapInterval(ANativeWindow*,int){return android::OK;}
+    static int hook_query(const ANativeWindow* window,int what,int* value) {
+        auto* self=const_cast<AppWindow*>(getSelf(window));int width=0,height=0;
+        switch(what) {
+        case NATIVE_WINDOW_WIDTH:case NATIVE_WINDOW_DEFAULT_WIDTH:self->buffer_size(&width,&height);*value=width;return android::OK;
+        case NATIVE_WINDOW_HEIGHT:case NATIVE_WINDOW_DEFAULT_HEIGHT:self->buffer_size(&width,&height);*value=height;return android::OK;
+        case NATIVE_WINDOW_FORMAT:*value=self->format();return android::OK;
+        case NATIVE_WINDOW_IS_VALID:*value=self->queue_size(&width,&height);return android::OK;
+        case NATIVE_WINDOW_MIN_UNDEQUEUED_BUFFERS:*value=1;return android::OK;
+        case NATIVE_WINDOW_MAX_BUFFER_COUNT:*value=3;return android::OK;
+        case NATIVE_WINDOW_QUEUES_TO_WINDOW_COMPOSER:*value=1;return android::OK;
+        case NATIVE_WINDOW_CONCRETE_TYPE:*value=NATIVE_WINDOW_SURFACE;return android::OK;
+        case NATIVE_WINDOW_TRANSFORM_HINT:case NATIVE_WINDOW_CONSUMER_RUNNING_BEHIND:case NATIVE_WINDOW_DATASPACE:
+        case NATIVE_WINDOW_BUFFER_AGE:case NATIVE_WINDOW_LAST_DEQUEUE_DURATION:case NATIVE_WINDOW_LAST_QUEUE_DURATION:
+            *value=0;return android::OK;
+        default:return android::BAD_VALUE;
+        }
+    }
+    static int hook_perform(ANativeWindow* window,int operation,...) {
+        AppWindow* self=getSelf(window);va_list args;va_start(args,operation);int result=android::OK;
+        switch(operation) {
+        case NATIVE_WINDOW_SET_BUFFERS_GEOMETRY:{const int w=va_arg(args,int),h=va_arg(args,int),f=va_arg(args,int);result=self->set_geometry(w,h,f);break;}
+        case NATIVE_WINDOW_SET_BUFFERS_DIMENSIONS:{const int w=va_arg(args,int),h=va_arg(args,int);result=self->set_geometry(w,h,self->format());break;}
+        case NATIVE_WINDOW_SET_BUFFERS_FORMAT:{const int f=va_arg(args,int);int w=0,h=0;{std::lock_guard<std::mutex> hold(self->mLock);w=self->mWidth;h=self->mHeight;}result=self->set_geometry(w,h,f);break;}
+        case NATIVE_WINDOW_GET_NEXT_FRAME_ID:*va_arg(args,uint64_t*)=self->mBridge->next_frame(self->mQueue);break;
+        case NATIVE_WINDOW_GET_LAST_DEQUEUE_START:case NATIVE_WINDOW_GET_LAST_DEQUEUE_DURATION:case NATIVE_WINDOW_GET_LAST_QUEUE_DURATION:
+            *va_arg(args,int64_t*)=0;break;
+        // Producer hints and settings the compositor's queue accepts.
+        case NATIVE_WINDOW_SET_BUFFER_COUNT:case NATIVE_WINDOW_SET_SCALING_MODE:case NATIVE_WINDOW_ENABLE_FRAME_TIMESTAMPS:
+        case NATIVE_WINDOW_SET_DEQUEUE_TIMEOUT:case NATIVE_WINDOW_ALLOCATE_BUFFERS:case NATIVE_WINDOW_SET_FRAME_TIMELINE_INFO:
+        case NATIVE_WINDOW_SET_BUFFERS_DATASPACE:case NATIVE_WINDOW_SET_USAGE:case NATIVE_WINDOW_SET_USAGE64:
+        case NATIVE_WINDOW_API_CONNECT:case NATIVE_WINDOW_API_DISCONNECT:case NATIVE_WINDOW_SET_BUFFERS_TRANSFORM:
+        case NATIVE_WINDOW_SET_FRAME_RATE:case NATIVE_WINDOW_SET_SURFACE_DAMAGE:case NATIVE_WINDOW_SET_BUFFERS_TIMESTAMP:
+        case NATIVE_WINDOW_SET_AUTO_PREROTATION:
+            break;
+        default:
+            result=-ENOENT;  // NAME_NOT_FOUND, as Surface::perform answers an unknown operation
+            line("ANDRODOS_APP_GL_WINDOW_PERFORM=unknown %d",operation);
+            break;
+        }
+        va_end(args);return result;
+    }
+    static int hook_dequeueBuffer(ANativeWindow*,ANativeWindowBuffer**,int*){return android::INVALID_OPERATION;}
+    static int hook_queueBuffer(ANativeWindow*,ANativeWindowBuffer*,int){return android::INVALID_OPERATION;}
+    static int hook_cancelBuffer(ANativeWindow*,ANativeWindowBuffer*,int){return android::INVALID_OPERATION;}
+    const AndroDosNativeWindowBridge* mBridge;void* mQueue;int mId;
+    std::mutex mLock;int32_t mWidth=0,mHeight=0,mFormat=0;bool mEgl=false,mLocked=false;
+    std::vector<uint8_t> mBuffer;int32_t mBufferWidth=0,mBufferHeight=0,mBufferFormat=0;std::atomic<uint64_t> mPosted{0};
+};
+AppWindow* app_window(const ANativeWindow* window) {
+    std::lock_guard<std::mutex> hold(windows_lock);
+    return window && windows.count(window)?static_cast<AppWindow*>(const_cast<ANativeWindow*>(window)):nullptr;
+}
+// An acquired window (the caller's reference), or null when the Surface has no queue.
+AppWindow* window_from_surface(JNIEnv* env,jobject surface) {
+    const auto* bridge=window_bridge();
+    void* queue=bridge && env && surface?bridge->acquire(env,surface):nullptr;
+    if(!queue)return nullptr;
+    auto* window=new AppWindow(bridge,queue);window->incStrong(nullptr);
+    line("ANDRODOS_APP_GL_WINDOW=%d from-surface",window->id());
+    return window;
+}
+
+// ------------------------------------------------------- window surfaces ---
+constexpr uint32_t kSurfaceMagic=0x41575346;  // 'AWSF'
+struct WindowSurface {
+    uint32_t magic=kSurfaceMagic;EGLDisplay display=EGL_NO_DISPLAY;EGLConfig config=nullptr;EGLSurface pbuffer=EGL_NO_SURFACE;
+    AppWindow* window=nullptr;int width=0,height=0,id=0;bool opaque=true;uint64_t swaps=0;int64_t last_post_ns=0;
+    std::vector<uint32_t> rgba,bgra;
+};
+std::mutex surfaces_lock;std::set<WindowSurface*> surfaces;std::atomic<int> next_surface{1};
+WindowSurface* window_surface(EGLSurface surface) {
+    auto* w=static_cast<WindowSurface*>(surface);
+    std::lock_guard<std::mutex> hold(surfaces_lock);return surfaces.count(w)?w:nullptr;
+}
+EGLSurface angle_surface(EGLSurface surface){auto* w=window_surface(surface);return w?w->pbuffer:surface;}
+WindowSurface* surface_of_pbuffer(EGLSurface pbuffer) {
+    std::lock_guard<std::mutex> hold(surfaces_lock);
+    for(auto* w:surfaces)if(w->pbuffer==pbuffer)return w;
+    return nullptr;
+}
+EGLSurface make_pbuffer(EGLDisplay display,EGLConfig config,int width,int height) {
+    const EGLint attributes[]={EGL_WIDTH,width,EGL_HEIGHT,height,EGL_NONE};
+    return angle.createPbufferSurface(display,config,attributes);
+}
+int64_t now_ns(){LARGE_INTEGER now{},frequency{};QueryPerformanceCounter(&now);QueryPerformanceFrequency(&frequency);
+    return frequency.QuadPart?static_cast<int64_t>(static_cast<double>(now.QuadPart)*1e9/static_cast<double>(frequency.QuadPart)):0;}
+EGLSurface create_window_surface(EGLDisplay dpy,EGLConfig config,void* native) {
+    load();
+    AppWindow* window=app_window(static_cast<ANativeWindow*>(native));int width=0,height=0;
+    if(!window || !window->buffer_size(&width,&height) || width<=0 || height<=0){set_error(EGL_BAD_NATIVE_WINDOW);return EGL_NO_SURFACE;}
+    EGLint alpha=0;angle.getConfigAttrib(dpy,config,EGL_ALPHA_SIZE,&alpha);
+    auto* w=new WindowSurface;w->display=dpy;w->config=config;w->window=window;w->width=width;w->height=height;w->opaque=alpha==0;w->id=next_surface.fetch_add(1);
+    w->pbuffer=make_pbuffer(dpy,config,width,height);
+    if(w->pbuffer==EGL_NO_SURFACE){delete w;return EGL_NO_SURFACE;}  // ANGLE's error stays for eglGetError
+    window->incStrong(nullptr);window->set_egl(true);
+    {std::lock_guard<std::mutex> hold(surfaces_lock);surfaces.insert(w);}
+    line("ANDRODOS_APP_GL_SURFACE=%d window=%d size=%dx%d alpha=%d",w->id,window->id(),width,height,alpha);
+    set_error(EGL_SUCCESS);return w;
+}
+void destroy_window_surface(WindowSurface* w,bool release_pbuffer) {
+    {std::lock_guard<std::mutex> hold(surfaces_lock);surfaces.erase(w);}
+    if(release_pbuffer)angle.destroySurface(w->display,w->pbuffer);
+    w->window->set_egl(false);w->window->decStrong(nullptr);w->magic=0;delete w;
+}
+// The frame: the current context's default framebuffer read back, the app's
+// read state saved and restored (ES 2: the framebuffer and pack alignment;
+// ES 3: also the read framebuffer, pixel pack buffer and pack rows).
+bool read_frame(WindowSurface& w) {
+    const char* version=reinterpret_cast<const char*>(angle.getString(GL_VERSION));
+    const bool es1=version && std::strstr(version,"OpenGL ES-C");
+    const bool es3=version && !es1 && std::strncmp(version,"OpenGL ES ",10)==0 && version[10]>='3';
+    const size_t count=static_cast<size_t>(w.width)*w.height;w.rgba.assign(count,0);
+    GLint framebuffer=0,read_framebuffer=0,pack_buffer=0,alignment=4,row_length=0,skip_rows=0,skip_pixels=0;
+    angle.getIntegerv(GL_PACK_ALIGNMENT,&alignment);
+    if(!es1)angle.getIntegerv(GL_FRAMEBUFFER_BINDING,&framebuffer);
+    if(es3) {
+        angle.getIntegerv(GL_READ_FRAMEBUFFER_BINDING,&read_framebuffer);angle.getIntegerv(GL_PIXEL_PACK_BUFFER_BINDING,&pack_buffer);
+        angle.getIntegerv(GL_PACK_ROW_LENGTH,&row_length);angle.getIntegerv(GL_PACK_SKIP_ROWS,&skip_rows);angle.getIntegerv(GL_PACK_SKIP_PIXELS,&skip_pixels);
+        angle.bindFramebuffer(GL_READ_FRAMEBUFFER,0);angle.bindBuffer(GL_PIXEL_PACK_BUFFER,0);
+        angle.pixelStorei(GL_PACK_ROW_LENGTH,0);angle.pixelStorei(GL_PACK_SKIP_ROWS,0);angle.pixelStorei(GL_PACK_SKIP_PIXELS,0);
+    } else if(!es1)angle.bindFramebuffer(GL_FRAMEBUFFER,0);
+    angle.pixelStorei(GL_PACK_ALIGNMENT,4);
+    angle.readPixels(0,0,w.width,w.height,GL_RGBA,GL_UNSIGNED_BYTE,w.rgba.data());
+    angle.pixelStorei(GL_PACK_ALIGNMENT,alignment);
+    if(es3) {
+        angle.pixelStorei(GL_PACK_ROW_LENGTH,row_length);angle.pixelStorei(GL_PACK_SKIP_ROWS,skip_rows);angle.pixelStorei(GL_PACK_SKIP_PIXELS,skip_pixels);
+        angle.bindBuffer(GL_PIXEL_PACK_BUFFER,static_cast<GLuint>(pack_buffer));angle.bindFramebuffer(GL_READ_FRAMEBUFFER,static_cast<GLuint>(read_framebuffer));
+    } else if(!es1)angle.bindFramebuffer(GL_FRAMEBUFFER,static_cast<GLuint>(framebuffer));
+    w.bgra.resize(count);
+    for(int row=0;row<w.height;++row) {
+        const uint32_t* from=w.rgba.data()+static_cast<size_t>(w.height-1-row)*w.width;uint32_t* to=w.bgra.data()+static_cast<size_t>(row)*w.width;
+        for(int col=0;col<w.width;++col) {
+            const uint32_t c=from[col];
+            to[col]=(c&0xFF00FF00u)|((c&0xFF)<<16)|((c>>16)&0xFF)|(w.opaque?0xFF000000u:0u);
+        }
+    }
+    return true;
+}
+// A window its producer or its view resized: the next frame is drawn into a
+// pbuffer of the new size (contents are new, as in a dequeued buffer).
+void sync_size(WindowSurface& w) {
+    int width=0,height=0;
+    if(!w.window->buffer_size(&width,&height) || width<=0 || height<=0 || (width==w.width && height==w.height))return;
+    EGLSurface replacement=make_pbuffer(w.display,w.config,width,height);
+    if(replacement==EGL_NO_SURFACE){line("ANDRODOS_APP_GL_RESIZE_ERROR=%d 0x%x",w.id,static_cast<unsigned>(angle.getError()));return;}
+    if(angle.getCurrentSurface(EGL_DRAW)==w.pbuffer || angle.getCurrentSurface(EGL_READ)==w.pbuffer) {
+        EGLSurface draw=angle.getCurrentSurface(EGL_DRAW),read=angle.getCurrentSurface(EGL_READ);
+        if(draw==w.pbuffer)draw=replacement;
+        if(read==w.pbuffer)read=replacement;
+        if(!angle.makeCurrent(w.display,draw,read,angle.getCurrentContext())){angle.destroySurface(w.display,replacement);return;}
+    }
+    angle.destroySurface(w.display,w.pbuffer);
+    w.pbuffer=replacement;w.width=width;w.height=height;
+    line("ANDRODOS_APP_GL_RESIZE=%d size=%dx%d",w.id,width,height);
+}
+EGLBoolean swap(WindowSurface& w) {
+    if(angle.getCurrentSurface(EGL_DRAW)!=w.pbuffer){set_error(EGL_BAD_SURFACE);return EGL_FALSE;}
+    read_frame(w);
+    // Pacing: one frame per refresh (16.6 ms), as the queue paces a producer.
+    constexpr int64_t kInterval=16666667;
+    const int64_t now=now_ns();
+    if(w.last_post_ns && now-w.last_post_ns<kInterval)Sleep(static_cast<DWORD>((kInterval-(now-w.last_post_ns))/1000000));
+    const int posted=post_frame(w.window->queue(),w.bgra.data(),w.width,w.height);
+    w.last_post_ns=now_ns();
+    const uint64_t swaps=++w.swaps;
+    if(swaps==1 || swaps%100==0)line("ANDRODOS_APP_GL_SWAP=%d frame=%llu size=%dx%d posted=%d",w.id,static_cast<unsigned long long>(swaps),w.width,w.height,posted);
+    if(!posted) {
+        int width=0,height=0;
+        if(!w.window->queue_size(&width,&height)){set_error(EGL_BAD_NATIVE_WINDOW);return EGL_FALSE;}  // the window is gone
+    }
+    sync_size(w);
+    set_error(EGL_SUCCESS);return EGL_TRUE;
+}
+
+// ------------------------------------------------- this layer's EGL ---
+std::string filtered_extensions(const char* list) {
+    // Window surfaces are pbuffers read back at the swap: the extensions that
+    // reach into a window's buffers (partial update, buffer age, sub-buffer
+    // posts, D3D share handles) are not offered; swap with damage is (the
+    // damage is a hint: the whole frame is queued).
+    static const char* const kHidden[]={"EGL_KHR_partial_update","EGL_EXT_buffer_age","EGL_NV_post_sub_buffer","EGL_ANGLE_query_surface_pointer",
+        "EGL_ANGLE_surface_d3d_texture_2d_share_handle","EGL_ANGLE_d3d_share_handle_client_buffer","EGL_ANGLE_window_fixed_size",
+        "EGL_ANGLE_direct_composition","EGL_ANGLE_windows_ui_composition","EGL_KHR_mutable_render_buffer","EGL_ANDROID_front_buffer_auto_refresh"};
+    std::string out;const char* p=list?list:"";
+    while(*p) {
+        while(*p==' ')++p;
+        const char* end=p;while(*end && *end!=' ')++end;
+        const std::string name(p,end);p=end;
+        if(name.empty())continue;
+        bool hidden=false;for(const char* h:kHidden)hidden|=name==h;
+        if(!hidden){if(!out.empty())out+=' ';out+=name;}
+    }
+    for(const char* extra:{"EGL_ANDROID_presentation_time","EGL_KHR_swap_buffers_with_damage","EGL_EXT_swap_buffers_with_damage"})
+        if((" "+out+" ").find(std::string(" ")+extra+" ")==std::string::npos){if(!out.empty())out+=' ';out+=extra;}
+    return out;
+}
+EGLint EGLAPIENTRY app_eglGetError(void) {
+    if(own_error_set){own_error_set=false;const EGLint error=own_error;own_error=EGL_SUCCESS;if(angle.loaded)angle.getError();return error;}
+    return angle.loaded?angle.getError():EGL_NOT_INITIALIZED;
+}
+EGLDisplay EGLAPIENTRY app_eglGetDisplay(EGLNativeDisplayType id) {
+    if(id!=EGL_DEFAULT_DISPLAY){set_error(EGL_BAD_PARAMETER);return EGL_NO_DISPLAY;}
+    EGLDisplay display=default_display();
+    set_error(display==EGL_NO_DISPLAY?EGL_NOT_INITIALIZED:EGL_SUCCESS);return display;
+}
+constexpr EGLenum kPlatformAndroid=0x3141;  // EGL_PLATFORM_ANDROID_KHR
+EGLDisplay EGLAPIENTRY app_eglGetPlatformDisplay(EGLenum platform,void* native,const EGLAttrib* attributes) {
+    if(platform==kPlatformAndroid && native==EGL_DEFAULT_DISPLAY && (!attributes || attributes[0]==EGL_NONE))return app_eglGetDisplay(EGL_DEFAULT_DISPLAY);
+    set_error(platform==kPlatformAndroid?EGL_BAD_ATTRIBUTE:EGL_BAD_PARAMETER);return EGL_NO_DISPLAY;
+}
+EGLDisplay EGLAPIENTRY app_eglGetPlatformDisplayEXT(EGLenum platform,void* native,const EGLint* attributes) {
+    if(platform==kPlatformAndroid && native==EGL_DEFAULT_DISPLAY && (!attributes || attributes[0]==EGL_NONE))return app_eglGetDisplay(EGL_DEFAULT_DISPLAY);
+    set_error(platform==kPlatformAndroid?EGL_BAD_ATTRIBUTE:EGL_BAD_PARAMETER);return EGL_NO_DISPLAY;
+}
+EGLBoolean EGLAPIENTRY app_eglInitialize(EGLDisplay dpy,EGLint* major,EGLint* minor) {
+    const EGLBoolean result=angle.initialize(dpy,major,minor);
+    if(result && dpy==app_display){std::lock_guard<std::mutex> hold(display_lock);++initialized;}
+    return result;
+}
+EGLBoolean EGLAPIENTRY app_eglTerminate(EGLDisplay dpy) {
+    if(dpy!=app_display)return angle.terminate(dpy);
+    {
+        std::lock_guard<std::mutex> hold(display_lock);
+        if(initialized>1){--initialized;set_error(EGL_SUCCESS);return EGL_TRUE;}  // others still use it (Android's count)
+        initialized=0;
+    }
+    // The last terminate: the display's window surfaces go with it.
+    std::vector<WindowSurface*> owned;
+    {std::lock_guard<std::mutex> hold(surfaces_lock);for(auto* w:surfaces)if(w->display==dpy)owned.push_back(w);}
+    for(auto* w:owned)destroy_window_surface(w,true);
+    return angle.terminate(dpy);
+}
+const char* EGLAPIENTRY app_eglQueryString(EGLDisplay dpy,EGLint name) {
+    const char* value=angle.queryString(dpy,name);
+    if(name!=EGL_EXTENSIONS || dpy==EGL_NO_DISPLAY || !value)return value;
+    static std::mutex lock;static std::unordered_map<std::string,std::string> lists;
+    std::lock_guard<std::mutex> hold(lock);
+    auto& out=lists[value];if(out.empty())out=filtered_extensions(value);
+    return out.c_str();
+}
+// EGL_RECORDABLE_ANDROID and EGL_FRAMEBUFFER_TARGET_ANDROID ask for configs a
+// video encoder or the composer can take; frames here are read back, which
+// any config allows: the attributes are dropped from the request and every
+// config answers EGL_TRUE for them.
+constexpr EGLint kRecordable=0x3142,kFramebufferTarget=0x3147;
+EGLBoolean EGLAPIENTRY app_eglChooseConfig(EGLDisplay dpy,const EGLint* attrib_list,EGLConfig* configs,EGLint size,EGLint* count) {
+    std::vector<EGLint> attributes;bool surface_type=false;
+    for(const EGLint* p=attrib_list;p && *p!=EGL_NONE;p+=2) {
+        if(p[0]==kRecordable || p[0]==kFramebufferTarget)continue;
+        // Window surfaces are pbuffers: a config for windows must make them.
+        EGLint value=p[1];
+        if(p[0]==EGL_SURFACE_TYPE){surface_type=true;if(value!=EGL_DONT_CARE && (value&EGL_WINDOW_BIT))value|=EGL_PBUFFER_BIT;}
+        attributes.push_back(p[0]);attributes.push_back(value);
+    }
+    if(!surface_type){attributes.push_back(EGL_SURFACE_TYPE);attributes.push_back(EGL_WINDOW_BIT|EGL_PBUFFER_BIT);}
+    attributes.push_back(EGL_NONE);
+    return angle.chooseConfig(dpy,attributes.data(),configs,size,count);
+}
+EGLBoolean EGLAPIENTRY app_eglGetConfigAttrib(EGLDisplay dpy,EGLConfig config,EGLint attribute,EGLint* value) {
+    if(attribute==kRecordable || attribute==kFramebufferTarget) {
+        EGLint id=0;if(!angle.getConfigAttrib(dpy,config,EGL_CONFIG_ID,&id))return EGL_FALSE;
+        if(value)*value=EGL_TRUE;set_error(EGL_SUCCESS);return EGL_TRUE;
+    }
+    if(attribute==EGL_NATIVE_VISUAL_ID) {
+        // The window format the config draws (Android's EGL answers the
+        // ANativeWindow format to give setBuffersGeometry).
+        EGLint alpha=0,red=0;
+        if(!angle.getConfigAttrib(dpy,config,EGL_ALPHA_SIZE,&alpha) || !angle.getConfigAttrib(dpy,config,EGL_RED_SIZE,&red))return EGL_FALSE;
+        if(value)*value=red==5?WINDOW_FORMAT_RGB_565:alpha?WINDOW_FORMAT_RGBA_8888:WINDOW_FORMAT_RGBX_8888;
+        set_error(EGL_SUCCESS);return EGL_TRUE;
+    }
+    return angle.getConfigAttrib(dpy,config,attribute,value);
+}
+EGLSurface EGLAPIENTRY app_eglCreateWindowSurface(EGLDisplay dpy,EGLConfig config,EGLNativeWindowType win,const EGLint*) {
+    return create_window_surface(dpy,config,reinterpret_cast<void*>(win));
+}
+EGLSurface EGLAPIENTRY app_eglCreatePlatformWindowSurface(EGLDisplay dpy,EGLConfig config,void* win,const EGLAttrib*) {
+    return create_window_surface(dpy,config,win);
+}
+EGLSurface EGLAPIENTRY app_eglCreatePlatformWindowSurfaceEXT(EGLDisplay dpy,EGLConfig config,void* win,const EGLint*) {
+    return create_window_surface(dpy,config,win);
+}
+// No native pixmaps on Android's EGL either (eglCreatePixmapSurface fails).
+EGLSurface EGLAPIENTRY app_eglCreatePixmapSurface(EGLDisplay,EGLConfig,EGLNativePixmapType,const EGLint*){set_error(EGL_BAD_NATIVE_PIXMAP);return EGL_NO_SURFACE;}
+EGLSurface EGLAPIENTRY app_eglCreatePlatformPixmapSurface(EGLDisplay,EGLConfig,void*,const EGLAttrib*){set_error(EGL_BAD_NATIVE_PIXMAP);return EGL_NO_SURFACE;}
+EGLSurface EGLAPIENTRY app_eglCreatePlatformPixmapSurfaceEXT(EGLDisplay,EGLConfig,void*,const EGLint*){set_error(EGL_BAD_NATIVE_PIXMAP);return EGL_NO_SURFACE;}
+EGLBoolean EGLAPIENTRY app_eglCopyBuffers(EGLDisplay,EGLSurface,EGLNativePixmapType){set_error(EGL_BAD_NATIVE_PIXMAP);return EGL_FALSE;}
+EGLBoolean EGLAPIENTRY app_eglDestroySurface(EGLDisplay dpy,EGLSurface surface) {
+    if(auto* w=window_surface(surface)) {
+        const EGLBoolean result=angle.destroySurface(dpy,w->pbuffer);
+        destroy_window_surface(w,false);return result;
+    }
+    return angle.destroySurface(dpy,surface);
+}
+EGLBoolean EGLAPIENTRY app_eglMakeCurrent(EGLDisplay dpy,EGLSurface draw,EGLSurface read,EGLContext context) {
+    return angle.makeCurrent(dpy,angle_surface(draw),angle_surface(read),context);
+}
+EGLSurface EGLAPIENTRY app_eglGetCurrentSurface(EGLint which) {
+    EGLSurface surface=angle.getCurrentSurface(which);
+    if(auto* w=surface!=EGL_NO_SURFACE?surface_of_pbuffer(surface):nullptr)return w;
+    return surface;
+}
+EGLBoolean EGLAPIENTRY app_eglQuerySurface(EGLDisplay dpy,EGLSurface surface,EGLint attribute,EGLint* value) {
+    if(auto* w=window_surface(surface)) {
+        if(attribute==EGL_WIDTH || attribute==EGL_HEIGHT)sync_size(*w);  // a resized window's size before the next frame
+        return angle.querySurface(dpy,w->pbuffer,attribute,value);
+    }
+    return angle.querySurface(dpy,surface,attribute,value);
+}
+EGLBoolean EGLAPIENTRY app_eglSurfaceAttrib(EGLDisplay dpy,EGLSurface surface,EGLint attribute,EGLint value) {
+    // A window surface keeps its contents between frames (one pbuffer), which
+    // meets both swap behaviours.
+    if(window_surface(surface) && attribute==EGL_SWAP_BEHAVIOR && (value==EGL_BUFFER_PRESERVED || value==EGL_BUFFER_DESTROYED)){set_error(EGL_SUCCESS);return EGL_TRUE;}
+    return angle.surfaceAttrib(dpy,angle_surface(surface),attribute,value);
+}
+EGLBoolean EGLAPIENTRY app_eglBindTexImage(EGLDisplay dpy,EGLSurface surface,EGLint buffer){return angle.bindTexImage(dpy,angle_surface(surface),buffer);}
+EGLBoolean EGLAPIENTRY app_eglReleaseTexImage(EGLDisplay dpy,EGLSurface surface,EGLint buffer){return angle.releaseTexImage(dpy,angle_surface(surface),buffer);}
+EGLBoolean EGLAPIENTRY app_eglSwapBuffers(EGLDisplay dpy,EGLSurface surface) {
+    if(auto* w=window_surface(surface))return swap(*w);
+    return angle.swapBuffers(dpy,surface);
+}
+EGLBoolean EGLAPIENTRY app_eglSwapBuffersWithDamage(EGLDisplay dpy,EGLSurface surface,const EGLint*,EGLint) {
+    return app_eglSwapBuffers(dpy,surface);  // the whole frame is queued; the damage is a hint
+}
+// EGL_ANDROID_presentation_time: frames are queued as they are swapped.
+EGLBoolean EGLAPIENTRY app_eglPresentationTimeANDROID(EGLDisplay,EGLSurface surface,EGLnsecsANDROID) {
+    if(!window_surface(surface)){set_error(EGL_BAD_SURFACE);return EGL_FALSE;}
+    set_error(EGL_SUCCESS);return EGL_TRUE;
+}
+EGLBoolean EGLAPIENTRY app_eglSwapInterval(EGLDisplay dpy,EGLint interval){return angle.swapInterval(dpy,interval);}
+
+void install_overrides() {
+#define OVERRIDE(name,function) (androdos_app_gl.name=&function,available[k_##name]=true)
+    // Without ANGLE every display request fails (EGL_NOT_INITIALIZED) and
+    // eglGetError says so; the rest stays the loud stub.
+    OVERRIDE(eglGetError,app_eglGetError);
+    OVERRIDE(eglGetDisplay,app_eglGetDisplay);OVERRIDE(eglGetPlatformDisplay,app_eglGetPlatformDisplay);OVERRIDE(eglGetPlatformDisplayEXT,app_eglGetPlatformDisplayEXT);
+    if(!angle.loaded)return;
+    OVERRIDE(eglInitialize,app_eglInitialize);OVERRIDE(eglTerminate,app_eglTerminate);OVERRIDE(eglQueryString,app_eglQueryString);
+    OVERRIDE(eglChooseConfig,app_eglChooseConfig);OVERRIDE(eglGetConfigAttrib,app_eglGetConfigAttrib);
+    OVERRIDE(eglCreateWindowSurface,app_eglCreateWindowSurface);OVERRIDE(eglCreatePlatformWindowSurface,app_eglCreatePlatformWindowSurface);
+    OVERRIDE(eglCreatePlatformWindowSurfaceEXT,app_eglCreatePlatformWindowSurfaceEXT);
+    OVERRIDE(eglCreatePixmapSurface,app_eglCreatePixmapSurface);OVERRIDE(eglCreatePlatformPixmapSurface,app_eglCreatePlatformPixmapSurface);
+    OVERRIDE(eglCreatePlatformPixmapSurfaceEXT,app_eglCreatePlatformPixmapSurfaceEXT);OVERRIDE(eglCopyBuffers,app_eglCopyBuffers);
+    OVERRIDE(eglDestroySurface,app_eglDestroySurface);OVERRIDE(eglMakeCurrent,app_eglMakeCurrent);OVERRIDE(eglGetCurrentSurface,app_eglGetCurrentSurface);
+    OVERRIDE(eglQuerySurface,app_eglQuerySurface);OVERRIDE(eglSurfaceAttrib,app_eglSurfaceAttrib);
+    OVERRIDE(eglBindTexImage,app_eglBindTexImage);OVERRIDE(eglReleaseTexImage,app_eglReleaseTexImage);
+    OVERRIDE(eglSwapBuffers,app_eglSwapBuffers);OVERRIDE(eglSwapBuffersWithDamageKHR,app_eglSwapBuffersWithDamage);
+    OVERRIDE(eglSwapBuffersWithDamageEXT,app_eglSwapBuffersWithDamage);OVERRIDE(eglPresentationTimeANDROID,app_eglPresentationTimeANDROID);
+    OVERRIDE(eglSwapInterval,app_eglSwapInterval);
+#undef OVERRIDE
+}
+
+// ------------------------------------------- System V callbacks of apps ---
+// Functions that take a callback get the app's System V function through a
+// trampoline in the Windows convention ANGLE calls.
+using SysvDebug=void (SYSV*)(GLenum,GLenum,GLuint,GLenum,GLsizei,const GLchar*,const void*);
+struct DebugCallback{SysvDebug callback;const void* user;};
+void GL_APIENTRY debug_trampoline(GLenum source,GLenum type,GLuint id,GLenum severity,GLsizei length,const GLchar* message,const void* user) {
+    const auto* c=static_cast<const DebugCallback*>(user);if(c && c->callback)c->callback(source,type,id,severity,length,message,c->user);
+}
+DebugCallback* keep_callback(SysvDebug callback,const void* user) {
+    static std::mutex lock;static std::vector<DebugCallback*> kept;  // live as long as a context may call them
+    if(!callback)return nullptr;
+    std::lock_guard<std::mutex> hold(lock);kept.push_back(new DebugCallback{callback,user});return kept.back();
+}
+SYSV void sysv_glDebugMessageCallback(SysvDebug callback,const void* user) {
+    DebugCallback* c=keep_callback(callback,user);
+    androdos_app_gl.glDebugMessageCallback(c?debug_trampoline:nullptr,c);
+}
+SYSV void sysv_glDebugMessageCallbackKHR(SysvDebug callback,const void* user) {
+    DebugCallback* c=keep_callback(callback,user);
+    androdos_app_gl.glDebugMessageCallbackKHR(c?debug_trampoline:nullptr,c);
+}
+// EGL_KHR_debug and the blob cache take System V callbacks ANGLE cannot
+// call; neither is offered to apps' ELF code (eglGetProcAddress answers null),
+// and a library that imports them gets the answer of an EGL without them.
+SYSV EGLint sysv_eglDebugMessageControlKHR(void*,const EGLAttrib*) {
+    static std::atomic<bool> logged{false};
+    if(!logged.exchange(true))line("ANDRODOS_APP_GL eglDebugMessageControlKHR=not-offered");
+    return EGL_BAD_ATTRIBUTE;
+}
+SYSV void sysv_eglSetBlobCacheFuncsANDROID(EGLDisplay,void*,void*) {
+    static std::atomic<bool> logged{false};
+    if(!logged.exchange(true))line("ANDRODOS_APP_GL eglSetBlobCacheFuncsANDROID=not-offered");
+}
+void* sysv_symbol(const char* name);
+SYSV void* sysv_eglGetProcAddress(const char* name) {
+    load();
+    const size_t index=index_of(name);
+    if(index==k_eglDebugMessageControlKHR || index==k_eglSetBlobCacheFuncsANDROID)return nullptr;
+    if(index>=kCount || !available[index])return nullptr;
+    return sysv_symbol(name);
+}
+void* sysv_symbol(const char* name) {
+    const size_t index=index_of(name);
+    if(index>=kCount)return nullptr;
+    switch(index) {
+    case k_eglGetProcAddress:return reinterpret_cast<void*>(&sysv_eglGetProcAddress);
+    case k_glDebugMessageCallback:return reinterpret_cast<void*>(&sysv_glDebugMessageCallback);
+    case k_glDebugMessageCallbackKHR:return reinterpret_cast<void*>(&sysv_glDebugMessageCallbackKHR);
+    case k_eglDebugMessageControlKHR:return reinterpret_cast<void*>(&sysv_eglDebugMessageControlKHR);
+    case k_eglSetBlobCacheFuncsANDROID:return reinterpret_cast<void*>(&sysv_eglSetBlobCacheFuncsANDROID);
+    default:return kSysv[index];
+    }
+}
+
+// ------------------------------------------------- NDK window functions ---
+ANativeWindow* ndk_from_surface(JNIEnv* env,jobject surface){return window_from_surface(env,surface);}
+void ndk_acquire(ANativeWindow* window){if(auto* w=app_window(window))w->incStrong(nullptr);}
+void ndk_release(ANativeWindow* window){if(auto* w=app_window(window))w->decStrong(nullptr);}
+int32_t ndk_width(ANativeWindow* window){auto* w=app_window(window);int width=0,height=0;return w && w->buffer_size(&width,&height)?width:-EINVAL;}
+int32_t ndk_height(ANativeWindow* window){auto* w=app_window(window);int width=0,height=0;return w && w->buffer_size(&width,&height)?height:-EINVAL;}
+int32_t ndk_format(ANativeWindow* window){auto* w=app_window(window);return w?w->format():-EINVAL;}
+int32_t ndk_geometry(ANativeWindow* window,int32_t width,int32_t height,int32_t format){auto* w=app_window(window);return w?w->set_geometry(width,height,format):-EINVAL;}
+int32_t ndk_lock(ANativeWindow* window,ANativeWindow_Buffer* out,ARect* dirty){auto* w=app_window(window);return w?w->lock(out,dirty):-EINVAL;}
+int32_t ndk_unlock_post(ANativeWindow* window){auto* w=app_window(window);return w?w->unlock_and_post():-EINVAL;}
+const AndroDosNdkWindows kNdkWindows{sizeof(AndroDosNdkWindows),ndk_from_surface,ndk_acquire,ndk_release,ndk_width,ndk_height,ndk_format,
+    ndk_geometry,ndk_lock,ndk_unlock_post};
+}  // namespace
+
+// The JNI's windows (EGL14, EGL15, EGLImpl: eglCreateWindowSurface of a Surface).
+namespace android {
+sp<ANativeWindow> android_view_Surface_getNativeWindow(JNIEnv* env,jobject surface) {
+    AppWindow* window=window_from_surface(env,surface);
+    sp<ANativeWindow> held(window);
+    if(window)window->decStrong(nullptr);  // the sp holds it now
+    return held;
+}
+inline namespace androdos_app_gl_standin {
+sp<IGraphicBufferProducer> SurfaceTexture_getProducer(JNIEnv*,jobject) {
+    static std::atomic<bool> logged{false};
+    if(!logged.exchange(true))line("ANDRODOS_APP_GL surface-texture=unsupported (a TextureView's SurfaceTexture has no compositor queue)");
+    return nullptr;
+}
+}
+// EGLImpl.getInitCount: the display's initialize count (Android's egl_display_t).
+EGLint egl_get_init_count(EGLDisplay dpy) {
+    std::lock_guard<std::mutex> hold(display_lock);
+    return dpy!=EGL_NO_DISPLAY && dpy==app_display?initialized:0;
+}
+}
+
+extern "C" __declspec(dllexport) const AndroDosNdkWindows* AndroDosNdkWindowFunctions(){return &kNdkWindows;}
+extern "C" __declspec(dllexport) void* AndroDosAppGlSysvSymbol(const char* name){return sysv_symbol(name);}
+extern "C" __declspec(dllexport) int AndroDosAppGlAvailable(){return 1;}
+
+// The original GL JNI's natives (resource_runtime.cpp, with the module's other JNI).
+bool AndroDosRegisterAppGl(JNIEnv* env) {
+    if(env->GetJavaVM(&java_vm)!=JNI_OK || !java_vm)return false;
+    using Register=int (*)(JNIEnv*);
+    static const struct {const char* name;Register function;} kRegistrations[]={
+        {"EGL14",register_android_opengl_jni_EGL14},{"EGL15",register_android_opengl_jni_EGL15},{"EGLExt",register_android_opengl_jni_EGLExt},
+        {"GLES10",register_android_opengl_jni_GLES10},{"GLES10Ext",register_android_opengl_jni_GLES10Ext},{"GLES11",register_android_opengl_jni_GLES11},
+        {"GLES11Ext",register_android_opengl_jni_GLES11Ext},{"GLES20",register_android_opengl_jni_GLES20},{"GLES30",register_android_opengl_jni_GLES30},
+        {"GLES31",register_android_opengl_jni_GLES31},{"GLES31Ext",register_android_opengl_jni_GLES31Ext},{"GLES32",register_android_opengl_jni_GLES32},
+        {"EGLImpl",register_com_google_android_gles_jni_EGLImpl},{"GLImpl",register_com_google_android_gles_jni_GLImpl}};
+    for(const auto& r:kRegistrations) {
+        if(r.function(env)<0 || env->ExceptionCheck()) {
+            if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();}
+            line("ANDRODOS_APP_GL_REGISTER=failed %s",r.name);return false;
+        }
+    }
+    return true;
+}

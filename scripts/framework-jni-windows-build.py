@@ -13,6 +13,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for n in ['resources','sources','core-build','core-link','java-native','output']:p.add_argument('--'+n,required=True)
     for n in ['skia','fonts','codecs','graphics-sources','hwui','minikin','hostgraphics','sqlite','skia_gpu','media','media_codec']:p.add_argument('--'+n.replace('_','-'))
+    p.add_argument('--app-gl',help='framework-native-sources.py --profile appgl output: the original GL JNI over the app GL layer (EGL and OpenGL ES for apps)')
     p.add_argument('--system-fonts',action='store_true')
     p.add_argument('--java-fonts',action='store_true')
     p.add_argument('--java-images',action='store_true')
@@ -211,6 +212,37 @@ def main():
             for row in changes:row['compiled_sha256']=sha(media_jni/row['file'])
             report['patches'].append({'patch_sha256':sha(patch),'files':changes});report['media_requested']=True
             report['media_source_report_sha256']=sha(media/'report.json')
+        app_gl=None
+        require(not a.app_gl or (hwui_gpu and a.skia_gpu),'The app GL layer requires the HWUI GPU profile (ANGLE and its selection)')
+        if a.app_gl:
+            # EGL and OpenGL ES for apps (art/windows/NDK-HOST.md, "EGL and OpenGL ES
+            # for apps"): the original GL JNI of libandroid_runtime (android.opengl,
+            # com.google.android.gles_jni) over the app GL layer (app_gl.cpp), whose
+            # table has a slot for every function of the original EGL and GLES
+            # headers (scripts/app-gl-names.py).
+            app_gl=Path(a.app_gl).resolve();g=read(app_gl/'report.json')
+            require(g['verified'] and g['lock_sha256']==sha(ROOT/'art/framework/app-gl-inputs.lock.json'),'Changed original GL JNI sources')
+            for row in read(app_gl/'source-manifest.json'):
+                file=app_gl/row['file'];require(file.is_file() and not file.is_symlink() and sha(file)==row['sha256'],'Changed original GL JNI input')
+            app_gl_jni=out/'app-gl-jni';app_gl_jni.mkdir()
+            for row in read(app_gl/'source-manifest.json'):shutil.copyfile(app_gl/row['file'],app_gl_jni/Path(row['file']).name)
+            patch=ROOT/'art/framework/windows-app-gl-jni.patch';members=re.findall(r'^--- a/(.+)$',patch.read_text(),re.M)
+            gl_units=['android_opengl_EGL14.cpp','android_opengl_EGL15.cpp','android_opengl_EGLExt.cpp','android_opengl_GLES10.cpp','android_opengl_GLES10Ext.cpp',
+                      'android_opengl_GLES11.cpp','android_opengl_GLES11Ext.cpp','android_opengl_GLES20.cpp','android_opengl_GLES30.cpp','android_opengl_GLES31.cpp',
+                      'android_opengl_GLES31Ext.cpp','android_opengl_GLES32.cpp','com_google_android_gles_jni_EGLImpl.cpp','com_google_android_gles_jni_GLImpl.cpp']
+            require(members==gl_units and sorted(p.name for p in app_gl_jni.iterdir())==sorted(gl_units),'Unexpected GL JNI patch members')
+            changes=[{'file':name,'original_sha256':sha(app_gl_jni/name)} for name in members]
+            for mode in [['--dry-run'],[]]:
+                proc=subprocess.run(['patch','--batch','--fuzz=0','-p1',*mode,'-i',str(patch)],cwd=app_gl_jni,capture_output=True,text=True,check=True);(out/('app-gl-patch-check.log' if mode else 'app-gl-patch.log')).write_text(proc.stdout+proc.stderr)
+            for row in changes:row['compiled_sha256']=sha(app_gl_jni/row['file'])
+            report['patches'].append({'patch_sha256':sha(patch),'files':changes})
+            # The slots: every function the original headers HWUI's profile compiles against declare.
+            opengl=[Path(hwui_flags[i+1]) for i,f in enumerate(hwui_flags) if f=='-I' and hwui_flags[i+1].endswith('frameworks/native/opengl/include')]
+            require(len(opengl)==1 and (opengl[0]/'EGL/egl.h').is_file(),'The HWUI profile has no original EGL and GLES headers')
+            spec=importlib.util.spec_from_file_location('app_gl_names',ROOT/'scripts/app-gl-names.py');names=importlib.util.module_from_spec(spec);spec.loader.exec_module(names)
+            generated=out/'app-gl-generated';found=names.generate(opengl[0],generated)
+            report['app_gl']={'source_report_sha256':sha(app_gl/'report.json'),'functions':len(found),'egl':sum(n.startswith('egl') for n in found),
+                              'gles':sum(n.startswith('gl') for n in found),'names_sha256':sha(generated/'app_gl_names.inc')}
         media_codec=None
         require(not a.media_codec or a.media,'The media codec host requires the audio host (AudioTrack and the audio server)')
         if a.media_codec:
@@ -305,6 +337,15 @@ def main():
                 entries.append(('windows/'+name,ROOT/'art/framework/windows'/name))
                 entry_flags['windows/'+name]=flags+['-UNOGDI','-UNOUSER']
             report['hwui_gpu_requested']=True
+        if app_gl:
+            # Stand-in headers (art/framework/windows/appgl) and the generated slots come first.
+            gl_dirs=['-I',str(ROOT/'art/framework/windows/appgl'),'-I',str(generated)]
+            for name in gl_units:
+                entries.append(('appgl-jni/'+name,app_gl_jni/name))
+                entry_flags['appgl-jni/'+name]=flags[:3]+gl_dirs+flags[3:]+['-include',str(ROOT/'art/framework/windows/app_gl_rename.h')]
+            entries.append(('windows/app_gl.cpp',ROOT/'art/framework/windows/app_gl.cpp'))
+            entry_flags['windows/app_gl.cpp']=flags[:3]+gl_dirs+flags[3:]+['-UNOGDI','-UNOUSER']
+            entry_flags['windows/resource_runtime.cpp']=flags+['-DANDRODOS_APP_GL']
         if a.skia_gpu:
             for name in ['gpu_select.cpp','gpu_check.cpp','gpu_present.cpp']:
                 entries.append(('windows/'+name,ROOT/'art/framework/windows'/name))
@@ -402,6 +443,8 @@ def main():
                 require(entry in headers,'The resource provider does not export '+entry)
                 require(entry.encode() in stub.read_bytes(),'lib'+library+'.so does not name '+entry)
                 report[key]={'file':'runtime/'+stub.name,'sha256':sha(stub),'exports':names,'entry':entry}
+        if app_gl:
+            for entry in ['AndroDosAppGlSysvSymbol','AndroDosNdkWindowFunctions','AndroDosAppGlAvailable']:require(entry in headers,'The resource provider does not export '+entry)
         report.update(linked=True,resources_report_sha256=sha(resources/'report.json'),core_link_report_sha256=sha(core/'report.json'),java_native_report_sha256=sha(native/'report.json'),imports=imports,output={'file':'runtime/'+dll.name,'bytes':dll.stat().st_size,'sha256':sha(dll)})
     except BaseException as e:report['error']=str(e);raise
     finally:save()
