@@ -23,3 +23,13 @@ struct AndroDosNdkAssets {
     int64_t (*remaining64)(void*);
     int (*is_allocated)(void*);
 };
+// libjnigraphics.so's AndroidBitmap_getInfo, _lockPixels and _unlockPixels
+// (ndk_assets.cpp; only in a build with the Java Canvas profile). The info
+// layout is the NDK's AndroidBitmapInfo.
+struct AndroDosBitmapInfo {uint32_t width,height,stride;int32_t format;uint32_t flags;};
+struct AndroDosNdkBitmaps {
+    size_t size;
+    int (*get_info)(JNIEnv*, jobject, AndroDosBitmapInfo*);
+    int (*lock_pixels)(JNIEnv*, jobject, void**);
+    int (*unlock_pixels)(JNIEnv*, jobject);
+};

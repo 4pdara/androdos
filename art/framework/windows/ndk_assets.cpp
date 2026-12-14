@@ -34,3 +34,65 @@ extern "C" __declspec(dllexport) const AndroDosNdkAssets* AndroDosNdkAssetFuncti
     };
     return &functions;
 }
+
+#if defined(ANDRODOS_JAVA_CANVAS)
+// libjnigraphics.so (frameworks/base native/graphics/jni/bitmap.cpp over hwui's
+// apex/android_bitmap.cpp on a device): AndroidBitmap_getInfo, _lockPixels and
+// _unlockPixels with the same rules, over the original Bitmap JNI's
+// GraphicsJNI (the app's Bitmap object to its hwui Bitmap). A locked bitmap
+// keeps a reference until it is unlocked; unlocking notifies the pixel change
+// of a mutable bitmap; a hardware bitmap has no pixels to lock.
+#include "GraphicsJNI.h"
+#include <hwui/Bitmap.h>
+namespace {
+constexpr int kBitmapSuccess=0,kBitmapBadParameter=-1,kBitmapJniException=-2,kBitmapAllocationFailed=-3;
+int32_t bitmap_format(const SkImageInfo& info) {
+    switch(info.colorType()) {
+    case kN32_SkColorType:return 1;            // ANDROID_BITMAP_FORMAT_RGBA_8888
+    case kRGB_565_SkColorType:return 4;        // RGB_565
+    case kARGB_4444_SkColorType:return 7;      // RGBA_4444
+    case kAlpha_8_SkColorType:return 8;        // A_8
+    case kRGBA_F16_SkColorType:return 9;       // RGBA_F16
+    case kRGBA_1010102_SkColorType:return 10;  // RGBA_1010102
+    default:return 0;                          // NONE
+    }
+}
+uint32_t bitmap_flags(const SkImageInfo& info,bool hardware) {
+    uint32_t flags=info.alphaType()==kOpaque_SkAlphaType?1u:info.alphaType()==kUnpremul_SkAlphaType?2u:0u;
+    if(hardware)flags|=1u<<31;  // ANDROID_BITMAP_FLAGS_IS_HARDWARE
+    return flags;
+}
+int bitmap_get_info(JNIEnv* env,jobject object,AndroDosBitmapInfo* info) {
+    if(!env || !object)return kBitmapBadParameter;
+    if(info) {
+        uint32_t row_bytes=0;bool hardware=false;
+        const SkImageInfo image=GraphicsJNI::getBitmapInfo(env,object,&row_bytes,&hardware);
+        info->width=static_cast<uint32_t>(image.width());info->height=static_cast<uint32_t>(image.height());info->stride=row_bytes;
+        info->format=bitmap_format(image);info->flags=bitmap_flags(image,hardware);
+    }
+    return kBitmapSuccess;
+}
+int bitmap_lock_pixels(JNIEnv* env,jobject object,void** address) {
+    if(!env || !object)return kBitmapBadParameter;
+    android::Bitmap* bitmap=GraphicsJNI::getNativeBitmap(env,object);
+    if(!bitmap)return kBitmapJniException;
+    void* pixels=bitmap->isHardware()?nullptr:bitmap->pixels();
+    if(!pixels)return kBitmapAllocationFailed;
+    SkSafeRef(bitmap);  // held until unlockPixels
+    if(address)*address=pixels;
+    return kBitmapSuccess;
+}
+int bitmap_unlock_pixels(JNIEnv* env,jobject object) {
+    if(!env || !object)return kBitmapBadParameter;
+    android::Bitmap* bitmap=GraphicsJNI::getNativeBitmap(env,object);
+    if(!bitmap)return kBitmapJniException;
+    if(!bitmap->isImmutable())bitmap->notifyPixelsChanged();
+    SkSafeUnref(bitmap);  // the reference lockPixels took
+    return kBitmapSuccess;
+}
+}
+extern "C" __declspec(dllexport) const AndroDosNdkBitmaps* AndroDosNdkBitmapFunctions() {
+    static const AndroDosNdkBitmaps functions{sizeof(AndroDosNdkBitmaps),&bitmap_get_info,&bitmap_lock_pixels,&bitmap_unlock_pixels};
+    return &functions;
+}
+#endif

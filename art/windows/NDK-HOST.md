@@ -1010,6 +1010,18 @@ function called: <name>`), as for any import without an implementation.
 | `AAssetManager_fromJava`, `AAssetManager_open`, `AAssetManager_openDir`, `AAssetDir_getNextFileName`, `AAssetDir_rewind`, `AAssetDir_close`, `AAsset_read`, `AAsset_seek`, `AAsset_seek64`, `AAsset_close`, `AAsset_getBuffer`, `AAsset_getLength`, `AAsset_getLength64`, `AAsset_getRemainingLength`, `AAsset_getRemainingLength64`, `AAsset_isAllocated` | The original `native/android/asset_manager.cpp` (frameworks/base 99b01a65, pinned in `art/framework/native-inputs.lock.json`), compiled into the resource module beside the original AssetManager JNI and androidfw it uses; `art/framework/windows/ndk_assets.cpp` hands its functions to the forwarders in `app_native.cpp` (the app's System V JNIEnv is replaced by the real one for `AAssetManager_fromJava`; offsets and lengths are the 64-bit variants, as Android x86_64's `off_t`) |
 | `ALooper_forThread` | NULL, as for a thread without a Looper: no AndroDos thread has a native Looper (the Java MessageQueue waits on Windows events, `framework_queue.cpp`); logged once as `ANDRODOS_APP_NATIVE libandroid ALooper_forThread=null` |
 
+`libjnigraphics.so` is provided the same way (Librera's `libdjvu.so`,
+`libtiff.so`, `libpdfiumandroid.so` and `libmupdf.so` link it; run 49233299806):
+`AndroidBitmap_getInfo`, `AndroidBitmap_lockPixels` and
+`AndroidBitmap_unlockPixels`, with the rules of the original
+`native/graphics/jni/bitmap.cpp` over hwui's `apex/android_bitmap.cpp`
+(formats and alpha flags from the Skia image info, a locked bitmap keeps a
+reference until it is unlocked, unlocking notifies the pixel change of a
+mutable bitmap, a hardware bitmap has no pixels to lock), implemented in
+`ndk_assets.cpp` over the original Bitmap JNI's `GraphicsJNI`. The rest of
+libjnigraphics (`AndroidBitmap_compress`, `_getDataSpace`,
+`_getHardwareBuffer`, `AImageDecoder_*`) is the loud stub.
+
 Not given (loud stub when called): `AAsset_openFileDescriptor(64)` (its
 descriptor would be the resource module's C runtime one, not one the app's C
 library knows), the other `ALooper_*` functions (Flutter's and Realm's message
