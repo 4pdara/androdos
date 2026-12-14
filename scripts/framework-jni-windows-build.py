@@ -290,6 +290,10 @@ def main():
         entries=[('jni/'+name,private/name) for name in ['android_content_res_ApkAssets.cpp','android_util_AssetManager.cpp','android_util_StringBlock.cpp','android_util_XmlBlock.cpp']]
         entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['resource_runtime.cpp','resource_timers.cpp','resource_check.cpp','native_resource_check.cpp','manifest_check.cpp','resources_check.cpp','resource_diagnostics.cpp']]
         entries.append(('trace-host.cpp',build/'dex/source/system/core/libcutils/trace-host.cpp'))
+        # libandroid.so's NDK asset API for apps' ELF libraries: the original
+        # native/android/asset_manager.cpp beside the AssetManager JNI it reads,
+        # and its table for the engine's System V forwarders (ndk_assets.cpp).
+        entries += [('ndk/asset_manager.cpp',sources/'source/frameworks/base/native/android/asset_manager.cpp'),('windows/ndk_assets.cpp',ROOT/'art/framework/windows/ndk_assets.cpp')]
         if a.skia:
             entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['graphics_check.cpp','geometry_check.cpp']]
             entries += [('geometry/'+name,geometry/name) for name in ['Graphics.cpp','android_graphics_Matrix.cpp']]
