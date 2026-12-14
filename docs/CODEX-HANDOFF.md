@@ -1,6 +1,6 @@
 # AndroDos — handoff to Codex
 
-## M3 app matrix: 50 F-Droid apps, WhatsApp, Waze and banks — 14 December 2026 (draft for merge)
+## M3 app matrix: 50 F-Droid apps, WhatsApp, Waze and banks — 14 December 2026 (merged at 42c4f92, verified on both hosts)
 
 Branch `ccr-c55602af-jrd5ji-appmatrix` (from `ccr-c55602af-jrd5ji` at e5a4635;
 merged with c82f16c and df0aea9; last code commit 146cf45). Evidence:

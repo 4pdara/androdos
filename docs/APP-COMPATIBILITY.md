@@ -1,6 +1,6 @@
 # Windows x64 application compatibility
 
-## M3 app matrix (draft for merge)
+## M3 app matrix (merged 14 December 2026 at 42c4f92)
 
 Added 13 December 2026 (branch `ccr-c55602af-jrd5ji-appmatrix`). The owner's
 list: 50 apps from F-Droid, and WhatsApp, Waze and the Israeli bank apps.
@@ -251,7 +251,7 @@ Fossify Clock passed everywhere in both matrix runs (two runs); Simple
 Keyboard, Aegis and URLCheck in one. A third matrix run decides.
 
 
-## Closed-source apps: WhatsApp, Waze, Israeli banks (draft for merge)
+## Closed-source apps: WhatsApp, Waze, Israeli banks (merged 14 December 2026)
 
 Sources: the official WhatsApp APK from whatsapp.com, analysed statically
 (manifest, native libraries, strings in its dex files) on 13 December 2026 and
