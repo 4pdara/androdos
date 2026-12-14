@@ -2028,6 +2028,19 @@ void AndroDosSetGpuBridge(const AndroDosGpuBridge* bridge) {
     }
     gpu_bridge.store(bridge);
 }
+// One whole line on the process's standard error with a single WriteFile
+// (the rest, if a pipe takes only part, with the next ones).
+static void write_report_line(const std::string& line) {
+    HANDLE error=GetStdHandle(STD_ERROR_HANDLE);
+    size_t done=0;
+    if(error && error!=INVALID_HANDLE_VALUE)
+        while(done<line.size()) {
+            DWORD written=0;const DWORD count=static_cast<DWORD>(std::min<size_t>(line.size()-done,1u<<20));
+            if(!WriteFile(error,line.data()+done,count,&written,nullptr) || !written)break;
+            done+=written;
+        }
+    if(done<line.size()){std::fputs(line.c_str()+done,stderr);std::fflush(stderr);}
+}
 // A5 milestone 3: which renderer drew the app's frames, and how long a frame
 // took (average and percentiles, milliseconds). One line per process, printed
 // when the activity host returns (its windows are gone).
@@ -2044,7 +2057,8 @@ void AndroDosPrintFrameStats() {
     std::vector<uint32_t> software,hwui;
     {std::lock_guard<std::mutex> hold(frame_times_lock);software=software_frame_us;hwui=hwui_frame_us;}
     const auto* gpu=gpu_bridge.load();
-    std::fprintf(stderr,"ANDRODOS_FRAME_STATS software=%llu hwui=%llu renderer=%s presenter=%s software_ms=%s hwui_ms=%s producer=%llu\n",
+    char head[1024];
+    std::snprintf(head,sizeof(head),"ANDRODOS_FRAME_STATS software=%llu hwui=%llu renderer=%s presenter=%s software_ms=%s hwui_ms=%s producer=%llu\n",
         static_cast<unsigned long long>(software_frames.load()),static_cast<unsigned long long>(hwui_frames.load()),
         hardware_renderer.load()?"hwui":"software",gpu?(gpu->lost()?"lost-gdi":"egl"):"gdi",summary(software).c_str(),summary(hwui).c_str(),
         static_cast<unsigned long long>(producer_frames.load()));
@@ -2056,8 +2070,11 @@ void AndroDosPrintFrameStats() {
         std::lock_guard<std::mutex> hold(stage_lock);
         for(int i=0;i<AndroDosStageCount;++i){stages+=' ';stages+=kStageNames[i];stages+='=';stages+=summary(stage_us[i]);}
     }
-    std::fprintf(stderr,"%s\n",stages.c_str());
+    // Each report line in one write: the C library writes an unbuffered
+    // stream in pieces, and another thread's output (an app dying before its
+    // first frame prints its exception) could land inside a line.
     std::fflush(stderr);
+    write_report_line(head);write_report_line(stages+"\n");
     if(gpu_module && gpu_module->report)gpu_module->report();
 }
 // ... and, with ANDRODOS_GPU, HWUI's ANativeWindow over the queues (A5 milestone 2).

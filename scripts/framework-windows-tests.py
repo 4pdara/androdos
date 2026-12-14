@@ -91,11 +91,18 @@ def gpu_selections(stderr):
         require(m,'Malformed selection line: '+line)
         found.append({'select':m.group(1),'reason':m.group(2),'test':m.group(4),'skipped':m.group(6),'adapter':m.group(7),'line':line})
     return found
+def report_fields(line):
+    """The key=value fields of an engine report line. A line another thread's
+    output was written into (the engine's stderr is shared with Java's) is
+    malformed: a RuntimeError names it, never a parser exception."""
+    fields=line.split()[1:]
+    require(all('=' in f for f in fields),'Malformed report line (output interleaved?): '+line[:300])
+    return {k:v for k,v in (f.split('=',1) for f in fields)}
 def frame_stats_all(stderr):
     found=[]
     for line in stderr.splitlines():
         if not line.startswith('ANDRODOS_FRAME_STATS '):continue
-        record={k:v for k,v in (p.split('=',1) for p in line.split()[1:])}
+        record=report_fields(line)
         for key in ('software','hwui'):record[key]=int(record[key])
         for key in ('software_ms','hwui_ms'):
             record[key]=None if record[key]=='none' else {k:float(v) for k,v in (p.split('=',1) for p in record[key].split(','))}
@@ -116,7 +123,7 @@ def frame_stages_all(stderr):
     found=[]
     for line in stderr.splitlines():
         if not line.startswith('ANDRODOS_FRAME_STAGES '):continue
-        record={k:v for k,v in (p.split('=',1) for p in line.split()[1:])}
+        record=report_fields(line)
         stages={}
         for key in FRAME_STAGES:
             value=record.pop(key,None)
