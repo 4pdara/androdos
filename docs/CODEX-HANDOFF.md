@@ -1,5 +1,47 @@
 # AndroDos — handoff to Codex
 
+## MediaPlayer is a required gate (media milestone 3, follow-up) — 14 December 2026 (draft for merge)
+
+Branch `ccr-c55602af-jrd5ji-mediaplayer` (from `ccr-c55602af-jrd5ji` at
+c82f16c; df0aea9, equal to main, merged at 63e6c68; last code commit
+d28a265). Evidence: full gates 49230529298, 49234391147, 49234405973 and
+compiler 49230532042 at 63e6c68; `docs/validation/windows-media-player-2026-12-14.json`;
+design and cause in art/framework/MEDIA-HOST.md ("The player's start-up").
+- **Cause (measured, run 49161459976).** NuPlayer asks its AudioSink for
+  500 ms, fills it in ~35 ms and drains again only after half of it; the
+  host track, like AudioFlinger's (start threshold = buffer), presented
+  nothing until full, so NuPlayer's first timestamp with a position came at
+  ~300 ms, MediaClock had no anchor until then, and pictures 1-6 were
+  dropped together as >40 ms late (`render=0` at 301 ms). The earlier
+  diagnosis had the mechanism right but not the device: a device's track
+  at the pinned source also starts only with a full buffer. After the seek
+  the 23552 frames never reached the threshold and the host discarded them
+  at `stop()` (host fault), leaving the clock to the pictures (the 512 ms).
+- **Fix.** The player's sink sets its track's start threshold to one mixer
+  period (host choice, `setStartThresholdInFrames`; AOSP's AudioOutput
+  leaves the buffer); AudioOutput's `getPlayedOutDurationUs`; host
+  AudioTrack as libaudioclient/AudioFlinger (`stop()` of a filling track
+  plays out, no stale timestamp after a restart, INVALID_OPERATION while
+  stopping); the audio server starts its output with the first ready track
+  and takes a period at once; the Surface renderer waits on a
+  high-resolution timer. NuPlayer and its thresholds are unchanged.
+- **Gate.** The CI step has no `continue-on-error`; the Linux `--play`
+  reference fails the build again (its sink now models the Windows sink,
+  and the tool polls the position while playing, as an app does).
+- **Test fix (none weaker):** the test's expected picture times were
+  rounded (966667 us) while the clip's are truncated (966666 us), so the
+  picture checks could never pass; they now equal, and are checked
+  against, the reference decode's times.
+- **Results.** All three gates: MediaPlayer step green on 2022 and 2025,
+  CPU and GPU (30 + 15 pictures, none late, drift 14-42 ms, reference PCM,
+  completions 999-1018 ms). 49230529298 and 49234405973 fully green; in
+  49234391147 windows-2025 failed in the framework probe's GPU window
+  stress (one of 4 runs lost its click/typing stages; no media; not rerun).
+- Open: WASAPI's queued frames are not subtracted from the timestamp and
+  the renderer reset at the end of a burst cuts its last queued
+  milliseconds (owner PC only; CI uses the capture sink); the GPU window
+  stress input flake above; the earlier milestone 3 gaps.
+
 ## Media milestone 3: video decoders, WebM, MediaMuxer; MediaPlayer an experiment — 13 December 2026 (merged at 22e900a, fast forward; the reviewer read both hosts of full gate 49142769600 and compiler 49142771670 at c0328ba)
 
 Branch `ccr-c55602af-jrd5ji-media3` (from `ccr-c55602af-jrd5ji` at 9bbb4e8;
