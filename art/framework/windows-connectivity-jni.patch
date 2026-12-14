@@ -1,0 +1,49 @@
+--- a/android_net_NetworkUtils.cpp
++++ b/android_net_NetworkUtils.cpp
+@@ -30,0 +31 @@
++#include <nativehelper/jni_macros.h>
+@@ -105 +106 @@
+-        jint netId, jlong netHandle)
++        jint netId)
+@@ -106,0 +108,2 @@
++    // The Java method passes only a netId ((I)Z); its network handle is Network.getNetworkHandle()'s.
++    const net_handle_t netHandle = netId == 0 ? NETWORK_UNSPECIFIED : ((net_handle_t) (uint32_t) netId << 32) | 0xcafed00du;
+@@ -285,17 +288,16 @@
+-    { "bindProcessToNetworkHandle", "(J)Z", (void*) android_net_utils_bindProcessToNetworkHandle },
+-    { "getBoundNetworkHandleForProcess", "()J", (void*) android_net_utils_getBoundNetworkHandleForProcess },
+-    { "bindProcessToNetworkForHostResolution", "(I)Z", (void*) android_net_utils_bindProcessToNetworkForHostResolution },
+-    { "bindSocketToNetworkHandle", "(Ljava/io/FileDescriptor;J)I", (void*) android_net_utils_bindSocketToNetworkHandle },
+-    { "attachDropAllBPFFilter", "(Ljava/io/FileDescriptor;)V", (void*) android_net_utils_attachDropAllBPFFilter },
+-    { "detachBPFFilter", "(Ljava/io/FileDescriptor;)V", (void*) android_net_utils_detachBPFFilter },
+-    { "getTcpRepairWindow", "(Ljava/io/FileDescriptor;)Landroid/net/connectivity/android/net/TcpRepairWindow;", (void*) android_net_utils_getTcpRepairWindow },
+-    { "resNetworkSend", "(J[BII)Ljava/io/FileDescriptor;", (void*) android_net_utils_resNetworkSend },
+-    { "resNetworkQuery", "(JLjava/lang/String;III)Ljava/io/FileDescriptor;", (void*) android_net_utils_resNetworkQuery },
+-    { "resNetworkResult", "(Ljava/io/FileDescriptor;)Landroid/net/DnsResolver$DnsResponse;", (void*) android_net_utils_resNetworkResult },
+-    { "resNetworkCancel", "(Ljava/io/FileDescriptor;)V", (void*) android_net_utils_resNetworkCancel },
+-    { "getDnsNetwork", "()Landroid/net/Network;", (void*) android_net_utils_getDnsNetwork },
+-    { "setsockoptBytes", "(Ljava/io/FileDescriptor;II[B)V",
+-    (void*) android_net_utils_setsockoptBytes},
+-    { "isKernel64Bit", "()Z", (void*) android_net_utils_isKernel64Bit },
+-    { "isKernelX86", "()Z", (void*) android_net_utils_isKernelX86 },
+-    { "getSocketCookie", "(Ljava/io/FileDescriptor;)J", (void*) android_net_utils_getSocketCookie },
++    MAKE_JNI_NATIVE_METHOD("bindProcessToNetworkHandle", "(J)Z", android_net_utils_bindProcessToNetworkHandle),
++    MAKE_JNI_NATIVE_METHOD("getBoundNetworkHandleForProcess", "()J", android_net_utils_getBoundNetworkHandleForProcess),
++    MAKE_JNI_NATIVE_METHOD("bindProcessToNetworkForHostResolution", "(I)Z", android_net_utils_bindProcessToNetworkForHostResolution),
++    MAKE_JNI_NATIVE_METHOD("bindSocketToNetworkHandle", "(Ljava/io/FileDescriptor;J)I", android_net_utils_bindSocketToNetworkHandle),
++    MAKE_JNI_NATIVE_METHOD("attachDropAllBPFFilter", "(Ljava/io/FileDescriptor;)V", android_net_utils_attachDropAllBPFFilter),
++    MAKE_JNI_NATIVE_METHOD("detachBPFFilter", "(Ljava/io/FileDescriptor;)V", android_net_utils_detachBPFFilter),
++    MAKE_JNI_NATIVE_METHOD("getTcpRepairWindow", "(Ljava/io/FileDescriptor;)Landroid/net/connectivity/android/net/TcpRepairWindow;", android_net_utils_getTcpRepairWindow),
++    MAKE_JNI_NATIVE_METHOD("resNetworkSend", "(J[BII)Ljava/io/FileDescriptor;", android_net_utils_resNetworkSend),
++    MAKE_JNI_NATIVE_METHOD("resNetworkQuery", "(JLjava/lang/String;III)Ljava/io/FileDescriptor;", android_net_utils_resNetworkQuery),
++    MAKE_JNI_NATIVE_METHOD("resNetworkResult", "(Ljava/io/FileDescriptor;)Landroid/net/DnsResolver$DnsResponse;", android_net_utils_resNetworkResult),
++    MAKE_JNI_NATIVE_METHOD("resNetworkCancel", "(Ljava/io/FileDescriptor;)V", android_net_utils_resNetworkCancel),
++    MAKE_JNI_NATIVE_METHOD("getDnsNetwork", "()Landroid/net/Network;", android_net_utils_getDnsNetwork),
++    MAKE_JNI_NATIVE_METHOD("setsockoptBytes", "(Ljava/io/FileDescriptor;II[B)V", android_net_utils_setsockoptBytes),
++    MAKE_JNI_NATIVE_METHOD("isKernel64Bit", "()Z", android_net_utils_isKernel64Bit),
++    MAKE_JNI_NATIVE_METHOD("isKernelX86", "()Z", android_net_utils_isKernelX86),
++    MAKE_JNI_NATIVE_METHOD("getSocketCookie", "(Ljava/io/FileDescriptor;)J", android_net_utils_getSocketCookie),
+--- a/onload.cpp
++++ b/onload.cpp
+@@ -24 +24 @@
+-extern "C" jint JNI_OnLoad(JavaVM* vm, void*) {
++extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {

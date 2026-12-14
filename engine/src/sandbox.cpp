@@ -935,6 +935,13 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
         stage_palette_component(source / L"libjavacrypto.so", runtime / L"libjavacrypto.so", "Conscrypt JNI", 64 * 1024 * 1024);
         set_acl(runtime / L"libjavacrypto.so", user, {app}, false, false);
     }
+    // The original framework-connectivity JNI (android.net.NetworkUtils, built
+    // by scripts/connectivity-windows-build.py): System.loadLibrary(
+    // "framework-connectivity-jni") resolves to this file beside the engine.
+    if (resource_probe && fs::is_regular_file(source / L"libframework-connectivity-jni.so")) {
+        stage_palette_component(source / L"libframework-connectivity-jni.so", runtime / L"libframework-connectivity-jni.so", "Connectivity JNI", 16 * 1024 * 1024);
+        set_acl(runtime / L"libframework-connectivity-jni.so", user, {app}, false, false);
+    }
     // The media JNI (art/framework/MEDIA-HOST.md, milestone 2):
     // System.loadLibrary("media_jni") and ("soundpool") resolve to
     // libmedia_jni.so and libsoundpool.so beside the engine, which forward to

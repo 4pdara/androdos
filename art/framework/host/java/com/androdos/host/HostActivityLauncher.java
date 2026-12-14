@@ -351,10 +351,11 @@ public final class HostActivityLauncher {
             HostServiceManager.register(HostTextServices.SERVICE, new HostTextServices().asBinder());
             HostServiceManager.register(HostJobScheduler.SERVICE, new HostJobScheduler(app.packageName).asBinder());
             HostServiceManager.register(HostPowerManager.SERVICE, new HostPowerManager().asBinder());
-            // No connectivity service yet: with a non-null ConnectivityManager the
-            // Framework's proxy lookup loads framework-connectivity-jni
-            // (NetworkUtils), which AndroDos does not provide; every app failed
-            // with it (matrix run 49169219781). It comes with that library.
+            // With a non-null ConnectivityManager the Framework's proxy lookup loads
+            // framework-connectivity-jni (NetworkUtils): the original JNI, built by
+            // scripts/connectivity-windows-build.py (matrix run 49169219781 had no
+            // such library and every app failed).
+            HostServiceManager.register(HostConnectivityManager.SERVICE, new HostConnectivityManager().asBinder());
             HostServiceManager.register(HostAppWidgetService.SERVICE, new HostAppWidgetService().asBinder());
             HostServiceManager.register(HostRoleManager.SERVICE, new HostRoleManager().asBinder());
             HostServiceManager.register(HostUiModeManager.SERVICE, new HostUiModeManager().asBinder());

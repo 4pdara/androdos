@@ -383,6 +383,14 @@ jobs:
         run: python3 scripts/framework-native-sources.py --profile cacerts --cache artifacts/framework-conscrypt-cache --output artifacts/windows-framework-cacerts
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
+        with:
+          path: artifacts/framework-connectivity-cache
+          key: framework-connectivity-originals-${{ hashFiles('art/framework/connectivity-inputs.lock.json') }}
+      - name: Verify the original framework-connectivity JNI (Connectivity module, android.net.NetworkUtils)
+        if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
+        run: python3 scripts/framework-native-sources.py --profile connectivity --cache artifacts/framework-connectivity-cache --output artifacts/windows-framework-connectivity-sources
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
         id: hwui-libraries
         with:
           path: |
@@ -462,6 +470,10 @@ jobs:
           if [ -d artifacts/windows-framework-conscrypt-sources ]; then
             python3 scripts/conscrypt-windows-build.py --sources artifacts/windows-framework-conscrypt-sources --core-build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --java-native artifacts/windows-java-native --output artifacts/windows-conscrypt --jobs 3
             cp artifacts/windows-conscrypt/runtime/libjavacrypto.so artifacts/windows-java-native/runtime/
+          fi
+          if [ -d artifacts/windows-framework-connectivity-sources ]; then
+            python3 scripts/connectivity-windows-build.py --sources artifacts/windows-framework-connectivity-sources --core-build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --java-native artifacts/windows-java-native --output artifacts/windows-connectivity
+            cp artifacts/windows-connectivity/runtime/libframework-connectivity-jni.so artifacts/windows-java-native/runtime/
           fi
           if [ -d artifacts/windows-framework-cacerts ]; then
             mkdir -p artifacts/windows-java-native/runtime/etc/security/cacerts
@@ -544,6 +556,10 @@ jobs:
             artifacts/windows-conscrypt/*.log
             artifacts/windows-conscrypt/pe-headers.txt
             artifacts/windows-conscrypt/objects/*.log
+            artifacts/windows-connectivity/report.json
+            artifacts/windows-connectivity/*.log
+            artifacts/windows-connectivity/pe-headers.txt
+            artifacts/windows-connectivity/objects/*.log
             artifacts/windows-bionic/**
             artifacts/windows-framework-hwui-sources/report.json
             artifacts/windows-framework-hwui-sources/source-manifest.json
