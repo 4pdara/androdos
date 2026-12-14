@@ -53,14 +53,19 @@ status and message, file names only).
      (each configuration split's `configForSplit` names a feature split of
      the set; `uses-split` targets exist; no cycles);
    - `PackageParser.collectCertificates(pkg, false)` (original): every
-     APK's signature verified (APK Signature Scheme v4/v3/v2, or JAR
-     signing for old targets) and every split signed exactly as the base
+     APK's signature verified (APK Signature Scheme v3/v2, or JAR signing
+     for old targets) and every split signed exactly as the base
      (`INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES`, "has mismatched
-     certificates").
+     certificates"). The verifier first asks IncFS for a v4 signature:
+     `IncrementalManager`'s natives answer as on a device whose files are
+     not on IncFS (Windows has none; `art/windows/java/framework_services.cpp`),
+     so it verifies the v3/v2 signing block. Run 49292241722 failed there
+     before these natives were registered.
 
    A refusal prints `ANDRODOS_PACKAGE_INSTALL_REFUSED error=<status>
    message=<message>` (guest paths only) and the launch ends before any app
-   code runs; run-app's proof says `passed:false`. An accepted set prints
+   code runs, as any failed app start does (run-app exits 1 after
+   "AppContainer child exit 3", with no passing proof). An accepted set prints
    `ANDRODOS_PACKAGE_INSTALLED package=... versionCode=... base=... splits=...
    certificates=N`.
 3. **ApplicationInfo.** As PackageManagerService's scan records an install,
@@ -115,7 +120,7 @@ paths, no fault and no 0xC0000374. It then runs the refused sets:
 | `negative-missing-base` (the four splits) | `INSTALL_PARSE_FAILED_BAD_MANIFEST`: `Missing base APK in /data/app/<id>` |
 | `negative-missing-abi` (no ABI split) | `INSTALL_FAILED_MISSING_SPLIT`: `Missing split for com.androdos.splitfixture` |
 
-Each must end with no window, a failed proof and exactly that refusal.
+Each must end with no window, a failed launch and exactly that refusal.
 `scripts/owner/owner-scripts-ci.py` runs `owner-run-apk.ps1` on the bundle's
 split folder (clean run, four installed splits) and on `base.apk` with the
 splits but not the ABI split (refused, reported).

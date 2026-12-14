@@ -21,7 +21,7 @@ split_config.x86_64.apk, split_feature.apk) must run to a clean close with:
   (red text), each where the app laid it out and with the text the app set.
 
 Each negative set must be refused before any app code runs, with no window,
-a failed proof, and one ANDRODOS_PACKAGE_INSTALL_REFUSED line carrying the
+a failed launch (run-app exits non-zero without a passing proof), and one ANDRODOS_PACKAGE_INSTALL_REFUSED line carrying the
 original PackageManager's status and message: a split signed with another
 key, a split with another versionCode, the splits without their base, and
 the set without the ABI split the base requires.
@@ -159,6 +159,7 @@ def run(name, engine, runtime, install, framework, out, ui, accepted):
     except ValueError:
         record['proof'] = None
     lines = stderr.splitlines()
+    record['child_failed'] = any(l.startswith('AppContainer child exit ') for l in lines)
     record['installed'] = [l for l in lines if l.startswith('ANDRODOS_PACKAGE_INSTALLED ')]
     record['refused'] = [l for l in lines if l.startswith('ANDRODOS_PACKAGE_INSTALL_REFUSED ')]
     record['apks_line'] = [l for l in lines if l.startswith('ANDRODOS_APP_APKS=')]
@@ -266,8 +267,11 @@ def check_refused(record, failures):
             failures.append('%s: %s' % (name, what))
     proof = record.get('proof') or {}
     need(not record.get('error'), 'driver error %s' % record.get('error'))
-    need(record.get('exit') not in (0, None) and proof.get('passed') is False and proof.get('app_ran_and_closed') is False,
-         'the set was not refused: exit %r proof %r' % (record.get('exit'), {k: proof.get(k) for k in ('passed', 'app_ran_and_closed')}))
+    # The launch ends as any failed app start: the app process exits with an
+    # error before its proof (run-app: "AppContainer child exit 3", exit 1,
+    # no proof), or a proof that did not pass.
+    need(record.get('exit') not in (0, None) and (record.get('proof') is None and record.get('child_failed') or proof.get('passed') is False),
+         'the set was not refused: exit %r proof %r' % (record.get('exit'), record.get('proof')))
     need(record.get('window_appeared') is False, 'a window appeared')
     need(record['app_paths_lines'] == 0 and not record['installed'], 'app code ran: %r' % record['installed'])
     need(len(record['refused']) == 1, 'expected one refusal line, got %r' % record['refused'])
