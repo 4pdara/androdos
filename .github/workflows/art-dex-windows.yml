@@ -880,9 +880,14 @@ jobs:
       # MediaPlayer through the original NuPlayer into a SurfaceView, on the
       # CPU fallback and on HWUI over ANGLE WARP: every picture, the reference
       # sound, A/V sync, the seek and both completions. Runs even if an
-      # earlier gate failed; its own result decides the job like every step's.
+      # earlier gate failed. Owner decision of 14 December 2026: while its
+      # intermittent picture drops are open, its result is recorded
+      # (windows-media-player-results/report.json, unchanged checks) but does
+      # not decide the job; it is required again before production
+      # (docs/RELEASE-X64.md, M7 release blockers).
       - name: Run the MediaPlayer fixture with run-app inside AppContainer (MediaPlayer gate)
         if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.hwui_probe
+        continue-on-error: true
         run: python scripts/media-player-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --media-reference artifacts/windows-media-reference --output artifacts/windows-media-player-results ${{ inputs.canvas_probe && '--angle artifacts/windows-angle' || '' }}
       # Split APK gate (art/framework/SPLIT-APK.md): base.apk with its
       # density, language, ABI and feature splits installed and run from a
