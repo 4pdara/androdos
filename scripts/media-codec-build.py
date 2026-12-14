@@ -710,8 +710,10 @@ def main():
         platform = [o for o, u in zip(objs, selected) if u['name'].split('/')[0] in PLATFORM_GROUPS]
         # The reference tool has no Java: the media units without the JNI.
         # On Windows it does not play (no player units: their MediaCodec is the JNI's host one).
+        # libmedia's MediaCodecBuffer stays (SkipCutBuffer, which the tool's audio decode uses, refers to it).
         media = [o for o, u in zip(objs, selected) if o not in platform and not o.endswith('host_reference.cpp.o')
-                 and not u['name'].startswith('media-jni') and not (a.target == 'windows' and u['name'].startswith('player'))]
+                 and not (u['name'].startswith('media-jni') and u['name'] != 'media-jni-lib/MediaCodecBuffer.cpp')
+                 and not (a.target == 'windows' and u['name'].startswith('player'))]
         reference = str(objects / 'host_reference.cpp.o')
         if a.target == 'windows':
             library = out / 'libAndroDosMediaCodec.a'
