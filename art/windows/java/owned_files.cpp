@@ -160,6 +160,38 @@ jobject Linux_open(JNIEnv* env,jobject,jstring name,jint flags,jint) {
     if(!id){env->DeleteLocalRef(result);adr_java::errno_exception(env,"owned file quota",kEMFILE);return nullptr;}
     env->SetIntField(result,field,id);return result;
 }
+// memfd_create: an anonymous file, read, written, truncated and mapped through
+// its descriptor, gone when its last handle closes: a file of the
+// AppContainer's own temporary directory, deleted on close and never named
+// to the app (KISS Launcher creates one; matrix run 49278704350). MFD_CLOEXEC
+// is the only state a descriptor here has anyway; MFD_ALLOW_SEALING asks for
+// fcntl seals, which owned files do not have (EINVAL, as a kernel without
+// sealing answers).
+constexpr jint kMfdCloexec=0x0001,kMfdAllowSealing=0x0002;
+jobject Linux_memfd_create(JNIEnv* env,jobject,jstring name,jint flags) {
+    if(!name){jniThrowNullPointerException(env,"name");return nullptr;}
+    if(flags&~(kMfdCloexec|kMfdAllowSealing) || (flags&kMfdAllowSealing)){adr_java::errno_exception(env,"memfd_create",kEINVAL);return nullptr;}
+    wchar_t directory[MAX_PATH+1]{};const DWORD length=GetTempPathW(MAX_PATH+1,directory);
+    if(!length || length>MAX_PATH){io_error(env,"memfd_create",GetLastError());return nullptr;}
+    wchar_t path[MAX_PATH+1]{};
+    if(!GetTempFileNameW(directory,L"mfd",0,path)){io_error(env,"memfd_create",GetLastError());return nullptr;}
+    auto entry=std::make_shared<Entry>();entry->writable=true;
+    entry->handle=CreateFileW(path,GENERIC_READ|GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,CREATE_ALWAYS,
+        FILE_ATTRIBUTE_TEMPORARY|FILE_FLAG_DELETE_ON_CLOSE,nullptr);
+    if(entry->handle==INVALID_HANDLE_VALUE){const auto code=GetLastError();DeleteFileW(path);io_error(env,"memfd_create",code);return nullptr;}
+    auto type=env->FindClass("java/io/FileDescriptor");if(!type)return nullptr;
+    auto constructor=env->GetMethodID(type,"<init>","()V");if(!constructor)return nullptr;
+    auto result=env->NewObjectA(type,constructor,nullptr);env->DeleteLocalRef(type);if(!result)return nullptr;
+    auto field=descriptor_field(env,result);if(!field)return nullptr;
+    jint id=0;
+    {std::lock_guard<std::mutex> guard(table_lock);
+        if(table.size()<maximum_files && next_descriptor<=static_cast<uint64_t>(std::numeric_limits<jint>::max())) {
+            id=static_cast<jint>(next_descriptor++);table.emplace(id,entry);
+        }
+    }
+    if(!id){env->DeleteLocalRef(result);adr_java::errno_exception(env,"owned file quota",kEMFILE);return nullptr;}
+    env->SetIntField(result,field,id);return result;
+}
 jobject Linux_fstat(JNIEnv* env,jobject,jobject fd) {
     auto entry=lookup(env,fd,"fstat");return entry?AndroDosStatFileHandle(env,entry->handle):nullptr;
 }
@@ -525,6 +557,7 @@ JNINativeMethod methods[]={
     NATIVE_METHOD(Linux,android_fdsan_exchange_owner_tag,"(Ljava/io/FileDescriptor;JJ)V"),
     NATIVE_METHOD(Linux,android_fdsan_get_owner_tag,"(Ljava/io/FileDescriptor;)J"),
     NATIVE_METHOD(Linux,open,"(Ljava/lang/String;II)Ljava/io/FileDescriptor;"),
+    NATIVE_METHOD(Linux,memfd_create,"(Ljava/lang/String;I)Ljava/io/FileDescriptor;"),
     NATIVE_METHOD(Linux,fstat,"(Ljava/io/FileDescriptor;)Landroid/system/StructStat;"),
     NATIVE_METHOD(Linux,lseek,"(Ljava/io/FileDescriptor;JI)J"),
     NATIVE_METHOD(Linux,readBytes,"(Ljava/io/FileDescriptor;Ljava/lang/Object;II)I"),

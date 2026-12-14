@@ -999,6 +999,7 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
         {L"system/lib64/libz.so", "original libz", "93ba88ed77a892c13c464e13c687c655a3ad5de159f9e7a424db7b091f47a96a", 1024 * 1024},
         {L"system/lib64/libc.so", "original libc", "4d86d48f2195a51721cd12b39cac1ff1075e61316c11e9423b9e2cf0a5ec2cb9", 4 * 1024 * 1024},
         {L"system/lib64/libdl.so", "original libdl", "61cf5e59d2870865977982c979821724401d3760f0118b6fa3a1a00a862f8689", 1024 * 1024},
+        {L"system/lib64/libstdc++.so", "original libstdc++", "512eda7625c6b7be0b5ff352cc2675953038c36254397ac7c82bb7ad5e415c0f", 1024 * 1024},
         {L"system/lib64/ld-android.so", "AndroDos loader glue", "85b2166ddf89c8d9f0289700d1746203f97ce6a21196e0eaf9a9925a2ded5070", 1024 * 1024},
     };
     for (const auto& library : bionic_libraries) {

@@ -396,6 +396,17 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
         run: python3 scripts/framework-native-sources.py --profile connectivity --cache artifacts/framework-connectivity-cache --output artifacts/windows-framework-connectivity-sources
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: github.event_name == 'workflow_dispatch' && inputs.canvas_probe
+        with:
+          path: artifacts/framework-app-gl-cache
+          key: framework-app-gl-originals-${{ hashFiles('art/framework/app-gl-inputs.lock.json', 'art/framework/opensles-inputs.lock.json') }}
+      - name: Verify the original GL JNI (android.opengl, EGL10/GL10) for EGL and OpenGL ES in apps
+        if: github.event_name == 'workflow_dispatch' && inputs.canvas_probe
+        run: python3 scripts/framework-native-sources.py --profile appgl --cache artifacts/framework-app-gl-cache --output artifacts/windows-framework-app-gl-sources
+      - name: Verify the original OpenSL ES headers and interface IDs (frameworks/wilhelm) for libOpenSLES.so in apps
+        if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
+        run: python3 scripts/framework-native-sources.py --profile opensles --cache artifacts/framework-app-gl-cache --output artifacts/windows-framework-opensles-sources
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
         id: hwui-libraries
         with:
@@ -468,7 +479,7 @@ jobs:
       - name: Link the checked original resource provider
         if: github.event_name == 'workflow_dispatch' && inputs.resource_probe
         run: |
-          python3 scripts/framework-jni-windows-build.py --resources artifacts/windows-framework-resources --sources artifacts/windows-framework-native-sources --core-build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --java-native artifacts/windows-java-native --output artifacts/windows-framework-resource-jni --jobs 3 ${{ inputs.graphics_probe && '--graphics-sources artifacts/windows-framework-graphics-sources --skia artifacts/windows-framework-skia --fonts artifacts/windows-framework-fonts --codecs artifacts/windows-framework-codecs' || '' }} ${{ inputs.hwui_probe && '--hwui artifacts/windows-framework-hwui --minikin artifacts/windows-framework-minikin --hostgraphics artifacts/windows-framework-hostgraphics --sqlite artifacts/windows-framework-sqlite-sources --media artifacts/windows-framework-media-sources --media-codec artifacts/windows-media-codec' || '' }} ${{ inputs.canvas_probe && '--java-graphics --framework artifacts/windows-framework --skia-gpu artifacts/windows-framework-skia-gpu' || '' }} ${{ inputs.image_probe && '--java-images' || '' }} ${{ inputs.font_probe && '--java-fonts' || '' }} ${{ inputs.system_font_probe && '--system-fonts' || '' }}
+          python3 scripts/framework-jni-windows-build.py --resources artifacts/windows-framework-resources --sources artifacts/windows-framework-native-sources --core-build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --java-native artifacts/windows-java-native --output artifacts/windows-framework-resource-jni --jobs 3 ${{ inputs.graphics_probe && '--graphics-sources artifacts/windows-framework-graphics-sources --skia artifacts/windows-framework-skia --fonts artifacts/windows-framework-fonts --codecs artifacts/windows-framework-codecs' || '' }} ${{ inputs.hwui_probe && '--hwui artifacts/windows-framework-hwui --minikin artifacts/windows-framework-minikin --hostgraphics artifacts/windows-framework-hostgraphics --sqlite artifacts/windows-framework-sqlite-sources --media artifacts/windows-framework-media-sources --media-codec artifacts/windows-media-codec --opensles artifacts/windows-framework-opensles-sources' || '' }} ${{ inputs.canvas_probe && '--java-graphics --framework artifacts/windows-framework --skia-gpu artifacts/windows-framework-skia-gpu --app-gl artifacts/windows-framework-app-gl-sources' || '' }} ${{ inputs.image_probe && '--java-images' || '' }} ${{ inputs.font_probe && '--java-fonts' || '' }} ${{ inputs.system_font_probe && '--system-fonts' || '' }}
           cp artifacts/windows-framework-resource-jni/runtime/AndroDosFrameworkResources.dll artifacts/windows-java-native/runtime/
           if [ -f artifacts/windows-framework-resource-jni/runtime/libmedia_jni.so ]; then
             cp artifacts/windows-framework-resource-jni/runtime/libmedia_jni.so artifacts/windows-framework-resource-jni/runtime/libsoundpool.so artifacts/windows-java-native/runtime/

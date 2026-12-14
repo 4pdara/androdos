@@ -1,5 +1,178 @@
 # Windows x64 application compatibility
 
+## M3 NDK apps: EGL and OpenGL ES, libOpenSLES.so, libstdc++.so and more (merged at a50a85f)
+
+Added 14 December 2026 (branch `ccr-c55602af-jrd5ji-ndkapps`, from main at
+bdda4fb; main 02175c6, the split APK install, merged at 3e925a2). Same matrix, smoke scenario and checks as the
+sections below; every run is a full gate with the matrix (all nine probes,
+`app_matrix=true`) plus the compiler gate. Design and limits of the native
+pieces: art/windows/NDK-HOST.md ("NDK apps").
+
+### Results
+
+**F-Droid apps that pass every pass (CPU and GPU WARP) on both hosts:
+24 of 50 before (run 49278704350), 30 of 50 after (run 49346088875 at
+1069b70).** Along the way: 25 (49305481314, e7d2ecc), 25 (49322216182,
+3b6e6b0), 28 (49344282023, 458d5cc). New: Material Files, Auxio,
+Transistor, Organic Maps, Delta Chat, Shattered Pixel Dungeon, Unciv. Lost:
+MuPDF viewer (no x86_64 code; its GPU pass failed in most runs before this
+work as well, see below). Apps whose system libraries were missing
+(missing-ndk-library): 8 → 0.
+Final evidence after the merge of main 02175c6: full gate with the matrix
+49369399500 and compiler 49369404656 at 729ba05, green on windows-2022 and
+windows-2025 (app-regression with the 26 apps and the split APK gate
+included), 30 of 50 again, no app gained or lost.
+
+| App | Run 49278704350 | Run 49346088875 | First failure now |
+|---|---|---|---|
+| Editor | pass | pass |  |
+| Notally | Minimalist Notes | pass | pass |  |
+| Wikipedia | pass | pass |  |
+| Material Files | missing-syscall (partial) | pass |  |
+| Fossify File Manager | pass | pass |  |
+| Meshtastic | pass | pass |  |
+| KISS Launcher | missing-jni | crash-java | java.lang.RuntimeException: Unable to resume activity {fr.neamar.kiss/fr.neamar.kiss.MainActivity}: java.lang.NullPointerException: Attempt to invo... |
+| Olauncher | crash-java | crash-java | java.util.NoSuchElementException |
+| Fossify Launcher Beta | blank-window | blank-window | the window showed 1 colours |
+| HeliBoard | pass | pass |  |
+| Simple Keyboard | pass | pass |  |
+| FlorisBoard | pass | pass |  |
+| VLC | missing-ndk-library | blank-window | the window showed None colours |
+| Auxio | missing-service | pass |  |
+| Just (Video) Player | crash-java | crash-java | java.io.FileNotFoundException: /data/user/0/com.brouken.player/files/positions: open failed: ENOENT (No such file or directory) |
+| NewPipe | pass | pass |  |
+| Transistor - Simple Radio App | missing-service | pass |  |
+| Open Camera | missing-jni | missing-jni | java.lang.UnsatisfiedLinkError: No implementation found for int android.hardware.Camera._getNumberOfCameras(android.os.Parcel, int) (tried Java_and... |
+| Fossify Gallery | pass | pass |  |
+| Aves Libre | missing-ndk-library | missing-syscall | ANDRODOS_APP_NATIVE unimplemented function called: ALooper_prepare |
+| Organic Maps・Offline Map & GPS | missing-ndk-library | pass |  |
+| OsmAnd~ | missing-ndk-library | crash-native | ANDRODOS_RESOURCE_NATIVE_FAULT pc=0x000002932bff6920 |
+| FOSS Browser | unsupported-feature | unsupported-feature | java.lang.RuntimeException: Unable to resume activity {de.baumann.browser/de.baumann.browser.activity.BrowserActivity}: java.lang.UnsupportedOperat... |
+| Privacy Browser | unsupported-feature | unsupported-feature | java.lang.UnsupportedOperationException: This method is not supported by the current version of the framework and the current WebView APK |
+| Feeder | pass | pass |  |
+| Read You | crash-java | crash-java | java.lang.IllegalArgumentException: Must provide Qz or Jz. |
+| AntennaPod - Podcast Player | pass | pass |  |
+| KeePassDX Passkey Vault | pass | pass |  |
+| Aegis Authenticator | pass | pass |  |
+| Calculator++ | pass | pass |  |
+| Fossify Calculator Beta | pass | pass |  |
+| Conversations | pass | pass |  |
+| Element Classic | missing-jni | timeout | no app window within 150 s |
+| Delta Chat | missing-jni | pass |  |
+| Shattered Pixel Dungeon | missing-ndk-library | pass |  |
+| Mindustry | missing-ndk-library | missing-jni | java.lang.UnsatisfiedLinkError: No implementation found for long sun.nio.ch.IOUtil.makePipe(boolean) (tried Java_sun_nio_ch_IOUtil_makePipe and Jav... |
+| Unciv | missing-ndk-library | pass |  |
+| Luanti | missing-ndk-library | missing-jni | java.lang.UnsatisfiedLinkError: No implementation found for int android.media.AudioSystem.listAudioPorts(java.util.ArrayList, int[]) (tried Java_an... |
+| Librera Reader | crash-java | crash-java | java.lang.RuntimeException: Unable to create application com.foobnix.LibreraApp: java.lang.NullPointerException: Attempt to invoke virtual method '... |
+| MuPDF viewer | pass | abi-arm-only (partial) | the APK has native code only for arm64-v8a,armeabi-v7a,x86; x86_64 needs a native build or binary translation |
+| Termux | timeout | timeout | no app window within 150 s |
+| ConnectBot | missing-service | missing-service | java.lang.RuntimeException: Unable to create service org.connectbot.service.TerminalManager: java.lang.NullPointerException: Attempt to invoke virt... |
+| Fossify Clock Beta | pass | pass |  |
+| Tasks.org: Open-source To-Do Lists & Reminders | pass | pass |  |
+| Etar - OpenSource Calendar | pass | pass |  |
+| Loop Habit Tracker | pass | pass |  |
+| Binary Eye | timeout | timeout | no app window within 150 s |
+| URLCheck | pass | pass |  |
+| K-9 Mail | pass | pass |  |
+| SimpleX Chat | abi-arm-only | abi-arm-only | the APK has native code only for arm64-v8a; x86_64 needs a native build or binary translation |
+| WhatsApp (official APK, CI comparison only) | missing-jni | missing-jni | java.lang.UnsatisfiedLinkError: No implementation found for int sun.nio.ch.FileDispatcherImpl.pread0(java.io.FileDescriptor, long, int, long) (trie... |
+
+### Fixes, by apps they were for
+
+1. **EGL and OpenGL ES for apps** (Organic Maps, Delta Chat, Shattered Pixel
+   Dungeon, Unciv, VLC, Aves, OsmAnd, Element, and the libGDX/Arc games whose
+   GLSurfaceView draws through EGL10 and android.opengl.GLES20): the original
+   GL JNI of libandroid_runtime (EGL14, EGL15, EGLExt, GLES10 to GLES32 and
+   their extensions, EGL10's EGLImpl and GL10's GLImpl; frameworks/base at
+   99b01a6, pinned in art/framework/app-gl-inputs.lock.json; 1194 natives
+   through MAKE_JNI_NATIVE_METHOD, `windows-app-gl-jni.patch`) over one app
+   GL layer in the resource module (art/framework/windows/app_gl.cpp), whose
+   table has a slot for every function of the original EGL and GLES headers
+   (1182), filled with ANGLE's entry points on first use. Apps' ELF libraries
+   that link libEGL.so or libGLESv1_CM/v2/v3.so load and bind to its System V
+   entry points. eglGetDisplay is an ANGLE display of its own on the
+   process's adapter, or WARP when windows are drawn in software. A window
+   surface of a Surface is a pbuffer whose frames are read back at the swap
+   and queued to the Surface's compositor queue as a producer's frames (one
+   per 16.6 ms at most). libandroid's ANativeWindow functions (fromSurface,
+   geometry, lock, unlockAndPost, size, format) work on the same windows. The
+   window presenter composes SurfaceView layers with the window when they are
+   unscaled and opaque, so a GL game's GPU pass shows its frames without a
+   read-back (Shattered Pixel Dungeon's GPU pass failed the shared-frames
+   check before).
+2. **libstdc++.so in original-libc mode** (OsmAnd, Shattered Pixel Dungeon,
+   Unciv, Mindustry): bionic's own libstdc++.so (operator new/delete and the
+   static-local guards) built from the pinned bionic by
+   scripts/bionic-libc-build.py, pinned (512eda76…, 18616 bytes) in the lock
+   and the engine, staged in /system/lib64.
+3. **libOpenSLES.so** (Mindustry, Luanti, Aves): wilhelm's own
+   implementation is not buildable here (its Android back end needs
+   libaudioclient through binder, the media player service and
+   stagefright); the subset the apps' audio back ends use (engine, output
+   mix, PCM buffer-queue players with play, buffer queue, volume and Android
+   configuration interfaces) is implemented over the media host's AudioTrack,
+   with wilhelm's original headers and interface IDs
+   (art/framework/opensles-inputs.lock.json). Recorders and other objects
+   are refused and logged.
+4. **libmediandk.so** loads with no function yet (VLC's libvlc.so links it
+   and looks its functions up with dlsym).
+5. **Threads that ELF code creates, attaching to the VM** (Organic Maps):
+   such a thread runs on the stack bionic mapped for it; its TEB now gives
+   that mapping as the stack reservation (DeallocationStack) with StackLimit
+   a few pages above its bottom, so ART's SetThreadStackGuarantee on attach
+   no longer fails with ERROR_INVALID_ADDRESS.
+6. **Audio policy natives** (Delta Chat, Luanti): AudioProductStrategy's list
+   and AudioPortEventHandler's callback answer as the original JNI does
+   without an audio policy service.
+7. **System calls and libcore natives**: statfs/fstatfs and extended
+   attributes (Material Files), flock (Delta Chat), fallocate (Element's
+   Realm), Linux.memfd_create (KISS), Process.getElapsedCpuTime (Element).
+8. **Host services**: media_session (Auxio, Transistor), location with no
+   provider (Organic Maps).
+9. **GPU presenter** (Material Files): present() kept pointers to opened
+   shared-frame slots while opening more; the slots were a vector that moved
+   when it grew, and a window with two shared frames ended in present()
+   reading address 0 (windows-2022 GPU pass, runs 49257037738, 49278704350,
+   49322216182). The slots are a list now.
+10. **Process end** (gate, owner scripts, resource fixture "auto-warm" on
+    windows-2022, run 49322216182): ART's JavaVMExt destructor closed
+    libjavacore.so while the fixture's network-check daemon was still in
+    GetAddrInfoW called from it, and the thread returned into unmapped code.
+    The runtime's JNI libraries (libjavacore.so, libopenjdk.so,
+    libicu_jni.so) stay loaded for the process, as RTLD_NODELETE images;
+    other libraries keep ordinary dlclose (loader-probe unchanged).
+
+### Regression list
+
+Four apps join by the three-run rule (26 now): Auxio and Transistor (runs
+49305481314, 49322216182, 49344282023, 49346088875), Shattered Pixel Dungeon
+(49322216182, 49344282023, 49346088875), Material Files (49305481314,
+49344282023, 49346088875; its failure in 49322216182 was the presenter bug
+above). Organic Maps, Delta Chat, Unciv and KeePassDX have fewer than three
+passing runs. MuPDF viewer is not added.
+
+### What remains, by apps blocked (run 49346088875)
+
+- **crash-java (5):** KISS (null string on resume, after memfd_create),
+  Olauncher (NoSuchElementException), Just Player (handled
+  FileNotFoundException), Read You (its own check), Librera (null string in
+  LibreraApp.onCreate).
+- **missing-jni (4):** android.hardware.Camera (Open Camera),
+  sun.nio.ch.IOUtil.makePipe and Net (Mindustry), AudioSystem.listAudioPorts
+  (Luanti, now past OpenSL ES and the port callback),
+  FileDispatcherImpl.pread0 (WhatsApp).
+- **timeout (3):** Termux; Binary Eye (a SharedPreferences file name with
+  ':' is refused by the guest path rule); Element (Realm's mkfifo: mknodat is
+  not implemented, and Realm ends the process).
+- **blank-window (2):** VLC (libvlc.so does not load: the loader's
+  allocation fails), Fossify Launcher.
+- **unsupported-feature (2):** WebView methods (FOSS Browser, Privacy
+  Browser). **missing-service (1):** wifi (ConnectBot).
+- **missing-syscall (1):** Aves (ALooper_prepare: Flutter needs a native
+  Looper with a timerfd; mremap). **crash-native (1):** OsmAnd (a fault in
+  generated code after its fonts load).
+- **abi-arm-only (2):** SimpleX Chat, MuPDF viewer.
+
 ## M3 app fixes: connectivity JNI, asset descriptors, libandroid and more (merged at ffb7c09, verified on both hosts)
 
 Added 14 December 2026 (branch `ccr-c55602af-jrd5ji-appfix`, from main at

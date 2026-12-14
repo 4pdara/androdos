@@ -334,8 +334,9 @@ gaps" below); `getrandom` (RtlGenRandom). Everything else returns `-ENOSYS` and 
 logged with its number and name (`ANDRODOS_BIONIC_SYSCALL_UNIMPLEMENTED nr=...
 name=...`); an implemented call given an option it refuses answers as a kernel
 without it would and is logged (`ANDRODOS_BIONIC_SYSCALL_OPTION`). Of the 237
-numbers libc.so uses, 125 are handled (including those that refuse with
--EPERM by design), 112 return -ENOSYS (before the native gaps: 100 and 137).
+numbers libc.so uses, 141 are handled (including those that refuse with
+-EPERM by design), 96 return -ENOSYS (before the native gaps: 100 and 137;
+before the NDK apps round: 125 and 112).
 
 The table (generated from the dispatcher; "logged" means each call is
 reported on standard error with its number and name):
@@ -402,7 +403,7 @@ reported on standard error with its number and name):
 | 70 | msgrcv | -ENOSYS (logged) |  |
 | 71 | msgctl | -ENOSYS (logged) |  |
 | 72 | fcntl | implemented | F_DUPFD(_CLOEXEC), F_GETFD/SETFD, F_GETFL/SETFL, F_GETLK/SETLK/SETLKW and F_OFD_GETLK/SETLK/SETLKW (Linux semantics in process, mirrored to LockFileEx at 2^62 + offset), F_GETPIPE_SZ/SETPIPE_SZ |
-| 73 | flock | -ENOSYS (logged) |  |
+| 73 | flock | implemented | an open file description lock on the whole file (as F_OFD_SETLK/SETLKW); LOCK_NB answers EAGAIN |
 | 74 | fsync | implemented | FlushFileBuffers |
 | 75 | fdatasync | implemented | FlushFileBuffers |
 | 76 | truncate | implemented |  |
@@ -449,8 +450,8 @@ reported on standard error with its number and name):
 | 130 | rt_sigsuspend | -ENOSYS (logged) |  |
 | 131 | sigaltstack | implemented | used by SA_ONSTACK delivery; EPERM while on it |
 | 135 | personality | -ENOSYS (logged) |  |
-| 137 | statfs | -ENOSYS (logged) |  |
-| 138 | fstatfs | -ENOSYS (logged) |  |
+| 137 | statfs | implemented | the volume of the path (FileFsFullSizeInformation); f_type ext4 |
+| 138 | fstatfs | implemented | as statfs, for the descriptor's handle |
 | 140 | getpriority | implemented | nice 0 |
 | 141 | setpriority | implemented | -EACCES (logged) |
 | 142 | sched_setparam | implemented | priority 0 only |
@@ -484,18 +485,18 @@ reported on standard error with its number and name):
 | 179 | quotactl | -ENOSYS (logged) |  |
 | 186 | gettid | implemented | Windows thread id |
 | 187 | readahead | -ENOSYS (logged) |  |
-| 188 | setxattr | -ENOSYS (logged) |  |
-| 189 | lsetxattr | -ENOSYS (logged) |  |
-| 190 | fsetxattr | -ENOSYS (logged) |  |
-| 191 | getxattr | -ENOSYS (logged) |  |
-| 192 | lgetxattr | -ENOSYS (logged) |  |
-| 193 | fgetxattr | -ENOSYS (logged) |  |
-| 194 | listxattr | -ENOSYS (logged) |  |
-| 195 | llistxattr | -ENOSYS (logged) |  |
-| 196 | flistxattr | -ENOSYS (logged) |  |
-| 197 | removexattr | -ENOSYS (logged) |  |
-| 198 | lremovexattr | -ENOSYS (logged) |  |
-| 199 | fremovexattr | -ENOSYS (logged) |  |
+| 188 | setxattr | implemented | -EOPNOTSUPP: the guest file systems keep no extended attributes |
+| 189 | lsetxattr | implemented | -EOPNOTSUPP: the guest file systems keep no extended attributes |
+| 190 | fsetxattr | implemented | -EOPNOTSUPP: the guest file systems keep no extended attributes |
+| 191 | getxattr | implemented | -ENODATA (no attribute) |
+| 192 | lgetxattr | implemented | -ENODATA (no attribute) |
+| 193 | fgetxattr | implemented | -ENODATA (no attribute) |
+| 194 | listxattr | implemented | an empty list (0) |
+| 195 | llistxattr | implemented | an empty list (0) |
+| 196 | flistxattr | implemented | an empty list (0) |
+| 197 | removexattr | implemented | -EOPNOTSUPP: the guest file systems keep no extended attributes |
+| 198 | lremovexattr | implemented | -EOPNOTSUPP: the guest file systems keep no extended attributes |
+| 199 | fremovexattr | implemented | -EOPNOTSUPP: the guest file systems keep no extended attributes |
 | 202 | futex | implemented | WAIT(_BITSET), WAKE(_BITSET), private, absolute/relative, CLOCK_REALTIME; PI and requeue -ENOSYS (logged) |
 | 203 | sched_setaffinity | refused (-EPERM, logged) | -EPERM (logged) |
 | 204 | sched_getaffinity | implemented | active processors |
@@ -539,7 +540,7 @@ reported on standard error with its number and name):
 | 280 | utimensat | -ENOSYS (logged) |  |
 | 281 | epoll_pwait | implemented | level- and edge-triggered, one-shot, the temporary signal mask |
 | 283 | timerfd_create | -ENOSYS (logged) |  |
-| 285 | fallocate | -ENOSYS (logged) |  |
+| 285 | fallocate | implemented | mode 0 (extends the size) and FALLOC_FL_KEEP_SIZE (NTFS allocation); other modes -EOPNOTSUPP |
 | 286 | timerfd_settime | -ENOSYS (logged) |  |
 | 287 | timerfd_gettime | -ENOSYS (logged) |  |
 | 288 | accept4 | implemented | SOCK_NONBLOCK, SOCK_CLOEXEC |
@@ -711,7 +712,8 @@ decide. (Done with the native gaps: "Default C library" below.)
 - Sockets, readiness, record locks, signal delivery and ELF TLS: done for
   the original libc ("Native gaps" below), with what remains of each there.
 - System calls: `timerfd`, `signalfd`, `mremap`, POSIX timers, `inotify`,
-  xattrs, `statfs`, `utimensat`, `fork`/`exec`, `memfd_create`, `close_range`.
+  `utimensat`, `fork`/`exec`, `memfd_create`, `close_range` (xattrs,
+  `statfs`, `flock` and `fallocate`: "NDK apps" below).
 - System properties (`/dev/__properties__`) are absent (reads give empty
   values); no tzdata (UTC only); `dladdr` names are sonames; libraries never
   unload; thread exit of Java threads that used libc leaks their bionic TLS
@@ -1022,12 +1024,16 @@ mutable bitmap, a hardware bitmap has no pixels to lock), implemented in
 libjnigraphics (`AndroidBitmap_compress`, `_getDataSpace`,
 `_getHardwareBuffer`, `AImageDecoder_*`) is the loud stub.
 
+Since the NDK apps step (below, merged at a50a85f) the window functions are
+given: ANativeWindow_fromSurface, _acquire, _release, _getWidth, _getHeight,
+_getFormat, _setBuffersGeometry, _lock and _unlockAndPost (Organic Maps,
+Aves' Flutter and mpv, Element's MapLibre draw into a Surface), over the app
+GL layer's windows.
+
 Not given (loud stub when called): `AAsset_openFileDescriptor(64)` (its
 descriptor would be the resource module's C runtime one, not one the app's C
 library knows), the other `ALooper_*` functions (Flutter's and Realm's message
-loops add descriptors to a Looper), `ANativeWindow_*` (Organic Maps, Aves'
-Flutter and mpv, Element's MapLibre draw into a Surface; they also link
-`libEGL.so`, which is not provided), `AConfiguration_*`, `AInputQueue_*`,
+loops add descriptors to a Looper), `AConfiguration_*`, `AInputQueue_*`,
 `ASensor*`, `AChoreographer_*`, `AThermal_*`, `APerformanceHint_*`,
 `AStorageManager_*`, `AHardwareBuffer_*`. The imports seen in the four apps'
 x86_64 libraries: FlorisBoard none; Aves `AAssetManager_fromJava`,
@@ -1043,6 +1049,206 @@ x86_64 libraries: FlorisBoard none; Aves `AAssetManager_fromJava`,
 `ALooper_forThread`, `ALooper_pollOnce`, `ALooper_prepare`, `ALooper_release`,
 `ALooper_removeFd`, `ALooper_wake`, `ANativeWindow_fromSurface`,
 `ANativeWindow_release`.
+
+## NDK apps: EGL and OpenGL ES, libOpenSLES.so, libstdc++.so (merged at a50a85f)
+
+**Result** (Windows evidence): the matrix's apps missing a system library
+went from 8 to 0, and F-Droid apps passing every pass on both hosts from 24
+to 30 of 50 (full gate with the matrix 49346088875 and compiler 49346093836
+at 1069b70, green on windows-2022 and windows-2025, app-regression
+included; earlier runs 49305481314, 49322216182, 49344282023; after the
+merge of main 02175c6: 49369399500 and 49369404656 at 729ba05, green, 30 of 50). Organic Maps
+(liborganicmaps.so: EGL, GLES and a native thread that attaches to the VM),
+Delta Chat, Shattered Pixel Dungeon and Unciv (libGDX over EGL10/GLES20 and
+libstdc++.so) pass every pass now. Per app: docs/APP-COMPATIBILITY.md ("M3
+NDK apps").
+
+Branch `ccr-c55602af-jrd5ji-ndkapps` (from main at bdda4fb). The M3 app
+matrix stopped eight apps on NDK system libraries the engine did not give and
+two on android.opengl's JNI (run 49278704350; docs/APP-COMPATIBILITY.md).
+Their x86_64 libraries were read from the pinned F-Droid APKs (lib/x86_64
+only, by range requests: DT_NEEDED and undefined symbols) before the work:
+VLC's libvlc.so links libEGL.so, libGLESv2.so, libandroid.so and
+libmediandk.so; Organic Maps libEGL.so and libGLESv2.so; OsmAnd libEGL.so,
+libGLESv3.so and libstdc++.so; Shattered Pixel Dungeon, Unciv and Mindustry
+(libGDX, Arc) libstdc++.so, and Mindustry libOpenSLES.so; Luanti
+libOpenSLES.so, libGLESv1_CM.so and libGLESv2.so and a NativeActivity's
+sensors and looper; Element and Delta Chat WebRTC's libEGL.so (Element also
+MapLibre's libEGL.so/libGLESv3.so); Aves Flutter's libEGL.so/libGLESv2.so,
+mpv's libmediandk.so, libvulkan.so and libOpenSLES.so.
+
+### EGL and OpenGL ES for apps
+
+One layer in the resource module (`art/framework/windows/app_gl.cpp`) serves
+both ways apps draw with OpenGL ES:
+
+- **The original GL JNI.** `android_opengl_EGL14.cpp`, `EGL15`, `EGLExt`,
+  `GLES10`, `GLES10Ext`, `GLES11`, `GLES11Ext`, `GLES20`, `GLES30`, `GLES31`,
+  `GLES31Ext`, `GLES32` and `com_google_android_gles_jni_EGLImpl.cpp` /
+  `GLImpl.cpp` (EGL10 and GL10, what GLSurfaceView uses) of frameworks/base
+  android-16.0.0_r1, pinned in `art/framework/app-gl-inputs.lock.json`
+  (profile `appgl` of framework-native-sources.py), registered with the
+  module's other JNI. `art/framework/windows-app-gl-jni.patch` changes only
+  what Windows needs: every table entry through MAKE_JNI_NATIVE_METHOD (1194
+  natives; made with scripts/jni-table-convert.py, EGLImpl's macro-built
+  signatures by hand), the three getters that take `glGetBooleanv`,
+  `glGetFloatv` and `glGetIntegerv` as template arguments name
+  `ANDRODOS_APP_GL_GETTER(...)` instead, and the two
+  `glGetDebugMessageLog*` natives that are declared to return bionic's
+  `uint` for a Java `int` return `jint` (the signature checker rejects the
+  mismatch; both only throw UnsupportedOperationException). Every JNI table
+  matches the natives of the pinned framework's classes (checked with javap
+  against android-all 16 before the build: 14 classes, 1194 natives, none
+  missing either way). Stand-in headers (`art/framework/windows/appgl`) give
+  android_view_Surface_getNativeWindow, SurfaceTexture_getProducer (always
+  null: a TextureView's SurfaceTexture has no compositor queue, which the JNI
+  reports as an invalid surface), and egl_get_init_count.
+- **libEGL.so, libGLESv1_CM.so, libGLESv2.so, libGLESv3.so for ELF
+  libraries.** A library that links one of them loads (both C library modes);
+  its imports bind to the layer's System V entry points
+  (`AndroDosAppGlSysvSymbol`), and so do dlopen/dlsym of those names and
+  eglGetProcAddress, which answers null for a function ANGLE does not have.
+  glDebugMessageCallback(KHR) gets the app's System V callback through a
+  trampoline; eglDebugMessageControlKHR and eglSetBlobCacheFuncsANDROID take
+  System V callbacks ANGLE cannot call and are not offered (logged).
+- **The table.** `scripts/app-gl-names.py` reads the original headers
+  (frameworks/native/opengl/include, the HWUI profile's pinned copy) and
+  writes one slot per function (1182: 157 EGL, 1025 GLES); the JNI units are
+  compiled with `app_gl_rename.h`, which makes each call go through its slot.
+  A slot starts at a loader: the first call loads ANGLE (the staged copies
+  beside the module, as HWUI loads them) and fills every slot with ANGLE's
+  entry point, or the loud stub (`ANDRODOS_APP_NATIVE unimplemented function
+  called: <name>`, the process stops) for one ANGLE does not have.
+- **The display.** `eglGetDisplay(EGL_DEFAULT_DISPLAY)` is an ANGLE display
+  of its own (EGL_ANGLE_platform_angle_display_key), apart from HWUI's and the
+  presenter's, with HWUI's D3D11 feature override, on the adapter the process
+  selected for its GPU path, or on WARP (Direct3D's software rasterizer) when
+  the process draws its windows in software: apps' own GL always runs, as on
+  Android. eglInitialize and eglTerminate are counted per display as
+  Android's libEGL counts them (EGLImpl.getInitCount reads the count). A
+  request for an OpenGL ES 2 context gets ES 3 (backward compatible;
+  EGL_KHR_create_context allows it and Android's drivers do it), as HWUI's
+  contexts do, or the request as made when ES 3 cannot be had.
+- **Windows.** ANativeWindow_fromSurface (libandroid.so) and the JNI's
+  android_view_Surface_getNativeWindow give an ANativeWindow over the buffer
+  queue behind the android.view.Surface (the compositor's bridge,
+  framework_surface.cpp, as a codec's output Surface). Its CPU path:
+  ANativeWindow_setBuffersGeometry (RGBA_8888, RGBX_8888, RGB_565),
+  ANativeWindow_lock (a buffer that keeps its contents, refused while EGL is
+  connected, as Surface::lock refuses) and ANativeWindow_unlockAndPost;
+  getWidth, getHeight, getFormat, acquire and release.
+- **Window surfaces.** eglCreateWindowSurface (and the platform variants) of
+  such a window is an ANGLE pbuffer of the window's buffer size;
+  eglSwapBuffers reads the frame back from the current context's default
+  framebuffer (the app's framebuffer, pixel pack buffer, pack alignment and
+  pack rows saved and restored; ES 1, 2 or 3 from GL_VERSION) and queues it
+  to the window as a producer's frame (counted apart from the app's View
+  frames, as a video's pictures are), at most one per 16.6 ms, as Android's
+  queue paces a producer. A config without alpha is opaque. A resized window
+  gets a new pbuffer before the next frame. eglChooseConfig asks for configs
+  that make pbuffers too, and drops EGL_RECORDABLE_ANDROID and
+  EGL_FRAMEBUFFER_TARGET_ANDROID (frames are read back, any config may feed
+  an encoder; both answer EGL_TRUE); EGL_NATIVE_VISUAL_ID answers the window
+  format. Extensions that reach into a window's buffers (partial update,
+  buffer age, sub-buffer posts, D3D share handles) are not listed;
+  EGL_ANDROID_presentation_time and swap with damage are (the whole frame is
+  queued). eglCreatePixmapSurface fails (no native pixmaps, as on Android).
+- **Diagnostics** are `ANDRODOS_APP_GL*` lines (display, window, surface,
+  first and every 100th swap): never `ANDRODOS_GPU*`, which the CPU pass's
+  check reads as the framework's GPU path having run.
+
+Not given: a TextureView's SurfaceTexture as an EGL window, the window
+functions not listed above (ANativeWindow_setBuffersTransform, _setFrameRate,
+AHardwareBuffer), EGL images of Android buffers (eglCreateImageKHR of an
+EGL_NATIVE_BUFFER_ANDROID: ANGLE's own answer), shared GPU frames for apps'
+surfaces (each frame is read back), Vulkan.
+
+### libOpenSLES.so
+
+AOSP's own OpenSL ES (frameworks/wilhelm) was not built: its Android
+back end needs libaudioclient's AudioTrack and AudioRecord through binder,
+the media player service for URI and file-descriptor players, libstagefright
+decoders and IStreamSource; its desktop back end (SDL, OutputMixExt) is not
+built by any Android.bp and would still need an audio sink. The subset the
+apps' audio back ends use is implemented (`art/framework/windows/opensles.cpp`)
+with the original headers and interface ID table (`OpenSLES_IID.cpp`,
+`MPH.h`; frameworks/wilhelm android-16.0.0_r1, pinned in
+`art/framework/opensles-inputs.lock.json`): slCreateEngine,
+slQueryNumSupportedEngineInterfaces, slQuerySupportedEngineInterfaces and
+every SL_IID_* of libOpenSLES.map.txt; an engine (SLObjectItf, SLEngineItf);
+an output mix; audio players of PCM (8, 16 or 32-bit integer, or
+SL_ANDROID_DATAFORMAT_PCM_EX float; mono or stereo) from a buffer queue
+(SL_DATALOCATOR_ANDROIDSIMPLEBUFFERQUEUE or SL_DATALOCATOR_BUFFERQUEUE) to
+the output mix, with SLPlayItf, SLAndroidSimpleBufferQueueItf,
+SLBufferQueueItf, SLVolumeItf and SLAndroidConfigurationItf. A player plays
+through the media host's AudioTrack (TRANSFER_SYNC writes on a thread of its
+own, as wilhelm's player feeds libaudioclient's AudioTrack); each consumed
+buffer is reported to the queue's callback, which runs the app's System V
+code after entering ELF code (`AndroDosArtVmEnterElfThread`); a pause, stop
+or flush keeps the unplayed rest of the buffer. Not given (an error result,
+logged once as `ANDRODOS_OPENSLES unsupported=...`): other data sources and
+formats, audio recorders (Luanti's capture), MIDI, LED, vibra, 3D and effect
+objects, stereo position, play-event markers.
+
+### libstdc++.so
+
+bionic's libstdc++.so (operator new and delete, `std::nothrow`, the
+static-local guards and `__cxa_pure_virtual`; bionic/libc/Android.bp
+"libstdc++", its x86_64 version script) is built by
+scripts/bionic-libc-build.py from the same pinned bionic as libc.so, linked as
+Soong links a cc_library (crtbegin_so/crtend_so, the static libasync_safe)
+against the libc.so built beside it, pinned in
+`art/framework/bionic-libc-inputs.lock.json` and the engine
+(engine/src/sandbox.cpp), staged in /system/lib64 and loaded in
+original-libc mode like libc.so. libGDX's libgdx.so imports nothing from it
+(its DT_NEEDED must load).
+
+### Other gaps closed here
+
+- **libmediandk.so** loads with no function yet (every import of it is the
+  loud stub; dlsym finds none, as on a release before them): VLC's libvlc.so
+  links it and looks its functions up with dlsym.
+- **memfd_create** (libcore's Linux.memfd_create, KISS): a delete-on-close
+  file of the AppContainer's temporary directory, owned by libcore's table.
+- **statfs, fstatfs** (the original libc's system call layer, Material Files):
+  the volume of the file's handle (FileFsFullSizeInformation, f_type ext4);
+  **getxattr** finds no attribute (ENODATA), **listxattr** an empty list,
+  setxattr and removexattr EOPNOTSUPP: the guest file systems keep none.
+- **flock** (Delta Chat's database lock): an open file description lock on
+  the whole file, over the record locks' Windows byte-range locks.
+- **fallocate** (Realm's posix_fallocate, Element): mode 0 extends the file
+  to the range's end, FALLOC_FL_KEEP_SIZE reserves NTFS allocation; hole
+  punching and the other modes answer EOPNOTSUPP.
+- **Threads ELF code creates, attaching to the VM** (Organic Maps): such a
+  thread runs on the stack bionic mapped for it, and its TEB now gives
+  DeallocationStack as the mapping's bottom and StackLimit a few pages above
+  it, so ART's SetThreadStackGuarantee (32 KiB of exception headroom on
+  attach) places its guard pages inside the mapping instead of failing with
+  ERROR_INVALID_ADDRESS.
+- **The runtime's JNI libraries stay loaded after DestroyJavaVM**
+  (libjavacore.so, libopenjdk.so, libicu_jni.so): a daemon thread still in
+  one of their natives (the resource fixture's network check in
+  getaddrinfo) returned into unmapped code at process end.
+- **Audio policy natives**: AudioProductStrategy's list (Delta Chat) and
+  AudioPortEventHandler's callback (Luanti) answer as the original JNI does
+  without an audio policy service.
+- **media_session**: the host service keeps an app's own MediaSession and its
+  controller (HostMediaSessionService.java).
+
+### A native Looper (not done)
+
+ALooper_prepare/addFd/pollOnce over the original system/core Looper is
+feasible for an app's own threads: the original libc's system call layer
+has epoll and eventfd (NDK-HOST.md, "Readiness"), so Looper.cpp and
+frameworks/base native/android/looper.cpp built for x86_64 Android with the
+NDK and loaded as a system library would run unchanged. The apps that link
+ALooper need more: Flutter (Aves) adds a timerfd (not implemented by the
+system call layer) to the main thread's looper and Realm and React Native
+(Element) add descriptors to it, and on Android the main thread's native
+Looper is the one Java's MessageQueue polls. Here MessageQueue waits on
+Windows events (framework_queue.cpp), so the main thread's descriptors
+would never be polled. ALooper_forThread stays NULL (no thread has a Looper)
+until MessageQueue runs on a native Looper.
 
 ## Not in this step
 

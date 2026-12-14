@@ -25,6 +25,11 @@
       "sha256": "61cf5e59d2870865977982c979821724401d3760f0118b6fa3a1a00a862f8689",
       "bytes": 17640
     },
+    "libstdc++.so": {
+      "sha256": "512eda7625c6b7be0b5ff352cc2675953038c36254397ac7c82bb7ad5e415c0f",
+      "bytes": 18616,
+      "note": "bionic's libstdc++ (operator new/delete, the static-local guards, __cxa_pure_virtual), added 14 December 2026 (NDK apps: libGDX's libgdx.so links it); first built in run 49292293851"
+    },
     "ld-android.so": {
       "sha256": "85b2166ddf89c8d9f0289700d1746203f97ce6a21196e0eaf9a9925a2ded5070",
       "bytes": 15128,

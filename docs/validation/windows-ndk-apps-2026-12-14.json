@@ -1,0 +1,249 @@
+{
+ "schema": 1,
+ "date": "2026-12-14",
+ "status": "merged at a50a85f",
+ "purpose": "M3 NDK apps: the NDK system libraries and natives the app matrix's apps stopped on (libEGL.so/libGLESv*.so and android.opengl's JNI over ANGLE, ANativeWindow, libstdc++.so in original-libc mode, a libOpenSLES.so subset, libmediandk.so) and the next blockers they reached, measured in full gates with the matrix on both hosts.",
+ "branch": "ccr-c55602af-jrd5ji-ndkapps",
+ "base": "bdda4fb",
+ "main_merged": {
+  "main": "02175c6",
+  "merge": "3e925a2"
+ },
+ "evidence_head": "729ba05",
+ "commits": {
+  "libstdcxx": [
+   "de4ba5e",
+   "fa8e1e6"
+  ],
+  "app_gl": [
+   "86b8a47",
+   "277ac48",
+   "a678707"
+  ],
+  "opensles_memfd_statfs_xattr": "0220a0b",
+  "media_session": [
+   "5a56d87",
+   "e7d2ecc"
+  ],
+  "presenter_location_flock_cpu_time": "3b6e6b0",
+  "runtime_libraries_kept_loaded": "458d5cc",
+  "audio_policy_natives": "724841e",
+  "bionic_thread_stack_bounds_fallocate": "f1d89fa",
+  "presenter_slot_list": "1069b70",
+  "regression_list": [
+   "069b776",
+   "0d8b4b1"
+  ],
+  "docs": "5c73a6f"
+ },
+ "runs": [
+  {
+   "gate_and_matrix": 49292293851,
+   "result": "bionic pin mismatch (the new libstdc++.so hash), expected; pinned at fa8e1e6"
+  },
+  {
+   "gate_and_matrix": 49295208378,
+   "result": "resource module link: libGLESv1_CM *Bounds functions undefined; added at 277ac48"
+  },
+  {
+   "gate_and_matrix": 49300326055,
+   "result": "host jar check: DEX classes differ from compiled classes (a lambda); removed at e7d2ecc"
+  },
+  {
+   "gate_and_matrix": 49301181946,
+   "result": "same as 49300326055"
+  },
+  {
+   "gate_and_matrix": 49305481314,
+   "commit": "e7d2ecc",
+   "result": "build, windows-2022 and app-regression green; windows-2025 failed on timing in the framework device-lost C library suite and MediaPlayer CPU (not seen again)",
+   "passed_everywhere": 25
+  },
+  {
+   "gate_and_matrix": 49322216182,
+   "compiler": 49322222726,
+   "commit": "3b6e6b0",
+   "result": "windows-2025 and app-regression green; windows-2022 owner-scripts: the resource fixture's auto-warm run crashed at process end (libjavacore.so unloaded under a daemon in GetAddrInfoW), fixed at 458d5cc; compiler green",
+   "passed_everywhere": 25
+  },
+  {
+   "gate_and_matrix": 49344282023,
+   "compiler": 49344287934,
+   "commit": "458d5cc",
+   "result": "green on windows-2022 and windows-2025, app-regression included; compiler green",
+   "passed_everywhere": 28
+  },
+  {
+   "bionic_libc_probe": 49345624608,
+   "commit": "f1d89fa",
+   "result": "green on both hosts"
+  },
+  {
+   "gate_and_matrix": 49345502943,
+   "commit": "f1d89fa",
+   "result": "cancelled for 1069b70"
+  },
+  {
+   "gate_and_matrix": 49346088875,
+   "compiler": 49346093836,
+   "commit": "1069b70",
+   "result": "green on windows-2022 and windows-2025, app-regression included; compiler green on both hosts",
+   "passed_everywhere": 30
+  },
+  {
+   "gate_and_matrix": 49365875062,
+   "compiler": 49365880730,
+   "commit": "ddb08f0",
+   "result": "cancelled for the merge of main 02175c6"
+  },
+  {
+   "gate_and_matrix": 49369399500,
+   "compiler": 49369404656,
+   "commit": "729ba05",
+   "result": "green on windows-2022 and windows-2025, app-regression (26 apps) and the split APK gate included; compiler green on both hosts",
+   "passed_everywhere": 30
+  }
+ ],
+ "final_required_reports": {
+  "windows-2022": {
+   "windows-framework-results": "passed, ui_verified",
+   "windows-app-results": "passed",
+   "windows-webview-results": "passed",
+   "owner-scripts": "passed",
+   "windows-java-results": "passed",
+   "windows-boot-image": "passed",
+   "windows-media-player-results": "passed",
+   "windows-split-apk-results": "passed"
+  },
+  "windows-2025": {
+   "windows-framework-results": "passed, ui_verified",
+   "windows-app-results": "passed",
+   "windows-webview-results": "passed",
+   "owner-scripts": "passed",
+   "windows-java-results": "passed",
+   "windows-boot-image": "passed",
+   "windows-media-player-results": "passed",
+   "windows-split-apk-results": "passed"
+  }
+ },
+ "heap_corruption_0xC0000374": "none in any log of runs 49346088875 and 49369399500 (results, matrix and regression artifacts; one text match in 49369399500 is a JIT disassembly immediate, 0x1ac00003748, not a status)",
+ "before": {
+  "run": 49278704350,
+  "passed_everywhere": [
+   "com.artifex.mupdf.viewer.app",
+   "com.beemdevelopment.aegis",
+   "com.fsck.k9",
+   "com.geeksville.mesh",
+   "com.kunzisoft.keepass.libre",
+   "com.nononsenseapps.feeder",
+   "com.omgodse.notally",
+   "com.trianguloy.urlchecker",
+   "de.danoeh.antennapod",
+   "dev.patrickgold.florisboard",
+   "eu.siacs.conversations",
+   "helium314.keyboard",
+   "org.billthefarmer.editor",
+   "org.fossify.clock",
+   "org.fossify.filemanager",
+   "org.fossify.gallery",
+   "org.fossify.math",
+   "org.isoron.uhabits",
+   "org.schabi.newpipe",
+   "org.solovyev.android.calculator",
+   "org.tasks",
+   "org.wikipedia",
+   "rkr.simplekeyboard.inputmethod",
+   "ws.xsoh.etar"
+  ]
+ },
+ "after": {
+  "run": 49346088875,
+  "passed_everywhere": [
+   "app.organicmaps",
+   "com.b44t.messenger",
+   "com.beemdevelopment.aegis",
+   "com.fsck.k9",
+   "com.geeksville.mesh",
+   "com.kunzisoft.keepass.libre",
+   "com.nononsenseapps.feeder",
+   "com.omgodse.notally",
+   "com.shatteredpixel.shatteredpixeldungeon",
+   "com.trianguloy.urlchecker",
+   "com.unciv.app",
+   "de.danoeh.antennapod",
+   "dev.patrickgold.florisboard",
+   "eu.siacs.conversations",
+   "helium314.keyboard",
+   "me.zhanghai.android.files",
+   "org.billthefarmer.editor",
+   "org.fossify.clock",
+   "org.fossify.filemanager",
+   "org.fossify.gallery",
+   "org.fossify.math",
+   "org.isoron.uhabits",
+   "org.oxycblt.auxio",
+   "org.schabi.newpipe",
+   "org.solovyev.android.calculator",
+   "org.tasks",
+   "org.wikipedia",
+   "org.y20k.transistor",
+   "rkr.simplekeyboard.inputmethod",
+   "ws.xsoh.etar"
+  ],
+  "new": [
+   "app.organicmaps",
+   "com.b44t.messenger",
+   "com.shatteredpixel.shatteredpixeldungeon",
+   "com.unciv.app",
+   "me.zhanghai.android.files",
+   "org.oxycblt.auxio",
+   "org.y20k.transistor"
+  ],
+  "lost": [
+   "com.artifex.mupdf.viewer.app"
+  ]
+ },
+ "missing_ndk_library": {
+  "before": 8,
+  "after": 0
+ },
+ "regression_list": {
+  "added": [
+   "org.oxycblt.auxio",
+   "org.y20k.transistor",
+   "com.shatteredpixel.shatteredpixeldungeon",
+   "me.zhanghai.android.files"
+  ],
+  "count": 26,
+  "runs": {
+   "org.oxycblt.auxio": [
+    49305481314,
+    49322216182,
+    49344282023,
+    49346088875
+   ],
+   "org.y20k.transistor": [
+    49305481314,
+    49322216182,
+    49344282023,
+    49346088875
+   ],
+   "com.shatteredpixel.shatteredpixeldungeon": [
+    49322216182,
+    49344282023,
+    49346088875
+   ],
+   "me.zhanghai.android.files": [
+    49305481314,
+    49344282023,
+    49346088875
+   ]
+  }
+ },
+ "not_done": {
+  "native_looper": "not built: see art/windows/NDK-HOST.md (A native Looper); Aves (Flutter) also needs timerfd",
+  "wilhelm": "the original libOpenSLES.so is not buildable without libaudioclient over binder, the media player service and stagefright; a subset over the host AudioTrack instead"
+ },
+ "final_run": 49369399500,
+ "mediaplayer_windows_2025": "first-playback pictures dropped once, run 49305481314 (23 of 30, CPU); the MediaPlayer check passed on both hosts in 49322216182, 49344282023, 49346088875 and 49369399500 (30 of 30 first pictures in every pass of 49369399500)"
+}
