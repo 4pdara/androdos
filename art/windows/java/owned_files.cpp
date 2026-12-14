@@ -280,6 +280,47 @@ jlong channel_size(JNIEnv* env,jclass,jobject fd) {
     LARGE_INTEGER size{};if(!GetFileSizeEx(entry->handle,&size)){channel_error(env,"size",GetLastError());return -1;}
     return size.QuadPart;
 }
+// FileChannel.lock and its FileLockTable (sun.nio.ch, ojluni's FileKey.c and
+// FileDispatcherImpl.c over fstat64 and fcntl record locks): the key of an
+// owned file is its volume serial number and file index (what st_dev and
+// st_ino name on Linux), and its byte-range locks are LockFileEx ranges. Locks
+// of one process that overlap are refused by the Java FileLockTable before
+// they reach here, as with fcntl. Room's ProcessLock (androidx.sqlite) and
+// WhatsApp lock files this way.
+void file_key_init(JNIEnv* env,jobject key,jobject fd) {
+    auto entry=lookup(env,fd,"file key",true);if(!entry)return;
+    BY_HANDLE_FILE_INFORMATION info{};
+    if(!GetFileInformationByHandle(entry->handle,&info)){channel_error(env,"file key",GetLastError());return;}
+    auto type=env->GetObjectClass(key);if(!type)return;
+    auto dev=env->GetFieldID(type,"st_dev","J");auto ino=env->GetFieldID(type,"st_ino","J");env->DeleteLocalRef(type);
+    if(!dev || !ino)return;
+    env->SetLongField(key,dev,static_cast<jlong>(info.dwVolumeSerialNumber));
+    env->SetLongField(key,ino,static_cast<jlong>((static_cast<uint64_t>(info.nFileIndexHigh)<<32)|info.nFileIndexLow));
+}
+constexpr jint kLockNoLock=-1;  // FileDispatcher.NO_LOCK
+OVERLAPPED lock_range(jlong position,jlong size,DWORD& low,DWORD& high) {
+    // Long.MAX_VALUE is "to the end and beyond" (fcntl's l_len 0): the whole range from the position.
+    const uint64_t length=size==std::numeric_limits<jlong>::max()?~uint64_t(0)-static_cast<uint64_t>(position):static_cast<uint64_t>(size);
+    low=static_cast<DWORD>(length);high=static_cast<DWORD>(length>>32);
+    OVERLAPPED at{};at.Offset=static_cast<DWORD>(static_cast<uint64_t>(position));at.OffsetHigh=static_cast<DWORD>(static_cast<uint64_t>(position)>>32);
+    return at;
+}
+jint channel_lock(JNIEnv* env,jclass,jobject fd,jboolean block,jlong position,jlong size,jboolean shared) {
+    if(position<0 || size<0){jniThrowException(env,"java/lang/IllegalArgumentException","Negative lock range");return kLockNoLock;}
+    auto entry=lookup(env,fd,"channel lock",true);if(!entry)return kLockNoLock;
+    DWORD low=0,high=0;OVERLAPPED at=lock_range(position,size,low,high);
+    const DWORD flags=(shared?0:LOCKFILE_EXCLUSIVE_LOCK)|(block?0:LOCKFILE_FAIL_IMMEDIATELY);
+    if(LockFileEx(entry->handle,flags,0,low,high,&at))return 0;
+    const DWORD code=GetLastError();
+    if(!block && (code==ERROR_LOCK_VIOLATION || code==ERROR_IO_PENDING))return kLockNoLock;
+    channel_error(env,"lock",code);return kLockNoLock;
+}
+void channel_release(JNIEnv* env,jclass,jobject fd,jlong position,jlong size) {
+    if(position<0 || size<0){jniThrowException(env,"java/lang/IllegalArgumentException","Negative lock range");return;}
+    auto entry=lookup(env,fd,"channel release",true);if(!entry)return;
+    DWORD low=0,high=0;OVERLAPPED at=lock_range(position,size,low,high);
+    if(!UnlockFileEx(entry->handle,0,low,high,&at))channel_error(env,"release",GetLastError());
+}
 jlong channel_position(JNIEnv* env,jclass,jobject fd,jlong position,jboolean set) {
     if(set && position<0){jniThrowException(env,"java/lang/IllegalArgumentException","Negative channel position");return -1;}
     auto entry=lookup(env,fd,"channel position",true);if(!entry)return -1;
@@ -480,8 +521,12 @@ void AndroDosRegisterOwnedFiles(JNIEnv* env) {
         MAKE_JNI_NATIVE_METHOD("unmap0","(JJ)I",channel_unmap)
     };
     jniRegisterNativeMethods(env,"sun/nio/ch/FileChannelImpl",channels,NELEM(channels));
-    JNINativeMethod dispatcher[]={MAKE_JNI_NATIVE_METHOD("size0","(Ljava/io/FileDescriptor;)J",channel_size)};
+    JNINativeMethod dispatcher[]={MAKE_JNI_NATIVE_METHOD("size0","(Ljava/io/FileDescriptor;)J",channel_size),
+        MAKE_JNI_NATIVE_METHOD("lock0","(Ljava/io/FileDescriptor;ZJJZ)I",channel_lock),
+        MAKE_JNI_NATIVE_METHOD("release0","(Ljava/io/FileDescriptor;JJ)V",channel_release)};
     jniRegisterNativeMethods(env,"sun/nio/ch/FileDispatcherImpl",dispatcher,NELEM(dispatcher));
+    JNINativeMethod keys[]={MAKE_JNI_NATIVE_METHOD("init","(Ljava/io/FileDescriptor;)V",file_key_init)};
+    jniRegisterNativeMethods(env,"sun/nio/ch/FileKey",keys,NELEM(keys));
     JNINativeMethod provider[]={MAKE_JNI_NATIVE_METHOD("position0","(Ljava/io/FileDescriptor;JZ)J",channel_position),
         MAKE_JNI_NATIVE_METHOD("size0","(Ljava/io/FileDescriptor;)J",channel_size)};
     jniRegisterNativeMethods(env,"sun/nio/fs/AndroDosFileSystemProvider",provider,NELEM(provider));
