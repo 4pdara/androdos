@@ -1,5 +1,76 @@
 # AndroDos — handoff to Codex
 
+## M3 app matrix: 50 F-Droid apps, WhatsApp, Waze and banks — 14 December 2026 (draft for merge)
+
+Branch `ccr-c55602af-jrd5ji-appmatrix` (from `ccr-c55602af-jrd5ji` at e5a4635;
+merged with c82f16c and df0aea9; last code commit 146cf45). Evidence:
+`docs/validation/windows-app-matrix-2026-12-14.json`; results and analysis:
+`docs/APP-COMPATIBILITY.md` (M3 sections).
+- **Pins.** `art/framework/app-matrix.lock.json`: 50 F-Droid apps across
+  framework areas, pinned by version, URL, size, SHA-256, signer and ABIs from
+  F-Droid's signed index (entry.jar against the repository certificate); all
+  verified with apksig locally and with the SDK's apksigner in every CI run
+  (`scripts/app-matrix-fetch.py`, v2 or v3 required). 34 ship x86_64, 13 are
+  Java only, 3 have no x86_64 code (kept as the ABI class). WhatsApp: the
+  official APK from whatsapp.com, pinned by its v3.1 signing lineage
+  (3987d043… WhatsApp Inc. → fb920d38… WhatsApp LLC), CI comparison only. No
+  APK is committed, uploaded or shipped.
+- **Matrix.** Input `app_matrix` of art-dex-windows.yml calls
+  `.github/workflows/app-matrix-windows.yml` beside the gate's windows job:
+  apksigner on Linux, then 5 shards per host running
+  `scripts/app-matrix-run.py` (app-windows-run.py's own `run()` and checks plus
+  the smoke scenario: window within 150 s, first frame within 60 s, drawn, a
+  click and a key dispatched, WM_CLOSE, exit 0, no native fault, guest paths
+  and environment), CPU and GPU (WARP) passes, each classified by its first
+  failure (`scripts/app-matrix-classify.py`), merged by
+  `scripts/app-matrix-report.py` into the `app-matrix-report` artifact.
+  `app-regression` runs the lock's regression list as a required check when
+  `app_probe` runs (empty for now).
+- **Runs.** Baseline: full gate with the matrix 49151414925 at 5af5e62 (builds
+  rerun once after HTTP 429/503 from android.googlesource.com), compiler
+  49151416881: green on windows-2022 and windows-2025; 6 of 50 apps pass every
+  pass on both hosts; top class missing system services (16 apps). After the
+  fixes: full gate with the matrix 49181225572 and compiler 49181227590 at
+  146cf45, green on both hosts (gate apps Markor, KeePassDroid, MetroVault and
+  Markor's GPU stress 5 of 5; owner scripts including owner-run-apk.ps1; no
+  0xC0000374 in any log); 10 of 50 apps pass every pass on both hosts. Run
+  49169219781 at ce7b814 (with a connectivity service) was cancelled: every
+  app failed at start loading framework-connectivity-jni, and the gate's real
+  app step waited 420 s per failed run; the service was removed and a run now
+  stops waiting for its window when the engine has ended (app-windows-run.py,
+  no check changed). The MediaPlayer experiment report is false on both hosts,
+  as on main (not a gate).
+- **Fixes (host services, AIDL, measured in the matrix):** shortcut,
+  clipboard, textservices, jobscheduler (jobs kept pending, never reported as
+  run), power, appwidget, role, uimode, restrictions, device_policy;
+  notification channels kept and listed; `getAppTasks` empty, not null.
+  Simple Keyboard, Aegis and URLCheck now pass; five more apps reach their
+  next failure.
+- **Remaining classes (final run):** missing services 9 (connectivity needs
+  framework-connectivity-jni; thermalservice; MediaServiceManager;
+  batterystats), missing NDK system libraries 9 (libandroid, libEGL,
+  libstdc++ and libOpenSLES in original-libc mode), Java crashes 9 (the
+  permission and role request dialogs, launcherapps, WorkManager, a provider,
+  a font resource), asset file descriptors 4, missing JNI 4 (sensors,
+  Linux.lstat, FileKey.init for WhatsApp), arm-only 2.
+- **Closed source.** WhatsApp ships x86_64 code; uses FCM, Google sign-in,
+  Maps, Play Integrity and key attestation, and has root/emulator checks;
+  whether it registers without a Play Integrity verdict is WhatsApp's
+  decision. Bank apps requiring MEETS_DEVICE_INTEGRITY need Google to certify
+  the environment; those requiring MEETS_STRONG_INTEGRITY or hardware key
+  attestation cannot work in a Windows process. Waze needs Play services (a
+  Google licence) and an x86_64 split or translation. Nothing is forged.
+- **Owner:** `scripts/owner/owner-run-apk.ps1` in the bundle runs an APK (or
+  base plus splits) the owner extracted from his phone and writes a redacted
+  `owner-apk-report.json`; no upload, no network unless `-Internet`. Run in CI
+  from the bundle on Markor (passed on both hosts).
+- **Test changes, none weaker:** new lock and classifier tests, the
+  owner-run-apk CI check, the app-regression gate; app-windows-run.py only
+  stops waiting for a window once the engine process has ended.
+- **Observed, not fixed:** when an app dies before its first frame the
+  engine's `ANDRODOS_FRAME_STAGES` line carries a NullPointerException, which
+  the gate's frame-stage parser cannot split (Olauncher, windows-2022).
+
 ## Media milestone 3: video decoders, WebM, MediaMuxer; MediaPlayer an experiment — 13 December 2026 (merged at 22e900a, fast forward; the reviewer read both hosts of full gate 49142769600 and compiler 49142771670 at c0328ba)
 
 Branch `ccr-c55602af-jrd5ji-media3` (from `ccr-c55602af-jrd5ji` at 9bbb4e8;
