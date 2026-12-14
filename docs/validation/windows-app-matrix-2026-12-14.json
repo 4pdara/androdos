@@ -1,0 +1,2024 @@
+{
+ "schema": 1,
+ "date": "2026-12-14",
+ "status": "draft for merge",
+ "purpose": "M3 app matrix: 50 pinned F-Droid apps and the official WhatsApp APK smoke-run with run-app on Windows (CPU and GPU WARP passes), classified by first failure; host-service fixes measured.",
+ "branch": "ccr-c55602af-jrd5ji-appmatrix",
+ "commits": {
+  "harness": "fab3668",
+  "classifier": "35569ef",
+  "host_services": [
+   "7558565",
+   "ce7b814",
+   "146cf45"
+  ],
+  "merges": [
+   "5af5e62 (c82f16c)",
+   "91e4313 (df0aea9)"
+  ],
+  "last_code": "146cf45"
+ },
+ "runs": {
+  "baseline": {
+   "gate_and_matrix": 49151414925,
+   "compiler": 49151416881,
+   "commit": "5af5e62",
+   "note": "builds rerun once after HTTP 429 (gate) and 503 (compiler) from android.googlesource.com, confirmed in the logs; green on windows-2022 and windows-2025"
+  },
+  "connectivity_attempt": {
+   "gate_and_matrix": 49169219781,
+   "commit": "ce7b814",
+   "note": "cancelled: every matrix app failed at start loading framework-connectivity-jni once a connectivity service existed; the gate real-app step waited 420 s per failed run"
+  },
+  "after_fixes": {
+   "gate_and_matrix": 49181225572,
+   "compiler": 49181227590,
+   "commit": "146cf45",
+   "note": "green on windows-2022 and windows-2025: windows jobs, all ten matrix shards, report; gate apps Markor/KeePassDroid/MetroVault CPU and GPU, Markor GPU stress 5 of 5 per host; owner scripts incl. owner-run-apk.ps1 passed; no 0xC0000374 in any log; MediaPlayer experiment false as on main (not a gate)"
+  }
+ },
+ "apk_verification": {
+  "apps": 50,
+  "verified_with_apksigner": 50,
+  "schemes": "v1+v2+v3: 22, v2+v3: 17, v2: 6, v3: 3, v1+v2: 2",
+  "whatsapp": {
+   "version": "2.26.49.75",
+   "sha256": "746867528554699d6f5ae39f3c7444d980ea1361c1ed6f050705bfd6f6114643",
+   "signers": [
+    "3987d043d10aefaf5a8710b3671418fe57e0e19b653c9df82558feb5ffce5d44",
+    "fb920d381bee1b2093f27dc8f13d994da629dc91887d0529b35c9a2dc4f4a6c2"
+   ],
+   "abis": [
+    "arm64-v8a",
+    "armeabi-v7a",
+    "x86",
+    "x86_64"
+   ]
+  }
+ },
+ "smoke": {
+  "window_seconds": 150,
+  "first_frame_ms": 60000,
+  "click": "middle of the window",
+  "key": "VK_DOWN",
+  "close": "WM_CLOSE",
+  "internet": false
+ },
+ "baseline": {
+  "passed_everywhere": [
+   "org.billthefarmer.editor",
+   "org.fossify.filemanager",
+   "com.nononsenseapps.feeder",
+   "com.kunzisoft.keepass.libre",
+   "org.fossify.math",
+   "org.fossify.clock"
+  ],
+  "classes_ranked": [
+   {
+    "class": "missing-service",
+    "apps": 16
+   },
+   {
+    "class": "missing-ndk-library",
+    "apps": 9
+   },
+   {
+    "class": "crash-java",
+    "apps": 7
+   },
+   {
+    "class": "unsupported-feature",
+    "apps": 6
+   },
+   {
+    "class": "missing-jni",
+    "apps": 4
+   },
+   {
+    "class": "abi-arm-only",
+    "apps": 3
+   }
+  ],
+  "apps": [
+   {
+    "id": "org.billthefarmer.editor",
+    "version_code": 198,
+    "abi_class": "java",
+    "passes": {
+     "windows-2022": {
+      "cpu": true,
+      "gpu": true
+     },
+     "windows-2025": {
+      "cpu": true,
+      "gpu": true
+     }
+    },
+    "passed_everywhere": true,
+    "class": null,
+    "first_failure": null
+   },
+   {
+    "id": "com.omgodse.notally",
+    "version_code": 57,
+    "abi_class": "java",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "crash-java",
+    "first_failure": "java.lang.RuntimeException: Unable to create application com.omgodse.notally.NotallyApplication: java.lang.IllegalStateException: WorkManager is not initialized properly.  You have explicitly disabled WorkManagerInitializer in your manifest, have not manually called WorkManager#initialize at this po"
+   },
+   {
+    "id": "org.wikipedia",
+    "version_code": 50622,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-service",
+    "first_failure": "java.lang.RuntimeException: Unable to create application org.wikipedia.WikipediaApp: java.lang.NullPointerException: Attempt to invoke virtual method 'java.lang.Class java.lang.Object.getClass()' on a null object reference (services not published: connectivity, netstats)"
+   },
+   {
+    "id": "me.zhanghai.android.files",
+    "version_code": 40,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "crash-java",
+    "first_failure": "java.lang.ExceptionInInitializerError"
+   },
+   {
+    "id": "org.fossify.filemanager",
+    "version_code": 17,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": true,
+      "gpu": true
+     },
+     "windows-2025": {
+      "cpu": true,
+      "gpu": true
+     }
+    },
+    "passed_everywhere": true,
+    "class": null,
+    "first_failure": null
+   },
+   {
+    "id": "com.geeksville.mesh",
+    "version_code": 29322724,
+    "abi_class": "arm-only",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "abi-arm-only",
+    "first_failure": "the APK has native code only for arm64-v8a,armeabi-v7a; x86_64 needs a native build or binary translation"
+   },
+   {
+    "id": "fr.neamar.kiss",
+    "version_code": 230,
+    "abi_class": "java",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "crash-java",
+    "first_failure": "java.lang.RuntimeException: Unable to start activity ComponentInfo{fr.neamar.kiss/fr.neamar.kiss.MainActivity}: android.view.InflateException: Binary XML file line #127: Error inflating class fr.neamar.kiss.preference.IconPackSelectPreference"
+   },
+   {
+    "id": "app.olauncher",
+    "version_code": 114,
+    "abi_class": "java",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-service",
+    "first_failure": "java.lang.RuntimeException: Unable to start activity ComponentInfo{app.olauncher/app.olauncher.MainActivity}: android.view.InflateException: Binary XML file line #16 in app.olauncher:layout/activity_main: Binary XML file line #16 in app.olauncher:layout/activity_main: Error inflating class fragment "
+   },
+   {
+    "id": "org.fossify.home",
+    "version_code": 16,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-service",
+    "first_failure": "java.lang.RuntimeException: Unable to start activity ComponentInfo{org.fossify.home/org.fossify.home.activities.MainActivity}: java.lang.NullPointerException: Attempt to invoke virtual method 'java.lang.Class java.lang.Object.getClass()' on a null object reference (services not published: netstats, "
+   },
+   {
+    "id": "helium314.keyboard",
+    "version_code": 4201,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-jni",
+    "first_failure": "java.lang.UnsatisfiedLinkError: No implementation found for void android.hardware.SystemSensorManager.nativeClassInit() (tried Java_android_hardware_SystemSensorManager_nativeClassInit and Java_android_hardware_SystemSensorManager_nativeClassInit__) - is the library loaded, e.g. System.loadLibrary?"
+   },
+   {
+    "id": "rkr.simplekeyboard.inputmethod",
+    "version_code": 150,
+    "abi_class": "java",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-service",
+    "first_failure": "java.lang.RuntimeException: Unable to start activity ComponentInfo{rkr.simplekeyboard.inputmethod/rkr.simplekeyboard.inputmethod.latin.settings.SettingsActivity}: java.lang.NullPointerException: Attempt to invoke virtual method 'android.os.Bundle android.content.RestrictionsManager.getApplicationRes"
+   },
+   {
+    "id": "dev.patrickgold.florisboard",
+    "version_code": 117,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-ndk-library",
+    "first_failure": "needs the Android system library libandroid.so (not provided yet)"
+   },
+   {
+    "id": "org.videolan.vlc",
+    "version_code": 13070208,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-ndk-library",
+    "first_failure": "needs the Android system library libEGL.so (not provided yet)"
+   },
+   {
+    "id": "org.oxycblt.auxio",
+    "version_code": 75,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-service",
+    "first_failure": "java.lang.RuntimeException: Unable to create application org.oxycblt.auxio.Auxio: java.lang.NullPointerException: Activity must be provided (services not published: netstats)"
+   },
+   {
+    "id": "com.brouken.player",
+    "version_code": 2172,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "crash-java",
+    "first_failure": "java.lang.RuntimeException: Unable to start activity ComponentInfo{com.brouken.player/com.brouken.player.PlayerActivity}: android.view.InflateException: Binary XML file line #15 in com.brouken.player:layout/activity_player: Binary XML file line #15 in com.brouken.player:layout/activity_player: Error"
+   },
+   {
+    "id": "org.schabi.newpipe",
+    "version_code": 1017,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-service",
+    "first_failure": "java.lang.RuntimeException: Unable to start activity ComponentInfo{org.schabi.newpipe/org.schabi.newpipe.MainActivity}: java.lang.NullPointerException: Attempt to invoke interface method 'int java.util.List.size()' on a null object reference (services not published: locale, netstats)"
+   },
+   {
+    "id": "org.y20k.transistor",
+    "version_code": 118,
+    "abi_class": "java",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-service",
+    "first_failure": "java.lang.RuntimeException: Unable to create service org.y20k.transistor.PlayerService: java.lang.NullPointerException: Attempt to invoke virtual method 'android.media.MediaServiceManager$ServiceRegisterer android.media.MediaServiceManager.getMediaSessionServiceRegisterer()' on a null object referen"
+   },
+   {
+    "id": "net.sourceforge.opencamera",
+    "version_code": 97,
+    "abi_class": "java",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-jni",
+    "first_failure": "java.lang.UnsatisfiedLinkError: No implementation found for void android.hardware.SystemSensorManager.nativeClassInit() (tried Java_android_hardware_SystemSensorManager_nativeClassInit and Java_android_hardware_SystemSensorManager_nativeClassInit__) - is the library loaded, e.g. System.loadLibrary?"
+   },
+   {
+    "id": "org.fossify.gallery",
+    "version_code": 50,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-service",
+    "first_failure": "java.lang.RuntimeException: Unable to start activity ComponentInfo{org.fossify.gallery/org.fossify.gallery.activities.MainActivity}: java.lang.NullPointerException: Attempt to invoke virtual method 'java.util.List android.app.job.JobScheduler.getAllPendingJobs()' on a null object reference (services"
+   },
+   {
+    "id": "deckers.thibault.aves.libre",
+    "version_code": 18804,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-ndk-library",
+    "first_failure": "needs the Android system library libandroid.so (not provided yet)"
+   },
+   {
+    "id": "app.organicmaps",
+    "version_code": 26120205,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-ndk-library",
+    "first_failure": "needs the Android system library libandroid.so (not provided yet)"
+   },
+   {
+    "id": "net.osmand.plus",
+    "version_code": 550302,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "unsupported-feature",
+    "first_failure": "java.lang.RuntimeException: Unable to create application net.osmand.plus.OsmandApplication: java.lang.UnsupportedOperationException: Asset file descriptors require the owned Windows libcore backend"
+   },
+   {
+    "id": "de.baumann.browser",
+    "version_code": 162,
+    "abi_class": "java",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "unsupported-feature",
+    "first_failure": "java.lang.RuntimeException: Unable to resume activity {de.baumann.browser/de.baumann.browser.activity.BrowserActivity}: java.lang.UnsupportedOperationException: This method is not supported by the current version of the framework and the current WebView APK"
+   },
+   {
+    "id": "com.stoutner.privacybrowser.standard",
+    "version_code": 81,
+    "abi_class": "java",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "unsupported-feature",
+    "first_failure": "java.lang.UnsupportedOperationException: This method is not supported by the current version of the framework and the current WebView APK"
+   },
+   {
+    "id": "com.nononsenseapps.feeder",
+    "version_code": 4191,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": true,
+      "gpu": true
+     },
+     "windows-2025": {
+      "cpu": true,
+      "gpu": true
+     }
+    },
+    "passed_everywhere": true,
+    "class": null,
+    "first_failure": null
+   },
+   {
+    "id": "me.ash.reader",
+    "version_code": 47,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-service",
+    "first_failure": "java.lang.RuntimeException: Unable to create application me.ash.reader.infrastructure.android.AndroidApp: java.lang.NullPointerException: null cannot be cast to non-null type android.net.ConnectivityManager (services not published: connectivity, netstats)"
+   },
+   {
+    "id": "de.danoeh.antennapod",
+    "version_code": 3130095,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "crash-java",
+    "first_failure": "java.lang.RuntimeException: Unable to start activity ComponentInfo{de.danoeh.antennapod/de.danoeh.antennapod.activity.MainActivity}: java.lang.IllegalStateException: WorkManager is not initialized properly.  You have explicitly disabled WorkManagerInitializer in your manifest, have not manually call"
+   },
+   {
+    "id": "com.kunzisoft.keepass.libre",
+    "version_code": 46001,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": true,
+      "gpu": true
+     },
+     "windows-2025": {
+      "cpu": true,
+      "gpu": true
+     }
+    },
+    "passed_everywhere": true,
+    "class": null,
+    "first_failure": null
+   },
+   {
+    "id": "com.beemdevelopment.aegis",
+    "version_code": 82,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-service",
+    "first_failure": "java.lang.RuntimeException: Unable to create application com.beemdevelopment.aegis.AegisApplication: java.lang.NullPointerException: Activity must be provided (services not published: netstats)"
+   },
+   {
+    "id": "org.solovyev.android.calculator",
+    "version_code": 161,
+    "abi_class": "java",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-service",
+    "first_failure": "java.lang.RuntimeException: Unable to start receiver org.solovyev.android.calculator.widget.CalculatorWidget: java.lang.NullPointerException: Attempt to invoke virtual method 'int[] android.appwidget.AppWidgetManager.getAppWidgetIds(android.content.ComponentName)' on a null object reference (service"
+   },
+   {
+    "id": "org.fossify.math",
+    "version_code": 10,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": true,
+      "gpu": true
+     },
+     "windows-2025": {
+      "cpu": true,
+      "gpu": true
+     }
+    },
+    "passed_everywhere": true,
+    "class": null,
+    "first_failure": null
+   },
+   {
+    "id": "eu.siacs.conversations",
+    "version_code": 4218803,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "crash-java",
+    "first_failure": "java.lang.RuntimeException: Unable to create service eu.siacs.conversations.services.XmppConnectionService: java.lang.NullPointerException: Attempt to invoke virtual method 'java.util.List android.content.pm.ParceledListSlice.getList()' on a null object reference"
+   },
+   {
+    "id": "im.vector.app",
+    "version_code": 40106624,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-ndk-library",
+    "first_failure": "needs the Android system library libandroid.so (not provided yet)"
+   },
+   {
+    "id": "com.b44t.messenger",
+    "version_code": 7614,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-service",
+    "first_failure": "java.lang.RuntimeException: Unable to create application org.thoughtcrime.securesms.ApplicationContext: java.lang.NullPointerException: Attempt to invoke virtual method 'void android.net.ConnectivityManager.registerDefaultNetworkCallback(android.net.ConnectivityManager$NetworkCallback)' on a null ob"
+   },
+   {
+    "id": "com.shatteredpixel.shatteredpixeldungeon",
+    "version_code": 932,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-ndk-library",
+    "first_failure": "needs the Android system library libstdc++.so (not provided yet)"
+   },
+   {
+    "id": "io.anuke.mindustry",
+    "version_code": 1116,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-ndk-library",
+    "first_failure": "needs the Android system library libOpenSLES.so (not provided yet)"
+   },
+   {
+    "id": "com.unciv.app",
+    "version_code": 1291,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-ndk-library",
+    "first_failure": "needs the Android system library libstdc++.so (not provided yet)"
+   },
+   {
+    "id": "net.minetest.minetest",
+    "version_code": 5180001,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-ndk-library",
+    "first_failure": "needs the Android system library libOpenSLES.so (not provided yet)"
+   },
+   {
+    "id": "com.foobnix.pro.pdf.reader",
+    "version_code": 7827,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-service",
+    "first_failure": "java.lang.RuntimeException: Unable to create application com.foobnix.LibreraApp: java.lang.NullPointerException: Attempt to invoke virtual method 'java.lang.Class java.lang.Object.getClass()' on a null object reference (services not published: jobscheduler, netstats)"
+   },
+   {
+    "id": "com.artifex.mupdf.viewer.app",
+    "version_code": 270,
+    "abi_class": "no-x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": true,
+      "gpu": true
+     },
+     "windows-2025": {
+      "cpu": true,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "abi-arm-only",
+    "first_failure": "the APK has native code only for arm64-v8a,armeabi-v7a,x86; x86_64 needs a native build or binary translation"
+   },
+   {
+    "id": "com.termux",
+    "version_code": 1022,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-jni",
+    "first_failure": "java.lang.UnsatisfiedLinkError: No implementation found for android.system.StructStat libcore.io.Linux.lstat(java.lang.String) (tried Java_libcore_io_Linux_lstat and Java_libcore_io_Linux_lstat__Ljava_lang_String_2) - is the library loaded, e.g. System.loadLibrary?"
+   },
+   {
+    "id": "org.connectbot",
+    "version_code": 11103000,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "unsupported-feature",
+    "first_failure": "Caused by: java.lang.UnsupportedOperationException: Asset file descriptors require the owned Windows libcore backend"
+   },
+   {
+    "id": "org.fossify.clock",
+    "version_code": 10,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": true,
+      "gpu": true
+     },
+     "windows-2025": {
+      "cpu": true,
+      "gpu": true
+     }
+    },
+    "passed_everywhere": true,
+    "class": null,
+    "first_failure": null
+   },
+   {
+    "id": "org.tasks",
+    "version_code": 151414,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-service",
+    "first_failure": "java.lang.RuntimeException: Unable to create application org.tasks.TasksApplication: java.lang.NullPointerException: Attempt to invoke virtual method 'java.lang.Class java.lang.Object.getClass()' on a null object reference (services not published: jobscheduler, netstats)"
+   },
+   {
+    "id": "ws.xsoh.etar",
+    "version_code": 58,
+    "abi_class": "java",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-service",
+    "first_failure": "java.lang.RuntimeException: Unable to start activity ComponentInfo{ws.xsoh.etar/com.android.calendar.AllInOneActivity}: java.lang.NullPointerException: null cannot be cast to non-null type android.app.UiModeManager (services not published: netstats, uimode)"
+   },
+   {
+    "id": "org.isoron.uhabits",
+    "version_code": 20302,
+    "abi_class": "java",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "unsupported-feature",
+    "first_failure": "java.lang.RuntimeException: Unable to start activity ComponentInfo{org.isoron.uhabits/org.isoron.uhabits.activities.habits.list.ListHabitsActivity}: java.lang.UnsupportedOperationException: Asset file descriptors require the owned Windows libcore backend"
+   },
+   {
+    "id": "de.markusfisch.android.binaryeye",
+    "version_code": 184,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "unsupported-feature",
+    "first_failure": "java.lang.IllegalArgumentException: Unsupported Windows path namespace"
+   },
+   {
+    "id": "com.trianguloy.urlchecker",
+    "version_code": 47,
+    "abi_class": "java",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-service",
+    "first_failure": "java.lang.RuntimeException: Unable to start activity ComponentInfo{com.trianguloy.urlchecker/com.trianguloy.urlchecker.activities.TutorialActivity}: java.lang.NullPointerException: Attempt to invoke virtual method 'boolean android.app.role.RoleManager.isRoleAvailable(java.lang.String)' on a null obj"
+   },
+   {
+    "id": "com.fsck.k9",
+    "version_code": 39048,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "crash-java",
+    "first_failure": "java.lang.RuntimeException: Unable to create application app.k9mail.K9App: io.ktor.http.URLDecodeException: Could not create instance for '[Singleton: 'com.fsck.k9.controller.MessagingController',binds:app.k9mail.legacy.message.controller.MessagingControllerRegistry]'"
+   },
+   {
+    "id": "chat.simplex.app",
+    "version_code": 402,
+    "abi_class": "arm-only",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "abi-arm-only",
+    "first_failure": "the APK has native code only for arm64-v8a; x86_64 needs a native build or binary translation"
+   },
+   {
+    "id": "com.whatsapp",
+    "version_code": "264907516",
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-jni",
+    "first_failure": "java.lang.UnsatisfiedLinkError: No implementation found for void sun.nio.ch.FileKey.init(java.io.FileDescriptor) (tried Java_sun_nio_ch_FileKey_init and Java_sun_nio_ch_FileKey_init__Ljava_io_FileDescriptor_2) - is the library loaded, e.g. System.loadLibrary?"
+   }
+  ],
+  "note": "classes from the logs with the classifier at 146cf45 (app-matrix-report.py --reclassify)"
+ },
+ "after_fixes": {
+  "passed_everywhere": [
+   "org.billthefarmer.editor",
+   "org.fossify.filemanager",
+   "rkr.simplekeyboard.inputmethod",
+   "com.nononsenseapps.feeder",
+   "com.kunzisoft.keepass.libre",
+   "com.beemdevelopment.aegis",
+   "org.fossify.math",
+   "com.artifex.mupdf.viewer.app",
+   "org.fossify.clock",
+   "com.trianguloy.urlchecker"
+  ],
+  "classes_ranked": [
+   {
+    "class": "crash-java",
+    "apps": 9
+   },
+   {
+    "class": "missing-service",
+    "apps": 9
+   },
+   {
+    "class": "missing-ndk-library",
+    "apps": 9
+   },
+   {
+    "class": "unsupported-feature",
+    "apps": 5
+   },
+   {
+    "class": "missing-jni",
+    "apps": 4
+   },
+   {
+    "class": "abi-arm-only",
+    "apps": 2
+   },
+   {
+    "class": "other",
+    "apps": 1
+   },
+   {
+    "class": "blank-window",
+    "apps": 1
+   },
+   {
+    "class": "timeout",
+    "apps": 1
+   }
+  ],
+  "apps": [
+   {
+    "id": "org.billthefarmer.editor",
+    "version_code": 198,
+    "abi_class": "java",
+    "passes": {
+     "windows-2022": {
+      "cpu": true,
+      "gpu": true
+     },
+     "windows-2025": {
+      "cpu": true,
+      "gpu": true
+     }
+    },
+    "passed_everywhere": true,
+    "class": null,
+    "first_failure": null
+   },
+   {
+    "id": "com.omgodse.notally",
+    "version_code": 57,
+    "abi_class": "java",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "crash-java",
+    "first_failure": "java.lang.RuntimeException: Unable to create application com.omgodse.notally.NotallyApplication: java.lang.IllegalStateException: WorkManager is not initialized properly.  You have explicitly disabled WorkManagerInitializer in your manifest, have not manually called WorkManager#initialize at this po"
+   },
+   {
+    "id": "org.wikipedia",
+    "version_code": 50622,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-service",
+    "first_failure": "java.lang.RuntimeException: Unable to create application org.wikipedia.WikipediaApp: java.lang.NullPointerException: Attempt to invoke virtual method 'java.lang.Class java.lang.Object.getClass()' on a null object reference (services not published: connectivity, netstats)"
+   },
+   {
+    "id": "me.zhanghai.android.files",
+    "version_code": 40,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "crash-java",
+    "first_failure": "java.lang.ExceptionInInitializerError"
+   },
+   {
+    "id": "org.fossify.filemanager",
+    "version_code": 17,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": true,
+      "gpu": true
+     },
+     "windows-2025": {
+      "cpu": true,
+      "gpu": true
+     }
+    },
+    "passed_everywhere": true,
+    "class": null,
+    "first_failure": null
+   },
+   {
+    "id": "com.geeksville.mesh",
+    "version_code": 29322724,
+    "abi_class": "arm-only",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "abi-arm-only",
+    "first_failure": "the APK has native code only for arm64-v8a,armeabi-v7a; x86_64 needs a native build or binary translation"
+   },
+   {
+    "id": "fr.neamar.kiss",
+    "version_code": 230,
+    "abi_class": "java",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "crash-java",
+    "first_failure": "java.lang.RuntimeException: Unable to start activity ComponentInfo{fr.neamar.kiss/fr.neamar.kiss.MainActivity}: android.view.InflateException: Binary XML file line #127: Error inflating class fr.neamar.kiss.preference.IconPackSelectPreference"
+   },
+   {
+    "id": "app.olauncher",
+    "version_code": 114,
+    "abi_class": "java",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "other",
+    "first_failure": "harness: ValueError: not enough values to unpack (expected 2, got 1)"
+   },
+   {
+    "id": "org.fossify.home",
+    "version_code": 16,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "crash-java",
+    "first_failure": "java.lang.RuntimeException: Unable to start activity ComponentInfo{org.fossify.home/org.fossify.home.activities.MainActivity}: android.content.ActivityNotFoundException: No Activity found to handle Intent { act=android.app.role.action.REQUEST_ROLE xflg=0x4 (has extras) }"
+   },
+   {
+    "id": "helium314.keyboard",
+    "version_code": 4201,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-jni",
+    "first_failure": "java.lang.UnsatisfiedLinkError: No implementation found for void android.hardware.SystemSensorManager.nativeClassInit() (tried Java_android_hardware_SystemSensorManager_nativeClassInit and Java_android_hardware_SystemSensorManager_nativeClassInit__) - is the library loaded, e.g. System.loadLibrary?"
+   },
+   {
+    "id": "rkr.simplekeyboard.inputmethod",
+    "version_code": 150,
+    "abi_class": "java",
+    "passes": {
+     "windows-2022": {
+      "cpu": true,
+      "gpu": true
+     },
+     "windows-2025": {
+      "cpu": true,
+      "gpu": true
+     }
+    },
+    "passed_everywhere": true,
+    "class": null,
+    "first_failure": null
+   },
+   {
+    "id": "dev.patrickgold.florisboard",
+    "version_code": 117,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-ndk-library",
+    "first_failure": "needs the Android system library libandroid.so (not provided yet)"
+   },
+   {
+    "id": "org.videolan.vlc",
+    "version_code": 13070208,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-ndk-library",
+    "first_failure": "needs the Android system library libEGL.so (not provided yet)"
+   },
+   {
+    "id": "org.oxycblt.auxio",
+    "version_code": 75,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-service",
+    "first_failure": "java.lang.RuntimeException: Unable to create service org.oxycblt.auxio.AuxioService: java.lang.NullPointerException: Attempt to invoke virtual method 'android.media.MediaServiceManager$ServiceRegisterer android.media.MediaServiceManager.getMediaSessionServiceRegisterer()' on a null object reference "
+   },
+   {
+    "id": "com.brouken.player",
+    "version_code": 2172,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "crash-java",
+    "first_failure": "java.lang.RuntimeException: Unable to start activity ComponentInfo{com.brouken.player/com.brouken.player.PlayerActivity}: android.view.InflateException: Binary XML file line #15 in com.brouken.player:layout/activity_player: Binary XML file line #15 in com.brouken.player:layout/activity_player: Error"
+   },
+   {
+    "id": "org.schabi.newpipe",
+    "version_code": 1017,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-service",
+    "first_failure": "java.lang.RuntimeException: Unable to start activity ComponentInfo{org.schabi.newpipe/org.schabi.newpipe.MainActivity}: java.lang.NullPointerException: Attempt to invoke virtual method 'int android.os.BatteryManager.getIntProperty(int)' on a null object reference (services not published: batterystat"
+   },
+   {
+    "id": "org.y20k.transistor",
+    "version_code": 118,
+    "abi_class": "java",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-service",
+    "first_failure": "java.lang.RuntimeException: Unable to create service org.y20k.transistor.PlayerService: java.lang.NullPointerException: Attempt to invoke virtual method 'android.media.MediaServiceManager$ServiceRegisterer android.media.MediaServiceManager.getMediaSessionServiceRegisterer()' on a null object referen"
+   },
+   {
+    "id": "net.sourceforge.opencamera",
+    "version_code": 97,
+    "abi_class": "java",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-jni",
+    "first_failure": "java.lang.UnsatisfiedLinkError: No implementation found for void android.hardware.SystemSensorManager.nativeClassInit() (tried Java_android_hardware_SystemSensorManager_nativeClassInit and Java_android_hardware_SystemSensorManager_nativeClassInit__) - is the library loaded, e.g. System.loadLibrary?"
+   },
+   {
+    "id": "org.fossify.gallery",
+    "version_code": 50,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "crash-java",
+    "first_failure": "java.lang.RuntimeException: Unable to start activity ComponentInfo{org.fossify.gallery/org.fossify.gallery.activities.MainActivity}: android.content.ActivityNotFoundException: No Activity found to handle Intent { act=android.content.pm.action.REQUEST_PERMISSIONS xflg=0x4 (has extras) }"
+   },
+   {
+    "id": "deckers.thibault.aves.libre",
+    "version_code": 18804,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-ndk-library",
+    "first_failure": "needs the Android system library libandroid.so (not provided yet)"
+   },
+   {
+    "id": "app.organicmaps",
+    "version_code": 26120205,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-ndk-library",
+    "first_failure": "needs the Android system library libandroid.so (not provided yet)"
+   },
+   {
+    "id": "net.osmand.plus",
+    "version_code": 550302,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "unsupported-feature",
+    "first_failure": "java.lang.RuntimeException: Unable to create application net.osmand.plus.OsmandApplication: java.lang.UnsupportedOperationException: Asset file descriptors require the owned Windows libcore backend"
+   },
+   {
+    "id": "de.baumann.browser",
+    "version_code": 162,
+    "abi_class": "java",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "unsupported-feature",
+    "first_failure": "java.lang.RuntimeException: Unable to resume activity {de.baumann.browser/de.baumann.browser.activity.BrowserActivity}: java.lang.UnsupportedOperationException: This method is not supported by the current version of the framework and the current WebView APK"
+   },
+   {
+    "id": "com.stoutner.privacybrowser.standard",
+    "version_code": 81,
+    "abi_class": "java",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "blank-window",
+    "first_failure": "the window showed None colours"
+   },
+   {
+    "id": "com.nononsenseapps.feeder",
+    "version_code": 4191,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": true,
+      "gpu": true
+     },
+     "windows-2025": {
+      "cpu": true,
+      "gpu": true
+     }
+    },
+    "passed_everywhere": true,
+    "class": null,
+    "first_failure": null
+   },
+   {
+    "id": "me.ash.reader",
+    "version_code": 47,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-service",
+    "first_failure": "java.lang.RuntimeException: Unable to create application me.ash.reader.infrastructure.android.AndroidApp: java.lang.NullPointerException: null cannot be cast to non-null type android.net.ConnectivityManager (services not published: connectivity, netstats)"
+   },
+   {
+    "id": "de.danoeh.antennapod",
+    "version_code": 3130095,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "crash-java",
+    "first_failure": "java.lang.RuntimeException: Unable to start activity ComponentInfo{de.danoeh.antennapod/de.danoeh.antennapod.activity.MainActivity}: java.lang.IllegalStateException: WorkManager is not initialized properly.  You have explicitly disabled WorkManagerInitializer in your manifest, have not manually call"
+   },
+   {
+    "id": "com.kunzisoft.keepass.libre",
+    "version_code": 46001,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": true,
+      "gpu": true
+     },
+     "windows-2025": {
+      "cpu": true,
+      "gpu": true
+     }
+    },
+    "passed_everywhere": true,
+    "class": null,
+    "first_failure": null
+   },
+   {
+    "id": "com.beemdevelopment.aegis",
+    "version_code": 82,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": true,
+      "gpu": true
+     },
+     "windows-2025": {
+      "cpu": true,
+      "gpu": true
+     }
+    },
+    "passed_everywhere": true,
+    "class": null,
+    "first_failure": null
+   },
+   {
+    "id": "org.solovyev.android.calculator",
+    "version_code": 161,
+    "abi_class": "java",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "unsupported-feature",
+    "first_failure": "java.lang.RuntimeException: Unable to start activity ComponentInfo{org.solovyev.android.calculator/org.solovyev.android.calculator.CalculatorActivity}: java.lang.UnsupportedOperationException: Asset file descriptors require the owned Windows libcore backend"
+   },
+   {
+    "id": "org.fossify.math",
+    "version_code": 10,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": true,
+      "gpu": true
+     },
+     "windows-2025": {
+      "cpu": true,
+      "gpu": true
+     }
+    },
+    "passed_everywhere": true,
+    "class": null,
+    "first_failure": null
+   },
+   {
+    "id": "eu.siacs.conversations",
+    "version_code": 4218803,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-service",
+    "first_failure": "java.lang.RuntimeException: Unable to create service eu.siacs.conversations.services.XmppConnectionService: java.lang.NullPointerException: Attempt to invoke virtual method 'boolean android.os.PowerManager.isIgnoringBatteryOptimizations(java.lang.String)' on a null object reference (services not pub"
+   },
+   {
+    "id": "im.vector.app",
+    "version_code": 40106624,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-ndk-library",
+    "first_failure": "needs the Android system library libandroid.so (not provided yet)"
+   },
+   {
+    "id": "com.b44t.messenger",
+    "version_code": 7614,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-service",
+    "first_failure": "java.lang.RuntimeException: Unable to create application org.thoughtcrime.securesms.ApplicationContext: java.lang.NullPointerException: Attempt to invoke virtual method 'void android.net.ConnectivityManager.registerDefaultNetworkCallback(android.net.ConnectivityManager$NetworkCallback)' on a null ob"
+   },
+   {
+    "id": "com.shatteredpixel.shatteredpixeldungeon",
+    "version_code": 932,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-ndk-library",
+    "first_failure": "needs the Android system library libstdc++.so (not provided yet)"
+   },
+   {
+    "id": "io.anuke.mindustry",
+    "version_code": 1116,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-ndk-library",
+    "first_failure": "needs the Android system library libOpenSLES.so (not provided yet)"
+   },
+   {
+    "id": "com.unciv.app",
+    "version_code": 1291,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-ndk-library",
+    "first_failure": "needs the Android system library libstdc++.so (not provided yet)"
+   },
+   {
+    "id": "net.minetest.minetest",
+    "version_code": 5180001,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-ndk-library",
+    "first_failure": "needs the Android system library libOpenSLES.so (not provided yet)"
+   },
+   {
+    "id": "com.foobnix.pro.pdf.reader",
+    "version_code": 7827,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-service",
+    "first_failure": "java.lang.RuntimeException: Unable to create application com.foobnix.LibreraApp: java.lang.NullPointerException: Attempt to invoke virtual method 'java.lang.Class java.lang.Object.getClass()' on a null object reference (services not published: connectivity, netstats)"
+   },
+   {
+    "id": "com.artifex.mupdf.viewer.app",
+    "version_code": 270,
+    "abi_class": "no-x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": true,
+      "gpu": true
+     },
+     "windows-2025": {
+      "cpu": true,
+      "gpu": true
+     }
+    },
+    "passed_everywhere": true,
+    "class": null,
+    "first_failure": null
+   },
+   {
+    "id": "com.termux",
+    "version_code": 1022,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-jni",
+    "first_failure": "java.lang.UnsatisfiedLinkError: No implementation found for android.system.StructStat libcore.io.Linux.lstat(java.lang.String) (tried Java_libcore_io_Linux_lstat and Java_libcore_io_Linux_lstat__Ljava_lang_String_2) - is the library loaded, e.g. System.loadLibrary?"
+   },
+   {
+    "id": "org.connectbot",
+    "version_code": 11103000,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "unsupported-feature",
+    "first_failure": "Caused by: java.lang.UnsupportedOperationException: Asset file descriptors require the owned Windows libcore backend"
+   },
+   {
+    "id": "org.fossify.clock",
+    "version_code": 10,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": true,
+      "gpu": true
+     },
+     "windows-2025": {
+      "cpu": true,
+      "gpu": true
+     }
+    },
+    "passed_everywhere": true,
+    "class": null,
+    "first_failure": null
+   },
+   {
+    "id": "org.tasks",
+    "version_code": 151414,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-service",
+    "first_failure": "java.lang.RuntimeException: Unable to create application org.tasks.TasksApplication: java.lang.NullPointerException: Attempt to invoke virtual method 'java.lang.Class java.lang.Object.getClass()' on a null object reference (services not published: connectivity, netstats)"
+   },
+   {
+    "id": "ws.xsoh.etar",
+    "version_code": 58,
+    "abi_class": "java",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "crash-java",
+    "first_failure": "java.lang.RuntimeException: Unable to start activity ComponentInfo{ws.xsoh.etar/com.android.calendar.AllInOneActivity}: android.content.ActivityNotFoundException: No Activity found to handle Intent { act=android.content.pm.action.REQUEST_PERMISSIONS xflg=0x4 (has extras) }"
+   },
+   {
+    "id": "org.isoron.uhabits",
+    "version_code": 20302,
+    "abi_class": "java",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "unsupported-feature",
+    "first_failure": "java.lang.RuntimeException: Unable to start activity ComponentInfo{org.isoron.uhabits/org.isoron.uhabits.activities.habits.list.ListHabitsActivity}: java.lang.UnsupportedOperationException: Asset file descriptors require the owned Windows libcore backend"
+   },
+   {
+    "id": "de.markusfisch.android.binaryeye",
+    "version_code": 184,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "timeout",
+    "first_failure": "no app window within 150 s"
+   },
+   {
+    "id": "com.trianguloy.urlchecker",
+    "version_code": 47,
+    "abi_class": "java",
+    "passes": {
+     "windows-2022": {
+      "cpu": true,
+      "gpu": true
+     },
+     "windows-2025": {
+      "cpu": true,
+      "gpu": true
+     }
+    },
+    "passed_everywhere": true,
+    "class": null,
+    "first_failure": null
+   },
+   {
+    "id": "com.fsck.k9",
+    "version_code": 39048,
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "crash-java",
+    "first_failure": "java.lang.RuntimeException: Unable to create application app.k9mail.K9App: io.ktor.http.URLDecodeException: Could not create instance for '[Singleton: 'com.fsck.k9.controller.MessagingController',binds:app.k9mail.legacy.message.controller.MessagingControllerRegistry]'"
+   },
+   {
+    "id": "chat.simplex.app",
+    "version_code": 402,
+    "abi_class": "arm-only",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "abi-arm-only",
+    "first_failure": "the APK has native code only for arm64-v8a; x86_64 needs a native build or binary translation"
+   },
+   {
+    "id": "com.whatsapp",
+    "version_code": "264907516",
+    "abi_class": "x86_64",
+    "passes": {
+     "windows-2022": {
+      "cpu": false,
+      "gpu": false
+     },
+     "windows-2025": {
+      "cpu": false,
+      "gpu": false
+     }
+    },
+    "passed_everywhere": false,
+    "class": "missing-jni",
+    "first_failure": "java.lang.UnsatisfiedLinkError: No implementation found for void sun.nio.ch.FileKey.init(java.io.FileDescriptor) (tried Java_sun_nio_ch_FileKey_init and Java_sun_nio_ch_FileKey_init__Ljava_io_FileDescriptor_2) - is the library loaded, e.g. System.loadLibrary?"
+   }
+  ]
+ },
+ "fixes": [
+  "shortcut (ShortcutService limits, checks, default activity)",
+  "clipboard",
+  "textservices",
+  "jobscheduler (pending only, never reported as run)",
+  "power",
+  "appwidget",
+  "role",
+  "uimode",
+  "restrictions",
+  "device_policy",
+  "notification channels kept and listed",
+  "activity_task getAppTasks empty list"
+ ],
+ "removed": "connectivity (framework-connectivity-jni missing)",
+ "regression_list": [],
+ "regression_rule_status": "two matrix runs so far; six apps passed everywhere in both (Editor, Fossify File Manager, Feeder, KeePassDX, Fossify Calculator, Fossify Clock); a third run decides",
+ "test_changes_none_weaker": [
+  "scripts/app-matrix-tests.py (lock, classifier)",
+  "owner-scripts-ci.py runs owner-run-apk.ps1",
+  "app-regression job",
+  "app-windows-run.py stops waiting for a window once the engine has ended (WINDOW_SECONDS 420 unchanged)"
+ ],
+ "not_shown": [
+  "Waze and the bank apps (Google Play only; analysis and owner script only)",
+  "any app with network (no --internet in the matrix)",
+  "three-run stability for the regression list"
+ ]
+}

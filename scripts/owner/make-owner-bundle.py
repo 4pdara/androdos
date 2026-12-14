@@ -51,6 +51,10 @@ def main():
     shutil.copy2(ROOT/'scripts/owner/owner-reboot-test.ps1',out/'owner-reboot-test.ps1')
     require((out/'owner-reboot-test.ps1').read_bytes()[:6].startswith(b'\xef\xbb\xbf') and not (out/'owner-reboot-test.ps1').read_bytes()[3:6]==b'\xef\xbb\xbf','The PowerShell script needs exactly one UTF-8 byte-order mark (Windows PowerShell 5.1; a second one is read as a command)')
     shutil.copy2(ROOT/'docs/OWNER-PC-TEST.md',out/'OWNER-PC-TEST.md')
+    # M3 (docs/APP-COMPATIBILITY.md): run an APK the owner extracted from their
+    # own phone, with a redacted report; the script never uploads anything.
+    shutil.copy2(ROOT/'scripts/owner/owner-run-apk.ps1',out/'owner-run-apk.ps1')
+    require((out/'owner-run-apk.ps1').read_bytes()[:6].startswith(b'\xef\xbb\xbf') and not (out/'owner-run-apk.ps1').read_bytes()[3:6]==b'\xef\xbb\xbf','The PowerShell script needs exactly one UTF-8 byte-order mark (Windows PowerShell 5.1; a second one is read as a command)')
     if a.angle:
         # A5 milestone 3: the GPU path as the job tested it, and a real app.
         require(a.apps_dir and a.app,'The GPU script needs a real app (--apps-dir, --app)')

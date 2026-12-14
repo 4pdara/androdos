@@ -72,6 +72,11 @@ on:
         required: false
         default: false
         type: boolean
+      app_matrix:
+        description: M3 app matrix - smoke-run the 50 pinned F-Droid apps (art/framework/app-matrix.lock.json) and the official WhatsApp APK, CPU and GPU (WARP) passes on both hosts, in shards beside the gate; a report, not a gate (requires app_probe and canvas_probe; .github/workflows/app-matrix-windows.yml)
+        required: false
+        default: false
+        type: boolean
       bionic_libc_experiment:
         description: A4 experiment - also run every real app over the fallback, the hand-written bionic subset (the original libc.so is the default; reported in the app report, never a gate; requires app_probe)
         required: false
@@ -633,6 +638,24 @@ jobs:
     # A5 GPU path: ANGLE built from the pinned Chromium source (cached by its lock).
     if: github.event_name == 'workflow_dispatch' && inputs.canvas_probe && inputs.replay_build == ''
     uses: ./.github/workflows/angle-windows.yml
+  # M3 app matrix (docs/APP-COMPATIBILITY.md): separate jobs from the same
+  # build artifacts, beside the windows job (the gate does not wait for them).
+  app-matrix:
+    needs: [build, resource-apk, angle]
+    if: github.event_name == 'workflow_dispatch' && inputs.app_matrix && inputs.app_probe && inputs.canvas_probe
+    uses: ./.github/workflows/app-matrix-windows.yml
+    with:
+      kind: matrix
+      whatsapp: true
+  # The matrix apps that passed every pass on both hosts in three matrix runs
+  # (the lock's regression list): a required check whenever app_probe runs.
+  app-regression:
+    needs: [build, resource-apk, angle]
+    if: github.event_name == 'workflow_dispatch' && inputs.app_probe && inputs.canvas_probe
+    uses: ./.github/workflows/app-matrix-windows.yml
+    with:
+      kind: regression
+      shards: '[0]'
   windows:
     needs: [build, resource-apk, angle]
     if: always() && needs.build.result == 'success' && (needs.resource-apk.result == 'success' || needs.resource-apk.result == 'skipped') && (needs.angle.result == 'success' || needs.angle.result == 'skipped')

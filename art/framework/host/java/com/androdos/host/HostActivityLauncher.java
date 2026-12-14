@@ -342,6 +342,24 @@ public final class HostActivityLauncher {
             HostServiceManager.register("uri_grants", new HostUriGrants().asBinder());
             HostServiceManager.register("alarm", new HostAlarmManager().asBinder());
             HostServiceManager.register("notification", new HostNotificationManager().asBinder());
+            // M3 app matrix (docs/APP-COMPATIBILITY.md): services real apps ask
+            // for at start whose manager is null without them (each measured in
+            // the matrix: art/framework/app-matrix.lock.json).
+            HostServiceManager.register(HostShortcutService.SERVICE,
+                    new HostShortcutService(app.packageName, new android.content.ComponentName(app.packageName, launcher.name)).asBinder());
+            HostServiceManager.register(HostClipboard.SERVICE, new HostClipboard(app.packageName).asBinder());
+            HostServiceManager.register(HostTextServices.SERVICE, new HostTextServices().asBinder());
+            HostServiceManager.register(HostJobScheduler.SERVICE, new HostJobScheduler(app.packageName).asBinder());
+            HostServiceManager.register(HostPowerManager.SERVICE, new HostPowerManager().asBinder());
+            // No connectivity service yet: with a non-null ConnectivityManager the
+            // Framework's proxy lookup loads framework-connectivity-jni
+            // (NetworkUtils), which AndroDos does not provide; every app failed
+            // with it (matrix run 49169219781). It comes with that library.
+            HostServiceManager.register(HostAppWidgetService.SERVICE, new HostAppWidgetService().asBinder());
+            HostServiceManager.register(HostRoleManager.SERVICE, new HostRoleManager().asBinder());
+            HostServiceManager.register(HostUiModeManager.SERVICE, new HostUiModeManager().asBinder());
+            HostServiceManager.register(HostRestrictionsManager.SERVICE, new HostRestrictionsManager().asBinder());
+            HostServiceManager.register(HostDevicePolicyManager.SERVICE, new HostDevicePolicyManager().asBinder());
             // Apps see the volume where Android has it; the guest mount
             // /storage/emulated/0 resolves to the directory created above.
             HostServiceManager.register("mount", new HostStorageManager(new File("/storage/emulated/0")).asBinder());

@@ -1,0 +1,164 @@
+name: M3 app matrix on Windows x64 (called by art-dex-windows.yml)
+# docs/APP-COMPATIBILITY.md. Runs beside the gate's windows job, from the same
+# build artifacts, so the gate does not wait for it:
+#   kind matrix:     the 50 pinned F-Droid apps (art/framework/app-matrix.lock.json)
+#                    and, with whatsapp, the official WhatsApp APK, in CPU and GPU
+#                    (WARP) passes, sharded, on windows-2022 and windows-2025;
+#                    a report (app-matrix-report artifact, job summary), not a gate.
+#   kind regression: only the lock's regression apps, one shard per host; every
+#                    pass must pass (a required check whenever app_probe runs).
+# The APKs are fetched from f-droid.org in CI only, verified with apksigner on
+# Linux, fetched again by each Windows job and accepted only with the verified
+# SHA-256; none is committed, uploaded or shipped.
+on:
+  workflow_call:
+    inputs:
+      kind:
+        type: string
+        required: true
+      shards:
+        type: string
+        default: '[0, 1, 2, 3, 4]'
+      shard_count:
+        type: number
+        default: 5
+      whatsapp:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: read
+env:
+  PYTHONUTF8: '1'
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      apps: ${{ steps.count.outputs.apps }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Check the matrix lock and the failure classifier
+        run: python3 scripts/app-matrix-tests.py
+      - name: Fetch the pinned APKs from f-droid.org and verify each with apksigner against its pinned signer (never uploaded)
+        run: python3 scripts/app-matrix-fetch.py --output artifacts/app-matrix-verified ${{ inputs.kind == 'regression' && '--regression-only' || '' }} ${{ inputs.whatsapp && '--whatsapp' || '' }}
+      - name: Count the apps to run
+        id: count
+        run: python3 -c "import json;r=json.load(open('artifacts/app-matrix-verified/report.json'));print('apps=%d'%len(r['apps']))" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: app-matrix-verified-${{ inputs.kind }}
+          path: artifacts/app-matrix-verified/report.json
+          if-no-files-found: error
+  windows:
+    needs: verify
+    if: needs.verify.outputs.apps != '0'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+        shard: ${{ fromJSON(inputs.shards) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 210
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: art-dex-windows-build
+          path: artifacts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: framework-resource-apk
+          path: artifacts/windows-resource-apk
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: angle-windows-x64
+          path: artifacts/windows-angle
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: app-matrix-verified-${{ inputs.kind }}
+          path: artifacts/app-matrix-verified
+      # The engine as the gate's windows job builds it (same cache key; only restored here).
+      - name: Fingerprint the Windows engine build environment
+        id: engine-image
+        shell: python
+        run: |
+          import hashlib, os, subprocess
+          image = os.environ.get('ImageVersion')
+          if not image:
+              raise RuntimeError('Hosted Windows image identity required for engine cache')
+          compiler = subprocess.check_output([os.path.join(os.environ['ProgramFiles(x86)'], 'Microsoft Visual Studio', 'Installer', 'vswhere.exe'), '-latest', '-property', 'installationVersion'])
+          versions = image.encode() + compiler + subprocess.check_output(['cmake', '--version']) + os.getcwd().encode()
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write('fingerprint=' + hashlib.sha256(versions).hexdigest() + '\n')
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        id: engine-binaries
+        with:
+          path: |
+            build-engine/Release/*.exe
+            build-engine/Release/*.dll
+            build-engine/CTestTestfile.cmake
+            build-engine/art-palette/Release/*.exe
+            build-engine/art-palette/Release/*.dll
+            build-engine/art-palette/CTestTestfile.cmake
+          key: windows-engine-x64-${{ matrix.os }}-${{ steps.engine-image.outputs.fingerprint }}-${{ hashFiles('engine/**', 'art/windows/palette/**') }}
+      - name: Build the independent Windows x64 engine
+        if: steps.engine-binaries.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          cmake -S engine -B build-engine -A x64
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build-engine --config Release --parallel 2
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Place the native DEX library beside the engine
+        shell: pwsh
+        run: Copy-Item -LiteralPath artifacts/windows-dex/AndroDos.ArtDex.dll -Destination build-engine/Release
+      - name: Compile the boot image with dex2oat.exe on this host (A6 M-b)
+        run: python scripts/art-boot-image-windows.py --compiler artifacts/windows-compiler --inputs artifacts/boot-image-inputs --runtime artifacts/windows-java-native/runtime --framework artifacts/windows-framework --output artifacts/windows-boot-image
+      - name: Start the Windows audio service where the image has it
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $service = Get-Service -Name Audiosrv -ErrorAction SilentlyContinue
+          if ($service) { Set-Service -Name Audiosrv -StartupType Manual -ErrorAction SilentlyContinue; Start-Service -Name Audiosrv -ErrorAction SilentlyContinue }
+      - name: Build the WebView provider's library with MSVC and the pinned WebView2 SDK (A7 WebView)
+        run: python scripts/webview-bridge-windows-build.py --output artifacts/windows-webview-bridge
+      - name: Smoke-run the ${{ inputs.kind }} apps with run-app inside AppContainer (shard ${{ matrix.shard }})
+        run: python scripts/app-matrix-run.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge --angle artifacts/windows-angle --verified artifacts/app-matrix-verified/report.json --output artifacts/app-matrix-results --host ${{ matrix.os }} --shard ${{ matrix.shard }} --shards ${{ inputs.kind == 'regression' && 1 || inputs.shard_count }} ${{ inputs.kind == 'regression' && '--regression' || '' }} ${{ inputs.whatsapp && '--whatsapp' || '' }} --symbols artifacts/windows-framework-resource-jni/native-symbols.json artifacts/windows-java-native/native-symbols.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: app-matrix-${{ inputs.kind }}-${{ matrix.os }}-${{ matrix.shard }}
+          path: |
+            artifacts/app-matrix-results
+            !artifacts/app-matrix-results/*.apk
+            !artifacts/app-matrix-results/*.bin
+          if-no-files-found: error
+  report:
+    needs: windows
+    if: always() && inputs.kind == 'matrix' && needs.windows.result != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: app-matrix-matrix-*
+          path: artifacts/shards
+      - name: Merge the shards of both hosts into the matrix report and table
+        run: |
+          find artifacts/shards -name '*.stderr.log' -o -name '*.png' -o -name '*.txt' | wc -l
+          python3 scripts/app-matrix-report.py --shards artifacts/shards --run-id ${{ github.run_id }} --output artifacts/app-matrix-report
+          cat artifacts/app-matrix-report/app-matrix.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: app-matrix-report
+          path: artifacts/app-matrix-report
+          if-no-files-found: error

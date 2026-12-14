@@ -36,6 +36,17 @@ final class HostActivityTaskManager extends IActivityTaskManager.Default {
         return client;
     }
 
+    /**
+     * The app's tasks as IAppTask binders (ActivityManager.getAppTasks). The
+     * host keeps no recents tasks with AppTask binders yet, so the list is
+     * empty, never null (the default's null made NewPipe's first activity fail).
+     */
+    @Override
+    public java.util.List<IBinder> getAppTasks(String callingPackage) {
+        HostLog.record("activity_task.getAppTasks");
+        return new java.util.ArrayList<>();
+    }
+
     @Override
     public int startActivity(IApplicationThread caller, String callingPackage, String callingFeatureId,
             Intent intent, String resolvedType, IBinder resultTo, String resultWho, int requestCode, int flags,

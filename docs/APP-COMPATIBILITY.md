@@ -1,4 +1,359 @@
-# Windows x64 application qualification
+# Windows x64 application compatibility
+
+## M3 app matrix (merged 14 December 2026 at 42c4f92)
+
+Added 13 December 2026 (branch `ccr-c55602af-jrd5ji-appmatrix`). The owner's
+list: 50 apps from F-Droid, and WhatsApp, Waze and the Israeli bank apps.
+
+### The 50 F-Droid apps and how they are pinned
+
+`art/framework/app-matrix.lock.json` pins each app by package, version code,
+F-Droid URL (with F-Droid's archive and one mirror for the same file), size,
+SHA-256, signing certificate SHA-256 and packaged native ABIs. The pins come
+from F-Droid's signed index: `entry.jar` verified against F-Droid's repository
+certificate (`43238d51…ccab`), its signed manifest digest equal to
+`entry.json`'s, and `entry.json` naming `index-v2.json` by SHA-256. Every APK
+was then fetched and verified with apksig (v2 or v3 signature valid, signer
+equal to the index's, `lib/` ABIs equal to the index's `nativecode`). Where
+F-Droid builds one APK per ABI, the x86_64 build is pinned.
+
+In CI, `scripts/app-matrix-fetch.py` fetches every APK from f-droid.org on
+Linux and verifies it again with the Android SDK's apksigner against the
+pinned signer; the Windows jobs fetch the same files and accept only the
+SHA-256 the Linux job verified. No APK is committed, uploaded or shipped.
+
+ABI classes: 34 apps ship x86_64 native code, 13 are Java only, and 3 cannot
+run without binary translation and are kept in the matrix as that class:
+Meshtastic and SimpleX Chat (arm only), MuPDF viewer (x86 and ARM, no x86_64).
+
+| # | App | Package | Version (code) | ABI | Area |
+|---|---|---|---|---|---|
+| 1 | Editor | `org.billthefarmer.editor` | 1.98 (198) | java | text editor (files, SAF, preferences) |
+| 2 | Notally \| Minimalist Notes | `com.omgodse.notally` | 6.2 (57) | java | notes (Room/SQLite, Material UI) |
+| 3 | Wikipedia | `org.wikipedia` | r/50622-r-2026-12-02 (50622) | x86_64 | encyclopedia (WebView, network, SQLite, Compose) |
+| 4 | Material Files | `me.zhanghai.android.files` | 1.7.5 (40) | x86_64 | file manager (storage, content providers, native libc++) |
+| 5 | Fossify File Manager | `org.fossify.filemanager` | 1.6.5 (17) | x86_64 | file manager (storage permissions dialogs) |
+| 6 | Meshtastic | `com.geeksville.mesh` | 2.8.3 (29322724) fdroid (29322724) | arm-only | mesh radio messenger (Bluetooth, services, notifications) |
+| 7 | KISS Launcher | `fr.neamar.kiss` | 3.30.0 (230) | java | launcher (package queries, home intent, app search) |
+| 8 | Olauncher | `app.olauncher` | v6.10.27 (114) | java | launcher (home screen, app list, gestures) |
+| 9 | Fossify Launcher Beta | `org.fossify.home` | 1.10.0 (16) | x86_64 | launcher (home screen, widgets host) |
+| 10 | HeliBoard | `helium314.keyboard` | 4.2 (4201) | x86_64 | keyboard IME (settings activity, native dictionary) |
+| 11 | Simple Keyboard | `rkr.simplekeyboard.inputmethod` | 6.9 (150) | java | keyboard IME (settings activity, Java) |
+| 12 | FlorisBoard | `dev.patrickgold.florisboard` | 0.5.2 (117) | x86_64 | keyboard IME (Compose settings, native) |
+| 13 | VLC | `org.videolan.vlc` | 3.7.2 (13070208) | x86_64 | media player audio/video (libVLC native, media session) |
+| 14 | Auxio | `org.oxycblt.auxio` | 4.1.5 (75) | x86_64 | music player (Media3, media session, content providers) |
+| 15 | Just (Video) Player | `com.brouken.player` | 0.217 (2172) | x86_64 | video player (ExoPlayer/Media3, ffmpeg native) |
+| 16 | NewPipe | `org.schabi.newpipe` | 0.29.3 (1017) | x86_64 | video client (network, ExoPlayer, services) |
+| 17 | Transistor - Simple Radio App | `org.y20k.transistor` | 4.3.11 (118) | java | radio player (Media3 service, notifications, network) |
+| 18 | Open Camera | `net.sourceforge.opencamera` | 1.57 (97) | java | camera (Camera2, permissions) |
+| 19 | Fossify Gallery | `org.fossify.gallery` | 1.14.3 (50) | x86_64 | gallery (MediaStore, image decoding, native) |
+| 20 | Aves Libre | `deckers.thibault.aves.libre` | 1.15.14 (18804) | x86_64 | gallery (Flutter engine, native) |
+| 21 | Organic Maps・Offline Map & GPS | `app.organicmaps` | 2026.12.02-5-FDroid (26120205) | x86_64 | maps (native C++ engine, OpenGL ES, location) |
+| 22 | OsmAnd~ | `net.osmand.plus` | 5.5.3 (550302) | x86_64 | maps (native rendering, OpenGL, location, services) |
+| 23 | FOSS Browser | `de.baumann.browser` | 25.2 (162) | java | browser (WebView) |
+| 24 | Privacy Browser | `com.stoutner.privacybrowser.standard` | 3.20.1 (81) | java | browser (WebView, settings-heavy) |
+| 25 | Feeder | `com.nononsenseapps.feeder` | 2.25.0 (4191) | x86_64 | RSS reader (network, Room/SQLite, WorkManager) |
+| 26 | Read You | `me.ash.reader` | 0.16.2 (47) | x86_64 | RSS reader (Compose, network, SQLite) |
+| 27 | AntennaPod - Podcast Player | `de.danoeh.antennapod` | 3.13.0 (3130095) | x86_64 | podcast player (network, SQLite, Media3 service, alarms) |
+| 28 | KeePassDX Passkey Vault | `com.kunzisoft.keepass.libre` | 4.6.0 (46001) | x86_64 | password manager (native crypto, autofill service, SAF) |
+| 29 | Aegis Authenticator | `com.beemdevelopment.aegis` | 3.4.3 (82) | x86_64 | 2FA authenticator (AndroidKeyStore, biometrics, native) |
+| 30 | Calculator++ | `org.solovyev.android.calculator` | 2.3.3 (161) | java | calculator (preferences, floating window) |
+| 31 | Fossify Calculator Beta | `org.fossify.math` | 1.4.0 (10) | x86_64 | calculator and converter |
+| 32 | Conversations | `eu.siacs.conversations` | 2.21.5+free (4218803) | x86_64 | XMPP chat (network, foreground service, notifications, WebRTC native) |
+| 33 | Element Classic | `im.vector.app` | 1.6.62 (40106624) | x86_64 | Matrix chat Element (network, services, notifications, native olm/webrtc) |
+| 34 | Delta Chat | `com.b44t.messenger` | 2.69.0 (7614) | x86_64 | email chat Delta Chat (Rust core native, services, notifications) |
+| 35 | Shattered Pixel Dungeon | `com.shatteredpixel.shatteredpixeldungeon` | 4.0.3 (932) | x86_64 | game (libGDX native, OpenGL ES) |
+| 36 | Mindustry | `io.anuke.mindustry` | 8-fdroid-160.8 (1116) | x86_64 | game (libGDX native, OpenGL ES) |
+| 37 | Unciv | `com.unciv.app` | 5.0.6 (1291) | x86_64 | game (libGDX native, OpenGL ES) |
+| 38 | Luanti | `net.minetest.minetest` | 5.18.1 (5180001) | x86_64 | game Luanti (C++ native, OpenGL ES, NativeActivity) |
+| 39 | Librera Reader | `com.foobnix.pro.pdf.reader` | 10.2.31-fdroid (7827) | x86_64 | PDF/e-book reader (MuPDF native) |
+| 40 | MuPDF viewer | `com.artifex.mupdf.viewer.app` | 1.28.5a (270) | no-x86_64 | PDF reader (MuPDF native) |
+| 41 | Termux | `com.termux` | 0.119.0-beta.3 (1022) | x86_64 | terminal emulator (native, process spawning, services) |
+| 42 | ConnectBot | `org.connectbot` | 1.11.3-oss (11103000) | x86_64 | SSH terminal (network, native, services) |
+| 43 | Fossify Clock Beta | `org.fossify.clock` | 1.6.0 (10) | x86_64 | clock (alarms, timers, notifications, services) |
+| 44 | Tasks.org: Open-source To-Do Lists & Reminders | `org.tasks` | 15.14.2 (151414) | x86_64 | tasks (alarms, notifications, WorkManager, content providers) |
+| 45 | Etar - OpenSource Calendar | `ws.xsoh.etar` | 1.0.58 (58) | java | calendar (Calendar content provider, permissions) |
+| 46 | Loop Habit Tracker | `org.isoron.uhabits` | 2.3.2 (20302) | java | habit tracker (alarms, notifications, widgets, SQLite) |
+| 47 | Binary Eye | `de.markusfisch.android.binaryeye` | 1.76.1 (184) | x86_64 | barcode scanner (camera, native zxing-cpp, share intents) |
+| 48 | URLCheck | `com.trianguloy.urlchecker` | 3.5 (47) | java | URL checker (share and view intents, settings) |
+| 49 | K-9 Mail | `com.fsck.k9` | 26.0 (39048) | x86_64 | email (accounts, services, content providers, notifications) |
+| 50 | SimpleX Chat | `chat.simplex.app` | 7.1.6 (402) | arm-only | SimpleX chat (Compose, Haskell native core) |
+
+### Smoke scenario (`scripts/app-matrix-run.py`)
+
+Every app, in a CPU-drawing pass and a GPU pass (HWUI over ANGLE WARP), on
+windows-2022 and windows-2025, over a fresh AppContainer profile and data
+directory, through run-app and the same `run()` and checks as the gate's real
+apps (`scripts/app-windows-run.py`, unchanged):
+- launch; the app's window within 150 s, its first frame
+  (`ANDRODOS_FIRST_FRAME` after `ANDRODOS_CLOCKS`) within 60 s;
+- the window drawn (more than two colours once the content settled);
+- a click in the middle of the window and a key press (down arrow), each
+  dispatched to the app's input channel;
+- closed by its window (WM_CLOSE); the engine reports the activity ran and
+  closed inside the AppContainer, exit 0, no native fault;
+- the app's paths and environment are the guest's (`require_guest_paths`,
+  `require_guest_environment_line`).
+No network is granted (no `--internet`). An app whose WebView starts passes
+only if its job widened for the Microsoft-signed WebView2 runtime alone.
+
+Each failed pass is classified by its first failure
+(`scripts/app-matrix-classify.py`): abi-arm-only, gms-required,
+missing-service, missing-jni, missing-ndk-library, native-loader,
+missing-syscall, crash-native, crash-java, no-launcher, timeout, blank-window,
+input, guest-environment, gpu-path, jit, other, infrastructure.
+
+How to run: the gate workflow `art-dex-windows.yml` with `app_matrix=true`
+(with `app_probe` and `canvas_probe`). The matrix runs in its own jobs
+(`.github/workflows/app-matrix-windows.yml`: five shards per host) beside the
+gate's windows job and produces the `app-matrix-report` artifact
+(`app-matrix.json`, `app-matrix.md`) and the job summary. It is a report, not
+a gate. Apps that pass every pass on both hosts in three matrix runs join the
+lock's `regression` list, which the `app-regression` job runs as a required
+check whenever `app_probe` runs.
+
+### Results
+
+Two full matrix runs, both hosts, every app in a CPU pass and a GPU (WARP)
+pass (all ten shards and the report job green; gate and compiler green in the
+same run): the **baseline** 49151414925 at 5af5e62 (shortcut, clipboard and
+textservices services already in), and **after the fixes** 49181225572 at
+146cf45. No app is accepted for M3 by this matrix: it is a report.
+
+**After the fixes (run 49181225572): 10 of 50 F-Droid apps pass every pass on
+both hosts** (baseline: 6). Passing: Editor, Fossify File Manager, Simple
+Keyboard, Feeder, KeePassDX, Aegis, Fossify Calculator, MuPDF viewer, Fossify
+Clock, URLCheck. MuPDF viewer has no x86_64 library but loads none at start;
+it failed the GPU pass on windows-2025 in the baseline, so it is not reliable
+yet. Every pass of an app had the same result on both hosts in the final run.
+
+| App | Version | ABI | win2022 CPU | win2022 GPU | win2025 CPU | win2025 GPU | Failure class | First failure |
+|---|---|---|---|---|---|---|---|---|
+| Editor (`org.billthefarmer.editor`) | 1.98 (198) | java | pass | pass | pass | pass | — |  |
+| Notally \| Minimalist Notes (`com.omgodse.notally`) | 6.2 (57) | java | FAIL | FAIL | FAIL | FAIL | crash-java | java.lang.RuntimeException: Unable to create application com.omgodse.notally.NotallyApplication: java.lang.IllegalStateException: WorkManage |
+| Wikipedia (`org.wikipedia`) | r/50622-r-2026-12-02 (50622) | x86_64 | FAIL | FAIL | FAIL | FAIL | missing-service | java.lang.RuntimeException: Unable to create application org.wikipedia.WikipediaApp: java.lang.NullPointerException: Attempt to invoke virtu |
+| Material Files (`me.zhanghai.android.files`) | 1.7.5 (40) | x86_64 | FAIL | FAIL | FAIL | FAIL | crash-java | java.lang.ExceptionInInitializerError |
+| Fossify File Manager (`org.fossify.filemanager`) | 1.6.5 (17) | x86_64 | pass | pass | pass | pass | — |  |
+| Meshtastic (`com.geeksville.mesh`) | 2.8.3 (29322724) fdroid (29322724) | arm-only | FAIL | FAIL | FAIL | FAIL | abi-arm-only | the APK has native code only for arm64-v8a,armeabi-v7a; x86_64 needs a native build or binary translation |
+| KISS Launcher (`fr.neamar.kiss`) | 3.30.0 (230) | java | FAIL | FAIL | FAIL | FAIL | crash-java | java.lang.RuntimeException: Unable to start activity ComponentInfo{fr.neamar.kiss/fr.neamar.kiss.MainActivity}: android.view.InflateExceptio |
+| Olauncher (`app.olauncher`) | v6.10.27 (114) | java | FAIL | FAIL | FAIL | FAIL | other | harness: ValueError: not enough values to unpack (expected 2, got 1) |
+| Fossify Launcher Beta (`org.fossify.home`) | 1.10.0 (16) | x86_64 | FAIL | FAIL | FAIL | FAIL | crash-java | java.lang.RuntimeException: Unable to start activity ComponentInfo{org.fossify.home/org.fossify.home.activities.MainActivity}: android.conte |
+| HeliBoard (`helium314.keyboard`) | 4.2 (4201) | x86_64 | FAIL | FAIL | FAIL | FAIL | missing-jni | java.lang.UnsatisfiedLinkError: No implementation found for void android.hardware.SystemSensorManager.nativeClassInit() (tried Java_android_ |
+| Simple Keyboard (`rkr.simplekeyboard.inputmethod`) | 6.9 (150) | java | pass | pass | pass | pass | — |  |
+| FlorisBoard (`dev.patrickgold.florisboard`) | 0.5.2 (117) | x86_64 | FAIL | FAIL | FAIL | FAIL | missing-ndk-library | needs the Android system library libandroid.so (not provided yet) |
+| VLC (`org.videolan.vlc`) | 3.7.2 (13070208) | x86_64 | FAIL | FAIL | FAIL | FAIL | missing-ndk-library | needs the Android system library libEGL.so (not provided yet) |
+| Auxio (`org.oxycblt.auxio`) | 4.1.5 (75) | x86_64 | FAIL | FAIL | FAIL | FAIL | missing-service | java.lang.RuntimeException: Unable to create service org.oxycblt.auxio.AuxioService: java.lang.NullPointerException: Attempt to invoke virtu |
+| Just (Video) Player (`com.brouken.player`) | 0.217 (2172) | x86_64 | FAIL | FAIL | FAIL | FAIL | crash-java | java.lang.RuntimeException: Unable to start activity ComponentInfo{com.brouken.player/com.brouken.player.PlayerActivity}: android.view.Infla |
+| NewPipe (`org.schabi.newpipe`) | 0.29.3 (1017) | x86_64 | FAIL | FAIL | FAIL | FAIL | missing-service | java.lang.RuntimeException: Unable to start activity ComponentInfo{org.schabi.newpipe/org.schabi.newpipe.MainActivity}: java.lang.NullPointe |
+| Transistor - Simple Radio App (`org.y20k.transistor`) | 4.3.11 (118) | java | FAIL | FAIL | FAIL | FAIL | missing-service | java.lang.RuntimeException: Unable to create service org.y20k.transistor.PlayerService: java.lang.NullPointerException: Attempt to invoke vi |
+| Open Camera (`net.sourceforge.opencamera`) | 1.57 (97) | java | FAIL | FAIL | FAIL | FAIL | missing-jni | java.lang.UnsatisfiedLinkError: No implementation found for void android.hardware.SystemSensorManager.nativeClassInit() (tried Java_android_ |
+| Fossify Gallery (`org.fossify.gallery`) | 1.14.3 (50) | x86_64 | FAIL | FAIL | FAIL | FAIL | crash-java | java.lang.RuntimeException: Unable to start activity ComponentInfo{org.fossify.gallery/org.fossify.gallery.activities.MainActivity}: android |
+| Aves Libre (`deckers.thibault.aves.libre`) | 1.15.14 (18804) | x86_64 | FAIL | FAIL | FAIL | FAIL | missing-ndk-library | needs the Android system library libandroid.so (not provided yet) |
+| Organic Maps・Offline Map & GPS (`app.organicmaps`) | 2026.12.02-5-FDroid (26120205) | x86_64 | FAIL | FAIL | FAIL | FAIL | missing-ndk-library | needs the Android system library libandroid.so (not provided yet) |
+| OsmAnd~ (`net.osmand.plus`) | 5.5.3 (550302) | x86_64 | FAIL | FAIL | FAIL | FAIL | unsupported-feature | java.lang.RuntimeException: Unable to create application net.osmand.plus.OsmandApplication: java.lang.UnsupportedOperationException: Asset f |
+| FOSS Browser (`de.baumann.browser`) | 25.2 (162) | java | FAIL | FAIL | FAIL | FAIL | unsupported-feature | java.lang.RuntimeException: Unable to resume activity {de.baumann.browser/de.baumann.browser.activity.BrowserActivity}: java.lang.Unsupporte |
+| Privacy Browser (`com.stoutner.privacybrowser.standard`) | 3.20.1 (81) | java | FAIL | FAIL | FAIL | FAIL | blank-window | the window showed None colours |
+| Feeder (`com.nononsenseapps.feeder`) | 2.25.0 (4191) | x86_64 | pass | pass | pass | pass | — |  |
+| Read You (`me.ash.reader`) | 0.16.2 (47) | x86_64 | FAIL | FAIL | FAIL | FAIL | missing-service | java.lang.RuntimeException: Unable to create application me.ash.reader.infrastructure.android.AndroidApp: java.lang.NullPointerException: nu |
+| AntennaPod - Podcast Player (`de.danoeh.antennapod`) | 3.13.0 (3130095) | x86_64 | FAIL | FAIL | FAIL | FAIL | crash-java | java.lang.RuntimeException: Unable to start activity ComponentInfo{de.danoeh.antennapod/de.danoeh.antennapod.activity.MainActivity}: java.la |
+| KeePassDX Passkey Vault (`com.kunzisoft.keepass.libre`) | 4.6.0 (46001) | x86_64 | pass | pass | pass | pass | — |  |
+| Aegis Authenticator (`com.beemdevelopment.aegis`) | 3.4.3 (82) | x86_64 | pass | pass | pass | pass | — |  |
+| Calculator++ (`org.solovyev.android.calculator`) | 2.3.3 (161) | java | FAIL | FAIL | FAIL | FAIL | unsupported-feature | java.lang.RuntimeException: Unable to start activity ComponentInfo{org.solovyev.android.calculator/org.solovyev.android.calculator.Calculato |
+| Fossify Calculator Beta (`org.fossify.math`) | 1.4.0 (10) | x86_64 | pass | pass | pass | pass | — |  |
+| Conversations (`eu.siacs.conversations`) | 2.21.5+free (4218803) | x86_64 | FAIL | FAIL | FAIL | FAIL | missing-service | java.lang.RuntimeException: Unable to create service eu.siacs.conversations.services.XmppConnectionService: java.lang.NullPointerException:  |
+| Element Classic (`im.vector.app`) | 1.6.62 (40106624) | x86_64 | FAIL | FAIL | FAIL | FAIL | missing-ndk-library | needs the Android system library libandroid.so (not provided yet) |
+| Delta Chat (`com.b44t.messenger`) | 2.69.0 (7614) | x86_64 | FAIL | FAIL | FAIL | FAIL | missing-service | java.lang.RuntimeException: Unable to create application org.thoughtcrime.securesms.ApplicationContext: java.lang.NullPointerException: Atte |
+| Shattered Pixel Dungeon (`com.shatteredpixel.shatteredpixeldungeon`) | 4.0.3 (932) | x86_64 | FAIL | FAIL | FAIL | FAIL | missing-ndk-library | needs the Android system library libstdc++.so (not provided yet) |
+| Mindustry (`io.anuke.mindustry`) | 8-fdroid-160.8 (1116) | x86_64 | FAIL | FAIL | FAIL | FAIL | missing-ndk-library | needs the Android system library libOpenSLES.so (not provided yet) |
+| Unciv (`com.unciv.app`) | 5.0.6 (1291) | x86_64 | FAIL | FAIL | FAIL | FAIL | missing-ndk-library | needs the Android system library libstdc++.so (not provided yet) |
+| Luanti (`net.minetest.minetest`) | 5.18.1 (5180001) | x86_64 | FAIL | FAIL | FAIL | FAIL | missing-ndk-library | needs the Android system library libOpenSLES.so (not provided yet) |
+| Librera Reader (`com.foobnix.pro.pdf.reader`) | 10.2.31-fdroid (7827) | x86_64 | FAIL | FAIL | FAIL | FAIL | missing-service | java.lang.RuntimeException: Unable to create application com.foobnix.LibreraApp: java.lang.NullPointerException: Attempt to invoke virtual m |
+| MuPDF viewer (`com.artifex.mupdf.viewer.app`) | 1.28.5a (270) | no-x86_64 | pass | pass | pass | pass | — |  |
+| Termux (`com.termux`) | 0.119.0-beta.3 (1022) | x86_64 | FAIL | FAIL | FAIL | FAIL | missing-jni | java.lang.UnsatisfiedLinkError: No implementation found for android.system.StructStat libcore.io.Linux.lstat(java.lang.String) (tried Java_l |
+| ConnectBot (`org.connectbot`) | 1.11.3-oss (11103000) | x86_64 | FAIL | FAIL | FAIL | FAIL | unsupported-feature | Caused by: java.lang.UnsupportedOperationException: Asset file descriptors require the owned Windows libcore backend |
+| Fossify Clock Beta (`org.fossify.clock`) | 1.6.0 (10) | x86_64 | pass | pass | pass | pass | — |  |
+| Tasks.org: Open-source To-Do Lists & Reminders (`org.tasks`) | 15.14.2 (151414) | x86_64 | FAIL | FAIL | FAIL | FAIL | missing-service | java.lang.RuntimeException: Unable to create application org.tasks.TasksApplication: java.lang.NullPointerException: Attempt to invoke virtu |
+| Etar - OpenSource Calendar (`ws.xsoh.etar`) | 1.0.58 (58) | java | FAIL | FAIL | FAIL | FAIL | crash-java | java.lang.RuntimeException: Unable to start activity ComponentInfo{ws.xsoh.etar/com.android.calendar.AllInOneActivity}: android.content.Acti |
+| Loop Habit Tracker (`org.isoron.uhabits`) | 2.3.2 (20302) | java | FAIL | FAIL | FAIL | FAIL | unsupported-feature | java.lang.RuntimeException: Unable to start activity ComponentInfo{org.isoron.uhabits/org.isoron.uhabits.activities.habits.list.ListHabitsAc |
+| Binary Eye (`de.markusfisch.android.binaryeye`) | 1.76.1 (184) | x86_64 | FAIL | FAIL | FAIL | FAIL | timeout | no app window within 150 s |
+| URLCheck (`com.trianguloy.urlchecker`) | 3.5 (47) | java | pass | pass | pass | pass | — |  |
+| K-9 Mail (`com.fsck.k9`) | 26.0 (39048) | x86_64 | FAIL | FAIL | FAIL | FAIL | crash-java | java.lang.RuntimeException: Unable to create application app.k9mail.K9App: io.ktor.http.URLDecodeException: Could not create instance for '[ |
+| SimpleX Chat (`chat.simplex.app`) | 7.1.6 (402) | arm-only | FAIL | FAIL | FAIL | FAIL | abi-arm-only | the APK has native code only for arm64-v8a; x86_64 needs a native build or binary translation |
+| WhatsApp (official APK, CI comparison only) (`com.whatsapp`) | 2.26.49.75 (264907516) | x86_64 | FAIL | FAIL | FAIL | FAIL | missing-jni | java.lang.UnsatisfiedLinkError: No implementation found for void sun.nio.ch.FileKey.init(java.io.FileDescriptor) (tried Java_sun_nio_ch_File |
+
+
+#### Failure classes ranked by apps blocked
+
+| Class | Baseline 49151414925 | After fixes 49181225572 |
+|---|---|---|
+| missing-service | 16 | 9 |
+| missing-ndk-library | 9 | 9 |
+| crash-java | 7 | 9 |
+| unsupported-feature | 6 | 5 |
+| missing-jni | 4 | 4 |
+| abi-arm-only | 3 | 2 |
+| blank-window / timeout / other | 0 | 3 |
+
+Root causes behind the classes (from the logs' last `Caused by`, final run):
+- **missing-service (9):** connectivity (Wikipedia, Read You, Delta Chat,
+  Tasks, Librera; registering it makes the Framework load
+  framework-connectivity-jni, which AndroDos does not have: see below);
+  thermalservice behind PowerManager (Conversations, K-9 Mail);
+  MediaServiceManager not initialised (Auxio, Transistor: MediaSessionManager);
+  batterystats/BatteryManager (NewPipe).
+- **missing-ndk-library (9):** libandroid.so (FlorisBoard, Aves, Organic
+  Maps, Element), libEGL.so (VLC), libstdc++.so in original-libc mode
+  (Shattered Pixel Dungeon, Unciv), libOpenSLES.so (Mindustry, Luanti).
+- **crash-java (9):** the system permission dialog
+  (`REQUEST_PERMISSIONS`: Fossify Gallery, Etar) and role dialog
+  (`REQUEST_ROLE`: Fossify Launcher) have no activity; launcherapps (KISS,
+  Olauncher); WorkManager not initialised (Notally, AntennaPod); Material
+  Files' AppProvider never set its Application; a font resource could not be
+  loaded (Just Player).
+- **unsupported-feature (5):** asset file descriptors (OsmAnd, ConnectBot,
+  Calculator++, Loop), a WebView method the provider does not implement
+  (FOSS Browser).
+- **missing-jni (4):** SystemSensorManager natives (HeliBoard, Open Camera),
+  libcore `Linux.lstat` (Termux), `sun.nio.ch.FileKey.init` (WhatsApp).
+- **abi-arm-only (2):** Meshtastic, SimpleX Chat (no x86_64 code; binary
+  translation would be needed).
+- Privacy Browser (blank window), Binary Eye (no window in 150 s), Olauncher
+  (on windows-2022 the gate's frame-stage parser could not split the
+  `ANDRODOS_FRAME_STAGES` line, which carried a NullPointerException after the
+  app died before its first frame; on windows-2025 the launcherapps NPE).
+
+#### Fixes made (host services, the original framework way) and their effect
+
+Registered as AIDL services (`art/framework/host/java/com/androdos/host`):
+shortcut (ShortcutService's limits, checks and default activity), clipboard,
+textservices, jobscheduler (jobs kept pending, never reported as run), power,
+appwidget, role, uimode, restrictions, device_policy; notification channels
+kept and listed; `getAppTasks` returns an empty list. Effect: Simple
+Keyboard, Aegis and URLCheck now pass on both hosts; Fossify Gallery, Etar,
+Conversations, Fossify Launcher and Calculator++ get past their missing
+service to the next failure. A connectivity service was tried (run
+49169219781) and removed: with a non-null ConnectivityManager the Framework's
+default-proxy lookup loads framework-connectivity-jni (NetworkUtils), and every
+app failed at start. The gate's real apps (Markor, KeePassDroid, MetroVault,
+Markor's GPU stress 5 of 5) pass on both hosts with the fixes.
+
+Next fixes by apps unblocked: the permission and role dialogs (3), the
+framework-connectivity JNI so connectivity can be published (5), libandroid.so
+(4), thermalservice (2), MediaServiceManager initialisation (2), launcherapps
+(2), libstdc++.so and libOpenSLES.so in original-libc mode (2 each), asset
+file descriptors (4), sensor JNI (2).
+
+#### Regression list
+
+Empty. The rule (every pass on both hosts in three matrix runs) is not met
+yet: Editor, Fossify File Manager, Feeder, KeePassDX, Fossify Calculator and
+Fossify Clock passed everywhere in both matrix runs (two runs); Simple
+Keyboard, Aegis and URLCheck in one. A third matrix run decides.
+
+
+## Closed-source apps: WhatsApp, Waze, Israeli banks (merged 14 December 2026)
+
+Sources: the official WhatsApp APK from whatsapp.com, analysed statically
+(manifest, native libraries, strings in its dex files) on 13 December 2026 and
+again by every matrix run (`app-matrix-fetch.py --whatsapp`); for Waze and the
+banks, public information only. No APK was downloaded from an unofficial
+mirror (APKMirror, APKPure and the like), and none is committed or shipped.
+Waze and the bank apps are distributed only through Google Play, so CI cannot
+fetch them lawfully; the owner can run the copy installed on his own phone with
+`scripts/owner/owner-run-apk.ps1` (below), which reports the same facts for it.
+
+The rules hold for every app here: AndroDos does not forge Play Integrity or
+SafetyNet verdicts, does not spoof device attestation or another device's
+identity, and does not hide what it is from root or emulator checks.
+
+### WhatsApp (com.whatsapp 2.26.49.75, official APK, 174.6 MB)
+
+| Area | What the APK shows | What AndroDos needs |
+| --- | --- | --- |
+| Signature | v1, v2 and v3 with v3.1 key rotation: lineage WhatsApp Inc. `3987d043…5d44` → WhatsApp LLC `fb920d38…a6c2` (pinned in the lock) | An installer that accepts a v3.1 rotation lineage (run-app takes the APK as is) |
+| Native ABIs | `lib/{arm64-v8a,armeabi-v7a,x86,x86_64}`: `libs.so` (a superpack archive of the app's libraries, unpacked by `libsuperpack.so` at start), `libSecureComponent.so`, `libunwindstack_binary.so` | x86_64 is shipped: no binary translation needed. The unpacker and every unpacked library must load on the original libc.so (A4) |
+| Push (FCM) | `com.google.firebase.messaging`, `com.google.android.c2dm.intent.RECEIVE`, `FirebaseInstanceIdReceiver` | Google Play services' FCM, or WhatsApp's own background connection, which it keeps on Android builds without Play services (more battery) |
+| Google sign-in, Drive backup | `gms.auth.api.signin`, `backup.google.*` activities and services | Play services and a Google account; optional (local backup otherwise) |
+| SMS Retriever | `gms.auth.api.phone` | Optional: the code can be typed by hand |
+| Maps, location | `com.google.android.maps.v2.API_KEY`, `gms.location` (18 and 7 references) | Maps SDK and fused location from Play services for location sharing; optional for messaging |
+| Play Integrity | `com/google/android/play/core/integrity` (27), `StandardIntegrityManager` (15) | A Play Integrity verdict comes only from Google Play services on a device Google certifies. AndroDos returns none and forges none |
+| Key attestation | `setAttestationChallenge` (2), `KeyAttestation` (17) | AndroDos keys are software keys without an attestation chain (KEYSTORE-HOST.md); an app that requires attestation sees an unattested key |
+| Root, emulator checks | strings `/system/xbin/su`, `Superuser.apk`, `test-keys`, `goldfish`, `Emulator` | Nothing to hide: AndroDos is not rooted; it does not pretend to be a phone |
+| Other Google parts | ML Kit barcode and document scanner, Credential Manager (`credentials.playservices`), Play billing, install referrer, Wear, Android Auto, Nearby | Optional features; each needs Play services |
+| Platform | 91 permissions: contacts, SMS, phone state, camera, microphone, Bluetooth, foreground services (location, microphone, phone call), accounts, 21 content providers | Contacts provider, telephony state, camera and microphone, AudioRecord, video MediaCodec, foreground services, notifications, network (`--internet`) |
+
+What decides whether WhatsApp works on AndroDos: the platform services above
+(our work), and WhatsApp's server accepting registration from a device without
+a Play Integrity verdict. WhatsApp is widely used on Android builds without
+Google Play services, so the second is plausible but is WhatsApp's decision
+and can change; AndroDos must not forge a verdict to get it. The matrix runs
+the official APK (offline) in CI: in both matrix runs it stopped before its
+window on a missing libcore native (`sun.nio.ch.FileKey.init`, FileChannel
+locking), on both hosts.
+
+### Waze (com.waze; Google Play only)
+
+Public information (not verified on the APK; the owner's script reports the
+facts for the copy on his phone):
+- Distributed as an app bundle: on a phone, `base.apk` plus split APKs per ABI
+  and screen density. A phone holds the arm64 split; an x86_64 split exists
+  only if Google Play serves one for x86_64 devices. Without x86_64 native code
+  the app needs binary translation (class abi-arm-only).
+- Waze's map and routing run in its own native code with OpenGL ES (A5 GPU
+  path), location from GPS through Play services' fused location, sign-in
+  with a Google account, push through FCM, Android Auto, speech for voice
+  commands.
+- What AndroDos needs: the x86_64 split (or translation), split APK install,
+  GLES through ANGLE, a location provider fed from Windows location, network,
+  TextToSpeech, audio focus; Play services for sign-in, fused location and
+  push (licensed only to Google-certified devices: a Google decision).
+- Integrity: no public report of Waze requiring Play Integrity device
+  verdicts; unknown until the owner's report.
+
+### Israeli banks (Hapoalim, Leumi, Discount, Mizrahi-Tefahot, Pagi, and others)
+
+Public information about this class of app (each bank differs; the owner's
+script gives the facts per app):
+- Google Play only, usually app bundles with split APKs.
+- Commonly protected by runtime-protection SDKs that refuse rooted devices,
+  emulators, hooking and debuggers; several check Play Integrity (or the
+  retired SafetyNet) and bind the device with hardware-backed keys (key
+  attestation) for biometric login and transaction signing; FCM for push and
+  one-time codes; WebView for parts of the flows.
+- What AndroDos needs: the x86_64 split or translation; Play services
+  (a Google license); the bank's acceptance of the environment.
+
+### Who decides
+
+| App | Can work on AndroDos without a third party's decision? | Blocked by |
+| --- | --- | --- |
+| WhatsApp | Possibly, if WhatsApp keeps accepting devices without Play Integrity verdicts (as on Android builds without Play services); our platform work remains | WhatsApp's server policy; our services (contacts, media, calls) |
+| Waze | Only partly: without Play services no Google sign-in, fused location or push | Google (Play services licence for certified devices); x86_64 split or translation |
+| Bank apps that require a Play Integrity device verdict (MEETS_DEVICE_INTEGRITY) | No | Google: only a Google-certified device gets the verdict (the route Google used for Android on ChromeOS and Windows). Without certification, never |
+| Bank apps that require MEETS_STRONG_INTEGRITY or hardware key attestation | No, not even with certification of a software environment | The verdict needs keys in secure hardware attested to Google's root; a Windows process has none. Only the bank can lift the requirement |
+| Bank apps with emulator or root checks only | Depends on the SDK: AndroDos is neither rooted nor an emulator image, but it will not hide that it is not a phone | The bank (or its SDK vendor) |
+
+### The owner's own APKs: `scripts/owner/owner-run-apk.ps1`
+
+From the owner test bundle, under Windows PowerShell 5.1:
+
+    powershell -ExecutionPolicy Bypass -File .\owner-run-apk.ps1 -Apk C:\path\base.apk
+    powershell -ExecutionPolicy Bypass -File .\owner-run-apk.ps1 -Apk C:\path\folder-with-base-and-splits
+
+It reads the package and version from the binary manifest, lists the native
+ABIs (of `base.apk` and every split), the Google parts the manifest names and
+the dex markers above (FCM, location, Maps, sign-in, SafetyNet, Play
+Integrity, key attestation, root and emulator strings), runs `base.apk` with
+run-app in its own AppContainer (no network unless `-Internet`), and writes
+`owner-apk-report.json`: the engine's proof, window and first frame times,
+exception class names and code frames only (no message text: it can hold the
+owner's data), services the app asked for that the host does not publish,
+unimplemented system calls and native functions. It opens no network
+connection and uploads nothing; the engine's full logs stay beside it. CI runs
+it from the bundle on the pinned Markor APK, as the owner would, and checks
+the report and that it holds no user name, computer name or path.
+
+## Earlier notes (3 December 2026)
 
 > **Note (6 December 2026):** Markor 2026.10.0 from the table below has since been run by AndroDos and passes M2 on Windows 2022/2025 (runs 47676078972 and 47697993980, [evidence](validation/windows-markor-m2-requalified-2026-12-06.json)). Its APK is pinned in `art/framework/app-probes.lock.json`. No NewPipe or Nextcloud run is recorded. The owner's app priorities (banks, WhatsApp, Waze, Chrome; games last) are in [CODEX-HANDOFF.md](CODEX-HANDOFF.md). The rest of this document describes 3 December. Current state: [README](../README.en.md).
 

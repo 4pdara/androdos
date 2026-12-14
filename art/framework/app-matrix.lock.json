@@ -1,0 +1,1408 @@
+{
+  "schema": 1,
+  "purpose": "M3 app matrix (docs/APP-COMPATIBILITY.md): 50 widely used F-Droid apps covering distinct framework areas, smoke-tested with run-app on Windows (scripts/app-matrix-run.py). A report, not a gate, except the apps of the regression list. The APKs are fetched in CI only (scripts/app-matrix-fetch.py verifies each with apksigner against the signer below) and are never committed or shipped.",
+  "provenance": {
+    "index": "https://f-droid.org/repo/index-v2.json",
+    "index_sha256": "8ea98bbafaa85778c6e37c24149830a19a31d38cb6cc2bca03a7cb5ddb164bcf",
+    "index_timestamp_ms": 1796923526231,
+    "entry": "https://f-droid.org/repo/entry.jar",
+    "entry_json_sha256_base64": "WI9DNzVlv110oeP2EaoFdZqKT9Jf7xDMF6goCtIJdW0=",
+    "repo_signing_certificate_sha256": "43238d512c1e5eb2d6569f4a3afbf5523418b82e0a3ed1552770abb9a9c9ccab",
+    "method": "entry.jar verified (CMS signature by the F-Droid repo certificate above; the signed manifest digest equals the entry.json digest); entry.json names index-v2.json by SHA-256, which matched. Each pin (file, size, SHA-256, signer, nativecode) is the index entry of the latest version (the x86_64 build where F-Droid builds one per ABI). Each APK was then fetched and verified with apksig 8.7.3 (v2/v3 signature valid, signer = the index signer) and its lib/ ABIs equal nativecode. Pinned 2026-12-13."
+  },
+  "smoke": {
+    "window_seconds": 150,
+    "first_frame_ms": 60000,
+    "click": "middle of the window",
+    "key": "VK_DOWN",
+    "close": "WM_CLOSE",
+    "internet": false
+  },
+  "regression": [],
+  "regression_rule": "An app joins the regression list only after it passed every pass (CPU and GPU) on windows-2022 and windows-2025 in three separate matrix runs; the list is then a required check of the gate (app-matrix-run.py --regression). Removing an app from it needs a recorded reason.",
+  "closed_source": {
+    "whatsapp": {
+      "page": "https://www.whatsapp.com/android/",
+      "download_host": "scontent.whatsapp.net",
+      "signing_lineage_sha256": [
+        "3987d043d10aefaf5a8710b3671418fe57e0e19b653c9df82558feb5ffce5d44",
+        "fb920d381bee1b2093f27dc8f13d994da629dc91887d0529b35c9a2dc4f4a6c2"
+      ],
+      "note": "Official APK from whatsapp.com, CI comparison only (never committed, uploaded or shipped). Its signing certificate lineage (APK Signature Scheme v3.1 rotation from WhatsApp Inc. to WhatsApp LLC) was read from 2.26.49.75 (SHA-256 746867528554699d6f5ae39f3c7444d980ea1361c1ed6f050705bfd6f6114643) on 2026-12-13. The APK itself changes with each release; only the signer is pinned."
+    }
+  },
+  "apps": [
+    {
+      "id": "org.billthefarmer.editor",
+      "name": "Editor",
+      "area": "text editor (files, SAF, preferences)",
+      "version_name": "1.98",
+      "version_code": 198,
+      "file": "org.billthefarmer.editor_198.apk",
+      "urls": [
+        "https://f-droid.org/repo/org.billthefarmer.editor_198.apk",
+        "https://f-droid.org/archive/org.billthefarmer.editor_198.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/org.billthefarmer.editor_198.apk"
+      ],
+      "bytes": 269122,
+      "sha256": "343d17e11d0914e1a7708df2781580a0413e52501c0a41d91f7ef725d9615fe9",
+      "signer_sha256": [
+        "dc44ca63efa2980355d9bc4e90897f6b66e0c26ee30b0190c89a6f6b2b13cc09"
+      ],
+      "min_sdk": 21,
+      "target_sdk": 35,
+      "abis": [],
+      "abi_class": "java",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/org.billthefarmer.editor/"
+    },
+    {
+      "id": "com.omgodse.notally",
+      "name": "Notally | Minimalist Notes",
+      "area": "notes (Room/SQLite, Material UI)",
+      "version_name": "6.2",
+      "version_code": 57,
+      "file": "com.omgodse.notally_57.apk",
+      "urls": [
+        "https://f-droid.org/repo/com.omgodse.notally_57.apk",
+        "https://f-droid.org/archive/com.omgodse.notally_57.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/com.omgodse.notally_57.apk"
+      ],
+      "bytes": 1883907,
+      "sha256": "545050cd6da0d5ab2b6a3c7c73e8ca26b4de8225db948fa6eb630512ffb0eb56",
+      "signer_sha256": [
+        "f3d1c4fdf1c32823aa54633141df0d429a809ec0798c0cd191cc97c218600c5b"
+      ],
+      "min_sdk": 21,
+      "target_sdk": 35,
+      "abis": [],
+      "abi_class": "java",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/com.omgodse.notally/"
+    },
+    {
+      "id": "org.wikipedia",
+      "name": "Wikipedia",
+      "area": "encyclopedia (WebView, network, SQLite, Compose)",
+      "version_name": "r/50622-r-2026-12-02",
+      "version_code": 50622,
+      "file": "org.wikipedia_50622.apk",
+      "urls": [
+        "https://f-droid.org/repo/org.wikipedia_50622.apk",
+        "https://f-droid.org/archive/org.wikipedia_50622.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/org.wikipedia_50622.apk"
+      ],
+      "bytes": 107007634,
+      "sha256": "16741bce50de62cd50dee015d4ff1d48708aabd5233760d36b3601903e37212f",
+      "signer_sha256": [
+        "1c3ddb0e8f3258b0ff3b7b6a608d19e7cdeed38a5897bbda23bac155923b1267"
+      ],
+      "min_sdk": 24,
+      "target_sdk": 37,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [
+        "TetheredNet",
+        "Tracking"
+      ],
+      "fdroid_page": "https://f-droid.org/packages/org.wikipedia/"
+    },
+    {
+      "id": "me.zhanghai.android.files",
+      "name": "Material Files",
+      "area": "file manager (storage, content providers, native libc++)",
+      "version_name": "1.7.5",
+      "version_code": 40,
+      "file": "me.zhanghai.android.files_40.apk",
+      "urls": [
+        "https://f-droid.org/repo/me.zhanghai.android.files_40.apk",
+        "https://f-droid.org/archive/me.zhanghai.android.files_40.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/me.zhanghai.android.files_40.apk"
+      ],
+      "bytes": 10944578,
+      "sha256": "2fe900bf43d725b655008d438f5ca46d0da0f301e3784403b5b96c3fc2df6e8a",
+      "signer_sha256": [
+        "9c22a742fa200c85bafbc9924a02ddc8f3a0b975d4d7b5a8da21d7cf34ce2b20"
+      ],
+      "min_sdk": 23,
+      "target_sdk": 36,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/me.zhanghai.android.files/"
+    },
+    {
+      "id": "org.fossify.filemanager",
+      "name": "Fossify File Manager",
+      "area": "file manager (storage permissions dialogs)",
+      "version_name": "1.6.5",
+      "version_code": 17,
+      "file": "org.fossify.filemanager_17.apk",
+      "urls": [
+        "https://f-droid.org/repo/org.fossify.filemanager_17.apk",
+        "https://f-droid.org/archive/org.fossify.filemanager_17.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/org.fossify.filemanager_17.apk"
+      ],
+      "bytes": 10033818,
+      "sha256": "ba653eade09420992b7d0168febf2bf2b7c0b5392c0c1199a5c2a752d20dc9f4",
+      "signer_sha256": [
+        "affdb124d3f4720c2f98dbca9eacba0514fba4306e20a2786c861c3c0d6ff292"
+      ],
+      "min_sdk": 26,
+      "target_sdk": 36,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/org.fossify.filemanager/"
+    },
+    {
+      "id": "com.geeksville.mesh",
+      "name": "Meshtastic",
+      "area": "mesh radio messenger (Bluetooth, services, notifications)",
+      "version_name": "2.8.3 (29322724) fdroid",
+      "version_code": 29322724,
+      "file": "com.geeksville.mesh_29322724.apk",
+      "urls": [
+        "https://f-droid.org/repo/com.geeksville.mesh_29322724.apk",
+        "https://f-droid.org/archive/com.geeksville.mesh_29322724.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/com.geeksville.mesh_29322724.apk"
+      ],
+      "bytes": 45238103,
+      "sha256": "af536556562fbfad197c49f5992a68bab99452111e9ffa03ff8edff105587a28",
+      "signer_sha256": [
+        "a93b456568c175db0800a09f06777f892d812432adb8a3df73bc3e7f06c80c6d"
+      ],
+      "min_sdk": 26,
+      "target_sdk": 37,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a"
+      ],
+      "abi_class": "arm-only",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/com.geeksville.mesh/"
+    },
+    {
+      "id": "fr.neamar.kiss",
+      "name": "KISS Launcher",
+      "area": "launcher (package queries, home intent, app search)",
+      "version_name": "3.30.0",
+      "version_code": 230,
+      "file": "fr.neamar.kiss_230.apk",
+      "urls": [
+        "https://f-droid.org/repo/fr.neamar.kiss_230.apk",
+        "https://f-droid.org/archive/fr.neamar.kiss_230.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/fr.neamar.kiss_230.apk"
+      ],
+      "bytes": 2924864,
+      "sha256": "8fa8834734eaaf833835b08df1ca9bc75aa68c0c04a4b60588a525a85f7cec28",
+      "signer_sha256": [
+        "ec038e5b12c9fb8df23b5ecc1f71dd251bc503b30cec8d58a00cfae2c31abf1b"
+      ],
+      "min_sdk": 21,
+      "target_sdk": 36,
+      "abis": [],
+      "abi_class": "java",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/fr.neamar.kiss/"
+    },
+    {
+      "id": "app.olauncher",
+      "name": "Olauncher",
+      "area": "launcher (home screen, app list, gestures)",
+      "version_name": "v6.10.27",
+      "version_code": 114,
+      "file": "app.olauncher_114.apk",
+      "urls": [
+        "https://f-droid.org/repo/app.olauncher_114.apk",
+        "https://f-droid.org/archive/app.olauncher_114.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/app.olauncher_114.apk"
+      ],
+      "bytes": 2481163,
+      "sha256": "27d02910287065256f2e4df8cbf28fc7cbfa6c865294d5773158b633f250bdb8",
+      "signer_sha256": [
+        "53e236bb1aa87a634e71e9695bc2c5ef837d71df885ce805788fffb56dcbbabe"
+      ],
+      "min_sdk": 24,
+      "target_sdk": 36,
+      "abis": [],
+      "abi_class": "java",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/app.olauncher/"
+    },
+    {
+      "id": "org.fossify.home",
+      "name": "Fossify Launcher Beta",
+      "area": "launcher (home screen, widgets host)",
+      "version_name": "1.10.0",
+      "version_code": 16,
+      "file": "org.fossify.home_16.apk",
+      "urls": [
+        "https://f-droid.org/repo/org.fossify.home_16.apk",
+        "https://f-droid.org/archive/org.fossify.home_16.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/org.fossify.home_16.apk"
+      ],
+      "bytes": 5222266,
+      "sha256": "a603d3d510482feafd73d52a93a1ea9baefd2ca0aae329a14cbf0e21f43638e3",
+      "signer_sha256": [
+        "affdb124d3f4720c2f98dbca9eacba0514fba4306e20a2786c861c3c0d6ff292"
+      ],
+      "min_sdk": 26,
+      "target_sdk": 36,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/org.fossify.home/"
+    },
+    {
+      "id": "helium314.keyboard",
+      "name": "HeliBoard",
+      "area": "keyboard IME (settings activity, native dictionary)",
+      "version_name": "4.2",
+      "version_code": 4201,
+      "file": "helium314.keyboard_4201.apk",
+      "urls": [
+        "https://f-droid.org/repo/helium314.keyboard_4201.apk",
+        "https://f-droid.org/archive/helium314.keyboard_4201.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/helium314.keyboard_4201.apk"
+      ],
+      "bytes": 22431797,
+      "sha256": "69b2b2fb349934371b1ed2d3569541cc0bda987f8aaf5eb5f5b157961f76de86",
+      "signer_sha256": [
+        "5ec0a5313aa43558ee75b20b58ccd8194cdbf066df94a43ba288d933d60b86ce"
+      ],
+      "min_sdk": 21,
+      "target_sdk": 37,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/helium314.keyboard/"
+    },
+    {
+      "id": "rkr.simplekeyboard.inputmethod",
+      "name": "Simple Keyboard",
+      "area": "keyboard IME (settings activity, Java)",
+      "version_name": "6.9",
+      "version_code": 150,
+      "file": "rkr.simplekeyboard.inputmethod_150.apk",
+      "urls": [
+        "https://f-droid.org/repo/rkr.simplekeyboard.inputmethod_150.apk",
+        "https://f-droid.org/archive/rkr.simplekeyboard.inputmethod_150.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/rkr.simplekeyboard.inputmethod_150.apk"
+      ],
+      "bytes": 666818,
+      "sha256": "7a311681c6d13444938656152a9bbfa6d9e4b7c076cf057f05069b0bb8563efb",
+      "signer_sha256": [
+        "9bf99d5cbac7ae0169c8aae03e2b0979464a0787842e3e14d2b5e1fdf6c4680c"
+      ],
+      "min_sdk": 24,
+      "target_sdk": 37,
+      "abis": [],
+      "abi_class": "java",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/rkr.simplekeyboard.inputmethod/"
+    },
+    {
+      "id": "dev.patrickgold.florisboard",
+      "name": "FlorisBoard",
+      "area": "keyboard IME (Compose settings, native)",
+      "version_name": "0.5.2",
+      "version_code": 117,
+      "file": "dev.patrickgold.florisboard_117.apk",
+      "urls": [
+        "https://f-droid.org/repo/dev.patrickgold.florisboard_117.apk",
+        "https://f-droid.org/archive/dev.patrickgold.florisboard_117.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/dev.patrickgold.florisboard_117.apk"
+      ],
+      "bytes": 14143390,
+      "sha256": "d8ef30b212730e7c005250f3f9a8bcee4afd1605b66efaa15f7f59a89cffa9b5",
+      "signer_sha256": [
+        "836b2fe18924fad835656132465f6ccb865dbcd60be8d270660579df77952d94"
+      ],
+      "min_sdk": 26,
+      "target_sdk": 36,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/dev.patrickgold.florisboard/"
+    },
+    {
+      "id": "org.videolan.vlc",
+      "name": "VLC",
+      "area": "media player audio/video (libVLC native, media session)",
+      "version_name": "3.7.2",
+      "version_code": 13070208,
+      "file": "org.videolan.vlc_13070208.apk",
+      "urls": [
+        "https://f-droid.org/repo/org.videolan.vlc_13070208.apk",
+        "https://f-droid.org/archive/org.videolan.vlc_13070208.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/org.videolan.vlc_13070208.apk"
+      ],
+      "bytes": 51460280,
+      "sha256": "727693d59c4d678c046386812a103209a25423460c9d22e38e12460f12402ab6",
+      "signer_sha256": [
+        "80535be61eedb9a03b0476a6f493d496c3498770404339ea7a8000f5e61d22c0"
+      ],
+      "min_sdk": 17,
+      "target_sdk": 36,
+      "abis": [
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/org.videolan.vlc/"
+    },
+    {
+      "id": "org.oxycblt.auxio",
+      "name": "Auxio",
+      "area": "music player (Media3, media session, content providers)",
+      "version_name": "4.1.5",
+      "version_code": 75,
+      "file": "org.oxycblt.auxio_75.apk",
+      "urls": [
+        "https://f-droid.org/repo/org.oxycblt.auxio_75.apk",
+        "https://f-droid.org/archive/org.oxycblt.auxio_75.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/org.oxycblt.auxio_75.apk"
+      ],
+      "bytes": 11229630,
+      "sha256": "c2053d36c28dbe74de40eadcd8978ec874c465ed3352bba655d4b2b364780b45",
+      "signer_sha256": [
+        "65b3e62a2b57bf73235be6d2d42ae546fcb02fd17f62cd14500d1c412a285972"
+      ],
+      "min_sdk": 24,
+      "target_sdk": 36,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/org.oxycblt.auxio/"
+    },
+    {
+      "id": "com.brouken.player",
+      "name": "Just (Video) Player",
+      "area": "video player (ExoPlayer/Media3, ffmpeg native)",
+      "version_name": "0.217",
+      "version_code": 2172,
+      "file": "com.brouken.player_2172.apk",
+      "urls": [
+        "https://f-droid.org/repo/com.brouken.player_2172.apk",
+        "https://f-droid.org/archive/com.brouken.player_2172.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/com.brouken.player_2172.apk"
+      ],
+      "bytes": 14069914,
+      "sha256": "0cf420a8ce401c65c596a558d2adf237aa0c95a9448440f5791f1092741a050a",
+      "signer_sha256": [
+        "0dd37a735ff75f06d09aa661baf79a8d12864f41aeb0311d817dbc85f1ded7f8"
+      ],
+      "min_sdk": 23,
+      "target_sdk": 36,
+      "abis": [
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/com.brouken.player/"
+    },
+    {
+      "id": "org.schabi.newpipe",
+      "name": "NewPipe",
+      "area": "video client (network, ExoPlayer, services)",
+      "version_name": "0.29.3",
+      "version_code": 1017,
+      "file": "org.schabi.newpipe_1017.apk",
+      "urls": [
+        "https://f-droid.org/repo/org.schabi.newpipe_1017.apk",
+        "https://f-droid.org/archive/org.schabi.newpipe_1017.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/org.schabi.newpipe_1017.apk"
+      ],
+      "bytes": 16980865,
+      "sha256": "576228432fd261ab3d34b30ea9d5a23b3d53022e18c98f5b5e2e18b885988f05",
+      "signer_sha256": [
+        "964dfa418e66390110b0c061a0497cbbd7395b8b2526bee4dece95597eb5e9d4"
+      ],
+      "min_sdk": 23,
+      "target_sdk": 35,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [
+        "NonFreeNet"
+      ],
+      "fdroid_page": "https://f-droid.org/packages/org.schabi.newpipe/"
+    },
+    {
+      "id": "org.y20k.transistor",
+      "name": "Transistor - Simple Radio App",
+      "area": "radio player (Media3 service, notifications, network)",
+      "version_name": "4.3.11",
+      "version_code": 118,
+      "file": "org.y20k.transistor_118.apk",
+      "urls": [
+        "https://f-droid.org/repo/org.y20k.transistor_118.apk",
+        "https://f-droid.org/archive/org.y20k.transistor_118.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/org.y20k.transistor_118.apk"
+      ],
+      "bytes": 3459359,
+      "sha256": "569b2b701722485b88ac798e05ea9c27512f439a29ca96a98f273280567e92c6",
+      "signer_sha256": [
+        "7f243da1293c36806e8cd37d1f61a0e317322d55dc49554a38b97eb2ccaec8dc"
+      ],
+      "min_sdk": 25,
+      "target_sdk": 37,
+      "abis": [],
+      "abi_class": "java",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/org.y20k.transistor/"
+    },
+    {
+      "id": "net.sourceforge.opencamera",
+      "name": "Open Camera",
+      "area": "camera (Camera2, permissions)",
+      "version_name": "1.57",
+      "version_code": 97,
+      "file": "net.sourceforge.opencamera_97.apk",
+      "urls": [
+        "https://f-droid.org/repo/net.sourceforge.opencamera_97.apk",
+        "https://f-droid.org/archive/net.sourceforge.opencamera_97.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/net.sourceforge.opencamera_97.apk"
+      ],
+      "bytes": 5187066,
+      "sha256": "4a9c6d8c98d536e8858bb15c15aa405124e4190a23fe641e6e53cbeb35a930d9",
+      "signer_sha256": [
+        "438991c968e8d308ca34078d37511c90c502d596baf9f0d0c5fbd1c9bf67df6d"
+      ],
+      "min_sdk": 23,
+      "target_sdk": 36,
+      "abis": [],
+      "abi_class": "java",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/net.sourceforge.opencamera/"
+    },
+    {
+      "id": "org.fossify.gallery",
+      "name": "Fossify Gallery",
+      "area": "gallery (MediaStore, image decoding, native)",
+      "version_name": "1.14.3",
+      "version_code": 50,
+      "file": "org.fossify.gallery_50.apk",
+      "urls": [
+        "https://f-droid.org/repo/org.fossify.gallery_50.apk",
+        "https://f-droid.org/archive/org.fossify.gallery_50.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/org.fossify.gallery_50.apk"
+      ],
+      "bytes": 38543199,
+      "sha256": "2d330eda61579d2ae499bc2accab6e4d6bb77de96d2877ff90e481fac96e1b76",
+      "signer_sha256": [
+        "affdb124d3f4720c2f98dbca9eacba0514fba4306e20a2786c861c3c0d6ff292"
+      ],
+      "min_sdk": 26,
+      "target_sdk": 36,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/org.fossify.gallery/"
+    },
+    {
+      "id": "deckers.thibault.aves.libre",
+      "name": "Aves Libre",
+      "area": "gallery (Flutter engine, native)",
+      "version_name": "1.15.14",
+      "version_code": 18804,
+      "file": "deckers.thibault.aves.libre_18804.apk",
+      "urls": [
+        "https://f-droid.org/repo/deckers.thibault.aves.libre_18804.apk",
+        "https://f-droid.org/archive/deckers.thibault.aves.libre_18804.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/deckers.thibault.aves.libre_18804.apk"
+      ],
+      "bytes": 98023405,
+      "sha256": "033b632b0a8fe024f36fd099681a1cce9ae05131b9d3c6f1a04bd058ef933b3d",
+      "signer_sha256": [
+        "e4378c86e5df4c401b0c9c4ca800d335c8b0750467eae61386a803089ee9972e"
+      ],
+      "min_sdk": 24,
+      "target_sdk": 36,
+      "abis": [
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/deckers.thibault.aves.libre/"
+    },
+    {
+      "id": "app.organicmaps",
+      "name": "Organic Maps・Offline Map & GPS",
+      "area": "maps (native C++ engine, OpenGL ES, location)",
+      "version_name": "2026.12.02-5-FDroid",
+      "version_code": 26120205,
+      "file": "app.organicmaps_26120205.apk",
+      "urls": [
+        "https://f-droid.org/repo/app.organicmaps_26120205.apk",
+        "https://f-droid.org/archive/app.organicmaps_26120205.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/app.organicmaps_26120205.apk"
+      ],
+      "bytes": 65986077,
+      "sha256": "87c274574c7428bd7e6c8b9fe5d47645f9b877a00621570146e0f692b1ec20e1",
+      "signer_sha256": [
+        "e216fc386c327ec88d056026f1dea27be2bc3f9d7ee956e4361c4b64ec459fe9"
+      ],
+      "min_sdk": 21,
+      "target_sdk": 36,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [
+        "NonFreeAssets"
+      ],
+      "fdroid_page": "https://f-droid.org/packages/app.organicmaps/"
+    },
+    {
+      "id": "net.osmand.plus",
+      "name": "OsmAnd~",
+      "area": "maps (native rendering, OpenGL, location, services)",
+      "version_name": "5.5.3",
+      "version_code": 550302,
+      "file": "net.osmand.plus_550302.apk",
+      "urls": [
+        "https://f-droid.org/repo/net.osmand.plus_550302.apk",
+        "https://f-droid.org/archive/net.osmand.plus_550302.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/net.osmand.plus_550302.apk"
+      ],
+      "bytes": 182691420,
+      "sha256": "def7639021e3dc7fd84a55831958869dcb1f93f8c2fab5376b7f9c4126665ace",
+      "signer_sha256": [
+        "38294eaac95c3bb5a994692cd7758f8bcdbffb40819af6e806eb7fe482324dcd"
+      ],
+      "min_sdk": 24,
+      "target_sdk": 36,
+      "abis": [
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [
+        "NonFreeAssets",
+        "NonFreeNet",
+        "Tracking"
+      ],
+      "fdroid_page": "https://f-droid.org/packages/net.osmand.plus/"
+    },
+    {
+      "id": "de.baumann.browser",
+      "name": "FOSS Browser",
+      "area": "browser (WebView)",
+      "version_name": "25.2",
+      "version_code": 162,
+      "file": "de.baumann.browser_162.apk",
+      "urls": [
+        "https://f-droid.org/repo/de.baumann.browser_162.apk",
+        "https://f-droid.org/archive/de.baumann.browser_162.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/de.baumann.browser_162.apk"
+      ],
+      "bytes": 3625477,
+      "sha256": "d21708690e2e3ccea584e64b628b8f0d162843089eba77b5980f4f1f289a9293",
+      "signer_sha256": [
+        "35a797633636202b998a085a21bf272ab0a44fa7ab7fbb30ab800961a6b659e7"
+      ],
+      "min_sdk": 29,
+      "target_sdk": 37,
+      "abis": [],
+      "abi_class": "java",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/de.baumann.browser/"
+    },
+    {
+      "id": "com.stoutner.privacybrowser.standard",
+      "name": "Privacy Browser",
+      "area": "browser (WebView, settings-heavy)",
+      "version_name": "3.20.1",
+      "version_code": 81,
+      "file": "com.stoutner.privacybrowser.standard_81.apk",
+      "urls": [
+        "https://f-droid.org/repo/com.stoutner.privacybrowser.standard_81.apk",
+        "https://f-droid.org/archive/com.stoutner.privacybrowser.standard_81.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/com.stoutner.privacybrowser.standard_81.apk"
+      ],
+      "bytes": 17083571,
+      "sha256": "209e0670cb44a959dd628737eaa5b8df05bfb605e4706de49ea2b72684cf72e3",
+      "signer_sha256": [
+        "f97614dc96964bea2e4fa66b24608a510a87b3b1e01ba68e0753c099133a8768"
+      ],
+      "min_sdk": 26,
+      "target_sdk": 36,
+      "abis": [],
+      "abi_class": "java",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/com.stoutner.privacybrowser.standard/"
+    },
+    {
+      "id": "com.nononsenseapps.feeder",
+      "name": "Feeder",
+      "area": "RSS reader (network, Room/SQLite, WorkManager)",
+      "version_name": "2.25.0",
+      "version_code": 4191,
+      "file": "com.nononsenseapps.feeder_4191.apk",
+      "urls": [
+        "https://f-droid.org/repo/com.nononsenseapps.feeder_4191.apk",
+        "https://f-droid.org/archive/com.nononsenseapps.feeder_4191.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/com.nononsenseapps.feeder_4191.apk"
+      ],
+      "bytes": 61177127,
+      "sha256": "6f52c11138b230d81ccaf2a73ffa1d8fcf036e6be90be8622dfa3ae2d8aee2f8",
+      "signer_sha256": [
+        "a80df8170d6c891ec9a055211df640a855d451052307bf29cdce3fef9afa94fd"
+      ],
+      "min_sdk": 29,
+      "target_sdk": 37,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/com.nononsenseapps.feeder/"
+    },
+    {
+      "id": "me.ash.reader",
+      "name": "Read You",
+      "area": "RSS reader (Compose, network, SQLite)",
+      "version_name": "0.16.2",
+      "version_code": 47,
+      "file": "me.ash.reader_47.apk",
+      "urls": [
+        "https://f-droid.org/repo/me.ash.reader_47.apk",
+        "https://f-droid.org/archive/me.ash.reader_47.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/me.ash.reader_47.apk"
+      ],
+      "bytes": 11209694,
+      "sha256": "78b1b8b9b6f6d18baaba31427895f1f10e9ca6cc1e01b3ceeb96df26e8fca075",
+      "signer_sha256": [
+        "cef338a474523bdfcf3fb82cbee2d45f6fd9610e95902ba78c8c79a45e102ae9"
+      ],
+      "min_sdk": 26,
+      "target_sdk": 34,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/me.ash.reader/"
+    },
+    {
+      "id": "de.danoeh.antennapod",
+      "name": "AntennaPod - Podcast Player",
+      "area": "podcast player (network, SQLite, Media3 service, alarms)",
+      "version_name": "3.13.0",
+      "version_code": 3130095,
+      "file": "de.danoeh.antennapod_3130095.apk",
+      "urls": [
+        "https://f-droid.org/repo/de.danoeh.antennapod_3130095.apk",
+        "https://f-droid.org/archive/de.danoeh.antennapod_3130095.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/de.danoeh.antennapod_3130095.apk"
+      ],
+      "bytes": 16592245,
+      "sha256": "61ebc5e7fba80c671e227363dd43b62ee0a1b572a5dcb66593877a9131765b95",
+      "signer_sha256": [
+        "179430565a4a04bfe7827483243099bd10870410800cd7c4c7b48d8d3226df55"
+      ],
+      "min_sdk": 23,
+      "target_sdk": 36,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/de.danoeh.antennapod/"
+    },
+    {
+      "id": "com.kunzisoft.keepass.libre",
+      "name": "KeePassDX Passkey Vault",
+      "area": "password manager (native crypto, autofill service, SAF)",
+      "version_name": "4.6.0",
+      "version_code": 46001,
+      "file": "com.kunzisoft.keepass.libre_46001.apk",
+      "urls": [
+        "https://f-droid.org/repo/com.kunzisoft.keepass.libre_46001.apk",
+        "https://f-droid.org/archive/com.kunzisoft.keepass.libre_46001.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/com.kunzisoft.keepass.libre_46001.apk"
+      ],
+      "bytes": 16910638,
+      "sha256": "cde526a573655712f2de40103bf42933d2379157416438f2ef6b3e8dbb4d4ea4",
+      "signer_sha256": [
+        "c810aab7efa4d5ad3fc2941fdf5f99b88a3b73f86219715627edb4dabac541a4"
+      ],
+      "min_sdk": 19,
+      "target_sdk": 36,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/com.kunzisoft.keepass.libre/"
+    },
+    {
+      "id": "com.beemdevelopment.aegis",
+      "name": "Aegis Authenticator",
+      "area": "2FA authenticator (AndroidKeyStore, biometrics, native)",
+      "version_name": "3.4.3",
+      "version_code": 82,
+      "file": "com.beemdevelopment.aegis_82.apk",
+      "urls": [
+        "https://f-droid.org/repo/com.beemdevelopment.aegis_82.apk",
+        "https://f-droid.org/archive/com.beemdevelopment.aegis_82.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/com.beemdevelopment.aegis_82.apk"
+      ],
+      "bytes": 6869856,
+      "sha256": "0eecec45de0da3ff1358004b51e2960d9178551643a6ed44f6496ea9ec999c19",
+      "signer_sha256": [
+        "09cfde62e2a81c8050d3be4c20e3f8d8ddd01531be1b47cb3b0eec213f641f89"
+      ],
+      "min_sdk": 23,
+      "target_sdk": 36,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/com.beemdevelopment.aegis/"
+    },
+    {
+      "id": "org.solovyev.android.calculator",
+      "name": "Calculator++",
+      "area": "calculator (preferences, floating window)",
+      "version_name": "2.3.3",
+      "version_code": 161,
+      "file": "org.solovyev.android.calculator_161.apk",
+      "urls": [
+        "https://f-droid.org/repo/org.solovyev.android.calculator_161.apk",
+        "https://f-droid.org/archive/org.solovyev.android.calculator_161.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/org.solovyev.android.calculator_161.apk"
+      ],
+      "bytes": 3938473,
+      "sha256": "b11ac882806116f6c0628fab67bf5e47af162dde293e825b5fd0e307d281fc00",
+      "signer_sha256": [
+        "62a8a14041ea1c7a7760617c3782ade651ddf4414f63e8fd4bd278df0e6ba210"
+      ],
+      "min_sdk": 21,
+      "target_sdk": 33,
+      "abis": [],
+      "abi_class": "java",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/org.solovyev.android.calculator/"
+    },
+    {
+      "id": "org.fossify.math",
+      "name": "Fossify Calculator Beta",
+      "area": "calculator and converter",
+      "version_name": "1.4.0",
+      "version_code": 10,
+      "file": "org.fossify.math_10.apk",
+      "urls": [
+        "https://f-droid.org/repo/org.fossify.math_10.apk",
+        "https://f-droid.org/archive/org.fossify.math_10.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/org.fossify.math_10.apk"
+      ],
+      "bytes": 7047681,
+      "sha256": "7c5443c22d6d62c67dfe80df33ea9161ff0fa440f92590bcb45d7008b57613ed",
+      "signer_sha256": [
+        "affdb124d3f4720c2f98dbca9eacba0514fba4306e20a2786c861c3c0d6ff292"
+      ],
+      "min_sdk": 26,
+      "target_sdk": 36,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/org.fossify.math/"
+    },
+    {
+      "id": "eu.siacs.conversations",
+      "name": "Conversations",
+      "area": "XMPP chat (network, foreground service, notifications, WebRTC native)",
+      "version_name": "2.21.5+free",
+      "version_code": 4218803,
+      "file": "eu.siacs.conversations_4218803.apk",
+      "urls": [
+        "https://f-droid.org/repo/eu.siacs.conversations_4218803.apk",
+        "https://f-droid.org/archive/eu.siacs.conversations_4218803.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/eu.siacs.conversations_4218803.apk"
+      ],
+      "bytes": 32796786,
+      "sha256": "977cf097863408af01f16d1a6a09d0a2b8b517ebe12db1681a73c7175df7ffd5",
+      "signer_sha256": [
+        "9c2e57c85c279e5e1a427f6e87927fc1e2278f62d61d7fcefde9346e568ccf86"
+      ],
+      "min_sdk": 23,
+      "target_sdk": 37,
+      "abis": [
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/eu.siacs.conversations/"
+    },
+    {
+      "id": "im.vector.app",
+      "name": "Element Classic",
+      "area": "Matrix chat Element (network, services, notifications, native olm/webrtc)",
+      "version_name": "1.6.62",
+      "version_code": 40106624,
+      "file": "im.vector.app_40106624.apk",
+      "urls": [
+        "https://f-droid.org/repo/im.vector.app_40106624.apk",
+        "https://f-droid.org/archive/im.vector.app_40106624.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/im.vector.app_40106624.apk"
+      ],
+      "bytes": 73778195,
+      "sha256": "6ce8ee6c3a5a76ab2928f3f3b6e3934c352a3fd6bf76b7ff3dc291c6cbd928de",
+      "signer_sha256": [
+        "b15d9b673b55b9fe656190794d872e59ec5b85b3bfb8a76b9442f17eae2887c9"
+      ],
+      "min_sdk": 21,
+      "target_sdk": 35,
+      "abis": [
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [
+        "NonFreeNet"
+      ],
+      "fdroid_page": "https://f-droid.org/packages/im.vector.app/"
+    },
+    {
+      "id": "com.b44t.messenger",
+      "name": "Delta Chat",
+      "area": "email chat Delta Chat (Rust core native, services, notifications)",
+      "version_name": "2.69.0",
+      "version_code": 7614,
+      "file": "com.b44t.messenger_7614.apk",
+      "urls": [
+        "https://f-droid.org/repo/com.b44t.messenger_7614.apk",
+        "https://f-droid.org/archive/com.b44t.messenger_7614.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/com.b44t.messenger_7614.apk"
+      ],
+      "bytes": 27576207,
+      "sha256": "2a40d3407820184663f76adbe9948213caa6ed4356bd49a8bbfd34a58ebc6933",
+      "signer_sha256": [
+        "9db6678ed74c88124b825e8f90502b76cd97c5eccc9aa92f4033027102d9aa9d"
+      ],
+      "min_sdk": 21,
+      "target_sdk": 37,
+      "abis": [
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/com.b44t.messenger/"
+    },
+    {
+      "id": "com.shatteredpixel.shatteredpixeldungeon",
+      "name": "Shattered Pixel Dungeon",
+      "area": "game (libGDX native, OpenGL ES)",
+      "version_name": "4.0.3",
+      "version_code": 932,
+      "file": "com.shatteredpixel.shatteredpixeldungeon_932.apk",
+      "urls": [
+        "https://f-droid.org/repo/com.shatteredpixel.shatteredpixeldungeon_932.apk",
+        "https://f-droid.org/archive/com.shatteredpixel.shatteredpixeldungeon_932.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/com.shatteredpixel.shatteredpixeldungeon_932.apk"
+      ],
+      "bytes": 30529891,
+      "sha256": "acfdc61aabd69ce02d75b21c5b07eb1519f6a001f1c65b13e876e6ce5ac2961d",
+      "signer_sha256": [
+        "d45f760b89608b4b253a3b160dc2707f1ff4e8dd8ca4d2e8e1b81c2c72d81753"
+      ],
+      "min_sdk": 21,
+      "target_sdk": 37,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/com.shatteredpixel.shatteredpixeldungeon/"
+    },
+    {
+      "id": "io.anuke.mindustry",
+      "name": "Mindustry",
+      "area": "game (libGDX native, OpenGL ES)",
+      "version_name": "8-fdroid-160.8",
+      "version_code": 1116,
+      "file": "io.anuke.mindustry_1116.apk",
+      "urls": [
+        "https://f-droid.org/repo/io.anuke.mindustry_1116.apk",
+        "https://f-droid.org/archive/io.anuke.mindustry_1116.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/io.anuke.mindustry_1116.apk"
+      ],
+      "bytes": 78190876,
+      "sha256": "fca4c9d9d2218eb6f9d0a810abb0f8bf66863abcc5362319882e5a7c3cee0290",
+      "signer_sha256": [
+        "fbd07935ef2e2ada5d918aea62ec25dd7dda7407492c6c3d1582b59b6cb84bed"
+      ],
+      "min_sdk": 21,
+      "target_sdk": 36,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/io.anuke.mindustry/"
+    },
+    {
+      "id": "com.unciv.app",
+      "name": "Unciv",
+      "area": "game (libGDX native, OpenGL ES)",
+      "version_name": "5.0.6",
+      "version_code": 1291,
+      "file": "com.unciv.app_1291.apk",
+      "urls": [
+        "https://f-droid.org/repo/com.unciv.app_1291.apk",
+        "https://f-droid.org/archive/com.unciv.app_1291.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/com.unciv.app_1291.apk"
+      ],
+      "bytes": 27662625,
+      "sha256": "fa1b429b5ac3c9698e32c3ab284670aab6ad5ded01e52d047a7fe05ebe1ba71f",
+      "signer_sha256": [
+        "cd16e386469f23988fc9cdeca01bfefbd0deaed13a4907bce76e91acc9662c68"
+      ],
+      "min_sdk": 21,
+      "target_sdk": 36,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/com.unciv.app/"
+    },
+    {
+      "id": "net.minetest.minetest",
+      "name": "Luanti",
+      "area": "game Luanti (C++ native, OpenGL ES, NativeActivity)",
+      "version_name": "5.18.1",
+      "version_code": 5180001,
+      "file": "net.minetest.minetest_5180001.apk",
+      "urls": [
+        "https://f-droid.org/repo/net.minetest.minetest_5180001.apk",
+        "https://f-droid.org/archive/net.minetest.minetest_5180001.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/net.minetest.minetest_5180001.apk"
+      ],
+      "bytes": 43564723,
+      "sha256": "6244e68e0d40caec7864b852aea1a15b8b43d650a6ea21d2e76b925b4d89dfac",
+      "signer_sha256": [
+        "e7d6047c1d75719811b317964a4ab1c0ad3b003bc3b8b3d72925b4d605ca45ee"
+      ],
+      "min_sdk": 21,
+      "target_sdk": 36,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/net.minetest.minetest/"
+    },
+    {
+      "id": "com.foobnix.pro.pdf.reader",
+      "name": "Librera Reader",
+      "area": "PDF/e-book reader (MuPDF native)",
+      "version_name": "10.2.31-fdroid",
+      "version_code": 7827,
+      "file": "com.foobnix.pro.pdf.reader_7827.apk",
+      "urls": [
+        "https://f-droid.org/repo/com.foobnix.pro.pdf.reader_7827.apk",
+        "https://f-droid.org/archive/com.foobnix.pro.pdf.reader_7827.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/com.foobnix.pro.pdf.reader_7827.apk"
+      ],
+      "bytes": 128651762,
+      "sha256": "e85d07cc87a3a8991f4c805746fc4a064957eb5727c6ad20be82fe1258d8acb9",
+      "signer_sha256": [
+        "ea0d90df4dde7b9a9e8eaebe2e8aa47ed13f4df9d77aa64bc99c7ed309d2a84d"
+      ],
+      "min_sdk": 24,
+      "target_sdk": 36,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/com.foobnix.pro.pdf.reader/"
+    },
+    {
+      "id": "com.artifex.mupdf.viewer.app",
+      "name": "MuPDF viewer",
+      "area": "PDF reader (MuPDF native)",
+      "version_name": "1.28.5a",
+      "version_code": 270,
+      "file": "com.artifex.mupdf.viewer.app_270.apk",
+      "urls": [
+        "https://f-droid.org/repo/com.artifex.mupdf.viewer.app_270.apk",
+        "https://f-droid.org/archive/com.artifex.mupdf.viewer.app_270.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/com.artifex.mupdf.viewer.app_270.apk"
+      ],
+      "bytes": 17128961,
+      "sha256": "18c1f0b47d89870ddbf3b93d4f4d444e479c686377c696ef54dbe0e73a7b0a0e",
+      "signer_sha256": [
+        "f7de6763f66a3c6e7b0c8b78e528cb1c1f5dd3b3b0e2859e36e49988d7fadcce"
+      ],
+      "min_sdk": 21,
+      "target_sdk": 36,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86"
+      ],
+      "abi_class": "no-x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/com.artifex.mupdf.viewer.app/"
+    },
+    {
+      "id": "com.termux",
+      "name": "Termux",
+      "area": "terminal emulator (native, process spawning, services)",
+      "version_name": "0.119.0-beta.3",
+      "version_code": 1022,
+      "file": "com.termux_1022.apk",
+      "urls": [
+        "https://f-droid.org/repo/com.termux_1022.apk",
+        "https://f-droid.org/archive/com.termux_1022.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/com.termux_1022.apk"
+      ],
+      "bytes": 114920926,
+      "sha256": "fdd476982cd74f2f00aac12d3683b1fa260a0b2d146411b94e09d773be3a7b56",
+      "signer_sha256": [
+        "228fb2cfe90831c1499ec3ccaf61e96e8e1ce70766b9474672ce427334d41c42"
+      ],
+      "min_sdk": 24,
+      "target_sdk": 28,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/com.termux/"
+    },
+    {
+      "id": "org.connectbot",
+      "name": "ConnectBot",
+      "area": "SSH terminal (network, native, services)",
+      "version_name": "1.11.3-oss",
+      "version_code": 11103000,
+      "file": "org.connectbot_11103000.apk",
+      "urls": [
+        "https://f-droid.org/repo/org.connectbot_11103000.apk",
+        "https://f-droid.org/archive/org.connectbot_11103000.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/org.connectbot_11103000.apk"
+      ],
+      "bytes": 13092258,
+      "sha256": "2fd4b78f053844354fc257e8e657c7e5f3f102eed27c451ae319d50b149034e8",
+      "signer_sha256": [
+        "08789bad18ce8ec7b6637b5e70245a763ae5024f4d49ac85324047fb06b5da8a"
+      ],
+      "min_sdk": 24,
+      "target_sdk": 36,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/org.connectbot/"
+    },
+    {
+      "id": "org.fossify.clock",
+      "name": "Fossify Clock Beta",
+      "area": "clock (alarms, timers, notifications, services)",
+      "version_name": "1.6.0",
+      "version_code": 10,
+      "file": "org.fossify.clock_10.apk",
+      "urls": [
+        "https://f-droid.org/repo/org.fossify.clock_10.apk",
+        "https://f-droid.org/archive/org.fossify.clock_10.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/org.fossify.clock_10.apk"
+      ],
+      "bytes": 9110265,
+      "sha256": "43cf9f0ec45f1f1ff2df47286622e5b8f3acedaeb07b7f7641b5243dbedca079",
+      "signer_sha256": [
+        "affdb124d3f4720c2f98dbca9eacba0514fba4306e20a2786c861c3c0d6ff292"
+      ],
+      "min_sdk": 26,
+      "target_sdk": 36,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/org.fossify.clock/"
+    },
+    {
+      "id": "org.tasks",
+      "name": "Tasks.org: Open-source To-Do Lists & Reminders",
+      "area": "tasks (alarms, notifications, WorkManager, content providers)",
+      "version_name": "15.14.2",
+      "version_code": 151414,
+      "file": "org.tasks_151414.apk",
+      "urls": [
+        "https://f-droid.org/repo/org.tasks_151414.apk",
+        "https://f-droid.org/archive/org.tasks_151414.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/org.tasks_151414.apk"
+      ],
+      "bytes": 25790505,
+      "sha256": "fdd4218676647140275706018a5e8f7ef94047d73bd40a25c4db75cfc0a11611",
+      "signer_sha256": [
+        "a038a055bf43b2659cbaf862808afd5e447d4d0e2749a10391910009cbd8dcfa"
+      ],
+      "min_sdk": 26,
+      "target_sdk": 36,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/org.tasks/"
+    },
+    {
+      "id": "ws.xsoh.etar",
+      "name": "Etar - OpenSource Calendar",
+      "area": "calendar (Calendar content provider, permissions)",
+      "version_name": "1.0.58",
+      "version_code": 58,
+      "file": "ws.xsoh.etar_58.apk",
+      "urls": [
+        "https://f-droid.org/repo/ws.xsoh.etar_58.apk",
+        "https://f-droid.org/archive/ws.xsoh.etar_58.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/ws.xsoh.etar_58.apk"
+      ],
+      "bytes": 8786698,
+      "sha256": "b5f3bb907fd8d6a1aa2689e34f2cf16bce0be8ae681cf78d02d10a3f82aeb77a",
+      "signer_sha256": [
+        "3f3176c3ce189c98054ff9e1d32daecf00a41572f4c7bd2b2f80607252ddb06e"
+      ],
+      "min_sdk": 24,
+      "target_sdk": 37,
+      "abis": [],
+      "abi_class": "java",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/ws.xsoh.etar/"
+    },
+    {
+      "id": "org.isoron.uhabits",
+      "name": "Loop Habit Tracker",
+      "area": "habit tracker (alarms, notifications, widgets, SQLite)",
+      "version_name": "2.3.2",
+      "version_code": 20302,
+      "file": "org.isoron.uhabits_20302.apk",
+      "urls": [
+        "https://f-droid.org/repo/org.isoron.uhabits_20302.apk",
+        "https://f-droid.org/archive/org.isoron.uhabits_20302.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/org.isoron.uhabits_20302.apk"
+      ],
+      "bytes": 10757869,
+      "sha256": "8a702f85afe83385d5fb61cbcf40536411376f64bbb1712910d4ed00182b8303",
+      "signer_sha256": [
+        "9f338a863b0152c881e04954d07ae67f62afd11e064fb3ac99a8bd1d2842a395"
+      ],
+      "min_sdk": 28,
+      "target_sdk": 36,
+      "abis": [],
+      "abi_class": "java",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/org.isoron.uhabits/"
+    },
+    {
+      "id": "de.markusfisch.android.binaryeye",
+      "name": "Binary Eye",
+      "area": "barcode scanner (camera, native zxing-cpp, share intents)",
+      "version_name": "1.76.1",
+      "version_code": 184,
+      "file": "de.markusfisch.android.binaryeye_184.apk",
+      "urls": [
+        "https://f-droid.org/repo/de.markusfisch.android.binaryeye_184.apk",
+        "https://f-droid.org/archive/de.markusfisch.android.binaryeye_184.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/de.markusfisch.android.binaryeye_184.apk"
+      ],
+      "bytes": 7541752,
+      "sha256": "6995b9a4242ea54141ac0a31a8b933a764c84d64e45d6082a33d7d808fdabedb",
+      "signer_sha256": [
+        "9ecdbf0677dd50609c76c2ba05dbe362232327b10a1c37cd58722993d9fe5d57"
+      ],
+      "min_sdk": 21,
+      "target_sdk": 37,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/de.markusfisch.android.binaryeye/"
+    },
+    {
+      "id": "com.trianguloy.urlchecker",
+      "name": "URLCheck",
+      "area": "URL checker (share and view intents, settings)",
+      "version_name": "3.5",
+      "version_code": 47,
+      "file": "com.trianguloy.urlchecker_47.apk",
+      "urls": [
+        "https://f-droid.org/repo/com.trianguloy.urlchecker_47.apk",
+        "https://f-droid.org/archive/com.trianguloy.urlchecker_47.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/com.trianguloy.urlchecker_47.apk"
+      ],
+      "bytes": 1188565,
+      "sha256": "ddcbf344519bff30db9550d16f37104150b816ed401f95370d551f183a9e5520",
+      "signer_sha256": [
+        "93d79b1e72d5a6b0bc6811b9bc0a83181c3510d58c11571140ff3f8a63f22174"
+      ],
+      "min_sdk": 19,
+      "target_sdk": 36,
+      "abis": [],
+      "abi_class": "java",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/com.trianguloy.urlchecker/"
+    },
+    {
+      "id": "com.fsck.k9",
+      "name": "K-9 Mail",
+      "area": "email (accounts, services, content providers, notifications)",
+      "version_name": "26.0",
+      "version_code": 39048,
+      "file": "com.fsck.k9_39048.apk",
+      "urls": [
+        "https://f-droid.org/repo/com.fsck.k9_39048.apk",
+        "https://f-droid.org/archive/com.fsck.k9_39048.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/com.fsck.k9_39048.apk"
+      ],
+      "bytes": 11179107,
+      "sha256": "0844af8ad2d778b990d58626a9a43c61ed0c64b2f1fd1d73c835e5273ded00dc",
+      "signer_sha256": [
+        "c430665e3662253b2078dcda350c2c6ce44d915a3d8a147b63ced619bb9e8576"
+      ],
+      "min_sdk": 24,
+      "target_sdk": 36,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/com.fsck.k9/"
+    },
+    {
+      "id": "chat.simplex.app",
+      "name": "SimpleX Chat",
+      "area": "SimpleX chat (Compose, Haskell native core)",
+      "version_name": "7.1.6",
+      "version_code": 402,
+      "file": "chat.simplex.app_402.apk",
+      "urls": [
+        "https://f-droid.org/repo/chat.simplex.app_402.apk",
+        "https://f-droid.org/archive/chat.simplex.app_402.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/chat.simplex.app_402.apk"
+      ],
+      "bytes": 93349553,
+      "sha256": "923acb06a368ce2ce7ce7f85537672ab17d90a1763970de7cf06969b1bbba11e",
+      "signer_sha256": [
+        "aec195dcfd4614bd3a91ec26d1d514c87571c5cc8dcf48083f9283143ca2b9a6"
+      ],
+      "min_sdk": 26,
+      "target_sdk": 36,
+      "abis": [
+        "arm64-v8a"
+      ],
+      "abi_class": "arm-only",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/chat.simplex.app/"
+    }
+  ]
+}
