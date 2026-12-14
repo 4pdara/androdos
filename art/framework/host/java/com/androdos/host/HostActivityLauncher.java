@@ -376,6 +376,8 @@ public final class HostActivityLauncher {
             HostServiceManager.register(HostUiModeManager.SERVICE, new HostUiModeManager().asBinder());
             HostServiceManager.register(HostRestrictionsManager.SERVICE, new HostRestrictionsManager().asBinder());
             HostServiceManager.register(HostDevicePolicyManager.SERVICE, new HostDevicePolicyManager().asBinder());
+            // MediaSession (Auxio's and Transistor's playback services, matrix run 49278704350).
+            HostServiceManager.register(HostMediaSessionService.SERVICE, new HostMediaSessionService().asBinder());
             // Apps see the volume where Android has it; the guest mount
             // /storage/emulated/0 resolves to the directory created above.
             HostServiceManager.register("mount", new HostStorageManager(new File("/storage/emulated/0")).asBinder());
