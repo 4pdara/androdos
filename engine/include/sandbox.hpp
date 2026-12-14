@@ -7,6 +7,7 @@
 #include "framework_abi.h"
 #include <windows.h>
 #include <string>
+#include <vector>
 
 namespace androdos {
 class Handle {
@@ -63,9 +64,12 @@ int art_compiled_test(const std::wstring& runtime, const std::wstring& compiled,
                       const std::string& odex_sha256, const std::string& keyless_odex_sha256);
 int art_java_test(const std::wstring& runtime, const std::wstring& apk, const std::string& expected_sha256,
                   const std::wstring& framework = L"", const std::string& framework_sha256 = "");
+// APK is one APK file, or a folder holding an app's base.apk and its split
+// APKs (as a phone stores an app installed from Google Play); `splits` adds
+// split APK files to a base APK file (art/framework/SPLIT-APK.md).
 int run_app(const std::wstring& runtime, const std::wstring& apk, const std::wstring& framework,
             const std::string& framework_sha256, const std::wstring& data_root, const std::wstring& app_id,
-            bool internet = false);
+            bool internet = false, const std::vector<std::wstring>& splits = {});
 // gpu-diagnose RUNTIME: adapters, Direct3D 11 and ANGLE displays outside and
 // inside an AppContainer, as one JSON object (gpu_diagnose.cpp).
 int gpu_diagnose(const std::wstring& runtime);

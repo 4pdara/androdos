@@ -1,7 +1,7 @@
 """Assembles the owner's test bundle from a qualified Windows CI job: the
 engine, the staged runtime (with /system fonts and the original libm.so and libz.so),
-the audited Framework, the signed resource fixture APK and the reboot test
-script; with --angle also ANGLE (libEGL/libGLESv2, checked against its build
+the audited Framework, the signed resource fixture APK, the split fixture's
+APK set (base.apk and its splits) and the reboot test script; with --angle also ANGLE (libEGL/libGLESv2, checked against its build
 report and lock, with its license), one real app's pinned APK and the GPU
 selection script (A5 milestone 3: owner-gpu-auto.ps1). Only files the job just
 tested are copied; a manifest lists each with its SHA-256. Not a release: a
@@ -48,6 +48,16 @@ def main():
         webview=fixture/'webview';wreport=json.loads((webview/'report.json').read_text());wapk=webview/wreport['apk']['file']
         require(wreport['official_apk_v2_verified'] and sha(wapk)==wreport['apk']['sha256'],'Changed signed WebView fixture APK')
         shutil.copy2(wapk,out/'apps/webview-fixture.apk')
+    # Split APK install (art/framework/SPLIT-APK.md): the split fixture's
+    # accepted set, a folder as a phone stores an app installed from Google Play.
+    split=fixture/'split'
+    if (split/'report.json').is_file():
+        sreport=json.loads((split/'report.json').read_text())
+        require(sreport['official_apk_v2_verified'],'Unverified split fixture')
+        (out/'apps/split-fixture').mkdir()
+        for row in sreport['sets']['set']:
+            f=split/'set'/row['file'];require(sha(f)==row['sha256'],'Changed signed split fixture APK: '+row['file'])
+            shutil.copy2(f,out/'apps/split-fixture'/row['file'])
     shutil.copy2(ROOT/'scripts/owner/owner-reboot-test.ps1',out/'owner-reboot-test.ps1')
     require((out/'owner-reboot-test.ps1').read_bytes()[:6].startswith(b'\xef\xbb\xbf') and not (out/'owner-reboot-test.ps1').read_bytes()[3:6]==b'\xef\xbb\xbf','The PowerShell script needs exactly one UTF-8 byte-order mark (Windows PowerShell 5.1; a second one is read as a command)')
     shutil.copy2(ROOT/'docs/OWNER-PC-TEST.md',out/'OWNER-PC-TEST.md')

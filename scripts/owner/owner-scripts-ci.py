@@ -25,10 +25,20 @@ version and hash, the window was found, clicked, keyed and closed, the run
 ended cleanly in the AppContainer without network; the script itself holds
 no network call.
 
+Runs owner-run-apk.ps1 on the split fixture's folder (base.apk with its
+density, language, x86_64 ABI and feature splits): the engine installs the
+set (its four split names), the app runs to a clean close in its
+AppContainer; and on base.apk followed by its splits without the ABI split
+the base requires: the report names PackageManager's refusal
+(INSTALL_FAILED_MISSING_SPLIT) and no window opened.
+
 Every report and log the owner would send must hold no user name, computer
 name, user profile path or data root path."""
 import argparse,ctypes,json,os,platform,re,shutil,subprocess,sys,time
 from pathlib import Path
+
+# The split fixture's splits (scripts/split-apk-fixture.py), beside base.apk.
+SPLIT_FILES=['split_config.iw.apk','split_config.mdpi.apk','split_config.x86_64.apk','split_feature.apk']
 
 def require(ok,message):
     if not ok:raise RuntimeError(message)
@@ -183,6 +193,38 @@ def main():
         proof=apk_report.get('proof') or {}
         require(proof.get('appcontainer')==1 and proof.get('internet_capability') is False and apk_report.get('internet') is False and apk_report.get('uploaded') is False,'owner-run-apk.ps1: AppContainer or network state wrong: %r'%proof)
         require(apk_report.get('first_frame_ms') is not None and isinstance(apk_report.get('dex_markers'),dict),'owner-run-apk.ps1: report incomplete')
+        shutil.rmtree(Path(os.environ['LOCALAPPDATA'])/'AndroDos owner apps',ignore_errors=True)
+        # 6. Split APK install (art/framework/SPLIT-APK.md): the split fixture's
+        # folder (base.apk and four splits, as a phone stores an app installed
+        # from Google Play) runs to a clean close; base.apk named with its
+        # splits but without the ABI split the base requires is refused, and
+        # the report says so with PackageManager's status.
+        folder=work/'apps'/'split-fixture'
+        require(sorted(f.name for f in folder.glob('*.apk'))==['base.apk']+SPLIT_FILES,'The bundle has no split fixture set')
+        report['owner_split']=powershell(script,['-Apk',str(folder),'-AutoClose','15','-Fresh'],900);save()
+        require(report['owner_split']['exit']==0 and apk_file.is_file(),'owner-run-apk.ps1 failed on the split folder: %r'%report['owner_split'])
+        split_report=read_json(apk_file);shutil.copyfile(apk_file,out/'owner-apk-split-report.json')
+        report['owner_split_summary']={k:split_report.get(k) for k in ('passed','package','version_code','splits','split_install','installed_splits','install_refused','split_abis','abi_class','window_found','input_sent','close_sent','exit','native_libraries_loaded')}
+        save()
+        require(split_report.get('package')=='com.androdos.splitfixture' and str(split_report.get('version_code'))=='7','owner-run-apk.ps1 misread the split base: %r'%report['owner_split_summary'])
+        require(sorted(split_report.get('splits') or [])==SPLIT_FILES and split_report.get('split_install') is True and split_report.get('split_abis')==['x86_64'] and split_report.get('abi_class')=='x86_64',
+            'owner-run-apk.ps1 did not report the splits: %r'%report['owner_split_summary'])
+        require(split_report.get('installed_splits')==['config.iw','config.mdpi','config.x86_64','feature'] and split_report.get('install_refused') is None,
+            'The engine did not install the split set: %r'%report['owner_split_summary'])
+        require(split_report.get('passed') is True and split_report.get('window_found') is True and split_report.get('input_sent') is True and split_report.get('close_sent') is True and split_report.get('exit')==0,
+            'owner-run-apk.ps1 did not run the split app to a clean close: %r'%report['owner_split_summary'])
+        require((split_report.get('proof') or {}).get('appcontainer')==1,'owner-run-apk.ps1: the split app ran outside its AppContainer')
+        shutil.rmtree(Path(os.environ['LOCALAPPDATA'])/'AndroDos owner apps',ignore_errors=True)
+        paths=[str(folder/'base.apk')]+[str(folder/f) for f in SPLIT_FILES if f!='split_config.x86_64.apk']
+        report['owner_split_refused']=powershell(script,['-Apk']+paths+['-AutoClose','15','-Fresh'],900);save()
+        require(report['owner_split_refused']['exit']==0 and apk_file.is_file(),'owner-run-apk.ps1 failed on split paths: %r'%report['owner_split_refused'])
+        refused=read_json(apk_file);shutil.copyfile(apk_file,out/'owner-apk-split-refused-report.json')
+        report['owner_split_refused_summary']={k:refused.get(k) for k in ('passed','splits','split_install','install_refused','window_found','exit')}
+        save()
+        require(refused.get('passed') is False and refused.get('window_found') is False and sorted(refused.get('splits') or [])==[f for f in SPLIT_FILES if f!='split_config.x86_64.apk'],
+            'owner-run-apk.ps1 ran a set PackageManager refuses: %r'%report['owner_split_refused_summary'])
+        require((refused.get('install_refused') or {}).get('error')=='INSTALL_FAILED_MISSING_SPLIT' and (refused.get('install_refused') or {}).get('message')=='Missing split for com.androdos.splitfixture',
+            'owner-run-apk.ps1 did not report the refusal: %r'%report['owner_split_refused_summary'])
         shutil.rmtree(Path(os.environ['LOCALAPPDATA'])/'AndroDos owner apps',ignore_errors=True)
         # 4. Privacy: what the owner sends holds no user name, computer name or path.
         found={}

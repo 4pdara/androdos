@@ -1,0 +1,132 @@
+# Split APK install (draft for merge)
+
+Status: implemented on branch `ccr-c55602af-jrd5ji-splitapk`; evidence runs
+are listed under "Evidence" below. Owner decision of 14 December 2026
+(docs/CODEX-HANDOFF.md, "Owner decisions"): split APK install is approved.
+
+An app installed from Google Play is stored on a phone as `base.apk` and
+split APKs in `/data/app/<package>-<id>/`: configuration splits for the
+screen density (`split_config.xxhdpi.apk`), the languages
+(`split_config.he.apk`) and the CPU ABI (`split_config.x86_64.apk`), and
+feature splits (`split_<feature>.apk`). `run-app` now installs and runs such
+a set the way PackageManager does, with the original parsing code.
+
+## Use
+
+```
+AndroDos.Engine.exe run-app RUNTIME FOLDER FRAMEWORK.jar SHA256 DATA_ROOT APP_ID [--internet]
+AndroDos.Engine.exe run-app RUNTIME base.apk FRAMEWORK.jar SHA256 DATA_ROOT APP_ID --split split_a.apk --split split_b.apk
+```
+
+`FOLDER` holds `base.apk` and the splits (every `*.apk` in it). The owner
+script takes the same: `owner-run-apk.ps1 -Apk C:\folder` or
+`owner-run-apk.ps1 -Apk C:\base.apk C:\split_config.x86_64.apk ...`; its
+report lists the splits, the splits the engine installed
+(`installed_splits`) and a refusal (`install_refused`: PackageManager's
+status and message, file names only).
+
+## What happens
+
+1. **Placement (engine, `engine/src/sandbox.cpp` `app_apks`).** The engine
+   places every APK read-only in the app's guest code directory
+   `/data/app/<id>/`, under its own file name (plain names ending in
+   `.apk`, each once, at most 64; an APK file argument is `base.apk`).
+   It does not read the APKs: which one is the base, and whether the set
+   belongs together, is decided in the app process by original code.
+2. **Validation (app process,
+   `art/framework/host/java/com/androdos/host/HostPackageInstaller.java`).**
+   When `/data/app/<id>/` holds more than `base.apk` (or no `base.apk`), the
+   set is checked as PackageManager checks an install session, in this
+   order:
+   - `ApkLiteParseUtils.parseClusterPackageLite` (original): one package
+     name and one versionCode in every APK ("Inconsistent package",
+     "Inconsistent version"), each split name once ("defined more than
+     once"), a base APK ("Missing base APK");
+   - the split types the base requires (`android:isSplitRequired`,
+     `android:requiredSplitTypes`) among the splits' `android:splitTypes`:
+     the condition of PackageInstallerSession.validateApkInstallLocked
+     (system_server code, so it is written in the host from it:
+     `INSTALL_FAILED_MISSING_SPLIT`, "Missing split for <package>"). This is
+     how a configuration split is matched to its base;
+   - `PackageParser.parsePackage(directory)` (original): every manifest, and
+     for apps that load splits in isolation, the split dependency tree
+     (each configuration split's `configForSplit` names a feature split of
+     the set; `uses-split` targets exist; no cycles);
+   - `PackageParser.collectCertificates(pkg, false)` (original): every
+     APK's signature verified (APK Signature Scheme v4/v3/v2, or JAR
+     signing for old targets) and every split signed exactly as the base
+     (`INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES`, "has mismatched
+     certificates").
+
+   A refusal prints `ANDRODOS_PACKAGE_INSTALL_REFUSED error=<status>
+   message=<message>` (guest paths only) and the launch ends before any app
+   code runs; run-app's proof says `passed:false`. An accepted set prints
+   `ANDRODOS_PACKAGE_INSTALLED package=... versionCode=... base=... splits=...
+   certificates=N`.
+3. **ApplicationInfo.** As PackageManagerService's scan records an install,
+   the parsed package gets `splitSourceDirs` and `splitPublicSourceDirs`
+   (the splits' guest paths, in the parser's split-name order); the parser
+   itself sets `splitNames`, `splitDependencies` and
+   `splitClassLoaderNames`. Every ApplicationInfo the host generates from
+   the package (bindApplication, the `package` service's
+   getApplicationInfo, getPackageInfo with `splitNames` and
+   `splitRevisionCodes`) carries them.
+4. **Resources and code (original, unchanged).** `LoadedApk` passes
+   `splitSourceDirs` as the split resource directories to the original
+   `ResourcesManager`, whose `AssetManager` loads every split's
+   resources, so density and language configuration splits resolve as on a
+   phone; `LoadedApk.makePaths` adds the splits to the app's class loader
+   (feature splits with code; splits without dex are resource-only
+   entries), unless the app asks for isolated split loading.
+5. **Native libraries.** As NativeLibraryHelper: the first supported ABI
+   (the device's primary ABI first) found in any APK of the set is chosen,
+   and that ABI's `lib/<abi>/*.so` from the base and every split are
+   extracted to `nativeLibraryDir`, the same way as for a single APK.
+
+One APK alone is parsed exactly as before (no new checks).
+
+## Evidence: the split fixture
+
+`samples/art-split`, built in CI by `scripts/split-apk-fixture.py` with the
+SDK's aapt2, d8, zipalign and apksigner and the NDK (no APK is committed):
+
+| File | Content |
+| --- | --- |
+| `base.apk` | `SplitActivity`, `isSplitRequired`, `requiredSplitTypes="base__abi"`; no native code, no swatch value |
+| `split_config.mdpi.apk` | density split (`aapt2 --split`): the only value of `drawable/split_swatch` (a 48x48 PNG of 0x129a6b) |
+| `split_config.iw.apk` | language split (`aapt2 --split`): the Hebrew `split_greeting` |
+| `split_config.x86_64.apk` | ABI split (`splitTypes="base__abi"`): `lib/x86_64/libsplitnative.so`, natives registered with `MAKE_JNI_NATIVE_METHOD` (pinned libnativehelper header) |
+| `split_feature.apk` | feature split with code: `com.androdos.splitfixture.feature.FeatureGreeter` |
+
+The device is he-IL at 160 dpi, so the language and density splits are the
+ones Play would deliver. The window shows the Hebrew string (blue), the
+swatch, `libsplitnative x86_64 sum=5050` (green) and `feature split class
+FeatureGreeter` (red). `scripts/split-apk-windows-tests.py` (a required step
+of `art-dex-windows.yml`, report `windows-split-apk-results`) reads the
+window back from outside and checks each row's pixels where the app laid it
+out, the app's own report (ApplicationInfo and PackageManager split fields,
+the extracted library, the class loader path), the install line, guest
+paths, no fault and no 0xC0000374. It then runs the refused sets:
+
+| Set | Expected refusal |
+| --- | --- |
+| `negative-signature` (mdpi split signed with another key) | `INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES`: `/data/app/<id>/split_config.mdpi.apk has mismatched certificates` |
+| `negative-version` (ABI split with versionCode 8) | `INSTALL_PARSE_FAILED_BAD_MANIFEST`: `Inconsistent version ...` |
+| `negative-missing-base` (the four splits) | `INSTALL_PARSE_FAILED_BAD_MANIFEST`: `Missing base APK in /data/app/<id>` |
+| `negative-missing-abi` (no ABI split) | `INSTALL_FAILED_MISSING_SPLIT`: `Missing split for com.androdos.splitfixture` |
+
+Each must end with no window, a failed proof and exactly that refusal.
+`scripts/owner/owner-scripts-ci.py` runs `owner-run-apk.ps1` on the bundle's
+split folder (clean run, four installed splits) and on `base.apk` with the
+splits but not the ABI split (refused, reported).
+
+## Limits
+
+- One APK alone is not checked against `isSplitRequired` (a phone refuses
+  to install such a base alone; the engine still runs it, as before).
+- Signatures are verified only for split sets (a single APK is run as
+  before, unverified by the engine).
+- No incremental install, no install of a split into an installed app
+  (each run installs the set given), no `pm` command.
+- Isolated split loading (`android:isolatedSplits`) follows the original
+  LoadedApk path but has no fixture yet.

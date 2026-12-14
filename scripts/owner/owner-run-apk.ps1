@@ -5,6 +5,7 @@
 #
 #   powershell -ExecutionPolicy Bypass -File .\owner-run-apk.ps1 -Apk C:\path\base.apk
 #   powershell -ExecutionPolicy Bypass -File .\owner-run-apk.ps1 -Apk C:\path\folder-with-base-and-splits
+#   powershell -ExecutionPolicy Bypass -File .\owner-run-apk.ps1 -Apk C:\path\base.apk C:\path\split_config.x86_64.apk
 #
 # The app opens in a window; use it, then close the window. The script waits
 # for the engine to end and writes owner-apk-report.json next to this script:
@@ -24,13 +25,18 @@
 # have read them.
 #
 # A folder with base.apk and split APKs (as an app installed from Google Play
-# is stored on the phone): the report lists every split; run-app starts
-# base.apk alone (split APKs are not installed yet), so resources or native
-# code that only a split holds are missing.
+# is stored on the phone), or base.apk followed by its split APKs: run-app
+# installs them together as PackageManager does (art/framework/SPLIT-APK.md):
+# the set is checked (one package and versionCode, signatures that match,
+# each split once, the splits the base requires), the splits' resources,
+# code and native libraries are the app's. A set the engine refuses is
+# reported (install_refused: PackageManager's status and message, file names
+# only). The report lists every split.
 #
 # -AutoClose N (CI): click the middle of the window and press a key after N
 # seconds, then close it, as a user would.
-param([Parameter(Mandatory=$true)][string]$Apk, [switch]$Internet, [switch]$Fresh, [int]$AutoClose = 0)
+param([Parameter(Mandatory=$true, Position=0)][string]$Apk, [switch]$Internet, [switch]$Fresh, [int]$AutoClose = 0,
+      [Parameter(ValueFromRemainingArguments=$true)][string[]]$SplitApks = @())
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $engine = Join-Path $here 'engine\AndroDos.Engine.exe'
@@ -45,11 +51,13 @@ $apkItem = Get-Item -LiteralPath $Apk
 $splits = @()
 if ($apkItem.PSIsContainer) {
     $base = Join-Path $apkItem.FullName 'base.apk'
-    if (-not (Test-Path -LiteralPath $base)) { throw 'The folder has no base.apk.' }
-    $splits = @(Get-ChildItem -LiteralPath $apkItem.FullName -File -Filter '*.apk' | Where-Object { $_.Name -ne 'base.apk' })
+    if (-not (Test-Path -LiteralPath $base)) { throw 'The folder has no base.apk: a split APK set needs its base APK (Missing base APK).' }
+    if ($SplitApks.Count -gt 0) { throw 'Give the split APKs in the folder or after base.apk, not both.' }
+    $splits = @(Get-ChildItem -LiteralPath $apkItem.FullName -File -Filter '*.apk' | Where-Object { $_.Name -ne 'base.apk' -and $_.Extension -ceq '.apk' })
     $apkPath = $base
 } else {
     $apkPath = $apkItem.FullName
+    $splits = @($SplitApks | ForEach-Object { Get-Item -LiteralPath $_ })
 }
 
 Add-Type -AssemblyName System.IO.Compression
@@ -222,8 +230,10 @@ if ($Fresh) { $old = Join-Path $dataRoot $package; if (Test-Path -LiteralPath $o
 $stdout = Join-Path $here "owner-apk-$package.stdout.log"
 $stderr = Join-Path $here "owner-apk-$package.stderr.log"
 $frameworkSha = Get-Sha256 $framework.FullName
-$arguments = @('run-app', "`"$runtime`"", "`"$apkPath`"", "`"$($framework.FullName)`"", $frameworkSha, "`"$dataRoot`"", $package)
+$installFrom = if ($apkItem.PSIsContainer) { $apkItem.FullName } else { $apkPath }
+$arguments = @('run-app', "`"$runtime`"", "`"$installFrom`"", "`"$($framework.FullName)`"", $frameworkSha, "`"$dataRoot`"", $package)
 if ($Internet) { $arguments += '--internet' }
+if (-not $apkItem.PSIsContainer) { foreach ($split in $splits) { $arguments += @('--split', "`"$($split.FullName)`"") } }
 if ($AutoClose -le 0) {
     Write-Host "The app opens now. Use it, then close its window. ($package)" -ForegroundColor Cyan
     Write-Host "האפליקציה נפתחת עכשיו. השתמש בה ואז סגור את החלון." -ForegroundColor Cyan
@@ -279,6 +289,14 @@ $services = @($log | Select-String -Pattern 'No service published for: ([\w.]+)'
 $syscalls = @($log | Select-String -Pattern 'ANDRODOS_BIONIC_SYSCALL_UNIMPLEMENTED nr=\d+ name=(\w+)' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
 $nativeMissing = @($log | Select-String -Pattern 'ANDRODOS_APP_NATIVE unimplemented function called: (\w+)' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
 $nativeLoaded = @($log | Select-String -Pattern 'ANDRODOS_APP_NATIVE loaded (\S+\.so)' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
+# A split set the engine refused: PackageManager's status and message, with
+# guest paths reduced to file names.
+$refused = @($log | Where-Object { $_ -like 'ANDRODOS_PACKAGE_INSTALL_REFUSED *' } | Select-Object -First 1)
+$installRefused = $null
+if ($refused.Count -gt 0 -and $refused[0] -match '^ANDRODOS_PACKAGE_INSTALL_REFUSED error=(\S+) message=(.*)$') {
+    $installRefused = [ordered]@{ error = $Matches[1]; message = (($Matches[2] -replace '/data/app/[^ ;]*/', '') -replace '[A-Za-z]:\\[^ ]*', '<path>') }
+}
+$installed = @($log | Where-Object { $_ -like 'ANDRODOS_PACKAGE_INSTALLED *' } | ForEach-Object { if ($_ -match ' splits=(\S*)') { $Matches[1] } } | Select-Object -First 1)
 $crash = @($log | Where-Object { $_ -match '^ANDRODOS_(ENGINE_FAULT|ART_CRASH|ENGINE_CRASH)' } | ForEach-Object { $t = $_ -replace '[A-Za-z]:\\[^ ]*', '<path>'; $t.Substring(0, [math]::Min(160, $t.Length)) } | Select-Object -First 3)
 $selection = @($log | Where-Object { $_ -like 'ANDRODOS_GPU_SELECT=*' } | ForEach-Object { ($_ -split ' ')[0..1] -join ' ' } | Select-Object -First 1)
 $activity = @($log | Where-Object { $_ -like 'ANDRODOS_ACTIVITY_RESULT=*' } | ForEach-Object { ($_ -split ' ')[0] } | Select-Object -First 1)
@@ -287,7 +305,8 @@ $report = [ordered]@{
     schema = 1
     passed = $passed
     package = $package; version_code = $versionCode; apk_sha256 = (Get-Sha256 $apkPath); apk_bytes = (Get-Item -LiteralPath $apkPath).Length
-    splits = $splitNames; abis = $abis; split_abis = $splitAbis; abi_class = $abiClass
+    splits = $splitNames; split_install = ($splits.Count -gt 0); installed_splits = @(if ($installed.Count -gt 0) { $installed[0] -split ',' | Where-Object { $_ } })
+    install_refused = $installRefused; abis = $abis; split_abis = $splitAbis; abi_class = $abiClass
     google_in_manifest = $googleInManifest; dex_markers = $dexMarkers
     internet = [bool]$Internet; auto_close = $AutoClose
     exit = $p.ExitCode; window_found = ($null -ne $windowSeconds); window_seconds = $windowSeconds; first_frame_ms = $firstFrameMs

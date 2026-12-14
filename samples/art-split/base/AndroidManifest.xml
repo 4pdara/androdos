@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The base APK of the split fixture (art/framework/SPLIT-APK.md). As a base
+     built by bundletool for Google Play: it needs its splits
+     (isSplitRequired) and names the ABI split type it requires. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.androdos.splitfixture"
+    android:isSplitRequired="true" android:requiredSplitTypes="base__abi">
+  <application android:label="@string/app_name" android:hasCode="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <activity android:name=".SplitActivity" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>
