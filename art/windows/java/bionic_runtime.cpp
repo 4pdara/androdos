@@ -342,8 +342,8 @@ bool fresh_pages(uintptr_t start,size_t size,int prot) {
 // in-process byte channel (pipe2, AF_UNIX socketpair and connections, the netd DNS proxy), a
 // Winsock socket (AF_INET/AF_INET6), an eventfd counter, an epoll instance or a device
 // (/dev/null, /dev/zero, /dev/urandom).
-struct Channel;struct Counter;struct Epoll;struct UnixListener;struct LockOwner;
-enum class Kind : uint8_t {file,channel,socket,unix_socket,counter,epoll,device};
+struct Channel;struct Counter;struct Epoll;struct UnixListener;struct LockOwner;struct Timer;
+enum class Kind : uint8_t {file,channel,socket,unix_socket,counter,epoll,device,timer};
 struct File {
     Kind kind=Kind::file;
     HANDLE handle=INVALID_HANDLE_VALUE;bool directory=false,pipe=false;int status=0;  // O_ACCMODE|O_APPEND|O_NONBLOCK
@@ -355,7 +355,7 @@ struct File {
     SOCKET sock=INVALID_SOCKET;int family=0,type=0,protocol=0;bool bound=false,shut_wr=false,connect_pending=false;
     int64_t rcv_timeout_ns=0,snd_timeout_ns=0;int reuseaddr=0,reuseport=0;
     std::string unix_name,peer_name;std::shared_ptr<UnixListener> listener;
-    std::shared_ptr<Counter> counter;std::shared_ptr<Epoll> epoll;int device=0;
+    std::shared_ptr<Counter> counter;std::shared_ptr<Epoll> epoll;int device=0;std::shared_ptr<Timer> timer;
     // Record locks: the file's identity, and this open file description's OFD locks.
     std::string lock_id;std::unique_ptr<LockOwner> ofd;
     ~File();
@@ -489,7 +489,13 @@ void sleep_ns(int64_t ns) {
 // Winsock sockets are waited for with WSAPoll (in slices of at most 5 ms when in-process
 // objects are waited for at the same time).
 std::mutex g_ready_lock;std::condition_variable& g_ready_cv=*new std::condition_variable;uint64_t g_ready_gen=0;  // (never destroyed, as g_fds)
-void notify_ready(){{std::lock_guard<std::mutex> guard(g_ready_lock);++g_ready_gen;}g_ready_cv.notify_all();}
+// Windows events set on every readiness change, for waiters outside this layer (a Java
+// MessageQueue whose thread's native Looper watches descriptors: app_native.cpp).
+std::mutex g_watchers_lock;std::vector<HANDLE>& g_watchers=*new std::vector<HANDLE>;
+void notify_ready() {
+    {std::lock_guard<std::mutex> guard(g_ready_lock);++g_ready_gen;}g_ready_cv.notify_all();
+    std::lock_guard<std::mutex> guard(g_watchers_lock);for(HANDLE h:g_watchers)SetEvent(h);
+}
 uint64_t ready_generation(){std::lock_guard<std::mutex> guard(g_ready_lock);return g_ready_gen;}
 // Waits until the generation moves past `seen` or the deadline (monotonic ns; <0: none) passes.
 // Returns false on timeout.
@@ -633,6 +639,51 @@ void fifo_close(Channel& c,int access) {
 
 // ------------------------------------------------------------------ eventfd
 struct Counter {std::mutex lock;uint64_t value=0;bool semaphore=false;uint64_t arrivals=0;};
+
+// ------------------------------------------------------------------ timerfd
+// A timer descriptor (timerfd_create): its expirations are counted from the clock when read or
+// polled, so they are exact; a thread-pool timer only wakes the waiters (readiness generation) at
+// each deadline. Flutter's message loops (Aves) wait on one per thread.
+struct Timer {
+    std::mutex lock;int clock=1;int64_t next=0,interval=0;  // next: absolute ns on `clock`; 0: disarmed
+    uint64_t pending=0,arrivals=0;PTP_TIMER wake=nullptr;
+    ~Timer(){if(wake){SetThreadpoolTimer(wake,nullptr,0,0);WaitForThreadpoolTimerCallbacks(wake,TRUE);CloseThreadpoolTimer(wake);}}
+};
+int64_t clock_ns(int clock){LinuxTimespec now{};clock_now(clock,now);return to_ns(now);}
+// Moves the expirations due by now into `pending` (lock held).
+void timer_update(Timer& t) {
+    if(!t.next)return;
+    const int64_t now=clock_ns(t.clock);if(now<t.next)return;
+    uint64_t k=1;
+    if(t.interval>0){k+=static_cast<uint64_t>((now-t.next)/t.interval);t.next+=static_cast<int64_t>(k)*t.interval;}
+    else t.next=0;
+    t.pending+=k;++t.arrivals;
+}
+// Arms the waker for the next deadline (lock held).
+void timer_arm(Timer& t) {
+    if(!t.wake)return;
+    if(!t.next){SetThreadpoolTimer(t.wake,nullptr,0,0);return;}
+    const int64_t left=std::max<int64_t>(t.next-clock_ns(t.clock),0);
+    ULARGE_INTEGER due;due.QuadPart=static_cast<ULONGLONG>(-((left+99)/100));
+    FILETIME when;when.dwLowDateTime=due.LowPart;when.dwHighDateTime=due.HighPart;
+    const DWORD period=t.interval>0?static_cast<DWORD>(std::clamp<int64_t>(t.interval/1000000,1,0x7fffffff)):0;
+    SetThreadpoolTimerEx(t.wake,&when,period,0);
+}
+uint32_t timer_readiness(Timer& t){std::lock_guard<std::mutex> guard(t.lock);timer_update(t);return t.pending?kPOLLIN|kPOLLRDNORM:0;}
+int64_t timer_read(File& f,uint8_t* buffer,size_t n) {
+    if(n<8)return -kEINVAL;
+    Timer& t=*f.timer;
+    for(;;) {
+        const uint64_t seen=ready_generation();
+        {
+            std::lock_guard<std::mutex> guard(t.lock);timer_update(t);
+            if(t.pending){std::memcpy(buffer,&t.pending,8);t.pending=0;return 8;}
+        }
+        if(f.status&kO_NONBLOCK)return -kEAGAIN;
+        wait_change(seen,-1);
+    }
+}
+struct LinuxItimerspec {LinuxTimespec interval,value;};
 constexpr uint64_t kCounterMax=0xfffffffffffffffeULL;
 uint32_t counter_readiness(Counter& c) {
     std::lock_guard<std::mutex> guard(c.lock);uint32_t m=0;
@@ -1060,6 +1111,7 @@ uint32_t file_bits(File& f) {
         if(f.listener){std::lock_guard<std::mutex> guard(f.listener->lock);return f.listener->pending.empty()?0:kPOLLIN|kPOLLRDNORM;}
         return kPOLLOUT|kPOLLWRNORM;
     case Kind::counter:return counter_readiness(*f.counter);
+    case Kind::timer:return timer_readiness(*f.timer);
     case Kind::epoll:return epoll_ready_bits(*f.epoll);
     default:return kPOLLIN|kPOLLOUT|kPOLLRDNORM|kPOLLWRNORM;  // files, directories, devices: always ready (DEFAULT_POLLMASK)
     }
@@ -1216,6 +1268,7 @@ uint64_t arrivals_of(const File& f) {
     if(f.channel){std::lock_guard<std::mutex> guard(f.channel->lock);return f.channel->arrivals[f.side];}
     if(f.listener){std::lock_guard<std::mutex> guard(f.listener->lock);return f.listener->arrivals;}
     if(f.counter){std::lock_guard<std::mutex> guard(f.counter->lock);return f.counter->arrivals;}
+    if(f.timer){std::lock_guard<std::mutex> guard(f.timer->lock);timer_update(*f.timer);return f.timer->arrivals;}
     return 0;
 }  // bumped whenever a read or write of the app's descriptors ends with EAGAIN
 int64_t do_epoll_wait(int64_t epfd,LinuxEpollEvent* events,int64_t max,int64_t timeout_ns,const uint64_t* mask) {
@@ -2146,6 +2199,7 @@ int64_t rw(int64_t fd,void* buffer,size_t count,bool write,const int64_t* offset
             return write?do_sendmsg(fd,&m,0,1):do_recvmsg(fd,&m,0);
         }
         if(f.kind==Kind::counter)return counter_rw(f,static_cast<uint8_t*>(buffer),count,write);
+        if(f.kind==Kind::timer)return write?-kEINVAL:timer_read(f,static_cast<uint8_t*>(buffer),count);
         if(f.kind==Kind::device)return device_rw(f,buffer,count,write);
         return -kEINVAL;  // epoll
     }
@@ -2211,6 +2265,7 @@ int64_t proc_link(const std::string& name,std::string& target) {
     case Kind::socket:case Kind::unix_socket:target="socket:["+inode+"]";return 1;
     case Kind::counter:target="anon_inode:[eventfd]";return 1;
     case Kind::epoll:target="anon_inode:[eventpoll]";return 1;
+    case Kind::timer:target="anon_inode:[timerfd]";return 1;
     case Kind::device:target=f.guest;return 1;
     case Kind::file:break;
     }
@@ -2508,6 +2563,52 @@ int64_t do_munmap(uintptr_t address,size_t length,uint64_t user_rsp) {
         it=g_regions.upper_bound(base);
     }
     return 0;  // Linux: unmapping pages that are not mapped succeeds
+}
+// mremap of an anonymous mapping (bionic's __cxa_atexit grows its handler table so; Flutter's
+// libraries register many, Aves): a mapping shrinks in place (its tail unmapped); it grows with
+// MREMAP_MAYMOVE into a new mapping that receives its pages (committed runs copied, each run's
+// protection kept, the new tail with the last run's), and the old mapping is unmapped. Growing
+// without MREMAP_MAYMOVE answers ENOMEM, as Linux does when the following pages are taken; file
+// mappings, MREMAP_FIXED and MREMAP_DONTUNMAP are refused (EINVAL, logged).
+int64_t do_mremap(uintptr_t address,size_t old_length,size_t new_length,int64_t flags,uint64_t user_rsp) {
+    if(address&(kPage-1))return -kEINVAL;
+    if(flags&~1LL)return unsupported_option(25,"flags (MREMAP_FIXED, MREMAP_DONTUNMAP)",flags,-kEINVAL);
+    if(!new_length)return -kEINVAL;
+    const size_t old_size=round_up(old_length,kPage),new_size=round_up(new_length,kPage);
+    if(!old_size)return unsupported_option(25,"old size 0 (a shared mapping's copy)",0,-kEINVAL);
+    {
+        std::lock_guard<std::mutex> guard(g_memory_lock);
+        auto it=region_of(address);
+        if(it==g_regions.end() || address+old_size>it->first+it->second.size)return -kEFAULT;
+        if(it->second.view)return unsupported_option(25,"file mapping at",static_cast<int64_t>(address),-kEINVAL);
+    }
+    if(new_size==old_size)return static_cast<int64_t>(address);
+    if(new_size<old_size){do_munmap(address+new_size,old_size-new_size,user_rsp);return static_cast<int64_t>(address);}
+    if(!(flags&1))return -kENOMEM;
+    const int64_t moved=do_mmap(0,new_size,kPROT_READ|kPROT_WRITE,0x02|kMAP_ANONYMOUS,-1,0);  // MAP_PRIVATE|MAP_ANONYMOUS
+    if(moved<0)return moved;
+    const uintptr_t to=static_cast<uintptr_t>(moved);DWORD last=PAGE_READWRITE;
+    {
+        std::lock_guard<std::mutex> guard(g_memory_lock);
+        each_run(address,address+old_size,[&](uintptr_t at,size_t n,const MEMORY_BASIC_INFORMATION& mbi){
+            void* target=reinterpret_cast<void*>(to+(at-address));
+            if(mbi.State!=MEM_COMMIT){VirtualFree(target,n,MEM_DECOMMIT);last=PAGE_NOACCESS;return true;}  // never touched (PROT_NONE)
+            const DWORD p=mbi.Protect&0xff;DWORD old;
+            // Pages made inaccessible (PROT_NONE) keep their contents too: read them briefly.
+            const bool hidden=p==PAGE_NOACCESS || p==PAGE_EXECUTE;DWORD saved=0;
+            if(!hidden || VirtualProtect(reinterpret_cast<void*>(at),n,PAGE_READONLY,&saved)) {
+                std::memcpy(target,reinterpret_cast<const void*>(at),n);
+                if(hidden)VirtualProtect(reinterpret_cast<void*>(at),n,saved,&old);
+            }
+            VirtualProtect(target,n,mbi.Protect&~static_cast<DWORD>(PAGE_GUARD),&old);last=mbi.Protect&~static_cast<DWORD>(PAGE_GUARD);
+            return true;
+        });
+        DWORD old;
+        if(last==PAGE_NOACCESS)VirtualFree(reinterpret_cast<void*>(to+old_size),new_size-old_size,MEM_DECOMMIT);
+        else VirtualProtect(reinterpret_cast<void*>(to+old_size),new_size-old_size,last,&old);
+    }
+    do_munmap(address,old_size,user_rsp);
+    return static_cast<int64_t>(to);
 }
 int64_t do_mprotect(uintptr_t address,size_t length,int prot) {
     if(address&(kPage-1))return -kEINVAL;
@@ -2846,6 +2947,40 @@ int64_t dispatch(SyscallFrame* f) {
         return do_pselect(a1,ptr<uint64_t>(a2),ptr<uint64_t>(a3),ptr<uint64_t>(a4),ptr<const LinuxTimespec>(a5),mask);
     }
     case 291:return do_epoll_create(a1);
+    case 283: {  // timerfd_create(clockid, flags)
+        if(a1!=0 && a1!=1 && a1!=7 && a1!=8 && a1!=9)return -kEINVAL;  // REALTIME, MONOTONIC, BOOTTIME (and their _ALARM forms)
+        if(a2&~static_cast<int64_t>(kO_NONBLOCK|kO_CLOEXEC))return -kEINVAL;
+        auto f=std::make_shared<File>();f->kind=Kind::timer;f->status=static_cast<int>(a2&kO_NONBLOCK);
+        f->timer=std::make_shared<Timer>();f->timer->clock=a1==8?0:a1==9?7:static_cast<int>(a1);
+        f->timer->wake=CreateThreadpoolTimer([](PTP_CALLBACK_INSTANCE,PVOID,PTP_TIMER){notify_ready();},nullptr,nullptr);
+        if(!f->timer->wake)return -kENOMEM;
+        return install(std::move(f),a2&kO_CLOEXEC);
+    }
+    case 286:case 287: {  // timerfd_settime(fd, flags, new, old), timerfd_gettime(fd, cur)
+        Slot t=slot_of(a1);if(!valid(t))return -kEBADF;
+        if(!t.file || t.file->kind!=Kind::timer)return -kEINVAL;
+        Timer& timer=*t.file->timer;
+        auto* current=ptr<LinuxItimerspec>(nr==287?a2:a4);
+        const auto* value=nr==286?ptr<const LinuxItimerspec>(a3):nullptr;
+        if(nr==286) {
+            if(!value)return -kEFAULT;
+            if(a2&~3L)return -kEINVAL;  // TFD_TIMER_ABSTIME, TFD_TIMER_CANCEL_ON_SET
+            for(const auto* v:{&value->interval,&value->value})if(v->sec<0 || v->nsec<0 || v->nsec>=1000000000)return -kEINVAL;
+        }
+        std::lock_guard<std::mutex> guard(timer.lock);timer_update(timer);
+        if(current) {
+            std::memset(current,0,sizeof *current);
+            if(timer.next){const int64_t left=std::max<int64_t>(timer.next-clock_ns(timer.clock),1);current->value={left/1000000000,left%1000000000};}
+            current->interval={timer.interval/1000000000,timer.interval%1000000000};
+        }
+        if(nr==286) {
+            const int64_t start=to_ns(value->value);
+            timer.interval=to_ns(value->interval);timer.pending=0;
+            timer.next=start==0?0:(a2&1)?std::max<int64_t>(start,1):clock_ns(timer.clock)+start;
+            timer_arm(timer);++timer.arrivals;notify_ready();
+        }
+        return 0;
+    }
     case 213:return a1<=0?-kEINVAL:do_epoll_create(0);  // epoll_create (the size is a hint above 0)
     case 233:return do_epoll_ctl(a1,a2,a3,ptr<const LinuxEpollEvent>(a4));
     case 232:return do_epoll_wait(a1,ptr<LinuxEpollEvent>(a2),static_cast<int32_t>(a3),static_cast<int32_t>(a4)<0?-1:static_cast<int64_t>(static_cast<int32_t>(a4))*1000000,nullptr);
@@ -2879,6 +3014,7 @@ int64_t dispatch(SyscallFrame* f) {
     case 9:return do_mmap(static_cast<uintptr_t>(a1),static_cast<size_t>(a2),static_cast<int>(a3),static_cast<int>(a4),a5,a6);
     case 11:return do_munmap(static_cast<uintptr_t>(a1),static_cast<size_t>(a2),user_rsp);
     case 10:return do_mprotect(static_cast<uintptr_t>(a1),static_cast<size_t>(a2),static_cast<int>(a3));
+    case 25:return do_mremap(static_cast<uintptr_t>(a1),static_cast<size_t>(a2),static_cast<size_t>(a3),a4,user_rsp);
     case 28:return do_madvise(static_cast<uintptr_t>(a1),static_cast<size_t>(a2),a3);
     case 26:return 0;  // msync: file views are written back by the system cache
     // ---- threads, futex, scheduling
@@ -3132,6 +3268,19 @@ void log_line(const char* format,...) {
     std::string line(n>0?static_cast<size_t>(n):0,'\0');
     if(n>0)std::vsnprintf(line.data(),line.size()+1,format,ap);
     va_end(ap);write_line(line.c_str());
+}
+
+// A Linux system call made by the engine itself (the native Looper of app_native.cpp): the same
+// dispatcher, without signal delivery.
+int64_t host_syscall(int64_t nr,int64_t a1,int64_t a2,int64_t a3,int64_t a4,int64_t a5,int64_t a6) {
+    SyscallFrame f{};f.nr=nr;f.rdi=static_cast<uint64_t>(a1);f.rsi=static_cast<uint64_t>(a2);f.rdx=a3;f.r10=a4;f.r8=a5;f.r9=a6;
+    try{return dispatch(&f);}catch(...){return -kENOMEM;}
+}
+void watch_readiness(HANDLE event,bool add) {
+    std::lock_guard<std::mutex> guard(g_watchers_lock);
+    auto it=std::find(g_watchers.begin(),g_watchers.end(),event);
+    if(add && it==g_watchers.end())g_watchers.push_back(event);
+    if(!add && it!=g_watchers.end())g_watchers.erase(it);
 }
 
 }  // namespace adr_bionic

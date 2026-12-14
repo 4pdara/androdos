@@ -1,9 +1,11 @@
 // Framework MessageQueue waits on owned Windows events. Message scheduling stays
-// in the original Java MessageQueue; Android file-descriptor polling is not yet
-// implemented and must never silently report success. Engine components add
-// event sources to a queue (as native code adds file descriptors to a Looper):
-// pollOnce wakes when one is signaled and runs its callback on the queue's
-// thread, as Looper::pollOnce runs fd callbacks.
+// in the original Java MessageQueue; Java's file-descriptor listeners
+// (nativeSetFileDescriptorEvents) are not implemented and must never silently
+// report success. Engine components add event sources to a queue (as native
+// code adds file descriptors to a Looper): pollOnce wakes when one is signaled
+// and runs its callback on the queue's thread, as Looper::pollOnce runs fd
+// callbacks. libandroid's ALooper of the queue's thread is one such source
+// (app_native.cpp): the app's descriptors are polled there.
 #include <windows.h>
 #include <jni.h>
 #include <nativehelper/jni_macros.h>
@@ -127,6 +129,15 @@ uint64_t AndroDosQueueAddSource(jlong id,HANDLE event,void (*callback)(JNIEnv*,v
     queue->sources.push_back(Source{event,callback,context,source});
     SetEvent(queue->event);  // a running wait picks the new source up
     return source;
+}
+// The MessageQueue whose thread is the calling thread (Looper.prepare made it
+// there), or 0: libandroid's ALooper binds that thread's native Looper to it
+// (app_native.cpp), as Android's MessageQueue owns the thread's Looper.
+jlong AndroDosQueueForCurrentThread() {
+    const DWORD self=GetCurrentThreadId();
+    std::lock_guard<std::mutex> lock(queues_lock);
+    for(const auto& row:queues)if(row.second->owner==self && !row.second->closed.load())return row.first;
+    return 0;
 }
 void AndroDosQueueRemoveSource(jlong id,uint64_t source) {
     std::shared_ptr<Queue> queue;

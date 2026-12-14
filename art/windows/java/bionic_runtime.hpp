@@ -45,6 +45,11 @@ void register_code(uintptr_t start,uintptr_t end);
 // The netd DNS proxy client (libnetd_client.so's dnsOpenProxy, which the loader gives libc): a
 // descriptor of the app's native code connected to the in-process proxy, or -1.
 int dns_open_proxy();
+// A Linux system call made by the engine (the same dispatcher, no signal delivery): the result
+// or -errno. The native Looper (app_native.cpp) makes its epoll, eventfd and descriptor calls so.
+int64_t host_syscall(int64_t nr,int64_t a1=0,int64_t a2=0,int64_t a3=0,int64_t a4=0,int64_t a5=0,int64_t a6=0);
+// Adds (or removes) a Windows event that is set on every readiness change of the descriptors.
+void watch_readiness(HANDLE event,bool add);
 // Counters for the load log.
 uint64_t fs_restores();
 // One log line (a newline is added) written to stderr with a single write, so a

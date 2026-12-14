@@ -1937,10 +1937,15 @@ void build_tables() {
 //   resource module's, not one the app's C library knows.
 // - libjnigraphics.so: AndroidBitmap_getInfo, _lockPixels, _unlockPixels
 //   (the resource module's ndk_assets.cpp over the original Bitmap JNI).
-// - ALooper_forThread: NULL, as for a thread without a Looper. No AndroDos
-//   thread has a native Looper: the Java MessageQueue waits on Windows events
-//   (framework_queue.cpp), so there is no ALooper to return or to add a
-//   descriptor to; the other ALooper functions are not given.
+// - ALooper (forThread, prepare, acquire, release, pollOnce, pollAll, wake,
+//   addFd, removeFd): system/core Looper.cpp's logic over the system call
+//   layer's epoll and eventfd, so the app's descriptors (pipes, eventfds,
+//   timerfds, sockets) are polled as on Android. A thread with a Java
+//   MessageQueue has a native Looper bound to it: ALooper_forThread gives it,
+//   and the queue's pollOnce (framework_queue.cpp, a Windows event the system
+//   call layer sets on readiness changes) runs its descriptors' callbacks on
+//   that thread, as Android's MessageQueue polls the thread's Looper.
+//   Flutter's message loops (Aves) and Realm's scheduler use them.
 #include "../../framework/windows/ndk_assets.h"
 #include "../../framework/windows/ndk_windows.h"
 namespace {
@@ -2018,11 +2023,152 @@ SYSV int32_t window_format(ANativeWindow* w){auto* t=ndk_windows();return t?t->f
 SYSV int32_t window_geometry(ANativeWindow* w,int32_t width,int32_t height,int32_t format){auto* t=ndk_windows();return t?t->set_buffers_geometry(w,width,height,format):-EINVAL;}
 SYSV int32_t window_lock(ANativeWindow* w,ANativeWindow_Buffer* out,ARect* dirty){auto* t=ndk_windows();return t?t->lock(w,out,dirty):-EINVAL;}
 SYSV int32_t window_unlock_post(ANativeWindow* w){auto* t=ndk_windows();return t?t->unlock_and_post(w):-EINVAL;}
-SYSV void* looper_for_thread() {
-    static std::atomic<bool> logged{false};
-    if(!logged.exchange(true)){std::fputs("ANDRODOS_APP_NATIVE libandroid ALooper_forThread=null (no native Looper)\n",stderr);std::fflush(stderr);}
-    return nullptr;
+// ---- ALooper
+constexpr int kLooperPollWake=-1,kLooperPollCallback=-2,kLooperPollTimeout=-3,kLooperPollError=-4;
+constexpr int kLooperEventInput=1,kLooperEventOutput=2,kLooperEventError=4,kLooperEventHangup=8;
+constexpr uint32_t kEpollIn=0x1,kEpollOut=0x4,kEpollErr=0x8,kEpollHup=0x10;
+struct __attribute__((packed)) LooperEpollEvent {uint32_t events;uint64_t data;};
+using LooperCallback=int (SYSV*)(int fd,int events,void* data);
+struct LooperRequest {int fd=-1;int ident=0;int events=0;LooperCallback callback=nullptr;void* data=nullptr;uint64_t seq=0;};
+struct LooperResponse {int events;LooperRequest request;};
+struct NativeLooper {
+    int epoll=-1,wake=-1;std::atomic<int> refs{1};bool allow_non_callbacks=false;
+    jlong queue=0;HANDLE ready=nullptr;uint64_t source=0;
+    std::mutex lock;std::map<int,LooperRequest> requests;uint64_t next_seq=1;
+    std::vector<LooperResponse> responses;size_t response_index=0;  // the polling thread's
+    ~NativeLooper() {
+        if(ready){adr_bionic::watch_readiness(ready,false);CloseHandle(ready);}
+        for(int fd:{epoll,wake})if(fd>=0)adr_bionic::host_syscall(3,fd);
+    }
+};
+thread_local NativeLooper* t_looper=nullptr;
+NativeLooper* make_looper(jlong queue) {
+    auto* l=new NativeLooper;l->queue=queue;
+    l->epoll=static_cast<int>(adr_bionic::host_syscall(291,0x80000));        // epoll_create1(EPOLL_CLOEXEC)
+    l->wake=static_cast<int>(adr_bionic::host_syscall(290,0,0x800|0x80000));  // eventfd2(0, EFD_NONBLOCK|EFD_CLOEXEC)
+    LooperEpollEvent wake{kEpollIn,static_cast<uint64_t>(l->wake)};
+    if(l->epoll<0 || l->wake<0 || adr_bionic::host_syscall(233,l->epoll,1,l->wake,reinterpret_cast<int64_t>(&wake))<0) {
+        adr_bionic::log_line("ANDRODOS_APP_NATIVE ALooper cannot make its epoll and wake descriptors (%d, %d)",l->epoll,l->wake);
+        delete l;return nullptr;
+    }
+    return l;
 }
+void looper_release_ref(NativeLooper* l){if(l && l->refs.fetch_sub(1)==1)delete l;}
+int looper_remove(NativeLooper& l,int fd,uint64_t seq) {
+    std::lock_guard<std::mutex> guard(l.lock);
+    auto it=l.requests.find(fd);if(it==l.requests.end() || (seq && it->second.seq!=seq))return 0;
+    l.requests.erase(it);
+    adr_bionic::host_syscall(233,l.epoll,2,fd,0);  // EPOLL_CTL_DEL (a closed descriptor already left)
+    return 1;
+}
+// Looper::pollInner: waits, gathers the responses, runs the callbacks.
+int looper_poll_inner(NativeLooper& l,int timeout) {
+    l.responses.clear();l.response_index=0;
+    adr_bionic::ensure_thread();
+    LooperEpollEvent events[16];
+    const int64_t n=adr_bionic::host_syscall(281,l.epoll,reinterpret_cast<int64_t>(events),16,timeout,0,8);
+    if(n<0)return n==-EINTR?kLooperPollWake:kLooperPollError;
+    if(n==0)return kLooperPollTimeout;
+    int result=kLooperPollWake;
+    for(int64_t i=0;i<n;++i) {
+        const int fd=static_cast<int>(events[i].data);const uint32_t e=events[i].events;
+        if(fd==l.wake){if(e&kEpollIn){uint64_t v;adr_bionic::host_syscall(0,l.wake,reinterpret_cast<int64_t>(&v),8);}continue;}
+        int events_out=0;
+        if(e&kEpollIn)events_out|=kLooperEventInput;if(e&kEpollOut)events_out|=kLooperEventOutput;
+        if(e&kEpollErr)events_out|=kLooperEventError;if(e&kEpollHup)events_out|=kLooperEventHangup;
+        std::lock_guard<std::mutex> guard(l.lock);
+        auto it=l.requests.find(fd);
+        if(it!=l.requests.end())l.responses.push_back({events_out,it->second});
+    }
+    for(auto& r:l.responses) {
+        if(r.request.ident!=kLooperPollCallback)continue;
+        const int keep=r.request.callback(r.request.fd,r.events,r.request.data);
+        if(!keep)looper_remove(l,r.request.fd,r.request.seq);
+        r.request.callback=nullptr;result=kLooperPollCallback;
+    }
+    return result;
+}
+int looper_poll_once(NativeLooper& l,int timeout,int* out_fd,int* out_events,void** out_data) {
+    int result=0;
+    for(;;) {
+        while(l.response_index<l.responses.size()) {
+            const auto& r=l.responses[l.response_index++];
+            if(r.request.ident>=0) {
+                if(out_fd)*out_fd=r.request.fd;if(out_events)*out_events=r.events;if(out_data)*out_data=r.request.data;
+                return r.request.ident;
+            }
+        }
+        if(result!=0){if(out_fd)*out_fd=0;if(out_events)*out_events=0;if(out_data)*out_data=nullptr;return result;}
+        result=looper_poll_inner(l,timeout);
+    }
+}
+// The Java MessageQueue of the calling thread (framework_queue.cpp), or 0.
+}  // namespace
+jlong AndroDosQueueForCurrentThread();
+uint64_t AndroDosQueueAddSource(jlong id,HANDLE event,void (*callback)(JNIEnv*,void*),void* context);
+namespace {
+// A queue's source: the Looper's descriptors became ready (or another one did); its callbacks run
+// on the queue's thread inside MessageQueue.nativePollOnce.
+void looper_queue_source(JNIEnv*,void* context){looper_poll_inner(*static_cast<NativeLooper*>(context),0);}
+NativeLooper* current_looper(bool create) {
+    if(t_looper)return t_looper;
+    if(const jlong queue=AndroDosQueueForCurrentThread())t_looper=make_looper(queue);
+    else if(create)t_looper=make_looper(0);
+    static std::atomic<bool> logged{false};
+    if(t_looper && !logged.exchange(true))adr_bionic::log_line("ANDRODOS_APP_NATIVE libandroid ALooper first=%s",t_looper->queue?"java-queue":"native");
+    return t_looper;
+}
+SYSV void* looper_for_thread(){return current_looper(false);}
+SYSV void* looper_prepare(int opts) {
+    NativeLooper* l=current_looper(true);
+    if(l && (opts&1))l->allow_non_callbacks=true;  // ALOOPER_PREPARE_ALLOW_NON_CALLBACKS
+    return l;
+}
+SYSV void looper_acquire(void* looper){if(looper)static_cast<NativeLooper*>(looper)->refs.fetch_add(1);}
+SYSV void looper_release(void* looper){looper_release_ref(static_cast<NativeLooper*>(looper));}
+SYSV int looper_poll_once_entry(int timeout,int* fd,int* events,void** data) {
+    NativeLooper* l=t_looper;if(!l)return kLooperPollError;
+    return looper_poll_once(*l,timeout,fd,events,data);
+}
+SYSV int looper_poll_all(int timeout,int* fd,int* events,void** data) {
+    NativeLooper* l=t_looper;if(!l)return kLooperPollError;
+    // Looper::pollAll: until a result other than a callback (with no timeout left to wait, a timeout).
+    if(timeout<=0){for(;;){const int r=looper_poll_once(*l,timeout,fd,events,data);if(r!=kLooperPollCallback)return r;}}
+    const ULONGLONG end=GetTickCount64()+static_cast<ULONGLONG>(timeout);
+    for(;;) {
+        const ULONGLONG now=GetTickCount64();const int left=now>=end?0:static_cast<int>(end-now);
+        const int r=looper_poll_once(*l,left,fd,events,data);
+        if(r!=kLooperPollCallback)return r;
+        if(left==0)return kLooperPollTimeout;
+    }
+}
+SYSV void looper_wake(void* looper) {
+    if(!looper)return;
+    const uint64_t one=1;adr_bionic::host_syscall(1,static_cast<NativeLooper*>(looper)->wake,reinterpret_cast<int64_t>(&one),8);
+}
+SYSV int looper_add_fd(void* looper,int fd,int ident,int events,LooperCallback callback,void* data) {
+    if(!looper || fd<0)return -1;
+    auto& l=*static_cast<NativeLooper*>(looper);
+    if(!callback){if(!l.allow_non_callbacks || ident<0)return -1;}
+    else ident=kLooperPollCallback;
+    LooperEpollEvent e{(events&kLooperEventInput?kEpollIn:0u)|(events&kLooperEventOutput?kEpollOut:0u),static_cast<uint64_t>(fd)};
+    {
+        std::lock_guard<std::mutex> guard(l.lock);
+        LooperRequest r;r.fd=fd;r.ident=ident;r.events=events;r.callback=callback;r.data=data;r.seq=l.next_seq++;
+        const bool known=l.requests.count(fd)!=0;
+        if(adr_bionic::host_syscall(233,l.epoll,known?3:1,fd,reinterpret_cast<int64_t>(&e))<0)return -1;  // EPOLL_CTL_MOD or ADD
+        l.requests[fd]=r;
+        if(l.queue && !l.ready) {
+            // The thread's Java MessageQueue polls this Looper from now on.
+            l.ready=CreateEventW(nullptr,FALSE,TRUE,nullptr);
+            if(l.ready){adr_bionic::watch_readiness(l.ready,true);l.source=AndroDosQueueAddSource(l.queue,l.ready,looper_queue_source,&l);}
+            if(!l.source)adr_bionic::log_line("ANDRODOS_APP_NATIVE ALooper cannot join the thread's MessageQueue");
+        }
+    }
+    looper_wake(&l);
+    return 1;
+}
+SYSV int looper_remove_fd(void* looper,int fd){return looper?looper_remove(*static_cast<NativeLooper*>(looper),fd,0):-1;}
 #define ENTRY(name,function) {name,reinterpret_cast<void*>(&function)}
 const ImportEntry kAndroidImports[]={
     ENTRY("AAssetManager_fromJava",a_manager_from_java),ENTRY("AAssetManager_open",a_manager_open),ENTRY("AAssetManager_openDir",a_manager_open_dir),
@@ -2030,7 +2176,9 @@ const ImportEntry kAndroidImports[]={
     ENTRY("AAsset_read",a_read),ENTRY("AAsset_seek",a_seek),ENTRY("AAsset_seek64",a_seek),ENTRY("AAsset_close",a_close),
     ENTRY("AAsset_getBuffer",a_buffer),ENTRY("AAsset_getLength",a_length),ENTRY("AAsset_getLength64",a_length),
     ENTRY("AAsset_getRemainingLength",a_remaining),ENTRY("AAsset_getRemainingLength64",a_remaining),ENTRY("AAsset_isAllocated",a_allocated),
-    ENTRY("ALooper_forThread",looper_for_thread),
+    ENTRY("ALooper_forThread",looper_for_thread),ENTRY("ALooper_prepare",looper_prepare),ENTRY("ALooper_acquire",looper_acquire),
+    ENTRY("ALooper_release",looper_release),ENTRY("ALooper_pollOnce",looper_poll_once_entry),ENTRY("ALooper_pollAll",looper_poll_all),
+    ENTRY("ALooper_wake",looper_wake),ENTRY("ALooper_addFd",looper_add_fd),ENTRY("ALooper_removeFd",looper_remove_fd),
     ENTRY("ANativeWindow_fromSurface",window_from_surface),ENTRY("ANativeWindow_acquire",window_acquire),ENTRY("ANativeWindow_release",window_release),
     ENTRY("ANativeWindow_getWidth",window_width),ENTRY("ANativeWindow_getHeight",window_height),ENTRY("ANativeWindow_getFormat",window_format),
     ENTRY("ANativeWindow_setBuffersGeometry",window_geometry),ENTRY("ANativeWindow_lock",window_lock),ENTRY("ANativeWindow_unlockAndPost",window_unlock_post),
