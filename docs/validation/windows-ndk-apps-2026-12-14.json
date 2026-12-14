@@ -1,7 +1,7 @@
 {
  "schema": 1,
  "date": "2026-12-14",
- "status": "draft for merge",
+ "status": "merged at a50a85f",
  "purpose": "M3 NDK apps: the NDK system libraries and natives the app matrix's apps stopped on (libEGL.so/libGLESv*.so and android.opengl's JNI over ANGLE, ANativeWindow, libstdc++.so in original-libc mode, a libOpenSLES.so subset, libmediandk.so) and the next blockers they reached, measured in full gates with the matrix on both hosts.",
  "branch": "ccr-c55602af-jrd5ji-ndkapps",
  "base": "bdda4fb",

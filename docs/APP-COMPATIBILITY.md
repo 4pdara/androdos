@@ -1,6 +1,6 @@
 # Windows x64 application compatibility
 
-## M3 NDK apps: EGL and OpenGL ES, libOpenSLES.so, libstdc++.so and more (draft for merge)
+## M3 NDK apps: EGL and OpenGL ES, libOpenSLES.so, libstdc++.so and more (merged at a50a85f)
 
 Added 14 December 2026 (branch `ccr-c55602af-jrd5ji-ndkapps`, from main at
 bdda4fb; main 02175c6, the split APK install, merged at 3e925a2). Same matrix, smoke scenario and checks as the

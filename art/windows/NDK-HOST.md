@@ -1024,7 +1024,7 @@ mutable bitmap, a hardware bitmap has no pixels to lock), implemented in
 libjnigraphics (`AndroidBitmap_compress`, `_getDataSpace`,
 `_getHardwareBuffer`, `AImageDecoder_*`) is the loud stub.
 
-Since the NDK apps step (below, draft for merge) the window functions are
+Since the NDK apps step (below, merged at a50a85f) the window functions are
 given: ANativeWindow_fromSurface, _acquire, _release, _getWidth, _getHeight,
 _getFormat, _setBuffersGeometry, _lock and _unlockAndPost (Organic Maps,
 Aves' Flutter and mpv, Element's MapLibre draw into a Surface), over the app
@@ -1050,7 +1050,7 @@ x86_64 libraries: FlorisBoard none; Aves `AAssetManager_fromJava`,
 `ALooper_removeFd`, `ALooper_wake`, `ANativeWindow_fromSurface`,
 `ANativeWindow_release`.
 
-## NDK apps: EGL and OpenGL ES, libOpenSLES.so, libstdc++.so (draft for merge)
+## NDK apps: EGL and OpenGL ES, libOpenSLES.so, libstdc++.so (merged at a50a85f)
 
 **Result** (Windows evidence): the matrix's apps missing a system library
 went from 8 to 0, and F-Droid apps passing every pass on both hosts from 24
