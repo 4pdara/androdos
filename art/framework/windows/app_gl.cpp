@@ -94,7 +94,7 @@ const char* const kNames[]={
 bool available[kCount];  // ANGLE has it, or this layer implements it (set by load())
 void load();
 [[noreturn]] void missing_called(size_t index) {
-    line("ANDRODOS_APP_GL unimplemented function called: %s",kNames[index]);
+    line("ANDRODOS_APP_NATIVE unimplemented function called: %s",kNames[index]);  // as the loader's loud stub says it (app_native.cpp)
     TerminateProcess(GetCurrentProcess(),134);
     for(;;)Sleep(INFINITE);
 }
