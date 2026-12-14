@@ -307,6 +307,54 @@ JNINativeMethod tracing_context_methods[]={
     MAKE_JNI_NATIVE_METHOD("nativeGetIncrementalState","(J)Ljava/lang/Object;",context_get),
     MAKE_JNI_NATIVE_METHOD("nativeSetIncrementalState","(JLjava/lang/Object;)V",context_set)
 };
+// android.hardware.SystemSensorManager (core/jni android_hardware_SensorManager.cpp
+// over libsensor and the sensor service on a device): the host reports a device
+// with no sensors (a PC exposes none to the app): no sensor at any index, no
+// dynamic or runtime sensors, no data injection, and the channel and queue calls
+// that need a sensor fail with EINVAL. getDefaultSensor is then null and
+// registerListener false, as on a device without that sensor. HeliBoard and
+// Open Camera stopped on nativeClassInit (matrix run 49181225572).
+constexpr int kSensorEinval=-22;
+char sensor_manager_token,sensor_queue_token;
+void sensor_class_init(JNIEnv*,jclass){}
+jlong sensor_create(JNIEnv*,jclass,jstring){return static_cast<jlong>(reinterpret_cast<uintptr_t>(&sensor_manager_token));}
+jboolean sensor_at_index(JNIEnv*,jclass,jlong,jobject,jint){return JNI_FALSE;}
+void sensor_list(JNIEnv*,jclass,jlong,jobject){}
+void sensor_runtime_list(JNIEnv*,jclass,jlong,jint,jobject){}
+jboolean sensor_injection(JNIEnv*,jclass,jlong){return JNI_FALSE;}
+jint sensor_create_channel(JNIEnv*,jclass,jlong,jint,jlong,jint,jint,jobject){return kSensorEinval;}
+void sensor_destroy_channel(JNIEnv*,jclass,jlong,jint){}
+jint sensor_config_channel(JNIEnv*,jclass,jlong,jint,jint,jint){return kSensorEinval;}
+jint sensor_operation_parameter(JNIEnv*,jclass,jlong,jint,jint,jfloatArray,jintArray){return kSensorEinval;}
+jlong sensor_queue_init(JNIEnv*,jclass,jlong,jobject,jobject,jstring,jint,jstring,jstring){return static_cast<jlong>(reinterpret_cast<uintptr_t>(&sensor_queue_token));}
+jint sensor_enable(JNIEnv*,jclass,jlong,jint,jint,jint){return kSensorEinval;}
+jint sensor_disable(JNIEnv*,jclass,jlong,jint){return 0;}
+void sensor_queue_destroy(JNIEnv*,jclass,jlong){}
+jint sensor_flush(JNIEnv*,jclass,jlong){return kSensorEinval;}
+jint sensor_inject(JNIEnv*,jclass,jlong,jint,jfloatArray,jint,jlong){return kSensorEinval;}
+JNINativeMethod sensor_manager_methods[]={
+    MAKE_JNI_NATIVE_METHOD("nativeClassInit","()V",sensor_class_init),
+    MAKE_JNI_NATIVE_METHOD("nativeCreate","(Ljava/lang/String;)J",sensor_create),
+    MAKE_JNI_NATIVE_METHOD("nativeGetSensorAtIndex","(JLandroid/hardware/Sensor;I)Z",sensor_at_index),
+    MAKE_JNI_NATIVE_METHOD("nativeGetDefaultDeviceSensorAtIndex","(JLandroid/hardware/Sensor;I)Z",sensor_at_index),
+    MAKE_JNI_NATIVE_METHOD("nativeGetDynamicSensors","(JLjava/util/List;)V",sensor_list),
+    MAKE_JNI_NATIVE_METHOD("nativeGetRuntimeSensors","(JILjava/util/List;)V",sensor_runtime_list),
+    MAKE_JNI_NATIVE_METHOD("nativeIsDataInjectionEnabled","(J)Z",sensor_injection),
+    MAKE_JNI_NATIVE_METHOD("nativeIsReplayDataInjectionEnabled","(J)Z",sensor_injection),
+    MAKE_JNI_NATIVE_METHOD("nativeIsHalBypassReplayDataInjectionEnabled","(J)Z",sensor_injection),
+    MAKE_JNI_NATIVE_METHOD("nativeCreateDirectChannel","(JIJIILandroid/hardware/HardwareBuffer;)I",sensor_create_channel),
+    MAKE_JNI_NATIVE_METHOD("nativeDestroyDirectChannel","(JI)V",sensor_destroy_channel),
+    MAKE_JNI_NATIVE_METHOD("nativeConfigDirectChannel","(JIII)I",sensor_config_channel),
+    MAKE_JNI_NATIVE_METHOD("nativeSetOperationParameter","(JII[F[I)I",sensor_operation_parameter)
+};
+JNINativeMethod sensor_queue_methods[]={
+    MAKE_JNI_NATIVE_METHOD("nativeInitBaseEventQueue","(JLjava/lang/ref/WeakReference;Landroid/os/MessageQueue;Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;)J",sensor_queue_init),
+    MAKE_JNI_NATIVE_METHOD("nativeEnableSensor","(JIII)I",sensor_enable),
+    MAKE_JNI_NATIVE_METHOD("nativeDisableSensor","(JI)I",sensor_disable),
+    MAKE_JNI_NATIVE_METHOD("nativeDestroySensorEventQueue","(J)V",sensor_queue_destroy),
+    MAKE_JNI_NATIVE_METHOD("nativeFlushSensor","(J)I",sensor_flush),
+    MAKE_JNI_NATIVE_METHOD("nativeInjectSensorData","(JI[FIJ)I",sensor_inject)
+};
 template<size_t N>bool bind(JNIEnv* env,const char* name,JNINativeMethod (&methods)[N]) {
     auto type=env->FindClass(name);if(!type)return false;
     const bool okay=env->RegisterNatives(type,methods,N)==JNI_OK;
@@ -329,5 +377,7 @@ bool AndroDosRegisterFrameworkTrace(JNIEnv* env) {
            bind(env,"android/app/ActivityThread",activity_thread_methods) &&
            bind(env,"android/tracing/perfetto/Producer",producer_methods) &&
            bind(env,"android/tracing/perfetto/DataSource",data_source_methods) &&
-           bind(env,"android/tracing/perfetto/TracingContext",tracing_context_methods);
+           bind(env,"android/tracing/perfetto/TracingContext",tracing_context_methods) &&
+           bind(env,"android/hardware/SystemSensorManager",sensor_manager_methods) &&
+           bind(env,"android/hardware/SystemSensorManager$BaseEventQueue",sensor_queue_methods);
 }
