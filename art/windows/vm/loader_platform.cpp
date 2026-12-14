@@ -217,34 +217,6 @@ extern "C" int androdos_vm_dlclose(void* opaque) noexcept {
         return 0;
     } catch(...) {fail("close module state",ERROR_NOT_ENOUGH_MEMORY);return -1;}
 }
-// Before the VM is destroyed at the end of an app's process: every PE module
-// loaded so far (the JNI libraries ART loaded: libjavacore, libopenjdk,
-// libjavacrypto, ...) stays loaded for the rest of the process. ART's
-// ~JavaVMExt closes them all, while Java daemon threads may still be inside
-// one of their natives, blocked in a system call (a DNS lookup, a socket or
-// pipe read); unloading the module under such a thread ended the process with
-// an access violation at an unmapped address when the call returned. On
-// Android those libraries live until the process is killed; the app's ELF
-// libraries already stay (AndroDosAppElfOpen). dlclose keeps its meaning
-// before this point (loader_probe.cpp).
-extern "C" void androdos_vm_retain_loaded_images() noexcept {
-    try {
-        std::vector<std::shared_ptr<Image>> live;auto& state=registry();
-        {std::lock_guard lock(state.lock);
-         live.reserve(state.images.size());
-         for(auto& entry:state.images)if(auto image=entry.second.lock())live.push_back(std::move(image));}
-        unsigned pinned=0;
-        for(const auto& image:live) {
-            HMODULE held=nullptr;
-            if(image->module && GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,
-                                                   reinterpret_cast<LPCWSTR>(image->module),&held))++pinned;
-        }
-        // One line, written whole (as the runtime's other lines).
-        char line[64];const int length=std::snprintf(line,sizeof line,"ANDRODOS_VM_LIBRARIES_RETAINED=%u\n",pinned);
-        std::fflush(stderr);DWORD written=0;
-        if(length>0)WriteFile(GetStdHandle(STD_ERROR_HANDLE),line,static_cast<DWORD>(length),&written,nullptr);
-    } catch(...) {}
-}
 extern "C" void* androdos_vm_dlsym(void* opaque,const char* name) noexcept {
     if(!name || !*name){fail("invalid symbol name",ERROR_INVALID_PARAMETER);return nullptr;}
     try {

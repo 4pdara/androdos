@@ -7,8 +7,6 @@
 #include <cstdio>
 #include <string>
 #include <vector>
-// art/windows/vm/loader_platform.cpp: every PE library loaded so far stays for the process.
-extern "C" void androdos_vm_retain_loaded_images() noexcept;
 bool AndroDosRegisterFrameworkServices(JNIEnv*);
 bool AndroDosCheckFrameworkServices(JNIEnv*);
 bool AndroDosCheckClocks(JNIEnv*);
@@ -215,7 +213,6 @@ extern "C" __declspec(dllexport) int AndroDosArtVmFrameworkProbe(
     // Activity.attach, lifecycle and View/Canvas/window integration must precede
     // any ordinary APK/UI claim. This probe deliberately leaves those flags false.
     env->DeleteLocalRef(instance);env->DeleteLocalRef(parent);env->DeleteLocalRef(probe);env->DeleteLocalRef(activity);
-    androdos_vm_retain_loaded_images();   // the JNI libraries stay (see the app's DestroyJavaVM)
     REQUIRE_PROBE(vm->DestroyJavaVM()==JNI_OK);stats->vm_destroyed=1;
     if(clear_resources)clear_resources();
     AndroDosShutdownFrameworkQueues();
@@ -348,14 +345,6 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
             return 0;
         }
     }
-    // ART's DestroyJavaVM closes every JNI library (~JavaVMExt), but Java
-    // daemon threads may still be inside one, blocked in a system call the
-    // app's close did not end (the resource fixture's network check in
-    // GetAddrInfoW, in libjavacore.so, run 49340140146): such a thread
-    // returned into an unloaded module and the process ended with an access
-    // violation. The libraries stay for the rest of the process, as on
-    // Android, where they live until the process is killed.
-    androdos_vm_retain_loaded_images();
     REQUIRE_APP(vm->DestroyJavaVM()==JNI_OK);stats->vm_destroyed=1;
     clear_resources();
     AndroDosShutdownFrameworkQueues();
