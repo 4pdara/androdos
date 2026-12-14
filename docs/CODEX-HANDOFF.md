@@ -1,5 +1,50 @@
 # AndroDos — handoff to Codex
 
+## M3 NDK apps: EGL/GLES for apps, libOpenSLES.so, libstdc++.so — 14 December 2026 (draft for merge)
+
+Branch `ccr-c55602af-jrd5ji-ndkapps` (from main at bdda4fb; main had not
+moved). Evidence: `docs/validation/windows-ndk-apps-2026-12-14.json`;
+results: `docs/APP-COMPATIBILITY.md` ("M3 NDK apps"); design:
+`art/windows/NDK-HOST.md` ("NDK apps").
+- **Result.** F-Droid apps passing every pass on both hosts: 24 of 50
+  (49278704350) → 30 of 50 (full gate with the matrix 49346088875 and
+  compiler 49346093836 at 1069b70, green on windows-2022 and windows-2025,
+  app-regression included). New: Material Files, Auxio, Transistor, Organic
+  Maps, Delta Chat, Shattered Pixel Dungeon, Unciv; lost: MuPDF viewer (no
+  x86_64 code, its GPU pass was already unstable). missing-ndk-library 8 → 0.
+- **App GL.** The original GL JNI (EGL14/15, EGLExt, GLES10–32, EGLImpl,
+  GLImpl; 1194 natives, `windows-app-gl-jni.patch`,
+  `art/framework/app-gl-inputs.lock.json`) over `app_gl.cpp`: every EGL/GLES
+  function of the original headers (1182) bound to ANGLE; libEGL.so and
+  libGLESv*.so for ELF libraries; window surfaces are pbuffers read back and
+  queued to the Surface's compositor queue; ANativeWindow functions. The
+  presenter composes SurfaceView layers (no read-back for GL games).
+- **libstdc++.so** (bionic's own, pinned 512eda76…) in original-libc mode;
+  **libOpenSLES.so** subset over the host AudioTrack (wilhelm headers and
+  IIDs; wilhelm itself not buildable here: reasons in NDK-HOST.md);
+  **libmediandk.so** loads empty.
+- **Also:** bionic threads that attach to the VM (TEB stack bounds),
+  fallocate, flock, statfs/fstatfs, xattrs, memfd_create, media_session and
+  location services, Process.getElapsedCpuTime, audio policy natives as
+  without the service, the presenter's stale slot pointers (Material Files),
+  the runtime's JNI libraries kept loaded after DestroyJavaVM (fixed the
+  owner-scripts auto-warm crash of 49322216182 on windows-2022).
+- **Regression list:** 26 apps (Auxio, Transistor, Shattered Pixel Dungeon,
+  Material Files added by the three-run rule).
+- **Runs.** 49292293851 (expected pin mismatch: libstdc++.so hash, pinned);
+  49295208378 (link: libGLESv1_CM *Bounds functions, added);
+  49300326055/49301181946 (host jar: a lambda's synthetic class, removed);
+  49305481314 (e7d2ecc) windows-2025 timing failures in the framework
+  device-lost suite and MediaPlayer CPU, not seen again; 49322216182
+  (3b6e6b0) windows-2022 owner-scripts auto-warm crash at process end (fixed
+  at 458d5cc); 49344282023 (458d5cc) green, 28 of 50; 49345502943 cancelled
+  for 1069b70; 49346088875 (1069b70) green, 30 of 50. Compiler green at each
+  head (49301186880, 49322222726, 49344287934, 49346093836).
+- **Next:** a native Looper (Aves/Flutter also needs timerfd), mknodat/mkfifo
+  (Element's Realm), sun.nio.ch pipes/Net/FileDispatcherImpl I/O (Mindustry,
+  WhatsApp), AudioSystem.listAudioPorts (Luanti), VLC's loader allocation,
+  OsmAnd's native fault, ':' in guest file names (Binary Eye).
+
 ## M3 app fixes: connectivity JNI, asset descriptors, libandroid, host services — 14 December 2026 (merged at ffb7c09, verified on both hosts)
 
 Branch `ccr-c55602af-jrd5ji-appfix` (from main at d3ce30f; main ab2422d

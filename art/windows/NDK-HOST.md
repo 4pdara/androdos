@@ -334,8 +334,9 @@ gaps" below); `getrandom` (RtlGenRandom). Everything else returns `-ENOSYS` and 
 logged with its number and name (`ANDRODOS_BIONIC_SYSCALL_UNIMPLEMENTED nr=...
 name=...`); an implemented call given an option it refuses answers as a kernel
 without it would and is logged (`ANDRODOS_BIONIC_SYSCALL_OPTION`). Of the 237
-numbers libc.so uses, 125 are handled (including those that refuse with
--EPERM by design), 112 return -ENOSYS (before the native gaps: 100 and 137).
+numbers libc.so uses, 141 are handled (including those that refuse with
+-EPERM by design), 96 return -ENOSYS (before the native gaps: 100 and 137;
+before the NDK apps round: 125 and 112).
 
 The table (generated from the dispatcher; "logged" means each call is
 reported on standard error with its number and name):
@@ -402,7 +403,7 @@ reported on standard error with its number and name):
 | 70 | msgrcv | -ENOSYS (logged) |  |
 | 71 | msgctl | -ENOSYS (logged) |  |
 | 72 | fcntl | implemented | F_DUPFD(_CLOEXEC), F_GETFD/SETFD, F_GETFL/SETFL, F_GETLK/SETLK/SETLKW and F_OFD_GETLK/SETLK/SETLKW (Linux semantics in process, mirrored to LockFileEx at 2^62 + offset), F_GETPIPE_SZ/SETPIPE_SZ |
-| 73 | flock | -ENOSYS (logged) |  |
+| 73 | flock | implemented | an open file description lock on the whole file (as F_OFD_SETLK/SETLKW); LOCK_NB answers EAGAIN |
 | 74 | fsync | implemented | FlushFileBuffers |
 | 75 | fdatasync | implemented | FlushFileBuffers |
 | 76 | truncate | implemented |  |
@@ -449,8 +450,8 @@ reported on standard error with its number and name):
 | 130 | rt_sigsuspend | -ENOSYS (logged) |  |
 | 131 | sigaltstack | implemented | used by SA_ONSTACK delivery; EPERM while on it |
 | 135 | personality | -ENOSYS (logged) |  |
-| 137 | statfs | -ENOSYS (logged) |  |
-| 138 | fstatfs | -ENOSYS (logged) |  |
+| 137 | statfs | implemented | the volume of the path (FileFsFullSizeInformation); f_type ext4 |
+| 138 | fstatfs | implemented | as statfs, for the descriptor's handle |
 | 140 | getpriority | implemented | nice 0 |
 | 141 | setpriority | implemented | -EACCES (logged) |
 | 142 | sched_setparam | implemented | priority 0 only |
@@ -484,18 +485,18 @@ reported on standard error with its number and name):
 | 179 | quotactl | -ENOSYS (logged) |  |
 | 186 | gettid | implemented | Windows thread id |
 | 187 | readahead | -ENOSYS (logged) |  |
-| 188 | setxattr | -ENOSYS (logged) |  |
-| 189 | lsetxattr | -ENOSYS (logged) |  |
-| 190 | fsetxattr | -ENOSYS (logged) |  |
-| 191 | getxattr | -ENOSYS (logged) |  |
-| 192 | lgetxattr | -ENOSYS (logged) |  |
-| 193 | fgetxattr | -ENOSYS (logged) |  |
-| 194 | listxattr | -ENOSYS (logged) |  |
-| 195 | llistxattr | -ENOSYS (logged) |  |
-| 196 | flistxattr | -ENOSYS (logged) |  |
-| 197 | removexattr | -ENOSYS (logged) |  |
-| 198 | lremovexattr | -ENOSYS (logged) |  |
-| 199 | fremovexattr | -ENOSYS (logged) |  |
+| 188 | setxattr | implemented | -EOPNOTSUPP: the guest file systems keep no extended attributes |
+| 189 | lsetxattr | implemented | -EOPNOTSUPP: the guest file systems keep no extended attributes |
+| 190 | fsetxattr | implemented | -EOPNOTSUPP: the guest file systems keep no extended attributes |
+| 191 | getxattr | implemented | -ENODATA (no attribute) |
+| 192 | lgetxattr | implemented | -ENODATA (no attribute) |
+| 193 | fgetxattr | implemented | -ENODATA (no attribute) |
+| 194 | listxattr | implemented | an empty list (0) |
+| 195 | llistxattr | implemented | an empty list (0) |
+| 196 | flistxattr | implemented | an empty list (0) |
+| 197 | removexattr | implemented | -EOPNOTSUPP: the guest file systems keep no extended attributes |
+| 198 | lremovexattr | implemented | -EOPNOTSUPP: the guest file systems keep no extended attributes |
+| 199 | fremovexattr | implemented | -EOPNOTSUPP: the guest file systems keep no extended attributes |
 | 202 | futex | implemented | WAIT(_BITSET), WAKE(_BITSET), private, absolute/relative, CLOCK_REALTIME; PI and requeue -ENOSYS (logged) |
 | 203 | sched_setaffinity | refused (-EPERM, logged) | -EPERM (logged) |
 | 204 | sched_getaffinity | implemented | active processors |
@@ -539,7 +540,7 @@ reported on standard error with its number and name):
 | 280 | utimensat | -ENOSYS (logged) |  |
 | 281 | epoll_pwait | implemented | level- and edge-triggered, one-shot, the temporary signal mask |
 | 283 | timerfd_create | -ENOSYS (logged) |  |
-| 285 | fallocate | -ENOSYS (logged) |  |
+| 285 | fallocate | implemented | mode 0 (extends the size) and FALLOC_FL_KEEP_SIZE (NTFS allocation); other modes -EOPNOTSUPP |
 | 286 | timerfd_settime | -ENOSYS (logged) |  |
 | 287 | timerfd_gettime | -ENOSYS (logged) |  |
 | 288 | accept4 | implemented | SOCK_NONBLOCK, SOCK_CLOEXEC |
@@ -711,7 +712,8 @@ decide. (Done with the native gaps: "Default C library" below.)
 - Sockets, readiness, record locks, signal delivery and ELF TLS: done for
   the original libc ("Native gaps" below), with what remains of each there.
 - System calls: `timerfd`, `signalfd`, `mremap`, POSIX timers, `inotify`,
-  xattrs, `statfs`, `utimensat`, `fork`/`exec`, `memfd_create`, `close_range`.
+  `utimensat`, `fork`/`exec`, `memfd_create`, `close_range` (xattrs,
+  `statfs`, `flock` and `fallocate`: "NDK apps" below).
 - System properties (`/dev/__properties__`) are absent (reads give empty
   values); no tzdata (UTC only); `dladdr` names are sonames; libraries never
   unload; thread exit of Java threads that used libc leaks their bionic TLS
@@ -1050,6 +1052,16 @@ x86_64 libraries: FlorisBoard none; Aves `AAssetManager_fromJava`,
 
 ## NDK apps: EGL and OpenGL ES, libOpenSLES.so, libstdc++.so (draft for merge)
 
+**Result** (Windows evidence): the matrix's apps missing a system library
+went from 8 to 0, and F-Droid apps passing every pass on both hosts from 24
+to 30 of 50 (full gate with the matrix 49346088875 and compiler 49346093836
+at 1069b70, green on windows-2022 and windows-2025, app-regression
+included; earlier runs 49305481314, 49322216182, 49344282023). Organic Maps
+(liborganicmaps.so: EGL, GLES and a native thread that attaches to the VM),
+Delta Chat, Shattered Pixel Dungeon and Unciv (libGDX over EGL10/GLES20 and
+libstdc++.so) pass every pass now. Per app: docs/APP-COMPATIBILITY.md ("M3
+NDK apps").
+
 Branch `ccr-c55602af-jrd5ji-ndkapps` (from main at bdda4fb). The M3 app
 matrix stopped eight apps on NDK system libraries the engine did not give and
 two on android.opengl's JNI (run 49278704350; docs/APP-COMPATIBILITY.md).
@@ -1201,6 +1213,24 @@ original-libc mode like libc.so. libGDX's libgdx.so imports nothing from it
   the volume of the file's handle (FileFsFullSizeInformation, f_type ext4);
   **getxattr** finds no attribute (ENODATA), **listxattr** an empty list,
   setxattr and removexattr EOPNOTSUPP: the guest file systems keep none.
+- **flock** (Delta Chat's database lock): an open file description lock on
+  the whole file, over the record locks' Windows byte-range locks.
+- **fallocate** (Realm's posix_fallocate, Element): mode 0 extends the file
+  to the range's end, FALLOC_FL_KEEP_SIZE reserves NTFS allocation; hole
+  punching and the other modes answer EOPNOTSUPP.
+- **Threads ELF code creates, attaching to the VM** (Organic Maps): such a
+  thread runs on the stack bionic mapped for it, and its TEB now gives
+  DeallocationStack as the mapping's bottom and StackLimit a few pages above
+  it, so ART's SetThreadStackGuarantee (32 KiB of exception headroom on
+  attach) places its guard pages inside the mapping instead of failing with
+  ERROR_INVALID_ADDRESS.
+- **The runtime's JNI libraries stay loaded after DestroyJavaVM**
+  (libjavacore.so, libopenjdk.so, libicu_jni.so): a daemon thread still in
+  one of their natives (the resource fixture's network check in
+  getaddrinfo) returned into unmapped code at process end.
+- **Audio policy natives**: AudioProductStrategy's list (Delta Chat) and
+  AudioPortEventHandler's callback (Luanti) answer as the original JNI does
+  without an audio policy service.
 - **media_session**: the host service keeps an app's own MediaSession and its
   controller (HostMediaSessionService.java).
 
