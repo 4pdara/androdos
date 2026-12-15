@@ -1,6 +1,6 @@
 # Windows x64 application compatibility
 
-## M3 round 6: app libraries the app still holds open, the report at a native exit (draft for merge)
+## M3 round 6: app libraries the app still holds open, the report at a native exit (merged at ece3cce)
 
 Added 15 December 2026 (branch `ccr-c55602af-jrd5ji-apps6`, from main at
 8b4fab6). Same matrix, smoke scenario and checks. Design:

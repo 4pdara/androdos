@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "date": "2026-12-15",
-  "status": "draft for merge",
+  "status": "merged at ece3cce",
   "purpose": "M3 round 6: WhatsApp's SoLoader libraries (error 32), Luanti's report at a native exit, Aves investigated",
   "branch": "ccr-c55602af-jrd5ji-apps6",
   "base": "8b4fab6",

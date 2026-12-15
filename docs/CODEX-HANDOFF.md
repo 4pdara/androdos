@@ -1,6 +1,6 @@
 # AndroDos — handoff to Codex
 
-## M3 round 6: libraries the app holds open, the report at a native exit — 15 December 2026 (draft for merge)
+## M3 round 6: libraries the app holds open, the report at a native exit — 15 December 2026 (merged at ece3cce)
 
 Branch `ccr-c55602af-jrd5ji-apps6` (from main at 8b4fab6). Evidence:
 `docs/validation/windows-apps-round6-2026-12-15.json`; details:
