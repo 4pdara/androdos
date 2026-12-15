@@ -2,6 +2,8 @@
 
 ## Stabilisation: whole log lines, the shared-frame pool, WebView in the installed engine, software windows — 15 December 2026 (merged at a63375c, with main 1e94c4a)
 
+Merged-head check: gate with the matrix 49631901189 at cac4dd8 (this branch plus main 1e94c4a, the host settings fix) is green on windows-2022 and windows-2025, every report passed:true, no c0000374: 41 of 50 apps pass everywhere, WhatsApp included.
+
 Branch `ccr-c55602af-jrd5ji-stab1` (from main at 1b92eaf). Evidence:
 `docs/validation/windows-stabilisation-2026-12-15.json`; details:
 docs/APP-COMPATIBILITY.md (stabilisation), docs/INSTALLER.md ("WebView").
