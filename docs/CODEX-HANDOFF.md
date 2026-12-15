@@ -1,5 +1,23 @@
 # AndroDos — handoff to Codex
 
+## M3 round 5: native properties, FUTEX_WAKE_OP, AAsset_openFileDescriptor, screen_brightness — 15 December 2026 (draft for merge)
+
+Branch `ccr-c55602af-jrd5ji-apps5` (from main at 7eb7726). Evidence:
+`docs/validation/windows-apps-round5-2026-12-15.json`; details:
+docs/APP-COMPATIBILITY.md (round 5), art/windows/NDK-HOST.md ("M3 round 5").
+- **Result.** 36 of 50 (34 before, 49421392555). Gate with the matrix
+  49470339307 and compiler 49470341943 at 09a2ab2: gate, regression and matrix
+  jobs green on both hosts, reports passed:true, MediaPlayer passed, no
+  0xC0000374; the installer job failed on windows-2025 (runner-image packages
+  in its snapshot). Earlier: 49457860552 / 49457863024 at c1bf431.
+- **Fixes.** `/dev/__properties__` for native code (bionic_runtime.cpp,
+  system_properties.hpp shared with framework_services.cpp); FUTEX_WAKE_OP;
+  AAsset_openFileDescriptor(64) (app_native.cpp, ndk_assets.*);
+  screen_brightness (HostSettingsProvider.java). Regression list: 32 apps.
+- **Next.** WhatsApp: SoLoader-unpacked libraries fail in the loader ("load PE
+  module", error 32). Luanti: write the child report at a native exit_group.
+  Aves: Flutter's Skia GL context. OsmAnd: GPU composition of app GL surfaces.
+
 ## M6 installer: per-user Windows x64 installer, signed per run, upgrade/rollback/uninstall — 15 December 2026 (merged at e67e3d8)
 
 Branch `ccr-c55602af-jrd5ji-installer` (from main at f4ccddd). Evidence:

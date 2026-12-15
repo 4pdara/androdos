@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "date": "2026-12-15",
+  "status": "draft for merge",
+  "purpose": "M3 round 5: WhatsApp, Aves, OsmAnd, Luanti and the regression list in the M3 app matrix",
+  "branch": "ccr-c55602af-jrd5ji-apps5",
+  "base": "7eb7726",
+  "evidence_head": "09a2ab2",
+  "final_run": {
+    "gate": 49470339307,
+    "compiler": 49470341943,
+    "hosts": {
+      "windows-2022": "success",
+      "windows-2025": "every gate, app-regression and app-matrix job success; installer job failure"
+    },
+    "installer_windows_2025": "Install wrote elsewhere: the runner image provisioned Microsoft.SecHealthUI and Microsoft.VCLibs.140.00 packages and AppContainer profiles during the snapshot (an environment change like the M6 Firefox entries; this branch does not touch the installer)",
+    "reports_passed": {
+      "windows-2022": "all passed:true",
+      "windows-2025": "all passed:true"
+    },
+    "media_player": "passed on both hosts (non-blocking step)",
+    "heap_corruption_0xC0000374": "none in any job log"
+  },
+  "runs": [
+    {
+      "run": 49457860552,
+      "compiler": 49457863024,
+      "head": "c1bf431",
+      "result": "35 of 50; app-regression windows-2022 failed: Material Files GPU pass, 2 of 62 frames fell back to readback (no free shared-frame slot, hwui_egl.cpp); KeePassDX lost the windows-2025 GPU pass the same way"
+    },
+    {
+      "run": 49470339307,
+      "compiler": 49470341943,
+      "head": "09a2ab2",
+      "result": "36 of 50; gate and regression green on both hosts; installer windows-2025 failed (runner image)"
+    }
+  ],
+  "before": {
+    "run": 49421392555,
+    "passed_everywhere": 34
+  },
+  "after": {
+    "run": 49470339307,
+    "passed_everywhere": 36
+  },
+  "regained": {
+    "com.shatteredpixel.shatteredpixeldungeon": "lost one pass in 49421392555 to a missing report line",
+    "dev.patrickgold.florisboard": "same"
+  },
+  "fixes": {
+    "native_system_properties": "art/windows/java/bionic_runtime.cpp, art/windows/java/system_properties.hpp, art/windows/java/framework_services.cpp",
+    "futex_wake_op": "art/windows/java/bionic_runtime.cpp",
+    "aasset_open_file_descriptor": "art/windows/java/app_native.cpp, art/framework/windows/ndk_assets.cpp, art/framework/windows/ndk_assets.h",
+    "screen_brightness": "art/framework/host/java/com/androdos/host/HostSettingsProvider.java"
+  },
+  "regression_list": {
+    "count": 32,
+    "added": [
+      "org.videolan.vlc",
+      "de.baumann.browser",
+      "com.stoutner.privacybrowser.standard",
+      "im.vector.app",
+      "org.connectbot",
+      "de.markusfisch.android.binaryeye"
+    ],
+    "runs": [
+      49393741511,
+      49421392555,
+      49457860552
+    ],
+    "passed_again_in": 49470339307
+  },
+  "not_done": {
+    "com.whatsapp": "past libfbbuild (properties) and libsuperpack (AAsset_openFileDescriptor); shows Main, EULA, then CorruptInstallationActivity: SoLoader's System.load of the libraries it unpacks into the app's data (libqpl.so, libwhatsappmerged.so) fails with 'Windows ART loader: load PE module (error 32)', a sharing violation in the engine's loader; nothing of Google services is involved yet",
+    "deckers.thibault.aves.libre": "past screen_brightness; Flutter's GPU surface fails ('Failed to set up Skia Gr context') over the app GL layer (809 of 1182 GL functions), so no window",
+    "net.osmand.plus": "ends after its window closes now (FUTEX_WAKE_OP) and passes the CPU pass on both hosts; the GPU pass composes its GL surface by readback",
+    "net.minetest.minetest": "a real engine issue, not renderer threads: Luanti ends its process itself (exit_group(0) after 'Shutting down') before the engine writes its child report (sandbox.cpp: 'Read child report: Windows error 0'), so every proof check fails and the CPU path's first one names renderer threads; the check stays as is",
+    "io.anuke.mindustry": "unchanged (offline server fetch)"
+  }
+}

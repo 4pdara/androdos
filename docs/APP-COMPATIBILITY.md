@@ -1,5 +1,80 @@
 # Windows x64 application compatibility
 
+## M3 round 5: native system properties, FUTEX_WAKE_OP, AAsset_openFileDescriptor, screen_brightness (draft for merge)
+
+Added 15 December 2026 (branch `ccr-c55602af-jrd5ji-apps5`, from main at
+7eb7726). Same matrix, smoke scenario and checks as below. Design:
+art/windows/NDK-HOST.md ("M3 round 5"). Evidence:
+docs/validation/windows-apps-round5-2026-12-15.json.
+
+### Results
+
+**F-Droid apps that pass every pass (CPU and GPU WARP) on both hosts: 34 of
+50 before (run 49421392555), 36 of 50 after (full gate with the matrix
+49470339307 and compiler 49470341943 at 09a2ab2).** Every gate,
+app-regression and app-matrix job is green on windows-2022 and windows-2025;
+every report passed:true, MediaPlayer included; no 0xC0000374. The run's
+installer job failed on windows-2025 only: the runner image provisioned
+Microsoft.SecHealthUI and VCLibs packages (and their AppContainer profiles)
+while the installer test compared its snapshots (this branch does not touch
+the installer). The two regained apps (Shattered Pixel Dungeon, FlorisBoard)
+had lost one pass to a missing report line in 49421392555. Along the way:
+49457860552 at c1bf431 (35 of 50; KeePassDX's windows-2025 GPU pass and the
+windows-2022 regression shard's Material Files GPU pass each had frames fall
+back to readback for want of a free shared-frame slot, hwui_egl.cpp).
+
+| App | Run 49421392555 | Run 49470339307 | First failure now |
+|---|---|---|---|
+| FlorisBoard | guest-environment (partial) | pass |  |
+| Shattered Pixel Dungeon | timeout (partial) | pass |  |
+| WhatsApp (official APK, CI comparison only) | timeout | crash-java | its CorruptInstallationActivity (SoLoader could not load the libraries it unpacked; below) |
+| Aves Libre | crash-java | timeout | Flutter: Failed to set up Skia Gr context |
+| OsmAnd~ | timeout | gpu-path (CPU passes on both hosts) | the GPU pass composes its GL surface by readback |
+| Luanti | gpu-path | gpu-path | no child report (the app's own exit_group); below |
+
+The other 44 apps are as in round 4.
+
+### Fixes, by apps they were for
+
+1. **Native system properties** (WhatsApp's libfbbuild aborted on an empty
+   `ro.build.version.sdk`): `/dev/__properties__` is the original libc's
+   property area, built as `prop_area::add` builds it, from the table the
+   Java side reads (bionic_runtime.cpp, system_properties.hpp,
+   framework_services.cpp).
+2. **AAsset_openFileDescriptor(64)** (WhatsApp's libsuperpack): the original
+   function's range; the descriptor is the app's APK by its guest name
+   (app_native.cpp, ndk_assets.cpp, ndk_assets.h).
+3. **FUTEX_WAKE_OP** (OsmAnd's core, Qt's QSemaphore): OsmAnd now ends after
+   its window closes (bionic_runtime.cpp).
+4. **Settings.System screen_brightness** (102) and screen_brightness_mode (0),
+   AOSP SettingsProvider's defaults (Aves: HostSettingsProvider.java).
+
+### Regression list
+
+32 apps: VLC, FOSS Browser, Privacy Browser, Element, ConnectBot and Binary
+Eye joined by the three-run rule (49393741511, 49421392555, 49457860552) and
+passed the regression shards of 49470339307.
+
+### What remains, and why
+
+- **WhatsApp:** shows com.whatsapp.Main, the EULA, then
+  CorruptInstallationActivity (the smoke click hits its uninstall button:
+  ACTION_DELETE has no activity). Cause: SoLoader's System.load of
+  libqpl.so and libwhatsappmerged.so, which it unpacks into the app's data,
+  fails with "Windows ART loader: load PE module (error 32)", a sharing
+  violation in the engine's loader. An engine fix; nothing of Google
+  services is involved so far.
+- **Aves:** past screen_brightness; Flutter's Skia cannot make its GL
+  context over the app GL layer (809 of 1182 GL functions resolved).
+- **Luanti:** a real engine issue, not renderer threads. Luanti ends its
+  process itself (exit_group(0) after "Shutting down"), before the engine
+  writes its child report ("Read child report: Windows error 0"), so every
+  proof check fails; on the CPU path the first one is the renderer-thread
+  check. The fix is a report at a native exit_group; the check is unchanged.
+- **OsmAnd:** CPU passes; the GPU pass reads its GL surface back to compose it.
+- **Unchanged:** Mindustry, the camera (Open Camera), crash-java in the
+  apps' own code, Fossify Launcher, Termux, abi-arm-only.
+
 ## M3 round 4: NIO channels, FIFOs, a native Looper, ':' in guest names, libvulkan, WebView glue (merged at f78fc61)
 
 Added 15 December 2026 (branch `ccr-c55602af-jrd5ji-apps4`, from main at
