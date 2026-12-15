@@ -773,15 +773,18 @@ public final class HostActivityLauncher {
      * The app's native code ended the process (exit_group with this status),
      * as an Android app may once its activity is being destroyed (SDL apps
      * call exit() at the end of their main, while onDestroy waits for them).
-     * It ran and was closed if it exited with 0 while its finishing activity
-     * was being destroyed or was destroyed, and nothing failed. LOCK is
-     * never held while a lifecycle transaction runs (advance posts them).
+     * It ran and was closed if it exited with 0 after the user closed its
+     * task (HostTask.closeAll: the activities are finishing) or the task
+     * ended, and nothing failed. Neither lock is held while a lifecycle
+     * transaction runs (both post them).
      */
     public static boolean ranAndClosedAtExit(int status) {
         synchronized (LOCK) {
-            return status == 0 && interactive && failure == null
-                    && ("destroying".equals(state) || "destroyed".equals(state));
+            if (status != 0 || !interactive || failure != null) {
+                return false;
+            }
         }
+        return HostTask.closedOrEnded();
     }
 
     /** Selects the restore check (A3, second run) instead of the input checks. */

@@ -213,6 +213,13 @@ final class HostTask {
         post();
     }
 
+    /** The user closed the task (closeAll), or its last activity was destroyed. */
+    static boolean closedOrEnded() {
+        synchronized (LOCK) {
+            return closing || ended;
+        }
+    }
+
     static int taskFor(IBinder token, boolean onlyRoot) {
         synchronized (LOCK) {
             Record r = find(token);
