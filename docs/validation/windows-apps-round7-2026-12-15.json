@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "date": "2026-12-15",
+  "status": "draft for merge",
+  "purpose": "M3 round 7: the GPU passes (Luanti and OsmAnd SurfaceView composition, Aves GL extensions, WhatsApp's software frame investigated)",
+  "branch": "ccr-c55602af-jrd5ji-apps7",
+  "base": "d366bde",
+  "evidence_head": "a2af960",
+  "final_run": {
+    "gate": 49532401665,
+    "compiler": null,
+    "compiler_note": "not dispatched: the ART compiler is unchanged",
+    "hosts": {
+      "windows-2022": "success (build, gate, app-matrix, app-regression, installer)",
+      "windows-2025": "success (build, gate, app-matrix, app-regression, installer)"
+    },
+    "reports_passed": {
+      "windows-2022": "all passed:true",
+      "windows-2025": "all passed:true"
+    },
+    "media_player": "windows-2022: passed; windows-2025: passed (non-blocking step)",
+    "heap_corruption_0xC0000374": "none in any job log or artifact"
+  },
+  "runs": [
+    {
+      "run": 49532401665,
+      "head": "a2af960",
+      "result": "38 of 50; every job green on both hosts, no re-runs"
+    }
+  ],
+  "before": {
+    "run": 49505398756,
+    "passed_everywhere": 36
+  },
+  "after": {
+    "run": 49532401665,
+    "passed_everywhere": 38,
+    "new": ["deckers.thibault.aves.libre", "net.minetest.minetest", "net.osmand.plus"],
+    "lost": ["dev.patrickgold.florisboard"]
+  },
+  "progress": {
+    "deckers.thibault.aves.libre": "passes everywhere (was timeout: Flutter 'Failed to set up Skia Gr context'); ANDRODOS_APP_GL_EXTENSIONS=offered 85 hidden 31",
+    "net.osmand.plus": "passes everywhere (GPU pass was reads=compose:19; now shared=23 compose:0)",
+    "net.minetest.minetest": "passes everywhere (GPU pass was reads=compose:1)"
+  },
+  "fixes": {
+    "presenter_composes_window_layers": "art/windows/java/framework_surface.cpp, art/windows/java/framework_gpu.h, art/framework/windows/gpu_present.cpp",
+    "gl_extensions_offered_to_apps": "scripts/app-gl-names.py, art/framework/windows/app_gl.cpp"
+  },
+  "not_done": {
+    "com.whatsapp": "GPU pass: com.whatsapp.Main declares android:hardwareAccelerated=\"false\" (official APK 2.26.49.81), so its first window is drawn in software as on Android; the engine follows the manifest and the check is unchanged; owner's decision",
+    "dev.patrickgold.florisboard": "windows-2022 CPU pass: ANDRODOS_APP_ENV printed inside a native log line from another thread (check found 0 lines); other passes pass; passed everywhere in 49505398756",
+    "io.anuke.mindustry": "unchanged (offline server fetch)"
+  }
+}

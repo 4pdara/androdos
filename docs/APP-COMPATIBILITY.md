@@ -1,5 +1,68 @@
 # Windows x64 application compatibility
 
+## M3 round 7: the GPU passes (draft for merge)
+
+Added 15 December 2026 (branch `ccr-c55602af-jrd5ji-apps7`, from main at
+d366bde). Same matrix, smoke scenario and checks (unchanged: no GPU-pass
+check, readback or software frame count was loosened). Evidence:
+docs/validation/windows-apps-round7-2026-12-15.json.
+
+### Results
+
+**F-Droid apps that pass every pass on both hosts: 36 of 50 before (run
+49505398756), 38 of 50 after (full gate with the matrix 49532401665 at
+a2af960).** Every job of 49532401665 is green on windows-2022 and
+windows-2025 (gate, app-matrix, app-regression, installer); reports
+passed:true on both hosts, MediaPlayer included; no 0xC0000374 in any log.
+Aves, Luanti and OsmAnd now pass every pass on both hosts (+3). FlorisBoard
+(-1) failed only its windows-2022 CPU pass, on a check of the log, not of
+the app: its one ANDRODOS_APP_ENV line was printed in the middle of a native
+log line written by another thread ("expected one ANDRODOS_APP_ENV line, got
+0"); its three other passes pass, and it passed everywhere in 49505398756.
+
+| App | Run 49505398756 | Run 49532401665 |
+|---|---|---|
+| Aves Libre | timeout (Flutter: Failed to set up Skia Gr context) | passes everywhere (85 GL extensions offered, 31 hidden) |
+| Luanti | GPU pass: reads=compose:1 | passes everywhere |
+| OsmAnd~ | GPU pass: reads=compose:19 | passes everywhere (shared=23, compose:0) |
+| WhatsApp (CI comparison only) | GPU pass: 1 software frame, 11398 HWUI frames | unchanged (1 software frame, 11396 HWUI frames): see below |
+
+### Fixes
+
+1. **Window layers composed on the presenter** (Luanti, OsmAnd): a window
+   with layers of its own (a SurfaceView's GL frames) was composed by the
+   presenter only when each layer was unscaled, unclipped, opaque and every
+   colour layer was covered (presenter_composable); otherwise the window was
+   composed on the CPU and HWUI's shared frame read back. The presenter now
+   draws those layers as paint_layer does (scaled with nearest sampling,
+   clipped, with layer alpha, colour layers, over black when they are below
+   the window), so the CPU path is left only after a device loss
+   (art/windows/java/framework_surface.cpp, art/windows/java/framework_gpu.h,
+   art/framework/windows/gpu_present.cpp).
+2. **GL extensions apps see** (Aves): scripts/app-gl-names.py also reads each
+   extension block of the original GLES/glext.h and GLES2/gl2ext.h and its
+   functions; the app GL layer answers glGetString(GL_EXTENSIONS),
+   glGetStringi and GL_NUM_EXTENSIONS with only the extensions whose
+   functions the table has, as a driver advertises what eglGetProcAddress
+   answers. ANGLE's and Chromium's own extensions (no slot in the table) are
+   no longer advertised, and Flutter's Skia accepts the interface
+   (art/framework/windows/app_gl.cpp).
+
+### What remains, and why
+
+- **WhatsApp:** com.whatsapp.Main declares `android:hardwareAccelerated="false"`
+  in its manifest (checked in the official APK 2.26.49.81), so ViewRootImpl
+  draws its one-colour trampoline window in software (Surface.lockCanvas), as
+  Android does; the EULA after it is drawn by HWUI. The engine follows the
+  app's manifest; forcing HWUI would not be Android's behaviour, and the
+  GPU-pass check ("every frame by HWUI") is not changed here. A decision for
+  the owner: keep WhatsApp's GPU pass failing, or define the check for
+  windows whose activity asks for software drawing.
+- **FlorisBoard:** the log interleaving above (native log lines and Java's
+  System.err are not written as whole lines together); not investigated
+  further.
+- The others as in round 6 (Mindustry, the camera, launchers, arm-only apps).
+
 ## M3 round 6: app libraries the app still holds open, the report at a native exit (merged at ece3cce)
 
 Added 15 December 2026 (branch `ccr-c55602af-jrd5ji-apps6`, from main at

@@ -1,5 +1,24 @@
 # AndroDos — handoff to Codex
 
+## M3 round 7: the GPU passes — 15 December 2026 (draft for merge)
+
+Branch `ccr-c55602af-jrd5ji-apps7` (from main at d366bde). Evidence:
+`docs/validation/windows-apps-round7-2026-12-15.json`; details:
+docs/APP-COMPATIBILITY.md (round 7).
+- **Result.** 38 of 50 (36 before, 49505398756). Full gate with the matrix
+  49532401665 at a2af960: every job green on windows-2022 and windows-2025,
+  reports passed:true, MediaPlayer passed, no 0xC0000374. Aves, Luanti,
+  OsmAnd pass everywhere; FlorisBoard's windows-2022 CPU pass failed on an
+  interleaved log line (ANDRODOS_APP_ENV inside a native log line).
+- **Fixes.** The presenter composes a window's own layers scaled, clipped,
+  translucent and colour (presenter_composable removed: framework_surface.cpp,
+  framework_gpu.h, gpu_present.cpp); apps see only the GL extensions whose
+  functions the app GL table has (app-gl-names.py, app_gl.cpp).
+- **Next.** WhatsApp: com.whatsapp.Main declares hardwareAccelerated="false",
+  so its one software frame is Android's behaviour; the owner decides on the
+  check. FlorisBoard: write native log lines and System.err lines whole.
+  No compiler run: the ART compiler is unchanged.
+
 ## M3 round 6: libraries the app holds open, the report at a native exit — 15 December 2026 (merged at ece3cce)
 
 Branch `ccr-c55602af-jrd5ji-apps6` (from main at 8b4fab6). Evidence:
