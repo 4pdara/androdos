@@ -56,6 +56,10 @@ import java.util.List;
  * lifecycle method directly.
  */
 public final class HostActivityLauncher {
+    static {
+        // Report and marker lines reach standard error whole (HostLineOutput).
+        HostLineOutput.install();
+    }
     private static final long TIMEOUT_MS = 60_000;
     private static final Object LOCK = new Object();
     private static volatile ApplicationInfo application;

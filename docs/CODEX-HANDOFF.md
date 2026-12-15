@@ -1,5 +1,35 @@
 # AndroDos — handoff to Codex
 
+## Stabilisation: whole log lines, the shared-frame pool, WebView in the installed engine, software windows — 15 December 2026 (merged at a63375c, with main 1e94c4a)
+
+Branch `ccr-c55602af-jrd5ji-stab1` (from main at 1b92eaf). Evidence:
+`docs/validation/windows-stabilisation-2026-12-15.json`; details:
+docs/APP-COMPATIBILITY.md (stabilisation), docs/INSTALLER.md ("WebView").
+- **Result.** Full gate with the app matrix 49602031647 at 14487bb green on
+  windows-2022 and windows-2025 (windows-2022 re-run once: lost runner),
+  installer job included; every report.json passed:true (MediaPlayer passed),
+  no 0xC0000374. 40 of 50 apps pass everywhere (38 before): KeePassDX,
+  FlorisBoard and WhatsApp on both hosts; MuPDF's windows-2025 GPU pass still
+  fails (2 colours, as in round 7). Earlier gate 49577351717 (6eb373c).
+- **Owner decision, 15 December 2026.** A window that asked for software
+  drawing itself (its attributes lack FLAG_HARDWARE_ACCELERATED: its
+  ActivityInfo as PackageParser resolved it, or the window) is listed in the
+  GPU pass's report, not counted; every other window still needs HWUI only,
+  readbacks never exempt (HostWindowSession, framework_surface.cpp,
+  framework-windows-tests.py; negative cases in app-matrix-tests.py).
+  WhatsApp: `com.whatsapp.Main`, activity-info, 1 software frame.
+- **Fixes.** Whole lines on stderr (HostLineOutput; os_bootstrap.cpp,
+  bionic_runtime.cpp, framework_surface.cpp hold the CRT stderr lock);
+  the shared-frame pool waits up to 1 s for a slot (hwui_egl.cpp; pool size
+  and allowed readbacks unchanged); the WebView provider ships as an AndroDos
+  package with its pinned SHA-256, staged by the engine (sandbox.cpp,
+  framework-windows-tests.py), shipped and tested by the installer
+  (installer-build.py, installer-windows-tests.py).
+- **Next.** MuPDF's windows-2025 GPU pass; WebView2 itself in the installer
+  test only where the image's runtime meets the minimum (windows-2025);
+  M6's owner certificate, interactive uninstall question, standard-user run.
+  No compiler run: the ART compiler is unchanged.
+
 ## M4 preparation: delivering the Google packages — 15 December 2026
 
 Nothing Google-made is in the repository or used yet. Prepared so the work can

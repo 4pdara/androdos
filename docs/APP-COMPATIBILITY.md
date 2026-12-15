@@ -1,5 +1,73 @@
 # Windows x64 application compatibility
 
+## Stabilisation: whole log lines, the shared-frame pool, software windows (merged at a63375c)
+
+Branch `ccr-c55602af-jrd5ji-stab1` (from main at 1b92eaf). Evidence:
+`docs/validation/windows-stabilisation-2026-12-15.json`. Gates 49577351717
+(at 6eb373c, before the owner decision) and 49602031647 (final, at 14487bb; windows-2022 re-run once after a lost runner): green on windows-2022 and windows-2025.
+
+### Owner decision, 15 December 2026: windows that ask for software drawing
+
+The GPU pass (`scripts/app-windows-run.py`, `require_hwui_frames(...,
+software_windows=True)` in `scripts/framework-windows-tests.py`) counts frames
+drawn in software and fails on any. A window is now exempt from that count
+only if it asked for software drawing itself, as the original framework
+resolved it, never by an app list:
+
+- the host reports each window as it is added (`HostWindowSession`,
+  `ANDRODOS_WINDOW_RENDERING layer=<title> component=<activity>
+  hardware_accelerated=<0|1> activity_hardware_accelerated=<0|1|->
+  software_requested_by=<activity-info|window-attributes|->`): the window's
+  attributes' `FLAG_HARDWARE_ACCELERATED` (set by `Activity.attach` from the
+  `ActivityInfo` the original `PackageParser` resolved, or by the app), and
+  for an activity's window that `ActivityInfo`'s flag;
+- the surface counts software frames by layer (`framework_surface.cpp`,
+  `ANDRODOS_SOFTWARE_WINDOW_FRAMES layer=<title> frames=<n>`, each line one
+  write under the stderr lock);
+- a layer's software frames are exempt only if every window of that layer
+  had `hardware_accelerated=0` with a reason; any other software frame fails
+  the pass, every other window still needs HWUI frames only, and readbacks
+  (`require_shared_frames`) are never exempt;
+- the run's report lists the exempt windows (`gpu.software_windows`: layer,
+  component, reason, software frames; also `software_windows` in the matrix
+  pass);
+- negative test without a dispatch: `scripts/app-matrix-tests.py`
+  (`check_software_windows`, run in the app matrix workflow): the
+  GPU-accelerated fixture fails on one software frame, one readback, or a
+  software frame no window reported; an exempt window does not excuse
+  another window's software frame or a readback.
+
+WhatsApp: `com.whatsapp.Main` declares `android:hardwareAccelerated="false"`
+(one software frame, as on Android). Final gate 49602031647: WhatsApp passes its GPU pass on both hosts; its report lists `com.whatsapp/com.whatsapp.Main`, reason `activity-info`, 1 software frame (on each host).
+
+### Fixes
+
+- **Whole log lines** (FlorisBoard's windows-2022 CPU pass, 49532401665: its
+  `ANDRODOS_APP_ENV` line inside ART's `ThreadCpuNanoTime() unimplemented`
+  warning). The C runtime writes an unbuffered, redirected stderr in pieces
+  (character by character), holding its stream lock for the whole call, and
+  libcore's `System.err` writes in 128-byte chunks. Now the app process's
+  `System.out`/`System.err` write each complete line once (`HostLineOutput`,
+  installed by `HostActivityLauncher`), and the engine's standard-stream write
+  (`os_bootstrap.cpp`), the bionic log line (`bionic_runtime.cpp`) and the
+  frame report lines (`framework_surface.cpp`) hold that same CRT stderr lock,
+  so no line lands inside another. The harness check is unchanged.
+- **Shared-frame pool** (KeePassDX's windows-2025 GPU pass, 49553061531: 2 of
+  8820 swaps read back; Material Files earlier: "no shared-frame slot was
+  free"). The presenter's queue holds a reference to every queued present
+  and nothing throttled HWUI, so a burst could hold all eight slots for a
+  moment. `take_slot` (`hwui_egl.cpp`) now waits for a slot to be given back,
+  up to 1 s, as BufferQueue's `dequeueBuffer` waits for a buffer; only past
+  that is the frame read back (and fails the pass, as before). Pool size and
+  the allowed readbacks (none) are unchanged.
+
+### Results
+
+Gate 49577351717 (6eb373c): 39 of 50 apps pass everywhere (38 before);
+KeePassDX and FlorisBoard passed every pass on both hosts. Partial: MuPDF
+(windows-2025 GPU pass, 2 colours, as in round 7) and WhatsApp (its one
+software frame, before the decision). Final gate 49602031647: 40 of 50 pass everywhere (WhatsApp now too); partial: MuPDF only (its windows-2025 GPU pass, 2 colours, unchanged since round 7). Every report.json passed:true (MediaPlayer included), no 0xC0000374.
+
 ## M3 round 7: the GPU passes (merged at da09d37)
 
 Added 15 December 2026 (branch `ccr-c55602af-jrd5ji-apps7`, from main at

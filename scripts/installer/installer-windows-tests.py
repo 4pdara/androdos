@@ -23,6 +23,14 @@ silent), on windows-2022 and windows-2025. Writes report.json with passed.
    Start menu folder are gone; the data folder (with the marker) and the app's
    AppContainer profile are all that is left.
 7. Install the candidate again over the kept data: the fixture runs on it.
+   Then the signed WebView fixture APK runs through the installed engine: the
+   engine stages the WebView provider from the installed AndroDos package
+   (AndroDosWebView.adpkg, its pinned SHA-256 checked), the original
+   WebViewFactory creates the provider (its v2 signing certificate collected
+   by PackageParser), WebView2 runs in the app's AppContainer (the job widened
+   for it; where the image's WebView2 runtime is below the engine's minimum,
+   windows-2022, WebView2 is not started and the job stays at one process),
+   and the app closes cleanly with run-app's isolation checks.
 8. Uninstall deleting data (/DELETEDATA): nothing is left: every location
    compared with the snapshot taken before step 2 (%LOCALAPPDATA%,
    %LOCALAPPDATA%\\Programs, %LOCALAPPDATA%\\Packages, %APPDATA%, the Start menu,
@@ -37,6 +45,7 @@ APP_ID='{6153C2DA-76DB-4B7D-B624-629A6AA2D247}_is1'
 UNINSTALL=r'Software\Microsoft\Windows\CurrentVersion\Uninstall'
 MAPPINGS=r'Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppContainer\Mappings'
 PACKAGE='com.androdos.resourcefixture'
+WEBVIEW_PACKAGE='com.androdos.webviewfixture'
 # Files the installed run script writes next to itself (removed by uninstall).
 # Also unins000.msg, the uninstaller's messages, which Setup writes beside it (run 49440818756).
 RUN_OUTPUT=re.compile(r'^(owner-apk-(report\.json|[\w.]+\.(stdout|stderr)\.log)|unins000\.msg)$')
@@ -113,6 +122,7 @@ def known_folders(left):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--installer',required=True,help='installer-build.py output');p.add_argument('--fixture',required=True,help='The signed resource fixture APK')
+    p.add_argument('--webview-fixture',required=True,help='The signed WebView fixture APK')
     p.add_argument('--output',required=True)
     a=p.parse_args();require(platform.system()=='Windows','Windows required')
     src=Path(a.installer).resolve();out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
@@ -121,6 +131,8 @@ def main():
     for inst in (previous,candidate):
         setup=src/inst['file'];require(setup.is_file() and sha(setup)==inst['sha256'],'Changed setup: '+inst['file'])
     apk=Path(a.fixture).resolve();require(sha(apk)==release['fixture_apk_sha256'],'Changed fixture APK')
+    wapk=Path(a.webview_fixture).resolve();require(sha(wapk)==release['webview_fixture_apk_sha256'],'Changed WebView fixture APK')
+    provider=release['webview_provider']
     cer=src/release['signer']['certificate'];require(sha(cer)==release['signer']['certificate_sha256'],'Changed certificate')
     la=Path(os.environ['LOCALAPPDATA']);program=la/'Programs'/'AndroDos Engine';data=la/'AndroDos Engine';apps=data/'Apps'
     app_data=apps/PACKAGE/'first'/'user'/'0'/PACKAGE
@@ -182,6 +194,44 @@ def main():
                 '%s: isolation checks failed: %r'%(name,summary))
         require(proof.get('data_existing') is (not first) and proof.get('profile_created') is first,'%s: data state %r'%(name,summary))
         return summary
+    def webview_fixture(name):
+        # The installed provider package is the build's (install manifest).
+        row=[f for f in candidate['files'] if f['file']=='runtime/system/app/AndroDosWebView/AndroDosWebView.adpkg']
+        require(len(row)==1 and sha(program/row[0]['file'])==row[0]['sha256'] and not row[0]['signed'],'%s: the installed WebView provider package %r'%(name,row))
+        require(not [f for f in program.rglob('*') if f.suffix.lower()=='.apk'],'%s: an APK is installed'%name)
+        r=ci.powershell(program/'owner-run-apk.ps1',['-Apk',str(wapk),'-AutoClose','30','-DataRoot',str(apps)],900)
+        rep=program/'owner-apk-report.json'
+        require(r['exit']==0 and rep.is_file(),'%s: owner-run-apk.ps1 failed: %r'%(name,r))
+        x=ci.read_json(rep);shutil.copyfile(rep,out/(name+'-owner-apk-report.json'))
+        engine=json.loads((program/('owner-apk-%s.stdout.log'%WEBVIEW_PACKAGE)).read_text(encoding='utf-8-sig'))
+        stderr=program/('owner-apk-%s.stderr.log'%WEBVIEW_PACKAGE);shutil.copyfile(stderr,out/(name+'.stderr.log'))
+        lines=read_log(stderr).splitlines()
+        proof=x.get('proof') or {};w=engine.get('webview') or proof.get('webview') or {}
+        staged=[l for l in lines if l.startswith('ANDRODOS_WEBVIEW_PROVIDER_PACKAGE staged ')]
+        read=[l for l in lines if l.startswith('ANDRODOS_WEBVIEW_PROVIDER package=com.androdos.webview apk=system/app/AndroDosWebView/AndroDosWebView.apk signatures=')]
+        create=[l for l in lines if l.startswith('ANDRODOS_WEBVIEW_PROVIDER create ')]
+        summary={'passed':x.get('passed'),'package':x.get('package'),'window_found':x.get('window_found'),'exit':x.get('exit'),'appcontainer':proof.get('appcontainer'),
+                 'host_read':proof.get('host_read'),'engine_passed':engine.get('passed'),'provider_staged':staged[:1],'provider_read':[l.split(' signatures=',1)[1] for l in read][:1],
+                 'provider_created':len(create),'webview':{k:w.get(k) for k in ('requested','widened','job_process_limit','allowed_processes','allowed_in_app_container','runtime_version')}}
+        require(x.get('package')==WEBVIEW_PACKAGE and x.get('passed') is True and x.get('window_found') is True and x.get('exit')==0,'%s: the WebView fixture did not run to a clean close: %r'%(name,summary))
+        require(engine.get('passed') is True and engine.get('product_run') is True and proof.get('appcontainer')==1 and proof.get('host_read')==-5,'%s: isolation checks failed: %r'%(name,summary))
+        require(len(staged)==1 and (' sha256=%s'%provider['pinned_sha256']) in staged[0],'%s: the engine did not stage the pinned provider package: %r'%(name,summary))
+        require(len(read)==1 and read[0].split(' signatures=',1)[1].startswith('collected=1 '),'%s: the provider\'s signing certificate was not collected: %r'%(name,summary))
+        require(len(create)==1 and ' package=com.androdos.webview@1 ' in create[0],'%s: WebViewFactory did not create the provider: %r'%(name,summary))
+        old=[l for l in lines if l.startswith('ANDRODOS_WEBVIEW=unavailable reason=runtime-too-old ')]
+        if old:
+            # The image's WebView2 runtime is below the engine's minimum (the
+            # windows-2022 image, as in webview-windows-tests.py): the provider
+            # is still staged, read and created; WebView2 is not started and
+            # the job stays at one process. Elsewhere WebView2 must run.
+            summary['webview2']='runtime-too-old'
+            require(w.get('requested') is False and w.get('widened') is False and w.get('job_process_limit')==1 and not w.get('allowed_processes'),
+                    '%s: the job changed without a usable runtime: %r'%(name,summary))
+            return summary
+        summary['webview2']='ran'
+        require(w.get('requested') is True and w.get('widened') is True and (w.get('allowed_processes') or 0)>=3 and w.get('allowed_in_app_container')==w.get('allowed_processes'),
+                '%s: WebView2 did not run in the app\'s AppContainer: %r'%(name,summary))
+        return summary
     snap=None;trusted=False
     try:
         version=subprocess.run(['powershell.exe','-NoProfile','-Command','$PSVersionTable.PSVersion.ToString()'],capture_output=True,text=True,timeout=120,env=windows_powershell_environment())
@@ -240,6 +290,7 @@ def main():
         installed=install(candidate,'5-reinstall')
         run5=fixture('5-reinstall',False);require(run5['profile_sid']==run1['profile_sid'] and marker.read_text()==token,'Reinstall did not find the kept data')
         step('reinstall over kept data',install=installed,fixture=run5,marker_kept=True)
+        step('webview fixture',webview=webview_fixture('5b-webview'))
         # 8. Uninstall, deleting data: nothing left.
         seconds=uninstall('6-uninstall-delete','/DELETEDATA','deleted')
         after=snapshot();(out/'snapshot-after.json').write_text(json.dumps(after,indent=1)+'\n',encoding='utf-8')

@@ -35,6 +35,8 @@
 #include <GLES2/gl2.h>
 #include <GLES3/gl3.h>
 #include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <cstdio>
 #include <cstring>
 #include <mutex>
@@ -177,6 +179,12 @@ constexpr EGLenum kD3DTextureAngle=0x33A3;  // EGL_D3D_TEXTURE_ANGLE
 constexpr GUID kIidKeyedMutex={0x9d8e1289,0xd7b3,0x465f,{0x81,0x26,0x25,0x0e,0x34,0x9a,0xf8,0x5d}};
 constexpr GUID kIidDxgiResource={0x035f3ab4,0x482e,0x4e50,{0xb4,0x1f,0x8a,0x7f,0x8b,0xd8,0x96,0x0b}};
 constexpr size_t kMaxSlots=8;  // frames held by layers and the presenter at once, all windows
+// A full pool waits for a slot as BufferQueue's dequeueBuffer waits for a
+// buffer: the presenter's queued presents and the windows' previous frames
+// let theirs go within a frame or two (KeePassDX, run 49553061531: 2 of 8820
+// swaps found all eight held and were read back). Bounded: past it the frame
+// is read back as before.
+constexpr auto kSlotWait=std::chrono::milliseconds(1000);
 struct Slot{ID3D11Texture2D* texture=nullptr;IDXGIKeyedMutex* mutex=nullptr;HANDLE share=nullptr;int width=0,height=0;uint64_t id=0;bool in_use=false;};
 struct Shared {
     bool usable=false,bottom_up=true;std::string reason="not-checked";
@@ -184,6 +192,7 @@ struct Shared {
     using FromClientBuffer=EGLSurface (EGLAPIENTRY*)(EGLDisplay,EGLenum,EGLClientBuffer,EGLConfig,const EGLint*);
     FromClientBuffer from_client_buffer=nullptr;
     std::mutex lock;std::vector<Slot*> slots;uint64_t next_slot=1;  // slots: made and destroyed on the RenderThread
+    std::condition_variable freed;  // a slot was given back
 };
 Shared& shared(){static Shared* instance=new Shared;return *instance;}  // process lifetime
 ID3D11Texture2D* make_texture(ID3D11Device* device,int width,int height,bool keyed) {
@@ -203,18 +212,29 @@ Slot* make_slot(Shared& s,int width,int height) {
     slot->id=s.next_slot++;return slot;
 }
 // RenderThread: a free slot of the frame's size (free ones of another size
-// go: the window was resized), or null when too many frames are held.
+// go: the window was resized); while every slot is held, waits up to
+// kSlotWait for one to be given back; null past that (or if none can be made).
 Slot* take_slot(Shared& s,int width,int height) {
-    std::lock_guard<std::mutex> hold(s.lock);
-    for(auto* slot:s.slots)if(!slot->in_use && slot->width==width && slot->height==height){slot->in_use=true;return slot;}
-    for(auto it=s.slots.begin();it!=s.slots.end();) {
-        if(!(*it)->in_use && ((*it)->width!=width || (*it)->height!=height)){destroy_slot(*it);it=s.slots.erase(it);}else ++it;
+    std::unique_lock<std::mutex> hold(s.lock);
+    const auto deadline=std::chrono::steady_clock::now()+kSlotWait;
+    for(;;) {
+        for(auto* slot:s.slots)if(!slot->in_use && slot->width==width && slot->height==height){slot->in_use=true;return slot;}
+        for(auto it=s.slots.begin();it!=s.slots.end();) {
+            if(!(*it)->in_use && ((*it)->width!=width || (*it)->height!=height)){destroy_slot(*it);it=s.slots.erase(it);}else ++it;
+        }
+        if(s.slots.size()<kMaxSlots) {
+            Slot* slot=make_slot(s,width,height);if(!slot)return nullptr;
+            slot->in_use=true;s.slots.push_back(slot);return slot;
+        }
+        const auto any_free=[&]{for(auto* slot:s.slots)if(!slot->in_use)return true;return false;};
+        if(!s.freed.wait_until(hold,deadline,any_free))return nullptr;
     }
-    if(s.slots.size()>=kMaxSlots)return nullptr;
-    Slot* slot=make_slot(s,width,height);if(!slot)return nullptr;
-    slot->in_use=true;s.slots.push_back(slot);return slot;
 }
-void give_back(Slot* slot){auto& s=shared();std::lock_guard<std::mutex> hold(s.lock);slot->in_use=false;}
+void give_back(Slot* slot) {
+    auto& s=shared();
+    {std::lock_guard<std::mutex> hold(s.lock);slot->in_use=false;}
+    s.freed.notify_all();
+}
 // Any thread: the frame's last reference is gone; its slot can take another.
 void recycle_frame(AndroDosGpuFrame* frame){give_back(static_cast<Slot*>(frame->owner));delete frame;}
 // A window surface's pbuffer: over a texture of its own when frames are

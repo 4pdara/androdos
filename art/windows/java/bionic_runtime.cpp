@@ -136,11 +136,13 @@ namespace adr_bionic {
 namespace {
 // ------------------------------------------------------------------ logging
 void write_line(const char* text) {
-    std::fflush(stderr);
     std::string line(text);line+='\n';
+    _lock_file(stderr);  // the line whole, as every other standard-error writer's (os_bootstrap.cpp)
+    std::fflush(stderr);
     DWORD written=0;HANDLE err=GetStdHandle(STD_ERROR_HANDLE);
     if(err==nullptr || err==INVALID_HANDLE_VALUE || !WriteFile(err,line.data(),static_cast<DWORD>(line.size()),&written,nullptr))
         std::fputs(line.c_str(),stderr);
+    _unlock_file(stderr);
 }
 void logf(const char* format,...) {
     char line[1024];va_list ap;va_start(ap,format);std::vsnprintf(line,sizeof line,format,ap);va_end(ap);

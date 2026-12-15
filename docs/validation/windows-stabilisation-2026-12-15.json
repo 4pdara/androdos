@@ -1,0 +1,94 @@
+{
+  "title": "Stabilisation: whole log lines, shared-frame pool, WebView in the installed engine, software windows",
+  "date": "2026-12-15",
+  "status": "merged at a63375c",
+  "branch": "ccr-c55602af-jrd5ji-stab1",
+  "base": "1b92eaf",
+  "gated_head": "14487bb",
+  "gates": [
+    {
+      "run": 49577351717,
+      "head": "6eb373c",
+      "result": "installer windows-2022 failed: its WebView2 131 is below the engine minimum 156 (test fixed); everything else green",
+      "apps_passed_everywhere": 39
+    },
+    {
+      "run": 49602031647,
+      "head": "14487bb",
+      "result": "green on windows-2022 and windows-2025",
+      "reruns": "windows-2022 job once: hosted runner lost communication",
+      "app_matrix": true,
+      "installer": true,
+      "apps_passed_everywhere": 40,
+      "partial": [
+        "com.artifex.mupdf.viewer.app (windows-2025 GPU pass, 2 colours, as in round 7)"
+      ],
+      "reports_passed": "18 of 18 report.json passed:true (media-player included)",
+      "c0000374": 0
+    }
+  ],
+  "fixes": {
+    "whole_log_lines": [
+      "art/framework/host/java/com/androdos/host/HostLineOutput.java",
+      "art/framework/host/java/com/androdos/host/HostActivityLauncher.java",
+      "art/windows/java/os_bootstrap.cpp",
+      "art/windows/java/bionic_runtime.cpp",
+      "art/windows/java/framework_surface.cpp"
+    ],
+    "shared_frame_pool": [
+      "art/framework/windows/hwui_egl.cpp"
+    ],
+    "webview_installed": [
+      "engine/src/sandbox.cpp",
+      "scripts/framework-windows-tests.py",
+      "scripts/installer/installer-build.py",
+      "scripts/installer/installer-windows-tests.py",
+      ".github/workflows/installer-windows.yml"
+    ],
+    "software_windows_owner_decision": [
+      "art/framework/host/java/com/androdos/host/HostWindowSession.java",
+      "art/framework/host/java/com/androdos/host/HostPackageManager.java",
+      "art/windows/java/framework_surface.cpp",
+      "scripts/framework-windows-tests.py",
+      "scripts/app-windows-run.py",
+      "scripts/app-matrix-run.py",
+      "scripts/app-matrix-tests.py"
+    ]
+  },
+  "apps": {
+    "dev.patrickgold.florisboard": "passed every pass on both hosts",
+    "com.kunzisoft.keepass.libre": "passed every pass on both hosts",
+    "com.whatsapp": {
+      "gpu": "passed on both hosts",
+      "software_windows": [
+        {
+          "layer": "com.whatsapp/com.whatsapp.Main",
+          "component": "com.whatsapp/com.whatsapp.Main",
+          "reason": "activity-info",
+          "software_frames": 1
+        }
+      ]
+    }
+  },
+  "installer_webview": {
+    "provider_package": {
+      "records": 9,
+      "bytes": 49356,
+      "certificate": "collected=1 scheme=2"
+    },
+    "windows-2025": {
+      "webview2": "ran",
+      "runtime": "158.0.4370.61",
+      "job_process_limit": 16,
+      "allowed_processes": 7,
+      "allowed_in_app_container": 7
+    },
+    "windows-2022": {
+      "webview2": "runtime-too-old",
+      "runtime": "131.0.2903.86",
+      "minimum": "156.0.0.0",
+      "job_process_limit": 1
+    }
+  },
+  "compiler_run": "none (ART compiler unchanged)"
+}

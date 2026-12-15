@@ -242,12 +242,24 @@ jint Linux_writeBytes(JNIEnv* env,jobject,jobject java_fd,jobject data,jint offs
     }
     if(count==0)return 0;
     ScopedBytesRO bytes(env,data);if(!bytes.get())return -1;
-    DWORD written=0;
-    if(!WriteFile(reinterpret_cast<HANDLE>(raw),bytes.get()+offset,static_cast<DWORD>(std::min(count,65536)),&written,nullptr)) {
-        const auto error=GetLastError();
+    // One critical section for the whole buffer, under the C runtime's stderr
+    // lock: native writers (libbase/liblog loggers, the app's liblog) hold it
+    // for each of their lines, so a Java line (HostLineOutput: one write per
+    // complete line) and a native line never cut each other (run 49532401665).
+    jint done=0;DWORD error=ERROR_SUCCESS;
+    _lock_file(stderr);
+    std::fflush(stderr);
+    while(done<count) {
+        DWORD written=0;
+        if(!WriteFile(reinterpret_cast<HANDLE>(raw),bytes.get()+offset+done,static_cast<DWORD>(std::min(count-done,1024*1024)),&written,nullptr)){error=GetLastError();break;}
+        if(written==0)break;
+        done+=static_cast<jint>(written);
+    }
+    _unlock_file(stderr);
+    if(done==0 && error!=ERROR_SUCCESS) {
         adr_java::errno_exception(env,"write",error==ERROR_BROKEN_PIPE || error==ERROR_NO_DATA ? kEPIPE : adr_java::error(error));return -1;
     }
-    return static_cast<jint>(written);
+    return done;
 }
 // Android identity of the single application in this engine process:
 // Process.FIRST_APPLICATION_UID (user 0, app id 10000). It is an Android-side

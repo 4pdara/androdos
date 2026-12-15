@@ -168,7 +168,10 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode='cpu'
         # A malformed frame report fails this run's GPU checks (named), as any check does.
         record['gpu']['frame_stats']=tests.frame_stats(stderr)
         if mode=='gpu':
-            tests.require_forced_warp(stderr,name);tests.require_hwui_frames(stderr,name)
+            tests.require_forced_warp(stderr,name)
+            # Owner decision, 15 December 2026: a window that asked for software
+            # drawing itself (its ActivityInfo or its attributes) is listed, not counted.
+            hwui=tests.require_hwui_frames(stderr,name,software_windows=True);record['gpu']['software_windows']=hwui['software_windows']
             tests.require('ANDRODOS_GPU_HWUI=installed' in stderr and 'ANDRODOS_GPU_BRIDGE=installed' in stderr,name+': HWUI or the presenter not installed')
             tests.require(not any(l.startswith(('ANDRODOS_GPU_HWUI_READBACK_ERROR','ANDRODOS_GPU_HWUI_EGL_ERROR','ANDRODOS_GPU_SWAP_ERROR','ANDRODOS_GPU_WINDOW_SURFACE_ERROR','ANDRODOS_GPU_HWUI_RESIZE_ERROR')) for l in stderr.splitlines()),name+': EGL error')
             # HWUI's RenderThread stays after the app closed (milestone 2).

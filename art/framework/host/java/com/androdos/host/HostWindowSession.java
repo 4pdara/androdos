@@ -119,12 +119,61 @@ final class HostWindowSession extends IWindowSession.Default {
         return binder;
     }
 
+    /**
+     * How the window asked to be drawn, from the original framework's own
+     * answers (docs/APP-COMPATIBILITY.md, owner decision 15 December 2026): its
+     * attributes' FLAG_HARDWARE_ACCELERATED (set by Activity.attach from the
+     * ActivityInfo the original PackageParser resolved, or by the app) and,
+     * for an activity's window, that ActivityInfo's FLAG_HARDWARE_ACCELERATED.
+     * One line per window (the layer is named by its title); the GPU pass
+     * exempts a window's software frames only when it asked for software.
+     */
+    private static void reportRendering(WindowManager.LayoutParams attrs) {
+        if (attrs == null) {
+            return;
+        }
+        boolean windowHardware = (attrs.flags & WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED) != 0;
+        String component = "-";
+        String activityHardware = "-";
+        try {
+            // The window's activity and its ActivityInfo as the original
+            // PackageParser resolved it (no host call is recorded).
+            android.app.Activity activity = attrs.token != null
+                    ? android.app.ActivityThread.currentActivityThread().getActivity(attrs.token) : null;
+            if (activity != null) {
+                android.content.ComponentName name = activity.getComponentName();
+                component = name.flattenToString();
+                HostPackageManager packages = HostActivityLauncher.packages();
+                android.content.pm.ActivityInfo info = packages != null ? packages.activityInfoQuietly(name) : null;
+                if (info != null) {
+                    activityHardware = (info.flags & android.content.pm.ActivityInfo.FLAG_HARDWARE_ACCELERATED) != 0 ? "1" : "0";
+                }
+            }
+        } catch (Throwable e) {
+            activityHardware = "error";
+        }
+        String reason = windowHardware ? "-" : "0".equals(activityHardware) ? "activity-info" : "window-attributes";
+        System.err.println("ANDRODOS_WINDOW_RENDERING layer=" + encode(String.valueOf(attrs.getTitle()))
+                + " type=" + attrs.type + " component=" + encode(component)
+                + " hardware_accelerated=" + (windowHardware ? 1 : 0)
+                + " activity_hardware_accelerated=" + activityHardware + " software_requested_by=" + reason);
+    }
+
+    private static String encode(String value) {
+        try {
+            return java.net.URLEncoder.encode(value, "UTF-8");
+        } catch (java.io.UnsupportedEncodingException e) {
+            throw new AssertionError(e);
+        }
+    }
+
     @Override
     public int addToDisplayAsUser(IWindow window, WindowManager.LayoutParams attrs, int viewVisibility,
             int displayId, int userId, int requestedVisibleTypes, InputChannel outInputChannel,
             InsetsState outInsetsState, InsetsSourceControl.Array outActiveControls, Rect outAttachedFrame,
             float[] outSizeCompatScale) {
         HostLog.record("session.addToDisplayAsUser " + (attrs == null ? null : attrs.getTitle()) + " display=" + displayId);
+        reportRendering(attrs);
         if (displayId != android.view.Display.DEFAULT_DISPLAY) {
             return WindowManagerGlobal.ADD_INVALID_DISPLAY;
         }
