@@ -1,6 +1,6 @@
 # Windows x64 application compatibility
 
-## M3 round 4: NIO channels, FIFOs, a native Looper, ':' in guest names, libvulkan, WebView glue (draft for merge)
+## M3 round 4: NIO channels, FIFOs, a native Looper, ':' in guest names, libvulkan, WebView glue (merged at f78fc61)
 
 Added 15 December 2026 (branch `ccr-c55602af-jrd5ji-apps4`, from main at
 cea1966; main 0837c89 merged at 10787ca). Same matrix, smoke scenario and

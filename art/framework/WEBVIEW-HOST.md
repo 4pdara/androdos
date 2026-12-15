@@ -787,7 +787,7 @@ run 2 counted its click (`clicks=2`) but its capture after the click
 equalled the one before ("Click not shown"); CPU path, one-process job, no
 WebView; not seen since.
 
-## AndroidX WebKit glue (M3 round 4, draft for merge)
+## AndroidX WebKit glue (M3 round 4, merged at f78fc61)
 
 AndroidX WebKit (androidx.webkit) reaches a WebView provider through the
 "support library glue" Chromium's WebView APK carries: it loads

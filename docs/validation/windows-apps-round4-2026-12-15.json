@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "date": "2026-12-15",
-  "status": "draft for merge",
+  "status": "merged at f78fc61",
   "purpose": "M3 round 4: app failures closed in the M3 app matrix",
   "branch": "ccr-c55602af-jrd5ji-apps4",
   "base": "cea1966",

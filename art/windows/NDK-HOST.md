@@ -1250,7 +1250,7 @@ Windows events (framework_queue.cpp), so the main thread's descriptors
 would never be polled. ALooper_forThread stays NULL (no thread has a Looper)
 until MessageQueue runs on a native Looper.
 
-## M3 round 4: NIO channels, FIFOs, a native Looper, ':' in guest names (draft for merge)
+## M3 round 4: NIO channels, FIFOs, a native Looper, ':' in guest names (merged at f78fc61)
 
 Branch `ccr-c55602af-jrd5ji-apps4` (from main at cea1966). Results per app:
 docs/APP-COMPATIBILITY.md ("M3 round 4"). Evidence: full gate with the matrix 49421392555 and compiler 49421395376 at b9238c4 (main 0837c89 merged), green on windows-2022 and windows-2025; F-Droid apps passing every pass on both hosts: 30 of 50 (49369399500) → 34 of 50.

@@ -1,6 +1,6 @@
 # AndroDos — handoff to Codex
 
-## M3 round 4: NIO, FIFOs, native Looper, ':' names, libvulkan, WebView glue — 15 December 2026 (draft for merge)
+## M3 round 4: NIO, FIFOs, native Looper, ':' names, libvulkan, WebView glue — 15 December 2026 (merged at f78fc61)
 
 Branch `ccr-c55602af-jrd5ji-apps4` (from main at cea1966; main 0837c89
 merged at 10787ca). Evidence: `docs/validation/windows-apps-round4-2026-12-15.json`;
