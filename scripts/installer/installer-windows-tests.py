@@ -28,7 +28,9 @@ silent), on windows-2022 and windows-2025. Writes report.json with passed.
    (AndroDosWebView.adpkg, its pinned SHA-256 checked), the original
    WebViewFactory creates the provider (its v2 signing certificate collected
    by PackageParser), WebView2 runs in the app's AppContainer (the job widened
-   for it), and the app closes cleanly with run-app's isolation checks.
+   for it; where the image's WebView2 runtime is below the engine's minimum,
+   windows-2022, WebView2 is not started and the job stays at one process),
+   and the app closes cleanly with run-app's isolation checks.
 8. Uninstall deleting data (/DELETEDATA): nothing is left: every location
    compared with the snapshot taken before step 2 (%LOCALAPPDATA%,
    %LOCALAPPDATA%\\Programs, %LOCALAPPDATA%\\Packages, %APPDATA%, the Start menu,
@@ -216,6 +218,17 @@ def main():
         require(len(staged)==1 and (' sha256=%s'%provider['pinned_sha256']) in staged[0],'%s: the engine did not stage the pinned provider package: %r'%(name,summary))
         require(len(read)==1 and read[0].split(' signatures=',1)[1].startswith('collected=1 '),'%s: the provider\'s signing certificate was not collected: %r'%(name,summary))
         require(len(create)==1 and ' package=com.androdos.webview@1 ' in create[0],'%s: WebViewFactory did not create the provider: %r'%(name,summary))
+        old=[l for l in lines if l.startswith('ANDRODOS_WEBVIEW=unavailable reason=runtime-too-old ')]
+        if old:
+            # The image's WebView2 runtime is below the engine's minimum (the
+            # windows-2022 image, as in webview-windows-tests.py): the provider
+            # is still staged, read and created; WebView2 is not started and
+            # the job stays at one process. Elsewhere WebView2 must run.
+            summary['webview2']='runtime-too-old'
+            require(w.get('requested') is False and w.get('widened') is False and w.get('job_process_limit')==1 and not w.get('allowed_processes'),
+                    '%s: the job changed without a usable runtime: %r'%(name,summary))
+            return summary
+        summary['webview2']='ran'
         require(w.get('requested') is True and w.get('widened') is True and (w.get('allowed_processes') or 0)>=3 and w.get('allowed_in_app_container')==w.get('allowed_processes'),
                 '%s: WebView2 did not run in the app\'s AppContainer: %r'%(name,summary))
         return summary
