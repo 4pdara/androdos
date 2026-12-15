@@ -38,7 +38,8 @@ UNINSTALL=r'Software\Microsoft\Windows\CurrentVersion\Uninstall'
 MAPPINGS=r'Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppContainer\Mappings'
 PACKAGE='com.androdos.resourcefixture'
 # Files the installed run script writes next to itself (removed by uninstall).
-RUN_OUTPUT=re.compile(r'^owner-apk-(report\.json|[\w.]+\.(stdout|stderr)\.log)$')
+# Also unins000.msg, the uninstaller's messages, which Setup writes beside it (run 49440818756).
+RUN_OUTPUT=re.compile(r'^(owner-apk-(report\.json|[\w.]+\.(stdout|stderr)\.log)|unins000\.msg)$')
 
 # The Cert: drive is the Security module's provider: loaded explicitly, as a
 # cmdlet's autoload (PKI) does not bring it (run 49437549354).
