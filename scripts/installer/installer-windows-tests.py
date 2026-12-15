@@ -86,8 +86,19 @@ def snapshot():
             'hklm_uninstall':subkeys(winreg.HKEY_LOCAL_MACHINE,UNINSTALL,winreg.KEY_WOW64_64KEY)+subkeys(winreg.HKEY_LOCAL_MACHINE,UNINSTALL,winreg.KEY_WOW64_32KEY),
             'appcontainer_profiles':monikers()}
 
+# Other software of the runner image that writes on its own schedule while the
+# tests run: Firefox's background tasks made Mozilla in %LOCALAPPDATA%, %APPDATA%
+# and HKCU\Software on windows-2025 (run 49442355219). Reported, not counted.
+OTHER_SOFTWARE={'mozilla'}
+OTHER_SEEN={}
+
 def new_entries(before,after):
-    return {k:sorted(set(after[k])-set(before[k])) for k in before if set(after[k])-set(before[k])}
+    made={k:sorted(set(after[k])-set(before[k])) for k in before if set(after[k])-set(before[k])}
+    for k,v in made.items():
+        for x in v:
+            if x.lower() in OTHER_SOFTWARE:OTHER_SEEN.setdefault(k,set()).add(x)
+    made={k:[x for x in v if x.lower() not in OTHER_SOFTWARE] for k,v in made.items()}
+    return {k:v for k,v in made.items() if v}
 
 def known_folders(left):
     """Splits off Windows' known folders that may first appear here: Packages
@@ -245,6 +256,7 @@ def main():
         if trusted:
             try:ps("Get-ChildItem Cert:\\LocalMachine\\Root,Cert:\\LocalMachine\\TrustedPublisher | Where-Object Thumbprint -eq '%s' | Remove-Item; ConvertTo-Json $true"%thumbprint)
             except Exception as error:report['cleanup_error']=str(error)
+        report['other_software_created']={k:sorted(v) for k,v in OTHER_SEEN.items()}
         save()
         print(json.dumps(report,indent=1,ensure_ascii=False)[-8000:])
 
