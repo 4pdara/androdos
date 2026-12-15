@@ -1,6 +1,6 @@
 # Windows x64 application compatibility
 
-## M3 round 7: the GPU passes (draft for merge)
+## M3 round 7: the GPU passes (merged at da09d37)
 
 Added 15 December 2026 (branch `ccr-c55602af-jrd5ji-apps7`, from main at
 d366bde). Same matrix, smoke scenario and checks (unchanged: no GPU-pass

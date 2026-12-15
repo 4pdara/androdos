@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "date": "2026-12-15",
-  "status": "draft for merge",
+  "status": "merged at da09d37",
   "purpose": "M3 round 7: the GPU passes (Luanti and OsmAnd SurfaceView composition, Aves GL extensions, WhatsApp's software frame investigated)",
   "branch": "ccr-c55602af-jrd5ji-apps7",
   "base": "d366bde",
@@ -35,8 +35,14 @@
   "after": {
     "run": 49532401665,
     "passed_everywhere": 38,
-    "new": ["deckers.thibault.aves.libre", "net.minetest.minetest", "net.osmand.plus"],
-    "lost": ["dev.patrickgold.florisboard"]
+    "new": [
+      "deckers.thibault.aves.libre",
+      "net.minetest.minetest",
+      "net.osmand.plus"
+    ],
+    "lost": [
+      "dev.patrickgold.florisboard"
+    ]
   },
   "progress": {
     "deckers.thibault.aves.libre": "passes everywhere (was timeout: Flutter 'Failed to set up Skia Gr context'); ANDRODOS_APP_GL_EXTENSIONS=offered 85 hidden 31",
@@ -51,5 +57,11 @@
     "com.whatsapp": "GPU pass: com.whatsapp.Main declares android:hardwareAccelerated=\"false\" (official APK 2.26.49.81), so its first window is drawn in software as on Android; the engine follows the manifest and the check is unchanged; owner's decision",
     "dev.patrickgold.florisboard": "windows-2022 CPU pass: ANDRODOS_APP_ENV printed inside a native log line from another thread (check found 0 lines); other passes pass; passed everywhere in 49505398756",
     "io.anuke.mindustry": "unchanged (offline server fetch)"
+  },
+  "second_run": {
+    "gate": 49553061531,
+    "head": "da09d37",
+    "result": "green on windows-2022 and windows-2025; every report passed:true; 38 of 50 apps",
+    "intermittent": "KeePassDX failed its windows-2025 GPU pass once (2 of 8820 HWUI swaps fell back to readback), as seen once in round 5; it passed in 49532401665"
   }
 }
