@@ -445,11 +445,14 @@ def main():
         symbols=subprocess.check_output(['x86_64-w64-mingw32-nm','-n','-C','--defined-only',str(dll)],text=True)
         symbol_report=out/'native-symbols.json';symbol_report.write_text(json.dumps({'module':dll.name,'sha256':sha(dll),'image_base':image_base,'code':[{'rva':int(address,16)-image_base,'name':name} for address,name in re.findall(r'^([0-9a-fA-F]+) [Tt] (.+)$',symbols,re.M) if int(address,16)>=image_base]},indent=2)+'\n')
         report['native_symbols_sha256']=sha(symbol_report)
-        if media_codec:
+        if media_codec or a.media:
             # libmedia_jni.so and libsoundpool.so: what System.loadLibrary
             # ("media_jni") and ("soundpool") load; each JNI_OnLoad forwards to
-            # its entry of this DLL (stub/media_jni_stub.cpp).
-            for key,library,entry in [('media_jni','media_jni','AndroDosMediaJniOnLoad'),('soundpool','soundpool','AndroDosSoundPoolOnLoad')]:
+            # its entry of this DLL (stub/media_jni_stub.cpp). With the audio
+            # runtime, libaudioeffect_jni.so too (android.media.audiofx).
+            stubs=([('media_jni','media_jni','AndroDosMediaJniOnLoad'),('soundpool','soundpool','AndroDosSoundPoolOnLoad')] if media_codec else [])
+            stubs+=[('audioeffect_jni','audioeffect_jni','AndroDosAudioEffectOnLoad')] if a.media else []
+            for key,library,entry in stubs:
                 stub=runtime/('lib'+library+'.so');stub_object=objects/(library+'_stub.o')
                 proc=subprocess.run(flags+['-DANDRODOS_MEDIA_ENTRY="'+entry+'"','-c',str(ROOT/'art/framework/windows/mediacodec/stub/media_jni_stub.cpp'),'-o',str(stub_object)],capture_output=True,text=True)
                 require(proc.returncode==0,'lib'+library+' stub compile failed: '+proc.stderr[-2000:])

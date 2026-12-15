@@ -166,6 +166,10 @@
       {
         "root": "repository",
         "file": "art/windows/java/file_system.cpp"
+      },
+      {
+        "root": "repository",
+        "file": "art/windows/java/unix_dispatcher.cpp"
       }
     ],
     "icu_jni": [

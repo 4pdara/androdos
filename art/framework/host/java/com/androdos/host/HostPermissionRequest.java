@@ -14,7 +14,9 @@ import android.os.Process;
  * The permission and role requests an app starts (PermissionController's
  * GrantPermissionsActivity and RequestRoleActivity on a device):
  * {@code PackageManager.ACTION_REQUEST_PERMISSIONS} (Activity.requestPermissions)
- * and {@code RoleManager.ACTION_REQUEST_ROLE}. Without them the app's
+ * and {@code RoleManager.ACTION_REQUEST_ROLE}, and its default apps screen
+ * ({@code Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS}, ManageDefaultAppsActivity:
+ * Olauncher opens it from onStart, matrix run 49607919329). Without them the app's
  * startActivity failed with ActivityNotFoundException (matrix run
  * 49181225572: Fossify Gallery, Etar, Fossify Launcher).
  *
@@ -23,7 +25,8 @@ import android.os.Process;
  * permission whose state is already decided. Each requested permission gets
  * the result {@link HostPermissions#check} gives the app (granted for the
  * policy's permissions it requested, denied for every other); a role request
- * is cancelled (the host offers no role, {@link HostRoleManager}). On a device
+ * and the default apps screen are cancelled (the host offers no role,
+ * {@link HostRoleManager}). On a device
  * the controller runs in its own process, so no activity of it ever runs in
  * the app's process (an app may require every activity of its process to be
  * its own: Material Files, run 49236705704); the host answers the same way,
@@ -38,7 +41,8 @@ final class HostPermissionRequest {
     /** Whether the host answers this intent (only when the app has no activity for it). */
     static boolean handles(Intent intent) {
         String action = intent == null ? null : intent.getAction();
-        return PackageManager.ACTION_REQUEST_PERMISSIONS.equals(action) || RoleManager.ACTION_REQUEST_ROLE.equals(action);
+        return PackageManager.ACTION_REQUEST_PERMISSIONS.equals(action) || RoleManager.ACTION_REQUEST_ROLE.equals(action)
+                || android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS.equals(action);
     }
 
     /** Whether an activity this component resolves to is the host's answer. */
@@ -82,6 +86,11 @@ final class HostPermissionRequest {
             result.putExtra(PackageManager.EXTRA_REQUEST_PERMISSIONS_NAMES, names);
             result.putExtra(PackageManager.EXTRA_REQUEST_PERMISSIONS_RESULTS, results);
             return new Object[] {Activity.RESULT_OK, result};
+        }
+        if (android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS.equals(intent.getAction())) {
+            // The default apps screen: the user leaves it without choosing (no role is offered).
+            HostLog.record("role.manageDefaultApps -> unchanged");
+            return new Object[] {Activity.RESULT_CANCELED, null};
         }
         HostLog.record("role.request " + intent.getStringExtra(Intent.EXTRA_ROLE_NAME) + " -> not granted");
         return new Object[] {Activity.RESULT_CANCELED, null};

@@ -1049,6 +1049,12 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
         stage_palette_component(source / L"libsoundpool.so", runtime / L"libsoundpool.so", "SoundPool JNI", 1024 * 1024);
         set_acl(runtime / L"libsoundpool.so", user, {app}, false, false);
     }
+    // System.loadLibrary("audioeffect_jni") (android.media.audiofx): forwards
+    // to the audio runtime of the resource provider.
+    if (resource_probe && fs::is_regular_file(source / L"libaudioeffect_jni.so")) {
+        stage_palette_component(source / L"libaudioeffect_jni.so", runtime / L"libaudioeffect_jni.so", "AudioEffect JNI", 1024 * 1024);
+        set_acl(runtime / L"libaudioeffect_jni.so", user, {app}, false, false);
+    }
     // Explicit fixed-file mount for the trusted system-font diagnostic. No
     // directory traversal/copy or files chosen by untrusted APK metadata.
     if (resource_probe && fs::is_regular_file(source / L"system/etc/fonts.xml")) {

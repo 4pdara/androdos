@@ -260,9 +260,11 @@ JNINativeMethod methods[]={
     NATIVE_METHOD(UnixFileSystem,canonicalize0,"(Ljava/lang/String;Z)Ljava/lang/String;")
 };
 }
+void AndroDosRegisterUnixDispatcher(JNIEnv*);  // unix_dispatcher.cpp: java.nio.file
 extern "C" void register_java_io_UnixFileSystem(JNIEnv* env) {
     if(adr_system_mount::initialize()){jniThrowException(env,"java/io/IOException","Cannot initialize guest system mount");return;}
     jniRegisterNativeMethods(env,"java/io/UnixFileSystem",methods,NELEM(methods));
     JNINativeMethod nio[]={NATIVE_METHOD(AndroDosFileSystemProvider,readAttributes0,"(Ljava/lang/String;Z)[J")};
     jniRegisterNativeMethods(env,"sun/nio/fs/AndroDosFileSystemProvider",nio,NELEM(nio));
+    AndroDosRegisterUnixDispatcher(env);
 }

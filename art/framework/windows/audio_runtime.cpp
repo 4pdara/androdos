@@ -135,6 +135,38 @@ JNINativeMethod audio_port_event_handler_methods[]={
     MAKE_JNI_NATIVE_METHOD("native_setup","(Ljava/lang/Object;)V",event_handler_setup),
     MAKE_JNI_NATIVE_METHOD("native_finalize","()V",event_handler_finalize),
 };
+// android_media_AudioEffect.cpp (libaudioeffect_jni, which
+// System.loadLibrary("audioeffect_jni") loads for android.media.audiofx): the
+// host has no audio effects engine (no effect libraries; Windows' audio
+// pipeline applies none). An effect is created as AudioFlinger answers for an
+// effect type the device does not have: BAD_VALUE, which the original JNI
+// returns as AudioEffect.ERROR_BAD_VALUE (the constructor throws
+// IllegalArgumentException "not supported"), and the effect queries list no
+// effects. Just Player's LoudnessEnhancer failed with UnsatisfiedLinkError in
+// AudioEffect's static initializer (matrix run 49607919329).
+constexpr jint kAudioEffectErrorBadValue=-4;
+void effect_init(JNIEnv*,jclass){}
+jint effect_setup(JNIEnv*,jobject,jobject,jstring,jstring,jint,jint,jint,jstring,jintArray,jobjectArray,jobject,jboolean) {
+    static std::atomic<bool> logged{false};
+    if(!logged.exchange(true)){std::fprintf(stderr,"ANDRODOS_AUDIO_EFFECT setup=bad-value (no audio effects engine)\n");std::fflush(stderr);}
+    return kAudioEffectErrorBadValue;
+}
+void effect_finalize(JNIEnv*,jobject){}
+void effect_release(JNIEnv*,jobject){}
+jobjectArray no_effects(JNIEnv* env) {
+    jclass descriptor=env->FindClass("android/media/audiofx/AudioEffect$Descriptor");if(!descriptor)return nullptr;
+    jobjectArray result=env->NewObjectArray(0,descriptor,nullptr);env->DeleteLocalRef(descriptor);return result;
+}
+jobjectArray effect_query_effects(JNIEnv* env,jclass){return no_effects(env);}
+jobjectArray effect_query_pre_processing(JNIEnv* env,jclass,jint){return no_effects(env);}
+JNINativeMethod audio_effect_methods[]={
+    MAKE_JNI_NATIVE_METHOD("native_init","()V",effect_init),
+    MAKE_JNI_NATIVE_METHOD("native_setup","(Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;IIILjava/lang/String;[I[Ljava/lang/Object;Landroid/os/Parcel;Z)I",effect_setup),
+    MAKE_JNI_NATIVE_METHOD("native_finalize","()V",effect_finalize),
+    MAKE_JNI_NATIVE_METHOD("native_release","()V",effect_release),
+    MAKE_JNI_NATIVE_METHOD("native_query_effects","()[Ljava/lang/Object;",effect_query_effects),
+    MAKE_JNI_NATIVE_METHOD("native_query_pre_processing","(I)[Ljava/lang/Object;",effect_query_pre_processing),
+};
 bool register_class(JNIEnv* env,const char* name,const JNINativeMethod* methods,jint count) {
     jclass type=env->FindClass(name);if(!type)return false;
     const bool bound=env->RegisterNatives(type,methods,count)==JNI_OK;
@@ -162,4 +194,14 @@ bool AndroDosRegisterAudio(JNIEnv* env) {
                        sizeof(audio_port_event_handler_methods)/sizeof(audio_port_event_handler_methods[0])))return false;
     if(register_android_media_AudioAttributes(env)<0 || env->ExceptionCheck())return false;
     return register_android_media_AudioTrack(env)>=0 && !env->ExceptionCheck();
+}
+
+// libaudioeffect_jni.so's JNI_OnLoad (stub/media_jni_stub.cpp) forwards here.
+extern "C" __declspec(dllexport) jint AndroDosAudioEffectOnLoad(JavaVM* vm) {
+    JNIEnv* env=nullptr;
+    if(vm->GetEnv(reinterpret_cast<void**>(&env),JNI_VERSION_1_4)!=JNI_OK)return -1;
+    std::fprintf(stderr,"ANDRODOS_MEDIA_JNI library=audioeffect_jni\n");std::fflush(stderr);
+    if(!register_class(env,"android/media/audiofx/AudioEffect",audio_effect_methods,
+                       sizeof(audio_effect_methods)/sizeof(audio_effect_methods[0])))return -1;
+    return JNI_VERSION_1_4;
 }
