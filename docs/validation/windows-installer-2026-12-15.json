@@ -1,0 +1,98 @@
+{
+ "status": "draft for merge",
+ "date": "2026-12-15",
+ "branch": "ccr-c55602af-jrd5ji-installer",
+ "base": "origin/main f4ccddd",
+ "last_code_commit": "1dc1988",
+ "step": "M6 release candidate (docs/RELEASE-X64.md): a per-user Windows x64 installer built in CI from the qualified owner bundle, signed with a per-run key, with upgrade, rollback, uninstall with a data choice and isolation verification of the installed product.",
+ "design": "docs/INSTALLER.md",
+ "implemented": [
+  "packaging/androdos-engine.iss: Inno Setup, PrivilegesRequired=lowest (program in %LOCALAPPDATA%\\Programs\\AndroDos Engine, data in %LOCALAPPDATA%\\AndroDos Engine), program folders replaced on every install, uninstall question keep/delete data (silent: /KEEPDATA default, /DELETEDATA), deletion removes the data folder and the AndroDos.App.* AppContainer profiles (DeleteAppContainerProfile); Setup and uninstaller signed (SignTool)",
+  "scripts/installer/installer-build.py: payload from the owner bundle checked against bundle-manifest.json; engine test programs, the WebView provider APK and WebView2 bridge, bundle APKs and owner test scripts left out; deny scan for APK/ZIP content, WebView2 runtime, FFmpeg, prebuilts and Google app names; per-run non-exportable self-signed code-signing key (RSA 3072), signtool for every PE file (JNI .so are PE), Set-AuthenticodeSignature for owner-run-apk.ps1; signtool verify /pa and Get-AuthenticodeSignature Valid; key deleted (recorded); install-manifest.json and release-manifest.json with every file's SHA-256",
+  "scripts/installer/installer-windows-tests.py: clean install, fixture through the installed engine (run-app's own checks), upgrade, rollback, uninstall keeping data, reinstall, uninstall deleting data, snapshot comparison of user folders and registry",
+  ".github/workflows/installer-windows.yml (build on windows-2022, test on windows-2022 and windows-2025), called by art-dex-windows.yml job installer after windows when app_probe is set",
+  "scripts/owner/owner-run-apk.ps1: optional -DataRoot (default unchanged)"
+ ],
+ "installers": {
+  "previous": {
+   "version": "0.2.0.1",
+   "file": "AndroDos-Engine-Setup-0.2.0.1-x64.exe",
+   "sha256": "78f606d29dffe2a163875dfbed76972d2ef8206581263225fc309502dbf4bbf0",
+   "files": 220
+  },
+  "candidate": {
+   "version": "0.2.0.2",
+   "file": "AndroDos-Engine-Setup-0.2.0.2-x64.exe",
+   "sha256": "299c83f3078bec362f3d87e3b2f9126924070bf63e33e6fe19bf660dfb1d7507",
+   "files": 221,
+   "adds": "docs/INSTALLER.md"
+  },
+  "signed_files_per_install": "19 payload files plus unins000.exe, all Valid with the run's thumbprint; Setup not Valid before the per-run certificate is trusted (UnknownError)",
+  "note": "built in gate run 49443922244 from that run's owner bundle; artifact androdos-engine-installer; nothing released"
+ },
+ "evidence": {
+  "gate": {
+   "run": "49443922244",
+   "head": "1dc1988",
+   "inputs": "framework, resource, graphics, hwui, canvas, image, system_font, font and app probes; no app matrix",
+   "result": "success",
+   "jobs": {
+    "windows windows-2022": "success",
+    "windows windows-2025": "success",
+    "app-regression windows-2022": "success",
+    "app-regression windows-2025": "success",
+    "MediaPlayer step (non-blocking)": "success on both hosts",
+    "owner scripts": "success on both hosts",
+    "installer build": "success",
+    "installer windows-2022": "success, report.json passed true",
+    "installer windows-2025": "success, report.json passed true"
+   }
+  },
+  "per_host_steps": {
+   "install 0.2.0.1": "per user (HKCU uninstall entry only, no HKLM), files exactly the manifest's; fixture: passed, appcontainer 1, host_read -5 (ERROR_ACCESS_DENIED), profile created",
+   "upgrade to 0.2.0.2": "files exactly the candidate's; fixture on kept data (same SID, data_existing, marker)",
+   "rollback to 0.2.0.1": "candidate's extra file gone; fixture on kept data",
+   "uninstall /KEEPDATA": "left only %LOCALAPPDATA%\\AndroDos Engine and the app's AppContainer profile (registry mapping and Packages folder)",
+   "reinstall 0.2.0.2": "fixture on the kept data",
+   "uninstall /DELETEDATA": "nothing new left in any compared location"
+  },
+  "validation_runs": [
+   {
+    "run": "49437549354",
+    "head": "7b0aae3",
+    "result": "failure",
+    "cause": "Cert: drive missing in Windows PowerShell (fixed by loading the Security and PKI modules)"
+   },
+   {
+    "run": "49439263375",
+    "head": "e38527b",
+    "result": "failure",
+    "cause": "PowerShell 7 modules loaded by Windows PowerShell: PSModulePath was not removed (os.environ copy has upper-case names on Windows); fixed"
+   },
+   {
+    "run": "49440818756",
+    "head": "0384ac8",
+    "result": "build green, tests failure",
+    "cause": "unins000.msg (Inno's uninstaller messages) not expected; accepted"
+   },
+   {
+    "run": "49442355219",
+    "head": "4f82d74",
+    "result": "windows-2022 green (all steps); windows-2025 failure",
+    "cause": "the image's Firefox background tasks created Mozilla folders/keys during the test; reported as other software, not counted"
+   },
+   {
+    "run": "49443922244",
+    "head": "1dc1988",
+    "result": "success on both hosts (gate with installer job)"
+   }
+  ]
+ },
+ "remaining": [
+  "owner's certificate (or decision to ship CI-signed builds with a published thumbprint) and timestamped release signatures",
+  "WebView in the installed product without shipping an APK",
+  "interactive check of the uninstall question",
+  "run as a standard user on a clean machine outside CI",
+  "upgrade from a real earlier release once one exists"
+ ]
+}

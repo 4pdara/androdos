@@ -1,7 +1,8 @@
 # AndroDos Engine installer for Windows x64 (M6 release candidate)
 
-**Status: draft for merge.** Branch `ccr-c55602af-jrd5ji-installer`; run ids
-are in the "Evidence" section and in `docs/validation/windows-installer-2026-12-15.json`.
+**Status: draft for merge.** Branch `ccr-c55602af-jrd5ji-installer`; gate run
+49443922244 (at 1dc1988, with the installer job) green on windows-2022 and
+windows-2025; details in "Evidence" and `docs/validation/windows-installer-2026-12-15.json`.
 Nothing is released: the installers are CI artifacts, signed with a key that
 exists only for one CI run.
 
@@ -57,7 +58,10 @@ names, `prebuilts` folders, Google app names) and fails the build on a hit.
   snapshot taken before the first install. After uninstall with deletion
   nothing new is left (only Windows' own `Packages` folder, if the first
   AppContainer profile on that machine created it); after uninstall keeping
-  data only the data folder and the app's profile are left.
+  data only the data folder and the app's profile are left. Entries other
+  software of the runner image writes meanwhile (Firefox's background tasks
+  made `Mozilla` on windows-2025, run 49442355219) are reported in
+  `other_software_created`, not counted.
 
 ## Signing
 
@@ -133,7 +137,20 @@ Only the signing command changes; the payload, manifests and checks stay:
 
 ## Evidence
 
-See `docs/validation/windows-installer-2026-12-15.json` (draft for merge).
+Draft for merge; `docs/validation/windows-installer-2026-12-15.json`.
+
+- Gate 49443922244 (1dc1988; framework, resource, graphics, hwui, canvas,
+  image, system font, font and app probes; no app matrix): green. windows and
+  app-regression on both hosts; MediaPlayer (non-blocking) passed on both;
+  installer build green; installer tests `passed: true` on windows-2022 and
+  windows-2025 (Setup 0.2.0.1 `78f606d2…`, 220 files; 0.2.0.2 `299c83f3…`, 221
+  files; 19 signed files plus the uninstaller Valid after each install; the
+  fixture `appcontainer` 1, `host_read` -5 in all four runs; nothing left after
+  uninstall with deletion).
+- Branch validation of the installer workflow alone (bundle of gate
+  49421392555): 49437549354 and 49439263375 (Windows PowerShell module
+  loading in the build, fixed), 49440818756 (`unins000.msg` accepted),
+  49442355219 (windows-2022 green; windows-2025: the image's Firefox entries).
 
 ## What remains for M6
 

@@ -1,5 +1,39 @@
 # AndroDos — handoff to Codex
 
+## M6 installer: per-user Windows x64 installer, signed per run, upgrade/rollback/uninstall — 15 December 2026 (draft for merge)
+
+Branch `ccr-c55602af-jrd5ji-installer` (from main at f4ccddd). Evidence:
+`docs/validation/windows-installer-2026-12-15.json`; design: `docs/INSTALLER.md`.
+- **Result.** Gate 49443922244 at 1dc1988 (no app matrix) green on
+  windows-2022 and windows-2025, MediaPlayer (non-blocking) included; its new
+  `installer` job (`.github/workflows/installer-windows.yml`) built and signed
+  the installers from the run's owner bundle and `report.json` passed:true on
+  both hosts.
+- **Installer** (`packaging/androdos-engine.iss`, Inno Setup, per user):
+  program in `%LOCALAPPDATA%\Programs\AndroDos Engine`, data in
+  `%LOCALAPPDATA%\AndroDos Engine`; every install replaces the program folders
+  (exact file set, so rollback = the previous Setup); uninstall asks keep or
+  delete (silent: `/KEEPDATA` default, `/DELETEDATA`; deletion also removes the
+  `AndroDos.App.*` AppContainer profiles). No APK (the WebView provider is left
+  out), WebView2 runtime, FFmpeg or Google prebuilt; scanned.
+- **Signing** (`scripts/installer/installer-build.py`): per-run non-exportable
+  self-signed key, signtool for every PE file (the runtime's .so are PE),
+  Set-AuthenticodeSignature for the run script, Inno SignTool for Setup and the
+  uninstaller; verified; key deleted; manifests with every file's SHA-256. The
+  owner's certificate later: only the signtool command changes (INSTALLER.md).
+- **Tests** (`scripts/installer/installer-windows-tests.py`): install 0.2.0.1,
+  the signed fixture through the installed engine (run-app's checks:
+  AppContainer, host canary refused, `host_read` -5), upgrade to 0.2.0.2,
+  rollback, uninstall keeping data, reinstall, uninstall deleting data with a
+  snapshot comparison (nothing left). `owner-run-apk.ps1` gained `-DataRoot`.
+- **Runs.** 49437549354, 49439263375 (Windows PowerShell modules in the build:
+  Cert: drive, PSModulePath spelling), 49440818756 (`unins000.msg`),
+  49442355219 (windows-2025: the image's Firefox `Mozilla` entries, now
+  reported, not counted); final gate 49443922244 green.
+- **Next (M6):** the owner's certificate and timestamped signatures; WebView
+  without shipping an APK; the interactive uninstall question; a standard-user
+  run outside CI; upgrade from a real earlier release.
+
 ## M3 round 4: NIO, FIFOs, native Looper, ':' names, libvulkan, WebView glue — 15 December 2026 (merged at f78fc61)
 
 Branch `ccr-c55602af-jrd5ji-apps4` (from main at cea1966; main 0837c89
