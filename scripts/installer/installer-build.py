@@ -34,6 +34,10 @@ DENY=[(re.compile(r'\.apk$'),'APK'),(re.compile(r'(^|/)(msedgewebview2|webview2l
       (re.compile(r'(^|/)microsoft\.webview2\.'),'WebView2 runtime'),(re.compile(r'(^|/)[^/]*(ffmpeg|avcodec|avformat|avutil|avfilter|avdevice|swscale|swresample)[^/]*$'),'FFmpeg'),
       (re.compile(r'(^|/)prebuilts?(/|$)'),'Google prebuilt'),(re.compile(r'(^|/)(gms|gsf|play|vending|chrome|trichrome|webviewgoogle)[^/]*\.(apk|jar|dll|so)$'),'Google prebuilt')]
 
+# The Cert: drive is the Security module's provider: loaded explicitly, as a
+# cmdlet's autoload (PKI) does not bring it (run 49437549354).
+PRELUDE='Import-Module Microsoft.PowerShell.Security, PKI; '
+
 def require(ok,message):
     if not ok:raise RuntimeError(message)
 
@@ -51,7 +55,7 @@ def pwsh(script,timeout=600):
     # Without PowerShell 7's module path (CI steps run under pwsh): Windows
     # PowerShell then loads its own PKI and Security modules.
     env=dict(os.environ);env.pop('PSModulePath',None)
-    proc=subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-Command',script],capture_output=True,text=True,timeout=timeout,env=env)
+    proc=subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-Command',PRELUDE+script],capture_output=True,text=True,timeout=timeout,env=env)
     require(proc.returncode==0,'PowerShell failed (%d): %s'%(proc.returncode,(proc.stdout+proc.stderr)[-3000:]))
     lines=[l for l in proc.stdout.splitlines() if l.strip()]
     return json.loads(lines[-1]) if lines else None

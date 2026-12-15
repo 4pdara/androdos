@@ -40,6 +40,10 @@ PACKAGE='com.androdos.resourcefixture'
 # Files the installed run script writes next to itself (removed by uninstall).
 RUN_OUTPUT=re.compile(r'^owner-apk-(report\.json|[\w.]+\.(stdout|stderr)\.log)$')
 
+# The Cert: drive is the Security module's provider: loaded explicitly, as a
+# cmdlet's autoload (PKI) does not bring it (run 49437549354).
+PRELUDE='Import-Module Microsoft.PowerShell.Security, PKI; '
+
 def sha(path):
     h=hashlib.sha256()
     with open(path,'rb') as f:
@@ -103,7 +107,7 @@ def main():
     def save():(out/'report.json').write_text(json.dumps(report,indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
     def step(name,**fields):report['steps'].append({'step':name,**fields});save()
     def ps(script):
-        proc=subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-Command',script],capture_output=True,text=True,timeout=600,env=ci.owner_environment())
+        proc=subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-Command',PRELUDE+script],capture_output=True,text=True,timeout=600,env=ci.owner_environment())
         require(proc.returncode==0,'PowerShell failed: %s'%(proc.stdout+proc.stderr)[-2000:])
         lines=[l for l in proc.stdout.splitlines() if l.strip()];return json.loads(lines[-1]) if lines else None
     def signatures(paths):
