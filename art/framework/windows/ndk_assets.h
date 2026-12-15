@@ -22,6 +22,9 @@ struct AndroDosNdkAssets {
     int64_t (*length64)(void*);
     int64_t (*remaining64)(void*);
     int (*is_allocated)(void*);
+    // AAsset_openFileDescriptor64's range: 0 and the asset's start and length
+    // in its APK when it lies there uncompressed, -1 otherwise (ndk_assets.cpp).
+    int (*file_range64)(void*, int64_t*, int64_t*);
 };
 // libjnigraphics.so's AndroidBitmap_getInfo, _lockPixels and _unlockPixels
 // (ndk_assets.cpp; only in a build with the Java Canvas profile). The info

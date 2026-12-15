@@ -14,6 +14,24 @@
 #include <android/asset_manager.h>
 #include <android/asset_manager_jni.h>
 #include "ndk_assets.h"
+#include <io.h>
+
+namespace {
+// AAsset_openFileDescriptor(64) (M3 round 5, WhatsApp's libsuperpack): the
+// original function (androidfw Asset::openFileDescriptor) says whether the
+// asset lies uncompressed in its APK and where. The descriptor it opens is
+// this module's (the Windows C library's), which the app's C library does
+// not know: it is closed here, and the engine's forwarder opens the APK by
+// its guest name instead (art/windows/java/app_native.cpp).
+int file_range64(void* asset, int64_t* start, int64_t* length) {
+    off64_t s = 0, l = 0;
+    const int fd = AAsset_openFileDescriptor64(static_cast<AAsset*>(asset), &s, &l);
+    if (fd < 0) return -1;
+    _close(fd);
+    *start = s; *length = l;
+    return 0;
+}
+}  // namespace
 
 extern "C" __declspec(dllexport) const AndroDosNdkAssets* AndroDosNdkAssetFunctions() {
     static const AndroDosNdkAssets functions{
@@ -31,6 +49,7 @@ extern "C" __declspec(dllexport) const AndroDosNdkAssets* AndroDosNdkAssetFuncti
         reinterpret_cast<int64_t (*)(void*)>(&AAsset_getLength64),
         reinterpret_cast<int64_t (*)(void*)>(&AAsset_getRemainingLength64),
         reinterpret_cast<int (*)(void*)>(&AAsset_isAllocated),
+        &file_range64,
     };
     return &functions;
 }

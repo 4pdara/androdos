@@ -1973,11 +1973,13 @@ void build_tables() {
 // any import with no implementation.
 // - The asset API (AAssetManager_fromJava, _open, _openDir, AAssetDir_*,
 //   AAsset_read, _seek, _seek64, _close, _getBuffer, _getLength(64),
-//   _getRemainingLength(64), _isAllocated): the original
+//   _getRemainingLength(64), _isAllocated, _openFileDescriptor(64)): the original
 //   frameworks/base native/android/asset_manager.cpp, compiled into the resource
 //   module beside the AssetManager JNI (art/framework/windows/ndk_assets.cpp).
-//   AAsset_openFileDescriptor is not given: its descriptor would be the
-//   resource module's, not one the app's C library knows.
+//   AAsset_openFileDescriptor's range is the original's; its descriptor is
+//   the app's APK opened by its guest name (/data/app/<id>/base.apk, as
+//   framework_activity.cpp names it) through the system call layer, so the
+//   app's C library knows it (the resource module's own is a Windows one).
 // - libjnigraphics.so: AndroidBitmap_getInfo, _lockPixels, _unlockPixels
 //   (the resource module's ndk_assets.cpp over the original Bitmap JNI).
 // - ALooper (forThread, prepare, acquire, release, pollOnce, pollAll, wake,
@@ -2023,6 +2025,18 @@ SYSV const void* a_buffer(void* a){return ndk_assets()->buffer(a);}
 SYSV int64_t a_length(void* a){return ndk_assets()->length64(a);}
 SYSV int64_t a_remaining(void* a){return ndk_assets()->remaining64(a);}
 SYSV int a_allocated(void* a){return ndk_assets()->is_allocated(a);}
+SYSV int a_open_fd(void* a,int64_t* start,int64_t* length) {
+    int64_t s=0,l=0;
+    if(!a || !start || !length || ndk_assets()->file_range64(a,&s,&l)!=0)return -1;  // compressed: as on Android
+    char id[64]{};const DWORD n=GetEnvironmentVariableA("ANDRODOS_APP_ID",id,sizeof(id));
+    bool valid=n>0 && n<=50 && id[0]!='.' && id[n-1]!='.' && !std::strstr(id,"..");
+    for(DWORD i=0;valid && i<n;++i){const char c=id[i];valid=(c>='a' && c<='z') || (c>='A' && c<='Z') || (c>='0' && c<='9') || c=='.' || c=='_';}
+    if(!valid)return -1;
+    const std::string apk=std::string("/data/app/")+id+"/base.apk";
+    const int64_t fd=adr_bionic::host_syscall(257,-100,reinterpret_cast<int64_t>(apk.c_str()),0x80000);  // openat(AT_FDCWD, O_RDONLY|O_CLOEXEC)
+    if(fd<0)return -1;
+    *start=s;*length=l;return static_cast<int>(fd);
+}
 // libjnigraphics.so: AndroidBitmap_getInfo, _lockPixels, _unlockPixels, over the
 // original Bitmap JNI of the resource module (art/framework/windows/ndk_assets.cpp).
 const AndroDosNdkBitmaps* ndk_bitmaps() {
@@ -2218,6 +2232,7 @@ const ImportEntry kAndroidImports[]={
     ENTRY("AAssetDir_getNextFileName",a_dir_next),ENTRY("AAssetDir_rewind",a_dir_rewind),ENTRY("AAssetDir_close",a_dir_close),
     ENTRY("AAsset_read",a_read),ENTRY("AAsset_seek",a_seek),ENTRY("AAsset_seek64",a_seek),ENTRY("AAsset_close",a_close),
     ENTRY("AAsset_getBuffer",a_buffer),ENTRY("AAsset_getLength",a_length),ENTRY("AAsset_getLength64",a_length),
+    ENTRY("AAsset_openFileDescriptor",a_open_fd),ENTRY("AAsset_openFileDescriptor64",a_open_fd),
     ENTRY("AAsset_getRemainingLength",a_remaining),ENTRY("AAsset_getRemainingLength64",a_remaining),ENTRY("AAsset_isAllocated",a_allocated),
     ENTRY("ALooper_forThread",looper_for_thread),ENTRY("ALooper_prepare",looper_prepare),ENTRY("ALooper_acquire",looper_acquire),
     ENTRY("ALooper_release",looper_release),ENTRY("ALooper_pollOnce",looper_poll_once_entry),ENTRY("ALooper_pollAll",looper_poll_all),
