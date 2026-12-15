@@ -19,10 +19,13 @@ Also seen in every app: `sun.nio.fs.UnixNativeDispatcher` natives are missing
 fatal exception here, but java.nio.file is widely used and should be
 implemented.
 
-## Fix in progress (branch ccr-c55602af-jrd5ji-gmsprep)
+## Fix (merged from branch ccr-c55602af-jrd5ji-gmsprep)
 
 `HostSettingsProvider` now answers `default_input_method` and
 `enabled_input_methods` with the host input method, and `android_id` with a
 random 64-bit value per app kept in `.androdos/android_id` under the app's
 data directory (read with FileInputStream, not java.nio.file). Evidence:
-pending CI.
+gate with the matrix 49607919329 at 24aeef6, green on windows-2022 and
+windows-2025, every report passed:true: 40 of 50 apps pass everywhere (38
+before). Librera now passes; KISS no longer crashes and now shows an almost
+blank window (2 colours; it draws over the wallpaper).

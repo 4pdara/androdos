@@ -19,6 +19,14 @@ start the day the owner delivers the packages (docs/GOOGLE-SERVICES.md):
 - **`.gitignore`:** now refuses `*.apk`, `*.apks` and `*.xapk`.
 - **No CI step yet:** none is wired, because nothing is delivered.
 
+Also on this branch, from the triage in
+docs/validation/app-crash-triage-2026-12-15.md: `HostSettingsProvider` now
+answers `android_id` (a random 64-bit value per app, kept in the app's host
+data) and `default_input_method`/`enabled_input_methods` (the host input
+method). Gate with the matrix 49607919329 at 24aeef6 is green on both hosts,
+with every report passed:true: 40 of 50 apps (38 before). Librera passes;
+KISS no longer crashes, but shows an almost blank window.
+
 ## M3 round 7: the GPU passes — 15 December 2026 (merged at da09d37)
 
 Second run at the merged head da09d37: gate 49553061531, green on both hosts, 38 of 50 apps. Intermittent: KeePassDX failed its windows-2025 GPU pass once there (2 of 8820 HWUI swaps fell back to readback, as once in round 5) and FlorisBoard its windows-2022 CPU pass once in 49532401665 (its ANDRODOS_APP_ENV line was interleaved with another thread's native log line); each passed in the other run. WhatsApp's GPU pass fails because com.whatsapp.Main declares android:hardwareAccelerated="false"; the engine follows the manifest and the check is unchanged (owner decision pending).
