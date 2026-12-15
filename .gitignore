@@ -4,3 +4,8 @@ artifacts/
 .vs/
 *.user
 __pycache__/
+
+# Licensed Google packages and APKs are never committed (docs/GOOGLE-SERVICES.md)
+*.apk
+*.apks
+*.xapk

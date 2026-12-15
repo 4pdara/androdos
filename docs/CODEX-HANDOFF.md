@@ -1,5 +1,24 @@
 # AndroDos — handoff to Codex
 
+## M4 preparation: delivering the Google packages — 15 December 2026
+
+Nothing Google-made is in the repository or used yet. Prepared so the work can
+start the day the owner delivers the packages (docs/GOOGLE-SERVICES.md):
+- **What the owner delivers:** GmsCore, GSF and Play Store for Android 16
+  x86_64 from Google's partner channel; the approval's scope; whether Google
+  certifies the device (Play Integrity depends on it; it is never imitated);
+  the redistribution terms.
+- **Pins:** `art/google/gms-inputs.lock.json`, empty until the delivery.
+- **`scripts/gms-fetch.py`:**
+  - reads its source from the secrets `GMS_SOURCE_URL` and `GMS_SOURCE_TOKEN`;
+  - accepts a file only if its size, SHA-256, apksigner v2/v3 signature and
+    pinned signers all match;
+  - refuses to write inside the repository.
+  - Checked locally: the empty lock reports passed: null; a malformed lock and
+    an output folder inside the repository are refused.
+- **`.gitignore`:** now refuses `*.apk`, `*.apks` and `*.xapk`.
+- **No CI step yet:** none is wired, because nothing is delivered.
+
 ## M3 round 7: the GPU passes — 15 December 2026 (merged at da09d37)
 
 Second run at the merged head da09d37: gate 49553061531, green on both hosts, 38 of 50 apps. Intermittent: KeePassDX failed its windows-2025 GPU pass once there (2 of 8820 HWUI swaps fell back to readback, as once in round 5) and FlorisBoard its windows-2022 CPU pass once in 49532401665 (its ANDRODOS_APP_ENV line was interleaved with another thread's native log line); each passed in the other run. WhatsApp's GPU pass fails because com.whatsapp.Main declares android:hardwareAccelerated="false"; the engine follows the manifest and the check is unchanged (owner decision pending).

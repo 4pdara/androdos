@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "status": "awaiting the owner's delivery from Google's partner channel (docs/GOOGLE-SERVICES.md)",
+  "android": "android-16.0.0_r1",
+  "abi": "x86_64",
+  "note": "Licensed Google packages are never committed, mirrored or shipped from this public repository. Each entry pins one file the owner delivers privately: its name, size, SHA-256, package name, version code and the SHA-256 of every signing certificate apksigner prints. The values are filled from the delivered files together with the owner, never from a third-party site.",
+  "packages": []
+}
