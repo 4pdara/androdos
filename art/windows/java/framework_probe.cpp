@@ -3,6 +3,7 @@
 #include <windows.h>
 #include "framework_gpu.h"
 #include <jni.h>
+#include <atomic>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -233,10 +234,57 @@ extern "C" __declspec(dllexport) int AndroDosArtVmFrameworkProbe(
 // stats->lifecycle_called reports that the app started, ran and was closed.
 void AndroDosShutdownFileObservers();
 void AndroDosShutdownWebView();
+// The app's native code ends its process (exit_group, bionic_runtime.cpp),
+// as an Android app may (SDL apps call exit() at the end of their main): the
+// product run's report is completed here from the host's own lifecycle state
+// and handed to the engine's child (AndroDosArtVmSetProcessExitReport), which
+// writes it before the process ends. Only while AndroDosArtVmRunApp runs.
+namespace {
+struct AppProcessExit {
+    std::atomic<AdrFrameworkProbeStats*> stats{nullptr};
+    JavaVM* vm=nullptr;bool boot_image=false;
+    void (*report)(void*)=nullptr;void* context=nullptr;
+};
+AppProcessExit app_process_exit;
+struct AppProcessExitScope {~AppProcessExitScope(){app_process_exit.stats.store(nullptr);}};
+}
+extern "C" __declspec(dllexport) void AndroDosArtVmSetProcessExitReport(void (*report)(void*),void* context) {
+    app_process_exit.report=report;app_process_exit.context=context;
+}
+void AndroDosAppProcessExit(int status) {
+    AdrFrameworkProbeStats* stats=app_process_exit.stats.exchange(nullptr);
+    if(!stats || !app_process_exit.vm)return;
+    JNIEnv* env=nullptr;
+    if(app_process_exit.vm->GetEnv(reinterpret_cast<void**>(&env),JNI_VERSION_1_6)!=JNI_OK) {
+        JavaVMAttachArgs args{JNI_VERSION_1_6,const_cast<char*>("androdos-process-exit"),nullptr};
+        if(app_process_exit.vm->AttachCurrentThreadAsDaemon(&env,&args)!=JNI_OK)env=nullptr;
+    }
+    bool closed=false;jint left=-1;
+    if(env && !env->ExceptionCheck()) {
+        if(auto launcher=env->FindClass("com/androdos/host/HostActivityLauncher")) {
+            auto ended=env->GetStaticMethodID(launcher,"ranAndClosedAtExit","(I)Z");
+            if(ended){jvalue value{};value.i=status;closed=env->CallStaticBooleanMethodA(launcher,ended,&value)==JNI_TRUE;}
+            if(!env->ExceptionCheck()) {
+                auto count=env->GetStaticMethodID(launcher,"threadsLeft","()I");
+                if(count)left=env->CallStaticIntMethodA(launcher,count,nullptr);
+            }
+            env->DeleteLocalRef(launcher);
+        }
+        if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();closed=false;left=-1;}
+    }
+    stats->lifecycle_called=closed?1:0;
+    if(left>0)stats->threads_left=static_cast<uint64_t>(left);
+    if(AndroDosHardwareRendererInstalled())stats->renderer_threads=1;
+    std::fprintf(stderr,"ANDRODOS_APP_PROCESS_END=exit-group status=%d ran-and-closed=%d threads-left %d\n",status,closed?1:0,static_cast<int>(left));
+    if(app_process_exit.boot_image)report_jit();
+    std::fflush(stderr);
+    if(app_process_exit.report)app_process_exit.report(app_process_exit.context);
+}
 extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
         const char* boot,const char* apk,AdrFrameworkProbeStats* stats) {
     if(!stats || stats->version!=ADR_FRAMEWORK_PROBE_VERSION || !boot || !apk)return 64;
     *stats={ADR_FRAMEWORK_PROBE_VERSION};
+    AppProcessExitScope process_exit_scope;
     std::setvbuf(stderr,nullptr,_IONBF,0);
     // An app that fails once its VM runs ends like a crashed Android app: the
     // process is killed. Returning would wait for the app's own threads.
@@ -274,6 +322,7 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
     JavaVMInitArgs args{};args.version=JNI_VERSION_1_6;args.nOptions=static_cast<jint>(options.size());args.options=options.data();
     JavaVM* vm=nullptr;JNIEnv* env=nullptr;
     REQUIRE_APP(JNI_CreateJavaVM(&vm,&env,&args)==JNI_OK && vm && env);stats->vm_created=1;
+    app_process_exit.vm=vm;app_process_exit.boot_image=boot_image;app_process_exit.stats.store(stats);
     auto exception=[&](){if(!env->ExceptionCheck())return false;env->ExceptionDescribe();env->ExceptionClear();return true;};
     if(boot_image){
         // Whether ART used the image (it falls back to running without one when an

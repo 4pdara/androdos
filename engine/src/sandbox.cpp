@@ -10,6 +10,7 @@
 #include <psapi.h>
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <barrier>
 #include <thread>
 #include <set>
@@ -331,6 +332,25 @@ static LONG CALLBACK art_java_fault_record(EXCEPTION_POINTERS* error) noexcept {
 int internal_child(int argc, wchar_t** argv, bool guest) {
     return internal_child(argc, argv, guest, false);
 }
+// The child report is written once: at the end of the run, or when the app's
+// own native code ends the process (exit_group) during a product run.
+static std::atomic<bool> child_report_written{false};
+struct ProcessExitReport { ChildReport* report; HANDLE pipe; const std::string* host; const std::string* peer; };
+// Called by the runtime (AndroDosArtVmSetProcessExitReport) on the app's
+// thread in exit_group, after it completed report->framework; the process
+// ends when this returns.
+static void write_process_exit_report(void* context) {
+    if (child_report_written.exchange(true)) return;
+    const auto* state = static_cast<const ProcessExitReport*>(context);
+    char canary[32];
+    state->report->result.host_read = host_read_file(state->host->c_str(), canary, sizeof(canary));
+    state->report->result.peer_read = host_read_file(state->peer->c_str(), canary, sizeof(canary));
+    DWORD written = 0;
+    if (WriteFile(state->pipe, state->report, static_cast<DWORD>(sizeof(ChildReport)), &written, nullptr) == FALSE ||
+        written != sizeof(ChildReport))
+        std::cerr << "Write child report at the app's process exit: Windows error " << GetLastError() << "\n";
+    std::fflush(stderr); std::cerr.flush();
+}
 int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
     const auto sid = process_sid(GetCurrentProcess());
     const auto expected = option(argc, argv, L"--sid");
@@ -442,6 +462,14 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
             const auto run = reinterpret_cast<AdrFrameworkProbe>(GetProcAddress(module, app ? "AndroDosArtVmRunApp" : "AndroDosArtVmFrameworkProbe"));
             require(run != nullptr, app ? "Find ART product run entry" : "Find ART Framework component probe");
             report.framework.version = ADR_FRAMEWORK_PROBE_VERSION;
+            static ProcessExitReport process_exit{};
+            if (app) {
+                using SetProcessExitReport = void (*)(void (*)(void*), void*);
+                const auto set = reinterpret_cast<SetProcessExitReport>(GetProcAddress(module, "AndroDosArtVmSetProcessExitReport"));
+                require(set != nullptr, "Find ART process exit report entry");
+                process_exit = {&report, report_pipe, &host, &peer};
+                set(&write_process_exit_report, &process_exit);
+            }
             const auto status = run(boot.c_str(), app ? "app.apk" : "fixture.apk", &report.framework);
             if (status != 0) throw std::runtime_error("Windows Framework probe failed at line " +
                 std::to_string(report.framework.failure_line) + ", VM created=" + std::to_string(report.framework.vm_created) +
@@ -525,6 +553,9 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
         report.result.host_read = host_read_file(host.c_str(), buffer, sizeof(buffer));
         report.result.peer_read = host_read_file(peer.c_str(), buffer, sizeof(buffer));
     }
+    // The app's native code ended the process meanwhile: its report is
+    // written (or being written) on that thread, and the process ends there.
+    if (child_report_written.exchange(true)) for (;;) Sleep(INFINITE);
     DWORD written = 0;
     require(WriteFile(report_pipe, &report, static_cast<DWORD>(sizeof(report)), &written, nullptr) != FALSE && written == sizeof(report), "Write child report");
     if (end_after_report) {

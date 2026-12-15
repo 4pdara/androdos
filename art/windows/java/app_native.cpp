@@ -957,8 +957,12 @@ bool unavailable_system_library(const std::string& name) {
 constexpr uint32_t kTypeNone=0,kType64=1,kTypeGlobDat=6,kTypeJumpSlot=7,kTypeRelative=8,kTypeDtpmod64=16,kTypeDtpoff64=17,kTypeTpoff64=18,
     kTypeTlsdesc=36,kTypeIrelative=37;
 constexpr unsigned kSttTls=6;
+// The library is copied into memory, so it is opened sharing read, write and
+// delete like the guest's own opens (app_open): a file the app still holds
+// open for writing (SoLoader's unpacked libraries) loads as it does on Linux.
 bool read_file(const std::wstring& path,std::vector<unsigned char>& data) {
-    HANDLE file=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+    HANDLE file=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,
+                            FILE_ATTRIBUTE_NORMAL,nullptr);
     if(file==INVALID_HANDLE_VALUE)return false;
     LARGE_INTEGER size{};bool okay=GetFileSizeEx(file,&size) && size.QuadPart>0 && size.QuadPart<(512LL<<20);
     if(okay) {

@@ -38,9 +38,15 @@ struct Image {
     explicit Image(HMODULE v):module(v){}
     ~Image(){if(module)FreeLibrary(module);}
 };
-bool elf_file(const std::wstring& path) {
-    HANDLE file=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
-    if(file==INVALID_HANDLE_VALUE)return false;
+// Reads the first four bytes. The file is opened sharing read, write and
+// delete, as the guest's own opens are: a library the app (SoLoader) has just
+// unpacked can still be open for writing in the app, and a Linux loader reads
+// it regardless. Returns false with *error set when the file cannot be read.
+bool elf_file(const std::wstring& path,DWORD* error) {
+    *error=ERROR_SUCCESS;
+    HANDLE file=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,
+                            FILE_ATTRIBUTE_NORMAL,nullptr);
+    if(file==INVALID_HANDLE_VALUE){*error=GetLastError();return false;}
     unsigned char magic[4]{};DWORD read=0;
     const bool elf=ReadFile(file,magic,4,&read,nullptr) && read==4 && magic[0]==0x7f && magic[1]=='E' && magic[2]=='L' && magic[3]=='F';
     CloseHandle(file);return elf;
@@ -169,7 +175,10 @@ extern "C" void* androdos_vm_dlopen(const char* name,int flags) noexcept {
                 if(attributes==INVALID_FILE_ATTRIBUTES || (attributes&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT))) {
                     fail("module is missing or not a regular file",ERROR_FILE_NOT_FOUND);return nullptr;
                 }
-                if(elf_file(path)) {
+                DWORD read_error=ERROR_SUCCESS;
+                const bool elf=elf_file(path,&read_error);
+                if(read_error!=ERROR_SUCCESS){fail("read module header",read_error);return nullptr;}
+                if(elf) {
                     if(!AndroDosAppElfOpen){fail("app ELF libraries are not supported here",ERROR_NOT_SUPPORTED);return nullptr;}
                     char reason[384]{};
                     void* elf=AndroDosAppElfOpen(path.c_str(),reason,sizeof(reason));
