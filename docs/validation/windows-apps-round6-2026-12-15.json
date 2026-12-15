@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "date": "2026-12-15",
+  "status": "draft for merge",
+  "purpose": "M3 round 6: WhatsApp's SoLoader libraries (error 32), Luanti's report at a native exit, Aves investigated",
+  "branch": "ccr-c55602af-jrd5ji-apps6",
+  "base": "8b4fab6",
+  "evidence_head": "08f0ac5",
+  "final_run": {
+    "gate": 49505398756,
+    "compiler": 49487258717,
+    "compiler_head": "2e33a3c",
+    "hosts": {
+      "windows-2022": "success (gate, app-matrix, app-regression)",
+      "windows-2025": "app-matrix and app-regression jobs success; gate job failure: the hosted runner lost communication with the server after 67 minutes (infrastructure; not re-run under this round's rules); installer skipped"
+    },
+    "reports_passed": {
+      "windows-2022": "all passed:true",
+      "windows-2025": "gate reports not produced (runner lost)"
+    },
+    "media_player": "windows-2022: passed (non-blocking step); windows-2025: not reached",
+    "heap_corruption_0xC0000374": "none in any job log"
+  },
+  "runs": [
+    {
+      "run": 49487255185,
+      "compiler": 49487258717,
+      "head": "2e33a3c",
+      "result": "35 of 50; every job green on both hosts after one re-run of the windows-2025 installer job (runner image provisioned Microsoft.SecHealthUI and Microsoft.VCLibs.140.00 during its snapshot); KeePassDX windows-2025 GPU pass: one frame fell back to readback; Luanti: report written, ran-and-closed false (lifecycle read from the probe state machine)"
+    },
+    {
+      "run": 49505398756,
+      "head": "08f0ac5",
+      "result": "36 of 50; matrix and regression green on both hosts; windows-2025 gate job lost its runner"
+    }
+  ],
+  "before": {
+    "run": 49470339307,
+    "passed_everywhere": 36
+  },
+  "after": {
+    "run": 49505398756,
+    "passed_everywhere": 36
+  },
+  "progress": {
+    "com.whatsapp": "CPU pass on both hosts (was crash-java: CorruptInstallationActivity); libqpl.so, libwhatsappmerged.so, libwhatsapp.so load; stops at the EULA (the smoke scenario's end). GPU pass: one software frame of com.whatsapp.Main among 11398 HWUI frames",
+    "net.minetest.minetest": "CPU pass on both hosts (was: no child report); GPU pass composes its GL surface by readback"
+  },
+  "fixes": {
+    "app_library_sharing": "art/windows/vm/loader_platform.cpp, art/windows/java/app_native.cpp",
+    "report_at_native_exit": "art/windows/java/bionic_runtime.cpp, art/windows/java/framework_probe.cpp, engine/src/sandbox.cpp, art/framework/host/java/com/androdos/host/HostActivityLauncher.java, art/framework/host/java/com/androdos/host/HostTask.java"
+  },
+  "not_done": {
+    "com.whatsapp": "GPU pass: com.whatsapp.Main's first frame drawn in software (Surface.lockCanvas); past the EULA is phone registration, and Firebase Messaging logs 'Google Play services missing'; Google services are not provided, emulated or spoofed",
+    "deckers.thibault.aves.libre": "Flutter: 'Failed to set up Skia Gr context'; likely GL extensions ANGLE advertises (GL_ANGLE_*, GL_CHROMIUM_*) whose entry points the app GL table (NDK headers, 809 of 1182 found) does not offer, so GrGLInterface::validate fails; not changed here",
+    "net.minetest.minetest": "GPU composition of app GL surfaces (readback), as OsmAnd",
+    "net.osmand.plus": "unchanged",
+    "io.anuke.mindustry": "unchanged (offline server fetch)"
+  }
+}

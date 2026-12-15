@@ -1250,6 +1250,51 @@ Windows events (framework_queue.cpp), so the main thread's descriptors
 would never be polled. ALooper_forThread stays NULL (no thread has a Looper)
 until MessageQueue runs on a native Looper.
 
+## M3 round 6: app libraries the app still holds open; the report at a native exit (draft for merge)
+
+Branch `ccr-c55602af-jrd5ji-apps6` (from main at 8b4fab6). Evidence:
+docs/validation/windows-apps-round6-2026-12-15.json.
+
+### Libraries the app still holds open (WhatsApp)
+
+WhatsApp's SoLoader unpacks libqpl.so, libwhatsappmerged.so and others into
+the app's data and loads them with System.load while another of its threads
+still has the file open (SoLoader's unpacker, and its ELF reader for
+DT_NEEDED). The loader's first look at the file (`elf_file`,
+art/windows/vm/loader_platform.cpp) opened it sharing read only: any handle
+with write access made that open fail with ERROR_SHARING_VIOLATION (32), the
+file was then taken for a PE module, and LoadLibraryExW failed the same way
+("load PE module (error 32)"). A Linux loader reads a file whoever else has
+it open. Now:
+
+- `elf_file` and the ELF loader's `read_file` (art/windows/java/app_native.cpp)
+  open the library sharing read, write and delete, as the guest's own opens
+  do (`app_open`). Both copy the bytes into memory (the image is mapped from
+  the copy), so a later write to the file changes nothing that was loaded,
+  as with a private mapping on Linux.
+- A header that cannot be read is reported as "read module header (error N)"
+  and never falls through to LoadLibraryExW.
+
+The path rules are unchanged: the path is still resolved through the app's
+mounts first, and the access is GENERIC_READ.
+
+### The run report at a native exit (Luanti)
+
+Luanti (SDL) calls exit() at the end of its main after the user closed its
+window; the original libc ends in exit_group, which ended the process before
+the engine's child wrote its report, so every proof check failed. Now
+exit_group (bionic_runtime.cpp) calls `AndroDosAppProcessExit`
+(framework_probe.cpp) while a product run is in progress: it asks the host
+(JNI, on the exiting thread, attached as a daemon if it is not a VM thread)
+whether the app ran and was closed (`HostActivityLauncher.ranAndClosedAtExit`:
+status 0, no failure, and the user closed the task or it ended,
+`HostTask.closedOrEnded`) and which non-daemon threads are left
+(`threadsLeft`), prints `ANDRODOS_APP_PROCESS_END=exit-group ...` and the JIT
+report, and calls the engine's child back
+(`AndroDosArtVmSetProcessExitReport`, engine/src/sandbox.cpp), which fills
+the isolation canaries and writes the report once (an atomic flag shared with
+the normal end) before the process ends. The engine's checks are unchanged.
+
 ## M3 round 5: native system properties, FUTEX_WAKE_OP (merged at 255fc2a)
 
 Branch `ccr-c55602af-jrd5ji-apps5` (from main at 7eb7726).

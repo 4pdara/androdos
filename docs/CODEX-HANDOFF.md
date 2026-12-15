@@ -1,5 +1,26 @@
 # AndroDos — handoff to Codex
 
+## M3 round 6: libraries the app holds open, the report at a native exit — 15 December 2026 (draft for merge)
+
+Branch `ccr-c55602af-jrd5ji-apps6` (from main at 8b4fab6). Evidence:
+`docs/validation/windows-apps-round6-2026-12-15.json`; details:
+docs/APP-COMPATIBILITY.md (round 6), art/windows/NDK-HOST.md ("M3 round 6").
+- **Result.** 36 of 50 (36 before, 49470339307). Gate with the matrix
+  49505398756 at 08f0ac5: every matrix and regression job green on both
+  hosts, gate job green on windows-2022; the windows-2025 gate job lost its
+  hosted runner (infrastructure, not re-run), so its installer was skipped.
+  Compiler 49487258717 at 2e33a3c green. First run 49487255185 at 2e33a3c
+  green on both hosts (installer re-run once: runner-image packages).
+- **Fixes.** App libraries opened sharing read/write/delete (WhatsApp's
+  SoLoader error 32: loader_platform.cpp, app_native.cpp); the run report at
+  a native exit_group (Luanti: bionic_runtime.cpp, framework_probe.cpp,
+  sandbox.cpp, HostActivityLauncher.java, HostTask.java).
+- **Next.** Re-run the windows-2025 gate job of 49505398756. WhatsApp: one
+  software frame of com.whatsapp.Main in the GPU pass; past the EULA it needs
+  registration (Google services are not provided). Aves: filter the GL
+  extension string to the entry points the app GL table offers. Luanti and
+  OsmAnd: GPU composition of app GL surfaces.
+
 ## M3 round 5: native properties, FUTEX_WAKE_OP, AAsset_openFileDescriptor, screen_brightness — 15 December 2026 (merged at 255fc2a)
 
 Branch `ccr-c55602af-jrd5ji-apps5` (from main at 7eb7726). Evidence:

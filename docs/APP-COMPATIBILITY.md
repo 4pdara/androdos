@@ -1,5 +1,69 @@
 # Windows x64 application compatibility
 
+## M3 round 6: app libraries the app still holds open, the report at a native exit (draft for merge)
+
+Added 15 December 2026 (branch `ccr-c55602af-jrd5ji-apps6`, from main at
+8b4fab6). Same matrix, smoke scenario and checks. Design:
+art/windows/NDK-HOST.md ("M3 round 6"). Evidence:
+docs/validation/windows-apps-round6-2026-12-15.json.
+
+### Results
+
+**F-Droid apps that pass every pass on both hosts: 36 of 50 before (run
+49470339307), 36 of 50 after (full gate with the matrix 49505398756 at
+08f0ac5; compiler 49487258717 at 2e33a3c).** Every app-matrix and
+app-regression job is green on windows-2022 and windows-2025; the gate job is
+green on windows-2022 (reports passed:true, MediaPlayer included); no
+0xC0000374 in any log. The windows-2025 gate job of 49505398756 did not
+finish: its hosted runner lost communication with the server after 67 minutes
+(an infrastructure failure, not re-run here), so its installer job was
+skipped. The first run, 49487255185 at 2e33a3c, was green on both hosts
+after one re-run of the windows-2025 installer job (the runner image
+provisioned Microsoft.SecHealthUI and VCLibs during its snapshot, as in round
+5); it counted 35 of 50 (KeePassDX's windows-2025 GPU pass had one frame fall
+back to readback; it passes in 49505398756).
+
+| App | Run 49470339307 | Run 49505398756 | First failure now |
+|---|---|---|---|
+| WhatsApp (official APK, CI comparison only) | crash-java (CorruptInstallationActivity) | CPU passes on both hosts | GPU pass: one software frame (com.whatsapp.Main) among 11398 HWUI frames |
+| Luanti | gpu-path (no report) | CPU passes on both hosts | GPU pass composes its GL surface by readback (as OsmAnd) |
+| Aves Libre | timeout | timeout | Flutter: Failed to set up Skia Gr context (below) |
+
+### Fixes
+
+1. **Libraries the app still holds open** (WhatsApp): the loader opened an
+   app library sharing read only, so a library SoLoader had unpacked and
+   still held open failed with ERROR_SHARING_VIOLATION ("load PE module
+   (error 32)"); now it is opened sharing read, write and delete, as the
+   guest's own opens (art/windows/vm/loader_platform.cpp,
+   art/windows/java/app_native.cpp). WhatsApp loads libqpl.so,
+   libwhatsappmerged.so and libwhatsapp.so, no longer shows
+   CorruptInstallationActivity, and stops at its EULA, the smoke scenario's
+   end.
+2. **The report at a native exit** (Luanti): exit_group completes the run
+   report from the host's lifecycle state and the engine's child writes it
+   before the process ends (bionic_runtime.cpp, framework_probe.cpp,
+   engine/src/sandbox.cpp, HostActivityLauncher.java, HostTask.java). The
+   checks are unchanged.
+
+### What remains, and why
+
+- **WhatsApp:** the GPU pass's first frame of com.whatsapp.Main (a one-colour
+  trampoline window) is drawn in software (Surface.lockCanvas; "Surface's
+  mNativeObject != mLockedObject"), so "every frame by HWUI" fails. Past the
+  EULA is phone-number registration; Firebase Messaging already logs "Google
+  Play services missing". Google services are not provided, emulated or
+  spoofed.
+- **Aves:** Flutter's Skia rejects the GL interface. Likely cause, from one
+  look: ANGLE advertises GL extensions (GL_ANGLE_*, GL_CHROMIUM_*) whose entry
+  points are not in the app GL table (generated from Android's NDK headers,
+  809 of 1182 found), so eglGetProcAddress answers null and
+  GrGLInterface::validate fails. Fix to try: offer the app only the GL
+  extensions whose functions the layer provides, as it already does for EGL
+  extensions (art/framework/windows/app_gl.cpp).
+- **Luanti, OsmAnd:** GPU composition of app GL surfaces (readback).
+- The others as in round 5.
+
 ## M3 round 5: native system properties, FUTEX_WAKE_OP, AAsset_openFileDescriptor, screen_brightness (merged at 255fc2a)
 
 Added 15 December 2026 (branch `ccr-c55602af-jrd5ji-apps5`, from main at
