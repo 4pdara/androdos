@@ -1,0 +1,94 @@
+name: M6 installer on Windows x64
+# docs/INSTALLER.md. The AndroDos Engine installer (per user, no administrator)
+# built from the owner bundle of a qualified gate job, signed with a key
+# generated in the build job (deleted after signing; only the public
+# certificate leaves it), then on clean windows-2022 and windows-2025 runners:
+# install, the signed fixture APK through the installed engine (AppContainer,
+# host file refused), upgrade, rollback, uninstall keeping data, reinstall and
+# uninstall deleting data; each host writes report.json with passed.
+# Called by art-dex-windows.yml after its windows job (the bundle of the same
+# run); dispatched alone with the id of a gate run that uploaded
+# androdos-owner-test-bundle. Nothing is released.
+on:
+  workflow_dispatch:
+    inputs:
+      bundle_run:
+        description: Id of an art-dex-windows.yml run (app_probe) whose androdos-owner-test-bundle artifact is used
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      bundle_run:
+        type: string
+        default: ''
+permissions:
+  contents: read
+  actions: read
+env:
+  PYTHONUTF8: '1'
+jobs:
+  build:
+    name: Build and sign the installer
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: inputs.bundle_run != ''
+        with:
+          name: androdos-owner-test-bundle
+          path: artifacts/bundle
+          run-id: ${{ inputs.bundle_run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: inputs.bundle_run == ''
+        with:
+          name: androdos-owner-test-bundle
+          path: artifacts/bundle
+      - name: Build, sign and verify the installers (previous version and candidate)
+        run: python scripts/installer/installer-build.py --bundle artifacts/bundle --output artifacts/installer --fixture-output artifacts/installer-fixture
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: androdos-engine-installer
+          path: artifacts/installer
+          retention-days: 30
+          if-no-files-found: error
+      # The signed fixture APK for the tests only; never shipped.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: androdos-installer-test-fixture
+          path: artifacts/installer-fixture
+          retention-days: 7
+          if-no-files-found: error
+  test:
+    name: Installer on ${{ matrix.os }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: androdos-engine-installer
+          path: artifacts/installer
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: androdos-installer-test-fixture
+          path: artifacts/installer-fixture
+      - name: Install, run the fixture, upgrade, roll back and uninstall (both data choices)
+        run: python scripts/installer/installer-windows-tests.py --installer artifacts/installer --fixture artifacts/installer-fixture/resource-fixture.apk --output artifacts/installer-results
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: installer-results-${{ matrix.os }}
+          path: artifacts/installer-results
+          retention-days: 30
+          if-no-files-found: error

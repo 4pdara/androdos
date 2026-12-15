@@ -950,3 +950,10 @@ jobs:
             artifacts/dex-engine-results
             artifacts/owner-scripts
           if-no-files-found: error
+  # M6 (docs/INSTALLER.md): the installer built from this run's owner bundle,
+  # signed with a per-run key, and installed, run, upgraded, rolled back and
+  # uninstalled (both data choices) on clean windows-2022 and windows-2025.
+  installer:
+    needs: windows
+    if: github.event_name == 'workflow_dispatch' && inputs.app_probe
+    uses: ./.github/workflows/installer-windows.yml

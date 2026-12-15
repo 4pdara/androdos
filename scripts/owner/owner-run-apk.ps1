@@ -35,7 +35,10 @@
 #
 # -AutoClose N (CI): click the middle of the window and press a key after N
 # seconds, then close it, as a user would.
-param([Parameter(Mandatory=$true, Position=0)][string]$Apk, [switch]$Internet, [switch]$Fresh, [int]$AutoClose = 0,
+#
+# -DataRoot <folder>: keep the apps' data there instead of
+# %LOCALAPPDATA%\AndroDos owner apps (the installed product's own data folder).
+param([Parameter(Mandatory=$true, Position=0)][string]$Apk, [switch]$Internet, [switch]$Fresh, [int]$AutoClose = 0, [string]$DataRoot = '',
       [Parameter(ValueFromRemainingArguments=$true)][string[]]$SplitApks = @())
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -224,7 +227,9 @@ $dexMarkers = [ordered]@{}
 for ($i = 0; $i -lt $markers.Count; $i++) { $dexMarkers[$markerNames[$i]] = $counts[$i] }
 
 # The run.
-$dataRoot = Join-Path $env:LOCALAPPDATA 'AndroDos owner apps'
+# -DataRoot: where the apps' data lives (the installed product passes its own
+# data folder, docs/INSTALLER.md); the owner bundle keeps its folder.
+if (-not $DataRoot) { $DataRoot = Join-Path $env:LOCALAPPDATA 'AndroDos owner apps' }
 New-Item -ItemType Directory -Force -Path $dataRoot | Out-Null
 if ($Fresh) { $old = Join-Path $dataRoot $package; if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Recurse -Force } }
 $stdout = Join-Path $here "owner-apk-$package.stdout.log"
