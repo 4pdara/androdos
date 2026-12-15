@@ -1,7 +1,7 @@
 # AndroDos Engine installer for Windows x64 (M6 release candidate)
 
 **Status: merged at e67e3d8; WebView in the installed product: draft for merge**
-(branch `ccr-c55602af-jrd5ji-stab1`, gate GATE_RUN; "WebView" below and
+(branch `ccr-c55602af-jrd5ji-stab1`, gate 49602031647; "WebView" below and
 `docs/validation/windows-stabilisation-2026-12-15.json`). First installer: branch
 `ccr-c55602af-jrd5ji-installer`, gate run 49443922244 (at 1dc1988, with the
 installer job) green on windows-2022 and windows-2025; details in "Evidence"
@@ -178,7 +178,7 @@ Only the signing command changes; the payload, manifests and checks stay:
 ## Evidence
 
 WebView in the installed product, draft for merge
-(`docs/validation/windows-stabilisation-2026-12-15.json`): GATE_EVIDENCE
+(`docs/validation/windows-stabilisation-2026-12-15.json`): gate 49602031647 (14487bb, with the app matrix; windows-2022 re-run once after a lost runner) green on both hosts; installer tests `passed: true` on both. The installed engine staged the pinned provider package (`records=9 bytes=49356`, SHA-256 checked), `PackageParser` collected its certificate (`collected=1 scheme=2`) and `WebViewFactory` created the provider on both hosts; on windows-2025 WebView2 158 ran in the app's AppContainer (job widened to 16, 7 processes, all in the AppContainer); on windows-2022 the image's WebView2 131 is below the engine's minimum (156), so the engine did not start it and the job stayed at one process, as in the WebView gate on that image. Gate 49577351717 (6eb373c) found that windows-2022 case.
 
 First installer, merged at e67e3d8; `docs/validation/windows-installer-2026-12-15.json`.
 

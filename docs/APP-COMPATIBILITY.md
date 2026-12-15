@@ -4,7 +4,7 @@
 
 Branch `ccr-c55602af-jrd5ji-stab1` (from main at 1b92eaf). Evidence:
 `docs/validation/windows-stabilisation-2026-12-15.json`. Gates 49577351717
-(at 6eb373c, before the owner decision) and GATE2 (final).
+(at 6eb373c, before the owner decision) and 49602031647 (final, at 14487bb; windows-2022 re-run once after a lost runner): green on windows-2022 and windows-2025.
 
 ### Owner decision, 15 December 2026: windows that ask for software drawing
 
@@ -38,7 +38,7 @@ resolved it, never by an app list:
   another window's software frame or a readback.
 
 WhatsApp: `com.whatsapp.Main` declares `android:hardwareAccelerated="false"`
-(one software frame, as on Android). Result in the final gate: WHATSAPP_RESULT.
+(one software frame, as on Android). Final gate 49602031647: WhatsApp passes its GPU pass on both hosts; its report lists `com.whatsapp/com.whatsapp.Main`, reason `activity-info`, 1 software frame (on each host).
 
 ### Fixes
 
@@ -66,7 +66,7 @@ WhatsApp: `com.whatsapp.Main` declares `android:hardwareAccelerated="false"`
 Gate 49577351717 (6eb373c): 39 of 50 apps pass everywhere (38 before);
 KeePassDX and FlorisBoard passed every pass on both hosts. Partial: MuPDF
 (windows-2025 GPU pass, 2 colours, as in round 7) and WhatsApp (its one
-software frame, before the decision). Final gate: FINAL_RESULT.
+software frame, before the decision). Final gate 49602031647: 40 of 50 pass everywhere (WhatsApp now too); partial: MuPDF only (its windows-2025 GPU pass, 2 colours, unchanged since round 7). Every report.json passed:true (MediaPlayer included), no 0xC0000374.
 
 ## M3 round 7: the GPU passes (merged at da09d37)
 
