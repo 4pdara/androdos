@@ -14,10 +14,16 @@ import java.util.TreeMap;
 /**
  * The system settings provider ({@code settings} authority), which runs in
  * system_server on a device. The original {@code Settings.NameValueCache} reads
- * through {@link #call}. AndroDos has no stored settings yet, so every
- * {@code GET_*} answers "unset" and the caller uses its own default; the
- * store below is where AndroDos defaults will go. An app may not write system
- * settings through this path: {@code PUT_*} and {@code DELETE_*} are refused.
+ * through {@link #call}. A {@code GET_*} of a setting AndroDos does not
+ * define answers "unset" and the caller uses its own default. The defined
+ * ones are AOSP's own defaults (SettingsProvider res/values/defaults.xml,
+ * android-16.0.0_r1), loaded the way its DatabaseHelper loads them: a fixed
+ * display brightness of def_screen_brightness (102 of 255) in manual mode
+ * (def_screen_brightness_automatic_mode false). The brightness-reading apps
+ * (Aves, through Flutter's screen brightness plugin) need it: an unset
+ * screen_brightness throws SettingNotFoundException. An app may not write
+ * system settings through this path: {@code PUT_*} and {@code DELETE_*} are
+ * refused.
  */
 final class HostSettingsProvider extends ContentProvider {
     static final String AUTHORITY = "settings";
@@ -27,6 +33,8 @@ final class HostSettingsProvider extends ContentProvider {
 
     @Override
     public boolean onCreate() {
+        system.put("screen_brightness", "102");
+        system.put("screen_brightness_mode", "0");
         return true;
     }
 

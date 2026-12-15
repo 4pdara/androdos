@@ -26,28 +26,17 @@
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include "system_properties.hpp"
 
 namespace {
 void fail(JNIEnv* env,const char* type,const char* message) {
     auto klass=env->FindClass(type);
     if(klass){env->ThrowNew(klass,message);env->DeleteLocalRef(klass);}
 }
-struct Property {const char* name;const char* value;};
-// These describe this implementation's API/ABI, not a certified Android device.
-// In particular no build fingerprint, security patch claim or Google property.
-constexpr Property properties[]={
-    {"ro.build.version.sdk","36"},
-    {"ro.build.version.sdk_full","36.0"},
-    {"ro.build.version.codename","REL"},
-    {"ro.build.version.all_codenames","REL"},
-    {"ro.build.version.release","16"},
-    {"ro.product.cpu.abi","x86_64"},
-    {"ro.product.cpu.abilist","x86_64"},
-    {"ro.product.cpu.abilist64","x86_64"},
-    {"ro.product.cpu.abilist32",""},
-    {"ro.hardware","androdos"}
-};
-constexpr size_t property_count=sizeof(properties)/sizeof(properties[0]);
+// The table is shared with native code's property area (system_properties.hpp).
+using Property=androdos::SystemProperty;
+constexpr const Property* properties=androdos::kSystemProperties;
+constexpr size_t property_count=androdos::kSystemPropertyCount;
 const Property* by_handle(jlong handle) {
     // Opaque bounded indices, never a guest-provided native pointer.
     return handle>0 && static_cast<uint64_t>(handle)<=property_count ? &properties[handle-1] : nullptr;
@@ -57,7 +46,7 @@ const Property* by_name(JNIEnv* env,jstring name) {
     if(env->GetStringLength(name)>1024){fail(env,"java/lang/IllegalArgumentException","property name too long");return nullptr;}
     const char* text=env->GetStringUTFChars(name,nullptr);if(!text)return nullptr;
     const Property* found=nullptr;
-    for(const auto& property:properties)if(std::strcmp(text,property.name)==0){found=&property;break;}
+    for(const auto& property:androdos::kSystemProperties)if(std::strcmp(text,property.name)==0){found=&property;break;}
     env->ReleaseStringUTFChars(name,text);return found;
 }
 template<class T>T integer(const Property* property,T fallback) {

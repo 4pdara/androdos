@@ -43,6 +43,7 @@
 #include "bionic_runtime.hpp"
 #include "guest_environment.hpp"
 #include "guest_system_mount.hpp"
+#include "system_properties.hpp"
 
 #define SYSV __attribute__((sysv_abi))
 
@@ -356,7 +357,7 @@ struct File {
     SOCKET sock=INVALID_SOCKET;int family=0,type=0,protocol=0;bool bound=false,shut_wr=false,connect_pending=false;
     int64_t rcv_timeout_ns=0,snd_timeout_ns=0;int reuseaddr=0,reuseport=0;
     std::string unix_name,peer_name;std::shared_ptr<UnixListener> listener;
-    std::shared_ptr<Counter> counter;std::shared_ptr<Epoll> epoll;int device=0;std::shared_ptr<Timer> timer;
+    std::shared_ptr<Counter> counter;std::shared_ptr<Epoll> epoll;int device=0;uint64_t device_offset=0;std::shared_ptr<Timer> timer;
     // Record locks: the file's identity, and this open file description's OFD locks.
     std::string lock_id;std::unique_ptr<LockOwner> ofd;
     ~File();
@@ -1793,16 +1794,120 @@ int64_t do_lock(int64_t fd,int64_t cmd,LinuxFlock* l) {
     return r;
 }
 
+// ------------------------------------------------------------------ system properties
+// "/dev/__properties__": the property area the original libc maps
+// (bionic/libc/system_properties, android-16.0.0_r1). A regular file at that
+// path (not a directory) makes libc take its single-area form
+// (ContextsPreSplit); prop_area::map_fd_ro checks it (owner and group root,
+// no group or other write, at least a header), maps it read-only and shared
+// and checks its magic and version. The area is laid out here as
+// prop_area::add lays it out on a device (prop_area.h: the 128-byte header,
+// the root node and the dirty-backup area, then trie nodes and prop_info
+// records in allocation order, offsets from the data start), from the table
+// the Java side reads (system_properties.hpp). Read-only properties: serial =
+// value length << 24. Before this, native code read every property as ""
+// (WhatsApp's libfbbuild aborts on an empty ro.build.version.sdk: matrix run
+// 49421392555). An app sets nothing: there is no property service.
+namespace property_area_layout {
+constexpr uint32_t kMagic=0x504f5250,kVersion=0xfc6ed0ab;  // PROP_AREA_MAGIC, PROP_AREA_VERSION
+constexpr size_t kHeader=128;   // bytes_used, serial, magic, version, reserved[28]
+constexpr size_t kNode=20;      // prop_trie_node: namelen, prop, left, right, children; then the name
+constexpr size_t kInfo=96;      // prop_info: serial, value[PROP_VALUE_MAX]; then the name
+constexpr size_t kValueMax=92;  // PROP_VALUE_MAX
+}
+struct PropertyAreaBuilder {
+    std::vector<uint8_t> data;  // prop_area::data_
+    uint32_t get(size_t at) const {uint32_t v;std::memcpy(&v,data.data()+at,4);return v;}
+    void put(size_t at,uint32_t v){std::memcpy(data.data()+at,&v,4);}
+    uint32_t allocate(size_t size){const uint32_t at=static_cast<uint32_t>(data.size());data.resize(data.size()+((size+3)&~size_t{3}),0);return at;}
+    uint32_t node(const char* name,uint32_t length) {
+        const uint32_t at=allocate(property_area_layout::kNode+length+1);put(at,length);
+        std::memcpy(data.data()+at+property_area_layout::kNode,name,length);return at;
+    }
+    static int compare(const char* one,uint32_t one_length,const char* two,uint32_t two_length) {  // cmp_prop_name
+        return one_length<two_length?-1:one_length>two_length?1:std::strncmp(one,two,one_length);
+    }
+    uint32_t sibling(uint32_t current,const char* name,uint32_t length) {  // find_prop_trie_node, allocating
+        for(;;) {
+            const int r=compare(name,length,reinterpret_cast<const char*>(data.data()+current+property_area_layout::kNode),get(current));
+            if(r==0)return current;
+            const size_t link=current+(r<0?8:12);  // left, right
+            if(!get(link)){const uint32_t made=node(name,length);put(link,made);return made;}
+            current=get(link);
+        }
+    }
+    void add(const char* name,const char* value) {  // prop_area::add (find_property, allocating)
+        const size_t name_length=std::strlen(name),value_length=std::strlen(value);
+        if(!name_length || value_length>=property_area_layout::kValueMax)return;
+        uint32_t current=0;const char* rest=name;
+        for(;;) {
+            const char* dot=std::strchr(rest,'.');
+            const uint32_t length=static_cast<uint32_t>(dot?dot-rest:std::strlen(rest));
+            if(!length)return;
+            uint32_t children=get(current+16);
+            if(!children){children=node(rest,length);put(current+16,children);}
+            current=sibling(children,rest,length);
+            if(!dot)break;
+            rest=dot+1;
+        }
+        if(get(current+4))return;
+        const uint32_t info=allocate(property_area_layout::kInfo+name_length+1);
+        put(info,static_cast<uint32_t>(value_length)<<24);
+        std::memcpy(data.data()+info+4,value,value_length);
+        std::memcpy(data.data()+info+property_area_layout::kInfo,name,name_length);
+        put(current+4,info);
+    }
+};
+struct PropertyArea {HANDLE section=nullptr;uint64_t size=0;std::vector<uint8_t> bytes;};
+const PropertyArea& property_area() {
+    static const PropertyArea& area=*[]{
+        PropertyAreaBuilder b;
+        b.data.resize(property_area_layout::kNode+property_area_layout::kValueMax,0);  // the root node, the dirty-backup area
+        for(const auto& property:androdos::kSystemProperties)b.add(property.name,property.value);
+        auto* a=new PropertyArea;
+        a->bytes.assign(property_area_layout::kHeader,0);
+        a->bytes.insert(a->bytes.end(),b.data.begin(),b.data.end());
+        const uint32_t header[4]={static_cast<uint32_t>(b.data.size()),0,property_area_layout::kMagic,property_area_layout::kVersion};
+        std::memcpy(a->bytes.data(),header,sizeof header);
+        a->bytes.resize(round_up(a->bytes.size(),kPage),0);a->size=a->bytes.size();
+        a->section=CreateFileMappingW(INVALID_HANDLE_VALUE,nullptr,PAGE_READWRITE,0,static_cast<DWORD>(a->size),nullptr);
+        if(a->section) {
+            void* view=MapViewOfFile(a->section,FILE_MAP_WRITE,0,0,static_cast<size_t>(a->size));
+            if(view){std::memcpy(view,a->bytes.data(),a->bytes.size());UnmapViewOfFile(view);}
+            else{CloseHandle(a->section);a->section=nullptr;}
+        }
+        return a;
+    }();
+    return area;
+}
+void fill_property_area_stat(LinuxStat* out) {  // a regular file of root's, 0444, as on a device
+    std::memset(out,0,sizeof *out);out->mode=0100444;out->uid=0;out->gid=0;out->nlink=1;out->blksize=4096;
+    out->size=static_cast<int64_t>(property_area().size);out->blocks=static_cast<int64_t>(property_area().size/512);
+    out->dev=0x11;out->ino=2;
+}
+
 // ------------------------------------------------------------------ devices
-// /dev/null, /dev/zero, /dev/urandom and /dev/random (the getrandom source).
+// /dev/null, /dev/zero, /dev/urandom and /dev/random (the getrandom source);
+// /dev/__properties__ (above).
+constexpr int kPropertyDevice=4;
 int device_of(const char* path) {
     if(!path)return 0;
     if(!std::strcmp(path,"/dev/null"))return 1;
     if(!std::strcmp(path,"/dev/zero"))return 2;
     if(!std::strcmp(path,"/dev/urandom") || !std::strcmp(path,"/dev/random"))return 3;
+    if(!std::strcmp(path,"/dev/__properties__"))return kPropertyDevice;
     return 0;
 }
-int64_t device_rw(File& f,void* buffer,size_t count,bool write) {
+int64_t device_rw(File& f,void* buffer,size_t count,bool write,const int64_t* offset) {
+    if(f.device==kPropertyDevice) {
+        if(write)return -kEBADF;  // opened read-only
+        const auto& area=property_area();std::lock_guard<std::mutex> guard(f.position);
+        const uint64_t at=offset?static_cast<uint64_t>(*offset):f.device_offset;
+        const size_t n=at>=area.bytes.size()?0:std::min<size_t>(count,area.bytes.size()-static_cast<size_t>(at));
+        if(n)std::memcpy(buffer,area.bytes.data()+at,n);
+        if(!offset)f.device_offset=at+n;
+        return static_cast<int64_t>(n);
+    }
     if(write)return static_cast<int64_t>(count);
     if(f.device==1)return 0;
     if(f.device==2){std::memset(buffer,0,count);return static_cast<int64_t>(count);}
@@ -1815,7 +1920,7 @@ int64_t device_rw(File& f,void* buffer,size_t count,bool write) {
 // FUTEX_WAIT/WAKE (with the private flag, bitset forms and absolute timeouts) over
 // WaitOnAddress/WakeByAddress*. Waking returns 0 (Windows does not count woken waiters;
 // bionic does not use the count).
-int64_t futex(uint32_t* address,int64_t op,uint32_t value,const LinuxTimespec* timeout,uint32_t value3) {
+int64_t futex(uint32_t* address,int64_t op,uint32_t value,const LinuxTimespec* timeout,uint32_t* address2,uint32_t value3) {
     const int64_t cmd=op&0x7f;const bool realtime_clock=op&256;
     if(!address)return -kEFAULT;
     switch(cmd) {
@@ -1839,6 +1944,32 @@ int64_t futex(uint32_t* address,int64_t op,uint32_t value,const LinuxTimespec* t
         if(value>=0x7fffffffu)WakeByAddressAll(address);
         else for(uint32_t i=0;i<value;++i)WakeByAddressSingle(address);
         return 0;
+    case 5: {  // FUTEX_WAKE_OP (Qt's QSemaphore, OsmAnd's core: matrix run 49421392555)
+        // As the kernel (futex_atomic_op_inuser, futex_wake_op): *address2 = old OP oparg
+        // atomically, wake up to value waiters on address, then, when old CMP cmparg, up to
+        // val2 (the timeout argument's value) waiters on address2.
+        if(!address2)return -kEFAULT;
+        const uint32_t kind=(value3>>28)&7,compare=(value3>>24)&15;
+        int32_t oparg=static_cast<int32_t>(((value3>>12)&0xfff)<<20)>>20;
+        const int32_t cmparg=static_cast<int32_t>((value3&0xfff)<<20)>>20;
+        if(value3&(8u<<28))oparg=static_cast<int32_t>(1u<<(static_cast<uint32_t>(oparg)&31));  // FUTEX_OP_OPARG_SHIFT
+        if(kind>4 || compare>5)return -kENOSYS;
+        uint32_t old=__atomic_load_n(address2,__ATOMIC_RELAXED),next=0;
+        do {
+            const uint32_t a=static_cast<uint32_t>(oparg);
+            next=kind==0?a:kind==1?old+a:kind==2?(old|a):kind==3?(old&~a):(old^a);  // SET, ADD, OR, ANDN, XOR
+        } while(!__atomic_compare_exchange_n(address2,&old,next,false,__ATOMIC_SEQ_CST,__ATOMIC_RELAXED));
+        if(value>=0x7fffffffu)WakeByAddressAll(address);
+        else for(uint32_t i=0;i<value;++i)WakeByAddressSingle(address);
+        const int32_t was=static_cast<int32_t>(old);
+        const bool hit=compare==0?was==cmparg:compare==1?was!=cmparg:compare==2?was<cmparg:compare==3?was<=cmparg:compare==4?was>cmparg:was>=cmparg;
+        const uint32_t value2=static_cast<uint32_t>(reinterpret_cast<uintptr_t>(timeout));
+        if(hit) {
+            if(value2>=0x7fffffffu)WakeByAddressAll(address2);
+            else for(uint32_t i=0;i<value2;++i)WakeByAddressSingle(address2);
+        }
+        return 0;
+    }
     default:{char what[32];std::snprintf(what,sizeof what,"op=%lld",cmd);return unimplemented(202,what);}
     }
 }
@@ -2201,7 +2332,7 @@ int64_t rw(int64_t fd,void* buffer,size_t count,bool write,const int64_t* offset
         }
         if(f.kind==Kind::counter)return counter_rw(f,static_cast<uint8_t*>(buffer),count,write);
         if(f.kind==Kind::timer)return write?-kEINVAL:timer_read(f,static_cast<uint8_t*>(buffer),count);
-        if(f.kind==Kind::device)return device_rw(f,buffer,count,write);
+        if(f.kind==Kind::device)return device_rw(f,buffer,count,write,offset);
         return -kEINVAL;  // epoll
     }
     const int access=f.status&kO_ACCMODE;
@@ -2342,6 +2473,11 @@ int64_t do_mknodat(int64_t dirfd,const char* path,int64_t mode) {
 }
 int64_t do_openat(int64_t dirfd,const char* path,int64_t flags,int64_t mode) {
     if(const int device=device_of(path)) {
+        if(device==kPropertyDevice) {  // root's, 0444
+            if((flags&kO_ACCMODE)!=0 || (flags&(kO_CREAT|kO_TRUNC)))return -kEACCES;
+            if(flags&kO_DIRECTORY)return -kENOTDIR;
+            if(!property_area().section)return -kENOMEM;
+        }
         auto file=std::make_shared<File>();file->kind=Kind::device;file->device=device;file->status=static_cast<int>(flags&(kO_ACCMODE|kO_APPEND|kO_NONBLOCK));
         file->guest=path;return install(std::move(file),flags&kO_CLOEXEC);
     }
@@ -2409,6 +2545,7 @@ int64_t do_stat_path(int64_t dirfd,const char* path,LinuxStat* out,int64_t flags
             // Sockets, pipes, devices and anonymous inodes (eventfd, epoll), as Linux reports them.
             std::memset(out,0,sizeof *out);out->uid=kAppUid;out->gid=kAppUid;out->nlink=1;out->blksize=4096;
             out->ino=reinterpret_cast<uintptr_t>(s.file.get())>>4;const LinuxTimespec now=realtime();out->atime=out->mtime=out->ctime=now;
+            if(s.file->kind==Kind::device && s.file->device==kPropertyDevice){fill_property_area_stat(out);return 0;}
             switch(s.file->kind) {
             case Kind::channel:out->mode=010000|0600;out->dev=0xd;break;                               // S_IFIFO (pipefs)
             case Kind::socket:case Kind::unix_socket:out->mode=0140000|0777;out->dev=0x8;break;          // S_IFSOCK (sockfs)
@@ -2420,6 +2557,7 @@ int64_t do_stat_path(int64_t dirfd,const char* path,LinuxStat* out,int64_t flags
         BY_HANDLE_FILE_INFORMATION info;if(!GetFileInformationByHandle(s.file->handle,&info))return -linux_error(GetLastError());
         fill_stat(info,out);return 0;
     }
+    if(device_of(path)==kPropertyDevice){fill_property_area_stat(out);return 0;}
     std::wstring host;if(int64_t r=resolve(dirfd,path,host))return r;
     HANDLE h=open_host(host,FILE_READ_ATTRIBUTES,OPEN_EXISTING);
     if(h==INVALID_HANDLE_VALUE)return -linux_error(GetLastError());
@@ -2490,6 +2628,18 @@ int64_t do_mmap(uintptr_t address,size_t length,int prot,int flags,int64_t fd,in
     Slot s=slot_of(fd);if(!s.file || s.file->directory)return -kEBADF;
     const bool write=prot&kPROT_WRITE,shared=flags&kMAP_SHARED;
     if(write && shared && (s.file->status&kO_ACCMODE)==0)return -kEACCES;
+    if(s.file->kind==Kind::device && s.file->device==kPropertyDevice) {
+        // The property area (above): a view of its section, from its start.
+        const auto& area=property_area();
+        if(offset!=0 || length>area.size)return unsupported_option(9,"property area mapping of length",static_cast<int64_t>(length),-kEINVAL);
+        if(prot&kPROT_EXEC)return -kEACCES;
+        HANDLE section=nullptr;
+        if(!DuplicateHandle(GetCurrentProcess(),area.section,GetCurrentProcess(),&section,0,FALSE,DUPLICATE_SAME_ACCESS))return -linux_error(GetLastError());
+        void* view=MapViewOfFile(section,write?FILE_MAP_COPY:FILE_MAP_READ,0,0,length);
+        if(!view){const DWORD e=GetLastError();CloseHandle(section);return -linux_error(e);}
+        std::lock_guard<std::mutex> guard(g_memory_lock);g_regions[reinterpret_cast<uintptr_t>(view)]={size,true,section,reinterpret_cast<uintptr_t>(view)};
+        return reinterpret_cast<int64_t>(view);
+    }
     DWORD access=write?(shared?FILE_MAP_WRITE:FILE_MAP_COPY):FILE_MAP_READ;
     if(prot&kPROT_EXEC)access|=FILE_MAP_EXECUTE;
     // Views start at the allocation granularity (64 KiB); Linux only needs page-aligned offsets
@@ -2728,6 +2878,12 @@ int64_t dispatch(SyscallFrame* f) {
     case 8: {  // lseek
         Slot s=slot_of(a1);if(!valid(s))return -kEBADF;
         if(s.standard>=0 || s.file->pipe)return -kESPIPE;
+        if(s.file->kind==Kind::device && s.file->device==kPropertyDevice) {
+            std::lock_guard<std::mutex> guard(s.file->position);
+            const int64_t base=a3==0?0:a3==1?static_cast<int64_t>(s.file->device_offset):a3==2?static_cast<int64_t>(property_area().size):-1;
+            if(base<0 || base+a2<0)return -kEINVAL;
+            s.file->device_offset=static_cast<uint64_t>(base+a2);return base+a2;
+        }
         if(s.file->kind==Kind::device)return 0;
         if(s.file->kind!=Kind::file)return -kESPIPE;
         const DWORD method=a3==0?FILE_BEGIN:a3==1?FILE_CURRENT:a3==2?FILE_END:0xffffffff;
@@ -3019,7 +3175,7 @@ int64_t dispatch(SyscallFrame* f) {
     case 28:return do_madvise(static_cast<uintptr_t>(a1),static_cast<size_t>(a2),a3);
     case 26:return 0;  // msync: file views are written back by the system cache
     // ---- threads, futex, scheduling
-    case 202:return futex(ptr<uint32_t>(a1),a2,static_cast<uint32_t>(a3),ptr<const LinuxTimespec>(a4),static_cast<uint32_t>(a6));
+    case 202:return futex(ptr<uint32_t>(a1),a2,static_cast<uint32_t>(a3),ptr<const LinuxTimespec>(a4),ptr<uint32_t>(a5),static_cast<uint32_t>(a6));
     case 56:return do_clone(static_cast<uint64_t>(a1),static_cast<uint64_t>(a2),ptr<int>(a3),ptr<int>(a4),ptr<void>(a5),f->resume);
     case 186:return static_cast<int64_t>(GetCurrentThreadId());
     case 218:if(t_record)t_record->clear_tid=ptr<int>(a1);return static_cast<int64_t>(GetCurrentThreadId());  // set_tid_address

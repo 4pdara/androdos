@@ -497,7 +497,7 @@ reported on standard error with its number and name):
 | 197 | removexattr | implemented | -EOPNOTSUPP: the guest file systems keep no extended attributes |
 | 198 | lremovexattr | implemented | -EOPNOTSUPP: the guest file systems keep no extended attributes |
 | 199 | fremovexattr | implemented | -EOPNOTSUPP: the guest file systems keep no extended attributes |
-| 202 | futex | implemented | WAIT(_BITSET), WAKE(_BITSET), private, absolute/relative, CLOCK_REALTIME; PI and requeue -ENOSYS (logged) |
+| 202 | futex | implemented | WAIT(_BITSET), WAKE(_BITSET), WAKE_OP (M3 round 5), private, absolute/relative, CLOCK_REALTIME; PI and requeue -ENOSYS (logged) |
 | 203 | sched_setaffinity | refused (-EPERM, logged) | -EPERM (logged) |
 | 204 | sched_getaffinity | implemented | active processors |
 | 217 | getdents64 | implemented | FindFirstFile listing with . and .. |
@@ -714,8 +714,8 @@ decide. (Done with the native gaps: "Default C library" below.)
 - System calls: `timerfd`, `signalfd`, `mremap`, POSIX timers, `inotify`,
   `utimensat`, `fork`/`exec`, `memfd_create`, `close_range` (xattrs,
   `statfs`, `flock` and `fallocate`: "NDK apps" below).
-- System properties (`/dev/__properties__`) are absent (reads give empty
-  values); no tzdata (UTC only); `dladdr` names are sonames; libraries never
+- System properties (`/dev/__properties__`) are read-only and only the
+  ones of `system_properties.hpp` ("M3 round 5" below); no tzdata (UTC only); `dladdr` names are sonames; libraries never
   unload; thread exit of Java threads that used libc leaks their bionic TLS
   block and does not run pthread key destructors.
 - Linker namespaces (`android_create_namespace` and friends stop the process
@@ -1249,6 +1249,26 @@ Looper is the one Java's MessageQueue polls. Here MessageQueue waits on
 Windows events (framework_queue.cpp), so the main thread's descriptors
 would never be polled. ALooper_forThread stays NULL (no thread has a Looper)
 until MessageQueue runs on a native Looper.
+
+## M3 round 5: native system properties, FUTEX_WAKE_OP (draft for merge)
+
+Branch `ccr-c55602af-jrd5ji-apps5` (from main at 7eb7726).
+
+- **System properties for native code.** The original libc maps
+  `/dev/__properties__` (bionic `system_properties`, android-16.0.0_r1);
+  AndroDos had none, so every native property read gave "" (WhatsApp's
+  libfbbuild aborts on an empty `ro.build.version.sdk`). `bionic_runtime.cpp`
+  now serves a regular file there: root's, 0444, mapped read-only and shared
+  from a section the engine fills once, laid out as `prop_area::add` lays it
+  out on a device (header, root node, dirty-backup area, then trie nodes and
+  `prop_info` records; read-only serials). A regular file makes libc take its
+  single-area form (`ContextsPreSplit`); `map_fd_ro`'s checks (owner, mode,
+  size, magic, version) pass as on a device. The values are the Java side's
+  table, now shared (`system_properties.hpp`): no fingerprint, security patch
+  or Google property. Opening it for writing is EACCES; there is no property
+  service.
+- **FUTEX_WAKE_OP** (Qt's `QSemaphore`, OsmAnd's core): the kernel's
+  operation and comparison encoding, then the two wakes.
 
 ## M3 round 4: NIO channels, FIFOs, a native Looper, ':' in guest names (merged at f78fc61)
 
