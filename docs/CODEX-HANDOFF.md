@@ -1,6 +1,6 @@
 # AndroDos — handoff to Codex
 
-## M6 installer: per-user Windows x64 installer, signed per run, upgrade/rollback/uninstall — 15 December 2026 (draft for merge)
+## M6 installer: per-user Windows x64 installer, signed per run, upgrade/rollback/uninstall — 15 December 2026 (merged at e67e3d8)
 
 Branch `ccr-c55602af-jrd5ji-installer` (from main at f4ccddd). Evidence:
 `docs/validation/windows-installer-2026-12-15.json`; design: `docs/INSTALLER.md`.

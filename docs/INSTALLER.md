@@ -1,6 +1,6 @@
 # AndroDos Engine installer for Windows x64 (M6 release candidate)
 
-**Status: draft for merge.** Branch `ccr-c55602af-jrd5ji-installer`; gate run
+**Status: merged at e67e3d8.** Branch `ccr-c55602af-jrd5ji-installer`; gate run
 49443922244 (at 1dc1988, with the installer job) green on windows-2022 and
 windows-2025; details in "Evidence" and `docs/validation/windows-installer-2026-12-15.json`.
 Nothing is released: the installers are CI artifacts, signed with a key that
