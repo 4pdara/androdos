@@ -10,6 +10,11 @@ name: M6 installer on Windows x64
 # run); dispatched alone with the id of a gate run that uploaded
 # androdos-owner-test-bundle. Nothing is released.
 on:
+  # Temporary (branch validation; removed before merge): a dispatch-only
+  # workflow cannot be dispatched before it is on the default branch.
+  push:
+    branches: [ccr-c55602af-jrd5ji-installer]
+    paths: ['.github/workflows/installer-windows.yml']
   workflow_dispatch:
     inputs:
       bundle_run:
@@ -36,14 +41,14 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        if: inputs.bundle_run != ''
+        if: inputs.bundle_run != '' || github.event_name == 'push'
         with:
           name: androdos-owner-test-bundle
           path: artifacts/bundle
-          run-id: ${{ inputs.bundle_run }}
+          run-id: ${{ inputs.bundle_run || '49421392555' }}
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        if: inputs.bundle_run == ''
+        if: inputs.bundle_run == '' && github.event_name != 'push'
         with:
           name: androdos-owner-test-bundle
           path: artifacts/bundle
