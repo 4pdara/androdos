@@ -64,6 +64,11 @@ def value(root,path,name):
 def monikers():
     return sorted((value(winreg.HKEY_CURRENT_USER,MAPPINGS+'\\'+k,'Moniker') or k) for k in subkeys(winreg.HKEY_CURRENT_USER,MAPPINGS))
 
+def windows_powershell_environment():
+    """Without PSModulePath in any spelling (os.environ's copy has upper-case
+    names on Windows), so Windows PowerShell loads its own modules."""
+    return {k:v for k,v in os.environ.items() if k.upper()!='PSMODULEPATH'}
+
 def read_log(path):
     if not path.is_file():return ''
     raw=path.read_bytes()
@@ -112,7 +117,7 @@ def main():
     def save():(out/'report.json').write_text(json.dumps(report,indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
     def step(name,**fields):report['steps'].append({'step':name,**fields});save()
     def ps(script):
-        proc=subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-Command',PRELUDE+script],capture_output=True,text=True,timeout=600,env=ci.owner_environment())
+        proc=subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-Command',PRELUDE+script],capture_output=True,text=True,timeout=600,env=windows_powershell_environment())
         require(proc.returncode==0,'PowerShell failed: %s'%(proc.stdout+proc.stderr)[-2000:])
         lines=[l for l in proc.stdout.splitlines() if l.strip()];return json.loads(lines[-1]) if lines else None
     def signatures(paths):
@@ -167,7 +172,7 @@ def main():
         return summary
     snap=None;trusted=False
     try:
-        version=subprocess.run(['powershell.exe','-NoProfile','-Command','$PSVersionTable.PSVersion.ToString()'],capture_output=True,text=True,timeout=120,env=ci.owner_environment())
+        version=subprocess.run(['powershell.exe','-NoProfile','-Command','$PSVersionTable.PSVersion.ToString()'],capture_output=True,text=True,timeout=120,env=windows_powershell_environment())
         report['windows_powershell']=version.stdout.strip();require(report['windows_powershell'].startswith('5.1'),'Windows PowerShell 5.1 required')
         require(not program.exists() and not data.exists() and not any(m.lower().startswith('androdos.app.') for m in monikers()),'Not a clean machine')
         snap=snapshot();(out/'snapshot-before.json').write_text(json.dumps(snap,indent=1)+'\n',encoding='utf-8')

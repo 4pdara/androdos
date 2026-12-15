@@ -50,11 +50,17 @@ def sha(path):
 def is_pe(path):
     with open(path,'rb') as f:return f.read(2)==b'MZ'
 
+def windows_powershell_environment():
+    """The environment without PSModulePath in any spelling: on Windows
+    os.environ's copy has upper-case names, so pop('PSModulePath') removed
+    nothing and Windows PowerShell loaded PowerShell 7's modules (run 49439263375)."""
+    return {k:v for k,v in os.environ.items() if k.upper()!='PSMODULEPATH'}
+
 def pwsh(script,timeout=600):
     """Windows PowerShell 5.1 (as the owner has it); the script's last output line is JSON."""
     # Without PowerShell 7's module path (CI steps run under pwsh): Windows
     # PowerShell then loads its own PKI and Security modules.
-    env=dict(os.environ);env.pop('PSModulePath',None)
+    env=windows_powershell_environment()
     proc=subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-Command',PRELUDE+script],capture_output=True,text=True,timeout=timeout,env=env)
     require(proc.returncode==0,'PowerShell failed (%d): %s'%(proc.returncode,(proc.stdout+proc.stderr)[-3000:]))
     lines=[l for l in proc.stdout.splitlines() if l.strip()]
