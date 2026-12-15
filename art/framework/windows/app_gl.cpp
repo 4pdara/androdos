@@ -552,6 +552,72 @@ std::string filtered_extensions(const char* list) {
         if((" "+out+" ").find(std::string(" ")+extra+" ")==std::string::npos){if(!out.empty())out+=' ';out+=extra;}
     return out;
 }
+// ------------------------------------------------------ the GL extensions ---
+// Apps see only the GL extensions whose functions this table offers: an
+// extension the original GLES extension headers declare when ANGLE has every
+// function of its block (scripts/app-gl-names.py), as a driver advertises
+// what its eglGetProcAddress answers. An extension those headers do not
+// declare (ANGLE's and Chromium's own: GL_ANGLE_base_vertex_base_instance,
+// GL_CHROMIUM_bind_uniform_location, ...) has no slot here, so
+// eglGetProcAddress answers null for its functions, and it is not offered:
+// Skia's GrGLInterface::validate refuses an interface that advertises an
+// extension without its functions (Flutter: "Failed to set up Skia Gr context").
+struct ExtensionFunctions{const char* name;std::vector<size_t> functions;};
+const ExtensionFunctions kExtensions[]={
+#define ANDRODOS_APP_GL_EXTENSION(name,...) {name,{__VA_ARGS__}},
+#include "app_gl_extensions.inc"
+#undef ANDRODOS_APP_GL_EXTENSION
+};
+bool extension_offered(const std::string& name) {
+    static const std::unordered_map<std::string,bool> offered=[]{
+        std::unordered_map<std::string,bool> m;
+        for(const auto& e:kExtensions) {
+            bool all=true;for(size_t f:e.functions)all=all && (f==kCount || available[f]);
+            m.emplace(e.name,all);
+        }
+        return m;}();
+    const auto found=offered.find(name);return found!=offered.end() && found->second;
+}
+struct ExtensionList{std::string joined;std::vector<std::string> names;};
+// The offered part of a context's GL_EXTENSIONS (one list per distinct string; never freed).
+const ExtensionList& offered_extensions(const char* raw) {
+    static std::mutex lock;static std::unordered_map<std::string,ExtensionList> lists;
+    std::lock_guard<std::mutex> hold(lock);
+    const auto known=lists.find(raw);if(known!=lists.end())return known->second;
+    ExtensionList out;size_t hidden=0;
+    for(const char* p=raw;*p;) {
+        while(*p==' ')++p;
+        const char* end=p;while(*end && *end!=' ')++end;
+        std::string name(p,end);p=end;
+        if(name.empty())continue;
+        if(!extension_offered(name)){++hidden;continue;}
+        if(!out.joined.empty())out.joined+=' ';
+        out.joined+=name;out.names.push_back(std::move(name));
+    }
+    line("ANDRODOS_APP_GL_EXTENSIONS=offered %zu hidden %zu",out.names.size(),hidden);
+    return lists.emplace(raw,std::move(out)).first->second;
+}
+decltype(&::glGetStringi) real_glGetStringi=nullptr;decltype(&::glGetIntegerv) real_glGetIntegerv=nullptr;
+const GLubyte* GL_APIENTRY app_glGetString(GLenum name) {
+    const GLubyte* value=angle.getString(name);
+    if(name!=GL_EXTENSIONS || !value)return value;
+    return reinterpret_cast<const GLubyte*>(offered_extensions(reinterpret_cast<const char*>(value)).joined.c_str());
+}
+const GLubyte* GL_APIENTRY app_glGetStringi(GLenum name,GLuint index) {
+    const GLubyte* raw=name==GL_EXTENSIONS?angle.getString(GL_EXTENSIONS):nullptr;
+    if(!raw)return real_glGetStringi(name,index);   // other names, or no context: GL's own answer
+    const auto& list=offered_extensions(reinterpret_cast<const char*>(raw));
+    if(index>=list.names.size())return real_glGetStringi(name,0xFFFFFFFFu);  // GL_INVALID_VALUE, from GL itself
+    return reinterpret_cast<const GLubyte*>(list.names[index].c_str());
+}
+void GL_APIENTRY app_glGetIntegerv(GLenum name,GLint* data) {
+    real_glGetIntegerv(name,data);
+    if(name!=GL_NUM_EXTENSIONS || !data)return;
+    // GL_NUM_EXTENSIONS is an OpenGL ES 3 query (an ES 2 context reports GL_INVALID_ENUM and writes nothing).
+    const GLubyte* version=angle.getString(GL_VERSION);const GLubyte* raw=angle.getString(GL_EXTENSIONS);
+    if(version && raw && std::strncmp(reinterpret_cast<const char*>(version),"OpenGL ES 3",11)==0)
+        *data=static_cast<GLint>(offered_extensions(reinterpret_cast<const char*>(raw)).names.size());
+}
 EGLint EGLAPIENTRY app_eglGetError(void) {
     if(own_error_set){own_error_set=false;const EGLint error=own_error;own_error=EGL_SUCCESS;if(angle.loaded)angle.getError();return error;}
     return angle.loaded?angle.getError():EGL_NOT_INITIALIZED;
@@ -723,6 +789,11 @@ void install_overrides() {
     OVERRIDE(eglSwapBuffers,app_eglSwapBuffers);OVERRIDE(eglSwapBuffersWithDamageKHR,app_eglSwapBuffersWithDamage);
     OVERRIDE(eglSwapBuffersWithDamageEXT,app_eglSwapBuffersWithDamage);OVERRIDE(eglPresentationTimeANDROID,app_eglPresentationTimeANDROID);
     OVERRIDE(eglSwapInterval,app_eglSwapInterval);OVERRIDE(eglCreateContext,app_eglCreateContext);
+    // The GL extensions apps see (offered_extensions); ANGLE has these three.
+    if(available[k_glGetString] && available[k_glGetStringi] && available[k_glGetIntegerv]) {
+        real_glGetStringi=androdos_app_gl.glGetStringi;real_glGetIntegerv=androdos_app_gl.glGetIntegerv;
+        OVERRIDE(glGetString,app_glGetString);OVERRIDE(glGetStringi,app_glGetStringi);OVERRIDE(glGetIntegerv,app_glGetIntegerv);
+    }
 #undef OVERRIDE
 }
 

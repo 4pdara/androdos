@@ -37,8 +37,16 @@ struct AndroDosGpuFrame;
 enum AndroDosFrameRead : int {AndroDosReadCapture=0,AndroDosReadWindow=1,AndroDosReadCompose=2};
 // One layer of a window's presentation, bottom first: a shared frame or
 // pixels (top-down 32-bit BGRA, premultiplied), at x,y of the window's
-// client area; dim_behind dims what is below it by dim first.
-struct AndroDosGpuLayer{AndroDosGpuFrame* frame;const uint32_t* pixels;int width,height,x,y;int dim_behind;float dim;};
+// client area; dim_behind dims what is below it by dim first. A window's own
+// layers (a SurfaceView's) are drawn as SurfaceFlinger draws them: scaled
+// into dst_left,dst_top,dst_width,dst_height when dst_width>0 (nearest
+// sample), clipped to clip_left..clip_bottom when clip_set, with alpha; a
+// colour layer (has_color, no frame or pixels) fills its clip with color
+// (opaque RGB) times alpha.
+struct AndroDosGpuLayer{AndroDosGpuFrame* frame;const uint32_t* pixels;int width,height,x,y;int dim_behind;float dim;
+    float dst_left=0,dst_top=0,dst_width=0,dst_height=0;
+    int clip_set=0;float clip_left=0,clip_top=0,clip_right=0,clip_bottom=0;
+    float alpha=1;int has_color=0;uint32_t color=0;};
 struct AndroDosGpuBridge{AndroDosGpuWindow* (*create)(HWND);int (*present)(AndroDosGpuWindow*,const uint32_t*,int,int,int);
     void (*repaint)(AndroDosGpuWindow*);uint64_t (*presented)(AndroDosGpuWindow*);void (*destroy)(AndroDosGpuWindow*);void (*shutdown)();
     int (*readback)(AndroDosGpuWindow*,uint32_t*,int,int);

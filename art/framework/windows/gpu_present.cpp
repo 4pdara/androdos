@@ -66,6 +66,10 @@ using namespace androdos_gpu;
 struct Layer {
     std::shared_ptr<AndroDosGpuFrame> frame;std::vector<uint32_t> pixels;
     int width=0,height=0,x=0,y=0;bool dim=false;float amount=0;
+    // A window's own layers (AndroDosGpuLayer): scaled, clipped, translucent, or a colour.
+    float dst_left=0,dst_top=0,dst_width=0,dst_height=0;
+    bool clip=false;float clip_left=0,clip_top=0,clip_right=0,clip_bottom=0;
+    float alpha=1;bool has_color=false;uint32_t color=0;
 };
 std::shared_ptr<AndroDosGpuFrame> hold_frame(AndroDosGpuFrame* frame) {
     if(!frame)return nullptr;
@@ -332,10 +336,22 @@ bool present(Presenter& p,AndroDosGpuWindow& w,const Task* timed=nullptr) {
             const SkPixmap pixels(SkImageInfo::Make(layer.width,layer.height,kBGRA_8888_SkColorType,kPremul_SkAlphaType),layer.pixels.data(),static_cast<size_t>(layer.width)*4);
             image=SkImages::RasterFromPixmap(pixels,nullptr,nullptr);
         }
-        if(!image)continue;
-        // The window's own frame replaces the canvas; children blend over it.
+        if(!image && !layer.has_color)continue;
+        // The first layer (the window's own frame, or the black below a
+        // window's own layers) replaces the canvas; the rest blend over it.
         SkPaint paint;if(i==0)paint.setBlendMode(SkBlendMode::kSrc);
-        canvas->drawImage(image,static_cast<float>(layer.x),static_cast<float>(layer.y),SkSamplingOptions(),&paint);
+        canvas->save();
+        if(layer.clip)canvas->clipRect(SkRect::MakeLTRB(layer.clip_left,layer.clip_top,layer.clip_right,layer.clip_bottom),false);
+        if(layer.has_color) {
+            paint.setColor(SkColorSetA(static_cast<SkColor>(layer.color),0xFF));paint.setAlphaf(layer.alpha);
+            canvas->drawRect(SkRect::MakeWH(static_cast<float>(width),static_cast<float>(height)),paint);
+        } else {
+            if(layer.alpha<1.0f)paint.setAlphaf(layer.alpha);
+            if(layer.dst_width>0 && layer.dst_height>0)
+                canvas->drawImageRect(image,SkRect::MakeXYWH(layer.dst_left,layer.dst_top,layer.dst_width,layer.dst_height),SkSamplingOptions(),&paint);
+            else canvas->drawImage(image,static_cast<float>(layer.x),static_cast<float>(layer.y),SkSamplingOptions(),&paint);
+        }
+        canvas->restore();
     }
     // Submitted, not waited for: the swap orders the GPU work.
     p.gr->flushAndSubmit(surface.get(),GrSyncCpu::kNo);surface.reset();
@@ -498,10 +514,14 @@ extern "C" __declspec(dllexport) int AndroDosGpuWindowPresentLayers(AndroDosGpuW
     task.frame_start_ns=frame_start_ns;task.queued_ns=androdos_frame::now_ns();
     for(int i=0;i<count;++i) {
         const auto& from=layers[i];
-        if(from.width<=0 || from.height<=0 || from.width>16384 || from.height>16384 || (!from.frame && !from.pixels))return 0;
+        if(from.width<=0 || from.height<=0 || from.width>16384 || from.height>16384 || (!from.frame && !from.pixels && !from.has_color))return 0;
+        if(from.dst_width<0 || from.dst_height<0 || from.dst_width>65536 || from.dst_height>65536)return 0;
         Layer layer;layer.width=from.width;layer.height=from.height;layer.x=from.x;layer.y=from.y;layer.dim=from.dim_behind!=0;layer.amount=from.dim;
+        layer.dst_left=from.dst_left;layer.dst_top=from.dst_top;layer.dst_width=from.dst_width;layer.dst_height=from.dst_height;
+        layer.clip=from.clip_set!=0;layer.clip_left=from.clip_left;layer.clip_top=from.clip_top;layer.clip_right=from.clip_right;layer.clip_bottom=from.clip_bottom;
+        layer.alpha=std::clamp(from.alpha,0.0f,1.0f);layer.has_color=from.has_color!=0;layer.color=from.color;
         if(from.frame)layer.frame=hold_frame(from.frame);
-        else layer.pixels.assign(from.pixels,from.pixels+static_cast<size_t>(from.width)*from.height);
+        else if(from.pixels)layer.pixels.assign(from.pixels,from.pixels+static_cast<size_t>(from.width)*from.height);
         task.layers.push_back(std::move(layer));
     }
     queue(std::move(task));return 1;

@@ -1408,11 +1408,13 @@ void log_composed(const std::vector<uint32_t>& canvas,int width,int height,const
 // window is transparent over it (a SurfaceView's hole).
 void log_composed_layer(const Composed& c) {
     if(!c.frame || c.frame->pixels.empty())return;
-    const int x0=static_cast<int>(std::lround(c.left)),y0=static_cast<int>(std::lround(c.top));
     const Frame& f=*c.frame;
+    // The buffer's pixel drawn there (draw_composed's nearest sample).
     log_composed_with(c,[&](int x,int y)->uint32_t{
-        const int col=x-x0,row=y-y0;
-        return col>=0 && row>=0 && col<f.width && row<f.height?f.pixels[static_cast<size_t>(row)*f.width+col]:0;});
+        if(x<c.left || y<c.top || x>=c.left+c.width || y>=c.top+c.height)return 0;
+        const int col=std::clamp(static_cast<int>((x+0.5-c.left)*f.width/c.width),0,f.width-1);
+        const int row=std::clamp(static_cast<int>((y+0.5-c.top)*f.height/c.height),0,f.height-1);
+        return f.pixels[static_cast<size_t>(row)*f.width+col];});
 }
 void paint_layer(HWND window,HDC dc,bool printing=false) {
     auto layer=layer_of(window);std::shared_ptr<const Frame> frame;
@@ -1514,39 +1516,15 @@ std::vector<ShownChild> shown_children(WindowEntry* entry) {
         if(child.layer->buffer && !(child.layer->state_flags&kHidden))shown.push_back({child.layer->buffer,child.x-child.inset_left,child.y-child.inset_top,child.flags,child.dim});
     return shown;
 }
-// NDK apps: a window's own layers (a SurfaceView's: an app's GL frames, a
-// codec's pictures) can be composed by the presenter too when each buffer is
-// shown at its own size at a whole-pixel position, with layer alpha 1 and no
-// clip inside it, and each colour layer is covered by such a buffer above it
-// (a SurfaceView's black background under its BLAST buffer). Anything else
-// (scaled, clipped or translucent layers) keeps paint_layer's CPU composition.
-bool presenter_composable(const std::vector<Composed>& surfaces) {
-    auto whole=[](double v){return std::abs(v-std::round(v))<0.01;};
-    for(size_t i=0;i<surfaces.size();++i) {
-        const auto& c=surfaces[i];
-        if(!c.frame) {
-            bool covered=false;
-            for(size_t j=i+1;j<surfaces.size() && !covered;++j) {
-                const auto& o=surfaces[j];
-                covered=o.frame && o.left<=c.left+0.01 && o.top<=c.top+0.01 && o.left+o.width>=c.left+c.width-0.01 && o.top+o.height>=c.top+c.height-0.01;
-            }
-            if(!covered)return false;
-            continue;
-        }
-        if(c.alpha<0.999f || !whole(c.left) || !whole(c.top) || std::abs(c.width-c.frame->width)>0.01 || std::abs(c.height-c.frame->height)>0.01)return false;
-        if(c.clip_left>c.left+0.01 || c.clip_top>c.top+0.01 || c.clip_right<c.left+c.width-0.01 || c.clip_bottom<c.top+c.height-0.01)return false;
-    }
-    return true;
-}
 // A6 shared frames: a GPU window whose frame (or a child's) is a shared
 // texture is composited by the presenter, as paint_layer composites on the
 // CPU (white canvas of the client size, the frame, then each child after
 // dimming what is below it), with no pixels read back. False: paint_layer
-// paints it. A window with layers of its own (a SurfaceView's) is composed
-// here too when the presenter can draw them as they are
-// (presenter_composable: the layers below the window first, the window's
-// frame over them, then the layers above it); otherwise paint_layer composes
-// it on the CPU and cpu_paint reads its shared frames back.
+// paints it. A window with layers of its own (a SurfaceView's: an app's GL
+// frames, a codec's pictures) is composed here too, as paint_layer composes
+// it (draw_composed): the layers below the window over black, the window's
+// frame over them, then the layers above it, each scaled, clipped and with
+// its alpha by the presenter, so its shared frames are never read back.
 bool present_shared(HWND window,WindowEntry* entry,const AndroDosGpuBridge& gpu,const std::shared_ptr<const Frame>& frame,int64_t start) {
     if(!frame || !gpu.present_layers || !entry || !entry->gpu)return false;
     std::vector<Composed> surfaces;
@@ -1554,21 +1532,44 @@ bool present_shared(HWND window,WindowEntry* entry,const AndroDosGpuBridge& gpu,
         std::lock_guard<std::mutex> hold(compositor);
         surfaces=composed_layers(layer);
     }
-    if(!surfaces.empty() && !presenter_composable(surfaces))return false;
     const auto shown=shown_children(entry);
     bool shared=frame->gpu!=nullptr;for(const auto& child:shown)shared=shared || child.frame->gpu!=nullptr;
     if(!shared || (!frame->gpu && frame->pixels.empty()))return false;
+    RECT client{};GetClientRect(window,&client);
+    const int width=std::max<int>(frame->width,client.right),height=std::max<int>(frame->height,client.bottom);
     std::vector<AndroDosGpuLayer> layers;
     auto add=[&](const Frame& f,int x,int y,bool dim,float amount){layers.push_back({f.gpu,f.gpu?nullptr:f.pixels.data(),f.width,f.height,x,y,dim?1:0,amount});};
-    auto add_surface=[&](const Composed& c){if(c.frame)add(*c.frame,static_cast<int>(std::lround(c.left)),static_cast<int>(std::lround(c.top)),false,0);};
+    auto add_surface=[&](const Composed& c) {
+        AndroDosGpuLayer l{};
+        if(c.frame) {
+            add(*c.frame,static_cast<int>(std::lround(c.left)),static_cast<int>(std::lround(c.top)),false,0);l=layers.back();layers.pop_back();
+            l.dst_left=static_cast<float>(c.left);l.dst_top=static_cast<float>(c.top);l.dst_width=static_cast<float>(c.width);l.dst_height=static_cast<float>(c.height);
+        } else {
+            l.width=1;l.height=1;l.has_color=1;l.color=c.color;   // its clip is its rectangle (composed_layers)
+        }
+        l.alpha=c.alpha;
+        if(c.clip_left>-1e8 || c.clip_top>-1e8 || c.clip_right<1e8 || c.clip_bottom<1e8) {
+            l.clip_set=1;
+            l.clip_left=static_cast<float>(std::clamp(c.clip_left,0.0,static_cast<double>(width)));l.clip_top=static_cast<float>(std::clamp(c.clip_top,0.0,static_cast<double>(height)));
+            l.clip_right=static_cast<float>(std::clamp(c.clip_right,0.0,static_cast<double>(width)));l.clip_bottom=static_cast<float>(std::clamp(c.clip_bottom,0.0,static_cast<double>(height)));
+        }
+        layers.push_back(l);
+    };
+    if(!surfaces.empty() && surfaces.front().z<0) {
+        // As SurfaceFlinger's empty display (paint_layer starts from black).
+        AndroDosGpuLayer black{};black.width=1;black.height=1;black.has_color=1;black.color=0xFF000000u;
+        layers.push_back(black);
+    }
     for(const auto& c:surfaces)if(c.z<0)add_surface(c);
     add(*frame,0,0,false,0);
     for(const auto& c:surfaces)if(c.z>=0)add_surface(c);
-    for(const auto& c:surfaces)log_composed_layer(c);
     for(const auto& child:shown)if(child.frame->gpu || !child.frame->pixels.empty())add(*child.frame,child.x,child.y,(child.flags&kFlagDimBehind)!=0,child.dim);
-    RECT client{};GetClientRect(window,&client);
-    const int width=std::max<int>(frame->width,client.right),height=std::max<int>(frame->height,client.bottom);
-    if(!gpu.present_layers(entry->gpu,layers.data(),static_cast<int>(layers.size()),width,height,start))return false;
+    if(!gpu.present_layers(entry->gpu,layers.data(),static_cast<int>(layers.size()),width,height,start)) {
+        static std::atomic<int> logged{0};
+        if(!surfaces.empty() && logged.fetch_add(1)<4){std::fprintf(stderr,"ANDRODOS_GPU_COMPOSE=refused layers=%zu surfaces=%zu\n",layers.size(),surfaces.size());std::fflush(stderr);}
+        return false;
+    }
+    for(const auto& c:surfaces)log_composed_layer(c);
     // As paint_layer records a GPU window's present (readWindow waits for it).
     std::lock_guard<std::mutex> hold(painted_lock);bool found=false;
     for(auto& p:painted)if(p.window==window){p.frame=frame;p.gpu=entry->gpu;p.queued+=1;found=true;}
