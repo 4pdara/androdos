@@ -64,6 +64,11 @@ def value(root,path,name):
 def monikers():
     return sorted((value(winreg.HKEY_CURRENT_USER,MAPPINGS+'\\'+k,'Moniker') or k) for k in subkeys(winreg.HKEY_CURRENT_USER,MAPPINGS))
 
+def read_log(path):
+    if not path.is_file():return ''
+    raw=path.read_bytes()
+    return raw.decode('utf-16',errors='replace') if raw[:2] in (b'\xff\xfe',b'\xfe\xff') or b'\x00' in raw[:200] else raw.decode('utf-8',errors='replace')
+
 def ls(path):
     return sorted(x.name for x in Path(path).iterdir()) if Path(path).is_dir() else []
 
@@ -196,8 +201,8 @@ def main():
             code,seconds=run([str(program/'unins000.exe'),'/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LOG='+str(log),flag])
             require(code==0,'%s: uninstall exit %d'%(name,code))
             deadline=time.time()+180
-            while time.time()<deadline and (program.exists() or not log.is_file() or ('AndroDos data: '+decision) not in log.read_text(encoding='utf-8',errors='replace')):time.sleep(2)
-            text=log.read_text(encoding='utf-8',errors='replace') if log.is_file() else ''
+            while time.time()<deadline and (program.exists() or ('AndroDos data: '+decision) not in read_log(log)):time.sleep(2)
+            text=read_log(log)
             require(not program.exists(),'%s: the program folder is still there'%name)
             require(('AndroDos data: '+decision) in text,'%s: the uninstaller did not report "%s"'%(name,decision))
             require(value(winreg.HKEY_CURRENT_USER,UNINSTALL+'\\'+APP_ID,'DisplayVersion') is None,'%s: the uninstall entry is still there'%name)

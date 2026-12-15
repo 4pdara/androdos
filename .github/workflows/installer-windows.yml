@@ -14,7 +14,7 @@ on:
   # workflow cannot be dispatched before it is on the default branch.
   push:
     branches: [ccr-c55602af-jrd5ji-installer]
-    paths: ['.github/workflows/installer-windows.yml']
+    paths: ['.github/workflows/installer-windows.yml', 'scripts/installer/**', 'packaging/androdos-engine.iss']
   workflow_dispatch:
     inputs:
       bundle_run:

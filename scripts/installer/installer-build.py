@@ -153,12 +153,16 @@ def main():
             files=sorted(f for f in payload.rglob('*') if f.is_file())
             signed=[f for f in files if is_pe(f) or f.suffix.lower()=='.ps1']
             for f in signed:require(f.suffix.lower() in ('.exe','.dll','.so','.ps1'),'Unexpected PE file type: '+f.name)
-            for i in range(0,len(signed),40):
-                proc=subprocess.run(sign+[str(f) for f in signed[i:i+40]],capture_output=True,text=True,timeout=900)
+            # PE files with signtool; the PowerShell script with PowerShell's own signer.
+            pe=[f for f in signed if f.suffix.lower()!='.ps1']
+            for i in range(0,len(pe),40):
+                proc=subprocess.run(sign+[str(f) for f in pe[i:i+40]],capture_output=True,text=True,timeout=900)
                 require(proc.returncode==0,'signtool sign failed: %s'%(proc.stdout+proc.stderr)[-3000:])
+            for f in signed:
+                if f.suffix.lower()=='.ps1':
+                    pwsh("$s = Set-AuthenticodeSignature -LiteralPath %s -Certificate (Get-Item -LiteralPath ('Cert:\\CurrentUser\\My\\' + %s)) -HashAlgorithm SHA256; ConvertTo-Json -Compress $s.Status.ToString()"%(ps_quote(f),ps_quote(thumbprint)))
             script=(payload/'owner-run-apk.ps1').read_bytes()
             require(script[:3]==b'\xef\xbb\xbf' and script[3:6]!=b'\xef\xbb\xbf' and b'# SIG # Begin signature block' in script,'The signed script lost its byte-order mark or has no signature')
-            pe=[f for f in signed if f.suffix.lower()!='.ps1']
             for i in range(0,len(pe),40):
                 proc=subprocess.run([signtool,'verify','/pa','/q']+[str(f) for f in pe[i:i+40]],capture_output=True,text=True,timeout=900)
                 require(proc.returncode==0,'signtool verify failed: %s'%(proc.stdout+proc.stderr)[-3000:])
