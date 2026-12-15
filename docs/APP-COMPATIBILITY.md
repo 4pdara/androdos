@@ -1,5 +1,126 @@
 # Windows x64 application compatibility
 
+## M3 round 4: NIO channels, FIFOs, a native Looper, ':' in guest names, libvulkan, WebView glue (draft for merge)
+
+Added 15 December 2026 (branch `ccr-c55602af-jrd5ji-apps4`, from main at
+cea1966; main 0837c89 merged at 10787ca). Same matrix, smoke scenario and
+checks as the sections below. Design: art/windows/NDK-HOST.md ("M3 round 4"),
+art/framework/WEBVIEW-HOST.md ("AndroidX WebKit glue").
+
+### Results
+
+**F-Droid apps that pass every pass (CPU and GPU WARP) on both hosts: 30 of
+50 before (run 49369399500), 34 of 50 after (full gate with the matrix
+49421392555 and compiler 49421395376 at b9238c4, green on windows-2022 and windows-2025,
+app-regression included; every report passed:true on both hosts, the
+MediaPlayer report included, no 0xC0000374).** Along the way: 34
+(49393741511 at 7812351; its windows-2022 job failed only in the
+MediaPlayer first-pictures timing, now non-blocking by the owner's decision
+in main 0837c89). New: VLC, FOSS Browser, Privacy Browser, Element, ConnectBot,
+Binary Eye. Lost in 49421392555: Shattered Pixel Dungeon (one pass without the
+first-frame report line) and FlorisBoard (one pass without its
+ANDRODOS_APP_PATHS line): harness report lines, both passed the
+regression shards of the same run; Unciv lost one pass the same way in
+49393741511 and passes in 49421392555.
+
+| App | Run 49369399500 | Run 49421392555 | First failure now |
+|---|---|---|---|
+| Editor | pass | pass |  |
+| Notally \| Minimalist Notes | pass | pass |  |
+| Wikipedia | pass | pass |  |
+| Material Files | pass | pass |  |
+| Fossify File Manager | pass | pass |  |
+| Meshtastic | pass | pass |  |
+| KISS Launcher | crash-java | crash-java | java.lang.RuntimeException: Unable to resume activity {fr.neamar.kiss/fr.neamar.kiss.MainActivity}: java.lang.NullPointerException: Attempt to invoke ... |
+| Olauncher | crash-java | crash-java | java.util.NoSuchElementException |
+| Fossify Launcher Beta | blank-window | blank-window | the window showed 1 colours |
+| HeliBoard | pass | pass |  |
+| Simple Keyboard | pass | pass |  |
+| FlorisBoard | pass | guest-environment (partial) | dev.patrickgold.florisboard-run1: expected one ANDRODOS_APP_PATHS line, got [] |
+| VLC | blank-window | pass |  |
+| Auxio | pass | pass |  |
+| Just (Video) Player | crash-java | crash-java | java.io.FileNotFoundException: /data/user/0/com.brouken.player/files/positions: open failed: ENOENT (No such file or directory) |
+| NewPipe | pass | pass |  |
+| Transistor - Simple Radio App | pass | pass |  |
+| Open Camera | missing-jni | missing-jni | java.lang.UnsatisfiedLinkError: No implementation found for int android.hardware.Camera._getNumberOfCameras(android.os.Parcel, int) (tried Java_androi... |
+| Fossify Gallery | pass | pass |  |
+| Aves Libre | missing-syscall | crash-java | android.provider.Settings$SettingNotFoundException: screen_brightness |
+| Organic Maps・Offline Map & GPS | pass | pass |  |
+| OsmAnd~ | crash-native | timeout | the app did not end after the window closed |
+| FOSS Browser | unsupported-feature | pass |  |
+| Privacy Browser | unsupported-feature | pass |  |
+| Feeder | pass | pass |  |
+| Read You | crash-java | crash-java | java.lang.IllegalArgumentException: Must provide Qz or Jz. |
+| AntennaPod - Podcast Player | pass | pass |  |
+| KeePassDX Passkey Vault | pass | pass |  |
+| Aegis Authenticator | pass | pass |  |
+| Calculator++ | pass | pass |  |
+| Fossify Calculator Beta | pass | pass |  |
+| Conversations | pass | pass |  |
+| Element Classic | timeout | pass |  |
+| Delta Chat | pass | pass |  |
+| Shattered Pixel Dungeon | pass | timeout (partial) | no first frame within 60000 ms (got None) |
+| Mindustry | missing-jni | crash-java | [E] Failed to fetch community servers: java.net.UnknownHostException: Unable to resolve host "cdn.jsdelivr.net": hostname nor servname provided, or no... |
+| Unciv | pass | pass |  |
+| Luanti | missing-jni | gpu-path | net.minetest.minetest-run1: renderer threads on the CPU path |
+| Librera Reader | crash-java | crash-java | java.lang.RuntimeException: Unable to create application com.foobnix.LibreraApp: java.lang.NullPointerException: Attempt to invoke virtual method 'byt... |
+| MuPDF viewer | abi-arm-only (partial) | abi-arm-only (partial) | the APK has native code only for arm64-v8a,armeabi-v7a,x86; x86_64 needs a native build or binary translation |
+| Termux | timeout | timeout | no app window within 150 s |
+| ConnectBot | missing-service | pass |  |
+| Fossify Clock Beta | pass | pass |  |
+| Tasks.org: Open-source To-Do Lists & Reminders | pass | pass |  |
+| Etar - OpenSource Calendar | pass | pass |  |
+| Loop Habit Tracker | pass | pass |  |
+| Binary Eye | unsupported-feature | pass |  |
+| URLCheck | pass | pass |  |
+| K-9 Mail | pass | pass |  |
+| SimpleX Chat | abi-arm-only | abi-arm-only | the APK has native code only for arm64-v8a; x86_64 needs a native build or binary translation |
+| WhatsApp (official APK, CI comparison only) | missing-jni | timeout | no app window within 150 s |
+
+### Fixes, by apps they were for
+
+1. **Loader memory** (VLC, OsmAnd): the rewrite planner no longer keeps every
+   decoded instruction; libvlc.so and OsmAnd's core library load
+   (art/windows/java/elf_rewrite.hpp).
+2. **FileDispatcherImpl and FileChannelImpl natives** (WhatsApp:
+   owned_files.cpp); **sun.nio.ch pipes, PollSelector, Net, socket, server and
+   datagram channels** (Mindustry: owned_sockets.cpp).
+3. **mknodat: FIFOs** (Element's Realm: bionic_runtime.cpp).
+4. **A native Looper, timerfd, mremap** (Aves/Flutter: app_native.cpp,
+   framework_queue.cpp, bionic_runtime.cpp); **libvulkan.so without a
+   driver** (Aves' libmpv.so).
+5. **':' in guest names** stored as U+F03A (Binary Eye:
+   guest_system_path.hpp, windows_path.hpp, file_system.cpp,
+   bionic_runtime.cpp; rule in NDK-HOST.md, tests/guest_system_path_test.cpp).
+6. **AudioSystem.listAudioPorts/listAudioPatches** without a policy service
+   (Luanti: audio_runtime.cpp).
+7. **wifi service and android.hardware.wifi** (ConnectBot: HostWifiManager.java).
+8. **AndroidX WebKit glue with ALGORITHMIC_DARKENING** and a provider version
+   name of 156 (FOSS Browser, Privacy Browser: webview/provider).
+9. Also: __android_log_assert, android.os.Debug native heap,
+   java.lang.UNIXProcess (exec refused as a missing program),
+   getDeviceConfigurationInfo, the frame report at a native exit_group.
+
+### Regression list
+
+Unchanged (26 apps). The six new apps have two passing matrix runs
+(49393741511, 49421392555); they join by the three-run rule after one more run.
+
+### What remains, by apps blocked (run 49421392555)
+
+- **Aves:** past ALooper and libvulkan; Flutter starts, then
+  Settings.System screen_brightness is not found (a settings value).
+- **Mindustry:** past NIO and Debug; ends after its community-server fetch
+  fails to resolve a host (no network in the matrix).
+- **Luanti:** draws GL frames; the CPU pass's check sees renderer threads.
+- **OsmAnd:** past the loader, the native fault and the device
+  configuration; does not end after its window closes.
+- **WhatsApp:** past FileDispatcherImpl and the log assert; no window within
+  150 s.
+- **Unchanged:** crash-java in the apps' own code (KISS, Olauncher, Just
+  Player, Read You, Librera), Open Camera (camera JNI), Fossify Launcher
+  (blank window), Termux (timeout), abi-arm-only (SimpleX, MuPDF).
+
 ## M3 NDK apps: EGL and OpenGL ES, libOpenSLES.so, libstdc++.so and more (merged at a50a85f)
 
 Added 14 December 2026 (branch `ccr-c55602af-jrd5ji-ndkapps`, from main at

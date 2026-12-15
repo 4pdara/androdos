@@ -1,5 +1,34 @@
 # AndroDos — handoff to Codex
 
+## M3 round 4: NIO, FIFOs, native Looper, ':' names, libvulkan, WebView glue — 15 December 2026 (draft for merge)
+
+Branch `ccr-c55602af-jrd5ji-apps4` (from main at cea1966; main 0837c89
+merged at 10787ca). Evidence: `docs/validation/windows-apps-round4-2026-12-15.json`;
+results: `docs/APP-COMPATIBILITY.md` ("M3 round 4"); design:
+`art/windows/NDK-HOST.md` ("M3 round 4"), `art/framework/WEBVIEW-HOST.md`.
+- **Result.** 30 of 50 (49369399500) → 34 of 50 (full gate with the matrix
+  49421392555 and compiler 49421395376 at b9238c4, green on both hosts, app-regression and
+  every matrix shard included; every report passed:true, MediaPlayer
+  included; no 0xC0000374). New: VLC, FOSS Browser, Privacy Browser,
+  Element, ConnectBot, Binary Eye.
+- **Fixes:** loader planner memory; FileDispatcherImpl/FileChannelImpl;
+  sun.nio.ch pipes, PollSelector, Net and channel natives; mknodat FIFOs;
+  ALooper bound to the thread's MessageQueue, timerfd, mremap; libvulkan.so
+  without a driver; ':' in guest names as U+F03A (drive-like components,
+  device names before ':' and U+F03A itself refused); listAudioPorts;
+  wifi service; AndroidX WebKit glue; log assert, Debug heap, UNIXProcess,
+  getDeviceConfigurationInfo, frame report at exit_group.
+- **Runs.** 49391927362 (9a9c71e) and 49393741511 attempts 1-2: googlesource
+  503 (re-run); 49393741511 (7812351) 34 of 50, windows-2022 failed only in
+  the MediaPlayer timing; 49417840894 (4e205d5) host javac
+  (getDeviceConfigurationInfo is IActivityTaskManager's, fixed); final
+  49421392555 (b9238c4) green. Compiler green: 49391932199, 49406835947,
+  49417844614, 49421395376.
+- **Next:** Aves (screen_brightness setting), Mindustry (offline server
+  fetch), Luanti (CPU check sees renderer threads), OsmAnd (does not end
+  after close), WhatsApp (no window); promote the six new apps after a third
+  passing run.
+
 ## Owner decision: MediaPlayer gate deferred to before production — 14 December 2026
 
 The owner decided not to hold other work on the MediaPlayer gate's

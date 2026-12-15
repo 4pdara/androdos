@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "date": "2026-12-15",
+  "status": "draft for merge",
+  "purpose": "M3 round 4: app failures closed in the M3 app matrix",
+  "branch": "ccr-c55602af-jrd5ji-apps4",
+  "base": "cea1966",
+  "main_merged": "0837c89 at 10787ca",
+  "evidence_head": "b9238c4",
+  "final_run": {
+    "gate": 49421392555,
+    "compiler": 49421395376,
+    "hosts": {
+      "windows-2022": "success",
+      "windows-2025": "success"
+    },
+    "reports_passed": {
+      "windows-2022": "8 of 8",
+      "windows-2025": "8 of 8"
+    },
+    "media_player": "passed on both hosts (non-blocking step)",
+    "heap_corruption_0xC0000374": "none"
+  },
+  "runs": [
+    {
+      "run": 49391927362,
+      "head": "9a9c71e",
+      "result": "googlesource 503"
+    },
+    {
+      "run": 49393741511,
+      "head": "7812351",
+      "result": "34 of 50; windows-2022 failed only in the MediaPlayer timing"
+    },
+    {
+      "run": 49417840894,
+      "head": "4e205d5",
+      "result": "host javac (fixed)"
+    },
+    {
+      "run": 49421392555,
+      "head": "b9238c4",
+      "result": "green, 34 of 50"
+    }
+  ],
+  "compiler_runs": [
+    49391932199,
+    49406835947,
+    49417844614,
+    49421395376
+  ],
+  "before": {
+    "run": 49369399500,
+    "passed_everywhere": 30
+  },
+  "after": {
+    "run": 49421392555,
+    "passed_everywhere": 34
+  },
+  "new": [
+    "org.videolan.vlc",
+    "de.baumann.browser",
+    "com.stoutner.privacybrowser.standard",
+    "im.vector.app",
+    "org.connectbot",
+    "de.markusfisch.android.binaryeye"
+  ],
+  "lost_in_final_run": {
+    "com.shatteredpixel.shatteredpixeldungeon": "one pass without its first-frame report line (passed the regression shard)",
+    "dev.patrickgold.florisboard": "one pass without its ANDRODOS_APP_PATHS line (passed the regression shard)"
+  },
+  "regression_list": "unchanged, 26 apps; the six new apps have two passing runs",
+  "not_done": {
+    "net.osmand.plus": "does not end after its window closes",
+    "io.anuke.mindustry": "ends after an offline server fetch",
+    "net.minetest.minetest": "CPU pass check sees renderer threads",
+    "deckers.thibault.aves.libre": "Settings screen_brightness not found",
+    "com.whatsapp": "no window within 150 s"
+  }
+}

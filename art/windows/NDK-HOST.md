@@ -334,9 +334,9 @@ gaps" below); `getrandom` (RtlGenRandom). Everything else returns `-ENOSYS` and 
 logged with its number and name (`ANDRODOS_BIONIC_SYSCALL_UNIMPLEMENTED nr=...
 name=...`); an implemented call given an option it refuses answers as a kernel
 without it would and is logged (`ANDRODOS_BIONIC_SYSCALL_OPTION`). Of the 237
-numbers libc.so uses, 141 are handled (including those that refuse with
--EPERM by design), 96 return -ENOSYS (before the native gaps: 100 and 137;
-before the NDK apps round: 125 and 112).
+numbers libc.so uses, 146 are handled (including those that refuse with
+-EPERM by design), 91 return -ENOSYS (before the native gaps: 100 and 137;
+before the NDK apps round: 125 and 112; before M3 round 4: 141 and 96).
 
 The table (generated from the dispatcher; "logged" means each call is
 reported on standard error with its number and name):
@@ -361,7 +361,7 @@ reported on standard error with its number and name):
 | 19 | readv | implemented |  |
 | 20 | writev | implemented |  |
 | 24 | sched_yield | implemented | SwitchToThread |
-| 25 | mremap | -ENOSYS (logged) |  |
+| 25 | mremap | implemented | anonymous mappings: shrink in place, grow with MREMAP_MAYMOVE (pages and protections moved); MREMAP_FIXED, MREMAP_DONTUNMAP and file mappings -EINVAL (logged) |
 | 26 | msync | implemented | returns 0 (views are written back by the cache) |
 | 27 | mincore | -ENOSYS (logged) |  |
 | 28 | madvise | implemented | DONTNEED zeroes private pages; hints accepted; others EINVAL (logged) |
@@ -521,7 +521,7 @@ reported on standard error with its number and name):
 | 255 | inotify_rm_watch | -ENOSYS (logged) |  |
 | 257 | openat | implemented | guest mounts; O_CREAT/EXCL/TRUNC/APPEND/DIRECTORY/CLOEXEC/PATH; /dev/null, /dev/zero, /dev/urandom, /dev/random |
 | 258 | mkdirat | implemented |  |
-| 259 | mknodat | -ENOSYS (logged) |  |
+| 259 | mknodat | implemented | FIFOs (a marker file joined to an in-process channel, "M3 round 4") and regular files; device nodes -EPERM (logged) |
 | 260 | fchownat | -ENOSYS (logged) |  |
 | 262 | newfstatat | implemented | AT_EMPTY_PATH |
 | 263 | unlinkat | implemented | AT_REMOVEDIR |
@@ -539,10 +539,10 @@ reported on standard error with its number and name):
 | 278 | vmsplice | -ENOSYS (logged) |  |
 | 280 | utimensat | -ENOSYS (logged) |  |
 | 281 | epoll_pwait | implemented | level- and edge-triggered, one-shot, the temporary signal mask |
-| 283 | timerfd_create | -ENOSYS (logged) |  |
+| 283 | timerfd_create | implemented | REALTIME, MONOTONIC, BOOTTIME (and _ALARM); TFD_NONBLOCK, TFD_CLOEXEC |
 | 285 | fallocate | implemented | mode 0 (extends the size) and FALLOC_FL_KEEP_SIZE (NTFS allocation); other modes -EOPNOTSUPP |
-| 286 | timerfd_settime | -ENOSYS (logged) |  |
-| 287 | timerfd_gettime | -ENOSYS (logged) |  |
+| 286 | timerfd_settime | implemented | relative and TFD_TIMER_ABSTIME, periodic; expirations counted from the clock |
+| 287 | timerfd_gettime | implemented |  |
 | 288 | accept4 | implemented | SOCK_NONBLOCK, SOCK_CLOEXEC |
 | 289 | signalfd4 | -ENOSYS (logged) |  |
 | 290 | eventfd2 | implemented | counter and EFD_SEMAPHORE modes, EFD_NONBLOCK, EFD_CLOEXEC |
@@ -1235,7 +1235,7 @@ original-libc mode like libc.so. libGDX's libgdx.so imports nothing from it
 - **media_session**: the host service keeps an app's own MediaSession and its
   controller (HostMediaSessionService.java).
 
-### A native Looper (not done)
+### A native Looper (done in M3 round 4, below)
 
 ALooper_prepare/addFd/pollOnce over the original system/core Looper is
 feasible for an app's own threads: the original libc's system call layer
@@ -1249,6 +1249,116 @@ Looper is the one Java's MessageQueue polls. Here MessageQueue waits on
 Windows events (framework_queue.cpp), so the main thread's descriptors
 would never be polled. ALooper_forThread stays NULL (no thread has a Looper)
 until MessageQueue runs on a native Looper.
+
+## M3 round 4: NIO channels, FIFOs, a native Looper, ':' in guest names (draft for merge)
+
+Branch `ccr-c55602af-jrd5ji-apps4` (from main at cea1966). Results per app:
+docs/APP-COMPATIBILITY.md ("M3 round 4"). Evidence: full gate with the matrix 49421392555 and compiler 49421395376 at b9238c4 (main 0837c89 merged), green on windows-2022 and windows-2025; F-Droid apps passing every pass on both hosts: 30 of 50 (49369399500) → 34 of 50.
+
+### Loader memory (VLC, OsmAnd)
+
+VLC's libvlc.so and OsmAnd's core library failed to load with "allocation
+failed": the rewrite planner (`elf_rewrite.hpp`) kept every decoded
+instruction (an `Item` of about 90 bytes) in one vector before planning, and
+for a library of several million instructions the vector and its growth
+copies passed the app process's 2 GiB commit limit (the job's
+ProcessMemoryLimit); the `std::bad_alloc` reached the loader's catch-all.
+The planner now walks the code twice, decoding the same instructions: the
+first walk collects branch targets (deduplicated), the second plans the %fs
+and syscall rewrites with a ring of the last eight instructions, all a
+syscall's window needs. The plan is byte-identical (tests/bionic
+x86-decode-check output compared on glibc's libc.so.6 and LLVM's 123 MB
+libLLVM.so: peak memory 1548 MB before, 420 MB after, the image and file
+copies included).
+
+### libcore and sun.nio.ch (WhatsApp, Mindustry)
+
+FileDispatcherImpl (read0, pread0, readv0, write0, pwrite0, writev0,
+force0, truncate0, close0, preClose0, closeIntFD) and FileChannelImpl's
+position0 and transferTo0 over the owned file table (owned_files.cpp);
+IOUtil's makePipe, drain and configureBlocking, PollArrayWrapper (poll0,
+interrupt), Net (sockets, bind, listen, connect, shutdown, local address,
+int options, poll and the poll constants), SocketChannelImpl (checkConnect,
+sendOutOfBandData), ServerSocketChannelImpl (accept0), DatagramChannelImpl
+and DatagramDispatcher over the owned socket table (owned_sockets.cpp).
+Results are the original's IOStatus values and exceptions (IOUtil.c's
+convertReturnVal, Net.c's handleSocketError). A pipe is an in-process stream
+pair of the socket table, read at one end and written at the other. Not
+given: multicast membership and interfaces (as a kernel without multicast
+routing), sendfile (transferTo0 answers IOS_UNSUPPORTED, FileChannel copies
+through buffers), SO_REUSEADDR (Winsock's would let another socket take a
+bound port; Winsock already binds as Linux does with it).
+
+### FIFOs (Element)
+
+mknodat makes FIFOs and regular files (device nodes: EPERM). Windows has no
+FIFO file type and a named pipe is no file of a directory, so a FIFO is a
+regular file of the guest directory holding a 16-byte marker: it exists
+where Linux creates the FIFO, stat reports S_IFIFO of size 0, unlink removes
+it, and every open of it in the process joins one in-process channel with a
+pipe's semantics (64 KiB, reads wait for data and end at no writer, writes
+fail with EPIPE at no reader, an open of one end waits for the other unless
+O_NONBLOCK, O_RDWR never waits, O_WRONLY|O_NONBLOCK without a reader is
+ENXIO, O_TRUNC is ignored). Its data never reaches the file. An app runs as
+one process here, so every user of a FIFO is in it; two processes could not
+share one (not needed by any app of the matrix).
+
+### A native Looper and timerfd (Aves)
+
+libandroid's ALooper (forThread, prepare, acquire, release, pollOnce,
+pollAll, wake, addFd, removeFd) follows system/core Looper.cpp over the
+system call layer's epoll and eventfd, so the app's descriptors are polled
+as on Android. A thread with a Java MessageQueue has a native Looper bound
+to it: ALooper_forThread gives it, and the queue's pollOnce
+(framework_queue.cpp) has it as an event source: the system call layer sets
+a Windows event on every readiness change, and the queue runs the Looper's
+ready callbacks on its thread, as Android's MessageQueue polls the thread's
+Looper. timerfd_create/settime/gettime count expirations from the clock and
+wake waiters with a thread-pool timer at each deadline; mremap moves and
+grows anonymous mappings (bionic's atexit table).
+
+### ':' in guest names (Binary Eye)
+
+Rule (guest_system_path.hpp): ':' inside a component of a guest name is
+stored as U+F03A, the private-use character WSL and Cygwin store it as, so
+no ':' of a guest name ever reaches a Windows path: the name is one regular
+file of the same guest directory, never an alternate data stream, a drive or
+a device. Listings, canonical paths and /proc/self/fd links give ':' back.
+Refused: a guest name containing U+F03A itself (the mapping stays
+one-to-one), a component that starts like a drive ("C:", "c:x"), a device
+name followed by ':' ("NUL:", "COM1:x") besides the device names refused
+before; UNC and device prefixes, wildcards and trailing dots or spaces stay
+refused. tests/guest_system_path_test.cpp checks the rule (113 checks).
+
+### Also in this round
+
+- **libvulkan.so**: Android's Vulkan loader on a device without a Vulkan
+  driver (AndroDos has no Vulkan): instance version 1.3, no instance layers
+  or extensions, vkCreateInstance answers VK_ERROR_INCOMPATIBLE_DRIVER,
+  vkGetInstanceProcAddr gives the global commands only; an import of an
+  instance or device command is the loud stub (never reached without an
+  instance). Aves' libmpv.so links it.
+- **liblog's __android_log_assert**: the message (or the failed condition)
+  at the fatal priority, then the process ends as abort() ends it (134).
+- **android.os.Debug's native heap figures** (getNativeHeapSize,
+  getNativeHeapAllocatedSize, getNativeHeapFreeSize): the original libc.so's
+  mallinfo (usmblks, uordblks, fordblks) when app code loaded it, else 0.
+- **java.lang.UNIXProcess**: an app process here starts no other process
+  and the guest holds no programs: exec fails as for a missing program
+  (IOException "error=2, No such file or directory"; error=13 for a guest
+  path that exists), logged as ANDRODOS_PROCESS.
+- **The end-of-run frame report** is printed once, also when the app's
+  native code ends the process (exit_group), if the app drew a frame.
+- **Host**: the wifi service (Wi-Fi turned off, locks kept per binder) and
+  the android.hardware.wifi feature; getDeviceConfigurationInfo
+  (IActivityTaskManager on Android 16: the host configuration, OpenGL ES
+  3.0); AudioSystem.listAudioPorts and listAudioPatches as without an audio
+  policy service (NO_INIT, generation 0).
+- **WebView provider**: AndroidX WebKit's glue
+  (org.chromium.support_lib_glue.SupportLibReflectionUtil) with
+  ALGORITHMIC_DARKENING; the provider's version name starts with 156, the
+  minimum WebView2 (Chromium) version the engine enforces, which AndroidX
+  reads as the WebView's Chromium major version (art/framework/WEBVIEW-HOST.md).
 
 ## Not in this step
 

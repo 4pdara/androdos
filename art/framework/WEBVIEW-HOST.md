@@ -787,6 +787,32 @@ run 2 counted its click (`clicks=2`) but its capture after the click
 equalled the one before ("Click not shown"); CPU path, one-process job, no
 WebView; not seen since.
 
+## AndroidX WebKit glue (M3 round 4, draft for merge)
+
+AndroidX WebKit (androidx.webkit) reaches a WebView provider through the
+"support library glue" Chromium's WebView APK carries: it loads
+`org.chromium.support_lib_glue.SupportLibReflectionUtil` from the
+provider's class loader and calls `createWebViewProviderFactory()`, then
+talks to the provider through InvocationHandlers named by its own boundary
+interfaces (`org.chromium.support_lib_boundary`). Without the class AndroidX
+treats every feature as unsupported and throws UnsupportedOperationException
+from calls an app makes without checking (FOSS Browser and Privacy Browser
+at start, matrix run 49369399500). The provider now carries the class
+(`provider/java/org/chromium/support_lib_glue`, the boundary in
+`com.androdos.webview.SupportLib`) and lists one feature,
+ALGORITHMIC_DARKENING: WebSettingsCompat.setAlgorithmicDarkeningAllowed and
+isAlgorithmicDarkeningAllowed are kept on the provider's WebSettings
+(WebView2 has no switch for it; pages keep their own colour schemes). Any
+other boundary call throws UnsupportedOperationException, as from a WebView
+that lacks the feature.
+
+AndroidX also requires the WebView's Chromium major version to be at least
+105 for this feature (it reads the leading number of the WebView package's
+version name). The provider's version name is now `156.0.0.0-webview2`: the
+minimum WebView2 runtime version the engine enforces ("Minimum runtime
+version" above), so the number is a true lower bound of the Chromium that
+renders the pages.
+
 ## Known gaps (milestone 2)
 
 Honest limits of the provider as gated; none is hidden by a check.
