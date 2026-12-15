@@ -565,11 +565,57 @@ def stage_system_bionic(system,bionic):
                        'google_comparison':{k:comparison.get(k) for k in ('passed','interface','suite','rewrite_coverage')} if name!='ld-android.so' else 'AndroDos loader glue'})
     return staged
 
+PROVIDER_PACKAGE='com.androdos.webview'
+
+def provider_package_records(apk_bytes):
+    """The records of an AndroDos package (engine/src/sandbox.cpp,
+    stage_provider_package): the signed provider package's bytes in order,
+    each zip entry's local header and data (classes.dex, resources.arsc,
+    AndroidManifest.xml, res/...), then the APK signing block, the central
+    directory and its end. Together they are exactly the package's bytes."""
+    import io,struct,zipfile
+    data=apk_bytes;records=[];at=0
+    with zipfile.ZipFile(io.BytesIO(data)) as z:infos=sorted(z.infolist(),key=lambda i:i.header_offset)
+    end=data.rfind(b'PK\x05\x06');require(end>0,'No end of central directory')
+    central=struct.unpack_from('<I',data,end+16)[0]
+    def add(name,start,stop):
+        nonlocal at
+        if start>at:records.append((start-at,'gap'));at=start
+        require(start==at and stop>=start,'Package records out of order at %s'%name)
+        if stop>start:records.append((stop-start,name))
+        at=stop
+    for info in infos:
+        require(data[info.header_offset:info.header_offset+4]==b'PK\x03\x04','Bad local header '+info.filename)
+        n,e=struct.unpack_from('<HH',data,info.header_offset+26);body=info.header_offset+30+n+e
+        name=info.filename.replace(' ','_')
+        add('header:'+name,info.header_offset,body);add('entry:'+name,body,body+info.compress_size)
+        if info.flag_bits&8:
+            descriptor=16 if data[at:at+4]==b'PK\x07\x08' else 12
+            add('descriptor:'+name,at,at+descriptor)
+    add('apk-signing-block',at,central);add('central-directory',central,end);add('end-of-central-directory',end,len(data))
+    return records
+
+def write_provider_package(apk,destination):
+    """The WebView provider in the AndroDos package format the installed
+    product ships (docs/INSTALLER.md "WebView"): no APK or ZIP file; its
+    header pins the provider package's size and SHA-256, which the engine
+    checks before it stages the package for an app."""
+    data=Path(apk).read_bytes();records=provider_package_records(data);digest=hashlib.sha256(data).hexdigest()
+    require(sum(n for n,_ in records)==len(data),'Package records do not cover the provider')
+    head='ANDRODOS-PACKAGE 1\npackage %s output AndroDosWebView.apk bytes %d sha256 %s records %d\n'%(PROVIDER_PACKAGE,len(data),digest,len(records))
+    head+=''.join('%d %s\n'%(n,name) for n,name in records)
+    Path(destination).write_bytes(head.encode('ascii')+data)
+    return {'file':Path(destination).name,'records':len(records),'package_sha256':digest,'package_bytes':len(data),
+            'dex':[name[6:] for _,name in records if name.startswith('entry:') and name.endswith('.dex')],
+            'resources':any(name=='entry:resources.arsc' for _,name in records)}
+
 def stage_webview_provider(system,provider,bridge,framework):
     """Stages the WebView provider in the runtime's read-only /system, as a
-    system app (art/framework/WEBVIEW-HOST.md): its APK
+    system app (art/framework/WEBVIEW-HOST.md): its package
     (scripts/webview-provider-build.py, built against this Framework
-    conversion and v2-signed) and its native library AndroDosWebView2.dll with
+    conversion and v2-signed) in the AndroDos package format (no APK file:
+    write_provider_package; the engine checks its pinned SHA-256 and stages
+    the package for the app) and its native library AndroDosWebView2.dll with
     the WebView2 SDK's licence notice (scripts/webview-bridge-windows-build.py,
     from the pinned SDK). Each file must have its build report's hash."""
     root=Path(__file__).resolve().parents[1]
@@ -581,9 +627,13 @@ def stage_webview_provider(system,provider,bridge,framework):
     dll=bridge/breport['output']['file'];notice=bridge/breport['notice']['file']
     require(sha(dll)==breport['output']['sha256'] and sha(notice)==breport['notice']['sha256'],'Changed WebView2 bridge')
     target=system/'app/AndroDosWebView';(target/'lib/x86_64').mkdir(parents=True,exist_ok=False)
-    shutil.copyfile(apk,target/'AndroDosWebView.apk');shutil.copyfile(dll,target/'lib/x86_64/AndroDosWebView2.dll')
+    package=write_provider_package(apk,target/'AndroDosWebView.adpkg')
+    require(package['package_sha256']==preport['output']['sha256'],'The provider package does not pin the verified provider')
+    shutil.copyfile(dll,target/'lib/x86_64/AndroDosWebView2.dll')
     shutil.copyfile(notice,target/'NOTICE.WebView2-SDK.txt')
-    return {'apk':{'file':'system/app/AndroDosWebView/AndroDosWebView.apk','sha256':preport['output']['sha256'],'certificate_sha256':preport['certificate_sha256']},
+    return {'package':{'file':'system/app/AndroDosWebView/AndroDosWebView.adpkg','sha256':sha(target/'AndroDosWebView.adpkg'),'records':package['records'],
+                       'pinned_sha256':package['package_sha256'],'pinned_bytes':package['package_bytes'],'dex':package['dex'],'resources':package['resources'],
+                       'certificate_sha256':preport['certificate_sha256']},
             'library':{'file':'system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll','sha256':breport['output']['sha256']},
             'notice':'system/app/AndroDosWebView/NOTICE.WebView2-SDK.txt','sdk':breport['sdk']}
 

@@ -4,11 +4,13 @@ installer for Windows x64 from the owner bundle of a qualified gate job
 key generated for this run, verifies the signatures and writes a manifest of
 every shipped file with its SHA-256.
 
-The payload is the bundle's engine (without its test programs), runtime
-(without the WebView provider APK and its WebView2 bridge) and Framework, the
-run script (scripts/owner/owner-run-apk.ps1) and the license. It ships no
-APK, no WebView2 runtime, no FFmpeg and no Google prebuilt: the payload is
-scanned for them and the build fails if one is found. Every file is checked
+The payload is the bundle's engine (without its test programs), runtime and
+Framework, the run script (scripts/owner/owner-run-apk.ps1) and the license.
+The WebView provider ships in the engine's own package format
+(AndroDosWebView.adpkg, which pins the provider's SHA-256; the engine checks
+it before it stages the provider for an app) with its WebView2 bridge, never
+as an APK. It ships no APK, no WebView2 runtime, no FFmpeg and no Google
+prebuilt: the payload is scanned for them and the build fails if one is found. Every file is checked
 against the bundle's manifest (the files the gate job tested) before it is
 signed.
 
@@ -36,6 +38,11 @@ DENY=[(re.compile(r'\.apk$'),'APK'),(re.compile(r'(^|/)(msedgewebview2|webview2l
 
 # The Cert: drive is the Security module's provider: loaded explicitly, as a
 # cmdlet's autoload (PKI) does not bring it (run 49437549354).
+# The WebView provider (docs/INSTALLER.md "WebView"): its AndroDos package,
+# its WebView2 bridge (our code, built with the pinned SDK) and the SDK notice.
+PROVIDER_PACKAGE='runtime/system/app/AndroDosWebView/AndroDosWebView.adpkg'
+PROVIDER_FILES={PROVIDER_PACKAGE,'runtime/system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll',
+                'runtime/system/app/AndroDosWebView/NOTICE.WebView2-SDK.txt'}
 PRELUDE='Import-Module Microsoft.PowerShell.Security, PKI; '
 
 def require(ok,message):
@@ -96,7 +103,7 @@ def payload_from_bundle(bundle,out,with_docs):
     for rel,row in sorted(manifest.items()):
         top=rel.split('/')[0]
         keep=(top=='engine' and not re.match(r'engine/androdos-.*-tests\.exe$',rel)) or top=='framework' or \
-             (top=='runtime' and not rel.startswith('runtime/system/app/'))
+             (top=='runtime' and (not rel.startswith('runtime/system/app/') or rel in PROVIDER_FILES))
         if not keep:excluded.append(rel);continue
         src=bundle/rel;require(src.is_file() and src.stat().st_size==row['bytes'] and sha(src)==row['sha256'],'Changed bundle file: '+rel)
         dst=out/rel;dst.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(src,dst)
@@ -106,12 +113,28 @@ def payload_from_bundle(bundle,out,with_docs):
     if with_docs:(out/'docs').mkdir();shutil.copy2(ROOT/'docs/INSTALLER.md',out/'docs/INSTALLER.md')
     return excluded
 
+def provider_package(path):
+    """The provider package's header (engine/src/sandbox.cpp,
+    stage_provider_package): its records cover exactly the pinned size and
+    what they make has the pinned SHA-256."""
+    data=Path(path).read_bytes();lines=data.split(b'\n',2)
+    require(lines[0]==b'ANDRODOS-PACKAGE 1','Not an AndroDos package: '+str(path))
+    head=lines[1].decode('ascii').split()
+    require(len(head)==10 and head[0::2]==['package','output','bytes','sha256','records'] and head[1]=='com.androdos.webview' and head[3]=='AndroDosWebView.apk','Provider package header: %r'%head)
+    total,pinned,count=int(head[5]),head[7],int(head[9]);at=len(lines[0])+len(lines[1])+2;covered=0;names=[]
+    for _ in range(count):
+        end=data.index(b'\n',at);n,name=data[at:end].decode('ascii').split(' ',1);covered+=int(n);names.append(name);at=end+1
+    require(covered==total and len(data)-at==total and hashlib.sha256(data[at:]).hexdigest()==pinned,'The provider package does not match its pinned SHA-256')
+    return {'package':head[1],'pinned_sha256':pinned,'pinned_bytes':total,'records':count,
+            'dex':[x[6:] for x in names if x.startswith('entry:') and x.endswith('.dex')],'resources':'entry:resources.arsc' in names}
+
 def deny_scan(folder):
     hits=[]
     for f in sorted(folder.rglob('*')):
         rel=f.relative_to(folder).as_posix().lower()
         for pattern,what in DENY:
             if pattern.search(rel):hits.append({'file':rel,'what':what})
+        if f.suffix.lower()=='.adpkg' and rel!=PROVIDER_PACKAGE.lower():hits.append({'file':rel,'what':'package other than the WebView provider'})
         if f.is_file() and f.stat().st_size>=4:
             with open(f,'rb') as h:head=h.read(4)
             if head==b'PK\x03\x04' and (f.suffix.lower() not in ('.jar',)):hits.append({'file':rel,'what':'archive (possible APK)'})
@@ -136,6 +159,12 @@ def main():
         apk=bundle/'apps/resource-fixture.apk';require(apk.is_file() and sha(apk)==rows['apps/resource-fixture.apk']['sha256'],'Changed fixture APK')
         fixture=Path(a.fixture_output);fixture.mkdir(parents=True);shutil.copy2(apk,fixture/'resource-fixture.apk')
         report['fixture_apk_sha256']=rows['apps/resource-fixture.apk']['sha256']
+        # The WebView fixture (tests only, never shipped): WebView through the
+        # installed engine and its provider package.
+        wapk=bundle/'apps/webview-fixture.apk';require(wapk.is_file() and sha(wapk)==rows['apps/webview-fixture.apk']['sha256'],'Changed WebView fixture APK')
+        shutil.copy2(wapk,fixture/'webview-fixture.apk');report['webview_fixture_apk_sha256']=rows['apps/webview-fixture.apk']['sha256']
+        require(PROVIDER_FILES<=set(rows),'The bundle has no WebView provider package')
+        report['webview_provider']=provider_package(bundle/PROVIDER_PACKAGE)
         signtool=find_signtool();iscc=find_iscc();report['signtool']=signtool;report['iscc']=iscc
         # The per-run key: non-exportable, in the current user's store only.
         cer=out/'androdos-ci-signing.cer'
@@ -209,6 +238,7 @@ def main():
     require(report['passed'],'The private key was not deleted')
     # The release manifest: both installers and every file each ships.
     release={'product':'AndroDos Engine','signer':report['signer'],'fixture_apk_sha256':report['fixture_apk_sha256'],
+             'webview_fixture_apk_sha256':report['webview_fixture_apk_sha256'],'webview_provider':report['webview_provider'],
              'installers':[{**v['setup'],'version':v['version'],'files':json.loads((out/v['manifest']).read_text())['files']} for v in report['versions']]}
     (out/'release-manifest.json').write_text(json.dumps(release,indent=2)+'\n',encoding='utf-8')
 

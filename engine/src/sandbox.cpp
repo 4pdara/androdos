@@ -888,6 +888,69 @@ static void stage_palette_component(const fs::path& source, const fs::path& dest
     if (!output) throw ElfError("Cannot write staged palette component");
 }
 #if !defined(ANDRODOS_ARM64)
+// The WebView provider as the installed product ships it (docs/INSTALLER.md
+// "WebView"): an AndroDos package (scripts/framework-windows-tests.py,
+// write_provider_package), not an APK file. Its header names the package and
+// pins the SHA-256 and size of the provider's signed package; an index of
+// records (each entry's local header and data: classes.dex, resources.arsc,
+// AndroidManifest.xml, res/..., then the APK signing block, the central
+// directory and its end) covers its bytes in order. The engine checks the
+// header, that the records cover exactly the pinned size, and the SHA-256 of
+// what they make, and only then stages the provider package for the app
+// (read-only, where the host package manager reads it), so the original
+// PackageParser reads the same v2-signed bytes the build verified.
+static void stage_provider_package(const fs::path& source, const fs::path& destination) {
+    Handle input(CreateFileW(source.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+        FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+    if (!input) throw ElfError("Cannot open the WebView provider package");
+    BY_HANDLE_FILE_INFORMATION info{}; LARGE_INTEGER size{};
+    if (!GetFileInformationByHandle(input.get(), &info) ||
+        (info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) != 0 ||
+        !GetFileSizeEx(input.get(), &size) || size.QuadPart < 64 || size.QuadPart > 64 * 1024 * 1024)
+        throw ElfError("Invalid WebView provider package");
+    std::vector<char> bytes(static_cast<size_t>(size.QuadPart)); DWORD read = 0;
+    if (!ReadFile(input.get(), bytes.data(), static_cast<DWORD>(bytes.size()), &read, nullptr) || read != bytes.size())
+        throw ElfError("Cannot read the WebView provider package");
+    size_t at = 0;
+    auto line = [&]() {
+        const size_t end = static_cast<size_t>(std::find(bytes.begin() + static_cast<std::ptrdiff_t>(at), bytes.end(), '\n') - bytes.begin());
+        if (end >= bytes.size() || end - at > 4096) throw ElfError("Invalid WebView provider package header");
+        std::string text(bytes.data() + at, end - at); at = end + 1; return text;
+    };
+    if (line() != "ANDRODOS-PACKAGE 1") throw ElfError("Not an AndroDos package");
+    std::istringstream header(line());
+    std::string key_package, package, key_output, output, key_bytes, key_sha, pinned, key_records;
+    uint64_t total = 0, records = 0;
+    header >> key_package >> package >> key_output >> output >> key_bytes >> total >> key_sha >> pinned >> key_records >> records;
+    if (!header || key_package != "package" || package != "com.androdos.webview" || key_output != "output" || output != "AndroDosWebView.apk" ||
+        key_bytes != "bytes" || key_sha != "sha256" || key_records != "records" || pinned.size() != 64 ||
+        pinned.find_first_not_of("0123456789abcdef") != std::string::npos || records == 0 || records > 100000 || total == 0)
+        throw ElfError("Invalid WebView provider package header");
+    uint64_t covered = 0;
+    for (uint64_t i = 0; i < records; ++i) {
+        std::istringstream record(line()); uint64_t length = 0; std::string name;
+        record >> length >> name;
+        if (!record || name.empty() || length > total - covered) throw ElfError("Invalid WebView provider package record");
+        covered += length;
+    }
+    if (covered != total || bytes.size() - at != total) throw ElfError("The WebView provider package records do not cover its pinned size");
+    BCRYPT_ALG_HANDLE algorithm = nullptr;
+    if (BCryptOpenAlgorithmProvider(&algorithm, BCRYPT_SHA256_ALGORITHM, nullptr, 0) != 0)
+        throw ElfError("Cannot initialize the provider package digest");
+    std::array<UCHAR, 32> hash{};
+    const auto status = BCryptHash(algorithm, nullptr, 0, reinterpret_cast<PUCHAR>(bytes.data() + at),
+        static_cast<ULONG>(total), hash.data(), static_cast<ULONG>(hash.size()));
+    BCryptCloseAlgorithmProvider(algorithm, 0);
+    if (status != 0) throw ElfError("Cannot hash the WebView provider package");
+    std::string hex;
+    for (auto byte : hash) { hex += "0123456789abcdef"[byte >> 4]; hex += "0123456789abcdef"[byte & 15]; }
+    if (hex != pinned) throw ElfError("WebView provider package digest mismatch");
+    std::ofstream staged(destination, std::ios::binary);
+    staged.write(bytes.data() + at, static_cast<std::streamsize>(total));
+    if (!staged) throw ElfError("Cannot stage the WebView provider package");
+    std::cerr << "ANDRODOS_WEBVIEW_PROVIDER_PACKAGE staged package=" << package << " records=" << records
+              << " bytes=" << total << " sha256=" << hex << "\n";
+}
 // The ART runtime, Framework and host services staged read-only for one
 // AppContainer SID (the fixture runner and run-app). Returns whether the
 // resource JNI provider was staged.
@@ -1000,18 +1063,22 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
         }
     }
     // The WebView provider (art/framework/WEBVIEW-HOST.md), preinstalled as a
-    // system app: its APK (built from art/framework/webview/provider) and its
+    // system app: its package (built from art/framework/webview/provider) and its
     // native library (the WebView2 bridge, built with the pinned SDK) with the
     // SDK's licence notice. Fixed files, read-only for the app; their hashes
     // are checked against their build reports before they reach the runtime
     // folder. The WebView2 runtime itself is Windows', never staged.
-    if (resource_probe && fs::is_regular_file(source / L"system/app/AndroDosWebView/AndroDosWebView.apk") &&
+    // The provider comes as an AndroDos package (stage_provider_package), the
+    // form the installed product ships; no APK file is shipped or read here.
+    if (resource_probe && fs::is_regular_file(source / L"system/app/AndroDosWebView/AndroDosWebView.adpkg") &&
         fs::is_regular_file(source / L"system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll")) {
         for (const auto& directory : {runtime / L"system", runtime / L"system/app", runtime / L"system/app/AndroDosWebView",
                 runtime / L"system/app/AndroDosWebView/lib", runtime / L"system/app/AndroDosWebView/lib/x86_64"}) {
             fs::create_directories(directory); set_acl(directory, user, {app}, false, true);
         }
-        for (const auto& relative : {L"system/app/AndroDosWebView/AndroDosWebView.apk", L"system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll",
+        stage_provider_package(source / L"system/app/AndroDosWebView/AndroDosWebView.adpkg", runtime / L"system/app/AndroDosWebView/AndroDosWebView.apk");
+        set_acl(runtime / L"system/app/AndroDosWebView/AndroDosWebView.apk", user, {app}, false, false);
+        for (const auto& relative : {L"system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll",
                 L"system/app/AndroDosWebView/NOTICE.WebView2-SDK.txt"}) {
             if (!fs::is_regular_file(source / relative)) continue;
             stage_palette_component(source / relative, runtime / relative, "WebView provider", 16 * 1024 * 1024);

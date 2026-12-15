@@ -84,7 +84,7 @@ jobs:
           name: androdos-installer-test-fixture
           path: artifacts/installer-fixture
       - name: Install, run the fixture, upgrade, roll back and uninstall (both data choices)
-        run: python scripts/installer/installer-windows-tests.py --installer artifacts/installer --fixture artifacts/installer-fixture/resource-fixture.apk --output artifacts/installer-results
+        run: python scripts/installer/installer-windows-tests.py --installer artifacts/installer --fixture artifacts/installer-fixture/resource-fixture.apk --webview-fixture artifacts/installer-fixture/webview-fixture.apk --output artifacts/installer-results
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
