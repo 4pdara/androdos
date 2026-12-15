@@ -1,6 +1,6 @@
 # AndroDos — handoff to Codex
 
-## M3 round 5: native properties, FUTEX_WAKE_OP, AAsset_openFileDescriptor, screen_brightness — 15 December 2026 (draft for merge)
+## M3 round 5: native properties, FUTEX_WAKE_OP, AAsset_openFileDescriptor, screen_brightness — 15 December 2026 (merged at 255fc2a)
 
 Branch `ccr-c55602af-jrd5ji-apps5` (from main at 7eb7726). Evidence:
 `docs/validation/windows-apps-round5-2026-12-15.json`; details:

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "date": "2026-12-15",
-  "status": "draft for merge",
+  "status": "merged at 255fc2a",
   "purpose": "M3 round 5: WhatsApp, Aves, OsmAnd, Luanti and the regression list in the M3 app matrix",
   "branch": "ccr-c55602af-jrd5ji-apps5",
   "base": "7eb7726",

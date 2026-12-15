@@ -1,6 +1,6 @@
 # Windows x64 application compatibility
 
-## M3 round 5: native system properties, FUTEX_WAKE_OP, AAsset_openFileDescriptor, screen_brightness (draft for merge)
+## M3 round 5: native system properties, FUTEX_WAKE_OP, AAsset_openFileDescriptor, screen_brightness (merged at 255fc2a)
 
 Added 15 December 2026 (branch `ccr-c55602af-jrd5ji-apps5`, from main at
 7eb7726). Same matrix, smoke scenario and checks as below. Design:

@@ -1250,7 +1250,7 @@ Windows events (framework_queue.cpp), so the main thread's descriptors
 would never be polled. ALooper_forThread stays NULL (no thread has a Looper)
 until MessageQueue runs on a native Looper.
 
-## M3 round 5: native system properties, FUTEX_WAKE_OP (draft for merge)
+## M3 round 5: native system properties, FUTEX_WAKE_OP (merged at 255fc2a)
 
 Branch `ccr-c55602af-jrd5ji-apps5` (from main at 7eb7726).
 
