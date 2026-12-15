@@ -58,7 +58,7 @@ import java.util.List;
 public final class HostActivityLauncher {
     private static final long TIMEOUT_MS = 60_000;
     private static final Object LOCK = new Object();
-    private static ApplicationInfo application;
+    private static volatile ApplicationInfo application;
     private static HostPackageManager packages;
     private static ActivityInfo activity;
     private static Configuration configuration;
@@ -1052,6 +1052,11 @@ public final class HostActivityLauncher {
         synchronized (LOCK) {
             return application != null ? application.packageName : null;
         }
+    }
+
+    /** The app's ApplicationInfo once prepare has built it, or null; read without LOCK. */
+    static ApplicationInfo applicationInfo() {
+        return application;
     }
 
     static HostPackageManager packages() {

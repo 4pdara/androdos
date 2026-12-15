@@ -18,3 +18,11 @@ Also seen in every app: `sun.nio.fs.UnixNativeDispatcher` natives are missing
 (java.nio.file), and the `netstats` service is missing. Neither was the
 fatal exception here, but java.nio.file is widely used and should be
 implemented.
+
+## Fix in progress (branch ccr-c55602af-jrd5ji-gmsprep)
+
+`HostSettingsProvider` now answers `default_input_method` and
+`enabled_input_methods` with the host input method, and `android_id` with a
+random 64-bit value per app kept in `.androdos/android_id` under the app's
+data directory (read with FileInputStream, not java.nio.file). Evidence:
+pending CI.

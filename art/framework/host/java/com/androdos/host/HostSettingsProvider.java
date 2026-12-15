@@ -7,7 +7,13 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
 
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.util.Collections;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -24,6 +30,22 @@ import java.util.TreeMap;
  * screen_brightness throws SettingNotFoundException. An app may not write
  * system settings through this path: {@code PUT_*} and {@code DELETE_*} are
  * refused.
+ *
+ * <p>Two secure settings every device answers are defined too, because apps
+ * use them without a null check (matrix run 49553061531,
+ * docs/validation/app-crash-triage-2026-12-15.md):
+ * <ul>
+ * <li>{@code default_input_method} and {@code enabled_input_methods}: the
+ * host's input method ({@link HostInputMethodManager#IME_ID}), the only one
+ * installed (KISS lower-cases it in onResume).</li>
+ * <li>{@code android_id}: on Android 8 and later a 64-bit value, 16 lower-case
+ * hex digits, that differs per app and stays the same across runs. Android
+ * derives it in system_server from a device secret, the app's signing key
+ * and the user; AndroDos keeps one random value per app in the app's own
+ * host data ({@code .androdos/android_id} under its data directory), so apps
+ * cannot link their IDs to each other. Unlike a device, clearing the app's
+ * data also clears it (Librera hashes it in Application.onCreate).</li>
+ * </ul>
  */
 final class HostSettingsProvider extends ContentProvider {
     static final String AUTHORITY = "settings";
@@ -35,6 +57,8 @@ final class HostSettingsProvider extends ContentProvider {
     public boolean onCreate() {
         system.put("screen_brightness", "102");
         system.put("screen_brightness_mode", "0");
+        secure.put("default_input_method", HostInputMethodManager.IME_ID);
+        secure.put("enabled_input_methods", HostInputMethodManager.IME_ID);
         return true;
     }
 
@@ -57,8 +81,65 @@ final class HostSettingsProvider extends ContentProvider {
             return null;
         }
         Bundle result = new Bundle();
-        result.putString("value", table == null ? null : table.get(name));
+        String value = table == null ? null : table.get(name);
+        if (value == null && table == secure && "android_id".equals(name)) {
+            value = androidId();
+        }
+        result.putString("value", value);
         return result;
+    }
+
+    private static final Object ANDROID_ID_LOCK = new Object();
+    private static String androidId;
+
+    /** This app's android_id (see the class comment), made once and kept in its host data. */
+    static String androidId() {
+        synchronized (ANDROID_ID_LOCK) {
+            if (androidId != null) {
+                return androidId;
+            }
+            android.content.pm.ApplicationInfo app = HostActivityLauncher.applicationInfo();
+            if (app == null || app.dataDir == null) {
+                return null;  // before the app is prepared: unset, as for any undefined setting
+            }
+            File file = new File(new File(app.dataDir, ".androdos"), "android_id");
+            try {
+                if (file.isFile()) {
+                    // FileInputStream, not java.nio.file: its UnixNativeDispatcher
+                    // natives are not in the engine yet.
+                    byte[] buffer = new byte[64];
+                    int length;
+                    try (FileInputStream in = new FileInputStream(file)) {
+                        length = Math.max(0, in.read(buffer));
+                    }
+                    String kept = new String(buffer, 0, length, StandardCharsets.US_ASCII).trim();
+                    if (kept.matches("[0-9a-f]{16}")) {
+                        androidId = kept;
+                        return androidId;
+                    }
+                }
+                byte[] bytes = new byte[8];
+                new SecureRandom().nextBytes(bytes);
+                StringBuilder hex = new StringBuilder(16);
+                for (byte b : bytes) {
+                    hex.append(String.format(Locale.ROOT, "%02x", b & 0xff));
+                }
+                File dir = file.getParentFile();
+                if (!dir.isDirectory() && !dir.mkdirs()) {
+                    throw new java.io.IOException("cannot create " + dir);
+                }
+                try (FileOutputStream out = new FileOutputStream(file)) {
+                    out.write(hex.toString().getBytes(StandardCharsets.US_ASCII));
+                    out.getFD().sync();
+                }
+                androidId = hex.toString();
+                HostLog.record("settings.android_id created");
+                return androidId;
+            } catch (java.io.IOException | RuntimeException e) {
+                HostLog.record("settings.android_id failed " + e);
+                return null;
+            }
+        }
     }
 
     @Override
