@@ -1,8 +1,11 @@
 # AndroDos Engine installer for Windows x64 (M6 release candidate)
 
-**Status: merged at e67e3d8.** Branch `ccr-c55602af-jrd5ji-installer`; gate run
-49443922244 (at 1dc1988, with the installer job) green on windows-2022 and
-windows-2025; details in "Evidence" and `docs/validation/windows-installer-2026-12-15.json`.
+**Status: merged at e67e3d8; WebView in the installed product: draft for merge**
+(branch `ccr-c55602af-jrd5ji-stab1`, gate GATE_RUN; "WebView" below and
+`docs/validation/windows-stabilisation-2026-12-15.json`). First installer: branch
+`ccr-c55602af-jrd5ji-installer`, gate run 49443922244 (at 1dc1988, with the
+installer job) green on windows-2022 and windows-2025; details in "Evidence"
+and `docs/validation/windows-installer-2026-12-15.json`.
 Nothing is released: the installers are CI artifacts, signed with a key that
 exists only for one CI run.
 
@@ -27,12 +30,42 @@ Framework, plus `scripts/owner/owner-run-apk.ps1` (run an APK; now with
 `-DataRoot`, which the Start menu entry sets to the data folder above) and
 `LICENSE.txt`.
 
-It does **not** ship: any APK (the WebView provider APK and its WebView2
-bridge are left out, so WebView apps do not get WebView in the installed
-product yet; the fixture and Markor APKs of the bundle are left out), the
-WebView2 runtime, FFmpeg, or any Google prebuilt. `installer-build.py` scans
-the payload for these (APK/ZIP content, WebView2 runtime and FFmpeg file
-names, `prebuilts` folders, Google app names) and fails the build on a hit.
+The WebView provider (our own `com.androdos.webview`, built in CI from
+`art/framework/webview/provider`) ships as an AndroDos package, not an APK:
+`runtime/system/app/AndroDosWebView/AndroDosWebView.adpkg`, with its native
+library `lib/x86_64/AndroDosWebView2.dll` (our WebView2 bridge, built with the
+pinned SDK, signed like every PE file) and the SDK's notice. See "WebView".
+
+It does **not** ship: any APK (the fixture and Markor APKs of the bundle are
+left out), the WebView2 runtime (Windows' Evergreen runtime is used), FFmpeg,
+or any Google prebuilt. `installer-build.py` scans the payload for these
+(APK/ZIP content, WebView2 runtime and FFmpeg file names, `prebuilts`
+folders, Google app names; an `.adpkg` other than the provider's) and fails
+the build on a hit.
+
+## WebView
+
+The provider package format (`scripts/framework-windows-tests.py`,
+`write_provider_package`; read by `engine/src/sandbox.cpp`,
+`stage_provider_package`): a text header `ANDRODOS-PACKAGE 1`, then
+`package com.androdos.webview output AndroDosWebView.apk bytes <n> sha256 <hex>
+records <k>`, then k records (`<bytes> <name>`: each entry's local header and
+data, `classes.dex`, `resources.arsc`, `AndroidManifest.xml`, `res/...`, then
+the APK signing block, the central directory and its end), then their bytes.
+The file is not a ZIP and has no `.apk` name.
+
+Pinning, equivalent to the APK's: the CI build verifies the provider's v2
+signature with the official apksigner and records its SHA-256; staging checks
+that hash and writes it into the package header; the installer build checks
+the header again (records cover exactly the pinned size, SHA-256 equal) and
+lists the package's own SHA-256 in `install-manifest.json` inside the signed
+Setup. At each app start the engine reads the installed package, checks the
+header, the records and the pinned SHA-256, and only then stages the signed
+provider package read-only for the app's AppContainer, where the host package
+manager reads it with the original `PackageParser` (signing certificate
+collected) and the original `WebViewFactory` loads it
+(`ANDRODOS_WEBVIEW_PROVIDER_PACKAGE staged ... sha256=<pinned>`). Every
+other run (gates, app matrix, WebView tests) stages the provider the same way.
 
 ## Upgrade, rollback, uninstall
 
@@ -133,11 +166,21 @@ Only the signing command changes; the payload, manifests and checks stay:
   internet capability); a marker file in the app's data; upgrade to `0.2.0.2`
   and run (same SID, `data_existing`, marker); rollback to `0.2.0.1` and run;
   uninstall keeping data; reinstall `0.2.0.2` and run on the kept data;
-  uninstall deleting data and the snapshot comparison.
+  then the signed WebView fixture (`com.androdos.webviewfixture`, the bundle's,
+  verified by hash) through the installed engine: no APK installed, the
+  installed provider package is the manifest's, the engine staged it with the
+  pinned SHA-256, `PackageParser` collected its signing certificate, the
+  original `WebViewFactory` created the provider, WebView2 ran in the app's
+  AppContainer (job widened, every WebView2 process in it) and the app closed
+  with run-app's checks (AppContainer, `host_read` -5); uninstall deleting
+  data (both apps' profiles) and the snapshot comparison.
 
 ## Evidence
 
-Draft for merge; `docs/validation/windows-installer-2026-12-15.json`.
+WebView in the installed product, draft for merge
+(`docs/validation/windows-stabilisation-2026-12-15.json`): GATE_EVIDENCE
+
+First installer, merged at e67e3d8; `docs/validation/windows-installer-2026-12-15.json`.
 
 - Gate 49443922244 (1dc1988; framework, resource, graphics, hwui, canvas,
   image, system font, font and app probes; no app matrix): green. windows and
@@ -156,8 +199,6 @@ Draft for merge; `docs/validation/windows-installer-2026-12-15.json`.
 
 - The owner's certificate (or a decision to ship CI-signed builds with a
   published thumbprint) and a timestamped release signature.
-- WebView in the installed product without shipping an APK (build the provider
-  at install time or ship its contents unpacked).
 - An interactive check of the uninstall question (CI covers both answers with
   `/KEEPDATA` and `/DELETEDATA`; the question itself is only shown interactively).
 - A run as a standard (non-administrator) user on a clean machine outside CI

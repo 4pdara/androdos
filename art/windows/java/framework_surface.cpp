@@ -28,7 +28,9 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <cctype>
 #include <cstdio>
+#include <map>
 #include <mutex>
 #include <new>
 #include <memory>
@@ -85,6 +87,9 @@ struct Frame{jint width=0,height=0;uint64_t number=0;mutable std::vector<uint32_
 // Frames queued by Surface.unlockCanvasAndPost (ViewRootImpl.drawSoftware) and
 // by HWUI's RenderThread (GPU, AndroDosNativeWindowBridge.post).
 std::atomic<uint64_t> software_frames{0},hwui_frames{0};
+// Software frames by layer (the window's title, HostWindowSession), for the
+// ANDRODOS_SOFTWARE_WINDOW_FRAMES lines: which windows drew in software.
+std::mutex software_layers_lock;std::map<std::string,uint64_t> software_layers;
 // Frames a media producer queued (a video decoder's output Surface, media
 // milestone 3): neither the view hierarchy's software nor HWUI frames.
 std::atomic<uint64_t> producer_frames{0};
@@ -871,6 +876,7 @@ void surface_unlock_post(JNIEnv* env,jclass,jlong value,jobject canvas) {
         frame->width=queue.back_width;frame->height=queue.back_height;
         try{frame->pixels=queue.back;}catch(const std::bad_alloc&){throw_new(env,"java/lang/OutOfMemoryError","Frame");return;}
         if(!number_frame(env,queue,frame,transaction,sync))return;
+        std::lock_guard<std::mutex> count(software_layers_lock);software_layers[queue.layer->name]+=1;
     }
     software_frames.fetch_add(1);record_frame_time(software_frame_us,render_us);
     deliver_frame(env,transaction,sync);
@@ -2076,6 +2082,9 @@ void AndroDosSetGpuBridge(const AndroDosGpuBridge* bridge) {
 static void write_report_line(const std::string& line) {
     HANDLE error=GetStdHandle(STD_ERROR_HANDLE);
     size_t done=0;
+    // Under the C runtime's stderr lock, which native loggers hold for each
+    // of their lines (os_bootstrap.cpp): no line lands inside another.
+    _lock_file(stderr);std::fflush(stderr);
     if(error && error!=INVALID_HANDLE_VALUE)
         while(done<line.size()) {
             DWORD written=0;const DWORD count=static_cast<DWORD>(std::min<size_t>(line.size()-done,1u<<20));
@@ -2083,6 +2092,17 @@ static void write_report_line(const std::string& line) {
             done+=written;
         }
     if(done<line.size()){std::fputs(line.c_str()+done,stderr);std::fflush(stderr);}
+    _unlock_file(stderr);
+}
+// A layer's name as one token: bytes outside [A-Za-z0-9._/$-] as %XX
+// (Python's unquote_plus reads it, as the Java side's URLEncoder text).
+static std::string encode_name(const std::string& name) {
+    std::string out;char hex[4];
+    for(unsigned char c:name) {
+        if(std::isalnum(c) || c=='.' || c=='_' || c=='/' || c=='$' || c=='-')out+=static_cast<char>(c);
+        else{std::snprintf(hex,sizeof(hex),"%%%02X",c);out+=hex;}
+    }
+    return out.empty()?"%00":out;
 }
 // A5 milestone 3: which renderer drew the app's frames, and how long a frame
 // took (average and percentiles, milliseconds). One line per process, printed
@@ -2122,6 +2142,14 @@ void AndroDosPrintFrameStats() {
     // first frame prints its exception) could land inside a line.
     std::fflush(stderr);
     write_report_line(head);write_report_line(stages+"\n");
+    // Which windows drew in software, by layer: the GPU pass exempts only a
+    // window that asked for software drawing (ANDRODOS_WINDOW_RENDERING,
+    // HostWindowSession; docs/APP-COMPATIBILITY.md, owner decision 15 December 2026).
+    {
+        std::lock_guard<std::mutex> hold(software_layers_lock);
+        for(const auto& [name,frames]:software_layers)
+            write_report_line("ANDRODOS_SOFTWARE_WINDOW_FRAMES layer="+encode_name(name)+" frames="+std::to_string(frames)+"\n");
+    }
     if(gpu_module && gpu_module->report)gpu_module->report();
 }
 // The process ends from the app's native code (exit_group): the report, if

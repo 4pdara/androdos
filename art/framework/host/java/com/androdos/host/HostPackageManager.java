@@ -230,6 +230,15 @@ final class HostPackageManager extends IPackageManager.Default {
         return ours(packageName) || provider(packageName);
     }
 
+    /** The app's activity as PackageParser resolved it, for the host's own reports (not an app call). */
+    ActivityInfo activityInfoQuietly(ComponentName component) {
+        if (component == null || !ours(component.getPackageName())) {
+            return null;
+        }
+        PackageParser.Activity a = find(parsed.activities, component);
+        return a == null ? null : activityInfo(a, 0);
+    }
+
     @Override
     public ActivityInfo getActivityInfo(ComponentName component, long flags, int userId) {
         HostLog.record("package.getActivityInfo " + (component == null ? null : component.flattenToShortString()));

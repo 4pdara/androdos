@@ -100,5 +100,57 @@ def check_frame_reports():
     return 2
 
 
+def check_software_windows():
+    """The GPU pass's decision (owner decision, 15 December 2026;
+    framework-windows-tests.py, require_hwui_frames with software_windows):
+    the GPU-accelerated fixture still fails on any software frame or readback;
+    only a window that asked for software drawing is exempt, and only its own
+    software frames."""
+    spec = importlib.util.spec_from_file_location('framework_tests', ROOT / 'scripts/framework-windows-tests.py')
+    t = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(t)
+    ms = 'avg=1.00,p50=1.00,p95=1.00,max=1.00,n=%d'
+    stages = ' '.join('%s=%s' % (k, 'none' if k in ('readback', 'present_readback') else ms % 10) for k in t.FRAME_STAGES)
+
+    def log(software, readback=0, windows=(), frames=()):
+        lines = ['ANDRODOS_FRAME_STATS software=%d hwui=100 renderer=hwui presenter=egl software_ms=%s hwui_ms=%s producer=0'
+                 % (software, (ms % software) if software else 'none', ms % 100),
+                 'ANDRODOS_FRAME_STAGES renderer=hwui presenter=egl ' + stages,
+                 'ANDRODOS_GPU_FRAME_PATH=hwui-shared rows=bottom-up', 'ANDRODOS_GPU_FRAME_PATH=presenter-shared',
+                 'ANDRODOS_GPU_FRAMES=shared=%d readback=%d fallback=%d reads=capture:0,window:0,compose:0 presenter_readbacks=0'
+                 % (100 - readback, readback, readback)]
+        lines += ['ANDRODOS_WINDOW_RENDERING layer=%s type=1 component=%s hardware_accelerated=%d activity_hardware_accelerated=%s software_requested_by=%s'
+                  % (layer, layer, hw, act, reason) for layer, hw, act, reason in windows]
+        lines += ['ANDRODOS_SOFTWARE_WINDOW_FRAMES layer=%s frames=%d' % f for f in frames]
+        return '\n'.join(lines) + '\n'
+
+    def decide(stderr):
+        try:
+            return t.require_hwui_frames(stderr, 'case', software_windows=True)['software_windows']
+        except RuntimeError:
+            return None
+    fixture = ('com.androdos.resourcefixture%2Fcom.androdos.resourcefixture.ResourceActivity', 1, '1', '-')
+    main = ('com.whatsapp%2Fcom.whatsapp.Main', 0, '0', 'activity-info')
+    home = ('com.whatsapp%2Fcom.whatsapp.HomeActivity', 1, '1', '-')
+    cases = {
+        'fixture, all HWUI': (log(0, windows=[fixture]), True),
+        'fixture, one software frame': (log(1, windows=[fixture], frames=[(fixture[0], 1)]), False),
+        'fixture, one readback': (log(0, 1, windows=[fixture]), False),
+        'fixture, a software frame no window reported': (log(1, windows=[fixture]), False),
+        'software activity window exempt': (log(1, windows=[main, home], frames=[(main[0], 1)]), True),
+        'software activity window, another window software': (log(2, windows=[main, home], frames=[(main[0], 1), (home[0], 1)]), False),
+        'software activity window, a readback': (log(1, 1, windows=[main, home], frames=[(main[0], 1)]), False),
+        'same layer once accelerated': (log(1, windows=[main, (main[0], 1, '1', '-')], frames=[(main[0], 1)]), False),
+    }
+    for name, (stderr, ok) in cases.items():
+        result = decide(stderr)
+        require((result is not None) == ok, 'software windows decision, %s: %r' % (name, result))
+    exempt = decide(cases['software activity window exempt'][0])
+    require(exempt == [{'layer': 'com.whatsapp/com.whatsapp.Main', 'component': 'com.whatsapp/com.whatsapp.Main', 'reason': 'activity-info', 'software_frames': 1}],
+            'exempt window report: %r' % exempt)
+    return len(cases)
+
+
 if __name__ == '__main__':
-    print(json.dumps({'lock_apps': check_lock(), 'classifier_cases': check_classifier(), 'frame_report_cases': check_frame_reports(), 'passed': True}))
+    print(json.dumps({'lock_apps': check_lock(), 'classifier_cases': check_classifier(), 'frame_report_cases': check_frame_reports(),
+                      'software_window_cases': check_software_windows(), 'passed': True}))

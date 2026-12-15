@@ -325,13 +325,48 @@ def require_software_frames(stderr,what,processes=1):
         '%s: frames not drawn by software: %r'%(what,found))
     found[-1]['stages']=require_frame_stages(stderr,what,'software',processes)[-1]
     return found[-1]
-def require_hwui_frames(stderr,what,processes=1):
-    """Every frame of the run drawn by HWUI's GL pipeline on its RenderThread, presented through EGL."""
+def software_window_exemptions(stderr):
+    """Owner decision, 15 December 2026 (docs/APP-COMPATIBILITY.md): the
+    windows whose software frames the GPU pass does not count. A window is
+    exempt only if it asked for software drawing itself, as the original
+    framework resolved it: its attributes lack FLAG_HARDWARE_ACCELERATED
+    (ANDRODOS_WINDOW_RENDERING hardware_accelerated=0, with the reason: its
+    ActivityInfo's flag, or the window's attributes). Every window with that
+    layer name must have asked for it. Returns (exempt, unexplained): exempt
+    windows with their component, reason and software frames; software frames
+    of any other layer, which still fail the pass."""
+    from urllib.parse import unquote_plus
+    windows={}
+    for line in stderr.splitlines():
+        if not line.startswith('ANDRODOS_WINDOW_RENDERING '):continue
+        v=key_values(line[len('ANDRODOS_WINDOW_RENDERING '):]);layer=unquote_plus(v.get('layer',''))
+        windows.setdefault(layer,[]).append({'component':unquote_plus(v.get('component','-')),'hardware_accelerated':v.get('hardware_accelerated'),
+            'activity_hardware_accelerated':v.get('activity_hardware_accelerated'),'reason':v.get('software_requested_by')})
+    exempt=[];unexplained={}
+    for line in stderr.splitlines():
+        if not line.startswith('ANDRODOS_SOFTWARE_WINDOW_FRAMES '):continue
+        v=key_values(line[len('ANDRODOS_SOFTWARE_WINDOW_FRAMES '):]);layer=unquote_plus(v.get('layer',''));frames=int(v.get('frames','-1'))
+        seen=windows.get(layer,[])
+        if frames>0 and seen and all(w['hardware_accelerated']=='0' and w['reason'] in ('activity-info','window-attributes') for w in seen):
+            exempt.append({'layer':layer,'component':seen[0]['component'],'reason':seen[0]['reason'],'software_frames':frames})
+        else:unexplained[layer]=unexplained.get(layer,0)+frames
+    return exempt,unexplained
+def require_hwui_frames(stderr,what,processes=1,software_windows=False):
+    """Every frame of the run drawn by HWUI's GL pipeline on its RenderThread,
+    presented through EGL. With software_windows (the app matrix's GPU pass):
+    except the software frames of windows that asked for software drawing
+    (software_window_exemptions); every other frame still HWUI, and readbacks
+    (require_shared_frames) never exempt. Returns the frame stats, with the
+    exempt windows under 'software_windows'."""
     found=frame_stats_all(stderr)
-    require(len(found)==processes and all(f['hwui']>0 and f['software']==0 and f['renderer']=='hwui' and f['presenter']=='egl' for f in found),
-        '%s: frames not all drawn by HWUI: %r'%(what,found))
+    exempt,unexplained=software_window_exemptions(stderr) if software_windows else ([],{})
+    allowed=sum(e['software_frames'] for e in exempt)
+    require(len(found)==processes and all(f['hwui']>0 and f['renderer']=='hwui' and f['presenter']=='egl' for f in found) and
+        sum(f['software'] for f in found)==allowed and not unexplained,
+        '%s: frames not all drawn by HWUI: %r%s'%(what,found,' (software windows: exempt %r, not exempt %r)'%(exempt,unexplained) if software_windows else ''))
     found[-1]['stages']=require_frame_stages(stderr,what,'hwui',processes)[-1]
     found[-1]['shared_frames']=require_shared_frames(stderr,what,processes)
+    if software_windows:found[-1]['software_windows']=exempt
     return found[-1]
 def key_values(text):
     return {k:v for k,v in (p.split('=',1) for p in text.split() if '=' in p)}

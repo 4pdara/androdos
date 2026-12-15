@@ -246,13 +246,17 @@ def run_app(app, args, ctx, out):
             # What the classifier read of run_once's record, kept for reclassifying from the log later.
             verdict['run_summary'] = {'window_seconds': run.get('window_seconds'), 'colors': run.get('colors'), 'exit': run.get('exit'), 'timeout': run.get('timeout'),
                                       'error': run.get('error'), 'guest_paths_ok': run.get('guest_paths_ok'), 'guest_paths_error': run.get('guest_paths_error'),
-                                      'crash': run.get('crash'), 'gpu': {k: (run.get('gpu') or {}).get(k) for k in ('passed', 'error')},
+                                      'crash': run.get('crash'), 'gpu': {k: (run.get('gpu') or {}).get(k) for k in ('passed', 'error', 'software_windows')},
                                       'jit': {k: (run.get('jit') or {}).get(k) for k in ('passed', 'status')}}
             verdict.update({'seconds': round(time.time() - started, 1), 'window_seconds': run.get('window_seconds'), 'colors': run.get('colors'),
                             'exit': run.get('exit'), 'resources': run.get('resources'), 'native_loaded': record.get('native_loaded', [])[:8],
                             'native_failures': record.get('native_failures', [])[:8], 'crash': (run.get('crash') or {}).get('summary'),
                             'activity_result': next((l[:300] for l in run.get('lines', []) if l.startswith('ANDRODOS_ACTIVITY_RESULT')), None),
                             'log': log.name})
+            # Owner decision, 15 December 2026: windows that asked for software
+            # drawing (component, reason, software frames), listed, not counted.
+            if (run.get('gpu') or {}).get('software_windows'):
+                verdict['software_windows'] = run['gpu']['software_windows']
             row['passes'][mode] = verdict
             compress_captures(out, name)
             print(json.dumps({'app': app['id'], 'mode': mode, 'passed': verdict['passed'], 'class': verdict['class'], 'reason': verdict['reason']}, ensure_ascii=False), flush=True)
