@@ -1,5 +1,25 @@
 # AndroDos — handoff to Codex
 
+## M3 round 8: java.nio.file, the wallpaper, locale, AudioEffect — 15 December 2026 (draft for merge)
+
+Branch `ccr-c55602af-jrd5ji-apps8` (from main at cac4dd8). Evidence:
+`docs/validation/windows-apps-round8-2026-12-15.json`; details:
+docs/APP-COMPATIBILITY.md (round 8), art/windows/NDK-HOST.md (java.nio.file).
+- **Result.** Gate with the matrix 49649968545 at bde6013: all matrix and
+  regression jobs green on both hosts, 45 of 50 apps (40 before); the gate
+  job's Activity probe failed under CheckJNI (an IsInstanceOf with an
+  exception pending in the dispatcher's error path), fixed; final gate at
+  this head (run id in the handoff report).
+- **Fixes.** UnixNativeDispatcher/LinuxNativeDispatcher/UnixCopyFile natives
+  over libcore's natives (unix_dispatcher.cpp); HostWallpaperManager and the
+  compositor's wallpaper layer (framework_surface.cpp, HostCompositor,
+  HostWindowSession); HostLocaleManager; libaudioeffect_jni.so
+  (audio_runtime.cpp, framework-jni-windows-build.py, sandbox.cpp, workflow);
+  the default apps screen answered (HostPermissionRequest).
+- **Next.** Read You's NaN palette lightness (host math), netstats, Open
+  Camera (Camera JNI), Mindustry, Termux. No compiler run: the ART compiler
+  is unchanged.
+
 ## Stabilisation: whole log lines, the shared-frame pool, WebView in the installed engine, software windows — 15 December 2026 (merged at a63375c, with main 1e94c4a)
 
 Branch `ccr-c55602af-jrd5ji-stab1` (from main at 1b92eaf). Evidence:

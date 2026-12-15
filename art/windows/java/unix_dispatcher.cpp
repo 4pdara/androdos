@@ -110,11 +110,10 @@ void throw_unix(JNIEnv* env,jint code) {
 // with the same errno. Any other exception (an invalid guest name) stays.
 bool failed(JNIEnv* env) {
     if(!env->ExceptionCheck())return false;
-    auto thrown=env->ExceptionOccurred();
-    if(env->IsInstanceOf(thrown,ids.errno_type)) {
-        const jint code=env->GetIntField(thrown,ids.errno_value);
-        env->ExceptionClear();throw_unix(env,code);
-    }
+    // JNI calls need the exception cleared first; any other one is rethrown.
+    auto thrown=env->ExceptionOccurred();env->ExceptionClear();
+    if(env->IsInstanceOf(thrown,ids.errno_type))throw_unix(env,env->GetIntField(thrown,ids.errno_value));
+    else env->Throw(thrown);
     env->DeleteLocalRef(thrown);return true;
 }
 // The dispatcher's NUL-terminated name (UnixPath bytes, sun.jnu.encoding UTF-8)

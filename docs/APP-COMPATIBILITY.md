@@ -1,5 +1,59 @@
 # Windows x64 application compatibility
 
+## M3 round 8: java.nio.file, the wallpaper, locale, AudioEffect (draft for merge)
+
+Branch `ccr-c55602af-jrd5ji-apps8` (from main at cac4dd8). Evidence:
+`docs/validation/windows-apps-round8-2026-12-15.json`. First gate with the
+matrix 49649968545 at bde6013: every app-matrix and regression job green on
+windows-2022 and windows-2025; the gate job failed on both hosts in the
+Activity probe (CheckJNI: a JNI call with an ErrnoException pending in the
+new dispatcher's error path, fixed). The final gate runs at this branch's
+head (run id in the handoff report).
+
+**Apps: 45 of 50 pass every pass on both hosts (40 before, run 49607919329).**
+Gained: KISS, Fossify Launcher, Olauncher, Just Player, WhatsApp (its
+windows-2025 GPU pass now passes too). Lost: none.
+
+- **java.nio.file.** The original `LinuxFileSystemProvider` now runs:
+  `sun.nio.fs.UnixNativeDispatcher`, `LinuxNativeDispatcher` and
+  `UnixCopyFile` natives (`art/windows/java/unix_dispatcher.cpp`, registered
+  with NATIVE_METHOD from `register_java_io_UnixFileSystem`) call libcore's
+  own natives (`Libcore.rawOs`: stat, lstat, fstat, open, access, mkdir,
+  rename, remove, unlink, chmod, chown, statvfs, read, write, strerror,
+  getpwuid) and `java.io.File` (list, getCanonicalPath, setLastModified), so
+  paths and the sandbox are exactly theirs; an ErrnoException becomes a
+  UnixException with the same errno. Directory streams are host IDs, never
+  pointers. No *at calls, futimes or birth time (capabilities 0); links,
+  the mount table and extended attributes fail as a file system without
+  them. Read You's DataStore atomic move now works (it was the
+  AndroDosFileSystemProvider fallback's "atomic move not supported").
+- **Wallpaper** (`HostWallpaperManager`, replacing the empty one in
+  `HostDeviceIdle`): the factory default (`WallpaperManager.openDefaultWallpaper`,
+  the framework's `default_wallpaper`, 1080x1200; a solid image of monet's
+  default seed #1B6EF3 only if none), its `WallpaperColors.fromBitmap`, and
+  the compositor (`framework_surface.cpp`) draws it below a window with
+  FLAG_SHOW_WALLPAPER, scaled to cover and centred, as the lowest composed
+  layer (CPU and GPU paths; no readback). KISS and Fossify Launcher pass.
+- **Olauncher**: the NoSuchElementException was caught; the fatal one was
+  ActivityNotFoundException for `Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS`
+  (PermissionController's default apps screen). The host answers it as it
+  answers role requests: cancelled (`HostPermissionRequest`).
+- **Just Player**: `files/positions` was caught; the fatal one was
+  UnsatisfiedLinkError in `AudioEffect.<clinit>` (no `libaudioeffect_jni`).
+  `libaudioeffect_jni.so` (the media stub, entry `AndroDosAudioEffectOnLoad`
+  in `audio_runtime.cpp`) registers AudioEffect natives that answer as a
+  device without the effect: `native_setup` returns ERROR_BAD_VALUE, the
+  queries list no effects.
+- **Locale** (`HostLocaleManager`): no per-app locales (empty list), the
+  device's system locales; a language the app sets is kept for the run.
+- **Remaining**: Read You (wallpaper colours and the locale service now
+  reach it; its palette still gets a NaN lightness, `Must provide Qz or Jz`,
+  from pure math in `toZcamLightness`: the next suspect is a host math
+  difference, not an input), Open Camera (Camera JNI), Mindustry, Termux,
+  SimpleX (arm-only), MuPDF's windows-2025 GPU pass (arm/x86 only).
+  `netstats` is not published: `INetworkStatsService` is a Connectivity
+  module interface with many calls; not small.
+
 ## Stabilisation: whole log lines, the shared-frame pool, software windows (merged at a63375c)
 
 Branch `ccr-c55602af-jrd5ji-stab1` (from main at 1b92eaf). Evidence:
