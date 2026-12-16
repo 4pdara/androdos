@@ -1,5 +1,46 @@
 # AndroDos — handoff to Codex
 
+## Where to resume — 16 December 2026 (weekly quota pause)
+
+State: `main` = `ccr-c55602af-jrd5ji` = this commit; 41 of 50 matrix apps pass
+everywhere (merged-head gate 49631901189). Nothing runs on the agent side.
+Next steps, in order:
+1. **Round 8 (`ccr-c55602af-jrd5ji-apps8`, head 8468500, not merged).**
+   - It adds java.nio.file natives, the host wallpaper, the locale service,
+     libaudioeffect_jni and the default-apps screen. 45 of 50 apps pass in its
+     runs 49649968545 and 49669484843.
+   - Its gate jobs failed there on two problems, both fixed at 8468500: a
+     CheckJNI pending exception, and FontProbe now expecting the real
+     AccessDeniedException for a write to /system. The write is still refused.
+   - Gate 49686127422 at 8468500 decides it. If it is green on both hosts
+     with every report passed:true, fast-forward it into main, mark its docs
+     merged and push both branches. If it is red, fix only the failing step.
+2. **Next app round:**
+   - Read You: NaN in its palette maths, probably a host maths difference.
+   - Aves: a PlatformException shown on screen, though its pass is green.
+   - The `netstats` service.
+   - Termux.
+   - Open Camera: the camera.
+   Budget: 2 matrix gates.
+3. **UI:** the design directions are on the owner's canvas. The owner is
+   choosing a logo, a palette and a home-screen direction. Build the WinUI 3
+   shell only after that choice.
+4. **Waiting on the owner:**
+   - the GMS packages and terms (docs/GOOGLE-SERVICES.md);
+   - a signing certificate;
+   - the closed target-app list;
+   - codec licences;
+   - release approval.
+5. **Before production:** make the MediaPlayer gate blocking again (RELEASE-X64,
+   M7).
+
+Working rules that saved quota:
+- One agent at a time.
+- At most 2 full gates per round; investigate a failure once.
+- Wait for CI with a background `sleep 600` script, never by polling.
+- After merging new pinned sources, run one full gate on main to seed the
+  shared caches.
+
 ## Stabilisation: whole log lines, the shared-frame pool, WebView in the installed engine, software windows — 15 December 2026 (merged at a63375c, with main 1e94c4a)
 
 Merged-head check: gate with the matrix 49631901189 at cac4dd8 (this branch plus main 1e94c4a, the host settings fix) is green on windows-2022 and windows-2025, every report passed:true, no c0000374: 41 of 50 apps pass everywhere, WhatsApp included.
