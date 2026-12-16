@@ -388,7 +388,9 @@ public final class HostActivityLauncher {
             HostServiceManager.register(HostBatteryStats.Properties.SERVICE, new HostBatteryStats.Properties().asBinder());
             HostServiceManager.register(HostAccountManager.SERVICE, new HostAccountManager().asBinder());
             HostServiceManager.register(HostDeviceIdle.SERVICE, new HostDeviceIdle(app.packageName).asBinder());
-            HostServiceManager.register(HostDeviceIdle.Wallpaper.SERVICE, new HostDeviceIdle.Wallpaper().asBinder());
+            HostServiceManager.register(HostWallpaperManager.SERVICE, new HostWallpaperManager().asBinder());
+            // LocaleManager (Read You's per-app language support, matrix run 49607919329).
+            HostServiceManager.register(HostLocaleManager.SERVICE, new HostLocaleManager(app.packageName).asBinder());
             // With a non-null ConnectivityManager the Framework's proxy lookup loads
             // framework-connectivity-jni (NetworkUtils): the original JNI, built by
             // scripts/connectivity-windows-build.py (matrix run 49169219781 had no

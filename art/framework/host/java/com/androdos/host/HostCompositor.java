@@ -56,6 +56,19 @@ final class HostCompositor {
     /** Sizes the layer's window client area from the desktop. */
     static native boolean resize(SurfaceControl layer, int width, int height);
 
+    /**
+     * The wallpaper image ({@link HostWallpaperManager}): {@code width*height}
+     * ARGB pixels, row by row, shown opaque below every window that shows it.
+     */
+    static native void setWallpaper(int[] pixels, int width, int height);
+
+    /**
+     * Whether a window layer shows the wallpaper below it (its attributes'
+     * FLAG_SHOW_WALLPAPER): the compositor draws the wallpaper scaled to
+     * cover the window, centred, then the window's pixels over it.
+     */
+    static native boolean showWallpaper(SurfaceControl layer, boolean show);
+
     /** {width, height} of the layer's current buffer. */
     static native int[] frameSize(SurfaceControl layer);
 

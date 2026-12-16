@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.androdos.host;
 
-import android.app.IWallpaperManager;
 import android.os.Binder;
 import android.os.IBinder;
 import android.os.IDeviceIdleController;
 import android.os.PowerManager;
 
 /**
- * Two services the registry builds managers from, for which the Windows host
+ * A service the registry builds a manager from, for which the Windows host
  * has nothing to manage (run 49236705704):
  * <ul>
  * <li>{@code deviceidle} ({@code IDeviceIdleController}): there is no device
@@ -16,9 +15,7 @@ import android.os.PowerManager;
  * as on the power-save allowlist (exempt), which is what
  * {@link PowerManager#isIgnoringBatteryOptimizations} reports (Etar got a null
  * DeviceIdleManager service). The allowlists themselves name the app alone.</li>
- * <li>{@code wallpaper} ({@code IWallpaperManager}, {@link Wallpaper}): there is
- * no Android wallpaper: no colors, no wallpaper file, not supported (Read You's
- * theme read WallpaperManager's colors with no service behind it).</li>
+ * <li>The {@code wallpaper} service is {@link HostWallpaperManager}.</li>
  * </ul>
  */
 final class HostDeviceIdle extends IDeviceIdleController.Default {
@@ -75,21 +72,5 @@ final class HostDeviceIdle extends IDeviceIdleController.Default {
     @Override
     public String[] getRemovedSystemPowerWhitelistApps() {
         return new String[0];
-    }
-
-    /** {@code IWallpaperManager} ({@code wallpaper}): no wallpaper (the defaults: no colors, no file, not supported). */
-    static final class Wallpaper extends IWallpaperManager.Default {
-        static final String DESCRIPTOR = "android.app.IWallpaperManager";
-        static final String SERVICE = "wallpaper";
-        private final Binder binder = new Binder(DESCRIPTOR);
-
-        Wallpaper() {
-            binder.attachInterface(this, DESCRIPTOR);
-        }
-
-        @Override
-        public IBinder asBinder() {
-            return binder;
-        }
     }
 }

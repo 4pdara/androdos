@@ -30,6 +30,7 @@
 #include <cstdint>
 #include <cctype>
 #include <cstdio>
+#include <limits>
 #include <map>
 #include <mutex>
 #include <new>
@@ -159,6 +160,7 @@ struct LayerState{jint id=0;std::string name;jint width=0,height=0,format=0,flag
     float current_headroom=1,desired_headroom=1;bool color_space_agnostic=false;jint blur_regions=0;
     std::atomic<HWND> window{nullptr};  // the Win32 window presenting this layer, if any
     std::atomic<HWND> host{nullptr};  // a child window's layer: the window it is composited into
+    std::atomic<bool> shows_wallpaper{false};  // a window with FLAG_SHOW_WALLPAPER (HostCompositor.showWallpaper)
     // Geometry of a layer composed into its window (media milestone 3: a
     // SurfaceView's layers): position and 2x2 matrix in the parent's space,
     // z-order (relative to another layer if set), alpha, a colour layer's
@@ -1301,17 +1303,33 @@ std::mutex painted_lock;std::vector<Painted> painted;
 // and its destination frame (else its buffer's size); alpha multiplies down
 // the chain; z-order is the first relative z-order to the window's layer on
 // the way down, else the window's child's own.
-struct Composed{std::shared_ptr<const Frame> frame;uint32_t color=0;float alpha=1;double left=0,top=0,width=0,height=0;
+struct Composed{std::shared_ptr<const Frame> frame;uint32_t color=0;float alpha=1;double left=0,top=0,width=0,height=0;bool wallpaper=false;
     double clip_left=-1e9,clip_top=-1e9,clip_right=1e9,clip_bottom=1e9;jint z=0;jint id=0;uint64_t frames=0;std::string name;
     // The z-order of each layer on the way down (the first: z): siblings are
     // ordered by their own z under their parent, as SurfaceFlinger does (a
     // SurfaceView's black background layer, Integer.MIN_VALUE under the
     // SurfaceView's layer, stays below its BLAST layer).
     std::vector<jint> z_path;};
+// The wallpaper (HostCompositor.setWallpaper; guarded by compositor): the
+// host's default wallpaper image, as the wallpaper window shows it on a device.
+std::shared_ptr<const Frame> wallpaper_frame;
 // The composed layers of a window's layer (compositor held), lowest first.
 std::vector<Composed> composed_layers(const std::shared_ptr<LayerState>& root) {
     std::vector<Composed> out;
     if(!root)return out;
+    if(root->shows_wallpaper.load() && wallpaper_frame && root->buffer && root->buffer->width>0 && root->buffer->height>0) {
+        // A window with FLAG_SHOW_WALLPAPER: WindowManager places the
+        // wallpaper window below it; ImageWallpaper draws the image scaled to
+        // cover the display, centred. It is the lowest layer, opaque, and the
+        // window's own pixels are drawn over it.
+        Composed c;c.frame=wallpaper_frame;c.wallpaper=true;c.name="wallpaper";c.frames=1;
+        c.z=std::numeric_limits<jint>::min();c.z_path.push_back(c.z);
+        const double W=root->buffer->width,H=root->buffer->height,w=wallpaper_frame->width,h=wallpaper_frame->height;
+        const double scale=std::max(W/w,H/h);
+        c.width=w*scale;c.height=h*scale;c.left=(W-c.width)/2;c.top=(H-c.height)/2;
+        c.clip_left=0;c.clip_top=0;c.clip_right=W;c.clip_bottom=H;
+        out.push_back(std::move(c));
+    }
     for(auto& weak:layer_registry) {
         auto layer=weak.lock();if(!layer || layer==root)continue;
         const bool buffer=layer->buffer && !layer->buffer->pixels.empty();
@@ -1388,7 +1406,7 @@ void draw_composed(std::vector<uint32_t>& canvas,int width,int height,const Comp
 // width and height, and its centre), for the media tests.
 std::mutex composed_log_lock;std::vector<std::pair<jint,uint64_t>> composed_logged;std::atomic<int> composed_lines{0};
 template<typename Sample> void log_composed_with(const Composed& c,Sample sample) {
-    if(!c.frame)return;
+    if(!c.frame || c.wallpaper)return;  // the wallpaper is no surface of the app's
     {
         std::lock_guard<std::mutex> hold(composed_log_lock);
         for(auto& entry:composed_logged)if(entry.first==c.id){if(entry.second==c.frames)return;entry.second=c.frames;goto log;}
@@ -1995,6 +2013,27 @@ jboolean compositor_resize(JNIEnv* env,jclass,jobject surface_control,jint width
     RECT bounds{0,0,width,height};AdjustWindowRectEx(&bounds,static_cast<DWORD>(GetWindowLongPtrW(window,GWL_STYLE)),FALSE,0);
     return SetWindowPos(window,nullptr,0,0,bounds.right-bounds.left,bounds.bottom-bounds.top,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE)?JNI_TRUE:JNI_FALSE;
 }
+// HostCompositor.setWallpaper: the wallpaper image (ARGB rows, opaque), shown
+// below every window that asks for it (composed_layers).
+void compositor_set_wallpaper(JNIEnv* env,jclass,jintArray pixels,jint width,jint height) {
+    if(!pixels || width<=0 || height<=0 || width>4096 || height>4096 || env->GetArrayLength(pixels)!=width*height) {
+        throw_new(env,"java/lang/IllegalArgumentException","wallpaper pixels");return;
+    }
+    auto frame=std::make_shared<Frame>();frame->width=width;frame->height=height;
+    frame->pixels.resize(static_cast<size_t>(width)*height);
+    env->GetIntArrayRegion(pixels,0,width*height,reinterpret_cast<jint*>(frame->pixels.data()));
+    if(env->ExceptionCheck())return;
+    for(auto& px:frame->pixels)px|=0xFF000000u;
+    std::lock_guard<std::mutex> hold(compositor);wallpaper_frame=std::move(frame);
+}
+// HostCompositor.showWallpaper: whether the window shows the wallpaper behind
+// it (its attributes' FLAG_SHOW_WALLPAPER), repainted when that changes.
+jboolean compositor_show_wallpaper(JNIEnv* env,jclass,jobject surface_control,jboolean show) {
+    auto* layer=layer_from_java(env,surface_control);if(!layer)return JNI_FALSE;
+    if(layer->state->shows_wallpaper.exchange(show!=JNI_FALSE)!=(show!=JNI_FALSE))
+        if(HWND window=layer->state->window.load())InvalidateRect(window,nullptr,FALSE);
+    return JNI_TRUE;
+}
 // HostCompositor.frameSize: {width, height} of the layer's current buffer.
 jintArray compositor_frame_size(JNIEnv* env,jclass,jobject surface_control) {
     auto* layer=layer_from_java(env,surface_control);if(!layer)return nullptr;
@@ -2045,6 +2084,8 @@ JNINativeMethod compositor_methods[]={
     MAKE_JNI_NATIVE_METHOD("close","(Landroid/view/SurfaceControl;)Z",compositor_close),
     MAKE_JNI_NATIVE_METHOD("resize","(Landroid/view/SurfaceControl;II)Z",compositor_resize),
     MAKE_JNI_NATIVE_METHOD("frameSize","(Landroid/view/SurfaceControl;)[I",compositor_frame_size),
+    MAKE_JNI_NATIVE_METHOD("setWallpaper","([III)V",compositor_set_wallpaper),
+    MAKE_JNI_NATIVE_METHOD("showWallpaper","(Landroid/view/SurfaceControl;Z)Z",compositor_show_wallpaper),
     MAKE_JNI_NATIVE_METHOD("frames","(Landroid/view/SurfaceControl;)J",compositor_frames),
     MAKE_JNI_NATIVE_METHOD("inputCounts","(Landroid/view/SurfaceControl;)[J",compositor_input_counts),
     MAKE_JNI_NATIVE_METHOD("dismiss","(Landroid/view/SurfaceControl;)V",compositor_dismiss),

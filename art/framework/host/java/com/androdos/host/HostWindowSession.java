@@ -328,6 +328,10 @@ final class HostWindowSession extends IWindowSession.Default {
                     }
                 }
                 frames.put(key, new Rect(frame));
+                if (parent == null) {
+                    // The wallpaper below a window that shows it (a launcher's).
+                    HostWallpaperManager.show(layer, p);
+                }
                 outRelayoutResult.surfaceControl.copyFrom(layer, "HostWindowSession.relayout");
             } else {
                 outRelayoutResult.surfaceControl.release();

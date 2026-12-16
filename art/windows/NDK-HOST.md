@@ -1444,3 +1444,37 @@ host (art/framework/ACTIVITY-HOST.md). Evidence:
 F-Droid apps with x86_64 libraries ranks MetroVault (secp256k1, Compose,
 AndroidKeyStore) and Silence (curve25519, telephony) next; Navit (about 60
 functions plus libz) is the nearest navigation app.
+
+## java.nio.file: the original provider over libcore's natives (round 8, merged at 8468500)
+
+`sun.nio.fs.LinuxFileSystemProvider` (the original default provider) needs
+`UnixNativeDispatcher`'s natives; without them its class failed to
+initialize in every app and `DefaultFileSystemProvider` fell back to the
+read-only `AndroDosFileSystemProvider` (no writes, no atomic move).
+`art/windows/java/unix_dispatcher.cpp` now registers them (NATIVE_METHOD,
+from `register_java_io_UnixFileSystem`), together with
+`LinuxNativeDispatcher` and `UnixCopyFile.transfer`:
+
+- Each path operation calls the libcore native an app reaches through
+  `android.system.Os` (`Libcore.rawOs`): stat, lstat, open, access, mkdir,
+  rename (replacing, as POSIX), remove (rmdir checks the directory first),
+  unlink, chmod, chown, statvfs, getpwuid, strerror; directory streams,
+  realpath and utimes go through `java.io.File` (list0, canonicalize0,
+  setLastModifiedTime0). Names are the dispatcher's UTF-8 bytes decoded to
+  the same String, so guest paths, mounts, the AppContainer's ACLs and
+  every refusal are exactly libcore's; nothing is weakened.
+- Descriptors are owned file IDs (owned_files.cpp): open0 returns the ID
+  libcore's open made, close is FileDispatcherImpl.closeIntFD, fstat, read
+  and write use a FileDescriptor of that ID. Directory streams are host IDs
+  (at most 256 open), never pointers.
+- An ErrnoException becomes `UnixException` with the same errno.
+- getcwd is "/" (user.dir). Capabilities are 0: no *at calls (so
+  `SecureDirectoryStream` is not offered), no futimes, no birth time.
+- Not offered, as a file system without them: hard and symbolic links
+  (EPERM), readlink (EINVAL; ENOTSUP for a Windows link), the mount table
+  (setmntent ENOENT: no FileStore), extended attributes (ENOTSUP), group
+  lookups.
+
+Evidence: gate with the matrix 49649968545 (no `UnixNativeDispatcher`
+initialization failure in any app log; Read You's DataStore atomic move
+works).

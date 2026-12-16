@@ -1,0 +1,99 @@
+{
+  "title": "M3 round 8: java.nio.file, wallpaper, locale, AudioEffect, default apps screen",
+  "date": "2026-12-15",
+  "status": "merged at 8468500 (gate 49686127422 green on both hosts)",
+  "branch": "ccr-c55602af-jrd5ji-apps8",
+  "base": "cac4dd8",
+  "gates": [
+    {
+      "run": 49649968545,
+      "head": "bde6013",
+      "workflow": "art-dex-windows.yml",
+      "app_matrix": true,
+      "result": "app-matrix and app-regression jobs green on windows-2022 and windows-2025; gate job failed on both hosts in the Activity probe (CheckJNI: IsInstanceOf with a pending ErrnoException in unix_dispatcher.cpp failed()); fixed after this run"
+    },
+    {
+      "run": 49669484843,
+      "head": "8beda7c",
+      "workflow": "art-dex-windows.yml",
+      "app_matrix": true,
+      "result": "app-matrix and app-regression jobs green on windows-2022 and windows-2025 (45 of 50, no 0xC0000374 in the gate log); gate job failed on both hosts: samples/art-resource/FontProbe.java expected UnsupportedOperationException (fallback provider) for a WRITE channel on /system; the original provider throws AccessDeniedException. Fixture updated after this run."
+    },
+    {
+      "run": null,
+      "note": "no gate at the final head: the round's two dispatches are used"
+    }
+  ],
+  "apps": {
+    "before": {
+      "run": 49607919329,
+      "passed_everywhere": 40
+    },
+    "after": {
+      "run": 49649968545,
+      "passed_everywhere": 45
+    },
+    "gained": [
+      "app.olauncher",
+      "com.brouken.player",
+      "com.whatsapp",
+      "fr.neamar.kiss",
+      "org.fossify.home"
+    ],
+    "lost": [],
+    "remaining": {
+      "me.ash.reader": "IllegalArgumentException Must provide Qz or Jz (NaN lightness from palette math; wallpaper colours and locale now supplied)",
+      "net.sourceforge.opencamera": "Camera JNI missing",
+      "io.anuke.mindustry": "crash-java",
+      "com.termux": "no window (exit 3)",
+      "chat.simplex.app": "arm64 only",
+      "com.artifex.mupdf.viewer.app": "windows-2025 GPU pass: no x86_64 code"
+    }
+  },
+  "fixes": [
+    {
+      "name": "java.nio.file",
+      "files": [
+        "art/windows/java/unix_dispatcher.cpp",
+        "art/windows/java/file_system.cpp",
+        "art/windows/java/source-profile.json"
+      ]
+    },
+    {
+      "name": "wallpaper",
+      "files": [
+        "art/framework/host/java/com/androdos/host/HostWallpaperManager.java",
+        "art/framework/host/java/com/androdos/host/HostCompositor.java",
+        "art/framework/host/java/com/androdos/host/HostWindowSession.java",
+        "art/framework/host/java/com/androdos/host/HostDeviceIdle.java",
+        "art/windows/java/framework_surface.cpp"
+      ]
+    },
+    {
+      "name": "locale service",
+      "files": [
+        "art/framework/host/java/com/androdos/host/HostLocaleManager.java",
+        "art/framework/host/java/com/androdos/host/HostActivityLauncher.java"
+      ]
+    },
+    {
+      "name": "AudioEffect (libaudioeffect_jni.so)",
+      "files": [
+        "art/framework/windows/audio_runtime.cpp",
+        "scripts/framework-jni-windows-build.py",
+        "engine/src/sandbox.cpp",
+        ".github/workflows/art-dex-windows.yml"
+      ]
+    },
+    {
+      "name": "default apps screen",
+      "files": [
+        "art/framework/host/java/com/androdos/host/HostPermissionRequest.java"
+      ]
+    }
+  ],
+  "not_done": {
+    "netstats": "INetworkStatsService (Connectivity module) has many calls; not small"
+  },
+  "compiler_run": "not run: the ART compiler is unchanged"
+}

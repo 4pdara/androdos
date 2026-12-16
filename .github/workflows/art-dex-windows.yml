@@ -484,6 +484,9 @@ jobs:
           if [ -f artifacts/windows-framework-resource-jni/runtime/libmedia_jni.so ]; then
             cp artifacts/windows-framework-resource-jni/runtime/libmedia_jni.so artifacts/windows-framework-resource-jni/runtime/libsoundpool.so artifacts/windows-java-native/runtime/
           fi
+          if [ -f artifacts/windows-framework-resource-jni/runtime/libaudioeffect_jni.so ]; then
+            cp artifacts/windows-framework-resource-jni/runtime/libaudioeffect_jni.so artifacts/windows-java-native/runtime/
+          fi
           if [ -d artifacts/windows-framework-conscrypt-sources ]; then
             python3 scripts/conscrypt-windows-build.py --sources artifacts/windows-framework-conscrypt-sources --core-build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --java-native artifacts/windows-java-native --output artifacts/windows-conscrypt --jobs 3
             cp artifacts/windows-conscrypt/runtime/libjavacrypto.so artifacts/windows-java-native/runtime/

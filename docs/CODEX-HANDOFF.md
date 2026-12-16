@@ -2,10 +2,10 @@
 
 ## Where to resume — 16 December 2026 (weekly quota pause)
 
-State: `main` = `ccr-c55602af-jrd5ji` = this commit; 41 of 50 matrix apps pass
-everywhere (merged-head gate 49631901189). Nothing runs on the agent side.
+State: `main` = `ccr-c55602af-jrd5ji`; 45 of 50 matrix apps pass everywhere
+after round 8 (gate 49686127422); 41 before (merged-head gate 49631901189). Nothing runs on the agent side.
 Next steps, in order:
-1. **Round 8 (`ccr-c55602af-jrd5ji-apps8`, head 8468500, not merged).**
+1. **Done: round 8 merged** (gate 49686127422 at 8468500 green on both hosts, every report passed:true, 45 of 50 apps). The old note follows. **Round 8 (`ccr-c55602af-jrd5ji-apps8`, head 8468500).**
    - It adds java.nio.file natives, the host wallpaper, the locale service,
      libaudioeffect_jni and the default-apps screen. 45 of 50 apps pass in its
      runs 49649968545 and 49669484843.
@@ -40,6 +40,30 @@ Working rules that saved quota:
 - Wait for CI with a background `sleep 600` script, never by polling.
 - After merging new pinned sources, run one full gate on main to seed the
   shared caches.
+
+## M3 round 8: java.nio.file, the wallpaper, locale, AudioEffect — 15 December 2026 (merged at 8468500; gate 49686127422 green on both hosts)
+
+Branch `ccr-c55602af-jrd5ji-apps8` (from main at cac4dd8). Evidence:
+`docs/validation/windows-apps-round8-2026-12-15.json`; details:
+docs/APP-COMPATIBILITY.md (round 8), art/windows/NDK-HOST.md (java.nio.file).
+- **Result.** Gate with the matrix 49649968545 at bde6013: all matrix and
+  regression jobs green on both hosts, 45 of 50 apps (40 before); the gate
+  job's Activity probe failed under CheckJNI (an IsInstanceOf with an
+  exception pending in the dispatcher's error path), fixed. Gate
+  49669484843 at 8beda7c: matrix and regression green again (45 of 50), the
+  probe failed on FontProbe's old expectation (UnsupportedOperationException
+  for a WRITE channel on /system; the original provider answers
+  AccessDeniedException, as Android). Fixture updated; **this head still
+  needs one gate run** before merge.
+- **Fixes.** UnixNativeDispatcher/LinuxNativeDispatcher/UnixCopyFile natives
+  over libcore's natives (unix_dispatcher.cpp); HostWallpaperManager and the
+  compositor's wallpaper layer (framework_surface.cpp, HostCompositor,
+  HostWindowSession); HostLocaleManager; libaudioeffect_jni.so
+  (audio_runtime.cpp, framework-jni-windows-build.py, sandbox.cpp, workflow);
+  the default apps screen answered (HostPermissionRequest).
+- **Next.** Read You's NaN palette lightness (host math), netstats, Open
+  Camera (Camera JNI), Mindustry, Termux. No compiler run: the ART compiler
+  is unchanged.
 
 ## Stabilisation: whole log lines, the shared-frame pool, WebView in the installed engine, software windows — 15 December 2026 (merged at a63375c, with main 1e94c4a)
 
