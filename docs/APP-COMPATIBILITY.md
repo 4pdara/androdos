@@ -7,8 +7,14 @@ Branch `ccr-c55602af-jrd5ji-apps8` (from main at cac4dd8). Evidence:
 matrix 49649968545 at bde6013: every app-matrix and regression job green on
 windows-2022 and windows-2025; the gate job failed on both hosts in the
 Activity probe (CheckJNI: a JNI call with an ErrnoException pending in the
-new dispatcher's error path, fixed). The final gate runs at this branch's
-head (run id in the handoff report).
+new dispatcher's error path, fixed). Second gate 49669484843 at 8beda7c:
+matrix and regression jobs green on both hosts again (45 of 50, no
+0xC0000374), the gate job failed on both hosts in the same probe: the
+resource fixture (`FontProbe`) expected the fallback provider's
+UnsupportedOperationException for a WRITE channel on `/system/etc/fonts.xml`;
+the original provider refuses it as Android does (AccessDeniedException:
+the AppContainer may not write there). The fixture now expects that; no
+gate has run at this head yet (the round's two dispatches are used).
 
 **Apps: 45 of 50 pass every pass on both hosts (40 before, run 49607919329).**
 Gained: KISS, Fossify Launcher, Olauncher, Just Player, WhatsApp (its

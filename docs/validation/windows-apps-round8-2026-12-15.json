@@ -13,7 +13,15 @@
       "result": "app-matrix and app-regression jobs green on windows-2022 and windows-2025; gate job failed on both hosts in the Activity probe (CheckJNI: IsInstanceOf with a pending ErrnoException in unix_dispatcher.cpp failed()); fixed after this run"
     },
     {
-      "run": "final gate at the branch head (id in the handoff report)"
+      "run": 49669484843,
+      "head": "8beda7c",
+      "workflow": "art-dex-windows.yml",
+      "app_matrix": true,
+      "result": "app-matrix and app-regression jobs green on windows-2022 and windows-2025 (45 of 50, no 0xC0000374 in the gate log); gate job failed on both hosts: samples/art-resource/FontProbe.java expected UnsupportedOperationException (fallback provider) for a WRITE channel on /system; the original provider throws AccessDeniedException. Fixture updated after this run."
+    },
+    {
+      "run": null,
+      "note": "no gate at the final head: the round's two dispatches are used"
     }
   ],
   "apps": {

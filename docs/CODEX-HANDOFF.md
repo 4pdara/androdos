@@ -8,8 +8,12 @@ docs/APP-COMPATIBILITY.md (round 8), art/windows/NDK-HOST.md (java.nio.file).
 - **Result.** Gate with the matrix 49649968545 at bde6013: all matrix and
   regression jobs green on both hosts, 45 of 50 apps (40 before); the gate
   job's Activity probe failed under CheckJNI (an IsInstanceOf with an
-  exception pending in the dispatcher's error path), fixed; final gate at
-  this head (run id in the handoff report).
+  exception pending in the dispatcher's error path), fixed. Gate
+  49669484843 at 8beda7c: matrix and regression green again (45 of 50), the
+  probe failed on FontProbe's old expectation (UnsupportedOperationException
+  for a WRITE channel on /system; the original provider answers
+  AccessDeniedException, as Android). Fixture updated; **this head still
+  needs one gate run** before merge.
 - **Fixes.** UnixNativeDispatcher/LinuxNativeDispatcher/UnixCopyFile natives
   over libcore's natives (unix_dispatcher.cpp); HostWallpaperManager and the
   compositor's wallpaper layer (framework_surface.cpp, HostCompositor,

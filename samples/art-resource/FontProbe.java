@@ -61,7 +61,9 @@ public final class FontProbe {
         check(closed && !channel.isOpen(),"NIO closed channel");
         boolean write=false;
         try {java.nio.file.Files.newByteChannel(config.toPath(),java.nio.file.StandardOpenOption.WRITE).close();}
-        catch(UnsupportedOperationException expected){write=true;}
+        // The original provider (sun.nio.fs over libcore's open): the
+        // AppContainer may not write /system, so Windows refuses (EACCES).
+        catch(java.nio.file.AccessDeniedException expected){write=true;}
         check(write,"NIO write option rejected");
         // More opens than the native outstanding-descriptor quota: each close
         // must actually release its owned handle, not only mark Java state.
