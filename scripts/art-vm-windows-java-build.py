@@ -26,6 +26,9 @@ def export_def(path,objects,predicate):
     path.write_text('EXPORTS\n'+''.join('  '+name+(' DATA' if rows[name]!='T' else '')+'\n' for name in sorted(rows)))
     return path
 
+# The libm functions java.lang.Math (Math.c) and ART's math entry points call (app_native.cpp's list).
+BIONIC_MATH=['sin','cos','tan','asin','acos','atan','atan2','exp','expm1','log','log10','log1p','pow','cbrt','hypot','sinh','cosh','tanh','nextafter']
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for option in ['build','core-link','snapshot','extra-snapshot','java-build','output']:parser.add_argument('--'+option,required=True)
@@ -191,6 +194,9 @@ def main():
         lld=shutil.which('ld.lld-18') or shutil.which('ld.lld');require(lld,'LLD required for safe native PE TLS')
         gcc=Path(subprocess.check_output(['x86_64-w64-mingw32-g++','-print-file-name=libstdc++.a'],text=True).strip()).parent
         link=flags[:3]+['-fuse-ld='+lld,'-L'+str(gcc),'-static','-pthread','-shared']
+        # java.lang.Math and ART's math entry points over the original libm.so (app_native.cpp,
+        # "Java's Math over libm"): the VM's references and libopenjdk's (Math.c) go to __wrap_*.
+        math_wrap=['-Wl,--wrap='+name for name in BIONIC_MATH]
         with (out/'link.log').open('w') as log:
             vm_objects=objects_for('vm/')
             vmdef=export_def(out/'vm-exports.def',vm_objects,lambda n:n.startswith(('JVM_','jio_','AndroDosArtVm')))
@@ -198,6 +204,7 @@ def main():
                 for name in ['JNI_CreateJavaVM','JNI_GetCreatedJavaVMs','JNI_GetDefaultJavaVMInitArgs',
                              '_ZN3art7windows19InitializeThreadTlsEv','_ZN3art7windows16CurrentArtThreadEv','_ZN3art7windows19SetCurrentArtThreadEPv']:
                     f.write('  '+name+'\n')
+                for name in BIONIC_MATH:f.write('  __wrap_'+name+'\n')
             command=next(row['command'][:] for row in linked['commands'] if row['command'][-1].endswith('/AndroDosArtVm.dll'))
             command.remove('-Wl,--export-all-symbols')
             if args.compiler:
@@ -222,7 +229,7 @@ def main():
                 result['jit_compiler']={'compiler_report_sha256':digest(compiler/'report.json'),'groups':creport['jit_link']['groups'],
                                         'objects':len(jit_objects),'linked':True}
             command=[('-Wl,--out-implib,'+str(runtime/'AndroDosArtVm.dll.a')) if x.startswith('-Wl,--out-implib,') else x for x in command]
-            command[-1]=str(runtime/'AndroDosArtVm.dll');command[-2:-2]=list(map(str,vm_objects+[vmdef]))+['-luser32','-lgdi32'];run(command,log)  # window presentation (A2)
+            command[-1]=str(runtime/'AndroDosArtVm.dll');command[-2:-2]=list(map(str,vm_objects+[vmdef]))+['-luser32','-lgdi32']+math_wrap;run(command,log)  # window presentation (A2)
             shutil.copyfile(core/'AndroDos.ArtPalette.System.dll',runtime/'AndroDos.ArtPalette.System.dll')
             icu_objects=objects_for('icu/')
             icudef=export_def(out/'icu-exports.def',icu_objects,
@@ -244,7 +251,7 @@ def main():
                 # AndroDosGuest*: libcore descriptor access for native media code (owned_files.cpp).
                 exports=export_def(out/(filename+'.def'),inputs,lambda n:n.startswith(('JNI_OnLoad','JNI_OnUnload','Java_','AndroDosGuest')))
                 imports=[runtime/'AndroDosArtVm.dll.a'] if prefix=='openjdk/' else []
-                run(link+[*map(str,inputs+support+[helperlib,runtime/'AndroDosIcu.dll.a']+imports+[exports]),
+                run(link+(math_wrap if prefix=='openjdk/' else [])+[*map(str,inputs+support+[helperlib,runtime/'AndroDosIcu.dll.a']+imports+[exports]),
                           str(Path(flags[2].split('=',1)[1])/'lib/libz.a'),'-lws2_32','-o',str(runtime/filename)],log)
             result['system_imports']={}
             native_symbols=[]

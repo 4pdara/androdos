@@ -1716,6 +1716,76 @@ extern "C" void* AndroDosAppElfOpen(const wchar_t* path,char* error,size_t error
         return library;
     } catch(...) {if(error && error_size)std::snprintf(error,error_size,"allocation failed");return nullptr;}
 }
+// ------------------------------------------------- Java's Math over libm ----
+// On Android, java.lang.Math (libcore's Math.c) and ART's math entry points
+// (the slow calls of the Math intrinsics) are bionic's libm. The host's maths
+// differ in the last place: pow(3424/4096, 1.7*2523/32) is one ulp low with
+// the Windows runtime, which gave Read You's ZCAM palette a negative Iz and a
+// NaN lightness ("Must provide Qz or Jz"). AndroDosArtVm.dll and
+// libopenjdk.so link these functions with --wrap (art-vm-windows-java-build.py):
+// each call goes to the original libm.so (/system/lib64, built from AOSP
+// source) once it is staged and loaded, as an app library would load it; a
+// runtime that does not stage it, and calls made while it is being loaded,
+// use the host's.
+#define ANDRODOS_BIONIC_MATH(X) \
+    X(sin,1) X(cos,1) X(tan,1) X(asin,1) X(acos,1) X(atan,1) X(atan2,2) X(exp,1) X(expm1,1) \
+    X(log,1) X(log10,1) X(log1p,1) X(pow,2) X(cbrt,1) X(hypot,2) X(sinh,1) X(cosh,1) X(tanh,1) X(nextafter,2)
+namespace {
+#define ANDRODOS_MATH_INDEX(name,arity) kMath_##name,
+enum BionicMathIndex {ANDRODOS_BIONIC_MATH(ANDRODOS_MATH_INDEX) kBionicMathCount};
+#undef ANDRODOS_MATH_INDEX
+#define ANDRODOS_MATH_NAME(name,arity) #name,
+constexpr const char* kBionicMathNames[kBionicMathCount]={ANDRODOS_BIONIC_MATH(ANDRODOS_MATH_NAME)};
+#undef ANDRODOS_MATH_NAME
+void* bionic_math[kBionicMathCount]{};
+// 0 not tried, 1 loading, 2 the original libm, 3 the host's maths.
+std::atomic<int> bionic_math_state{0};
+bool bionic_math_ready() {
+    int state=bionic_math_state.load(std::memory_order_acquire);
+    if(state==0 && bionic_math_state.compare_exchange_strong(state,1,std::memory_order_acq_rel)) {
+        bool loaded=false;
+        try {
+            std::wstring path;
+            if(system_path("libm.so",path)) {
+                std::lock_guard<std::recursive_mutex> guard(loader_lock);loader_error[0]=0;missing_imports=false;
+                if(decide_libc_mode()) {
+                    const size_t before=libraries.size();
+                    Library* library=load(path,path.substr(0,path.find_last_of(L"\\/")),"libm.so",0);
+                    if(!library){std::lock_guard<std::mutex> g(phdr_lock);libraries.resize(before);}
+                    else {
+                        loaded=true;
+                        for(int i=0;i<kBionicMathCount;++i) {
+                            const auto* s=find_symbol(*library,kBionicMathNames[i]);
+                            bionic_math[i]=s?library->base+s->st_value-library->min_vaddr:nullptr;
+                            loaded=loaded && bionic_math[i];
+                        }
+                    }
+                }
+                adr_bionic::log_line("ANDRODOS_MATH libm=%s%s%s",loaded?"original":"host",loaded?"":" reason=",loaded?"":loader_error);
+                std::fflush(stderr);
+            }
+        } catch(...) {loaded=false;}
+        bionic_math_state.store(loaded?2:3,std::memory_order_release);
+        state=loaded?2:3;
+    }
+    if(state!=2)return false;
+    if(original_mode())adr_bionic::ensure_thread();
+    return true;
+}
+}
+#define ANDRODOS_MATH_PARAMS_1 double a
+#define ANDRODOS_MATH_PARAMS_2 double a,double b
+#define ANDRODOS_MATH_ARGS_1 a
+#define ANDRODOS_MATH_ARGS_2 a,b
+#define ANDRODOS_MATH_WRAP(name,arity) \
+extern "C" double __real_##name(ANDRODOS_MATH_PARAMS_##arity); \
+extern "C" double __wrap_##name(ANDRODOS_MATH_PARAMS_##arity) { \
+    if(bionic_math_ready()) \
+        return reinterpret_cast<double (SYSV*)(ANDRODOS_MATH_PARAMS_##arity)>(bionic_math[kMath_##name])(ANDRODOS_MATH_ARGS_##arity); \
+    return __real_##name(ANDRODOS_MATH_ARGS_##arity); \
+}
+ANDRODOS_BIONIC_MATH(ANDRODOS_MATH_WRAP)
+#undef ANDRODOS_MATH_WRAP
 // ------------------------------------------------------------ JNI bridge ----
 // ART calls native methods and JNI_OnLoad in the System V convention, but
 // the JNIEnv and JavaVM function tables hold its Windows-convention C++

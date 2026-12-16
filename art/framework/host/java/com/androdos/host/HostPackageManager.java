@@ -9,6 +9,7 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.ComponentInfo;
 import android.content.pm.pkg.FrameworkPackageUserState;
 import android.content.pm.IPackageManager;
+import android.content.pm.InstallSourceInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.PackageParser;
@@ -199,6 +200,19 @@ final class HostPackageManager extends IPackageManager.Default {
             }
         }
         return info;
+    }
+
+    /**
+     * Who installed a package ({@code PackageManager.getInstallSourceInfo}). The engine places
+     * the app itself and the WebView provider is preinstalled: no installer package on this
+     * device initiated, originated or installed either, as for a package Android's
+     * PackageManagerService has no install source for. Unknown packages are null, which the
+     * framework's ApplicationPackageManager turns into NameNotFoundException.
+     */
+    @Override
+    public InstallSourceInfo getInstallSourceInfo(String packageName, int userId) {
+        HostLog.record("package.getInstallSourceInfo " + packageName);
+        return ours(packageName) || provider(packageName) ? new InstallSourceInfo(null, null, null, null) : null;
     }
 
     @Override
