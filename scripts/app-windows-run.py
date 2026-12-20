@@ -263,7 +263,7 @@ def run(app,engine,runtime,framework,out,ui,mode='cpu',gpu_built=False,total_run
     # unimplemented function or a FORTIFY stop.
     lines=[l for r in record['runs'] for l in r.get('lines',[])]
     record['native_loaded']=[l for l in lines if l.startswith('ANDRODOS_APP_NATIVE loaded ')]
-    record['math_libm']=[l for l in lines if l.startswith('ANDRODOS_MATH_LIBM loaded ')]
+    record['math_libm']=[l for l in lines if l.startswith('ANDRODOS_APP_MATH_LIBM loaded ')]
     record['native_failures']=[l for l in lines if l.startswith(('ANDRODOS_APP_NATIVE unimplemented function called','ANDRODOS_APP_NATIVE FORTIFY','ANDRODOS_APP_NATIVE abort','ANDRODOS_APP_NATIVE stack corruption'))]
     record['native_ok']=not record['native_failures'] and all(any(l.startswith('ANDRODOS_APP_NATIVE loaded %s '%name) and ' stubbed=0' in l for l in record['native_loaded'])
         for name in app.get('native_expect',[])) and \

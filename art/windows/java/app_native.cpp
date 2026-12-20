@@ -1520,7 +1520,7 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
             counts.instructions,counts.eh_frame?1:0,raw->tls_module,raw->stubbed.size(),stubs.c_str());
     // Java's Math copy of libm.so is the runtime's, not the app's: its own line, so the app's
     // native list (and the tests over it) holds only what the app itself loaded.
-    else if(math_subset_load)adr_bionic::log_line("ANDRODOS_MATH_LIBM loaded libm.so libc=subset symbols=%zu needed=%zu canary_rewrites=%zu fs_other=%zu stubbed=%zu%s",
+    else if(math_subset_load)adr_bionic::log_line("ANDRODOS_APP_MATH_LIBM loaded libm.so libc=subset symbols=%zu needed=%zu canary_rewrites=%zu fs_other=%zu stubbed=%zu%s",
         raw->symbols,raw->needed.size(),rewritten,fs_other,raw->stubbed.size(),stubs.c_str());
     else adr_bionic::log_line("ANDRODOS_APP_NATIVE loaded %s symbols=%zu needed=%zu canary_rewrites=%zu fs_other=%zu stubbed=%zu%s",name.c_str(),raw->symbols,
         raw->needed.size(),rewritten,fs_other,raw->stubbed.size(),stubs.c_str());
