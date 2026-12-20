@@ -1253,6 +1253,11 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
                 'run %d: libc.so was not loaded with every site rewritten: %r'%(number,libc))
             loaded=[l for l in record['lines'] if l.startswith('ANDRODOS_APP_NATIVE loaded ')]
             require(loaded and all(' libc=original ' in l and ' fs_unrewritten=0 ' in l and ' stubbed=0' in l for l in loaded),'run %d: a library was not loaded cleanly over the original libc: %r'%(number,loaded))
+            # Java's Math copy of libm.so (bound to the subset in either mode): once, every %fs
+            # access rewritten, nothing stubbed.
+            math_libm=[l for l in record['lines'] if l.startswith('ANDRODOS_MATH_LIBM loaded libm.so ')]
+            require(len(math_libm)==1 and ' libc=subset ' in math_libm[0] and ' fs_other=0 ' in math_libm[0] and math_libm[0].endswith(' stubbed=0'),
+                'run %d: Java\'s Math libm.so was not loaded cleanly: %r'%(number,math_libm))
             require(not [l for l in bionic if l.startswith('ANDRODOS_BIONIC_FS_RESTORE')],'run %d: the %%fs safety net restored the FS base: %r'%(number,[l for l in bionic if 'FS_RESTORE' in l][:5]))
             require(record['native_libc']==FIXTURE_LIBC,'run %d: the C library suite differs from Google\'s libc.so: %r'%(number,record['native_libc']))
             # Native gaps (NDK-HOST.md): sockets over loopback, readiness, record locks, SQLite in
