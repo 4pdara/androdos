@@ -1048,7 +1048,10 @@ void* missing_stub(const char* name) {
 // load from ANDRODOS_BIONIC_LIBC (exact values) and logged once.
 enum class LibcMode {undecided,subset,original};
 LibcMode libc_mode=LibcMode::undecided;
-bool original_mode(){return libc_mode==LibcMode::original;}
+// Java's Math loads libm.so on its own, bound to the subset, whatever the app's mode
+// ("Java's Math over libm" below): original_mode() is false for that load's thread.
+thread_local bool math_subset_load=false;
+bool original_mode(){return !math_subset_load && libc_mode==LibcMode::original;}
 // The libraries the original mode loads from /system/lib64 (built from AOSP source and pinned
 // by the engine; ld-android.so is the AndroDos glue). liblog.so stays the subset's. libstdc++.so
 // is bionic's own small C++ runtime (operator new/delete, the static-local guards), which
@@ -1724,9 +1727,12 @@ extern "C" void* AndroDosAppElfOpen(const wchar_t* path,char* error,size_t error
 // NaN lightness ("Must provide Qz or Jz"). AndroDosArtVm.dll and
 // libopenjdk.so link these functions with --wrap (art-vm-windows-java-build.py):
 // each call goes to the original libm.so (/system/lib64, built from AOSP
-// source) once it is staged and loaded, as an app library would load it; a
-// runtime that does not stage it, and calls made while it is being loaded,
-// use the host's.
+// source) once it is staged. That copy is loaded on its own (the name
+// "libm.so (java.lang.Math)", never an app's dependency) with its few libc
+// imports bound to this module's subset, in either libc mode: the maths never
+// start the original libc, whose environ and threads stay the app's (an app
+// without native code has none). A runtime that does not stage libm.so, and
+// calls made while it is being loaded, use the host's.
 #define ANDRODOS_BIONIC_MATH(X) \
     X(sin,1) X(cos,1) X(tan,1) X(asin,1) X(acos,1) X(atan,1) X(atan2,2) X(exp,1) X(expm1,1) \
     X(log,1) X(log10,1) X(log1p,1) X(pow,2) X(cbrt,1) X(hypot,2) X(sinh,1) X(cosh,1) X(tanh,1) X(nextafter,2)
@@ -1748,9 +1754,11 @@ bool bionic_math_ready() {
             std::wstring path;
             if(system_path("libm.so",path)) {
                 std::lock_guard<std::recursive_mutex> guard(loader_lock);loader_error[0]=0;missing_imports=false;
-                if(decide_libc_mode()) {
+                {
                     const size_t before=libraries.size();
-                    Library* library=load(path,path.substr(0,path.find_last_of(L"\\/")),"libm.so",0);
+                    math_subset_load=true;
+                    Library* library=load(path,path.substr(0,path.find_last_of(L"\\/")),"libm.so (java.lang.Math)",0);
+                    math_subset_load=false;
                     if(!library){std::lock_guard<std::mutex> g(phdr_lock);libraries.resize(before);}
                     else {
                         loaded=true;
@@ -1764,13 +1772,11 @@ bool bionic_math_ready() {
                 adr_bionic::log_line("ANDRODOS_MATH libm=%s%s%s",loaded?"original":"host",loaded?"":" reason=",loaded?"":loader_error);
                 std::fflush(stderr);
             }
-        } catch(...) {loaded=false;}
+        } catch(...) {math_subset_load=false;loaded=false;}
         bionic_math_state.store(loaded?2:3,std::memory_order_release);
         state=loaded?2:3;
     }
-    if(state!=2)return false;
-    if(original_mode())adr_bionic::ensure_thread();
-    return true;
+    return state==2;
 }
 }
 #define ANDRODOS_MATH_PARAMS_1 double a
