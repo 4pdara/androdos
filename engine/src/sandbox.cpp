@@ -1242,6 +1242,106 @@ static bool stage_boot_image(const fs::path& source, const fs::path& runtime, co
         return false;
     }
 }
+// System apps (art/framework/SYSTEM-APPS.md, M4): a folder laid out as the
+// device's /system partition holds them (priv-app/<Name>/<apk>,
+// app/<Name>/<apk>, etc/permissions, etc/sysconfig and
+// etc/default-permissions XML files), and its manifest system-apps.sha256
+// pins every file:
+//   androdos-system-apps 1
+//   file <sha256> <bytes> <path>
+// The caller pins the manifest itself by its SHA-256 (as the Framework by
+// its digest). The folder must hold exactly the listed files and the
+// manifest: no other file, no link. Each file is copied read-only to the
+// run's /system and hashed as it is copied; anything different refuses the
+// run before the app starts. Which APK is a package and what it may do is
+// decided in the app process by the original PackageParser and SystemConfig.
+static size_t stage_system_apps(const fs::path& folder, const std::string& manifest_sha256, const fs::path& runtime,
+                                const std::wstring& user, const std::wstring& app) {
+    auto is_digest = [](const std::string& text) {
+        return text.size() == 64 && std::all_of(text.begin(), text.end(), [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
+    };
+    auto plain = [](const std::string& name, const char* suffix) {
+        const size_t n = std::strlen(suffix);
+        return name.size() > n && name.size() <= 120 && name.front() != '.' && name.compare(name.size() - n, n, suffix) == 0 &&
+            std::all_of(name.begin(), name.end(), [](char c) {
+                return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-'; });
+    };
+    if (!is_digest(manifest_sha256)) throw ElfError("Expected the SHA256 of the system apps manifest");
+    const auto manifest_path = folder / L"system-apps.sha256";
+    if (copy_with_sha256(manifest_path, {}, 64 * 1024, nullptr) != manifest_sha256)
+        throw ElfError("System apps manifest digest mismatch");
+    std::vector<std::string> lines;
+    {
+        std::ifstream input(manifest_path, std::ios::binary);
+        std::string line;
+        while (std::getline(input, line)) {
+            if (lines.size() > 257 || line.size() > 300) throw ElfError("Oversized system apps manifest");
+            lines.push_back(line);
+        }
+    }
+    if (lines.size() < 2 || lines[0] != "androdos-system-apps 1") throw ElfError("Unexpected system apps manifest");
+    struct Entry { std::string sha256; uint64_t bytes; std::string path; uint64_t maximum; };
+    std::vector<Entry> entries;
+    std::set<std::string> listed;
+    for (size_t i = 1; i < lines.size(); ++i) {
+        const auto& line = lines[i];
+        const auto space = line.size() > 5 + 64 + 1 ? line.find(' ', 5 + 64 + 1) : std::string::npos;
+        if (line.compare(0, 5, "file ") != 0 || line.size() < 5 + 64 + 3 || line[5 + 64] != ' ' || space == std::string::npos ||
+            !is_digest(line.substr(5, 64)))
+            throw ElfError("Unexpected system apps manifest line " + std::to_string(i));
+        const auto bytes_text = line.substr(5 + 64 + 1, space - (5 + 64 + 1));
+        if (bytes_text.empty() || bytes_text.size() > 10 || !std::all_of(bytes_text.begin(), bytes_text.end(), [](char c) { return c >= '0' && c <= '9'; }))
+            throw ElfError("Unexpected size in system apps manifest line " + std::to_string(i));
+        const auto path = line.substr(space + 1);
+        std::vector<std::string> parts;
+        for (size_t at = 0;;) {
+            const auto slash = path.find('/', at);
+            parts.push_back(path.substr(at, slash == std::string::npos ? std::string::npos : slash - at));
+            if (slash == std::string::npos) break;
+            at = slash + 1;
+        }
+        uint64_t maximum = 0;
+        if (parts.size() == 3 && (parts[0] == "priv-app" || parts[0] == "app") && plain(parts[1], "") && plain(parts[2], ".apk"))
+            maximum = 512ull << 20;
+        else if (parts.size() == 3 && parts[0] == "etc" && (parts[1] == "permissions" || parts[1] == "sysconfig" ||
+                 parts[1] == "default-permissions") && plain(parts[2], ".xml"))
+            maximum = 1ull << 20;
+        if (!maximum) throw ElfError("Unexpected system apps path: " + path);
+        std::string folded(path);
+        std::transform(folded.begin(), folded.end(), folded.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; });
+        if (!listed.insert(folded).second) throw ElfError("System apps path listed twice: " + path);
+        entries.push_back({line.substr(5, 64), std::stoull(bytes_text), path, maximum});
+    }
+    // Exactly the listed files and the manifest: no other file, no link.
+    for (auto it = fs::recursive_directory_iterator(folder); it != fs::recursive_directory_iterator(); ++it) {
+        if (it->is_symlink()) throw ElfError("Link in the system apps folder");
+        if (it->is_directory()) continue;
+        if (!it->is_regular_file()) throw ElfError("Unexpected entry in the system apps folder");
+        auto relative = it->path().lexically_relative(folder).generic_string();
+        if (relative == "system-apps.sha256") continue;
+        std::transform(relative.begin(), relative.end(), relative.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; });
+        if (!listed.count(relative)) throw ElfError("Unlisted file in the system apps folder: " + narrow(it->path().filename().wstring()));
+    }
+    const auto system_root = runtime / L"system";
+    uint64_t total = 0;
+    for (const auto& entry : entries) {
+        const auto target = system_root / fs::path(widen(entry.path));
+        if (fs::exists(target)) throw ElfError("System apps path already staged: " + entry.path);
+        auto directory = system_root;
+        if (!fs::is_directory(directory)) { fs::create_directory(directory); set_acl(directory, user, {app}, false, true); }
+        for (const auto& part : target.parent_path().lexically_relative(system_root)) {
+            directory /= part;
+            if (!fs::is_directory(directory)) { fs::create_directory(directory); set_acl(directory, user, {app}, false, true); }
+        }
+        uint64_t size = 0;
+        const auto digest = copy_with_sha256(folder / fs::path(widen(entry.path)), target, entry.maximum, &size);
+        set_acl(target, user, {app}, false, false);
+        if (digest != entry.sha256 || size != entry.bytes) throw ElfError("Changed system apps file: " + entry.path);
+        total += size;
+    }
+    std::cerr << "ANDRODOS_SYSTEM_APPS_STAGED files=" << entries.size() << " bytes=" << total << " manifest=" << manifest_sha256 << "\n";
+    return entries.size();
+}
 #endif
 int art_java_test(const std::wstring& runtime_input, const std::wstring& apk_input,
                   const std::string& expected_sha256, const std::wstring& framework_input,
@@ -1488,10 +1588,10 @@ static std::vector<std::pair<fs::path, std::wstring>> app_apks(const std::wstrin
 
 int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, const std::wstring& framework_input,
             const std::string& framework_sha256, const std::wstring& data_root_input, const std::wstring& app_id, bool internet,
-            const std::vector<std::wstring>& splits) {
+            const std::vector<std::wstring>& splits, const std::wstring& system_apps, const std::string& system_apps_sha256) {
 #if defined(ANDRODOS_ARM64)
     (void)runtime_input; (void)apk_input; (void)framework_input; (void)framework_sha256; (void)data_root_input; (void)app_id; (void)internet;
-    (void)splits;
+    (void)splits; (void)system_apps; (void)system_apps_sha256;
     throw ElfError("The product run requires Windows x64");
 #else
     // The app id names the profile and the data directory: a package-like
@@ -1505,6 +1605,7 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
         throw ElfError("Expected the SHA256 of the audited Framework");
     const auto source = fs::absolute(runtime_input), data_root = fs::absolute(data_root_input);
     const auto apks = app_apks(apk_input, splits);
+    if (!system_apps.empty() && !fs::is_directory(system_apps)) throw ElfError("The system apps folder does not exist");
     fs::create_directories(data_root);
     Profile profile(Profile::Persistent{}, app_id);
     profile.internet = internet;
@@ -1541,6 +1642,8 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
     struct RuntimeCopy { fs::path path; ~RuntimeCopy() { std::error_code error; fs::remove_all(path, error); } } copy{runtime};
     stage_art_runtime(source, runtime, user, sid, framework_input, framework_sha256);
     const bool boot_image = stage_boot_image(source, runtime, user, sid, framework_sha256);
+    // System apps from a pinned folder (art/framework/SYSTEM-APPS.md), at /system.
+    const size_t system_files = system_apps.empty() ? 0 : stage_system_apps(fs::absolute(system_apps), system_apps_sha256, runtime, user, sid);
     // The app's class path APK: base.apk (with no base.apk, the first APK:
     // the original PackageManager refuses such a set before any app code runs).
     const auto apk = runtime / L"app.apk";
@@ -1581,6 +1684,7 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
         << ",\"renderer_threads\":" << f.renderer_threads
         << ",\"internet_capability\":" << (internet ? "true" : "false")
         << ",\"apks\":" << apks.size()
+        << ",\"system_app_files\":" << system_files
         << ",\"webview\":" << last_webview
         << ",\"boot_image\":" << (boot_image ? "true" : "false")
         << ",\"peak_memory_bytes\":" << last_usage.peak_memory << ",\"peak_working_set_bytes\":" << last_usage.peak_working_set

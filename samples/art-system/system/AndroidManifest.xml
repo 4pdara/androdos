@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The system fixture (art/framework/SYSTEM-APPS.md): installed as a
+     privileged system app (/system/priv-app/AndroDosSystemFixture), as Google
+     Play services is. It defines two normal permissions other packages
+     request (as GSF's READ_GSERVICES), requests two privileged platform
+     permissions (its privapp-permissions entry allows only the first), two
+     runtime permissions (default-permissions grants only the first) and a
+     normal one, and offers an exported bound service, a service that is not
+     exported, and an exported content provider. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.androdos.systemfixture">
+  <permission android:name="com.androdos.systemfixture.permission.ECHO" android:protectionLevel="normal" />
+  <permission android:name="com.androdos.systemfixture.permission.READ_CONFIG" android:protectionLevel="normal" />
+  <uses-permission android:name="android.permission.READ_PRIVILEGED_PHONE_STATE" />
+  <uses-permission android:name="android.permission.INSTALL_PACKAGES" />
+  <uses-permission android:name="android.permission.READ_CONTACTS" />
+  <uses-permission android:name="android.permission.CAMERA" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <application android:label="AndroDos system fixture" android:hasCode="true">
+    <service android:name=".EchoService" android:exported="true"
+        android:permission="com.androdos.systemfixture.permission.ECHO">
+      <intent-filter>
+        <action android:name="com.androdos.systemfixture.action.ECHO" />
+      </intent-filter>
+    </service>
+    <service android:name=".PrivateService" android:exported="false" />
+    <provider android:name=".ConfigProvider" android:authorities="com.androdos.systemfixture.config"
+        android:exported="true" android:permission="com.androdos.systemfixture.permission.READ_CONFIG" />
+  </application>
+</manifest>

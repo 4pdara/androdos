@@ -56,11 +56,47 @@ The engine is Android 16 (`android-16.0.0_r1`) on x86_64.
   - `passed: true`: every pinned file was verified;
   - `passed: false`: any mismatch.
 
+## What is ready now (draft for merge, RUN_EVIDENCE)
+
+Built and proved in CI with fixtures of our own, and no Google binary
+(art/framework/SYSTEM-APPS.md, branch `ccr-c55602af-jrd5ji-gmsbase`):
+
+- **System apps from a pinned folder.** `run-app ... --system-apps FOLDER
+  MANIFEST_SHA256` stages a folder laid out as `/system` (`priv-app`, `app`,
+  `etc/permissions`, `etc/sysconfig`, `etc/default-permissions`). Every
+  file is pinned by the folder's manifest, and the caller pins the manifest.
+  The original PackageParser installs each package and verifies its
+  signatures. Each gets `FLAG_SYSTEM`, and `PRIVATE_FLAG_PRIVILEGED` in
+  `priv-app`.
+- **Permission files.**
+  - The original `SystemConfig` reads `privapp-permissions-*.xml` and the
+    sysconfig files (features, power-save allowlist).
+  - The original `DefaultPermissionGrantPolicy` reads
+    `default-permissions-*.xml`.
+  - A privileged platform permission is granted only when the allowlist
+    allows it; otherwise it is refused, as on an enforcing device.
+- **Cross-package Binder.** Another package binds to a system app's
+  exported service and calls it with `Binder.transact`. A service that is
+  not exported, or whose permission the caller lacks, is refused.
+- **Content providers across packages.** Another package queries a system
+  app's exported provider, as apps query
+  `content://com.google.android.gsf.gservices`. To open it, the caller needs
+  the provider's permission.
+
+Still needed for the real packages:
+
+- one process per package, or at least a host process for GmsCore's
+  persistent services, and Binder between AppContainers;
+- system apps' native libraries, activities and receivers;
+- the accounts and FCM services GmsCore registers with the system;
+- device certification (above).
+
 ## What happens when they arrive
 
 1. Pin the files in the lock with the owner, and add the two secrets.
 2. Install GmsCore, GSF and Play Store into the engine as privileged system
-   apps with Google's own permission files. Then prove in CI on
+   apps with Google's own permission files (`--system-apps`, with the folder
+   built from the pinned files). Then prove in CI on
    windows-2022 and windows-2025:
    - the services start;
    - account sign-in works, with a test account the owner provides;

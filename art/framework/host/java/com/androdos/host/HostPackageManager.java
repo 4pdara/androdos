@@ -34,7 +34,12 @@ import java.util.List;
  * content provider lookup by authority. The one other package is the WebView
  * provider preinstalled in the runtime's /system ({@link HostWebViewProvider},
  * art/framework/WEBVIEW-HOST.md); with it the device reports
- * {@code FEATURE_WEBVIEW}. Other packages are unknown.
+ * {@code FEATURE_WEBVIEW}. System apps the engine staged from a pinned
+ * folder ({@link HostSystemApps}, art/framework/SYSTEM-APPS.md) are packages
+ * too: their application, package, service and provider infos (with
+ * {@code FLAG_SYSTEM}, {@code PRIVATE_FLAG_PRIVILEGED}), their services by
+ * explicit component or package and their providers by authority, and the
+ * features their system configuration declares. Other packages are unknown.
  *
  * <p>Every generated {@code ApplicationInfo} carries the paths the engine
  * placed the app at (APK, data directory, UID): the parser's own
@@ -78,6 +83,11 @@ final class HostPackageManager extends IPackageManager.Default {
         // android.hardware.wifi: the device has Wi-Fi, turned off ({@link HostWifiManager}).
         if (PackageManager.FEATURE_WIFI.equals(name)) {
             HostLog.record("package.hasSystemFeature " + name + " -> true");
+            return true;
+        }
+        // The features /system/etc's configuration declares (SystemConfig, as PackageManager reports them).
+        if (HostSystemApps.hasFeature(name)) {
+            HostLog.record("package.hasSystemFeature " + name + " -> true (system configuration)");
             return true;
         }
         return false;
@@ -173,6 +183,10 @@ final class HostPackageManager extends IPackageManager.Default {
         if (provider(packageName)) {
             return webview.applicationInfo(flags);
         }
+        HostSystemApps.SystemApp system = HostSystemApps.find(packageName);
+        if (system != null) {
+            return system.applicationInfo(flags);
+        }
         return ours(packageName) ? applicationInfo(flags) : null;
     }
 
@@ -181,6 +195,10 @@ final class HostPackageManager extends IPackageManager.Default {
         HostLog.record("package.getPackageInfo " + packageName + " flags=0x" + Long.toHexString(flags));
         if (provider(packageName)) {
             return webview.packageInfo(flags);
+        }
+        HostSystemApps.SystemApp system = HostSystemApps.find(packageName);
+        if (system != null) {
+            return system.packageInfo(flags);
         }
         if (!ours(packageName)) {
             return null;
@@ -220,6 +238,10 @@ final class HostPackageManager extends IPackageManager.Default {
         if (provider(packageName)) {
             return webview.uid;
         }
+        HostSystemApps.SystemApp system = HostSystemApps.find(packageName);
+        if (system != null) {
+            return system.uid;
+        }
         return ours(packageName) ? placed.uid : -1;
     }
 
@@ -227,6 +249,10 @@ final class HostPackageManager extends IPackageManager.Default {
     public String[] getPackagesForUid(int uid) {
         if (webview != null && uid == webview.uid) {
             return new String[] {HostWebViewProvider.PACKAGE};
+        }
+        HostSystemApps.SystemApp system = HostSystemApps.forUid(uid);
+        if (system != null) {
+            return new String[] {system.packageName};
         }
         return uid == placed.uid ? new String[] {placed.packageName} : null;
     }
@@ -236,12 +262,16 @@ final class HostPackageManager extends IPackageManager.Default {
         if (webview != null && uid == webview.uid) {
             return HostWebViewProvider.PACKAGE;
         }
+        HostSystemApps.SystemApp system = HostSystemApps.forUid(uid);
+        if (system != null) {
+            return system.packageName;
+        }
         return uid == placed.uid ? placed.packageName : null;
     }
 
     @Override
     public boolean isPackageAvailable(String packageName, int userId) {
-        return ours(packageName) || provider(packageName);
+        return ours(packageName) || provider(packageName) || HostSystemApps.find(packageName) != null;
     }
 
     /** The app's activity as PackageParser resolved it, for the host's own reports (not an app call). */
@@ -276,6 +306,11 @@ final class HostPackageManager extends IPackageManager.Default {
     @Override
     public ServiceInfo getServiceInfo(ComponentName component, long flags, int userId) {
         HostLog.record("package.getServiceInfo " + (component == null ? null : component.flattenToShortString()));
+        HostSystemApps.SystemApp system = component == null ? null : HostSystemApps.find(component.getPackageName());
+        if (system != null) {
+            PackageParser.Service s = find(system.parsed.services, component);
+            return s == null ? null : system.serviceInfo(s, flags);
+        }
         if (component == null || !ours(component.getPackageName())) {
             return null;
         }
@@ -286,6 +321,11 @@ final class HostPackageManager extends IPackageManager.Default {
     @Override
     public ProviderInfo getProviderInfo(ComponentName component, long flags, int userId) {
         HostLog.record("package.getProviderInfo " + (component == null ? null : component.flattenToShortString()));
+        HostSystemApps.SystemApp system = component == null ? null : HostSystemApps.find(component.getPackageName());
+        if (system != null) {
+            PackageParser.Provider p = find(system.parsed.providers, component);
+            return p == null ? null : system.providerInfo(p, flags);
+        }
         if (component == null || !ours(component.getPackageName())) {
             return null;
         }
@@ -303,6 +343,12 @@ final class HostPackageManager extends IPackageManager.Default {
                         return providerInfo(p, flags);
                     }
                 }
+            }
+        }
+        for (HostSystemApps.SystemApp system : HostSystemApps.all()) {
+            PackageParser.Provider p = system.provider(authority);
+            if (p != null) {
+                return system.providerInfo(p, flags);
             }
         }
         return null;
@@ -328,13 +374,19 @@ final class HostPackageManager extends IPackageManager.Default {
      */
     private <C extends PackageParser.Component<? extends PackageParser.IntentInfo>> List<ResolveInfo> resolve(
             List<C> components, Intent intent, String resolvedType, long flags, int kind) {
+        return resolve(components, intent, resolvedType, flags, kind, null);
+    }
+
+    /** {@code system}: the components are that system app's (services and providers), null for the app's. */
+    private <C extends PackageParser.Component<? extends PackageParser.IntentInfo>> List<ResolveInfo> resolve(
+            List<C> components, Intent intent, String resolvedType, long flags, int kind, HostSystemApps.SystemApp system) {
         List<ResolveInfo> result = new ArrayList<>();
         if (intent == null) {
             return result;
         }
         ComponentName explicit = intent.getComponent();
         String pkg = explicit != null ? explicit.getPackageName() : intent.getPackage();
-        if (pkg != null && !ours(pkg)) {
+        if (pkg != null && (system == null ? !ours(pkg) : !system.packageName.equals(pkg))) {
             return result;
         }
         for (C c : components) {
@@ -372,10 +424,12 @@ final class HostPackageManager extends IPackageManager.Default {
                 info.activityInfo = activityInfo((PackageParser.Activity) c, flags);
                 if (info.activityInfo == null) continue;
             } else if (kind == 1) {
-                info.serviceInfo = serviceInfo((PackageParser.Service) c, flags);
+                info.serviceInfo = system != null ? system.serviceInfo((PackageParser.Service) c, flags)
+                        : serviceInfo((PackageParser.Service) c, flags);
                 if (info.serviceInfo == null) continue;
             } else {
-                info.providerInfo = providerInfo((PackageParser.Provider) c, flags);
+                info.providerInfo = system != null ? system.providerInfo((PackageParser.Provider) c, flags)
+                        : providerInfo((PackageParser.Provider) c, flags);
                 if (info.providerInfo == null) continue;
             }
             result.add(info);
@@ -421,20 +475,33 @@ final class HostPackageManager extends IPackageManager.Default {
         return new ParceledListSlice<>(resolve(parsed.receivers, intent, resolvedType, flags, 0));
     }
 
+    /** The app's services, then the system apps' (each only for an intent naming no other package). */
+    private List<ResolveInfo> services(Intent intent, String resolvedType, long flags) {
+        List<ResolveInfo> found = resolve(parsed.services, intent, resolvedType, flags, 1);
+        for (HostSystemApps.SystemApp system : HostSystemApps.all()) {
+            found.addAll(resolve(system.parsed.services, intent, resolvedType, flags, 1, system));
+        }
+        return found;
+    }
+
     @Override
     public ResolveInfo resolveService(Intent intent, String resolvedType, long flags, int userId) {
-        List<ResolveInfo> found = resolve(parsed.services, intent, resolvedType, flags, 1);
+        List<ResolveInfo> found = services(intent, resolvedType, flags);
         return found.isEmpty() ? null : found.get(0);
     }
 
     @Override
     public ParceledListSlice queryIntentServices(Intent intent, String resolvedType, long flags, int userId) {
-        return new ParceledListSlice<>(resolve(parsed.services, intent, resolvedType, flags, 1));
+        return new ParceledListSlice<>(services(intent, resolvedType, flags));
     }
 
     @Override
     public ParceledListSlice queryIntentContentProviders(Intent intent, String resolvedType, long flags, int userId) {
-        return new ParceledListSlice<>(resolve(parsed.providers, intent, resolvedType, flags, 2));
+        List<ResolveInfo> found = resolve(parsed.providers, intent, resolvedType, flags, 2);
+        for (HostSystemApps.SystemApp system : HostSystemApps.all()) {
+            found.addAll(resolve(system.parsed.providers, intent, resolvedType, flags, 2, system));
+        }
+        return new ParceledListSlice<>(found);
     }
 
     @Override

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The system fixture's privileged permission allowlist (art/framework/SYSTEM-APPS.md),
+     in the form of privapp-permissions-google.xml: READ_PRIVILEGED_PHONE_STATE is
+     allowed; INSTALL_PACKAGES, which the fixture also requests, is not listed and
+     is refused, as an enforcing device refuses it. -->
+<permissions>
+    <privapp-permissions package="com.androdos.systemfixture">
+        <permission name="android.permission.READ_PRIVILEGED_PHONE_STATE"/>
+    </privapp-permissions>
+</permissions>

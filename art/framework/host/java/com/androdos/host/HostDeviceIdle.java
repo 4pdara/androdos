@@ -14,7 +14,9 @@ import android.os.PowerManager;
  * idle (doze) on the host, so no app is restricted by it: the app is answered
  * as on the power-save allowlist (exempt), which is what
  * {@link PowerManager#isIgnoringBatteryOptimizations} reports (Etar got a null
- * DeviceIdleManager service). The allowlists themselves name the app alone.</li>
+ * DeviceIdleManager service). The allowlists themselves name the app, and
+ * the system apps the system configuration allows in power save
+ * ({@code allow-in-power-save}, read by SystemConfig: {@link HostSystemApps}).</li>
  * <li>The {@code wallpaper} service is {@link HostWallpaperManager}.</li>
  * </ul>
  */
@@ -34,24 +36,30 @@ final class HostDeviceIdle extends IDeviceIdleController.Default {
         return binder;
     }
 
+    private String[] full() {
+        java.util.List<String> names = new java.util.ArrayList<>(HostSystemApps.powerSaveAllowlist());
+        names.add(0, packageName);
+        return names.toArray(new String[0]);
+    }
+
     @Override
     public boolean isPowerSaveWhitelistApp(String name) {
-        return packageName.equals(name);
+        return packageName.equals(name) || HostSystemApps.powerSaveAllowlist().contains(name);
     }
 
     @Override
     public boolean isPowerSaveWhitelistExceptIdleApp(String name) {
-        return packageName.equals(name);
+        return isPowerSaveWhitelistApp(name);
     }
 
     @Override
     public String[] getFullPowerWhitelist() {
-        return new String[] {packageName};
+        return full();
     }
 
     @Override
     public String[] getFullPowerWhitelistExceptIdle() {
-        return new String[] {packageName};
+        return full();
     }
 
     @Override
@@ -61,12 +69,12 @@ final class HostDeviceIdle extends IDeviceIdleController.Default {
 
     @Override
     public String[] getSystemPowerWhitelist() {
-        return new String[0];
+        return HostSystemApps.powerSaveAllowlist().toArray(new String[0]);
     }
 
     @Override
     public String[] getSystemPowerWhitelistExceptIdle() {
-        return new String[0];
+        return getSystemPowerWhitelist();
     }
 
     @Override

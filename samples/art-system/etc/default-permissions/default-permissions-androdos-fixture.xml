@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Default grants (art/framework/SYSTEM-APPS.md), in the form of
+     default-permissions-google.xml: READ_CONTACTS for the system fixture. The
+     entry for the client app is dropped by the original parser: it is not a
+     system app. -->
+<exceptions>
+    <exception package="com.androdos.systemfixture">
+        <permission name="android.permission.READ_CONTACTS" fixed="false"/>
+    </exception>
+    <exception package="com.androdos.systemclient">
+        <permission name="android.permission.READ_CONTACTS" fixed="false"/>
+    </exception>
+</exceptions>

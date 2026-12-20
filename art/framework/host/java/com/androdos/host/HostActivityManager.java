@@ -124,8 +124,12 @@ public final class HostActivityManager extends IActivityManager.Default {
                 }
                 provider = media;
             } else {
-                return null;
+                // A system app's provider (art/framework/SYSTEM-APPS.md), or none.
+                provider = null;
             }
+        }
+        if (provider == null) {
+            return HostSystemApps.provider(name, android.os.Binder.getCallingUid());
         }
         ProviderInfo info;
         synchronized (PROVIDERS) {
