@@ -28,8 +28,17 @@ import java.util.List;
  * {@code IServiceConnection.connected}), unbinds and destroys it
  * ({@code scheduleStopService}) once it is neither started nor bound.
  *
- * <p>Only services declared in the app's own manifest are reachable; other
- * packages' services do not exist here. Foreground services are recorded
+ * <p>Services declared in the app's own manifest are reachable, and the
+ * exported services of system apps ({@link HostSystemApps},
+ * art/framework/SYSTEM-APPS.md): the original ActivityThread creates those
+ * from the system app's own LoadedApk and Application in this process, and
+ * the binder they publish reaches the app through the same connection path.
+ * As ActiveServices checks a caller from another package, such a service
+ * must be exported and the caller must hold its permission
+ * ({@code android:permission}); otherwise the bind fails (-1: the app's
+ * ContextImpl throws "Not allowed to bind to service") and a start returns
+ * "!" with the reason. Other packages' services do not exist here.
+ * Foreground services are recorded
  * (their notification goes through the notification service); the app
  * process lives while its window is open, so a service outlives neither.
  */
@@ -97,6 +106,29 @@ final class HostServiceRecords {
         return null;
     }
 
+    /**
+     * ActiveServices.retrieveServiceLocked's checks for a caller from another
+     * package: null when allowed, else why not (logged as a permission denial).
+     */
+    private static String denied(ServiceInfo info, Intent service) {
+        if (HostSystemApps.find(info.packageName) == null) {
+            return null;  // the app's own service
+        }
+        int caller = Binder.getCallingUid();
+        String reason = null;
+        if (!info.exported) {
+            reason = "not exported from uid " + info.applicationInfo.uid;
+        } else if (info.permission != null && !HostPermissions.holds(info.permission, caller)) {
+            reason = info.permission;
+        }
+        if (reason != null) {
+            System.err.println("ANDRODOS_SYSTEM_SERVICE_DENIED service=" + info.packageName + "/" + info.name + " requires=" + reason);
+            System.err.flush();
+            HostLog.record("service.denied " + info.name);
+        }
+        return reason;
+    }
+
     /** Creates the service in the app's process if it is not there yet. */
     private static Record ensure(ServiceInfo info) throws RemoteException {
         Record r = find(new ComponentName(info.packageName, info.name));
@@ -113,6 +145,9 @@ final class HostServiceRecords {
         }
         thread.scheduleCreateService(r.token, info, CompatibilityInfo.DEFAULT_COMPATIBILITY_INFO,
                 ActivityManager.PROCESS_STATE_SERVICE);
+        if (HostSystemApps.find(info.packageName) != null) {
+            HostSystemApps.keepContextClassLoader();
+        }
         r.created = true;
         HostLog.record("service.create " + r.name.getShortClassName());
         return r;
@@ -123,6 +158,10 @@ final class HostServiceRecords {
         if (info == null) {
             HostLog.record("service.start unresolved " + service);
             return null;
+        }
+        String denial = denied(info, service);
+        if (denial != null) {
+            return new ComponentName("!", denial);
         }
         try {
             Record r;
@@ -211,6 +250,9 @@ final class HostServiceRecords {
         if (info == null || connection == null) {
             HostLog.record("service.bind unresolved " + service);
             return 0;
+        }
+        if (denied(info, service) != null) {
+            return -1;
         }
         try {
             Record r;

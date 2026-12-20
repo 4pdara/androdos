@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The client app of the system apps fixture (art/framework/SYSTEM-APPS.md):
+     an ordinary app that binds to the system fixture's service and queries its
+     provider, holding the two normal permissions the system fixture defines. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.androdos.systemclient">
+  <uses-permission android:name="com.androdos.systemfixture.permission.ECHO" />
+  <uses-permission android:name="com.androdos.systemfixture.permission.READ_CONFIG" />
+  <uses-permission android:name="android.permission.READ_CONTACTS" />
+  <queries>
+    <package android:name="com.androdos.systemfixture" />
+  </queries>
+  <application android:label="AndroDos system client" android:hasCode="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <activity android:name=".ClientActivity" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

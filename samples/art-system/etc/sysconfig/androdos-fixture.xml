@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- System configuration (art/framework/SYSTEM-APPS.md), in the form of google.xml:
+     a feature the device declares and the system fixture on the power-save allowlist. -->
+<config>
+    <feature name="com.androdos.systemfixture.feature.SYSTEM_APPS" />
+    <allow-in-power-save package="com.androdos.systemfixture" />
+</config>

@@ -265,6 +265,11 @@ jlong process_elapsed_cpu_time(JNIEnv*,jclass) {
     auto ticks=[](const FILETIME& t){return (static_cast<uint64_t>(t.dwHighDateTime)<<32)|t.dwLowDateTime;};
     return static_cast<jlong>((ticks(kernel)+ticks(user))/10000);  // 100 ns units to milliseconds
 }
+// Process.setCanSelfBackground: android_util_Process.cpp acts only when
+// built with GUARD_THREAD_PRIORITY, which release builds are not, so the
+// original does nothing. com.android.server.ServiceThread calls it when it
+// starts (DefaultPermissionGrantPolicy's thread, art/framework/SYSTEM-APPS.md).
+void process_set_can_self_background(JNIEnv*,jclass,jboolean) {}
 // android.os.Debug's native heap figures (android_os_Debug.cpp: mallinfo's
 // usmblks, uordblks and fordblks): the native heap of an app process is its
 // C library's malloc, so they come from the original libc.so's mallinfo when
@@ -288,7 +293,8 @@ JNINativeMethod process_methods[]={
     MAKE_JNI_NATIVE_METHOD("setThreadPriority","(II)V",process_set_priority),
     MAKE_JNI_NATIVE_METHOD("setThreadPriority","(I)V",process_set_own_priority),
     MAKE_JNI_NATIVE_METHOD("getThreadPriority","(I)I",process_get_priority),
-    MAKE_JNI_NATIVE_METHOD("getElapsedCpuTime","()J",process_elapsed_cpu_time)
+    MAKE_JNI_NATIVE_METHOD("getElapsedCpuTime","()J",process_elapsed_cpu_time),
+    MAKE_JNI_NATIVE_METHOD("setCanSelfBackground","(Z)V",process_set_can_self_background)
 };
 // com.android.internal.os.ClassLoaderFactory: on a device libnativeloader
 // creates a linker namespace that limits which .so files an app class loader

@@ -341,6 +341,10 @@ public final class HostActivityLauncher {
             activity = launcher;
             configuration = configuration();
             main = new Handler(Looper.getMainLooper());
+            // System apps from the pinned folder the engine staged at /system
+            // (art/framework/SYSTEM-APPS.md): installed before the app's own
+            // permissions, which may name permissions they define.
+            HostSystemApps.install(app.packageName, app.uid, dataDirectory);
             HostPermissions.install(parsed, app.uid);
             // WebView (art/framework/WEBVIEW-HOST.md): the provider package the
             // runtime preinstalls, the webviewupdate service the original
@@ -497,6 +501,8 @@ public final class HostActivityLauncher {
                 throw new IllegalStateException("ApplicationSharedMemory descriptor", e);
             }
         }
+        // The system apps' default grants (DefaultPermissionGrantPolicy asks the package service).
+        HostSystemApps.grantDefaultPermissions();
         Bundle coreSettings = new Bundle();
         client.bindApplication(application.processName, new ApplicationInfo(application), null, null, false,
                 ProviderInfoList.fromList(packages.processProviders()), null, null, null, null, null,

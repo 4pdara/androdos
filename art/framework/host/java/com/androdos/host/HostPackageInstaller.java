@@ -94,12 +94,13 @@ final class HostPackageInstaller {
         return apks.toArray(new File[0]);
     }
 
-    private static PackageParser.PackageParserException refuse(int error, String message) {
+    private static PackageParser.PackageParserException refuse(int error, String message, String system) {
         String status = PackageManager.installStatusToString(error);
-        System.err.println("ANDRODOS_PACKAGE_INSTALL_REFUSED error=" + status + " message=" + message);
+        System.err.println(system == null ? "ANDRODOS_PACKAGE_INSTALL_REFUSED error=" + status + " message=" + message
+                : "ANDRODOS_SYSTEM_PACKAGE_REFUSED directory=" + system + " error=" + status + " message=" + message);
         System.err.flush();
         HostLog.record("installer.refused " + status);
-        return new PackageParser.PackageParserException(error, "Split APK install refused: " + message);
+        return new PackageParser.PackageParserException(error, (system == null ? "Split APK install refused: " : "System package refused: ") + message);
     }
 
     static Installed install(String apkPath) throws PackageParser.PackageParserException {
@@ -111,12 +112,36 @@ final class HostPackageInstaller {
             paths.add(apkPath);
             return new Installed(parsed, apkPath, paths, false);
         }
-        File directory = apk.getParentFile();
+        Installed installed = installDirectory(apk.getParentFile(), 0, null);
+        PackageParser.Package parsed = installed.parsed;
+        System.err.println("ANDRODOS_PACKAGE_INSTALLED package=" + parsed.packageName + " versionCode=" + parsed.getLongVersionCode()
+                + " base=" + parsed.baseCodePath + " splits=" + String.join(",", parsed.splitNames == null ? new String[0] : parsed.splitNames)
+                + " certificates=" + (parsed.mSigningDetails == null || parsed.mSigningDetails.signatures == null
+                        ? 0 : parsed.mSigningDetails.signatures.length));
+        System.err.flush();
+        HostLog.record("installer.splits " + (installed.codePaths.size() - 1));
+        return new Installed(parsed, installed.baseCodePath, installed.codePaths, true);
+    }
+
+    /**
+     * A system package (art/framework/SYSTEM-APPS.md): its directory in
+     * /system/priv-app or /system/app (one APK, or a base with its splits),
+     * installed by the same checks as a split set, parsed as PackageManager
+     * scans the system partition (PARSE_IS_SYSTEM_DIR), every APK's signature
+     * verified. A refusal prints ANDRODOS_SYSTEM_PACKAGE_REFUSED.
+     */
+    static Installed installSystem(File directory) throws PackageParser.PackageParserException {
+        return installDirectory(directory, PackageParser.PARSE_IS_SYSTEM_DIR, directory.getPath());
+    }
+
+    /** The checks of a set in one directory; {@code system} names a system package's directory, null for the app. */
+    private static Installed installDirectory(File directory, int parseFlags, String system)
+            throws PackageParser.PackageParserException {
         // 1. The lightweight parse of every APK (package, versionCode, split names, base).
         ParseResult<PackageLite> result = ApkLiteParseUtils.parseClusterPackageLite(
                 ParseTypeImpl.forParsingWithoutPlatformCompat(), directory, 0);
         if (result.isError()) {
-            throw refuse(result.getErrorCode(), result.getErrorMessage());
+            throw refuse(result.getErrorCode(), result.getErrorMessage(), system);
         }
         PackageLite lite = result.getResult();
         // 2. PackageInstallerSession.validateApkInstallLocked (full install):
@@ -137,15 +162,15 @@ final class HostPackageInstaller {
             }
         }
         if (lite.isSplitRequired() && (splits == 0 || !staged.containsAll(required))) {
-            throw refuse(PackageManager.INSTALL_FAILED_MISSING_SPLIT, "Missing split for " + lite.getPackageName());
+            throw refuse(PackageManager.INSTALL_FAILED_MISSING_SPLIT, "Missing split for " + lite.getPackageName(), system);
         }
         // 3. The full parse of the set, and 4. its signatures.
         PackageParser.Package parsed;
         try {
-            parsed = new PackageParser().parsePackage(directory, 0);
+            parsed = new PackageParser().parsePackage(directory, parseFlags);
             PackageParser.collectCertificates(parsed, false);
         } catch (PackageParser.PackageParserException e) {
-            throw refuse(e.error, e.getMessage());
+            throw refuse(e.error, e.getMessage(), system);
         }
         String[] splitPaths = parsed.splitCodePaths == null ? new String[0] : parsed.splitCodePaths.clone();
         parsed.setApplicationInfoSplitCodePaths(splitPaths);
@@ -153,12 +178,6 @@ final class HostPackageInstaller {
         List<String> paths = new ArrayList<>();
         paths.add(parsed.baseCodePath);
         paths.addAll(Arrays.asList(splitPaths));
-        System.err.println("ANDRODOS_PACKAGE_INSTALLED package=" + parsed.packageName + " versionCode=" + parsed.getLongVersionCode()
-                + " base=" + parsed.baseCodePath + " splits=" + String.join(",", parsed.splitNames == null ? new String[0] : parsed.splitNames)
-                + " certificates=" + (parsed.mSigningDetails == null || parsed.mSigningDetails.signatures == null
-                        ? 0 : parsed.mSigningDetails.signatures.length));
-        System.err.flush();
-        HostLog.record("installer.splits " + splits);
-        return new Installed(parsed, parsed.baseCodePath, paths, true);
+        return new Installed(parsed, parsed.baseCodePath, paths, splits > 0);
     }
 }

@@ -24,6 +24,11 @@ import java.util.Set;
  * AppContainer stays the real boundary either way. URI permissions hold
  * for the app's own providers and for the shared-storage documents it picked
  * ({@link HostUriGrants}).
+ *
+ * <p>With system apps ({@link HostSystemApps}, art/framework/SYSTEM-APPS.md):
+ * the app also gets the normal permissions they define that it requests (as
+ * an app gets GSF's READ_GSERVICES), and a system app's UID holds what its
+ * installation granted (install-time, privileged allowlist, default grants).
  */
 final class HostPermissions {
     private static final Set<String> POLICY = new HashSet<>();
@@ -51,7 +56,7 @@ final class HostPermissions {
             granted.clear();
             authorities.clear();
             for (String permission : parsed.requestedPermissions) {
-                if (POLICY.contains(permission)) {
+                if (POLICY.contains(permission) || HostSystemApps.grantsClient(permission)) {
                     granted.add(permission);
                 }
             }
@@ -67,8 +72,11 @@ final class HostPermissions {
 
     static boolean holds(String permission, int callerUid) {
         synchronized (LOCK) {
-            return permission != null && callerUid == uid && granted.contains(permission);
+            if (permission != null && callerUid == uid && granted.contains(permission)) {
+                return true;
+            }
         }
+        return permission != null && HostSystemApps.holds(callerUid, permission);
     }
 
     static int check(String permission, int callerUid) {
@@ -82,7 +90,8 @@ final class HostPermissions {
         synchronized (LOCK) {
             owner = pkg != null && pkg.equals(packageName) ? uid : -1;
         }
-        return check(permission, owner);
+        HostSystemApps.SystemApp system = owner == -1 ? HostSystemApps.find(pkg) : null;
+        return check(permission, system != null ? system.uid : owner);
     }
 
     static int checkUri(Uri uri, int callerUid) {
