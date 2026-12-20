@@ -1,0 +1,73 @@
+{
+  "title": "M3 round 9: Java's Math over the original libm, install source",
+  "date": "2026-12-20",
+  "status": "merged at 37e9637; gate 50674696672 green on both hosts",
+  "branch": "ccr-c55602af-jrd5ji-apps9",
+  "base": "52552b8",
+  "main_merged": "618bf5d",
+  "gates": [
+    {
+      "run": 49702918235,
+      "head": "9b2f682",
+      "workflow": "art-dex-windows.yml",
+      "app_matrix": true,
+      "result": "app-matrix and app-regression jobs green on windows-2022 and windows-2025 (45 of 50); gate job failed on both hosts: product run native.getenv TMPDIR null (the original libc started by the Math change before ActivityThread set TMPDIR) and gpu_window_stress native faults; fixed at 43dfb28"
+    },
+    {
+      "run": 50653523536,
+      "head": "43dfb28",
+      "workflow": "art-dex-windows.yml",
+      "app_matrix": true,
+      "result": "not started: GitHub refused every job (account billing / spending limit)"
+    },
+    {
+      "run": 50664023962,
+      "head": "767ba19",
+      "workflow": "art-dex-windows.yml",
+      "app_matrix": true,
+      "result": "app-matrix and app-regression green on both hosts (45 of 50); gate job failed on both hosts: the product run's every-library-over-the-original-libc check and KeePassDroid's libc check saw the Math libm.so line (ANDRODOS_MATH_LIBM, then filtered out of the product run's lines); renamed ANDRODOS_APP_MATH_LIBM at 37e9637"
+    },
+    {
+      "run": 50674696672,
+      "head": "37e9637",
+      "workflow": "art-dex-windows.yml",
+      "app_matrix": false,
+      "result": "every job green on windows-2022 and windows-2025 (framework, apps, installer, app-regression); every report passed:true except windows-media-player-results on windows-2025 (non-blocking until before production, owner decision 14 December)"
+    }
+  ],
+  "apps": {
+    "before": {
+      "run": 49686127422,
+      "passed_everywhere": 45
+    },
+    "after": {
+      "run": 50664023962,
+      "passed_everywhere": 45
+    },
+    "gained": [],
+    "lost": [],
+    "remaining": {
+      "me.ash.reader": "NaN palette fixed (ANDRODOS_MATH libm=original); now UnsatisfiedLinkError android.graphics.Picture.nativeConstructor",
+      "com.termux": "PendingIntent FLAG_IMMUTABLE check: no disabled compat changes for target SDK 28 (needs the compat config)",
+      "net.sourceforge.opencamera": "Camera JNI missing",
+      "io.anuke.mindustry": "crash-java",
+      "chat.simplex.app": "arm64 only",
+      "com.artifex.mupdf.viewer.app": "windows-2025 GPU pass: no x86_64 code"
+    }
+  },
+  "fixes": [
+    {
+      "name": "java.lang.Math and ART math entry points over the original libm.so",
+      "files": [
+        "art/windows/java/app_native.cpp",
+        "scripts/art-vm-windows-java-build.py"
+      ]
+    },
+    {
+      "name": "getInstallSourceInfo (Aves PlatformException Name not found)",
+      "files": [
+        "art/framework/host/java/com/androdos/host/HostPackageManager.java"
+      ]
+    }
+  ]
+}
