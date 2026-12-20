@@ -1,5 +1,29 @@
 # AndroDos — handoff to Codex
 
+## 20 December 2026: CI blocked by GitHub billing; legal drafts
+
+- **CI is blocked.** GitHub Actions refuses every job: "recent account payments
+  have failed or your spending limit needs to be increased" (run 50653523536).
+  The owner must fix this in GitHub's billing settings. Until then there is no
+  Windows evidence, and nothing is merged.
+- **Round 9 is not merged.** It is on `ccr-c55602af-jrd5ji-apps9`; its code
+  commit is 43dfb28. It contains:
+  - Java's Math over the original bionic libm, which fixes Read You's NaN (one
+    ulp in the Windows `pow`);
+  - `getInstallSourceInfo` for Aves.
+
+  The gate at its previous commit (49702918235) failed only in the gate job,
+  for a cause fixed in 43dfb28. Once billing works, run one full gate there.
+- **AGENTS.md (added by the owner's other session).** It adds a legal and
+  accessibility checklist that must be closed before launch. Drafts, each
+  marked for a lawyer's review:
+  - `docs/legal/PRIVACY-POLICY.he.md`
+  - `docs/legal/EULA.he.md`
+  - `docs/legal/ACCESSIBILITY-STATEMENT.he.md`
+  - `docs/legal/LAUNCH-CHECKLIST.md`
+
+  The product sends no telemetry (checked in the code).
+
 ## Where to resume — 16 December 2026 (weekly quota pause)
 
 State: `main` = `ccr-c55602af-jrd5ji`; 45 of 50 matrix apps pass everywhere
