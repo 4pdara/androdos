@@ -1,5 +1,36 @@
 # Windows x64 application compatibility
 
+## M3 round 9: Java's Math over the original libm, install source (draft for merge)
+
+Branch `ccr-c55602af-jrd5ji-apps9` (from main at 52552b8, main 618bf5d merged).
+Evidence: `docs/validation/windows-apps-round9-2026-12-20.json`. Gate with the
+matrix 49702918235 at 9b2f682: every app-matrix and regression job green on
+windows-2022 and windows-2025; the gate job failed on both hosts (see below,
+fixed at 43dfb28). Gate 50653523536 at 43dfb28 never started: GitHub refused
+every job for the account's billing (spending limit). **Head 43dfb28 has no
+gate run.**
+
+**Apps: 45 of 50 pass every pass on both hosts (45 before, gate 49686127422).**
+
+- **Read You: the NaN is gone.** `pow(3424/4096, 1.7*2523/32)` is one ulp low
+  in the Windows maths; Read You's ZCAM `Iz = I - epsilon` became negative and
+  its lightness NaN ("Must provide Qz or Jz"). `java.lang.Math` (libcore's
+  `Math.c` in libopenjdk.so) and ART's math entry points now call bionic's
+  original `libm.so` (sin..nextafter, linked with `--wrap` in
+  `scripts/art-vm-windows-java-build.py`; `app_native.cpp`, "Java's Math over
+  libm"). That copy is loaded on its own, its libc imports bound to the
+  subset: the first version started the original libc in every process
+  (gate job: native `TMPDIR` missing, GPU stress native faults), fixed.
+  Read You now stops later: `UnsatisfiedLinkError` for
+  `android.graphics.Picture.nativeConstructor` (the Picture JNI is not built).
+- **Aves**: `PlatformException(Name not found, ...)` was package_info_plus's
+  `getInstallSourceInfo`; `HostPackageManager` answers it (no installer).
+- **Termux**: `TermuxService` crashes on a `PendingIntent` without
+  FLAG_IMMUTABLE: Termux targets SDK 28, but bindApplication passes no
+  disabled compat changes, so every app gets the newest behaviour. Needs the
+  build's compat config (not small); not fixed.
+- **netstats**: not attempted.
+
 ## M3 round 8: java.nio.file, the wallpaper, locale, AudioEffect (merged at 8468500)
 
 Branch `ccr-c55602af-jrd5ji-apps8` (from main at cac4dd8). Evidence:

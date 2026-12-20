@@ -41,6 +41,23 @@ Working rules that saved quota:
 - After merging new pinned sources, run one full gate on main to seed the
   shared caches.
 
+## M3 round 9: Java's Math over the original libm, install source — 20 December 2026 (draft for merge)
+
+Branch `ccr-c55602af-jrd5ji-apps9`, head 43dfb28 (main 618bf5d merged). Evidence:
+`docs/validation/windows-apps-round9-2026-12-20.json`; details:
+docs/APP-COMPATIBILITY.md (round 9).
+- **Result.** Gate 49702918235 at 9b2f682: matrix and regression green on both
+  hosts (45 of 50); gate job failed on both hosts (product run: native
+  `TMPDIR` missing; GPU window stress native faults), both caused by the
+  first Math change starting the original libc; fixed at 43dfb28. Gate
+  50653523536 at 43dfb28 was refused by GitHub billing: **no gate at the
+  head; run one before merge.**
+- **Fixes.** Math/ART maths over bionic's libm.so (app_native.cpp,
+  art-vm-windows-java-build.py); `getInstallSourceInfo`
+  (HostPackageManager.java).
+- **Next.** Read You: Picture JNI. Termux: disabled compat changes by target
+  SDK (compat config). netstats, Open Camera, Mindustry.
+
 ## M3 round 8: java.nio.file, the wallpaper, locale, AudioEffect — 15 December 2026 (merged at 8468500; gate 49686127422 green on both hosts)
 
 Branch `ccr-c55602af-jrd5ji-apps8` (from main at cac4dd8). Evidence:
