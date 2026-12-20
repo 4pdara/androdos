@@ -1,7 +1,7 @@
 {
   "title": "M3 round 9: Java's Math over the original libm, install source",
   "date": "2026-12-20",
-  "status": "draft for merge; no gate at the head (43dfb28)",
+  "status": "merged at 37e9637; gate 50674696672 green on both hosts",
   "branch": "ccr-c55602af-jrd5ji-apps9",
   "base": "52552b8",
   "main_merged": "618bf5d",
@@ -19,6 +19,20 @@
       "workflow": "art-dex-windows.yml",
       "app_matrix": true,
       "result": "not started: GitHub refused every job (account billing / spending limit)"
+    },
+    {
+      "run": 50664023962,
+      "head": "767ba19",
+      "workflow": "art-dex-windows.yml",
+      "app_matrix": true,
+      "result": "app-matrix and app-regression green on both hosts (45 of 50); gate job failed on both hosts: the product run's every-library-over-the-original-libc check and KeePassDroid's libc check saw the Math libm.so line (ANDRODOS_MATH_LIBM, then filtered out of the product run's lines); renamed ANDRODOS_APP_MATH_LIBM at 37e9637"
+    },
+    {
+      "run": 50674696672,
+      "head": "37e9637",
+      "workflow": "art-dex-windows.yml",
+      "app_matrix": false,
+      "result": "every job green on windows-2022 and windows-2025 (framework, apps, installer, app-regression); every report passed:true except windows-media-player-results on windows-2025 (non-blocking until before production, owner decision 14 December)"
     }
   ],
   "apps": {
@@ -27,7 +41,7 @@
       "passed_everywhere": 45
     },
     "after": {
-      "run": 49702918235,
+      "run": 50664023962,
       "passed_everywhere": 45
     },
     "gained": [],

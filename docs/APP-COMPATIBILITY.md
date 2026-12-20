@@ -1,14 +1,21 @@
 # Windows x64 application compatibility
 
-## M3 round 9: Java's Math over the original libm, install source (draft for merge)
+## M3 round 9: Java's Math over the original libm, install source (merged at 37e9637; gate 50674696672 green on both hosts)
 
 Branch `ccr-c55602af-jrd5ji-apps9` (from main at 52552b8, main 618bf5d merged).
 Evidence: `docs/validation/windows-apps-round9-2026-12-20.json`. Gate with the
 matrix 49702918235 at 9b2f682: every app-matrix and regression job green on
 windows-2022 and windows-2025; the gate job failed on both hosts (see below,
 fixed at 43dfb28). Gate 50653523536 at 43dfb28 never started: GitHub refused
-every job for the account's billing (spending limit). **Head 43dfb28 has no
-gate run.**
+every job for the account's billing (spending limit). Gate with the matrix
+50664023962 at 767ba19 (after the repository became public): matrix and
+regression green on both hosts, 45 of 50; the gate job failed on both hosts
+because the Math copy of libm.so was logged as an app library (product run
+and KeePassDroid libc checks), fixed by its own `ANDRODOS_APP_MATH_LIBM` line,
+which both tests now check (loaded once, `%fs` rewritten, nothing stubbed).
+**Gate 50674696672 at 37e9637: every job green on windows-2022 and
+windows-2025** (framework, apps, installer, regression; every report
+passed except the non-blocking MediaPlayer report on windows-2025).
 
 **Apps: 45 of 50 pass every pass on both hosts (45 before, gate 49686127422).**
 
