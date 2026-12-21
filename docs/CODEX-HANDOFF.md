@@ -116,6 +116,18 @@
   branch; it holds x86_64 code, so it gets past the preflight, but whether it
   runs is not known.
 
+## 21 December 2026: hand-over to a new session
+
+- The owner moved to a new session (this one has too many repositories
+  attached to connect the owner's computer). **Window size modes are still
+  being built by the previous session's agent on
+  `ccr-c55602af-jrd5ji-winsize`; do not start that item until this file says
+  it is merged or handed over.** Next after it: in-app updates, microG
+  (opt-in), the store.
+- Relay deploy (owner's computer): services/report-relay/README.md, "Deploy";
+  the label works-report already exists; the first list is
+  docs/compat/compat-2026-12-21.json (48 apps).
+
 ## 21 December 2026: beta 4 ready (engine fidelity merged)
 
 - **Next (owner, 21 December):** window size modes (running), then in-app
