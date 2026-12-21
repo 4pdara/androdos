@@ -60,6 +60,10 @@ def screenshot_ui(name):
     assert metadata.get("CompatListSwitchRendered") is True, metadata
     # The update offer (made up: nothing is requested) with its button, in light and dark; the beta number is shown.
     assert metadata.get("UpdateOfferRendered") is True and "בטא" in metadata["Version"], metadata
+    # microG: its switch is shown, off, and nothing of it is on the disk.
+    assert metadata.get("MicroGOffByDefault") is True and not (root / "microg").exists(), metadata
+    # WCAG 1.4.3 (IS 5568, level AA): text on every button, in light and dark.
+    assert 4.5 <= metadata["LowestButtonTextContrast"] < 21.1, metadata["LowestButtonTextContrast"]
     for shot in (".settings-update.png", ".settings-update.dark.png"):
         assert Path(str(path) + shot).stat().st_size > 10_000, shot
     return metadata

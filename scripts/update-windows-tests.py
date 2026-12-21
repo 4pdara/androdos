@@ -153,7 +153,7 @@ def main():
         require(text(manager, 'VersionText', 60), 'the manager did not open')
         time.sleep(8)
         require(not requests, 'a request was made while the automatic check is off: %r' % requests)
-        press(manager, 'NavSettings')
+        press(manager, 'SettingsNav')
         press(manager, 'CheckUpdatesButton')
         require(wait(lambda: 'לא תקינה' in (text(manager, 'UpdateStatusText') or ''), 60), 'forged: %r' % text(manager, 'UpdateStatusText'))
         require(text(manager, 'InstallUpdateButton', 2) is None and text(manager, 'SidebarUpdateButton', 2) is None, 'a forged manifest was offered')

@@ -435,6 +435,36 @@
         </StackPanel>
       </Border>
 
+      <!-- microG, off by default (AndroDos.Core MicroG.cs) -->
+      <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+        <StackPanel>
+          <TextBlock Text="שירותי Google" Style="{StaticResource TitleSectionTextStyle}" Margin="0,0,0,10" />
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+              <TextBlock x:Name="MicroGLabel" Text="microG (תחליף קוד פתוח)" FontWeight="SemiBold" />
+              <TextBlock Text="AndroDos לא כוללת את שירותי Google. אפשר להפעיל את microG כדי שחלק מהאפליקציות שדורשות אותם יעבדו. הוא יורד מ־microG רק אם תדליק."
+                         Style="{StaticResource CaptionTextStyle}"
+                         Margin="0,2,0,0" />
+              <TextBlock x:Name="MicroGStatusText"
+                         Style="{StaticResource CaptionTextStyle}"
+                         Margin="0,6,0,0"
+                         AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+            <CheckBox x:Name="MicroGSwitch"
+                      Grid.Column="1"
+                      Style="{StaticResource ToggleSwitchStyle}"
+                      VerticalAlignment="Center"
+                      Checked="MicroGSwitch_Changed"
+                      Unchecked="MicroGSwitch_Changed"
+                      AutomationProperties.Name="הפעל את microG" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
       <!-- Compatibility list download (services/report-relay GET /v1/compat) -->
       <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
         <StackPanel>

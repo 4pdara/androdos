@@ -252,7 +252,7 @@
                   <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="שירותי גוגל:" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
-                <TextBlock Grid.Column="1" Text="לא כלולים" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                <TextBlock x:Name="SysGoogleValue" Grid.Column="1" Text="לא כלולים" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" />
               </Grid>
             </StackPanel>
           </Border>
@@ -299,7 +299,7 @@
                       StrokeStartLineCap="Round"
                       StrokeEndLineCap="Round" />
               </Viewbox>
-              <TextBlock Text="ללא שירותי גוגל"
+              <TextBlock x:Name="GoogleNoticeText" Text="ללא שירותי גוגל"
                          FontSize="13"
                          FontWeight="SemiBold"
                          Foreground="{DynamicResource TextSecondaryBrush}" />

@@ -171,6 +171,7 @@ final class HostSystemApps {
                 return null;
             }
             info.applicationInfo = place(info.applicationInfo);
+            HostMicroG.present(parsed, info, flags);
             for (ComponentInfo[] group : new ComponentInfo[][] {info.activities, info.receivers, info.services, info.providers}) {
                 if (group != null) {
                     for (ComponentInfo c : group) {
@@ -243,6 +244,7 @@ final class HostSystemApps {
                 while (nextUid == clientUid || nextUid == 10998 || nextUid == 10999) {
                     nextUid++;
                 }
+                HostMicroG.prepare(parsed);
                 String dataDir = dataRoot + "/" + parsed.packageName;
                 // installd's part: the package's data directory exists before it runs.
                 try {

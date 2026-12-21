@@ -27,6 +27,7 @@ public partial class SettingsView : UserControl
     public event Action<ThemeMode>? ThemeChanged;
     public event Action<GraphicsPreference>? GraphicsChanged;
     public event Action<bool>? AutoUpdatesChanged;
+    public event Action<bool>? MicroGChanged;
     public event Action? UpdateCheckRequested;
     public event Action? UpdateInstallRequested;
     public event Action<bool>? CompatibilityListChanged;
@@ -105,6 +106,9 @@ public partial class SettingsView : UserControl
             UpdatesCaptionText.Text = $"הגרסה שלך: {Product.DisplayVersion}. " + (prefs.AutoUpdatesEnabled
                 ? "התוכנה בודקת פעם ביום אם יש גרסה חדשה. ההתקנה תמיד רק באישור שלך."
                 : "הבדיקה האוטומטית כבויה. אפשר לבדוק בלחיצה.");
+
+            MicroGSwitch.IsChecked = library.Settings.MicroG && library.MicroG.Installed;
+            MicroGStatusText.Text = MicroGSwitch.IsChecked == true ? $"פעיל, גרסה {Core.MicroG.Version}." : "כבוי. לא הורד דבר.";
 
             CompatListSwitch.IsChecked = prefs.CompatibilityListEnabled;
             var compat = new CompatCache(library.Paths);
@@ -220,6 +224,16 @@ public partial class SettingsView : UserControl
     {
         UpdateCheckRequested?.Invoke();
     }
+
+    private void MicroGSwitch_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!syncing) MicroGChanged?.Invoke(MicroGSwitch.IsChecked == true);
+    }
+
+    public bool MicroGSwitchRendered => MicroGSwitch.IsVisible;
+    public bool MicroGSwitchOn => MicroGSwitch.IsChecked == true;
+    public void BringMicroGIntoView() => MicroGLabel.BringIntoView(new Rect(0, -60, 10, 260));
+    public void ShowMicroGStatus(string text) => MicroGStatusText.Text = text;
 
     private void InstallUpdate_Click(object sender, RoutedEventArgs e) => UpdateInstallRequested?.Invoke();
 

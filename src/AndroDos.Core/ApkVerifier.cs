@@ -17,6 +17,9 @@ public static class ApkVerifier
 {
     public const int SchemeV2BlockId = 0x7109871a;
     public const int SchemeV3BlockId = unchecked((int)0xf05368c0);
+    /// <summary>APK Signature Scheme v3.1 (Android 13): the v3 format, for a signer rotated to from a platform level
+    /// on. The older signer stays in the v3.0 block for the levels before it (Google's own apps are signed so).</summary>
+    public const int SchemeV31BlockId = 0x1b93ad61;
     /// <summary>The platform level used to select the v3 signer (Android 16).</summary>
     public const int PlatformSdk = 36;
     private const long MaxSigningBlock = 16L * 1024 * 1024;
@@ -32,7 +35,19 @@ public static class ApkVerifier
         var layout = Layout.Read(file);
         var blocks = SigningBlock(file, layout);
         string[] signers; int scheme;
-        if (blocks.TryGetValue(SchemeV3BlockId, out var v3))
+        if (blocks.TryGetValue(SchemeV31BlockId, out var v31))
+        {
+            // As Android 13+: the v3.1 signer whose range holds this platform is the app's signer. The v3.0 block
+            // must be there and verify too (each signer for its own range), and a v2 block must be its signer's.
+            // The app is known by the new signer only: nothing is trusted because of the old one, so the rotation's
+            // lineage grants nothing here (the engine's original PackageParser verifies it when it installs).
+            if (!blocks.TryGetValue(SchemeV3BlockId, out var v30)) throw new InvalidDataException("APK v3.1 signature without a v3.0 signature.");
+            var previous = VerifyScheme(file, layout, v30, true, token, everyRange: true);
+            signers = VerifyScheme(file, layout, v31, true, token); scheme = 3;
+            if (blocks.TryGetValue(SchemeV2BlockId, out var v2) && VerifyScheme(file, layout, v2, false, token).Except(previous).Any())
+                throw new InvalidDataException("APK v2 and v3 signers differ. Key rotation is not supported yet.");
+        }
+        else if (blocks.TryGetValue(SchemeV3BlockId, out var v3))
         {
             signers = VerifyScheme(file, layout, v3, true, token); scheme = 3;
             if (blocks.TryGetValue(SchemeV2BlockId, out var v2))
@@ -119,7 +134,7 @@ public static class ApkVerifier
         return pairs;
     }
 
-    private static string[] VerifyScheme(FileStream file, Layout layout, byte[] value, bool v3, CancellationToken token)
+    private static string[] VerifyScheme(FileStream file, Layout layout, byte[] value, bool v3, CancellationToken token, bool everyRange = false)
     {
         var signers = new Reader(value).Prefixed();
         var digests = new List<string>();
@@ -133,7 +148,7 @@ public static class ApkVerifier
             var signatures = signer.Prefixed();
             var publicKey = signer.PrefixedBytes().ToArray();
             if (signer.Remaining != 0) throw new InvalidDataException("Trailing data in APK signer.");
-            if (v3 && (PlatformSdk < minSdk || PlatformSdk > maxSdk)) continue;
+            if (v3 && !everyRange && (PlatformSdk < minSdk || PlatformSdk > maxSdk)) continue;
             // 1. Signatures over the signed data.
             var algorithms = new List<int>();
             var verified = 0;

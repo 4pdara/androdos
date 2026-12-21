@@ -143,17 +143,22 @@ public static class EngineCapabilities
 {
     private static readonly Dictionary<string, bool> windowModes = new(StringComparer.OrdinalIgnoreCase);
 
-    public static bool WindowModes(EngineBundle bundle)
+    public static bool WindowModes(EngineBundle bundle) => Has(bundle, "\"window_modes\":true");
+
+    /// <summary>The engine applies microG's rules (no attestation; the certificate apps look for): MICROG-HOST.md.</summary>
+    public static bool MicroG(EngineBundle bundle) => Has(bundle, "\"microg\":true");
+
+    private static bool Has(EngineBundle bundle, string fact)
     {
         string key;
         try
         {
             var file = new FileInfo(bundle.Engine);
-            key = file.FullName + "|" + file.Length + "|" + file.LastWriteTimeUtc.Ticks;
+            key = fact + "|" + file.FullName + "|" + file.Length + "|" + file.LastWriteTimeUtc.Ticks;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return false; }
         lock (windowModes) if (windowModes.TryGetValue(key, out var known)) return known;
-        var supported = Reports(bundle, "\"window_modes\":true");
+        var supported = Reports(bundle, fact);
         lock (windowModes) windowModes[key] = supported;
         return supported;
     }
@@ -205,7 +210,7 @@ public static class EngineCommands
     /// <param name="windowModes">The engine takes <c>--window</c> (<see cref="EngineCapabilities.WindowModes"/>); an
     /// engine from before window modes is run without it and opens the regular window.</param>
     public static CommandSpec App(Settings settings, ManagedApp app, string apk, string dataRoot, IReadOnlyList<string>? splits = null,
-        bool windowModes = true)
+        bool windowModes = true, MicroG? microG = null)
     {
         var bundle = EnsureConfigured(settings, app.Engine);
         // The engine accepts [A-Za-z0-9._], at most 50 characters; the catalog ID is a 32-digit GUID.
@@ -216,6 +221,7 @@ public static class EngineCommands
         if (app.Identity.Internet) arguments.Add("--internet");
         if (splits is { Count: > AppBundles.MaxChosen - 1 }) throw new InvalidDataException("Too many split APKs.");
         foreach (var split in splits ?? []) { arguments.Add("--split"); arguments.Add(Path.GetFullPath(split)); }
+        if (microG is not null) arguments.AddRange(["--system-apps", microG.Folder, Core.MicroG.ManifestSha256]);
         return new(bundle.Engine, arguments.ToArray(), bundle.Root);
     }
 }

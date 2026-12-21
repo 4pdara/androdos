@@ -26,6 +26,10 @@ public sealed class LibraryService(AppPaths paths,
     /// <summary>Whether the configured engine takes run-app <c>--window</c>; replaceable in tests.</summary>
     public Func<EngineBundle, bool> EngineSupportsWindowModes { get; set; } = EngineCapabilities.WindowModes;
 
+    /// <summary>Whether the configured engine applies microG's rules; replaceable in tests.</summary>
+    public Func<EngineBundle, bool> EngineSupportsMicroG { get; set; } = EngineCapabilities.MicroG;
+    public MicroG MicroG { get; } = new(paths);
+
     /// <summary>What a bundle import chooses for this PC (the desktop app sets the screen density).</summary>
     public BundleOptions BundleOptions { get; set; } = new();
 
@@ -146,7 +150,8 @@ public sealed class LibraryService(AppPaths paths,
         var splits = (app.Splits ?? []).Select(paths.Apk).ToList();
         var settings = Settings;
         var windowModes = EngineSupportsWindowModes(EngineCommands.EnsureConfigured(settings, app.Engine));
-        var command = EngineCommands.App(settings, app, apk, paths.DataRoot, splits, windowModes);
+        var microG = settings.MicroG && MicroG.Installed && EngineSupportsMicroG(EngineCommands.EnsureConfigured(settings, app.Engine)) ? MicroG : null;
+        var command = EngineCommands.App(settings, app, apk, paths.DataRoot, splits, windowModes, microG);
         foreach (var (file, digest) in new[] { (apk, app.Sha256) }.Concat(splits.Zip(app.Splits ?? [])))
             if (!File.Exists(file) || await ApkFiles.HashAsync(file, token) != digest)
                 throw new InvalidDataException("The stored APK is missing or has changed. Reimport it before running.");

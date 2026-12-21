@@ -115,6 +115,8 @@ jobs:
         run: python3 scripts/media-player-fixture-apk.py --output artifacts/windows-resource-apk/player --video-fixtures artifacts/media-video
       - name: Build and officially sign the file pick fixture (an app that asks for a document with ACTION_OPEN_DOCUMENT)
         run: python3 scripts/picker-fixture.py --output artifacts/windows-resource-apk/picker
+      - name: Build and officially sign the microG fixture, and fetch the pinned microG packages (tests only)
+        run: python3 scripts/microg-fixture.py --output artifacts/windows-resource-apk/microg
       - name: Build and officially sign the split APK fixture (base.apk with density, language, x86_64 ABI and feature splits; refused sets)
         run: python3 scripts/split-apk-fixture.py --output artifacts/windows-resource-apk/split
       - name: Build and officially sign the system apps fixture (M4 groundwork - a privileged system app in a pinned /system folder, and a client app)
@@ -138,6 +140,10 @@ jobs:
             artifacts/windows-resource-apk/picker/report.json
             artifacts/windows-resource-apk/picker/*.log
             artifacts/windows-resource-apk/picker/*.apk
+            artifacts/windows-resource-apk/microg/report.json
+            artifacts/windows-resource-apk/microg/*.log
+            artifacts/windows-resource-apk/microg/*.apk
+            artifacts/windows-resource-apk/microg/set
             artifacts/windows-resource-apk/split/report.json
             artifacts/windows-resource-apk/split/*.log
             artifacts/windows-resource-apk/split/set/*.apk
@@ -930,6 +936,13 @@ jobs:
       - name: Pick a Windows file with the Open dialog from a run-app app (file pick gate)
         if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe
         run: python scripts/file-pick-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-file-pick-results
+      # microG gate (art/framework/MICROG-HOST.md): off, the product's default,
+      # an app finds no Google services; on, Google's own client library in
+      # the app accepts microG and a microG service answers, and every
+      # attestation service is refused. Runs even if an earlier gate failed.
+      - name: Run an app without and with microG (microG gate, off by default, no attestation)
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe
+        run: python scripts/microg-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-microg-results
       # System apps gate (art/framework/SYSTEM-APPS.md, M4 groundwork): a
       # privileged system app installed from a pinned folder, its permissions
       # decided by the original SystemConfig and DefaultPermissionGrantPolicy,
@@ -990,6 +1003,7 @@ jobs:
             artifacts/windows-media-player-results
             artifacts/windows-split-apk-results
             artifacts/windows-file-pick-results
+            artifacts/windows-microg-results
             artifacts/windows-system-apps-results
             artifacts/windows-fidelity-results
             artifacts/windows-window-mode-results

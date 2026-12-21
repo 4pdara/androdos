@@ -37,6 +37,28 @@ string Fixture(string root, params string[] names)
 }
 var temporary = Path.Combine(Path.GetTempPath(), "AndroDos-tests-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(temporary);
+Test("microG: off by default, pinned files only, passed to an engine that knows its rules", async () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "microg"));
+    var micro = new MicroG(paths);
+    Assert(!new Settings().MicroG && !micro.Installed);
+    // The manifest the engine pins, as scripts/microg-windows-tests.py and the engine build it from the same files.
+    Assert(MicroG.Manifest.Split('\n') is ["androdos-system-apps 1", var store, var core, ""] && store.EndsWith("4219114 priv-app/FakeStore/FakeStore.apk") && core.StartsWith("file 9538d04e") && core.EndsWith("108649515 priv-app/GmsCore/GmsCore.apk"));
+    var body = UpdateTestFile();
+    MicroG.Package[] small = [new("com.google.android.gms", "GmsCore", 7, body.Length, Convert.ToHexStringLower(SHA256.HashData(body)))];
+    Task<ApkIdentity> Signed(string file, CancellationToken token) => Task.FromResult(new ApkIdentity("com.google.android.gms", 7, "1", MicroG.Signer, 2, "", 19, 29));
+    var asked = new List<string>();
+    // The first source fails, the second serves the file.
+    await micro.InstallAsync(null, (url, _) => { asked.Add(url); return asked.Count == 1 ? throw new HttpRequestException("down") : Task.FromResult<Stream>(new MemoryStream(body)); }, Signed, small);
+    Assert(asked.Count == 2 && asked[0].StartsWith("https://microg.org/") && asked[1].StartsWith("https://github.com/microg/GmsCore/releases/download/"));
+    Assert(File.ReadAllBytes(Path.Combine(micro.Folder, "priv-app/GmsCore/GmsCore.apk")).SequenceEqual(body) && !micro.Installed, "not the real files, so not installed");
+    micro.Remove();
+    Assert(!Directory.Exists(micro.Root));
+    var changed = (byte[])body.Clone(); changed[1] ^= 1;
+    try { await micro.InstallAsync(null, (_, _) => Task.FromResult<Stream>(new MemoryStream(changed)), Signed, small); Assert(false, "changed file accepted"); } catch (IOException) { }
+    await Reject(() => micro.InstallAsync(null, (_, _) => Task.FromResult<Stream>(new MemoryStream(body)), (f, t) => Task.FromResult(Signed(f, t).Result with { Signers = new string('b', 64) }), small));
+    Assert(!Directory.Exists(micro.Root) && Directory.GetFileSystemEntries(paths.Staging).Length == 0, "nothing is kept after a refusal");
+});
 // In-app updates (Updates.cs). The envelope was made by scripts/owner/publish-update.py (OpenSSL) with a key made
 // for this test and thrown away; its file is 100,000 bytes, (i * 7 + 3) mod 256.
 const string UpdateTestKey = "0VOgMVuTHzz9dxmNs/9Rv+nqsJ2tBvmp2JvZ7yS54UI=";
@@ -184,6 +206,24 @@ Test("signature from another key is rejected", () =>
     // The certificate of one key with the signature and public key of another.
     var forged = rsa with { Private = other.Private };
     return Reject(() => { ApkVerifier.Verify(Write(TestApk.Sign(Unsigned(), forged))); return Task.CompletedTask; });
+});
+Test("a v3.1 signer rotated from API 33 is the app's signer, and every block must verify", async () =>
+{
+    var signed = TestApk.Sign(Unsigned(), rsa, v2: false, rotated: ec);
+    Assert(ApkVerifier.Verify(Write(signed)) is { Scheme: 3 } identity && identity.Signers == ec.CertificateSha256, "the rotated signer");
+    Assert(ApkVerifier.Verify(Write(TestApk.Sign(Unsigned(), rsa, rotated: ec))).Signers == ec.CertificateSha256, "with a v2 block of the older signer");
+    // The older block: changed content is refused, and so is a file whose older signer does not verify.
+    var changed = (byte[])signed.Clone(); changed[60] ^= 1;
+    await Reject(() => { ApkVerifier.Verify(Write(changed)); return Task.CompletedTask; });
+    await Reject(() => { ApkVerifier.Verify(Write(TestApk.Sign(Unsigned(), rsa with { Certificate = ec.Certificate }, v2: false, rotated: ec))); return Task.CompletedTask; });
+    await Reject(() => { ApkVerifier.Verify(Write(TestApk.Sign(Unsigned(), rsa, v2: false, v3: false, rotated: ec))); return Task.CompletedTask; });
+    // A v2 block of a signer that is not the older one.
+    await Reject(() => { ApkVerifier.Verify(Write(TestApk.Sign(Unsigned(), TestApk.Rsa("Other"), v3Key: rsa, rotated: ec))); return Task.CompletedTask; });
+    // The v3.1 block removed (its id changed): the older signer does not apply to this platform.
+    var stripped = (byte[])signed.Clone();
+    var at = stripped.AsSpan().IndexOf(new byte[] { 0x61, 0xad, 0x93, 0x1b });
+    stripped[at] ^= 1;
+    await Reject(() => { ApkVerifier.Verify(Write(stripped)); return Task.CompletedTask; });
 });
 Test("invalid package name in the manifest is rejected", () => Reject(() => { ApkVerifier.Verify(Write(TestApk.Sign(Unsigned("../outside"), rsa))); return Task.CompletedTask; }));
 Test("ZIP duplicate names are rejected", () => Reject(() => { ApkFiles.InspectArchive(Fixture(temporary, "AndroidManifest.xml", "AndroidManifest.xml")); return Task.CompletedTask; }));

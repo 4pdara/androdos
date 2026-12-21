@@ -165,6 +165,7 @@ public partial class MainWindow : Window
         SettingsPage.ThemeChanged += OnUserThemeSelected;
         SettingsPage.GraphicsChanged += OnGraphicsPreferenceChanged;
         SettingsPage.AutoUpdatesChanged += OnAutoUpdatesChanged;
+        SettingsPage.MicroGChanged += async enabled => await SetMicroGAsync(enabled);
         SettingsPage.UpdateCheckRequested += async () => await CheckForUpdatesAsync(asked: true);
         SettingsPage.UpdateInstallRequested += async () => await InstallUpdateAsync();
         SettingsPage.CompatibilityListChanged += OnCompatibilityListChanged;
@@ -234,6 +235,9 @@ public partial class MainWindow : Window
         SysEngineValue.Text = configured ? "מוגדר" : "לא הוגדר";
         SysGraphicsValue.Text = prefs.Graphics == GraphicsPreference.SoftwareCpu ? "ציור תוכנה" : "GPU אוטומטי";
         SysUpdatesValue.Text = prefs.AutoUpdatesEnabled ? "אוטומטיים" : "ידניים";
+        var microG = library.Settings.MicroG && library.MicroG.Installed;
+        SysGoogleValue.Text = microG ? "microG פעיל" : "לא כלולים";
+        GoogleNoticeText.Text = microG ? "microG במקום שירותי גוגל" : "ללא שירותי גוגל";
 
         // Refresh Details page if currently displaying an app
         if (DetailsPage.Visibility == Visibility.Visible && DetailsPage.CurrentApp is ManagedApp shown)
@@ -795,6 +799,11 @@ public partial class MainWindow : Window
             await Task.Delay(150);
             Capture(smokeOutput + ".settings-compat.png");
 
+            SettingsPage.BringMicroGIntoView();
+            await Task.Delay(150);
+            Capture(smokeOutput + ".settings-microg.png");
+            var microGSwitchOff = SettingsPage.MicroGSwitchRendered && !SettingsPage.MicroGSwitchOn && !library.MicroG.Installed;
+
             // The update card and the sidebar's button, with a made-up offer (nothing is requested).
             ShowUpdateOffer(new UpdateOffer("9.9.9-beta.1", "2026-12-22", "דוגמה לבדיקת התצוגה:\n• שיפור ראשון\n• תיקון שני",
                 "AndroDos-Setup-9.9.9-beta.1-x64.exe", 193_000_000, new string('0', 64)));
@@ -802,9 +811,11 @@ public partial class MainWindow : Window
             await Task.Delay(150);
             Capture(smokeOutput + ".settings-update.png");
             var updateOfferRendered = SettingsPage.UpdateOfferRendered && SidebarUpdateButton.IsVisible;
+            var buttonContrast = ButtonTextContrast();
             App.Theme.SetMode(AndroDos.Desktop.Models.ThemeMode.Dark);
             await Task.Delay(150);
             Capture(smokeOutput + ".settings-update.dark.png");
+            buttonContrast = Math.Min(buttonContrast, ButtonTextContrast());
             App.Theme.SetMode(AndroDos.Desktop.Models.ThemeMode.Light);
             ShowUpdateOffer(null);
 
@@ -905,6 +916,8 @@ public partial class MainWindow : Window
                 MarkButtonsRendered = markButtons,
                 CompatListSwitchRendered = compatSwitchRendered,
                 UpdateOfferRendered = updateOfferRendered,
+                MicroGOffByDefault = microGSwitchOff,
+                LowestButtonTextContrast = Math.Round(buttonContrast, 2),
                 Version = VersionText.Text,
                 MarkedAppCount = library.Apps.Count(x => x.Mark is not null),
                 MarkedCard = markedCard,
@@ -916,6 +929,35 @@ public partial class MainWindow : Window
             File.WriteAllText(smokeOutput + ".error.txt", e.ToString());
             Application.Current.Shutdown(1);
         }
+    }
+
+    /// <summary>The lowest WCAG contrast ratio of text against its button's own background, over the visible,
+    /// enabled buttons of this window that have an opaque background.</summary>
+    private double ButtonTextContrast()
+    {
+        UpdateLayout();
+        static double Luminance(Color c)
+        {
+            static double Part(byte v) { var s = v / 255.0; return s <= 0.04045 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4); }
+            return 0.2126 * Part(c.R) + 0.7152 * Part(c.G) + 0.0722 * Part(c.B);
+        }
+        static IEnumerable<T> Within<T>(DependencyObject parent) where T : DependencyObject
+        {
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+            {
+                var child = VisualTreeHelper.GetChild(parent, i);
+                if (child is T match) yield return match;
+                foreach (var inner in Within<T>(child)) yield return inner;
+            }
+        }
+        var lowest = 21.0;
+        foreach (var button in Within<System.Windows.Controls.Button>(this).Where(x => x.IsVisible && x.IsEnabled && x.Background is SolidColorBrush { Color.A: 255 }))
+            foreach (var text in Within<System.Windows.Controls.TextBlock>(button).Where(x => x.IsVisible && x.Foreground is SolidColorBrush))
+            {
+                double a = Luminance(((SolidColorBrush)text.Foreground).Color), b = Luminance(((SolidColorBrush)button.Background).Color);
+                lowest = Math.Min(lowest, (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05));
+            }
+        return lowest;
     }
 
     /// <summary>One element of this window (an app card), cropped from the window's own rendering so

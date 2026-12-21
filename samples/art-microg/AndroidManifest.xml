@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The microG fixture (art/framework/MICROG-HOST.md): an ordinary app that
+     asks Google's own client library whether Google Play services are there,
+     calls one of their services, and asks for attestation. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.androdos.microgfixture">
+  <uses-permission android:name="com.google.android.gms.permission.AD_ID" />
+  <application android:label="AndroDos microG fixture" android:hasCode="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <meta-data android:name="com.google.android.gms.version" android:value="12451000" />
+    <activity android:name="com.androdos.microgfixture.MicroGActivity" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

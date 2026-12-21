@@ -8,7 +8,8 @@ namespace AndroDos.Core;
 // again. AndroDos is the project's own independent engine (run-app).
 public enum EngineKind { AndroDos = 2 }
 /// <param name="EngineBundle">Folder of the AndroDos engine bundle (see <see cref="AndroDos.Core.EngineBundle"/>).</param>
-public sealed record Settings(string EngineBundle = "", bool Dark = true);
+/// <param name="MicroG">The user turned microG on (<see cref="Core.MicroG"/>); off by default.</param>
+public sealed record Settings(string EngineBundle = "", bool Dark = true, bool MicroG = false);
 /// <param name="Internet">The manifest requests android.permission.INTERNET; only then is the app run with network access.</param>
 public sealed record ApkIdentity(string Package, long VersionCode, string VersionName,
     string Signers, int Scheme, string Abis, int MinSdk, int TargetSdk, bool Internet = false);
