@@ -17,9 +17,14 @@ Goal of the owner: beta 5 ready to publish; the owner publishes.
    --tag v0.2.0-beta.5` in an up-to-date main on that PC.
 3. **microG** (art/framework/MICROG-HOST.md): off by default, downloaded from
    microG on the user's click, attestation services removed by the engine.
-   Its gate (scripts/microg-windows-tests.py) runs in art-dex-windows.
+   Its gate (scripts/microg-windows-tests.py) runs in art-dex-windows. Run
+   50901872777, both hosts: microG 0.3.19 installed, Google's client library
+   answers SUCCESS, the advertising-ID service answers over Binder, all four
+   attestation services refused; the gate itself was red only for reading
+   the report wrongly (fixed in e75ce19, required by run 50911238620).
 4. **Store** (docs/STORE.md): F-Droid only. Desktop run 50902630057: an app
-   from the real F-Droid installed on both hosts.
+   from the real F-Droid installed on both hosts; 50904895176: the same
+   through the installed manager's window, with the real icons.
 5. **Stability** (docs/STABILITY.md): thresholds fixed before measuring;
    installer-windows.yml, input stability_minutes (120 before a release).
 6. **Beta 5**: version stated once in Directory.Build.props, checked by
@@ -32,6 +37,23 @@ was refused); button text contrast. The engine gate without app_probe had an
 8-minute limit that cancelled runs 50885476938 and 50896597831 (now 60).
 Not in beta 5: saving to the user's Windows folders (asked by the owner,
 after the file pick gate passes), ARM translation.
+
+**File pick on Windows** (run 50901872777, both hosts): the app got exactly
+the bytes of the file chosen in Windows' Open dialog, its Hebrew name and
+size, could not write to the copy, and Cancel gives RESULT_CANCELED. Red only
+because the test did not expect the engine's own result.txt (fixed e75ce19).
+
+**Names and icons** (Core ApkPresentation, IconDrawing; Desktop
+ApkIconLoader): the library shows the app's own label (Hebrew when it has
+one) and icon from resources.arsc, splits included; adaptive and vector icons
+are drawn; library entries still named after their installation file are
+renamed once at start (LibraryService.NameAppsAsync), a chosen name stays.
+WebP pictures need Windows' WebP codec (Windows 11 has it, Server does not).
+
+**Beta 5 order**: full gate on this branch (50911238620, all probes with
+app_probe, no app_matrix) -> the owner allows the merge to main ->
+installer-windows.yml on main with that gate and stability_minutes=120 ->
+pins in windows.yml -> windows.yml on main -> pins in release-alpha.yml.
 
 ## 21 December 2026 (night): Windows' Open dialog for apps; AntiSplit-M
 
