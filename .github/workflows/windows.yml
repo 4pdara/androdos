@@ -11,25 +11,29 @@ env:
   DOTNET_NOLOGO: '1'
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
   PYTHONUTF8: '1'
-  # The engine installer bundled into the single Setup: the full gate on main
-  # (art-dex-windows.yml), installer job green on windows-2022 and
-  # windows-2025. A new engine is a deliberate change of these pins.
-  ENGINE_RUN: '50685401668'
-  ENGINE_COMMIT: c98a242dc83e88abb579ad53f5ad676ced7f5a79
-  ENGINE_SETUP: AndroDos-Engine-Setup-0.2.0.2-x64.exe
-  ENGINE_VERSION: 0.2.0.2
-  ENGINE_SETUP_SHA256: a40a9f0d7bf1c4b35bffc972e94cce23e1daf33897e8c1f0045f62ad01bbf222
+  # The engine installer bundled into the single Setup: built and tested by
+  # installer-windows.yml on main (ENGINE_RUN, green on windows-2022 and
+  # windows-2025) from the owner bundle of the full gate GATE_RUN
+  # (art-dex-windows.yml, green on both hosts), whose commit is in main's
+  # history. A new engine is a deliberate change of these pins.
+  ENGINE_RUN: '50828338918'
+  ENGINE_COMMIT: 6702cd5bafa289f6e2e04606da7d337a4aec1086
+  GATE_RUN: '50809071173'
+  GATE_COMMIT: 0fbfad5d630490c533ad771920e431b2263686a8
+  ENGINE_SETUP: AndroDos-Engine-Setup-0.2.0.3-x64.exe
+  ENGINE_VERSION: 0.2.0.3
+  ENGINE_SETUP_SHA256: d207ec9e589bd00306e5c240605568636b5af8a87a7bcb9ce1dc23118c8e346d
   # The gate's signed resource fixture (tests only, never shipped).
-  FIXTURE_SHA256: 364e081b1da98e9458dbc97c01328298bc5131e8647430a92b7f2f95d102d53b
-  # The gate's split APK fixture (samples/art-split, in the same run's
+  FIXTURE_SHA256: 1e9499e0e5ecb62d7b6f4c6abe3d1e55bdacfd98c9429eac955a2b7cc8ea33b3
+  # The gate's split APK fixture (samples/art-split, in GATE_RUN's
   # androdos-owner-test-bundle; tests only, never shipped): zipped into an
   # .apks bundle by the Single Setup test (docs/BUNDLES.md).
-  SPLIT_BASE_SHA256: 00be16df9848fc2e6e3719dba74ea62b8af9975db7adf8517493377459e6699a
-  SPLIT_IW_SHA256: 0fd9863e6b0fadfcef8473e8e832b332a87d76ab6b620250284292c69fba9068
-  SPLIT_MDPI_SHA256: 468df869302de4529f2c539de74d28cfa4a1d264aa2f6632df29220d6f26766d
-  SPLIT_X86_64_SHA256: 657c10c6985efd5716a5b5be73aa955c0448db3d26c8bf6520d4120225842180
-  SPLIT_FEATURE_SHA256: 930623dab0a5bd7579b2528c497193a371e100e8292ba3a9d8cb433a2414fb7f
-  VERSION_NAME: 0.2.0-beta.3
+  SPLIT_BASE_SHA256: f206eb86ecc31fd3409971675ede25f03a72ff6cb2cf7aca3823bd8a0b75fed5
+  SPLIT_IW_SHA256: f94458213fb98d3e430d335d748585c0e0ce5bd3ebadbe6a4f06f326b11916c4
+  SPLIT_MDPI_SHA256: 245392ede0c4aa7474e8aa3208651533b259632a83a528067f3ae61454afde84
+  SPLIT_X86_64_SHA256: 6883d9c509e10e6d9becec98fd0999ca783253a30c5bc821abd40d98712fcb2c
+  SPLIT_FEATURE_SHA256: 0d463ad1061bbddafb32a782026d2a4772caac2b412ad6f1cbf46475e08c4c76
+  VERSION_NAME: 0.2.0-beta.4
 jobs:
   windows:
     name: Windows ${{ matrix.os }}
@@ -64,7 +68,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $run = gh api "repos/${{ github.repository }}/actions/runs/$env:ENGINE_RUN" | ConvertFrom-Json
-          if ($run.path -ne '.github/workflows/art-dex-windows.yml' -or $run.head_sha -ne $env:ENGINE_COMMIT -or $run.head_branch -ne 'main' -or $run.conclusion -ne 'success') { throw "Engine run $env:ENGINE_RUN is not the pinned successful gate on main" }
+          if ($run.path -ne '.github/workflows/installer-windows.yml' -or $run.head_sha -ne $env:ENGINE_COMMIT -or $run.head_branch -ne 'main' -or $run.conclusion -ne 'success') { throw "Engine run $env:ENGINE_RUN is not the pinned successful installer run on main" }
+          $gate = gh api "repos/${{ github.repository }}/actions/runs/$env:GATE_RUN" | ConvertFrom-Json
+          if ($gate.path -ne '.github/workflows/art-dex-windows.yml' -or $gate.head_sha -ne $env:GATE_COMMIT -or $gate.conclusion -ne 'success') { throw "Gate run $env:GATE_RUN is not the pinned successful gate" }
+          $cmp = gh api "repos/${{ github.repository }}/compare/$env:GATE_COMMIT...$env:ENGINE_COMMIT" | ConvertFrom-Json
+          if ($cmp.status -ne 'ahead' -and $cmp.status -ne 'identical') { throw "The gate commit is not in the installer run's history ($($cmp.status))" }
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         if: matrix.os == 'windows-2022'
         with:
@@ -99,7 +107,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: success() && matrix.os == 'windows-2022'
         with:
-          name: AndroDos-0.2.0-beta.3-windows-x64
+          name: AndroDos-0.2.0-beta.4-windows-x64
           path: |
             artifacts/AndroDos-*.zip
             artifacts/AndroDos-Setup-*.exe
@@ -130,7 +138,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: AndroDos-0.2.0-beta.3-windows-x64
+          name: AndroDos-0.2.0-beta.4-windows-x64
           path: artifacts/release
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
@@ -146,7 +154,7 @@ jobs:
         with:
           name: androdos-owner-test-bundle
           path: artifacts/owner
-          run-id: ${{ env.ENGINE_RUN }}
+          run-id: ${{ env.GATE_RUN }}
           github-token: ${{ github.token }}
       - name: Install everything with one Setup, run the fixture and an .apks bundle from the manager, uninstall
         shell: pwsh
