@@ -128,8 +128,9 @@ public partial class ReportProblemDialog : Window
                 includeLogs);
 
             lastSavedPath = saved;
+            if (viaSendButton) OpenGitHubIssue(selectedApp, saved);
             SavedResultText.Text = viaSendButton
-                ? $"שליחה אוטומטית עדיין לא מחוברת בגרסת הבטא — שום מידע לא הועלה לרשת. הדוח נשמר מקומית ב־{Path.GetFileName(saved)} ואפשר לעבור עליו ולשלוח אותו ידנית למפתחים."
+                ? $"הדוח נשמר ב־{Path.GetFileName(saved)}. בדפדפן נפתח טופס דיווח בגיטהאב של AndroDos: גררו אליו את הקובץ ושלחו. הדף ציבורי, ושום דבר לא נשלח בלי שתלחצו שם על שליחה."
                 : $"דוח התקלה נשמר בהצלחה בקובץ {Path.GetFileName(saved)} ללא שליחה לרשת.";
             SavedResultBanner.Visibility = Visibility.Visible;
             CloseButton.Content = "סגור";
@@ -142,6 +143,32 @@ public partial class ReportProblemDialog : Window
                 "אירעה שגיאה בעת יצירת קובץ ה־ZIP.",
                 error.Message);
         }
+    }
+
+    /// <summary>Beta reporting: opens a prefilled issue on the project's GitHub in the browser and shows
+    /// the saved ZIP in Explorer. Nothing is uploaded by the app: the user reviews the page, attaches the
+    /// file and submits it there (the issue is public). The body holds only what the user saw in the
+    /// preview: the app's name, package and version, the Windows version and the redacted note.</summary>
+    private void OpenGitHubIssue(ManagedApp app, string savedZip)
+    {
+        var note = Redactor.ForCurrentUser(library.Paths).Apply(NoteBox.Text ?? string.Empty).Trim();
+        if (note.Length > 1500) note = note[..1500] + "…";
+        var title = $"[בטא] בעיה ב־{app.DisplayName} ({app.Identity.Package})";
+        var body = string.Join("\n", new[]
+        {
+            "**אפליקציה:** " + app.DisplayName,
+            "**חבילה:** `" + app.Identity.Package + "` גרסה " + app.Identity.VersionName,
+            "**Windows:** " + Environment.OSVersion.VersionString,
+            "",
+            "**מה קרה:**",
+            note.Length > 0 ? note : "(לא נכתב)",
+            "",
+            "צרפו כאן את הקובץ " + Path.GetFileName(savedZip) + " (גררו אותו לתיבה). הדף ציבורי: אל תכתבו בו פרטים אישיים.",
+        });
+        var url = "https://github.com/4pdara/androdos/issues/new?labels=beta-report&title=" +
+                  Uri.EscapeDataString(title) + "&body=" + Uri.EscapeDataString(body);
+        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
+        try { Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { "/select,", savedZip } }); } catch { }
     }
 
     private void AppSelectorCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)

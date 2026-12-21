@@ -319,8 +319,8 @@
                   Style="{StaticResource PrimaryButtonStyle}"
                   Margin="0,0,8,4"
                   Click="SendReport_Click"
-                  ToolTip="בגרסה זו השליחה האוטומטית עדיין לא מחוברת — הפעולה שומרת את הקובץ מקומית בלבד"
-                  AutomationProperties.Name="שלח דוח תקלה — שומר לקובץ מקומי כי השליחה עדיין לא מחוברת" />
+                  ToolTip="שומר את הדוח לקובץ ופותח טופס דיווח ציבורי בגיטהאב של AndroDos, שאליו מצרפים את הקובץ"
+                  AutomationProperties.Name="שלח דוח תקלה: שומר לקובץ ופותח טופס דיווח בגיטהאב" />
           <Button x:Name="SaveZipButton"
                   Style="{StaticResource SecondaryButtonStyle}"
                   Margin="0,0,0,4"
