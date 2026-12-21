@@ -113,6 +113,8 @@ jobs:
         run: python3 scripts/webview-fixture-apk.py --output artifacts/windows-resource-apk/webview
       - name: Build and officially sign the MediaPlayer fixture APK (media milestone 3)
         run: python3 scripts/media-player-fixture-apk.py --output artifacts/windows-resource-apk/player --video-fixtures artifacts/media-video
+      - name: Build and officially sign the file pick fixture (an app that asks for a document with ACTION_OPEN_DOCUMENT)
+        run: python3 scripts/picker-fixture.py --output artifacts/windows-resource-apk/picker
       - name: Build and officially sign the split APK fixture (base.apk with density, language, x86_64 ABI and feature splits; refused sets)
         run: python3 scripts/split-apk-fixture.py --output artifacts/windows-resource-apk/split
       - name: Build and officially sign the system apps fixture (M4 groundwork - a privileged system app in a pinned /system folder, and a client app)
@@ -131,6 +133,9 @@ jobs:
             artifacts/windows-resource-apk/player/report.json
             artifacts/windows-resource-apk/player/*.log
             artifacts/windows-resource-apk/player/media-player-fixture.apk
+            artifacts/windows-resource-apk/picker/report.json
+            artifacts/windows-resource-apk/picker/*.log
+            artifacts/windows-resource-apk/picker/*.apk
             artifacts/windows-resource-apk/split/report.json
             artifacts/windows-resource-apk/split/*.log
             artifacts/windows-resource-apk/split/set/*.apk
@@ -912,6 +917,14 @@ jobs:
       - name: Run the split APK fixture with run-app inside AppContainer (split APK gate)
         if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe
         run: python scripts/split-apk-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-split-apk-results
+      # File pick gate (ACTIVITY-HOST.md "Files of the Windows user"): the file
+      # pick fixture asks for a document; Windows' own Open dialog, shown by
+      # run-app outside the AppContainer, is driven from outside: a file with
+      # a Hebrew name is opened (the app must read its exact bytes from a
+      # read-only copy), then Cancel. Runs even if an earlier gate failed.
+      - name: Pick a Windows file with the Open dialog from a run-app app (file pick gate)
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe
+        run: python scripts/file-pick-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-file-pick-results
       # System apps gate (art/framework/SYSTEM-APPS.md, M4 groundwork): a
       # privileged system app installed from a pinned folder, its permissions
       # decided by the original SystemConfig and DefaultPermissionGrantPolicy,
@@ -962,6 +975,7 @@ jobs:
             artifacts/windows-webview-results
             artifacts/windows-media-player-results
             artifacts/windows-split-apk-results
+            artifacts/windows-file-pick-results
             artifacts/windows-system-apps-results
             artifacts/windows-fidelity-results
             artifacts/windows-webview-bridge/report.json

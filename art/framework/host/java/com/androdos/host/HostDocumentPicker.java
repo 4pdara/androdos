@@ -39,8 +39,14 @@ import java.util.Locale;
  * is a shared-storage document, and returns a document URI with read, write
  * and persistable grants ({@link HostUriGrants}). Creating goes through the
  * provider ({@code DocumentsContract.createDocument}), so an existing name
- * gets a unique one, as on Android. Picking files of the Windows user (a
- * brokered Windows file dialog outside the AppContainer) is a later step.
+ * gets a unique one, as on Android.
+ *
+ * <p>Opening ({@code OPEN_DOCUMENT}, {@code GET_CONTENT}) starts with Windows'
+ * own Open dialog, which the engine shows outside the AppContainer
+ * ({@link HostWindowsFiles}): the chosen file arrives as a read-only copy and
+ * is returned as a document of {@link HostDocumentsProvider}. When the user
+ * cancels it, the picker over the app's shared storage stays, with a button
+ * that opens the dialog again; with nothing there, the picker closes.
  */
 public final class HostDocumentPicker extends Activity {
     private boolean create;
@@ -52,6 +58,9 @@ public final class HostDocumentPicker extends Activity {
     private HostDocumentsProvider documents;
     /** One result per picker: Enter's key events and the Done action must not save twice. */
     private boolean delivered;
+    /** Windows' Open dialog is open (one at a time). */
+    private boolean windowsOpen;
+    private Button computer;
 
     /** Whether the host answers this intent (only when the app has no activity for it). */
     static boolean handles(Intent intent) {
@@ -93,6 +102,9 @@ public final class HostDocumentPicker extends Activity {
             case "cancel": return hebrew ? "ביטול" : french ? "Annuler" : "Cancel";
             case "storage": return hebrew ? "אחסון פנימי" : french ? "Mémoire interne" : "Internal storage";
             case "up": return hebrew ? "↑ תיקייה למעלה" : french ? "↑ Dossier parent" : "↑ Up";
+            case "computer": return hebrew ? "קובץ מהמחשב…" : french ? "Fichier de l’ordinateur…" : "File on this computer…";
+            case "waiting": return hebrew ? "בוחרים קובץ בחלון של Windows…"
+                    : french ? "Choisissez un fichier dans la fenêtre de Windows…" : "Choose a file in the Windows window…";
             default: return key;
         }
     }
@@ -161,6 +173,16 @@ public final class HostDocumentPicker extends Activity {
             }
         });
         buttons.addView(cancel);
+        if (!create && HostWindowsFiles.available()) {
+            computer = new Button(this);
+            computer.setText(text("computer"));
+            computer.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    openWindows(false);
+                }
+            });
+            buttons.addView(computer);
+        }
         if (create) {
             Button save = new Button(this);
             save.setText(text("save"));
@@ -173,6 +195,59 @@ public final class HostDocumentPicker extends Activity {
         }
         layout.addView(buttons);
         setContentView(layout);
+        show();
+        // Opening starts where the user's files are: Windows' own dialog.
+        if (computer != null && state == null) {
+            openWindows(true);
+        }
+    }
+
+    /**
+     * Windows' Open dialog, off the main thread (it waits for the user). The
+     * chosen file is returned at once; when the user cancels the first time
+     * and the app's shared storage has nothing to pick, the picker closes.
+     */
+    private void openWindows(final boolean first) {
+        if (windowsOpen || delivered) {
+            return;
+        }
+        windowsOpen = true;
+        computer.setEnabled(false);
+        path.setText(text("waiting"));
+        HostLog.record("picker.windows");
+        Thread thread = new Thread(new Runnable() {
+            @Override public void run() {
+                final File chosen = HostWindowsFiles.open();
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        windowsChosen(chosen, first);
+                    }
+                });
+            }
+        }, "AndroDos Windows files");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    private void windowsChosen(File chosen, boolean first) {
+        windowsOpen = false;
+        if (isFinishing() || isDestroyed() || delivered) {
+            return;
+        }
+        computer.setEnabled(true);
+        if (chosen != null) {
+            try {
+                deliver(documents.windowsDocument(chosen), false);
+                return;
+            } catch (Exception e) {
+                HostLog.record("picker.windows " + e);
+            }
+        }
+        if (first && entries.isEmpty()) {
+            setResult(RESULT_CANCELED);
+            finish();
+            return;
+        }
         show();
     }
 
@@ -256,7 +331,7 @@ public final class HostDocumentPicker extends Activity {
         } else {
             try {
                 deliver(DocumentsContract.buildDocumentUri(HostDocumentsProvider.AUTHORITY,
-                        HostDocumentsProvider.ROOT_ID + ":" + documents.getDocIdForFileForPicker(entry)));
+                        HostDocumentsProvider.ROOT_ID + ":" + documents.getDocIdForFileForPicker(entry)), true);
             } catch (Exception e) {
                 HostLog.record("picker.open " + entry + " " + e);
             }
@@ -280,20 +355,21 @@ public final class HostDocumentPicker extends Activity {
                     HostDocumentsProvider.ROOT_ID + ":" + documents.getDocIdForFileForPicker(directory));
             Uri created = DocumentsContract.createDocument(getContentResolver(), parent, type, fileName);
             if (created != null) {
-                deliver(created);
+                deliver(created, true);
             }
         } catch (Exception e) {
             HostLog.record("picker.create " + fileName + " " + e);
         }
     }
 
-    private void deliver(Uri uri) {
+    /** writable: false for a copy of a Windows file (the app may only read it). */
+    private void deliver(Uri uri, boolean writable) {
         if (delivered) {
             return;
         }
         delivered = true;
         int flags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-                | (Intent.ACTION_GET_CONTENT.equals(getIntent().getAction()) ? 0 : Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                | (!writable || Intent.ACTION_GET_CONTENT.equals(getIntent().getAction()) ? 0 : Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         HostUriGrants.grant(uri, flags);
         HostLog.record("picker.result " + uri);
         setResult(RESULT_OK, new Intent().setData(uri).addFlags(flags));

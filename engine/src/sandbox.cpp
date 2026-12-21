@@ -25,6 +25,7 @@
 #include <tuple>
 #include <vector>
 #include "webview_job.h"
+#include "file_pick.h"
 
 namespace fs = std::filesystem;
 namespace androdos {
@@ -763,6 +764,13 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     // verified WebView2 runtime may join its job (art/framework/WEBVIEW-HOST.md).
     std::unique_ptr<WebViewJob> webview;
     if (app) { last_webview = "null"; webview = std::make_unique<WebViewJob>(job.get(), limits, profile ? sid_text(profile->sid) : std::wstring()); }
+    // run-app: Windows' Open dialog for the app, shown by the engine as the
+    // user (file_pick.cpp); own.parent_path() is the app's first\ folder.
+    std::unique_ptr<FilePickBroker> picker;
+    if (app && profile) {
+        try { picker = std::make_unique<FilePickBroker>(own.parent_path(), user_sid(), sid_text(profile->sid)); }
+        catch (const std::exception& error) { std::cerr << "ANDRODOS_FILE_PICK unavailable reason=\"" << error.what() << "\"\n"; }
+    }
     SIZE_T size = 0;
     InitializeProcThreadAttributeList(nullptr, profile ? 2 : 1, 0, &size);
     std::vector<uint8_t> storage(size);
@@ -773,6 +781,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     if (java) { inherited.push_back(error_write.get()); inherited.push_back(output_write.get()); }
     else if (!profile) inherited.push_back(unlisted);
     if (webview) { inherited.push_back(webview->request_for_child()); inherited.push_back(webview->granted_for_child()); }
+    if (picker) { inherited.push_back(picker->request_for_child()); inherited.push_back(picker->done_for_child()); }
     require(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited.data(), inherited.size() * sizeof(HANDLE), nullptr, nullptr) != FALSE, "Set explicit handle list");
     SECURITY_CAPABILITIES capabilities{};
     BYTE internet_sid[SECURITY_MAX_SID_SIZE]{};SID_AND_ATTRIBUTES internet_capability{};
@@ -793,7 +802,9 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         {L"--unlisted-handle", std::to_wstring(reinterpret_cast<uintptr_t>(unlisted))}};
     for (const auto& [key, value] : values) command += L" " + key + L" " + quote(value);
     if (java) command += L" --report-handle " + std::to_wstring(reinterpret_cast<uintptr_t>(write.get()));
-    auto env = environment(own.parent_path(), profile == nullptr, java, resources, app, webview ? webview->environment() : std::vector<std::wstring>{});
+    std::vector<std::wstring> extra = webview ? webview->environment() : std::vector<std::wstring>{};
+    if (picker) { const auto entries = picker->environment(); extra.insert(extra.end(), entries.begin(), entries.end()); }
+    auto env = environment(own.parent_path(), profile == nullptr, java, resources, app, extra);
     STARTUPINFOEXW startup{}; startup.StartupInfo.cb = sizeof(startup);
     startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
     startup.StartupInfo.hStdInput = input.get(); startup.StartupInfo.hStdOutput = java ? output_write.get() : write.get(); startup.StartupInfo.hStdError = java ? error_write.get() : write.get();
@@ -810,6 +821,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     try {
         require(AssignProcessToJobObject(job.get(), process.get()) != FALSE, "Assign child job");
         if (webview) webview->start(info.dwProcessId);
+        if (picker) picker->start();
         if (process_sid(process.get()) != expected) throw std::runtime_error("Parent token inspection rejected child identity");
         drain = std::make_unique<ReportDrain<>>(read.get());
         if (app) stream = std::make_unique<StreamDrain>(error_read.get());
@@ -820,6 +832,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         if (wait != WAIT_OBJECT_0) throw std::runtime_error("Native engine child timed out");
         // WebView2 processes the app left end with it, before its streams are drained.
         if (webview) { webview->finish(); last_webview = webview->report_json(); }
+        if (picker) picker->finish();
         DWORD exit_code = 0; require(GetExitCodeProcess(process.get(), &exit_code) != FALSE, "Read child exit");
         {
             last_usage = {};

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The file pick fixture (art/framework/ACTIVITY-HOST.md "Files of the
+     Windows user"): one activity that asks for a document with
+     ACTION_OPEN_DOCUMENT and reports what it got. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.androdos.pickerfixture">
+  <application android:label="AndroDos file pick fixture" android:hasCode="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <activity android:name="com.androdos.pickerfixture.PickerActivity" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

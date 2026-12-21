@@ -23,10 +23,16 @@ import java.io.IOException;
  * is the original framework {@link FileSystemProvider}. A document ID never
  * resolves outside the root: canonical paths are checked, unlike the device
  * provider, whose root is a mount point of its own.
+ *
+ * <p>Files the user chose in Windows' Open dialog ({@link HostWindowsFiles})
+ * are read-only copies under {@code /data/picked}; they are documents
+ * {@code windows:<n>/<name>} of the same provider (not a browsable root).
  */
 public final class HostDocumentsProvider extends FileSystemProvider {
     static final String AUTHORITY = "com.android.externalstorage.documents";
     static final String ROOT_ID = "primary";
+    /** Document IDs of files picked in Windows' Open dialog. */
+    static final String WINDOWS_ID = "windows";
     private static final String[] ROOT_PROJECTION = {
             Root.COLUMN_ROOT_ID, Root.COLUMN_FLAGS, Root.COLUMN_ICON, Root.COLUMN_TITLE,
             Root.COLUMN_DOCUMENT_ID, Root.COLUMN_AVAILABLE_BYTES,
@@ -92,16 +98,21 @@ public final class HostDocumentsProvider extends FileSystemProvider {
             return null;
         }
         int split = docId == null ? -1 : docId.indexOf(':', 1);
-        if (split < 0 || !ROOT_ID.equals(docId.substring(0, split))) {
+        String prefix = split < 0 ? null : docId.substring(0, split);
+        boolean windows = WINDOWS_ID.equals(prefix);
+        if (!ROOT_ID.equals(prefix) && !windows) {
             throw new FileNotFoundException("No root for " + docId);
         }
+        File base = windows ? HostWindowsFiles.PICKED : root();
         File target;
+        String canonicalBase;
         try {
-            target = new File(root(), docId.substring(split + 1)).getCanonicalFile();
+            target = new File(base, docId.substring(split + 1)).getCanonicalFile();
+            canonicalBase = windows ? base.getCanonicalPath() : canonicalRoot();
         } catch (IOException e) {
             throw new FileNotFoundException("Failed to canonicalize " + docId);
         }
-        if (!under(target.getPath(), canonicalRoot())) {
+        if (!under(target.getPath(), canonicalBase) || (windows && target.getPath().equals(canonicalBase))) {
             throw new FileNotFoundException("Outside shared storage: " + docId);
         }
         if (!target.exists()) {
@@ -113,6 +124,11 @@ public final class HostDocumentsProvider extends FileSystemProvider {
     @Override
     protected String getDocIdForFile(File file) throws FileNotFoundException {
         String path = file.getAbsolutePath();
+        for (String base : new String[] {picked(), HostWindowsFiles.PICKED.getAbsolutePath()}) {
+            if (base != null && under(path, base) && !path.equals(base)) {
+                return WINDOWS_ID + ":" + path.substring(base.length() + 1).replace(File.separatorChar, '/');
+            }
+        }
         for (String base : new String[] {canonicalRoot(), root().getAbsolutePath()}) {
             if (path.equals(base)) {
                 return ROOT_ID + ":";
@@ -122,6 +138,23 @@ public final class HostDocumentsProvider extends FileSystemProvider {
             }
         }
         throw new FileNotFoundException("Failed to find root that contains " + path);
+    }
+
+    private static String picked() {
+        try {
+            return HostWindowsFiles.PICKED.getCanonicalPath();
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    /** The document URI of a file picked in Windows' Open dialog. */
+    Uri windowsDocument(File file) throws FileNotFoundException {
+        String docId = getDocIdForFile(file);
+        if (!docId.startsWith(WINDOWS_ID + ":")) {
+            throw new FileNotFoundException("Not a picked file: " + file);
+        }
+        return DocumentsContract.buildDocumentUri(AUTHORITY, docId);
     }
 
     /** The path of a shared-storage file relative to the root ("" for the root). */

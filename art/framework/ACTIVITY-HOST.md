@@ -401,8 +401,7 @@ those runs this section read "implemented, not yet qualified on Windows".
   English or French. `HostUriGrants` grants the picked documents and serves
   `uri_grants`; persisted grants survive restarts. `media` answers scans with
   no index. Run 47734697229 (KeePassDroid creates its database file).
-  Picking the Windows user's own files (a brokered Windows dialog outside the
-  AppContainer) is a later step.
+  Picking the Windows user's own files: see "Files of the Windows user" below.
 - **Alarms, pending intents, broadcasts.** `HostAlarmManager` (`alarm`)
   delivers exactly on the main thread through the listener or the pending
   intent; `HostBroadcasts` keeps pending intents with Android's key and flags
@@ -420,3 +419,51 @@ those runs this section read "implemented, not yet qualified on Windows".
   same when non-daemon threads are still running after the app closed
   (`threads_left` in the proof). The fixture's runs require none left and
   the VM destroyed.
+
+## Files of the Windows user (21 December 2026)
+
+An app that asks for a document (`ACTION_OPEN_DOCUMENT`, `ACTION_GET_CONTENT`)
+and has no picker of its own gets Windows' own Open dialog, so the user can
+choose any of their files, as on a PC (the owner's BookLibrary "בחירת קובץ
+ספר" showed only the app's empty shared storage before).
+
+- **Engine, outside the AppContainer** (`engine/src/file_pick.cpp`, C++ by the
+  owner's decision of 21 December 2026: it reads no data from the app). Before
+  the app starts, run-app makes `first\picked` (whatever was there is removed
+  without following links), checks it is a plain folder, gives it a protected
+  ACL (the user and SYSTEM: full; the app's SID: read and traverse, inherited)
+  and holds it open without `FILE_SHARE_DELETE` for the whole run, so the app,
+  which can write everywhere else under `first\`, can neither replace it nor
+  write in it. The app inherits two events: the request (`EVENT_MODIFY_STATE`
+  only) and the answer (`SYNCHRONIZE` only), named in
+  `ANDRODOS_FILE_PICK=<request>,<done>,<engine pid>`. On a request a thread of
+  the engine (COM STA, per-monitor DPI aware) shows `IFileOpenDialog` (file
+  system files that exist; not added to Recent), copies the chosen file to
+  `first\picked\<n>\<name>` and writes `first\picked\result.txt`
+  (`androdos-file-pick 1`, `sequence`, `status=picked|cancelled|failed`,
+  `file`, `size`), then signals the answer. The log line
+  `ANDRODOS_FILE_PICK sequence=<n> status=<status> size=<bytes>` never names
+  the file. When the app ends with the dialog open, the engine closes it.
+  Copies stay until the app's next run, which removes them.
+- **App, inside the AppContainer.** `HostWindowsFiles` (natives in
+  `art/windows/java/framework_file_pick.cpp`: `available()`, `pick()` signals
+  and waits; `AllowSetForegroundWindow` lets the dialog come in front of the
+  app's window) reads the answer from `/data/picked/result.txt` (a newer
+  sequence only, the file inside `/data/picked`). `HostDocumentPicker` opens
+  the dialog at once for opening (off the main thread); the chosen copy is
+  returned as `content://com.android.externalstorage.documents/document/windows:<n>/<name>`
+  of `HostDocumentsProvider` with read and persistable grants (no write: the
+  app may only read the copy). When the user cancels, the shared-storage
+  picker stays, with "קובץ מהמחשב…" to open the dialog again; with nothing
+  there it closes with `RESULT_CANCELED`. Saving (`ACTION_CREATE_DOCUMENT`)
+  to the user's folders is not done yet: it still saves to the app's shared
+  storage.
+- **Test** (`scripts/file-pick-windows-tests.py`, art-dex-windows "file pick
+  gate"; fixture `samples/art-picker`, built by `scripts/picker-fixture.py`):
+  the dialog is a `#32770` window of the run-app process; a file with a Hebrew
+  name and random bytes is opened through it, and the app must read the same
+  name, size and SHA-256 through the ContentResolver, be refused writing, and
+  persist the grant; the engine's copy and log are checked and the user's file
+  must be unchanged. A second run presses Cancel and the app must get
+  `RESULT_CANCELED`.
+
