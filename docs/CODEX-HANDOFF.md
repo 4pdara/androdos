@@ -74,6 +74,23 @@
   branch; it holds x86_64 code, so it gets past the preflight, but whether it
   runs is not known.
 
+## 21 December 2026: beta 4 ready (engine fidelity merged)
+
+- Engine fidelity merged (fast forward to 90874b2; gate 50809071173 at
+  0fbfad5, green on both hosts, includes round 10): window title and launcher
+  icon from the app, a taskbar AppUserModelID per app, density from the
+  monitor's DPI (160 x DPI/96, WM_DPICHANGED as a configuration change),
+  locales from the Windows UI languages (Hebrew gives RTL), a Noto Sans CJK
+  subset for fullwidth forms (OFL; the lawyer should see the modified
+  subset). Open: pinning/relaunch properties, two monitors with different
+  DPI untested.
+- Engine Setup 0.2.0.3 (installer-windows.yml run 50832987373 on main, from
+  the gate's bundle; both hosts green) now carries the AndroDos icon; the
+  manager Setup says 0.2.0-beta.4. windows.yml checks the installer run on
+  main, the gate run, and that the gate's commit is in main's history.
+- Beta 4 pinned in release-alpha.yml from desktop run 50835140781 (setup
+  93af3444…, zip 4a563c01…, engine 59ec3ec9…); waiting for the owner.
+
 ## 21 December 2026: M3 round 10 merged (48 of 50)
 
 - Merged ccr-c55602af-jrd5ji-apps10 (gate 50787223105 at c90178f, green on
