@@ -10,9 +10,12 @@
   icons extracted from the built files were looked at (the logo). AGENTS.md
   now asks for an identity check (icons, names, versions, publisher, notes)
   before every release; the same rule went into the owner's other
-  repositories' AGENTS.md (not androdos-ver.wsl2, not androdos-reports).
+  repositories' AGENTS.md (not androdos-ver.wsl2; removed again at the owner's
+  request from androdos-reports and the Otzar, Kotar and Psik downloaders).
 - Desktop run 50776054965 at 36ea55f on main green on both hosts; pinned in
-  release-alpha.yml (setup 1025f5cc…, zip 341e1ef3…); waiting for the owner.
+  release-alpha.yml (setup 1025f5cc…, zip 341e1ef3…); published by the
+  owner's run 50777113512 as https://github.com/4pdara/androdos/releases/tag/v0.2.0-beta.3
+  (tag on ee6c857); downloaded assets match the pins.
 
 ## 21 December 2026: one Setup for manager and engine (0.2.0-beta.2)
 
