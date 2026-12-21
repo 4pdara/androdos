@@ -81,6 +81,28 @@
     <Setter Property="TextWrapping" Value="Wrap" />
   </Style>
 
+  <!-- Tooltips follow the theme (Windows' own white bubble hid the light text of the dark theme). -->
+  <Style TargetType="ToolTip">
+    <Setter Property="OverridesDefaultStyle" Value="True" />
+    <Setter Property="HasDropShadow" Value="True" />
+    <Setter Property="Background" Value="{DynamicResource BgSurfaceBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderControlBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="FontFamily" Value="{StaticResource UiFontFamily}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="MaxWidth" Value="420" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ToolTip">
+          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="10,6" SnapsToDevicePixels="True">
+            <ContentPresenter />
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <Style x:Key="TitlePageTextStyle" TargetType="TextBlock">
     <Setter Property="FontFamily" Value="{StaticResource DisplayFontFamily}" />
     <Setter Property="FontSize" Value="{StaticResource FontSizePageTitle}" />

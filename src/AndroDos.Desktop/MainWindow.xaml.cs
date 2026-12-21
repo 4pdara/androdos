@@ -832,7 +832,9 @@ public partial class MainWindow : Window
             await Task.Delay(150);
             Capture(smokeOutput + ".store.dark.png");
             storeContrast = Math.Min(storeContrast, ButtonTextContrast());
+            var tipContrast = await ToolTipContrastAsync(smokeOutput + ".tooltip.dark.png");
             App.Theme.SetMode(AndroDos.Desktop.Models.ThemeMode.Light);
+            tipContrast = Math.Min(tipContrast, await ToolTipContrastAsync(smokeOutput + ".tooltip.light.png"));
             ShowSettingsPage();
 
             // The update card and the sidebar's button, with a made-up offer (nothing is requested).
@@ -949,6 +951,7 @@ public partial class MainWindow : Window
                 UpdateOfferRendered = updateOfferRendered,
                 MicroGOffByDefault = microGSwitchOff,
                 LowestButtonTextContrast = Math.Round(Math.Min(buttonContrast, storeContrast), 2),
+                LowestToolTipContrast = Math.Round(tipContrast, 2),
                 StoreWelcomeRendered = storeWelcome,
                 StoreCards = storeCards,
                 Version = VersionText.Text,
@@ -964,32 +967,52 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>The lowest WCAG contrast ratio of text against its button's own background, over the visible,
-    /// enabled buttons of this window that have an opaque background.</summary>
-    private double ButtonTextContrast()
+    private async Task<double> ToolTipContrastAsync(string path)
     {
-        UpdateLayout();
+        var tip = new System.Windows.Controls.ToolTip { Content = "org.videolan.vlc", PlacementTarget = this, IsOpen = true };
+        await Task.Delay(250);
+        double lowest = 0;
+        foreach (var text in Within<System.Windows.Controls.TextBlock>(tip))
+            if (text.Foreground is SolidColorBrush front && tip.Background is SolidColorBrush { Color.A: 255 } back) lowest = Contrast(front.Color, back.Color);
+        var bitmap = new RenderTargetBitmap(Math.Max(1, (int)Math.Ceiling(tip.ActualWidth)), Math.Max(1, (int)Math.Ceiling(tip.ActualHeight)), 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(tip);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using (var file = File.Create(path)) encoder.Save(file);
+        tip.IsOpen = false;
+        return lowest;
+    }
+
+    private static double Contrast(Color first, Color second)
+    {
         static double Luminance(Color c)
         {
             static double Part(byte v) { var s = v / 255.0; return s <= 0.04045 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4); }
             return 0.2126 * Part(c.R) + 0.7152 * Part(c.G) + 0.0722 * Part(c.B);
         }
-        static IEnumerable<T> Within<T>(DependencyObject parent) where T : DependencyObject
+        double a = Luminance(first), b = Luminance(second);
+        return (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
+    }
+
+    private static IEnumerable<T> Within<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
         {
-            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
-            {
-                var child = VisualTreeHelper.GetChild(parent, i);
-                if (child is T match) yield return match;
-                foreach (var inner in Within<T>(child)) yield return inner;
-            }
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T match) yield return match;
+            foreach (var inner in Within<T>(child)) yield return inner;
         }
+    }
+
+    /// <summary>The lowest WCAG contrast ratio of text against its button's own background, over the visible,
+    /// enabled buttons of this window that have an opaque background.</summary>
+    private double ButtonTextContrast()
+    {
+        UpdateLayout();
         var lowest = 21.0;
         foreach (var button in Within<System.Windows.Controls.Button>(this).Where(x => x.IsVisible && x.IsEnabled && x.Background is SolidColorBrush { Color.A: 255 }))
             foreach (var text in Within<System.Windows.Controls.TextBlock>(button).Where(x => x.IsVisible && x.Foreground is SolidColorBrush))
-            {
-                double a = Luminance(((SolidColorBrush)text.Foreground).Color), b = Luminance(((SolidColorBrush)button.Background).Color);
-                lowest = Math.Min(lowest, (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05));
-            }
+                lowest = Math.Min(lowest, Contrast(((SolidColorBrush)text.Foreground).Color, ((SolidColorBrush)button.Background).Color));
         return lowest;
     }
 

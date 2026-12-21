@@ -67,6 +67,7 @@ def screenshot_ui(name):
     assert metadata.get("MicroGOffByDefault") is True and not (root / "microg").exists(), metadata
     # WCAG 1.4.3 (IS 5568, level AA): text on every button, in light and dark.
     assert 4.5 <= metadata["LowestButtonTextContrast"] < 21.1, metadata["LowestButtonTextContrast"]
+    assert metadata["LowestToolTipContrast"] >= 4.5, metadata["LowestToolTipContrast"]
     for shot in (".settings-update.png", ".settings-update.dark.png"):
         assert Path(str(path) + shot).stat().st_size > 10_000, shot
     return metadata
