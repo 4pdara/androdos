@@ -36,6 +36,17 @@ bool parse(const wchar_t* text, unsigned long long (&values)[3]) {
     return *at == L'\0';
 }
 
+// AllowSetForegroundWindow from user32.dll (this unit is built with NOUSER),
+// loaded from System32 on first use, like the keystore's crypt32.dll.
+void allow_foreground(DWORD process) {
+    using Allow = BOOL(WINAPI*)(DWORD);
+    static const Allow allow = [] {
+        HMODULE module = LoadLibraryExW(L"user32.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        return module ? reinterpret_cast<Allow>(reinterpret_cast<void*>(GetProcAddress(module, "AllowSetForegroundWindow"))) : nullptr;
+    }();
+    if (allow) allow(process);
+}
+
 const Channel& channel() {
     static const Channel value = [] {
         Channel c{};
@@ -63,7 +74,7 @@ jint files_pick(JNIEnv*, jclass) {
     const Channel& c = channel();
     if (!c.request) return 0;
     // The app's window is in front; let the engine's dialog come in front of it.
-    if (c.engine) AllowSetForegroundWindow(c.engine);
+    if (c.engine) allow_foreground(c.engine);
     if (!SetEvent(c.request)) return -1;
     return WaitForSingleObject(c.done, INFINITE) == WAIT_OBJECT_0 ? 1 : -1;
 }
