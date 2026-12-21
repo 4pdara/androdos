@@ -374,7 +374,7 @@
             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
               <TextBlock Text="עדכונים אוטומטיים" FontWeight="SemiBold" />
               <TextBlock x:Name="UpdatesCaptionText"
-                         Text="גרסה נוכחית: 0.1.0 (בטא) • שרת העדכונים אינו מחובר בגרסת פיתוח זו."
+                         Text="גרסה נוכחית: 0.2.0 (בטא) • שרת העדכונים אינו מחובר בגרסת פיתוח זו."
                          Style="{StaticResource CaptionTextStyle}"
                          Margin="0,2,0,0" />
             </StackPanel>

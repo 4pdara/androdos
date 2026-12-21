@@ -41,7 +41,7 @@ public partial class MainWindow : Window
         App.Theme.ThemeChanged += OnThemeChanged;
 
         var version = Assembly.GetExecutingAssembly().GetName().Version;
-        var versionLabel = version is not null ? $"{version.Major}.{version.Minor}.{version.Build}" : "0.1.0";
+        var versionLabel = version is not null ? $"{version.Major}.{version.Minor}.{version.Build}" : "0.2.0";
         VersionText.Text = $"גרסה {versionLabel} • Windows x64";
 
         library.Status += value => Dispatcher.InvokeAsync(() => StatusText.Text = value);

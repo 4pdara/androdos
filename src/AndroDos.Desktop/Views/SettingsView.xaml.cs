@@ -193,7 +193,7 @@ public partial class SettingsView : UserControl
 
     private void CheckUpdates_Click(object sender, RoutedEventArgs e)
     {
-        UpdatesCaptionText.Text = "גרסה נוכחית: 0.1.0 (בטא) • בדיקת עדכונים מקוונת עדיין לא מחוברת — לא נשלחה בקשה לרשת.";
+        UpdatesCaptionText.Text = "גרסה נוכחית: 0.2.0 (בטא) • בדיקת עדכונים מקוונת עדיין לא מחוברת — לא נשלחה בקשה לרשת.";
         StatusMessage?.Invoke("בדיקת עדכונים מקוונת עדיין לא מחוברת בגרסת הבטא.");
     }
 

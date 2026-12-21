@@ -1,52 +1,95 @@
-name: Legacy alpha publication (manual)
+name: Publish the beta pre-release (manual)
+# The owner starts this from the Actions tab. It publishes only files that
+# came out of the pinned, successful runs on main and match the pinned SHA-256
+# digests below; it builds nothing. A deliberate change of the published files
+# updates the pins in the same commit.
 on:
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: androdos-alpha-publication
+  group: androdos-pre-release-publication
   cancel-in-progress: false
 jobs:
   publish:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: write
+      actions: read
     env:
       GH_TOKEN: ${{ github.token }}
       REPOSITORY: 4pdara/androdos
-      BUILD_RUN: '46615618724'
-      BUILD_COMMIT: a8f6adf1cfccc6735da460b927d9cb3ed5da2e1e
-      TAG: v0.1.0-alpha.1
+      TAG: v0.2.0-beta.1
+      TITLE: AndroDos 0.2.0 beta 1 (גרסת בדיקה)
+      NOTES: docs/RELEASE-NOTES-0.2.md
+      # Desktop manager: "Desktop manager on Windows (manual)", windows.yml.
+      DESKTOP_RUN: 'PIN_DESKTOP_RUN'
+      DESKTOP_COMMIT: PIN_DESKTOP_COMMIT
+      DESKTOP_ARTIFACT: AndroDos-0.2.0-beta.1-windows-x64
+      DESKTOP_SETUP: AndroDos-Setup-0.2.0-beta.1-x64.exe
+      DESKTOP_SETUP_SHA256: PIN_DESKTOP_SETUP_SHA256
+      DESKTOP_ZIP: AndroDos-0.2.0-beta.1-win-x64.zip
+      DESKTOP_ZIP_SHA256: PIN_DESKTOP_ZIP_SHA256
+      # Engine: the full gate art-dex-windows.yml, installer job.
+      ENGINE_RUN: '50685401668'
+      ENGINE_COMMIT: c98a242dc83e88abb579ad53f5ad676ced7f5a79
+      ENGINE_ARTIFACT: androdos-engine-installer
+      ENGINE_SETUP: AndroDos-Engine-Setup-0.2.0.2-x64.exe
+      ENGINE_SETUP_SHA256: a40a9f0d7bf1c4b35bffc972e94cce23e1daf33897e8c1f0045f62ad01bbf222
     steps:
-      - name: Require the tested source revision and successful Windows jobs
+      - name: Require successful runs of the expected workflows on main
         shell: bash
         run: |
-          gh api "repos/$REPOSITORY/actions/runs/$BUILD_RUN" > run.json
+          gh api "repos/$REPOSITORY/actions/runs/$DESKTOP_RUN" > desktop-run.json
+          gh api "repos/$REPOSITORY/actions/runs/$ENGINE_RUN" > engine-run.json
           python3 - <<'PY'
           import json, os
-          run = json.load(open('run.json'))
-          assert run['head_sha'] == os.environ['BUILD_COMMIT']
-          assert run['status'] == 'completed' and run['conclusion'] == 'success'
-          assert run['event'] == 'push' and run['head_branch'] == 'main'
+          for name, path, commit in (
+              ('desktop', '.github/workflows/windows.yml', os.environ['DESKTOP_COMMIT']),
+              ('engine', '.github/workflows/art-dex-windows.yml', os.environ['ENGINE_COMMIT']),
+          ):
+              run = json.load(open(f'{name}-run.json'))
+              assert run['path'] == path, (name, run['path'])
+              assert run['head_sha'] == commit, (name, run['head_sha'])
+              assert run['head_branch'] == 'main', (name, run['head_branch'])
+              assert run['status'] == 'completed' and run['conclusion'] == 'success', (name, run['conclusion'])
           PY
-      - name: Download the already tested Windows package
-        run: gh run download "$BUILD_RUN" --repo "$REPOSITORY" --name AndroDos-0.1.0-alpha.1-windows-x64 --dir dist
-      - name: Verify package checksums before publication
+      - name: Download the tested files
+        shell: bash
+        run: |
+          gh run download "$DESKTOP_RUN" --repo "$REPOSITORY" --name "$DESKTOP_ARTIFACT" --dir desktop
+          gh run download "$ENGINE_RUN" --repo "$REPOSITORY" --name "$ENGINE_ARTIFACT" --dir engine
+      - name: Verify pinned digests and that no Android package is published
+        shell: bash
         run: |
           python3 - <<'PY'
-          import hashlib, pathlib
-          root = pathlib.Path('dist')
-          expected = {'AndroDos-Setup-0.1.0-alpha.1-x64.exe', 'AndroDos-0.1.0-alpha.1-win-x64.zip'}
-          checked = set()
-          for line in (root/'SHA256SUMS.txt').read_text(encoding='utf-8-sig').splitlines():
-              digest, name = line.split()
-              assert name in expected and name not in checked
-              assert hashlib.sha256((root/name).read_bytes()).hexdigest() == digest
-              checked.add(name)
-          assert checked == expected
+          import hashlib, json, os, pathlib
+          env = os.environ
+          files = {
+              pathlib.Path('desktop') / env['DESKTOP_SETUP']: env['DESKTOP_SETUP_SHA256'],
+              pathlib.Path('desktop') / env['DESKTOP_ZIP']: env['DESKTOP_ZIP_SHA256'],
+              pathlib.Path('engine') / env['ENGINE_SETUP']: env['ENGINE_SETUP_SHA256'],
+          }
+          out = pathlib.Path('dist'); out.mkdir()
+          lines = []
+          for path, digest in files.items():
+              h = hashlib.sha256(path.read_bytes()).hexdigest()
+              assert h == digest, (str(path), h)
+              (out / path.name).write_bytes(path.read_bytes())
+              lines.append(f'{h}  {path.name}')
+          manifest = pathlib.Path('engine') / env['ENGINE_SETUP'].replace('.exe', '.install-manifest.json')
+          entries = json.loads(manifest.read_text(encoding='utf-8-sig'))['files']
+          bad = [e['file'] for e in entries if e['file'].lower().endswith(('.apk', '.apks', '.xapk'))]
+          assert not bad, bad
+          report = json.loads((pathlib.Path('engine') / 'build-report.json').read_text(encoding='utf-8-sig'))
+          assert report.get('passed') is True and report.get('private_key_deleted') is True
+          (out / 'SHA256SUMS.txt').write_text('\n'.join(lines) + '\n', encoding='utf-8')
+          print('\n'.join(lines))
           PY
-      - name: Publish alpha with the exact tested source tag
+      - name: Publish the pre-release
+        shell: bash
         run: |
-          gh api "repos/$REPOSITORY/contents/docs/RELEASE-NOTES-0.1.md" --jq .content | base64 --decode > notes.md
-          gh release create "$TAG" dist/AndroDos-Setup-0.1.0-alpha.1-x64.exe dist/AndroDos-0.1.0-alpha.1-win-x64.zip dist/SHA256SUMS.txt --repo "$REPOSITORY" --target "$BUILD_COMMIT" --prerelease --title 'AndroDos 0.1.0 — First alpha' --notes-file notes.md
+          gh api "repos/$REPOSITORY/contents/$NOTES?ref=$GITHUB_SHA" --jq .content | base64 --decode > notes.md
+          gh release create "$TAG" dist/"$ENGINE_SETUP" dist/"$DESKTOP_SETUP" dist/"$DESKTOP_ZIP" dist/SHA256SUMS.txt \
+            --repo "$REPOSITORY" --target "$DESKTOP_COMMIT" --prerelease --title "$TITLE" --notes-file notes.md

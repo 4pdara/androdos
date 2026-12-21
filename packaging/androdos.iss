@@ -1,4 +1,4 @@
-#define AppVersion "0.1.0"
+#define AppVersion "0.2.0"
 [Setup]
 AppId={{9C916701-CC7B-42B4-A0DD-045035A52153}
 AppName=AndroDos
@@ -11,7 +11,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\artifacts
-OutputBaseFilename=AndroDos-Setup-0.1.0-alpha.1-x64
+OutputBaseFilename=AndroDos-Setup-0.2.0-beta.1-x64
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
