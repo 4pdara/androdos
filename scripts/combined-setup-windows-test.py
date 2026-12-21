@@ -166,7 +166,7 @@ def main():
         bundled = json.loads(imported.stdout); bundled_id = bundled['Id']
         expected_splits = ['config.iw', 'config.mdpi', 'config.x86_64', 'feature']
         require(sorted(bundled['SplitNames'] or []) == expected_splits and len(bundled['Splits']) == 4
-                and bundled['Identity']['Package'] == 'com.androdos.splitfixture' and bundled['DisplayName'] == 'Split fixture',
+                and bundled['Identity']['Package'] == 'com.androdos.splitfixture' and bundled['DisplayName'] == 'AndroDos split fixture',
                 'Bundle import record: %r' % bundled)
         stored = {sha(split_dir / name) for name in parts}
         require({bundled['Sha256'], *bundled['Splits']} == stored, 'The stored parts are not the fixture APKs')
