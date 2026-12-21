@@ -37,6 +37,11 @@ jobs:
       ENGINE_ARTIFACT: androdos-engine-installer
       ENGINE_SETUP: AndroDos-Engine-Setup-0.2.0.2-x64.exe
       ENGINE_SETUP_SHA256: a40a9f0d7bf1c4b35bffc972e94cce23e1daf33897e8c1f0045f62ad01bbf222
+      # The tag goes on the commit this workflow runs from ($GITHUB_SHA, the
+      # tip of main). The Actions token may not create a tag that would add or
+      # change workflow files (HTTP 403, run 50761545576), so that commit's own
+      # diff must not touch .github/ and its tree is main's; the step below
+      # checks that the product sources are the tested commit's.
     steps:
       - name: Require successful runs of the expected workflows on main
         shell: bash
@@ -54,6 +59,23 @@ jobs:
               assert run['head_sha'] == commit, (name, run['head_sha'])
               assert run['head_branch'] == 'main', (name, run['head_branch'])
               assert run['status'] == 'completed' and run['conclusion'] == 'success', (name, run['conclusion'])
+          PY
+      - name: Require that the tag commit carries the tested sources
+        shell: bash
+        run: |
+          gh api "repos/$REPOSITORY/compare/$DESKTOP_COMMIT...$GITHUB_SHA" > compare.json
+          gh api "repos/$REPOSITORY/commits/$GITHUB_SHA" > tip.json
+          python3 - <<'PY'
+          import json, os
+          c = json.load(open('compare.json'))
+          assert c['status'] in ('ahead', 'identical'), c['status']
+          assert c['merge_base_commit']['sha'] == os.environ['DESKTOP_COMMIT']
+          names = [f['filename'] for f in c.get('files', [])]
+          allowed = lambda n: n.startswith('docs/') or n == '.github/workflows/release-alpha.yml'
+          assert all(allowed(n) for n in names), names
+          own = [f['filename'] for f in json.load(open('tip.json'))['files']]
+          assert not any(n.startswith('.github/') for n in own), ('the tag commit itself changes', own)
+          print(names)
           PY
       - name: Download the tested files
         shell: bash
@@ -92,4 +114,4 @@ jobs:
         run: |
           gh api "repos/$REPOSITORY/contents/$NOTES?ref=$GITHUB_SHA" --jq .content | base64 --decode > notes.md
           gh release create "$TAG" dist/"$ENGINE_SETUP" dist/"$DESKTOP_SETUP" dist/"$DESKTOP_ZIP" dist/SHA256SUMS.txt \
-            --repo "$REPOSITORY" --target "$DESKTOP_COMMIT" --prerelease --title "$TITLE" --notes-file notes.md
+            --repo "$REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "$TITLE" --notes-file notes.md
