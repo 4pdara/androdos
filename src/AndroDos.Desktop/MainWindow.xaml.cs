@@ -448,7 +448,7 @@ public partial class MainWindow : Window
         App.Theme.SetMode(mode);
 
         // Keep Core's Settings.Dark aligned for backwards compatibility with older configs.
-        var darkFlag = mode == ThemeMode.Dark || (mode == ThemeMode.System && ThemeManager.IsWindowsDarkMode());
+        var darkFlag = mode == AndroDos.Desktop.Models.ThemeMode.Dark || (mode == AndroDos.Desktop.Models.ThemeMode.System && ThemeManager.IsWindowsDarkMode());
         if (library.Settings.Dark != darkFlag)
         {
             library.SaveSettings(library.Settings with { Dark = darkFlag });
@@ -458,8 +458,8 @@ public partial class MainWindow : Window
             ? "ניגודיות גבוהה של Windows פעילה."
             : mode switch
             {
-                ThemeMode.Dark => "ערכת הנושא הוחלפה לכהה.",
-                ThemeMode.Light => "ערכת הנושא הוחלפה לבהירה.",
+                AndroDos.Desktop.Models.ThemeMode.Dark => "ערכת הנושא הוחלפה לכהה.",
+                AndroDos.Desktop.Models.ThemeMode.Light => "ערכת הנושא הוחלפה לבהירה.",
                 _ => "ערכת הנושא עוקבת אחר Windows."
             };
     }
@@ -629,7 +629,7 @@ public partial class MainWindow : Window
             await Task.Delay(150);
             Capture(smokeOutput + ".settings.png");
 
-            App.Theme.SetMode(ThemeMode.Light);
+            App.Theme.SetMode(AndroDos.Desktop.Models.ThemeMode.Light);
             ShowAppsPage();
             await Task.Delay(150);
             Capture(smokeOutput + ".light.png");
