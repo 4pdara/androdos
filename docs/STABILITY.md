@@ -19,12 +19,19 @@ Text Editor, Markor and Fossify Clock.
 | Handles over time | after the warm-up, the trend over two hours adds at most 10% (or 50 handles) |
 | Saved data | text saved before closing is there after reopening, after a restart and after an upgrade: required already by the engine gate (Markor's restart runs), the owner's reboot test and the installer's upgrade test |
 
+Length of the measurement (owner's decision, 22 December 2026): 40 minutes on
+the release's own engine for a beta; the full two hours stay required before
+wide distribution. Reason: the 40-minute trial below showed no growth, hang or
+crash, and what a beta lacks is a measurement of its own engine, not a longer
+one. The thresholds themselves are unchanged; what appears only after more
+than 40 minutes of continuous work is not covered by a beta's measurement.
+
 Not measured here: a hardware GPU (hosted runners have none), sleep and
 resume, several apps at once, two monitors.
 
 ## Results
 
-The two-hour measurement of the release engine: not run yet.
+Beta 5's engine (40 minutes): not run yet. Two hours: not run yet.
 
 Trial, 22 December 2026 (Israel time), run 50907532487: 40 minutes instead of
 two hours, on the engine of gate 50864380003 (before beta 5's changes). All
