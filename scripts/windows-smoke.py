@@ -17,6 +17,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import struct
 import subprocess
 import urllib.request
 import zipfile
@@ -73,9 +74,16 @@ def require_marked_ui(name, metadata, app):
     assert payload["engineVersion"] == "bundle", payload
     text = card["WorksDialogPayload"]
     assert app["Id"] not in text and app["Sha256"] not in text and str(root) not in text, "an identifier is in the works report"
-    for suffix in (".card.light.png", ".card.dark.png", ".details.png", ".works-dialog.light.png", ".works-dialog.dark.png"):
+    # Whole windows are large PNGs; a card crop is small (about 240 x 170 pixels, 8-10 KB).
+    for suffix, min_width, min_height, min_bytes in ((".card.light.png", 200, 120, 3_000), (".card.dark.png", 200, 120, 3_000),
+                                                    (".details.png", 800, 600, 10_000), (".works-dialog.light.png", 480, 450, 10_000),
+                                                    (".works-dialog.dark.png", 480, 450, 10_000)):
         shot = out / (name + ".png" + suffix)
-        assert shot.exists() and shot.stat().st_size > 10_000, (shot, shot.exists() and shot.stat().st_size)
+        assert shot.exists(), shot
+        data = shot.read_bytes()
+        assert data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR", shot
+        width, height = struct.unpack(">II", data[16:24])
+        assert width >= min_width and height >= min_height and len(data) > min_bytes, (shot, width, height, len(data))
     return card
 
 
