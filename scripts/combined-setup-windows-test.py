@@ -7,7 +7,8 @@
    engine by itself (settings.json EngineBundle is the engine folder).
 3. The manager's own commands (AndroDos.Cli over the same profile) import the
    signed fixture APK and launch it: run-app through the installed engine,
-   inside the app's AppContainer, with the host file refused. The test closes
+   inside the app's AppContainer, with the host file refused and the network
+   capability granted exactly when the manifest requests INTERNET. The test closes
    the app window; run-app's proof decides.
 4. Uninstalling AndroDos removes the manager and the engine program files and
    keeps the app data.
@@ -116,7 +117,8 @@ def main():
 
         imported = cli('import', a.fixture)
         require(imported.returncode == 0, 'import failed: %s' % imported.stderr[-2000:])
-        app_id = json.loads(imported.stdout)['Id']
+        app = json.loads(imported.stdout); app_id = app['Id']
+        wants_internet = bool(app['Identity']['Internet'])
         state = {}
         closer = threading.Thread(target=close_after_shown, args=(state,), daemon=True); closer.start()
         launched = cli('launch', app_id, timeout=900)
@@ -127,9 +129,9 @@ def main():
         require(logs, 'No engine log for the launch')
         proof = json.loads(logs[-1].read_text(encoding='utf-8-sig'))
         summary = {k: proof.get(k) for k in ('passed', 'product_run', 'app_ran_and_closed', 'appcontainer', 'host_read', 'internet_capability', 'profile_created')}
-        summary.update(exit=launched.returncode, window_seconds=state.get('window_seconds'), close_sent=state.get('close_sent', False))
+        summary.update(manifest_requests_internet=wants_internet, exit=launched.returncode, window_seconds=state.get('window_seconds'), close_sent=state.get('close_sent', False))
         require(launched.returncode == 0 and state.get('close_sent') and proof.get('passed') is True and proof.get('product_run') is True
-                and proof.get('appcontainer') == 1 and proof.get('host_read') == -5 and proof.get('internet_capability') is False,
+                and proof.get('appcontainer') == 1 and proof.get('host_read') == -5 and proof.get('internet_capability') is wants_internet,
                 'The fixture did not run through the installed engine: %r' % summary)
         report['steps'].append({'step': 'fixture launched by the manager through the installed engine', **summary})
 
