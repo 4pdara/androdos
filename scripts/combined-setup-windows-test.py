@@ -3,6 +3,9 @@
 1. Setup /VERYSILENT installs the manager per user and runs the bundled,
    pinned engine installer: both uninstall entries, the engine's files equal
    its install manifest.
+   The product's identity (name, version, publisher, rights, icon) is the
+   same in Setup's and the manager's Properties, the uninstall entries and
+   the Start menu.
 2. The installed manager, started with an empty profile, finds the installed
    engine by itself (settings.json EngineBundle is the engine folder).
 3. The manager's own commands (AndroDos.Cli over the same profile) import the
@@ -23,6 +26,25 @@ Writes OUTPUT/combined-setup.json with passed.
 import argparse, ctypes, ctypes.wintypes as wt, hashlib, json, os, re, subprocess, sys, threading, time, winreg, zipfile
 from pathlib import Path
 
+NAME, PUBLISHER, RIGHTS = 'AndroDos', 'AndroDos', 'כל הזכויות שמורות'
+# What Windows shows of the product (AGENTS.md, "זהות המוצר"): each file's
+# Properties and 32 px icon, and the Start menu's shortcuts.
+IDENTITY = r'''
+param([string]$Files, [string]$Menu, [string]$Out)
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Drawing
+$rows = foreach ($f in $Files.Split('|')) {
+  $v = (Get-Item -LiteralPath $f).VersionInfo
+  $png = Join-Path $Out ('icon-' + [IO.Path]::GetFileName($f) + '.png')
+  [Drawing.Icon]::ExtractAssociatedIcon($f).ToBitmap().Save($png)
+  [ordered]@{ file = [IO.Path]::GetFileName($f); name = "$($v.ProductName)".Trim(); version = "$($v.ProductVersion)".Trim(); file_version = "$($v.FileVersion)".Trim()
+     company = "$($v.CompanyName)".Trim(); copyright = "$($v.LegalCopyright)".Trim(); icon = (Get-FileHash -LiteralPath $png -Algorithm SHA256).Hash }
+}
+$shell = New-Object -ComObject WScript.Shell
+$links = foreach ($l in Get-ChildItem -LiteralPath $Menu -Filter *.lnk -Recurse) { $s = $shell.CreateShortcut($l.FullName); [ordered]@{ name = $l.BaseName; target = $s.TargetPath; icon = $s.IconLocation } }
+ConvertTo-Json -Depth 4 -Compress @{ files = @($rows); links = @($links) }
+'''
 UNINSTALL = r'Software\Microsoft\Windows\CurrentVersion\Uninstall'
 MANAGER_ID = '{9C916701-CC7B-42B4-A0DD-045035A52153}_is1'
 ENGINE_ID = '{6153C2DA-76DB-4B7D-B624-629A6AA2D247}_is1'
@@ -114,6 +136,27 @@ def main():
         icons = {p.name: shell32.ExtractIconExW(str(p), -1, None, None, 0) for p in (manager_exe, Path(a.setup))}
         require(icons[manager_exe.name] >= 1 and icons[Path(a.setup).name] >= 1, 'Missing icon resources: %r' % icons)
         report['steps'].append({'step': 'install', 'seconds': round(time.time() - started, 1), 'engine_files': len(manifest['files']), 'icons': icons})
+
+        # The product's identity: name, version, publisher, rights and icon, one and the same everywhere Windows shows them.
+        version = re.search(r'AndroDos-Setup-(.+)-x64\.exe$', Path(a.setup).name).group(1)
+        script = out / 'identity.ps1'
+        script.write_text(IDENTITY, encoding='utf-8-sig')
+        menu = Path(os.environ['APPDATA']) / 'Microsoft/Windows/Start Menu/Programs'
+        asked = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(script), '-Files', a.setup + '|' + str(manager_exe),
+                                '-Menu', str(menu), '-Out', str(out)], capture_output=True, text=True, encoding='utf-8')
+        require(asked.returncode == 0, 'identity: ' + asked.stderr[-1500:])
+        identity = json.loads(asked.stdout)
+        entries = {name: {k: entry(app, k) for k in ('DisplayName', 'DisplayVersion', 'Publisher', 'DisplayIcon')} for name, app in (('manager', MANAGER_ID), ('engine', ENGINE_ID))}
+        report['steps'].append({'step': 'identity', **identity, 'uninstall_entries': entries})
+        for row in identity['files']:
+            require(row['name'] == NAME and row['version'] == version and row['company'] == PUBLISHER and RIGHTS in row['copyright'], 'File properties: %r' % row)
+        require(len({row['file_version'] for row in identity['files']}) == 1 and len({row['icon'] for row in identity['files']}) == 1, 'Setup and the manager differ: %r' % identity['files'])
+        require(entries['manager']['DisplayVersion'] == version and entries['manager']['DisplayName'].startswith(NAME) and entries['engine']['DisplayName'].startswith('AndroDos Engine')
+                and all(e['Publisher'] == PUBLISHER for e in entries.values()), 'Uninstall entries: %r' % entries)
+        for e in entries.values():
+            shown = e['DisplayIcon'].split(',')[0].strip('"')
+            require(Path(shown).is_file() and shell32.ExtractIconExW(shown, -1, None, None, 0) >= 1, 'No icon in the uninstall entry: %r' % e)
+        require(any(link['name'] == NAME and Path(link['target']).resolve() == manager_exe.resolve() for link in identity['links']), 'Start menu: %r' % identity['links'])
 
         shot = out / 'installed-manager.png'
         proc = subprocess.run([str(manager_exe), '--root', str(profile), '--smoke-output', str(shot)], timeout=300)
