@@ -13,6 +13,10 @@
   refuses an engine manifest that lists Android packages. This session's token
   may not create releases ("not permitted for this session type"); the owner
   starts the workflow from the Actions tab. Notes: docs/RELEASE-NOTES-0.2.md.
+  The first owner run (50761545576) passed every check and got HTTP 403
+  creating the tag: the Actions token may not tag a commit that changes
+  workflow files. The tag now goes on the tip of main, which must be a commit
+  that does not touch .github/.
 - **Report relay** (services/report-relay, d451cf5): Cloudflare Worker
   `androdos-report-relay.androdos.workers.dev`, R2 bucket `androdos-reports`
   (90-day expiry), 5 requests per minute; opens an issue labelled beta-report in
