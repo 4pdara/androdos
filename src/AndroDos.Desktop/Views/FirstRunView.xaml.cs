@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using AndroDos.Desktop.Models;
+using ThemeMode = AndroDos.Desktop.Models.ThemeMode;
 
 namespace AndroDos.Desktop.Views;
 

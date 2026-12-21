@@ -5,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 using AndroDos.Desktop.Models;
+using ThemeMode = AndroDos.Desktop.Models.ThemeMode;
 
 namespace AndroDos.Desktop.Services;
 

@@ -6,6 +6,7 @@ using Microsoft.Win32;
 using AndroDos.Core;
 using AndroDos.Desktop.Controls;
 using AndroDos.Desktop.Models;
+using ThemeMode = AndroDos.Desktop.Models.ThemeMode;
 using AndroDos.Desktop.Services;
 
 namespace AndroDos.Desktop.Views;
