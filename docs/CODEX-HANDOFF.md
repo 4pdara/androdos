@@ -123,8 +123,8 @@
   icon from the app, a taskbar AppUserModelID per app, density from the
   monitor's DPI (160 x DPI/96, WM_DPICHANGED as a configuration change),
   locales from the Windows UI languages (Hebrew gives RTL), a Noto Sans CJK
-  subset for fullwidth forms (OFL; the lawyer should see the modified
-  subset). Open: pinning/relaunch properties, two monitors with different
+  subset for fullwidth forms (OFL; the owner reports the lawyer approved it,
+  21 December 2026). Open: pinning/relaunch properties, two monitors with different
   DPI untested.
 - Engine Setup 0.2.0.3 (installer-windows.yml run 50832987373 on main, from
   the gate's bundle; both hosts green) now carries the AndroDos icon; the
