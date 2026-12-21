@@ -1,0 +1,24 @@
+# AndroDos problem-report relay (services/report-relay/README.md).
+name = "androdos-report-relay"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# Reports (ZIP files) are kept here; a lifecycle rule deletes them after 90 days
+# (README.md, "Deploy").
+[[r2_buckets]]
+binding = "REPORTS"
+bucket_name = "androdos-reports"
+
+# Per-client limit: 5 reports a minute. The key is a hash, not the address.
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "1001"
+simple = { limit = 5, period = 60 }
+
+[vars]
+# The private repository that receives one issue per report.
+GITHUB_REPO = "4pdara/androdos-reports"
+MAX_REPORT_BYTES = "2097152"
+# Secrets, set with `wrangler secret put` and never stored in the repository:
+#   GITHUB_TOKEN  a fine-grained token: Issues read/write on GITHUB_REPO only
+#   ADMIN_TOKEN   a long random string; needed to download a stored report
