@@ -307,6 +307,7 @@
             BorderBrush="{DynamicResource BorderSubtleBrush}"
             BorderThickness="0,1,0,0"
             Padding="22,14">
+      <StackPanel>
       <Grid>
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />
@@ -353,6 +354,8 @@
                 Click="Close_Click"
                 AutomationProperties.Name="ביטול וסגירת חלון דיווח התקלה" />
       </Grid>
+          <TextBlock Text="© 2026 AndroDos. כל הזכויות שמורות." FontSize="11" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" Margin="0,8,0,0" AutomationProperties.Name="© 2026 AndroDos. כל הזכויות שמורות." />
+      </StackPanel>
     </Border>
   </Grid>
 </Window>
