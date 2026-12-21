@@ -6,10 +6,22 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 env:
   DOTNET_NOLOGO: '1'
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
   PYTHONUTF8: '1'
+  # The engine installer bundled into the single Setup: the full gate on main
+  # (art-dex-windows.yml), installer job green on windows-2022 and
+  # windows-2025. A new engine is a deliberate change of these pins.
+  ENGINE_RUN: '50685401668'
+  ENGINE_COMMIT: c98a242dc83e88abb579ad53f5ad676ced7f5a79
+  ENGINE_SETUP: AndroDos-Engine-Setup-0.2.0.2-x64.exe
+  ENGINE_VERSION: 0.2.0.2
+  ENGINE_SETUP_SHA256: a40a9f0d7bf1c4b35bffc972e94cce23e1daf33897e8c1f0045f62ad01bbf222
+  # The gate's signed resource fixture (tests only, never shipped).
+  FIXTURE_SHA256: 364e081b1da98e9458dbc97c01328298bc5131e8647430a92b7f2f95d102d53b
+  VERSION_NAME: 0.2.0-beta.2
 jobs:
   windows:
     name: Windows ${{ matrix.os }}
@@ -37,32 +49,34 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Own APK verifier, engine bundle intake checks and rendered UI checks
         run: python scripts/windows-smoke.py --cli artifacts/cli/AndroDos.Cli.exe --desktop artifacts/desktop/AndroDos.exe --output artifacts/evidence
-      - name: Build installer and portable download
+      - name: Require the pinned engine gate run
+        if: matrix.os == 'windows-2022'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $run = gh api "repos/${{ github.repository }}/actions/runs/$env:ENGINE_RUN" | ConvertFrom-Json
+          if ($run.path -ne '.github/workflows/art-dex-windows.yml' -or $run.head_sha -ne $env:ENGINE_COMMIT -or $run.head_branch -ne 'main' -or $run.conclusion -ne 'success') { throw "Engine run $env:ENGINE_RUN is not the pinned successful gate on main" }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: matrix.os == 'windows-2022'
+        with:
+          name: androdos-engine-installer
+          path: artifacts/engine
+          run-id: ${{ env.ENGINE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Build the single Setup (manager + engine) and the portable download
         if: matrix.os == 'windows-2022'
         shell: pwsh
         run: |
+          $engine = (Resolve-Path "artifacts/engine/$env:ENGINE_SETUP").Path
+          if ((Get-FileHash $engine -Algorithm SHA256).Hash.ToLower() -ne $env:ENGINE_SETUP_SHA256) { throw 'The engine installer does not match its pin' }
           $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (!(Test-Path $compiler)) { throw 'Inno Setup compiler is missing' }
-          & $compiler packaging/androdos.iss
+          & $compiler "/DEngineSetup=$engine" packaging/androdos.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Compress-Archive -Path artifacts/desktop/* -DestinationPath artifacts/AndroDos-0.2.0-beta.1-win-x64.zip
-          Get-FileHash artifacts/AndroDos-*.zip,artifacts/AndroDos-Setup-*.exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $([IO.Path]::GetFileName($_.Path))" } | Set-Content artifacts/SHA256SUMS.txt
-      - name: Exercise setup and uninstall
-        if: matrix.os == 'windows-2022'
-        shell: pwsh
-        run: |
-          $target = Join-Path $env:RUNNER_TEMP 'AndroDos installed test'
-          $setup = (Resolve-Path artifacts/AndroDos-Setup-*.exe).Path
-          $install = Start-Process $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/DIR="' + $target + '"')) -PassThru -Wait
-          if ($install.ExitCode -ne 0) { throw "Setup failed: $($install.ExitCode)" }
-          $app = Join-Path $target 'AndroDos.exe'
-          if (!(Test-Path $app)) { throw 'Installed executable missing' }
-          $shot = Join-Path $env:GITHUB_WORKSPACE 'artifacts/evidence/installed-window.png'
-          $profile = Join-Path $env:RUNNER_TEMP 'androdos-installed-profile'
-          $smoke = Start-Process $app -ArgumentList @('--root',('"' + $profile + '"'),'--smoke-output',('"' + $shot + '"')) -PassThru -Wait
-          if ($smoke.ExitCode -ne 0 -or !(Test-Path $shot)) { throw 'Installed application smoke check failed' }
-          $remove = Start-Process (Join-Path $target 'unins000.exe') -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -PassThru -Wait
-          if ($remove.ExitCode -ne 0 -or (Test-Path $app)) { throw 'Uninstall failed' }
+          Compress-Archive -Path artifacts/desktop/* -DestinationPath "artifacts/AndroDos-$env:VERSION_NAME-win-x64.zip"
+          Copy-Item $engine artifacts/
+          Get-FileHash artifacts/AndroDos-*.zip,artifacts/AndroDos-Setup-*.exe,"artifacts/$env:ENGINE_SETUP" -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $([IO.Path]::GetFileName($_.Path))" } | Set-Content artifacts/SHA256SUMS.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -77,10 +91,60 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: success() && matrix.os == 'windows-2022'
         with:
-          name: AndroDos-0.2.0-beta.1-windows-x64
+          name: AndroDos-0.2.0-beta.2-windows-x64
           path: |
             artifacts/AndroDos-*.zip
             artifacts/AndroDos-Setup-*.exe
+            artifacts/AndroDos-Engine-Setup-*.exe
             artifacts/SHA256SUMS.txt
           if-no-files-found: error
+      # The manager's command line for the single-Setup test (not shipped).
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: success() && matrix.os == 'windows-2022'
+        with:
+          name: androdos-cli-test
+          path: artifacts/cli
+          retention-days: 7
+          if-no-files-found: error
+  setup:
+    name: Single Setup on ${{ matrix.os }}
+    needs: windows
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: AndroDos-0.2.0-beta.2-windows-x64
+          path: artifacts/release
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: androdos-cli-test
+          path: artifacts/cli
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: androdos-installer-test-fixture
+          path: artifacts/fixture
+          run-id: ${{ env.ENGINE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Install everything with one Setup, run the fixture from the manager, uninstall
+        shell: pwsh
+        run: |
+          $fixture = (Resolve-Path artifacts/fixture/resource-fixture.apk).Path
+          if ((Get-FileHash $fixture -Algorithm SHA256).Hash.ToLower() -ne $env:FIXTURE_SHA256) { throw 'The fixture APK does not match its pin' }
+          $setup = (Resolve-Path "artifacts/release/AndroDos-Setup-$env:VERSION_NAME-x64.exe").Path
+          python scripts/combined-setup-windows-test.py --setup $setup --cli artifacts/cli/AndroDos.Cli.exe --fixture $fixture --engine-version $env:ENGINE_VERSION --output artifacts/setup-results
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: single-setup-results-${{ matrix.os }}
+          path: artifacts/setup-results
+          retention-days: 30
           retention-days: 90

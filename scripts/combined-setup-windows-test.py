@@ -1,0 +1,156 @@
+"""The single AndroDos Setup (manager + engine) on a clean Windows runner.
+
+1. Setup /VERYSILENT installs the manager per user and runs the bundled,
+   pinned engine installer: both uninstall entries, the engine's files equal
+   its install manifest.
+2. The installed manager, started with an empty profile, finds the installed
+   engine by itself (settings.json EngineBundle is the engine folder).
+3. The manager's own commands (AndroDos.Cli over the same profile) import the
+   signed fixture APK and launch it: run-app through the installed engine,
+   inside the app's AppContainer, with the host file refused. The test closes
+   the app window; run-app's proof decides.
+4. Uninstalling AndroDos removes the manager and the engine program files and
+   keeps the app data.
+Writes OUTPUT/combined-setup.json with passed.
+"""
+import argparse, ctypes, ctypes.wintypes as wt, hashlib, json, os, subprocess, sys, threading, time, winreg
+from pathlib import Path
+
+UNINSTALL = r'Software\Microsoft\Windows\CurrentVersion\Uninstall'
+MANAGER_ID = '{9C916701-CC7B-42B4-A0DD-045035A52153}_is1'
+ENGINE_ID = '{6153C2DA-76DB-4B7D-B624-629A6AA2D247}_is1'
+
+
+def require(condition, message):
+    if not condition:
+        raise AssertionError(message)
+
+
+def sha(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for block in iter(lambda: f.read(1 << 20), b''):
+            h.update(block)
+    return h.hexdigest()
+
+
+def entry(app_id, name):
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, UNINSTALL + '\\' + app_id) as key:
+            return winreg.QueryValueEx(key, name)[0]
+    except OSError:
+        return None
+
+
+user32 = ctypes.WinDLL('user32', use_last_error=True)
+ENUM = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
+
+
+def app_windows():
+    found = []
+
+    def callback(hwnd, _):
+        name = ctypes.create_unicode_buffer(256)
+        if user32.GetClassNameW(hwnd, name, 256) and name.value == 'AndroDosWindow' and user32.IsWindowVisible(hwnd):
+            found.append(hwnd)
+        return True
+
+    user32.EnumWindows(ENUM(callback), 0)
+    return found
+
+
+def close_after_shown(state, settle=15, limit=300):
+    started = time.time()
+    while time.time() - started < limit and not state.get('done'):
+        windows = app_windows()
+        if windows:
+            state.setdefault('window_seconds', round(time.time() - started, 1))
+            if time.time() - started - state['window_seconds'] >= settle:
+                for hwnd in windows:
+                    user32.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE
+                state['close_sent'] = True
+                return
+        time.sleep(0.5)
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument('--setup', required=True)
+    p.add_argument('--cli', required=True, help='AndroDos.Cli.exe from the same build')
+    p.add_argument('--fixture', required=True)
+    p.add_argument('--engine-version', required=True)
+    p.add_argument('--output', required=True)
+    a = p.parse_args()
+    out = Path(a.output); out.mkdir(parents=True, exist_ok=True)
+    report = {'passed': False, 'steps': []}
+    local = Path(os.environ['LOCALAPPDATA'])
+    manager_dir = local / 'Programs' / 'AndroDos'
+    engine_dir = local / 'Programs' / 'AndroDos Engine'
+    profile = Path(os.environ.get('RUNNER_TEMP', str(local))) / 'androdos-combined-profile'
+    try:
+        require(not manager_dir.exists() and not engine_dir.exists() and entry(ENGINE_ID, 'DisplayVersion') is None,
+                'The runner is not clean: AndroDos is already installed')
+        started = time.time()
+        proc = subprocess.run([a.setup, '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LOG=' + str(out / 'setup.log')], timeout=900)
+        require(proc.returncode == 0, 'Setup exit %d' % proc.returncode)
+        manager_exe = manager_dir / 'AndroDos.exe'
+        require(manager_exe.is_file(), 'The manager is not installed')
+        require(entry(MANAGER_ID, 'InstallLocation') and Path(entry(MANAGER_ID, 'InstallLocation')).resolve() == manager_dir.resolve(), 'Manager uninstall entry')
+        require(entry(ENGINE_ID, 'DisplayVersion') == a.engine_version, 'Engine uninstall entry: %r' % entry(ENGINE_ID, 'DisplayVersion'))
+        manifest = json.loads((engine_dir / 'install-manifest.json').read_text(encoding='utf-8-sig'))
+        changed = [f['file'] for f in manifest['files'] if not (engine_dir / f['file']).is_file() or sha(engine_dir / f['file']) != f['sha256']]
+        require(not changed, 'Engine files differ from its install manifest: %r' % changed[:10])
+        require(not [f for f in list(manager_dir.rglob('*')) + list(engine_dir.rglob('*')) if f.suffix.lower() in ('.apk', '.apks', '.xapk')], 'An Android package was installed')
+        report['steps'].append({'step': 'install', 'seconds': round(time.time() - started, 1), 'engine_files': len(manifest['files'])})
+
+        shot = out / 'installed-manager.png'
+        proc = subprocess.run([str(manager_exe), '--root', str(profile), '--smoke-output', str(shot)], timeout=300)
+        require(proc.returncode == 0 and shot.is_file(), 'Installed manager smoke run failed (%d)' % proc.returncode)
+        settings = json.loads((profile / 'settings.json').read_text(encoding='utf-8-sig'))
+        found = settings.get('EngineBundle') or settings.get('engineBundle') or ''
+        require(found and Path(found).resolve() == engine_dir.resolve(), 'The manager did not find the installed engine: %r' % found)
+        report['steps'].append({'step': 'manager found the installed engine', 'engine_bundle': found})
+
+        def cli(*args, timeout=600):
+            return subprocess.run([a.cli, '--root', str(profile), *args], capture_output=True, text=True, encoding='utf-8', timeout=timeout)
+
+        imported = cli('import', a.fixture)
+        require(imported.returncode == 0, 'import failed: %s' % imported.stderr[-2000:])
+        app_id = json.loads(imported.stdout)['Id']
+        state = {}
+        closer = threading.Thread(target=close_after_shown, args=(state,), daemon=True); closer.start()
+        launched = cli('launch', app_id, timeout=900)
+        state['done'] = True
+        (out / 'launch.stdout.txt').write_text(launched.stdout, encoding='utf-8')
+        (out / 'launch.stderr.txt').write_text(launched.stderr, encoding='utf-8')
+        logs = sorted((profile / 'logs').glob('*-launch-%s.stdout.txt' % app_id))
+        require(logs, 'No engine log for the launch')
+        proof = json.loads(logs[-1].read_text(encoding='utf-8-sig'))
+        summary = {k: proof.get(k) for k in ('passed', 'product_run', 'app_ran_and_closed', 'appcontainer', 'host_read', 'internet_capability', 'profile_created')}
+        summary.update(exit=launched.returncode, window_seconds=state.get('window_seconds'), close_sent=state.get('close_sent', False))
+        require(launched.returncode == 0 and state.get('close_sent') and proof.get('passed') is True and proof.get('product_run') is True
+                and proof.get('appcontainer') == 1 and proof.get('host_read') == -5 and proof.get('internet_capability') is False,
+                'The fixture did not run through the installed engine: %r' % summary)
+        report['steps'].append({'step': 'fixture launched by the manager through the installed engine', **summary})
+
+        uninstaller = manager_dir / 'unins000.exe'
+        proc = subprocess.run([str(uninstaller), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LOG=' + str(out / 'uninstall.log')], timeout=600)
+        require(proc.returncode == 0, 'Uninstall exit %d' % proc.returncode)
+        for _ in range(60):  # Inno's uninstaller finishes from a temporary copy.
+            if not manager_exe.exists() and entry(ENGINE_ID, 'DisplayVersion') is None:
+                break
+            time.sleep(2)
+        require(not manager_exe.exists() and entry(MANAGER_ID, 'DisplayVersion') is None, 'The manager was not removed')
+        require(entry(ENGINE_ID, 'DisplayVersion') is None and not (engine_dir / 'AndroDos.Engine.exe').exists(), 'The engine was not removed')
+        require((profile / 'settings.json').is_file(), 'Uninstall removed the user profile')
+        report['steps'].append({'step': 'uninstall removed manager and engine, kept the data'})
+        report['passed'] = True
+    except Exception as error:  # recorded, then fails the step
+        report['error'] = '%s: %s' % (type(error).__name__, error)
+    (out / 'combined-setup.json').write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding='utf-8')
+    print(json.dumps(report, indent=2, ensure_ascii=False))
+    return 0 if report['passed'] else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())
