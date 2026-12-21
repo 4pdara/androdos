@@ -26,9 +26,9 @@ public enum AppGraphicsOverride
 }
 
 /// <summary>
-/// Compatibility values matching the approved design.
-/// Because Core does not carry a compatibility database yet, all installed apps
-/// default honestly to NotTested ("לא נבדק עדיין").
+/// Compatibility values matching the approved design. An app's status comes from the user's own
+/// mark, else from the downloaded compatibility list (AndroDos.Core <see cref="Compatibility.Resolve"/>),
+/// else NotTested ("לא נבדק עדיין").
 /// </summary>
 public enum CompatibilityStatus
 {
@@ -73,6 +73,9 @@ public sealed class DesktopPreferences
     public bool DefaultCameraPermission { get; set; }
     public bool DefaultMicrophonePermission { get; set; }
     public List<string> PinnedAppIds { get; set; } = [];
+    /// <summary>Download the compatibility list (at most once a day). Off: no request is made and the
+    /// downloaded list is deleted.</summary>
+    public bool CompatibilityListEnabled { get; set; } = true;
     public Dictionary<string, PerAppPreferences> AppSettings { get; set; } = new(StringComparer.Ordinal);
 }
 
@@ -91,7 +94,7 @@ public sealed class AppCardItem : INotifyPropertyChanged
 
     public AppCardItem(
         ManagedApp app,
-        CompatibilityStatus status,
+        EffectiveCompatibility compatibility,
         ImageSource? icon,
         string monogramLetter,
         int paletteIndex,
@@ -100,7 +103,8 @@ public sealed class AppCardItem : INotifyPropertyChanged
         bool isRunning)
     {
         App = app;
-        Status = status;
+        Compatibility = compatibility;
+        Status = CompatibilityText.StatusOf(compatibility);
         Icon = icon;
         MonogramLetter = monogramLetter;
         PaletteIndex = paletteIndex;
@@ -110,7 +114,14 @@ public sealed class AppCardItem : INotifyPropertyChanged
     }
 
     public ManagedApp App { get; }
+    public EffectiveCompatibility Compatibility { get; }
     public CompatibilityStatus Status { get; }
+    public AppMark? UserMark => App.Mark;
+    /// <summary>The badge's words: "עובד טוב" (your mark), "נבדק ועובד" (the list), "לא נבדק עדיין"...</summary>
+    public string StatusText => CompatibilityText.Label(Compatibility);
+    public string StatusSourceText => CompatibilityText.Source(Compatibility);
+    public string MarkAutomationName => $"סימון תאימות עבור {DisplayName}. מצב נוכחי: {StatusText}, {StatusSourceText}. לחצו כדי לסמן";
+    public string MarkToolTip => $"{StatusText} ({StatusSourceText}). לחצו כדי לסמן אם האפליקציה עובדת.";
     public ImageSource? Icon { get; }
     public bool HasIcon => Icon is not null;
     public string MonogramLetter { get; }
@@ -169,4 +180,49 @@ public sealed class AppCardItem : INotifyPropertyChanged
 
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+}
+
+/// <summary>Hebrew words for an app's compatibility status and where it comes from.</summary>
+public static class CompatibilityText
+{
+    public static CompatibilityStatus StatusOf(EffectiveCompatibility compatibility) => compatibility.Mark switch
+    {
+        AppMark.Works => CompatibilityStatus.Works,
+        AppMark.Partial => CompatibilityStatus.Partial,
+        AppMark.Broken => CompatibilityStatus.Broken,
+        _ => CompatibilityStatus.NotTested
+    };
+
+    public static string Label(EffectiveCompatibility compatibility) => (compatibility.Origin, compatibility.Mark) switch
+    {
+        (CompatOrigin.User, AppMark.Works) => "עובד טוב",
+        (CompatOrigin.User, AppMark.Partial) => "עובד חלקית",
+        (CompatOrigin.User, AppMark.Broken) => "לא עובד",
+        (CompatOrigin.List, AppMark.Works) => "נבדק ועובד",
+        (CompatOrigin.List, AppMark.Partial) => "עובד חלקית",
+        _ => "לא נבדק עדיין"
+    };
+
+    public static string Source(EffectiveCompatibility compatibility) => compatibility.Origin switch
+    {
+        CompatOrigin.User => "הסימון שלך",
+        CompatOrigin.List when compatibility.Entry?.Source == CompatSource.Ci => "מרשימת התאימות: נבדק בבדיקות האוטומטיות של AndroDos",
+        CompatOrigin.List => "מרשימת התאימות: לפי דיווחי משתמשים",
+        _ => "אין סימון ואין נתון ברשימת התאימות"
+    };
+
+    public static string MarkLabel(AppMark mark) => mark switch
+    {
+        AppMark.Works => "עובד טוב",
+        AppMark.Partial => "עובד חלקית",
+        _ => "לא עובד"
+    };
+
+    public static StatusPillKind PillOf(CompatibilityStatus status) => status switch
+    {
+        CompatibilityStatus.Works => StatusPillKind.Works,
+        CompatibilityStatus.Partial => StatusPillKind.Partial,
+        CompatibilityStatus.Broken => StatusPillKind.Broken,
+        _ => StatusPillKind.NotTested
+    };
 }

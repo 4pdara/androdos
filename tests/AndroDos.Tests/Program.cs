@@ -508,6 +508,183 @@ Test("catalogs written before bundles load with no splits", () =>
     Assert(!File.ReadAllText(paths.CatalogFile).Contains("IsBundle"), "IsBundle was stored");
     return Task.CompletedTask;
 });
+Test("user mark: stored by name, round-trips, old catalogs load with none, updates clear it", async () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "marks"));
+    var fake = new FakeVerifier(Facts());
+    using var library = Library(paths, fake);
+    var app = await library.ImportAsync(Fixture(temporary), EngineKind.AndroDos, "Notes");
+    Assert(app.Mark is null && !File.ReadAllText(paths.CatalogFile).Contains("\"Mark\""), "a new app has a mark");
+    var marked = await library.SetMarkAsync(app.Id, AppMark.Partial);
+    Assert(marked.Mark == AppMark.Partial && marked.MarkedAt is not null);
+    Assert(File.ReadAllText(paths.CatalogFile).Contains("\"Mark\": \"Partial\""), "the mark is not stored by name");
+    using (var reopened = new LibraryService(paths)) Assert(reopened.Apps.Single().Mark == AppMark.Partial, "the mark did not round-trip");
+    await library.SetMarkAsync(app.Id, AppMark.Works);
+    Assert(library.Apps.Single().Mark == AppMark.Works);
+    // The same version added again keeps the mark; an update clears it.
+    var again = await library.ImportAsync(Fixture(temporary), EngineKind.AndroDos);
+    Assert(again.Id == app.Id && again.Mark == AppMark.Works, "reimporting the same version dropped the mark");
+    fake.Verification = Facts(version: 2);
+    var updated = await library.ImportAsync(Fixture(temporary), EngineKind.AndroDos);
+    Assert(updated.Id == app.Id && updated.Mark is null && updated.MarkedAt is null, "an update kept the old version's mark");
+    await library.SetMarkAsync(app.Id, AppMark.Broken);
+    await library.SetMarkAsync(app.Id, null);
+    Assert(library.Apps.Single().Mark is null && !File.ReadAllText(paths.CatalogFile).Contains("\"Mark\""), "clearing left a mark");
+    await Reject(async () => { await library.SetMarkAsync(Guid.NewGuid().ToString("N"), AppMark.Works); });
+    // A catalog written before marks (no Mark field) loads with none; an unknown mark name is refused.
+    var old = new AppPaths(Path.Combine(temporary, "marks-old"));
+    var oldEntry = "{\"Id\":\"" + Guid.NewGuid().ToString("N") + "\",\"Identity\":{\"Package\":\"lab.androdos.old\",\"VersionCode\":1," +
+        "\"VersionName\":\"1\",\"Signers\":\"" + new string('a', 64) + "\",\"Scheme\":2,\"Abis\":\"\",\"MinSdk\":21,\"TargetSdk\":30,\"Internet\":false}," +
+        "\"Engine\":2,\"Sha256\":\"" + new string('d', 64) + "\",\"DisplayName\":\"Old\",\"ImportedAt\":\"2026-12-01T00:00:00+00:00\"";
+    File.WriteAllText(old.CatalogFile, "[" + oldEntry + "}]");
+    using (var oldLibrary = new LibraryService(old)) Assert(oldLibrary.Apps.Single().Mark is null);
+    File.WriteAllText(old.CatalogFile, "[" + oldEntry + ",\"Mark\":\"Excellent\"}]");
+    using (var bad = new LibraryService(old))
+    {
+        var refused = false;
+        try { _ = bad.Apps; } catch (System.Text.Json.JsonException) { refused = true; }
+        Assert(refused, "an unknown mark name was accepted");
+    }
+});
+string CompatJson(params string[] entries) => "{\"schema\":\"androdos-compat/1\",\"updated\":\"2026-12-21\",\"entries\":[" + string.Join(",", entries) + "]}";
+string Entry(string package = "lab.androdos.test", string version = "\"any\"", string signer = "", string status = "works",
+    string source = "ci", string updated = "2026-12-21") =>
+    "{\"package\":\"" + package + "\",\"versionCode\":" + version + ",\"signerSha256\":\"" + (signer == "" ? new string('a', 64) : signer) +
+    "\",\"status\":\"" + status + "\",\"source\":\"" + source + "\",\"updated\":\"" + updated + "\"}";
+Test("compatibility list: package and signer must match, the version when given; a version entry wins over any", () =>
+{
+    var list = CompatList.Parse(CompatJson(
+        Entry(version: "{\"min\":3,\"max\":5}", status: "works"),
+        Entry(version: "\"any\"", status: "partial", source: "reports"),
+        Entry(package: "lab.androdos.other", status: "works")));
+    Assert(list.Entries.Count == 3 && list.Updated == "2026-12-21");
+    Assert(list.Match(Facts(version: 4))?.Status == CompatStatus.Works, "the version range entry did not win");
+    Assert(list.Match(Facts(version: 3))?.Status == CompatStatus.Works && list.Match(Facts(version: 5))?.Status == CompatStatus.Works, "range bounds");
+    var outside = list.Match(Facts(version: 6));
+    Assert(outside?.Status == CompatStatus.Partial && outside.AnyVersion && outside.Source == CompatSource.Reports, "any-version fallback");
+    Assert(list.Match(Facts(new string('b', 64), version: 4)) is null, "another signer matched");
+    Assert(list.Match(Facts(new string('A', 64), version: 4))?.Status == CompatStatus.Works, "signer case should not matter");
+    Assert(list.Match(Facts() with { Package = "lab.androdos.test2" }) is null, "a package prefix matched");
+    var versionOnly = CompatList.Parse(CompatJson(Entry(version: "{\"min\":1,\"max\":1}")));
+    Assert(versionOnly.Match(Facts(version: 2)) is null && versionOnly.Match(Facts(version: 1)) is not null, "version rule");
+    // Several signers: sorted and joined as ApkIdentity spells them.
+    var two = new string('a', 64) + "," + new string('b', 64);
+    Assert(CompatList.Parse(CompatJson(Entry(signer: two))).Match(Facts(two)) is not null);
+    // Same specificity: the most recently updated entry, then CI over reports.
+    var dated = CompatList.Parse(CompatJson(Entry(status: "partial", updated: "2026-12-01"), Entry(status: "works", source: "reports", updated: "2026-12-20")));
+    Assert(dated.Match(Facts())?.Status == CompatStatus.Works, "the newer entry did not win");
+    var tie = CompatList.Parse(CompatJson(Entry(status: "partial", source: "reports"), Entry(status: "works", source: "ci")));
+    Assert(tie.Match(Facts())?.Source == CompatSource.Ci, "CI did not win a tie");
+    return Task.CompletedTask;
+});
+Test("compatibility list: unknown fields, bad values and other schemas are refused", async () =>
+{
+    foreach (var bad in new[]
+    {
+        "[]", "{}", "not json",
+        CompatJson(Entry()).Replace("androdos-compat/1", "androdos-compat/2"),
+        CompatJson(Entry()).Replace("\"updated\":\"2026-12-21\",\"entries\"", "\"updated\":\"2026-12-21\",\"extra\":1,\"entries\""),
+        CompatJson(Entry().Replace("{\"package\"", "{\"note\":\"x\",\"package\"")),
+        CompatJson(Entry(package: "not a package")), CompatJson(Entry(package: "single")),
+        CompatJson(Entry(signer: new string('g', 64))), CompatJson(Entry(signer: new string('a', 63))),
+        CompatJson(Entry(version: "\"all\"")), CompatJson(Entry(version: "{\"min\":5,\"max\":3}")),
+        CompatJson(Entry(version: "{\"min\":-1,\"max\":3}")), CompatJson(Entry(version: "{\"min\":1}")),
+        CompatJson(Entry(version: "{\"min\":1,\"max\":2,\"step\":1}")), CompatJson(Entry(version: "7")),
+        CompatJson(Entry(status: "broken")), CompatJson(Entry(source: "owner")), CompatJson(Entry(updated: "21.12.2026")),
+        CompatJson(Entry(updated: "2026-13-40")),
+    })
+        await Reject(() => { CompatList.Parse(bad); return Task.CompletedTask; });
+    Assert(CompatList.Parse(CompatJson()).Entries.Count == 0);
+});
+Test("the user's mark wins over the list; the list fills in when there is no mark", () =>
+{
+    var list = CompatList.Parse(CompatJson(Entry(status: "works")));
+    var app = new ManagedApp(Guid.NewGuid().ToString("N"), Facts(), EngineKind.AndroDos, new string('d', 64), "Notes", DateTimeOffset.UtcNow);
+    var fromList = Compatibility.Resolve(app, list);
+    Assert(fromList.Origin == CompatOrigin.List && fromList.Mark == AppMark.Works && fromList.Entry is not null);
+    var mine = Compatibility.Resolve(app with { Mark = AppMark.Broken }, list);
+    Assert(mine.Origin == CompatOrigin.User && mine.Mark == AppMark.Broken && mine.Entry is null, "the list overrode the user's mark");
+    Assert(Compatibility.Resolve(app with { Mark = AppMark.Partial }, null).Mark == AppMark.Partial);
+    var none = Compatibility.Resolve(app with { Identity = Facts(new string('b', 64)) }, list);
+    Assert(none.Origin == CompatOrigin.None && none.Mark is null, "a list entry for another signer was used");
+    Assert(Compatibility.Resolve(app, null).Origin == CompatOrigin.None);
+    var partial = Compatibility.Resolve(app, CompatList.Parse(CompatJson(Entry(status: "partial"))));
+    Assert(partial.Mark == AppMark.Partial && partial.Origin == CompatOrigin.List);
+    return Task.CompletedTask;
+});
+Test("compatibility cache: at most one download a day, failures and bad lists keep the cache", async () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "compat-cache"));
+    var cache = new CompatCache(paths);
+    var start = new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.Zero);
+    var calls = 0;
+    Func<CancellationToken, Task<string>> Serve(string text) => _ => { calls++; return Task.FromResult(text); };
+    Func<CancellationToken, Task<string>> Fail = _ => { calls++; throw new System.Net.Http.HttpRequestException("offline"); };
+    Assert(cache.Load() is null && cache.Due(start));
+    // A failure before any list: nothing cached, and no second try the same day.
+    Assert(!await cache.RefreshAsync(Fail, start) && calls == 1 && cache.Load() is null);
+    Assert(!await cache.RefreshAsync(Serve(CompatJson(Entry())), start.AddHours(23)) && calls == 1, "tried twice in a day");
+    Assert(await cache.RefreshAsync(Serve(CompatJson(Entry())), start.AddDays(1)) && calls == 2);
+    Assert(cache.Load()?.Entries.Count == 1 && cache.Current.LastSuccessUtc == start.AddDays(1));
+    // A day later: the network fails, the cache stays.
+    Assert(!await cache.RefreshAsync(Fail, start.AddDays(2)) && calls == 3 && cache.Load()?.Entries.Count == 1, "a failure removed the cache");
+    Assert(cache.Current.LastSuccessUtc == start.AddDays(1) && cache.Current.LastAttemptUtc == start.AddDays(2));
+    // A list that does not check out is not stored.
+    Assert(!await cache.RefreshAsync(Serve("{\"schema\":\"other\"}"), start.AddDays(3)) && cache.Load()?.Entries.Count == 1, "a bad list replaced the cache");
+    Assert(!await cache.RefreshAsync(Serve(CompatJson(Entry(), Entry(package: "lab.androdos.two"))), start.AddDays(3).AddHours(1)) && calls == 4);
+    Assert(await cache.RefreshAsync(Serve(CompatJson(Entry(), Entry(package: "lab.androdos.two"))), start.AddDays(4)) && cache.Load()?.Entries.Count == 2);
+    // A clock set back is not "a day later" forever: it allows a download.
+    Assert(cache.Due(start.AddDays(1)), "a clock set back blocked downloads");
+    // A damaged cache file is treated as no list; Clear removes the list and its state.
+    File.WriteAllText(cache.ListFile, "{");
+    Assert(cache.Load() is null);
+    cache.Clear();
+    Assert(!File.Exists(cache.ListFile) && !File.Exists(cache.StateFile) && cache.Due(start.AddDays(4)));
+});
+Test("works report: exactly the listed fields, no identifiers, only for works or partial", async () =>
+{
+    var identity = Facts(new string('A', 64), version: 42) with { VersionName = "4.2\n-beta" };
+    var app = new ManagedApp(Guid.NewGuid().ToString("N"), identity, EngineKind.AndroDos, new string('d', 64), "My\tNotes", DateTimeOffset.UtcNow);
+    var report = WorksReport.Create(app, AppMark.Works, "Windows 10.0.26100", "0.2.0", "0.2.0.3");
+    Assert(string.Join(",", report.Fields().Select(x => x.Key)) ==
+        "appLabel,appPackage,versionCode,versionName,signerSha256,mark,windows,managerVersion,engineVersion", "unexpected fields");
+    Assert(report.AppLabel == "MyNotes" && report.VersionName == "4.2-beta" && report.VersionCode == "42" && report.SignerSha256 == new string('a', 64) && report.Mark == "works");
+    var json = report.ToJson();
+    var noUser = Environment.UserName.Length < 3 || !json.Contains(Environment.UserName, StringComparison.OrdinalIgnoreCase);
+    var noMachine = Environment.MachineName.Length < 3 || !json.Contains(Environment.MachineName, StringComparison.OrdinalIgnoreCase);
+    Assert(!json.Contains(app.Id) && !json.Contains(app.Sha256) && noUser && noMachine, "an identifier is in the report");
+    using (var parsed = System.Text.Json.JsonDocument.Parse(json)) Assert(parsed.RootElement.EnumerateObject().Count() == 9);
+    Assert(WorksReport.Create(app, AppMark.Partial, "w", "m", "e").Mark == "partial");
+    Assert(WorksReport.Create(app with { DisplayName = new string('x', 500) }, AppMark.Works, "w", "m", "e").AppLabel.Length == 120);
+    await Reject(() => { WorksReport.Create(app, AppMark.Broken, "w", "m", "e"); return Task.CompletedTask; });
+    Assert(WorksReport.WindowsBuild().StartsWith("Windows "));
+});
+Test("launch outcome: crash by exit code, no window without the first-frame line", () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "outcome"));
+    File.WriteAllText(Path.Combine(paths.Logs, "a.stderr.txt"), "ANDRODOS_CLOCKS x\nANDRODOS_FIRST_FRAME uptime_ms=812\n");
+    File.WriteAllText(Path.Combine(paths.Logs, "b.stderr.txt"), "ANDRODOS_APP_PROFILE=created\n");
+    File.WriteAllText(Path.Combine(paths.Logs, "c.stderr.txt"), "");
+    Assert(LaunchOutcomes.Read(paths, "a", 0) == LaunchOutcome.Ran);
+    Assert(LaunchOutcomes.Read(paths, "a", 3) == LaunchOutcome.Crashed);
+    Assert(LaunchOutcomes.Read(paths, "b", 0) == LaunchOutcome.NoWindow);
+    Assert(LaunchOutcomes.Read(paths, "c", 0) == LaunchOutcome.Unknown && LaunchOutcomes.Read(paths, "missing", 0) == LaunchOutcome.Unknown);
+    return Task.CompletedTask;
+});
+Test("engine version for reports: installer version, bundle, or not configured", () =>
+{
+    Assert(EngineBundle.VersionOf("") == "not configured" && EngineBundle.VersionOf(Bundle(temporary)) == "bundle");
+    var root = Path.Combine(temporary, "installed-engine-version");
+    Directory.CreateDirectory(Path.Combine(root, "engine"));
+    Directory.CreateDirectory(Path.Combine(root, "runtime"));
+    Directory.CreateDirectory(Path.Combine(root, "framework"));
+    File.WriteAllText(Path.Combine(root, "engine", "AndroDos.Engine.exe"), "engine");
+    File.WriteAllText(Path.Combine(root, "framework", "framework-1.jar"), "jar");
+    File.WriteAllText(Path.Combine(root, "install-manifest.json"),
+        "{\"product\":\"AndroDos Engine\",\"version\":\"0.2.0.3\",\"files\":[{\"file\":\"framework/framework-1.jar\",\"sha256\":\"" + new string('d', 64) + "\"}]}");
+    Assert(EngineBundle.VersionOf(root) == "0.2.0.3", EngineBundle.VersionOf(root));
+    return Task.CompletedTask;
+});
 var failed = 0;
 try
 {

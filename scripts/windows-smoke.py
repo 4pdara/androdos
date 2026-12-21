@@ -6,7 +6,10 @@ configured AndroDos engine bundle, import is refused and the library stays
 empty. With a placeholder bundle (the bundle layout, not a working engine:
 the engine bundle is packaged in M6), the verified APK is imported, listed and
 rendered, a modified copy is refused, a changed stored copy is blocked before
-the engine would start, and library removal keeps the stored APK. No engine
+the engine would start, and library removal keeps the stored APK. The user's
+mark ("עובד טוב") is set with the CLI and the manager must render it: the card
+in light and dark, the details page's mark choices and the "works" report
+dialog in light and dark (nothing is sent: the smoke run makes no requests). No engine
 run happens here; the engine's run-app is qualified in the engine workflows.
 No accounts, no mock verifier.
 """
@@ -45,9 +48,35 @@ def screenshot_ui(name):
     path = out / (name + ".png")
     proc = subprocess.run([str(Path(args.desktop).resolve()), "--root", str(root), "--smoke-output", str(path)], timeout=60)
     assert proc.returncode == 0 and path.stat().st_size > 10_000
-    metadata = json.loads(Path(str(path) + ".json").read_text())
+    metadata = json.loads(Path(str(path) + ".json").read_text(encoding="utf-8"))
     assert metadata["WindowRendered"] and metadata["SettingsRendered"] and metadata["LightThemeRendered"] and metadata.get("DarkThemeRendered") is True
+    # Every card shows its mark control; Settings shows the compatibility list switch.
+    assert metadata.get("MarkButtonsRendered") == metadata["LibraryCount"], metadata
+    assert metadata.get("CompatListSwitchRendered") is True, metadata
     return metadata
+
+
+def require_marked_ui(name, metadata, app):
+    """The marked app's card (light, dark), details mark choices and the works report dialog (light, dark)."""
+    card = metadata.get("MarkedCard")
+    assert metadata.get("MarkedAppCount") == 1 and card, metadata
+    assert card["Mark"] == "Works" and card["StatusText"] == "עובד טוב", card
+    assert card["CardLightRendered"] and card["CardDarkRendered"], card
+    assert card["DetailsMarkChoicesRendered"] and card["DetailsCheckedMark"] == "Works", card
+    assert card["WorksDialogLightRendered"] and card["WorksDialogDarkRendered"] and card["WorksDialogFields"] == 9, card
+    payload = json.loads(card["WorksDialogPayload"])
+    assert list(payload) == ["appLabel", "appPackage", "versionCode", "versionName", "signerSha256", "mark",
+                             "windows", "managerVersion", "engineVersion"], payload
+    identity = app["Identity"]
+    assert payload["appPackage"] == identity["Package"] and payload["versionCode"] == str(identity["VersionCode"]), payload
+    assert payload["signerSha256"] == identity["Signers"] and payload["mark"] == "works" and payload["windows"].startswith("Windows "), payload
+    assert payload["engineVersion"] == "bundle", payload
+    text = card["WorksDialogPayload"]
+    assert app["Id"] not in text and app["Sha256"] not in text and str(root) not in text, "an identifier is in the works report"
+    for suffix in (".card.light.png", ".card.dark.png", ".details.png", ".works-dialog.light.png", ".works-dialog.dark.png"):
+        shot = out / (name + ".png" + suffix)
+        assert shot.exists() and shot.stat().st_size > 10_000, (shot, shot.exists() and shot.stat().st_size)
+    return card
 
 
 try:
@@ -105,7 +134,16 @@ try:
     summary["verified_import"] = app
     assert len(json.loads(command("list").stdout)) == 1
     summary["populated_ui"] = screenshot_ui("androdos-library")
-    assert summary["populated_ui"]["LibraryCount"] == 1
+    assert summary["populated_ui"]["LibraryCount"] == 1 and summary["populated_ui"]["MarkedAppCount"] == 0
+    # The user's own mark: stored in the catalog by name, rendered by the manager, cleared again.
+    marked = json.loads(command("mark", app["Id"], "works").stdout)
+    assert marked["Mark"] == "Works" and marked["Id"] == app["Id"], marked
+    command("mark", app["Id"], "excellent", success=False)
+    summary["marked_ui"] = screenshot_ui("androdos-marked")
+    summary["marked_ui_checked"] = require_marked_ui("androdos-marked", summary["marked_ui"], app)
+    cleared = json.loads(command("mark", app["Id"], "clear").stdout)
+    assert "Mark" not in cleared and "Mark" not in json.loads(command("list").stdout)[0], cleared
+    summary["user_mark_round_trip"] = True
     # Tamper with the managed snapshot and confirm failure before runtime start.
     cached = root / "apks" / (app["Sha256"] + ".apk")
     original = cached.read_bytes()

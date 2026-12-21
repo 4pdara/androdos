@@ -396,6 +396,45 @@
         </StackPanel>
       </Border>
 
+      <!-- Compatibility list download (services/report-relay GET /v1/compat) -->
+      <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+        <StackPanel>
+          <TextBlock Text="רשימת התאימות" Style="{StaticResource TitleSectionTextStyle}" Margin="0,0,0,10" />
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource BgSubtleBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Margin="0,0,12,0" VerticalAlignment="Top">
+              <Viewbox Width="17" Height="17" FlowDirection="LeftToRight">
+                <Path Data="{StaticResource IconStatusWorks}" Width="24" Height="24" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+              </Viewbox>
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+              <TextBlock x:Name="CompatListLabel" Text="הורדת רשימת התאימות" FontWeight="SemiBold" />
+              <TextBlock Text="פעם ביום לכל היותר AndroDos מורידה משרת AndroDos (אצל Cloudflare) רשימה של אפליקציות שנבדקו, כדי להציג &quot;נבדק ועובד&quot; או &quot;עובד חלקית&quot;. הבקשה לא כוללת שום מידע על האפליקציות שלך. כשהאפשרות כבויה, לא נשלחת בקשה והרשימה שהורדה נמחקת. הסימון שלך תמיד גובר על הרשימה."
+                         Style="{StaticResource CaptionTextStyle}"
+                         TextWrapping="Wrap"
+                         Margin="0,2,0,0" />
+              <TextBlock x:Name="CompatListStatusText"
+                         Style="{StaticResource CaptionTextStyle}"
+                         TextWrapping="Wrap"
+                         Margin="0,4,0,0"
+                         AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+            <CheckBox x:Name="CompatListSwitch"
+                      Grid.Column="2"
+                      Style="{StaticResource ToggleSwitchStyle}"
+                      VerticalAlignment="Center"
+                      Checked="CompatListSwitch_Changed"
+                      Unchecked="CompatListSwitch_Changed"
+                      AutomationProperties.AutomationId="CompatListSwitch"
+                      AutomationProperties.Name="הורדת רשימת התאימות פעם ביום" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
       <!-- Card 6: Google Services Disclosure -->
       <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
         <StackPanel>

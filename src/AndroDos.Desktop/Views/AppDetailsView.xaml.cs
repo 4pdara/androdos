@@ -29,6 +29,9 @@ public partial class AppDetailsView : UserControl
     public event Action<ManagedApp>? ClearDataRequested;
     public event Action<ManagedApp, AppGraphicsOverride>? GraphicsOverrideChanged;
     public event Action<string>? StatusMessage;
+    /// <summary>The user chose a mark (null: clear it).</summary>
+    public event Action<ManagedApp, AppMark?>? MarkRequested;
+    public event Action<ManagedApp>? WorksReportRequested;
 
     public void BindApp(
         ManagedApp app,
@@ -36,7 +39,8 @@ public partial class AppDetailsView : UserControl
         ApkIconLoader iconLoader,
         bool isPinned,
         bool isRunning,
-        AppGraphicsOverride graphicsOverride)
+        AppGraphicsOverride graphicsOverride,
+        EffectiveCompatibility compatibility)
     {
         currentApp = app;
         syncing = true;
@@ -47,7 +51,14 @@ public partial class AppDetailsView : UserControl
             currentDataPath = paths.Data(app);
 
             AppNameTitle.Text = app.DisplayName;
-            StatusBadge.Kind = StatusPillKind.NotTested;
+            var status = CompatibilityText.StatusOf(compatibility);
+            StatusBadge.Kind = CompatibilityText.PillOf(status);
+            StatusBadge.CustomText = CompatibilityText.Label(compatibility);
+            MarkWorksRadio.IsChecked = app.Mark == AppMark.Works;
+            MarkPartialRadio.IsChecked = app.Mark == AppMark.Partial;
+            MarkBrokenRadio.IsChecked = app.Mark == AppMark.Broken;
+            MarkNoneRadio.IsChecked = app.Mark is null;
+            SendWorksReportButton.Visibility = app.Mark is AppMark.Works or AppMark.Partial ? Visibility.Visible : Visibility.Collapsed;
             RunningBadge.Visibility = isRunning ? Visibility.Visible : Visibility.Collapsed;
 
             PackageIdMeta.Text = info.Package;
@@ -78,9 +89,18 @@ public partial class AppDetailsView : UserControl
 
             UpdatePinVisual(isPinned);
 
+            var explanation = compatibility.Origin switch
+            {
+                CompatOrigin.User => $"סימנת את האפליקציה כ״{CompatibilityText.Label(compatibility)}״. הסימון שלך גובר על רשימת התאימות, ואפשר לשנות או לנקות אותו כאן.",
+                CompatOrigin.List when compatibility.Entry?.Source == CompatSource.Ci =>
+                    $"לפי רשימת התאימות של AndroDos (עודכנה {compatibility.Entry.Updated}): \"{CompatibilityText.Label(compatibility)}\". הגרסה והחותם של קובץ ה־APK שלך זהים לאלה שנבדקו בבדיקות האוטומטיות.",
+                CompatOrigin.List =>
+                    $"לפי רשימת התאימות של AndroDos (עודכנה {compatibility.Entry?.Updated}): \"{CompatibilityText.Label(compatibility)}\", לפי דיווחים של משתמשים על אותה אפליקציה ואותו חותם.",
+                _ => "לאפליקציה זו אין עדיין נתוני תאימות מאומתים ב־AndroDos ולכן היא מסומנת כ״לא נבדק עדיין״. אחרי שתנסו אותה, אפשר לסמן כאן איך היא עובדת. אם נתקלתם בבעיה, אפשר ליצור דוח תקלה."
+            };
             CompatibilityExplanationText.Text = FormatHelper.IsArmOnlyAbi(info.Abis)
-                ? $"לאפליקציה זו אין עדיין נתוני תאימות מאומתים (לא נבדק עדיין). שימו לב: קובץ ה־APK כולל קוד ARM בלבד ({info.Abis}), שאינו נתמך עדיין במנוע x64."
-                : "לאפליקציה זו אין עדיין נתוני תאימות מאומתים ב־AndroDos ולכן היא מסומנת כ״לא נבדק עדיין״. אם נתקלתם בבעיה, אפשר ליצור דוח תקלה מקומי ולעזור לנו לשפר את המנוע.";
+                ? explanation + $" שימו לב: קובץ ה־APK כולל קוד ARM בלבד ({info.Abis}), שאינו נתמך עדיין במנוע x64."
+                : explanation;
 
             if (info.Internet)
             {
@@ -119,6 +139,15 @@ public partial class AppDetailsView : UserControl
             syncing = false;
         }
     }
+
+    /// <summary>For the smoke run: the mark choices are on screen.</summary>
+    public bool MarkChoicesRendered => MarkChoicesPanel.IsVisible && MarkWorksRadio.IsVisible && MarkPartialRadio.IsVisible
+        && MarkBrokenRadio.IsVisible && MarkNoneRadio.IsVisible;
+    public string CheckedMarkText => MarkWorksRadio.IsChecked == true ? "Works"
+        : MarkPartialRadio.IsChecked == true ? "Partial"
+        : MarkBrokenRadio.IsChecked == true ? "Broken"
+        : MarkNoneRadio.IsChecked == true ? "None" : "";
+    public void BringMarkChoicesIntoView() => MarkGroupLabel.BringIntoView(new Rect(0, -120, 10, 320));
 
     public void SetRunningState(bool isRunning)
     {
@@ -161,6 +190,22 @@ public partial class AppDetailsView : UserControl
     private void Report_Click(object sender, RoutedEventArgs e)
     {
         if (currentApp is not null) ReportRequested?.Invoke(currentApp);
+    }
+
+    private void MarkRadio_Checked(object sender, RoutedEventArgs e)
+    {
+        if (syncing || currentApp is null) return;
+        AppMark? mark = sender == MarkWorksRadio ? AppMark.Works
+            : sender == MarkPartialRadio ? AppMark.Partial
+            : sender == MarkBrokenRadio ? AppMark.Broken
+            : null;
+        if (mark == currentApp.Mark) return;
+        MarkRequested?.Invoke(currentApp, mark);
+    }
+
+    private void SendWorksReport_Click(object sender, RoutedEventArgs e)
+    {
+        if (currentApp is not null) WorksReportRequested?.Invoke(currentApp);
     }
 
     private void Remove_Click(object sender, RoutedEventArgs e)

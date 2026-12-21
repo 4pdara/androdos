@@ -184,7 +184,7 @@ public partial class ReportProblemDialog : Window
     private void SectionCheck_Changed(object sender, RoutedEventArgs e) => RefreshPreview();
     /// <summary>The AndroDos report relay (services/report-relay): stores the reviewed ZIP for 90 days
     /// and opens an issue in the project's private reports repository. Nothing else is sent.</summary>
-    internal const string ReportRelay = "https://androdos-report-relay.androdos.workers.dev/v1/report";
+    internal const string ReportRelay = RelayEndpoints.Report;
 
     private async void SendReport_Click(object sender, RoutedEventArgs e)
     {

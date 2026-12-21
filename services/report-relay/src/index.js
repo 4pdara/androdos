@@ -4,6 +4,12 @@
 //                   user reviewed in the app). Stores the ZIP in R2 and opens an
 //                   issue in a private repository. Returns {"id": "..."}.
 // GET  /v1/report/ID  the stored ZIP; needs "Authorization: Bearer ADMIN_TOKEN".
+// POST /v1/works    JSON: a short "works" report (the user marked an app "works"
+//                   or "partial"). Opens an issue labelled works-report, or adds a
+//                   comment to the open issue for the same package + versionCode +
+//                   mark. Returns {"result": "opened" | "commented"}.
+// GET  /v1/compat   the compatibility list (R2 compat/compat.json).
+// PUT  /v1/compat   replaces it; needs "Authorization: Bearer ADMIN_TOKEN".
 //
 // Nothing else is kept: no IP address, no cookies. The rate limit is keyed by a
 // hash of the client address that is not stored.
@@ -52,13 +58,183 @@ export function issueBody(id, meta, bytes) {
   ].join("\n");
 }
 
+// ---- "works" reports -------------------------------------------------------
+
+export const WORKS_FIELDS = {
+  appLabel: 120, appPackage: 200, versionCode: 19, versionName: 60, signerSha256: 649,
+  mark: 10, windows: 60, managerVersion: 40, engineVersion: 60,
+};
+const PACKAGE = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/;
+const SIGNERS = /^[0-9a-f]{64}(,[0-9a-f]{64}){0,9}$/;
+const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
+export const MAX_WORKS_BYTES = 4096;
+
+// Every field is required, a string, within its length and free of control
+// characters; unknown fields are refused. versionName may be empty.
+export function validateWorks(raw) {
+  let body;
+  try { body = JSON.parse(raw); } catch { return { error: "body is not JSON" }; }
+  if (!body || typeof body !== "object" || Array.isArray(body)) return { error: "body must be an object" };
+  for (const key of Object.keys(body)) if (!(key in WORKS_FIELDS)) return { error: "unknown field: " + key };
+  const clean = {};
+  for (const [key, max] of Object.entries(WORKS_FIELDS)) {
+    const value = body[key];
+    if (typeof value !== "string") return { error: key + " is missing or not a string" };
+    if (value.length > max) return { error: key + " is too long" };
+    if (CONTROL.test(value)) return { error: key + " has control characters" };
+    if (key !== "versionName" && !value.trim()) return { error: key + " is empty" };
+    clean[key] = value.trim();
+  }
+  if (!PACKAGE.test(clean.appPackage)) return { error: "appPackage is invalid" };
+  if (!/^[0-9]{1,19}$/.test(clean.versionCode)) return { error: "versionCode is invalid" };
+  if (!SIGNERS.test(clean.signerSha256)) return { error: "signerSha256 is invalid" };
+  if (clean.mark !== "works" && clean.mark !== "partial") return { error: "mark must be works or partial" };
+  return { report: clean };
+}
+
+// One value as inline code in a table cell: no backticks, no table breaks, no mentions.
+export function cell(value) {
+  const text = String(value ?? "").replace(/`/g, "'").replace(/\|/g, "\\|").replace(/@/g, "@\u200b");
+  return "`" + (text || " ") + "`";
+}
+
+export function worksTitle(r) {
+  const label = r.appLabel.replace(/@/g, "@\u200b").replace(/[`\[\]<>]/g, "").slice(0, 60);
+  return "[works] " + label + " (" + r.appPackage + ") v" + r.versionCode + ": " + (r.mark === "works" ? "works" : "partial");
+}
+
+export function worksBody(r, now) {
+  return [
+    "| | |", "|---|---|",
+    "| App | " + cell(r.appLabel) + " |",
+    "| Package | " + cell(r.appPackage) + " |",
+    "| versionCode / versionName | " + cell(r.versionCode) + " / " + cell(r.versionName) + " |",
+    "| Signer SHA-256 | " + cell(r.signerSha256) + " |",
+    "| Mark | " + cell(r.mark === "works" ? "works (עובד טוב)" : "partial (עובד חלקית)") + " |",
+    "| Windows | " + cell(r.windows) + " |",
+    "| Manager / engine | " + cell(r.managerVersion) + " / " + cell(r.engineVersion) + " |",
+    "| Received | " + cell(now.toISOString().slice(0, 10)) + " |",
+    "",
+    "A user marked this app in the AndroDos manager and chose to send this report. " +
+      "No logs, files or user or machine identifiers are sent; the relay keeps no IP address.",
+  ].join("\n");
+}
+
+// The R2 key that maps package + versionCode + mark to its open issue.
+export async function worksKey(r) {
+  return "works/" + (await hashKey(r.appPackage + "\n" + r.versionCode + "\n" + r.mark, 32)) + ".json";
+}
+
+function github(env, path, method, body) {
+  return fetch("https://api.github.com/repos/" + env.GITHUB_REPO + path, {
+    method,
+    headers: {
+      authorization: "Bearer " + env.GITHUB_TOKEN,
+      accept: "application/vnd.github+json",
+      "user-agent": "androdos-report-relay",
+      "x-github-api-version": "2022-11-28",
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+async function handleWorks(request, env) {
+  if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json"))
+    return json(415, { error: "expected application/json" });
+  const length = Number(request.headers.get("content-length") || "0");
+  if (!length || length > MAX_WORKS_BYTES) return json(413, { error: "report too large" });
+  const text = await request.text();
+  if (new TextEncoder().encode(text).length > MAX_WORKS_BYTES) return json(413, { error: "report too large" });
+  const checked = validateWorks(text);
+  if (checked.error) return json(400, { error: checked.error });
+  const r = checked.report;
+  const now = new Date();
+  const key = await worksKey(r);
+  const known = await env.REPORTS.get(key);
+  let issue = null;
+  if (known) {
+    try { issue = Number(JSON.parse(await known.text()).issue) || null; } catch { issue = null; }
+  }
+  if (issue) {
+    const state = await github(env, "/issues/" + issue, "GET");
+    const open = state.ok && (await state.json()).state === "open";
+    if (open) {
+      const comment = await github(env, "/issues/" + issue + "/comments", "POST", { body: "Another report:\n\n" + worksBody(r, now) });
+      if (!comment.ok) return json(502, { error: "the report could not be added" });
+      return json(200, { result: "commented" });
+    }
+  }
+  const opened = await github(env, "/issues", "POST", { title: worksTitle(r), body: worksBody(r, now), labels: ["works-report"] });
+  if (!opened.ok) return json(502, { error: "the issue could not be opened" });
+  const number = Number((await opened.json()).number);
+  if (number) await env.REPORTS.put(key, JSON.stringify({ issue: number }), { httpMetadata: { contentType: "application/json" } });
+  return json(201, { result: "opened" });
+}
+
+// ---- compatibility list ----------------------------------------------------
+
+export const COMPAT_KEY = "compat/compat.json";
+export const MAX_COMPAT_BYTES = 4 * 1024 * 1024;
+const DATE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
+
+function isDate(text) {
+  if (typeof text !== "string" || !DATE.test(text)) return false;
+  const d = new Date(text + "T00:00:00Z");
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === text;
+}
+
+// The same rules as AndroDos.Core CompatList.Parse: a list the manager would
+// refuse is never stored.
+export function validateCompat(raw) {
+  let list;
+  try { list = JSON.parse(raw); } catch { return { error: "list is not JSON" }; }
+  if (!list || typeof list !== "object" || Array.isArray(list)) return { error: "list must be an object" };
+  for (const key of Object.keys(list)) if (!["schema", "updated", "entries"].includes(key)) return { error: "unknown field: " + key };
+  if (list.schema !== "androdos-compat/1") return { error: "schema must be androdos-compat/1" };
+  if (!isDate(list.updated)) return { error: "updated must be YYYY-MM-DD" };
+  if (!Array.isArray(list.entries)) return { error: "entries must be an array" };
+  if (list.entries.length > 20000) return { error: "too many entries" };
+  for (const [i, e] of list.entries.entries()) {
+    const at = "entries[" + i + "]: ";
+    if (!e || typeof e !== "object" || Array.isArray(e)) return { error: at + "must be an object" };
+    for (const key of Object.keys(e))
+      if (!["package", "versionCode", "signerSha256", "status", "source", "updated"].includes(key)) return { error: at + "unknown field: " + key };
+    if (typeof e.package !== "string" || e.package.length > 200 || !PACKAGE.test(e.package)) return { error: at + "package is invalid" };
+    if (typeof e.signerSha256 !== "string" || !SIGNERS.test(e.signerSha256)) return { error: at + "signerSha256 is invalid" };
+    const v = e.versionCode;
+    if (v !== "any") {
+      if (!v || typeof v !== "object" || Array.isArray(v) || Object.keys(v).sort().join(",") !== "max,min")
+        return { error: at + "versionCode must be \"any\" or {min, max}" };
+      if (![v.min, v.max].every((n) => Number.isSafeInteger(n) && n >= 0) || v.min > v.max) return { error: at + "versionCode range is invalid" };
+    }
+    if (e.status !== "works" && e.status !== "partial") return { error: at + "status must be works or partial" };
+    if (e.source !== "ci" && e.source !== "reports") return { error: at + "source must be ci or reports" };
+    if (!isDate(e.updated)) return { error: at + "updated must be YYYY-MM-DD" };
+  }
+  return { list };
+}
+
+function authorized(request, env) {
+  const auth = request.headers.get("authorization") || "";
+  return Boolean(env.ADMIN_TOKEN) && timingSafeEqual(auth, "Bearer " + env.ADMIN_TOKEN);
+}
+
 function json(status, body) {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 }
 
-async function hashKey(text) {
+async function hashKey(text, bytes = 12) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(digest)].slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join("");
+  return [...new Uint8Array(digest)].slice(0, bytes).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// Per-client limit shared by both report endpoints' rules (5 a minute, wrangler.toml);
+// each endpoint has its own counter. The key is a hash; the address is never stored.
+async function limited(request, env, route) {
+  if (!env.LIMIT) return false;
+  const key = await hashKey(request.headers.get("cf-connecting-ip") || "unknown");
+  const { success } = await env.LIMIT.limit({ key: route === "report" ? key : route + ":" + key });
+  return !success;
 }
 
 function timingSafeEqual(a, b) {
@@ -71,12 +247,33 @@ function timingSafeEqual(a, b) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (request.method === "POST" && url.pathname === "/v1/report") {
-      const key = await hashKey(request.headers.get("cf-connecting-ip") || "unknown");
-      if (env.LIMIT) {
-        const { success } = await env.LIMIT.limit({ key });
-        if (!success) return json(429, { error: "too many reports, try again in a minute" });
+    if (request.method === "POST" && url.pathname === "/v1/works") {
+      if (await limited(request, env, "works")) return json(429, { error: "too many reports, try again in a minute" });
+      return handleWorks(request, env);
+    }
+    if (url.pathname === "/v1/compat") {
+      if (request.method === "GET") {
+        const object = await env.REPORTS.get(COMPAT_KEY);
+        if (!object) return json(404, { error: "no list yet" });
+        return new Response(object.body, {
+          headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=3600" },
+        });
       }
+      if (request.method === "PUT") {
+        if (!authorized(request, env)) return json(401, { error: "unauthorized" });
+        const length = Number(request.headers.get("content-length") || "0");
+        if (!length || length > MAX_COMPAT_BYTES) return json(413, { error: "list too large" });
+        const text = await request.text();
+        if (new TextEncoder().encode(text).length > MAX_COMPAT_BYTES) return json(413, { error: "list too large" });
+        const checked = validateCompat(text);
+        if (checked.error) return json(400, { error: checked.error });
+        await env.REPORTS.put(COMPAT_KEY, text, { httpMetadata: { contentType: "application/json" } });
+        return json(200, { stored: true, entries: checked.list.entries.length });
+      }
+      return json(405, { error: "method not allowed" });
+    }
+    if (request.method === "POST" && url.pathname === "/v1/report") {
+      if (await limited(request, env, "report")) return json(429, { error: "too many reports, try again in a minute" });
       const max = Number(env.MAX_REPORT_BYTES || 2097152);
       const length = Number(request.headers.get("content-length") || "0");
       if (!length || length > max + 16384) return json(413, { error: "report too large" });
@@ -114,8 +311,7 @@ export default {
     }
     const match = url.pathname.match(/^\/v1\/report\/([^/]+)$/);
     if (request.method === "GET" && match) {
-      const auth = request.headers.get("authorization") || "";
-      if (!env.ADMIN_TOKEN || !timingSafeEqual(auth, "Bearer " + env.ADMIN_TOKEN)) return json(401, { error: "unauthorized" });
+      if (!authorized(request, env)) return json(401, { error: "unauthorized" });
       if (!ID.test(match[1])) return json(400, { error: "bad id" });
       const object = await env.REPORTS.get("reports/" + match[1] + ".zip");
       if (!object) return json(404, { error: "not found" });

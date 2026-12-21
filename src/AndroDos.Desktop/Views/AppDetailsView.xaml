@@ -172,8 +172,84 @@
                   Padding="14,12">
             <TextBlock x:Name="CompatibilityExplanationText"
                        Foreground="{DynamicResource StatusUntestedFgBrush}"
+                       TextWrapping="Wrap"
                        FontSize="13.5" />
           </Border>
+
+          <!-- The user's own mark: it wins over the compatibility list. Arrow keys move between the choices. -->
+          <TextBlock x:Name="MarkGroupLabel"
+                     Text="איך האפליקציה עובדת אצלך?"
+                     Style="{StaticResource BodyStrongTextStyle}"
+                     Margin="0,14,0,8" />
+          <WrapPanel x:Name="MarkChoicesPanel"
+                     Orientation="Horizontal"
+                     AutomationProperties.Name="הסימון שלך לאפליקציה"
+                     AutomationProperties.LabeledBy="{Binding ElementName=MarkGroupLabel}">
+            <RadioButton x:Name="MarkWorksRadio"
+                         GroupName="AppMarkChoice"
+                         Style="{StaticResource FilterChipRadioStyle}"
+                         Margin="0,0,7,8"
+                         Checked="MarkRadio_Checked"
+                         AutomationProperties.AutomationId="DetailsMarkWorks"
+                         AutomationProperties.Name="סמן: עובד טוב">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Viewbox Width="14" Height="14" Margin="0,0,5,0" FlowDirection="LeftToRight">
+                  <Path Data="{StaticResource IconStatusWorks}" Width="24" Height="24" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="2.1" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                </Viewbox>
+                <TextBlock Text="עובד טוב" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+              </StackPanel>
+            </RadioButton>
+            <RadioButton x:Name="MarkPartialRadio"
+                         GroupName="AppMarkChoice"
+                         Style="{StaticResource FilterChipRadioStyle}"
+                         Margin="0,0,7,8"
+                         Checked="MarkRadio_Checked"
+                         AutomationProperties.AutomationId="DetailsMarkPartial"
+                         AutomationProperties.Name="סמן: עובד חלקית">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Viewbox Width="14" Height="14" Margin="0,0,5,0" FlowDirection="LeftToRight">
+                  <Path Data="{StaticResource IconStatusPartial}" Width="24" Height="24" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="2.1" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                </Viewbox>
+                <TextBlock Text="עובד חלקית" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+              </StackPanel>
+            </RadioButton>
+            <RadioButton x:Name="MarkBrokenRadio"
+                         GroupName="AppMarkChoice"
+                         Style="{StaticResource FilterChipRadioStyle}"
+                         Margin="0,0,7,8"
+                         Checked="MarkRadio_Checked"
+                         AutomationProperties.AutomationId="DetailsMarkBroken"
+                         AutomationProperties.Name="סמן: לא עובד">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Viewbox Width="14" Height="14" Margin="0,0,5,0" FlowDirection="LeftToRight">
+                  <Path Data="{StaticResource IconStatusBroken}" Width="24" Height="24" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="2.1" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                </Viewbox>
+                <TextBlock Text="לא עובד" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+              </StackPanel>
+            </RadioButton>
+            <RadioButton x:Name="MarkNoneRadio"
+                         GroupName="AppMarkChoice"
+                         Style="{StaticResource FilterChipRadioStyle}"
+                         Margin="0,0,7,8"
+                         Checked="MarkRadio_Checked"
+                         AutomationProperties.AutomationId="DetailsMarkNone"
+                         AutomationProperties.Name="ללא סימון (נקה את הסימון)">
+              <TextBlock Text="ללא סימון" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+            </RadioButton>
+          </WrapPanel>
+          <TextBlock Text="הסימון נשמר רק במחשב שלך וקובע את התג בספרייה. הוא גובר על רשימת התאימות."
+                     Style="{StaticResource CaptionTextStyle}"
+                     TextWrapping="Wrap"
+                     Margin="0,0,0,0" />
+          <Button x:Name="SendWorksReportButton"
+                  Content="שלח דיווח &quot;עובד&quot;…"
+                  Style="{StaticResource SecondarySmallButtonStyle}"
+                  HorizontalAlignment="Left"
+                  Margin="0,12,0,0"
+                  Visibility="Collapsed"
+                  Click="SendWorksReport_Click"
+                  ToolTip="דיווח קצר לצוות AndroDos. לפני השליחה יוצג בדיוק מה נשלח."
+                  AutomationProperties.Name="שלח דיווח קצר שהאפליקציה עובדת" />
         </StackPanel>
       </Border>
 

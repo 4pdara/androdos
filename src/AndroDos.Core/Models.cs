@@ -16,8 +16,15 @@ public sealed record ApkIdentity(string Package, long VersionCode, string Versio
 /// <param name="Splits">For an app installed from a bundle (.apks, .apkm, .xapk): the SHA-256 of each split APK
 /// chosen for this PC, in the store like the base; null for a single APK (and in catalogs written before bundles).</param>
 /// <param name="SplitNames">The splits' manifest names, in the same order as <paramref name="Splits"/>.</param>
+/// <param name="Mark">The user's own mark ("עובד טוב", "עובד חלקית", "לא עובד"); null for none (and in catalogs
+/// written before marks). It wins over the compatibility list (<see cref="Compatibility.Resolve"/>).</param>
+/// <param name="MarkedAt">When the user set <paramref name="Mark"/>.</param>
 public sealed record ManagedApp(string Id, ApkIdentity Identity, EngineKind Engine,
-    string Sha256, string DisplayName, DateTimeOffset ImportedAt, string[]? Splits = null, string[]? SplitNames = null)
+    string Sha256, string DisplayName, DateTimeOffset ImportedAt, string[]? Splits = null, string[]? SplitNames = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    AppMark? Mark = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    DateTimeOffset? MarkedAt = null)
 {
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsBundle => Splits is { Length: > 0 };

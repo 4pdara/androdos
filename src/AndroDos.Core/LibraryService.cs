@@ -92,8 +92,11 @@ public sealed class LibraryService(AppPaths paths,
             }
             var name = !string.IsNullOrWhiteSpace(displayName) ? displayName.Trim()
                 : bundle?.DisplayName ?? Path.GetFileNameWithoutExtension(source);
+            // The user's mark is about one version: it is kept when the same version is added again, and
+            // cleared by an update (the new version has not been tried yet).
+            var keepMark = existing is not null && existing.Identity.VersionCode == identity.VersionCode;
             var app = new ManagedApp(existing?.Id ?? Guid.NewGuid().ToString("N"), identity, engine, digest, name,
-                DateTimeOffset.UtcNow, splits, splitNames);
+                DateTimeOffset.UtcNow, splits, splitNames, keepMark ? existing!.Mark : null, keepMark ? existing!.MarkedAt : null);
             Directory.CreateDirectory(paths.Data(app));
             // The engine has no install step: run-app stages the verified APK (and splits) for each run.
             // This record is what a problem report shows about the import.
@@ -192,6 +195,24 @@ public sealed class LibraryService(AppPaths paths,
             var apps = Apps.Where(x => x.Id != id).ToList();
             JsonFiles.Save(paths.CatalogFile, apps);
             // Keep engine data and cached APKs. This is explicitly a library removal, not an engine uninstall.
+        }
+        finally { gate.Release(); }
+    }
+    /// <summary>Sets or clears (null) the user's own mark for an app. Only the user sets it: a crash or a
+    /// launch without a window may lead the UI to suggest "לא עובד", never to set it.</summary>
+    public async Task<ManagedApp> SetMarkAsync(string id, AppMark? mark, CancellationToken token = default)
+    {
+        await gate.WaitAsync(token);
+        try
+        {
+            await using var stateLock = await StateLock.AcquireAsync(paths, token);
+            var catalog = Apps.ToList();
+            var index = catalog.FindIndex(x => x.Id == id);
+            if (index < 0) throw new InvalidOperationException("The application is not in the library.");
+            var app = catalog[index] with { Mark = mark, MarkedAt = mark is null ? null : DateTimeOffset.UtcNow };
+            catalog[index] = app;
+            JsonFiles.Save(paths.CatalogFile, catalog);
+            return app;
         }
         finally { gate.Release(); }
     }

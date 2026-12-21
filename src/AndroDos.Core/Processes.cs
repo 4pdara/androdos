@@ -77,6 +77,23 @@ public sealed partial record EngineBundle(string Root, string Engine, string Run
 
 public sealed partial record EngineBundle
 {
+    /// <summary>The engine's version for reports: the installer's version (install-manifest.json) for an
+    /// installed engine, "bundle" for a bundle folder, "not configured" when there is none.</summary>
+    public static string VersionOf(string? folder)
+    {
+        try
+        {
+            var bundle = Open(folder);
+            var manifest = Path.Combine(bundle.Root, InstalledManifest);
+            if (!File.Exists(manifest) || new FileInfo(manifest).Length > 16 * 1024 * 1024) return "bundle";
+            using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(manifest));
+            return document.RootElement.TryGetProperty("version", out var version) && version.ValueKind == System.Text.Json.JsonValueKind.String
+                   && version.GetString() is { Length: > 0 and <= 40 } text && Regex.IsMatch(text, @"^[0-9A-Za-z.+-]+$") ? text : "installed";
+        }
+        catch (Exception e) when (e is InvalidOperationException or InvalidDataException or IOException or
+                                   UnauthorizedAccessException or System.Text.Json.JsonException) { return "not configured"; }
+    }
+
     /// <summary>The engine installer's program folder (docs/INSTALLER.md): <c>engine\AndroDos.Engine.exe</c>,
     /// <c>runtime\</c>, <c>framework\*.jar</c> and <c>install-manifest.json</c>, which holds every
     /// installed file's SHA-256.</summary>

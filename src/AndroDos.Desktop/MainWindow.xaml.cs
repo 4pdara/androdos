@@ -20,6 +20,9 @@ public partial class MainWindow : Window
     private readonly ApkIconLoader iconLoader = new();
     private readonly HashSet<string> runningAppIds = new(StringComparer.Ordinal);
     private readonly DesktopPreferences prefs;
+    private readonly CompatCache compatCache;
+    private CompatList? compatList;
+    private readonly bool smokeRun;
     private bool busy;
 
     public MainWindow(string? root, string? smokeOutput)
@@ -35,6 +38,10 @@ public partial class MainWindow : Window
             library.SaveSettings(library.Settings with { EngineBundle = installed.Root });
         prefsStore = new DesktopPreferencesStore(paths);
         prefs = prefsStore.Load();
+        smokeRun = smokeOutput is not null;
+        // The compatibility list from the last download (a user's own mark always wins over it).
+        compatCache = new CompatCache(paths);
+        compatList = prefs.CompatibilityListEnabled ? compatCache.Load() : null;
 
         // Sync initial theme (honouring Windows High Contrast automatically).
         App.Theme.Initialize(prefs.Theme);
@@ -69,7 +76,35 @@ public partial class MainWindow : Window
         {
             ContentRendered += async (_, _) => await RunSmokeCaptureAsync(smokeOutput);
         }
+        else
+        {
+            StartCompatListRefresh();
+        }
     }
+
+    /// <summary>Downloads the compatibility list in the background when it is due (at most once a day),
+    /// the user has not turned it off, and the first-run screens are done. Failures are silent and keep
+    /// the cached list. Never in smoke runs (no network in UI checks).</summary>
+    private void StartCompatListRefresh()
+    {
+        if (smokeRun || !prefs.CompatibilityListEnabled || !prefs.FirstRunCompleted || !compatCache.Due(DateTimeOffset.UtcNow)) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                if (!await compatCache.RefreshAsync(RelayEndpoints.DownloadCompatAsync, DateTimeOffset.UtcNow)) return;
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (!prefs.CompatibilityListEnabled) return;
+                    compatList = compatCache.Load();
+                    if (!busy) RefreshAll();
+                });
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { /* Silent: the cache stays. */ }
+        });
+    }
+
+    private EffectiveCompatibility CompatibilityOf(ManagedApp app) => Compatibility.Resolve(app, compatList);
 
     private void WireEvents()
     {
@@ -97,6 +132,8 @@ public partial class MainWindow : Window
             AppsPage.ClearCrashBanner();
             await LaunchAppAsync(app);
         };
+        AppsPage.MarkRequested += async (app, mark) => await SetMarkAsync(app, mark);
+        AppsPage.WorksReportRequested += OpenWorksReportDialog;
 
         // Install page events
         InstallPage.InstallConfirmed += async (file, displayName) => await CommitInstallAsync(file, displayName);
@@ -113,12 +150,15 @@ public partial class MainWindow : Window
         DetailsPage.ClearDataRequested += async app => await ClearAppDataAsync(app);
         DetailsPage.GraphicsOverrideChanged += SetAppGraphicsOverride;
         DetailsPage.StatusMessage += msg => StatusText.Text = msg;
+        DetailsPage.MarkRequested += async (app, mark) => await SetMarkAsync(app, mark);
+        DetailsPage.WorksReportRequested += OpenWorksReportDialog;
 
         // Settings page events
         SettingsPage.EngineFolderSelected += OnEngineFolderSelected;
         SettingsPage.ThemeChanged += OnUserThemeSelected;
         SettingsPage.GraphicsChanged += OnGraphicsPreferenceChanged;
         SettingsPage.AutoUpdatesChanged += OnAutoUpdatesChanged;
+        SettingsPage.CompatibilityListChanged += OnCompatibilityListChanged;
         SettingsPage.LanguageChanged += OnLanguageChanged;
         SettingsPage.DefaultPermissionsChanged += OnDefaultPermissionsChanged;
         SettingsPage.ExportDiagnosticsRequested += ExportDiagnostics;
@@ -157,7 +197,7 @@ public partial class MainWindow : Window
         var configured = library.EngineConfigured();
         var pinnedSet = new HashSet<string>(prefs.PinnedAppIds, StringComparer.Ordinal);
 
-        // Core has no compatibility database yet: honestly mark every installed app as NotTested ("לא נבדק עדיין").
+        // The user's own mark, else the compatibility list, else "לא נבדק עדיין".
         var cards = library.Apps.Select(app =>
         {
             var apkPath = library.Paths.Apk(app.Sha256);
@@ -167,7 +207,7 @@ public partial class MainWindow : Window
             var sizeText = FormatHelper.GetFileSizeText(apkPath);
             return new AppCardItem(
                 app,
-                CompatibilityStatus.NotTested,
+                CompatibilityOf(app),
                 icon,
                 letter,
                 paletteIndex,
@@ -198,7 +238,8 @@ public partial class MainWindow : Window
                     iconLoader,
                     pinnedSet.Contains(latest.Id),
                     runningAppIds.Contains(latest.Id),
-                    GetAppGraphicsOverride(latest.Id));
+                    GetAppGraphicsOverride(latest.Id),
+                    CompatibilityOf(latest));
             }
             else
             {
@@ -218,6 +259,7 @@ public partial class MainWindow : Window
         prefs.FirstRunCompleted = true;
         prefsStore.Save(prefs);
         FirstRunOverlay.Visibility = Visibility.Collapsed;
+        StartCompatListRefresh();
     }
 
     private void ShowPage(UIElement activePage)
@@ -253,7 +295,8 @@ public partial class MainWindow : Window
             iconLoader,
             pinned,
             runningAppIds.Contains(app.Id),
-            GetAppGraphicsOverride(app.Id));
+            GetAppGraphicsOverride(app.Id),
+            CompatibilityOf(app));
         ShowPage(DetailsPage);
     }
 
@@ -309,7 +352,7 @@ public partial class MainWindow : Window
             var installed = await library.ImportAsync(filePath, EngineKind.AndroDos, displayName);
             InstallPage.Reset();
             ShowAppsPage();
-            StatusText.Text = $"האפליקציה \"{installed.DisplayName}\" נוספה לספרייה (מצב: לא נבדק עדיין).";
+            StatusText.Text = $"האפליקציה \"{installed.DisplayName}\" נוספה לספרייה (מצב: {CompatibilityText.Label(CompatibilityOf(installed))}).";
         }, "לא ניתן להתקין את האפליקציה");
     }
 
@@ -327,14 +370,24 @@ public partial class MainWindow : Window
     private async Task TrackLaunchCompletionAsync(ManagedApp app, AppLaunch launch)
     {
         var exitCode = await launch.Completion;
+        // From the exit code and the engine's run log: a crash, or a clean exit without a first frame.
+        var outcome = await Task.Run(() => LaunchOutcomes.Read(library.Paths, launch.Log, exitCode));
         await Dispatcher.InvokeAsync(() =>
         {
             runningAppIds.Remove(app.Id);
             RefreshAll();
-            if (exitCode != 0)
+            // A suggestion only: the user's mark changes only if they press "לסמן 'לא עובד'".
+            var current = library.Apps.FirstOrDefault(x => x.Id == app.Id);
+            var suggestBroken = current is not null && current.Mark != AppMark.Broken;
+            if (outcome == LaunchOutcome.Crashed)
             {
-                AppsPage.ShowCrashBanner(app, exitCode);
+                AppsPage.ShowCrashBanner(current ?? app, exitCode, noWindow: false, suggestBroken);
                 StatusText.Text = $"האפליקציה \"{app.DisplayName}\" נסגרה באופן לא צפוי (קוד יציאה: {exitCode}).";
+            }
+            else if (outcome == LaunchOutcome.NoWindow)
+            {
+                AppsPage.ShowCrashBanner(current ?? app, exitCode, noWindow: true, suggestBroken);
+                StatusText.Text = $"האפליקציה \"{app.DisplayName}\" נסגרה בלי שנפתח לה חלון.";
             }
             else
             {
@@ -392,6 +445,47 @@ public partial class MainWindow : Window
             DetailsPage.RefreshDataUsage();
             StatusText.Text = $"נתוני האפליקציה \"{app.DisplayName}\" נוקו.";
         }, "לא ניתן לנקות את נתוני האפליקציה");
+    }
+
+    private async Task SetMarkAsync(ManagedApp app, AppMark? mark)
+    {
+        await WorkAsync(async () =>
+        {
+            var updated = await library.SetMarkAsync(app.Id, mark);
+            AppsPage.ClearWorksPrompt();
+            if (mark is AppMark.Works or AppMark.Partial) AppsPage.ShowWorksPrompt(updated, mark.Value);
+            StatusText.Text = mark is { } chosen
+                ? $"\"{app.DisplayName}\" סומנה כ״{CompatibilityText.MarkLabel(chosen)}״."
+                : $"הסימון של \"{app.DisplayName}\" נוקה.";
+        }, "לא ניתן לשמור את הסימון");
+    }
+
+    private void OpenWorksReportDialog(ManagedApp app)
+    {
+        var current = library.Apps.FirstOrDefault(x => x.Id == app.Id) ?? app;
+        if (current.Mark is not (AppMark.Works or AppMark.Partial)) return;
+        var dialog = new WorksReportDialog(current, current.Mark.Value, EngineBundle.VersionOf(library.Settings.EngineBundle)) { Owner = this };
+        dialog.ShowDialog();
+    }
+
+    private void OnCompatibilityListChanged(bool enabled)
+    {
+        prefs.CompatibilityListEnabled = enabled;
+        prefsStore.Save(prefs);
+        if (enabled)
+        {
+            compatList = compatCache.Load();
+            StartCompatListRefresh();
+            StatusText.Text = "הורדת רשימת התאימות הופעלה.";
+        }
+        else
+        {
+            // Off: no requests, and the downloaded list is deleted.
+            try { compatCache.Clear(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            compatList = null;
+            StatusText.Text = "הורדת רשימת התאימות כובתה, והרשימה שהורדה נמחקה.";
+        }
+        RefreshAll();
     }
 
     private void OpenReportDialog(ManagedApp? app)
@@ -632,10 +726,15 @@ public partial class MainWindow : Window
             await Task.Delay(500);
             ShowAppsPage();
             Capture(smokeOutput);
+            var markButtons = AppsPage.RenderedMarkButtons;
 
             ShowSettingsPage();
             await Task.Delay(150);
             Capture(smokeOutput + ".settings.png");
+            var compatSwitchRendered = SettingsPage.CompatListSwitchRendered;
+            SettingsPage.BringCompatListIntoView();
+            await Task.Delay(150);
+            Capture(smokeOutput + ".settings-compat.png");
 
             App.Theme.SetMode(AndroDos.Desktop.Models.ThemeMode.Dark);
             ShowAppsPage();
@@ -643,10 +742,63 @@ public partial class MainWindow : Window
             Capture(smokeOutput + ".dark.png");
             var darkApplied = App.Theme.IsEffectiveDark;
 
+            // An app the user marked "עובד טוב" or "עובד חלקית" (the smoke marks one with the CLI):
+            // its card in both themes, its details with the mark choices, and the "works" report dialog.
+            var marked = library.Apps.FirstOrDefault(x => x.Mark is AppMark.Works or AppMark.Partial);
+            var markedCard = marked is null ? null : new
+            {
+                Mark = marked.Mark!.Value.ToString(),
+                StatusText = CompatibilityText.Label(CompatibilityOf(marked)),
+                CardDarkRendered = CaptureElement(AppsPage.CardFor(marked.Id), smokeOutput + ".card.dark.png"),
+                CardLightRendered = false,
+                DetailsMarkChoicesRendered = false,
+                DetailsCheckedMark = "",
+                WorksDialogLightRendered = false,
+                WorksDialogDarkRendered = false,
+                WorksDialogFields = 0,
+                WorksDialogPayload = "",
+            };
+
             App.Theme.SetMode(AndroDos.Desktop.Models.ThemeMode.Light);
             ShowAppsPage();
             await Task.Delay(150);
             Capture(smokeOutput + ".light.png");
+
+            if (marked is not null && markedCard is not null)
+            {
+                var cardLight = CaptureElement(AppsPage.CardFor(marked.Id), smokeOutput + ".card.light.png");
+                ShowDetailsPage(marked);
+                await Task.Delay(150);
+                DetailsPage.BringMarkChoicesIntoView();
+                await Task.Delay(150);
+                Capture(smokeOutput + ".details.png");
+                var detailsRendered = DetailsPage.MarkChoicesRendered;
+                var detailsChecked = DetailsPage.CheckedMarkText;
+
+                var dialog = new WorksReportDialog(marked, marked.Mark!.Value, EngineBundle.VersionOf(library.Settings.EngineBundle)) { Owner = this };
+                dialog.Show();
+                await Task.Delay(400);
+                var dialogLight = CaptureWindow(dialog, smokeOutput + ".works-dialog.light.png");
+                App.Theme.SetMode(AndroDos.Desktop.Models.ThemeMode.Dark);
+                await Task.Delay(300);
+                var dialogDark = CaptureWindow(dialog, smokeOutput + ".works-dialog.dark.png") && App.Theme.IsEffectiveDark;
+                var fields = dialog.FieldCount;
+                var payload = dialog.Payload;
+                dialog.Close();
+                App.Theme.SetMode(AndroDos.Desktop.Models.ThemeMode.Light);
+                ShowAppsPage();
+                await Task.Delay(100);
+                markedCard = markedCard with
+                {
+                    CardLightRendered = cardLight,
+                    DetailsMarkChoicesRendered = detailsRendered,
+                    DetailsCheckedMark = detailsChecked,
+                    WorksDialogLightRendered = dialogLight,
+                    WorksDialogDarkRendered = dialogDark,
+                    WorksDialogFields = fields,
+                    WorksDialogPayload = payload,
+                };
+            }
 
             JsonFiles.Save(smokeOutput + ".json", new
             {
@@ -654,7 +806,11 @@ public partial class MainWindow : Window
                 LibraryCount = AppsPage.DisplayedAppCount,
                 SettingsRendered = true,
                 LightThemeRendered = !App.Theme.IsEffectiveDark,
-                DarkThemeRendered = darkApplied
+                DarkThemeRendered = darkApplied,
+                MarkButtonsRendered = markButtons,
+                CompatListSwitchRendered = compatSwitchRendered,
+                MarkedAppCount = library.Apps.Count(x => x.Mark is not null),
+                MarkedCard = markedCard,
             });
             Application.Current.Shutdown(0);
         }
@@ -663,6 +819,45 @@ public partial class MainWindow : Window
             File.WriteAllText(smokeOutput + ".error.txt", e.ToString());
             Application.Current.Shutdown(1);
         }
+    }
+
+    /// <summary>One element of this window (an app card), cropped from the window's own rendering so
+    /// the right-to-left layout is drawn once, as on screen.</summary>
+    private bool CaptureElement(FrameworkElement? element, string path)
+    {
+        if (element is null || !element.IsVisible) return false;
+        UpdateLayout();
+        var bounds = element.TransformToAncestor(this).TransformBounds(new Rect(element.RenderSize));
+        var bitmap = new RenderTargetBitmap(Math.Max(1, (int)ActualWidth), Math.Max(1, (int)ActualHeight), 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(this);
+        var x = Math.Clamp((int)Math.Floor(bounds.X) - 4, 0, bitmap.PixelWidth - 1);
+        var y = Math.Clamp((int)Math.Floor(bounds.Y) - 4, 0, bitmap.PixelHeight - 1);
+        var width = Math.Clamp((int)Math.Ceiling(bounds.Width) + 8, 1, bitmap.PixelWidth - x);
+        var height = Math.Clamp((int)Math.Ceiling(bounds.Height) + 8, 1, bitmap.PixelHeight - y);
+        Save(new CroppedBitmap(bitmap, new Int32Rect(x, y, width, height)), path);
+        return width > 100 && height > 60;
+    }
+
+    /// <summary>A dialog window's client area, rendered like <see cref="Capture"/>.</summary>
+    private static bool CaptureWindow(Window window, string path)
+    {
+        window.UpdateLayout();
+        var surface = (FrameworkElement)window.Content;
+        var bitmap = new RenderTargetBitmap(Math.Max(1, (int)window.ActualWidth), Math.Max(1, (int)window.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(window);
+        var width = Math.Clamp((int)surface.ActualWidth, 1, bitmap.PixelWidth);
+        var height = Math.Clamp((int)surface.ActualHeight, 1, bitmap.PixelHeight);
+        Save(new CroppedBitmap(bitmap, new Int32Rect(0, 0, width, height)), path);
+        return width > 300 && height > 300;
+    }
+
+    private static void Save(BitmapSource source, string path)
+    {
+        var png = new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(source));
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        using var output = File.Create(path);
+        png.Save(output);
     }
 
     private void Capture(string path)

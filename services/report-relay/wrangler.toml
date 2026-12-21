@@ -3,20 +3,24 @@ name = "androdos-report-relay"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
 
-# Reports (ZIP files) are kept here; a lifecycle rule deletes them after 90 days
-# (README.md, "Deploy").
+# Reports (ZIP files, reports/) are kept here; a lifecycle rule on reports/
+# deletes them after 90 days. works/ holds only issue numbers for "works"
+# reports (deleted after 365 days); compat/compat.json is the compatibility
+# list and has no lifecycle rule (README.md, "Deploy").
 [[r2_buckets]]
 binding = "REPORTS"
 bucket_name = "androdos-reports"
 
-# Per-client limit: 5 reports a minute. The key is a hash, not the address.
+# Per-client limit: 5 reports a minute (problem reports and "works" reports
+# each have their own counter). The key is a hash, not the address.
 [[ratelimits]]
 name = "LIMIT"
 namespace_id = "1001"
 simple = { limit = 5, period = 60 }
 
 [vars]
-# The private repository that receives one issue per report.
+# The private repository that receives one issue per report (label beta-report)
+# and the "works" reports (label works-report).
 GITHUB_REPO = "4pdara/androdos-reports"
 MAX_REPORT_BYTES = "2097152"
 # Secrets, set with `wrangler secret put` and never stored in the repository:

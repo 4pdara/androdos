@@ -27,6 +27,7 @@ public partial class SettingsView : UserControl
     public event Action<ThemeMode>? ThemeChanged;
     public event Action<GraphicsPreference>? GraphicsChanged;
     public event Action<bool>? AutoUpdatesChanged;
+    public event Action<bool>? CompatibilityListChanged;
     public event Action<string>? LanguageChanged;
     public event Action<bool, bool, bool, bool>? DefaultPermissionsChanged;
     public event Action? ExportDiagnosticsRequested;
@@ -99,12 +100,25 @@ public partial class SettingsView : UserControl
             };
 
             AutoUpdatesSwitch.IsChecked = prefs.AutoUpdatesEnabled;
+
+            CompatListSwitch.IsChecked = prefs.CompatibilityListEnabled;
+            var compat = new CompatCache(library.Paths);
+            var list = compat.Load();
+            CompatListStatusText.Text = !prefs.CompatibilityListEnabled
+                ? "ההורדה כבויה. לא נשלחות בקשות לשרת."
+                : list is null
+                    ? "עדיין לא הורדה רשימה."
+                    : $"הרשימה עודכנה ב־{list.Updated} ({list.Entries.Count} רשומות)" +
+                      (compat.Current.LastSuccessUtc is { } at ? $", הורדה ב־{FormatHelper.FormatHebrewDate(at)}." : ".");
         }
         finally
         {
             syncing = false;
         }
     }
+
+    public bool CompatListSwitchRendered => CompatListSwitch.IsVisible;
+    public void BringCompatListIntoView() => CompatListLabel.BringIntoView(new Rect(0, -60, 10, 260));
 
     public void ShowEngineError(string message)
     {
@@ -189,6 +203,12 @@ public partial class SettingsView : UserControl
     {
         if (syncing) return;
         AutoUpdatesChanged?.Invoke(AutoUpdatesSwitch.IsChecked == true);
+    }
+
+    private void CompatListSwitch_Changed(object sender, RoutedEventArgs e)
+    {
+        if (syncing) return;
+        CompatibilityListChanged?.Invoke(CompatListSwitch.IsChecked == true);
     }
 
     private void CheckUpdates_Click(object sender, RoutedEventArgs e)

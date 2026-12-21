@@ -490,6 +490,33 @@
     </Setter>
   </Style>
 
+  <!-- Status badge that opens the mark menu (app card): no chrome of its own, a pill-shaped focus ring -->
+  <Style x:Key="MarkPillButtonStyle" TargetType="Button">
+    <Setter Property="FontFamily" Value="{StaticResource UiFontFamily}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="FocusVisualStyle" Value="{StaticResource PillFocusVisualStyle}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Border x:Name="Chrome" Background="Transparent" Padding="{TemplateBinding Padding}" CornerRadius="{StaticResource RadiusPill}">
+            <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource BgHoverBrush}" />
+              <Setter Property="Foreground" Value="{DynamicResource TextOnHoverBrush}" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <!-- Card Title Link Button -->
   <Style x:Key="CardTitleButtonStyle" TargetType="Button" BasedOn="{StaticResource LinkButtonStyle}">
     <Setter Property="FontSize" Value="{StaticResource FontSizeCardTitle}" />

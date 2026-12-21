@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using System.Windows.Shapes;
 using AndroDos.Core;
 using AndroDos.Desktop.Models;
 
@@ -17,6 +19,7 @@ public partial class AppsView : UserControl
     private IReadOnlyList<AppCardItem> allItems = [];
     private StatusFilterKind activeFilter = StatusFilterKind.All;
     private ManagedApp? crashedApp;
+    private ManagedApp? worksPromptApp;
 
     public AppsView()
     {
@@ -41,6 +44,37 @@ public partial class AppsView : UserControl
     public event Action? ConfigureEngineRequested;
     public event Action? OpenFirstRunGuideRequested;
     public event Action<ManagedApp>? RetryWithSoftwareRenderingRequested;
+    /// <summary>The user chose a mark (null: clear it).</summary>
+    public event Action<ManagedApp, AppMark?>? MarkRequested;
+    public event Action<ManagedApp>? WorksReportRequested;
+
+    /// <summary>How many cards show the mark control (the smoke run checks it renders).</summary>
+    public int RenderedMarkButtons => CountMarkButtons(AppsItemsControl);
+
+    /// <summary>The card shown for an app (its outer border), or null when it is not displayed.</summary>
+    public FrameworkElement? CardFor(string appId)
+    {
+        foreach (var item in AppsItemsControl.Items)
+        {
+            if (item is not AppCardItem card || card.App.Id != appId) continue;
+            if (AppsItemsControl.ItemContainerGenerator.ContainerFromItem(item) is not ContentPresenter container) return null;
+            return VisualTreeHelper.GetChildrenCount(container) > 0 ? VisualTreeHelper.GetChild(container, 0) as FrameworkElement : null;
+        }
+        return null;
+    }
+
+    private static int CountMarkButtons(DependencyObject root)
+    {
+        var count = 0;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is Button button && System.Windows.Automation.AutomationProperties.GetAutomationId(button) == "AppMarkButton"
+                && button.IsVisible) count++;
+            count += CountMarkButtons(child);
+        }
+        return count;
+    }
 
     public void FocusSearchBox()
     {
@@ -59,10 +93,19 @@ public partial class AppsView : UserControl
         ApplyFilter();
     }
 
-    public void ShowCrashBanner(ManagedApp app, int exitCode)
+    /// <param name="noWindow">The engine exited cleanly but the app never drew a window.</param>
+    /// <param name="suggestBroken">Offer "לסמן 'לא עובד'" (the user's mark is not already "לא עובד").
+    /// Only a suggestion: nothing is marked unless the user presses it.</param>
+    public void ShowCrashBanner(ManagedApp app, int exitCode, bool noWindow = false, bool suggestBroken = false)
     {
         crashedApp = app;
-        CrashBannerTitle.Text = $"האפליקציה \"{app.DisplayName}\" נסגרה באופן לא צפוי (קוד יציאה: {exitCode})";
+        CrashBannerTitle.Text = noWindow
+            ? $"האפליקציה \"{app.DisplayName}\" נסגרה בלי שנפתח לה חלון"
+            : $"האפליקציה \"{app.DisplayName}\" נסגרה באופן לא צפוי (קוד יציאה: {exitCode})";
+        CrashBannerBody.Text = suggestBroken
+            ? "אפשר לנסות להפעיל אותה במצב ציור תוכנה (CPU), ליצור דוח תקלה שיעזור לנו לתקן את הבעיה, או לסמן אותה כ״לא עובד״ ברשימה שלך."
+            : "אפשר לנסות להפעיל אותה במצב ציור תוכנה (CPU), או ליצור דוח תקלה שיעזור לנו לתקן את הבעיה.";
+        CrashMarkBrokenButton.Visibility = suggestBroken ? Visibility.Visible : Visibility.Collapsed;
         CrashBanner.Visibility = Visibility.Visible;
     }
 
@@ -70,6 +113,20 @@ public partial class AppsView : UserControl
     {
         crashedApp = null;
         CrashBanner.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>After the user marked an app "עובד טוב" or "עובד חלקית": offer to send a short report.</summary>
+    public void ShowWorksPrompt(ManagedApp app, AppMark mark)
+    {
+        worksPromptApp = app;
+        WorksPromptTitle.Text = $"סימנת את \"{app.DisplayName}\" כ״{CompatibilityText.MarkLabel(mark)}״";
+        WorksPromptBanner.Visibility = Visibility.Visible;
+    }
+
+    public void ClearWorksPrompt()
+    {
+        worksPromptApp = null;
+        WorksPromptBanner.Visibility = Visibility.Collapsed;
     }
 
     private void UpdateCounts()
@@ -269,6 +326,83 @@ public partial class AppsView : UserControl
     }
 
     private void CrashDismissButton_Click(object sender, RoutedEventArgs e) => ClearCrashBanner();
+
+    private void CrashMarkBrokenButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (crashedApp is not null) MarkRequested?.Invoke(crashedApp, AppMark.Broken);
+        ClearCrashBanner();
+    }
+
+    private void WorksPromptSendButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (worksPromptApp is not null) WorksReportRequested?.Invoke(worksPromptApp);
+        ClearWorksPrompt();
+    }
+
+    private void WorksPromptDismissButton_Click(object sender, RoutedEventArgs e) => ClearWorksPrompt();
+
+    /// <summary>The mark menu of one card: the three marks (the current one checked), clear, and
+    /// the "works" report when the mark is "עובד טוב" or "עובד חלקית".</summary>
+    private void MarkButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: AppCardItem item } button) return;
+        var menu = new ContextMenu { Style = (Style)FindResource("AppContextMenuStyle"), PlacementTarget = button, Placement = PlacementMode.Bottom };
+        foreach (var mark in new[] { AppMark.Works, AppMark.Partial, AppMark.Broken })
+        {
+            var current = item.UserMark == mark;
+            var entry = MenuEntry(CompatibilityText.MarkLabel(mark), mark switch
+            {
+                AppMark.Works => "IconStatusWorks",
+                AppMark.Partial => "IconStatusPartial",
+                _ => "IconStatusBroken"
+            }, current);
+            System.Windows.Automation.AutomationProperties.SetName(entry,
+                $"סמן את {item.DisplayName} כ״{CompatibilityText.MarkLabel(mark)}״" + (current ? " (הסימון הנוכחי)" : ""));
+            entry.Click += (_, _) => MarkRequested?.Invoke(item.App, mark);
+            menu.Items.Add(entry);
+        }
+        var clear = MenuEntry("נקה סימון", "IconClose", false);
+        clear.IsEnabled = item.UserMark is not null;
+        System.Windows.Automation.AutomationProperties.SetName(clear, $"נקה את הסימון של {item.DisplayName}");
+        clear.Click += (_, _) => MarkRequested?.Invoke(item.App, null);
+        menu.Items.Add(clear);
+        if (item.UserMark is AppMark.Works or AppMark.Partial)
+        {
+            var report = MenuEntry("שלח דיווח \"עובד\"…", "IconUploadTray", false);
+            System.Windows.Automation.AutomationProperties.SetName(report, $"שלח דיווח \"עובד\" עבור {item.DisplayName}");
+            report.Click += (_, _) => WorksReportRequested?.Invoke(item.App);
+            menu.Items.Add(report);
+        }
+        button.ContextMenu = menu;
+        menu.IsOpen = true;
+    }
+
+    private MenuItem MenuEntry(string text, string icon, bool current)
+    {
+        var item = new MenuItem { Style = (Style)FindResource("AppMenuItemStyle") };
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        Path Glyph(string key) => new()
+        {
+            Data = (Geometry)FindResource(key), Width = 24, Height = 24, StrokeThickness = 2,
+            StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round
+        };
+        Viewbox Box(Path path, double size) => new() { Width = size, Height = size, Margin = new Thickness(0, 0, 8, 0), FlowDirection = FlowDirection.LeftToRight, Child = path };
+        var glyph = Glyph(icon);
+        glyph.SetBinding(Shape.StrokeProperty, new System.Windows.Data.Binding(nameof(MenuItem.Foreground)) { Source = item });
+        row.Children.Add(Box(glyph, 15));
+        row.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
+        if (current)
+        {
+            var check = Glyph("IconCheck");
+            check.SetBinding(Shape.StrokeProperty, new System.Windows.Data.Binding(nameof(MenuItem.Foreground)) { Source = item });
+            var box = Box(check, 13);
+            box.Margin = new Thickness(10, 0, 0, 0);
+            row.Children.Add(box);
+            row.Children.Add(new TextBlock { Text = " (נוכחי)", VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.Normal });
+        }
+        item.Header = row;
+        return item;
+    }
 
     private void DropZone_DragOver(object sender, DragEventArgs e)
     {

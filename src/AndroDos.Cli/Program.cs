@@ -24,7 +24,7 @@ try
         arguments.RemoveRange(dpiIndex, 2);
     }
     if (arguments.Count == 0) throw new ArgumentException(
-        "Commands: verify APK | bundle FILE | configure-engine FOLDER | import FILE [AndroDos] | list | launch ID | remove ID | report ID FILE.zip [NOTE] | diagnostics FILE. Optional --root DIRECTORY, --dpi DENSITY.\n" +
+        "Commands: verify APK | bundle FILE | configure-engine FOLDER | import FILE [AndroDos] | list | launch ID | remove ID | mark ID works|partial|broken|clear | report ID FILE.zip [NOTE] | diagnostics FILE. Optional --root DIRECTORY, --dpi DENSITY.\n" +
         "FILE is an .apk or an app bundle (.apks, .apkm, .xapk); bundle shows the base and the splits chosen for this PC (density --dpi, default the engine's on this PC: 160 x the primary monitor's DPI / 96; x86_64; he, en, fr) without importing.\n" +
         "configure-engine takes the AndroDos engine bundle folder: AndroDos.Engine.exe, runtime\\, framework.jar and framework.jar.sha256. " +
         "launch runs: AndroDos.Engine.exe run-app RUNTIME APK FRAMEWORK SHA256 DATA_ROOT APP_ID [--internet] [--split SPLIT.apk ...].");
@@ -63,6 +63,15 @@ try
             // The engine's proof (stdout) and run log (stderr) are recorded in the logs folder.
             return await launch.Completion;
         case "remove": await library.RemoveFromLibraryAsync(Arg(1)); Print(new { RemovedFromLibrary = true, EngineDataRetained = true }); break;
+        case "mark":
+            // The user's own mark for an app (shown in the manager; it wins over the compatibility list).
+            AppMark? mark = Arg(2).ToLowerInvariant() switch
+            {
+                "works" => AppMark.Works, "partial" => AppMark.Partial, "broken" => AppMark.Broken, "clear" => null,
+                _ => throw new ArgumentException("mark takes works, partial, broken or clear.")
+            };
+            Print(await library.SetMarkAsync(Arg(1), mark));
+            break;
         case "report":
             // report <app-id> <target.zip> [note]: explicit problem report for one app, to send to the developers.
             Print(new { File = library.CreateProblemReport(Arg(1), Arg(2), arguments.Count > 3 ? Arg(3) : null) });
