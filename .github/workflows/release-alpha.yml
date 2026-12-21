@@ -26,13 +26,13 @@ jobs:
       # Desktop manager: "Desktop manager on Windows (manual)", windows.yml. Its
       # Setup carries the engine installer below (same pin) and passed the
       # single-Setup job on windows-2022 and windows-2025.
-      DESKTOP_RUN: 'PIN_DESKTOP_RUN'
-      DESKTOP_COMMIT: PIN_DESKTOP_COMMIT
+      DESKTOP_RUN: '50847423856'
+      DESKTOP_COMMIT: d0ee7a4c71cbfe6a046ca6c9085ace0c0da7a352
       DESKTOP_ARTIFACT: AndroDos-0.2.0-beta.4-windows-x64
       DESKTOP_SETUP: AndroDos-Setup-0.2.0-beta.4-x64.exe
-      DESKTOP_SETUP_SHA256: PIN_DESKTOP_SETUP_SHA256
+      DESKTOP_SETUP_SHA256: 5078195cc2e1c0ee67f0e40d164d4b81cf492907d82e25e1dcc28debcca93e29
       DESKTOP_ZIP: AndroDos-0.2.0-beta.4-win-x64.zip
-      DESKTOP_ZIP_SHA256: PIN_DESKTOP_ZIP_SHA256
+      DESKTOP_ZIP_SHA256: 83de0706b1b3c8c46c708c4cfe2e77245ee13aef5d1a7b874a2f2e29423d226f
       # Engine: installer-windows.yml on main, built from the owner bundle of
       # the full gate 50809071173 (green on both hosts) and tested on both hosts.
       ENGINE_RUN: '50832987373'
