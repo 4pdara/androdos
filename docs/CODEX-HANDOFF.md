@@ -22,7 +22,7 @@
   "[works] Olauncher (app.olauncher) v114: works" with label
   `works-report` (the label already existed). The owner may close or
   delete it.
-- **Queued for the store stage (owner, 21 December):** research
+- **Store research (owner, 21 December), done: docs/store/APKCUBE-RESEARCH.md.** Researched
   apps.evozi.com/apk-downloader and apkcube.com: how they fetch from Google
   Play, whether the manager could use them, whether their files carry the
   same signer as Google Play and APKMirror for the same version, the sites'
