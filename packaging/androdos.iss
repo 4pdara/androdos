@@ -16,11 +16,12 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\artifacts
-OutputBaseFilename=AndroDos-Setup-0.2.0-beta.2-x64
+OutputBaseFilename=AndroDos-Setup-0.2.0-beta.3-x64
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayIcon={app}\AndroDos.exe
+SetupIconFile=..\src\AndroDos.Desktop\Assets\AndroDos.ico
 [Files]
 Source: "..\artifacts\desktop\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 #ifdef EngineSetup

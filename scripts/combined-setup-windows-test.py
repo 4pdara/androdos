@@ -102,7 +102,10 @@ def main():
         changed = [f['file'] for f in manifest['files'] if not (engine_dir / f['file']).is_file() or sha(engine_dir / f['file']) != f['sha256']]
         require(not changed, 'Engine files differ from its install manifest: %r' % changed[:10])
         require(not [f for f in list(manager_dir.rglob('*')) + list(engine_dir.rglob('*')) if f.suffix.lower() in ('.apk', '.apks', '.xapk')], 'An Android package was installed')
-        report['steps'].append({'step': 'install', 'seconds': round(time.time() - started, 1), 'engine_files': len(manifest['files'])})
+        shell32 = ctypes.WinDLL('shell32')
+        icons = {p.name: shell32.ExtractIconExW(str(p), -1, None, None, 0) for p in (manager_exe, Path(a.setup))}
+        require(icons[manager_exe.name] >= 1 and icons[Path(a.setup).name] >= 1, 'Missing icon resources: %r' % icons)
+        report['steps'].append({'step': 'install', 'seconds': round(time.time() - started, 1), 'engine_files': len(manifest['files']), 'icons': icons})
 
         shot = out / 'installed-manager.png'
         proc = subprocess.run([str(manager_exe), '--root', str(profile), '--smoke-output', str(shot)], timeout=300)

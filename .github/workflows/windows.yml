@@ -21,7 +21,7 @@ env:
   ENGINE_SETUP_SHA256: a40a9f0d7bf1c4b35bffc972e94cce23e1daf33897e8c1f0045f62ad01bbf222
   # The gate's signed resource fixture (tests only, never shipped).
   FIXTURE_SHA256: 364e081b1da98e9458dbc97c01328298bc5131e8647430a92b7f2f95d102d53b
-  VERSION_NAME: 0.2.0-beta.2
+  VERSION_NAME: 0.2.0-beta.3
 jobs:
   windows:
     name: Windows ${{ matrix.os }}
@@ -91,7 +91,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: success() && matrix.os == 'windows-2022'
         with:
-          name: AndroDos-0.2.0-beta.2-windows-x64
+          name: AndroDos-0.2.0-beta.3-windows-x64
           path: |
             artifacts/AndroDos-*.zip
             artifacts/AndroDos-Setup-*.exe
@@ -122,7 +122,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: AndroDos-0.2.0-beta.2-windows-x64
+          name: AndroDos-0.2.0-beta.3-windows-x64
           path: artifacts/release
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
