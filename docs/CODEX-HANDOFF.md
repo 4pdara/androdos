@@ -1,5 +1,31 @@
 # AndroDos — handoff to Codex
 
+## 21 December 2026 (night): Windows' Open dialog for apps; AntiSplit-M
+
+- **Owner reports** (screenshots): BookLibrary's "בחירת קובץ ספר" opened
+  HostDocumentPicker over the app's empty shared storage, not the PC's
+  files; AntiSplit-M 2.3.4 (GitHub) was refused "Ambiguous or unsafe APK
+  entry name".
+- **AntiSplit-M**: case-distinct resource names (`res/2F.xml`,
+  `res/2f.xml`). The owner's manager was 0.2.0-beta.3 (10:03); the fix
+  (9068868) is in beta 4. Checked here with main's Core: `ApkFiles.InspectArchive`
+  passes, `verify` gives one signer f9500baf…, Java only, minSdk 19. Owner
+  to install beta 4 and retry; whether it runs is not known.
+- **Files of the Windows user** (branch claude/peaceful-meitner-wgr9xz,
+  a81e90b, not merged; ACTIVITY-HOST.md "Files of the Windows user"):
+  engine `file_pick.cpp` (C++, the owner's decision: the app sends no data),
+  `framework_file_pick.cpp`, `HostWindowsFiles`, picker and provider
+  changes, fixture `samples/art-picker`, gate
+  `scripts/file-pick-windows-tests.py` in art-dex-windows. Compiled here:
+  file_pick.cpp with MinGW (syntax), the fixture with javac against
+  android-35. Not yet run on Windows: gate run 50866978892 (full probes as
+  round 10, app_matrix off) is the first. Trial merge with
+  ccr-c55602af-jrd5ji-winsize (the other session's window modes) is clean.
+- **Next**: read 50866978892; fix until the file pick gate and every other
+  job are green on both hosts; then the owner tries BookLibrary with a
+  desktop build. Saving to the user's folders (`ACTION_CREATE_DOCUMENT`
+  through Windows' Save dialog) is not done.
+
 ## 21 December 2026 (evening): relay deployed with works reports and the first list
 
 - On the owner's PC (C:\dev\androdos, now main at 4a67b57; the old
