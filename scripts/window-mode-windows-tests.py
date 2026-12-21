@@ -19,7 +19,7 @@ closed) and no engine fault:
   centred inside the work area; the app sees portrait with screenWidthDp,
   screenHeightDp and smallestScreenWidthDp of that window. Then the window
   is moved and resized from outside (SetWindowPos), the app must see the new
-  size (recorded), and after the window is closed the engine must keep the placement
+  size, and after the window is closed the engine must keep the placement
   (DATA_ROOT/APP_ID/window-placement.txt, mode phone);
 - restore (the same app and data, --window phone): the window opens at the
   size and position given in the run before, the app sees it, the engine
@@ -344,11 +344,10 @@ def main():
             c['record']['moved'] = dict(moved, requested=target, at=list(at))
             c['need'](resized == target and moved['outer'][:2] == list(at), 'phone: the window took %r at %r, asked %r at %r'
                       % (resized, moved['outer'][:2], target, list(at)))
-            # What the app saw of the resize (the desktop resize path, IWindow.resized, predates modes): recorded.
+            # The app sees the new size through IWindow.resized and relayout.
             report = wait_report(c['files'] / 'window.txt', resized, c['density'], 60)
-            seen = []
-            require_app(dict(c, need=lambda ok, what: ok or seen.append(what)), report, resized, resized[0] < resized[1], 'phone after the resize')
-            c['record']['app_after_resize'] = {'report': report, 'matches': not seen, 'differences': seen}
+            c['record']['app_after_resize'] = report
+            require_app(c, report, resized, resized[0] < resized[1], 'phone after the resize')
 
         def restore(c):
             require_mode(c, 'phone', 'phone', 'chosen', '1')

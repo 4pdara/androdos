@@ -69,7 +69,46 @@ final class HostActivityClientController extends IActivityClientController.Defau
     @Override
     public void activityDestroyed(IBinder token) {
         HostLog.record("client.activityDestroyed");
+        synchronized (ORIENTATIONS) {
+            ORIENTATIONS.remove(token);
+        }
         report("destroyed", token);
+    }
+
+    // Orientations activities asked for with Activity.setRequestedOrientation, by token.
+    private static final java.util.Map<IBinder, Integer> ORIENTATIONS = new java.util.HashMap<>();
+
+    /**
+     * Activity.setRequestedOrientation: kept for the activity, as ActivityRecord
+     * keeps it. The AndroDos display does not rotate (art/framework/WINDOW-HOST.md
+     * "Window modes"): the window keeps the size of its mode.
+     */
+    @Override
+    public void setRequestedOrientation(IBinder token, int requestedOrientation) {
+        HostLog.record("client.setRequestedOrientation " + requestedOrientation);
+        synchronized (ORIENTATIONS) {
+            ORIENTATIONS.put(token, requestedOrientation);
+        }
+    }
+
+    /**
+     * Activity.getRequestedOrientation: what the activity asked for, else its
+     * manifest's android:screenOrientation (ActivityInfo, as the original
+     * PackageParser resolved it), as ActivityRecord answers.
+     */
+    @Override
+    public int getRequestedOrientation(IBinder token) {
+        synchronized (ORIENTATIONS) {
+            Integer requested = ORIENTATIONS.get(token);
+            if (requested != null) {
+                return requested;
+            }
+        }
+        android.app.Activity activity = token != null ? android.app.ActivityThread.currentActivityThread().getActivity(token) : null;
+        HostPackageManager packages = HostActivityLauncher.packages();
+        android.content.pm.ActivityInfo info = activity != null && packages != null
+                ? packages.activityInfoQuietly(activity.getComponentName()) : null;
+        return info != null ? info.screenOrientation : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
     }
 
     private static void report(String what, IBinder token) {

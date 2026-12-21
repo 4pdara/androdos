@@ -316,11 +316,18 @@ manager's choice in the app's details (Core `AppWindowMode`,
   (`androdos-window-placement 1 mode=MODE x= y= width= height= dpi=`)
   outside the AppContainer; the app can read the folder but not write it.
   The next run in the same mode passes it to the app process
-  (`ANDRODOS_WINDOW=MODE,X,Y,WIDTH,HEIGHT,DPI`, checked again there): the
+  (`ANDRODOS_WINDOW=MODE,X,Y,WIDTH,HEIGHT,DPI` in its Windows environment,
+  read natively and checked again there; the app's own environment is the
+  guest's, so Java never sees it): the
   window opens there, on that monitor if it is still connected, its size
   scaled to that monitor's DPI now and kept inside the work area. Another
   mode ignores it; the manager deletes it when the mode changes and for its
   "reset" control. Without `--window` nothing is kept.
+- **Requested orientation.** `Activity.getRequestedOrientation` is answered
+  as ActivityRecord answers it: the value the activity set with
+  `setRequestedOrientation`, else its manifest's `screenOrientation`
+  (`HostActivityClientController`; before, the AIDL default 0, landscape).
+  The display does not rotate for it.
 - **Proof** (`scripts/window-mode-windows-tests.py`, samples/art-window built
   by `scripts/window-fixture.py`): see the script's text; the runner's
   display is raised to its largest resolution for the session first.

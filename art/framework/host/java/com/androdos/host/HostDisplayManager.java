@@ -67,14 +67,19 @@ final class HostDisplayManager extends IDisplayManager.Default {
      */
     private static native int[] nativeWindowPlan(int kind, int widthDp, int heightDp);
 
-    /** The window mode run-app was given (ANDRODOS_WINDOW), or null: the window as before modes. */
+    /**
+     * The window mode run-app gave the app process (its Windows environment's
+     * ANDRODOS_WINDOW, read natively: the app's own environment is the
+     * guest's), or null.
+     */
+    private static native String nativeWindowMode();
+
+    /** The window mode run-app was given, or null: the window as before modes. */
     static String requestedMode() {
-        String value = System.getenv("ANDRODOS_WINDOW");
-        if (value == null) {
+        String mode = nativeWindowMode();
+        if (mode == null) {
             return null;
         }
-        int comma = value.indexOf(',');
-        String mode = comma < 0 ? value : value.substring(0, comma);
         switch (mode) {
             case "auto": case "phone": case "tablet": case "regular": case "fullscreen":
                 return mode;

@@ -2417,6 +2417,19 @@ SavedPlacement saved_placement() {
     saved.valid=true;saved.x=values[0];saved.y=values[1];saved.width=values[2];saved.height=values[3];saved.dpi=static_cast<UINT>(values[4]);
     return saved;
 }
+// HostDisplayManager.nativeWindowMode: the window mode run-app was given
+// (ANDRODOS_WINDOW up to its first ','), or null without one. The Java side
+// accepts only the engine's mode names.
+jstring display_window_mode(JNIEnv* env,jclass) {
+    wchar_t buffer[128]{};
+    const DWORD length=GetEnvironmentVariableW(L"ANDRODOS_WINDOW",buffer,128);
+    if(length==0 || length>=128)return nullptr;
+    std::wstring mode(buffer,length);
+    mode=mode.substr(0,mode.find(L','));
+    if(mode.empty() || mode.size()>16)return nullptr;
+    for(wchar_t c:mode)if(c<L'a' || c>L'z')return nullptr;
+    return env->NewString(reinterpret_cast<const jchar*>(mode.c_str()),static_cast<jsize>(mode.size()));
+}
 // HostDisplayManager.nativeWindowPlan: the monitor the app's first window
 // opens on, its DPI and the window's client size for a window mode (kind 0
 // regular, 1 phone or tablet, 2 full screen; the mode's size in dp at 160
@@ -2510,6 +2523,7 @@ jobjectArray locale_windows_languages(JNIEnv* env,jclass) {
 }
 JNINativeMethod display_methods[]={
     MAKE_JNI_NATIVE_METHOD("nativeMonitorDpi","()I",display_monitor_dpi),
+    MAKE_JNI_NATIVE_METHOD("nativeWindowMode","()Ljava/lang/String;",display_window_mode),
     MAKE_JNI_NATIVE_METHOD("nativeWindowPlan","(III)[I",display_window_plan)
 };
 JNINativeMethod locale_methods[]={
