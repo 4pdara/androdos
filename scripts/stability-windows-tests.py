@@ -185,8 +185,16 @@ def soak(engine, apk, minutes, ui, out, result, failures):
         require(app.drawn(420), 'no first frame')
         window = ui.window(30)
         width, height = ui.size(window)
-        ui.click(window, width // 2, height // 2)
+        # The app opens its file for reading; the pencil in its bar turns
+        # editing on (the first of its four buttons, 168 dp from the end).
         time.sleep(3)
+        reading = ui.capture(window)
+        ui.click(window, width - 168, 32)
+        time.sleep(3)
+        ui.click(window, width // 2, height // 2)
+        time.sleep(2)
+        (out / 'soak-editing.bmp').write_bytes(ui.capture(window))
+        require(changed(reading, ui.capture(window)) > 50, 'the app did not turn editing on')
         handle = child_of(app.proc.pid)
         started, step = time.time(), 0
         while time.time() - started < minutes * 60:
@@ -288,8 +296,8 @@ def main():
     try:
         code = subprocess.run([str(setups[-1]), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'], timeout=900).returncode
         require(code == 0 and (engine / 'engine/AndroDos.Engine.exe').is_file(), 'Setup failed: %r' % code)
-        launches(engine, apks, ui, out, result, result['failures'])
         soak(engine, apks[SOAK], a.minutes, ui, out, result, result['failures'])
+        launches(engine, apks, ui, out, result, result['failures'])
         result['passed'] = not result['failures']
     finally:
         (out / 'report.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
