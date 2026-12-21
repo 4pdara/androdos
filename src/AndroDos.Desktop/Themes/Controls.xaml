@@ -173,10 +173,6 @@
     <!-- The application-wide TextBlock style sets the page's text color, also inside buttons: there the
          text takes the button's own color (white on the accent color, and so on). -->
     <Style.Resources>
-      <DataTemplate DataType="{x:Type system:String}">
-        <TextBlock Style="{x:Null}" Text="{Binding}" TextWrapping="Wrap"
-                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-      </DataTemplate>
       <Style TargetType="TextBlock">
         <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
       </Style>
@@ -210,7 +206,14 @@
                   SnapsToDevicePixels="True">
             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                               VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                              RecognizesAccessKey="True" />
+                              RecognizesAccessKey="True">
+              <ContentPresenter.Resources>
+                <DataTemplate DataType="{x:Type system:String}">
+                  <TextBlock Style="{x:Null}" Text="{Binding}" TextWrapping="Wrap"
+                             Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                </DataTemplate>
+              </ContentPresenter.Resources>
+            </ContentPresenter>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
@@ -255,7 +258,14 @@
                   SnapsToDevicePixels="True">
             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                               VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                              RecognizesAccessKey="True" />
+                              RecognizesAccessKey="True">
+              <ContentPresenter.Resources>
+                <DataTemplate DataType="{x:Type system:String}">
+                  <TextBlock Style="{x:Null}" Text="{Binding}" TextWrapping="Wrap"
+                             Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                </DataTemplate>
+              </ContentPresenter.Resources>
+            </ContentPresenter>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
@@ -302,7 +312,14 @@
                   SnapsToDevicePixels="True">
             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                               VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                              RecognizesAccessKey="True" />
+                              RecognizesAccessKey="True">
+              <ContentPresenter.Resources>
+                <DataTemplate DataType="{x:Type system:String}">
+                  <TextBlock Style="{x:Null}" Text="{Binding}" TextWrapping="Wrap"
+                             Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                </DataTemplate>
+              </ContentPresenter.Resources>
+            </ContentPresenter>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
@@ -345,7 +362,14 @@
                   SnapsToDevicePixels="True">
             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                               VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                              RecognizesAccessKey="True" />
+                              RecognizesAccessKey="True">
+              <ContentPresenter.Resources>
+                <DataTemplate DataType="{x:Type system:String}">
+                  <TextBlock Style="{x:Null}" Text="{Binding}" TextWrapping="Wrap"
+                             Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                </DataTemplate>
+              </ContentPresenter.Resources>
+            </ContentPresenter>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
@@ -384,7 +408,14 @@
                   SnapsToDevicePixels="True">
             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                               VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                              RecognizesAccessKey="True" />
+                              RecognizesAccessKey="True">
+              <ContentPresenter.Resources>
+                <DataTemplate DataType="{x:Type system:String}">
+                  <TextBlock Style="{x:Null}" Text="{Binding}" TextWrapping="Wrap"
+                             Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                </DataTemplate>
+              </ContentPresenter.Resources>
+            </ContentPresenter>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
@@ -489,7 +520,14 @@
       <Setter.Value>
         <ControlTemplate TargetType="Button">
           <Border x:Name="Chrome" Background="Transparent" Padding="{TemplateBinding Padding}" CornerRadius="4">
-            <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center" />
+            <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center">
+              <ContentPresenter.Resources>
+                <DataTemplate DataType="{x:Type system:String}">
+                  <TextBlock Style="{x:Null}" Text="{Binding}" TextWrapping="Wrap"
+                             Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                </DataTemplate>
+              </ContentPresenter.Resources>
+            </ContentPresenter>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
@@ -516,7 +554,14 @@
       <Setter.Value>
         <ControlTemplate TargetType="Button">
           <Border x:Name="Chrome" Background="Transparent" Padding="{TemplateBinding Padding}" CornerRadius="{StaticResource RadiusPill}">
-            <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center" />
+            <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center">
+              <ContentPresenter.Resources>
+                <DataTemplate DataType="{x:Type system:String}">
+                  <TextBlock Style="{x:Null}" Text="{Binding}" TextWrapping="Wrap"
+                             Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                </DataTemplate>
+              </ContentPresenter.Resources>
+            </ContentPresenter>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
@@ -559,7 +604,14 @@
                   Padding="{TemplateBinding Padding}"
                   SnapsToDevicePixels="True">
             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                              VerticalAlignment="Center" />
+                              VerticalAlignment="Center">
+              <ContentPresenter.Resources>
+                <DataTemplate DataType="{x:Type system:String}">
+                  <TextBlock Style="{x:Null}" Text="{Binding}" TextWrapping="Wrap"
+                             Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                </DataTemplate>
+              </ContentPresenter.Resources>
+            </ContentPresenter>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
@@ -664,7 +716,14 @@
                   Padding="{TemplateBinding Padding}"
                   SnapsToDevicePixels="True">
             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                              VerticalAlignment="Center" />
+                              VerticalAlignment="Center">
+              <ContentPresenter.Resources>
+                <DataTemplate DataType="{x:Type system:String}">
+                  <TextBlock Style="{x:Null}" Text="{Binding}" TextWrapping="Wrap"
+                             Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                </DataTemplate>
+              </ContentPresenter.Resources>
+            </ContentPresenter>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">

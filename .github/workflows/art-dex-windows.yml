@@ -729,7 +729,7 @@ jobs:
     # scripts/fidelity-windows-tests.py also runs with the runner's own languages.
     env:
       ANDRODOS_UI_LANGUAGES: he-IL;en-US
-    timeout-minutes: ${{ inputs.gpu_stress > 0 && 330 || inputs.app_probe && 115 || 8 }}  # A5 M3: every real app also runs its GPU (WARP) pass; A7: the WebView runs; the owner's scripts run from the bundle; A5 stability: the GPU stress
+    timeout-minutes: ${{ inputs.gpu_stress > 0 && 330 || inputs.app_probe && 115 || inputs.resource_probe && 60 || 8 }}  # A5 M3: every real app also runs its GPU (WARP) pass; A7: the WebView runs; the owner's scripts run from the bundle; A5 stability: the GPU stress
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
