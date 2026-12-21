@@ -118,6 +118,12 @@
 
 ## 21 December 2026: hand-over to a new session
 
+- **M6 closed (owner, 21 December 2026):** no commercial code-signing
+  certificate for now; the installers stay signed with the per-run CI key
+  (SmartScreen warns). Open for the goal: M3 Google services (M4: the
+  owner's GMS packages or microG), M5 stability thresholds (not measured),
+  M7 a final release on the owner's approval.
+
 - The owner moved to a new session (this one has too many repositories
   attached to connect the owner's computer). **Window size modes are still
   being built by the previous session's agent on
