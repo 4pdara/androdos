@@ -118,6 +118,12 @@
 
 ## 21 December 2026: beta 4 ready (engine fidelity merged)
 
+- **Next (owner, 21 December):** window size modes (running), then in-app
+  updates through the relay (R2 copy of each release, Ed25519-signed
+  manifest, works when the repository is private; the lawyer approved the
+  privacy addition in advance, per the owner), then microG (opt-in), then
+  the store. README.md and README.en.md rewritten for the current state.
+
 - Engine fidelity merged (fast forward to 90874b2; gate 50809071173 at
   0fbfad5, green on both hosts, includes round 10): window title and launcher
   icon from the app, a taskbar AppUserModelID per app, density from the
@@ -130,9 +136,9 @@
   the gate's bundle; both hosts green) now carries the AndroDos icon; the
   manager Setup says 0.2.0-beta.4. windows.yml checks the installer run on
   main, the gate run, and that the gate's commit is in main's history.
-- Beta 4, with the works mark merged at fa8459c, pinned in release-alpha.yml
-  from desktop run 50845260890 (setup d47fa31c…, zip 1e743834…, engine
-  59ec3ec9…). The owner's run 50845733068 stopped at its first check while
+- Beta 4, with the works mark merged at fa8459c and the approved privacy
+  text, pinned in release-alpha.yml from desktop run 50847423856 (setup
+  5078195c…, zip 83de0706…, engine 59ec3ec9…). The owner's run 50845733068 stopped at its first check while
   the pins were being replaced; nothing was published.
 
 ## 21 December 2026: M3 round 10 merged (48 of 50)
