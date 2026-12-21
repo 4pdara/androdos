@@ -51,7 +51,8 @@ renamed once at start (LibraryService.NameAppsAsync), a chosen name stays.
 WebP pictures need Windows' WebP codec (Windows 11 has it, Server does not).
 
 **Beta 5 order**: full gate on this branch (50911238620, all probes with
-app_probe, no app_matrix) -> the owner allows the merge to main ->
+app_probe, no app_matrix): green on both hosts, file pick, microG, app
+regression and installer included; merged to main with the owner's consent -> the owner allows the merge to main ->
 installer-windows.yml on main with that gate and stability_minutes=40 (owner's decision, docs/STABILITY.md) ->
 pins in windows.yml -> windows.yml on main -> pins in release-alpha.yml.
 
