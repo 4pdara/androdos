@@ -34,16 +34,48 @@ def sha(path):
     return h.hexdigest()
 
 
-def download(url, target, attempts=4):
-    """One URL with retries; HTTP 429/503 wait and retry (f-droid.org limits)."""
+# A trickling connection never trips urlopen's per-operation timeout: each
+# URL has an overall deadline and a minimum rate, then the next listed URL
+# (f-droid.org's archive, the mirror) is tried. The last URL gets a longer
+# deadline. Size and SHA-256 are checked by the caller as before.
+DEADLINE = 180
+LAST_DEADLINE = 900
+PROGRESS_WINDOW = 30
+PROGRESS_BYTES = 1 << 20
+
+
+class Stalled(Exception):
+    pass
+
+
+def copy_with_deadline(response, out, deadline):
+    start = time.monotonic()
+    window_start, window_bytes = start, 0
+    for block in iter(lambda: response.read(1 << 16), b''):
+        out.write(block)
+        window_bytes += len(block)
+        now = time.monotonic()
+        if now - start > deadline:
+            raise Stalled('not complete after %d s' % deadline)
+        if now - window_start >= PROGRESS_WINDOW:
+            if window_bytes < PROGRESS_BYTES:
+                raise Stalled('%d bytes in %d s' % (window_bytes, now - window_start))
+            window_start, window_bytes = now, 0
+
+
+def download(url, target, attempts=4, deadline=DEADLINE):
+    """One URL with retries; HTTP 429/503 wait and retry (f-droid.org limits).
+    A download over its deadline, or slower than the minimum rate, is not
+    retried: the caller moves to the next URL."""
     last = None
     for attempt in range(attempts):
         try:
             request = urllib.request.Request(url, headers={'User-Agent': 'androdos-ci'})
-            with urllib.request.urlopen(request, timeout=300) as response, open(target, 'wb') as out:
-                for block in iter(lambda: response.read(1 << 20), b''):
-                    out.write(block)
+            with urllib.request.urlopen(request, timeout=60) as response, open(target, 'wb') as out:
+                copy_with_deadline(response, out, deadline)
             return None
+        except Stalled as error:
+            return 'stalled (%s) from %s' % (error, url)
         except urllib.error.HTTPError as error:
             last = 'HTTP %d from %s' % (error.code, url)
             if error.code not in (429, 500, 502, 503, 504):
@@ -56,8 +88,8 @@ def download(url, target, attempts=4):
 
 def fetch(app, target):
     errors = []
-    for url in app['urls']:
-        error = download(url, target)
+    for index, url in enumerate(app['urls']):
+        error = download(url, target, deadline=LAST_DEADLINE if index == len(app['urls']) - 1 else DEADLINE)
         if error is None and target.stat().st_size == app['bytes'] and sha(target) == app['sha256']:
             return url, errors
         errors.append(error or 'pinned size or SHA-256 mismatch from ' + url)
