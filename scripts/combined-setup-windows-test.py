@@ -39,7 +39,7 @@ $rows = foreach ($f in $Files.Split('|')) {
   $png = Join-Path $Out ('icon-' + [IO.Path]::GetFileName($f) + '.png')
   [Drawing.Icon]::ExtractAssociatedIcon($f).ToBitmap().Save($png)
   [ordered]@{ file = [IO.Path]::GetFileName($f); name = "$($v.ProductName)".Trim(); version = "$($v.ProductVersion)".Trim(); file_version = "$($v.FileVersion)".Trim()
-     company = "$($v.CompanyName)".Trim(); copyright = "$($v.LegalCopyright)".Trim(); icon = (Get-FileHash -LiteralPath $png -Algorithm SHA256).Hash }
+     company = "$($v.CompanyName)".Trim(); copyright = "$($v.LegalCopyright)".Trim(); icon = $png }
 }
 $shell = New-Object -ComObject WScript.Shell
 $links = foreach ($l in Get-ChildItem -LiteralPath $Menu -Filter *.lnk -Recurse) { $s = $shell.CreateShortcut($l.FullName); [ordered]@{ name = $l.BaseName; target = $s.TargetPath; icon = $s.IconLocation } }
@@ -146,6 +146,8 @@ def main():
                                 '-Menu', str(menu), '-Out', str(out)], capture_output=True, text=True, encoding='utf-8')
         require(asked.returncode == 0, 'identity: ' + asked.stderr[-1500:])
         identity = json.loads(asked.stdout)
+        for row in identity['files']:
+            row['icon'] = sha(row['icon'])
         entries = {name: {k: entry(app, k) for k in ('DisplayName', 'DisplayVersion', 'Publisher', 'DisplayIcon')} for name, app in (('manager', MANAGER_ID), ('engine', ENGINE_ID))}
         report['steps'].append({'step': 'identity', **identity, 'uninstall_entries': entries})
         for row in identity['files']:
