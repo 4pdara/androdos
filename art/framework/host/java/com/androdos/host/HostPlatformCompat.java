@@ -52,6 +52,12 @@ import org.xmlpull.v1.XmlSerializer;
  */
 final class HostPlatformCompat {
     private static final String SUFFIX = "_compat_config.xml";
+    private static final Comparator<ZipEntry> BY_NAME = new Comparator<ZipEntry>() {
+        @Override
+        public int compare(ZipEntry a, ZipEntry b) {
+            return a.getName().compareTo(b.getName());
+        }
+    };
 
     /** The two lists bindApplication takes (sorted, as CompatConfig returns them). */
     static final class Changes {
@@ -86,7 +92,8 @@ final class HostPlatformCompat {
                         entries.add(entry);
                     }
                 }
-                entries.sort(Comparator.comparing(ZipEntry::getName));
+                // No lambda: D8 would add a synthetic class the host build does not admit.
+                Collections.sort(entries, BY_NAME);
                 for (ZipEntry entry : entries) {
                     byte[] device;
                     try (InputStream in = framework.getInputStream(entry)) {

@@ -20,6 +20,7 @@
 // service and lists no camera. See art/framework/MEDIA-HOST.md.
 #include <jni.h>
 #include <nativehelper/jni_macros.h>
+#include <atomic>
 #include <cstdio>
 
 namespace {
@@ -29,18 +30,18 @@ jfieldID camera_context=nullptr;  // android.hardware.Camera.mNativeContext
 void throw_runtime(JNIEnv* env,const char* message) {
     if(jclass type=env->FindClass("java/lang/RuntimeException")){env->ThrowNew(type,message);env->DeleteLocalRef(type);}
 }
-void log_once(const char* what) {
+void log_line(const char* what) {
     std::fprintf(stderr,"ANDRODOS_CAMERA %s cameras=0 (no camera service)\n",what);std::fflush(stderr);
 }
 jint get_number_of_cameras(JNIEnv*,jclass,jobject,jint) {
-    static bool logged=false;if(!logged){logged=true;log_once("getNumberOfCameras");}
+    static std::atomic<bool> logged{false};if(!logged.exchange(true))log_line("getNumberOfCameras");
     return 0;
 }
 void get_camera_info(JNIEnv* env,jclass,jint,jint,jobject,jint,jobject) {
     throw_runtime(env,"Unknown camera ID");
 }
 jint native_setup(JNIEnv*,jobject,jobject,jint,jint,jboolean,jobject,jint) {
-    log_once("connect");
+    log_line("connect");
     return -kEACCES;
 }
 void native_release(JNIEnv* env,jobject thiz) {
