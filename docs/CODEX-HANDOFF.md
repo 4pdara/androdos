@@ -14,8 +14,10 @@
   the manifest asks), uninstall removes both and keeps the data. Green in
   50766650257 and on main in 50768503557 (9f0672b). The fixture artifact of
   the pinned gate expires 27 December 2026; a later build needs a newer pin.
-- **Pre-release v0.2.0-beta.2** pinned in release-alpha.yml (setup 45dbb3c6…,
-  zip 4fe450f1…); waiting for the owner to start the workflow.
+- **Pre-release v0.2.0-beta.2** published by the owner's run 50772023349
+  (tag on dc0d241): https://github.com/4pdara/androdos/releases/tag/v0.2.0-beta.2;
+  the downloaded setup (45dbb3c6…), zip (4fe450f1…) and engine installer
+  (a40a9f0d…) match the pins.
 - **Round 10** (branch ccr-c55602af-jrd5ji-apps10): full gate with the app
   matrix 50766330527 running (the owner approved a third gate).
 
