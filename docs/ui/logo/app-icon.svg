@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="androdos-app-icon-title">
+  <title id="androdos-app-icon-title">AndroDos App Icon</title>
+  <defs>
+    <linearGradient id="tileBg" x1="128" y1="0" x2="128" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#192438"/>
+      <stop offset="100%" stop-color="#111A2B"/>
+    </linearGradient>
+    <linearGradient id="rightLegGrad" x1="136" y1="60" x2="212" y2="204" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D9401B"/>
+      <stop offset="55%" stop-color="#EA531E"/>
+      <stop offset="100%" stop-color="#F66E1B"/>
+    </linearGradient>
+    <linearGradient id="leftLegGrad" x1="128" y1="48" x2="48" y2="208" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFA02A"/>
+      <stop offset="55%" stop-color="#FB7D1C"/>
+      <stop offset="100%" stop-color="#EC561E"/>
+    </linearGradient>
+    <linearGradient id="archGrad" x1="42" y1="196" x2="214" y2="196" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#DE3E1D"/>
+      <stop offset="48%" stop-color="#EC5220"/>
+      <stop offset="100%" stop-color="#F8781C"/>
+    </linearGradient>
+    <linearGradient id="rightFacetGrad" x1="156" y1="142" x2="216" y2="208" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFA22B"/>
+      <stop offset="60%" stop-color="#FC831E"/>
+      <stop offset="100%" stop-color="#F66D19"/>
+    </linearGradient>
+  </defs>
+  <!-- Dark navy rounded square -->
+  <rect x="0" y="0" width="256" height="256" rx="58" fill="url(#tileBg)"/>
+  <!-- Right leg (behind apex fold) -->
+  <path d="M 146 48 L 220 208 L 184 208 L 128 87 Z" fill="url(#rightLegGrad)"/>
+  <!-- Left leg (front golden-orange ribbon) -->
+  <path d="M 110 48 L 146 48 L 72 208 L 36 208 Z" fill="url(#leftLegGrad)"/>
+  <!-- Sweeping arch ribbon -->
+  <path d="M 36 208 C 82 112 174 112 220 208 L 184 208 C 160 156 96 156 72 208 Z" fill="url(#archGrad)"/>
+  <!-- Luminous right-foot arch facet -->
+  <path d="M 152.7 140.1 C 178.4 148.9 202.5 171.5 220 208 L 184 208 Z" fill="url(#rightFacetGrad)"/>
+</svg>

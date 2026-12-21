@@ -1,0 +1,614 @@
+<UserControl x:Class="AndroDos.Desktop.Views.InstallApkView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:AndroDos.Desktop.Controls"
+             AllowDrop="True"
+             Drop="OnFileDrop"
+             DragOver="OnFileDragOver">
+  <ScrollViewer VerticalScrollBarVisibility="Auto"
+                HorizontalScrollBarVisibility="Disabled">
+    <Grid Margin="24,20,24,24">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MaxWidth="840" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <StackPanel Grid.Column="0">
+      <!-- Page Header -->
+      <StackPanel Margin="0,0,0,18">
+        <TextBlock Text="התקנת APK" Style="{StaticResource TitlePageTextStyle}" />
+        <TextBlock Text="בדיקת חתימה קריפטוגרפית, תאימות והרשאות לפני ההתקנה בארגז החול."
+                   Style="{StaticResource SubtitleTextStyle}"
+                   Margin="0,4,0,0" />
+      </StackPanel>
+
+      <!-- 3-Step Indicator -->
+      <WrapPanel Orientation="Horizontal" Margin="0,0,0,18" VerticalAlignment="Center">
+        <!-- Step 1 -->
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,6">
+          <Border x:Name="Step1Badge"
+                  Width="24"
+                  Height="24"
+                  CornerRadius="12"
+                  Background="{DynamicResource AccentPrimaryBrush}"
+                  BorderBrush="{DynamicResource AccentPrimaryBrush}"
+                  BorderThickness="1.5"
+                  Margin="0,0,8,0">
+            <TextBlock x:Name="Step1Number"
+                       Text="1"
+                       FontSize="12"
+                       FontWeight="Bold"
+                       Foreground="{DynamicResource TextOnAccentBrush}"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center" />
+          </Border>
+          <TextBlock x:Name="Step1Label"
+                     Text="1. בחירת קובץ APK"
+                     FontSize="13"
+                     FontWeight="SemiBold"
+                     Foreground="{DynamicResource AccentSoftFgBrush}"
+                     VerticalAlignment="Center" />
+        </StackPanel>
+
+        <Border Width="22" Height="1" Background="{DynamicResource BorderControlBrush}" VerticalAlignment="Center" Margin="0,0,8,6" />
+
+        <!-- Step 2 -->
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,6">
+          <Border x:Name="Step2Badge"
+                  Width="24"
+                  Height="24"
+                  CornerRadius="12"
+                  Background="Transparent"
+                  BorderBrush="{DynamicResource BorderControlBrush}"
+                  BorderThickness="1.5"
+                  Margin="0,0,8,0">
+            <TextBlock x:Name="Step2Number"
+                       Text="2"
+                       FontSize="12"
+                       FontWeight="Bold"
+                       Foreground="{DynamicResource TextMutedBrush}"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center" />
+          </Border>
+          <TextBlock x:Name="Step2Label"
+                     Text="2. בדיקת חתימה והרשאות"
+                     FontSize="13"
+                     FontWeight="SemiBold"
+                     Foreground="{DynamicResource TextMutedBrush}"
+                     VerticalAlignment="Center" />
+        </StackPanel>
+
+        <Border Width="22" Height="1" Background="{DynamicResource BorderControlBrush}" VerticalAlignment="Center" Margin="0,0,8,6" />
+
+        <!-- Step 3 -->
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,6">
+          <Border x:Name="Step3Badge"
+                  Width="24"
+                  Height="24"
+                  CornerRadius="12"
+                  Background="Transparent"
+                  BorderBrush="{DynamicResource BorderControlBrush}"
+                  BorderThickness="1.5"
+                  Margin="0,0,8,0">
+            <TextBlock x:Name="Step3Number"
+                       Text="3"
+                       FontSize="12"
+                       FontWeight="Bold"
+                       Foreground="{DynamicResource TextMutedBrush}"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center" />
+          </Border>
+          <TextBlock x:Name="Step3Label"
+                     Text="3. התקנה"
+                     FontSize="13"
+                     FontWeight="SemiBold"
+                     Foreground="{DynamicResource TextMutedBrush}"
+                     VerticalAlignment="Center" />
+        </StackPanel>
+      </WrapPanel>
+
+      <!-- Engine Not Configured Warning -->
+      <Border x:Name="EngineMissingBanner"
+              Visibility="Collapsed"
+              Background="{DynamicResource StatusPartialBgBrush}"
+              BorderBrush="{DynamicResource StatusPartialBorderBrush}"
+              BorderThickness="{DynamicResource CardBorderThickness}"
+              CornerRadius="12"
+              Padding="16,13"
+              Margin="0,0,0,16">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <Viewbox Width="18" Height="18" Margin="0,2,12,0" VerticalAlignment="Top" FlowDirection="LeftToRight">
+            <Path Data="{StaticResource IconStatusPartial}"
+                  Width="24"
+                  Height="24"
+                  Stroke="{DynamicResource StatusPartialFgBrush}"
+                  StrokeThickness="2"
+                  StrokeStartLineCap="Round"
+                  StrokeEndLineCap="Round"
+                  StrokeLineJoin="Round" />
+          </Viewbox>
+          <TextBlock Grid.Column="1"
+                     Text="מנוע AndroDos אינו מוגדר עדיין. אפשר לבדוק חתימה של קובץ APK כעת, אך כדי להשלים את ההתקנה יש לבחור את תיקיית המנוע בהגדרות."
+                     Foreground="{DynamicResource StatusPartialFgBrush}"
+                     FontSize="13.5"
+                     VerticalAlignment="Center" />
+          <Button Grid.Column="2"
+                  Content="הגדר מנוע"
+                  Style="{StaticResource SecondarySmallButtonStyle}"
+                  Margin="12,0,0,0"
+                  Click="ConfigureEngine_Click"
+                  AutomationProperties.Name="עבור להגדרות לבחירת תיקיית מנוע AndroDos" />
+        </Grid>
+      </Border>
+
+      <!-- STATE 1: Initial File Picker / Drop Zone -->
+      <Grid x:Name="PickFilePanel" Margin="0,0,0,16" SnapsToDevicePixels="True">
+        <Border Background="{DynamicResource BgDropZoneBrush}"
+                CornerRadius="{StaticResource RadiusCard}"
+                Padding="28,36">
+          <StackPanel HorizontalAlignment="Center">
+            <Viewbox Width="38" Height="38" Margin="0,0,0,12" HorizontalAlignment="Center" FlowDirection="LeftToRight">
+              <Path Data="{StaticResource IconUploadTray}"
+                    Width="24"
+                    Height="24"
+                    Stroke="{DynamicResource AccentPrimaryBrush}"
+                    StrokeThickness="1.8"
+                    StrokeStartLineCap="Round"
+                    StrokeEndLineCap="Round"
+                    StrokeLineJoin="Round" />
+            </Viewbox>
+            <TextBlock Text="גררו קובץ APK לכאן או בחרו קובץ מהמחשב"
+                       Style="{StaticResource TitleSectionTextStyle}"
+                       TextAlignment="Center" />
+            <TextBlock Text="AndroDos בודק שלמות וחתימת APK (Scheme v2/v3) ומציג את ההרשאות לפני ההתקנה."
+                       Style="{StaticResource CaptionTextStyle}"
+                       TextAlignment="Center"
+                       Margin="0,6,0,18" />
+            <Button Content="בחר קובץ APK מהמחשב..."
+                    Style="{StaticResource PrimaryButtonStyle}"
+                    HorizontalAlignment="Center"
+                    Click="ChooseFile_Click"
+                    AutomationProperties.Name="בחר קובץ APK מהמחשב" />
+          </StackPanel>
+        </Border>
+        <Rectangle RadiusX="14"
+                   RadiusY="14"
+                   Stroke="{DynamicResource BorderDropZoneBrush}"
+                   StrokeThickness="2"
+                   StrokeDashArray="5,4"
+                   IsHitTestVisible="False" />
+      </Grid>
+
+      <!-- STATE 2: Verifying Spinner -->
+      <Border x:Name="VerifyingPanel"
+              Visibility="Collapsed"
+              Style="{StaticResource CardBorderStyle}"
+              Margin="0,0,0,16"
+              AutomationProperties.LiveSetting="Polite">
+        <StackPanel>
+          <TextBlock Text="בודק שלמות קובץ ומאמת חתימה קריפטוגרפית..."
+                     Style="{StaticResource BodyStrongTextStyle}"
+                     Margin="0,0,0,10" />
+          <ProgressBar Height="5" IsIndeterminate="True" Foreground="{DynamicResource AccentPrimaryBrush}" Background="{DynamicResource BgSubtleBrush}" BorderThickness="0" />
+          <TextBlock x:Name="VerifyingFileNameText"
+                     Style="{StaticResource MonoTextStyle}"
+                     Foreground="{DynamicResource TextMutedBrush}"
+                     Margin="0,10,0,0" />
+        </StackPanel>
+      </Border>
+
+      <!-- STATE 3: Signature / Archive Verification Error (Error Pattern #2 from 08-errors.html) -->
+      <Border x:Name="VerificationErrorPanel"
+              Visibility="Collapsed"
+              Style="{StaticResource CardBorderStyle}"
+              BorderBrush="{DynamicResource StatusBrokenBorderBrush}"
+              Margin="0,0,0,16"
+              AutomationProperties.LiveSetting="Assertive">
+        <StackPanel>
+          <Grid Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Viewbox Width="24" Height="24" Margin="0,1,12,0" VerticalAlignment="Top" FlowDirection="LeftToRight">
+              <Path Data="{StaticResource IconStatusBroken}"
+                    Width="24"
+                    Height="24"
+                    Stroke="{DynamicResource StatusBrokenBorderBrush}"
+                    StrokeThickness="2.1"
+                    StrokeStartLineCap="Round"
+                    StrokeEndLineCap="Round"
+                    StrokeLineJoin="Round" />
+            </Viewbox>
+            <StackPanel Grid.Column="1">
+              <TextBlock Text="לא ניתן להתקין את הקובץ — חתימת ה־APK אינה תקינה"
+                         Style="{StaticResource TitleSectionTextStyle}" />
+              <TextBlock x:Name="VerificationErrorSummary"
+                         Style="{StaticResource SubtitleTextStyle}"
+                         Margin="0,6,0,0" />
+            </StackPanel>
+          </Grid>
+
+          <Expander x:Name="VerificationErrorExpander" Margin="0,4,0,16">
+            <Expander.Header>
+              <TextBlock Text="פרטים טכניים" FontWeight="SemiBold" FontSize="13.5" />
+            </Expander.Header>
+            <StackPanel>
+              <Border Style="{StaticResource CodeWellBorderStyle}">
+                <TextBlock x:Name="VerificationErrorDetails" Style="{StaticResource MonoTextStyle}" />
+              </Border>
+              <Button Content="העתק פרטים טכניים"
+                      Style="{StaticResource SecondarySmallButtonStyle}"
+                      HorizontalAlignment="Left"
+                      Margin="0,10,0,0"
+                      Click="CopyErrorDetails_Click"
+                      AutomationProperties.Name="העתק פרטים טכניים של השגיאה" />
+            </StackPanel>
+          </Expander>
+
+          <WrapPanel Orientation="Horizontal">
+            <Button Content="בחר קובץ APK אחר"
+                    Style="{StaticResource PrimaryButtonStyle}"
+                    Margin="0,0,10,6"
+                    Click="ChooseFile_Click"
+                    AutomationProperties.Name="בחר קובץ APK אחר" />
+            <Button Content="חזרה לאפליקציות"
+                    Style="{StaticResource SecondaryButtonStyle}"
+                    Margin="0,0,0,6"
+                    Click="Cancel_Click"
+                    AutomationProperties.Name="חזרה למסך האפליקציות" />
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- STATE 4: Verified APK Review & Install Flow -->
+      <StackPanel x:Name="ReviewPanel" Visibility="Collapsed">
+        <!-- Compact File Replace Bar -->
+        <Grid Margin="0,0,0,16" SnapsToDevicePixels="True">
+          <Border Background="{DynamicResource BgDropZoneBrush}"
+                  CornerRadius="{StaticResource RadiusCard}"
+                  Padding="18,14">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Viewbox Width="18" Height="18" Margin="0,0,10,0" FlowDirection="LeftToRight">
+                  <Path Data="{StaticResource IconFile}"
+                        Width="24"
+                        Height="24"
+                        Stroke="{DynamicResource AccentPrimaryBrush}"
+                        StrokeThickness="1.9"
+                        StrokeStartLineCap="Round"
+                        StrokeEndLineCap="Round" />
+                </Viewbox>
+                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <TextBlock Text="קובץ נבחר: " FontWeight="SemiBold" VerticalAlignment="Center" />
+                  <TextBlock x:Name="SelectedFileNameText"
+                             Style="{StaticResource MonoTextStyle}"
+                             VerticalAlignment="Center" />
+                </WrapPanel>
+              </StackPanel>
+              <Button Grid.Column="1"
+                      Content="בחר קובץ APK אחר..."
+                      Style="{StaticResource SecondarySmallButtonStyle}"
+                      Margin="12,0,0,0"
+                      Click="ChooseFile_Click"
+                      AutomationProperties.Name="בחר קובץ APK אחר" />
+            </Grid>
+          </Border>
+          <Rectangle RadiusX="14"
+                     RadiusY="14"
+                     Stroke="{DynamicResource BorderDropZoneBrush}"
+                     StrokeThickness="2"
+                     StrokeDashArray="5,4"
+                     IsHitTestVisible="False" />
+        </Grid>
+
+        <!-- Selected APK Summary Card -->
+        <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+          <StackPanel>
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+
+              <!-- Real APK Icon or Letter Tile -->
+              <Grid Width="58" Height="58" VerticalAlignment="Top" Margin="0,0,14,0">
+                <Border x:Name="PreviewIconBorder"
+                        Visibility="Collapsed"
+                        Width="58"
+                        Height="58"
+                        CornerRadius="{StaticResource RadiusIconLarge}"
+                        Background="{DynamicResource BgSubtleBrush}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        BorderThickness="{DynamicResource CardBorderThickness}"
+                        Padding="5">
+                  <Image x:Name="PreviewIconImage"
+                         Stretch="Uniform"
+                         FlowDirection="LeftToRight"
+                         RenderOptions.BitmapScalingMode="HighQuality" />
+                </Border>
+                <Border x:Name="PreviewTileBorder"
+                        Width="58"
+                        Height="58"
+                        CornerRadius="{StaticResource RadiusIconLarge}"
+                        Background="{DynamicResource Tile0BgBrush}"
+                        BorderBrush="{DynamicResource Tile0BorderBrush}"
+                        BorderThickness="{DynamicResource CardBorderThickness}">
+                  <TextBlock x:Name="PreviewTileLetter"
+                             Text="A"
+                             FontFamily="{StaticResource DisplayFontFamily}"
+                             FontSize="26"
+                             FontWeight="Bold"
+                             Foreground="{DynamicResource Tile0FgBrush}"
+                             HorizontalAlignment="Center"
+                             VerticalAlignment="Center" />
+                </Border>
+              </Grid>
+
+              <!-- Title & Meta -->
+              <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock x:Name="SummaryAppTitle" Style="{StaticResource TitleSectionTextStyle}" />
+                <WrapPanel Orientation="Horizontal" Margin="0,5,0,0">
+                  <TextBlock x:Name="SummaryPackageText" Style="{StaticResource MonoTextStyle}" Foreground="{DynamicResource TextMutedBrush}" />
+                  <TextBlock Text=" • " Style="{StaticResource CaptionTextStyle}" />
+                  <TextBlock Text="גרסה " Style="{StaticResource CaptionTextStyle}" />
+                  <TextBlock x:Name="SummaryVersionText" Style="{StaticResource CaptionTextStyle}" FlowDirection="LeftToRight" />
+                  <TextBlock Text=" • " Style="{StaticResource CaptionTextStyle}" />
+                  <TextBlock x:Name="SummarySizeText" Style="{StaticResource CaptionTextStyle}" FlowDirection="LeftToRight" />
+                  <TextBlock Text=" • " Style="{StaticResource CaptionTextStyle}" />
+                  <TextBlock Text="ארכיטקטורה: " Style="{StaticResource CaptionTextStyle}" />
+                  <TextBlock x:Name="SummaryAbiText" Style="{StaticResource CaptionTextStyle}" FlowDirection="LeftToRight" />
+                </WrapPanel>
+              </StackPanel>
+
+              <controls:StatusPill Grid.Column="2" Kind="NotTested" VerticalAlignment="Top" Margin="10,0,0,0" />
+            </Grid>
+
+            <!-- Editable Display Name -->
+            <Grid Margin="0,16,0,0">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MaxWidth="420" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <StackPanel Grid.Column="0">
+                <TextBlock Text="שם תצוגה בספרייה" Style="{StaticResource BodyStrongTextStyle}" Margin="0,0,0,6" />
+                <TextBox x:Name="DisplayNameBox"
+                         Style="{StaticResource AppTextBoxStyle}"
+                         controls:TextBoxHelper.Placeholder="שם האפליקציה כפי שיופיע בספרייה"
+                         AutomationProperties.Name="שם תצוגה של האפליקציה בספרייה" />
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- Conditional Unsupported ARM-Only Architecture Warning (Error Pattern #3 from 08-errors.html) -->
+        <Border x:Name="ArmOnlyWarningCard"
+                Visibility="Collapsed"
+                Style="{StaticResource CardBorderStyle}"
+                BorderBrush="{DynamicResource StatusPartialBorderBrush}"
+                Margin="0,0,0,14">
+          <StackPanel>
+            <Grid Margin="0,0,0,10">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Text="ארכיטקטורה שאינה נתמכת (קובץ ARM בלבד)" Style="{StaticResource TitleSectionTextStyle}" />
+              <controls:StatusPill Grid.Column="1" Kind="Broken" CustomText="ARM בלבד" />
+            </Grid>
+            <Border Background="{DynamicResource StatusPartialBgBrush}"
+                    BorderBrush="{DynamicResource StatusPartialBorderBrush}"
+                    BorderThickness="{DynamicResource CardBorderThickness}"
+                    CornerRadius="12"
+                    Padding="14,12">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Viewbox Width="18" Height="18" Margin="0,2,10,0" VerticalAlignment="Top" FlowDirection="LeftToRight">
+                  <Path Data="{StaticResource IconStatusPartial}"
+                        Width="24"
+                        Height="24"
+                        Stroke="{DynamicResource StatusPartialFgBrush}"
+                        StrokeThickness="2"
+                        StrokeStartLineCap="Round"
+                        StrokeEndLineCap="Round"
+                        StrokeLineJoin="Round" />
+                </Viewbox>
+                <TextBlock x:Name="ArmOnlyWarningText"
+                           Grid.Column="1"
+                           Foreground="{DynamicResource StatusPartialFgBrush}"
+                           FontSize="13.5" />
+              </Grid>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <!-- Mandatory Pre-Install Signature Verification Card -->
+        <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+          <StackPanel>
+            <Grid Margin="0,0,0,10">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Text="בדיקת חתימת APK" Style="{StaticResource TitleSectionTextStyle}" VerticalAlignment="Center" />
+              <controls:StatusPill x:Name="SignatureStatusPill" Grid.Column="1" Kind="Works" CustomText="חתימה תקינה" />
+            </Grid>
+
+            <TextBlock Text="שלמות קובץ ה־APK והחתימה הקריפטוגרפית שלו אומתו לפני ההתקנה."
+                       Style="{StaticResource SubtitleTextStyle}"
+                       Margin="0,0,0,10" />
+
+            <Border Background="{DynamicResource StatusPartialBgBrush}"
+                    BorderBrush="{DynamicResource StatusPartialBorderBrush}"
+                    BorderThickness="{DynamicResource CardBorderThickness}"
+                    CornerRadius="12"
+                    Padding="14,12"
+                    Margin="0,0,0,12">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Viewbox Width="18" Height="18" Margin="0,2,10,0" VerticalAlignment="Top" FlowDirection="LeftToRight">
+                  <Path Data="{StaticResource IconStatusPartial}"
+                        Width="24"
+                        Height="24"
+                        Stroke="{DynamicResource StatusPartialFgBrush}"
+                        StrokeThickness="2"
+                        StrokeStartLineCap="Round"
+                        StrokeEndLineCap="Round"
+                        StrokeLineJoin="Round" />
+                </Viewbox>
+                <TextBlock Grid.Column="1"
+                           Foreground="{DynamicResource StatusPartialFgBrush}"
+                           FontSize="13.5">
+                  <Run Text="שימו לב: " FontWeight="Bold" />
+                  <Run Text="חתימה תקינה מאשרת שהקובץ לא שונה לאחר שנחתם, אך אינה מבטיחה שהאפליקציה בטוחה. יש להתקין קבצים ממקור מהימן בלבד." />
+                </TextBlock>
+              </Grid>
+            </Border>
+
+            <Expander>
+              <Expander.Header>
+                <TextBlock Text="טביעת אצבע של החותם (SHA-256)" FontWeight="SemiBold" FontSize="13.5" />
+              </Expander.Header>
+              <StackPanel>
+                <Border Style="{StaticResource CodeWellBorderStyle}">
+                  <TextBlock x:Name="SignerFingerprintText" Style="{StaticResource MonoTextStyle}" />
+                </Border>
+                <Button Content="העתק טביעת אצבע"
+                        Style="{StaticResource SecondarySmallButtonStyle}"
+                        HorizontalAlignment="Left"
+                        Margin="0,10,0,0"
+                        Click="CopyFingerprint_Click"
+                        AutomationProperties.Name="העתק טביעת אצבע של החותם" />
+              </StackPanel>
+            </Expander>
+          </StackPanel>
+        </Border>
+
+        <!-- Honest Compatibility & Google Services Card -->
+        <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+          <StackPanel>
+            <TextBlock Text="תאימות ומגבלות ידועות" Style="{StaticResource TitleSectionTextStyle}" Margin="0,0,0,10" />
+
+            <Border Background="{DynamicResource StatusUntestedBgBrush}"
+                    BorderBrush="{DynamicResource StatusUntestedBorderBrush}"
+                    BorderThickness="{DynamicResource CardBorderThickness}"
+                    CornerRadius="12"
+                    Padding="14,12"
+                    Margin="0,0,0,10">
+              <TextBlock Foreground="{DynamicResource StatusUntestedFgBrush}" FontSize="13.5">
+                <Run Text="לא נבדק עדיין: " FontWeight="Bold" />
+                <Run Text="קובץ APK זה לא נבדק במאגר תאימות של AndroDos. איננו טוענים שהוא יעבוד במלואו; לאחר ההתקנה הוא יופיע בסטטוס ״לא נבדק עדיין״." />
+              </TextBlock>
+            </Border>
+
+            <Border Background="{DynamicResource StatusInfoBgBrush}"
+                    BorderBrush="{DynamicResource StatusInfoBorderBrush}"
+                    BorderThickness="{DynamicResource CardBorderThickness}"
+                    CornerRadius="12"
+                    Padding="14,12">
+              <TextBlock Foreground="{DynamicResource StatusInfoFgBrush}" FontSize="13.5">
+                <Run Text="ללא שירותי גוגל: " FontWeight="Bold" />
+                <Run Text="חנות Google Play, התחברות עם Google והתראות Push אינם כלולים עדיין ב־AndroDos. אפליקציות שתלויות בהם עשויות לעבוד חלקית או לא לעבוד כלל." />
+              </TextBlock>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <!-- Requested Permissions & AppContainer Sandbox Card -->
+        <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,18">
+          <StackPanel>
+            <TextBlock Text="הרשאות מבוקשות וארגז חול" Style="{StaticResource TitleSectionTextStyle}" />
+            <TextBlock Text="האפליקציה תרוץ בבידוד Windows AppContainer נפרד עם תיקיית נתונים משלה, ללא גישה לשאר קובצי המחשב."
+                       Style="{StaticResource CaptionTextStyle}"
+                       Margin="0,4,0,14" />
+
+            <!-- Network permission (honestly reflects Core's manifest INTERNET check) -->
+            <Grid Margin="0,0,0,12">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource BgSubtleBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Margin="0,0,12,0" VerticalAlignment="Top">
+                <Viewbox Width="17" Height="17" FlowDirection="LeftToRight">
+                  <Path Data="{StaticResource IconGlobe}" Width="24" Height="24" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                </Viewbox>
+              </Border>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock Text="גישה לרשת (אינטרנט)" FontWeight="SemiBold" />
+                <TextBlock x:Name="NetworkPermissionDesc" Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
+              </StackPanel>
+              <controls:StatusPill x:Name="NetworkPermissionPill" Grid.Column="2" Kind="Info" VerticalAlignment="Center" Margin="10,0,0,0" />
+            </Grid>
+
+            <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,12" />
+
+            <!-- Isolated local storage -->
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource BgSubtleBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Margin="0,0,12,0" VerticalAlignment="Top">
+                <Viewbox Width="17" Height="17" FlowDirection="LeftToRight">
+                  <Path Data="{StaticResource IconFolder}" Width="24" Height="24" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                </Viewbox>
+              </Border>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock Text="אחסון מקומי מבודד" FontWeight="SemiBold" />
+                <TextBlock Text="שמירת נתוני האפליקציה בתיקיית ה־AppContainer שלה בלבד." Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
+              </StackPanel>
+              <controls:StatusPill Grid.Column="2" Kind="Works" CustomText="מבודד" VerticalAlignment="Center" Margin="10,0,0,0" />
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- Action Footer -->
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+
+          <WrapPanel Orientation="Horizontal">
+            <Button x:Name="ConfirmInstallButton"
+                    Content="התקן אפליקציה"
+                    Style="{StaticResource PrimaryButtonStyle}"
+                    Margin="0,0,10,8"
+                    Click="ConfirmInstall_Click"
+                    AutomationProperties.Name="התקן אפליקציה לספרייה" />
+            <Button Content="ביטול"
+                    Style="{StaticResource SecondaryButtonStyle}"
+                    Margin="0,0,0,8"
+                    Click="Cancel_Click"
+                    AutomationProperties.Name="בטל התקנה" />
+          </WrapPanel>
+
+          <TextBlock Grid.Column="1"
+                     Text="ניתן להסיר את האפליקציה מהספרייה בכל עת."
+                     Style="{StaticResource CaptionTextStyle}"
+                     VerticalAlignment="Center"
+                     HorizontalAlignment="Right"
+                     Margin="12,0,0,8" />
+        </Grid>
+      </StackPanel>
+      </StackPanel>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

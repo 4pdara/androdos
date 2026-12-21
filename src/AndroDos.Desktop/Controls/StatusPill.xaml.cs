@@ -1,0 +1,106 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using AndroDos.Desktop.Models;
+
+namespace AndroDos.Desktop.Controls;
+
+/// <summary>
+/// Accessible status badge that always pairs a unique geometric icon shape with an
+/// explicit Hebrew label and dynamic high-contrast-safe theme brushes.
+/// </summary>
+public partial class StatusPill : UserControl
+{
+    public static readonly DependencyProperty KindProperty = DependencyProperty.Register(
+        nameof(Kind),
+        typeof(StatusPillKind),
+        typeof(StatusPill),
+        new PropertyMetadata(StatusPillKind.NotTested, OnVisualChanged));
+
+    public static readonly DependencyProperty CustomTextProperty = DependencyProperty.Register(
+        nameof(CustomText),
+        typeof(string),
+        typeof(StatusPill),
+        new PropertyMetadata(string.Empty, OnVisualChanged));
+
+    public StatusPill()
+    {
+        InitializeComponent();
+        ApplyVisual();
+    }
+
+    public StatusPillKind Kind
+    {
+        get => (StatusPillKind)GetValue(KindProperty);
+        set => SetValue(KindProperty, value);
+    }
+
+    public string CustomText
+    {
+        get => (string)GetValue(CustomTextProperty);
+        set => SetValue(CustomTextProperty, value);
+    }
+
+    private static void OnVisualChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is StatusPill pill) pill.ApplyVisual();
+    }
+
+    private void ApplyVisual()
+    {
+        var (bgKey, borderKey, fgKey, defaultLabel) = Kind switch
+        {
+            StatusPillKind.Works => ("StatusWorksBgBrush", "StatusWorksBorderBrush", "StatusWorksFgBrush", "עובד"),
+            StatusPillKind.Partial => ("StatusPartialBgBrush", "StatusPartialBorderBrush", "StatusPartialFgBrush", "עובד חלקית"),
+            StatusPillKind.Broken => ("StatusBrokenBgBrush", "StatusBrokenBorderBrush", "StatusBrokenFgBrush", "לא עובד"),
+            StatusPillKind.Running => ("StatusRunningBgBrush", "StatusRunningBorderBrush", "StatusRunningFgBrush", "פועל כעת"),
+            StatusPillKind.Info => ("StatusInfoBgBrush", "StatusInfoBorderBrush", "StatusInfoFgBrush", "מידע"),
+            _ => ("StatusUntestedBgBrush", "StatusUntestedBorderBrush", "StatusUntestedFgBrush", "לא נבדק עדיין")
+        };
+
+        PillBorder.SetResourceReference(Border.BackgroundProperty, bgKey);
+        PillBorder.SetResourceReference(Border.BorderBrushProperty, borderKey);
+        LabelText.SetResourceReference(TextBlock.ForegroundProperty, fgKey);
+        StandardIconPath.SetResourceReference(Shape.StrokeProperty, fgKey);
+        DashedCirclePath.SetResourceReference(Shape.StrokeProperty, fgKey);
+        FilledIconPath.SetResourceReference(Shape.FillProperty, fgKey);
+
+        StandardIconPath.Visibility = Visibility.Collapsed;
+        DashedCirclePath.Visibility = Visibility.Collapsed;
+        FilledIconPath.Visibility = Visibility.Collapsed;
+
+        switch (Kind)
+        {
+            case StatusPillKind.Works:
+                StandardIconPath.Data = TryFindResource("IconStatusWorks") as Geometry;
+                StandardIconPath.Visibility = Visibility.Visible;
+                break;
+            case StatusPillKind.Partial:
+                StandardIconPath.Data = TryFindResource("IconStatusPartial") as Geometry;
+                StandardIconPath.Visibility = Visibility.Visible;
+                break;
+            case StatusPillKind.Broken:
+                StandardIconPath.Data = TryFindResource("IconStatusBroken") as Geometry;
+                StandardIconPath.Visibility = Visibility.Visible;
+                break;
+            case StatusPillKind.Running:
+                FilledIconPath.Visibility = Visibility.Visible;
+                break;
+            case StatusPillKind.Info:
+                StandardIconPath.Data = TryFindResource("IconInfo") as Geometry;
+                StandardIconPath.Visibility = Visibility.Visible;
+                break;
+            default:
+                DashedCirclePath.Visibility = Visibility.Visible;
+                StandardIconPath.Data = TryFindResource("IconStatusUntestedMark") as Geometry;
+                StandardIconPath.Visibility = Visibility.Visible;
+                break;
+        }
+
+        var text = string.IsNullOrWhiteSpace(CustomText) ? defaultLabel : CustomText;
+        LabelText.Text = text;
+        AutomationProperties.SetName(this, text);
+    }
+}

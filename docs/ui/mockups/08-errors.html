@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AndroDos — מצבי שגיאה והתאוששות</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="preview-bar" role="region" aria-label="סרגל תצוגה מקדימה של מוקאפים">
+    <div class="preview-bar-group">
+      <a href="index.html">← כל המסכים</a>
+      <a href="07-empty-state.html">← הקודם: מצב ריק</a>
+      <span class="preview-label">מסך 8 מתוך 9: מצבי שגיאה והתאוששות</span>
+      <a href="09-control-states.html">הבא: מצבי פקדים →</a>
+    </div>
+    <div class="preview-bar-group">
+      <span class="preview-label">נושא:</span>
+      <button type="button" class="preview-btn" data-set-theme="light" aria-pressed="true">בהיר</button>
+      <button type="button" class="preview-btn" data-set-theme="dark" aria-pressed="false">כהה</button>
+      <button type="button" class="preview-btn" data-set-theme="hc" aria-pressed="false">ניגודיות גבוהה</button>
+      <span class="preview-label" style="margin-right:6px;">קנה מידה:</span>
+      <button type="button" class="preview-btn" data-set-scale="100" aria-pressed="true">100%</button>
+      <button type="button" class="preview-btn" data-set-scale="150" aria-pressed="false">150%</button>
+      <button type="button" class="preview-btn" data-set-scale="200" aria-pressed="false">200%</button>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="window-frame" role="application" aria-label="חלון התוכנה AndroDos">
+      <header class="title-bar">
+        <div class="title-bar-brand">
+          <img src="../logo/app-icon.svg" alt="" aria-hidden="true" class="title-logo" width="20" height="20">
+          <span class="ltr">AndroDos</span>
+        </div>
+        <div class="window-controls" aria-hidden="true">
+          <span class="win-ctrl">—</span><span class="win-ctrl">☐</span><span class="win-ctrl close">✕</span>
+        </div>
+      </header>
+
+      <div class="app-shell">
+        <aside class="nav-rail" aria-label="ניווט ראשי ומצב מערכת">
+          <div>
+            <div class="brand-lockup">
+              <img src="../logo/app-icon.svg" alt="" aria-hidden="true" class="brand-logo-tile" width="38" height="38">
+              <div class="brand-name-row">
+                <span class="brand-name">AndroDos</span>
+                <span class="beta-pill">בטא</span>
+              </div>
+            </div>
+
+            <nav class="nav-list" aria-label="ניווט ראשי">
+              <a href="01-home-apps.html" class="nav-item active" aria-current="page">
+                <span class="nav-item-start">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="7" height="7" rx="1.6"></rect><rect x="14" y="3" width="7" height="7" rx="1.6"></rect>
+                    <rect x="3" y="14" width="7" height="7" rx="1.6"></rect><rect x="14" y="14" width="7" height="7" rx="1.6"></rect>
+                  </svg>
+                  <span>אפליקציות</span>
+                </span>
+              </a>
+              <a href="02-install-apk.html" class="nav-item">
+                <span class="nav-item-start">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="4" y="4" width="16" height="16" rx="2.5"></rect>
+                    <path d="M12 8v8"></path><path d="M8.5 12.5L12 16l3.5-3.5"></path>
+                  </svg>
+                  <span>התקנת APK</span>
+                </span>
+              </a>
+              <a href="05-settings.html" class="nav-item">
+                <span class="nav-item-start">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="3"></circle>
+                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                  </svg>
+                  <span>הגדרות</span>
+                </span>
+              </a>
+              <a href="04-report-problem.html" class="nav-item">
+                <span class="nav-item-start">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M8 6h8"></path><rect x="7" y="7" width="10" height="12" rx="5"></rect>
+                    <path d="M9 4l1.5 2M15 4l-1.5 2M4 11h3M17 11h3M4 15h3M17 15h3M12 10v5"></path>
+                  </svg>
+                  <span>דיווח תקלה</span>
+                </span>
+              </a>
+            </nav>
+          </div>
+
+          <div class="sidebar-bottom">
+            <section class="system-status-card" aria-labelledby="sys-status-heading">
+              <h2 id="sys-status-heading" class="system-status-title">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--accent-primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="12" rx="2"></rect><line x1="8" y1="20" x2="16" y2="20"></line><line x1="12" y1="16" x2="12" y2="20"></line>
+                </svg>
+                <span>מצב המערכת</span>
+              </h2>
+              <ul class="system-status-list">
+                <li class="system-status-row"><span class="system-status-key">בידוד:</span><span class="system-status-val ltr">AppContainer</span></li>
+                <li class="system-status-row"><span class="system-status-key">גרפיקה:</span><span class="system-status-val">GPU אוטומטי</span></li>
+                <li class="system-status-row"><span class="system-status-key">עדכונים:</span><span class="system-status-val">אוטומטיים</span></li>
+                <li class="system-status-row"><span class="system-status-key">שירותי גוגל:</span><span class="system-status-val">לא כלולים</span></li>
+              </ul>
+            </section>
+
+            <div class="sidebar-notice sandbox" role="status">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"></path><path d="M9 12l2 2 4-4"></path>
+              </svg>
+              <span>ארגז חול פעיל</span>
+            </div>
+
+            <div class="sidebar-notice no-google" role="note">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"></circle><line x1="12" y1="10" x2="12" y2="16"></line><circle cx="12" cy="7.2" r="0.8" fill="currentColor" stroke="none"></circle>
+              </svg>
+              <span>ללא שירותי גוגל</span>
+            </div>
+
+            <div class="sidebar-legal-links" aria-label="קישורי נגישות ופרטיות">
+              <a href="05-settings.html#a11y">הצהרת נגישות</a>
+              <span aria-hidden="true">•</span>
+              <a href="05-settings.html#privacy">מדיניות פרטיות</a>
+            </div>
+          </div>
+        </aside>
+
+        <div class="main-pane">
+          <main class="main-scroll" aria-label="תוכן ראשי">
+            <div class="measure stack-md">
+              <div class="page-header" style="margin-bottom:4px;">
+                <div>
+                  <h1>מצבי שגיאה והתאוששות</h1>
+                  <p class="subtitle">הודעות ברורות בעברית יומיומית, עם פעולה ישירה להמשך וללא מסכי קריסה טכניים.</p>
+                </div>
+              </div>
+
+              <!-- Error 1: App Crash Recovery Banner (Home / Details) -->
+              <section class="card" aria-labelledby="err-crash-heading">
+                <div class="card-header">
+                  <h2 id="err-crash-heading">1. באנר התאוששות לאחר קריסת אפליקציה</h2>
+                  <span class="badge badge-broken">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polygon points="8,3 16,3 21,8 21,16 16,21 8,21 3,16 3,8"></polygon>
+                      <line x1="9.2" y1="9.2" x2="14.8" y2="14.8"></line><line x1="14.8" y1="9.2" x2="9.2" y2="14.8"></line>
+                    </svg>
+                    <span>התראה דחופה</span>
+                  </span>
+                </div>
+
+                <div class="banner broken" role="alert" style="margin-bottom:0;flex-direction:column;gap:12px;">
+                  <div style="display:flex;align-items:flex-start;gap:12px;">
+                    <svg class="banner-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polygon points="8,3 16,3 21,8 21,16 16,21 8,21 3,16 3,8"></polygon>
+                      <line x1="9.2" y1="9.2" x2="14.8" y2="14.8"></line><line x1="14.8" y1="9.2" x2="9.2" y2="14.8"></line>
+                    </svg>
+                    <div class="banner-body">
+                      <div style="font-weight:700;margin-bottom:2px;">האפליקציה ״רדיו מקומי״ נסגרה באופן לא צפוי (קוד יציאה: <span class="ltr">1</span>)</div>
+                      <div>אפשר לנסות להפעיל אותה במצב ציור תוכנה (CPU), או לשלוח דוח תקלה שיעזור לנו לתקן את הבעיה.</div>
+                    </div>
+                  </div>
+                  <div class="btn-group">
+                    <a href="04-report-problem.html" class="btn btn-primary btn-sm">דווח על תקלה</a>
+                    <button type="button" class="btn btn-secondary btn-sm">נסה בציור תוכנה (CPU)</button>
+                    <button type="button" class="btn btn-subtle btn-sm">סגור הודעה</button>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Error 2: Blocking Error Dialog — Invalid / Corrupt APK Signature -->
+              <section class="card" aria-labelledby="err-sig-heading">
+                <div class="card-header">
+                  <h2 id="err-sig-heading">2. חלון שגיאה חוסמת — חתימת APK אינה תקינה</h2>
+                  <span class="caption">מוצג כדיאלוג מודאלי לפני התקנה</span>
+                </div>
+
+                <div class="dialog sm" style="max-width:100%;box-shadow:none;" role="group" aria-label="תצוגת דיאלוג חתימת APK פגומה">
+                  <div class="dialog-header">
+                    <div class="row-gap" style="gap:10px;">
+                      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--status-broken-border)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polygon points="8,3 16,3 21,8 21,16 16,21 8,21 3,16 3,8"></polygon>
+                        <line x1="9.2" y1="9.2" x2="14.8" y2="14.8"></line><line x1="14.8" y1="9.2" x2="9.2" y2="14.8"></line>
+                      </svg>
+                      <h3 style="font-size:16px;">לא ניתן להתקין את הקובץ — חתימת ה־APK אינה תקינה</h3>
+                    </div>
+                  </div>
+                  <div class="dialog-body">
+                    <p style="margin:0;color:var(--text-secondary);">
+                      הקובץ <span class="mono">LocalRadio-0.9.1-modified.apk</span> כנראה פגום או שונה לאחר שנחתם. מטעמי אבטחה, AndroDos אינו מתקין קבצים ללא חתימה מאומתת.
+                    </p>
+                    <details class="expander">
+                      <summary>
+                        <span>פרטים טכניים</span>
+                        <span class="caption">הצג / הסתר</span>
+                      </summary>
+                      <div class="expander-body">
+                        <div class="code-well">Error: ERR_APK_SIG_MISMATCH
+File: LocalRadio-0.9.1-modified.apk
+Reason: APK Signature Scheme v2/v3 digest verification failed on central directory.</div>
+                      </div>
+                    </details>
+                  </div>
+                  <div class="dialog-footer">
+                    <div class="btn-group">
+                      <a href="02-install-apk.html" class="btn btn-primary btn-sm">בחר קובץ APK אחר</a>
+                      <button type="button" class="btn btn-secondary btn-sm">סגור</button>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Error 3: Unsupported Architecture (ARM-Only APK) -->
+              <section class="card" aria-labelledby="err-arm-heading">
+                <div class="card-header">
+                  <h2 id="err-arm-heading">3. ארכיטקטורה שאינה נתמכת (קובץ ARM בלבד)</h2>
+                  <span class="badge badge-broken">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polygon points="8,3 16,3 21,8 21,16 16,21 8,21 3,16 3,8"></polygon>
+                      <line x1="9.2" y1="9.2" x2="14.8" y2="14.8"></line><line x1="14.8" y1="9.2" x2="9.2" y2="14.8"></line>
+                    </svg>
+                    <span>לא עובד</span>
+                  </span>
+                </div>
+
+                <div class="banner partial" style="margin-bottom:14px;">
+                  <svg class="banner-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 3.5L21 19.5H3L12 3.5Z"></path><line x1="12" y1="10" x2="12" y2="14"></line><circle cx="12" cy="17" r="0.8" fill="currentColor" stroke="none"></circle>
+                  </svg>
+                  <div class="banner-body">
+                    <strong>האפליקציה ״שיחה מאובטחת״ כוללת קוד למעבדי ARM בלבד (<span class="mono">arm64-v8a</span>).</strong>
+                    AndroDos מריץ כרגע אפליקציות <span class="ltr">Java/Kotlin</span> או קבצי <span class="mono">x86_64</span> על מחשבי <span class="ltr">Windows x64</span>, ועדיין אינו כולל תרגום ARM.
+                  </div>
+                </div>
+
+                <div class="btn-group">
+                  <a href="02-install-apk.html" class="btn btn-primary btn-sm">בחר קובץ APK אחר</a>
+                  <a href="01-home-apps.html" class="btn btn-secondary btn-sm">חזרה לאפליקציות</a>
+                </div>
+              </section>
+
+              <!-- Error 4: Inline Storage Permission / Disk Space Validation -->
+              <section class="card" aria-labelledby="err-storage-heading">
+                <h2 id="err-storage-heading" style="margin-bottom:12px;">4. שגיאת אימות טופס — הרשאת כתיבה או חוסר מקום באחסון</h2>
+                <div class="field" style="max-width:560px;margin-bottom:12px;">
+                  <label for="err-storage-path" class="field-label">תיקיית אחסון נתוני אפליקציות</label>
+                  <input id="err-storage-path" type="text" class="input mono is-error" value="D:\LockedFolder\AndroDos" aria-invalid="true" aria-describedby="err-storage-msg">
+                  <div id="err-storage-msg" class="field-error" role="alert">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polygon points="8,3 16,3 21,8 21,16 16,21 8,21 3,16 3,8"></polygon>
+                      <line x1="9.2" y1="9.2" x2="14.8" y2="14.8"></line><line x1="14.8" y1="9.2" x2="9.2" y2="14.8"></line>
+                    </svg>
+                    <span>לתיקייה שנבחרה אין הרשאת כתיבה או שחסר מקום פנוי (נדרשים לפחות 500 MB).</span>
+                  </div>
+                </div>
+                <div class="btn-group">
+                  <button type="button" class="btn btn-secondary btn-sm">בחר תיקייה אחרת...</button>
+                  <button type="button" class="btn btn-subtle btn-sm">שחזר תיקיית ברירת מחדל</button>
+                </div>
+              </section>
+            </div>
+          </main>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="preview.js"></script>
+</body>
+</html>

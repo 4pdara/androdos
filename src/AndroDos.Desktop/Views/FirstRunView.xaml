@@ -1,0 +1,268 @@
+<UserControl x:Class="AndroDos.Desktop.Views.FirstRunView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{DynamicResource BgCanvasBrush}"
+             SizeChanged="OnViewSizeChanged">
+  <ScrollViewer VerticalScrollBarVisibility="Auto"
+                HorizontalScrollBarVisibility="Disabled">
+    <StackPanel MaxWidth="780" HorizontalAlignment="Stretch" Margin="24,30,24,28">
+      <!-- Brand Welcome Hero -->
+      <StackPanel HorizontalAlignment="Center" Margin="0,0,0,22">
+        <Border Width="68"
+                Height="68"
+                CornerRadius="16"
+                BorderBrush="{DynamicResource LogoRingBrush}"
+                BorderThickness="{DynamicResource LogoRingThickness}"
+                HorizontalAlignment="Center"
+                Margin="0,0,0,12"
+                SnapsToDevicePixels="True">
+          <Image Source="{StaticResource LogoAppIconImage}"
+                 Width="64"
+                 Height="64"
+                 FlowDirection="LeftToRight"
+                 RenderOptions.BitmapScalingMode="HighQuality"
+                 AutomationProperties.Name="סמל AndroDos" />
+        </Border>
+
+        <WrapPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,8">
+          <TextBlock Text="ברוכים הבאים ל־"
+                     Style="{StaticResource TitlePageTextStyle}"
+                     VerticalAlignment="Center" />
+          <TextBlock Text="AndroDos"
+                     Style="{StaticResource TitlePageTextStyle}"
+                     FlowDirection="LeftToRight"
+                     VerticalAlignment="Center" />
+          <Border Background="{DynamicResource AccentSoftBgBrush}"
+                  BorderBrush="{DynamicResource AccentPrimaryBrush}"
+                  BorderThickness="1"
+                  CornerRadius="6"
+                  Padding="8,2"
+                  Margin="10,0,0,0"
+                  VerticalAlignment="Center">
+            <TextBlock Text="בטא ציבורית"
+                       FontSize="12"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource AccentSoftFgBrush}" />
+          </Border>
+        </WrapPanel>
+
+        <TextBlock Text="הריצו אפליקציות Android רגילות (קבצי APK) ישירות בחלונות Windows — בלי אמולטור, עם הקלדה בעברית ובידוד מלא."
+                   Style="{StaticResource SubtitleTextStyle}"
+                   FontSize="15"
+                   TextAlignment="Center"
+                   MaxWidth="560" />
+      </StackPanel>
+
+      <!-- 3 Honest Pillars (3 -> 1 columns on narrow / 200% DPI) -->
+      <UniformGrid x:Name="PillarsGrid" Columns="3" Margin="-7,0,-7,20">
+        <!-- Pillar 1 -->
+        <Border Style="{StaticResource CardBorderStyle}" Padding="16,18" Margin="7">
+          <StackPanel>
+            <Border Width="38"
+                    Height="38"
+                    CornerRadius="10"
+                    Background="{DynamicResource AccentSoftBgBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1"
+                    HorizontalAlignment="Left"
+                    Margin="0,0,0,10">
+              <Viewbox Width="20" Height="20" FlowDirection="LeftToRight">
+                <Path Data="{StaticResource IconWindow}"
+                      Width="24"
+                      Height="24"
+                      Stroke="{DynamicResource AccentSoftFgBrush}"
+                      StrokeThickness="1.9"
+                      StrokeStartLineCap="Round"
+                      StrokeEndLineCap="Round" />
+              </Viewbox>
+            </Border>
+            <TextBlock Text="חלונות Windows רגילים" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6" />
+            <TextBlock Text="כל אפליקציה נפתחת בחלון משלה שניתן להקטין ולהגדיל, עם עכבר, מקלדת, עברית ושמירת נתונים בין הפעלות."
+                       Style="{StaticResource CaptionTextStyle}" />
+          </StackPanel>
+        </Border>
+
+        <!-- Pillar 2 -->
+        <Border Style="{StaticResource CardBorderStyle}" Padding="16,18" Margin="7">
+          <StackPanel>
+            <Border Width="38"
+                    Height="38"
+                    CornerRadius="10"
+                    Background="{DynamicResource AccentSoftBgBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1"
+                    HorizontalAlignment="Left"
+                    Margin="0,0,0,10">
+              <Viewbox Width="20" Height="20" FlowDirection="LeftToRight">
+                <Path Data="{StaticResource IconShieldCheck}"
+                      Width="24"
+                      Height="24"
+                      Stroke="{DynamicResource AccentSoftFgBrush}"
+                      StrokeThickness="1.9"
+                      StrokeStartLineCap="Round"
+                      StrokeEndLineCap="Round"
+                      StrokeLineJoin="Round" />
+              </Viewbox>
+            </Border>
+            <TextBlock Text="ארגז חול ובדיקת חתימה" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6" />
+            <TextBlock Text="חתימת כל קובץ APK נבדקת לפני ההתקנה, וכל אפליקציה פועלת בארגז חול נפרד (AppContainer)."
+                       Style="{StaticResource CaptionTextStyle}" />
+          </StackPanel>
+        </Border>
+
+        <!-- Pillar 3 -->
+        <Border Style="{StaticResource CardBorderStyle}" Padding="16,18" Margin="7">
+          <StackPanel>
+            <Border Width="38"
+                    Height="38"
+                    CornerRadius="10"
+                    Background="{DynamicResource AccentSoftBgBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1"
+                    HorizontalAlignment="Left"
+                    Margin="0,0,0,10">
+              <Viewbox Width="20" Height="20" FlowDirection="LeftToRight">
+                <Path Data="{StaticResource IconInfo}"
+                      Width="24"
+                      Height="24"
+                      Stroke="{DynamicResource AccentSoftFgBrush}"
+                      StrokeThickness="1.9"
+                      StrokeStartLineCap="Round"
+                      StrokeEndLineCap="Round" />
+              </Viewbox>
+            </Border>
+            <TextBlock Text="כנות מלאה בבטא" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6" />
+            <TextBlock Text="שירותי גוגל (Play, התחברות ו־Push) עדיין אינם כלולים. אפליקציות שלא נבדקו מסומנות בבירור כ״לא נבדק עדיין״."
+                       Style="{StaticResource CaptionTextStyle}" />
+          </StackPanel>
+        </Border>
+      </UniformGrid>
+
+      <!-- Quick Start Preferences Card -->
+      <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,22">
+        <StackPanel>
+          <TextBlock Text="העדפות ראשוניות (ניתן לשנות בכל עת בהגדרות)"
+                     Style="{StaticResource TitleSectionTextStyle}"
+                     Margin="0,0,0,14" />
+
+          <UniformGrid x:Name="PrefsGrid" Columns="2" Margin="0,0,0,16">
+            <StackPanel Margin="0,0,14,8">
+              <TextBlock Text="שפת הממשק" Style="{StaticResource BodyStrongTextStyle}" Margin="0,0,0,6" />
+              <ComboBox x:Name="LanguageCombo"
+                        SelectedIndex="0"
+                        SelectionChanged="LanguageCombo_SelectionChanged"
+                        AutomationProperties.Name="שפת הממשק">
+                <ComboBoxItem Content="עברית (מימין לשמאל)" Tag="he" />
+                <ComboBoxItem Content="English (בקרוב)" Tag="en" />
+                <ComboBoxItem Content="Français (בקרוב)" Tag="fr" />
+              </ComboBox>
+            </StackPanel>
+
+            <StackPanel Margin="0,0,0,8">
+              <TextBlock Text="ערכת נושא" Style="{StaticResource BodyStrongTextStyle}" Margin="0,0,0,6" />
+              <Border Background="{DynamicResource BgSubtleBrush}"
+                      BorderBrush="{DynamicResource BorderSubtleBrush}"
+                      BorderThickness="{DynamicResource ControlBorderThickness}"
+                      CornerRadius="10"
+                      Padding="4"
+                      HorizontalAlignment="Left">
+                <WrapPanel Orientation="Horizontal">
+                  <RadioButton x:Name="ThemeSystemRadio"
+                               Content="לפי Windows"
+                               GroupName="FirstRunTheme"
+                               Style="{StaticResource SegmentedRadioStyle}"
+                               Margin="0,0,4,0"
+                               Checked="ThemeRadio_Checked"
+                               AutomationProperties.Name="ערכת נושא לפי Windows" />
+                  <RadioButton x:Name="ThemeLightRadio"
+                               Content="בהיר"
+                               GroupName="FirstRunTheme"
+                               Style="{StaticResource SegmentedRadioStyle}"
+                               Margin="0,0,4,0"
+                               Checked="ThemeRadio_Checked"
+                               AutomationProperties.Name="ערכת נושא בהירה" />
+                  <RadioButton x:Name="ThemeDarkRadio"
+                               Content="כהה"
+                               GroupName="FirstRunTheme"
+                               Style="{StaticResource SegmentedRadioStyle}"
+                               Checked="ThemeRadio_Checked"
+                               AutomationProperties.Name="ערכת נושא כהה" />
+                </WrapPanel>
+              </Border>
+            </StackPanel>
+          </UniformGrid>
+
+          <Border Background="{DynamicResource BgSurfaceBrush}"
+                  BorderBrush="{DynamicResource BorderSubtleBrush}"
+                  BorderThickness="{DynamicResource ControlBorderThickness}"
+                  CornerRadius="10"
+                  Padding="12,10">
+            <CheckBox x:Name="AutoUpdatesCheck"
+                      Style="{StaticResource AppCheckBoxStyle}"
+                      Checked="AutoUpdatesCheck_Changed"
+                      Unchecked="AutoUpdatesCheck_Changed"
+                      AutomationProperties.Name="בדיקה אוטומטית של עדכונים ל־AndroDos">
+              <StackPanel>
+                <TextBlock Text="בדיקה אוטומטית של עדכונים ל־AndroDos" FontWeight="SemiBold" />
+                <TextBlock Text="שומר את ההעדפה עבור עדכוני תאימות ואבטחה עתידיים. אין איסוף אנליטיקה או דיוור שיווקי."
+                           Style="{StaticResource CaptionTextStyle}"
+                           Margin="0,2,0,0" />
+              </StackPanel>
+            </CheckBox>
+          </Border>
+        </StackPanel>
+      </Border>
+
+      <!-- Actions & Legal Links Footer -->
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Button Style="{StaticResource PrimaryButtonStyle}"
+                  Margin="0,0,10,8"
+                  Click="PickFirstApk_Click"
+                  AutomationProperties.Name="בחר קובץ APK ראשון">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <Viewbox Width="15" Height="15" Margin="0,0,7,0" FlowDirection="LeftToRight">
+                <Path Data="{StaticResource IconPlus}"
+                      Width="24"
+                      Height="24"
+                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                      StrokeThickness="2.4"
+                      StrokeStartLineCap="Round" />
+              </Viewbox>
+              <TextBlock Text="בחר קובץ APK ראשון"
+                         Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                         FontWeight="SemiBold" />
+            </StackPanel>
+          </Button>
+          <Button Content="המשך למסך הראשי"
+                  Style="{StaticResource SecondaryButtonStyle}"
+                  Margin="0,0,0,8"
+                  Click="ContinueHome_Click"
+                  AutomationProperties.Name="המשך למסך הראשי" />
+        </WrapPanel>
+
+        <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,8">
+          <Button Content="הצהרת נגישות"
+                  Style="{StaticResource LinkButtonStyle}"
+                  Click="AccessibilityLink_Click"
+                  AutomationProperties.Name="פתח הצהרת נגישות" />
+          <TextBlock Text="•" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" Margin="4,0" />
+          <Button Content="מדיניות פרטיות"
+                  Style="{StaticResource LinkButtonStyle}"
+                  Click="PrivacyLink_Click"
+                  AutomationProperties.Name="פתח מדיניות פרטיות" />
+          <TextBlock Text="•" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" Margin="4,0" />
+          <Button Content="תנאי שימוש"
+                  Style="{StaticResource LinkButtonStyle}"
+                  Click="TermsLink_Click"
+                  AutomationProperties.Name="פתח תנאי שימוש" />
+        </WrapPanel>
+      </Grid>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

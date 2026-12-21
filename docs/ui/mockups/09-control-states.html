@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AndroDos — מצבי פקדים ומערכת העיצוב</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="preview-bar" role="region" aria-label="סרגל תצוגה מקדימה של מוקאפים">
+    <div class="preview-bar-group">
+      <a href="index.html">← כל המסכים</a>
+      <a href="08-errors.html">← הקודם: מצבי שגיאה</a>
+      <span class="preview-label">מסך 9 מתוך 9: מצבי פקדים וטוקנים</span>
+      <a href="../logo/preview.html">תצוגת לוגו (SVG) →</a>
+    </div>
+    <div class="preview-bar-group">
+      <span class="preview-label">נושא:</span>
+      <button type="button" class="preview-btn" data-set-theme="light" aria-pressed="true">בהיר</button>
+      <button type="button" class="preview-btn" data-set-theme="dark" aria-pressed="false">כהה</button>
+      <button type="button" class="preview-btn" data-set-theme="hc" aria-pressed="false">ניגודיות גבוהה</button>
+      <span class="preview-label" style="margin-right:6px;">קנה מידה:</span>
+      <button type="button" class="preview-btn" data-set-scale="100" aria-pressed="true">100%</button>
+      <button type="button" class="preview-btn" data-set-scale="150" aria-pressed="false">150%</button>
+      <button type="button" class="preview-btn" data-set-scale="200" aria-pressed="false">200%</button>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="window-frame" role="application" aria-label="חלון מפרט פקדים של AndroDos">
+      <header class="title-bar">
+        <div class="title-bar-brand">
+          <img src="../logo/app-icon.svg" alt="" aria-hidden="true" class="title-logo" width="20" height="20">
+          <span class="ltr">AndroDos</span>
+        </div>
+        <div class="window-controls" aria-hidden="true">
+          <span class="win-ctrl">—</span><span class="win-ctrl">☐</span><span class="win-ctrl close">✕</span>
+        </div>
+      </header>
+
+      <main class="main-scroll" aria-label="מצבי פקדים ומערכת העיצוב">
+        <div class="stack-lg">
+          <div class="page-header" style="margin-bottom:0;">
+            <div>
+              <h1>מצבי פקדים ומערכת העיצוב</h1>
+              <p class="subtitle">כל הפקדים בחמישה מצבים (רגיל, ריחוף, לחוץ, פוקוס מקלדת, מושבת), כל חמשת מצבי התאימות והפעולה, הלוגו וטבלת הצבעים החיה.</p>
+            </div>
+            <a href="../logo/preview.html" class="btn btn-secondary">פתח תצוגת לוגו (SVG)</a>
+          </div>
+
+          <!-- Section 1: All 5 Statuses + Info Badge (Icon + Word) -->
+          <section class="card" aria-labelledby="badges-heading">
+            <h2 id="badges-heading" style="margin-bottom:6px;">1. תגי תאימות ומצב (סמל ייחודי + מילה — לעולם לא צבע בלבד)</h2>
+            <p class="caption" style="margin:0 0 14px;">עברו ל״ניגודיות גבוהה״ למעלה כדי לוודא שכל מצב נשאר מובחן בבירור לפי צורת הסמל והטקסט.</p>
+
+            <div class="row-gap" style="gap:12px;">
+              <span class="badge badge-works">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9"></circle><path d="M8.5 12.2l2.4 2.4 4.8-5.1"></path>
+                </svg>
+                <span>עובד</span>
+              </span>
+
+              <span class="badge badge-partial">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 3.5L21 19.5H3L12 3.5Z"></path><line x1="12" y1="10" x2="12" y2="14"></line><circle cx="12" cy="17" r="0.8" fill="currentColor" stroke="none"></circle>
+                </svg>
+                <span>עובד חלקית</span>
+              </span>
+
+              <span class="badge badge-broken">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="8,3 16,3 21,8 21,16 16,21 8,21 3,16 3,8"></polygon>
+                  <line x1="9.2" y1="9.2" x2="14.8" y2="14.8"></line><line x1="14.8" y1="9.2" x2="9.2" y2="14.8"></line>
+                </svg>
+                <span>לא עובד</span>
+              </span>
+
+              <span class="badge badge-untested">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" stroke-dasharray="3.5 3"></circle>
+                  <path d="M9.8 9.5a2.3 2.3 0 0 1 4.4.8c0 1.4-2.2 1.8-2.2 3.2"></path>
+                  <circle cx="12" cy="16.8" r="0.8" fill="currentColor" stroke="none"></circle>
+                </svg>
+                <span>לא נבדק עדיין</span>
+              </span>
+
+              <span class="badge badge-running">
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <polygon points="8,6 19,12 8,18"></polygon>
+                </svg>
+                <span>פועל כעת</span>
+              </span>
+
+              <span class="badge badge-info">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9"></circle><line x1="12" y1="10" x2="12" y2="16"></line><circle cx="12" cy="7.2" r="0.8" fill="currentColor" stroke="none"></circle>
+                </svg>
+                <span>מידע</span>
+              </span>
+            </div>
+          </section>
+
+          <!-- Section 2: Buttons & Chips in 5 States -->
+          <section class="card" aria-labelledby="buttons-table-heading">
+            <h2 id="buttons-table-heading" style="margin-bottom:12px;">2. כפתורים, שבבי סינון וניווט — 5 מצבים</h2>
+            <div style="overflow-x:auto;">
+              <table class="state-table">
+                <thead>
+                  <tr>
+                    <th scope="col">פקד</th>
+                    <th scope="col">רגיל (Normal)</th>
+                    <th scope="col">ריחוף (Hover)</th>
+                    <th scope="col">לחוץ (Pressed)</th>
+                    <th scope="col">פוקוס מקלדת (Focus)</th>
+                    <th scope="col">מושבת (Disabled)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>כפתור ראשי</strong></td>
+                    <td><button type="button" class="btn btn-primary btn-sm">פתח</button></td>
+                    <td><button type="button" class="btn btn-primary btn-sm is-hover">פתח</button></td>
+                    <td><button type="button" class="btn btn-primary btn-sm is-pressed">פתח</button></td>
+                    <td><button type="button" class="btn btn-primary btn-sm is-focus">פתח</button></td>
+                    <td><button type="button" class="btn btn-primary btn-sm" disabled>פתח</button></td>
+                  </tr>
+                  <tr>
+                    <td><strong>כפתור משני</strong></td>
+                    <td><button type="button" class="btn btn-secondary btn-sm">שמור לקובץ</button></td>
+                    <td><button type="button" class="btn btn-secondary btn-sm is-hover">שמור לקובץ</button></td>
+                    <td><button type="button" class="btn btn-secondary btn-sm is-pressed">שמור לקובץ</button></td>
+                    <td><button type="button" class="btn btn-secondary btn-sm is-focus">שמור לקובץ</button></td>
+                    <td><button type="button" class="btn btn-secondary btn-sm" disabled>שמור לקובץ</button></td>
+                  </tr>
+                  <tr>
+                    <td><strong>כפתור עדין (Subtle)</strong></td>
+                    <td><button type="button" class="btn btn-subtle btn-sm">ביטול</button></td>
+                    <td><button type="button" class="btn btn-subtle btn-sm is-hover">ביטול</button></td>
+                    <td><button type="button" class="btn btn-subtle btn-sm is-pressed">ביטול</button></td>
+                    <td><button type="button" class="btn btn-subtle btn-sm is-focus">ביטול</button></td>
+                    <td><button type="button" class="btn btn-subtle btn-sm" disabled>ביטול</button></td>
+                  </tr>
+                  <tr>
+                    <td><strong>פעולת מחיקה עדינה</strong></td>
+                    <td><button type="button" class="btn btn-danger-subtle btn-sm">הסר התקנה</button></td>
+                    <td><button type="button" class="btn btn-danger-subtle btn-sm is-hover">הסר התקנה</button></td>
+                    <td><button type="button" class="btn btn-danger-subtle btn-sm is-pressed">הסר התקנה</button></td>
+                    <td><button type="button" class="btn btn-danger-subtle btn-sm is-focus">הסר התקנה</button></td>
+                    <td><button type="button" class="btn btn-danger-subtle btn-sm" disabled>הסר התקנה</button></td>
+                  </tr>
+                  <tr>
+                    <td><strong>אישור מחיקה (Solid)</strong></td>
+                    <td><button type="button" class="btn btn-danger btn-sm">כן, הסר</button></td>
+                    <td><button type="button" class="btn btn-danger btn-sm is-hover">כן, הסר</button></td>
+                    <td><button type="button" class="btn btn-danger btn-sm is-pressed">כן, הסר</button></td>
+                    <td><button type="button" class="btn btn-danger btn-sm is-focus">כן, הסר</button></td>
+                    <td><button type="button" class="btn btn-danger btn-sm" disabled>כן, הסר</button></td>
+                  </tr>
+                  <tr>
+                    <td><strong>שבב סינון (Chip)</strong></td>
+                    <td><button type="button" class="chip" aria-pressed="false">לא נבדק עדיין</button></td>
+                    <td><button type="button" class="chip is-hover" aria-pressed="false">לא נבדק עדיין</button></td>
+                    <td><button type="button" class="chip" aria-pressed="true">הכל</button></td>
+                    <td><button type="button" class="chip is-focus" aria-pressed="true">הכל</button></td>
+                    <td><button type="button" class="chip" disabled>לא נבדק עדיין</button></td>
+                  </tr>
+                  <tr>
+                    <td><strong>פריט תפריט צד</strong></td>
+                    <td><button type="button" class="nav-item" style="width:130px;">הגדרות</button></td>
+                    <td><button type="button" class="nav-item is-hover" style="width:130px;">הגדרות</button></td>
+                    <td><button type="button" class="nav-item active" style="width:130px;">אפליקציות</button></td>
+                    <td><button type="button" class="nav-item active is-focus" style="width:130px;">אפליקציות</button></td>
+                    <td><button type="button" class="nav-item" disabled style="width:130px;color:var(--text-disabled);cursor:not-allowed;">הגדרות</button></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- Section 3: Form & Selection Controls in 5 States -->
+          <section class="card" aria-labelledby="inputs-table-heading">
+            <h2 id="inputs-table-heading" style="margin-bottom:12px;">3. שדות קלט ובחירה — 5 מצבים</h2>
+            <div style="overflow-x:auto;">
+              <table class="state-table">
+                <thead>
+                  <tr>
+                    <th scope="col">פקד</th>
+                    <th scope="col">רגיל</th>
+                    <th scope="col">ריחוף</th>
+                    <th scope="col">פעיל / מסומן</th>
+                    <th scope="col">פוקוס מקלדת</th>
+                    <th scope="col">מושבת / שגיאה</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>שדה טקסט</strong></td>
+                    <td><input type="text" class="input" value="חיפוש..." aria-label="שדה טקסט רגיל" style="width:135px;"></td>
+                    <td><input type="text" class="input is-hover" value="חיפוש..." aria-label="שדה טקסט בריחוף" style="width:135px;"></td>
+                    <td><input type="text" class="input is-pressed" value="נגן מוזיקה" aria-label="שדה טקסט פעיל" style="width:135px;"></td>
+                    <td><input type="text" class="input is-focus" value="נגן מוזיקה" aria-label="שדה טקסט בפוקוס" style="width:135px;"></td>
+                    <td><input type="text" class="input is-error" value="נתיב לא תקין" aria-label="שדה טקסט בשגיאה" style="width:135px;"></td>
+                  </tr>
+                  <tr>
+                    <td><strong>תיבת סימון</strong></td>
+                    <td><input type="checkbox" class="check-input" aria-label="תיבת סימון לא מסומנת"></td>
+                    <td><input type="checkbox" class="check-input is-hover" aria-label="תיבת סימון בריחוף"></td>
+                    <td><input type="checkbox" class="check-input" checked aria-label="תיבת סימון מסומנת"></td>
+                    <td><input type="checkbox" class="check-input is-focus" checked aria-label="תיבת סימון בפוקוס"></td>
+                    <td><input type="checkbox" class="check-input" disabled aria-label="תיבת סימון מושבתת"></td>
+                  </tr>
+                  <tr>
+                    <td><strong>כפתור רדיו</strong></td>
+                    <td><input type="radio" name="spec-r1" class="radio-input" aria-label="רדיו לא מסומן"></td>
+                    <td><input type="radio" name="spec-r2" class="radio-input is-hover" aria-label="רדיו בריחוף"></td>
+                    <td><input type="radio" name="spec-r3" class="radio-input" checked aria-label="רדיו מסומן"></td>
+                    <td><input type="radio" name="spec-r4" class="radio-input is-focus" checked aria-label="רדיו בפוקוס"></td>
+                    <td><input type="radio" name="spec-r5" class="radio-input" disabled aria-label="רדיו מושבת"></td>
+                  </tr>
+                  <tr>
+                    <td><strong>מתג (Toggle)</strong></td>
+                    <td><div class="toggle-wrap"><span class="toggle-state-text">כבוי</span><button type="button" class="toggle-btn" role="switch" aria-checked="false" aria-label="מתג כבוי"></button></div></td>
+                    <td><div class="toggle-wrap"><span class="toggle-state-text">כבוי</span><button type="button" class="toggle-btn is-hover" role="switch" aria-checked="false" aria-label="מתג בריחוף"></button></div></td>
+                    <td><div class="toggle-wrap"><span class="toggle-state-text">מופעל</span><button type="button" class="toggle-btn" role="switch" aria-checked="true" aria-label="מתג מופעל"></button></div></td>
+                    <td><div class="toggle-wrap"><span class="toggle-state-text">מופעל</span><button type="button" class="toggle-btn is-focus" role="switch" aria-checked="true" aria-label="מתג בפוקוס"></button></div></td>
+                    <td><div class="toggle-wrap"><span class="toggle-state-text" style="color:var(--text-disabled);">כבוי</span><button type="button" class="toggle-btn" role="switch" aria-checked="false" disabled aria-label="מתג מושבת"></button></div></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- Section 4: Live Theme Colour Tokens -->
+          <section class="card" aria-labelledby="tokens-heading">
+            <h2 id="tokens-heading" style="margin-bottom:12px;">4. דוגמית צבעים חיה (מתעדכנת לפי בהיר / כהה / ניגודיות גבוהה)</h2>
+            <div class="swatch-grid">
+              <div class="swatch">
+                <div class="swatch-chip" style="background:var(--accent-primary);"></div>
+                <div class="swatch-meta"><strong>AccentPrimary</strong><div class="caption mono">#2563EB / #5B96FF</div></div>
+              </div>
+              <div class="swatch">
+                <div class="swatch-chip" style="background:var(--brand-navy);"></div>
+                <div class="swatch-meta"><strong>BrandNavy (Logo)</strong><div class="caption mono">#141E30</div></div>
+              </div>
+              <div class="swatch">
+                <div class="swatch-chip" style="background:linear-gradient(90deg,#FFA02A,#FB7D1C,#DC401B);"></div>
+                <div class="swatch-meta"><strong>BrandOrange (Logo)</strong><div class="caption mono">#FFA02A → #DC401B</div></div>
+              </div>
+              <div class="swatch">
+                <div class="swatch-chip" style="background:var(--bg-canvas);"></div>
+                <div class="swatch-meta"><strong>BgCanvas</strong><div class="caption mono">#F6F8FC / #0E1523</div></div>
+              </div>
+              <div class="swatch">
+                <div class="swatch-chip" style="background:var(--bg-nav);"></div>
+                <div class="swatch-meta"><strong>BgNav (Sidebar)</strong><div class="caption mono">#EDF1F7 / #141E30</div></div>
+              </div>
+              <div class="swatch">
+                <div class="swatch-chip" style="background:var(--bg-dropzone);border-bottom:2px dashed var(--border-dropzone);"></div>
+                <div class="swatch-meta"><strong>DropZone</strong><div class="caption mono">#EEF4FD / #16243D</div></div>
+              </div>
+              <div class="swatch">
+                <div class="swatch-chip" style="background:var(--status-works-bg);border-bottom:3px solid var(--status-works-border);"></div>
+                <div class="swatch-meta"><strong>Status: עובד</strong><div class="caption mono">#E4F6EC / #155736</div></div>
+              </div>
+              <div class="swatch">
+                <div class="swatch-chip" style="background:var(--status-partial-bg);border-bottom:3px solid var(--status-partial-border);"></div>
+                <div class="swatch-meta"><strong>Status: עובד חלקית</strong><div class="caption mono">#FEF4DC / #754400</div></div>
+              </div>
+              <div class="swatch">
+                <div class="swatch-chip" style="background:var(--status-broken-bg);border-bottom:3px solid var(--status-broken-border);"></div>
+                <div class="swatch-meta"><strong>Status: לא עובד</strong><div class="caption mono">#FEECEC / #9E1C22</div></div>
+              </div>
+              <div class="swatch">
+                <div class="swatch-chip" style="background:var(--status-untested-bg);border-bottom:3px solid var(--status-untested-border);"></div>
+                <div class="swatch-meta"><strong>Status: לא נבדק עדיין</strong><div class="caption mono">#EEF2F7 / #364459</div></div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="preview.js"></script>
+</body>
+</html>

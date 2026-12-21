@@ -1,0 +1,106 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Dark theme colour tokens (docs/ui/DESIGN.md section 2.1 — "כהה") -->
+
+  <!-- Surfaces -->
+  <SolidColorBrush x:Key="BgCanvasBrush" Color="#0E1523" />
+  <SolidColorBrush x:Key="BgNavBrush" Color="#141E30" />
+  <SolidColorBrush x:Key="BgTitleBarBrush" Color="#121B2B" />
+  <SolidColorBrush x:Key="BgSurfaceBrush" Color="#19253B" />
+  <SolidColorBrush x:Key="BgElevatedBrush" Color="#202E47" />
+  <SolidColorBrush x:Key="BgInputBrush" Color="#22314C" />
+  <SolidColorBrush x:Key="BgSubtleBrush" Color="#22314C" />
+  <SolidColorBrush x:Key="BgHoverBrush" Color="#283958" />
+  <SolidColorBrush x:Key="BgPressedBrush" Color="#314569" />
+  <SolidColorBrush x:Key="BgDropZoneBrush" Color="#16243D" />
+  <SolidColorBrush x:Key="BorderDropZoneBrush" Color="#5B94FA" />
+  <SolidColorBrush x:Key="BgScrimBrush" Color="#AD04080F" />
+
+  <!-- Text & Ink -->
+  <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F2F6FC" />
+  <SolidColorBrush x:Key="TextSecondaryBrush" Color="#B8C7DF" />
+  <SolidColorBrush x:Key="TextMutedBrush" Color="#96AAC7" />
+  <SolidColorBrush x:Key="TextDisabledBrush" Color="#60728E" />
+  <SolidColorBrush x:Key="TextOnAccentBrush" Color="#091426" />
+  <SolidColorBrush x:Key="TextOnDangerBrush" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="TextOnHoverBrush" Color="#F2F6FC" />
+
+  <!-- Borders -->
+  <SolidColorBrush x:Key="BorderSubtleBrush" Color="#2B3C59" />
+  <SolidColorBrush x:Key="BorderControlBrush" Color="#6D82A3" />
+  <SolidColorBrush x:Key="BorderControlHoverBrush" Color="#96AAC7" />
+  <SolidColorBrush x:Key="BorderDisabledBrush" Color="#3A4C6B" />
+  <SolidColorBrush x:Key="SubtleButtonBorderBrush" Color="Transparent" />
+  <SolidColorBrush x:Key="LogoRingBrush" Color="#33486B" />
+  <Thickness x:Key="CardBorderThickness">1</Thickness>
+  <Thickness x:Key="ControlBorderThickness">1</Thickness>
+  <Thickness x:Key="LogoRingThickness">1</Thickness>
+
+  <!-- Interactive Luminous Blue Accent -->
+  <SolidColorBrush x:Key="AccentPrimaryBrush" Color="#5B96FF" />
+  <SolidColorBrush x:Key="AccentHoverBrush" Color="#79AAFF" />
+  <SolidColorBrush x:Key="AccentPressedBrush" Color="#4683F5" />
+  <SolidColorBrush x:Key="AccentSoftBgBrush" Color="#1B3157" />
+  <SolidColorBrush x:Key="AccentSoftFgBrush" Color="#A5C6FF" />
+
+  <!-- Keyboard Focus Ring (2px outer + 2px inner halo) -->
+  <SolidColorBrush x:Key="FocusRingBrush" Color="#8BB8FF" />
+  <SolidColorBrush x:Key="FocusHaloBrush" Color="#0E1523" />
+
+  <!-- Destructive / Danger -->
+  <SolidColorBrush x:Key="DangerPrimaryBrush" Color="#D4343D" />
+  <SolidColorBrush x:Key="DangerHoverBrush" Color="#BA262F" />
+  <SolidColorBrush x:Key="DangerPressedBrush" Color="#9B1C24" />
+  <SolidColorBrush x:Key="DangerSubtleBgBrush" Color="#3A171D" />
+  <SolidColorBrush x:Key="DangerSubtleFgBrush" Color="#FDA7AE" />
+
+  <!-- Semantic & Compatibility Statuses (Icon + Word Always) -->
+  <SolidColorBrush x:Key="StatusWorksBgBrush" Color="#122F23" />
+  <SolidColorBrush x:Key="StatusWorksBorderBrush" Color="#3FBF7F" />
+  <SolidColorBrush x:Key="StatusWorksFgBrush" Color="#84E8B6" />
+
+  <SolidColorBrush x:Key="StatusPartialBgBrush" Color="#33250B" />
+  <SolidColorBrush x:Key="StatusPartialBorderBrush" Color="#E2A634" />
+  <SolidColorBrush x:Key="StatusPartialFgBrush" Color="#FAD075" />
+
+  <SolidColorBrush x:Key="StatusBrokenBgBrush" Color="#3A171D" />
+  <SolidColorBrush x:Key="StatusBrokenBorderBrush" Color="#EA626D" />
+  <SolidColorBrush x:Key="StatusBrokenFgBrush" Color="#FDA7AE" />
+
+  <SolidColorBrush x:Key="StatusUntestedBgBrush" Color="#22314C" />
+  <SolidColorBrush x:Key="StatusUntestedBorderBrush" Color="#8398B8" />
+  <SolidColorBrush x:Key="StatusUntestedFgBrush" Color="#D2DFEE" />
+
+  <SolidColorBrush x:Key="StatusRunningBgBrush" Color="#1B3157" />
+  <SolidColorBrush x:Key="StatusRunningBorderBrush" Color="#5B96FF" />
+  <SolidColorBrush x:Key="StatusRunningFgBrush" Color="#A5C6FF" />
+
+  <SolidColorBrush x:Key="StatusInfoBgBrush" Color="#192D4D" />
+  <SolidColorBrush x:Key="StatusInfoBorderBrush" Color="#5B96FF" />
+  <SolidColorBrush x:Key="StatusInfoFgBrush" Color="#A5C6FF" />
+
+  <!-- Letter tile fallback palettes (dark theme) -->
+  <SolidColorBrush x:Key="Tile0BgBrush" Color="#192E52" />
+  <SolidColorBrush x:Key="Tile0FgBrush" Color="#93C5FD" />
+  <SolidColorBrush x:Key="Tile0BorderBrush" Color="#2B4C85" />
+
+  <SolidColorBrush x:Key="Tile1BgBrush" Color="#2A1E46" />
+  <SolidColorBrush x:Key="Tile1FgBrush" Color="#C4B5FD" />
+  <SolidColorBrush x:Key="Tile1BorderBrush" Color="#463274" />
+
+  <SolidColorBrush x:Key="Tile2BgBrush" Color="#382311" />
+  <SolidColorBrush x:Key="Tile2FgBrush" Color="#FDBA74" />
+  <SolidColorBrush x:Key="Tile2BorderBrush" Color="#633D1B" />
+
+  <SolidColorBrush x:Key="Tile3BgBrush" Color="#123331" />
+  <SolidColorBrush x:Key="Tile3FgBrush" Color="#5EEAD4" />
+  <SolidColorBrush x:Key="Tile3BorderBrush" Color="#1F5753" />
+
+  <SolidColorBrush x:Key="Tile4BgBrush" Color="#212554" />
+  <SolidColorBrush x:Key="Tile4FgBrush" Color="#A5B4FC" />
+  <SolidColorBrush x:Key="Tile4BorderBrush" Color="#363C85" />
+
+  <SolidColorBrush x:Key="Tile5BgBrush" Color="#3B192E" />
+  <SolidColorBrush x:Key="Tile5FgBrush" Color="#F9A8D4" />
+  <SolidColorBrush x:Key="Tile5BorderBrush" Color="#6B2B52" />
+</ResourceDictionary>

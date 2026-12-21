@@ -1,0 +1,358 @@
+<Window x:Class="AndroDos.Desktop.Dialogs.ReportProblemDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:AndroDos.Desktop.Controls"
+        Title="AndroDos — דיווח תקלה"
+        Width="710"
+        Height="740"
+        MinWidth="520"
+        MinHeight="500"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="CanResizeWithGrip"
+        FlowDirection="RightToLeft"
+        xml:lang="he-IL"
+        Background="{DynamicResource BgElevatedBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        FontFamily="{StaticResource UiFontFamily}"
+        KeyDown="Window_KeyDown">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <!-- Dialog Header -->
+    <Border Grid.Row="0"
+            Background="{DynamicResource BgElevatedBrush}"
+            BorderBrush="{DynamicResource BorderSubtleBrush}"
+            BorderThickness="0,0,0,1"
+            Padding="22,16">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <StackPanel Margin="0,0,12,0">
+          <TextBlock x:Name="DialogTitleText"
+                     Text="דיווח תקלה"
+                     Style="{StaticResource TitleSectionTextStyle}" />
+          <TextBlock Text="שליחת הדוח היא בחירה מלאה שלך. לפני היצירה מוצג בדיוק מה ייכלל, וניתן להסיר סימון מכל פריט או לשמור לקובץ מקומי."
+                     Style="{StaticResource CaptionTextStyle}"
+                     Margin="0,3,0,0" />
+        </StackPanel>
+        <Button Grid.Column="1"
+                Style="{StaticResource CardActionButtonStyle}"
+                Width="36"
+                Height="36"
+                Padding="0"
+                VerticalAlignment="Top"
+                IsCancel="True"
+                Click="Close_Click"
+                ToolTip="סגור (Esc)"
+                AutomationProperties.Name="סגור חלון דיווח תקלה">
+          <Viewbox Width="14" Height="14" FlowDirection="LeftToRight">
+            <Path Data="{StaticResource IconClose}"
+                  Width="24"
+                  Height="24"
+                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                  StrokeThickness="2.2"
+                  StrokeStartLineCap="Round" />
+          </Viewbox>
+        </Button>
+      </Grid>
+    </Border>
+
+    <!-- Scrollable Dialog Body -->
+    <ScrollViewer Grid.Row="1"
+                  VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="22,18">
+        <!-- Empty state when user opens Report from sidebar with zero installed apps -->
+        <Border x:Name="NoAppsPanel"
+                Visibility="Collapsed"
+                Style="{StaticResource CardBorderStyle}"
+                Margin="0,0,0,14">
+          <StackPanel>
+            <TextBlock Text="אין עדיין אפליקציות מותקנות לדיווח" Style="{StaticResource TitleCardTextStyle}" />
+            <TextBlock Text="דוח תקלה נוצר עבור אפליקציה מותקנת וכולל את יומני ההרצה המנוקים שלה. אם ברצונכם לדווח על בעיה כללית במערכת, אפשר לייצא דוח אבחון מקומי (.json)."
+                       Style="{StaticResource SubtitleTextStyle}"
+                       Margin="0,6,0,14" />
+            <Button Content="שמור דוח אבחון מערכת (.json)"
+                    Style="{StaticResource SecondarySmallButtonStyle}"
+                    HorizontalAlignment="Left"
+                    Click="ExportSystemDiagnostics_Click"
+                    AutomationProperties.Name="שמור דוח אבחון מערכת לקובץ JSON" />
+          </StackPanel>
+        </Border>
+
+        <!-- Main Report Form (when at least one app exists) -->
+        <StackPanel x:Name="ReportFormPanel">
+          <!-- App Selector (visible when selecting among installed apps) -->
+          <StackPanel x:Name="AppSelectorPanel" Margin="0,0,0,14">
+            <TextBlock Text="אפליקציה לדיווח" Style="{StaticResource BodyStrongTextStyle}" Margin="0,0,0,6" />
+            <ComboBox x:Name="AppSelectorCombo"
+                      DisplayMemberPath="DisplayName"
+                      SelectionChanged="AppSelectorCombo_SelectionChanged"
+                      AutomationProperties.Name="בחר אפליקציה לדיווח תקלה" />
+          </StackPanel>
+
+          <!-- Result Banner (shown after saving ZIP locally; never uploads) -->
+          <Border x:Name="SavedResultBanner"
+                  Visibility="Collapsed"
+                  Background="{DynamicResource StatusWorksBgBrush}"
+                  BorderBrush="{DynamicResource StatusWorksBorderBrush}"
+                  BorderThickness="{DynamicResource CardBorderThickness}"
+                  CornerRadius="12"
+                  Padding="14,12"
+                  Margin="0,0,0,14"
+                  AutomationProperties.LiveSetting="Polite">
+            <StackPanel>
+              <TextBlock x:Name="SavedResultText"
+                         Foreground="{DynamicResource StatusWorksFgBrush}"
+                         FontWeight="SemiBold"
+                         FontSize="13.5" />
+              <WrapPanel Orientation="Horizontal" Margin="0,10,0,0">
+                <Button Content="הצג קובץ בסייר הקבצים"
+                        Style="{StaticResource SecondarySmallButtonStyle}"
+                        Click="RevealSavedFile_Click"
+                        AutomationProperties.Name="הצג את קובץ דוח התקלה בסייר הקבצים" />
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- Optional User Description -->
+          <StackPanel Margin="0,0,0,16">
+            <TextBlock Text="תיאור קצר של התקלה (לא חובה)" Style="{StaticResource BodyStrongTextStyle}" Margin="0,0,0,6" />
+            <TextBox x:Name="NoteBox"
+                     Style="{StaticResource AppTextBoxStyle}"
+                     AcceptsReturn="True"
+                     TextWrapping="Wrap"
+                     MinHeight="74"
+                     MaxHeight="140"
+                     VerticalContentAlignment="Top"
+                     VerticalScrollBarVisibility="Auto"
+                     MaxLength="4000"
+                     controls:TextBoxHelper.Placeholder="לדוגמה: האפליקציה נסגרה כשלחצתי על שמירה..."
+                     TextChanged="NoteBox_TextChanged"
+                     AutomationProperties.Name="תיאור קצר של התקלה" />
+            <TextBlock Text="אין להזין סיסמאות, מספרי זיהוי או פרטים אישיים."
+                       Style="{StaticResource CaptionTextStyle}"
+                       Margin="0,5,0,0" />
+          </StackPanel>
+
+          <!-- Per-Item Checkboxes: Exactly What Will Be Included -->
+          <TextBlock Text="בדיוק מה ייכלל בדוח (אפשר להסיר סימון מכל פריט):"
+                     Style="{StaticResource BodyStrongTextStyle}"
+                     Margin="0,0,0,8" />
+
+          <!-- Item 1: App Details -->
+          <Border Background="{DynamicResource BgSurfaceBrush}"
+                  BorderBrush="{DynamicResource BorderSubtleBrush}"
+                  BorderThickness="{DynamicResource ControlBorderThickness}"
+                  CornerRadius="10"
+                  Padding="12,10"
+                  Margin="0,0,0,8">
+            <CheckBox x:Name="IncludeAppCheck"
+                      Style="{StaticResource AppCheckBoxStyle}"
+                      IsChecked="True"
+                      Checked="SectionCheck_Changed"
+                      Unchecked="SectionCheck_Changed"
+                      AutomationProperties.Name="כלול פרטי האפליקציה בדוח">
+              <StackPanel>
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Text="פרטי האפליקציה" FontWeight="SemiBold" />
+                  <TextBlock x:Name="AppSizeText" Grid.Column="1" Style="{StaticResource CaptionTextStyle}" FlowDirection="LeftToRight" Margin="10,0,0,0" />
+                </Grid>
+                <TextBlock x:Name="AppDetailsSummaryText" Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
+              </StackPanel>
+            </CheckBox>
+          </Border>
+
+          <!-- Item 2: Windows & Engine Environment -->
+          <Border Background="{DynamicResource BgSurfaceBrush}"
+                  BorderBrush="{DynamicResource BorderSubtleBrush}"
+                  BorderThickness="{DynamicResource ControlBorderThickness}"
+                  CornerRadius="10"
+                  Padding="12,10"
+                  Margin="0,0,0,8">
+            <CheckBox x:Name="IncludeEnvCheck"
+                      Style="{StaticResource AppCheckBoxStyle}"
+                      IsChecked="True"
+                      Checked="SectionCheck_Changed"
+                      Unchecked="SectionCheck_Changed"
+                      AutomationProperties.Name="כלול גרסת Windows ומנוע AndroDos בדוח">
+              <StackPanel>
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Text="גרסת Windows ומנוע AndroDos" FontWeight="SemiBold" />
+                  <TextBlock x:Name="EnvSizeText" Grid.Column="1" Style="{StaticResource CaptionTextStyle}" FlowDirection="LeftToRight" Margin="10,0,0,0" />
+                </Grid>
+                <TextBlock x:Name="EnvDetailsSummaryText" Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
+              </StackPanel>
+            </CheckBox>
+          </Border>
+
+          <!-- Item 3: Cleaned Logs -->
+          <Border Background="{DynamicResource BgSurfaceBrush}"
+                  BorderBrush="{DynamicResource BorderSubtleBrush}"
+                  BorderThickness="{DynamicResource ControlBorderThickness}"
+                  CornerRadius="10"
+                  Padding="12,10"
+                  Margin="0,0,0,8">
+            <CheckBox x:Name="IncludeLogsCheck"
+                      Style="{StaticResource AppCheckBoxStyle}"
+                      IsChecked="True"
+                      Checked="SectionCheck_Changed"
+                      Unchecked="SectionCheck_Changed"
+                      AutomationProperties.Name="כלול יומני הרצה מנוקים בדוח">
+              <StackPanel>
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock x:Name="LogsTitleText" Text="יומן מנוקה מההרצות האחרונות" FontWeight="SemiBold" />
+                  <TextBlock x:Name="LogsSizeText" Grid.Column="1" Style="{StaticResource CaptionTextStyle}" FlowDirection="LeftToRight" Margin="10,0,0,0" />
+                </Grid>
+                <TextBlock Text="שורות יומן של המנוע והאפליקציה לאחר החלפת שם משתמש, שם מחשב ונתיבים אישיים בסימונים."
+                           Style="{StaticResource CaptionTextStyle}"
+                           Margin="0,2,0,0" />
+              </StackPanel>
+            </CheckBox>
+          </Border>
+
+          <TextBlock Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,14">
+            <Run Text="לא נכללים לעולם: " FontWeight="Bold" />
+            <Run Text="קובץ ה־APK, נתוני האפליקציה, התמונות, הקבצים השמורים ומסד הנתונים שלך." />
+          </TextBlock>
+
+          <!-- Privacy & Redaction Assurance Banner + Privacy Policy Link -->
+          <Border Background="{DynamicResource StatusWorksBgBrush}"
+                  BorderBrush="{DynamicResource StatusWorksBorderBrush}"
+                  BorderThickness="{DynamicResource CardBorderThickness}"
+                  CornerRadius="12"
+                  Padding="14,12"
+                  Margin="0,0,0,14">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <Viewbox Width="18" Height="18" Margin="0,2,10,0" VerticalAlignment="Top" FlowDirection="LeftToRight">
+                <Path Data="{StaticResource IconShieldCheck}"
+                      Width="24"
+                      Height="24"
+                      Stroke="{DynamicResource StatusWorksFgBrush}"
+                      StrokeThickness="2"
+                      StrokeStartLineCap="Round"
+                      StrokeEndLineCap="Round"
+                      StrokeLineJoin="Round" />
+              </Viewbox>
+              <StackPanel Grid.Column="1">
+                <TextBlock Foreground="{DynamicResource StatusWorksFgBrush}" FontSize="13.5">
+                  <Run Text="ניקוי פרטים מזהים ופרטיות: " FontWeight="Bold" />
+                  <Run Text="שם המשתמש, שם המחשב ונתיבים אישיים כבר מוחלפים אוטומטית ב־" />
+                  <Run Text="&lt;user&gt;, &lt;machine&gt;, &lt;UserProfile&gt;, &lt;AndroDos&gt;" FontFamily="{StaticResource MonoFontFamily}" />
+                  <Run Text=". היומנים עשויים לכלול טקסט שהאפליקציה עצמה הדפיסה — מומלץ לעבור על התצוגה המקדימה לפני שליחה. מסירת הדוח היא בהתנדבות מלאה." />
+                </TextBlock>
+                <Button Content="קראו את מדיניות הפרטיות"
+                        Style="{StaticResource LinkButtonStyle}"
+                        HorizontalAlignment="Left"
+                        Margin="0,6,0,0"
+                        Click="OpenPrivacyPolicy_Click"
+                        AutomationProperties.Name="קראו את מדיניות הפרטיות" />
+              </StackPanel>
+            </Grid>
+          </Border>
+
+          <!-- Live Cleaned-Log & Payload Preview (from Core's real ProblemReport) -->
+          <Expander IsExpanded="True" Margin="0,0,0,4">
+            <Expander.Header>
+              <StackPanel>
+                <TextBlock Text="תצוגה מקדימה של היומן המנוקה והנתונים בדוח" FontWeight="SemiBold" FontSize="13.5" />
+                <TextBlock Text="נוצר ישירות ממנוע הדוחות של AndroDos ומתעדכן לפי התיבות שסימנת" Style="{StaticResource CaptionTextStyle}" FontSize="12" />
+              </StackPanel>
+            </Expander.Header>
+            <TextBox x:Name="PreviewTextBox"
+                     IsReadOnly="True"
+                     TextWrapping="Wrap"
+                     AcceptsReturn="True"
+                     FontFamily="{StaticResource MonoFontFamily}"
+                     FontSize="12"
+                     FlowDirection="LeftToRight"
+                     Background="{DynamicResource BgSubtleBrush}"
+                     BorderBrush="{DynamicResource BorderSubtleBrush}"
+                     VerticalContentAlignment="Top"
+                     VerticalScrollBarVisibility="Auto"
+                     HorizontalScrollBarVisibility="Auto"
+                     Height="175"
+                     Padding="12,10"
+                     AutomationProperties.Name="תצוגה מקדימה של היומן המנוקה ותוכן הדוח" />
+          </Expander>
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- Dialog Footer -->
+    <Border Grid.Row="2"
+            Background="{DynamicResource BgNavBrush}"
+            BorderBrush="{DynamicResource BorderSubtleBrush}"
+            BorderThickness="0,1,0,0"
+            Padding="22,14">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <WrapPanel x:Name="FooterPrimaryButtons" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button x:Name="SendReportButton"
+                  Content="שלח דוח תקלה"
+                  Style="{StaticResource PrimaryButtonStyle}"
+                  Margin="0,0,8,4"
+                  Click="SendReport_Click"
+                  ToolTip="בגרסה זו השליחה האוטומטית עדיין לא מחוברת — הפעולה שומרת את הקובץ מקומית בלבד"
+                  AutomationProperties.Name="שלח דוח תקלה — שומר לקובץ מקומי כי השליחה עדיין לא מחוברת" />
+          <Button x:Name="SaveZipButton"
+                  Style="{StaticResource SecondaryButtonStyle}"
+                  Margin="0,0,0,4"
+                  Click="SaveZip_Click"
+                  AutomationProperties.Name="שמור לקובץ ZIP במקום לשלוח">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <Viewbox Width="15" Height="15" Margin="0,0,7,0" FlowDirection="LeftToRight">
+                <Path Data="{StaticResource IconSave}"
+                      Width="24"
+                      Height="24"
+                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                      StrokeThickness="1.9"
+                      StrokeStartLineCap="Round"
+                      StrokeEndLineCap="Round"
+                      StrokeLineJoin="Round" />
+              </Viewbox>
+              <TextBlock Text="שמור לקובץ (.zip) במקום לשלוח"
+                         Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+            </StackPanel>
+          </Button>
+        </WrapPanel>
+
+        <Button Grid.Column="1"
+                x:Name="CloseButton"
+                Content="ביטול"
+                Style="{StaticResource SubtleButtonStyle}"
+                IsCancel="True"
+                VerticalAlignment="Center"
+                Margin="12,0,0,4"
+                Click="Close_Click"
+                AutomationProperties.Name="ביטול וסגירת חלון דיווח התקלה" />
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

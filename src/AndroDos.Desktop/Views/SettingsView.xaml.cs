@@ -1,0 +1,203 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using Microsoft.Win32;
+using AndroDos.Core;
+using AndroDos.Desktop.Controls;
+using AndroDos.Desktop.Models;
+using AndroDos.Desktop.Services;
+
+namespace AndroDos.Desktop.Views;
+
+public partial class SettingsView : UserControl
+{
+    private bool syncing;
+    private string currentEngineFolder = string.Empty;
+    private string currentDataRoot = string.Empty;
+    private string currentLogsPath = string.Empty;
+
+    public SettingsView()
+    {
+        InitializeComponent();
+    }
+
+    public event Action<string>? EngineFolderSelected;
+    public event Action<ThemeMode>? ThemeChanged;
+    public event Action<GraphicsPreference>? GraphicsChanged;
+    public event Action<bool>? AutoUpdatesChanged;
+    public event Action<string>? LanguageChanged;
+    public event Action<bool, bool, bool, bool>? DefaultPermissionsChanged;
+    public event Action? ExportDiagnosticsRequested;
+    public event Action? AccessibilityRequested;
+    public event Action? PrivacyRequested;
+    public event Action? TermsRequested;
+    public event Action<string>? StatusMessage;
+
+    public void BindState(
+        LibraryService library,
+        DesktopPreferences prefs,
+        bool isHighContrast)
+    {
+        syncing = true;
+        try
+        {
+            currentEngineFolder = library.Settings.EngineBundle;
+            currentDataRoot = library.Paths.DataRoot;
+            currentLogsPath = library.Paths.Logs;
+
+            var configured = library.EngineConfigured();
+            EnginePathBox.Text = currentEngineFolder;
+            OpenEngineFolderButton.IsEnabled = !string.IsNullOrWhiteSpace(currentEngineFolder) && Directory.Exists(currentEngineFolder);
+
+            if (configured)
+            {
+                EngineStatusPill.Kind = StatusPillKind.Works;
+                EngineStatusPill.CustomText = "מוגדר";
+                ClearEngineError();
+            }
+            else if (string.IsNullOrWhiteSpace(currentEngineFolder))
+            {
+                EngineStatusPill.Kind = StatusPillKind.NotTested;
+                EngineStatusPill.CustomText = "לא הוגדר";
+                ClearEngineError();
+            }
+            else
+            {
+                EngineStatusPill.Kind = StatusPillKind.Broken;
+                EngineStatusPill.CustomText = "חבילה לא שלמה";
+                ShowEngineError("התיקייה שנבחרה אינה חבילת מנוע שלמה. ודאו שהיא כוללת AndroDos.Engine.exe, runtime\\, framework.jar ו־framework.jar.sha256.");
+            }
+
+            GpuAutoRadio.IsChecked = prefs.Graphics == GraphicsPreference.GpuAuto;
+            SoftwareCpuRadio.IsChecked = prefs.Graphics == GraphicsPreference.SoftwareCpu;
+
+            ThemeSystemRadio.IsChecked = prefs.Theme == ThemeMode.System;
+            ThemeLightRadio.IsChecked = prefs.Theme == ThemeMode.Light;
+            ThemeDarkRadio.IsChecked = prefs.Theme == ThemeMode.Dark;
+            HighContrastActiveBanner.Visibility = isHighContrast ? Visibility.Visible : Visibility.Collapsed;
+
+            StoragePathBox.Text = currentDataRoot;
+            var appCount = library.Apps.Count;
+            var dataBytes = FormatHelper.GetDirectorySizeBytes(currentDataRoot);
+            var freeSpace = FormatHelper.GetDriveFreeSpaceSummary(currentDataRoot);
+            StorageUsageText.Text = string.IsNullOrEmpty(freeSpace)
+                ? $"{FormatHelper.FormatBytes(dataBytes)} בשימוש על ידי {appCount} אפליקציות"
+                : $"{FormatHelper.FormatBytes(dataBytes)} בשימוש על ידי {appCount} אפליקציות • {freeSpace}";
+
+            DefaultStorageSwitch.IsChecked = prefs.DefaultStoragePermission;
+            DefaultNetworkSwitch.IsChecked = prefs.DefaultNetworkPermission;
+            DefaultCameraSwitch.IsChecked = prefs.DefaultCameraPermission;
+            DefaultMicrophoneSwitch.IsChecked = prefs.DefaultMicrophonePermission;
+
+            LanguageCombo.SelectedIndex = prefs.Language switch
+            {
+                "en" => 1,
+                "fr" => 2,
+                _ => 0
+            };
+
+            AutoUpdatesSwitch.IsChecked = prefs.AutoUpdatesEnabled;
+        }
+        finally
+        {
+            syncing = false;
+        }
+    }
+
+    public void ShowEngineError(string message)
+    {
+        TextBoxHelper.SetIsError(EnginePathBox, true);
+        EngineErrorText.Text = message;
+        EngineErrorPanel.Visibility = Visibility.Visible;
+    }
+
+    public void ClearEngineError()
+    {
+        TextBoxHelper.SetIsError(EnginePathBox, false);
+        EngineErrorText.Text = string.Empty;
+        EngineErrorPanel.Visibility = Visibility.Collapsed;
+    }
+
+    private void ChooseEngine_Click(object sender, RoutedEventArgs e)
+    {
+        var picker = new OpenFolderDialog
+        {
+            Title = "בחר את תיקיית חבילת מנוע AndroDos"
+        };
+        if (picker.ShowDialog(Window.GetWindow(this)) == true)
+        {
+            EngineFolderSelected?.Invoke(picker.FolderName);
+        }
+    }
+
+    private void OpenEngineFolder_Click(object sender, RoutedEventArgs e) => OpenFolder(currentEngineFolder);
+    private void OpenStorageFolder_Click(object sender, RoutedEventArgs e) => OpenFolder(currentDataRoot);
+    private void OpenLogsFolder_Click(object sender, RoutedEventArgs e) => OpenFolder(currentLogsPath);
+
+    private void OpenFolder(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return;
+        try
+        {
+            Directory.CreateDirectory(path);
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch (Exception error)
+        {
+            StatusMessage?.Invoke("לא ניתן לפתוח את התיקייה: " + error.Message);
+        }
+    }
+
+    private void GraphicsRadio_Checked(object sender, RoutedEventArgs e)
+    {
+        if (syncing) return;
+        var mode = sender == SoftwareCpuRadio ? GraphicsPreference.SoftwareCpu : GraphicsPreference.GpuAuto;
+        GraphicsChanged?.Invoke(mode);
+    }
+
+    private void ThemeRadio_Checked(object sender, RoutedEventArgs e)
+    {
+        if (syncing) return;
+        var mode = sender == ThemeSystemRadio ? ThemeMode.System
+            : sender == ThemeDarkRadio ? ThemeMode.Dark
+            : ThemeMode.Light;
+        ThemeChanged?.Invoke(mode);
+    }
+
+    private void DefaultPermissionSwitch_Changed(object sender, RoutedEventArgs e)
+    {
+        if (syncing) return;
+        DefaultPermissionsChanged?.Invoke(
+            DefaultStorageSwitch.IsChecked == true,
+            DefaultNetworkSwitch.IsChecked == true,
+            DefaultCameraSwitch.IsChecked == true,
+            DefaultMicrophoneSwitch.IsChecked == true);
+    }
+
+    private void LanguageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (syncing) return;
+        if (LanguageCombo.SelectedItem is ComboBoxItem item && item.Tag is string lang)
+        {
+            LanguageChanged?.Invoke(lang);
+        }
+    }
+
+    private void AutoUpdatesSwitch_Changed(object sender, RoutedEventArgs e)
+    {
+        if (syncing) return;
+        AutoUpdatesChanged?.Invoke(AutoUpdatesSwitch.IsChecked == true);
+    }
+
+    private void CheckUpdates_Click(object sender, RoutedEventArgs e)
+    {
+        UpdatesCaptionText.Text = "גרסה נוכחית: 0.1.0 (בטא) • בדיקת עדכונים מקוונת עדיין לא מחוברת — לא נשלחה בקשה לרשת.";
+        StatusMessage?.Invoke("בדיקת עדכונים מקוונת עדיין לא מחוברת בגרסת הבטא.");
+    }
+
+    private void ExportDiagnostics_Click(object sender, RoutedEventArgs e) => ExportDiagnosticsRequested?.Invoke();
+    private void OpenAccessibility_Click(object sender, RoutedEventArgs e) => AccessibilityRequested?.Invoke();
+    private void OpenPrivacy_Click(object sender, RoutedEventArgs e) => PrivacyRequested?.Invoke();
+    private void OpenTerms_Click(object sender, RoutedEventArgs e) => TermsRequested?.Invoke();
+}
