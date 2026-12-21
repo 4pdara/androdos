@@ -29,6 +29,10 @@ public partial class MainWindow : Window
 
         var paths = new AppPaths(root);
         library = new LibraryService(paths);
+        // The engine installer's program folder is found without asking (docs/INSTALLER.md);
+        // a folder the user chose in Settings is kept.
+        if (!library.EngineConfigured() && EngineBundle.FindInstalled() is { } installed)
+            library.SaveSettings(library.Settings with { EngineBundle = installed.Root });
         prefsStore = new DesktopPreferencesStore(paths);
         prefs = prefsStore.Load();
 

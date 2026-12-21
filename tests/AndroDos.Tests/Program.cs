@@ -130,6 +130,24 @@ Test("incomplete engine bundles are refused", async () =>
     var good = EngineBundle.Open(Bundle(temporary));
     Assert(good.FrameworkSha256 == new string('c', 64) && good.Runtime == Path.Combine(good.Root, "runtime"));
 });
+Test("the engine installer's folder opens as a bundle", async () =>
+{
+    var root = Path.Combine(temporary, "installed-engine");
+    Directory.CreateDirectory(Path.Combine(root, "engine"));
+    Directory.CreateDirectory(Path.Combine(root, "runtime"));
+    Directory.CreateDirectory(Path.Combine(root, "framework"));
+    File.WriteAllText(Path.Combine(root, "engine", "AndroDos.Engine.exe"), "engine");
+    File.WriteAllText(Path.Combine(root, "framework", "framework-1.jar"), "jar");
+    var digest = new string('d', 64);
+    File.WriteAllText(Path.Combine(root, "install-manifest.json"),
+        "{\"files\":[{\"file\":\"framework/framework-1.jar\",\"sha256\":\"" + digest + "\"}]}");
+    var found = EngineBundle.FindInstalled(root);
+    Assert(found is not null && found.FrameworkSha256 == digest && found.Engine == Path.Combine(root, "engine", "AndroDos.Engine.exe")
+        && found.Framework == Path.Combine(root, "framework", "framework-1.jar"), "installed layout not opened");
+    File.WriteAllText(Path.Combine(root, "install-manifest.json"), "{\"files\":[]}");
+    await Reject(() => { EngineBundle.Open(root); return Task.CompletedTask; });
+    Assert(EngineBundle.FindInstalled(root) is null && EngineBundle.FindInstalled(Path.Combine(temporary, "none")) is null);
+});
 Test("apps of a removed engine are not launched", async () =>
 {
     var paths = new AppPaths(Path.Combine(temporary, "removed-engine"));
