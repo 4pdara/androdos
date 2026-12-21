@@ -10,6 +10,10 @@
 //                   mark. Returns {"result": "opened" | "commented"}.
 // GET  /v1/compat   the compatibility list (R2 compat/compat.json).
 // PUT  /v1/compat   replaces it; needs "Authorization: Bearer ADMIN_TOKEN".
+// GET  /v1/update   the signed update manifest (R2 updates/manifest.json).
+// GET  /v1/update/file/NAME   the Setup the manifest names (R2 updates/files/).
+// PUT  /v1/update   replaces the manifest; needs ADMIN_TOKEN and a signature
+//                   by one of UPDATE_PUBLIC_KEYS (the manager checks it too).
 //
 // Nothing else is kept: no IP address, no cookies. The rate limit is keyed by a
 // hash of the client address that is not stored.
@@ -171,6 +175,41 @@ async function handleWorks(request, env) {
   return json(201, { result: "opened" });
 }
 
+// ---- updates ---------------------------------------------------------------
+// The manifest is {"schema":"androdos-update/1","payload":BASE64,"signature":BASE64}:
+// an Ed25519 signature over the payload's exact bytes, made with the owner's
+// key, which is not here (scripts/owner/publish-update.py). The manager
+// accepts nothing without it, so this relay cannot offer another file.
+
+export const UPDATE_KEY = "updates/manifest.json";
+export const UPDATE_FILES = "updates/files/";
+const MAX_UPDATE_BYTES = 64 * 1024;
+const SETUP_NAME = /^AndroDos-Setup-[0-9A-Za-z.-]{1,40}-x64\.exe$/;
+
+const fromBase64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+
+export async function validateUpdate(text, publicKeys) {
+  try {
+    const envelope = JSON.parse(text);
+    if (envelope.schema !== "androdos-update/1") return { error: "schema must be androdos-update/1" };
+    const payload = fromBase64(envelope.payload), signature = fromBase64(envelope.signature);
+    let signed = false;
+    for (const encoded of String(publicKeys || "").split(",").filter(Boolean)) {
+      const key = await crypto.subtle.importKey("raw", fromBase64(encoded), { name: "Ed25519" }, false, ["verify"]);
+      if (await crypto.subtle.verify({ name: "Ed25519" }, key, signature, payload)) { signed = true; break; }
+    }
+    if (!signed) return { error: "not signed by a known key" };
+    const offer = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(payload));
+    if (offer.product !== "AndroDos" || !SETUP_NAME.test(offer.file?.name || "")
+        || offer.file.name !== `AndroDos-Setup-${offer.version}-x64.exe`
+        || !Number.isSafeInteger(offer.file.bytes) || offer.file.bytes <= 0
+        || !/^[0-9a-f]{64}$/.test(offer.file.sha256 || "")) return { error: "unexpected values in the payload" };
+    return { offer };
+  } catch {
+    return { error: "not a valid update manifest" };
+  }
+}
+
 // ---- compatibility list ----------------------------------------------------
 
 export const COMPAT_KEY = "compat/compat.json";
@@ -271,6 +310,38 @@ export default {
         return json(200, { stored: true, entries: checked.list.entries.length });
       }
       return json(405, { error: "method not allowed" });
+    }
+    if (url.pathname === "/v1/update") {
+      if (request.method === "GET") {
+        const object = await env.REPORTS.get(UPDATE_KEY);
+        if (!object) return json(404, { error: "no update published" });
+        return new Response(object.body, {
+          headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=300" },
+        });
+      }
+      if (request.method === "PUT") {
+        if (!authorized(request, env)) return json(401, { error: "unauthorized" });
+        const text = await request.text();
+        if (new TextEncoder().encode(text).length > MAX_UPDATE_BYTES) return json(413, { error: "manifest too large" });
+        const checked = await validateUpdate(text, env.UPDATE_PUBLIC_KEYS);
+        if (checked.error) return json(400, { error: checked.error });
+        // The file first: a manifest never names one that is not here.
+        const file = await env.REPORTS.head(UPDATE_FILES + checked.offer.file.name);
+        if (!file || file.size !== checked.offer.file.bytes) return json(409, { error: "the Setup file is not stored, or has another size" });
+        await env.REPORTS.put(UPDATE_KEY, text, { httpMetadata: { contentType: "application/json" } });
+        return json(200, { stored: true, version: checked.offer.version });
+      }
+      return json(405, { error: "method not allowed" });
+    }
+    if (request.method === "GET" && url.pathname.startsWith("/v1/update/file/")) {
+      const name = url.pathname.slice("/v1/update/file/".length);
+      if (!SETUP_NAME.test(name)) return json(404, { error: "not found" });
+      const object = await env.REPORTS.get(UPDATE_FILES + name);
+      if (!object) return json(404, { error: "not found" });
+      return new Response(object.body, {
+        headers: { "content-type": "application/octet-stream", "content-length": String(object.size),
+                   "cache-control": "public, max-age=86400", "content-disposition": `attachment; filename="${name}"` },
+      });
     }
     if (request.method === "POST" && url.pathname === "/v1/report") {
       if (await limited(request, env, "report")) return json(429, { error: "too many reports, try again in a minute" });

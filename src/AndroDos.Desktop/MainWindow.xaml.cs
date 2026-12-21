@@ -47,9 +47,7 @@ public partial class MainWindow : Window
         App.Theme.Initialize(prefs.Theme);
         App.Theme.ThemeChanged += OnThemeChanged;
 
-        var version = Assembly.GetExecutingAssembly().GetName().Version;
-        var versionLabel = version is not null ? $"{version.Major}.{version.Minor}.{version.Build}" : "0.2.0";
-        VersionText.Text = $"גרסה {versionLabel} • Windows x64";
+        VersionText.Text = $"גרסה {Product.DisplayVersion} • Windows x64";
 
         library.Status += value => Dispatcher.InvokeAsync(() => StatusText.Text = value);
 
@@ -79,6 +77,7 @@ public partial class MainWindow : Window
         else
         {
             StartCompatListRefresh();
+            Loaded += (_, _) => StartUpdateCheck();
         }
     }
 
@@ -108,6 +107,12 @@ public partial class MainWindow : Window
 
     private void WireEvents()
     {
+        // A screen reader (or any UI Automation client) selects a navigation item without a click:
+        // the page follows the selection, however it was made.
+        NavApps.Checked += (_, _) => FollowSelection(NavApps, ShowAppsPage, AppsPage, DetailsPage);
+        NavInstall.Checked += (_, _) => FollowSelection(NavInstall, ShowInstallPage, InstallPage);
+        NavSettings.Checked += (_, _) => FollowSelection(NavSettings, ShowSettingsPage, SettingsPage);
+
         // Apps page events
         AppsPage.InstallRequested += async () =>
         {
@@ -160,6 +165,8 @@ public partial class MainWindow : Window
         SettingsPage.ThemeChanged += OnUserThemeSelected;
         SettingsPage.GraphicsChanged += OnGraphicsPreferenceChanged;
         SettingsPage.AutoUpdatesChanged += OnAutoUpdatesChanged;
+        SettingsPage.UpdateCheckRequested += async () => await CheckForUpdatesAsync(asked: true);
+        SettingsPage.UpdateInstallRequested += async () => await InstallUpdateAsync();
         SettingsPage.CompatibilityListChanged += OnCompatibilityListChanged;
         SettingsPage.LanguageChanged += OnLanguageChanged;
         SettingsPage.DefaultPermissionsChanged += OnDefaultPermissionsChanged;
@@ -274,6 +281,12 @@ public partial class MainWindow : Window
         SettingsPage.Visibility = Visibility.Collapsed;
         activePage.Visibility = Visibility.Visible;
     }
+
+    // After the current action: a page shown by code has selected its item itself and is already visible.
+    private void FollowSelection(System.Windows.Controls.RadioButton item, Action show, params UIElement[] pages) => Dispatcher.InvokeAsync(() =>
+    {
+        if (item.IsChecked == true && pages.All(page => page.Visibility != Visibility.Visible)) show();
+    });
 
     private void ShowAppsPage()
     {
@@ -782,6 +795,19 @@ public partial class MainWindow : Window
             await Task.Delay(150);
             Capture(smokeOutput + ".settings-compat.png");
 
+            // The update card and the sidebar's button, with a made-up offer (nothing is requested).
+            ShowUpdateOffer(new UpdateOffer("9.9.9-beta.1", "2026-12-22", "דוגמה לבדיקת התצוגה:\n• שיפור ראשון\n• תיקון שני",
+                "AndroDos-Setup-9.9.9-beta.1-x64.exe", 193_000_000, new string('0', 64)));
+            SettingsPage.BringUpdatesIntoView();
+            await Task.Delay(150);
+            Capture(smokeOutput + ".settings-update.png");
+            var updateOfferRendered = SettingsPage.UpdateOfferRendered && SidebarUpdateButton.IsVisible;
+            App.Theme.SetMode(AndroDos.Desktop.Models.ThemeMode.Dark);
+            await Task.Delay(150);
+            Capture(smokeOutput + ".settings-update.dark.png");
+            App.Theme.SetMode(AndroDos.Desktop.Models.ThemeMode.Light);
+            ShowUpdateOffer(null);
+
             App.Theme.SetMode(AndroDos.Desktop.Models.ThemeMode.Dark);
             ShowAppsPage();
             await Task.Delay(150);
@@ -878,6 +904,8 @@ public partial class MainWindow : Window
                 DarkThemeRendered = darkApplied,
                 MarkButtonsRendered = markButtons,
                 CompatListSwitchRendered = compatSwitchRendered,
+                UpdateOfferRendered = updateOfferRendered,
+                Version = VersionText.Text,
                 MarkedAppCount = library.Apps.Count(x => x.Mark is not null),
                 MarkedCard = markedCard,
             });

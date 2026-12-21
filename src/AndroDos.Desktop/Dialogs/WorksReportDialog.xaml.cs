@@ -40,8 +40,7 @@ public partial class WorksReportDialog : Window
 
     public static string ManagerVersion()
     {
-        var version = Assembly.GetExecutingAssembly().GetName().Version;
-        return version is null ? "0.2.0" : $"{version.Major}.{version.Minor}.{version.Build}";
+        return Product.VersionName;
     }
 
     public static IReadOnlyList<FieldRow> Rows(WorksReport report) =>

@@ -1,7 +1,7 @@
 // node --test services/report-relay/test/relay.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker, { validateMeta, looksLikeZip, issueBody, validateWorks, validateCompat, worksBody, worksTitle, worksKey, cell, COMPAT_KEY } from "../src/index.js";
+import worker, { validateMeta, looksLikeZip, issueBody, validateWorks, validateCompat, worksBody, worksTitle, worksKey, cell, COMPAT_KEY, UPDATE_KEY, UPDATE_FILES, validateUpdate } from "../src/index.js";
 
 const zip = new Uint8Array([0x50, 0x4b, 0x03, 0x04, ...new Array(30).fill(0)]);
 const meta = { appName: "Notes", appPackage: "com.example.notes", appVersion: "1.2", note: "crashed\n@someone <b>x</b>" };
@@ -305,4 +305,71 @@ test("PUT /v1/compat needs the admin token and stores a valid list; GET serves i
   assert.equal(JSON.parse(await new Response((await get()).body).text()).entries.length, 1);
   assert.equal((await worker.fetch(new Request("https://relay.example/v1/compat", { method: "POST", body: "{}" }), e.value)).status, 405);
   assert.equal(e.calls.length, 0, "the list endpoints called GitHub");
+});
+
+// ---- updates ---------------------------------------------------------------
+
+const b64 = (bytes) => Buffer.from(bytes).toString("base64");
+const updateKeys = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+const updatePublic = b64(await crypto.subtle.exportKey("raw", updateKeys.publicKey));
+const offer = { product: "AndroDos", version: "0.2.0-beta.6", published: "2026-12-22", notes: "x",
+  file: { name: "AndroDos-Setup-0.2.0-beta.6-x64.exe", bytes: 5, sha256: "a".repeat(64) } };
+
+async function signed(value = offer, keys = updateKeys) {
+  const payload = new TextEncoder().encode(JSON.stringify(value));
+  const signature = await crypto.subtle.sign({ name: "Ed25519" }, keys.privateKey, payload);
+  return JSON.stringify({ schema: "androdos-update/1", payload: b64(payload), signature: b64(new Uint8Array(signature)) });
+}
+
+function updateEnv(files = { [offer.file.name]: "setup" }) {
+  const e = env({ UPDATE_PUBLIC_KEYS: updatePublic });
+  for (const [name, body] of Object.entries(files)) e.store.set(UPDATE_FILES + name, body);
+  const find = (k) => (e.store.has(k) ? { body: e.store.get(k), size: e.store.get(k).length } : null);
+  e.value.REPORTS.get = async (k) => find(k);
+  e.value.REPORTS.head = async (k) => find(k);
+  return e;
+}
+
+const putUpdate = (body, token = "admin-secret") => new Request("https://relay.example/v1/update",
+  { method: "PUT", body, headers: { authorization: "Bearer " + token } });
+const get = (path) => new Request("https://relay.example" + path);
+
+test("a signed update manifest is stored and served with its file", async () => {
+  const e = updateEnv();
+  assert.equal((await worker.fetch(get("/v1/update"), e.value)).status, 404);
+  const text = await signed();
+  const stored = await worker.fetch(putUpdate(text), e.value);
+  assert.equal(stored.status, 200);
+  assert.deepEqual(await stored.json(), { stored: true, version: "0.2.0-beta.6" });
+  const served = await worker.fetch(get("/v1/update"), e.value);
+  assert.equal(await served.text(), text);
+  const file = await worker.fetch(get("/v1/update/file/" + offer.file.name), e.value);
+  assert.equal(file.status, 200);
+  assert.equal(file.headers.get("content-length"), "5");
+  assert.equal(await file.text(), "setup");
+});
+
+test("an update manifest needs the token, a known signature, sound values and its file", async () => {
+  const e = updateEnv();
+  assert.equal((await worker.fetch(putUpdate(await signed(), "wrong"), e.value)).status, 401);
+  const other = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  assert.equal((await worker.fetch(putUpdate(await signed(offer, other)), e.value)).status, 400);
+  const changed = JSON.parse(await signed());
+  changed.payload = b64(new TextEncoder().encode(JSON.stringify({ ...offer, version: "9.9.9" })));
+  assert.match((await validateUpdate(JSON.stringify(changed), updatePublic)).error, /not signed/);
+  for (const bad of [{ ...offer, product: "Other" }, { ...offer, version: "0.2.0-beta.7" }, { ...offer, file: { ...offer.file, name: "../x.exe" } },
+    { ...offer, file: { ...offer.file, sha256: "zz" } }, { ...offer, file: { ...offer.file, bytes: 0 } }])
+    assert.equal((await worker.fetch(putUpdate(await signed(bad)), e.value)).status, 400);
+  assert.equal((await worker.fetch(putUpdate("{}"), e.value)).status, 400);
+  assert.equal((await worker.fetch(putUpdate(await signed()), updateEnv({}).value)).status, 409);
+  assert.equal((await worker.fetch(putUpdate(await signed()), updateEnv({ [offer.file.name]: "other size" }).value)).status, 409);
+  assert.ok(!e.store.has(UPDATE_KEY));
+});
+
+test("only Setup files are served", async () => {
+  const e = updateEnv();
+  e.store.set("reports/secret.zip", "x");
+  for (const path of ["/v1/update/file/../../reports/secret.zip", "/v1/update/file/%2e%2e%2freports%2fsecret.zip", "/v1/update/file/secret.zip",
+    "/v1/update/file/AndroDos-Setup-9.9.9-x64.exe"])
+    assert.equal((await worker.fetch(get(path), e.value)).status, 404, path);
 });

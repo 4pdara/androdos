@@ -207,7 +207,7 @@ public partial class ReportProblemDialog : Window
                 ["appPackage"] = Trim(app.Identity.Package, 200),
                 ["appVersion"] = Trim(app.Identity.VersionName ?? "", 60),
                 ["windows"] = Trim(Environment.OSVersion.VersionString, 120),
-                ["managerVersion"] = Trim(typeof(ReportProblemDialog).Assembly.GetName().Version?.ToString() ?? "", 40),
+                ["managerVersion"] = Trim(Product.VersionName, 40),
                 ["note"] = note,
             });
             using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(60) };

@@ -58,6 +58,10 @@ def screenshot_ui(name):
     # Every card shows its mark control; Settings shows the compatibility list switch.
     assert metadata.get("MarkButtonsRendered") == metadata["LibraryCount"], metadata
     assert metadata.get("CompatListSwitchRendered") is True, metadata
+    # The update offer (made up: nothing is requested) with its button, in light and dark; the beta number is shown.
+    assert metadata.get("UpdateOfferRendered") is True and "בטא" in metadata["Version"], metadata
+    for shot in (".settings-update.png", ".settings-update.dark.png"):
+        assert Path(str(path) + shot).stat().st_size > 10_000, shot
     return metadata
 
 

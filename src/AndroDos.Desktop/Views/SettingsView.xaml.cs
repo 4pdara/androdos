@@ -27,6 +27,8 @@ public partial class SettingsView : UserControl
     public event Action<ThemeMode>? ThemeChanged;
     public event Action<GraphicsPreference>? GraphicsChanged;
     public event Action<bool>? AutoUpdatesChanged;
+    public event Action? UpdateCheckRequested;
+    public event Action? UpdateInstallRequested;
     public event Action<bool>? CompatibilityListChanged;
     public event Action<string>? LanguageChanged;
     public event Action<bool, bool, bool, bool>? DefaultPermissionsChanged;
@@ -100,6 +102,9 @@ public partial class SettingsView : UserControl
             };
 
             AutoUpdatesSwitch.IsChecked = prefs.AutoUpdatesEnabled;
+            UpdatesCaptionText.Text = $"הגרסה שלך: {Product.DisplayVersion}. " + (prefs.AutoUpdatesEnabled
+                ? "התוכנה בודקת פעם ביום אם יש גרסה חדשה. ההתקנה תמיד רק באישור שלך."
+                : "הבדיקה האוטומטית כבויה. אפשר לבדוק בלחיצה.");
 
             CompatListSwitch.IsChecked = prefs.CompatibilityListEnabled;
             var compat = new CompatCache(library.Paths);
@@ -213,8 +218,39 @@ public partial class SettingsView : UserControl
 
     private void CheckUpdates_Click(object sender, RoutedEventArgs e)
     {
-        UpdatesCaptionText.Text = "גרסה נוכחית: 0.2.0 (בטא) • בדיקת עדכונים מקוונת עדיין לא מחוברת — לא נשלחה בקשה לרשת.";
-        StatusMessage?.Invoke("בדיקת עדכונים מקוונת עדיין לא מחוברת בגרסת הבטא.");
+        UpdateCheckRequested?.Invoke();
+    }
+
+    private void InstallUpdate_Click(object sender, RoutedEventArgs e) => UpdateInstallRequested?.Invoke();
+
+    public bool UpdateOfferRendered => UpdateOfferPanel.IsVisible && InstallUpdateButton.IsVisible;
+    public void BringUpdatesIntoView() => UpdateOfferPanel.BringIntoView(new Rect(0, -90, 10, 330));
+
+    public void ShowUpdateOffer(UpdateOffer? offer)
+    {
+        UpdateOfferPanel.Visibility = offer is null ? Visibility.Collapsed : Visibility.Visible;
+        UpdateProgress.Visibility = Visibility.Collapsed;
+        InstallUpdateButton.Visibility = Visibility.Visible;
+        CheckUpdatesButton.IsEnabled = true;
+        UpdateStatusText.Visibility = Visibility.Collapsed;
+        if (offer is null) return;
+        UpdateOfferTitle.Text = $"גרסה {Product.Display(offer.Version)} זמינה";
+        UpdateOfferNotes.Text = offer.Notes;
+    }
+
+    public void ShowUpdateStatus(string text)
+    {
+        UpdateStatusText.Text = text;
+        UpdateStatusText.Visibility = Visibility.Visible;
+    }
+
+    public void ShowUpdateProgress(double part)
+    {
+        InstallUpdateButton.Visibility = Visibility.Collapsed;
+        CheckUpdatesButton.IsEnabled = false;
+        UpdateProgress.Visibility = Visibility.Visible;
+        UpdateProgress.Value = part;
+        ShowUpdateStatus($"מוריד את העדכון… {part:P0}");
     }
 
     private void ExportDiagnostics_Click(object sender, RoutedEventArgs e) => ExportDiagnosticsRequested?.Invoke();

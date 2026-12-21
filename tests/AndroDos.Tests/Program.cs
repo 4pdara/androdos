@@ -37,6 +37,119 @@ string Fixture(string root, params string[] names)
 }
 var temporary = Path.Combine(Path.GetTempPath(), "AndroDos-tests-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(temporary);
+// In-app updates (Updates.cs). The envelope was made by scripts/owner/publish-update.py (OpenSSL) with a key made
+// for this test and thrown away; its file is 100,000 bytes, (i * 7 + 3) mod 256.
+const string UpdateTestKey = "0VOgMVuTHzz9dxmNs/9Rv+nqsJ2tBvmp2JvZ7yS54UI=";
+const string UpdateTestEnvelope = """{"schema": "androdos-update/1", "payload": "eyJwcm9kdWN0IjogIkFuZHJvRG9zIiwgInZlcnNpb24iOiAiMC4yLjAtYmV0YS45OSIsICJwdWJsaXNoZWQiOiAiMjAyNi0xMi0yMiIsICJub3RlcyI6ICLXkdeT15nXp9eUOiDXqdeZ16TXldeo15nXnSDXldeq15nXp9eV16DXmdedIiwgImZpbGUiOiB7Im5hbWUiOiAiQW5kcm9Eb3MtU2V0dXAtMC4yLjAtYmV0YS45OS14NjQuZXhlIiwgImJ5dGVzIjogMTAwMDAwLCAic2hhMjU2IjogImQ5NmJhYjZhNTVlZTMyNmJhMjA2ZGQ0YTg1YTZlOTVlMTQzNjBkN2ZhYmJmNDQ4ZjAzZTY4OWMyNDM4MmI3ZDAifX0=", "signature": "oMLlOq1zABRYFd7Do/T7jtR1y6ysC/iDcDv4XogYVRdh3PO8hoh3Nbv+g2jpM9L/sn51Iajr5FcQPTXB5ty0DQ=="}""";
+byte[] UpdateTestFile() => Enumerable.Range(0, 100_000).Select(i => (byte)((i * 7 + 3) % 256)).ToArray();
+Test("Ed25519 verifies RFC 8032 vectors and refuses changes", () =>
+{
+    (string Key, string Message, string Signature)[] vectors =
+    [
+        ("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a", "",
+         "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"),
+        ("3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c", "72",
+         "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00"),
+        ("fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025", "af82",
+         "6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a"),
+    ];
+    foreach (var (key, message, signature) in vectors)
+    {
+        byte[] k = Convert.FromHexString(key), m = Convert.FromHexString(message), s = Convert.FromHexString(signature);
+        Assert(Ed25519.Verify(k, m, s), "vector " + key);
+        Assert(!Ed25519.Verify(k, [.. m, 1], s), "changed message");
+        for (var i = 0; i < 64; i += 9) { var c = (byte[])s.Clone(); c[i] ^= 1; Assert(!Ed25519.Verify(k, m, c), "changed signature byte " + i); }
+        var other = (byte[])k.Clone(); other[3] ^= 1;
+        Assert(!Ed25519.Verify(other, m, s), "another key");
+        // S + L is the same scalar, but not canonical (signature malleability): refused.
+        var order = System.Numerics.BigInteger.Pow(2, 252) + System.Numerics.BigInteger.Parse("27742317777372353535851937790883648493");
+        var high = new System.Numerics.BigInteger(s.AsSpan(32), true) + order;
+        var malleable = (byte[])s.Clone(); Array.Clear(malleable, 32, 32); high.TryWriteBytes(malleable.AsSpan(32), out _, true);
+        Assert(!Ed25519.Verify(k, m, malleable), "non-canonical S");
+    }
+    return Task.CompletedTask;
+});
+Test("product versions are ordered, a release after its betas", () =>
+{
+    string[] ordered = ["0.1.9", "0.2.0-beta.4", "0.2.0-beta.5", "0.2.0-beta.10", "0.2.0", "0.2.1-beta.1", "0.10.0"];
+    for (var i = 1; i < ordered.Length; i++)
+        Assert(ProductVersion.TryParse(ordered[i - 1], out var a) && ProductVersion.TryParse(ordered[i], out var b) && a.CompareTo(b) < 0, ordered[i]);
+    foreach (var bad in new[] { "", "0.2", "0.2.0-rc.1", "v0.2.0", "0.2.0-beta.5+x", "0.2.0-beta.5\n" }) Assert(!ProductVersion.TryParse(bad, out _), bad);
+    Assert(ProductVersion.TryParse(Product.VersionName, out _), Product.VersionName);
+    Assert(Product.Display("0.2.0-beta.5") == "0.2.0 בטא 5" && Product.Display("0.2.0") == "0.2.0");
+    return Task.CompletedTask;
+});
+Test("only a manifest signed with an accepted key is an offer", async () =>
+{
+    var offer = UpdateManifest.Parse(UpdateTestEnvelope, [UpdateTestKey]);
+    Assert(offer.Version == "0.2.0-beta.99" && offer.Bytes == 100_000 && offer.Notes.StartsWith("בדיקה") && offer.FileName == "AndroDos-Setup-0.2.0-beta.99-x64.exe");
+    Assert(offer.Sha256 == Convert.ToHexStringLower(SHA256.HashData(UpdateTestFile())));
+    Assert(UpdateManifest.IsNewer(offer, "0.2.0-beta.5") && !UpdateManifest.IsNewer(offer, "0.2.0-beta.99") && !UpdateManifest.IsNewer(offer, "0.2.0") && !UpdateManifest.IsNewer(offer, "unknown"));
+    // The product's own keys do not accept the test's key, and nothing changed is accepted.
+    foreach (var (text, keys) in new (string, IReadOnlyList<string>)[]
+    {
+        (UpdateTestEnvelope, UpdateManifest.ProductKeys), (UpdateTestEnvelope, []), ("{}", [UpdateTestKey]), ("not json", [UpdateTestKey]),
+        (UpdateTestEnvelope.Replace("\"payload\": \"ey", "\"payload\": \"ez"), [UpdateTestKey]), (new string(' ', UpdateManifest.MaxBytes + 1), [UpdateTestKey]),
+    })
+        await Reject(() => { UpdateManifest.Parse(text, keys); return Task.CompletedTask; });
+});
+Test("the test update source is only ever this computer", () =>
+{
+    Assert(UpdateSource.Parse("http://127.0.0.1:8123|" + UpdateTestKey) is { Test: true, BaseUrl: "http://127.0.0.1:8123" });
+    foreach (var other in new[] { null, "", "https://example.com|" + UpdateTestKey, "http://127.0.0.1.example.com:80|" + UpdateTestKey, "http://127.0.0.1:80@example.com|" + UpdateTestKey, "http://127.0.0.1:8123|", "http://127.0.0.1:8123/x|" + UpdateTestKey })
+        Assert(UpdateSource.Parse(other) is { Test: false, BaseUrl: UpdateSource.RelayBase } source && source.Keys == UpdateManifest.ProductKeys, other ?? "null");
+    return Task.CompletedTask;
+});
+Test("an update is downloaded, checked against the manifest and refused when changed", async () =>
+{
+    var served = UpdateTestFile();
+    var agents = new List<string>();
+    var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+    listener.Start();
+    var serving = Task.Run(async () =>
+    {
+        while (true)
+        {
+            using var client = await listener.AcceptTcpClientAsync();
+            await using var stream = client.GetStream();
+            using var reader = new StreamReader(stream, leaveOpen: true);
+            var request = await reader.ReadLineAsync() ?? "";
+            for (string? line; !string.IsNullOrEmpty(line = await reader.ReadLineAsync());) if (line.StartsWith("User-Agent:")) lock (agents) agents.Add(line);
+            var body = request.StartsWith("GET /v1/update/file/AndroDos-Setup-0.2.0-beta.99-x64.exe ") ? served
+                : request.StartsWith("GET /v1/update ") ? System.Text.Encoding.UTF8.GetBytes(UpdateTestEnvelope) : null;
+            await stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes($"HTTP/1.1 {(body is null ? "404 Not Found" : "200 OK")}\r\nContent-Length: {body?.Length ?? 0}\r\nConnection: close\r\n\r\n"));
+            if (body is not null) await stream.WriteAsync(body);
+        }
+    });
+    try
+    {
+        var folder = Path.Combine(temporary, "updates");
+        var updates = new UpdateClient(new("http://127.0.0.1:" + ((System.Net.IPEndPoint)listener.LocalEndpoint).Port, [UpdateTestKey], true), folder);
+        Assert(await updates.CheckAsync("0.2.0") is null, "a release is newer than its beta 99");
+        var offer = await updates.CheckAsync("0.2.0-beta.5") ?? throw new Exception("no offer");
+        Assert(agents.All(x => x == "User-Agent: AndroDos/" + Product.VersionName), string.Join(";", agents));
+        served[5000] ^= 1;
+        await Reject(() => updates.DownloadAsync(offer));
+        Assert(Directory.GetFiles(folder).Length == 0, "a changed download was kept");
+        served = [.. UpdateTestFile(), 0];
+        await Reject(() => updates.DownloadAsync(offer));
+        served = UpdateTestFile();
+        File.WriteAllText(Path.Combine(folder, "AndroDos-Setup-0.1.0-x64.exe"), "old");
+        var file = await updates.DownloadAsync(offer);
+        Assert(UpdateClient.Matches(file, offer) && Directory.GetFiles(folder).Single() == file, "one checked file");
+        served = [];
+        Assert(await updates.DownloadAsync(offer) == file, "a checked download is used again");
+        File.WriteAllText(file, "changed");
+        Assert(!UpdateClient.Matches(file, offer), "a changed file is noticed before it runs");
+        await Reject(() => { UpdateClient.StartSetup(file, offer); return Task.CompletedTask; });
+        File.WriteAllText(Path.Combine(folder, "AndroDos-Setup-0.2.0-beta.4-x64.exe.partial"), "cut");
+        updates.RemoveInstalled("0.2.0-beta.98");
+        Assert(Directory.GetFiles(folder).Single() == file, "a newer Setup is kept, an interrupted download is not");
+        updates.RemoveInstalled("0.2.0-beta.99");
+        Assert(Directory.GetFiles(folder).Length == 0, "an installed version's Setup is removed");
+    }
+    finally { listener.Stop(); }
+});
 Test("changed update signer is rejected", () => Reject(() => { VerificationFacts.CheckUpdate(Facts(), Facts(new string('b', 64))); return Task.CompletedTask; }));
 Test("downgrade is rejected", () => Reject(() => { VerificationFacts.CheckUpdate(Facts(version: 2), Facts()); return Task.CompletedTask; }));
 string Write(byte[] data) { var path = Path.Combine(temporary, Guid.NewGuid().ToString("N") + ".apk"); File.WriteAllBytes(path, data); return path; }

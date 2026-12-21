@@ -1,4 +1,4 @@
-﻿#define AppVersion "0.2.0-beta.4"
+﻿#define AppVersion "0.2.0-beta.5"
 ; One Setup for the manager and the engine: when EngineSetup is defined (the
 ; pinned, CI-signed engine installer, see windows.yml), it is unpacked to {tmp}
 ; and run silently after the manager is installed; uninstalling AndroDos runs
@@ -7,7 +7,7 @@
 AppId={{9C916701-CC7B-42B4-A0DD-045035A52153}
 AppName=AndroDos
 AppVersion={#AppVersion}
-VersionInfoVersion=0.2.0.4
+VersionInfoVersion=0.2.0.5
 AppPublisher=AndroDos
 AppPublisherURL=https://github.com/4pdara/androdos
 AppCopyright=© 2026 AndroDos. כל הזכויות שמורות.
@@ -17,7 +17,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\artifacts
-OutputBaseFilename=AndroDos-Setup-0.2.0-beta.4-x64
+OutputBaseFilename=AndroDos-Setup-0.2.0-beta.5-x64
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -62,3 +62,15 @@ begin
   if EngineFailed then Result := 1 else Result := 0;
 end;
 #endif
+
+; An update started by the manager (/SILENT /RELAUNCH=1, AndroDos.Core UpdateClient.StartSetup):
+; AndroDos opens again when Setup is done.
+[Code]
+<event('CurStepChanged')>
+procedure RelaunchAfterUpdate(CurStep: TSetupStep);
+var
+  ResultCode: Integer;
+begin
+  if (CurStep = ssDone) and WizardSilent and (ExpandConstant('{param:relaunch|0}') = '1') then
+    Exec(ExpandConstant('{app}\AndroDos.exe'), '', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, ResultCode);
+end;

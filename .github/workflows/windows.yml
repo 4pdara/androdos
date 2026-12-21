@@ -33,7 +33,7 @@ env:
   SPLIT_MDPI_SHA256: 245392ede0c4aa7474e8aa3208651533b259632a83a528067f3ae61454afde84
   SPLIT_X86_64_SHA256: 6883d9c509e10e6d9becec98fd0999ca783253a30c5bc821abd40d98712fcb2c
   SPLIT_FEATURE_SHA256: 0d463ad1061bbddafb32a782026d2a4772caac2b412ad6f1cbf46475e08c4c76
-  VERSION_NAME: 0.2.0-beta.4
+  VERSION_NAME: 0.2.0-beta.5
 jobs:
   windows:
     name: Windows ${{ matrix.os }}
@@ -55,6 +55,8 @@ jobs:
       - name: Report relay and compatibility-list script tests
         run: |
           node --test services/report-relay/test/relay.test.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/version-identity-check.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/compat-from-matrix-tests.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -113,7 +115,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: success() && matrix.os == 'windows-2022'
         with:
-          name: AndroDos-0.2.0-beta.4-windows-x64
+          name: AndroDos-0.2.0-beta.5-windows-x64
           path: |
             artifacts/AndroDos-*.zip
             artifacts/AndroDos-Setup-*.exe
@@ -144,7 +146,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: AndroDos-0.2.0-beta.4-windows-x64
+          name: AndroDos-0.2.0-beta.5-windows-x64
           path: artifacts/release
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
@@ -178,9 +180,17 @@ jobs:
           $setup = (Resolve-Path "artifacts/release/AndroDos-Setup-$env:VERSION_NAME-x64.exe").Path
           python scripts/combined-setup-windows-test.py --setup $setup --cli artifacts/cli/AndroDos.Cli.exe --fixture $fixture --split-fixture $splits --engine-version $env:ENGINE_VERSION --output artifacts/setup-results
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Update the installed manager from its own window (forged manifest, changed file, real update)
+        if: success() || failure()
+        shell: pwsh
+        run: |
+          python scripts/update-windows-tests.py --setup "artifacts/release/AndroDos-Setup-$env:VERSION_NAME-x64.exe" --output artifacts/update-results
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: single-setup-results-${{ matrix.os }}
-          path: artifacts/setup-results
+          path: |
+            artifacts/setup-results
+            artifacts/update-results
           retention-days: 30

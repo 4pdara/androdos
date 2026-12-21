@@ -5,8 +5,9 @@ using System.Text;
 namespace AndroDos.Desktop.Services;
 
 /// <summary>The AndroDos report relay (services/report-relay): problem reports, "works" reports and the
-/// compatibility list. Nothing is sent without the user's click, except the list download, which the
-/// user can turn off in Settings and which sends nothing about the user or the apps.</summary>
+/// compatibility list. Nothing is sent without the user's click, except the list download and
+/// the daily update check (AndroDos.Core UpdateClient), which the user can turn off in Settings and which send nothing
+/// about the user or the apps.</summary>
 public static class RelayEndpoints
 {
     public const string Base = "https://androdos-report-relay.androdos.workers.dev";

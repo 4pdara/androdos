@@ -268,7 +268,7 @@ public sealed class LibraryService(AppPaths paths,
     {
         var report = new
         {
-            Product = "AndroDos", Version = "0.2.0", OS = Environment.OSVersion.ToString(),
+            Product = "AndroDos", Version = Core.Product.VersionName, OS = Environment.OSVersion.ToString(),
             Architecture = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture.ToString(),
             EngineConfigured = EngineConfigured(),
             ApplicationCount = Apps.Count, Isolation = "AndroDos engine run-app: a persistent AppContainer profile per app (in qualification)",

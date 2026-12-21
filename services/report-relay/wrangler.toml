@@ -23,6 +23,9 @@ simple = { limit = 5, period = 60 }
 # and the "works" reports (label works-report).
 GITHUB_REPO = "4pdara/androdos-reports"
 MAX_REPORT_BYTES = "2097152"
+# The owner's update signing keys (public, Ed25519, base64, comma separated):
+# the same as UpdateManifest.ProductKeys in src/AndroDos.Core/Updates.cs.
+UPDATE_PUBLIC_KEYS = "OH6sbLrLmCx7tNf9gMVo08skRC4uspaozUJ1Sjv5r0I="
 # Secrets, set with `wrangler secret put` and never stored in the repository:
 #   GITHUB_TOKEN  a fine-grained token: Issues read/write on GITHUB_REPO only
 #   ADMIN_TOKEN   a long random string; needed to download a stored report

@@ -65,7 +65,9 @@ public sealed class DesktopPreferences
 {
     public ThemeMode Theme { get; set; } = ThemeMode.Light;
     public GraphicsPreference Graphics { get; set; } = GraphicsPreference.GpuAuto;
+    /// <summary>Check for a new version at start, at most once a day. Off: only on the user's click.</summary>
     public bool AutoUpdatesEnabled { get; set; } = true;
+    public DateTimeOffset? LastUpdateCheckUtc { get; set; }
     public string Language { get; set; } = "he";
     public bool FirstRunCompleted { get; set; }
     public bool DefaultStoragePermission { get; set; } = true;

@@ -80,6 +80,13 @@ public partial class AppMessageDialog : Window
         return dialog.ShowDialog() == true;
     }
 
+    public static bool Confirm(Window? owner, string title, string message, string confirmLabel, string cancelLabel)
+    {
+        var dialog = new AppMessageDialog(title, message, AppDialogTone.Info, confirmLabel, cancelLabel);
+        ConfigureOwner(dialog, owner);
+        return dialog.ShowDialog() == true;
+    }
+
     private static void ConfigureOwner(Window dialog, Window? owner)
     {
         if (owner is not null && owner.IsVisible)

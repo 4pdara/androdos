@@ -306,9 +306,20 @@
             </StackPanel>
           </Border>
 
+          <!-- A newer signed version was found (MainWindow.Updates.cs) -->
+          <Button x:Name="SidebarUpdateButton"
+                  Visibility="Collapsed"
+                  Style="{StaticResource PrimaryButtonStyle}"
+                  HorizontalAlignment="Stretch"
+                  Margin="0,0,0,8"
+                  Click="SidebarUpdate_Click"
+                  AutomationProperties.Name="{Binding Text, ElementName=SidebarUpdateText}">
+            <TextBlock x:Name="SidebarUpdateText" TextWrapping="Wrap" TextAlignment="Center" FontSize="13" />
+          </Button>
+
           <!-- Version & Legal Links (IS 5568 Reg. 35e & Privacy Law Amendment 13) -->
           <TextBlock x:Name="VersionText"
-                     Text="גרסה 0.2.0 • Windows x64"
+                     Text="גרסה"
                      FontSize="12"
                      Foreground="{DynamicResource TextMutedBrush}"
                      TextAlignment="Center"

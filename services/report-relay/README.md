@@ -79,6 +79,38 @@ keeps them when the CI part is rebuilt):
 
 (`current.json` is what `GET /v1/compat` serves now.)
 
+## Updates
+
+The manager's in-app updates (`src/AndroDos.Core/Updates.cs`) come from here,
+so they also work while the repository is private:
+
+- `GET /v1/update`: `{"schema": "androdos-update/1", "payload": BASE64,
+  "signature": BASE64}` (R2 `updates/manifest.json`), `404` when nothing is
+  published. The payload is JSON: `product`, `version`, `published`, `notes`
+  (Hebrew) and `file` (`name`, `bytes`, `sha256`); the signature is Ed25519
+  over the payload's exact bytes.
+- `GET /v1/update/file/AndroDos-Setup-VERSION-x64.exe` (R2 `updates/files/`).
+- `PUT /v1/update` with the admin token: refused unless signed with a key in
+  `UPDATE_PUBLIC_KEYS` (wrangler.toml) and unless the file is stored with the
+  signed size.
+
+The private key is only on the owner's PC
+(`%USERPROFILE%\androdos-update-signing-key.pem`; keep a copy offline: without
+it installed managers accept no further updates, and a new key reaches users
+only with a Setup they install by hand). The manager accepts only that key
+(`UpdateManifest.ProductKeys`), so neither this relay nor its admin token can
+offer another file. It checks at most once a day, sends only its version
+(User-Agent) and installs only on the user's click.
+
+After a release is published (release-alpha.yml), in an up-to-date checkout of
+main on the owner's PC:
+
+    python scripts/owner/publish-update.py --tag v0.2.0-beta.5
+
+It checks the published Setup against its pin, uploads it, signs the manifest
+with `docs/update-notes/VERSION.he.txt` and reads both back. Tests:
+`scripts/update-windows-tests.py` (windows.yml, both hosts).
+
 ## Tests
 
     node --test services/report-relay/test/relay.test.mjs
