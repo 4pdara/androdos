@@ -45,6 +45,8 @@ SolidCompression=yes
 WizardStyle=modern
 SetupLogging=yes
 UninstallDisplayName=AndroDos Engine {#AppVersion}
+SetupIconFile=..\src\AndroDos.Desktop\Assets\AndroDos.ico
+UninstallDisplayIcon={uninstallexe}
 ; Setup and the uninstaller are signed with the same key as every binary in
 ; the payload: ISCC /Sandrodos=<signtool command with $f> (installer-build.py).
 SignTool=androdos
