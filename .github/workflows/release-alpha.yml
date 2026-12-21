@@ -20,19 +20,19 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       REPOSITORY: 4pdara/androdos
-      TAG: v0.2.0-beta.2
-      TITLE: AndroDos 0.2.0 beta 2 (גרסת בדיקה)
+      TAG: v0.2.0-beta.3
+      TITLE: AndroDos 0.2.0 beta 3 (גרסת בדיקה)
       NOTES: docs/RELEASE-NOTES-0.2.md
       # Desktop manager: "Desktop manager on Windows (manual)", windows.yml. Its
       # Setup carries the engine installer below (same pin) and passed the
       # single-Setup job on windows-2022 and windows-2025.
-      DESKTOP_RUN: '50768503557'
-      DESKTOP_COMMIT: 9f0672b5d8d7fde13e4e63e675c6831cc8206b6c
-      DESKTOP_ARTIFACT: AndroDos-0.2.0-beta.2-windows-x64
-      DESKTOP_SETUP: AndroDos-Setup-0.2.0-beta.2-x64.exe
-      DESKTOP_SETUP_SHA256: 45dbb3c67982cafcbf688c6006bd7b2e0e21207672a4557539b32c689682fdd4
-      DESKTOP_ZIP: AndroDos-0.2.0-beta.2-win-x64.zip
-      DESKTOP_ZIP_SHA256: 4fe450f1205f36005a782fff2930abbd73c1011107bdcf8ce7f9cca6aa339ed1
+      DESKTOP_RUN: 'PIN_DESKTOP_RUN'
+      DESKTOP_COMMIT: PIN_DESKTOP_COMMIT
+      DESKTOP_ARTIFACT: AndroDos-0.2.0-beta.3-windows-x64
+      DESKTOP_SETUP: AndroDos-Setup-0.2.0-beta.3-x64.exe
+      DESKTOP_SETUP_SHA256: PIN_DESKTOP_SETUP_SHA256
+      DESKTOP_ZIP: AndroDos-0.2.0-beta.3-win-x64.zip
+      DESKTOP_ZIP_SHA256: PIN_DESKTOP_ZIP_SHA256
       # Engine: the full gate art-dex-windows.yml, installer job.
       ENGINE_RUN: '50685401668'
       ENGINE_COMMIT: c98a242dc83e88abb579ad53f5ad676ced7f5a79
