@@ -1,5 +1,19 @@
 # AndroDos — handoff to Codex
 
+## 21 December 2026: app and Setup icon (0.2.0-beta.3)
+
+- 0.2.0-beta.2 shipped with Windows' default icons: neither AndroDos.exe nor
+  its Setup had one, and no check looked at the files. The chosen logo
+  (docs/ui/logo/app-icon.svg, rendered by scripts/ui/app-icon-render.js) is now
+  src/AndroDos.Desktop/Assets/AndroDos.ico, the app's ApplicationIcon and
+  Inno's SetupIconFile; the single-Setup test requires icon resources, and the
+  icons extracted from the built files were looked at (the logo). AGENTS.md
+  now asks for an identity check (icons, names, versions, publisher, notes)
+  before every release; the same rule went into the owner's other
+  repositories' AGENTS.md (not androdos-ver.wsl2, not androdos-reports).
+- Desktop run 50776054965 at 36ea55f on main green on both hosts; pinned in
+  release-alpha.yml (setup 1025f5cc…, zip 341e1ef3…); waiting for the owner.
+
 ## 21 December 2026: one Setup for manager and engine (0.2.0-beta.2)
 
 - **Single Setup** (merged at 730a438, branch ccr-c55602af-jrd5ji-onesetup):
