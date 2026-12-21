@@ -13,7 +13,8 @@ public sealed record ApkPicture(string File, string Entry);
 /// </summary>
 /// <param name="Label">The app's name in Hebrew when it has one, else its default.</param>
 /// <param name="Icons">Pictures of the icon (PNG, WebP or JPEG), the sharpest first.</param>
-/// <param name="Drawn">For an icon that is drawn rather than a picture (adaptive, vector): its layers, back to front.</param>
+/// <param name="Drawn">The icon's drawn form (adaptive, vector), when it has one: its layers, back to front. The only form of
+/// many new apps, and the other choice when the pictures are WebP and this Windows has no WebP decoder.</param>
 /// <param name="Adaptive">Whether the layers are an adaptive icon's: 108 dp, of which the middle 72 dp are shown.</param>
 public sealed record ApkPresentation(string? Label, IReadOnlyList<ApkPicture> Icons, IReadOnlyList<IconLayer> Drawn, bool Adaptive)
 {
@@ -46,10 +47,10 @@ public sealed record ApkPresentation(string? Label, IReadOnlyList<ApkPicture> Ic
                 if (Find(id) is not { Type: 0x01 } icon) continue;
                 var files = table.Files(icon.Value).Where(Exists).ToList();
                 var pictures = files.Where(IsPicture).ToList();
-                if (pictures.Count > 0) return new(label, pictures, [], false);
                 var drawing = new IconDrawing(table.Files, table.Color, table.Text, x => IsPicture(x) && Exists(x), x => Exists(x) ? Bytes(Of(x), x.Entry, MaxXml) : null);
                 foreach (var xml in files.Where(x => x.Entry.EndsWith(".xml", StringComparison.Ordinal)))
-                    if (drawing.Read(xml) is { Layers.Count: > 0 } drawn) return new(label, [], drawn.Layers, drawn.Adaptive);
+                    if (drawing.Read(xml) is { Layers.Count: > 0 } drawn) return new(label, pictures, drawn.Layers, drawn.Adaptive);
+                if (pictures.Count > 0) return new(label, pictures, [], false);
             }
             return new(label, [], [], false);
         }
