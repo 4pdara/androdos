@@ -34,6 +34,19 @@
   branch; it holds x86_64 code, so it gets past the preflight, but whether it
   runs is not known.
 
+## 21 December 2026: M3 round 10 merged (48 of 50)
+
+- Merged ccr-c55602af-jrd5ji-apps10 (gate 50787223105 at c90178f, green on
+  windows-2022 and windows-2025; docs/validation/windows-apps-round10-2026-12-21.json):
+  the original Picture JNI (Read You), the platform compat config passed to
+  bindApplication (Termux), Camera natives as a device without a camera, ART's
+  exit hook writing the run report on System.exit (Mindustry); app-matrix
+  downloads with a per-URL deadline and mirror fallback, verify limit 100 min.
+- Remaining, waiting by the owner's decision (more apps follow users'
+  reports): Open Camera (no sticky ACTION_BATTERY_CHANGED), SimpleX (arm64
+  only), MuPDF on the windows-2025 GPU pass (no x86_64 code). The full app
+  matrix is not re-run for now.
+
 ## 21 December 2026: owner decisions on order and releases
 
 - **Releases:** no release per item. The next pre-release comes once the
