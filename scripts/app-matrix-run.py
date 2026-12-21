@@ -99,6 +99,34 @@ def png(bmp):
     return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width, abs(height), 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(b''.join(rows), 6)) + chunk(b'IEND', b'')
 
 
+# A trickling f-droid.org connection never trips urlopen's per-operation
+# timeout: each URL has an overall deadline and a minimum rate, then the next
+# listed URL (archive, mirror) is tried; the last URL gets a longer deadline.
+DEADLINE = 180
+LAST_DEADLINE = 900
+PROGRESS_WINDOW = 30
+PROGRESS_BYTES = 1 << 20
+
+
+class Stalled(Exception):
+    pass
+
+
+def copy_with_deadline(response, out, deadline):
+    start = time.monotonic()
+    window_start, window_bytes = start, 0
+    for block in iter(lambda: response.read(1 << 16), b''):
+        out.write(block)
+        window_bytes += len(block)
+        now = time.monotonic()
+        if now - start > deadline:
+            raise Stalled('not complete after %d s' % deadline)
+        if now - window_start >= PROGRESS_WINDOW:
+            if window_bytes < PROGRESS_BYTES:
+                raise Stalled('%d bytes in %d s' % (window_bytes, now - window_start))
+            window_start, window_bytes = now, 0
+
+
 def fetch(app, target):
     """The pinned APK from its URLs; HTTP 429/503 are retried with a pause."""
     errors = []
@@ -106,12 +134,15 @@ def fetch(app, target):
         for attempt in range(3):
             try:
                 request = urllib.request.Request(url, headers={'User-Agent': 'androdos-ci'})
-                with urllib.request.urlopen(request, timeout=300) as response, open(target, 'wb') as out:
-                    shutil.copyfileobj(response, out, 1 << 20)
+                with urllib.request.urlopen(request, timeout=60) as response, open(target, 'wb') as out:
+                    copy_with_deadline(response, out, LAST_DEADLINE if url == app['urls'][-1] else DEADLINE)
                 if target.stat().st_size == app['bytes'] and sha(target) == app['sha256']:
                     return url, errors
                 errors.append('pinned size or SHA-256 mismatch from ' + url)
                 break
+            except Stalled as error:
+                errors.append('stalled (%s) from %s' % (error, url))
+                break  # the next listed URL
             except urllib.error.HTTPError as error:
                 errors.append('HTTP %d from %s' % (error.code, url))
                 if error.code not in (429, 500, 502, 503, 504):
