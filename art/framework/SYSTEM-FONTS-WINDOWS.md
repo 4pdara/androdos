@@ -57,3 +57,30 @@ returns `/system` names in guest form, and canonicalizing a missing `/system`
 file resolves its nearest existing directory by handle (long names), so an 8.3
 spelling of the runtime directory no longer leaks a host path. The product run
 requires both canonical names from inside the app on every run.
+
+## Halfwidth and Fullwidth Forms (December 2026)
+
+The owner's app labels a button "＋  בחירת קובץ ספר" with U+FF0B FULLWIDTH
+PLUS SIGN; neither Roboto nor Noto Sans Hebrew has it, so it drew as the
+missing-glyph box. Android's fonts.xml falls back to Noto Sans CJK for the
+Halfwidth and Fullwidth Forms block. The profile now has a third fallback
+family, `NotoSansCJK-Fullwidth.ttf` (`lang="zh-Hans"`, wght 400 and 700):
+the 224 characters of U+FF00-FFEF that Noto Sans SC has (U+FF01-FF5E
+fullwidth ASCII, U+FF5F-FFDC, U+FFE0-FFEE), cut from Noto Sans SC, Google
+Fonts' TrueType build of Noto Sans CJK SC, at the pinned google/fonts commit.
+`font-data.lock.json` ("derived") pins the source font (17,772,300 bytes,
+SHA-256 a3041811...), its OFL.txt and METADATA.pb, the subsetter
+(fontTools 4.69.1, the py3-none-any wheel by SHA-256; a build tool, never
+shipped) and its options, and the result (133,932 bytes, SHA-256
+4fb7de73...): `scripts/framework-font-data.py` makes the subset in CI and
+fails if it differs. Licence: SIL Open Font License 1.1; a subset is a
+Modified Version, distributed under the same licence with the source's
+OFL.txt beside it (`NotoSansCJK-Fullwidth-OFL.txt`, as for the other two
+fonts); its name carries no Reserved Font Name ("Source"). The engine stages
+the two files with the others (fixed list in engine/src/sandbox.cpp).
+
+The system font check draws U+FF0B with the default typeface through the
+fallback (`FontProbe.drawFullwidth`, no antialiasing) and requires
+`Paint.hasGlyph` for it and other forms, a one-em advance, and ink shaped as
+a plus: bars through the middle of its bounds and four empty corners, where
+a box has ink (`fonts_check.cpp`, ANDRODOS_FRAMEWORK_GRAPHICS=system-font-fallback-fullwidth-plus-sign).

@@ -653,6 +653,17 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         const std::wstring libc_value = libc_length > 0 && libc_length < 10 ? std::wstring(libc_choice, libc_length) : std::wstring();
         if (resources && (libc_value == L"original" || libc_value == L"subset"))
             entries.push_back(L"ANDRODOS_BIONIC_LIBC=" + libc_value);
+        // The system languages (art/framework/HostLocaleManager): the app
+        // process reads the Windows user's display languages itself. A test
+        // controller may state the list for a run instead (Windows language
+        // names separated by ';', e.g. he-IL;en-US): forwarded only when
+        // well-formed, to app processes with the resource JNI.
+        wchar_t languages[256]{};
+        const auto languages_length = GetEnvironmentVariableW(L"ANDRODOS_UI_LANGUAGES", languages, 256);
+        const std::wstring languages_value = languages_length > 0 && languages_length < 256 ? std::wstring(languages, languages_length) : std::wstring();
+        if (resources && !languages_value.empty() && languages_value.find_first_not_of(
+                L"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_;") == std::wstring::npos)
+            entries.push_back(L"ANDRODOS_UI_LANGUAGES=" + languages_value);
     }
     // Only the native positive control receives this synthetic value. Never
     // copy the controller's full environment into a guest process.
@@ -1063,7 +1074,8 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
         }
         for (const auto& relative : {L"system/etc/fonts.xml", L"system/etc/font_fallback.xml",
                 L"system/fonts/Roboto.ttf", L"system/fonts/Roboto-OFL.txt",
-                L"system/fonts/NotoSansHebrew.ttf", L"system/fonts/NotoSansHebrew-OFL.txt"}) {
+                L"system/fonts/NotoSansHebrew.ttf", L"system/fonts/NotoSansHebrew-OFL.txt",
+                L"system/fonts/NotoSansCJK-Fullwidth.ttf", L"system/fonts/NotoSansCJK-Fullwidth-OFL.txt"}) {
             stage_palette_component(source / relative, runtime / relative, "system font profile", 2 * 1024 * 1024);
             set_acl(runtime / relative, user, {app}, false, false);
         }

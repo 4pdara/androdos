@@ -1,6 +1,7 @@
 // Original platform font-map initialization, then signed Java text drawing.
 #include <jni.h>
 #include <cstdio>
+#include <algorithm>
 #include <vector>
 #include "guest_system_mount.hpp"
 #include "include/core/SkBitmap.h"
@@ -82,6 +83,38 @@ bool AndroDosCheckFonts(JNIEnv* env,jobject assets) {
     std::fputs("ANDRODOS_FRAMEWORK_GRAPHICS=signed-Java-font-builders-default-map-Latin-Hebrew-metrics-pixels-and-rejections\n",stderr);std::fflush(stderr);
 #if defined(ANDRODOS_SYSTEM_FONTS)
     std::fputs("ANDRODOS_FRAMEWORK_GRAPHICS=original-SystemFonts-XML-files-maps-alias-and-Latin-Hebrew-pixels\n",stderr);std::fflush(stderr);
+    {
+        // U+FF0B through the system fonts' fallback (the Noto Sans CJK subset
+        // of fonts.xml): a plus sign, not the empty box (tofu) of a missing
+        // glyph. Its ink is a cross: bars through the middle of its bounds
+        // and four empty corners, where a box has ink.
+        auto probe_class=env->FindClass("com/androdos/resourcefixture/FontProbe");CHECK_FONT(probe_class);
+        auto fullwidth=env->GetStaticMethodID(probe_class,"drawFullwidth","(I)[B");CHECK_FONT(fullwidth);
+        constexpr SkColor green=0xff1b7a3e;jvalue color[1]{};color[0].i=static_cast<jint>(green);
+        auto plus=static_cast<jbyteArray>(env->CallStaticObjectMethodA(probe_class,fullwidth,color));CHECK_FONT(plus && !env->ExceptionCheck());
+        auto plus_size=env->GetArrayLength(plus);CHECK_FONT(plus_size>32 && plus_size<65536);
+        std::vector<jbyte> plus_bytes(plus_size);env->GetByteArrayRegion(plus,0,plus_size,plus_bytes.data());CHECK_FONT(!env->ExceptionCheck());
+        auto plus_codec=SkCodec::MakeFromData(SkData::MakeWithCopy(plus_bytes.data(),plus_bytes.size()));CHECK_FONT(plus_codec && plus_codec->dimensions()==SkISize::Make(96,96));
+        SkBitmap glyph;CHECK_FONT(glyph.tryAllocN32Pixels(96,96));CHECK_FONT(plus_codec->getPixels(glyph.info(),glyph.getPixels(),glyph.rowBytes())==SkCodec::kSuccess);
+        int left=96,top=96,right=-1,bottom=-1,ink=0;
+        for(int y=0;y<96;++y)for(int x=0;x<96;++x) {
+            auto c=glyph.getColor(x,y);
+            if(c==green){++ink;left=std::min(left,x);right=std::max(right,x);top=std::min(top,y);bottom=std::max(bottom,y);}
+            else CHECK_FONT(c==SK_ColorWHITE);
+        }
+        const int width=right-left+1,height=bottom-top+1;
+        CHECK_FONT(ink>40 && width>=16 && height>=16 && width<=60 && height<=60);
+        auto inked=[&](int x,int y){return glyph.getColor(x,y)==green;};
+        bool row=false,column=false;
+        for(int y=top+height/3;y<=bottom-height/3 && !row;++y){int n=0;for(int x=left;x<=right;++x)n+=inked(x,y);row=n*10>=width*8;}
+        for(int x=left+width/3;x<=right-width/3 && !column;++x){int n=0;for(int y=top;y<=bottom;++y)n+=inked(x,y);column=n*10>=height*8;}
+        CHECK_FONT(row && column);
+        for(int y=0;y<height/4;++y)for(int x=0;x<width/4;++x) {
+            CHECK_FONT(!inked(left+x,top+y) && !inked(right-x,top+y) && !inked(left+x,bottom-y) && !inked(right-x,bottom-y));
+        }
+        env->DeleteLocalRef(plus);env->DeleteLocalRef(probe_class);
+        std::fprintf(stderr,"ANDRODOS_FRAMEWORK_GRAPHICS=system-font-fallback-fullwidth-plus-sign ink=%d bounds=%dx%d\n",ink,width,height);std::fflush(stderr);
+    }
 #endif
     return true;
 #undef CHECK_FONT

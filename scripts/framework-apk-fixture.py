@@ -2,6 +2,11 @@
 import argparse,atexit,hashlib,json,os,re,shutil,subprocess,zipfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
+def font_assets(lock):
+    """The font assets of the font data (scripts/framework-font-data.py): the pinned files, then each derived font and its notice."""
+    import importlib.util
+    spec=importlib.util.spec_from_file_location('framework_font_data',Path(__file__).resolve().parents[1]/'scripts/framework-font-data.py')
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module.font_assets(lock)
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 NATIVE=['libfixturenative.so','libfixturemath.so','libfixturezlib.so','libfixturecpp.so','libfixturelibc.so','libfixturesys.so','libfixturetls.so','libfixtureenv.so','libc++_shared.so']
 # SQLite as an app bundles it: the amalgamation's defaults, threads, usleep for busy waits.
@@ -31,7 +36,7 @@ def main():
     source=ROOT/'samples/art-resource';steps=[];font_data=None;font_directory=None
     if a.font_data:
         font_directory=Path(a.font_data).resolve();font_data=json.loads((font_directory/'report.json').read_text());lock=json.loads((ROOT/'art/framework/font-data.lock.json').read_text())
-        if not font_data['verified'] or font_data['lock_sha256']!=sha(ROOT/'art/framework/font-data.lock.json') or font_data['files']!=[{'asset':r['asset'],'bytes':r['bytes'],'sha256':r['sha256']} for r in lock['files']]:raise ValueError('Changed font-data provenance')
+        if not font_data['verified'] or font_data['lock_sha256']!=sha(ROOT/'art/framework/font-data.lock.json') or font_data['files']!=font_assets(lock):raise ValueError('Changed font-data provenance')
         for row in font_data['files']:
             file=font_directory/'assets'/row['asset']
             if file.is_symlink() or file.stat().st_size!=row['bytes'] or sha(file)!=row['sha256']:raise ValueError('Changed font asset')

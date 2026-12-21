@@ -21,9 +21,21 @@ final class HostCompositor {
     /**
      * Gives a window layer its Win32 window, shown while the layer is shown and
      * has a frame; input in it goes to {@code server}, the server end of the
-     * window's input channel.
+     * window's input channel. The window belongs to the app's taskbar button
+     * (AppUserModelID "AndroDos.App." and run-app's app id, else
+     * {@code packageName}).
      */
-    static native boolean present(SurfaceControl layer, String title, InputChannel server);
+    static native boolean present(SurfaceControl layer, String title, String packageName, InputChannel server);
+
+    /**
+     * Sets the layer's Win32 window title and icons: {@code big} and
+     * {@code small} are ARGB rows of {@code bigSize} and {@code smallSize}
+     * pixels (null keeps an icon).
+     */
+    static native boolean setIdentity(SurfaceControl layer, String title, int[] big, int bigSize, int[] small, int smallSize);
+
+    /** {big, small}: the icon sizes in pixels for the DPI of the layer's window. */
+    static native int[] iconSizes(SurfaceControl layer);
 
     /**
      * Composites a child window (dialog, popup) into {@code owner}'s window:

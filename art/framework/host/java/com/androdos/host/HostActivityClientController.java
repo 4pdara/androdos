@@ -59,6 +59,13 @@ final class HostActivityClientController extends IActivityClientController.Defau
         report("stopped", token);
     }
 
+    /** Activity.setTaskDescription: a label names the activity's window (HostWindowSession). */
+    @Override
+    public void setTaskDescription(IBinder token, android.app.ActivityManager.TaskDescription values) {
+        HostLog.record("client.setTaskDescription");
+        HostWindowSession.taskDescriptionChanged(token, values != null ? values.getLabel() : null);
+    }
+
     @Override
     public void activityDestroyed(IBinder token) {
         HostLog.record("client.activityDestroyed");

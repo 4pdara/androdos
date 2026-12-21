@@ -362,6 +362,13 @@ Test("bundle split choice: x86_64, nearest density, he/en/fr, every feature with
     // Between xhdpi (320) and xxhdpi (480) the higher density wins a tie.
     Assert(Chosen(new(400)).Contains("config.xxhdpi:density"), Chosen(new(400)));
     Assert(BundleOptions.AndroidDpi(96) == 160 && BundleOptions.AndroidDpi(192) == 320 && BundleOptions.AndroidDpi(144) == 240);
+    // The manager's density is the engine's (HostDisplayManager.densityOf: (DPI x 160 + 48) / 96)
+    // for every Windows scale, and of this PC's primary monitor.
+    for (var dpi = 96; dpi <= 384; dpi++)
+        Assert(BundleOptions.AndroidDpi(dpi) == (dpi * 160 + 48) / 96, "density of " + dpi + " DPI");
+    var monitorDpi = DisplayDensity.PrimaryMonitorDpi();
+    Assert(monitorDpi >= 96 && DisplayDensity.EngineAndroidDpi() == BundleOptions.AndroidDpi(monitorDpi), "monitor " + monitorDpi);
+    Console.WriteLine("primary monitor: " + monitorDpi + " DPI, density " + DisplayDensity.EngineAndroidDpi());
     var x86 = AppBundles.ChooseSplits(["config.x86", "config.armeabi_v7a"], new());
     Assert(x86.Single() == ("config.x86", "abi"));
     try { AppBundles.ChooseSplits(["config.arm64_v8a", "config.armeabi_v7a", "config.mdpi"], new()); throw new Exception("ARM-only accepted"); }

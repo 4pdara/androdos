@@ -13,7 +13,8 @@ try
         root = arguments[rootIndex + 1];
         arguments.RemoveRange(rootIndex, 2);
     }
-    var options = new BundleOptions();
+    // The density the engine gives apps on this PC (160 x the primary monitor's DPI / 96).
+    var options = new BundleOptions(DisplayDensity.EngineAndroidDpi());
     var dpiIndex = arguments.IndexOf("--dpi");
     if (dpiIndex >= 0)
     {
@@ -24,7 +25,7 @@ try
     }
     if (arguments.Count == 0) throw new ArgumentException(
         "Commands: verify APK | bundle FILE | configure-engine FOLDER | import FILE [AndroDos] | list | launch ID | remove ID | report ID FILE.zip [NOTE] | diagnostics FILE. Optional --root DIRECTORY, --dpi DENSITY.\n" +
-        "FILE is an .apk or an app bundle (.apks, .apkm, .xapk); bundle shows the base and the splits chosen for this PC (screen density --dpi, default 320 = xhdpi; x86_64; he, en, fr) without importing.\n" +
+        "FILE is an .apk or an app bundle (.apks, .apkm, .xapk); bundle shows the base and the splits chosen for this PC (density --dpi, default the engine's on this PC: 160 x the primary monitor's DPI / 96; x86_64; he, en, fr) without importing.\n" +
         "configure-engine takes the AndroDos engine bundle folder: AndroDos.Engine.exe, runtime\\, framework.jar and framework.jar.sha256. " +
         "launch runs: AndroDos.Engine.exe run-app RUNTIME APK FRAMEWORK SHA256 DATA_ROOT APP_ID [--internet] [--split SPLIT.apk ...].");
     using var library = new LibraryService(new AppPaths(root)) { BundleOptions = options };

@@ -149,6 +149,30 @@ final class HostEnvProbe {
             String[] names = f.list();
             line(out, "java.probe:" + probe + ".list", names == null ? "null" : String.valueOf(names.length));
         }
+        // The display and the languages the app was given (from the Windows
+        // monitor's scale and the user's display languages): density, size,
+        // locales, the layout direction of the configuration and of the
+        // activity's window, and the process default locale.
+        try {
+            android.content.res.Configuration config = context.getResources().getConfiguration();
+            line(out, "java.config.densityDpi", config.densityDpi);
+            line(out, "java.metrics.densityDpi", context.getResources().getDisplayMetrics().densityDpi);
+            line(out, "java.config.screenDp", config.screenWidthDp + "x" + config.screenHeightDp);
+            line(out, "java.config.locales", config.getLocales().toLanguageTags());
+            line(out, "java.config.layoutDirection",
+                    config.getLayoutDirection() == android.view.View.LAYOUT_DIRECTION_RTL ? "rtl" : "ltr");
+            line(out, "java.locale.default", java.util.Locale.getDefault().toLanguageTag());
+            line(out, "java.locales.default", android.os.LocaleList.getDefault().toLanguageTags());
+            line(out, "java.app.supportsRtl", (context.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL) != 0);
+            if (context instanceof android.app.Activity) {
+                android.view.View decor = ((android.app.Activity) context).getWindow().getDecorView();
+                line(out, "java.window.layoutDirection",
+                        decor.getLayoutDirection() == android.view.View.LAYOUT_DIRECTION_RTL ? "rtl" : "ltr");
+                line(out, "java.window.title", ((android.app.Activity) context).getTitle());
+            }
+        } catch (Throwable t) {
+            line(out, "java.config", error(t));
+        }
         // /proc as the app may read it.
         line(out, "java.proc.cmdline", read("/proc/self/cmdline"));
         line(out, "java.proc.environ", read("/proc/self/environ"));

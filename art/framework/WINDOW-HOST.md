@@ -190,3 +190,78 @@ MessageQueue; the queue's Windows event wakes the Looper (the qualified
 - Typed Hebrew text reaches an `EditText` through the input method path.
 - Close → `onPause`, `onStop`, `onDestroy`; the Win32 window and all layers,
   buffers and channels are released.
+
+## Window identity, density and languages (December 2026)
+
+Found by the owner with his own app (BookLibrary) on a Hebrew Windows 11 at
+more than 100% scale: the window was titled with the component name, every
+app shared one generic taskbar button, content was laid out for 160 dpi
+whatever the display, a paragraph starting with Latin text was laid out
+left to right, and U+FF0B FULLWIDTH PLUS SIGN drew as a box.
+
+- **Title**: what Android shows for the window's task (Recents): the label
+  of the activity's task description if it set one
+  (`Activity.setTaskDescription` reaches `IActivityClientController`), else
+  `ActivityInfo.loadLabel` (the activity's `android:label`, else the
+  application's), in the app's locale (`HostWindowSession.windowLabel`).
+  Android's own `WindowManager.LayoutParams` title (the component name, from
+  `Activity.attach`) still names the layer.
+- **Icon**: the engine draws the launcher icon itself, as a launcher does:
+  `PackageItemInfo.loadUnbadgedIcon` (the activity's `android:icon`, else the
+  application's, else the system's default app icon; adaptive icons through
+  the original `AdaptiveIconDrawable` with the system's icon mask) into a
+  Bitmap at the sizes the window's DPI asks for (`SM_CXICON`, `SM_CXSMICON`,
+  `HostCompositor.iconSizes`), set as `ICON_BIG` and `ICON_SMALL`
+  (`HostCompositor.setIdentity`). Chosen over a manager-written `.ico`:
+  the engine has the original resource and drawable code, so the icon is
+  the one Android would show (density, adaptive mask), also for apps run
+  without the manager; no extra file crosses into the AppContainer.
+- **Taskbar button**: each window gets the AppUserModelID
+  `AndroDos.App.<app id>` (run-app's app id, the name of the app's
+  AppContainer profile; the package name when there is none) through the
+  shell's window property store (`SHGetPropertyStoreForWindow`,
+  `PKEY_AppUserModel_ID`), set by the engine's window thread inside the
+  AppContainer before the window is shown, so each app has its own button.
+  The relaunch properties (pinning) are not set: the relaunch command would
+  be the manager's, which has no command to start one app yet.
+- **Density**: the app process is per-monitor DPI aware (v2). The display
+  takes the effective DPI of the primary monitor, where the windows open
+  (`HostDisplayManager`): `densityDpi` = 160 x DPI / 96 (100% 160, 125% 200,
+  150% 240, 200% 320) in DisplayMetrics, DisplayInfo and Configuration;
+  sizes are physical pixels (the display keeps 1280x800 dp: 1920x1200
+  pixels at 150%). A window that opens on or moves to a monitor with
+  another DPI (`WM_DPICHANGED`) changes the density as Android changes a
+  display's density: the process gets a `ConfigurationChangeItem`, then each
+  activity that does not handle the change (`android:configChanges`) is
+  relaunched (`ActivityRelaunchItem`, ending in its lifecycle state) and one
+  that does gets `ActivityConfigurationChangeItem`; the window then takes the
+  size Windows suggests (a resize). Unlike a phone, the relaunch keeps the
+  activity's window (`preserveWindow`, as for a resize): the Win32 window is
+  the display. The manager chooses bundle density splits for the same
+  density (docs/BUNDLES.md).
+- **Languages**: the device's locale list is the Windows user's display
+  languages in their order (`GetUserPreferredUILanguages`, read inside the
+  AppContainer), mapped to Android locales by `HostLocaleManager.fromWindows`
+  (BCP 47 through `Locale.forLanguageTag`, so he-IL is Android's iw/he; sort
+  suffixes dropped; `qps-ploc`/`qps-plocm` to en-XA/ar-XB; en-US if empty).
+  `Configuration.setLocales` then sets the layout direction from the first
+  one, and the original resource negotiation picks the app's language, as
+  on a phone: a Hebrew Windows lays apps out right to left. (The engine had
+  he-IL then en-US fixed: an app with Hebrew strings only in its default
+  resources then resolved to en-US, which is left to right.) A test
+  controller may state the list for a run (`ANDRODOS_UI_LANGUAGES`, forwarded
+  by the engine only when well-formed; the gate states he-IL;en-US, which
+  its fixtures expect).
+- **Fullwidth forms**: art/framework/SYSTEM-FONTS-WINDOWS.md.
+
+Proof (`scripts/framework-windows-tests.py` `require_fidelity`, every product
+run of the resource fixture; `scripts/fidelity-windows-tests.py`): the
+window read from outside (GetWindowText, WM_GETICON pixels: the fixture's
+adaptive icon colours and mask, the shell's AppUserModelID), the engine's and
+the app's density against the window's monitor, the stated Hebrew list
+giving right-to-left configuration and window, the runner's own languages
+read inside the AppContainer and mapped, a stated list with an RTL language,
+a pseudo-locale, a sort suffix and a repeat, and, where the runner's display
+allows another scale, a scale change while the app runs (WM_DPICHANGED, the
+density change, the relaunched activity drawing its density split's
+drawable at the new density).

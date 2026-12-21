@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- AndroDos two-font qualification profile. Font bytes and licenses are pinned
-     in font-data.lock.json. This is not the complete Android system font set.
-     Both fonts are variable ([wdth,wght]); as Android's fonts.xml does, each
-     instance names its weight axis (NotoSansHebrew's default instance is
-     Thin, wght 100). -->
+<!-- AndroDos system font profile. Font bytes and licenses are pinned in
+     font-data.lock.json. This is not the complete Android system font set.
+     The fonts are variable (Roboto and Noto Sans Hebrew [wdth,wght], the Noto
+     Sans CJK subset [wght]); as Android's fonts.xml does, each instance names
+     its weight axis (the Noto fonts' default instance is Thin, wght 100).
+     Families without a name are fallbacks for every family, as on Android. -->
 <familyset version="23">
     <family name="sans-serif">
         <font weight="400" style="normal">Roboto.ttf
@@ -18,6 +19,17 @@
             <axis tag="wght" stylevalue="400" />
         </font>
         <font weight="700" style="normal">NotoSansHebrew.ttf
+            <axis tag="wght" stylevalue="700" />
+        </font>
+    </family>
+    <!-- Halfwidth and Fullwidth Forms (U+FF00-FFEF, e.g. U+FF0B FULLWIDTH PLUS
+         SIGN): Android falls back to Noto Sans CJK for them. A subset of Noto
+         Sans CJK SC (Noto Sans SC) made from the pinned source in CI. -->
+    <family lang="zh-Hans">
+        <font weight="400" style="normal">NotoSansCJK-Fullwidth.ttf
+            <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="700" style="normal">NotoSansCJK-Fullwidth.ttf
             <axis tag="wght" stylevalue="700" />
         </font>
     </family>

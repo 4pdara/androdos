@@ -303,8 +303,9 @@ public partial class MainWindow : Window
         await WorkAsync(async () =>
         {
             InstallPage.MarkInstalling();
-            // Bundles: the splits for this screen's density (Windows 100% = Android mdpi).
-            library.BundleOptions = new BundleOptions(BundleOptions.AndroidDpi(VisualTreeHelper.GetDpi(this).PixelsPerInchX));
+            // Bundles: the splits for the density the engine gives apps on this PC
+            // (its primary monitor's scale; Windows 100% = Android mdpi).
+            library.BundleOptions = new BundleOptions(DisplayDensity.EngineAndroidDpi());
             var installed = await library.ImportAsync(filePath, EngineKind.AndroDos, displayName);
             InstallPage.Reset();
             ShowAppsPage();

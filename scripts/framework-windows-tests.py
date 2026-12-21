@@ -7,6 +7,11 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+def font_assets(lock):
+    """The font assets of the font data (scripts/framework-font-data.py): the pinned files, then each derived font and its notice."""
+    import importlib.util
+    spec=importlib.util.spec_from_file_location('framework_font_data',Path(__file__).resolve().parents[1]/'scripts/framework-font-data.py')
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module.font_assets(lock)
 def require(v,m):
     if not v:raise RuntimeError(m)
 # A5 milestone 2: full window frames (ANDRODOS_WINDOW_FRAME_FULL=WxH:source:
@@ -513,11 +518,170 @@ class ProductRunUser:
         finally:
             self.gdi.SelectObject(dc,old);self.gdi.DeleteObject(bitmap);self.gdi.DeleteDC(dc);self.user.ReleaseDC(None,screen)
 
+# Window identity, display density and languages, as the desktop and Windows
+# have them (art/framework/WINDOW-HOST.md "Window identity, density and
+# languages"): read from outside the app, compared with what the engine and
+# the app report.
+RTL_LANGUAGES={'ar','fa','he','iw','ur','ps','yi','ji','ug','ckb','dv','sd','syr','nqo'}
+def window_identity(h):
+    """The app window as the shell has it: its title (GetWindowText), its
+    icons (WM_GETICON ICON_BIG and ICON_SMALL, read back as 32-bit pixels)
+    and its AppUserModelID (the shell's window property store, which the
+    taskbar groups buttons by)."""
+    from ctypes import wintypes
+    user=ctypes.WinDLL('user32',use_last_error=True);gdi=ctypes.WinDLL('gdi32');shell=ctypes.WinDLL('shell32');ole=ctypes.WinDLL('ole32')
+    user.GetWindowTextLengthW.argtypes=[wintypes.HWND];user.GetWindowTextW.argtypes=[wintypes.HWND,wintypes.LPWSTR,ctypes.c_int]
+    user.SendMessageTimeoutW.argtypes=[wintypes.HWND,wintypes.UINT,wintypes.WPARAM,wintypes.LPARAM,wintypes.UINT,wintypes.UINT,ctypes.POINTER(ctypes.c_size_t)]
+    user.SendMessageTimeoutW.restype=ctypes.c_size_t
+    length=user.GetWindowTextLengthW(h);text=ctypes.create_unicode_buffer(length+2);user.GetWindowTextW(h,text,length+2)
+    def icon(kind):
+        handle=ctypes.c_size_t(0)
+        return handle.value if user.SendMessageTimeoutW(h,0x7F,kind,0,0x2,5000,ctypes.byref(handle)) else 0
+    class ICONINFO(ctypes.Structure):_fields_=[('fIcon',wintypes.BOOL),('x',wintypes.DWORD),('y',wintypes.DWORD),('mask',wintypes.HBITMAP),('color',wintypes.HBITMAP)]
+    class BITMAP(ctypes.Structure):_fields_=[('type',ctypes.c_long),('width',ctypes.c_long),('height',ctypes.c_long),('stride',ctypes.c_long),('planes',ctypes.c_ushort),('bits',ctypes.c_ushort),('data',ctypes.c_void_p)]
+    user.GetIconInfo.argtypes=[ctypes.c_void_p,ctypes.POINTER(ICONINFO)];gdi.GetObjectW.argtypes=[ctypes.c_void_p,ctypes.c_int,ctypes.c_void_p]
+    gdi.GetDIBits.argtypes=[wintypes.HDC,wintypes.HBITMAP,wintypes.UINT,wintypes.UINT,ctypes.c_void_p,ctypes.c_void_p,wintypes.UINT]
+    gdi.CreateCompatibleDC.restype=wintypes.HDC;gdi.CreateCompatibleDC.argtypes=[wintypes.HDC];gdi.DeleteDC.argtypes=[wintypes.HDC];gdi.DeleteObject.argtypes=[ctypes.c_void_p]
+    def pixels(handle):
+        """{size, rgba rows} of an icon's colour bitmap (GetIconInfo, GetDIBits 32-bit top-down)."""
+        if not handle:return None
+        info=ICONINFO()
+        if not user.GetIconInfo(ctypes.c_void_p(handle),ctypes.byref(info)):return None
+        try:
+            bitmap=BITMAP()
+            if not info.color or not gdi.GetObjectW(info.color,ctypes.sizeof(bitmap),ctypes.byref(bitmap)):return None
+            width,height=bitmap.width,bitmap.height;dc=gdi.CreateCompatibleDC(None)
+            header=(ctypes.c_uint32*10)(40,width,(-height)&0xffffffff,1|(32<<16),0,width*height*4,0,0,0,0);data=ctypes.create_string_buffer(width*height*4)
+            try:require(gdi.GetDIBits(dc,info.color,0,height,data,header,0)==height,'GetDIBits of the window icon')
+            finally:gdi.DeleteDC(dc)
+            raw=data.raw;rgba=[(raw[i+2],raw[i+1],raw[i],raw[i+3]) for i in range(0,len(raw),4)]
+            return {'size':[width,height],'rgba':rgba}
+        finally:
+            if info.mask:gdi.DeleteObject(info.mask)
+            if info.color:gdi.DeleteObject(info.color)
+    class GUID(ctypes.Structure):_fields_=[('a',ctypes.c_uint32),('b',ctypes.c_uint16),('c',ctypes.c_uint16),('d',ctypes.c_ubyte*8)]
+    class PROPERTYKEY(ctypes.Structure):_fields_=[('fmtid',GUID),('pid',ctypes.c_uint32)]
+    class PROPVARIANT(ctypes.Structure):_fields_=[('vt',ctypes.c_ushort),('r1',ctypes.c_ushort),('r2',ctypes.c_ushort),('r3',ctypes.c_ushort),('value',ctypes.c_void_p),('extra',ctypes.c_void_p)]
+    def guid(a,b,c,d):return GUID(a,b,c,(ctypes.c_ubyte*8)(*d))
+    store=ctypes.c_void_p();app_id=None
+    ole.CoInitializeEx(None,0x2)
+    iid=guid(0x886d8eeb,0x8cf2,0x4446,[0x8d,0x02,0xcd,0xba,0x1d,0xbd,0xcf,0x99])
+    shell.SHGetPropertyStoreForWindow.argtypes=[wintypes.HWND,ctypes.POINTER(GUID),ctypes.POINTER(ctypes.c_void_p)]
+    if shell.SHGetPropertyStoreForWindow(h,ctypes.byref(iid),ctypes.byref(store))==0 and store.value:
+        table=ctypes.cast(ctypes.cast(store,ctypes.POINTER(ctypes.c_void_p))[0],ctypes.POINTER(ctypes.c_void_p))
+        get=ctypes.WINFUNCTYPE(ctypes.c_long,ctypes.c_void_p,ctypes.POINTER(PROPERTYKEY),ctypes.POINTER(PROPVARIANT))(table[5])
+        release=ctypes.WINFUNCTYPE(ctypes.c_ulong,ctypes.c_void_p)(table[2])
+        key=PROPERTYKEY(guid(0x9F4C2855,0x9F79,0x4B39,[0xA8,0xD0,0xE1,0xD4,0x2D,0xE1,0xD5,0xF3]),5);value=PROPVARIANT()
+        if get(store,ctypes.byref(key),ctypes.byref(value))==0:
+            app_id=ctypes.wstring_at(value.value) if value.vt==31 and value.value else None
+            ole.PropVariantClear(ctypes.byref(value))
+        release(store)
+    big,small=icon(1),icon(0)
+    return {'title':text.value,'icon_big':pixels(big),'icon_small':pixels(small),'app_user_model_id':app_id,'monitor_dpi':window_monitor_dpi(h)}
+def window_monitor_dpi(h):
+    """The effective DPI (Windows scale x 96) of the monitor the window is on,
+    read per-monitor aware (an unaware caller is told 96)."""
+    user=ctypes.WinDLL('user32');shcore=ctypes.WinDLL('shcore')
+    user.SetThreadDpiAwarenessContext.restype=ctypes.c_void_p;user.SetThreadDpiAwarenessContext.argtypes=[ctypes.c_void_p]
+    user.MonitorFromWindow.restype=ctypes.c_void_p;user.MonitorFromWindow.argtypes=[ctypes.c_void_p,ctypes.c_uint32]
+    previous=user.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))
+    try:
+        x,y=ctypes.c_uint(0),ctypes.c_uint(0)
+        require(shcore.GetDpiForMonitor(ctypes.c_void_p(user.MonitorFromWindow(ctypes.c_void_p(h),2)),0,ctypes.byref(x),ctypes.byref(y))==0,'GetDpiForMonitor')
+        return x.value
+    finally:
+        if previous:user.SetThreadDpiAwarenessContext(ctypes.c_void_p(previous))
+def android_density(windows_dpi):
+    """Android's density for a Windows DPI: 160 x DPI / 96 (100%: 160, 125%: 200, 150%: 240, 200%: 320)."""
+    return (windows_dpi*160+48)//96
+def windows_ui_languages():
+    """The Windows user's display languages (GetUserPreferredUILanguages, MUI_LANGUAGE_NAME)."""
+    kernel=ctypes.WinDLL('kernel32',use_last_error=True);count,size=ctypes.c_ulong(0),ctypes.c_ulong(0)
+    require(kernel.GetUserPreferredUILanguages(8,ctypes.byref(count),None,ctypes.byref(size)),'GetUserPreferredUILanguages')
+    buffer=ctypes.create_unicode_buffer(size.value)
+    require(kernel.GetUserPreferredUILanguages(8,ctypes.byref(count),buffer,ctypes.byref(size)),'GetUserPreferredUILanguages')
+    return [n for n in ctypes.wstring_at(ctypes.addressof(buffer),size.value).split('\0') if n]
+def android_locales(names):
+    """What the engine's mapping (HostLocaleManager.fromWindows) must give, as
+    LocaleList.toLanguageTags writes it: a sort suffix dropped, the
+    pseudo-locales mapped, repeats skipped, en-US for an empty list."""
+    out=[]
+    for name in names:
+        tag=name.strip().split('_')[0]
+        tag={'qps-ploc':'en-XA','qps-plocm':'ar-XB'}.get(tag.lower(),tag)
+        parts=tag.split('-');norm=[parts[0].lower()]
+        for part in parts[1:]:norm.append(part.title() if len(part)==4 else part.upper() if len(part)==2 or part.isdigit() else part.lower())
+        tag='-'.join(norm)
+        if tag and tag not in out:out.append(tag)
+    return out or ['en-US']
+def layout_of(tags):return 'rtl' if tags[0].split('-')[0] in RTL_LANGUAGES else 'ltr'
+def engine_line(stderr,prefix):
+    """key=value fields of the engine's one line starting with prefix (ANDRODOS_LOCALES, ANDRODOS_DISPLAY)."""
+    lines=[l for l in stderr.splitlines() if l.startswith(prefix+' ')]
+    require(len(lines)==1,'expected one %s line, got %r'%(prefix,lines))
+    return dict(p.split('=',1) for p in lines[0].split(' ')[1:] if '=' in p)
+def icon_checks(icon,background,foreground):
+    """The launcher icon in a window icon: the foreground's colour in the
+    middle, the background's colour inside the mask at the left of the
+    middle row, the mask applied (transparent corner) where alpha is kept."""
+    if not icon:return 'no icon'
+    width,height=icon['size'];rgba=icon['rgba'];at=lambda x,y:rgba[y*width+x]
+    near=lambda p,c:all(abs(a-b)<=40 for a,b in zip(p[:3],c))
+    problems=[]
+    if not near(at(width//2,height//2),foreground):problems.append('middle %r'%(at(width//2,height//2),))
+    if not near(at(max(1,width*3//16),height//2),background):problems.append('left of the middle %r'%(at(max(1,width*3//16),height//2),))
+    if any(p[3] for p in rgba):
+        if at(width//2,height//2)[3]!=255 or at(0,0)[3]>128:problems.append('alpha middle %d corner %d'%(at(width//2,height//2)[3],at(0,0)[3]))
+    return '; '.join(problems) if problems else None
+# The resource fixture's window (samples/art-resource): its activity's label
+# in Hebrew, its adaptive launcher icon's colours (res/drawable/fixture_icon_*).
+FIXTURE_TITLE='\u05d7\u05dc\u05d5\u05df \u05d4\u05d1\u05d3\u05d9\u05e7\u05d4 \u05e9\u05dc AndroDos'
+FIXTURE_ICON_BACKGROUND=(0x0b,0x6e,0x4f);FIXTURE_ICON_FOREGROUND=(0xff,0xc1,0x07)
+def require_fidelity(record,stderr,hostenv,what,app_id):
+    """The fixture's window and configuration as on a phone set to Hebrew
+    (the run states the Windows display languages he-IL;en-US):
+    - identity: the window's title is the activity's label in Hebrew, its
+      big and small icons are the app's adaptive launcher icon, and its
+      AppUserModelID is the app's own (its own taskbar button);
+    - density: the engine's display and the app's Configuration and
+      DisplayMetrics have 160 x DPI / 96 of the window's monitor;
+    - languages: the engine took the stated list, the app's configuration
+      has he-IL then en-US and is right to left (its window's views too when
+      the app declares android:supportsRtl, which the fixture does not)."""
+    identity=record.get('window_identity') or {};rows={}
+    problems=[]
+    want=lambda ok,text:problems.append(text) if not ok else None
+    want(identity.get('title')==FIXTURE_TITLE,'window title %r, expected the activity label %r'%(identity.get('title'),FIXTURE_TITLE))
+    want(identity.get('app_user_model_id')=='AndroDos.App.'+app_id,'AppUserModelID %r'%identity.get('app_user_model_id'))
+    for kind in ('big','small'):
+        want(identity.get('icon_'+kind) and identity['icon_'+kind][0]>=16 and not identity.get('icon_%s_problems'%kind),
+            '%s icon %r: %s'%(kind,identity.get('icon_'+kind),identity.get('icon_%s_problems'%kind)))
+    marks=[l for l in stderr.splitlines() if l.startswith('ANDRODOS_WINDOW_IDENTITY ')]
+    want(marks and all(' icon_big=0 ' not in l and ' icon_small=0 ' not in l for l in marks),'engine identity lines %r'%marks[:3])
+    want(any(l.startswith('ANDRODOS_WINDOW_APP_ID ') and ' set=1' in l for l in stderr.splitlines()),'the engine did not set the AppUserModelID')
+    dpi=identity.get('monitor_dpi') or 0;density=android_density(dpi)
+    display=engine_line(stderr,'ANDRODOS_DISPLAY')
+    want(display.get('windows_dpi')==str(dpi) and display.get('density')==str(density),'engine display %r for monitor DPI %d (density %d)'%(display,dpi,density))
+    locales=engine_line(stderr,'ANDRODOS_LOCALES')
+    want(locales=={'source':'controller','windows':'he-IL;en-US','android':'he-IL,en-US','layout':'rtl'},'engine locales %r'%locales)
+    import urllib.parse
+    for line in (hostenv or '').splitlines():
+        if '\t' in line:key,value=line.split('\t',1);rows[key]=urllib.parse.unquote(value,errors='replace')
+    # The window's views follow the configuration's direction when the app
+    # declares android:supportsRtl, as on Android (the fixture does not: left to right).
+    window_direction='rtl' if rows.get('java.app.supportsRtl')=='true' else 'ltr'
+    for key,expected in {'java.config.densityDpi':str(density),'java.metrics.densityDpi':str(density),'java.config.locales':'he-IL,en-US',
+            'java.config.layoutDirection':'rtl','java.window.layoutDirection':window_direction,'java.locales.default':'he-IL,en-US','java.window.title':FIXTURE_TITLE}.items():
+        want(rows.get(key)==expected,'app %s=%r, expected %r'%(key,rows.get(key),expected))
+    require(not problems,'%s: window identity, density or languages differ:\n  %s'%(what,'\n  '.join(problems)))
+    return {'title':identity.get('title'),'app_user_model_id':identity.get('app_user_model_id'),'monitor_dpi':dpi,'density':density,
+        'icons':[identity.get('icon_big'),identity.get('icon_small')],'locales':locales,'app':{k:rows.get(k) for k in sorted(rows) if k.startswith(('java.config.','java.metrics.','java.window.','java.locale'))}}
 def stage_system_fonts(system,apk):
     """Stages the read-only /system of the runtime: the system font
-    configuration (art/framework/system/fonts.xml) and the checked Roboto and
-    Noto Sans Hebrew fonts with their licenses from the signed resource APK
-    (font-data.lock.json, verified by the caller)."""
+    configuration (art/framework/system/fonts.xml) and the checked Roboto,
+    Noto Sans Hebrew and Noto Sans CJK subset (Halfwidth and Fullwidth Forms)
+    fonts with their licenses from the signed resource APK (font-data.lock.json,
+    verified by the caller)."""
     root=Path(__file__).resolve().parents[1]
     require(not system.exists(),'Unexpected preexisting system mount')
     (system/'fonts').mkdir(parents=True);(system/'etc').mkdir()
@@ -527,7 +691,7 @@ def stage_system_fonts(system,apk):
     xml=(root/'art/framework/system/fonts.xml').read_bytes()
     stage('etc/fonts.xml',xml);stage('etc/font_fallback.xml',xml)
     with zipfile.ZipFile(apk) as archive:
-        for name,asset in [('Roboto','roboto'),('NotoSansHebrew','notosanshebrew')]:
+        for name,asset in [('Roboto','roboto'),('NotoSansHebrew','notosanshebrew'),('NotoSansCJK-Fullwidth','notosanscjk-fullwidth')]:
             stage('fonts/'+name+'.ttf',archive.read('assets/fonts/'+asset+'/font.ttf'))
             stage('fonts/'+name+'-OFL.txt',archive.read('assets/fonts/'+asset+'/OFL.txt'))
     return staged
@@ -983,7 +1147,9 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
             # A4: the fixture's native code runs over the original bionic libc.so in every
             # run (main() sets ANDRODOS_BIONIC_LIBC=original for this whole qualification;
             # real apps keep the hand-written subset, app-windows-run.py).
-            env=dict(os.environ,ANDRODOS_CHECK_JNI='1',ANDRODOS_JIT_CODE_DUMP='1',ANDRODOS_BIONIC_LIBC='original')
+            # The fixture's checks expect a Hebrew Windows (its he-IL strings, right-to-left):
+            # the Windows display languages are stated for the run (HostLocaleManager).
+            env=dict(os.environ,ANDRODOS_CHECK_JNI='1',ANDRODOS_JIT_CODE_DUMP='1',ANDRODOS_BIONIC_LIBC='original',ANDRODOS_UI_LANGUAGES='he-IL;en-US')
             for name in ('ANDRODOS_GPU','ANDRODOS_GPU_TEST'):env.pop(name,None)
             if variant=='self-check-fail':env['ANDRODOS_GPU_TEST']='self-check-fail'
             if variant=='device-lost':env.update(ANDRODOS_GPU='warp',ANDRODOS_GPU_TEST='device-lost')
@@ -997,6 +1163,12 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
                 h=ui.window(240);require(h,'run %d: no app window'%number)
                 record['window_seconds']=round(time.time()-started,1)
                 time.sleep(3);record['window_size']=list(ui.size(h))
+                # The window as the desktop shows it: title, icons, taskbar identity, monitor DPI.
+                identity=window_identity(h)
+                record['window_identity']={'title':identity['title'],'app_user_model_id':identity['app_user_model_id'],'monitor_dpi':identity['monitor_dpi'],
+                    'icon_big':identity['icon_big'] and identity['icon_big']['size'],'icon_small':identity['icon_small'] and identity['icon_small']['size'],
+                    'icon_big_problems':icon_checks(identity['icon_big'],FIXTURE_ICON_BACKGROUND,FIXTURE_ICON_FOREGROUND),
+                    'icon_small_problems':icon_checks(identity['icon_small'],FIXTURE_ICON_BACKGROUND,FIXTURE_ICON_FOREGROUND)}
                 if variant=='device-lost':
                     # The loss comes at HWUI's second frame: wait until GDI paints the window.
                     deadline=time.time()+15
@@ -1196,6 +1368,7 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
             # file system; the environment is an Android 16 app process's.
             record['host_environment']=require_host_environment(hostenv,'run %d'%number,host_identity_strings(root,runtime,Path(engine).parent),app_id)
             record['app_environment']=require_guest_environment_line(stderr,'run %d'%number,app_id)
+            record['fidelity']=require_fidelity(record,stderr,hostenv,'run %d'%number,app_id)
             require(record['native_cpp']=='sorted=19 total=60 caught=\u05e9\u05dc\u05d5\u05dd',
                 'run %d: the app\'s C++ library did not run as built: %r'%(number,record['native_cpp']))
             require(record['service']=='create=1 start=1 startId=1 stopSelf=true bind=1 unbind=1 destroy=1 main=true','run %d: the service lifecycle differs: %r'%(number,record['service']))
@@ -1384,7 +1557,7 @@ def main():
             require('Verified using v2 scheme (APK Signature Scheme v2): true' in (fixture/'verify.log').read_text(),'Missing official resource APK signature verification')
             if result['java_fonts_requested']:
                 lock_file=root/'art/framework/font-data.lock.json';lock=json.loads(lock_file.read_text());fonts=m.get('font_data');require(fonts and fonts['verified'] and fonts['lock_sha256']==sha(lock_file),'Missing checked font fixture')
-                require(fonts['files']==[{'asset':r['asset'],'bytes':r['bytes'],'sha256':r['sha256']} for r in lock['files']],'Changed font-data manifest')
+                require(fonts['files']==font_assets(lock),'Changed font-data manifest')
                 with zipfile.ZipFile(apk) as archive:
                     for row in fonts['files']:
                         name='assets/'+row['asset'];require(archive.namelist().count(name)==1,'Duplicate/missing font asset');data=archive.read(name);require(len(data)==row['bytes'] and hashlib.sha256(data).hexdigest()==row['sha256'],'Changed signed font asset')
@@ -1490,6 +1663,10 @@ def main():
                     if result['system_fonts_requested']:
                         require('ANDRODOS_FRAMEWORK_GRAPHICS=original-SystemFonts-XML-files-maps-alias-and-Latin-Hebrew-pixels' in proc.stderr,'Missing actual original system font loading')
                         require('ANDRODOS_FRAMEWORK_SYSTEM=readonly-files-and-font-open-denied' in proc.stderr,'Missing native read-only system ACL proof')
+                        # U+FF0B FULLWIDTH PLUS SIGN through the system fallback (the Noto Sans CJK subset): a plus, not tofu.
+                        fullwidth=re.findall(r'ANDRODOS_FRAMEWORK_GRAPHICS=system-font-fallback-fullwidth-plus-sign ink=(\d+) bounds=(\d+)x(\d+)',proc.stderr)
+                        require(len(fullwidth)==1,'Missing the fullwidth plus sign drawn through the system font fallback')
+                        result['fullwidth_plus_sign']={'ink':int(fullwidth[0][0]),'bounds':[int(fullwidth[0][1]),int(fullwidth[0][2])]}
                         require('Failed to open/read system font configurations' not in proc.stderr,'System font XML initialization recovered from an error')
                         result['system_fonts_verified']=True
                     require('ANDRODOS_FRAMEWORK_RESOURCE=original-APK-and-framework-string-OK' in proc.stderr and 'ANDRODOS_FRAMEWORK_STAGE=Original-resource-JNI-checked' in proc.stderr,'Missing actual managed resource JNI proof')

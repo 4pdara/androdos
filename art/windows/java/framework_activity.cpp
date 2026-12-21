@@ -47,6 +47,7 @@ void report(JNIEnv* env,jclass launcher) {
 // Returns false only when the driver itself cannot start (missing classes);
 // Framework failures are reported through the markers above.
 bool AndroDosRegisterHostCompositor(JNIEnv*);
+bool AndroDosRegisterHostDisplay(JNIEnv*);
 bool AndroDosRegisterHostKeyboard(JNIEnv*);
 bool AndroDosRegisterHostKeystore(JNIEnv*);
 
@@ -63,6 +64,8 @@ bool AndroDosRunActivityHost(JNIEnv* env,const char* apk,int mode,bool* lifecycl
     stage("Prepare");
     launcher=env->FindClass("com/androdos/host/HostActivityLauncher");
     if(!launcher){failed(env,__LINE__);return false;}
+    // The display's DPI and the system languages come from Windows.
+    if(!AndroDosRegisterHostDisplay(env)){failed(env,__LINE__);return false;}
     // The host window manager reads back each window's first frame (A2).
     if(present_windows && !AndroDosRegisterHostCompositor(env)){failed(env,__LINE__);return false;}
     if(!AndroDosRegisterHostKeyboard(env)){failed(env,__LINE__);return false;}

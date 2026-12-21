@@ -3,7 +3,7 @@
   "repository": "https://github.com/google/fonts",
   "commit": "ea38d571f5afd617cab890d5e86377c75ced3e99",
   "license": "SIL Open Font License 1.1; retain each bundled OFL.txt",
-  "profile": "Unmodified Roboto Latin plus Noto Sans Hebrew; not a full Android system font set",
+  "profile": "Unmodified Roboto Latin plus Noto Sans Hebrew, and a subset of Noto Sans CJK (Halfwidth and Fullwidth Forms) made in CI from the pinned source; not a full Android system font set",
   "files": [
     {
       "source": "ofl/roboto/Roboto[wdth,wght].ttf",
@@ -46,6 +46,63 @@
       "asset": "fonts/notosanshebrew/METADATA.pb",
       "bytes": 1443,
       "sha256": "14715b15694dcfaa11d8be07fbd6fe08724813f81ca26205e17e172f2031ab34"
+    }
+  ],
+  "derived": [
+    {
+      "purpose": "Fallback for the Halfwidth and Fullwidth Forms block (U+FF00-FFEF: U+FF01-FF5E fullwidth ASCII such as U+FF0B, U+FF5F-FFDC, U+FFE0-FFEE), as Android's fonts.xml falls back to NotoSansCJK; without it they draw as tofu",
+      "asset": "fonts/notosanscjk-fullwidth/font.ttf",
+      "license_asset": "fonts/notosanscjk-fullwidth/OFL.txt",
+      "system_file": "NotoSansCJK-Fullwidth.ttf",
+      "unicodes": [
+        [
+          65280,
+          65519
+        ]
+      ],
+      "bytes": 133932,
+      "sha256": "4fb7de73f7bdb068c9ff36625ceaa1c01d0fc195f2e318ae41ccdee90815007f",
+      "glyphs_mapped": 224,
+      "license": "SIL Open Font License 1.1 (a subset is a Modified Version: same licence, the bundled OFL.txt kept beside it, no Reserved Font Name ('Source') in its name)",
+      "source": {
+        "description": "Noto Sans SC, Google Fonts' TrueType variable build of Noto Sans CJK SC (Adobe and Google), wght 100-900",
+        "path": "ofl/notosanssc/NotoSansSC[wght].ttf",
+        "url": "https://raw.githubusercontent.com/google/fonts/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf",
+        "bytes": 17772300,
+        "sha256": "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"
+      },
+      "license_file": {
+        "path": "ofl/notosanssc/OFL.txt",
+        "url": "https://raw.githubusercontent.com/google/fonts/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/notosanssc/OFL.txt",
+        "bytes": 4388,
+        "sha256": "1c05c68c34f9708415aada51f17e1b0092d2cea709bf4a94cd38114f9e73d7d9"
+      },
+      "metadata": {
+        "path": "ofl/notosanssc/METADATA.pb",
+        "url": "https://raw.githubusercontent.com/google/fonts/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/notosanssc/METADATA.pb",
+        "bytes": 1296,
+        "sha256": "c6c4bdb785793b2de1da177caeeffcd0c90d7680bdab2de8f88ab45007bc59bc"
+      },
+      "subsetter": {
+        "tool": "fontTools.subset (build tool only, never shipped; MIT)",
+        "url": "https://files.pythonhosted.org/packages/43/ef/3575cacafe63d7d78b639e815bb3637cd0a66c6365efc5aed636a92cdb12/fonttools-4.69.1-py3-none-any.whl",
+        "bytes": 1301769,
+        "sha256": "20e9dfac71694d9eeae48bb53c877bdf43b914794d69a769940728a1929cc835",
+        "options": {
+          "layout_features": [
+            "*"
+          ],
+          "name_IDs": [
+            "*"
+          ],
+          "name_languages": [
+            "*"
+          ],
+          "name_legacy": true,
+          "notdef_outline": true,
+          "recalc_timestamp": false
+        }
+      }
     }
   ]
 }

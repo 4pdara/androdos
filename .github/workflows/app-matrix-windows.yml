@@ -61,6 +61,10 @@ jobs:
       matrix:
         os: [windows-2022, windows-2025]
         shard: ${{ fromJSON(inputs.shards) }}
+    # As the gate's windows job: the apps run as on a Hebrew Windows (the
+    # matrix baselines were measured with he-IL then en-US).
+    env:
+      ANDRODOS_UI_LANGUAGES: he-IL;en-US
     runs-on: ${{ matrix.os }}
     timeout-minutes: 210
     steps:

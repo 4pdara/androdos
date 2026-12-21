@@ -28,7 +28,6 @@ import android.os.Binder;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
-import android.os.LocaleList;
 import android.os.Looper;
 import android.os.RemoteException;
 import android.window.ActivityWindowInfo;
@@ -339,6 +338,9 @@ public final class HostActivityLauncher {
             android.view.ThreadedRenderer.sRendererEnabled = presentWindows && HostCompositor.hardwareRenderer();
             application = app;
             activity = launcher;
+            // The display and the system languages come from Windows (the
+            // monitor's scale, the user's display languages).
+            HostDisplayManager.start();
             configuration = configuration();
             main = new Handler(Looper.getMainLooper());
             // System apps from the pinned folder the engine staged at /system
@@ -425,15 +427,17 @@ public final class HostActivityLauncher {
         }
     }
 
-    /** One display, he-IL then en-US, sized like {@link HostDisplayManager}. */
+    /**
+     * One display, sized and dense like {@link HostDisplayManager} (the
+     * Windows monitor's scale), with the Windows user's display languages
+     * ({@link HostLocaleManager#systemLocales}); the layout direction is
+     * the first language's, as Configuration.setLocales sets it.
+     */
     private static Configuration configuration() {
         Configuration config = new Configuration();
         config.setToDefaults();
-        config.setLocales(LocaleList.forLanguageTags("he-IL,en-US"));
-        config.densityDpi = HostDisplayManager.DENSITY;
-        config.screenWidthDp = HostDisplayManager.WIDTH;
-        config.screenHeightDp = HostDisplayManager.HEIGHT;
-        config.smallestScreenWidthDp = HostDisplayManager.HEIGHT;
+        config.setLocales(HostLocaleManager.systemLocales());
+        displaySize(config);
         config.orientation = Configuration.ORIENTATION_LANDSCAPE;
         config.screenLayout = (config.screenLayout & Configuration.SCREENLAYOUT_LAYOUTDIR_MASK)
                 | Configuration.SCREENLAYOUT_SIZE_XLARGE | Configuration.SCREENLAYOUT_LONG_NO;
@@ -444,7 +448,7 @@ public final class HostActivityLauncher {
         config.navigation = Configuration.NAVIGATION_NONAV;
         config.uiMode = Configuration.UI_MODE_TYPE_NORMAL | Configuration.UI_MODE_NIGHT_NO;
         config.fontScale = 1f;
-        Rect bounds = new Rect(0, 0, HostDisplayManager.WIDTH, HostDisplayManager.HEIGHT);
+        Rect bounds = new Rect(0, 0, HostDisplayManager.width(), HostDisplayManager.height());
         config.windowConfiguration.setBounds(bounds);
         config.windowConfiguration.setAppBounds(bounds);
         config.windowConfiguration.setMaxBounds(bounds);
@@ -458,14 +462,22 @@ public final class HostActivityLauncher {
         }
     }
 
-    /** The display configuration windows are laid out with. */
+    /** The display's density and its size in dp (the configuration's display fields). */
+    private static void displaySize(Configuration config) {
+        config.densityDpi = HostDisplayManager.density();
+        float scale = config.densityDpi / 160f;
+        config.screenWidthDp = (int) (HostDisplayManager.width() / scale);
+        config.screenHeightDp = (int) (HostDisplayManager.height() / scale);
+        config.smallestScreenWidthDp = Math.min(config.screenWidthDp, config.screenHeightDp);
+    }
+
     /**
      * The configuration of a window of {@code width} x {@code height} pixels
      * on the AndroDos display (the window's bounds, sizes in dp, orientation).
      */
     static Configuration windowConfiguration(int width, int height) {
         Configuration config = currentConfiguration();
-        float scale = HostDisplayManager.DENSITY / 160f;
+        float scale = config.densityDpi / 160f;
         config.screenWidthDp = (int) (width / scale);
         config.screenHeightDp = (int) (height / scale);
         config.smallestScreenWidthDp = Math.min(config.screenWidthDp, config.screenHeightDp);
@@ -485,6 +497,59 @@ public final class HostActivityLauncher {
         synchronized (LOCK) {
             return new Configuration(configuration);
         }
+    }
+
+    /**
+     * Main thread: a window moved to a monitor with another DPI (or the
+     * monitor's scale changed). As the system does when the display density
+     * changes: the process gets the new global configuration
+     * (ConfigurationChangeItem: Resources, DisplayMetrics, Application and
+     * component callbacks), then each activity is relaunched to inflate its
+     * views at the new density unless it declares it handles the change
+     * (android:configChanges), which gets ActivityConfigurationChangeItem and
+     * onConfigurationChanged. The Win32 window is the display, so a relaunch
+     * keeps the activity's window (as for a resize).
+     */
+    static void densityChanged(int windowsDpi) {
+        Configuration old;
+        Configuration updated;
+        IApplicationThread client;
+        synchronized (LOCK) {
+            if (configuration == null || !HostDisplayManager.setWindowsDpi(windowsDpi)) {
+                return;
+            }
+            old = new Configuration(configuration);
+            displaySize(configuration);
+            updated = new Configuration(configuration);
+            client = thread;
+        }
+        int changes = old.diff(updated);
+        System.err.println("ANDRODOS_DISPLAY_CHANGED windows_dpi=" + windowsDpi + " density=" + updated.densityDpi
+                + " screen_dp=" + updated.screenWidthDp + "x" + updated.screenHeightDp + " changes=0x" + Integer.toHexString(changes));
+        if (client == null || changes == 0) {
+            return;
+        }
+        schedule(new android.app.servertransaction.ConfigurationChangeItem(new Configuration(updated), 0));
+        if (interactive()) {
+            HostTask.configurationChanged(changes, updated);
+        } else {
+            IBinder launched;
+            synchronized (LOCK) {
+                launched = "launching".equals(state) ? token : null;
+            }
+            if (launched != null) {
+                schedule(new android.app.servertransaction.ActivityConfigurationChangeItem(launched, new Configuration(updated),
+                        activityWindowInfo()));
+            }
+        }
+    }
+
+    /** The window an activity has: the whole display. */
+    static ActivityWindowInfo activityWindowInfo() {
+        Rect bounds = new Rect(0, 0, HostDisplayManager.width(), HostDisplayManager.height());
+        ActivityWindowInfo window = new ActivityWindowInfo();
+        window.set(false, bounds, bounds);
+        return window;
     }
 
     static void attached(IApplicationThread client, long startSeq) throws RemoteException {
@@ -535,7 +600,7 @@ public final class HostActivityLauncher {
             HostTask.start(activity, intent);
             return;
         }
-        Rect bounds = new Rect(0, 0, HostDisplayManager.WIDTH, HostDisplayManager.HEIGHT);
+        Rect bounds = new Rect(0, 0, HostDisplayManager.width(), HostDisplayManager.height());
         ActivityWindowInfo window = new ActivityWindowInfo();
         window.set(false, bounds, bounds);
         LaunchActivityItem launch = new LaunchActivityItem(token, intent, 1, activity,
@@ -1169,12 +1234,12 @@ public final class HostActivityLauncher {
      */
     public static boolean windowFrameVerified() {
         synchronized (LOCK) {
-            int pixels = HostDisplayManager.WIDTH * HostDisplayManager.HEIGHT;
+            int pixels = HostDisplayManager.width() * HostDisplayManager.height();
             return windows && finished && failure == null && "destroyed".equals(state) && firstFrame != null
-                    && firstFrame[0] == HostDisplayManager.WIDTH && firstFrame[1] == HostDisplayManager.HEIGHT
+                    && firstFrame[0] == HostDisplayManager.width() && firstFrame[1] == HostDisplayManager.height()
                     && firstFrame[2] >= 1 && firstFrame[3] > 1 && (firstFrame[5] & 1) == 0
-                    && firstWindow != null && firstWindow[0] == HostDisplayManager.WIDTH
-                    && firstWindow[1] == HostDisplayManager.HEIGHT && firstWindow[2] == pixels && firstWindow[3] == 1
+                    && firstWindow != null && firstWindow[0] == HostDisplayManager.width()
+                    && firstWindow[1] == HostDisplayManager.height() && firstWindow[2] == pixels && firstWindow[3] == 1
                     && HostCompositor.windows() == 0;
         }
     }
@@ -1516,7 +1581,7 @@ public final class HostActivityLauncher {
     /** A2 keys acceptance: the Backspace key events edited the text and the window shows it. */
     public static boolean windowKeysVerified() {
         synchronized (LOCK) {
-            int pixels = HostDisplayManager.WIDTH * HostDisplayManager.HEIGHT;
+            int pixels = HostDisplayManager.width() * HostDisplayManager.height();
             return windowTextVerified() && AFTER_KEYS.equals(keyedText)
                     && keyedFrame != null && typedFrame != null && keyedFrame[2] > typedFrame[2]
                     && keyedFrame[6] != typedFrame[6]
@@ -1532,7 +1597,7 @@ public final class HostActivityLauncher {
      */
     public static boolean windowTextVerified() {
         synchronized (LOCK) {
-            int pixels = HostDisplayManager.WIDTH * HostDisplayManager.HEIGHT;
+            int pixels = HostDisplayManager.width() * HostDisplayManager.height();
             return windowClickVerified() && TYPED.equals(typedText)
                     && typedFrame != null && clickFrame != null && typedFrame[2] > clickFrame[2]
                     && typedFrame[6] != clickFrame[6]
@@ -1548,7 +1613,7 @@ public final class HostActivityLauncher {
      */
     public static boolean windowClickVerified() {
         synchronized (LOCK) {
-            int pixels = HostDisplayManager.WIDTH * HostDisplayManager.HEIGHT;
+            int pixels = HostDisplayManager.width() * HostDisplayManager.height();
             return windowFrameVerified() && clickText != null && clickText.equals(expectedCounter)
                     && clickInput != null && clickInput[0] >= 2 && clickInput[1] == clickInput[0] && clickInput[2] >= 1
                     && clickFrame != null && firstFrame != null && clickFrame[2] > firstFrame[2]

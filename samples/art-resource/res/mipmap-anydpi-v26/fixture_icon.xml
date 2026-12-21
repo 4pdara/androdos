@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The fixture's launcher icon (adaptive, as most apps' are): the desktop
+     window and taskbar show it, drawn by the original AdaptiveIconDrawable
+     with the system's icon mask. framework-windows-tests.py reads it back
+     from the window (WM_GETICON): the background colour inside the mask,
+     the foreground dot in the middle, transparent corners. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/fixture_icon_background" />
+    <foreground android:drawable="@drawable/fixture_icon_foreground" />
+</adaptive-icon>

@@ -1,4 +1,5 @@
 <resources>
+  <string name="activity_label">חלון הבדיקה של AndroDos</string>
   <string name="greeting">משאב AndroDos 42</string>
   <string name="increment">הוספה</string>
   <string name="counter">מונה %1$d</string>

@@ -36,7 +36,7 @@ public static class InstallRefusals
 /// <param name="Languages">Language splits to keep, besides the base's own resources.</param>
 public sealed record BundleOptions(int Dpi = BundleOptions.DefaultDpi, IReadOnlyList<string>? Languages = null)
 {
-    /// <summary>xhdpi: the command line's default.</summary>
+    /// <summary>xhdpi: the default where no density is given (the manager and the command line give the engine's, DisplayDensity).</summary>
     public const int DefaultDpi = 320;
     public static readonly IReadOnlyList<string> DefaultLanguages = ["he", "en", "fr"];
     public IReadOnlyList<string> ChosenLanguages => Languages ?? DefaultLanguages;

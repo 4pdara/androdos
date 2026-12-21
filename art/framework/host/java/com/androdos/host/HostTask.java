@@ -4,6 +4,8 @@ package com.androdos.host;
 import android.app.ActivityManager;
 import android.app.ActivityThread;
 import android.app.ResultInfo;
+import android.app.servertransaction.ActivityConfigurationChangeItem;
+import android.app.servertransaction.ActivityRelaunchItem;
 import android.app.servertransaction.ActivityResultItem;
 import android.app.servertransaction.ClientTransactionItem;
 import android.app.servertransaction.DestroyActivityItem;
@@ -21,6 +23,7 @@ import android.content.res.TypedArray;
 import android.graphics.Rect;
 import android.os.Binder;
 import android.os.IBinder;
+import android.util.MergedConfiguration;
 import android.window.ActivityWindowInfo;
 
 import java.util.ArrayList;
@@ -365,11 +368,50 @@ final class HostTask {
         return stack.isEmpty() && pending.isEmpty();
     }
 
+    /**
+     * The display density changed (HostActivityLauncher.densityChanged): as
+     * ActivityRecord.ensureActivityConfiguration does, each activity that
+     * does not handle every changed field (android:configChanges) is
+     * relaunched, ending in the lifecycle state it is in (its window kept:
+     * the Win32 window is the display); one that handles them gets the new
+     * configuration (onConfigurationChanged). An activity in a transition
+     * gets the new configuration when it next launches or relaunches.
+     */
+    static void configurationChanged(int changes, Configuration config) {
+        List<ClientTransactionItem[]> transactions = new ArrayList<>();
+        synchronized (LOCK) {
+            if (ended) {
+                return;
+            }
+            for (Record r : stack) {
+                if (!r.launched || r.finishing
+                        || (r.state != State.RESUMED && r.state != State.PAUSED && r.state != State.STOPPED)) {
+                    continue;
+                }
+                boolean relaunch = (changes & ~r.info.getRealConfigChanged()) != 0;
+                HostLog.record("task.configuration " + r.name() + (relaunch ? " relaunch" : " changed")
+                        + " changes=0x" + Integer.toHexString(changes));
+                if (!relaunch) {
+                    transactions.add(new ClientTransactionItem[] {new ActivityConfigurationChangeItem(r.token,
+                            new Configuration(config), HostActivityLauncher.activityWindowInfo())});
+                    continue;
+                }
+                ClientTransactionItem state = r.state == State.RESUMED ? new ResumeActivityItem(r.token, false, false)
+                        : r.state == State.PAUSED ? new PauseActivityItem(r.token, false, false, true, false)
+                        : new StopActivityItem(r.token);
+                transactions.add(new ClientTransactionItem[] {new ActivityRelaunchItem(r.token, null, null, changes,
+                        new MergedConfiguration(new Configuration(config), new Configuration()), true,
+                        HostActivityLauncher.activityWindowInfo()), state});
+            }
+        }
+        for (ClientTransactionItem[] items : transactions) {
+            HostActivityLauncher.scheduleItems(items);
+        }
+    }
+
     private static LaunchActivityItem launch(Record r) {
         Configuration config = HostActivityLauncher.currentConfiguration();
-        Rect bounds = new Rect(0, 0, HostDisplayManager.WIDTH, HostDisplayManager.HEIGHT);
-        ActivityWindowInfo window = new ActivityWindowInfo();
-        window.set(false, bounds, bounds);
+        ActivityWindowInfo window = HostActivityLauncher.activityWindowInfo();
         r.info.applicationInfo = HostActivityLauncher.packages().applicationInfo(0);
         HostLog.record("task.launch " + r.name());
         return new LaunchActivityItem(r.token, r.intent, ++idents, r.info, config, new Configuration(), 0, null,

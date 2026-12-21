@@ -38,12 +38,15 @@ metadata: the base is the APK whose manifest has no `split` attribute.
    - ABI: `x86_64`, else `x86`; a module whose ABI splits are all ARM is
      refused, and so is a chosen set whose native code (`lib/<abi>/`) has no
      x86_64 or x86.
-   - Density: the bucket nearest the screen (ldpi 120 ... xxxhdpi 640; a tie
-     goes to the higher one). The desktop app passes the primary display's
-     density (Windows 100% = 96 DPI = Android mdpi 160, 200% = xhdpi); the CLI
-     uses xhdpi (320) unless `--dpi N` is given. The engine currently
-     reports 160 dpi to apps, so resources from any density split still
-     resolve (Android scales them).
+   - Density: the bucket nearest the density the engine gives apps on this
+     PC (ldpi 120 ... xxxhdpi 640; a tie goes to the higher one): 160 x the
+     primary monitor's effective DPI / 96, where the engine opens an app's
+     windows (Windows 100% = 96 DPI = Android mdpi 160, 150% = hdpi 240,
+     200% = xhdpi 320; `DisplayDensity` in AndroDos.Core, the engine's
+     `HostDisplayManager`). The desktop app and the CLI use it; the CLI's
+     `--dpi N` overrides it. A window moved to a monitor with another scale
+     changes the density (art/framework/WINDOW-HOST.md); resources from the
+     chosen density split still resolve there (Android scales them).
    - Languages: he (also the legacy `iw`), en and fr; the base keeps its own
      default resources.
    - Every feature split, with its own configuration splits; other

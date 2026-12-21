@@ -101,7 +101,7 @@ final class HostWindowManager extends IWindowManager.Default {
 
     private static void size(int displayId, Point out) {
         if (displayId == Display.DEFAULT_DISPLAY && out != null) {
-            out.set(HostDisplayManager.WIDTH, HostDisplayManager.HEIGHT);
+            out.set(HostDisplayManager.width(), HostDisplayManager.height());
         }
     }
 
@@ -117,7 +117,7 @@ final class HostWindowManager extends IWindowManager.Default {
 
     @Override
     public int getInitialDisplayDensity(int displayId) {
-        return displayId == Display.DEFAULT_DISPLAY ? HostDisplayManager.DENSITY : -1;
+        return displayId == Display.DEFAULT_DISPLAY ? HostDisplayManager.density() : -1;
     }
 
     @Override

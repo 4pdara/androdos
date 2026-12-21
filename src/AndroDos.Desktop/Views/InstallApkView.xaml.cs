@@ -83,9 +83,10 @@ public partial class InstallApkView : UserControl
                 throw new InvalidDataException(BundleMessages.UnsupportedFile);
             }
 
-            // A bundle is opened, its splits for this PC chosen (this screen's density) and every
-            // chosen APK verified, as the import will do; the extracted copies are deleted here.
-            var options = new BundleOptions(BundleOptions.AndroidDpi(VisualTreeHelper.GetDpi(this).PixelsPerInchX));
+            // A bundle is opened, its splits for this PC chosen (the density the engine gives
+            // apps here) and every chosen APK verified, as the import will do; the extracted
+            // copies are deleted here.
+            var options = new BundleOptions(DisplayDensity.EngineAndroidDpi());
             var (identity, icon, fileSize, abis, bundleName, partsText) = await Task.Run(async () =>
             {
                 var sizeText = FormatHelper.GetFileSizeText(filePath);

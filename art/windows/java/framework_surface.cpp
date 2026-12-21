@@ -30,6 +30,8 @@
 #include <cstdint>
 #include <cctype>
 #include <cstdio>
+#include <cstring>
+#include <cwchar>
 #include <limits>
 #include <map>
 #include <mutex>
@@ -40,6 +42,7 @@
 #include <utility>
 #include <vector>
 #include <zlib.h>
+#include <propsys.h>
 
 using AndroDosCanvasBind=int (*)(JNIEnv*,jobject,void*,int,int,int,int,int,int,int);
 struct AndroDosInputTarget;
@@ -1080,7 +1083,10 @@ constexpr UINT kCreateMessage=WM_APP+2,kDestroyMessage=WM_APP+3,kCountsMessage=W
     kAddChildMessage=WM_APP+6,kRemoveChildMessage=WM_APP+7,kMoveChildMessage=WM_APP+8,kChildFocusMessage=WM_APP+9,
     // WebView (framework_webview.cpp): a function run on this thread in order
     // with its messages, and a child window's position in its host.
-    kRunMessage=WM_APP+10,kChildOriginMessage=WM_APP+11;
+    kRunMessage=WM_APP+10,kChildOriginMessage=WM_APP+11,
+    // The window's desktop identity (title, icons) from the window manager,
+    // and the check of the DPI of the monitor a new window was placed on.
+    kIdentityMessage=WM_APP+12,kDpiCheckMessage=WM_APP+13;
 // A child window of an activity (dialog, popup menu): no Win32 window of its
 // own; composited into its activity's window at x,y as SurfaceFlinger
 // composites it, with its own input channel. WindowManager.LayoutParams
@@ -1095,18 +1101,24 @@ struct Child{std::shared_ptr<LayerState> layer;AndroDosInputTarget* input=nullpt
 struct ChildRequest{std::shared_ptr<LayerState> layer;AndroDosInputTarget* input=nullptr;int x=0,y=0,width=0,height=0,inset_left=0,inset_top=0;
     jint flags=0;float dim=0;};
 const wchar_t kWindowClass[]=L"AndroDosWindow";
-struct CreateRequest{std::shared_ptr<LayerState> layer;std::wstring title;AndroDosInputTarget* input=nullptr;HWND window=nullptr;HANDLE done=nullptr;};
+// app_id: the taskbar identity (AppUserModelID) of the app's windows.
+struct CreateRequest{std::shared_ptr<LayerState> layer;std::wstring title,app_id;AndroDosInputTarget* input=nullptr;HWND window=nullptr;HANDLE done=nullptr;};
+// HostCompositor.setIdentity: the window's title and launcher icon (ARGB rows, not premultiplied).
+struct IdentityRequest{std::wstring title;std::vector<jint> big,small;int big_size=0,small_size=0;};
 // Window thread state: the layer each window presents (kept alive by the
 // window) and the server end of its input channel.
 struct WindowEntry{HWND window;std::shared_ptr<LayerState> layer;AndroDosInputTarget* input;int64_t down_time=0;bool pressed=false;wchar_t high_surrogate=0;
     int64_t key_down_time[256]{};int32_t key_repeat[256]{};bool hovering=false;int client_width=0,client_height=0;
     std::vector<Child> children;AndroDosInputTarget* touch_target=nullptr;int touch_dx=0,touch_dy=0;
-    AndroDosGpuWindow* gpu=nullptr;};  // its EGL window surface (GPU presentation), if any
+    AndroDosGpuWindow* gpu=nullptr;  // its EGL window surface (GPU presentation), if any
+    // The DPI the window's content is laid out for (the display density the
+    // app was given) and the window's icons (destroyed with the window).
+    UINT dpi=USER_DEFAULT_SCREEN_DPI;HICON big_icon=nullptr,small_icon=nullptr;};
 // Typed text goes to the host input method (HostInputMethodManager.typed),
 // called from this thread attached to the VM for the call only.
 jclass ime_class=nullptr;jmethodID ime_typed=nullptr;
 jclass launcher_class=nullptr;jmethodID launcher_close=nullptr;
-jclass session_class=nullptr;jmethodID session_resized=nullptr;
+jclass session_class=nullptr;jmethodID session_resized=nullptr,session_dpi=nullptr;
 WindowEntry* entry_of(HWND window);
 void send_text(const wchar_t* text,int length) {
     if(!vm || !ime_class || length<=0)return;
@@ -1221,6 +1233,161 @@ void client_resized(HWND window,int width,int height) {
     env->CallStaticVoidMethod(session_class,session_resized,entry->layer->id,width,height);
     if(env->ExceptionCheck())env->ExceptionClear();
     vm->DetachCurrentThread();
+}
+// Per-monitor DPI awareness (v2) and the window's desktop identity. The
+// functions of Windows 10 1703 and later (user32, shcore) and the shell's
+// window property store (shell32) are looked up at run time; without them a
+// window keeps 96 DPI (100%) and the shell's defaults.
+struct DesktopApi {
+    DPI_AWARENESS_CONTEXT (WINAPI* set_thread_awareness)(DPI_AWARENESS_CONTEXT)=nullptr;
+    UINT (WINAPI* dpi_for_window)(HWND)=nullptr;
+    int (WINAPI* metrics_for_dpi)(int,UINT)=nullptr;
+    BOOL (WINAPI* adjust_for_dpi)(LPRECT,DWORD,BOOL,DWORD,UINT)=nullptr;
+    HRESULT (WINAPI* dpi_for_monitor)(HMONITOR,int,UINT*,UINT*)=nullptr;
+    HRESULT (WINAPI* window_property_store)(HWND,REFIID,void**)=nullptr;
+    HRESULT (WINAPI* com_initialize)(LPVOID,DWORD)=nullptr;
+    void (WINAPI* com_uninitialize)()=nullptr;
+};
+template<typename T> void bind_function(T& target,HMODULE module,const char* name) {
+    if(module)target=reinterpret_cast<T>(reinterpret_cast<void*>(GetProcAddress(module,name)));
+}
+const DesktopApi& desktop_api() {
+    static const DesktopApi api=[] {
+        DesktopApi value;
+        HMODULE user=GetModuleHandleW(L"user32.dll");
+        bind_function(value.set_thread_awareness,user,"SetThreadDpiAwarenessContext");
+        bind_function(value.dpi_for_window,user,"GetDpiForWindow");
+        bind_function(value.metrics_for_dpi,user,"GetSystemMetricsForDpi");
+        bind_function(value.adjust_for_dpi,user,"AdjustWindowRectExForDpi");
+        bind_function(value.dpi_for_monitor,LoadLibraryExW(L"shcore.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32),"GetDpiForMonitor");
+        bind_function(value.window_property_store,LoadLibraryExW(L"shell32.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32),"SHGetPropertyStoreForWindow");
+        HMODULE ole=LoadLibraryExW(L"ole32.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
+        bind_function(value.com_initialize,ole,"CoInitializeEx");bind_function(value.com_uninitialize,ole,"CoUninitialize");
+        return value;
+    }();
+    return api;
+}
+// The effective DPI of a monitor (its Windows scale x 96), read in the
+// per-monitor-aware context (an unaware caller is told 96).
+UINT monitor_dpi(HMONITOR monitor) {
+    const auto& api=desktop_api();
+    if(!monitor || !api.dpi_for_monitor)return USER_DEFAULT_SCREEN_DPI;
+    DPI_AWARENESS_CONTEXT previous=api.set_thread_awareness?api.set_thread_awareness(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2):nullptr;
+    UINT x=0,y=0;const HRESULT read=api.dpi_for_monitor(monitor,0 /*MDT_EFFECTIVE_DPI*/,&x,&y);
+    if(previous)api.set_thread_awareness(previous);
+    return SUCCEEDED(read) && x>=USER_DEFAULT_SCREEN_DPI/2 && x<=USER_DEFAULT_SCREEN_DPI*8?x:USER_DEFAULT_SCREEN_DPI;
+}
+// A Java thread that measures or sizes a window does it per-monitor aware,
+// as the window thread: in physical pixels (an unaware thread would be given
+// and would give coordinates scaled to 96 DPI).
+struct PerMonitorScope {
+    DPI_AWARENESS_CONTEXT previous=nullptr;
+    PerMonitorScope(){if(const auto& api=desktop_api();api.set_thread_awareness)previous=api.set_thread_awareness(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);}
+    ~PerMonitorScope(){if(previous)desktop_api().set_thread_awareness(previous);}
+    PerMonitorScope(const PerMonitorScope&)=delete;PerMonitorScope& operator=(const PerMonitorScope&)=delete;
+};
+UINT window_dpi(HWND window) {
+    const auto& api=desktop_api();
+    const UINT dpi=api.dpi_for_window?api.dpi_for_window(window):0;
+    return dpi?dpi:USER_DEFAULT_SCREEN_DPI;
+}
+// The DPI the app's display was last given (HostDisplayManager): a window
+// placed on a monitor with another DPI changes it (dpi_changed).
+std::atomic<UINT> display_dpi{USER_DEFAULT_SCREEN_DPI};
+// The outer size of a window whose client area is width x height at dpi.
+RECT outer_rect(HWND window,int width,int height,UINT dpi) {
+    RECT bounds{0,0,width,height};
+    const DWORD style=static_cast<DWORD>(GetWindowLongPtrW(window,GWL_STYLE)),ex=static_cast<DWORD>(GetWindowLongPtrW(window,GWL_EXSTYLE));
+    if(const auto& api=desktop_api();api.adjust_for_dpi)api.adjust_for_dpi(&bounds,style,FALSE,ex,dpi);
+    else AdjustWindowRectEx(&bounds,style,FALSE,ex);
+    return bounds;
+}
+// The shell's properties of the window (the taskbar reads them): one
+// AppUserModelID per app gives each app its own taskbar button.
+const PROPERTYKEY kAppUserModelId={{0x9F4C2855,0x9F79,0x4B39,{0xA8,0xD0,0xE1,0xD4,0x2D,0xE1,0xD5,0xF3}},5};
+bool set_window_string(HWND window,const PROPERTYKEY& key,const std::wstring& value) {
+    const auto& api=desktop_api();if(!api.window_property_store || value.empty())return false;
+    IPropertyStore* store=nullptr;
+    static const IID kPropertyStore={0x886d8eeb,0x8cf2,0x4446,{0x8d,0x02,0xcd,0xba,0x1d,0xbd,0xcf,0x99}};  // IID_IPropertyStore
+    if(FAILED(api.window_property_store(window,kPropertyStore,reinterpret_cast<void**>(&store))) || !store)return false;
+    PROPVARIANT text{};text.vt=VT_LPWSTR;text.pwszVal=const_cast<wchar_t*>(value.c_str());  // copied by the store
+    const bool set=SUCCEEDED(store->SetValue(key,text)) && SUCCEEDED(store->Commit());
+    store->Release();return set;
+}
+std::string utf8(const std::wstring& text) {
+    if(text.empty())return std::string();
+    const int size=WideCharToMultiByte(CP_UTF8,0,text.data(),static_cast<int>(text.size()),nullptr,0,nullptr,nullptr);
+    std::string out(size>0?static_cast<size_t>(size):0,'\0');
+    if(size>0)WideCharToMultiByte(CP_UTF8,0,text.data(),static_cast<int>(text.size()),out.data(),size,nullptr,nullptr);
+    return out;
+}
+// %-encodes control characters, spaces and '%' for a one-line diagnostic.
+std::string escaped(const std::string& text) {
+    std::string out;
+    for(unsigned char c:text){if(c<=0x20 || c=='%'){char hex[4];std::snprintf(hex,sizeof(hex),"%%%02X",c);out+=hex;}else out+=static_cast<char>(c);}
+    return out;
+}
+// A 32-bit icon from ARGB rows (alpha not premultiplied, as Bitmap.getPixels gives them).
+HICON make_icon(const std::vector<jint>& argb,int size) {
+    if(size<=0 || size>256 || argb.size()!=static_cast<size_t>(size)*static_cast<size_t>(size))return nullptr;
+    BITMAPV5HEADER header{};header.bV5Size=sizeof(header);header.bV5Width=size;header.bV5Height=-size;header.bV5Planes=1;
+    header.bV5BitCount=32;header.bV5Compression=BI_BITFIELDS;header.bV5RedMask=0x00ff0000;header.bV5GreenMask=0x0000ff00;
+    header.bV5BlueMask=0x000000ff;header.bV5AlphaMask=0xff000000;
+    void* bits=nullptr;HDC screen=GetDC(nullptr);
+    HBITMAP color=screen?CreateDIBSection(screen,reinterpret_cast<BITMAPINFO*>(&header),DIB_RGB_COLORS,&bits,nullptr,0):nullptr;
+    if(screen)ReleaseDC(nullptr,screen);
+    if(!color || !bits){if(color)DeleteObject(color);return nullptr;}
+    std::memcpy(bits,argb.data(),argb.size()*sizeof(jint));  // 0xAARRGGBB: BGRA in memory
+    HBITMAP mask=CreateBitmap(size,size,1,1,nullptr);
+    ICONINFO info{};info.fIcon=TRUE;info.hbmColor=color;info.hbmMask=mask;
+    HICON icon=mask?CreateIconIndirect(&info):nullptr;
+    DeleteObject(color);if(mask)DeleteObject(mask);
+    return icon;
+}
+uint32_t pixels_hash(const std::vector<jint>& pixels) {
+    uint32_t hash=2166136261u;for(auto pixel:pixels){hash^=static_cast<uint32_t>(pixel);hash*=16777619u;}
+    return hash;
+}
+// Window thread: the window manager sets the window's title and icons (the
+// app's label and launcher icon); the taskbar shows them.
+bool apply_identity(HWND window,const IdentityRequest& request) {
+    auto* entry=entry_of(window);if(!entry)return false;
+    if(!request.title.empty())SetWindowTextW(window,request.title.c_str());
+    HICON big=make_icon(request.big,request.big_size),small=make_icon(request.small,request.small_size);
+    if(big){SendMessageW(window,WM_SETICON,ICON_BIG,reinterpret_cast<LPARAM>(big));if(entry->big_icon)DestroyIcon(entry->big_icon);entry->big_icon=big;}
+    if(small){SendMessageW(window,WM_SETICON,ICON_SMALL,reinterpret_cast<LPARAM>(small));if(entry->small_icon)DestroyIcon(entry->small_icon);entry->small_icon=small;}
+    std::fprintf(stderr,"ANDRODOS_WINDOW_IDENTITY window=%p title=%s icon_big=%d icon_small=%d icon_big_hash=%08x icon_small_hash=%08x dpi=%u\n",
+        static_cast<void*>(window),escaped(utf8(request.title)).c_str(),big?request.big_size:0,small?request.small_size:0,
+        static_cast<unsigned>(pixels_hash(request.big)),static_cast<unsigned>(pixels_hash(request.small)),entry->dpi);
+    std::fflush(stderr);
+    return !request.title.empty() || big || small;
+}
+// The window is now on a monitor with another DPI (WM_DPICHANGED, or a new
+// window placed on such a monitor): the window manager gives the app the new
+// display density first (a configuration change, HostWindowSession.desktopDpiChanged),
+// then the window takes the size Windows suggests (or keeps its logical size),
+// which reaches the app as a resize.
+void dpi_changed(HWND window,UINT dpi,const RECT* suggested) {
+    auto* entry=entry_of(window);if(!entry || !dpi || dpi==entry->dpi)return;
+    const UINT previous=entry->dpi;entry->dpi=dpi;display_dpi.store(dpi);
+    std::fprintf(stderr,"ANDRODOS_WINDOW_DPI window=%p from=%u to=%u\n",static_cast<void*>(window),previous,dpi);std::fflush(stderr);
+    if(vm && session_class && session_dpi) {
+        JNIEnv* env=nullptr;JavaVMAttachArgs args{JNI_VERSION_1_6,const_cast<char*>("AndroDosWindowInput"),nullptr};
+        if(vm->AttachCurrentThreadAsDaemon(&env,&args)==JNI_OK && env) {
+            env->CallStaticVoidMethod(session_class,session_dpi,entry->layer->id,static_cast<jint>(dpi));
+            if(env->ExceptionCheck())env->ExceptionClear();
+            vm->DetachCurrentThread();
+        }
+    }
+    RECT target{};
+    if(suggested)target=*suggested;
+    else {
+        RECT client{},outer{};GetClientRect(window,&client);GetWindowRect(window,&outer);
+        const RECT size=outer_rect(window,MulDiv(client.right-client.left,static_cast<int>(dpi),static_cast<int>(previous)),
+            MulDiv(client.bottom-client.top,static_cast<int>(dpi),static_cast<int>(previous)),dpi);
+        target=RECT{outer.left,outer.top,outer.left+(size.right-size.left),outer.top+(size.bottom-size.top)};
+    }
+    SetWindowPos(window,nullptr,target.left,target.top,target.right-target.left,target.bottom-target.top,SWP_NOZORDER|SWP_NOACTIVATE);
 }
 // The mouse without the left button is a mouse pointer: hover enter, move
 // and exit (TrackMouseEvent reports leaving), and wheel scrolls.
@@ -1641,7 +1808,7 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
     case WM_GETMINMAXINFO:{
         auto* info=reinterpret_cast<MINMAXINFO*>(lparam);auto layer=layer_of(window);
         if(layer) {
-            RECT bounds{0,0,layer->width,layer->height};AdjustWindowRectEx(&bounds,static_cast<DWORD>(GetWindowLongPtrW(window,GWL_STYLE)),FALSE,0);
+            const RECT bounds=outer_rect(window,layer->width,layer->height,window_dpi(window));
             info->ptMaxTrackSize.x=std::max<LONG>(info->ptMaxTrackSize.x,bounds.right-bounds.left);
             info->ptMaxTrackSize.y=std::max<LONG>(info->ptMaxTrackSize.y,bounds.bottom-bounds.top);
         }
@@ -1731,6 +1898,13 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
         if(wm_focused==window)wm_focused=nullptr;
         return AndroDosInputSendFocus(focused_input(entry),false)?1:0;}
     case kCountsMessage:if(auto* entry=entry_of(window))AndroDosInputCounts(entry->input,reinterpret_cast<uint64_t*>(lparam));return 0;
+    case kIdentityMessage:return apply_identity(window,*reinterpret_cast<const IdentityRequest*>(lparam))?1:0;
+    // Per-monitor DPI (v2): the window moved to a monitor with another DPI
+    // (or the monitor's scale changed); lparam is the size Windows suggests.
+    case WM_DPICHANGED:dpi_changed(window,HIWORD(wparam),reinterpret_cast<const RECT*>(lparam));return 0;
+    // A new window: the monitor Windows placed it on may have another DPI
+    // than the display the app laid it out for.
+    case kDpiCheckMessage:dpi_changed(window,window_dpi(window),nullptr);return 0;
     case kChildOriginMessage:{
         auto* entry=entry_of(window);auto* origin=reinterpret_cast<POINT*>(wparam);if(!entry || !origin)return 0;
         for(const auto& child:entry->children)if(child.layer.get()==reinterpret_cast<LayerState*>(lparam)){origin->x=child.x;origin->y=child.y;return 1;}
@@ -1751,6 +1925,8 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
             it->children.clear();
             {std::lock_guard<std::mutex> hold(painted_lock);
              for(auto p=painted.begin();p!=painted.end();++p)if(p->window==window){painted.erase(p);break;}}
+            if(it->big_icon)DestroyIcon(it->big_icon);
+            if(it->small_icon)DestroyIcon(it->small_icon);
             AndroDosInputTargetRelease(it->input);windows.erase(it);live_windows.fetch_sub(1);break;}
         break;}
     }
@@ -1758,6 +1934,13 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
 }
 DWORD WINAPI window_thread_main(void*) {
     MSG message{};PeekMessageW(&message,nullptr,WM_USER,WM_USER,PM_NOREMOVE);  // create the queue
+    // The windows are per-monitor DPI aware (v2): drawn in physical pixels at
+    // the display density, told when they move to a monitor with another DPI
+    // (WM_DPICHANGED), never stretched by the desktop. The thread is a
+    // single-threaded COM apartment (the shell's window properties; WebView2).
+    const auto& api=desktop_api();
+    if(api.set_thread_awareness)api.set_thread_awareness(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    const bool com=api.com_initialize && SUCCEEDED(api.com_initialize(nullptr,COINIT_APARTMENTTHREADED));
     WNDCLASSEXW type{};type.cbSize=sizeof(type);type.lpfnWndProc=window_procedure;type.hInstance=GetModuleHandleW(nullptr);
     type.hCursor=LoadCursorW(nullptr,MAKEINTRESOURCEW(32512));type.lpszClassName=kWindowClass;
     const bool registered=RegisterClassExW(&type)!=0;
@@ -1768,19 +1951,27 @@ DWORD WINAPI window_thread_main(void*) {
             if(registered) {
                 RECT bounds{0,0,request->layer->width,request->layer->height};
                 const DWORD style=WS_OVERLAPPEDWINDOW;  // resizable: sizes reach the app as IWindow.resized
-                AdjustWindowRectEx(&bounds,style,FALSE,0);
+                const UINT laid_out=display_dpi.load();
+                if(api.adjust_for_dpi)api.adjust_for_dpi(&bounds,style,FALSE,0,laid_out);else AdjustWindowRectEx(&bounds,style,FALSE,0);
                 HWND window=CreateWindowExW(0,kWindowClass,request->title.c_str(),style,CW_USEDEFAULT,CW_USEDEFAULT,
                     bounds.right-bounds.left,bounds.bottom-bounds.top,nullptr,nullptr,type.hInstance,nullptr);
                 if(window) {
                     windows_on_thread().push_back(WindowEntry{window,request->layer,request->input});request->input=nullptr;
                     windows_on_thread().back().client_width=request->layer->width;windows_on_thread().back().client_height=request->layer->height;
+                    windows_on_thread().back().dpi=laid_out;
+                    // The app's own taskbar button, set before the window is shown.
+                    const bool identity=set_window_string(window,kAppUserModelId,request->app_id);
+                    std::fprintf(stderr,"ANDRODOS_WINDOW_APP_ID window=%p app_user_model_id=%s set=%d\n",static_cast<void*>(window),
+                        escaped(utf8(request->app_id)).c_str(),identity?1:0);std::fflush(stderr);
                     request->layer->window=window;live_windows.fetch_add(1);request->window=window;
                     if(const auto* gpu=gpu_bridge.load()) {
                         windows_on_thread().back().gpu=gpu->create(window);
                         std::fprintf(stderr,"ANDRODOS_GPU_WINDOW=%s\n",windows_on_thread().back().gpu?"egl-surface-requested":"cpu-fallback");std::fflush(stderr);
                     }
                     // The client area is the display size even on a smaller desktop.
-                    SetWindowPos(window,nullptr,0,0,bounds.right-bounds.left,bounds.bottom-bounds.top,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
+                    const RECT outer=outer_rect(window,request->layer->width,request->layer->height,laid_out);
+                    SetWindowPos(window,nullptr,0,0,outer.right-outer.left,outer.bottom-outer.top,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
+                    PostMessageW(window,kDpiCheckMessage,0,0);
                 }
             }
             SetEvent(request->done);continue;
@@ -1793,6 +1984,7 @@ DWORD WINAPI window_thread_main(void*) {
     // Shutdown: destroy whatever is left (each WM_NCDESTROY unregisters it).
     while(!windows_on_thread().empty())DestroyWindow(windows_on_thread().back().window);
     if(registered)UnregisterClassW(kWindowClass,type.hInstance);
+    if(com && api.com_uninitialize)api.com_uninitialize();
     return 0;
 }
 bool start_window_thread() {
@@ -1809,15 +2001,36 @@ Layer* layer_from_java(JNIEnv* env,jobject surface_control) {
     if(!layer)throw_new(env,"java/lang/IllegalArgumentException","Unknown SurfaceControl");
     return layer;
 }
+std::wstring java_string(JNIEnv* env,jstring value) {
+    std::wstring out;if(!value)return out;
+    const jchar* text=env->GetStringChars(value,nullptr);
+    if(text){out.assign(reinterpret_cast<const wchar_t*>(text),env->GetStringLength(value));env->ReleaseStringChars(value,text);}
+    return out;
+}
+// The app's taskbar identity: "AndroDos.App." and the app id run-app was
+// given (the name of its AppContainer profile), else the package name. Only
+// letters, digits, '.' and '_' (an AppUserModelID has at most 128 characters).
+std::wstring app_user_model_id(const std::wstring& package) {
+    auto valid=[](const std::wstring& id) {
+        if(id.empty() || id.size()>100)return false;
+        for(wchar_t c:id)if(!((c>=L'a' && c<=L'z') || (c>=L'A' && c<=L'Z') || (c>=L'0' && c<=L'9') || c==L'.' || c==L'_'))return false;
+        return true;
+    };
+    wchar_t buffer[128]{};const DWORD length=GetEnvironmentVariableW(L"ANDRODOS_APP_ID",buffer,128);
+    const std::wstring app_id=length>0 && length<128?std::wstring(buffer,length):std::wstring();
+    if(valid(app_id))return L"AndroDos.App."+app_id;
+    return valid(package)?L"AndroDos.App."+package:std::wstring();
+}
 // HostCompositor.present: give a window layer its desktop window; input in
-// the window goes to the server end of the window's input channel.
-jboolean compositor_present(JNIEnv* env,jclass,jobject surface_control,jstring title,jobject server_channel) {
+// the window goes to the server end of the window's input channel. The
+// window belongs to the app's taskbar button (app_user_model_id).
+jboolean compositor_present(JNIEnv* env,jclass,jobject surface_control,jstring title,jstring package,jobject server_channel) {
     auto* layer=layer_from_java(env,surface_control);if(!layer)return JNI_FALSE;
     if(layer->state->window.load())return JNI_TRUE;
     if(layer->state->width<=0 || layer->state->height<=0 || layer->state->width>16384 || layer->state->height>16384){throw_new(env,"java/lang/IllegalArgumentException","Window size");return JNI_FALSE;}
     if(!start_window_thread()){throw_new(env,"java/lang/IllegalStateException","No window thread");return JNI_FALSE;}
     CreateRequest request;request.layer=layer->state;
-    if(title){const jchar* text=env->GetStringChars(title,nullptr);if(text){request.title.assign(reinterpret_cast<const wchar_t*>(text),env->GetStringLength(title));env->ReleaseStringChars(title,text);}}
+    request.title=java_string(env,title);request.app_id=app_user_model_id(java_string(env,package));
     if(server_channel && !(request.input=AndroDosInputTargetFromChannel(env,server_channel))){throw_new(env,"java/lang/IllegalArgumentException","Not the server end of an input channel");return JNI_FALSE;}
     request.done=CreateEventW(nullptr,TRUE,FALSE,nullptr);if(!request.done){AndroDosInputTargetRelease(request.input);throw_new(env,"java/lang/OutOfMemoryError","event");return JNI_FALSE;}
     const bool posted=PostThreadMessageW(window_thread.id,kCreateMessage,0,reinterpret_cast<LPARAM>(&request))!=FALSE;
@@ -1825,6 +2038,35 @@ jboolean compositor_present(JNIEnv* env,jclass,jobject surface_control,jstring t
     CloseHandle(request.done);
     AndroDosInputTargetRelease(request.input);  // not taken by a window
     return posted && request.window ? JNI_TRUE : JNI_FALSE;
+}
+// HostCompositor.setIdentity: the window manager names the window (the
+// activity's label) and gives it the launcher icon, ARGB rows of bigSize and
+// smallSize pixels (iconSizes), for the title bar and the taskbar.
+jboolean compositor_set_identity(JNIEnv* env,jclass,jobject surface_control,jstring title,jintArray big,jint big_size,jintArray small,jint small_size) {
+    auto* layer=layer_from_java(env,surface_control);if(!layer)return JNI_FALSE;
+    HWND window=layer->state->window.load();if(!window)return JNI_FALSE;
+    IdentityRequest request;request.title=java_string(env,title);
+    auto pixels=[env](jintArray array,jint size,std::vector<jint>& out,int& out_size) {
+        if(!array || size<=0 || size>256 || env->GetArrayLength(array)!=size*size)return;
+        out.resize(static_cast<size_t>(size)*static_cast<size_t>(size));env->GetIntArrayRegion(array,0,size*size,out.data());
+        if(env->ExceptionCheck()){env->ExceptionClear();out.clear();return;}
+        out_size=size;
+    };
+    pixels(big,big_size,request.big,request.big_size);pixels(small,small_size,request.small,request.small_size);
+    return SendMessageW(window,kIdentityMessage,0,reinterpret_cast<LPARAM>(&request))?JNI_TRUE:JNI_FALSE;
+}
+// HostCompositor.iconSizes: {big, small} icon sizes in pixels at the
+// window's DPI (SM_CXICON, SM_CXSMICON), {0, 0} without a window.
+jintArray compositor_icon_sizes(JNIEnv* env,jclass,jobject surface_control) {
+    auto* layer=layer_from_java(env,surface_control);if(!layer)return nullptr;
+    jint sizes[2]{0,0};
+    if(HWND window=layer->state->window.load()) {
+        const UINT dpi=window_dpi(window);const auto& api=desktop_api();
+        sizes[0]=api.metrics_for_dpi?api.metrics_for_dpi(SM_CXICON,dpi):MulDiv(GetSystemMetrics(SM_CXICON),static_cast<int>(dpi),USER_DEFAULT_SCREEN_DPI);
+        sizes[1]=api.metrics_for_dpi?api.metrics_for_dpi(SM_CXSMICON,dpi):MulDiv(GetSystemMetrics(SM_CXSMICON),static_cast<int>(dpi),USER_DEFAULT_SCREEN_DPI);
+    }
+    auto result=env->NewIntArray(2);if(result)env->SetIntArrayRegion(result,0,2,sizes);
+    return result;
 }
 // HostCompositor.presentChild: a child window of an activity (dialog,
 // popup) composited into the owner layer's window at x,y of its client
@@ -1862,6 +2104,7 @@ void compositor_dismiss(JNIEnv* env,jclass,jobject surface_control) {
 // notification has been handled.
 jintArray compositor_read_window(JNIEnv* env,jclass,jobject surface_control) {
     auto* layer=layer_from_java(env,surface_control);if(!layer)return nullptr;
+    PerMonitorScope physical;
     jint values[4]{0,0,0,0};
     HWND window=layer->state->window.load();
     std::shared_ptr<const Frame> frame;{std::lock_guard<std::mutex> hold(compositor);frame=layer->state->buffer;}
@@ -2003,6 +2246,7 @@ jboolean compositor_hover(JNIEnv* env,jclass,jobject surface_control,jint x,jint
 jboolean compositor_wheel(JNIEnv* env,jclass,jobject surface_control,jint x,jint y,jint delta) {
     auto* layer=layer_from_java(env,surface_control);if(!layer)return JNI_FALSE;
     HWND window=layer->state->window.load();if(!window)return JNI_FALSE;
+    PerMonitorScope physical;
     POINT p{x,y};ClientToScreen(window,&p);
     return PostMessageW(window,WM_MOUSEWHEEL,MAKEWPARAM(0,static_cast<short>(delta)),MAKELPARAM(p.x,p.y))?JNI_TRUE:JNI_FALSE;
 }
@@ -2010,7 +2254,8 @@ jboolean compositor_wheel(JNIEnv* env,jclass,jobject surface_control,jint x,jint
 jboolean compositor_resize(JNIEnv* env,jclass,jobject surface_control,jint width,jint height) {
     auto* layer=layer_from_java(env,surface_control);if(!layer || width<=0 || height<=0)return JNI_FALSE;
     HWND window=layer->state->window.load();if(!window)return JNI_FALSE;
-    RECT bounds{0,0,width,height};AdjustWindowRectEx(&bounds,static_cast<DWORD>(GetWindowLongPtrW(window,GWL_STYLE)),FALSE,0);
+    PerMonitorScope physical;
+    const RECT bounds=outer_rect(window,width,height,window_dpi(window));
     return SetWindowPos(window,nullptr,0,0,bounds.right-bounds.left,bounds.bottom-bounds.top,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE)?JNI_TRUE:JNI_FALSE;
 }
 // HostCompositor.setWallpaper: the wallpaper image (ARGB rows, opaque), shown
@@ -2072,7 +2317,9 @@ jlongArray compositor_input_counts(JNIEnv* env,jclass,jobject surface_control) {
 }
 JNINativeMethod compositor_methods[]={
     MAKE_JNI_NATIVE_METHOD("capture","(Landroid/view/SurfaceControl;)[I",compositor_capture),
-    MAKE_JNI_NATIVE_METHOD("present","(Landroid/view/SurfaceControl;Ljava/lang/String;Landroid/view/InputChannel;)Z",compositor_present),
+    MAKE_JNI_NATIVE_METHOD("present","(Landroid/view/SurfaceControl;Ljava/lang/String;Ljava/lang/String;Landroid/view/InputChannel;)Z",compositor_present),
+    MAKE_JNI_NATIVE_METHOD("setIdentity","(Landroid/view/SurfaceControl;Ljava/lang/String;[II[II)Z",compositor_set_identity),
+    MAKE_JNI_NATIVE_METHOD("iconSizes","(Landroid/view/SurfaceControl;)[I",compositor_icon_sizes),
     MAKE_JNI_NATIVE_METHOD("presentChild","(Landroid/view/SurfaceControl;Landroid/view/InputChannel;Landroid/view/SurfaceControl;IIIIIIIF)Z",compositor_present_child),
     MAKE_JNI_NATIVE_METHOD("place","(Landroid/view/SurfaceControl;IIIIII)Z",compositor_place),
     MAKE_JNI_NATIVE_METHOD("click","(Landroid/view/SurfaceControl;II)Z",compositor_click),
@@ -2092,6 +2339,58 @@ JNINativeMethod compositor_methods[]={
     MAKE_JNI_NATIVE_METHOD("readWindow","(Landroid/view/SurfaceControl;)[I",compositor_read_window),
     MAKE_JNI_NATIVE_METHOD("windows","()I",compositor_windows),
     MAKE_JNI_NATIVE_METHOD("hardwareRenderer","()Z",compositor_hardware_renderer)
+};
+// HostDisplayManager.nativeMonitorDpi: the effective DPI (Windows scale x 96)
+// of the primary monitor, where the app's windows open; the display density
+// is 160 x DPI / 96. Remembered as the DPI the app lays its windows out for.
+jint display_monitor_dpi(JNIEnv*,jclass) {
+    const POINT origin{0,0};
+    const UINT dpi=monitor_dpi(MonitorFromPoint(origin,MONITOR_DEFAULTTOPRIMARY));
+    display_dpi.store(dpi);return static_cast<jint>(dpi);
+}
+// HostLocaleManager.nativeWindowsLanguages: {source, language names...}:
+// the Windows user's display languages in order of preference
+// (GetUserPreferredUILanguages: "he-IL", "en-US"), source "windows"; the
+// user's default UI language when the list is empty ("windows-default");
+// or the list a test controller states for this run (ANDRODOS_UI_LANGUAGES,
+// forwarded by the engine only when well-formed; "controller").
+jobjectArray locale_windows_languages(JNIEnv* env,jclass) {
+    std::vector<std::wstring> names;std::wstring source=L"windows";
+    auto add=[&names](const std::wstring& name){if(!name.empty() && name.size()<LOCALE_NAME_MAX_LENGTH && names.size()<32)names.push_back(name);};
+    wchar_t forced[256]{};const DWORD length=GetEnvironmentVariableW(L"ANDRODOS_UI_LANGUAGES",forced,256);
+    bool controller=length>0 && length<256;
+    for(DWORD i=0;controller && i<length;++i){const wchar_t c=forced[i];
+        controller=(c>=L'a' && c<=L'z') || (c>=L'A' && c<=L'Z') || (c>=L'0' && c<=L'9') || c==L'-' || c==L'_' || c==L';';}
+    if(controller) {
+        source=L"controller";std::wstring name;
+        for(DWORD i=0;i<=length;++i){if(i==length || forced[i]==L';'){add(name);name.clear();}else name+=forced[i];}
+    } else {
+        ULONG count=0,size=0;
+        if(GetUserPreferredUILanguages(MUI_LANGUAGE_NAME,&count,nullptr,&size) && size>0 && size<8192) {
+            std::vector<wchar_t> buffer(size,L'\0');
+            if(GetUserPreferredUILanguages(MUI_LANGUAGE_NAME,&count,buffer.data(),&size))
+                for(const wchar_t* name=buffer.data();name<buffer.data()+buffer.size() && *name;name+=std::wcslen(name)+1)add(name);
+        }
+        if(names.empty()) {
+            wchar_t name[LOCALE_NAME_MAX_LENGTH]{};
+            if(LCIDToLocaleName(MAKELCID(GetUserDefaultUILanguage(),SORT_DEFAULT),name,LOCALE_NAME_MAX_LENGTH,0)>0){source=L"windows-default";add(name);}
+        }
+    }
+    auto string_class=env->FindClass("java/lang/String");if(!string_class)return nullptr;
+    auto result=env->NewObjectArray(static_cast<jsize>(names.size()+1),string_class,nullptr);env->DeleteLocalRef(string_class);
+    if(!result)return nullptr;
+    for(size_t i=0;i<=names.size();++i) {
+        const std::wstring& text=i?names[i-1]:source;
+        auto value=env->NewString(reinterpret_cast<const jchar*>(text.c_str()),static_cast<jsize>(text.size()));if(!value)return nullptr;
+        env->SetObjectArrayElement(result,static_cast<jsize>(i),value);env->DeleteLocalRef(value);
+    }
+    return result;
+}
+JNINativeMethod display_methods[]={
+    MAKE_JNI_NATIVE_METHOD("nativeMonitorDpi","()I",display_monitor_dpi)
+};
+JNINativeMethod locale_methods[]={
+    MAKE_JNI_NATIVE_METHOD("nativeWindowsLanguages","()[Ljava/lang/String;",locale_windows_languages)
 };
 bool register_class(JNIEnv* env,const char* name,const JNINativeMethod* methods,size_t count) {
     auto type=env->FindClass(name);if(!type)return false;
@@ -2266,6 +2565,20 @@ void AndroDosShutdownFrameworkWindows() {
     if(const auto* gpu=gpu_bridge.load())gpu->shutdown();
 }
 
+// The display's DPI and the system languages from Windows (HostDisplayManager,
+// HostLocaleManager): registered for every activity host mode, windows or not.
+bool AndroDosRegisterHostDisplay(JNIEnv* env) {
+    // The app process is per-monitor DPI aware (v2) before it has any window:
+    // its windows (the window thread) and every thread that measures or
+    // presents to them (HWUI's and ANGLE's) work in physical pixels.
+    using SetProcessAwareness=BOOL (WINAPI*)(DPI_AWARENESS_CONTEXT);
+    SetProcessAwareness set_process=nullptr;bind_function(set_process,GetModuleHandleW(L"user32.dll"),"SetProcessDpiAwarenessContext");
+    const bool aware=set_process && set_process(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    std::fprintf(stderr,"ANDRODOS_DPI_AWARENESS=per-monitor-v2 process=%d error=%lu\n",aware?1:0,aware?0UL:static_cast<unsigned long>(GetLastError()));std::fflush(stderr);
+    return register_class(env,"com/androdos/host/HostDisplayManager",display_methods,sizeof(display_methods)/sizeof(display_methods[0])) &&
+        register_class(env,"com/androdos/host/HostLocaleManager",locale_methods,sizeof(locale_methods)/sizeof(locale_methods[0]));
+}
+
 bool AndroDosRegisterHostCompositor(JNIEnv* env) {
     auto ime=env->FindClass("com/androdos/host/HostInputMethodManager");if(!ime)return false;
     ime_class=static_cast<jclass>(env->NewGlobalRef(ime));env->DeleteLocalRef(ime);if(!ime_class)return false;
@@ -2276,5 +2589,6 @@ bool AndroDosRegisterHostCompositor(JNIEnv* env) {
     auto session=env->FindClass("com/androdos/host/HostWindowSession");if(!session)return false;
     session_class=static_cast<jclass>(env->NewGlobalRef(session));env->DeleteLocalRef(session);if(!session_class)return false;
     session_resized=env->GetStaticMethodID(session_class,"desktopResized","(III)V");if(!session_resized)return false;
+    session_dpi=env->GetStaticMethodID(session_class,"desktopDpiChanged","(II)V");if(!session_dpi)return false;
     return register_class(env,"com/androdos/host/HostCompositor",compositor_methods,sizeof(compositor_methods)/sizeof(compositor_methods[0]));
 }

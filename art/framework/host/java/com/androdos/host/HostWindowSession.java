@@ -51,7 +51,7 @@ final class HostWindowSession extends IWindowSession.Default {
     private Rect bounds(IBinder key) {
         synchronized (layers) {
             Rect size = sizes.get(key);
-            return size != null ? new Rect(size) : new Rect(0, 0, HostDisplayManager.WIDTH, HostDisplayManager.HEIGHT);
+            return size != null ? new Rect(size) : new Rect(0, 0, HostDisplayManager.width(), HostDisplayManager.height());
         }
     }
 
@@ -74,6 +74,174 @@ final class HostWindowSession extends IWindowSession.Default {
                 session.resize(layerId, width, height);
             }
         });
+    }
+
+    /**
+     * A window moved to a monitor with another DPI (the engine's window
+     * thread calls this before the window takes its new size): the display
+     * density changes, as on a phone whose display density changes
+     * (HostActivityLauncher.densityChanged), and the windows' icons are
+     * drawn again for the new DPI.
+     */
+    static void desktopDpiChanged(final int layerId, final int windowsDpi) {
+        final HostWindowSession session;
+        synchronized (HostWindowSession.class) {
+            session = current;
+        }
+        HostActivityLauncher.post(new Runnable() {
+            @Override public void run() {
+                HostActivityLauncher.densityChanged(windowsDpi);
+                if (session != null) {
+                    session.refreshIdentities();
+                }
+            }
+        });
+    }
+
+    /**
+     * The activity's task description changed (Activity.setTaskDescription):
+     * a label it sets is the title of its window, as Recents shows it.
+     */
+    static void taskDescriptionChanged(IBinder activityToken, CharSequence label) {
+        final HostWindowSession session;
+        synchronized (HostWindowSession.class) {
+            session = current;
+        }
+        if (session == null || activityToken == null) {
+            return;
+        }
+        String text = label == null || label.length() == 0 ? null : label.toString();
+        synchronized (TASK_LABELS) {
+            String previous = text == null ? TASK_LABELS.remove(activityToken) : TASK_LABELS.put(activityToken, text);
+            if (java.util.Objects.equals(previous, text)) {
+                return;  // Activity.onApplyThemeResource sets a description without a label for every activity
+            }
+        }
+        session.refreshIdentities();
+    }
+
+    private static final Map<IBinder, String> TASK_LABELS = new HashMap<>();
+
+    /**
+     * The window's title as Android shows the window's task (Recents): the
+     * label of the activity's task description if it set one, else the
+     * activity's label (android:label, or the application's), from its
+     * ActivityInfo as the original PackageParser resolved it.
+     */
+    private static String windowLabel(WindowManager.LayoutParams attrs) {
+        if (attrs != null && attrs.token != null) {
+            synchronized (TASK_LABELS) {
+                String label = TASK_LABELS.get(attrs.token);
+                if (label != null) {
+                    return label;
+                }
+            }
+        }
+        try {
+            android.content.pm.ActivityInfo info = activityInfo(attrs);
+            android.app.Application app = android.app.ActivityThread.currentApplication();
+            if (info != null && app != null) {
+                CharSequence label = info.loadLabel(app.getPackageManager());
+                if (label != null && label.length() > 0) {
+                    return label.toString();
+                }
+            }
+            android.content.pm.ApplicationInfo application = HostActivityLauncher.applicationInfo();
+            if (application != null && app != null) {
+                CharSequence label = application.loadLabel(app.getPackageManager());
+                if (label != null && label.length() > 0) {
+                    return label.toString();
+                }
+            }
+        } catch (Throwable e) {  // the label is cosmetic: never fails the window
+            HostLog.record("session.label " + e);
+        }
+        return attrs != null ? String.valueOf(attrs.getTitle()) : "window";
+    }
+
+    /** The ActivityInfo of an activity's window, or null. */
+    private static android.content.pm.ActivityInfo activityInfo(WindowManager.LayoutParams attrs) {
+        if (attrs == null || attrs.token == null || attrs.type < WindowManager.LayoutParams.FIRST_APPLICATION_WINDOW
+                || attrs.type > WindowManager.LayoutParams.LAST_APPLICATION_WINDOW) {
+            return null;
+        }
+        android.app.Activity activity = android.app.ActivityThread.currentActivityThread().getActivity(attrs.token);
+        HostPackageManager packages = HostActivityLauncher.packages();
+        return activity != null && packages != null ? packages.activityInfoQuietly(activity.getComponentName()) : null;
+    }
+
+    /**
+     * The window's launcher icon (the activity's android:icon, else the
+     * application's, else the system's default app icon; adaptive icons
+     * drawn with the system's icon mask) as {@code size} x {@code size}
+     * ARGB pixels, or null.
+     */
+    private static int[] iconPixels(WindowManager.LayoutParams attrs, int size) {
+        if (size <= 0) {
+            return null;
+        }
+        try {
+            android.app.Application app = android.app.ActivityThread.currentApplication();
+            if (app == null) {
+                return null;
+            }
+            android.content.pm.PackageItemInfo item = activityInfo(attrs);
+            if (item == null) {
+                item = HostActivityLauncher.applicationInfo();
+            }
+            if (item == null) {
+                return null;
+            }
+            android.graphics.drawable.Drawable icon = item.loadUnbadgedIcon(app.getPackageManager());
+            if (icon == null) {
+                return null;
+            }
+            android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas canvas = new android.graphics.Canvas(bitmap);
+            icon.setBounds(0, 0, size, size);
+            icon.draw(canvas);
+            canvas.setBitmap(null);
+            int[] pixels = new int[size * size];
+            bitmap.getPixels(pixels, 0, size, 0, 0, size, size);
+            bitmap.recycle();
+            return pixels;
+        } catch (Throwable e) {  // the icon is cosmetic: never fails the window
+            System.err.println("ANDRODOS_WINDOW_ICON failed " + e);
+            return null;
+        }
+    }
+
+    /**
+     * Names the layer's desktop window after its activity and gives it the
+     * launcher icon at the sizes the window's DPI asks for.
+     */
+    private static void applyIdentity(SurfaceControl layer, WindowManager.LayoutParams attrs) {
+        int[] sizes = HostCompositor.iconSizes(layer);
+        int big = sizes != null && sizes.length == 2 ? sizes[0] : 0;
+        int small = sizes != null && sizes.length == 2 ? sizes[1] : 0;
+        if (!HostCompositor.setIdentity(layer, windowLabel(attrs), iconPixels(attrs, big), big, iconPixels(attrs, small), small)) {
+            HostLog.record("compositor.setIdentity failed");
+        }
+    }
+
+    /** Every desktop window again (a task label or the DPI changed). */
+    private void refreshIdentities() {
+        Map<SurfaceControl, WindowManager.LayoutParams> shown = new HashMap<>();
+        synchronized (layers) {
+            for (Map.Entry<IBinder, SurfaceControl> entry : layers.entrySet()) {
+                if (parentOf(entry.getKey()) == null) {
+                    WindowManager.LayoutParams p = new WindowManager.LayoutParams();
+                    WindowManager.LayoutParams attrs = params.get(entry.getKey());
+                    if (attrs != null) {
+                        p.copyFrom(attrs);
+                    }
+                    shown.put(entry.getValue(), p);
+                }
+            }
+        }
+        for (Map.Entry<SurfaceControl, WindowManager.LayoutParams> entry : shown.entrySet()) {
+            applyIdentity(entry.getKey(), entry.getValue());
+        }
     }
 
     private void resize(int layerId, int width, int height) {
@@ -295,6 +463,7 @@ final class HostWindowSession extends IWindowSession.Default {
         outRelayoutResult.insetsState.setDisplayFrame(container);
         outRelayoutResult.syncSeqId = lastSyncSeqId;
         int result = 0;
+        SurfaceControl presentedLayer = null;
         synchronized (layers) {
             SurfaceControl layer = layers.get(key);
             SurfaceControl parentLayer = parent != null ? layers.get(parent) : null;
@@ -310,12 +479,17 @@ final class HostWindowSession extends IWindowSession.Default {
                     synchronized (inputChannels) {
                         server = inputChannels.get(key);
                     }
+                    // A top-level window's desktop window is named after its
+                    // activity (set again with its icon below) and belongs to
+                    // the app's taskbar button.
                     boolean presented = parentLayer != null
                             ? HostCompositor.presentChild(layer, server, parentLayer, frame.left, frame.top, frame.width(),
                                     frame.height(), p.surfaceInsets.left, p.surfaceInsets.top, p.flags, p.dimAmount)
-                            : HostCompositor.present(layer, title, server);
+                            : HostCompositor.present(layer, title, HostActivityLauncher.packageName(), server);
                     if (!presented) {
                         HostLog.record("compositor.present failed " + title);
+                    } else if (parentLayer == null) {
+                        presentedLayer = layer;
                     }
                     result |= WindowManagerGlobal.RELAYOUT_RES_FIRST_TIME | WindowManagerGlobal.RELAYOUT_RES_SURFACE_CHANGED;
                 } else {
@@ -348,6 +522,9 @@ final class HostWindowSession extends IWindowSession.Default {
         for (SurfaceControl gone : drainHidden()) {
             HostCompositor.dismiss(gone);
             gone.release();
+        }
+        if (presentedLayer != null) {
+            applyIdentity(presentedLayer, p);
         }
         return result;
     }

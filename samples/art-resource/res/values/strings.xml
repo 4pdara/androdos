@@ -1,4 +1,5 @@
 <resources>
+  <string name="activity_label">AndroDos fixture window</string>
   <string name="greeting">AndroDos resource 42</string>
   <string name="increment">Increment</string>
   <string name="counter">Count %1$d</string>
