@@ -149,7 +149,8 @@ class Engine:
     def wait_line(self, prefix, timeout, after=0):
         end = time.time() + timeout
         while time.time() < end:
-            found = [l for l in self.lines[after:] if l.startswith(prefix)]
+            # (wherever in a line another thread's output left it)
+            found = [l[l.index(prefix):] for l in self.lines[after:] if prefix in l]
             if found:
                 return found
             time.sleep(0.25)

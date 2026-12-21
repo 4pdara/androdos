@@ -37,8 +37,8 @@ final class HostDisplayManager extends IDisplayManager.Default {
         synchronized (LOCK) {
             dpi = value > 0 ? value : 96;
         }
-        System.err.println("ANDRODOS_DISPLAY windows_dpi=" + windowsDpi() + " density=" + density()
-                + " size=" + width() + "x" + height());
+        System.err.print("ANDRODOS_DISPLAY windows_dpi=" + windowsDpi() + " density=" + density()
+                + " size=" + width() + "x" + height() + "\n");  // one write
     }
 
     /** Android's density for a Windows DPI: 160 x DPI / 96, rounded. */

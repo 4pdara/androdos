@@ -1338,7 +1338,9 @@ HICON make_icon(const std::vector<jint>& argb,int size) {
     if(screen)ReleaseDC(nullptr,screen);
     if(!color || !bits){if(color)DeleteObject(color);return nullptr;}
     std::memcpy(bits,argb.data(),argb.size()*sizeof(jint));  // 0xAARRGGBB: BGRA in memory
-    HBITMAP mask=CreateBitmap(size,size,1,1,nullptr);
+    // The AND mask, all zero: the colour bitmap's alpha decides (monochrome rows are WORD-aligned).
+    const std::vector<BYTE> clear(static_cast<size_t>((size+15)/16*2)*static_cast<size_t>(size),0);
+    HBITMAP mask=CreateBitmap(size,size,1,1,clear.data());
     ICONINFO info{};info.fIcon=TRUE;info.hbmColor=color;info.hbmMask=mask;
     HICON icon=mask?CreateIconIndirect(&info):nullptr;
     DeleteObject(color);if(mask)DeleteObject(mask);

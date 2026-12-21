@@ -49,10 +49,10 @@ final class HostLocaleManager extends ILocaleManager.Default {
         String[] names = windows != null && windows.length > 1
                 ? java.util.Arrays.copyOfRange(windows, 1, windows.length) : new String[0];
         LocaleList locales = fromWindows(names);
-        System.err.println("ANDRODOS_LOCALES source=" + source + " windows=" + String.join(";", names)
+        System.err.print("ANDRODOS_LOCALES source=" + source + " windows=" + String.join(";", names)
                 + " android=" + locales.toLanguageTags()
                 + " layout=" + (android.text.TextUtils.getLayoutDirectionFromLocale(locales.get(0))
-                        == android.view.View.LAYOUT_DIRECTION_RTL ? "rtl" : "ltr"));
+                        == android.view.View.LAYOUT_DIRECTION_RTL ? "rtl" : "ltr") + "\n");  // one write
         return locales;
     }
 

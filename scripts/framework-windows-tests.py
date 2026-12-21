@@ -615,11 +615,14 @@ def android_locales(names):
         if tag and tag not in out:out.append(tag)
     return out or ['en-US']
 def layout_of(tags):return 'rtl' if tags[0].split('-')[0] in RTL_LANGUAGES else 'ltr'
+ENGINE_LINES={'ANDRODOS_DISPLAY':re.compile(r'ANDRODOS_DISPLAY windows_dpi=(?P<windows_dpi>\d+) density=(?P<density>\d+) size=(?P<size>\d+x\d+)'),
+    'ANDRODOS_LOCALES':re.compile(r'ANDRODOS_LOCALES source=(?P<source>[a-z-]+) windows=(?P<windows>[A-Za-z0-9_;-]*) android=(?P<android>[A-Za-z0-9,-]+) layout=(?P<layout>rtl|ltr)')}
 def engine_line(stderr,prefix):
-    """key=value fields of the engine's one line starting with prefix (ANDRODOS_LOCALES, ANDRODOS_DISPLAY)."""
-    lines=[l for l in stderr.splitlines() if l.startswith(prefix+' ')]
-    require(len(lines)==1,'expected one %s line, got %r'%(prefix,lines))
-    return dict(p.split('=',1) for p in lines[0].split(' ')[1:] if '=' in p)
+    """The fields of the engine's one line of this kind (ANDRODOS_DISPLAY,
+    ANDRODOS_LOCALES), wherever in a line another thread's output left it."""
+    found=[m.groupdict() for m in ENGINE_LINES[prefix].finditer(stderr)]
+    require(len(found)==1,'expected one %s line, got %r'%(prefix,found))
+    return found[0]
 def icon_checks(icon,background,foreground):
     """The launcher icon in a window icon: the foreground's colour in the
     middle, the background's colour inside the mask at the left of the
@@ -639,6 +642,11 @@ def icon_checks(icon,background,foreground):
 # in Hebrew, its adaptive launcher icon's colours (res/drawable/fixture_icon_*).
 FIXTURE_TITLE='\u05d7\u05dc\u05d5\u05df \u05d4\u05d1\u05d3\u05d9\u05e7\u05d4 \u05e9\u05dc AndroDos'
 FIXTURE_ICON_BACKGROUND=(0x0b,0x6e,0x4f);FIXTURE_ICON_FOREGROUND=(0xff,0xc1,0x07)
+def fullwidth_plus_sign(stderr):
+    """The system font check's U+FF0B line (fonts_check.cpp): drawn through the fallback as a plus, not tofu."""
+    found=re.findall(r'ANDRODOS_FRAMEWORK_GRAPHICS=system-font-fallback-fullwidth-plus-sign ink=(\d+) bounds=(\d+)x(\d+)',stderr)
+    require(len(found)==1,'Missing the fullwidth plus sign drawn through the system font fallback')
+    return {'ink':int(found[0][0]),'bounds':[int(found[0][1]),int(found[0][2])]}
 def require_fidelity(record,stderr,hostenv,what,app_id):
     """The fixture's window and configuration as on a phone set to Hebrew
     (the run states the Windows display languages he-IL;en-US):
@@ -658,9 +666,9 @@ def require_fidelity(record,stderr,hostenv,what,app_id):
     for kind in ('big','small'):
         want(identity.get('icon_'+kind) and identity['icon_'+kind][0]>=16 and not identity.get('icon_%s_problems'%kind),
             '%s icon %r: %s'%(kind,identity.get('icon_'+kind),identity.get('icon_%s_problems'%kind)))
-    marks=[l for l in stderr.splitlines() if l.startswith('ANDRODOS_WINDOW_IDENTITY ')]
+    marks=[l[l.index('ANDRODOS_WINDOW_IDENTITY '):] for l in stderr.splitlines() if 'ANDRODOS_WINDOW_IDENTITY ' in l]
     want(marks and all(' icon_big=0 ' not in l and ' icon_small=0 ' not in l for l in marks),'engine identity lines %r'%marks[:3])
-    want(any(l.startswith('ANDRODOS_WINDOW_APP_ID ') and ' set=1' in l for l in stderr.splitlines()),'the engine did not set the AppUserModelID')
+    want(any('ANDRODOS_WINDOW_APP_ID ' in l and ' set=1' in l for l in stderr.splitlines()),'the engine did not set the AppUserModelID')
     dpi=identity.get('monitor_dpi') or 0;density=android_density(dpi)
     display=engine_line(stderr,'ANDRODOS_DISPLAY')
     want(display.get('windows_dpi')==str(dpi) and display.get('density')==str(density),'engine display %r for monitor DPI %d (density %d)'%(display,dpi,density))
@@ -1666,9 +1674,7 @@ def main():
                         require('ANDRODOS_FRAMEWORK_GRAPHICS=original-SystemFonts-XML-files-maps-alias-and-Latin-Hebrew-pixels' in proc.stderr,'Missing actual original system font loading')
                         require('ANDRODOS_FRAMEWORK_SYSTEM=readonly-files-and-font-open-denied' in proc.stderr,'Missing native read-only system ACL proof')
                         # U+FF0B FULLWIDTH PLUS SIGN through the system fallback (the Noto Sans CJK subset): a plus, not tofu.
-                        fullwidth=re.findall(r'ANDRODOS_FRAMEWORK_GRAPHICS=system-font-fallback-fullwidth-plus-sign ink=(\d+) bounds=(\d+)x(\d+)',proc.stderr)
-                        require(len(fullwidth)==1,'Missing the fullwidth plus sign drawn through the system font fallback')
-                        result['fullwidth_plus_sign']={'ink':int(fullwidth[0][0]),'bounds':[int(fullwidth[0][1]),int(fullwidth[0][2])]}
+                        result['fullwidth_plus_sign']=fullwidth_plus_sign(proc.stderr)
                         require('Failed to open/read system font configurations' not in proc.stderr,'System font XML initialization recovered from an error')
                         result['system_fonts_verified']=True
                     require('ANDRODOS_FRAMEWORK_RESOURCE=original-APK-and-framework-string-OK' in proc.stderr and 'ANDRODOS_FRAMEWORK_STAGE=Original-resource-JNI-checked' in proc.stderr,'Missing actual managed resource JNI proof')

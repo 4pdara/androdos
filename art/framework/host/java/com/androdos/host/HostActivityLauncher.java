@@ -524,8 +524,8 @@ public final class HostActivityLauncher {
             client = thread;
         }
         int changes = old.diff(updated);
-        System.err.println("ANDRODOS_DISPLAY_CHANGED windows_dpi=" + windowsDpi + " density=" + updated.densityDpi
-                + " screen_dp=" + updated.screenWidthDp + "x" + updated.screenHeightDp + " changes=0x" + Integer.toHexString(changes));
+        System.err.print("ANDRODOS_DISPLAY_CHANGED windows_dpi=" + windowsDpi + " density=" + updated.densityDpi
+                + " screen_dp=" + updated.screenWidthDp + "x" + updated.screenHeightDp + " changes=0x" + Integer.toHexString(changes) + "\n");  // one write
         if (client == null || changes == 0) {
             return;
         }

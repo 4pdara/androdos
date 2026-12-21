@@ -159,6 +159,12 @@ final class HostWindowSession extends IWindowSession.Default {
         return attrs != null ? String.valueOf(attrs.getTitle()) : "window";
     }
 
+    /** The app's package name (read without the launcher's lock: relayout runs on the app's thread). */
+    private static String packageName() {
+        android.content.pm.ApplicationInfo app = HostActivityLauncher.applicationInfo();
+        return app != null ? app.packageName : null;
+    }
+
     /** The ActivityInfo of an activity's window, or null. */
     private static android.content.pm.ActivityInfo activityInfo(WindowManager.LayoutParams attrs) {
         if (attrs == null || attrs.token == null || attrs.type < WindowManager.LayoutParams.FIRST_APPLICATION_WINDOW
@@ -206,7 +212,7 @@ final class HostWindowSession extends IWindowSession.Default {
             bitmap.recycle();
             return pixels;
         } catch (Throwable e) {  // the icon is cosmetic: never fails the window
-            System.err.println("ANDRODOS_WINDOW_ICON failed " + e);
+            System.err.print("ANDRODOS_WINDOW_ICON failed " + e + "\n");  // one write
             return null;
         }
     }
@@ -216,11 +222,15 @@ final class HostWindowSession extends IWindowSession.Default {
      * launcher icon at the sizes the window's DPI asks for.
      */
     private static void applyIdentity(SurfaceControl layer, WindowManager.LayoutParams attrs) {
-        int[] sizes = HostCompositor.iconSizes(layer);
-        int big = sizes != null && sizes.length == 2 ? sizes[0] : 0;
-        int small = sizes != null && sizes.length == 2 ? sizes[1] : 0;
-        if (!HostCompositor.setIdentity(layer, windowLabel(attrs), iconPixels(attrs, big), big, iconPixels(attrs, small), small)) {
-            HostLog.record("compositor.setIdentity failed");
+        try {
+            int[] sizes = HostCompositor.iconSizes(layer);
+            int big = sizes != null && sizes.length == 2 ? sizes[0] : 0;
+            int small = sizes != null && sizes.length == 2 ? sizes[1] : 0;
+            if (!HostCompositor.setIdentity(layer, windowLabel(attrs), iconPixels(attrs, big), big, iconPixels(attrs, small), small)) {
+                HostLog.record("compositor.setIdentity failed");
+            }
+        } catch (RuntimeException e) {  // a layer released meanwhile: the window is gone
+            HostLog.record("compositor.setIdentity " + e);
         }
     }
 
@@ -485,7 +495,7 @@ final class HostWindowSession extends IWindowSession.Default {
                     boolean presented = parentLayer != null
                             ? HostCompositor.presentChild(layer, server, parentLayer, frame.left, frame.top, frame.width(),
                                     frame.height(), p.surfaceInsets.left, p.surfaceInsets.top, p.flags, p.dimAmount)
-                            : HostCompositor.present(layer, title, HostActivityLauncher.packageName(), server);
+                            : HostCompositor.present(layer, title, packageName(), server);
                     if (!presented) {
                         HostLog.record("compositor.present failed " + title);
                     } else if (parentLayer == null) {
