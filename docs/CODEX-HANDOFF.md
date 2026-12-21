@@ -6,7 +6,8 @@
   windows-2025 installer and regression reruns (app matrix 45/50).
 - **Version 0.2.0-beta.1** (65bbff9): the tag v0.1.0-alpha.1 already names
   the 1 December alpha, so the manager moved to 0.2.0. Desktop workflow run
-  50718140978 builds it. `release-alpha.yml` ("Publish the beta pre-release")
+  50718140978 (65bbff9) is green on both hosts; its setup and zip are pinned
+  (e35d3330…, f802c476…). `release-alpha.yml` ("Publish the beta pre-release")
   publishes the engine installer from gate 50685401668 and the manager from the
   pinned desktop run, only on success on main and matching pinned SHA-256s, and
   refuses an engine manifest that lists Android packages. This session's token
