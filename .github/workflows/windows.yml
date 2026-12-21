@@ -21,6 +21,14 @@ env:
   ENGINE_SETUP_SHA256: a40a9f0d7bf1c4b35bffc972e94cce23e1daf33897e8c1f0045f62ad01bbf222
   # The gate's signed resource fixture (tests only, never shipped).
   FIXTURE_SHA256: 364e081b1da98e9458dbc97c01328298bc5131e8647430a92b7f2f95d102d53b
+  # The gate's split APK fixture (samples/art-split, in the same run's
+  # androdos-owner-test-bundle; tests only, never shipped): zipped into an
+  # .apks bundle by the Single Setup test (docs/BUNDLES.md).
+  SPLIT_BASE_SHA256: 00be16df9848fc2e6e3719dba74ea62b8af9975db7adf8517493377459e6699a
+  SPLIT_IW_SHA256: 0fd9863e6b0fadfcef8473e8e832b332a87d76ab6b620250284292c69fba9068
+  SPLIT_MDPI_SHA256: 468df869302de4529f2c539de74d28cfa4a1d264aa2f6632df29220d6f26766d
+  SPLIT_X86_64_SHA256: 657c10c6985efd5716a5b5be73aa955c0448db3d26c8bf6520d4120225842180
+  SPLIT_FEATURE_SHA256: 930623dab0a5bd7579b2528c497193a371e100e8292ba3a9d8cb433a2414fb7f
   VERSION_NAME: 0.2.0-beta.3
 jobs:
   windows:
@@ -134,13 +142,27 @@ jobs:
           path: artifacts/fixture
           run-id: ${{ env.ENGINE_RUN }}
           github-token: ${{ github.token }}
-      - name: Install everything with one Setup, run the fixture from the manager, uninstall
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: androdos-owner-test-bundle
+          path: artifacts/owner
+          run-id: ${{ env.ENGINE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Install everything with one Setup, run the fixture and an .apks bundle from the manager, uninstall
         shell: pwsh
         run: |
           $fixture = (Resolve-Path artifacts/fixture/resource-fixture.apk).Path
           if ((Get-FileHash $fixture -Algorithm SHA256).Hash.ToLower() -ne $env:FIXTURE_SHA256) { throw 'The fixture APK does not match its pin' }
+          $splits = (Resolve-Path artifacts/owner/apps/split-fixture).Path
+          $pins = @{ 'base.apk' = $env:SPLIT_BASE_SHA256; 'split_config.iw.apk' = $env:SPLIT_IW_SHA256; 'split_config.mdpi.apk' = $env:SPLIT_MDPI_SHA256;
+                     'split_config.x86_64.apk' = $env:SPLIT_X86_64_SHA256; 'split_feature.apk' = $env:SPLIT_FEATURE_SHA256 }
+          $found = @(Get-ChildItem -LiteralPath $splits -File | ForEach-Object Name | Sort-Object)
+          if (($found -join ',') -ne (@($pins.Keys | Sort-Object) -join ',')) { throw "The split fixture folder holds other files: $($found -join ',')" }
+          foreach ($name in $pins.Keys) {
+            if ((Get-FileHash (Join-Path $splits $name) -Algorithm SHA256).Hash.ToLower() -ne $pins[$name]) { throw "The split fixture $name does not match its pin" }
+          }
           $setup = (Resolve-Path "artifacts/release/AndroDos-Setup-$env:VERSION_NAME-x64.exe").Path
-          python scripts/combined-setup-windows-test.py --setup $setup --cli artifacts/cli/AndroDos.Cli.exe --fixture $fixture --engine-version $env:ENGINE_VERSION --output artifacts/setup-results
+          python scripts/combined-setup-windows-test.py --setup $setup --cli artifacts/cli/AndroDos.Cli.exe --fixture $fixture --split-fixture $splits --engine-version $env:ENGINE_VERSION --output artifacts/setup-results
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()

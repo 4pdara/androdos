@@ -12,8 +12,16 @@ public sealed record Settings(string EngineBundle = "", bool Dark = true);
 /// <param name="Internet">The manifest requests android.permission.INTERNET; only then is the app run with network access.</param>
 public sealed record ApkIdentity(string Package, long VersionCode, string VersionName,
     string Signers, int Scheme, string Abis, int MinSdk, int TargetSdk, bool Internet = false);
+/// <param name="Sha256">The base APK (or the single APK) in the store.</param>
+/// <param name="Splits">For an app installed from a bundle (.apks, .apkm, .xapk): the SHA-256 of each split APK
+/// chosen for this PC, in the store like the base; null for a single APK (and in catalogs written before bundles).</param>
+/// <param name="SplitNames">The splits' manifest names, in the same order as <paramref name="Splits"/>.</param>
 public sealed record ManagedApp(string Id, ApkIdentity Identity, EngineKind Engine,
-    string Sha256, string DisplayName, DateTimeOffset ImportedAt);
+    string Sha256, string DisplayName, DateTimeOffset ImportedAt, string[]? Splits = null, string[]? SplitNames = null)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsBundle => Splits is { Length: > 0 };
+}
 public sealed record CommandSpec(string File, string[] Arguments, string WorkingDirectory);
 public sealed record CommandResult(int ExitCode, string Output, string Error);
 

@@ -379,7 +379,7 @@
               Click="InstallApkButton_Click"
               Drop="DropZone_Drop"
               DragOver="DropZone_DragOver"
-              AutomationProperties.Name="גררו קובץ APK לכאן או לחצו לבחירת קובץ מהמחשב">
+              AutomationProperties.Name="גררו קובץ APK או חבילת אפליקציה לכאן, או לחצו לבחירת קובץ מהמחשב">
         <StackPanel HorizontalAlignment="Center">
           <Viewbox Width="30" Height="30" HorizontalAlignment="Center" Margin="0,0,0,8" FlowDirection="LeftToRight">
             <Path Data="{StaticResource IconUploadTray}"
@@ -391,7 +391,7 @@
                   StrokeEndLineCap="Round"
                   StrokeLineJoin="Round" />
           </Viewbox>
-          <TextBlock Text="גררו קובץ APK לכאן או בחרו קובץ מהמחשב"
+          <TextBlock Text="גררו קובץ APK או חבילה (APKS, APKM, XAPK) לכאן, או בחרו קובץ מהמחשב"
                      FontSize="15"
                      FontWeight="SemiBold"
                      TextAlignment="Center" />
@@ -631,7 +631,7 @@
                          FontSize="21"
                          FontWeight="Bold"
                          TextAlignment="Center" />
-              <TextBlock Text="גררו קובץ APK ישירות לכאן או בחרו קובץ מהמחשב. לפני ההתקנה נבדוק את חתימת הקובץ ונציג את ההרשאות המבוקשות."
+              <TextBlock Text="גררו קובץ APK או חבילת אפליקציה (APKS, APKM, XAPK) ישירות לכאן, או בחרו קובץ מהמחשב. לפני ההתקנה נבדוק את החתימה של כל קובץ ונציג את ההרשאות המבוקשות."
                          Style="{StaticResource SubtitleTextStyle}"
                          TextAlignment="Center"
                          MaxWidth="460"

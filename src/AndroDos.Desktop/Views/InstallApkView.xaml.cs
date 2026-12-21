@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Microsoft.Win32;
 using AndroDos.Core;
 using AndroDos.Desktop.Models;
@@ -49,9 +50,9 @@ public partial class InstallApkView : UserControl
     {
         var picker = new OpenFileDialog
         {
-            Filter = "Android application (*.apk)|*.apk",
+            Filter = BundleMessages.PickerFilter,
             Multiselect = false,
-            Title = "בחר קובץ APK להתקנה"
+            Title = "בחר קובץ APK או חבילת אפליקציה להתקנה"
         };
         var owner = Window.GetWindow(this);
         if (picker.ShowDialog(owner) == true)
@@ -77,22 +78,40 @@ public partial class InstallApkView : UserControl
 
         try
         {
-            if (!Path.GetExtension(filePath).Equals(".apk", StringComparison.OrdinalIgnoreCase))
+            if (!AppBundles.IsAppFile(filePath))
             {
-                throw new InvalidDataException("יש לבחור קובץ APK יחיד (.apk). חבילות מפוצלות אינן נתמכות עדיין.");
+                throw new InvalidDataException(BundleMessages.UnsupportedFile);
             }
 
-            var (identity, icon, fileSize) = await Task.Run(async () =>
+            // A bundle is opened, its splits for this PC chosen (this screen's density) and every
+            // chosen APK verified, as the import will do; the extracted copies are deleted here.
+            var options = new BundleOptions(BundleOptions.AndroidDpi(VisualTreeHelper.GetDpi(this).PixelsPerInchX));
+            var (identity, icon, fileSize, abis, bundleName, partsText) = await Task.Run(async () =>
             {
-                ApkFiles.InspectArchive(filePath);
-                var verified = await ApkVerifier.VerifyAsync(filePath);
-                var extractedIcon = ApkIconLoader.ExtractIconFromApk(filePath);
                 var sizeText = FormatHelper.GetFileSizeText(filePath);
-                return (verified, extractedIcon, sizeText);
+                if (AppBundles.IsBundle(filePath))
+                {
+                    using var intake = await AppBundles.OpenAsync(filePath, Path.Combine(Path.GetTempPath(), "AndroDos inspect"),
+                        options, ApkVerifier.VerifyAsync);
+                    var bundleAbis = string.Join(',', new[] { intake.Base }.Concat(intake.Splits)
+                        .SelectMany(x => x.Identity.Abis.Split(',', StringSplitOptions.RemoveEmptyEntries)).Distinct().Order(StringComparer.Ordinal));
+                    return (intake.Base.Identity, ApkIconLoader.ExtractIconFromApk(intake.Base.File), sizeText, bundleAbis,
+                        (string?)intake.DisplayName, (string?)BundleMessages.PartsSummary(intake));
+                }
+                ApkFiles.InspectArchive(filePath);
+                ApkIdentity verified;
+                try { verified = await ApkVerifier.VerifyAsync(filePath); }
+                catch (Exception e) when (e is InvalidDataException or System.Security.Cryptography.CryptographicException)
+                {
+                    throw InstallRefusals.Create(InstallRefusal.Unverified, "APK signature verification failed. " + e.Message, e);
+                }
+                return (verified, ApkIconLoader.ExtractIconFromApk(filePath), sizeText, verified.Abis, (string?)null, (string?)null);
             });
 
             verifiedIdentity = identity;
-            var defaultDisplayName = Path.GetFileNameWithoutExtension(filePath);
+            var defaultDisplayName = bundleName ?? Path.GetFileNameWithoutExtension(filePath);
+            SummaryPartsText.Text = partsText ?? string.Empty;
+            SummaryPartsText.Visibility = partsText is null ? Visibility.Collapsed : Visibility.Visible;
             SelectedFileNameText.Text = fileName;
             SummaryAppTitle.Text = defaultDisplayName;
             DisplayNameBox.Text = defaultDisplayName;
@@ -101,7 +120,7 @@ public partial class InstallApkView : UserControl
                 ? identity.VersionCode.ToString()
                 : $"{identity.VersionName} ({identity.VersionCode})";
             SummarySizeText.Text = fileSize;
-            SummaryAbiText.Text = FormatHelper.DescribeAbis(identity.Abis);
+            SummaryAbiText.Text = FormatHelper.DescribeAbis(abis);
 
             if (icon is not null)
             {
@@ -123,10 +142,10 @@ public partial class InstallApkView : UserControl
             SignatureStatusPill.CustomText = $"חתימה תקינה (Scheme v{identity.Scheme})";
             SignerFingerprintText.Text = FormatHelper.FormatSha256(identity.Signers);
 
-            if (FormatHelper.IsArmOnlyAbi(identity.Abis))
+            if (FormatHelper.IsArmOnlyAbi(abis))
             {
                 ArmOnlyWarningText.Text =
-                    $"האפליקציה כוללת קוד למעבדי ARM בלבד ({identity.Abis}). " +
+                    $"האפליקציה כוללת קוד למעבדי ARM בלבד ({abis}). " +
                     "AndroDos מריץ כרגע אפליקציות Java/Kotlin או קבצי x86_64 על מחשבי Windows x64, ועדיין אינו כולל תרגום ARM.";
                 ArmOnlyWarningCard.Visibility = Visibility.Visible;
             }
@@ -151,18 +170,23 @@ public partial class InstallApkView : UserControl
             ConfirmInstallButton.IsEnabled = engineConfigured;
             VerifyingPanel.Visibility = Visibility.Collapsed;
             ReviewPanel.Visibility = Visibility.Visible;
-            StatusMessage?.Invoke("חתימת ה־APK אומתה. בדקו את הפרטים ולחצו על ״התקן אפליקציה״.");
+            StatusMessage?.Invoke(partsText is null
+                ? "חתימת ה־APK אומתה. בדקו את הפרטים ולחצו על ״התקן אפליקציה״."
+                : "החתימות של כל חלקי החבילה אומתו. בדקו את הפרטים ולחצו על ״התקן אפליקציה״.");
         }
         catch (Exception error)
         {
             VerifyingPanel.Visibility = Visibility.Collapsed;
-            VerificationErrorSummary.Text =
-                $"הקובץ \"{fileName}\" כנראה פגום, חתום בשיטת v1 בלבד, או שונה לאחר שנחתם. מטעמי אבטחה, AndroDos אינו מתקין קבצים ללא חתימה מאומתת.";
+            var refusal = BundleMessages.Describe(error, fileName);
+            var unsupported = error.Message == BundleMessages.UnsupportedFile;
+            VerificationErrorTitle.Text = refusal?.Title ?? (unsupported ? "סוג הקובץ אינו נתמך" : "לא ניתן לקרוא את הקובץ");
+            VerificationErrorSummary.Text = refusal?.Summary ?? (unsupported ? BundleMessages.UnsupportedFile :
+                $"לא ניתן היה לקרוא את הקובץ \"{fileName}\". ייתכן שהוא פתוח בתוכנה אחרת, נמחק או הועבר. הקובץ לא הותקן.");
             lastErrorDetails = $"File: {fileName}\nError: {error.Message}";
             VerificationErrorDetails.Text = lastErrorDetails;
             VerificationErrorExpander.IsExpanded = false;
             VerificationErrorPanel.Visibility = Visibility.Visible;
-            StatusMessage?.Invoke("בדיקת החתימה נכשלה — הקובץ לא הותקן.");
+            StatusMessage?.Invoke(VerificationErrorTitle.Text + " — הקובץ לא הותקן.");
         }
     }
 

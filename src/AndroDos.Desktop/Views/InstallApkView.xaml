@@ -16,7 +16,7 @@
       <!-- Page Header -->
       <StackPanel Margin="0,0,0,18">
         <TextBlock Text="התקנת APK" Style="{StaticResource TitlePageTextStyle}" />
-        <TextBlock Text="בדיקת חתימה קריפטוגרפית, תאימות והרשאות לפני ההתקנה בארגז החול."
+        <TextBlock Text="קובץ APK יחיד או חבילת אפליקציה (APKS, APKM, XAPK): בדיקת חתימה קריפטוגרפית, תאימות והרשאות לפני ההתקנה בארגז החול."
                    Style="{StaticResource SubtitleTextStyle}"
                    Margin="0,4,0,0" />
       </StackPanel>
@@ -161,18 +161,19 @@
                     StrokeEndLineCap="Round"
                     StrokeLineJoin="Round" />
             </Viewbox>
-            <TextBlock Text="גררו קובץ APK לכאן או בחרו קובץ מהמחשב"
+            <TextBlock Text="גררו קובץ APK או חבילת אפליקציה לכאן, או בחרו קובץ מהמחשב"
                        Style="{StaticResource TitleSectionTextStyle}"
                        TextAlignment="Center" />
-            <TextBlock Text="AndroDos בודק שלמות וחתימת APK (Scheme v2/v3) ומציג את ההרשאות לפני ההתקנה."
+            <TextBlock Text="נתמכים: APK, ‏APKS, ‏APKM (של APKMirror) ו־XAPK (של APKPure). AndroDos בודק את השלמות והחתימה (Scheme v2/v3) של כל קובץ ומציג את ההרשאות לפני ההתקנה."
+                       TextWrapping="Wrap"
                        Style="{StaticResource CaptionTextStyle}"
                        TextAlignment="Center"
                        Margin="0,6,0,18" />
-            <Button Content="בחר קובץ APK מהמחשב..."
+            <Button Content="בחר קובץ מהמחשב..."
                     Style="{StaticResource PrimaryButtonStyle}"
                     HorizontalAlignment="Center"
                     Click="ChooseFile_Click"
-                    AutomationProperties.Name="בחר קובץ APK מהמחשב" />
+                    AutomationProperties.Name="בחר קובץ APK או חבילת אפליקציה מהמחשב" />
           </StackPanel>
         </Border>
         <Rectangle RadiusX="14"
@@ -225,8 +226,10 @@
                     StrokeLineJoin="Round" />
             </Viewbox>
             <StackPanel Grid.Column="1">
-              <TextBlock Text="לא ניתן להתקין את הקובץ — חתימת ה־APK אינה תקינה"
-                         Style="{StaticResource TitleSectionTextStyle}" />
+              <TextBlock x:Name="VerificationErrorTitle"
+                         Text="לא ניתן להתקין את הקובץ"
+                         Style="{StaticResource TitleSectionTextStyle}"
+                         TextWrapping="Wrap" />
               <TextBlock x:Name="VerificationErrorSummary"
                          Style="{StaticResource SubtitleTextStyle}"
                          Margin="0,6,0,0" />
@@ -251,11 +254,11 @@
           </Expander>
 
           <WrapPanel Orientation="Horizontal">
-            <Button Content="בחר קובץ APK אחר"
+            <Button Content="בחר קובץ אחר"
                     Style="{StaticResource PrimaryButtonStyle}"
                     Margin="0,0,10,6"
                     Click="ChooseFile_Click"
-                    AutomationProperties.Name="בחר קובץ APK אחר" />
+                    AutomationProperties.Name="בחר קובץ APK או חבילה אחרים" />
             <Button Content="חזרה לאפליקציות"
                     Style="{StaticResource SecondaryButtonStyle}"
                     Margin="0,0,0,6"
@@ -295,11 +298,11 @@
                 </WrapPanel>
               </StackPanel>
               <Button Grid.Column="1"
-                      Content="בחר קובץ APK אחר..."
+                      Content="בחר קובץ אחר..."
                       Style="{StaticResource SecondarySmallButtonStyle}"
                       Margin="12,0,0,0"
                       Click="ChooseFile_Click"
-                      AutomationProperties.Name="בחר קובץ APK אחר" />
+                      AutomationProperties.Name="בחר קובץ APK או חבילה אחרים" />
             </Grid>
           </Border>
           <Rectangle RadiusX="14"
@@ -368,6 +371,13 @@
                   <TextBlock Text="ארכיטקטורה: " Style="{StaticResource CaptionTextStyle}" />
                   <TextBlock x:Name="SummaryAbiText" Style="{StaticResource CaptionTextStyle}" FlowDirection="LeftToRight" />
                 </WrapPanel>
+                <!-- App bundles (.apks, .apkm, .xapk): how many APKs were chosen for this PC -->
+                <TextBlock x:Name="SummaryPartsText"
+                           Visibility="Collapsed"
+                           Style="{StaticResource CaptionTextStyle}"
+                           TextWrapping="Wrap"
+                           Margin="0,6,0,0"
+                           AutomationProperties.LiveSetting="Polite" />
               </StackPanel>
 
               <controls:StatusPill Grid.Column="2" Kind="NotTested" VerticalAlignment="Top" Margin="10,0,0,0" />

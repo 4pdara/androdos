@@ -133,9 +133,12 @@ public static class EngineCommands
     /// <c>AndroDos.Engine.exe run-app RUNTIME APK FRAMEWORK SHA256 DATA_ROOT APP_ID [--internet]</c>.
     /// The app runs in its own persistent AppContainer profile (AndroDos.App.APP_ID) over
     /// DATA_ROOT\APP_ID\first. Network access (--internet, the internetClient capability)
-    /// is granted only when the manifest requests android.permission.INTERNET.
+    /// is granted only when the manifest requests android.permission.INTERNET. An app installed from
+    /// a bundle adds <c>--split SPLIT.apk</c> for each split APK chosen for this PC: the engine places
+    /// the APK as base.apk and each split beside it under its own (store) file name, and installs
+    /// the set as PackageManager does (art/framework/SPLIT-APK.md).
     /// </summary>
-    public static CommandSpec App(Settings settings, ManagedApp app, string apk, string dataRoot)
+    public static CommandSpec App(Settings settings, ManagedApp app, string apk, string dataRoot, IReadOnlyList<string>? splits = null)
     {
         var bundle = EnsureConfigured(settings, app.Engine);
         // The engine accepts [A-Za-z0-9._], at most 50 characters; the catalog ID is a 32-digit GUID.
@@ -143,6 +146,8 @@ public static class EngineCommands
         var arguments = new List<string> { "run-app", bundle.Runtime, Path.GetFullPath(apk), bundle.Framework,
             bundle.FrameworkSha256, Path.GetFullPath(dataRoot), app.Id };
         if (app.Identity.Internet) arguments.Add("--internet");
+        if (splits is { Count: > AppBundles.MaxChosen - 1 }) throw new InvalidDataException("Too many split APKs.");
+        foreach (var split in splits ?? []) { arguments.Add("--split"); arguments.Add(Path.GetFullPath(split)); }
         return new(bundle.Engine, arguments.ToArray(), bundle.Root);
     }
 }

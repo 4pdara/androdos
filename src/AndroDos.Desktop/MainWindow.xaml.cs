@@ -279,7 +279,8 @@ public partial class MainWindow : Window
         catch (Exception error)
         {
             StatusText.Text = "הפעולה לא הושלמה";
-            AppMessageDialog.ShowError(this, errorTitle, error.Message);
+            var refusal = BundleMessages.Describe(error, string.Empty);
+            AppMessageDialog.ShowError(this, refusal?.Title ?? errorTitle, refusal?.Summary ?? error.Message);
         }
         finally
         {
@@ -302,6 +303,8 @@ public partial class MainWindow : Window
         await WorkAsync(async () =>
         {
             InstallPage.MarkInstalling();
+            // Bundles: the splits for this screen's density (Windows 100% = Android mdpi).
+            library.BundleOptions = new BundleOptions(BundleOptions.AndroidDpi(VisualTreeHelper.GetDpi(this).PixelsPerInchX));
             var installed = await library.ImportAsync(filePath, EngineKind.AndroDos, displayName);
             InstallPage.Reset();
             ShowAppsPage();

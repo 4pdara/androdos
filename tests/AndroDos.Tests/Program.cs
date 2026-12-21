@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Security.Cryptography;
 using AndroDos.Core;
 
 // Stand-in for AndroDos.Engine.exe in the launch tests: prints a proof line on
@@ -73,6 +74,24 @@ Test("signature from another key is rejected", () =>
 });
 Test("invalid package name in the manifest is rejected", () => Reject(() => { ApkVerifier.Verify(Write(TestApk.Sign(Unsigned("../outside"), rsa))); return Task.CompletedTask; }));
 Test("ZIP duplicate names are rejected", () => Reject(() => { ApkFiles.InspectArchive(Fixture(temporary, "AndroidManifest.xml", "AndroidManifest.xml")); return Task.CompletedTask; }));
+Test("APK entries that differ only by case are accepted; an exact duplicate is refused as structure", () =>
+{
+    // Large R8-optimized apps (e.g. a real APKMirror YouTube APK) have res/aB.xml beside res/Ab.xml.
+    ApkFiles.InspectArchive(Fixture(temporary, "AndroidManifest.xml", "classes.dex", "res/aB.xml", "res/Ab.xml", "res/AB.xml", "lib/x86_64/libA.so", "lib/x86_64/liba.so"));
+    try { ApkFiles.InspectArchive(Fixture(temporary, "AndroidManifest.xml", "res/aB.xml", "res/aB.xml")); throw new Exception("duplicate accepted"); }
+    catch (InvalidDataException error) { Assert(InstallRefusals.Of(error) == InstallRefusal.Unsafe && error.Message.Contains("Duplicate"), error.Message); }
+    try { ApkFiles.InspectArchive(Fixture(temporary, "AndroidManifest.xml", "res\\aB.xml", "res/aB.xml")); throw new Exception("separator duplicate accepted"); }
+    catch (InvalidDataException error) { Assert(InstallRefusals.Of(error) == InstallRefusal.Unsafe); }
+    foreach (var bad in new[] { "/abs.xml", "C:/x.xml", "res/../x.xml", "res/./x.xml" })
+    {
+        try { ApkFiles.InspectArchive(Fixture(temporary, "AndroidManifest.xml", bad)); throw new Exception(bad + " accepted"); }
+        catch (InvalidDataException error) { Assert(InstallRefusals.Of(error) == InstallRefusal.Unsafe, bad); }
+    }
+    var notZip = Path.Combine(temporary, "not-a-zip.apk"); File.WriteAllBytes(notZip, new byte[64]);
+    try { ApkFiles.InspectArchive(notZip); throw new Exception("not a zip accepted"); }
+    catch (InvalidDataException error) { Assert(InstallRefusals.Of(error) == InstallRefusal.Unsafe); }
+    return Task.CompletedTask;
+});
 Test("ZIP traversal is rejected", () => Reject(() => { ApkFiles.InspectArchive(Fixture(temporary, "AndroidManifest.xml", "../outside")); return Task.CompletedTask; }));
 Test("missing Android manifest is rejected", () => Reject(() => { ApkFiles.InspectArchive(Fixture(temporary, "classes.dex")); return Task.CompletedTask; }));
 Test("digest cannot escape managed store", () => Reject(() => { new AppPaths(temporary).Apk("../outside"); return Task.CompletedTask; }));
@@ -296,6 +315,190 @@ Test("redactor replaces paths in every spelling and names only as whole words", 
     var redactor = new Redactor().Add(@"C:\Users\dan", "<UserProfile>").Add("dan", "<user>", word: true);
     var text = redactor.Apply(@"C:\Users\Dan\x C:/Users/dan/y C:\\Users\\dan\\z /mnt/c/Users/dan/w dan: Dangerous danny");
     Assert(text == "<UserProfile>\\x <UserProfile>/y <UserProfile>\\\\z <UserProfile>/w <user>: Dangerous danny", text);
+    return Task.CompletedTask;
+});
+// App bundles (.apks, .apkm, .xapk): synthetic bundles of really signed test APKs.
+byte[] SignedPart(string? split, TestApk.Key key, string? abi = null, string package = "lab.androdos.bundle", int version = 5) =>
+    TestApk.Sign(TestApk.Zip(TestApk.Manifest(package, version, "5.0-test", 24, 35, split),
+        abi is null ? [] : [("lib/" + abi + "/libpart.so", "elf-test-only"u8.ToArray())]), key);
+string BundleFile(string extension, params (string Name, byte[] Data)[] entries)
+{
+    var path = Path.Combine(temporary, Guid.NewGuid().ToString("N") + extension);
+    using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
+    foreach (var (name, data) in entries)
+    {
+        using var stream = zip.CreateEntry(name, CompressionLevel.NoCompression).Open();
+        stream.Write(data);
+    }
+    return path;
+}
+(string, byte[])[] TypicalBundle(TestApk.Key key) =>
+[
+    ("base.apk", SignedPart(null, key)),
+    ("split_config.x86_64.apk", SignedPart("config.x86_64", key, "x86_64")),
+    ("split_config.arm64_v8a.apk", SignedPart("config.arm64_v8a", key, "arm64-v8a")),
+    ("split_config.xhdpi.apk", SignedPart("config.xhdpi", key)),
+    ("split_config.mdpi.apk", SignedPart("config.mdpi", key)),
+    ("split_config.iw.apk", SignedPart("config.iw", key)),
+    ("split_config.de.apk", SignedPart("config.de", key)),
+    ("split_camera.apk", SignedPart("camera", key)),
+];
+async Task<InstallRefusal?> Refusal(string file, BundleOptions? options = null)
+{
+    try { using var _ = await AppBundles.OpenAsync(file, temporary, options ?? new(), ApkVerifier.VerifyAsync); }
+    catch (InvalidDataException error) { return InstallRefusals.Of(error) ?? throw new Exception("Refused without a reason: " + error.Message); }
+    return null;
+}
+Test("bundle split choice: x86_64, nearest density, he/en/fr, every feature with its own configuration splits", () =>
+{
+    string[] names = ["config.arm64_v8a", "config.x86_64", "config.x86", "config.mdpi", "config.xhdpi", "config.xxhdpi", "config.iw",
+        "config.en", "config.fr", "config.de", "config.zh_TW", "feature", "feature.config.x86_64", "feature.config.arm64_v8a",
+        "feature.config.xxhdpi", "feature.config.hdpi", "feature.config.he", "orphan.config.x86_64", "config.astc"];
+    string Chosen(BundleOptions options) => string.Join(" ", AppBundles.ChooseSplits(names, options).Select(x => x.Split + ":" + x.Role).Order(StringComparer.Ordinal));
+    var expected = "config.astc:other config.en:language config.fr:language config.iw:language config.x86_64:abi config.xhdpi:density " +
+        "feature.config.hdpi:density feature.config.he:language feature.config.x86_64:abi feature:feature";
+    Assert(Chosen(new()) == expected, Chosen(new()));
+    Assert(Chosen(new(160)).Contains("config.mdpi:density") && !Chosen(new(160)).Contains("config.xhdpi"), Chosen(new(160)));
+    // Between xhdpi (320) and xxhdpi (480) the higher density wins a tie.
+    Assert(Chosen(new(400)).Contains("config.xxhdpi:density"), Chosen(new(400)));
+    Assert(BundleOptions.AndroidDpi(96) == 160 && BundleOptions.AndroidDpi(192) == 320 && BundleOptions.AndroidDpi(144) == 240);
+    var x86 = AppBundles.ChooseSplits(["config.x86", "config.armeabi_v7a"], new());
+    Assert(x86.Single() == ("config.x86", "abi"));
+    try { AppBundles.ChooseSplits(["config.arm64_v8a", "config.armeabi_v7a", "config.mdpi"], new()); throw new Exception("ARM-only accepted"); }
+    catch (InvalidDataException error) { Assert(InstallRefusals.Of(error) == InstallRefusal.NoX86Code && error.Message.Contains("arm64-v8a"), error.Message); }
+    return Task.CompletedTask;
+});
+Test("apks bundle: base and the chosen splits verified and kept, the rest deleted", async () =>
+{
+    var file = BundleFile(".apks", [.. TypicalBundle(rsa), ("meta.sai_v2.json", "{\"label\":\"Bundled \\u202eApp\"}"u8.ToArray())]);
+    string folder;
+    using (var intake = await AppBundles.OpenAsync(file, temporary, new(), ApkVerifier.VerifyAsync))
+    {
+        folder = intake.Folder;
+        Assert(intake.Kind == "apks" && intake.DisplayName == "Bundled App" && intake.TotalApks == 8 && intake.ChosenApks == 5, intake.DisplayName);
+        Assert(intake.Base.Identity.Package == "lab.androdos.bundle" && intake.Base.Identity.Signers == rsa.CertificateSha256 && intake.Base.Split == "");
+        Assert(string.Join(",", intake.Splits.Select(x => x.Split).Order()) == "camera,config.iw,config.x86_64,config.xhdpi");
+        Assert(string.Join(",", intake.Skipped) == "config.arm64_v8a,config.de,config.mdpi", string.Join(",", intake.Skipped));
+        Assert(intake.Splits.All(x => File.Exists(x.File) && Path.GetDirectoryName(x.File) == folder));
+        Assert(Directory.GetFiles(folder).Length == 5, "unchosen APKs were left in staging");
+    }
+    Assert(!Directory.Exists(folder), "the intake folder was not deleted");
+});
+Test("bundletool apks layout: splits/ chosen, standalones/ ignored, toc.pb optional", async () =>
+{
+    var file = BundleFile(".apks", ("toc.pb", [1, 2, 3]),
+        ("splits/base-master.apk", SignedPart(null, ec)), ("splits/base-x86_64.apk", SignedPart("config.x86_64", ec, "x86_64")),
+        ("splits/base-xxhdpi.apk", SignedPart("config.xxhdpi", ec)), ("splits/base-he.apk", SignedPart("config.he", ec)),
+        ("standalones/standalone-x86_64_xxhdpi.apk", SignedPart(null, ec, "x86_64")));
+    using var intake = await AppBundles.OpenAsync(file, temporary, new(480), ApkVerifier.VerifyAsync);
+    Assert(intake.TotalApks == 4 && intake.ChosenApks == 4 && intake.Base.Entry == "splits/base-master.apk" && intake.DisplayName == Path.GetFileNameWithoutExtension(file));
+});
+Test("apkm with info.json and xapk with manifest.json: names from the bundle's metadata", async () =>
+{
+    var apkm = BundleFile(".apkm", [("info.json", "{\"app_name\":\"Mirror App\",\"pname\":\"lab.androdos.bundle\"}"u8.ToArray()), .. TypicalBundle(rsa)]);
+    using (var intake = await AppBundles.OpenAsync(apkm, temporary, new(), ApkVerifier.VerifyAsync))
+        Assert(intake.Kind == "apkm" && intake.DisplayName == "Mirror App" && intake.ChosenApks == 5);
+    var xapk = BundleFile(".xapk", ("manifest.json", "{\"name\":\"Pure App\",\"package_name\":\"lab.androdos.bundle\",\"expansions\":[]}"u8.ToArray()),
+        ("lab.androdos.bundle.apk", SignedPart(null, rsa)), ("config.x86_64.apk", SignedPart("config.x86_64", rsa, "x86_64")),
+        ("icon.png", [0x89, 0x50]));
+    using (var intake = await AppBundles.OpenAsync(xapk, temporary, new(), ApkVerifier.VerifyAsync))
+        Assert(intake.Kind == "xapk" && intake.DisplayName == "Pure App" && intake.Splits.Single().Role == "abi");
+});
+Test("bundle entries that differ only by case are accepted", async () =>
+{
+    var file = BundleFile(".apks", [.. TypicalBundle(rsa), ("res/aB.txt", [1]), ("res/Ab.txt", [2])]);
+    using var intake = await AppBundles.OpenAsync(file, temporary, new(), ApkVerifier.VerifyAsync);
+    Assert(intake.ChosenApks == 5);
+});
+Test("bundle refusals: not a ZIP, encrypted, no base, two bases, duplicate split, mixed signers, other package or version, ARM only, OBB, unsafe names", async () =>
+{
+    var random = Path.Combine(temporary, "encrypted.apkm");
+    File.WriteAllBytes(random, RandomNumberGenerator.GetBytes(4096));
+    Assert(await Refusal(random) == InstallRefusal.NotZip);
+    try { await AppBundles.OpenAsync(random, temporary, new(), ApkVerifier.VerifyAsync); }
+    catch (InvalidDataException error) { Assert(error.Message.Contains("APKMirror Installer"), error.Message); }
+    // The general purpose flag's encryption bit set on every central directory entry.
+    var encrypted = File.ReadAllBytes(BundleFile(".apkm", TypicalBundle(rsa)));
+    for (var at = 0; at + 4 <= encrypted.Length; at++)
+        if (encrypted[at] == 0x50 && encrypted[at + 1] == 0x4b && encrypted[at + 2] == 1 && encrypted[at + 3] == 2) encrypted[at + 8] |= 1;
+    var encryptedFile = Path.Combine(temporary, "flagged.apkm");
+    File.WriteAllBytes(encryptedFile, encrypted);
+    Assert(await Refusal(encryptedFile) == InstallRefusal.Encrypted);
+    Assert(await Refusal(BundleFile(".apks", ("split_config.x86_64.apk", SignedPart("config.x86_64", rsa, "x86_64")))) == InstallRefusal.NoBase);
+    Assert(await Refusal(BundleFile(".apks", ("info.json", "{}"u8.ToArray()))) == InstallRefusal.NoApk);
+    Assert(await Refusal(BundleFile(".apks", ("a.apk", SignedPart(null, rsa)), ("b.apk", SignedPart(null, rsa)))) == InstallRefusal.TwoBases);
+    Assert(await Refusal(BundleFile(".apks", ("base.apk", SignedPart(null, rsa)), ("a.apk", SignedPart("config.he", rsa)),
+        ("b.apk", SignedPart("config.he", rsa)))) == InstallRefusal.DuplicateSplit);
+    Assert(await Refusal(BundleFile(".apks", ("base.apk", SignedPart(null, rsa)),
+        ("split_config.x86_64.apk", SignedPart("config.x86_64", ec, "x86_64")))) == InstallRefusal.OtherSigner);
+    Assert(await Refusal(BundleFile(".apks", ("base.apk", SignedPart(null, rsa)),
+        ("split_config.he.apk", SignedPart("config.he", rsa, package: "lab.androdos.other")))) == InstallRefusal.OtherPackage);
+    Assert(await Refusal(BundleFile(".apks", ("base.apk", SignedPart(null, rsa)),
+        ("split_config.he.apk", SignedPart("config.he", rsa, version: 6)))) == InstallRefusal.OtherVersion);
+    Assert(await Refusal(BundleFile(".apks", ("base.apk", SignedPart(null, rsa)),
+        ("split_config.arm64_v8a.apk", SignedPart("config.arm64_v8a", rsa, "arm64-v8a")))) == InstallRefusal.NoX86Code);
+    Assert(await Refusal(BundleFile(".apks", ("base.apk", SignedPart(null, rsa, "armeabi-v7a")))) == InstallRefusal.NoX86Code);
+    Assert(await Refusal(BundleFile(".xapk", ("lab.androdos.bundle.apk", SignedPart(null, rsa)),
+        ("Android/obb/lab.androdos.bundle/main.5.lab.androdos.bundle.obb", [1, 2, 3]))) == InstallRefusal.ExpansionFiles);
+    Assert(await Refusal(BundleFile(".xapk", ("manifest.json", "{\"expansions\":[{\"file\":\"x.obb\"}]}"u8.ToArray()),
+        ("lab.androdos.bundle.apk", SignedPart(null, rsa)))) == InstallRefusal.ExpansionFiles);
+    Assert(await Refusal(BundleFile(".apks", ("base.apk", SignedPart(null, rsa)), ("../outside.apk", SignedPart("config.he", rsa)))) == InstallRefusal.Unsafe);
+    var changed = SignedPart("config.he", rsa); changed[40] ^= 1;
+    Assert(await Refusal(BundleFile(".apks", ("base.apk", SignedPart(null, rsa)), ("split_config.he.apk", changed))) == InstallRefusal.Unverified);
+    // An unchosen split is not verified: a damaged German split does not block a Hebrew install.
+    var german = SignedPart("config.de", rsa); german[40] ^= 1;
+    Assert(await Refusal(BundleFile(".apks", ("base.apk", SignedPart(null, rsa)), ("split_config.de.apk", german))) is null);
+    Assert(!Directory.EnumerateDirectories(temporary, "bundle-*").Any(), "a refused bundle left its staging folder");
+});
+Test("bundle import: base and splits stored by SHA-256, catalog round-trip, run-app gets --split for each, tampering and updates checked", async () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "bundle library"));
+    ProcessStartInfo? seen = null;
+    using var library = new LibraryService(paths, starter: info => { seen = info; throw new IOException("stand-in: not started"); });
+    library.SaveSettings(new(Bundle(paths.Root)));
+    var app = await library.ImportAsync(BundleFile(".apkm", [("info.json", "{\"app_name\":\"Mirror App\"}"u8.ToArray()), .. TypicalBundle(rsa)]), EngineKind.AndroDos);
+    Assert(app.DisplayName == "Mirror App" && app.IsBundle && app.Splits!.Length == 4 && app.SplitNames!.Length == 4);
+    Assert(new[] { app.Sha256 }.Concat(app.Splits!).All(x => File.Exists(paths.Apk(x))), "stored parts missing");
+    Assert(!Directory.EnumerateFileSystemEntries(paths.Staging).Any(), "staging not cleaned");
+    using (var reopened = new LibraryService(paths))
+    {
+        var stored = reopened.Apps.Single();
+        Assert(stored.Splits!.SequenceEqual(app.Splits!) && stored.SplitNames!.SequenceEqual(app.SplitNames!) && stored.Sha256 == app.Sha256);
+    }
+    var command = EngineCommands.App(library.Settings, app, paths.Apk(app.Sha256), paths.DataRoot, app.Splits!.Select(paths.Apk).ToList());
+    Assert(command.Arguments[2] == paths.Apk(app.Sha256) &&
+        command.Arguments.Skip(7).SequenceEqual(app.Splits!.SelectMany(x => new[] { "--split", paths.Apk(x) })), string.Join(" | ", command.Arguments));
+    try { await library.LaunchAsync(app); } catch (IOException) { }
+    Assert(seen is not null && seen.ArgumentList.Count(x => x == "--split") == 4 && seen.ArgumentList.Contains(paths.Apk(app.Splits![0])));
+    seen = null;
+    var original = File.ReadAllBytes(paths.Apk(app.Splits![1]));
+    File.WriteAllText(paths.Apk(app.Splits![1]), "changed");
+    await Reject(async () => { await library.LaunchAsync(app); });
+    Assert(seen is null, "the engine was started with a changed split");
+    File.WriteAllBytes(paths.Apk(app.Splits![1]), original);
+    // Updates: same package, same signer, version not lower.
+    (string, byte[])[] Version(int version, TestApk.Key key) => [("base.apk", SignedPart(null, key, version: version)),
+        ("split_config.x86_64.apk", SignedPart("config.x86_64", key, "x86_64", version: version))];
+    await Reject(async () => { await library.ImportAsync(BundleFile(".apks", Version(4, rsa)), EngineKind.AndroDos); });
+    await Reject(async () => { await library.ImportAsync(BundleFile(".apks", Version(6, TestApk.Rsa("Other"))), EngineKind.AndroDos); });
+    var updated = await library.ImportAsync(BundleFile(".apks", Version(6, rsa)), EngineKind.AndroDos, "Updated");
+    Assert(updated.Id == app.Id && updated.Identity.VersionCode == 6 && updated.SplitNames!.Single() == "config.x86_64" && library.Apps.Count == 1);
+    // A single APK replaces the bundle record and has no splits.
+    var single = await library.ImportAsync(Write(SignedPart(null, rsa, "x86_64", version: 7)), EngineKind.AndroDos);
+    Assert(single.Id == app.Id && single.Splits is null && !single.IsBundle);
+});
+Test("catalogs written before bundles load with no splits", () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "old catalog"));
+    File.WriteAllText(paths.CatalogFile, "[{\"Id\":\"" + Guid.NewGuid().ToString("N") + "\",\"Identity\":{\"Package\":\"lab.androdos.old\",\"VersionCode\":1," +
+        "\"VersionName\":\"1\",\"Signers\":\"" + new string('a', 64) + "\",\"Scheme\":2,\"Abis\":\"\",\"MinSdk\":21,\"TargetSdk\":30,\"Internet\":false}," +
+        "\"Engine\":2,\"Sha256\":\"" + new string('d', 64) + "\",\"DisplayName\":\"Old\",\"ImportedAt\":\"2026-12-01T00:00:00+00:00\"}]");
+    using var library = new LibraryService(paths);
+    var app = library.Apps.Single();
+    Assert(app.Splits is null && app.SplitNames is null && !app.IsBundle && app.Identity.Package == "lab.androdos.old");
+    Assert(!File.ReadAllText(paths.CatalogFile).Contains("IsBundle"));
+    JsonFiles.Save(paths.CatalogFile, library.Apps.ToList());
+    Assert(!File.ReadAllText(paths.CatalogFile).Contains("IsBundle"), "IsBundle was stored");
     return Task.CompletedTask;
 });
 var failed = 0;

@@ -34,6 +34,10 @@ static class TestApk
 
     /// <param name="permissions">uses-permission entries (name, optional android:maxSdkVersion).</param>
     public static byte[] Manifest(string package, int versionCode, string versionName, int minSdk, int targetSdk,
+        params (string Name, int? MaxSdk)[] permissions) => Manifest(package, versionCode, versionName, minSdk, targetSdk, null, permissions);
+
+    /// <param name="split">The manifest's split attribute (a split APK), or null for a base APK.</param>
+    public static byte[] Manifest(string package, int versionCode, string versionName, int minSdk, int targetSdk, string? split,
         params (string Name, int? MaxSdk)[] permissions)
     {
         // Resource-ID-mapped attribute names first, then plain strings.
@@ -43,6 +47,8 @@ static class TestApk
         const int android = 9;
         var firstPermission = strings.Count;
         strings.AddRange(permissions.Select(x => x.Name));
+        var splitAt = strings.Count;
+        if (split is not null) strings.AddRange(["split", split]);
         var body = new MemoryStream();
         void U16(int v) { Span<byte> b = stackalloc byte[2]; BinaryPrimitives.WriteUInt16LittleEndian(b, (ushort)v); body.Write(b); }
         void U32(int v) { Span<byte> b = stackalloc byte[4]; BinaryPrimitives.WriteInt32LittleEndian(b, v); body.Write(b); }
@@ -65,8 +71,9 @@ static class TestApk
         void Attribute(int ns, int name, int raw, int type, int value) { U32(ns); U32(name); U32(raw); U16(8); body.WriteByte(0); body.WriteByte((byte)type); U32(value); }
         void Start(int name, int count) { U16(0x0102); U16(16); U32(36 + 20 * count); U32(1); U32(-1); U32(-1); U32(name); U16(20); U16(20); U16(count); U16(0); U16(0); U16(0); }
         void End(int name) { U16(0x0103); U16(16); U32(24); U32(1); U32(-1); U32(-1); U32(name); }
-        Start(7, 3);
+        Start(7, split is null ? 3 : 4);
         Attribute(-1, 6, 10, 0x03, 10);
+        if (split is not null) Attribute(-1, splitAt, splitAt + 1, 0x03, splitAt + 1);
         Attribute(android, 0, -1, 0x10, versionCode);
         Attribute(android, 1, 11, 0x03, 11);
         Start(8, 2);

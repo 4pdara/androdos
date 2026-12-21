@@ -10,11 +10,17 @@
    inside the app's AppContainer, with the host file refused and the network
    capability granted exactly when the manifest requests INTERNET. The test closes
    the app window; run-app's proof decides.
-4. Uninstalling AndroDos removes the manager and the engine program files and
+4. An app bundle: the gate's split fixture (base.apk, density, language, ABI
+   and feature splits, docs/BUNDLES.md) zipped here into an .apks is imported
+   with the manager's command (each split verified, stored by SHA-256) and
+   launched: run-app gets --split for each, the engine installs the set as
+   PackageManager does (ANDRODOS_PACKAGE_INSTALLED with the four splits) and
+   the proof passes inside the app's AppContainer with the host file refused.
+5. Uninstalling AndroDos removes the manager and the engine program files and
    keeps the app data.
 Writes OUTPUT/combined-setup.json with passed.
 """
-import argparse, ctypes, ctypes.wintypes as wt, hashlib, json, os, subprocess, sys, threading, time, winreg
+import argparse, ctypes, ctypes.wintypes as wt, hashlib, json, os, re, subprocess, sys, threading, time, winreg, zipfile
 from pathlib import Path
 
 UNINSTALL = r'Software\Microsoft\Windows\CurrentVersion\Uninstall'
@@ -79,6 +85,8 @@ def main():
     p.add_argument('--setup', required=True, type=lambda x: str(Path(x).resolve()))
     p.add_argument('--cli', required=True, type=lambda x: str(Path(x).resolve()), help='AndroDos.Cli.exe from the same build')
     p.add_argument('--fixture', required=True, type=lambda x: str(Path(x).resolve()))
+    p.add_argument('--split-fixture', required=True, type=lambda x: str(Path(x).resolve()),
+                   help='folder with the split fixture APKs (hashes pinned by the workflow)')
     p.add_argument('--engine-version', required=True)
     p.add_argument('--output', required=True)
     a = p.parse_args()
@@ -137,6 +145,53 @@ def main():
                 and proof.get('appcontainer') == 1 and proof.get('host_read') == -5 and proof.get('internet_capability') is wants_internet,
                 'The fixture did not run through the installed engine: %r' % summary)
         report['steps'].append({'step': 'fixture launched by the manager through the installed engine', **summary})
+
+        # The app bundle: zipped here (no APK or bundle is committed), as SAI and APKMirror lay one out.
+        split_dir = Path(a.split_fixture)
+        parts = ['base.apk', 'split_config.iw.apk', 'split_config.mdpi.apk', 'split_config.x86_64.apk', 'split_feature.apk']
+        require(sorted(x.name for x in split_dir.glob('*.apk')) == sorted(parts), 'Unexpected split fixture files')
+        bundle_dir = profile.parent / 'androdos-bundle-input'
+        bundle_dir.mkdir(parents=True, exist_ok=True)
+        bundle = bundle_dir / 'split fixture שלום.apks'
+        with zipfile.ZipFile(bundle, 'w', zipfile.ZIP_STORED) as z:
+            for name in parts:
+                z.write(split_dir / name, name)
+            z.writestr('meta.sai_v2.json', json.dumps({'label': 'Split fixture', 'package': 'com.androdos.splitfixture'}))
+        inspected = cli('bundle', str(bundle))
+        require(inspected.returncode == 0, 'bundle inspection failed: %s' % inspected.stderr[-2000:])
+        intake = json.loads(inspected.stdout)
+        require(intake['TotalApks'] == 5 and intake['ChosenApks'] == 5 and intake['Skipped'] == [], 'Bundle choice: %r' % intake)
+        imported = cli('import', str(bundle))
+        require(imported.returncode == 0, 'bundle import failed: %s' % imported.stderr[-2000:])
+        bundled = json.loads(imported.stdout); bundled_id = bundled['Id']
+        expected_splits = ['config.iw', 'config.mdpi', 'config.x86_64', 'feature']
+        require(sorted(bundled['SplitNames'] or []) == expected_splits and len(bundled['Splits']) == 4
+                and bundled['Identity']['Package'] == 'com.androdos.splitfixture' and bundled['DisplayName'] == 'Split fixture',
+                'Bundle import record: %r' % bundled)
+        stored = {sha(split_dir / name) for name in parts}
+        require({bundled['Sha256'], *bundled['Splits']} == stored, 'The stored parts are not the fixture APKs')
+        require(all((profile / 'apks' / (d + '.apk')).is_file() for d in stored), 'A stored part is missing')
+        state = {}
+        closer = threading.Thread(target=close_after_shown, args=(state,), daemon=True); closer.start()
+        launched = cli('launch', bundled_id, timeout=900)
+        state['done'] = True
+        (out / 'bundle-launch.stdout.txt').write_text(launched.stdout, encoding='utf-8')
+        (out / 'bundle-launch.stderr.txt').write_text(launched.stderr, encoding='utf-8')
+        logs = sorted((profile / 'logs').glob('*-launch-%s.stdout.txt' % bundled_id))
+        require(logs, 'No engine log for the bundle launch')
+        proof = json.loads(logs[-1].read_text(encoding='utf-8-sig'))
+        engine_log = Path(str(logs[-1])[:-len('.stdout.txt')] + '.stderr.txt').read_text(encoding='utf-8-sig', errors='replace')
+        installed = re.search(r'ANDRODOS_PACKAGE_INSTALLED package=(\S+) .*?splits=(\S+) certificates=(\d+)', engine_log)
+        summary = {k: proof.get(k) for k in ('passed', 'product_run', 'app_ran_and_closed', 'appcontainer', 'host_read', 'internet_capability', 'apks')}
+        summary.update(exit=launched.returncode, window_seconds=state.get('window_seconds'), close_sent=state.get('close_sent', False),
+                       installed=installed.group(0) if installed else None,
+                       refused=next((l for l in engine_log.splitlines() if 'ANDRODOS_PACKAGE_INSTALL_REFUSED' in l), None))
+        require(launched.returncode == 0 and state.get('close_sent') and proof.get('passed') is True and proof.get('product_run') is True
+                and proof.get('appcontainer') == 1 and proof.get('host_read') == -5 and proof.get('internet_capability') is False
+                and proof.get('apks') == 5 and installed and installed.group(1) == 'com.androdos.splitfixture'
+                and installed.group(2).split(',') == expected_splits and installed.group(3) == '1',
+                'The bundle did not run through the installed engine: %r' % summary)
+        report['steps'].append({'step': 'apks bundle imported by the manager and run with its splits through the installed engine', **summary})
 
         uninstaller = manager_dir / 'unins000.exe'
         proc = subprocess.run([str(uninstaller), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LOG=' + str(out / 'uninstall.log')], timeout=600)
