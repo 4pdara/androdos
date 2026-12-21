@@ -34,6 +34,22 @@
   branch; it holds x86_64 code, so it gets past the preflight, but whether it
   runs is not known.
 
+## 21 December 2026: owner decisions on order and releases
+
+- **Releases:** no release per item. The next pre-release comes once the
+  whole current list is done and every test passes on windows-2022 and
+  windows-2025.
+- **Order:** (1) engine fidelity: window title, icon and per-app taskbar
+  identity, density from the Windows display scale, locale and RTL from the
+  Windows UI languages, fullwidth characters (branch
+  ccr-c55602af-jrd5ji-fidelity); (2) a "works" mark per app, a works report to
+  the relay and a compatibility list (privacy policy addition marked for the
+  lawyer); (3) window size modes (auto, phone, tablet, regular, full screen,
+  remembered per app); (4) the store (design approved, docs/ui/mockups/10-store.html;
+  F-Droid first, APKMirror after its written permission).
+- **Round 10:** full gates run without asking each time (owner, 21 December).
+  Gate 50787223105 on c90178f (matrix verify limit 100 minutes).
+
 ## 21 December 2026: app and Setup icon (0.2.0-beta.3)
 
 - 0.2.0-beta.2 shipped with Windows' default icons: neither AndroDos.exe nor
