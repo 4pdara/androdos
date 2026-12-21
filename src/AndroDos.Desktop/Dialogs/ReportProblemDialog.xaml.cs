@@ -182,7 +182,61 @@ public partial class ReportProblemDialog : Window
 
     private void NoteBox_TextChanged(object sender, TextChangedEventArgs e) => RefreshPreview();
     private void SectionCheck_Changed(object sender, RoutedEventArgs e) => RefreshPreview();
-    private void SendReport_Click(object sender, RoutedEventArgs e) => SaveLocalZip(viaSendButton: true);
+    /// <summary>The AndroDos report relay (services/report-relay): stores the reviewed ZIP for 90 days
+    /// and opens an issue in the project's private reports repository. Nothing else is sent.</summary>
+    internal const string ReportRelay = "https://androdos-report-relay.androdos.workers.dev/v1/report";
+
+    private async void SendReport_Click(object sender, RoutedEventArgs e)
+    {
+        if (selectedApp is null) return;
+        var includeApp = IncludeAppCheck.IsChecked == true;
+        var includeEnv = IncludeEnvCheck.IsChecked == true;
+        var includeLogs = IncludeLogsCheck.IsChecked == true;
+        if (!includeApp && !includeEnv && !includeLogs) return;
+        var app = selectedApp;
+        var temp = Path.Combine(Path.GetTempPath(), "androdos-report-" + Guid.NewGuid().ToString("N") + ".zip");
+        SendReportButton.IsEnabled = false;
+        try
+        {
+            ProblemReportPreviewBuilder.SaveReport(library, app, temp, NoteBox.Text, includeApp, includeEnv, includeLogs);
+            var note = Redactor.ForCurrentUser(library.Paths).Apply(NoteBox.Text ?? string.Empty).Trim();
+            if (note.Length > 2000) note = note[..2000];
+            var meta = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string>
+            {
+                ["appName"] = Trim(app.DisplayName, 120),
+                ["appPackage"] = Trim(app.Identity.Package, 200),
+                ["appVersion"] = Trim(app.Identity.VersionName ?? "", 60),
+                ["windows"] = Trim(Environment.OSVersion.VersionString, 120),
+                ["managerVersion"] = Trim(typeof(ReportProblemDialog).Assembly.GetName().Version?.ToString() ?? "", 40),
+                ["note"] = note,
+            });
+            using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+            using var form = new System.Net.Http.MultipartFormDataContent
+            {
+                { new System.Net.Http.StringContent(meta), "meta" },
+                { new System.Net.Http.ByteArrayContent(await File.ReadAllBytesAsync(temp)), "report", "report.zip" },
+            };
+            using var response = await http.PostAsync(ReportRelay, form);
+            var body = await response.Content.ReadAsStringAsync();
+            if (!response.IsSuccessStatusCode) throw new InvalidOperationException("HTTP " + (int)response.StatusCode + ": " + body);
+            var id = System.Text.Json.JsonDocument.Parse(body).RootElement.GetProperty("id").GetString();
+            SavedResultText.Text = $"הדוח נשלח לצוות AndroDos. מספר הדוח: {id}. הוא נשמר 90 יום ומשמש רק לתיקון התקלה.";
+            SavedResultBanner.Visibility = Visibility.Visible;
+            CloseButton.Content = "סגור";
+        }
+        catch (Exception error)
+        {
+            AppMessageDialog.ShowError(this, "השליחה לא הצליחה",
+                "אפשר לשמור את הדוח לקובץ ולשלוח אותו דרך דף הדיווח בגיטהאב.", error.Message);
+            SaveLocalZip(viaSendButton: true);
+        }
+        finally
+        {
+            try { File.Delete(temp); } catch { }
+            SendReportButton.IsEnabled = true;
+        }
+        static string Trim(string value, int max) => value.Length > max ? value[..max] : value;
+    }
     private void SaveZip_Click(object sender, RoutedEventArgs e) => SaveLocalZip(viaSendButton: false);
 
     private void RevealSavedFile_Click(object sender, RoutedEventArgs e)

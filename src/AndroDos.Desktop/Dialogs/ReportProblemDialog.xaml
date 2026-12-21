@@ -319,8 +319,8 @@
                   Style="{StaticResource PrimaryButtonStyle}"
                   Margin="0,0,8,4"
                   Click="SendReport_Click"
-                  ToolTip="שומר את הדוח לקובץ ופותח טופס דיווח ציבורי בגיטהאב של AndroDos, שאליו מצרפים את הקובץ"
-                  AutomationProperties.Name="שלח דוח תקלה: שומר לקובץ ופותח טופס דיווח בגיטהאב" />
+                  ToolTip="שולח לצוות AndroDos את מה שמוצג למעלה בלבד. הדוח נשמר 90 יום."
+                  AutomationProperties.Name="שלח דוח תקלה לצוות AndroDos" />
           <Button x:Name="SaveZipButton"
                   Style="{StaticResource SecondaryButtonStyle}"
                   Margin="0,0,0,4"
