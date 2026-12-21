@@ -690,7 +690,8 @@ Test("window mode: automatic by default, stored by name, passed to the engine, k
 {
     var paths = new AppPaths(Path.Combine(temporary, "window modes"));
     var fake = new FakeVerifier(Facts());
-    using var library = Library(paths, fake);
+    ProcessStartInfo? seen = null;
+    using var library = Library(paths, fake, info => { seen = info; return null; });
     var settings = library.Settings;
     var app = await library.ImportAsync(Fixture(temporary), EngineKind.AndroDos, "Windowed");
     Assert(app.Window is null && app.WindowMode == AppWindowMode.Automatic && !File.ReadAllText(paths.CatalogFile).Contains("\"Window\""));
@@ -710,6 +711,18 @@ Test("window mode: automatic by default, stored by name, passed to the engine, k
         Assert(AppWindowModes.Parse(name) == mode && AppWindowModes.EngineName(mode) == name);
     }
     Assert(!File.ReadAllText(paths.CatalogFile).Contains("\"Window\""), "automatic was stored");
+    // An engine from before window modes (its doctor report has no window_modes) is run without --window;
+    // a file that is not an engine cannot be asked and has none.
+    Assert(!EngineCapabilities.WindowModes(EngineBundle.Open(settings.EngineBundle)), "a placeholder engine reported window modes");
+    Assert(!EngineCommands.App(settings, app, paths.Apk(app.Sha256), paths.DataRoot, windowModes: false).Arguments.Contains("--window"));
+    foreach (var supported in new[] { true, false })
+    {
+        library.EngineSupportsWindowModes = _ => supported;
+        seen = null;
+        try { await library.LaunchAsync(app); } catch (IOException) { }
+        Assert(seen is not null && seen.ArgumentList.Contains("--window") == supported &&
+            (!supported || seen.ArgumentList[seen.ArgumentList.IndexOf("--window") + 1] == "auto"), "launch with window modes " + supported);
+    }
     await library.SetWindowModeAsync(app.Id, AppWindowMode.Phone);
     Assert(File.ReadAllText(paths.CatalogFile).Contains("\"Window\": \"Phone\""), "the mode is not stored by name");
     using (var reopened = new LibraryService(paths)) Assert(reopened.Apps.Single().WindowMode == AppWindowMode.Phone, "the mode did not round-trip");

@@ -23,6 +23,9 @@ public sealed class LibraryService(AppPaths paths,
     public void SaveSettings(Settings settings) => JsonFiles.Save(paths.SettingsFile, settings);
     public event Action<string>? Status;
 
+    /// <summary>Whether the configured engine takes run-app <c>--window</c>; replaceable in tests.</summary>
+    public Func<EngineBundle, bool> EngineSupportsWindowModes { get; set; } = EngineCapabilities.WindowModes;
+
     /// <summary>What a bundle import chooses for this PC (the desktop app sets the screen density).</summary>
     public BundleOptions BundleOptions { get; set; } = new();
 
@@ -141,7 +144,9 @@ public sealed class LibraryService(AppPaths paths,
     {
         var apk = paths.Apk(app.Sha256);
         var splits = (app.Splits ?? []).Select(paths.Apk).ToList();
-        var command = EngineCommands.App(Settings, app, apk, paths.DataRoot, splits);
+        var settings = Settings;
+        var windowModes = EngineSupportsWindowModes(EngineCommands.EnsureConfigured(settings, app.Engine));
+        var command = EngineCommands.App(settings, app, apk, paths.DataRoot, splits, windowModes);
         foreach (var (file, digest) in new[] { (apk, app.Sha256) }.Concat(splits.Zip(app.Splits ?? [])))
             if (!File.Exists(file) || await ApkFiles.HashAsync(file, token) != digest)
                 throw new InvalidDataException("The stored APK is missing or has changed. Reimport it before running.");
@@ -150,7 +155,9 @@ public sealed class LibraryService(AppPaths paths,
         var process = start(CommandRunner.StartInfo(command)) ?? throw new IOException("Could not start the AndroDos engine.");
         launches.Add(process);
         var completion = MonitorLaunchAsync(process, Path.Combine(paths.Logs, name));
-        Status?.Invoke("נשלחה בקשת פתיחה. הצלחת ההרצה תלויה בתאימות האפליקציה.");
+        Status?.Invoke(windowModes || app.WindowMode is AppWindowMode.Automatic or AppWindowMode.Regular
+            ? "נשלחה בקשת פתיחה. הצלחת ההרצה תלויה בתאימות האפליקציה."
+            : "נשלחה בקשת פתיחה. מנוע ההרצה המותקן עדיין לא תומך בגודל חלון לכל אפליקציה, ולכן היא תיפתח בחלון רגיל. כדאי לעדכן את המנוע.");
         return new(process, name, completion);
     }
     private async Task<int> MonitorLaunchAsync(Process process, string log)
