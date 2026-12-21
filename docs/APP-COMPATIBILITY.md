@@ -1,6 +1,8 @@
 # Windows x64 application compatibility
 
-## M3 round 10: Picture JNI, compat config, Camera, System.exit (draft; matrix not yet run)
+## M3 round 10: Picture JNI, compat config, Camera, System.exit (48 of 50; gate 50787223105 green on both hosts)
+
+Read You, Termux and Mindustry now pass everywhere (45 → 48). Remaining: Open Camera (no sticky ACTION_BATTERY_CHANGED broadcast), SimpleX (arm64 only), MuPDF on the windows-2025 GPU pass (no x86_64 code). Owner decision, 21 December 2026: these wait; more apps follow the reports users send from the product.
 
 Branch `ccr-c55602af-jrd5ji-apps10` (from main at 0cd5dd9). Evidence:
 `docs/validation/windows-apps-round10-2026-12-21.json`. Gate 50721053892 at
