@@ -2,7 +2,12 @@
 
 ## 21 December 2026: per-app window modes (phone, tablet, regular, full screen, automatic)
 
-- **Branch** ccr-c55602af-jrd5ji-winsize (not merged), from main at fe16a7d.
+- **Merged into main (21 December 2026)** from ccr-c55602af-jrd5ji-winsize
+  (gate 50864380003 at 6ab440d and desktop 50849327541, green on windows-2022
+  and windows-2025). Published builds do not have it yet: windows.yml still
+  pins engine 0.2.0.3 (no `window_modes` in its doctor report, so the manager
+  does not pass `--window`). The next beta needs a new engine installer run
+  from this head, new pins, and a new TAG (v0.2.0-beta.5).
   Design and limits: art/framework/WINDOW-HOST.md "Window modes".
 - **Engine**: run-app `--window auto|phone|tablet|regular|fullscreen`
   (main.cpp; without it, the window as before and nothing kept). The mode
@@ -173,11 +178,9 @@
   M7 a final release on the owner's approval.
 
 - The owner moved to a new session (this one has too many repositories
-  attached to connect the owner's computer). **Window size modes are still
-  being built by the previous session's agent on
-  `ccr-c55602af-jrd5ji-winsize`; do not start that item until this file says
-  it is merged or handed over.** Next after it: in-app updates, microG
-  (opt-in), the store.
+  attached to connect the owner's computer). **Window size modes: merged
+  into main on 21 December 2026 (see the top entry); the previous session is
+  finished.** Next: in-app updates, microG (opt-in), the store.
 - Relay deploy (owner's computer): services/report-relay/README.md, "Deploy";
   the label works-report already exists; the first list is
   docs/compat/compat-2026-12-21.json (48 apps).
