@@ -21,6 +21,9 @@
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <mutex>
+#include <cstdio>
+#include <cstdlib>
 #include <sstream>
 #include <tuple>
 #include <vector>
@@ -587,6 +590,55 @@ static bool boot_image_mode = false;
 // run-app: the app id (a checked package-like name, never a path) the app
 // process names its guest paths with (ANDRODOS_APP_ID).
 static std::wstring app_id_mode;
+// run-app --window: the app's window mode and, when the user moved or
+// resized its window on an earlier run in that mode, that placement
+// (ANDRODOS_WINDOW=MODE[,X,Y,WIDTH,HEIGHT,DPI]; built by run_app from
+// checked integers only).
+static std::wstring window_mode_value;
+// The last window placement the app process reported this run
+// (ANDRODOS_WINDOW_PLACEMENT on its standard error, read by StreamDrain):
+// x, y, width, height, dpi.
+struct WindowPlacement { bool valid = false; long x = 0, y = 0, width = 0, height = 0, dpi = 0; };
+static std::mutex placement_lock;
+static WindowPlacement last_placement;
+// The fields of a window placement (x=, y=, width=, height=, dpi= and, for
+// the saved record, mode=) in `text` from `at`, checked like the app
+// process checks a saved placement (the app could print anything).
+static bool placement_fields(const std::string& text, size_t at, WindowPlacement& out, std::string* mode = nullptr) {
+    static const char* const names[5] = {"x", "y", "width", "height", "dpi"};
+    long values[5]{};
+    bool seen[5]{};
+    std::istringstream words(text.substr(at));
+    std::string word;
+    while (words >> word) {
+        const auto equals = word.find('=');
+        if (equals == std::string::npos) continue;
+        const auto key = word.substr(0, equals), value = word.substr(equals + 1);
+        if (mode && key == "mode") { *mode = value; continue; }
+        for (int i = 0; i < 5; ++i) {
+            if (key != names[i] || seen[i]) continue;
+            char* end = nullptr;
+            const long number = std::strtol(value.c_str(), &end, 10);
+            if (value.empty() || !end || *end || value.size() > 7) return false;
+            values[i] = number; seen[i] = true;
+        }
+    }
+    for (bool found : seen) if (!found) return false;
+    if (values[0] < -100000 || values[0] > 100000 || values[1] < -100000 || values[1] > 100000 || values[2] < 1 || values[2] > 16384 ||
+        values[3] < 1 || values[3] > 16384 || values[4] < 48 || values[4] > 768) return false;
+    out = WindowPlacement{true, values[0], values[1], values[2], values[3], values[4]};
+    return true;
+}
+// One line of the app's standard error: a placement report, wherever in the
+// line another thread's output left it.
+static void scan_placement(const std::string& line) {
+    const char* const prefix = "ANDRODOS_WINDOW_PLACEMENT ";
+    const auto at = line.rfind(prefix);
+    WindowPlacement placement;
+    if (at == std::string::npos || !placement_fields(line, at + std::strlen(prefix), placement)) return;
+    std::lock_guard<std::mutex> hold(placement_lock);
+    last_placement = placement;
+}
 static std::vector<wchar_t> environment(const fs::path& temporary, bool positive_control, bool java = false, bool resources = false, bool app = false,
                                         const std::vector<std::wstring>& extra = {}) {
     std::vector<std::wstring> entries;
@@ -607,6 +659,7 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         if (compiled_test_mode) entries.push_back(L"ANDRODOS_COMPILED_TEST=1");
         if (app && boot_image_mode) entries.push_back(L"ANDRODOS_BOOT_IMAGE=1");
         if (app && !app_id_mode.empty()) entries.push_back(L"ANDRODOS_APP_ID=" + app_id_mode);
+        if (app && !window_mode_value.empty()) entries.push_back(L"ANDRODOS_WINDOW=" + window_mode_value);
         // Activity host (A1/A2/A3): only the exact values 1 or 2 from the
         // controller, or the runner's explicit 2 or 3, are forwarded, and only
         // together with the resource JNI. 1 runs the lifecycle gate; 2 also
@@ -712,11 +765,17 @@ public:
     explicit StreamDrain(HANDLE pipe) : pipe_(pipe) {
         reader_ = std::thread([this] {
             std::array<char, 4096> chunk{};
+            std::string line;  // window placement reports (scan_placement)
             for (;;) {
                 DWORD n = 0;
                 if (!ReadFile(pipe_, chunk.data(), static_cast<DWORD>(chunk.size()), &n, nullptr) || n == 0) break;
                 std::cerr.write(chunk.data(), n); std::cerr.flush();
+                for (DWORD i = 0; i < n; ++i) {
+                    if (chunk[i] == '\n') { scan_placement(line); line.clear(); }
+                    else if (line.size() < 1024) line.push_back(chunk[i]);
+                }
             }
+            scan_placement(line);
         });
     }
     void finish() { if (reader_.joinable()) reader_.join(); }
@@ -1598,12 +1657,48 @@ static std::vector<std::pair<fs::path, std::wstring>> app_apks(const std::wstrin
 }
 #endif
 
+bool valid_window_mode(const std::wstring& mode) {
+    return mode == L"auto" || mode == L"phone" || mode == L"tablet" || mode == L"regular" || mode == L"fullscreen";
+}
+
+#if !defined(ANDRODOS_ARM64)
+// The window placement of an app (art/framework/WINDOW-HOST.md "Window
+// modes"): DATA_ROOT/APP_ID/window-placement.txt, written by the engine
+// outside the app's AppContainer (the app can read but not write the app
+// folder), one line:
+//   androdos-window-placement 1 mode=MODE x=X y=Y width=W height=H dpi=DPI
+// the outer position and client size (physical pixels at DPI) the user last
+// gave the app's window in MODE. Deleting the file (the manager's "reset")
+// returns the app to its mode's size.
+static WindowPlacement read_placement(const fs::path& file, const std::wstring& mode) {
+    std::ifstream in(file);
+    std::string text, saved_mode;
+    const std::string header = "androdos-window-placement 1 ";
+    WindowPlacement placement;
+    if (!in || !std::getline(in, text) || text.size() > 512 || text.compare(0, header.size(), header) != 0 ||
+        !placement_fields(text, header.size(), placement, &saved_mode)) return {};
+    if (widen(saved_mode) != mode) return {};  // placed in another mode: the chosen mode's size
+    return placement;
+}
+static void write_placement(const fs::path& file, const std::wstring& mode, const WindowPlacement& placement) {
+    const fs::path temporary(file.wstring() + L".tmp");
+    {
+        std::ofstream out(temporary, std::ios::trunc);
+        out << "androdos-window-placement 1 mode=" << narrow(mode) << " x=" << placement.x << " y=" << placement.y
+            << " width=" << placement.width << " height=" << placement.height << " dpi=" << placement.dpi << "\n";
+        if (!out) return;
+    }
+    if (!MoveFileExW(temporary.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING)) { std::error_code e; fs::remove(temporary, e); }
+}
+#endif
+
 int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, const std::wstring& framework_input,
             const std::string& framework_sha256, const std::wstring& data_root_input, const std::wstring& app_id, bool internet,
-            const std::vector<std::wstring>& splits, const std::wstring& system_apps, const std::string& system_apps_sha256) {
+            const std::vector<std::wstring>& splits, const std::wstring& system_apps, const std::string& system_apps_sha256,
+            const std::wstring& window_mode) {
 #if defined(ANDRODOS_ARM64)
     (void)runtime_input; (void)apk_input; (void)framework_input; (void)framework_sha256; (void)data_root_input; (void)app_id; (void)internet;
-    (void)splits; (void)system_apps; (void)system_apps_sha256;
+    (void)splits; (void)system_apps; (void)system_apps_sha256; (void)window_mode;
     throw ElfError("The product run requires Windows x64");
 #else
     // The app id names the profile and the data directory: a package-like
@@ -1612,6 +1707,7 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
         app_id.find(L"..") == std::wstring::npos && std::all_of(app_id.begin(), app_id.end(), [](wchar_t c) {
             return (c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z') || (c >= L'0' && c <= L'9') || c == L'.' || c == L'_'; });
     if (!id_ok) throw ElfError("Invalid app id");
+    if (!window_mode.empty() && !valid_window_mode(window_mode)) throw ElfError("Unknown window mode");
     if (framework_sha256.size() != 64 || !std::all_of(framework_sha256.begin(), framework_sha256.end(),
             [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); }))
         throw ElfError("Expected the SHA256 of the audited Framework");
@@ -1678,9 +1774,21 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
     std::cerr << "ANDRODOS_APP_PROFILE=" << (profile.created ? "created" : "existing")
         << "\nANDRODOS_APP_DATA=" << (existing ? "existing" : "new") << "\n";
     boot_image_mode = boot_image;
-    struct BootImageMode { ~BootImageMode() { boot_image_mode = false; app_id_mode.clear(); } } reset_boot_image_mode;
+    struct BootImageMode { ~BootImageMode() { boot_image_mode = false; app_id_mode.clear(); window_mode_value.clear(); } } reset_boot_image_mode;
     app_id_mode = app_id;
+    // The window mode, with the placement the user gave the window in it on
+    // an earlier run; the placement the app reports this run replaces it.
+    const auto placement_file = root / L"window-placement.txt";
+    const auto saved = window_mode.empty() ? WindowPlacement{} : read_placement(placement_file, window_mode);
+    window_mode_value = window_mode;
+    if (saved.valid)
+        window_mode_value += L"," + std::to_wstring(saved.x) + L"," + std::to_wstring(saved.y) + L"," + std::to_wstring(saved.width) + L"," +
+            std::to_wstring(saved.height) + L"," + std::to_wstring(saved.dpi);
+    { std::lock_guard<std::mutex> hold(placement_lock); last_placement = {}; }
     const auto report = run_child(runtime / L"AndroDos.Engine.exe", apk, data / L"own.txt", host, host, &profile, nullptr, false, true, true);
+    WindowPlacement reported;
+    { std::lock_guard<std::mutex> hold(placement_lock); reported = last_placement; }
+    if (!window_mode.empty() && reported.valid) write_placement(placement_file, window_mode, reported);
     const auto& f = report.framework;
     const bool passed = report.appcontainer == 1 && report.sid_match == 1 && report.secret_environment_exposed == 0 &&
         report.result.host_read == -ERROR_ACCESS_DENIED && f.version == ADR_FRAMEWORK_PROBE_VERSION && f.appcontainer == 1 &&
@@ -1695,6 +1803,9 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
         << ",\"threads_left\":" << f.threads_left
         << ",\"renderer_threads\":" << f.renderer_threads
         << ",\"internet_capability\":" << (internet ? "true" : "false")
+        << ",\"window_mode\":\"" << (window_mode.empty() ? std::string("none") : narrow(window_mode)) << "\""
+        << ",\"window_placement_offered\":" << (saved.valid ? "true" : "false")
+        << ",\"window_placement_saved\":" << (!window_mode.empty() && reported.valid ? "true" : "false")
         << ",\"apks\":" << apks.size()
         << ",\"system_app_files\":" << system_files
         << ",\"webview\":" << last_webview

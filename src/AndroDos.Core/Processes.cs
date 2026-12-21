@@ -133,6 +133,47 @@ public sealed partial record EngineBundle
     }
 }
 
+/// <summary>
+/// What an engine can do, from its own <c>doctor</c> report (one JSON line). Engines before window modes
+/// refuse <c>--window</c>, so the manager passes it only to an engine whose report says
+/// <c>"window_modes":true</c>. Asked once per engine file (path, size and time), at most 10 seconds;
+/// an engine that cannot be asked is treated as having none of them.
+/// </summary>
+public static class EngineCapabilities
+{
+    private static readonly Dictionary<string, bool> windowModes = new(StringComparer.OrdinalIgnoreCase);
+
+    public static bool WindowModes(EngineBundle bundle)
+    {
+        string key;
+        try
+        {
+            var file = new FileInfo(bundle.Engine);
+            key = file.FullName + "|" + file.Length + "|" + file.LastWriteTimeUtc.Ticks;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return false; }
+        lock (windowModes) if (windowModes.TryGetValue(key, out var known)) return known;
+        var supported = Reports(bundle, "\"window_modes\":true");
+        lock (windowModes) windowModes[key] = supported;
+        return supported;
+    }
+
+    private static bool Reports(EngineBundle bundle, string fact)
+    {
+        try
+        {
+            using var process = Process.Start(CommandRunner.StartInfo(new CommandSpec(bundle.Engine, ["doctor"], bundle.Root)));
+            if (process is null) return false;
+            var output = process.StandardOutput.ReadToEndAsync();
+            _ = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit(10_000)) { try { process.Kill(true); } catch (InvalidOperationException) { } return false; }
+            return process.ExitCode == 0 && output.Wait(2_000) && output.Result.Length < 65536 && output.Result.Contains(fact, StringComparison.Ordinal);
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException
+                                   or UnauthorizedAccessException or PlatformNotSupportedException) { return false; }
+    }
+}
+
 public static class EngineCommands
 {
     public const string InternetPermission = "android.permission.INTERNET";
@@ -147,7 +188,13 @@ public static class EngineCommands
 
     /// <summary>
     /// The engine's product run, exactly as engine/src/main.cpp takes it:
-    /// <c>AndroDos.Engine.exe run-app RUNTIME APK FRAMEWORK SHA256 DATA_ROOT APP_ID [--internet]</c>.
+    /// <c>AndroDos.Engine.exe run-app RUNTIME APK FRAMEWORK SHA256 DATA_ROOT APP_ID --window MODE [--internet] [--split SPLIT.apk ...]</c>.
+    /// <c>--window</c> is the app's window mode (<see cref="AppWindowMode"/>, engine names
+    /// <c>auto|phone|tablet|regular|fullscreen</c>; art/framework/WINDOW-HOST.md "Window modes"): the engine
+    /// sizes the app's display and first window from it (dp converted with the monitor's DPI, kept in its work
+    /// area; automatic is phone for a portrait-locked or phone-only app, else regular), the app sees it as its
+    /// Configuration, and a size and position the user gives the window are kept in
+    /// DATA_ROOT\APP_ID\window-placement.txt for the next run in the same mode (<see cref="AppPaths.WindowPlacement"/>).
     /// The app runs in its own persistent AppContainer profile (AndroDos.App.APP_ID) over
     /// DATA_ROOT\APP_ID\first. Network access (--internet, the internetClient capability)
     /// is granted only when the manifest requests android.permission.INTERNET. An app installed from
@@ -155,13 +202,17 @@ public static class EngineCommands
     /// the APK as base.apk and each split beside it under its own (store) file name, and installs
     /// the set as PackageManager does (art/framework/SPLIT-APK.md).
     /// </summary>
-    public static CommandSpec App(Settings settings, ManagedApp app, string apk, string dataRoot, IReadOnlyList<string>? splits = null)
+    /// <param name="windowModes">The engine takes <c>--window</c> (<see cref="EngineCapabilities.WindowModes"/>); an
+    /// engine from before window modes is run without it and opens the regular window.</param>
+    public static CommandSpec App(Settings settings, ManagedApp app, string apk, string dataRoot, IReadOnlyList<string>? splits = null,
+        bool windowModes = true)
     {
         var bundle = EnsureConfigured(settings, app.Engine);
         // The engine accepts [A-Za-z0-9._], at most 50 characters; the catalog ID is a 32-digit GUID.
         if (!Guid.TryParseExact(app.Id, "N", out _)) throw new InvalidDataException("Invalid application ID.");
         var arguments = new List<string> { "run-app", bundle.Runtime, Path.GetFullPath(apk), bundle.Framework,
             bundle.FrameworkSha256, Path.GetFullPath(dataRoot), app.Id };
+        if (windowModes) { arguments.Add("--window"); arguments.Add(AppWindowModes.EngineName(app.WindowMode)); }
         if (app.Identity.Internet) arguments.Add("--internet");
         if (splits is { Count: > AppBundles.MaxChosen - 1 }) throw new InvalidDataException("Too many split APKs.");
         foreach (var split in splits ?? []) { arguments.Add("--split"); arguments.Add(Path.GetFullPath(split)); }

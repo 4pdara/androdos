@@ -1,5 +1,53 @@
 # AndroDos — handoff to Codex
 
+## 21 December 2026: per-app window modes (phone, tablet, regular, full screen, automatic)
+
+- **Branch** ccr-c55602af-jrd5ji-winsize (not merged), from main at fe16a7d.
+  Design and limits: art/framework/WINDOW-HOST.md "Window modes".
+- **Engine**: run-app `--window auto|phone|tablet|regular|fullscreen`
+  (main.cpp; without it, the window as before and nothing kept). The mode
+  sizes the AndroDos display (`HostDisplayManager`, native plan
+  `nativeWindowPlan`/`nativeWindowMode` in framework_surface.cpp, both
+  `MAKE_JNI_NATIVE_METHOD`): phone 412x915 dp, tablet 1280x800 dp, both
+  dp x DPI / 96 and kept in the monitor's work area (centred); regular as
+  before; full screen a `WS_POPUP` over the monitor. auto = phone for a
+  portrait-locked launcher or no large-screen support (supports-screens as
+  PackageParser resolves it), else regular. The app gets it the Android way:
+  DisplayInfo, launch Configuration (orientation, screen dp, smallest width,
+  screenLayout through the original `reduceScreenLayout`), resizes through
+  IWindow.resized. `Activity.getRequestedOrientation` now answers from the
+  manifest (was the AIDL default 0).
+- **Kept size**: a window moved or resized by the user (or another program)
+  reports `ANDRODOS_WINDOW_PLACEMENT`; the engine keeps the last one in
+  DATA_ROOT/APP_ID/window-placement.txt (outside the AppContainer) and
+  restores it on the next run in the same mode; the proof JSON says
+  `window_mode`, `window_placement_offered`, `window_placement_saved`.
+  doctor reports `"window_modes":true`.
+- **Manager**: `ManagedApp.Window` (`AppWindowMode`, stored by name, absent =
+  automatic, kept by updates); `EngineCommands.App` adds `--window` only for an
+  engine whose doctor says window_modes (`EngineCapabilities`; the pinned
+  0.2.0.3 engine is run without it, with a notice for non-default modes);
+  details card "גודל החלון" (five radio chips, explanation announced politely,
+  "חזרה לגודל של המצב" enabled when a size is kept); a new mode or reset
+  deletes the kept size; CLI `window ID MODE|reset`.
+- **Evidence** (docs/validation/windows-window-modes-2026-12-21.json): gate
+  50864380003 at 6ab440d, every job green (windows, installer,
+  app-regression) on windows-2022 and windows-2025 (new step `scripts/window-mode-windows-tests.py` with the
+  gate-built fixture samples/art-window, display raised to 1920x1080, 96
+  DPI): phone 412x915 px centred, app portrait 412x915 dp; resized from
+  outside to 360x640 at (37,23), app saw 360x640 dp, kept and restored at the
+  same size and position (restored=1); tablet 1280x800 landscape ignoring the
+  phone placement; auto picked phone for the portrait-locked app (requested
+  orientation 1) and regular for the other; full screen 1920x1080 borderless.
+  Earlier 50849322751 failed only that step (mode read from the guest
+  environment). Desktop run 50849327541 green on both hosts (Core 45/45,
+  smoke screenshots `androdos-marked.png.window-mode.*`, Single Setup).
+- **Open**: two monitors with different DPI untested (a moved window keeps
+  its dp size via the density path); a portrait-locked app in tablet mode
+  is not rotated or letterboxed; later activities open at the display size
+  where the user last left a window; no manual Narrator/NVDA pass on the new
+  card; tablet-qualified resources are not used by automatic mode.
+
 ## 21 December 2026: app marks, "works" reports, compatibility list
 
 - **Branch** ccr-c55602af-jrd5ji-works (not merged), from main at d39700f.

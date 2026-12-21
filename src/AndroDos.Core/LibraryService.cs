@@ -23,6 +23,9 @@ public sealed class LibraryService(AppPaths paths,
     public void SaveSettings(Settings settings) => JsonFiles.Save(paths.SettingsFile, settings);
     public event Action<string>? Status;
 
+    /// <summary>Whether the configured engine takes run-app <c>--window</c>; replaceable in tests.</summary>
+    public Func<EngineBundle, bool> EngineSupportsWindowModes { get; set; } = EngineCapabilities.WindowModes;
+
     /// <summary>What a bundle import chooses for this PC (the desktop app sets the screen density).</summary>
     public BundleOptions BundleOptions { get; set; } = new();
 
@@ -95,8 +98,10 @@ public sealed class LibraryService(AppPaths paths,
             // The user's mark is about one version: it is kept when the same version is added again, and
             // cleared by an update (the new version has not been tried yet).
             var keepMark = existing is not null && existing.Identity.VersionCode == identity.VersionCode;
+            // The window mode is the user's choice for the app: kept by updates.
             var app = new ManagedApp(existing?.Id ?? Guid.NewGuid().ToString("N"), identity, engine, digest, name,
-                DateTimeOffset.UtcNow, splits, splitNames, keepMark ? existing!.Mark : null, keepMark ? existing!.MarkedAt : null);
+                DateTimeOffset.UtcNow, splits, splitNames, keepMark ? existing!.Mark : null, keepMark ? existing!.MarkedAt : null,
+                existing?.Window);
             Directory.CreateDirectory(paths.Data(app));
             // The engine has no install step: run-app stages the verified APK (and splits) for each run.
             // This record is what a problem report shows about the import.
@@ -139,7 +144,9 @@ public sealed class LibraryService(AppPaths paths,
     {
         var apk = paths.Apk(app.Sha256);
         var splits = (app.Splits ?? []).Select(paths.Apk).ToList();
-        var command = EngineCommands.App(Settings, app, apk, paths.DataRoot, splits);
+        var settings = Settings;
+        var windowModes = EngineSupportsWindowModes(EngineCommands.EnsureConfigured(settings, app.Engine));
+        var command = EngineCommands.App(settings, app, apk, paths.DataRoot, splits, windowModes);
         foreach (var (file, digest) in new[] { (apk, app.Sha256) }.Concat(splits.Zip(app.Splits ?? [])))
             if (!File.Exists(file) || await ApkFiles.HashAsync(file, token) != digest)
                 throw new InvalidDataException("The stored APK is missing or has changed. Reimport it before running.");
@@ -148,7 +155,9 @@ public sealed class LibraryService(AppPaths paths,
         var process = start(CommandRunner.StartInfo(command)) ?? throw new IOException("Could not start the AndroDos engine.");
         launches.Add(process);
         var completion = MonitorLaunchAsync(process, Path.Combine(paths.Logs, name));
-        Status?.Invoke("נשלחה בקשת פתיחה. הצלחת ההרצה תלויה בתאימות האפליקציה.");
+        Status?.Invoke(windowModes || app.WindowMode is AppWindowMode.Automatic or AppWindowMode.Regular
+            ? "נשלחה בקשת פתיחה. הצלחת ההרצה תלויה בתאימות האפליקציה."
+            : "נשלחה בקשת פתיחה. מנוע ההרצה המותקן עדיין לא תומך בגודל חלון לכל אפליקציה, ולכן היא תיפתח בחלון רגיל. כדאי לעדכן את המנוע.");
         return new(process, name, completion);
     }
     private async Task<int> MonitorLaunchAsync(Process process, string log)
@@ -215,6 +224,39 @@ public sealed class LibraryService(AppPaths paths,
             return app;
         }
         finally { gate.Release(); }
+    }
+    /// <summary>Sets the app's window mode (<see cref="AppWindowMode"/>; automatic is stored as none). A new
+    /// mode starts from its own size: the size and position kept from the earlier mode are deleted.</summary>
+    public async Task<ManagedApp> SetWindowModeAsync(string id, AppWindowMode mode, CancellationToken token = default)
+    {
+        await gate.WaitAsync(token);
+        try
+        {
+            await using var stateLock = await StateLock.AcquireAsync(paths, token);
+            var catalog = Apps.ToList();
+            var index = catalog.FindIndex(x => x.Id == id);
+            if (index < 0) throw new InvalidOperationException("The application is not in the library.");
+            if (!Enum.IsDefined(mode)) throw new ArgumentOutOfRangeException(nameof(mode));
+            var previous = catalog[index].WindowMode;
+            var app = catalog[index] with { Window = mode == AppWindowMode.Automatic ? null : mode };
+            catalog[index] = app;
+            JsonFiles.Save(paths.CatalogFile, catalog);
+            if (previous != mode) DeleteWindowPlacement(app);
+            return app;
+        }
+        finally { gate.Release(); }
+    }
+    /// <summary>Whether the engine kept a size and position the user gave the app's window.</summary>
+    public bool HasWindowPlacement(ManagedApp app) => File.Exists(paths.WindowPlacement(app));
+    /// <summary>The "reset" control: the app's next run opens at its mode's size again. Returns whether a kept
+    /// size and position were deleted.</summary>
+    public bool ResetWindowPlacement(ManagedApp app) => DeleteWindowPlacement(app);
+    private bool DeleteWindowPlacement(ManagedApp app)
+    {
+        var file = paths.WindowPlacement(app);
+        if (!File.Exists(file)) return false;
+        File.Delete(file);
+        return true;
     }
     /// <summary>Explicit, user-initiated report for one app (see ProblemReport for what it contains).</summary>
     public string CreateProblemReport(string id, string target, string? note = null)

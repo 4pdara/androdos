@@ -1,0 +1,793 @@
+{
+ "run": 50864380003,
+ "commit": "6ab440d",
+ "date": "2026-12-21",
+ "branch": "ccr-c55602af-jrd5ji-winsize",
+ "step": "Per-app window modes: run-app --window auto|phone|tablet|regular|fullscreen sizes the AndroDos display (dp x DPI / 96, kept in the work area), the app sees it as DisplayInfo and Configuration; a size and position given to the window are kept per app and mode and restored; Activity.getRequestedOrientation answered from the manifest",
+ "gate": "art-dex-windows.yml with framework, resource, graphics, hwui, canvas, image, system_font, font and app probes; app_matrix off",
+ "fixture": {
+  "source": "samples/art-window",
+  "builder": "scripts/window-fixture.py",
+  "apps": {
+   "portrait": {
+    "package": "com.androdos.windowportrait",
+    "sha256": "0fd76884e3b2b97e058cf3d287c439d0231993b4917eab086d9e02c870fa5506",
+    "manifest_screen_orientation": "1"
+   },
+   "free": {
+    "package": "com.androdos.windowfree",
+    "sha256": "3cb87226748c4d75f21c1e5912e86a8acf7d2ad5a73fcf5fd261cc2acdbe08b3",
+    "manifest_screen_orientation": null
+   }
+  }
+ },
+ "earlier_runs": {
+  "50849322751": "dd1afc1: every windows-job step green on both hosts except the new window-mode step: every run opened the regular window because the app process read ANDRODOS_WINDOW with System.getenv, which is the guest environment; the engine side already kept and offered the placement given from outside, and the app saw the resized window (360x640 dp, portrait). Fixed in 6ab440d (native read; getRequestedOrientation answered)."
+ },
+ "desktop_run": {
+  "run": 50849327541,
+  "commit": "dd1afc1",
+  "result": "green on windows-2022 and windows-2025 (Core 45/45 with the window mode test; smoke: details page window mode card light and dark, phone checked, reset enabled with a kept size, CLI window phone/maximized refused/reset/auto; Single Setup with the pinned engine 0.2.0.3, which has no window_modes in its doctor report, so the manager runs it without --window)"
+ },
+ "hosts": {
+  "windows-2022": {
+   "image_version": "20261213.394.1",
+   "resolution_for_session": [
+    1920,
+    1080
+   ],
+   "primary_dpi": 96,
+   "window_modes_gate_passed": true,
+   "failures": [],
+   "runs": [
+    {
+     "run": "phone",
+     "app": {
+      "orientation": "1",
+      "screen_width_dp": "412",
+      "screen_height_dp": "915",
+      "smallest_screen_width_dp": "412",
+      "screen_layout_size": "2",
+      "screen_layout_long": "32",
+      "density_dpi": "160",
+      "view": "412x915",
+      "metrics": "412x915",
+      "requested_orientation": "-1",
+      "portrait_constant": "1",
+      "reports": "1",
+      "end": "1"
+     },
+     "mode": "phone",
+     "monitor_dpi": 96,
+     "density": 160,
+     "client": [
+      412,
+      915
+     ],
+     "expected_client": [
+      412,
+      915
+     ],
+     "window_rect": [
+      746,
+      43,
+      1174,
+      997
+     ],
+     "engine": {
+      "requested": "phone",
+      "mode": "phone",
+      "reason": "chosen",
+      "restored": "0",
+      "clamped": "0"
+     },
+     "app_configuration": {
+      "orientation": "1",
+      "screen_width_dp": "412",
+      "screen_height_dp": "915",
+      "smallest_screen_width_dp": "412",
+      "screen_layout_size": "2",
+      "screen_layout_long": "32",
+      "density_dpi": "160",
+      "requested_orientation": "-1"
+     },
+     "proof": {
+      "passed": true,
+      "appcontainer": 1,
+      "window_mode": "phone",
+      "window_placement_offered": false,
+      "window_placement_saved": true
+     },
+     "resized_from_outside": {
+      "client": [
+       360,
+       640
+      ],
+      "outer": [
+       37,
+       23,
+       413,
+       702
+      ],
+      "app_screen_dp": [
+       "360",
+       "640"
+      ],
+      "app_orientation": "1"
+     },
+     "kept_placement": "androdos-window-placement 1 mode=phone x=37 y=23 width=360 height=640 dpi=96"
+    },
+    {
+     "run": "restore",
+     "app": {
+      "orientation": "1",
+      "screen_width_dp": "360",
+      "screen_height_dp": "640",
+      "smallest_screen_width_dp": "360",
+      "screen_layout_size": "2",
+      "screen_layout_long": "32",
+      "density_dpi": "160",
+      "view": "360x640",
+      "metrics": "360x640",
+      "requested_orientation": "-1",
+      "portrait_constant": "1",
+      "reports": "1",
+      "end": "1"
+     },
+     "mode": "phone",
+     "monitor_dpi": 96,
+     "density": 160,
+     "client": [
+      360,
+      640
+     ],
+     "expected_client": null,
+     "window_rect": [
+      37,
+      23,
+      413,
+      702
+     ],
+     "engine": {
+      "requested": "phone",
+      "mode": "phone",
+      "reason": "chosen",
+      "restored": "1",
+      "clamped": "0"
+     },
+     "app_configuration": {
+      "orientation": "1",
+      "screen_width_dp": "360",
+      "screen_height_dp": "640",
+      "smallest_screen_width_dp": "360",
+      "screen_layout_size": "2",
+      "screen_layout_long": "32",
+      "density_dpi": "160",
+      "requested_orientation": "-1"
+     },
+     "proof": {
+      "passed": true,
+      "appcontainer": 1,
+      "window_mode": "phone",
+      "window_placement_offered": true,
+      "window_placement_saved": false
+     }
+    },
+    {
+     "run": "tablet",
+     "app": {
+      "orientation": "2",
+      "screen_width_dp": "1280",
+      "screen_height_dp": "800",
+      "smallest_screen_width_dp": "800",
+      "screen_layout_size": "4",
+      "screen_layout_long": "16",
+      "density_dpi": "160",
+      "view": "1280x800",
+      "metrics": "1280x800",
+      "requested_orientation": "-1",
+      "portrait_constant": "1",
+      "reports": "1",
+      "end": "1"
+     },
+     "mode": "tablet",
+     "monitor_dpi": 96,
+     "density": 160,
+     "client": [
+      1280,
+      800
+     ],
+     "expected_client": [
+      1280,
+      800
+     ],
+     "window_rect": [
+      312,
+      100,
+      1608,
+      939
+     ],
+     "engine": {
+      "requested": "tablet",
+      "mode": "tablet",
+      "reason": "chosen",
+      "restored": "0",
+      "clamped": "0"
+     },
+     "app_configuration": {
+      "orientation": "2",
+      "screen_width_dp": "1280",
+      "screen_height_dp": "800",
+      "smallest_screen_width_dp": "800",
+      "screen_layout_size": "4",
+      "screen_layout_long": "16",
+      "density_dpi": "160",
+      "requested_orientation": "-1"
+     },
+     "proof": {
+      "passed": true,
+      "appcontainer": 1,
+      "window_mode": "tablet",
+      "window_placement_offered": false,
+      "window_placement_saved": false
+     }
+    },
+    {
+     "run": "auto-portrait",
+     "app": {
+      "orientation": "1",
+      "screen_width_dp": "412",
+      "screen_height_dp": "915",
+      "smallest_screen_width_dp": "412",
+      "screen_layout_size": "2",
+      "screen_layout_long": "32",
+      "density_dpi": "160",
+      "view": "412x915",
+      "metrics": "412x915",
+      "requested_orientation": "1",
+      "portrait_constant": "1",
+      "reports": "1",
+      "end": "1"
+     },
+     "mode": "auto",
+     "monitor_dpi": 96,
+     "density": 160,
+     "client": [
+      412,
+      915
+     ],
+     "expected_client": [
+      412,
+      915
+     ],
+     "window_rect": [
+      746,
+      43,
+      1174,
+      997
+     ],
+     "engine": {
+      "requested": "auto",
+      "mode": "phone",
+      "reason": "portrait-locked",
+      "restored": "0",
+      "clamped": "0"
+     },
+     "app_configuration": {
+      "orientation": "1",
+      "screen_width_dp": "412",
+      "screen_height_dp": "915",
+      "smallest_screen_width_dp": "412",
+      "screen_layout_size": "2",
+      "screen_layout_long": "32",
+      "density_dpi": "160",
+      "requested_orientation": "1"
+     },
+     "proof": {
+      "passed": true,
+      "appcontainer": 1,
+      "window_mode": "auto",
+      "window_placement_offered": false,
+      "window_placement_saved": false
+     }
+    },
+    {
+     "run": "auto-free",
+     "app": {
+      "orientation": "2",
+      "screen_width_dp": "1280",
+      "screen_height_dp": "800",
+      "smallest_screen_width_dp": "800",
+      "screen_layout_size": "4",
+      "screen_layout_long": "16",
+      "density_dpi": "160",
+      "view": "1280x800",
+      "metrics": "1280x800",
+      "requested_orientation": "-1",
+      "portrait_constant": "1",
+      "reports": "1",
+      "end": "1"
+     },
+     "mode": "auto",
+     "monitor_dpi": 96,
+     "density": 160,
+     "client": [
+      1280,
+      800
+     ],
+     "expected_client": [
+      1280,
+      800
+     ],
+     "window_rect": [
+      130,
+      130,
+      1426,
+      969
+     ],
+     "engine": {
+      "requested": "auto",
+      "mode": "regular",
+      "reason": "resizable",
+      "restored": "0",
+      "clamped": "0"
+     },
+     "app_configuration": {
+      "orientation": "2",
+      "screen_width_dp": "1280",
+      "screen_height_dp": "800",
+      "smallest_screen_width_dp": "800",
+      "screen_layout_size": "4",
+      "screen_layout_long": "16",
+      "density_dpi": "160",
+      "requested_orientation": "-1"
+     },
+     "proof": {
+      "passed": true,
+      "appcontainer": 1,
+      "window_mode": "auto",
+      "window_placement_offered": false,
+      "window_placement_saved": false
+     }
+    },
+    {
+     "run": "fullscreen",
+     "app": {
+      "orientation": "2",
+      "screen_width_dp": "1920",
+      "screen_height_dp": "1080",
+      "smallest_screen_width_dp": "1080",
+      "screen_layout_size": "4",
+      "screen_layout_long": "32",
+      "density_dpi": "160",
+      "view": "1920x1080",
+      "metrics": "1920x1080",
+      "requested_orientation": "-1",
+      "portrait_constant": "1",
+      "reports": "1",
+      "end": "1"
+     },
+     "mode": "fullscreen",
+     "monitor_dpi": 96,
+     "density": 160,
+     "client": [
+      1920,
+      1080
+     ],
+     "expected_client": null,
+     "window_rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "engine": {
+      "requested": "fullscreen",
+      "mode": "fullscreen",
+      "reason": "chosen",
+      "restored": "0",
+      "clamped": "0"
+     },
+     "app_configuration": {
+      "orientation": "2",
+      "screen_width_dp": "1920",
+      "screen_height_dp": "1080",
+      "smallest_screen_width_dp": "1080",
+      "screen_layout_size": "4",
+      "screen_layout_long": "32",
+      "density_dpi": "160",
+      "requested_orientation": "-1"
+     },
+     "proof": {
+      "passed": true,
+      "appcontainer": 1,
+      "window_mode": "fullscreen",
+      "window_placement_offered": false,
+      "window_placement_saved": false
+     },
+     "style": "0x94000000"
+    }
+   ]
+  },
+  "windows-2025": {
+   "image_version": "20261213.340.1",
+   "resolution_for_session": [
+    1920,
+    1080
+   ],
+   "primary_dpi": 96,
+   "window_modes_gate_passed": true,
+   "failures": [],
+   "runs": [
+    {
+     "run": "phone",
+     "app": {
+      "orientation": "1",
+      "screen_width_dp": "412",
+      "screen_height_dp": "915",
+      "smallest_screen_width_dp": "412",
+      "screen_layout_size": "2",
+      "screen_layout_long": "32",
+      "density_dpi": "160",
+      "view": "412x915",
+      "metrics": "412x915",
+      "requested_orientation": "-1",
+      "portrait_constant": "1",
+      "reports": "1",
+      "end": "1"
+     },
+     "mode": "phone",
+     "monitor_dpi": 96,
+     "density": 160,
+     "client": [
+      412,
+      915
+     ],
+     "expected_client": [
+      412,
+      915
+     ],
+     "window_rect": [
+      746,
+      39,
+      1174,
+      993
+     ],
+     "engine": {
+      "requested": "phone",
+      "mode": "phone",
+      "reason": "chosen",
+      "restored": "0",
+      "clamped": "0"
+     },
+     "app_configuration": {
+      "orientation": "1",
+      "screen_width_dp": "412",
+      "screen_height_dp": "915",
+      "smallest_screen_width_dp": "412",
+      "screen_layout_size": "2",
+      "screen_layout_long": "32",
+      "density_dpi": "160",
+      "requested_orientation": "-1"
+     },
+     "proof": {
+      "passed": true,
+      "appcontainer": 1,
+      "window_mode": "phone",
+      "window_placement_offered": false,
+      "window_placement_saved": true
+     },
+     "resized_from_outside": {
+      "client": [
+       360,
+       640
+      ],
+      "outer": [
+       37,
+       23,
+       413,
+       702
+      ],
+      "app_screen_dp": [
+       "360",
+       "640"
+      ],
+      "app_orientation": "1"
+     },
+     "kept_placement": "androdos-window-placement 1 mode=phone x=37 y=23 width=360 height=640 dpi=96"
+    },
+    {
+     "run": "restore",
+     "app": {
+      "orientation": "1",
+      "screen_width_dp": "360",
+      "screen_height_dp": "640",
+      "smallest_screen_width_dp": "360",
+      "screen_layout_size": "2",
+      "screen_layout_long": "32",
+      "density_dpi": "160",
+      "view": "360x640",
+      "metrics": "360x640",
+      "requested_orientation": "-1",
+      "portrait_constant": "1",
+      "reports": "1",
+      "end": "1"
+     },
+     "mode": "phone",
+     "monitor_dpi": 96,
+     "density": 160,
+     "client": [
+      360,
+      640
+     ],
+     "expected_client": null,
+     "window_rect": [
+      37,
+      23,
+      413,
+      702
+     ],
+     "engine": {
+      "requested": "phone",
+      "mode": "phone",
+      "reason": "chosen",
+      "restored": "1",
+      "clamped": "0"
+     },
+     "app_configuration": {
+      "orientation": "1",
+      "screen_width_dp": "360",
+      "screen_height_dp": "640",
+      "smallest_screen_width_dp": "360",
+      "screen_layout_size": "2",
+      "screen_layout_long": "32",
+      "density_dpi": "160",
+      "requested_orientation": "-1"
+     },
+     "proof": {
+      "passed": true,
+      "appcontainer": 1,
+      "window_mode": "phone",
+      "window_placement_offered": true,
+      "window_placement_saved": false
+     }
+    },
+    {
+     "run": "tablet",
+     "app": {
+      "orientation": "2",
+      "screen_width_dp": "1280",
+      "screen_height_dp": "800",
+      "smallest_screen_width_dp": "800",
+      "screen_layout_size": "4",
+      "screen_layout_long": "16",
+      "density_dpi": "160",
+      "view": "1280x800",
+      "metrics": "1280x800",
+      "requested_orientation": "-1",
+      "portrait_constant": "1",
+      "reports": "1",
+      "end": "1"
+     },
+     "mode": "tablet",
+     "monitor_dpi": 96,
+     "density": 160,
+     "client": [
+      1280,
+      800
+     ],
+     "expected_client": [
+      1280,
+      800
+     ],
+     "window_rect": [
+      312,
+      96,
+      1608,
+      935
+     ],
+     "engine": {
+      "requested": "tablet",
+      "mode": "tablet",
+      "reason": "chosen",
+      "restored": "0",
+      "clamped": "0"
+     },
+     "app_configuration": {
+      "orientation": "2",
+      "screen_width_dp": "1280",
+      "screen_height_dp": "800",
+      "smallest_screen_width_dp": "800",
+      "screen_layout_size": "4",
+      "screen_layout_long": "16",
+      "density_dpi": "160",
+      "requested_orientation": "-1"
+     },
+     "proof": {
+      "passed": true,
+      "appcontainer": 1,
+      "window_mode": "tablet",
+      "window_placement_offered": false,
+      "window_placement_saved": false
+     }
+    },
+    {
+     "run": "auto-portrait",
+     "app": {
+      "orientation": "1",
+      "screen_width_dp": "412",
+      "screen_height_dp": "915",
+      "smallest_screen_width_dp": "412",
+      "screen_layout_size": "2",
+      "screen_layout_long": "32",
+      "density_dpi": "160",
+      "view": "412x915",
+      "metrics": "412x915",
+      "requested_orientation": "1",
+      "portrait_constant": "1",
+      "reports": "1",
+      "end": "1"
+     },
+     "mode": "auto",
+     "monitor_dpi": 96,
+     "density": 160,
+     "client": [
+      412,
+      915
+     ],
+     "expected_client": [
+      412,
+      915
+     ],
+     "window_rect": [
+      746,
+      39,
+      1174,
+      993
+     ],
+     "engine": {
+      "requested": "auto",
+      "mode": "phone",
+      "reason": "portrait-locked",
+      "restored": "0",
+      "clamped": "0"
+     },
+     "app_configuration": {
+      "orientation": "1",
+      "screen_width_dp": "412",
+      "screen_height_dp": "915",
+      "smallest_screen_width_dp": "412",
+      "screen_layout_size": "2",
+      "screen_layout_long": "32",
+      "density_dpi": "160",
+      "requested_orientation": "1"
+     },
+     "proof": {
+      "passed": true,
+      "appcontainer": 1,
+      "window_mode": "auto",
+      "window_placement_offered": false,
+      "window_placement_saved": false
+     }
+    },
+    {
+     "run": "auto-free",
+     "app": {
+      "orientation": "2",
+      "screen_width_dp": "1280",
+      "screen_height_dp": "800",
+      "smallest_screen_width_dp": "800",
+      "screen_layout_size": "4",
+      "screen_layout_long": "16",
+      "density_dpi": "160",
+      "view": "1280x800",
+      "metrics": "1280x800",
+      "requested_orientation": "-1",
+      "portrait_constant": "1",
+      "reports": "1",
+      "end": "1"
+     },
+     "mode": "auto",
+     "monitor_dpi": 96,
+     "density": 160,
+     "client": [
+      1280,
+      800
+     ],
+     "expected_client": [
+      1280,
+      800
+     ],
+     "window_rect": [
+      78,
+      78,
+      1374,
+      917
+     ],
+     "engine": {
+      "requested": "auto",
+      "mode": "regular",
+      "reason": "resizable",
+      "restored": "0",
+      "clamped": "0"
+     },
+     "app_configuration": {
+      "orientation": "2",
+      "screen_width_dp": "1280",
+      "screen_height_dp": "800",
+      "smallest_screen_width_dp": "800",
+      "screen_layout_size": "4",
+      "screen_layout_long": "16",
+      "density_dpi": "160",
+      "requested_orientation": "-1"
+     },
+     "proof": {
+      "passed": true,
+      "appcontainer": 1,
+      "window_mode": "auto",
+      "window_placement_offered": false,
+      "window_placement_saved": false
+     }
+    },
+    {
+     "run": "fullscreen",
+     "app": {
+      "orientation": "2",
+      "screen_width_dp": "1920",
+      "screen_height_dp": "1080",
+      "smallest_screen_width_dp": "1080",
+      "screen_layout_size": "4",
+      "screen_layout_long": "32",
+      "density_dpi": "160",
+      "view": "1920x1080",
+      "metrics": "1920x1080",
+      "requested_orientation": "-1",
+      "portrait_constant": "1",
+      "reports": "1",
+      "end": "1"
+     },
+     "mode": "fullscreen",
+     "monitor_dpi": 96,
+     "density": 160,
+     "client": [
+      1920,
+      1080
+     ],
+     "expected_client": null,
+     "window_rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "engine": {
+      "requested": "fullscreen",
+      "mode": "fullscreen",
+      "reason": "chosen",
+      "restored": "0",
+      "clamped": "0"
+     },
+     "app_configuration": {
+      "orientation": "2",
+      "screen_width_dp": "1920",
+      "screen_height_dp": "1080",
+      "smallest_screen_width_dp": "1080",
+      "screen_layout_size": "4",
+      "screen_layout_long": "32",
+      "density_dpi": "160",
+      "requested_orientation": "-1"
+     },
+     "proof": {
+      "passed": true,
+      "appcontainer": 1,
+      "window_mode": "fullscreen",
+      "window_placement_offered": false,
+      "window_placement_saved": false
+     },
+     "style": "0x94000000"
+    }
+   ]
+  }
+ },
+ "result": "every job green on windows-2022 and windows-2025: windows (all earlier steps plus the window-mode step), installer, app-regression"
+}
