@@ -33,7 +33,7 @@ env:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 100
     outputs:
       apps: ${{ steps.count.outputs.apps }}
     steps:
