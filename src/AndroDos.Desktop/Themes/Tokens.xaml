@@ -20,7 +20,9 @@
   <CornerRadius x:Key="RadiusControl">9</CornerRadius>
   <CornerRadius x:Key="RadiusNav">10</CornerRadius>
   <CornerRadius x:Key="RadiusCard">14</CornerRadius>
-  <CornerRadius x:Key="RadiusPill">999</CornerRadius>
+  <!-- WPF does not clamp a corner radius to half the height as CSS does: a larger radius draws an ellipse. -->
+  <CornerRadius x:Key="RadiusPill">11</CornerRadius>
+  <CornerRadius x:Key="RadiusChip">18</CornerRadius>
   <CornerRadius x:Key="RadiusIcon">12</CornerRadius>
   <CornerRadius x:Key="RadiusIconLarge">14</CornerRadius>
 
