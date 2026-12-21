@@ -1,5 +1,42 @@
 # Windows x64 application compatibility
 
+## M3 round 10: Picture JNI, compat config, Camera, System.exit (draft; matrix not yet run)
+
+Branch `ccr-c55602af-jrd5ji-apps10` (from main at 0cd5dd9). Evidence:
+`docs/validation/windows-apps-round10-2026-12-21.json`. Gate 50721053892 at
+6199c71 failed in the build job (D8 turned a method reference into a
+synthetic class the host build refuses; fixed at 8d2d948). **Gate 50723765912
+at a59bf1b: build, gate (windows) and installer jobs green on windows-2022
+and windows-2025**, every report passed on both hosts. Its app-matrix and
+app-regression verify jobs were cancelled at their 45-minute limit in five
+attempts: f-droid.org served some APKs at a trickle and the per-read timeout
+never moved the download to the mirror. Fixed at d6232b4 (an overall
+deadline and a minimum rate per URL, then the next URL); no gate has run at
+that head, so **the app count is not measured this round (45 of 50 before)**.
+
+- **Read You**: the original `android_graphics_Picture.cpp` table (nine
+  natives, unpatched) over `Picture.cpp`, built with the View graphics JNI
+  and registered with it; the Canvas JNI audit checks it (281 -> 290).
+- **Termux** (target 28): `bindApplication` now gets PlatformCompat's
+  disabled and loggable changes (`HostPlatformCompat`, see
+  art/framework/ACTIVITY-HOST.md): the build's compat config from
+  framework.jar in process-compat-config's device form, read by the original
+  `XmlParser`, `CompatChange` and `CompatConfig`. Before, every change was on
+  for every app, so PendingIntent required FLAG_IMMUTABLE of a target-28 app.
+  Both hosts: 151 files, 314 changes; the fixture (target 35) has 94
+  disabled; the product run's test requires the line.
+- **Open Camera**: `android.hardware.Camera` natives answer as the original
+  JNI does when the camera service reports no camera (0 cameras, "Unknown
+  camera ID", `-EACCES` on connect; art/framework/MEDIA-HOST.md).
+- **Mindustry**: it calls `System.exit(0)` when its window closes, and the
+  process ended before the engine's child wrote its report ("Read child
+  report: Windows error 0"; on windows-2022's GPU pass `exit()` hung). ART's
+  exit hook (the runtime's `exit` option) now completes the report as
+  `exit_group` does (`ANDRODOS_APP_PROCESS_END=system-exit`) and ends the
+  process.
+- Not attempted: SimpleX (arm64 only), MuPDF's windows-2025 GPU pass (no
+  x86_64 code), netstats.
+
 ## M3 round 9: Java's Math over the original libm, install source (merged at 37e9637; gate 50674696672 green on both hosts)
 
 Branch `ccr-c55602af-jrd5ji-apps9` (from main at 52552b8, main 618bf5d merged).

@@ -1,0 +1,80 @@
+{
+  "title": "M3 round 10: Picture JNI, platform compat config, Camera with no camera, System.exit report",
+  "date": "2026-12-21",
+  "status": "draft: gate windows, installer and build jobs green on both hosts at a59bf1b; the app matrix has not run (f-droid.org downloads timed out the verify jobs); download fix at d6232b4, its gate not yet run",
+  "branch": "ccr-c55602af-jrd5ji-apps10",
+  "base": "0cd5dd9",
+  "gates": [
+    {
+      "run": 50721053892,
+      "head": "6199c71",
+      "workflow": "art-dex-windows.yml",
+      "app_matrix": true,
+      "result": "build job failed: D8 desugared a method reference in HostPlatformCompat into a synthetic class (Host DEX classes differ from compiled classes); fixed at 8d2d948 (anonymous Comparator, checked locally with the pinned D8)"
+    },
+    {
+      "run": 50723765912,
+      "head": "a59bf1b",
+      "workflow": "art-dex-windows.yml",
+      "app_matrix": true,
+      "result": "build, windows (gate) and installer jobs green on windows-2022 and windows-2025; every report passed:true on both hosts (framework, app, java, boot image, media player, split APK, system apps, webview); ANDRODOS_APP_COMPAT_CONFIG files=151 changes=314 on both hosts (fixture target 35: disabled=94 loggable=46). app-matrix/verify and app-regression/verify cancelled at their 45-minute limit in attempts 1-5 (f-droid.org trickling downloads; urlopen's per-read timeout never fired, the mirror was never tried), so no matrix or regression job ran; fixed at d6232b4"
+    }
+  ],
+  "apps": {
+    "before": {
+      "run": 50664023962,
+      "passed_everywhere": 45
+    },
+    "after": null,
+    "gained": [],
+    "lost": [],
+    "remaining": {
+      "me.ash.reader": "Picture JNI now registered (unverified: matrix not run)",
+      "com.termux": "compat config now passed to bindApplication (target 28: PENDING_INTENT_EXPLICIT_MUTABILITY_REQUIRED disabled, checked locally with the original parser); unverified on Windows",
+      "net.sourceforge.opencamera": "Camera natives answer as a device with no camera; unverified",
+      "io.anuke.mindustry": "System.exit(0) after its window closed ended the process before the run report (Read child report: Windows error 0); ART's exit hook now writes it; unverified",
+      "chat.simplex.app": "arm64 only",
+      "com.artifex.mupdf.viewer.app": "windows-2025 GPU pass: no x86_64 code"
+    }
+  },
+  "fixes": [
+    {
+      "name": "android.graphics.Picture JNI (original android_graphics_Picture.cpp over Picture.cpp)",
+      "files": [
+        "scripts/framework-jni-windows-build.py",
+        "scripts/framework-canvas-jni-audit.py",
+        "scripts/framework-windows-tests.py",
+        "art/framework/windows/canvas_check.cpp"
+      ]
+    },
+    {
+      "name": "platform compat config for bindApplication (original XmlParser, CompatChange, CompatConfig over framework.jar's compat config)",
+      "files": [
+        "art/framework/host/java/com/androdos/host/HostPlatformCompat.java",
+        "art/framework/host/java/com/androdos/host/HostActivityLauncher.java",
+        "scripts/framework-windows-tests.py"
+      ]
+    },
+    {
+      "name": "android.hardware.Camera natives on a device with no camera",
+      "files": [
+        "art/framework/windows/camera_runtime.cpp",
+        "art/framework/windows/resource_runtime.cpp",
+        "scripts/framework-jni-windows-build.py"
+      ]
+    },
+    {
+      "name": "System.exit in a product run: ART's exit hook writes the run report",
+      "files": [
+        "art/windows/java/framework_probe.cpp"
+      ]
+    },
+    {
+      "name": "app matrix downloads: overall deadline per URL, then the next URL",
+      "files": [
+        "scripts/app-matrix-fetch.py",
+        "scripts/app-matrix-run.py"
+      ]
+    }
+  ]
+}
