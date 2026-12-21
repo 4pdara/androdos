@@ -3,8 +3,9 @@
 inside its AppContainer, twice:
 
 - off (the product's default, no --system-apps): Google's client library in
-  the app must answer SERVICE_MISSING, there are no such packages, and
-  nothing of microG is in the log;
+  the app must refuse (SERVICE_INVALID, its answer when the Play Store's
+  package is not there), there are no such packages, and nothing of microG
+  is in the log;
 - on, with the pinned microG packages the manager downloads: the original
   parsers install both, signed by microG's own key; Google's client library
   answers SUCCESS; a call over Binder to a microG service answers (the
@@ -28,8 +29,8 @@ def load(name, file):
 
 
 tests = load('framework_windows_tests', 'framework-windows-tests.py')
-split = load('split_apk_windows_tests', 'split-apk-windows-tests.py')
-require, sha, read_report, wait = tests.require, tests.sha, split.read_report, split.wait
+picker = load('file_pick_windows_tests', 'file-pick-windows-tests.py')
+require, sha, read_report, wait = tests.require, tests.sha, picker.read_report, picker.wait
 APP_ID = 'com.androdos.microgfixture'
 MICROG = '9bd06727e62796c0130eb6dab39b73157451582cbd138e86c468acc395d14165'
 STATED = 'f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83'  # what microG's manifest states
@@ -96,7 +97,7 @@ def run(name, extra, engine, runtime, apk, framework, out, ui, failures):
     report = record.get('report') or {}
     need(all(report.get('attest.' + kind) == 'false' for kind in ATTESTATION), 'an attestation service answered: %r' % report)
     if name == 'off':
-        need(report.get('available') == '1' and report.get('gms') == 'none' and report.get('vending') == 'none' and report.get('ad_id_bound') == 'false',
+        need(report.get('available') == '9' and report.get('gms') == 'none' and report.get('vending') == 'none' and report.get('ad_id_bound') == 'false',
              'Google packages without microG: %r' % report)
         need(not record['microg_lines'] and not record['installed'], 'microG in the log of a run without it')
     else:

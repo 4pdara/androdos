@@ -23,7 +23,7 @@ import java.security.MessageDigest;
 
 // The microG fixture (art/framework/MICROG-HOST.md). It writes
 // files/microg.txt (ending with end=1):
-//   available        Google's client library's answer (0: SUCCESS, 1: SERVICE_MISSING)
+//   available        Google's client library's answer (0: SUCCESS, 9: SERVICE_INVALID, no Play Store package)
 //   gms, vending     each package's version and the certificate apps see (SHA-256)
 //   ad_id_bound, ad_id   a real call to a microG service over Binder
 //   attest.*         whether an attestation service could be bound: always false

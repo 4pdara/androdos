@@ -42,7 +42,7 @@ not contain or redistribute it.
 
 `scripts/microg-windows-tests.py` (art-dex-windows "microG gate"): the
 fixture `samples/art-microg` holds Google's own client library
-(play-services-basement). Off: it answers SERVICE_MISSING and there is
+(play-services-basement). Off: it answers SERVICE_INVALID and there is
 nothing of microG in the run. On, with the pinned packages: it answers
 SUCCESS, a microG service answers a Binder call, and every attestation
 service is refused.

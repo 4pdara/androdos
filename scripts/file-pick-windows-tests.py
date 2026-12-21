@@ -13,7 +13,8 @@ Runs:
   (OpenableColumns) and its exact bytes (SHA-256) through the
   ContentResolver; writing to it must be refused (a read-only copy) and the
   read grant persistable. The user's file must be unchanged, the engine's
-  copy must be first/picked/1/<name>, and the engine's log must name the
+  copy must be first/picked/1/<name> (beside its answer, result.txt, and
+  nothing else), and the engine's log must name the
   pick (ANDRODOS_FILE_PICK ... status=picked) but never the file's name.
 - cancelled: the user presses Cancel. The app's shared storage has nothing
   to pick, so the picker must close and the app must get RESULT_CANCELED.
@@ -235,7 +236,7 @@ def run(name, engine, runtime, apk, framework, out, ui, dialogs, source, failure
         need(report.get('sha256') == hashlib.sha256(data).hexdigest(), 'the app read other bytes than the file\'s')
         need(report.get('write') == 'refused', 'the app could write to the picked copy')
         need(report.get('persisted') == '1', 'the read grant could not be persisted')
-        need(record.get('engine_copies') == ['1/' + PICKED_NAME], 'engine copies %r' % record.get('engine_copies'))
+        need(record.get('engine_copies') == ['1/' + PICKED_NAME, 'result.txt'], 'engine copies %r' % record.get('engine_copies'))
         need(record.get('engine_copy_sha256') == hashlib.sha256(data).hexdigest(), 'the engine\'s copy differs')
         need(any(' status=picked ' in l for l in record['file_pick_lines']), 'no picked line from the engine')
         need(PICKED_NAME not in stderr and PICKED_NAME not in output.get('stdout', ''), 'the file\'s name is in the engine\'s log')
