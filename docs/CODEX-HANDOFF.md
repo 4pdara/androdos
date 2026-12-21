@@ -1,5 +1,32 @@
 # AndroDos — handoff to Codex
 
+## 21 December 2026: beta pre-release prepared; report relay; legal approved
+
+- **Main gate 50685401668** (c98a242) is green on both hosts after the
+  windows-2025 installer and regression reruns (app matrix 45/50).
+- **Version 0.2.0-beta.1** (65bbff9): the tag v0.1.0-alpha.1 already names
+  the 1 December alpha, so the manager moved to 0.2.0. Desktop workflow run
+  50718140978 builds it. `release-alpha.yml` ("Publish the beta pre-release")
+  publishes the engine installer from gate 50685401668 and the manager from the
+  pinned desktop run, only on success on main and matching pinned SHA-256s, and
+  refuses an engine manifest that lists Android packages. This session's token
+  may not create releases ("not permitted for this session type"); the owner
+  starts the workflow from the Actions tab. Notes: docs/RELEASE-NOTES-0.2.md.
+- **Report relay** (services/report-relay, d451cf5): Cloudflare Worker
+  `androdos-report-relay.androdos.workers.dev`, R2 bucket `androdos-reports`
+  (90-day expiry), 5 requests per minute; opens an issue labelled beta-report in
+  the private repo 4pdara/androdos-reports. The manager's Send button posts
+  the redacted ZIP there (acf4e49) and falls back to the GitHub flow. Tested end
+  to end with curl; the Send button of an installed manager is not yet proven.
+- **Legal** (45ea19a): the owner reports the lawyer approved the privacy
+  policy, licence agreement and accessibility statement on 21 December 2026;
+  operator "AndroDos" only; "© 2026 AndroDos. כל הזכויות שמורות." on the main
+  window and every dialog. Manual keyboard and screen-reader testing is still
+  open.
+- **Next:** one installer with manager and engine; a CI job running the
+  manager against the installed engine; Read You (Picture JNI), Termux,
+  netstats, Open Camera; MediaPlayer blocking again before production.
+
 ## 21 December 2026: desktop UI redesign merged (30aaed1); M4 groundwork and round 9 merged
 
 - **Desktop UI** (branch `ui-redesign`, head 4600d3e; desktop workflow
