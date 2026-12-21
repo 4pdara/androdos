@@ -1,5 +1,47 @@
 # AndroDos — handoff to Codex
 
+## 21 December 2026: app marks, "works" reports, compatibility list
+
+- **Branch** ccr-c55602af-jrd5ji-works (not merged), from main at d39700f.
+- **Mark**: `ManagedApp.Mark` (Works/Partial/Broken, stored by name, absent in
+  old catalogs; kept when the same version is added again, cleared by an
+  update); `LibraryService.SetMarkAsync`; CLI `mark ID works|partial|broken|clear`.
+  Card: the status badge opens a mark menu; details: mark choices (radio
+  chips) and "שלח דיווח \"עובד\"". After a crash or a clean exit without
+  ANDRODOS_FIRST_FRAME (`LaunchOutcomes`), the crash banner offers
+  "לסמן 'לא עובד'"; nothing is set unless the user presses it.
+- **"Works" report**: `Dialogs/WorksReportDialog` shows the nine fields and
+  the exact JSON (`AndroDos.Core.WorksReport`: label, package, versionCode,
+  versionName, signer SHA-256, mark, Windows, manager, engine), sends on a
+  click to relay `POST /v1/works`: strict fields, same per-client limit
+  (own counter), issue labelled `works-report` in 4pdara/androdos-reports,
+  comment on the open issue for the same package + versionCode + mark (R2
+  `works/<hash>.json` holds only the issue number).
+- **List**: relay `GET /v1/compat` (R2 `compat/compat.json`), admin `PUT`;
+  schema androdos-compat/1 checked identically by the relay, Core
+  `CompatList.Parse` and `scripts/compat-from-matrix.py` (CI part from the
+  app-matrix artifact or docs/validation records, pinned by the matrix lock).
+  Manager: `CompatCache` at most once a day, silent failures keep the cache;
+  the user's mark wins; Settings switch "הורדת רשימת התאימות" (off deletes
+  the cache). Not fetched in smoke runs.
+- **Privacy**: addition "תוספת 21.12.2026 — טעונה אישור עורך דין" in
+  PRIVACY-POLICY.he.md and LegalTexts.cs (section 5); LAUNCH-CHECKLIST row.
+- **Relay README**: lifecycle rules are now per prefix (`reports/` 90 days,
+  `works/` 365); a bucket-wide rule would delete the list. Monthly owner
+  command deletes `works-report` issues older than 12 months.
+- **Evidence**: desktop run 50842900470 at 1290651, all jobs green on
+  windows-2022 and windows-2025 (Core 44/44, relay node tests 13/13 and
+  compat-from-matrix tests 5/5 on the runners, smoke with the RPN APK marked
+  "עובד טוב" by the CLI: card light/dark, details mark choices, works dialog
+  light/dark with nine fields, Single Setup). Earlier 50840588316 failed only
+  on windows-2022: the card crop (8 KB) was held to the 10 KB whole-window
+  floor; crops are now checked by their PNG size. Screenshots in the run's
+  androdos-evidence-* artifacts, `androdos-marked.png.*`.
+- **Owner**: deploy the relay (README "Deploy", incl. the label and the
+  first list); send the privacy addition to the lawyer. **Open**: entries
+  from reports are added by hand; the crash suggestion banner has no
+  screenshot; no manual Narrator/NVDA pass on the new controls.
+
 ## 21 December 2026: window identity, display density, system languages, fullwidth forms
 
 - **Branch** ccr-c55602af-jrd5ji-fidelity (not merged), round 10 from main
