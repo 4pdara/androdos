@@ -9,8 +9,9 @@ namespace AndroDos.Desktop.Services;
 
 /// <summary>
 /// The app's own icon, as its manifest states it (<see cref="ApkPresentation"/>), else the picture whose
-/// file name says it is a launcher icon; with strict size caps and an in-memory cache. Null (an icon only
-/// drawn in code, or one this Windows cannot decode) lets callers render an accessible letter tile.
+/// file name says it is a launcher icon; with strict size caps and an in-memory cache. An icon that is
+/// drawn (adaptive, vector) is drawn here. Null (none of it can be shown) lets callers render an accessible
+/// letter tile.
 /// </summary>
 public sealed class ApkIconLoader
 {
@@ -33,26 +34,62 @@ public sealed class ApkIconLoader
     {
         foreach (var picture in stated.Icons)
             if (Decode(picture) is { } icon) return icon;
-        if (stated.Foreground is { } foreground && Decode(foreground) is { } front)
+        // A picture under the usual launcher name is the maker's own flattening of a drawn icon.
+        return ExtractByFileName(apkPath) ?? Draw(stated);
+    }
+
+    /// <summary>An icon stated as layers (adaptive, vector), drawn; null when nothing of it can be.</summary>
+    private static ImageSource? Draw(ApkPresentation stated)
+    {
+        if (stated.Drawn.Count == 0) return null;
+        try
         {
-            // An adaptive icon: 108 dp layers of which the middle 72 dp show (the launcher's mask is ours to choose).
-            var back = stated.BackgroundPicture is { } picture ? Decode(picture) : null;
-            var argb = stated.Background ?? 0xffffffff;
+            const double size = 144;
+            var drawn = false;
             var visual = new DrawingVisual();
             using (var draw = visual.RenderOpen())
             {
-                draw.PushClip(new RectangleGeometry(new Rect(0, 0, 96, 96), 20, 20));
-                draw.DrawRectangle(new SolidColorBrush(Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb)), null, new Rect(0, 0, 96, 96));
-                if (back is not null) draw.DrawImage(back, new Rect(-24, -24, 144, 144));
-                draw.DrawImage(front, new Rect(-24, -24, 144, 144));
+                // Adaptive layers are 108 dp of which the middle 72 dp show; the mask is the launcher's to choose.
+                var full = stated.Adaptive ? new Rect(-size / 4, -size / 4, size * 1.5, size * 1.5) : new Rect(0, 0, size, size);
+                draw.PushClip(new RectangleGeometry(new Rect(0, 0, size, size), stated.Adaptive ? 30 : 0, stated.Adaptive ? 30 : 0));
+                foreach (var layer in stated.Drawn)
+                {
+                    var area = Rect.Inflate(full, -full.Width * layer.Inset, -full.Height * layer.Inset);
+                    if (layer.Color is { } color) draw.DrawRectangle(Brush(color), null, area);
+                    else if (layer.Picture is { } picture && Decode(picture) is { } image) { draw.DrawImage(image, area); drawn = true; }
+                    else if (layer.Vector is { } vector)
+                    {
+                        draw.PushTransform(new MatrixTransform(area.Width / vector.Width, 0, 0, area.Height / vector.Height, area.X, area.Y));
+                        foreach (var path in vector.Paths)
+                        {
+                            // Path data is SVG's, which WPF reads; its fill rule is a prefix (F1: non-zero).
+                            var geometry = Geometry.Parse((path.EvenOdd ? "F0 " : "F1 ") + path.Data);
+                            var t = path.Transform;
+                            draw.PushTransform(new MatrixTransform(t.M11, t.M12, t.M21, t.M22, t.M31, t.M32));
+                            draw.DrawGeometry(path.Fill is { } fill ? Brush(fill) : null,
+                                path.Stroke is { } stroke && path.StrokeWidth > 0 ? new Pen(Brush(stroke), path.StrokeWidth) : null, geometry);
+                            draw.Pop();
+                            drawn = true;
+                        }
+                        draw.Pop();
+                    }
+                }
                 draw.Pop();
             }
-            var bitmap = new RenderTargetBitmap(96, 96, 96, 96, PixelFormats.Pbgra32);
+            if (!drawn) return null; // a plain color says less than the letter tile
+            var bitmap = new RenderTargetBitmap((int)size, (int)size, 96, 96, PixelFormats.Pbgra32);
             bitmap.Render(visual);
             bitmap.Freeze();
             return bitmap;
         }
-        return ExtractByFileName(apkPath);
+        catch (Exception e) when (e is FormatException or InvalidOperationException or ArgumentException or OverflowException) { return null; }
+    }
+
+    private static SolidColorBrush Brush(uint argb)
+    {
+        var brush = new SolidColorBrush(Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb));
+        brush.Freeze();
+        return brush;
     }
 
     private static BitmapImage? Decode(ApkPicture picture)

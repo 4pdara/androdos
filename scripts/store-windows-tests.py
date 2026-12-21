@@ -2,7 +2,8 @@
 against the real F-Droid: before the user's click nothing is on the disk; the
 click brings the signed catalog and the cards' icons; the search finds an
 app; its button, and the confirmation, install it into the library. The
-window is pictured (store-*.png) with the real names and icons.
+window is pictured (store-*.png) with the real names and icons, and so is
+the library with two installed apps' own icons.
 """
 import argparse, importlib.util, json, os, platform, shutil, subprocess, tempfile, time
 from pathlib import Path
@@ -12,7 +13,7 @@ spec = importlib.util.spec_from_file_location('update_windows_tests', ROOT / 'sc
 base = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(base)
 require, wait = base.require, base.wait
-PACKAGE = 'app.olauncher'
+PACKAGE, DRAWN = 'app.olauncher', 'org.fossify.clock'
 PICTURE = r'''
 param([int]$Process, [string]$Path)
 Add-Type -AssemblyName System.Drawing
@@ -75,18 +76,27 @@ def main():
         time.sleep(5)
         picture('store-real.png')
         result.update(title=title, icons=len(list(icons.iterdir())))
-        require(ui('set:olauncher', 'StoreSearchBox'), 'the search box')
-        time.sleep(3)
-        picture('store-search.png')
-        require(ui('press', 'Store-' + PACKAGE), 'the app was not found')
-        require(ui('text', 'TitleText'), 'no confirmation')
-        require(ui('press', 'PrimaryActionButton'), 'the confirmation')
         apps = root / 'apps.json'
-        require(wait(lambda: apps.is_file() and PACKAGE in apps.read_text(encoding='utf-8'), 180, 1), 'the app was not installed')
-        time.sleep(2)
+
+        def install(package, words):
+            require(ui('set:' + words, 'StoreSearchBox'), 'the search box')
+            time.sleep(3)
+            picture('store-search-%s.png' % words.split()[0])
+            require(ui('press', 'Store-' + package), 'the app was not found: ' + package)
+            require(ui('text', 'TitleText'), 'no confirmation')
+            require(ui('press', 'PrimaryActionButton'), 'the confirmation')
+            require(wait(lambda: apps.is_file() and package in apps.read_text(encoding='utf-8'), 180, 1), 'the app was not installed: ' + package)
+            time.sleep(2)
+
+        install(PACKAGE, 'olauncher')
         picture('store-installed.png')
         installed = json.loads(apps.read_text(encoding='utf-8'))
         require(len(installed) == 1 and (root / 'apks' / (installed[0]['Sha256'] + '.apk')).is_file(), 'library %r' % installed)
+        # An app whose icon is only drawn in its code (adaptive, vector): the library shows it, not a letter.
+        install(DRAWN, 'fossify clock')
+        require(ui('press', 'LibraryNav'), 'the library page')
+        time.sleep(3)
+        picture('library-icons.png')
         result.update(installed={'package': PACKAGE, 'version': installed[0]['Identity']['VersionName'], 'sha256': installed[0]['Sha256']}, passed=True)
     except Exception as error:
         result['error'] = '%s: %s' % (type(error).__name__, error)

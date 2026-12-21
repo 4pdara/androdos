@@ -710,7 +710,7 @@ Test("an app's own name and icon: from its resource tables, its splits' included
     Assert(ApkPresentation.Read(NamedApk("base.apk")).Label == "Own name");
     Assert(ApkPresentation.Read(NamedApk("base.apk"), [NamedApk("iw.apk")]).Label == "שם משלה");
     var adaptive = ApkPresentation.Read(NamedApk("adaptive.apk"));
-    Assert(adaptive.Icons.Count == 0 && adaptive.Foreground?.Entry == "res/drawable-xhdpi-v4/front.png" && adaptive.Background == 0xff336699, adaptive.ToString());
+    Assert(adaptive is { Icons.Count: 0, Adaptive: true, Drawn: [{ Color: 0xff336699 }, { Picture.Entry: "res/drawable-xhdpi-v4/front.png" }] }, string.Join(" | ", adaptive.Drawn));
     Assert(ApkPresentation.Read(Fixture(temporary)) is { Label: null, Icons.Count: 0 });
     // Every byte of the table damaged in turn: never an exception, whatever is found.
     byte[] table;

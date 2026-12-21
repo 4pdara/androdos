@@ -13,14 +13,13 @@ public sealed record ApkPicture(string File, string Entry);
 /// </summary>
 /// <param name="Label">The app's name in Hebrew when it has one, else its default.</param>
 /// <param name="Icons">Pictures of the icon (PNG, WebP or JPEG), the sharpest first.</param>
-/// <param name="Foreground">For an adaptive icon without a whole picture: its front layer's picture.</param>
-/// <param name="Background">Its back layer's color (ARGB), when it is one.</param>
-/// <param name="BackgroundPicture">Its back layer's picture, when it is one.</param>
-public sealed record ApkPresentation(string? Label, IReadOnlyList<ApkPicture> Icons, ApkPicture? Foreground = null, uint? Background = null, ApkPicture? BackgroundPicture = null)
+/// <param name="Drawn">For an icon that is drawn rather than a picture (adaptive, vector): its layers, back to front.</param>
+/// <param name="Adaptive">Whether the layers are an adaptive icon's: 108 dp, of which the middle 72 dp are shown.</param>
+public sealed record ApkPresentation(string? Label, IReadOnlyList<ApkPicture> Icons, IReadOnlyList<IconLayer> Drawn, bool Adaptive)
 {
-    private const int LabelId = 0x01010001, IconId = 0x01010002, RoundIconId = 0x0101052c, DrawableId = 0x01010199;
+    private const int LabelId = 0x01010001, IconId = 0x01010002, RoundIconId = 0x0101052c;
     private const int MaxTable = 128 * 1024 * 1024, MaxXml = 8 * 1024 * 1024;
-    private static readonly ApkPresentation None = new(null, []);
+    private static readonly ApkPresentation None = new(null, [], [], false);
 
     public static ApkPresentation Read(string apk, IEnumerable<string>? splits = null)
     {
@@ -47,28 +46,15 @@ public sealed record ApkPresentation(string? Label, IReadOnlyList<ApkPicture> Ic
                 if (Find(id) is not { Type: 0x01 } icon) continue;
                 var files = table.Files(icon.Value).Where(Exists).ToList();
                 var pictures = files.Where(IsPicture).ToList();
-                if (pictures.Count > 0) return new(label, pictures);
+                if (pictures.Count > 0) return new(label, pictures, [], false);
+                var drawing = new IconDrawing(table.Files, table.Color, table.Text, x => IsPicture(x) && Exists(x), x => Exists(x) ? Bytes(Of(x), x.Entry, MaxXml) : null);
                 foreach (var xml in files.Where(x => x.Entry.EndsWith(".xml", StringComparison.Ordinal)))
-                {
-                    ApkPicture? front = null, backPicture = null; uint? back = null;
-                    foreach (var (name, attributes) in BinaryXml.Elements(Bytes(Of(xml), xml.Entry, MaxXml)))
-                    {
-                        var drawable = attributes.FirstOrDefault(x => x.Id == DrawableId);
-                        ApkPicture? Picture() => drawable.Type == 0x01 ? table.Files(drawable.Value).FirstOrDefault(x => IsPicture(x) && Exists(x)) : null;
-                        if (name == "foreground") front = Picture();
-                        else if (name == "background")
-                        {
-                            back = drawable.Type is >= 0x1c and <= 0x1f ? drawable.Value : drawable.Type == 0x01 ? table.Color(drawable.Value) : null;
-                            backPicture = Picture();
-                        }
-                    }
-                    if (front is not null) return new(label, [], front, back, backPicture);
-                }
+                    if (drawing.Read(xml) is { Layers.Count: > 0 } drawn) return new(label, [], drawn.Layers, drawn.Adaptive);
             }
-            return new(label, []);
+            return new(label, [], [], false);
         }
         catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException or InvalidOperationException or OverflowException
-                                      or IndexOutOfRangeException or ArgumentException or NotSupportedException) { return None; }
+                                      or IndexOutOfRangeException or ArgumentException or KeyNotFoundException or NotSupportedException) { return None; }
         finally { foreach (var (_, zip) in zips) zip.Dispose(); }
     }
 

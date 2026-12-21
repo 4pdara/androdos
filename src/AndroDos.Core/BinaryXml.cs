@@ -110,12 +110,13 @@ public static class BinaryXml
     /// <summary>One attribute as compiled: its resource ID, value type and value, and the text of a string value.</summary>
     public readonly record struct Attribute(int Id, byte Type, uint Value, string? Text);
 
-    /// <summary>Every element with its attributes, in document order (presentation only: icons and names).</summary>
-    public static IEnumerable<(string Name, IReadOnlyList<Attribute> Attributes)> Elements(byte[] data)
+    /// <summary>Every element with its attributes and depth (the root is 1), in document order (presentation only: icons and names).</summary>
+    public static IEnumerable<(string Name, IReadOnlyList<Attribute> Attributes, int Depth)> Elements(byte[] data)
     {
         if (data.Length < 8 || U16(data, 0) != 0x0003) throw new InvalidDataException("Not a compiled Android XML document.");
         string[] strings = [];
         int[] ids = [];
+        var depth = 0;
         for (var offset = U16(data, 2); offset + 8 <= data.Length;)
         {
             int type = U16(data, offset), header = U16(data, offset + 2), size = checked((int)U32(data, offset + 4));
@@ -135,8 +136,9 @@ public static class BinaryXml
                     var value = U32(data, at + 16);
                     attributes.Add(new(name >= 0 && name < ids.Length ? ids[name] : 0, data[at + 15], value, data[at + 15] == 0x03 ? Text(strings, (int)value) : null));
                 }
-                yield return (Text(strings, (int)U32(data, ext + 4)), attributes);
+                yield return (Text(strings, (int)U32(data, ext + 4)), attributes, ++depth);
             }
+            else if (type == 0x0103) depth--;
             offset += size;
         }
     }
