@@ -1,5 +1,24 @@
 # AndroDos — handoff to Codex
 
+## 21 December 2026: one Setup for manager and engine (0.2.0-beta.2)
+
+- **Single Setup** (merged at 730a438, branch ccr-c55602af-jrd5ji-onesetup):
+  `packaging/androdos.iss` carries the engine installer pinned from gate
+  50685401668 (SHA-256 a40a9f0d…) and runs it silently after the manager;
+  uninstalling AndroDos runs the engine's uninstaller silently (app data
+  kept). `windows.yml` job "Single Setup" (scripts/combined-setup-windows-test.py)
+  on windows-2022 and windows-2025: clean install, both uninstall entries, engine
+  files equal its manifest, the installed manager finds the engine by itself,
+  the gate's signed fixture imported and launched through the manager's own
+  commands (run-app proof: AppContainer, host file refused, network only as
+  the manifest asks), uninstall removes both and keeps the data. Green in
+  50766650257 and on main in 50768503557 (9f0672b). The fixture artifact of
+  the pinned gate expires 27 December 2026; a later build needs a newer pin.
+- **Pre-release v0.2.0-beta.2** pinned in release-alpha.yml (setup 45dbb3c6…,
+  zip 4fe450f1…); waiting for the owner to start the workflow.
+- **Round 10** (branch ccr-c55602af-jrd5ji-apps10): full gate with the app
+  matrix 50766330527 running (the owner approved a third gate).
+
 ## 21 December 2026: beta pre-release prepared; report relay; legal approved
 
 - **Main gate 50685401668** (c98a242) is green on both hosts after the
