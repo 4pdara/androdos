@@ -1,0 +1,534 @@
+{
+  "schema": "androdos-compat/1",
+  "updated": "2026-12-21",
+  "entries": [
+    {
+      "package": "app.olauncher",
+      "versionCode": {
+        "min": 114,
+        "max": 114
+      },
+      "signerSha256": "53e236bb1aa87a634e71e9695bc2c5ef837d71df885ce805788fffb56dcbbabe",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "app.organicmaps",
+      "versionCode": {
+        "min": 26120205,
+        "max": 26120205
+      },
+      "signerSha256": "e216fc386c327ec88d056026f1dea27be2bc3f9d7ee956e4361c4b64ec459fe9",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "com.artifex.mupdf.viewer.app",
+      "versionCode": {
+        "min": 270,
+        "max": 270
+      },
+      "signerSha256": "f7de6763f66a3c6e7b0c8b78e528cb1c1f5dd3b3b0e2859e36e49988d7fadcce",
+      "status": "partial",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "com.b44t.messenger",
+      "versionCode": {
+        "min": 7614,
+        "max": 7614
+      },
+      "signerSha256": "9db6678ed74c88124b825e8f90502b76cd97c5eccc9aa92f4033027102d9aa9d",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "com.beemdevelopment.aegis",
+      "versionCode": {
+        "min": 82,
+        "max": 82
+      },
+      "signerSha256": "09cfde62e2a81c8050d3be4c20e3f8d8ddd01531be1b47cb3b0eec213f641f89",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "com.brouken.player",
+      "versionCode": {
+        "min": 2172,
+        "max": 2172
+      },
+      "signerSha256": "0dd37a735ff75f06d09aa661baf79a8d12864f41aeb0311d817dbc85f1ded7f8",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "com.foobnix.pro.pdf.reader",
+      "versionCode": {
+        "min": 7827,
+        "max": 7827
+      },
+      "signerSha256": "ea0d90df4dde7b9a9e8eaebe2e8aa47ed13f4df9d77aa64bc99c7ed309d2a84d",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "com.fsck.k9",
+      "versionCode": {
+        "min": 39048,
+        "max": 39048
+      },
+      "signerSha256": "c430665e3662253b2078dcda350c2c6ce44d915a3d8a147b63ced619bb9e8576",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "com.geeksville.mesh",
+      "versionCode": {
+        "min": 29322724,
+        "max": 29322724
+      },
+      "signerSha256": "a93b456568c175db0800a09f06777f892d812432adb8a3df73bc3e7f06c80c6d",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "com.kunzisoft.keepass.libre",
+      "versionCode": {
+        "min": 46001,
+        "max": 46001
+      },
+      "signerSha256": "c810aab7efa4d5ad3fc2941fdf5f99b88a3b73f86219715627edb4dabac541a4",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "com.nononsenseapps.feeder",
+      "versionCode": {
+        "min": 4191,
+        "max": 4191
+      },
+      "signerSha256": "a80df8170d6c891ec9a055211df640a855d451052307bf29cdce3fef9afa94fd",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "com.omgodse.notally",
+      "versionCode": {
+        "min": 57,
+        "max": 57
+      },
+      "signerSha256": "f3d1c4fdf1c32823aa54633141df0d429a809ec0798c0cd191cc97c218600c5b",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "com.shatteredpixel.shatteredpixeldungeon",
+      "versionCode": {
+        "min": 932,
+        "max": 932
+      },
+      "signerSha256": "d45f760b89608b4b253a3b160dc2707f1ff4e8dd8ca4d2e8e1b81c2c72d81753",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "com.stoutner.privacybrowser.standard",
+      "versionCode": {
+        "min": 81,
+        "max": 81
+      },
+      "signerSha256": "f97614dc96964bea2e4fa66b24608a510a87b3b1e01ba68e0753c099133a8768",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "com.termux",
+      "versionCode": {
+        "min": 1022,
+        "max": 1022
+      },
+      "signerSha256": "228fb2cfe90831c1499ec3ccaf61e96e8e1ce70766b9474672ce427334d41c42",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "com.trianguloy.urlchecker",
+      "versionCode": {
+        "min": 47,
+        "max": 47
+      },
+      "signerSha256": "93d79b1e72d5a6b0bc6811b9bc0a83181c3510d58c11571140ff3f8a63f22174",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "com.unciv.app",
+      "versionCode": {
+        "min": 1291,
+        "max": 1291
+      },
+      "signerSha256": "cd16e386469f23988fc9cdeca01bfefbd0deaed13a4907bce76e91acc9662c68",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "de.baumann.browser",
+      "versionCode": {
+        "min": 162,
+        "max": 162
+      },
+      "signerSha256": "35a797633636202b998a085a21bf272ab0a44fa7ab7fbb30ab800961a6b659e7",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "de.danoeh.antennapod",
+      "versionCode": {
+        "min": 3130095,
+        "max": 3130095
+      },
+      "signerSha256": "179430565a4a04bfe7827483243099bd10870410800cd7c4c7b48d8d3226df55",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "de.markusfisch.android.binaryeye",
+      "versionCode": {
+        "min": 184,
+        "max": 184
+      },
+      "signerSha256": "9ecdbf0677dd50609c76c2ba05dbe362232327b10a1c37cd58722993d9fe5d57",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "deckers.thibault.aves.libre",
+      "versionCode": {
+        "min": 18804,
+        "max": 18804
+      },
+      "signerSha256": "e4378c86e5df4c401b0c9c4ca800d335c8b0750467eae61386a803089ee9972e",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "dev.patrickgold.florisboard",
+      "versionCode": {
+        "min": 117,
+        "max": 117
+      },
+      "signerSha256": "836b2fe18924fad835656132465f6ccb865dbcd60be8d270660579df77952d94",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "eu.siacs.conversations",
+      "versionCode": {
+        "min": 4218803,
+        "max": 4218803
+      },
+      "signerSha256": "9c2e57c85c279e5e1a427f6e87927fc1e2278f62d61d7fcefde9346e568ccf86",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "fr.neamar.kiss",
+      "versionCode": {
+        "min": 230,
+        "max": 230
+      },
+      "signerSha256": "ec038e5b12c9fb8df23b5ecc1f71dd251bc503b30cec8d58a00cfae2c31abf1b",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "helium314.keyboard",
+      "versionCode": {
+        "min": 4201,
+        "max": 4201
+      },
+      "signerSha256": "5ec0a5313aa43558ee75b20b58ccd8194cdbf066df94a43ba288d933d60b86ce",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "im.vector.app",
+      "versionCode": {
+        "min": 40106624,
+        "max": 40106624
+      },
+      "signerSha256": "b15d9b673b55b9fe656190794d872e59ec5b85b3bfb8a76b9442f17eae2887c9",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "io.anuke.mindustry",
+      "versionCode": {
+        "min": 1116,
+        "max": 1116
+      },
+      "signerSha256": "fbd07935ef2e2ada5d918aea62ec25dd7dda7407492c6c3d1582b59b6cb84bed",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "me.ash.reader",
+      "versionCode": {
+        "min": 47,
+        "max": 47
+      },
+      "signerSha256": "cef338a474523bdfcf3fb82cbee2d45f6fd9610e95902ba78c8c79a45e102ae9",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "me.zhanghai.android.files",
+      "versionCode": {
+        "min": 40,
+        "max": 40
+      },
+      "signerSha256": "9c22a742fa200c85bafbc9924a02ddc8f3a0b975d4d7b5a8da21d7cf34ce2b20",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "net.minetest.minetest",
+      "versionCode": {
+        "min": 5180001,
+        "max": 5180001
+      },
+      "signerSha256": "e7d6047c1d75719811b317964a4ab1c0ad3b003bc3b8b3d72925b4d605ca45ee",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "net.osmand.plus",
+      "versionCode": {
+        "min": 550302,
+        "max": 550302
+      },
+      "signerSha256": "38294eaac95c3bb5a994692cd7758f8bcdbffb40819af6e806eb7fe482324dcd",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "org.billthefarmer.editor",
+      "versionCode": {
+        "min": 198,
+        "max": 198
+      },
+      "signerSha256": "dc44ca63efa2980355d9bc4e90897f6b66e0c26ee30b0190c89a6f6b2b13cc09",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "org.connectbot",
+      "versionCode": {
+        "min": 11103000,
+        "max": 11103000
+      },
+      "signerSha256": "08789bad18ce8ec7b6637b5e70245a763ae5024f4d49ac85324047fb06b5da8a",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "org.fossify.clock",
+      "versionCode": {
+        "min": 10,
+        "max": 10
+      },
+      "signerSha256": "affdb124d3f4720c2f98dbca9eacba0514fba4306e20a2786c861c3c0d6ff292",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "org.fossify.filemanager",
+      "versionCode": {
+        "min": 17,
+        "max": 17
+      },
+      "signerSha256": "affdb124d3f4720c2f98dbca9eacba0514fba4306e20a2786c861c3c0d6ff292",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "org.fossify.gallery",
+      "versionCode": {
+        "min": 50,
+        "max": 50
+      },
+      "signerSha256": "affdb124d3f4720c2f98dbca9eacba0514fba4306e20a2786c861c3c0d6ff292",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "org.fossify.home",
+      "versionCode": {
+        "min": 16,
+        "max": 16
+      },
+      "signerSha256": "affdb124d3f4720c2f98dbca9eacba0514fba4306e20a2786c861c3c0d6ff292",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "org.fossify.math",
+      "versionCode": {
+        "min": 10,
+        "max": 10
+      },
+      "signerSha256": "affdb124d3f4720c2f98dbca9eacba0514fba4306e20a2786c861c3c0d6ff292",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "org.isoron.uhabits",
+      "versionCode": {
+        "min": 20302,
+        "max": 20302
+      },
+      "signerSha256": "9f338a863b0152c881e04954d07ae67f62afd11e064fb3ac99a8bd1d2842a395",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "org.oxycblt.auxio",
+      "versionCode": {
+        "min": 75,
+        "max": 75
+      },
+      "signerSha256": "65b3e62a2b57bf73235be6d2d42ae546fcb02fd17f62cd14500d1c412a285972",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "org.schabi.newpipe",
+      "versionCode": {
+        "min": 1017,
+        "max": 1017
+      },
+      "signerSha256": "964dfa418e66390110b0c061a0497cbbd7395b8b2526bee4dece95597eb5e9d4",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "org.solovyev.android.calculator",
+      "versionCode": {
+        "min": 161,
+        "max": 161
+      },
+      "signerSha256": "62a8a14041ea1c7a7760617c3782ade651ddf4414f63e8fd4bd278df0e6ba210",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "org.tasks",
+      "versionCode": {
+        "min": 151414,
+        "max": 151414
+      },
+      "signerSha256": "a038a055bf43b2659cbaf862808afd5e447d4d0e2749a10391910009cbd8dcfa",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "org.videolan.vlc",
+      "versionCode": {
+        "min": 13070208,
+        "max": 13070208
+      },
+      "signerSha256": "80535be61eedb9a03b0476a6f493d496c3498770404339ea7a8000f5e61d22c0",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "org.wikipedia",
+      "versionCode": {
+        "min": 50622,
+        "max": 50622
+      },
+      "signerSha256": "1c3ddb0e8f3258b0ff3b7b6a608d19e7cdeed38a5897bbda23bac155923b1267",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "org.y20k.transistor",
+      "versionCode": {
+        "min": 118,
+        "max": 118
+      },
+      "signerSha256": "7f243da1293c36806e8cd37d1f61a0e317322d55dc49554a38b97eb2ccaec8dc",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "rkr.simplekeyboard.inputmethod",
+      "versionCode": {
+        "min": 150,
+        "max": 150
+      },
+      "signerSha256": "9bf99d5cbac7ae0169c8aae03e2b0979464a0787842e3e14d2b5e1fdf6c4680c",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    },
+    {
+      "package": "ws.xsoh.etar",
+      "versionCode": {
+        "min": 58,
+        "max": 58
+      },
+      "signerSha256": "3f3176c3ce189c98054ff9e1d32daecf00a41572f4c7bd2b2f80607252ddb06e",
+      "status": "works",
+      "source": "ci",
+      "updated": "2026-12-21"
+    }
+  ]
+}
