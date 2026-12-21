@@ -197,7 +197,7 @@ Test("modified stored APK is blocked before launch", async () =>
     await Reject(async () => { await library.LaunchAsync(app); });
     Assert(started == 0);
 });
-Test("run-app command: engine bundle, stored APK, data root, app ID; --internet only for INTERNET", async () =>
+Test("run-app command: engine bundle, stored APK, data root, app ID, window mode; --internet only for INTERNET", async () =>
 {
     var paths = new AppPaths(Path.Combine(temporary, "command"));
     var settings = new Settings(Bundle(paths.Root));
@@ -206,7 +206,7 @@ Test("run-app command: engine bundle, stored APK, data root, app ID; --internet 
     var command = EngineCommands.App(settings, app, paths.Apk(app.Sha256), paths.DataRoot);
     Assert(command.File == Path.Combine(bundle.Root, "AndroDos.Engine.exe") && command.WorkingDirectory == bundle.Root);
     Assert(command.Arguments.SequenceEqual(["run-app", bundle.Runtime, paths.Apk(app.Sha256), bundle.Framework, new string('c', 64),
-        paths.DataRoot, app.Id]), string.Join(" | ", command.Arguments));
+        paths.DataRoot, app.Id, "--window", "auto"]), string.Join(" | ", command.Arguments));
     Assert(paths.Data(app) == Path.Combine(paths.DataRoot, app.Id));
     var online = app with { Identity = Facts() with { Internet = true } };
     Assert(EngineCommands.App(settings, online, paths.Apk(app.Sha256), paths.DataRoot).Arguments.SequenceEqual(command.Arguments.Append("--internet")));
@@ -474,7 +474,8 @@ Test("bundle import: base and splits stored by SHA-256, catalog round-trip, run-
     }
     var command = EngineCommands.App(library.Settings, app, paths.Apk(app.Sha256), paths.DataRoot, app.Splits!.Select(paths.Apk).ToList());
     Assert(command.Arguments[2] == paths.Apk(app.Sha256) &&
-        command.Arguments.Skip(7).SequenceEqual(app.Splits!.SelectMany(x => new[] { "--split", paths.Apk(x) })), string.Join(" | ", command.Arguments));
+        command.Arguments.Skip(7).SequenceEqual(new[] { "--window", "auto" }.Concat(app.Splits!.SelectMany(x => new[] { "--split", paths.Apk(x) }))),
+        string.Join(" | ", command.Arguments));
     try { await library.LaunchAsync(app); } catch (IOException) { }
     Assert(seen is not null && seen.ArgumentList.Count(x => x == "--split") == 4 && seen.ArgumentList.Contains(paths.Apk(app.Splits![0])));
     seen = null;
@@ -684,6 +685,59 @@ Test("engine version for reports: installer version, bundle, or not configured",
         "{\"product\":\"AndroDos Engine\",\"version\":\"0.2.0.3\",\"files\":[{\"file\":\"framework/framework-1.jar\",\"sha256\":\"" + new string('d', 64) + "\"}]}");
     Assert(EngineBundle.VersionOf(root) == "0.2.0.3", EngineBundle.VersionOf(root));
     return Task.CompletedTask;
+});
+Test("window mode: automatic by default, stored by name, passed to the engine, kept by updates; a new mode or reset deletes the kept size", async () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "window modes"));
+    var fake = new FakeVerifier(Facts());
+    using var library = Library(paths, fake);
+    var settings = library.Settings;
+    var app = await library.ImportAsync(Fixture(temporary), EngineKind.AndroDos, "Windowed");
+    Assert(app.Window is null && app.WindowMode == AppWindowMode.Automatic && !File.ReadAllText(paths.CatalogFile).Contains("\"Window\""));
+    string[] Window(ManagedApp a)
+    {
+        var arguments = EngineCommands.App(settings, a, paths.Apk(a.Sha256), paths.DataRoot).Arguments;
+        var at = Array.IndexOf(arguments, "--window");
+        Assert(at == 7 && arguments.Count(x => x == "--window") == 1, string.Join(" | ", arguments));
+        return [arguments[at], arguments[at + 1]];
+    }
+    Assert(Window(app).SequenceEqual(["--window", "auto"]));
+    foreach (var (mode, name) in new[] { (AppWindowMode.Phone, "phone"), (AppWindowMode.Tablet, "tablet"), (AppWindowMode.Regular, "regular"),
+                                          (AppWindowMode.FullScreen, "fullscreen"), (AppWindowMode.Automatic, "auto") })
+    {
+        var set = await library.SetWindowModeAsync(app.Id, mode);
+        Assert(set.WindowMode == mode && library.Apps.Single().WindowMode == mode && Window(set).SequenceEqual(["--window", name]), name);
+        Assert(AppWindowModes.Parse(name) == mode && AppWindowModes.EngineName(mode) == name);
+    }
+    Assert(!File.ReadAllText(paths.CatalogFile).Contains("\"Window\""), "automatic was stored");
+    await library.SetWindowModeAsync(app.Id, AppWindowMode.Phone);
+    Assert(File.ReadAllText(paths.CatalogFile).Contains("\"Window\": \"Phone\""), "the mode is not stored by name");
+    using (var reopened = new LibraryService(paths)) Assert(reopened.Apps.Single().WindowMode == AppWindowMode.Phone, "the mode did not round-trip");
+    // The engine's kept size and position: reset deletes it; setting the same mode keeps it; another mode deletes it.
+    var placement = paths.WindowPlacement(app);
+    Assert(placement == Path.Combine(paths.DataRoot, app.Id, "window-placement.txt"), placement);
+    File.WriteAllText(placement, "androdos-window-placement 1 mode=phone x=10 y=20 width=500 height=640 dpi=96\n");
+    Assert(library.HasWindowPlacement(app));
+    await library.SetWindowModeAsync(app.Id, AppWindowMode.Phone);
+    Assert(File.Exists(placement), "choosing the same mode deleted the kept size");
+    Assert(library.ResetWindowPlacement(app) && !File.Exists(placement) && !library.HasWindowPlacement(app) && !library.ResetWindowPlacement(app));
+    File.WriteAllText(placement, "androdos-window-placement 1 mode=phone x=10 y=20 width=500 height=640 dpi=96\n");
+    await library.SetWindowModeAsync(app.Id, AppWindowMode.Tablet);
+    Assert(!File.Exists(placement), "a new mode kept the old mode's size");
+    // An update keeps the user's mode; an unknown name or app is refused.
+    fake.Verification = Facts(version: 2);
+    var updated = await library.ImportAsync(Fixture(temporary), EngineKind.AndroDos);
+    Assert(updated.Id == app.Id && updated.WindowMode == AppWindowMode.Tablet, "an update dropped the window mode");
+    async Task RejectArgument(Func<Task> run)
+    {
+        try { await run(); }
+        catch (ArgumentException) { return; }
+        throw new Exception("Expected the argument to be refused.");
+    }
+    await RejectArgument(() => { AppWindowModes.Parse("maximized"); return Task.CompletedTask; });
+    await RejectArgument(async () => { await library.SetWindowModeAsync(app.Id, (AppWindowMode)42); });
+    await Reject(async () => { await library.SetWindowModeAsync(Guid.NewGuid().ToString("N"), AppWindowMode.Phone); });
+    Assert(library.Apps.Single().WindowMode == AppWindowMode.Tablet, "a refused mode changed the app");
 });
 var failed = 0;
 try

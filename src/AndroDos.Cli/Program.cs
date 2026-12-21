@@ -24,10 +24,11 @@ try
         arguments.RemoveRange(dpiIndex, 2);
     }
     if (arguments.Count == 0) throw new ArgumentException(
-        "Commands: verify APK | bundle FILE | configure-engine FOLDER | import FILE [AndroDos] | list | launch ID | remove ID | mark ID works|partial|broken|clear | report ID FILE.zip [NOTE] | diagnostics FILE. Optional --root DIRECTORY, --dpi DENSITY.\n" +
+        "Commands: verify APK | bundle FILE | configure-engine FOLDER | import FILE [AndroDos] | list | launch ID | remove ID | mark ID works|partial|broken|clear | window ID auto|phone|tablet|regular|fullscreen|reset | report ID FILE.zip [NOTE] | diagnostics FILE. Optional --root DIRECTORY, --dpi DENSITY.\n" +
         "FILE is an .apk or an app bundle (.apks, .apkm, .xapk); bundle shows the base and the splits chosen for this PC (density --dpi, default the engine's on this PC: 160 x the primary monitor's DPI / 96; x86_64; he, en, fr) without importing.\n" +
         "configure-engine takes the AndroDos engine bundle folder: AndroDos.Engine.exe, runtime\\, framework.jar and framework.jar.sha256. " +
-        "launch runs: AndroDos.Engine.exe run-app RUNTIME APK FRAMEWORK SHA256 DATA_ROOT APP_ID [--internet] [--split SPLIT.apk ...].");
+        "window sets the app's window mode (auto: phone for portrait-locked or phone-only apps, else regular; phone 412x915 dp; tablet 1280x800 dp; regular; fullscreen); reset returns it to its mode's size.\n" +
+        "launch runs: AndroDos.Engine.exe run-app RUNTIME APK FRAMEWORK SHA256 DATA_ROOT APP_ID --window MODE [--internet] [--split SPLIT.apk ...].");
     using var library = new LibraryService(new AppPaths(root)) { BundleOptions = options };
     library.Status += text => Console.Error.WriteLine(text);
     string Arg(int index) => arguments.Count > index ? arguments[index] : throw new ArgumentException("Missing command argument.");
@@ -71,6 +72,17 @@ try
                 _ => throw new ArgumentException("mark takes works, partial, broken or clear.")
             };
             Print(await library.SetMarkAsync(Arg(1), mark));
+            break;
+        case "window":
+            // The app's window mode, or "reset": the next run opens at the mode's size, not the one the user gave the window.
+            var windowed = library.Apps.SingleOrDefault(x => x.Id == Arg(1)) ?? throw new ArgumentException("The application is not in the library.");
+            if (Arg(2).Equals("reset", StringComparison.OrdinalIgnoreCase))
+                Print(new { windowed.Id, Window = windowed.WindowMode.ToString(), PlacementReset = library.ResetWindowPlacement(windowed) });
+            else
+            {
+                var changed = await library.SetWindowModeAsync(windowed.Id, AppWindowModes.Parse(Arg(2)));
+                Print(new { changed.Id, Window = changed.WindowMode.ToString(), Engine = AppWindowModes.EngineName(changed.WindowMode) });
+            }
             break;
         case "report":
             // report <app-id> <target.zip> [note]: explicit problem report for one app, to send to the developers.

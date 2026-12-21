@@ -69,10 +69,16 @@ int art_java_test(const std::wstring& runtime, const std::wstring& apk, const st
 // split APK files to a base APK file (art/framework/SPLIT-APK.md).
 // `system_apps` is a folder of system apps and their configuration, pinned
 // by the SHA-256 of its manifest (art/framework/SYSTEM-APPS.md).
+// `window_mode` is the app's window mode (auto, phone, tablet, regular,
+// fullscreen; empty: the window as before modes, nothing saved), see
+// art/framework/WINDOW-HOST.md "Window modes".
 int run_app(const std::wstring& runtime, const std::wstring& apk, const std::wstring& framework,
             const std::string& framework_sha256, const std::wstring& data_root, const std::wstring& app_id,
             bool internet = false, const std::vector<std::wstring>& splits = {},
-            const std::wstring& system_apps = L"", const std::string& system_apps_sha256 = "");
+            const std::wstring& system_apps = L"", const std::string& system_apps_sha256 = "",
+            const std::wstring& window_mode = L"");
+// The window modes run-app takes (--window MODE).
+bool valid_window_mode(const std::wstring& mode);
 // gpu-diagnose RUNTIME: adapters, Direct3D 11 and ANGLE displays outside and
 // inside an AppContainer, as one JSON object (gpu_diagnose.cpp).
 int gpu_diagnose(const std::wstring& runtime);

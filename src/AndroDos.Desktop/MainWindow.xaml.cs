@@ -152,6 +152,8 @@ public partial class MainWindow : Window
         DetailsPage.StatusMessage += msg => StatusText.Text = msg;
         DetailsPage.MarkRequested += async (app, mark) => await SetMarkAsync(app, mark);
         DetailsPage.WorksReportRequested += OpenWorksReportDialog;
+        DetailsPage.WindowModeRequested += async (app, mode) => await SetWindowModeAsync(app, mode);
+        DetailsPage.WindowResetRequested += ResetWindowPlacement;
 
         // Settings page events
         SettingsPage.EngineFolderSelected += OnEngineFolderSelected;
@@ -239,7 +241,8 @@ public partial class MainWindow : Window
                     pinnedSet.Contains(latest.Id),
                     runningAppIds.Contains(latest.Id),
                     GetAppGraphicsOverride(latest.Id),
-                    CompatibilityOf(latest));
+                    CompatibilityOf(latest),
+                    library.HasWindowPlacement(latest));
             }
             else
             {
@@ -296,7 +299,8 @@ public partial class MainWindow : Window
             pinned,
             runningAppIds.Contains(app.Id),
             GetAppGraphicsOverride(app.Id),
-            CompatibilityOf(app));
+            CompatibilityOf(app),
+            library.HasWindowPlacement(app));
         ShowPage(DetailsPage);
     }
 
@@ -459,6 +463,48 @@ public partial class MainWindow : Window
                 : $"הסימון של \"{app.DisplayName}\" נוקה.";
         }, "לא ניתן לשמור את הסימון");
     }
+
+    // The window mode is saved without disabling the page, so keyboard focus stays on the choice.
+    private async Task SetWindowModeAsync(ManagedApp app, AppWindowMode mode)
+    {
+        if (busy) { RefreshAll(); return; }
+        try
+        {
+            await library.SetWindowModeAsync(app.Id, mode);
+            StatusText.Text = $"\"{app.DisplayName}\" תיפתח מעכשיו במצב ״{WindowModeLabel(mode)}״.";
+        }
+        catch (Exception error)
+        {
+            StatusText.Text = "הפעולה לא הושלמה";
+            AppMessageDialog.ShowError(this, "לא ניתן לשמור את גודל החלון", error.Message);
+        }
+        RefreshAll();
+    }
+
+    private void ResetWindowPlacement(ManagedApp app)
+    {
+        try
+        {
+            StatusText.Text = library.ResetWindowPlacement(app)
+                ? $"\"{app.DisplayName}\" תיפתח בפעם הבאה בגודל של המצב ״{WindowModeLabel(app.WindowMode)}״."
+                : "לא נשמר גודל חלון לאפליקציה הזו.";
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            StatusText.Text = "הפעולה לא הושלמה";
+            AppMessageDialog.ShowError(this, "לא ניתן לאפס את גודל החלון", error.Message);
+        }
+        RefreshAll();
+    }
+
+    private static string WindowModeLabel(AppWindowMode mode) => mode switch
+    {
+        AppWindowMode.Phone => "טלפון",
+        AppWindowMode.Tablet => "טאבלט",
+        AppWindowMode.Regular => "חלון רגיל",
+        AppWindowMode.FullScreen => "מסך מלא",
+        _ => "אוטומטי"
+    };
 
     private void OpenWorksReportDialog(ManagedApp app)
     {
@@ -757,6 +803,11 @@ public partial class MainWindow : Window
                 WorksDialogDarkRendered = false,
                 WorksDialogFields = 0,
                 WorksDialogPayload = "",
+                WindowModeChoicesRendered = false,
+                WindowModeChecked = "",
+                WindowResetEnabled = false,
+                WindowModeCardLightRendered = false,
+                WindowModeCardDarkRendered = false,
             };
 
             App.Theme.SetMode(AndroDos.Desktop.Models.ThemeMode.Light);
@@ -774,6 +825,19 @@ public partial class MainWindow : Window
                 Capture(smokeOutput + ".details.png");
                 var detailsRendered = DetailsPage.MarkChoicesRendered;
                 var detailsChecked = DetailsPage.CheckedMarkText;
+                // The window mode card (the smoke sets the mode with the CLI and leaves a kept size).
+                DetailsPage.BringWindowModeIntoView();
+                await Task.Delay(150);
+                Capture(smokeOutput + ".details-window.png");
+                var windowRendered = DetailsPage.WindowModeChoicesRendered;
+                var windowChecked = DetailsPage.CheckedWindowModeText;
+                var windowReset = DetailsPage.WindowResetEnabled;
+                var windowLight = CaptureElement(DetailsPage.WindowModeCardElement, smokeOutput + ".window-mode.light.png");
+                App.Theme.SetMode(AndroDos.Desktop.Models.ThemeMode.Dark);
+                await Task.Delay(200);
+                var windowDark = CaptureElement(DetailsPage.WindowModeCardElement, smokeOutput + ".window-mode.dark.png") && App.Theme.IsEffectiveDark;
+                App.Theme.SetMode(AndroDos.Desktop.Models.ThemeMode.Light);
+                await Task.Delay(150);
 
                 var dialog = new WorksReportDialog(marked, marked.Mark!.Value, EngineBundle.VersionOf(library.Settings.EngineBundle)) { Owner = this };
                 dialog.Show();
@@ -797,6 +861,11 @@ public partial class MainWindow : Window
                     WorksDialogDarkRendered = dialogDark,
                     WorksDialogFields = fields,
                     WorksDialogPayload = payload,
+                    WindowModeChoicesRendered = windowRendered,
+                    WindowModeChecked = windowChecked,
+                    WindowResetEnabled = windowReset,
+                    WindowModeCardLightRendered = windowLight,
+                    WindowModeCardDarkRendered = windowDark,
                 };
             }
 

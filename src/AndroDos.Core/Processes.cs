@@ -147,7 +147,13 @@ public static class EngineCommands
 
     /// <summary>
     /// The engine's product run, exactly as engine/src/main.cpp takes it:
-    /// <c>AndroDos.Engine.exe run-app RUNTIME APK FRAMEWORK SHA256 DATA_ROOT APP_ID [--internet]</c>.
+    /// <c>AndroDos.Engine.exe run-app RUNTIME APK FRAMEWORK SHA256 DATA_ROOT APP_ID --window MODE [--internet] [--split SPLIT.apk ...]</c>.
+    /// <c>--window</c> is the app's window mode (<see cref="AppWindowMode"/>, engine names
+    /// <c>auto|phone|tablet|regular|fullscreen</c>; art/framework/WINDOW-HOST.md "Window modes"): the engine
+    /// sizes the app's display and first window from it (dp converted with the monitor's DPI, kept in its work
+    /// area; automatic is phone for a portrait-locked or phone-only app, else regular), the app sees it as its
+    /// Configuration, and a size and position the user gives the window are kept in
+    /// DATA_ROOT\APP_ID\window-placement.txt for the next run in the same mode (<see cref="AppPaths.WindowPlacement"/>).
     /// The app runs in its own persistent AppContainer profile (AndroDos.App.APP_ID) over
     /// DATA_ROOT\APP_ID\first. Network access (--internet, the internetClient capability)
     /// is granted only when the manifest requests android.permission.INTERNET. An app installed from
@@ -161,7 +167,7 @@ public static class EngineCommands
         // The engine accepts [A-Za-z0-9._], at most 50 characters; the catalog ID is a 32-digit GUID.
         if (!Guid.TryParseExact(app.Id, "N", out _)) throw new InvalidDataException("Invalid application ID.");
         var arguments = new List<string> { "run-app", bundle.Runtime, Path.GetFullPath(apk), bundle.Framework,
-            bundle.FrameworkSha256, Path.GetFullPath(dataRoot), app.Id };
+            bundle.FrameworkSha256, Path.GetFullPath(dataRoot), app.Id, "--window", AppWindowModes.EngineName(app.WindowMode) };
         if (app.Identity.Internet) arguments.Add("--internet");
         if (splits is { Count: > AppBundles.MaxChosen - 1 }) throw new InvalidDataException("Too many split APKs.");
         foreach (var split in splits ?? []) { arguments.Add("--split"); arguments.Add(Path.GetFullPath(split)); }

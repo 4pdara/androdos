@@ -9,7 +9,11 @@ rendered, a modified copy is refused, a changed stored copy is blocked before
 the engine would start, and library removal keeps the stored APK. The user's
 mark ("עובד טוב") is set with the CLI and the manager must render it: the card
 in light and dark, the details page's mark choices and the "works" report
-dialog in light and dark (nothing is sent: the smoke run makes no requests). No engine
+dialog in light and dark (nothing is sent: the smoke run makes no requests). The app's
+window mode is set to phone with the CLI and a kept window size is left where the engine
+keeps it: the details page must render the window mode choices with phone checked and
+the reset control enabled (light and dark), and the CLI's reset must delete the kept
+size. No engine
 run happens here; the engine's run-app is qualified in the engine workflows.
 No accounts, no mock verifier.
 """
@@ -72,12 +76,16 @@ def require_marked_ui(name, metadata, app):
     assert payload["appPackage"] == identity["Package"] and payload["versionCode"] == str(identity["VersionCode"]), payload
     assert payload["signerSha256"] == identity["Signers"] and payload["mark"] == "works" and payload["windows"].startswith("Windows "), payload
     assert payload["engineVersion"] == "bundle", payload
+    # The window mode card: five choices, phone checked, reset enabled (a kept size exists).
+    assert card["WindowModeChoicesRendered"] and card["WindowModeChecked"] == "Phone" and card["WindowResetEnabled"], card
+    assert card["WindowModeCardLightRendered"] and card["WindowModeCardDarkRendered"], card
     text = card["WorksDialogPayload"]
     assert app["Id"] not in text and app["Sha256"] not in text and str(root) not in text, "an identifier is in the works report"
     # Whole windows are large PNGs; a card crop is small (about 240 x 170 pixels, 8-10 KB).
     for suffix, min_width, min_height, min_bytes in ((".card.light.png", 200, 120, 3_000), (".card.dark.png", 200, 120, 3_000),
                                                     (".details.png", 800, 600, 10_000), (".works-dialog.light.png", 480, 450, 10_000),
-                                                    (".works-dialog.dark.png", 480, 450, 10_000)):
+                                                    (".works-dialog.dark.png", 480, 450, 10_000), (".details-window.png", 800, 600, 10_000),
+                                                    (".window-mode.light.png", 400, 150, 3_000), (".window-mode.dark.png", 400, 150, 3_000)):
         shot = out / (name + ".png" + suffix)
         assert shot.exists(), shot
         data = shot.read_bytes()
@@ -147,8 +155,22 @@ try:
     marked = json.loads(command("mark", app["Id"], "works").stdout)
     assert marked["Mark"] == "Works" and marked["Id"] == app["Id"], marked
     command("mark", app["Id"], "excellent", success=False)
+    # The window mode: phone, stored by name; a kept window size where the engine keeps it
+    # (DATA_ROOT\ID\window-placement.txt, written by run-app after the user resized the window).
+    windowed = json.loads(command("window", app["Id"], "phone").stdout)
+    assert windowed == {"Id": app["Id"], "Window": "Phone", "Engine": "phone"}, windowed
+    assert json.loads(command("list").stdout)[0]["Window"] == "Phone"
+    command("window", app["Id"], "maximized", success=False)
+    placement = root / "data" / app["Id"] / "window-placement.txt"
+    placement.write_text("androdos-window-placement 1 mode=phone x=40 y=30 width=500 height=640 dpi=96\n", encoding="utf-8")
     summary["marked_ui"] = screenshot_ui("androdos-marked")
     summary["marked_ui_checked"] = require_marked_ui("androdos-marked", summary["marked_ui"], app)
+    reset = json.loads(command("window", app["Id"], "reset").stdout)
+    assert reset == {"Id": app["Id"], "Window": "Phone", "PlacementReset": True} and not placement.exists(), reset
+    assert json.loads(command("window", app["Id"], "reset").stdout)["PlacementReset"] is False
+    assert json.loads(command("window", app["Id"], "auto").stdout)["Engine"] == "auto"
+    assert "Window" not in json.loads(command("list").stdout)[0]
+    summary["window_mode_round_trip"] = True
     cleared = json.loads(command("mark", app["Id"], "clear").stdout)
     assert "Mark" not in cleared and "Mark" not in json.loads(command("list").stdout)[0], cleared
     summary["user_mark_round_trip"] = True

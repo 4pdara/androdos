@@ -30,11 +30,19 @@ int wmain(int argc, wchar_t** argv) {
             return androdos::art_java_test(argv[2], argv[3], androdos::narrow(argv[4]));
         if (argc >= 8 && std::wstring(argv[1]) == L"run-app") {
             // Options after the six operands: --internet, --split SPLIT.apk
-            // (repeatable) for split APKs of a base APK file, and
-            // --system-apps FOLDER SHA256 for system apps from a pinned folder.
+            // (repeatable) for split APKs of a base APK file,
+            // --system-apps FOLDER SHA256 for system apps from a pinned folder,
+            // and --window MODE, the app's window (art/framework/WINDOW-HOST.md
+            // "Window modes"): auto (phone for a portrait-locked or
+            // phone-only app, else regular), phone (412x915 dp, portrait),
+            // tablet (1280x800 dp, landscape), regular (1280x800 dp where
+            // Windows puts it, as without the option) or fullscreen. With a
+            // mode, a size and position the user gives the window is kept in
+            // DATA_ROOT/APP_ID/window-placement.txt for the next run in the
+            // same mode; without one nothing is kept.
             bool internet = false, valid = true;
             std::vector<std::wstring> splits;
-            std::wstring system_apps;
+            std::wstring system_apps, window_mode;
             std::string system_apps_sha256;
             for (int i = 8; i < argc && valid; ++i) {
                 const std::wstring option(argv[i]);
@@ -44,10 +52,13 @@ int wmain(int argc, wchar_t** argv) {
                     system_apps = argv[++i];
                     system_apps_sha256 = androdos::narrow(argv[++i]);
                     valid = !system_apps.empty();
+                } else if (option == L"--window" && window_mode.empty() && i + 1 < argc) {
+                    window_mode = argv[++i];
+                    valid = androdos::valid_window_mode(window_mode);
                 } else valid = false;
             }
             if (valid) return androdos::run_app(argv[2], argv[3], argv[4], androdos::narrow(argv[5]), argv[6], argv[7], internet, splits,
-                                                system_apps, system_apps_sha256);
+                                                system_apps, system_apps_sha256, window_mode);
         }
         if (argc == 3 && std::wstring(argv[1]) == L"gpu-diagnose") return androdos::gpu_diagnose(argv[2]);
         if (argc > 2 && std::wstring(argv[1]) == L"--internal-gpu-diagnose") return androdos::gpu_diagnose_child(argc, argv);
@@ -56,7 +67,7 @@ int wmain(int argc, wchar_t** argv) {
         if (argc > 2 && std::wstring(argv[1]) == L"--internal-native") return androdos::internal_child(argc, argv, true, true);
         if (argc > 2 && std::wstring(argv[1]) == L"--internal-guest") return androdos::internal_child(argc, argv, true);
         if (argc > 2 && std::wstring(argv[1]) == L"--internal-control") return androdos::internal_child(argc, argv, false);
-        std::cerr << "AndroDos.Engine doctor | inspect-elf FILE | self-test PROBE.so | native-activity ELF FRESH_OUTPUT\nNativeActivity supports a finite native-only subset. Use the separate signed-fixture APK launcher. art-java-test and art-activity-probe are trusted-fixture diagnostics.\nrun-app RUNTIME APK|FOLDER FRAMEWORK.jar FRAMEWORK_SHA256 DATA_ROOT APP_ID [--internet] [--split SPLIT.apk ...] [--system-apps FOLDER MANIFEST_SHA256] runs an APK in its own persistent AppContainer (product run, in qualification); a FOLDER holds base.apk and its split APKs, as a phone stores an app installed from Google Play, and --split adds a split APK to an APK file; --internet grants network access (internetClient); --system-apps installs the system apps of a folder pinned by its manifest's SHA256.\ngpu-diagnose RUNTIME prints the GPU path's view of this PC (adapters, Direct3D 11, ANGLE displays) outside and inside an AppContainer as JSON.\n";
+        std::cerr << "AndroDos.Engine doctor | inspect-elf FILE | self-test PROBE.so | native-activity ELF FRESH_OUTPUT\nNativeActivity supports a finite native-only subset. Use the separate signed-fixture APK launcher. art-java-test and art-activity-probe are trusted-fixture diagnostics.\nrun-app RUNTIME APK|FOLDER FRAMEWORK.jar FRAMEWORK_SHA256 DATA_ROOT APP_ID [--internet] [--split SPLIT.apk ...] [--system-apps FOLDER MANIFEST_SHA256] [--window auto|phone|tablet|regular|fullscreen] runs an APK in its own persistent AppContainer (product run, in qualification); a FOLDER holds base.apk and its split APKs, as a phone stores an app installed from Google Play, and --split adds a split APK to an APK file; --internet grants network access (internetClient); --system-apps installs the system apps of a folder pinned by its manifest's SHA256; --window opens the app as a phone (412x915 dp), a tablet (1280x800 dp), a regular window or full screen (auto: phone for portrait-locked or phone-only apps) and keeps the size the user gives it.\ngpu-diagnose RUNTIME prints the GPU path's view of this PC (adapters, Direct3D 11, ANGLE displays) outside and inside an AppContainer as JSON.\n";
         return 2;
     } catch (const std::exception& error) { std::cerr << error.what() << "\n"; return 1; }
 }

@@ -371,6 +371,101 @@
         </StackPanel>
       </Border>
 
+      <!-- Window mode (the engine's window option): how the app's window opens. Arrow keys move between the choices;
+           the explanation below is announced when the choice changes. -->
+      <Border x:Name="WindowModeCard" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+        <StackPanel>
+          <TextBlock x:Name="WindowModeGroupLabel" Text="גודל החלון" Style="{StaticResource TitleSectionTextStyle}" />
+          <TextBlock Text="איך נפתח החלון של האפליקציה. הגדלים מותאמים לקנה המידה של המסך ונשארים בתוך שטח העבודה שלו. השינוי חל בפתיחה הבאה של האפליקציה."
+                     Style="{StaticResource CaptionTextStyle}"
+                     TextWrapping="Wrap"
+                     Margin="0,4,0,12" />
+          <WrapPanel x:Name="WindowModeChoicesPanel"
+                     Orientation="Horizontal"
+                     AutomationProperties.Name="גודל החלון של האפליקציה"
+                     AutomationProperties.LabeledBy="{Binding ElementName=WindowModeGroupLabel}">
+            <RadioButton x:Name="WindowAutoRadio"
+                         GroupName="AppWindowModeChoice"
+                         Style="{StaticResource FilterChipRadioStyle}"
+                         Margin="0,0,7,8"
+                         Checked="WindowModeRadio_Checked"
+                         AutomationProperties.AutomationId="DetailsWindowAutomatic"
+                         AutomationProperties.Name="גודל החלון: אוטומטי"
+                         AutomationProperties.HelpText="אפליקציה לטלפון בלבד נפתחת בגודל טלפון, כל אפליקציה אחרת בחלון רגיל">
+              <TextBlock Text="אוטומטי" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+            </RadioButton>
+            <RadioButton x:Name="WindowPhoneRadio"
+                         GroupName="AppWindowModeChoice"
+                         Style="{StaticResource FilterChipRadioStyle}"
+                         Margin="0,0,7,8"
+                         Checked="WindowModeRadio_Checked"
+                         AutomationProperties.AutomationId="DetailsWindowPhone"
+                         AutomationProperties.Name="גודל החלון: טלפון"
+                         AutomationProperties.HelpText="חלון לאורך, 412 על 915 dp">
+              <TextBlock Text="טלפון" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+            </RadioButton>
+            <RadioButton x:Name="WindowTabletRadio"
+                         GroupName="AppWindowModeChoice"
+                         Style="{StaticResource FilterChipRadioStyle}"
+                         Margin="0,0,7,8"
+                         Checked="WindowModeRadio_Checked"
+                         AutomationProperties.AutomationId="DetailsWindowTablet"
+                         AutomationProperties.Name="גודל החלון: טאבלט"
+                         AutomationProperties.HelpText="חלון לרוחב, 1280 על 800 dp">
+              <TextBlock Text="טאבלט" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+            </RadioButton>
+            <RadioButton x:Name="WindowRegularRadio"
+                         GroupName="AppWindowModeChoice"
+                         Style="{StaticResource FilterChipRadioStyle}"
+                         Margin="0,0,7,8"
+                         Checked="WindowModeRadio_Checked"
+                         AutomationProperties.AutomationId="DetailsWindowRegular"
+                         AutomationProperties.Name="גודל החלון: חלון רגיל"
+                         AutomationProperties.HelpText="1280 על 800 dp, במקום ש־Windows בוחרת">
+              <TextBlock Text="חלון רגיל" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+            </RadioButton>
+            <RadioButton x:Name="WindowFullScreenRadio"
+                         GroupName="AppWindowModeChoice"
+                         Style="{StaticResource FilterChipRadioStyle}"
+                         Margin="0,0,7,8"
+                         Checked="WindowModeRadio_Checked"
+                         AutomationProperties.AutomationId="DetailsWindowFullScreen"
+                         AutomationProperties.Name="גודל החלון: מסך מלא"
+                         AutomationProperties.HelpText="כל המסך בלי מסגרת, סוגרים עם Alt+F4">
+              <TextBlock Text="מסך מלא" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+            </RadioButton>
+          </WrapPanel>
+          <TextBlock x:Name="WindowModeExplanationText"
+                     Style="{StaticResource CaptionTextStyle}"
+                     TextWrapping="Wrap"
+                     Margin="0,0,0,0"
+                     AutomationProperties.LiveSetting="Polite" />
+
+          <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,14,0,12" />
+
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="WindowPlacementText"
+                       Style="{StaticResource CaptionTextStyle}"
+                       TextWrapping="Wrap"
+                       VerticalAlignment="Center"
+                       Margin="0,0,12,0" />
+            <Button x:Name="ResetWindowButton"
+                    Grid.Column="1"
+                    Content="חזרה לגודל של המצב"
+                    Style="{StaticResource SecondarySmallButtonStyle}"
+                    VerticalAlignment="Center"
+                    Click="ResetWindow_Click"
+                    ToolTip="מוחק את הגודל והמיקום ששמרנו, והפתיחה הבאה תהיה בגודל של המצב שנבחר."
+                    AutomationProperties.AutomationId="DetailsWindowReset"
+                    AutomationProperties.Name="החזר את החלון לגודל של המצב שנבחר" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
       <!-- Sandbox, Storage & Signature Technical Details -->
       <Border Style="{StaticResource CardBorderStyle}">
         <StackPanel>

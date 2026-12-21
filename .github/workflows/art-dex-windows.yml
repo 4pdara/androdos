@@ -117,6 +117,8 @@ jobs:
         run: python3 scripts/split-apk-fixture.py --output artifacts/windows-resource-apk/split
       - name: Build and officially sign the system apps fixture (M4 groundwork - a privileged system app in a pinned /system folder, and a client app)
         run: python3 scripts/system-apps-fixture.py --output artifacts/windows-resource-apk/system-apps
+      - name: Build and officially sign the window fixture (window modes - a portrait-locked app and an unlocked one)
+        run: python3 scripts/window-fixture.py --output artifacts/windows-resource-apk/window
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -140,6 +142,9 @@ jobs:
             artifacts/windows-resource-apk/system-apps/client.apk
             artifacts/windows-resource-apk/system-apps/set
             artifacts/windows-resource-apk/system-apps/negative-changed
+            artifacts/windows-resource-apk/window/report.json
+            artifacts/windows-resource-apk/window/*.log
+            artifacts/windows-resource-apk/window/*.apk
           if-no-files-found: error
   replay:
     if: github.event_name == 'workflow_dispatch' && inputs.replay_build != ''
@@ -942,6 +947,15 @@ jobs:
       - name: Check window identity, display density and languages of a run-app app
         if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.system_font_probe
         run: python scripts/fidelity-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-fidelity-results
+      # Window modes (WINDOW-HOST.md "Window modes"): the window fixture run
+      # with --window phone, tablet, auto (a portrait-locked and an unlocked
+      # app) and fullscreen; the client area against the mode's dp at the
+      # monitor's DPI, the Configuration the app sees, and a size and position
+      # given from outside restored on the next run. It raises the display's
+      # resolution for the session (restored). Runs even if an earlier gate failed.
+      - name: Check the window modes of a run-app app (phone, tablet, automatic, full screen, restored size)
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.system_font_probe
+        run: python scripts/window-mode-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-window-mode-results
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: success() && github.event_name == 'workflow_dispatch' && inputs.app_probe && matrix.os == 'windows-2022'
         with:
@@ -964,6 +978,7 @@ jobs:
             artifacts/windows-split-apk-results
             artifacts/windows-system-apps-results
             artifacts/windows-fidelity-results
+            artifacts/windows-window-mode-results
             artifacts/windows-webview-bridge/report.json
             artifacts/windows-webview-bridge/*.log
             artifacts/windows-webview-bridge/AndroDosWebView2.dll
