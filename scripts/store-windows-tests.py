@@ -1,0 +1,107 @@
+"""The store as a user meets it (docs/STORE.md), in the installed manager,
+against the real F-Droid: before the user's click nothing is on the disk; the
+click brings the signed catalog and the cards' icons; the search finds an
+app; its button, and the confirmation, install it into the library. The
+window is pictured (store-*.png) with the real names and icons.
+"""
+import argparse, importlib.util, json, os, platform, shutil, subprocess, tempfile, time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location('update_windows_tests', ROOT / 'scripts/update-windows-tests.py')
+base = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(base)
+require, wait = base.require, base.wait
+PACKAGE = 'app.olauncher'
+PICTURE = r'''
+param([int]$Process, [string]$Path)
+Add-Type -AssemblyName System.Drawing
+Add-Type 'using System; using System.Runtime.InteropServices; public struct R { public int L, T, Rt, B; } public static class W {
+ [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
+ [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags); }'
+$h = (Get-Process -Id $Process).MainWindowHandle
+$r = New-Object R; [void][W]::GetWindowRect($h, [ref]$r)
+$b = New-Object System.Drawing.Bitmap ($r.Rt - $r.L), ($r.B - $r.T)
+$g = [System.Drawing.Graphics]::FromImage($b); $dc = $g.GetHdc(); [void][W]::PrintWindow($h, $dc, 2); $g.ReleaseHdc($dc)
+$b.Save($Path)
+'''
+# UI Automation: set a text box's value (the search box).
+SET = base.UIA.replace("if ($Action -eq 'text')", "if ($Action -like 'set:*') { $found.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($Action.Substring(4)); 'set'; exit 0 }\n      if ($Action -eq 'text')")
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--setup', required=True)
+    p.add_argument('--output', required=True)
+    a = p.parse_args()
+    require(platform.system() == 'Windows', 'Windows required')
+    out = Path(a.output).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix='AndroDos store '))
+    (work / 'ui.ps1').write_text(SET, encoding='utf-8-sig')
+    (work / 'picture.ps1').write_text(PICTURE, encoding='utf-8-sig')
+    root, app = work / 'library שלום', Path(os.environ['LOCALAPPDATA']) / 'Programs/AndroDos'
+    result, manager = {'passed': False, 'windows': platform.platform()}, None
+
+    def ps(script, *arguments):
+        return subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(work / script), *map(str, arguments)],
+                              capture_output=True, text=True, encoding='utf-8')
+
+    def ui(action, control, seconds=60):
+        r = ps('ui.ps1', '-Process', manager.pid, '-Action', action, '-Id', control, '-Seconds', seconds)
+        return r.stdout.strip() if r.returncode == 0 else None
+
+    def picture(name):
+        ps('picture.ps1', '-Process', manager.pid, '-Path', out / name)
+        require((out / name).stat().st_size > 20000, 'no picture ' + name)
+
+    try:
+        code = subprocess.run([str(Path(a.setup).resolve()), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'], timeout=900).returncode
+        require(code == 0, 'Setup failed: %r' % code)
+        root.mkdir()
+        (root / 'desktop-ui.json').write_text(json.dumps({'FirstRunCompleted': True, 'AutoUpdatesEnabled': False, 'CompatibilityListEnabled': True}), encoding='utf-8')
+        manager = subprocess.Popen([str(app / 'AndroDos.exe'), '--root', str(root)])
+        require(wait((root / 'compat/compat.json').is_file, 120), 'the compatibility list did not arrive')
+        require(ui('press', 'StoreNav') and ui('text', 'StartStoreButton'), 'the store page did not open')
+        time.sleep(3)
+        require(not (root / 'store').exists(), 'the store fetched something before the user agreed')
+        picture('store-welcome.png')
+        require(ui('press', 'StartStoreButton'), 'the start button')
+        require(wait((root / 'store/catalog.json').is_file, 300, 2), 'no catalog')
+        title = ui('text', 'ResultsTitle')
+        icons = root / 'store/icons'
+        require(wait(lambda: icons.is_dir() and len(list(icons.iterdir())) >= 20, 180, 2), 'icons did not arrive')
+        time.sleep(5)
+        picture('store-real.png')
+        result.update(title=title, icons=len(list(icons.iterdir())))
+        require(ui('set:olauncher', 'StoreSearchBox'), 'the search box')
+        time.sleep(3)
+        picture('store-search.png')
+        require(ui('press', 'Store-' + PACKAGE), 'the app was not found')
+        require(ui('text', 'TitleText'), 'no confirmation')
+        require(ui('press', 'PrimaryActionButton'), 'the confirmation')
+        apps = root / 'apps.json'
+        require(wait(lambda: apps.is_file() and PACKAGE in apps.read_text(encoding='utf-8'), 180, 1), 'the app was not installed')
+        time.sleep(2)
+        picture('store-installed.png')
+        installed = json.loads(apps.read_text(encoding='utf-8'))
+        require(len(installed) == 1 and (root / 'apks' / (installed[0]['Sha256'] + '.apk')).is_file(), 'library %r' % installed)
+        result.update(installed={'package': PACKAGE, 'version': installed[0]['Identity']['VersionName'], 'sha256': installed[0]['Sha256']}, passed=True)
+    except Exception as error:
+        result['error'] = '%s: %s' % (type(error).__name__, error)
+        if manager and manager.poll() is None:
+            ps('picture.ps1', '-Process', manager.pid, '-Path', out / 'failed.png')
+        raise
+    finally:
+        if manager and manager.poll() is None:
+            manager.kill()
+            manager.wait()
+        (out / 'report.json').write_text(json.dumps(result, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+        if (app / 'unins000.exe').is_file():
+            subprocess.run([str(app / 'unins000.exe'), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'], timeout=600)
+        shutil.rmtree(work, ignore_errors=True)
+    print(json.dumps(result, ensure_ascii=False))
+
+
+if __name__ == '__main__':
+    main()
