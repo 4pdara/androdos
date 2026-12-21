@@ -1,5 +1,45 @@
 # AndroDos — handoff to Codex
 
+## 21 December 2026: window identity, display density, system languages, fullwidth forms
+
+- **Branch** ccr-c55602af-jrd5ji-fidelity (not merged), round 10 from main
+  merged in at 0fbfad5. From the owner's BookLibrary on a Hebrew Windows 11
+  above 100% (art/framework/WINDOW-HOST.md, "Window identity, density and
+  languages"; SYSTEM-FONTS-WINDOWS.md).
+- **Identity**: the window title is the task description label, else the
+  activity's (else the application's) label; the engine draws the launcher
+  icon itself (loadUnbadgedIcon, adaptive icons with the system mask) as
+  ICON_BIG/ICON_SMALL at the window's DPI; AppUserModelID
+  `AndroDos.App.<app id>` per window, so each app has its own taskbar
+  button. Relaunch properties (pinning) not set: the manager has no "start
+  one app" command yet.
+- **Density**: the app process is per-monitor DPI aware (v2); densityDpi =
+  160 x primary monitor DPI / 96, sizes in physical pixels; WM_DPICHANGED
+  gives ConfigurationChangeItem, then a relaunch (window kept) or
+  ActivityConfigurationChangeItem per activity. Manager and CLI choose
+  bundle density splits with the same formula (`DisplayDensity`).
+- **Languages**: the locale list is GetUserPreferredUILanguages mapped to
+  Android (he-IL, pseudo-locales, sort suffixes); a Hebrew Windows lays out
+  right to left. Tests state the list with `ANDRODOS_UI_LANGUAGES`; the
+  gate's windows and app-matrix jobs state he-IL;en-US (what the fixtures
+  expect, as the engine had it fixed before).
+- **Fullwidth forms**: a pinned Noto Sans CJK subset (U+FF00-FFEF, made in
+  CI with a pinned fontTools wheel, checked by SHA-256, OFL notice beside
+  it) is a fallback in fonts.xml; U+FF0B draws as a plus.
+- **Evidence** (docs/validation/windows-fidelity-2026-12-21.json): gate
+  50809071173 at 0fbfad5, every job green (windows, installer,
+  app-regression) on windows-2022 and windows-2025; the product runs read the window's Hebrew title, the
+  fixture's adaptive icon pixels and AppUserModelID from outside; the new
+  fidelity step read the runners' en-US list inside the AppContainer, a
+  stated Arabic-first list (RTL), and changed the display scale 96 -> 120
+  DPI while the app ran (density 200, relaunched activity's drawable 60x60,
+  back to 160). Earlier: 50800308159 (before the merge) all green;
+  desktop 50789239799 green.
+- **Open**: the owner's own check with BookLibrary; pinning; two monitors
+  with different DPI. If Windows also lists English as a display language,
+  an app with only English translations resolves to English, as on a phone
+  with the same list.
+
 ## 22 December 2026: app bundles (.apks, .apkm, .xapk) and case-distinct APK entries
 
 - **Bundles** (branch ccr-c55602af-jrd5ji-bundles, not merged; docs/BUNDLES.md):

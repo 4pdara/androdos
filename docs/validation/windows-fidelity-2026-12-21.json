@@ -1,0 +1,370 @@
+{
+  "run": 50809071173,
+  "commit": "0fbfad5",
+  "date": "2026-12-21",
+  "step": "Window identity (activity label title, launcher icon, per-app AppUserModelID), per-monitor DPI density with WM_DPICHANGED configuration change, Windows display languages as the system locale list, Noto Sans CJK fallback for Halfwidth and Fullwidth Forms; the combined engine with round 10 (origin/main 87acb29) merged",
+  "branch": "ccr-c55602af-jrd5ji-fidelity",
+  "gate": "art-dex-windows.yml with framework, resource, graphics, hwui, canvas, image, system_font, font and app probes; app_matrix off",
+  "earlier_runs": {
+    "50789235741": "272ef12: the system font check drew U+FF0B as a plus on both hosts, then the test script stopped (re used in main() before a local import); cancelled",
+    "50800308159": "721457c (before the round 10 merge): every windows-job step green on both hosts (framework and product runs with the identity, density and language checks, WebView, MediaPlayer, split APK, system apps, real apps, the new fidelity step with a real 96->120 DPI change), installer green on both, app-regression green on both"
+  },
+  "desktop_run": {
+    "run": 50789239799,
+    "commit": "272ef12",
+    "result": "green on windows-2022 and windows-2025; Core tests: the manager density equals the engine formula for 96-384 DPI; primary monitor 96 DPI, density 160"
+  },
+  "hosts": {
+    "windows-2022": {
+      "image": "Windows-2022Server-10.0.20348-SP0",
+      "image_version": "20261213.394.1",
+      "windows_ui_languages": [
+        "en-US"
+      ],
+      "primary_dpi": 96,
+      "fidelity_gate_passed": true,
+      "split_fixture_runs": [
+        {
+          "run": "windows-languages",
+          "languages_stated": null,
+          "identity": {
+            "title": "AndroDos split fixture",
+            "app_user_model_id": "AndroDos.App.com.androdos.splitfixture",
+            "monitor_dpi": 96,
+            "icon_big": [
+              32,
+              32
+            ],
+            "icon_small": [
+              16,
+              16
+            ]
+          },
+          "engine_display": {
+            "windows_dpi": "96",
+            "density": "160",
+            "size": "1280x800"
+          },
+          "engine_locales": {
+            "source": "windows",
+            "windows": "en-US",
+            "android": "en-US",
+            "layout": "ltr"
+          },
+          "expected_locales": {
+            "source": "windows",
+            "windows": "en-US",
+            "android": "en-US",
+            "layout": "ltr"
+          }
+        },
+        {
+          "run": "stated-languages",
+          "languages_stated": "ar-SA;qps-ploc;de-DE_phoneb;ar-SA",
+          "identity": {
+            "title": "AndroDos split fixture",
+            "app_user_model_id": "AndroDos.App.com.androdos.splitfixture",
+            "monitor_dpi": 96,
+            "icon_big": [
+              32,
+              32
+            ],
+            "icon_small": [
+              16,
+              16
+            ]
+          },
+          "engine_display": {
+            "windows_dpi": "96",
+            "density": "160",
+            "size": "1280x800"
+          },
+          "engine_locales": {
+            "source": "controller",
+            "windows": "ar-SA;qps-ploc;de-DE_phoneb;ar-SA",
+            "android": "ar-SA,en-XA,de-DE",
+            "layout": "rtl"
+          },
+          "expected_locales": {
+            "source": "controller",
+            "windows": "ar-SA;qps-ploc;de-DE_phoneb;ar-SA",
+            "android": "ar-SA,en-XA,de-DE",
+            "layout": "rtl"
+          }
+        },
+        {
+          "run": "dpi-change",
+          "languages_stated": null,
+          "identity": {
+            "title": "AndroDos split fixture",
+            "app_user_model_id": "AndroDos.App.com.androdos.splitfixture",
+            "monitor_dpi": 96,
+            "icon_big": [
+              32,
+              32
+            ],
+            "icon_small": [
+              16,
+              16
+            ]
+          },
+          "engine_display": {
+            "windows_dpi": "96",
+            "density": "160",
+            "size": "1280x800"
+          },
+          "engine_locales": {
+            "source": "windows",
+            "windows": "en-US",
+            "android": "en-US",
+            "layout": "ltr"
+          },
+          "expected_locales": {
+            "source": "windows",
+            "windows": "en-US",
+            "android": "en-US",
+            "layout": "ltr"
+          },
+          "dpi_change": {
+            "possible": true,
+            "steps": {
+              "min": 0,
+              "current": 0,
+              "max": 1
+            },
+            "start_dpi": 96,
+            "new_dpi": 120,
+            "lines": [
+              "ANDRODOS_WINDOW_DPI window=00000000002400cc from=96 to=120",
+              "ANDRODOS_DISPLAY_CHANGED windows_dpi=120 density=200 screen_dp=1280x800 changes=0x1000",
+              "ANDRODOS_DISPLAY_CHANGED windows_dpi=96 density=160 screen_dp=1280x800 changes=0x1000"
+            ],
+            "drawable_size": "60x60",
+            "end_dpi": 96
+          }
+        }
+      ],
+      "resource_fixture_product_run": {
+        "title": "חלון הבדיקה של AndroDos",
+        "app_user_model_id": "AndroDos.App.com.androdos.resourcefixture",
+        "monitor_dpi": 96,
+        "density": 160,
+        "icons": [
+          [
+            32,
+            32
+          ],
+          [
+            16,
+            16
+          ]
+        ],
+        "locales": {
+          "source": "controller",
+          "windows": "he-IL;en-US",
+          "android": "he-IL,en-US",
+          "layout": "rtl"
+        },
+        "app": {
+          "java.config.densityDpi": "160",
+          "java.config.layoutDirection": "rtl",
+          "java.config.locales": "he-IL,en-US",
+          "java.config.screenDp": "1280x800",
+          "java.locale.default": "he-IL",
+          "java.locales.default": "he-IL,en-US",
+          "java.metrics.densityDpi": "160",
+          "java.window.layoutDirection": "ltr",
+          "java.window.title": "חלון הבדיקה של AndroDos"
+        }
+      },
+      "fullwidth_plus_sign": {
+        "ink": 256,
+        "bounds": [
+          34,
+          34
+        ]
+      }
+    },
+    "windows-2025": {
+      "image": "Windows-2025Server-10.0.26100-SP0",
+      "image_version": "20261213.340.1",
+      "windows_ui_languages": [
+        "en-US"
+      ],
+      "primary_dpi": 96,
+      "fidelity_gate_passed": true,
+      "split_fixture_runs": [
+        {
+          "run": "windows-languages",
+          "languages_stated": null,
+          "identity": {
+            "title": "AndroDos split fixture",
+            "app_user_model_id": "AndroDos.App.com.androdos.splitfixture",
+            "monitor_dpi": 96,
+            "icon_big": [
+              32,
+              32
+            ],
+            "icon_small": [
+              16,
+              16
+            ]
+          },
+          "engine_display": {
+            "windows_dpi": "96",
+            "density": "160",
+            "size": "1280x800"
+          },
+          "engine_locales": {
+            "source": "windows",
+            "windows": "en-US",
+            "android": "en-US",
+            "layout": "ltr"
+          },
+          "expected_locales": {
+            "source": "windows",
+            "windows": "en-US",
+            "android": "en-US",
+            "layout": "ltr"
+          }
+        },
+        {
+          "run": "stated-languages",
+          "languages_stated": "ar-SA;qps-ploc;de-DE_phoneb;ar-SA",
+          "identity": {
+            "title": "AndroDos split fixture",
+            "app_user_model_id": "AndroDos.App.com.androdos.splitfixture",
+            "monitor_dpi": 96,
+            "icon_big": [
+              32,
+              32
+            ],
+            "icon_small": [
+              16,
+              16
+            ]
+          },
+          "engine_display": {
+            "windows_dpi": "96",
+            "density": "160",
+            "size": "1280x800"
+          },
+          "engine_locales": {
+            "source": "controller",
+            "windows": "ar-SA;qps-ploc;de-DE_phoneb;ar-SA",
+            "android": "ar-SA,en-XA,de-DE",
+            "layout": "rtl"
+          },
+          "expected_locales": {
+            "source": "controller",
+            "windows": "ar-SA;qps-ploc;de-DE_phoneb;ar-SA",
+            "android": "ar-SA,en-XA,de-DE",
+            "layout": "rtl"
+          }
+        },
+        {
+          "run": "dpi-change",
+          "languages_stated": null,
+          "identity": {
+            "title": "AndroDos split fixture",
+            "app_user_model_id": "AndroDos.App.com.androdos.splitfixture",
+            "monitor_dpi": 96,
+            "icon_big": [
+              32,
+              32
+            ],
+            "icon_small": [
+              16,
+              16
+            ]
+          },
+          "engine_display": {
+            "windows_dpi": "96",
+            "density": "160",
+            "size": "1280x800"
+          },
+          "engine_locales": {
+            "source": "windows",
+            "windows": "en-US",
+            "android": "en-US",
+            "layout": "ltr"
+          },
+          "expected_locales": {
+            "source": "windows",
+            "windows": "en-US",
+            "android": "en-US",
+            "layout": "ltr"
+          },
+          "dpi_change": {
+            "possible": true,
+            "steps": {
+              "min": 0,
+              "current": 0,
+              "max": 1
+            },
+            "start_dpi": 96,
+            "new_dpi": 120,
+            "lines": [
+              "ANDRODOS_WINDOW_DPI window=000000000025020e from=96 to=120",
+              "ANDRODOS_DISPLAY_CHANGED windows_dpi=120 density=200 screen_dp=1280x800 changes=0x1000",
+              "ANDRODOS_DISPLAY_CHANGED windows_dpi=96 density=160 screen_dp=1280x800 changes=0x1000"
+            ],
+            "drawable_size": "60x60",
+            "end_dpi": 96
+          }
+        }
+      ],
+      "resource_fixture_product_run": {
+        "title": "חלון הבדיקה של AndroDos",
+        "app_user_model_id": "AndroDos.App.com.androdos.resourcefixture",
+        "monitor_dpi": 96,
+        "density": 160,
+        "icons": [
+          [
+            32,
+            32
+          ],
+          [
+            16,
+            16
+          ]
+        ],
+        "locales": {
+          "source": "controller",
+          "windows": "he-IL;en-US",
+          "android": "he-IL,en-US",
+          "layout": "rtl"
+        },
+        "app": {
+          "java.config.densityDpi": "160",
+          "java.config.layoutDirection": "rtl",
+          "java.config.locales": "he-IL,en-US",
+          "java.config.screenDp": "1280x800",
+          "java.locale.default": "he-IL",
+          "java.locales.default": "he-IL,en-US",
+          "java.metrics.densityDpi": "160",
+          "java.window.layoutDirection": "ltr",
+          "java.window.title": "חלון הבדיקה של AndroDos"
+        }
+      },
+      "fullwidth_plus_sign": {
+        "ink": 256,
+        "bounds": [
+          34,
+          34
+        ]
+      }
+    }
+  },
+  "font": {
+    "source": "google/fonts ea38d571 ofl/notosanssc/NotoSansSC[wght].ttf sha256 a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da",
+    "subset": "U+FF00-FFEF, 224 characters, 133932 bytes, sha256 4fb7de73f7bdb068c9ff36625ceaa1c01d0fc195f2e318ae41ccdee90815007f (fontTools 4.69.1 wheel sha256 20e9dfac...)",
+    "licence": "SIL OFL 1.1, OFL.txt shipped beside it"
+  },
+  "not_proven": [
+    "relaunch command and icon for pinning (not implemented: needs a manager entry point to start one app)",
+    "the owner's BookLibrary on his Hebrew Windows 11 above 100% scale (CI runners are en-US at 96 DPI; Hebrew is stated by ANDRODOS_UI_LANGUAGES, the scale change is one step to 125%)",
+    "moving a window between two monitors with different DPI (one monitor on the runners)"
+  ],
+  "result": "success: every job green; windows, installer and app-regression jobs on windows-2022 and windows-2025"
+}
