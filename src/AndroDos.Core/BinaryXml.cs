@@ -14,8 +14,11 @@ public static class BinaryXml
 {
     /// <param name="Permissions">Requested permission names. An entry limited by android:maxSdkVersion below
     /// the platform level given to ReadManifest is not requested on that platform and is left out.</param>
+    /// <param name="Split">The manifest's split attribute: empty for a base APK, the split name for a split APK
+    /// (config.x86_64, config.xhdpi, config.he, a feature module's name, feature.config.x86_64).</param>
+    /// <param name="ConfigForSplit">The configForSplit attribute: the feature split a configuration split belongs to.</param>
     public sealed record ManifestFacts(string Package, long VersionCode, string VersionName, int MinSdk, int TargetSdk,
-        IReadOnlyList<string> Permissions);
+        IReadOnlyList<string> Permissions, string Split = "", string ConfigForSplit = "");
 
     private const int VersionCodeId = 0x0101021b, VersionNameId = 0x0101021c, VersionCodeMajorId = 0x01010576;
     private const int MinSdkId = 0x0101020c, TargetSdkId = 0x01010270, NameId = 0x01010003, MaxSdkId = 0x01010271;
@@ -27,7 +30,7 @@ public static class BinaryXml
             throw new InvalidDataException("AndroidManifest.xml is not a compiled Android XML document.");
         string[] strings = [];
         int[] resourceIds = [];
-        string? package = null, versionName = null;
+        string? package = null, versionName = null, split = null, configForSplit = null;
         long versionCode = -1, versionMajor = 0;
         int minSdk = 1, targetSdk = 0, depth = 0;
         bool manifestSeen = false, sdkSeen = false;
@@ -75,6 +78,8 @@ public static class BinaryXml
                         if (isManifest)
                         {
                             if (id == 0 && Text(strings, nameIndex) == "package") package = AsString();
+                            else if (id == 0 && Text(strings, nameIndex) == "split") split = AsString();
+                            else if (id == 0 && Text(strings, nameIndex) == "configForSplit") configForSplit = AsString();
                             else if (id == VersionCodeId) versionCode = (uint)(AsInt() ?? throw new InvalidDataException("Invalid versionCode."));
                             else if (id == VersionCodeMajorId) versionMajor = (uint)(AsInt() ?? 0);
                             else if (id == VersionNameId) versionName = valueType == 0x03 ? AsString() : "";
@@ -98,7 +103,8 @@ public static class BinaryXml
         if (!manifestSeen || string.IsNullOrEmpty(package)) throw new InvalidDataException("The manifest has no package name.");
         if (versionCode < 0) versionCode = 0;
         if (targetSdk == 0) targetSdk = minSdk;
-        return new(package, (versionMajor << 32) | versionCode, versionName ?? "", minSdk, targetSdk, permissions);
+        return new(package, (versionMajor << 32) | versionCode, versionName ?? "", minSdk, targetSdk, permissions,
+            split ?? "", configForSplit ?? "");
     }
 
     private static string[] StringPool(byte[] data, int offset, int header, int size)

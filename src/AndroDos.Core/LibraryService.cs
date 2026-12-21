@@ -23,42 +23,84 @@ public sealed class LibraryService(AppPaths paths,
     public void SaveSettings(Settings settings) => JsonFiles.Save(paths.SettingsFile, settings);
     public event Action<string>? Status;
 
+    /// <summary>What a bundle import chooses for this PC (the desktop app sets the screen density).</summary>
+    public BundleOptions BundleOptions { get; set; } = new();
+
+    /// <summary>
+    /// Adds an app to the library from a single .apk or from a bundle (.apks, .apkm, .xapk; see
+    /// <see cref="AppBundles"/>). Every APK kept is verified, stored by its SHA-256 and recorded in
+    /// the catalog; an update keeps <see cref="VerificationFacts.CheckUpdate"/>'s rules.
+    /// </summary>
     public async Task<ManagedApp> ImportAsync(string source, EngineKind engine, string? displayName = null,
         CancellationToken token = default)
     {
         await gate.WaitAsync(token);
         string? snapshot = null;
+        BundleIntake? bundle = null;
         try
         {
             await using var stateLock = await StateLock.AcquireAsync(paths, token);
             EngineCommands.EnsureConfigured(Settings, engine);
             Status?.Invoke("בודק את קובץ האפליקציה…");
-            snapshot = await ApkFiles.SnapshotAsync(source, paths, token);
-            var digest = await ApkFiles.HashAsync(snapshot, token);
-            Status?.Invoke("מאמת חתימה וזהות…");
             ApkIdentity identity;
-            try { identity = await verify(snapshot, token); }
-            catch (Exception e) when (e is InvalidDataException or IOException or System.Security.Cryptography.CryptographicException)
+            string digest;
+            if (AppBundles.IsBundle(source))
             {
-                Log("verification", new CommandResult(1, "", e.Message));
-                throw new InvalidDataException("APK signature verification failed. " + e.Message, e);
+                Status?.Invoke("פותח את החבילה, בוחר את החלקים למחשב הזה ומאמת את החתימות…");
+                try { bundle = await AppBundles.OpenAsync(source, paths.Staging, BundleOptions, verify, token); }
+                catch (InvalidDataException e)
+                {
+                    Log("verification", new CommandResult(1, "", InstallRefusals.Of(e) + ": " + e.Message));
+                    throw;
+                }
+                snapshot = bundle.Base.File;
+                identity = bundle.Base.Identity;
+                digest = await ApkFiles.HashAsync(snapshot, token);
+                Log("verification", new CommandResult(0, System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    Bundle = bundle.Kind, Base = identity, Splits = bundle.Splits.Select(x => new { x.Split, x.Role }),
+                    bundle.TotalApks, bundle.Skipped
+                }), ""));
             }
-            Log("verification", new CommandResult(0, System.Text.Json.JsonSerializer.Serialize(identity), ""));
+            else
+            {
+                snapshot = await ApkFiles.SnapshotAsync(source, paths, token);
+                digest = await ApkFiles.HashAsync(snapshot, token);
+                Status?.Invoke("מאמת חתימה וזהות…");
+                try { identity = await verify(snapshot, token); }
+                catch (Exception e) when (e is InvalidDataException or IOException or System.Security.Cryptography.CryptographicException)
+                {
+                    Log("verification", new CommandResult(1, "", e.Message));
+                    throw InstallRefusals.Create(InstallRefusal.Unverified, "APK signature verification failed. " + e.Message, e);
+                }
+                Log("verification", new CommandResult(0, System.Text.Json.JsonSerializer.Serialize(identity), ""));
+            }
             var catalog = Apps.ToList();
             var existing = catalog.FirstOrDefault(x => x.Identity.Package == identity.Package && x.Engine == engine);
             if (existing is not null) VerificationFacts.CheckUpdate(existing.Identity, identity);
-            var cached = paths.Apk(digest);
-            if (!File.Exists(cached)) File.Move(snapshot, cached);
-            else if (await ApkFiles.HashAsync(cached, token) != digest)
-                throw new InvalidDataException("Cached APK was modified. Remove the damaged cached file before retrying.");
-            var app = new ManagedApp(existing?.Id ?? Guid.NewGuid().ToString("N"), identity, engine, digest,
-                string.IsNullOrWhiteSpace(displayName) ? Path.GetFileNameWithoutExtension(source) : displayName.Trim(), DateTimeOffset.UtcNow);
+            await StoreAsync(snapshot, digest, token);
+            string[]? splits = null, splitNames = null;
+            if (bundle is not null)
+            {
+                splits = new string[bundle.Splits.Count];
+                for (var i = 0; i < splits.Length; i++)
+                {
+                    splits[i] = await ApkFiles.HashAsync(bundle.Splits[i].File, token);
+                    await StoreAsync(bundle.Splits[i].File, splits[i], token);
+                }
+                splitNames = bundle.Splits.Select(x => x.Split).ToArray();
+            }
+            var name = !string.IsNullOrWhiteSpace(displayName) ? displayName.Trim()
+                : bundle?.DisplayName ?? Path.GetFileNameWithoutExtension(source);
+            var app = new ManagedApp(existing?.Id ?? Guid.NewGuid().ToString("N"), identity, engine, digest, name,
+                DateTimeOffset.UtcNow, splits, splitNames);
             Directory.CreateDirectory(paths.Data(app));
-            // The engine has no install step: run-app stages the verified APK for each run.
+            // The engine has no install step: run-app stages the verified APK (and splits) for each run.
             // This record is what a problem report shows about the import.
             Log("install-" + app.Id, new CommandResult(0, System.Text.Json.JsonSerializer.Serialize(new
             {
                 Engine = engine.ToString(), identity.Package, identity.VersionCode, ApkSha256 = digest,
+                Bundle = bundle?.Kind, SplitNames = splitNames, SplitSha256 = splits, BundleApks = bundle?.TotalApks,
                 NetworkAccess = identity.Internet ? "granted: the manifest requests " + EngineCommands.InternetPermission : "not granted"
             }), ""));
             if (existing is not null) catalog.Remove(existing);
@@ -70,8 +112,18 @@ public sealed class LibraryService(AppPaths paths,
         finally
         {
             if (snapshot is not null && File.Exists(snapshot)) File.Delete(snapshot);
+            bundle?.Dispose();
             gate.Release();
         }
+    }
+
+    /// <summary>Moves a verified file into the store under its SHA-256 (an identical stored file is kept).</summary>
+    private async Task StoreAsync(string file, string digest, CancellationToken token)
+    {
+        var cached = paths.Apk(digest);
+        if (!File.Exists(cached)) File.Move(file, cached);
+        else if (await ApkFiles.HashAsync(cached, token) != digest)
+            throw new InvalidDataException("Cached APK was modified. Remove the damaged cached file before retrying.");
     }
 
     /// <summary>
@@ -83,9 +135,11 @@ public sealed class LibraryService(AppPaths paths,
     public async Task<AppLaunch> LaunchAsync(ManagedApp app, CancellationToken token = default)
     {
         var apk = paths.Apk(app.Sha256);
-        var command = EngineCommands.App(Settings, app, apk, paths.DataRoot);
-        if (!File.Exists(apk) || await ApkFiles.HashAsync(apk, token) != app.Sha256)
-            throw new InvalidDataException("The stored APK is missing or has changed. Reimport it before running.");
+        var splits = (app.Splits ?? []).Select(paths.Apk).ToList();
+        var command = EngineCommands.App(Settings, app, apk, paths.DataRoot, splits);
+        foreach (var (file, digest) in new[] { (apk, app.Sha256) }.Concat(splits.Zip(app.Splits ?? [])))
+            if (!File.Exists(file) || await ApkFiles.HashAsync(file, token) != digest)
+                throw new InvalidDataException("The stored APK is missing or has changed. Reimport it before running.");
         Directory.CreateDirectory(paths.Data(app));
         var name = DateTimeOffset.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + "-launch-" + app.Id;
         var process = start(CommandRunner.StartInfo(command)) ?? throw new IOException("Could not start the AndroDos engine.");

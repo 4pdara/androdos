@@ -13,11 +13,21 @@ try
         root = arguments[rootIndex + 1];
         arguments.RemoveRange(rootIndex, 2);
     }
+    var options = new BundleOptions();
+    var dpiIndex = arguments.IndexOf("--dpi");
+    if (dpiIndex >= 0)
+    {
+        if (dpiIndex + 1 >= arguments.Count || !int.TryParse(arguments[dpiIndex + 1], out var dpi) || dpi is < 120 or > 640)
+            throw new ArgumentException("--dpi requires an Android density from 120 to 640 (160 = mdpi, 320 = xhdpi).");
+        options = options with { Dpi = dpi };
+        arguments.RemoveRange(dpiIndex, 2);
+    }
     if (arguments.Count == 0) throw new ArgumentException(
-        "Commands: verify APK | configure-engine FOLDER | import APK [AndroDos] | list | launch ID | remove ID | report ID FILE.zip [NOTE] | diagnostics FILE. Optional --root DIRECTORY.\n" +
+        "Commands: verify APK | bundle FILE | configure-engine FOLDER | import FILE [AndroDos] | list | launch ID | remove ID | report ID FILE.zip [NOTE] | diagnostics FILE. Optional --root DIRECTORY, --dpi DENSITY.\n" +
+        "FILE is an .apk or an app bundle (.apks, .apkm, .xapk); bundle shows the base and the splits chosen for this PC (screen density --dpi, default 320 = xhdpi; x86_64; he, en, fr) without importing.\n" +
         "configure-engine takes the AndroDos engine bundle folder: AndroDos.Engine.exe, runtime\\, framework.jar and framework.jar.sha256. " +
-        "launch runs: AndroDos.Engine.exe run-app RUNTIME APK FRAMEWORK SHA256 DATA_ROOT APP_ID [--internet].");
-    using var library = new LibraryService(new AppPaths(root));
+        "launch runs: AndroDos.Engine.exe run-app RUNTIME APK FRAMEWORK SHA256 DATA_ROOT APP_ID [--internet] [--split SPLIT.apk ...].");
+    using var library = new LibraryService(new AppPaths(root)) { BundleOptions = options };
     library.Status += text => Console.Error.WriteLine(text);
     string Arg(int index) => arguments.Count > index ? arguments[index] : throw new ArgumentException("Missing command argument.");
     void Print(object value) => Console.WriteLine(JsonSerializer.Serialize(value, JsonFiles.Options));
@@ -26,6 +36,12 @@ try
         case "verify":
             // AndroDos's own APK Signature Scheme v2/v3 verification and manifest identity.
             Print(await ApkVerifier.VerifyAsync(Arg(1)));
+            break;
+        case "bundle":
+            // The bundle intake (AppBundles) without importing: what would be installed, or why it is refused.
+            using (var intake = await AppBundles.OpenAsync(Arg(1), library.Paths.Staging, options, ApkVerifier.VerifyAsync))
+                Print(new { intake.Kind, intake.DisplayName, Base = intake.Base.Identity, intake.TotalApks, intake.ChosenApks,
+                    Splits = intake.Splits.Select(x => new { x.Split, x.Role, x.Entry }), intake.Skipped });
             break;
         case "configure-engine":
             // The AndroDos engine bundle (see EngineBundle); checked before it is saved.

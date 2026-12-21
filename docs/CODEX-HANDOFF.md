@@ -1,5 +1,39 @@
 # AndroDos — handoff to Codex
 
+## 22 December 2026: app bundles (.apks, .apkm, .xapk) and case-distinct APK entries
+
+- **Bundles** (branch ccr-c55602af-jrd5ji-bundles, not merged; docs/BUNDLES.md):
+  the manager accepts `.apks` (SAI, bundletool), `.apkm` (APKMirror) and
+  `.xapk` (APKPure) in the file picker, drag and drop and `AndroDos.Cli import`.
+  Core (`AppBundles.cs`) opens the ZIP with limits, finds the base by its
+  manifest, chooses x86_64 (else x86), the nearest density (desktop: the
+  screen's; CLI: xhdpi or `--dpi`), he/en/fr and every feature split, verifies
+  each chosen APK with ApkVerifier against the base's package, signer and
+  versionCode, stores the parts by SHA-256 (`Splits`/`SplitNames` in the
+  catalog, old catalogs load) and passes `--split` for each to run-app.
+  Refused with a Hebrew reason: not a ZIP or encrypted (newer APKMirror
+  files: use the APKMirror Installer or a plain APK), no base, mixed signers,
+  ARM-only code, OBB expansion files. The install screen shows the bundle's
+  name, package, version and how many APKs were chosen.
+- **Case-distinct entries**: the owner's real APKMirror YouTube APK was
+  refused with "Ambiguous or unsafe APK entry name": the preflight compared
+  names case-insensitively, and large R8-optimized APKs have resource names
+  that differ only by case. Duplicates are now compared exactly (exact
+  duplicates, absolute paths, ':' and dot segments stay refused). Refusals
+  carry a class (structure, signature, ABI, size) and the install screen
+  titles each by its class instead of always showing the signature message.
+  The engine's native-library extraction to a Windows folder was not shown
+  to be at risk from case collisions, so no check was added there.
+- Evidence: desktop run 50782155553 at 9068868, all jobs green on
+  windows-2022 and windows-2025; the Single Setup job zips the gate's split
+  fixture (pinned by SHA-256 from 50685401668's androdos-owner-test-bundle)
+  into an `.apks`, imports it with the installed manager and runs it through
+  the installed engine (apks 5, AppContainer, host_read -5,
+  ANDRODOS_PACKAGE_INSTALLED with config.iw, config.mdpi, config.x86_64,
+  feature). The owner should retry the YouTube APK with a build from this
+  branch; it holds x86_64 code, so it gets past the preflight, but whether it
+  runs is not known.
+
 ## 21 December 2026: app and Setup icon (0.2.0-beta.3)
 
 - 0.2.0-beta.2 shipped with Windows' default icons: neither AndroDos.exe nor
