@@ -23,6 +23,7 @@ $h = (Get-Process -Id $Process).MainWindowHandle
 $r = New-Object R; [void][W]::GetWindowRect($h, [ref]$r)
 $b = New-Object System.Drawing.Bitmap ($r.Rt - $r.L), ($r.B - $r.T)
 $g = [System.Drawing.Graphics]::FromImage($b); $dc = $g.GetHdc(); [void][W]::PrintWindow($h, $dc, 2); $g.ReleaseHdc($dc)
+$b.RotateFlip('RotateNoneFlipX') # a right-to-left window prints mirrored
 $b.Save($Path)
 '''
 # UI Automation: set a text box's value (the search box).
