@@ -46,7 +46,7 @@ def screenshot_ui(name):
     proc = subprocess.run([str(Path(args.desktop).resolve()), "--root", str(root), "--smoke-output", str(path)], timeout=60)
     assert proc.returncode == 0 and path.stat().st_size > 10_000
     metadata = json.loads(Path(str(path) + ".json").read_text())
-    assert metadata["WindowRendered"] and metadata["SettingsRendered"] and metadata["LightThemeRendered"]
+    assert metadata["WindowRendered"] and metadata["SettingsRendered"] and metadata["LightThemeRendered"] and metadata.get("DarkThemeRendered") is True
     return metadata
 
 

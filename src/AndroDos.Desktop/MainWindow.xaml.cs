@@ -629,6 +629,12 @@ public partial class MainWindow : Window
             await Task.Delay(150);
             Capture(smokeOutput + ".settings.png");
 
+            App.Theme.SetMode(AndroDos.Desktop.Models.ThemeMode.Dark);
+            ShowAppsPage();
+            await Task.Delay(150);
+            Capture(smokeOutput + ".dark.png");
+            var darkApplied = App.Theme.IsEffectiveDark;
+
             App.Theme.SetMode(AndroDos.Desktop.Models.ThemeMode.Light);
             ShowAppsPage();
             await Task.Delay(150);
@@ -639,7 +645,8 @@ public partial class MainWindow : Window
                 WindowRendered = true,
                 LibraryCount = AppsPage.DisplayedAppCount,
                 SettingsRendered = true,
-                LightThemeRendered = true
+                LightThemeRendered = !App.Theme.IsEffectiveDark,
+                DarkThemeRendered = darkApplied
             });
             Application.Current.Shutdown(0);
         }
