@@ -1113,7 +1113,10 @@ struct WindowEntry{HWND window;std::shared_ptr<LayerState> layer;AndroDosInputTa
     AndroDosGpuWindow* gpu=nullptr;  // its EGL window surface (GPU presentation), if any
     // The DPI the window's content is laid out for (the display density the
     // app was given) and the window's icons (destroyed with the window).
-    UINT dpi=USER_DEFAULT_SCREEN_DPI;HICON big_icon=nullptr,small_icon=nullptr;};
+    UINT dpi=USER_DEFAULT_SCREEN_DPI;HICON big_icon=nullptr,small_icon=nullptr;
+    // The user (or another program) moved or resized the window: its
+    // placement is reported for the next run (report_placement).
+    bool user_placed=false;};
 // Typed text goes to the host input method (HostInputMethodManager.typed),
 // called from this thread attached to the VM for the call only.
 jclass ime_class=nullptr;jmethodID ime_typed=nullptr;
@@ -1364,6 +1367,33 @@ bool apply_identity(HWND window,const IdentityRequest& request) {
     std::fflush(stderr);
     return !request.title.empty() || big || small;
 }
+// Window modes (run-app --window, art/framework/WINDOW-HOST.md "Window
+// modes"): where the app's top-level windows open and how they look, set
+// once by HostDisplayManager.start (display_window_plan) before any window.
+// placed: at x,y (outer position, physical pixels), else where Windows puts
+// a new window; fullscreen: a borderless window over the whole monitor.
+struct WindowPlan{bool placed=false,fullscreen=false;int x=0,y=0;};
+std::mutex plan_lock;WindowPlan window_plan;
+WindowPlan current_plan(){std::lock_guard<std::mutex> hold(plan_lock);return window_plan;}
+// The window thread's own moves and sizes (creation, a DPI change) are not
+// the user's; anything else that moves or sizes a window is.
+int own_positioning=0;
+struct OwnPositioning{OwnPositioning(){++own_positioning;}~OwnPositioning(){--own_positioning;}
+    OwnPositioning(const OwnPositioning&)=delete;OwnPositioning& operator=(const OwnPositioning&)=delete;};
+// Window thread: a top-level window the user moved or resized reports its
+// placement (outer position, client size, DPI) when the move ends and when
+// it closes; the engine keeps the last one for the app's next run in the
+// same mode. Later windows of this run open there too. A minimized or
+// maximized window, or a full-screen one, reports nothing.
+void report_placement(HWND window,const char* reason) {
+    auto* entry=entry_of(window);if(!entry || !entry->user_placed)return;
+    if(IsIconic(window) || IsZoomed(window) || current_plan().fullscreen)return;
+    RECT outer{},client{};if(!GetWindowRect(window,&outer) || !GetClientRect(window,&client))return;
+    const int width=client.right-client.left,height=client.bottom-client.top;if(width<=0 || height<=0)return;
+    {std::lock_guard<std::mutex> hold(plan_lock);window_plan.placed=true;window_plan.x=outer.left;window_plan.y=outer.top;}
+    std::fprintf(stderr,"ANDRODOS_WINDOW_PLACEMENT x=%ld y=%ld width=%d height=%d dpi=%u reason=%s\n",static_cast<long>(outer.left),
+        static_cast<long>(outer.top),width,height,window_dpi(window),reason);std::fflush(stderr);
+}
 // The window is now on a monitor with another DPI (WM_DPICHANGED, or a new
 // window placed on such a monitor): the window manager gives the app the new
 // display density first (a configuration change, HostWindowSession.desktopDpiChanged),
@@ -1389,6 +1419,7 @@ void dpi_changed(HWND window,UINT dpi,const RECT* suggested) {
             MulDiv(client.bottom-client.top,static_cast<int>(dpi),static_cast<int>(previous)),dpi);
         target=RECT{outer.left,outer.top,outer.left+(size.right-size.left),outer.top+(size.bottom-size.top)};
     }
+    OwnPositioning own;
     SetWindowPos(window,nullptr,target.left,target.top,target.right-target.left,target.bottom-target.top,SWP_NOZORDER|SWP_NOACTIVATE);
 }
 // The mouse without the left button is a mouse pointer: hover enter, move
@@ -1803,6 +1834,7 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
         // shows the layer once the window has drawn), hidden otherwise.
         auto layer=layer_of(window);bool visible=false;
         if(layer){std::lock_guard<std::mutex> hold(compositor);visible=!(layer->state_flags&kHidden) && layer->buffer;}
+        OwnPositioning own;  // showing is not a move
         if(visible && !IsWindowVisible(window))ShowWindow(window,SW_SHOWNOACTIVATE);
         if(!visible && IsWindowVisible(window))ShowWindow(window,SW_HIDE);
         InvalidateRect(window,nullptr,FALSE);return 0;}
@@ -1873,10 +1905,19 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
     case WM_CLOSE:request_close();return 0;  // the window goes when the activity is destroyed
     case WM_MOUSELEAVE:hover_exit(window);return 0;
     case WM_SIZE:if(wparam!=SIZE_MINIMIZED)client_resized(window,LOWORD(lparam),HIWORD(lparam));return 0;
+    // A move or size the window thread did not make itself (the user's, or
+    // another program's SetWindowPos) is the user's placement.
+    case WM_WINDOWPOSCHANGED:{
+        const auto* position=reinterpret_cast<const WINDOWPOS*>(lparam);
+        if(!own_positioning && position && (position->flags&(SWP_NOMOVE|SWP_NOSIZE))!=(SWP_NOMOVE|SWP_NOSIZE))
+            if(auto* entry=entry_of(window))entry->user_placed=true;
+        break;}  // DefWindowProc sends WM_SIZE and WM_MOVE
+    case WM_EXITSIZEMOVE:report_placement(window,"moved");return 0;
     case WM_MOUSEWHEEL:wheel(window,wparam,lparam,false);return 0;
     case WM_MOUSEHWHEEL:wheel(window,wparam,lparam,true);return 0;
     case kDestroyMessage:DestroyWindow(window);return 0;
     case WM_DESTROY:
+        report_placement(window,"closed");
         // The presenter releases the window's EGL surface while the HWND exists.
         if(auto* entry=entry_of(window);entry && entry->gpu) {
             {std::lock_guard<std::mutex> hold(painted_lock);for(auto& p:painted)if(p.window==window)p.gpu=nullptr;}
@@ -1952,10 +1993,14 @@ DWORD WINAPI window_thread_main(void*) {
             auto* request=reinterpret_cast<CreateRequest*>(message.lParam);
             if(registered) {
                 RECT bounds{0,0,request->layer->width,request->layer->height};
-                const DWORD style=WS_OVERLAPPEDWINDOW;  // resizable: sizes reach the app as IWindow.resized
+                // Resizable: sizes reach the app as IWindow.resized; full
+                // screen: borderless over the monitor (Alt+F4 closes it).
+                const WindowPlan plan=current_plan();
+                const DWORD style=plan.fullscreen?WS_POPUP:WS_OVERLAPPEDWINDOW;
                 const UINT laid_out=display_dpi.load();
                 if(api.adjust_for_dpi)api.adjust_for_dpi(&bounds,style,FALSE,0,laid_out);else AdjustWindowRectEx(&bounds,style,FALSE,0);
-                HWND window=CreateWindowExW(0,kWindowClass,request->title.c_str(),style,CW_USEDEFAULT,CW_USEDEFAULT,
+                OwnPositioning own;
+                HWND window=CreateWindowExW(0,kWindowClass,request->title.c_str(),style,plan.placed?plan.x:CW_USEDEFAULT,plan.placed?plan.y:CW_USEDEFAULT,
                     bounds.right-bounds.left,bounds.bottom-bounds.top,nullptr,nullptr,type.hInstance,nullptr);
                 if(window) {
                     windows_on_thread().push_back(WindowEntry{window,request->layer,request->input});request->input=nullptr;
@@ -2350,6 +2395,94 @@ jint display_monitor_dpi(JNIEnv*,jclass) {
     const UINT dpi=monitor_dpi(MonitorFromPoint(origin,MONITOR_DEFAULTTOPRIMARY));
     display_dpi.store(dpi);return static_cast<jint>(dpi);
 }
+// The placement the app's window had when the user last moved or resized it
+// in this mode (run-app passes it as ANDRODOS_WINDOW=MODE,X,Y,WIDTH,HEIGHT,DPI:
+// outer position and client size in physical pixels at DPI), if well-formed.
+struct SavedPlacement{bool valid=false;long x=0,y=0,width=0,height=0;UINT dpi=0;};
+SavedPlacement saved_placement() {
+    SavedPlacement saved;wchar_t buffer[128]{};
+    const DWORD length=GetEnvironmentVariableW(L"ANDRODOS_WINDOW",buffer,128);
+    if(length==0 || length>=128)return saved;
+    const wchar_t* at=std::wcschr(buffer,L',');if(!at)return saved;
+    long values[5]{};
+    for(int i=0;i<5;++i) {
+        if(*at!=L',')return saved;
+        ++at;wchar_t* end=nullptr;values[i]=std::wcstol(at,&end,10);
+        if(end==at)return saved;
+        at=end;
+    }
+    if(*at)return saved;
+    if(values[0]<-100000 || values[0]>100000 || values[1]<-100000 || values[1]>100000 || values[2]<1 || values[2]>16384 ||
+       values[3]<1 || values[3]>16384 || values[4]<USER_DEFAULT_SCREEN_DPI/2 || values[4]>USER_DEFAULT_SCREEN_DPI*8)return saved;
+    saved.valid=true;saved.x=values[0];saved.y=values[1];saved.width=values[2];saved.height=values[3];saved.dpi=static_cast<UINT>(values[4]);
+    return saved;
+}
+// HostDisplayManager.nativeWindowMode: the window mode run-app was given
+// (ANDRODOS_WINDOW up to its first ','), or null without one. The Java side
+// accepts only the engine's mode names.
+jstring display_window_mode(JNIEnv* env,jclass) {
+    wchar_t buffer[128]{};
+    const DWORD length=GetEnvironmentVariableW(L"ANDRODOS_WINDOW",buffer,128);
+    if(length==0 || length>=128)return nullptr;
+    std::wstring mode(buffer,length);
+    mode=mode.substr(0,mode.find(L','));
+    if(mode.empty() || mode.size()>16)return nullptr;
+    for(wchar_t c:mode)if(c<L'a' || c>L'z')return nullptr;
+    return env->NewString(reinterpret_cast<const jchar*>(mode.c_str()),static_cast<jsize>(mode.size()));
+}
+// HostDisplayManager.nativeWindowPlan: the monitor the app's first window
+// opens on, its DPI and the window's client size for a window mode (kind 0
+// regular, 1 phone or tablet, 2 full screen; the mode's size in dp at 160
+// dpi). Sizes are dp x DPI / 96, the display density's formula. A placement
+// the user gave the window on an earlier run in this mode wins, on the
+// monitor it was on (if that monitor is still there; its size follows that
+// monitor's DPI now). Phone, tablet and restored windows are kept inside the
+// monitor's work area (centred when new); a regular new window opens where
+// Windows puts it at its full size, as before modes. Returns {DPI, width,
+// height, restored, clamped} and remembers where windows open.
+jintArray display_window_plan(JNIEnv* env,jclass,jint kind,jint width_dp,jint height_dp) {
+    if(kind<0 || kind>2 || width_dp<1 || width_dp>8192 || height_dp<1 || height_dp>8192) {
+        throw_new(env,"java/lang/IllegalArgumentException","Window plan");return nullptr;
+    }
+    PerMonitorScope aware;
+    const SavedPlacement saved=kind==2?SavedPlacement{}:saved_placement();
+    HMONITOR monitor=nullptr;
+    if(saved.valid){RECT rect{saved.x,saved.y,saved.x+saved.width,saved.y+saved.height};monitor=MonitorFromRect(&rect,MONITOR_DEFAULTTONULL);}
+    const bool restored=monitor!=nullptr;
+    if(!monitor){const POINT origin{0,0};monitor=MonitorFromPoint(origin,MONITOR_DEFAULTTOPRIMARY);}
+    const UINT dpi=monitor_dpi(monitor);
+    display_dpi.store(dpi);
+    MONITORINFO info{};info.cbSize=sizeof(info);
+    const bool known=GetMonitorInfoW(monitor,&info)!=FALSE;
+    WindowPlan plan;int width=0,height=0;bool clamped=false;
+    if(kind==2 && known) {
+        plan.placed=plan.fullscreen=true;plan.x=info.rcMonitor.left;plan.y=info.rcMonitor.top;
+        width=info.rcMonitor.right-info.rcMonitor.left;height=info.rcMonitor.bottom-info.rcMonitor.top;
+    } else {
+        width=restored?MulDiv(saved.width,static_cast<int>(dpi),static_cast<int>(saved.dpi)):(width_dp*static_cast<int>(dpi)+48)/96;
+        height=restored?MulDiv(saved.height,static_cast<int>(dpi),static_cast<int>(saved.dpi)):(height_dp*static_cast<int>(dpi)+48)/96;
+        if((kind==1 || restored) && known) {
+            RECT frame{0,0,0,0};const auto& api=desktop_api();
+            if(api.adjust_for_dpi)api.adjust_for_dpi(&frame,WS_OVERLAPPEDWINDOW,FALSE,0,dpi);else AdjustWindowRectEx(&frame,WS_OVERLAPPEDWINDOW,FALSE,0);
+            const int frame_width=frame.right-frame.left,frame_height=frame.bottom-frame.top;
+            const RECT& work=info.rcWork;
+            const int most_width=std::max(1,static_cast<int>(work.right-work.left)-frame_width);
+            const int most_height=std::max(1,static_cast<int>(work.bottom-work.top)-frame_height);
+            clamped=width>most_width || height>most_height;
+            width=std::max(1,std::min(width,most_width));height=std::max(1,std::min(height,most_height));
+            const int outer_width=width+frame_width,outer_height=height+frame_height;
+            const long x=restored?saved.x:work.left+(work.right-work.left-outer_width)/2;
+            const long y=restored?saved.y:work.top+(work.bottom-work.top-outer_height)/2;
+            plan.placed=true;
+            plan.x=static_cast<int>(std::max<long>(work.left,std::min<long>(x,work.right-outer_width)));
+            plan.y=static_cast<int>(std::max<long>(work.top,std::min<long>(y,work.bottom-outer_height)));
+        }
+    }
+    {std::lock_guard<std::mutex> hold(plan_lock);window_plan=plan;}
+    const jint values[5]={static_cast<jint>(dpi),width,height,restored?1:0,clamped?1:0};
+    auto result=env->NewIntArray(5);if(!result)return nullptr;
+    env->SetIntArrayRegion(result,0,5,values);return result;
+}
 // HostLocaleManager.nativeWindowsLanguages: {source, language names...}:
 // the Windows user's display languages in order of preference
 // (GetUserPreferredUILanguages: "he-IL", "en-US"), source "windows"; the
@@ -2389,7 +2522,9 @@ jobjectArray locale_windows_languages(JNIEnv* env,jclass) {
     return result;
 }
 JNINativeMethod display_methods[]={
-    MAKE_JNI_NATIVE_METHOD("nativeMonitorDpi","()I",display_monitor_dpi)
+    MAKE_JNI_NATIVE_METHOD("nativeMonitorDpi","()I",display_monitor_dpi),
+    MAKE_JNI_NATIVE_METHOD("nativeWindowMode","()Ljava/lang/String;",display_window_mode),
+    MAKE_JNI_NATIVE_METHOD("nativeWindowPlan","(III)[I",display_window_plan)
 };
 JNINativeMethod locale_methods[]={
     MAKE_JNI_NATIVE_METHOD("nativeWindowsLanguages","()[Ljava/lang/String;",locale_windows_languages)

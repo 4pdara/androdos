@@ -18,24 +18,142 @@ import android.view.DisplayInfo;
  * logical size on a monitor with another scale. A window moved to such a
  * monitor changes the density and the display's pixel size
  * (HostWindowSession.desktopDpiChanged).
+ *
+ * <p>Window modes (run-app {@code --window}, art/framework/WINDOW-HOST.md
+ * "Window modes"): the display is the device the app runs on, so a mode
+ * sizes the display and the app's first window opens at that size; the app
+ * gets it the Android way (DisplayInfo, Configuration orientation,
+ * screenWidthDp/screenHeightDp, smallestScreenWidthDp, screenLayout).
+ * Phone: 412x915 dp, tablet: 1280x800 dp, both kept inside the monitor's
+ * work area; regular: 1280x800 dp as before; full screen: the monitor.
+ * Automatic is phone for an app whose launcher activity is locked to
+ * portrait or that declares no large-screen support (supports-screens, as
+ * the original PackageParser resolved it), else regular. A size the user
+ * gave the window on an earlier run (saved by the engine per app and mode)
+ * replaces the mode's size.
  */
 final class HostDisplayManager extends IDisplayManager.Default {
     static final String DESCRIPTOR = "android.hardware.display.IDisplayManager";
     /** The display's size at 100% (96 DPI). */
     static final int BASE_WIDTH = 1280;
     static final int BASE_HEIGHT = 800;
+    /** The phone mode's display (a common phone: 412x915 dp, portrait). */
+    static final int PHONE_WIDTH = 412;
+    static final int PHONE_HEIGHT = 915;
+    /** The tablet mode's display (1280x800 dp, landscape). */
+    static final int TABLET_WIDTH = 1280;
+    static final int TABLET_HEIGHT = 800;
     private static final Object LOCK = new Object();
     // The Windows DPI of the display's monitor.
     private static int dpi = 96;
+    // The display's logical size (dp at 160 dpi, i.e. pixels at 96 DPI).
+    private static int baseWidth = BASE_WIDTH;
+    private static int baseHeight = BASE_HEIGHT;
+    // An exact pixel size at one DPI (full screen, a restored or clamped
+    // window), used while the display keeps that DPI; 0: from the dp size.
+    private static int pixelWidth;
+    private static int pixelHeight;
+    private static int pixelDpi;
 
     /** The primary monitor's effective DPI (framework_surface.cpp). */
     private static native int nativeMonitorDpi();
 
-    /** At prepare: the display takes the DPI of the monitor the app's windows open on. */
-    static void start() {
-        int value = nativeMonitorDpi();
-        synchronized (LOCK) {
-            dpi = value > 0 ? value : 96;
+    /**
+     * The first window's monitor and size for a window mode
+     * (framework_surface.cpp): kind 0 regular, 1 phone or tablet (kept in
+     * the work area), 2 full screen; the size in dp. Returns {DPI, width,
+     * height (pixels), restored (the size the user gave the window on an
+     * earlier run), clamped (made smaller to fit the work area)}.
+     */
+    private static native int[] nativeWindowPlan(int kind, int widthDp, int heightDp);
+
+    /**
+     * The window mode run-app gave the app process (its Windows environment's
+     * ANDRODOS_WINDOW, read natively: the app's own environment is the
+     * guest's), or null.
+     */
+    private static native String nativeWindowMode();
+
+    /** The window mode run-app was given, or null: the window as before modes. */
+    static String requestedMode() {
+        String mode = nativeWindowMode();
+        if (mode == null) {
+            return null;
+        }
+        switch (mode) {
+            case "auto": case "phone": case "tablet": case "regular": case "fullscreen":
+                return mode;
+            default:
+                return null;  // the engine forwards only these
+        }
+    }
+
+    /**
+     * Why an app is phone-only, or null: its launcher activity is locked to
+     * portrait, or it declares no large-screen support (supports-screens
+     * largeScreens or xlargeScreens false; the original PackageParser also
+     * leaves the flags off for apps targeting SDKs before those screens).
+     */
+    static String phoneOnly(android.content.pm.ActivityInfo launcher, android.content.pm.ApplicationInfo app) {
+        int orientation = launcher != null ? launcher.screenOrientation : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+        switch (orientation) {
+            case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT:
+            case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT:
+            case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT:
+            case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT:
+                return "portrait-locked";
+            default:
+                break;
+        }
+        if (app != null && ((app.flags & android.content.pm.ApplicationInfo.FLAG_SUPPORTS_LARGE_SCREENS) == 0
+                || (app.flags & android.content.pm.ApplicationInfo.FLAG_SUPPORTS_XLARGE_SCREENS) == 0)) {
+            return "no-large-screens";
+        }
+        return null;
+    }
+
+    /**
+     * At prepare: the display takes the DPI of the monitor the app's windows
+     * open on, and the size of the window mode run-app was given (none: the
+     * regular window on the primary monitor, as before modes).
+     */
+    static void start(android.content.pm.ActivityInfo launcher, android.content.pm.ApplicationInfo app) {
+        String requested = requestedMode();
+        if (requested == null) {
+            int value = nativeMonitorDpi();
+            synchronized (LOCK) {
+                dpi = value > 0 ? value : 96;
+            }
+        } else {
+            String mode = requested;
+            String reason = "chosen";
+            if ("auto".equals(requested)) {
+                String phone = phoneOnly(launcher, app);
+                mode = phone != null ? "phone" : "regular";
+                reason = phone != null ? phone : "resizable";
+            }
+            int kind = "fullscreen".equals(mode) ? 2 : "phone".equals(mode) || "tablet".equals(mode) ? 1 : 0;
+            int widthDp = "phone".equals(mode) ? PHONE_WIDTH : "tablet".equals(mode) ? TABLET_WIDTH : BASE_WIDTH;
+            int heightDp = "phone".equals(mode) ? PHONE_HEIGHT : "tablet".equals(mode) ? TABLET_HEIGHT : BASE_HEIGHT;
+            int[] plan = nativeWindowPlan(kind, widthDp, heightDp);
+            if (plan == null || plan.length != 5 || plan[0] <= 0 || plan[1] <= 0 || plan[2] <= 0) {
+                throw new IllegalStateException("No window plan for mode " + mode);
+            }
+            synchronized (LOCK) {
+                dpi = plan[0];
+                baseWidth = widthDp;
+                baseHeight = heightDp;
+                if (plan[1] != (widthDp * dpi + 48) / 96 || plan[2] != (heightDp * dpi + 48) / 96) {
+                    pixelWidth = plan[1];
+                    pixelHeight = plan[2];
+                    pixelDpi = dpi;
+                    baseWidth = Math.max(1, (plan[1] * 96 + dpi / 2) / dpi);
+                    baseHeight = Math.max(1, (plan[2] * 96 + dpi / 2) / dpi);
+                }
+            }
+            System.err.print("ANDRODOS_WINDOW_MODE requested=" + requested + " mode=" + mode + " reason=" + reason
+                    + " size=" + plan[1] + "x" + plan[2] + " windows_dpi=" + plan[0] + " restored=" + plan[3]
+                    + " clamped=" + plan[4] + "\n");  // one write
         }
         System.err.print("ANDRODOS_DISPLAY windows_dpi=" + windowsDpi() + " density=" + density()
                 + " size=" + width() + "x" + height() + "\n");  // one write
@@ -71,13 +189,13 @@ final class HostDisplayManager extends IDisplayManager.Default {
 
     static int width() {
         synchronized (LOCK) {
-            return (BASE_WIDTH * dpi + 48) / 96;
+            return pixelDpi == dpi && pixelWidth > 0 ? pixelWidth : (baseWidth * dpi + 48) / 96;
         }
     }
 
     static int height() {
         synchronized (LOCK) {
-            return (BASE_HEIGHT * dpi + 48) / 96;
+            return pixelDpi == dpi && pixelHeight > 0 ? pixelHeight : (baseHeight * dpi + 48) / 96;
         }
     }
 
@@ -111,10 +229,11 @@ final class HostDisplayManager extends IDisplayManager.Default {
         info.appHeight = height;
         info.logicalWidth = width;
         info.logicalHeight = height;
-        info.smallestNominalAppWidth = height;
-        info.smallestNominalAppHeight = height;
-        info.largestNominalAppWidth = width;
-        info.largestNominalAppHeight = width;
+        // As DisplayContent reports them: the short and the long side.
+        info.smallestNominalAppWidth = Math.min(width, height);
+        info.smallestNominalAppHeight = Math.min(width, height);
+        info.largestNominalAppWidth = Math.max(width, height);
+        info.largestNominalAppHeight = Math.max(width, height);
         info.modeId = 1;
         info.defaultModeId = 1;
         info.supportedModes = new Display.Mode[] {new Display.Mode(1, width, height, 60f)};

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The window fixture, unlocked (art/framework/WINDOW-HOST.md "Window
+     modes"): any orientation and every screen size, so the engine's automatic
+     window mode opens it as a regular window; the phone, tablet, restore and
+     full screen checks run it in those modes. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.androdos.windowfree">
+  <application android:label="AndroDos window fixture" android:hasCode="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <activity android:name="com.androdos.windowfixture.WindowActivity" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

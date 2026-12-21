@@ -339,8 +339,10 @@ public final class HostActivityLauncher {
             application = app;
             activity = launcher;
             // The display and the system languages come from Windows (the
-            // monitor's scale, the user's display languages).
-            HostDisplayManager.start();
+            // monitor's scale, the user's display languages); the display's
+            // size from the window mode run-app was given (automatic: from
+            // the launcher activity's orientation and the app's screens).
+            HostDisplayManager.start(launcher, app);
             configuration = configuration();
             main = new Handler(Looper.getMainLooper());
             // System apps from the pinned folder the engine staged at /system
@@ -438,9 +440,6 @@ public final class HostActivityLauncher {
         config.setToDefaults();
         config.setLocales(HostLocaleManager.systemLocales());
         displaySize(config);
-        config.orientation = Configuration.ORIENTATION_LANDSCAPE;
-        config.screenLayout = (config.screenLayout & Configuration.SCREENLAYOUT_LAYOUTDIR_MASK)
-                | Configuration.SCREENLAYOUT_SIZE_XLARGE | Configuration.SCREENLAYOUT_LONG_NO;
         config.touchscreen = Configuration.TOUCHSCREEN_FINGER;
         config.keyboard = Configuration.KEYBOARD_QWERTY;
         config.keyboardHidden = Configuration.KEYBOARDHIDDEN_NO;
@@ -469,6 +468,21 @@ public final class HostActivityLauncher {
         config.screenWidthDp = (int) (HostDisplayManager.width() / scale);
         config.screenHeightDp = (int) (HostDisplayManager.height() / scale);
         config.smallestScreenWidthDp = Math.min(config.screenWidthDp, config.screenHeightDp);
+        screenShape(config, HostDisplayManager.width(), HostDisplayManager.height());
+    }
+
+    /**
+     * The orientation and screen layout (size class, long) of a screen of
+     * {@code width} x {@code height} pixels with the configuration's dp
+     * sizes, as the window manager computes them (DisplayContent: the
+     * orientation from the shape, computeScreenLayout through the original
+     * Configuration.resetScreenLayout and reduceScreenLayout). The layout
+     * direction bits are kept.
+     */
+    private static void screenShape(Configuration config, int width, int height) {
+        config.orientation = width >= height ? Configuration.ORIENTATION_LANDSCAPE : Configuration.ORIENTATION_PORTRAIT;
+        config.screenLayout = Configuration.reduceScreenLayout(Configuration.resetScreenLayout(config.screenLayout),
+                Math.max(config.screenWidthDp, config.screenHeightDp), Math.min(config.screenWidthDp, config.screenHeightDp));
     }
 
     /**
@@ -481,7 +495,7 @@ public final class HostActivityLauncher {
         config.screenWidthDp = (int) (width / scale);
         config.screenHeightDp = (int) (height / scale);
         config.smallestScreenWidthDp = Math.min(config.screenWidthDp, config.screenHeightDp);
-        config.orientation = width >= height ? Configuration.ORIENTATION_LANDSCAPE : Configuration.ORIENTATION_PORTRAIT;
+        screenShape(config, width, height);
         Rect bounds = new Rect(0, 0, width, height);
         config.windowConfiguration.setBounds(bounds);
         config.windowConfiguration.setAppBounds(bounds);

@@ -19,15 +19,69 @@ public sealed record ApkIdentity(string Package, long VersionCode, string Versio
 /// <param name="Mark">The user's own mark ("עובד טוב", "עובד חלקית", "לא עובד"); null for none (and in catalogs
 /// written before marks). It wins over the compatibility list (<see cref="Compatibility.Resolve"/>).</param>
 /// <param name="MarkedAt">When the user set <paramref name="Mark"/>.</param>
+/// <param name="Window">The app's window mode (<see cref="AppWindowMode"/>); null is
+/// <see cref="AppWindowMode.Automatic"/> (and catalogs written before window modes).</param>
 public sealed record ManagedApp(string Id, ApkIdentity Identity, EngineKind Engine,
     string Sha256, string DisplayName, DateTimeOffset ImportedAt, string[]? Splits = null, string[]? SplitNames = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     AppMark? Mark = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    DateTimeOffset? MarkedAt = null)
+    DateTimeOffset? MarkedAt = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    AppWindowMode? Window = null)
 {
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsBundle => Splits is { Length: > 0 };
+    /// <summary>The window mode the app opens in (null in the catalog: automatic).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public AppWindowMode WindowMode => Window ?? AppWindowMode.Automatic;
+}
+
+/// <summary>
+/// How an app's window opens (run-app <c>--window</c>; art/framework/WINDOW-HOST.md "Window modes").
+/// Sizes are dp, converted with the window's monitor DPI as the display density is (160 x DPI / 96),
+/// and kept inside the monitor's work area. A size and position the user gives the window are kept
+/// by the engine per app and mode (<see cref="AppPaths.WindowPlacement"/>) and restored on the next run.
+/// Stored by name in the catalog (<see cref="ManagedApp.Window"/>).
+/// </summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<AppWindowMode>))]
+public enum AppWindowMode
+{
+    /// <summary>A phone-only app (launcher activity locked to portrait, or no large-screen support
+    /// in its manifest) opens as <see cref="Phone"/>, any other as <see cref="Regular"/>. The default.</summary>
+    Automatic,
+    /// <summary>Portrait, 412 x 915 dp.</summary>
+    Phone,
+    /// <summary>Landscape, 1280 x 800 dp.</summary>
+    Tablet,
+    /// <summary>1280 x 800 dp where Windows places a new window (the window before modes).</summary>
+    Regular,
+    /// <summary>The whole monitor, without a frame (Alt+F4 closes it).</summary>
+    FullScreen
+}
+
+public static class AppWindowModes
+{
+    /// <summary>The engine's name for a mode (run-app <c>--window MODE</c>).</summary>
+    public static string EngineName(AppWindowMode mode) => mode switch
+    {
+        AppWindowMode.Automatic => "auto",
+        AppWindowMode.Phone => "phone",
+        AppWindowMode.Tablet => "tablet",
+        AppWindowMode.Regular => "regular",
+        AppWindowMode.FullScreen => "fullscreen",
+        _ => throw new ArgumentOutOfRangeException(nameof(mode))
+    };
+    /// <summary>A mode from the engine's name (the CLI takes these).</summary>
+    public static AppWindowMode Parse(string name) => name.ToLowerInvariant() switch
+    {
+        "auto" or "automatic" => AppWindowMode.Automatic,
+        "phone" => AppWindowMode.Phone,
+        "tablet" => AppWindowMode.Tablet,
+        "regular" => AppWindowMode.Regular,
+        "fullscreen" => AppWindowMode.FullScreen,
+        _ => throw new ArgumentException("window takes auto, phone, tablet, regular, fullscreen or reset.")
+    };
 }
 public sealed record CommandSpec(string File, string[] Arguments, string WorkingDirectory);
 public sealed record CommandResult(int ExitCode, string Output, string Error);
@@ -58,6 +112,10 @@ public sealed class AppPaths
         if (!Guid.TryParseExact(app.Id, "N", out _)) throw new InvalidDataException("Invalid application ID.");
         return Path.Combine(DataRoot, app.Id);
     }
+    /// <summary>The window size and position the user last gave the app's window, kept by the engine
+    /// (DATA_ROOT\{app id}\window-placement.txt, written outside the app's AppContainer; see engine/src/sandbox.cpp).
+    /// Deleting it returns the app to its mode's size.</summary>
+    public string WindowPlacement(ManagedApp app) => Path.Combine(Data(app), "window-placement.txt");
 }
 
 public static class JsonFiles

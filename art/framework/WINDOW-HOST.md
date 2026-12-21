@@ -265,3 +265,74 @@ a pseudo-locale, a sort suffix and a repeat, and, where the runner's display
 allows another scale, a scale change while the app runs (WM_DPICHANGED, the
 density change, the relaunched activity drawing its density split's
 drawable at the new density).
+
+## Window modes (December 2026)
+
+Every app used to open in the regular 1280x800 dp window. The owner asked
+for per-app window modes: run-app `--window MODE` (engine/src/main.cpp), the
+manager's choice in the app's details (Core `AppWindowMode`,
+`EngineCommands.App`, CLI `window ID MODE|reset`).
+
+- **The display is the device.** A mode sizes the AndroDos display
+  (`HostDisplayManager`), and the app's first window opens at the display's
+  size as before (relayout gives a top-level window the whole display), so
+  the app gets the size the Android way: `DisplayInfo` (logical size, the
+  short and long sides as `smallest/largestNominalApp*`), the
+  `Configuration` of `bindApplication` and the launch (orientation from the
+  shape, `screenWidthDp`/`screenHeightDp`, `smallestScreenWidthDp`, and the
+  screen layout's size class and long bit through the original
+  `Configuration.resetScreenLayout`/`reduceScreenLayout`, as DisplayContent
+  computes them), and later sizes through `IWindow.resized`/relayout
+  (`HostActivityLauncher.windowConfiguration`, which now recomputes the
+  screen layout the same way).
+- **Modes.** phone: 412x915 dp, portrait; tablet: 1280x800 dp, landscape;
+  regular: 1280x800 dp where Windows places a new window, at full size even
+  on a smaller desktop (the window before modes; also what run-app does
+  without `--window`); fullscreen: a borderless `WS_POPUP` window over the
+  whole monitor (the display takes the monitor's pixel size; Alt+F4 closes
+  it). auto (the manager's default): phone when the launcher activity is
+  locked to portrait (`screenOrientation` portrait, sensorPortrait,
+  userPortrait, reversePortrait) or the app declares no large-screen support
+  (`FLAG_SUPPORTS_LARGE_SCREENS` or `FLAG_SUPPORTS_XLARGE_SCREENS` off, as
+  the original PackageParser resolves `supports-screens`, including its
+  defaults for old target SDKs), else regular. Tablet-qualified resources
+  are not looked at: no cheap and reliable rule (an app may have
+  `-sw600dp` resources and still be phone-only, or none and be fine).
+- **Sizes.** dp x DPI / 96, rounded, the density's formula
+  (`densityDpi` = 160 x DPI / 96), with the DPI of the monitor the window
+  opens on. Phone, tablet and restored windows are kept inside that
+  monitor's work area with their frame (`AdjustWindowRectExForDpi`) and a
+  new one is centred in it; the engine says which
+  (`ANDRODOS_WINDOW_MODE requested= mode= reason= size= windows_dpi=
+  restored= clamped=`). The native plan is `HostDisplayManager.nativeWindowPlan`
+  (framework_surface.cpp, registered with `MAKE_JNI_NATIVE_METHOD`).
+- **The user's size.** A top-level window that the user (or another
+  program) moved or resized, i.e. a `WM_WINDOWPOSCHANGED` the window thread
+  did not cause itself, reports `ANDRODOS_WINDOW_PLACEMENT x= y= width=
+  height= dpi=` (outer position, client size) when the move ends
+  (`WM_EXITSIZEMOVE`) and when it closes, unless minimized, maximized or
+  full screen. The engine reads the last report from the app's standard
+  error and writes `DATA_ROOT/APP_ID/window-placement.txt`
+  (`androdos-window-placement 1 mode=MODE x= y= width= height= dpi=`)
+  outside the AppContainer; the app can read the folder but not write it.
+  The next run in the same mode passes it to the app process
+  (`ANDRODOS_WINDOW=MODE,X,Y,WIDTH,HEIGHT,DPI` in its Windows environment,
+  read natively and checked again there; the app's own environment is the
+  guest's, so Java never sees it): the
+  window opens there, on that monitor if it is still connected, its size
+  scaled to that monitor's DPI now and kept inside the work area. Another
+  mode ignores it; the manager deletes it when the mode changes and for its
+  "reset" control. Without `--window` nothing is kept.
+- **Requested orientation.** `Activity.getRequestedOrientation` is answered
+  as ActivityRecord answers it: the value the activity set with
+  `setRequestedOrientation`, else its manifest's `screenOrientation`
+  (`HostActivityClientController`; before, the AIDL default 0, landscape).
+  The display does not rotate for it.
+- **Proof** (`scripts/window-mode-windows-tests.py`, samples/art-window built
+  by `scripts/window-fixture.py`): see the script's text; the runner's
+  display is raised to its largest resolution for the session first.
+- **Open**: a window moved to a monitor with another DPI keeps its dp size
+  (the density path above); two monitors with different DPI are untested.
+  Later activities of a run open where the user last left a window, at the
+  display's size. A portrait-locked app in tablet mode is shown landscape
+  (no rotation or letterboxing).

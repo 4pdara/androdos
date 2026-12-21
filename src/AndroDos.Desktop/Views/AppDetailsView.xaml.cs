@@ -32,6 +32,10 @@ public partial class AppDetailsView : UserControl
     /// <summary>The user chose a mark (null: clear it).</summary>
     public event Action<ManagedApp, AppMark?>? MarkRequested;
     public event Action<ManagedApp>? WorksReportRequested;
+    /// <summary>The user chose a window mode.</summary>
+    public event Action<ManagedApp, AppWindowMode>? WindowModeRequested;
+    /// <summary>The user asked to forget the window size and position kept from earlier runs.</summary>
+    public event Action<ManagedApp>? WindowResetRequested;
 
     public void BindApp(
         ManagedApp app,
@@ -40,7 +44,8 @@ public partial class AppDetailsView : UserControl
         bool isPinned,
         bool isRunning,
         AppGraphicsOverride graphicsOverride,
-        EffectiveCompatibility compatibility)
+        EffectiveCompatibility compatibility,
+        bool windowPlacementSaved = false)
     {
         currentApp = app;
         syncing = true;
@@ -115,6 +120,8 @@ public partial class AppDetailsView : UserControl
                 NetworkPermPill.CustomText = "חסום";
             }
 
+            BindWindowMode(app.WindowMode, windowPlacementSaved);
+
             GraphicsOverrideCombo.SelectedIndex = graphicsOverride switch
             {
                 AppGraphicsOverride.GpuAuto => 1,
@@ -139,6 +146,41 @@ public partial class AppDetailsView : UserControl
             syncing = false;
         }
     }
+
+    private void BindWindowMode(AppWindowMode mode, bool placementSaved)
+    {
+        WindowAutoRadio.IsChecked = mode == AppWindowMode.Automatic;
+        WindowPhoneRadio.IsChecked = mode == AppWindowMode.Phone;
+        WindowTabletRadio.IsChecked = mode == AppWindowMode.Tablet;
+        WindowRegularRadio.IsChecked = mode == AppWindowMode.Regular;
+        WindowFullScreenRadio.IsChecked = mode == AppWindowMode.FullScreen;
+        WindowModeExplanationText.Text = WindowModeExplanation(mode);
+        WindowPlacementText.Text = placementSaved
+            ? "שמרנו את הגודל והמיקום שנתתם לחלון, והם ישוחזרו בפתיחה הבאה במצב הזה."
+            : "אם תשנו את גודל החלון או תזיזו אותו, הפתיחה הבאה תשחזר את הגודל והמיקום.";
+        ResetWindowButton.IsEnabled = placementSaved;
+    }
+
+    public static string WindowModeExplanation(AppWindowMode mode) => mode switch
+    {
+        AppWindowMode.Phone => "טלפון: חלון לאורך בגודל 412 על 915 dp, כמו טלפון נפוץ.",
+        AppWindowMode.Tablet => "טאבלט: חלון לרוחב בגודל 1280 על 800 dp.",
+        AppWindowMode.Regular => "חלון רגיל: 1280 על 800 dp, במקום ש־Windows בוחרת, כמו בגרסאות הקודמות.",
+        AppWindowMode.FullScreen => "מסך מלא: כל המסך, בלי מסגרת. סוגרים את האפליקציה עם Alt+F4.",
+        _ => "אוטומטי: אפליקציה שנועדה לטלפון בלבד (נעולה לתצוגה לאורך, או שאינה תומכת במסכים גדולים) נפתחת בחלון בגודל טלפון. כל אפליקציה אחרת נפתחת בחלון רגיל."
+    };
+
+    /// <summary>For the smoke run: the window mode choices and the reset control are on screen.</summary>
+    public bool WindowModeChoicesRendered => WindowModeChoicesPanel.IsVisible && WindowAutoRadio.IsVisible && WindowPhoneRadio.IsVisible
+        && WindowTabletRadio.IsVisible && WindowRegularRadio.IsVisible && WindowFullScreenRadio.IsVisible && ResetWindowButton.IsVisible;
+    public string CheckedWindowModeText => WindowAutoRadio.IsChecked == true ? "Automatic"
+        : WindowPhoneRadio.IsChecked == true ? "Phone"
+        : WindowTabletRadio.IsChecked == true ? "Tablet"
+        : WindowRegularRadio.IsChecked == true ? "Regular"
+        : WindowFullScreenRadio.IsChecked == true ? "FullScreen" : "";
+    public bool WindowResetEnabled => ResetWindowButton.IsEnabled;
+    public FrameworkElement WindowModeCardElement => WindowModeCard;
+    public void BringWindowModeIntoView() => WindowModeCard.BringIntoView();
 
     /// <summary>For the smoke run: the mark choices are on screen.</summary>
     public bool MarkChoicesRendered => MarkChoicesPanel.IsVisible && MarkWorksRadio.IsVisible && MarkPartialRadio.IsVisible
@@ -201,6 +243,24 @@ public partial class AppDetailsView : UserControl
             : null;
         if (mark == currentApp.Mark) return;
         MarkRequested?.Invoke(currentApp, mark);
+    }
+
+    private void WindowModeRadio_Checked(object sender, RoutedEventArgs e)
+    {
+        if (syncing || currentApp is null) return;
+        var mode = sender == WindowPhoneRadio ? AppWindowMode.Phone
+            : sender == WindowTabletRadio ? AppWindowMode.Tablet
+            : sender == WindowRegularRadio ? AppWindowMode.Regular
+            : sender == WindowFullScreenRadio ? AppWindowMode.FullScreen
+            : AppWindowMode.Automatic;
+        if (mode == currentApp.WindowMode) return;
+        WindowModeExplanationText.Text = WindowModeExplanation(mode);
+        WindowModeRequested?.Invoke(currentApp, mode);
+    }
+
+    private void ResetWindow_Click(object sender, RoutedEventArgs e)
+    {
+        if (currentApp is not null) WindowResetRequested?.Invoke(currentApp);
     }
 
     private void SendWorksReport_Click(object sender, RoutedEventArgs e)
