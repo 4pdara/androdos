@@ -136,9 +136,14 @@
   the gate's bundle; both hosts green) now carries the AndroDos icon; the
   manager Setup says 0.2.0-beta.4. windows.yml checks the installer run on
   main, the gate run, and that the gate's commit is in main's history.
-- Beta 4, with the works mark merged at fa8459c and the approved privacy
-  text, pinned in release-alpha.yml from desktop run 50847423856 (setup
-  5078195c…, zip 83de0706…, engine 59ec3ec9…). The owner's run 50845733068 stopped at its first check while
+- **Published:** the owner's run 50847257542 (16:33 UTC) published
+  https://github.com/4pdara/androdos/releases/tag/v0.2.0-beta.4 from desktop
+  run 50845260890 (setup d47fa31c…, zip 1e743834…, engine 59ec3ec9…; the
+  downloaded assets match). It has the works mark; its in-app privacy
+  heading still says the works section awaits the lawyer (approved later
+  that day). Desktop run 50847423856 (approved text) is the base of the
+  next beta; release-alpha.yml still names v0.2.0-beta.4, so a new run would
+  stop at creating the existing tag. The owner's run 50845733068 stopped at its first check while
   the pins were being replaced; nothing was published.
 
 ## 21 December 2026: M3 round 10 merged (48 of 50)
