@@ -181,6 +181,25 @@ AndroDos.Engine.exe run-app RUNTIME APK FRAMEWORK.jar FRAMEWORK_SHA256 DATA_ROOT
   the profile and data already existed, isolation (`host_read` of a user file
   next to the data must be access denied), and `app_ran_and_closed`.
 
+- **Compat changes** (M3 round 10). `bindApplication` gets the app's
+  disabled and loggable compat changes as ActivityManagerService asks
+  PlatformCompat for them: `HostPlatformCompat` reads the build's per-class
+  `*_compat_config.xml` files from `framework.jar` in the device form
+  `process-compat-config` installs in `/system/etc/compatconfig` (each
+  `compat-change` with its attributes), through the original `XmlParser`,
+  `CompatChange` and `CompatConfig` (no overrides). A change gated by target
+  SDK is off for an older target, a `@Disabled` change is off
+  (`ANDRODOS_APP_COMPAT_CONFIG files= changes= target_sdk= disabled=
+  loggable=`; the product run's test requires it for the fixture, target 35).
+  Before, every change was on for every app.
+- **The app ends its own process.** Native `exit_group` (round 6) and, since
+  round 10, Java's `System.exit`/`Runtime.exit` (ART's exit hook, the
+  runtime's `exit` option, which `JVM_Exit` calls after the shutdown hooks)
+  complete the run's report from the host's lifecycle state
+  (`ANDRODOS_APP_PROCESS_END=exit-group|system-exit status= ran-and-closed=`)
+  before the process ends: Mindustry (libGDX) calls `System.exit(0)` when its
+  window closes.
+
 Not yet: APK signature verification before a run (M6 installer), external
 storage, several Activities or processes, and an app's own `finish()` or
 back key ending the run.

@@ -31,6 +31,7 @@ int register_android_graphics_text_GraphemeBreak(JNIEnv*);
 int register_android_graphics_text_LineBreaker(JNIEnv*);
 int register_android_graphics_text_MeasuredText(JNIEnv*);
 int register_android_graphics_text_TextShaper(JNIEnv*);
+int register_android_graphics_Picture(JNIEnv*);
 #endif
 }
 #if defined(ANDRODOS_HWUI_CPU)
@@ -93,6 +94,8 @@ bool AndroDosRegisterCanvas(JNIEnv* env) {
     if(android::register_android_graphics_text_LineBreaker(env)<0 || env->ExceptionCheck())return false;
     if(android::register_android_graphics_text_MeasuredText(env)<0 || env->ExceptionCheck())return false;
     if(android::register_android_graphics_text_TextShaper(env)<0 || env->ExceptionCheck())return false;
+    // Original Picture JNI (android_graphics_Picture.cpp over Picture.cpp's SkPicture recorder).
+    if(android::register_android_graphics_Picture(env)<0 || env->ExceptionCheck())return false;
 #endif
 #if defined(ANDRODOS_JAVA_IMAGES)
     if(!AndroDosRegisterImages(env))return false;

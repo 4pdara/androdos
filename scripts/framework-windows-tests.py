@@ -1258,6 +1258,13 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
             math_libm=[l for l in record['lines'] if l.startswith('ANDRODOS_APP_MATH_LIBM loaded libm.so ')]
             require(len(math_libm)==1 and ' libc=subset ' in math_libm[0] and ' fs_other=0 ' in math_libm[0] and math_libm[0].endswith(' stubbed=0'),
                 'run %d: Java\'s Math libm.so was not loaded cleanly: %r'%(number,math_libm))
+            # The platform compat config (HostPlatformCompat): bindApplication got PlatformCompat's
+            # disabled changes for the fixture's target SDK 35 (the @Disabled ones and those
+            # enabled since 36 or later), read from framework.jar's compat config by the original parser.
+            compat=[l for l in record['lines'] if l.startswith('ANDRODOS_APP_COMPAT_CONFIG ')]
+            fields=dict(item.split('=',1) for item in compat[0].split()[1:]) if len(compat)==1 else {}
+            require(fields.get('target_sdk')=='35' and int(fields.get('files','0'))>=100 and int(fields.get('changes','0'))>=300
+                and 0<int(fields.get('disabled','0'))<int(fields.get('changes','0')),'run %d: no platform compat config for the app: %r'%(number,compat))
             require(not [l for l in bionic if l.startswith('ANDRODOS_BIONIC_FS_RESTORE')],'run %d: the %%fs safety net restored the FS base: %r'%(number,[l for l in bionic if 'FS_RESTORE' in l][:5]))
             require(record['native_libc']==FIXTURE_LIBC,'run %d: the C library suite differs from Google\'s libc.so: %r'%(number,record['native_libc']))
             # Native gaps (NDK-HOST.md): sockets over loopback, readiness, record locks, SQLite in
@@ -1359,7 +1366,7 @@ def main():
             result['java_images_requested']=bool(resource_report.get('java_images_requested'))
             result['java_canvas_requested']=bool(resource_report.get('java_graphics_requested'))
             if result['java_canvas_requested']:
-                audit=json.loads((resources/'canvas-jni-audit.json').read_text());require(sha(resources/'canvas-jni-audit.json')==resource_report['canvas_jni_audit_sha256'] and audit['passed'] and audit['native_methods']==((279 if result['java_images_requested'] else 259)+(48 if result['java_fonts_requested'] else 0)+(102 if resource_report.get('render_node_requested') else 0)+(281 if resource_report.get('view_graphics_requested') else 0)+(75 if resource_report.get('hwui_gpu_requested') else 0)),'Changed or incomplete Canvas native audit')
+                audit=json.loads((resources/'canvas-jni-audit.json').read_text());require(sha(resources/'canvas-jni-audit.json')==resource_report['canvas_jni_audit_sha256'] and audit['passed'] and audit['native_methods']==((279 if result['java_images_requested'] else 259)+(48 if result['java_fonts_requested'] else 0)+(102 if resource_report.get('render_node_requested') else 0)+(290 if resource_report.get('view_graphics_requested') else 0)+(75 if resource_report.get('hwui_gpu_requested') else 0)),'Changed or incomplete Canvas native audit')
                 result['render_node_jni_audited']=bool(resource_report.get('render_node_requested'))
                 require(audit['framework_build_report_sha256']==sha(framework/'report.json'),'Mixed Framework classes and Canvas bridge audit')
             result['native_hwui_raster_requested']=bool(resource_report.get('hwui_inputs'))
