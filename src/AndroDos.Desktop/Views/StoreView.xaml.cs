@@ -125,6 +125,7 @@ public partial class StoreView : UserControl
                 && words.All(w => Has(x.Name, w) || Has(x.Author, w) || Has(x.Package, w) || Has(x.Summary, w)))
             .Select(x => (App: x, Exact: tested?.Match(x.Identity)))
             .OrderByDescending(x => words.Length > 0 && Has(x.App.Name, words[0]))
+            .ThenByDescending(x => installed.TryGetValue(x.App.Package, out var own) && own.Identity.Signers == x.App.Signer && x.App.VersionCode > own.Identity.VersionCode)
             .ThenByDescending(x => x.Exact is not null).ThenByDescending(x => x.App.Updated, StringComparer.Ordinal).ThenBy(x => x.App.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
         var cards = found.Take(shown).Select(x => new StoreCard(x.App, installed.GetValueOrDefault(x.App.Package),

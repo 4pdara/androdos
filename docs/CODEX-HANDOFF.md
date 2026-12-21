@@ -1,5 +1,38 @@
 # AndroDos — handoff to Codex
 
+## 21-22 December 2026: towards beta 5 (updates, microG, store, stability)
+
+Branch claude/peaceful-meitner-wgr9xz (main at 57c779a merged in); one agent.
+Goal of the owner: beta 5 ready to publish; the owner publishes.
+
+1. **Relay deployed** with updates (version 9087af63-5038-44ba-9e39-0702941a09b8,
+   from 529128e): `/v1/update` answers 404 until a release is offered, 401
+   without the token; `/v1/compat` still 48 entries.
+2. **In-app updates: done**, desktop run 50901868768 green on both hosts
+   (scripts/update-windows-tests.py presses the installed manager's buttons:
+   forged manifest refused, changed file refused, update installed and
+   reopened). Signing key only on the owner's PC
+   (%USERPROFILE%\androdos-update-signing-key.pem; the owner should keep a
+   copy offline). After publishing: `python scripts/owner/publish-update.py
+   --tag v0.2.0-beta.5` in an up-to-date main on that PC.
+3. **microG** (art/framework/MICROG-HOST.md): off by default, downloaded from
+   microG on the user's click, attestation services removed by the engine.
+   Its gate (scripts/microg-windows-tests.py) runs in art-dex-windows.
+4. **Store** (docs/STORE.md): F-Droid only. Desktop run 50902630057: an app
+   from the real F-Droid installed on both hosts.
+5. **Stability** (docs/STABILITY.md): thresholds fixed before measuring;
+   installer-windows.yml, input stability_minutes (120 before a release).
+6. **Beta 5**: version stated once in Directory.Build.props, checked by
+   scripts/version-identity-check.py; engine 0.2.0.4. Still to do: full gate
+   with app_probe on main, installer run, new pins in windows.yml and
+   release-alpha.yml, identity check of the built files.
+
+Also: APK Signature Scheme v3.1 in ApkVerifier (the owner's YouTube 21.50.524
+was refused); button text contrast. The engine gate without app_probe had an
+8-minute limit that cancelled runs 50885476938 and 50896597831 (now 60).
+Not in beta 5: saving to the user's Windows folders (asked by the owner,
+after the file pick gate passes), ARM translation.
+
 ## 21 December 2026 (night): Windows' Open dialog for apps; AntiSplit-M
 
 - **Owner reports** (screenshots): BookLibrary's "בחירת קובץ ספר" opened

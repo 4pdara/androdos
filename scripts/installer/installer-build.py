@@ -144,7 +144,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--bundle',required=True,help='The owner bundle (androdos-owner-test-bundle artifact)')
     p.add_argument('--output',required=True);p.add_argument('--fixture-output',required=True,help='The signed fixture APK for the installer tests (never shipped)')
-    p.add_argument('--previous-version',default='0.2.0.2');p.add_argument('--version',default='0.2.0.3')
+    p.add_argument('--previous-version',default='0.2.0.3');p.add_argument('--version',default='0.2.0.4')
     a=p.parse_args();require(platform.system()=='Windows','Windows required')
     bundle=Path(a.bundle).resolve();out=Path(a.output).resolve();require(not out.exists(),'Output exists');out.mkdir(parents=True)
     work=Path(os.environ.get('RUNNER_TEMP') or os.environ['TEMP'])/'androdos-installer-build';shutil.rmtree(work,ignore_errors=True);work.mkdir()
