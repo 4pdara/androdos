@@ -24,4 +24,18 @@ resume, several apps at once, two monitors.
 
 ## Results
 
-None yet.
+The two-hour measurement of the release engine: not run yet.
+
+Trial, 22 December 2026 (Israel time), run 50907532487: 40 minutes instead of
+two hours, on the engine of gate 50864380003 (before beta 5's changes). All
+thresholds met on both hosts. The trend is computed for two hours from the
+25 minutes after the warm-up, so this trial does not replace the full one.
+
+| | windows-2022 | windows-2025 | Threshold |
+|---|---|---|---|
+| Clean opens, uses and closes | 60 of 60 | 60 of 60 | 60 of 60 |
+| Texts typed, not seen within 5 s | 2,235, none | 2,220, none | none |
+| Window did not answer | 0 | 0 | 0 |
+| Response, median / 95 of 100 | 23.7 / 45.9 ms | 27.7 / 52.2 ms | 100 / 250 ms |
+| Memory trend over two hours | +0.5 MB of 1,111 MB | +0.5 MB of 1,112 MB | +111 MB |
+| Handles trend over two hours | 0 of 330 | 0 of 345 | +50 |
