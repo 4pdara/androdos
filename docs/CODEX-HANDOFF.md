@@ -1,5 +1,34 @@
 # AndroDos — handoff to Codex
 
+## 21 December 2026 (evening): relay deployed with works reports and the first list
+
+- On the owner's PC (C:\dev\androdos, now main at 4a67b57; the old
+  ui-redesign branch had nothing that main lacks). Wrangler 4 is installed
+  once in C:\dev\tools\wrangler (outside the repository; `npx wrangler`
+  without it spent minutes downloading and looked hung). Run it as
+  `C:\dev\tools\wrangler\node_modules\.bin\wrangler` from
+  services\report-relay.
+- Lifecycle: `expire-90` was already limited to `reports/` (not bucket-wide),
+  so it stayed; `expire-works` (`works/`, 365 days) added. Rules now:
+  multipart abort 7 days, expire-90 reports/, expire-works works/.
+- `wrangler deploy`: https://androdos-report-relay.androdos.workers.dev
+  (version f5538f77-cbee-40a3-ba9b-b50a04ada4e7); ADMIN_TOKEN and
+  GITHUB_TOKEN present; relay tests 13/13 before the deploy.
+- `PUT /v1/compat` with docs/compat/compat-2026-12-21.json (token read from
+  the owner's file, never shown): `{"stored":true,"entries":48}`. `GET
+  /v1/compat`: 200, 48 entries, equal to the repository file.
+- Test "works" report (Olauncher app.olauncher 114, signer 53e236bb…, mark
+  works, from the session): 201 opened; issue 4pdara/androdos-reports#2
+  "[works] Olauncher (app.olauncher) v114: works" with label
+  `works-report` (the label already existed). The owner may close or
+  delete it.
+- **Queued for the store stage (owner, 21 December):** research
+  apps.evozi.com/apk-downloader and apkcube.com: how they fetch from Google
+  Play, whether the manager could use them, whether their files carry the
+  same signer as Google Play and APKMirror for the same version, the sites'
+  reputation (VirusTotal, ownership, age), and the legal side (Google Play
+  terms, developers' rights).
+
 ## 21 December 2026: app marks, "works" reports, compatibility list
 
 - **Branch** ccr-c55602af-jrd5ji-works (not merged), from main at d39700f.
