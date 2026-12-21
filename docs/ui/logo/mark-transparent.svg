@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="androdos-mark-title">
+  <title id="androdos-mark-title">AndroDos Logo Mark</title>
+  <defs>
+    <linearGradient id="markRightLeg" x1="138" y1="46" x2="229" y2="219" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D9401B"/>
+      <stop offset="55%" stop-color="#EA531E"/>
+      <stop offset="100%" stop-color="#F66E1B"/>
+    </linearGradient>
+    <linearGradient id="markLeftLeg" x1="128" y1="32" x2="32" y2="224" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFA02A"/>
+      <stop offset="55%" stop-color="#FB7D1C"/>
+      <stop offset="100%" stop-color="#EC561E"/>
+    </linearGradient>
+    <linearGradient id="markArch" x1="25" y1="210" x2="231" y2="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#DE3E1D"/>
+      <stop offset="48%" stop-color="#EC5220"/>
+      <stop offset="100%" stop-color="#F8781C"/>
+    </linearGradient>
+    <linearGradient id="markRightFacet" x1="162" y1="145" x2="234" y2="224" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFA22B"/>
+      <stop offset="60%" stop-color="#FC831E"/>
+      <stop offset="100%" stop-color="#F66D19"/>
+    </linearGradient>
+  </defs>
+  <!-- Right leg (behind apex fold) -->
+  <path d="M 149.6 32 L 238.4 224 L 195.2 224 L 128 78.8 Z" fill="url(#markRightLeg)"/>
+  <!-- Left leg (front golden-orange ribbon) -->
+  <path d="M 106.4 32 L 149.6 32 L 60.8 224 L 17.6 224 Z" fill="url(#markLeftLeg)"/>
+  <!-- Sweeping arch ribbon -->
+  <path d="M 17.6 224 C 72.8 108.8 183.2 108.8 238.4 224 L 195.2 224 C 166.4 161.6 89.6 161.6 60.8 224 Z" fill="url(#markArch)"/>
+  <!-- Luminous right-foot arch facet -->
+  <path d="M 157.6 142.5 C 188.5 153.1 217.4 180.2 238.4 224 L 195.2 224 Z" fill="url(#markRightFacet)"/>
+</svg>

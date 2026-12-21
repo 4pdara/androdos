@@ -1,0 +1,125 @@
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using AndroDos.Desktop.Services;
+
+namespace AndroDos.Desktop.Dialogs;
+
+public enum AppDialogTone
+{
+    Info,
+    Warning,
+    Error,
+    Destructive
+}
+
+public partial class AppMessageDialog : Window
+{
+    public AppMessageDialog(
+        string title,
+        string message,
+        AppDialogTone tone,
+        string primaryLabel,
+        string? secondaryLabel = null,
+        string? technicalDetails = null)
+    {
+        InitializeComponent();
+        Icon = ThemeManager.CreateWindowIcon();
+        Title = "AndroDos — " + title;
+        TitleText.Text = title;
+        MessageText.Text = message;
+
+        var (iconKey, brushKey) = tone switch
+        {
+            AppDialogTone.Error or AppDialogTone.Destructive => ("IconStatusBroken", "StatusBrokenBorderBrush"),
+            AppDialogTone.Warning => ("IconStatusPartial", "StatusPartialBorderBrush"),
+            _ => ("IconInfo", "StatusInfoBorderBrush")
+        };
+
+        DialogIconPath.Data = TryFindResource(iconKey) as Geometry;
+        DialogIconPath.SetResourceReference(Shape.StrokeProperty, brushKey);
+
+        PrimaryActionButton.Content = primaryLabel;
+        if (tone == AppDialogTone.Destructive && TryFindResource("DangerButtonStyle") is Style dangerStyle)
+        {
+            PrimaryActionButton.Style = dangerStyle;
+        }
+
+        if (!string.IsNullOrWhiteSpace(secondaryLabel))
+        {
+            SecondaryActionButton.Content = secondaryLabel;
+            SecondaryActionButton.Visibility = Visibility.Visible;
+        }
+
+        if (!string.IsNullOrWhiteSpace(technicalDetails))
+        {
+            TechnicalDetailsText.Text = technicalDetails;
+            TechnicalExpander.Visibility = Visibility.Visible;
+        }
+    }
+
+    public static void ShowInfo(Window? owner, string title, string message)
+    {
+        var dialog = new AppMessageDialog(title, message, AppDialogTone.Info, "סגור");
+        ConfigureOwner(dialog, owner);
+        dialog.ShowDialog();
+    }
+
+    public static void ShowError(Window? owner, string title, string message, string? technicalDetails = null)
+    {
+        var dialog = new AppMessageDialog(title, message, AppDialogTone.Error, "סגור", technicalDetails: technicalDetails);
+        ConfigureOwner(dialog, owner);
+        dialog.ShowDialog();
+    }
+
+    public static bool ConfirmDestructive(Window? owner, string title, string message, string confirmLabel = "כן, הסר")
+    {
+        var dialog = new AppMessageDialog(title, message, AppDialogTone.Destructive, confirmLabel, "ביטול");
+        ConfigureOwner(dialog, owner);
+        return dialog.ShowDialog() == true;
+    }
+
+    private static void ConfigureOwner(Window dialog, Window? owner)
+    {
+        if (owner is not null && owner.IsVisible)
+        {
+            dialog.Owner = owner;
+            dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        }
+        else
+        {
+            dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        }
+    }
+
+    private void PrimaryAction_Click(object sender, RoutedEventArgs e)
+    {
+        DialogResult = true;
+        Close();
+    }
+
+    private void SecondaryAction_Click(object sender, RoutedEventArgs e)
+    {
+        DialogResult = false;
+        Close();
+    }
+
+    private void CopyTechnical_Click(object sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(TechnicalDetailsText.Text))
+        {
+            Clipboard.SetText(TechnicalDetailsText.Text);
+        }
+    }
+
+    private void Window_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            DialogResult = false;
+            Close();
+        }
+    }
+}

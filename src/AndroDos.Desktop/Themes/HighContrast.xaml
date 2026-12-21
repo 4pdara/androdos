@@ -1,0 +1,111 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!--
+    Windows High Contrast theme (docs/ui/DESIGN.md section 2.1).
+    Binds exclusively to dynamic WPF SystemColors so every Windows High Contrast
+    theme (Aquatic, Desert, Dusk, Night Sky, High Contrast Black/White) works live.
+    Uses 2px borders on cards, controls, badges and drop zones so nothing disappears.
+  -->
+
+  <!-- Surfaces -->
+  <SolidColorBrush x:Key="BgCanvasBrush" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+  <SolidColorBrush x:Key="BgNavBrush" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+  <SolidColorBrush x:Key="BgTitleBarBrush" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+  <SolidColorBrush x:Key="BgSurfaceBrush" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+  <SolidColorBrush x:Key="BgElevatedBrush" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+  <SolidColorBrush x:Key="BgInputBrush" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+  <SolidColorBrush x:Key="BgSubtleBrush" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+  <SolidColorBrush x:Key="BgHoverBrush" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
+  <SolidColorBrush x:Key="BgPressedBrush" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
+  <SolidColorBrush x:Key="BgDropZoneBrush" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+  <SolidColorBrush x:Key="BorderDropZoneBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+  <SolidColorBrush x:Key="BgScrimBrush" Color="#CC000000" />
+
+  <!-- Text & Ink -->
+  <SolidColorBrush x:Key="TextPrimaryBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+  <SolidColorBrush x:Key="TextSecondaryBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+  <SolidColorBrush x:Key="TextMutedBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+  <SolidColorBrush x:Key="TextDisabledBrush" Color="{DynamicResource {x:Static SystemColors.GrayTextColorKey}}" />
+  <SolidColorBrush x:Key="TextOnAccentBrush" Color="{DynamicResource {x:Static SystemColors.HighlightTextColorKey}}" />
+  <SolidColorBrush x:Key="TextOnDangerBrush" Color="{DynamicResource {x:Static SystemColors.HighlightTextColorKey}}" />
+  <SolidColorBrush x:Key="TextOnHoverBrush" Color="{DynamicResource {x:Static SystemColors.HighlightTextColorKey}}" />
+
+  <!-- Borders (2px across cards and controls) -->
+  <SolidColorBrush x:Key="BorderSubtleBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+  <SolidColorBrush x:Key="BorderControlBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+  <SolidColorBrush x:Key="BorderControlHoverBrush" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
+  <SolidColorBrush x:Key="BorderDisabledBrush" Color="{DynamicResource {x:Static SystemColors.GrayTextColorKey}}" />
+  <SolidColorBrush x:Key="SubtleButtonBorderBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+  <SolidColorBrush x:Key="LogoRingBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+  <Thickness x:Key="CardBorderThickness">2</Thickness>
+  <Thickness x:Key="ControlBorderThickness">2</Thickness>
+  <Thickness x:Key="LogoRingThickness">2</Thickness>
+
+  <!-- Interactive Accent -->
+  <SolidColorBrush x:Key="AccentPrimaryBrush" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
+  <SolidColorBrush x:Key="AccentHoverBrush" Color="{DynamicResource {x:Static SystemColors.HotTrackColorKey}}" />
+  <SolidColorBrush x:Key="AccentPressedBrush" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
+  <SolidColorBrush x:Key="AccentSoftBgBrush" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+  <SolidColorBrush x:Key="AccentSoftFgBrush" Color="{DynamicResource {x:Static SystemColors.HotTrackColorKey}}" />
+
+  <!-- Keyboard Focus Ring -->
+  <SolidColorBrush x:Key="FocusRingBrush" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
+  <SolidColorBrush x:Key="FocusHaloBrush" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+
+  <!-- Destructive / Danger -->
+  <SolidColorBrush x:Key="DangerPrimaryBrush" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
+  <SolidColorBrush x:Key="DangerHoverBrush" Color="{DynamicResource {x:Static SystemColors.HotTrackColorKey}}" />
+  <SolidColorBrush x:Key="DangerPressedBrush" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
+  <SolidColorBrush x:Key="DangerSubtleBgBrush" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+  <SolidColorBrush x:Key="DangerSubtleFgBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+
+  <!-- All Semantic Statuses: Window fill + 2px WindowText/Highlight border + unique icon + word -->
+  <SolidColorBrush x:Key="StatusWorksBgBrush" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+  <SolidColorBrush x:Key="StatusWorksBorderBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+  <SolidColorBrush x:Key="StatusWorksFgBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+
+  <SolidColorBrush x:Key="StatusPartialBgBrush" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+  <SolidColorBrush x:Key="StatusPartialBorderBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+  <SolidColorBrush x:Key="StatusPartialFgBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+
+  <SolidColorBrush x:Key="StatusBrokenBgBrush" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+  <SolidColorBrush x:Key="StatusBrokenBorderBrush" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
+  <SolidColorBrush x:Key="StatusBrokenFgBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+
+  <SolidColorBrush x:Key="StatusUntestedBgBrush" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+  <SolidColorBrush x:Key="StatusUntestedBorderBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+  <SolidColorBrush x:Key="StatusUntestedFgBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+
+  <SolidColorBrush x:Key="StatusRunningBgBrush" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+  <SolidColorBrush x:Key="StatusRunningBorderBrush" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
+  <SolidColorBrush x:Key="StatusRunningFgBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+
+  <SolidColorBrush x:Key="StatusInfoBgBrush" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+  <SolidColorBrush x:Key="StatusInfoBorderBrush" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
+  <SolidColorBrush x:Key="StatusInfoFgBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+
+  <!-- Letter tiles in High Contrast -->
+  <SolidColorBrush x:Key="Tile0BgBrush" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+  <SolidColorBrush x:Key="Tile0FgBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+  <SolidColorBrush x:Key="Tile0BorderBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+
+  <SolidColorBrush x:Key="Tile1BgBrush" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+  <SolidColorBrush x:Key="Tile1FgBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+  <SolidColorBrush x:Key="Tile1BorderBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+
+  <SolidColorBrush x:Key="Tile2BgBrush" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+  <SolidColorBrush x:Key="Tile2FgBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+  <SolidColorBrush x:Key="Tile2BorderBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+
+  <SolidColorBrush x:Key="Tile3BgBrush" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+  <SolidColorBrush x:Key="Tile3FgBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+  <SolidColorBrush x:Key="Tile3BorderBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+
+  <SolidColorBrush x:Key="Tile4BgBrush" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+  <SolidColorBrush x:Key="Tile4FgBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+  <SolidColorBrush x:Key="Tile4BorderBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+
+  <SolidColorBrush x:Key="Tile5BgBrush" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+  <SolidColorBrush x:Key="Tile5FgBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+  <SolidColorBrush x:Key="Tile5BorderBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+</ResourceDictionary>

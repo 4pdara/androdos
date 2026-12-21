@@ -1,31 +1,66 @@
 using System.IO;
+using System.Security.Cryptography;
+using System.Text;
 using System.Windows;
+using AndroDos.Desktop.Dialogs;
+using AndroDos.Desktop.Services;
 
 namespace AndroDos.Desktop;
 
 public partial class App : Application
 {
     private Mutex? mutex;
+
+    public static ThemeManager Theme { get; } = new();
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
         string? Value(string name)
         {
             var index = Array.IndexOf(e.Args, name);
             return index >= 0 && index + 1 < e.Args.Length ? e.Args[index + 1] : null;
         }
+
         var root = Value("--root");
-        var identity = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
-            System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(root ?? Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AndroDos")).ToUpperInvariant())));
+        var normalizedRoot = Path.GetFullPath(root ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AndroDos"));
+        var identity = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalizedRoot.ToUpperInvariant())));
         mutex = new Mutex(true, "Local\\AndroDos-" + identity, out var created);
-        if (!created) { MessageBox.Show("AndroDos כבר פתוח עבור הספרייה הזו."); Shutdown(); return; }
+        if (!created)
+        {
+            MessageBox.Show("AndroDos כבר פתוח עבור הספרייה הזו.", "AndroDos", MessageBoxButton.OK, MessageBoxImage.Information);
+            Shutdown();
+            return;
+        }
+
         DispatcherUnhandledException += (_, error) =>
         {
-            MessageBox.Show(error.Exception.Message, "AndroDos", MessageBoxButton.OK, MessageBoxImage.Error);
+            try
+            {
+                AppMessageDialog.ShowError(
+                    MainWindow,
+                    "אירעה שגיאה בלתי צפויה",
+                    "הפעולה נקטעה עקב תקלה מקומית. אפשר להמשיך לעבוד או לשמור דוח אבחון.",
+                    error.Exception.ToString());
+            }
+            catch
+            {
+                MessageBox.Show(error.Exception.Message, "AndroDos", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
             error.Handled = true;
         };
-        new MainWindow(root, Value("--smoke-output")).Show();
+
+        var mainWindow = new MainWindow(root, Value("--smoke-output"));
+        MainWindow = mainWindow;
+        mainWindow.Show();
     }
-    protected override void OnExit(ExitEventArgs e) { mutex?.Dispose(); base.OnExit(e); }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        Theme.Shutdown();
+        mutex?.Dispose();
+        base.OnExit(e);
+    }
 }

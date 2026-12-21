@@ -1,0 +1,516 @@
+<UserControl x:Class="AndroDos.Desktop.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:AndroDos.Desktop.Controls">
+  <ScrollViewer VerticalScrollBarVisibility="Auto"
+                HorizontalScrollBarVisibility="Disabled">
+    <Grid Margin="24,20,24,24">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MaxWidth="840" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <StackPanel Grid.Column="0">
+      <!-- Page Header -->
+      <StackPanel Margin="0,0,0,18">
+        <TextBlock Text="הגדרות" Style="{StaticResource TitlePageTextStyle}" />
+        <TextBlock Text="תיקיית מנוע ההרצה, גרפיקה ותצוגה, אחסון נתונים, הרשאות ברירת מחדל, שפה, עדכונים ומידע משפטי."
+                   Style="{StaticResource SubtitleTextStyle}"
+                   Margin="0,4,0,0" />
+      </StackPanel>
+
+      <!-- Card 1: AndroDos Engine Bundle Folder (Core integration + Error Pattern #4 inline validation) -->
+      <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+        <StackPanel>
+          <Grid Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="מנוע ההרצה AndroDos" Style="{StaticResource TitleSectionTextStyle}" VerticalAlignment="Center" />
+            <controls:StatusPill x:Name="EngineStatusPill" Grid.Column="1" Kind="NotTested" CustomText="לא הוגדר" />
+          </Grid>
+
+          <TextBlock Text="בחרו את תיקיית חבילת המנוע המכילה את AndroDos.Engine.exe, התיקייה runtime, הקובץ framework.jar והקובץ framework.jar.sha256. אין שימוש באמולטור או במכונה וירטואלית."
+                     Style="{StaticResource CaptionTextStyle}"
+                     Margin="0,0,0,12" />
+
+          <TextBlock Text="תיקיית חבילת מנוע נוכחית" Style="{StaticResource BodyStrongTextStyle}" Margin="0,0,0,6" />
+          <TextBox x:Name="EnginePathBox"
+                   Style="{StaticResource AppTextBoxStyle}"
+                   FontFamily="{StaticResource MonoFontFamily}"
+                   FontSize="{StaticResource FontSizeMono}"
+                   FlowDirection="LeftToRight"
+                   IsReadOnly="True"
+                   controls:TextBoxHelper.Placeholder="טרם נבחרה תיקיית מנוע"
+                   AutomationProperties.Name="נתיב תיקיית מנוע AndroDos" />
+
+          <!-- Inline Validation Error (Error Pattern #4 from 08-errors.html) -->
+          <StackPanel x:Name="EngineErrorPanel"
+                      Orientation="Horizontal"
+                      Visibility="Collapsed"
+                      Margin="0,8,0,0"
+                      AutomationProperties.LiveSetting="Assertive">
+            <Viewbox Width="15" Height="15" Margin="0,2,6,0" VerticalAlignment="Top" FlowDirection="LeftToRight">
+              <Path Data="{StaticResource IconStatusBroken}"
+                    Width="24"
+                    Height="24"
+                    Stroke="{DynamicResource DangerSubtleFgBrush}"
+                    StrokeThickness="2.1"
+                    StrokeStartLineCap="Round"
+                    StrokeEndLineCap="Round"
+                    StrokeLineJoin="Round" />
+            </Viewbox>
+            <TextBlock x:Name="EngineErrorText"
+                       FontSize="12.5"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource DangerSubtleFgBrush}" />
+          </StackPanel>
+
+          <WrapPanel Orientation="Horizontal" Margin="0,12,0,0">
+            <Button x:Name="ChooseEngineButton"
+                    Content="בחר תיקיית מנוע..."
+                    Style="{StaticResource PrimarySmallButtonStyle}"
+                    Margin="0,0,8,4"
+                    Click="ChooseEngine_Click"
+                    AutomationProperties.Name="בחר את תיקיית חבילת מנוע AndroDos"
+                    AutomationProperties.AutomationId="ChooseEngine" />
+            <Button x:Name="OpenEngineFolderButton"
+                    Content="פתח בסייר הקבצים"
+                    Style="{StaticResource SecondarySmallButtonStyle}"
+                    Margin="0,0,0,4"
+                    Click="OpenEngineFolder_Click"
+                    AutomationProperties.Name="פתח תיקיית מנוע בסייר הקבצים" />
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- Card 2: Graphics & Theme -->
+      <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+        <StackPanel>
+          <TextBlock Text="גרפיקה ותצוגה" Style="{StaticResource TitleSectionTextStyle}" Margin="0,0,0,12" />
+
+          <TextBlock Text="מנוע ציור (גרפיקה)" Style="{StaticResource BodyStrongTextStyle}" Margin="0,0,0,8" />
+
+          <RadioButton x:Name="GpuAutoRadio"
+                       GroupName="GraphicsMode"
+                       Style="{StaticResource RadioCardStyle}"
+                       Margin="0,0,0,8"
+                       Checked="GraphicsRadio_Checked"
+                       AutomationProperties.Name="GPU אוטומטי (מומלץ)">
+            <StackPanel>
+              <TextBlock Text="GPU אוטומטי (מומלץ)" FontWeight="SemiBold" />
+              <TextBlock Text="העדפה להאצת כרטיס מסך עם מעבר אוטומטי לציור תוכנה במקרה של תקלה. בגרסת המנוע הנוכחית ציור התוכנה (CPU) פעיל כברירת מחדל."
+                         Style="{StaticResource CaptionTextStyle}"
+                         Margin="0,2,0,0" />
+            </StackPanel>
+          </RadioButton>
+
+          <RadioButton x:Name="SoftwareCpuRadio"
+                       GroupName="GraphicsMode"
+                       Style="{StaticResource RadioCardStyle}"
+                       Checked="GraphicsRadio_Checked"
+                       AutomationProperties.Name="ציור תוכנה (CPU)">
+            <StackPanel>
+              <TextBlock Text="ציור תוכנה (CPU)" FontWeight="SemiBold" />
+              <TextBlock Text="מצב תאימות יציב יותר; מתאים אם מופיעים מסכים שחורים או תקלות תצוגה במחשבים ישנים."
+                         Style="{StaticResource CaptionTextStyle}"
+                         Margin="0,2,0,0" />
+            </StackPanel>
+          </RadioButton>
+
+          <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,16,0,16" />
+
+          <!-- Theme Selector -->
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
+              <TextBlock Text="ערכת נושא" Style="{StaticResource BodyStrongTextStyle}" />
+              <TextBlock Text="במצב ניגודיות גבוהה של Windows, התוכנה מותאמת אוטומטית לצבעי המערכת."
+                         Style="{StaticResource CaptionTextStyle}"
+                         Margin="0,2,0,0" />
+            </StackPanel>
+
+            <Border Grid.Column="1"
+                    Background="{DynamicResource BgSubtleBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="{DynamicResource ControlBorderThickness}"
+                    CornerRadius="10"
+                    Padding="4"
+                    VerticalAlignment="Center">
+              <WrapPanel Orientation="Horizontal">
+                <RadioButton x:Name="ThemeSystemRadio"
+                             Content="לפי Windows"
+                             GroupName="SettingsTheme"
+                             Style="{StaticResource SegmentedRadioStyle}"
+                             Margin="0,0,4,0"
+                             Checked="ThemeRadio_Checked"
+                             AutomationProperties.Name="ערכת נושא לפי Windows" />
+                <RadioButton x:Name="ThemeLightRadio"
+                             Content="בהיר"
+                             GroupName="SettingsTheme"
+                             Style="{StaticResource SegmentedRadioStyle}"
+                             Margin="0,0,4,0"
+                             Checked="ThemeRadio_Checked"
+                             AutomationProperties.Name="ערכת נושא בהירה" />
+                <RadioButton x:Name="ThemeDarkRadio"
+                             Content="כהה"
+                             GroupName="SettingsTheme"
+                             Style="{StaticResource SegmentedRadioStyle}"
+                             Checked="ThemeRadio_Checked"
+                             AutomationProperties.Name="ערכת נושא כהה" />
+              </WrapPanel>
+            </Border>
+          </Grid>
+
+          <!-- Live Windows High Contrast Indicator -->
+          <Border x:Name="HighContrastActiveBanner"
+                  Visibility="Collapsed"
+                  Background="{DynamicResource StatusInfoBgBrush}"
+                  BorderBrush="{DynamicResource StatusInfoBorderBrush}"
+                  BorderThickness="{DynamicResource CardBorderThickness}"
+                  CornerRadius="10"
+                  Padding="12,10"
+                  Margin="0,12,0,0">
+            <TextBlock Text="מצב ניגודיות גבוהה של Windows פעיל כעת — התוכנה משתמשת אוטומטית בצבעי המערכת."
+                       Foreground="{DynamicResource StatusInfoFgBrush}"
+                       FontSize="13"
+                       FontWeight="SemiBold" />
+          </Border>
+        </StackPanel>
+      </Border>
+
+      <!-- Card 3: App Data Storage -->
+      <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+        <StackPanel>
+          <TextBlock Text="אחסון נתוני אפליקציות" Style="{StaticResource TitleSectionTextStyle}" />
+          <TextBlock Text="הנתונים של כל אפליקציה נשמרים בתיקייה נפרדת ומבודדת ב־AppContainer."
+                     Style="{StaticResource CaptionTextStyle}"
+                     Margin="0,4,0,12" />
+
+          <TextBlock Text="תיקיית אחסון נוכחית" Style="{StaticResource BodyStrongTextStyle}" Margin="0,0,0,6" />
+          <TextBox x:Name="StoragePathBox"
+                   Style="{StaticResource AppTextBoxStyle}"
+                   FontFamily="{StaticResource MonoFontFamily}"
+                   FontSize="{StaticResource FontSizeMono}"
+                   FlowDirection="LeftToRight"
+                   IsReadOnly="True"
+                   AutomationProperties.Name="תיקיית אחסון נתוני האפליקציות" />
+          <TextBlock x:Name="StorageUsageText"
+                     Style="{StaticResource CaptionTextStyle}"
+                     Margin="0,6,0,12" />
+
+          <WrapPanel Orientation="Horizontal">
+            <Button Content="פתח בסייר הקבצים"
+                    Style="{StaticResource SecondarySmallButtonStyle}"
+                    Margin="0,0,8,4"
+                    Click="OpenStorageFolder_Click"
+                    AutomationProperties.Name="פתח תיקיית אחסון נתוני אפליקציות בסייר הקבצים" />
+            <Button Content="פתח תיקיית יומנים"
+                    Style="{StaticResource SecondarySmallButtonStyle}"
+                    Margin="0,0,0,4"
+                    Click="OpenLogsFolder_Click"
+                    AutomationProperties.Name="פתח תיקיית יומני הרצה בסייר הקבצים" />
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- Card 4: Default App Permissions -->
+      <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+        <StackPanel>
+          <TextBlock Text="הרשאות ברירת מחדל לאפליקציות" Style="{StaticResource TitleSectionTextStyle}" />
+          <TextBlock Text="העדפות ברירת מחדל לאפליקציות חדשות. במנוע הנוכחי גישת הרשת נאכפת על ידי Windows לפי הרשאת INTERNET במניפסט."
+                     Style="{StaticResource CaptionTextStyle}"
+                     Margin="0,4,0,14" />
+
+          <!-- Storage -->
+          <Grid Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource BgSubtleBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Margin="0,0,12,0" VerticalAlignment="Top">
+              <Viewbox Width="17" Height="17" FlowDirection="LeftToRight">
+                <Path Data="{StaticResource IconFolder}" Width="24" Height="24" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+              </Viewbox>
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+              <TextBlock Text="אחסון מבודד" FontWeight="SemiBold" />
+              <TextBlock Text="גישה לתיקיית הנתונים המבודדת של האפליקציה בלבד (ללא גישה למסמכים אישיים)." Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
+            </StackPanel>
+            <CheckBox x:Name="DefaultStorageSwitch"
+                      Grid.Column="2"
+                      Style="{StaticResource ToggleSwitchStyle}"
+                      VerticalAlignment="Center"
+                      Checked="DefaultPermissionSwitch_Changed"
+                      Unchecked="DefaultPermissionSwitch_Changed"
+                      AutomationProperties.Name="הרשאת ברירת מחדל לאחסון מבודד" />
+          </Grid>
+
+          <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,12" />
+
+          <!-- Network -->
+          <Grid Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource BgSubtleBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Margin="0,0,12,0" VerticalAlignment="Top">
+              <Viewbox Width="17" Height="17" FlowDirection="LeftToRight">
+                <Path Data="{StaticResource IconGlobe}" Width="24" Height="24" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+              </Viewbox>
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+              <TextBlock Text="רשת (אינטרנט)" FontWeight="SemiBold" />
+              <TextBlock Text="חיבור לאינטרנט עבור אפליקציות שמבקשות זאת במניפסט." Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
+            </StackPanel>
+            <CheckBox x:Name="DefaultNetworkSwitch"
+                      Grid.Column="2"
+                      Style="{StaticResource ToggleSwitchStyle}"
+                      VerticalAlignment="Center"
+                      Checked="DefaultPermissionSwitch_Changed"
+                      Unchecked="DefaultPermissionSwitch_Changed"
+                      AutomationProperties.Name="הרשאת ברירת מחדל לרשת" />
+          </Grid>
+
+          <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,12" />
+
+          <!-- Camera -->
+          <Grid Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource BgSubtleBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Margin="0,0,12,0" VerticalAlignment="Top">
+              <Viewbox Width="17" Height="17" FlowDirection="LeftToRight">
+                <Path Data="{StaticResource IconCamera}" Width="24" Height="24" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+              </Viewbox>
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+              <TextBlock Text="מצלמה" FontWeight="SemiBold" />
+              <TextBlock Text="כבוי כברירת מחדל לשמירה על פרטיות." Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
+            </StackPanel>
+            <CheckBox x:Name="DefaultCameraSwitch"
+                      Grid.Column="2"
+                      Style="{StaticResource ToggleSwitchStyle}"
+                      VerticalAlignment="Center"
+                      Checked="DefaultPermissionSwitch_Changed"
+                      Unchecked="DefaultPermissionSwitch_Changed"
+                      AutomationProperties.Name="הרשאת ברירת מחדל למצלמה" />
+          </Grid>
+
+          <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,12" />
+
+          <!-- Microphone -->
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource BgSubtleBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Margin="0,0,12,0" VerticalAlignment="Top">
+              <Viewbox Width="17" Height="17" FlowDirection="LeftToRight">
+                <Path Data="{StaticResource IconMic}" Width="24" Height="24" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+              </Viewbox>
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+              <TextBlock Text="מיקרופון" FontWeight="SemiBold" />
+              <TextBlock Text="כבוי כברירת מחדל לשמירה על פרטיות." Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
+            </StackPanel>
+            <CheckBox x:Name="DefaultMicrophoneSwitch"
+                      Grid.Column="2"
+                      Style="{StaticResource ToggleSwitchStyle}"
+                      VerticalAlignment="Center"
+                      Checked="DefaultPermissionSwitch_Changed"
+                      Unchecked="DefaultPermissionSwitch_Changed"
+                      AutomationProperties.Name="הרשאת ברירת מחדל למיקרופון" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <!-- Card 5: Language & Updates -->
+      <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+        <StackPanel>
+          <TextBlock Text="שפה ועדכונים" Style="{StaticResource TitleSectionTextStyle}" Margin="0,0,0,12" />
+
+          <Grid Margin="0,0,0,16">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" MaxWidth="360" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+              <TextBlock Text="שפת הממשק" Style="{StaticResource BodyStrongTextStyle}" Margin="0,0,0,6" />
+              <ComboBox x:Name="LanguageCombo"
+                        SelectionChanged="LanguageCombo_SelectionChanged"
+                        AutomationProperties.Name="שפת הממשק">
+                <ComboBoxItem Content="עברית (מימין לשמאל)" Tag="he" />
+                <ComboBoxItem Content="English (בקרוב)" Tag="en" />
+                <ComboBoxItem Content="Français (בקרוב)" Tag="fr" />
+              </ComboBox>
+              <TextBlock Text="בגרסה זו ממשק העברית פעיל במלואו; תרגומים נוספים יתווספו בעדכונים הבאים."
+                         Style="{StaticResource CaptionTextStyle}"
+                         Margin="0,6,0,0" />
+            </StackPanel>
+          </Grid>
+
+          <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,14" />
+
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource BgSubtleBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Margin="0,0,12,0" VerticalAlignment="Top">
+              <Viewbox Width="17" Height="17" FlowDirection="LeftToRight">
+                <Path Data="{StaticResource IconRefresh}" Width="24" Height="24" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+              </Viewbox>
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+              <TextBlock Text="עדכונים אוטומטיים" FontWeight="SemiBold" />
+              <TextBlock x:Name="UpdatesCaptionText"
+                         Text="גרסה נוכחית: 0.1.0 (בטא) • שרת העדכונים אינו מחובר בגרסת פיתוח זו."
+                         Style="{StaticResource CaptionTextStyle}"
+                         Margin="0,2,0,0" />
+            </StackPanel>
+            <CheckBox x:Name="AutoUpdatesSwitch"
+                      Grid.Column="2"
+                      Style="{StaticResource ToggleSwitchStyle}"
+                      VerticalAlignment="Center"
+                      Checked="AutoUpdatesSwitch_Changed"
+                      Unchecked="AutoUpdatesSwitch_Changed"
+                      AutomationProperties.Name="הפעל עדכונים אוטומטיים" />
+          </Grid>
+
+          <Button Content="בדוק עדכונים עכשיו"
+                  Style="{StaticResource SecondarySmallButtonStyle}"
+                  HorizontalAlignment="Left"
+                  Margin="0,12,0,0"
+                  Click="CheckUpdates_Click"
+                  AutomationProperties.Name="בדוק אם קיימים עדכונים" />
+        </StackPanel>
+      </Border>
+
+      <!-- Card 6: Google Services Disclosure -->
+      <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+        <StackPanel>
+          <TextBlock Text="שירותי גוגל ומגבלות הבטא" Style="{StaticResource TitleSectionTextStyle}" Margin="0,0,0,10" />
+          <Border Background="{DynamicResource StatusInfoBgBrush}"
+                  BorderBrush="{DynamicResource StatusInfoBorderBrush}"
+                  BorderThickness="{DynamicResource CardBorderThickness}"
+                  CornerRadius="12"
+                  Padding="14,12">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <Viewbox Width="18" Height="18" Margin="0,2,10,0" VerticalAlignment="Top" FlowDirection="LeftToRight">
+                <Path Data="{StaticResource IconInfo}"
+                      Width="24"
+                      Height="24"
+                      Stroke="{DynamicResource StatusInfoFgBrush}"
+                      StrokeThickness="2"
+                      StrokeStartLineCap="Round"
+                      StrokeEndLineCap="Round" />
+              </Viewbox>
+              <TextBlock Grid.Column="1"
+                         Text="שירותי גוגל (חנות Google Play, התחברות עם Google והתראות Push) אינם כלולים עדיין ב־AndroDos. אפליקציות שתלויות בהם עשויות לעבוד חלקית בלבד או לא לעבוד כלל."
+                         Foreground="{DynamicResource StatusInfoFgBrush}"
+                         FontSize="13.5" />
+            </Grid>
+          </Border>
+        </StackPanel>
+      </Border>
+
+      <!-- Card 7: Accessibility, Privacy, Legal & Local Diagnostics -->
+      <Border Style="{StaticResource CardBorderStyle}">
+        <StackPanel>
+          <TextBlock Text="נגישות, פרטיות, אבחון ומידע משפטי" Style="{StaticResource TitleSectionTextStyle}" Margin="0,0,0,10" />
+
+          <Button Style="{StaticResource ActionRowButtonStyle}"
+                  Click="OpenAccessibility_Click"
+                  AutomationProperties.Name="פתח הצהרת נגישות">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <StackPanel>
+                <TextBlock Text="הצהרת נגישות" FontWeight="SemiBold" />
+                <TextBlock Text="עמידה בת״י 5568 חלק 1 (WCAG 2.2 AA), תמיכה במקלדת, קוראי מסך וניגודיות גבוהה, ודרכי פנייה לדיווח על בעיות נגישות."
+                           Style="{StaticResource CaptionTextStyle}"
+                           Margin="0,2,0,0" />
+              </StackPanel>
+              <TextBlock Grid.Column="1" Text="←" VerticalAlignment="Center" Margin="12,0,0,0" Foreground="{DynamicResource TextMutedBrush}" />
+            </Grid>
+          </Button>
+
+          <Button Style="{StaticResource ActionRowButtonStyle}"
+                  Click="OpenPrivacy_Click"
+                  AutomationProperties.Name="פתח מדיניות פרטיות">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <StackPanel>
+                <TextBlock Text="מדיניות פרטיות" FontWeight="SemiBold" />
+                <TextBlock Text="לפי חוק הגנת הפרטיות (תיקון 13): ללא מעקב או פרסום; דוחות תקלה נוצרים רק ביוזמתך לאחר ניקוי מזהים."
+                           Style="{StaticResource CaptionTextStyle}"
+                           Margin="0,2,0,0" />
+              </StackPanel>
+              <TextBlock Grid.Column="1" Text="←" VerticalAlignment="Center" Margin="12,0,0,0" Foreground="{DynamicResource TextMutedBrush}" />
+            </Grid>
+          </Button>
+
+          <Button Style="{StaticResource ActionRowButtonStyle}"
+                  Click="OpenTerms_Click"
+                  AutomationProperties.Name="פתח תנאי שימוש ורישיונות קוד פתוח">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <StackPanel>
+                <TextBlock Text="תנאי שימוש ורישיונות קוד פתוח" FontWeight="SemiBold" />
+                <TextBlock Text="טיוטת הסכם רישיון למשתמש (דין ישראלי) ומידע על רכיבי הקוד הפתוח."
+                           Style="{StaticResource CaptionTextStyle}"
+                           Margin="0,2,0,0" />
+              </StackPanel>
+              <TextBlock Grid.Column="1" Text="←" VerticalAlignment="Center" Margin="12,0,0,0" Foreground="{DynamicResource TextMutedBrush}" />
+            </Grid>
+          </Button>
+
+          <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,12,0,14" />
+
+          <!-- Local Diagnostics Export -->
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+              <TextBlock Text="ייצוא דוח אבחון מקומי" FontWeight="SemiBold" />
+              <TextBlock Text="כולל גרסת תוכנה, מערכת הפעלה, מספר אפליקציות וזמינות מנוע. אינו כולל רשימת אפליקציות, נתיבים או יומנים — ללא שליחה לרשת."
+                         Style="{StaticResource CaptionTextStyle}"
+                         Margin="0,2,0,0" />
+            </StackPanel>
+            <Button Grid.Column="1"
+                    Content="שמור דוח מקומי (.json)"
+                    Style="{StaticResource SecondarySmallButtonStyle}"
+                    VerticalAlignment="Center"
+                    Click="ExportDiagnostics_Click"
+                    AutomationProperties.Name="שמור דוח אבחון מקומי לקובץ JSON" />
+          </Grid>
+        </StackPanel>
+      </Border>
+      </StackPanel>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

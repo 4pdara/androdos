@@ -39,7 +39,7 @@ public static class CommandRunner
 /// Packaging the bundle with the installer is release work (M6); until then
 /// the user selects a bundle folder in Settings (CLI: <c>configure-engine FOLDER</c>).
 /// </summary>
-public sealed record EngineBundle(string Root, string Engine, string Runtime, string Framework, string FrameworkSha256)
+public sealed partial record EngineBundle(string Root, string Engine, string Runtime, string Framework, string FrameworkSha256)
 {
     public const string EngineFile = "AndroDos.Engine.exe", RuntimeDirectory = "runtime",
         FrameworkFile = "framework.jar", FrameworkHashFile = "framework.jar.sha256";
@@ -53,6 +53,8 @@ public sealed record EngineBundle(string Root, string Engine, string Runtime, st
         if (string.IsNullOrWhiteSpace(folder)) throw new InvalidOperationException(NotConfigured);
         var root = Path.GetFullPath(folder);
         if (!Directory.Exists(root)) throw new InvalidOperationException("The AndroDos engine bundle folder does not exist: " + root);
+        if (File.Exists(Path.Combine(root, InstalledManifest)) && !File.Exists(Path.Combine(root, EngineFile)))
+            return OpenInstalled(root);
         string Need(string name)
         {
             var path = Path.Combine(root, name);
@@ -70,6 +72,47 @@ public sealed record EngineBundle(string Root, string Engine, string Runtime, st
         if (!Regex.IsMatch(hash, "^[0-9a-f]{64}$"))
             throw new InvalidDataException(FrameworkHashFile + " must hold the SHA-256 of framework.jar (64 hex digits).");
         return new(root, engine, runtime, framework, hash);
+    }
+}
+
+public sealed partial record EngineBundle
+{
+    /// <summary>The engine installer's program folder (docs/INSTALLER.md): <c>engine\AndroDos.Engine.exe</c>,
+    /// <c>runtime\</c>, <c>framework\*.jar</c> and <c>install-manifest.json</c>, which holds every
+    /// installed file's SHA-256.</summary>
+    public const string InstalledManifest = "install-manifest.json";
+
+    /// <summary>The per-user install location of the AndroDos Engine installer.</summary>
+    public static string DefaultInstallFolder =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "AndroDos Engine");
+
+    /// <summary>The installed engine, when the installer's folder holds a complete one; otherwise null.</summary>
+    public static EngineBundle? FindInstalled(string? folder = null)
+    {
+        try { return Open(folder ?? DefaultInstallFolder); }
+        catch (Exception e) when (e is InvalidOperationException or InvalidDataException or IOException or
+                                   UnauthorizedAccessException or System.Text.Json.JsonException) { return null; }
+    }
+
+    static EngineBundle OpenInstalled(string root)
+    {
+        var engine = Path.Combine(root, "engine", EngineFile);
+        if (!File.Exists(engine)) throw new InvalidOperationException("The installed AndroDos engine has no engine\\" + EngineFile + ": " + root);
+        var runtime = Path.Combine(root, RuntimeDirectory);
+        if (!Directory.Exists(runtime)) throw new InvalidOperationException("The installed AndroDos engine has no runtime folder: " + root);
+        var frameworkDir = Path.Combine(root, "framework");
+        var jars = Directory.Exists(frameworkDir) ? Directory.GetFiles(frameworkDir, "*.jar") : [];
+        if (jars.Length != 1) throw new InvalidOperationException("The installed AndroDos engine must hold exactly one framework jar: " + root);
+        var manifestPath = Path.Combine(root, InstalledManifest);
+        if (new FileInfo(manifestPath).Length > 16 * 1024 * 1024) throw new InvalidDataException(InstalledManifest + " is too large.");
+        using var manifest = System.Text.Json.JsonDocument.Parse(File.ReadAllText(manifestPath));
+        var relative = "framework/" + Path.GetFileName(jars[0]);
+        string? hash = null;
+        foreach (var entry in manifest.RootElement.GetProperty("files").EnumerateArray())
+            if (entry.GetProperty("file").GetString() == relative) hash = entry.GetProperty("sha256").GetString()?.ToLowerInvariant();
+        if (hash is null || !Regex.IsMatch(hash, "^[0-9a-f]{64}$"))
+            throw new InvalidDataException(InstalledManifest + " has no SHA-256 for " + relative + ".");
+        return new(root, engine, runtime, jars[0], hash);
     }
 }
 

@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AndroDos — גלריית מסכי העיצוב והלוגו</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="preview-bar" role="region" aria-label="סרגל תצוגה מקדימה של מוקאפים">
+    <div class="preview-bar-group">
+      <span class="preview-label">תצוגה מקדימה של העיצוב (אינה חלק מחלון התוכנה)</span>
+    </div>
+    <div class="preview-bar-group">
+      <span class="preview-label">ערכת נושא:</span>
+      <button type="button" class="preview-btn" data-set-theme="light" aria-pressed="true">בהיר</button>
+      <button type="button" class="preview-btn" data-set-theme="dark" aria-pressed="false">כהה</button>
+      <button type="button" class="preview-btn" data-set-theme="hc" aria-pressed="false">ניגודיות גבוהה (Windows)</button>
+      <span class="preview-label" style="margin-right:8px;">קנה מידה:</span>
+      <button type="button" class="preview-btn" data-set-scale="100" aria-pressed="true">100%</button>
+      <button type="button" class="preview-btn" data-set-scale="150" aria-pressed="false">150%</button>
+      <button type="button" class="preview-btn" data-set-scale="200" aria-pressed="false">200%</button>
+    </div>
+  </div>
+
+  <main class="stage">
+    <div class="window-frame" style="min-height:auto;">
+      <div class="main-scroll" style="padding:30px 34px;">
+        <div class="row-between" style="margin-bottom:22px;">
+          <div class="row-gap" style="gap:14px;">
+            <img src="../logo/app-icon.svg" alt="סמל AndroDos" class="brand-logo-tile lg" width="56" height="56">
+            <div>
+              <div class="brand-name-row">
+                <h1>AndroDos — מוקאפים למערכת העיצוב</h1>
+                <span class="beta-pill">בטא ציבורית</span>
+              </div>
+              <p class="subtitle">עיצוב חלון Windows בהיר עם דגש כחול ולוגו A כתומה עם קשת על ריבוע כחול כהה • עברית מימין לשמאל • ת״י 5568 / WCAG 2.2 AA.</p>
+            </div>
+          </div>
+          <div class="btn-group">
+            <a href="../logo/preview.html" class="btn btn-primary">תצוגת הלוגו (SVG)</a>
+            <a href="../DESIGN.md" class="btn btn-secondary">מפרט העיצוב (DESIGN.md)</a>
+          </div>
+        </div>
+
+        <div class="banner" role="note">
+          <svg class="banner-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"></circle><line x1="12" y1="10" x2="12" y2="16"></line><circle cx="12" cy="7.2" r="0.8" fill="currentColor" stroke="none"></circle>
+          </svg>
+          <div class="banner-body">
+            אפשר לעבור בכל מסך בין <strong>בהיר</strong>, <strong>כהה</strong> ו<strong>ניגודיות גבוהה</strong>, לבדוק קנה מידה של <strong>150% / 200%</strong>, ולנווט עם מקש <strong>Tab</strong> לבדיקת טבעת הפוקוס. כל מצב תאימות כולל סמל ייחודי ומילה (לעולם לא צבע בלבד).
+          </div>
+        </div>
+
+        <div class="gallery-grid" role="list">
+          <a class="gallery-card" href="01-home-apps.html" role="listitem">
+            <div class="row-between">
+              <h2>1. מסך הבית — אפליקציות</h2>
+              <span class="badge badge-works">מסך ראשי</span>
+            </div>
+            <p class="caption">סרגל צד ימני (4 פריטים, כרטיס ״מצב המערכת״, ״ארגז חול פעיל״ ו״ללא שירותי גוגל״), 5 שבבי סינון כולל ״לא נבדק עדיין״, אזור גרירת APK ורשת כרטיסי אפליקציות.</p>
+          </a>
+
+          <a class="gallery-card" href="02-install-apk.html" role="listitem">
+            <div class="row-between">
+              <h2>2. התקנת APK ובדיקת חתימה</h2>
+              <span class="badge badge-untested">התקנה</span>
+            </div>
+            <p class="caption">בדיקת חתימה לפני התקנה עם אזהרת אבטחה כנה, סימון ״לא נבדק עדיין״, אזהרת שירותי גוגל והגדרת הרשאות ארגז החול.</p>
+          </a>
+
+          <a class="gallery-card" href="03-app-details.html" role="listitem">
+            <div class="row-between">
+              <h2>3. פרטי אפליקציה</h2>
+              <span class="badge badge-partial">פרטים</span>
+            </div>
+            <p class="caption">פרטי ״עורך תמונות״, הסבר תאימות, הצמדה לתפריט התחלה, הרשאות לכל אפליקציה, עקיפת גרפיקה, בידוד AppContainer ו־SHA-256.</p>
+          </a>
+
+          <a class="gallery-card" href="04-report-problem.html" role="listitem">
+            <div class="row-between">
+              <h2>4. דיווח תקלה (דיאלוג)</h2>
+              <span class="badge badge-info">שקיפות</span>
+            </div>
+            <p class="caption">הצגה מדויקת של מה נשלח עם תיבות סימון, תצוגה מקדימה של היומן המנוקה, קישור למדיניות הפרטיות ו״שמור לקובץ (.zip) במקום לשלוח״.</p>
+          </a>
+
+          <a class="gallery-card" href="05-settings.html" role="listitem">
+            <div class="row-between">
+              <h2>5. הגדרות</h2>
+              <span class="badge badge-info">הגדרות</span>
+            </div>
+            <p class="caption">גרפיקה (GPU אוטומטי / ציור תוכנה), ערכת נושא, תיקיית נתונים, הרשאות ברירת מחדל, שפה, עדכונים אוטומטיים, הצהרת נגישות ומדיניות פרטיות.</p>
+          </a>
+
+          <a class="gallery-card" href="06-first-run.html" role="listitem">
+            <div class="row-between">
+              <h2>6. הפעלה ראשונה</h2>
+              <span class="badge badge-running">היכרות</span>
+            </div>
+            <p class="caption">מסך פתיחה עם הלוגו החדש, 3 עקרונות כנים (חלונות Windows, ארגז חול ובדיקת חתימה, מגבלות הבטא) והעדפות ראשוניות.</p>
+          </a>
+
+          <a class="gallery-card" href="07-empty-state.html" role="listitem">
+            <div class="row-between">
+              <h2>7. מצב ריק (ללא אפליקציות)</h2>
+              <span class="badge badge-untested">מצב ריק</span>
+            </div>
+            <p class="caption">אזור גרירה ברור להתקנת ה־APK הראשון, איור וקטורי מקורי ותצוגת משנה של מצב ללא תוצאות חיפוש.</p>
+          </a>
+
+          <a class="gallery-card" href="08-errors.html" role="listitem">
+            <div class="row-between">
+              <h2>8. מצבי שגיאה והתאוששות</h2>
+              <span class="badge badge-broken">שגיאות</span>
+            </div>
+            <p class="caption">באנר התאוששות מקריסה, דיאלוג חתימת APK פגומה, קובץ ARM בלבד ושגיאת הרשאות אחסון.</p>
+          </a>
+
+          <a class="gallery-card" href="09-control-states.html" role="listitem">
+            <div class="row-between">
+              <h2>9. מצבי פקדים ומערכת העיצוב</h2>
+              <span class="badge badge-works">מפרט חי</span>
+            </div>
+            <p class="caption">כל הפקדים ב־5 מצבים במקביל, כל 5 מצבי הסטטוס עם סמלים, ודוגמית הצבעים החיה.</p>
+          </a>
+
+          <a class="gallery-card" href="../logo/preview.html" role="listitem">
+            <div class="row-between">
+              <h2>10. נכסי לוגו (SVG)</h2>
+              <span class="badge badge-info">מיתוג</span>
+            </div>
+            <p class="caption">app-icon, mark-transparent, mark-mono-dark, mark-mono-light ו־wordmark על רקע בהיר וכהה ובגדלים 16 עד 256 פיקסלים.</p>
+          </a>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="preview.js"></script>
+</body>
+</html>

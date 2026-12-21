@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 144" width="600" height="144" role="img" aria-labelledby="androdos-wordmark-title">
+  <title id="androdos-wordmark-title">AndroDos</title>
+  <defs>
+    <linearGradient id="wmTileBg" x1="72" y1="8" x2="72" y2="136" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#192438"/>
+      <stop offset="100%" stop-color="#111A2B"/>
+    </linearGradient>
+    <linearGradient id="wmRightLeg" x1="76" y1="38" x2="114" y2="110" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D9401B"/>
+      <stop offset="55%" stop-color="#EA531E"/>
+      <stop offset="100%" stop-color="#F66E1B"/>
+    </linearGradient>
+    <linearGradient id="wmLeftLeg" x1="72" y1="32" x2="32" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFA02A"/>
+      <stop offset="55%" stop-color="#FB7D1C"/>
+      <stop offset="100%" stop-color="#EC561E"/>
+    </linearGradient>
+    <linearGradient id="wmArch" x1="29" y1="106" x2="115" y2="106" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#DE3E1D"/>
+      <stop offset="48%" stop-color="#EC5220"/>
+      <stop offset="100%" stop-color="#F8781C"/>
+    </linearGradient>
+    <linearGradient id="wmRightFacet" x1="86" y1="79" x2="116" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFA22B"/>
+      <stop offset="60%" stop-color="#FC831E"/>
+      <stop offset="100%" stop-color="#F66D19"/>
+    </linearGradient>
+  </defs>
+  <!-- App Icon Tile (128x128 positioned at 8,8) -->
+  <g>
+    <rect x="8" y="8" width="128" height="128" rx="29" fill="url(#wmTileBg)"/>
+    <path d="M 81 32 L 118 112 L 100 112 L 72 51.5 Z" fill="url(#wmRightLeg)"/>
+    <path d="M 63 32 L 81 32 L 44 112 L 26 112 Z" fill="url(#wmLeftLeg)"/>
+    <path d="M 26 112 C 49 64 95 64 118 112 L 100 112 C 88 86 56 86 44 112 Z" fill="url(#wmArch)"/>
+    <path d="M 84.35 78.05 C 97.2 82.45 109.25 93.75 118 112 L 100 112 Z" fill="url(#wmRightFacet)"/>
+  </g>
+  <!-- AndroDos Wordmark -->
+  <text x="166" y="103" fill="#141E30" font-family="'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="92" font-weight="600" letter-spacing="-1.5">AndroDos</text>
+</svg>
