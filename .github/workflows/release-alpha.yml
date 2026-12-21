@@ -74,7 +74,7 @@ jobs:
           assert c['status'] in ('ahead', 'identical'), c['status']
           assert c['merge_base_commit']['sha'] == os.environ['DESKTOP_COMMIT']
           names = [f['filename'] for f in c.get('files', [])]
-          allowed = lambda n: n.startswith('docs/') or n == '.github/workflows/release-alpha.yml'
+          allowed = lambda n: n.startswith('docs/') or n in ('README.md', 'README.en.md', '.github/workflows/release-alpha.yml')
           assert all(allowed(n) for n in names), names
           own = [f['filename'] for f in json.load(open('tip.json'))['files']]
           assert not any(n.startswith('.github/') for n in own), ('the tag commit itself changes', own)
