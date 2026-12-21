@@ -98,6 +98,7 @@ jobs:
             artifacts/AndroDos-Engine-Setup-*.exe
             artifacts/SHA256SUMS.txt
           if-no-files-found: error
+          retention-days: 90
       # The manager's command line for the single-Setup test (not shipped).
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: success() && matrix.os == 'windows-2022'
@@ -147,4 +148,3 @@ jobs:
           name: single-setup-results-${{ matrix.os }}
           path: artifacts/setup-results
           retention-days: 30
-          retention-days: 90
