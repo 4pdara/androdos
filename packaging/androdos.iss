@@ -63,9 +63,9 @@ begin
 end;
 #endif
 
-; An update started by the manager (/SILENT /RELAUNCH=1, AndroDos.Core UpdateClient.StartSetup):
-; AndroDos opens again when Setup is done.
 [Code]
+// An update started by the manager (/SILENT /RELAUNCH=1, AndroDos.Core UpdateClient.StartSetup):
+// AndroDos opens again when Setup is done.
 <event('CurStepChanged')>
 procedure RelaunchAfterUpdate(CurStep: TSetupStep);
 var
