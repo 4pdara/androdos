@@ -76,13 +76,13 @@ def close_after_shown(state, settle=15, limit=300):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument('--setup', required=True)
-    p.add_argument('--cli', required=True, help='AndroDos.Cli.exe from the same build')
-    p.add_argument('--fixture', required=True)
+    p.add_argument('--setup', required=True, type=lambda x: str(Path(x).resolve()))
+    p.add_argument('--cli', required=True, type=lambda x: str(Path(x).resolve()), help='AndroDos.Cli.exe from the same build')
+    p.add_argument('--fixture', required=True, type=lambda x: str(Path(x).resolve()))
     p.add_argument('--engine-version', required=True)
     p.add_argument('--output', required=True)
     a = p.parse_args()
-    out = Path(a.output); out.mkdir(parents=True, exist_ok=True)
+    out = Path(a.output).resolve(); out.mkdir(parents=True, exist_ok=True)
     report = {'passed': False, 'steps': []}
     local = Path(os.environ['LOCALAPPDATA'])
     manager_dir = local / 'Programs' / 'AndroDos'
