@@ -506,7 +506,16 @@ public final class HostActivityLauncher {
         Bundle coreSettings = new Bundle();
         // ActivityManagerService.attachApplicationLocked: PlatformCompat's
         // disabled and loggable changes for the app (its target SDK).
-        HostPlatformCompat.Changes compat = HostPlatformCompat.forApplication(new ApplicationInfo(application));
+        HostPlatformCompat.Changes compat;
+        try {
+            compat = HostPlatformCompat.forApplication(new ApplicationInfo(application));
+        } catch (RuntimeException e) {
+            // Loud, and the product run's test requires the config line; the app
+            // still starts with no disabled change, as before the config was read.
+            System.err.println("ANDRODOS_APP_COMPAT_CONFIG error=" + e);
+            System.err.flush();
+            compat = new HostPlatformCompat.Changes(new long[0], new long[0]);
+        }
         client.bindApplication(application.processName, new ApplicationInfo(application), null, null, false,
                 ProviderInfoList.fromList(packages.processProviders()), null, null, null, null, null,
                 0, false, false, false, false, new Configuration(configuration),

@@ -1262,7 +1262,7 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
             # disabled changes for the fixture's target SDK 35 (the @Disabled ones and those
             # enabled since 36 or later), read from framework.jar's compat config by the original parser.
             compat=[l for l in record['lines'] if l.startswith('ANDRODOS_APP_COMPAT_CONFIG ')]
-            fields=dict(item.split('=',1) for item in compat[0].split()[1:]) if len(compat)==1 else {}
+            fields=dict(item.split('=',1) for item in compat[0].split()[1:] if '=' in item) if len(compat)==1 and ' error=' not in compat[0] else {}
             require(fields.get('target_sdk')=='35' and int(fields.get('files','0'))>=100 and int(fields.get('changes','0'))>=300
                 and 0<int(fields.get('disabled','0'))<int(fields.get('changes','0')),'run %d: no platform compat config for the app: %r'%(number,compat))
             require(not [l for l in bionic if l.startswith('ANDRODOS_BIONIC_FS_RESTORE')],'run %d: the %%fs safety net restored the FS base: %r'%(number,[l for l in bionic if 'FS_RESTORE' in l][:5]))
