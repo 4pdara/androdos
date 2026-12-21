@@ -60,6 +60,9 @@ def screenshot_ui(name):
     assert metadata.get("CompatListSwitchRendered") is True, metadata
     # The update offer (made up: nothing is requested) with its button, in light and dark; the beta number is shown.
     assert metadata.get("UpdateOfferRendered") is True and "בטא" in metadata["Version"], metadata
+    # The store: nothing is fetched before the user agrees; then seven tested apps of nine (made up) are shown.
+    assert metadata.get("StoreWelcomeRendered") is True and metadata.get("StoreCards") == 7, metadata
+    assert not (root / "store" / "catalog.json").exists()
     # microG: its switch is shown, off, and nothing of it is on the disk.
     assert metadata.get("MicroGOffByDefault") is True and not (root / "microg").exists(), metadata
     # WCAG 1.4.3 (IS 5568, level AA): text on every button, in light and dark.
@@ -198,6 +201,16 @@ try:
     assert json.loads(command("list").stdout) == []
     assert cached.exists()
     summary["library_removal_retains_engine_data"] = True
+    # The store against the real F-Droid: the signed index, a search, and an app downloaded, checked and imported.
+    refreshed = json.loads(command("store", "refresh").stdout)
+    assert refreshed["Apps"] > 3000, refreshed
+    found = {x["Package"]: x for x in json.loads(command("store", "search", "olauncher").stdout)}
+    offered = found["app.olauncher"]
+    bought = json.loads(command("store", "install", "app.olauncher").stdout)
+    assert bought["Sha256"] == offered["Sha256"] and bought["Identity"]["Signers"] == offered["Signer"], (offered, bought)
+    assert (root / "apks" / (offered["Sha256"] + ".apk")).stat().st_size == offered["Bytes"]
+    command("store", "install", "org.example.not.there", success=False)
+    summary["store"] = {"apps": refreshed["Apps"], "timestamp": refreshed["Timestamp"], "installed": offered["Package"], "version": offered["Version"]}
     summary["success"] = True
 finally:
     (out / "summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")

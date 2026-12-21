@@ -110,6 +110,7 @@ public partial class MainWindow : Window
         // A screen reader (or any UI Automation client) selects a navigation item without a click:
         // the page follows the selection, however it was made.
         NavApps.Checked += (_, _) => FollowSelection(NavApps, ShowAppsPage, AppsPage, DetailsPage);
+        NavStore.Checked += (_, _) => FollowSelection(NavStore, ShowStorePage, StorePage);
         NavInstall.Checked += (_, _) => FollowSelection(NavInstall, ShowInstallPage, InstallPage);
         NavSettings.Checked += (_, _) => FollowSelection(NavSettings, ShowSettingsPage, SettingsPage);
 
@@ -124,6 +125,7 @@ public partial class MainWindow : Window
             ShowInstallPage();
             await InstallPage.InspectFileAsync(file);
         };
+        WireStore();
         AppsPage.LaunchRequested += async app => await LaunchAppAsync(app);
         AppsPage.DetailsRequested += ShowDetailsPage;
         AppsPage.ReportRequested += OpenReportDialog;
@@ -283,6 +285,7 @@ public partial class MainWindow : Window
         InstallPage.Visibility = Visibility.Collapsed;
         DetailsPage.Visibility = Visibility.Collapsed;
         SettingsPage.Visibility = Visibility.Collapsed;
+        StorePage.Visibility = Visibility.Collapsed;
         activePage.Visibility = Visibility.Visible;
     }
 
@@ -692,6 +695,7 @@ public partial class MainWindow : Window
     }
 
     private void NavApps_Click(object sender, RoutedEventArgs e) => ShowAppsPage();
+    private void NavStore_Click(object sender, RoutedEventArgs e) => ShowStorePage();
     private void NavInstall_Click(object sender, RoutedEventArgs e) => ShowInstallPage();
     private void NavSettings_Click(object sender, RoutedEventArgs e) => ShowSettingsPage();
     private void NavReport_Click(object sender, RoutedEventArgs e) => OpenReportDialog(DetailsPage.Visibility == Visibility.Visible ? DetailsPage.CurrentApp : null);
@@ -757,6 +761,11 @@ public partial class MainWindow : Window
             e.Handled = true;
             ShowInstallPage();
         }
+        else if (ctrl && e.Key is Key.D4 or Key.NumPad4)
+        {
+            e.Handled = true;
+            ShowStorePage();
+        }
         else if (ctrl && e.Key is Key.D3 or Key.NumPad3)
         {
             e.Handled = true;
@@ -803,6 +812,28 @@ public partial class MainWindow : Window
             await Task.Delay(150);
             Capture(smokeOutput + ".settings-microg.png");
             var microGSwitchOff = SettingsPage.MicroGSwitchRendered && !SettingsPage.MicroGSwitchOn && !library.MicroG.Installed;
+
+            // The store before the first visit, and with a made-up catalog (nothing is requested).
+            ShowStorePage();
+            await Task.Delay(400);
+            var storeWelcome = StorePage.WelcomeRendered;
+            Capture(smokeOutput + ".store-welcome.png");
+            var samples = Enumerable.Range(1, 9).Select(i => new StoreApp("org.example.app" + i, i == 1 ? "Markor" : "אפליקציה לדוגמה " + i, "תיאור קצר של האפליקציה, כדי לראות איך הוא נשבר לשתי שורות.",
+                "מפתח לדוגמה", StoreGroup.Tools, "Apache-2.0", "", "1." + i, i, 5_000_000 * i, "/x.apk", new string('0', 64), new string('a', 64), 24, 35, true, "2026-12-0" + i, null, null, [])).ToList();
+            var sampleList = CompatList.Parse("{\"schema\":\"androdos-compat/1\",\"updated\":\"2026-12-21\",\"entries\":[" + string.Join(",", samples.Take(7).Select(x =>
+                $"{{\"package\":\"{x.Package}\",\"versionCode\":{{\"min\":{(x.VersionCode == 7 ? 6 : x.VersionCode)},\"max\":{(x.VersionCode == 7 ? 6 : x.VersionCode)}}},\"signerSha256\":\"{x.Signer}\",\"status\":\"{(x.VersionCode == 3 ? "partial" : "works")}\",\"source\":\"ci\",\"updated\":\"2026-12-21\"}}")) + "]}");
+            ManagedApp Owned(StoreApp x, long version) => new(new string('1', 32), x.Identity with { VersionCode = version, VersionName = "1.0" }, EngineKind.AndroDos, new string('0', 64), x.Name, DateTimeOffset.UtcNow);
+            StorePage.Bind(new StoreCatalog(1, "", DateTimeOffset.UtcNow, samples), [Owned(samples[0], 1), Owned(samples[1], 1)], sampleList);
+            await Task.Delay(200);
+            Capture(smokeOutput + ".store.png");
+            var storeCards = StorePage.RenderedCards;
+            var storeContrast = ButtonTextContrast();
+            App.Theme.SetMode(AndroDos.Desktop.Models.ThemeMode.Dark);
+            await Task.Delay(150);
+            Capture(smokeOutput + ".store.dark.png");
+            storeContrast = Math.Min(storeContrast, ButtonTextContrast());
+            App.Theme.SetMode(AndroDos.Desktop.Models.ThemeMode.Light);
+            ShowSettingsPage();
 
             // The update card and the sidebar's button, with a made-up offer (nothing is requested).
             ShowUpdateOffer(new UpdateOffer("9.9.9-beta.1", "2026-12-22", "דוגמה לבדיקת התצוגה:\n• שיפור ראשון\n• תיקון שני",
@@ -917,7 +948,9 @@ public partial class MainWindow : Window
                 CompatListSwitchRendered = compatSwitchRendered,
                 UpdateOfferRendered = updateOfferRendered,
                 MicroGOffByDefault = microGSwitchOff,
-                LowestButtonTextContrast = Math.Round(buttonContrast, 2),
+                LowestButtonTextContrast = Math.Round(Math.Min(buttonContrast, storeContrast), 2),
+                StoreWelcomeRendered = storeWelcome,
+                StoreCards = storeCards,
                 Version = VersionText.Text,
                 MarkedAppCount = library.Apps.Count(x => x.Mark is not null),
                 MarkedCard = markedCard,

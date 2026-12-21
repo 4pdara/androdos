@@ -1,0 +1,266 @@
+<UserControl x:Class="AndroDos.Desktop.Views.StoreView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:AndroDos.Desktop.Controls"
+             xmlns:views="clr-namespace:AndroDos.Desktop.Views"
+             SizeChanged="OnViewSizeChanged">
+  <!-- The store (docs/STORE.md), from the approved design docs/ui/mockups/10-store.html. -->
+  <UserControl.Resources>
+    <controls:BoolToVisibilityConverter x:Key="BoolToVis" />
+    <controls:BoolToVisibilityConverter x:Key="InverseBoolToVis" Invert="True" />
+    <!-- Letter-tile fallback border style that reacts live to Light / Dark / High Contrast themes -->
+    <Style x:Key="LetterTileBorderStyle" TargetType="Border">
+      <Setter Property="Width" Value="48" />
+      <Setter Property="Height" Value="48" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusIcon}" />
+      <Setter Property="BorderThickness" Value="{DynamicResource CardBorderThickness}" />
+      <Setter Property="Background" Value="{DynamicResource Tile0BgBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Tile0BorderBrush}" />
+      <Setter Property="SnapsToDevicePixels" Value="True" />
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding PaletteIndex}" Value="1">
+          <Setter Property="Background" Value="{DynamicResource Tile1BgBrush}" />
+          <Setter Property="BorderBrush" Value="{DynamicResource Tile1BorderBrush}" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding PaletteIndex}" Value="2">
+          <Setter Property="Background" Value="{DynamicResource Tile2BgBrush}" />
+          <Setter Property="BorderBrush" Value="{DynamicResource Tile2BorderBrush}" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding PaletteIndex}" Value="3">
+          <Setter Property="Background" Value="{DynamicResource Tile3BgBrush}" />
+          <Setter Property="BorderBrush" Value="{DynamicResource Tile3BorderBrush}" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding PaletteIndex}" Value="4">
+          <Setter Property="Background" Value="{DynamicResource Tile4BgBrush}" />
+          <Setter Property="BorderBrush" Value="{DynamicResource Tile4BorderBrush}" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding PaletteIndex}" Value="5">
+          <Setter Property="Background" Value="{DynamicResource Tile5BgBrush}" />
+          <Setter Property="BorderBrush" Value="{DynamicResource Tile5BorderBrush}" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+
+    <Style x:Key="LetterTileTextStyle" TargetType="TextBlock">
+      <Setter Property="FontFamily" Value="{StaticResource DisplayFontFamily}" />
+      <Setter Property="FontSize" Value="21" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource Tile0FgBrush}" />
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding PaletteIndex}" Value="1">
+          <Setter Property="Foreground" Value="{DynamicResource Tile1FgBrush}" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding PaletteIndex}" Value="2">
+          <Setter Property="Foreground" Value="{DynamicResource Tile2FgBrush}" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding PaletteIndex}" Value="3">
+          <Setter Property="Foreground" Value="{DynamicResource Tile3FgBrush}" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding PaletteIndex}" Value="4">
+          <Setter Property="Foreground" Value="{DynamicResource Tile4FgBrush}" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding PaletteIndex}" Value="5">
+          <Setter Property="Foreground" Value="{DynamicResource Tile5FgBrush}" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+
+  </UserControl.Resources>
+
+  <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="24,20,24,24">
+      <TextBlock Text="חנות" Style="{StaticResource TitlePageTextStyle}" Margin="0,0,0,14" AutomationProperties.HeadingLevel="Level1" />
+
+      <!-- Before the first visit: nothing is requested until the user agrees -->
+      <Border x:Name="WelcomePanel" Style="{StaticResource CardBorderStyle}" Visibility="Collapsed">
+        <StackPanel>
+          <TextBlock Text="אפליקציות חופשיות, ישר מ־F-Droid" Style="{StaticResource TitleSectionTextStyle}" />
+          <TextBlock TextWrapping="Wrap" MaxWidth="640" HorizontalAlignment="Left" Margin="0,8,0,0"
+                     Text="החנות מציגה אפליקציות קוד פתוח מהמאגר הציבורי F-Droid. כשהיא נפתחת, התוכנה מורידה את הרשימה מ־f-droid.org (כ־25 מגה־בייט, פעם ביום לכל היותר). כל קובץ נבדק מול החתימה של F-Droid ושל המפתח לפני ההתקנה." />
+          <TextBlock Style="{StaticResource CaptionTextStyle}" MaxWidth="640" HorizontalAlignment="Left" Margin="0,8,0,0"
+                     Text="F-Droid הוא פרויקט עצמאי שלא קשור ל־AndroDos. השרת שלו רואה את כתובת ה־IP שלך, כמו כל אתר. אנחנו לא מקבלים מידע על מה שאתה מחפש או מתקין." />
+          <Button x:Name="StartStoreButton" Content="פתח את החנות" Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Left" Margin="0,16,0,0" Click="Refresh_Click" />
+        </StackPanel>
+      </Border>
+
+      <StackPanel x:Name="CatalogPanel" Visibility="Collapsed">
+        <WrapPanel VerticalAlignment="Center">
+          <Grid Width="300" Margin="0,0,12,8">
+            <TextBox x:Name="SearchBox"
+                     Style="{StaticResource AppTextBoxStyle}"
+                     Padding="36,8,12,8"
+                     controls:TextBoxHelper.Placeholder="חיפוש אפליקציה או מפתח..."
+                     TextChanged="Search_TextChanged"
+                     AutomationProperties.Name="חיפוש אפליקציות בחנות"
+                     AutomationProperties.AutomationId="StoreSearchBox" />
+            <Viewbox Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0,0,0" IsHitTestVisible="False" FlowDirection="LeftToRight">
+              <Path Data="{StaticResource IconSearch}" Width="24" Height="24" Stroke="{DynamicResource TextMutedBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+            </Viewbox>
+          </Grid>
+          <WrapPanel VerticalAlignment="Center" AutomationProperties.Name="קטגוריות">
+            <RadioButton x:Name="GroupAll"
+                         GroupName="StoreGroupChips"
+                         Style="{StaticResource FilterChipRadioStyle}"
+                         Tag="" IsChecked="True"
+                         Margin="0,0,7,8"
+                         Checked="Group_Checked"
+                         AutomationProperties.Name="כל הקטגוריות">
+              <TextBlock Text="הכל" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="13" FontWeight="SemiBold" />
+            </RadioButton>
+            <RadioButton x:Name="GroupCommunication"
+                         GroupName="StoreGroupChips"
+                         Style="{StaticResource FilterChipRadioStyle}"
+                         Tag="Communication"
+                         Margin="0,0,7,8"
+                         Checked="Group_Checked"
+                         AutomationProperties.Name="קטגוריה: תקשורת">
+              <TextBlock Text="תקשורת" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="13" FontWeight="SemiBold" />
+            </RadioButton>
+            <RadioButton x:Name="GroupTools"
+                         GroupName="StoreGroupChips"
+                         Style="{StaticResource FilterChipRadioStyle}"
+                         Tag="Tools"
+                         Margin="0,0,7,8"
+                         Checked="Group_Checked"
+                         AutomationProperties.Name="קטגוריה: כלים">
+              <TextBlock Text="כלים" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="13" FontWeight="SemiBold" />
+            </RadioButton>
+            <RadioButton x:Name="GroupMedia"
+                         GroupName="StoreGroupChips"
+                         Style="{StaticResource FilterChipRadioStyle}"
+                         Tag="Media"
+                         Margin="0,0,7,8"
+                         Checked="Group_Checked"
+                         AutomationProperties.Name="קטגוריה: תמונות ווידאו">
+              <TextBlock Text="תמונות ווידאו" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="13" FontWeight="SemiBold" />
+            </RadioButton>
+            <RadioButton x:Name="GroupNavigation"
+                         GroupName="StoreGroupChips"
+                         Style="{StaticResource FilterChipRadioStyle}"
+                         Tag="Navigation"
+                         Margin="0,0,7,8"
+                         Checked="Group_Checked"
+                         AutomationProperties.Name="קטגוריה: ניווט">
+              <TextBlock Text="ניווט" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="13" FontWeight="SemiBold" />
+            </RadioButton>
+            <RadioButton x:Name="GroupGames"
+                         GroupName="StoreGroupChips"
+                         Style="{StaticResource FilterChipRadioStyle}"
+                         Tag="Games"
+                         Margin="0,0,7,8"
+                         Checked="Group_Checked"
+                         AutomationProperties.Name="קטגוריה: משחקים">
+              <TextBlock Text="משחקים" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="13" FontWeight="SemiBold" />
+            </RadioButton>
+          </WrapPanel>
+        </WrapPanel>
+
+        <Grid Margin="0,4,0,14">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <CheckBox x:Name="TestedOnlySwitch" IsChecked="True" Style="{StaticResource ToggleSwitchStyle}" VerticalAlignment="Center"
+                    Checked="Tested_Changed" Unchecked="Tested_Changed" AutomationProperties.Name="רק אפליקציות שנבדקו ב־AndroDos" />
+          <TextBlock Grid.Column="1" Text="רק אפליקציות שנבדקו ב־AndroDos" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap" />
+          <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+            <TextBlock x:Name="SourceText" Text="מקור: F-Droid" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" Margin="0,0,10,0" />
+            <Button x:Name="RefreshButton" Content="רענן" Style="{StaticResource SecondarySmallButtonStyle}" Click="Refresh_Click" AutomationProperties.Name="רענן את רשימת החנות" />
+          </StackPanel>
+        </Grid>
+
+        <Border x:Name="UpdatesPanel" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,16" Visibility="Collapsed">
+          <StackPanel>
+            <TextBlock x:Name="UpdatesTitle" Style="{StaticResource TitleSectionTextStyle}" />
+            <TextBlock x:Name="UpdatesText" TextWrapping="Wrap" Margin="0,6,0,0" />
+            <TextBlock Text="אותה חתימה של המפתח, נבדק לפני ההתקנה. לעדכון, לחץ על הכפתור בכרטיס האפליקציה." Style="{StaticResource CaptionTextStyle}" Margin="0,4,0,0" />
+          </StackPanel>
+        </Border>
+
+        <TextBlock x:Name="ResultsTitle" Style="{StaticResource TitleSectionTextStyle}" AutomationProperties.LiveSetting="Polite" AutomationProperties.HeadingLevel="Level2" />
+        <TextBlock x:Name="EmptyText" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,10,0,0" />
+
+        <ItemsControl x:Name="Cards" Margin="-7,6,-7,0" AutomationProperties.Name="אפליקציות בחנות" AutomationProperties.AutomationId="StoreList">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <UniformGrid Columns="{Binding GridColumns, RelativeSource={RelativeSource AncestorType=UserControl}}" VerticalAlignment="Top" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="{x:Type views:StoreCard}">
+              <Border Style="{StaticResource AppCardBorderStyle}" Margin="7">
+                <Grid>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                  </Grid.RowDefinitions>
+                  <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <!-- App Icon Container -->
+                  <Grid Width="48" Height="48" VerticalAlignment="Top" Margin="0,0,12,0">
+                    <!-- Real extracted APK icon -->
+                    <Border Visibility="{Binding HasIcon, Converter={StaticResource BoolToVis}}"
+                            Width="48"
+                            Height="48"
+                            CornerRadius="{StaticResource RadiusIcon}"
+                            Background="{DynamicResource BgSubtleBrush}"
+                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="{DynamicResource CardBorderThickness}"
+                            Padding="4"
+                            SnapsToDevicePixels="True">
+                      <Image Source="{Binding Icon}"
+                             Stretch="Uniform"
+                             FlowDirection="LeftToRight"
+                             RenderOptions.BitmapScalingMode="HighQuality" />
+                    </Border>
+                    <!-- Letter Tile Fallback -->
+                    <Border Visibility="{Binding HasIcon, Converter={StaticResource InverseBoolToVis}}"
+                            Style="{StaticResource LetterTileBorderStyle}">
+                      <TextBlock Text="{Binding MonogramLetter}"
+                                 Style="{StaticResource LetterTileTextStyle}" />
+                    </Border>
+                  </Grid>
+
+                  <StackPanel Grid.Column="1" VerticalAlignment="Top">
+                    <TextBlock Text="{Binding Name}" FontSize="{StaticResource FontSizeCardTitle}" FontWeight="Bold" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="44" ToolTip="{Binding Package}" />
+                    <WrapPanel Margin="0,6,0,0">
+                      <controls:StatusPill Kind="{Binding PillKind}" CustomText="{Binding PillText}" Margin="0,0,6,4" />
+                      <controls:StatusPill Kind="Info" CustomText="{Binding InstalledText}" Visibility="{Binding IsInstalled, Converter={StaticResource BoolToVis}}" Margin="0,0,0,4" />
+                    </WrapPanel>
+                    <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="38" FontSize="13" Margin="0,4,0,0" />
+                  </StackPanel>
+                  </Grid>
+                  <StackPanel Grid.Row="1" Margin="0,12,0,12">
+                    <TextBlock Text="{Binding AuthorLine}" Style="{StaticResource CaptionTextStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                    <WrapPanel Margin="0,2,0,0">
+                      <TextBlock Text="גרסה " Style="{StaticResource CaptionTextStyle}" />
+                      <TextBlock Text="{Binding Version}" Style="{StaticResource CaptionTextStyle}" FlowDirection="LeftToRight" />
+                      <TextBlock Text=" • " Style="{StaticResource CaptionTextStyle}" />
+                      <TextBlock Text="{Binding Size}" Style="{StaticResource CaptionTextStyle}" FlowDirection="LeftToRight" />
+                      <TextBlock Text=" • F-Droid" Style="{StaticResource CaptionTextStyle}" />
+                    </WrapPanel>
+                  </StackPanel>
+                  <Button Grid.Row="2" Content="{Binding ActionText}" Style="{StaticResource PrimarySmallButtonStyle}" HorizontalAlignment="Left"
+                          Tag="{Binding}" Click="Action_Click" AutomationProperties.AutomationId="{Binding ActionId}" AutomationProperties.Name="{Binding ActionName}" />
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Button x:Name="MoreButton" Content="הצג עוד" Style="{StaticResource SecondaryButtonStyle}" HorizontalAlignment="Center" Margin="0,16,0,0" Click="More_Click" />
+      </StackPanel>
+
+      <StackPanel x:Name="ProgressPanel" Visibility="Collapsed" Margin="0,16,0,0">
+        <ProgressBar x:Name="Progress" Height="6" Maximum="1" Foreground="{DynamicResource AccentPrimaryBrush}" Background="{DynamicResource BgSubtleBrush}" BorderThickness="0" AutomationProperties.Name="התקדמות ההורדה" />
+      </StackPanel>
+      <TextBlock x:Name="StatusText" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,12,0,0" AutomationProperties.LiveSetting="Polite" />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

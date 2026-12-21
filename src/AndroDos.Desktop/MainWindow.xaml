@@ -108,6 +108,32 @@
               </StackPanel>
             </RadioButton>
 
+            <RadioButton x:Name="NavStore"
+                         GroupName="SidebarNav"
+                         Style="{StaticResource NavRadioButtonStyle}"
+                         Margin="0,0,0,6"
+                         Click="NavStore_Click"
+                         ToolTip="חנות (Ctrl+4)"
+                         AutomationProperties.Name="חנות"
+                         AutomationProperties.AutomationId="StoreNav">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Viewbox Width="18" Height="18" Margin="0,0,11,0" FlowDirection="LeftToRight">
+                  <Path Data="{StaticResource IconStore}"
+                        Width="24"
+                        Height="24"
+                        Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                        StrokeThickness="1.9"
+                        StrokeStartLineCap="Round"
+                        StrokeEndLineCap="Round"
+                        StrokeLineJoin="Round" />
+                </Viewbox>
+                <TextBlock Text="חנות"
+                           Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                           FontSize="14.5"
+                           FontWeight="SemiBold" />
+              </StackPanel>
+            </RadioButton>
+
             <RadioButton x:Name="NavInstall"
                          GroupName="SidebarNav"
                          Style="{StaticResource NavRadioButtonStyle}"
@@ -361,6 +387,7 @@
       <!-- Page Host -->
       <Grid Grid.Row="0">
         <views:AppsView x:Name="AppsPage" Visibility="Visible" />
+        <views:StoreView x:Name="StorePage" Visibility="Collapsed" />
         <views:InstallApkView x:Name="InstallPage" Visibility="Collapsed" />
         <views:AppDetailsView x:Name="DetailsPage" Visibility="Collapsed" />
         <views:SettingsView x:Name="SettingsPage" Visibility="Collapsed" />

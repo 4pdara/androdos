@@ -1,0 +1,28 @@
+# The store
+
+Approved design: `docs/ui/mockups/10-store.html`. Source now: **F-Droid**
+only. APKMirror waits for its written permission; no site that repackages or
+fetches Google Play files is used.
+
+- **Trust** (`src/AndroDos.Core/Store.cs`). `entry.jar` is verified with
+  F-Droid's pinned repository certificate (43238d51…); it names
+  `index-v2.json` by SHA-256; the index names every APK by size, SHA-256 and
+  signer. Each step is checked, an older signed index is refused, and the APK
+  then goes through the same verifier and import as any file the user picks.
+- **What is offered**: each app's newest version, by its preferred signer,
+  without native code or with x86_64 code, for Android 16. About 4,760 of
+  5,150 on 21 December 2026.
+- **"רק אפליקציות שנבדקו"** (on by default) shows apps whose package and signer
+  are in the compatibility list. "נבדק ועובד" is said only of the exact version
+  tested; a newer one says "גרסה קודמת נבדקה".
+- **Network**: nothing before the user's first click in the store. Then the
+  index (about 25 MB compressed) at most once a day, on entering the store,
+  and icons of the cards shown. Search is local.
+- **Updates** of installed apps: same package and signer, higher version, on
+  the user's click.
+- F-Droid's anti-features are shown in Hebrew before installing, with the
+  license and whether the app asks for the network.
+- **Tests**: AndroDos.Tests (F-Droid's real signed entry, changed parts, index
+  rules, downloads); windows-smoke.py renders the page (light, dark) and
+  installs an app from the real F-Droid with the CLI's `store` commands,
+  which are the same code.

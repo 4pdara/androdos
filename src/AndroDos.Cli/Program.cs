@@ -24,7 +24,7 @@ try
         arguments.RemoveRange(dpiIndex, 2);
     }
     if (arguments.Count == 0) throw new ArgumentException(
-        "Commands: verify APK | bundle FILE | configure-engine FOLDER | import FILE [AndroDos] | list | launch ID | remove ID | mark ID works|partial|broken|clear | window ID auto|phone|tablet|regular|fullscreen|reset | report ID FILE.zip [NOTE] | diagnostics FILE. Optional --root DIRECTORY, --dpi DENSITY.\n" +
+        "Commands: verify APK | bundle FILE | configure-engine FOLDER | import FILE [AndroDos] | list | launch ID | remove ID | mark ID works|partial|broken|clear | window ID auto|phone|tablet|regular|fullscreen|reset | report ID FILE.zip [NOTE] | store refresh | store search TEXT | store install PACKAGE | diagnostics FILE. Optional --root DIRECTORY, --dpi DENSITY.\n" +
         "FILE is an .apk or an app bundle (.apks, .apkm, .xapk); bundle shows the base and the splits chosen for this PC (density --dpi, default the engine's on this PC: 160 x the primary monitor's DPI / 96; x86_64; he, en, fr) without importing.\n" +
         "configure-engine takes the AndroDos engine bundle folder: AndroDos.Engine.exe, runtime\\, framework.jar and framework.jar.sha256. " +
         "window sets the app's window mode (auto: phone for portrait-locked or phone-only apps, else regular; phone 412x915 dp; tablet 1280x800 dp; regular; fullscreen); reset returns it to its mode's size.\n" +
@@ -87,6 +87,27 @@ try
         case "report":
             // report <app-id> <target.zip> [note]: explicit problem report for one app, to send to the developers.
             Print(new { File = library.CreateProblemReport(Arg(1), Arg(2), arguments.Count > 3 ? Arg(3) : null) });
+            break;
+        case "store":
+            // F-Droid's catalog (docs/STORE.md), exactly as the manager's store page uses it.
+            var store = new StoreService(library.Paths);
+            if (Arg(1) == "refresh")
+            {
+                var fresh = await store.RefreshAsync(DateTimeOffset.UtcNow, force: true);
+                Print(new { fresh.Timestamp, fresh.IndexSha256, Apps = fresh.Apps.Count });
+                break;
+            }
+            var catalog = store.Load() ?? throw new InvalidOperationException("Run store refresh first.");
+            if (Arg(1) == "search")
+                Print(catalog.Apps.Where(x => (x.Name + "\n" + x.Package + "\n" + x.Author).Contains(Arg(2), StringComparison.OrdinalIgnoreCase)).Take(50));
+            else if (Arg(1) == "install")
+            {
+                var offered = catalog.Apps.SingleOrDefault(x => x.Package == Arg(2)) ?? throw new ArgumentException("The store does not have this package.");
+                var file = await store.DownloadAsync(offered);
+                try { Print(await library.ImportAsync(file, EngineKind.AndroDos, offered.Name)); }
+                finally { File.Delete(file); }
+            }
+            else throw new ArgumentException("Unknown store command.");
             break;
         case "diagnostics": Print(new { File = library.ExportDiagnostics(Arg(1)) }); break;
         default: throw new ArgumentException("Unknown command.");

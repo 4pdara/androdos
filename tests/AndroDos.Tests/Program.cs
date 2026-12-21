@@ -37,6 +37,92 @@ string Fixture(string root, params string[] names)
 }
 var temporary = Path.Combine(Path.GetTempPath(), "AndroDos-tests-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(temporary);
+// F-Droid's own signed entry.jar of 20 December 2026 (f-droid.org/repo/entry.jar), as served.
+var fdroidEntry = Convert.FromBase64String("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");
+Test("store: F-Droid's signed entry verifies with the pinned key only, and any change is refused", async () =>
+{
+    var entry = FDroidIndex.ReadEntry(fdroidEntry);
+    Assert(entry is { Timestamp: 1797797630992, IndexName: "/index-v2.json", IndexBytes: 78990098, IndexSha256: "2e29fa42ff2289f5c637581b6f7e1a86e9a1d31ce226375088c706b12184a4e6" });
+    await Reject(() => { FDroidIndex.ReadEntry(fdroidEntry, new string('a', 64)); return Task.CompletedTask; });
+    // Each signed part rewritten: the entry, the manifest that names its digest, the signature file, the signature.
+    byte[] Rewrite(string part, Func<byte[], byte[]> change)
+    {
+        var output = new MemoryStream();
+        using (var source = new ZipArchive(new MemoryStream(fdroidEntry)))
+        using (var target = new ZipArchive(output, ZipArchiveMode.Create, true))
+            foreach (var item in source.Entries)
+            {
+                using var buffer = new MemoryStream();
+                using (var input = item.Open()) input.CopyTo(buffer);
+                using var written = target.CreateEntry(item.FullName).Open();
+                written.Write(item.FullName == part ? change(buffer.ToArray()) : buffer.ToArray());
+            }
+        return output.ToArray();
+    }
+    Assert(FDroidIndex.ReadEntry(Rewrite("none", x => x)) == entry, "repacked unchanged");
+    string Forged() => Convert.ToBase64String(SHA256.HashData("forged"u8));
+    foreach (var bad in new[]
+    {
+        Rewrite("entry.json", x => [.. x, (byte)' ']),
+        Rewrite("META-INF/MANIFEST.MF", x => System.Text.Encoding.ASCII.GetBytes(System.Text.RegularExpressions.Regex.Replace(System.Text.Encoding.ASCII.GetString(x), "Digest: .*", "Digest: " + Forged()))),
+        Rewrite("META-INF/CIARANG.SF", x => { x[^10] ^= 1; return x; }),
+        Rewrite("META-INF/CIARANG.RSA", x => { x[^5] ^= 1; return x; }),
+        fdroidEntry[..^100], [],
+    })
+        await Reject(() => { FDroidIndex.ReadEntry(bad); return Task.CompletedTask; });
+});
+Test("store: the index gives each app's newest version this engine runs; downloads are held to it", async () =>
+{
+    var key = TestApk.Rsa();
+    byte[] Apk(int version, string abi) => TestApk.Sign(TestApk.Zip(TestApk.Manifest("org.example.notes", version, version + ".0", 24, 35), ($"lib/{abi}/libx.so", "x"u8.ToArray())), key);
+    var good = Apk(5, "x86_64");
+    object Version(int code, string[]? abis = null, string? name = null) => new
+    {
+        added = 1790000000000,
+        file = new { name = name ?? $"/org.example.notes_{code}.apk", sha256 = Convert.ToHexStringLower(SHA256.HashData(good)), size = good.Length },
+        manifest = new { versionName = code + ".0", versionCode = code, usesSdk = new { minSdkVersion = 24, targetSdkVersion = 35 }, signer = new { sha256 = new[] { key.CertificateSha256 } }, nativecode = abis ?? [] },
+        antiFeatures = new { Ads = new { } },
+    };
+    var metadata = new Dictionary<string, object>
+    {
+        ["name"] = new Dictionary<string, string> { ["en-US"] = "Notes", ["he"] = "פתקים\u202e" }, ["summary"] = new Dictionary<string, string> { ["en-US"] = "Short" },
+        ["categories"] = new[] { "Note" }, ["license"] = "MIT", ["sourceCode"] = "javascript:alert(1)", ["preferredSigner"] = key.CertificateSha256,
+    };
+    var index = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new
+    {
+        packages = new Dictionary<string, object>
+        {
+            ["org.example.notes"] = new { metadata, versions = new { a = Version(4), b = Version(5, ["arm64-v8a", "x86_64"]), c = Version(6, ["arm64-v8a"]) } },
+            ["org.example.armonly"] = new { metadata = new { }, versions = new { a = Version(1, ["arm64-v8a"]) } },
+            ["org.example.path"] = new { metadata = new { }, versions = new { a = Version(1, null, "/../../x.apk") } },
+            ["org.example.broken"] = new { metadata = Array.Empty<int>(), versions = new { a = new { } } },
+        },
+    });
+    var app = FDroidIndex.ReadIndex(index).Single();
+    Assert(app is { Package: "org.example.notes", Name: "פתקים", Version: "5.0", VersionCode: 5, Group: StoreGroup.Tools, SourceCode: "", Internet: false } && app.Notes.SequenceEqual(["Ads"]), app.ToString());
+    var paths = new AppPaths(Path.Combine(temporary, "store"));
+    var served = good;
+    var service = new StoreService(paths, (url, _) => Task.FromResult<Stream>(new MemoryStream(url == "https://f-droid.org/repo/entry.jar" ? fdroidEntry : url.EndsWith("_5.apk") ? served : index)));
+    var file = await service.DownloadAsync(app);
+    Assert(File.ReadAllBytes(file).SequenceEqual(good));
+    File.Delete(file);
+    served = Apk(5, "arm64-v8a");
+    await Reject(() => service.DownloadAsync(app));
+    // The right digest, but a signer the index does not name.
+    served = good;
+    await Reject(() => service.DownloadAsync(app with { Signer = new string('b', 64) }));
+    Assert(!Directory.EnumerateFiles(paths.Staging, "store-*").Any(), "a refused download was kept");
+    // The signed entry names another index than the one served: refused, and nothing is stored.
+    await Reject(() => service.RefreshAsync(DateTimeOffset.UtcNow));
+    Assert(service.Load() is null);
+    // A kept, newer index is not replaced by an older signed one.
+    Directory.CreateDirectory(service.Folder);
+    File.WriteAllText(Path.Combine(service.Folder, "catalog.json"), System.Text.Json.JsonSerializer.Serialize(new StoreCatalog(1797797630993, "x", DateTimeOffset.UtcNow.AddDays(-2), [app])));
+    await Reject(() => service.RefreshAsync(DateTimeOffset.UtcNow));
+    Assert(service.Load()!.Apps.Single() is { VersionCode: 5, Name: "פתקים" }, "the kept catalog");
+    ManagedApp Owned(long version, string signer) => new(new string('1', 32), app.Identity with { VersionCode = version, Signers = signer }, EngineKind.AndroDos, new string('0', 64), "x", DateTimeOffset.UtcNow);
+    Assert(StoreService.Updates(service.Load(), [Owned(4, app.Signer), Owned(5, app.Signer), Owned(4, new string('c', 64))]).Single().Installed.Identity.VersionCode == 4, "updates only for the same signer");
+});
 Test("microG: off by default, pinned files only, passed to an engine that knows its rules", async () =>
 {
     var paths = new AppPaths(Path.Combine(temporary, "microg"));
