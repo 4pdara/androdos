@@ -16,13 +16,13 @@ env:
   # windows-2025) from the owner bundle of the full gate GATE_RUN
   # (art-dex-windows.yml, green on both hosts), whose commit is in main's
   # history. A new engine is a deliberate change of these pins.
-  ENGINE_RUN: '50828338918'
-  ENGINE_COMMIT: 6702cd5bafa289f6e2e04606da7d337a4aec1086
+  ENGINE_RUN: '50832987373'
+  ENGINE_COMMIT: 10a4b8bc241e8784eb8e473de44337743cb0a476
   GATE_RUN: '50809071173'
   GATE_COMMIT: 0fbfad5d630490c533ad771920e431b2263686a8
   ENGINE_SETUP: AndroDos-Engine-Setup-0.2.0.3-x64.exe
   ENGINE_VERSION: 0.2.0.3
-  ENGINE_SETUP_SHA256: d207ec9e589bd00306e5c240605568636b5af8a87a7bcb9ce1dc23118c8e346d
+  ENGINE_SETUP_SHA256: 59ec3ec97a8b502eaf37d7ac87b757510e8ad5d31f3f6b3299d91a81924b4281
   # The gate's signed resource fixture (tests only, never shipped).
   FIXTURE_SHA256: 1e9499e0e5ecb62d7b6f4c6abe3d1e55bdacfd98c9429eac955a2b7cc8ea33b3
   # The gate's split APK fixture (samples/art-split, in GATE_RUN's

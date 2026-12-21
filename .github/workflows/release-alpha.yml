@@ -35,11 +35,11 @@ jobs:
       DESKTOP_ZIP_SHA256: PIN_DESKTOP_ZIP_SHA256
       # Engine: installer-windows.yml on main, built from the owner bundle of
       # the full gate 50809071173 (green on both hosts) and tested on both hosts.
-      ENGINE_RUN: '50828338918'
-      ENGINE_COMMIT: 6702cd5bafa289f6e2e04606da7d337a4aec1086
+      ENGINE_RUN: '50832987373'
+      ENGINE_COMMIT: 10a4b8bc241e8784eb8e473de44337743cb0a476
       ENGINE_ARTIFACT: androdos-engine-installer
       ENGINE_SETUP: AndroDos-Engine-Setup-0.2.0.3-x64.exe
-      ENGINE_SETUP_SHA256: d207ec9e589bd00306e5c240605568636b5af8a87a7bcb9ce1dc23118c8e346d
+      ENGINE_SETUP_SHA256: 59ec3ec97a8b502eaf37d7ac87b757510e8ad5d31f3f6b3299d91a81924b4281
       # The tag goes on the commit this workflow runs from ($GITHUB_SHA, the
       # tip of main). The Actions token may not create a tag that would add or
       # change workflow files (HTTP 403, run 50761545576), so that commit's own
