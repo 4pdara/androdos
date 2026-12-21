@@ -17,6 +17,9 @@
   creating the tag: the Actions token may not tag a commit that changes
   workflow files. The tag now goes on the tip of main, which must be a commit
   that does not touch .github/.
+  **Published:** the owner's second run (50762281812) published
+  https://github.com/4pdara/androdos/releases/tag/v0.2.0-beta.1 (pre-release,
+  tag on f8dc49d); the four downloaded assets match the pinned SHA-256s.
 - **Report relay** (services/report-relay, d451cf5): Cloudflare Worker
   `androdos-report-relay.androdos.workers.dev`, R2 bucket `androdos-reports`
   (90-day expiry), 5 requests per minute; opens an issue labelled beta-report in
