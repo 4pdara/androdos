@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AndroDos — חנות</title>
+  <link rel="stylesheet" href="styles.css">
+<style>
+.store-h1{font-size:22px;margin:0 0 12px}
+.store-filters{display:flex;justify-content:space-between;align-items:center;margin:10px 0 14px;font-size:13px}
+.store-updates{border:1px solid var(--border-subtle);border-radius:14px;padding:12px 16px;margin-bottom:16px;background:var(--bg-surface)}
+.store-updates h2{color:var(--text-primary)} .store-updates h2,.store-grid~h2,section h2{font-size:16px;margin:0 0 8px}
+.count-pill{display:inline-block;min-width:20px;padding:0 6px;border-radius:10px;background:var(--accent-primary);color:#fff;font-size:12px;text-align:center}
+.store-grid{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.store-card{display:flex;gap:12px;align-items:center;border:1px solid var(--border-subtle);border-radius:14px;padding:12px;background:var(--bg-surface)}
+.store-icon{width:48px;height:48px;border-radius:12px;color:#fff;font-weight:700;font-size:22px;display:flex;align-items:center;justify-content:center;flex:none}
+.store-meta{flex:1;min-width:0}
+.store-name{font-size:15px;margin:0;color:var(--text-primary)} .store-name a{color:inherit;text-decoration:none}
+.store-dev{margin:2px 0 6px;font-size:12px;color:var(--text-secondary)}
+.store-facts{margin:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px}
+.store-src{color:var(--text-primary);padding:1px 7px;border-radius:9px;background:var(--bg-subtle);font-size:11px}
+.store-size{color:var(--text-secondary)}
+.store-note{margin-top:14px}
+.store-updates p{margin:0}
+.store-updates{min-height:0;height:auto}
+.store-dev{display:flex;gap:2px;flex-wrap:wrap}
+.home-search{min-width:320px}
+</style>
+</head>
+<body>
+  <div class="preview-bar" role="region" aria-label="סרגל תצוגה מקדימה של מוקאפים">
+    <div class="preview-bar-group">
+      <a href="index.html">← כל המסכים</a>
+      <span class="preview-label">מסך 10: חנות (הצעה לאישור)</span>
+      <a href="02-install-apk.html">הבא: התקנת APK →</a>
+      <a href="../logo/preview.html">תצוגת לוגו (SVG)</a>
+    </div>
+    <div class="preview-bar-group">
+      <span class="preview-label">נושא:</span>
+      <button type="button" class="preview-btn" data-set-theme="light" aria-pressed="true">בהיר</button>
+      <button type="button" class="preview-btn" data-set-theme="dark" aria-pressed="false">כהה</button>
+      <button type="button" class="preview-btn" data-set-theme="hc" aria-pressed="false">ניגודיות גבוהה</button>
+      <span class="preview-label" style="margin-right:6px;">קנה מידה:</span>
+      <button type="button" class="preview-btn" data-set-scale="100" aria-pressed="true">100%</button>
+      <button type="button" class="preview-btn" data-set-scale="150" aria-pressed="false">150%</button>
+      <button type="button" class="preview-btn" data-set-scale="200" aria-pressed="false">200%</button>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="window-frame" role="application" aria-label="חלון התוכנה AndroDos">
+      <!-- Native Windows Title Bar (RTL: new logo + AndroDos on right, window controls on left) -->
+      <header class="title-bar">
+        <div class="title-bar-brand">
+          <img src="../logo/app-icon.svg" alt="" aria-hidden="true" class="title-logo" width="20" height="20">
+          <span class="ltr">AndroDos</span>
+        </div>
+        <div class="window-controls" aria-hidden="true">
+          <span class="win-ctrl">—</span>
+          <span class="win-ctrl">☐</span>
+          <span class="win-ctrl close">✕</span>
+        </div>
+      </header>
+
+      <div class="app-shell">
+        <!-- Right Sidebar -->
+        <aside class="nav-rail" aria-label="ניווט ראשי ומצב מערכת">
+          <div>
+            <div class="brand-lockup">
+              <img src="../logo/app-icon.svg" alt="" aria-hidden="true" class="brand-logo-tile" width="38" height="38">
+              <div class="brand-name-row">
+                <span class="brand-name">AndroDos</span>
+                <span class="beta-pill">בטא</span>
+              </div>
+            </div>
+
+            <nav class="nav-list" aria-label="ניווט ראשי">
+              <a href="01-home-apps.html" class="nav-item">
+                <span class="nav-item-start">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="7" height="7" rx="1.6"></rect>
+                    <rect x="14" y="3" width="7" height="7" rx="1.6"></rect>
+                    <rect x="3" y="14" width="7" height="7" rx="1.6"></rect>
+                    <rect x="14" y="14" width="7" height="7" rx="1.6"></rect>
+                  </svg>
+                  <span>אפליקציות</span>
+                </span>
+              </a>
+
+              <a href="10-store.html" class="nav-item active" aria-current="page">
+                <span class="nav-item-start">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h16l-1.2 11.2a2 2 0 0 1-2 1.8H7.2a2 2 0 0 1-2-1.8L4 8z"></path><path d="M9 8V6.5a3 3 0 0 1 6 0V8"></path></svg>
+                  <span>חנות</span>
+                </span>
+              </a>
+
+              <a href="02-install-apk.html" class="nav-item">
+                <span class="nav-item-start">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="4" y="4" width="16" height="16" rx="2.5"></rect>
+                    <path d="M12 8v8"></path>
+                    <path d="M8.5 12.5L12 16l3.5-3.5"></path>
+                  </svg>
+                  <span>התקנת APK</span>
+                </span>
+              </a>
+
+              <a href="05-settings.html" class="nav-item">
+                <span class="nav-item-start">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="3"></circle>
+                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                  </svg>
+                  <span>הגדרות</span>
+                </span>
+              </a>
+
+              <a href="04-report-problem.html" class="nav-item">
+                <span class="nav-item-start">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M8 6h8"></path>
+                    <rect x="7" y="7" width="10" height="12" rx="5"></rect>
+                    <path d="M9 4l1.5 2M15 4l-1.5 2M4 11h3M17 11h3M4 15h3M17 15h3M12 10v5"></path>
+                  </svg>
+                  <span>דיווח תקלה</span>
+                </span>
+              </a>
+            </nav>
+          </div>
+
+          <!-- Bottom of Sidebar: System Status Card + Two Notices + Legal Links -->
+          <div class="sidebar-bottom">
+            <section class="system-status-card" aria-labelledby="sys-status-heading">
+              <h2 id="sys-status-heading" class="system-status-title">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--accent-primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="12" rx="2"></rect>
+                  <line x1="8" y1="20" x2="16" y2="20"></line>
+                  <line x1="12" y1="16" x2="12" y2="20"></line>
+                </svg>
+                <span>מצב המערכת</span>
+              </h2>
+              <ul class="system-status-list">
+                <li class="system-status-row">
+                  <span class="system-status-key">בידוד:</span>
+                  <span class="system-status-val ltr">AppContainer</span>
+                </li>
+                <li class="system-status-row">
+                  <span class="system-status-key">גרפיקה:</span>
+                  <span class="system-status-val">GPU אוטומטי</span>
+                </li>
+                <li class="system-status-row">
+                  <span class="system-status-key">עדכונים:</span>
+                  <span class="system-status-val">אוטומטיים</span>
+                </li>
+                <li class="system-status-row">
+                  <span class="system-status-key">שירותי גוגל:</span>
+                  <span class="system-status-val">לא כלולים</span>
+                </li>
+              </ul>
+            </section>
+
+            <div class="sidebar-notice sandbox" role="status">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"></path>
+                <path d="M9 12l2 2 4-4"></path>
+              </svg>
+              <span>ארגז חול פעיל</span>
+            </div>
+
+            <div class="sidebar-notice no-google" role="note">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"></circle>
+                <line x1="12" y1="10" x2="12" y2="16"></line>
+                <circle cx="12" cy="7.2" r="0.8" fill="currentColor" stroke="none"></circle>
+              </svg>
+              <span>ללא שירותי גוגל</span>
+            </div>
+
+            <div class="sidebar-legal-links" aria-label="קישורי נגישות ופרטיות">
+              <a href="05-settings.html#a11y">הצהרת נגישות</a>
+              <span aria-hidden="true">•</span>
+              <a href="05-settings.html#privacy">מדיניות פרטיות</a>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Main Content Pane -->
+        <div class="main-pane">
+          <main class="main-scroll" aria-label="תוכן ראשי">
+            <h1 class="store-h1">חנות</h1>
+            <div class="home-toolbar" role="region" aria-label="חיפוש וסינון בחנות">
+              <div class="home-search" style="flex:1">
+                <label for="store-search" class="sr-only">חיפוש אפליקציות בחנות</label>
+                <div class="search-wrap"><input id="store-search" type="search" class="input" placeholder="חיפוש אפליקציה או מפתח..."></div>
+              </div>
+              <div class="home-chips" role="group" aria-label="קטגוריות">
+                <button type="button" class="chip" aria-pressed="true">הכל</button>
+                <button type="button" class="chip" aria-pressed="false">תקשורת</button>
+                <button type="button" class="chip" aria-pressed="false">כלים</button>
+                <button type="button" class="chip" aria-pressed="false">תמונות ווידאו</button>
+                <button type="button" class="chip" aria-pressed="false">ניווט</button>
+                <button type="button" class="chip" aria-pressed="false">משחקים</button>
+              </div>
+            </div>
+            <div class="store-filters" role="group" aria-label="סינון">
+              <label><input type="checkbox" checked> רק אפליקציות שנבדקו ועובדות ב־AndroDos</label>
+              <span class="caption">מקורות: F-Droid · APKMirror (אחרי האישור)</span>
+            </div>
+            <section aria-labelledby="updates-h" class="store-updates">
+              <h2 id="updates-h">עדכונים זמינים <span class="count-pill">1</span></h2>
+              <p class="caption">NewPipe 0.27.4 → 0.27.5 · אותה חתימה של המפתח, נבדק לפני ההתקנה</p>
+            </section>
+            <section aria-labelledby="pop-h">
+              <h2 id="pop-h">מומלצות</h2>
+              <ul class="app-grid"><li class="app-card" data-status="works">
+  <div>
+    <div class="app-card-top">
+      <div class="app-card-icon icon-music" aria-hidden="true"><span style="font-weight:700;font-size:20px">M</span></div>
+      <div class="app-card-heading">
+        <h3 class="app-card-title"><a href="#">Markor</a></h3>
+        <div class="app-card-badges"><span class="badge badge-works"><span>נבדק ועובד</span></span><span class="badge badge-info"><span>מותקן</span></span></div>
+      </div>
+    </div>
+    <div class="app-card-meta" style="margin-top:12px;">
+      <span class="ltr">Gregor Santner</span><span aria-hidden="true">•</span><span>כלים</span>
+    </div>
+    <div class="app-card-meta">
+      <span>גרסה <span class="ltr">2026.10.0</span></span><span aria-hidden="true">•</span><span class="ltr">5.1 MB</span><span aria-hidden="true">•</span><span class="ltr">F-Droid</span>
+    </div>
+  </div>
+  <div class="app-card-actions"><button type="button" class="btn btn-secondary btn-sm">פתח</button></div>
+</li><li class="app-card" data-status="works">
+  <div>
+    <div class="app-card-top">
+      <div class="app-card-icon icon-recipes" aria-hidden="true"><span style="font-weight:700;font-size:20px">K</span></div>
+      <div class="app-card-heading">
+        <h3 class="app-card-title"><a href="#">KeePassDX</a></h3>
+        <div class="app-card-badges"><span class="badge badge-works"><span>נבדק ועובד</span></span></div>
+      </div>
+    </div>
+    <div class="app-card-meta" style="margin-top:12px;">
+      <span class="ltr">Kunzisoft</span><span aria-hidden="true">•</span><span>אבטחה</span>
+    </div>
+    <div class="app-card-meta">
+      <span>גרסה <span class="ltr">4.1.2</span></span><span aria-hidden="true">•</span><span class="ltr">11 MB</span><span aria-hidden="true">•</span><span class="ltr">F-Droid</span>
+    </div>
+  </div>
+  <div class="app-card-actions"><button type="button" class="btn btn-primary btn-sm">התקנה</button></div>
+</li><li class="app-card" data-status="works">
+  <div>
+    <div class="app-card-top">
+      <div class="app-card-icon icon-photos" aria-hidden="true"><span style="font-weight:700;font-size:20px">A</span></div>
+      <div class="app-card-heading">
+        <h3 class="app-card-title"><a href="#">Aves</a></h3>
+        <div class="app-card-badges"><span class="badge badge-works"><span>נבדק ועובד</span></span></div>
+      </div>
+    </div>
+    <div class="app-card-meta" style="margin-top:12px;">
+      <span class="ltr">Thibault Deckers</span><span aria-hidden="true">•</span><span>תמונות</span>
+    </div>
+    <div class="app-card-meta">
+      <span>גרסה <span class="ltr">1.13.4</span></span><span aria-hidden="true">•</span><span class="ltr">23 MB</span><span aria-hidden="true">•</span><span class="ltr">F-Droid</span>
+    </div>
+  </div>
+  <div class="app-card-actions"><button type="button" class="btn btn-primary btn-sm">התקנה</button></div>
+</li><li class="app-card" data-status="partial">
+  <div>
+    <div class="app-card-top">
+      <div class="app-card-icon icon-books" aria-hidden="true"><span style="font-weight:700;font-size:20px">W</span></div>
+      <div class="app-card-heading">
+        <h3 class="app-card-title"><a href="#">WhatsApp</a></h3>
+        <div class="app-card-badges"><span class="badge badge-partial"><span>עובד חלקית</span></span></div>
+      </div>
+    </div>
+    <div class="app-card-meta" style="margin-top:12px;">
+      <span class="ltr">WhatsApp LLC</span><span aria-hidden="true">•</span><span>תקשורת</span>
+    </div>
+    <div class="app-card-meta">
+      <span>גרסה <span class="ltr">2.24.25</span></span><span aria-hidden="true">•</span><span class="ltr">68 MB</span><span aria-hidden="true">•</span><span class="ltr">APKMirror</span>
+    </div>
+  </div>
+  <div class="app-card-actions"><button type="button" class="btn btn-primary btn-sm">התקנה</button></div>
+</li><li class="app-card" data-status="works">
+  <div>
+    <div class="app-card-top">
+      <div class="app-card-icon icon-reminders" aria-hidden="true"><span style="font-weight:700;font-size:20px">N</span></div>
+      <div class="app-card-heading">
+        <h3 class="app-card-title"><a href="#">NewPipe</a></h3>
+        <div class="app-card-badges"><span class="badge badge-works"><span>נבדק ועובד</span></span><span class="badge badge-info"><span>עדכון זמין</span></span></div>
+      </div>
+    </div>
+    <div class="app-card-meta" style="margin-top:12px;">
+      <span class="ltr">Team NewPipe</span><span aria-hidden="true">•</span><span>וידאו</span>
+    </div>
+    <div class="app-card-meta">
+      <span>גרסה <span class="ltr">0.27.5</span></span><span aria-hidden="true">•</span><span class="ltr">12 MB</span><span aria-hidden="true">•</span><span class="ltr">F-Droid</span>
+    </div>
+  </div>
+  <div class="app-card-actions"><button type="button" class="btn btn-primary btn-sm">עדכון</button></div>
+</li><li class="app-card" data-status="works">
+  <div>
+    <div class="app-card-top">
+      <div class="app-card-icon icon-radio" aria-hidden="true"><span style="font-weight:700;font-size:20px">F</span></div>
+      <div class="app-card-heading">
+        <h3 class="app-card-title"><a href="#">FlorisBoard</a></h3>
+        <div class="app-card-badges"><span class="badge badge-works"><span>נבדק ועובד</span></span></div>
+      </div>
+    </div>
+    <div class="app-card-meta" style="margin-top:12px;">
+      <span class="ltr">Patrick Goldinger</span><span aria-hidden="true">•</span><span>מקלדות</span>
+    </div>
+    <div class="app-card-meta">
+      <span>גרסה <span class="ltr">0.4.4</span></span><span aria-hidden="true">•</span><span class="ltr">9.4 MB</span><span aria-hidden="true">•</span><span class="ltr">F-Droid</span>
+    </div>
+  </div>
+  <div class="app-card-actions"><button type="button" class="btn btn-primary btn-sm">התקנה</button></div>
+</li><li class="app-card" data-status="works">
+  <div>
+    <div class="app-card-top">
+      <div class="app-card-icon icon-music" aria-hidden="true"><span style="font-weight:700;font-size:20px">O</span></div>
+      <div class="app-card-heading">
+        <h3 class="app-card-title"><a href="#">OsmAnd</a></h3>
+        <div class="app-card-badges"><span class="badge badge-works"><span>נבדק ועובד</span></span></div>
+      </div>
+    </div>
+    <div class="app-card-meta" style="margin-top:12px;">
+      <span class="ltr">OsmAnd B.V.</span><span aria-hidden="true">•</span><span>ניווט</span>
+    </div>
+    <div class="app-card-meta">
+      <span>גרסה <span class="ltr">5.0.4</span></span><span aria-hidden="true">•</span><span class="ltr">96 MB</span><span aria-hidden="true">•</span><span class="ltr">F-Droid</span>
+    </div>
+  </div>
+  <div class="app-card-actions"><button type="button" class="btn btn-primary btn-sm">התקנה</button></div>
+</li><li class="app-card" data-status="untested">
+  <div>
+    <div class="app-card-top">
+      <div class="app-card-icon icon-recipes" aria-hidden="true"><span style="font-weight:700;font-size:20px">T</span></div>
+      <div class="app-card-heading">
+        <h3 class="app-card-title"><a href="#">Termux</a></h3>
+        <div class="app-card-badges"><span class="badge badge-untested"><span>לא נבדק עדיין</span></span></div>
+      </div>
+    </div>
+    <div class="app-card-meta" style="margin-top:12px;">
+      <span class="ltr">Termux</span><span aria-hidden="true">•</span><span>כלים</span>
+    </div>
+    <div class="app-card-meta">
+      <span>גרסה <span class="ltr">0.118.1</span></span><span aria-hidden="true">•</span><span class="ltr">104 MB</span><span aria-hidden="true">•</span><span class="ltr">F-Droid</span>
+    </div>
+  </div>
+  <div class="app-card-actions"><button type="button" class="btn btn-primary btn-sm">התקנה</button></div>
+</li><li class="app-card" data-status="untested">
+  <div>
+    <div class="app-card-top">
+      <div class="app-card-icon icon-photos" aria-hidden="true"><span style="font-weight:700;font-size:20px">S</span></div>
+      <div class="app-card-heading">
+        <h3 class="app-card-title"><a href="#">Signal</a></h3>
+        <div class="app-card-badges"><span class="badge badge-untested"><span>לא נבדק עדיין</span></span></div>
+      </div>
+    </div>
+    <div class="app-card-meta" style="margin-top:12px;">
+      <span class="ltr">Signal Foundation</span><span aria-hidden="true">•</span><span>תקשורת</span>
+    </div>
+    <div class="app-card-meta">
+      <span>גרסה <span class="ltr">7.28.4</span></span><span aria-hidden="true">•</span><span class="ltr">58 MB</span><span aria-hidden="true">•</span><span class="ltr">APKMirror</span>
+    </div>
+  </div>
+  <div class="app-card-actions"><button type="button" class="btn btn-primary btn-sm">התקנה</button></div>
+</li></ul>
+            </section>
+            <p class="caption store-note">כל קובץ נבדק לפני ההתקנה: החתימה של המפתח, הגרסה, ושהוא מתאים למחשב (x86_64). ההורדה נשמרת אצלך במחשב, וכל אפליקציה רצה בארגז חול מבודד.</p>
+          </main>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="preview.js"></script>
+</body>
+</html>
