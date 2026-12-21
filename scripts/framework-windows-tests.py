@@ -623,7 +623,7 @@ def engine_line(stderr,prefix):
 def icon_checks(icon,background,foreground):
     """The launcher icon in a window icon: the foreground's colour in the
     middle, the background's colour inside the mask at the left of the
-    middle row, the mask applied (transparent corner) where alpha is kept."""
+    middle row, the mask applied (a corner not opaque) where alpha is kept."""
     if not icon:return 'no icon'
     width,height=icon['size'];rgba=icon['rgba'];at=lambda x,y:rgba[y*width+x]
     near=lambda p,c:all(abs(a-b)<=40 for a,b in zip(p[:3],c))
@@ -631,7 +631,9 @@ def icon_checks(icon,background,foreground):
     if not near(at(width//2,height//2),foreground):problems.append('middle %r'%(at(width//2,height//2),))
     if not near(at(max(1,width*3//16),height//2),background):problems.append('left of the middle %r'%(at(max(1,width*3//16),height//2),))
     if any(p[3] for p in rgba):
-        if at(width//2,height//2)[3]!=255 or at(0,0)[3]>128:problems.append('alpha middle %d corner %d'%(at(width//2,height//2)[3],at(0,0)[3]))
+        # The system's icon mask (a rounded square) leaves the corner pixel at
+        # most partly covered (antialiased at 16 pixels); an unmasked icon is opaque there.
+        if at(width//2,height//2)[3]!=255 or at(0,0)[3]>=250:problems.append('alpha middle %d corner %d'%(at(width//2,height//2)[3],at(0,0)[3]))
     return '; '.join(problems) if problems else None
 # The resource fixture's window (samples/art-resource): its activity's label
 # in Hebrew, its adaptive launcher icon's colours (res/drawable/fixture_icon_*).

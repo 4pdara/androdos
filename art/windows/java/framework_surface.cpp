@@ -1297,9 +1297,9 @@ std::atomic<UINT> display_dpi{USER_DEFAULT_SCREEN_DPI};
 // The outer size of a window whose client area is width x height at dpi.
 RECT outer_rect(HWND window,int width,int height,UINT dpi) {
     RECT bounds{0,0,width,height};
-    const DWORD style=static_cast<DWORD>(GetWindowLongPtrW(window,GWL_STYLE)),ex=static_cast<DWORD>(GetWindowLongPtrW(window,GWL_EXSTYLE));
-    if(const auto& api=desktop_api();api.adjust_for_dpi)api.adjust_for_dpi(&bounds,style,FALSE,ex,dpi);
-    else AdjustWindowRectEx(&bounds,style,FALSE,ex);
+    const DWORD style=static_cast<DWORD>(GetWindowLongPtrW(window,GWL_STYLE));  // no extended style (as created)
+    if(const auto& api=desktop_api();api.adjust_for_dpi)api.adjust_for_dpi(&bounds,style,FALSE,0,dpi);
+    else AdjustWindowRectEx(&bounds,style,FALSE,0);
     return bounds;
 }
 // The shell's properties of the window (the taskbar reads them): one

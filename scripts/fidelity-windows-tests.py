@@ -254,33 +254,38 @@ def tests_read(path):
 
 
 def change_dpi(app, h, ui, files, dpi, need):
-    """One scale step up and back while the app runs (see the module text)."""
+    """One scale step up and back while the app runs (see the module text).
+    What the runner's display refuses is recorded (possible: false); once
+    Windows applied a new scale, every check is required."""
     scale = DisplayScale()
-    result = {'start_dpi': dpi}
+    result = {'start_dpi': dpi, 'possible': False}
     try:
-        steps = scale.get()
-        result['steps'] = steps
-        if steps['max'] <= steps['current']:
-            result['resolution'] = scale.raise_resolution()
-            time.sleep(3)
+        try:
             steps = scale.get()
-            result['steps_after_resolution'] = steps
-        if steps['max'] <= steps['current']:
-            result['possible'] = False
-            result['reason'] = 'the display offers no larger scale'
-            return result
-        mark = len(app.lines)
-        (files / 'done.txt').unlink(missing_ok=True)
-        result['set'] = scale.set(steps['current'] + 1)
-        new = 0
-        end = time.time() + 20
-        while time.time() < end and new in (0, dpi):
-            time.sleep(0.5)
-            new = primary_dpi()
-        result['new_dpi'] = new
-        if new in (0, dpi):
-            result['possible'] = False
-            result['reason'] = 'Windows did not apply the scale (set=%r)' % result['set']
+            result['steps'] = steps
+            if steps['max'] <= steps['current']:
+                result['resolution'] = scale.raise_resolution()
+                time.sleep(3)
+                steps = scale.get()
+                result['steps_after_resolution'] = steps
+            if steps['max'] <= steps['current']:
+                result['reason'] = 'the display offers no larger scale'
+                return result
+            mark = len(app.lines)
+            (files / 'done.txt').unlink(missing_ok=True)
+            result['restore_to'] = steps['current']
+            result['set'] = scale.set(steps['current'] + 1)
+            new = 0
+            end = time.time() + 20
+            while time.time() < end and new in (0, dpi):
+                time.sleep(0.5)
+                new = primary_dpi()
+            result['new_dpi'] = new
+            if new in (0, dpi):
+                result['reason'] = 'Windows did not apply the scale (set=%r)' % result['set']
+                return result
+        except Exception as error:
+            result['reason'] = 'the runner refused: %s: %s' % (type(error).__name__, error)
             return result
         result['possible'] = True
         moved = app.wait_line('ANDRODOS_WINDOW_DPI ', 30, mark)
@@ -308,9 +313,8 @@ def change_dpi(app, h, ui, files, dpi, need):
         return result
     finally:
         try:
-            current = scale.get()
-            if current['current'] != result.get('steps', current)['current']:
-                scale.set(result['steps']['current'])
+            if 'restore_to' in result and scale.get()['current'] != result['restore_to']:
+                scale.set(result['restore_to'])
         except Exception:
             pass
         scale.restore_resolution()
