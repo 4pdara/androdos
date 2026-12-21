@@ -1,5 +1,36 @@
 # AndroDos — handoff to Codex
 
+## 21 December 2026: desktop UI redesign merged (30aaed1); M4 groundwork and round 9 merged
+
+- **Desktop UI** (branch `ui-redesign`, head 4600d3e; desktop workflow
+  `windows.yml` run 50703165541 green on windows-2022 and windows-2025):
+  the owner chose the design (Gemini mockup, blue, sidebar) and logo (orange
+  "A", Gemini). Gemini (Antigravity CLI on the owner's PC) wrote `docs/ui/`
+  (DESIGN.md, 9 mockups, logo SVGs) and the WPF code in
+  `src/AndroDos.Desktop` (themes light/dark/high contrast, apps, install,
+  details, settings, first run, report dialog). Fixed here: ThemeMode name
+  clashes with WPF, pill radius 999 drawn as ellipses (WPF does not clamp),
+  smoke run now captures and requires the dark theme.
+- **Engine auto-detect:** `EngineBundle.Open` accepts the engine
+  installer's folder (`engine\AndroDos.Engine.exe`, `runtime\`,
+  `framework\*.jar`, digest from `install-manifest.json`);
+  `FindInstalled()` looks in `%LOCALAPPDATA%\Programs\AndroDos Engine`, and
+  the manager uses it at start. Core test added. Not yet proven end to end
+  (no CI job runs the manager against the installed engine).
+- **Beta reports:** "Send" saves the redacted ZIP, opens a prefilled public
+  issue on GitHub and shows the ZIP; the app uploads nothing. A private
+  report service (Cloudflare Worker or Supabase) is proposed, not built.
+- **M4 groundwork** merged at c98a242 (b27c56e): system apps gate green on
+  both hosts (run 50669483867); the windows-2025 job failed in the GPU
+  device-loss comparison (run 3 start frame), not related.
+- **Main gate 50685401668** (c98a242): app matrix 45/50 everywhere; the
+  windows-2025 installer job failed when the runner image installed
+  SecHealthUI/VCLibs mid-test; the windows-2025 regression shard was slow
+  (Element 46 min) and was cancelled by mistake; both are being rerun.
+- **Next:** one installer with manager and engine; a pre-release for the
+  owner; Read You (Picture JNI), Termux (compat config), netstats, Open
+  Camera; slow Element on windows-2025.
+
 ## 20 December 2026: CI blocked by GitHub billing; legal drafts
 
 - **CI is blocked.** GitHub Actions refuses every job: "recent account payments
