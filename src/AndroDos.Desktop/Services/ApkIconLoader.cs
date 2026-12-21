@@ -1,29 +1,86 @@
 using System.IO;
 using System.IO.Compression;
+using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using AndroDos.Core;
 
 namespace AndroDos.Desktop.Services;
 
 /// <summary>
-/// Safely extracts a bitmap launcher icon from a verified APK archive when present,
-/// with strict size caps and an in-memory cache. Falls back to null so callers render
-/// an accessible monogram letter tile.
+/// The app's own icon, as its manifest states it (<see cref="ApkPresentation"/>), else the picture whose
+/// file name says it is a launcher icon; with strict size caps and an in-memory cache. Null (an icon only
+/// drawn in code, or one this Windows cannot decode) lets callers render an accessible letter tile.
 /// </summary>
 public sealed class ApkIconLoader
 {
     private const int MaxIconBytes = 2 * 1024 * 1024;
     private readonly Dictionary<string, ImageSource?> cache = new(StringComparer.OrdinalIgnoreCase);
 
-    public ImageSource? TryLoadIcon(string cacheKey, string apkPath)
+    public ImageSource? TryLoadIcon(ManagedApp app, AppPaths paths) =>
+        TryLoadIcon(app.Sha256, paths.Apk(app.Sha256), (app.Splits ?? []).Select(paths.Apk).ToList());
+
+    public ImageSource? TryLoadIcon(string cacheKey, string apkPath, IReadOnlyList<string>? splits = null)
     {
         if (cache.TryGetValue(cacheKey, out var cached)) return cached;
-        var loaded = ExtractIconFromApk(apkPath);
+        var loaded = ExtractIconFromApk(apkPath, ApkPresentation.Read(apkPath, splits));
         cache[cacheKey] = loaded;
         return loaded;
     }
 
-    public static ImageSource? ExtractIconFromApk(string apkPath)
+    /// <summary>The icon of an APK whose name and icon were already looked up.</summary>
+    public static ImageSource? ExtractIconFromApk(string apkPath, ApkPresentation stated)
+    {
+        foreach (var picture in stated.Icons)
+            if (Decode(picture) is { } icon) return icon;
+        if (stated.Foreground is { } foreground && Decode(foreground) is { } front)
+        {
+            // An adaptive icon: 108 dp layers of which the middle 72 dp show (the launcher's mask is ours to choose).
+            var back = stated.BackgroundPicture is { } picture ? Decode(picture) : null;
+            var argb = stated.Background ?? 0xffffffff;
+            var visual = new DrawingVisual();
+            using (var draw = visual.RenderOpen())
+            {
+                draw.PushClip(new RectangleGeometry(new Rect(0, 0, 96, 96), 20, 20));
+                draw.DrawRectangle(new SolidColorBrush(Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb)), null, new Rect(0, 0, 96, 96));
+                if (back is not null) draw.DrawImage(back, new Rect(-24, -24, 144, 144));
+                draw.DrawImage(front, new Rect(-24, -24, 144, 144));
+                draw.Pop();
+            }
+            var bitmap = new RenderTargetBitmap(96, 96, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(visual);
+            bitmap.Freeze();
+            return bitmap;
+        }
+        return ExtractByFileName(apkPath);
+    }
+
+    private static BitmapImage? Decode(ApkPicture picture)
+    {
+        try
+        {
+            using var zip = ZipFile.OpenRead(picture.File);
+            return zip.GetEntry(picture.Entry) is { Length: > 0 and <= MaxIconBytes } entry ? Decode(entry) : null;
+        }
+        catch { return null; } // presentation only: a damaged or unsupported picture is no picture
+    }
+
+    private static BitmapImage? Decode(ZipArchiveEntry entry)
+    {
+        using var stream = entry.Open();
+        var bytes = new byte[entry.Length];
+        stream.ReadExactly(bytes);
+        var image = new BitmapImage();
+        image.BeginInit();
+        image.CacheOption = BitmapCacheOption.OnLoad;
+        image.DecodePixelWidth = 144;
+        image.StreamSource = new MemoryStream(bytes);
+        image.EndInit();
+        image.Freeze();
+        return image;
+    }
+
+    private static ImageSource? ExtractByFileName(string apkPath)
     {
         if (string.IsNullOrWhiteSpace(apkPath) || !File.Exists(apkPath)) return null;
         try
@@ -55,29 +112,7 @@ public sealed class ApkIconLoader
                 }
             }
 
-            if (bestEntry is null) return null;
-
-            using var entryStream = bestEntry.Open();
-            using var buffer = new MemoryStream();
-            var chunk = new byte[16384];
-            var totalRead = 0;
-            int read;
-            while ((read = entryStream.Read(chunk, 0, chunk.Length)) > 0)
-            {
-                totalRead += read;
-                if (totalRead > MaxIconBytes) return null;
-                buffer.Write(chunk, 0, read);
-            }
-
-            buffer.Position = 0;
-            var image = new BitmapImage();
-            image.BeginInit();
-            image.CacheOption = BitmapCacheOption.OnLoad;
-            image.DecodePixelWidth = 96;
-            image.StreamSource = buffer;
-            image.EndInit();
-            image.Freeze();
-            return image;
+            return bestEntry is null ? null : Decode(bestEntry);
         }
         catch
         {

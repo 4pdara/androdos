@@ -1,0 +1,184 @@
+using System.IO.Compression;
+
+namespace AndroDos.Core;
+
+/// <summary>A picture inside an APK file.</summary>
+public sealed record ApkPicture(string File, string Entry);
+
+/// <summary>
+/// The name and icon an app gives itself: its manifest's application label and icon, looked up in its compiled
+/// resource tables (resources.arsc) as Android does, those of its splits included (a bundle keeps its sharp
+/// icons and its Hebrew there). For showing only: nothing is decided by it, and anything unexpected in the
+/// files gives no name or no icon.
+/// </summary>
+/// <param name="Label">The app's name in Hebrew when it has one, else its default.</param>
+/// <param name="Icons">Pictures of the icon (PNG, WebP or JPEG), the sharpest first.</param>
+/// <param name="Foreground">For an adaptive icon without a whole picture: its front layer's picture.</param>
+/// <param name="Background">Its back layer's color (ARGB), when it is one.</param>
+/// <param name="BackgroundPicture">Its back layer's picture, when it is one.</param>
+public sealed record ApkPresentation(string? Label, IReadOnlyList<ApkPicture> Icons, ApkPicture? Foreground = null, uint? Background = null, ApkPicture? BackgroundPicture = null)
+{
+    private const int LabelId = 0x01010001, IconId = 0x01010002, RoundIconId = 0x0101052c, DrawableId = 0x01010199;
+    private const int MaxTable = 128 * 1024 * 1024, MaxXml = 8 * 1024 * 1024;
+    private static readonly ApkPresentation None = new(null, []);
+
+    public static ApkPresentation Read(string apk, IEnumerable<string>? splits = null)
+    {
+        var zips = new List<(string File, ZipArchive Zip)>();
+        try
+        {
+            zips.Add((apk, ZipFile.OpenRead(apk)));
+            var table = new Table();
+            table.Add(Bytes(zips[0].Zip, "resources.arsc", MaxTable), apk);
+            foreach (var split in splits ?? [])
+            {
+                zips.Add((split, ZipFile.OpenRead(split)));
+                if (zips[^1].Zip.GetEntry("resources.arsc") is not null) table.Add(Bytes(zips[^1].Zip, "resources.arsc", MaxTable), split);
+            }
+            ZipArchive Of(ApkPicture x) => zips.First(z => z.File == x.File).Zip;
+            bool Exists(ApkPicture x) => Of(x).GetEntry(x.Entry) is not null;
+            var application = BinaryXml.Elements(Bytes(zips[0].Zip, "AndroidManifest.xml", MaxXml)).First(x => x.Name == "application").Attributes;
+            BinaryXml.Attribute? Find(int id) => application.Where(x => x.Id == id).Select(x => (BinaryXml.Attribute?)x).FirstOrDefault();
+            var label = Find(LabelId) is { } stated ? stated.Text ?? (stated.Type == 0x01 ? table.Text(stated.Value) : null) : null;
+            label = label is null ? null : new string(label.Where(c => !char.IsControl(c)).ToArray()).Trim();
+            if (label is { Length: 0 or > 120 }) label = null;
+            foreach (var id in new[] { IconId, RoundIconId })
+            {
+                if (Find(id) is not { Type: 0x01 } icon) continue;
+                var files = table.Files(icon.Value).Where(Exists).ToList();
+                var pictures = files.Where(IsPicture).ToList();
+                if (pictures.Count > 0) return new(label, pictures);
+                foreach (var xml in files.Where(x => x.Entry.EndsWith(".xml", StringComparison.Ordinal)))
+                {
+                    ApkPicture? front = null, backPicture = null; uint? back = null;
+                    foreach (var (name, attributes) in BinaryXml.Elements(Bytes(Of(xml), xml.Entry, MaxXml)))
+                    {
+                        var drawable = attributes.FirstOrDefault(x => x.Id == DrawableId);
+                        ApkPicture? Picture() => drawable.Type == 0x01 ? table.Files(drawable.Value).FirstOrDefault(x => IsPicture(x) && Exists(x)) : null;
+                        if (name == "foreground") front = Picture();
+                        else if (name == "background")
+                        {
+                            back = drawable.Type is >= 0x1c and <= 0x1f ? drawable.Value : drawable.Type == 0x01 ? table.Color(drawable.Value) : null;
+                            backPicture = Picture();
+                        }
+                    }
+                    if (front is not null) return new(label, [], front, back, backPicture);
+                }
+            }
+            return new(label, []);
+        }
+        catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException or InvalidOperationException or OverflowException
+                                      or IndexOutOfRangeException or ArgumentException or NotSupportedException) { return None; }
+        finally { foreach (var (_, zip) in zips) zip.Dispose(); }
+    }
+
+    /// <summary>
+    /// Whether a library name is only an installation file's name ("VLC-Android-3.7.0-x86_64"): one word
+    /// that holds the app's package, its version or a processor's name. A name a person wrote is not one.
+    /// </summary>
+    public static bool IsFileName(string name, ApkIdentity identity)
+    {
+        name = System.Text.RegularExpressions.Regex.Replace(name.Trim(), @"\s*\(\d+\)\z", "");
+        if (name.Length == 0 || name.Any(char.IsWhiteSpace)) return false;
+        bool Holds(string? part) => !string.IsNullOrEmpty(part) && name.Contains(part, StringComparison.OrdinalIgnoreCase);
+        return Holds(identity.Package) || (identity.VersionName is { Length: >= 3 } && Holds(identity.VersionName)) || Holds("_" + identity.VersionCode)
+            || new[] { "x86_64", "arm64", "armeabi", "-release", "-universal", "_universal" }.Any(Holds);
+    }
+
+    private static byte[] Bytes(ZipArchive zip, string name, int limit)
+    {
+        var entry = zip.GetEntry(name);
+        if (entry is null || entry.Length > limit) throw new InvalidDataException("Missing or oversized " + name);
+        var buffer = new byte[entry.Length];
+        using var stream = entry.Open();
+        stream.ReadExactly(buffer);
+        return buffer;
+    }
+
+    private static bool IsPicture(ApkPicture x) => !x.Entry.EndsWith(".9.png", StringComparison.OrdinalIgnoreCase)
+        && new[] { ".png", ".webp", ".jpg", ".jpeg" }.Any(end => x.Entry.EndsWith(end, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The resource tables of an app's APKs: the values of a resource ID in each configuration that has it.</summary>
+    private sealed class Table
+    {
+        private readonly List<(byte[] Data, string File, int Strings, int Package, int Type, int Offset)> types = [];
+
+        public void Add(byte[] data, string file)
+        {
+            if (BinaryXml.U16(data, 0) != 0x0002) throw new InvalidDataException("Not a resource table.");
+            var strings = BinaryXml.U16(data, 2);
+            Chunks(data, strings, data.Length, (type, offset, header, size) =>
+            {
+                if (type != 0x0200) return;
+                var package = (int)BinaryXml.U32(data, offset + 8);
+                Chunks(data, offset + header, offset + size, (inner, at, _, _) => { if (inner == 0x0201) types.Add((data, file, strings, package, data[at + 8], at)); });
+            });
+        }
+
+        private static void Chunks(byte[] data, int from, int end, Action<int, int, int, int> visit)
+        {
+            for (var offset = from; offset + 8 <= end;)
+            {
+                int header = BinaryXml.U16(data, offset + 2), size = checked((int)BinaryXml.U32(data, offset + 4));
+                if (header < 8 || size < header || offset + size > end) throw new InvalidDataException("Invalid resource table chunk.");
+                visit(BinaryXml.U16(data, offset), offset, header, size);
+                offset += size;
+            }
+        }
+
+        private readonly record struct Found(byte Type, uint Value, string Language, int Density, byte[] Data, string File, int Strings)
+        {
+            public string Text => BinaryXml.PoolString(Data, Strings, checked((int)Value));
+        }
+
+        private IEnumerable<Found> Values(uint id, int depth = 0)
+        {
+            int package = (int)(id >> 24), kind = (int)(id >> 16 & 0xff), index = (int)(id & 0xffff);
+            foreach (var (data, file, strings, _, _, at) in types.Where(x => x.Package == package && x.Type == kind))
+            {
+                int header = BinaryXml.U16(data, at + 2), flags = data[at + 9], count = (int)BinaryXml.U32(data, at + 12), start = at + (int)BinaryXml.U32(data, at + 16);
+                long entry = -1;
+                if ((flags & 1) != 0) // sparse: (index, offset / 4) pairs
+                {
+                    for (var i = 0; i < count; i++)
+                        if (BinaryXml.U16(data, at + header + i * 4) == index) { entry = BinaryXml.U16(data, at + header + i * 4 + 2) * 4L; break; }
+                }
+                else if (index < count)
+                {
+                    if ((flags & 2) != 0) { var small = BinaryXml.U16(data, at + header + index * 2); entry = small == 0xffff ? -1 : small * 4L; }
+                    else { var offset = BinaryXml.U32(data, at + header + index * 4); entry = offset == 0xffffffff ? -1 : offset; }
+                }
+                if (entry < 0) continue;
+                var position = checked((int)(start + entry));
+                var entryFlags = BinaryXml.U16(data, position + 2);
+                byte type; uint value;
+                if ((entryFlags & 8) != 0) (type, value) = ((byte)(entryFlags >> 8), BinaryXml.U32(data, position + 4)); // compact
+                else if ((entryFlags & 1) != 0) continue; // a bag (style, array): not a name or a picture
+                else
+                {
+                    var body = position + BinaryXml.U16(data, position);
+                    (type, value) = (data[body + 3], BinaryXml.U32(data, body + 4));
+                }
+                var config = at + 20;
+                byte a = data[config + 8], b = data[config + 9];
+                var language = a == 0 ? "" : a < 0x80 ? $"{(char)a}{(char)b}" : "?";
+                if (type == 0x01) { if (value != id && depth < 6) foreach (var next in Values(value, depth + 1)) yield return next; }
+                else yield return new(type, value, language, BinaryXml.U16(data, config + 14), data, file, strings);
+            }
+        }
+
+        public string? Text(uint id)
+        {
+            var found = Values(id).Where(x => x.Type == 0x03).ToList();
+            foreach (var language in new[] { "iw", "he", "", "en" })
+                if (found.Where(x => x.Language == language).Select(x => (Found?)x).FirstOrDefault() is { } value) return value.Text;
+            return found.Count > 0 ? found[0].Text : null;
+        }
+
+        /// <summary>Files of a drawable or mipmap: the densest first; "any density" (vector and adaptive) last.</summary>
+        public List<ApkPicture> Files(uint id) => Values(id).Where(x => x.Type == 0x03)
+            .OrderByDescending(x => x.Density is 0xfffe or 0xffff ? 1 : x.Density == 0 ? 160 : x.Density).Select(x => new ApkPicture(x.File, x.Text)).Distinct().ToList();
+
+        public uint? Color(uint id) => Values(id).Where(x => x.Type is >= 0x1c and <= 0x1f).Select(x => (uint?)x.Value).FirstOrDefault();
+    }
+}

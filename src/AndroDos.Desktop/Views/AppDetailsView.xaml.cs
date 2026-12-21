@@ -74,7 +74,7 @@ public partial class AppDetailsView : UserControl
             SizeMeta.Text = apkSize;
             InstalledDateMeta.Text = $"הותקנה ב־{FormatHelper.FormatHebrewDate(app.ImportedAt)}";
 
-            var icon = iconLoader.TryLoadIcon(app.Sha256, apkPath);
+            var icon = iconLoader.TryLoadIcon(app, paths);
             if (icon is not null)
             {
                 AppIconImage.Source = icon;

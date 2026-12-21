@@ -696,6 +696,58 @@ Test("bundle refusals: not a ZIP, encrypted, no base, two bases, duplicate split
     Assert(await Refusal(BundleFile(".apks", ("base.apk", SignedPart(null, rsa)), ("split_config.de.apk", german))) is null);
     Assert(!Directory.EnumerateDirectories(temporary, "bundle-*").Any(), "a refused bundle left its staging folder");
 });
+string NamedApk(string name)
+{
+    var folder = Path.Combine(temporary, "named apks");
+    if (!Directory.Exists(folder)) ZipFile.ExtractToDirectory(new MemoryStream(NamedApks.Zip), folder);
+    return Path.Combine(folder, name);
+}
+Test("an app's own name and icon: from its resource tables, its splits' included; damage gives none", () =>
+{
+    var one = ApkPresentation.Read(NamedApk("one.apk"));
+    Assert(one.Label == "שם משלה", one.Label ?? "none");
+    Assert(one.Icons.Select(x => x.Entry).SequenceEqual(["res/mipmap-xxhdpi-v4/logo.png", "res/mipmap-mdpi-v4/logo.png"]), string.Join(',', one.Icons));
+    Assert(ApkPresentation.Read(NamedApk("base.apk")).Label == "Own name");
+    Assert(ApkPresentation.Read(NamedApk("base.apk"), [NamedApk("iw.apk")]).Label == "שם משלה");
+    var adaptive = ApkPresentation.Read(NamedApk("adaptive.apk"));
+    Assert(adaptive.Icons.Count == 0 && adaptive.Foreground?.Entry == "res/drawable-xhdpi-v4/front.png" && adaptive.Background == 0xff336699, adaptive.ToString());
+    Assert(ApkPresentation.Read(Fixture(temporary)) is { Label: null, Icons.Count: 0 });
+    // Every byte of the table damaged in turn: never an exception, whatever is found.
+    byte[] table;
+    using (var zip = ZipFile.OpenRead(NamedApk("one.apk")))
+    using (var stream = zip.GetEntry("resources.arsc")!.Open()) { var copy = new MemoryStream(); stream.CopyTo(copy); table = copy.ToArray(); }
+    var damaged = Path.Combine(temporary, "damaged.apk");
+    for (var i = 0; i < table.Length; i += 3)
+    {
+        File.Copy(NamedApk("one.apk"), damaged, true);
+        using (var zip = ZipFile.Open(damaged, ZipArchiveMode.Update))
+        {
+            zip.GetEntry("resources.arsc")!.Delete();
+            var bytes = (byte[])table.Clone(); bytes[i] ^= 0xff;
+            using var stream = zip.CreateEntry("resources.arsc").Open(); stream.Write(bytes);
+        }
+        ApkPresentation.Read(damaged);
+    }
+    return Task.CompletedTask;
+});
+Test("library names: the app's own on import, a chosen one kept, and old installation-file names repaired once", async () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "named library"));
+    var identity = new ApkIdentity("lab.androdos.names", 30700, "3.7.0", new string('a', 64), 2, "", 26, 35);
+    using var library = new LibraryService(paths, (_, _) => Task.FromResult(identity));
+    library.SaveSettings(new(Bundle(paths.Root)));
+    var file = Path.Combine(temporary, "Names-Android-3.7.0-x86_64.apk");
+    File.Copy(NamedApk("one.apk"), file, true);
+    Assert((await library.ImportAsync(file, EngineKind.AndroDos)).DisplayName == "שם משלה");
+    // As beta 4 kept it: the file's name.
+    await library.ImportAsync(file, EngineKind.AndroDos, "Names-Android-3.7.0-x86_64");
+    Assert(await library.NameAppsAsync() == 1 && library.Apps.Single().DisplayName == "שם משלה");
+    Assert(await library.NameAppsAsync() == 0);
+    await library.ImportAsync(file, EngineKind.AndroDos, "הנגן שלי");
+    Assert(await library.NameAppsAsync() == 0 && library.Apps.Single().DisplayName == "הנגן שלי");
+    foreach (var (name, isFile) in new[] { ("VLC-Android-3.7.0-x86_64", true), ("lab.androdos.names_30700", true), ("names_3.7.0 (1)", true), ("VLC", false), ("Names 3.7.0", false), ("K-9", false) })
+        Assert(ApkPresentation.IsFileName(name, identity) == isFile, name);
+});
 Test("bundle import: base and splits stored by SHA-256, catalog round-trip, run-app gets --split for each, tampering and updates checked", async () =>
 {
     var paths = new AppPaths(Path.Combine(temporary, "bundle library"));

@@ -78,6 +78,7 @@ public partial class MainWindow : Window
         {
             StartCompatListRefresh();
             Loaded += (_, _) => StartUpdateCheck();
+            Loaded += async (_, _) => await NameAppsAsync();
         }
     }
 
@@ -204,6 +205,13 @@ public partial class MainWindow : Window
         SettingsPage.BindState(library, prefs, App.Theme.IsHighContrastActive);
     }
 
+    /// <summary>Apps added under their installation file's name get the name they give themselves.</summary>
+    private async Task NameAppsAsync()
+    {
+        try { if (await Task.Run(() => library.NameAppsAsync()) > 0 && !busy) RefreshAll(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or TimeoutException or System.Text.Json.JsonException) { /* the names stay as they are */ }
+    }
+
     private void RefreshAll()
     {
         var configured = library.EngineConfigured();
@@ -213,7 +221,7 @@ public partial class MainWindow : Window
         var cards = library.Apps.Select(app =>
         {
             var apkPath = library.Paths.Apk(app.Sha256);
-            var icon = iconLoader.TryLoadIcon(app.Sha256, apkPath);
+            var icon = iconLoader.TryLoadIcon(app, library.Paths);
             var letter = ApkIconLoader.GetMonogramLetter(app.DisplayName, app.Identity.Package);
             var paletteIndex = ApkIconLoader.GetPaletteIndex(app.Identity.Package);
             var sizeText = FormatHelper.GetFileSizeText(apkPath);

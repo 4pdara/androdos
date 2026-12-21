@@ -87,7 +87,7 @@ public partial class InstallApkView : UserControl
             // apps here) and every chosen APK verified, as the import will do; the extracted
             // copies are deleted here.
             var options = new BundleOptions(DisplayDensity.EngineAndroidDpi());
-            var (identity, icon, fileSize, abis, bundleName, partsText) = await Task.Run(async () =>
+            var (identity, icon, fileSize, abis, ownName, partsText) = await Task.Run(async () =>
             {
                 var sizeText = FormatHelper.GetFileSizeText(filePath);
                 if (AppBundles.IsBundle(filePath))
@@ -96,8 +96,9 @@ public partial class InstallApkView : UserControl
                         options, ApkVerifier.VerifyAsync);
                     var bundleAbis = string.Join(',', new[] { intake.Base }.Concat(intake.Splits)
                         .SelectMany(x => x.Identity.Abis.Split(',', StringSplitOptions.RemoveEmptyEntries)).Distinct().Order(StringComparer.Ordinal));
-                    return (intake.Base.Identity, ApkIconLoader.ExtractIconFromApk(intake.Base.File), sizeText, bundleAbis,
-                        (string?)intake.DisplayName, (string?)BundleMessages.PartsSummary(intake));
+                    var own = ApkPresentation.Read(intake.Base.File, intake.Splits.Select(x => x.File));
+                    return (intake.Base.Identity, ApkIconLoader.ExtractIconFromApk(intake.Base.File, own), sizeText, bundleAbis,
+                        own.Label ?? intake.DisplayName, (string?)BundleMessages.PartsSummary(intake));
                 }
                 ApkFiles.InspectArchive(filePath);
                 ApkIdentity verified;
@@ -106,11 +107,12 @@ public partial class InstallApkView : UserControl
                 {
                     throw InstallRefusals.Create(InstallRefusal.Unverified, "APK signature verification failed. " + e.Message, e);
                 }
-                return (verified, ApkIconLoader.ExtractIconFromApk(filePath), sizeText, verified.Abis, (string?)null, (string?)null);
+                var stated = ApkPresentation.Read(filePath);
+                return (verified, ApkIconLoader.ExtractIconFromApk(filePath, stated), sizeText, verified.Abis, stated.Label, (string?)null);
             });
 
             verifiedIdentity = identity;
-            var defaultDisplayName = bundleName ?? Path.GetFileNameWithoutExtension(filePath);
+            var defaultDisplayName = ownName ?? Path.GetFileNameWithoutExtension(filePath);
             SummaryPartsText.Text = partsText ?? string.Empty;
             SummaryPartsText.Visibility = partsText is null ? Visibility.Collapsed : Visibility.Visible;
             SelectedFileNameText.Text = fileName;

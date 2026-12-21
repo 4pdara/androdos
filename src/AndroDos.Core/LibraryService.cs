@@ -97,8 +97,9 @@ public sealed class LibraryService(AppPaths paths,
                 }
                 splitNames = bundle.Splits.Select(x => x.Split).ToArray();
             }
+            // Without a chosen name: the one the app gives itself, then the bundle's, then the file's.
             var name = !string.IsNullOrWhiteSpace(displayName) ? displayName.Trim()
-                : bundle?.DisplayName ?? Path.GetFileNameWithoutExtension(source);
+                : ApkPresentation.Read(paths.Apk(digest), splits?.Select(paths.Apk)).Label ?? bundle?.DisplayName ?? Path.GetFileNameWithoutExtension(source);
             // The user's mark is about one version: it is kept when the same version is added again, and
             // cleared by an update (the new version has not been tried yet).
             var keepMark = existing is not null && existing.Identity.VersionCode == identity.VersionCode;
@@ -127,6 +128,33 @@ public sealed class LibraryService(AppPaths paths,
             bundle?.Dispose();
             gate.Release();
         }
+    }
+
+    /// <summary>
+    /// Gives apps that were added under their installation file's name (before AndroDos read the app's own)
+    /// the name the app gives itself. A name the user wrote stays. Returns how many changed.
+    /// </summary>
+    public async Task<int> NameAppsAsync(CancellationToken token = default)
+    {
+        await gate.WaitAsync(token);
+        try
+        {
+            if (!Apps.Any(x => ApkPresentation.IsFileName(x.DisplayName, x.Identity))) return 0;
+            await using var stateLock = await StateLock.AcquireAsync(paths, token);
+            var catalog = Apps.ToList();
+            var changed = 0;
+            for (var i = 0; i < catalog.Count; i++)
+            {
+                var app = catalog[i];
+                if (!ApkPresentation.IsFileName(app.DisplayName, app.Identity)) continue;
+                if (ApkPresentation.Read(paths.Apk(app.Sha256), app.Splits?.Select(paths.Apk)).Label is not { } label || label == app.DisplayName) continue;
+                catalog[i] = app with { DisplayName = label };
+                changed++;
+            }
+            if (changed > 0) JsonFiles.Save(paths.CatalogFile, catalog);
+            return changed;
+        }
+        finally { gate.Release(); }
     }
 
     /// <summary>Moves a verified file into the store under its SHA-256 (an identical stored file is kept).</summary>

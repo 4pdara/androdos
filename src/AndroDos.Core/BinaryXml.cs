@@ -107,6 +107,49 @@ public static class BinaryXml
             split ?? "", configForSplit ?? "");
     }
 
+    /// <summary>One attribute as compiled: its resource ID, value type and value, and the text of a string value.</summary>
+    public readonly record struct Attribute(int Id, byte Type, uint Value, string? Text);
+
+    /// <summary>Every element with its attributes, in document order (presentation only: icons and names).</summary>
+    public static IEnumerable<(string Name, IReadOnlyList<Attribute> Attributes)> Elements(byte[] data)
+    {
+        if (data.Length < 8 || U16(data, 0) != 0x0003) throw new InvalidDataException("Not a compiled Android XML document.");
+        string[] strings = [];
+        int[] ids = [];
+        for (var offset = U16(data, 2); offset + 8 <= data.Length;)
+        {
+            int type = U16(data, offset), header = U16(data, offset + 2), size = checked((int)U32(data, offset + 4));
+            if (header < 8 || size < header || offset + size > data.Length) throw new InvalidDataException("Invalid Android XML chunk.");
+            if (type == 0x0001) strings = StringPool(data, offset, header, size);
+            else if (type == 0x0180) ids = Enumerable.Range(0, (size - header) / 4).Select(i => (int)U32(data, offset + header + i * 4)).ToArray();
+            else if (type == 0x0102)
+            {
+                var ext = offset + header;
+                int start = U16(data, ext + 8), width = U16(data, ext + 10), count = U16(data, ext + 12);
+                if (width < 20 || ext + start + count * width > offset + size) throw new InvalidDataException("Invalid Android XML attributes.");
+                var attributes = new List<Attribute>(count);
+                for (var i = 0; i < count; i++)
+                {
+                    var at = ext + start + i * width;
+                    var name = (int)U32(data, at + 4);
+                    var value = U32(data, at + 16);
+                    attributes.Add(new(name >= 0 && name < ids.Length ? ids[name] : 0, data[at + 15], value, data[at + 15] == 0x03 ? Text(strings, (int)value) : null));
+                }
+                yield return (Text(strings, (int)U32(data, ext + 4)), attributes);
+            }
+            offset += size;
+        }
+    }
+
+    /// <summary>One string of a pool, without decoding the others.</summary>
+    internal static string PoolString(byte[] data, int offset, int index)
+    {
+        int header = U16(data, offset + 2), size = checked((int)U32(data, offset + 4)), count = (int)U32(data, offset + 8);
+        if (index < 0 || index >= count || offset + size > data.Length) throw new InvalidDataException("Invalid string reference.");
+        var at = checked(offset + (int)U32(data, offset + 20) + (int)U32(data, offset + header + index * 4));
+        return StringAt(data, at, offset + size, (U32(data, offset + 16) & 0x100) != 0);
+    }
+
     private static string[] StringPool(byte[] data, int offset, int header, int size)
     {
         if (header < 28) throw new InvalidDataException("Invalid Android XML string pool.");
@@ -119,22 +162,25 @@ public static class BinaryXml
         {
             var at = start + (int)U32(data, offset + header + i * 4);
             if (at < start || at >= offset + size) throw new InvalidDataException("Invalid Android XML string offset.");
-            if (utf8)
-            {
-                Length8(data, ref at); // UTF-16 length, unused
-                var bytes = Length8(data, ref at);
-                if (at + bytes > offset + size) throw new InvalidDataException("Truncated Android XML string.");
-                result[i] = Encoding.UTF8.GetString(data, at, bytes);
-            }
-            else
-            {
-                int units = U16(data, at); at += 2;
-                if ((units & 0x8000) != 0) { units = ((units & 0x7fff) << 16) | U16(data, at); at += 2; }
-                if (at + units * 2L > offset + size) throw new InvalidDataException("Truncated Android XML string.");
-                result[i] = Encoding.Unicode.GetString(data, at, units * 2);
-            }
+            result[i] = StringAt(data, at, offset + size, utf8);
         }
         return result;
+    }
+
+    private static string StringAt(byte[] data, int at, int end, bool utf8)
+    {
+        if (at < 0 || at + 2 > end) throw new InvalidDataException("Invalid Android XML string offset.");
+        if (utf8)
+        {
+            Length8(data, ref at); // UTF-16 length, unused
+            var bytes = Length8(data, ref at);
+            if (at + bytes > end) throw new InvalidDataException("Truncated Android XML string.");
+            return Encoding.UTF8.GetString(data, at, bytes);
+        }
+        int units = U16(data, at); at += 2;
+        if ((units & 0x8000) != 0) { units = ((units & 0x7fff) << 16) | U16(data, at); at += 2; }
+        if (at + units * 2L > end) throw new InvalidDataException("Truncated Android XML string.");
+        return Encoding.Unicode.GetString(data, at, units * 2);
     }
 
     private static int Length8(byte[] data, ref int at)
@@ -146,6 +192,6 @@ public static class BinaryXml
 
     private static string Text(string[] strings, int index) =>
         index >= 0 && index < strings.Length ? strings[index] : index == -1 ? "" : throw new InvalidDataException("Invalid Android XML string reference.");
-    private static int U16(byte[] data, int at) => at + 2 <= data.Length ? BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(at)) : throw new InvalidDataException("Truncated Android XML.");
-    private static uint U32(byte[] data, int at) => at + 4 <= data.Length ? BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(at)) : throw new InvalidDataException("Truncated Android XML.");
+    internal static int U16(byte[] data, int at) => at + 2 <= data.Length ? BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(at)) : throw new InvalidDataException("Truncated Android XML.");
+    internal static uint U32(byte[] data, int at) => at + 4 <= data.Length ? BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(at)) : throw new InvalidDataException("Truncated Android XML.");
 }
