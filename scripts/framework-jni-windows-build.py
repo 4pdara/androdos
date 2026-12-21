@@ -344,8 +344,9 @@ def main():
             entries += [('geometry/'+name,geometry/name) for name in ['Graphics.cpp','android_graphics_Matrix.cpp']]
         if a.hwui:entries.append(('windows/hwui_check.cpp',ROOT/'art/framework/windows/hwui_check.cpp'))
         if hwui_gpu:
-            # Picture.cpp: the SkPicture wrapper of its picture-capture callback (no table).
-            entries += [('hwui-jni/'+name,geometry/name) for name in ['android_graphics_HardwareRenderer.cpp','android_graphics_HardwareRendererObserver.cpp','Picture.cpp']]
+            # Picture.cpp (the SkPicture wrapper of its picture-capture callback) is
+            # built with the Picture JNI below.
+            entries += [('hwui-jni/'+name,geometry/name) for name in ['android_graphics_HardwareRenderer.cpp','android_graphics_HardwareRendererObserver.cpp']]
             for name in ['hwui_egl.cpp','hwui_window.cpp']:
                 entries.append(('windows/'+name,ROOT/'art/framework/windows'/name))
                 entry_flags['windows/'+name]=flags+['-UNOGDI','-UNOUSER']
@@ -381,6 +382,9 @@ def main():
         if a.hwui and a.java_graphics:
             entries.append(('hwui-jni/android_graphics_RenderNode.cpp',geometry/'android_graphics_RenderNode.cpp'))
             entries.append(('hwui-jni/android_graphics_DisplayListCanvas.cpp',geometry/'android_graphics_DisplayListCanvas.cpp'))
+            # Original android.graphics.Picture JNI (unpatched upstream table) and
+            # its SkPicture/SkPictureRecorder wrapper.
+            entries += [('hwui-jni/'+name,geometry/name) for name in ['Picture.cpp','android_graphics_Picture.cpp']]
             entries.append(('windows/rendernode_check.cpp',ROOT/'art/framework/windows/rendernode_check.cpp'))
             entries += [('view-graphics/'+name,geometry/name) for name in ['CanvasProperty.cpp', 'ColorFilter.cpp', 'Interpolator.cpp', 'MaskFilter.cpp', 'Path.cpp', 'PathEffect.cpp', 'PathMeasure.cpp', 'Region.cpp', 'RenderEffect.cpp', 'Shader.cpp', 'android_graphics_animation_NativeInterpolatorFactory.cpp', 'android_graphics_animation_RenderNodeAnimator.cpp', 'android_graphics_drawable_VectorDrawable.cpp', 'android_util_PathParser.cpp', 'android_graphics_drawable_AnimatedVectorDrawable.cpp']]
             # Support unit for Shader and ColorFilter runtime effects (no JNI table).
@@ -399,7 +403,7 @@ def main():
         if a.media:
             entries += [('media-jni/'+name,media_jni/name) for name in ['android_media_AudioTrack.cpp','android_media_AudioAttributes.cpp','android_media_AudioTrackCallback.cpp','android_media_DeviceCallback.cpp']]
             entries.append(('media-jni/AudioParameter.cpp',media/'source/frameworks/av/media/libmediahelper/AudioParameter.cpp'))
-            entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['audio_track.cpp','audio_flinger.cpp','audio_runtime.cpp']]
+            entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['audio_track.cpp','audio_flinger.cpp','audio_runtime.cpp','camera_runtime.cpp']]
         def compile(entry):
             name,path=entry;target=objects/(name.replace('/','_')+'.o');cmd=entry_flags.get(name,flags)+['-ferror-limit=5','-c',str(path),'-o',str(target)];proc=subprocess.run(cmd,capture_output=True,text=True,timeout=600);target.with_suffix('.log').write_text(proc.stdout+proc.stderr)
             row={'file':name,'source_sha256':sha(path),'exit':proc.returncode,'command':cmd,'errors':re.findall(r'(?:fatal )?error: (.*)',proc.stderr)[:5]}

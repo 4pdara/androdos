@@ -251,7 +251,7 @@ struct AppProcessExitScope {~AppProcessExitScope(){app_process_exit.stats.store(
 extern "C" __declspec(dllexport) void AndroDosArtVmSetProcessExitReport(void (*report)(void*),void* context) {
     app_process_exit.report=report;app_process_exit.context=context;
 }
-void AndroDosAppProcessExit(int status) {
+void AndroDosAppProcessExit(int status,const char* reason) {
     AdrFrameworkProbeStats* stats=app_process_exit.stats.exchange(nullptr);
     if(!stats || !app_process_exit.vm)return;
     JNIEnv* env=nullptr;
@@ -275,10 +275,27 @@ void AndroDosAppProcessExit(int status) {
     stats->lifecycle_called=closed?1:0;
     if(left>0)stats->threads_left=static_cast<uint64_t>(left);
     if(AndroDosHardwareRendererInstalled())stats->renderer_threads=1;
-    std::fprintf(stderr,"ANDRODOS_APP_PROCESS_END=exit-group status=%d ran-and-closed=%d threads-left %d\n",status,closed?1:0,static_cast<int>(left));
+    std::fprintf(stderr,"ANDRODOS_APP_PROCESS_END=%s status=%d ran-and-closed=%d threads-left %d\n",reason,status,closed?1:0,static_cast<int>(left));
     if(app_process_exit.boot_image)report_jit();
     std::fflush(stderr);
     if(app_process_exit.report)app_process_exit.report(app_process_exit.context);
+}
+void AndroDosAppProcessExit(int status){AndroDosAppProcessExit(status,"exit-group");}
+void AndroDosPrintFrameStatsAtExit();  // framework_surface.cpp
+// The app's Java code ends its process (System.exit / Runtime.exit, after its
+// shutdown hooks ran): libcore's Runtime.nativeExit calls JVM_Exit, which
+// calls ART's exit hook (the runtime's "exit" option) before exit(). An
+// Android app may do this (libGDX games such as Mindustry exit when their
+// window closes); its process then ends, as with exit_group: the same report
+// (frames, the run's lifecycle), and the process ends here. exit() would run
+// the C runtime's atexit handlers and static destructors under the app's
+// running threads, and the engine's child would never write its report.
+// Only for the product run (AndroDosArtVmRunApp).
+static void app_system_exit(jint status) {
+    std::fprintf(stderr,"ANDRODOS_APP_SYSTEM_EXIT status=%d\n",static_cast<int>(status));std::fflush(stderr);
+    AndroDosPrintFrameStatsAtExit();  // the activity host's end-of-run report, which it never reaches now
+    AndroDosAppProcessExit(static_cast<int>(status&0xff),"system-exit");  // the engine's report of the run
+    TerminateProcess(GetCurrentProcess(),static_cast<UINT>(status&0xff));for(;;)Sleep(INFINITE);
 }
 extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
         const char* boot,const char* apk,AdrFrameworkProbeStats* stats) {
@@ -319,6 +336,9 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
     for(const char* option:{"-Xnoimage-dex2oat","-Xms16m","-Xmx384m"})strings.push_back(option);
     {char check[2]{};if(GetEnvironmentVariableA("ANDRODOS_CHECK_JNI",check,2)==1 && check[0]=='1')strings.push_back("-Xcheck:jni");}
     std::vector<JavaVMOption> options;for(auto& s:strings)options.push_back({s.data(),nullptr});
+    // ART's exit hook (parsed_options.cc "exit", Runtime::CallExitHook): System.exit.
+    static char exit_option[]="exit";
+    options.push_back({exit_option,reinterpret_cast<void*>(&app_system_exit)});
     JavaVMInitArgs args{};args.version=JNI_VERSION_1_6;args.nOptions=static_cast<jint>(options.size());args.options=options.data();
     JavaVM* vm=nullptr;JNIEnv* env=nullptr;
     REQUIRE_APP(JNI_CreateJavaVM(&vm,&env,&args)==JNI_OK && vm && env);stats->vm_created=1;
