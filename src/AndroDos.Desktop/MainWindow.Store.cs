@@ -24,9 +24,34 @@ public partial class MainWindow
     {
         StorePage.RefreshRequested += async () => await RefreshStoreAsync(force: true);
         StorePage.ActionRequested += async card => await StoreActionAsync(card);
-        StorePage.CancelRequested += () => storeDownload?.Cancel();
         StorePage.IconsWanted += cards => _ = LoadStoreIconsAsync(cards);
     }
+
+    private void CancelDownload_Click(object sender, RoutedEventArgs e) => storeDownload?.Cancel();
+
+    /// <summary>The store's download in the status bar, under every screen.</summary>
+    private void ShowDownload(string text, double part, bool canCancel = false)
+    {
+        // Another message (an app that closed) still shows next to it.
+        if (DownloadPanel.Visibility != Visibility.Visible) StatusText.Text = "";
+        DownloadPanel.Visibility = Visibility.Visible;
+        DownloadText.Text = text;
+        DownloadBar.Value = part;
+        DownloadCancelButton.Visibility = canCancel ? Visibility.Visible : Visibility.Collapsed;
+        StorePage.SetBusy(true);
+    }
+
+    private void EndDownload(string? message)
+    {
+        DownloadPanel.Visibility = Visibility.Collapsed;
+        StorePage.SetBusy(false);
+        if (!string.IsNullOrEmpty(message)) StatusText.Text = message;
+        else if (StatusText.Text.Length == 0) StatusText.Text = "מוכן";
+    }
+
+    /// <summary>The download is inside the window's visible area.</summary>
+    private bool DownloadInSight => DownloadBar.IsVisible && DownloadCancelButton.IsVisible && DownloadPanel.ActualHeight > 0
+        && DownloadPanel.TransformToAncestor(this).TransformBounds(new Rect(DownloadPanel.RenderSize)) is var area && area.Top >= 0 && area.Bottom <= ActualHeight;
 
     private async void ShowStorePage()
     {
@@ -45,9 +70,10 @@ public partial class MainWindow
         string? message = null;
         try
         {
-            StorePage.ShowProgress("מביא את רשימת האפליקציות מ־F-Droid…", 0);
+            StorePage.ShowStatus(null);
+            ShowDownload("מביא את רשימת האפליקציות מ־F-Droid…", 0);
             storeCatalog = await Store.RefreshAsync(DateTimeOffset.UtcNow, force,
-                new Progress<double>(part => { if (storeBusy) StorePage.ShowProgress(part < 1 ? $"מביא את רשימת האפליקציות מ־F-Droid… {part:P0}" : "בודק ומסדר את הרשימה…", part); }));
+                new Progress<double>(part => { if (storeBusy) ShowDownload(part < 1 ? $"מביא את רשימת האפליקציות מ־F-Droid… {part:P0}" : "בודק ומסדר את הרשימה…", part); }));
         }
         catch (Exception e) when (IsStoreFailure(e))
         {
@@ -57,7 +83,8 @@ public partial class MainWindow
         finally
         {
             storeBusy = false;
-            StorePage.EndProgress(message);
+            EndDownload(null);
+            StorePage.ShowStatus(message);
             StorePage.Bind(storeCatalog, library.Apps, compatList);
         }
         await InstallQueuedAsync();
@@ -80,7 +107,7 @@ public partial class MainWindow
         await InstallQueuedAsync();
     }
 
-    /// <summary>One app after the other; each app's own button and the strip under the list show how far it is.</summary>
+    /// <summary>One app after the other; each app's own button and the status bar show how far it is.</summary>
     private async Task InstallQueuedAsync()
     {
         while (!storeBusy && storeQueue.TryDequeue(out var card)) await InstallFromStoreAsync(card);
@@ -100,7 +127,7 @@ public partial class MainWindow
         {
             if (!storeBusy || download.IsCancellationRequested) return;
             var waiting = storeQueue.Count switch { 0 => "", 1 => " (עוד אחת ממתינה בתור)", var n => $" (עוד {n} ממתינות בתור)" };
-            StorePage.ShowProgress($"מוריד את {app.Name}… {part:P0} מתוך {FormatHelper.FormatBytes(app.Bytes)}{waiting}", part, canCancel: true);
+            ShowDownload($"מוריד את {app.Name}… {part:P0} מתוך {FormatHelper.FormatBytes(app.Bytes)}{waiting}", part, canCancel: true);
             StorePage.SetJob(app.Package, $"מוריד… {part:P0}");
         }
         try
@@ -108,7 +135,7 @@ public partial class MainWindow
             Show(0);
             file = await Store.DownloadAsync(app, new Progress<double>(part => { if (downloading) Show(part); }), download.Token);
             downloading = false;
-            StorePage.ShowProgress($"בודק ומתקין את {app.Name}…", 1);
+            ShowDownload($"בודק ומתקין את {app.Name}…", 1);
             StorePage.SetJob(app.Package, "מתקין…");
             var added = await library.ImportAsync(file, EngineKind.AndroDos, card.Installed?.DisplayName ?? app.Name);
             message = $"{added.DisplayName} {(update ? "עודכנה" : "הותקנה")}. היא נמצאת במסך \"אפליקציות\".";
@@ -131,9 +158,8 @@ public partial class MainWindow
             if (file is not null) try { File.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             StorePage.SetJob(app.Package, null);
             RefreshAll();
-            StorePage.EndProgress(message);
+            EndDownload(message);
             StorePage.Bind(storeCatalog, library.Apps, compatList);
-            if (message is not null) StatusText.Text = message;
         }
         // Still busy while the message is open: the next app starts after it.
         if (failure is { } f) AppMessageDialog.ShowError(this, $"{app.Name}: {(update ? "העדכון לא הותקן" : "האפליקציה לא הותקנה")}", f.Text, f.Detail);

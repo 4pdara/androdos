@@ -837,18 +837,26 @@ public partial class MainWindow : Window
             await Task.Delay(200);
             Capture(smokeOutput + ".store.png");
             var storeCards = StorePage.RenderedCards;
-            // A download is in sight wherever the list is scrolled, and on the app's own button.
-            StorePage.ShowProgress("מוריד את אפליקציה לדוגמה 3… 24% מתוך 14 MB", 0.24, canCancel: true);
+            // A download is in sight in the status bar wherever the list is scrolled and on every screen, and on the app's own button.
+            ShowDownload("מוריד את אפליקציה לדוגמה 3… 24% מתוך 14 MB", 0.24, canCancel: true);
             StorePage.SetJob(samples[2].Package, "מוריד… 24%");
             await Task.Delay(200);
-            var storeProgressInSight = StorePage.StatusInSight;
+            var storeProgressInSight = DownloadInSight;
             Capture(smokeOutput + ".store-download.png");
             StorePage.ScrollTo(1);
             await Task.Delay(100);
-            storeProgressInSight &= StorePage.StatusInSight;
+            storeProgressInSight &= DownloadInSight;
             StorePage.ScrollTo(0);
+            ShowAppsPage();
+            await Task.Delay(200);
+            storeProgressInSight &= DownloadInSight;
+            Capture(smokeOutput + ".library-download.png");
+            NavStore.IsChecked = true;
+            ShowPage(StorePage);
+            await Task.Delay(200);
             StorePage.SetJob(samples[2].Package, null);
-            StorePage.EndProgress();
+            EndDownload(null);
+            storeProgressInSight &= !DownloadPanel.IsVisible;
             var storeContrast = ButtonTextContrast();
             App.Theme.SetMode(AndroDos.Desktop.Models.ThemeMode.Dark);
             await Task.Delay(150);

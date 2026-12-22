@@ -91,7 +91,6 @@ public partial class StoreView : UserControl
     public event Action? RefreshRequested;
     public event Action<StoreCard>? ActionRequested;
     public event Action<IReadOnlyList<StoreCard>>? IconsWanted;
-    public event Action? CancelRequested;
     public int RenderedCards => Cards.Items.Count;
     public bool WelcomeRendered => WelcomePanel.IsVisible && StartStoreButton.IsVisible;
 
@@ -103,20 +102,14 @@ public partial class StoreView : UserControl
         if (next is not null) Render();
     }
 
-    public void ShowProgress(string text, double part, bool canCancel = false)
-    {
-        ProgressPanel.Visibility = Visibility.Visible;
-        Progress.Value = part;
-        CancelButton.Visibility = canCancel ? Visibility.Visible : Visibility.Collapsed;
-        ShowStatus(text);
-        StartStoreButton.IsEnabled = RefreshButton.IsEnabled = false;
-    }
+    /// <summary>The store is fetching something: its list is not asked for again meanwhile (the main window shows how far it is).</summary>
+    public void SetBusy(bool busy) => StartStoreButton.IsEnabled = RefreshButton.IsEnabled = !busy;
 
-    public void EndProgress(string? text = null)
+    /// <summary>A message about the list itself, under it (null: none).</summary>
+    public void ShowStatus(string? text)
     {
-        ProgressPanel.Visibility = CancelButton.Visibility = Visibility.Collapsed;
-        StartStoreButton.IsEnabled = RefreshButton.IsEnabled = true;
-        ShowStatus(text);
+        StatusText.Text = text ?? "";
+        StatusStrip.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>What an app's own button says while it waits, downloads and is installed (null: nothing).</summary>
@@ -128,17 +121,7 @@ public partial class StoreView : UserControl
 
     public string? JobOf(string package) => jobs.GetValueOrDefault(package);
 
-    /// <summary>The status strip is inside the page's visible area, wherever the list is scrolled.</summary>
-    public bool StatusInSight => StatusStrip.IsVisible && StatusStrip.ActualHeight > 0
-        && StatusStrip.TransformToAncestor(this).TransformBounds(new Rect(StatusStrip.RenderSize)) is var area && area.Top >= 0 && area.Bottom <= ActualHeight + 0.5;
-
     public void ScrollTo(double part) => Scroller.ScrollToVerticalOffset(Scroller.ScrollableHeight * part);
-
-    private void ShowStatus(string? text)
-    {
-        StatusText.Text = text ?? "";
-        StatusStrip.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
-    }
 
     private void Render()
     {
@@ -197,6 +180,5 @@ public partial class StoreView : UserControl
     private void Tested_Changed(object sender, RoutedEventArgs e) { if (IsInitialized) { shown = PageSize; Render(); } }
     private void More_Click(object sender, RoutedEventArgs e) { shown += PageSize; Render(); }
     private void Refresh_Click(object sender, RoutedEventArgs e) => RefreshRequested?.Invoke();
-    private void Cancel_Click(object sender, RoutedEventArgs e) => CancelRequested?.Invoke();
     private void Action_Click(object sender, RoutedEventArgs e) { if (sender is Button { Tag: StoreCard card }) ActionRequested?.Invoke(card); }
 }

@@ -408,12 +408,32 @@
                        Foreground="{DynamicResource AccentPrimaryBrush}"
                        Background="{DynamicResource BgSubtleBrush}"
                        BorderThickness="0" />
+          <!-- A download from the store: seen on every screen, until it ends -->
+          <DockPanel x:Name="DownloadPanel" LastChildFill="True" Margin="0,3,0,3" Visibility="Collapsed">
+            <Button x:Name="DownloadCancelButton" DockPanel.Dock="Right" Content="ביטול ההורדה" Margin="20,0,0,0" VerticalAlignment="Center"
+                    Style="{StaticResource SecondaryButtonStyle}" Click="CancelDownload_Click" AutomationProperties.AutomationId="StoreCancelButton" />
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock x:Name="DownloadText" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}"
+                         AutomationProperties.AutomationId="DownloadText" />
+              <ProgressBar x:Name="DownloadBar" Height="6" Maximum="1" Margin="0,6,0,0" Foreground="{DynamicResource AccentPrimaryBrush}"
+                           Background="{DynamicResource BgSubtleBrush}" BorderThickness="0"
+                           AutomationProperties.AutomationId="DownloadBar" AutomationProperties.Name="התקדמות ההורדה" />
+            </StackPanel>
+          </DockPanel>
           <TextBlock x:Name="StatusText"
                      Text="מוכן"
                      FontSize="12.5"
                      Foreground="{DynamicResource TextSecondaryBrush}"
                      AutomationProperties.AutomationId="StatusText"
-                     AutomationProperties.LiveSetting="Polite" />
+                     AutomationProperties.LiveSetting="Polite">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                <Style.Triggers>
+                  <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed" /></Trigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
         </StackPanel>
       </Border>
     </Grid>
