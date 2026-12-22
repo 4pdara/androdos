@@ -2,6 +2,7 @@
 package com.androdos.webview;
 
 import android.webkit.WebSettings;
+import android.webkit.WebView;
 
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
@@ -16,7 +17,9 @@ import java.lang.reflect.Method;
  * method name. The provider lists the features it implements
  * ({@code getSupportedFeatures}): ALGORITHMIC_DARKENING
  * (WebSettingsCompat.setAlgorithmicDarkeningAllowed and
- * isAlgorithmicDarkeningAllowed, on this provider's {@link Settings}). FOSS
+ * isAlgorithmicDarkeningAllowed, on this provider's {@link Settings}) and
+ * DOCUMENT_START_SCRIPT (WebViewCompat.addDocumentStartJavaScript, which
+ * Webmini requires). FOSS
  * Browser and Privacy Browser set it at start; without the glue AndroidX
  * threw UnsupportedOperationException (matrix run 49369399500). A feature
  * not listed is unsupported for AndroidX, as with an older WebView; a call
@@ -24,7 +27,7 @@ import java.lang.reflect.Method;
  * UnsupportedOperationException.
  */
 public final class SupportLib {
-    private static final String[] FEATURES = {"ALGORITHMIC_DARKENING"};
+    private static final String[] FEATURES = {"ALGORITHMIC_DARKENING", "DOCUMENT_START_SCRIPT"};
 
     private SupportLib() {
     }
@@ -39,6 +42,38 @@ public final class SupportLib {
                 }
                 if ("getWebkitToCompatConverter".equals(name)) {
                     return converter();
+                }
+                if ("createWebView".equals(name) && args != null && args.length == 1 && args[0] instanceof WebView) {
+                    return webView((WebView) args[0]);
+                }
+                return unsupported(name);
+            }
+        };
+    }
+
+    /** WebViewProviderBoundaryInterface over one WebView. */
+    static InvocationHandler webView(final WebView webView) {
+        return new Handler("WebViewProvider") {
+            @Override
+            Object call(String name, Object[] args) {
+                if ("addDocumentStartJavaScript".equals(name) && args != null && args.length == 2
+                        && webView.getWebViewProvider() instanceof View2) {
+                    return scriptHandler(((View2) webView.getWebViewProvider())
+                            .addDocumentStartScript((String) args[0], (String[]) args[1]));
+                }
+                return unsupported(name);
+            }
+        };
+    }
+
+    /** ScriptHandlerBoundaryInterface: takes a document-start script away. */
+    static InvocationHandler scriptHandler(final Runnable remove) {
+        return new Handler("ScriptHandler") {
+            @Override
+            Object call(String name, Object[] args) {
+                if ("remove".equals(name)) {
+                    remove.run();
+                    return null;
                 }
                 return unsupported(name);
             }

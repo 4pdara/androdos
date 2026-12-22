@@ -528,7 +528,7 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
             final ValueCallback<String> callback = resultCallback;
             handler.post(new Runnable() {
                 @Override public void run() {
-                    callback.onReceiveValue(null);
+                    callback.onReceiveValue("null");  // always JSON: apps parse it without a check (Open Grind)
                 }
             });
             return;
@@ -610,6 +610,65 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
         if (scriptId != null) {
             send(WebView2Native.OP_DOCUMENT_SCRIPT, scriptId, null, null, null, null, null);
         }
+    }
+
+    /**
+     * AndroidX's WebViewCompat.addDocumentStartJavaScript: a script that runs
+     * before the page's own, from the next page load, in every frame whose
+     * origin a rule allows ("*", "https://host", "https://*.host", with a port
+     * when it is not the scheme's own). The result removes it.
+     */
+    Runnable addDocumentStartScript(String script, String[] originRules) {
+        final long scriptId = Engine.nextId();
+        String condition = originCondition(originRules);
+        send(WebView2Native.OP_DOCUMENT_SCRIPT, scriptId,
+                condition == null ? script : "if(" + condition + "){\n" + script + "\n}", null, null, null, null);
+        return new Runnable() {
+            @Override public void run() {
+                synchronized (View2.this) {
+                    if (!created) {  // not sent yet: it never was
+                        for (java.util.Iterator<Object[]> i = queued.iterator(); i.hasNext();) {
+                            Object[] command = i.next();
+                            if ((Integer) command[0] == WebView2Native.OP_DOCUMENT_SCRIPT && (Long) command[1] == scriptId) {
+                                i.remove();
+                            }
+                        }
+                        return;
+                    }
+                }
+                send(WebView2Native.OP_DOCUMENT_SCRIPT, scriptId, null, null, null, null, null);
+            }
+        };
+    }
+
+    /** The JavaScript test of a frame's origin for these rules, or null when they allow every one. */
+    static String originCondition(String[] rules) {
+        StringBuilder out = new StringBuilder("false");
+        for (String rule : rules == null ? new String[0] : rules) {
+            if ("*".equals(rule)) {
+                return null;
+            }
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("([a-zA-Z][a-zA-Z0-9+.-]*)://(\\*\\.)?([^/:*?#@]*|\\[[0-9a-fA-F:.]+\\])(?::([0-9]{1,5}))?/?").matcher(rule == null ? "" : rule);
+            if (!m.matches()) {
+                throw new IllegalArgumentException("allowedOriginRules " + rule + " is invalid");
+            }
+            String scheme = m.group(1).toLowerCase(java.util.Locale.ROOT), host = m.group(3).toLowerCase(java.util.Locale.ROOT);
+            String port = m.group(4) == null || "https".equals(scheme) && "443".equals(m.group(4))
+                    || "http".equals(scheme) && "80".equals(m.group(4)) ? "" : m.group(4);
+            if ("file".equals(scheme)) {  // files and assets are served under the provider's own origin
+                out.append("||location.origin+'/'===").append(JSONObject.quote(Engine.ORIGIN));
+                continue;
+            }
+            if (host.isEmpty()) {
+                throw new IllegalArgumentException("allowedOriginRules " + rule + " is invalid");
+            }
+            out.append("||(location.protocol===").append(JSONObject.quote(scheme + ":"))
+                    .append("&&location.port===").append(JSONObject.quote(port))
+                    .append(m.group(2) == null ? "&&location.hostname===" + JSONObject.quote(host)
+                            : "&&location.hostname.endsWith(" + JSONObject.quote("." + host) + ")").append(')');
+        }
+        return out.toString();
     }
 
     private void bridgeCall(long requestId, String target, byte[] body) {
@@ -1079,7 +1138,7 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
                     callback = scripts.remove(eventId);
                 }
                 if (callback != null) {
-                    callback.onReceiveValue(s1);
+                    callback.onReceiveValue(s1 == null ? "null" : s1);
                 }
                 return;
             }

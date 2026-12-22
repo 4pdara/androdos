@@ -98,6 +98,7 @@ public final class WebViewActivity extends Activity {
         record("user_agent", settings.getUserAgentString());
         record("default_user_agent", WebSettings.getDefaultUserAgent(this));
         web.addJavascriptInterface(new Bridge(), "AndroDos");
+        documentStartScripts();
         web.setWebViewClient(new Client());
         web.setWebChromeClient(new Chrome());
         CookieManager cookies = CookieManager.getInstance();
@@ -119,6 +120,33 @@ public final class WebViewActivity extends Activity {
         }, 120000);
     }
 
+    /** The boundary androidx.webkit reaches a WebView through (WebViewCompat.addDocumentStartJavaScript). */
+    interface Boundary {
+        java.lang.reflect.InvocationHandler createWebView(WebView view);
+        java.lang.reflect.InvocationHandler addDocumentStartJavaScript(String script, String[] rules);
+        void remove();
+    }
+
+    private static Boundary boundary(Object handler) {
+        return (Boundary) java.lang.reflect.Proxy.newProxyInstance(Boundary.class.getClassLoader(),
+                new Class<?>[] {Boundary.class}, (java.lang.reflect.InvocationHandler) handler);
+    }
+
+    /** Scripts before the page's own: allowed everywhere, for another origin only, and taken away again. */
+    private void documentStartScripts() {
+        try {
+            Object factory = Class.forName("org.chromium.support_lib_glue.SupportLibReflectionUtil", true, WebView.getWebViewClassLoader())
+                    .getMethod("createWebViewProviderFactory").invoke(null);
+            Boundary provider = boundary(boundary(factory).createWebView(web));
+            provider.addDocumentStartJavaScript("window.startAll='ran-'+(document.getElementById('h')===null);", new String[] {"*"});
+            provider.addDocumentStartJavaScript("window.startOther='ran';", new String[] {"https://example.com", "https://*.example.org:8443"});
+            provider.addDocumentStartJavaScript("window.startOwn='ran';", new String[] {"file://"});
+            boundary(provider.addDocumentStartJavaScript("window.startGone='ran';", new String[] {"*"})).remove();
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            record("document_start_error", String.valueOf(e));
+        }
+    }
+
     /** Java -> JavaScript, then a navigation the page starts, then back. */
     void startPhase2(String trigger) {
         if (phase2 || web == null) {
@@ -127,6 +155,11 @@ public final class WebViewActivity extends Activity {
         phase2 = true;
         record("phase2", trigger);
         startDetached();
+        web.evaluateJavascript("[window.startAll,window.startOther,window.startOwn,window.startGone].join('|')", new ValueCallback<String>() {
+            @Override public void onReceiveValue(String value) {
+                record("document_start", value);
+            }
+        });
         web.evaluateJavascript("(function(){return document.title+'|'+(6*7)+'|'+document.getElementById('h').textContent+'|'"
                 + "+document.getElementById('t').value;})()", new ValueCallback<String>() {
             @Override public void onReceiveValue(String value) {

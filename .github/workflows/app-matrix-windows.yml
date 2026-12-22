@@ -143,6 +143,9 @@ jobs:
           if ($service) { Set-Service -Name Audiosrv -StartupType Manual -ErrorAction SilentlyContinue; Start-Service -Name Audiosrv -ErrorAction SilentlyContinue }
       - name: Build the WebView provider's library with MSVC and the pinned WebView2 SDK (A7 WebView)
         run: python scripts/webview-bridge-windows-build.py --output artifacts/windows-webview-bridge
+      - name: Update the WebView2 Runtime as a user's Windows does (the reported apps show web pages)
+        if: inputs.kind == 'reported'
+        run: python scripts/webview2-runtime-update.py
       - name: Smoke-run the ${{ inputs.kind }} apps with run-app inside AppContainer (shard ${{ matrix.shard }})
         run: python scripts/app-matrix-run.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge --angle artifacts/windows-angle ${{ inputs.kind == 'reported' && '--lock art/framework/app-reported.lock.json' || '' }} --verified artifacts/app-matrix-verified/report.json --output artifacts/app-matrix-results --host ${{ matrix.os }} --shard ${{ matrix.shard }} --shards ${{ inputs.kind == 'regression' && 1 || inputs.shard_count }} ${{ inputs.kind == 'regression' && '--regression' || '' }} ${{ inputs.whatsapp && '--whatsapp' || '' }} --symbols artifacts/windows-framework-resource-jni/native-symbols.json artifacts/windows-java-native/native-symbols.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
