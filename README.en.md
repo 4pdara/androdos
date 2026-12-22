@@ -29,7 +29,8 @@ Each item is tested automatically on Windows Server 2022 and 2025 in GitHub Acti
 - **Compatibility:** 48 of 50 test apps from F-Droid pass every check on both hosts ([list](docs/APP-COMPATIBILITY.md)).
 - **In the manager:** light, dark and system themes; problem reports; and a per-app mark ("works well", "works partly", "doesn't work") with a "works" report to the developers. Both reports show exactly what is sent before sending.
 
-- **New in beta 7:** the PC's microphone, camera and location for apps, after AndroDos asks and you agree (change it in the app's details); apps' notifications as Windows notifications; copy and paste both ways; old apps signed only with the old (v1) scheme, PDF documents and fully native apps.
+- **New in beta 8:** apps record video with sound from the PC's camera; text to speech with Windows' own voices, such as navigation; the whole manager works by keyboard and screen reader.
+- **Since beta 7:** the PC's microphone, camera and location for apps, after AndroDos asks and you agree (change it in the app's details); apps' notifications as Windows notifications; copy and paste both ways; old apps signed only with the old (v1) scheme, PDF documents and fully native apps.
 - **Since beta 6:** apps save files through Windows' own Save dialog; links from apps open in the Windows browser after you agree; copying the PC's files into an app; apps open in a phone-sized window; emoji, symbols and Arabic.
 - **Since beta 5:** a store of free apps from F-Droid ([details](docs/STORE.md)); updates of AndroDos from inside the manager, only with your consent and only from a signed file; opening the PC's files through Windows' own Open dialog; a window size per app (phone, tablet, regular, full screen or automatic); and opt-in microG, off by default ([details](art/framework/MICROG-HOST.md)).
 
@@ -37,7 +38,7 @@ Each item is tested automatically on Windows Server 2022 and 2025 in GitHub Acti
 
 - **Google services** (Play, Google sign-in, push) are not included; apps that depend on them, most banking apps among them, do not work or work only partly. Google's device attestation (Play Integrity) is not forged or bypassed.
 - **ARM-only apps** do not run; there is no ARM-to-x64 translator yet.
-- **Video recording** from the camera, and notifications while an app is closed.
+- **Notifications** while an app is closed.
 - **No commercial Windows code signing** yet.
 - **Windows ARM64** comes after x64.
 

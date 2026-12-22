@@ -1300,7 +1300,8 @@ or answered; it gets back the bytes its own file holds, as on Android.
   instruction of its own would not be served. Code in anonymous memory is not covered here.
 - **Test:** `packed_code` in the app patterns fixture (`samples/art-apps/jni/packed.c`): random
   bytes with 48 system call look-alikes around encrypted code; it sums its section, decrypts, runs,
-  encrypts again and runs from an executable-only mapping. Passed under Wine only so far.
+  encrypts again and runs from an executable-only mapping. Passed on Windows 2022 and
+  2025 (run 51175150876). Block Blast itself is still the owner's to try.
 
 ## M3 round 6: app libraries the app still holds open; the report at a native exit (merged at ece3cce)
 
