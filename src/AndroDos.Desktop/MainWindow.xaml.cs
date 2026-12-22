@@ -1039,7 +1039,12 @@ public partial class MainWindow : Window
                 var devicesLight = CaptureElement(DetailsPage.PermissionsCardElement, smokeOutput + ".devices.light.png");
                 App.Theme.SetMode(AndroDos.Desktop.Models.ThemeMode.Dark);
                 await Task.Delay(200);
+                // Each card is captured where it is in sight: the devices card is further down.
+                DetailsPage.BringWindowModeIntoView();
+                await Task.Delay(150);
                 var windowDark = CaptureElement(DetailsPage.WindowModeCardElement, smokeOutput + ".window-mode.dark.png") && App.Theme.IsEffectiveDark;
+                DetailsPage.BringPermissionsIntoView();
+                await Task.Delay(150);
                 var devicesDark = CaptureElement(DetailsPage.PermissionsCardElement, smokeOutput + ".devices.dark.png");
                 DetailsPage.RefreshDevices();
                 App.Theme.SetMode(AndroDos.Desktop.Models.ThemeMode.Light);
