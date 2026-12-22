@@ -782,11 +782,11 @@ public partial class MainWindow : Window
 
     private void OpenAccessibilityDialog() => ShowLegalDialog(LegalTexts.AccessibilityTitle, LegalTexts.AccessibilityBody);
     private void OpenPrivacyDialog() => ShowLegalDialog(LegalTexts.PrivacyTitle, LegalTexts.PrivacyBody);
-    private void OpenTermsDialog() => ShowLegalDialog(LegalTexts.TermsTitle, LegalTexts.TermsBody);
+    private void OpenTermsDialog() => ShowLegalDialog(LegalTexts.TermsTitle, LegalTexts.TermsBody, licences: true);
 
-    private void ShowLegalDialog(string title, string body)
+    private void ShowLegalDialog(string title, string body, bool licences = false)
     {
-        var dialog = new LegalDocumentDialog(title, body) { Owner = this };
+        var dialog = new LegalDocumentDialog(title, body, licences) { Owner = this };
         dialog.ShowDialog();
     }
 
@@ -1080,9 +1080,11 @@ public partial class MainWindow : Window
                 };
             }
 
+            var licences = await CaptureLicencesAsync(smokeOutput);
             JsonFiles.Save(smokeOutput + ".json", new
             {
                 WindowRendered = true,
+                Licences = licences,
                 LibraryCount = AppsPage.DisplayedAppCount,
                 SettingsRendered = true,
                 LightThemeRendered = !App.Theme.IsEffectiveDark,

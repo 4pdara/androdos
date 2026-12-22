@@ -1,0 +1,174 @@
+<Window x:Class="AndroDos.Desktop.Dialogs.OpenSourceLicencesDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="AndroDos — רישיונות קוד פתוח"
+        Width="940"
+        Height="640"
+        MinWidth="640"
+        MinHeight="420"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="CanResizeWithGrip"
+        FlowDirection="RightToLeft"
+        xml:lang="he-IL"
+        Background="{DynamicResource BgElevatedBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        FontFamily="{StaticResource UiFontFamily}"
+        KeyDown="Window_KeyDown">
+  <Window.Resources>
+    <!-- The look of the manager's lists (Themes/Controls.xaml, AppComboBoxItemStyle), with a visible keyboard focus. -->
+    <Style x:Key="ComponentItemStyle" TargetType="ListBoxItem">
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="12,8" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+      <Setter Property="AutomationProperties.HelpText" Value="{Binding Licence}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ListBoxItem">
+            <Border x:Name="Chrome"
+                    Background="{TemplateBinding Background}"
+                    BorderBrush="Transparent"
+                    BorderThickness="2"
+                    CornerRadius="6"
+                    Margin="4,1"
+                    Padding="{TemplateBinding Padding}">
+              <ContentPresenter />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource BgHoverBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource TextOnHoverBrush}" />
+              </Trigger>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource AccentSoftBgBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource AccentSoftFgBrush}" />
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource FocusRingBrush}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <!-- Header -->
+    <Border Grid.Row="0"
+            BorderBrush="{DynamicResource BorderSubtleBrush}"
+            BorderThickness="0,0,0,1"
+            Padding="22,16">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <StackPanel>
+          <TextBlock Text="רישיונות קוד פתוח" Style="{StaticResource TitleSectionTextStyle}" AutomationProperties.HeadingLevel="Level1" />
+          <TextBlock Text="הרכיבים של אחרים שיש ב־AndroDos, והרישיון של כל אחד מהם בשפת המקור. בחרו רכיב כדי לקרוא."
+                     Style="{StaticResource CaptionTextStyle}"
+                     TextWrapping="Wrap"
+                     Margin="0,4,0,0" />
+        </StackPanel>
+        <Button Grid.Column="1"
+                Style="{StaticResource CardActionButtonStyle}"
+                Width="36"
+                Height="36"
+                Padding="0"
+                VerticalAlignment="Top"
+                Click="Close_Click"
+                ToolTip="סגור (Esc)"
+                AutomationProperties.Name="סגור חלון רישיונות">
+          <Viewbox Width="14" Height="14" FlowDirection="LeftToRight">
+            <Path Data="{StaticResource IconClose}"
+                  Width="24"
+                  Height="24"
+                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                  StrokeThickness="2.2"
+                  StrokeStartLineCap="Round" />
+          </Viewbox>
+        </Button>
+      </Grid>
+    </Border>
+
+    <Grid Grid.Row="1" Margin="22,16">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="300" />
+        <ColumnDefinition Width="16" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <Border Background="{DynamicResource BgSurfaceBrush}"
+              BorderBrush="{DynamicResource BorderSubtleBrush}"
+              BorderThickness="{DynamicResource CardBorderThickness}"
+              CornerRadius="10"
+              Padding="0,4">
+        <ListBox x:Name="ComponentsList"
+                 Background="Transparent"
+                 BorderThickness="0"
+                 FlowDirection="LeftToRight"
+                 ItemContainerStyle="{StaticResource ComponentItemStyle}"
+                 TextSearch.TextPath="Name"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 VirtualizingPanel.ScrollUnit="Pixel"
+                 SelectionChanged="ComponentsList_SelectionChanged"
+                 AutomationProperties.Name="רשימת הרכיבים">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <StackPanel xml:lang="en">
+                <TextBlock Text="{Binding Name}" TextWrapping="Wrap" FontSize="13.5" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Licence}" TextWrapping="Wrap" FontSize="12" Margin="0,2,0,0" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Border>
+      <TextBox x:Name="LicenceText"
+               Grid.Column="2"
+               xml:lang="en"
+               FlowDirection="LeftToRight"
+               IsReadOnly="True"
+               IsReadOnlyCaretVisible="True"
+               AcceptsReturn="True"
+               TextWrapping="Wrap"
+               FontFamily="{StaticResource MonoFontFamily}"
+               FontSize="12.5"
+               Background="{DynamicResource BgSubtleBrush}"
+               BorderBrush="{DynamicResource BorderSubtleBrush}"
+               VerticalContentAlignment="Stretch"
+               VerticalScrollBarVisibility="Auto"
+               Padding="12,10"
+               AutomationProperties.Name="פרטי הרכיב ונוסח הרישיון" />
+    </Grid>
+
+    <!-- Footer -->
+    <Border Grid.Row="2"
+            Background="{DynamicResource BgNavBrush}"
+            BorderBrush="{DynamicResource BorderSubtleBrush}"
+            BorderThickness="0,1,0,0"
+            Padding="22,14">
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+        <Button Content="סגור"
+                Style="{StaticResource PrimarySmallButtonStyle}"
+                IsCancel="True"
+                Click="Close_Click"
+                AutomationProperties.Name="סגור רישיונות" />
+        <Button x:Name="OpenFileButton"
+                Content="פתיחת הקובץ המלא"
+                Style="{StaticResource SecondarySmallButtonStyle}"
+                Margin="10,0,0,0"
+                Click="OpenFile_Click"
+                ToolTip="THIRD-PARTY-NOTICES.txt"
+                AutomationProperties.Name="פתיחת קובץ הרישיונות המלא" />
+      </StackPanel>
+    </Border>
+  </Grid>
+</Window>

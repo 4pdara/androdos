@@ -11,4 +11,8 @@
   <ItemGroup>
     <ProjectReference Include="../AndroDos.Core/AndroDos.Core.csproj" />
   </ItemGroup>
+  <!-- The open source licences, beside the program (scripts/third-party-notices.py). -->
+  <ItemGroup>
+    <None Include="../../packaging/THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

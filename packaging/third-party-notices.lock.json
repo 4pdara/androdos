@@ -1,0 +1,4906 @@
+{
+ "schema": 1,
+ "purpose": "What AndroDos ships that others wrote: components, sources and licence texts for packaging/THIRD-PARTY-NOTICES.txt (scripts/third-party-notices.py). Every text is taken from its url at the pinned revision, never typed.",
+ "introduction": [
+  "AndroDos: third-party notices and open source licences",
+  "AndroDos: רישיונות קוד פתוח והודעות של צדדים שלישיים",
+  "",
+  "AndroDos contains the components listed here. Each of them stays under its own licence, printed",
+  "below in its original language, and those licences come before the licence of AndroDos for these",
+  "components. Each licence text is printed once, at the end, and the components refer to it by number.",
+  "",
+  "AndroDos כוללת את הרכיבים שברשימה הזאת. כל רכיב נשאר תחת הרישיון שלו, שמובא כאן בשפת המקור,",
+  "ולגבי הרכיב הזה הוא קודם לרישיון של AndroDos. כל נוסח רישיון מופיע פעם אחת, בסוף הקובץ.",
+  "",
+  "Android is a trademark of Google LLC. The names of the components and of their owners are used only",
+  "to say what is in the product."
+ ],
+ "components": [
+  {
+   "id": "fdk-aac",
+   "name": "Fraunhofer FDK AAC Codec Library for Android",
+   "version": "android-16.0.0_r1",
+   "spdx": "FDK-AAC",
+   "products": [
+    "engine"
+   ],
+   "since": "the decoder in every version, the encoder from 0.2.0-beta.7",
+   "where": "runtime/libmedia_jni.so",
+   "files": [
+    "runtime/libmedia_jni.so"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/aac/+/46faeaba7093d2ce88645a1da20e379fb5bcc20f"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/aac",
+     "revision": "46faeaba7093d2ce88645a1da20e379fb5bcc20f"
+    }
+   ],
+   "notes": [
+    "Used for AAC sound: the decoder (MediaPlayer, MediaCodec, SoundPool) and, from 0.2.0-beta.7, the encoder (MediaRecorder).",
+    "Complete source code, free of charge: the source address above is the exact revision, and https://android.googlesource.com/platform/external/aac/+archive/46faeaba7093d2ce88645a1da20e379fb5bcc20f.tar.gz downloads all of it. AndroDos compiles these files unchanged, without a patch. The build script (compiler options and the list of files) and the code that calls the library are in the public repository https://github.com/4pdara/androdos: scripts/media-codec-build.py and art/framework/windows/media.",
+    "The licence below grants no patent licence."
+   ],
+   "texts": [
+    "aac:NOTICE"
+   ]
+  },
+  {
+   "id": "openjdk",
+   "name": "OpenJDK class libraries in the Android core library (core-oj) and its native code",
+   "version": "android-16.0.0_r1",
+   "spdx": "GPL-2.0-only WITH Classpath-exception-2.0 AND Apache-2.0 AND W3C AND ICU AND BSD-3-Clause",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/boot/core-oj.jar and core-libart.jar (and their compiled form in runtime/boot/x86_64), runtime/libopenjdk.so, runtime/libjavacore.so",
+   "files": [
+    "runtime/boot/core-oj.jar",
+    "runtime/boot/x86_64/boot*",
+    "runtime/boot/core-libart.jar",
+    "runtime/libopenjdk.so",
+    "runtime/libjavacore.so"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/libcore/+/fff4fcc0cf7f080cf2511cbb57561482b13b218f"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/libcore",
+     "revision": "fff4fcc0cf7f080cf2511cbb57561482b13b218f"
+    }
+   ],
+   "copyright": [
+    "Copyright (c) Oracle and/or its affiliates. All rights reserved. (OpenJDK files; the years differ from file to file)",
+    "Copyright (C) The Android Open Source Project (Android files)"
+   ],
+   "notes": [
+    "The OpenJDK files are under the GNU General Public License version 2 with the Classpath Exception. The Android files (luni, dalvik, libart) are under the Apache License 2.0.",
+    "Source code: the address above is the exact revision. AndroDos changes some of these files for Windows; the changes are patches in the public repository https://github.com/4pdara/androdos, in art/windows/java and art/vm, applied by scripts/art-vm-windows-java-build.py and its companions."
+   ],
+   "texts": [
+    "libcore:ojluni/src/main/LICENSE",
+    "libcore:ojluni/src/main/NOTICE",
+    "libcore:NOTICE",
+    "libcore:LICENSE"
+   ]
+  },
+  {
+   "id": "art",
+   "name": "Android Runtime (ART)",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0 AND GPL-2.0-only WITH Classpath-exception-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/AndroDosArtVm.dll, engine/AndroDos.ArtDex.dll, engine/AndroDos.ArtPalette.*.dll, runtime/AndroDos.ArtPalette.System.dll, runtime/boot",
+   "files": [
+    "runtime/AndroDosArtVm.dll",
+    "engine/AndroDos.ArtDex.dll",
+    "engine/AndroDos.ArtPalette.*.dll",
+    "runtime/AndroDos.ArtPalette.System.dll",
+    "runtime/boot/core-libart.jar",
+    "runtime/boot/boot-image.sha256",
+    "runtime/boot/x86_64/boot*"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/art/+/ed6c006bd06ae060bd9698fd2cb25c4865512ec3"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/art",
+     "revision": "ed6c006bd06ae060bd9698fd2cb25c4865512ec3"
+    }
+   ],
+   "copyright": [
+    "Copyright (C) The Android Open Source Project"
+   ],
+   "notes": [
+    "One file, openjdkjvm/OpenjdkJvm.cc, is under the GNU General Public License version 2 with the Classpath Exception; the text of that licence is the one of the OpenJDK class libraries. AndroDos' changes for Windows are in art/windows and art/vm of the public repository https://github.com/4pdara/androdos."
+   ],
+   "texts": [
+    "art:NOTICE",
+    "art:openjdkjvm/LICENSE"
+   ]
+  },
+  {
+   "id": "hyphenation-patterns",
+   "name": "Hyphenation patterns (TeX hyph-utf8, LibreOffice, OpenTaal and others)",
+   "version": "android-16.0.0_r1",
+   "spdx": "LGPL-2.1-only AND LGPL-2.1-or-later AND MPL-2.0 AND MPL-1.1 AND MIT AND BSD-3-Clause AND Unlicense AND Unicode-DFS-2016 AND LicenseRef-Other",
+   "products": [
+    "engine"
+   ],
+   "where": "framework/framework.jar, usr/hyphen-data (a data file per language)",
+   "files": [
+    "framework/framework.jar"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/hyphenation-patterns",
+     "revision": "06f67736e3d278a05d704e993b20c1467d1433eb"
+    }
+   ],
+   "notes": [
+    "Each language has its own licence, printed below. Those that ask for more than a notice: Armenian (hy), Latvian (lv) and Russian (ru) are under the GNU LGPL, Swedish (sv) under the MPL 2.0, Hungarian (hu) under the MPL 1.1, the GPL 2 or the LGPL 2.1, at your choice. The text of the LGPL 2.1 is the one listed for hy.",
+    "Source code: the address above has the pattern files (*.pat.txt, *.hyp.txt, *.chr.txt) that the data files are made from, at the exact revision. AndroDos does not change them."
+   ],
+   "texts": [
+    "hyphenation-patterns:TeX/Ethi/NOTICE",
+    "hyphenation-patterns:TeX/as/NOTICE",
+    "hyphenation-patterns:TeX/be/NOTICE",
+    "hyphenation-patterns:TeX/bg/NOTICE",
+    "hyphenation-patterns:TeX/bn/NOTICE",
+    "hyphenation-patterns:TeX/cu/NOTICE",
+    "hyphenation-patterns:TeX/cy/NOTICE",
+    "hyphenation-patterns:TeX/da/NOTICE",
+    "hyphenation-patterns:TeX/de/NOTICE",
+    "hyphenation-patterns:TeX/el/NOTICE",
+    "hyphenation-patterns:TeX/en-GB/NOTICE",
+    "hyphenation-patterns:TeX/en-US/NOTICE",
+    "hyphenation-patterns:TeX/es/NOTICE",
+    "hyphenation-patterns:TeX/et/NOTICE",
+    "hyphenation-patterns:TeX/eu/NOTICE",
+    "hyphenation-patterns:TeX/fr/NOTICE",
+    "hyphenation-patterns:TeX/ga/NOTICE",
+    "hyphenation-patterns:TeX/gl/NOTICE",
+    "hyphenation-patterns:TeX/gu/NOTICE",
+    "hyphenation-patterns:TeX/hi/NOTICE",
+    "hyphenation-patterns:TeX/hr/NOTICE",
+    "hyphenation-patterns:TeX/hu/NOTICE",
+    "hyphenation-patterns:TeX/hy/NOTICE",
+    "hyphenation-patterns:TeX/it/NOTICE",
+    "hyphenation-patterns:TeX/ka/NOTICE",
+    "hyphenation-patterns:TeX/kn/NOTICE",
+    "hyphenation-patterns:TeX/la/NOTICE",
+    "hyphenation-patterns:TeX/lt/NOTICE",
+    "hyphenation-patterns:TeX/lv/NOTICE",
+    "hyphenation-patterns:TeX/ml/NOTICE",
+    "hyphenation-patterns:TeX/mn/NOTICE",
+    "hyphenation-patterns:TeX/mr/NOTICE",
+    "hyphenation-patterns:TeX/nb/NOTICE",
+    "hyphenation-patterns:TeX/nn/NOTICE",
+    "hyphenation-patterns:TeX/or/NOTICE",
+    "hyphenation-patterns:TeX/pa/NOTICE",
+    "hyphenation-patterns:TeX/pl/NOTICE",
+    "hyphenation-patterns:TeX/sk/NOTICE",
+    "hyphenation-patterns:TeX/sl/NOTICE",
+    "hyphenation-patterns:TeX/sq/NOTICE",
+    "hyphenation-patterns:TeX/ta/NOTICE",
+    "hyphenation-patterns:TeX/te/NOTICE",
+    "hyphenation-patterns:TeX/tk/NOTICE",
+    "hyphenation-patterns:TeX/uk/NOTICE",
+    "hyphenation-patterns:TeX/pt/LICENSE",
+    "hyphenation-patterns:LibreOffice/sv/NOTICE",
+    "hyphenation-patterns:OpenTaal/nl/NOTICE",
+    "hyphenation-patterns:laboratory50/ru/LICENSE",
+    "hyphenation-patterns:rekenaar/af/NOTICE",
+    "hyphenation-patterns:tensojka/cs/NOTICE"
+   ]
+  },
+  {
+   "id": "ca-certificates",
+   "name": "Root certificates of certification authorities",
+   "version": "android-16.0.0_r1",
+   "spdx": "LicenseRef-ca-certificates",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/etc/security/cacerts (unchanged)",
+   "files": [
+    "runtime/etc/security/cacerts/*"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/system/ca-certificates/+/621d52a801b5584ad26abee653ec2e2d09de9ce9"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/system/ca-certificates",
+     "revision": "621d52a801b5584ad26abee653ec2e2d09de9ce9"
+    }
+   ],
+   "notes": [
+    "The set of root certificates of Android 16. The project has no licence text: Android's own metadata marks it \"by exception only\" and says that the QuoVadis policy in 5cf9d536.0 refers to a QuoVadis Certificate Holder Agreement."
+   ],
+   "texts": []
+  },
+  {
+   "id": "font-roboto",
+   "name": "Font: Roboto",
+   "version": "google/fonts ea38d571f5af",
+   "spdx": "OFL-1.1",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/system/fonts/Roboto.ttf, runtime/system/fonts/Roboto-OFL.txt",
+   "files": [
+    "runtime/system/fonts/Roboto.ttf",
+    "runtime/system/fonts/Roboto-OFL.txt"
+   ],
+   "source": [
+    "https://github.com/google/fonts/tree/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/roboto"
+   ],
+   "covers": [
+    {
+     "source": "github.com/google/fonts",
+     "revision": "ea38d571f5afd617cab890d5e86377c75ced3e99"
+    }
+   ],
+   "notes": [
+    "The font file is unchanged. The same licence text is beside the font file."
+   ],
+   "texts": [
+    "font:roboto"
+   ]
+  },
+  {
+   "id": "font-robotomono",
+   "name": "Font: Roboto Mono",
+   "version": "google/fonts ea38d571f5af",
+   "spdx": "OFL-1.1",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/system/fonts/RobotoMono.ttf, runtime/system/fonts/RobotoMono-OFL.txt",
+   "files": [
+    "runtime/system/fonts/RobotoMono.ttf",
+    "runtime/system/fonts/RobotoMono-OFL.txt"
+   ],
+   "source": [
+    "https://github.com/google/fonts/tree/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/robotomono"
+   ],
+   "covers": [
+    {
+     "source": "github.com/google/fonts",
+     "revision": "ea38d571f5afd617cab890d5e86377c75ced3e99"
+    }
+   ],
+   "notes": [
+    "The font file is unchanged. The same licence text is beside the font file."
+   ],
+   "texts": [
+    "font:robotomono"
+   ]
+  },
+  {
+   "id": "font-notoserif",
+   "name": "Font: Noto Serif",
+   "version": "google/fonts ea38d571f5af",
+   "spdx": "OFL-1.1",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/system/fonts/NotoSerif.ttf, runtime/system/fonts/NotoSerif-OFL.txt",
+   "files": [
+    "runtime/system/fonts/NotoSerif.ttf",
+    "runtime/system/fonts/NotoSerif-OFL.txt"
+   ],
+   "source": [
+    "https://github.com/google/fonts/tree/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/notoserif"
+   ],
+   "covers": [
+    {
+     "source": "github.com/google/fonts",
+     "revision": "ea38d571f5afd617cab890d5e86377c75ced3e99"
+    }
+   ],
+   "notes": [
+    "The font file is unchanged. The same licence text is beside the font file."
+   ],
+   "texts": [
+    "font:notoserif"
+   ]
+  },
+  {
+   "id": "font-notosanshebrew",
+   "name": "Font: Noto Sans Hebrew",
+   "version": "google/fonts ea38d571f5af",
+   "spdx": "OFL-1.1",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/system/fonts/NotoSansHebrew.ttf, runtime/system/fonts/NotoSansHebrew-OFL.txt",
+   "files": [
+    "runtime/system/fonts/NotoSansHebrew.ttf",
+    "runtime/system/fonts/NotoSansHebrew-OFL.txt"
+   ],
+   "source": [
+    "https://github.com/google/fonts/tree/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/notosanshebrew"
+   ],
+   "covers": [
+    {
+     "source": "github.com/google/fonts",
+     "revision": "ea38d571f5afd617cab890d5e86377c75ced3e99"
+    }
+   ],
+   "notes": [
+    "The font file is unchanged. The same licence text is beside the font file."
+   ],
+   "texts": [
+    "font:notosanshebrew"
+   ]
+  },
+  {
+   "id": "font-notosansarabic",
+   "name": "Font: Noto Sans Arabic",
+   "version": "google/fonts ea38d571f5af",
+   "spdx": "OFL-1.1",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/system/fonts/NotoSansArabic.ttf, runtime/system/fonts/NotoSansArabic-OFL.txt",
+   "files": [
+    "runtime/system/fonts/NotoSansArabic.ttf",
+    "runtime/system/fonts/NotoSansArabic-OFL.txt"
+   ],
+   "source": [
+    "https://github.com/google/fonts/tree/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/notosansarabic"
+   ],
+   "covers": [
+    {
+     "source": "github.com/google/fonts",
+     "revision": "ea38d571f5afd617cab890d5e86377c75ced3e99"
+    }
+   ],
+   "notes": [
+    "The font file is unchanged. The same licence text is beside the font file."
+   ],
+   "texts": [
+    "font:notosansarabic"
+   ]
+  },
+  {
+   "id": "font-notosanssymbols",
+   "name": "Font: Noto Sans Symbols",
+   "version": "google/fonts ea38d571f5af",
+   "spdx": "OFL-1.1",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/system/fonts/NotoSansSymbols.ttf, runtime/system/fonts/NotoSansSymbols-OFL.txt",
+   "files": [
+    "runtime/system/fonts/NotoSansSymbols.ttf",
+    "runtime/system/fonts/NotoSansSymbols-OFL.txt"
+   ],
+   "source": [
+    "https://github.com/google/fonts/tree/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/notosanssymbols"
+   ],
+   "covers": [
+    {
+     "source": "github.com/google/fonts",
+     "revision": "ea38d571f5afd617cab890d5e86377c75ced3e99"
+    }
+   ],
+   "notes": [
+    "The font file is unchanged. The same licence text is beside the font file."
+   ],
+   "texts": [
+    "font:notosanssymbols"
+   ]
+  },
+  {
+   "id": "font-notosanssymbols2",
+   "name": "Font: Noto Sans Symbols 2",
+   "version": "google/fonts ea38d571f5af",
+   "spdx": "OFL-1.1",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/system/fonts/NotoSansSymbols2.ttf, runtime/system/fonts/NotoSansSymbols2-OFL.txt",
+   "files": [
+    "runtime/system/fonts/NotoSansSymbols2.ttf",
+    "runtime/system/fonts/NotoSansSymbols2-OFL.txt"
+   ],
+   "source": [
+    "https://github.com/google/fonts/tree/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/notosanssymbols2"
+   ],
+   "covers": [
+    {
+     "source": "github.com/google/fonts",
+     "revision": "ea38d571f5afd617cab890d5e86377c75ced3e99"
+    }
+   ],
+   "notes": [
+    "The font file is unchanged. The same licence text is beside the font file."
+   ],
+   "texts": [
+    "font:notosanssymbols2"
+   ]
+  },
+  {
+   "id": "font-notosansmath",
+   "name": "Font: Noto Sans Math",
+   "version": "google/fonts ea38d571f5af",
+   "spdx": "OFL-1.1",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/system/fonts/NotoSansMath.ttf, runtime/system/fonts/NotoSansMath-OFL.txt",
+   "files": [
+    "runtime/system/fonts/NotoSansMath.ttf",
+    "runtime/system/fonts/NotoSansMath-OFL.txt"
+   ],
+   "source": [
+    "https://github.com/google/fonts/tree/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/notosansmath"
+   ],
+   "covers": [
+    {
+     "source": "github.com/google/fonts",
+     "revision": "ea38d571f5afd617cab890d5e86377c75ced3e99"
+    }
+   ],
+   "notes": [
+    "The font file is unchanged. The same licence text is beside the font file."
+   ],
+   "texts": [
+    "font:notosansmath"
+   ]
+  },
+  {
+   "id": "font-notosanssc",
+   "name": "Font: Noto Sans SC (subset: halfwidth and fullwidth forms)",
+   "version": "google/fonts ea38d571f5af",
+   "spdx": "OFL-1.1",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/system/fonts/NotoSansCJK-Fullwidth.ttf, runtime/system/fonts/NotoSansCJK-Fullwidth-OFL.txt",
+   "files": [
+    "runtime/system/fonts/NotoSansCJK-Fullwidth.ttf",
+    "runtime/system/fonts/NotoSansCJK-Fullwidth-OFL.txt"
+   ],
+   "source": [
+    "https://github.com/google/fonts/tree/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/notosanssc"
+   ],
+   "covers": [
+    {
+     "source": "github.com/google/fonts",
+     "revision": "ea38d571f5afd617cab890d5e86377c75ced3e99"
+    }
+   ],
+   "notes": [
+    "A Modified Version, as the licence calls it: AndroDos keeps only the halfwidth and fullwidth forms, and the reserved font name \"Source\" is not used. The same licence text is beside the font file."
+   ],
+   "texts": [
+    "font:notosanssc"
+   ]
+  },
+  {
+   "id": "font-notocoloremoji",
+   "name": "Font: Noto Color Emoji",
+   "version": "v2.051",
+   "spdx": "OFL-1.1",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/system/fonts/NotoColorEmoji.ttf, runtime/system/fonts/NotoColorEmoji-OFL.txt",
+   "files": [
+    "runtime/system/fonts/NotoColorEmoji.ttf",
+    "runtime/system/fonts/NotoColorEmoji-OFL.txt"
+   ],
+   "source": [
+    "https://github.com/googlefonts/noto-emoji/tree/v2.051"
+   ],
+   "covers": [
+    {
+     "source": "github.com/googlefonts/noto-emoji",
+     "revision": "v2.051"
+    }
+   ],
+   "copyright": [
+    "Copyright Google LLC (Noto Emoji)"
+   ],
+   "notes": [
+    "The font file is unchanged."
+   ],
+   "texts": [
+    "font:notocoloremoji"
+   ]
+  },
+  {
+   "id": "frameworks-base",
+   "name": "Android framework (frameworks/base)",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "framework/framework.jar, runtime/AndroDosFrameworkResources.dll, runtime/libsoundpool.so, runtime/libaudioeffect_jni.so, runtime/system/etc/*.xml",
+   "files": [
+    "framework/framework.jar",
+    "runtime/AndroDosFrameworkResources.dll",
+    "runtime/libsoundpool.so",
+    "runtime/libaudioeffect_jni.so",
+    "runtime/system/etc/*.xml"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/frameworks/base/+/99b01a65cc4c104933788b3143285ab6bae65827"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/frameworks/base",
+     "revision": "99b01a65cc4c104933788b3143285ab6bae65827"
+    }
+   ],
+   "copyright": [
+    "Copyright (C) The Android Open Source Project"
+   ],
+   "texts": [
+    "frameworks-base:NOTICE"
+   ]
+  },
+  {
+   "id": "frameworks-native",
+   "name": "Android native frameworks (frameworks/native)",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/AndroDosFrameworkResources.dll, runtime/libmedia_jni.so",
+   "files": [
+    "runtime/AndroDosFrameworkResources.dll",
+    "runtime/libmedia_jni.so"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/frameworks/native/+/2827a4a16b0340ecd07c2d5a6c89991799b362bb"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/frameworks/native",
+     "revision": "2827a4a16b0340ecd07c2d5a6c89991799b362bb"
+    }
+   ],
+   "copyright": [
+    "Copyright (C) The Android Open Source Project"
+   ],
+   "texts": [
+    "frameworks-native:NOTICE"
+   ]
+  },
+  {
+   "id": "frameworks-av",
+   "name": "Android media framework (frameworks/av), with the PacketVideo MP3 decoder",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/libmedia_jni.so, runtime/AndroDosFrameworkResources.dll",
+   "files": [
+    "runtime/libmedia_jni.so",
+    "runtime/AndroDosFrameworkResources.dll"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/frameworks/av/+/4b2111885ff934799e70eddae2527a9848c3be29"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/frameworks/av",
+     "revision": "4b2111885ff934799e70eddae2527a9848c3be29"
+    }
+   ],
+   "copyright": [
+    "Copyright (C) The Android Open Source Project",
+    "Copyright (C) 1998-2009 PacketVideo"
+   ],
+   "texts": [
+    "frameworks-av:NOTICE"
+   ]
+  },
+  {
+   "id": "libnativehelper",
+   "name": "libnativehelper",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/AndroDosNativeHelper.dll, runtime/AndroDosArtVm.dll",
+   "files": [
+    "runtime/AndroDosNativeHelper.dll",
+    "runtime/AndroDosArtVm.dll"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/libnativehelper/+/5c36ece5ac42b20f0e384d9e57400f2f22aad9fb"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/libnativehelper",
+     "revision": "5c36ece5ac42b20f0e384d9e57400f2f22aad9fb"
+    }
+   ],
+   "copyright": [
+    "Copyright (C) The Android Open Source Project"
+   ],
+   "texts": [
+    "libnativehelper:NOTICE"
+   ]
+  },
+  {
+   "id": "libbase",
+   "name": "libbase, with code of the Chromium authors",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0 AND BSD-3-Clause",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/AndroDosArtVm.dll, engine/AndroDos.ArtDex.dll, runtime/AndroDosFrameworkResources.dll, runtime/libmedia_jni.so",
+   "files": [
+    "runtime/AndroDosArtVm.dll",
+    "engine/AndroDos.ArtDex.dll",
+    "runtime/AndroDosFrameworkResources.dll",
+    "runtime/libmedia_jni.so"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/system/libbase/+/0ac7ea4a65d981166d6e5617e1e4ef0572f774e5"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/system/libbase",
+     "revision": "0ac7ea4a65d981166d6e5617e1e4ef0572f774e5"
+    }
+   ],
+   "copyright": [
+    "Copyright (C) The Android Open Source Project"
+   ],
+   "texts": [
+    "system-libbase:NOTICE"
+   ]
+  },
+  {
+   "id": "system-media",
+   "name": "Android audio utilities (system/media)",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/AndroDosFrameworkResources.dll, runtime/libmedia_jni.so",
+   "files": [
+    "runtime/AndroDosFrameworkResources.dll",
+    "runtime/libmedia_jni.so"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/system/media/+/f01e84b958fb6a887dc0e74e4b5ebd159f03860a"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/system/media",
+     "revision": "f01e84b958fb6a887dc0e74e4b5ebd159f03860a"
+    }
+   ],
+   "copyright": [
+    "Copyright (C) The Android Open Source Project"
+   ],
+   "texts": [
+    "system-media:NOTICE"
+   ]
+  },
+  {
+   "id": "libhardware",
+   "name": "Android hardware interface headers (hardware/libhardware)",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/AndroDosFrameworkResources.dll, runtime/libmedia_jni.so",
+   "files": [
+    "runtime/AndroDosFrameworkResources.dll",
+    "runtime/libmedia_jni.so"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/hardware/libhardware/+/cd2b68d71a1dd9a45668ddd9a507000ccd7ff114"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/hardware/libhardware",
+     "revision": "cd2b68d71a1dd9a45668ddd9a507000ccd7ff114"
+    }
+   ],
+   "copyright": [
+    "Copyright (C) The Android Open Source Project"
+   ],
+   "texts": [
+    "hardware-libhardware:NOTICE"
+   ]
+  },
+  {
+   "id": "android-platform",
+   "name": "Further Android platform code",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "libcutils, libutils, liblog and libziparchive in the native libraries; minikin in runtime/AndroDosFrameworkResources.dll; the connectivity library; small helper classes of the boot class path",
+   "files": [
+    "runtime/AndroDosArtVm.dll",
+    "engine/AndroDos.ArtDex.dll",
+    "runtime/AndroDosFrameworkResources.dll",
+    "runtime/libmedia_jni.so",
+    "runtime/libframework-connectivity-jni.so",
+    "framework/framework.jar",
+    "runtime/boot/core-libart.jar"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/system/core/+/68be0c2c0006a0740d0b1809abe4717308f90d15",
+    "https://android.googlesource.com/platform/system/logging/+/d78b713380007d3c0dde14712cbcbec27f491ad9",
+    "https://android.googlesource.com/platform/system/libziparchive/+/8c51527debf9394dfa515f7e6c7941d2720c6d01",
+    "https://android.googlesource.com/platform/system/libprocinfo/+/c505848d69aae712eda6cb89cd50e2dfffa592e0",
+    "https://android.googlesource.com/platform/system/incremental_delivery/+/c999e3e207ec7633a172d773dda162746b6eaf18",
+    "https://android.googlesource.com/platform/system/apex/+/9921a73777f97def1d8851dd0a1529f1c45bcc72",
+    "https://android.googlesource.com/platform/frameworks/minikin/+/1e1d5d137d487df875d7db69b5ff24e7d0291612",
+    "https://android.googlesource.com/platform/packages/modules/Connectivity/+/627eb3c63e7c7cb3cb9f8ea319e4bb1676079c3a",
+    "https://android.googlesource.com/platform/frameworks/libs/modules-utils/+/7f0ae25f0e410849caf643da36c9a1ba161caca7",
+    "https://android.googlesource.com/tools/platform-compat/+/db0de6104d8527114a7ae441b0a9c35f885d2876",
+    "https://android.googlesource.com/platform/system/tools/sysprop/+/5612a6cb5b56b654f6cd4f1c955606b732a62710"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/system/core",
+     "revision": "68be0c2c0006a0740d0b1809abe4717308f90d15"
+    },
+    {
+     "source": "android.googlesource.com/platform/system/logging",
+     "revision": "d78b713380007d3c0dde14712cbcbec27f491ad9"
+    },
+    {
+     "source": "android.googlesource.com/platform/system/libziparchive",
+     "revision": "8c51527debf9394dfa515f7e6c7941d2720c6d01"
+    },
+    {
+     "source": "android.googlesource.com/platform/system/libprocinfo",
+     "revision": "c505848d69aae712eda6cb89cd50e2dfffa592e0"
+    },
+    {
+     "source": "android.googlesource.com/platform/system/incremental_delivery",
+     "revision": "c999e3e207ec7633a172d773dda162746b6eaf18"
+    },
+    {
+     "source": "android.googlesource.com/platform/system/apex",
+     "revision": "9921a73777f97def1d8851dd0a1529f1c45bcc72"
+    },
+    {
+     "source": "android.googlesource.com/platform/frameworks/minikin",
+     "revision": "1e1d5d137d487df875d7db69b5ff24e7d0291612"
+    },
+    {
+     "source": "android.googlesource.com/platform/packages/modules/Connectivity",
+     "revision": "627eb3c63e7c7cb3cb9f8ea319e4bb1676079c3a"
+    },
+    {
+     "source": "android.googlesource.com/platform/frameworks/libs/modules-utils",
+     "revision": "7f0ae25f0e410849caf643da36c9a1ba161caca7"
+    },
+    {
+     "source": "android.googlesource.com/tools/platform-compat",
+     "revision": "db0de6104d8527114a7ae441b0a9c35f885d2876"
+    },
+    {
+     "source": "android.googlesource.com/platform/system/tools/sysprop",
+     "revision": "5612a6cb5b56b654f6cd4f1c955606b732a62710"
+    }
+   ],
+   "copyright": [
+    "Copyright (C) The Android Open Source Project"
+   ],
+   "notes": [
+    "These projects have no separate licence file; their source files carry the Apache License 2.0 header with the copyright line above (the years differ from file to file)."
+   ],
+   "texts": [
+    "apache-2.0"
+   ]
+  },
+  {
+   "id": "unwinding",
+   "name": "libunwindstack",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0 AND BSD-3-Clause",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/AndroDosArtVm.dll, engine/AndroDos.ArtDex.dll",
+   "files": [
+    "runtime/AndroDosArtVm.dll",
+    "engine/AndroDos.ArtDex.dll"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/system/unwinding/+/525f941b6ccdba2f9df02de8ab7a83aea883d952"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/system/unwinding",
+     "revision": "525f941b6ccdba2f9df02de8ab7a83aea883d952"
+    }
+   ],
+   "copyright": [
+    "Copyright (C) The Android Open Source Project"
+   ],
+   "texts": [
+    "system-unwinding:libunwindstack/LICENSE_BSD",
+    "apache-2.0"
+   ]
+  },
+  {
+   "id": "wilhelm",
+   "name": "OpenSL ES and OpenMAX AL for Android (wilhelm)",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0 AND LicenseRef-Khronos-MIT",
+   "products": [
+    "engine"
+   ],
+   "where": "the engine's native libraries (OpenSL ES)",
+   "files": [
+    "runtime/libmedia_jni.so",
+    "runtime/AndroDosFrameworkResources.dll"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/frameworks/wilhelm/+/529601b3e1df4cbbf6065bc66a4c30246ffdbe1b"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/frameworks/wilhelm",
+     "revision": "529601b3e1df4cbbf6065bc66a4c30246ffdbe1b"
+    }
+   ],
+   "copyright": [
+    "Copyright (C) The Android Open Source Project"
+   ],
+   "texts": [
+    "frameworks-wilhelm:include/SLES/NOTICE",
+    "frameworks-wilhelm:include/OMXAL/NOTICE",
+    "apache-2.0"
+   ]
+  },
+  {
+   "id": "khronos-headers",
+   "name": "Khronos OpenGL ES, EGL and KHR headers and the javax.microedition.khronos classes",
+   "version": "android-16.0.0_r1",
+   "spdx": "LicenseRef-Khronos-MIT AND SGI-B-2.0 AND Apache-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/AndroDosFrameworkResources.dll, framework/framework.jar",
+   "files": [
+    "runtime/AndroDosFrameworkResources.dll",
+    "framework/framework.jar"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/frameworks/native/+/2827a4a16b0340ecd07c2d5a6c89991799b362bb/opengl/include"
+   ],
+   "covers": [],
+   "texts": [
+    "frameworks-native:opengl/include/EGL/NOTICE",
+    "frameworks-native:opengl/include/GLES/NOTICE",
+    "frameworks-native:opengl/include/GLES2/NOTICE",
+    "frameworks-native:opengl/include/GLES3/NOTICE",
+    "frameworks-native:opengl/include/KHR/NOTICE"
+   ]
+  },
+  {
+   "id": "bionic",
+   "name": "Bionic: the C library, math library and dynamic linker interface of Android",
+   "version": "android-16.0.0_r1",
+   "spdx": "BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause-UC AND ISC AND Apache-2.0 AND SunPro AND MIT AND LicenseRef-Other",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/system/lib64/libc.so, runtime/system/lib64/libdl.so, runtime/system/lib64/libm.so, runtime/system/lib64/libstdc++.so, runtime/AndroDosArtVm.dll",
+   "files": [
+    "runtime/system/lib64/libc.so",
+    "runtime/system/lib64/libdl.so",
+    "runtime/system/lib64/libm.so",
+    "runtime/system/lib64/libstdc++.so",
+    "runtime/AndroDosArtVm.dll"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/bionic/+/09a271af557444c9a6b3f3146d6d474156fd6cdb"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/bionic",
+     "revision": "09a271af557444c9a6b3f3146d6d474156fd6cdb"
+    }
+   ],
+   "notes": [
+    "This product includes software developed by the University of California, Berkeley and its contributors, by the NetBSD Foundation, Inc. and its contributors, and by the other authors that the texts below name."
+   ],
+   "texts": [
+    "bionic:libc/NOTICE",
+    "bionic:libm/NOTICE",
+    "bionic:libdl/NOTICE"
+   ]
+  },
+  {
+   "id": "arm-optimized-routines",
+   "name": "Arm Optimized Routines",
+   "version": "android-16.0.0_r1",
+   "spdx": "MIT",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/system/lib64/libc.so, runtime/system/lib64/libm.so",
+   "files": [
+    "runtime/system/lib64/libc.so",
+    "runtime/system/lib64/libm.so"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/arm-optimized-routines/+/43049f685bc5dae7182a8800e673cab6471f3ac1"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/arm-optimized-routines",
+     "revision": "43049f685bc5dae7182a8800e673cab6471f3ac1"
+    }
+   ],
+   "texts": [
+    "arm-optimized-routines:LICENSE"
+   ]
+  },
+  {
+   "id": "scudo",
+   "name": "LLVM Scudo allocator",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0 WITH LLVM-exception",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/system/lib64/libc.so",
+   "files": [
+    "runtime/system/lib64/libc.so"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/scudo/+/e3a9ec51431e8a7afdba4004c3e4fde3d0ca8544"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/scudo",
+     "revision": "e3a9ec51431e8a7afdba4004c3e4fde3d0ca8544"
+    }
+   ],
+   "texts": [
+    "scudo:LICENSE.TXT"
+   ]
+  },
+  {
+   "id": "gwp-asan",
+   "name": "LLVM GWP-ASan",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0 WITH LLVM-exception",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/system/lib64/libc.so",
+   "files": [
+    "runtime/system/lib64/libc.so"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/gwp_asan/+/72d9d3ad94f4a850dbfe7b950b8b6116b1c1fd6b"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/gwp_asan",
+     "revision": "72d9d3ad94f4a850dbfe7b950b8b6116b1c1fd6b"
+    }
+   ],
+   "texts": [
+    "gwp_asan:LICENSE.TXT"
+   ]
+  },
+  {
+   "id": "llvm-libc",
+   "name": "LLVM libc",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0 WITH LLVM-exception",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/system/lib64/libc.so",
+   "files": [
+    "runtime/system/lib64/libc.so"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/llvm-libc/+/549bb629f8325dc9f5221bb16a3de908a753c304"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/llvm-libc",
+     "revision": "549bb629f8325dc9f5221bb16a3de908a753c304"
+    }
+   ],
+   "texts": [
+    "llvm-libc:LICENSE"
+   ]
+  },
+  {
+   "id": "llvm-runtimes",
+   "name": "LLVM compiler-rt builtins and libunwind of the Android NDK",
+   "version": "NDK 30.0.16248370 (LLVM 21.0.0)",
+   "spdx": "Apache-2.0 WITH LLVM-exception AND NCSA AND MIT",
+   "products": [
+    "engine"
+   ],
+   "where": "linked into runtime/system/lib64/*.so",
+   "files": [
+    "runtime/system/lib64/*.so"
+   ],
+   "source": [
+    "https://android.googlesource.com/toolchain/llvm-project/+/9f872551d3c681d06fd303b36f16ed5c274735eb"
+   ],
+   "covers": [],
+   "texts": [
+    "toolchain-llvm-project:compiler-rt/LICENSE.TXT",
+    "toolchain-llvm-project:libunwind/LICENSE.TXT"
+   ]
+  },
+  {
+   "id": "icu4x",
+   "name": "ICU4X (Rust: icu_casemap, icu_casemap_data, icu_collections, icu_locale_core, icu_properties, icu_properties_data, icu_provider, icu_provider_baked, litemap, potential_utf, tinystr, writeable, yoke, zerofrom, zerotrie, zerovec)",
+   "version": "android-16.0.0_r1",
+   "spdx": "Unicode-3.0",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/system/lib64/libc.so",
+   "files": [
+    "runtime/system/lib64/libc.so"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/rust/android-crates-io/+/c991cad10330f37e93d82926bd6dae7f4f6647f6"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/rust/android-crates-io",
+     "revision": "c991cad10330f37e93d82926bd6dae7f4f6647f6"
+    }
+   ],
+   "texts": [
+    "rust-android-crates-io:crates/icu_casemap/LICENSE",
+    "rust-android-crates-io:crates/icu_casemap_data/LICENSE",
+    "rust-android-crates-io:crates/icu_collections/LICENSE",
+    "rust-android-crates-io:crates/icu_locale_core/LICENSE",
+    "rust-android-crates-io:crates/icu_properties/LICENSE",
+    "rust-android-crates-io:crates/icu_properties_data/LICENSE",
+    "rust-android-crates-io:crates/icu_provider/LICENSE",
+    "rust-android-crates-io:crates/icu_provider_baked/LICENSE",
+    "rust-android-crates-io:crates/litemap/LICENSE",
+    "rust-android-crates-io:crates/potential_utf/LICENSE",
+    "rust-android-crates-io:crates/tinystr/LICENSE",
+    "rust-android-crates-io:crates/writeable/LICENSE",
+    "rust-android-crates-io:crates/yoke/LICENSE",
+    "rust-android-crates-io:crates/zerofrom/LICENSE",
+    "rust-android-crates-io:crates/zerotrie/LICENSE",
+    "rust-android-crates-io:crates/zerovec/LICENSE"
+   ]
+  },
+  {
+   "id": "rust-crates-aosp",
+   "name": "Rust crates unicode-bidi, stable_deref_trait and serde",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0 OR MIT",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/system/lib64/libc.so",
+   "files": [
+    "runtime/system/lib64/libc.so"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/rust/android-crates-io/+/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates"
+   ],
+   "covers": [],
+   "notes": [
+    "Used under the Apache License 2.0."
+   ],
+   "texts": [
+    "rust-android-crates-io:crates/unicode-bidi/COPYRIGHT",
+    "rust-android-crates-io:crates/unicode-bidi/LICENSE-APACHE",
+    "rust-android-crates-io:crates/stable_deref_trait/LICENSE-APACHE",
+    "rust-android-crates-io:crates/serde/LICENSE-APACHE"
+   ]
+  },
+  {
+   "id": "rust-std",
+   "name": "Rust standard library",
+   "version": "1.83.0",
+   "spdx": "(MIT OR Apache-2.0) AND LicenseRef-Rust-third-party",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/system/lib64/libc.so",
+   "files": [
+    "runtime/system/lib64/libc.so"
+   ],
+   "source": [
+    "https://github.com/rust-lang/rust/tree/1.83.0/library"
+   ],
+   "covers": [],
+   "copyright": [
+    "Copyright (c) The Rust Project contributors"
+   ],
+   "notes": [
+    "COPYRIGHT describes the whole Rust distribution; only the standard library is in AndroDos."
+   ],
+   "texts": [
+    "rust:COPYRIGHT",
+    "rust:LICENSE-MIT",
+    "rust:LICENSE-APACHE"
+   ]
+  },
+  {
+   "id": "rust-std-crates",
+   "name": "Rust crates in the standard library: addr2line 0.22.0, adler 1.0.2, cfg-if 1.0.0, compiler_builtins 0.1.133, gimli 0.29.0, hashbrown 0.15.0, libc 0.2.161, memchr 2.5.0, miniz_oxide 0.7.4, object 0.36.4, rustc-demangle 0.1.24",
+   "version": "1.83.0",
+   "spdx": "MIT AND Apache-2.0 WITH LLVM-exception AND NCSA",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/system/lib64/libc.so",
+   "files": [
+    "runtime/system/lib64/libc.so"
+   ],
+   "source": [
+    "https://crates.io/crates/addr2line/0.22.0",
+    "https://crates.io/crates/adler/1.0.2",
+    "https://crates.io/crates/cfg-if/1.0.0",
+    "https://crates.io/crates/compiler_builtins/0.1.133",
+    "https://crates.io/crates/gimli/0.29.0",
+    "https://crates.io/crates/hashbrown/0.15.0",
+    "https://crates.io/crates/libc/0.2.161",
+    "https://crates.io/crates/memchr/2.5.0",
+    "https://crates.io/crates/miniz_oxide/0.7.4",
+    "https://crates.io/crates/object/0.36.4",
+    "https://crates.io/crates/rustc-demangle/0.1.24"
+   ],
+   "covers": [],
+   "notes": [
+    "Where a crate offers a choice of licences, it is used under the MIT licence."
+   ],
+   "texts": [
+    "crate:addr2line:LICENSE-MIT",
+    "crate:adler:LICENSE-MIT",
+    "crate:cfg-if:LICENSE-MIT",
+    "crate:compiler_builtins:LICENSE.txt",
+    "crate:gimli:LICENSE-MIT",
+    "crate:hashbrown:LICENSE-MIT",
+    "crate:libc:LICENSE-MIT",
+    "crate:memchr:LICENSE-MIT",
+    "crate:miniz_oxide:LICENSE-MIT.md",
+    "crate:object:LICENSE-MIT",
+    "crate:rustc-demangle:LICENSE-MIT"
+   ]
+  },
+  {
+   "id": "icu",
+   "name": "International Components for Unicode (ICU)",
+   "version": "android-16.0.0_r1",
+   "spdx": "Unicode-3.0 AND ICU AND BSD-3-Clause AND BSD-2-Clause AND NAIST-2003",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/AndroDosIcu.dll, runtime/icu/icudt76l.dat, runtime/libicu_jni.so, runtime/boot/core-icu4j.jar, runtime/boot/x86_64/boot*",
+   "files": [
+    "runtime/AndroDosIcu.dll",
+    "runtime/icu/icudt76l.dat",
+    "runtime/libicu_jni.so",
+    "runtime/boot/core-icu4j.jar",
+    "runtime/boot/x86_64/boot*"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/icu/+/f17caeafcf20bd38074a9963c31df3629b70b5f5"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/icu",
+     "revision": "f17caeafcf20bd38074a9963c31df3629b70b5f5"
+    }
+   ],
+   "texts": [
+    "icu:LICENSE"
+   ]
+  },
+  {
+   "id": "boringssl",
+   "name": "BoringSSL",
+   "version": "android-16.0.0_r1",
+   "spdx": "OpenSSL AND SSLeay-standalone AND ISC AND MIT",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/libjavacrypto.so, runtime/libjavacore.so",
+   "files": [
+    "runtime/libjavacrypto.so",
+    "runtime/libjavacore.so"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/boringssl/+/ecc1358826150d6a1851c517c325b0e6c0e1b8be"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/boringssl",
+     "revision": "ecc1358826150d6a1851c517c325b0e6c0e1b8be"
+    }
+   ],
+   "notes": [
+    "This product includes software developed by the OpenSSL Project for use in the OpenSSL Toolkit (http://www.openssl.org/).",
+    "This product includes cryptographic software written by Eric Young (eay@cryptsoft.com). This product includes software written by Tim Hudson (tjh@cryptsoft.com)."
+   ],
+   "texts": [
+    "boringssl:src/LICENSE",
+    "boringssl:src/third_party/fiat/LICENSE"
+   ]
+  },
+  {
+   "id": "conscrypt",
+   "name": "Conscrypt",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/libjavacrypto.so, runtime/boot/conscrypt.jar",
+   "files": [
+    "runtime/libjavacrypto.so",
+    "runtime/boot/conscrypt.jar"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/conscrypt/+/156a72a6cf2c27ff27ca526942258af8ae6b13fd"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/conscrypt",
+     "revision": "156a72a6cf2c27ff27ca526942258af8ae6b13fd"
+    }
+   ],
+   "texts": [
+    "conscrypt:LICENSE",
+    "conscrypt:NOTICE",
+    "conscrypt:licenses/LICENSE.netty.txt",
+    "conscrypt:licenses/LICENSE.harmony.txt"
+   ]
+  },
+  {
+   "id": "bouncycastle",
+   "name": "Bouncy Castle",
+   "version": "android-16.0.0_r1",
+   "spdx": "MIT",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/boot/bouncycastle.jar, framework/framework.jar",
+   "files": [
+    "runtime/boot/bouncycastle.jar",
+    "framework/framework.jar"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/bouncycastle/+/3fab804d94d6a2a3606074cce4840b09c2cac786"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/bouncycastle",
+     "revision": "3fab804d94d6a2a3606074cce4840b09c2cac786"
+    }
+   ],
+   "texts": [
+    "bouncycastle:NOTICE"
+   ]
+  },
+  {
+   "id": "okhttp",
+   "name": "OkHttp and Okio",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/boot/okhttp.jar",
+   "files": [
+    "runtime/boot/okhttp.jar"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/okhttp/+/d26562d0a3213285901ca701ef1b63267305d720"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/okhttp",
+     "revision": "d26562d0a3213285901ca701ef1b63267305d720"
+    }
+   ],
+   "copyright": [
+    "Copyright (C) Square, Inc.",
+    "Copyright (C) The Android Open Source Project"
+   ],
+   "texts": [
+    "okhttp:LICENSE"
+   ]
+  },
+  {
+   "id": "apache-xml",
+   "name": "Apache Xerces and Xalan",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0 AND W3C",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/boot/apache-xml.jar",
+   "files": [
+    "runtime/boot/apache-xml.jar"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/apache-xml/+/14d7f4ed7036ec4ef08973dd4964b44ef19c2d0c"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/apache-xml",
+     "revision": "14d7f4ed7036ec4ef08973dd4964b44ef19c2d0c"
+    }
+   ],
+   "copyright": [
+    "Copyright (c) The Apache Software Foundation",
+    "Copyright (c) 2002 World Wide Web Consortium"
+   ],
+   "texts": [
+    "apache-xml:NOTICE"
+   ]
+  },
+  {
+   "id": "cpu-features",
+   "name": "cpu_features",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/AndroDosArtVm.dll",
+   "files": [
+    "runtime/AndroDosArtVm.dll"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/cpu_features/+/3aed778c722edb68321d66a5e1cd7b35ae2c891c"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/cpu_features",
+     "revision": "3aed778c722edb68321d66a5e1cd7b35ae2c891c"
+    }
+   ],
+   "copyright": [
+    "Copyright 2017 Google LLC",
+    "Copyright 2022 Google LLC",
+    "Copyright 2023 Google LLC"
+   ],
+   "texts": [
+    "cpu_features:LICENSE"
+   ]
+  },
+  {
+   "id": "dlmalloc",
+   "name": "dlmalloc",
+   "version": "android-16.0.0_r1",
+   "spdx": "CC0-1.0",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/AndroDosArtVm.dll",
+   "files": [
+    "runtime/AndroDosArtVm.dll"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/dlmalloc/+/2b0d5c4ab4e2c677384c02f3eb04cce63b6f10f0"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/dlmalloc",
+     "revision": "2b0d5c4ab4e2c677384c02f3eb04cce63b6f10f0"
+    }
+   ],
+   "texts": [
+    "dlmalloc:NOTICE"
+   ]
+  },
+  {
+   "id": "expat",
+   "name": "Expat",
+   "version": "android-16.0.0_r1",
+   "spdx": "MIT",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/libjavacore.so, runtime/AndroDosFrameworkResources.dll",
+   "files": [
+    "runtime/libjavacore.so",
+    "runtime/AndroDosFrameworkResources.dll"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/expat/+/7b60c4bbc175e795903c47ea9434289eb1d5e605"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/expat",
+     "revision": "7b60c4bbc175e795903c47ea9434289eb1d5e605"
+    }
+   ],
+   "texts": [
+    "expat:COPYING"
+   ]
+  },
+  {
+   "id": "fdlibm",
+   "name": "fdlibm",
+   "version": "android-16.0.0_r1",
+   "spdx": "SunPro",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/libopenjdk.so",
+   "files": [
+    "runtime/libopenjdk.so"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/fdlibm/+/2e70335919bce0de03d619c57d4b7a98f848fd52"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/fdlibm",
+     "revision": "2e70335919bce0de03d619c57d4b7a98f848fd52"
+    }
+   ],
+   "texts": [
+    "fdlibm:NOTICE"
+   ]
+  },
+  {
+   "id": "fmtlib",
+   "name": "{fmt}",
+   "version": "android-16.0.0_r1",
+   "spdx": "MIT AND BSD-2-Clause",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/AndroDosArtVm.dll, engine/AndroDos.ArtDex.dll",
+   "files": [
+    "runtime/AndroDosArtVm.dll",
+    "engine/AndroDos.ArtDex.dll"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/fmtlib/+/b94c6ae0bc963c4f38bce355fe74bec30eaf0be2"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/fmtlib",
+     "revision": "b94c6ae0bc963c4f38bce355fe74bec30eaf0be2"
+    }
+   ],
+   "texts": [
+    "fmtlib:LICENSE",
+    "fmtlib:NOTICE"
+   ]
+  },
+  {
+   "id": "lz4",
+   "name": "LZ4 library",
+   "version": "android-16.0.0_r1",
+   "spdx": "BSD-2-Clause",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/AndroDosArtVm.dll",
+   "files": [
+    "runtime/AndroDosArtVm.dll"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/lz4/+/f072532f6846b40417438d29daa8183a8e53b63c"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/lz4",
+     "revision": "f072532f6846b40417438d29daa8183a8e53b63c"
+    }
+   ],
+   "notes": [
+    "Only the library (the lib directory) is used, not the programs, which are under the GPL."
+   ],
+   "texts": [
+    "lz4:lib/LICENSE"
+   ]
+  },
+  {
+   "id": "lzma",
+   "name": "LZMA SDK",
+   "version": "android-16.0.0_r1",
+   "spdx": "LicenseRef-LZMA-public-domain",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/AndroDosArtVm.dll",
+   "files": [
+    "runtime/AndroDosArtVm.dll"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/lzma/+/c1bc713526e9740aec88f0f18e0bca0b0c54f1f9"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/lzma",
+     "revision": "c1bc713526e9740aec88f0f18e0bca0b0c54f1f9"
+    }
+   ],
+   "texts": [
+    "lzma:NOTICE"
+   ]
+  },
+  {
+   "id": "tinyxml2",
+   "name": "TinyXML-2",
+   "version": "android-16.0.0_r1",
+   "spdx": "Zlib",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/AndroDosArtVm.dll, engine/AndroDos.ArtDex.dll",
+   "files": [
+    "runtime/AndroDosArtVm.dll",
+    "engine/AndroDos.ArtDex.dll"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/tinyxml2/+/7485b22521f577cf944e5687361548d8993d8d2c"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/tinyxml2",
+     "revision": "7485b22521f577cf944e5687361548d8993d8d2c"
+    }
+   ],
+   "texts": [
+    "tinyxml2:LICENSE.txt"
+   ]
+  },
+  {
+   "id": "zlib-android",
+   "name": "zlib (Android and Chromium)",
+   "version": "android-16.0.0_r1",
+   "spdx": "Zlib AND BSD-3-Clause",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/system/lib64/libz.so",
+   "files": [
+    "runtime/system/lib64/libz.so"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/zlib/+/c1f2595cae6ef4703003a8c9ea53239a10d7a1dd"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/zlib",
+     "revision": "c1f2595cae6ef4703003a8c9ea53239a10d7a1dd"
+    }
+   ],
+   "texts": [
+    "zlib:LICENSE"
+   ]
+  },
+  {
+   "id": "skia",
+   "name": "Skia",
+   "version": "android-16.0.0_r1",
+   "spdx": "BSD-3-Clause",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/AndroDosFrameworkResources.dll",
+   "files": [
+    "runtime/AndroDosFrameworkResources.dll"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/skia/+/bcb0f77c44783b1800ba37641ba7ecab04f05e07"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/skia",
+     "revision": "bcb0f77c44783b1800ba37641ba7ecab04f05e07"
+    }
+   ],
+   "texts": [
+    "skia:LICENSE",
+    "skia:NOTICE",
+    "skia:include/third_party/vulkan/LICENSE"
+   ]
+  },
+  {
+   "id": "freetype",
+   "name": "FreeType",
+   "version": "android-16.0.0_r1",
+   "spdx": "FTL AND MIT AND X11 AND Zlib",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/AndroDosFrameworkResources.dll",
+   "files": [
+    "runtime/AndroDosFrameworkResources.dll"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/freetype/+/d968d2541f7158e18ab22680bfa08a538019bf6a"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/freetype",
+     "revision": "d968d2541f7158e18ab22680bfa08a538019bf6a"
+    }
+   ],
+   "notes": [
+    "Portions of this software are copyright (C) 1996-2024 The FreeType Project (www.freetype.org). All rights reserved. AndroDos is based in part on the work of the FreeType Team, and uses FreeType under the FreeType License."
+   ],
+   "texts": [
+    "freetype:LICENSE.TXT",
+    "freetype:docs/FTL.TXT",
+    "freetype:src/bdf/README",
+    "freetype:src/pcf/README",
+    "freetype:src/gzip/LICENSE_ZLIB.TXT",
+    "freetype:LICENSE_MIT_MODERN_VARIANT.TXT"
+   ]
+  },
+  {
+   "id": "harfbuzz",
+   "name": "HarfBuzz",
+   "version": "android-16.0.0_r1",
+   "spdx": "MIT-Modern-Variant AND MIT",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/AndroDosFrameworkResources.dll",
+   "files": [
+    "runtime/AndroDosFrameworkResources.dll"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/harfbuzz_ng/+/e489c416b6f8d2a9a2e0e85b781d1e4a0c431401"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/harfbuzz_ng",
+     "revision": "e489c416b6f8d2a9a2e0e85b781d1e4a0c431401"
+    }
+   ],
+   "texts": [
+    "harfbuzz_ng:COPYING",
+    "harfbuzz_ng:src/ms-use/COPYING"
+   ]
+  },
+  {
+   "id": "libjpeg-turbo",
+   "name": "libjpeg-turbo",
+   "version": "android-16.0.0_r1",
+   "spdx": "IJG AND BSD-3-Clause AND Zlib",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/AndroDosFrameworkResources.dll",
+   "files": [
+    "runtime/AndroDosFrameworkResources.dll"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/libjpeg-turbo/+/6cedbd6ff13946bef76a015693d02723b0d3226e"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/libjpeg-turbo",
+     "revision": "6cedbd6ff13946bef76a015693d02723b0d3226e"
+    }
+   ],
+   "notes": [
+    "This software is based in part on the work of the Independent JPEG Group."
+   ],
+   "texts": [
+    "libjpeg-turbo:LICENSE.md",
+    "libjpeg-turbo:README.ijg"
+   ]
+  },
+  {
+   "id": "libpng",
+   "name": "libpng",
+   "version": "android-16.0.0_r1",
+   "spdx": "libpng-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/AndroDosFrameworkResources.dll",
+   "files": [
+    "runtime/AndroDosFrameworkResources.dll"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/libpng/+/6dd415783321a0c670387f0a5d51776b2c1f629a"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/libpng",
+     "revision": "6dd415783321a0c670387f0a5d51776b2c1f629a"
+    }
+   ],
+   "texts": [
+    "libpng:LICENSE"
+   ]
+  },
+  {
+   "id": "webp",
+   "name": "libwebp",
+   "version": "android-16.0.0_r1",
+   "spdx": "BSD-3-Clause",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/AndroDosFrameworkResources.dll",
+   "files": [
+    "runtime/AndroDosFrameworkResources.dll"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/webp/+/7698c1d3a5cbecdf336510eeb3366d1de752454a"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/webp",
+     "revision": "7698c1d3a5cbecdf336510eeb3366d1de752454a"
+    }
+   ],
+   "texts": [
+    "webp:COPYING",
+    "webp:PATENTS"
+   ]
+  },
+  {
+   "id": "wuffs",
+   "name": "Wuffs",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/AndroDosFrameworkResources.dll",
+   "files": [
+    "runtime/AndroDosFrameworkResources.dll"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/wuffs-mirror-release-c/+/ecaeabeb59e4fb29313f893ead3c9d90dc2fb586"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/wuffs-mirror-release-c",
+     "revision": "ecaeabeb59e4fb29313f893ead3c9d90dc2fb586"
+    }
+   ],
+   "copyright": [
+    "Copyright 2017 The Wuffs Authors."
+   ],
+   "texts": [
+    "wuffs-mirror-release-c:LICENSE"
+   ]
+  },
+  {
+   "id": "sqlite",
+   "name": "SQLite",
+   "version": "android-16.0.0_r1",
+   "spdx": "blessing AND Apache-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/AndroDosFrameworkResources.dll",
+   "files": [
+    "runtime/AndroDosFrameworkResources.dll"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/sqlite/+/f696549905d99b79c505532e2bf7fc17a64a9671"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/sqlite",
+     "revision": "f696549905d99b79c505532e2bf7fc17a64a9671"
+    }
+   ],
+   "texts": [
+    "sqlite:LICENSE",
+    "sqlite:android/NOTICE"
+   ]
+  },
+  {
+   "id": "vulkan-headers",
+   "name": "Vulkan headers",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0 OR MIT",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/AndroDosFrameworkResources.dll",
+   "files": [
+    "runtime/AndroDosFrameworkResources.dll"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/vulkan-headers/+/7e80b474147eb0c6a9464c2e867ae6ba277a3102"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/vulkan-headers",
+     "revision": "7e80b474147eb0c6a9464c2e867ae6ba277a3102"
+    }
+   ],
+   "copyright": [
+    "Copyright 2015-2024 The Khronos Group Inc.",
+    "Copyright 2015-2023 Valve Corporation"
+   ],
+   "notes": [
+    "Used under the Apache License 2.0."
+   ],
+   "texts": [
+    "vulkan-headers:LICENSE.md",
+    "apache-2.0"
+   ]
+  },
+  {
+   "id": "flac",
+   "name": "FLAC",
+   "version": "android-16.0.0_r1",
+   "spdx": "BSD-3-Clause",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/libmedia_jni.so",
+   "files": [
+    "runtime/libmedia_jni.so"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/flac/+/600f14f40d737144c998e2ec7a483122d3776fbc"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/flac",
+     "revision": "600f14f40d737144c998e2ec7a483122d3776fbc"
+    }
+   ],
+   "notes": [
+    "Only the library is used, not the tools, which are under the GPL."
+   ],
+   "texts": [
+    "flac:COPYING.Xiph"
+   ]
+  },
+  {
+   "id": "libogg",
+   "name": "libogg",
+   "version": "android-16.0.0_r1",
+   "spdx": "BSD-3-Clause",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/libmedia_jni.so",
+   "files": [
+    "runtime/libmedia_jni.so"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/libogg/+/44061a68e8a9b41bd2cfc32a0a2bf2a5caea2478"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/libogg",
+     "revision": "44061a68e8a9b41bd2cfc32a0a2bf2a5caea2478"
+    }
+   ],
+   "texts": [
+    "libogg:COPYING"
+   ]
+  },
+  {
+   "id": "opus",
+   "name": "Opus",
+   "version": "android-16.0.0_r1",
+   "spdx": "BSD-3-Clause",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/libmedia_jni.so",
+   "files": [
+    "runtime/libmedia_jni.so"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/libopus/+/0e4b55f930cdf2b853dbdee1f5273f3c1c27f81f"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/libopus",
+     "revision": "0e4b55f930cdf2b853dbdee1f5273f3c1c27f81f"
+    }
+   ],
+   "texts": [
+    "libopus:COPYING",
+    "libopus:LICENSE_PLEASE_READ.txt"
+   ]
+  },
+  {
+   "id": "tremolo",
+   "name": "Tremolo (Vorbis)",
+   "version": "android-16.0.0_r1",
+   "spdx": "BSD-3-Clause",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/libmedia_jni.so",
+   "files": [
+    "runtime/libmedia_jni.so"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/tremolo/+/bda690e46497e1f65c5077173b9c548e6e0cd5a1"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/tremolo",
+     "revision": "bda690e46497e1f65c5077173b9c548e6e0cd5a1"
+    }
+   ],
+   "texts": [
+    "tremolo:NOTICE"
+   ]
+  },
+  {
+   "id": "libavc",
+   "name": "libavc (H.264 decoder)",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/libmedia_jni.so",
+   "files": [
+    "runtime/libmedia_jni.so"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/libavc/+/82092580f1dafe88defd88f873016b585bbd9e52"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/libavc",
+     "revision": "82092580f1dafe88defd88f873016b585bbd9e52"
+    }
+   ],
+   "copyright": [
+    "Copyright (C) Ittiam Systems Pvt Ltd, Bangalore"
+   ],
+   "texts": [
+    "libavc:LICENSE",
+    "libavc:NOTICE"
+   ]
+  },
+  {
+   "id": "libvpx",
+   "name": "libvpx (VP8 and VP9), with x86inc",
+   "version": "android-16.0.0_r1",
+   "spdx": "BSD-3-Clause AND ISC",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/libmedia_jni.so",
+   "files": [
+    "runtime/libmedia_jni.so"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/libvpx/+/718dd469f67964d8f5fd4c8ebf09513bbfa50146"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/libvpx",
+     "revision": "718dd469f67964d8f5fd4c8ebf09513bbfa50146"
+    }
+   ],
+   "texts": [
+    "libvpx:LICENSE",
+    "libvpx:PATENTS",
+    "libvpx:third_party/x86inc/LICENSE"
+   ]
+  },
+  {
+   "id": "libgav1",
+   "name": "libgav1 (AV1 decoder)",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/libmedia_jni.so",
+   "files": [
+    "runtime/libmedia_jni.so"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/libgav1/+/63efc7830e71ccc328546118ba67e33a2efa3151"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/libgav1",
+     "revision": "63efc7830e71ccc328546118ba67e33a2efa3151"
+    }
+   ],
+   "copyright": [
+    "Copyright 2019 The libgav1 Authors",
+    "Copyright 2020 The libgav1 Authors",
+    "Copyright 2021 The libgav1 Authors"
+   ],
+   "texts": [
+    "libgav1:LICENSE"
+   ]
+  },
+  {
+   "id": "libwebm",
+   "name": "libwebm",
+   "version": "android-16.0.0_r1",
+   "spdx": "BSD-3-Clause",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/libmedia_jni.so",
+   "files": [
+    "runtime/libmedia_jni.so"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/libwebm/+/103e46e4cd4b6efcf6001f23fa8665fb110abf8d"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/libwebm",
+     "revision": "103e46e4cd4b6efcf6001f23fa8665fb110abf8d"
+    }
+   ],
+   "texts": [
+    "libwebm:LICENSE.TXT",
+    "libwebm:PATENTS.TXT"
+   ]
+  },
+  {
+   "id": "libyuv",
+   "name": "libyuv",
+   "version": "android-16.0.0_r1",
+   "spdx": "BSD-3-Clause",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/libmedia_jni.so",
+   "files": [
+    "runtime/libmedia_jni.so"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/libyuv/+/741c38751c436f60c583110f617340b7f3322d94"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/libyuv",
+     "revision": "741c38751c436f60c583110f617340b7f3322d94"
+    }
+   ],
+   "texts": [
+    "libyuv:LICENSE",
+    "libyuv:PATENTS"
+   ]
+  },
+  {
+   "id": "piex",
+   "name": "piex",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/libmedia_jni.so",
+   "files": [
+    "runtime/libmedia_jni.so"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/piex/+/6d3d1e7dc6e4b0d348c60160f5a9397a28eae630"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/piex",
+     "revision": "6d3d1e7dc6e4b0d348c60160f5a9397a28eae630"
+    }
+   ],
+   "copyright": [
+    "Copyright 2015 Google Inc.",
+    "Copyright 2020 Google Inc."
+   ],
+   "texts": [
+    "piex:LICENSE"
+   ]
+  },
+  {
+   "id": "android-all",
+   "name": "Android 16 framework classes (org.robolectric:android-all), including telephony, RenderScript, Car, IPsec, HealthFitness and adb",
+   "version": "16-robolectric-13785805",
+   "spdx": "Apache-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "framework/framework.jar",
+   "files": [
+    "framework/framework.jar"
+   ],
+   "source": [
+    "https://repo.maven.apache.org/maven2/org/robolectric/android-all/16-robolectric-13785805/android-all-16-robolectric-13785805.jar",
+    "https://android.googlesource.com/platform/frameworks/opt/telephony/+/3449e9e2cd2738d8cdeb88514498f728622e3a6b",
+    "https://android.googlesource.com/platform/frameworks/rs/+/0b7a6a27c1a995a9b5969582599248888799b167",
+    "https://android.googlesource.com/platform/packages/services/Car/+/61256ae811853028effed5c2c7227aebc347dc5e",
+    "https://android.googlesource.com/platform/packages/modules/IPsec/+/fb5af75126a170f44c074d0cbd4eb7e2ac7ddfe0",
+    "https://android.googlesource.com/platform/packages/modules/HealthFitness/+/c0d64b5a3b88c614e25394499610c39d8926f69d",
+    "https://android.googlesource.com/platform/packages/modules/adb/+/ce023afef190b0cea7f8939e9dd5ee3ee79b137b"
+   ],
+   "covers": [
+    {
+     "source": "maven/org/robolectric/android-all",
+     "revision": "16-robolectric-13785805"
+    }
+   ],
+   "copyright": [
+    "Copyright (C) The Android Open Source Project"
+   ],
+   "notes": [
+    "The Android Open Source Project's framework, built by the Robolectric project; its published description names the Apache License 2.0. The components that follow, down to the ANGLE entry, are third-party parts inside it; their revisions are those of the Android 16 release that it was made from. AndroDos' changes are in art/framework of the public repository https://github.com/4pdara/androdos."
+   ],
+   "texts": [
+    "apache-2.0"
+   ]
+  },
+  {
+   "id": "commons-compress",
+   "name": "Apache Commons Compress",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "framework/framework.jar",
+   "files": [
+    "framework/framework.jar"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/apache-commons-compress/+/4b700cfd7c3063cd0b00dac8d930dba78eedee0e"
+   ],
+   "covers": [],
+   "texts": [
+    "apache-commons-compress:LICENSE.txt",
+    "apache-commons-compress:NOTICE.txt"
+   ]
+  },
+  {
+   "id": "commons-math",
+   "name": "Apache Commons Math",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0 AND BSD-3-Clause",
+   "products": [
+    "engine"
+   ],
+   "where": "framework/framework.jar",
+   "files": [
+    "framework/framework.jar"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/apache-commons-math/+/54b2db9e0e10bf0f5f34e97234201980f9757335"
+   ],
+   "covers": [],
+   "texts": [
+    "apache-commons-math:LICENSE",
+    "apache-commons-math:NOTICE"
+   ]
+  },
+  {
+   "id": "apache-http",
+   "name": "Apache HttpClient",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "framework/framework.jar",
+   "files": [
+    "framework/framework.jar"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/apache-http/+/4c955170a0e8eafbb61bfe440c365a7539e84e4c"
+   ],
+   "covers": [],
+   "copyright": [
+    "Copyright The Apache Software Foundation"
+   ],
+   "texts": [
+    "apache-http:NOTICE"
+   ]
+  },
+  {
+   "id": "brotli",
+   "name": "Brotli decoder",
+   "version": "android-16.0.0_r1",
+   "spdx": "MIT",
+   "products": [
+    "engine"
+   ],
+   "where": "framework/framework.jar",
+   "files": [
+    "framework/framework.jar"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/brotli/+/ff5a0078401af7fe243d2d39e65c6c145dff0d16"
+   ],
+   "covers": [],
+   "texts": [
+    "brotli:LICENSE"
+   ]
+  },
+  {
+   "id": "cbor-java",
+   "name": "cbor-java",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "framework/framework.jar",
+   "files": [
+    "framework/framework.jar"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/cbor-java/+/2abec0b574627877ddc8a2dff7315ca2fe489e56"
+   ],
+   "covers": [],
+   "texts": [
+    "cbor-java:LICENSE"
+   ]
+  },
+  {
+   "id": "cronet",
+   "name": "Chromium network stack classes (Cronet, jni_zero)",
+   "version": "android-16.0.0_r1",
+   "spdx": "BSD-3-Clause",
+   "products": [
+    "engine"
+   ],
+   "where": "framework/framework.jar",
+   "files": [
+    "framework/framework.jar"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/cronet/+/3d00a6f18075427606068c038ea2695053213440"
+   ],
+   "covers": [],
+   "texts": [
+    "cronet:LICENSE"
+   ]
+  },
+  {
+   "id": "error-prone",
+   "name": "Error Prone annotations",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "framework/framework.jar",
+   "files": [
+    "framework/framework.jar"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/error_prone/+/5008ab89c781fb395041c57a4c7f9e3740317190"
+   ],
+   "covers": [],
+   "copyright": [
+    "Copyright The Error Prone Authors"
+   ],
+   "texts": [
+    "apache-2.0"
+   ]
+  },
+  {
+   "id": "exoplayer",
+   "name": "ExoPlayer",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "framework/framework.jar",
+   "files": [
+    "framework/framework.jar"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/exoplayer/+/562c956cd875e623d041e0819f39125f903722c5"
+   ],
+   "covers": [],
+   "copyright": [
+    "Copyright (C) The Android Open Source Project"
+   ],
+   "texts": [
+    "exoplayer:LICENSE"
+   ]
+  },
+  {
+   "id": "guava",
+   "name": "Guava",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0 AND MPL-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "framework/framework.jar",
+   "files": [
+    "framework/framework.jar"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/guava/+/fb19f600f55ed80a743390dd9059b4d1df88c37a"
+   ],
+   "covers": [],
+   "copyright": [
+    "Copyright (C) The Guava Authors"
+   ],
+   "notes": [
+    "Its list of public domain suffixes is generated from the Public Suffix List of Mozilla (https://publicsuffix.org/list/), which is under the MPL 2.0; the text of that licence is the one of the Swedish hyphenation patterns."
+   ],
+   "texts": [
+    "guava:LICENSE"
+   ]
+  },
+  {
+   "id": "jsr305",
+   "name": "JSR 305 annotations",
+   "version": "android-16.0.0_r1",
+   "spdx": "BSD-3-Clause",
+   "products": [
+    "engine"
+   ],
+   "where": "framework/framework.jar",
+   "files": [
+    "framework/framework.jar"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/jsr305/+/03b2f205e1d98f5a4ed3acd3e9ae70710373dd26"
+   ],
+   "covers": [],
+   "texts": [
+    "jsr305:NOTICE"
+   ]
+  },
+  {
+   "id": "kotlin-stdlib",
+   "name": "Kotlin standard library",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0 AND BSL-1.0",
+   "products": [
+    "engine"
+   ],
+   "where": "framework/framework.jar",
+   "files": [
+    "framework/framework.jar"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/kotlinc/+/b598bfcc76788d5d84b0c9656c7b598b4433946d"
+   ],
+   "covers": [],
+   "texts": [
+    "kotlinc:license/LICENSE.txt",
+    "kotlinc:license/NOTICE.txt",
+    "kotlinc:license/third_party/gwt_license.txt",
+    "kotlinc:license/third_party/guava_license.txt",
+    "kotlinc:license/third_party/boost_LICENSE.txt"
+   ]
+  },
+  {
+   "id": "libphonenumber",
+   "name": "libphonenumber",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "framework/framework.jar",
+   "files": [
+    "framework/framework.jar"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/libphonenumber/+/467b37350ac0c881864fac79358ecaa1265bcc54"
+   ],
+   "covers": [],
+   "copyright": [
+    "Copyright (C) The Libphonenumber Authors"
+   ],
+   "texts": [
+    "libphonenumber:NOTICE"
+   ]
+  },
+  {
+   "id": "protobuf",
+   "name": "Protocol Buffers",
+   "version": "android-16.0.0_r1",
+   "spdx": "BSD-3-Clause",
+   "products": [
+    "engine"
+   ],
+   "where": "framework/framework.jar",
+   "files": [
+    "framework/framework.jar"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/protobuf/+/da98e5a6593907dd162bb6c206570c0afa5326ac"
+   ],
+   "covers": [],
+   "texts": [
+    "protobuf:LICENSE"
+   ]
+  },
+  {
+   "id": "perfetto",
+   "name": "Perfetto trace formats",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "framework/framework.jar",
+   "files": [
+    "framework/framework.jar"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/perfetto/+/94a71474cc396db2b0fcff6755b8f2d3f7e304d0"
+   ],
+   "covers": [],
+   "texts": [
+    "perfetto:LICENSE"
+   ]
+  },
+  {
+   "id": "tagsoup",
+   "name": "TagSoup",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "framework/framework.jar",
+   "files": [
+    "framework/framework.jar"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/tagsoup/+/e55b6311e644c0df77cdb0fded945e53c5890bc8"
+   ],
+   "covers": [],
+   "texts": [
+    "tagsoup:LICENSE"
+   ]
+  },
+  {
+   "id": "xz-java",
+   "name": "XZ for Java",
+   "version": "android-16.0.0_r1",
+   "spdx": "LicenseRef-XZ-public-domain",
+   "products": [
+    "engine"
+   ],
+   "where": "framework/framework.jar",
+   "files": [
+    "framework/framework.jar"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/external/xz-java/+/e16429ac5ad2d18b7c9e5dbcd673005c5257e7a9"
+   ],
+   "covers": [],
+   "texts": [
+    "xz-java:COPYING"
+   ]
+  },
+  {
+   "id": "tzdata",
+   "name": "IANA time zone data",
+   "version": "android-16.0.0_r1",
+   "spdx": "LicenseRef-IANA-tzdata-public-domain",
+   "products": [
+    "engine"
+   ],
+   "where": "framework/framework.jar, runtime/icu/icudt76l.dat",
+   "files": [
+    "framework/framework.jar",
+    "runtime/icu/icudt76l.dat"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/system/timezone/+/3584420250d8375c82809f0c20782844bedd3629",
+    "https://www.iana.org/time-zones"
+   ],
+   "covers": [],
+   "notes": [
+    "The time zone database is in the public domain."
+   ],
+   "texts": []
+  },
+  {
+   "id": "ukey2",
+   "name": "UKEY2 messages (com.google.security.cryptauth.lib)",
+   "version": "in Android 16",
+   "spdx": "Apache-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "framework/framework.jar",
+   "files": [
+    "framework/framework.jar"
+   ],
+   "source": [
+    "https://github.com/google/ukey2"
+   ],
+   "covers": [],
+   "copyright": [
+    "Copyright Google LLC"
+   ],
+   "notes": [
+    "Nine generated classes. The revision that Android used is not recorded; the licence is that of the project."
+   ],
+   "texts": [
+    "ukey2:LICENSE"
+   ]
+  },
+  {
+   "id": "angle",
+   "name": "ANGLE, with parts of the Chromium base library",
+   "version": "chromium/8127",
+   "spdx": "BSD-3-Clause",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/libGLESv2.dll, runtime/libEGL.dll, runtime/ANGLE-LICENSE.txt",
+   "files": [
+    "runtime/libGLESv2.dll",
+    "runtime/libEGL.dll",
+    "runtime/ANGLE-LICENSE.txt"
+   ],
+   "source": [
+    "https://chromium.googlesource.com/angle/angle/+/97d92c69a27325911546aa5be1a307fed90d1674"
+   ],
+   "covers": [
+    {
+     "source": "chromium.googlesource.com/angle/angle",
+     "revision": "97d92c69a27325911546aa5be1a307fed90d1674"
+    }
+   ],
+   "copyright": [
+    "Copyright (c) 2011 The Chromium Authors. All rights reserved. (src/common/base)",
+    "Copyright (c) The Khronos Group Inc. (headers in include)"
+   ],
+   "notes": [
+    "Its shader parser is generated by GNU Bison; the Bison exception lets such a parser be distributed under the terms of the program that contains it. The same licence text is in runtime/ANGLE-LICENSE.txt."
+   ],
+   "texts": [
+    "angle:LICENSE"
+   ]
+  },
+  {
+   "id": "angle-abseil",
+   "name": "Abseil C++ (in ANGLE)",
+   "version": "9a0a43cbad88",
+   "spdx": "Apache-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/libGLESv2.dll, runtime/libEGL.dll",
+   "files": [
+    "runtime/libGLESv2.dll",
+    "runtime/libEGL.dll"
+   ],
+   "source": [
+    "https://chromium.googlesource.com/chromium/src/third_party/abseil-cpp/+/9a0a43cbad88a77703bd73093011a62bbe0a6740"
+   ],
+   "covers": [],
+   "copyright": [
+    "Copyright 2017 The Abseil Authors. (the years differ from file to file)"
+   ],
+   "texts": [
+    "angle-abseil:LICENSE"
+   ]
+  },
+  {
+   "id": "angle-perfetto",
+   "name": "Perfetto (in ANGLE)",
+   "version": "be28dac0fa65",
+   "spdx": "Apache-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/libGLESv2.dll",
+   "files": [
+    "runtime/libGLESv2.dll"
+   ],
+   "source": [
+    "https://chromium.googlesource.com/external/github.com/google/perfetto/+/be28dac0fa653fa627e0b1f0e58549d730bfb28d"
+   ],
+   "covers": [],
+   "copyright": [],
+   "texts": [
+    "angle-perfetto:LICENSE"
+   ]
+  },
+  {
+   "id": "angle-astcenc",
+   "name": "Arm ASTC Encoder (in ANGLE)",
+   "version": "2319d9c4d4af",
+   "spdx": "Apache-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/libGLESv2.dll",
+   "files": [
+    "runtime/libGLESv2.dll"
+   ],
+   "source": [
+    "https://chromium.googlesource.com/external/github.com/ARM-software/astc-encoder/+/2319d9c4d4af53a7fc7c52985e264ce6e8a02a9b"
+   ],
+   "covers": [],
+   "copyright": [
+    "Copyright 2020-2025 Arm Limited (the years differ from file to file)"
+   ],
+   "texts": [
+    "angle-astcenc:LICENSE.txt"
+   ]
+  },
+  {
+   "id": "angle-libcxx",
+   "name": "LLVM libc++ (in ANGLE)",
+   "version": "9ba7713d3a0f",
+   "spdx": "Apache-2.0 WITH LLVM-exception AND NCSA AND MIT",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/libGLESv2.dll, runtime/libEGL.dll",
+   "files": [
+    "runtime/libGLESv2.dll",
+    "runtime/libEGL.dll"
+   ],
+   "source": [
+    "https://chromium.googlesource.com/external/github.com/llvm/llvm-project/libcxx/+/9ba7713d3a0f1e179904c984bb626748b15e57d6"
+   ],
+   "covers": [],
+   "copyright": [],
+   "texts": [
+    "angle-libcxx:LICENSE.TXT"
+   ]
+  },
+  {
+   "id": "angle-libcxxabi",
+   "name": "LLVM libc++abi (in ANGLE)",
+   "version": "440f88852530",
+   "spdx": "Apache-2.0 WITH LLVM-exception AND NCSA AND MIT",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/libGLESv2.dll, runtime/libEGL.dll",
+   "files": [
+    "runtime/libGLESv2.dll",
+    "runtime/libEGL.dll"
+   ],
+   "source": [
+    "https://chromium.googlesource.com/external/github.com/llvm/llvm-project/libcxxabi/+/440f88852530ac197479edb1463dda1916692cce"
+   ],
+   "covers": [],
+   "copyright": [],
+   "texts": [
+    "angle-libcxxabi:LICENSE.TXT"
+   ]
+  },
+  {
+   "id": "angle-xxhash",
+   "name": "xxHash (in ANGLE)",
+   "version": "0.8.4",
+   "spdx": "BSD-2-Clause",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/libGLESv2.dll",
+   "files": [
+    "runtime/libGLESv2.dll"
+   ],
+   "source": [
+    "https://chromium.googlesource.com/angle/angle/+/97d92c69a27325911546aa5be1a307fed90d1674/src/common/third_party/xxhash"
+   ],
+   "covers": [],
+   "texts": [
+    "angle:xxhash"
+   ]
+  },
+  {
+   "id": "webview2-sdk",
+   "name": "Microsoft Edge WebView2 SDK (headers and static loader)",
+   "version": "1.0.4370.26",
+   "spdx": "BSD-3-Clause",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll, runtime/system/app/AndroDosWebView/NOTICE.WebView2-SDK.txt",
+   "files": [
+    "runtime/system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll",
+    "runtime/system/app/AndroDosWebView/NOTICE.WebView2-SDK.txt"
+   ],
+   "source": [
+    "https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4370.26"
+   ],
+   "covers": [
+    {
+     "source": "nuget.org/microsoft.web.webview2",
+     "revision": "1.0.4370.26"
+    }
+   ],
+   "notes": [
+    "The WebView2 Runtime itself is part of Windows and is not in AndroDos."
+   ],
+   "texts": [
+    "webview2:LICENSE.txt"
+   ]
+  },
+  {
+   "id": "cppwinrt",
+   "name": "C++/WinRT",
+   "version": "2.0.220110.5",
+   "spdx": "MIT",
+   "products": [
+    "engine"
+   ],
+   "since": "from 0.2.0-beta.7",
+   "where": "engine/AndroDos.Engine.exe",
+   "files": [
+    "engine/AndroDos.Engine.exe"
+   ],
+   "source": [
+    "https://github.com/microsoft/cppwinrt/tree/2.0.220110.5"
+   ],
+   "covers": [],
+   "notes": [
+    "Headers of the Windows SDK, compiled into the engine's location service."
+   ],
+   "texts": [
+    "cppwinrt:LICENSE"
+   ]
+  },
+  {
+   "id": "gcc-runtime",
+   "name": "GNU C++ library and compiler support library (libstdc++, libgcc, libatomic)",
+   "version": "13.2.0",
+   "spdx": "GPL-3.0-or-later WITH GCC-exception-3.1",
+   "products": [
+    "engine"
+   ],
+   "where": "the engine's native libraries",
+   "files": [
+    "runtime/AndroDosArtVm.dll",
+    "runtime/AndroDosNativeHelper.dll",
+    "runtime/AndroDosIcu.dll",
+    "runtime/AndroDosFrameworkResources.dll",
+    "engine/AndroDos.ArtDex.dll",
+    "runtime/libmedia_jni.so",
+    "runtime/libjavacore.so",
+    "runtime/libopenjdk.so",
+    "runtime/libaudioeffect_jni.so",
+    "runtime/libframework-connectivity-jni.so",
+    "runtime/libicu_jni.so",
+    "runtime/libjavacrypto.so",
+    "runtime/libsoundpool.so"
+   ],
+   "source": [
+    "https://gcc.gnu.org/git/?p=gcc.git;a=tag;h=refs/tags/releases/gcc-13.2.0"
+   ],
+   "covers": [],
+   "copyright": [
+    "Copyright (C) Free Software Foundation, Inc."
+   ],
+   "copyright_from_texts": false,
+   "notes": [
+    "Linked into the engine's native libraries by the compiler (package gcc-mingw-w64-x86-64 of Ubuntu 24.04). The GCC Runtime Library Exception lets the resulting program be distributed under terms of one's choice."
+   ],
+   "texts": [
+    "gcc:COPYING.RUNTIME",
+    "gcc:COPYING3"
+   ]
+  },
+  {
+   "id": "mingw-w64",
+   "name": "MinGW-w64 runtime and winpthreads",
+   "version": "11.0.1",
+   "spdx": "ZPL-2.1 AND MIT AND BSD-3-Clause AND LicenseRef-MinGW-w64-runtime",
+   "products": [
+    "engine"
+   ],
+   "where": "the engine's native libraries",
+   "files": [
+    "runtime/AndroDosArtVm.dll",
+    "runtime/AndroDosNativeHelper.dll",
+    "runtime/AndroDosIcu.dll",
+    "runtime/AndroDosFrameworkResources.dll",
+    "engine/AndroDos.ArtDex.dll",
+    "runtime/libmedia_jni.so",
+    "runtime/libjavacore.so",
+    "runtime/libopenjdk.so",
+    "runtime/libaudioeffect_jni.so",
+    "runtime/libframework-connectivity-jni.so",
+    "runtime/libicu_jni.so",
+    "runtime/libjavacrypto.so",
+    "runtime/libsoundpool.so"
+   ],
+   "source": [
+    "https://github.com/mingw-w64/mingw-w64/tree/v11.0.1"
+   ],
+   "covers": [],
+   "texts": [
+    "mingw:runtime",
+    "mingw:winpthreads"
+   ]
+  },
+  {
+   "id": "zlib",
+   "name": "zlib",
+   "version": "1.3.1",
+   "spdx": "Zlib",
+   "products": [
+    "engine"
+   ],
+   "where": "the engine's native libraries",
+   "files": [
+    "runtime/AndroDosArtVm.dll",
+    "runtime/AndroDosNativeHelper.dll",
+    "runtime/AndroDosIcu.dll",
+    "runtime/AndroDosFrameworkResources.dll",
+    "engine/AndroDos.ArtDex.dll",
+    "runtime/libmedia_jni.so",
+    "runtime/libjavacore.so",
+    "runtime/libopenjdk.so",
+    "runtime/libaudioeffect_jni.so",
+    "runtime/libframework-connectivity-jni.so",
+    "runtime/libicu_jni.so",
+    "runtime/libjavacrypto.so",
+    "runtime/libsoundpool.so"
+   ],
+   "source": [
+    "https://github.com/madler/zlib/tree/v1.3.1"
+   ],
+   "covers": [],
+   "notes": [
+    "From the package libz-mingw-w64 of Ubuntu 24.04."
+   ],
+   "texts": [
+    "zlib:LICENSE"
+   ]
+  },
+  {
+   "id": "dotnet-runtime",
+   "name": ".NET runtime and libraries",
+   "version": "10.0.16",
+   "spdx": "MIT AND LicenseRef-DotNet-third-party",
+   "products": [
+    "manager"
+   ],
+   "where": "beside AndroDos.exe",
+   "source": [
+    "https://github.com/dotnet/dotnet/tree/v10.0.16"
+   ],
+   "covers": [],
+   "nuget": [
+    "Microsoft.NETCore.App.Runtime.win-x64",
+    "Microsoft.NETCore.App.Host.win-x64",
+    "System.Security.Cryptography.Pkcs"
+   ],
+   "notes": [
+    "AndroDos ships the .NET runtime with it. The notices of the third-party code inside .NET are Microsoft's own list, printed below as it is in the package."
+   ],
+   "texts": [
+    "nuget:microsoft.netcore.app.runtime.win-x64:LICENSE.TXT",
+    "nuget:microsoft.netcore.app.runtime.win-x64:THIRD-PARTY-NOTICES.TXT"
+   ]
+  },
+  {
+   "id": "dotnet-desktop",
+   "name": ".NET Windows Desktop runtime (WPF and Windows Forms)",
+   "version": "10.0.16",
+   "spdx": "MIT AND LicenseRef-DotNet-third-party",
+   "products": [
+    "manager"
+   ],
+   "where": "beside AndroDos.exe",
+   "source": [
+    "https://github.com/dotnet/wpf/tree/v10.0.16",
+    "https://github.com/dotnet/winforms/tree/v10.0.16"
+   ],
+   "covers": [],
+   "nuget": [
+    "Microsoft.WindowsDesktop.App.Runtime.win-x64"
+   ],
+   "texts": [
+    "nuget:microsoft.windowsdesktop.app.runtime.win-x64:LICENSE",
+    "wpf:notices",
+    "winforms:notices"
+   ]
+  },
+  {
+   "id": "dotnet-library-licence",
+   "name": "Microsoft files of the .NET runtime that are not open source",
+   "version": "10.0.16",
+   "spdx": "LicenseRef-Microsoft-DotNet-Library",
+   "products": [
+    "manager"
+   ],
+   "where": "beside AndroDos.exe",
+   "source": [
+    "https://dotnet.microsoft.com/en-us/dotnet_library_license.htm",
+    "https://github.com/dotnet/core/blob/main/license-information-windows.md",
+    "https://learn.microsoft.com/en-us/legal/windows-sdk/license"
+   ],
+   "covers": [],
+   "copyright": [
+    "Copyright (c) Microsoft Corporation. All rights reserved."
+   ],
+   "notes": [
+    "Microsoft.DiaSymReader.Native.amd64.dll, PresentationNative_cor3.dll, vcruntime140_cor3.dll and wpfgfx_cor3.dll come with .NET under the .NET Library licence terms below. D3DCompiler_47_cor3.dll comes with .NET under the licence terms of the Windows SDK, at the third address above."
+   ],
+   "texts": [
+    "dotnet:library-licence"
+   ]
+  },
+  {
+   "id": "inno-setup",
+   "name": "Inno Setup",
+   "version": "6.7.0",
+   "spdx": "LicenseRef-Inno-Setup",
+   "products": [
+    "setup"
+   ],
+   "where": "the setup programs and the uninstallers (unins000.exe)",
+   "source": [
+    "https://github.com/jrsoftware/issrc/tree/is-6_7_0"
+   ],
+   "covers": [],
+   "texts": [
+    "inno:license.txt"
+   ]
+  }
+ ],
+ "own_files": [
+  {
+   "glob": "LICENSE.txt",
+   "what": "AndroDos licence"
+  },
+  {
+   "glob": "THIRD-PARTY-NOTICES.txt",
+   "what": "this list"
+  },
+  {
+   "glob": "owner-run-apk.ps1",
+   "what": "AndroDos script"
+  },
+  {
+   "glob": "docs/*",
+   "what": "AndroDos documentation"
+  },
+  {
+   "glob": "engine/AndroDos.Engine.exe",
+   "what": "AndroDos engine"
+  },
+  {
+   "glob": "runtime/boot/androdos-host.jar",
+   "what": "AndroDos host classes"
+  },
+  {
+   "glob": "runtime/system/lib64/ld-android.so",
+   "what": "AndroDos code (scripts/bionic-libc-build.py)"
+  },
+  {
+   "glob": "runtime/system/app/AndroDosWebView/AndroDosWebView.adpkg",
+   "what": "AndroDos WebView provider"
+  }
+ ],
+ "not_shipped": [
+  {
+   "source": "android.googlesource.com/platform/prebuilts/build-tools",
+   "revision": "8c01d80d728e5bf542e7d754064994d3f1107a7d",
+   "reason": "Build tool (aconfig, protoc and others)"
+  },
+  {
+   "source": "android.googlesource.com/platform/prebuilts/r8",
+   "revision": "318c3c8b381636efd5d7b00d085b07eeb5515949",
+   "reason": "Build tool: Java bytecode to DEX; no R8 code is in the output"
+  },
+  {
+   "source": "android.googlesource.com/platform/prebuilts/module_sdk/art",
+   "revision": "d3ea1fa46c01e68e387ec1f8264892aceeaf4607",
+   "reason": "Compile-time class path only"
+  },
+  {
+   "source": "android.googlesource.com/platform/prebuilts/module_sdk/conscrypt",
+   "revision": "6a0d0003061586e283159db001e824be97b1aa94",
+   "reason": "Compile-time class path only"
+  },
+  {
+   "source": "android.googlesource.com/platform/prebuilts/runtime",
+   "revision": "224a13857d4487d49ebd0456f990bd18735f3dae",
+   "reason": "Compile-time class path only"
+  },
+  {
+   "source": "android.googlesource.com/platform/build/soong",
+   "revision": "533c3c2c9166b49caa556518bb547d8f9acf9594",
+   "reason": "Build definitions, read by the build scripts"
+  },
+  {
+   "source": "android.googlesource.com/platform/build",
+   "revision": "874fa586c48ae230ebfcff0df1b9c1b004fa8f7c",
+   "reason": "Build definitions"
+  },
+  {
+   "source": "android.googlesource.com/platform/build/release",
+   "revision": "5da94f17b7a143d754a3b250c08bff210d3b046b",
+   "reason": "Build flags"
+  },
+  {
+   "source": "android.googlesource.com/platform/system/tools/xsdc",
+   "revision": "f82ca22dbac1cdc77ddcb9753db4900047f5d08b",
+   "reason": "Build tool: its generated parser is Android code (platform/system/apex)"
+  },
+  {
+   "source": "android.googlesource.com/toolchain/pgo-profiles",
+   "revision": "17fc8d37e16aaf065334058cc02a82f0df195340",
+   "reason": "Compiler profiles, not in the output"
+  },
+  {
+   "source": "github.com/apache/commons-cli",
+   "revision": "636fac44643c497373b747097bd46b457bddbc8e",
+   "reason": "Used by the xsdc build tool only"
+  },
+  {
+   "source": "chromium.googlesource.com/chromium/tools/depot_tools",
+   "revision": "d18cd705fdb3541d6ff3dd5202c1e0b30f7383fc",
+   "reason": "Build tool of ANGLE"
+  },
+  {
+   "source": "files.pythonhosted.org",
+   "reason": "fontTools: makes the font subset; not in the output"
+  },
+  {
+   "source": "github.com/GrapheneOS/platform_art",
+   "reason": "A mirror of platform/art, named for reference"
+  }
+ ],
+ "test_only_locks": [
+  {
+   "file": "art/framework/app-matrix.lock.json",
+   "reason": "Apps that only CI installs"
+  },
+  {
+   "file": "art/framework/app-probes.lock.json",
+   "reason": "Apps that only CI installs"
+  },
+  {
+   "file": "art/framework/app-reported.lock.json",
+   "reason": "Apps that only CI installs"
+  },
+  {
+   "file": "art/framework/bionic-google-reference.lock.json",
+   "reason": "Reference binaries that only CI compares with"
+  },
+  {
+   "file": "art/framework/webview2-spike.lock.json",
+   "reason": "An experiment, not shipped"
+  },
+  {
+   "file": "art/framework/media-fixture.lock.json",
+   "reason": "Test sounds"
+  },
+  {
+   "file": "art/framework/media-video-fixture.lock.json",
+   "reason": "Test videos"
+  }
+ ],
+ "texts": [
+  {
+   "id": "apache-2.0",
+   "title": "Apache License 2.0, as in AOSP build/soong/licenses/LICENSE",
+   "url": "https://android.googlesource.com/platform/build/soong/+/533c3c2c9166b49caa556518bb547d8f9acf9594/licenses/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+   "text_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  },
+  {
+   "id": "aac:NOTICE",
+   "title": "aac NOTICE",
+   "url": "https://android.googlesource.com/platform/external/aac/+/46faeaba7093d2ce88645a1da20e379fb5bcc20f/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "95ec80da40b4af12ad4c4f3158c9cfb80f2479f3246e4260cb600827cc8c7836",
+   "text_sha256": "eb766b1f506a500efc9213842779267463036dd3c1598ee932c45b0b5b84604d"
+  },
+  {
+   "id": "libcore:ojluni/src/main/LICENSE",
+   "title": "libcore ojluni/src/main/LICENSE",
+   "url": "https://android.googlesource.com/platform/libcore/+/fff4fcc0cf7f080cf2511cbb57561482b13b218f/ojluni/src/main/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "46d411827d56eda34df30f901bfa4ea020119b2e38b6b7efb6a32e91461457a2",
+   "text_sha256": "46d411827d56eda34df30f901bfa4ea020119b2e38b6b7efb6a32e91461457a2"
+  },
+  {
+   "id": "libcore:ojluni/src/main/NOTICE",
+   "title": "libcore ojluni/src/main/NOTICE",
+   "url": "https://android.googlesource.com/platform/libcore/+/fff4fcc0cf7f080cf2511cbb57561482b13b218f/ojluni/src/main/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "4e1144ff2b1369e7b9e8a1a3fb94ea3deee99d5b327cd94b423d148dfa34d25f",
+   "text_sha256": "4e1144ff2b1369e7b9e8a1a3fb94ea3deee99d5b327cd94b423d148dfa34d25f"
+  },
+  {
+   "id": "libcore:NOTICE",
+   "title": "libcore NOTICE",
+   "url": "https://android.googlesource.com/platform/libcore/+/fff4fcc0cf7f080cf2511cbb57561482b13b218f/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "ded3eab76e881c8c18ab9e4ed9e888b1afcac41435913930f88f8188cecb2e8f",
+   "text_sha256": "ded3eab76e881c8c18ab9e4ed9e888b1afcac41435913930f88f8188cecb2e8f"
+  },
+  {
+   "id": "libcore:LICENSE",
+   "title": "libcore LICENSE",
+   "url": "https://android.googlesource.com/platform/libcore/+/fff4fcc0cf7f080cf2511cbb57561482b13b218f/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "067d8f7f645efe1131a9df13aa80ec2910d4ff898f9b14d337443a4202d56ab6",
+   "text_sha256": "067d8f7f645efe1131a9df13aa80ec2910d4ff898f9b14d337443a4202d56ab6"
+  },
+  {
+   "id": "art:NOTICE",
+   "title": "art NOTICE",
+   "url": "https://android.googlesource.com/platform/art/+/ed6c006bd06ae060bd9698fd2cb25c4865512ec3/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "613c3a67424d8f9f32da434d1b98a610f98a7df6c2350c3429d9da975f0405fd",
+   "text_sha256": "984e9cd736f284b6ad651463f037ee35dc0d32c46cceac4fb1f3127117bcd6a4"
+  },
+  {
+   "id": "art:openjdkjvm/LICENSE",
+   "title": "art openjdkjvm/LICENSE",
+   "url": "https://android.googlesource.com/platform/art/+/ed6c006bd06ae060bd9698fd2cb25c4865512ec3/openjdkjvm/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "b2fdb88151f747b40f4a8b17ceba930136c8c1be873611972b413bce2c2eb587",
+   "text_sha256": "b2fdb88151f747b40f4a8b17ceba930136c8c1be873611972b413bce2c2eb587"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/Ethi/NOTICE",
+   "title": "hyphenation-patterns TeX/Ethi/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/Ethi/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "d0e9850680f127b31f98303d09e1afd42fb4a40c51d8b1d98c3144dd99787db2",
+   "text_sha256": "d0e9850680f127b31f98303d09e1afd42fb4a40c51d8b1d98c3144dd99787db2"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/as/NOTICE",
+   "title": "hyphenation-patterns TeX/as/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/as/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "324c444264651c3e0ae43209016877bde71bad5c86658a7ebfaa8617bdc7794c",
+   "text_sha256": "6bcecb871ecac9d8d6491f8c42059dca852d9f330dbe7a1260a6bbbf3986cf2b"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/be/NOTICE",
+   "title": "hyphenation-patterns TeX/be/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/be/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "a21249db53a59789109eb8c56709b938280df710374e2c037d283ba4e7419e52",
+   "text_sha256": "e6280652943095463539bf80ccba9c3a44a7010f8fa6d88e40b8b0bf54234952"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/bg/NOTICE",
+   "title": "hyphenation-patterns TeX/bg/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/bg/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "fe049719e2682733ffaa2cdfa659c20561ba11b85ee381065dcf55d6520e0eaa",
+   "text_sha256": "fe049719e2682733ffaa2cdfa659c20561ba11b85ee381065dcf55d6520e0eaa"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/bn/NOTICE",
+   "title": "hyphenation-patterns TeX/bn/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/bn/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "324c444264651c3e0ae43209016877bde71bad5c86658a7ebfaa8617bdc7794c",
+   "text_sha256": "6bcecb871ecac9d8d6491f8c42059dca852d9f330dbe7a1260a6bbbf3986cf2b"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/cu/NOTICE",
+   "title": "hyphenation-patterns TeX/cu/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/cu/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "b8d543a7fa06605f7873a86f9063d180a0a5b492567607e3a3ba1b8d9448508b",
+   "text_sha256": "b8d543a7fa06605f7873a86f9063d180a0a5b492567607e3a3ba1b8d9448508b"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/cy/NOTICE",
+   "title": "hyphenation-patterns TeX/cy/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/cy/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "35d1f993e5ba5190022cacd6749cb622dcdff49f71d738cbce695a1230d0387e",
+   "text_sha256": "35d1f993e5ba5190022cacd6749cb622dcdff49f71d738cbce695a1230d0387e"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/da/NOTICE",
+   "title": "hyphenation-patterns TeX/da/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/da/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "20f598925540dda8116e4cb3707eb357f6511bb058783bea228e7e0839c3d61d",
+   "text_sha256": "20f598925540dda8116e4cb3707eb357f6511bb058783bea228e7e0839c3d61d"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/de/NOTICE",
+   "title": "hyphenation-patterns TeX/de/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/de/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "c712ce0a7393cb8566d9cf09ab9b86ebc7d735ec5cebaa2343bd43d237544cb0",
+   "text_sha256": "c712ce0a7393cb8566d9cf09ab9b86ebc7d735ec5cebaa2343bd43d237544cb0"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/el/NOTICE",
+   "title": "hyphenation-patterns TeX/el/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/el/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "3872d93466e662b29e1749583fabc82e46feb66078dcd0d903716671f8f85b63",
+   "text_sha256": "3872d93466e662b29e1749583fabc82e46feb66078dcd0d903716671f8f85b63"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/en-GB/NOTICE",
+   "title": "hyphenation-patterns TeX/en-GB/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/en-GB/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "69a23eadf4cd3e2ae9e8653c39d51d6841981da598dc5919a368f862720ae736",
+   "text_sha256": "cc83519bde652ed12cefd7a99606152332fb6712647baba92d4b238096c7c529"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/en-US/NOTICE",
+   "title": "hyphenation-patterns TeX/en-US/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/en-US/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "6341b222144ad5d7fcc98eeccc180ab4a6629663a44f934d400b2fad96b11d76",
+   "text_sha256": "6341b222144ad5d7fcc98eeccc180ab4a6629663a44f934d400b2fad96b11d76"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/es/NOTICE",
+   "title": "hyphenation-patterns TeX/es/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/es/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "f3362e6c285acb41d95bd4962abf1ed9e37f21ace36c872b70fb0d04ce92351f",
+   "text_sha256": "56bad312a5b7e63d0987fb707cae42e9f7bf10c89103321cc0595b9428b6d781"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/et/NOTICE",
+   "title": "hyphenation-patterns TeX/et/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/et/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "4acb4a681a4c96ab3ea0048bc045752651cbf84af68193e67f54e77cb7a6aaf9",
+   "text_sha256": "4acb4a681a4c96ab3ea0048bc045752651cbf84af68193e67f54e77cb7a6aaf9"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/eu/NOTICE",
+   "title": "hyphenation-patterns TeX/eu/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/eu/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "0a60a44e75c0708f60bab62a15708d100a80fccc943cb90a833be89a1c6e25d5",
+   "text_sha256": "0642e98a5ddd543c37191a5f7acff9194369057b6dd04764ca21fc78e340fe4a"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/fr/NOTICE",
+   "title": "hyphenation-patterns TeX/fr/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/fr/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "66bb842046109ea07e0893ad4f65bb216f756674637616ff00ffd2cb44f1b96d",
+   "text_sha256": "66bb842046109ea07e0893ad4f65bb216f756674637616ff00ffd2cb44f1b96d"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/ga/NOTICE",
+   "title": "hyphenation-patterns TeX/ga/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/ga/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "d317faed4c74a84c6844120732ebd90948adc4cce70a6f5a37a1244ff0673010",
+   "text_sha256": "d317faed4c74a84c6844120732ebd90948adc4cce70a6f5a37a1244ff0673010"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/gl/NOTICE",
+   "title": "hyphenation-patterns TeX/gl/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/gl/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "826b8b23c02d6a46ac4046c003d742aa2ba39b7fc7ad8845887717865a64d4c3",
+   "text_sha256": "826b8b23c02d6a46ac4046c003d742aa2ba39b7fc7ad8845887717865a64d4c3"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/gu/NOTICE",
+   "title": "hyphenation-patterns TeX/gu/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/gu/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "324c444264651c3e0ae43209016877bde71bad5c86658a7ebfaa8617bdc7794c",
+   "text_sha256": "6bcecb871ecac9d8d6491f8c42059dca852d9f330dbe7a1260a6bbbf3986cf2b"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/hi/NOTICE",
+   "title": "hyphenation-patterns TeX/hi/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/hi/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "324c444264651c3e0ae43209016877bde71bad5c86658a7ebfaa8617bdc7794c",
+   "text_sha256": "6bcecb871ecac9d8d6491f8c42059dca852d9f330dbe7a1260a6bbbf3986cf2b"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/hr/NOTICE",
+   "title": "hyphenation-patterns TeX/hr/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/hr/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "fb862183f42bfe5d3eae2a91a32ab1c951a331a906c8e79e4c4c23e666c516db",
+   "text_sha256": "4771159f939e079f3bc9220599bbfb7e951c3dffc6997b70d2fbfe0328a9031b"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/hu/NOTICE",
+   "title": "hyphenation-patterns TeX/hu/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/hu/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "be44f17b4eaf3790c84344db584ed4116635f0b1ed6687cc34374a45cba40076",
+   "text_sha256": "be44f17b4eaf3790c84344db584ed4116635f0b1ed6687cc34374a45cba40076"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/hy/NOTICE",
+   "title": "hyphenation-patterns TeX/hy/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/hy/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551",
+   "text_sha256": "dbc8eab1421212bf7b392ea00619f6b8286df50b702d21f6e7382805828a1cef"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/it/NOTICE",
+   "title": "hyphenation-patterns TeX/it/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/it/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "17e8ee6576a390c0342164dd78e0ba8685f4987bbc92a4908f4ca631e5f3ff75",
+   "text_sha256": "17e8ee6576a390c0342164dd78e0ba8685f4987bbc92a4908f4ca631e5f3ff75"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/ka/NOTICE",
+   "title": "hyphenation-patterns TeX/ka/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/ka/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "aac5921670083b188a4631e5f11ada68770e3aee4b331e63d834199183cc0a8e",
+   "text_sha256": "aac5921670083b188a4631e5f11ada68770e3aee4b331e63d834199183cc0a8e"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/kn/NOTICE",
+   "title": "hyphenation-patterns TeX/kn/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/kn/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "324c444264651c3e0ae43209016877bde71bad5c86658a7ebfaa8617bdc7794c",
+   "text_sha256": "6bcecb871ecac9d8d6491f8c42059dca852d9f330dbe7a1260a6bbbf3986cf2b"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/la/NOTICE",
+   "title": "hyphenation-patterns TeX/la/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/la/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "5912e6dff741e5192046a65896842e01744abccbf81983273556514d16f59283",
+   "text_sha256": "ceb77e3004c4a6b29da895850780babc1768269400dacbd6a18ef522fb37246a"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/lt/NOTICE",
+   "title": "hyphenation-patterns TeX/lt/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/lt/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "dd42d3cf367fbcbe9741969828ccb82974a9724ef2abd6e13affab6f96046b7d",
+   "text_sha256": "dd42d3cf367fbcbe9741969828ccb82974a9724ef2abd6e13affab6f96046b7d"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/lv/NOTICE",
+   "title": "hyphenation-patterns TeX/lv/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/lv/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "0f480e0cf054553ebbe5194a6d240d2809eaeaca43865c0c0ae1eeb9b32fe150",
+   "text_sha256": "c1f70a6309376ae52e5408b09c60571c3580de36cb596e8a288f6acf52791d56"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/ml/NOTICE",
+   "title": "hyphenation-patterns TeX/ml/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/ml/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "324c444264651c3e0ae43209016877bde71bad5c86658a7ebfaa8617bdc7794c",
+   "text_sha256": "6bcecb871ecac9d8d6491f8c42059dca852d9f330dbe7a1260a6bbbf3986cf2b"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/mn/NOTICE",
+   "title": "hyphenation-patterns TeX/mn/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/mn/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "abdd0bfdd563164507a0757767d63f02303f5e389769893c9fdd09fb35d42846",
+   "text_sha256": "abdd0bfdd563164507a0757767d63f02303f5e389769893c9fdd09fb35d42846"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/mr/NOTICE",
+   "title": "hyphenation-patterns TeX/mr/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/mr/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "324c444264651c3e0ae43209016877bde71bad5c86658a7ebfaa8617bdc7794c",
+   "text_sha256": "6bcecb871ecac9d8d6491f8c42059dca852d9f330dbe7a1260a6bbbf3986cf2b"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/nb/NOTICE",
+   "title": "hyphenation-patterns TeX/nb/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/nb/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "55a8d6e2ef1339d730028d5e22eade431ab19b4ea4b119235ece69d696c3eecf",
+   "text_sha256": "55a8d6e2ef1339d730028d5e22eade431ab19b4ea4b119235ece69d696c3eecf"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/nn/NOTICE",
+   "title": "hyphenation-patterns TeX/nn/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/nn/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "c78eb7755a68cac12420dc3ed8d09d58e589d626cb65cbdf09a5150ad131d98e",
+   "text_sha256": "c78eb7755a68cac12420dc3ed8d09d58e589d626cb65cbdf09a5150ad131d98e"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/or/NOTICE",
+   "title": "hyphenation-patterns TeX/or/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/or/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "324c444264651c3e0ae43209016877bde71bad5c86658a7ebfaa8617bdc7794c",
+   "text_sha256": "6bcecb871ecac9d8d6491f8c42059dca852d9f330dbe7a1260a6bbbf3986cf2b"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/pa/NOTICE",
+   "title": "hyphenation-patterns TeX/pa/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/pa/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "6bcecb871ecac9d8d6491f8c42059dca852d9f330dbe7a1260a6bbbf3986cf2b",
+   "text_sha256": "6bcecb871ecac9d8d6491f8c42059dca852d9f330dbe7a1260a6bbbf3986cf2b"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/pl/NOTICE",
+   "title": "hyphenation-patterns TeX/pl/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/pl/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "85fc3ce7f8224844a3ecedc592ea9dbb5f70b263056b4ad9eede702fed33dd05",
+   "text_sha256": "85fc3ce7f8224844a3ecedc592ea9dbb5f70b263056b4ad9eede702fed33dd05"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/sk/NOTICE",
+   "title": "hyphenation-patterns TeX/sk/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/sk/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "4deacc158f19b00511a3689f2b8a3b4a3ba78566063ac5f189df08bd446c6868",
+   "text_sha256": "4deacc158f19b00511a3689f2b8a3b4a3ba78566063ac5f189df08bd446c6868"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/sl/NOTICE",
+   "title": "hyphenation-patterns TeX/sl/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/sl/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "c5cfa73bd443b50f2eefaebb1fdc1deafa95db95aca9e00633e31c1db6dffdf3",
+   "text_sha256": "c5cfa73bd443b50f2eefaebb1fdc1deafa95db95aca9e00633e31c1db6dffdf3"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/sq/NOTICE",
+   "title": "hyphenation-patterns TeX/sq/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/sq/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "e4d54e9d7fb05c8d95517bcb44a401f97011c590ba6a27f97f80d91fd56d5be2",
+   "text_sha256": "e4d54e9d7fb05c8d95517bcb44a401f97011c590ba6a27f97f80d91fd56d5be2"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/ta/NOTICE",
+   "title": "hyphenation-patterns TeX/ta/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/ta/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "324c444264651c3e0ae43209016877bde71bad5c86658a7ebfaa8617bdc7794c",
+   "text_sha256": "6bcecb871ecac9d8d6491f8c42059dca852d9f330dbe7a1260a6bbbf3986cf2b"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/te/NOTICE",
+   "title": "hyphenation-patterns TeX/te/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/te/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "324c444264651c3e0ae43209016877bde71bad5c86658a7ebfaa8617bdc7794c",
+   "text_sha256": "6bcecb871ecac9d8d6491f8c42059dca852d9f330dbe7a1260a6bbbf3986cf2b"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/tk/NOTICE",
+   "title": "hyphenation-patterns TeX/tk/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/tk/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "7c0f1ade32a2b3f6a490d2d28ee29123affbcbdb39c956c0e6b5f7a60b3f837a",
+   "text_sha256": "7c0f1ade32a2b3f6a490d2d28ee29123affbcbdb39c956c0e6b5f7a60b3f837a"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/uk/NOTICE",
+   "title": "hyphenation-patterns TeX/uk/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/uk/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "be9a53837b6b46bf6d5ec66c1a031c0bdbffa4f234e221b097be8bf386e40671",
+   "text_sha256": "be9a53837b6b46bf6d5ec66c1a031c0bdbffa4f234e221b097be8bf386e40671"
+  },
+  {
+   "id": "hyphenation-patterns:TeX/pt/LICENSE",
+   "title": "hyphenation-patterns TeX/pt/LICENSE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/TeX/pt/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "a03fed9ab6321742903f3f0095b389ce811c4cfeb3f671ddc8d33da57dc92493",
+   "text_sha256": "cc3ef9960ed268643f32ca233321e77f536d844bda44fd5d908bd11332c7fcda"
+  },
+  {
+   "id": "hyphenation-patterns:LibreOffice/sv/NOTICE",
+   "title": "hyphenation-patterns LibreOffice/sv/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/LibreOffice/sv/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "8d6049e2d933d0a26ffb7d2afe7a2e8c5c7244c788e6c35d98c37d84b18dd2b4",
+   "text_sha256": "1ebf1ad121d3754d181a2509d64a8b884386935b8fb799f1415e8d1296ae2fdf"
+  },
+  {
+   "id": "hyphenation-patterns:OpenTaal/nl/NOTICE",
+   "title": "hyphenation-patterns OpenTaal/nl/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/OpenTaal/nl/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "39faa1e689d8241740d25c36b1f4cf8883c079afb8cf6aff3e1fda6e41a4c8b1",
+   "text_sha256": "9dacea219b3ee2a9a45749db743aab30b148bbd39a5f3d9943945c22c5a32e20"
+  },
+  {
+   "id": "hyphenation-patterns:laboratory50/ru/LICENSE",
+   "title": "hyphenation-patterns laboratory50/ru/LICENSE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/laboratory50/ru/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "38e0a6513296b6740f5bc128aeae99f9002b1ef7c21718c87a0e6ffc8ef93da3",
+   "text_sha256": "1cae97c6ab1005025dd778492537ae7519965821a0cc1df57f8a42b96e0a77c3"
+  },
+  {
+   "id": "hyphenation-patterns:rekenaar/af/NOTICE",
+   "title": "hyphenation-patterns rekenaar/af/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/rekenaar/af/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "00b0495abfccee33033124c4fceeb9ee98eb449031d0862b8ae5655148aeaf08",
+   "text_sha256": "00b0495abfccee33033124c4fceeb9ee98eb449031d0862b8ae5655148aeaf08"
+  },
+  {
+   "id": "hyphenation-patterns:tensojka/cs/NOTICE",
+   "title": "hyphenation-patterns tensojka/cs/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/hyphenation-patterns/+/06f67736e3d278a05d704e993b20c1467d1433eb/tensojka/cs/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "4deacc158f19b00511a3689f2b8a3b4a3ba78566063ac5f189df08bd446c6868",
+   "text_sha256": "4deacc158f19b00511a3689f2b8a3b4a3ba78566063ac5f189df08bd446c6868"
+  },
+  {
+   "id": "font:roboto",
+   "title": "Roboto OFL.txt",
+   "url": "https://raw.githubusercontent.com/google/fonts/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/roboto/OFL.txt",
+   "sha256": "061402327a96aadb0bfb694a960ed289ecd38d383e396243831ab81feb109c41",
+   "text_sha256": "ee94f8704aa81e9a3bf4271e8320e99d975a3ee08ea45a088b494b918476ec12"
+  },
+  {
+   "id": "font:robotomono",
+   "title": "Roboto Mono OFL.txt",
+   "url": "https://raw.githubusercontent.com/google/fonts/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/robotomono/OFL.txt",
+   "sha256": "50ab8dd54680d3473f649c9db86fece88434d097c7834475c1c72d2f8c429215",
+   "text_sha256": "b6cab49aed2ccfb5f63d27fd252eb0226a4bc882528ba5fdcccd593883b9bf55"
+  },
+  {
+   "id": "font:notoserif",
+   "title": "Noto Serif OFL.txt",
+   "url": "https://raw.githubusercontent.com/google/fonts/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/notoserif/OFL.txt",
+   "sha256": "cee9892f9f0cc8fe882c9e9537ee6a89621d86ee7ceaf70b02e2b2b1c25c061a",
+   "text_sha256": "e2e177a32561584d4fc13aaa3cd8e53758a12910f013fe9ca125419111722029"
+  },
+  {
+   "id": "font:notosanshebrew",
+   "title": "Noto Sans Hebrew OFL.txt",
+   "url": "https://raw.githubusercontent.com/google/fonts/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/notosanshebrew/OFL.txt",
+   "sha256": "9b9fe028b5ba74d231659a1bbaf0ed09b11e759d1ca6a070999e16d151616b47",
+   "text_sha256": "5b93a1ad3c9891b755443440b067f4b1a5e4d51fedde1055aa310ee33f09394a"
+  },
+  {
+   "id": "font:notosansarabic",
+   "title": "Noto Sans Arabic OFL.txt",
+   "url": "https://raw.githubusercontent.com/google/fonts/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/notosansarabic/OFL.txt",
+   "sha256": "07fc70bfeb985cc1a87a8587d0a0c80bab11c86c9dc3fd95b6f0cb332f983e96",
+   "text_sha256": "df5143cdf3380169f2d03bf6d2cd243e85621fd097e608c3607cf7f9c9884ae6"
+  },
+  {
+   "id": "font:notosanssymbols",
+   "title": "Noto Sans Symbols OFL.txt",
+   "url": "https://raw.githubusercontent.com/google/fonts/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/notosanssymbols/OFL.txt",
+   "sha256": "b118dd41337806a5d4797052c77caf3bd096aed783e5eb21b4d11154351e1ac0",
+   "text_sha256": "e87c2ed7ff174c637d55fa381939ebb96f43f0415ad94605a37589228f4cbf4f"
+  },
+  {
+   "id": "font:notosanssymbols2",
+   "title": "Noto Sans Symbols 2 OFL.txt",
+   "url": "https://raw.githubusercontent.com/google/fonts/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/notosanssymbols2/OFL.txt",
+   "sha256": "b118dd41337806a5d4797052c77caf3bd096aed783e5eb21b4d11154351e1ac0",
+   "text_sha256": "e87c2ed7ff174c637d55fa381939ebb96f43f0415ad94605a37589228f4cbf4f"
+  },
+  {
+   "id": "font:notosansmath",
+   "title": "Noto Sans Math OFL.txt",
+   "url": "https://raw.githubusercontent.com/google/fonts/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/notosansmath/OFL.txt",
+   "sha256": "403a95275b469061b7d4371c328e0ada3bc7d63328abe2e88aad5cd243b2fe21",
+   "text_sha256": "5b18c06210e575a638ec293b5c824a4e1084a7ec5a3d67098b15dae51d2df24b"
+  },
+  {
+   "id": "font:notosanssc",
+   "title": "Noto Sans SC (subset: halfwidth and fullwidth forms) OFL.txt",
+   "url": "https://raw.githubusercontent.com/google/fonts/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/notosanssc/OFL.txt",
+   "sha256": "1c05c68c34f9708415aada51f17e1b0092d2cea709bf4a94cd38114f9e73d7d9",
+   "text_sha256": "babcfe66c8a098b2fa279bc724a3a342f8124f77ce18941fbcc1bbb39823cded"
+  },
+  {
+   "id": "font:notocoloremoji",
+   "title": "Noto Color Emoji fonts/LICENSE",
+   "url": "https://raw.githubusercontent.com/googlefonts/noto-emoji/v2.051/fonts/LICENSE",
+   "sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2",
+   "text_sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2"
+  },
+  {
+   "id": "frameworks-base:NOTICE",
+   "title": "frameworks-base NOTICE",
+   "url": "https://android.googlesource.com/platform/frameworks/base/+/99b01a65cc4c104933788b3143285ab6bae65827/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "cf4dd7cea5b6bcd2622ddd3529b3c74d16ba2b4db444575bc6f5c33f8a960530",
+   "text_sha256": "cf4dd7cea5b6bcd2622ddd3529b3c74d16ba2b4db444575bc6f5c33f8a960530"
+  },
+  {
+   "id": "frameworks-native:NOTICE",
+   "title": "frameworks-native NOTICE",
+   "url": "https://android.googlesource.com/platform/frameworks/native/+/2827a4a16b0340ecd07c2d5a6c89991799b362bb/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "5f28c11f8b1b3f97b9d42c74b85371ebf4127f241b799279bcecd69f7ee542dc",
+   "text_sha256": "5f28c11f8b1b3f97b9d42c74b85371ebf4127f241b799279bcecd69f7ee542dc"
+  },
+  {
+   "id": "frameworks-av:NOTICE",
+   "title": "frameworks-av NOTICE",
+   "url": "https://android.googlesource.com/platform/frameworks/av/+/4b2111885ff934799e70eddae2527a9848c3be29/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "5f28c11f8b1b3f97b9d42c74b85371ebf4127f241b799279bcecd69f7ee542dc",
+   "text_sha256": "5f28c11f8b1b3f97b9d42c74b85371ebf4127f241b799279bcecd69f7ee542dc"
+  },
+  {
+   "id": "libnativehelper:NOTICE",
+   "title": "libnativehelper NOTICE",
+   "url": "https://android.googlesource.com/platform/libnativehelper/+/5c36ece5ac42b20f0e384d9e57400f2f22aad9fb/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "38751245389e1e23f73e6f5384b5cbe7fa972cc4410c5adc9c04b082a0b9561a",
+   "text_sha256": "36805f14590602a3ce36f0973194471d66b5d95e967d73c360d2031acf384e36"
+  },
+  {
+   "id": "system-libbase:NOTICE",
+   "title": "system-libbase NOTICE",
+   "url": "https://android.googlesource.com/platform/system/libbase/+/0ac7ea4a65d981166d6e5617e1e4ef0572f774e5/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "e0afbb47be661ce2076d21a1d4dc02caa58b7c215ab7ff9d151b6724be341f77",
+   "text_sha256": "972e7b31735535db308b98de6d58a0c18eb7597bd84b2f42a79462c614afcdfd"
+  },
+  {
+   "id": "system-media:NOTICE",
+   "title": "system-media NOTICE",
+   "url": "https://android.googlesource.com/platform/system/media/+/f01e84b958fb6a887dc0e74e4b5ebd159f03860a/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+   "text_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  },
+  {
+   "id": "hardware-libhardware:NOTICE",
+   "title": "hardware-libhardware NOTICE",
+   "url": "https://android.googlesource.com/platform/hardware/libhardware/+/cd2b68d71a1dd9a45668ddd9a507000ccd7ff114/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "38751245389e1e23f73e6f5384b5cbe7fa972cc4410c5adc9c04b082a0b9561a",
+   "text_sha256": "36805f14590602a3ce36f0973194471d66b5d95e967d73c360d2031acf384e36"
+  },
+  {
+   "id": "system-unwinding:libunwindstack/LICENSE_BSD",
+   "title": "system-unwinding libunwindstack/LICENSE_BSD",
+   "url": "https://android.googlesource.com/platform/system/unwinding/+/525f941b6ccdba2f9df02de8ab7a83aea883d952/libunwindstack/LICENSE_BSD?format=TEXT",
+   "encoding": "base64",
+   "sha256": "31a88a81ed744b061a59e29e64f6fdc4697b66ff09fbcb374c74a6697758ad12",
+   "text_sha256": "31a88a81ed744b061a59e29e64f6fdc4697b66ff09fbcb374c74a6697758ad12"
+  },
+  {
+   "id": "frameworks-wilhelm:include/SLES/NOTICE",
+   "title": "frameworks-wilhelm include/SLES/NOTICE",
+   "url": "https://android.googlesource.com/platform/frameworks/wilhelm/+/529601b3e1df4cbbf6065bc66a4c30246ffdbe1b/include/SLES/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "00f3dbedd2f08fc982809b248b4c0f725d3bb6c6d1a2201c0638fe9422287d52",
+   "text_sha256": "00f3dbedd2f08fc982809b248b4c0f725d3bb6c6d1a2201c0638fe9422287d52"
+  },
+  {
+   "id": "frameworks-wilhelm:include/OMXAL/NOTICE",
+   "title": "frameworks-wilhelm include/OMXAL/NOTICE",
+   "url": "https://android.googlesource.com/platform/frameworks/wilhelm/+/529601b3e1df4cbbf6065bc66a4c30246ffdbe1b/include/OMXAL/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "cb4d10ea4b0e6f3924b245a1cc6364e6f8875234d3c7d8baf3e0e270015e03c6",
+   "text_sha256": "cb4d10ea4b0e6f3924b245a1cc6364e6f8875234d3c7d8baf3e0e270015e03c6"
+  },
+  {
+   "id": "frameworks-native:opengl/include/EGL/NOTICE",
+   "title": "frameworks-native opengl/include/EGL/NOTICE",
+   "url": "https://android.googlesource.com/platform/frameworks/native/+/2827a4a16b0340ecd07c2d5a6c89991799b362bb/opengl/include/EGL/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "f52ee5aa4367b5038d54d83387cc210d5203c3416a4c2e6cea3dc95e3271ab58",
+   "text_sha256": "f52ee5aa4367b5038d54d83387cc210d5203c3416a4c2e6cea3dc95e3271ab58"
+  },
+  {
+   "id": "frameworks-native:opengl/include/GLES/NOTICE",
+   "title": "frameworks-native opengl/include/GLES/NOTICE",
+   "url": "https://android.googlesource.com/platform/frameworks/native/+/2827a4a16b0340ecd07c2d5a6c89991799b362bb/opengl/include/GLES/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "974c1c6c864fdf1299e036eedbbc61cd13702885f2c0b292b53be2d698c08cc8",
+   "text_sha256": "211fea4d6dbb8037cddf07c66292e3f664caae093f074bcc014dd9adb66e5f08"
+  },
+  {
+   "id": "frameworks-native:opengl/include/GLES2/NOTICE",
+   "title": "frameworks-native opengl/include/GLES2/NOTICE",
+   "url": "https://android.googlesource.com/platform/frameworks/native/+/2827a4a16b0340ecd07c2d5a6c89991799b362bb/opengl/include/GLES2/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "974c1c6c864fdf1299e036eedbbc61cd13702885f2c0b292b53be2d698c08cc8",
+   "text_sha256": "211fea4d6dbb8037cddf07c66292e3f664caae093f074bcc014dd9adb66e5f08"
+  },
+  {
+   "id": "frameworks-native:opengl/include/GLES3/NOTICE",
+   "title": "frameworks-native opengl/include/GLES3/NOTICE",
+   "url": "https://android.googlesource.com/platform/frameworks/native/+/2827a4a16b0340ecd07c2d5a6c89991799b362bb/opengl/include/GLES3/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "ba2910d3d806f4c3892200d23e4bb464101d20aafcf5233961ab65790b7f35e8",
+   "text_sha256": "f3df5d0b396213dd0c5b47f7a86782eaaf264e871f79348544e4e255c8595c8e"
+  },
+  {
+   "id": "frameworks-native:opengl/include/KHR/NOTICE",
+   "title": "frameworks-native opengl/include/KHR/NOTICE",
+   "url": "https://android.googlesource.com/platform/frameworks/native/+/2827a4a16b0340ecd07c2d5a6c89991799b362bb/opengl/include/KHR/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "22f42a0d1abb06c45448d14045ca81ee53ccb59b2cd4b1c988ddcc9f705d1cbf",
+   "text_sha256": "22f42a0d1abb06c45448d14045ca81ee53ccb59b2cd4b1c988ddcc9f705d1cbf"
+  },
+  {
+   "id": "bionic:libc/NOTICE",
+   "title": "bionic libc/NOTICE",
+   "url": "https://android.googlesource.com/platform/bionic/+/09a271af557444c9a6b3f3146d6d474156fd6cdb/libc/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "65c537c10da21bc3afb824461af8036569c24d5a4cea7971b8f4d70eadbe9f4b",
+   "text_sha256": "5fe4cea52ff331c766dc88d132153ebaba1efa51db52303d2895643c614b4a76"
+  },
+  {
+   "id": "bionic:libm/NOTICE",
+   "title": "bionic libm/NOTICE",
+   "url": "https://android.googlesource.com/platform/bionic/+/09a271af557444c9a6b3f3146d6d474156fd6cdb/libm/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "72fca9e4e6ff3b243c04829e325c309575fe26a1a31a03677dd72d9b6fac6845",
+   "text_sha256": "c746dbbdc803cc28d5d464e6f02178a247ebf76b5fdbefbedaf9f78e0bcfefa9"
+  },
+  {
+   "id": "bionic:libdl/NOTICE",
+   "title": "bionic libdl/NOTICE",
+   "url": "https://android.googlesource.com/platform/bionic/+/09a271af557444c9a6b3f3146d6d474156fd6cdb/libdl/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "26f23c8b7f4a285444b8ba6b4f5ffdc72e9df5663fb69a3d30032fcc17987f6b",
+   "text_sha256": "e3cb075cb3c63304153685a3e85e6e7318d068beda394095ee9a0812001c4ffb"
+  },
+  {
+   "id": "arm-optimized-routines:LICENSE",
+   "title": "arm-optimized-routines LICENSE",
+   "url": "https://android.googlesource.com/platform/external/arm-optimized-routines/+/43049f685bc5dae7182a8800e673cab6471f3ac1/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "650afbf29f214451e02241adc42534e82c9d6ae2b38e2444b92b5a1ffcaf9346",
+   "text_sha256": "650afbf29f214451e02241adc42534e82c9d6ae2b38e2444b92b5a1ffcaf9346"
+  },
+  {
+   "id": "scudo:LICENSE.TXT",
+   "title": "scudo LICENSE.TXT",
+   "url": "https://android.googlesource.com/platform/external/scudo/+/e3a9ec51431e8a7afdba4004c3e4fde3d0ca8544/LICENSE.TXT?format=TEXT",
+   "encoding": "base64",
+   "sha256": "1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d",
+   "text_sha256": "1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d"
+  },
+  {
+   "id": "gwp_asan:LICENSE.TXT",
+   "title": "gwp_asan LICENSE.TXT",
+   "url": "https://android.googlesource.com/platform/external/gwp_asan/+/72d9d3ad94f4a850dbfe7b950b8b6116b1c1fd6b/LICENSE.TXT?format=TEXT",
+   "encoding": "base64",
+   "sha256": "1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d",
+   "text_sha256": "1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d"
+  },
+  {
+   "id": "llvm-libc:LICENSE",
+   "title": "llvm-libc LICENSE",
+   "url": "https://android.googlesource.com/platform/external/llvm-libc/+/549bb629f8325dc9f5221bb16a3de908a753c304/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "ebcd9bbf783a73d05c53ba4d586b8d5813dcdf3bbec50265860ccc885e606f47",
+   "text_sha256": "ebcd9bbf783a73d05c53ba4d586b8d5813dcdf3bbec50265860ccc885e606f47"
+  },
+  {
+   "id": "toolchain-llvm-project:compiler-rt/LICENSE.TXT",
+   "title": "toolchain-llvm-project compiler-rt/LICENSE.TXT",
+   "url": "https://android.googlesource.com/toolchain/llvm-project/+/9f872551d3c681d06fd303b36f16ed5c274735eb/compiler-rt/LICENSE.TXT?format=TEXT",
+   "encoding": "base64",
+   "sha256": "1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d",
+   "text_sha256": "1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d"
+  },
+  {
+   "id": "toolchain-llvm-project:libunwind/LICENSE.TXT",
+   "title": "toolchain-llvm-project libunwind/LICENSE.TXT",
+   "url": "https://android.googlesource.com/toolchain/llvm-project/+/9f872551d3c681d06fd303b36f16ed5c274735eb/libunwind/LICENSE.TXT?format=TEXT",
+   "encoding": "base64",
+   "sha256": "b5efebcaca80879234098e52d1725e6d9eb8fb96a19fce625d39184b705f7b6d",
+   "text_sha256": "b5efebcaca80879234098e52d1725e6d9eb8fb96a19fce625d39184b705f7b6d"
+  },
+  {
+   "id": "rust-android-crates-io:crates/icu_casemap/LICENSE",
+   "title": "rust-android-crates-io crates/icu_casemap/LICENSE",
+   "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/icu_casemap/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2",
+   "text_sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+  },
+  {
+   "id": "rust-android-crates-io:crates/icu_casemap_data/LICENSE",
+   "title": "rust-android-crates-io crates/icu_casemap_data/LICENSE",
+   "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/icu_casemap_data/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2",
+   "text_sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+  },
+  {
+   "id": "rust-android-crates-io:crates/icu_collections/LICENSE",
+   "title": "rust-android-crates-io crates/icu_collections/LICENSE",
+   "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/icu_collections/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2",
+   "text_sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+  },
+  {
+   "id": "rust-android-crates-io:crates/icu_locale_core/LICENSE",
+   "title": "rust-android-crates-io crates/icu_locale_core/LICENSE",
+   "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/icu_locale_core/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2",
+   "text_sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+  },
+  {
+   "id": "rust-android-crates-io:crates/icu_properties/LICENSE",
+   "title": "rust-android-crates-io crates/icu_properties/LICENSE",
+   "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/icu_properties/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2",
+   "text_sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+  },
+  {
+   "id": "rust-android-crates-io:crates/icu_properties_data/LICENSE",
+   "title": "rust-android-crates-io crates/icu_properties_data/LICENSE",
+   "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/icu_properties_data/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2",
+   "text_sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+  },
+  {
+   "id": "rust-android-crates-io:crates/icu_provider/LICENSE",
+   "title": "rust-android-crates-io crates/icu_provider/LICENSE",
+   "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/icu_provider/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2",
+   "text_sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+  },
+  {
+   "id": "rust-android-crates-io:crates/icu_provider_baked/LICENSE",
+   "title": "rust-android-crates-io crates/icu_provider_baked/LICENSE",
+   "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/icu_provider_baked/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2",
+   "text_sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+  },
+  {
+   "id": "rust-android-crates-io:crates/litemap/LICENSE",
+   "title": "rust-android-crates-io crates/litemap/LICENSE",
+   "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/litemap/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2",
+   "text_sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+  },
+  {
+   "id": "rust-android-crates-io:crates/potential_utf/LICENSE",
+   "title": "rust-android-crates-io crates/potential_utf/LICENSE",
+   "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/potential_utf/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2",
+   "text_sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+  },
+  {
+   "id": "rust-android-crates-io:crates/tinystr/LICENSE",
+   "title": "rust-android-crates-io crates/tinystr/LICENSE",
+   "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/tinystr/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2",
+   "text_sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+  },
+  {
+   "id": "rust-android-crates-io:crates/writeable/LICENSE",
+   "title": "rust-android-crates-io crates/writeable/LICENSE",
+   "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/writeable/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2",
+   "text_sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+  },
+  {
+   "id": "rust-android-crates-io:crates/yoke/LICENSE",
+   "title": "rust-android-crates-io crates/yoke/LICENSE",
+   "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/yoke/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2",
+   "text_sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+  },
+  {
+   "id": "rust-android-crates-io:crates/zerofrom/LICENSE",
+   "title": "rust-android-crates-io crates/zerofrom/LICENSE",
+   "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/zerofrom/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2",
+   "text_sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+  },
+  {
+   "id": "rust-android-crates-io:crates/zerotrie/LICENSE",
+   "title": "rust-android-crates-io crates/zerotrie/LICENSE",
+   "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/zerotrie/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2",
+   "text_sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+  },
+  {
+   "id": "rust-android-crates-io:crates/zerovec/LICENSE",
+   "title": "rust-android-crates-io crates/zerovec/LICENSE",
+   "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/zerovec/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2",
+   "text_sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+  },
+  {
+   "id": "rust-android-crates-io:crates/unicode-bidi/COPYRIGHT",
+   "title": "rust-android-crates-io crates/unicode-bidi/COPYRIGHT",
+   "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/unicode-bidi/COPYRIGHT?format=TEXT",
+   "encoding": "base64",
+   "sha256": "edb20b474f6cbd4f4db066b54a9e0f687d0009d309412a63431189b59b8e2a07",
+   "text_sha256": "edb20b474f6cbd4f4db066b54a9e0f687d0009d309412a63431189b59b8e2a07"
+  },
+  {
+   "id": "rust-android-crates-io:crates/unicode-bidi/LICENSE-APACHE",
+   "title": "rust-android-crates-io crates/unicode-bidi/LICENSE-APACHE",
+   "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/unicode-bidi/LICENSE-APACHE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+   "text_sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+  },
+  {
+   "id": "rust-android-crates-io:crates/stable_deref_trait/LICENSE-APACHE",
+   "title": "rust-android-crates-io crates/stable_deref_trait/LICENSE-APACHE",
+   "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/stable_deref_trait/LICENSE-APACHE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+   "text_sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+  },
+  {
+   "id": "rust-android-crates-io:crates/serde/LICENSE-APACHE",
+   "title": "rust-android-crates-io crates/serde/LICENSE-APACHE",
+   "url": "https://android.googlesource.com/platform/external/rust/android-crates-io/+/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates/serde/LICENSE-APACHE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+   "text_sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+  },
+  {
+   "id": "rust:COPYRIGHT",
+   "title": "Rust 1.83.0 COPYRIGHT",
+   "url": "https://raw.githubusercontent.com/rust-lang/rust/1.83.0/COPYRIGHT",
+   "sha256": "bd0581fef622b3d8b25836cf70feb7e1a7a6171ea9e440b46dfda74c46a0ed0d",
+   "text_sha256": "bd0581fef622b3d8b25836cf70feb7e1a7a6171ea9e440b46dfda74c46a0ed0d"
+  },
+  {
+   "id": "rust:LICENSE-MIT",
+   "title": "Rust 1.83.0 LICENSE-MIT",
+   "url": "https://raw.githubusercontent.com/rust-lang/rust/1.83.0/LICENSE-MIT",
+   "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+   "text_sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+  },
+  {
+   "id": "rust:LICENSE-APACHE",
+   "title": "Rust 1.83.0 LICENSE-APACHE",
+   "url": "https://raw.githubusercontent.com/rust-lang/rust/1.83.0/LICENSE-APACHE",
+   "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+   "text_sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+  },
+  {
+   "id": "crate:addr2line:LICENSE-MIT",
+   "title": "addr2line 0.22.0 LICENSE-MIT",
+   "url": "https://static.crates.io/crates/addr2line/addr2line-0.22.0.crate",
+   "member": "addr2line-0.22.0/LICENSE-MIT",
+   "archive_sha256": "6e4503c46a5c0c7844e948c9a4d6acd9f50cccb4de1c48eb9e291ea17470c678",
+   "sha256": "e99d88d232bf57d70f0fb87f6b496d44b6653f99f8a63d250a54c61ea4bcde40",
+   "text_sha256": "e99d88d232bf57d70f0fb87f6b496d44b6653f99f8a63d250a54c61ea4bcde40"
+  },
+  {
+   "id": "crate:adler:LICENSE-MIT",
+   "title": "adler 1.0.2 LICENSE-MIT",
+   "url": "https://static.crates.io/crates/adler/adler-1.0.2.crate",
+   "member": "adler-1.0.2/LICENSE-MIT",
+   "archive_sha256": "f26201604c87b1e01bd3d98f8d5d9a8fcbb815e8cedb41ffccbeb4bf593a35fe",
+   "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+   "text_sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+  },
+  {
+   "id": "crate:cfg-if:LICENSE-MIT",
+   "title": "cfg-if 1.0.0 LICENSE-MIT",
+   "url": "https://static.crates.io/crates/cfg-if/cfg-if-1.0.0.crate",
+   "member": "cfg-if-1.0.0/LICENSE-MIT",
+   "archive_sha256": "baf1de4339761588bc0619e3cbc0120ee582ebb74b53b4efbf79117bd2da40fd",
+   "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397",
+   "text_sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+  },
+  {
+   "id": "crate:compiler_builtins:LICENSE.txt",
+   "title": "compiler_builtins 0.1.133 LICENSE.txt",
+   "url": "https://static.crates.io/crates/compiler_builtins/compiler_builtins-0.1.133.crate",
+   "member": "compiler_builtins-0.1.133/LICENSE.txt",
+   "archive_sha256": "ab10bf45b2ed1b4f4c25401527a61684142c042b3c86ace7da7ea6881e26741b",
+   "sha256": "0e13fed90654e0bc677d624a2d770833a09541fe0c0bdb3d051b3d081207393a",
+   "text_sha256": "02bfe28e98b7de83e922682b75776305c8e5c2ec9f40c09f2414281e7c27aed9"
+  },
+  {
+   "id": "crate:gimli:LICENSE-MIT",
+   "title": "gimli 0.29.0 LICENSE-MIT",
+   "url": "https://static.crates.io/crates/gimli/gimli-0.29.0.crate",
+   "member": "gimli-0.29.0/LICENSE-MIT",
+   "archive_sha256": "40ecd4077b5ae9fd2e9e169b102c6c330d0605168eb0e8bf79952b256dbefffd",
+   "sha256": "7b63ecd5f1902af1b63729947373683c32745c16a10e8e6292e2e2dcd7e90ae0",
+   "text_sha256": "7b63ecd5f1902af1b63729947373683c32745c16a10e8e6292e2e2dcd7e90ae0"
+  },
+  {
+   "id": "crate:hashbrown:LICENSE-MIT",
+   "title": "hashbrown 0.15.0 LICENSE-MIT",
+   "url": "https://static.crates.io/crates/hashbrown/hashbrown-0.15.0.crate",
+   "member": "hashbrown-0.15.0/LICENSE-MIT",
+   "archive_sha256": "1e087f84d4f86bf4b218b927129862374b72199ae7d8657835f1e89000eea4fb",
+   "sha256": "ff8f68cb076caf8cefe7a6430d4ac086ce6af2ca8ce2c4e5a2004d4552ef52a2",
+   "text_sha256": "ff8f68cb076caf8cefe7a6430d4ac086ce6af2ca8ce2c4e5a2004d4552ef52a2"
+  },
+  {
+   "id": "crate:libc:LICENSE-MIT",
+   "title": "libc 0.2.161 LICENSE-MIT",
+   "url": "https://static.crates.io/crates/libc/libc-0.2.161.crate",
+   "member": "libc-0.2.161/LICENSE-MIT",
+   "archive_sha256": "8e9489c2807c139ffd9c1794f4af0ebe86a828db53ecdc7fea2111d0fed085d1",
+   "sha256": "a8d47ff51ca256f56a8932dba07660672dbfe3004257ca8de708aac1415937a1",
+   "text_sha256": "a8d47ff51ca256f56a8932dba07660672dbfe3004257ca8de708aac1415937a1"
+  },
+  {
+   "id": "crate:memchr:LICENSE-MIT",
+   "title": "memchr 2.5.0 LICENSE-MIT",
+   "url": "https://static.crates.io/crates/memchr/memchr-2.5.0.crate",
+   "member": "memchr-2.5.0/LICENSE-MIT",
+   "archive_sha256": "2dffe52ecf27772e601905b7522cb4ef790d2cc203488bbd0e2fe85fcb74566d",
+   "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f",
+   "text_sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+  },
+  {
+   "id": "crate:miniz_oxide:LICENSE-MIT.md",
+   "title": "miniz_oxide 0.7.4 LICENSE-MIT.md",
+   "url": "https://static.crates.io/crates/miniz_oxide/miniz_oxide-0.7.4.crate",
+   "member": "miniz_oxide-0.7.4/LICENSE-MIT.md",
+   "archive_sha256": "b8a240ddb74feaf34a79a7add65a741f3167852fba007066dcac1ca548d89c08",
+   "sha256": "e190940e8ad3cdd4fca962a6508ed6865d589d314b1cb055f86000e124b88d8d",
+   "text_sha256": "e190940e8ad3cdd4fca962a6508ed6865d589d314b1cb055f86000e124b88d8d"
+  },
+  {
+   "id": "crate:object:LICENSE-MIT",
+   "title": "object 0.36.4 LICENSE-MIT",
+   "url": "https://static.crates.io/crates/object/object-0.36.4.crate",
+   "member": "object-0.36.4/LICENSE-MIT",
+   "archive_sha256": "084f1a5821ac4c651660a94a7153d27ac9d8a53736203f58b31945ded098070a",
+   "sha256": "0b74dfa0bcee5c420c6b7f67b4b2658f9ab8388c97b8e733975f2cecbdd668a6",
+   "text_sha256": "0b74dfa0bcee5c420c6b7f67b4b2658f9ab8388c97b8e733975f2cecbdd668a6"
+  },
+  {
+   "id": "crate:rustc-demangle:LICENSE-MIT",
+   "title": "rustc-demangle 0.1.24 LICENSE-MIT",
+   "url": "https://static.crates.io/crates/rustc-demangle/rustc-demangle-0.1.24.crate",
+   "member": "rustc-demangle-0.1.24/LICENSE-MIT",
+   "archive_sha256": "719b953e2095829ee67db738b3bfa9fa368c94900df327b3f07fe6e794d2fe1f",
+   "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397",
+   "text_sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+  },
+  {
+   "id": "icu:LICENSE",
+   "title": "icu LICENSE",
+   "url": "https://android.googlesource.com/platform/external/icu/+/f17caeafcf20bd38074a9963c31df3629b70b5f5/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "ea75d2e79a97f8dfc1e1ca04beedc432a47af4993e0cd659cef062050a57d3f9",
+   "text_sha256": "ea75d2e79a97f8dfc1e1ca04beedc432a47af4993e0cd659cef062050a57d3f9"
+  },
+  {
+   "id": "boringssl:src/LICENSE",
+   "title": "boringssl src/LICENSE",
+   "url": "https://android.googlesource.com/platform/external/boringssl/+/ecc1358826150d6a1851c517c325b0e6c0e1b8be/src/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "756a61a8300d105ae68e7f2993e27d41a765c946f3400422e2403b01e7ded527",
+   "text_sha256": "bed7465f4e9faa86586ac2226d0154c306584c2438f5bb78c597ffabb7fff308"
+  },
+  {
+   "id": "boringssl:src/third_party/fiat/LICENSE",
+   "title": "boringssl src/third_party/fiat/LICENSE",
+   "url": "https://android.googlesource.com/platform/external/boringssl/+/ecc1358826150d6a1851c517c325b0e6c0e1b8be/src/third_party/fiat/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "43e358d7b6eb109d0f51f7b3a090fd82607965767c25fadee39e922475de2061",
+   "text_sha256": "43e358d7b6eb109d0f51f7b3a090fd82607965767c25fadee39e922475de2061"
+  },
+  {
+   "id": "conscrypt:LICENSE",
+   "title": "conscrypt LICENSE",
+   "url": "https://android.googlesource.com/platform/external/conscrypt/+/156a72a6cf2c27ff27ca526942258af8ae6b13fd/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+   "text_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  },
+  {
+   "id": "conscrypt:NOTICE",
+   "title": "conscrypt NOTICE",
+   "url": "https://android.googlesource.com/platform/external/conscrypt/+/156a72a6cf2c27ff27ca526942258af8ae6b13fd/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "378a858f72823759ec0cff19b32e70b7d355dbf8f5810df484dc5e3d60ea8dbd",
+   "text_sha256": "378a858f72823759ec0cff19b32e70b7d355dbf8f5810df484dc5e3d60ea8dbd"
+  },
+  {
+   "id": "conscrypt:licenses/LICENSE.netty.txt",
+   "title": "conscrypt licenses/LICENSE.netty.txt",
+   "url": "https://android.googlesource.com/platform/external/conscrypt/+/156a72a6cf2c27ff27ca526942258af8ae6b13fd/licenses/LICENSE.netty.txt?format=TEXT",
+   "encoding": "base64",
+   "sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+   "text_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  },
+  {
+   "id": "conscrypt:licenses/LICENSE.harmony.txt",
+   "title": "conscrypt licenses/LICENSE.harmony.txt",
+   "url": "https://android.googlesource.com/platform/external/conscrypt/+/156a72a6cf2c27ff27ca526942258af8ae6b13fd/licenses/LICENSE.harmony.txt?format=TEXT",
+   "encoding": "base64",
+   "sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+   "text_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  },
+  {
+   "id": "bouncycastle:NOTICE",
+   "title": "bouncycastle NOTICE",
+   "url": "https://android.googlesource.com/platform/external/bouncycastle/+/3fab804d94d6a2a3606074cce4840b09c2cac786/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "b09759f09a99a154f15e155b76ea7538e527ea8dc330591c594af1e29034e529",
+   "text_sha256": "b09759f09a99a154f15e155b76ea7538e527ea8dc330591c594af1e29034e529"
+  },
+  {
+   "id": "okhttp:LICENSE",
+   "title": "okhttp LICENSE",
+   "url": "https://android.googlesource.com/platform/external/okhttp/+/d26562d0a3213285901ca701ef1b63267305d720/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+   "text_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  },
+  {
+   "id": "apache-xml:NOTICE",
+   "title": "apache-xml NOTICE",
+   "url": "https://android.googlesource.com/platform/external/apache-xml/+/14d7f4ed7036ec4ef08973dd4964b44ef19c2d0c/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "15d5249f89cdb96207e5bcafab2533640d122a508c8751003cc12e13a9e984d5",
+   "text_sha256": "7f8677c4a4ce3a4274cf19a8230ffde708bd0df6866dbee7cd6c422ce5f2b095"
+  },
+  {
+   "id": "cpu_features:LICENSE",
+   "title": "cpu_features LICENSE",
+   "url": "https://android.googlesource.com/platform/external/cpu_features/+/3aed778c722edb68321d66a5e1cd7b35ae2c891c/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "af272c1b4dd08dd61d43e001d3134119d03ca7a2b057a64f7355fdf27fbea3dd",
+   "text_sha256": "2c613578d100ebbdc838e288871f629350e4405e535ee9359fc68de3aa515549"
+  },
+  {
+   "id": "dlmalloc:NOTICE",
+   "title": "dlmalloc NOTICE",
+   "url": "https://android.googlesource.com/platform/external/dlmalloc/+/2b0d5c4ab4e2c677384c02f3eb04cce63b6f10f0/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "5791fb3131f2e81e8065cd8080b62c155eb292b3fc1de26eb85150ab1aafb890",
+   "text_sha256": "5791fb3131f2e81e8065cd8080b62c155eb292b3fc1de26eb85150ab1aafb890"
+  },
+  {
+   "id": "expat:COPYING",
+   "title": "expat COPYING",
+   "url": "https://android.googlesource.com/platform/external/expat/+/7b60c4bbc175e795903c47ea9434289eb1d5e605/COPYING?format=TEXT",
+   "encoding": "base64",
+   "sha256": "122f2c27000472a201d337b9b31f7eb2b52d091b02857061a8880371612d9534",
+   "text_sha256": "122f2c27000472a201d337b9b31f7eb2b52d091b02857061a8880371612d9534"
+  },
+  {
+   "id": "fdlibm:NOTICE",
+   "title": "fdlibm NOTICE",
+   "url": "https://android.googlesource.com/platform/external/fdlibm/+/2e70335919bce0de03d619c57d4b7a98f848fd52/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "b010adcefa10bbced885f54291172d9ff42c566670826685e11f65cf0a0cfa8b",
+   "text_sha256": "b010adcefa10bbced885f54291172d9ff42c566670826685e11f65cf0a0cfa8b"
+  },
+  {
+   "id": "fmtlib:LICENSE",
+   "title": "fmtlib LICENSE",
+   "url": "https://android.googlesource.com/platform/external/fmtlib/+/b94c6ae0bc963c4f38bce355fe74bec30eaf0be2/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "07580f2a3b35709ce703d523f447b242f6dfec7582a8c0df102c7fa2849375f8",
+   "text_sha256": "07580f2a3b35709ce703d523f447b242f6dfec7582a8c0df102c7fa2849375f8"
+  },
+  {
+   "id": "fmtlib:NOTICE",
+   "title": "fmtlib NOTICE",
+   "url": "https://android.googlesource.com/platform/external/fmtlib/+/b94c6ae0bc963c4f38bce355fe74bec30eaf0be2/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "560d39617dfb4b4e4088597291a070ed6c3a8d67668114ed475c673430c3e49a",
+   "text_sha256": "560d39617dfb4b4e4088597291a070ed6c3a8d67668114ed475c673430c3e49a"
+  },
+  {
+   "id": "lz4:lib/LICENSE",
+   "title": "lz4 lib/LICENSE",
+   "url": "https://android.googlesource.com/platform/external/lz4/+/f072532f6846b40417438d29daa8183a8e53b63c/lib/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "8b58c446121a109ccf32edc094bba3010a3d85e4ee3702950db55e4d3e87736c",
+   "text_sha256": "8b58c446121a109ccf32edc094bba3010a3d85e4ee3702950db55e4d3e87736c"
+  },
+  {
+   "id": "lzma:NOTICE",
+   "title": "lzma NOTICE",
+   "url": "https://android.googlesource.com/platform/external/lzma/+/c1bc713526e9740aec88f0f18e0bca0b0c54f1f9/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "6923fec8f4d853929f11511f9439ebd424fce3de9a7aadcf8816b05678fba66f",
+   "text_sha256": "6923fec8f4d853929f11511f9439ebd424fce3de9a7aadcf8816b05678fba66f"
+  },
+  {
+   "id": "tinyxml2:LICENSE.txt",
+   "title": "tinyxml2 LICENSE.txt",
+   "url": "https://android.googlesource.com/platform/external/tinyxml2/+/7485b22521f577cf944e5687361548d8993d8d2c/LICENSE.txt?format=TEXT",
+   "encoding": "base64",
+   "sha256": "9332252e9b9e46db8285d4a3f0bf25f139bf1dca6781b956d57f2302efca6432",
+   "text_sha256": "9332252e9b9e46db8285d4a3f0bf25f139bf1dca6781b956d57f2302efca6432"
+  },
+  {
+   "id": "zlib:LICENSE",
+   "title": "zlib LICENSE",
+   "url": "https://android.googlesource.com/platform/external/zlib/+/c1f2595cae6ef4703003a8c9ea53239a10d7a1dd/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "e1cfcc55c325b3f78cf55df9664abaa066e2271dffe8213347d9fccdfbac8f2c",
+   "text_sha256": "e1cfcc55c325b3f78cf55df9664abaa066e2271dffe8213347d9fccdfbac8f2c"
+  },
+  {
+   "id": "skia:LICENSE",
+   "title": "skia LICENSE",
+   "url": "https://android.googlesource.com/platform/external/skia/+/bcb0f77c44783b1800ba37641ba7ecab04f05e07/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "5f787c1dee3c56547f09ccc2906ab5f5293c4d8dd6c8654e573216c38e908dbd",
+   "text_sha256": "5f787c1dee3c56547f09ccc2906ab5f5293c4d8dd6c8654e573216c38e908dbd"
+  },
+  {
+   "id": "skia:NOTICE",
+   "title": "skia NOTICE",
+   "url": "https://android.googlesource.com/platform/external/skia/+/bcb0f77c44783b1800ba37641ba7ecab04f05e07/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "b9810289c5b3026adbff0fd4e033d9af4dd20a45c1e2ed381f28db61a6b6fd29",
+   "text_sha256": "42761709a548971a071b36f99a4186d45f9379e269d2534dfc0054f2fc2ea444"
+  },
+  {
+   "id": "skia:include/third_party/vulkan/LICENSE",
+   "title": "skia include/third_party/vulkan/LICENSE",
+   "url": "https://android.googlesource.com/platform/external/skia/+/bcb0f77c44783b1800ba37641ba7ecab04f05e07/include/third_party/vulkan/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "e59bb5c5c6ba426a9ac4ba9fe667ad14c5166b12aa25be8af1d122b14fbe2e36",
+   "text_sha256": "e59bb5c5c6ba426a9ac4ba9fe667ad14c5166b12aa25be8af1d122b14fbe2e36"
+  },
+  {
+   "id": "freetype:LICENSE.TXT",
+   "title": "freetype LICENSE.TXT",
+   "url": "https://android.googlesource.com/platform/external/freetype/+/d968d2541f7158e18ab22680bfa08a538019bf6a/LICENSE.TXT?format=TEXT",
+   "encoding": "base64",
+   "sha256": "2e3bbb7d7c5c396368dd0853a790ec29ce5b8647163dde42a0493fb0d6556b2b",
+   "text_sha256": "2e3bbb7d7c5c396368dd0853a790ec29ce5b8647163dde42a0493fb0d6556b2b"
+  },
+  {
+   "id": "freetype:docs/FTL.TXT",
+   "title": "freetype docs/FTL.TXT",
+   "url": "https://android.googlesource.com/platform/external/freetype/+/d968d2541f7158e18ab22680bfa08a538019bf6a/docs/FTL.TXT?format=TEXT",
+   "encoding": "base64",
+   "sha256": "08c135755dd589039470f1fdbb400daaabaaa50d0b366d19cebff4d22986baa1",
+   "text_sha256": "08c135755dd589039470f1fdbb400daaabaaa50d0b366d19cebff4d22986baa1"
+  },
+  {
+   "id": "freetype:src/bdf/README",
+   "title": "freetype src/bdf/README",
+   "url": "https://android.googlesource.com/platform/external/freetype/+/d968d2541f7158e18ab22680bfa08a538019bf6a/src/bdf/README?format=TEXT",
+   "encoding": "base64",
+   "sha256": "7984455e7e5a9faba3797c8bf095fbe10cc846316b7320aff8c58402e22b82fe",
+   "text_sha256": "7984455e7e5a9faba3797c8bf095fbe10cc846316b7320aff8c58402e22b82fe"
+  },
+  {
+   "id": "freetype:src/pcf/README",
+   "title": "freetype src/pcf/README",
+   "url": "https://android.googlesource.com/platform/external/freetype/+/d968d2541f7158e18ab22680bfa08a538019bf6a/src/pcf/README?format=TEXT",
+   "encoding": "base64",
+   "sha256": "18d9782898d9eac04476e2f744678137b2a889689ed3e923e052fc396a86f86b",
+   "text_sha256": "18d9782898d9eac04476e2f744678137b2a889689ed3e923e052fc396a86f86b"
+  },
+  {
+   "id": "freetype:src/gzip/LICENSE_ZLIB.TXT",
+   "title": "freetype src/gzip/LICENSE_ZLIB.TXT",
+   "url": "https://android.googlesource.com/platform/external/freetype/+/d968d2541f7158e18ab22680bfa08a538019bf6a/src/gzip/LICENSE_ZLIB.TXT?format=TEXT",
+   "encoding": "base64",
+   "sha256": "a00d8401021ecef829a983f03a5581068d6e7f9de8beb49ef6aba0cc4372e12b",
+   "text_sha256": "a00d8401021ecef829a983f03a5581068d6e7f9de8beb49ef6aba0cc4372e12b"
+  },
+  {
+   "id": "freetype:LICENSE_MIT_MODERN_VARIANT.TXT",
+   "title": "freetype LICENSE_MIT_MODERN_VARIANT.TXT",
+   "url": "https://android.googlesource.com/platform/external/freetype/+/d968d2541f7158e18ab22680bfa08a538019bf6a/LICENSE_MIT_MODERN_VARIANT.TXT?format=TEXT",
+   "encoding": "base64",
+   "sha256": "28e2415041eb8ac95e733c787a406e2c22402cb548b85b466d1874848719e4ec",
+   "text_sha256": "28e2415041eb8ac95e733c787a406e2c22402cb548b85b466d1874848719e4ec"
+  },
+  {
+   "id": "harfbuzz_ng:COPYING",
+   "title": "harfbuzz_ng COPYING",
+   "url": "https://android.googlesource.com/platform/external/harfbuzz_ng/+/e489c416b6f8d2a9a2e0e85b781d1e4a0c431401/COPYING?format=TEXT",
+   "encoding": "base64",
+   "sha256": "ba8f810f2455c2f08e2d56bb49b72f37fcf68f1f4fade38977cfd7372050ad64",
+   "text_sha256": "ba8f810f2455c2f08e2d56bb49b72f37fcf68f1f4fade38977cfd7372050ad64"
+  },
+  {
+   "id": "harfbuzz_ng:src/ms-use/COPYING",
+   "title": "harfbuzz_ng src/ms-use/COPYING",
+   "url": "https://android.googlesource.com/platform/external/harfbuzz_ng/+/e489c416b6f8d2a9a2e0e85b781d1e4a0c431401/src/ms-use/COPYING?format=TEXT",
+   "encoding": "base64",
+   "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+   "text_sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+  },
+  {
+   "id": "libjpeg-turbo:LICENSE.md",
+   "title": "libjpeg-turbo LICENSE.md",
+   "url": "https://android.googlesource.com/platform/external/libjpeg-turbo/+/6cedbd6ff13946bef76a015693d02723b0d3226e/LICENSE.md?format=TEXT",
+   "encoding": "base64",
+   "sha256": "60c756742db3ad1913304e8b13f0e86e22e51adb50cc0b3333c163f7e45ceec1",
+   "text_sha256": "60c756742db3ad1913304e8b13f0e86e22e51adb50cc0b3333c163f7e45ceec1"
+  },
+  {
+   "id": "libjpeg-turbo:README.ijg",
+   "title": "libjpeg-turbo README.ijg",
+   "url": "https://android.googlesource.com/platform/external/libjpeg-turbo/+/6cedbd6ff13946bef76a015693d02723b0d3226e/README.ijg?format=TEXT",
+   "encoding": "base64",
+   "sha256": "4b7b9f8c03bb8d60270dfd12684e70ab21e4abfd27e73905cd1a7c4cae6f5cdb",
+   "text_sha256": "4b7b9f8c03bb8d60270dfd12684e70ab21e4abfd27e73905cd1a7c4cae6f5cdb"
+  },
+  {
+   "id": "libpng:LICENSE",
+   "title": "libpng LICENSE",
+   "url": "https://android.googlesource.com/platform/external/libpng/+/6dd415783321a0c670387f0a5d51776b2c1f629a/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "7317e078e2d3b5d7ba5a6159e650945153262b44b76f6700f8e9edb261c5143e",
+   "text_sha256": "7317e078e2d3b5d7ba5a6159e650945153262b44b76f6700f8e9edb261c5143e"
+  },
+  {
+   "id": "webp:COPYING",
+   "title": "webp COPYING",
+   "url": "https://android.googlesource.com/platform/external/webp/+/7698c1d3a5cbecdf336510eeb3366d1de752454a/COPYING?format=TEXT",
+   "encoding": "base64",
+   "sha256": "5aec868f669e384a22372a4e8a1a6cd7d44c64cd451f960ca69cc170d1e13acf",
+   "text_sha256": "e293d1dddc9785200b1f58a4f5293543cf8566d9e0b8a3c02fad955035b19f42"
+  },
+  {
+   "id": "webp:PATENTS",
+   "title": "webp PATENTS",
+   "url": "https://android.googlesource.com/platform/external/webp/+/7698c1d3a5cbecdf336510eeb3366d1de752454a/PATENTS?format=TEXT",
+   "encoding": "base64",
+   "sha256": "cc3273e0694ea5896145e0677699b53471b03ea43021ddc50e7923fbb9f5023c",
+   "text_sha256": "cc3273e0694ea5896145e0677699b53471b03ea43021ddc50e7923fbb9f5023c"
+  },
+  {
+   "id": "wuffs-mirror-release-c:LICENSE",
+   "title": "wuffs-mirror-release-c LICENSE",
+   "url": "https://android.googlesource.com/platform/external/wuffs-mirror-release-c/+/ecaeabeb59e4fb29313f893ead3c9d90dc2fb586/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+   "text_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  },
+  {
+   "id": "sqlite:LICENSE",
+   "title": "sqlite LICENSE",
+   "url": "https://android.googlesource.com/platform/external/sqlite/+/f696549905d99b79c505532e2bf7fc17a64a9671/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "06545a6ec25fbbff6c62f205f94a35be49e38f33bea827a8cfb07d7b82e4b083",
+   "text_sha256": "06545a6ec25fbbff6c62f205f94a35be49e38f33bea827a8cfb07d7b82e4b083"
+  },
+  {
+   "id": "sqlite:android/NOTICE",
+   "title": "sqlite android/NOTICE",
+   "url": "https://android.googlesource.com/platform/external/sqlite/+/f696549905d99b79c505532e2bf7fc17a64a9671/android/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "38751245389e1e23f73e6f5384b5cbe7fa972cc4410c5adc9c04b082a0b9561a",
+   "text_sha256": "36805f14590602a3ce36f0973194471d66b5d95e967d73c360d2031acf384e36"
+  },
+  {
+   "id": "vulkan-headers:LICENSE.md",
+   "title": "vulkan-headers LICENSE.md",
+   "url": "https://android.googlesource.com/platform/external/vulkan-headers/+/7e80b474147eb0c6a9464c2e867ae6ba277a3102/LICENSE.md?format=TEXT",
+   "encoding": "base64",
+   "sha256": "ac24e5ea920e4318e4d02c4086ae51f53cfb03feed06c18df1019e7ada1ec7bc",
+   "text_sha256": "ac24e5ea920e4318e4d02c4086ae51f53cfb03feed06c18df1019e7ada1ec7bc"
+  },
+  {
+   "id": "flac:COPYING.Xiph",
+   "title": "flac COPYING.Xiph",
+   "url": "https://android.googlesource.com/platform/external/flac/+/600f14f40d737144c998e2ec7a483122d3776fbc/COPYING.Xiph?format=TEXT",
+   "encoding": "base64",
+   "sha256": "12600ea1a7affcbf469bd0d8b2cd725e4167114a2ee834b88f5d2857bfd7ddbf",
+   "text_sha256": "12600ea1a7affcbf469bd0d8b2cd725e4167114a2ee834b88f5d2857bfd7ddbf"
+  },
+  {
+   "id": "libogg:COPYING",
+   "title": "libogg COPYING",
+   "url": "https://android.googlesource.com/platform/external/libogg/+/44061a68e8a9b41bd2cfc32a0a2bf2a5caea2478/COPYING?format=TEXT",
+   "encoding": "base64",
+   "sha256": "d2ab5758336489da61c12cc5bb757da5339c4ae9001f9bb0562b4370249af814",
+   "text_sha256": "d2ab5758336489da61c12cc5bb757da5339c4ae9001f9bb0562b4370249af814"
+  },
+  {
+   "id": "libopus:COPYING",
+   "title": "libopus COPYING",
+   "url": "https://android.googlesource.com/platform/external/libopus/+/0e4b55f930cdf2b853dbdee1f5273f3c1c27f81f/COPYING?format=TEXT",
+   "encoding": "base64",
+   "sha256": "01e1167d54a096d123cf6dfbbeb19587278845c6481d2d66d545669846079551",
+   "text_sha256": "01e1167d54a096d123cf6dfbbeb19587278845c6481d2d66d545669846079551"
+  },
+  {
+   "id": "libopus:LICENSE_PLEASE_READ.txt",
+   "title": "libopus LICENSE_PLEASE_READ.txt",
+   "url": "https://android.googlesource.com/platform/external/libopus/+/0e4b55f930cdf2b853dbdee1f5273f3c1c27f81f/LICENSE_PLEASE_READ.txt?format=TEXT",
+   "encoding": "base64",
+   "sha256": "7efb4989e0cd1b256229bdf2f09300c5d14e35db0e7476bfb87fac243498273d",
+   "text_sha256": "7efb4989e0cd1b256229bdf2f09300c5d14e35db0e7476bfb87fac243498273d"
+  },
+  {
+   "id": "tremolo:NOTICE",
+   "title": "tremolo NOTICE",
+   "url": "https://android.googlesource.com/platform/external/tremolo/+/bda690e46497e1f65c5077173b9c548e6e0cd5a1/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "d11f2f6a162321afd39a6106bef7c1af23a8211872d103d0df5435e46a01087a",
+   "text_sha256": "d11f2f6a162321afd39a6106bef7c1af23a8211872d103d0df5435e46a01087a"
+  },
+  {
+   "id": "libavc:LICENSE",
+   "title": "libavc LICENSE",
+   "url": "https://android.googlesource.com/platform/external/libavc/+/82092580f1dafe88defd88f873016b585bbd9e52/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "fc89d11112d810d4d6cc1646d866206b4733f116e0cca1a5f633d00f16364c01",
+   "text_sha256": "fc89d11112d810d4d6cc1646d866206b4733f116e0cca1a5f633d00f16364c01"
+  },
+  {
+   "id": "libavc:NOTICE",
+   "title": "libavc NOTICE",
+   "url": "https://android.googlesource.com/platform/external/libavc/+/82092580f1dafe88defd88f873016b585bbd9e52/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "73da07d127568042e603ca1a42dd39e49472897c6220c0166381af141c8aec35",
+   "text_sha256": "73da07d127568042e603ca1a42dd39e49472897c6220c0166381af141c8aec35"
+  },
+  {
+   "id": "libvpx:LICENSE",
+   "title": "libvpx LICENSE",
+   "url": "https://android.googlesource.com/platform/external/libvpx/+/718dd469f67964d8f5fd4c8ebf09513bbfa50146/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "8267348d5af1262c11d1a08de2f5afc77457755f1ac658627dd9acf71011d615",
+   "text_sha256": "aa56ba9024f01edde9bfa5f5364644e6dd305874c3da8b73b92eb8af05539861"
+  },
+  {
+   "id": "libvpx:PATENTS",
+   "title": "libvpx PATENTS",
+   "url": "https://android.googlesource.com/platform/external/libvpx/+/718dd469f67964d8f5fd4c8ebf09513bbfa50146/PATENTS?format=TEXT",
+   "encoding": "base64",
+   "sha256": "cc3273e0694ea5896145e0677699b53471b03ea43021ddc50e7923fbb9f5023c",
+   "text_sha256": "cc3273e0694ea5896145e0677699b53471b03ea43021ddc50e7923fbb9f5023c"
+  },
+  {
+   "id": "libvpx:third_party/x86inc/LICENSE",
+   "title": "libvpx third_party/x86inc/LICENSE",
+   "url": "https://android.googlesource.com/platform/external/libvpx/+/718dd469f67964d8f5fd4c8ebf09513bbfa50146/third_party/x86inc/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "719d8fa235f2068e0ae6d6a7dceb0a7720d7840f0f0ebed29957989e6ded3cd8",
+   "text_sha256": "719d8fa235f2068e0ae6d6a7dceb0a7720d7840f0f0ebed29957989e6ded3cd8"
+  },
+  {
+   "id": "libgav1:LICENSE",
+   "title": "libgav1 LICENSE",
+   "url": "https://android.googlesource.com/platform/external/libgav1/+/63efc7830e71ccc328546118ba67e33a2efa3151/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+   "text_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  },
+  {
+   "id": "libwebm:LICENSE.TXT",
+   "title": "libwebm LICENSE.TXT",
+   "url": "https://android.googlesource.com/platform/external/libwebm/+/103e46e4cd4b6efcf6001f23fa8665fb110abf8d/LICENSE.TXT?format=TEXT",
+   "encoding": "base64",
+   "sha256": "5aec868f669e384a22372a4e8a1a6cd7d44c64cd451f960ca69cc170d1e13acf",
+   "text_sha256": "e293d1dddc9785200b1f58a4f5293543cf8566d9e0b8a3c02fad955035b19f42"
+  },
+  {
+   "id": "libwebm:PATENTS.TXT",
+   "title": "libwebm PATENTS.TXT",
+   "url": "https://android.googlesource.com/platform/external/libwebm/+/103e46e4cd4b6efcf6001f23fa8665fb110abf8d/PATENTS.TXT?format=TEXT",
+   "encoding": "base64",
+   "sha256": "cc3273e0694ea5896145e0677699b53471b03ea43021ddc50e7923fbb9f5023c",
+   "text_sha256": "cc3273e0694ea5896145e0677699b53471b03ea43021ddc50e7923fbb9f5023c"
+  },
+  {
+   "id": "libyuv:LICENSE",
+   "title": "libyuv LICENSE",
+   "url": "https://android.googlesource.com/platform/external/libyuv/+/741c38751c436f60c583110f617340b7f3322d94/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "2b2cc1180c7e6988328ad2033b04b80117419db9c4c584918bbb3cfec7e9364f",
+   "text_sha256": "2b2cc1180c7e6988328ad2033b04b80117419db9c4c584918bbb3cfec7e9364f"
+  },
+  {
+   "id": "libyuv:PATENTS",
+   "title": "libyuv PATENTS",
+   "url": "https://android.googlesource.com/platform/external/libyuv/+/741c38751c436f60c583110f617340b7f3322d94/PATENTS?format=TEXT",
+   "encoding": "base64",
+   "sha256": "4da84211f947c6f9f7dd8fbce513e1522e01833407ae732b8c9a2bbb75fed495",
+   "text_sha256": "a26701f5f944a26a03684f6ed26698c540b7f54712c42b5e6fe27ed7cda0914d"
+  },
+  {
+   "id": "piex:LICENSE",
+   "title": "piex LICENSE",
+   "url": "https://android.googlesource.com/platform/external/piex/+/6d3d1e7dc6e4b0d348c60160f5a9397a28eae630/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+   "text_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  },
+  {
+   "id": "apache-commons-compress:LICENSE.txt",
+   "title": "apache-commons-compress LICENSE.txt",
+   "url": "https://android.googlesource.com/platform/external/apache-commons-compress/+/4b700cfd7c3063cd0b00dac8d930dba78eedee0e/LICENSE.txt?format=TEXT",
+   "encoding": "base64",
+   "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+   "text_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  },
+  {
+   "id": "apache-commons-compress:NOTICE.txt",
+   "title": "apache-commons-compress NOTICE.txt",
+   "url": "https://android.googlesource.com/platform/external/apache-commons-compress/+/4b700cfd7c3063cd0b00dac8d930dba78eedee0e/NOTICE.txt?format=TEXT",
+   "encoding": "base64",
+   "sha256": "c6389578f607a1cb3308d3da9eba25499ebbd404f6fef5fe72b35db151fd2d83",
+   "text_sha256": "c6389578f607a1cb3308d3da9eba25499ebbd404f6fef5fe72b35db151fd2d83"
+  },
+  {
+   "id": "apache-commons-math:LICENSE",
+   "title": "apache-commons-math LICENSE",
+   "url": "https://android.googlesource.com/platform/external/apache-commons-math/+/54b2db9e0e10bf0f5f34e97234201980f9757335/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "af437b901a2d7406743b5acbb75cdc9c518971e1b608d856d8874643c56b0d00",
+   "text_sha256": "d83b35ce337c257befdb0c8fffc0295ef69537144a4f402c5334f1ce8df195a7"
+  },
+  {
+   "id": "apache-commons-math:NOTICE",
+   "title": "apache-commons-math NOTICE",
+   "url": "https://android.googlesource.com/platform/external/apache-commons-math/+/54b2db9e0e10bf0f5f34e97234201980f9757335/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "650cf9c2e1794dd403dfef626bd15be1f1335a1a108a4ab3b4db44195e4bed75",
+   "text_sha256": "650cf9c2e1794dd403dfef626bd15be1f1335a1a108a4ab3b4db44195e4bed75"
+  },
+  {
+   "id": "apache-http:NOTICE",
+   "title": "apache-http NOTICE",
+   "url": "https://android.googlesource.com/platform/external/apache-http/+/4c955170a0e8eafbb61bfe440c365a7539e84e4c/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "35de8127791c66480f3bfac591dd3ade6845a09ed5b48f8c7233f68714a80110",
+   "text_sha256": "70f338c6f9b477b450d88b5d928a70b3f70ba6f0346d301ba14c950ae010da6b"
+  },
+  {
+   "id": "brotli:LICENSE",
+   "title": "brotli LICENSE",
+   "url": "https://android.googlesource.com/platform/external/brotli/+/ff5a0078401af7fe243d2d39e65c6c145dff0d16/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "3d180008e36922a4e8daec11c34c7af264fed5962d07924aea928c38e8663c94",
+   "text_sha256": "3d180008e36922a4e8daec11c34c7af264fed5962d07924aea928c38e8663c94"
+  },
+  {
+   "id": "cbor-java:LICENSE",
+   "title": "cbor-java LICENSE",
+   "url": "https://android.googlesource.com/platform/external/cbor-java/+/2abec0b574627877ddc8a2dff7315ca2fe489e56/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "b9bb5dbe5e973069f52c1bf2a11e0d6dcb7820b295936c7434b18f56c5808dcf",
+   "text_sha256": "2ee3702fd499483e1f0d67e8f22a7a135897210d3ee97960fb15043ad119086c"
+  },
+  {
+   "id": "cronet:LICENSE",
+   "title": "cronet stable/LICENSE, the Chromium part",
+   "url": "https://android.googlesource.com/platform/external/cronet/+/3d00a6f18075427606068c038ea2695053213440/stable/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "from": "// Copyright 2015 The Chromium Authors.",
+   "to": "OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.",
+   "sha256": "7730cf068a3e2fa9f5f7c3fa6be2693df756eb3512e6c0cb5538554aae0037de",
+   "text_sha256": "845022e0c1db1abb41a6ba4cd3c4b674ec290f3359d9d3c78ae558d4c0ed9308"
+  },
+  {
+   "id": "exoplayer:LICENSE",
+   "title": "exoplayer LICENSE",
+   "url": "https://android.googlesource.com/platform/external/exoplayer/+/562c956cd875e623d041e0819f39125f903722c5/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+   "text_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  },
+  {
+   "id": "guava:LICENSE",
+   "title": "guava LICENSE",
+   "url": "https://android.googlesource.com/platform/external/guava/+/fb19f600f55ed80a743390dd9059b4d1df88c37a/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+   "text_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  },
+  {
+   "id": "jsr305:NOTICE",
+   "title": "jsr305 NOTICE",
+   "url": "https://android.googlesource.com/platform/external/jsr305/+/03b2f205e1d98f5a4ed3acd3e9ae70710373dd26/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "fb9bdee1ef51ee85a17d04fda7fbf0ea2af92454b151a252c13cea7a720f3a8b",
+   "text_sha256": "8036a9c5b09797c95afc2a86459b00448bae7b8a89bac6fd1dd0e241a56efda8"
+  },
+  {
+   "id": "kotlinc:license/LICENSE.txt",
+   "title": "kotlinc license/LICENSE.txt",
+   "url": "https://android.googlesource.com/platform/external/kotlinc/+/b598bfcc76788d5d84b0c9656c7b598b4433946d/license/LICENSE.txt?format=TEXT",
+   "encoding": "base64",
+   "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+   "text_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  },
+  {
+   "id": "kotlinc:license/NOTICE.txt",
+   "title": "kotlinc license/NOTICE.txt",
+   "url": "https://android.googlesource.com/platform/external/kotlinc/+/b598bfcc76788d5d84b0c9656c7b598b4433946d/license/NOTICE.txt?format=TEXT",
+   "encoding": "base64",
+   "sha256": "0b09a83d3ef7795c7dec65e815866597c066c53898f2852a76599b8f5552941a",
+   "text_sha256": "0b09a83d3ef7795c7dec65e815866597c066c53898f2852a76599b8f5552941a"
+  },
+  {
+   "id": "kotlinc:license/third_party/gwt_license.txt",
+   "title": "kotlinc license/third_party/gwt_license.txt",
+   "url": "https://android.googlesource.com/platform/external/kotlinc/+/b598bfcc76788d5d84b0c9656c7b598b4433946d/license/third_party/gwt_license.txt?format=TEXT",
+   "encoding": "base64",
+   "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+   "text_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  },
+  {
+   "id": "kotlinc:license/third_party/guava_license.txt",
+   "title": "kotlinc license/third_party/guava_license.txt",
+   "url": "https://android.googlesource.com/platform/external/kotlinc/+/b598bfcc76788d5d84b0c9656c7b598b4433946d/license/third_party/guava_license.txt?format=TEXT",
+   "encoding": "base64",
+   "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+   "text_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  },
+  {
+   "id": "kotlinc:license/third_party/boost_LICENSE.txt",
+   "title": "kotlinc license/third_party/boost_LICENSE.txt",
+   "url": "https://android.googlesource.com/platform/external/kotlinc/+/b598bfcc76788d5d84b0c9656c7b598b4433946d/license/third_party/boost_LICENSE.txt?format=TEXT",
+   "encoding": "base64",
+   "sha256": "8d8291caf1cee26d23acf3eb67c9f9a2d58f1c681b16a4fbe8cbfb9e3c0b5a9b",
+   "text_sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
+  },
+  {
+   "id": "libphonenumber:NOTICE",
+   "title": "libphonenumber NOTICE",
+   "url": "https://android.googlesource.com/platform/external/libphonenumber/+/467b37350ac0c881864fac79358ecaa1265bcc54/NOTICE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+   "text_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  },
+  {
+   "id": "protobuf:LICENSE",
+   "title": "protobuf LICENSE",
+   "url": "https://android.googlesource.com/platform/external/protobuf/+/da98e5a6593907dd162bb6c206570c0afa5326ac/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "6e5e117324afd944dcf67f36cf329843bc1a92229a8cd9bb573d7a83130fea7d",
+   "text_sha256": "6e5e117324afd944dcf67f36cf329843bc1a92229a8cd9bb573d7a83130fea7d"
+  },
+  {
+   "id": "perfetto:LICENSE",
+   "title": "perfetto LICENSE",
+   "url": "https://android.googlesource.com/platform/external/perfetto/+/94a71474cc396db2b0fcff6755b8f2d3f7e304d0/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "73f3b0eee3d8d064888f928c52211f33bdcc9145925a9e1340d07cd78ed62351",
+   "text_sha256": "73f3b0eee3d8d064888f928c52211f33bdcc9145925a9e1340d07cd78ed62351"
+  },
+  {
+   "id": "tagsoup:LICENSE",
+   "title": "tagsoup LICENSE",
+   "url": "https://android.googlesource.com/platform/external/tagsoup/+/e55b6311e644c0df77cdb0fded945e53c5890bc8/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+   "text_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  },
+  {
+   "id": "xz-java:COPYING",
+   "title": "xz-java COPYING",
+   "url": "https://android.googlesource.com/platform/external/xz-java/+/e16429ac5ad2d18b7c9e5dbcd673005c5257e7a9/COPYING?format=TEXT",
+   "encoding": "base64",
+   "sha256": "dcd8ae80967c399986c4b1d0c060373bcba9456e337fc258bfcef4c273693b0d",
+   "text_sha256": "0fe7230a0c6b30427457d0a654f1f9d939deeb0256716e022a575ea393e9abab"
+  },
+  {
+   "id": "ukey2:LICENSE",
+   "title": "ukey2 LICENSE",
+   "url": "https://raw.githubusercontent.com/google/ukey2/428e5c534a0fbd45fcfa1914f402b7cfd5c872f5/LICENSE",
+   "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+   "text_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  },
+  {
+   "id": "angle:LICENSE",
+   "title": "ANGLE LICENSE",
+   "url": "https://chromium.googlesource.com/angle/angle/+/97d92c69a27325911546aa5be1a307fed90d1674/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "bf4da21bd20bcfb5b60b7ecc67fa864a79be049e21d6178076887f178dd6c71a",
+   "text_sha256": "bf4da21bd20bcfb5b60b7ecc67fa864a79be049e21d6178076887f178dd6c71a"
+  },
+  {
+   "id": "angle-abseil:LICENSE",
+   "title": "Abseil C++ (in ANGLE) LICENSE",
+   "url": "https://chromium.googlesource.com/chromium/src/third_party/abseil-cpp/+/9a0a43cbad88a77703bd73093011a62bbe0a6740/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "c79a7fea0e3cac04cd43f20e7b648e5a0ff8fa5344e644b0ee09ca1162b62747",
+   "text_sha256": "c1b9df1275e769f3dbab000d1e457a2d4b0f28eb5da6c77e48dc37eeba202ed7"
+  },
+  {
+   "id": "angle-perfetto:LICENSE",
+   "title": "Perfetto (in ANGLE) LICENSE",
+   "url": "https://chromium.googlesource.com/external/github.com/google/perfetto/+/be28dac0fa653fa627e0b1f0e58549d730bfb28d/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "9a682a56cffc9524dfa9b0b1c0dca9cb81a19e96d5bd0793aaf02c08a95ee7ca",
+   "text_sha256": "9a682a56cffc9524dfa9b0b1c0dca9cb81a19e96d5bd0793aaf02c08a95ee7ca"
+  },
+  {
+   "id": "angle-astcenc:LICENSE.txt",
+   "title": "Arm ASTC Encoder (in ANGLE) LICENSE.txt",
+   "url": "https://chromium.googlesource.com/external/github.com/ARM-software/astc-encoder/+/2319d9c4d4af53a7fc7c52985e264ce6e8a02a9b/LICENSE.txt?format=TEXT",
+   "encoding": "base64",
+   "sha256": "494accc32e50eb523a0e384d0ae6d4b702db867a89d6971216760e92b240ee12",
+   "text_sha256": "835ae98d0ef637ab1147e9ca6099abc5f4b029fb0747ec5932e8b4f0186caffa"
+  },
+  {
+   "id": "angle-libcxx:LICENSE.TXT",
+   "title": "LLVM libc++ (in ANGLE) LICENSE.TXT",
+   "url": "https://chromium.googlesource.com/external/github.com/llvm/llvm-project/libcxx/+/9ba7713d3a0f1e179904c984bb626748b15e57d6/LICENSE.TXT?format=TEXT",
+   "encoding": "base64",
+   "sha256": "539dd7aed86e8a4f12cbdd0e6c50c189c7d74847e4fecc64ce2c6ee3a01da38b",
+   "text_sha256": "539dd7aed86e8a4f12cbdd0e6c50c189c7d74847e4fecc64ce2c6ee3a01da38b"
+  },
+  {
+   "id": "angle-libcxxabi:LICENSE.TXT",
+   "title": "LLVM libc++abi (in ANGLE) LICENSE.TXT",
+   "url": "https://chromium.googlesource.com/external/github.com/llvm/llvm-project/libcxxabi/+/440f88852530ac197479edb1463dda1916692cce/LICENSE.TXT?format=TEXT",
+   "encoding": "base64",
+   "sha256": "e2b35be49f7284a45b7baca8fc7b3ab7440e7902392b2528a457816b5bb2a15c",
+   "text_sha256": "e2b35be49f7284a45b7baca8fc7b3ab7440e7902392b2528a457816b5bb2a15c"
+  },
+  {
+   "id": "angle:xxhash",
+   "title": "xxHash LICENSE",
+   "url": "https://chromium.googlesource.com/angle/angle/+/97d92c69a27325911546aa5be1a307fed90d1674/src/common/third_party/xxhash/src/LICENSE?format=TEXT",
+   "encoding": "base64",
+   "sha256": "6ffedbc0f7878612d2b23589f1ff2ab15633e1df7963a5d9fc750ec5500c7e7a",
+   "text_sha256": "6ffedbc0f7878612d2b23589f1ff2ab15633e1df7963a5d9fc750ec5500c7e7a"
+  },
+  {
+   "id": "webview2:LICENSE.txt",
+   "title": "WebView2 SDK LICENSE.txt",
+   "url": "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4370.26/microsoft.web.webview2.1.0.4370.26.nupkg",
+   "member": "LICENSE.txt",
+   "archive_sha256": "1c0dacac84b70109b3fd42f90c53a0ba942abc3a87590d7a4e0ccd86e4a06cf4",
+   "sha256": "0af8f1b807512aae39c2ac1aa4d0cae65cabecb6fd554b8439a5162a0d6eca55",
+   "text_sha256": "9995174528dba139ca753d02d8667dbec49f65ab17e65c643a914f2b58cfb4a2"
+  },
+  {
+   "id": "cppwinrt:LICENSE",
+   "title": "C++/WinRT LICENSE",
+   "url": "https://raw.githubusercontent.com/microsoft/cppwinrt/2.0.220110.5/LICENSE",
+   "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+   "text_sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+  },
+  {
+   "id": "gcc:COPYING.RUNTIME",
+   "title": "GCC Runtime Library Exception 3.1",
+   "url": "https://raw.githubusercontent.com/gcc-mirror/gcc/releases/gcc-13.2.0/COPYING.RUNTIME",
+   "sha256": "9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74",
+   "text_sha256": "28e85c5aa4af9b4f1dfe6b4817aa3eefb3eaaee7fd735045016f29ccf50276a1"
+  },
+  {
+   "id": "gcc:COPYING3",
+   "title": "GNU General Public License 3",
+   "url": "https://raw.githubusercontent.com/gcc-mirror/gcc/releases/gcc-13.2.0/COPYING3",
+   "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+   "text_sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+  },
+  {
+   "id": "mingw:runtime",
+   "title": "MinGW-w64 runtime COPYING",
+   "url": "https://raw.githubusercontent.com/mingw-w64/mingw-w64/v11.0.1/COPYING.MinGW-w64-runtime/COPYING.MinGW-w64-runtime.txt",
+   "sha256": "e9b2dc02451ea29092a1f25fa0f3c07207ed421f1807dffb0c4e6dce69dee7bd",
+   "text_sha256": "6d9584e2d10c2b7c55275309f63055622cf479396cdd81f0270b82cfb1074d1d"
+  },
+  {
+   "id": "mingw:winpthreads",
+   "title": "winpthreads COPYING",
+   "url": "https://raw.githubusercontent.com/mingw-w64/mingw-w64/v11.0.1/mingw-w64-libraries/winpthreads/COPYING",
+   "sha256": "63263614cdd29f2f93cba85e992f041b31f9fc7b4033692f31269489a8a1b177",
+   "text_sha256": "63263614cdd29f2f93cba85e992f041b31f9fc7b4033692f31269489a8a1b177"
+  },
+  {
+   "id": "nuget:microsoft.netcore.app.runtime.win-x64:LICENSE.TXT",
+   "title": ".NET runtime LICENSE.TXT",
+   "url": "https://api.nuget.org/v3-flatcontainer/microsoft.netcore.app.runtime.win-x64/10.0.16/microsoft.netcore.app.runtime.win-x64.10.0.16.nupkg",
+   "member": "LICENSE.TXT",
+   "archive_sha256": "e5ecd16b22cc7e7268a7974845e343f893749e17d60a0c5af3913401c534bcfc",
+   "sha256": "d7a68596ab69b06f51ca278a6545148e4269a9381c26d597c13df5d88e08cf5b",
+   "text_sha256": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310"
+  },
+  {
+   "id": "nuget:microsoft.netcore.app.runtime.win-x64:THIRD-PARTY-NOTICES.TXT",
+   "title": ".NET runtime THIRD-PARTY-NOTICES.TXT",
+   "url": "https://api.nuget.org/v3-flatcontainer/microsoft.netcore.app.runtime.win-x64/10.0.16/microsoft.netcore.app.runtime.win-x64.10.0.16.nupkg",
+   "member": "THIRD-PARTY-NOTICES.TXT",
+   "archive_sha256": "e5ecd16b22cc7e7268a7974845e343f893749e17d60a0c5af3913401c534bcfc",
+   "sha256": "30223b42688d7bd349b4dcf0008ee14b4f2364a6a7fc504ee2e4276f873c7e20",
+   "text_sha256": "5ed09a1ca2a44d77d205c5d0a07dced30ca4fb95bd1874760ba646e8c3c7daff"
+  },
+  {
+   "id": "nuget:microsoft.windowsdesktop.app.runtime.win-x64:LICENSE",
+   "title": ".NET Windows Desktop runtime LICENSE",
+   "url": "https://api.nuget.org/v3-flatcontainer/microsoft.windowsdesktop.app.runtime.win-x64/10.0.16/microsoft.windowsdesktop.app.runtime.win-x64.10.0.16.nupkg",
+   "member": "LICENSE",
+   "archive_sha256": "78f2004aa778cd044cdcb0250b4d389ff12c5263eb3be856dd2db9991bd4ecb2",
+   "sha256": "a89886665765362eb77e0f8e26602c924520041d1711b2eedc136434fe4d01ab",
+   "text_sha256": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310"
+  },
+  {
+   "id": "wpf:notices",
+   "title": "WPF THIRD-PARTY-NOTICES.TXT",
+   "url": "https://raw.githubusercontent.com/dotnet/wpf/v10.0.16/THIRD-PARTY-NOTICES.TXT",
+   "sha256": "d23dba2fee20c6b59d8f7088ee9ed372459c952a319b7ca90f3eec370cc76eb9",
+   "text_sha256": "55fcac28c047e0d453d91d091501929349566262901566d222590b6986386f57"
+  },
+  {
+   "id": "winforms:notices",
+   "title": "Windows Forms THIRD-PARTY-NOTICES.TXT",
+   "url": "https://raw.githubusercontent.com/dotnet/winforms/v10.0.16/THIRD-PARTY-NOTICES.TXT",
+   "sha256": "5a412b38efae0b162dc0893b319023f4cd14a8985a0f9f9ae01ac052b37a36eb",
+   "text_sha256": "8750e8af0d782cc1c7e387ad18a7480f8f6adbf3b6e889edfe0b6231d9cdb77a"
+  },
+  {
+   "id": "dotnet:library-licence",
+   "title": "Microsoft .NET Library licence terms",
+   "url": "https://dotnet.microsoft.com/en-us/dotnet_library_license.htm",
+   "format": "html",
+   "charset": "cp1252",
+   "text_sha256": "0e9802efe623790f95a85528faeb68f261c7ff62a030a72e864ec06d3c25ae7c"
+  },
+  {
+   "id": "inno:license.txt",
+   "title": "Inno Setup license.txt",
+   "url": "https://raw.githubusercontent.com/jrsoftware/issrc/is-6_7_0/license.txt",
+   "sha256": "2e5346868c2a18434489824e11d65c3031620f792fefc415d05f19cd441abf5c",
+   "text_sha256": "0c81595601bce47eeef8d865d5da7f9ca2c6a12235b7482b29f5ab23ed02ee5a"
+  }
+ ]
+}

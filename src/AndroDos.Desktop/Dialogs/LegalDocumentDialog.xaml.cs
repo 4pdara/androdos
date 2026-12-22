@@ -6,7 +6,7 @@ namespace AndroDos.Desktop.Dialogs;
 
 public partial class LegalDocumentDialog : Window
 {
-    public LegalDocumentDialog(string documentTitle, string documentBody)
+    public LegalDocumentDialog(string documentTitle, string documentBody, bool licences = false)
     {
         InitializeComponent();
         Icon = ThemeManager.CreateWindowIcon();
@@ -14,7 +14,12 @@ public partial class LegalDocumentDialog : Window
         DocTitleText.Text = documentTitle;
         DraftNoticeText.Text = LegalTexts.DraftBannerText;
         DocBodyBox.Text = documentBody;
+        LicencesButton.Visibility = licences ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    internal bool LicencesButtonShown => LicencesButton.IsVisible;
+
+    private void Licences_Click(object sender, RoutedEventArgs e) => new OpenSourceLicencesDialog { Owner = this }.ShowDialog();
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
 

@@ -177,6 +177,26 @@ Test("Ed25519 verifies RFC 8032 vectors and refuses changes", () =>
     }
     return Task.CompletedTask;
 });
+Test("open source licences: every component has its texts, and an incomplete file is refused", async () =>
+{
+    var notices = OpenSourceNotices.Load(Path.Combine(AppContext.BaseDirectory, OpenSourceNotices.FileName));
+    Assert(notices.Components.Count > 90 && notices.Texts.Count > 150, "components or texts are missing");
+    Assert(notices.Components.Select(x => x.Id).Distinct().Count() == notices.Components.Count, "a component is there twice");
+    Assert(notices.Components.All(x => x.Details.Contains("\nSource:    https://") && (x.TextIds.Count > 0 || x.Id is "ca-certificates" or "tzdata")), "a component has no source or no licence");
+    Assert(notices.Components.SelectMany(x => x.TextIds).ToHashSet().SetEquals(notices.Texts.Keys), "a licence text belongs to no component");
+    // The Fraunhofer licence in full, and where its complete source is.
+    var aac = notices.Components.Single(x => x.Id == "fdk-aac");
+    var read = notices.Read(aac);
+    Assert(aac.Licence == "FDK-AAC" && read.Contains("https://android.googlesource.com/platform/external/aac/+archive/") && read.Contains("3.    NO PATENT LICENSE") && read.Contains("Am Wolfsmantel 33"), "the FDK AAC licence is not complete");
+    Assert(notices.Read(notices.Components.Single(x => x.Id == "openjdk")).Contains("\"CLASSPATH\" EXCEPTION TO THE GPL"));
+    Assert(notices.Components.Any(x => x.Id == "dotnet-runtime") && notices.Components.Any(x => x.Id == "dotnet-desktop"));
+
+    const string one = "=== COMPONENT a | A ===\n\nLicence:   MIT (SPDX)\n\nLicence texts:\n  T001  A LICENSE\n\n";
+    var small = OpenSourceNotices.Parse((one + "=== LICENCE TEXT T001 ===\n\nThe text\n").Replace("\n", "\r\n"));
+    Assert(small.Components.Single() is { Name: "A", Licence: "MIT" } && small.Read(small.Components[0]).EndsWith("\n\nThe text\n"));
+    foreach (var broken in new[] { "", "text", one, "=== COMPONENT a | A ===\n\nLicence:   MIT (SPDX)\n" })
+        await Reject(() => { OpenSourceNotices.Parse(broken); return Task.CompletedTask; });
+});
 Test("product versions are ordered, a release after its betas", () =>
 {
     string[] ordered = ["0.1.9", "0.2.0-beta.4", "0.2.0-beta.5", "0.2.0-beta.10", "0.2.0", "0.2.1-beta.1", "0.10.0"];
