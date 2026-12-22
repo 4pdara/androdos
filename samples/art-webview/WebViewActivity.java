@@ -122,6 +122,7 @@ public final class WebViewActivity extends Activity {
 
     /** The boundary androidx.webkit reaches a WebView through (WebViewCompat.addDocumentStartJavaScript). */
     interface Boundary {
+        String[] getSupportedFeatures();
         java.lang.reflect.InvocationHandler createWebView(WebView view);
         java.lang.reflect.InvocationHandler addDocumentStartJavaScript(String script, String[] rules);
         void remove();
@@ -137,6 +138,8 @@ public final class WebViewActivity extends Activity {
         try {
             Object factory = Class.forName("org.chromium.support_lib_glue.SupportLibReflectionUtil", true, WebView.getWebViewClassLoader())
                     .getMethod("createWebViewProviderFactory").invoke(null);
+            // The names androidx.webkit 1.x looks for (WebViewFeatureInternal), the ":1" included.
+            record("support_features", java.util.Arrays.toString(boundary(factory).getSupportedFeatures()));
             Boundary provider = boundary(boundary(factory).createWebView(web));
             provider.addDocumentStartJavaScript("window.startAll='ran-'+(document.getElementById('h')===null);", new String[] {"*"});
             provider.addDocumentStartJavaScript("window.startOther='ran';", new String[] {"https://example.com", "https://*.example.org:8443"});

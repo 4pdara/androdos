@@ -448,6 +448,7 @@ def webview_checks(record, number, runtime_version, failures):
     check(first(files, 'phase2') == 'typed', 'phase 2 trigger %r' % first(files, 'phase2'))
     check(first(files, 'evaluate') == '"AndroDos WebView fixture|42|%s WebView|%s"' % (HEBREW, HEBREW) and first(files, 'evaluate_main_thread') == 'true',
           'evaluateJavascript %r' % first(files, 'evaluate'))
+    check(first(files, 'support_features') == '[ALGORITHMIC_DARKENING, DOCUMENT_START_SCRIPT:1]', 'AndroidX features %r' % first(files, 'support_features'))
     check(first(files, 'document_start') == '"ran-true||ran|"' and 'document_start_error' not in files,
           'scripts at document start %r %r' % (first(files, 'document_start'), first(files, 'document_start_error')))
     check(first(files, 'override') == 'https://example.com/ main=true main_thread=true', 'shouldOverrideUrlLoading %r' % first(files, 'override'))

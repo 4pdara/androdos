@@ -814,7 +814,7 @@ from calls an app makes without checking (FOSS Browser and Privacy Browser
 at start, matrix run 49369399500). The provider now carries the class
 (`provider/java/org/chromium/support_lib_glue`, the boundary in
 `com.androdos.webview.SupportLib`) and lists two features.
-DOCUMENT_START_SCRIPT: WebViewCompat.addDocumentStartJavaScript is WebView2's
+DOCUMENT_START_SCRIPT (AndroidX looks it up as `DOCUMENT_START_SCRIPT:1`): WebViewCompat.addDocumentStartJavaScript is WebView2's
 AddScriptToExecuteOnDocumentCreated, with the origin rules tested in the page
 (Webmini refuses a WebView without it). ALGORITHMIC_DARKENING: WebSettingsCompat.setAlgorithmicDarkeningAllowed and
 isAlgorithmicDarkeningAllowed are kept on the provider's WebSettings

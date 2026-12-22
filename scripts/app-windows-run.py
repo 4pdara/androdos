@@ -90,7 +90,7 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode='cpu'
     # the experiment (not a gate) runs it over the fallback, the hand-written subset.
     env.pop('ANDRODOS_BIONIC_LIBC',None)
     if mode=='subset-libc':env['ANDRODOS_BIONIC_LIBC']='subset'
-    composed=mode=='gpu'  # GPU windows are read as the desktop composed them
+    composed=mode=='gpu' or bool(spec.get('composed'))  # GPU windows, and web pages (WebView2's own windows), are read as the desktop composed them
     proc=subprocess.Popen([str(engine),'run-app',str(runtime),str(apk),str(framework),sha(framework),str(root),app['id']],
         stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8',errors='replace',env=env)
     output={}

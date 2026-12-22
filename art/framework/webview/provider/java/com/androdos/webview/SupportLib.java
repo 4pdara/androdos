@@ -27,7 +27,7 @@ import java.lang.reflect.Method;
  * UnsupportedOperationException.
  */
 public final class SupportLib {
-    private static final String[] FEATURES = {"ALGORITHMIC_DARKENING", "DOCUMENT_START_SCRIPT"};
+    private static final String[] FEATURES = {"ALGORITHMIC_DARKENING", "DOCUMENT_START_SCRIPT:1"};
 
     private SupportLib() {
     }
