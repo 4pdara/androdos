@@ -174,6 +174,7 @@ def main():
                     ('vm/framework_keystore.cpp',REPO/'art/windows/java/framework_keystore.cpp',native_flags),
                     ('vm/framework_file_pick.cpp',REPO/'art/windows/java/framework_file_pick.cpp',native_flags),  # Windows' Open dialog through the engine
                     ('vm/framework_desktop.cpp',REPO/'art/windows/java/framework_desktop.cpp',native_flags),  # links and Save dialogs through the engine
+                    ('vm/framework_location.cpp',REPO/'art/windows/java/framework_location.cpp',native_flags),  # the PC's location through the engine
                     ('vm/framework_velocity.cpp',REPO/'art/windows/java/framework_velocity.cpp',native_flags),
                     ('vm/framework_fileobserver.cpp',REPO/'art/windows/java/framework_fileobserver.cpp',native_flags),
                     ('vm/framework_input.cpp',REPO/'art/windows/java/framework_input.cpp',native_flags),

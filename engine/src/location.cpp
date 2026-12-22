@@ -316,6 +316,14 @@ void LocationBroker::serve() {
         }
         return asked.GetResults() != geo::GeolocationAccessStatus::Denied;
     };
+    // What the last opening found instead of a source, and what the switch said
+    // then: the two can differ, and then the opening is right until the switch turns.
+    std::optional<std::pair<wire::State, wire::State>> closed;
+    const auto located = [&] {
+        const wire::State now = switch_state();
+        if (closed && closed->second != now) closed.reset();
+        return closed ? closed->first : now;
+    };
     bool working = true;
     while (working && !finished_) {
         // A PC that does not move may give no new position; an app that
@@ -355,8 +363,7 @@ void LocationBroker::serve() {
             }
         }
         if (query && working) {
-            const wire::State now = test == TestMode::Off ? wire::kOff : test == TestMode::Positions ? wire::kOn : source ? state : switch_state();
-            working = tell(now == wire::kRefused ? switch_state() : now);
+            working = tell(test == TestMode::Off ? wire::kOff : test == TestMode::Positions ? wire::kOn : source ? state : located());
         }
         if (!commanded || !working) continue;
         if (command.verb == wire::kStop) {
@@ -384,6 +391,8 @@ void LocationBroker::serve() {
             opened = error.code() == winrt::hresult(E_ACCESSDENIED) ? wire::kOff : wire::kUnavailable;
         }
         if (finished_) break;
+        closed.reset();
+        if (!source && test == TestMode::None) closed.emplace(opened, switch_state());
         if (source) {
             interval = command.interval_ms;
             last = GetTickCount64();
