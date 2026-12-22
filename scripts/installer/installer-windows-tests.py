@@ -99,14 +99,21 @@ def snapshot():
 # tests run: Firefox's background tasks made Mozilla in %LOCALAPPDATA%, %APPDATA%
 # and HKCU\Software on windows-2025 (run 49442355219). Reported, not counted.
 OTHER_SOFTWARE={'mozilla'}
+# Windows' own app packages, registered in the background while the tests run
+# (Microsoft.SecHealthUI and its VCLibs on windows-2025, run 51009497177). The
+# suffix is Microsoft's publisher id; an AndroDos profile is 'androdos.app.*'.
+MICROSOFT_PACKAGE='_8wekyb3d8bbwe'
+def other_software(kind,name):
+    name=name.lower()
+    return name in OTHER_SOFTWARE or (kind in ('packages','appcontainer_profiles') and name.startswith('microsoft.') and name.endswith(MICROSOFT_PACKAGE))
 OTHER_SEEN={}
 
 def new_entries(before,after):
     made={k:sorted(set(after[k])-set(before[k])) for k in before if set(after[k])-set(before[k])}
     for k,v in made.items():
         for x in v:
-            if x.lower() in OTHER_SOFTWARE:OTHER_SEEN.setdefault(k,set()).add(x)
-    made={k:[x for x in v if x.lower() not in OTHER_SOFTWARE] for k,v in made.items()}
+            if other_software(k,x):OTHER_SEEN.setdefault(k,set()).add(x)
+    made={k:[x for x in v if not other_software(k,x)] for k,v in made.items()}
     return {k:v for k,v in made.items() if v}
 
 def known_folders(left):
