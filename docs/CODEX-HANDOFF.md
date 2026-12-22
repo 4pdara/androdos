@@ -125,6 +125,15 @@ the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does n
   Under wine, with the engine's real camera and microphone brokers around the app
   process and their test sources, every camera and microphone check passed since,
   except the two previews in a TextureView (no GPU there) and the question itself.
+- Third full gate (51071867158, 1f7e072): green on both hosts, every job. The camera
+  gate's four previews (SurfaceView and TextureView, back and front) have the right
+  colours, Windows took the test notifications, MediaPlayer's own report passed, and
+  32 of 32 regression apps passed on each host. This is beta 7's gate. Its engine
+  installer is 0.2.0.6 (previous version for the upgrade test: 0.2.0.5); on the branch
+  (51087870112) install, upgrade, rollback and uninstall passed on both hosts.
+  Not tested: a real camera, a real microphone, real Windows location.
+  Next: installer on main, pins (windows.yml, then release-alpha.yml), identity check,
+  the owner's test on their PC, their approval to publish.
 - Version numbers, RELEASE-NOTES-0.2.md, update notes and the READMEs on the branch
   say beta 7 since 22 December. They describe the new parts as working: the second
   full gate (51050820886, 9ff6fdc) must confirm each before main gets them, and the
