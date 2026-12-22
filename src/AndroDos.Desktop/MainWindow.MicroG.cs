@@ -25,6 +25,11 @@ public partial class MainWindow
                 StatusText.Text = "microG כבוי. הקבצים שלו נמחקו.";
                 return;
             }
+            if (library.Settings.Google)
+            {
+                AppMessageDialog.ShowInfo(this, "שירותי Google פעילים", "microG ושירותי Google לא יכולים לפעול יחד. כבה את שירותי Google ונסה שוב.");
+                return;
+            }
             if (!library.EngineConfigured() || !library.EngineSupportsMicroG(EngineBundle.Open(library.Settings.EngineBundle)))
             {
                 AppMessageDialog.ShowInfo(this, "צריך מנוע חדש יותר", "מנוע ההרצה המותקן עדיין לא תומך ב־microG. עדכן את AndroDos ונסה שוב.");

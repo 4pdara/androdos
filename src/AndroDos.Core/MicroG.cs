@@ -41,6 +41,7 @@ public sealed class MicroG(AppPaths paths)
 
     public string Root => Path.Combine(paths.Root, "microg");
     public string Folder => Path.Combine(Root, Version);
+    public SystemAppsFolder SystemApps => new(Folder, ManifestSha256);
 
     /// <summary>Complete by name and size; the engine checks every byte at each run.</summary>
     public bool Installed

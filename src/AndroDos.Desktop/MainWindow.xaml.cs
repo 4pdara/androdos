@@ -196,6 +196,7 @@ public partial class MainWindow : Window
         SettingsPage.GraphicsChanged += OnGraphicsPreferenceChanged;
         SettingsPage.AutoUpdatesChanged += OnAutoUpdatesChanged;
         SettingsPage.MicroGChanged += async enabled => await SetMicroGAsync(enabled);
+        SettingsPage.GoogleChanged += async enabled => await SetGoogleAsync(enabled);
         SettingsPage.UpdateCheckRequested += async () => await CheckForUpdatesAsync(asked: true);
         SettingsPage.ReleaseNotesRequested += OpenReleaseNotes;
         SettingsPage.UpdateInstallRequested += async () => await InstallUpdateAsync();
@@ -274,8 +275,9 @@ public partial class MainWindow : Window
         SysGraphicsValue.Text = prefs.Graphics == GraphicsPreference.SoftwareCpu ? "ציור תוכנה" : "GPU אוטומטי";
         SysUpdatesValue.Text = prefs.AutoUpdatesEnabled ? "אוטומטיים" : "ידניים";
         var microG = library.Settings.MicroG && library.MicroG.Installed;
-        SysGoogleValue.Text = microG ? "microG פעיל" : "לא כלולים";
-        GoogleNoticeText.Text = microG ? "microG במקום שירותי גוגל" : "ללא שירותי גוגל";
+        var google = library.Settings.Google && library.Google.Installed;
+        SysGoogleValue.Text = google ? "פעילים" : microG ? "microG פעיל" : "לא כלולים";
+        GoogleNoticeText.Text = google ? "עם שירותי גוגל" : microG ? "microG במקום שירותי גוגל" : "ללא שירותי גוגל";
 
         // Refresh Details page if currently displaying an app
         if (DetailsPage.Visibility == Visibility.Visible && DetailsPage.CurrentApp is ManagedApp shown)

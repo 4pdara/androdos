@@ -13,6 +13,27 @@ if (args.Length > 0 && args[0] == "--stand-in-engine")
     return 7;
 }
 
+// For the system apps gate (scripts/system-app-processes-windows-tests.py): the manager's import of delivered Google
+// packages, with a list of our own fixtures in place of the built-in one, which has nothing in it yet.
+// --google-import LOCK DELIVERED ROOT: one JSON line, exit 0 when installed and 3 when refused.
+if (args.Length == 4 && args[0] == "--google-import")
+{
+    Console.OutputEncoding = System.Text.Encoding.UTF8;
+    var google = new GooglePackages(new AppPaths(args[3]), GoogleLock.Parse(File.ReadAllText(args[1])));
+    try
+    {
+        await google.ImportAsync(args[2]);
+        Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new { google.Installed, google.SystemApps.Folder, google.SystemApps.ManifestSha256 }));
+        return google.Installed ? 0 : 1;
+    }
+    catch (GooglePackagesException refused)
+    {
+        Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new { google.Installed, Refused = refused.Reason.ToString(), refused.Files, refused.Text,
+            Kept = Directory.Exists(google.Root) || Directory.EnumerateFileSystemEntries(Path.Combine(args[3], "staging")).Any() }));
+        return 3;
+    }
+}
+
 var tests = new List<(string Name, Func<Task> Run)>();
 void Test(string name, Func<Task> run) => tests.Add((name, run));
 void Assert(bool condition, string message = "Assertion failed") { if (!condition) throw new Exception(message); }
@@ -144,6 +165,84 @@ Test("microG: off by default, pinned files only, passed to an engine that knows 
     try { await micro.InstallAsync(null, (_, _) => Task.FromResult<Stream>(new MemoryStream(changed)), Signed, small); Assert(false, "changed file accepted"); } catch (IOException) { }
     await Reject(() => micro.InstallAsync(null, (_, _) => Task.FromResult<Stream>(new MemoryStream(body)), (f, t) => Task.FromResult(Signed(f, t).Result with { Signers = new string('b', 64) }), small));
     Assert(!Directory.Exists(micro.Root) && Directory.GetFileSystemEntries(paths.Staging).Length == 0, "nothing is kept after a refusal");
+});
+// art/google/gms-inputs.lock.json with one package, as scripts/gms-lock-entries.py writes it.
+string GoogleList(byte[] apk, string change = "", string with = "")
+{
+    var text = "{\"schema\":1,\"packages\":[{\"file\":\"play.apk\",\"package\":\"com.google.android.gms\",\"version_code\":7,\"bytes\":" + apk.Length + ",\"sha256\":\"" +
+        Convert.ToHexStringLower(SHA256.HashData(apk)) + "\",\"signer_sha256\":[\"" + new string('a', 64) + "\"],\"directory\":\"priv-app/GmsCore\",\"user\":\"com.google.uid.shared\",\"persistent\":true}]," +
+        "\"configuration\":[{\"file\":\"google.xml\",\"path\":\"etc/sysconfig/google.xml\",\"bytes\":3,\"sha256\":\"" + Convert.ToHexStringLower(SHA256.HashData("abc"u8.ToArray())) + "\"}]}";
+    Assert(change == "" || text.Contains(change));
+    return change == "" ? text : text.Replace(change, with);
+}
+Test("Google packages: nothing is offered while the list is empty, and only a pinned file is accepted", async () =>
+{
+    Assert(GoogleLock.Current.IsEmpty, "the built-in list pins packages now: docs/GOOGLE-SERVICES.md has the steps for that day");
+    var paths = new AppPaths(Path.Combine(temporary, "google"));
+    var none = new GooglePackages(paths);
+    Assert(!none.Offered && !none.Installed && !new Settings().Google);
+    await Reject(() => none.ImportAsync(temporary));
+    var body = UpdateTestFile();
+    var list = GoogleLock.Parse(GoogleList(body));
+    Assert(list.Manifest.Split('\n') is ["androdos-system-apps 2", "package com.google.android.gms priv-app/GmsCore com.google.uid.shared persistent", var etc, var apk, ""]
+        && etc.EndsWith(" 3 etc/sysconfig/google.xml") && apk.EndsWith(" " + body.Length + " priv-app/GmsCore/play.apk"), list.Manifest);
+    // A list that is incomplete or could write elsewhere is refused as a whole.
+    foreach (var (change, with) in new[] { ("play.apk", "../play.apk"), ("priv-app/GmsCore", "etc/GmsCore"), ("etc/sysconfig/google.xml", "etc/init/google.xml"), (new string('a', 64), "a"),
+                 ("\"bytes\":3", "\"bytes\":0"), ("\"persistent\":true", "\"persistent\":1"), ("\"user\":", "\"owner\":"), ("\"schema\":1", "\"schema\":2"), ("com.google.uid.shared", "com.google uid") })
+        await Reject(() => { GoogleLock.Parse(GoogleList(body, change, with)); return Task.CompletedTask; });
+    var google = new GooglePackages(paths, list);
+    var delivered = Directory.CreateDirectory(Path.Combine(temporary, "delivered")).FullName;
+    async Task<GooglePackagesException> Refused(GoogleRefusal reason, string file)
+    {
+        try { await google.ImportAsync(delivered); }
+        catch (GooglePackagesException refused)
+        {
+            Assert(refused.Reason == reason && refused.Files.Contains(file) && refused.Text.Contains(file), refused.Message);
+            Assert(!google.Installed && !Directory.Exists(google.Root) && Directory.GetFileSystemEntries(paths.Staging).Length == 0, "nothing is kept after a refusal");
+            return refused;
+        }
+        throw new Exception("accepted");
+    }
+    File.WriteAllBytes(Path.Combine(delivered, "play.apk"), body);
+    Assert((await Refused(GoogleRefusal.Missing, "google.xml")).Files.Count == 1);
+    File.WriteAllText(Path.Combine(delivered, "google.xml"), "abd");
+    await Refused(GoogleRefusal.Changed, "google.xml");
+    File.WriteAllText(Path.Combine(delivered, "google.xml"), "abc");
+    await Refused(GoogleRefusal.Signer, "play.apk");  // the pinned bytes, but not an APK that is signed
+    // Never inside a source tree.
+    Directory.CreateDirectory(Path.Combine(temporary, "source", ".git"));
+    try { await new GooglePackages(new AppPaths(Path.Combine(temporary, "source", "data")), list).ImportAsync(delivered); Assert(false, "installed in a repository"); }
+    catch (GooglePackagesException refused) { Assert(refused.Reason == GoogleRefusal.Place); }
+});
+Test("Google packages and microG exclude one another, and go only to an engine that can run them", async () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "google-launch"));
+    var google = new GooglePackages(paths, GoogleLock.Parse(GoogleList(UpdateTestFile())));
+    using var library = new LibraryService(paths) { Google = google, EngineSupportsMicroG = _ => true, EngineSupportsSystemProcesses = _ => true };
+    await Reject(() => { library.SaveSettings(new Settings(MicroG: true, Google: true)); return Task.CompletedTask; });
+    // As installed: the engine is what checks the bytes at each run.
+    foreach (var (path, bytes) in new[] { ("priv-app/GmsCore/play.apk", google.List.Packages[0].Bytes), ("etc/sysconfig/google.xml", 3L) })
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(google.Folder, path))!);
+        File.WriteAllBytes(Path.Combine(google.Folder, path), new byte[bytes]);
+    }
+    File.WriteAllText(Path.Combine(google.Folder, "system-apps.sha256"), google.List.Manifest);
+    foreach (var package in MicroG.Packages)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(library.MicroG.Folder, package.SystemPath))!);
+        using var file = File.Create(Path.Combine(library.MicroG.Folder, package.SystemPath));
+        file.SetLength(package.Bytes);
+    }
+    File.WriteAllText(Path.Combine(library.MicroG.Folder, "system-apps.sha256"), MicroG.Manifest);
+    var engine = new EngineBundle("", "", "", "", "");
+    Assert(google.Installed && library.MicroG.Installed);
+    Assert(library.SystemApps(new Settings(), engine) is null);
+    Assert(library.SystemApps(new Settings(Google: true), engine) == new SystemAppsFolder(google.Folder, google.List.ManifestSha256));
+    Assert(library.SystemApps(new Settings(MicroG: true), engine) == library.MicroG.SystemApps);
+    library.EngineSupportsSystemProcesses = _ => false;
+    Assert(library.SystemApps(new Settings(Google: true), engine) is null && library.SystemApps(new Settings(MicroG: true, Google: true), engine) is null);
+    Directory.CreateDirectory(Path.Combine(google.Data, "com.google.uid.shared", "first"));
+    Assert(google.Remove() && !google.Installed && !Directory.Exists(google.Data), "accounts go with the packages");
 });
 Test("the list of changes has this version and is shown once after an update", () =>
 {

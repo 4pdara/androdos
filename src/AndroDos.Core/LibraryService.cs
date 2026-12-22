@@ -20,7 +20,12 @@ public sealed class LibraryService(AppPaths paths,
     public AppPaths Paths => paths;
     public Settings Settings => JsonFiles.Load(paths.SettingsFile, new Settings());
     public IReadOnlyList<ManagedApp> Apps => JsonFiles.Load(paths.CatalogFile, new List<ManagedApp>());
-    public void SaveSettings(Settings settings) => JsonFiles.Save(paths.SettingsFile, settings);
+    public void SaveSettings(Settings settings)
+    {
+        // Both are com.google.android.gms: a device has one.
+        if (settings is { MicroG: true, Google: true }) throw new InvalidOperationException("microG and Google's packages exclude one another.");
+        JsonFiles.Save(paths.SettingsFile, settings);
+    }
     public event Action<string>? Status;
 
     /// <summary>Whether the configured engine takes run-app <c>--window</c>; replaceable in tests.</summary>
@@ -33,6 +38,15 @@ public sealed class LibraryService(AppPaths paths,
     /// <summary>Whether the user chose software (CPU) drawing for this app. Otherwise the engine chooses by itself: the
     /// graphics card after a self-check, else the CPU (art/framework/GPU-HOST.md, "Automatic selection").</summary>
     public Func<ManagedApp, bool> DrawsWithCpu { get; set; } = _ => false;
+    /// <summary>Whether the configured engine runs system apps in processes of their own; replaceable in tests.</summary>
+    public Func<EngineBundle, bool> EngineSupportsSystemProcesses { get; set; } = EngineCapabilities.SystemAppProcesses;
+    /// <summary>Google's own packages; nothing to offer while the pinned list is empty.</summary>
+    public GooglePackages Google { get; init; } = new(paths);
+
+    /// <summary>The system apps the user turned on, if they are there and the engine can run them; never both.</summary>
+    public SystemAppsFolder? SystemApps(Settings settings, EngineBundle engine) =>
+        settings.Google ? Google.Installed && EngineSupportsSystemProcesses(engine) ? Google.SystemApps : null
+        : settings.MicroG && MicroG.Installed && EngineSupportsMicroG(engine) ? MicroG.SystemApps : null;
 
     /// <summary>What a bundle import chooses for this PC (the desktop app sets the screen density).</summary>
     public BundleOptions BundleOptions { get; set; } = new();
@@ -182,9 +196,9 @@ public sealed class LibraryService(AppPaths paths,
         var apk = paths.Apk(app.Sha256);
         var splits = (app.Splits ?? []).Select(paths.Apk).ToList();
         var settings = Settings;
-        var windowModes = EngineSupportsWindowModes(EngineCommands.EnsureConfigured(settings, app.Engine));
-        var microG = settings.MicroG && MicroG.Installed && EngineSupportsMicroG(EngineCommands.EnsureConfigured(settings, app.Engine)) ? MicroG : null;
-        var command = EngineCommands.App(settings, app, apk, paths.DataRoot, splits, windowModes, microG);
+        var engine = EngineCommands.EnsureConfigured(settings, app.Engine);
+        var windowModes = EngineSupportsWindowModes(engine);
+        var command = EngineCommands.App(settings, app, apk, paths.DataRoot, splits, windowModes, SystemApps(settings, engine));
         foreach (var (file, digest) in new[] { (apk, app.Sha256) }.Concat(splits.Zip(app.Splits ?? [])))
             if (!File.Exists(file) || await ApkFiles.HashAsync(file, token) != digest)
                 throw new InvalidDataException("The stored APK is missing or has changed. Reimport it before running.");

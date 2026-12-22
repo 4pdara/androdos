@@ -464,6 +464,30 @@
                       Unchecked="MicroGSwitch_Changed"
                       AutomationProperties.Name="הפעל את microG" />
           </Grid>
+          <!-- Google's own packages: shown only when this version has a list of them (AndroDos.Core GooglePackages.cs) -->
+          <Grid x:Name="GooglePanel" Visibility="Collapsed" Margin="0,14,0,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+              <TextBlock Text="שירותי Google המקוריים" FontWeight="SemiBold" />
+              <TextBlock Text="אם קיבלת את הקבצים של Google, בחר את התיקייה שלהם. AndroDos בודקת שכל קובץ הוא המקורי והחתום, ומפעילה אותם במקום microG."
+                         Style="{StaticResource CaptionTextStyle}"
+                         Margin="0,2,0,0" />
+              <TextBlock x:Name="GoogleStatusText"
+                         Style="{StaticResource CaptionTextStyle}"
+                         Margin="0,6,0,0"
+                         AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+            <CheckBox x:Name="GoogleSwitch"
+                      Grid.Column="1"
+                      Style="{StaticResource ToggleSwitchStyle}"
+                      VerticalAlignment="Center"
+                      Checked="GoogleSwitch_Changed"
+                      Unchecked="GoogleSwitch_Changed"
+                      AutomationProperties.Name="הפעל את שירותי Google המקוריים" />
+          </Grid>
         </StackPanel>
       </Border>
 

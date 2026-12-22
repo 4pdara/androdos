@@ -29,6 +29,7 @@ public partial class SettingsView : UserControl
     public event Action<GraphicsPreference>? GraphicsChanged;
     public event Action<bool>? AutoUpdatesChanged;
     public event Action<bool>? MicroGChanged;
+    public event Action<bool>? GoogleChanged;
     public event Action? UpdateCheckRequested;
     public event Action? UpdateInstallRequested;
     public event Action? ReleaseNotesRequested;
@@ -109,6 +110,9 @@ public partial class SettingsView : UserControl
 
             MicroGSwitch.IsChecked = library.Settings.MicroG && library.MicroG.Installed;
             MicroGStatusText.Text = MicroGSwitch.IsChecked == true ? $"פעיל, גרסה {Core.MicroG.Version}." : "כבוי. לא הורד דבר.";
+            GooglePanel.Visibility = library.Google.Offered ? Visibility.Visible : Visibility.Collapsed;
+            GoogleSwitch.IsChecked = library.Settings.Google && library.Google.Installed;
+            GoogleStatusText.Text = GoogleSwitch.IsChecked == true ? "פעיל." : "כבוי.";
 
             CompatListSwitch.IsChecked = prefs.CompatibilityListEnabled;
             var compat = new CompatCache(library.Paths);
@@ -236,6 +240,12 @@ public partial class SettingsView : UserControl
     {
         if (!syncing) MicroGChanged?.Invoke(MicroGSwitch.IsChecked == true);
     }
+
+    private void GoogleSwitch_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!syncing) GoogleChanged?.Invoke(GoogleSwitch.IsChecked == true);
+    }
+    public void ShowGoogleStatus(string text) => GoogleStatusText.Text = text;
 
     public bool MicroGSwitchRendered => MicroGSwitch.IsVisible;
     public bool MicroGSwitchOn => MicroGSwitch.IsChecked == true;

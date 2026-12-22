@@ -148,6 +148,9 @@ public static class EngineCapabilities
     /// <summary>The engine applies microG's rules (no attestation; the certificate apps look for): MICROG-HOST.md.</summary>
     public static bool MicroG(EngineBundle bundle) => Has(bundle, "\"microg\":true");
 
+    /// <summary>The engine gives system apps processes of their own: art/framework/SYSTEM-APPS.md, manifest version 2.</summary>
+    public static bool SystemAppProcesses(EngineBundle bundle) => Has(bundle, "\"system_app_processes\":true");
+
     private static bool Has(EngineBundle bundle, string fact)
     {
         string key;
@@ -207,10 +210,11 @@ public static class EngineCommands
     /// the APK as base.apk and each split beside it under its own (store) file name, and installs
     /// the set as PackageManager does (art/framework/SPLIT-APK.md).
     /// </summary>
+    /// <param name="systemApps">microG's folder or that of Google's packages; one at most.</param>
     /// <param name="windowModes">The engine takes <c>--window</c> (<see cref="EngineCapabilities.WindowModes"/>); an
     /// engine from before window modes is run without it and opens the regular window.</param>
     public static CommandSpec App(Settings settings, ManagedApp app, string apk, string dataRoot, IReadOnlyList<string>? splits = null,
-        bool windowModes = true, MicroG? microG = null)
+        bool windowModes = true, SystemAppsFolder? systemApps = null)
     {
         var bundle = EnsureConfigured(settings, app.Engine);
         // The engine accepts [A-Za-z0-9._], at most 50 characters; the catalog ID is a 32-digit GUID.
@@ -221,7 +225,7 @@ public static class EngineCommands
         if (app.Identity.Internet) arguments.Add("--internet");
         if (splits is { Count: > AppBundles.MaxChosen - 1 }) throw new InvalidDataException("Too many split APKs.");
         foreach (var split in splits ?? []) { arguments.Add("--split"); arguments.Add(Path.GetFullPath(split)); }
-        if (microG is not null) arguments.AddRange(["--system-apps", microG.Folder, Core.MicroG.ManifestSha256]);
+        if (systemApps is not null) arguments.AddRange(["--system-apps", systemApps.Folder, systemApps.ManifestSha256]);
         return new(bundle.Engine, arguments.ToArray(), bundle.Root);
     }
 }
