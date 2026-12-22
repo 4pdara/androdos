@@ -1058,6 +1058,7 @@ jobs:
       # are decoded in the job "recordings". Runs even if an earlier gate failed.
       - name: Give this Windows Server the Media Foundation that desktop Windows has
         if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.hwui_probe
+        shell: powershell
         run: |
           $encoder = Join-Path $env:SystemRoot 'System32\mfh264enc.dll'
           "Before: $(Test-Path $encoder)"
