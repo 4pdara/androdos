@@ -1,0 +1,94 @@
+# The PC's camera for apps
+
+The camera's part of [DEVICE-ACCESS.md](DEVICE-ACCESS.md) (the user's decision,
+the rules on what may be kept). The two uses that decide what is built: taking a
+photo, and scanning a barcode with a preview. The stages at the end say what is
+in the repository; nothing here has run on Windows until that stage's evidence
+says so.
+
+## What the two uses need
+
+| Path | Preview | Pictures the app reads | Photo |
+| --- | --- | --- | --- |
+| Camera1 (`android.hardware.Camera`), old scanners | `SurfaceHolder` or `SurfaceTexture` | `PreviewCallback`, NV21 | `takePicture`, JPEG |
+| Camera2, CameraX | `SurfaceView` or `TextureView` surface | `ImageReader` YUV_420_888 | `ImageReader` JPEG |
+
+Already there: `SurfaceTexture` and the compositor's queues
+(`surface_texture.cpp`, `texture_queue.h`, `framework_surface.cpp`), which take
+whole pictures from a producer through the native window bridge, as the video
+decoder's do. Missing before this work: `ImageReader` (every native), an
+`ICameraService`, the `CameraMetadata` natives, and a source of pictures.
+
+## The parts
+
+```
+webcam -> engine process (camera.cpp) -> shared ring, NV21 -> app process (camera_host.cpp)
+                                                                 -> preview surfaces, ImageReader
+                                                                 -> HostLegacyCamera (Camera1)
+                                                                 -> HostCameraService (Camera2)
+```
+
+**The engine** (`engine/src/camera.cpp`, `camera_frame.h`). One `CameraBroker` for
+a run, outside the AppContainer; two inherited pipes, `ANDRODOS_CAMERA`. The app
+writes `cameras`, `open <w> <h> <fps>` or `close`. `open` reads the user's decision
+anew each time, then opens the first webcam that gives colour pictures with Media
+Foundation's source reader (loaded at first use, so Windows N starts without it),
+in the webcam's own format nearest to the request. The engine converts to the
+size asked for (the middle of the picture, scaled, as Android cuts a stream) and
+to NV21, and writes it into a ring of four pictures. The ring is one section of
+fixed size made at the first open; the app gets a handle that can only read it
+and an event it can only wait for, so nothing the app does reaches the memory the
+engine writes. A picture's slot carries its number, zero while it is written: a
+reader that was overtaken takes the newer one. The webcam closes at `close`, when
+the pipe closes and when the app's process ends.
+
+**The app's process** (`art/framework/windows/camera_host.cpp`, `HostCamera.java`)
+maps the ring, copies out the newest picture and gives it to surfaces.
+
+**ImageReader** (`image_reader.cpp`): a queue of the compositor whose pictures go
+to the reader instead of a window. YUV_420_888 planes are as most phones have them
+(V and U in turn, pixel stride 2), JPEG is one plane of exactly the file's bytes.
+A camera's picture is dropped when the app holds every image; other producers
+replace the oldest one waiting.
+
+## What an app sees
+
+One camera, id `0`, facing the user (`LENS_FACING_FRONT`), sensor orientation 0,
+with fixed focus and no flash, as a Chromebook's: `FEATURE_CAMERA_ANY` and
+`FEATURE_CAMERA_FRONT`, not `FEATURE_CAMERA` (which promises a back camera).
+Previews are mirrored, pictures for reading and photos are not, as on Android.
+Without a webcam there is no camera at all, as before.
+
+A consequence to know: an app that asks only for a back camera (`Camera.open()`
+without a number, CameraX's `DEFAULT_BACK_CAMERA`) finds none. Which way the
+camera faces is one constant (`HostCamera.FACING_FRONT`).
+
+The sizes offered are fixed (up to 1920x1080). A smaller webcam's picture is
+scaled up. Photos have no EXIF position; the bytes hold no name of the webcam.
+
+If Windows' own privacy setting keeps desktop programs from the camera, opening
+fails as a camera that is disabled, and a message says which setting it is.
+
+## The test source
+
+`ANDRODOS_CAMERA_TEST=1` in the engine's environment gives a known picture
+instead of a webcam (`test_picture` in `camera_frame.h`): red and green above blue
+and white, and a black square that moves 8 pixels with every picture. The user's
+decision is needed all the same. The app's process never sees the variable.
+
+## Not here: recording video
+
+Recording needs an encoder that takes a camera's surface, which nothing in AndroDos
+has: `MediaRecorder`'s natives (or `MediaCodec.createInputSurface` over Media
+Foundation's H.264 encoder), an AAC encoder and an MP4 muxer, and the microphone of
+DEVICE-ACCESS.md. `ImageReader`'s producer side is what the encoder's surface could
+be built on.
+
+## Stages
+
+| Stage | State |
+| --- | --- |
+| 1. The engine's broker | written; protocol, ring and pictures checked off Windows |
+| 2. ImageReader | not yet |
+| 3. Camera1 | not yet |
+| 4. Camera2 | not yet |
