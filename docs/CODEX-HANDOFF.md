@@ -153,6 +153,11 @@ the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does n
   both hosts; the WebView gate failed: a page with a base address without a slash had no
   content (WEBVIEW-HOST.md, `loadDataWithBaseURL`). Fixed at f15a76e; its full gate is run
   51144452926, the one that decides.
+- **Owner's decision, 22 December 2026:** the final version includes everything, also
+  ARM-only apps (translation to x64) and the official Google services ("אני רוצה כולל
+  הכל"), and every step of progress gets a beta ("בכל התקדמות אתה בונה לי בטא").
+  Publishing a beta still needs the owner's word each time. The Google part needs a
+  licence and files that only Google can give (GOOGLE-SERVICES.md).
 
   | Finding | Cause and fix |
   | --- | --- |
