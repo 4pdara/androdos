@@ -42,6 +42,7 @@
 #include <vector>
 #include "guest_proc.h"
 #include "bionic_runtime.hpp"
+#include "guest_arm64.hpp"
 #include "guest_environment.hpp"
 #include "guest_system_mount.hpp"
 #include "system_properties.hpp"
@@ -134,6 +135,7 @@ adr_bionic_switch_stack:
     ud2
 )");
 
+extern "C" int AndroDosAppElfAddressInfo(const void* address,char* out,size_t size) noexcept;  // app_native.cpp
 namespace adr_bionic {
 namespace {
 // ------------------------------------------------------------------ logging
@@ -2256,9 +2258,10 @@ void log_callers() {
         if(call){logf("ANDRODOS_BIONIC_CALLER %s",name);--left;}
     }
 }
+void log_arm64_backtrace(const adr_arm64::State& s);  // bionic_arm64.inc
 [[noreturn]] void default_fatal(int64_t sig,const char* how) {
     logf("ANDRODOS_BIONIC_SIGNAL fatal signal %lld (%s) %s: the process ends",static_cast<long long>(sig),signal_name(sig),how);
-    log_callers();
+    if(adr_arm64::active())log_arm64_backtrace(adr_arm64::state());else log_callers();
     TerminateProcess(GetCurrentProcess(),static_cast<UINT>(128+sig));for(;;)Sleep(INFINITE);
 }
 KernelSigaction action_of(int64_t sig){std::lock_guard<std::mutex> guard(g_signal_lock);return g_actions[sig];}
@@ -2424,12 +2427,14 @@ adr_bionic_call_handler:
 
 // ------------------------------------------------------------------ the dispatcher
 LONG CALLBACK vectored_handler(EXCEPTION_POINTERS* info) {
+    if(adr_arm64::redirect_execution(info))return EXCEPTION_CONTINUE_EXECUTION;
     const LONG r=fs_safety_net(info);
     return r==EXCEPTION_CONTINUE_EXECUTION?r:deliver_fault(info);
 }
 struct SyscallFrame {uint64_t r15,r14,r13,r12,rbx;int64_t nr;uint64_t resume;int64_t r9,r8,r10,rdx,rsi,rdi;uint64_t rbp,ret;};
 template<class T> T* ptr(int64_t v){return reinterpret_cast<T*>(v);}
-uint64_t user_rsp_of(SyscallFrame* f){return reinterpret_cast<uint64_t>(&f->ret)+8+128;}
+thread_local uint64_t t_guest_sp=0;  // arm64 code (bionic_arm64.inc): the caller's stack pointer is the guest's
+uint64_t user_rsp_of(SyscallFrame* f){return t_guest_sp?t_guest_sp:reinterpret_cast<uint64_t>(&f->ret)+8+128;}
 void deliver_pending(SyscallFrame* f,int64_t result) {
     while(uint64_t ready=t_pending&~t_sigmask) {
         const int64_t sig=__builtin_ctzll(ready)+1;t_pending&=~sigbit(sig);
@@ -3052,7 +3057,7 @@ int64_t do_prctl(int64_t option,int64_t a2,int64_t a3,int64_t a4,int64_t a5) {
 }
 int64_t dispatch(SyscallFrame* f) {
     const int64_t nr=f->nr,a1=f->rdi,a2=f->rsi,a3=f->rdx,a4=f->r10,a5=f->r8,a6=f->r9;
-    const uint64_t user_rsp=reinterpret_cast<uint64_t>(&f->ret)+8+128;
+    const uint64_t user_rsp=user_rsp_of(f);
     switch(nr) {
     // ---- files
     case 0:return rw(a1,ptr<void>(a2),static_cast<size_t>(a3),false,nullptr);
@@ -3546,13 +3551,14 @@ struct Host {
     const char* progname;char** environment;const uint8_t* random16;uint32_t uid,gid;int target_sdk_version;
 };
 SYSV void* host_map(size_t size){return VirtualAlloc(nullptr,round_up(size,kPage),MEM_RESERVE|MEM_COMMIT|MEM_TOP_DOWN,PAGE_READWRITE);}
-SYSV void host_set_tp(void* tp){set_thread_pointer(tp);}
+SYSV void host_set_tp(void* tp){set_thread_pointer(tp);if(adr_arm64::active())adr_arm64::state().tpidr=reinterpret_cast<uint64_t>(tp);}
 SYSV int host_gettid(){return static_cast<int>(GetCurrentThreadId());}
 SYSV int host_getpid(){return static_cast<int>(GetCurrentProcessId());}
 SYSV void host_log(const char* m){logf("ANDRODOS_BIONIC glue: %s",m);}
 SYSV void host_fatal(const char* m){die("%s",m);}
 uint8_t g_random16[16];
 Host g_host{};
+#include "bionic_arm64.inc"
 }  // namespace
 
 // ------------------------------------------------------------------ interface
@@ -3587,7 +3593,13 @@ bool start_glue(void* init,void* attach,const LoaderHooks& hooks,std::string& er
     g_host.environment=AndroDosArtVmGuestEnviron();g_host.random16=g_random16;
     g_host.uid=kAppUid;g_host.gid=kAppUid;g_host.target_sdk_version=35;
     using Init=int (SYSV*)(const Host*);
-    if(reinterpret_cast<Init>(init)(&g_host)!=0){error="the loader glue refused its host table";return false;}
+    if(adr_arm64::active()) {
+        // The table's functions are host code, which the guest may call as they are; its init and
+        // attach functions are the guest's.
+        adr_arm64::set_kernel({&arm64_system_call,&arm64_stopped,&arm64_fatal});
+        init=adr_arm64::host_pointer(reinterpret_cast<uint64_t>(init));attach=adr_arm64::host_pointer(reinterpret_cast<uint64_t>(attach));
+        if(reinterpret_cast<Init>(init)(&g_host)!=0){error="the loader glue refused its host table";return false;}
+    } else if(reinterpret_cast<Init>(init)(&g_host)!=0){error="the loader glue refused its host table";return false;}
     g_attach=reinterpret_cast<GlueAttach>(attach);
     return true;
 }
@@ -3611,6 +3623,13 @@ void commit_thread_stack() {
 }
 void ensure_thread() {
     if(!g_attach || thread_pointer())return;
+    if(adr_arm64::active()) {
+        uintptr_t low=0,high=0;adr_arm64::thread_stack(low,high);
+        // Attaching runs guest code, which comes back here through its entry.
+        set_thread_pointer(&g_host);
+        g_attach(low,high);  // ends in host_set_tp
+        return;
+    }
     commit_thread_stack();
     ULONG_PTR low=0,high=0;GetCurrentThreadStackLimits(&low,&high);
     g_attach(low,high);

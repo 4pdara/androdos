@@ -593,11 +593,30 @@ static void section_sqlite(struct text* t,const char* dir) {
 static sigjmp_buf jump;static volatile int caught_sig,caught_code,caught_trapno,caught_err_write,caught_in_text,caught_handler_masked,caught_on_altstack;
 static volatile uintptr_t caught_addr,caught_cr2,caught_rip;static volatile int user_count,user_code,user_pid_self;
 static char* alt_low;static size_t alt_size;
+#if defined(__aarch64__)
+// The same report from arm64's sigcontext: the fault address, ESR_EL1's write bit (esr_context) and
+// pc; the x86 trap numbers of these faults stand in for a field arm64 does not have.
+#define CONTEXT_PC(uc) ((uc)->uc_mcontext.pc)
+#define CONTEXT_KEPT(uc) ((uc)->uc_mcontext.regs[19])
+#define ILLEGAL_BYTES 4
+static int context_write(ucontext_t* uc) {
+    const uint8_t* at=(const uint8_t*)uc->uc_mcontext.__reserved;
+    for(;;){const struct _aarch64_ctx* c=(const void*)at;if(!c->magic)return -1;if(c->magic==ESR_MAGIC)return (((const struct esr_context*)c)->esr>>6)&1;at+=c->size;}
+}
+static void read_context(int sig,ucontext_t* uc){caught_trapno=sig==SIGILL?6:14;caught_err_write=sig==SIGILL?0:context_write(uc);caught_cr2=uc->uc_mcontext.fault_address;caught_rip=uc->uc_mcontext.pc;}
+#else
+#define CONTEXT_PC(uc) ((uc)->uc_mcontext.gregs[REG_RIP])
+#define CONTEXT_KEPT(uc) ((uc)->uc_mcontext.gregs[REG_RBX])
+#define ILLEGAL_BYTES 2
+static void read_context(int sig,ucontext_t* uc) {
+    (void)sig;caught_trapno=(int)uc->uc_mcontext.gregs[REG_TRAPNO];caught_err_write=(uc->uc_mcontext.gregs[REG_ERR]&2)!=0;
+    caught_cr2=(uintptr_t)uc->uc_mcontext.gregs[REG_CR2];caught_rip=(uintptr_t)uc->uc_mcontext.gregs[REG_RIP];
+}
+#endif
 static void on_fault(int sig,siginfo_t* info,void* raw) {
     ucontext_t* uc=raw;
     caught_sig=sig;caught_code=info->si_code;caught_addr=(uintptr_t)info->si_addr;
-    caught_trapno=(int)uc->uc_mcontext.gregs[REG_TRAPNO];caught_err_write=(uc->uc_mcontext.gregs[REG_ERR]&2)!=0;
-    caught_cr2=(uintptr_t)uc->uc_mcontext.gregs[REG_CR2];caught_rip=(uintptr_t)uc->uc_mcontext.gregs[REG_RIP];
+    read_context(sig,uc);
     Dl_info di;memset(&di,0,sizeof di);caught_in_text=dladdr((void*)caught_rip,&di) && di.dli_sname && !strncmp(di.dli_sname,"fault_",6);
     sigset_t now;sigprocmask(SIG_SETMASK,NULL,&now);caught_handler_masked=sigismember(&now,sig)==1;
     char here;caught_on_altstack=alt_low && &here>=alt_low && &here<alt_low+alt_size;
@@ -607,21 +626,32 @@ static void on_fault(int sig,siginfo_t* info,void* raw) {
 __attribute__((noinline,visibility("default"))) void fault_write(volatile int* p){*p=1;}
 __attribute__((noinline,visibility("default"))) int fault_read(volatile int* p){return *p;}
 __attribute__((noinline,visibility("default"))) int fault_divide(volatile int a,volatile int b){return a/b;}
-__attribute__((noinline,visibility("default"))) void fault_illegal(void){__builtin_trap();}
+__attribute__((noinline,visibility("default"))) void fault_illegal(void) {
+#if defined(__aarch64__)
+    __asm__ volatile(".inst 0");  // udf #0; __builtin_trap() is BRK, a SIGTRAP
+#else
+    __builtin_trap();
+#endif
+}
 static void report(struct text* t,const char* what,int got) {
     add(t,"%s caught=%d sig=%d code=%d trapno=%d in_text=%d masked_in_handler=%d",what,got,got?caught_sig:0,got?caught_code:0,got?caught_trapno:0,got?caught_in_text:0,got?caught_handler_masked:0);
 }
 static volatile int resumed_after_trap;
 static void on_ill_resume(int sig,siginfo_t* info,void* raw) {
     (void)sig;ucontext_t* uc=raw;
-    caught_code=info->si_code;caught_addr=(uintptr_t)info->si_addr;caught_rip=(uintptr_t)uc->uc_mcontext.gregs[REG_RIP];
-    const unsigned char* insn=(const unsigned char*)uc->uc_mcontext.gregs[REG_RIP];
-    if(insn[0]==0x0f && insn[1]==0x0b)uc->uc_mcontext.gregs[REG_RIP]+=2;  // skip ud2 and return: rt_sigreturn resumes there
-    uc->uc_mcontext.gregs[REG_RBX]=0x5151;
+    caught_code=info->si_code;caught_addr=(uintptr_t)info->si_addr;caught_rip=(uintptr_t)CONTEXT_PC(uc);
+    const unsigned char* insn=(const unsigned char*)CONTEXT_PC(uc);
+    if(ILLEGAL_BYTES==4?insn[0]+insn[1]+insn[2]+insn[3]==0:insn[0]==0x0f && insn[1]==0x0b)CONTEXT_PC(uc)+=ILLEGAL_BYTES;  // skip ud2 and return: rt_sigreturn resumes there
+    CONTEXT_KEPT(uc)=0x5151;
 }
 __attribute__((noinline)) static long ud2_then_rbx(void) {
+#if defined(__aarch64__)
+    long kept;__asm__ volatile("mov x19, #7\n\t.inst 0\n\tmov %0, x19":"=r"(kept)::"x19","memory");
+    return kept;
+#else
     long rbx;__asm__ volatile("movq $7, %%rbx\n\tud2\n\tmovq %%rbx, %0":"=r"(rbx)::"rbx","memory");
     return rbx;
+#endif
 }
 static void on_user(int sig,siginfo_t* info,void* raw){(void)raw;(void)sig;++user_count;user_code=info->si_code;user_pid_self=info->si_pid==getpid();}
 static void section_signals(struct text* t,const char* dir) {
@@ -646,11 +676,16 @@ static void section_signals(struct text* t,const char* dir) {
     got=sigsetjmp(jump,1);if(!got && map!=MAP_FAILED)fault_read((volatile int*)(map+4096+16));
     report(t,"bus-beyond-eof",got);add(t,"bus-beyond-eof addr_ok=%d",map!=MAP_FAILED && caught_addr==(uintptr_t)(map+4096+16));
     if(map!=MAP_FAILED)munmap(map,8192);close(fd);unlink(path);
+#if defined(__aarch64__)
+    // arm64 division has no trap: x/0 is 0 and INT_MIN/-1 is INT_MIN.
+    add(t,"fpe-none zero=%d overflow=%d",fault_divide(1,0),fault_divide(INT_MIN,-1));
+#else
     // SIGFPE: integer division by zero and INT_MIN / -1 (both #DE: FPE_INTDIV, si_addr the instruction).
     got=sigsetjmp(jump,1);if(!got)fault_divide(1,0);
     report(t,"fpe-zero",got);add(t,"fpe-zero addr_is_rip=%d",caught_addr==caught_rip);
     got=sigsetjmp(jump,1);if(!got)fault_divide(INT_MIN,-1);
     report(t,"fpe-overflow",got);
+#endif
     // SIGILL: ud2 (ILL_ILLOPN).
     got=sigsetjmp(jump,1);if(!got)fault_illegal();
     report(t,"ill",got);add(t,"ill addr_is_rip=%d",caught_addr==caught_rip);
