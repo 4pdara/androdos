@@ -244,6 +244,7 @@ public sealed class LibraryService(AppPaths paths,
             JsonFiles.Save(paths.CatalogFile, apps);
             var used = apps.SelectMany(Files).ToHashSet(StringComparer.Ordinal);
             var unused = Files(app).Where(x => !used.Contains(x)).ToList();
+            AppNotifications.Forget(app);
             return await Task.Run(() => unused.Aggregate(FileTree.Delete(paths.Data(app)), (all, digest) => FileTree.Delete(paths.Apk(digest)) && all), CancellationToken.None);
 
             static IEnumerable<string> Files(ManagedApp x) => (x.Splits ?? []).Prepend(x.Sha256);

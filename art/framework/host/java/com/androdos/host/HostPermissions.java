@@ -27,7 +27,8 @@ import java.util.Set;
  * location permissions and CAMERA, when requested in the manifest, are the
  * Windows user's decision for this app ({@link HostDeviceAccess}). There is one
  * decision for location: an app that requests only the coarse permission holds
- * only that one. Every other
+ * only that one. POST_NOTIFICATIONS is the user's decision too
+ * ({@link HostNotifications}). Every other
  * permission is denied until the host implements what it guards; the Windows
  * AppContainer stays the real boundary either way. URI permissions hold
  * for the app's own providers and for the shared-storage documents it picked
@@ -63,6 +64,7 @@ final class HostPermissions {
     private static int uid = -1;
     private static String packageName;
     private static boolean old;
+    private static boolean notifications;
 
     private HostPermissions() {}
 
@@ -71,6 +73,9 @@ final class HostPermissions {
             uid = appUid;
             packageName = parsed.packageName;
             old = parsed.applicationInfo.targetSdkVersion < Build.VERSION_CODES.M;
+            // An app made before Android 13 has it without requesting it.
+            notifications = parsed.requestedPermissions.contains(HostNotifications.PERMISSION)
+                    || parsed.applicationInfo.targetSdkVersion < Build.VERSION_CODES.TIRAMISU;
             granted.clear();
             devices.clear();
             authorities.clear();
@@ -122,6 +127,13 @@ final class HostPermissions {
         }
     }
 
+    /** Whether this is the app's permission to show notifications, which the user decides about. */
+    static boolean notifications(String permission, int callerUid) {
+        synchronized (LOCK) {
+            return notifications && callerUid == uid && HostNotifications.PERMISSION.equals(permission);
+        }
+    }
+
     /** The requested permissions the app holds now (PackageInfo's REQUESTED_PERMISSION_GRANTED). */
     static Set<String> held() {
         Set<String> result;
@@ -132,6 +144,7 @@ final class HostPermissions {
             decided = new HashSet<>(devices);
             own = uid;
         }
+        decided.add(HostNotifications.PERMISSION);
         for (String permission : decided) {
             if (holds(permission, own)) {
                 result.add(permission);
@@ -145,6 +158,9 @@ final class HostPermissions {
             if (permission != null && callerUid == uid && granted.contains(permission)) {
                 return true;
             }
+        }
+        if (notifications(permission, callerUid)) {
+            return HostNotifications.enabled();
         }
         String device = device(permission, callerUid);
         if (device != null) {

@@ -67,6 +67,7 @@
   <StreamGeometry x:Key="IconCamera">M 4,8 C 4,6.9 4.9,6 6,6 L 8,6 L 9.5,4 L 14.5,4 L 16,6 L 18,6 C 19.1,6 20,6.9 20,8 L 20,18 C 20,19.1 19.1,20 18,20 L 6,20 C 4.9,20 4,19.1 4,18 Z M 12,9.5 A 3.5,3.5 0 1 0 12,16.5 A 3.5,3.5 0 1 0 12,9.5 Z</StreamGeometry>
   <StreamGeometry x:Key="IconMic">M 12,3 C 13.7,3 15,4.3 15,6 L 15,11 C 15,12.7 13.7,14 12,14 C 10.3,14 9,12.7 9,11 L 9,6 C 9,4.3 10.3,3 12,3 Z M 5,11 A 7,7 0 0 0 19,11 M 12,18 L 12,21 M 8,21 L 16,21</StreamGeometry>
   <StreamGeometry x:Key="IconLocation">M 12,21 C 8,16.5 5.5,13.2 5.5,9.8 A 6.5,6.5 0 0 1 18.5,9.8 C 18.5,13.2 16,16.5 12,21 Z M 12,7.4 A 2.5,2.5 0 1 0 12,12.4 A 2.5,2.5 0 1 0 12,7.4 Z</StreamGeometry>
+  <StreamGeometry x:Key="IconBell">M 6,16.5 L 6,10.5 A 6,6 0 0 1 18,10.5 L 18,16.5 L 20,18.5 L 4,18.5 Z M 10,21 L 14,21 M 12,4.5 L 12,3</StreamGeometry>
   <StreamGeometry x:Key="IconRefresh">M 21,4 L 21,10 L 15,10 M 19.8,14.5 A 8.5,8.5 0 1 1 17.8,6.2 L 21,10</StreamGeometry>
   <StreamGeometry x:Key="IconSave">M 19,21 L 5,21 C 3.9,21 3,20.1 3,19 L 3,5 C 3,3.9 3.9,3 5,3 L 16,3 L 21,8 L 21,19 C 21,20.1 20.1,21 19,21 Z M 17,21 L 17,13 L 7,13 L 7,21 M 7,3 L 7,8 L 15,8</StreamGeometry>
   <StreamGeometry x:Key="IconWindow">M 5,4 L 19,4 C 20.4,4 21,4.6 21,6 L 21,18 C 21,19.4 20.4,20 19,20 L 5,20 C 3.6,20 3,19.4 3,18 L 3,6 C 3,4.6 3.6,4 5,4 Z M 3,9 L 21,9</StreamGeometry>

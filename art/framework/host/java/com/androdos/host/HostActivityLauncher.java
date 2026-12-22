@@ -368,6 +368,7 @@ public final class HostActivityLauncher {
             HostServiceManager.register(HostAuthService.SERVICE, new HostAuthService().asBinder());
             HostServiceManager.register("uri_grants", new HostUriGrants().asBinder());
             HostServiceManager.register("alarm", new HostAlarmManager().asBinder());
+            HostNotifications.install(app.targetSdkVersion);
             HostServiceManager.register("notification", new HostNotificationManager().asBinder());
             // M3 app matrix (docs/APP-COMPATIBILITY.md): services real apps ask
             // for at start whose manager is null without them (each measured in
@@ -494,6 +495,10 @@ public final class HostActivityLauncher {
     /** Runs on the activity's main thread. */
     static void post(Runnable task) {
         main.post(task);
+    }
+
+    static void postDelayed(Runnable task, long milliseconds) {
+        main.postDelayed(task, milliseconds);
     }
 
     static Configuration currentConfiguration() {

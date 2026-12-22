@@ -257,7 +257,7 @@
       <Border x:Name="PermissionsCard" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
         <StackPanel>
           <TextBlock Text="הרשאות האפליקציה ובידוד" Style="{StaticResource TitleSectionTextStyle}" />
-          <TextBlock Text="הרשאות הרשת נקבעות ישירות לפי המניפסט המאומת של ה־APK ונאכפות על ידי Windows AppContainer. על המיקרופון, המיקום והמצלמה מחליטים אתם, לכל אפליקציה בנפרד."
+          <TextBlock Text="הרשאות הרשת נקבעות ישירות לפי המניפסט המאומת של ה־APK ונאכפות על ידי Windows AppContainer. על ההתראות, המיקרופון, המיקום והמצלמה מחליטים אתם, לכל אפליקציה בנפרד."
                      TextWrapping="Wrap"
                      Style="{StaticResource CaptionTextStyle}"
                      Margin="0,4,0,14" />
@@ -300,6 +300,61 @@
               <TextBlock x:Name="NetworkPermCaption" Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
             </StackPanel>
             <controls:StatusPill x:Name="NetworkPermPill" Grid.Column="2" Kind="Info" VerticalAlignment="Center" Margin="10,0,0,0" />
+          </Grid>
+
+          <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,12" />
+
+          <!-- Notifications: the user's decision for this app (AppNotifications in Core) -->
+          <Grid Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource BgSubtleBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Margin="0,0,12,0" VerticalAlignment="Top">
+              <Viewbox Width="17" Height="17" FlowDirection="LeftToRight">
+                <Path Data="{StaticResource IconBell}" Width="24" Height="24" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+              </Viewbox>
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock x:Name="NotificationAccessLabel" Text="התראות" FontWeight="SemiBold" />
+              <TextBlock x:Name="NotificationAccessCaption" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" AutomationProperties.LiveSetting="Polite" />
+              <WrapPanel x:Name="NotificationAccessChoices"
+                         Orientation="Horizontal"
+                         Margin="0,8,0,0"
+                         AutomationProperties.Name="התראות האפליקציה"
+                         AutomationProperties.LabeledBy="{Binding ElementName=NotificationAccessLabel}">
+                <RadioButton x:Name="NotificationsAskRadio"
+                             GroupName="AppNotificationAccess"
+                             Style="{StaticResource FilterChipRadioStyle}"
+                             Margin="0,0,7,4"
+                             Checked="NotificationRadio_Checked"
+                             AutomationProperties.AutomationId="DetailsNotificationsAsk"
+                             AutomationProperties.Name="התראות: לשאול"
+                             AutomationProperties.HelpText="AndroDos ישאל אותך כשהאפליקציה תבקש להציג התראות">
+                  <TextBlock Text="לשאול" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                </RadioButton>
+                <RadioButton x:Name="NotificationsAllowedRadio"
+                             GroupName="AppNotificationAccess"
+                             Style="{StaticResource FilterChipRadioStyle}"
+                             Margin="0,0,7,4"
+                             Checked="NotificationRadio_Checked"
+                             AutomationProperties.AutomationId="DetailsNotificationsAllowed"
+                             AutomationProperties.Name="התראות: מותר"
+                             AutomationProperties.HelpText="האפליקציה יכולה להציג התראות ב־Windows כשהיא פועלת">
+                  <TextBlock Text="מותר" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                </RadioButton>
+                <RadioButton x:Name="NotificationsDeniedRadio"
+                             GroupName="AppNotificationAccess"
+                             Style="{StaticResource FilterChipRadioStyle}"
+                             Margin="0,0,7,4"
+                             Checked="NotificationRadio_Checked"
+                             AutomationProperties.AutomationId="DetailsNotificationsDenied"
+                             AutomationProperties.Name="התראות: חסום"
+                             AutomationProperties.HelpText="האפליקציה לא תציג התראות ולא תישאל שוב">
+                  <TextBlock Text="חסום" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                </RadioButton>
+              </WrapPanel>
+            </StackPanel>
           </Grid>
 
           <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,12" />

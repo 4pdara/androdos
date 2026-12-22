@@ -41,6 +41,8 @@ public partial class AppDetailsView : UserControl
     public event Action<ManagedApp>? WindowResetRequested;
     /// <summary>The user decided about the microphone, location or camera for the app.</summary>
     public event Action<ManagedApp, AppDevice, DeviceDecision>? DeviceDecisionRequested;
+    /// <summary>The user decided about the app's notifications.</summary>
+    public event Action<ManagedApp, DeviceDecision>? NotificationDecisionRequested;
 
     public void BindApp(
         ManagedApp app,
@@ -158,9 +160,59 @@ public partial class AppDetailsView : UserControl
     public void RefreshDevices()
     {
         if (currentApp is not { } app || currentPaths is not { } paths) return;
-        try { BindDevices(DeviceAccess.Requested(ApkFiles.ReadManifest(paths.Apk(app.Sha256)).Permissions), DeviceAccess.Read(paths, app)); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException) { BindDevices(null, null); }
+        try
+        {
+            var permissions = ApkFiles.ReadManifest(paths.Apk(app.Sha256)).Permissions;
+            BindDevices(DeviceAccess.Requested(permissions), DeviceAccess.Read(paths, app));
+            BindNotifications(AppNotifications.Asks(app), permissions.Contains(AppNotifications.Permission), AppNotifications.Read(paths, app));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            BindDevices(null, null);
+            BindNotifications(false, false, null);
+        }
     }
+
+    /// <summary>The app's notifications. Asks: an app for Android 13 or newer, which shows none before its user
+    /// agreed, and none at all when its manifest does not request them. Without a decision nothing can be chosen.</summary>
+    public void BindNotifications(bool asks, bool requested, DeviceDecision? decision)
+    {
+        var before = syncing;
+        syncing = true;
+        try
+        {
+            var open = decision is not null && (requested || !asks);
+            NotificationsAskRadio.IsChecked = open && decision == DeviceDecision.Unasked;
+            NotificationsAllowedRadio.IsChecked = open && decision == DeviceDecision.Allowed;
+            NotificationsDeniedRadio.IsChecked = open && decision == DeviceDecision.Denied;
+            NotificationsAskRadio.Visibility = asks ? Visibility.Visible : Visibility.Collapsed;
+            NotificationAccessChoices.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            NotificationAccessCaption.Text = decision is null ? "לא ניתן לקרוא את ההחלטה השמורה."
+                : !open ? "האפליקציה הזו לא מבקשת להציג התראות, ולכן הן חסומות."
+                : NotificationExplanation(decision.Value);
+        }
+        finally { syncing = before; }
+    }
+
+    private static string NotificationExplanation(DeviceDecision decision) => decision switch
+    {
+        DeviceDecision.Allowed => "האפליקציה יכולה להציג התראות ב־Windows כשהיא פועלת. אפשר לכבות גם בהגדרות ההתראות של Windows.",
+        DeviceDecision.Denied => "האפליקציה לא מציגה התראות ב־Windows.",
+        _ => "אין התראות עד שתחליטו: AndroDos ישאל כשהאפליקציה תבקש."
+    };
+
+    private void NotificationRadio_Checked(object sender, RoutedEventArgs e)
+    {
+        if (syncing || currentApp is null) return;
+        var decision = sender == NotificationsAllowedRadio ? DeviceDecision.Allowed
+            : sender == NotificationsDeniedRadio ? DeviceDecision.Denied : DeviceDecision.Unasked;
+        NotificationAccessCaption.Text = NotificationExplanation(decision);
+        NotificationDecisionRequested?.Invoke(currentApp, decision);
+    }
+
+    /// <summary>For the smoke run: the choices on screen and the chosen one.</summary>
+    public string NotificationChoicesText => !NotificationAccessChoices.IsVisible ? "" : (NotificationsAskRadio.IsVisible ? "ask/" : "") + "allowed/denied=" +
+        (NotificationsAllowedRadio.IsChecked == true ? "allowed" : NotificationsDeniedRadio.IsChecked == true ? "denied" : NotificationsAskRadio.IsChecked == true ? "ask" : "none");
 
     /// <summary>The three devices: what the app asks for and what the user decided. Without the facts (a file that
     /// cannot be read) nothing can be chosen.</summary>

@@ -1107,6 +1107,30 @@ Test("microphone, location, camera: asked by default, kept in the engine's file,
     // Forgotten with the app.
     Assert(await library.RemoveFromLibraryAsync(app.Id) && !File.Exists(file));
 });
+Test("notifications: shown until refused for API 32, asked first for API 33, in the engine's file", async () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "notifications"));
+    using var library = Library(paths, new FakeVerifier(Facts()), _ => null);
+    var app = await library.ImportAsync(Fixture(temporary), EngineKind.AndroDos, "Chat");
+    var older = app with { Identity = app.Identity with { TargetSdk = 32 } };
+    var newer = app with { Identity = app.Identity with { TargetSdk = 33 } };
+    var file = Path.Combine(paths.DataRoot, app.Id, "notifications.txt");
+    Assert(!File.Exists(file) && AppNotifications.Read(paths, older) == DeviceDecision.Allowed && AppNotifications.Read(paths, newer) == DeviceDecision.Unasked);
+    AppNotifications.Set(paths, older, DeviceDecision.Denied);
+    Assert(File.ReadAllText(file) == "notifications=denied\n" && AppNotifications.Read(paths, older) == DeviceDecision.Denied);
+    AppNotifications.Set(paths, newer, DeviceDecision.Allowed);
+    Assert(File.ReadAllText(file) == "notifications=allowed\n" && AppNotifications.Read(paths, newer) == DeviceDecision.Allowed && !File.Exists(file + ".new"));
+    foreach (var broken in new[] { "", "\n", "notifications=allowed", "notifications=allowed\r\n", "notifications=allowed\n\n", "notifications=alloweD\n", "x" })
+    {
+        File.WriteAllText(file, broken);
+        Assert(AppNotifications.Read(paths, older) == DeviceDecision.Denied, broken);
+    }
+    AppNotifications.Set(paths, newer, DeviceDecision.Unasked);
+    AppNotifications.Set(paths, newer, DeviceDecision.Unasked);
+    Assert(!File.Exists(file) && AppNotifications.Read(paths, newer) == DeviceDecision.Unasked);
+    AppNotifications.Set(paths, newer, DeviceDecision.Denied);
+    Assert(await library.RemoveFromLibraryAsync(app.Id) && !File.Exists(file));
+});
 Test("window mode: automatic by default, stored by name, passed to the engine, kept by updates; a new mode or reset deletes the kept size", async () =>
 {
     var paths = new AppPaths(Path.Combine(temporary, "window modes"));
