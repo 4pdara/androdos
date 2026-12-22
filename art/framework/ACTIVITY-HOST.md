@@ -384,6 +384,10 @@ those runs this section read "implemented, not yet qualified on Windows".
   (`art/windows/NDK-HOST.md`), wholly inside the app's process. Datagram
   sockets work only as pairs. Fixture: `samples/art-apps/LocalSockets.java`
   (`local_socket` in `scripts/apps-windows-tests.py`).
+- **`Activity.recreate()`**, which apps call after a change of theme or
+  language, makes the activity again with its saved state, in the same window.
+  It did nothing before: ActivityThread ignores it for an activity whose token
+  is a local Binder, and now the token is not one (`HostActivityToken`).
 - **Duplicated descriptors.** `fcntl(F_DUPFD, F_DUPFD_CLOEXEC)`, and so
   `Os.dup` and `ParcelFileDescriptor.dup`, give a file, a socket or the end of
   a pipe another number. A file's numbers share one position; a socket closes

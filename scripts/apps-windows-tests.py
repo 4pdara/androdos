@@ -41,7 +41,7 @@ require, sha, wait = tests.require, tests.sha, pick.wait
 APP_ID = 'com.androdos.appsfixture'
 CHECKS = ['dialog_popup', 'popup_shown', 'color_hsv', 'camera', 'path_iterator', 'region_decoder', 'mapped_file', 'expat', 'big_integer',
           'network_interfaces', 'pipe', 'pipe_streams', 'local_socket', 'file_dup', 'audio_record', 'proc', 'package_lists', 'change_icon', 'features', 'media_store', 'bitmap_bytes', 'shared_memory', 'memory_info', 'pdf_document', 'animated_image', 'tone_generator', 'texture_image', 'emoji', 'scripts',
-          'fonts', 'second_back', 'toast', 'settings', 'chooser', 'shared_text', 'save_asked', 'save', 'link']
+          'fonts', 'recreated', 'second_back', 'toast', 'settings', 'chooser', 'shared_text', 'save_asked', 'save', 'link']
 SAVED_NAME = 'קובץ שמור.txt'
 SAVED_TEXT = 'נשמר דרך Windows\n'.encode('utf-8')
 IDNO, VK_ESCAPE = 7, 0x1B
@@ -67,11 +67,11 @@ def message_text(dialogs, box):
     return '\n'.join(texts)
 
 
-def start(engine, runtime, apk, framework, root, gpu=None):
+def start(engine, runtime, apk, framework, root, gpu=None, app=APP_ID):
     env = {k: v for k, v in os.environ.items() if k not in ('ANDRODOS_GPU', 'ANDRODOS_GPU_TEST')}
     if gpu:
         env['ANDRODOS_GPU'] = gpu
-    proc = subprocess.Popen([str(engine), 'run-app', str(runtime), str(apk), str(framework), sha(framework), str(root), APP_ID, '--window', 'auto'],
+    proc = subprocess.Popen([str(engine), 'run-app', str(runtime), str(apk), str(framework), sha(framework), str(root), app, '--window', 'auto'],
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace', env=env)
     output = {}
     readers = [threading.Thread(target=lambda key, stream: output.__setitem__(key, stream.read()), args=(key, stream), daemon=True)

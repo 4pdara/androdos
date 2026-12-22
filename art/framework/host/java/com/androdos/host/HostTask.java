@@ -57,7 +57,7 @@ final class HostTask {
     private enum State { LAUNCHING, RESUMED, PAUSING, PAUSED, STOPPING, STOPPED, DESTROYING, DESTROYED }
 
     private static final class Record {
-        final IBinder token = new Binder();
+        final IBinder token = new HostActivityToken();
         final ActivityInfo info;
         final Intent intent;
         final Record resultTo;
