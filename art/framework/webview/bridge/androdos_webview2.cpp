@@ -297,6 +297,8 @@ struct View {
     int x = 0, y = 0, width = 0, height = 0;
     RECT clip{};
     bool visible = false;
+    std::vector<RECT> cover;  // the app's own windows over the page, in the activity's window
+    bool modal = false, covered = false;
     bool intercept_all = false, ask_navigation = false;
     bool own_navigation_pending = false;
     std::set<UINT64> cancelled;
@@ -313,7 +315,13 @@ std::atomic<bool> g_browser_exited{false};
 int g_controllers_requested = 0;  // controllers asked of the environment (window thread)
 std::vector<Owned> g_waiting;  // view creations before the environment exists
 std::map<int32_t, std::unique_ptr<View>> g_views;
+struct PendingDialog {
+    int32_t view = 0;
+    Com<ICoreWebView2ScriptDialogOpeningEventArgs> args;
+    Com<ICoreWebView2Deferral> deferral;
+};
 std::map<int64_t, PendingRequest> g_requests;
+std::map<int64_t, PendingDialog> g_dialogs;
 int64_t g_next_request = 1;
 std::vector<Owned> g_cookie_waiting;
 HWND g_message_window = nullptr;
@@ -466,7 +474,61 @@ void respond(const AdwMessage& m) {
     if (pending.deferral) pending.deferral->Complete();
 }
 
+// alert, confirm, prompt and beforeunload: the app decides, the page waits.
+HRESULT on_dialog(View& view, ICoreWebView2ScriptDialogOpeningEventArgs* args) {
+    PendingDialog pending;
+    pending.view = view.id;
+    pending.args.attach(args);
+    COREWEBVIEW2_SCRIPT_DIALOG_KIND kind = COREWEBVIEW2_SCRIPT_DIALOG_KIND_ALERT;
+    args->get_Kind(&kind);
+    const int32_t number = kind == COREWEBVIEW2_SCRIPT_DIALOG_KIND_ALERT ? 1 : kind == COREWEBVIEW2_SCRIPT_DIALOG_KIND_CONFIRM ? 2 :
+                           kind == COREWEBVIEW2_SCRIPT_DIALOG_KIND_PROMPT ? 3 : 4;
+    LPWSTR raw = nullptr;
+    std::wstring uri, message, text;
+    if (SUCCEEDED(args->get_Uri(&raw))) uri = take(raw);
+    raw = nullptr;
+    if (SUCCEEDED(args->get_Message(&raw))) message = take(raw);
+    raw = nullptr;
+    if (number == 3 && SUCCEEDED(args->get_DefaultText(&raw))) text = take(raw);
+    if (FAILED(args->GetDeferral(pending.deferral.out()))) return S_OK;  // cancelled
+    const int64_t id = g_next_request++;
+    g_dialogs[id] = pending;
+    emit(view.id, ADW_EVENT_DIALOG, id, &uri, &message, &text, {number});
+    return S_OK;
+}
+
+void answer_dialog(const AdwMessage& m) {
+    const auto at = g_dialogs.find(m.id);
+    if (at == g_dialogs.end()) return;
+    const PendingDialog pending = at->second;
+    g_dialogs.erase(at);
+    if (m.int_count > 0 && m.ints[0]) {
+        if (m.s1) pending.args->put_ResultText(m.s1);
+        pending.args->Accept();
+    }
+    pending.deferral->Complete();
+}
+
 // ------------------------------------------------------------------ views
+// The app's dialogs and popups are drawn in the activity's window, under its
+// child windows: the page's window has holes where they are, and while one of
+// them takes every touch the page takes none.
+void apply_cover(View& view, int width, int height) {
+    if (view.cover.empty() && !view.covered) return;
+    HRGN region = nullptr;
+    if (!view.cover.empty()) {
+        region = CreateRectRgn(0, 0, width, height);
+        for (const RECT& r : view.cover) {
+            const HRGN hole = CreateRectRgn(r.left - view.clip.left, r.top - view.clip.top, r.right - view.clip.left, r.bottom - view.clip.top);
+            if (region && hole) CombineRgn(region, region, hole, RGN_DIFF);
+            if (hole) DeleteObject(hole);
+        }
+    }
+    if (!SetWindowRgn(view.host, region, TRUE) && region) DeleteObject(region);
+    EnableWindow(view.host, view.cover.empty() || !view.modal);
+    if (view.parent) InvalidateRect(view.parent, nullptr, FALSE);
+    view.covered = !view.cover.empty();
+}
 void apply_bounds(View& view) {
     if (!view.host) return;
     const int cw = std::max<LONG>(0, view.clip.right - view.clip.left), ch = std::max<LONG>(0, view.clip.bottom - view.clip.top);
@@ -476,6 +538,7 @@ void apply_bounds(View& view) {
     } else {
         ShowWindow(view.host, SW_HIDE);
     }
+    if (!view.hidden_service) apply_cover(view, cw, ch);
     if (view.controller) {
         RECT bounds{view.x - view.clip.left, view.y - view.clip.top, view.x - view.clip.left + view.width, view.y - view.clip.top + view.height};
         view.controller->put_Bounds(bounds);
@@ -514,6 +577,9 @@ void read_geometry(View& view, const AdwMessage& m) {
         view.x = m.ints[0]; view.y = m.ints[1]; view.width = m.ints[2]; view.height = m.ints[3];
         view.clip = RECT{m.ints[4], m.ints[5], m.ints[6], m.ints[7]};
         view.visible = m.ints[8] != 0;
+        view.modal = m.int_count > 9 && m.ints[9] != 0;
+        view.cover.clear();
+        for (int32_t i = 10; i + 3 < m.int_count; i += 4) view.cover.push_back(RECT{m.ints[i], m.ints[i + 1], m.ints[i + 2], m.ints[i + 3]});
     }
 }
 
@@ -722,6 +788,12 @@ void hook(View& view) {
             return v ? on_request(*v, args) : S_OK;
         });
     view.webview->add_WebResourceRequested(requested, &token); requested->Release();
+    auto* dialog = callback<ICoreWebView2ScriptDialogOpeningEventHandler>(IID_ICoreWebView2ScriptDialogOpeningEventHandler,
+        [id](ICoreWebView2*, ICoreWebView2ScriptDialogOpeningEventArgs* args) -> HRESULT {
+            View* v = view_of(id);
+            return v ? on_dialog(*v, args) : S_OK;
+        });
+    view.webview->add_ScriptDialogOpening(dialog, &token); dialog->Release();
     Com<ICoreWebView2Settings> settings;
     if (SUCCEEDED(view.webview->get_Settings(settings.out()))) {
         // No window.chrome.webview on Android pages; no Edge status bar or
@@ -729,6 +801,7 @@ void hook(View& view) {
         settings->put_IsWebMessageEnabled(FALSE);
         settings->put_IsStatusBarEnabled(FALSE);
         settings->put_AreDevToolsEnabled(FALSE);
+        settings->put_AreDefaultScriptDialogsEnabled(FALSE);  // ScriptDialogOpening instead
         Com<ICoreWebView2Settings4> settings4;
         if (SUCCEEDED(settings->QueryInterface(IID_ICoreWebView2Settings4, settings4.out_void()))) {
             settings4->put_IsGeneralAutofillEnabled(FALSE);
@@ -833,6 +906,10 @@ void close_view(View& view) {
     view.host = nullptr;
     for (auto it = g_requests.begin(); it != g_requests.end();) {
         if (it->second.view == view.id) { if (it->second.deferral) it->second.deferral->Complete(); it = g_requests.erase(it); }
+        else ++it;
+    }
+    for (auto it = g_dialogs.begin(); it != g_dialogs.end();) {
+        if (it->second.view == view.id) { if (it->second.deferral) it->second.deferral->Complete(); it = g_dialogs.erase(it); }
         else ++it;
     }
 }
@@ -1014,6 +1091,7 @@ void shutdown(const AdwMessage& m) {
     for (auto& [id, view] : g_views) close_view(*view);
     g_views.clear();
     g_requests.clear();
+    g_dialogs.clear();
     g_cookie_manager.reset();
     const double started = now_ms();
     // browser_exited: 1 the browser process exited, 0 it did not in time,
@@ -1157,6 +1235,7 @@ void run(const AdwMessage& m) {
     case ADW_OP_INIT: init(m); return;
     case ADW_OP_SHUTDOWN: shutdown(m); return;
     case ADW_OP_RESPOND: respond(m); return;
+    case ADW_OP_DIALOG: answer_dialog(m); return;
     case ADW_OP_COOKIE: cookie(m); return;
     case ADW_OP_TEST_SPAWN: test_spawn(); return;
     case ADW_OP_CREATE:

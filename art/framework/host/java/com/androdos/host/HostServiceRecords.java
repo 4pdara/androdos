@@ -4,6 +4,8 @@ package com.androdos.host;
 import android.app.ActivityManager;
 import android.app.IApplicationThread;
 import android.app.IServiceConnection;
+import android.app.Notification;
+import android.app.Service;
 import android.app.ServiceStartArgs;
 import android.content.ComponentName;
 import android.content.Intent;
@@ -67,6 +69,7 @@ final class HostServiceRecords {
         IBinder published;
         boolean bindRequested;
         boolean foreground;
+        int notification;  // the one it shows while it runs in the foreground, or 0
         final List<Connection> connections = new ArrayList<>();
 
         Record(ServiceInfo info) {
@@ -205,6 +208,9 @@ final class HostServiceRecords {
         r.created = false;
         records.remove(r);
         HostActivityLauncher.applicationThread().scheduleStopService(r.token);
+        if (r.notification != 0) {
+            HostNotifications.cancel(null, r.notification, true);
+        }
         HostLog.record("service.destroy " + r.name.getShortClassName());
     }
 
@@ -340,13 +346,31 @@ final class HostServiceRecords {
         }
     }
 
-    static void foreground(IBinder token, int id) {
+    /** startForeground and stopForeground (id 0), with the service's notification. */
+    static void foreground(IBinder token, int id, Notification notification, int flags) {
+        int before;
         synchronized (LOCK) {
             Record r = find(token);
-            if (r != null) {
-                r.foreground = id != 0;
-                HostLog.record("service.foreground " + r.name.getShortClassName() + " " + r.foreground);
+            if (r == null) {
+                return;
             }
+            r.foreground = id != 0;
+            if (!r.info.packageName.equals(HostActivityLauncher.packageName())) {
+                return;  // a system app's: nothing of it is shown
+            }
+            before = r.notification;
+            // Detached, it is the app's own from now on; else it goes with the service.
+            boolean kept = id == 0 && (flags & (Service.STOP_FOREGROUND_REMOVE | Service.STOP_FOREGROUND_DETACH)) == 0;
+            r.notification = kept ? before : id;
+            HostLog.record("service.foreground " + r.name.getShortClassName() + " " + r.foreground);
+        }
+        if (id == 0 && before != 0 && (flags & Service.STOP_FOREGROUND_REMOVE) != 0 || id != 0 && before != 0 && before != id) {
+            HostNotifications.cancel(null, before, true);
+        } else if (id == 0 && before != 0) {
+            HostNotifications.leftForeground(before);
+        }
+        if (id != 0 && notification != null) {
+            HostNotificationManager.get().postForeground(id, notification);
         }
     }
 

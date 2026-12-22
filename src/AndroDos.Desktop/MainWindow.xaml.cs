@@ -169,6 +169,7 @@ public partial class MainWindow : Window
         DetailsPage.WindowModeRequested += async (app, mode) => await SetWindowModeAsync(app, mode);
         DetailsPage.WindowResetRequested += ResetWindowPlacement;
         DetailsPage.DeviceDecisionRequested += SetDeviceDecision;
+        DetailsPage.NotificationDecisionRequested += SetNotificationDecision;
         // The engine's question may have been answered while the manager was behind the app's window.
         Activated += (_, _) => { if (!smokeRun && DetailsPage.IsVisible) DetailsPage.RefreshDevices(); };
 
@@ -529,6 +530,26 @@ public partial class MainWindow : Window
                 DeviceDecision.Allowed => $"{name}: מותר ל\"{app.DisplayName}\".",
                 DeviceDecision.Denied => $"{name}: חסום ל\"{app.DisplayName}\".",
                 _ => $"{name}: \"{app.DisplayName}\" תישאל בפעם הבאה שתבקש."
+            };
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            StatusText.Text = "הפעולה לא הושלמה";
+            AppMessageDialog.ShowError(this, "לא ניתן לשמור את ההחלטה", error.Message);
+            DetailsPage.RefreshDevices();
+        }
+    }
+
+    private void SetNotificationDecision(ManagedApp app, DeviceDecision decision)
+    {
+        try
+        {
+            AppNotifications.Set(library.Paths, app, decision);
+            StatusText.Text = decision switch
+            {
+                DeviceDecision.Allowed => $"התראות: מותרות ל\"{app.DisplayName}\".",
+                DeviceDecision.Denied => $"התראות: חסומות ל\"{app.DisplayName}\".",
+                _ => $"התראות: \"{app.DisplayName}\" תישאל בפעם הבאה שתבקש."
             };
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -976,6 +997,8 @@ public partial class MainWindow : Window
                 WindowModeCardLightRendered = false,
                 WindowModeCardDarkRendered = false,
                 DevicesUnrequested = "",
+                Notifications = "",
+                NotificationsAsked = "",
                 Devices = "",
                 DevicesCardRendered = false,
             };
@@ -1006,10 +1029,13 @@ public partial class MainWindow : Window
                 // The devices the user decides about (made-up decisions: nothing is saved).
                 DetailsPage.BringPermissionsIntoView();
                 var devicesUnrequested = DetailsPage.DeviceChoicesText;
+                var notifications = DetailsPage.NotificationChoicesText;
+                DetailsPage.BindNotifications(asks: true, requested: true, DeviceDecision.Unasked);
                 DetailsPage.BindDevices(DeviceAccess.All.ToHashSet(), new Dictionary<AppDevice, DeviceDecision>
                     { [AppDevice.Microphone] = DeviceDecision.Allowed, [AppDevice.Location] = DeviceDecision.Denied, [AppDevice.Camera] = DeviceDecision.Unasked });
                 await Task.Delay(150);
                 var devices = DetailsPage.DeviceChoicesText;
+                var notificationsAsked = DetailsPage.NotificationChoicesText;
                 var devicesLight = CaptureElement(DetailsPage.PermissionsCardElement, smokeOutput + ".devices.light.png");
                 App.Theme.SetMode(AndroDos.Desktop.Models.ThemeMode.Dark);
                 await Task.Delay(200);
@@ -1047,6 +1073,8 @@ public partial class MainWindow : Window
                     WindowModeCardLightRendered = windowLight,
                     WindowModeCardDarkRendered = windowDark,
                     DevicesUnrequested = devicesUnrequested,
+                    Notifications = notifications,
+                    NotificationsAsked = notificationsAsked,
                     Devices = devices,
                     DevicesCardRendered = devicesLight && devicesDark,
                 };

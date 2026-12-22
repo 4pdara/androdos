@@ -6,11 +6,15 @@ import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.ViewTreeObserver;
 import android.webkit.ConsoleMessage;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.JsPromptResult;
+import android.webkit.JsResult;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -41,7 +45,7 @@ public final class WebViewActivity extends Activity {
     private final Handler main = new Handler(Looper.getMainLooper());
     private WebView web;
     private int run;
-    private boolean phase2, finished, detachedDone, finishWaiting;
+    private boolean phase2, finished, detachedDone, finishWaiting, dialogsDone;
     private WebView decoder;
     private LinearLayout root;
 
@@ -232,14 +236,97 @@ public final class WebViewActivity extends Activity {
             record("policy_page", value);
             main.post(new Runnable() {
                 @Override public void run() {
-                    root.removeView(decoder);
-                    decoder.destroy();
                     detachedDone = true;
                     if (finishWaiting) {
                         finishRun();
                     }
                 }
             });
+        }
+
+        @JavascriptInterface public void closedPage(String value) {
+            record("closed_page", value);
+        }
+
+        /** The answers the page got; then it is left, after a touch, as a page may ask then only. */
+        @JavascriptInterface public void dialogs(String value) {
+            record("js_answers", value);
+            main.post(new Runnable() {
+                @Override public void run() {
+                    long now = SystemClock.uptimeMillis();
+                    for (int action : new int[] {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
+                        MotionEvent event = MotionEvent.obtain(now, now, action, 50, 50, 0);
+                        decoder.dispatchTouchEvent(event);
+                        event.recycle();
+                    }
+                    main.postDelayed(new Runnable() {
+                        @Override public void run() {
+                            decoder.evaluateJavascript("location.href='about:blank'", null);
+                        }
+                    }, 1000);
+                }
+            });
+        }
+    }
+
+    /** The page's alert, confirm and prompt, answered by the app; one is left to Android's own dialog. */
+    final class Dialogs extends WebChromeClient {
+        private void note(String key, String url, String message) {
+            record(key, message + " url=" + url + " main=" + (Looper.myLooper() == Looper.getMainLooper()));
+        }
+
+        @Override public boolean onJsAlert(WebView view, String url, String message, JsResult result) {
+            note("js_alert", url, message);
+            result.confirm();
+            return true;
+        }
+
+        @Override public boolean onJsConfirm(WebView view, String url, String message, final JsResult result) {
+            if ("sure?".equals(message)) {
+                main.postDelayed(new Runnable() {  // the page waits meanwhile
+                    @Override public void run() {
+                        result.confirm();
+                    }
+                }, 500);
+                return true;
+            }
+            main.postDelayed(new Runnable() {
+                @Override public void run() {
+                    record("js_default", "focus=" + web.hasWindowFocus());
+                }
+            }, 2000);
+            return false;
+        }
+
+        @Override public boolean onJsPrompt(WebView view, String url, String message, String text, JsPromptResult result) {
+            if ("name?".equals(message)) {
+                result.confirm(text + "!");
+            } else {
+                result.cancel();
+            }
+            return true;
+        }
+
+        @Override public boolean onJsBeforeUnload(WebView view, String url, String message, JsResult result) {
+            note("js_before_unload", url, "asked");
+            result.confirm();
+            main.postDelayed(new Runnable() {
+                @Override public void run() {
+                    end("left=" + decoder.getUrl());
+                }
+            }, 2000);
+            return true;
+        }
+    }
+
+    /** The end of the dialogs' page, or of the wait for it. */
+    private void end(String how) {
+        if (!dialogsDone) {
+            dialogsDone = true;
+            record("js_end", how);
+            root.removeView(decoder);
+            decoder.destroy();
+            writeFile("done.txt", "done");
         }
     }
 
@@ -252,7 +339,17 @@ public final class WebViewActivity extends Activity {
             return;
         }
         finished = true;
-        writeFile("done.txt", "done");
+        if (decoder == null) {
+            writeFile("done.txt", "done");
+            return;
+        }
+        decoder.setWebChromeClient(new Dialogs());
+        decoder.loadUrl("file:///android_asset/dialogs.html");
+        main.postDelayed(new Runnable() {
+            @Override public void run() {
+                end("timeout");
+            }
+        }, 60000);
     }
 
     final class Bridge {

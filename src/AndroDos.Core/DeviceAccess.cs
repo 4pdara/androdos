@@ -66,7 +66,7 @@ public static class DeviceAccess
     }
 
     /// <summary>The engine writes the file in place, in one step, and nobody else may have it open meanwhile.</summary>
-    private static FileStream Open(string path, FileMode mode, FileAccess access, FileShare share)
+    internal static FileStream Open(string path, FileMode mode, FileAccess access, FileShare share)
     {
         for (var attempt = 0; ; attempt++)
         {

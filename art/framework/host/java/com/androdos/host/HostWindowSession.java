@@ -228,9 +228,9 @@ final class HostWindowSession extends IWindowSession.Default {
      * The window's launcher icon (the activity's android:icon, else the
      * application's, else the system's default app icon; adaptive icons
      * drawn with the system's icon mask) as {@code size} x {@code size}
-     * ARGB pixels, or null.
+     * ARGB pixels, or null. Without {@code attrs}: the application's.
      */
-    private static int[] iconPixels(WindowManager.LayoutParams attrs, int size) {
+    static int[] iconPixels(WindowManager.LayoutParams attrs, int size) {
         if (size <= 0) {
             return null;
         }

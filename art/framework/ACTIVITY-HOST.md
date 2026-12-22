@@ -387,8 +387,8 @@ those runs this section read "implemented, not yet qualified on Windows".
   streams of `ParcelFileDescriptor.createPipe`, read and write sockets and
   pipes too.
 - **Other services real apps needed:** `FileObserver` (ReadDirectoryChangesW),
-  `trust` and `notification` (no Android lock screen; notifications not shown
-  yet), the PathParser and AnimatedVectorDrawable JNI, BinderInternal
+  `trust` (no Android lock screen) and `notification` (see "Notifications"
+  below), the PathParser and AnimatedVectorDrawable JNI, BinderInternal
   housekeeping, `HardwareRenderer.setupShadersDiskCache`, and `statvfs`.
 - **Markor so far:** it runs, and the intro is driven by clicks (run
   47660520600 onward). It reaches the main screen (run 47663111007) and the
@@ -514,3 +514,97 @@ saving reached only the app's own storage (AntiSplit-M).
   needs no user; from outside, the script counts the app's desktop windows,
   goes back with Escape, saves a file with a Hebrew name through the Save
   dialog, refuses a link and starts the app again right after closing it.
+
+## Notifications (22 December 2026)
+
+An app's notifications are Windows notifications.
+
+- **App** (`HostNotifications`, `HostNotificationManager`). The list of what is
+  posted (at most 50, as on Android), by tag and id; a thread of its own tells
+  the engine, so `notify` never waits, and one that changes often is shown again
+  once a second, in its last state. The channel decides: none, or importance
+  NONE, is not posted; LOW and MIN are quiet; DEFAULT and HIGH show a popup,
+  with a sound if the channel has one. One that goes on (ongoing, a foreground
+  service's, a progress bar) shows a popup only when it comes and only from a
+  HIGH channel; if the user closes it, its updates do not bring it back. A
+  group's summary is left out while its children are shown. Not shown: pictures,
+  the action buttons, inline replies, custom views (their title and text are).
+- **Click and dismissal.** The engine brings the window forward and the host
+  sends `contentIntent` as SystemUI does (then `FLAG_AUTO_CANCEL`), or
+  `deleteIntent`. `HostTask` delivers `onNewIntent` to a running activity by
+  launch mode and flags; the app's own launch intent only brings it forward.
+  The app gets notifications only while it runs, and at its end they are gone:
+  nothing would answer a click.
+- **Permission.** As on Android: an app for API 32 or older may show them until
+  its user says no; one for API 33 or newer asks (`POST_NOTIFICATIONS`), in the
+  message box of DEVICE-ACCESS.md. The answer is kept in
+  `DATA_ROOT\APP_ID\notifications.txt` (`notifications=allowed` or
+  `notifications=denied`), which the app cannot write; anything else in it is
+  a no. The manager (app's details; `AndroDos.Cli notifications ID
+  [allowed|denied|ask]`) writes the same file and a running app is held to it.
+  `areNotificationsEnabled` and the permission also follow Windows' own switch
+  for the app and for all notifications.
+- **Engine, outside the AppContainer** (`engine/src/notifications.cpp`,
+  `notification_text.cpp`; C++/WinRT of the Windows SDK). The app asks once on
+  the desktop pipe (`notifications open`) and gets two pipes of its own
+  (`app_channel.cpp`): requests, and events. A toast needs an app identity. An
+  unpackaged program can get one from a Start menu shortcut or from
+  `HKCU\Software\Classes\AppUserModelId\<id>`; the engine uses the registry
+  key: no administrator, no shortcut per app, and the name and icon are data.
+  The id is the one the app's window has, `AndroDos.App.<app id>`, so each app
+  has its own switch in Windows' settings. The name is the one in the user's
+  library. The key goes at the end of the run, when the app is removed and at
+  uninstall. No program is registered to be started by a click.
+- **Not trusted.** Every byte comes from the app. Title and text are cut (200
+  and 1000 characters), cleaned of what XML does not allow and escaped; the XML
+  is the engine's. The toast says "AndroDos" below the text, so an app cannot
+  pass for Windows. At most 20 changes at once and 5 a second, of them 3 popups
+  at once and one every 4 seconds; the rest are shown quietly or later. The log
+  has numbers only (`ANDRODOS_NOTIFICATIONS show key= popup= sound=`), never a
+  title or text, so a problem report has none either.
+- **Tests.** `engine/tests/notification_tests.cpp` (escaping, limits, the
+  decision's file, the icon's PNG; every host), `tests/AndroDos.Tests` and
+  `scripts/windows-smoke.py` (the manager), and the fourth run of
+  `scripts/apps-windows-tests.py` (fixture `samples/art-apps/Notices.java`).
+  Nobody clicks on a hosted runner and a server may have notifications off, so
+  with `ANDRODOS_NOTIFICATIONS_TEST=<folder>` in the engine's environment it
+  also writes each toast's XML there, takes a file `click-<number>` or
+  `dismiss-<number>` for Windows' event, and goes on when Windows refuses. The
+  report says whether Windows took them (`windows_took_them`) and what its own
+  list had (`windows_list`). That a popup is seen, its look, and a real click
+  need a PC. Not run on Windows yet (22 December 2026).
+
+## The clipboard (22 December 2026)
+
+Plain text goes both ways between an app's clipboard and Windows'.
+
+- **Who touches Windows' clipboard**: the engine, outside the AppContainer
+  (`engine/src/clipboard.cpp`), not the app's process. An AppContainer process
+  with a window can open the clipboard itself while it has the focus, but then
+  the app's own native code would decide what is read and how it is marked. The
+  app's process asks on pipes of its own (`clipboard open` on the desktop pipe,
+  `app_channel.cpp`), so the rules hold whatever the app does.
+- **Windows to app**: only when the app asks (`ClipboardManager`) and the window
+  in front is the app's; never in the background, and the app's change
+  listeners do not hear of it. If nothing was copied in Windows since the app's
+  own clip, the app gets its own clip with all it had. If something without text
+  was copied there, there is no clip. Windows' text is not kept by the host.
+- **App to Windows**: when the app sets a clip with text while its window is in
+  front, or in place of what this app itself put there. In the background, and
+  for a picture, a file or an intent, the clip stays the app's own.
+  `clearPrimaryClip` clears Windows' clipboard only if the text there is the
+  app's.
+- **Sensitive text.** `EXTRA_IS_SENSITIVE` becomes the formats
+  `ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory`
+  (0) and `CanUploadToCloudClipboard` (0), set before the text; if one cannot be
+  set, the text is not. A text of another program with one of them (a password
+  manager's) reaches the app the user pastes it into with `EXTRA_IS_SENSITIVE`.
+- **Limits.** A million UTF-16 units each way; a longer text is not exchanged.
+  LF in the app, CRLF in Windows. HTML and styles are left out: another
+  program's HTML can be large and carries addresses the user did not see.
+  Texts are never logged.
+- **Test**: the fifth run of `scripts/apps-windows-tests.py`
+  (`samples/art-apps/Clips.java`), with the script as the other program, reads
+  Windows' clipboard and its formats after each step. That the history (Win+V)
+  leaves a marked text out is Windows' part and is not tested. Not run on Windows
+  yet (22 December 2026).
