@@ -14,7 +14,7 @@ base = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(base)
 require, wait = base.require, base.wait
 PACKAGE, DRAWN = 'app.olauncher', 'org.fossify.clock'
-LARGE, QUEUED = 'io.anuke.mindustry', 'org.fossify.notes'
+LARGE, QUEUED = 'io.anuke.mindustry', 'org.fossify.math'  # both in the tested list the store opens with
 PICTURE = r'''
 param([int]$Process, [string]$Path)
 Add-Type -AssemblyName System.Drawing
@@ -102,7 +102,7 @@ def main():
             require(ui('press', 'Store-' + package) and ui('press', 'PrimaryActionButton'), 'could not choose ' + package)
 
         choose(LARGE, 'mindustry')
-        choose(QUEUED, 'fossify notes')
+        choose(QUEUED, 'fossify math')
         said = ui('text', 'Store-' + QUEUED)
         during = LARGE not in apps.read_text(encoding='utf-8')
         picture('store-queue.png')
