@@ -1344,3 +1344,13 @@ The 2022 host has a WebView2 Runtime below the engine's minimum. Webmini and
 Open Grind both ask AndroidX for DOCUMENT_START_SCRIPT, which the provider
 lacked; it has it since `33b6e1c`, and since then the job updates the host's
 runtime first and plays Match 3.
+
+Later run, 22 December 2026 (run 50975080864, engine and build of `968a586`;
+the report itself, both hosts, CPU and GPU passes): all seven apps pass the
+smoke checks. What the screenshots show beyond the first run:
+
+| App | Both hosts |
+| --- | --- |
+| Match 3 | level 1 opens, a tile is selected by a click; no match was played |
+| Webmini | its WebView opens gemini.google.com; the job has no network, so the page itself was not seen |
+| Open Grind | starts and shows its own page "Unexpected error"; not usable yet |
