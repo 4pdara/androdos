@@ -1317,3 +1317,12 @@ has not been established. Do not bundle them, impersonate a certified device
 or report a fabricated Integrity result. Record the supported integration and
 its actual behavior before making any Google compatibility claim. Framework,
 UI, storage, networking and installer work can continue independently.
+
+## Reported apps
+
+`art/framework/app-reported.lock.json` pins the F-Droid apps the owner
+reported as failing in beta 5 (22 December 2026): Webmini, Open Grind,
+Match 3, Easter Eggs, Organic Maps, 2048 Open Fun Game and Mindustry. The
+gate's `app_reported` input smoke-runs them with the matrix's scripts (CPU
+and GPU passes, both hosts), as a report and not a gate; it never runs the
+50 apps of the matrix. An app that still fails waits for the next report.

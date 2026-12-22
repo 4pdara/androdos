@@ -77,6 +77,11 @@ on:
         required: false
         default: false
         type: boolean
+      app_reported:
+        description: Smoke-run the apps users reported (art/framework/app-reported.lock.json), CPU and GPU (WARP) passes on both hosts; a report, not a gate (requires app_probe and canvas_probe)
+        required: false
+        default: false
+        type: boolean
       bionic_libc_experiment:
         description: A4 experiment - also run every real app over the fallback, the hand-written bionic subset (the original libc.so is the default; reported in the app report, never a gate; requires app_probe)
         required: false
@@ -720,6 +725,14 @@ jobs:
     with:
       kind: regression
       shards: '[0]'
+  app-reported:
+    needs: [build, resource-apk, angle]
+    if: github.event_name == 'workflow_dispatch' && inputs.app_reported && inputs.app_probe && inputs.canvas_probe
+    uses: ./.github/workflows/app-matrix-windows.yml
+    with:
+      kind: reported
+      shards: '[0]'
+      shard_count: 1
   windows:
     needs: [build, resource-apk, angle]
     if: always() && needs.build.result == 'success' && (needs.resource-apk.result == 'success' || needs.resource-apk.result == 'skipped') && (needs.angle.result == 'success' || needs.angle.result == 'skipped')

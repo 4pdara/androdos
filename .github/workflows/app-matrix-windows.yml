@@ -7,6 +7,8 @@ name: M3 app matrix on Windows x64 (called by art-dex-windows.yml)
 #                    a report (app-matrix-report artifact, job summary), not a gate.
 #   kind regression: only the lock's regression apps, one shard per host; every
 #                    pass must pass (a required check whenever app_probe runs).
+#   kind reported:   the apps users reported (art/framework/app-reported.lock.json),
+#                    one shard per host; a report, not a gate.
 # The APKs are fetched from f-droid.org in CI only, verified with apksigner on
 # Linux, fetched again by each Windows job and accepted only with the verified
 # SHA-256; none is committed, uploaded or shipped.
@@ -43,7 +45,7 @@ jobs:
       - name: Check the matrix lock and the failure classifier
         run: python3 scripts/app-matrix-tests.py
       - name: Fetch the pinned APKs from f-droid.org and verify each with apksigner against its pinned signer (never uploaded)
-        run: python3 scripts/app-matrix-fetch.py --output artifacts/app-matrix-verified ${{ inputs.kind == 'regression' && '--regression-only' || '' }} ${{ inputs.whatsapp && '--whatsapp' || '' }}
+        run: python3 scripts/app-matrix-fetch.py --output artifacts/app-matrix-verified ${{ inputs.kind == 'regression' && '--regression-only' || '' }} ${{ inputs.kind == 'reported' && '--lock art/framework/app-reported.lock.json' || '' }} ${{ inputs.whatsapp && '--whatsapp' || '' }}
       - name: Count the apps to run
         id: count
         run: python3 -c "import json;r=json.load(open('artifacts/app-matrix-verified/report.json'));print('apps=%d'%len(r['apps']))" >> "$GITHUB_OUTPUT"
@@ -133,7 +135,7 @@ jobs:
       - name: Build the WebView provider's library with MSVC and the pinned WebView2 SDK (A7 WebView)
         run: python scripts/webview-bridge-windows-build.py --output artifacts/windows-webview-bridge
       - name: Smoke-run the ${{ inputs.kind }} apps with run-app inside AppContainer (shard ${{ matrix.shard }})
-        run: python scripts/app-matrix-run.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge --angle artifacts/windows-angle --verified artifacts/app-matrix-verified/report.json --output artifacts/app-matrix-results --host ${{ matrix.os }} --shard ${{ matrix.shard }} --shards ${{ inputs.kind == 'regression' && 1 || inputs.shard_count }} ${{ inputs.kind == 'regression' && '--regression' || '' }} ${{ inputs.whatsapp && '--whatsapp' || '' }} --symbols artifacts/windows-framework-resource-jni/native-symbols.json artifacts/windows-java-native/native-symbols.json
+        run: python scripts/app-matrix-run.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge --angle artifacts/windows-angle ${{ inputs.kind == 'reported' && '--lock art/framework/app-reported.lock.json' || '' }} --verified artifacts/app-matrix-verified/report.json --output artifacts/app-matrix-results --host ${{ matrix.os }} --shard ${{ matrix.shard }} --shards ${{ inputs.kind == 'regression' && 1 || inputs.shard_count }} ${{ inputs.kind == 'regression' && '--regression' || '' }} ${{ inputs.whatsapp && '--whatsapp' || '' }} --symbols artifacts/windows-framework-resource-jni/native-symbols.json artifacts/windows-java-native/native-symbols.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

@@ -1,0 +1,221 @@
+{
+  "schema": 1,
+  "purpose": "Apps of F-Droid the owner reported as failing in beta 5 (docs/APP-COMPATIBILITY.md, \"Reported apps\"), smoke-tested on request by the matrix's scripts (art-dex-windows app_reported): a report, not a gate. Fetched in CI only, verified with apksigner, never committed or shipped.",
+  "provenance": {
+    "index": "https://f-droid.org/repo/index-v2.json",
+    "index_sha256": "2e29fa42ff2289f5c637581b6f7e1a86e9a1d31ce226375088c706b12184a4e6",
+    "index_timestamp_ms": 1797797630992,
+    "method": "Each pin (file, size, SHA-256, signer, nativecode) is the index entry of the version. The index came over HTTPS; scripts/app-matrix-fetch.py verifies each APK with apksigner against its pinned signer."
+  },
+  "smoke": {
+    "window_seconds": 150,
+    "first_frame_ms": 60000,
+    "click": "middle of the window",
+    "key": "VK_DOWN",
+    "close": "WM_CLOSE",
+    "internet": false
+  },
+  "regression": [],
+  "apps": [
+    {
+      "id": "com.webmini.app",
+      "name": "Webmini",
+      "area": "web app launcher (a dialog in onCreate)",
+      "version_name": "2.0",
+      "version_code": 26,
+      "file": "com.webmini.app_26.apk",
+      "urls": [
+        "https://f-droid.org/repo/com.webmini.app_26.apk",
+        "https://f-droid.org/archive/com.webmini.app_26.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/com.webmini.app_26.apk"
+      ],
+      "bytes": 2396744,
+      "sha256": "0a8e31fb0e3d0dc15e94580b4fcca3b86bcc27c87e51f61bb914d7d134f4c433",
+      "signer_sha256": [
+        "676e69accfe0aaf1c8e4fceddd0a36a63f9d7303cf8c77cf3cd8f660213eb1d0"
+      ],
+      "min_sdk": 21,
+      "target_sdk": 34,
+      "abis": [],
+      "abi_class": "java",
+      "anti_features": [
+        "NonFreeNet"
+      ],
+      "fdroid_page": "https://f-droid.org/packages/com.webmini.app/"
+    },
+    {
+      "id": "org.opengrind",
+      "name": "Open Grind",
+      "area": "launcher icon as an alias, component lists",
+      "version_name": "0.1.0-rc.2",
+      "version_code": 12004,
+      "file": "org.opengrind_12004.apk",
+      "urls": [
+        "https://f-droid.org/repo/org.opengrind_12004.apk",
+        "https://f-droid.org/archive/org.opengrind_12004.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/org.opengrind_12004.apk"
+      ],
+      "bytes": 31178414,
+      "sha256": "fdd50c23be2682acd242d017ddca180eadf17d0e6cb0201167217bbc60706b5e",
+      "signer_sha256": [
+        "2805fdd8f0badb9424d3244c5e5b3473cef5b8798ec1117382e89eda45c3658c"
+      ],
+      "min_sdk": 28,
+      "target_sdk": 36,
+      "abis": [
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [
+        "NonFreeAdd",
+        "NonFreeNet",
+        "TetheredNet"
+      ],
+      "fdroid_page": "https://f-droid.org/packages/org.opengrind/"
+    },
+    {
+      "id": "com.sidhant.match3",
+      "name": "Match 3",
+      "area": "game (OpenGL, emoji)",
+      "version_name": "1.0.18",
+      "version_code": 20193,
+      "file": "com.sidhant.match3_20193.apk",
+      "urls": [
+        "https://f-droid.org/repo/com.sidhant.match3_20193.apk",
+        "https://f-droid.org/archive/com.sidhant.match3_20193.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/com.sidhant.match3_20193.apk"
+      ],
+      "bytes": 8661980,
+      "sha256": "7f3ead84546609828606b9ad338be566b36b6dc907fc4a9ae6e49794ec1e8d30",
+      "signer_sha256": [
+        "dda210d3e58b8940556dd9bae763f5c2b167d543443a8e128fd68f5c60cc4aea"
+      ],
+      "min_sdk": 24,
+      "target_sdk": 36,
+      "abis": [
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/com.sidhant.match3/"
+    },
+    {
+      "id": "com.dede.android_eggs",
+      "name": "Easter Eggs",
+      "area": "popups in dialogs, animation",
+      "version_name": "5.8.2",
+      "version_code": 86,
+      "file": "com.dede.android_eggs_86.apk",
+      "urls": [
+        "https://f-droid.org/repo/com.dede.android_eggs_86.apk",
+        "https://f-droid.org/archive/com.dede.android_eggs_86.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/com.dede.android_eggs_86.apk"
+      ],
+      "bytes": 7085641,
+      "sha256": "0f3b9b5f0c20e1ae3bad127ba59758f153c8ea6142194362d8753664dfbd0add",
+      "signer_sha256": [
+        "2e9e0ce7c37d0502aa5173ae9f96a190005099f1adb9f89c68d0ca01f63fa61d"
+      ],
+      "min_sdk": 24,
+      "target_sdk": 37,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/com.dede.android_eggs/"
+    },
+    {
+      "id": "app.organicmaps",
+      "name": "Organic Maps・Offline Map & GPS",
+      "area": "maps (OpenGL surface)",
+      "version_name": "2026.12.02-5-FDroid",
+      "version_code": 26120205,
+      "file": "app.organicmaps_26120205.apk",
+      "urls": [
+        "https://f-droid.org/repo/app.organicmaps_26120205.apk",
+        "https://f-droid.org/archive/app.organicmaps_26120205.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/app.organicmaps_26120205.apk"
+      ],
+      "bytes": 65986077,
+      "sha256": "87c274574c7428bd7e6c8b9fe5d47645f9b877a00621570146e0f692b1ec20e1",
+      "signer_sha256": [
+        "e216fc386c327ec88d056026f1dea27be2bc3f9d7ee956e4361c4b64ec459fe9"
+      ],
+      "min_sdk": 21,
+      "target_sdk": 36,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [
+        "NonFreeAssets"
+      ],
+      "fdroid_page": "https://f-droid.org/packages/app.organicmaps/"
+    },
+    {
+      "id": "org.andstatus.game2048",
+      "name": "2048 Open Fun Game",
+      "area": "game (Canvas)",
+      "version_name": "1.16.4",
+      "version_code": 49,
+      "file": "org.andstatus.game2048_49.apk",
+      "urls": [
+        "https://f-droid.org/repo/org.andstatus.game2048_49.apk",
+        "https://f-droid.org/archive/org.andstatus.game2048_49.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/org.andstatus.game2048_49.apk"
+      ],
+      "bytes": 1364078,
+      "sha256": "c9dbd0595154e369f72fa9ef0d5022e57b704d18753788c30c95b283d8bf5646",
+      "signer_sha256": [
+        "71d6c438cf63f3515407aa5b36f9c6e859a25ce8b981a01f879290cf5f412113"
+      ],
+      "min_sdk": 24,
+      "target_sdk": 37,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/org.andstatus.game2048/"
+    },
+    {
+      "id": "io.anuke.mindustry",
+      "name": "Mindustry",
+      "area": "game (OpenGL, memory)",
+      "version_name": "8-fdroid-160.8",
+      "version_code": 1116,
+      "file": "io.anuke.mindustry_1116.apk",
+      "urls": [
+        "https://f-droid.org/repo/io.anuke.mindustry_1116.apk",
+        "https://f-droid.org/archive/io.anuke.mindustry_1116.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/io.anuke.mindustry_1116.apk"
+      ],
+      "bytes": 78190876,
+      "sha256": "fca4c9d9d2218eb6f9d0a810abb0f8bf66863abcc5362319882e5a7c3cee0290",
+      "signer_sha256": [
+        "fbd07935ef2e2ada5d918aea62ec25dd7dda7407492c6c3d1582b59b6cb84bed"
+      ],
+      "min_sdk": 21,
+      "target_sdk": 36,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [],
+      "fdroid_page": "https://f-droid.org/packages/io.anuke.mindustry/"
+    }
+  ]
+}
