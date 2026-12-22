@@ -108,6 +108,11 @@ the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does n
   (fixtures not uploaded or with CRLF, one request code used twice, a variable).
   Camera, old app and native activity have therefore not run on Windows yet.
   The privacy text for beta 7 is in PRIVACY-POLICY.he.md and LegalTexts.cs.
+- Version numbers, RELEASE-NOTES-0.2.md, update notes and the READMEs on the branch
+  say beta 7 since 22 December. They describe the new parts as working: the second
+  full gate (51050820886, 9ff6fdc) must confirm each before main gets them, and the
+  section "מה עובד" of the notes still has beta 6's numbers. The engine pins are
+  beta 6's until beta 7's engine installer exists.
 - main must get beta 6's pin commits only, on top of 7bdcc1e, not this branch.
 
 **For beta 7** (the owner asked for them on 22 December 2026): old signatures,
