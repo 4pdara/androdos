@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 #include "windows_path.hpp"
+#include "app_uid.h"
 #include "guest_environment.hpp"
 #include "linux_sysconf.h"
 #include <nativehelper/ScopedPrimitiveArray.h>
@@ -254,12 +255,11 @@ jint Linux_writeBytes(JNIEnv* env,jobject,jobject java_fd,jobject data,jint offs
     }
     return done;
 }
-// Android identity of the single application in this engine process:
-// Process.FIRST_APPLICATION_UID (user 0, app id 10000). It is an Android-side
-// value only (UserHandle, ApplicationInfo.uid, Binder calling identity) and
-// grants nothing on Windows, where the AppContainer SID is the boundary.
-// Per-app values assigned by the manager come with multi-app data sharing.
-constexpr jint kApplicationUid=10000;
+// Android identity of the single application in this engine process (app_uid.h).
+// It is an Android-side value only (UserHandle, ApplicationInfo.uid, Binder
+// calling identity) and grants nothing on Windows, where the AppContainer SID
+// is the boundary.
+const jint kApplicationUid=static_cast<jint>(AndroDosAppUid());
 jint Linux_nativeGetuid() {return kApplicationUid;}
 jint Linux_nativeGettid() {return static_cast<jint>(GetCurrentThreadId());}
 jint Linux_nativeGetpid() {return static_cast<jint>(GetCurrentProcessId());}

@@ -4,8 +4,9 @@
 // art/framework/ACTIVITY-HOST.md). There is no Binder driver: a Binder object
 // is a Java object plus an opaque holder ID. AIDL asInterface() returns local
 // objects through queryLocalInterface, so no Parcel crosses a process. The
-// calling identity is always this process; nothing here grants another
-// identity or reaches another process.
+// calling identity is this process, except on a thread that handles a call
+// from another process (HostRemote, art/framework/SYSTEM-APPS.md "Processes of
+// their own"): there it is the caller's UID and PID as the engine gave them.
 #include <windows.h>
 #include <jni.h>
 #include <nativehelper/jni_macros.h>
@@ -62,18 +63,30 @@ jint load_uid(JNIEnv* env) {
     own_uid.store(value,std::memory_order_release);return value;
 }
 jint uid(){return own_uid.load(std::memory_order_acquire);}
-jint Binder_getCallingPid(){return static_cast<jint>(GetCurrentProcessId());}
-jint Binder_getCallingUid(){return uid();}
-jboolean Binder_isDirectlyHandlingTransactionNative(){return JNI_FALSE;}
-jboolean Binder_hasExplicitIdentity(){return JNI_FALSE;}
-// libbinder encodes uid in the high and pid in the low 32 bits. With no
-// incoming transaction both are always this process. Restoring any token keeps
-// that identity: a token naming another identity changes nothing (a critical
-// native cannot throw), so no caller can assume another uid or pid.
+// The calls from other processes this thread handles, the innermost last.
+struct Transaction {jint uid,pid;bool cleared;jint policy,work_source;Transaction* outer;};
+thread_local Transaction* transaction=nullptr;  // no destructor: AndroDosBinderLeave frees each
+const Transaction* caller(){return transaction==nullptr || transaction->cleared?nullptr:transaction;}
+jlong token(jint id,jint pid){return (static_cast<jlong>(static_cast<uint32_t>(id))<<32)|static_cast<uint32_t>(pid);}
+jlong own_token(){return token(uid(),static_cast<jint>(GetCurrentProcessId()));}
+jint Binder_getCallingPid(){const auto* c=caller();return c?c->pid:static_cast<jint>(GetCurrentProcessId());}
+jint Binder_getCallingUid(){const auto* c=caller();return c?c->uid:uid();}
+jboolean Binder_isDirectlyHandlingTransactionNative(){return transaction==nullptr?JNI_FALSE:JNI_TRUE;}
+jboolean Binder_hasExplicitIdentity(){return transaction!=nullptr && transaction->cleared?JNI_TRUE:JNI_FALSE;}
+// libbinder encodes uid in the high and pid in the low 32 bits. Restoring takes
+// only this process's identity or that of the call the thread handles: a token
+// naming another changes nothing (a critical native cannot throw), so no code
+// can assume another uid or pid.
 jlong Binder_clearCallingIdentity() {
-    return (static_cast<jlong>(static_cast<uint32_t>(uid()))<<32)|static_cast<uint32_t>(GetCurrentProcessId());
+    const auto* c=caller();const jlong before=c?token(c->uid,c->pid):own_token();
+    if(c)transaction->cleared=true;
+    return before;
 }
-void Binder_restoreCallingIdentity(jlong){}
+void Binder_restoreCallingIdentity(jlong value) {
+    if(transaction==nullptr)return;
+    if(value==token(transaction->uid,transaction->pid))transaction->cleared=false;
+    else if(value==own_token())transaction->cleared=true;
+}
 thread_local jint strict_mode_policy=0;
 thread_local jint work_source_uid=-1;  // Binder.UNSET_WORKSOURCE
 void Binder_setThreadStrictModePolicy(jint policy){strict_mode_policy=policy;}
@@ -183,6 +196,17 @@ int32_t AndroDosBinderStrictModePolicy(){return Binder_getThreadStrictModePolicy
 void AndroDosSetBinderStrictModePolicy(int32_t policy){Binder_setThreadStrictModePolicy(policy);}
 int32_t AndroDosBinderWorkSourceUid(){return Binder_getCallingWorkSourceUid();}
 void AndroDosSetBinderWorkSourceUid(int32_t uid){Binder_setCallingWorkSourceUid(uid);}
+// Around a call from another process that this thread handles (HostRemote): its
+// caller's identity, and the thread's own strict mode policy and work source
+// afterwards, as IPCThreadState::executeCommand keeps them.
+void AndroDosBinderEnter(int32_t uid,int32_t pid) {
+    transaction=new Transaction{uid,pid,false,strict_mode_policy,work_source_uid,transaction};strict_mode_policy=0;work_source_uid=-1;
+}
+void AndroDosBinderLeave() {
+    auto* last=transaction;
+    if(last==nullptr)return;
+    strict_mode_policy=last->policy;work_source_uid=last->work_source;transaction=last->outer;delete last;
+}
 
 bool AndroDosRegisterFrameworkBinder(JNIEnv* env) {
     return load_uid(env)>=0 && bind(env,"android/os/Binder",binder_methods) &&

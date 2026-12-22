@@ -7,6 +7,7 @@
 // memory).
 #include "guest_proc.h"
 #include <windows.h>
+#include "app_uid.h"
 #include <psapi.h>
 #include <tlhelp32.h>
 #include <intrin.h>
@@ -19,7 +20,7 @@
 namespace adr_proc {
 namespace {
 constexpr uint64_t kPage=4096;
-constexpr unsigned kAppUid=10000;  // as the libc's system call layer answers getuid
+const unsigned kAppUid=AndroDosAppUid();  // as the libc's system call layer answers getuid
 std::mutex name_lock;
 std::string& process_name(){static std::string& name=*new std::string("app_process64");return name;}
 void add(std::string& out,const char* format,...) __attribute__((format(printf,2,3)));

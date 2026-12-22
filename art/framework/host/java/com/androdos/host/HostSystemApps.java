@@ -15,8 +15,6 @@ import android.content.pm.PackageManager;
 import android.content.pm.PackageParser;
 import android.content.pm.PermissionInfo;
 import android.content.pm.ProviderInfo;
-import android.content.pm.ServiceInfo;
-import android.content.pm.pkg.FrameworkPackageUserState;
 import android.content.res.ApkAssets;
 import android.content.res.XmlResourceParser;
 import android.os.Environment;
@@ -92,27 +90,36 @@ final class HostSystemApps {
     private static final int FIRST_UID = 10500;
     /** SystemConfig.ALLOW_ALL: the system partition may declare everything. */
     private static final int ALLOW_ALL = -1;
-    private static final FrameworkPackageUserState STATE = FrameworkPackageUserState.DEFAULT;
     private static final Object LOCK = new Object();
 
     /** One installed system package. */
-    static final class SystemApp {
-        final PackageParser.Package parsed;
-        final String packageName;
+    static final class SystemApp extends HostPackage {
         final boolean privileged;
-        final int uid;
-        final String dataDir;
+        /** Its system user (1 and up) in a folder of version 2, else 0. */
+        final int user;
         final Set<String> granted = new TreeSet<>();
 
-        SystemApp(PackageParser.Package parsed, boolean privileged, int uid, String dataDir) {
-            this.parsed = parsed;
-            this.packageName = parsed.packageName;
+        SystemApp(PackageParser.Package parsed, boolean privileged, int uid, String dataDir, int user) {
+            super(parsed, uid, dataDir);
             this.privileged = privileged;
-            this.uid = uid;
-            this.dataDir = dataDir;
+            this.user = user;
         }
 
-        /** A copy with the scan's placement (PackageManagerService's scan sets these on the package). */
+        @Override
+        int remoteUser() {
+            return user == HostRemote.user() ? 0 : user;
+        }
+
+        @Override
+        boolean enabled(ComponentInfo info) {
+            if (remote()) {
+                return HostPeer.enabled(this, info);
+            }
+            HostPackageManager packages = HostActivityLauncher.packages();
+            return user == 0 || packages == null || packages.states().enabled(info);
+        }
+
+        @Override
         ApplicationInfo place(ApplicationInfo generated) {
             if (generated == null) {
                 return null;
@@ -129,73 +136,99 @@ final class HostSystemApps {
             ai.credentialProtectedDataDir = dataDir;
             ai.deviceProtectedDataDir = dataDir;
             String directory = new File(parsed.baseCodePath).getParent();
-            ai.nativeLibraryRootDir = directory + "/lib";
-            ai.nativeLibraryDir = directory + "/lib/x86_64";
+            ai.nativeLibraryRootDir = user != 0 ? dataDir + "/lib" : directory + "/lib";
+            ai.nativeLibraryDir = user != 0 ? dataDir + "/lib" : directory + "/lib/x86_64";
             if (ai.processName == null) {
                 ai.processName = packageName;
             }
             return ai;
         }
 
-        private <T extends ComponentInfo> T place(T info) {
-            if (info != null) {
-                info.applicationInfo = place(info.applicationInfo);
-                if (info.processName == null) {
-                    info.processName = info.applicationInfo.processName;
-                }
-            }
-            return info;
-        }
-
-        ApplicationInfo applicationInfo(long flags) {
-            return place(PackageParser.generateApplicationInfo(parsed, (int) flags, STATE, 0));
-        }
-
-        ServiceInfo serviceInfo(PackageParser.Service s, long flags) {
-            ServiceInfo generated = PackageParser.generateServiceInfo(s, (int) flags, STATE, 0);
-            return generated == null ? null : place(new ServiceInfo(generated));
-        }
-
-        ProviderInfo providerInfo(PackageParser.Provider p, long flags) {
-            ProviderInfo generated = PackageParser.generateProviderInfo(p, (int) flags, STATE, 0);
-            return generated == null ? null : place(new ProviderInfo(generated));
-        }
-
-        PackageInfo packageInfo(long flags) {
-            Set<String> grants;
+        @Override
+        Set<String> grants() {
             synchronized (LOCK) {
-                grants = new TreeSet<>(granted);
+                return new TreeSet<>(granted);
             }
-            PackageInfo info = PackageParser.generatePackageInfo(parsed, new int[0], (int) (flags | HostPackageManager.MATCH_BOTH), 0L, 0L, grants, STATE, 0);
-            if (info == null) {
-                return null;
-            }
-            info.applicationInfo = place(info.applicationInfo);
-            HostMicroG.present(parsed, info, flags);
-            for (ComponentInfo[] group : new ComponentInfo[][] {info.activities, info.receivers, info.services, info.providers}) {
-                if (group != null) {
-                    for (ComponentInfo c : group) {
-                        c.applicationInfo = info.applicationInfo;
-                        if (c.processName == null) {
-                            c.processName = info.applicationInfo.processName;
-                        }
-                    }
-                }
-            }
-            return info;
         }
 
-        PackageParser.Provider provider(String authority) {
-            for (PackageParser.Provider p : parsed.providers) {
-                if (p.info.authority != null && Arrays.asList(p.info.authority.split(";")).contains(authority)) {
-                    return p;
-                }
-            }
-            return null;
+        @Override
+        void present(PackageInfo info, long flags) {
+            HostMicroG.present(parsed, info, flags);
         }
     }
 
+    /** One package of a folder of version 2. */
+    static final class Listed {
+        final String packageName;
+        final String directory;
+        final int user;
+        final String userName;
+
+        Listed(String packageName, String directory, int user, String userName) {
+            this.packageName = packageName;
+            this.directory = directory;
+            this.user = user;
+            this.userName = userName;
+        }
+    }
+
+    /** What the engine staged says about processes: empty for version 1, whose packages run in the app's process. */
+    private static Map<String, Listed> listed;
+
+    private static Map<String, Listed> listed() {
+        synchronized (LOCK) {
+            if (listed != null) {
+                return listed;
+            }
+            Map<String, Listed> read = new java.util.LinkedHashMap<>();
+            List<String> users = new ArrayList<>();
+            File manifest = new File("/system/system-apps.sha256");
+            if (manifest.isFile()) {
+                try (java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(
+                        new java.io.FileInputStream(manifest), java.nio.charset.StandardCharsets.US_ASCII))) {
+                    boolean processes = "androdos-system-apps 2".equals(in.readLine());
+                    for (String line = in.readLine(); processes && line != null; line = in.readLine()) {
+                        String[] parts = line.split(" ");
+                        if ((parts.length == 4 || parts.length == 5) && "package".equals(parts[0])) {
+                            if (!users.contains(parts[3])) {
+                                users.add(parts[3]);
+                            }
+                            read.put("/system/" + parts[2], new Listed(parts[1], "/system/" + parts[2], users.indexOf(parts[3]) + 1, parts[3]));
+                        }
+                    }
+                } catch (java.io.IOException e) {
+                    report("ANDRODOS_SYSTEM_APPS_MANIFEST unreadable " + e);
+                }
+            }
+            listed = read;
+            return read;
+        }
+    }
+
+    /** The first package of the system user this process runs, or null in an app's process. */
+    static Listed main() {
+        for (Listed package_ : listed().values()) {
+            if (HostRemote.user() != 0 && package_.user == HostRemote.user()) {
+                return package_;
+            }
+        }
+        return null;
+    }
+
+    /** Whether a package is what the manifest calls it: its name, and the Android user it names. */
+    static boolean matches(Listed package_, PackageParser.Package parsed) {
+        String user = parsed.mSharedUserId == null ? parsed.packageName : parsed.mSharedUserId;
+        return package_.packageName.equals(parsed.packageName) && package_.userName.equals(user);
+    }
+
+    static int uid(int user) {
+        return FIRST_UID + user - 1;
+    }
+
     private static final List<SystemApp> apps = new ArrayList<>();
+    /** In a system app's process: its main package, which {@link #find} and {@link #all} leave out as the process's own. */
+    private static SystemApp own;
+    private static final Set<String> protectedBroadcasts = new TreeSet<>();
     /** Protection levels: the platform's, then those system apps define. */
     private static final Map<String, Integer> levels = new HashMap<>();
     /** Permissions defined by a system app, by name. */
@@ -215,7 +248,8 @@ final class HostSystemApps {
      * which may name permissions they define). {@code clientDataDir} is the
      * app's data directory: system apps' are beside it.
      */
-    static void install(String clientPackage, int clientUid, String clientDataDir) {
+    static void install(String clientPackage, int clientUid, String clientDataDir, HostPackageInstaller.Installed main) {
+        Map<String, Listed> processes = listed();
         String dataRoot = new File(clientDataDir).getParent();
         int nextUid = FIRST_UID;
         for (String partition : PARTITIONS) {
@@ -227,6 +261,15 @@ final class HostSystemApps {
             Arrays.sort(directories);
             for (File directory : directories) {
                 if (!directory.isDirectory() || (!privileged && WEBVIEW_DIRECTORY.equals(directory.getName()))) {
+                    continue;
+                }
+                Listed place = processes.get(directory.getPath());
+                if (!processes.isEmpty() && place == null) {
+                    report("ANDRODOS_SYSTEM_PACKAGE_REFUSED directory=" + directory.getPath() + " message=No package line in the manifest");
+                    continue;
+                }
+                if (main != null && place == main()) {
+                    own = new SystemApp(main.parsed, privileged, clientUid, clientDataDir, place.user);
                     continue;
                 }
                 HostPackageInstaller.Installed installed;
@@ -241,20 +284,35 @@ final class HostSystemApps {
                     report("ANDRODOS_SYSTEM_PACKAGE_REFUSED directory=" + directory.getPath() + " message=Duplicate package " + parsed.packageName);
                     continue;
                 }
-                while (nextUid == clientUid || nextUid == 10998 || nextUid == 10999) {
+                if (place != null && !matches(place, parsed)) {
+                    report("ANDRODOS_SYSTEM_PACKAGE_REFUSED directory=" + directory.getPath() + " message=Not the package or user the manifest names: "
+                            + parsed.packageName + " " + parsed.mSharedUserId);
+                    continue;
+                }
+                while (place == null && nextUid == clientUid || nextUid == 10998 || nextUid == 10999) {
                     nextUid++;
                 }
                 HostMicroG.prepare(parsed);
                 String dataDir = dataRoot + "/" + parsed.packageName;
+                boolean here = place == null || place.user == HostRemote.user();
                 // installd's part: the package's data directory exists before it runs.
                 try {
-                    android.system.Os.mkdir(dataDir, 0700);
+                    if (here) {
+                        android.system.Os.mkdir(dataDir, 0700);
+                    }
                 } catch (android.system.ErrnoException e) {
                     if (e.errno != android.system.OsConstants.EEXIST) {
                         report("ANDRODOS_SYSTEM_PACKAGE_DATA unavailable " + dataDir + " errno=" + e.errno);
                     }
                 }
-                SystemApp app = new SystemApp(parsed, privileged, nextUid++, dataDir);
+                if (here && place != null) {
+                    try {
+                        HostActivityLauncher.extractNativeLibraries(installed.codePaths, dataDir + "/lib");
+                    } catch (java.io.IOException e) {
+                        report("ANDRODOS_SYSTEM_PACKAGE_LIBRARIES unavailable package=" + parsed.packageName + " " + e);
+                    }
+                }
+                SystemApp app = new SystemApp(parsed, privileged, place != null ? uid(place.user) : nextUid++, dataDir, place != null ? place.user : 0);
                 synchronized (LOCK) {
                     apps.add(app);
                 }
@@ -263,11 +321,12 @@ final class HostSystemApps {
                         + " path=" + directory.getPath() + " privileged=" + privileged + " uid=" + app.uid
                         + " flags=0x" + Integer.toHexString(ai.flags) + " privateFlags=0x" + Integer.toHexString(ai.privateFlags)
                         + " certificates=" + (parsed.mSigningDetails == null || parsed.mSigningDetails.signatures == null
-                                ? 0 : parsed.mSigningDetails.signatures.length));
+                                ? 0 : parsed.mSigningDetails.signatures.length)
+                        + (place == null ? "" : " user=" + place.userName + " here=" + here));
                 HostLog.record("system.install " + app.packageName);
             }
         }
-        if (all().isEmpty()) {
+        if (installed().isEmpty()) {
             return;
         }
         try {
@@ -295,13 +354,40 @@ final class HostSystemApps {
     }
 
     /** The protection level of each permission in framework-res's manifest; empty when it cannot be read. */
+    /** Broadcasts only the system sends: the platform manifest's and system apps' {@code <protected-broadcast>}. */
+    static boolean protectedBroadcast(String action) {
+        synchronized (LOCK) {
+            if (protectedBroadcasts.contains(action)) {
+                return true;
+            }
+        }
+        for (SystemApp app : installed()) {
+            if (app.parsed.protectedBroadcasts != null && app.parsed.protectedBroadcasts.contains(action)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     static Map<String, Integer> platformLevels() {
         Map<String, Integer> platform = new HashMap<>();
         try {
             ApkAssets assets = ApkAssets.loadFromPath(FRAMEWORK);
             try (XmlResourceParser parser = assets.openXml("AndroidManifest.xml")) {
                 for (int type = parser.next(); type != XmlPullParser.END_DOCUMENT; type = parser.next()) {
-                    if (type != XmlPullParser.START_TAG || parser.getDepth() != 2 || !"permission".equals(parser.getName())) {
+                    if (type != XmlPullParser.START_TAG || parser.getDepth() != 2) {
+                        continue;
+                    }
+                    if ("protected-broadcast".equals(parser.getName())) {
+                        for (int i = 0; i < parser.getAttributeCount(); i++) {
+                            if (parser.getAttributeNameResource(i) == android.R.attr.name) {
+                                synchronized (LOCK) {
+                                    protectedBroadcasts.add(parser.getAttributeValue(i));
+                                }
+                            }
+                        }
+                    }
+                    if (!"permission".equals(parser.getName())) {
                         continue;
                     }
                     String name = null;
@@ -332,7 +418,7 @@ final class HostSystemApps {
         Map<String, Integer> platform = platformLevels();
         synchronized (LOCK) {
             levels.putAll(platform);
-            for (SystemApp app : apps) {
+            for (SystemApp app : installed()) {
                 for (PackageParser.Permission p : app.parsed.permissions) {
                     if (!levels.containsKey(p.info.name)) {
                         levels.put(p.info.name, p.info.protectionLevel);
@@ -345,9 +431,7 @@ final class HostSystemApps {
     }
 
     private static boolean signedAlike(SystemApp app, SystemApp definer) {
-        PackageParser.SigningDetails own = app.parsed.mSigningDetails, source = definer.parsed.mSigningDetails;
-        return own != null && source != null && own.signatures != null && source.signatures != null
-                && (own.signaturesMatchExactly(source) || own.hasAncestorOrSelf(source));
+        return alike(app.parsed.mSigningDetails, definer.parsed.mSigningDetails);
     }
 
     /**
@@ -395,7 +479,7 @@ final class HostSystemApps {
 
     private static void grantInstallPermissions() {
         synchronized (LOCK) {
-            for (SystemApp app : apps) {
+            for (SystemApp app : installed()) {
                 for (String permission : new TreeSet<>(app.parsed.requestedPermissions)) {
                     Integer level = levels.get(permission);
                     String decision = decide(app, permission, level);
@@ -423,7 +507,7 @@ final class HostSystemApps {
      * service: called when the app attaches, before it is bound.
      */
     static void grantDefaultPermissions() {
-        if (all().isEmpty()) {
+        if (installed().isEmpty()) {
             return;
         }
         Handler handler = null;
@@ -452,6 +536,9 @@ final class HostSystemApps {
             report("ANDRODOS_DEFAULT_PERMISSIONS packages=" + sorted.keySet());
             for (Map.Entry<String, List<?>> entry : sorted.entrySet()) {
                 SystemApp app = find(entry.getKey());
+                if (app == null && own != null && own.packageName.equals(entry.getKey())) {
+                    app = own;
+                }
                 if (app == null) {
                     continue;
                 }
@@ -484,6 +571,34 @@ final class HostSystemApps {
         }
     }
 
+    /** Every system package, this process's own included. */
+    private static List<SystemApp> installed() {
+        synchronized (LOCK) {
+            List<SystemApp> list = new ArrayList<>(apps);
+            if (own != null) {
+                list.add(0, own);
+            }
+            return list;
+        }
+    }
+
+    /** The process of a system user runs: its packages are told that the device started. */
+    static void started() {
+        report("ANDRODOS_SYSTEM_PROCESS started user=" + main().userName + " uid=" + android.os.Process.myUid());
+        for (SystemApp app : installed()) {
+            if (!app.remote()) {
+                HostBroadcasts.booted(app.packageName, app.uid);
+            }
+        }
+    }
+
+    /** This process's own system package, or null in an app's process. */
+    static SystemApp own() {
+        synchronized (LOCK) {
+            return own;
+        }
+    }
+
     static List<SystemApp> all() {
         synchronized (LOCK) {
             return new ArrayList<>(apps);
@@ -501,35 +616,79 @@ final class HostSystemApps {
         return null;
     }
 
-    static SystemApp forUid(int uid) {
-        synchronized (LOCK) {
-            for (SystemApp app : apps) {
-                if (app.uid == uid) {
-                    return app;
-                }
+    /** The packages with a UID (those of one Android user share it), this process's own included. */
+    static List<SystemApp> forUid(int uid) {
+        List<SystemApp> list = new ArrayList<>();
+        for (SystemApp app : installed()) {
+            if (app.uid == uid) {
+                list.add(app);
             }
         }
-        return null;
+        return list;
     }
 
     /** Whether a system app's UID holds a permission. */
     static boolean holds(int uid, String permission) {
-        synchronized (LOCK) {
-            SystemApp app = forUid(uid);
-            return app != null && app.granted.contains(permission);
+        for (SystemApp app : forUid(uid)) {
+            synchronized (LOCK) {
+                if (app.granted.contains(permission)) {
+                    return true;
+                }
+            }
         }
+        return false;
+    }
+
+    /** The protection level of a permission of the platform or a system app; null when nobody defines it. */
+    static Integer level(String permission) {
+        synchronized (LOCK) {
+            return levels.get(permission);
+        }
+    }
+
+    /** Whether the package that defines a permission is a system app signed like this. */
+    static boolean definedAlike(String permission, PackageParser.SigningDetails signers) {
+        SystemApp definer;
+        synchronized (LOCK) {
+            definer = definers.get(permission);
+        }
+        return definer != null && alike(signers, definer.parsed.mSigningDetails);
+    }
+
+    static boolean alike(PackageParser.SigningDetails own, PackageParser.SigningDetails source) {
+        return own != null && source != null && own.signatures != null && source.signatures != null
+                && (own.signaturesMatchExactly(source) || own.hasAncestorOrSelf(source));
     }
 
     /**
      * Whether another package that requests {@code permission} gets it at
      * install: a normal permission a system app defines (as an app gets
-     * GSF's READ_GSERVICES). Platform permissions keep HostPermissions' policy.
+     * GSF's READ_GSERVICES), or a signature one of a system app with a
+     * process of its own that is signed alike. Platform permissions keep
+     * HostPermissions' policy.
      */
-    static boolean grantsClient(String permission) {
+    static boolean grantsClient(String permission, PackageParser.Package client) {
+        Integer level;
+        SystemApp definer;
         synchronized (LOCK) {
-            Integer level = definers.containsKey(permission) ? levels.get(permission) : null;
-            return level != null && (level & PermissionInfo.PROTECTION_MASK_BASE) == PermissionInfo.PROTECTION_NORMAL;
+            definer = definers.get(permission);
+            level = definer == null ? null : levels.get(permission);
         }
+        if (level == null) {
+            return false;
+        }
+        int base = level & PermissionInfo.PROTECTION_MASK_BASE;
+        if (base != PermissionInfo.PROTECTION_SIGNATURE || definer.user == 0) {
+            return base == PermissionInfo.PROTECTION_NORMAL;
+        }
+        if (client.mSigningDetails == PackageParser.SigningDetails.UNKNOWN) {
+            try {
+                PackageParser.collectCertificates(client, true);
+            } catch (PackageParser.PackageParserException | RuntimeException e) {
+                return false;
+            }
+        }
+        return alike(client.mSigningDetails, definer.parsed.mSigningDetails);
     }
 
     /** The features the system configuration declares (SystemConfig, as PackageManager reports them). */
@@ -545,7 +704,7 @@ final class HostSystemApps {
         List<String> names = new ArrayList<>();
         synchronized (LOCK) {
             if (config != null) {
-                for (SystemApp app : apps) {
+                for (SystemApp app : installed()) {
                     if (config.getAllowInPowerSave().contains(app.packageName)) {
                         names.add(app.packageName);
                     }
@@ -554,6 +713,24 @@ final class HostSystemApps {
         }
         Collections.sort(names);
         return names;
+    }
+
+    /** Whether {@code callerUid} may open a provider, else SecurityException; a package of the same UID always may. */
+    static void checkProvider(ProviderInfo info, String authority, int callerUid) {
+        int owner = info.applicationInfo.uid;
+        if (callerUid == owner) {
+            return;
+        }
+        if (!info.exported) {
+            report("ANDRODOS_SYSTEM_PROVIDER_DENIED authority=" + authority + " reason=not-exported");
+            throw new SecurityException("Permission Denial: opening provider " + info.name + " from (uid " + callerUid
+                    + ") that is not exported from uid " + owner);
+        }
+        if (!held(info.readPermission, callerUid) && !held(info.writePermission, callerUid)) {
+            report("ANDRODOS_SYSTEM_PROVIDER_DENIED authority=" + authority + " reason=permission");
+            throw new SecurityException("Permission Denial: opening provider " + info.name + " from (uid " + callerUid
+                    + ") requires " + info.readPermission + " or " + info.writePermission);
+        }
     }
 
     private static boolean held(String permission, int uid) {
@@ -580,21 +757,23 @@ final class HostSystemApps {
             }
         }
         if (found == null) {
+            // In a system app's process: an app's, while the app runs (checked there).
+            for (HostClients.Client client : HostClients.all()) {
+                PackageParser.Provider p = client.provider(authority);
+                if (p != null) {
+                    return HostPeer.provider(client, client.providerInfo(p, 0), authority);
+                }
+            }
             return null;
         }
         final ProviderInfo info = owner.providerInfo(found, PackageManager.GET_URI_PERMISSION_PATTERNS);
         if (info == null) {
             return null;
         }
-        if (!info.exported) {
-            report("ANDRODOS_SYSTEM_PROVIDER_DENIED authority=" + authority + " reason=not-exported");
-            throw new SecurityException("Permission Denial: opening provider " + info.name + " from (uid " + callerUid
-                    + ") that is not exported from uid " + owner.uid);
-        }
-        if (!held(info.readPermission, callerUid) && !held(info.writePermission, callerUid)) {
-            report("ANDRODOS_SYSTEM_PROVIDER_DENIED authority=" + authority + " reason=permission");
-            throw new SecurityException("Permission Denial: opening provider " + info.name + " from (uid " + callerUid
-                    + ") requires " + info.readPermission + " or " + info.writePermission);
+        checkProvider(info, authority, callerUid);
+        if (owner.remote()) {
+            // Checked again there, where the caller is who the engine says.
+            return HostPeer.provider(owner, info, authority);
         }
         String key = info.packageName + "/" + info.name;
         ContentProvider instance;

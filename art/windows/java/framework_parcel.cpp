@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 AndroDos contributors
-// android.os.Parcel natives for the in-process Binder model (no driver, no
-// remote peer). The data layout is libbinder's: every write is padded to four
+// android.os.Parcel natives for the in-process Binder model (no driver; what
+// goes to another process: HostRemote's natives below). The data layout is libbinder's: every write is padded to four
 // bytes; strings are a 32-bit length then the characters and a terminator
 // (UTF-16 for String16, modified UTF-8 for String8, as the original JNI
 // converts them); byte arrays and blobs are a length then the bytes (blobs
@@ -26,6 +26,8 @@ int32_t AndroDosBinderStrictModePolicy();
 void AndroDosSetBinderStrictModePolicy(int32_t);
 int32_t AndroDosBinderWorkSourceUid();
 void AndroDosSetBinderWorkSourceUid(int32_t);
+void AndroDosBinderEnter(int32_t uid,int32_t pid);
+void AndroDosBinderLeave();
 
 namespace {
 constexpr uint32_t kParcel=0x50524345;  // 'PRCE'
@@ -530,6 +532,100 @@ extern "C" __declspec(dllexport) const void* AndroDosParcelReadInplace(jlong val
 extern "C" __declspec(dllexport) int AndroDosParcelSetDataPosition(jlong value,size_t position) {
     auto* p=parcel(value);if(!p || position>p->size)return 0;
     p->position=position;return 1;
+}
+
+// com.androdos.host.HostRemote's natives: a Parcel's data and binders apart,
+// for a transaction with another process (art/framework/SYSTEM-APPS.md
+// "Processes of their own"), and the identity of a call from one.
+namespace {
+Parcel* native_parcel(JNIEnv* env,jobject java) {
+    if(!java){throw_new(env,"java/lang/NullPointerException","Parcel");return nullptr;}
+    auto type=env->GetObjectClass(java);auto field=env->GetFieldID(type,"mNativePtr","J");env->DeleteLocalRef(type);
+    return field?parcel_or_throw(env,env->GetLongField(java,field)):nullptr;
+}
+// The index of the binder a record names, or 0. Data written over a record
+// after it was made (setDataPosition) is data again.
+uint64_t record_index(const Parcel& p,size_t at) {
+    uint32_t type=0;uint64_t index=0;if(at+kFlatBinderSize>p.size)return 0;
+    std::memcpy(&type,p.data.data()+at,4);std::memcpy(&index,p.data.data()+at+8,8);
+    return type==kBinderType && index<=p.binders.size()?index:0;
+}
+// static native int[] binders(Parcel p): the offsets of its binders, in order.
+jintArray remote_binders(JNIEnv* env,jclass,jobject java) {
+    auto* p=native_parcel(env,java);if(!p)return nullptr;
+    std::vector<jint> offsets;
+    for(auto at:p->objects)if(record_index(*p,at))offsets.push_back(static_cast<jint>(at));
+    std::sort(offsets.begin(),offsets.end());offsets.erase(std::unique(offsets.begin(),offsets.end()),offsets.end());
+    auto result=env->NewIntArray(static_cast<jsize>(offsets.size()));
+    if(result && !offsets.empty())env->SetIntArrayRegion(result,0,static_cast<jsize>(offsets.size()),offsets.data());
+    return result;
+}
+// static native IBinder binder(Parcel p, int offset)
+jobject remote_binder(JNIEnv* env,jclass,jobject java,jint offset) {
+    auto* p=native_parcel(env,java);if(!p)return nullptr;
+    const uint64_t index=offset>=0?record_index(*p,static_cast<size_t>(offset)):0;
+    return index?env->NewLocalRef(p->binders[index-1]):nullptr;
+}
+// static native int data(Parcel p, byte[] out, int at): its size; copied when
+// out is given. A binder's record holds nothing of this process.
+jint remote_data(JNIEnv* env,jclass,jobject java,jbyteArray out,jint at) {
+    auto* p=native_parcel(env,java);if(!p)return -1;
+    const auto size=static_cast<jint>(p->size);
+    if(!out)return size;
+    if(!array_range(env,out,at,size))return -1;
+    std::vector<uint8_t> bytes(p->data.begin(),p->data.begin()+size);
+    const uint64_t none=0;
+    for(auto offset:p->objects)if(record_index(*p,offset))std::memcpy(bytes.data()+offset+8,&none,8);
+    if(size)env->SetByteArrayRegion(out,at,size,reinterpret_cast<const jbyte*>(bytes.data()));
+    return size;
+}
+// static native boolean fill(Parcel p, byte[] in, int at, int length, int[] offsets, Object[] binders):
+// what another process sent. Its data alone never makes a binder: only the
+// offsets of the message do, with the objects HostRemote resolved.
+jboolean remote_fill(JNIEnv* env,jclass,jobject java,jbyteArray in,jint at,jint length,jintArray offsets,jobjectArray binders) {
+    auto* p=native_parcel(env,java);if(!p || !in || !array_range(env,in,at,length))return JNI_FALSE;
+    std::vector<uint8_t> bytes(static_cast<size_t>(length));
+    if(length)env->GetByteArrayRegion(in,at,length,reinterpret_cast<jbyte*>(bytes.data()));
+    unmarshall_bytes(env,*p,bytes.data(),bytes.size());if(env->ExceptionCheck())return JNI_FALSE;
+    const jsize count=offsets?env->GetArrayLength(offsets):0;
+    if(count && (!binders || env->GetArrayLength(binders)!=count))return JNI_FALSE;
+    std::vector<jint> places(static_cast<size_t>(count));if(count)env->GetIntArrayRegion(offsets,0,count,places.data());
+    size_t end=0;
+    for(jsize i=0;i<count;++i) {
+        const jint given=places[static_cast<size_t>(i)];const auto place=static_cast<size_t>(given);uint32_t type=0;
+        if(given<0 || place%4 || place<end || place+kFlatBinderSize>p->size)return JNI_FALSE;
+        std::memcpy(&type,p->data.data()+place,4);if(type!=kBinderType)return JNI_FALSE;
+        end=place+kFlatBinderSize;
+        auto local=env->GetObjectArrayElement(binders,i);uint64_t index=0;
+        if(local) {  // null: the object died on the way
+            auto ref=env->NewGlobalRef(local);env->DeleteLocalRef(local);if(!ref)return JNI_FALSE;
+            p->binders.push_back(ref);index=p->binders.size();p->objects.push_back(place);
+        }
+        std::memcpy(p->data.data()+place+8,&index,8);
+    }
+    return JNI_TRUE;
+}
+void remote_enter(JNIEnv*,jclass,jint uid,jint pid){AndroDosBinderEnter(uid,pid);}
+void remote_leave(JNIEnv*,jclass){AndroDosBinderLeave();}
+// static native String channel(): the pipes to the hub (ANDRODOS_BINDER), or null.
+jstring remote_channel(JNIEnv* env,jclass) {
+    char text[64]{};const DWORD length=GetEnvironmentVariableA("ANDRODOS_BINDER",text,sizeof(text));
+    return length && length<sizeof(text)?env->NewStringUTF(text):nullptr;
+}
+JNINativeMethod remote_methods[]={
+    MAKE_JNI_NATIVE_METHOD("binders","(Landroid/os/Parcel;)[I",remote_binders),
+    MAKE_JNI_NATIVE_METHOD("binder","(Landroid/os/Parcel;I)Landroid/os/IBinder;",remote_binder),
+    MAKE_JNI_NATIVE_METHOD("data","(Landroid/os/Parcel;[BI)I",remote_data),
+    MAKE_JNI_NATIVE_METHOD("fill","(Landroid/os/Parcel;[BII[I[Ljava/lang/Object;)Z",remote_fill),
+    MAKE_JNI_NATIVE_METHOD("enter","(II)V",remote_enter),
+    MAKE_JNI_NATIVE_METHOD("leave","()V",remote_leave),
+    MAKE_JNI_NATIVE_METHOD("channel","()Ljava/lang/String;",remote_channel)
+};
+}
+bool AndroDosRegisterHostRemote(JNIEnv* env) {
+    auto type=env->FindClass("com/androdos/host/HostRemote");if(!type)return false;
+    const bool okay=env->RegisterNatives(type,remote_methods,sizeof(remote_methods)/sizeof(remote_methods[0]))==JNI_OK;
+    env->DeleteLocalRef(type);return okay && !env->ExceptionCheck();
 }
 
 bool AndroDosRegisterFrameworkParcel(JNIEnv* env) {

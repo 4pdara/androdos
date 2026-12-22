@@ -130,6 +130,9 @@ final class HostDisplayManager extends IDisplayManager.Default {
      */
     static void start(android.content.pm.ActivityInfo launcher, android.content.pm.ApplicationInfo app) {
         String requested = requestedMode();
+        if (launcher == null && "auto".equals(requested)) {
+            requested = "phone";  // a system app's process: what others open of it are a phone's screens
+        }
         if (requested == null) {
             int value = nativeMonitorDpi();
             synchronized (LOCK) {

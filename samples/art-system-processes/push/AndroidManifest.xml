@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The push fixture (art/framework/SYSTEM-APPS.md "Processes of their own"):
+     a persistent system app that apps register with, by a PendingIntent that
+     says who they are, and that sends them messages as broadcasts, as Google's
+     messaging service does. In a process of its own. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.androdos.pushfixture">
+  <permission android:name="com.androdos.pushfixture.permission.SEND" android:protectionLevel="signature" />
+  <uses-permission android:name="com.androdos.pushfixture.permission.SEND" />
+  <uses-permission android:name="com.androdos.settingsfixture.permission.READ" />
+  <uses-permission android:name="android.permission.INTERNET" />
+  <application android:label="AndroDos push fixture" android:hasCode="true" android:persistent="true">
+    <service android:name=".PushService" android:exported="true">
+      <intent-filter>
+        <action android:name="com.androdos.pushfixture.REGISTER" />
+      </intent-filter>
+    </service>
+    <service android:name=".HiddenService" android:exported="false" />
+    <receiver android:name=".HiddenReceiver" android:exported="false" />
+  </application>
+</manifest>

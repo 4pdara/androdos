@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The accounts fixture (art/framework/SYSTEM-APPS.md "Processes of their
+     own"): a system app that authenticates an account type of its own, with a
+     sign-in screen and a native library, as Google Play services does for
+     Google accounts. It shares its Android user, and so its process, with the
+     settings fixture, as GmsCore does with GSF. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.androdos.accountfixture"
+    android:sharedUserId="com.androdos.uid.fixture">
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <application android:label="AndroDos accounts fixture" android:hasCode="true" android:extractNativeLibs="true"
+      android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <service android:name=".AuthenticatorService" android:exported="true">
+      <intent-filter>
+        <action android:name="android.accounts.AccountAuthenticator" />
+      </intent-filter>
+      <meta-data android:name="android.accounts.AccountAuthenticator" android:resource="@xml/authenticator" />
+    </service>
+    <activity android:name=".SignInActivity" android:exported="true" />
+    <activity android:name=".ConsentActivity" android:exported="false" />
+    <receiver android:name=".BootReceiver" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+      </intent-filter>
+    </receiver>
+  </application>
+</manifest>

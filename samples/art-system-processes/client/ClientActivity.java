@@ -1,0 +1,352 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.androdos.processclient;
+
+import android.accounts.Account;
+import android.accounts.AccountManager;
+import android.accounts.AccountManagerCallback;
+import android.accounts.AccountManagerFuture;
+import android.accounts.AuthenticatorDescription;
+import android.app.Activity;
+import android.app.PendingIntent;
+import android.content.ComponentName;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
+import android.content.ServiceConnection;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.Message;
+import android.os.Messenger;
+import android.os.Process;
+import android.os.RemoteException;
+import android.view.ViewTreeObserver;
+import android.widget.TextView;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+
+/**
+ * Each step writes what came back to system.txt; the driver
+ * (scripts/system-app-processes-windows-tests.py) reads it and clicks the sign-in button.
+ */
+public class ClientActivity extends Activity {
+    static final String PUSH = "com.androdos.pushfixture", ACCOUNTS = "com.androdos.accountfixture", TYPE = "com.androdos.fixture";
+    static final int WHO = 1, END = 2;
+    private static final StringBuilder report = new StringBuilder();
+    private static ClientActivity current;
+    private final Handler handler = new Handler(Looper.getMainLooper()) {
+        @Override
+        public void handleMessage(Message message) {
+            Bundle data = message.getData();
+            String prefix = ends == 0 ? "service_" : "service_again_";
+            record(prefix + "who", data.getString("who"));
+            record(prefix + "settings", data.getString("settings"));
+            record(prefix + "pid", data.getInt("pid"));
+            record(prefix + "uid", data.getInt("uid"));
+            record(prefix + "hidden", data.getInt("hidden"));
+            if (ends == 0) {
+                register();
+            } else {
+                finishReport();
+            }
+        }
+    };
+    private int ends;
+    private TextView view;
+
+    private final ServiceConnection connection = new ServiceConnection() {
+        @Override
+        public void onServiceConnected(ComponentName name, IBinder binder) {
+            record(ends == 0 ? "service_connected" : "service_connected_again", name.flattenToShortString());
+            service = new Messenger(binder);
+            send(WHO);
+        }
+
+        @Override
+        public void onServiceDisconnected(ComponentName name) {
+            ends++;
+            record("service_disconnected", name.flattenToShortString());
+        }
+    };
+    private Messenger service;
+
+    static void record(String key, Object value) {
+        synchronized (report) {
+            report.append(key).append('=').append(String.valueOf(value).replace('\n', ' ')).append('\n');
+            if (current != null) {
+                current.write("system.txt", report.toString());
+            }
+        }
+    }
+
+    private interface Attempt {
+        Object run() throws Exception;
+    }
+
+    private void attempt(String key, Attempt attempt) {
+        Object result;
+        try {
+            result = attempt.run();
+        } catch (Exception e) {
+            result = e.getClass().getSimpleName() + " " + e.getMessage();
+        }
+        record(key, result);
+    }
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        current = this;
+        view = new TextView(this);
+        view.setText("starting");
+        setContentView(view);
+        record("client", Process.myUid() + " " + Process.myPid());
+        view.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
+            private boolean started;
+
+            @Override
+            public void onGlobalLayout() {
+                if (!started) {
+                    started = true;
+                    handler.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            begin();
+                        }
+                    });
+                }
+            }
+        });
+    }
+
+    private void begin() {
+        settings();
+        hostile();
+        attempt("bind", new Attempt() {
+            @Override
+            public Object run() {
+                return bindService(new Intent().setClassName(PUSH, PUSH + ".PushService"), connection, Context.BIND_AUTO_CREATE);
+            }
+        });
+    }
+
+    private void settings() {
+        final Uri uri = Uri.parse("content://com.androdos.settingsfixture/all");
+        attempt("settings", new Attempt() {
+            @Override
+            public Object run() {
+                StringBuilder text = new StringBuilder();
+                try (Cursor rows = getContentResolver().query(uri, null, null, null, null)) {
+                    while (rows.moveToNext()) {
+                        text.append(rows.getString(0)).append(':').append(rows.getString(1)).append(';');
+                    }
+                }
+                return text;
+            }
+        });
+        attempt("settings_call", new Attempt() {
+            @Override
+            public Object run() {
+                return getContentResolver().call(uri, "read", "one", null).getString("value");
+            }
+        });
+        attempt("settings_write", new Attempt() {
+            @Override
+            public Object run() {
+                return getContentResolver().insert(uri, new ContentValues());
+            }
+        });
+        attempt("settings_secret", new Attempt() {
+            @Override
+            public Object run() {
+                return getContentResolver().query(Uri.parse("content://com.androdos.settingsfixture.secret/all"), null, null, null, null);
+            }
+        });
+    }
+
+    /** What an app must not reach. */
+    private void hostile() {
+        attempt("hidden_bind", new Attempt() {
+            @Override
+            public Object run() {
+                return bindService(new Intent().setClassName(PUSH, PUSH + ".HiddenService"), connection, Context.BIND_AUTO_CREATE);
+            }
+        });
+        attempt("hidden_activity", new Attempt() {
+            @Override
+            public Object run() {
+                startActivity(new Intent().setClassName(ACCOUNTS, ACCOUNTS + ".ConsentActivity"));
+                return "started";
+            }
+        });
+        attempt("hidden_broadcast", new Attempt() {
+            @Override
+            public Object run() {
+                sendBroadcast(new Intent("hidden").setClassName(PUSH, PUSH + ".HiddenReceiver"));
+                return "sent";
+            }
+        });
+        attempt("boot_broadcast", new Attempt() {
+            @Override
+            public Object run() {
+                sendBroadcast(new Intent(Intent.ACTION_BOOT_COMPLETED).setPackage(ACCOUNTS));
+                return "sent";
+            }
+        });
+        attempt("send_permission", new Attempt() {
+            @Override
+            public Object run() {
+                return checkSelfPermission(PUSH + ".permission.SEND") == PackageManager.PERMISSION_GRANTED;
+            }
+        });
+        final Account account = new Account("forged@example.invalid", TYPE);
+        attempt("account_forged", new Attempt() {
+            @Override
+            public Object run() {
+                return AccountManager.get(ClientActivity.this).addAccountExplicitly(account, "x", null);
+            }
+        });
+    }
+
+    private void send(int what) {
+        Message message = Message.obtain(null, what);
+        message.replyTo = new Messenger(handler);
+        try {
+            service.send(message);
+        } catch (RemoteException e) {
+            record("error", "send " + e);
+        }
+    }
+
+    private void register() {
+        Intent mine = new Intent(this, PlainReceiver.class);
+        attempt("register", new Attempt() {
+            @Override
+            public Object run() {
+                return startService(new Intent("com.androdos.pushfixture.REGISTER").setPackage(PUSH)
+                        .putExtra("app", PendingIntent.getBroadcast(ClientActivity.this, 0, mine, PendingIntent.FLAG_IMMUTABLE)));
+            }
+        });
+    }
+
+    static void pushed() {
+        current.accounts();
+    }
+
+    private void accounts() {
+        final AccountManager manager = AccountManager.get(this);
+        StringBuilder types = new StringBuilder();
+        for (AuthenticatorDescription d : manager.getAuthenticatorTypes()) {
+            types.append(d.type).append(' ').append(d.packageName).append(' ').append(d.customTokens).append(';');
+        }
+        record("account_types", types);
+        record("accounts_before", manager.getAccountsByType(TYPE).length);
+        Bundle foreign = new Bundle();
+        foreign.putBoolean("foreign", true);
+        manager.addAccount(TYPE, null, null, foreign, this, new AccountManagerCallback<Bundle>() {
+            @Override
+            public void run(AccountManagerFuture<Bundle> future) {
+                result("account_foreign_screen", future);
+                manager.addAccount(TYPE, null, null, null, ClientActivity.this, new AccountManagerCallback<Bundle>() {
+                    @Override
+                    public void run(AccountManagerFuture<Bundle> added) {
+                        Bundle result = result("account_added", added);
+                        record("account_detail", result == null ? null : result.getString("detail"));
+                        signedIn(manager);
+                    }
+                }, handler);
+                view.setText("signing in");
+            }
+        }, handler);
+    }
+
+    private static Bundle result(String key, AccountManagerFuture<Bundle> future) {
+        try {
+            Bundle result = future.getResult();
+            record(key, result.getString(AccountManager.KEY_ACCOUNT_NAME) + " " + result.getString(AccountManager.KEY_ACCOUNT_TYPE));
+            return result;
+        } catch (Exception e) {
+            record(key, e.getClass().getSimpleName() + " " + e.getMessage());
+            return null;
+        }
+    }
+
+    private void signedIn(final AccountManager manager) {
+        final Account[] all = manager.getAccountsByType(TYPE);
+        record("accounts_after", all.length == 0 ? "none" : all.length + " " + all[0].name);
+        if (all.length == 0) {
+            finishReport();
+            return;
+        }
+        attempt("account_password", new Attempt() {
+            @Override
+            public Object run() {
+                return manager.getPassword(all[0]);
+            }
+        });
+        attempt("account_data", new Attempt() {
+            @Override
+            public Object run() {
+                return manager.getUserData(all[0], "secret");
+            }
+        });
+        attempt("account_remove", new Attempt() {
+            @Override
+            public Object run() {
+                return manager.removeAccountExplicitly(all[0]);
+            }
+        });
+        manager.getAuthToken(all[0], "any", null, this, new AccountManagerCallback<Bundle>() {
+            @Override
+            public void run(AccountManagerFuture<Bundle> future) {
+                Bundle result = result("token_for", future);
+                record("token", result == null ? null : result.getString(AccountManager.KEY_AUTHTOKEN));
+                final PendingIntent screen = result == null ? null : (PendingIntent) result.getParcelable("resolution");
+                record("resolution_creator", screen == null ? null : screen.getCreatorPackage() + " " + screen.isActivity() + " " + screen.isImmutable());
+                attempt("resolution", new Attempt() {
+                    @Override
+                    public Object run() throws Exception {
+                        startIntentSenderForResult(screen.getIntentSender(), 77, null, 0, 0, 0);
+                        return "started";
+                    }
+                });
+            }
+        }, handler);
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        record("resolution_result", request + " " + result + " " + (data == null ? null : data.getStringExtra("consent")));
+        // The service's process ends; the platform tells the app, and starts the service again.
+        send(END);
+    }
+
+    private void finishReport() {
+        view.setText("done");
+        write("done.txt", "done");
+    }
+
+    private void write(String name, String text) {
+        try (FileOutputStream out = new FileOutputStream(new File(getFilesDir(), name))) {
+            out.write(text.getBytes(StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        try {
+            unbindService(connection);
+        } catch (RuntimeException e) {
+            record("error", "unbind " + e);
+        }
+        super.onDestroy();
+    }
+}

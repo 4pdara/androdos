@@ -107,7 +107,7 @@ described above (the system app runs in the app's process; microG uses it).
 
 ```
 androdos-system-apps 2
-package <name> <directory> <user>
+package <name> <directory> <user> [persistent]
 file <sha256> <bytes> <path>
 ```
 
@@ -116,7 +116,9 @@ One `package` line for each package directory, before the `file` lines.
 one Android user share a UID, a data folder's access and a process, as on a
 phone (GmsCore and GSF do). Whoever writes the manifest decides nothing about
 rights here: the process that loads a package refuses it when its manifest
-names another package or user.
+names another package or user. `persistent` says that the hub starts the
+user's process with the first app and does not wait for a first call; it is
+for packages whose manifest has `android:persistent="true"`.
 
 ### Who runs what
 
@@ -136,6 +138,8 @@ AppContainer SID only, so neither an app nor another system user can open it.
 No AppContainer can open the hub's named pipe (its DACL names only the Windows
 user); only the engine's controllers can, and each passes its child two
 anonymous pipes. All that crosses is Binder transactions, through the hub.
+The hub and the system processes write only to `DATA_ROOT\.system` (`hub.log`
+and each user's `process.log`); a system process's log stops at 16 MB.
 
 ### Binder between processes
 
@@ -192,6 +196,28 @@ caller's process says about itself decides nothing.
   An app sees an account when the authenticator's package made it visible.
 - **Native libraries** (`lib/x86_64`) of a system package are extracted at its
   installation, as an app's are.
+- **Providers' callers.** `PermissionChecker` works (`permission_checker`,
+  `HostPermissionChecker`), so a provider's own permission check on every call
+  is about the UID the hub stamped.
+- **Boot.** A system process gets one `BOOT_COMPLETED` each time it starts.
+  Broadcasts that only the system may send are refused from anyone else.
+
+### How it is proven
+
+`samples/art-system-processes` holds four apps of ours, built and signed by
+`scripts/system-app-processes-fixture.py`: an account authenticator with a
+sign-in screen and a native library, a provider that shares its Android user,
+a persistent push service in a process of its own, and an ordinary client. The
+client binds and registers (by PendingIntent, as an FCM client does), gets its
+token and message as broadcasts behind its own permission, signs in on the
+authenticator's screen, gets a token that the native library made, opens a
+screen that is not exported through its PendingIntent, and finds the service
+again after its process ends. It also tries what must fail: an unexported
+service, activity, receiver and provider, a write without the permission, a
+forged `BOOT_COMPLETED`, another app's screen returned by an authenticator, and
+the account's password, data and removal. `scripts/system-app-processes-windows-tests.py`
+runs it on Windows in the system apps gate, with the refusals of a changed
+file, a missing file and a manifest that names the wrong user.
 
 ## Limits (what real GMS still needs)
 
@@ -208,9 +234,14 @@ caller's process says about itself decides nothing.
 - The ActivityThread's context class loader is restored to the app's after
   a system app's code loads. `NetworkSecurityConfig` follows the last
   application loaded, as in a shared process on Android.
+- Each start copies and hashes every system file, and every process verifies
+  every system APK's signature. With packages of Google's size that costs time
+  at each start; how much, only the real files can show.
+- Not there across processes: the account chooser and access dialogs
+  (`newChooseAccountIntent`), account sessions (`startAddAccountSession`),
+  cancel listeners of another process's PendingIntent, and the chooser activity.
 - **Not implemented yet for system apps:**
-  - native libraries (`lib/x86_64`);
-  - activities and broadcast receivers;
+  - in version 1: native libraries, activities and broadcast receivers;
   - restricted-permission and background-permission details of default
     grants;
   - updates of system apps;

@@ -15,6 +15,7 @@ import android.app.servertransaction.PauseActivityItem;
 import android.app.servertransaction.ResumeActivityItem;
 import android.app.servertransaction.StopActivityItem;
 import android.content.ComponentName;
+import android.content.IIntentSender;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ResolveInfo;
@@ -47,6 +48,13 @@ import java.util.List;
  * activity is destroyed the task, and the product run, ends. Every
  * transition is posted to the main thread, as after a round trip to
  * system_server.
+ *
+ * <p>An activity of another package's process (art/framework/SYSTEM-APPS.md
+ * "Processes of their own") is started there, in its own window: this task
+ * keeps its place and gets the result ({@link HostPeer.Result}). An activity
+ * here that another process started ({@link Origin}) answers it. A system
+ * app's process has no first activity and no end: its task is empty between
+ * the activities others start.
  */
 final class HostTask {
     static final int TASK_ID = 1;
@@ -60,13 +68,31 @@ final class HostTask {
 
     private enum State { LAUNCHING, RESUMED, PAUSING, PAUSED, STOPPING, STOPPED, DESTROYING, DESTROYED }
 
+    /** The process that started an activity here. */
+    private static final class Origin {
+        final int uid;
+        final String packageName;
+        final IBinder caller;  // a HostPeer.Result, or null when no result is wanted
+        final ComponentName from;
+
+        Origin(int uid, String packageName, IBinder caller, ComponentName from) {
+            this.uid = uid;
+            this.packageName = packageName;
+            this.caller = caller;
+            this.from = from;
+        }
+    }
+
     private static final class Record {
+        final Origin origin;
+        /** Where the result goes instead, once (FLAG_ACTIVITY_FORWARD_RESULT moves it). */
+        IBinder answerTo;
         final IBinder token = new HostActivityToken();
         final ActivityInfo info;
         final Intent intent;
-        final Record resultTo;
-        final String resultWho;
-        final int requestCode;
+        Record resultTo;
+        String resultWho;
+        int requestCode;
         final boolean translucent;
         final List<ResultInfo> results = new ArrayList<>();
         final List<ReferrerIntent> newIntents = new ArrayList<>();
@@ -74,13 +100,24 @@ final class HostTask {
         boolean finishing;
         boolean launched;
 
-        Record(ActivityInfo info, Intent intent, Record resultTo, String resultWho, int requestCode) {
+        Record(ActivityInfo info, Intent intent, Record resultTo, String resultWho, int requestCode, Origin origin) {
+            this.origin = origin;
+            this.answerTo = origin == null ? null : origin.caller;
             this.info = info;
             this.intent = intent;
             this.resultTo = resultTo;
             this.resultWho = resultWho;
             this.requestCode = requestCode;
             this.translucent = translucent(info);
+        }
+
+        /** The result for the process that waits for it, if one does. */
+        void answer(int code, Intent data) {
+            IBinder to = answerTo;
+            answerTo = null;
+            if (to != null) {
+                HostPeer.answer(to, code, data);
+            }
         }
 
         String name() {
@@ -99,7 +136,9 @@ final class HostTask {
     /** Whether the activity's theme is translucent or floating (it does not cover the one below). */
     private static boolean translucent(ActivityInfo info) {
         try {
-            Resources resources = ActivityThread.currentApplication().getResources();
+            Resources resources = info.packageName.equals(HostActivityLauncher.packageName())
+                    ? ActivityThread.currentApplication().getResources()
+                    : ActivityThread.currentApplication().getPackageManager().getResourcesForApplication(info.applicationInfo);
             Resources.Theme theme = resources.newTheme();
             theme.applyStyle(info.getThemeResource(), true);
             TypedArray a = theme.obtainStyledAttributes(com.android.internal.R.styleable.Window);
@@ -108,7 +147,7 @@ final class HostTask {
             } finally {
                 a.recycle();
             }
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | android.content.pm.PackageManager.NameNotFoundException e) {
             HostLog.record("task.translucent " + info.name + " " + e);
             return false;
         }
@@ -118,7 +157,7 @@ final class HostTask {
     static void start(ActivityInfo launcher, Intent intent) {
         synchronized (LOCK) {
             root = intent;
-            pending.add(new Record(launcher, intent, null, null, -1));
+            pending.add(new Record(launcher, intent, null, null, -1, null));
         }
         post();
     }
@@ -151,6 +190,126 @@ final class HostTask {
 
     /** IActivityTaskManager.startActivity from the app. */
     static int startActivity(Intent intent, String resolvedType, IBinder resultTo, String resultWho, int requestCode) {
+        return startActivity(intent, resolvedType, resultTo, resultWho, requestCode, null);
+    }
+
+    private static void refuse(ActivityInfo info, int uid, String packageName, String reason) {
+        System.err.println("ANDRODOS_ACTIVITY_REFUSED activity=" + info.packageName + "/" + info.name + " from=" + packageName + " reason=" + reason);
+        System.err.flush();
+        HostLog.record("task.refused " + info.name + " uid=" + uid + " " + reason);
+    }
+
+    /** ActivityTaskSupervisor.checkStartAnyActivityPermission: why {@code uid} may not start it, or null. */
+    private static String denied(ActivityInfo info, int uid) {
+        return uid == info.applicationInfo.uid ? null : !info.exported ? "not-exported"
+                : info.permission != null && !HostPermissions.holds(info.permission, uid) ? "permission" : null;
+    }
+
+    /** An activity of this process for another ({@link HostPeer}), which names it; {@code caller} hears the result. */
+    static int startFor(int uid, String packageName, Intent intent, String resolvedType, IBinder caller, ComponentName from) {
+        ComponentName component = intent.getComponent();
+        ActivityInfo info = component == null || HostPeer.elsewhere(component.getPackageName()) != null ? null
+                : HostActivityLauncher.packages().getActivityInfo(component, 0, 0);
+        if (info == null) {
+            return ActivityManager.START_CLASS_NOT_FOUND;
+        }
+        String reason = denied(info, uid);
+        if (reason != null) {
+            refuse(info, uid, packageName, reason);
+            return ActivityManager.START_PERMISSION_DENIED;
+        }
+        return startActivity(intent, resolvedType, null, null, -1, new Origin(uid, packageName, caller,
+                from != null && java.util.Arrays.asList(orEmpty(HostActivityLauncher.packages().getPackagesForUid(uid))).contains(from.getPackageName())
+                        ? from : null));
+    }
+
+    private static String[] orEmpty(String[] names) {
+        return names == null ? new String[0] : names;
+    }
+
+    /** The activity of a PendingIntent of this process, for another that sends it: started as its creator. */
+    static int startSender(HostBroadcasts.Sender sender, Intent fillIn, String resolvedType, int uid, String packageName, IBinder caller) {
+        if (sender.canceled || sender.type != ActivityManager.INTENT_SENDER_ACTIVITY) {
+            return ActivityManager.START_CANCELED;
+        }
+        String type = sender.type();
+        return startActivity(sender.use(fillIn), type, null, null, -1, new Origin(android.os.Process.myUid(),
+                HostActivityLauncher.packageName(), caller, null));
+    }
+
+    /** Activity.startIntentSenderForResult. */
+    static int startSender(IIntentSender target, Intent fillIn, String resolvedType, IBinder resultTo, String resultWho, int requestCode) {
+        HostBroadcasts.Sender own = HostBroadcasts.find(target);
+        if (own != null) {
+            if (own.canceled || own.type != ActivityManager.INTENT_SENDER_ACTIVITY) {
+                return ActivityManager.START_CANCELED;
+            }
+            String type = own.type();
+            return startActivity(own.use(fillIn), type, resultTo, resultWho, requestCode);
+        }
+        HostRemote.Peer maker = HostPeer.maker(target.asBinder());
+        if (maker == null) {
+            return ActivityManager.START_CANCELED;
+        }
+        HostPeer.Result result = waiting(resultTo, resultWho, requestCode);
+        if (result != null) {
+            HostPeer.expect(result, maker.process);
+        }
+        HostLog.record("task.startSender elsewhere request=" + requestCode);
+        return HostPeer.sender(target, fillIn, resolvedType, result) ? ActivityManager.START_SUCCESS : ActivityManager.START_CANCELED;
+    }
+
+    /** What hears the result of an activity in another process for an activity here. */
+    private static HostPeer.Result waiting(final IBinder resultTo, final String resultWho, final int requestCode) {
+        return resultTo == null || requestCode < 0 ? null : new HostPeer.Result() {
+            @Override void result(int code, Intent data) {
+                HostLog.record("task.result elsewhere request=" + requestCode + " result=" + code);
+                answered(resultTo, resultWho, requestCode, code, data);
+            }
+        };
+    }
+
+    /** Where a new activity's result goes when the starting one forwards its own (FLAG_ACTIVITY_FORWARD_RESULT). */
+    private static boolean forwards(Intent intent, Record caller, int requestCode) {
+        return caller != null && requestCode < 0 && (intent.getFlags() & Intent.FLAG_ACTIVITY_FORWARD_RESULT) != 0;
+    }
+
+    private static int elsewhere(HostPackage target, ActivityInfo info, Intent launch, String resolvedType, IBinder resultTo,
+            String resultWho, int requestCode, Origin origin) {
+        if (denied(info, android.os.Process.myUid()) != null) {
+            throw new SecurityException("Permission Denial: starting " + launch + " from " + HostActivityLauncher.packageName()
+                    + " (uid=" + android.os.Process.myUid() + ") " + (info.exported ? "requires " + info.permission : "not exported from uid "
+                    + info.applicationInfo.uid));
+        }
+        IBinder caller = origin != null ? origin.caller : waiting(resultTo, resultWho, requestCode);
+        ComponentName from = null;
+        synchronized (LOCK) {
+            Record source = resultTo != null ? find(resultTo) : null;
+            if (source != null) {
+                from = new ComponentName(source.info.packageName, source.info.name);
+            }
+            if (forwards(launch, source, requestCode)) {
+                if (source.answerTo != null) {
+                    caller = source.answerTo;
+                    source.answerTo = null;
+                } else if (source.resultTo != null) {
+                    caller = waiting(source.resultTo.token, source.resultWho, source.requestCode);
+                    source.resultTo = null;
+                }
+            }
+        }
+        if (caller instanceof HostPeer.Result) {
+            HostPeer.expect((HostPeer.Result) caller, HostPeer.ownerOf(target));
+        }
+        HostLog.record("task.startActivity elsewhere " + info.packageName + "/" + info.name + " request=" + requestCode);
+        if (HostPeer.activity(target, launch, resolvedType, caller, from)) {
+            return ActivityManager.START_SUCCESS;
+        }
+        HostPeer.answer(caller, android.app.Activity.RESULT_CANCELED, null);
+        return ActivityManager.START_CANCELED;
+    }
+
+    private static int startActivity(Intent intent, String resolvedType, IBinder resultTo, String resultWho, int requestCode, Origin origin) {
         ResolveInfo resolved = HostActivityLauncher.packages().resolveIntent(intent, resolvedType, 0, 0);
         if (resolved != null && HostDesktop.is(resolved.activityInfo) && Intent.ACTION_CHOOSER.equals(intent.getAction())) {
             // A chooser never fails on a phone: the one thing that can answer
@@ -205,6 +364,11 @@ final class HostTask {
         }
         Intent launch = new Intent(intent);
         launch.setComponent(new ComponentName(resolved.activityInfo.packageName, resolved.activityInfo.name));
+        HostPackage target = HostPeer.elsewhere(info.packageName);
+        if (target != null) {
+            return elsewhere(target, info, launch, resolvedType, resultTo, resultWho, requestCode, origin);
+        }
+        boolean wanted = requestCode >= 0 || origin != null && origin.caller != null;
         synchronized (LOCK) {
             if (ended || closing) {
                 return ActivityManager.START_CANCELED;
@@ -221,7 +385,7 @@ final class HostTask {
                 post();
                 return ActivityManager.START_SUCCESS;
             }
-            Record there = requestCode < 0 && pending.isEmpty() ? reused(info, launch) : null;
+            Record there = !wanted && pending.isEmpty() ? reused(info, launch) : null;
             if (there != null) {
                 boolean front = there == top();
                 for (int i = stack.indexOf(there) + 1; i < stack.size(); i++) {
@@ -232,12 +396,20 @@ final class HostTask {
                 post();
                 return front ? ActivityManager.START_DELIVERED_TO_TOP : ActivityManager.START_TASK_TO_FRONT;
             }
-            if (requestCode < 0 && isLaunch(launch)) {
+            if (!wanted && isLaunch(launch)) {
                 HostLog.record("task.front");
                 return ActivityManager.START_TASK_TO_FRONT;
             }
             Record caller = resultTo != null ? find(resultTo) : null;
-            Record record = new Record(info, launch, requestCode >= 0 ? caller : null, resultWho, requestCode);
+            Record record = new Record(info, launch, requestCode >= 0 ? caller : null, resultWho, requestCode, origin);
+            if (forwards(launch, caller, requestCode)) {
+                record.resultTo = caller.resultTo;
+                record.resultWho = caller.resultWho;
+                record.requestCode = caller.requestCode;
+                record.answerTo = caller.answerTo;
+                caller.resultTo = null;
+                caller.answerTo = null;
+            }
             int flags = intent.getFlags();
             if ((flags & Intent.FLAG_ACTIVITY_CLEAR_TASK) != 0 && (flags & Intent.FLAG_ACTIVITY_NEW_TASK) != 0) {
                 root = launch;
@@ -347,6 +519,7 @@ final class HostTask {
             if (r.resultTo != null && stack.contains(r.resultTo)) {
                 r.resultTo.results.add(new ResultInfo(r.resultWho, r.requestCode, resultCode, data));
             }
+            r.answer(resultCode, data);
             HostLog.record("task.finish " + r.name() + " result=" + resultCode);
         }
         post();
@@ -360,6 +533,9 @@ final class HostTask {
                 return;
             }
             closing = true;
+            for (Record r : pending) {
+                r.answer(android.app.Activity.RESULT_CANCELED, null);
+            }
             pending.clear();
             for (Record r : stack) {
                 r.finishing = true;
@@ -389,12 +565,35 @@ final class HostTask {
     static ComponentName callingActivity(IBinder token) {
         synchronized (LOCK) {
             Record r = find(token);
+            if (r != null && r.origin != null) {
+                return r.origin.caller != null ? r.origin.from : null;
+            }
             return r != null && r.resultTo != null
                     ? new ComponentName(r.resultTo.info.packageName, r.resultTo.info.name) : null;
         }
     }
 
+    static int launchedFromUid(IBinder token) {
+        synchronized (LOCK) {
+            Record r = find(token);
+            return r == null ? android.os.Process.INVALID_UID : r.origin != null ? r.origin.uid : android.os.Process.myUid();
+        }
+    }
+
+    static String launchedFromPackage(IBinder token) {
+        synchronized (LOCK) {
+            Record r = find(token);
+            return r == null ? null : r.origin != null ? r.origin.packageName : HostActivityLauncher.packageName();
+        }
+    }
+
     static String callingPackage(IBinder token) {
+        synchronized (LOCK) {
+            Record r = find(token);
+            if (r != null && r.origin != null) {
+                return r.origin.caller != null ? r.origin.packageName : null;
+            }
+        }
         ComponentName caller = callingActivity(token);
         return caller != null ? caller.getPackageName() : null;
     }
@@ -411,7 +610,11 @@ final class HostTask {
                 case "resumed": r.state = State.RESUMED; break;
                 case "paused": r.state = State.PAUSED; break;
                 case "stopped": r.state = State.STOPPED; break;
-                case "destroyed": r.state = State.DESTROYED; stack.remove(r); break;
+                case "destroyed":
+                    r.state = State.DESTROYED;
+                    stack.remove(r);
+                    r.answer(android.app.Activity.RESULT_CANCELED, null);  // it ended without finish()
+                    break;
                 default: return;
             }
             HostLog.record("task." + what + " " + r.name());
@@ -505,6 +708,9 @@ final class HostTask {
                         covered = true;
                     }
                 }
+            } else if (top == null && HostRemote.user() != 0) {
+                closing = false;  // the user closed what others had started; the process stays
+                root = null;
             } else if (top == null && (closing || stackDrained())) {
                 ended = true;
                 HostLog.record("task.ended");
@@ -577,7 +783,9 @@ final class HostTask {
     private static LaunchActivityItem launch(Record r) {
         Configuration config = HostActivityLauncher.currentConfiguration();
         ActivityWindowInfo window = HostActivityLauncher.activityWindowInfo();
-        r.info.applicationInfo = HostActivityLauncher.packages().applicationInfo(0);
+        if (r.info.packageName.equals(HostActivityLauncher.packageName())) {
+            r.info.applicationInfo = HostActivityLauncher.packages().applicationInfo(0);
+        }
         HostLog.record("task.launch " + r.name());
         return new LaunchActivityItem(r.token, r.intent, ++idents, r.info, config, new Configuration(), 0, null,
                 null, ActivityManager.PROCESS_STATE_TOP, null, null, null, null, null, true, null, new Binder(),

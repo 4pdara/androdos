@@ -15,6 +15,7 @@ import android.content.pm.ServiceInfo;
 import android.content.res.CompatibilityInfo;
 import android.os.Binder;
 import android.os.IBinder;
+import android.os.Process;
 import android.os.RemoteException;
 
 import java.util.ArrayList;
@@ -40,6 +41,13 @@ import java.util.List;
  * ({@code android:permission}); otherwise the bind fails (-1: the app's
  * ContextImpl throws "Not allowed to bind to service") and a start returns
  * "!" with the reason. Other packages' services do not exist here.
+ *
+ * <p>A service whose package runs in another process
+ * (art/framework/SYSTEM-APPS.md "Processes of their own") is bound and
+ * started there: {@link HostPeer} asks that process, which keeps the record
+ * and makes the same checks against the caller the engine names
+ * ({@link #bindFor}, {@link #startFor}).
+ *
  * Foreground services are recorded
  * (their notification goes through the notification service); the app
  * process lives while its window is open, so a service outlives neither.
@@ -80,6 +88,21 @@ final class HostServiceRecords {
 
     private static final List<Record> records = new ArrayList<>();
 
+    /** A bind this process asked another for. */
+    private static final class Elsewhere {
+        final HostPackage target;
+        final Connection connection;
+        final String type;
+
+        Elsewhere(HostPackage target, Connection connection, String type) {
+            this.target = target;
+            this.connection = connection;
+            this.type = type;
+        }
+    }
+
+    private static final List<Elsewhere> elsewhere = new ArrayList<>();
+
     private HostServiceRecords() {}
 
     private static ServiceInfo resolve(Intent service, String resolvedType) {
@@ -113,11 +136,11 @@ final class HostServiceRecords {
      * ActiveServices.retrieveServiceLocked's checks for a caller from another
      * package: null when allowed, else why not (logged as a permission denial).
      */
-    private static String denied(ServiceInfo info, Intent service) {
-        if (HostSystemApps.find(info.packageName) == null) {
-            return null;  // the app's own service
+    private static String denied(ServiceInfo info, int caller) {
+        if (caller == Process.myUid() && HostSystemApps.find(info.packageName) == null && HostPeer.elsewhere(info.packageName) == null
+                || caller == info.applicationInfo.uid) {
+            return null;  // the app's own service, or one of the same Android user
         }
-        int caller = Binder.getCallingUid();
         String reason = null;
         if (!info.exported) {
             reason = "not exported from uid " + info.applicationInfo.uid;
@@ -157,14 +180,25 @@ final class HostServiceRecords {
     }
 
     static ComponentName start(Intent service, String resolvedType) {
+        return startFor(Process.myUid(), service, resolvedType);
+    }
+
+    /** For {@code caller}: this process, or the one that asked. */
+    static ComponentName startFor(int caller, Intent service, String resolvedType) {
         ServiceInfo info = resolve(service, resolvedType);
         if (info == null) {
             HostLog.record("service.start unresolved " + service);
             return null;
         }
-        String denial = denied(info, service);
+        String denial = denied(info, caller);
         if (denial != null) {
             return new ComponentName("!", denial);
+        }
+        HostPackage other = HostPeer.elsewhere(info.packageName);
+        if (other != null) {
+            ComponentName name = new ComponentName(info.packageName, info.name);
+            HostLog.record("service.start elsewhere " + name.flattenToShortString());
+            return caller == Process.myUid() && HostPeer.service(other, true, new Intent(service).setComponent(name), resolvedType) ? name : null;
         }
         try {
             Record r;
@@ -215,9 +249,18 @@ final class HostServiceRecords {
     }
 
     static int stop(Intent service, String resolvedType) {
+        return stopFor(Process.myUid(), service, resolvedType);
+    }
+
+    static int stopFor(int caller, Intent service, String resolvedType) {
         ServiceInfo info = resolve(service, resolvedType);
-        if (info == null) {
+        if (info == null || caller != Process.myUid() && denied(info, caller) != null) {
             return 0;
+        }
+        HostPackage other = HostPeer.elsewhere(info.packageName);
+        if (other != null) {
+            return caller == Process.myUid() && HostPeer.service(other, false,
+                    new Intent(service).setComponent(new ComponentName(info.packageName, info.name)), resolvedType) ? 1 : 0;
         }
         synchronized (LOCK) {
             Record r = find(new ComponentName(info.packageName, info.name));
@@ -252,13 +295,41 @@ final class HostServiceRecords {
     }
 
     static int bind(Intent service, String resolvedType, IServiceConnection connection, long flags) {
+        return bindFor(Process.myUid(), service, resolvedType, connection, flags);
+    }
+
+    /** For {@code caller}: this process, or the one that asked; whose end unbinds it. */
+    static int bindFor(int caller, Intent service, String resolvedType, final IServiceConnection connection, long flags) {
         ServiceInfo info = resolve(service, resolvedType);
         if (info == null || connection == null) {
             HostLog.record("service.bind unresolved " + service);
             return 0;
         }
-        if (denied(info, service) != null) {
+        if (denied(info, caller) != null) {
             return -1;
+        }
+        HostPackage other = HostPeer.elsewhere(info.packageName);
+        if (other != null) {
+            if (caller != Process.myUid()) {
+                return 0;  // nobody asks this process for another's
+            }
+            Intent explicit = new Intent(service).setComponent(new ComponentName(info.packageName, info.name));
+            synchronized (LOCK) {
+                elsewhere.add(new Elsewhere(other, new Connection(connection, explicit, flags), resolvedType));
+            }
+            HostLog.record("service.bind elsewhere " + info.packageName + "/" + info.name);
+            return HostPeer.bind(other, explicit, resolvedType, connection, flags) ? 1 : 0;
+        }
+        if (caller != Process.myUid()) {
+            try {
+                connection.asBinder().linkToDeath(new IBinder.DeathRecipient() {
+                    @Override public void binderDied() {
+                        unbind(connection);
+                    }
+                }, 0);
+            } catch (RemoteException e) {
+                return 0;  // the caller ended
+            }
         }
         try {
             Record r;
@@ -322,6 +393,20 @@ final class HostServiceRecords {
         if (connection == null) {
             return false;
         }
+        List<Elsewhere> asked = new ArrayList<>();
+        synchronized (LOCK) {
+            for (int i = elsewhere.size() - 1; i >= 0; i--) {
+                if (elsewhere.get(i).connection.connection.asBinder() == connection.asBinder()) {
+                    asked.add(elsewhere.remove(i));
+                }
+            }
+        }
+        for (Elsewhere e : asked) {
+            HostPeer.unbind(e.target, connection);
+        }
+        if (!asked.isEmpty()) {
+            return true;
+        }
         synchronized (LOCK) {
             boolean found = false;
             for (Record r : new ArrayList<>(records)) {
@@ -343,6 +428,35 @@ final class HostServiceRecords {
                 }
             }
             return found;
+        }
+    }
+
+    /**
+     * A system user's process ended. Its services' connections hear it from
+     * their binders ({@code linkToDeath}, in the original ServiceDispatcher);
+     * those that asked for the service to be created are bound again, as
+     * ActiveServices restarts a service that is bound.
+     */
+    static void gone(int user) {
+        List<Elsewhere> again = new ArrayList<>();
+        synchronized (LOCK) {
+            for (Elsewhere e : elsewhere) {
+                if (e.target.remoteUser() == user && (e.connection.flags & android.content.Context.BIND_AUTO_CREATE) != 0) {
+                    again.add(e);
+                }
+            }
+        }
+        for (final Elsewhere e : again) {
+            HostActivityLauncher.postDelayed(new Runnable() {
+                @Override public void run() {
+                    synchronized (LOCK) {
+                        if (!elsewhere.contains(e)) {
+                            return;
+                        }
+                    }
+                    HostPeer.bind(e.target, e.connection.intent, e.type, e.connection.connection, e.connection.flags);
+                }
+            }, 1000);
         }
     }
 

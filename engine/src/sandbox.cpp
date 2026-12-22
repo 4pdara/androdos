@@ -20,6 +20,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <cstdio>
@@ -29,10 +30,12 @@
 #include <vector>
 #include "webview_job.h"
 #include "camera.h"
+#include "device_access.h"
 #include "desktop_request.h"
 #include "location.h"
 #include "file_pick.h"
 #include "microphone.h"
+#include "system_host.h"
 
 namespace fs = std::filesystem;
 namespace androdos {
@@ -111,8 +114,11 @@ public:
     // decided by the installer): the process gets the internetClient
     // capability, without which Windows blocks its outbound connections.
     bool internet = false;
-    Profile(Persistent, const std::wstring& app_id) : name(L"AndroDos.App." + app_id), deleted(true) {
-        auto status = CreateAppContainerProfile(name.c_str(), (L"AndroDos " + app_id).c_str(), L"AndroDos app", nullptr, 0, &sid);
+    // `system`: a system app's (art/framework/SYSTEM-APPS.md), never an app's.
+    Profile(Persistent, const std::wstring& app_id, bool system = false)
+        : name((system ? L"AndroDos.System." : L"AndroDos.App.") + app_id), deleted(true) {
+        auto status = CreateAppContainerProfile(name.c_str(), (L"AndroDos " + app_id).c_str(),
+            system ? L"AndroDos system app" : L"AndroDos app", nullptr, 0, &sid);
         if (status == HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS)) status = DeriveAppContainerSidFromAppContainerName(name.c_str(), &sid);
         else created = SUCCEEDED(status);
         if (FAILED(status)) throw std::runtime_error("App AppContainer profile failed: " + std::to_string(static_cast<unsigned long>(status)));
@@ -778,6 +784,9 @@ public:
     void finish() { if (reader_.joinable()) reader_.join(); }
     ~ReportDrain() { finish(); }
 };
+// The most a system app's log takes: it runs for as long as any app does, and
+// nobody reads it meanwhile. An app's has no limit.
+static uint64_t stream_limit = UINT64_MAX;
 // Product run diagnostics: streamed to the controller's stderr as they come
 // (an interactive app runs for as long as the user keeps it open).
 class StreamDrain {
@@ -791,7 +800,10 @@ public:
             for (;;) {
                 DWORD n = 0;
                 if (!ReadFile(pipe_, chunk.data(), static_cast<DWORD>(chunk.size()), &n, nullptr) || n == 0) break;
-                std::cerr.write(chunk.data(), n); std::cerr.flush();
+                if (n <= stream_limit) {
+                    std::cerr.write(chunk.data(), n); std::cerr.flush();
+                    if (stream_limit != UINT64_MAX) stream_limit -= n;
+                } else stream_limit = 0;
                 for (DWORD i = 0; i < n; ++i) {
                     if (chunk[i] == '\n') { scan_placement(line); line.clear(); }
                     else if (line.size() < 1024) line.push_back(chunk[i]);
@@ -803,6 +815,8 @@ public:
     void finish() { if (reader_.joinable()) reader_.join(); }
     ~StreamDrain() { finish(); }
 };
+// The pipes of this run's child to the other processes of the device (system_host.h).
+static std::unique_ptr<HubLink> hub_link;
 // Resources the last child used (its job's accounting): peak memory of the
 // process, CPU time, and how long it ran. Recorded by run-app's proof.
 struct ChildUsage { uint64_t peak_memory = 0, peak_working_set = 0, cpu_user_ms = 0, cpu_kernel_ms = 0, wall_ms = 0; };
@@ -907,6 +921,8 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     if (camera) { inherited.push_back(camera->requests_for_child()); inherited.push_back(camera->answers_for_child()); }
     if (microphone) for (HANDLE handle : microphone->handles_for_child()) inherited.push_back(handle);
     if (location) { inherited.push_back(location->commands_for_child()); inherited.push_back(location->records_for_child()); }
+    const bool hub = app && profile && hub_link;
+    if (hub) { inherited.push_back(hub_link->from_hub_for_child()); inherited.push_back(hub_link->to_hub_for_child()); }
     require(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited.data(), inherited.size() * sizeof(HANDLE), nullptr, nullptr) != FALSE, "Set explicit handle list");
     SECURITY_CAPABILITIES capabilities{};
     BYTE internet_sid[SECURITY_MAX_SID_SIZE]{};SID_AND_ATTRIBUTES internet_capability{};
@@ -933,6 +949,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     if (camera) { const auto entries = camera->environment(); extra.insert(extra.end(), entries.begin(), entries.end()); }
     if (microphone) { const auto entries = microphone->environment(); extra.insert(extra.end(), entries.begin(), entries.end()); }
     if (location) { const auto entries = location->environment(); extra.insert(extra.end(), entries.begin(), entries.end()); }
+    if (hub) { const auto entries = hub_link->environment(); extra.insert(extra.end(), entries.begin(), entries.end()); }
     auto env = environment(own.parent_path(), profile == nullptr, java, resources, app, extra);
     STARTUPINFOEXW startup{}; startup.StartupInfo.cb = sizeof(startup);
     startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
@@ -944,6 +961,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         env.data(), own.parent_path().c_str(), &startup.StartupInfo, &info) != FALSE, "Create isolated child");
     Handle process(info.hProcess), thread(info.hThread);
     write.reset(); input.reset(); error_write.reset(); output_write.reset();
+    if (hub) hub_link->started(info.dwProcessId);
     std::unique_ptr<ReportDrain<>> drain;
     std::unique_ptr<ReportDrain<4194304>> diagnostics;
     std::unique_ptr<StreamDrain> stream;
@@ -1437,14 +1455,44 @@ static bool stage_boot_image(const fs::path& source, const fs::path& runtime, co
 // pins every file:
 //   androdos-system-apps 1
 //   file <sha256> <bytes> <path>
+// Version 2 also names each package directory's package and Android user, for
+// a process of its own (SYSTEM-APPS.md "Processes of their own"); "persistent":
+// started with the first app, not when something first needs it:
+//   package <name> <directory> <user> [persistent]
 // The caller pins the manifest itself by its SHA-256 (as the Framework by
 // its digest). The folder must hold exactly the listed files and the
 // manifest: no other file, no link. Each file is copied read-only to the
 // run's /system and hashed as it is copied; anything different refuses the
 // run before the app starts. Which APK is a package and what it may do is
 // decided in the app process by the original PackageParser and SystemConfig.
-static size_t stage_system_apps(const fs::path& folder, const std::string& manifest_sha256, const fs::path& runtime,
-                                const std::wstring& user, const std::wstring& app) {
+struct SystemManifest {
+    struct Package { std::string name, directory; size_t user = 0; };
+    struct User { std::string name, main; bool persistent = false; };  // `main`: its first package
+    struct Entry { std::string sha256; uint64_t bytes; std::string path; uint64_t maximum; };
+    std::vector<Package> packages;  // version 2 only
+    std::vector<User> users;        // in the order of the packages; numbered from 1
+    std::vector<Entry> entries;
+};
+static std::string lower(std::string text) {
+    std::transform(text.begin(), text.end(), text.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; });
+    return text;
+}
+static std::vector<std::string> split_text(const std::string& text, char separator) {
+    std::vector<std::string> parts;
+    for (size_t at = 0;;) {
+        const auto next = text.find(separator, at);
+        parts.push_back(text.substr(at, next == std::string::npos ? std::string::npos : next - at));
+        if (next == std::string::npos) return parts;
+        at = next + 1;
+    }
+}
+// A package-like name: an app id, or an Android user of system apps.
+static bool package_name(const std::string& name, size_t longest) {
+    return !name.empty() && name.size() <= longest && name.front() != '.' && name.back() != '.' && name.find("..") == std::string::npos &&
+        std::all_of(name.begin(), name.end(), [](char c) {
+            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_'; });
+}
+static SystemManifest read_system_manifest(const fs::path& folder, const std::string& manifest_sha256) {
     auto is_digest = [](const std::string& text) {
         return text.size() == 64 && std::all_of(text.begin(), text.end(), [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
     };
@@ -1467,12 +1515,32 @@ static size_t stage_system_apps(const fs::path& folder, const std::string& manif
             lines.push_back(line);
         }
     }
-    if (lines.size() < 2 || lines[0] != "androdos-system-apps 1") throw ElfError("Unexpected system apps manifest");
-    struct Entry { std::string sha256; uint64_t bytes; std::string path; uint64_t maximum; };
-    std::vector<Entry> entries;
-    std::set<std::string> listed;
+    const bool processes = !lines.empty() && lines[0] == "androdos-system-apps 2";
+    if (lines.size() < 2 || (!processes && lines[0] != "androdos-system-apps 1")) throw ElfError("Unexpected system apps manifest");
+    SystemManifest manifest;
+    std::set<std::string> listed, names, directories, holding;
     for (size_t i = 1; i < lines.size(); ++i) {
         const auto& line = lines[i];
+        if (processes && line.compare(0, 8, "package ") == 0) {
+            const auto words = split_text(line, ' ');
+            const auto parts = words.size() > 2 ? split_text(words[2], '/') : std::vector<std::string>{};
+            if (!manifest.entries.empty() || (words.size() != 4 && !(words.size() == 5 && words[4] == "persistent")) ||
+                !package_name(words[1], 120) || !package_name(words[3], 48) || parts.size() != 2 ||
+                (parts[0] != "priv-app" && parts[0] != "app") || !plain(parts[1], ""))
+                throw ElfError("Unexpected system apps manifest line " + std::to_string(i));
+            if (!names.insert(words[1]).second || !directories.insert(lower(words[2])).second)
+                throw ElfError("System package listed twice: " + words[1]);
+            size_t user = 0;
+            while (user < manifest.users.size() && manifest.users[user].name != words[3]) {
+                if (lower(manifest.users[user].name) == lower(words[3])) throw ElfError("Two system users named " + words[3]);
+                ++user;
+            }
+            if (user == manifest.users.size()) manifest.users.push_back({words[3], words[1]});
+            if (manifest.users.size() > 90) throw ElfError("Too many system users");
+            manifest.users[user].persistent |= words.size() == 5;
+            manifest.packages.push_back({words[1], words[2], user + 1});
+            continue;
+        }
         const auto space = line.size() > 5 + 64 + 1 ? line.find(' ', 5 + 64 + 1) : std::string::npos;
         if (line.compare(0, 5, "file ") != 0 || line.size() < 5 + 64 + 3 || line[5 + 64] != ' ' || space == std::string::npos ||
             !is_digest(line.substr(5, 64)))
@@ -1481,42 +1549,50 @@ static size_t stage_system_apps(const fs::path& folder, const std::string& manif
         if (bytes_text.empty() || bytes_text.size() > 10 || !std::all_of(bytes_text.begin(), bytes_text.end(), [](char c) { return c >= '0' && c <= '9'; }))
             throw ElfError("Unexpected size in system apps manifest line " + std::to_string(i));
         const auto path = line.substr(space + 1);
-        std::vector<std::string> parts;
-        for (size_t at = 0;;) {
-            const auto slash = path.find('/', at);
-            parts.push_back(path.substr(at, slash == std::string::npos ? std::string::npos : slash - at));
-            if (slash == std::string::npos) break;
-            at = slash + 1;
-        }
+        const auto parts = split_text(path, '/');
         uint64_t maximum = 0;
-        if (parts.size() == 3 && (parts[0] == "priv-app" || parts[0] == "app") && plain(parts[1], "") && plain(parts[2], ".apk"))
+        if (parts.size() == 3 && (parts[0] == "priv-app" || parts[0] == "app") && plain(parts[1], "") && plain(parts[2], ".apk")) {
             maximum = 512ull << 20;
-        else if (parts.size() == 3 && parts[0] == "etc" && (parts[1] == "permissions" || parts[1] == "sysconfig" ||
+            const auto directory = lower(parts[0] + "/" + parts[1]);
+            if (processes && !directories.count(directory)) throw ElfError("System apps directory without a package: " + parts[1]);
+            holding.insert(directory);
+        } else if (parts.size() == 3 && parts[0] == "etc" && (parts[1] == "permissions" || parts[1] == "sysconfig" ||
                  parts[1] == "default-permissions") && plain(parts[2], ".xml"))
             maximum = 1ull << 20;
         if (!maximum) throw ElfError("Unexpected system apps path: " + path);
-        std::string folded(path);
-        std::transform(folded.begin(), folded.end(), folded.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; });
-        if (!listed.insert(folded).second) throw ElfError("System apps path listed twice: " + path);
-        entries.push_back({line.substr(5, 64), std::stoull(bytes_text), path, maximum});
+        if (!listed.insert(lower(path)).second) throw ElfError("System apps path listed twice: " + path);
+        manifest.entries.push_back({line.substr(5, 64), std::stoull(bytes_text), path, maximum});
     }
+    if (processes && (manifest.packages.empty() || holding.size() != directories.size())) throw ElfError("System package without an APK");
+    for (const auto& entry : manifest.entries)
+        if (!fs::is_regular_file(folder / fs::path(widen(entry.path)))) throw ElfError("Missing system apps file: " + entry.path);
     // Exactly the listed files and the manifest: no other file, no link.
     for (auto it = fs::recursive_directory_iterator(folder); it != fs::recursive_directory_iterator(); ++it) {
         if (it->is_symlink()) throw ElfError("Link in the system apps folder");
         if (it->is_directory()) continue;
         if (!it->is_regular_file()) throw ElfError("Unexpected entry in the system apps folder");
-        auto relative = it->path().lexically_relative(folder).generic_string();
+        const auto relative = it->path().lexically_relative(folder).generic_string();
         if (relative == "system-apps.sha256") continue;
-        std::transform(relative.begin(), relative.end(), relative.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; });
-        if (!listed.count(relative)) throw ElfError("Unlisted file in the system apps folder: " + narrow(it->path().filename().wstring()));
+        if (!listed.count(lower(relative))) throw ElfError("Unlisted file in the system apps folder: " + narrow(it->path().filename().wstring()));
     }
+    return manifest;
+}
+static size_t stage_system_apps(const fs::path& folder, const SystemManifest& manifest, const std::string& manifest_sha256, const fs::path& runtime,
+                                const std::wstring& user, const std::wstring& app) {
     const auto system_root = runtime / L"system";
+    if (!fs::is_directory(system_root)) { fs::create_directory(system_root); set_acl(system_root, user, {app}, false, true); }
+    if (!manifest.users.empty()) {
+        // Which directory is whose, for the process that installs them (HostSystemApps).
+        const auto target = system_root / L"system-apps.sha256";
+        if (copy_with_sha256(folder / L"system-apps.sha256", target, 64 * 1024, nullptr) != manifest_sha256)
+            throw ElfError("System apps manifest digest mismatch");
+        set_acl(target, user, {app}, false, false);
+    }
     uint64_t total = 0;
-    for (const auto& entry : entries) {
+    for (const auto& entry : manifest.entries) {
         const auto target = system_root / fs::path(widen(entry.path));
         if (fs::exists(target)) throw ElfError("System apps path already staged: " + entry.path);
         auto directory = system_root;
-        if (!fs::is_directory(directory)) { fs::create_directory(directory); set_acl(directory, user, {app}, false, true); }
         for (const auto& part : target.parent_path().lexically_relative(system_root)) {
             directory /= part;
             if (!fs::is_directory(directory)) { fs::create_directory(directory); set_acl(directory, user, {app}, false, true); }
@@ -1527,8 +1603,10 @@ static size_t stage_system_apps(const fs::path& folder, const std::string& manif
         if (digest != entry.sha256 || size != entry.bytes) throw ElfError("Changed system apps file: " + entry.path);
         total += size;
     }
-    std::cerr << "ANDRODOS_SYSTEM_APPS_STAGED files=" << entries.size() << " bytes=" << total << " manifest=" << manifest_sha256 << "\n";
-    return entries.size();
+    std::cerr << "ANDRODOS_SYSTEM_APPS_STAGED files=" << manifest.entries.size() << " bytes=" << total << " manifest=" << manifest_sha256;
+    if (!manifest.users.empty()) std::cerr << " users=" << manifest.users.size();
+    std::cerr << "\n";
+    return manifest.entries.size();
 }
 #endif
 int art_java_test(const std::wstring& runtime_input, const std::wstring& apk_input,
@@ -1849,15 +1927,229 @@ static bool remove_copy(const fs::path& folder) {
 }
 #endif
 
-int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, const std::wstring& framework_input,
-            const std::string& framework_sha256, const std::wstring& data_root_input, const std::wstring& app_id, bool internet,
-            const std::vector<std::wstring>& splits, const std::wstring& system_apps, const std::string& system_apps_sha256,
-            const std::wstring& window_mode) {
+#if !defined(ANDRODOS_ARM64)
+// The processes of system apps (art/framework/SYSTEM-APPS.md "Processes of
+// their own"), all in DATA_ROOT\.system, a name no app id can have.
+constexpr uint32_t kFirstSystemUid = 10500, kFirstAppUid = 10600, kLastAppUid = 19999;
+static fs::path system_folder(const fs::path& data_root) { return data_root / L".system"; }
+static std::wstring system_sid(const std::string& system_user) {
+    PSID sid = nullptr;
+    const auto status = DeriveAppContainerSidFromAppContainerName((L"AndroDos.System." + widen(system_user)).c_str(), &sid);
+    if (FAILED(status)) throw std::runtime_error("System app profile failed: " + std::to_string(static_cast<unsigned long>(status)));
+    const auto text = sid_text(sid);
+    FreeSid(sid);
+    return text;
+}
+static std::wstring hub_name(const fs::path& data_root) {
+    // One hub for the apps of one folder.
+    std::wstring key = data_root.wstring() + L"|" + user_sid();
+    for (auto& c : key) c = static_cast<wchar_t>(towlower(c));
+    uint64_t hash = 14695981039346656037ull;
+    for (const wchar_t c : key) hash = (hash ^ static_cast<uint64_t>(c)) * 1099511628211ull;
+    return L"\\\\.\\pipe\\AndroDos.Hub." + std::to_wstring(hash);
+}
+// Starts this engine again, without a window. `log`: its output, or an earlier process's job and streams.
+static Handle start_engine(const std::vector<std::wstring>& arguments, const fs::path& log, HANDLE job) {
+    std::wstring command = quote(executable_path());
+    for (const auto& argument : arguments) command += L" " + quote(argument);
+    SECURITY_ATTRIBUTES inheritable{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
+    Handle output(CreateFileW(log.c_str(), GENERIC_WRITE, FILE_SHARE_READ, &inheritable, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
+    Handle input(CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &inheritable, OPEN_EXISTING, 0, nullptr));
+    require(output && input, "Open the log of a system process");
+    // Only these two handles: the caller's own streams (the manager's pipes) must not be kept open.
+    HANDLE inherited[] = {output.get(), input.get()};
+    SIZE_T size = 0;
+    InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
+    std::vector<uint8_t> storage(size);
+    STARTUPINFOEXW startup{}; startup.StartupInfo.cb = sizeof(startup);
+    startup.lpAttributeList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
+    require(InitializeProcThreadAttributeList(startup.lpAttributeList, 1, 0, &size) != FALSE, "Initialize process attributes");
+    struct Cleanup { LPPROC_THREAD_ATTRIBUTE_LIST value; ~Cleanup() { DeleteProcThreadAttributeList(value); } } cleanup{startup.lpAttributeList};
+    require(UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited, sizeof(inherited), nullptr, nullptr) != FALSE,
+        "Set explicit handle list");
+    startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    startup.StartupInfo.hStdInput = input.get(); startup.StartupInfo.hStdOutput = output.get(); startup.StartupInfo.hStdError = output.get();
+    const DWORD flags = EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW | CREATE_SUSPENDED;
+    PROCESS_INFORMATION info{};
+    // The hub outlives the app that starts it, also when that one runs in a job that allows it.
+    BOOL created = job ? FALSE : CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE, flags | CREATE_BREAKAWAY_FROM_JOB, nullptr, nullptr,
+        &startup.StartupInfo, &info);
+    if (!created) created = CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE, flags, nullptr, nullptr, &startup.StartupInfo, &info);
+    require(created != FALSE, "Start a system process");
+    Handle process(info.hProcess), thread(info.hThread);
+    if (job && !AssignProcessToJobObject(job, process.get())) { TerminateProcess(process.get(), 1); throw std::runtime_error("Assign a system process"); }
+    ResumeThread(thread.get());
+    return process;
+}
+// The folders of a system user's process: its own, except that it only reads what the engine puts at /data/app.
+static void prepare_system_user(const fs::path& data_root, const std::wstring& user, const std::string& system_user) {
+    const auto sid = system_sid(system_user);
+    const auto folder = system_folder(data_root), root = folder / widen(system_user), data = root / L"first", apps = data / L"app";
+    fs::create_directories(folder);
+    set_acl(folder, user, {}, false, true);
+    fs::create_directories(root);
+    set_acl(root, user, {sid}, false, true);
+    if (!fs::is_directory(data)) { fs::create_directory(data); set_acl(data, user, {sid}, true, true); }
+    if (!fs::is_directory(apps)) fs::create_directory(apps);
+    set_acl(apps, user, {sid}, false, true);
+}
+static bool same_file(const fs::path& a, const fs::path& b) {
+    BY_HANDLE_FILE_INFORMATION first{}, second{};
+    Handle one(CreateFileW(a.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr));
+    Handle two(CreateFileW(b.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr));
+    return one && two && GetFileInformationByHandle(one.get(), &first) && GetFileInformationByHandle(two.get(), &second) &&
+        first.dwVolumeSerialNumber == second.dwVolumeSerialNumber && first.nFileIndexHigh == second.nFileIndexHigh && first.nFileIndexLow == second.nFileIndexLow;
+}
+// The APKs of an app, read-only, where a system user's process reads who calls it.
+static void place_apks(const fs::path& from, const fs::path& to, const std::wstring& user, const std::wstring& sid) {
+    if (!remove_copy(to)) throw std::runtime_error("a system app still reads the app's previous APK");
+    fs::create_directory(to);
+    set_acl(to, user, {sid}, false, true);
+    for (const auto& entry : fs::directory_iterator(from)) {
+        if (!entry.is_regular_file() || entry.is_symlink()) continue;
+        const auto target = to / entry.path().filename();
+        // The file's ACL (run_app) lets every system user read it, by any of its names.
+        if (CreateHardLinkW(target.c_str(), entry.path().c_str(), nullptr) && same_file(target, entry.path())) continue;
+        stage_palette_component(entry.path(), target, "app APK", 512 * 1024 * 1024);
+        set_acl(target, user, {sid}, false, false);
+    }
+}
+// The UID each app keeps: DATA_ROOT\.system\uids.txt, "<uid> <app id>" lines.
+// An app that is removed keeps its number, so no other gets what it had.
+class AppUids {
+public:
+    explicit AppUids(fs::path file) : file_(std::move(file)) {
+        std::ifstream in(file_);
+        std::string line;
+        while (std::getline(in, line)) {
+            const auto parts = split_text(line, ' ');
+            const auto uid = parts.size() == 2 && parts[0].size() == 5 ? static_cast<uint32_t>(std::strtoul(parts[0].c_str(), nullptr, 10)) : 0;
+            if (uid >= kFirstAppUid && uid <= kLastAppUid && package_name(parts[1], 50)) uids_[parts[1]] = uid;
+        }
+    }
+    const std::map<std::string, uint32_t>& all() const { return uids_; }
+    uint32_t of(const std::string& id) {
+        // Windows takes two ids that differ by case for one folder, so one app.
+        for (const auto& [known, uid] : uids_) if (lower(known) == lower(id)) return known == id ? uid : 0;
+        uint32_t next = kFirstAppUid;
+        for (const auto& entry : uids_) next = std::max(next, entry.second + 1);
+        if (next > kLastAppUid) return 0;
+        uids_[id] = next;
+        const fs::path temporary(file_.wstring() + L".tmp");
+        {
+            std::ofstream out(temporary, std::ios::trunc);
+            for (const auto& [known, uid] : uids_) out << uid << " " << known << "\n";
+            if (!out.flush()) { uids_.erase(id); return 0; }
+        }
+        if (!MoveFileExW(temporary.c_str(), file_.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) { uids_.erase(id); return 0; }
+        return next;
+    }
+private:
+    const fs::path file_;
+    std::map<std::string, uint32_t> uids_;
+};
+#endif
+
+int system_host(const std::wstring& runtime, const std::wstring& framework, const std::string& framework_sha256,
+                const std::wstring& data_root_input, const std::wstring& system_apps, const std::string& system_apps_sha256) {
 #if defined(ANDRODOS_ARM64)
-    (void)runtime_input; (void)apk_input; (void)framework_input; (void)framework_sha256; (void)data_root_input; (void)app_id; (void)internet;
-    (void)splits; (void)system_apps; (void)system_apps_sha256; (void)window_mode;
+    (void)runtime; (void)framework; (void)framework_sha256; (void)data_root_input; (void)system_apps; (void)system_apps_sha256;
     throw ElfError("The product run requires Windows x64");
 #else
+    const auto data_root = fs::absolute(data_root_input);
+    const auto manifest = read_system_manifest(fs::absolute(system_apps), system_apps_sha256);
+    if (manifest.users.empty()) throw ElfError("These system apps have no processes of their own");
+    const auto user = user_sid();
+    const auto folder = system_folder(data_root);
+    SystemHost::Host host;
+    host.version = system_apps_sha256;
+    for (size_t i = 0; i < manifest.users.size(); ++i) {
+        prepare_system_user(data_root, user, manifest.users[i].name);
+        host.users.push_back({manifest.users[i].name, kFirstSystemUid + static_cast<uint32_t>(i), manifest.users[i].persistent});
+    }
+    static std::mutex uids_lock;
+    static AppUids uids(folder / L"uids.txt");
+    // The apps that are here; what system processes still have of another is removed.
+    for (const auto& [id, uid] : uids.all()) {
+        bool everywhere = fs::is_directory(data_root / widen(id));
+        for (const auto& system : manifest.users) everywhere = everywhere && fs::is_directory(folder / widen(system.name) / L"first" / L"app" / widen(id));
+        if (everywhere) host.packages.emplace_back(uid, id);
+    }
+    for (const auto& system : manifest.users)
+        for (const auto& entry : fs::directory_iterator(folder / widen(system.name) / L"first" / L"app"))
+            if (std::none_of(host.packages.begin(), host.packages.end(), [&](const auto& p) { return entry.path().filename() == widen(p.second); }))
+                (void)remove_copy(entry.path());
+    // The system processes end with the hub, whatever ends it.
+    static Handle job(CreateJobObjectW(nullptr, nullptr));
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    require(job && SetInformationJobObject(job.get(), JobObjectExtendedLimitInformation, &limits, sizeof(limits)), "Create the system processes' job");
+    host.start = [=](uint32_t number, uint32_t process) -> HANDLE {
+        try {
+            const auto log = folder / widen(manifest.users[number - 1].name) / L"process.log";
+            std::error_code ignored;
+            fs::rename(log, fs::path(log.wstring() + L".old"), ignored);
+            auto started = start_engine({L"system-app", runtime, framework, widen(framework_sha256), data_root.wstring(), system_apps,
+                widen(system_apps_sha256), std::to_wstring(number), std::to_wstring(process)}, log, job.get());
+            HANDLE raw = nullptr;
+            DuplicateHandle(GetCurrentProcess(), started.get(), GetCurrentProcess(), &raw, 0, FALSE, DUPLICATE_SAME_ACCESS);
+            return raw;
+        } catch (const std::exception& error) { std::cerr << "ANDRODOS_HUB start failed " << error.what() << std::endl; return nullptr; }
+    };
+    host.install = [=](const std::string& id) -> uint32_t {
+        std::lock_guard<std::mutex> hold(uids_lock);
+        if (!package_name(id, 50)) return 0;
+        try {
+            const auto uid = uids.of(id);
+            const auto apks = data_root / widen(id) / L"first" / L"app" / widen(id);
+            if (!uid || !fs::is_directory(apks)) return 0;
+            for (const auto& system : manifest.users)
+                place_apks(apks, folder / widen(system.name) / L"first" / L"app" / widen(id), user, system_sid(system.name));
+            return uid;
+        } catch (const std::exception& error) { std::cerr << "ANDRODOS_HUB install failed " << error.what() << std::endl; return 0; }
+    };
+    host.answer = [=](const std::string& question) -> std::string {
+        // "device <uid> <device>": what the Windows user decided for an app.
+        const auto parts = split_text(question, ' ');
+        Device device{};
+        if (parts.size() != 3 || parts[0] != "device" || !device_from_name(parts[2], device)) return "";
+        std::lock_guard<std::mutex> hold(uids_lock);
+        for (const auto& [id, uid] : uids.all()) {
+            if (std::to_string(uid) != parts[1]) continue;
+            const auto decision = device_decision(data_root / widen(id), device);
+            return decision == DeviceDecision::Allowed ? "allowed" : decision == DeviceDecision::Denied ? "denied" : "unasked";
+        }
+        return "";
+    };
+    // This Windows user's processes only; an AppContainer needs its own SID here, and has none.
+    const std::wstring sddl = L"D:P(A;;GA;;;" + user + L")S:(ML;;NRNWNX;;;ME)";
+    PSECURITY_DESCRIPTOR descriptor = nullptr;
+    require(ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(), SDDL_REVISION_1, &descriptor, nullptr) != FALSE, "Build the hub's ACL");
+    SECURITY_ATTRIBUTES security{sizeof(SECURITY_ATTRIBUTES), descriptor, FALSE};
+    auto* hub = new SystemHost(std::move(host));  // its threads use it until the process ends
+    const bool served = hub->run(hub_name(data_root), &security);
+    if (!served) std::cerr << "ANDRODOS_HUB another one runs\n";
+    std::cerr.flush(); std::cout.flush();
+    TerminateProcess(GetCurrentProcess(), served ? 0 : 3);
+    return 3;
+#endif
+}
+
+#if !defined(ANDRODOS_ARM64)
+// `system_user`: 0 for an app; else the user of the system apps (from 1) whose
+// process this is, which the hub started as its `system_process`.
+static int run_profiled(const std::wstring& runtime_input, const std::wstring& apk_input, const std::wstring& framework_input,
+                        const std::string& framework_sha256, const std::wstring& data_root_input, const std::wstring& app_id_input, bool internet,
+                        const std::vector<std::wstring>& splits, const std::wstring& system_apps, const std::string& system_apps_sha256,
+                        const std::wstring& window_mode, uint32_t system_user, uint32_t system_process) {
+    const auto manifest = system_apps.empty() ? SystemManifest{} : [&] {
+        if (!fs::is_directory(system_apps)) throw ElfError("The system apps folder does not exist");
+        return read_system_manifest(fs::absolute(system_apps), system_apps_sha256);
+    }();
+    if (system_user > manifest.users.size()) throw ElfError("No such system user");
+    const std::wstring app_id = system_user ? widen(manifest.users[system_user - 1].name) : app_id_input;
+    // The app's data directory: its id, or the system user's first package.
+    const std::wstring data_id = system_user ? widen(manifest.users[system_user - 1].main) : app_id;
     // The app id names the profile and the data directory: a package-like
     // name, never a path.
     const bool id_ok = !app_id.empty() && app_id.size() <= 50 && app_id.front() != L'.' && app_id.back() != L'.' &&
@@ -1869,14 +2161,14 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
             [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); }))
         throw ElfError("Expected the SHA256 of the audited Framework");
     const auto source = fs::absolute(runtime_input), data_root = fs::absolute(data_root_input);
-    const auto apks = app_apks(apk_input, splits);
-    if (!system_apps.empty() && !fs::is_directory(system_apps)) throw ElfError("The system apps folder does not exist");
+    const auto apks = system_user ? std::vector<std::pair<fs::path, std::wstring>>{} : app_apks(apk_input, splits);
     fs::create_directories(data_root);
-    const AppRun only(data_root / app_id);
-    Profile profile(Profile::Persistent{}, app_id);
+    const auto root = (system_user ? system_folder(data_root) : data_root) / app_id;
+    const AppRun only(root);
+    Profile profile(Profile::Persistent{}, app_id, system_user != 0);
     profile.internet = internet;
     const auto user = user_sid(), sid = sid_text(profile.sid);
-    const auto root = data_root / app_id, runtime = root / L"runtime", data = root / L"first";
+    const auto runtime = root / L"runtime", data = root / L"first";
     const bool existing = fs::is_directory(data);
     fs::create_directories(root);
     set_acl(root, user, {sid}, false, true);
@@ -1888,29 +2180,41 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
     // as /data/app/<id>/base.apk (first/app/<id>/base.apk, read-only), never a
     // host path that names the Windows user. Data an engine before 2026-12-08
     // kept in first/app (the app's data directory then) moves there once.
-    const auto app_data = data / L"user" / L"0" / app_id, installed = data / L"app";
+    const auto app_data = data / L"user" / L"0" / data_id, installed = data / L"app";
     if (!fs::exists(app_data)) {
         fs::create_directories(app_data.parent_path());
-        if (fs::is_directory(installed) && !fs::is_symlink(installed)) {
+        if (!system_user && fs::is_directory(installed) && !fs::is_symlink(installed)) {
             fs::rename(installed, app_data);
             std::cerr << "ANDRODOS_APP_DATA_MOVED=first/app to /data/user/0\n";
         } else fs::create_directory(app_data);
     }
     fs::create_directories(installed);
-    if (!remove_copy(installed / app_id)) throw std::runtime_error("Cannot replace the previous APK copy");
-    fs::create_directory(installed / app_id);
     set_acl(installed, user, {sid}, false, true);
-    set_acl(installed / app_id, user, {sid}, false, true);
+    if (!system_user) {  // what is there in a system process is the hub's (place_apks)
+        if (!remove_copy(installed / app_id)) throw std::runtime_error("Cannot replace the previous APK copy");
+        fs::create_directory(installed / app_id);
+        set_acl(installed / app_id, user, {sid}, false, true);
+    }
     struct RuntimeCopy { fs::path path; ~RuntimeCopy() { std::error_code error; fs::remove_all(path, error); } } copy{runtime};
     stage_art_runtime(source, runtime, user, sid, framework_input, framework_sha256);
     const bool boot_image = stage_boot_image(source, runtime, user, sid, framework_sha256);
     // System apps from a pinned folder (art/framework/SYSTEM-APPS.md), at /system.
-    const size_t system_files = system_apps.empty() ? 0 : stage_system_apps(fs::absolute(system_apps), system_apps_sha256, runtime, user, sid);
+    const size_t system_files = system_apps.empty() ? 0 : stage_system_apps(fs::absolute(system_apps), manifest, system_apps_sha256, runtime, user, sid);
+    // Who may read the app's APKs: the app, and the system apps' processes, which learn from them who calls.
+    std::vector<std::wstring> readers{sid};
+    if (!system_user) for (const auto& system : manifest.users) readers.push_back(system_sid(system.name));
     // The app's class path APK: base.apk (with no base.apk, the first APK:
     // the original PackageManager refuses such a set before any app code runs).
     const auto apk = runtime / L"app.apk";
-    stage_palette_component(apks.front().first, apk, "app APK", 512 * 1024 * 1024);
-    set_acl(apk, user, {sid}, false, false);
+    if (system_user) {
+        // The system user's main package is installed from /system (HostActivityLauncher).
+        const auto first_package = std::find_if(manifest.packages.begin(), manifest.packages.end(), [&](const auto& p) { return p.user == system_user; });
+        const auto entry = std::find_if(manifest.entries.begin(), manifest.entries.end(), [&](const auto& e) {
+            return e.path.compare(0, first_package->directory.size() + 1, first_package->directory + "/") == 0; });
+        const auto staged = runtime / L"system" / fs::path(widen(entry->path));
+        if (!CreateHardLinkW(apk.c_str(), staged.c_str(), nullptr)) stage_palette_component(staged, apk, "system APK", 512 * 1024 * 1024);
+    } else stage_palette_component(apks.front().first, apk, "app APK", 512 * 1024 * 1024);
+    set_acl(apk, user, readers, false, false);
     // The same file at the app's guest APK path: a hard link (no second copy),
     // or a read-only copy where the volume has no hard links. Split APKs
     // beside it, read-only (/data/app/<id>/split_*.apk).
@@ -1918,7 +2222,7 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
         const auto placed = installed / app_id / apks[i].second;
         if (i == 0 && CreateHardLinkW(placed.c_str(), apk.c_str(), nullptr)) continue;
         stage_palette_component(apks[i].first, placed, i == 0 ? "app APK" : "split APK", 512 * 1024 * 1024);
-        set_acl(placed, user, {sid}, false, false);
+        set_acl(placed, user, readers, false, false);
     }
     if (apks.size() > 1) std::cerr << "ANDRODOS_APP_APKS=" << apks.size() << "\n";
     // An isolation control: a file of the user's next to the app's data.
@@ -1928,8 +2232,30 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
     std::cerr << "ANDRODOS_APP_PROFILE=" << (profile.created ? "created" : "existing")
         << "\nANDRODOS_APP_DATA=" << (existing ? "existing" : "new") << "\n";
     boot_image_mode = boot_image;
-    struct BootImageMode { ~BootImageMode() { boot_image_mode = false; app_id_mode.clear(); window_mode_value.clear(); } } reset_boot_image_mode;
-    app_id_mode = app_id;
+    struct BootImageMode { ~BootImageMode() { boot_image_mode = false; app_id_mode.clear(); window_mode_value.clear(); hub_link.reset(); } } reset_boot_image_mode;
+    app_id_mode = data_id;
+    if (!manifest.users.empty()) {
+        const auto start_hub = [&] {
+            fs::create_directories(system_folder(data_root));
+            const auto log = system_folder(data_root) / L"hub.log";
+            std::error_code ignored;
+            fs::rename(log, fs::path(log.wstring() + L".old"), ignored);
+            if (ignored && fs::exists(log)) return;  // another app's start is on its way
+            (void)start_engine({L"system-host", source.wstring(), fs::absolute(framework_input).wstring(), widen(framework_sha256), data_root.wstring(),
+                fs::absolute(system_apps).wstring(), widen(system_apps_sha256)}, log, nullptr);
+        };
+        try {
+            hub_link = std::make_unique<HubLink>(hub_name(data_root), system_apps_sha256,
+                system_user ? "system " + std::to_string(system_process) : "app " + narrow(app_id), system_user ? std::function<void()>() : start_hub,
+                system_user ? 20000 : 45000);
+            std::cerr << "ANDRODOS_SYSTEM_HOST connected\n";
+        } catch (const std::exception& error) {
+            // The app runs without them, as on a phone whose services do not answer.
+            if (system_user) throw;
+            std::cerr << "ANDRODOS_SYSTEM_HOST unavailable reason=\"" << error.what() << "\"\n";
+        }
+        if (system_user) stream_limit = 16u << 20;
+    }
     // The window mode, with the placement the user gave the window in it on
     // an earlier run; the placement the app reports this run replaces it.
     const auto placement_file = root / L"window-placement.txt";
@@ -1966,12 +2292,36 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
         << ",\"window_placement_saved\":" << (!window_mode.empty() && reported.valid ? "true" : "false")
         << ",\"apks\":" << apks.size()
         << ",\"system_app_files\":" << system_files
+        << ",\"system_processes\":" << manifest.users.size()
         << ",\"webview\":" << last_webview
         << ",\"boot_image\":" << (boot_image ? "true" : "false")
         << ",\"peak_memory_bytes\":" << last_usage.peak_memory << ",\"peak_working_set_bytes\":" << last_usage.peak_working_set
         << ",\"cpu_user_ms\":" << last_usage.cpu_user_ms
         << ",\"cpu_kernel_ms\":" << last_usage.cpu_kernel_ms << ",\"wall_ms\":" << last_usage.wall_ms << "}\n";
     return passed ? 0 : 1;
+}
+#endif
+
+int run_app(const std::wstring& runtime, const std::wstring& apk, const std::wstring& framework, const std::string& framework_sha256,
+            const std::wstring& data_root, const std::wstring& app_id, bool internet, const std::vector<std::wstring>& splits,
+            const std::wstring& system_apps, const std::string& system_apps_sha256, const std::wstring& window_mode) {
+#if defined(ANDRODOS_ARM64)
+    (void)runtime; (void)apk; (void)framework; (void)framework_sha256; (void)data_root; (void)app_id; (void)internet;
+    (void)splits; (void)system_apps; (void)system_apps_sha256; (void)window_mode;
+    throw ElfError("The product run requires Windows x64");
+#else
+    return run_profiled(runtime, apk, framework, framework_sha256, data_root, app_id, internet, splits, system_apps, system_apps_sha256, window_mode, 0, 0);
+#endif
+}
+
+int system_app(const std::wstring& runtime, const std::wstring& framework, const std::string& framework_sha256, const std::wstring& data_root,
+               const std::wstring& system_apps, const std::string& system_apps_sha256, unsigned system_user, unsigned process) {
+#if defined(ANDRODOS_ARM64)
+    (void)runtime; (void)framework; (void)framework_sha256; (void)data_root; (void)system_apps; (void)system_apps_sha256; (void)system_user; (void)process;
+    throw ElfError("The product run requires Windows x64");
+#else
+    if (!system_user) throw ElfError("No such system user");
+    return run_profiled(runtime, L"", framework, framework_sha256, data_root, L"", true, {}, system_apps, system_apps_sha256, L"phone", system_user, process);
 #endif
 }
 

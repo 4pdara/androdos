@@ -77,6 +77,14 @@ int run_app(const std::wstring& runtime, const std::wstring& apk, const std::wst
             bool internet = false, const std::vector<std::wstring>& splits = {},
             const std::wstring& system_apps = L"", const std::string& system_apps_sha256 = "",
             const std::wstring& window_mode = L"");
+// The hub between the apps of data_root and the system apps' own processes
+// (art/framework/SYSTEM-APPS.md "Processes of their own"): run_app starts it;
+// it ends by itself.
+int system_host(const std::wstring& runtime, const std::wstring& framework, const std::string& framework_sha256, const std::wstring& data_root,
+                const std::wstring& system_apps, const std::string& system_apps_sha256);
+// One system user's process, for the hub that started it.
+int system_app(const std::wstring& runtime, const std::wstring& framework, const std::string& framework_sha256, const std::wstring& data_root,
+               const std::wstring& system_apps, const std::string& system_apps_sha256, unsigned system_user, unsigned process);
 // The window modes run-app takes (--window MODE).
 bool valid_window_mode(const std::wstring& mode);
 // gpu-diagnose RUNTIME: adapters, Direct3D 11 and ANGLE displays outside and

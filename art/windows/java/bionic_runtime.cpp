@@ -42,6 +42,7 @@
 #include <vector>
 #include "guest_proc.h"
 #include "bionic_runtime.hpp"
+#include "app_uid.h"
 #include "guest_environment.hpp"
 #include "guest_system_mount.hpp"
 #include "system_properties.hpp"
@@ -254,7 +255,7 @@ std::atomic<uint64_t> g_restores{0};
 // runs inside a vectored exception handler, for every access violation of the process).
 constexpr size_t kMaxCode=1024;std::atomic<uintptr_t> g_code_start[kMaxCode],g_code_end[kMaxCode];std::atomic<size_t> g_code_count{0};
 std::mutex g_code_lock;
-constexpr uint32_t kAppUid=10000;  // AID_APP_START: the first application UID
+const uint32_t kAppUid=AndroDosAppUid();  // app_uid.h
 std::atomic<uint32_t> g_umask{077};
 
 uint32_t teb_offset(DWORD slot){return 0x1480+8*slot;}  // TEB.TlsSlots (64 entries) on x64

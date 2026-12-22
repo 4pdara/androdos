@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The client of the system app processes fixture (art/framework/SYSTEM-APPS.md
+     "Processes of their own"): an ordinary app that signs in, registers for
+     push messages and reads settings, and also tries what it must not be able to do. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.androdos.processclient">
+  <permission android:name="com.androdos.processclient.permission.RECEIVE" android:protectionLevel="signature" />
+  <uses-permission android:name="com.androdos.processclient.permission.RECEIVE" />
+  <uses-permission android:name="com.androdos.settingsfixture.permission.READ" />
+  <uses-permission android:name="com.androdos.settingsfixture.permission.WRITE" />
+  <uses-permission android:name="com.androdos.pushfixture.permission.SEND" />
+  <queries>
+    <package android:name="com.androdos.accountfixture" />
+    <package android:name="com.androdos.settingsfixture" />
+    <package android:name="com.androdos.pushfixture" />
+  </queries>
+  <application android:label="AndroDos process client" android:hasCode="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <activity android:name=".ClientActivity" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+    <receiver android:name=".PushReceiver" android:exported="true" android:permission="com.androdos.pushfixture.permission.SEND">
+      <intent-filter>
+        <action android:name="com.androdos.pushfixture.REGISTRATION" />
+        <action android:name="com.androdos.pushfixture.RECEIVE" />
+      </intent-filter>
+    </receiver>
+    <receiver android:name=".PlainReceiver" android:exported="false" />
+  </application>
+</manifest>
