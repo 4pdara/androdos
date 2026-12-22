@@ -1177,11 +1177,14 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
         for (const auto& directory : {runtime / L"system", runtime / L"system/etc", runtime / L"system/fonts"}) {
             fs::create_directories(directory); set_acl(directory, user, {app}, false, true);
         }
-        for (const auto& relative : {L"system/etc/fonts.xml", L"system/etc/font_fallback.xml",
-                L"system/fonts/Roboto.ttf", L"system/fonts/Roboto-OFL.txt",
-                L"system/fonts/NotoSansHebrew.ttf", L"system/fonts/NotoSansHebrew-OFL.txt",
-                L"system/fonts/NotoSansCJK-Fullwidth.ttf", L"system/fonts/NotoSansCJK-Fullwidth-OFL.txt"}) {
-            stage_palette_component(source / relative, runtime / relative, "system font profile", 2 * 1024 * 1024);
+        std::vector<std::wstring> files{L"system/etc/fonts.xml", L"system/etc/font_fallback.xml"};
+        for (const auto* font : {L"Roboto", L"NotoSansHebrew", L"NotoSansCJK-Fullwidth", L"NotoSansArabic", L"NotoSerif", L"RobotoMono",
+                L"NotoSansSymbols", L"NotoSansSymbols2", L"NotoSansMath", L"NotoColorEmoji"}) {
+            files.push_back(std::wstring(L"system/fonts/") + font + L".ttf");
+            files.push_back(std::wstring(L"system/fonts/") + font + L"-OFL.txt");
+        }
+        for (const auto& relative : files) {
+            stage_palette_component(source / relative, runtime / relative, "system font profile", 16 * 1024 * 1024);
             set_acl(runtime / relative, user, {app}, false, false);
         }
     }

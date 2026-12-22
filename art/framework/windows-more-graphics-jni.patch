@@ -118,6 +118,17 @@
  
  #include <HardwareBitmapUploader.h>
  #include <androidfw/Asset.h>
+@@ -119,8 +120,8 @@
+         // scaled to respect the sampleSize.
+         // This assumes that the subset will not be modified by the decoder, which is true
+         // for existing gainmap formats.
+-        SkRect logicalSubset = desiredSubset.makeOffset(-std::floorf(desiredSubset.left()),
+-                                                        -std::floorf(desiredSubset.top()));
++        SkRect logicalSubset = desiredSubset.makeOffset(-floorf(desiredSubset.left()),
++                                                        -floorf(desiredSubset.top()));
+         logicalSubset = scale(logicalSubset, 1.0f / sampleSize);
+ 
+         // Round out the subset so that we decode a slightly larger region, in
 @@ -478,35 +479,21 @@
  ///////////////////////////////////////////////////////////////////////////////
  

@@ -52,13 +52,14 @@ def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',required=True);a=p.parse_args()
     out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False);assets=out/'assets';assets.mkdir()
     lock_path=ROOT/'art/framework/font-data.lock.json';lock=json.loads(lock_path.read_text());rows=[]
-    require(len(lock['files'])==6 and len({r['asset'] for r in lock['files']})==6,'Unexpected font-data selection')
+    require(len(lock['files'])==26 and len({r['asset'] for r in lock['files']})==26,'Unexpected font-data selection')
     google='https://raw.githubusercontent.com/google/fonts/'+lock['commit']+'/ofl/'
+    emoji='https://raw.githubusercontent.com/googlefonts/noto-emoji/'+lock['emoji_tag']+'/fonts/'
     for row in lock['files']:
         name=safe_asset(row['asset'])
-        data=fetch(row,google,2*1024*1024)
+        data=fetch(row,emoji if 'notocoloremoji' in name.parts else google,16*1024*1024)
         target=assets/name;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(data);rows.append({'asset':row['asset'],'bytes':row['bytes'],'sha256':row['sha256']})
-    require(all((assets/'fonts'/family/'OFL.txt').read_text().find('SIL OPEN FONT LICENSE')>=0 for family in ['roboto','notosanshebrew']),'Missing bundled OFL notices')
+    require(all('SIL OPEN FONT LICENSE' in (assets/'fonts'/family/'OFL.txt').read_text() for family in sorted({PurePosixPath(r['asset']).parts[1] for r in lock['files']})),'Missing bundled OFL notices')
     derived_rows=[]
     require(len(lock.get('derived',[]))==1,'Unexpected derived font selection')
     for derived in lock['derived']:

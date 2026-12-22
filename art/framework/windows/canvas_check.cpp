@@ -9,6 +9,7 @@
 #include "include/codec/SkCodec.h"
 int register_android_graphics_Bitmap(JNIEnv*);
 int register_android_graphics_CreateJavaOutputStreamAdaptor(JNIEnv*);
+int register_android_graphics_BitmapRegionDecoder(JNIEnv*);  // outside the namespace, as its file has it
 namespace android {
 int register_android_graphics_Canvas(JNIEnv*);
 int register_android_graphics_Paint(JNIEnv*);
@@ -34,7 +35,6 @@ int register_android_graphics_text_TextShaper(JNIEnv*);
 int register_android_graphics_Picture(JNIEnv*);
 int register_android_graphics_Color(JNIEnv*);
 int register_android_graphics_PathIterator(JNIEnv*);
-int register_android_graphics_BitmapRegionDecoder(JNIEnv*);
 #endif
 }
 #if defined(ANDRODOS_HWUI_CPU)
@@ -99,7 +99,7 @@ bool AndroDosRegisterCanvas(JNIEnv* env) {
     if(android::register_android_graphics_Color(env)!=JNI_OK || env->ExceptionCheck())return false;
     if(register_android_graphics_Camera(env)!=JNI_OK || env->ExceptionCheck())return false;
     if(android::register_android_graphics_PathIterator(env)!=JNI_OK || env->ExceptionCheck())return false;
-    if(android::register_android_graphics_BitmapRegionDecoder(env)!=JNI_OK || env->ExceptionCheck())return false;
+    if(::register_android_graphics_BitmapRegionDecoder(env)!=JNI_OK || env->ExceptionCheck())return false;
     if(android::register_android_graphics_text_GraphemeBreak(env)<0 || env->ExceptionCheck())return false;
     if(android::register_android_graphics_text_LineBreaker(env)<0 || env->ExceptionCheck())return false;
     if(android::register_android_graphics_text_MeasuredText(env)<0 || env->ExceptionCheck())return false;

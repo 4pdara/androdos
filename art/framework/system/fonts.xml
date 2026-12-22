@@ -1,24 +1,105 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- AndroDos system font profile. Font bytes and licenses are pinned in
      font-data.lock.json. This is not the complete Android system font set.
-     The fonts are variable (Roboto and Noto Sans Hebrew [wdth,wght], the Noto
-     Sans CJK subset [wght]); as Android's fonts.xml does, each instance names
+     Most fonts are variable (weight, some also width); as Android's fonts.xml does, each instance names
      its weight axis (the Noto fonts' default instance is Thin, wght 100).
      Families without a name are fallbacks for every family, as on Android. -->
 <familyset version="23">
     <family name="sans-serif">
+        <font weight="100" style="normal">Roboto.ttf
+            <axis tag="wght" stylevalue="100" />
+        </font>
+        <font weight="300" style="normal">Roboto.ttf
+            <axis tag="wght" stylevalue="300" />
+        </font>
         <font weight="400" style="normal">Roboto.ttf
             <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="500" style="normal">Roboto.ttf
+            <axis tag="wght" stylevalue="500" />
         </font>
         <font weight="700" style="normal">Roboto.ttf
             <axis tag="wght" stylevalue="700" />
         </font>
+        <font weight="900" style="normal">Roboto.ttf
+            <axis tag="wght" stylevalue="900" />
+        </font>
     </family>
+    <alias name="androdos-system-sans" to="sans-serif" />
+    <alias name="sans-serif-thin" to="sans-serif" weight="100" />
+    <alias name="sans-serif-light" to="sans-serif" weight="300" />
+    <alias name="sans-serif-medium" to="sans-serif" weight="500" />
+    <alias name="sans-serif-black" to="sans-serif" weight="900" />
+    <alias name="arial" to="sans-serif" />
+    <alias name="helvetica" to="sans-serif" />
+    <alias name="tahoma" to="sans-serif" />
+    <alias name="verdana" to="sans-serif" />
+    <alias name="roboto" to="sans-serif" />
+    <alias name="casual" to="sans-serif" />
+    <alias name="cursive" to="sans-serif" />
+    <family name="sans-serif-condensed">
+        <font weight="300" style="normal">Roboto.ttf
+            <axis tag="wdth" stylevalue="75" />
+            <axis tag="wght" stylevalue="300" />
+        </font>
+        <font weight="400" style="normal">Roboto.ttf
+            <axis tag="wdth" stylevalue="75" />
+            <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="500" style="normal">Roboto.ttf
+            <axis tag="wdth" stylevalue="75" />
+            <axis tag="wght" stylevalue="500" />
+        </font>
+        <font weight="700" style="normal">Roboto.ttf
+            <axis tag="wdth" stylevalue="75" />
+            <axis tag="wght" stylevalue="700" />
+        </font>
+    </family>
+    <alias name="sans-serif-condensed-light" to="sans-serif-condensed" weight="300" />
+    <alias name="sans-serif-condensed-medium" to="sans-serif-condensed" weight="500" />
+    <family name="serif">
+        <font weight="400" style="normal">NotoSerif.ttf
+            <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="700" style="normal">NotoSerif.ttf
+            <axis tag="wght" stylevalue="700" />
+        </font>
+    </family>
+    <alias name="serif-bold" to="serif" weight="700" />
+    <alias name="times" to="serif" />
+    <alias name="times new roman" to="serif" />
+    <alias name="palatino" to="serif" />
+    <alias name="georgia" to="serif" />
+    <alias name="baskerville" to="serif" />
+    <alias name="goudy" to="serif" />
+    <alias name="fantasy" to="serif" />
+    <alias name="ITC Stone Serif" to="serif" />
+    <family name="monospace">
+        <font weight="400" style="normal">RobotoMono.ttf
+            <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="700" style="normal">RobotoMono.ttf
+            <axis tag="wght" stylevalue="700" />
+        </font>
+    </family>
+    <alias name="sans-serif-monospace" to="monospace" />
+    <alias name="monaco" to="monospace" />
+    <alias name="serif-monospace" to="monospace" />
+    <alias name="courier" to="monospace" />
+    <alias name="courier new" to="monospace" />
     <family lang="he">
         <font weight="400" style="normal">NotoSansHebrew.ttf
             <axis tag="wght" stylevalue="400" />
         </font>
         <font weight="700" style="normal">NotoSansHebrew.ttf
+            <axis tag="wght" stylevalue="700" />
+        </font>
+    </family>
+    <family lang="und-Arab">
+        <font weight="400" style="normal">NotoSansArabic.ttf
+            <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="700" style="normal">NotoSansArabic.ttf
             <axis tag="wght" stylevalue="700" />
         </font>
     </family>
@@ -33,5 +114,20 @@
             <axis tag="wght" stylevalue="700" />
         </font>
     </family>
-    <alias name="androdos-system-sans" to="sans-serif" />
+    <!-- Emoji, then the symbols they do not have (arrows, check marks, game
+         pieces, mathematical alphabets), as Android's order. -->
+    <family lang="und-Zsye">
+        <font weight="400" style="normal">NotoColorEmoji.ttf</font>
+    </family>
+    <family lang="und-Zsym">
+        <font weight="400" style="normal">NotoSansSymbols.ttf
+            <axis tag="wght" stylevalue="400" />
+        </font>
+    </family>
+    <family lang="und-Zsym">
+        <font weight="400" style="normal">NotoSansSymbols2.ttf</font>
+    </family>
+    <family lang="und-Zmth">
+        <font weight="400" style="normal">NotoSansMath.ttf</font>
+    </family>
 </familyset>

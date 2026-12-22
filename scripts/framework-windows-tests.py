@@ -688,9 +688,8 @@ def require_fidelity(record,stderr,hostenv,what,app_id):
         'icons':[identity.get('icon_big'),identity.get('icon_small')],'locales':locales,'app':{k:rows.get(k) for k in sorted(rows) if k.startswith(('java.config.','java.metrics.','java.window.','java.locale'))}}
 def stage_system_fonts(system,apk):
     """Stages the read-only /system of the runtime: the system font
-    configuration (art/framework/system/fonts.xml) and the checked Roboto,
-    Noto Sans Hebrew and Noto Sans CJK subset (Halfwidth and Fullwidth Forms)
-    fonts with their licenses from the signed resource APK (font-data.lock.json,
+    configuration (art/framework/system/fonts.xml) and the checked fonts it
+    names with their licenses from the signed resource APK (font-data.lock.json,
     verified by the caller)."""
     root=Path(__file__).resolve().parents[1]
     require(not system.exists(),'Unexpected preexisting system mount')
@@ -701,7 +700,9 @@ def stage_system_fonts(system,apk):
     xml=(root/'art/framework/system/fonts.xml').read_bytes()
     stage('etc/fonts.xml',xml);stage('etc/font_fallback.xml',xml)
     with zipfile.ZipFile(apk) as archive:
-        for name,asset in [('Roboto','roboto'),('NotoSansHebrew','notosanshebrew'),('NotoSansCJK-Fullwidth','notosanscjk-fullwidth')]:
+        for name,asset in [('Roboto','roboto'),('NotoSansHebrew','notosanshebrew'),('NotoSansCJK-Fullwidth','notosanscjk-fullwidth'),
+                ('NotoSansArabic','notosansarabic'),('NotoSerif','notoserif'),('RobotoMono','robotomono'),('NotoSansSymbols','notosanssymbols'),
+                ('NotoSansSymbols2','notosanssymbols2'),('NotoSansMath','notosansmath'),('NotoColorEmoji','notocoloremoji')]:
             stage('fonts/'+name+'.ttf',archive.read('assets/fonts/'+asset+'/font.ttf'))
             stage('fonts/'+name+'-OFL.txt',archive.read('assets/fonts/'+asset+'/OFL.txt'))
     return staged

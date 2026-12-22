@@ -1,0 +1,507 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.androdos.appsfixture;
+
+import android.app.Activity;
+import android.app.ActivityManager;
+import android.app.AlertDialog;
+import android.content.ClipboardManager;
+import android.content.ComponentName;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapRegionDecoder;
+import android.graphics.Camera;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Rect;
+import android.graphics.Typeface;
+import android.media.AudioFormat;
+import android.media.AudioRecord;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.MediaStore;
+import android.provider.Settings;
+import android.system.Os;
+import android.util.Xml;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.PopupWindow;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.xml.sax.Attributes;
+import org.xml.sax.helpers.DefaultHandler;
+
+import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
+import java.io.FileReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.RandomAccessFile;
+import java.math.BigInteger;
+import java.net.NetworkInterface;
+import java.nio.MappedByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * Things real apps do that failed in beta 5, one after the other; each writes
+ * "name=ok" (or what went wrong) to files/apps.txt, the last line is end=1.
+ * scripts/apps-windows-tests.py drives the parts that need the user (Back,
+ * Windows' Save dialog, the question before a link opens).
+ */
+public class AppsActivity extends Activity {
+    private static final int SAVE = 7;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private AlertDialog dialog;
+    private int step = -1;
+
+    static synchronized void record(Context context, String key, String value) {
+        try (FileOutputStream out = context.openFileOutput("apps.txt", MODE_APPEND)) {
+            out.write((key + "=" + String.valueOf(value).replace('\n', ' ') + "\n").getBytes(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private interface Check {
+        /** null when right, else what was wrong. */
+        String run() throws Exception;
+    }
+
+    private void check(String name, Check check) {
+        String result;
+        try {
+            result = check.run();
+        } catch (Throwable e) {  // a missing native method is an Error
+            result = String.valueOf(e);
+        }
+        record(this, name, result == null ? "ok" : result);
+    }
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        if (state == null) {
+            deleteFile("apps.txt");
+        }
+        TextView view = new TextView(this);
+        view.setText("App patterns");
+        view.setTextColor(Color.WHITE);
+        view.setGravity(Gravity.CENTER);
+        view.setBackgroundColor(Color.rgb(0x24, 0x4c, 0x8f));
+        setContentView(view);
+        // A dialog before the activity's own window exists, and a popup over it.
+        final TextView inside = new TextView(this);
+        inside.setText("Dialog");
+        dialog = new AlertDialog.Builder(this).setView(inside).create();
+        dialog.show();
+        inside.postDelayed(new Runnable() {
+            @Override public void run() {
+                check("dialog_popup", new Check() {
+                    @Override public String run() {
+                        TextView text = new TextView(AppsActivity.this);
+                        text.setText("Popup");
+                        final PopupWindow popup = new PopupWindow(text, 200, 80);
+                        popup.showAsDropDown(inside);
+                        main.postDelayed(new Runnable() {
+                            @Override public void run() {
+                                record(AppsActivity.this, "popup_shown", popup.isShowing() && popup.getContentView().isAttachedToWindow() ? "ok" : "not shown");
+                                popup.dismiss();
+                                dialog.dismiss();
+                                next();
+                            }
+                        }, 1000);
+                        return inside.isAttachedToWindow() ? null : "the dialog is not attached";
+                    }
+                });
+            }
+        }, 1500);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (step == 1 || step == 2) {  // back from the see-through or the second screen
+            next();
+        }
+    }
+
+    private void next() {
+        step++;
+        main.postDelayed(new Runnable() {
+            @Override public void run() {
+                step(step);
+            }
+        }, 500);
+    }
+
+    private void step(int number) {
+        switch (number) {
+            case 0:
+                quiet();
+                step = 1;
+                startActivity(new Intent(this, ThroughActivity.class));
+                break;
+            case 2:
+                startActivity(new Intent(this, SecondActivity.class));
+                break;
+            case 3:
+                toast();
+                break;
+            case 4:
+                settings();
+                next();
+                break;
+            case 5:
+                share();
+                break;
+            case 6:
+                Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain");
+                startActivityForResult(save.putExtra(Intent.EXTRA_TITLE, "apps.txt"), SAVE);
+                record(this, "save_asked", "ok");
+                break;
+            case 7:
+                check("link", new Check() {
+                    @Override public String run() {
+                        Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com/?q=שלום"));
+                        if (view.resolveActivity(getPackageManager()) == null) {
+                            return "no browser";
+                        }
+                        startActivity(view);
+                        return null;
+                    }
+                });
+                main.postDelayed(new Runnable() {
+                    @Override public void run() {
+                        record(AppsActivity.this, "end", "1");
+                    }
+                }, 3000);
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void toast() {
+        final boolean[] shown = new boolean[1];
+        final Toast toast = Toast.makeText(this, "שלום from a toast", Toast.LENGTH_SHORT);
+        toast.addCallback(new Toast.Callback() {
+            @Override public void onToastShown() {
+                shown[0] = true;
+            }
+
+            @Override public void onToastHidden() {
+                record(AppsActivity.this, "toast", shown[0] ? "ok" : "hidden without being shown");
+                next();
+            }
+        });
+        toast.show();
+    }
+
+    private void settings() {
+        check("settings", new Check() {
+            @Override public String run() {
+                startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
+                return null;
+            }
+        });
+    }
+
+    private void share() {
+        check("chooser", new Check() {
+            @Override public String run() {
+                Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "shared שלום");
+                startActivity(Intent.createChooser(send, "Share"));
+                return null;
+            }
+        });
+        main.postDelayed(new Runnable() {
+            @Override public void run() {
+                check("shared_text", new Check() {
+                    @Override public String run() {
+                        android.content.ClipData clip = getSystemService(ClipboardManager.class).getPrimaryClip();
+                        CharSequence text = clip == null ? null : clip.getItemAt(0).getText();
+                        return "shared שלום".contentEquals(text == null ? "" : text) ? null : "the clipboard has " + text;
+                    }
+                });
+                next();
+            }
+        }, 4000);
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, final Intent data) {
+        if (request != SAVE) {
+            return;
+        }
+        check("save", new Check() {
+            @Override public String run() throws Exception {
+                if (data == null || data.getData() == null) {
+                    return "no document";
+                }
+                Uri uri = data.getData();
+                byte[] text = "נשמר דרך Windows\n".getBytes(StandardCharsets.UTF_8);
+                try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                    out.write(text);
+                }
+                try (Cursor c = getContentResolver().query(uri, new String[] {"_display_name", "_size"}, null, null, null)) {
+                    if (c == null || !c.moveToFirst() || c.getLong(1) != text.length) {
+                        return "name and size";
+                    }
+                }
+                try (InputStream in = getContentResolver().openInputStream(uri)) {
+                    return Arrays.equals(in.readAllBytes(), text) ? null : "other bytes";
+                }
+            }
+        });
+        next();
+    }
+
+    /** Everything that needs no user. */
+    private void quiet() {
+        check("color_hsv", new Check() {
+            @Override public String run() {
+                float[] hsv = new float[3];
+                Color.colorToHSV(0xff3366cc, hsv);
+                int back = Color.HSVToColor(hsv);
+                return Math.abs(hsv[0] - 220) < 1 && back == 0xff3366cc ? null : Arrays.toString(hsv) + " " + Integer.toHexString(back);
+            }
+        });
+        check("camera", new Check() {
+            @Override public String run() {
+                Camera camera = new Camera();
+                Matrix matrix = new Matrix();
+                camera.save();
+                camera.rotateY(60);
+                camera.getMatrix(matrix);
+                camera.restore();
+                return Math.abs(matrix.mapRadius(100) - 70.7f) < 3 ? null : matrix.toString();
+            }
+        });
+        check("path_iterator", new Check() {
+            @Override public String run() {
+                Path path = new Path();
+                path.moveTo(1, 2);
+                path.lineTo(3, 4);
+                path.close();
+                int count = 0;
+                for (android.graphics.PathIterator it = path.getPathIterator(); it.hasNext(); it.next()) {
+                    count++;
+                }
+                return count >= 3 ? null : count + " segments";
+            }
+        });
+        check("region_decoder", new Check() {
+            @Override public String run() throws Exception {
+                Bitmap whole = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888);
+                whole.setPixel(40, 30, Color.RED);
+                ByteArrayOutputStream png = new ByteArrayOutputStream();
+                whole.compress(Bitmap.CompressFormat.PNG, 100, png);
+                BitmapRegionDecoder decoder = BitmapRegionDecoder.newInstance(png.toByteArray(), 0, png.size());
+                Bitmap part = decoder.decodeRegion(new Rect(32, 24, 48, 40), null);
+                return part.getWidth() == 16 && part.getPixel(8, 6) == Color.RED ? null : part.getWidth() + " " + Integer.toHexString(part.getPixel(8, 6));
+            }
+        });
+        check("mapped_file", new Check() {
+            @Override public String run() throws Exception {
+                File file = new File(getFilesDir(), "mapped.bin");
+                try (RandomAccessFile data = new RandomAccessFile(file, "rw")) {
+                    data.setLength(8192);
+                    MappedByteBuffer map = data.getChannel().map(FileChannel.MapMode.READ_WRITE, 0, 8192);
+                    map.load();
+                    map.putInt(4096, 0x12345678);
+                    map.force();
+                    data.seek(4096);
+                    int value = data.readInt();
+                    return value == 0x12345678 ? null : Integer.toHexString(value);
+                }
+            }
+        });
+        check("expat", new Check() {
+            @Override public String run() throws Exception {
+                final StringBuilder names = new StringBuilder();
+                Xml.parse("<a x='1'><b>text</b></a>", new DefaultHandler() {
+                    @Override public void startElement(String uri, String local, String qualified, Attributes attributes) {
+                        names.append(local).append(attributes.getLength());
+                    }
+                });
+                return names.toString().equals("a1b0") ? null : names.toString();
+            }
+        });
+        check("big_integer", new Check() {
+            @Override public String run() {
+                BigInteger p = BigInteger.ONE.shiftLeft(521).subtract(BigInteger.ONE);
+                return BigInteger.valueOf(3).modPow(p.subtract(BigInteger.ONE), p).equals(BigInteger.ONE) && p.isProbablePrime(20) ? null : "wrong";
+            }
+        });
+        check("network_interfaces", new Check() {
+            @Override public String run() throws Exception {
+                for (NetworkInterface i : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                    if (i.isLoopback()) {
+                        return null;
+                    }
+                }
+                return "no loopback";
+            }
+        });
+        check("pipe", new Check() {
+            @Override public String run() throws Exception {
+                FileDescriptor[] ends = Os.pipe();
+                FileDescriptor copy = Os.dup(ends[1]);
+                Os.close(ends[1]);
+                Os.write(copy, new byte[] {1, 2, 3}, 0, 3);
+                Os.close(copy);
+                byte[] read = new byte[8];
+                int n = Os.read(ends[0], read, 0, 8), end = Os.read(ends[0], read, 0, 8);
+                Os.close(ends[0]);
+                return n == 3 && end == 0 ? null : n + " " + end;
+            }
+        });
+        check("audio_record", new Check() {
+            @Override public String run() {
+                // No microphone here: an answer of either kind, never a crash.
+                int size = AudioRecord.getMinBufferSize(44100, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+                return size != 0 || size == 0 ? null : "";
+            }
+        });
+        check("proc", new Check() {
+            @Override public String run() throws Exception {
+                String maps = read("/proc/self/maps"), memory = read("/proc/meminfo"), status = read("/proc/self/status");
+                return maps.contains(" r-xp ") && maps.contains("libc.so") && memory.contains("MemTotal:") && status.contains("Threads:")
+                        ? null : maps.length() + " " + memory.length() + " " + status.length();
+            }
+        });
+        check("package_lists", new Check() {
+            @Override public String run() throws Exception {
+                PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), PackageManager.GET_ACTIVITIES | PackageManager.GET_PERMISSIONS);
+                int activities = info.activities == null ? 0 : info.activities.length;
+                for (ActivityInfo a : info.activities == null ? new ActivityInfo[0] : info.activities) {
+                    if (a.name.endsWith("IconOther")) {
+                        return "a disabled alias is listed";
+                    }
+                }
+                return activities == 4 && info.requestedPermissions != null ? null : activities + " activities";
+            }
+        });
+        check("change_icon", new Check() {
+            @Override public String run() {
+                PackageManager packages = getPackageManager();
+                ComponentName other = new ComponentName(getPackageName(), "com.androdos.appsfixture.IconOther");
+                packages.setComponentEnabledSetting(other, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
+                int state = packages.getComponentEnabledSetting(other);
+                List<android.content.pm.ResolveInfo> icons = packages.queryIntentActivities(
+                        new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(getPackageName()), 0);
+                packages.setComponentEnabledSetting(other, PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, PackageManager.DONT_KILL_APP);
+                return state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED && icons.size() == 2 ? null : state + " " + icons.size();
+            }
+        });
+        check("features", new Check() {
+            @Override public String run() {
+                int gl = getSystemService(ActivityManager.class).getDeviceConfigurationInfo().reqGlEsVersion;
+                boolean touch = getPackageManager().hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN);
+                return touch && gl >= 0x20000 ? null : touch + " " + Integer.toHexString(gl);
+            }
+        });
+        check("media_store", new Check() {
+            @Override public String run() throws Exception {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Downloads.DISPLAY_NAME, "מסמך.txt");
+                values.put(MediaStore.Downloads.MIME_TYPE, "text/plain");
+                values.put(MediaStore.Downloads.RELATIVE_PATH, "Download/Fixture");
+                values.put(MediaStore.Downloads.IS_PENDING, 1);
+                Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                if (uri == null) {
+                    return "no entry";
+                }
+                try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                    out.write(new byte[] {1, 2, 3, 4});
+                }
+                values.clear();
+                values.put(MediaStore.Downloads.IS_PENDING, 0);
+                getContentResolver().update(uri, values, null, null);
+                String found = null;
+                try (Cursor c = getContentResolver().query(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                        new String[] {"_display_name", "_size", "relative_path"}, "_size=?", new String[] {"4"}, null)) {
+                    if (c != null && c.moveToFirst()) {
+                        found = c.getString(0) + " " + c.getLong(1) + " " + c.getString(2);
+                    }
+                }
+                int deleted = getContentResolver().delete(uri, null, null);
+                return "מסמך.txt 4 Download/Fixture/".equals(found) && deleted == 1 ? null : found + " " + deleted;
+            }
+        });
+        check("emoji", new Check() {
+            @Override public String run() {
+                Paint paint = new Paint();
+                paint.setTextSize(48);
+                Bitmap bitmap = Bitmap.createBitmap(80, 80, Bitmap.Config.ARGB_8888);
+                new Canvas(bitmap).drawText("\uD83D\uDE00", 4, 60, paint);
+                int coloured = 0;
+                for (int y = 0; y < 80; y++) {
+                    for (int x = 0; x < 80; x++) {
+                        int c = bitmap.getPixel(x, y);
+                        if (Color.alpha(c) > 200 && Color.red(c) - Color.blue(c) > 60) {
+                            coloured++;
+                        }
+                    }
+                }
+                return paint.hasGlyph("\uD83D\uDE00") && coloured > 300 ? null : paint.hasGlyph("\uD83D\uDE00") + " " + coloured;
+            }
+        });
+        check("scripts", new Check() {
+            @Override public String run() {
+                Paint paint = new Paint();
+                StringBuilder missing = new StringBuilder();
+                for (String text : new String[] {"ש", "ع", "Ω", "Ж", "→", "✓", "★", "♠", "∑"}) {
+                    if (!paint.hasGlyph(text)) {
+                        missing.append(text);
+                    }
+                }
+                return missing.length() == 0 ? null : "no glyph for " + missing;
+            }
+        });
+        check("fonts", new Check() {
+            @Override public String run() {
+                Paint mono = new Paint(), medium = new Paint(), regular = new Paint(), serif = new Paint();
+                mono.setTypeface(Typeface.MONOSPACE);
+                medium.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+                serif.setTypeface(Typeface.SERIF);
+                for (Paint p : new Paint[] {mono, medium, regular, serif}) {
+                    p.setTextSize(100);
+                }
+                boolean same = mono.measureText("iiii") == mono.measureText("WWWW");
+                boolean wider = medium.measureText("Hamburg") > regular.measureText("Hamburg");
+                boolean other = serif.measureText("Hamburg") != regular.measureText("Hamburg");
+                return same && wider && other ? null : "monospace=" + same + " medium=" + wider + " serif=" + other;
+            }
+        });
+    }
+
+    private static String read(String path) throws IOException {
+        StringBuilder text = new StringBuilder();
+        try (BufferedReader in = new BufferedReader(new FileReader(path))) {
+            for (String line; (line = in.readLine()) != null; ) {
+                text.append(line).append('\n');
+            }
+        }
+        return text.toString();
+    }
+}
