@@ -55,6 +55,13 @@ app_probe, no app_matrix): green on both hosts, file pick, microG, app
 regression and installer included; merged to main with the owner's consent -> the owner allows the merge to main ->
 installer-windows.yml on main with that gate and stability_minutes=40 (owner's decision, docs/STABILITY.md) ->
 pins in windows.yml -> windows.yml on main -> pins in release-alpha.yml.
+**Beta 5 engine**: installer 0.2.0.4 (`5b513d5c…`) from main at 68e2e0d, run
+50928769062, green on both hosts with the 40-minute stability measurement
+(docs/STABILITY.md). Attempt 1 of "Installer on windows-2025" failed: Windows
+registered its own packages Microsoft.SecHealthUI and Microsoft.VCLibs.140.00
+during our install and the test counts every new entry; neither is ours. The
+test was not changed; the failed job was run again on the same installer and
+passed (attempt 2). Pinned in windows.yml with gate 50911238620.
 
 ## 21 December 2026 (night): Windows' Open dialog for apps; AntiSplit-M
 

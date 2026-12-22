@@ -31,7 +31,18 @@ resume, several apps at once, two monitors.
 
 ## Results
 
-Beta 5's engine (40 minutes): not run yet. Two hours: not run yet.
+**Beta 5's engine**, 22 December 2026, run 50928769062 on main: the installed
+engine 0.2.0.4 (`5b513d5c…`, gate 50911238620), 40 minutes. All thresholds met
+on both hosts. The two-hour measurement has not been run.
+
+| | windows-2022 | windows-2025 | Threshold |
+|---|---|---|---|
+| Clean opens, uses and closes | 60 of 60 | 60 of 60 | 60 of 60 |
+| Texts typed, not seen within 5 s | 2,223, none | 2,209, none | none |
+| Window did not answer | 0 | 0 | 0 |
+| Response, median / 95 of 100 | 30.2 / 48.1 ms | 32.9 / 53.5 ms | 100 / 250 ms |
+| Memory trend over two hours | +2.7 MB of 1,111 MB | +1.2 MB of 1,111 MB | +111 MB |
+| Handles trend over two hours | 0 of 331 | 0 of 349 | +50 |
 
 Trial, 22 December 2026 (Israel time), run 50907532487: 40 minutes instead of
 two hours, on the engine of gate 50864380003 (before beta 5's changes). All
