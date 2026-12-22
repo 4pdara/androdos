@@ -42,6 +42,12 @@ void ensure_thread();
 void* syscall_entry();
 // Executable ranges of rewritten ELF code (the safety net only restores the FS base there).
 void register_code(uintptr_t start,uintptr_t end);
+// The executable segments of a loaded library, for a library that writes its own code: release gives
+// back the bytes the loader rewrote in a range, claim rewrites the code that is there now (false:
+// it cannot be made safe to run). Both get writable pages and run under one lock.
+struct CodeHooks {void (*release)(void* library,uintptr_t from,uintptr_t to);bool (*claim)(void* library,uintptr_t from,uintptr_t to);};
+void set_code_hooks(const CodeHooks& hooks);
+void register_code_image(uintptr_t start,uintptr_t end,void* library);
 // The netd DNS proxy client (libnetd_client.so's dnsOpenProxy, which the loader gives libc): a
 // descriptor of the app's native code connected to the in-process proxy, or -1.
 int dns_open_proxy();

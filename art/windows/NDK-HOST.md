@@ -1273,6 +1273,35 @@ Windows events (framework_queue.cpp), so the main thread's descriptors
 would never be polled. ALooper_forThread stays NULL (no thread has a Looper)
 until MessageQueue runs on a native Looper.
 
+## Libraries that keep data in their code and decrypt themselves (22 December 2026)
+
+Block Blast's protection library stopped with Scudo's "corrupted chunk header" on the owner's PC
+(beta 7), and its load line showed five system call sites and 651 `%fs` sites that could not be
+rewritten: numbers of encrypted bytes, not of code. **The working hypothesis**, not proven on the
+app itself (the file is only on the owner's PC): the loader rewrote chance matches inside encrypted
+data, and the library then decrypted damaged bytes. Nothing of the library's protection is bypassed
+or answered; it gets back the bytes its own file holds, as on Android.
+
+- **Data between code is left alone** (`elf_rewrite.hpp`). A site counts as data when it is outside
+  every function of `.eh_frame` and at least 3 of the 32 instructions on either side of it cannot
+  be in app code (port and privileged instructions, far transfers, `moffs`, odd `%fs` forms). In
+  4 MB of random bytes the old plan found 16 system calls and about 5,880 `%fs` sites, the new one
+  none. In 943 real x86-64 libraries it loses 2 sites, both canary reads in the NDK's copy of musl,
+  which no Android app loads. A load line says how many places were left:
+  `ANDRODOS_APP_NATIVE_DATA name ...`.
+- **Every change is recorded** and given back when the library asks `mprotect` for a writable page
+  of its executable segments; what is there when the page becomes executable is rewritten before it
+  runs (`ANDRODOS_APP_NATIVE_CODE name wrote its own code ...`). Writable and executable at once is
+  served one at a time, by the page faults; a page that writes itself, or changes 16 times, stays
+  both with the rewrites it has. Stubs go to new pages of the library's 256 KiB stub area, so a
+  library that rewrites itself without end runs out of it and gets ENOMEM.
+- **Limits.** A function decrypted alone in the middle of bytes that are still encrypted looks like
+  data and is not rewritten: its `%fs` reads go through the safety net, but a system call
+  instruction of its own would not be served. Code in anonymous memory is not covered here.
+- **Test:** `packed_code` in the app patterns fixture (`samples/art-apps/jni/packed.c`): random
+  bytes with 48 system call look-alikes around encrypted code; it sums its section, decrypts, runs,
+  encrypts again and runs from an executable-only mapping. Passed under Wine only so far.
+
 ## M3 round 6: app libraries the app still holds open; the report at a native exit (merged at ece3cce)
 
 Branch `ccr-c55602af-jrd5ji-apps6` (from main at 8b4fab6). Evidence:

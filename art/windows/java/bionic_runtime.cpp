@@ -287,6 +287,87 @@ LONG CALLBACK fs_safety_net(EXCEPTION_POINTERS* info) {
     return EXCEPTION_CONTINUE_EXECUTION;
 }
 
+// ------------------------------------------------------------------ Code that a library writes itself
+// A packed library makes its executable pages writable, decrypts its code there and runs it. The
+// loader rewrote those pages (system calls, %fs) before it ran, so:
+//   - mprotect to writable gives the original bytes back first;
+//   - mprotect to executable rewrites what is there now, so that no system call of it reaches the
+//     NT kernel;
+//   - writable and executable at once is never both: the pages are writable until something runs
+//     there, then rewritten and executable until something writes there. A page that its own code
+//     writes to, or that goes back and forth, stays both, with the rewrites it has.
+// Pages that a library never makes writable are not in g_own_pages and cost nothing.
+struct CodeImage {uintptr_t start,end;void* library;};
+enum class OwnPage : uint8_t {written,  // writable: the original bytes, or the library's own
+    waiting,   // asked for as writable and executable: writable now
+    running,   // the same: executable now
+    both};     // the same, given up: writable and executable
+struct OwnState {OwnPage page;uint8_t turns;};
+CodeHooks g_code_hooks{};std::recursive_mutex g_own_lock;std::vector<CodeImage> g_images;std::map<uintptr_t,OwnState> g_own_pages;
+std::atomic<bool> g_own_any{false};
+constexpr uint8_t kMaxTurns=16;
+const CodeImage* image_of(uintptr_t address) {
+    for(const auto& i:g_images)if(address>=i.start && address<i.end)return &i;
+    return nullptr;
+}
+DWORD protection(int prot);
+bool set_pages(uintptr_t from,uintptr_t to,DWORD protect){DWORD old;return VirtualProtect(reinterpret_cast<void*>(from),to-from,protect,&old)!=0;}
+// The part of an mprotect that lies in one library's executable segments.
+int64_t protect_own_code(const CodeImage& image,uintptr_t from,uintptr_t to,int prot) {
+    const bool write=prot&kPROT_WRITE,execute=prot&kPROT_EXEC;
+    bool changed=false;for(uintptr_t at=from;at<to && !changed;at+=kPage)changed=g_own_pages.count(at)!=0;
+    if(write) {
+        if(!set_pages(from,to,PAGE_READWRITE))return -kENOMEM;
+        g_code_hooks.release(image.library,from,to);
+        for(uintptr_t at=from;at<to;at+=kPage) {
+            auto& state=g_own_pages.try_emplace(at,OwnState{OwnPage::written,0}).first->second;
+            state.page=execute?OwnPage::waiting:OwnPage::written;
+        }
+        g_own_any=true;return 0;
+    }
+    if(execute && changed) {
+        if(!set_pages(from,to,PAGE_READWRITE))return -kENOMEM;
+        g_code_hooks.release(image.library,from,to);  // rewrites that running pages still have
+        if(!g_code_hooks.claim(image.library,from,to))return -kENOMEM;
+        for(uintptr_t at=from;at<to;at+=kPage)g_own_pages.erase(at);
+        FlushInstructionCache(GetCurrentProcess(),reinterpret_cast<void*>(from),to-from);
+    }
+    return set_pages(from,to,protection(prot))?0:-kENOMEM;
+}
+// An access that the state of such a page does not allow yet.
+LONG own_code_fault(EXCEPTION_POINTERS* info) {
+    const auto* record=info->ExceptionRecord;
+    if(!g_own_any.load(std::memory_order_acquire) || record->ExceptionCode!=EXCEPTION_ACCESS_VIOLATION || record->NumberParameters<2)return EXCEPTION_CONTINUE_SEARCH;
+    const ULONG_PTR kind=record->ExceptionInformation[0];const uintptr_t page=record->ExceptionInformation[1]&~(static_cast<uintptr_t>(kPage)-1);
+    if(kind!=1 && kind!=8)return EXCEPTION_CONTINUE_SEARCH;
+    std::lock_guard<std::recursive_mutex> guard(g_own_lock);
+    auto it=g_own_pages.find(page);if(it==g_own_pages.end())return EXCEPTION_CONTINUE_SEARCH;
+    const CodeImage* image=image_of(page);if(!image)return EXCEPTION_CONTINUE_SEARCH;
+    OwnState& state=it->second;
+    if(kind==8) {
+        if(state.page==OwnPage::running || state.page==OwnPage::both)return EXCEPTION_CONTINUE_EXECUTION;  // another thread was first
+        if(state.page!=OwnPage::waiting)return EXCEPTION_CONTINUE_SEARCH;
+        // The waiting pages around it, so that no instruction is cut at a page's end.
+        uintptr_t from=page,to=page+kPage;
+        for(auto f=g_own_pages.find(from-kPage);f!=g_own_pages.end() && f->second.page==OwnPage::waiting && from>image->start;f=g_own_pages.find(from-kPage))from-=kPage;
+        for(auto f=g_own_pages.find(to);f!=g_own_pages.end() && f->second.page==OwnPage::waiting && to<image->end;f=g_own_pages.find(to))to+=kPage;
+        if(!g_code_hooks.claim(image->library,from,to))return EXCEPTION_CONTINUE_SEARCH;
+        for(uintptr_t at=from;at<to;at+=kPage){auto& each=g_own_pages.find(at)->second;each.page=OwnPage::running;}
+        if(!set_pages(from,to,PAGE_EXECUTE_READ))return EXCEPTION_CONTINUE_SEARCH;
+        FlushInstructionCache(GetCurrentProcess(),reinterpret_cast<void*>(from),to-from);
+        return EXCEPTION_CONTINUE_EXECUTION;
+    }
+    if(state.page==OwnPage::waiting || state.page==OwnPage::both || state.page==OwnPage::written)
+        return set_pages(page,page+kPage,state.page==OwnPage::both?PAGE_EXECUTE_READWRITE:PAGE_READWRITE)?EXCEPTION_CONTINUE_EXECUTION:EXCEPTION_CONTINUE_SEARCH;
+    const uintptr_t pc=info->ContextRecord->Rip;
+    if((pc>=page-15 && pc<page+kPage) || ++state.turns>=kMaxTurns) {
+        state.page=OwnPage::both;return set_pages(page,page+kPage,PAGE_EXECUTE_READWRITE)?EXCEPTION_CONTINUE_EXECUTION:EXCEPTION_CONTINUE_SEARCH;
+    }
+    if(!set_pages(page,page+kPage,PAGE_READWRITE))return EXCEPTION_CONTINUE_SEARCH;
+    g_code_hooks.release(image->library,page,page+kPage);state.page=OwnPage::waiting;
+    return EXCEPTION_CONTINUE_EXECUTION;
+}
+
 // ------------------------------------------------------------------ clone children
 struct ThreadRecord {
     void* windows_rsp=nullptr;ULONG_PTR stack_base=0,stack_limit=0,deallocation_stack=0;
@@ -2424,6 +2505,7 @@ adr_bionic_call_handler:
 
 // ------------------------------------------------------------------ the dispatcher
 LONG CALLBACK vectored_handler(EXCEPTION_POINTERS* info) {
+    if(own_code_fault(info)==EXCEPTION_CONTINUE_EXECUTION)return EXCEPTION_CONTINUE_EXECUTION;
     const LONG r=fs_safety_net(info);
     return r==EXCEPTION_CONTINUE_EXECUTION?r:deliver_fault(info);
 }
@@ -2960,6 +3042,17 @@ int64_t do_mremap(uintptr_t address,size_t old_length,size_t new_length,int64_t 
 int64_t do_mprotect(uintptr_t address,size_t length,int prot) {
     if(address&(kPage-1))return -kEINVAL;
     const uintptr_t end=address+round_up(length,kPage);
+    {
+        std::lock_guard<std::recursive_mutex> own(g_own_lock);
+        for(const CodeImage& image:g_images) {
+            const uintptr_t from=std::max(address,image.start),to=std::min(end,image.end);
+            if(from>=to)continue;
+            // The parts before and after it are other mappings (data segments, or none).
+            if(address<from)if(const int64_t r=do_mprotect(address,from-address,prot))return r;
+            if(const int64_t r=protect_own_code(image,from,to,prot))return r;
+            return to<end?do_mprotect(to,end-to,prot):0;
+        }
+    }
     std::lock_guard<std::mutex> guard(g_memory_lock);
     bool ok=each_run(address,end,[&](uintptr_t at,size_t n,const MEMORY_BASIC_INFORMATION& mbi){
         if(mbi.State==MEM_FREE)return false;
@@ -3621,6 +3714,11 @@ void register_code(uintptr_t start,uintptr_t end) {
     std::lock_guard<std::mutex> guard(g_code_lock);const size_t n=g_code_count.load();
     if(n>=kMaxCode)return;
     g_code_start[n].store(start,std::memory_order_relaxed);g_code_end[n].store(end,std::memory_order_relaxed);g_code_count.store(n+1,std::memory_order_release);
+}
+void set_code_hooks(const CodeHooks& hooks){g_code_hooks=hooks;}
+void register_code_image(uintptr_t start,uintptr_t end,void* library) {
+    std::lock_guard<std::recursive_mutex> guard(g_own_lock);
+    if(g_code_hooks.claim)g_images.push_back({start,end,library});
 }
 uint64_t fs_restores(){return g_restores;}
 int dns_open_proxy(){const int64_t fd=open_dns_proxy();return fd<0?-1:static_cast<int>(fd);}

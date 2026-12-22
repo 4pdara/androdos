@@ -498,6 +498,13 @@ public class AppsActivity extends Activity {
                 return wrong.length() != 0 ? wrong.toString() : started <= 0 || age < -2000 ? "started " + started : null;
             }
         });
+        check("packed_code", new Check() {
+            // A library that decrypts its own code (Block Blast's protection, packed apps).
+            @Override public String run() {
+                String result = Packed.runOnce();
+                return Packed.EXPECTED.equals(result) ? null : result;
+            }
+        });
         check("bitmap_parcel", new Check() {
             // A picture handed to the system: MediaSession's metadata, a notification, a widget (AntennaPod).
             @Override public String run() throws Exception {

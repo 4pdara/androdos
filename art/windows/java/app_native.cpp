@@ -842,6 +842,10 @@ struct Library {
     size_t tls_module=0;                               // an app library's ELF TLS: its dynamic TLS module ID (original mode)
     struct Ifunc {uint64_t* where;uint64_t resolver;int64_t addend;};
     std::vector<Ifunc> ifuncs;                         // resolved after the other relocations
+    struct CodePatch {unsigned char* at;unsigned char length;unsigned char original[16],patched[16];};
+    std::vector<CodePatch> patches;                    // what rewrite_code changed, ascending (original mode)
+    size_t stubs_used=0;                               // of the stub area, whole pages
+    uint64_t eh=0,eh_size=0;                           // PT_GNU_EH_FRAME
 };
 }
 extern "C" {
@@ -1075,6 +1079,8 @@ bool system_path(const std::string& name,std::wstring& path) {
     path=L"/system/lib64/"+std::wstring(name.begin(),name.end());
     return adr_system_mount::translate(path)==ERROR_SUCCESS && GetFileAttributesW(path.c_str())!=INVALID_FILE_ATTRIBUTES;
 }
+void release_code(void* library,uintptr_t from,uintptr_t to);
+bool claim_code(void* library,uintptr_t from,uintptr_t to);
 bool decide_libc_mode() {
     if(libc_mode!=LibcMode::undecided)return true;
     wchar_t value[16]{};const DWORD n=GetEnvironmentVariableW(L"ANDRODOS_BIONIC_LIBC",value,16);
@@ -1102,6 +1108,7 @@ bool decide_libc_mode() {
             }
         std::string error;
         if(!adr_bionic::initialize(error)){adr_bionic::log_line("ANDRODOS_BIONIC_LIBC=original reason=runtime-failed %s",error.c_str());return fail_load(error);}
+        adr_bionic::set_code_hooks({&release_code,&claim_code});
         libc_mode=LibcMode::original;
         adr_bionic::log_line("ANDRODOS_BIONIC_LIBC=original reason=%s",reason);
     }
@@ -1252,25 +1259,27 @@ constexpr size_t kStubArea=256*1024;  // reserved after the canary page for sysc
 // offset being a TEB slot (kTypeTpoff64). A syscall jumps to a stub that runs the instructions
 // it displaced and calls the system call layer (bionic_runtime.cpp); one the plan cannot patch
 // becomes ud2, so it can never reach the NT kernel.
-struct RewriteCounts {size_t tp=0,canary=0,tls=0,unrewritten=0,stubs=0,traps=0,instructions=0;bool eh_frame=false;};
-bool rewrite_original(Library& lib,const std::vector<unsigned char>& file,const std::vector<Elf64_Phdr>& phdrs,uint64_t low,RewriteCounts& c) {
-    std::vector<adr_rewrite::Range> exec;uint64_t eh=0,eh_size=0;
-    for(const auto& ph:phdrs) {
-        if(ph.p_type==PT_LOAD && (ph.p_flags&PF_X))exec.push_back({ph.p_vaddr,ph.p_vaddr+ph.p_filesz});
-        if(ph.p_type==PT_GNU_EH_FRAME){eh=ph.p_vaddr;eh_size=ph.p_memsz;}
-    }
-    exec=adr_rewrite::code_ranges(file.data(),file.size(),exec);
+struct RewriteCounts {size_t tp=0,canary=0,tls=0,unrewritten=0,stubs=0,traps=0,instructions=0,data=0;bool eh_frame=false;};
+// Applies the rewrites to one range list; the pages are writable. Every change is recorded, so that
+// a library that writes its own code can have the original bytes back (release_code below).
+bool rewrite_code(Library& lib,const std::vector<adr_rewrite::Range>& exec,uint64_t eh,uint64_t eh_size,RewriteCounts& c) {
+    const uint64_t low=lib.min_vaddr;
     const auto plan=adr_rewrite::plan(lib.base,low,lib.span,exec,eh,eh_size);
-    c.instructions=plan.instructions;c.eh_frame=plan.eh_frame;
+    c.instructions+=plan.instructions;c.eh_frame=plan.eh_frame;c.data+=plan.data_sites;
     auto at=[&](uint64_t v){return lib.base+(v-low);};
+    std::vector<Library::CodePatch> made;
+    auto change=[&](unsigned char* where,const unsigned char* bytes,size_t n) {
+        Library::CodePatch patch{};patch.at=where;patch.length=static_cast<unsigned char>(n);
+        std::memcpy(patch.original,where,n);std::memcpy(where,bytes,n);std::memcpy(patch.patched,where,n);made.push_back(patch);
+    };
     const uint32_t tp=adr_bionic::thread_pointer_teb_offset();
     for(const auto& site:plan.fs) {
-        unsigned char* p=at(site.vaddr);const auto& in=site.insn;
+        unsigned char* p=at(site.vaddr);const auto& in=site.insn;unsigned char out[16];
         switch(site.form) {
-        case adr_x86::FsForm::abs_tp:p[site.prefix_index]=0x65;std::memcpy(p+in.disp_offset,&tp,4);++c.tp;break;
+        case adr_x86::FsForm::abs_tp:std::memcpy(out,p,in.length);out[site.prefix_index]=0x65;std::memcpy(out+in.disp_offset,&tp,4);change(p,out,in.length);++c.tp;break;
         case adr_x86::FsForm::abs_canary: {
             if(in.map==adr_x86::Map::vex || in.map==adr_x86::Map::evex){++c.unrewritten;break;}
-            unsigned char out[16];unsigned n=0;out[n++]=0x90;out[n++]=0x90;
+            unsigned n=0;out[n++]=0x90;out[n++]=0x90;
             for(unsigned i=0;i<in.prefix_bytes;++i)if(i!=site.prefix_index)out[n++]=p[i];
             for(unsigned i=in.prefix_bytes;i<in.modrm_offset;++i)out[n++]=p[i];
             out[n++]=static_cast<unsigned char>((in.modrm&0x38)|0x05);
@@ -1279,25 +1288,27 @@ bool rewrite_original(Library& lib,const std::vector<unsigned char>& file,const 
             if(n!=in.length){++c.unrewritten;break;}
             const int64_t rel=reinterpret_cast<int64_t>(lib.canary)-reinterpret_cast<int64_t>(p+in.length);
             if(rel<INT32_MIN || rel>INT32_MAX){++c.unrewritten;break;}
-            const int32_t r=static_cast<int32_t>(rel);std::memcpy(out+disp_at,&r,4);std::memcpy(p,out,n);++c.canary;break;
+            const int32_t r=static_cast<int32_t>(rel);std::memcpy(out+disp_at,&r,4);change(p,out,n);++c.canary;break;
         }
         case adr_x86::FsForm::reg_relative:
-            if(lib.tls_in_teb){p[site.prefix_index]=0x65;++c.tls;}else ++c.unrewritten;
+            if(lib.tls_in_teb){std::memcpy(out,p,in.length);out[site.prefix_index]=0x65;change(p,out,in.length);++c.tls;}else ++c.unrewritten;
             break;
         default:++c.unrewritten;break;
         }
     }
-    unsigned char* stubs=lib.base+lib.span+kPage;size_t used=8;
+    // Each call takes whole pages of the stub area: other threads may run the earlier stubs.
+    unsigned char* stubs=lib.base+lib.span+kPage+lib.stubs_used;size_t used=8;
     if(!plan.syscalls.empty()) {
         size_t need=8;for(const auto& sc:plan.syscalls)need+=sc.displaced+48;
-        if(need>kStubArea)return fail_load(lib.name+": too many system call sites for the stub area");
+        if(lib.stubs_used+need>kStubArea)return fail_load(lib.name+": too many system call sites for the stub area");
         if(!VirtualAlloc(stubs,need,MEM_COMMIT,PAGE_READWRITE))return fail_load(lib.name+": cannot commit the system call stubs");
         const uint64_t entry=reinterpret_cast<uint64_t>(adr_bionic::syscall_entry());std::memcpy(stubs,&entry,8);
+        lib.stubs_used+=(need+kPage-1)&~static_cast<size_t>(kPage-1);
     }
     auto rel32=[](const unsigned char* from_end,const void* to){return static_cast<int32_t>(reinterpret_cast<const unsigned char*>(to)-from_end);};
     for(const auto& sc:plan.syscalls) {
         unsigned char* site=at(sc.vaddr);
-        if(!sc.patchable){site[0]=0x0f;site[1]=0x0b;++c.traps;continue;}
+        if(!sc.patchable){const unsigned char ud2[]={0x0f,0x0b};change(site,ud2,2);++c.traps;continue;}
         unsigned char* window=at(sc.window);unsigned char* resume=site+2;
         unsigned char* stub=stubs+used;unsigned char* q=stub;
         std::memcpy(q,window,sc.displaced);q+=sc.displaced;
@@ -1307,13 +1318,57 @@ bool rewrite_original(Library& lib,const std::vector<unsigned char>& file,const 
         const unsigned char lea_up[]={0x48,0x8d,0xa4,0x24,0x80,0x00,0x00,0x00};std::memcpy(q,lea_up,8);q+=8;
         q[0]=0xe9;{const int32_t r=rel32(q+5,resume);std::memcpy(q+1,&r,4);}q+=5;
         used=(static_cast<size_t>(q-stubs)+15)&~size_t(15);
-        window[0]=0xe9;{const int32_t r=rel32(window+5,stub);std::memcpy(window+1,&r,4);}
-        for(unsigned char* f=window+5;f<resume;++f)*f=0x90;
-        ++c.stubs;
+        unsigned char jump[32];const size_t length=static_cast<size_t>(resume-window);std::memset(jump,0x90,sizeof jump);
+        jump[0]=0xe9;{const int32_t r=rel32(window+5,stub);std::memcpy(jump+1,&r,4);}
+        // At most 3 bytes short of the jump, so at most one long instruction is displaced (15+2 bytes);
+        // more than a patch record holds is trapped instead.
+        if(length>sizeof(Library::CodePatch::original)){const unsigned char ud2[]={0x0f,0x0b};change(site,ud2,2);++c.traps;continue;}
+        change(window,jump,length);++c.stubs;
     }
     if(!plan.syscalls.empty()){DWORD old=0;VirtualProtect(stubs,used,PAGE_EXECUTE_READ,&old);FlushInstructionCache(GetCurrentProcess(),stubs,used);}
-    for(const auto& r:exec)adr_bionic::register_code(reinterpret_cast<uintptr_t>(at(r.start)),reinterpret_cast<uintptr_t>(at(r.end)));
+    lib.patches.insert(lib.patches.end(),made.begin(),made.end());
+    std::sort(lib.patches.begin(),lib.patches.end(),[](const auto& a,const auto& b){return a.at<b.at;});
     return true;
+}
+bool rewrite_original(Library& lib,const std::vector<unsigned char>& file,const std::vector<Elf64_Phdr>& phdrs,uint64_t low,RewriteCounts& c) {
+    std::vector<adr_rewrite::Range> exec;uint64_t eh=0,eh_size=0;
+    for(const auto& ph:phdrs) {
+        if(ph.p_type==PT_LOAD && (ph.p_flags&PF_X))exec.push_back({ph.p_vaddr,ph.p_vaddr+ph.p_filesz});
+        if(ph.p_type==PT_GNU_EH_FRAME){eh=ph.p_vaddr;eh_size=ph.p_memsz;}
+    }
+    lib.eh=eh;lib.eh_size=eh_size;
+    exec=adr_rewrite::code_ranges(file.data(),file.size(),exec);
+    if(!rewrite_code(lib,exec,eh,eh_size,c))return false;
+    for(const auto& r:exec)adr_bionic::register_code(reinterpret_cast<uintptr_t>(lib.base+(r.start-low)),reinterpret_cast<uintptr_t>(lib.base+(r.end-low)));
+    // The executable segments whole, with what the file leaves zero: a packed library unpacks there.
+    for(const auto& ph:phdrs)if(ph.p_type==PT_LOAD && (ph.p_flags&PF_X)) {
+        const uint64_t start=ph.p_vaddr&~(kPage-1),end=(ph.p_vaddr+ph.p_memsz+kPage-1)&~(kPage-1);
+        adr_bionic::register_code_image(reinterpret_cast<uintptr_t>(lib.base+(start-low)),reinterpret_cast<uintptr_t>(lib.base+(end-low)),&lib);
+    }
+    return true;
+}
+// A library that changes its own code (bionic_runtime.cpp, "Code that a library writes itself"),
+// for pages that are writable now. release_code gives back the bytes the loader changed in
+// [from,to), so that the library reads and decrypts what its file holds; claim_code rewrites the
+// code that is there before it runs. Both are called with the runtime's code lock held.
+void release_code(void* library,uintptr_t from,uintptr_t to) {
+    auto& patches=static_cast<Library*>(library)->patches;size_t kept=0;
+    for(size_t i=0;i<patches.size();++i) {
+        const auto& p=patches[i];const uintptr_t at=reinterpret_cast<uintptr_t>(p.at);
+        if(at+p.length<=from || at>=to){patches[kept++]=p;continue;}
+        // One that reaches a page outside stays: that page may be running now.
+        if(at<from || at+p.length>to){patches[kept++]=p;continue;}
+        if(!std::memcmp(p.at,p.patched,p.length))std::memcpy(p.at,p.original,p.length);
+    }
+    patches.resize(kept);
+}
+bool claim_code(void* library,uintptr_t from,uintptr_t to) {
+    Library& lib=*static_cast<Library*>(library);RewriteCounts c;
+    const uint64_t start=from-reinterpret_cast<uintptr_t>(lib.base)+lib.min_vaddr;
+    const bool okay=rewrite_code(lib,{{start,start+(to-from)}},lib.eh,lib.eh_size,c);
+    adr_bionic::log_line("ANDRODOS_APP_NATIVE_CODE %s wrote its own code at +0x%llx bytes=%llu fs_tp=%zu fs_canary=%zu syscall_stubs=%zu syscall_traps=%zu data_sites=%zu%s",lib.name.c_str(),
+        static_cast<unsigned long long>(start),static_cast<unsigned long long>(to-from),c.tp,c.canary,c.stubs,c.traps,c.data,okay?"":" FAILED");
+    return okay;
 }
 const adr_bionic::LoaderHooks& loader_hooks();
 // The glue's androdos_bionic_register_tls, with libc.so's rwlock functions for the table's lock.
@@ -1530,6 +1585,7 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
         adr_bionic::log_line("ANDRODOS_APP_NATIVE loaded %s symbols=%zu needed=%zu libc=original fs_tp=%zu fs_canary=%zu fs_tls=%zu fs_unrewritten=%zu syscall_stubs=%zu syscall_traps=%zu ifuncs=%zu decoded=%zu eh_frame=%d tls_module=%zu stubbed=%zu%s",
             name.c_str(),raw->symbols,raw->needed.size(),counts.tp,counts.canary,counts.tls,counts.unrewritten,counts.stubs,counts.traps,raw->ifuncs.size(),
             counts.instructions,counts.eh_frame?1:0,raw->tls_module,raw->stubbed.size(),stubs.c_str());
+    if(counts.data)adr_bionic::log_line("ANDRODOS_APP_NATIVE_DATA %s holds data between its code: %zu places that look like system calls or thread accesses left alone",name.c_str(),counts.data);
     // Java's Math copy of libm.so is the runtime's, not the app's: its own line, so the app's
     // native list (and the tests over it) holds only what the app itself loaded.
     else if(math_subset_load)adr_bionic::log_line("ANDRODOS_APP_MATH_LIBM loaded libm.so libc=subset symbols=%zu needed=%zu canary_rewrites=%zu fs_other=%zu stubbed=%zu%s",
