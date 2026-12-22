@@ -459,7 +459,9 @@ def recorded_tone(tool, out):
         row = rows[file.name]; data = (pcm / (file.name + '.pcm')).read_bytes()
         row['seconds'] = round(len(data) / 2 / row['channels'] / row['rate'], 3)
         row['levels'] = [round(tone(data, row['rate'], row['channels'], c, 1000), 4) for c in range(row['channels'])]
-        require(2.9 < row['seconds'] < 3.3, '%s: %s seconds' % (file.name, row['seconds']))
+        # All of the sound, and at most four access units more (the encoder's delay and the last unit's rest).
+        unit = (2048 if '-he-' in file.name else 1024) / row['rate']
+        require(3 <= row['seconds'] <= 3 + 4 * unit, '%s: %s seconds' % (file.name, row['seconds']))
         mono = '-mono' in file.name  # SBR streams may decode as two equal channels
         for channel, level in enumerate(row['levels']):
             expected = 0.25 if channel == 0 or mono else 0.125

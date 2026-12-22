@@ -49,12 +49,7 @@ def run(name, engine, runtime, apk, framework, out, ui, dialogs, failures):
     (files / 'microphone').write_text('ask' if name == 'tone' else '')
     if name == 'real':
         (home / 'device-access.txt').write_bytes(b'microphone=allowed\n')  # as the manager writes a decision
-    # apps.start gives the app this process's environment.
-    os.environ.pop('ANDRODOS_MICROPHONE_TEST', None)
-    if name == 'tone':
-        os.environ['ANDRODOS_MICROPHONE_TEST'] = '1'
-    proc, output, readers = apps.start(engine, runtime, apk, framework, root)
-    os.environ.pop('ANDRODOS_MICROPHONE_TEST', None)
+    proc, output, readers = apps.start(engine, runtime, apk, framework, root, extra={'ANDRODOS_MICROPHONE_TEST': '1' if name == 'tone' else '0'})
     alive = lambda: proc.poll() is None
     try:
         h = ui.window(420)
