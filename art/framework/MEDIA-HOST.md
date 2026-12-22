@@ -851,31 +851,16 @@ the new notices yet (libvpx's and libwebm's BSD notices, libvpx's PATENTS).
 - ExoPlayer/Media3 was not run (it uses MediaCodec with a Surface, the
   path the gate covers, but no Media3 app is in the gate).
 
-## Camera: a device with no camera (M3 round 10)
+## Camera
 
-AndroDos has no camera service and gives apps no camera of the host. The
-framework's `android.hardware.Camera` natives (AndroidRuntime registers
-`core/jni/android_hardware_Camera.cpp`, which asks the camera service through
-libcamera_client) are registered by `art/framework/windows/camera_runtime.cpp`
-(media profile, `AndroDosRegisterCamera` from `resource_runtime.cpp`, every
-entry through `MAKE_JNI_NATIVE_METHOD`), and each answers as the original JNI
-does when the service reports no camera:
-
-- `getNumberOfCameras()` is 0 (`ANDRODOS_CAMERA getNumberOfCameras cameras=0`,
-  logged once);
-- `getCameraInfo(id, ...)` throws `RuntimeException("Unknown camera ID")` for
-  any id;
-- `Camera.open(id)`: `native_setup` gets no camera from `Camera::connect` and
-  returns `-EACCES`, so the constructor throws "Fail to connect to camera
-  service"; `Camera.open()` returns null (no back camera);
-- `native_release` and `_addCallbackBuffer` find no native context and do
-  nothing; every other native throws the original "Camera is being used
-  after Camera.release() was called" (no Camera object can exist).
-
-`CameraManager` (camera2) already lists no camera: there is no
-`media.camera` service. Open Camera called `getNumberOfCameras` at start and
-stopped on `UnsatisfiedLinkError` (matrix run 50664023962). A real camera
-(Media Foundation capture behind a camera service) is not planned for M3.
+An app's camera is the PC's webcam when the user allows it: CAMERA-HOST.md.
+`art/framework/windows/camera_runtime.cpp` (media profile, every entry through
+`MAKE_JNI_NATIVE_METHOD`) binds the natives of `android.hardware.Camera` to it.
+On a PC without a webcam each answers as the original JNI does when the service
+reports no camera: `getNumberOfCameras()` is 0, `getCameraInfo` throws "Unknown
+camera ID", `Camera.open(id)` throws and `Camera.open()` returns null. (Until
+then every PC was such a device; Open Camera had stopped on
+`UnsatisfiedLinkError`, matrix run 50664023962.)
 
 ## Capture: a device with no microphone (22 December 2026)
 

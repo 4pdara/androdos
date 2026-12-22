@@ -69,6 +69,20 @@ scaled up. Photos have no EXIF position; the bytes hold no name of the webcam.
 If Windows' own privacy setting keeps desktop programs from the camera, opening
 fails as a camera that is disabled, and a message says which setting it is.
 
+## Camera1
+
+`Camera.open(id)` asks `HostDeviceAccess.use` (which asks the user for an app of
+API 22 or older) and opens no webcam yet; `HostCameraLoop`, one thread for an opened
+camera, opens it at the first preview, in the larger of the preview's and the
+photo's size, and closes it two seconds after the last picture was wanted, at
+`release` and with the app. `startPreview` returns at the first picture, or throws
+"startPreview failed" as Android does. `takePicture` uses the next picture of the
+preview, ends the preview and compresses the photo itself; `rotation` turns its
+pixels. `setDisplayOrientation` turns the preview. Focus is fixed, so `autoFocus`
+succeeds at once; a focus, flash or white balance mode the camera does not list is
+ignored, a size it does not list fails. Smooth zoom and face detection fail as they
+do on a camera without them.
+
 ## The test source
 
 `ANDRODOS_CAMERA_TEST=1` in the engine's environment gives a known picture
@@ -90,5 +104,5 @@ be built on.
 | --- | --- |
 | 1. The engine's broker | written; protocol, ring and pictures checked off Windows |
 | 2. ImageReader | written; compiled and linked into the resource module; its checks run in the camera gate |
-| 3. Camera1 | not yet |
+| 3. Camera1 | written; compiled, linked and its method tables compared with the classes; its checks run in the camera gate |
 | 4. Camera2 | not yet |

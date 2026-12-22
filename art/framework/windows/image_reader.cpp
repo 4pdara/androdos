@@ -103,16 +103,8 @@ template<typename Make> int post(JNIEnv* env,Reader& reader,int width,int height
     env->DeleteLocalRef(target);
     return 1;
 }
-// NV21 to Android's YV12: rows and chroma rows at a multiple of 16 bytes.
 size_t yv12_stride(int width){return (static_cast<size_t>(width)+15)&~size_t{15};}
 size_t yv12_chroma(int width){return (yv12_stride(width)/2+15)&~size_t{15};}
-void to_yv12(const uint8_t* nv21,int width,int height,std::vector<uint8_t>& out) {
-    const size_t row=yv12_stride(width),half=yv12_chroma(width);
-    out.assign(row*height+half*height,0);
-    for(int y=0;y<height;++y)std::memcpy(&out[y*row],nv21+static_cast<size_t>(y)*width,width);
-    const uint8_t* vu=nv21+static_cast<size_t>(width)*height;uint8_t *v=&out[row*height],*u=v+half*(height/2);
-    for(int y=0;y<height/2;++y,vu+=width)for(int x=0;x<width/2;++x){v[y*half+x]=vu[2*x];u[y*half+x]=vu[2*x+1];}
-}
 // 32-bit pixels, blue first in memory, as the reader's one plane.
 void to_packed(const uint32_t* bgra,size_t count,int format,std::vector<uint8_t>& out) {
     out.resize(count*bytes_per_pixel(format));uint8_t* to=out.data();
@@ -134,7 +126,7 @@ int sink_picture(void* context,JNIEnv* env,const uint32_t* bgra,int width,int he
         std::vector<uint8_t> converted;std::vector<uint8_t>& nv21=yuv(format)?out:converted;
         nv21.resize(androdos::camera::nv21_bytes(width,height));
         androdos::camera::bgrx_to_nv21(reinterpret_cast<const uint8_t*>(bgra),static_cast<ptrdiff_t>(width)*4,width,height,nv21.data(),width,height);
-        if(!yuv(format))to_yv12(nv21.data(),width,height,out);
+        if(!yuv(format))AndroDosNv21ToYv12(nv21.data(),width,height,out);
     });
 }
 void sink_release(void* context){delete static_cast<ReaderRef*>(context);}
@@ -317,6 +309,13 @@ template<size_t N> bool bind(JNIEnv* env,const char* name,const JNINativeMethod 
 }
 }  // namespace
 
+void AndroDosNv21ToYv12(const uint8_t* nv21,int width,int height,std::vector<uint8_t>& out) {
+    const size_t row=yv12_stride(width),half=yv12_chroma(width);
+    out.assign(row*height+half*height,0);
+    for(int y=0;y<height;++y)std::memcpy(&out[y*row],nv21+static_cast<size_t>(y)*width,width);
+    const uint8_t* vu=nv21+static_cast<size_t>(width)*height;uint8_t *v=&out[row*height],*u=v+half*(height/2);
+    for(int y=0;y<height/2;++y,vu+=width)for(int x=0;x<width/2;++x){v[y*half+x]=vu[2*x];u[y*half+x]=vu[2*x+1];}
+}
 void AndroDosImageFormatOf(void* context,AndroDosImageFormat* format){*format=(*static_cast<ReaderRef*>(context))->format;}
 int AndroDosImagePostNv21(JNIEnv* env,void* context,const uint8_t* nv21,int width,int height,int64_t time_ns) {
     Reader& reader=**static_cast<ReaderRef*>(context);const int format=reader.format.hal_format;
@@ -324,7 +323,7 @@ int AndroDosImagePostNv21(JNIEnv* env,void* context,const uint8_t* nv21,int widt
     return post(env,reader,width,height,time_ns,false,[&](std::vector<uint8_t>& out) {
         if(opaque(format))out.clear();
         else if(yuv(format))out.assign(nv21,nv21+androdos::camera::nv21_bytes(width,height));
-        else to_yv12(nv21,width,height,out);
+        else AndroDosNv21ToYv12(nv21,width,height,out);
     });
 }
 int AndroDosImagePostJpeg(JNIEnv* env,void* context,const uint8_t* file,size_t size,int64_t time_ns) {

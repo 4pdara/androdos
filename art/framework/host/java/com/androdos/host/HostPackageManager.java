@@ -80,7 +80,8 @@ final class HostPackageManager extends IPackageManager.Default {
      * what the system configuration declares: a pointer that is delivered as
      * touch (the configuration says TOUCHSCREEN_FINGER; without the feature apps
      * such as VLC take the PC for a television), both orientations, a sound
-     * output, and Wi-Fi, turned off ({@link HostWifiManager}).
+     * output, and Wi-Fi, turned off ({@link HostWifiManager}). A webcam is asked
+     * about only when an app asks ({@link HostCamera}).
      */
     private static final java.util.Set<String> FEATURES = new java.util.TreeSet<>(java.util.Arrays.asList(
             PackageManager.FEATURE_TOUCHSCREEN, PackageManager.FEATURE_FAKETOUCH,
@@ -99,7 +100,7 @@ final class HostPackageManager extends IPackageManager.Default {
 
     @Override
     public boolean hasSystemFeature(String name, int version) {
-        boolean has = name != null && features().contains(name);
+        boolean has = name != null && (features().contains(name) || HostCamera.isFeature(name));
         HostLog.record("package.hasSystemFeature " + name + " -> " + has);
         return has;
     }
@@ -111,7 +112,9 @@ final class HostPackageManager extends IPackageManager.Default {
     @Override
     public ParceledListSlice getSystemAvailableFeatures() {
         List<android.content.pm.FeatureInfo> list = new ArrayList<>();
-        for (String name : features()) {
+        java.util.Set<String> names = features();
+        names.addAll(HostCamera.features());
+        for (String name : names) {
             android.content.pm.FeatureInfo feature = new android.content.pm.FeatureInfo();
             feature.name = name;
             list.add(feature);

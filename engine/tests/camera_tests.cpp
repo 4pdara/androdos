@@ -65,15 +65,20 @@ void pictures() {
     for (const auto& turn : turns) {
         const uint32_t ow = sideways(turn.degrees) ? h : w, oh = sideways(turn.degrees) ? w : h;
         std::vector<uint32_t> pixels(static_cast<size_t>(w) * h);
-        nv21_to_pixels(picture.data(), w, h, pixels.data(), turn.degrees, turn.mirror, true);
+        nv21_to_pixels(picture.data(), w, h, middle(w, h, w, h), pixels.data(), ow, oh, turn.degrees, turn.mirror, true);
         const uint32_t at[4] = {20 * ow + 20, 20 * ow + ow - 20, (oh - 20) * ow + 20, (oh - 20) * ow + ow - 20};
         bool ok = true;
         for (int i = 0; i < 4; ++i) ok = ok && about(pixels[at[i]], turn.corners[i], 3) && pixels[at[i]] >> 24 == 255;
         expect(ok, ("corners at " + std::to_string(turn.degrees) + (turn.mirror ? " mirrored" : "")).c_str());
     }
     std::vector<uint32_t> android(static_cast<size_t>(w) * h);
-    nv21_to_pixels(picture.data(), w, h, android.data(), 0, false, false);
+    nv21_to_pixels(picture.data(), w, h, middle(w, h, w, h), android.data(), w, h, 0, false, false);
     expect(about(android[20 * w + 20], 0x0000FF, 3), "R, G, B, A in memory");
+    // Stretched into a window of another shape, turned.
+    std::vector<uint32_t> window(333 * 777 + 1, 7);
+    nv21_to_pixels(picture.data(), w, h, middle(w, h, w, h), window.data(), 333, 777, 90, false, true);
+    expect(about(window[5 * 333 + 5], blue, 3) && about(window[5 * 333 + 327], red, 3) && about(window[771 * 333 + 5], white, 3) &&
+           about(window[771 * 333 + 327], green, 3) && window.back() == 7, "a window of another shape");
     // Another shape: the middle, not a stretched picture.
     for (const auto& size : {std::pair<uint32_t, uint32_t>{320, 240}, {1280, 720}, {176, 144}, {16, 16}, {1080, 1920}, {1920, 1080}}) {
         std::vector<uint8_t> scaled(nv21_bytes(size.first, size.second) + 16, 0xA5);

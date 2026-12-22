@@ -229,25 +229,29 @@ inline void nv21_scaled(const uint8_t* in, uint32_t w, uint32_t h, uint8_t* out,
 // The size a picture has once it is turned by degrees (0, 90, 180, 270).
 inline bool sideways(int degrees) { return degrees == 90 || degrees == 270; }
 
-// An NV21 picture as 32-bit pixels, mirrored (left to right) first if asked,
-// then turned clockwise: ow x oh is the size of the turned picture, which
-// keeps the size of the picture itself. blue_first: B, G, R, A in memory
-// (Windows), else R, G, B, A (Android).
-inline void nv21_to_pixels(const uint8_t* in, uint32_t w, uint32_t h, uint32_t* out, int degrees, bool mirror, bool blue_first) {
-    const uint32_t ow = sideways(degrees) ? h : w;
-    const uint32_t oh = sideways(degrees) ? w : h;
+// A part of an NV21 picture as 32-bit pixels, mirrored (left to right) first if
+// asked, then turned clockwise, and scaled: ow x oh is the size of the result,
+// after turning. blue_first: B, G, R, A in memory (Windows; a Java colour),
+// else R, G, B, A (Android).
+inline void nv21_to_pixels(const uint8_t* in, uint32_t w, uint32_t h, const Cut& cut, uint32_t* out, uint32_t ow, uint32_t oh, int degrees, bool mirror,
+                           bool blue_first) {
+    const uint32_t pw = sideways(degrees) ? oh : ow, ph = sideways(degrees) ? ow : oh;  // before turning
+    const auto columns = steps(cut.x, cut.width, pw, w), rows = steps(cut.y, cut.height, ph, h);
     const uint8_t* vu = in + static_cast<size_t>(w) * h;
     for (uint32_t y = 0; y < oh; ++y)
         for (uint32_t x = 0; x < ow; ++x) {
-            uint32_t sx = x, sy = y;
-            if (degrees == 90) { sx = y; sy = h - 1 - x; }
-            else if (degrees == 180) { sx = w - 1 - x; sy = h - 1 - y; }
-            else if (degrees == 270) { sx = w - 1 - y; sy = x; }
-            if (mirror) sx = w - 1 - sx;
-            const uint8_t* c = vu + static_cast<size_t>(sy / 2) * w + (sx & ~1u);
-            const int32_t luma = (in[static_cast<size_t>(sy) * w + sx] << 16) + 32768, v = c[0] - 128, u = c[1] - 128;
-            const uint32_t r = to_byte((luma + 91881 * v) >> 16), g = to_byte((luma - 22554 * u - 46802 * v) >> 16), b = to_byte((luma + 116130 * u) >> 16);
-            *out++ = 0xFF000000u | (blue_first ? (r << 16) | (g << 8) | b : (b << 16) | (g << 8) | r);
+            uint32_t px = x, py = y;
+            if (degrees == 90) { px = y; py = ph - 1 - x; }
+            else if (degrees == 180) { px = pw - 1 - x; py = ph - 1 - y; }
+            else if (degrees == 270) { px = pw - 1 - y; py = x; }
+            if (mirror) px = pw - 1 - px;
+            const Step &c = columns[px], &r = rows[py];
+            const uint8_t *above = in + static_cast<size_t>(r.from) * w, *below = in + static_cast<size_t>(r.to) * w;
+            const uint32_t bright = c.weight == 0 && r.weight == 0 ? above[c.from] : mix(above[c.from], above[c.to], below[c.from], below[c.to], c.weight, r.weight);
+            const uint8_t* chroma = vu + static_cast<size_t>((r.weight < 128 ? r.from : r.to) / 2) * w + ((c.weight < 128 ? c.from : c.to) & ~1u);
+            const int32_t luma = static_cast<int32_t>(bright << 16) + 32768, v = chroma[0] - 128, u = chroma[1] - 128;
+            const uint32_t red = to_byte((luma + 91881 * v) >> 16), green = to_byte((luma - 22554 * u - 46802 * v) >> 16), blue = to_byte((luma + 116130 * u) >> 16);
+            *out++ = 0xFF000000u | (blue_first ? (red << 16) | (green << 8) | blue : (blue << 16) | (green << 8) | red);
         }
 }
 

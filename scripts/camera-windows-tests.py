@@ -6,8 +6,13 @@ user's decision counts all the same.
 
 Runs, each of the same installed app:
 - undecided: the user was never asked about the camera. ImageReader works
-  without one (READERS); the engine opens no camera.
-- allowed: device-access.txt, as the engine keeps it, says camera=allowed.
+  without one (READERS), the camera is listed, opening it is refused and the
+  engine opens no camera.
+- allowed: device-access.txt, as the engine keeps it, says camera=allowed. The
+  app reads the test picture's colours in every way an app gets pictures, and
+  shows a preview (SHOWN) that this script reads from the window, mirrored as a
+  front camera's; the last one still runs when the window closes. Drawn on the
+  GPU path (ANDRODOS_GPU=warp), which a TextureView needs.
 
 Every run must end with a clean close (the proof passed, AppContainer), and the
 engine's log may hold counts and states only.
@@ -20,14 +25,27 @@ spec = importlib.util.spec_from_file_location('file_pick_windows_tests', ROOT / 
 pick = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pick)
 tests = pick.tests
+spec = importlib.util.spec_from_file_location('split_apk_windows_tests', ROOT / 'scripts/split-apk-windows-tests.py')
+split = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(split)
 require, sha, wait = tests.require, tests.sha, pick.wait
 
 APP_ID = 'com.androdos.camerafixture'
 READERS = {'reader_canvas': 'ok', 'reader_limit': 'ok', 'reader_latest': 'ok', 'reader_formats': 'ok'}
+LEGACY = {'camera1_' + name: 'ok' for name in ('callback', 'buffers', 'parameters', 'photo', 'photo_turned', 'focus', 'busy', 'released', 'texture', 'surface')}
+SHOWN = ['texture', 'surface']
 RUNS = {
-    'undecided': {'decision': None, 'expected': READERS},
-    'allowed': {'decision': 'camera=allowed\n', 'expected': READERS},
+    'undecided': {'decision': None, 'shown': [], 'expected': {**READERS, 'camera1_info': 'ok', 'camera1_refused': 'ok'}},
+    'allowed': {'decision': 'camera=allowed\n', 'shown': SHOWN, 'expected': {**READERS, 'camera1_info': 'ok', **LEGACY}},
 }
+GREEN, RED, WHITE, BLUE = (0, 255, 0), (255, 0, 0), (255, 255, 255), (0, 0, 255)
+
+
+def preview(ui, h):
+    """The middle of each quarter of the window's client area, from the top left."""
+    image = ui.capture(h, True)  # as the desktop composed it: the frames are a GPU swap chain's
+    width, height = ui.size(h)
+    return image, [split.bmp_pixel(image, width * x // 4, height * y // 4) for y in (1, 3) for x in (1, 3)]
 
 
 def run(name, engine, runtime, apk, framework, out, ui, dialogs, root, failures):
@@ -44,6 +62,11 @@ def run(name, engine, runtime, apk, framework, out, ui, dialogs, root, failures)
         (home / 'device-access.txt').write_bytes(plan['decision'].encode())
     env = {k: v for k, v in os.environ.items() if k not in ('ANDRODOS_GPU', 'ANDRODOS_GPU_TEST')}
     env['ANDRODOS_CAMERA_TEST'] = '1'
+    if plan['shown']:
+        env['ANDRODOS_GPU'] = 'warp'
+    (files / 'camera.txt').unlink(missing_ok=True)
+    for left in files.glob('seen-*'):
+        left.unlink()
     started = time.time()
     proc = subprocess.Popen([str(engine), 'run-app', str(runtime), str(apk), str(framework), sha(framework), str(root), APP_ID],
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace', env=env)
@@ -57,6 +80,18 @@ def run(name, engine, runtime, apk, framework, out, ui, dialogs, root, failures)
         h = ui.window(420)
         require(h, name + ': no app window')
         record['window_seconds'] = round(time.time() - started, 1)
+        for what in plan['shown']:
+            if not wait(lambda: said('showing') == what or said('end') == '1' or proc.poll() is not None, 240) or said('showing') != what:
+                need(False, 'the preview %s was not shown' % what)
+                break
+            seen = {}
+            def mirrored():
+                seen['image'], seen['colours'] = preview(ui, ui.window(5) or h)
+                return all(split.close_to(at, want, 40) for at, want in zip(seen['colours'], (GREEN, RED, WHITE, BLUE)))
+            need(wait(mirrored, 30), 'the preview %s shows %r' % (what, seen.get('colours')))
+            record['preview_' + what] = seen.get('colours')
+            (out / (name + '-' + what + '.bmp')).write_bytes(seen['image'])
+            (files / ('seen-' + what)).write_text('')
         need(wait(lambda: said('end') == '1' or proc.poll() is not None, 240) and said('end') == '1', 'the app did not finish its list')
         record['seconds'] = round(time.time() - started, 1)
         shown = ui.window(5)
@@ -97,7 +132,7 @@ def run(name, engine, runtime, apk, framework, out, ui, dialogs, root, failures)
     if plan['decision'] is None:
         need(opened == 0, 'the engine opened the camera without a decision: %r' % lines)
     else:
-        need(opened == len(closed), 'opened %d times, closed %d: %r' % (opened, len(closed), lines))
+        need(opened > 0 and opened == len(closed) and all(closed), 'opened %d times, closed %d: %r' % (opened, len(closed), lines))
     faults = [l[:200] for l in stderr.splitlines() if pick.FAULTS.search(l)][:5]
     need(not faults, 'faults in the log: %r' % faults)
     return record

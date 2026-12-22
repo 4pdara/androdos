@@ -8,6 +8,7 @@
 #include <jni.h>
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
 struct AndroDosImageFormat {int width,height,hal_format,dataspace;uint64_t usage;};
 void AndroDosImageFormatOf(void* context,AndroDosImageFormat*);
@@ -16,3 +17,5 @@ void AndroDosImageFormatOf(void* context,AndroDosImageFormat*);
 int AndroDosImagePostNv21(JNIEnv*,void* context,const uint8_t* nv21,int width,int height,int64_t time_ns);
 // A JPEG file, for a reader of ImageFormat.JPEG.
 int AndroDosImagePostJpeg(JNIEnv*,void* context,const uint8_t* file,size_t size,int64_t time_ns);
+// NV21 to Android's YV12: three planes, rows and chroma rows a multiple of 16 bytes.
+void AndroDosNv21ToYv12(const uint8_t* nv21,int width,int height,std::vector<uint8_t>& out);
