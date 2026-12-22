@@ -63,10 +63,13 @@ during our install and the test counts every new entry; neither is ours. The
 test was not changed; the failed job was run again on the same installer and
 passed (attempt 2). Pinned in windows.yml with gate 50911238620.
 
-**Beta 5 is ready, not published** (22 December 2026): manager run 50939629724
+**Beta 5 is published** (22 December 2026, by the owner, run 50941309340 at
+85ea614; assets match the pins) and offered through the relay
+(publish-update.py, run on the owner's PC at their request; signature and file
+checked from outside). Manager run 50939629724
 on main at 0163c07 is green on both hosts (Setup, identity, .apks bundle,
 update from the manager's window, store with a real F-Droid install). Pinned in
-release-alpha.yml, TAG v0.2.0-beta.5. The owner's steps: run "Publish the beta
+release-alpha.yml, TAG v0.2.0-beta.5. The steps, for the next version too: run "Publish the beta
 pre-release (manual)" on main; then on the PC, in an up-to-date main,
 `python scripts/owner/publish-update.py --tag v0.2.0-beta.5`. Beta 4 has no
 updater, so beta 5 is installed by hand once.
