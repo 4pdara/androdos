@@ -47,7 +47,7 @@ Original sources, pinned by commit and SHA-256 in `media-inputs.lock.json`
 (fetched by `scripts/framework-native-sources.py --profile media`):
 
 - frameworks/base 99b01a65 (the Framework's release): `core/jni`
-  `android_media_AudioTrack.cpp/.h`, `android_media_AudioAttributes.cpp/.h`,
+  `android_media_AudioTrack.cpp/.h`, `android_media_AudioRecord.cpp`, `android_media_AudioAttributes.cpp/.h`,
   `android_media_AudioErrors.h`, `android_media_AudioFormat.h`,
   `android_media_AudioTrackCallback.cpp/.h`, `android_media_DeviceCallback.cpp/.h`,
   `android_media_JNIUtils.h`; `media/jni` `android_media_PlaybackParams.h`,
@@ -59,8 +59,9 @@ Original sources, pinned by commit and SHA-256 in `media-inputs.lock.json`
 - system/media f01e84b9 (android-16.0.0_r1): `audio/include` (`system/audio.h`
   and the HAL enums: formats, channel masks, attributes, sessions).
 
-`windows-audio-jni.patch` changes two files: the JNI table of
-`android_media_AudioTrack.cpp` goes through `MAKE_JNI_NATIVE_METHOD` (54
+`windows-audio-jni.patch` changes three files: the JNI tables of
+`android_media_AudioRecord.cpp` ("The microphone", below) and
+`android_media_AudioTrack.cpp` go through `MAKE_JNI_NATIVE_METHOD` (54
 natives; the compile-time check found `native_get_playback_params` taking an
 extra `jobject` its Java declaration does not pass, removed), and
 `android_media_AudioAttributes.h` includes `<memory>` (it relied on Android's
@@ -155,8 +156,8 @@ fails. `IAudioClient::Initialize` asks for shared mode, 48 kHz 16-bit stereo,
 converts to the device's mix format. A broker in the engine's controller
 process is not needed for playback; it becomes the design if a Windows build
 refuses activation from AppContainers (the proof line records every step's
-HRESULT, so such a refusal is visible) or when capture (`AudioRecord`) comes,
-where the broker would hold the microphone capability instead of the app.
+HRESULT, so such a refusal is visible). Capture has such a broker ("The
+microphone", at the end).
 
 Without an endpoint (hosted runners have no audio device; the workflow
 starts the Windows audio service where the image has it), the server renders
@@ -217,12 +218,12 @@ unchanged: same rate, unity volume, one track).
   refused), no aux effects, no dual-mono or audio description mixing.
 - Offload, direct and compressed playback are refused (`set()` fails, as on a
   device without such outputs); `isDirectPlaybackSupported` is false.
-- No audio ports or devices are listed to `AudioManager`
-  (`AudioSystem.listAudioPorts` and the device natives are not served), so
+- No output ports or devices are listed to `AudioManager`
+  (`AudioSystem.listAudioPorts` lists the microphone alone, if there is one), so a player's
   `getRoutedDevice()` is null and `setPreferredDevice` accepts only none.
 - Audio focus is per app process; other Android apps and Windows apps do not
   take it. No `AudioPlaybackConfiguration` callbacks.
-- AAudio is not served (`AudioRecord`: see "Capture" at the end); an NDK library
+- AAudio is not served (`AudioRecord`: see "The microphone" at the end); an NDK library
   that links `libaaudio.so` or `libOpenSLES.so` is still refused at load.
 
 ## Milestone 2: compressed audio through MediaExtractor, MediaCodec and SoundPool
@@ -842,8 +843,8 @@ the new notices yet (libvpx's and libwebm's BSD notices, libvpx's PATENTS).
   zero-copy path (YUV textures, a D3D11 video processor) yet.
   `TextureView` and `SurfaceTexture` take a decoder's pictures through the
   same queue (GPU-HOST.md); `ImageReader` on a codec is not served.
-- Decoders: no HEVC, MPEG-4/H.263; no encoders (`MediaCodec` video
-  encoding, `MediaRecorder`). Extractors: no MPEG-2 TS/PS.
+- Decoders: no HEVC, MPEG-4/H.263; no encoders through `MediaCodec`
+  (`MediaRecorder` records sound: "The microphone"). Extractors: no MPEG-2 TS/PS.
 - MediaPlayer: files and descriptors (and `MediaDataSource`) only; http(s),
   HLS and RTSP fail `prepare`; timed text events carry no data across the
   in-process service; `MediaSync`, `MediaMetadataRetriever` and
@@ -877,14 +878,71 @@ does when the service reports no camera:
 stopped on `UnsatisfiedLinkError` (matrix run 50664023962). A real camera
 (Media Foundation capture behind a camera service) is not planned for M3.
 
-## Capture: a device with no microphone (22 December 2026)
+## The microphone (beta 7)
 
-`android.media.AudioRecord`'s natives are registered
-(`art/framework/windows/audio_runtime.cpp`), so its class initializes
-(Telegram and YouTube ended there in beta 5). No microphone is offered:
-`getMinBufferSize` answers `ERROR_BAD_VALUE`, a recorder stays
-`STATE_UNINITIALIZED`, and the microphone feature is not listed. Real capture needs the user's consent and is
-not done.
+An app records only after the Windows user allowed it (DEVICE-ACCESS.md). The
+AppContainer gets no `microphone` capability and the app's process never opens a
+device: the engine's process does, and hands over sound.
+
+```
+AudioRecord / MediaRecorder / OpenSL ES           the app's process
+  host AudioRecord (audio_record.cpp), microphone_client.cpp
+        | requests and answers (pipes), PCM (shared memory, an event per stream)
+MicrophoneBroker (engine/src/microphone.cpp)      the engine's process
+  device_allowed(home, Microphone), then WASAPI shared-mode capture
+```
+
+- **Broker.** One per run-app. The app's side gets four inherited handles
+  (`ANDRODOS_MICROPHONE`): requests, answers, a section and an event. The
+  protocol (`engine/src/microphone_protocol.h`, portable, tested by
+  `engine/tests/microphone_tests.cpp`) has info, start and stop, 32-byte requests
+  and 16-byte answers; every field is checked, and an invalid request ends the
+  broker's service. The section holds four rings of 512 KiB; the engine writes
+  them and keeps its own positions, so nothing the app writes there moves the
+  engine's pointers; the app checks the header it reads.
+- **When.** The default capture device (Windows' communications device for
+  `VOICE_COMMUNICATION`) is opened at start and closed at stop, so Windows' own
+  microphone indicator is on exactly while the app records. The decision is read
+  at every start and once a second while the app records: taken back, the device
+  is closed and the app hears silence, as on Android. When the app's process ends,
+  all recordings end.
+- **Formats.** 4-192 kHz, mono or stereo, 16-bit or float; Windows converts
+  (`AUTOCONVERTPCM`). Other formats are converted in the app. A device that
+  disappears gives silence and is opened again when there is one.
+- **AudioRecord.** The original JNI over the host's libaudioclient class: minimum
+  buffer of two 20 ms periods, blocking and non-blocking reads of every kind,
+  overruns, markers, periodic callbacks, timestamps, session ids, the routed
+  device. A PC without a microphone answers as a device without one:
+  `ERROR_BAD_VALUE`, no `FEATURE_MICROPHONE`, no input device. Without the
+  decision the recorder is `STATE_UNINITIALIZED` and `MediaRecorder.setAudioSource`
+  throws, as Android answers without the permission. An app for API 22 or older
+  asks at that moment (from its main thread: this start fails and the question
+  shows; the next one is answered).
+- **Audio service.** The microphone's mute, the app's own active recordings and
+  their callbacks, the microphone as an input device (`TYPE_BUILTIN_MIC`, without
+  the hardware's name).
+- **MediaRecorder** (sound only): the original JNI and client over an in-process
+  recorder (`mediacodec/jni/media_recorder.cpp`): AAC-LC, HE-AAC and AAC-ELD in
+  MP4 and 3GP, and AAC-LC and HE-AAC in ADTS, with pause, limits, amplitude and location. The encoder
+  is the FDK AAC encoder of the external/aac snapshot already pinned for the
+  decoder; the files are MediaMuxer's. **Missing:** AMR-NB and AMR-WB (their encoders are
+  not in the snapshot; `prepare()` fails), Opus and Vorbis, the next output file,
+  video, and encoders through `MediaCodec`. `AudioEncoder.DEFAULT` is AAC (AMR-NB
+  on Android).
+- **OpenSL ES:** an audio recorder into a simple buffer queue (NDK-HOST.md).
+  AAudio is not served. WebView pages stay denied the microphone.
+- **Log.** `ANDRODOS_MICROPHONE start|stop|lost ...` of the engine: stream, rate, channels, answer,
+  frames. Never sound, never the device's name.
+- **Test tone.** `ANDRODOS_MICROPHONE_TEST=1` in the engine's environment replaces
+  the device: a 1000 Hz sine from the recording's first frame, a quarter of full
+  scale in the first channel (8192 of 32768), half of that in the second. The user's
+  decision is still required.
+
+Checks: `androdos-microphone-tests` (CTest `microphone-protocol`);
+`media-codec-build.py --target linux` records the tone through the encoder and the
+muxer into six files and decodes them with the original decoders (length, level at
+1000 Hz); `scripts/microphone-windows-tests.py` (microphone gate). Not run on
+Windows yet (22 December 2026), and no real microphone was heard.
 
 ## The media index (22 December 2026)
 
