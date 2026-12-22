@@ -98,14 +98,113 @@ The caller pins the manifest by its SHA-256, as the Framework is pinned.
      package info (signatures included), service and provider info, services
      by explicit component or package, and providers by authority.
 
+## Processes of their own (manifest version 2)
+
+Google's packages keep services alive that serve every app, hold the
+accounts, and must not share a process or a data folder with the apps that use
+them. A folder whose manifest is version 2 gets that. Version 1 stays as
+described above (the system app runs in the app's process; microG uses it).
+
+```
+androdos-system-apps 2
+package <name> <directory> <user>
+file <sha256> <bytes> <path>
+```
+
+One `package` line for each package directory, before the `file` lines.
+`<user>` is the package's `android:sharedUserId`, or its own name: packages of
+one Android user share a UID, a data folder's access and a process, as on a
+phone (GmsCore and GSF do). Whoever writes the manifest decides nothing about
+rights here: the process that loads a package refuses it when its manifest
+names another package or user.
+
+### Who runs what
+
+| Process | Runs as | Holds |
+| --- | --- | --- |
+| hub: `AndroDos.Engine.exe system-host` | the Windows user | the pipes, the table of processes and object references; no Android code |
+| one engine child per Android user of the system apps | its own AppContainer (`AndroDos.System.<user>`) and `DATA_ROOT\.system\<user>` | that user's packages: services, receivers, providers, activities, accounts |
+| the app | its own AppContainer, as before | the app only |
+
+The first app that is started with system apps starts the hub. The hub starts
+a system process when something first calls it (and at once for a package that
+is `android:persistent`), and ends them all 30 seconds after the last app. All
+apps of one `DATA_ROOT` share one hub, so they see the same accounts.
+
+**What isolates them.** A system app's data folder has an ACL for its own
+AppContainer SID only, so neither an app nor another system user can open it.
+No AppContainer can open the hub's named pipe (its DACL names only the Windows
+user); only the engine's controllers can, and each passes its child two
+anonymous pipes. All that crosses is Binder transactions, through the hub.
+
+### Binder between processes
+
+`Binder.transact` on a local object stays a Java call, as before. A binder of
+another process is a `HostRemoteBinder` (an `IBinder` whose `transact` sends
+the original Parcel's bytes). In a message, binders are a list beside the
+bytes: (offset, owner process, object). The hub (`engine/src/binder_hub.cpp`,
+portable C++ with its own unit tests) does what the kernel driver does:
+
+- it **stamps the caller**: `Binder.getCallingUid()` and `getCallingPid()` in
+  the called process come from the hub's table, never from the message;
+- it **checks every reference**: a process can call, or pass on, only an
+  object it was given. A guessed object number is refused. Each process is
+  born with one reference, to the entry object of the system processes. An
+  app never gets one to another app;
+- a call back to a process that waits for an answer runs on the waiting
+  thread; one-way calls to one object keep their order; a call to a process
+  that ended is a `DeadObjectException`, and `linkToDeath` fires;
+- it bounds what one process can make another hold: the size of a message, the
+  calls that wait and the bytes in the queue.
+
+File descriptors do not cross (the host's Parcels carry none; see Limits).
+
+### What the entry object does (`HostPeer`)
+
+It stands for `system_server` between the two processes: bind, unbind, start
+and stop a service, get a provider, deliver a broadcast, start an activity for
+a result, and the account service. **All checks run in the process that owns
+the component**, with the UID the hub stamped: `android:exported`, the
+component's permission, a receiver's and a broadcast's permission. What the
+caller's process says about itself decides nothing.
+
+- **UIDs.** System users have 10500 and up, in the manifest's order. Apps have
+  10600 and up; the hub keeps each app's in `DATA_ROOT\.system\uids.txt`.
+- **Who the caller is.** Before an app runs, the engine puts its APKs, read-only,
+  at `/data/app/<id>/` of each system process too. The original PackageParser
+  reads the caller's manifest and signature there, so
+  `getPackagesForUid`, `getPackageInfo(GET_SIGNING_CERTIFICATES)` and
+  `checkPermission` in the system app are about the real APK.
+- **Services.** The caller's `bindService` answers at once; the connection's
+  `connected` comes from the service's process. When either side ends, the
+  other is told.
+- **Activities.** A system app's activity (a sign-in screen) runs in its own
+  process, in a window of its own, and its result goes back to the activity
+  that started it. A PendingIntent acts for the process that made it.
+- **Receivers.** Explicit broadcasts reach a system app's manifest receivers;
+  an implicit one reaches the receivers registered at run time in the
+  processes that run. A system app reaches an app's receivers the same way,
+  while the app is open (nothing starts an app that is closed).
+- **Accounts.** The accounts of a type live in the process of the package
+  whose authenticator serves it, in that package's private data. The
+  AccountManager of every other process asks it. Passwords, user data and
+  explicit account changes are only for packages signed like the authenticator.
+  An app sees an account when the authenticator's package made it visible.
+- **Native libraries** (`lib/x86_64`) of a system package are extracted at its
+  installation, as an app's are.
+
 ## Limits (what real GMS still needs)
 
-- **One process.** The system app runs in the app's process (one app per
-  run-app process). Its code shares the app's Process UID. The provider's own
-  per-call checks see the same UID, so only the open is checked. GmsCore's
-  own processes (`com.google.android.gms.persistent`, `:ui`, ...) and
-  persistent services that outlive an app need a system-app host process and
-  Binder between AppContainers.
+- **Version 1: one process.** The system app runs in the app's process and
+  shares its UID; the provider's own per-call checks see the same UID, so only
+  the open is checked. Version 2 is for packages that need more.
+- **Version 2: one process per Android user.** Components of one user that name
+  different processes (`android:process`) run in one, as they already do for
+  an app.
+- File descriptors do not cross processes: `openFile` of a system app's
+  provider, and any call that passes a `ParcelFileDescriptor`, fails.
+- URI permissions are not granted across packages.
+- A closed app gets no broadcast; the hub starts system processes only.
 - The ActivityThread's context class loader is restored to the app's after
   a system app's code loads. `NetworkSecurityConfig` follows the last
   application loaded, as in a shared process on Android.
