@@ -32,7 +32,7 @@ spec.loader.exec_module(tests)
 require, sha = tests.require, tests.sha
 
 APP_ID = 'com.androdos.pickerfixture'
-FAULTS = re.compile(r'c0000374|ANDRODOS_(ENGINE_FAULT|ART_CRASH|ENGINE_CRASH)', re.I)
+FAULTS = re.compile(r'c0000374|ANDRODOS_(ENGINE_FAULT|ART_CRASH|ENGINE_CRASH|APP_NATIVE_CRASH)', re.I)
 PICKED_NAME = 'ספר בדיקה – AndroDos.bin'
 IDOK, IDCANCEL, WM_COMMAND, WM_SETTEXT, WM_CLOSE, BM_CLICK = 1, 2, 0x111, 0x000C, 0x10, 0x00F5
 

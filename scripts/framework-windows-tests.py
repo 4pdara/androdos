@@ -774,6 +774,32 @@ def stage_system_bionic(system,bionic):
         (system/'lib64'/name).write_bytes(data)
         staged.append({'file':'system/lib64/'+name,'bytes':len(data),'sha256':row['sha256'],
                        'google_comparison':{k:comparison.get(k) for k in ('passed','interface','suite','rewrite_coverage')} if name!='ld-android.so' else 'AndroDos loader glue'})
+    return staged+stage_arm64(system,bionic/'arm64',sandbox)
+
+def stage_arm64(system,build):
+    """What an app whose native code is arm64-v8a only needs (docs/ARM-TRANSLATION.md),
+    from `bionic`/arm64: the same bionic libraries built for arm64 (libm.so there,
+    libz.so in libz, the others in libc), in /system/lib64/arm64, and the
+    translator AndroDosArm.dll (scripts/arm64-translator-build.py, in translator)
+    beside the runtime's own libraries."""
+    root=Path(__file__).resolve().parents[1];staged=[]
+    locks={n:json.loads((root/'art/framework'/('bionic-%s-inputs.lock.json'%n)).read_text()) for n in ('libm','libz','libc')}
+    rows=[(build,'libm.so',locks['libm']['output_arm64']),(build/'libz','libz.so',locks['libz']['output_arm64'])]+\
+        [(build/'libc',name,row) for name,row in sorted(locks['libc']['outputs_arm64'].items())]
+    (system/'lib64/arm64').mkdir(parents=True,exist_ok=False)
+    for folder,name,row in rows:
+        report=json.loads((folder/'report.json').read_text());data=(folder/name).read_bytes()
+        require(report.get('built') is True and report.get('output_pinned') is True and str(report.get('target')).startswith('aarch64-linux-android'),'arm64 %s build not pinned'%name)
+        require(hashlib.sha256(data).hexdigest()==row['sha256'] and len(data)==row['bytes'],'Changed arm64 '+name)
+        require('"%s"'%row['sha256'] in sandbox,'The engine\'s arm64 %s pin differs from the lock'%name)
+        (system/'lib64/arm64'/name).write_bytes(data)
+        staged.append({'file':'system/lib64/arm64/'+name,'bytes':len(data),'sha256':row['sha256']})
+    lock=root/'art/windows/arm/dynarmic.lock.json';report=json.loads((build/'translator/report.json').read_text())
+    data=(build/'translator/AndroDosArm.dll').read_bytes()
+    require(report.get('built') is True and report.get('lock_sha256')==sha(lock) and report['output']['sha256']==hashlib.sha256(data).hexdigest(),
+            'AndroDosArm.dll must be built from the pinned lock')
+    (system.parent/'AndroDosArm.dll').write_bytes(data)
+    staged.append({'file':'AndroDosArm.dll','bytes':len(data),'sha256':report['output']['sha256']})
     return staged
 
 PROVIDER_PACKAGE='com.androdos.webview'

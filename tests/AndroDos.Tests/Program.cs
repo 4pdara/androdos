@@ -1084,6 +1084,8 @@ Test("crash summary: the exception and its cause, or the engine's crash line", (
         + "E/AndroidRuntime: Caused by: java.lang.UnsatisfiedLinkError: No implementation found for int a.b.c()\r\n")
         == "java.lang.RuntimeException: Unable to start\nCaused by: java.lang.UnsatisfiedLinkError: No implementation found for int a.b.c()");
     Assert(CrashSummary.Find("x\n12:ANDRODOS_ENGINE_CRASH pc=1 module=a.dll\ny") == "ANDRODOS_ENGINE_CRASH pc=1 module=a.dll");
+    Assert(CrashSummary.Find("ANDRODOS_APP_NATIVE_CRASH signal 11 (SIGSEGV), code 1, fault addr 0x0, arm64, thread \"main\" tid 4\nANDRODOS_APP_NATIVE_CRASH   #00 pc libx.so+0x10")
+        == "ANDRODOS_APP_NATIVE_CRASH signal 11 (SIGSEGV), code 1, fault addr 0x0, arm64, thread \"main\" tid 4");
     Assert(CrashSummary.Find("FATAL EXCEPTION: main\njava.lang.Error: " + new string('x', 900))!.Length == 301);
     return Task.CompletedTask;
 });

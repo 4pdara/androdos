@@ -78,6 +78,12 @@ void log_arm64_backtrace(const adr_arm64::State& s) {
 }
 // Android's crash report (debuggerd's first lines) in the log; then the process ends as the kernel ends it.
 [[noreturn]] void arm64_crash(const adr_arm64::State& s,const FaultSignal& f) {
+    if(!t_name[0]) {  // ART named the thread for Windows, not through prctl
+        using Get=HRESULT (WINAPI*)(HANDLE,PWSTR*);PWSTR wide=nullptr;
+        const auto get=reinterpret_cast<Get>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"kernelbase.dll"),"GetThreadDescription")));
+        if(get && SUCCEEDED(get(GetCurrentThread(),&wide)) && wide){WideCharToMultiByte(CP_UTF8,0,wide,-1,t_name,sizeof t_name-1,nullptr,nullptr);LocalFree(wide);}
+        t_name[sizeof t_name-1]=0;
+    }
     logf("ANDRODOS_APP_NATIVE_CRASH signal %d (%s), code %d, fault addr 0x%llx, arm64, thread \"%s\" tid %lu",f.sig,signal_name(f.sig),f.code,
         static_cast<unsigned long long>(f.addr),t_name,GetCurrentThreadId());
     for(int i=0;i<28;i+=4)logf("ANDRODOS_APP_NATIVE_CRASH   x%-2d %016llx  x%-2d %016llx  x%-2d %016llx  x%-2d %016llx",i,static_cast<unsigned long long>(s.x[i]),

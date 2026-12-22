@@ -18,7 +18,7 @@ public static class LogDigest
         "Unable to set the name of current thread", "Surface's mNativeObject", "SensitiveContentProtectionService shouldn't be null",
     ];
     static readonly string[] Crash =
-        ["FATAL EXCEPTION", "ANDRODOS_ENGINE_CRASH", "ANDRODOS_ART_CRASH", "ANDRODOS_ENGINE_FAULT", "ANDRODOS_BIONIC_CALLER", "Fatal signal"];
+        ["FATAL EXCEPTION", "ANDRODOS_ENGINE_CRASH", "ANDRODOS_ART_CRASH", "ANDRODOS_ENGINE_FAULT", "ANDRODOS_APP_NATIVE_CRASH", "ANDRODOS_BIONIC_CALLER", "Fatal signal"];
     // "12-22 17:58:28.028   344   348 " before the level and tag.
     static readonly Regex Stamp = new(@"^\d\d-\d\d \d\d:\d\d:\d\d\.\d+\s+\d+\s+\d+\s", RegexOptions.CultureInvariant);
     static readonly Regex Number = new(@"0x[0-9a-fA-F]+|\d+", RegexOptions.CultureInvariant);

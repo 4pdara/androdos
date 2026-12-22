@@ -43,13 +43,13 @@ def symbolize_log(text,symbols):
     return rows
 
 def crash_lines(text):
-    """The engine's fault summary: the exception code and the faulting pc."""
-    return [l for l in text.splitlines() if l.startswith(('ANDRODOS_ENGINE_FAULT','ANDRODOS_ART_CRASH','ANDRODOS_RESOURCE_NATIVE_FAULT','AppContainer child exit'))][:8]
+    """The engine's fault summary: the exception code and the faulting pc; for arm64 app code, its own report."""
+    return [l for l in text.splitlines() if l.startswith(('ANDRODOS_ENGINE_FAULT','ANDRODOS_ART_CRASH','ANDRODOS_RESOURCE_NATIVE_FAULT','ANDRODOS_APP_NATIVE_CRASH','AppContainer child exit'))][:8]
 
 def crash_report(text,symbols):
     """None when the log has no native fault; else the summary and the named frames."""
     summary=crash_lines(text)
-    if not any(l.startswith(('ANDRODOS_ENGINE_FAULT','ANDRODOS_ART_CRASH','ANDRODOS_RESOURCE_NATIVE_FAULT')) for l in summary):return None
+    if not any(l.startswith(('ANDRODOS_ENGINE_FAULT','ANDRODOS_ART_CRASH','ANDRODOS_RESOURCE_NATIVE_FAULT','ANDRODOS_APP_NATIVE_CRASH')) for l in summary):return None
     return {'summary':summary,'frames':symbolize_log(text,symbols)[:48]}
 
 def main():
