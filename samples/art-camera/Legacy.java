@@ -7,8 +7,6 @@ import android.graphics.BitmapFactory;
 import android.graphics.SurfaceTexture;
 import android.hardware.Camera;
 import android.view.SurfaceHolder;
-import android.view.SurfaceView;
-import android.view.TextureView;
 
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CountDownLatch;
@@ -236,33 +234,10 @@ final class Legacy {
     void showTexture() {
         activity.check("camera1_texture", new CameraActivity.Check() {
             @Override public String run() throws Exception {
-                final CountDownLatch ready = new CountDownLatch(1);
-                final TextureView[] view = new TextureView[1];
-                activity.runOnUiThread(new Runnable() {
-                    @Override public void run() {
-                        view[0] = new TextureView(activity);
-                        view[0].setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
-                            @Override public void onSurfaceTextureAvailable(SurfaceTexture texture, int width, int height) {
-                                ready.countDown();
-                            }
-
-                            @Override public void onSurfaceTextureSizeChanged(SurfaceTexture texture, int width, int height) {}
-
-                            @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture texture) {
-                                return true;
-                            }
-
-                            @Override public void onSurfaceTextureUpdated(SurfaceTexture texture) {}
-                        });
-                        activity.show(view[0]);
-                    }
-                });
-                if (!ready.await(30, TimeUnit.SECONDS)) {
-                    return "no SurfaceTexture";
-                }
+                SurfaceTexture texture = activity.showTexture();
                 Camera camera = Camera.open(0);
                 try {
-                    camera.setPreviewTexture(view[0].getSurfaceTexture());
+                    camera.setPreviewTexture(texture);
                     camera.startPreview();
                     return activity.seen("texture");
                 } finally {
@@ -276,29 +251,10 @@ final class Legacy {
     void showSurface() {
         activity.check("camera1_surface", new CameraActivity.Check() {
             @Override public String run() throws Exception {
-                final CountDownLatch ready = new CountDownLatch(1);
-                final SurfaceView[] view = new SurfaceView[1];
-                activity.runOnUiThread(new Runnable() {
-                    @Override public void run() {
-                        view[0] = new SurfaceView(activity);
-                        view[0].getHolder().addCallback(new SurfaceHolder.Callback() {
-                            @Override public void surfaceCreated(SurfaceHolder holder) {
-                                ready.countDown();
-                            }
-
-                            @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {}
-
-                            @Override public void surfaceDestroyed(SurfaceHolder holder) {}
-                        });
-                        activity.show(view[0]);
-                    }
-                });
-                if (!ready.await(30, TimeUnit.SECONDS)) {
-                    return "no Surface";
-                }
+                SurfaceHolder holder = activity.showSurface();
                 Camera camera = Camera.open(0);
                 activity.keep(camera);
-                camera.setPreviewDisplay(view[0].getHolder());
+                camera.setPreviewDisplay(holder);
                 camera.startPreview();
                 return activity.seen("surface");
             }

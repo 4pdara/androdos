@@ -6,7 +6,9 @@
 // mapped for reading only. The natives of com.androdos.host.HostCamera give
 // the newest picture to the app's surfaces and arrays; it stays in memory.
 // Also android.hardware.camera2.utils.SurfaceUtils, which asks what a Surface
-// is (android_hardware_camera2_utils_SurfaceUtils.cpp).
+// is (android_hardware_camera2_utils_SurfaceUtils.cpp), and CamcorderProfile and
+// CameraProfile (android_media_MediaProfiles.cpp): CameraX asks which videos the
+// camera can record, and there are none.
 #include "image_reader.h"
 #include "../../windows/java/framework_gpu.h"
 #include "../../../engine/src/camera_frame.h"
@@ -23,6 +25,8 @@ namespace {
 namespace cam=androdos::camera;
 // HostCamera's results of open.
 constexpr jint kOpened=0,kDenied=1,kNone=2,kBusy=3,kBlocked=4,kFailed=5;
+
+constexpr uint64_t kUsageTexture=0x100,kUsageComposer=0x800;  // GRALLOC_USAGE_HW_*
 
 struct Channel {HANDLE requests=nullptr,answers=nullptr;};
 const Channel& channel() {
@@ -159,11 +163,19 @@ jintArray pixels(JNIEnv* env,jclass,jint width,jint height,jint degrees) {
     if(out)env->SetIntArrayRegion(out,0,static_cast<jsize>(colours.size()),reinterpret_cast<const jint*>(colours.data()));
     return out;
 }
-// {width, height, HAL format, 0 window | 1 SurfaceTexture | 2 ImageReader}, or null for an abandoned Surface.
+void format_of(const Window& window,AndroDosImageFormat& format) {
+    // A window's and a SurfaceTexture's buffers go to the GPU.
+    format={window.width,window.height,window.format,0,kUsageTexture|(window.kind==0?kUsageComposer:0)};
+    if(window.kind==2)if(void* reader=window.bridge->image_context(window.queue))AndroDosImageFormatOf(reader,&format);
+    // A queue nobody gave a format has the default one.
+    if(format.hal_format<=0)format.hal_format=HAL_PIXEL_FORMAT_RGBA_8888;
+}
+// {width, height, HAL format, 0 window | 1 SurfaceTexture | 2 ImageReader, dataspace}, or null for an abandoned Surface.
 jintArray facts(JNIEnv* env,jclass,jobject surface) {
     const Window window(env,surface);if(!window.usable)return nullptr;
-    const jint values[4]={window.width,window.height,window.format,window.kind};jintArray out=env->NewIntArray(4);
-    if(out)env->SetIntArrayRegion(out,0,4,values);
+    AndroDosImageFormat format;format_of(window,format);
+    const jint values[5]={window.width,window.height,format.hal_format,window.kind,format.dataspace};jintArray out=env->NewIntArray(5);
+    if(out)env->SetIntArrayRegion(out,0,5,values);
     return out;
 }
 const JNINativeMethod host_methods[]={
@@ -182,18 +194,10 @@ const JNINativeMethod host_methods[]={
 // ---- android.hardware.camera2.utils.SurfaceUtils.
 
 constexpr jint kBadValue=-22;  // utils/Errors.h BAD_VALUE
-constexpr uint64_t kUsageTexture=0x100,kUsageComposer=0x800;  // GRALLOC_USAGE_HW_*
 void throw_new(JNIEnv* env,const char* type,const char* message) {
     if(jclass c=env->FindClass(type)){env->ThrowNew(c,message);env->DeleteLocalRef(c);}
 }
 bool given(JNIEnv* env,jobject surface){if(!surface)throw_new(env,"java/lang/NullPointerException","surface");return surface!=nullptr;}
-void format_of(const Window& window,AndroDosImageFormat& format) {
-    // A window's and a SurfaceTexture's buffers go to the GPU.
-    format={window.width,window.height,window.format,0,kUsageTexture|(window.kind==0?kUsageComposer:0)};
-    if(window.kind==2)if(void* reader=window.bridge->image_context(window.queue))AndroDosImageFormatOf(reader,&format);
-    // A queue nobody gave a format has the default one.
-    if(format.hal_format<=0)format.hal_format=HAL_PIXEL_FORMAT_RGBA_8888;
-}
 jint surface_type(JNIEnv* env,jclass,jobject surface) {
     if(!given(env,surface))return kBadValue;
     const Window window(env,surface);if(!window.usable)return kBadValue;
@@ -228,6 +232,30 @@ const JNINativeMethod surface_methods[]={
     MAKE_JNI_NATIVE_METHOD("nativeDetectSurfaceUsageFlags","(Landroid/view/Surface;)J",surface_usage),
     MAKE_JNI_NATIVE_METHOD("nativeGetSurfaceId","(Landroid/view/Surface;)J",surface_id),
 };
+
+// ---- android.media.CamcorderProfile and CameraProfile.
+
+void profiles_init(JNIEnv*,jclass){}
+jobject camcorder_profile(JNIEnv* env,jclass,jint,jint){throw_new(env,"java/lang/RuntimeException","Error retrieving camcorder profile params");return nullptr;}
+jobject camcorder_profiles(JNIEnv*,jclass,jint,jint,jboolean){return nullptr;}
+jboolean has_camcorder_profile(JNIEnv*,jclass,jint,jint){return JNI_FALSE;}
+constexpr jint kQualities[]={70,80,90};  // MediaProfiles' own when no file names others
+jint quality_count(JNIEnv*,jclass,jint){return 3;}
+jint quality_at(JNIEnv* env,jclass,jint,jint index) {
+    if(index>=0 && index<3)return kQualities[index];
+    throw_new(env,"java/lang/IllegalArgumentException","out of range");return -1;
+}
+const JNINativeMethod camcorder_methods[]={
+    MAKE_JNI_NATIVE_METHOD("native_init","()V",profiles_init),
+    MAKE_JNI_NATIVE_METHOD("native_get_camcorder_profile","(II)Landroid/media/CamcorderProfile;",camcorder_profile),
+    MAKE_JNI_NATIVE_METHOD("native_get_camcorder_profiles","(IIZ)Landroid/media/EncoderProfiles;",camcorder_profiles),
+    MAKE_JNI_NATIVE_METHOD("native_has_camcorder_profile","(II)Z",has_camcorder_profile),
+};
+const JNINativeMethod quality_methods[]={
+    MAKE_JNI_NATIVE_METHOD("native_init","()V",profiles_init),
+    MAKE_JNI_NATIVE_METHOD("native_get_num_image_encoding_quality_levels","(I)I",quality_count),
+    MAKE_JNI_NATIVE_METHOD("native_get_image_encoding_quality_level","(II)I",quality_at),
+};
 template<size_t N> bool bind(JNIEnv* env,const char* name,const JNINativeMethod (&methods)[N]) {
     jclass type=env->FindClass(name);if(!type)return false;
     const bool bound=env->RegisterNatives(type,methods,static_cast<jint>(N))==JNI_OK;
@@ -236,7 +264,8 @@ template<size_t N> bool bind(JNIEnv* env,const char* name,const JNINativeMethod 
 }  // namespace
 
 bool AndroDosRegisterCameraHost(JNIEnv* env) {
-    if(!bind(env,"android/hardware/camera2/utils/SurfaceUtils",surface_methods))return false;
+    if(!bind(env,"android/hardware/camera2/utils/SurfaceUtils",surface_methods) || !bind(env,"android/media/CamcorderProfile",camcorder_methods) ||
+        !bind(env,"android/media/CameraProfile",quality_methods))return false;
     // The host's classes are not there in the Framework's own probes.
     jclass host=env->FindClass("com/androdos/host/HostCamera");if(!host){env->ExceptionClear();return true;}
     env->DeleteLocalRef(host);

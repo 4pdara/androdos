@@ -5,7 +5,11 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.SurfaceTexture;
 import android.os.Bundle;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
+import android.view.TextureView;
 import android.view.View;
 import android.widget.LinearLayout;
 
@@ -13,6 +17,8 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Runs the camera checks one after the other away from the main thread; each
@@ -52,8 +58,63 @@ public class CameraActivity extends Activity {
         kept = camera;
     }
 
-    /** On the main thread: this view alone fills the window. */
-    void show(View view) {
+    /** A TextureView alone in the window: its SurfaceTexture. */
+    SurfaceTexture showTexture() throws InterruptedException {
+        final CountDownLatch ready = new CountDownLatch(1);
+        final SurfaceTexture[] made = new SurfaceTexture[1];
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                TextureView view = new TextureView(CameraActivity.this);
+                view.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
+                    @Override public void onSurfaceTextureAvailable(SurfaceTexture texture, int width, int height) {
+                        made[0] = texture;
+                        ready.countDown();
+                    }
+
+                    @Override public void onSurfaceTextureSizeChanged(SurfaceTexture texture, int width, int height) {}
+
+                    @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture texture) {
+                        return true;
+                    }
+
+                    @Override public void onSurfaceTextureUpdated(SurfaceTexture texture) {}
+                });
+                show(view);
+            }
+        });
+        if (!ready.await(30, TimeUnit.SECONDS)) {
+            throw new IllegalStateException("no SurfaceTexture");
+        }
+        return made[0];
+    }
+
+    /** A SurfaceView alone in the window: its holder, once it has a Surface. */
+    SurfaceHolder showSurface() throws InterruptedException {
+        final CountDownLatch ready = new CountDownLatch(1);
+        final SurfaceHolder[] made = new SurfaceHolder[1];
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                SurfaceView view = new SurfaceView(CameraActivity.this);
+                view.getHolder().addCallback(new SurfaceHolder.Callback() {
+                    @Override public void surfaceCreated(SurfaceHolder holder) {
+                        made[0] = holder;
+                        ready.countDown();
+                    }
+
+                    @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {}
+
+                    @Override public void surfaceDestroyed(SurfaceHolder holder) {}
+                });
+                show(view);
+            }
+        });
+        if (!ready.await(30, TimeUnit.SECONDS)) {
+            throw new IllegalStateException("no Surface");
+        }
+        return made[0];
+    }
+
+    private void show(View view) {
         screen.removeAllViews();
         screen.addView(view, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
     }
@@ -84,12 +145,18 @@ public class CameraActivity extends Activity {
                 new Readers(CameraActivity.this).run();
                 Legacy legacy = new Legacy(CameraActivity.this);
                 legacy.info();
+                Modern modern = new Modern(CameraActivity.this);
+                modern.info();
                 if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
                     legacy.run();
                     legacy.showTexture();
+                    modern.run();
+                    modern.showTexture();
+                    modern.showSurface();
                     legacy.showSurface();
                 } else {
                     legacy.refused();
+                    modern.refused();
                 }
                 record("end", "1");
             }

@@ -71,7 +71,7 @@ final class HostCamera {
     /** The current picture's colours at that size, then turned clockwise. */
     private static native int[] pixels(int width, int height, int degrees);
 
-    /** {width, height, HAL format, 0 window | 1 SurfaceTexture | 2 ImageReader}; null when nobody takes its pictures any more. */
+    /** {width, height, HAL format, 0 window | 1 SurfaceTexture | 2 ImageReader, dataspace}; null when nobody takes its pictures any more. */
     static native int[] facts(Surface surface);
 
     // ---- What both APIs say.

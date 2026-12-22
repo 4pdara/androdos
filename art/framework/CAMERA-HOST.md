@@ -83,6 +83,28 @@ succeeds at once; a focus, flash or white balance mode the camera does not list 
 ignored, a size it does not list fails. Smooth zoom and face detection fail as they
 do on a camera without them.
 
+## Camera2
+
+`HostCameraService` is `media.camera`; `HostCameraUser` is one opened camera: its
+streams, the requests waiting and the repeating one. One picture answers one
+request; its image and its result carry the same time. The app is told things on a
+thread of its own, because `CameraDeviceImpl` calls the service with the lock its
+callbacks take. The webcam opens with the first request, in the largest stream's
+size (a wide picture when the streams' shapes differ), and closes as under Camera1.
+What fails then arrives as `onError` or `onDisconnected`.
+
+The camera calls itself LIMITED: automatic exposure and white balance, fixed focus,
+no flash, zoom, RAW, reprocessing, high speed or shared sessions. Focal length,
+aperture and sensor size are a usual webcam's, since Windows does not tell them.
+`JPEG_ORIENTATION` turns the photo's pixels. A picture for a reader whose images the
+app all holds is reported as a lost buffer; a repeating request whose surface is gone
+is stopped. The metadata natives (`camera_metadata.cpp`) keep a table of tag and
+bytes; the tags come from the platform's own list (`camera_metadata_tags.inc`).
+
+`CamcorderProfile` answers that there is no profile, since no video can be recorded;
+`SCALER_MANDATORY_STREAM_COMBINATIONS`, which the framework derives from it, is
+therefore null. Extensions (`CameraExtensionSession`) and `DngCreator` are not here.
+
 ## The test source
 
 `ANDRODOS_CAMERA_TEST=1` in the engine's environment gives a known picture
@@ -105,4 +127,4 @@ be built on.
 | 1. The engine's broker | written; protocol, ring and pictures checked off Windows |
 | 2. ImageReader | written; compiled and linked into the resource module; its checks run in the camera gate |
 | 3. Camera1 | written; compiled, linked and its method tables compared with the classes; its checks run in the camera gate |
-| 4. Camera2 | not yet |
+| 4. Camera2 | written; compiled, linked and its method tables compared with the classes; sessions, requests and results of the original framework classes run on a desktop JVM against stand-ins for the webcam and the surfaces; its checks run in the camera gate |

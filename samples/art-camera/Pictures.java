@@ -2,6 +2,7 @@
 package com.androdos.camerafixture;
 
 import android.graphics.Bitmap;
+import android.media.Image;
 
 /**
  * The test camera's picture (engine/src/camera_frame.h test_picture): red and
@@ -51,6 +52,22 @@ final class Pictures {
             text.append(letter(nv21[y * width + x], nv21[chroma + 1], nv21[chroma]));
         }
         return text.toString();
+    }
+
+    /** The planes of a YUV_420_888 image, whatever their strides. */
+    static String read(Image image) {
+        Image.Plane[] planes = image.getPlanes();
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < 4; i++) {
+            int x = image.getWidth() * (1 + 2 * (i % 2)) / 4;
+            int y = image.getHeight() * (1 + 2 * (i / 2)) / 4;
+            text.append(letter(at(planes[0], x, y), at(planes[1], x / 2, y / 2), at(planes[2], x / 2, y / 2)));
+        }
+        return text.toString();
+    }
+
+    private static byte at(Image.Plane plane, int x, int y) {
+        return plane.getBuffer().get(y * plane.getRowStride() + x * plane.getPixelStride());
     }
 
     /** Where the black square is on the middle line, or -1. */

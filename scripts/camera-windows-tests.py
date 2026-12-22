@@ -33,10 +33,11 @@ require, sha, wait = tests.require, tests.sha, pick.wait
 APP_ID = 'com.androdos.camerafixture'
 READERS = {'reader_canvas': 'ok', 'reader_limit': 'ok', 'reader_latest': 'ok', 'reader_formats': 'ok'}
 LEGACY = {'camera1_' + name: 'ok' for name in ('callback', 'buffers', 'parameters', 'photo', 'photo_turned', 'focus', 'busy', 'released', 'texture', 'surface')}
-SHOWN = ['texture', 'surface']
+MODERN = {'camera2_' + name: 'ok' for name in ('analysis', 'photo', 'photo_turned', 'busy', 'texture', 'surface')}
+SHOWN = ['texture', 'texture2', 'surface2', 'surface']
 RUNS = {
-    'undecided': {'decision': None, 'shown': [], 'expected': {**READERS, 'camera1_info': 'ok', 'camera1_refused': 'ok'}},
-    'allowed': {'decision': 'camera=allowed\n', 'shown': SHOWN, 'expected': {**READERS, 'camera1_info': 'ok', **LEGACY}},
+    'undecided': {'decision': None, 'shown': [], 'expected': {**READERS, 'camera1_info': 'ok', 'camera1_refused': 'ok', 'camera2_info': 'ok', 'camera2_refused': 'ok'}},
+    'allowed': {'decision': 'camera=allowed\n', 'shown': SHOWN, 'expected': {**READERS, 'camera1_info': 'ok', **LEGACY, 'camera2_info': 'ok', **MODERN}},
 }
 GREEN, RED, WHITE, BLUE = (0, 255, 0), (255, 0, 0), (255, 255, 255), (0, 0, 255)
 
