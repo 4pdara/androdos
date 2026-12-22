@@ -23,8 +23,17 @@ owner publishes.
 
 New in the gate: the app patterns gate (scripts/apps-windows-tests.py) and, on
 request, `app_reported` (docs/APP-COMPATIBILITY.md, "Reported apps").
-Windows evidence: desktop run 50954315815 (6f2f8c8) green on both hosts;
-engine gate 50956383793 (ed08754) running when this was written.
+Windows evidence: desktop run 50968893992 (2cbae59) green on both hosts, still
+with beta 5's engine. Diagnose run 50975031156 (968a586 on the build of
+50968890400), both hosts: framework probe, MediaPlayer, split APK, file pick,
+microG, system apps, window identity and window modes passed; the app patterns
+gate ran to its end for the first time and found that no descriptor could be
+duplicated (Os.dup, ParcelFileDescriptor.dup; fixed since, not yet run).
+A diagnose run is no release evidence: input `diagnose_build` (a run id) runs
+only the Windows jobs of the branch on that run's build artifacts, and
+`diagnose_fixture` builds the test APKs again from the branch.
+The MediaPlayer step is `continue-on-error`: it is green even when its gate
+failed, so read its log or report.json, not the step's result.
 
 Not in beta 6: v1-only (JAR) signatures, location, microphone, camera, ARM
 translation, a full CJK font, PdfRenderer, NativeActivity, ImageReader,

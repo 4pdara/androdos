@@ -377,6 +377,10 @@ those runs this section read "implemented, not yet qualified on Windows".
   `run-app --internet` gives its AppContainer the `internetClient`
   capability. PlainSocketImpl closes a socket by `dup2`-ing a shut-down
   `socketpair` end over it: both are in-process. Qualified in run 47689106264.
+- **Duplicated descriptors.** `fcntl(F_DUPFD, F_DUPFD_CLOEXEC)`, and so
+  `Os.dup` and `ParcelFileDescriptor.dup`, give a file, a socket or the end of
+  a pipe another number. A file's numbers share one position; a socket closes
+  with the last of its numbers.
 - **Other services real apps needed:** `FileObserver` (ReadDirectoryChangesW),
   `trust` and `notification` (no Android lock screen; notifications not shown
   yet), the PathParser and AnimatedVectorDrawable JNI, BinderInternal

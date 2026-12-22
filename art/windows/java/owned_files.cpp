@@ -896,6 +896,33 @@ extern "C" __attribute__((visibility("default"))) jint AndroDosGuestAdoptFile(HA
     const jint id=static_cast<jint>(next_descriptor++);table.emplace(id,entry);return id;
 }
 extern "C" __attribute__((visibility("default"))) jint AndroDosGuestAdoptReadOnlyFile(HANDLE handle){return AndroDosGuestAdoptFile(handle,0,0);}
+// fcntl on a file's number, for libcore.io.Linux (owned_sockets.cpp asks here
+// first): false for a number that is not a file of this table. F_DUPFD gives a
+// new number of the same open file, as a POSIX dup does (one position, the
+// descriptor's own access, no fdsan owner): ParcelFileDescriptor.dup and
+// Os.dup. No number is inherited and files never block, so the descriptor
+// flags and O_NONBLOCK are accepted. *error is a Linux errno, or 0.
+bool AndroDosFileFcntl(jint id,jint command,jint* result,int* error) {
+    std::shared_ptr<Entry> entry;
+    {std::lock_guard<std::mutex> guard(table_lock);auto found=table.find(id);if(found!=table.end())entry=found->second;}
+    if(!entry)return false;
+    *result=-1;*error=0;
+    if(entry->closing.load(std::memory_order_acquire)){*error=kEBADF;return true;}
+    switch(command) {
+    case kF_GETFD:*result=kFD_CLOEXEC;return true;
+    case kF_GETFL:*result=(entry->writable?kO_RDWR:kO_RDONLY)|(entry->append?kO_APPEND:0);return true;
+    case kF_SETFD:case kF_SETFL:*result=0;return true;
+    case kF_DUPFD:case kF_DUPFD_CLOEXEC:break;
+    default:*error=kEINVAL;return true;
+    }
+    auto copy=std::make_shared<Entry>();copy->writable=entry->writable;copy->append=entry->append;copy->memory=entry->memory;
+    if(!DuplicateHandle(GetCurrentProcess(),entry->handle,GetCurrentProcess(),&copy->handle,0,FALSE,DUPLICATE_SAME_ACCESS)) {
+        copy->handle=INVALID_HANDLE_VALUE;*error=adr_java::error(GetLastError());return true;
+    }
+    std::lock_guard<std::mutex> guard(table_lock);
+    if(table.size()>=maximum_files || next_descriptor>static_cast<uint64_t>(std::numeric_limits<jint>::max())){*error=kEMFILE;return true;}
+    *result=static_cast<jint>(next_descriptor++);table.emplace(*result,std::move(copy));return true;
+}
 // Writes and syncs on owned descriptors for the standard-stream and
 // FileDescriptor natives registered elsewhere.
 jint AndroDosOwnedWriteBytes(JNIEnv* env,jobject fd,jobject data,jint offset,jint count){return write_file(env,fd,data,offset,count,false,0);}

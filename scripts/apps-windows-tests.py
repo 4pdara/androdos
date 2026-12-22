@@ -40,7 +40,7 @@ require, sha, wait = tests.require, tests.sha, pick.wait
 
 APP_ID = 'com.androdos.appsfixture'
 CHECKS = ['dialog_popup', 'popup_shown', 'color_hsv', 'camera', 'path_iterator', 'region_decoder', 'mapped_file', 'expat', 'big_integer',
-          'network_interfaces', 'pipe', 'audio_record', 'proc', 'package_lists', 'change_icon', 'features', 'media_store', 'bitmap_bytes', 'shared_memory', 'memory_info', 'pdf_document', 'animated_image', 'tone_generator', 'texture_image', 'emoji', 'scripts',
+          'network_interfaces', 'pipe', 'file_dup', 'audio_record', 'proc', 'package_lists', 'change_icon', 'features', 'media_store', 'bitmap_bytes', 'shared_memory', 'memory_info', 'pdf_document', 'animated_image', 'tone_generator', 'texture_image', 'emoji', 'scripts',
           'fonts', 'second_back', 'toast', 'settings', 'chooser', 'shared_text', 'save_asked', 'save', 'link']
 SAVED_NAME = 'קובץ שמור.txt'
 SAVED_TEXT = 'נשמר דרך Windows\n'.encode('utf-8')
@@ -160,7 +160,8 @@ def main():
         if dialog:
             result['save_dialog_title'] = dialogs.title(dialog)
             time.sleep(1.5)
-            dialogs.open_file(dialog, target)
+            result['save_dialog_boxes'], result['save_typed'] = dialogs.save_as(dialog, target, 'apps.txt')
+            need(result['save_typed'] == str(target), 'the name typed: %r' % result['save_typed'])
             need(dialogs.gone(dialog, 30), 'the Save dialog stayed open')
         question = None
         if wait(lambda: said('link') or not alive(), 60) and alive():
@@ -180,6 +181,7 @@ def main():
         report = result['report'] = pick.read_report(files / 'apps.txt')
         for check in CHECKS:
             need(report.get(check) == 'ok', '%s: %r' % (check, report.get(check)))
+        result['saved_files'] = [f.read_text(encoding='utf-8') for f in root.rglob('saved-files.txt')]  # the engine's own list
         need(target.is_file() and target.read_bytes() == SAVED_TEXT, 'the saved file: %r' % (target.read_bytes()[:80] if target.is_file() else None))
         mark = Path(str(target) + ':Zone.Identifier')
         try:

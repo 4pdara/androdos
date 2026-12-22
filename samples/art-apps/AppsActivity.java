@@ -297,7 +297,16 @@ public class AppsActivity extends Activity {
                 camera.rotateY(60);
                 camera.getMatrix(matrix);
                 camera.restore();
-                return Math.abs(matrix.mapRadius(100) - 70.7f) < 3 ? null : matrix.toString();
+                // Seen from 576 pixels (8 inches of 72): x by cos 60, and further away as x grows.
+                float[] got = new float[9];
+                matrix.getValues(got);
+                float[] want = {0.5f, 0, 0, 0, 1, 0, (float) (Math.sin(Math.toRadians(60)) / 576), 0, 1};
+                for (int i = 0; i < 9; i++) {
+                    if (Math.abs(got[i] - want[i]) > 1e-5f) {
+                        return matrix.toString();
+                    }
+                }
+                return null;
             }
         });
         check("path_iterator", new Check() {
@@ -379,6 +388,22 @@ public class AppsActivity extends Activity {
                 return n == 3 && end == 0 ? null : n + " " + end;
             }
         });
+        check("file_dup", new Check() {
+            @Override public String run() throws Exception {
+                java.io.File file = new java.io.File(getFilesDir(), "dup.txt");
+                try (OutputStream out = new java.io.FileOutputStream(file)) {
+                    out.write(new byte[] {1, 2, 3, 4});
+                }
+                android.os.ParcelFileDescriptor first = android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.MODE_READ_ONLY);
+                android.os.ParcelFileDescriptor second = first.dup();
+                byte[] one = new byte[1], rest = new byte[8];
+                int a = Os.read(first.getFileDescriptor(), one, 0, 1);
+                first.close();
+                int b = Os.read(second.getFileDescriptor(), rest, 0, 8);
+                second.close();
+                return a == 1 && one[0] == 1 && b == 3 && rest[0] == 2 && file.delete() ? null : a + " " + b + " " + rest[0];
+            }
+        });
         check("audio_record", new Check() {
             @Override public String run() {
                 // No microphone here: an answer of either kind, never a crash.
@@ -389,8 +414,16 @@ public class AppsActivity extends Activity {
         check("proc", new Check() {
             @Override public String run() throws Exception {
                 String maps = read("/proc/self/maps"), memory = read("/proc/meminfo"), status = read("/proc/self/status");
-                return maps.contains(" r-xp ") && maps.contains("libc.so") && memory.contains("MemTotal:") && status.contains("Threads:")
-                        ? null : maps.length() + " " + memory.length() + " " + status.length();
+                // An app without native code has libm.so alone of the platform's libraries here.
+                StringBuilder missing = new StringBuilder();
+                missing.append(maps.contains(" r-xp ") ? "" : "code ").append(maps.contains(" /system/lib64/libm.so\n") ? "" : "library ")
+                        .append(memory.contains("MemTotal:") ? "" : "memory ").append(status.contains("Threads:") ? "" : "threads ");
+                for (String line : missing.length() == 0 ? new String[0] : maps.split("\n")) {
+                    if (line.contains(".so")) {
+                        missing.append(line.trim()).append(' ');
+                    }
+                }
+                return missing.length() == 0 ? null : missing.toString();
             }
         });
         check("package_lists", new Check() {

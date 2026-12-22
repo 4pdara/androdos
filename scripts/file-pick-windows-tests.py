@@ -109,6 +109,29 @@ class Dialogs:
         self.user.SendMessageW(box, WM_SETTEXT, 0, ctypes.cast(text, ctypes.c_void_p))
         self.press(dialog, IDOK)
 
+    def save_as(self, dialog, path, suggested):
+        """Types the path over the suggested name, as a user does (the Save dialog keeps its own name for a text set at
+        once), and presses Save. Returns the texts of the dialog's edit boxes, and what was in the one used at the end."""
+        boxes = []
+        def text_of(h):
+            b = ctypes.create_unicode_buffer(1024)
+            self.user.SendMessageW(h, 0x000D, 1024, ctypes.cast(b, ctypes.c_void_p))  # WM_GETTEXT
+            return b.value
+        def each(h, _):
+            if self.class_name(h) == 'Edit' and self.user.IsWindowVisible(h):
+                boxes.append((h, text_of(h)))
+            return True
+        self.user.EnumChildWindows(dialog, self.proc_type(each), 0)
+        found = [h for h, text in boxes if Path(text).stem == Path(suggested).stem]
+        require(found, 'No box with the suggested name in the Save dialog: %r' % [text for _, text in boxes])
+        self.user.SendMessageW(found[0], 0x00B1, 0, ctypes.c_void_p(-1))  # EM_SETSEL, all of it
+        for unit in str(path):
+            self.user.SendMessageW(found[0], 0x0102, ord(unit), None)  # WM_CHAR
+        time.sleep(0.5)
+        typed = text_of(found[0])
+        self.press(dialog, IDOK)
+        return [text for _, text in boxes], typed
+
     def press(self, dialog, command):
         button = self.user.GetDlgItem(dialog, command)
         self.user.PostMessageW(dialog, WM_COMMAND, command, button or 0)

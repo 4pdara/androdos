@@ -35,6 +35,7 @@
 #include <unordered_map>
 #include <vector>
 
+bool AndroDosFileFcntl(jint,jint,jint*,int*);  // owned_files.cpp
 namespace {
 #define ADR_OS_CONSTANT(name,value) constexpr jint k##name=value;
 #include "os-constants.inc"
@@ -466,14 +467,24 @@ void Linux_setsockoptTimeval(JNIEnv* env,jobject,jobject fd,jint level,jint opti
     if(setsockopt(handle,wl,wo,reinterpret_cast<const char*>(&millis),sizeof(millis))!=0)wsa_exception(env,"setsockopt");
 }
 // fcntl: the blocking mode (O_NONBLOCK) of a socket; descriptor flags are
-// accepted (sockets are never inherited).
+// accepted (sockets are never inherited). F_DUPFD gives the socket, or the end
+// of a pipe, another number: it closes with the last of them. A file's number
+// is answered by owned_files.cpp.
+bool file_fcntl(JNIEnv* env,jobject fd,jint cmd,jint* result) {
+    const jint id=descriptor_of(env,fd);if(env->ExceptionCheck()){*result=-1;return true;}
+    int error=0;if(!AndroDosFileFcntl(id,cmd,result,&error))return false;
+    if(error)adr_java::errno_exception(env,"fcntl",error);
+    return true;
+}
 jint Linux_fcntlVoid(JNIEnv* env,jobject,jobject fd,jint cmd) {
+    jint file=0;if(file_fcntl(env,fd,cmd,&file))return file;
     SOCKET handle;auto s=lookup(env,fd,"fcntl",handle);if(!s)return -1;
     if(cmd==kF_GETFL)return kO_RDWR|(s->nonblocking?kO_NONBLOCK:0);
     if(cmd==kF_GETFD)return 0;
     adr_java::errno_exception(env,"fcntl",kEINVAL);return -1;
 }
 jint Linux_fcntlInt(JNIEnv* env,jobject,jobject fd,jint cmd,jint arg) {
+    jint file=0;if(file_fcntl(env,fd,cmd,&file))return file;
     SOCKET handle;auto s=lookup(env,fd,"fcntl",handle);if(!s)return -1;
     if(cmd==kF_SETFL) {
         u_long on=(arg&kO_NONBLOCK)?1:0;
@@ -482,6 +493,14 @@ jint Linux_fcntlInt(JNIEnv* env,jobject,jobject fd,jint cmd,jint arg) {
         s->nonblocking=on!=0;return 0;
     }
     if(cmd==kF_SETFD)return 0;
+    if(cmd==kF_DUPFD || cmd==kF_DUPFD_CLOEXEC) {
+        const jint old_id=descriptor_of(env,fd);jint id=0;bool open=false;
+        {std::lock_guard<std::mutex> guard(table_lock);
+         const auto it=table.find(old_id);open=it!=table.end() && it->second==s;  // not closed meanwhile
+         if(open && table.size()<kMaxSockets){id=next_id++;table.emplace(id,s);}}
+        if(!id){adr_java::errno_exception(env,"fcntl",open?kEMFILE:kEBADF);return -1;}
+        return id;
+    }
     adr_java::errno_exception(env,"fcntl",kEINVAL);return -1;
 }
 jint Linux_ioctlInt(JNIEnv* env,jobject,jobject fd,jint cmd) {
