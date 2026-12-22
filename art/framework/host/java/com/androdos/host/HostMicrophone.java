@@ -43,8 +43,7 @@ final class HostMicrophone {
      */
     private static boolean allowed() {
         final int uid = Process.myUid();
-        if (Looper.myLooper() != Looper.getMainLooper()
-                || !HostPermissions.holds(Manifest.permission.RECORD_AUDIO, uid)
+        if (Looper.myLooper() != Looper.getMainLooper() || !HostPermissions.beforeRuntimePermissions()
                 || !HostDeviceAccess.UNASKED.equals(HostDeviceAccess.check(HostDeviceAccess.MICROPHONE))) {
             return HostDeviceAccess.use(Manifest.permission.RECORD_AUDIO, uid);
         }

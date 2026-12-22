@@ -161,7 +161,9 @@ final class HostTask {
                 // check; there is no such setting here, and the user is told.
                 HostLog.record("task.settings " + action);
                 answered(resultTo, resultWho, requestCode, HostDesktop.RESULT, null);
-                HostToast.show(HostDesktop.text("settings"));
+                // An app sends the user to its own page to allow what was denied.
+                HostToast.show(HostDesktop.text(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS.equals(action)
+                        ? "app-settings" : "settings"));
                 return ActivityManager.START_SUCCESS;
             }
             HostLog.record("task.startActivity unresolved " + intent);
@@ -181,6 +183,13 @@ final class HostTask {
             answered(resultTo, resultWho, requestCode, HostDesktop.RESULT, null);
             HostDesktop.answer(new Intent(intent));
             return ActivityManager.START_SUCCESS;
+        }
+        if (HostPermissionRequest.is(info)) {
+            final List<String> devices = HostPermissionRequest.toAsk(intent);
+            if (!devices.isEmpty()) {
+                ask(devices, new Intent(intent), resultTo, resultWho, requestCode);
+                return ActivityManager.START_SUCCESS;
+            }
         }
         Intent launch = new Intent(intent);
         launch.setComponent(new ComponentName(resolved.activityInfo.packageName, resolved.activityInfo.name));
@@ -223,6 +232,23 @@ final class HostTask {
         }
         post();
         return ActivityManager.START_SUCCESS;
+    }
+
+    /** A permission request the user decides (HostDeviceAccess): one question per device, then the result. */
+    private static void ask(final List<String> devices, final Intent intent, final IBinder resultTo, final String resultWho,
+            final int requestCode) {
+        Thread thread = new Thread(new Runnable() {
+            @Override public void run() {
+                for (String device : devices) {
+                    HostDeviceAccess.ask(device);
+                }
+                Object[] answer = HostPermissionRequest.answer(intent);
+                HostLog.record("task.answered " + intent.getAction() + " request=" + requestCode);
+                answered(resultTo, resultWho, requestCode, (Integer) answer[0], (Intent) answer[1]);
+            }
+        }, "AndroDos permission");
+        thread.setDaemon(true);
+        thread.start();
     }
 
     /** The result of a request the host answered itself, for the activity that made it. */

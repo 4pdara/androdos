@@ -45,6 +45,7 @@ private:
     std::string link(const std::string& url);
     std::string save(const std::string& name);
     std::string open(const std::string& arguments);
+    std::string device(const std::string& arguments);
     void recall();
     void remember();
     std::filesystem::path home_;

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An app of 2015 (scripts/old-app-windows-tests.py): target API 22, from before
+     runtime permissions, signed with JAR (v1) signing only. It has no theme, no
+     android:exported and an icon-less launcher entry, as such apps do. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.androdos.oldfixture">
+  <uses-permission android:name="android.permission.READ_CONTACTS" />
+  <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+  <uses-permission android:name="android.permission.VIBRATE" />
+  <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+  <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+  <uses-permission android:name="android.permission.RECORD_AUDIO" />
+  <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+  <uses-permission android:name="android.permission.INSTALL_PACKAGES" />
+  <application android:label="AndroDos old app" android:hasCode="true">
+    <activity android:name="com.androdos.oldfixture.OldActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

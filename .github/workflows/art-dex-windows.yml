@@ -131,6 +131,8 @@ jobs:
         run: |
           python3 scripts/picker-fixture.py --output artifacts/windows-resource-apk/picker
           python3 scripts/apps-fixture.py --output artifacts/windows-resource-apk/apps
+      - name: Build the old app fixture and sign it with a JAR (v1) signature alone (target API 22, and API 30 to be refused)
+        run: python3 scripts/old-app-fixture.py --output artifacts/windows-resource-apk/old
       - name: Build and officially sign the microG fixture, and fetch the pinned microG packages (tests only)
         run: python3 scripts/microg-fixture.py --output artifacts/windows-resource-apk/microg
       - name: Build and officially sign the split APK fixture (base.apk with density, language, x86_64 ABI and feature splits; refused sets)
@@ -159,6 +161,10 @@ jobs:
             artifacts/windows-resource-apk/apps/report.json
             artifacts/windows-resource-apk/apps/*.log
             artifacts/windows-resource-apk/apps/*.apk
+            artifacts/windows-resource-apk/old/report.json
+            artifacts/windows-resource-apk/old/*.log
+            artifacts/windows-resource-apk/old/*.apk
+            artifacts/windows-resource-apk/old/set
             artifacts/windows-resource-apk/microg/report.json
             artifacts/windows-resource-apk/microg/*.log
             artifacts/windows-resource-apk/microg/*.apk
@@ -989,6 +995,23 @@ jobs:
       - name: Run what real apps do, driven from outside (app patterns gate)
         if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.canvas_probe
         run: python scripts/apps-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --angle artifacts/windows-angle --output artifacts/windows-apps-results
+      # Old app gate (art/framework/SPLIT-APK.md "JAR signatures"): an app for
+      # API 22 with a JAR (v1) signature alone, accepted by the manager's own
+      # verifier (AndroDos.Cli) and run by run-app, as one APK and as a set;
+      # the same app for API 30, and changed copies, refused. Runs even if an
+      # earlier gate failed.
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe
+        with:
+          dotnet-version: '10.0.x'
+      - name: Verify and run an app for API 22 with a JAR (v1) signature alone (old app gate)
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe
+        shell: pwsh
+        run: |
+          dotnet publish src/AndroDos.Cli -c Release -r win-x64 --self-contained true -o artifacts/windows-cli
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/old-app-windows-tests.py --cli artifacts/windows-cli/AndroDos.Cli.exe --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-old-app-results
+          exit $LASTEXITCODE
       # microG gate (art/framework/MICROG-HOST.md): off, the product's default,
       # an app finds no Google services; on, Google's own client library in
       # the app accepts microG and a microG service answers, and every
@@ -1057,6 +1080,7 @@ jobs:
             artifacts/windows-split-apk-results
             artifacts/windows-file-pick-results
             artifacts/windows-apps-results
+            artifacts/windows-old-app-results
             artifacts/windows-microg-results
             artifacts/windows-system-apps-results
             artifacts/windows-fidelity-results

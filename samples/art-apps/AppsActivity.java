@@ -106,6 +106,10 @@ public class AppsActivity extends Activity {
             Textures.show(this);
             return;
         }
+        if (new File(getFilesDir(), "devices").exists()) {  // the third run
+            Devices.start(this);
+            return;
+        }
         TextView view = new TextView(this);
         view.setText("App patterns");
         view.setTextColor(Color.WHITE);
@@ -138,6 +142,11 @@ public class AppsActivity extends Activity {
                 });
             }
         }, 1500);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] names, int[] results) {
+        Devices.result(this, request, results);
     }
 
     @Override

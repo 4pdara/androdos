@@ -345,7 +345,7 @@ def main():
             for name in ['audio_track.cpp','audio_record.cpp','audio_runtime.cpp']:entry_flags['windows/'+name]=media_flags
             entry_flags['windows/audio_flinger.cpp']=media_flags+['-UNOGDI','-UNOUSER']  # COM and WASAPI headers
         entries=[('jni/'+name,private/name) for name in ['android_content_res_ApkAssets.cpp','android_util_AssetManager.cpp','android_util_StringBlock.cpp','android_util_XmlBlock.cpp']]
-        entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['resource_runtime.cpp','resource_timers.cpp','resource_check.cpp','native_resource_check.cpp','manifest_check.cpp','resources_check.cpp','resource_diagnostics.cpp']]
+        entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['resource_runtime.cpp','resource_timers.cpp','resource_check.cpp','native_resource_check.cpp','manifest_check.cpp','resources_check.cpp','resource_diagnostics.cpp','strict_jar.cpp']]
         entries.append(('trace-host.cpp',build/'dex/source/system/core/libcutils/trace-host.cpp'))
         # libandroid.so's NDK asset API for apps' ELF libraries: the original
         # native/android/asset_manager.cpp beside the AssetManager JNI it reads,

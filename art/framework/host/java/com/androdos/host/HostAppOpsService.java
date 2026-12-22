@@ -16,7 +16,10 @@ import com.android.internal.app.IAppOpsService;
  * whose modes nobody changed, so ops whose default is {@code MODE_DEFAULT}
  * fall back to the permission ({@link HostPermissions}). All-files access
  * ({@code OP_MANAGE_EXTERNAL_STORAGE}) follows that policy too: allowed when
- * the app requests it, because its storage is its own. Ops of other UIDs or
+ * the app requests it, because its storage is its own. The ops of the
+ * microphone, location and camera follow the user's decision
+ * ({@link HostDeviceAccess}): ignored without it, as on a device, where an app
+ * for API 22 or older holds the permission all the same. Ops of other UIDs or
  * packages are errored. Nothing is recorded or watched.
  */
 final class HostAppOpsService extends IAppOpsService.Default {
@@ -41,6 +44,14 @@ final class HostAppOpsService extends IAppOpsService.Default {
         if (code == AppOpsManager.OP_MANAGE_EXTERNAL_STORAGE) {
             return HostPermissions.holds(android.Manifest.permission.MANAGE_EXTERNAL_STORAGE, uid)
                     ? AppOpsManager.MODE_ALLOWED : AppOpsManager.MODE_ERRORED;
+        }
+        String permission = AppOpsManager.opToPermission(code);
+        if (HostDeviceAccess.device(permission) != null) {
+            String device = HostPermissions.device(permission, uid);
+            String decision = device == null ? HostDeviceAccess.DENIED : HostDeviceAccess.check(device);
+            return HostDeviceAccess.ALLOWED.equals(decision)
+                    || HostDeviceAccess.UNASKED.equals(decision) && HostPermissions.beforeRuntimePermissions()
+                    ? AppOpsManager.MODE_ALLOWED : AppOpsManager.MODE_IGNORED;
         }
         return AppOpsManager.opToDefaultMode(code);
     }
