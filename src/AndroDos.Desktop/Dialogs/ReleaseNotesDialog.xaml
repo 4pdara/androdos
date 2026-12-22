@@ -1,0 +1,67 @@
+<Window x:Class="AndroDos.Desktop.Dialogs.ReleaseNotesDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="AndroDos — רשימת השינויים"
+        Width="600"
+        Height="560"
+        MinWidth="440"
+        MinHeight="360"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="CanResizeWithGrip"
+        FlowDirection="RightToLeft"
+        xml:lang="he-IL"
+        Background="{DynamicResource BgElevatedBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        FontFamily="{StaticResource UiFontFamily}"
+        KeyDown="Window_KeyDown">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <Border Grid.Row="0"
+            BorderBrush="{DynamicResource BorderSubtleBrush}"
+            BorderThickness="0,0,0,1"
+            Padding="24,18">
+      <StackPanel>
+        <TextBlock x:Name="ReleaseNotesTitle" Style="{StaticResource TitleSectionTextStyle}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />
+        <TextBlock x:Name="ReleaseNotesCaption" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+      </StackPanel>
+    </Border>
+
+    <!-- The versions are added in code: text inside a template is not read by screen readers. -->
+    <ScrollViewer x:Name="ReleaseNotesScroller"
+                  Grid.Row="1"
+                  Focusable="True"
+                  IsTabStop="True"
+                  FocusVisualStyle="{StaticResource SmallFocusVisualStyle}"
+                  VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled"
+                  AutomationProperties.Name="רשימת השינויים">
+      <StackPanel x:Name="VersionsPanel" Margin="24,4,24,20" />
+    </ScrollViewer>
+
+    <Border Grid.Row="2"
+            Background="{DynamicResource BgNavBrush}"
+            BorderBrush="{DynamicResource BorderSubtleBrush}"
+            BorderThickness="0,1,0,0"
+            Padding="24,14">
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+        <Button x:Name="ReleaseNotesCloseButton"
+                Content="סגור"
+                Style="{StaticResource PrimarySmallButtonStyle}"
+                IsDefault="True"
+                Click="Close_Click"
+                AutomationProperties.Name="סגור את רשימת השינויים" />
+        <Button x:Name="AllVersionsButton"
+                Content="כל הגרסאות"
+                Style="{StaticResource SecondarySmallButtonStyle}"
+                Margin="10,0,0,0"
+                Click="AllVersions_Click"
+                AutomationProperties.Name="הצג את השינויים בכל הגרסאות" />
+      </StackPanel>
+    </Border>
+  </Grid>
+</Window>

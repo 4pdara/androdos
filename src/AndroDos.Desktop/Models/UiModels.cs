@@ -68,6 +68,8 @@ public sealed class DesktopPreferences
     /// <summary>Check for a new version at start, at most once a day. Off: only on the user's click.</summary>
     public bool AutoUpdatesEnabled { get; set; } = true;
     public DateTimeOffset? LastUpdateCheckUtc { get; set; }
+    /// <summary>The version whose list of changes was shown last (or that was installed first).</summary>
+    public string? LastSeenVersion { get; set; }
     public string Language { get; set; } = "he";
     public bool FirstRunCompleted { get; set; }
     public bool DefaultStoragePermission { get; set; } = true;

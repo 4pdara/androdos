@@ -139,6 +139,12 @@ the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does n
   Next: the owner's test of the Setup on their PC (real microphone, camera, location,
   notifications), then their approval to publish: release-alpha.yml from main, the
   Setup to the relay and the update signed on the owner's PC, as for beta 6.
+- List of changes, asked for by the owner after installing that build: it opens once
+  after every update (all versions since the one before) and from Settings, "שפה
+  ועדכונים". The texts are docs/update-notes/*.he.txt, inside AndroDos.Core
+  (ReleaseHistory.cs); WithCulture="false" there is needed, or ".he" makes .NET put
+  them into a satellite assembly. Manager only: the engine and its pins stay. If it
+  goes into beta 7, windows.yml runs again on main and release-alpha.yml gets new pins.
 - Version numbers, RELEASE-NOTES-0.2.md, update notes and the READMEs on the branch
   say beta 7 since 22 December. They describe the new parts as working: the second
   full gate (51050820886, 9ff6fdc) must confirm each before main gets them, and the

@@ -30,6 +30,7 @@ public partial class SettingsView : UserControl
     public event Action<bool>? MicroGChanged;
     public event Action? UpdateCheckRequested;
     public event Action? UpdateInstallRequested;
+    public event Action? ReleaseNotesRequested;
     public event Action<bool>? CompatibilityListChanged;
     public event Action<string>? LanguageChanged;
     public event Action<bool, bool>? DefaultPermissionsChanged;
@@ -220,6 +221,10 @@ public partial class SettingsView : UserControl
     {
         UpdateCheckRequested?.Invoke();
     }
+
+    private void ReleaseNotes_Click(object sender, RoutedEventArgs e) => ReleaseNotesRequested?.Invoke();
+    public bool ReleaseNotesButtonShown => ReleaseNotesButton.IsVisible;
+    public void BringReleaseNotesIntoView() => ReleaseNotesButton.BringIntoView(new Rect(0, -260, 10, 330));
 
     private void MicroGSwitch_Changed(object sender, RoutedEventArgs e)
     {

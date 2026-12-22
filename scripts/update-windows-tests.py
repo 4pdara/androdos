@@ -15,6 +15,9 @@ key made here; it offers version 0.2.0-beta.999, whose file is the same Setup.
    itself), installed after the user's two clicks: the manager closes, Setup
    replaces the installed files (one was removed before, and must be back
    with the same content) and AndroDos opens again by itself.
+The list of changes opens by itself after an update (the first start, whose
+profile knows no version, and the third, whose profile saw beta 5), names what
+it should, and does not open again (the second start).
 Every request may carry only the manager's version, and no request may be
 made while the automatic check is off.
 """
@@ -133,10 +136,10 @@ def main():
                             '-Action', 'text', '-Id', control, '-Seconds', str(seconds)], capture_output=True, text=True, encoding='utf-8')
         return r.stdout.strip() if r.returncode == 0 else None
 
-    def open_manager(automatic):
+    def open_manager(automatic, seen=None):
         shutil.rmtree(root, ignore_errors=True)
         root.mkdir()
-        (root / 'desktop-ui.json').write_text(json.dumps({'FirstRunCompleted': True, 'AutoUpdatesEnabled': automatic, 'CompatibilityListEnabled': False}), encoding='utf-8')
+        (root / 'desktop-ui.json').write_text(json.dumps({'FirstRunCompleted': True, 'AutoUpdatesEnabled': automatic, 'CompatibilityListEnabled': False, 'LastSeenVersion': seen}), encoding='utf-8')
         requests.clear()
         return subprocess.Popen([str(exe), '--root', str(root)], env=env)
 
@@ -151,9 +154,23 @@ def main():
         served['manifest'] = owner.sign(payload, keys['other'])
         manager = open_manager(automatic=False)
         require(text(manager, 'VersionText', 60), 'the manager did not open')
+        changes = {'first': text(manager, 'ReleaseNotesTitle', 30)}
+        require(changes['first'] and 'עודכן לגרסה' in changes['first'], 'the list of changes did not open: %r' % changes)
+        require(text(manager, 'AllVersionsButton', 5), 'the other versions are not offered')
+        press(manager, 'ReleaseNotesCloseButton')
+        seen = json.loads((root / 'desktop-ui.json').read_text(encoding='utf-8'))['LastSeenVersion']
+        manager.terminate()
+        manager.wait(30)
+        manager = subprocess.Popen([str(exe), '--root', str(root)], env=env)
+        require(text(manager, 'VersionText', 60), 'the manager did not open again')
+        require(text(manager, 'ReleaseNotesTitle', 8) is None, 'the list of changes opened twice')
+        result['steps'].append({'changes': changes['first'], 'seen': seen, 'again': False})
         time.sleep(8)
         require(not requests, 'a request was made while the automatic check is off: %r' % requests)
         press(manager, 'SettingsNav')
+        press(manager, 'ReleaseNotesButton')
+        require('רשימת השינויים' in (text(manager, 'ReleaseNotesTitle', 20) or ''), 'the list of changes did not open from the settings')
+        press(manager, 'ReleaseNotesCloseButton')
         press(manager, 'CheckUpdatesButton')
         require(wait(lambda: 'לא תקינה' in (text(manager, 'UpdateStatusText') or ''), 60), 'forged: %r' % text(manager, 'UpdateStatusText'))
         require(text(manager, 'InstallUpdateButton', 2) is None and text(manager, 'SidebarUpdateButton', 2) is None, 'a forged manifest was offered')
@@ -172,8 +189,10 @@ def main():
         manager.wait(30)
 
         served['file'] = sound
-        manager = open_manager(automatic=True)
+        manager = open_manager(automatic=True, seen='0.2.0-beta.5')
         first = manager.pid
+        require(text(manager, 'ReleaseNotesTitle', 60), 'the list of changes did not open after beta 5')
+        press(manager, 'ReleaseNotesCloseButton')
         press(manager, 'SidebarUpdateButton', 90)
         label = text(manager, 'UpdateOfferTitle')
         press(manager, 'InstallUpdateButton')

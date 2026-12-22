@@ -397,6 +397,35 @@
                   Margin="0,12,0,0"
                   Click="CheckUpdates_Click"
                   AutomationProperties.Name="בדוק אם קיימים עדכונים" />
+
+          <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,16,0,14" />
+
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource BgSubtleBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Margin="0,0,12,0" VerticalAlignment="Top">
+              <Viewbox Width="17" Height="17" FlowDirection="LeftToRight">
+                <Path Data="{StaticResource IconFile}" Width="24" Height="24" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+              </Viewbox>
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+              <TextBlock Text="רשימת השינויים" FontWeight="SemiBold" />
+              <TextBlock Text="מה חדש בכל גרסה. הרשימה נפתחת לבד פעם אחת אחרי כל עדכון."
+                         TextWrapping="Wrap"
+                         Style="{StaticResource CaptionTextStyle}"
+                         Margin="0,2,0,0" />
+            </StackPanel>
+            <Button x:Name="ReleaseNotesButton"
+                    Grid.Column="2"
+                    Content="מה חדש"
+                    Style="{StaticResource SecondarySmallButtonStyle}"
+                    VerticalAlignment="Center"
+                    Click="ReleaseNotes_Click"
+                    AutomationProperties.Name="מה חדש: פתח את רשימת השינויים" />
+          </Grid>
         </StackPanel>
       </Border>
 

@@ -76,6 +76,11 @@ def screenshot_ui(name):
     shown = metadata["Licences"]
     assert shown["ButtonOnTerms"] and not shown["ButtonOnPrivacy"] and shown["Components"] > 90, shown
     assert shown["ListFocused"] and shown["FdkAac"] and shown["LongestShown"] and shown["LightRendered"] and shown["DarkRendered"], shown
+    # The list of changes: its button in the settings, this version's after an update, and all of them.
+    changes = metadata["ReleaseNotes"]
+    assert changes["ButtonInSettings"] and changes["AllOffered"] and len(changes["AfterUpdate"]) == 1, changes
+    assert changes["All"][0] == changes["AfterUpdate"][0] and changes["All"][-1] == "0.2.0-beta.5" and changes["Changes"] > 15, changes
+    assert changes["LightRendered"] and changes["DarkRendered"], changes
     # WCAG 1.4.3 (IS 5568, level AA): text on every button, in light and dark.
     assert 4.5 <= metadata["LowestButtonTextContrast"] < 21.1, metadata["LowestButtonTextContrast"]
     assert metadata["LowestToolTipContrast"] >= 4.5, metadata["LowestToolTipContrast"]

@@ -79,6 +79,8 @@ public partial class MainWindow : Window
         {
             StartCompatListRefresh();
             Loaded += (_, _) => StartUpdateCheck();
+            // After the window is on the screen: the dialog is centred on it.
+            Loaded += (_, _) => Dispatcher.InvokeAsync(ShowReleaseNotesAfterUpdate, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             Loaded += async (_, _) => await NameAppsAsync();
         }
     }
@@ -180,6 +182,7 @@ public partial class MainWindow : Window
         SettingsPage.AutoUpdatesChanged += OnAutoUpdatesChanged;
         SettingsPage.MicroGChanged += async enabled => await SetMicroGAsync(enabled);
         SettingsPage.UpdateCheckRequested += async () => await CheckForUpdatesAsync(asked: true);
+        SettingsPage.ReleaseNotesRequested += OpenReleaseNotes;
         SettingsPage.UpdateInstallRequested += async () => await InstallUpdateAsync();
         SettingsPage.CompatibilityListChanged += OnCompatibilityListChanged;
         SettingsPage.LanguageChanged += OnLanguageChanged;
@@ -1086,10 +1089,12 @@ public partial class MainWindow : Window
             }
 
             var licences = await CaptureLicencesAsync(smokeOutput);
+            var releaseNotes = await CaptureReleaseNotesAsync(smokeOutput);
             JsonFiles.Save(smokeOutput + ".json", new
             {
                 WindowRendered = true,
                 Licences = licences,
+                ReleaseNotes = releaseNotes,
                 LibraryCount = AppsPage.DisplayedAppCount,
                 SettingsRendered = true,
                 LightThemeRendered = !App.Theme.IsEffectiveDark,

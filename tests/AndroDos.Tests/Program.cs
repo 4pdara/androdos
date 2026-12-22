@@ -145,6 +145,21 @@ Test("microG: off by default, pinned files only, passed to an engine that knows 
     await Reject(() => micro.InstallAsync(null, (_, _) => Task.FromResult<Stream>(new MemoryStream(body)), (f, t) => Task.FromResult(Signed(f, t).Result with { Signers = new string('b', 64) }), small));
     Assert(!Directory.Exists(micro.Root) && Directory.GetFileSystemEntries(paths.Staging).Length == 0, "nothing is kept after a refusal");
 });
+Test("the list of changes has this version and is shown once after an update", () =>
+{
+    var all = ReleaseHistory.All;
+    Assert(all[0].Version == Product.VersionName && all[0].Changes.Count > 0, "docs/update-notes has no file for this version");
+    Assert(all.Select(x => x.Version).SequenceEqual(all.Select(x => x.Version).OrderByDescending(x => { ProductVersion.TryParse(x, out var v); return v; })), "newest first");
+    Assert(all.Any(x => x.Version == "0.2.0-beta.5") && all.All(x => x.Changes.All(c => c.Length > 0 && !c.StartsWith('•'))));
+    ReleaseNotes[] made = [.. new[] { "0.2.0", "0.2.0-beta.10", "0.2.0-beta.9", "0.2.0-beta.8" }.Select(v => ReleaseHistory.Parse(v, "\uFEFF• one\r\n\r\n• two\r\n"))];
+    Assert(made[0].Changes.SequenceEqual(["one", "two"]));
+    string Shown(string? before, string now, bool used = true) => string.Join(' ', ReleaseHistory.AfterUpdate(made, before, now, used).Select(x => x.Version));
+    Assert(Shown("0.2.0-beta.8", "0.2.0-beta.10") == "0.2.0-beta.10 0.2.0-beta.9", "every version since the one before");
+    Assert(Shown("0.2.0-beta.10", "0.2.0") == "0.2.0");
+    Assert(Shown(null, "0.2.0-beta.9") == "0.2.0-beta.9" && Shown("?", "0.2.0-beta.9") == "0.2.0-beta.9", "the one before is not known");
+    Assert(Shown(null, "0.2.0-beta.9", used: false) == "" && Shown("0.2.0-beta.9", "0.2.0-beta.9") == "" && Shown("0.2.0-beta.10", "0.2.0-beta.9") == "", "nothing to show");
+    return Task.CompletedTask;
+});
 // In-app updates (Updates.cs). The envelope was made by scripts/owner/publish-update.py (OpenSSL) with a key made
 // for this test and thrown away; its file is 100,000 bytes, (i * 7 + 3) mod 256.
 const string UpdateTestKey = "0VOgMVuTHzz9dxmNs/9Rv+nqsJ2tBvmp2JvZ7yS54UI=";
