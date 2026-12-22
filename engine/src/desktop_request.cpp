@@ -7,6 +7,8 @@
 //   link <url>          -> opened | declined | failed
 //   save <name>         -> chosen <n> <name> | cancelled | failed
 //   open <n> r|w|rw [t] -> handle <value> | failed
+//   device <name> check -> allowed | denied | unasked | failed
+//   device <name> ask   -> allowed | denied | failed   (device_access.cpp)
 // Every byte of a request comes from the app and is not trusted: a line is
 // UTF-8 of at most 8 KiB, a link must pass web_link and the user must confirm
 // the address it shows, a name is only a suggestion (suggested_name) for
@@ -16,6 +18,7 @@
 // carries the mark of a file from the internet, as a browser's downloads do.
 #include "desktop_request.h"
 #include "desktop_text.h"
+#include "device_access.h"
 #include <objbase.h>
 #include <shellapi.h>
 #include <shlobj.h>
@@ -154,11 +157,22 @@ void DesktopRequests::serve() {
 std::string DesktopRequests::answer(const std::string& line) {
     const size_t space = line.find(' ');
     const std::string verb = line.substr(0, space), rest = space == std::string::npos ? std::string() : line.substr(space + 1);
+    if (verb == "device") return device(rest);  // apps check often: only the question is logged, by ask_device
     const std::string reply = verb == "link" ? link(rest) : verb == "save" ? save(rest) : verb == "open" ? open(rest) : "failed";
     // Never the address or the name: they can be personal.
     std::cerr << "ANDRODOS_DESKTOP request=" << (verb == "link" || verb == "save" || verb == "open" ? verb : "unknown")
               << " answer=" << reply.substr(0, reply.find(' ')) << "\n";
     return reply;
+}
+
+std::string DesktopRequests::device(const std::string& arguments) {
+    const size_t space = arguments.find(' ');
+    Device which{};
+    if (space == std::string::npos || !device_from_name(arguments.substr(0, space), which)) return "failed";
+    const std::string what = arguments.substr(space + 1);
+    if (what != "check" && what != "ask") return "failed";
+    const DeviceDecision decision = what == "ask" ? ask_device(home_, which, app_title(app_process_)) : device_decision(home_, which);
+    return decision == DeviceDecision::Allowed ? "allowed" : decision == DeviceDecision::Denied ? "denied" : "unasked";
 }
 
 std::string DesktopRequests::link(const std::string& url) {

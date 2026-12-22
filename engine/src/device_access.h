@@ -4,17 +4,12 @@
 // camera (art/framework/DEVICE-ACCESS.md). The engine's part outside the
 // AppContainer; see device_access.cpp.
 #pragma once
+#include "device_decisions.h"
 #include <windows.h>
 #include <filesystem>
 #include <string>
 
 namespace androdos {
-
-enum class Device { Microphone, Location, Camera };
-enum class DeviceDecision { Unasked, Allowed, Denied };
-
-// "microphone", "location", "camera"; false for any other text.
-bool device_from_name(const std::string& name, Device& device);
 
 // home: DATA_ROOT\APP_ID, which the app cannot write to. Both read the file
 // anew. Any error, and a file that is not as written, is not Allowed.
@@ -23,7 +18,11 @@ inline bool device_allowed(const std::filesystem::path& home, Device device) {
     return device_decision(home, device) == DeviceDecision::Allowed;
 }
 // Asks the user when there is no decision yet and keeps the answer. Closing the
-// question without an answer is Denied for this time and is not kept.
+// question without an answer is Denied for this time and is not kept; after two
+// of those the app is not asked about again in this run. One question at a time;
+// it closes when its thread's windows get WM_CLOSE. title is only the caption:
+// the question itself names the app by what the manager wrote in home\app-name.txt
+// (its name, then its package), else by home's name.
 DeviceDecision ask_device(const std::filesystem::path& home, Device device, const std::wstring& title);
 
 }  // namespace androdos

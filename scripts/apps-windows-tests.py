@@ -17,7 +17,13 @@ From outside:
 - run again at once after closing, the app must start again; that run draws on
   the GPU path (ANDRODOS_GPU=warp) and shows two TextureViews, one drawn with
   a Canvas and one with OpenGL ES: the window must show red above green; then
-  it ends its own process, as an Exit button does, which is a normal end.
+  it ends its own process, as an Exit button does, which is a normal end;
+- a third run asks for the microphone, the camera and the location
+  (art/framework/DEVICE-ACCESS.md): nothing is held before the question; closed
+  without an answer it may ask again; No is kept and not asked about again; Yes
+  is held, but not from a click in the question's first second; a decision
+  taken back in the engine's file, as the manager writes it, is seen while the
+  app runs. No device is opened here.
 """
 import argparse, ctypes, importlib.util, json, os, platform, re, shutil, subprocess, tempfile, threading, time
 from pathlib import Path
@@ -44,7 +50,10 @@ CHECKS = ['dialog_popup', 'popup_shown', 'color_hsv', 'camera', 'path_iterator',
           'fonts', 'second_back', 'toast', 'settings', 'chooser', 'shared_text', 'save_asked', 'save', 'link']
 SAVED_NAME = 'קובץ שמור.txt'
 SAVED_TEXT = 'נשמר דרך Windows\n'.encode('utf-8')
-IDNO, VK_ESCAPE = 7, 0x1B
+IDYES, IDNO, VK_ESCAPE, BM_CLICK = 6, 7, 0x1B, 0x00F5
+DEVICE_CHECKS = ['unasked', 'dismissed', 'denied', 'denied_kept', 'allowed', 'taken_back', 'devices_end']
+SHOWN_NAME = 'בדיקת התקנים'
+DEVICE_WORDS = {'microphone': ('microphone', 'במיקרופון'), 'camera': ('camera', 'במצלמה'), 'location': ('location', 'במיקום')}
 
 
 def app_windows(dialogs):
@@ -79,6 +88,80 @@ def start(engine, runtime, apk, framework, root, gpu=None):
     for reader in readers:
         reader.start()
     return proc, output, readers
+
+
+def devices_run(engine, runtime, apk, framework, root, files, dialogs, ui, out, result, need):
+    """The third run: the user's decisions about the PC's devices, answered as a user does."""
+    home, record = root / APP_ID, {}
+    result['devices'] = record
+    kept = home / 'device-access.txt'
+    for name in ('textures', 'quit'):
+        (files / name).unlink(missing_ok=True)
+    (files / 'devices').write_text('')
+    need(not kept.exists(), 'a decision before any question: %r' % (kept.read_text() if kept.exists() else None))
+    (home / 'app-name.txt').write_text(SHOWN_NAME + '\n' + APP_ID + '\n', encoding='utf-8')  # the manager's part (DeviceAccess.WriteName)
+    proc, output, readers = start(engine, runtime, apk, framework, root)
+    said = lambda key: pick.read_report(files / 'apps.txt').get(key)
+    alive = lambda: proc.poll() is None
+
+    def question(device, answer):
+        """One question: names the device and the app, then "close", "no" or "yes"."""
+        box = dialogs.wait(proc.pid, 120) if alive() else None
+        need(box, 'no question about the ' + device)
+        if not box:
+            return
+        text = message_text(dialogs, box)
+        record.setdefault('questions', []).append(text)
+        need(any(word in text for word in DEVICE_WORDS[device]) and SHOWN_NAME in text and APP_ID in text, 'the question about the %s: %r' % (device, text))
+        if answer == 'close':
+            dialogs.user.PostMessageW(box, pick.WM_CLOSE, 0, 0)
+        elif answer == 'no':
+            dialogs.user.PostMessageW(dialogs.user.GetDlgItem(box, IDNO), BM_CLICK, 0, 0)
+        else:
+            yes = dialogs.user.GetDlgItem(box, IDYES)
+            dialogs.user.PostMessageW(yes, BM_CLICK, 0, 0)  # too early: a click meant for the app
+            time.sleep(0.3)
+            need(dialogs.user.IsWindow(box) and dialogs.user.IsWindowVisible(box), 'a click in the first second was a Yes')
+            time.sleep(1.5)
+            dialogs.user.PostMessageW(yes, BM_CLICK, 0, 0)
+        need(dialogs.gone(box, 30), 'the question about the %s stayed open' % device)
+
+    try:
+        question('microphone', 'close')
+        need(wait(lambda: said('dismissed') or not alive(), 60) and said('dismissed'), 'no answer after the question was closed')
+        need(not kept.exists(), 'a closed question was kept')
+        question('microphone', 'no')
+        question('camera', 'yes')
+        question('location', 'yes')
+        need(wait(lambda: said('allowed') or not alive(), 60) and said('allowed'), 'no answer after Yes')
+        need(kept.is_file() and kept.read_bytes() == b'microphone=denied\nlocation=allowed\ncamera=allowed\n', 'kept: %r' % (kept.read_bytes() if kept.is_file() else None))
+        shown = ui.window(5)
+        kept.write_bytes(b'microphone=denied\nlocation=allowed\ncamera=denied\n')  # as DeviceAccess.Set writes it
+        need(wait(lambda: said('devices_end') or not alive(), 180) and said('devices_end'), 'the app did not see the camera taken back')
+        need(not dialogs.of_process(proc.pid), 'a kept No was asked about again')
+        report = record['report'] = pick.read_report(files / 'apps.txt')
+        for check in DEVICE_CHECKS:
+            need(report.get(check) == 'ok', '%s: %r' % (check, report.get(check)))
+        if shown and alive():
+            ui.close(shown)
+        proc.wait(timeout=180)
+        for reader in readers:
+            reader.join(30)
+        need(proc.returncode == 0, 'the devices run ended with %r' % proc.returncode)
+        stderr = output.get('stderr', '')
+        lines = record['lines'] = [l[l.index('ANDRODOS_DEVICE_ACCESS'):][:200].strip() for l in stderr.splitlines() if 'ANDRODOS_DEVICE_ACCESS' in l]
+        need(lines == ['ANDRODOS_DEVICE_ACCESS device=%s question=%s' % row for row in
+                       [('microphone', 'dismissed'), ('microphone', 'denied'), ('camera', 'allowed'), ('location', 'allowed')]], 'the engine asked: %r' % lines)
+        need(SHOWN_NAME not in stderr, 'the app\'s name is in the engine\'s log')
+    finally:
+        for left in dialogs.of_process(proc.pid) if alive() else []:
+            dialogs.user.PostMessageW(left, pick.WM_CLOSE, 0, 0)
+        if alive():
+            proc.kill()
+            proc.wait()
+        for reader in readers:
+            reader.join(30)
+        (out / 'devices.stderr.log').write_text(output.get('stderr', ''), encoding='utf-8')
 
 
 def main():
@@ -238,6 +321,7 @@ def main():
             (out / 'second.stderr.log').write_text(second_output.get('stderr', ''), encoding='utf-8')
         need('ANDRODOS_APP_KILLED_ITSELF signal=9' in second_output.get('stderr', ''), 'the app did not end its own process')
         need(result['reopened'] and second.returncode == 0, 'run again at once: opened %r exit %r' % (result['reopened'], second.returncode))
+        devices_run(engine, native / 'runtime', apk, framework, root, files, dialogs, ui, out, result, need)
         stderr = output.get('stderr', '')
         try:
             proof = json.loads(output.get('stdout', '') or 'null') or {}
