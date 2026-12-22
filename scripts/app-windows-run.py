@@ -150,6 +150,15 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode='cpu'
     try:proof=json.loads(output.get('stdout','') or 'null')
     except ValueError:proof=None
     record['proof']=proof
+    # The files the app itself left (names and sizes; WebView2's own store and caches not listed).
+    base=Path(root)/app['id'];record['data_files']=[]
+    for f in sorted(base.rglob('*')) if base.is_dir() else []:
+        parts=f.relative_to(base).parts
+        if len(record['data_files'])>=300:break
+        if 'app_webview' in parts or 'cache' in parts or 'code_cache' in parts:continue
+        try:
+            if f.is_file():record['data_files'].append(['/'.join(parts),f.stat().st_size])
+        except OSError:pass
     # Resources (measurement, A6): peak memory and CPU of the app process.
     if proof:record['resources']={'peak_memory_mb':round(proof.get('peak_memory_bytes',0)/1048576,1),'peak_working_set_mb':round(proof.get('peak_working_set_bytes',0)/1048576,1),
         'cpu_ms':proof.get('cpu_user_ms',0)+proof.get('cpu_kernel_ms',0),'wall_ms':proof.get('wall_ms'),'window_seconds':record.get('window_seconds')}
