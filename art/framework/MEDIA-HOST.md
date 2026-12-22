@@ -887,7 +887,7 @@ device: the engine's process does, and hands over sound.
 ```
 AudioRecord / MediaRecorder / OpenSL ES           the app's process
   host AudioRecord (audio_record.cpp), microphone_client.cpp
-        | requests and answers (pipes), PCM (shared memory, an event per stream)
+        | requests and answers (pipes), PCM (shared memory and an event)
 MicrophoneBroker (engine/src/microphone.cpp)      the engine's process
   device_allowed(home, Microphone), then WASAPI shared-mode capture
 ```
