@@ -45,6 +45,9 @@ final class HostDesktop {
     /** One request line and its answer; waits for the user (never on the main thread). */
     private static native byte[] request(byte[] line);
 
+    /** Lets the window that opens next be another process's, as this one starts a system app's screen (until the user's next input). */
+    static native void allowForeground();
+
     /** A descriptor for a file handle the engine gave this process, or -1. */
     private static native int adopt(long handle, boolean writable, boolean append);
 

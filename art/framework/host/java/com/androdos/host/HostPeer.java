@@ -311,6 +311,7 @@ final class HostPeer extends Binder {
         data.writeString(type);
         data.writeStrongBinder(caller);
         data.writeTypedObject(from, 0);
+        HostDesktop.allowForeground();
         return send(owner(target), ACTIVITY, data, 0);
     }
 
@@ -327,6 +328,7 @@ final class HostPeer extends Binder {
         }
         data.writeString(type);
         data.writeStrongBinder(caller);
+        HostDesktop.allowForeground();
         return send(((HostRemoteBinder) sender.asBinder()).owner, SENDER, data, 0);
     }
 

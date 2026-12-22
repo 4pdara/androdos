@@ -1953,9 +1953,13 @@ static Handle start_engine(const std::vector<std::wstring>& arguments, const fs:
     std::wstring command = quote(executable_path());
     for (const auto& argument : arguments) command += L" " + quote(argument);
     SECURITY_ATTRIBUTES inheritable{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
-    Handle output(CreateFileW(log.c_str(), GENERIC_WRITE, FILE_SHARE_READ, &inheritable, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
+    // An earlier process of the same system user may still be ending, with its log open. The hub's own log
+    // is its alone while it runs (run_profiled's start_hub).
+    const DWORD share = FILE_SHARE_READ | (job ? FILE_SHARE_WRITE | FILE_SHARE_DELETE : 0u);
+    Handle output(CreateFileW(log.c_str(), GENERIC_WRITE, share, &inheritable, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
+    require(static_cast<bool>(output), "Open the log of a system process");
     Handle input(CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &inheritable, OPEN_EXISTING, 0, nullptr));
-    require(output && input, "Open the log of a system process");
+    require(static_cast<bool>(input), "Open the null device");
     // Only these two handles: the caller's own streams (the manager's pipes) must not be kept open.
     HANDLE inherited[] = {output.get(), input.get()};
     SIZE_T size = 0;
