@@ -5,6 +5,7 @@ A passing component probe still does not establish lifecycle, rendering or UI.
 import os,re,shutil,argparse,base64,ctypes,hashlib,importlib.util,json,platform,struct,subprocess,tempfile,threading,time,zipfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
+_spec=importlib.util.spec_from_file_location('canvas_audit',ROOT/'scripts/framework-canvas-jni-audit.py');canvas_audit=importlib.util.module_from_spec(_spec);_spec.loader.exec_module(canvas_audit)
 
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def font_assets(lock):
@@ -1550,7 +1551,7 @@ def main():
             result['java_images_requested']=bool(resource_report.get('java_images_requested'))
             result['java_canvas_requested']=bool(resource_report.get('java_graphics_requested'))
             if result['java_canvas_requested']:
-                audit=json.loads((resources/'canvas-jni-audit.json').read_text());require(sha(resources/'canvas-jni-audit.json')==resource_report['canvas_jni_audit_sha256'] and audit['passed'] and audit['native_methods']==((279 if result['java_images_requested'] else 259)+(48 if result['java_fonts_requested'] else 0)+(102 if resource_report.get('render_node_requested') else 0)+(321 if resource_report.get('view_graphics_requested') else 0)+(75 if resource_report.get('hwui_gpu_requested') else 0)),'Changed or incomplete Canvas native audit')
+                audit=json.loads((resources/'canvas-jni-audit.json').read_text());require(sha(resources/'canvas-jni-audit.json')==resource_report['canvas_jni_audit_sha256'] and audit['passed'] and audit['native_methods']==canvas_audit.native_methods(result['java_images_requested'],result['java_fonts_requested'],bool(resource_report.get('render_node_requested')),bool(resource_report.get('view_graphics_requested')),bool(resource_report.get('hwui_gpu_requested'))),'Changed or incomplete Canvas native audit')
                 result['render_node_jni_audited']=bool(resource_report.get('render_node_requested'))
                 require(audit['framework_build_report_sha256']==sha(framework/'report.json'),'Mixed Framework classes and Canvas bridge audit')
             result['native_hwui_raster_requested']=bool(resource_report.get('hwui_inputs'))

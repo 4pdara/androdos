@@ -22,6 +22,9 @@ VIEW_TABLES=[('Path','Path.cpp','methods',43),('PathMeasure','PathMeasure.cpp','
 # A5 milestone 2 (windows-hardware-renderer-jni.patch): the original
 # HardwareRenderer JNI (ThreadedRenderer) and its frame-metrics observer.
 HARDWARE_RENDERER_TABLES=[('HardwareRenderer','android_graphics_HardwareRenderer.cpp','gMethods',73),('HardwareRendererObserver','android_graphics_HardwareRendererObserver.cpp','gMethods',2)]
+def native_methods(images=False,fonts=False,render_node=False,view_graphics=False,hardware_renderer=False):
+    """How many natives the audit must have checked (also required by framework-windows-tests.py)."""
+    return (279 if images else 259)+(48 if fonts else 0)+(102 if render_node else 0)+(343 if view_graphics else 0)+(75 if hardware_renderer else 0)
 def audit(framework,jni,javap,images=False,fonts=False,render_node=False,view_graphics=False,hardware_renderer=False):
     f=json.loads((framework/'report.json').read_text());jar=framework/'framework.classes.jar'
     require(f['status']=='built' and f['framework_dex_built'] and f['lock_sha256']==sha(ROOT/'art/framework/inputs.lock.json') and sha(jar)==f['class_jar_sha256'],'Changed audited Framework classes')
@@ -49,7 +52,7 @@ def audit(framework,jni,javap,images=False,fonts=False,render_node=False,view_gr
             data=archive.read(full.replace('.','/')+'.class')
             report['classes'].append({'class':full.replace('.','/'),'class_sha256':hashlib.sha256(data).hexdigest(),'native_source_sha256':sha(source),'table':table,'methods':[{'name':name,'descriptor':descriptor,'kind':kind or 'NORMAL','implementation':implementation} for kind,name,descriptor,implementation in rows]})
     report.update(passed=True,native_methods=sum(len(c['methods']) for c in report['classes']))
-    require(report['native_methods']==((279 if images else 259)+(48 if fonts else 0)+(102 if render_node else 0)+(343 if view_graphics else 0)+(75 if hardware_renderer else 0)),'Incomplete Canvas native audit')
+    require(report['native_methods']==native_methods(images,fonts,render_node,view_graphics,hardware_renderer),'Incomplete Canvas native audit')
     return report
 def main():
     p=argparse.ArgumentParser(description=__doc__)
